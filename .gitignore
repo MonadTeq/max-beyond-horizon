@@ -153,3 +153,14 @@ max-brh-installer/scripts/SHA256SUMS
 max-brh-installer/scripts/g4.log
 max-brh-installer/scripts/g4-summary.json
 max-brh-installer/scripts/staging-report.json
+
+# Original game data (Interplay, 1996) — owner's licensed copy only, NEVER commit.
+/max-original/
+!/max-original/README.md
+
+# Real-data test fixtures (original-derived) — kept locally for tests, not in git.
+/max-brh/crates/max_app/tests/data/save1_v70.cam
+/max-brh/crates/max_assets/tests/data/CRATER_3.WRL
+/max-brh/crates/max_assets/tests/data/PATCHES.RES
+/max-brh/crates/max_core/tests/data/save1_v70.cam
+/max-brh/crates/max_core/tests/data/save2_v70.cam
