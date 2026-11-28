@@ -280,6 +280,87 @@ fn sentry_pressed_when_order_is_sentry() {
         .pressed);
 }
 
+/// The `sentry` item follows the **`SENTRY_UNIT` flag of `SC_UNITS`**, not the
+/// combat role — `UnitsManager_Popup_InitCommons` (`units_manager.cpp:570-581`):
+///
+/// ```c
+/// if (unit->flags & SENTRY_UNIT) {
+///     if (unit->GetUnitType() != COMMANDO) { /* ORDER_SENTRY / ORDER_AWAIT */ }
+///     UnitsManager_RegisterButton(..., _(2b7d) /* Done */, '9', ...);
+/// }
+/// ```
+///
+/// `PATCHES.RES:SC_UNITS` (the oracle data read by `Units::LoadResource`) gives
+/// `SENTRY_UNIT` to **every mobile unit** — the non-combat `SURVEYOR`, `SPLYTRCK`,
+/// `GOLDTRCK`, `ENGINEER`, `BULLDOZR`, `REPAIR`, `FUELTRCK`, the constructors and the
+/// transports included — and also to the fixed turrets (`GUNTURRT`, `ANTIAIR`,
+/// `ARTYTRRT`, `ANTIMSSL`) and the mines (`LANDMINE`, `SEAMINE`). Structures without
+/// the flag (`MININGST`, `RADAR`, `DEPOT`, …) get neither `sentry` nor `Done`.
+///
+/// So a playtest report "a non-combat unit shows sentry" is **oracle behavior**; the
+/// port must keep the flag test exactly as it is. This test pins that rule so a
+/// "combat only" change cannot sneak in silently.
+#[test]
+fn sentry_item_follows_the_sentry_unit_flag() {
+    fn items_of(
+        state: &mut max_core::universe::GameUniverse<max_core::universe::LocalDispatcher>,
+        unit_type: UnitType,
+    ) -> Vec<UnitMenuItem> {
+        let id = spawn(state, unit_type);
+        let unit = state.snapshot().unit(id).expect("юнит").clone();
+        items_for(StateRef::from(&*state), &unit)
+    }
+
+    let mut state = test_state();
+
+    // A structure without `SENTRY_UNIT`: no `sentry`, no `Done`.
+    let mine = items_of(&mut state, UnitType::MiningStation);
+    assert!(!mine.iter().any(|item| item.id == ItemId::Sentry));
+    assert!(!mine.iter().any(|item| item.id == ItemId::Done));
+
+    // A fixed turret carries `SENTRY_UNIT` in `SC_UNITS`.
+    let turret = items_of(&mut state, UnitType::GunTurret);
+    assert!(
+        turret.iter().any(|item| item.id == ItemId::Sentry),
+        "GUNTURRT is a SENTRY_UNIT in SC_UNITS"
+    );
+
+    // Non-combat mobile units carry `SENTRY_UNIT` in `SC_UNITS` as well.
+    for unit_type in [
+        UnitType::Surveyor,
+        UnitType::SupplyTruck,
+        UnitType::Constructor,
+        UnitType::Engineer,
+        UnitType::Bulldozer,
+        UnitType::RepairUnit,
+        UnitType::FuelTruck,
+    ] {
+        let items = items_of(&mut state, unit_type);
+        assert!(
+            items.iter().any(|item| item.id == ItemId::Sentry),
+            "{unit_type:?}: SENTRY_UNIT in SC_UNITS (units_manager.cpp:570)"
+        );
+        assert!(items.iter().any(|item| item.id == ItemId::Done));
+    }
+
+    // The item is the `ORDER_AWAIT`/`ORDER_SENTRY` toggle: other orders drop it.
+    let id = spawn(&mut state, UnitType::Tank);
+    let mut tank = state.snapshot().unit(id).expect("танк").clone();
+    for order in [UnitOrder::Move, UnitOrder::Fire, UnitOrder::Build] {
+        tank.orders = order;
+        assert!(
+            !items_for(StateRef::from(&state), &tank)
+                .iter()
+                .any(|item| item.id == ItemId::Sentry),
+            "{order:?}: sentry is only offered on AWAIT/SENTRY"
+        );
+    }
+    tank.orders = UnitOrder::Await;
+    assert!(items_for(StateRef::from(&state), &tank)
+        .iter()
+        .any(|item| item.id == ItemId::Sentry));
+}
+
 #[test]
 fn layout_follows_cpp_geometry_and_stays_in_map() {
     let area = PixelRect::new(180, 18, 448, 448);

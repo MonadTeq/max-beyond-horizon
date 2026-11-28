@@ -2403,3 +2403,66 @@ fn power_up_and_down_set_executing_order() {
     power_down(&mut state, &mut unit);
     assert_eq!(unit.state, UnitOrderState::ExecutingOrder);
 }
+
+/// A diagonal cell costs **two** movement points, an orthogonal one costs one:
+/// `Paths_CalculateStep` (`paths.cpp:292-374`) multiplies the quarter-point
+/// `Access_IsAccessible` cost by `3 / 2` before the `(cost + 3) / 4` normalization,
+/// so a plain land step is `4 -> 1` and a diagonal one `6 -> 2` (the diagonal charge
+/// of `groundpath.cpp:199-201/321-323/488-490`).
+///
+/// Regression for the playtest report "a diagonal step costs 1 movement point":
+/// the whole order pipeline (`ORDER_MOVE` -> path request -> `GroundPath::Execute`
+/// -> the paced cell transition) is exercised, not just the arithmetic helper.
+#[test]
+fn a_diagonal_cell_costs_two_movement_points() {
+    let (mut state, id) = state_with_tank();
+    let start_speed = i32::from(state.unit(id).unwrap().speed);
+
+    // One diagonal cell: (10,10) -> (11,11).
+    order_move_to(&mut state, id, Point::new(11, 11));
+
+    for _ in 0..128 {
+        state.tick();
+        let unit = state.unit(id).expect("unit");
+        if unit.grid == Point::new(11, 11) && !unit.has_move_order() {
+            break;
+        }
+    }
+
+    let unit = state.unit(id).expect("unit");
+    assert_eq!(
+        unit.grid,
+        Point::new(11, 11),
+        "the tank walked the diagonal"
+    );
+    assert_eq!(
+        start_speed - i32::from(unit.speed),
+        2,
+        "a diagonal step spends 2 movement points (`(4 * 3 / 2 + 3) / 4`)"
+    );
+    // The half point left over from `6` on the quarter-point scale is carried into
+    // `move_fraction` (`2 * 4 - 6`), exactly like `Paths_CalculateStep`.
+    assert_eq!(unit.move_fraction, 2);
+}
+
+/// The same rule on an orthogonal route: one movement point per cell.
+#[test]
+fn an_orthogonal_cell_costs_one_movement_point() {
+    let (mut state, id) = state_with_tank();
+    let start_speed = i32::from(state.unit(id).unwrap().speed);
+
+    order_move_to(&mut state, id, Point::new(10, 11));
+
+    for _ in 0..128 {
+        state.tick();
+        let unit = state.unit(id).expect("unit");
+        if unit.grid == Point::new(10, 11) && !unit.has_move_order() {
+            break;
+        }
+    }
+
+    let unit = state.unit(id).expect("unit");
+    assert_eq!(unit.grid, Point::new(10, 11));
+    assert_eq!(start_speed - i32::from(unit.speed), 1);
+    assert_eq!(unit.move_fraction, 0);
+}

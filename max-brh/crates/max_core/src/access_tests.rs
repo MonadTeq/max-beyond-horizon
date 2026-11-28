@@ -1226,3 +1226,90 @@ fn group_selection_leader_is_reported_for_the_hud() {
     assert_eq!(state.take_group_selection(), None, "the report is one-shot");
 }
 
+
+/// Amphibious units pay the water surcharge (`Access_IsAccessible`,
+/// `access.cpp:119-121`): `4 + 8` for every `MOBILE_LAND_UNIT` on water, and only
+/// the `SURVEYOR` is exempt (`unit-name-review.md`: a surveyor is "just as fast on
+/// water as on land"). A land-only unit may not enter water at all and a sea unit
+/// pays the plain `4`.
+///
+/// Regression for the playtest report "amphibious movement on water is not more
+/// expensive": the per-step cost feeds [`crate::unit_order::paths_calculate_step`],
+/// where `12` normalizes to `3` movement points and a diagonal water step to
+/// `(12 * 3 / 2 + 3) / 4 = 5`.
+#[test]
+fn amphibious_units_pay_the_water_surcharge() {
+    let mut state = state();
+    state.map.surface.set(10, 10, Surface::WATER);
+
+    // `SC_UNITS` (PATCHES.RES): SCOUT, CONSTRCT, ENGINEER, SURVEYOR, CLNTRANS are
+    // `MOBILE_SEA_UNIT | MOBILE_LAND_UNIT`; CLNTRANS is `ArmouredPersonnelCarrier`.
+    let amphibious = [
+        UnitType::Scout,
+        UnitType::Constructor,
+        UnitType::Engineer,
+        UnitType::ArmouredPersonnelCarrier,
+    ];
+
+    for unit_type in amphibious {
+        assert_eq!(
+            is_accessible(
+                &state,
+                unit_type,
+                TeamId::RED,
+                Point::new(5, 5),
+                ACCESS_MODIFIER_NONE
+            ),
+            4,
+            "{unit_type:?}: land"
+        );
+        assert_eq!(
+            is_accessible(
+                &state,
+                unit_type,
+                TeamId::RED,
+                Point::new(10, 10),
+                ACCESS_MODIFIER_NONE
+            ),
+            12,
+            "{unit_type:?}: an amphibious unit on water pays 4 + 8"
+        );
+    }
+
+    // The surveyor exception (`unit->GetUnitType() != SURVEYOR`).
+    assert_eq!(
+        is_accessible(
+            &state,
+            UnitType::Surveyor,
+            TeamId::RED,
+            Point::new(10, 10),
+            ACCESS_MODIFIER_NONE
+        ),
+        4,
+        "SURVEYOR is just as fast on water as on land"
+    );
+
+    // A land-only unit cannot enter water, a sea-only unit pays the plain cost.
+    assert_eq!(
+        is_accessible(
+            &state,
+            UnitType::Tank,
+            TeamId::RED,
+            Point::new(10, 10),
+            ACCESS_MODIFIER_NONE
+        ),
+        0,
+        "a tank cannot swim"
+    );
+    assert_eq!(
+        is_accessible(
+            &state,
+            UnitType::Corvette,
+            TeamId::RED,
+            Point::new(10, 10),
+            ACCESS_MODIFIER_NONE
+        ),
+        4,
+        "a ship pays the base cost on water"
+    );
+}
