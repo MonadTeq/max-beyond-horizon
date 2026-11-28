@@ -40,7 +40,7 @@ fn assets() -> Option<Assets> {
     Assets::load(&config).ok()
 }
 
-/// Ends the press pulse after a release.
+/// Ends the activation window after a release.
 fn drain_press() {
     press::release_here();
 
@@ -64,7 +64,7 @@ fn changed(before: &RgbaBuffer, after: &RgbaBuffer, rect: PixelRect) -> usize {
 }
 
 /// The main menu's `New Game` button switches to `BLANK_DN` while pressed and
-/// returns to `BLANK_UP` after the release pulse.
+/// returns to `BLANK_UP` after the release.
 #[cfg_attr(
     not(has_original_data),
     ignore = "original game data is not present: place it into max-original/; test skipped"
@@ -104,7 +104,7 @@ fn a_main_menu_button_draws_its_pressed_picture() {
     assert_eq!(
         changed(&rest, &released, button),
         0,
-        "after the release pulse the button is back to rest"
+        "after the release the button is back to rest"
     );
 }
 

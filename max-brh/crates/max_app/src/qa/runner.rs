@@ -2377,11 +2377,11 @@ impl QaRunner {
     /// Sends one input event.
     ///
     /// A `MouseClick` is a **complete** click for the driver: the press feedback is
-    /// released right after it, so the next `shot` captures the release pulse and the
-    /// following frames show the button at rest (manual-run defect 4). The matching
-    /// `MouseRelease` is delivered to the screen as well — the live client gets it
-    /// from SDL, and the original chrome acts on `MOUSE_RELEASE_LEFT` for the zoom
-    /// buttons (`game_manager.cpp:6645-6679`).
+    /// released right after it, so the next `shot` captures the up picture and the
+    /// activation window is only the release event itself (manual-run defect 4). The
+    /// matching `MouseRelease` is delivered to the screen as well — the live client
+    /// gets it from SDL, and the original chrome acts on `MOUSE_RELEASE_LEFT` for the
+    /// zoom buttons (`game_manager.cpp:6645-6679`).
     fn send(&mut self, event: InputEvent) -> Result<Flow, String> {
         let result = self.send_inner(event);
 
