@@ -759,7 +759,9 @@ impl StoryScreen {
         let font = GnwFontId::Font5.font();
         let mut painted = 0u32;
 
-        if self.page_count() > 1 {
+        // The page counter/hint and the diagnostics panel are port chrome (the
+        // oracle's story screen has neither): drawn only with `--debug-text`.
+        if self.page_count() > 1 && crate::debug_text::enabled() {
             let green = match menu {
                 Some(menu) => menu.palette.rgba(GREEN),
                 None => Rgba::rgb(0, 0, 0),
@@ -777,7 +779,7 @@ impl StoryScreen {
             .max(0) as u32;
         }
 
-        if !self.diagnostics.is_empty() {
+        if !self.diagnostics.is_empty() && crate::debug_text::enabled() {
             let silver = match menu {
                 Some(menu) => menu.palette.rgba(SILVER.0),
                 None => Rgba::rgb(SILVER.0, SILVER.1, SILVER.2),

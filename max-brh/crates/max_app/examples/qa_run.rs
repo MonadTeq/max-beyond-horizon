@@ -91,6 +91,11 @@ fn main() -> ExitCode {
         config = config.with_frame_limit(limit);
     }
 
+    // `MAXBRH_DEBUG_TEXT=1` captures the port's diagnostic lines as well (the
+    // same switch the client takes from `--debug-text`); a normal QA run sees the
+    // original screens only, exactly like the player.
+    max_app::debug_text::set_enabled(max_app::debug_text::env_enabled());
+
     let mut runner = match QaRunner::new(config.clone()) {
         Ok(runner) => runner,
         Err(error) => {

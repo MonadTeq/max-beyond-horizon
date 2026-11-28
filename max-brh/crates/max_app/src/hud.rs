@@ -2016,7 +2016,13 @@ pub fn render_hud(buffer: &mut RgbaBuffer, view: &HudView<'_>) {
         );
     }
 
-    draw_log(buffer, &layout, view.hud);
+    // The message log and the status line are the port's own diagnostics
+    // (`LOCAL · turn …`, `IN SESSION · … tick=… turn=…`, `PATH n steps`): they
+    // are drawn only with the explicit `--debug-text` switch, so a normal run
+    // shows the original screen without them.
+    if crate::debug_text::enabled() {
+        draw_log(buffer, &layout, view.hud);
+    }
 
     // Bottom panel.
     if !layout.bar.is_empty() {
@@ -2037,13 +2043,15 @@ pub fn render_hud(buffer: &mut RgbaBuffer, view: &HudView<'_>) {
     );
     draw_unit_panel(buffer, &layout, view);
 
-    if !layout.status.is_empty() {
+    let status = crate::debug_text::status(view.status);
+
+    if !layout.status.is_empty() && !status.is_empty() {
         draw_line_limited(
             buffer,
             layout.status.ulx,
             layout.status.uly + 2,
             layout.status.width,
-            view.status,
+            status,
             HUD_TEXT_DIM,
         );
     }
@@ -2372,13 +2380,17 @@ fn draw_unit_panel(buffer: &mut RgbaBuffer, layout: &HudLayout, view: &HudView<'
         Some(id) if view.state.unit(id).is_some() => {
             let mut lines = unit_panel_lines(view.state, id);
 
-            if let Some(preview) = view
-                .hud
-                .preview
-                .as_ref()
-                .filter(|preview| preview.unit == id)
-            {
-                lines.push(format!("PATH {} steps", preview.len()));
+            // `PATH n steps` is a route diagnostic of the port, not original UI:
+            // only with `--debug-text`.
+            if crate::debug_text::enabled() {
+                if let Some(preview) = view
+                    .hud
+                    .preview
+                    .as_ref()
+                    .filter(|preview| preview.unit == id)
+                {
+                    lines.push(format!("PATH {} steps", preview.len()));
+                }
             }
 
             lines

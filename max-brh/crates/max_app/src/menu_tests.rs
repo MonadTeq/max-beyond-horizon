@@ -414,3 +414,26 @@ fn seven_by_three_planet_grid_fits_the_planetse_slots() {
         assert!(cell.intersect(PLANET_GRID) == Some(cell));
     }
 }
+
+/// The main-menu copyright line names the build and the displayed version
+/// (`draw_copyright_label`, `menu.cpp:1051-1058`): the owner's form is
+/// `Copyright 1996 Interplay Productions. v1.04  (BRH v0.1.28a)`.
+#[test]
+fn copyright_line_names_brh_and_the_displayed_version() {
+    let line = copyright_line();
+
+    assert!(
+        line.starts_with("Copyright 1996 Interplay Productions. v1.04"),
+        "{line}"
+    );
+    assert!(
+        line.contains(&format!("(BRH v{})", crate::version::DISPLAY_VERSION)),
+        "the parentheses carry BRH and the displayed version: {line}"
+    );
+    assert!(line.ends_with(')'), "{line}");
+    // The picture is 620x10 in `FONT5`: an over-long line would be clipped.
+    assert!(
+        GnwFontId::Font5.font().text_width(&line) <= COPYRIGHT.width,
+        "the line fits the `COPYRIGHT` rectangle: {line}"
+    );
+}

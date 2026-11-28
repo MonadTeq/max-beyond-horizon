@@ -660,6 +660,10 @@ pub fn draw_mission_select(
         );
     }
 
+    // The mission-list status line is port chrome (`STATUS`: "the original has no
+    // such line") — drawn only with the explicit `--debug-text` switch.
+    let status = crate::debug_text::status(status);
+
     if !status.is_empty() {
         let status = clean_status(status);
         draw_text_gnw_shadowed(

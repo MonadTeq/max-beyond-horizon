@@ -2208,15 +2208,25 @@ impl Mobilization {
             mouse,
         );
 
-        // Clan bonuses (our addition) and the status line.
+        // Clan bonuses (our addition) and the status line. Both are port-only
+        // chrome (`CargoMenu` draws neither), so they follow the explicit
+        // `--debug-text` switch.
         let clan_line = clan_summary(self.clan);
-        painted += draw_text_gnw(frame, 11, 466, font, &clan_line, green).max(0) as u32;
+        painted += draw_text_gnw(
+            frame,
+            11,
+            466,
+            font,
+            crate::debug_text::status(&clan_line),
+            green,
+        )
+        .max(0) as u32;
 
-        let line = if status.is_empty() {
+        let line = crate::debug_text::status(if status.is_empty() {
             self.status.as_str()
         } else {
             status
-        };
+        });
         painted += draw_text_gnw(
             frame,
             11,

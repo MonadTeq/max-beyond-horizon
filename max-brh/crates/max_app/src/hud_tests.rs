@@ -52,6 +52,61 @@ fn screen_of<D: Dispatcher>(app: &App<D>, grid: Point) -> (i32, i32) {
     tile_center(app.viewport(), grid)
 }
 
+/// The port's diagnostic lines (message log, `status` line) are drawn only with
+/// the explicit `--debug-text` switch; the minimap/panels stay.
+#[test]
+fn diagnostic_text_is_hidden_without_the_debug_flag() {
+    let (mut app, _tank, _enemy) = test_app();
+    app.hud_mut().push_log("Local game: Player 1 vs Computer");
+
+    let layout = hud_layout(512, 384);
+    let status = "LOCAL · turn 1 · Your turn";
+
+    // Flag off (the default): the log panel is not even filled and the status
+    // line is not drawn — the frame keeps only the original panels.
+    crate::debug_text::set_enabled(false);
+    let mut hidden = RgbaBuffer::new(512, 384);
+    render_hud(
+        &mut hidden,
+        &HudView {
+            state: app.state_ref(),
+            hud: app.hud(),
+            viewport: app.viewport(),
+            team: app.player_team(),
+            status,
+        },
+    );
+
+    let log_corner = (layout.log_panel.ulx + 2, layout.log_panel.uly + 2);
+    assert_eq!(
+        hidden.get(log_corner.0, log_corner.1),
+        Some(Rgba::TRANSPARENT),
+        "журнал HUD не рисуется без --debug-text"
+    );
+
+    // Flag on: the log panel is filled (`draw_log`) and the status line appears.
+    crate::debug_text::set_enabled(true);
+    let mut shown = RgbaBuffer::new(512, 384);
+    render_hud(
+        &mut shown,
+        &HudView {
+            state: app.state_ref(),
+            hud: app.hud(),
+            viewport: app.viewport(),
+            team: app.player_team(),
+            status,
+        },
+    );
+    crate::debug_text::set_enabled(false);
+
+    assert_eq!(
+        shown.get(log_corner.0, log_corner.1),
+        Some(HUD_PANEL),
+        "журнал HUD рисуется с --debug-text"
+    );
+    assert_ne!(hidden.pixels(), shown.pixels(), "флаги дают разные кадры");
+}
+
 /// The same world as [`test_app`], on a lockstep application.
 ///
 /// SDL/UI Stage C2: the immediate/queued behaviour is the dispatcher

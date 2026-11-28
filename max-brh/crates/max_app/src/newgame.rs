@@ -269,6 +269,10 @@ pub fn draw_new_game_menu(
         painted += draw_tips(frame, menu, tips);
     }
 
+    // Rust-client status line (`MAIN_STATUS`; the original screen has none) —
+    // drawn only with the explicit `--debug-text` switch.
+    let status = crate::debug_text::status(status);
+
     if !status.is_empty() {
         let status = clean_status(status);
         draw_text_gnw(

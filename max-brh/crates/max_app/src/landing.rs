@@ -316,26 +316,30 @@ impl LandingScreen {
         }
 
         // Status line in the bottom panel (our chrome; in C++ — coordinates/log).
-        let team = crate::hotseat::team_display_name(self.team);
-        let line = if status.is_empty() {
-            self.status.as_str()
-        } else {
-            status
-        };
-        let text = if line.is_empty() {
-            format!("{team}: select landing site")
-        } else {
-            line.chars().take(26).collect()
-        };
+        // Port-only diagnostics (`MAIN_STATUS`-like text): drawn only with the
+        // explicit `--debug-text` switch.
+        if crate::debug_text::enabled() {
+            let team = crate::hotseat::team_display_name(self.team);
+            let line = if status.is_empty() {
+                self.status.as_str()
+            } else {
+                status
+            };
+            let text = if line.is_empty() {
+                format!("{team}: select landing site")
+            } else {
+                line.chars().take(26).collect()
+            };
 
-        draw_text_gnw(
-            frame,
-            11,
-            424,
-            GnwFontId::Font5.font(),
-            &text,
-            palette.rgba(crate::setup::GREEN),
-        );
+            draw_text_gnw(
+                frame,
+                11,
+                424,
+                GnwFontId::Font5.font(),
+                &text,
+                palette.rgba(crate::setup::GREEN),
+            );
+        }
 
         painted
     }

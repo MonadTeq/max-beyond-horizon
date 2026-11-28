@@ -47,6 +47,7 @@ pub mod cargo_unit_data;
 pub mod chrome;
 pub mod credits;
 pub mod cursor;
+pub mod debug_text;
 pub mod dialog;
 pub mod gamesetupmenu;
 pub mod hd;

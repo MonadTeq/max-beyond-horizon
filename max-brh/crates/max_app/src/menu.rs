@@ -937,6 +937,11 @@ pub fn draw_multiplayer_menu(
         );
     }
 
+    // The status line is Rust-client chrome (`MAIN_STATUS`/`PLANET_STATUS`/
+    // `JOIN_STATUS`: "the original does not have it"), so it is drawn only with
+    // the explicit `--debug-text` switch.
+    let status = crate::debug_text::status(status);
+
     if !status.is_empty() {
         let status = clean_status(status);
         draw_text_gnw(
@@ -950,6 +955,21 @@ pub fn draw_multiplayer_menu(
     }
 
     painted
+}
+
+/// Copyright line of the main menu (`draw_copyright_label`,
+/// `menu.cpp:1040-1059`): `"Copyright 1996 Interplay Productions. v1.04"` plus
+/// the build in parentheses.
+///
+/// The oracle appends `"(M.A.X. Port " GAME_VERSION_STRING ")"`; the port names
+/// its own build (`BRH`) and the displayed version of this client
+/// ([`crate::version::DISPLAY_VERSION`], e.g. `0.1.28a`), so the line reads
+/// `Copyright 1996 Interplay Productions. v1.04  (BRH v0.1.28a)`.
+pub fn copyright_line() -> String {
+    format!(
+        "Copyright 1996 Interplay Productions. v1.04  (BRH v{})",
+        crate::version::DISPLAY_VERSION
+    )
 }
 
 /// Draws the main menu (`menu.cpp::main_menu`).
@@ -969,7 +989,7 @@ pub fn draw_main_menu(
         frame,
         COPYRIGHT,
         GnwFontId::Font5.font(),
-        "Copyright 1996 Interplay Productions. v1.04  (M.A.X. Rust client)",
+        &copyright_line(),
         palette.rgba(BLACK),
     );
 
@@ -991,6 +1011,11 @@ pub fn draw_main_menu(
             hovered,
         );
     }
+
+    // The status line is Rust-client chrome (`MAIN_STATUS`/`PLANET_STATUS`/
+    // `JOIN_STATUS`: "the original does not have it"), so it is drawn only with
+    // the explicit `--debug-text` switch.
+    let status = crate::debug_text::status(status);
 
     if !status.is_empty() {
         let status = clean_status(status);
@@ -1111,6 +1136,11 @@ pub fn draw_create_form(
             hovered,
         );
     }
+
+    // The status line is Rust-client chrome (`MAIN_STATUS`/`PLANET_STATUS`/
+    // `JOIN_STATUS`: "the original does not have it"), so it is drawn only with
+    // the explicit `--debug-text` switch.
+    let status = crate::debug_text::status(status);
 
     if !status.is_empty() {
         let status = clean_status(status);
@@ -1247,6 +1277,11 @@ pub fn draw_join_list(
             hovered,
         );
     }
+
+    // The status line is Rust-client chrome (`MAIN_STATUS`/`PLANET_STATUS`/
+    // `JOIN_STATUS`: "the original does not have it"), so it is drawn only with
+    // the explicit `--debug-text` switch.
+    let status = crate::debug_text::status(status);
 
     if !status.is_empty() {
         let status = clean_status(status);

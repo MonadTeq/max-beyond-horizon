@@ -1915,12 +1915,18 @@ fn draw_clan(
 }
 
 /// Status line in green with a shadow (`Text_TextLine`, `Fonts_BrightSilverColor` style).
+///
+/// The row is Rust-client chrome (the original `OptionsMenu`/`ChoosePlayerMenu`
+/// has no status line), so it is drawn only with the explicit `--debug-text`
+/// switch.
 fn draw_status(
     frame: &mut RgbaBuffer,
     palette: &crate::panels::UiPalette,
     status: &str,
     rect: PixelRect,
 ) {
+    let status = crate::debug_text::status(status);
+
     if status.is_empty() {
         return;
     }

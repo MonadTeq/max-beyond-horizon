@@ -2160,16 +2160,49 @@ fn unit_move(ctx: &mut OrderContext<'_>) {
     let x = (i32::from(ctx.unit.x) + distance_x).clamp(0, i32::from(u16::MAX));
     let y = (i32::from(ctx.unit.y) + distance_y).clamp(0, i32::from(u16::MAX));
 
+    // Cell occupancy at the moment the hull crosses the border. The step was
+    // validated by `ground_path_execute` when it started, but the hull remains on
+    // the source cell until the pixels pass `GFX_MAP_TILE_SIZE / 2`
+    // (`grid_x = x / GFX_MAP_TILE_SIZE`, `unitinfo.cpp:1801-1803`): two units that
+    // start the same cell in one tick both pass that check and would then share it.
+    // `Access_IsAccessible` with `AccessModifier_SameClassBlocks` is the rule (a
+    // mobile sea/land unit blocks the cell, `access.cpp:139-148`), and it keeps the
+    // allowed cases open: a bridge (`access.cpp:169-192`), a mine
+    // (`access.cpp:194-199`) and ground cover (`ROAD`/slabs) leave the cell
+    // enterable, so only a second ship is refused here.
+    let entered = Point::new(
+        (x >> 6).clamp(0, i32::from(crate::geo::MAP_WIDTH) - 1) as i16,
+        (y >> 6).clamp(0, i32::from(crate::geo::MAP_HEIGHT) - 1) as i16,
+    );
+
+    if entered != ctx.unit.grid
+        && access::is_accessible_unit(
+            ctx.world,
+            &ctx.unit,
+            entered,
+            access::ACCESS_MODIFIER_IGNORE_VISIBILITY
+                | access::ACCESS_MODIFIER_MOVES_UNDER_BRIDGE
+                | access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS,
+        ) == 0
+    {
+        // `BlockedOnPathRequest`: the unit stops on its own cell instead of
+        // entering the occupied one (the same outcome as a blocked step in the
+        // oracle); `move_finished` resets `moved`/`in_transit`. The pixel is
+        // snapped back to the cell center, so the sprite, the cell and the CRC
+        // agree on the stop point.
+        ctx.blocked_on_path_request(true);
+        update_grid_position(&mut ctx.unit);
+
+        return;
+    }
+
     ctx.world.spend_movement(ctx.id, i64::from(step));
 
     // `OffsetDrawZones(distance_x, distance_y)` and `grid_x = x / GFX_MAP_TILE_SIZE`
     // (`unitinfo.cpp:1799-1803`): the sprite pixel and the cell it occupies.
     ctx.unit.x = x as u16;
     ctx.unit.y = y as u16;
-    ctx.unit.grid = Point::new(
-        (x >> 6).clamp(0, i32::from(crate::geo::MAP_WIDTH) - 1) as i16,
-        (y >> 6).clamp(0, i32::from(crate::geo::MAP_HEIGHT) - 1) as i16,
-    );
+    ctx.unit.grid = entered;
     ctx.unit.moved = (moved + step) as u8;
 
     if moved + step < GFX_MAP_TILE_SIZE {

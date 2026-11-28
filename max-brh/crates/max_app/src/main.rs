@@ -148,6 +148,11 @@ struct Cli {
     /// Debug observation mode (`--no-fow`): draw the game without the fog of war
     /// (presentation only — the simulation state and the CRC are unchanged).
     no_fow: bool,
+    /// `--debug-text` (or `MAXBRH_DEBUG_TEXT=1`): draw the port's own diagnostic
+    /// text — the screen status line (`LOCAL · turn … · tick=…`), the menu status
+    /// rows and the HUD message log. Off by default: a normal run shows only the
+    /// original screens. Presentation only — never part of the simulation.
+    debug_text: bool,
     /// `--hd`: draw through the HD remaster pipeline (`remaster-hd.md` §R7).
     hd: bool,
     /// `--hd-scale N`: HD multiplier (`2`/`4`); implies `--hd`.
@@ -278,6 +283,7 @@ impl Cli {
             fullscreen: false,
             fps_stats: false,
             no_fow: false,
+            debug_text: false,
             hd: false,
             hd_scale: None,
             resolution: None,
@@ -407,6 +413,12 @@ impl Cli {
                 // (live AI observation; presentation only, the CRC is unchanged).
                 "--no-fow" => {
                     cli.no_fow = true;
+                }
+                // The port's own diagnostic text on the screens (status line,
+                // menu status rows, HUD message log). Off by default; presentation
+                // only — the simulation and the CRC are unchanged.
+                "--debug-text" => {
+                    cli.debug_text = true;
                 }
                 // HD presentation (`remaster-hd.md` §R7): the frame is drawn at
                 // `640·S × 480·S` from the remaster layers. Presentation only.
@@ -1753,6 +1765,14 @@ fn run_ui(cli: &Cli) -> Result<()> {
     if cli.no_fow {
         app.set_no_fow(true);
         println!("UI: режим отладки ИИ — туман войны отключён (--no-fow)");
+    }
+
+    // Port diagnostics on the screens (`--debug-text` / `MAXBRH_DEBUG_TEXT=1`):
+    // the status line, the menu status rows and the HUD message log. Off by
+    // default — the original screens carry none of them. Presentation only.
+    max_app::debug_text::set_enabled(cli.debug_text || max_app::debug_text::env_enabled());
+    if max_app::debug_text::enabled() {
+        println!("UI: отладочный текст на экранах включён (--debug-text)");
     }
 
     // `settings.jsonc`: the window/display settings, `CLI > file > default`
@@ -3210,6 +3230,11 @@ max-brh — клиент M.A.X. (core + net + assets + render)
                          или корень репозитория)
     --fps                печатать статистику 60 Гц (`PRESENT: …`) в stderr
                           раз в 600 кадров (бюджет 16.67 мс)
+    --debug-text         рисовать отладочный текст порта (строки статуса меню и
+                          экранов, `LOCAL · turn … · tick=…`, журнал HUD).
+                          По умолчанию выключен — оригинальные экраны его не
+                          имеют. То же — MAXBRH_DEBUG_TEXT=1. Презентация only:
+                          snapshot/CRC не меняются
     --tracy              запустить Tracy-клиент для этого прогона (сборка с
                           feature profile-tracy; без фичи — сообщение и обычный
                           запуск). То же — MAXBRH_TRACY=1. Наблюдение only:

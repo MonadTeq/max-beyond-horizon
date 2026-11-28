@@ -1358,6 +1358,11 @@ fn app_can_be_created_twice_and_start_exit_twice() {
 /// We draw exactly the HUD (`render_hud`), not `render_frame`: the message log and
 /// the line «Local game: <name> vs …» are part of the HUD layer.
 fn frame_for_player_name(name: &str) -> Option<Vec<u8>> {
+    // The name reaches the frame through the HUD message log, which is one of the
+    // port's diagnostic texts: it is drawn only with `--debug-text`
+    // (`max_app::debug_text`). This check is about the font, so the switch is on.
+    max_app::debug_text::set_enabled(true);
+
     let config = AppConfig {
         max_res: repo_path("max-original/MAX.RES"),
         color_pal: repo_path("max-original/COLOR.PAL"),
