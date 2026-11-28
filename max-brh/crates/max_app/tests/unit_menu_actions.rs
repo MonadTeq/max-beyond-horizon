@@ -15,6 +15,7 @@ use max_app::sfx::{self, Sfx};
 use max_app::ui::{handle_session_input, InputEvent, Key, Transition};
 use max_app::{App, AppConfig, LocalSetup};
 use max_core::enums::{PlayMode, UnitOrder, UnitOrderState, UnitType};
+use max_core::events::ApplyOutcome;
 use max_core::geo::{PathStep, Point};
 use max_core::universe::StateRef;
 use max_core::team::TeamId;
@@ -666,14 +667,58 @@ fn auto_item_enables_auto_survey_and_leaves_sentry() {
             .is_some(),
         "`Ai_EnableAutoSurvey` создаёт `TaskAutoSurvey` сразу"
     );
-    assert!(
-        app.hud().pending.iter().any(|command| {
-            matches!(command, max_core::input::Command::Order(packet)
-                if matches!(&packet.payload, max_core::input::OrderPayload::P1(p1)
-                    if p1.order == UnitOrder::Await
-                        && p1.state == UnitOrderState::ExecutingOrder))
-        }),
-        "SENTRY → AWAIT идёт приказом (пакет 08/P1)"
+    // The `ORDER_AWAIT` byte selects processor 3 (`Remote_Init`,
+    // `remote.cpp:661-724`), so the packet must carry the P3 tail
+    // (`Remote_OrderProcessor3_Write`, `:443-460`). The old handler reused the P1
+    // builder: the core rejected the level mismatch as malformed
+    // (`events::apply_packet_08`, `:311`), and on the wire the P3 decoder
+    // (`read_order_payload`) had no tail to read.
+    let queued = app
+        .hud()
+        .pending
+        .iter()
+        .find(|command| matches!(command, max_core::input::Command::Order(_)))
+        .cloned()
+        .expect("приказ Auto в очереди");
+
+    match &queued {
+        max_core::input::Command::Order(packet) => match &packet.payload {
+            max_core::input::OrderPayload::P3(p3) => {
+                assert_eq!(p3.p2.p1.order, UnitOrder::Await);
+                assert_eq!(p3.p2.p1.state, UnitOrderState::ExecutingOrder);
+                assert!(
+                    !p3.p2.p1.disabled_reaction_fire,
+                    "Auto не трогает Manual-флаг"
+                );
+            }
+            other => panic!("Auto шлёт ORDER_AWAIT — ожидался P3, получен {other:?}"),
+        },
+        other => panic!("ожидался Order, получен {other:?}"),
+    }
+
+    // The wire shape is derived from the order byte, so the packet survives an
+    // encode/decode round trip only when the payload level matches the order.
+    let mut writer = max_net::Writer::new();
+    max_net::wire::encode_command(&queued, &mut writer).expect("08 кодируется");
+    let bytes = writer.finish();
+    let mut reader = max_net::Reader::new(&bytes);
+    let decoded = max_net::wire::decode_command(0x08, &mut reader)
+        .expect("декодер 08 читает тело по байту приказа");
+    reader.finish().expect("тело 08 прочитано до конца");
+    assert_eq!(decoded, queued, "08/P3 переживает round trip");
+
+    // The network entry (`GameUniverse::apply_now`, the path of a received packet)
+    // applies the order: `Applied`, not `Malformed`.
+    let _ = app.take_outgoing_orders();
+    assert_eq!(
+        app.universe_mut().apply_now(decoded),
+        ApplyOutcome::Applied,
+        "ядро принимает SENTRY → AWAIT от Auto (не malformed)"
+    );
+    assert_eq!(
+        app.state_ref().unit(surveyor).expect("surveyor").orders,
+        UnitOrder::Await,
+        "Auto снимает sentry приказом"
     );
 
     // Switching Auto off removes the task again (`unit->RemoveTasks()`).

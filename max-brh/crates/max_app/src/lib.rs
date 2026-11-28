@@ -2851,7 +2851,11 @@ impl<D: Dispatcher> App<D> {
                 // control flag for its own surveyor, flipped here as in C++. The order
                 // change and the task bookkeeping do go through the command/state
                 // channels.
-                let Some(order) = self.state_ref().unit(unit_id).map(|unit| unit.orders) else {
+                let Some((order, disabled_reaction_fire)) = self
+                    .state_ref()
+                    .unit(unit_id)
+                    .map(|unit| (unit.orders, unit.disabled_reaction_fire))
+                else {
                     return Some("Auto: юнит исчез".to_string());
                 };
                 let toggled_on = !self
@@ -2866,12 +2870,21 @@ impl<D: Dispatcher> App<D> {
                 unit.auto_survey = toggled_on;
 
                 // 2. `if (unit->GetOrder() == ORDER_SENTRY) SetNewOrder(AWAIT, …)`.
+                // The processor follows the *new* order (`Remote_Init`,
+                // `remote.cpp:661-724`): `ORDER_AWAIT` is processor 3, so the packet
+                // must carry the P3 tail (`Remote_OrderProcessor3_Write`, `:443-460`).
+                // The P1 builder wrote a P1 body under an `ORDER_AWAIT` byte, which
+                // `events::apply_packet_08` rejects as malformed (`:311`) and the
+                // wire decoder cannot read (`read_order_payload` selects the P3
+                // shape from the order byte). `Auto` does not touch the Manual flag:
+                // it only rides the common processor fields unchanged.
                 if order == max_core::enums::UnitOrder::Sentry {
-                    match unitmenu::p1_order(
+                    match unitmenu::order_with_reaction_fire(
                         self.state_ref(),
                         unit_id,
                         max_core::enums::UnitOrder::Await,
                         max_core::enums::UnitOrderState::ExecutingOrder,
+                        disabled_reaction_fire,
                     ) {
                         Some(command) => self.hud.pending.push(command),
                         None => return Some("Auto: юнит исчез".to_string()),
