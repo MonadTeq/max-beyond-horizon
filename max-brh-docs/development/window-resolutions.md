@@ -13,19 +13,22 @@
 | 640×480 | 1 | 1.0 | 640×480 | — | nearest | Off |
 | 800×600 | 1 | 1.25 | 800×600 | — | nearest | Off |
 | 1024×768 | 1 | 1.6 | 1024×768 | — | nearest | Off |
-| 1280×960 | 2 | 1.0 | 1280×960 | — | linear | Off/FXAA |
+| 1280×960 | 2 | 1.0 | 1280×960 | — | pixelart | Off/FXAA |
 | 1280×720 | 1 | 1.5 | 960×720 | бока 160 | nearest | Off |
 | 1366×768 | 1 | 1.6 | 1024×768 | бока 171 | nearest | Off |
 | 1600×900 | 1 | 1.875 | 1200×900 | бока 200 | nearest | Off |
-| 1920×1080 | 2 | 1.125 | 1440×1080 | бока 240 | linear | Off/FXAA |
-| 1920×1440 | 2 | 1.5 | 1920×1440 | — | linear | Off/FXAA |
+| 1920×1080 | 2 | 1.125 | 1440×1080 | бока 240 | pixelart | Off/FXAA |
+| 1920×1440 | 2 | 1.5 | 1920×1440 | — | pixelart | Off/FXAA |
 
 ## Ключевые решения
 
 1. `FractionalFrameScale` (новая, точная целочисленная) рядом с `FrameScale` (не менять): fit/offset/content_rect/window_to_frame; инвариант равенства с FrameScale на целых случаях (гарант golden 1:1).
 2. `ScreenGeometry.fit` — дробная раскладка; легаси-аксессоры остаются.
 3. `TargetResolution` (enum 9 + legacy 2560×1920): width/height/render_scale/is_wide/parse.
-4. Фильтр — уже по режиму (nearest PixelPerfect / linear Hd), FXAA — в рендер-кадре, blit в content_rect: менять нечего.
+4. Фильтр — по режиму: **nearest** в PixelPerfect (S=1), **pixelart** в Hd
+   (SDL ≥ 3.4, иначе nearest с логом; решение владельца 2026-11-28,
+   `scaling-quality.md`), linear не используется; FXAA — в рендер-кадре, blit в
+   content_rect: у Canvas фильтр режима, у GPU-пути всегда nearest.
 5. Параметр: `--resolution WxH` (9 значений), `settings.jsonc display.resolution` (семантика: целевой размер окна), Setup — 9 позиций. Приоритет CLI > jsonc > дефолт. Конфликты (--resolution+--scale, +--hd-scale несовпадение S, display.scale↔resolution) — видимые ошибки.
 
 ## Этапы (Разработчик)

@@ -1,0 +1,151 @@
+# VENDORED FORK of the `sdl3` crate, version 0.22.1.
+#
+# Single change against crates.io sdl3 0.22.1: `sdl3::render::ScaleMode` gains
+# the `PixelArt` variant (SDL_SCALEMODE_PIXELART, SDL >= 3.4) together with its
+# `From`/`TryFrom` conversions. The remaster presents the HD frame with that
+# filter (owner decision of 2026-11-28, max-brh-docs/development/scaling-quality.md),
+# and the released crate has no variant for it.
+#
+# Wire-up: `[patch.crates-io] sdl3 = { path = "../max-brh-vendor/sdl3-fork" }`
+# in `max-brh/Cargo.toml`. See `FORK.md` for provenance and the exact diff.
+#
+# Examples and integration tests of the upstream crate are not vendored: nothing
+# in the workspace builds them, and they would pull in dev-dependencies only.
+# Keep the package version equal to the upstream version the fork is based on:
+# the `[patch.crates-io]` entry must satisfy the `sdl3 = "0.22"` requirement.
+
+[package]
+edition = "2021"
+name = "sdl3"
+version = "0.22.1"
+authors = [
+    "Tony Aldridge <tony@angry-lawyer.com>",
+    "Cobrand <cobrandw@gmail.com>",
+    "Mischa Spiegelmock <me@mish.dev>",
+    "Lokathor <@Lokathor@mastodon.social>",
+]
+build = "build.rs"
+autolib = false
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+description = "Bindings to SDL3 (vendored fork: ScaleMode::PixelArt for the M.A.X. remaster)"
+documentation = "https://docs.rs/sdl3/latest/sdl3/"
+readme = "README.md"
+keywords = [
+    "graphics",
+    "engine",
+    "cross-platform",
+    "input",
+    "audio",
+]
+categories = [
+    "rendering",
+    "api-bindings",
+    "game-engines",
+    "multimedia",
+]
+license = "MIT"
+repository = "https://github.com/vhspace/sdl3-rs"
+resolver = "2"
+
+[package.metadata.vcpkg]
+dependencies = ["sdl3"]
+dev-dependencies = ["sdl3"]
+git = "https://github.com/microsoft/vcpkg"
+rev = "b322364"
+
+[package.metadata.vcpkg.target.x86_64-pc-windows-msvc]
+triplet = "x64-windows-static-md"
+
+[features]
+ash = ["sdl3-sys/use-ash-v0-38"]
+build-from-source = [
+    "sdl3-sys/build-from-source",
+    "sdl3-image-sys?/build-from-source",
+    "sdl3-ttf-sys?/build-from-source",
+    "sdl3-mixer-sys?/build-from-source",
+    "sdl3-net-sys?/build-from-source",
+]
+build-from-source-static = [
+    "sdl3-sys/build-from-source-static",
+    "sdl3-image-sys?/build-from-source-static",
+    "sdl3-ttf-sys?/build-static-vendored",
+    "sdl3-mixer-sys?/build-static-vendored",
+]
+build-from-source-unix-console = ["sdl3-sys/sdl-unix-console-build"]
+debug-impls = ["sdl3-sys/debug-impls"]
+default = []
+gfx = ["c_vec"]
+hidapi = []
+image = ["dep:sdl3-image-sys"]
+link-framework = ["sdl3-sys/link-framework"]
+main = ["dep:sdl3-main"]
+mixer = ["dep:sdl3-mixer-sys"]
+net = ["dep:sdl3-net-sys"]
+raw-window-handle = [
+    "dep:raw-window-handle",
+    "dep:objc2",
+]
+static-link = ["sdl3-sys/link-static"]
+test-mode = []
+ttf = ["dep:sdl3-ttf-sys"]
+unsafe_textures = []
+use-pkg-config = ["sdl3-sys/use-pkg-config"]
+use-vcpkg = ["sdl3-sys/use-vcpkg"]
+
+[lib]
+name = "sdl3"
+path = "src/sdl3/lib.rs"
+
+[dependencies.bitflags]
+version = "2.11.1"
+
+[dependencies.c_vec]
+version = "2"
+optional = true
+
+[dependencies.libc]
+version = "0.2.186"
+
+[dependencies.raw-window-handle]
+version = "0.6.2"
+optional = true
+
+[dependencies.sdl3-image-sys]
+version = "0.7.0"
+optional = true
+
+[dependencies.sdl3-main]
+version = "0.7.0"
+optional = true
+
+[dependencies.sdl3-mixer-sys]
+version = "0.7.0"
+optional = true
+
+[dependencies.sdl3-net-sys]
+version = "0.7.0"
+optional = true
+default-features = false
+
+[dependencies.sdl3-sys]
+version = "0.7.1"
+features = [
+    "metadata",
+    "debug-impls",
+    "display-impls",
+]
+
+[dependencies.sdl3-ttf-sys]
+version = "0.7.1"
+optional = true
+
+[build-dependencies.sdl3-sys]
+version = "0.7.1"
+features = ["only-metadata"]
+
+[target.'cfg(target_os = "macos")'.dependencies.objc2]
+version = "0.6.4"
+optional = true

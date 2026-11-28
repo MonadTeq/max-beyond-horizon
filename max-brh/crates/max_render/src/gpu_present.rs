@@ -4,9 +4,9 @@
 //! This is the output layer of the remaster: it takes the finished
 //! `640·S × 480·S` RGBA8 render frame, smooths it with one FXAA pass **at that
 //! resolution** and blits the result into the swapchain content rectangle with
-//! the filter of the presentation mode. Anti-aliasing is therefore applied
-//! before the upscale, never after it, and the CPU never allocates a
-//! super-sampled buffer.
+//! [`Filter::Nearest`] — the pass is the only filter of this path. Anti-aliasing
+//! is therefore applied before the upscale, never after it, and the CPU never
+//! allocates a super-sampled buffer.
 //!
 //! # Frame flow (one command buffer per frame)
 //!
@@ -45,7 +45,6 @@ use sdl3::video::Window;
 use crate::buffer::RgbaBuffer;
 use crate::gpu_aa::{blit_regions, FxaaParams};
 use crate::presentation::ScreenGeometry;
-use crate::render_scale::FilterMode;
 
 /// Vertex shader of the fullscreen FXAA triangle (compiled from `fxaa.vert`).
 const FXAA_VERTEX_SPIRV: &[u8] = include_bytes!("../shaders/fxaa.vert.spv");
@@ -271,16 +270,17 @@ impl GpuPresenter {
 
     /// Presents `buffer` through the FXAA pass into the `geometry` content rectangle.
     ///
-    /// `filter` is the filter of the presentation mode (`Nearest` in
-    /// pixel-perfect, `Linear` in HD) and applies to the **blit**, i.e. to the
-    /// already anti-aliased frame — the same global choice the Canvas path uses
-    /// (guardrail 5 of the remaster plan).
+    /// The blit into the swapchain is **always** [`Filter::Nearest`] (owner
+    /// decision of 2026-11-28, `max-brh-docs/development/scaling-quality.md`):
+    /// FXAA already smoothed the frame at render resolution, so any filtering on
+    /// the way to the window would only soften the result twice. The Canvas path
+    /// keeps the mode filter (`Nearest`/`PixelArt`); the GPU API has no pixel-art
+    /// mode, and does not need one — the pass is the softness.
     pub fn present(
         &mut self,
         window: &Window,
         buffer: &RgbaBuffer,
         geometry: ScreenGeometry,
-        filter: FilterMode,
     ) -> Result<(), GpuPresentError> {
         if buffer.is_empty() {
             return Ok(());
@@ -335,13 +335,11 @@ impl GpuPresenter {
                     .with_destination_texture(&swapchain)
                     .with_destination_region(0, dx, dy, dw, dh)
                     // The letterbox bars are cleared, the frame is written into
-                    // its centred content rectangle.
+                    // its centred content rectangle. Nearest is unconditional:
+                    // the FXAA pass is the only filter of this path.
                     .with_load_op(LoadOp::CLEAR)
                     .with_clear_color(Color::RGB(0, 0, 0))
-                    .with_filter(match filter {
-                        FilterMode::Nearest => Filter::Nearest,
-                        FilterMode::Linear => Filter::Linear,
-                    }),
+                    .with_filter(Filter::Nearest),
             );
         }
 

@@ -12,8 +12,11 @@ members = [
 
 # SDL3 vendoring: a local fork of `sdl3-src` (SOURCE_DIR -> max-brh-vendor/SDL),
 # so that `sdl-from-source` builds SDL from the git submodule, not from the downloaded crate.
-# See max-brh-vendor/README.md.
+# `sdl3` itself is forked too: 0.22.1 has no `ScaleMode::PixelArt`, which the HD
+# presentation needs (owner decision 2026-11-28, scaling-quality.md).
+# See max-brh-vendor/README.md, max-brh-vendor/sdl3-fork/FORK.md.
 [patch.crates-io]
+sdl3 = { path = "../max-brh-vendor/sdl3-fork" }
 sdl3-src = { path = "../max-brh-vendor/sdl3-src-fork" }
 
 [workspace.package]

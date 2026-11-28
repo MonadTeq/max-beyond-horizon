@@ -27,7 +27,7 @@ fn hd_scales_match_the_owner_decision() {
             "the logical frame stays 640x480"
         );
         assert_eq!(scale.tile_pixels(), 64 * multiplier);
-        assert_eq!(scale.filter(), FilterMode::Linear);
+        assert_eq!(scale.filter(), FilterMode::PixelArt);
     }
 }
 
@@ -46,9 +46,48 @@ fn unsupported_scales_are_rejected() {
 fn filtering_is_global_per_mode() {
     // Guardrail 5: one filter for the whole frame, not per asset.
     assert_eq!(RenderScale::PixelPerfect.filter(), FilterMode::Nearest);
-    assert_eq!(RenderScale::Hd2.filter(), FilterMode::Linear);
-    assert_eq!(RenderScale::Hd4.filter(), FilterMode::Linear);
-    assert_ne!(FilterMode::default(), FilterMode::Linear);
+    assert_eq!(RenderScale::Hd2.filter(), FilterMode::PixelArt);
+    assert_eq!(RenderScale::Hd4.filter(), FilterMode::PixelArt);
+}
+
+#[test]
+fn the_presentation_filter_is_nearest_or_pixel_art_only() {
+    // Owner decision 2026-11-28 (`scaling-quality.md`): Linear is not a filter
+    // of the remaster any more. The enumeration is the contract, so a
+    // reintroduced variant breaks this test.
+    assert_eq!(FilterMode::ALL, [FilterMode::Nearest, FilterMode::PixelArt]);
+    assert_eq!(
+        FilterMode::default(),
+        FilterMode::Nearest,
+        "the default (and the 1:1 path) must stay nearest"
+    );
+    assert_ne!(FilterMode::default(), FilterMode::PixelArt);
+}
+
+#[test]
+fn every_render_scale_maps_to_its_filter() {
+    // Table of the whole mapping: PixelPerfect -> Nearest (byte-for-byte 1:1),
+    // Hd2/Hd4 -> PixelArt (even blocks at a fractional window scale k).
+    for (scale, expected) in [
+        (RenderScale::PixelPerfect, FilterMode::Nearest),
+        (RenderScale::Hd2, FilterMode::PixelArt),
+        (RenderScale::Hd4, FilterMode::PixelArt),
+    ] {
+        assert_eq!(
+            scale.filter(),
+            expected,
+            "S={} must use {:?}",
+            scale.scale(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn filter_labels_are_distinct() {
+    assert_eq!(FilterMode::Nearest.label(), "nearest");
+    assert_eq!(FilterMode::PixelArt.label(), "pixel-art");
+    assert_ne!(FilterMode::Nearest.label(), FilterMode::PixelArt.label());
 }
 
 #[test]

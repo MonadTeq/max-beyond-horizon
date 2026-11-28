@@ -18,6 +18,21 @@
 `SOURCE_DIR` — вместо «исходник SDL внутри распакованного crate» она указывает
 на сабмодуль `max-brh-vendor/SDL`. Сами исходники SDL в форк **не** копируются.
 
+## Крейт `sdl3`
+
+| Аспект | Значение |
+|---|---|
+| Форк crate | `sdl3-fork/` (имя `sdl3`, версия `0.22.1` — upstream crates.io) |
+| Зачем | `ScaleMode::PixelArt` (`SDL_SCALEMODE_PIXELART`, SDL ≥ 3.4) для HD-презентации; в 0.22.1 этого варианта нет |
+| Изменение | `src/sdl3/render.rs`: вариант enum + ветки `From`/`TryFrom` — единственный diff; остальное — копия пакета |
+| Механизм | `[patch.crates-io] sdl3 = { path = "../max-brh-vendor/sdl3-fork" }` в `max-brh/Cargo.toml` |
+| Версия пакета | равна upstream (`0.22.1`), иначе `[patch.crates-io]` не удовлетворит `sdl3 = "0.22"` |
+| Детали / diff | `sdl3-fork/FORK.md` |
+
+Рантайм-защита живёт в клиенте, не в форке: `SdlWindow::present_canvas`
+проверяет линкованную версию SDL (`SDL_GetVersion`) и на `SDL < 3.4`
+откатывается на `Nearest` с одной строкой в лог.
+
 ## Расхождение версий (осознанное)
 
 - **Rust-клиент:** SDL **3.5.0** (форк `MonadTeq/mtq-sdl`, сабмодуль).
@@ -36,3 +51,7 @@
    (сейчас `=3.4.20`) — это crate-версия для `[patch.crates-io]`, а не версия SDL.
 4. Проверить `cargo tree -p sdl3-src` (должен указывать на форк) и сборку
    `cargo build` с `sdl-from-source`.
+5. При обновлении крейта `sdl3`: развернуть новую версию в `sdl3-fork/`, заново
+   наложить патч `ScaleMode::PixelArt` (или удалить форк, если вариант появился
+   в upstream), синхронизировать версию в `sdl3-fork/Cargo.toml` с требованием
+   `max_render`, проверить `cargo tree -p max_render -i sdl3`.

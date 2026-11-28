@@ -173,3 +173,74 @@ fn the_legacy_scale_rule_is_unchanged() {
         "auto-fit of the 640x480 render frame"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Canvas filter -> SDL scale mode (scaling-quality.md)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn the_pixel_art_scale_mode_starts_at_sdl_3_4() {
+    // SDL_SCALEMODE_PIXELART exists since SDL 3.4: the runtime guard must accept
+    // 3.4+ and reject every older library, including the 3.2 line a system-SDL3
+    // or vcpkg build could link. A wrong boundary either sends an unknown value
+    // to old SDL or loses the even HD blocks on new SDL.
+    for (version, supported) in [
+        ((2, 9), false),
+        ((3, 0), false),
+        ((3, 2), false),
+        ((3, 3), false),
+        ((3, 4), true),
+        ((3, 5), true),
+        ((4, 0), true),
+    ] {
+        assert_eq!(
+            sdl_version_has_pixel_art(version),
+            supported,
+            "SDL {version:?}"
+        );
+    }
+}
+
+#[test]
+fn the_canvas_filter_maps_to_the_sdl_scale_mode() {
+    // Guardrail 5 + owner decision 2026-11-28: Nearest in PixelPerfect, PixelArt
+    // in HD; below SDL 3.4 the HD mode degrades to Nearest instead of failing.
+    assert_eq!(
+        scale_mode_for_filter(FilterMode::Nearest, true),
+        ScaleMode::Nearest
+    );
+    assert_eq!(
+        scale_mode_for_filter(FilterMode::Nearest, false),
+        ScaleMode::Nearest
+    );
+    assert_eq!(
+        scale_mode_for_filter(FilterMode::PixelArt, true),
+        ScaleMode::PixelArt
+    );
+    assert_eq!(
+        scale_mode_for_filter(FilterMode::PixelArt, false),
+        ScaleMode::Nearest,
+        "SDL < 3.4 must fall back to nearest, not send an unknown value"
+    );
+}
+
+#[test]
+fn the_presentation_filter_follows_the_linked_sdl_version() {
+    // The wrapper must agree with the version guard of the library it links.
+    let expected_pixel_art = if sdl_supports_pixel_art() {
+        ScaleMode::PixelArt
+    } else {
+        ScaleMode::Nearest
+    };
+
+    assert_eq!(
+        presentation_scale_mode(FilterMode::PixelArt),
+        expected_pixel_art,
+        "linked SDL {}",
+        sdl3::version::version()
+    );
+    assert_eq!(
+        presentation_scale_mode(FilterMode::Nearest),
+        ScaleMode::Nearest
+    );
+}

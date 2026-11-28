@@ -42,6 +42,7 @@
 //! `SDL_EVENT_WINDOW_FOCUS_LOST`; `input.cpp:277-288`).
 
 use std::collections::HashMap;
+use std::sync::Once;
 
 use sdl3::event::WindowEvent;
 use sdl3::keyboard::{Keycode, Mod};
@@ -351,6 +352,62 @@ enum WindowSize {
     Scale(Option<u32>),
     /// The exact point size of a standard window target (`--resolution`).
     Exact(u32, u32),
+}
+
+/// Whether a linked SDL version understands `SDL_SCALEMODE_PIXELART`.
+///
+/// The scale mode exists since SDL 3.4 (`SDL_surface.h`), and `sdl3-sys` 0.7.3
+/// binds it unconditionally — the *compile-time* constant proves nothing about
+/// the library the process actually links (system SDL3 or vcpkg can be older).
+/// The check is pure, so the boundary is unit-tested; `SDL_GetVersion` is safe
+/// before `SDL_Init`, so no window is needed to evaluate it.
+fn sdl_version_has_pixel_art(version: (u8, u8)) -> bool {
+    version >= (3, 4)
+}
+
+/// The linked SDL library supports the pixel-art scale mode.
+fn sdl_supports_pixel_art() -> bool {
+    let version = sdl3::version::version();
+
+    sdl_version_has_pixel_art((version.major, version.minor))
+}
+
+/// Maps the presentation filter to SDL's texture scale mode.
+///
+/// Guardrail 5 of the remaster plan: one filter for the whole frame, never per
+/// asset. Pure on purpose (the version guard is a parameter), so the mapping is
+/// unit-tested without SDL.
+fn scale_mode_for_filter(filter: FilterMode, pixel_art: bool) -> ScaleMode {
+    match filter {
+        FilterMode::Nearest => ScaleMode::Nearest,
+        FilterMode::PixelArt if pixel_art => ScaleMode::PixelArt,
+        // SDL < 3.4: the enum value would be rejected by SDL, so the frame keeps
+        // the historical nearest filter instead of failing.
+        FilterMode::PixelArt => ScaleMode::Nearest,
+    }
+}
+
+/// `ScaleMode` of the final frame upload, with the SDL < 3.4 fallback.
+///
+/// PixelPerfect maps to `Nearest` (the byte-for-byte 1:1 path) and HD to
+/// `PixelArt` (owner decision of 2026-11-28, `scaling-quality.md`). The fallback
+/// is logged **once**: a silently ignored filter is a visual regression nobody
+/// would trace back to the linked library.
+fn presentation_scale_mode(filter: FilterMode) -> ScaleMode {
+    let pixel_art = sdl_supports_pixel_art();
+
+    if matches!(filter, FilterMode::PixelArt) && !pixel_art {
+        static FALLBACK_LOGGED: Once = Once::new();
+
+        FALLBACK_LOGGED.call_once(|| {
+            eprintln!(
+                "SDL: фильтр PixelArt требует SDL >= 3.4 (линкуется {}), кадр выводится Nearest",
+                sdl3::version::version()
+            );
+        });
+    }
+
+    scale_mode_for_filter(filter, pixel_art)
 }
 
 impl SdlWindow {
@@ -744,7 +801,8 @@ impl SdlWindow {
     /// Presentation only: the window layout is recomputed, the logical 640×480
     /// frame, the camera and the simulation are untouched. In HD mode the caller
     /// hands [`Self::present`] a render frame of [`Self::render_frame_size`] and
-    /// the frame is uploaded with linear filtering; `PixelPerfect` keeps nearest
+    /// the frame is uploaded with the `PixelArt` filter (SDL >= 3.4, else
+    /// nearest — see `presentation_scale_mode`); `PixelPerfect` keeps nearest
     /// neighbour and the historical 640×480 frame.
     /// [`Self::new_with_render_scale`] opens the window for a presentation scale
     /// once; this switch keeps the window as it is, and the render frame is laid
@@ -1020,8 +1078,9 @@ impl SdlWindow {
     ///
     /// With [`RenderScale::Hd2`]/[`RenderScale::Hd4`] the buffer is the
     /// `640·S × 480·S` render frame, the content rectangle is `640·S × 480·S`
-    /// (centred, letterboxed on the same rule) and the upload is linear; the
-    /// mouse transform still returns logical 640×480 coordinates.
+    /// (centred, letterboxed on the same rule) and the upload uses the
+    /// [`FilterMode::PixelArt`] scale mode; the mouse transform still returns
+    /// logical 640×480 coordinates.
     ///
     /// # Anti-aliasing
     ///
@@ -1084,7 +1143,6 @@ impl SdlWindow {
     /// Presents `buffer` through the SDL3 GPU FXAA pass.
     fn present_gpu(&mut self, buffer: &RgbaBuffer) -> Result<(), GpuPresentError> {
         let geometry = self.geometry;
-        let filter = self.render_scale.filter();
 
         if !matches!(self.output, WindowOutput::Gpu { .. }) {
             let window = self.take_window();
@@ -1100,9 +1158,7 @@ impl SdlWindow {
         }
 
         match &mut self.output {
-            WindowOutput::Gpu { presenter, window } => {
-                presenter.present(window, buffer, geometry, filter)
-            }
+            WindowOutput::Gpu { presenter, window } => presenter.present(window, buffer, geometry),
             _ => unreachable!("the GPU backend was created above"),
         }
     }
@@ -1128,10 +1184,9 @@ impl SdlWindow {
             .map_err(|error| WindowError::new("texture", error))?;
 
         // Guardrail 5: the filter is global per mode, never per asset.
-        texture.set_scale_mode(match filter {
-            FilterMode::Nearest => ScaleMode::Nearest,
-            FilterMode::Linear => ScaleMode::Linear,
-        });
+        // PixelArt keeps the HD blocks even at a fractional window scale k; on a
+        // linked SDL < 3.4 it falls back to Nearest with one log line.
+        texture.set_scale_mode(presentation_scale_mode(filter));
         texture
             .update(None, buffer.pixels(), buffer.stride())
             .map_err(|error| WindowError::new("texture_update", error))?;

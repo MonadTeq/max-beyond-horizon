@@ -22,11 +22,17 @@
 //!
 //! # Filtering
 //!
-//! The filter is global per mode (guardrail 5 of the remaster plan): nearest
-//! neighbour in [`RenderScale::PixelPerfect`], linear in the HD modes. The pure
-//! tile sampler is not affected — it keeps the exact `Gfx_DecodeMapTile`
-//! coordinate mapping; the filter belongs to the final texture upload in the
-//! SDL layer.
+//! The filter is global per mode (guardrail 5 of the remaster plan) and the
+//! remaster ships exactly two of them (owner decision of 2026-11-28,
+//! `max-brh-docs/development/scaling-quality.md`): nearest neighbour in
+//! [`RenderScale::PixelPerfect`] and [`FilterMode::PixelArt`] in the HD modes.
+//! `PixelArt` is SDL's improved nearest-neighbour scaling for pixel art, which
+//! keeps the blocks even at a fractional window scale `k`. Linear is not a
+//! presentation filter any more: every asset is pixel art, so linear is a no-op
+//! at `k = 1` and blurs the whole frame at `k ≠ 1`; softness, when wanted, comes
+//! from the FXAA pass before the blit. The pure tile sampler is not affected — it
+//! keeps the exact `Gfx_DecodeMapTile` coordinate mapping; the filter belongs to
+//! the final texture upload in the SDL layer.
 //!
 //! # Anti-aliasing (`AaMode`)
 //!
@@ -160,15 +166,33 @@ impl AaMode {
 /// Texture filtering of the final frame upload.
 ///
 /// A single global choice per presentation mode, never per asset: the remaster
-/// guardrails forbid mixing nearest and linear inside one frame.
+/// guardrails forbid mixing filters inside one frame. Linear is intentionally
+/// absent (owner decision of 2026-11-28, `scaling-quality.md`): it is a no-op at
+/// `k = 1` and blurs a pixel-art frame at `k ≠ 1`, while the FXAA pass already
+/// provides softness before the blit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum FilterMode {
     /// Nearest neighbour — every logical pixel is an exact block; the
     /// PixelPerfect path.
     #[default]
     Nearest,
-    /// Linear interpolation — the HD path (zoom of the frame away from 1:1).
-    Linear,
+    /// Nearest-neighbour sampling with SDL's improved scaling for pixel art: the
+    /// HD path. The mode exists since SDL 3.4, so the window falls back to
+    /// [`Self::Nearest`] (with a log line) on an older linked library.
+    PixelArt,
+}
+
+impl FilterMode {
+    /// Every filter the remaster ships, in presentation order.
+    pub const ALL: [Self; 2] = [Self::Nearest, Self::PixelArt];
+
+    /// Name of the filter for logs/diagnostics.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Nearest => "nearest",
+            Self::PixelArt => "pixel-art",
+        }
+    }
 }
 
 /// Presentation mode: pixel-perfect `S = 1` or HD `S ∈ {2, 4}`.
@@ -218,9 +242,12 @@ impl RenderScale {
     }
 
     /// Filter of the final frame upload for this mode.
+    ///
+    /// Nearest in [`Self::PixelPerfect`] (the byte-for-byte 1:1 path) and
+    /// [`FilterMode::PixelArt`] in the HD modes (owner decision of 2026-11-28).
     pub const fn filter(self) -> FilterMode {
         if self.is_hd() {
-            FilterMode::Linear
+            FilterMode::PixelArt
         } else {
             FilterMode::Nearest
         }
