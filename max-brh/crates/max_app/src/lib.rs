@@ -119,7 +119,7 @@ use max_core::enums::{unit_flags, GameStateType, Planet, TeamClan, UnitOrder, Un
 use max_core::events::ApplyOutcome;
 use max_core::game::PLAYER_TEAM_COUNT;
 use max_core::geo::Point;
-use max_core::input::{Command, Packet09TeamState};
+use max_core::input::{Command, Packet09TeamState, Packet38Move};
 use max_core::rng::Randomizer;
 use max_core::save::SaveFile;
 use max_core::setup::{
@@ -2667,11 +2667,14 @@ impl<D: Dispatcher> App<D> {
                 }
             }
             unitmenu::ItemId::Sentry => {
-                let sentry = self
-                    .state_ref()
-                    .unit(unit_id)
-                    .is_some_and(|unit| unit.orders == max_core::enums::UnitOrder::Sentry);
+                // `UnitsManager_Popup_OnClick_Sentry` (`units_manager.cpp:385-406`):
+                // every click drops the route (`:389`), the Manual flag (`:390`) and
+                // Auto mode (`:391`), and only then flips SENTRY ↔ AWAIT (`:397-405`).
+                let Some(unit) = self.state_ref().unit(unit_id).cloned() else {
+                    return Some("sentry: юнит исчез".to_string());
+                };
 
+                let sentry = unit.orders == max_core::enums::UnitOrder::Sentry;
                 let (order, order_state) = if sentry {
                     (
                         max_core::enums::UnitOrder::Await,
@@ -2684,7 +2687,37 @@ impl<D: Dispatcher> App<D> {
                     )
                 };
 
-                match unitmenu::p1_order(self.state_ref(), unit_id, order, order_state) {
+                // `unit->path = nullptr` (`:389`) — packet 38, the one the oracle sends
+                // right after the reset (`Remote_SendNetPacket_38`, `:394`). It still
+                // carries the *old* order/state: C++ calls `UnitsManager_SetNewOrder`
+                // after the send (`:397`).
+                self.hud.pending.push(Command::Move(Packet38Move {
+                    unit: unit_id,
+                    order: unit.orders,
+                    state: unit.state,
+                    grid: unit.grid,
+                    move_to: unit.target_grid,
+                    group_speed: unit.group_speed,
+                    path: None,
+                }));
+
+                // `unit->auto_survey = false` (`:391`) is the owner-local control flag:
+                // C++ never transmits it (`remote.cpp` does not touch the field) — see
+                // the `Auto` item below.
+                if let Some(unit) = self.universe.unit_mut(unit_id) {
+                    unit.auto_survey = false;
+                }
+
+                // `unit->disabled_reaction_fire = false` (`:390`) and the order change
+                // (`:397-405`) ride one packet 08/P1 — the oracle's `SetNewOrder`
+                // broadcasts it too (`Remote_SendNetPacket_08`, `units_manager.cpp:1989-1991`).
+                match unitmenu::order_with_reaction_fire(
+                    self.state_ref(),
+                    unit_id,
+                    order,
+                    order_state,
+                    false,
+                ) {
                     Some(command) => {
                         self.hud.pending.push(command);
                         if sentry {
@@ -2765,21 +2798,34 @@ impl<D: Dispatcher> App<D> {
             }
             unitmenu::ItemId::Manual => {
                 let unit = self.state_ref().unit(unit_id).cloned()?;
-                let order = unit.orders;
-                let order_state = if order == max_core::enums::UnitOrder::Sentry {
-                    max_core::enums::UnitOrderState::ExecutingOrder
+
+                // `UnitsManager_Popup_OnClick_Manual` (`units_manager.cpp:532-541`):
+                // the click toggles `disabled_reaction_fire` (`:534`), and a unit on
+                // `ORDER_SENTRY` leaves the stance for
+                // `ORDER_AWAIT`/`ORDER_STATE_EXECUTING_ORDER` (`:536-538`) — the modes
+                // are mutually exclusive. Without the order change the flag stayed
+                // inert: `UnitsManager_ShouldAttack` fires on sentry before it ever
+                // looks at `disabled_reaction_fire` (`:4653-4654`).
+                let (order, order_state) = if unit.orders == max_core::enums::UnitOrder::Sentry {
+                    (
+                        max_core::enums::UnitOrder::Await,
+                        max_core::enums::UnitOrderState::ExecutingOrder,
+                    )
                 } else {
-                    unit.state
+                    (unit.orders, unit.state)
                 };
 
-                // P1 carries `disabled_reaction_fire` — the same way as the network.
-                let command = unitmenu::p1_order(self.state_ref(), unit_id, order, order_state)?;
-                if let Command::Order(packet) = command {
-                    let mut packet = packet;
-                    if let max_core::input::OrderPayload::P1(p1) = &mut packet.payload {
-                        p1.disabled_reaction_fire = !unit.disabled_reaction_fire;
-                    }
-                    self.hud.pending.push(Command::Order(packet));
+                // The flag rides packet 08/P1, so the toggle reaches the peers with
+                // the order; the payload level follows the new order
+                // (`Remote_SendNetPacket_08`).
+                if let Some(command) = unitmenu::order_with_reaction_fire(
+                    self.state_ref(),
+                    unit_id,
+                    order,
+                    order_state,
+                    !unit.disabled_reaction_fire,
+                ) {
+                    self.hud.pending.push(command);
                 }
 
                 if unit.disabled_reaction_fire {

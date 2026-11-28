@@ -44,3 +44,17 @@
 1. Manual на sentry-юните: C++ снимает sentry→AWAIT; порт сохраняет приказ (флаг инертен — ветка sentry раньше проверки manual).
 2. Sentry-клик не сбрасывает manual/auto_survey/путь (C++ сбрасывает).
 3. Осознанное отклонение владельца (задокументировано): Manual переводит клик вооружённого самолёта в «зависание».
+
+**Статус 2026-11-29 (Разработчик): п. 1–2 закрыты, п. 3 — без изменений.**
+`Manual` на sentry-юните теперь переводит приказ в `AWAIT`/`EXECUTING_ORDER`
+одним тогглом флага (`max_app::App::activate_unit_menu_item`); sentry-клик
+сбрасывает `disabled_reaction_fire`, `auto_survey` и путь — `unit.path = nullptr`
+уходит пакетом 38 (как `Remote_SendNetPacket_38`, `units_manager.cpp:394`), флаг и
+приказ — пакетом 08. Пакет 08 собирается процессором **по новому приказу**
+(`Remote_Init`, `remote.cpp:661-724`; `unitmenu::order_with_reaction_fire`):
+P1 для `SENTRY`, P3 для `AWAIT` — иначе ядро отвергает его как malformed
+(`events::apply_packet_08`). Регресс-тесты:
+`max_app/tests/unit_menu_actions.rs::{manual_item_leaves_sentry_for_await_and_toggles_the_flag, sentry_item_clears_the_manual_flag_auto_survey_and_the_route}`,
+unit — `unitmenu::tests::reaction_fire_order_matches_the_processor_of_the_new_order`.
+CRC/дайджесты не изменились (AI-сценарии меню не открывают): 2145 тестов
+зелёные, `unit-menu.qa` + golden PASS.

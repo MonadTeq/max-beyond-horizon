@@ -14,15 +14,31 @@ mod original_data;
 use max_app::sfx::{self, Sfx};
 use max_app::ui::{handle_session_input, InputEvent, Key, Transition};
 use max_app::{App, AppConfig, LocalSetup};
-use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
-use max_core::geo::Point;
+use max_core::enums::{PlayMode, UnitOrder, UnitOrderState, UnitType};
+use max_core::geo::{PathStep, Point};
 use max_core::universe::StateRef;
 use max_core::team::TeamId;
-use max_core::unit::UnitId;
+use max_core::unit::{GroundPath, UnitId, UnitPath};
 
 fn local_app() -> (App, TeamId) {
     let mut app = App::new(AppConfig::default());
     let setup = LocalSetup::default();
+
+    if app.start_local_game(&setup).is_err() {
+        panic!("local match cannot be set up without the map data (max-original/)");
+    }
+
+    let team = app.player_team();
+
+    (app, team)
+}
+
+/// The same local match in `Simultaneous Moves` — the only mode that registers the
+/// `Manual` item (`UnitsManager_Popup_InitCommons`, `units_manager.cpp:544-548`).
+fn simultaneous_moves_app() -> (App, TeamId) {
+    let mut app = App::new(AppConfig::default());
+    let mut setup = LocalSetup::default();
+    setup.play_mode = PlayMode::SimultaneousMoves;
 
     if app.start_local_game(&setup).is_err() {
         panic!("local match cannot be set up without the map data (max-original/)");
@@ -680,6 +696,194 @@ fn auto_item_enables_auto_survey_and_leaves_sentry() {
             .is_none(),
         "`unit->RemoveTasks()` снимает задачу"
     );
+}
+
+/// `Manual` on a sentry unit — `UnitsManager_Popup_OnClick_Manual`
+/// (`units_manager.cpp:532-541`): the click toggles `disabled_reaction_fire`
+/// (`:534`), and a unit on `ORDER_SENTRY` leaves the stance for
+/// `ORDER_AWAIT`/`ORDER_STATE_EXECUTING_ORDER` (`:536-538`). The order change is
+/// what makes the flag live: `UnitsManager_ShouldAttack` fires on sentry before it
+/// ever reads `disabled_reaction_fire` (`:4653-4654`), so keeping the order made the
+/// toggle inert (discrepancy 1 of `analysis/sentry-manual.md` §D).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn manual_item_leaves_sentry_for_await_and_toggles_the_flag() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let (mut app, team) = simultaneous_moves_app();
+
+    assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
+
+    let center = Point::new(
+        app.state_ref().map().size.width / 2,
+        app.state_ref().map().size.height / 2,
+    );
+    let tank = spawn(&mut app, UnitType::Tank, team, center).expect(concat!("test fixture is missing: ", stringify!(spawn(&mut app, UnitType::Tank, team, center))));
+
+    // The C++ stance: an armed unit parked in `ORDER_SENTRY`.
+    app.universe_mut()
+        .set_order(tank, UnitOrder::Sentry, UnitOrderState::ExecutingOrder);
+
+    let click = |app: &mut App| {
+        app.hud_mut().select(Some(tank));
+        assert!(app.open_unit_menu(), "меню танка открывается");
+        let index = app
+            .unit_menu()
+            .and_then(|menu| menu.index_of(max_app::unitmenu::ItemId::Manual))
+            .expect("пункт Manual (SimMoves, units_manager.cpp:544-548)");
+        assert!(app.unit_menu().expect("menu").items[index].enabled);
+        app.activate_unit_menu_item(index);
+        app.flush_orders();
+    };
+
+    click(&mut app);
+
+    {
+        let unit = app.state_ref().unit(tank).expect("tank");
+        assert!(
+            unit.disabled_reaction_fire,
+            "Manual переключил `disabled_reaction_fire`"
+        );
+        assert_eq!(
+            unit.orders,
+            UnitOrder::Await,
+            "Manual снимает sentry: SENTRY → AWAIT (units_manager.cpp:536-538)"
+        );
+        assert_eq!(
+            unit.state,
+            UnitOrderState::ExecutingOrder,
+            "переход идёт в ORDER_STATE_EXECUTING_ORDER"
+        );
+    }
+
+    // The second click only toggles the flag back: `Manual` calls `SetNewOrder` for
+    // the sentry branch alone, a unit already on `AWAIT` keeps its order.
+    click(&mut app);
+
+    let unit = app.state_ref().unit(tank).expect("tank");
+    assert!(
+        !unit.disabled_reaction_fire,
+        "повторный Manual включает ответный огонь"
+    );
+    assert_eq!(unit.orders, UnitOrder::Await, "приказ AWAIT не меняется");
+}
+
+/// The `Auto` route of a unit as the oracle leaves it before the reset: a booked
+/// ground path.
+fn booked_route() -> UnitPath {
+    UnitPath::Ground(GroundPath {
+        end_x: 30,
+        end_y: 26,
+        step_index: 0,
+        steps: vec![PathStep::new(1, 0), PathStep::new(0, 1)],
+    })
+}
+
+/// Puts the Manual flag, Auto mode and a route onto the unit — the state the sentry
+/// click has to wipe.
+fn arm_manual_auto_and_route(app: &mut App, unit_id: UnitId) {
+    let unit = app.universe_mut().unit_mut(unit_id).expect("tank");
+    unit.disabled_reaction_fire = true;
+    unit.auto_survey = true;
+    unit.path = Some(booked_route());
+}
+
+/// Sentry click — `UnitsManager_Popup_OnClick_Sentry` (`units_manager.cpp:385-406`):
+/// the click first drops the route (`:389`), the Manual flag (`:390`) and Auto mode
+/// (`:391`), then flips `SENTRY` ↔ `AWAIT` (`:397-405`). The route clear travels as
+/// the packet 38 the oracle sends (`Remote_SendNetPacket_38`, `:394`), the flag as
+/// the common part of the order packet 08 — the previous port changed only the
+/// order (discrepancy 2 of `analysis/sentry-manual.md` §D).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn sentry_item_clears_the_manual_flag_auto_survey_and_the_route() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let (mut app, team) = simultaneous_moves_app();
+
+    assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
+
+    let center = Point::new(
+        app.state_ref().map().size.width / 2,
+        app.state_ref().map().size.height / 2,
+    );
+    let tank = spawn(&mut app, UnitType::Tank, team, center).expect(concat!("test fixture is missing: ", stringify!(spawn(&mut app, UnitType::Tank, team, center))));
+
+    let click = |app: &mut App| {
+        app.hud_mut().select(Some(tank));
+        assert!(app.open_unit_menu(), "меню танка открывается");
+        let index = app
+            .unit_menu()
+            .and_then(|menu| menu.index_of(max_app::unitmenu::ItemId::Sentry))
+            .expect("пункт sentry");
+        app.activate_unit_menu_item(index);
+    };
+
+    // Await → Sentry: every reset plus the SENTRY order (08/P1).
+    arm_manual_auto_and_route(&mut app, tank);
+    click(&mut app);
+
+    {
+        let pending = &app.hud().pending;
+        assert!(
+            pending.iter().any(|command| matches!(
+                command,
+                max_core::input::Command::Move(packet) if packet.path.is_none()
+            )),
+            "`unit->path = nullptr` уходит пакетом 38 (Remote_SendNetPacket_38)"
+        );
+        assert!(
+            pending.iter().any(|command| matches!(
+                command,
+                max_core::input::Command::Order(packet)
+                    if matches!(&packet.payload, max_core::input::OrderPayload::P1(p1)
+                        if p1.order == UnitOrder::Sentry && !p1.disabled_reaction_fire)
+            )),
+            "порядок SENTRY + сброшенный manual-флаг идут одним пакетом 08/P1"
+        );
+    }
+
+    app.flush_orders();
+
+    {
+        let unit = app.state_ref().unit(tank).expect("tank");
+        assert_eq!(unit.orders, UnitOrder::Sentry, "клик включает sentry");
+        assert!(
+            !unit.disabled_reaction_fire,
+            "sentry-клик сбрасывает manual-флаг (units_manager.cpp:390)"
+        );
+        assert!(
+            !unit.auto_survey,
+            "sentry-клик сбрасывает auto_survey (units_manager.cpp:391)"
+        );
+        assert!(
+            unit.path.is_none(),
+            "sentry-клик очищает путь (units_manager.cpp:389)"
+        );
+    }
+
+    // Sentry → Await: the same resets; the order packet is 08/P3 there.
+    arm_manual_auto_and_route(&mut app, tank);
+    click(&mut app);
+    app.flush_orders();
+
+    let unit = app.state_ref().unit(tank).expect("tank");
+    assert_eq!(
+        unit.orders,
+        UnitOrder::Await,
+        "повторный sentry-клик возвращает AWAIT"
+    );
+    assert!(!unit.disabled_reaction_fire, "manual-флаг сброшен и здесь");
+    assert!(!unit.auto_survey, "auto_survey сброшен и здесь");
+    assert!(unit.path.is_none(), "путь очищен и здесь");
 }
 
 /// `activate` on an air transport releases the stored passenger chosen in the

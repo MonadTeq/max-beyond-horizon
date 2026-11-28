@@ -1039,6 +1039,84 @@ pub fn p3_order(
     ))
 }
 
+/// Order packet (08) for an explicit `disabled_reaction_fire`, at the payload level
+/// the oracle picks for the new order.
+///
+/// `disabled_reaction_fire` is part of the common processor-1 fields
+/// (`Remote_OrderProcessor1_Write`, `remote.cpp:371-390`), so the `Manual` toggle
+/// and the sentry reset (`UnitsManager_Popup_OnClick_Manual`, `units_manager.cpp:534`;
+/// `UnitsManager_Popup_OnClick_Sentry`, `:390`) reach the peers only inside a
+/// packet 08. The processor is chosen by the *new* order (`Remote_Init`,
+/// `remote.cpp:661-724`), and `events::apply_packet_08` rejects a payload whose
+/// level does not match that order as malformed (`:311`); the higher levels are
+/// filled with the unit's current fields, exactly as `Remote_SendNetPacket_08`
+/// would.
+///
+/// `ORDER_17` has an empty payload (no common fields), so it cannot carry the flag;
+/// `None` means the packet cannot be built.
+pub fn order_with_reaction_fire(
+    state: StateRef<'_>,
+    id: UnitId,
+    order: UnitOrder,
+    order_state: UnitOrderState,
+    disabled_reaction_fire: bool,
+) -> Option<max_core::input::Command> {
+    use max_core::input::{
+        OrderPayload, Packet08Order, PayloadLevel, PayloadP1, PayloadP2, PayloadP3, PayloadP4,
+        PayloadP5,
+    };
+
+    let unit = state.unit(id)?;
+    let data = state.order_data(id);
+
+    let p1 = PayloadP1 {
+        order,
+        state: order_state,
+        prior_order: unit.orders,
+        prior_state: unit.state,
+        disabled_reaction_fire,
+    };
+    let p2 = PayloadP2 {
+        p1,
+        parent_unit: unit.parent_unit,
+        experience: unit.experience,
+    };
+    let p3 = PayloadP3 {
+        p2,
+        move_to: data.move_to,
+        fire_on: data.fire_on,
+        enemy_unit: unit.enemy_unit,
+        transfer_cargo: unit.transfer_cargo,
+        stealth_dice_roll: unit.stealth_dice_roll,
+    };
+
+    let payload = match PayloadLevel::for_order(order) {
+        PayloadLevel::Empty => return None,
+        PayloadLevel::P1 => OrderPayload::P1(p1),
+        PayloadLevel::P2 => OrderPayload::P2(p2),
+        PayloadLevel::P3 => OrderPayload::P3(p3),
+        PayloadLevel::P4 => OrderPayload::P4(PayloadP4 {
+            p3,
+            repeat_build: unit.repeat_build,
+            build_time: unit.build_time,
+            build_rate: unit.build_rate,
+            build_list: unit.build_list.clone(),
+        }),
+        PayloadLevel::P5 => OrderPayload::P5(PayloadP5 {
+            p3,
+            total_mining: unit.total_mining,
+            raw_mining: unit.raw_mining,
+            fuel_mining: unit.fuel_mining,
+            gold_mining: unit.gold_mining,
+        }),
+    };
+
+    Some(max_core::input::Command::Order(Packet08Order {
+        unit: id,
+        payload,
+    }))
+}
+
 /// Cursor click on an own unit with an active `cursor` mode (C++ `CURSOR_*`
 /// branches of `GameManager_ProcessMouse`).
 ///

@@ -505,6 +505,77 @@ fn sentry_click_produces_p1_order() {
     );
 }
 
+/// The `Manual`/`sentry` handlers reset `disabled_reaction_fire`; the field rides
+/// packet 08, whose processor is selected by the new order (`Remote_Init`,
+/// `remote.cpp:661-724`). The payload level must match that order, otherwise
+/// `events::apply_packet_08` rejects the packet as malformed (`:311`).
+#[test]
+fn reaction_fire_order_matches_the_processor_of_the_new_order() {
+    let mut state = test_state();
+    let id = spawn(&mut state, UnitType::Tank);
+
+    // `ORDER_SENTRY` — P1 (`Remote_OrderProcessor1_Write`, `remote.cpp:371`).
+    let sentry = order_with_reaction_fire(
+        StateRef::from(&state),
+        id,
+        UnitOrder::Sentry,
+        UnitOrderState::ExecutingOrder,
+        false,
+    )
+    .expect("приказ");
+
+    match &sentry {
+        max_core::input::Command::Order(packet) => match &packet.payload {
+            max_core::input::OrderPayload::P1(p1) => {
+                assert_eq!(p1.order, UnitOrder::Sentry);
+                assert_eq!(p1.state, UnitOrderState::ExecutingOrder);
+                assert!(!p1.disabled_reaction_fire, "sentry-клик сбрасывает Manual-флаг");
+            }
+            other => panic!("ожидался P1, получен {other:?}"),
+        },
+        other => panic!("ожидался Order, получен {other:?}"),
+    }
+
+    // `ORDER_AWAIT` — P3 (`Remote_OrderProcessor3_Write`, `remote.cpp:443`): the
+    // serialized level follows the order byte (`read_order_payload`), so a P1 here
+    // would leave the machine truncated/malformed.
+    let await_order = order_with_reaction_fire(
+        StateRef::from(&state),
+        id,
+        UnitOrder::Await,
+        UnitOrderState::ExecutingOrder,
+        true,
+    )
+    .expect("приказ");
+
+    match &await_order {
+        max_core::input::Command::Order(packet) => {
+            assert!(
+                matches!(&packet.payload, max_core::input::OrderPayload::P3(_)),
+                "ORDER_AWAIT идёт P3 (Remote_Init), получен {:?}",
+                packet.payload.level()
+            );
+            assert_eq!(
+                packet.payload.p1().map(|p1| p1.disabled_reaction_fire),
+                Some(true),
+                "флаг едет в общих полях процессора"
+            );
+        }
+        other => panic!("ожидался Order, получен {other:?}"),
+    }
+
+    assert_eq!(
+        state.apply_now(await_order),
+        max_core::events::ApplyOutcome::Applied,
+        "Manual снимает sentry (SENTRY → AWAIT) приказом, а не malformed-пакетом"
+    );
+    assert_eq!(
+        state.snapshot().unit(id).expect("танк").orders,
+        UnitOrder::Await
+    );
+    assert!(state.snapshot().unit(id).expect("танк").disabled_reaction_fire);
+}
+
 #[test]
 fn repair_mode_click_needs_cargo_and_sets_parent() {
     let mut state = test_state();
