@@ -360,14 +360,175 @@ fn bulldozer_remove_orders_clear_with_parent_and_build_time() {
 
     // `Popup_OnClick_StopRemove` — `ORDER_CLEAR`/`INIT` with a parent goes into
     // the order queue (the UI path: applied by `flush_orders`/the network).
+    // `ORDER_CLEAR` is processor 4 (`Remote_Init`, `remote.cpp:686-692`), so the
+    // packet must carry the P4 tail: the parent and `build_time` ride
+    // `Remote_OrderProcessor4_Write` (`:484-500`). A P3 body under that order
+    // byte is rejected by the core as malformed (`events::apply_packet_08`, `:311`)
+    // and cannot be decoded from the wire (`read_order_payload`).
     let has_clear = app.hud().pending.iter().any(|command| {
         matches!(command, max_core::input::Command::Order(packet)
-            if matches!(&packet.payload, max_core::input::OrderPayload::P3(p3)
-                if p3.p2.p1.order == UnitOrder::Clear
-                    && p3.p2.p1.state == UnitOrderState::Init
-                    && p3.p2.parent_unit == Some(rubble)))
+            if matches!(&packet.payload, max_core::input::OrderPayload::P4(p4)
+                if p4.p3.p2.p1.order == UnitOrder::Clear
+                    && p4.p3.p2.p1.state == UnitOrderState::Init
+                    && p4.p3.p2.parent_unit == Some(rubble)
+                    && p4.build_time == 1))
     });
-    assert!(has_clear, "ORDER_CLEAR в очереди приказов");
+    assert!(has_clear, "ORDER_CLEAR в очереди приказов (08/P4)");
+}
+
+/// `ORDER_BUILD`/`ORDER_CLEAR` are processor-4 orders (`Remote_Init`,
+/// `remote.cpp:686-692`), so the menu handlers must queue packet 08 with the P4
+/// tail (`Remote_OrderProcessor4_Write`, `:484-500`). A P1/P3 body under those
+/// order bytes is rejected by the core as malformed (`events::apply_packet_08`,
+/// `:311`) and the wire decoder reads a body the encoder never wrote
+/// (`read_order_payload` derives the shape from the order byte).
+///
+/// Covers all four menu paths that build these orders: `start`
+/// (`UnitInfo::BuildOrder`), `stop` (`GameManager_SelectBuildSite`), `remove`
+/// (the bulldozer `stop`) and the rubble `clear` order.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn build_and_clear_menu_items_queue_the_p4_processor() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let (mut app, team) = local_app();
+
+    let center = Point::new(
+        app.state_ref().map().size.width / 2,
+        app.state_ref().map().size.height / 2,
+    );
+
+    // --- start: a halted factory resumes `ORDER_BUILD`/`ORDER_STATE_INIT` -----
+    let factory = spawn(&mut app, UnitType::LightVehiclePlant, team, center).expect("завод");
+    stage_build(&mut app, factory, UnitOrder::HaltBuilding, UnitOrderState::ExecutingOrder);
+
+    let start = activate_item(&mut app, factory, max_app::unitmenu::ItemId::StartBuild);
+    let p4 = p4_of(&start);
+    assert_eq!(p4.p3.p2.p1.order, UnitOrder::Build);
+    assert_eq!(p4.p3.p2.p1.state, UnitOrderState::Init);
+    assert_eq!(p4.build_list, vec![UnitType::Tank], "start продолжает очередь");
+    assert_wire_and_apply(&mut app, &start);
+
+    // --- stop: `ORDER_BUILD`/`BUILD_CANCEL` keeps the queue for `start` -------
+    stage_build(&mut app, factory, UnitOrder::Build, UnitOrderState::BuildInProgress);
+
+    let stop = activate_item(&mut app, factory, max_app::unitmenu::ItemId::StopBuild);
+    let p4 = p4_of(&stop);
+    assert_eq!(p4.p3.p2.p1.order, UnitOrder::Build);
+    assert_eq!(p4.p3.p2.p1.state, UnitOrderState::BuildCancel);
+    assert_eq!(p4.build_list, vec![UnitType::Tank], "stop сохраняет очередь");
+    assert_wire_and_apply(&mut app, &stop);
+
+    // --- remove: the bulldozer `stop` cancels `ORDER_CLEAR` -------------------
+    let bulldozer = spawn(&mut app, UnitType::Bulldozer, team, center).expect("бульдозер");
+    if let Some(unit) = app.universe_mut().unit_mut(bulldozer) {
+        unit.orders = UnitOrder::Clear;
+        unit.state = UnitOrderState::BuildClearing;
+    }
+
+    let remove = activate_item(&mut app, bulldozer, max_app::unitmenu::ItemId::StopRemove);
+    let p4 = p4_of(&remove);
+    assert_eq!(p4.p3.p2.p1.order, UnitOrder::Build);
+    assert_eq!(p4.p3.p2.p1.state, UnitOrderState::BuildCancel);
+    assert_wire_and_apply(&mut app, &remove);
+
+    // --- clear: `ORDER_CLEAR`/`INIT` with the rubble parent and `build_time` --
+    let grid = app.state_ref().unit(bulldozer).expect("бульдозер").grid;
+    let rubble = app
+        .universe_mut()
+        .spawn_unit(
+            UnitType::SmallRubble,
+            team,
+            grid,
+            max_core::access::unit_type_flags(UnitType::SmallRubble),
+        )
+        .expect("обломки");
+    if let Some(unit) = app.universe_mut().unit_mut(bulldozer) {
+        unit.orders = UnitOrder::Await;
+        unit.state = UnitOrderState::ExecutingOrder;
+        unit.parent_unit = None;
+        unit.build_time = 0;
+    }
+
+    let clear = activate_item(&mut app, bulldozer, max_app::unitmenu::ItemId::RemoveRubble);
+    let p4 = p4_of(&clear);
+    assert_eq!(p4.p3.p2.p1.order, UnitOrder::Clear);
+    assert_eq!(p4.p3.p2.p1.state, UnitOrderState::Init);
+    assert_eq!(p4.p3.p2.parent_unit, Some(rubble));
+    assert_eq!(p4.build_time, 1, "build_time обломков едет P4-хвостом");
+    assert_wire_and_apply(&mut app, &clear);
+}
+
+/// Puts the unit into a building order with a retained queue (what `stop` leaves
+/// behind and `start` resumes).
+fn stage_build(app: &mut App, unit: UnitId, order: UnitOrder, state: UnitOrderState) {
+    if let Some(unit) = app.universe_mut().unit_mut(unit) {
+        unit.orders = order;
+        unit.state = state;
+        unit.build_list = vec![UnitType::Tank];
+        unit.build_time = 4;
+        unit.build_rate = 1;
+    }
+}
+
+/// Opens the unit command menu, activates `item` and returns the packet 08 it
+/// put into `hud.pending`.
+fn activate_item(
+    app: &mut App,
+    unit: UnitId,
+    item: max_app::unitmenu::ItemId,
+) -> max_core::input::Command {
+    app.hud_mut().select(Some(unit));
+    assert!(app.open_unit_menu(), "меню юнита не открылось");
+    let index = app
+        .unit_menu()
+        .and_then(|menu| menu.index_of(item))
+        .unwrap_or_else(|| panic!("пункт {item:?} в меню"));
+
+    assert!(
+        app.activate_unit_menu_item(index).is_some(),
+        "пункт {item:?} активирован"
+    );
+
+    app.take_outgoing_orders()
+        .into_iter()
+        .rev()
+        .find(|command| matches!(command, max_core::input::Command::Order(_)))
+        .unwrap_or_else(|| panic!("пункт {item:?} не дал приказа 08"))
+}
+
+/// The P4 payload of an order command (panics for any other level).
+fn p4_of(command: &max_core::input::Command) -> &max_core::input::PayloadP4 {
+    match command {
+        max_core::input::Command::Order(packet) => match &packet.payload {
+            max_core::input::OrderPayload::P4(p4) => p4,
+            other => panic!("ожидался P4, получен {other:?}"),
+        },
+        other => panic!("ожидался Order, получен {other:?}"),
+    }
+}
+
+/// Encodes the command to the wire, decodes it back and applies it through the
+/// network entry (`GameUniverse::apply_now`): the payload level must match the
+/// order byte on both sides (`read_order_payload`, `events::apply_packet_08`).
+fn assert_wire_and_apply(app: &mut App, command: &max_core::input::Command) {
+    let mut writer = max_net::Writer::new();
+    max_net::wire::encode_command(command, &mut writer).expect("08 кодируется");
+    let bytes = writer.finish();
+    let mut reader = max_net::Reader::new(&bytes);
+    let decoded = max_net::wire::decode_command(0x08, &mut reader)
+        .expect("декодер 08 читает тело по байту приказа");
+    reader.finish().expect("тело 08 прочитано до конца");
+    assert_eq!(&decoded, command, "08/P4 переживает round trip");
+    assert_eq!(
+        app.universe_mut().apply_now(decoded),
+        ApplyOutcome::Applied,
+        "ядро принимает приказ меню (не malformed)"
+    );
 }
 
 /// `Upg. All` — `ORDER_UPGRADE`/`EXECUTING_ORDER` and debiting materials

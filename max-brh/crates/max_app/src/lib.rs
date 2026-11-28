@@ -3027,19 +3027,18 @@ impl<D: Dispatcher> App<D> {
                     .is_some_and(|unit| unit.is_quad());
                 let clearing_time = if rubble_is_building { 4 } else { 1 };
 
-                // B2 audit — documented exception (partial carrier): the rubble
-                // parent is also carried by the 08/P3 order built below
-                // (`p3_order` reads it from the staged unit), but `build_time`
-                // (4 for a building, 1 for other rubble) has no field in that
-                // payload — only P4 has `build_time`, and `clear_order` builds P3
-                // for `ORDER_CLEAR`. The pair is therefore staged before the order,
-                // exactly as in C++; the snapshot bytes are unchanged.
+                // The staged parent and `build_time` (4 for a building, 1 for
+                // other rubble) are exactly what `UnitsManager_Popup_OnClick_StopRemove`
+                // writes before `UnitsManager_SetNewOrder` (`units_manager.cpp:1098-1109`);
+                // `ORDER_CLEAR` is processor 4 (`Remote_Init`, `remote.cpp:686-692`),
+                // so both travel in the packet's build tail
+                // (`Remote_OrderProcessor4_Write`, `:484-500`).
                 if let Some(unit) = self.universe.unit_mut(unit_id) {
                     unit.parent_unit = Some(rubble);
                     unit.build_time = clearing_time;
                 }
 
-                match unitmenu::clear_order(self.state_ref(), unit_id, rubble) {
+                match unitmenu::clear_order(self.state_ref(), unit_id) {
                     Some(command) => {
                         self.hud.pending.push(command);
                         format!("Number of turns to clear site: {clearing_time}.")
@@ -3048,10 +3047,12 @@ impl<D: Dispatcher> App<D> {
                 }
             }
             unitmenu::ItemId::StopRemove => {
-                // `GameManager_SelectBuildSite` (`game_manager.cpp:3549-3552`):
+                // `GameManager_SelectBuildSite` (`game_manager.cpp:3548-3552`):
                 // `move_to = own cell` + `ORDER_BUILD`/`BUILD_CANCEL`;
                 // `CancelBuilding` of a non-stationary unit returns `AWAIT`.
-                match unitmenu::p1_order(
+                // `ORDER_BUILD` is processor 4 (`Remote_Init`, `remote.cpp:686-692`),
+                // so the packet carries the P4 tail (`order_for_unit`).
+                match unitmenu::order_for_unit(
                     self.state_ref(),
                     unit_id,
                     max_core::enums::UnitOrder::Build,
@@ -3079,7 +3080,9 @@ impl<D: Dispatcher> App<D> {
                 // `UnitInfo::BuildOrder`: the queue and `build_time` remained from
                 // `CancelBuilding` (factory), so `ORDER_BUILD` +
                 // `ORDER_STATE_INIT` is enough — `start_building` resumes the construction.
-                match unitmenu::p1_order(
+                // `ORDER_BUILD` is processor 4 (`Remote_Init`, `remote.cpp:686-692`);
+                // `order_for_unit` puts the retained queue in the P4 tail.
+                match unitmenu::order_for_unit(
                     self.state_ref(),
                     unit_id,
                     max_core::enums::UnitOrder::Build,
@@ -3097,8 +3100,9 @@ impl<D: Dispatcher> App<D> {
                 // `ORDER_BUILD` + `ORDER_STATE_BUILD_CANCEL` — `CancelBuilding`
                 // `ORDER_AWAIT` for a mobile builder, `HaltBuilding` for a factory (the construction can be
                 // resumed by the `start` item).
-                // resume with the `start` item).
-                match unitmenu::p1_order(
+                // `ORDER_BUILD` is processor 4 (`Remote_Init`, `remote.cpp:686-692`);
+                // `order_for_unit` puts the retained queue in the P4 tail.
+                match unitmenu::order_for_unit(
                     self.state_ref(),
                     unit_id,
                     max_core::enums::UnitOrder::Build,

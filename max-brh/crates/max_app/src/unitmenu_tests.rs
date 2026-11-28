@@ -644,3 +644,152 @@ fn factory_with_ready_unit_has_no_menu() {
     )
     .is_none());
 }
+
+/// The packet-08 payload level follows the *new* order (`Remote_Init`,
+/// `remote.cpp:661-724`): `ORDER_BUILD` and `ORDER_CLEAR` map to processor 4
+/// (`:686-692`), whose tail carries the unit's build fields
+/// (`Remote_OrderProcessor4_Write`, `:484-500`). A P1 body under those order
+/// bytes is rejected by the core as malformed (`events::apply_packet_08`, `:311`)
+/// and the wire decoder reads fields the encoder never wrote
+/// (`read_order_payload`), so the menu builders must emit P4.
+#[test]
+fn build_and_clear_orders_ride_the_p4_processor() {
+    let mut state = test_state();
+    let builder = spawn(&mut state, UnitType::Constructor);
+    let queue = vec![UnitType::TrainingHall];
+
+    // `stop` — `GameManager_SelectBuildSite` (`game_manager.cpp:3548-3552`):
+    // `ORDER_BUILD`/`ORDER_STATE_BUILD_CANCEL` with the retained queue.
+    if let Some(unit) = state.unit_mut(builder) {
+        unit.orders = UnitOrder::Build;
+        unit.state = UnitOrderState::BuildInProgress;
+        unit.build_list = queue.clone();
+        unit.build_time = 3;
+        unit.build_rate = 2;
+        unit.repeat_build = true;
+    }
+
+    let stop = order_for_unit(
+        StateRef::from(&state),
+        builder,
+        UnitOrder::Build,
+        UnitOrderState::BuildCancel,
+    )
+    .expect("stop-приказ");
+    let p4 = p4_payload(&stop);
+    assert_eq!(p4.p3.p2.p1.order, UnitOrder::Build);
+    assert_eq!(p4.p3.p2.p1.state, UnitOrderState::BuildCancel);
+    assert_eq!(p4.p3.p2.p1.prior_order, UnitOrder::Build);
+    assert_eq!(p4.p3.p2.p1.prior_state, UnitOrderState::BuildInProgress);
+    assert_eq!(p4.build_list, queue, "stop сохраняет очередь постройки");
+    assert_eq!(p4.build_time, 3, "build_time едет P4-хвостом");
+    assert_eq!(p4.build_rate, 2);
+    assert!(p4.repeat_build);
+
+    let decoded = round_trip(&stop);
+    assert_eq!(decoded, stop, "08/P4 переживает encode/decode");
+    assert_eq!(
+        state.apply_now(decoded),
+        max_core::events::ApplyOutcome::Applied,
+        "ядро принимает ORDER_BUILD/BUILD_CANCEL (не malformed)"
+    );
+    let unit = state.snapshot().unit(builder).expect("строитель");
+    assert_eq!(unit.orders, UnitOrder::Build);
+    assert_eq!(unit.state, UnitOrderState::BuildCancel);
+    assert_eq!(unit.build_list, queue, "очередь не потеряна и на приёме");
+
+    // `start` — `UnitInfo::BuildOrder` (`unitinfo.cpp:1380-1389`):
+    // `ORDER_BUILD`/`ORDER_STATE_INIT` resumes the same construction.
+    let start = order_for_unit(
+        StateRef::from(&state),
+        builder,
+        UnitOrder::Build,
+        UnitOrderState::Init,
+    )
+    .expect("start-приказ");
+    let p4 = p4_payload(&start);
+    assert_eq!(p4.p3.p2.p1.order, UnitOrder::Build);
+    assert_eq!(p4.p3.p2.p1.state, UnitOrderState::Init);
+    assert_eq!(p4.p3.p2.p1.prior_order, UnitOrder::Build);
+    assert_eq!(p4.p3.p2.p1.prior_state, UnitOrderState::BuildCancel);
+    assert_eq!(p4.build_list, queue, "start продолжает сохранённую очередь");
+    assert_eq!(p4.build_time, 3);
+
+    // A mobile builder would place a site on `ORDER_BUILD`/`INIT`
+    // (`events::apply_packet_08`), so the receive side is checked on a copy.
+    let mut received = state.clone();
+    let decoded = round_trip(&start);
+    assert_eq!(decoded, start, "08/P4 переживает encode/decode");
+    assert_eq!(
+        received.apply_now(decoded),
+        max_core::events::ApplyOutcome::Applied,
+        "ядро принимает ORDER_BUILD/INIT (не malformed)"
+    );
+    let unit = received.snapshot().unit(builder).expect("строитель");
+    assert_eq!(unit.orders, UnitOrder::Build);
+    assert_eq!(unit.state, UnitOrderState::Init);
+    assert_eq!(unit.build_list, queue);
+
+    // `remove` — `UnitsManager_Popup_OnClick_StopRemove`
+    // (`units_manager.cpp:1092-1109`) stages the rubble parent and `build_time`
+    // before `ORDER_CLEAR`/`INIT`.
+    let bulldozer = spawn(&mut state, UnitType::Bulldozer);
+    let rubble = spawn(&mut state, UnitType::SmallRubble);
+
+    if let Some(unit) = state.unit_mut(bulldozer) {
+        unit.parent_unit = Some(rubble);
+        unit.build_time = 1;
+    }
+
+    let clear = clear_order(StateRef::from(&state), bulldozer).expect("clear-приказ");
+    let p4 = p4_payload(&clear);
+    assert_eq!(p4.p3.p2.p1.order, UnitOrder::Clear);
+    assert_eq!(p4.p3.p2.p1.state, UnitOrderState::Init);
+    assert_eq!(p4.p3.p2.parent_unit, Some(rubble), "parent — обломки");
+    assert_eq!(p4.build_time, 1, "build_time едет P4-хвостом");
+    // The P4 tail is the unit's own field set (`Remote_OrderProcessor4_Write`),
+    // not a value invented by the handler: `clear` does not touch `move_to`.
+    assert_eq!(
+        p4.p3.move_to,
+        state.snapshot().order_data(bulldozer).move_to,
+        "move_to — поле юнита"
+    );
+
+    let decoded = round_trip(&clear);
+    assert_eq!(decoded, clear, "08/P4 переживает encode/decode");
+    assert_eq!(
+        state.apply_now(decoded),
+        max_core::events::ApplyOutcome::Applied,
+        "ядро принимает ORDER_CLEAR (не malformed)"
+    );
+    let unit = state.snapshot().unit(bulldozer).expect("бульдозер");
+    assert_eq!(unit.orders, UnitOrder::Clear);
+    assert_eq!(unit.state, UnitOrderState::Init);
+    assert_eq!(unit.build_time, 1);
+    assert_eq!(unit.parent_unit, Some(rubble));
+}
+
+/// The `P4` payload of an order command (panics for any other level).
+fn p4_payload(command: &max_core::input::Command) -> &max_core::input::PayloadP4 {
+    match command {
+        max_core::input::Command::Order(packet) => match &packet.payload {
+            max_core::input::OrderPayload::P4(p4) => p4,
+            other => panic!("ожидался P4, получен {other:?}"),
+        },
+        other => panic!("ожидался Order, получен {other:?}"),
+    }
+}
+
+/// Encodes the command to the wire and decodes it back (`08`), asserting the
+/// receiver consumed the whole body — the shape is derived from the order byte
+/// (`read_order_payload`).
+fn round_trip(command: &max_core::input::Command) -> max_core::input::Command {
+    let mut writer = max_net::Writer::new();
+    max_net::wire::encode_command(command, &mut writer).expect("08 кодируется");
+    let bytes = writer.finish();
+    let mut reader = max_net::Reader::new(&bytes);
+    let decoded = max_net::wire::decode_command(0x08, &mut reader)
+        .expect("декодер 08 читает тело по байту приказа");
+    reader.finish().expect("тело 08 прочитано до конца");
+    decoded
+}

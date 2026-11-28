@@ -76,7 +76,7 @@ Packet **09** (состояние команды: `gold`, `gold_spent_on_upgrade
 | 3 | `AllocMenu` per-click: добыча/сдача комплекса, `balance`, `complex_mut` | `allocmenu.rs:288`, `App::optimize_allocation`/`reduce_production_allocation`/`allocation_balance` | **отдельный трек**: носителя нет — 11 несёт только итоги комплекса, 08/P5 — четыре поля шахты, у `Balance` пакета нет; C++ пишет так же напрямую (`allocmenu.cpp:790-792`) |
 | 4 | `parent_unit` при открытии X-FER | `lib.rs:1631` | **отдельный трек**: пакета «только parent» нет (поле едет в 08/P3 при `Done`), C++ пишет при открытии окна и сохраняет после `Cancel` |
 | 5 | `auto_survey` (тумблер `Auto`) | `lib.rs:1909` | **отдельный трек**: поля нет в 08 (только V70 save), C++ тоже переключает локально |
-| 6 | `build_time` (обломки `ORDER_CLEAR`) | `lib.rs:2014` | **отдельный трек**: `build_time` есть только в P4, а `clear` собирает P3 |
+| 6 | `build_time` (обломки `ORDER_CLEAR`) | `lib.rs:3042` (`unitmenu::clear_order`) | **закрыт**: `ORDER_CLEAR` — процессор 4 (`Remote_Init`, `remote.cpp:686-692`), заказанный P4 несёт `build_time` в хвосте (`Remote_OrderProcessor4_Write`), поэтому выставленный хендлером `build_time` доезжает до ядра/сети |
 | 7 | `enemy_halt` | `preferences.rs:1897` | **install/preferences**: не входит в `snapshot_bytes`, пишется из `Preferences` |
 | 8 | save meta (V70 header/preferences/camera) | `saveload.rs:950` | **не симуляция**: заголовок сейва, вне snapshot/CRC |
 | 9 | RNG-ролл `stealth_dice_roll` | `ui.rs:3199` | **не мутация**: значение едет в 08/P3, RNG расходуется как в C++ |

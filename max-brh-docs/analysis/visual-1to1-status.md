@@ -1956,8 +1956,8 @@ ammo > 0, не диверсант), `x-fer` (груз `RAW..GOLD`, не `CLEAR`/
 | `load` | курсор `cursor = 7` → `ORDER_LAND`/`MOVE_TO_UNIT` | **сделано (B1, §33)**: P3 с `parent`, `ORDER_MOVE_TO_UNIT` у пассажира, `ORDER_LAND` в клетке транспорта |
 | `activate` | `RepairShopMenu_Menu` (экран слотов не портирован) | **сделано (§50)**: транспорты `CLNTRANS`/`SEATRANS`/`AIRTRANS` — `RepairShopMenu::Activate` без экрана: `AIRTRANS` → `ORDER_UNLOAD` в своей клетке; `CLNTRANS`/`SEATRANS` → выбор пассажира + клик по клетке высадки (`CURSOR_ACTIVATE` → `ORDER_ACTIVATE`), `UnitsManager_ActivateUnit` ставит юнита в указанную клетку. У зданий (`BARRACKS`/`DEPOT`/`HANGAR`/`DOCK`) пункт остался disabled |
 | `allocate` | `AllocMenu_Menu` (окно `ALLOCFRM`) | **реализовано**: `App::open_alloc_menu` → `max_app::allocmenu` (см. §20) |
-| `start` завод | `UnitInfo::BuildOrder` | **реализовано**: P1 `ORDER_BUILD`/`INIT` (очередь и `build_time` сохранены остановкой), см. §21 |
-| `stop` стройки | `GameManager_SelectBuildSite` (`game_manager.cpp:3529`) | **реализовано**: P1 `ORDER_BUILD`/`BUILD_CANCEL` → `CancelBuilding` (мобильный строитель — `AWAIT` и чистая очередь; завод — `HaltBuilding`), см. §21 |
+| `start` завод | `UnitInfo::BuildOrder` | **реализовано**: P4 `ORDER_BUILD`/`INIT` (очередь и `build_time` едут хвостом P4), см. §21 |
+| `stop` стройки | `GameManager_SelectBuildSite` (`game_manager.cpp:3529`) | **реализовано**: P4 `ORDER_BUILD`/`BUILD_CANCEL` → `CancelBuilding` (мобильный строитель — `AWAIT` и чистая очередь; завод — `HaltBuilding`), см. §21 |
 | бульдозер (`stop` расчистки) | `GameManager_SelectBuildSite`, `Access_GetRemovableRubble` | **сделано (B1, §33)**: `ORDER_CLEAR` с родителем и `build_time` 4/1 |
 | `remove` здания | `UnitsManager_SelfDestructMenu` (диалог Arm/Cancel) | **сделано (B1, §33)**: `SELFDSTR`/`SLFDOPN1..6`/`SLFDOK` → `ORDER_EXPLODE` |
 | `Upg. All` | `UnitsManager_Popup_OnClick_UpgradeAll` (комплексы/материалы) | **сделано (B1, §33)**: материалы комплекса, P2 `ORDER_UPGRADE`/`EXECUTING_ORDER` |
@@ -2220,9 +2220,12 @@ ammo > 0, не диверсант), `x-fer` (груз `RAW..GOLD`, не `CLEAR`/
 
 * `unitmenu.rs`: у строителя и завода `stop`/`start` теперь **включены**
   (состав и подписи — как в C++).
-* `App::activate_unit_menu_item`: `stop` → P1 `ORDER_BUILD` +
-  `ORDER_STATE_BUILD_CANCEL`; `start` → P1 `ORDER_BUILD` + `ORDER_STATE_INIT`
-  (приказ идёт тем же путём пакета 08, что и остальные пункты).
+* `App::activate_unit_menu_item`: `stop` → P4 `ORDER_BUILD` +
+  `ORDER_STATE_BUILD_CANCEL`; `start` → P4 `ORDER_BUILD` + `ORDER_STATE_INIT`
+  (приказ идёт тем же путём пакета 08, что и остальные пункты; уровень
+  пейлоада выбирает `Remote_Init` по **новому** приказу — `ORDER_BUILD`/`ORDER_CLEAR`
+  это процессор 4, `remote.cpp:686-692`, поэтому P1-тело ядро отвергало как
+  malformed, а провод обрезал).
 * Ядро уже умело: `cancel_building` (`UnitInfo::CancelBuilding`) и
   `start_building` (`UnitInfo::StartBuilding`) — новых функций не понадобилось.
 * Тесты: 2 unit (`unitmenu::tests`), кадровый

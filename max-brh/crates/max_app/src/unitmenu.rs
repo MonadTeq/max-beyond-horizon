@@ -948,7 +948,7 @@ pub fn menu_event(menu: &UnitMenu, event: crate::ui::InputEvent) -> MenuEvent {
 }
 
 // ---------------------------------------------------------------------------
-// Orders from the menu (packets 08, processors P1/P2/P3)
+// Orders from the menu (packets 08, processors P1–P5)
 // ---------------------------------------------------------------------------
 
 /// `P1` order (packet 08) — C++ `Remote_SendNetPacket_08` with processor 1.
@@ -1039,6 +1039,31 @@ pub fn p3_order(
     ))
 }
 
+/// Order packet (08) at the payload level the oracle picks for the new order,
+/// filled with the unit's current fields.
+///
+/// This is the menu side of `Remote_SendNetPacket_08`: the level follows the
+/// *new* order (`Remote_Init`, `remote.cpp:661-724`) — `ORDER_BUILD`/
+/// `ORDER_CLEAR`/`ORDER_TRANSFORM`/`ORDER_DISABLE` are P4
+/// (`Remote_OrderProcessor4_Write`, `:484-500`), `ORDER_AWAIT` is P3 (`:443-460`),
+/// `ORDER_SENTRY` is P1 (`:371`) — and every higher level is filled from the
+/// unit exactly as its write function does. A payload whose level does not match
+/// the order byte is rejected by `events::apply_packet_08` as malformed (`:311`)
+/// and the wire decoder reads a body the encoder never wrote
+/// (`read_order_payload` selects the shape from the order byte).
+///
+/// `ORDER_17` has an empty payload, so `None` means the packet cannot be built.
+pub fn order_for_unit(
+    state: StateRef<'_>,
+    id: UnitId,
+    order: UnitOrder,
+    order_state: UnitOrderState,
+) -> Option<max_core::input::Command> {
+    let unit = state.unit(id)?;
+
+    order_packet(state, id, order, order_state, unit.disabled_reaction_fire)
+}
+
 /// Order packet (08) for an explicit `disabled_reaction_fire`, at the payload level
 /// the oracle picks for the new order.
 ///
@@ -1055,6 +1080,18 @@ pub fn p3_order(
 /// `ORDER_17` has an empty payload (no common fields), so it cannot carry the flag;
 /// `None` means the packet cannot be built.
 pub fn order_with_reaction_fire(
+    state: StateRef<'_>,
+    id: UnitId,
+    order: UnitOrder,
+    order_state: UnitOrderState,
+    disabled_reaction_fire: bool,
+) -> Option<max_core::input::Command> {
+    order_packet(state, id, order, order_state, disabled_reaction_fire)
+}
+
+/// Shared body of [`order_for_unit`]/[`order_with_reaction_fire`]: the unit's
+/// fields at the level selected by `order`.
+fn order_packet(
     state: StateRef<'_>,
     id: UnitId,
     order: UnitOrder,
@@ -1476,21 +1513,15 @@ pub fn removable_rubble(state: StateRef<'_>, team: max_core::team::TeamId, grid:
 }
 
 /// `ORDER_CLEAR` order for the bulldozer — `UnitsManager_Popup_OnClick_StopRemove`
-/// (`units_manager.cpp:1082-1121`): the parent is the rubble, `build_time` = 4 for
-/// a building and 1 for other rubble.
-pub fn clear_order(
-    state: StateRef<'_>,
-    selected: UnitId,
-    rubble: UnitId,
-) -> Option<max_core::input::Command> {
-    p3_order(
-        state,
-        selected,
-        UnitOrder::Clear,
-        UnitOrderState::Init,
-        state.unit(rubble).map(|unit| unit.grid).unwrap_or(Point::ZERO),
-        None,
-    )
+/// (`units_manager.cpp:1082-1121`).
+///
+/// The caller stages the parent and `build_time` first (`:1098-1109`, exactly as
+/// C++ does before `UnitsManager_SetNewOrder`). `ORDER_CLEAR` is processor 4
+/// (`Remote_Init`, `remote.cpp:686-692`), so [`order_for_unit`] builds the packet
+/// at P4 and the staged pair rides the build tail
+/// (`Remote_OrderProcessor4_Write`, `:484-500`) instead of being lost.
+pub fn clear_order(state: StateRef<'_>, selected: UnitId) -> Option<max_core::input::Command> {
+    order_for_unit(state, selected, UnitOrder::Clear, UnitOrderState::Init)
 }
 
 /// The "mark number" line — `UnitInfo::GetVersion` (`unitinfo.cpp:915-925`):
