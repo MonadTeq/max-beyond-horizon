@@ -23,12 +23,16 @@ fn a_held_press_stays_visible_and_matches_only_its_button() {
     assert!(pressed(rect()));
 
     release(15, 25);
-    // The release pulse survives `RELEASE_FRAMES` frames.
+    // `button.c:670-760`: the release restores the `*U` picture immediately; only
+    // the one-event activation window remains.
+    assert!(!pressed(rect()), "the release must show the up picture");
+    assert!(released_in(rect()), "the release is over the pressed button");
+
     for _ in 0..RELEASE_FRAMES {
-        assert!(pressed(rect()));
         advance();
     }
     assert!(!pressed(rect()));
+    assert!(!released_in(rect()), "the activation window is over");
 }
 
 /// `button.c:478-503`: dragging the pointer off a held button restores the `*U`

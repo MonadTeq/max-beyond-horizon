@@ -1566,6 +1566,181 @@ fn stop_movement_handles_in_progress_and_in_transition() {
     assert_eq!(quiet.delayed_reaction, 0);
 }
 
+/// `AirPath::CancelMovement` (`airpath.cpp:118-171`): an emergency stop of an
+/// aircraft settles it on a **cell centre**, never on a grid corner over several
+/// cells. The reported AWAC defect: the sprite straddled four cells after a stop.
+#[test]
+fn an_emergency_stop_settles_an_aircraft_on_a_cell_centre() {
+    let mut unit = UnitInfo::new(UnitType::Awac, TeamId::RED, UnitId(1));
+    unit.x = 100; // cell 1, 4 px past its centre (96), flying east
+    unit.y = 96; // cell 1 centre
+    unit.angle = 2;
+    unit.max_velocity = 4;
+    unit.speed = 10;
+    unit.orders = UnitOrder::Move;
+    unit.state = UnitOrderState::InProgress;
+    unit.path = Some(UnitPath::Air(AirPath {
+        length: 16,
+        angle: 2,
+        start_x: 100,
+        start_y: 96,
+        end_x: 20,
+        end_y: 6,
+        step_x: 0,
+        step_y: 0,
+        delta_x: 1 << 16,
+        delta_y: 0,
+    }));
+
+    stop_movement(&mut unit, false);
+
+    // The stop is applied at once: one cell centre, no pending path.
+    assert!(unit.path.is_none());
+    assert_eq!(unit.orders, UnitOrder::Await);
+    assert_eq!(unit.state, UnitOrderState::ExecutingOrder);
+    assert_eq!((unit.x, unit.y), (2 * 64 + 32, 1 * 64 + 32));
+    assert_eq!(unit.grid, Point::new(2, 1));
+
+    // Moving west (delta_x < 0) settles on the current cell's centre.
+    let mut west = UnitInfo::new(UnitType::Awac, TeamId::RED, UnitId(2));
+    west.x = 100;
+    west.y = 96;
+    west.angle = 6;
+    west.max_velocity = 4;
+    west.speed = 10;
+    west.orders = UnitOrder::Move;
+    west.state = UnitOrderState::InProgress;
+    west.path = Some(UnitPath::Air(AirPath {
+        length: 16,
+        angle: 6,
+        start_x: 100,
+        start_y: 96,
+        end_x: 0,
+        end_y: 1,
+        delta_x: -1,
+        delta_y: 0,
+        ..AirPath::default()
+    }));
+
+    stop_movement(&mut west, false);
+    assert!(west.path.is_none());
+    assert_eq!((west.x, west.y), (1 * 64 + 32, 1 * 64 + 32), "west: the current cell");
+    assert_eq!(west.grid, Point::new(1, 1));
+
+    // The aircraft is still turning (`angle != path.angle`): C++ drops the path and
+    // blocks it (`airpath.cpp:158-166`); no mid-cell settle is possible.
+    let mut turning = UnitInfo::new(UnitType::Awac, TeamId::RED, UnitId(3));
+    turning.x = 100;
+    turning.y = 96;
+    turning.angle = 3;
+    turning.orders = UnitOrder::Move;
+    turning.state = UnitOrderState::InProgress;
+    turning.path = Some(UnitPath::Air(AirPath {
+        length: 16,
+        angle: 2,
+        ..AirPath::default()
+    }));
+    stop_movement(&mut turning, false);
+    assert!(turning.path.is_none());
+    assert_eq!(turning.orders, UnitOrder::Await);
+    assert_eq!(turning.state, UnitOrderState::ExecutingOrder);
+}
+
+/// A completed air move lands **on the target cell centre** — one cell, no
+/// straddling of four cells.
+#[test]
+fn a_completed_air_move_ends_on_the_target_cell_centre() {
+    let mut state = GameState::new();
+    state.teams[0].team_type = TeamKind::Player;
+    state.team_units[0] = crate::team::TeamUnits::with_clan(TeamClan::Random);
+    let id = state
+        .spawn_unit(
+            UnitType::Awac,
+            TeamId::RED,
+            Point::new(10, 10),
+            MOBILE_AIR_UNIT | SELECTABLE,
+        )
+        .expect("awac");
+    order_move_to(&mut state, id, Point::new(14, 10));
+
+    for _ in 0..600 {
+        state.tick();
+        let unit = state.unit(id).expect("awac");
+        if unit.grid == Point::new(14, 10) && unit.path.is_none() {
+            break;
+        }
+    }
+
+    let unit = state.unit(id).expect("awac");
+    assert_eq!(unit.grid, Point::new(14, 10));
+    assert_eq!(
+        (i32::from(unit.x), i32::from(unit.y)),
+        (14 * 64 + 32, 10 * 64 + 32),
+        "the air path snaps the final pixel to the target cell centre"
+    );
+    assert!(unit.path.is_none());
+    assert!(!unit.has_move_order());
+}
+
+/// The same stop through the real order loop: an AWAC mid-flight is settled on a
+/// cell centre, and its `grid` is exactly `x >> 6` — one cell, not four.
+#[test]
+fn an_aircraft_stopped_in_flight_finishes_on_a_single_cell() {
+    let mut state = GameState::new();
+    state.teams[0].team_type = TeamKind::Player;
+    state.team_units[0] = crate::team::TeamUnits::with_clan(TeamClan::Random);
+    let id = state
+        .spawn_unit(
+            UnitType::Awac,
+            TeamId::RED,
+            Point::new(10, 10),
+            MOBILE_AIR_UNIT | SELECTABLE,
+        )
+        .expect("awac");
+    order_move_to(&mut state, id, Point::new(30, 10));
+
+    // Fly until the aircraft is between cells: an off-centre pixel position.
+    let mut stopped = false;
+    for _ in 0..600 {
+        state.tick();
+        let unit = state.unit(id).expect("awac");
+        if unit.path.is_some()
+            && (i32::from(unit.x) % 64 != 32 || i32::from(unit.y) % 64 != 32)
+        {
+            // The player's Stop button: packet 50 → `EmergencyStop` → the same
+            // `StopMovement` path as the intercept.
+            crate::events::apply_command(
+                &mut state,
+                &crate::input::Command::Stop(crate::input::Packet50StopUnit { unit: id }),
+            );
+            state.tick();
+            stopped = true;
+            break;
+        }
+    }
+    assert!(stopped, "the AWAC did not reach a mid-cell position");
+
+    // The emergency stop may run a short settle path; wait until it is over.
+    for _ in 0..120 {
+        if state.unit(id).is_some_and(|unit| unit.path.is_none()) {
+            break;
+        }
+        state.tick();
+    }
+
+    let unit = state.unit(id).expect("awac");
+    assert_eq!(
+        (i32::from(unit.x) % 64, i32::from(unit.y) % 64),
+        (32, 32),
+        "the stopped aircraft must stand on a cell centre, not on a grid corner"
+    );
+    assert_eq!(
+        unit.grid,
+        Point::new(unit.x as i16 / 64, unit.y as i16 / 64),
+        "the pixel and grid cell agree"
+    );
+}
+
 /// `UnitsManager_SetNewOrderInt`: an active `FIRE` (and terminal `EXPLODE`/`DESTROY`)
 /// cannot be replaced, `NEW_ALLOCATE` does not become the prior order, and
 /// `NEW_ORDER` collapses to `AWAIT` first.

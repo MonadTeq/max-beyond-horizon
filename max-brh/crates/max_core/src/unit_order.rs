@@ -410,9 +410,56 @@ pub fn stop_move(unit: &mut UnitInfo, disable_fire: bool) {
 pub fn stop_movement(unit: &mut UnitInfo, disable_fire: bool) {
     if unit.orders == UnitOrder::Move && unit.path.is_some() {
         if unit.state == UnitOrderState::InProgress || unit.state == UnitOrderState::InTransition {
-            cancel_movement(unit, disable_fire);
+            match unit.path.take() {
+                Some(UnitPath::Air(mut path)) => {
+                    // `AirPath::CancelMovement` (`airpath.cpp:118-171`): an aircraft
+                    // never stops between cells. The emergency stop settles it on the
+                    // centre of the cell it is entering (or leaving, depending on the
+                    // direction of travel), so the sprite, `grid` and `x/y` agree on one
+                    // cell. Without this the AWAC hovered on a grid corner over four
+                    // cells (the reported defect).
+                    settle_air_path(unit, &mut path);
+                    blocked_on_path_request(unit, false, disable_fire);
+                }
+                Some(other) => {
+                    unit.path = Some(other);
+                    cancel_movement(unit, disable_fire);
+                }
+                None => {}
+            }
         }
     }
+}
+
+/// `AirPath::CancelMovement` (`airpath.cpp:118-171`): settles an aircraft on the
+/// centre of the current/next cell.
+///
+/// C++ redirects the remaining segment to the cell centre and executes it over the
+/// next ticks. In the port the stop can arrive with the unit's speed already spent
+/// (or with the order switched to `AWAIT` by the interception), which left the short
+/// path forever pending — the aircraft stayed on a grid corner. The settle is
+/// therefore applied at once: the pixel moves less than half a cell plus one pixel
+/// (a sub-cell snap, not a cell hop), and `grid` is updated with it. Returns `false`
+/// when the aircraft is still turning (`angle != path.angle`, `airpath.cpp:158-166`):
+/// the caller then blocks it without a path.
+fn settle_air_path(unit: &mut UnitInfo, path: &mut AirPath) -> bool {
+    if path.angle != unit.angle as i8 {
+        return false;
+    }
+
+    let x = i32::from(unit.x);
+    let y = i32::from(unit.y);
+    // The cell the aircraft is heading to: forward of the half-cell border when
+    // moving in the positive direction, the current cell backwards
+    // (`m_end_x = (x + 32) / 64` / `x / 64`, `airpath.cpp:123-135`).
+    let end_x = if path.delta_x > 0 { (x + 32) / 64 } else { x / 64 };
+    let end_y = if path.delta_y > 0 { (y + 32) / 64 } else { y / 64 };
+
+    unit.x = (end_x * 64 + 32) as u16;
+    unit.y = (end_y * 64 + 32) as u16;
+    unit.grid = Point::new(end_x as i16, end_y as i16);
+
+    true
 }
 
 /// `GroundPath::CancelMovement` (`groundpath.cpp:161`).
