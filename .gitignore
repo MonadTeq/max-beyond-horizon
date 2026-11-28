@@ -155,7 +155,7 @@ max-brh-installer/scripts/g4-summary.json
 max-brh-installer/scripts/staging-report.json
 
 # Original game data (Interplay, 1996) — owner's licensed copy only, NEVER commit.
-/max-original/
+/max-original/*
 !/max-original/README.md
 
 # Real-data test fixtures (original-derived) — kept locally for tests, not in git.
