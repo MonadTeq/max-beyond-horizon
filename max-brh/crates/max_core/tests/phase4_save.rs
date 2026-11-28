@@ -20,6 +20,9 @@
 //! `save.md` (V70 layout), `unitinfo.cpp` (`UnitInfo::FileLoad`),
 //! `heatmap.cpp` (`LoadV70`).
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use max_core::enums::{
     FileType, GameStateType, Opponent, Planet, PlayMode, TeamClan, UnitOrder, UnitOrderState,
     UnitType, VictoryType,
@@ -34,9 +37,9 @@ use max_core::unit_values::{ATTRIB_COUNT, UNIT_COUNT};
 use max_core::universe::GameUniverse;
 
 /// `max-original/SAVE1.CAM` — the training campaign "Islands in the Sun".
-const SAVE1: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 /// `max-original/SAVE2.CAM` — the "Heart of the Matter" campaign.
-const SAVE2: &[u8] = include_bytes!("data/save2_v70.cam");
+const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 // --- V70 layout offsets of the header/options block -------------------------
 //
@@ -79,8 +82,15 @@ fn patched(source: &[u8], offset: usize, bytes: &[u8]) -> Vec<u8> {
     copy
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn v70_layout_offsets_are_exact() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = load(SAVE1);
     let header = &save.header;
 
@@ -187,8 +197,15 @@ fn v70_layout_offsets_are_exact() {
     assert_eq!(OFF_INI_PREFERENCES, OFF_GAME_STATE + 10);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn header_fields_are_read_from_their_offsets() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let original = load(SAVE1);
     assert_eq!(original.header.version, SAVE_VERSION_V70);
 
@@ -299,8 +316,15 @@ fn header_fields_are_read_from_their_offsets() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn every_header_and_option_field_survives_a_write_cycle() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut save = load(SAVE1);
     let original_len = save.to_bytes().expect("writes").len();
 
@@ -371,8 +395,15 @@ fn every_header_and_option_field_survives_a_write_cycle() {
     assert_eq!(reparsed.game, save.game);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn every_team_and_ui_field_survives_a_write_cycle() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut save = load(SAVE2);
     let mut expected = save.clone();
 
@@ -440,8 +471,15 @@ fn every_team_and_ui_field_survives_a_write_cycle() {
     assert_eq!(reparsed.to_bytes().expect("writes"), bytes);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn every_unit_field_survives_a_write_cycle() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut save = load(SAVE1);
     let mut expected = save.clone();
 
@@ -718,8 +756,15 @@ fn every_format_version_is_classified() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn truncation_is_always_reported_with_its_offset() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let total = SAVE1.len();
     let mut samples: Vec<usize> = (0..=512).collect();
     samples.extend((1..total).step_by(997));
@@ -746,8 +791,15 @@ fn truncation_is_always_reported_with_its_offset() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn garbage_input_never_panics_and_is_rejected() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // Deterministic pseudo-random buffers of many lengths.
     let mut state = 0x1234_5678u32;
     for length in [0usize, 1, 2, 3, 7, 16, 64, 256, 1000, 4096, 50_000] {
@@ -786,8 +838,15 @@ fn garbage_input_never_panics_and_is_rejected() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn invalid_enum_values_are_rejected() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // Header enums: the raw values are out of the enum domain.
     for (offset, value, what) in [
         (OFF_TEAM_TYPE, 9u8, "TeamKind"),
@@ -933,8 +992,15 @@ fn wrong_object_references_are_rejected() {
     assert_eq!(logs.unit_object_index, 0);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn trailing_bytes_are_rejected_at_every_short_append() {
+    if original_data::original_data_missing() {
+        return;
+    }
     for extra in 1..=16usize {
         let mut bytes = SAVE1.to_vec();
         bytes.extend(std::iter::repeat_n(0u8, extra));
@@ -946,8 +1012,15 @@ fn trailing_bytes_are_rejected_at_every_short_append() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn all_sections_are_cross_consistent() {
+    if original_data::original_data_missing() {
+        return;
+    }
     for (source, tag) in [(SAVE1, "SAVE1"), (SAVE2, "SAVE2")] {
         let save = load(source);
         assert_eq!(save.unit_lists.len(), UNIT_LIST_COUNT);
@@ -1091,8 +1164,15 @@ fn all_sections_are_cross_consistent() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn unit_and_team_units_lookup_edges() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = load(SAVE1);
 
     // `unit_by_object_index`: object numbers start at 1.
@@ -1145,8 +1225,15 @@ fn unit_and_team_units_lookup_edges() {
 /// (`(team << 13) | object_index`). The port keeps the team in [`UnitId`]; its
 /// object index must continue after the highest loaded one instead of
 /// restarting at `counter & 0x1FFF` (which collided with V70 id `1`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn spawn_after_v70_load_does_not_collide_with_loaded_ids() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = load(SAVE2);
     let loaded_max = save
         .units

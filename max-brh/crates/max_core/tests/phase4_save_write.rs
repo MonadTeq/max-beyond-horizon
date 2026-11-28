@@ -22,6 +22,9 @@
 //! (`TeamUnits::FileSave`), `unitinfo.cpp` (`UnitInfo::FileSave`),
 //! `smartfile.cpp` (object numbering), `save.md`.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use max_core::ai::SpottedUnit;
 use max_core::crc;
 use max_core::enums::{
@@ -36,9 +39,9 @@ use max_core::unit_values::UNIT_COUNT;
 use max_core::universe::GameUniverse;
 
 /// `max-original/SAVE1.CAM`.
-const SAVE1: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 /// `max-original/SAVE2.CAM`.
-const SAVE2: &[u8] = include_bytes!("data/save2_v70.cam");
+const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 /// A game with every save section populated.
 fn rich_state() -> GameUniverse {
@@ -294,8 +297,15 @@ fn rich_state_sections_survive_write_read_write() {
 /// CRC16 of [`rich_state`]'s V70 file — reference lock for the writer.
 const RICH_STATE_CRC: u16 = 0x7E34;
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn reference_saves_write_read_write_identically() {
+    if original_data::original_data_missing() {
+        return;
+    }
     for (source, tag) in [(SAVE1, "SAVE1"), (SAVE2, "SAVE2")] {
         let save = SaveFile::parse(source).expect("parses");
         let state = GameUniverse::from_save(&save);
@@ -316,8 +326,15 @@ fn reference_saves_write_read_write_identically() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn modified_game_state_save_is_stable() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE1).expect("parses");
     let mut state = GameUniverse::from_save(&save);
 
@@ -549,8 +566,15 @@ fn empty_state_has_empty_sections() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn save_meta_and_names_round_trip() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE1).expect("parses");
     let meta = SaveMeta::from_save(&save);
 

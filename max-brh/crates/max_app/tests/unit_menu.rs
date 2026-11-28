@@ -5,6 +5,9 @@
 //! The tests use real frames (`Assets`/`.WRL`), require the game data next to the
 //! repository — like `move_input.rs` and `tests/app.rs`.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::LocalSetup;
@@ -191,8 +194,15 @@ fn open_menu(app: &mut App, id: UnitId) {
     assert!(app.unit_menu().is_some(), "повторный клик открывает меню");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn repeat_click_on_selected_unit_opens_menu() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let id = spawn(&mut app, UnitType::Tank);
@@ -211,8 +221,15 @@ fn repeat_click_on_selected_unit_opens_menu() {
     assert!(!menu.items.is_empty());
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn menu_items_follow_unit_type() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     // Tank: `attack` (not ported) → `enter` → `sentry` → `Done`.
@@ -259,8 +276,15 @@ fn menu_items_follow_unit_type() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn escape_closes_menu_and_does_not_leave_session() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let tank = spawn(&mut app, UnitType::Tank);
@@ -276,8 +300,15 @@ fn escape_closes_menu_and_does_not_leave_session() {
     assert_eq!(app.hud().selected, None);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn menu_is_modal_for_the_map() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let tank = spawn(&mut app, UnitType::Tank);
@@ -298,8 +329,15 @@ fn menu_is_modal_for_the_map() {
     assert!(app.unit_menu().is_some());
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn hotkey_and_click_activate_sentry() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let tank = spawn(&mut app, UnitType::Tank);
@@ -333,8 +371,15 @@ fn hotkey_and_click_activate_sentry() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn build_item_opens_build_menu() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let builder = spawn(&mut app, UnitType::Constructor);
@@ -351,8 +396,15 @@ fn build_item_opens_build_menu() {
     assert!(app.build_menu().is_some(), "Build открыл BuildMenu");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn disabled_item_does_not_act() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     // The `enabled` guard of `activate_unit_menu_item` (C++: a button without a
@@ -386,8 +438,15 @@ fn disabled_item_does_not_act() {
 /// A repair-shop **building** (`DEPOT`) opens the same slot list; the item is
 /// live (`UnitsManager_Popup_InitRepairShops`) and an empty hold gives an empty
 /// list (the oracle opens `RepairShopMenu` regardless of the slot count).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn depot_activate_opens_the_repair_shop_list() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let depot = spawn(&mut app, UnitType::Depot);
@@ -417,8 +476,15 @@ fn depot_activate_opens_the_repair_shop_list() {
     assert!(app.hud().pending.is_empty());
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn builder_stop_cancels_the_build_and_build_returns() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let builder = spawn_with_free_2x2(&mut app, UnitType::Constructor);
@@ -495,8 +561,15 @@ fn builder_stop_cancels_the_build_and_build_returns() {
     assert!(build.enabled, "Build снова включён");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn frame_shows_menu_over_map() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let tank = spawn(&mut app, UnitType::Tank);
@@ -569,8 +642,15 @@ fn unit_menu_actions_are_orders_on_the_wire() {
     let _ = UnitOrderState::Init;
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn cursor_mode_repairs_own_unit() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let repair = spawn(&mut app, UnitType::RepairUnit);
@@ -614,8 +694,15 @@ fn cursor_mode_repairs_own_unit() {
     assert_eq!(app.hud().cursor_mode, 0, "повторный пункт выключает режим");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn enter_mode_moves_to_unit() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let tank = spawn(&mut app, UnitType::Tank);
@@ -641,8 +728,15 @@ fn enter_mode_moves_to_unit() {
     assert!(!app.hud().enter_mode, "C++ сбрасывает enter_mode после клика");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn done_item_deselects_and_keeps_game_running() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let tank = spawn(&mut app, UnitType::Tank);

@@ -22,6 +22,9 @@
 //! The tests use real frames and require the game data next to the repository
 //! (like `stat_panel.rs`); a missing data set fails the test.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::hud;
@@ -169,8 +172,15 @@ fn world(app: &mut App) -> (UnitId, UnitId) {
 /// the enemy is selected for inspection (C++ `CURSOR_UNIT_NO_GO` →
 /// `GameManager_UnitSelectOther`), no attack order is issued, and the statistics
 /// panel + portrait show the enemy.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn clicking_a_visible_enemy_selects_it_instead_of_ordering_an_attack() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
     let palette = UiPalette::from_assets(app.assets().expect("ассеты")).expect("палитра FRAMEPIC");
 
@@ -280,8 +290,15 @@ fn clicking_a_visible_enemy_selects_it_instead_of_ordering_an_attack() {
 /// An **invisible** enemy is not selectable: C++ `Access_GetEnemyUnit`
 /// (`access.cpp:1731`) requires `IsVisibleToTeam`, and `UnitSelectOther`
 /// re-checks it (`game_manager.cpp:6238`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn clicking_an_invisible_enemy_does_not_select_or_order() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
     let palette = UiPalette::from_assets(app.assets().expect("ассеты")).expect("палитра FRAMEPIC");
 
@@ -331,8 +348,15 @@ fn clicking_an_invisible_enemy_does_not_select_or_order() {
 /// A visible enemy that the selected own unit **can** attack still gets the
 /// attack order (C++ `CURSOR_ENEMY`/`CURSOR_FAR_TARGET`) — the inspection path
 /// must not swallow combat clicks.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn an_attackable_enemy_still_receives_the_attack_order() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
 
     let tank = app

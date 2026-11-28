@@ -115,6 +115,10 @@ fn with_big_stack(body: impl FnOnce() + Send + 'static) {
 }
 
 /// #1: the Scout popup has `attack` (`InitMilitary`) and toggles `targeting_mode`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn scout_popup_has_attack_and_toggles_targeting() {
     with_big_stack(|| {
@@ -155,6 +159,10 @@ fn scout_popup_has_attack_and_toggles_targeting() {
 }
 
 /// #1 (full mouse path): LMB on a visible enemy attacks with the Scout.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn scout_left_click_attacks_a_visible_enemy() {
     with_big_stack(|| {
@@ -233,6 +241,10 @@ fn scout_left_click_attacks_a_visible_enemy() {
 }
 
 /// #2: RMB on the selected unit opens the full-screen statistics window.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn right_click_on_selected_unit_opens_the_stats_window() {
     with_big_stack(|| {
@@ -305,6 +317,10 @@ fn right_click_on_selected_unit_opens_the_stats_window() {
 
 /// #2 (oracle): RMB on another own unit **selects** it, it does not open the
 /// statistics window (`GameManager_SelectedUnit != unit`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn right_click_on_another_unit_only_selects() {
     with_big_stack(|| {
@@ -345,6 +361,10 @@ fn right_click_on_another_unit_only_selects() {
 
 /// #2 (oracle): RMB on the selected **enemy** opens its statistics window too
 /// (`GameManager_SelectedUnit == unit2`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn right_click_on_selected_enemy_opens_its_stats() {
     with_big_stack(|| {
@@ -402,6 +422,10 @@ fn right_click_on_selected_enemy_opens_its_stats() {
 /// blocks the destination cell. An **armed** aircraft attacks instead (the
 /// owner rule, see `combat_aircraft_left_click_attacks_a_foreign_unit`);
 /// `Manual` (`disabled_reaction_fire`) restores this hover move.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn aircraft_left_click_hovers_over_a_foreign_ground_unit() {
     with_big_stack(|| {
@@ -523,6 +547,10 @@ fn aircraft_left_click_hovers_over_a_foreign_ground_unit() {
 /// move). The raw C++ air arm (`game_manager.cpp:4441-4464`) would yield
 /// `CURSOR_UNIT_GO` when no valid attack target exists; this divergence is the
 /// owner's decision (the Manual toggle below is the hover escape).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn combat_aircraft_left_click_attacks_a_foreign_unit() {
     with_big_stack(|| {
@@ -626,6 +654,10 @@ fn combat_aircraft_left_click_attacks_a_foreign_unit() {
 /// armed aircraft's click on a visible enemy back into the hover move. A valid
 /// attack target (air for the Fighter) is used to show that the toggle, not the
 /// target type, decides.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn manual_aircraft_left_click_hovers_over_a_foreign_unit() {
     with_big_stack(|| {
@@ -725,6 +757,10 @@ fn manual_aircraft_left_click_hovers_over_a_foreign_unit() {
 /// (`UnitsManager_Popup_OnClick_Manual`, `:532-541`) through the P1 order. After
 /// the toggle an armed aircraft's click on a visible enemy is the hover move,
 /// not the attack.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn manual_menu_item_turns_reaction_fire_off_and_allows_the_hover_click() {
     with_big_stack(|| {
@@ -835,6 +871,10 @@ fn manual_menu_item_turns_reaction_fire_off_and_allows_the_hover_click() {
 /// (`:6844-6852`), but that routing contradicts the manual — the simulation
 /// already accepts the air/ground stack, so LMB must give
 /// `ORDER_MOVE`/`ORDER_STATE_INIT` (`:6892-6898`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn aircraft_left_click_hovers_over_an_own_ground_unit() {
     with_big_stack(|| {
@@ -942,6 +982,10 @@ fn aircraft_left_click_hovers_over_an_own_ground_unit() {
 /// `Access_IsAccessible` does not let a building block an aircraft
 /// (`access.cpp:131-137` only compares air with air), so LMB on an own building
 /// is an air move and the aircraft hovers over it.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn aircraft_left_click_hovers_over_an_own_building() {
     with_big_stack(|| {
@@ -1050,6 +1094,10 @@ fn aircraft_left_click_hovers_over_an_own_building() {
 /// which `AccessModifier_SameClassBlocks` blocks (`access.cpp:131-137`), so the
 /// click keeps the C++ `CURSOR_FRIEND` behavior and selects the own aircraft
 /// (`game_manager.cpp:4456-4457`, `:6844-6852`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn aircraft_left_click_on_an_own_aircraft_still_selects_it() {
     with_big_stack(|| {
@@ -1117,6 +1165,10 @@ fn aircraft_left_click_on_an_own_aircraft_still_selects_it() {
 /// Control: without an aircraft in focus the click on an own unit stays a plain
 /// selection (`GameManager_ClickUnit`, `game_manager.cpp:6265-6268`); the new
 /// air rule must not leak into the ground/sea cursor.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn ground_selection_of_an_own_unit_is_unchanged() {
     with_big_stack(|| {
@@ -1182,6 +1234,10 @@ fn ground_selection_of_an_own_unit_is_unchanged() {
 }
 
 /// #3: RMB on the minimap gives the selected unit a move order.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn minimap_right_click_orders_the_selected_unit_to_move() {
     with_big_stack(|| {

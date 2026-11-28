@@ -1,3 +1,6 @@
+#[path = "../tests/support/original_data.rs"]
+mod original_data;
+
 use super::*;
 
 /// A palette in which the text (`0xA2`) and red (`0x01`) are distinguishable from the background.
@@ -646,8 +649,15 @@ fn unit_dot_colors_follow_the_cpp_hash_teams() {
     assert_eq!(minimap_unit_color(max_core::TeamId(4)), 0x04);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn panels_load_and_paint_every_region() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let max_res = root.join("max-original/MAX.RES");
     let color_pal = root.join("max-original/COLOR.PAL");

@@ -4,6 +4,9 @@
 //! frame 0 is decoded on entry, scaled to 640×480 with letterbox,
 //! a repeated render is deterministic, Esc returns to the main menu.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::assets::Assets;
@@ -42,8 +45,15 @@ fn assets() -> Option<Assets> {
     Assets::load(&config).ok()
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn intro_asset_points_to_maxint_mve() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
 
     let path = assets.intro_mve.as_ref().expect("INTROFLC → maxint.mve");
@@ -57,8 +67,15 @@ fn intro_asset_points_to_maxint_mve() {
 
 /// `main.cpp:39-46`: the client opens on the intro movie (`Movie_PlayIntro`) when the
 /// data next to `MAX.RES` is readable, not on the main menu.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn startup_screen_starts_with_the_intro_movie() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let screen = max_app::ui::startup_screen(assets.intro_mve.clone(), None);
 
@@ -71,8 +88,15 @@ fn startup_screen_starts_with_the_intro_movie() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn intro_decodes_frame_zero_and_scales_to_letterbox() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let screen = IntroScreen::new(assets.intro_mve.clone());
     let menu = assets.menu.as_ref().expect("MenuAssets");
@@ -95,8 +119,15 @@ fn intro_decodes_frame_zero_and_scales_to_letterbox() {
     assert_eq!(frame.pixels(), again.pixels());
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn intro_advances_by_real_time_and_esc_closes() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let mut screen = IntroScreen::new(assets.intro_mve.clone());
 
@@ -120,8 +151,15 @@ fn intro_advances_by_real_time_and_esc_closes() {
 }
 
 /// C3: the real track (stereo 22050 Hz 16-bit delta) is decoded with the frames.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn intro_audio_track_is_decoded_into_chunks() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let mut screen = IntroScreen::new(assets.intro_mve.clone());
     let format = screen.audio_format().expect("ALLOC_AUDIO_BUFFERS");
@@ -150,8 +188,15 @@ fn intro_audio_track_is_decoded_into_chunks() {
 }
 
 /// C3: captions are drawn over the video area for the frame that is shown.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn intro_draws_the_caption_of_the_current_frame() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let menu = assets.menu.as_ref().expect("MenuAssets");
     let caption = "They were the unwanted, cults, religious factions, even entire governments.";
@@ -217,8 +262,15 @@ fn intro_draws_the_caption_of_the_current_frame() {
 }
 
 /// Fallback: no movie and no captions — the placeholder is drawn, nothing panics.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn a_missing_intro_and_missing_subtitles_are_a_placeholder() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let menu = assets.menu.as_ref().expect("MenuAssets");
     let mut screen = IntroScreen::new(None);

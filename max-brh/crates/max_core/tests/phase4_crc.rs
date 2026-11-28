@@ -18,6 +18,9 @@
 //! Oracles: `crc16.c`, `game_manager.cpp` (`GameManager_GetCrc16`,
 //! `GameManager_CheckDesync`), `tools/sim_vectors/vectors.txt` (P7).
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use max_core::crc::{
     self, get_crc16_word,
     CRC16_INITIAL, CRC16_POLYNOMIAL, REPLAY_DIGEST_MAGIC,
@@ -30,9 +33,9 @@ use max_core::universe::GameUniverse;
 use max_core::Randomizer;
 
 /// `max-original/SAVE1.CAM` — the training campaign "Islands in the Sun".
-const SAVE1: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 /// `max-original/SAVE2.CAM` — the "Heart of the Matter" campaign.
-const SAVE2: &[u8] = include_bytes!("data/save2_v70.cam");
+const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 /// One byte-wise CRC step, translated literally from `crc16.c:24`.
 ///
@@ -173,8 +176,15 @@ fn polynomial_and_initial_value_match_cpp() {
 // Whole real files (reference bytes, not generated)
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn real_save_files_hash_to_pinned_crc16() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // Values computed from the reference implementation over the exact
     // `max-original/SAVE1.CAM`/`SAVE2.CAM` bytes; pinned as a regression lock.
     let save1 = crc::crc16(SAVE1);
@@ -189,8 +199,15 @@ const SAVE1_CRC16: u16 = 0xCF79;
 /// CRC16 of `SAVE2.CAM` (216,410 bytes) — reference lock.
 const SAVE2_CRC16: u16 = 0xB439;
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn packet_45_crc_of_reference_saves_is_pinned() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let state1 = loaded_state(SAVE1);
     let state2 = loaded_state(SAVE2);
 
@@ -207,8 +224,15 @@ const SAVE1_CHECKSUM: u16 = 0x408A;
 /// Packet 45 CRC of the SAVE2.CAM state — reference lock.
 const SAVE2_CHECKSUM: u16 = 0x20EB;
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn replay_digest_of_reference_saves_is_pinned() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let state1 = loaded_state(SAVE1);
     let state2 = loaded_state(SAVE2);
 
@@ -242,8 +266,15 @@ const SAVE2_DIGEST_CRC: u16 = 0x4BC7;
 /// Replay digest length of the SAVE2.CAM state — reference lock.
 const SAVE2_DIGEST_LEN: usize = 28_236;
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn state_digest_of_reference_saves_is_pinned() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let state1 = loaded_state(SAVE1);
     let state2 = loaded_state(SAVE2);
 
@@ -415,8 +446,15 @@ fn mutations() -> Vec<Mutation> {
     ]
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn replay_digest_reacts_to_every_tracked_group() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let base = loaded_state(SAVE1);
     let reference = base.snapshot().replay_digest_bytes();
 
@@ -432,8 +470,15 @@ fn replay_digest_reacts_to_every_tracked_group() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn packet_45_crc_reacts_only_to_unit_fields() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let base = loaded_state(SAVE1);
     let reference = base.snapshot().state_checksum();
 
@@ -458,8 +503,15 @@ fn packet_45_crc_reacts_only_to_unit_fields() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn packet_45_crc_tracks_each_unit_list() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut state = loaded_state(SAVE1);
     let reference = state.snapshot().state_checksum();
 
@@ -528,8 +580,15 @@ fn packet_45_crc_skips_exploding_units() {
     assert_eq!(no_id.snapshot().state_checksum(), CRC16_INITIAL);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn digests_are_independent_of_clone_and_load_order() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let first = loaded_state(SAVE1);
     let second = loaded_state(SAVE1);
     let clone = first.clone();

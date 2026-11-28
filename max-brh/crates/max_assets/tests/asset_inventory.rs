@@ -19,6 +19,9 @@
 //! real archives exactly like the `asset_inventory` example. The unit tests of
 //! the private helpers live in `src/inventory_tests.rs`.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -164,8 +167,15 @@ fn find<'a>(inventory: &'a DataInventory, path: &str) -> &'a max_assets::Invento
 /// `MAX.RES` has 1828 records and 721 file references to 567 distinct files:
 /// 607 `*.spw`, 71 `*.flc`, 24 `*.wrl`, 16 `*.msc`, 3 `*.mve`
 /// (`max-original-dasm/formats/spw.md` §1).
+#[cfg_attr(
+    not(has_inventory_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn real_max_res_has_the_documented_reference_set() {
+    if original_data::inventory_data_missing() {
+        return;
+    }
     let archive = ResArchive::open(real_data_dir().join("MAX.RES")).expect("oracle MAX.RES");
 
     assert_eq!(archive.len(), 1828, "MAX.RES record count");
@@ -241,8 +251,15 @@ fn real_max_res_has_the_documented_reference_set() {
 
 /// Gate G1: exact counts, classes, digests, exclusions, allowlists and
 /// determinism of the complete distribution manifest.
+#[cfg_attr(
+    not(has_inventory_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn real_distribution_manifest_matches_the_stage_one_gate() {
+    if original_data::inventory_data_missing() {
+        return;
+    }
     let dir = stage_real_data("gate");
     let inventory = max_assets::inventory::build(&dir).expect("build the inventory");
 

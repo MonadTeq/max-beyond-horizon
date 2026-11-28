@@ -1,16 +1,26 @@
+#[path = "../tests/support/original_data.rs"]
+mod original_data;
+
 use super::*;
 use crate::enums::{UnitOrder, UnitOrderState, UnitType};
 use crate::unit_values::{base_unit_values, ATTRIB_ATTACK};
 
 /// A real V70 save from `max-original/SAVE1.CAM` (a copy is in `tests/data/`).
-const SAVE_FIXTURE: &[u8] = include_bytes!("../tests/data/save1_v70.cam");
+const SAVE_FIXTURE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 /// The parser resolves the object indices of the real V70 save: the first unit
 /// of the ground-cover list is a GREEN `WTRPLTFM` awaiting an order and carries
 /// a base-values object. The fixture contract itself (header values, all
 /// sections, round-trip) is pinned in `tests/v70_save.rs`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn parses_real_v70_save_unit_objects() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE_FIXTURE).expect("V70 save parses");
 
     // The first unit of the ground cover list: type WTRPLTFM (33), team GREEN,
@@ -25,8 +35,15 @@ fn parses_real_v70_save_unit_objects() {
     assert_ne!(first.info.hits, 0);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn base_values_match_real_v70_save() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE_FIXTURE).expect("V70 save parses");
     // The team base in the file = `BASE_UNIT_VALUES` + clan modifiers
     // (`TeamUnits::Init` + `ResourceManager_SetClanUpgradesFromClans`).
@@ -81,8 +98,15 @@ fn base_values_match_real_v70_save() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn team_units_domain_model_is_consistent() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE_FIXTURE).expect("V70 save parses");
     let teams = save.team_units();
     let red = &teams[0];
@@ -111,8 +135,15 @@ fn team_units_domain_model_is_consistent() {
     assert!(upgraded > 0 && upgraded < 20, "upgraded {upgraded}");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn unit_references_resolve() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE_FIXTURE).expect("V70 save parses");
     // All parent/enemy references point to existing units.
     for unit in &save.units {
@@ -137,8 +168,15 @@ fn unit_references_resolve() {
     assert_eq!(hashed, save.units.len());
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn resource_and_surface_views() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE_FIXTURE).expect("V70 save parses");
     let surface = save.surface();
     assert_eq!(surface.to_bytes(), save.surface_map);
@@ -180,8 +218,15 @@ fn map_hash_saved_x_shift_is_informational() {
     assert_eq!(hash.iter_objects().count(), 0);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn rejects_other_versions_and_trailing_bytes() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut bytes = SAVE_FIXTURE.to_vec();
     bytes[0] = 71;
     assert_eq!(SaveFile::parse(&bytes), Err(SaveError::UnknownVersion(71)));
@@ -191,8 +236,15 @@ fn rejects_other_versions_and_trailing_bytes() {
     assert!(SaveFile::parse(&SAVE_FIXTURE[..100]).is_err());
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn empty_parser_state_round_trips() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // Minimal structure: only the header + an empty map without objects.
     // Check that the writer does not fail and the parser reads what was written.
     let save = SaveFile::parse(SAVE_FIXTURE).expect("V70 save parses");
@@ -201,8 +253,15 @@ fn empty_parser_state_round_trips() {
     assert_eq!(save, again);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn modified_state_is_written_and_reparsed() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // Check of the reverse direction: not only "file -> model -> file",
     // but also "model with changes -> file -> model".
     let mut save = SaveFile::parse(SAVE_FIXTURE).expect("V70 save parses");
@@ -224,8 +283,15 @@ fn modified_state_is_written_and_reparsed() {
     assert_eq!(bytes.len(), SAVE_FIXTURE.len());
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn unit_values_attribute_from_save() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE_FIXTURE).expect("V70 save parses");
     let slot = &save.team_units[0].base_values[UnitType::Tank as usize];
     let plain = base_unit_values(UnitType::Tank);

@@ -17,6 +17,9 @@
 //!
 //! Fixture: `tests/data/save1_v70.cam` — `max-original/SAVE1.CAM`, campaign 1.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::LocalSetup;
@@ -30,7 +33,7 @@ use max_core::unit::{UnitId, UnitInfo, UnitPresentation};
 use max_render::buffer::RgbaBuffer;
 
 /// `max-original/SAVE1.CAM` (campaign 1, 312 units).
-const SAVE1_CAMPAIGN: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -77,8 +80,15 @@ fn stale_firing_units(app: &App) -> Vec<(UnitId, UnitInfo)> {
 }
 
 /// The presentation gate: the V70 `recoil_delay` byte is not a shot.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn loaded_mission_units_with_stale_recoil_do_not_show_the_firing_frame() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let app = load_mission();
     let units = stale_firing_units(&app);
 
@@ -146,8 +156,15 @@ fn render(assets: &Assets, unit: &UnitInfo, presentation: &UnitPresentation) -> 
 
 /// The frame test: a loaded mission unit draws exactly the idle frame, while the
 /// same unit inside the fire sequence still draws the flash.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn loaded_mission_unit_renders_the_idle_frame_and_still_flashes_when_firing() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
 
     let app = load_mission();

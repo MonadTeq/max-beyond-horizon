@@ -36,6 +36,9 @@
 //! spent, and the AI still acting after tick 121 (the old counter window) — i.e.
 //! the interval comes from the timer and the per-interval expenditure is 1:1.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::{LocalPhase, LocalSetup, ENDTURN_MIN_SECONDS, ENDTURN_TURN_BASED_MIN_SECONDS};
@@ -231,8 +234,15 @@ fn run_ai_turn_with_fire(app: &mut App, team: TeamId, limit: usize) -> AiFire {
 }
 
 /// Real time, `endturn = 45` (the default): the AI turn lasts exactly 45 s.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn real_time_ai_turn_runs_for_the_endturn_setting() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     app.start_local_game(&setup_vs_one_ai(45, PlayMode::SimultaneousMoves))
@@ -260,8 +270,15 @@ fn real_time_ai_turn_runs_for_the_endturn_setting() {
 }
 
 /// `GameManager_HandleTurnTimer`: below 15 the window is raised to 15 s.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn endturn_minimum_is_fifteen_seconds() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     // A value below the oracle floor (the dialog offers 15, this is the clamp).
@@ -288,8 +305,15 @@ fn endturn_minimum_is_fifteen_seconds() {
 }
 
 /// The live settings are the oracle source: the next AI turn reads the new value.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_next_ai_turn_reads_the_live_preferences() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     app.start_local_game(&setup_vs_one_ai(15, PlayMode::SimultaneousMoves))
@@ -314,8 +338,15 @@ fn the_next_ai_turn_reads_the_live_preferences() {
 
 /// Condition 4 gate: the same per-turn shots/ammo in the 15 s and the 45 s
 /// window, and the AI keeps acting after the old 121-tick counter window.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn endturn_15_and_45_spend_the_same_shots_and_ammo() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut short = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
     let mut long = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
@@ -460,8 +491,15 @@ fn ai_activity(app: &App) -> (Vec<(u16, i16, i16, u8)>, usize) {
 
 /// Turn Based keeps the oracle trigger: the AI closes its own turn at
 /// `end_turn_retry_counter > 120` (`aiplayer.cpp:2838-2848`), timer `max(endturn, 45)`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn turn_based_keeps_the_oracle_counter_trigger() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     app.start_local_game(&setup_vs_one_ai(45, PlayMode::TurnBased))
@@ -494,8 +532,15 @@ fn turn_based_keeps_the_oracle_counter_trigger() {
 }
 
 /// `End Turn: None` (no setting) — the counter is the documented fallback.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn missing_setting_falls_back_to_the_counter() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     app.start_local_game(&setup_vs_one_ai(0, PlayMode::SimultaneousMoves))

@@ -22,6 +22,9 @@
 //! The local match needs the original game data (`max-original/MAX.RES`); the
 //! render/clock/session checks do not and always run.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::{LocalPhase, LocalSetup};
@@ -216,8 +219,15 @@ fn started_app() -> Option<App> {
 // Gate 1: snapshot_bytes / state_digest do not depend on the presentation profile
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn snapshot_bytes_and_digest_do_not_depend_on_the_presentation_profile() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // Eleven app starts and the started local match exceed the default 2 MiB
     // test-thread stack in a debug build (the same pattern as the HD gates
     // below and `build_site.rs`).
@@ -304,8 +314,15 @@ fn snapshot_gate_body() {
 // Gate 2: alt-tab does not reset the state or the pause flag
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn alt_tab_does_not_reset_or_unpause_the_match() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = started_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(started_app())
@@ -405,8 +422,15 @@ impl<D: Dispatcher> SessionFrame<D> for FocusFrame {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn session_step_is_not_gated_on_focus() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut focused = started_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(started_app())
@@ -602,8 +626,15 @@ fn menu_frame_bytes_do_not_depend_on_the_window_geometry() {
 /// The frame is rendered at the end of the run rather than on every step: a
 /// debug-build `S = 4` frame costs seconds, while the gate is about the state.
 /// The per-frame drawing itself is covered by `hd_presentation.rs`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn hd_presentation_does_not_change_the_snapshot_or_digest() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // The `App` scenes and the `640·S × 480·S` frames need more than the default
     // 2 MiB test-thread stack in a debug build (same pattern as `build_site.rs`).
     std::thread::Builder::new()
@@ -716,8 +747,15 @@ fn hd_geometry_keeps_the_logical_frame_and_the_mouse_transform() {
 /// The frame is rendered at the end of the run rather than on every step (a
 /// debug-build HD frame costs seconds); the frame itself is checked by
 /// `hd_presentation.rs`, the GPU pass by the `gpu_aa` example.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn antialiasing_does_not_change_the_snapshot_or_digest() {
+    if original_data::original_data_missing() {
+        return;
+    }
     std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(antialiasing_gate_body)

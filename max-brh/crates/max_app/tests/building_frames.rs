@@ -25,6 +25,9 @@
 //!
 //! The test requires the game data (`max-original/`); a missing data set fails the test.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::assets::Assets;
@@ -95,8 +98,15 @@ fn painted(frame: &RgbaBuffer) -> u32 {
         .count() as u32
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn powered_generator_uses_the_on_frame_and_power_off_uses_the_off_frame() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
 
     let on = unit_of(UnitType::PowerGenerator, UnitOrder::PowerOn, 0);
@@ -142,8 +152,15 @@ fn powered_generator_uses_the_on_frame_and_power_off_uses_the_off_frame() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn powered_mining_station_uses_its_clan_variant_and_on_frame() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
 
     let mut unit = unit_of(UnitType::MiningStation, UnitOrder::PowerOn, 0);
@@ -195,8 +212,15 @@ fn random_clan_falls_back_to_clan_one_frame_pair() {
 /// `UnitInfo::UnitInfo` (`unitinfo.cpp:281-283`) sets
 /// `image_base = (team_clan - 1) * sizeof(uint16_t)`; DOS capture §7.2 never saw
 /// a `0 → 1 → … → 15` transition.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn mining_station_body_frames_are_eight_clan_pairs_not_a_drill_cycle() {
+    if original_data::original_data_missing() {
+        return;
+    }
     use max_app::render::MINING_DRILL_FRAMES_ENABLED;
     use max_assets::sprite::SpriteFrame;
 
@@ -299,8 +323,15 @@ fn mining_station_body_frames_are_eight_clan_pairs_not_a_drill_cycle() {
 /// (`D_MINING.connector_image_base = 16`, `connector_image_count = 8`):
 /// drawn by the `connectors` mask, in a dense base — all eight at once
 /// (this is what the DOS capture recorded, §7.1).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn mining_station_body_is_static_and_connectors_are_mask_driven() {
+    if original_data::original_data_missing() {
+        return;
+    }
     use max_app::render::connector_frame_indices;
 
     let mut mine = unit_of(UnitType::MiningStation, UnitOrder::PowerOn, 0);
@@ -372,8 +403,15 @@ fn mining_station_body_is_static_and_connectors_are_mask_driven() {
 
 /// `POWGEN` (`D_SMLBLD`: base 2, 4 connectors) — four "smoke puffs" from
 /// the DOS capture (§7.3), actually N/E/S/W pipes; the body is static (0/1).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn power_generator_body_is_static_and_its_four_frames_are_pipes() {
+    if original_data::original_data_missing() {
+        return;
+    }
     use max_app::render::connector_frame_indices;
 
     let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
@@ -414,8 +452,15 @@ fn power_generator_body_is_static_and_its_four_frames_are_pipes() {
 /// (`SpawnNewUnit`/`CancelBuilding`). Frames are not advanced by time: a
 /// `TRAINHAL` has 10 frames (2 bodies + 8 connectors), a repeated
 /// `unit_frame_index` call at any dt gives the same frame.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn working_factory_holds_the_on_frame_and_an_idle_factory_is_off() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
 
     let mut factory = unit_of(UnitType::TrainingHall, UnitOrder::Build, 0);
@@ -545,8 +590,15 @@ fn radar_sentry_animation_cycles_its_cpp_frame_block() {
 /// (`unitinfo.cpp:2789` for `ENGINEER`, `4451` for `CONSTRCT`). The frame must
 /// return to the base after `ORDER_AWAIT` (C++ `SpawnNewUnit`:
 /// `DrawSpriteFrame(image_index - 16)`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn working_builder_uses_the_plus_sixteen_frame() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
 
     for (unit_type, expected_frames) in [
@@ -587,8 +639,15 @@ fn working_builder_uses_the_plus_sixteen_frame() {
 /// Construction site decals — the real C++ sprites (`LRGTAPE` 127×127,
 /// `LRGSLAB` 127×127, `LRGCONES` 117×117): each is drawn on the map, not as
 /// a marker. `SMLTAPE`/`SMLCONES`/`SMLSLAB` — the small 1×1 versions.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn construction_site_decals_have_sprites() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
 
     for unit_type in [

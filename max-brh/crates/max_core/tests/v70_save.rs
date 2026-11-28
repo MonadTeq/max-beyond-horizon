@@ -11,18 +11,28 @@
 //! heat maps, message logs, `AiPlayer`), that the header values
 //! match the real ones, and that writing returns the same file **byte for byte**.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use max_core::enums::{FileType, GameStateType, Opponent, Planet, PlayMode, TeamClan, UnitType};
 use max_core::geo::Point;
 use max_core::save::{SaveError, SaveFile};
 use max_core::team::{TeamId, TeamKind};
 
 /// `max-original/SAVE1.CAM`: the training campaign "Islands in the Sun".
-const SAVE1: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 /// `max-original/SAVE2.CAM`: the "Heart of the Matter" campaign.
-const SAVE2: &[u8] = include_bytes!("data/save2_v70.cam");
+const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn save1_header_matches_original_file() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE1).expect("SAVE1.CAM разбирается целиком");
     let header = &save.header;
 
@@ -92,8 +102,15 @@ fn save1_header_matches_original_file() {
     assert_eq!(save.ini_preferences.follow_unit, 0);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn save1_all_sections_are_present() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE1).expect("SAVE1.CAM разбирается целиком");
 
     // Game state: turn 1, phase IN_GAME, red active.
@@ -159,8 +176,15 @@ fn save1_all_sections_are_present() {
     assert!(save.surface_map.iter().all(|byte| *byte != 0));
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn save1_round_trip_is_byte_identical() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE1).expect("SAVE1.CAM разбирается целиком");
     let bytes = save.to_bytes().expect("SAVE1.CAM записывается");
     assert_eq!(bytes.len(), SAVE1.len());
@@ -170,8 +194,15 @@ fn save1_round_trip_is_byte_identical() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn save2_header_matches_original_file() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE2).expect("SAVE2.CAM разбирается целиком");
     let header = &save.header;
 
@@ -213,8 +244,15 @@ fn save2_header_matches_original_file() {
     assert_eq!(save.ini_options.raw_resource, 2);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn save2_sections_logs_and_two_ai_players() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE2).expect("SAVE2.CAM разбирается целиком");
 
     // Unit lists: 63 + 145 + 76 + 1 + 0 = 285.
@@ -258,8 +296,15 @@ fn save2_sections_logs_and_two_ai_players() {
     assert_eq!(tank.attack, plain.attack + 4);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn save2_round_trip_is_byte_identical() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE2).expect("SAVE2.CAM разбирается целиком");
     let bytes = save.to_bytes().expect("SAVE2.CAM записывается");
     assert_eq!(
@@ -268,8 +313,15 @@ fn save2_round_trip_is_byte_identical() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn truncated_files_are_rejected() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // A truncated file must not parse "successfully".
     for length in [2, 100, 4_000, SAVE1.len() / 2, SAVE1.len() - 1] {
         assert!(

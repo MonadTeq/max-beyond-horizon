@@ -8,6 +8,9 @@
 //! Vectors: `max-brh/tools/sim_vectors/vectors.txt` (C++ generator, ubuntu:24.04)
 //! and `max-brh/tools/map_vectors/vectors.txt` (P2: `.wrl` input + map parameters).
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use max_core::crc;
 use max_core::enums::{FileType, TeamClan, UnitOrderState, UnitType, WinLossState};
 use max_core::geo::Point;
@@ -24,7 +27,7 @@ use max_core::{Randomizer, INITIAL_UNIT_ID_COUNTER};
 
 const SIM_VECTORS: &str = include_str!("../../../tools/sim_vectors/vectors.txt");
 const MAP_VECTORS: &str = include_str!("../../../tools/map_vectors/vectors.txt");
-const SAVE1_CAMPAIGN: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 const SAVE18_SCENARIO: &[u8] = include_bytes!("data/save18_v70.sce");
 
 fn hex_to_bytes(text: &str) -> Vec<u8> {
@@ -378,8 +381,15 @@ fn destroy_all(state: &mut GameUniverse, unit_type: UnitType) {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn campaign_1_real_save_evaluates_like_the_script() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE1_CAMPAIGN).expect("campaign 1 fixture parses");
     assert_eq!(save.header.save_game_type, FileType::Campaign);
     assert_eq!(save.header.mission_index, 1);
@@ -456,8 +466,15 @@ fn mission_18_real_save_wins_when_green_research_centers_are_gone() {
 // (d) Loading SAVE1.CAM → 5 ticks: determinism of two runs, no panic
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn real_save_loads_normalized_and_ticks_deterministically() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE1_CAMPAIGN).expect("fixture parses");
     let mut first = GameUniverse::from_save(&save);
     let mut second = GameUniverse::from_save(&save);
@@ -514,8 +531,15 @@ fn real_save_loads_normalized_and_ticks_deterministically() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn loaded_units_resolve_parent_and_enemy_references() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // The three real fixtures have no `parent_unit`/`enemy_unit` references (these are
     // early saves without transports and attacks), so the reference resolution path
     // is checked on a modified copy of the real save: the object numbers of
@@ -549,8 +573,15 @@ fn loaded_units_resolve_parent_and_enemy_references() {
     assert_eq!(other.enemy_unit, None);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn loaded_lists_and_team_units_match_the_file() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = SaveFile::parse(SAVE1_CAMPAIGN).expect("fixture parses");
     let state = GameUniverse::from_save(&save);
 

@@ -234,6 +234,10 @@ fn assert_aircraft_on_top(
 /// An aircraft over a ground unit: the same cell (list order already put air
 /// last) and the aircraft's pixel rounded into the cell left/up of the unit
 /// (the regression: the plain cell sort drew the tank last).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn an_aircraft_is_drawn_over_a_ground_unit() {
     if !game_data_present() {
@@ -269,6 +273,10 @@ fn an_aircraft_is_drawn_over_a_ground_unit() {
 
 /// A resting aircraft over a tank: the visual cells coincide, so this case is
 /// the conservative guard of the same rule.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn a_resting_aircraft_is_drawn_over_the_unit_of_its_cell() {
     if !game_data_present() {
@@ -304,6 +312,10 @@ fn a_resting_aircraft_is_drawn_over_the_unit_of_its_cell() {
 /// A 2×2 building: its sprite is anchored on the center pixel
 /// (`grid * 64 + 63`), so a plain cell sort puts the building after an aircraft
 /// hovering over its upper half.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn an_aircraft_is_drawn_over_a_building() {
     if !game_data_present() {

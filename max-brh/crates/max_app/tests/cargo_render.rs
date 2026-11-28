@@ -7,6 +7,9 @@
 //! the cargo slider (421,301), the `UPGLFT`/`UPGRGT` arrows (283/301), `CRGTOG`
 //! (542,446).
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::assets::Assets;
@@ -79,8 +82,15 @@ fn draw(mobilization: &Mobilization, assets: &Assets) -> (RgbaBuffer, RgbaBuffer
     (background, frame)
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn cargo_assets_carry_icons_for_every_purchase_type() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let cargo = assets.cargo.as_ref().expect("CargoMenuAssets");
 
@@ -104,8 +114,15 @@ fn cargo_assets_carry_icons_for_every_purchase_type() {
     assert!(cargo.bars.iter().all(Option::is_some), "VERT*");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn turret_icons_carry_the_second_frame_and_d2_offset() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let cargo = assets.cargo.as_ref().expect("CargoMenuAssets");
 
@@ -167,8 +184,15 @@ fn turret_icons_carry_the_second_frame_and_d2_offset() {
     assert!(!cargo.icon(UnitType::Constructor).unwrap().has_turret());
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn turret_is_painted_over_the_tank_icon_in_the_list() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let mobilization = Mobilization::new(TeamId::RED, TeamClan::Random, 150);
 
@@ -196,8 +220,15 @@ fn turret_is_painted_over_the_tank_icon_in_the_list() {
     assert_eq!(changed(&without, &with, constructor_row), 0);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn sprite_renderer_draws_the_tank_turret_as_a_separate_frame() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let sprite = assets.sprite(UnitType::Tank).expect("TANK");
     let body = sprite.frame_for(0, 0).expect("корпус");
@@ -233,8 +264,15 @@ fn sprite_renderer_draws_the_tank_turret_as_a_separate_frame() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn purchase_screen_draws_icons_bars_and_buttons() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let mobilization = Mobilization::new(TeamId::RED, TeamClan::Random, 150);
     let (background, frame) = draw(&mobilization, &assets);
@@ -284,8 +322,15 @@ fn purchase_screen_draws_icons_bars_and_buttons() {
     assert!(changed(&background, &frame, PixelRect::new(482, 80, 123, 32)) > 100);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn upgrade_screen_shows_more_of_the_frame() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let mut mobilization = Mobilization::new(TeamId::RED, TeamClan::Random, 500);
     mobilization.select_type(5); // Tank — 4 military upgrades
@@ -313,8 +358,15 @@ fn upgrade_screen_shows_more_of_the_frame() {
     assert!(changed(&background, &upgrade_frame, right) > 5);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn upgrade_costs_are_shown_within_the_limit() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let mut mobilization = Mobilization::new(TeamId::RED, TeamClan::Random, 500);
     mobilization.select_type(5); // TANK
@@ -341,8 +393,15 @@ fn upgrade_costs_are_shown_within_the_limit() {
     assert!(changed(&background, &frame, values) > 100);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn full_purchase_list_fits_nine_rows_with_scroll() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let mut mobilization = Mobilization::new(TeamId::RED, TeamClan::Random, 1000);
 
@@ -369,8 +428,15 @@ fn full_purchase_list_fits_nine_rows_with_scroll() {
     assert!(changed(&background, &scrolled, up) > 5);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn portrait_is_the_p_star_big_image_for_every_selectable_type() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let cargo = assets.cargo.as_ref().expect("CargoMenuAssets");
 
@@ -396,8 +462,15 @@ fn portrait_is_the_p_star_big_image_for_every_selectable_type() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn purchase_screen_draws_portrait_description_and_stat_pips() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let mobilization = Mobilization::new(TeamId::RED, TeamClan::Random, 150);
     let (background, frame) = draw(&mobilization, &assets);
@@ -451,8 +524,15 @@ fn purchase_screen_draws_portrait_description_and_stat_pips() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn stat_rows_change_with_the_selected_unit() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let mut mobilization = Mobilization::new(TeamId::RED, TeamClan::Random, 500);
     mobilization.select_loadout(0); // Constructor: Cargo/Uses/Armor/Hits/Scan/Speed/Cost

@@ -16,6 +16,9 @@
 //!
 //! The test requires the game data (`max-original/`); a missing data set fails the test.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::render::BUILDER_WORK_FRAME_OFFSET;
@@ -68,8 +71,15 @@ fn changed_pixels(left: &RgbaBuffer, right: &RgbaBuffer) -> usize {
 
 /// Two frames with `dt > 0` differ in the builder sprite frame; `dt = 0` gives
 /// the working pose `+16` — a deterministic frame.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn builder_sprite_cycles_through_work_frames_with_real_dt() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let builder = app
@@ -123,8 +133,15 @@ fn builder_sprite_cycles_through_work_frames_with_real_dt() {
 /// Building "growth": in the first frame with `dt > 0` the unit is smaller than full
 /// (`2^-scaler_adjust`), after [`max_app::GROWTH_ANIM_SECONDS`] — full
 /// size; `dt = 0` immediately gives the full one.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn scaling_unit_grows_to_full_size_over_real_time() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     app.viewport_mut().center_on_grid(40, 40);
@@ -172,8 +189,15 @@ fn scaling_unit_grows_to_full_size_over_real_time() {
 
 /// A ready unit without `scaler_adjust` does not "grow": scale 1 and the frame does not
 /// depend on `dt`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn unit_without_scaler_is_never_scaled() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let unit: UnitId = app
@@ -197,8 +221,15 @@ fn unit_without_scaler_is_never_scaled() {
 /// `GameManager_IsTickDue` (`game_manager.cpp:5103`) with
 /// `TIMER_FPS_TO_MS(24) = 1000 / 24 → 42 ms` (`timer.h:27`). Full size therefore
 /// comes at `4 × 42 ms = 168 ms` — not at the earlier 1 s (≈ 6× too slow).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn growth_lasts_four_order_ticks() {
+    if original_data::original_data_missing() {
+        return;
+    }
     assert_eq!(max_app::GROWTH_ANIM_STEPS, 4);
     assert!(
         (max_app::GROWTH_ANIM_SECONDS - 4.0 * max_app::ORDER_TICK_SECONDS).abs() < f32::EPSILON,

@@ -13,6 +13,9 @@
 //! The tests require the game data (`max-original/MAX.RES`): without it they skip
 //! themselves, like the other asset-backed `max_app` frame tests.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::{App, AppConfig};
@@ -109,8 +112,15 @@ fn changed_pixels_in_cell(
 
 /// A surveyed cell **without** a deposit gets the `*MK0` circle: the scout has been
 /// there, even though there is nothing to extract. An unsurveyed cell stays clean.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn a_surveyed_cell_without_a_resource_shows_the_circle() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = assets_app_with_land().expect(concat!("test fixture is missing: ", stringify!(assets_app_with_land())));
 
     // RED has explored two empty cells; `unknown` was never visited.
@@ -160,8 +170,15 @@ fn a_surveyed_cell_without_a_resource_shows_the_circle() {
 /// At `Gfx_ZoomLevel <= 16` C++ uses the small `SM*MK` markers and returns early for
 /// `resource_value == 0` (`survey.cpp:62-64`): an explored empty cell gets no marker,
 /// a known deposit still does.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn at_small_zoom_only_known_deposits_get_markers() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = assets_app_with_land().expect(concat!("test fixture is missing: ", stringify!(assets_app_with_land())));
 
     let empty = Point::new(40, 41);

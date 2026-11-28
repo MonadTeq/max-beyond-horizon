@@ -7,6 +7,9 @@
 //!
 //! The real-data parts require `max-original/`; a missing data set fails the test.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -84,8 +87,15 @@ impl AudioBackend for SilentBackend {
 }
 
 /// Loading the real game data must not change the canonical state bytes.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn snapshot_bytes_do_not_depend_on_the_loaded_content() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let config = real_config().expect(concat!("test fixture is missing: ", stringify!(real_config())));
     let mut with_content = app(config.clone());
     let mut without_content = app(config);

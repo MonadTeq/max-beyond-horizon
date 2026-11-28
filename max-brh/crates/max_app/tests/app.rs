@@ -8,6 +8,9 @@
 //! "live" test (`assets_integration_smoke`) skips itself if there is no game data
 //! (`max-original/MAX.RES`) next to the repository.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::{App, AppConfig, AppDigest, NewGameConfig};
@@ -20,7 +23,7 @@ use max_core::setup::derive_surface_map;
 use max_core::setup::ResourceLevel;
 use max_core::{TeamId, UnitListKind, UnitOrder, UnitOrderState};
 
-const SAVE1: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 /// Frame position of a unit in fractional cells — the simulation **pixel**
 /// (`UnitInfo::x/y`, 64 px per cell) the sprite is drawn on.
@@ -73,8 +76,15 @@ fn repo_path(relative: &str) -> PathBuf {
 // 1. Demo on SAVE1.CAM: load → 5 ticks → the reference digest
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn demo_save1_five_ticks_matches_reference_digest() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = App::new(AppConfig::default());
     let digest = app
         .run_demo(fixture_save_path(), 5)
@@ -108,8 +118,15 @@ fn demo_save1_five_ticks_matches_reference_digest() {
     assert_eq!(again, digest);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn demo_is_bit_identical_across_two_runs() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let first = App::new(AppConfig::default())
         .run_demo(fixture_save_path(), 5)
         .expect("первый demo-прогон");
@@ -377,8 +394,15 @@ fn new_game_with_p2_parameters_is_deterministic_and_renders() {
 // 3. Move command of max_core through App (packet 38)
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn visual_units_smoothly_catch_up_and_snap_without_dt() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = App::new(AppConfig::default());
     app.load_save_bytes(SAVE1).expect("загрузка SAVE1.CAM");
 
@@ -548,8 +572,15 @@ fn visual_angle_stays_on_the_segment_being_animated() {
     assert_eq!(app.visual_angle(id), Some(0));
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn movement_is_visible_between_frames_and_finishes_on_the_target_cell() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = App::new(AppConfig::default());
     app.load_save_bytes(SAVE1).expect("загрузка SAVE1.CAM");
 
@@ -661,8 +692,15 @@ fn movement_is_visible_between_frames_and_finishes_on_the_target_cell() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn move_command_replays_through_app() {
+    if original_data::original_data_missing() {
+        return;
+    }
     fn run() -> AppDigest {
         let mut app = App::new(AppConfig::default());
         app.load_save_bytes(SAVE1).expect("загрузка SAVE1.CAM");
@@ -709,8 +747,15 @@ fn move_command_replays_through_app() {
 // 4. Live smoke on real game data (if present nearby)
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn assets_integration_smoke() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let data_dir = repo_path("max-original");
     let max_res = data_dir.join("MAX.RES");
     let color_pal = data_dir.join("COLOR.PAL");
@@ -836,8 +881,15 @@ fn chrome_app() -> Option<App> {
     Some(app)
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn chrome_click_on_the_map_centre_selects_the_unit_under_it() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = chrome_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(chrome_app())
@@ -880,8 +932,15 @@ fn chrome_click_on_the_map_centre_selects_the_unit_under_it() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn chrome_end_turn_click_is_a_button_not_a_map_click() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = chrome_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(chrome_app())
@@ -947,8 +1006,15 @@ const END_TURN_RECT: max_render::buffer::PixelRect =
 /// A2: the timer shows `GameManager_TurnTimerValue` in the
 /// `WINDOW_TURN_TIMER_DISPLAY` (534,2…594,22), `FONT5`, `"%2.2i:%2.2i"`,
 /// color `COLOR_RED` at `<= 20` and `0xA2` otherwise (`GameManager_DrawTurnTimer`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn chrome_timer_shows_the_turn_timer_value_with_the_cpp_colors() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = chrome_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(chrome_app())
@@ -996,8 +1062,15 @@ fn chrome_timer_shows_the_turn_timer_value_with_the_cpp_colors() {
 /// A3: on the computer turn the End Turn button is pressed and labeled in the active
 /// team color; on the human turn — released with the usual label
 /// (`GameManager_UpdateGui` → `MenuClickEndTurnButton`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn chrome_end_turn_is_pressed_with_the_team_color_on_an_ai_turn() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = chrome_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(chrome_app())
@@ -1071,8 +1144,15 @@ fn chrome_end_turn_is_pressed_with_the_team_color_on_an_ai_turn() {
 
 /// A1: construction markers `BLDMRK1..5` are drawn around a completed site while
 /// the builder waits for a player order (`DrawMap_RenderBuildMarker`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn chrome_build_markers_are_drawn_around_the_finished_site() {
+    if original_data::original_data_missing() {
+        return;
+    }
     use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
     use max_core::geo::Point;
 
@@ -1137,8 +1217,15 @@ fn chrome_build_markers_are_drawn_around_the_finished_site() {
     let _ = frame;
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn chrome_toggle_and_zoom_clicks_work_on_the_panels() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = chrome_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(chrome_app())
@@ -1193,8 +1280,15 @@ fn chrome_toggle_and_zoom_clicks_work_on_the_panels() {
 /// the process: `App::new` does not touch global resources, and `leave_local_game`
 /// frees the match. The save file is deliberately the same — on Windows
 /// an open descriptor would give a write error in the second round.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn app_can_be_created_twice_and_start_exit_twice() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let config = || AppConfig {
         max_res: repo_path("max-original/MAX.RES"),
         color_pal: repo_path("max-original/COLOR.PAL"),
@@ -1297,8 +1391,15 @@ fn frame_for_player_name(name: &str) -> Option<Vec<u8>> {
     Some(buffer.pixels().to_vec())
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn non_ascii_player_name_renders_with_the_fallback_glyph() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let question = frame_for_player_name("?").expect(concat!(
         "test fixture is missing: ",
         stringify!(frame_for_player_name("?"))
@@ -1509,8 +1610,15 @@ fn the_builder_stays_in_the_tape_centre_after_completion() {
 
 /// A5: construction marker cells — exactly the `DrawMap_RedrawUnit` ring
 /// (`drawmap.cpp:304-337`): 12 cells around a 2×2 site, **not** its cells.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn build_marker_cells_are_the_cpp_ring_around_a_two_by_two_site() {
+    if original_data::original_data_missing() {
+        return;
+    }
     use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
 
     let mut app = chrome_app().expect(concat!(
@@ -1598,8 +1706,15 @@ fn build_marker_cells_are_the_cpp_ring_around_a_two_by_two_site() {
 
 /// A6/A7: resource icons — only on surveyed cells, only with
 /// SURVEY/a selected scout and **over** buildings.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn resource_icons_are_survey_knowledge_only_and_above_buildings() {
+    if original_data::original_data_missing() {
+        return;
+    }
     use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
     use max_core::map::{ResourceKind, ResourceMapEntry};
 
@@ -1763,8 +1878,15 @@ fn the_selected_unit_gets_the_cpp_corner_selector_and_it_blinks() {
 ///
 /// Earlier `SpawnNewUnit` lost `prior_orders`: the radar remained in `ORDER_AWAIT`,
 /// and the `ANIMATED` cycle did not start — "radar animation broken".
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn a_built_radar_keeps_rotating_its_sixteen_frames() {
+    if original_data::original_data_missing() {
+        return;
+    }
     use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
 
     let mut app = assets_app_with_land().expect(concat!(

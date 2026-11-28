@@ -27,6 +27,9 @@
 //! Fixture: `max_core/tests/data/save2_v70.cam` — campaign 2 ("Heart of the
 //! Matter"), RED human, GREEN and BLUE computer, each with a saved complex.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::{LocalPhase, LocalSetup};
@@ -38,7 +41,7 @@ use max_core::team::{TeamId, TeamKind};
 use max_core::unit::UnitId;
 
 /// `max-original/SAVE2.CAM`.
-const SAVE2: &[u8] = include_bytes!("../../max_core/tests/data/save2_v70.cam");
+const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 /// Computer teams of the fixture (`save.header.team_type`).
 fn computer_teams() -> Vec<TeamId> {
@@ -163,8 +166,15 @@ fn ai_unit_count(app: &App) -> usize {
 // 1. The load keeps the AI economy and leaves the tasks to the first turn
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn mission_load_keeps_the_ai_complexes_and_clan() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = mission_app().expect(concat!("test fixture is missing: ", stringify!(mission_app())));
     let save = SaveFile::parse(SAVE2).expect("save2 parses as V70");
 
@@ -239,8 +249,15 @@ fn mission_load_keeps_the_ai_complexes_and_clan() {
 // 2. The first computer turn rebuilds the tasks and moves the AI
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn mission_load_ai_turn_rebuilds_tasks_and_moves_units() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = mission_app().expect(concat!("test fixture is missing: ", stringify!(mission_app())));
 
     start_mission(&mut app);
@@ -299,8 +316,15 @@ fn mission_load_ai_turn_rebuilds_tasks_and_moves_units() {
 // 3. The loaded AI produces units — the broken path stalled forever
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn mission_load_ai_produces_units_after_load() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = mission_app().expect(concat!("test fixture is missing: ", stringify!(mission_app())));
 
     start_mission(&mut app);

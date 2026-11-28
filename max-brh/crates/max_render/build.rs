@@ -1,4 +1,4 @@
-//! Build script: track the precompiled shaders.
+//! Build script: track the precompiled shaders and the licensed original data.
 //!
 //! `src/gpu_present.rs` embeds the SPIR-V with `include_bytes!`, and Cargo does
 //! **not** rebuild a crate when a file reached only through `include_bytes!`
@@ -7,10 +7,50 @@
 //!
 //! The shaders themselves are precompiled and committed: no GLSL compiler is
 //! needed to build the client (`shaders/README.md` documents the regeneration).
+//!
+//! The real-data tests need `max-original/MAX.RES` and the `CRATER_3.WRL` fixture,
+//! none of which is in git. `cfg(has_max_res)`/`cfg(has_crater3)` let them be
+//! marked `#[ignore = "original game data is not present..."]` on a clean
+//! checkout (a visible skip) and run when the data is there. Adding the data
+//! later requires a build-script rerun (touch this file or `cargo clean -p
+//! max_render`).
+
+use std::path::PathBuf;
 
 fn main() {
     println!("cargo:rerun-if-changed=shaders/fxaa.vert");
     println!("cargo:rerun-if-changed=shaders/fxaa.frag");
     println!("cargo:rerun-if-changed=shaders/fxaa.vert.spv");
     println!("cargo:rerun-if-changed=shaders/fxaa.frag.spv");
+
+    let crate_dir = PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR must be set"),
+    );
+    let repo = crate_dir.join("../../..");
+
+    let max_res = repo.join("max-original/MAX.RES").is_file();
+    let crater3 = repo
+        .join("max-brh/crates/max_assets/tests/data/CRATER_3.WRL")
+        .is_file()
+        || repo.join("max-original/CRATER_3.WRL").is_file();
+
+    println!("cargo:rustc-check-cfg=cfg(has_max_res)");
+    println!("cargo:rustc-check-cfg=cfg(has_crater3)");
+
+    for path in [
+        repo.join("max-original/MAX.RES"),
+        repo.join("max-original/CRATER_3.WRL"),
+        repo.join("max-brh/crates/max_assets/tests/data/CRATER_3.WRL"),
+    ] {
+        if path.is_file() {
+            println!("cargo:rerun-if-changed={}", path.display());
+        }
+    }
+
+    if max_res {
+        println!("cargo:rustc-cfg=has_max_res");
+    }
+    if crater3 {
+        println!("cargo:rustc-cfg=has_crater3");
+    }
 }

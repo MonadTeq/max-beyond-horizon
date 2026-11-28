@@ -16,6 +16,9 @@
 //! no golden infrastructure). The snapshot text is portable on purpose — it
 //! contains no absolute paths, so it is identical on Windows and Linux.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -37,10 +40,15 @@ fn load_registry() -> MissionRegistry {
         .expect("PATCHES.RES must parse")
 }
 
-/// rstest fixture: the registry over the committed `PATCHES.RES` fixture.
+/// rstest fixture: the registry over the committed `PATCHES.RES` fixture, or
+/// `None` on a clean checkout (the test body then prints the skip note).
 #[fixture]
-fn registry() -> MissionRegistry {
-    load_registry()
+fn registry() -> Option<MissionRegistry> {
+    if !original_data::patches_fixture_present() {
+        return None;
+    }
+
+    Some(load_registry())
 }
 
 /// Temporary data directory for mission-file resolution tests.
@@ -63,8 +71,20 @@ fn temp_data_dir(name: &str) -> PathBuf {
 
 /// `registry.missions(Campaign).len() == 9`, `[0].title == "Islands in the Sun"`,
 /// `[0].mission` ends with `SAVE1.CAM`.
+#[cfg_attr(
+    not(has_patches_fixture),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[rstest]
-fn campaign_has_nine_missions_starting_with_islands_in_the_sun(registry: MissionRegistry) {
+fn campaign_has_nine_missions_starting_with_islands_in_the_sun(
+    registry: Option<MissionRegistry>,
+) {
+    if original_data::patches_fixture_missing() {
+        return;
+    }
+    let Some(registry) = registry else {
+        return;
+    };
     let campaign = registry.missions(MissionCategory::Campaign);
 
     assert_eq!(campaign.len(), 9, "Campaign: SC_C0001..SC_C0009");
@@ -83,8 +103,15 @@ fn campaign_has_nine_missions_starting_with_islands_in_the_sun(registry: Mission
 }
 
 /// Category sizes and C++ resource-id ordering inside each category.
+#[cfg_attr(
+    not(has_patches_fixture),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn categories_have_cpp_sizes_and_mission_index_order() {
+    if original_data::patches_fixture_missing() {
+        return;
+    }
     let registry = load_registry();
 
     let expected: [(MissionCategory, usize); 8] = [
@@ -157,8 +184,15 @@ fn categories_have_cpp_sizes_and_mission_index_order() {
 }
 
 /// Registry descriptor equals the independently decoded `SC_C0001`.
+#[cfg_attr(
+    not(has_patches_fixture),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn campaign_first_descriptor_matches_sc_c0001_decode() {
+    if original_data::patches_fixture_missing() {
+        return;
+    }
     let archive = ResArchive::open(data_dir().join("PATCHES.RES")).expect("PATCHES.RES");
     let decoded = xor_decode(archive.read("SC_C0001").expect("SC_C0001"));
     let json: serde_json::Value = serde_json::from_slice(&decoded).expect("SC_C0001 JSON");
@@ -197,8 +231,18 @@ fn campaign_first_descriptor_matches_sc_c0001_decode() {
 
 /// `intro`/`victory`/`defeat`, `winloss_conditions` and `game_rules` are decoded;
 /// media `id` accepts a plain string as well as an array (`SC_C0001` video).
+#[cfg_attr(
+    not(has_patches_fixture),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[rstest]
-fn story_blocks_and_scripts_are_decoded(registry: MissionRegistry) {
+fn story_blocks_and_scripts_are_decoded(registry: Option<MissionRegistry>) {
+    if original_data::patches_fixture_missing() {
+        return;
+    }
+    let Some(registry) = registry else {
+        return;
+    };
     let descriptor = &registry.missions(MissionCategory::Campaign)[0];
 
     assert!(descriptor.has_intro());
@@ -243,8 +287,18 @@ fn story_blocks_and_scripts_are_decoded(registry: MissionRegistry) {
 }
 
 /// `MissionRegistry::GetMission(category, hash)` finds a descriptor by hash.
+#[cfg_attr(
+    not(has_patches_fixture),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[rstest]
-fn mission_is_found_by_declared_hash(registry: MissionRegistry) {
+fn mission_is_found_by_declared_hash(registry: Option<MissionRegistry>) {
+    if original_data::patches_fixture_missing() {
+        return;
+    }
+    let Some(registry) = registry else {
+        return;
+    };
     let campaign = registry.missions(MissionCategory::Campaign);
     let hash = campaign[0].hash[0].clone();
 
@@ -261,14 +315,24 @@ fn mission_is_found_by_declared_hash(registry: MissionRegistry) {
 
 /// `Custom`/`Hot-seat`/`Multiplayer` have no mission file and no hashes
 /// (`mission.cpp:277-291`).
+#[cfg_attr(
+    not(has_patches_fixture),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[rstest]
 #[case(MissionCategory::Custom)]
 #[case(MissionCategory::HotSeat)]
 #[case(MissionCategory::Multiplayer)]
 fn special_categories_have_no_mission_file(
-    registry: MissionRegistry,
+    registry: Option<MissionRegistry>,
     #[case] category: MissionCategory,
 ) {
+    if original_data::patches_fixture_missing() {
+        return;
+    }
+    let Some(registry) = registry else {
+        return;
+    };
     let descriptor = &registry.missions(category)[0];
 
     assert_eq!(descriptor.category, category);
@@ -343,8 +407,15 @@ fn descriptor_inventory(registry: &MissionRegistry) -> String {
 /// Why insta and not golden: `max-brh-qa/golden/` pins rendered QA frames for
 /// `.qa` scenarios; it holds nothing for the `PATCHES.RES` descriptor set, so
 /// this snapshot adds coverage instead of duplicating a golden file.
+#[cfg_attr(
+    not(has_patches_fixture),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn descriptor_inventory_matches_the_snapshot() {
+    if original_data::patches_fixture_missing() {
+        return;
+    }
     let registry = load_registry();
 
     assert_snapshot!("descriptor_inventory", descriptor_inventory(&registry));
@@ -355,8 +426,15 @@ fn descriptor_inventory_matches_the_snapshot() {
 ///
 /// The same rationale applies as above: these are resource descriptors, not
 /// rendered frames, so there is no golden to update.
+#[cfg_attr(
+    not(has_patches_fixture),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn campaign_first_story_references_match_the_snapshot() {
+    if original_data::patches_fixture_missing() {
+        return;
+    }
     let registry = load_registry();
     let descriptor = &registry.missions(MissionCategory::Campaign)[0];
     let intro = descriptor.intro.as_ref().expect("SC_C0001 intro");
@@ -404,8 +482,15 @@ fn campaign_first_story_references_match_the_snapshot() {
 
 /// Mission files are resolved case-insensitively in the data directory; a
 /// missing file leaves the descriptor in place and is a warning.
+#[cfg_attr(
+    not(has_patches_fixture),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn mission_files_are_resolved_case_insensitively() {
+    if original_data::patches_fixture_missing() {
+        return;
+    }
     let dir = temp_data_dir("resolve");
 
     // `SAVE2.CAM` exists in lowercase, `SAVE3.CAM` in uppercase, `SAVE4.CAM` in

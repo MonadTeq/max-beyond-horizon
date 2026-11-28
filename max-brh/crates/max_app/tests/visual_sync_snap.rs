@@ -15,6 +15,9 @@
 //! directly, the way a load or a transport synchronization does, and only the
 //! frame clock runs.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use max_app::local::LocalSetup;
 use max_app::{App, AppConfig};
 use max_core::enums::unit_flags;
@@ -22,7 +25,7 @@ use max_core::geo::Point;
 use max_core::unit::{UnitId, UnitInfo};
 
 /// Campaign 1 mission — byte-identical to `max-original/SAVE1.CAM`.
-const SAVE1_CAMPAIGN: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 /// Frame step of the visual clock (`App::update_visual_units`).
 const FRAME_SECONDS: f32 = 1.0 / 60.0;
@@ -61,8 +64,15 @@ fn player_unit(app: &App, what: &str, predicate: impl Fn(&UnitInfo) -> bool) -> 
 /// A position write without a walked route — save/load, transport or state
 /// synchronization — snaps in both coordinate spaces: the cell of a ground unit
 /// and the pixel of an aircraft.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn a_position_change_without_a_walked_route_snaps() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = mission_app();
     // Twice the `VISUAL_TELEPORT_CELLS` threshold.
     const JUMP: i16 = 12;

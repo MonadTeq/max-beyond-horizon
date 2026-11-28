@@ -17,6 +17,9 @@
 //! 5. frame: the transition window is drawn over the match (`HELPFRAM` background, the
 //!    `HELPOK` button, the text "Begin turn") and does not panic.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::hotseat;
@@ -220,8 +223,15 @@ fn hot_seat_forces_turn_based_mode() {
 // 2–4. Local loop: turn transition, control, alternation
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn two_humans_alternate_with_the_begin_turn_dialog() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     app.start_local_game(&hot_seat_setup([
@@ -305,8 +315,15 @@ fn two_humans_alternate_with_the_begin_turn_dialog() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn four_humans_all_play_in_team_order() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     app.start_local_game(&hot_seat_setup([
@@ -339,8 +356,15 @@ fn four_humans_all_play_in_team_order() {
     assert_eq!(app.state_ref().turn_counter(), 2, "раунд закрылся один раз");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn ai_plays_between_two_humans() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     // RED — human, GREEN — computer, BLUE — human.
@@ -394,8 +418,15 @@ fn ai_plays_between_two_humans() {
     assert_eq!(app.state_ref().turn_counter(), 1, "раунд ещё не закрыт");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn notice_freezes_the_turn_timer_until_acknowledged() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     let mut setup = hot_seat_setup([
@@ -437,8 +468,15 @@ fn notice_freezes_the_turn_timer_until_acknowledged() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn only_the_active_human_controls_their_units() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     app.start_local_game(&hot_seat_setup([
@@ -568,8 +606,15 @@ fn only_the_active_human_controls_their_units() {
     assert_eq!(app.hud().selected, None, "для GREEN юнит RED — чужой");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn input_is_ignored_during_the_ai_turn() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     app.start_local_game(&hot_seat_setup([
@@ -626,8 +671,15 @@ fn input_is_ignored_during_the_ai_turn() {
     assert!(app.local_input_blocked());
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn orders_are_blocked_while_the_transition_notice_is_open() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     app.start_local_game(&hot_seat_setup([
@@ -678,8 +730,15 @@ fn orders_are_blocked_while_the_transition_notice_is_open() {
 // 5. Frame with the transition window
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn begin_turn_dialog_renders_over_the_game_frame() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     app.start_local_game(&hot_seat_setup([
@@ -746,8 +805,15 @@ fn begin_turn_dialog_renders_over_the_game_frame() {
     assert!(buffer.get(10, 400).is_some());
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn screens_and_setup_render_with_hot_seat_forms() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     let ctx = UiContext::new(Box::new(NoNetwork), 640, 480);

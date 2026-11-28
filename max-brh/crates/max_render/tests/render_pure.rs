@@ -12,6 +12,9 @@
 //! The test checks the whole chain: reference sprite byte -> decoder ->
 //! palette/team LUT -> RGBA buffer, without SDL.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -424,8 +427,15 @@ fn tile_rendering_clips_and_reports_area() {
     assert_eq!(buffer.get(0, 0), Some(style.land));
 }
 
+#[cfg_attr(
+    not(has_crater3),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn wrl_map_renders_through_the_same_pipeline() {
+    if original_data::crater3_missing() {
+        return;
+    }
     // CRATER_3.WRL — the reference map from the max_assets fixtures (tile_count = 154).
     let bytes = read(assets_data("CRATER_3.WRL"));
     let wrl = WrlMap::parse(&bytes).unwrap();

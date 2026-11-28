@@ -1,3 +1,6 @@
+#[path = "../tests/support/original_data.rs"]
+mod original_data;
+
 use super::*;
 
 #[test]
@@ -51,9 +54,16 @@ fn heat_values_are_clamped_to_int8() {
 /// Catches the "base and current values mixed up" regression (C++ writes
 /// all base `UnitValues` first, then all current ones), which made
 /// `SaveFile::to_bytes` fail with `ForwardReference`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn object_numbers_follow_writer_order() {
-    let save = crate::save::SaveFile::parse(include_bytes!("../tests/data/save1_v70.cam"))
+    if original_data::original_data_missing() {
+        return;
+    }
+    let save = crate::save::SaveFile::parse(include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam")))
         .expect("эталон разбирается");
     let built = GameState::from_save(&save).to_save();
 

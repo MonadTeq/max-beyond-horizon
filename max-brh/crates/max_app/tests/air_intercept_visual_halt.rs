@@ -68,6 +68,9 @@
 //! (`frames-turn-close.csv`, `frames-natural.csv`, `frames-death.csv`,
 //! `frames-active-death.csv`, `frames-ground-turn-close.csv`).
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::LocalSetup;
@@ -79,7 +82,7 @@ use max_core::team::TeamId;
 use max_core::unit::{GroundPath, UnitId, UnitPath};
 
 /// Campaign 1 mission — byte-identical to `max-original/SAVE1.CAM`.
-const SAVE1_CAMPAIGN: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 /// Playtest start cell of the bomber (068-039).
 const BOMBER_START: Point = Point::new(68, 39);
@@ -596,8 +599,15 @@ fn run_without_turn_close() -> (Vec<Frame>, f32) {
 /// The gate: while the turn close drains, the sprite is drawn on the simulation
 /// position every frame — the aircraft is never left behind the cell where the
 /// intercept happens.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn an_intercepted_aircraft_follows_the_simulation_at_the_turn_close() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (frames, max_step) = run_turn_close();
 
     println!("frame, phase, sprite (cells), step, simulation cell / pixel");
@@ -689,8 +699,15 @@ fn an_intercepted_aircraft_follows_the_simulation_at_the_turn_close() {
 /// turn, so this frame test pins a lethal hull (`hits = 2`): the first reaction shot
 /// kills it on the halt cell, which is the frame the owner sees in the real mission
 /// after a few battery turns.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn an_intercepted_aircraft_dies_on_the_cell_of_the_first_attack() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (frames, max_step) = run_death_turn_close();
 
     println!("frame, phase, sprite (cells), step, simulation cell / pixel");
@@ -810,8 +827,15 @@ fn an_intercepted_aircraft_dies_on_the_cell_of_the_first_attack() {
 
 /// The control: without the turn close the same intercept walks the same way, so
 /// the scenario itself is sound.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn an_intercepted_aircraft_walks_without_the_turn_close() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (frames, max_step) = run_without_turn_close();
 
     println!("frame, phase, sprite (cells), step, simulation cell / pixel");
@@ -859,8 +883,15 @@ fn an_intercepted_aircraft_walks_without_the_turn_close() {
 /// the frame draws the aircraft on the simulation pixel in every phase, so the
 /// intercept, the killing shot and the blast happen exactly on the pixel the sprite
 /// is drawn on — there is no "shooting ahead of the sprite" even without End Turn.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn an_intercepted_aircraft_dies_on_the_cell_it_was_drawn_on_in_the_active_turn() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (frames, death_index, max_step) = run_active_turn_death();
 
     println!("frame, phase, sprite (cells), step, simulation cell / pixel");
@@ -1072,8 +1103,15 @@ fn run_long_ground_route() -> (Vec<Frame>, f32) {
 /// threshold is drawn on the simulation cell during the whole turn close — it
 /// steps a cell at a time (one budget window) instead of running ahead of the
 /// sprite, and it stops on the halt cell.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn a_long_ground_route_follows_the_simulation_at_the_turn_close() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (frames, max_step) = run_long_ground_route();
 
     println!("frame, phase, sprite (cells), step, simulation cell / pixel");

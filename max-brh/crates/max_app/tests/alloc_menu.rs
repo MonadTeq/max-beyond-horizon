@@ -5,6 +5,9 @@
 //! The tests use real frames (`Assets`/`.WRL`) and require the game data next to
 //! the repository — like `move_input.rs` and `unit_menu.rs`.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::LocalSetup;
@@ -152,8 +155,15 @@ fn with_big_stack(body: impl FnOnce() + Send + 'static) {
         .unwrap_or_else(|payload| std::panic::resume_unwind(payload));
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn allocation_item_is_enabled_for_a_mining_station() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     select_mine(&mut app);
@@ -169,8 +179,15 @@ fn allocation_item_is_enabled_for_a_mining_station() {
     assert_eq!(allocate.hotkey, '1');
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn allocate_opens_the_dialog_and_matches_the_cpp_layout() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     open_alloc(&mut app);
@@ -188,8 +205,15 @@ fn allocate_opens_the_dialog_and_matches_the_cpp_layout() {
     assert!(menu.free_capacity() >= 0);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn values_change_and_survive_closing_the_dialog() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let id = open_alloc(&mut app);
@@ -243,8 +267,15 @@ fn values_change_and_survive_closing_the_dialog() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn arrows_bump_one_unit_like_the_cpp_buttons() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let id = open_alloc(&mut app);
@@ -272,8 +303,15 @@ fn arrows_bump_one_unit_like_the_cpp_buttons() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn dialog_is_modal_for_the_map() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     open_alloc(&mut app);
@@ -286,8 +324,15 @@ fn dialog_is_modal_for_the_map() {
     assert_eq!(app.hud().pending.len(), pending, "приказов не появилось");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn allocation_changes_the_complex_income_next_turn() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let id = open_alloc(&mut app);
@@ -361,8 +406,15 @@ fn allocation_changes_the_complex_income_next_turn() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn two_identical_dialogs_stay_deterministic() {
+    if original_data::original_data_missing() {
+        return;
+    }
     with_big_stack(|| {
         let mut a = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
         let mut b = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
@@ -386,8 +438,15 @@ fn two_identical_dialogs_stay_deterministic() {
     });
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn frame_shows_the_full_screen_dialog() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let before = app.render_frame();

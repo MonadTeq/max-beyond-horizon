@@ -11,6 +11,9 @@
 //! handed the turn over (`:492`). The port used to call `focus_player()` on every
 //! human turn start, so the view jumped back to the mine each round.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::{LocalPhase, LocalSetup};
@@ -101,8 +104,15 @@ fn run_until_human_turn(app: &mut App, team: TeamId) {
 
 /// One human: the camera stays exactly where the player left it after End Turn,
 /// the AI turn and the return of control.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn a_single_human_keeps_the_camera_across_the_ai_turn() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
     app.start_local_game(&setup(
         [
@@ -139,8 +149,15 @@ fn a_single_human_keeps_the_camera_across_the_ai_turn() {
 
 /// Two humans: each one returns to their own view — `CTInfo::camera_position`
 /// stored by `GameManager_GuiSwitchTeam` and restored on the next turn.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn hot_seat_restores_each_players_own_camera() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
     app.start_local_game(&setup(
         [TeamKind::Player, TeamKind::Player, TeamKind::None, TeamKind::None],
@@ -185,8 +202,15 @@ fn hot_seat_restores_each_players_own_camera() {
 
 /// A human with an AI team in between: the view is stored when the human hands the
 /// turn over (before the AI acts), not after the AI window.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn a_human_view_survives_an_ai_turn_in_between() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
     app.start_local_game(&setup(
         [

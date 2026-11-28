@@ -8,6 +8,9 @@
 //! rectangles: the 32×32 row icon at `LIST_AREA`, the `PORTRAIT` window, the
 //! `STATS` (11,293,250,174).
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::assets::Assets;
@@ -103,8 +106,15 @@ fn changed(before: &RgbaBuffer, after: &RgbaBuffer, rect: PixelRect) -> usize {
     count
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn list_rows_draw_the_i_star_icons_of_every_visible_building() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let (state, builder) = build_state();
     let menu = BuildMenu::new(StateRef::from(&state), builder).expect("меню конструктора");
@@ -141,8 +151,15 @@ fn list_rows_draw_the_i_star_icons_of_every_visible_building() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn list_icons_are_recolored_for_the_team_like_cargo_menu() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let (state, builder) = build_state();
     let mut menu = BuildMenu::new(StateRef::from(&state), builder).expect("меню конструктора");
@@ -168,8 +185,15 @@ fn list_icons_are_recolored_for_the_team_like_cargo_menu() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn portrait_is_the_selected_buildings_p_star_big_image() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let (state, builder) = build_state();
     let menu = BuildMenu::new(StateRef::from(&state), builder).expect("меню конструктора");
@@ -232,8 +256,15 @@ fn portrait_is_the_selected_buildings_p_star_big_image() {
     assert!(diff > 10_000, "портрет нарисован (diff={diff})");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn portrait_follows_the_selected_row_and_the_queue_selection() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let (mut state, builder) = build_state();
 
@@ -269,8 +300,15 @@ fn portrait_follows_the_selected_row_and_the_queue_selection() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn stats_table_shows_the_building_characteristics_with_icons() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
     let (state, builder) = build_state();
     let mut menu = BuildMenu::new(StateRef::from(&state), builder).expect("меню конструктора");

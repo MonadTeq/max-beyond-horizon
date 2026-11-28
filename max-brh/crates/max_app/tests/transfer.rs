@@ -5,6 +5,9 @@
 //! The tests use real assets, require the game data next to the repository
 //! (like `alloc_menu.rs`/`unit_menu.rs`); a missing data set fails the test.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::LocalSetup;
@@ -175,8 +178,15 @@ fn open_transfer(app: &mut App, source: UnitId, target: UnitId) -> UnitId {
     source
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn xfer_item_is_enabled_for_a_mining_station() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let mine = unit_of_type(&app, UnitType::MiningStation);
@@ -193,8 +203,15 @@ fn xfer_item_is_enabled_for_a_mining_station() {
     assert_eq!(transfer.hotkey, '3');
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn xfer_opens_on_target_click_and_moves_cargo_on_done() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
     let (mine, constructor) = prepare_transfer(&mut app);
 
@@ -259,8 +276,15 @@ fn xfer_opens_on_target_click_and_moves_cargo_on_done() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn xfer_cancel_and_zero_amount_do_not_change_storage() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
     let (mine, constructor) = prepare_transfer(&mut app);
 
@@ -290,8 +314,15 @@ fn xfer_cancel_and_zero_amount_do_not_change_storage() {
     assert_eq!(app.state_ref().unit(mine).expect("mine").storage, 10);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn xfer_help_opens_transfer_setup() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
     let (mine, constructor) = prepare_transfer(&mut app);
     open_transfer(&mut app, mine, constructor);
@@ -330,8 +361,15 @@ fn xfer_help_opens_transfer_setup() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn xfer_frame_draws_the_window_over_the_map() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
     let (mine, constructor) = prepare_transfer(&mut app);
 

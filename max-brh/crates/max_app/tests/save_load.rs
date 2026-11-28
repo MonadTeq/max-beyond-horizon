@@ -10,6 +10,9 @@
 //! 4. the save/load window (`saveloadmenu.cpp`) lists slots with
 //!    preview info, pages, accepts a name and button clicks.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::LocalSetup;
@@ -115,8 +118,15 @@ fn run_until_player_turn(app: &mut App, limit: usize) {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn played_game_saves_as_v70_and_loads_in_a_fresh_app() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("roundtrip");
     let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
 
@@ -166,8 +176,15 @@ fn played_game_saves_as_v70_and_loads_in_a_fresh_app() {
     std::fs::remove_dir_all(dir).ok();
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn autosave_is_written_at_the_end_of_a_round() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("autosave");
     let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
 
@@ -206,8 +223,15 @@ fn autosave_is_written_at_the_end_of_a_round() {
     std::fs::remove_dir_all(dir).ok();
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn save_menu_lists_slots_with_preview_and_edits_the_name() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("menu");
     let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
 
@@ -282,8 +306,15 @@ fn save_menu_lists_slots_with_preview_and_edits_the_name() {
     std::fs::remove_dir_all(dir).ok();
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn save_hotkey_opens_and_closes_the_menu_in_a_local_game() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("hotkey");
     let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
 
@@ -318,8 +349,15 @@ fn save_hotkey_opens_and_closes_the_menu_in_a_local_game() {
 /// The marker is a `CONSTRCT` with a `Build` order: every `manage_economy` pass
 /// charges `Cargo_GetRawConsumptionRate` from its storage
 /// (`UnitInfo::UpdateProduction`), so a second pass is visible as `40 → 38`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn local_load_resumes_without_replaying_the_turn_economy() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("local_resume");
     let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
 
@@ -422,8 +460,15 @@ fn snapshot(app: &App) -> Snapshot {
 
 /// The seed is written byte-exactly in the V70 header and re-seeds the generator
 /// on load; it reaches the snapshot/CRC through the `Randomizer` state.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn save_seed_is_byte_exact_and_reseeds_the_generator() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("seed");
     let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
     app.start_local_game(&setup_vs_one_ai())
@@ -480,8 +525,15 @@ fn save_seed_is_byte_exact_and_reseeds_the_generator() {
 
 /// The same state saved twice writes the same seed (deterministic QA), while a
 /// different slot file name changes it (the C++ file-name addition).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn save_seed_is_deterministic_across_saves() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("seed_repeat");
     let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
     app.start_local_game(&setup_vs_one_ai())
@@ -508,8 +560,15 @@ fn save_seed_is_deterministic_across_saves() {
 
 /// A rewritten autosave keeps the previous slot as `save10.bak`; there is no
 /// rotation to `.ba1` (owner decision S1.2).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn overwritten_autosave_keeps_the_previous_slot_as_bak() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("backup");
     let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
     app.start_local_game(&setup_vs_one_ai())
@@ -545,8 +604,15 @@ fn overwritten_autosave_keeps_the_previous_slot_as_bak() {
 
 /// A regular (menu/quick) save passes `backup = false` in C++ and creates no
 /// `.bak` — only the autosave does.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn regular_save_does_not_create_a_backup() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("no_backup");
     let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
     app.start_local_game(&setup_vs_one_ai())
@@ -569,8 +635,15 @@ fn regular_save_does_not_create_a_backup() {
 
 /// `Alt+S` with an existing last slot asks for confirmation (`OKCancelMenu`) and
 /// writes the very same bytes as the window save.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn quick_save_writes_the_last_slot_in_the_window_format() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("quick_save");
     let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
     app.start_local_game(&setup_vs_one_ai())
@@ -618,8 +691,15 @@ fn quick_save_writes_the_last_slot_in_the_window_format() {
 
 /// With no file in the last slot the quick save falls back to the full window
 /// (C++ `GameManager_MenuClickFileButton`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn quick_save_opens_the_window_for_an_empty_last_slot() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("quick_empty");
     let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
     app.start_local_game(&setup_vs_one_ai())
@@ -637,8 +717,15 @@ fn quick_save_opens_the_window_for_an_empty_last_slot() {
 }
 
 /// `Alt+L` quick loads the last slot after the confirmation.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn quick_load_loads_the_last_slot() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("quick_load");
     let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
     app.start_local_game(&setup_vs_one_ai())
@@ -669,8 +756,15 @@ fn quick_load_loads_the_last_slot() {
 
 /// Custom/hot-seat saves go to the preference directory, campaign saves go to the
 /// game data directory (`SaveLoad_GetFilePath`, `saveload.cpp:72-78`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn save_directory_follows_the_mission_category() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let pref = temp_dir("split_pref");
     let data = temp_dir("split_data");
     let mut app = local_app_split(&pref, Some(&data)).expect(concat!("test fixture is missing: ", stringify!(local_app_split(&pref, Some(&data)))));

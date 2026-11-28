@@ -9,6 +9,9 @@
 //! The tests use the real `MAX.RES`/`PATCHES.RES` (like `portrait.rs`) and require
 //! the game data next to the repository; a missing data set fails the test.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::panels::UiPalette;
@@ -96,8 +99,15 @@ fn row_counts(frame: &RgbaBuffer, palette: &UiPalette) -> [usize; 4] {
     .map(|rect| text_pixels(frame, palette, rect))
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn mine_panel_frame_skips_speed_and_empty_rows_tank_keeps_them() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
     let palette = UiPalette::from_assets(app.assets().expect("ассеты")).expect("палитра FRAMEPIC");
 
@@ -171,8 +181,15 @@ fn changed_pixels(before: &RgbaBuffer, after: &RgbaBuffer, rect: PixelRect) -> u
 /// the 75 px label area (`GameManager_DrawInfoDisplayRowIcons`,
 /// `game_manager.cpp:7290-7367`). The port used to draw only the `current/base` value
 /// and the label — the icon strip stayed the window background.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn stat_rows_draw_the_pip_icons() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
     let palette = UiPalette::from_assets(app.assets().expect("ассеты")).expect("палитра FRAMEPIC");
 
@@ -216,8 +233,15 @@ fn stat_rows_draw_the_pip_icons() {
 
 /// Port enhancement: the USAGE row of a unit-producing factory shows the actual
 /// raw per turn while it builds, and is absent while the factory is off.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn factory_panel_frame_shows_raw_usage_only_while_producing() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
     let palette = UiPalette::from_assets(app.assets().expect("ассеты")).expect("палитра FRAMEPIC");
 

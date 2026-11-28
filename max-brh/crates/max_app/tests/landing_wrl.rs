@@ -6,6 +6,9 @@
 //! `0, 21, 42, 63`. The test compares the frame with `WrlMap`/`TerrainAtlas` directly
 //! (`tile_pixel`), without calling the screen render function.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -31,8 +34,15 @@ fn data_dir() -> Option<PathBuf> {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn landing_frame_contains_real_wrl_tiles() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let data = data_dir().expect(concat!("test fixture is missing: ", stringify!(data_dir())));
 
     let landing = LandingScreen::load(TeamId::RED, 0, &data).expect("SNOW_1.WRL");
@@ -123,8 +133,15 @@ fn landing_frame_contains_real_wrl_tiles() {
     assert!(changed > 0, "CURSOR_UNIT_GO нарисован в кадре");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn landing_without_wrl_falls_back_to_flat_map() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // Without tiles (headless tests) the documented fallback remains: the frame
     // is still drawn and does not panic.
     let surface = max_core::map::SurfaceMap::from_tiles(

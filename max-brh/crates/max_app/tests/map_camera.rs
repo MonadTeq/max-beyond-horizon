@@ -13,6 +13,9 @@
 //! short (`(640 − 448) / 2`): cell 001-001 never appeared in the map window — it
 //! looked like it was under the left panel.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::{App, AppConfig};
@@ -39,8 +42,15 @@ fn app_with_chrome() -> App {
     app
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_first_cell_is_visible_at_the_left_top_edge_of_the_map_window() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_chrome();
 
     // Scroll as far left/top as the camera goes.
@@ -80,8 +90,15 @@ fn the_first_cell_is_visible_at_the_left_top_edge_of_the_map_window() {
     assert_eq!(first.height, 64);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_last_cell_ends_flush_with_the_map_window() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_chrome();
 
     app.viewport_mut().scroll_by_screen(100_000, 100_000);

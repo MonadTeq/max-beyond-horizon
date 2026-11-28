@@ -11,6 +11,9 @@
 //! The test compares the pixels of selected frames bit for bit and the FNV-1a-32 of every frame
 //! of every file — that is, the whole set of frames, not just the first one.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -151,8 +154,15 @@ fn parse_vectors(text: &str) -> Vectors {
     vectors
 }
 
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn vectors_match_cpp_flicsmgr_for_every_frame() {
+    if original_data::max_res_missing() {
+        return;
+    }
     let text = fs::read_to_string(vectors_path())
         .unwrap_or_else(|error| panic!("нет {}: {error}", vectors_path().display()));
     let vectors = parse_vectors(&text);
@@ -236,8 +246,15 @@ fn vectors_match_cpp_flicsmgr_for_every_frame() {
     }
 }
 
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn vectors_cover_every_flc_resource_referenced_by_max_res() {
+    if original_data::max_res_missing() {
+        return;
+    }
     // 71 flc-ref records of MAX.RES: the file name in each matches the set
     // from `vectors.txt` (lowercase).
     let archive = max_assets::ResArchive::open(repo_root().join("max-original").join("MAX.RES"))

@@ -5,6 +5,9 @@
 //! `settings.cpp`, `saveload.cpp:920-934`. Tests that need game data are
 //! require `max-original/MAX.RES` and fail without it.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::audio::{AudioPlayer, NoopBackend};
@@ -97,8 +100,15 @@ fn changed_pixels(left: &max_render::buffer::RgbaBuffer, right: &max_render::buf
 /// A click on the panel `Preferences` button opens the dialog; a click on a checkbox and
 /// `Done` apply and save the setting (C++ `GameManager_MenuClickPreferencesButton`
 /// → `OptionsMenu(PREFSPIC)`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn in_game_panel_button_opens_preferences_and_done_saves_effects() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("panel");
     let mut app = app_with_assets(&dir).expect(concat!("test fixture is missing: ", stringify!(app_with_assets(&dir))));
 
@@ -155,8 +165,15 @@ fn in_game_panel_button_opens_preferences_and_done_saves_effects() {
 
 /// `effects = false` stops frame-by-frame animations: `RADAR` (`ANIMATED`)
 /// does not advance frames, the frame is static (`settings["effects"]` in C++).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn effects_off_freezes_building_animation_frames() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("effects");
     let mut app = app_with_assets(&dir).expect(concat!("test fixture is missing: ", stringify!(app_with_assets(&dir))));
 
@@ -215,8 +232,15 @@ fn effects_off_freezes_building_animation_frames() {
 
 /// `FX Disabled` (`disable_fx`) — "sound on/off": the flag reaches
 /// `AudioPlayer::set_enabled` and `play` no longer queues the clip.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn sound_flag_reaches_the_audio_layer() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("sound");
     let mut app = app_with_assets(&dir).expect(concat!("test fixture is missing: ", stringify!(app_with_assets(&dir))));
 
@@ -260,8 +284,15 @@ fn sound_flag_reaches_the_audio_layer() {
 
 /// `IniPreferences` are written into a real V70 save (`SaveLoad_Save`,
 /// `saveload.cpp:547`) and read back (as `SaveLoad_Load` applies them).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn preferences_are_written_to_and_read_from_v70_ini_preferences() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("v70");
     let mut app = app_with_assets(&dir).expect(concat!("test fixture is missing: ", stringify!(app_with_assets(&dir))));
     app.start_local_game(&setup_vs_one_ai())
@@ -636,8 +667,15 @@ fn debug_cancel_restores_the_installed_values() {
 /// The panel itself: the six debug rows are painted over `PREFSPIC` above the
 /// dialog buttons, and `debug = 0` paints the old frame.
 #[cfg(debug_assertions)]
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn debug_section_is_painted_above_the_dialog_buttons() {
+    if original_data::original_data_missing() {
+        return;
+    }
 
     let dir = temp_dir("debug-draw");
     let app = app_with_assets(&dir).expect(concat!("test fixture is missing: ", stringify!(app_with_assets(&dir))));

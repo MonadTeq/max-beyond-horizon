@@ -16,6 +16,9 @@
 //! 5. a missing mission file is visible (`[missing]`, description, status line) and
 //!    never starts an empty world.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -33,7 +36,7 @@ use max_core::victory::MissionCategory;
 use max_render::buffer::PixelRect;
 
 /// `max-original/SAVE1.CAM` — campaign 1 (`SC_C0001`).
-const SAVE1_CAMPAIGN: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 /// `max-original/SAVE18.SCE` — scenario 18 (`SC_S0018`).
 const SAVE18_SCENARIO: &[u8] = include_bytes!("../../max_core/tests/data/save18_v70.sce");
 
@@ -214,8 +217,15 @@ fn new_game_menu_has_the_seven_oracle_buttons() {
 
 /// Owner gate 3: each of the four mission-category buttons starts its category, and
 /// the result is byte-identical to a direct `start_local_game_from_save`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn every_category_button_starts_the_same_bytes_as_a_direct_load() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = mission_data_dir("categories");
     let registry = Arc::new(load_registry(&dir));
 
@@ -306,8 +316,15 @@ fn button_category(action: NewGameAction) -> MissionCategory {
 
 /// The `Custom` button keeps the old M-SP path (`menu_custom_game_menu`): the local
 /// setup screens, not a mission list.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn custom_game_button_opens_the_planet_setup_and_cancels_back() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = mission_data_dir("custom");
     let registry = Arc::new(load_registry(&dir));
     let mut ui = MenuUi::new(registry);
@@ -326,8 +343,15 @@ fn custom_game_button_opens_the_planet_setup_and_cancels_back() {
 }
 
 /// `Cancel` returns to the main menu; the `Tips` button toggles the tips window.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn cancel_goes_back_and_tips_toggle_the_window() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = mission_data_dir("tips");
     let registry = Arc::new(load_registry(&dir));
     let mut ui = MenuUi::new(registry);
@@ -365,8 +389,15 @@ fn cancel_goes_back_and_tips_toggle_the_window() {
 }
 
 /// `Shift+T/S/U/M/A/I/C` of the oracle (`menu.cpp:2213-2286`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn new_game_hotkeys_match_the_oracle() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = mission_data_dir("hotkeys");
     let registry = Arc::new(load_registry(&dir));
 
@@ -504,8 +535,15 @@ fn mission_category_titles_and_help_sections_match_the_oracle() {
 
 /// Owner gate 4: N open/cancel cycles before the start leave `snapshot_bytes`
 /// identical to a direct load (and to each other).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn menu_navigation_does_not_change_the_snapshot_bytes() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = mission_data_dir("snapshot");
     let registry = Arc::new(load_registry(&dir));
 
@@ -551,8 +589,15 @@ fn menu_navigation_does_not_change_the_snapshot_bytes() {
 /// Owner gate 5: with `SAVE1.TRA` absent the training list still renders the
 /// descriptor, marks it `[missing]`, names the file in the description, and `Start`
 /// refuses with a visible status — no empty world, no panic.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn missing_mission_file_is_visible_and_never_starts() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = mission_data_dir("missing");
     std::fs::remove_file(dir.join("SAVE1.TRA")).expect("remove SAVE1.TRA");
     let registry = Arc::new(load_registry(&dir));
@@ -694,8 +739,15 @@ fn new_ui_code_never_mutates_the_application_directly() {
 }
 
 /// The mission choice is a pure DTO: category + index, no match state.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn mission_start_request_carries_only_the_choice() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = mission_data_dir("dto");
     let registry = Arc::new(load_registry(&dir));
     let mut ui = MenuUi::new(registry);

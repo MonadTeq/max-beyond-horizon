@@ -10,6 +10,9 @@
 //!
 //! The test requires the game data (`max-original/`); a missing data set fails the test. (like `unit_sprites.rs`).
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::cargo_unit_data;
@@ -96,8 +99,15 @@ fn render(app: &App) -> RgbaBuffer {
     frame
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn every_unit_type_with_flics_maps_to_a_loaded_128x128_animation() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
     let assets = assets(&app);
 
@@ -154,8 +164,15 @@ fn every_unit_type_with_flics_maps_to_a_loaded_128x128_animation() {
     assert_eq!(without, 22, "22 типа без F_*");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn portrait_draws_the_flc_first_frame_and_dt_zero_keeps_it_still() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
 
     let id = select(&mut app, UnitType::Tank);
@@ -209,8 +226,15 @@ fn portrait_draws_the_flc_first_frame_and_dt_zero_keeps_it_still() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn portrait_advances_at_fifteen_fps_and_loops() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
 
     select(&mut app, UnitType::Tank);
@@ -235,8 +259,15 @@ fn portrait_advances_at_fifteen_fps_and_loops() {
     assert_ne!(app.portrait().unwrap().frame().pixels, first);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn clearing_the_selection_paints_the_portrait_black() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
 
     select(&mut app, UnitType::Tank);
@@ -253,8 +284,15 @@ fn clearing_the_selection_paints_the_portrait_black() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn type_without_flic_falls_back_to_the_sprite() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
 
     // Debris (LRGRUBLE) has no `F_*`, but has a sprite — drawn ×2.
@@ -274,8 +312,15 @@ fn type_without_flic_falls_back_to_the_sprite() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn switching_units_rebuilds_the_animation_from_frame_zero() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
 
     select(&mut app, UnitType::Tank);

@@ -26,6 +26,14 @@ name: Release
 # platform jobs by max-brh-qa-tools/remaster-encode, so the packages never depend
 # on a developer's local target/ directory.
 #
+# The licensed original game data (`max-original/`) is not in git either (owner
+# decision: only the owner's licensed copy may be used). Every job below restores
+# it from the Actions cache keyed by `MAX_ORIGINAL_DATA_CACHE_KEY` and then runs a
+# preflight: an empty cache is a hard, explicit failure ("add the licensed
+# original as a secret/cache"), never a silent staging step with missing data.
+# Seed the cache from a self-hosted runner that holds `max-original/` — see
+# max-original/README.md, section "CI / релиз".
+#
 # Artifacts are NOT signed: signing/secrets are the owner decision D4
 # (distro-installers.md §E) and remain a documented placeholder in `publish`.
 
@@ -53,6 +61,9 @@ env:
   # `github.event.inputs` is empty on a tag push; the ref name is the tag there.
   RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
   RUST_TOOLCHAIN: '1.94.0'
+  # Key of the Actions cache holding the licensed `max-original/` tree. The
+  # default is stable; a repo variable can point at a reseeded cache.
+  MAX_ORIGINAL_DATA_CACHE_KEY: ${{ vars.MAX_ORIGINAL_DATA_CACHE_KEY || 'max-original-v1' }}
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -69,6 +80,31 @@ jobs:
           ref: ${{ env.RELEASE_TAG }}
           fetch-depth: 0
           submodules: recursive
+
+      - name: Restore the licensed original game data (not in git)
+        uses: actions/cache/restore@v4
+        with:
+          path: max-original
+          key: ${{ env.MAX_ORIGINAL_DATA_CACHE_KEY }}
+          fail-on-cache-miss: false
+
+      - name: Keep the tracked max-original/README.md (the cache carries a copy)
+        run: git checkout -- max-original/README.md
+
+      - name: 'Preflight: the licensed original game data is present'
+        run: |
+          set -euo pipefail
+          missing=()
+          for path in max-original/MAX.RES max-cpp-port/assets/PATCHES.RES max-cpp-port/assets/maxint.json; do
+            [ -f "$path" ] || missing+=("$path")
+          done
+          if [ "${#missing[@]}" -ne 0 ]; then
+            echo "::error::G1: the licensed original game data is missing: ${missing[*]}"
+            echo "::error::add the licensed original as a secret/cache: max-original/ is not in git."
+            echo "::error::Seed the Actions cache key '${MAX_ORIGINAL_DATA_CACHE_KEY}' from a self-hosted runner that has the owner's copy (max-original/README.md, section 'CI / релиз')."
+            exit 1
+          fi
+          echo "G1 preflight OK: max-original/MAX.RES + max-cpp-port/assets/{PATCHES.RES,maxint.json}"
 
       - name: Install Rust ${{ env.RUST_TOOLCHAIN }}
         uses: dtolnay/rust-toolchain@master
@@ -123,7 +159,8 @@ jobs:
               fi
             done
             if [ -z "$src" ]; then
-              echo "::error::G1: no oracle source for $rel"
+              echo "::error::G1: no oracle source for $rel (max-original/ and max-cpp-port/assets/ are both missing it)"
+              echo "::error::the licensed original data was not restored; add the licensed original as a secret/cache (max-original/README.md)"
               exit 1
             fi
             ln "$src" "$data_dir/$rel"
@@ -202,6 +239,29 @@ jobs:
           ref: ${{ env.RELEASE_TAG }}
           fetch-depth: 0
           submodules: recursive
+
+      - name: Restore the licensed original game data (not in git)
+        uses: actions/cache/restore@v4
+        with:
+          path: max-original
+          key: ${{ env.MAX_ORIGINAL_DATA_CACHE_KEY }}
+          fail-on-cache-miss: false
+
+      - name: 'Preflight: the licensed original game data is present'
+        shell: pwsh
+        run: |
+          $missing = @(
+            'max-original\MAX.RES',
+            'max-cpp-port\assets\PATCHES.RES',
+            'max-cpp-port\assets\maxint.json'
+          ) | Where-Object { -not (Test-Path -LiteralPath $_) }
+          if ($missing) {
+            Write-Host "::error::the licensed original game data is missing: $($missing -join ', ')"
+            Write-Host "::error::add the licensed original as a secret/cache: max-original/ is not in git."
+            Write-Host "::error::Seed the Actions cache key '$env:MAX_ORIGINAL_DATA_CACHE_KEY' from a self-hosted runner that has the owner's copy (max-original/README.md, section 'CI / релиз')."
+            exit 1
+          }
+          Write-Host "preflight OK: max-original/MAX.RES + max-cpp-port/assets/{PATCHES.RES,maxint.json}"
 
       - name: Install Rust ${{ env.RUST_TOOLCHAIN }} (MSVC)
         uses: dtolnay/rust-toolchain@master
@@ -304,6 +364,28 @@ jobs:
           ref: ${{ env.RELEASE_TAG }}
           fetch-depth: 0
           submodules: recursive
+
+      - name: Restore the licensed original game data (not in git)
+        uses: actions/cache/restore@v4
+        with:
+          path: max-original
+          key: ${{ env.MAX_ORIGINAL_DATA_CACHE_KEY }}
+          fail-on-cache-miss: false
+
+      - name: 'Preflight: the licensed original game data is present'
+        run: |
+          set -euo pipefail
+          missing=()
+          for path in max-original/MAX.RES max-cpp-port/assets/PATCHES.RES max-cpp-port/assets/maxint.json; do
+            [ -f "$path" ] || missing+=("$path")
+          done
+          if [ "${#missing[@]}" -ne 0 ]; then
+            echo "::error::the licensed original game data is missing: ${missing[*]}"
+            echo "::error::add the licensed original as a secret/cache: max-original/ is not in git."
+            echo "::error::Seed the Actions cache key '${MAX_ORIGINAL_DATA_CACHE_KEY}' from a self-hosted runner that has the owner's copy (max-original/README.md, section 'CI / релиз')."
+            exit 1
+          fi
+          echo "preflight OK: max-original/MAX.RES + max-cpp-port/assets/{PATCHES.RES,maxint.json}"
 
       - name: Free disk space (Docker image, cargo target, 368 MiB of data)
         run: |

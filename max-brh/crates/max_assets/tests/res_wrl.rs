@@ -9,6 +9,9 @@
 //! * `crater_3_surface.txt` — the `surface_map` of this map, dumped by
 //!   `max-original-dasm/tools/wrl_parser.py dump-surface` (bit-for-bit reference).
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -62,8 +65,15 @@ fn read_surface_reference() -> Vec<u8> {
 // RES: PATCHES.RES
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_patches_fixture),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn patches_res_lists_84_entries_with_documented_offsets() {
+    if original_data::patches_fixture_missing() {
+        return;
+    }
     let bytes = read_fixture("PATCHES.RES");
     let archive = ResArchive::parse(&bytes).unwrap();
 
@@ -116,8 +126,15 @@ fn patches_res_lists_84_entries_with_documented_offsets() {
     assert_eq!(archive.entry("FONT_1").unwrap().offset, HEADER_SIZE as u32);
 }
 
+#[cfg_attr(
+    not(has_patches_fixture),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn patches_res_read_matches_python_parser_dumps() {
+    if original_data::patches_fixture_missing() {
+        return;
+    }
     let archive = ResArchive::open(data_path("PATCHES.RES")).unwrap();
 
     let introsub = read_fixture("INTROSUB.bin");
@@ -149,8 +166,15 @@ fn patches_res_read_matches_python_parser_dumps() {
     );
 }
 
+#[cfg_attr(
+    not(has_patches_fixture),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn patches_res_extract_all_returns_every_resource() {
+    if original_data::patches_fixture_missing() {
+        return;
+    }
     let archive = ResArchive::parse(&read_fixture("PATCHES.RES")).unwrap();
     let extracted = archive.extract_all().unwrap();
 
@@ -175,8 +199,15 @@ fn patches_res_extract_all_returns_every_resource() {
     assert_eq!(total, 796_579);
 }
 
+#[cfg_attr(
+    not(all(has_patches_fixture, has_crater3)),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn res_rejects_bad_signature_and_truncated_files() {
+    if original_data::patches_fixture_missing() || original_data::crater3_missing() {
+        return;
+    }
     assert!(matches!(
         ResArchive::parse(b""),
         Err(ResError::TooShort { .. })
@@ -214,8 +245,15 @@ fn res_rejects_bad_signature_and_truncated_files() {
 // WRL: CRATER_3.WRL
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_crater3),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn crater3_header_sections_and_raw_data() {
+    if original_data::crater3_missing() {
+        return;
+    }
     let map = WrlMap::open(data_path("CRATER_3.WRL")).unwrap();
 
     assert_eq!(map.file_size(), 669_349);
@@ -304,8 +342,15 @@ fn crater3_header_sections_and_raw_data() {
     assert!(map.tile_pixels(154).is_none());
 }
 
+#[cfg_attr(
+    not(has_crater3),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn crater3_surface_map_matches_python_reference_bit_for_bit() {
+    if original_data::crater3_missing() {
+        return;
+    }
     let map = WrlMap::parse(&read_fixture("CRATER_3.WRL")).unwrap();
     let expected = read_surface_reference();
     let surface = map.surface_map();
@@ -363,8 +408,15 @@ fn crater3_surface_map_matches_python_reference_bit_for_bit() {
     assert_eq!(map.pass_surfaces()[0], Surface::WATER);
 }
 
+#[cfg_attr(
+    not(all(has_patches_fixture, has_crater3)),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn wrl_open_and_parse_are_identical() {
+    if original_data::patches_fixture_missing() || original_data::crater3_missing() {
+        return;
+    }
     let path = data_path("CRATER_3.WRL");
     let opened = WrlMap::open(&path).unwrap();
     let parsed = WrlMap::parse(&read_fixture("CRATER_3.WRL")).unwrap();
@@ -379,8 +431,15 @@ fn wrl_open_and_parse_are_identical() {
     assert_eq!(opened.palette(), parsed.palette());
 }
 
+#[cfg_attr(
+    not(all(has_patches_fixture, has_crater3)),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn wrl_accepts_dmo_signature_and_rejects_broken_files() {
+    if original_data::patches_fixture_missing() || original_data::crater3_missing() {
+        return;
+    }
     let bytes = read_fixture("CRATER_3.WRL");
 
     // SNOW_1.WRL — the known "DMO" exception (§1.1): the file is valid.
@@ -434,8 +493,15 @@ fn wrl_accepts_dmo_signature_and_rejects_broken_files() {
     ));
 }
 
+#[cfg_attr(
+    not(all(has_patches_fixture, has_crater3)),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn wrl_never_panics_on_truncated_prefixes() {
+    if original_data::patches_fixture_missing() || original_data::crater3_missing() {
+        return;
+    }
     let bytes = read_fixture("CRATER_3.WRL");
 
     for len in 0..64 {

@@ -10,6 +10,9 @@
 //! The test draws through the real `max_app::overlays::draw_grid` path;
 //! it fails when the game data (`max-original/`) is not available.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::overlays::{draw_grid, grid_color};
@@ -62,8 +65,15 @@ fn painted_row(frame: &RgbaBuffer, y: i32, color: Rgba) -> usize {
         .count()
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn grid_covers_all_four_edges_of_the_map_window() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
     let assets = app.assets().expect("ассеты");
     let palette = UiPalette::from_assets(assets).expect("палитра окна");

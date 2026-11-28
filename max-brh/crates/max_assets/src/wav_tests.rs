@@ -1,5 +1,17 @@
 use super::*;
 
+/// The licensed originals are not in git: prints a skip note when `path` (a file
+/// or a directory) is absent and returns `true`, so the caller returns early
+/// instead of failing on a clean checkout.
+fn original_data_missing(path: &Path) -> bool {
+    if path.exists() {
+        return false;
+    }
+
+    eprintln!("original game data is not present: place it into max-original/; test skipped");
+    true
+}
+
 /// Builds a PCM16 WAV from samples (mono/stereo).
 fn build_wav(channels: u16, sample_rate: u32, samples: &[i16]) -> Vec<u8> {
     let data_len = samples.len() * SAMPLE_BYTES;
@@ -156,16 +168,20 @@ fn rejects_malformed_files() {
 
 /// A real game sound: the `max-original/KBUY0.SPW` fixture (2 604 bytes).
 ///
-/// The path is baked in at compile time: the file lies in the repository, so the
-/// test does not depend on the current directory and is not silently skipped.
+/// Reads at run time: the file is not in git, so a clean checkout skips.
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn parses_real_kbuy0_spw() {
-    const KBUY0: &[u8] = include_bytes!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-            "/../../../max-original/KBUY0.SPW"
-    ));
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/KBUY0.SPW");
 
-    let clip = WavClip::parse(KBUY0).expect("KBUY0.SPW — валидный PCM16 WAV");
+    if original_data_missing(&path) {
+        return;
+    }
+
+    let clip = WavClip::open(&path).expect("KBUY0.SPW — валидный PCM16 WAV");
 
     assert_eq!(clip.sample_rate, 22050);
     assert_eq!(clip.channels, 1);
@@ -178,11 +194,20 @@ fn parses_real_kbuy0_spw() {
 /// All 272 `*.SPW` of the game directory are PCM16 22050 Hz mono (`spw.md` §8.5).
 ///
 /// The test reads the directory rather than a single file: this catches any discrepancy
-/// of the real data with the parser's assumptions. If the directory is absent (a build without
-/// game data), the test fails.
+/// of the real data with the parser's assumptions. A clean checkout has no game data,
+/// so the test skips with an explicit note.
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn all_real_spw_files_are_pcm16_22050_mono() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original");
+
+    if original_data_missing(&dir) {
+        return;
+    }
+
     let entries = fs::read_dir(&dir).expect("max-original directory with the SPW files");
     let mut checked = 0usize;
 
@@ -345,15 +370,17 @@ fn lazy_source_rejects_malformed_files_at_open() {
 }
 
 /// The real music track: the lazy path decodes exactly what the eager parser does.
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn lazy_source_decodes_real_main_msc_like_the_eager_parser() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAIN_MSC.MSC");
 
-    assert!(
-        path.is_file(),
-        "required test fixture is missing: {}",
-        path.display()
-    );
+    if original_data_missing(&path) {
+        return;
+    }
 
     let source = WavSource::open(&path).expect("MAIN_MSC.MSC headers");
     assert_eq!(source.sample_rate(), 22_050);

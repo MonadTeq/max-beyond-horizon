@@ -17,6 +17,9 @@
 //! 3. substitution is per tile: one cell comes from HD, its neighbour from
 //!    `MAX.RES`/`.WRL`.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_assets::remaster::{terrain_tile_tag, RemasterCache, RemasterManifest};
@@ -136,8 +139,15 @@ fn atlas_with(source: TerrainAtlas, scale: RenderScale, tile: (u16, HdTile)) -> 
 // 1. Per-asset fallback: no HD asset -> the original sampler, byte for byte
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_crater3),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn fallback_without_hd_assets_is_byte_identical_at_every_zoom() {
+    if original_data::crater3_missing() {
+        return;
+    }
     let source = terrain_atlas();
 
     for render_scale in [RenderScale::Hd2, RenderScale::Hd4] {
@@ -179,8 +189,15 @@ fn fallback_without_hd_assets_is_byte_identical_at_every_zoom() {
 // 2. HD sampling: the same mapping, the HD source dimensions
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_crater3),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn hd_sampling_matches_the_reference_at_every_zoom() {
+    if original_data::crater3_missing() {
+        return;
+    }
     let source = terrain_atlas();
     let (tile_id, grid) = two_used_tiles(&source).0;
 
@@ -219,8 +236,15 @@ fn hd_sampling_matches_the_reference_at_every_zoom() {
     }
 }
 
+#[cfg_attr(
+    not(has_crater3),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn one_to_one_hd_sampling_is_the_identity() {
+    if original_data::crater3_missing() {
+        return;
+    }
     // At zoom 64 with S = 2 the tile covers 128x128 render pixels and the HD
     // source is 128x128: every texel is drawn exactly once.
     let source = terrain_atlas();
@@ -246,8 +270,15 @@ fn one_to_one_hd_sampling_is_the_identity() {
 // 3. Substitution is per asset, not all-or-nothing
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_crater3),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn substitution_is_per_asset() {
+    if original_data::crater3_missing() {
+        return;
+    }
     let source = terrain_atlas();
     let ((hd_id, hd_cell), (plain_id, plain_cell)) = two_used_tiles(&source);
     let hd_tile = upscale_tile(&source, hd_id, 2);
@@ -279,8 +310,15 @@ fn substitution_is_per_asset() {
     assert_ne!(hd_frame, fallback_frame);
 }
 
+#[cfg_attr(
+    not(has_crater3),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn render_into_draws_the_visible_map_at_hd_resolution() {
+    if original_data::crater3_missing() {
+        return;
+    }
     let source = terrain_atlas();
     let ((hd_id, _), _) = two_used_tiles(&source);
     let atlas = atlas_with(
@@ -330,8 +368,15 @@ fn cache_for(tiles: &[(u16, &str)]) -> RemasterCache {
     RemasterCache::with_manifest(remaster_root(), manifest)
 }
 
+#[cfg_attr(
+    not(has_crater3),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn load_resolves_r1_assets_and_falls_back_per_asset() {
+    if original_data::crater3_missing() {
+        return;
+    }
     let source = terrain_atlas();
     let ((hd_id, hd_cell), (plain_id, plain_cell)) = two_used_tiles(&source);
     // The fixture `.ktx2` is a real 64x64 tile; the second tag is listed but
@@ -364,8 +409,15 @@ fn load_resolves_r1_assets_and_falls_back_per_asset() {
     assert_eq!(fallback_frame, original);
 }
 
+#[cfg_attr(
+    not(has_crater3),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn load_without_a_manifest_is_a_full_fallback() {
+    if original_data::crater3_missing() {
+        return;
+    }
     let source = terrain_atlas();
     let cache = RemasterCache::open("__no_such_remaster_root__");
     let atlas = HdTerrainAtlas::load(&cache, "GREEN_1", source.clone(), RenderScale::Hd4);

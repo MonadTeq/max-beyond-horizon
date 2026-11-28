@@ -19,6 +19,9 @@
 //! Fixture: `data/save2_v70.cam` — campaign 2 ("Heart of the Matter"), RED human,
 //! GREEN and BLUE computer, each with a saved complex.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use max_core::ai::AiPlayer;
 use max_core::game::PLAYER_TEAM_COUNT;
 use max_core::save::SaveFile;
@@ -26,7 +29,7 @@ use max_core::team::{TeamId, TeamKind};
 use max_core::universe::GameUniverse;
 
 /// `max-original/SAVE2.CAM`.
-const SAVE2: &[u8] = include_bytes!("data/save2_v70.cam");
+const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 fn parse() -> SaveFile {
     SaveFile::parse(SAVE2).expect("save2 parses as V70")
@@ -48,8 +51,15 @@ fn computer_teams(save: &SaveFile) -> Vec<TeamId> {
 // 1. `Ai_FileLoad`: no tasks in the file, `need_init` set, tables filled
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn v70_load_leaves_the_ai_tasks_for_the_first_begin_turn() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = parse();
     let universe = loaded();
     let view = universe.snapshot();
@@ -109,8 +119,15 @@ fn v70_load_leaves_the_ai_tasks_for_the_first_begin_turn() {
 // 2. The load does not run `Ai_SetupStrategy`: clans and complexes stay
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn v70_load_keeps_the_saved_team_complexes_and_clans() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let save = parse();
     let universe = loaded();
     let view = universe.snapshot();

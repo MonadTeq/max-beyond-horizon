@@ -14,6 +14,9 @@
 //! | `timer`/`endturn` | [`turn_timers_from_preferences_apply_to_the_local_game`] |
 //! | `player_name` | [`player_name_applies_to_the_game_and_the_v70_save`] |
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::hud::build_move_order;
@@ -202,8 +205,15 @@ fn quick_scroll_sets_the_camera_step(#[case] speed: i32, #[case] expected: i32) 
 // 2. fast_movement — sprite speed
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn fast_movement_doubles_the_visual_unit_speed() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut slow = local_app(&temp_save_dir("fast-off"));
     let mut fast = local_app(&temp_save_dir("fast-on"));
 
@@ -326,8 +336,15 @@ fn fast_movement_doubles_the_visual_unit_speed() {
 // 3. follow_unit — the camera follows the selection
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn follow_unit_centers_the_camera_on_the_selected_unit() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_save_dir("follow");
     let mut app = local_app(&dir).expect(concat!(
         "test fixture is missing: ",
@@ -379,8 +396,15 @@ fn follow_unit_centers_the_camera_on_the_selected_unit() {
 // 4. auto_select — the next unit after an order
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn auto_select_picks_the_next_unit_after_a_move() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_save_dir("autoselect");
     let mut app = local_app(&dir).expect(concat!(
         "test fixture is missing: ",
@@ -501,8 +525,15 @@ fn run_until_idle(app: &mut App, id: max_core::unit::UnitId) {
 // 5. enemy_halt — the setting reaches the simulation
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn enemy_halt_reaches_the_simulation() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_save_dir("enemy-halt");
     let mut app = local_app(&dir).expect(concat!(
         "test fixture is missing: ",
@@ -534,8 +565,15 @@ fn enemy_halt_reaches_the_simulation() {
 // 6. Turn Time / End Turn Time
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn turn_timers_from_preferences_apply_to_the_local_game() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_save_dir("timers");
     let mut app = local_app(&dir).expect(concat!(
         "test fixture is missing: ",
@@ -584,8 +622,15 @@ fn turn_timers_from_preferences_apply_to_the_local_game() {
 // 7. Player Name
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn player_name_applies_to_the_game_and_the_v70_save() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_save_dir("player-name");
     let mut app = local_app(&dir).expect(concat!(
         "test fixture is missing: ",

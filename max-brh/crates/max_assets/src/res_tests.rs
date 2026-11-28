@@ -1,3 +1,6 @@
+#[path = "../tests/support/original_data.rs"]
+mod original_data;
+
 use super::*;
 
 /// Builds a minimal valid archive from (tag, data) pairs.
@@ -168,8 +171,15 @@ fn file_references_are_ascii_names_without_paths() {
 ///
 /// The check catches a discrepancy with the format (`spw.md` §1: 607 references to
 /// `.spw`, 721 in total). A missing game data set fails the test.
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn real_max_res_exposes_ascii_file_references() {
+    if original_data::max_res_missing() {
+        return;
+    }
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
 

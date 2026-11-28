@@ -124,6 +124,10 @@ fn changed_pixels(left: &max_render::buffer::RgbaBuffer, right: &max_render::buf
         .count()
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_hull_of_a_dying_unit_is_not_drawn_during_its_death_animation() {
     if !game_data_present() {

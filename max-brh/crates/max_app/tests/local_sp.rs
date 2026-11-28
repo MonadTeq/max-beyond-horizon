@@ -12,6 +12,9 @@
 //! 5. loading a V70 save into a local match — the state is played by the local
 //!    loop.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::hud::build_move_order;
@@ -26,7 +29,7 @@ use max_core::team::TeamKind;
 use max_net::{CreateGameParams, GameInfo};
 use max_render::buffer::PixelRect;
 
-const V70_SAVE: &[u8] = include_bytes!("data/save1_v70.cam");
+const V70_SAVE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 /// Lobby client stub: M-SP setup needs no network.
 struct NoNetwork;
@@ -139,8 +142,15 @@ fn setup_vs_one_ai() -> LocalSetup {
 /// `local_update(dt > 0)` — the same path as in the window: a simulation tick + a
 /// visual route frame. A unit with a `Move` order must pass the route
 /// cell by cell (frame positions differ), not teleport.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn local_update_with_real_dt_animates_move_orders() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(local_app())
@@ -227,8 +237,15 @@ fn local_update_with_real_dt_animates_move_orders() {
 // 1. Setup from the UI
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn clan_choice_changes_starting_team_values() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(local_app())
@@ -270,8 +287,15 @@ fn clan_choice_changes_starting_team_values() {
     assert_ne!(actual, random, "клановый бонус реально применён");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn local_save_roundtrips_clans() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(local_app())
@@ -459,8 +483,15 @@ fn players_screen_rejects_a_game_without_opponent() {
 // 2. Local loop: 5 turns against the AI
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn five_turns_against_the_ai_alternate_and_the_ai_acts() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(local_app())
@@ -553,8 +584,15 @@ fn five_turns_against_the_ai_alternate_and_the_ai_acts() {
     assert!(ai_acted, "ИИ должен отдавать приказы/двигаться");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn simultaneous_moves_mode_also_plays_turns() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(local_app())
@@ -574,8 +612,15 @@ fn simultaneous_moves_mode_also_plays_turns() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn turn_timer_expires_and_closes_the_turn() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(local_app())
@@ -599,8 +644,15 @@ fn turn_timer_expires_and_closes_the_turn() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn pause_stops_ticks_and_timer() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(local_app())
@@ -624,8 +676,15 @@ fn pause_stops_ticks_and_timer() {
     assert!(!app.local_toggle_pause());
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn human_on_a_later_slot_starts_with_the_ai_turns() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(local_app())
@@ -671,8 +730,15 @@ fn human_on_a_later_slot_starts_with_the_ai_turns() {
 // 3. Victory on AI elimination
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn eliminating_the_ai_wins_and_the_game_over_screen_renders() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(local_app())
@@ -756,8 +822,15 @@ fn eliminating_the_ai_wins_and_the_game_over_screen_renders() {
 // 4. Saving the local match after a turn
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn local_save_roundtrips_after_a_turn() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(local_app())
@@ -810,8 +883,15 @@ fn local_save_roundtrips_after_a_turn() {
 // 5. V70 save in a local match
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn v70_save_loads_into_the_local_game() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(local_app())

@@ -21,6 +21,9 @@
 //! Oracles: `unitvalues.cpp`, `attributes.cpp` (`SC_ATTRI`), `clans.cpp`
 //! (`SC_CLANS`), `teamunits.cpp`, `researchmenu.cpp`.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::collections::BTreeSet;
 
 use max_core::enums::{ResearchTopic, TeamClan, UnitType};
@@ -36,9 +39,9 @@ use max_core::unit_values::{
 use max_core::universe::GameUniverse;
 
 /// `max-original/SAVE1.CAM` — clans VonGriffin and SevenKnights.
-const SAVE1: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 /// `max-original/SAVE2.CAM` — clans Musashi, AxisInc, AyersHand, CrimsonPath.
-const SAVE2: &[u8] = include_bytes!("data/save2_v70.cam");
+const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 /// The committed C++ upgrade vectors (read at run time: the file is 2.8 MB).
 fn upgrade_vectors() -> String {
@@ -205,8 +208,15 @@ const TURNS_DIVERGENCE: &[(&str, usize, u16, i32, i32)] = &[
 ];
 
 /// The six clans that occur in the reference saves.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn real_saves_match_the_clan_tables() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut checked_clans: BTreeSet<u8> = BTreeSet::new();
     let mut checked_values = 0usize;
     let mut turns_mismatches: Vec<(&str, usize, u16, i32, i32)> = Vec::new();
@@ -287,8 +297,15 @@ fn real_saves_match_the_clan_tables() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn reference_saves_have_no_completed_research() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // Both fixtures are early campaign saves: no research level is completed
     // (SAVE1 team 1 has one topic in progress), so the research formula cannot
     // be cross-checked on them — it is checked on a generated state below.
@@ -318,8 +335,15 @@ fn reference_saves_have_no_completed_research() {
 /// changes an attribute by exactly `upgrade_offset_factor(base)` (for turns —
 /// by 1). The real saves contain such purchases (e.g. SAVE2 team 0 Tank:
 /// speed +1, ammo +6 with steps 1 and 2).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn purchased_upgrades_follow_the_offset_step() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut checked = 0usize;
 
     for (source, tag) in [(SAVE1, "SAVE1"), (SAVE2, "SAVE2")] {

@@ -10,6 +10,9 @@
 //! The tests require the game data next to the repository (like
 //! `unit_menu.rs`/`construction_site.rs`); a missing data set fails the test.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::LocalSetup;
@@ -256,8 +259,15 @@ fn with_big_stack(body: impl FnOnce() + Send + 'static) {
         .unwrap_or_else(|payload| std::panic::resume_unwind(payload));
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn ghost_cursor_moves_with_the_mouse_and_marks_validity() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
     let (builder, builder_grid) = spawn_builder(&mut app);
 
@@ -301,8 +311,15 @@ fn ghost_cursor_moves_with_the_mouse_and_marks_validity() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn ghost_is_drawn_in_the_frame_and_esc_cancels_without_an_order() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
     let (builder, builder_grid) = spawn_builder(&mut app);
 
@@ -337,8 +354,15 @@ fn ghost_is_drawn_in_the_frame_and_esc_cancels_without_an_order() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn lmb_places_the_site_in_the_chosen_cell_and_the_builder_works_at_its_center() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
     let (builder, builder_grid) = spawn_builder(&mut app);
 
@@ -347,8 +371,15 @@ fn lmb_places_the_site_in_the_chosen_cell_and_the_builder_works_at_its_center() 
 
 /// The same scenario, but `BuildMenu` is opened via the user path — the unit popup
 /// `Build` item (`unitmenu`), not the `B` key.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn popup_build_places_the_site_and_centers_the_builder() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
     let (builder, builder_grid) = spawn_builder(&mut app);
 
@@ -357,8 +388,15 @@ fn popup_build_places_the_site_and_centers_the_builder() {
 
 /// The ghost is drawn in the frame after `Done` regardless of the `BuildMenu`
 /// opening path (the `B` key or the unit popup).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn ghost_is_drawn_after_both_build_menu_paths() {
+    if original_data::original_data_missing() {
+        return;
+    }
     for popup in [false, true] {
         let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
         // A 640×480 frame with `FRAMEPIC` loaded goes through
@@ -516,8 +554,15 @@ fn builder_pixel_center(app: &mut App, builder: UnitId) -> (i32, i32) {
 /// (`Paths_UpdateAngle` in `PositionInTape`), and `OffsetDrawZones` moves the sprite
 /// along `DIRECTION_OFFSETS[angle] * 8` — diagonally/in the direction it looks, and
 /// not "straight". "Before/after" frames: the angle and bbox of the sprite on each tick.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn builder_turns_to_the_tape_and_slides_diagonally_by_eight_pixels_per_tick() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
     let (builder, builder_grid) = spawn_builder(&mut app);
 
@@ -636,8 +681,15 @@ fn changed_bounds(
     bounds
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn lmb_on_an_invalid_cell_cancels_the_selection() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
     let (builder, builder_grid) = spawn_builder(&mut app);
 
@@ -682,8 +734,15 @@ fn lmb_on_an_invalid_cell_cancels_the_selection() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn same_input_gives_the_same_site_and_digest() {
+    if original_data::original_data_missing() {
+        return;
+    }
     with_big_stack(|| {
         let mut first = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
         let mut second = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
@@ -721,8 +780,15 @@ fn same_input_gives_the_same_site_and_digest() {
 /// starts the first object on its own cell (packet 08/P4 with `move_to` = builder
 /// cell) — the queue head then repeats along the route
 /// (`UnitsManager_BuildNext`, `units_manager.cpp:3807`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn engineer_path_attaches_the_route_and_builds_at_its_own_cell() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     // A free horizontal strip of four land cells for the engineer and its route.

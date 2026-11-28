@@ -11,6 +11,9 @@
 //! 3. **SP in Turn Based**: several rounds in a row without hangs, the turn
 //!    counter grows.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::{LocalPhase, LocalSetup};
@@ -109,8 +112,15 @@ fn combat_effect(unit_type: UnitType) -> bool {
 
 /// First-turn hang: the player's rocket fired before End Turn must not
 /// hold the AI turn. Both projectiles and explosions are checked (they do not remain on the map).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn first_turn_end_turn_with_a_missile_in_flight_returns_to_the_player() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     app.start_local_game(&setup_vs_one_ai())
@@ -236,8 +246,15 @@ fn first_turn_end_turn_with_a_missile_in_flight_returns_to_the_player() {
 }
 
 /// Hot-seat in Turn Based: two humans + a computer, turn-transition windows.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn hot_seat_turn_based_covers_humans_and_the_computer() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     let mut setup = setup_vs_one_ai();
@@ -301,8 +318,15 @@ fn hot_seat_turn_based_covers_humans_and_the_computer() {
 }
 
 /// SP in Turn Based: several rounds in a row, the AI turn closes normally.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn several_turn_based_rounds_close_without_hanging() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     app.start_local_game(&setup_vs_one_ai()).expect("партия");

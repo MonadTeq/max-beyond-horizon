@@ -1,3 +1,6 @@
+#[path = "../tests/support/original_data.rs"]
+mod original_data;
+
 use super::*;
 
 use std::path::PathBuf;
@@ -49,8 +52,15 @@ fn main_menu_layout_matches_the_cpp_oracle() {
     assert_eq!(JOIN_ROW_HEIGHT, 20);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn clan_logos_are_drawn_at_their_anchor() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // `WindowManager_DecodeSimpleImage`: `ulx -= image->ulx`, `uly -= image->uly`.
     let (_archive, menu) = test_assets().expect(concat!("test fixture is missing: ", stringify!(test_assets())));
 
@@ -125,8 +135,15 @@ fn quest_caption_is_centered_like_cpp() {
     assert!(ys.iter().max().copied().unwrap() < 478);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn menu_assets_load_all_button_images_from_max_res() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (_archive, menu) = test_assets().expect(concat!("test fixture is missing: ", stringify!(test_assets())));
 
     assert_eq!(menu.blank.size(), (200, 29));
@@ -155,8 +172,15 @@ fn menu_assets_load_all_button_images_from_max_res() {
     assert!(menu.portrait_frame_right.is_some());
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn main_menu_draws_mainpic_title_and_gold_captions() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (_archive, menu) = test_assets().expect(concat!("test fixture is missing: ", stringify!(test_assets())));
     let mut frame = RgbaBuffer::new(640, 480);
 
@@ -196,8 +220,15 @@ fn main_menu_draws_mainpic_title_and_gold_captions() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn create_form_draws_planetse_grid_and_mnubtn_buttons() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (_archive, menu) = test_assets().expect(concat!("test fixture is missing: ", stringify!(test_assets())));
     let mut frame = RgbaBuffer::new(640, 480);
     let form = CreateForm {
@@ -233,8 +264,15 @@ fn create_form_draws_planetse_grid_and_mnubtn_buttons() {
     assert_eq!(frame.get(cell.ulx, cell.uly), Some(red));
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn join_list_draws_multgame_frame_rows_and_buttons() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (_archive, menu) = test_assets().expect(concat!("test fixture is missing: ", stringify!(test_assets())));
     let games = vec![
         max_net::GameInfo {

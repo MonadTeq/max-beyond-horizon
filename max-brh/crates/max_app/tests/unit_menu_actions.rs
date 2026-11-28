@@ -8,6 +8,9 @@
 //! All checks go through the public `max_app::App`/`max_core` API, i.e.
 //! the same path as player input.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use max_app::sfx::{self, Sfx};
 use max_app::ui::{handle_session_input, InputEvent, Key, Transition};
 use max_app::{App, AppConfig, LocalSetup};
@@ -57,8 +60,15 @@ fn spawn(app: &mut App, unit_type: UnitType, team: TeamId, near: Point) -> Optio
 }
 
 /// `attack` — the `targeting_mode` toggle (`UnitsManager_Popup_OnClick_TargetingMode`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn attack_item_toggles_targeting_mode() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (mut app, team) = local_app();
 
     assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
@@ -89,8 +99,15 @@ fn attack_item_toggles_targeting_mode() {
 /// `load` — cursor mode 7 (`UnitsManager_Popup_OnClick_Load`), and a click on
 /// the passenger gives `ORDER_MOVE_TO_UNIT` into the transport cell
 /// (`GameManager_ProcessMouse`, CURSOR_LOAD).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn load_mode_orders_move_to_unit_and_lands_on_arrival() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (mut app, team) = local_app();
 
     assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
@@ -170,8 +187,15 @@ fn load_mode_orders_move_to_unit_and_lands_on_arrival() {
 /// `steal`/`disable` — cursor modes 8/9: the `ORDER_AWAIT_STEAL_UNIT`/
 /// `AWAIT_DISABLE_UNIT`/INIT with the target as parent and a roll
 /// (`GameManager_StealUnit`/`DisableUnit`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn infiltrator_orders_steal_and_disable_with_parent() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (mut app, team) = local_app();
 
     assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
@@ -254,8 +278,15 @@ fn infiltrator_orders_steal_and_disable_with_parent() {
 
 /// Bulldozer: `Access_GetRemovableRubble` + `ORDER_CLEAR` with `build_time` 4/1
 /// (`UnitsManager_Popup_OnClick_StopRemove`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn bulldozer_remove_orders_clear_with_parent_and_build_time() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (mut app, team) = local_app();
 
     assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
@@ -324,8 +355,15 @@ fn bulldozer_remove_orders_clear_with_parent_and_build_time() {
 
 /// `Upg. All` — `ORDER_UPGRADE`/`EXECUTING_ORDER` and debiting materials
 /// (`UnitsManager_Popup_OnClick_UpgradeAll`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn upgrade_all_spends_complex_materials_and_sends_orders() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (mut app, team) = local_app();
 
     assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
@@ -369,8 +407,15 @@ fn upgrade_all_spends_complex_materials_and_sends_orders() {
 
 /// `remove` — the `SelfDestructMenu` dialog: `Arm`, `SLFDOPN` frames, `OK` →
 /// `ORDER_EXPLODE`/`EXPLODE`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn self_destruct_dialog_arms_and_orders_explode() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (mut app, team) = local_app();
 
     assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
@@ -426,8 +471,15 @@ fn self_destruct_dialog_arms_and_orders_explode() {
 }
 
 /// `Alt+P` — `PauseMenu_Menu`: the "Game Paused" dialog and the tick pause.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn alt_p_opens_pause_dialog_and_resumes() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (mut app, _team) = local_app();
 
     assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
@@ -454,8 +506,15 @@ fn alt_p_opens_pause_dialog_and_resumes() {
 
 /// D1: a click on the map/panel/popup gives C++ sounds; `disable_fx` and
 /// `disable_voice` are taken into account.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn ui_events_queue_cpp_sounds() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (mut app, team) = local_app();
 
     assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
@@ -532,8 +591,15 @@ fn unit_status_voice_matches_cpp_chain() {
 /// `TaskAutoSurvey` at once and returns a `SENTRY` surveyor to `AWAIT`
 /// (`PerformAutoSurvey` only inspects `ORDER_AWAIT`/`ORDER_MOVE`, so a parked
 /// sentry would never survey — defect 2 of the manual 1.2 run).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn auto_item_enables_auto_survey_and_leaves_sentry() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (mut app, team) = local_app();
 
     assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
@@ -612,8 +678,15 @@ fn auto_item_enables_auto_survey_and_leaves_sentry() {
 /// → `RepairShopSlot_OnClick_Activate` → `RepairShopMenu::Activate`
 /// (`repairshopmenu.cpp:661-678`): for an `AIRTRANS` the carrier gets
 /// `ORDER_UNLOAD/INIT` with the chosen passenger as its parent.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn air_transport_activate_unloads_the_cargo() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let (mut app, team) = local_app();
 
     assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));

@@ -9,6 +9,9 @@
 //! * the hot-seat phase order — as in C++ (`for (i = MAX-1; i >= RED; --i)`);
 //! * the AI chooses its point before resource generation (`Ai_SelectStartingPosition`).
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use max_app::local::{LocalSetup, START_POSITIONS};
 use max_app::mobilize::{unit_cost, Mobilization, PURCHASE_UNITS};
 use max_app::pregame::{phase_plan, PreGameFlow, PreGameStep};
@@ -234,8 +237,15 @@ fn ai_teams_get_their_own_starting_positions() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn landing_surface_is_loaded_from_wrl_only_when_present() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // `LandingScreen::load_surface` — the planet surface from `*.WRL`; without
     // game data the phase is honestly skipped.
     let missing = max_app::landing::LandingScreen::load_surface(0, std::path::Path::new("."));

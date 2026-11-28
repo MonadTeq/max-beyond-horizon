@@ -144,6 +144,10 @@ fn open_menu(app: &mut App, point: (i32, i32), unit: UnitId) {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn three_unit_cell_walks_down_the_stack_and_wraps() {
     let Some(mut app) = game_app() else {
@@ -199,6 +203,10 @@ fn three_unit_cell_walks_down_the_stack_and_wraps() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn aircraft_above_a_ground_unit_swaps_the_focus() {
     let Some(mut app) = game_app() else {
@@ -229,6 +237,10 @@ fn aircraft_above_a_ground_unit_swaps_the_focus() {
     assert_eq!(app.hud().selected, Some(fighter), "и возвращается на самолёт");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn ground_cover_unit_is_skipped_by_the_walk() {
     let Some(mut app) = game_app() else {
@@ -258,6 +270,10 @@ fn ground_cover_unit_is_skipped_by_the_walk() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn a_lone_unit_keeps_the_focus_when_the_menu_closes() {
     let Some(mut app) = game_app() else {
@@ -281,6 +297,10 @@ fn a_lone_unit_keeps_the_focus_when_the_menu_closes() {
 }
 
 /// The walk itself, without the UI: the cyclic ring of the cell list.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn next_stacked_unit_follows_the_cell_list_cyclically() {
     let mut universe = max_core::universe::GameUniverse::default();

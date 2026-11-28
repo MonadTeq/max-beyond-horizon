@@ -16,6 +16,9 @@
 //! Oracle: `hash.cpp` (`Init`, `SetMapSize`, `AddEx`, `RemoveEx`,
 //! `FileLoad`/`FileSave`), `hash.hpp`.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use max_core::classification::Footprint;
 use max_core::geo::Point;
 use max_core::hash::{
@@ -27,9 +30,9 @@ use max_core::UnitId;
 use rstest::rstest;
 
 /// `max-original/SAVE1.CAM` — `UnitHash`/`MapHash` with 512 buckets.
-const SAVE1: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 /// `max-original/SAVE2.CAM` — the same table sizes, a different unit set.
-const SAVE2: &[u8] = include_bytes!("data/save2_v70.cam");
+const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 /// `MapHash::Init` (`hash.cpp:126`): `x_shift` grows while the size exceeds 128.
 fn cpp_x_shift(size: u16) -> u16 {
@@ -305,8 +308,15 @@ fn map_hash_adds_a_building_to_four_cells_and_wraps_at_the_edge() {
     assert_eq!(hash.iter_objects().count(), 0);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn real_save_tables_are_consistent_with_their_keys() {
+    if original_data::original_data_missing() {
+        return;
+    }
     for (source, tag) in [(SAVE1, "SAVE1"), (SAVE2, "SAVE2")] {
         let save = SaveFile::parse(source).expect("reference save parses");
         let object_to_id: std::collections::BTreeMap<u16, UnitId> = save
@@ -374,8 +384,15 @@ fn real_save_tables_are_consistent_with_their_keys() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn standard_map_hash_places_every_unit_in_its_cell_object() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // The live `GameUniverse` table is sized for the stock map (2048 buckets) — a
     // different size than the file (512), as C++ rehashes on load
     // (`hash.cpp:FileLoad`).

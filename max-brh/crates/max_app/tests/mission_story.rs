@@ -14,6 +14,9 @@
 //! The mission fixtures are the stage-1/3a ones; the media are the real
 //! `MAX.RES`/`PATCHES.RES`; a missing data set fails the test.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -27,7 +30,7 @@ use max_core::victory::MissionCategory;
 use max_render::buffer::RgbaBuffer;
 
 /// `max-original/SAVE1.CAM` — campaign 1 (`SC_C0001`).
-const SAVE1_CAMPAIGN: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -106,8 +109,15 @@ fn campaign_descriptor(registry: &MissionRegistry, index: usize) -> max_assets::
 /// The same mission with the story screen shown/dismissed has the same
 /// `snapshot_bytes`/digest as the mission without any story screen — before and
 /// after five ticks (owner gate).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn showing_the_story_screen_does_not_change_the_mission_snapshot() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = mission_dir("snapshot");
     let registry = load_registry(&dir);
     let max_res = max_res();
@@ -177,8 +187,15 @@ fn showing_the_story_screen_does_not_change_the_mission_snapshot() {
 
 /// `DEMO2FLC` points to `maxmve2.mve`; when the file is not next to `MAX.RES` the
 /// screen names it in its visible diagnostics and closes straight into the match.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn a_missing_story_file_is_visible_and_does_not_block_the_mission() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let max_res = max_res().expect(concat!("test fixture is missing: ", stringify!(max_res())));
     let dir = mission_dir("missing");
     let registry = load_registry(&dir);
@@ -239,8 +256,15 @@ fn a_missing_story_file_is_visible_and_does_not_block_the_mission() {
 /// `SC_C0001` intro: text, the `ENDGAME*` background list and the `DEMO2FLC`
 /// (→ `maxmve2.mve`) video; the deterministic seed picks a background from the
 /// oracle's list instead of advancing the simulation RNG.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_campaign_intro_uses_the_real_story_block() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let max_res = max_res().expect(concat!("test fixture is missing: ", stringify!(max_res())));
     let dir = mission_dir("intro");
     let registry = load_registry(&dir);
@@ -276,8 +300,15 @@ fn the_campaign_intro_uses_the_real_story_block() {
 }
 
 /// `SC_C0009` victory: text, background and the `WINR_MSC` music cue.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_last_campaign_mission_has_a_victory_story_with_music() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let max_res = max_res().expect(concat!("test fixture is missing: ", stringify!(max_res())));
     let dir = mission_dir("victory");
     let registry = load_registry(&dir);
@@ -305,8 +336,15 @@ fn the_last_campaign_mission_has_a_victory_story_with_music() {
 
 /// A mission without the block has no story screen — the oracle's
 /// `HasIntroInfo`/`HasVictoryInfo` guards (`menu.cpp:499/506/2065`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn a_mission_without_a_story_block_has_no_screen() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = mission_dir("no_story");
     let registry = load_registry(&dir);
     let second = campaign_descriptor(&registry, 1);
@@ -329,8 +367,15 @@ fn a_mission_without_a_story_block_has_no_screen() {
 
 /// The text window is a deterministic frame (`dt = 0`); the real video is decoded
 /// only when the player advances, and any key then finishes the single movie.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_story_frame_is_deterministic_and_the_video_sequence_finishes() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let max_res = max_res().expect(concat!("test fixture is missing: ", stringify!(max_res())));
     let dir = mission_dir("frames");
     let registry = load_registry(&dir);
@@ -383,8 +428,15 @@ fn the_story_frame_is_deterministic_and_the_video_sequence_finishes() {
 /// The real driver (`QaRunner`: `main.rs` loop) shows the intro story and then
 /// enters the session; its mission state is byte-identical to a direct V70 load
 /// of the same file (`menu.cpp:2065-2098`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_qa_driver_shows_the_intro_story_and_starts_the_same_mission() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let _max_res = max_res().expect(concat!("test fixture is missing: ", stringify!(max_res())));
     let dir = mission_dir("qa_driver");
     let script = dir.join("story.qa");

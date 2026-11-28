@@ -281,6 +281,10 @@ fn upscaled_font(scale: RenderScale) -> HdFontAtlas {
 // Gate 1: the HD fallback is the ×S upscale of the pixel-perfect frame
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn hd_fallback_frame_is_the_nearest_upscale_of_the_1to1_frame() {
     for scale in [RenderScale::Hd2, RenderScale::Hd4] {
@@ -314,6 +318,10 @@ fn hd_fallback_frame_is_the_nearest_upscale_of_the_1to1_frame() {
 // Gate 2: exact-upscale HD assets keep the frame identical (golden by source)
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn exact_upscale_hd_assets_reproduce_the_pixel_perfect_frame() {
     let scale = RenderScale::Hd2;
@@ -365,6 +373,10 @@ fn exact_upscale_hd_assets_reproduce_the_pixel_perfect_frame() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn hd_frame_is_a_function_of_the_sources_not_of_the_window() {
     let scale = RenderScale::Hd2;
@@ -478,6 +490,10 @@ fn upscaled_shadow_frame(shadow: &max_assets::sprite::ShadowFrame, scale: u32) -
     HdShadowFrame::new(map, shadow.hotx * scale as i16, shadow.hoty * scale as i16)
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn hd_unit_sprites_equal_the_upscaled_1to1_drawing() {
     let scale = RenderScale::Hd2;
@@ -601,6 +617,10 @@ fn hd_unit_sprites_equal_the_upscaled_1to1_drawing() {
 // Gate 4: VRAM quota, bounded cache and a short HD soak
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn hd_vram_stays_inside_the_r0_quota() {
     assert_eq!(vram_quota(RenderScale::PixelPerfect), 0);
@@ -646,6 +666,10 @@ fn hd_vram_stays_inside_the_r0_quota() {
     assert!(stats.fits_quota(scale));
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn hd_soak_renders_frames_without_touching_the_state() {
     let scale = RenderScale::Hd2;
@@ -697,6 +721,10 @@ fn hd_soak_renders_frames_without_touching_the_state() {
 /// a `640·S² × 480·S²` frame, which cropped the interface to its centre in the
 /// window and mapped every click half a screen off (the UI then received points
 /// like `(320 + x/2, 240 + y/2)`, outside every button).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn hd_window_shows_the_whole_interface_and_hit_tests_logical_buttons() {
     let buttons = [
@@ -802,6 +830,10 @@ fn exact_upscale_bank(
 /// an output-layer parameter (`gpu-aa-design.md`), so the render frame — and
 /// with it the snapshot/CRC and the golden frames — cannot see it. This is the
 /// "aa does not touch the frame" side of the DoD.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_hd_frame_is_the_current_hd_frame() {
     let Some(mut app) = started_app() else {

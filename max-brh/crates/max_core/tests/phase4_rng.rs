@@ -16,21 +16,31 @@
 //! Oracles: `randomizer.cpp` (`Randomizer_SetSeed`, `Randomizer_Generate`),
 //! `saveload.cpp:776` (C++ does **not** touch the RNG on load).
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use max_core::rng::{Randomizer, DEFAULT_SEED};
 use max_core::save::SaveFile;
 use max_core::universe::GameUniverse;
 
 /// `max-original/SAVE1.CAM` — header `rng_seed = 0x32A61291`.
-const SAVE1: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 /// `max-original/SAVE2.CAM` — header `rng_seed = 0x329B8D8E`.
-const SAVE2: &[u8] = include_bytes!("data/save2_v70.cam");
+const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 fn loaded_state(source: &[u8]) -> GameUniverse {
     GameUniverse::from_save(&SaveFile::parse(source).expect("reference save parses"))
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn load_reseeds_the_generator_from_the_header() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // `GameUniverse::load_state`: `self.rng = Randomizer::new(save.header.rng_seed)`.
     let state1 = loaded_state(SAVE1);
     assert_eq!(
@@ -46,8 +56,15 @@ fn load_reseeds_the_generator_from_the_header() {
     assert_ne!(state1.snapshot().rng().state(), state2.snapshot().rng().state());
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn save_metadata_keeps_the_header_seed() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let state = loaded_state(SAVE1);
     assert_eq!(state.snapshot().save_meta().rng_seed, 0x32A6_1291);
 
@@ -58,8 +75,15 @@ fn save_metadata_keeps_the_header_seed() {
     assert_eq!(reloaded.snapshot().rng().state(), state.snapshot().rng().state());
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn two_loads_produce_the_same_stream() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut first = loaded_state(SAVE1);
     let mut second = loaded_state(SAVE1);
 
@@ -72,8 +96,15 @@ fn two_loads_produce_the_same_stream() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn v70_does_not_store_the_generator_state() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // C++ `SaveLoad_LoadFormatV70` reads the seed only for the lobby and does not
     // restore the stream (`saveload.cpp:776`). A saved game therefore starts the
     // stream from the seed again — this is the documented port behavior.
@@ -93,8 +124,15 @@ fn v70_does_not_store_the_generator_state() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn seed_drives_the_replay_digest() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut state = loaded_state(SAVE1);
     let reference = state.snapshot().replay_digest_bytes();
 
@@ -119,8 +157,15 @@ fn seed_drives_the_replay_digest() {
     assert_eq!(state.snapshot().replay_digest_bytes(), reference);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn ticks_are_deterministic_with_the_loaded_seed() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut first = loaded_state(SAVE1);
     let mut second = loaded_state(SAVE1);
 
@@ -174,8 +219,15 @@ fn simulation_ranges_are_fully_covered() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn generator_state_round_trip_in_a_loaded_game() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // `Randomizer::from_state` is the save/restore route; the sequence after a
     // restore must continue, not restart.
     let state = loaded_state(SAVE1);

@@ -1,7 +1,17 @@
+#[path = "../tests/support/original_data.rs"]
+mod original_data;
+
 use super::*;
 
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn real_max_res_has_all_resource_markers() {
+    if original_data::max_res_missing() {
+        return;
+    }
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../max-original/MAX.RES");
 

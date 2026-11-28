@@ -2,8 +2,8 @@
 
 Каталог содержит **минимальные** данные, которых не хватает тестам `max-brh`.
 Полноценные игровые ресурсы здесь намеренно не хранятся: реальные `MAX.RES`,
-`COLOR.PAL`, `*.WRL`, `*.FLC`, `*.SPW`, `MAXINT.MVE` и сейвы уже лежат в
-отслеживаемом каталоге `max-original/`.
+`COLOR.PAL`, `*.WRL`, `*.FLC`, `*.SPW`, `MAXINT.MVE` и сейвы лежат только в
+локальном каталоге `max-original/` (в git их нет — см. `max-original/README.md`).
 
 ## `assets/PATCHES.RES`
 
@@ -19,8 +19,8 @@
 `max-cpp-port/assets/` (сабмодуль `max-cpp-port` в GitHub CI не чекаутится).
 
 Тесты, которым нужны **реальные** дескрипторы кампании (`SC_C0001`/`SC_C0009`),
-продолжают брать отслеживаемую копию
-`max-brh/crates/max_assets/tests/data/PATCHES.RES` (см. `mission_story.rs`,
+берут копию `max-brh/crates/max_assets/tests/data/PATCHES.RES` из локального
+каталога с лицензионными данными (в git её нет; см. `mission_story.rs`,
 `mission_map.rs`).
 
 ## Генерация
@@ -42,8 +42,14 @@ python tests/fixtures/generate_patches_res.py
 
 ## Политика тестов
 
-Пропуск данных — это **падение**, а не «зелёный» тест: молчаливый
-`let Some(x) = load() else { return; };` заменён на
-`load().expect("test fixture is missing…")`. Явные исключения — только тесты
-реального контента с `#[ignore = "requires real <X>; logic covered by <synthetic test>"]`;
-их количество видно в JUnit (`skipped`).
+Фикстуры делятся на два класса:
+
+- **Синтетические, отслеживаемые git** (`assets/PATCHES.RES`, `*.bin`,
+  `crater_3_surface.txt`, …). Их пропажа — **падение**, а не «зелёный» тест:
+  такой файл обязан быть в чекауте.
+- **Реальные данные, которых в git нет** (`max-original/` и производные копии:
+  `save1_v70.cam`, `save2_v70.cam`, `CRATER_3.WRL`, `PATCHES.RES` в
+  `max-brh/crates/*/tests/data/`). На чистом чекауте такой тест помечен
+  `#[cfg_attr(not(has_*), ignore = "...")]` и виден как `skipped` в JUnit;
+  на машине с лицензионной копией он реально бежит. Молчаливого «зелёного»
+  прохода без данных нет.

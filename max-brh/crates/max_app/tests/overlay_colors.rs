@@ -20,6 +20,9 @@
 //!
 //! The test requires the game data (`max-original/`); a missing data set fails the test.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::overlays::{
@@ -77,8 +80,15 @@ fn color_pixel_count(frame: &RgbaBuffer, color: max_render::buffer::Rgba) -> usi
         .count()
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn colors_frame_uses_the_team_color() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let teams = [TeamId::RED, TeamId::GREEN, TeamId::BLUE, TeamId::GRAY];
@@ -171,8 +181,15 @@ fn colors_frame_uses_the_team_color() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn alien_units_fall_back_to_derelict_and_stationary_is_skipped() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let alien = app

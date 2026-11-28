@@ -1,3 +1,6 @@
+#[path = "../tests/support/original_data.rs"]
+mod original_data;
+
 use super::*;
 
 #[test]
@@ -57,8 +60,15 @@ fn session_cursor_switches_between_panel_and_map() {
     assert_eq!(session_cursor(&app, Some((300, 200))).0, CursorId::Hand);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn cursor_image_converts_palette_indices_and_hotspot() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
 
@@ -126,8 +136,15 @@ fn the_attack_power_segments_follow_the_cpp_math() {
 /// `Cursor_DrawAttackPowerCursor` (`cursor.cpp:520-531`): the 37×5 frame and the
 /// 35×3 interior at `(ulx - 18, uly + 15)` of the `CURSOR_ENEMY` art, in palette
 /// indices (2 — remaining hits, 1 — damage, the cursor's transparent index — rest).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_enemy_cursor_carries_the_damage_bar() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
 

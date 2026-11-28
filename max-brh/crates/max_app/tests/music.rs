@@ -6,6 +6,9 @@
 //! no audio device is needed; the real `MAX.RES`/`*.MSC` checks require the game
 //! data and fail without it.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -186,8 +189,15 @@ fn disable_music_is_kept_by_the_director() {
     assert!((audio.music_volume() - 0.4).abs() < 1e-6);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn real_max_res_references_the_music_tracks() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original");
     let max_res = dir.join("MAX.RES");
 
@@ -218,8 +228,15 @@ fn real_max_res_references_the_music_tracks() {
 
 /// The music path is lazy: `play_music` opens the `*.MSC` headers and the PCM is
 /// decoded at the first playback, then handed to the backend once.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn real_music_plays_through_the_lazy_wav_source() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original");
     let max_res = dir.join("MAX.RES");
 
@@ -248,8 +265,15 @@ fn real_music_plays_through_the_lazy_wav_source() {
 
 /// The music documents are ordinary stereo PCM16 WAVs (the oracle feeds them to
 /// miniaudio as files): 22050 Hz, 2 channels.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn real_msc_tracks_are_stereo_pcm16_wav() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original");
     let path: PathBuf = dir.join("MAIN_MSC.MSC");
 

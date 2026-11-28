@@ -17,6 +17,9 @@
 //! Oracles: `ctinfo.hpp`, `teamunits.cpp`, `complex.cpp`, `researchmenu.cpp`,
 //! `resource_manager.cpp` (`ResourceManager_InitClanUnitValues`).
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use max_core::enums::{ResearchTopic, TeamClan, UnitType};
 use max_core::geo::Point;
 use max_core::research::research_attribute_values;
@@ -28,9 +31,9 @@ use max_core::unit_values::{team_base_values, BASE_UNIT_VALUES, UNIT_COUNT};
 use max_core::universe::GameUniverse;
 
 /// `max-original/SAVE1.CAM` — two playing teams.
-const SAVE1: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 /// `max-original/SAVE2.CAM` — three playing teams.
-const SAVE2: &[u8] = include_bytes!("data/save2_v70.cam");
+const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 /// All clan values except `Random` (a `Random` clan is resolved to one of these
 /// by `ResourceManager_InitClanUnitValues`).
@@ -184,8 +187,15 @@ fn team_info_reset_restores_every_field() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn real_save_team_sections_are_consistent() {
+    if original_data::original_data_missing() {
+        return;
+    }
     for (source, tag) in [(SAVE1, "SAVE1"), (SAVE2, "SAVE2")] {
         let save = SaveFile::parse(source).expect("reference save parses");
         let mut playing = 0usize;

@@ -7,6 +7,9 @@
 //!
 //! The test requires the game data (`max-original/`); a missing data set fails the test.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::{run_soak, App, AppConfig, SoakOptions};
@@ -30,8 +33,15 @@ fn soak_lock() -> std::sync::MutexGuard<'static, ()> {
     LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn short_headless_soak_completes_and_is_deterministic() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let _guard = soak_lock();
 
     assert!(repo_root().join("max-original/MAX.RES").is_file(), concat!("required test fixture is missing: ", stringify!(!repo_root().join("max-original/MAX.RES").is_file())));
@@ -94,8 +104,15 @@ fn short_headless_soak_completes_and_is_deterministic() {
     assert!(log.contains("MEMORY:"), "{log}");
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn soak_budget_helper_reports_a_fraction_of_the_frame() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let _guard = soak_lock();
 
     assert!(repo_root().join("max-original/MAX.RES").is_file(), concat!("required test fixture is missing: ", stringify!(!repo_root().join("max-original/MAX.RES").is_file())));

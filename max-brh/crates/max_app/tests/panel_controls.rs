@@ -64,6 +64,10 @@ fn center(rect: max_render::buffer::PixelRect) -> (i32, i32) {
 
 /// `+`/`−` act on the release with a step of 10 (`game_manager.cpp:6645-6679`),
 /// the press itself changes nothing.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_zoom_pair_steps_by_ten_on_the_release() {
     let Some(mut app) = fixture_app() else {
@@ -108,6 +112,10 @@ fn the_zoom_pair_steps_by_ten_on_the_release() {
 
 /// The slider is a press control (`game_manager.cpp:6651-6672`): the leftmost
 /// clickable point (window x + 14) is the 1:1 end of the original 60-step scale.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_zoom_slider_reacts_to_the_press() {
     let Some(mut app) = fixture_app() else {

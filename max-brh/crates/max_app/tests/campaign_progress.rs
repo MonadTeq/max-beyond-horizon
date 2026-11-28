@@ -19,6 +19,9 @@
 //! 5. a `last_campaign` above the list is clamped when the list opens and written
 //!    back (`menu.cpp:1970-1982`), and a defeat never advances it.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -39,7 +42,7 @@ use max_core::victory::MissionCategory;
 use max_render::buffer::PixelRect;
 
 /// `max-original/SAVE1.CAM` — campaign 1 (`SC_C0001`).
-const SAVE1_CAMPAIGN: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 const OFF_FILE_TYPE: usize = 2;
 const OFF_MISSION_INDEX: usize = 34;
@@ -341,8 +344,15 @@ fn execute_start(
 // Gate 1–2: victory → persistent last_campaign, restart, byte round-trip
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn campaign_one_victory_advances_the_persistent_progression() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = campaign_data_dir("victory");
     let registry = load_registry(&dir);
     let mut app = app_in(&dir);
@@ -410,8 +420,15 @@ fn campaign_one_victory_advances_the_persistent_progression() {
 }
 
 /// A defeat never advances the progression (`menu.cpp:518`: `if (is_winner)`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn campaign_defeat_keeps_the_progression() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = campaign_data_dir("defeat");
     let registry = load_registry(&dir);
     let mut app = app_in(&dir);
@@ -437,8 +454,15 @@ fn campaign_defeat_keeps_the_progression() {
 // Gate 3–4: the campaign list unlocks exactly `last_campaign`; Campaign 1 → 2
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn campaign_menu_unlocks_only_the_missions_below_last_campaign() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = campaign_data_dir("menu");
     let registry = Arc::new(load_registry(&dir));
 
@@ -538,8 +562,15 @@ fn campaign_menu_unlocks_only_the_missions_below_last_campaign() {
 
 /// `last_campaign` above the mission list: the list clamps it, opens on the last
 /// mission and reports the clamp the driver writes back (`menu.cpp:1970-1982`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn campaign_menu_clamps_last_campaign_and_the_driver_writes_it_back() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = campaign_data_dir("clamp");
     let registry = Arc::new(load_registry(&dir));
 
@@ -599,8 +630,15 @@ fn campaign_menu_without_registry_keeps_the_progression() {
 
 /// The progression does not reach the simulation: `last_campaign`/`game_file_number`
 /// are not part of `snapshot_bytes`/CRC (they are user settings).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn campaign_settings_do_not_change_the_snapshot() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = campaign_data_dir("snapshot");
     let bytes = std::fs::read(dir.join("SAVE1.CAM")).expect("SAVE1.CAM");
 

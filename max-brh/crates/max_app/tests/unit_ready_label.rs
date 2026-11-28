@@ -20,6 +20,9 @@
 //!
 //! The test requires the game data (`max-original/`); a missing data set fails the test.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::overlays::{ready_label_color, unit_ready_label};
@@ -69,8 +72,15 @@ fn count_color(frame: &RgbaBuffer, color: (u8, u8, u8)) -> usize {
 
 /// A factory that produced a unit: the label is on the factory, its text names the
 /// produced unit, and it is drawn even with every panel button off.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn factory_with_a_produced_unit_shows_the_label() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let factory = app
@@ -139,8 +149,15 @@ fn factory_with_a_produced_unit_shows_the_label() {
 }
 
 /// A builder that finished a building: the same text, but over the building.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn finished_building_gets_the_label_from_its_builder() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let building = app
@@ -175,8 +192,15 @@ fn finished_building_gets_the_label_from_its_builder() {
 }
 
 /// Another team's ready unit gets no label (C++: `unit->team == GameManager_PlayerTeam`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn foreign_unit_has_no_label() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let factory = app
@@ -205,8 +229,15 @@ fn foreign_unit_has_no_label() {
 }
 
 /// `%s research completed` over a powered-on research center with a finished topic.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn finished_research_gets_the_label() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let center = app
@@ -238,8 +269,15 @@ fn finished_research_gets_the_label() {
 
 /// The label's palette slot blinks: the green channel is the 6 fps single-slot
 /// cycle `63 → 31 → 15 → 7` (`World::UpdateColorAnimations`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn label_color_blinks_with_the_palette_cycle() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let start = ready_label_color(&app);
@@ -270,8 +308,15 @@ fn label_color_blinks_with_the_palette_cycle() {
 
 /// The label is drawn for the factory that keeps a ready unit, not for the unit
 /// inside it (`UnitInfoGroup::IsRelevant` skips stored units).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn stored_unit_itself_has_no_label() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let factory = app

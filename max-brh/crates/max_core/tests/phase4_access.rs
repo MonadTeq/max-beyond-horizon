@@ -19,6 +19,9 @@
 //! `Access_GetModifiedSurfaceType`, `Access_GetSquaredDistance`),
 //! `unitinfo.cpp` (`IsBridgeElevated`), `SC_UNITS`.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use max_core::access::{
     ACCESS_MODIFIER_ENEMY_SAME_CLASS_BLOCKS, ACCESS_MODIFIER_IGNORE_SURFACE_CLASS,
     ACCESS_MODIFIER_IGNORE_VISIBILITY, ACCESS_MODIFIER_MOVES_UNDER_BRIDGE,
@@ -36,9 +39,9 @@ use max_core::universe::GameUniverse;
 use max_core::UnitId;
 
 /// `max-original/SAVE1.CAM`.
-const SAVE1: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 /// `max-original/SAVE2.CAM`.
-const SAVE2: &[u8] = include_bytes!("data/save2_v70.cam");
+const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 const SAME: u32 = ACCESS_MODIFIER_SAME_CLASS_BLOCKS;
 
@@ -719,8 +722,15 @@ fn costs_crc(state: &GameUniverse, unit_type: UnitType, flags: u32) -> u16 {
     crc::crc16(&bytes)
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn cost_field_of_reference_maps_is_pinned() {
+    if original_data::original_data_missing() {
+        return;
+    }
     for (source, tag, expected) in [
         (SAVE1, "SAVE1", SAVE1_COST_FIELD),
         (SAVE2, "SAVE2", SAVE2_COST_FIELD),

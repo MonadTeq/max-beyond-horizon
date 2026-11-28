@@ -14,6 +14,9 @@
 //! The tests need real assets (`MAX.RES`, `SNOW_1.WRL`) next to the repository —
 //! like `unit_menu.rs`; without them they skip.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::LocalSetup;
@@ -144,8 +147,15 @@ fn type_text(app: &mut App, text: &str) {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn deployment_assigns_the_instance_number_from_the_team_counter() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let first = spawn(&mut app, UnitType::Tank);
@@ -162,8 +172,15 @@ fn deployment_assigns_the_instance_number_from_the_team_counter() {
     assert_eq!(team_counter(&app, UnitType::Scout), 2);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn corner_portrait_click_renames_through_packet_43() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
     assert!(app.chrome_active(), "1:1 window chrome");
 
@@ -205,8 +222,15 @@ fn corner_portrait_click_renames_through_packet_43() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn escape_cancels_the_rename() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let id = spawn(&mut app, UnitType::Tank);
@@ -222,8 +246,15 @@ fn escape_cancels_the_rename() {
     assert_eq!(app.state_ref().unit(id).expect("tank").name, None);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn empty_name_clears_the_own_name() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let id = spawn(&mut app, UnitType::Tank);
@@ -255,8 +286,15 @@ fn empty_name_clears_the_own_name() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn foreign_unit_portrait_does_not_open_the_rename() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     // A GREEN (computer) unit: the C++ FLIC button is disabled for it.
@@ -275,8 +313,15 @@ fn foreign_unit_portrait_does_not_open_the_rename() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn build_message_names_the_counter_before_the_deployment() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     // A mobile builder with enough storage for a 1× order; the engineer's list is

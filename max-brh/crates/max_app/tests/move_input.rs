@@ -5,6 +5,9 @@
 //! The tests use real frames (`Assets`/`.WRL`), require the game data next to the
 //! repository — like `unit_sprites.rs` and `tests/app.rs`.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::hud::{self, build_move_order};
@@ -133,8 +136,15 @@ fn with_big_stack(body: impl FnOnce() + Send + 'static) {
         .unwrap_or_else(|payload| std::panic::resume_unwind(payload));
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn generator_and_mining_station_are_on_different_cells_without_sprite_overlap() {
+    if original_data::original_data_missing() {
+        return;
+    }
     with_big_stack(|| {
         let (app, _surveyor) = phased_app().expect(concat!(
             "test fixture is missing: ",
@@ -322,8 +332,15 @@ fn enter_confirms_the_landing_site_and_starts_the_game() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn start_units_are_drawn_after_landing() {
+    if original_data::original_data_missing() {
+        return;
+    }
     with_big_stack(|| {
         let (app, _surveyor) = phased_app().expect(concat!(
             "test fixture is missing: ",
@@ -354,8 +371,15 @@ fn start_units_are_drawn_after_landing() {
 /// (`GameManager_GetFirstRelevantUnit` → `Access_GetFirstMiningStation`), otherwise
 /// clicks computed from the base hit the cell down-left — a
 /// stationary mine stands there, RMB answers «Unit cannot move», and the turn moves nothing.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn base_is_centred_and_the_qa_click_lands_on_the_surveyor() {
+    if original_data::original_data_missing() {
+        return;
+    }
     with_big_stack(|| {
         let (app, surveyor) = phased_app().expect(concat!(
             "test fixture is missing: ",
@@ -401,8 +425,15 @@ fn base_is_centred_and_the_qa_click_lands_on_the_surveyor() {
 
 /// The move order reaches the simulation: after the ticks the unit stands in the target
 /// cell (packet 38 executes `process_order_move`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn move_order_moves_the_unit_on_following_ticks() {
+    if original_data::original_data_missing() {
+        return;
+    }
     with_big_stack(|| {
         let (mut app, surveyor) = phased_app().expect(concat!(
             "test fixture is missing: ",
@@ -435,8 +466,15 @@ fn move_order_moves_the_unit_on_following_ticks() {
     });
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn click_selects_own_unit_and_left_click_shows_path_preview() {
+    if original_data::original_data_missing() {
+        return;
+    }
     with_big_stack(|| {
         let (mut app, surveyor) = phased_app().expect(concat!(
             "test fixture is missing: ",
@@ -626,8 +664,15 @@ fn interactive_landing_keeps_the_generator_off_the_mining_station_cell() {
 /// the frame passes the route (visible intermediate positions), the unit ends up in
 /// the target cell, and **End Turn** (the real panel button) does not lose the order
 /// and does not roll back the position.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn left_click_then_end_turn_moves_the_unit_through_the_path_in_the_local_loop() {
+    if original_data::original_data_missing() {
+        return;
+    }
     with_big_stack(|| {
         let mut app = local_game_app().expect(concat!(
             "test fixture is missing: ",

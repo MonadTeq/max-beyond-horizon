@@ -28,6 +28,9 @@
 //!
 //! The test requires the game data (`max-original/`); a missing data set fails the test.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::{App, AppConfig};
@@ -78,8 +81,15 @@ fn changed_pixels(left: &RgbaBuffer, right: &RgbaBuffer) -> usize {
 /// frame `image_base + 1`, a powered-off one — on `image_base`, and `dt` does not change this.
 /// Only beacon/indicator pixels change — they are rotated by the palette cycle
 /// (§7.3): 4 phases of 166.7 ms (6 fps), a full cycle of 666.7 ms.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn mining_station_body_is_static_and_only_the_palette_cycles_with_dt() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let mine = app
@@ -189,8 +199,15 @@ fn mining_station_body_is_static_and_only_the_palette_cycles_with_dt() {
 /// factory — palette cycles `World::InitColorCycles` (`world.cpp:542`):
 /// frame `+1` uses slots 9–12 (9 fps), 13–16 (6), 17–20 (9), 21–24 (6),
 /// 25–30 (2) — exactly those ranges that `ColorCycles` rotates.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn factory_with_a_queue_holds_its_on_frame_and_blinks_only_via_the_palette() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let factory = app
@@ -287,8 +304,15 @@ fn factory_with_a_queue_holds_its_on_frame_and_blinks_only_via_the_palette() {
 
 /// `RADAR` — the only building with the `ANIMATED` flag; C++ advances its frames in
 /// `ProcessOrderSentry` (16 frames from `D_RADAR`, not 20 sprite frames).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn radar_sentry_animation_advances_with_real_dt() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let radar = app
@@ -332,8 +356,15 @@ fn radar_sentry_animation_advances_with_real_dt() {
 /// frames (and palette cycles), while the match state remains byte-for-byte the same.
 /// Both animated-looking cases are covered: a powered-on mine (static body, palette
 /// beacons) and a working factory (`image_base + 1`, palette blinking).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn animation_clock_does_not_change_the_snapshot() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let mine = app
@@ -387,8 +418,15 @@ fn animation_clock_does_not_change_the_snapshot() {
 /// base 16, 8 frames) in a dense base the DOS capture saw all eight
 /// at once (§7.1 — "8 particles"), for `POWGEN` (`D_SMLBLD`: base 2, 4 frames) —
 /// four "smoke puffs", actually N/E/S/W pipes.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn adjacent_buildings_get_connector_frames_and_isolated_ones_do_not() {
+    if original_data::original_data_missing() {
+        return;
+    }
     use max_app::render::{connector_frame_indices, connector_mask_for};
 
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));

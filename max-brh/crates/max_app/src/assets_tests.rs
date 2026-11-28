@@ -1,3 +1,6 @@
+#[path = "../tests/support/original_data.rs"]
+mod original_data;
+
 use super::*;
 use max_core::enums::{unit_flags, Planet, UnitType, UNIT_END};
 
@@ -79,8 +82,15 @@ fn system_palette_world_slots_use_the_same_index() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn alien_derelict_sprites_are_loaded() {
+    if original_data::original_data_missing() {
+        return;
+    }
     use max_core::enums::UnitType;
 
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
@@ -130,8 +140,15 @@ fn alien_derelict_sprites_are_loaded() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn planet_pictures_cover_all_four_groups() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let max_res = root.join("max-original/MAX.RES");
     let color_pal = root.join("max-original/COLOR.PAL");
@@ -226,8 +243,15 @@ fn unit_sprite_table_mirrors_sc_units() {
 
 /// All 92 types with data load: body, 8 angles, shadow (if in
 /// `SC_UNITS`), and `MASTER` — the only marker.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn every_unit_type_loads_its_body_and_shadow() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = real_assets().expect(concat!("test fixture is missing: ", stringify!(real_assets())));
 
     let mut loaded = 0usize;
@@ -314,8 +338,15 @@ fn every_unit_type_loads_its_body_and_shadow() {
 /// A turret exists exactly for the types with `TURRET_SPRITE`/`SPINNING_TURRET` in
 /// `SC_UNITS` (11 types), the `D_*` frames cover all 8 angles, and the offset
 /// matches `angle_offsets`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn turret_frames_cover_every_flagged_type() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = real_assets().expect(concat!("test fixture is missing: ", stringify!(real_assets())));
 
     let mut flagged = Vec::new();
@@ -719,8 +750,15 @@ fn missing_color_pal_falls_back_next_to_max_res() {
 ///
 /// Requires the game data next to the repository (like
 /// `assets_integration_smoke` in `tests/app.rs`); a missing data set fails the test.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn assets_load_from_fallback_when_configured_patches_res_is_missing() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let max_res = repo_path("max-original/MAX.RES");
     let color_pal = repo_path("max-original/COLOR.PAL");
 

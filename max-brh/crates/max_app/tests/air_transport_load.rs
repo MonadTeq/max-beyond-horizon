@@ -15,6 +15,9 @@
 //! Oracle: `max-cpp-port` (`game_manager.cpp`, `airpath.cpp`, `units_manager.cpp`,
 //! `unitinfo.cpp`).
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::LocalSetup;
@@ -147,8 +150,15 @@ fn open_menu(app: &mut App, id: UnitId) {
 
 /// `CURSOR_LOAD` on an air transport: the transport flies to the passenger and takes it
 /// aboard (`airpath.cpp:430-443` + `units_manager.cpp:3092`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn air_transport_load_click_takes_the_passenger_aboard() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let transport = spawn(&mut app, UnitType::AirTransport);

@@ -1,3 +1,6 @@
+#[path = "../tests/support/original_data.rs"]
+mod original_data;
+
 use super::*;
 
 #[test]
@@ -157,8 +160,15 @@ fn speed_changes_by_nine_like_the_keypad_controls() {
     assert_eq!(fast.steps(), 1);
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn draw_paints_background_and_text_only_inside_the_region() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let menu =
         crate::menu::MenuAssets::load(&max_assets::ResArchive::open(repo_max_res()).unwrap());
 

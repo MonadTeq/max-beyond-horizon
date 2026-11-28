@@ -1,3 +1,6 @@
+#[path = "../tests/support/original_data.rs"]
+mod original_data;
+
 use super::*;
 use max_assets::ResArchive;
 use std::sync::Mutex;
@@ -187,8 +190,15 @@ fn default_backend_without_sound_feature_is_silent() {
 }
 
 /// Real `MAX.RES` + game directory: references and file case agree.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn real_game_data_resolves_menu_click_and_unit_sounds() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original");
     let max_res = dir.join("MAX.RES");
 

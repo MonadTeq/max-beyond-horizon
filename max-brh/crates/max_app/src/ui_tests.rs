@@ -1,3 +1,6 @@
+#[path = "../tests/support/original_data.rs"]
+mod original_data;
+
 use super::*;
 
 use std::cell::RefCell;
@@ -216,8 +219,15 @@ fn planet_grid_is_eight_by_three_and_inside_the_form() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn create_form_paints_planet_pictures_from_max_res() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let max_res = root.join("max-original/MAX.RES");
     let color_pal = root.join("max-original/COLOR.PAL");
@@ -450,8 +460,15 @@ fn list_games_failure_stays_in_the_menu() {
 
 /// Item E: in a 640×480 frame the menu is drawn from `MAX.RES` resources, not
 /// procedurally.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn native_frame_menus_are_drawn_from_max_res() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let max_res = root.join("max-original/MAX.RES");
     let color_pal = root.join("max-original/COLOR.PAL");

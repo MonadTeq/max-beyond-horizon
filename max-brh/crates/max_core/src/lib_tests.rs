@@ -1,3 +1,6 @@
+#[path = "../tests/support/original_data.rs"]
+mod original_data;
+
 use crate::enums::{UnitOrder, UnitOrderState, UnitType};
 use crate::geo::{Direction, Point, DIRECTION_OFFSETS, MAP_TILES};
 use crate::rng::Randomizer;
@@ -28,8 +31,15 @@ fn p1_rng_is_deterministic() {
     }
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn p3_types_are_visible_from_crate_root() {
+    if original_data::original_data_missing() {
+        return;
+    }
     // Attribute table, domain commands and the save layer are available from the root.
     assert_eq!(crate::BASE_UNIT_VALUES.len(), crate::UNIT_COUNT);
     assert_eq!(crate::UNIT_COUNT, 93);
@@ -48,4 +58,4 @@ fn p3_types_are_visible_from_crate_root() {
     );
 }
 
-const SAVE_BYTES: &[u8] = include_bytes!("../tests/data/save1_v70.cam");
+const SAVE_BYTES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));

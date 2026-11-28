@@ -14,6 +14,9 @@
 //!    PNGs and the `CORNER_FLIC` portrait stays on frame 0 (`qa/runner.rs:2396`),
 //!    so a `shot` does not depend on the number of frames drawn before it.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::hud;
@@ -161,8 +164,15 @@ fn parser_reports_the_line_of_a_typo() {
 // 2. The sp-full.qa script passes entirely
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn sp_full_script_passes_through_the_real_input_path() {
+    if original_data::original_data_missing() {
+        return;
+    }
     assert!(has_game_data(), concat!("required test fixture is missing: ", stringify!(!has_game_data())));
 
     let dir = temp_dir("sp_full");
@@ -214,8 +224,15 @@ fn sp_full_script_passes_through_the_real_input_path() {
 
 /// The full `CargoMenu` (P7) passes the real input path: the full purchase
 /// list, the cargo slider, the upgrade mode, filters, an upgrade, `Done`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn cargo_full_script_passes_through_the_real_input_path() {
+    if original_data::original_data_missing() {
+        return;
+    }
     assert!(has_game_data(), concat!("required test fixture is missing: ", stringify!(!has_game_data())));
 
     let dir = temp_dir("cargo_full");
@@ -251,8 +268,15 @@ fn cargo_full_script_passes_through_the_real_input_path() {
 /// The player's end-to-end mouse path (TC-0601/0603/0604): the camera on the base,
 /// selecting an own unit with a click, an RMB order with a preview, `End Turn`
 /// and the actual movement of the unit to a new cell.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn move_input_script_passes_through_the_real_input_path() {
+    if original_data::original_data_missing() {
+        return;
+    }
     assert!(has_game_data(), concat!("required test fixture is missing: ", stringify!(!has_game_data())));
 
     let dir = temp_dir("move_input");
@@ -309,8 +333,15 @@ fn move_input_script_passes_through_the_real_input_path() {
 /// * two independent runs of the same script produce **byte-identical** PNGs;
 /// * the `CORNER_FLIC` portrait stays on frame 0 after 60 game frames — the shot
 ///   does not depend on how many frames were drawn before it.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn dt_zero_frames_are_byte_identical_across_runs() {
+    if original_data::original_data_missing() {
+        return;
+    }
     assert!(has_game_data(), concat!("required test fixture is missing: ", stringify!(!has_game_data())));
 
     // Menu → match with a selected Surveyor (its `SURVEYOR.FLC` portrait is the
@@ -384,8 +415,15 @@ shot after-60
 
 /// P7: ResearchMenu + four Help screens (`research-help.qa`) — opening/// with the `?`/`Help` buttons, scrolling, `Done`; the center allocation changes
 /// the allocation and the topic speed on the tick.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn research_help_script_passes_through_the_real_input_path() {
+    if original_data::original_data_missing() {
+        return;
+    }
     assert!(has_game_data(), concat!("required test fixture is missing: ", stringify!(!has_game_data())));
 
     let dir = temp_dir("research_help");
@@ -430,8 +468,15 @@ fn research_help_script_passes_through_the_real_input_path() {
 // ---------------------------------------------------------------------------
 // 3. A failed assert is a run failure (in the CLI → exit 1)
 // ---------------------------------------------------------------------------
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn failing_assert_fails_the_run_and_names_the_line() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("assert_fail");
     let mut runner = runner(&dir);
 
@@ -460,8 +505,15 @@ fn failing_assert_fails_the_run_and_names_the_line() {
     std::fs::remove_dir_all(dir).ok();
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn unknown_command_is_a_script_error_not_a_panic() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("bad_command");
     let script = dir.join("bogus.qa");
     std::fs::write(&script, "bogus\n").expect("скрипт записан");
@@ -484,8 +536,15 @@ fn unknown_command_is_a_script_error_not_a_panic() {
 // 4. load V70 → local match
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn v70_save_is_loaded_by_the_script_command() {
+    if original_data::original_data_missing() {
+        return;
+    }
     assert!(repo_root().join("max-original/SAVE1.CAM").is_file(), concat!("required test fixture is missing: ", stringify!(!repo_root().join("max-original/SAVE1.CAM").is_file())));
 
     let dir = temp_dir("load_v70");
@@ -508,8 +567,15 @@ fn v70_save_is_loaded_by_the_script_command() {
 // 5. PNG and golden comparison
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn golden_pngs_roundtrip_and_compare_without_drift() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("golden_png");
     let mut runner = runner(&dir);
 
@@ -739,8 +805,15 @@ fn visible_neighbor(app: &App, grid: Point) -> Option<(i32, i32)> {
     None
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn recorded_manual_session_round_trips_through_qa_run() {
+    if original_data::original_data_missing() {
+        return;
+    }
     assert!(has_game_data(), concat!("required test fixture is missing: ", stringify!(!has_game_data())));
 
     let dir = temp_dir("record_roundtrip");
@@ -890,8 +963,15 @@ fn recorded_manual_session_round_trips_through_qa_run() {
 // 7. P4: soak/edge scenarios and the `mem` command
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn mem_command_writes_rss_to_the_log() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = temp_dir("mem");
     let mut runner = runner(&dir);
 
@@ -940,8 +1020,15 @@ fn soak_script_is_100_turns_with_periodic_checks() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn edge_cases_script_passes_click_spam_and_unicode() {
+    if original_data::original_data_missing() {
+        return;
+    }
     assert!(has_game_data(), concat!("required test fixture is missing: ", stringify!(!has_game_data())));
 
     let dir = temp_dir("edge_cases");

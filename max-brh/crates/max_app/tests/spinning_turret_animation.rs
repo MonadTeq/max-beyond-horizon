@@ -21,6 +21,9 @@
 //!
 //! The test requires the game data (`max-original/`); a missing data set fails the test.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::render::{draw_unit_sprites_with_animation, FrameAnimation};
@@ -116,8 +119,15 @@ fn render_unit(app: &App, id: max_core::unit::UnitId, animation: FrameAnimation)
 /// Every turn step of the `turret_image_count` cycle is a distinct picture, the
 /// frame after the last one is the first again — exactly C++'s
 /// `turret_image_index + 1 > image_index_max → turret_image_base`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn awac_radar_turns_through_thirty_frames_and_wraps() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let awac = app
@@ -250,8 +260,15 @@ fn awac_radar_turns_through_thirty_frames_and_wraps() {
 }
 
 /// `SCANNER` — the mobile scanner's radar: `D_SCANNER` declares 16 turret frames.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn mobile_scanner_radar_turns_through_sixteen_frames() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let scanner = app
@@ -299,8 +316,15 @@ fn mobile_scanner_radar_turns_through_sixteen_frames() {
 /// The animation clock: one `UnitsManager_ProcessOrder` tick advances the drawn
 /// frame, `ORDER_DISABLE` and `effects = false` stop it, `dt = 0` resets it, and
 /// the simulation (`turret_image_index`/snapshot bytes) is untouched.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn turret_clock_is_frame_only_and_follows_the_order_tick() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     let awac = app

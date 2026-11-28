@@ -9,6 +9,9 @@
 //!
 //! The test requires the game data (`max-original/`); a missing data set fails the test.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::{App, AppConfig};
@@ -59,8 +62,15 @@ fn changed_pixels(
 /// The "before the order" frame vs the "after the order" frame: the site must appear on
 /// the map (and not only in the state), and after completion — disappear together with
 /// the tape/cones, leaving the slab and the finished building.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn construction_site_is_drawn_on_the_map_until_the_building_is_ready() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     app.universe_mut().teams_mut()[0].team_type = TeamKind::Player;

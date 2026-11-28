@@ -255,6 +255,10 @@ fn body_mask(app: &App, id: UnitId, anchor: (i32, i32)) -> RgbaBuffer {
 /// The hull is a `SEATRANS` — a sea type without a turret — so every opaque body
 /// pixel of the frame equals the body sprite drawn at the rock offset (the
 /// shadow is drawn **under** the body, `SpriteRenderer::draw_unit_scaled`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_ship_sprite_is_drawn_at_the_rock_offset() {
     if !game_data_present() {

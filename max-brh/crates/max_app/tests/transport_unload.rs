@@ -22,6 +22,9 @@
 //! Oracle: `max-cpp-port` (`units_manager.cpp`, `repairshopmenu.cpp`,
 //! `game_manager.cpp`).
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::LocalSetup;
@@ -193,8 +196,15 @@ fn press_activate(app: &mut App, carrier: UnitId) {
 /// The CLNTRANS (personnel carrier) end-to-end: `activate` selects the stored
 /// infantryman, the click on the pointed cell drops it there, and the frame shows
 /// the released unit on that cell.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn personnel_carrier_activate_drops_the_unit_on_the_clicked_cell() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let (carrier_grid, drop) = free_land_pair(&app);
@@ -299,8 +309,15 @@ fn personnel_carrier_activate_drops_the_unit_on_the_clicked_cell() {
 
 /// The SEATRANS end-to-end: the tank leaves the hold onto the pointed shore cell
 /// while the carrier stays in the water; a water cell is refused (no order).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn sea_transport_activate_sets_the_unit_down_on_the_shore() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let (water, shore) = free_land_pair(&app);

@@ -27,6 +27,9 @@
 //!    and the nearest `×S` upscale in the HD modes, while an HD asset replaces
 //!    it as soon as it exists.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_assets::image::{BigImage, SimpleImage};
@@ -527,8 +530,15 @@ fn palette_image(source: &ChromeSource, image: &SimpleImage) -> (RgbaBuffer, u32
     (buffer, painted)
 }
 
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_palette_fallback_of_the_frame_is_the_exact_1to1_picture() {
+    if original_data::max_res_missing() {
+        return;
+    }
     let source = original_chrome();
     let reference = palette_frame(&source);
 
@@ -547,8 +557,15 @@ fn the_palette_fallback_of_the_frame_is_the_exact_1to1_picture() {
     );
 }
 
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_palette_fallback_at_hd_is_the_nearest_s_upscale() {
+    if original_data::max_res_missing() {
+        return;
+    }
     let source = original_chrome();
     let reference = palette_frame(&source);
 
@@ -570,8 +587,15 @@ fn the_palette_fallback_at_hd_is_the_nearest_s_upscale() {
     }
 }
 
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_hd_frame_wins_over_the_palette_fallback_at_hd() {
+    if original_data::max_res_missing() {
+        return;
+    }
     let cache = cache_with(&[(&chrome_image_tag("FRAMEPIC", 2), "terrain_tile_ETC1S.ktx2")]);
     let chrome = HdChrome::load(&cache, RenderScale::Hd2);
     let source = original_chrome();
@@ -607,8 +631,15 @@ fn the_hd_frame_wins_over_the_palette_fallback_at_hd() {
     assert_eq!(fallback, upscale_nearest(&reference, width, height));
 }
 
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_palette_panel_fallback_uses_the_window_palette_and_skips_transparency() {
+    if original_data::max_res_missing() {
+        return;
+    }
     let source = original_chrome();
     let panel = source.panel(ChromePanel::Top).expect("PANELTOP");
     let (picture, painted_1to1) = palette_image(&source, panel);
@@ -630,8 +661,15 @@ fn the_palette_panel_fallback_uses_the_window_palette_and_skips_transparency() {
     );
 }
 
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_palette_button_fallback_and_its_hd_substitution() {
+    if original_data::max_res_missing() {
+        return;
+    }
     let source = original_chrome();
     let button = source.image("FIND_OFF").expect("FIND_OFF");
     let (picture, expected_painted) = palette_image(&source, button);

@@ -17,6 +17,9 @@
 //! the catalog and writes saves/preferences **inside** it — also when the process
 //! was started from a foreign working directory.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::settings::Settings;
@@ -109,8 +112,15 @@ fn staging(tag: &str) -> Staging {
 
 /// G2: a launch from the staging catalog reads the data by the `data` marker,
 /// reads `settings.jsonc` from the catalog and writes the player files inside it.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn staging_catalog_reads_data_and_writes_player_files_inside() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let staging = staging("smoke");
     let cwd = staging.root.clone();
     std::fs::write(
@@ -224,8 +234,15 @@ fn staging_catalog_reads_data_and_writes_player_files_inside() {
 
 /// G2 portability: launching the installed catalog **from another working
 /// directory** must not pick the foreign data or the foreign `settings.jsonc`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn installed_launch_ignores_a_foreign_working_directory() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let staging = staging("foreign");
     std::fs::write(
         staging.root.join("settings.jsonc"),

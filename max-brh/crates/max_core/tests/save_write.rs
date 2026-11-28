@@ -6,6 +6,9 @@
 //! discrepancy is printed with the field it refers to (see
 //! `first_difference`), so the test also works as diagnostics.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::collections::BTreeMap;
 
 use max_core::enums::{GameStateType, UnitType};
@@ -16,9 +19,9 @@ use max_core::unit::UnitId;
 use max_core::universe::GameUniverse;
 
 /// `max-original/SAVE1.CAM` — the training campaign "Islands in the Sun".
-const SAVE1: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 /// `max-original/SAVE2.CAM` — the "Heart of the Matter" campaign.
-const SAVE2: &[u8] = include_bytes!("data/save2_v70.cam");
+const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 /// The first difference between two buffers with context.
 fn first_difference(actual: &[u8], expected: &[u8]) -> String {
@@ -66,8 +69,15 @@ fn round_trip(source: &[u8], tag: &str) -> Vec<u8> {
     written
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn save1_load_to_save_is_byte_identical() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let written = round_trip(SAVE1, "SAVE1.CAM");
     assert_eq!(
         written,
@@ -77,8 +87,15 @@ fn save1_load_to_save_is_byte_identical() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn save2_load_to_save_is_byte_identical() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let written = round_trip(SAVE2, "SAVE2.CAM");
     assert_eq!(
         written,
@@ -89,8 +106,15 @@ fn save2_load_to_save_is_byte_identical() {
 }
 
 /// Key fields survive the `SaveFile -> GameUniverse -> SaveFile` cycle.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn round_trip_preserves_key_fields() {
+    if original_data::original_data_missing() {
+        return;
+    }
     for (source, tag) in [(SAVE1, "SAVE1"), (SAVE2, "SAVE2")] {
         let original = SaveFile::parse(source).expect("parses");
         let state = GameUniverse::from_save(&original);
@@ -444,8 +468,15 @@ fn save_of_a_fresh_game_parses_and_reloads() {
 
 /// `map_hash` and `unit_hash` of the live `GameUniverse` correspond to the save: after
 /// loading the reference, the state has exactly the same cells and buckets.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn hashes_of_loaded_state_match_the_file() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let original = SaveFile::parse(SAVE1).expect("parses");
     let state = GameUniverse::from_save(&original);
     let rebuilt = state.snapshot().to_save();
@@ -457,8 +488,15 @@ fn hashes_of_loaded_state_match_the_file() {
     assert_eq!(rebuilt.unit_hash.size(), original.unit_hash.size());
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn all_units_are_reachable_through_lists_and_hash() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let state = GameUniverse::from_save(&SaveFile::parse(SAVE1).expect("parses"));
     let save = state.snapshot().to_save();
 

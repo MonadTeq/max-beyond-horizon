@@ -11,6 +11,9 @@
 //! slot list, the slot button, the selection of the stored unit and the map
 //! click that gives the container `ORDER_ACTIVATE`.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::LocalSetup;
@@ -209,8 +212,15 @@ fn open_slot_list(app: &mut App, container: UnitId) {
 /// The defect itself: with two stored units the second slot releases exactly
 /// the unit that was loaded **first** (the list head is the most recent one),
 /// not "the first one" blindly.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_slot_button_releases_the_chosen_stored_unit() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let (carrier_grid, drop) = free_land_pair(&app);
@@ -313,8 +323,15 @@ fn the_slot_button_releases_the_chosen_stored_unit() {
 
 /// The screen is modal: a click on the map does not give an order, `Done`/`Esc`
 /// closes it and keeps the container selected (`GameManager_EnableMainMenu`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_slot_list_is_modal_and_done_keeps_the_selection() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let (carrier_grid, _drop) = free_land_pair(&app);
@@ -356,8 +373,15 @@ fn the_slot_list_is_modal_and_done_keeps_the_selection() {
 
 /// `BARRACKS`/`DEPOT`/`HANGAR`/`DOCK` use the same slot list
 /// (`UnitsManager_Popup_InitRepairShops`), and a `HANGAR` has four slots.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn hangar_lists_its_stored_aircraft_in_four_slots() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     // A 2×2 building needs a free area.
@@ -408,8 +432,15 @@ fn hangar_lists_its_stored_aircraft_in_four_slots() {
 /// area with the armory portrait `A_*` (`Unit::GetArmoryPortrait`). The port draws
 /// big images with their own palette (`DEPOTFRM`/`HANGRFRM` do the same), so the
 /// pixels below the name text must be exactly the decoded `A_*` picture.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn slots_draw_the_armory_portrait_of_the_stored_unit() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let (carrier_grid, _drop) = free_land_pair(&app);

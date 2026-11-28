@@ -23,6 +23,9 @@
 //! cell is a click on the builder. The tests below lock both points on
 //! frames with `dt > 0`.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::{LocalPhase, LocalSetup};
@@ -372,8 +375,15 @@ fn run_build_cycle() {
 /// `stop` (`UnitsManager_Popup_OnClick_BuildStop`
 /// → `ORDER_BUILD`/`BUILD_CANCEL` → `UnitInfo::CancelBuilding`). The port does not
 /// cancel construction on an attempted move and does not waste the order.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn left_click_while_building_is_no_go_and_keeps_the_site() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
 
     app.start_local_game(&setup_vs_one_ai())
@@ -495,8 +505,15 @@ fn left_click_while_building_is_no_go_and_keeps_the_site() {
     );
 }
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn interactive_build_cycle_with_real_dt_marks_and_reveals_on_left_click() {
+    if original_data::original_data_missing() {
+        return;
+    }
     run_build_cycle();
 }
 

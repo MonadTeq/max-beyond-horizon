@@ -1,3 +1,6 @@
+#[path = "../tests/support/original_data.rs"]
+mod original_data;
+
 use super::*;
 
 #[test]
@@ -125,8 +128,15 @@ fn big_image_tolerates_short_stream() {
 /// `SNOW_PIC` — decoder regression: its RLE contains a literal that
 /// runs past the record (a service chunk). If **all** rows are cut off there,
 /// the planet picture stays almost black (visible in the 8×3 grid).
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn snow_pic_decodes_all_rows() {
+    if original_data::max_res_missing() {
+        return;
+    }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let path = root.join("max-original/MAX.RES");
 

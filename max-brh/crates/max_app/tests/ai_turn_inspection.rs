@@ -10,6 +10,9 @@
 //! The port blocked every map click while `LocalGame::input_blocked()` was true,
 //! including these read-only actions.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::hud;
@@ -123,8 +126,15 @@ fn find_unit(app: &App, team: TeamId, unit_type: UnitType) -> Option<UnitId> {
 /// The whole information surface stays available during the AI turn: selecting
 /// own units and buildings, opening `UnitStats_Menu` with the right button and
 /// inspecting a spotted enemy — while no order is issued.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn the_player_can_inspect_units_and_buildings_during_the_ai_turn() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = ai_turn_app().expect(concat!("test fixture is missing: ", stringify!(ai_turn_app())));
     let team = app.player_team();
 
@@ -202,8 +212,15 @@ fn the_player_can_inspect_units_and_buildings_during_the_ai_turn() {
 /// A spotted enemy unit is selected and inspected during the AI turn
 /// (`GameManager_UnitSelectOther`, `game_manager.cpp:6295-6298`), and no order is
 /// given to it (a selected enemy is an inspection target, not an order source).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn a_spotted_enemy_is_inspected_during_the_ai_turn() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = ai_turn_app().expect(concat!("test fixture is missing: ", stringify!(ai_turn_app())));
 
     // Make the whole map visible (`AiPlayer::all_visible`) and place an enemy tank

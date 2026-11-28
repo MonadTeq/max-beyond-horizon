@@ -1,3 +1,6 @@
+#[path = "../tests/support/original_data.rs"]
+mod original_data;
+
 use super::*;
 use max_core::map::{ResourceMap, ResourceMapEntry, SurfaceMap};
 
@@ -100,8 +103,15 @@ fn different_surfaces_give_different_tiles() {
     assert_eq!(air.get(0, 0), Some(style.air));
 }
 
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn resource_markers_are_drawn_from_max_res() {
+    if original_data::max_res_missing() {
+        return;
+    }
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
 
@@ -150,8 +160,15 @@ fn resource_markers_are_drawn_from_max_res() {
 /// `Survey_RenderMarker` (`survey.cpp:32-82`) — the surveyed-but-empty cell:
 /// `min(CargoMap & CARGO_MASK, 16) == 0` still gets `RAWMSK0` (the "already
 /// explored" circle) at `zoom > 16`, and nothing at `zoom <= 16`.
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn a_surveyed_empty_cell_gets_the_circle_marker() {
+    if original_data::max_res_missing() {
+        return;
+    }
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
 

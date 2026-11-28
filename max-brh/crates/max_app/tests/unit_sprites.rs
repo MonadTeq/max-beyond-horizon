@@ -9,6 +9,9 @@
 //! The test requires the game data (`max-original/`); a missing data set fails the test. Like
 //! `assets_integration_smoke` in `tests/app.rs`.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::assets::{UNIT_SPRITES, UNIT_TYPES_WITHOUT_SPRITE_DATA};
@@ -83,8 +86,15 @@ fn has_turret(unit_type: UnitType) -> bool {
 
 /// For each of the 93 types (except `MASTER`) the render frame is non-empty, and the
 /// turret is drawn exactly where `SC_UNITS` declares it.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn every_unit_type_draws_a_non_empty_frame_and_turret_where_flagged() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
 
     let mut drawn = 0usize;
@@ -182,8 +192,15 @@ fn every_unit_type_draws_a_non_empty_frame_and_turret_where_flagged() {
 /// `DrawSpriteTurretFrame(turret_angle + firing_image_base)`, for
 /// `ANTIAIR`/`SP_FLAK`/`FASTBOAT` — a `±8` toggle on each `ProgressFire`
 /// (`:4824-4833`); infantry — `104 + angle`, then `+8` per tick.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn firing_frames_come_from_the_d_star_firing_block() {
+    if original_data::original_data_missing() {
+        return;
+    }
     use max_app::render::{
         firing_body_frame_index, firing_frame_active, firing_turret_frame_index,
     };
@@ -301,8 +318,15 @@ fn firing_frames_come_from_the_d_star_firing_block() {
 
 /// A full map frame with units of all 93 types: 92 sprites and 1 marker
 /// (`MASTER`), without panics on any type.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn map_render_loop_covers_all_93_unit_types() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let max_res = repo_path("max-original/MAX.RES");
     let color_pal = repo_path("max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
@@ -366,8 +390,15 @@ fn map_render_loop_covers_all_93_unit_types() {
 /// set `image_base = 8`) must be drawn from the **second** 8-frame block of the
 /// same 16-frame sprite. The renderer used to add another 8 and addressed frames
 /// 16..23, so the surfaced unit disappeared from the frame.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn surfaced_submarine_uses_the_second_sprite_block() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
 
     for unit_type in [UnitType::Submarine, UnitType::ArmouredPersonnelCarrier] {
@@ -395,8 +426,15 @@ fn surfaced_submarine_uses_the_second_sprite_block() {
 /// all 93 types (turrets, navy, aviation, engineers — including those that were not
 /// in the old table of 43): `panels::draw_portrait` calls the same
 /// `draw_unit_sprites`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn hud_portrait_draws_every_unit_type() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
 
     for index in 0..UNIT_END as usize {
@@ -425,8 +463,15 @@ fn hud_portrait_draws_every_unit_type() {
 /// The body frame is chosen by the passed angle (`image_base + angle`): an explicit
 /// angle gives exactly the same frame as `unit.angle`, and different angles — different
 /// frames. This is the contract `App::visual_angle` → `draw_unit_sprites_with_angle`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn explicit_body_angle_selects_the_corresponding_sprite_frame() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
 
     // Scout — without a turret: only the body frame is compared.
@@ -489,8 +534,15 @@ fn explicit_body_angle_selects_the_corresponding_sprite_frame() {
 /// loaded types with the real resource decoder. `MASTER` is skipped —
 /// it has no body sprite in the archives (`D_MOBILE` is read separately and
 /// fixed in `frames.rs`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn frame_info_table_matches_game_data() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
 
     for index in 0..UNIT_END {

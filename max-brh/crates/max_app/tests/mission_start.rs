@@ -19,6 +19,9 @@
 //! (`save_game_type`/`mission_index` are the only fields the start flow reads from
 //! the header); the terrain is irrelevant here.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -30,7 +33,7 @@ use max_core::team::TeamId;
 use max_core::victory::MissionCategory;
 
 /// `max-original/SAVE1.CAM` — campaign 1, the registry's `SC_C0001`.
-const SAVE1_CAMPAIGN: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 /// `max-original/SAVE18.SCE` — scenario 18, the registry's `SC_S0018`.
 const SAVE18_SCENARIO: &[u8] = include_bytes!("../../max_core/tests/data/save18_v70.sce");
 
@@ -131,8 +134,15 @@ const MISSIONS: [(MissionCategory, usize, &str, u16); 4] = [
 /// Every file-backed mission category starts through the registry, comes up
 /// turn-active, and its `snapshot_bytes` equals a direct `start_local_game_from_save`
 /// of the same bytes — the stage-1 equivalence gate.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn registry_start_equals_a_direct_save_load_for_all_mission_categories() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = mission_data_dir("gate");
     let registry = load_registry(&dir);
     let setup = mission_setup();
@@ -246,8 +256,15 @@ fn registry_start_equals_a_direct_save_load_for_all_mission_categories() {
 /// GREEN has a research centre and an eco sphere. The generic survival rule would
 /// return `Generic` here, so the value proves `mission_win_loss` selected the
 /// campaign branch instead of `Default`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn campaign_mission_runs_its_own_win_loss_rule() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = mission_data_dir("winloss");
     let registry = load_registry(&dir);
     let mut app = app();
@@ -288,8 +305,15 @@ fn campaign_mission_runs_its_own_win_loss_rule() {
 /// The 1-based `mission_index` of the save header reaches `GameState` unchanged —
 /// the registry index is only the lookup key (`saveload.cpp:772`, guardrail
 /// "mission_index is not overwritten with 0").
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn mission_index_is_taken_from_the_save_header() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = mission_data_dir("header_index");
     // A header index that the registry index (0 → 1) does not predict.
     std::fs::write(
@@ -325,8 +349,15 @@ fn mission_index_is_taken_from_the_save_header() {
 
 /// A wrong index, a category without a mission file, and a missing mission file are
 /// reported instead of silently starting something else.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn mission_start_reports_invalid_selections() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = mission_data_dir("errors");
     let registry = load_registry(&dir);
     let setup = mission_setup();

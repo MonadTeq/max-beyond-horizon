@@ -25,6 +25,9 @@
 //!    the oracle `.WRL` tile id, and the tile palette is the oracle palette.
 //!    The test skips itself when the game data is absent.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -38,7 +41,7 @@ use max_core::victory::MissionCategory;
 use max_render::terrain::palette_from_wrl;
 
 /// `max-original/SAVE1.CAM` — campaign 1, "Islands in the Sun" (a copy).
-const SAVE1: &[u8] = include_bytes!("data/save1_v70.cam");
+const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 /// V70 layout (`save.md`, `phase4_save.rs`):
 /// `header (176) + IniOptions (12 × i32 = 48)`, then the raw surface map
@@ -106,8 +109,15 @@ fn assert_state_map_is_the_oracle_save(app: &App, context: &str) {
 // 1. Headless V70 load: map bytes + header planet
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn v70_load_installs_the_map_and_planet_of_the_header() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let mut app = App::new(AppConfig::default());
     app.load_save_bytes(SAVE1).expect("SAVE1.CAM loads");
 
@@ -130,8 +140,15 @@ fn v70_load_installs_the_map_and_planet_of_the_header() {
 // 2. Mission start flow (registry → SAVE1.CAM → local match)
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn mission_start_installs_the_planet_of_the_v70_header() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let dir = mission_data_dir("campaign1");
     let registry = MissionRegistry::open(patches_res(), &dir).expect("PATCHES.RES parses");
 
@@ -171,8 +188,15 @@ fn mission_start_installs_the_planet_of_the_v70_header() {
 // 3. Real game data: terrain == the oracle planet map (GREEN_5.WRL)
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
 #[test]
 fn mission_one_terrain_matches_the_interplay_planet_map() {
+    if original_data::original_data_missing() {
+        return;
+    }
     let data_dir = repo_path("max-original");
     let oracle_path = data_dir.join(ORACLE_WRL);
 
