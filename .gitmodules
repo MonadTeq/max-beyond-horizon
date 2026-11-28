@@ -4,3 +4,6 @@
 [submodule "max-brh-vendor/SDL"]
 	path = max-brh-vendor/SDL
 	url = https://github.com/MonadTeq/mtq-sdl.git
+[submodule "max-brh-wiki"]
+	path = max-brh-wiki
+	url = https://github.com/MonadTeq/max-beyond-horizon.wiki.git
