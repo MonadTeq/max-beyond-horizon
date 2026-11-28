@@ -64,7 +64,11 @@ impl Default for FxaaParams {
 /// Source and destination rectangles of the swapchain blit, in pixels.
 ///
 /// Each tuple is `(x, y, width, height)`. Both are always inside their texture:
-/// the destination inside the swapchain, the source inside the render frame.
+/// the destination inside the swapchain, the source inside the render frame. On
+/// an integer window both regions have the same size; on a standard fractional
+/// target (`800×600` from `640×480`) the source is the whole render frame and
+/// the destination is the scaled content rectangle, and the sampler of the
+/// presentation mode does the scaling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BlitRegions {
     /// Region of the render frame to read.
@@ -77,18 +81,35 @@ pub struct BlitRegions {
 ///
 /// `content` is [`crate::presentation::ScreenGeometry::content_rect`]: the
 /// render frame in output pixels, centred, letterboxed and possibly negative
-/// (cropped) when the window is smaller than the frame. The result is the
-/// largest whole-pixel overlap of the two, with the source offset adjusted by
-/// the cropped part; `None` when nothing of the frame is visible.
+/// (cropped) when the window is smaller than the frame. `source` is the size of
+/// the render-frame texture: at the standard window targets the content is a
+/// **fractional** scale of the frame (`800×600` from `640×480`, `1440×1080` from
+/// `1280×960`), so the source region is mapped back through the same ratio and
+/// the blit scales it into the destination region. The result is the largest
+/// whole-pixel overlap of the two, with the source offset adjusted by the
+/// cropped part; `None` when nothing of the frame is visible.
 ///
 /// Blitting exactly `content` without this clip would be out of bounds on the
 /// swapchain (Vulkan rejects a region that leaves the image) and would shift the
-/// picture when the frame is cropped.
-pub fn blit_regions(content: PixelRect, swapchain: (u32, u32)) -> Option<BlitRegions> {
+/// picture when the frame is cropped. Reading `content` pixels from a smaller
+/// render-frame texture would be out of bounds for the same reason, which is
+/// why the source region is derived from `source` and not from the content size.
+pub fn blit_regions(
+    content: PixelRect,
+    source: (u32, u32),
+    swapchain: (u32, u32),
+) -> Option<BlitRegions> {
+    let source_width = i64::from(source.0);
+    let source_height = i64::from(source.1);
     let swapchain_width = swapchain.0 as i64;
     let swapchain_height = swapchain.1 as i64;
 
-    if swapchain_width <= 0 || swapchain_height <= 0 || content.is_empty() {
+    if source_width <= 0
+        || source_height <= 0
+        || swapchain_width <= 0
+        || swapchain_height <= 0
+        || content.is_empty()
+    {
         return None;
     }
 
@@ -103,17 +124,40 @@ pub fn blit_regions(content: PixelRect, swapchain: (u32, u32)) -> Option<BlitReg
         return None;
     }
 
-    let width = (right - left) as u32;
-    let height = (bottom - top) as u32;
+    let content_width = i64::from(content.width);
+    let content_height = i64::from(content.height);
+    let content_x = i64::from(content.ulx);
+    let content_y = i64::from(content.uly);
+
+    // The visible destination strip back in source-texture pixels: the lower
+    // bound is the floor, the upper bound the ceil, so the source region covers
+    // every texel the strip touches and stays at least one pixel wide.
+    let source_x = ((left - content_x) * source_width).div_euclid(content_width);
+    let source_y = ((top - content_y) * source_height).div_euclid(content_height);
+    let source_x1 = (((right - content_x) * source_width + content_width - 1)
+        .div_euclid(content_width))
+    .min(source_width);
+    let source_y1 = (((bottom - content_y) * source_height + content_height - 1)
+        .div_euclid(content_height))
+    .min(source_height);
+
+    if source_x1 <= source_x || source_y1 <= source_y {
+        return None;
+    }
 
     Some(BlitRegions {
         source: (
-            (left - i64::from(content.ulx)) as u32,
-            (top - i64::from(content.uly)) as u32,
-            width,
-            height,
+            source_x as u32,
+            source_y as u32,
+            (source_x1 - source_x) as u32,
+            (source_y1 - source_y) as u32,
         ),
-        destination: (left as u32, top as u32, width, height),
+        destination: (
+            left as u32,
+            top as u32,
+            (right - left) as u32,
+            (bottom - top) as u32,
+        ),
     })
 }
 

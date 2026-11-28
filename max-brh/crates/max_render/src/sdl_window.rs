@@ -58,6 +58,7 @@ use crate::frame_scale::FrameScale;
 use crate::gpu_present::{GpuPresentError, GpuPresenter};
 use crate::presentation::{PresentationState, ScreenGeometry};
 use crate::render_scale::{AaMode, FilterMode, RenderScale};
+use crate::window_resolution::TargetResolution;
 
 /// A window key in UI terms: `max_app` does not depend on SDL types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -263,6 +264,11 @@ pub struct SdlWindow {
     base_size: (u32, u32),
     /// Presentation scale of the render frame (`PixelPerfect` = 640×480).
     render_scale: RenderScale,
+    /// Standard window target the window was opened at (`--resolution`); `None`
+    /// for the legacy `--scale`/`--hd-scale` constructors. The window is exactly
+    /// [`TargetResolution::size`] points, so a manual resize or a legacy reopen
+    /// leaves a size that no longer matches the target.
+    resolution: Option<TargetResolution>,
     /// Window points / drawable pixels / frame layout in pixels.
     geometry: ScreenGeometry,
     /// Focus/minimize/occlusion РІР‚вЂќ drawing decisions only.
@@ -309,6 +315,44 @@ fn auto_window_scale(bounds: Option<(u32, u32)>, render_width: u32, render_heigh
     auto.clamp(1, 4)
 }
 
+/// Point size of the window for a [`WindowSize`] request.
+///
+/// `Scale` is the historical rule (`frame · S · scale` points, `None` fits the
+/// desktop); `Exact` is the standard target — the window is exactly the target
+/// size and never multiplied again.
+fn resolve_window_size(
+    bounds: Option<(u32, u32)>,
+    width: u32,
+    height: u32,
+    render_scale: RenderScale,
+    size: WindowSize,
+) -> (u32, u32) {
+    match size {
+        WindowSize::Scale(scale) => {
+            let factor = render_scale.scale().max(1);
+            let render_width = width.saturating_mul(factor);
+            let render_height = height.saturating_mul(factor);
+            let scale = match scale {
+                Some(scale) => scale.clamp(1, crate::frame_scale::MAX_SCALE),
+                None => auto_window_scale(bounds, render_width, render_height),
+            };
+
+            crate::presentation::window_points_for(width, height, render_scale, scale)
+        }
+        WindowSize::Exact(width, height) => (width.max(1), height.max(1)),
+    }
+}
+
+/// How a window size is chosen by [`SdlWindow::open`]/[`SdlWindow::reopen`].
+#[derive(Debug, Clone, Copy)]
+enum WindowSize {
+    /// The logical frame times the render scale times an integer window scale
+    /// (the historical `--scale` rule; `None` fits the desktop).
+    Scale(Option<u32>),
+    /// The exact point size of a standard window target (`--resolution`).
+    Exact(u32, u32),
+}
+
 impl SdlWindow {
     /// Creates a `width Р“вЂ” height` window with the title `title`.
     pub fn new(title: &str, width: u32, height: u32) -> Result<Self, WindowError> {
@@ -320,8 +364,8 @@ impl SdlWindow {
     ///
     /// The window requests `SDL_WINDOW_HIGH_PIXEL_DENSITY`: the drawable is the
     /// real pixel buffer (at 150% DPI a 640Р“вЂ”480-point window has 960Р“вЂ”720 pixels),
-    /// and [`Self::present`] lays the frame out in those pixels nearest-neighbour
-    /// with black bars. The window is resizable.
+    /// and [`Self::present`] lays the frame out in those pixels with the
+    /// fractional fit of [`ScreenGeometry`]. The window is resizable.
     pub fn new_scaled(
         title: &str,
         width: u32,
@@ -353,21 +397,59 @@ impl SdlWindow {
         render_scale: RenderScale,
         scale: Option<u32>,
     ) -> Result<Self, WindowError> {
+        Self::open(
+            title,
+            width,
+            height,
+            render_scale,
+            WindowSize::Scale(scale),
+            None,
+        )
+    }
+
+    /// Creates a window **exactly** `resolution` points wide/high, presenting the
+    /// logical `width × height` frame at `resolution.render_scale()`.
+    ///
+    /// This is the standard-resolution constructor of
+    /// `window-resolutions.md`: the window size is the target itself, never the
+    /// render frame times a window scale. `800×600` opens an 800×600-point window
+    /// with an `S = 1` render frame fitted at `k = 1.25`; `1920×1080` opens a
+    /// 1920×1080-point window with the `S = 2` frame (1280×960) fitted at
+    /// `k = 9/8`, leaving 240 px side bars. A window smaller than the render
+    /// frame is cropped, not scaled down.
+    pub fn new_with_resolution(
+        title: &str,
+        width: u32,
+        height: u32,
+        resolution: TargetResolution,
+    ) -> Result<Self, WindowError> {
+        Self::open(
+            title,
+            width,
+            height,
+            resolution.render_scale(),
+            WindowSize::Exact(resolution.width(), resolution.height()),
+            Some(resolution),
+        )
+    }
+
+    /// The shared constructor of the legacy and the standard-resolution paths.
+    fn open(
+        title: &str,
+        width: u32,
+        height: u32,
+        render_scale: RenderScale,
+        size: WindowSize,
+        resolution: Option<TargetResolution>,
+    ) -> Result<Self, WindowError> {
         let width = width.max(1);
         let height = height.max(1);
-        let factor = render_scale.scale().max(1);
-        let render_width = width.saturating_mul(factor);
-        let render_height = height.saturating_mul(factor);
         let sdl = sdl3::init().map_err(|error| WindowError::new("init", error))?;
         let video = sdl
             .video()
             .map_err(|error| WindowError::new("video", error))?;
-        let scale = match scale {
-            Some(scale) => scale.clamp(1, crate::frame_scale::MAX_SCALE),
-            None => auto_window_scale(usable_bounds(&video), render_width, render_height),
-        };
         let (window_width, window_height) =
-            crate::presentation::window_points_for(width, height, render_scale, scale);
+            resolve_window_size(usable_bounds(&video), width, height, render_scale, size);
         let window = video
             .window(title, window_width, window_height)
             .resizable()
@@ -400,6 +482,7 @@ impl SdlWindow {
             title: title.to_owned(),
             base_size: (width, height),
             render_scale,
+            resolution,
             geometry: ScreenGeometry::fit_with_render_scale(
                 window_points,
                 output_pixels,
@@ -521,24 +604,52 @@ impl SdlWindow {
         render_scale: RenderScale,
         scale: Option<u32>,
     ) -> Result<(), WindowError> {
-        if render_scale == self.render_scale {
+        // The same request on a legacy window is a no-op; on a standard target
+        // the legacy rule names another size, so the window is rebuilt even at
+        // the same `S`.
+        if render_scale == self.render_scale && self.resolution.is_none() {
             return Ok(());
         }
 
+        self.reopen(render_scale, WindowSize::Scale(scale), None)
+    }
+
+    /// Re-opens the window at a standard `resolution` target **in place**.
+    ///
+    /// Presentation only (the `Setup` dialog's `Resolution` cell): the window is
+    /// rebuilt at exactly [`TargetResolution::size`] points with the render
+    /// frame of [`TargetResolution::render_scale`], and the geometry, the
+    /// letterbox and the mouse transform follow. A failure leaves the running
+    /// window untouched. See [`Self::new_with_resolution`] for the layout.
+    pub fn reopen_with_resolution(
+        &mut self,
+        resolution: TargetResolution,
+    ) -> Result<(), WindowError> {
+        if self.resolution == Some(resolution) && self.size() == resolution.size() {
+            return Ok(());
+        }
+
+        self.reopen(
+            resolution.render_scale(),
+            WindowSize::Exact(resolution.width(), resolution.height()),
+            Some(resolution),
+        )
+    }
+
+    /// Shared rebuild of the OS window for the legacy and target paths.
+    fn reopen(
+        &mut self,
+        render_scale: RenderScale,
+        size: WindowSize,
+        resolution: Option<TargetResolution>,
+    ) -> Result<(), WindowError> {
         let (width, height) = self.base_size;
-        let factor = render_scale.scale().max(1);
-        let render_width = width.saturating_mul(factor);
-        let render_height = height.saturating_mul(factor);
         let video = self
             ._sdl
             .video()
             .map_err(|error| WindowError::new("video", error))?;
-        let scale = match scale {
-            Some(scale) => scale.clamp(1, crate::frame_scale::MAX_SCALE),
-            None => auto_window_scale(usable_bounds(&video), render_width, render_height),
-        };
         let (window_width, window_height) =
-            crate::presentation::window_points_for(width, height, render_scale, scale);
+            resolve_window_size(usable_bounds(&video), width, height, render_scale, size);
         let was_fullscreen = self.fullscreen;
         let mut window = video
             .window(&self.title, window_width, window_height)
@@ -581,6 +692,7 @@ impl SdlWindow {
         let _ = self.take_window();
         self.output = WindowOutput::Idle(window);
         self.render_scale = render_scale;
+        self.resolution = resolution;
         self.fullscreen = was_fullscreen;
         self.display_scale = display_scale;
         self.display_refresh_rate = display_refresh_rate;
@@ -612,6 +724,16 @@ impl SdlWindow {
         self.render_scale
     }
 
+    /// Standard window target the window was opened at, if any
+    /// (`--resolution`/`reopen_with_resolution`).
+    ///
+    /// `None` means the window came from the legacy `--scale`/`--hd-scale` rule
+    /// (or `set_render_scale`/a manual resize); its point size then simply no
+    /// longer corresponds to a shipped target.
+    pub fn resolution(&self) -> Option<TargetResolution> {
+        self.resolution
+    }
+
     /// Render frame size in pixels (`640·S × 480·S`).
     pub fn render_frame_size(&self) -> (u32, u32) {
         self.geometry.render_frame_size()
@@ -634,6 +756,9 @@ impl SdlWindow {
         }
 
         self.render_scale = render_scale;
+        // The window is no longer the exact point size of a standard target:
+        // the layout is re-fitted in place.
+        self.resolution = None;
         self.refresh_layout();
     }
 

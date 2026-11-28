@@ -179,6 +179,198 @@ impl FrameScale {
     }
 }
 
+/// **Fractional** fit of the frame into a window, in exact integer arithmetic
+/// (`max-brh-docs/development/window-resolutions.md`, owner decision of
+/// 2026-11-28).
+///
+/// [`FrameScale`] is the historical pixel-perfect layout: an integer `N×N`
+/// block per source pixel, used by the golden 1:1 path. The standard window
+/// targets (`TargetResolution`) need the intermediate factors — `800×600` is
+/// `k = 1.25`, `1366×768` is `k = 1.6`, `1920×1080` fits the `×2` render frame
+/// at `k = 1.125` with 240 px side bars — so the frame is fitted uniformly
+/// (aspect preserved) by a rational factor and the bars are centred.
+///
+/// The layout keeps every decision integral: the content rectangle and the
+/// offsets are whole pixels, and the mapping is
+///
+/// ```text
+/// frame_to_window(f) = offset + ceil(f · content / frame)
+/// window_to_frame(w)  = floor((w - offset) · frame / content)
+/// ```
+///
+/// so `window_to_frame(frame_to_window(f)) == f` for every frame pixel. When the
+/// window is an exact multiple of the frame (`content = frame·N`) the mappings
+/// and the rectangle are **identical** to [`FrameScale`] — this is the
+/// invariant that keeps the 640×480 golden and the integer window path
+/// byte-for-byte unchanged (unit test A2).
+///
+/// Like [`FrameScale`], the fit never shrinks the frame below 1:1: a window
+/// smaller than the frame crops it at the centre instead (downscale `k < 1` is
+/// a separate, unsupported phase per the owner decision).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FractionalFrameScale {
+    window_width: u32,
+    window_height: u32,
+    frame_width: u32,
+    frame_height: u32,
+    content_width: u32,
+    content_height: u32,
+    offset_x: i32,
+    offset_y: i32,
+}
+
+impl FractionalFrameScale {
+    /// Uniform (aspect-preserving) fit of the `frame_w × frame_h` frame into
+    /// the `window_w × window_h` window.
+    ///
+    /// The content rectangle is the largest 4:3 (frame aspect) rectangle that
+    /// fits the window at `k ≥ 1`, rounded to whole pixels; the frame is
+    /// centred and the remaining area is letterbox/pillarbox.
+    pub fn fit(window_w: u32, window_h: u32, frame_w: u32, frame_h: u32) -> Self {
+        let frame_width = frame_w.max(1);
+        let frame_height = frame_h.max(1);
+        let (content_width, content_height) =
+            fit_content(window_w, window_h, frame_width, frame_height);
+        let offset_x = ((i64::from(window_w) - i64::from(content_width)) / 2) as i32;
+        let offset_y = ((i64::from(window_h) - i64::from(content_height)) / 2) as i32;
+
+        Self {
+            window_width: window_w,
+            window_height: window_h,
+            frame_width,
+            frame_height,
+            content_width,
+            content_height,
+            offset_x,
+            offset_y,
+        }
+    }
+
+    /// Fit of the 640×480 logical frame.
+    pub fn native(window_w: u32, window_h: u32) -> Self {
+        Self::fit(window_w, window_h, FRAME_WIDTH, FRAME_HEIGHT)
+    }
+
+    /// Window size in pixels.
+    pub fn window_size(&self) -> (u32, u32) {
+        (self.window_width, self.window_height)
+    }
+
+    /// Frame size in pixels.
+    pub fn frame_size(&self) -> (u32, u32) {
+        (self.frame_width, self.frame_height)
+    }
+
+    /// Content (frame area) size in whole window pixels.
+    pub fn content_size(&self) -> (u32, u32) {
+        (self.content_width, self.content_height)
+    }
+
+    /// Offset of the content rectangle in the window (may be negative when the
+    /// frame is cropped).
+    pub fn offset(&self) -> (i32, i32) {
+        (self.offset_x, self.offset_y)
+    }
+
+    /// Frame area in window coordinates (may extend beyond the window).
+    pub fn content_rect(&self) -> PixelRect {
+        PixelRect::new(
+            self.offset_x,
+            self.offset_y,
+            self.content_width as i32,
+            self.content_height as i32,
+        )
+    }
+
+    /// The fraction is an exact integer scale: `content = frame · N`.
+    pub fn integer_scale(&self) -> Option<u32> {
+        if self.content_width % self.frame_width != 0
+            || self.content_height % self.frame_height != 0
+        {
+            return None;
+        }
+
+        let scale = self.content_width / self.frame_width;
+
+        (scale >= 1 && self.content_height / self.frame_height == scale).then_some(scale)
+    }
+
+    /// Logical frame point → the top-left window pixel of its block.
+    ///
+    /// The upper bound is taken as `ceil`, so the mapping is exactly invertible
+    /// by [`Self::window_to_frame`] even at a fractional factor: the block of
+    /// pixel `f` starts at the first window pixel that maps back to `f`.
+    pub fn frame_to_window(&self, frame_x: i32, frame_y: i32) -> (i32, i32) {
+        let frame_w = i64::from(self.frame_width);
+        let frame_h = i64::from(self.frame_height);
+        let content_w = i64::from(self.content_width);
+        let content_h = i64::from(self.content_height);
+        let x = (i64::from(frame_x) * content_w + frame_w - 1).div_euclid(frame_w);
+        let y = (i64::from(frame_y) * content_h + frame_h - 1).div_euclid(frame_h);
+
+        (self.offset_x + x as i32, self.offset_y + y as i32)
+    }
+
+    /// Window point → logical frame point; `None` — the point is in a bar or
+    /// outside the window.
+    pub fn window_to_frame(&self, window_x: i32, window_y: i32) -> Option<(i32, i32)> {
+        if window_x < 0
+            || window_y < 0
+            || window_x >= self.window_width as i32
+            || window_y >= self.window_height as i32
+        {
+            return None;
+        }
+
+        let relative_x = i64::from(window_x) - i64::from(self.offset_x);
+        let relative_y = i64::from(window_y) - i64::from(self.offset_y);
+
+        if relative_x < 0
+            || relative_y < 0
+            || relative_x >= i64::from(self.content_width)
+            || relative_y >= i64::from(self.content_height)
+        {
+            return None;
+        }
+
+        let frame_x =
+            (relative_x * i64::from(self.frame_width)).div_euclid(i64::from(self.content_width));
+        let frame_y =
+            (relative_y * i64::from(self.frame_height)).div_euclid(i64::from(self.content_height));
+
+        Some((frame_x as i32, frame_y as i32))
+    }
+}
+
+/// Content size of the uniform fit: the largest frame-aspect rectangle inside
+/// the window at `k ≥ 1`, rounded to whole pixels.
+fn fit_content(window_w: u32, window_h: u32, frame_w: u32, frame_h: u32) -> (u32, u32) {
+    let window_w = u64::from(window_w);
+    let window_h = u64::from(window_h);
+    let frame_w_wide = u64::from(frame_w);
+    let frame_h_wide = u64::from(frame_h);
+
+    // The limiting axis is the one with the smaller `window / frame` ratio;
+    // `k < 1` on either axis means the frame is cropped at 1:1 (no downscale).
+    if window_w * frame_h_wide <= window_h * frame_w_wide {
+        if window_w < frame_w_wide {
+            return (frame_w, frame_h);
+        }
+
+        let height = (window_w * frame_h_wide + frame_w_wide / 2) / frame_w_wide;
+
+        (window_w as u32, height as u32)
+    } else {
+        if window_h < frame_h_wide {
+            return (frame_w, frame_h);
+        }
+
+        let width = (window_h * frame_w_wide + frame_h_wide / 2) / frame_h_wide;
+
+        (width as u32, window_h as u32)
+    }
+}
+
 /// Nearest-neighbour upscale of the whole frame to an arbitrary size (no bars).
 ///
 /// Used when the aspect ratio already matches (e.g. 640×480 →

@@ -12,24 +12,31 @@
 //!
 //! # Sections
 //!
-//! * `display` — the presentation resolution of the SDL window:
-//!   `scale` (`1`/`2`/`4`) and/or `resolution` (`"640x480"`, `"1280x960"`,
-//!   `"2560x1920"`). The two are aliases; naming both with different values is
-//!   an error. `aa` (`"off"`, `"fxaa"`, `"smaa"`, `gpu-aa-design.md`) selects
-//!   the GPU anti-aliasing pass of the output layer — it is not a render
+//! * `display` — the presentation of the SDL window:
+//!   `scale` (`1`/`2`/`4`) selects a render frame (`S`) directly, while
+//!   `resolution` (`"640x480"`, `"800x600"`, …, nine standard window sizes of
+//!   `window-resolutions.md`) names the **target window size**: the window opens
+//!   exactly that size and `S` follows from the target. `scale` and `resolution`
+//!   must agree on `S`; the parser rejects a pair that selects two different
+//!   render scales. `aa` (`"off"`, `"fxaa"`, `"smaa"`, `gpu-aa-design.md`)
+//!   selects the GPU anti-aliasing pass of the output layer — it is not a render
 //!   multiplier, the frame stays `640·S`; `"off"` is the default, and any other
 //!   value (including the retired SSAA numbers `2`/`4`) is an error. At `S = 1`
 //!   the mode is forced to `Off` — the pixel-perfect frame stays byte-for-byte.
 //! * `window` — the window presentation: `scale` (`0` — fit the desktop,
-//!   otherwise `1..=8`) and `fullscreen` (`true`/`false`).
+//!   otherwise `1..=8`) and `fullscreen` (`true`/`false`). A window multiplier
+//!   cannot be combined with `display.resolution`: the target already fixes the
+//!   exact window size, so the parser rejects the pair (visible conflict).
 //!
 //! # Priority
 //!
 //! **CLI > `settings.jsonc` > default** ([`resolve`]). A CLI presentation flag
-//! (`--hd`/`--hd-scale`, `--aa`, `--scale`, `--fullscreen`) replaces the value
-//! of the same parameter from the file; a parameter absent from the file keeps
-//! the built-in default (`RenderScale::PixelPerfect`, `AaMode::Off`, auto window
-//! scale, windowed).
+//! (`--hd`/`--hd-scale`, `--resolution`, `--aa`, `--scale`, `--fullscreen`)
+//! replaces the value of the same parameter from the file; a parameter absent
+//! from the file keeps the built-in default (`RenderScale::PixelPerfect`,
+//! `AaMode::Off`, auto window scale, windowed). `--resolution` and `--hd-scale`
+//! are only accepted together when the target's `S` matches; `--resolution` and
+//! `--scale` are mutually exclusive (the target is already a window size).
 //!
 //! The file is read once at launch ([`Settings::load`]). The video rows of the
 //! game's `Setup` dialog ([`crate::preferences`]) change the running presentation
@@ -48,30 +55,43 @@ use std::path::{Path, PathBuf};
 
 use max_render::frame_scale::MAX_SCALE;
 use max_render::render_scale::{AaMode, PresentationMode, PresentationModeError, RenderScale};
+use max_render::window_resolution::TargetResolution;
 
-/// One video setting as the `Setup` dialog edits it: the render scale and the
-/// output-layer anti-aliasing mode.
+/// One video setting as the `Setup` dialog edits it: the standard window target
+/// and the output-layer anti-aliasing mode.
 ///
 /// A **presentation** choice, not a saved preference: `settings.jsonc` and the
 /// CLI select the value at launch (`CLI > jsonc > default`), the dialog changes
 /// the running window only and never rewrites the file, so the next launch is
 /// back to the configured value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+///
+/// The target fixes both the window size in points and the render scale
+/// `S` (`window-resolutions.md`): `800×600` runs at `S = 1` with a fractional
+/// fit, `1920×1080` at `S = 2` with 240 px side bars. The `Setup` dialog shows
+/// the nine standard targets; the hidden `2560×1920` alias is accepted as a
+/// launch value but is not offered by the dialog ([`TargetResolution::ALL`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VideoChoice {
-    /// The render scale (`640x480`, `1280x960`, `2560x1920`).
-    pub render_scale: RenderScale,
+    /// The window target (size in points + the derived render scale).
+    pub resolution: TargetResolution,
     /// The output-layer anti-aliasing mode; always [`AaMode::Off`] at `S = 1`
     /// (the pixel-perfect frame has no HD geometry to smooth).
     pub aa: AaMode,
 }
 
+impl Default for VideoChoice {
+    fn default() -> Self {
+        Self::new_target(TargetResolution::R640x480, AaMode::Off)
+    }
+}
+
 impl VideoChoice {
-    /// A choice with the `S = 1` rule applied: anti-aliasing is forced off
-    /// unless the scale is HD.
-    pub const fn new(render_scale: RenderScale, aa: AaMode) -> Self {
+    /// A choice of the `resolution` target with the `S = 1` rule applied:
+    /// anti-aliasing is forced off unless the target's render scale is HD.
+    pub const fn new_target(resolution: TargetResolution, aa: AaMode) -> Self {
         Self {
-            render_scale,
-            aa: if render_scale.is_hd() {
+            resolution,
+            aa: if resolution.render_scale().is_hd() {
                 aa
             } else {
                 AaMode::Off
@@ -79,18 +99,30 @@ impl VideoChoice {
         }
     }
 
-    /// The same choice at another render scale; the anti-aliasing mode is kept
-    /// only if the new scale can carry it (`S > 1`).
-    pub const fn with_scale(self, render_scale: RenderScale) -> Self {
-        Self::new(render_scale, self.aa)
+    /// The choice of the target a bare render scale opens
+    /// ([`TargetResolution::for_render_scale`]); the compatibility constructor
+    /// for the `--hd-scale`-only path and the tests.
+    pub const fn new(render_scale: RenderScale, aa: AaMode) -> Self {
+        Self::new_target(TargetResolution::for_render_scale(render_scale), aa)
+    }
+
+    /// The render scale `S` of the choice (derived from the target).
+    pub const fn render_scale(self) -> RenderScale {
+        self.resolution.render_scale()
+    }
+
+    /// The same choice with another window target; the anti-aliasing mode is
+    /// kept only if the new target can carry it (`S > 1`).
+    pub const fn with_target(self, resolution: TargetResolution) -> Self {
+        Self::new_target(resolution, self.aa)
     }
 
     /// The same choice with another anti-aliasing mode; `None` at `S = 1`, where
     /// the mode is forced to [`AaMode::Off`].
     pub const fn with_aa(self, aa: AaMode) -> Option<Self> {
-        if self.render_scale.is_hd() {
+        if self.render_scale().is_hd() {
             Some(Self {
-                render_scale: self.render_scale,
+                resolution: self.resolution,
                 aa,
             })
         } else {
@@ -98,23 +130,23 @@ impl VideoChoice {
         }
     }
 
-    /// The presentation mode this choice resolves to (the window scale and
-    /// fullscreen are not part of the dialog).
+    /// The target is an HD render frame (`S > 1`).
     pub const fn is_hd(self) -> bool {
-        self.render_scale.is_hd()
+        self.render_scale().is_hd()
     }
 
     /// The [`PresentationSettings`] of this choice, with the window defaults; the
     /// driver keeps its own window scale/fullscreen and only reads the mode, the
-    /// render scale and `aa`.
+    /// target and `aa`.
     pub fn presentation(self) -> PresentationSettings {
         PresentationSettings {
-            mode: if self.render_scale.is_hd() {
+            mode: if self.render_scale().is_hd() {
                 PresentationMode::Hd
             } else {
                 PresentationMode::PixelPerfect
             },
-            render_scale: self.render_scale,
+            render_scale: self.render_scale(),
+            resolution: Some(self.resolution),
             aa: self.aa,
             window_scale: None,
             fullscreen: false,
@@ -190,14 +222,16 @@ pub fn resolve_path(
 
 /// The `display` section: which resolution the window renders at.
 ///
-/// Both parameters select a [`RenderScale`] (`S = 1`, `2` or `4`); see
-/// [`Settings::render_scale`] for the resolution order.
+/// `scale` selects a render frame directly, `resolution` names a standard
+/// **window target** whose `S` follows from its size; both must agree on `S`
+/// when named together ([`Settings::render_scale`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct DisplaySettings {
-    /// `display.scale` — the multiplier (`1`/`2`/`4`).
+    /// `display.scale` — the render multiplier (`1`/`2`/`4`).
     pub scale: Option<RenderScale>,
-    /// `display.resolution` — the render-frame size (`"1280x960"` → `S = 2`).
-    pub resolution: Option<RenderScale>,
+    /// `display.resolution` — the target window size (`"1920x1080"` opens a
+    /// 1920×1080-point window with the `×2` render frame and 240 px side bars).
+    pub resolution: Option<TargetResolution>,
     /// `display.aa` — the GPU anti-aliasing mode (`off`/`fxaa`/`smaa`).
     pub aa: Option<AaMode>,
 }
@@ -223,13 +257,19 @@ pub struct Settings {
 impl Settings {
     /// The presentation scale selected by `display`, or `PixelPerfect`.
     ///
-    /// `scale` wins over the alias `resolution`; the parser already rejects a
-    /// file that names both with different values ([`SettingsError::ConflictingDisplay`]).
+    /// `scale` wins over `resolution` when both are named; the parser already
+    /// rejects a file whose two values imply different render scales
+    /// ([`SettingsError::ConflictingDisplay`]).
     pub fn render_scale(&self) -> RenderScale {
         self.display
             .scale
-            .or(self.display.resolution)
+            .or_else(|| self.display.resolution.map(TargetResolution::render_scale))
             .unwrap_or(RenderScale::PixelPerfect)
+    }
+
+    /// The standard window target named by `display.resolution`, if any.
+    pub fn resolution(&self) -> Option<TargetResolution> {
+        self.display.resolution
     }
 
     /// Parses JSONC text into [`Settings`].
@@ -288,6 +328,8 @@ pub struct CliPresentation {
     pub hd: bool,
     /// `--hd-scale N`.
     pub hd_scale: Option<u32>,
+    /// `--resolution WxH`.
+    pub resolution: Option<TargetResolution>,
     /// `--aa off|fxaa|smaa`.
     pub aa: Option<AaMode>,
     /// `--scale N` (`0` — fit the desktop).
@@ -303,9 +345,12 @@ pub struct PresentationSettings {
     pub mode: PresentationMode,
     /// The render scale `S` (`1`/`2`/`4`).
     pub render_scale: RenderScale,
+    /// The standard window target (`--resolution`/`display.resolution`); the
+    /// window opens exactly this size and `S` is the target's render scale.
+    pub resolution: Option<TargetResolution>,
     /// The GPU anti-aliasing mode of the output layer (`Off` at `S = 1`).
     pub aa: AaMode,
-    /// Window scale; `None` — fit the desktop.
+    /// Window scale; `None` — fit the desktop or the exact `resolution` target.
     pub window_scale: Option<u32>,
     /// Borderless desktop fullscreen at launch.
     pub fullscreen: bool,
@@ -320,27 +365,73 @@ impl PresentationSettings {
 
 /// The effective presentation: `CLI > settings.jsonc > default`.
 ///
-/// * a CLI presentation flag (`--hd`, `--hd-scale`) wins over `display`;
+/// * a CLI presentation flag (`--hd`, `--hd-scale`, `--resolution`) wins over
+///   `display`; `--resolution` fixes `S`, so `--hd-scale`/`--hd` may only agree
+///   with it (a mismatch is a visible error, not a silent override);
 /// * `--aa` wins over `display.aa`; the mode is forced to [`AaMode::Off`] when
 ///   the resolved scale is `S = 1` — the pixel-perfect frame and its golden
 ///   stay byte-for-byte (`gpu-aa-design.md`);
-/// * `--scale` wins over `window.scale` (`--scale 0` is "fit the desktop");
+/// * `--scale` wins over `window.scale` (`--scale 0` is "fit the desktop"); a
+///   window scale cannot be combined with a `resolution` target — the target is
+///   already the exact window size, so the conflict is reported;
 /// * `--fullscreen` wins over `window.fullscreen` (a bare `false` in the file is
 ///   the default and can only be turned on by the flag).
 pub fn resolve(
     cli: CliPresentation,
     settings: &Settings,
 ) -> Result<PresentationSettings, SettingsError> {
-    let render_scale = if cli.hd || cli.hd_scale.is_some() {
-        PresentationMode::from_flags(cli.hd, cli.hd_scale)?.1
-    } else {
-        settings.render_scale()
+    let resolution = cli.resolution.or(settings.display.resolution);
+    let (render_scale, mode) = match resolution {
+        Some(target) => {
+            let expected = target.render_scale();
+
+            if let Some(scale) = cli.hd_scale {
+                if scale != expected.scale() {
+                    return Err(SettingsError::ConflictingHdScale {
+                        resolution: target,
+                        scale,
+                        expected: expected.scale(),
+                    });
+                }
+            }
+
+            if cli.hd && !expected.is_hd() {
+                return Err(SettingsError::ConflictingHd { resolution: target });
+            }
+
+            (expected, presentation_mode(expected))
+        }
+        None if cli.hd || cli.hd_scale.is_some() => {
+            let render_scale = PresentationMode::from_flags(cli.hd, cli.hd_scale)?.1;
+
+            (render_scale, presentation_mode(render_scale))
+        }
+        None => {
+            let render_scale = settings.render_scale();
+
+            (render_scale, presentation_mode(render_scale))
+        }
     };
-    let mode = if render_scale.is_hd() {
-        PresentationMode::Hd
-    } else {
-        PresentationMode::PixelPerfect
-    };
+
+    // A standard target is the exact point size of the window; an integer window
+    // multiplier would be applied on top of it, so the pair is rejected instead
+    // of silently producing a window that is not the selected resolution.
+    if let Some(target) = resolution {
+        if let Some(scale) = cli.window_scale {
+            return Err(SettingsError::ConflictingWindowResolution {
+                resolution: target,
+                scale,
+            });
+        }
+
+        if let Some(scale) = settings.window.scale {
+            return Err(SettingsError::ConflictingWindowResolution {
+                resolution: target,
+                scale,
+            });
+        }
+    }
+
     // `S = 1` forces anti-aliasing off: a pixel-perfect frame has no HD geometry
     // to smooth and must stay byte-for-byte.
     let aa = if render_scale.is_hd() {
@@ -348,20 +439,34 @@ pub fn resolve(
     } else {
         AaMode::Off
     };
-    let window_scale = match cli.window_scale {
-        Some(0) => None,
-        Some(value) => Some(value.clamp(1, MAX_SCALE)),
-        None => settings.window.scale,
+    let window_scale = if resolution.is_some() {
+        None
+    } else {
+        match cli.window_scale {
+            Some(0) => None,
+            Some(value) => Some(value.clamp(1, MAX_SCALE)),
+            None => settings.window.scale,
+        }
     };
     let fullscreen = cli.fullscreen || settings.window.fullscreen.unwrap_or(false);
 
     Ok(PresentationSettings {
         mode,
         render_scale,
+        resolution,
         aa,
         window_scale,
         fullscreen,
     })
+}
+
+/// Presentation mode of a render scale: `S = 1` is the historical pipeline.
+const fn presentation_mode(render_scale: RenderScale) -> PresentationMode {
+    if render_scale.is_hd() {
+        PresentationMode::Hd
+    } else {
+        PresentationMode::PixelPerfect
+    }
 }
 
 /// Settings file as deserialized from JSONC (raw values).
@@ -423,7 +528,11 @@ impl SettingsFile {
             .display
             .resolution
             .as_deref()
-            .map(render_scale_from_resolution)
+            .map(|value| {
+                TargetResolution::parse(value).map_err(|_| SettingsError::UnsupportedResolution {
+                    value: value.trim().to_string(),
+                })
+            })
             .transpose()?;
         let aa = self
             .display
@@ -435,16 +544,22 @@ impl SettingsFile {
             })
             .transpose()?;
 
+        // `display.scale` and `display.resolution` may name the same target's
+        // render scale; naming two different scales is an error (a visible
+        // conflict, not a silent priority).
         if let (Some(scale), Some(resolution)) = (scale, resolution) {
-            if scale != resolution {
-                let scale_value = scale.scale();
-                let resolution_value = self.display.resolution.clone().unwrap_or_default();
-
+            if scale != resolution.render_scale() {
                 return Err(SettingsError::ConflictingDisplay {
-                    scale: scale_value,
-                    resolution: resolution_value,
+                    scale: scale.scale(),
+                    resolution: resolution.label().to_string(),
                 });
             }
+        }
+
+        // A standard target is the exact window size: an integer window
+        // multiplier on top of it has no meaning.
+        if let (Some(resolution), Some(scale)) = (resolution, self.window.scale) {
+            return Err(SettingsError::ConflictingWindowResolution { resolution, scale });
         }
 
         let window_scale = match self.window.scale {
@@ -469,28 +584,6 @@ impl SettingsFile {
 /// `display.scale` → [`RenderScale`] (`1`, `2`, `4`).
 fn render_scale_from_multiplier(value: u32) -> Result<RenderScale, SettingsError> {
     RenderScale::from_scale(value).ok_or(SettingsError::UnsupportedScale { value })
-}
-
-/// `display.resolution` (`"WxH"`) → [`RenderScale`].
-fn render_scale_from_resolution(value: &str) -> Result<RenderScale, SettingsError> {
-    let unsupported = || SettingsError::UnsupportedResolution {
-        value: value.to_string(),
-    };
-    let trimmed = value.trim();
-    let (width, height) = trimmed
-        .split_once(['x', 'X', '×'])
-        .ok_or_else(unsupported)?;
-    let width: u32 = width.trim().parse().map_err(|_| unsupported())?;
-    let height: u32 = height.trim().parse().map_err(|_| unsupported())?;
-
-    [
-        RenderScale::PixelPerfect,
-        RenderScale::Hd2,
-        RenderScale::Hd4,
-    ]
-    .into_iter()
-    .find(|scale| scale.render_size() == (width, height))
-    .ok_or_else(unsupported)
 }
 
 /// `window.scale`: `0` — fit the desktop, otherwise `1..=MAX_SCALE`.
@@ -538,23 +631,58 @@ pub enum SettingsError {
     },
     /// `display.resolution` names an unsupported size.
     #[error(
-        "display.resolution: unsupported resolution \"{value}\"; supported values are \
-         640x480, 1280x960 and 2560x1920"
+        "display.resolution: unsupported window resolution \"{value}\"; supported values are \
+         {}",
+        TargetResolution::SUPPORTED_LABELS
     )]
     UnsupportedResolution {
         /// The rejected value.
         value: String,
     },
-    /// `display.scale` and `display.resolution` disagree.
+    /// `display.scale` and `display.resolution` disagree on the render scale.
     #[error(
         "display.scale = {scale} and display.resolution = \"{resolution}\" select different \
-         resolutions; name only one of them"
+         render scales; name only one of them"
     )]
     ConflictingDisplay {
         /// The multiplier of `display.scale`.
         scale: u32,
-        /// The raw value of `display.resolution`.
+        /// The target named by `display.resolution`.
         resolution: String,
+    },
+    /// A window multiplier was named together with a standard target.
+    #[error(
+        "window scale {scale} cannot be combined with the window resolution target; the \
+         target already fixes the exact window size — remove the window scale (or use only \
+         one of --resolution/--scale)"
+    )]
+    ConflictingWindowResolution {
+        /// The target that fixes the window size.
+        resolution: TargetResolution,
+        /// The rejected window multiplier (`0` — fit the desktop).
+        scale: u32,
+    },
+    /// `--hd-scale` (or a bare `--hd`) disagrees with the target's render scale.
+    #[error(
+        "--hd-scale {scale} disagrees with the {resolution} target, whose render scale is \
+         {expected} (S = {expected}); name only the target or the matching HD scale"
+    )]
+    ConflictingHdScale {
+        /// The target that fixes the render scale.
+        resolution: TargetResolution,
+        /// The rejected HD multiplier.
+        scale: u32,
+        /// `S` of the target.
+        expected: u32,
+    },
+    /// A bare `--hd` was combined with a pixel-perfect target (`S = 1`).
+    #[error(
+        "--hd requires an HD render frame, but the {resolution} target runs at S = 1 \
+         (pixel-perfect); name only the target"
+    )]
+    ConflictingHd {
+        /// The pixel-perfect target.
+        resolution: TargetResolution,
     },
     /// `display.aa` names an unsupported anti-aliasing mode.
     #[error(

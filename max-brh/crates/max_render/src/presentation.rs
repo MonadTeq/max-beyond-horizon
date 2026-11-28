@@ -17,7 +17,7 @@
 //! invariant).
 
 use crate::buffer::PixelRect;
-use crate::frame_scale::{FrameScale, FRAME_HEIGHT, FRAME_WIDTH};
+use crate::frame_scale::{FractionalFrameScale, FrameScale, FRAME_HEIGHT, FRAME_WIDTH};
 use crate::render_scale::RenderScale;
 
 /// Window size in points, drawable size in pixels and the frame layout in pixels.
@@ -30,8 +30,18 @@ use crate::render_scale::RenderScale;
 /// the drawable holds a **render frame** of `640·S × 480·S` (`S = 1` in
 /// [`RenderScale::PixelPerfect`]), while every public frame coordinate — the
 /// camera, UI hit tests, clicks — stays in the logical 640×480 space. The
-/// integer window fit is computed for the render frame, and
+/// window fit is computed for the render frame, and
 /// [`Self::window_to_frame`] divides by `S` after the reverse transform.
+///
+/// The fit itself is fractional (`window-resolutions.md`, owner decision of
+/// 2026-11-28): the render frame is centred and scaled uniformly by a rational
+/// factor ([`FractionalFrameScale`]), so a `800×600` window shows the 640×480
+/// frame at `k = 1.25` and a 16:9 `1920×1080` window shows the `×2` frame as
+/// `1440×1080` content with 240 px side bars. On an integer window
+/// (`window = frame·S·N`) the fractional layout is identical to the historical
+/// [`FrameScale`] — that invariant keeps the 640×480 golden byte-for-byte.
+/// The legacy integer accessors ([`Self::scale`], [`Self::frame_scale`]) are
+/// kept: diagnostics, the `--scale` window path and the tests use them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScreenGeometry {
     window_points: (u32, u32),
@@ -39,7 +49,11 @@ pub struct ScreenGeometry {
     frame_width: u32,
     frame_height: u32,
     render_scale: RenderScale,
+    /// Integer (legacy) layout of the render frame: diagnostics and the
+    /// historical `--scale` path.
     frame_scale: FrameScale,
+    /// Fractional layout used for drawing and hit testing.
+    fractional: FractionalFrameScale,
 }
 
 impl ScreenGeometry {
@@ -47,7 +61,8 @@ impl ScreenGeometry {
     /// points with an `output_pixels` drawable.
     ///
     /// This is the pixel-perfect constructor (`S = 1`); use
-    /// [`Self::fit_with_render_scale`] for an HD render target.
+    /// [`Self::fit_with_render_scale`] for an HD render target. The layout is
+    /// fractional (aspect-preserving, centred) — see the type documentation.
     pub fn fit(
         window_points: (u32, u32),
         output_pixels: (u32, u32),
@@ -67,7 +82,8 @@ impl ScreenGeometry {
     /// into a window of `window_points` points with an `output_pixels` drawable.
     ///
     /// The frame fit and the content rectangle are computed from the render
-    /// frame (`frame_w·S × frame_h·S`); the logical frame size is unchanged.
+    /// frame (`frame_w·S × frame_h·S`) by [`FractionalFrameScale`]; the logical
+    /// frame size is unchanged.
     pub fn fit_with_render_scale(
         window_points: (u32, u32),
         output_pixels: (u32, u32),
@@ -87,6 +103,12 @@ impl ScreenGeometry {
             frame_height,
             render_scale,
             frame_scale: FrameScale::fit(
+                output_pixels.0,
+                output_pixels.1,
+                render_width,
+                render_height,
+            ),
+            fractional: FractionalFrameScale::fit(
                 output_pixels.0,
                 output_pixels.1,
                 render_width,
@@ -146,22 +168,33 @@ impl ScreenGeometry {
         self.render_scale
     }
 
-    /// Integer nearest-neighbour scale of the render frame in the drawable.
+    /// Integer nearest-neighbour scale of the render frame in the drawable
+    /// (legacy accessor).
     ///
-    /// This is the window-level factor on top of [`Self::render_scale`]: the
-    /// displayed size is `frame_size · S · scale()`.
+    /// This is the window-level factor on top of [`Self::render_scale`] used by
+    /// the historical integer layout and by the diagnostics: the integer part
+    /// of the content size is `frame_size · S · scale()`. The drawn geometry is
+    /// [`Self::fractional_frame_scale`]: on an exact integer window the two
+    /// agree, on a fractional target this factor is only the floor of the fit.
     pub fn scale(&self) -> u32 {
         self.frame_scale.scale()
     }
 
-    /// The render frame layout in pixels: integer scale, centred, letterbox bars.
+    /// The legacy integer render-frame layout (diagnostics/tests).
+    ///
+    /// Drawing and hit testing use [`Self::fractional_frame_scale`].
     pub fn frame_scale(&self) -> FrameScale {
         self.frame_scale
     }
 
+    /// The fractional render-frame layout used for drawing and hit testing.
+    pub fn fractional_frame_scale(&self) -> FractionalFrameScale {
+        self.fractional
+    }
+
     /// Frame area in output pixels (may extend beyond the window when cropped).
     pub fn content_rect(&self) -> PixelRect {
-        self.frame_scale.content_rect()
+        self.fractional.content_rect()
     }
 
     /// Pixels per point (`1.0` at 100% DPI, `1.5` at 150%, `2.0` at 200%).
@@ -195,14 +228,17 @@ impl ScreenGeometry {
     ///
     /// The chain is points → output pixels → render frame → `/ S` → logical
     /// frame. In [`RenderScale::PixelPerfect`] the last step is the identity,
-    /// so the historical behavior is unchanged.
+    /// so the historical behavior is unchanged. The render-frame step is the
+    /// fractional layout ([`Self::fractional_frame_scale`]): a click in a
+    /// letterbox bar is rejected, a click in a fractional block maps to the
+    /// logical pixel the block belongs to.
     pub fn window_to_frame(&self, x: i32, y: i32) -> Option<(i32, i32)> {
         if x < 0 || y < 0 || x >= self.window_points.0 as i32 || y >= self.window_points.1 as i32 {
             return None;
         }
 
         let (pixel_x, pixel_y) = self.point_to_output(x, y);
-        let (render_x, render_y) = self.frame_scale.window_to_frame(pixel_x, pixel_y)?;
+        let (render_x, render_y) = self.fractional.window_to_frame(pixel_x, pixel_y)?;
         let scale = self.render_scale.scale() as i32;
 
         Some((render_x / scale, render_y / scale))

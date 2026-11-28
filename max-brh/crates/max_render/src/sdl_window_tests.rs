@@ -1,4 +1,5 @@
 use super::*;
+use crate::frame_scale::{FRAME_HEIGHT, FRAME_WIDTH};
 
 #[test]
 fn wheel_deltas_quantize_into_notches_with_a_remainder() {
@@ -116,4 +117,59 @@ fn the_automatic_window_scale_fits_the_render_frame_into_the_desktop() {
     assert_eq!(auto_window_scale(Some((7680, 4320)), 640, 496), 4);
     // A desktop smaller than the render frame still gets a 1x window.
     assert_eq!(auto_window_scale(Some((320, 240)), 640, 496), 1);
+}
+
+/// A standard target opens **exactly** its point size — never the render frame
+/// times a window scale (`window-resolutions.md`, E1). `S` only selects the
+/// render frame and the filter, not the window size.
+#[test]
+fn the_resolution_constructor_opens_exactly_the_target_size() {
+    for target in TargetResolution::ALL
+        .into_iter()
+        .chain([TargetResolution::Legacy2560x1920])
+    {
+        let (width, height) = resolve_window_size(
+            None,
+            FRAME_WIDTH,
+            FRAME_HEIGHT,
+            target.render_scale(),
+            WindowSize::Exact(target.width(), target.height()),
+        );
+
+        assert_eq!((width, height), target.size(), "{target:?}");
+        // It is not the legacy `frame · S · scale` window: e.g. 800x600 must
+        // not become 640x480 or 2560x1920.
+        assert_eq!(
+            (width, height),
+            (target.width(), target.height()),
+            "{target:?}"
+        );
+    }
+}
+
+/// The legacy `--scale`/`--hd-scale` rule is unchanged next to the target path.
+#[test]
+fn the_legacy_scale_rule_is_unchanged() {
+    assert_eq!(
+        resolve_window_size(
+            None,
+            FRAME_WIDTH,
+            FRAME_HEIGHT,
+            RenderScale::Hd2,
+            WindowSize::Scale(Some(2))
+        ),
+        (2560, 1920),
+        "frame · S · scale"
+    );
+    assert_eq!(
+        resolve_window_size(
+            Some((1920, 1080)),
+            FRAME_WIDTH,
+            FRAME_HEIGHT,
+            RenderScale::PixelPerfect,
+            WindowSize::Scale(None)
+        ),
+        (1280, 960),
+        "auto-fit of the 640x480 render frame"
+    );
 }

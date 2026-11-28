@@ -186,6 +186,35 @@ R3–R6 — слои подмены; R7 собирает их в один кад
 клики/мышь остаются в 640×480 (`ScreenGeometry::window_to_frame` делит на `S`).
 Меню (не игровой экран) в HD-режиме — nearest-апскейл 1:1-кадра.
 
+**Стандартные разрешения окна (`window-resolutions.md`).** Поверх `×S`-кадра
+добавлен слой целевого разрешения окна (решение владельца 2026-11-28):
+
+- `TargetResolution` (`max_render::window_resolution`) — 9 стандартных целей
+  (640×480, 800×600, 1024×768, 1280×960, 1280×720, 1366×768, 1600×900,
+  1920×1080, 1920×1440) и скрытый legacy-alias 2560×1920. Цель — размер
+  **окна** в точках, не рендер-кадра; `S` — наибольший `S ∈ {1,2,4}` с
+  `fit ≥ 1` (`1280×960 → S=2`, `1920×1080 → S=2`, `1920×1440 → S=2`,
+  2560×1920 → `S=4`).
+- `FractionalFrameScale` (`max_render::frame_scale`) — точная целочисленная
+  дробная раскладка рендер-кадра в окне: `content = ceil/floor` по рациональному
+  `k`, поля по центру (16:9 — letterbox по бокам), `window_to_frame`/`
+  frame_to_window` обратимы на уровне кадра; на целых окнах раскладка
+  **совпадает** с историческим `FrameScale` (гарант golden 1:1).
+  `ScreenGeometry::fit` использует дробную раскладку, легаси-аксессоры
+  `scale()`/`frame_scale()` остаются для диагностики и `--scale`.
+- `SdlWindow::new_with_resolution`/`reopen_with_resolution` — окно открывается
+  **точно** `W×H` точек (не рендер-кадр × масштаб окна); общий помощник с
+  `reopen_with_render_scale`.
+- Параметры: `--resolution WxH`, `settings.jsonc display.resolution` (семантика
+  — целевой размер окна), `Setup → Resolution` — циклическая ячейка по 9
+  позициям (клик/Space/Left-Right). Приоритет CLI > jsonc > дефолт; конфликты
+  (`--resolution` + `--scale`, несовпадение `S` с `--hd-scale`, `display.scale ↔
+  display.resolution`, `display.resolution` + `window.scale`) — видимые ошибки.
+- Презентация only: цель и `S` не входят в `App::render_frame`,
+  `snapshot_bytes`/`state_digest` и golden 1:1 не зависят от окна; FXAA
+  по-прежнему работает в рендер-кадре, blit масштабирует его в `content_rect`
+  (`gpu_aa::blit_regions` учитывает fractional-источник).
+
 **GPU-AA (`--aa`).** Сглаживание — параметр **слоя вывода**, а не рендера
 (`development/gpu-aa-design.md`, решение владельца 2026-11-27; CPU-SSAA
 отменён): режим `aa ∈ {Off, Fxaa, Smaa}` (`AaMode`), кадр всегда

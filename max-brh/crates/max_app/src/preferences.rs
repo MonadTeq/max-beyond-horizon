@@ -25,24 +25,31 @@
 //! # Video settings (`SETUPPIC` only)
 //!
 //! A **port-only** block in the free area of the `Setup` dialog (below
-//! `Player Name`, above the button row): `Resolution` — `640x480`, `1280x960`,
-//! `2560x1920` — and `Antialiasing` — `Off`, `FXAA`, `SMAA`. It replaces the
-//! retired SDL window menu (`File`/`Settings`), so the window chrome is gone and
-//! the game keeps exactly one place for the presentation settings.
+//! `Player Name`, above the button row): `Resolution` — one **cyclic** cell over
+//! the nine standard window targets of `window-resolutions.md` (`640x480`,
+//! `800x600`, `1024x768`, `1280x960`, `1280x720`, `1366x768`, `1600x900`,
+//! `1920x1080`, `1920x1440`; click/Space/Left/Right advances it) — and
+//! `Antialiasing` — `Off`, `FXAA`, `SMAA`. The hidden `2560x1920` alias is a
+//! launch-only value: it is displayed truthfully but has no cell position. It
+//! replaces the retired SDL window menu (`File`/`Settings`), so the window
+//! chrome is gone and the game keeps exactly one place for the presentation
+//! settings.
 //!
-//! * The rows show and set the **running** presentation (`RenderScale` +
-//!   `AaMode`), the same values the driver's `apply_resolution`/`set_aa` handle.
+//! * The rows show and set the **running** presentation (`TargetResolution` +
+//!   `AaMode`), the same values the driver's `apply_video`/`set_aa` handle.
 //!   They are not part of `preferences.ini` and never rewrite `settings.jsonc`.
 //! * At launch the value still comes from **CLI > `settings.jsonc` > default**
 //!   ([`crate::settings::resolve`]); a choice in the dialog overrides the running
 //!   window for the rest of the session (until the next launch).
 //! * The choice is applied **at once** (`PreferencesAction::Video` →
-//!   `Transition::SetVideo`): a resolution rebuilds the window, the
-//!   anti-aliasing switches the output layer. `Done`/`Cancel` only save/restore
-//!   the `preferences.ini` values, so `Cancel` does not undo a video choice —
-//!   presentation only, exactly like the removed menu.
+//!   `Transition::SetVideo`): a target reopens the window at its exact `W×H`
+//!   points with the target's render scale, the anti-aliasing switches the
+//!   output layer. `Done`/`Cancel` only save/restore the `preferences.ini`
+//!   values, so `Cancel` does not undo a video choice — presentation only,
+//!   exactly like the removed menu.
 //! * `S = 1` keeps `aa = Off`: the anti-aliasing row is inert (and drawn dim)
-//!   while the pixel-perfect scale is selected, and the hint says so.
+//!   while a pixel-perfect target is selected, and the hint says so. The second
+//!   hint states the letterbox of the selected target (16:9).
 //!
 //! # Layout (verbatim `OptionsMenu::Init`)
 //!
@@ -206,8 +213,9 @@ use max_core::save::IniPreferences;
 use max_core::team::{TeamId, TeamKind};
 use max_core::universe::Dispatcher;
 use max_render::buffer::{PixelRect, RgbaBuffer};
-use max_render::render_scale::{AaMode, RenderScale};
+use max_render::render_scale::AaMode;
 use max_render::text::{draw_text_gnw_centered, draw_text_gnw_shadowed, GnwFontId};
+use max_render::window_resolution::TargetResolution;
 
 use crate::assets::Assets;
 use crate::menu::{blit_simple, draw_big_image_at, wrap_gnw_text, MenuButtonPair};
@@ -292,19 +300,21 @@ pub const VIDEO_HINT_TOP: i32 = VIDEO_TOP + 2 * VIDEO_ROW_STEP + 4;
 /// Height of one hint line.
 pub const VIDEO_HINT_HEIGHT: i32 = 12;
 
-/// The three shipped resolutions, in dialog order.
-pub const VIDEO_RESOLUTIONS: [RenderScale; 3] = [
-    RenderScale::PixelPerfect,
-    RenderScale::Hd2,
-    RenderScale::Hd4,
-];
+/// The nine standard window targets, in dialog order (`window-resolutions.md`).
+///
+/// The hidden `2560x1920` alias is **not** in this list: the `Resolution` cell is
+/// a cyclic cell over the nine positions, so the alias is only reachable from
+/// the CLI/`settings.jsonc` (a window launched there shows its caption but no
+/// cell position is marked).
+pub const VIDEO_RESOLUTIONS: [TargetResolution; 9] = TargetResolution::ALL;
 /// The three anti-aliasing modes, in dialog order (`gpu-aa-design.md`).
 pub const VIDEO_AA_MODES: [AaMode; 3] = AaMode::ALL;
 
 /// One row of the video block of the `Setup` dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum VideoRow {
-    /// `Resolution`: `640x480` / `1280x960` / `2560x1920`.
+    /// `Resolution`: a **cyclic** cell over the nine standard targets
+    /// (click/Space/Left/Right advances it, caption `WxH`).
     Resolution,
     /// `Antialiasing`: `Off` / `FXAA` / `SMAA`.
     AntiAliasing,
@@ -330,9 +340,12 @@ impl VideoRow {
         }
     }
 
-    /// Number of options in the row.
+    /// Number of options in the row (the cyclic positions / the AA cells).
     pub const fn option_count(self) -> usize {
-        3
+        match self {
+            Self::Resolution => TargetResolution::COUNT,
+            Self::AntiAliasing => VIDEO_AA_MODES.len(),
+        }
     }
 
     /// Caption of option `index` (clamped into the row).
@@ -340,26 +353,31 @@ impl VideoRow {
         let index = index.min(self.option_count() - 1);
 
         match self {
-            Self::Resolution => {
-                let (width, height) = VIDEO_RESOLUTIONS[index].render_size();
-
-                format!("{width}x{height}")
-            }
+            Self::Resolution => VIDEO_RESOLUTIONS[index].label().to_string(),
             Self::AntiAliasing => VIDEO_AA_MODES[index].menu_label().to_string(),
         }
     }
 
-    /// Index of the option `current` runs.
-    pub fn selected(self, current: VideoChoice) -> usize {
+    /// Caption the cyclic cell shows for the running choice.
+    ///
+    /// The `Resolution` caption is the target itself, so a legacy `2560x1920`
+    /// launch is still displayed truthfully even though it is not one of the
+    /// nine positions.
+    pub fn current_caption(self, current: VideoChoice) -> String {
+        match self {
+            Self::Resolution => current.resolution.label().to_string(),
+            Self::AntiAliasing => current.aa.menu_label().to_string(),
+        }
+    }
+
+    /// Position of the running option in the row; `None` when the running value
+    /// is not one of the cells (the legacy `2560x1920` target).
+    pub fn selected(self, current: VideoChoice) -> Option<usize> {
         match self {
             Self::Resolution => VIDEO_RESOLUTIONS
                 .iter()
-                .position(|scale| *scale == current.render_scale)
-                .unwrap_or(0),
-            Self::AntiAliasing => VIDEO_AA_MODES
-                .iter()
-                .position(|aa| *aa == current.aa)
-                .unwrap_or(0),
+                .position(|target| *target == current.resolution),
+            Self::AntiAliasing => VIDEO_AA_MODES.iter().position(|aa| *aa == current.aa),
         }
     }
 
@@ -370,9 +388,31 @@ impl VideoRow {
         let index = index.min(self.option_count() - 1);
 
         match self {
-            Self::Resolution => Some(current.with_scale(VIDEO_RESOLUTIONS[index])),
+            Self::Resolution => Some(current.with_target(VIDEO_RESOLUTIONS[index])),
             Self::AntiAliasing => current.with_aa(VIDEO_AA_MODES[index]),
         }
+    }
+
+    /// Cyclic step of the row: `delta > 0` advances (a click/Space/Right),
+    /// `delta < 0` goes back (Left).
+    ///
+    /// A legacy target that is not a cell position starts the cycle before the
+    /// first cell, so a click on it selects `640x480` and Left selects the last
+    /// target (`1920x1440`). `None` when the row is inert (anti-aliasing at
+    /// `S = 1`).
+    pub fn cycle(self, current: VideoChoice, delta: i32) -> Option<VideoChoice> {
+        if !self.is_enabled(current) {
+            return None;
+        }
+
+        let count = self.option_count() as i32;
+        let index = match self.selected(current) {
+            Some(index) => (index as i32 + delta).rem_euclid(count) as usize,
+            None if delta > 0 => 0,
+            None => self.option_count() - 1,
+        };
+
+        self.apply(current, index)
     }
 
     /// The row can change the running presentation.
@@ -384,19 +424,34 @@ impl VideoRow {
     }
 }
 
-/// Local rectangle of a video option cell (the caption is drawn inside).
+/// Local rectangle of the cyclic `Resolution` cell (the caption is drawn inside).
 ///
-/// The cells are laid out from the real `FONT5` metrics, so a longer caption can
-/// never overlap the next one; a unit test pins the block inside the panel.
-pub fn video_option_rect(row: VideoRow, index: usize) -> PixelRect {
+/// One cell, not one cell per target: the cell is wide enough for the widest
+/// caption (including the hidden legacy alias), so cycling never moves the
+/// following `Antialiasing` cells or the row's outline.
+pub fn video_resolution_rect() -> PixelRect {
     let font = LABEL_FONT.font();
-    let index = index.min(row.option_count() - 1);
-    let y = VIDEO_TOP + row.index() as i32 * VIDEO_ROW_STEP;
+    let width = VIDEO_RESOLUTIONS
+        .iter()
+        .map(|target| target.label())
+        .chain([TargetResolution::Legacy2560x1920.label()])
+        .map(|label| font.text_width(label))
+        .max()
+        .unwrap_or(0)
+        + VIDEO_CELL_PADDING * 2;
+
+    PixelRect::new(VIDEO_OPTIONS_X, VIDEO_TOP, width, VIDEO_ROW_HEIGHT)
+}
+
+/// Local rectangle of anti-aliasing option `index` (three cells side by side).
+pub fn video_aa_option_rect(index: usize) -> PixelRect {
+    let font = LABEL_FONT.font();
+    let index = index.min(VIDEO_AA_MODES.len() - 1);
+    let y = VIDEO_TOP + VideoRow::AntiAliasing.index() as i32 * VIDEO_ROW_STEP;
     let mut x = VIDEO_OPTIONS_X;
 
-    for position in 0..row.option_count() {
-        let caption = row.option_caption(position);
-        let width = font.text_width(&caption) + VIDEO_CELL_PADDING * 2;
+    for position in 0..VIDEO_AA_MODES.len() {
+        let width = font.text_width(VIDEO_AA_MODES[position].menu_label()) + VIDEO_CELL_PADDING * 2;
 
         if position == index {
             return PixelRect::new(x, y, width, VIDEO_ROW_HEIGHT);
@@ -406,6 +461,34 @@ pub fn video_option_rect(row: VideoRow, index: usize) -> PixelRect {
     }
 
     PixelRect::new(VIDEO_OPTIONS_X, y, 1, VIDEO_ROW_HEIGHT)
+}
+
+/// Local rectangle of a video option cell.
+///
+/// The `Resolution` row is a single cyclic cell, so `index` is ignored there;
+/// the `Antialiasing` row keeps one cell per mode.
+pub fn video_option_rect(row: VideoRow, index: usize) -> PixelRect {
+    match row {
+        VideoRow::Resolution => video_resolution_rect(),
+        VideoRow::AntiAliasing => video_aa_option_rect(index),
+    }
+}
+
+/// Two hint lines under the video rows: the letterbox rule of the selected
+/// target and the `S = 1` anti-aliasing rule.
+pub fn video_hints(video: VideoChoice) -> [String; 2] {
+    let letterbox = if video.resolution.is_wide() {
+        "16:9: side bars (letterbox)"
+    } else {
+        "4:3: fills the window"
+    };
+    let antialiasing = if video.render_scale().is_hd() {
+        "S=2/4: FXAA/SMAA available"
+    } else {
+        "S=1: antialiasing off"
+    };
+
+    [letterbox.to_string(), antialiasing.to_string()]
 }
 
 /// Local rectangle of a video caption.
@@ -632,7 +715,11 @@ impl PrefKey {
     pub const fn is_slider(self) -> bool {
         matches!(
             self,
-            Self::MusicLevel | Self::FxSoundLevel | Self::VoiceLevel | Self::MovieLevel | Self::QuickScroll
+            Self::MusicLevel
+                | Self::FxSoundLevel
+                | Self::VoiceLevel
+                | Self::MovieLevel
+                | Self::QuickScroll
         )
     }
 
@@ -725,52 +812,152 @@ const DEFS: [Def; 36] = [
         210,
     ),
     def(PrefKey::MusicLevel, ControlKind::Slider, "Music", 25),
-    def(PrefKey::DisableMusic, ControlKind::Checkbox, "Disable Music", 210),
+    def(
+        PrefKey::DisableMusic,
+        ControlKind::Checkbox,
+        "Disable Music",
+        210,
+    ),
     def(PrefKey::FxSoundLevel, ControlKind::Slider, "FX", 25),
-    def(PrefKey::DisableFx, ControlKind::Checkbox, "FX Disabled", 210),
+    def(
+        PrefKey::DisableFx,
+        ControlKind::Checkbox,
+        "FX Disabled",
+        210,
+    ),
     def(PrefKey::VoiceLevel, ControlKind::Slider, "Voice", 25),
-    def(PrefKey::DisableVoice, ControlKind::Checkbox, "Voice Disabled", 210),
+    def(
+        PrefKey::DisableVoice,
+        ControlKind::Checkbox,
+        "Voice Disabled",
+        210,
+    ),
     def(PrefKey::MovieLevel, ControlKind::Slider, "Video", 25),
-    def(PrefKey::DisableMovie, ControlKind::Checkbox, "Disable Video", 210),
-    def(PrefKey::AutoSave, ControlKind::Checkbox, "Auto-Save Enabled", 25),
-    def(PrefKey::HostAddress, ControlKind::EditStr, "Host Address:", 25),
+    def(
+        PrefKey::DisableMovie,
+        ControlKind::Checkbox,
+        "Disable Video",
+        210,
+    ),
+    def(
+        PrefKey::AutoSave,
+        ControlKind::Checkbox,
+        "Auto-Save Enabled",
+        25,
+    ),
+    def(
+        PrefKey::HostAddress,
+        ControlKind::EditStr,
+        "Host Address:",
+        25,
+    ),
     def(PrefKey::HostPort, ControlKind::EditInt, "Host Port:", 25),
-    def(PrefKey::PlayerName, ControlKind::EditStr, "Player Name:", 25),
+    def(
+        PrefKey::PlayerName,
+        ControlKind::EditStr,
+        "Player Name:",
+        25,
+    ),
     def(PrefKey::SectionPreferences, ControlKind::Section, "", 0),
-    def(PrefKey::Effects, ControlKind::Checkbox, "Animate Effects", 25),
-    def(PrefKey::ClickScroll, ControlKind::Checkbox, "Click to Scroll", 210),
-    def(PrefKey::FastMovement, ControlKind::Checkbox, "Double Unit Steps", 25),
-    def(PrefKey::FollowUnit, ControlKind::Checkbox, "Track Selected Unit", 210),
+    def(
+        PrefKey::Effects,
+        ControlKind::Checkbox,
+        "Animate Effects",
+        25,
+    ),
+    def(
+        PrefKey::ClickScroll,
+        ControlKind::Checkbox,
+        "Click to Scroll",
+        210,
+    ),
+    def(
+        PrefKey::FastMovement,
+        ControlKind::Checkbox,
+        "Double Unit Steps",
+        25,
+    ),
+    def(
+        PrefKey::FollowUnit,
+        ControlKind::Checkbox,
+        "Track Selected Unit",
+        210,
+    ),
     def(
         PrefKey::EnemyHalt,
         ControlKind::Checkbox,
         "Halt movement when enemy is detected",
         25,
     ),
-    def(PrefKey::AutoSelect, ControlKind::Checkbox, "Auto-Select Next Unit", 210),
-    def(PrefKey::QuickScroll, ControlKind::Slider, "Scroll Speed", 25),
+    def(
+        PrefKey::AutoSelect,
+        ControlKind::Checkbox,
+        "Auto-Select Next Unit",
+        210,
+    ),
+    def(
+        PrefKey::QuickScroll,
+        ControlKind::Slider,
+        "Scroll Speed",
+        25,
+    ),
     def(PrefKey::SectionOptions, ControlKind::Section, "", 0),
     def(PrefKey::TurnTimer, ControlKind::EditInt, "Turn Time:", 25),
-    def(PrefKey::EndTurn, ControlKind::EditInt, "End Turn Time:", 210),
-    def(PrefKey::PlayModeLabel, ControlKind::Label, "Play Mode: %s", 25),
+    def(
+        PrefKey::EndTurn,
+        ControlKind::EditInt,
+        "End Turn Time:",
+        210,
+    ),
+    def(
+        PrefKey::PlayModeLabel,
+        ControlKind::Label,
+        "Play Mode: %s",
+        25,
+    ),
     def(
         PrefKey::OpponentLabel,
         ControlKind::Label,
         "Computer Player(s): %s",
         25,
     ),
-    def(PrefKey::VictoryLabel, ControlKind::Label, "Game ends at %i %s.", 25),
+    def(
+        PrefKey::VictoryLabel,
+        ControlKind::Label,
+        "Game ends at %i %s.",
+        25,
+    ),
     def(PrefKey::SectionInvalid, ControlKind::Section, "", 0),
     // Debug section (`invalid`, `options_menu_buttons` 30..35). Built only in a
     // debug build with `settings["debug"]` set (`OptionsMenu::Init`): two checkboxes
     // and the four team-control fields, captions `d5fa`, `6a65`, `3bda`, `3bb7`,
     // `11a8`, `75a0`.
-    def(PrefKey::DisableFire, ControlKind::Checkbox, "Disable Fire", 25),
+    def(
+        PrefKey::DisableFire,
+        ControlKind::Checkbox,
+        "Disable Fire",
+        25,
+    ),
     def(PrefKey::RealTime, ControlKind::Checkbox, "Real Time", 210),
     def(PrefKey::RedTeamPlayer, ControlKind::EditInt, "Red Team", 25),
-    def(PrefKey::GreenTeamPlayer, ControlKind::EditInt, "Green Team", 210),
-    def(PrefKey::BlueTeamPlayer, ControlKind::EditInt, "Blue Team", 25),
-    def(PrefKey::GrayTeamPlayer, ControlKind::EditInt, "Gray Team", 210),
+    def(
+        PrefKey::GreenTeamPlayer,
+        ControlKind::EditInt,
+        "Green Team",
+        210,
+    ),
+    def(
+        PrefKey::BlueTeamPlayer,
+        ControlKind::EditInt,
+        "Blue Team",
+        25,
+    ),
+    def(
+        PrefKey::GrayTeamPlayer,
+        ControlKind::EditInt,
+        "Gray Team",
+        210,
+    ),
 ];
 
 /// `play_mode`/`opponent`/`victory_*` values for the read-only labels.
@@ -1161,7 +1348,8 @@ impl Preferences {
                 "effects" => prefs.effects = parse_bool(value, prefs.effects),
                 "click_scroll" => prefs.click_scroll = parse_bool(value, prefs.click_scroll),
                 "quick_scroll" => {
-                    prefs.quick_scroll = parse_int(value).unwrap_or(prefs.quick_scroll).clamp(4, 128)
+                    prefs.quick_scroll =
+                        parse_int(value).unwrap_or(prefs.quick_scroll).clamp(4, 128)
                 }
                 "fast_movement" => prefs.fast_movement = parse_bool(value, prefs.fast_movement),
                 "follow_unit" => prefs.follow_unit = parse_bool(value, prefs.follow_unit),
@@ -1171,8 +1359,9 @@ impl Preferences {
                     prefs.music_level = parse_int(value).unwrap_or(prefs.music_level).clamp(0, 100)
                 }
                 "fx_sound_level" => {
-                    prefs.fx_sound_level =
-                        parse_int(value).unwrap_or(prefs.fx_sound_level).clamp(0, 100)
+                    prefs.fx_sound_level = parse_int(value)
+                        .unwrap_or(prefs.fx_sound_level)
+                        .clamp(0, 100)
                 }
                 "voice_level" => {
                     prefs.voice_level = parse_int(value).unwrap_or(prefs.voice_level).clamp(0, 100)
@@ -1200,7 +1389,9 @@ impl Preferences {
                 "player_name" => prefs.player_name = value.to_string(),
                 "host_address" => prefs.host_address = value.to_string(),
                 "host_port" => {
-                    prefs.host_port = parse_int(value).unwrap_or(prefs.host_port).clamp(1024, 65535)
+                    prefs.host_port = parse_int(value)
+                        .unwrap_or(prefs.host_port)
+                        .clamp(1024, 65535)
                 }
                 "timer" => prefs.turn_timer = parse_int(value).unwrap_or(prefs.turn_timer),
                 "endturn" => prefs.endturn = parse_int(value).unwrap_or(prefs.endturn),
@@ -1236,7 +1427,9 @@ impl Preferences {
         }
 
         let mut out = String::new();
-        out.push_str("# M.A.X. Rust client preferences (C++ settings.cpp SETUP/PREFERENCES/OPTIONS)\n");
+        out.push_str(
+            "# M.A.X. Rust client preferences (C++ settings.cpp SETUP/PREFERENCES/OPTIONS)\n",
+        );
         push_bool(&mut out, "effects", self.effects);
         push_bool(&mut out, "click_scroll", self.click_scroll);
         out.push_str(&format!("quick_scroll={}\n", self.quick_scroll));
@@ -1477,19 +1670,53 @@ impl PreferencesDialog {
             return None;
         }
 
-        for row in VideoRow::ALL {
-            if !row.is_enabled(self.video) {
-                continue;
-            }
+        if video_resolution_rect().contains(lx, ly) {
+            // The cyclic cell: a click advances to the next standard target.
+            return VideoRow::Resolution.cycle(self.video, 1);
+        }
 
-            for index in 0..row.option_count() {
-                if video_option_rect(row, index).contains(lx, ly) {
-                    return row.apply(self.video, index);
-                }
+        if !VideoRow::AntiAliasing.is_enabled(self.video) {
+            return None;
+        }
+
+        for index in 0..VideoRow::AntiAliasing.option_count() {
+            if video_aa_option_rect(index).contains(lx, ly) {
+                return VideoRow::AntiAliasing.apply(self.video, index);
             }
         }
 
         None
+    }
+
+    /// The video row that currently has keyboard focus (the video rows follow
+    /// the preference rows in the `Tab` order).
+    fn focused_video(&self) -> Option<VideoRow> {
+        if !self.has_video_rows() {
+            return None;
+        }
+
+        let offset = self.focus?.checked_sub(self.rows.len())?;
+
+        VideoRow::ALL.get(offset).copied()
+    }
+
+    /// Moves the keyboard focus to a video row (the `Tab` order and tests).
+    pub fn focus_video(&mut self, row: VideoRow) {
+        if self.has_video_rows() {
+            self.focus = Some(self.rows.len() + row.index());
+        }
+    }
+
+    /// Applies a choice produced by a video row action (click/Space/Left/Right).
+    fn apply_video_choice(&mut self, choice: Option<VideoChoice>) -> PreferencesAction {
+        match choice {
+            Some(choice) if choice != self.video => {
+                self.video = choice;
+
+                PreferencesAction::Video(choice)
+            }
+            _ => PreferencesAction::None,
+        }
     }
 
     /// The debug section is part of this dialog (debug build with `settings["debug"]`).
@@ -1647,10 +1874,7 @@ impl PreferencesDialog {
             return PreferencesAction::Help;
         }
 
-        let hit = self
-            .rows
-            .iter()
-            .position(|row| row.rect.contains(lx, ly));
+        let hit = self.rows.iter().position(|row| row.rect.contains(lx, ly));
 
         // A click outside the active field commits its value — like
         // `ProcessTextEditKeyPress(GNW_KB_KEY_RETURN)` before processing the control.
@@ -1786,6 +2010,12 @@ impl PreferencesDialog {
                 PreferencesAction::None
             }
             Key::Char(' ') => {
+                // Video rows are focused like any other row: Space advances the
+                // cyclic Resolution cell / turns on the next anti-aliasing mode.
+                if let Some(row) = self.focused_video() {
+                    return self.apply_video_choice(row.cycle(self.video, 1));
+                }
+
                 let Some(index) = self.focus else {
                     return PreferencesAction::None;
                 };
@@ -1802,6 +2032,11 @@ impl PreferencesDialog {
                 PreferencesAction::None
             }
             Key::Left | Key::Right => {
+                if let Some(row) = self.focused_video() {
+                    let delta = if key == Key::Right { 1 } else { -1 };
+                    return self.apply_video_choice(row.cycle(self.video, delta));
+                }
+
                 let Some(index) = self.focus else {
                     return PreferencesAction::None;
                 };
@@ -1814,11 +2049,16 @@ impl PreferencesDialog {
                 }
 
                 let (min, max) = row.key.range();
-                let step = if row.key == PrefKey::QuickScroll { 4 } else { 1 };
+                let step = if row.key == PrefKey::QuickScroll {
+                    4
+                } else {
+                    1
+                };
                 let delta = if key == Key::Right { step } else { -step };
                 let current = self.draft.int_value(row.key).unwrap_or(min);
 
-                self.draft.set_int(row.key, (current + delta).clamp(min, max));
+                self.draft
+                    .set_int(row.key, (current + delta).clamp(min, max));
                 PreferencesAction::Changed
             }
             _ => PreferencesAction::None,
@@ -1826,13 +2066,21 @@ impl PreferencesDialog {
     }
 
     fn step_focus(&mut self, delta: i32) {
-        let interactive: Vec<usize> = self
+        let mut interactive: Vec<usize> = self
             .rows
             .iter()
             .enumerate()
             .filter(|(_, row)| row.kind != ControlKind::Section)
             .map(|(index, _)| index)
             .collect();
+
+        // The video rows of `SETUPPIC` take part in the keyboard order after the
+        // preference rows, so `Tab`/Up/Down reach the cyclic Resolution cell.
+        if self.has_video_rows() {
+            let start = self.rows.len();
+
+            interactive.extend(start..start + VideoRow::ALL.len());
+        }
 
         if interactive.is_empty() {
             self.focus = None;
@@ -2028,7 +2276,9 @@ impl PreferencesDialog {
         match row.kind {
             ControlKind::Section => {}
             ControlKind::Label => {
-                let text = self.label_text(row.key).unwrap_or_else(|| row.caption.clone());
+                let text = self
+                    .label_text(row.key)
+                    .unwrap_or_else(|| row.caption.clone());
                 let color = if row.key == PrefKey::MusicVolumeLabel {
                     GOLD
                 } else {
@@ -2074,14 +2324,7 @@ impl PreferencesDialog {
                     );
 
                     if let Some(slit) = assets.and_then(|assets| assets.slit.as_ref()) {
-                        painted += blit_simple(
-                            frame,
-                            palette,
-                            slit,
-                            screen.ulx,
-                            screen.uly,
-                            true,
-                        );
+                        painted += blit_simple(frame, palette, slit, screen.ulx, screen.uly, true);
                     } else {
                         frame.fill_rect(screen, palette.rgba(0x18));
                         painted += 1;
@@ -2090,7 +2333,8 @@ impl PreferencesDialog {
                     if let Some(slide) = assets.and_then(|assets| assets.slide.as_ref()) {
                         let x = screen.ulx + value * SLIDER_SLIT_WIDTH / max
                             - i32::from(slide.width) / 2;
-                        let y = WINDOW_ULY + row.y + (SLIDER_ROW_HEIGHT - i32::from(slide.height)) / 2;
+                        let y =
+                            WINDOW_ULY + row.y + (SLIDER_ROW_HEIGHT - i32::from(slide.height)) / 2;
 
                         painted += blit_simple(frame, palette, slide, x, y, true);
                     }
@@ -2113,14 +2357,7 @@ impl PreferencesDialog {
                 };
 
                 if let Some(image) = image {
-                    painted += blit_simple(
-                        frame,
-                        palette,
-                        image,
-                        screen.ulx,
-                        screen.uly,
-                        true,
-                    );
+                    painted += blit_simple(frame, palette, image, screen.ulx, screen.uly, true);
                 } else {
                     frame.fill_rect(screen, palette.rgba(0x18));
                     painted += 1;
@@ -2163,12 +2400,15 @@ impl PreferencesDialog {
     ///
     /// The idiom is the dialog's own: a `GOLD` caption, the alternatives in
     /// `BRIGHT_YELLOW`, the running one inside a one-pixel box (the selector
-    /// idiom of `GameConfigMenu::DrawSelector`). The anti-aliasing row is drawn
-    /// dim while the running scale is `S = 1`: there is no HD geometry to smooth
-    /// then.
+    /// idiom of `GameConfigMenu::DrawSelector`). The `Resolution` row is one
+    /// **cyclic** cell showing the running target (click/Space/Left/Right
+    /// advances it); the anti-aliasing row keeps three cells and is drawn dim
+    /// while the running scale is `S = 1` — there is no HD geometry to smooth
+    /// then. Two hints state the letterbox rule and the `S = 1` AA rule.
     fn draw_video_rows(&self, frame: &mut RgbaBuffer, palette: &UiPalette) -> u32 {
         let mut painted = 0;
 
+        // Row captions.
         for row in VideoRow::ALL {
             let label = video_label_rect(row);
             let caption = PixelRect::new(
@@ -2177,53 +2417,75 @@ impl PreferencesDialog {
                 label.width,
                 label.height,
             );
-            let enabled = row.is_enabled(self.video);
-            let selected = row.selected(self.video);
 
             painted += draw_label_box(frame, palette, caption, row.label(), GOLD, false);
+        }
 
-            for index in 0..row.option_count() {
-                let local = video_option_rect(row, index);
-                let rect = PixelRect::new(
-                    WINDOW_ULX + local.ulx,
-                    WINDOW_ULY + local.uly,
-                    local.width,
-                    local.height,
-                );
-                let is_current = index == selected;
-                // The oracle's match-setup screen draws every alternative in one
-                // color and marks the chosen one with a box (`DrawSelector`); a
-                // green fill with a green outline would merge the glyphs.
-                let color = if !enabled {
-                    // Inert row: `S = 1` keeps `aa = Off`, so the options are
-                    // shown, but greyed out in the field text color.
-                    (EDIT_TEXT, EDIT_TEXT, EDIT_TEXT)
-                } else {
-                    BRIGHT_YELLOW
-                };
+        // `Resolution`: the cyclic cell.
+        let local = video_resolution_rect();
+        let rect = PixelRect::new(
+            WINDOW_ULX + local.ulx,
+            WINDOW_ULY + local.uly,
+            local.width,
+            local.height,
+        );
+        painted += draw_label_box(
+            frame,
+            palette,
+            rect,
+            &VideoRow::Resolution.current_caption(self.video),
+            BRIGHT_YELLOW,
+            false,
+        );
+        painted += draw_option_box(frame, palette, rect);
 
-                painted += draw_label_box(
-                    frame,
-                    palette,
-                    rect,
-                    &row.option_caption(index),
-                    color,
-                    false,
-                );
+        // `Antialiasing`: three cells, inert at `S = 1`.
+        let enabled = VideoRow::AntiAliasing.is_enabled(self.video);
+        let selected = VideoRow::AntiAliasing.selected(self.video).unwrap_or(0);
 
-                if enabled && is_current {
-                    painted += draw_option_box(frame, palette, rect);
-                }
+        for index in 0..VideoRow::AntiAliasing.option_count() {
+            let local = video_aa_option_rect(index);
+            let rect = PixelRect::new(
+                WINDOW_ULX + local.ulx,
+                WINDOW_ULY + local.uly,
+                local.width,
+                local.height,
+            );
+            // The oracle's match-setup screen draws every alternative in one
+            // color and marks the chosen one with a box (`DrawSelector`); a
+            // green fill with a green outline would merge the glyphs.
+            let color = if enabled {
+                BRIGHT_YELLOW
+            } else {
+                // Inert row: `S = 1` keeps `aa = Off`, so the options are
+                // shown, but greyed out in the field text color.
+                (EDIT_TEXT, EDIT_TEXT, EDIT_TEXT)
+            };
+
+            painted += draw_label_box(
+                frame,
+                palette,
+                rect,
+                &VideoRow::AntiAliasing.option_caption(index),
+                color,
+                false,
+            );
+
+            if enabled && index == selected {
+                painted += draw_option_box(frame, palette, rect);
             }
         }
 
-        let hint = PixelRect::new(
-            WINDOW_ULX + VIDEO_LABEL_X,
-            WINDOW_ULY + VIDEO_HINT_TOP,
-            WINDOW_WIDTH - VIDEO_LABEL_X - 25,
-            VIDEO_HINT_HEIGHT,
-        );
-        painted += draw_label_box(frame, palette, hint, "Video: applies at once", GOLD, false);
+        for (index, hint) in video_hints(self.video).iter().enumerate() {
+            let rect = PixelRect::new(
+                WINDOW_ULX + VIDEO_LABEL_X,
+                WINDOW_ULY + VIDEO_HINT_TOP + index as i32 * VIDEO_HINT_HEIGHT,
+                WINDOW_WIDTH - VIDEO_LABEL_X - 25,
+                VIDEO_HINT_HEIGHT,
+            );
+
+            painted += draw_label_box(frame, palette, rect, hint, GOLD, false);
+        }
 
         painted
     }
@@ -2669,8 +2931,10 @@ impl<D: Dispatcher> crate::App<D> {
         let path = self.preferences_path();
 
         if let Err(error) = self.preferences.save_file(&path) {
-            self.hud
-                .push_log(format!("Preferences: не удалось сохранить {}: {error}", path.display()));
+            self.hud.push_log(format!(
+                "Preferences: не удалось сохранить {}: {error}",
+                path.display()
+            ));
         }
     }
 }

@@ -320,7 +320,11 @@ impl GpuPresenter {
 
         let swapchain_size = (swapchain.width(), swapchain.height());
 
-        if let Some(regions) = blit_regions(geometry.content_rect(), swapchain_size) {
+        if let Some(regions) = blit_regions(
+            geometry.content_rect(),
+            geometry.render_frame_size(),
+            swapchain_size,
+        ) {
             let (sx, sy, sw, sh) = regions.source;
             let (dx, dy, dw, dh) = regions.destination;
 

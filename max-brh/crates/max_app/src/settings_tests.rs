@@ -59,26 +59,49 @@ fn reads_the_documented_sections_with_comments_and_trailing_commas() {
     assert_eq!(settings.render_scale(), RenderScale::Hd2);
 }
 
+/// `display.resolution` names a standard **window target**: the window opens
+/// exactly that size and `S` follows from it (`window-resolutions.md`).
 #[test]
-fn resolution_is_an_alias_of_scale() {
-    let settings = parse(r#"{ "display": { "resolution": "2560x1920" } }"#);
+fn resolution_names_a_standard_window_target() {
+    let settings = parse(r#"{ "display": { "resolution": "1920x1080" } }"#);
 
-    assert_eq!(settings.render_scale(), RenderScale::Hd4);
+    assert_eq!(
+        settings.resolution(),
+        Some(max_render::window_resolution::TargetResolution::R1920x1080)
+    );
+    assert_eq!(settings.render_scale(), RenderScale::Hd2, "16:9 at S = 2");
     assert_eq!(settings.display.scale, None);
-    assert_eq!(settings.display.resolution, Some(RenderScale::Hd4));
 
-    // Surrounding whitespace and the uppercase separator are accepted.
+    // The hidden legacy alias parses as a target too.
+    let legacy = parse(r#"{ "display": { "resolution": "2560x1920" } }"#);
+
+    assert_eq!(
+        legacy.resolution(),
+        Some(max_render::window_resolution::TargetResolution::Legacy2560x1920)
+    );
+    assert_eq!(legacy.render_scale(), RenderScale::Hd4);
+
+    // Surrounding whitespace and the uppercase separator are accepted; a
+    // fractional target keeps its own `S` (the bars are a layout property).
     assert_eq!(
         parse(r#"{ "display": { "resolution": " 1280X960 " } }"#).render_scale(),
         RenderScale::Hd2
     );
+    assert_eq!(
+        parse(r#"{ "display": { "resolution": "800x600" } }"#).render_scale(),
+        RenderScale::PixelPerfect
+    );
 }
 
 #[test]
-fn both_aliases_with_the_same_value_are_accepted() {
+fn both_display_values_with_the_same_scale_are_accepted() {
     let settings = parse(r#"{ "display": { "scale": 4, "resolution": "2560x1920" } }"#);
 
     assert_eq!(settings.render_scale(), RenderScale::Hd4);
+
+    let settings = parse(r#"{ "display": { "scale": 2, "resolution": "1920x1080" } }"#);
+
+    assert_eq!(settings.render_scale(), RenderScale::Hd2);
 }
 
 #[test]
@@ -97,29 +120,66 @@ fn unsupported_scales_are_rejected() {
 
 #[test]
 fn unsupported_resolutions_are_rejected() {
-    for value in ["1024x768", "1280x1024", "640", "abc", "1280x"] {
+    for value in [
+        "1024x720",
+        "1280x1024",
+        "1920x1200",
+        "640",
+        "abc",
+        "1280x",
+        "0x0",
+        "1920x1080x",
+    ] {
         let error = Settings::parse(&format!(
             r#"{{ "display": {{ "resolution": "{value}" }} }}"#
         ))
         .expect_err("an unsupported display.resolution is an error");
 
         assert!(
-            matches!(&error, SettingsError::UnsupportedResolution { value: got } if got == value),
+            matches!(&error, SettingsError::UnsupportedResolution { value: got } if got == value.trim()),
             "{error}"
         );
+        assert!(error.to_string().contains("1920x1440"), "{error}");
     }
 }
 
 #[test]
-fn conflicting_display_aliases_are_rejected() {
+fn conflicting_display_values_are_rejected() {
     let error = Settings::parse(r#"{ "display": { "scale": 2, "resolution": "2560x1920" } }"#)
-        .expect_err("different aliases must not select two resolutions");
+        .expect_err("different render scales must not be named twice");
 
     assert!(
         matches!(error, SettingsError::ConflictingDisplay { scale: 2, .. }),
         "{error}"
     );
     assert!(error.to_string().contains("2560x1920"), "{error}");
+
+    // A 16:9 target carries `S` too: `1920x1080` is the `×2` render frame.
+    let error = Settings::parse(r#"{ "display": { "scale": 4, "resolution": "1920x1080" } }"#)
+        .expect_err("S = 4 and S = 2 do not match");
+
+    assert!(
+        matches!(error, SettingsError::ConflictingDisplay { scale: 4, .. }),
+        "{error}"
+    );
+}
+
+/// A standard target fixes the exact window size; an integer window multiplier
+/// on top of it is a visible conflict (`window-resolutions.md`, E2 conflicts).
+#[test]
+fn window_scale_conflicts_with_a_resolution_target() {
+    for scale in [0, 1, 2, 8] {
+        let error = Settings::parse(&format!(
+            r#"{{ "display": {{ "resolution": "1920x1080" }}, "window": {{ "scale": {scale} }} }}"#
+        ))
+        .expect_err("a window scale with a target is a conflict");
+
+        assert!(
+            matches!(error, SettingsError::ConflictingWindowResolution { scale: got, .. } if got == scale),
+            "{error}"
+        );
+        assert!(error.to_string().contains("window scale"), "{error}");
+    }
 }
 
 #[test]
@@ -267,8 +327,139 @@ fn defaults_are_pixel_perfect_when_neither_cli_nor_file_names_a_resolution() {
 
     assert_eq!(resolved.render_scale, RenderScale::PixelPerfect);
     assert_eq!(resolved.mode, PresentationMode::PixelPerfect);
+    assert_eq!(resolved.resolution, None);
     assert_eq!(resolved.window_scale, None);
     assert!(!resolved.fullscreen);
+}
+
+/// `--resolution WxH` selects the standard target and its render scale; the
+/// nine targets map to `S = 1`/`2` exactly as the table says.
+#[test]
+fn the_cli_resolution_selects_the_target_and_its_render_scale() {
+    use max_render::render_scale::AaMode;
+    use max_render::window_resolution::TargetResolution;
+
+    for (target, scale) in [
+        (TargetResolution::R640x480, RenderScale::PixelPerfect),
+        (TargetResolution::R800x600, RenderScale::PixelPerfect),
+        (TargetResolution::R1366x768, RenderScale::PixelPerfect),
+        (TargetResolution::R1920x1080, RenderScale::Hd2),
+        (TargetResolution::R1920x1440, RenderScale::Hd2),
+        (TargetResolution::Legacy2560x1920, RenderScale::Hd4),
+    ] {
+        let resolved = resolve(
+            CliPresentation {
+                resolution: Some(target),
+                ..CliPresentation::default()
+            },
+            &Settings::default(),
+        )
+        .expect("the CLI target resolves");
+
+        assert_eq!(resolved.resolution, Some(target));
+        assert_eq!(resolved.render_scale, scale, "{target:?}");
+        assert_eq!(resolved.mode, presentation_mode_of(scale), "{target:?}");
+        assert_eq!(resolved.window_scale, None, "{target:?}");
+        assert_eq!(resolved.aa, AaMode::Off, "{target:?}");
+    }
+}
+
+/// The target fixes `S`, so the CLI only confirms it: a matching `--hd-scale` is
+/// accepted, a mismatch is a visible error, and `--scale` cannot be combined
+/// with a target (the target is already the exact window size).
+#[test]
+fn resolution_conflicts_are_visible_errors() {
+    use max_render::window_resolution::TargetResolution;
+
+    let error = resolve(
+        CliPresentation {
+            resolution: Some(TargetResolution::R800x600),
+            hd_scale: Some(2),
+            ..CliPresentation::default()
+        },
+        &Settings::default(),
+    )
+    .expect_err("S = 2 does not match the 800x600 target");
+    assert!(
+        matches!(
+            error,
+            SettingsError::ConflictingHdScale {
+                scale: 2,
+                expected: 1,
+                ..
+            }
+        ),
+        "{error}"
+    );
+
+    let resolved = resolve(
+        CliPresentation {
+            resolution: Some(TargetResolution::R1920x1080),
+            hd_scale: Some(2),
+            ..CliPresentation::default()
+        },
+        &Settings::default(),
+    )
+    .expect("a matching --hd-scale is accepted");
+    assert_eq!(resolved.render_scale, RenderScale::Hd2);
+
+    let error = resolve(
+        CliPresentation {
+            resolution: Some(TargetResolution::R640x480),
+            hd: true,
+            ..CliPresentation::default()
+        },
+        &Settings::default(),
+    )
+    .expect_err("--hd cannot be combined with a pixel-perfect target");
+    assert!(
+        matches!(error, SettingsError::ConflictingHd { .. }),
+        "{error}"
+    );
+
+    let error = resolve(
+        CliPresentation {
+            resolution: Some(TargetResolution::R1920x1080),
+            window_scale: Some(2),
+            ..CliPresentation::default()
+        },
+        &Settings::default(),
+    )
+    .expect_err("--resolution and --scale are mutually exclusive");
+    assert!(
+        matches!(
+            error,
+            SettingsError::ConflictingWindowResolution { scale: 2, .. }
+        ),
+        "{error}"
+    );
+
+    // A file window scale + a CLI target is the same conflict.
+    let file = parse(r#"{ "window": { "scale": 2 } }"#);
+    let error = resolve(
+        CliPresentation {
+            resolution: Some(TargetResolution::R1920x1080),
+            ..CliPresentation::default()
+        },
+        &file,
+    )
+    .expect_err("the file window scale cannot be combined with a CLI target");
+    assert!(
+        matches!(
+            error,
+            SettingsError::ConflictingWindowResolution { scale: 2, .. }
+        ),
+        "{error}"
+    );
+}
+
+/// The presentation mode of a render scale (`S = 1` is the historical pipeline).
+fn presentation_mode_of(scale: RenderScale) -> PresentationMode {
+    if scale.is_hd() {
+        PresentationMode::Hd
+    } else {
+        PresentationMode::PixelPerfect
+    }
 }
 
 #[test]
@@ -567,12 +758,7 @@ fn game_root_is_searched_when_the_exe_lives_in_a_subdirectory() {
     std::fs::create_dir_all(&cwd).expect("cwd");
     write_settings(&root, 2);
 
-    let path = resolve_path(
-        Some(&bin.join("game.exe")),
-        Some(&root),
-        Some(&cwd),
-        None,
-    );
+    let path = resolve_path(Some(&bin.join("game.exe")), Some(&root), Some(&cwd), None);
 
     assert_eq!(path, root.join(SETTINGS_FILE_NAME));
 

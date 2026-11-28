@@ -1946,8 +1946,9 @@ impl Screen {
                 // once by the driver (`apply_resolution`/`set_aa`). The dialog
                 // stays open on the choice; `Done`/`Cancel` do not touch it.
                 ctx.status = format!(
-                    "Video: {} / aa {}",
-                    video.render_scale.label(),
+                    "Video: {} [{}] / aa {}",
+                    video.resolution.label(),
+                    video.render_scale().label(),
                     video.aa.label()
                 );
                 ctx.video = video;

@@ -4,7 +4,8 @@
 //!
 //! * **pure** — [`palette`], [`buffer`], [`sprite_atlas`], [`map_render`],
 //!   [`viewport`], [`text`], [`ui`], [`terrain`], [`hd_terrain`], [`hd_sprites`],
-//!   [`hd_chrome`], [`render_scale`]: only data and integer arithmetic, no SDL.
+//!   [`hd_chrome`], [`render_scale`], [`frame_scale`], [`window_resolution`]:
+//!   only data and integer arithmetic, no SDL.
 //!   Everything is tested without a window — this is the main, always buildable
 //!   layer.
 //!   [`hd_terrain`] is the R3 presentation adapter: it reads decoded RGBA8
@@ -66,6 +67,7 @@ pub mod terrain;
 pub mod text;
 pub mod ui;
 pub mod viewport;
+pub mod window_resolution;
 
 #[cfg(feature = "sdl")]
 pub mod gpu_present;
@@ -74,7 +76,9 @@ pub mod gpu_present;
 pub mod sdl_window;
 
 pub use buffer::{PixelRect, Rgba, RgbaBuffer, BYTES_PER_PIXEL};
-pub use frame_scale::{upscale_nearest, FrameScale, FRAME_HEIGHT, FRAME_WIDTH, MAX_SCALE};
+pub use frame_scale::{
+    upscale_nearest, FractionalFrameScale, FrameScale, FRAME_HEIGHT, FRAME_WIDTH, MAX_SCALE,
+};
 pub use gpu_aa::{blit_regions, BlitRegions, FxaaParams, FXAA_LUMA_THRESHOLD};
 pub use hd_chrome::{
     scaled_pixel_rect, scaled_pixel_rect_by, scaled_rect, scaled_rect_by, stretch_into,
@@ -130,6 +134,7 @@ pub use viewport::{
     draw_order, draw_order_layered, GridLines, TileRange, Viewport, DEFAULT_ZOOM, MAP_TILE_PIXELS,
     MAX_ZOOM, MIN_ZOOM, ZOOM_STEP,
 };
+pub use window_resolution::{TargetResolution, TargetResolutionError};
 
 #[cfg(feature = "sdl")]
 pub use gpu_present::{GpuPresentError, GpuPresenter};

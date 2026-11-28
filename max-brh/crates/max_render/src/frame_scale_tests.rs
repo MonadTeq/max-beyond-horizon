@@ -171,6 +171,143 @@ fn scale_is_clamped_and_never_zero() {
     assert_eq!(FrameScale::native(100_000, 100_000).scale(), MAX_SCALE);
 }
 
+// ---------------------------------------------------------------------------
+// FractionalFrameScale (`window-resolutions.md`, unit tests A2/A4)
+// ---------------------------------------------------------------------------
+
+/// A2: on an integer window (`window = 640·N × 480·N`) the fractional layout is
+/// **identical** to [`FrameScale`] — the invariant that keeps the golden 1:1 and
+/// the `--scale`/`--hd-scale` window path byte-for-byte unchanged.
+#[test]
+fn the_fractional_fit_equals_the_integer_scale_on_exact_multiples() {
+    for integer in 1..=MAX_SCALE {
+        let window = (FRAME_WIDTH * integer, FRAME_HEIGHT * integer);
+        let fractional = FractionalFrameScale::native(window.0, window.1);
+        let legacy = FrameScale::native(window.0, window.1);
+
+        assert_eq!(fractional.integer_scale(), Some(integer), "{window:?}");
+        assert_eq!(fractional.content_size(), window, "{window:?}");
+        assert_eq!(
+            fractional.content_rect(),
+            legacy.content_rect(),
+            "{window:?}"
+        );
+        assert_eq!(fractional.offset(), legacy.offset(), "{window:?}");
+        assert_eq!(legacy.scale(), integer, "{window:?}");
+
+        for (x, y) in [(0, 0), (1, 0), (0, 1), (255, 127), (639, 479), (320, 240)] {
+            assert_eq!(
+                fractional.frame_to_window(x, y),
+                legacy.frame_to_window(x, y),
+                "{window:?}: frame ({x},{y})"
+            );
+        }
+
+        for (x, y) in [
+            (0i32, 0i32),
+            (1, 1),
+            (integer as i32 - 1, integer as i32 - 1),
+            (320 * integer as i32, 240 * integer as i32),
+            (window.0 as i32 - 1, window.1 as i32 - 1),
+        ] {
+            assert_eq!(
+                fractional.window_to_frame(x, y),
+                legacy.window_to_frame(x, y),
+                "{window:?}: window ({x},{y})"
+            );
+        }
+    }
+}
+
+/// A4: 640×480 is the identity — the historical window, the golden 1:1 frame.
+#[test]
+fn the_fractional_fit_of_640x480_is_the_identity() {
+    let layout = FractionalFrameScale::native(640, 480);
+
+    assert_eq!(layout.content_rect(), PixelRect::new(0, 0, 640, 480));
+    assert_eq!(layout.integer_scale(), Some(1));
+
+    for y in 0..FRAME_HEIGHT as i32 {
+        for x in 0..FRAME_WIDTH as i32 {
+            assert_eq!(layout.frame_to_window(x, y), (x, y), "frame ({x},{y})");
+            assert_eq!(
+                layout.window_to_frame(x, y),
+                Some((x, y)),
+                "window ({x},{y})"
+            );
+        }
+    }
+}
+
+/// The fractional fit of the 16:9 targets letterboxes the centred frame and
+/// rejects clicks in the side bars (the `1260×720` example of the design).
+#[test]
+fn the_fractional_fit_letterboxes_and_rejects_bar_clicks() {
+    // 1280×720: the 4:3 frame at k = 1.5 -> 960×720 content, 160 px sides.
+    let layout = FractionalFrameScale::native(1280, 720);
+
+    assert_eq!(layout.content_size(), (960, 720));
+    assert_eq!(layout.content_rect(), PixelRect::new(160, 0, 960, 720));
+    assert_eq!(layout.integer_scale(), None);
+
+    assert_eq!(layout.window_to_frame(0, 0), None, "left bar");
+    assert_eq!(layout.window_to_frame(159, 719), None, "left bar edge");
+    assert_eq!(layout.window_to_frame(160, 0), Some((0, 0)));
+    assert_eq!(layout.window_to_frame(1119, 719), Some((639, 479)));
+    assert_eq!(layout.window_to_frame(1120, 0), None, "right bar");
+
+    // Every frame pixel round-trips exactly at a fractional factor.
+    for y in 0..FRAME_HEIGHT as i32 {
+        for x in 0..FRAME_WIDTH as i32 {
+            let (window_x, window_y) = layout.frame_to_window(x, y);
+
+            assert_eq!(
+                layout.window_to_frame(window_x, window_y),
+                Some((x, y)),
+                "frame ({x},{y}) at {window_x},{window_y}"
+            );
+
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                if let Some(back) = layout.window_to_frame(window_x + dx, window_y + dy) {
+                    assert!(
+                        (back.0 == x || back.0 == x + 1) && (back.1 == y || back.1 == y + 1),
+                        "a neighbour of frame ({x},{y}) maps to {back:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// A window smaller than the frame crops it at 1:1 instead of shrinking it
+/// (the unsupported downscale `k < 1` is not a silent resize).
+#[test]
+fn the_fractional_fit_crops_a_small_window_instead_of_shrinking() {
+    let layout = FractionalFrameScale::native(320, 240);
+
+    assert_eq!(layout.content_size(), (640, 480));
+    assert_eq!(layout.offset(), (-160, -120));
+    assert_eq!(layout.integer_scale(), Some(1));
+    assert_eq!(layout.window_to_frame(0, 0), Some((160, 120)));
+    assert_eq!(layout.window_to_frame(319, 239), Some((479, 359)));
+    assert_eq!(layout.window_to_frame(320, 240), None);
+}
+
+/// `1920×1080` at `S = 2` (render frame 1280×960) is the design's 9/8 case:
+/// 1440×1080 content, 240 px sides.
+#[test]
+fn the_fractional_fit_handles_a_render_frame_that_is_not_the_logical_one() {
+    let layout = FractionalFrameScale::fit(1920, 1080, 1280, 960);
+
+    assert_eq!(layout.content_size(), (1440, 1080));
+    assert_eq!(layout.content_rect(), PixelRect::new(240, 0, 1440, 1080));
+    assert_eq!(layout.integer_scale(), None);
+    assert_eq!(layout.window_to_frame(239, 0), None);
+    assert_eq!(layout.window_to_frame(240, 0), Some((0, 0)));
+    assert_eq!(layout.window_to_frame(1679, 1079), Some((1279, 959)));
+    assert_eq!(layout.window_to_frame(1680, 0), None);
+}
+
 /// Task 1.4.2 / golden gate: upscaling is a pure presentation transform.
 ///
 /// The 640×480 frame stays the reference (the golden is rendered into it,

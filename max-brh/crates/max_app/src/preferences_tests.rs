@@ -62,7 +62,6 @@ fn setup_layout_stops_at_the_preferences_section() {
 #[cfg(debug_assertions)]
 #[test]
 fn debug_layout_matches_the_cpp_window_uly_algorithm() {
-
     let prefs = Preferences {
         debug: true,
         ..Preferences::default()
@@ -95,7 +94,7 @@ fn debug_layout_matches_the_cpp_window_uly_algorithm() {
     let last = dialog.rows().last().expect("debug row");
     assert!(
         last.y + 20 <= 383,
-            "debug section ends above the dialog buttons: y = {}",
+        "debug section ends above the dialog buttons: y = {}",
         last.y
     );
 
@@ -124,7 +123,7 @@ fn debug_section_is_gated_by_the_build_and_the_setting() {
     assert!(!debug_section_enabled(&Preferences::default()));
     assert!(
         !dialog(PreferencesVariant::InGame).has_debug_section(),
-            "`debug = 0` (settings.cpp default) keeps the section out"
+        "`debug = 0` (settings.cpp default) keeps the section out"
     );
 }
 
@@ -193,7 +192,7 @@ fn team_slots_roundtrip_and_clamp_like_the_edit_fields() {
 #[test]
 fn debug_preferences_file_roundtrip() {
     let dir = std::env::temp_dir().join(format!(
-            "max-brh-prefs-debug-{}-{}",
+        "max-brh-prefs-debug-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -245,18 +244,30 @@ fn checkbox_click_toggles_and_enter_is_done() {
     // `Tab`/`Space`: focus starts from the first control (`Volume:` label),
     // the second `Tab` — the `Music` slider; `Space` on a slider does nothing.
     dialog.focus = None;
-    assert_eq!(dialog.input(InputEvent::Key(Key::Tab)), PreferencesAction::None);
-    assert_eq!(dialog.input(InputEvent::Key(Key::Tab)), PreferencesAction::None);
+    assert_eq!(
+        dialog.input(InputEvent::Key(Key::Tab)),
+        PreferencesAction::None
+    );
+    assert_eq!(
+        dialog.input(InputEvent::Key(Key::Tab)),
+        PreferencesAction::None
+    );
     let focus = dialog.focus.expect("focus");
     assert_eq!(dialog.rows()[focus].key, PrefKey::MusicLevel);
     assert_eq!(
         dialog.input(InputEvent::Key(Key::Char(' '))),
         PreferencesAction::None,
-            "Space на слайдере ничего не делает"
+        "Space на слайдере ничего не делает"
     );
 
-    assert_eq!(dialog.input(InputEvent::Key(Key::Enter)), PreferencesAction::Done);
-    assert_eq!(dialog.input(InputEvent::Key(Key::Escape)), PreferencesAction::Cancel);
+    assert_eq!(
+        dialog.input(InputEvent::Key(Key::Enter)),
+        PreferencesAction::Done
+    );
+    assert_eq!(
+        dialog.input(InputEvent::Key(Key::Escape)),
+        PreferencesAction::Cancel
+    );
 }
 
 /// A click on a slider sets the value by the `UpdateSlider` formula.
@@ -354,7 +365,7 @@ fn ini_preferences_roundtrip() {
 #[test]
 fn preferences_file_roundtrip() {
     let dir = std::env::temp_dir().join(format!(
-            "max-brh-prefs-{}-{}",
+        "max-brh-prefs-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -374,7 +385,10 @@ fn preferences_file_roundtrip() {
     let loaded = Preferences::load_file(&path).expect("load");
 
     assert_eq!(loaded, prefs);
-    assert!(loaded.no_fow, "no_fow must be read back from preferences.ini");
+    assert!(
+        loaded.no_fow,
+        "no_fow must be read back from preferences.ini"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -385,7 +399,7 @@ fn preferences_file_roundtrip() {
 #[test]
 fn campaign_progress_roundtrips_the_settings_file_byte_for_byte() {
     let dir = std::env::temp_dir().join(format!(
-            "max-brh-prefs-campaign-{}-{}",
+        "max-brh-prefs-campaign-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -411,7 +425,7 @@ fn campaign_progress_roundtrips_the_settings_file_byte_for_byte() {
     assert_eq!(
         std::fs::read(&second).expect("the copy exists"),
         bytes,
-            "preferences.ini must round-trip byte for byte"
+        "preferences.ini must round-trip byte for byte"
     );
 
     // `settings.cpp` defaults: 1/1 for a file without the keys (an old
@@ -458,27 +472,58 @@ fn prefs_key_names_roundtrip() {
     assert_eq!(PrefKey::parse("bogus"), None);
 }
 
-/// A video option through the real dialog hit test (local -> screen).
-fn click_video(dialog: &mut PreferencesDialog, row: VideoRow, index: usize) -> PreferencesAction {
+/// A click on the cyclic `Resolution` cell through the real dialog hit test
+/// (local -> screen).
+fn click_resolution(dialog: &mut PreferencesDialog) -> PreferencesAction {
     let rect = dialog
-        .video_option_screen_rect(row, index)
+        .video_option_screen_rect(VideoRow::Resolution, 0)
         .expect("the Setup dialog has video rows");
 
     dialog.input(InputEvent::MouseClick(
-        rect.ulx + 1,
+        rect.ulx + rect.width / 2,
         rect.uly + rect.height / 2,
     ))
 }
 
-/// The video block sits in the free `SETUPPIC` area: the cells do not overlap,
-/// every caption fits its cell, and the whole block is inside the panel above the
-/// `Done`/`Cancel` row.
+/// A click on an anti-aliasing cell through the real dialog hit test.
+fn click_aa(dialog: &mut PreferencesDialog, index: usize) -> PreferencesAction {
+    let rect = dialog
+        .video_option_screen_rect(VideoRow::AntiAliasing, index)
+        .expect("the Setup dialog has video rows");
+
+    dialog.input(InputEvent::MouseClick(
+        rect.ulx + rect.width / 2,
+        rect.uly + rect.height / 2,
+    ))
+}
+
+/// Clicks the cyclic cell until the target is the running one.
+fn cycle_to_resolution(dialog: &mut PreferencesDialog, target: TargetResolution) {
+    for _ in 0..VIDEO_RESOLUTIONS.len() {
+        if dialog.video().resolution == target {
+            return;
+        }
+
+        let action = click_resolution(dialog);
+        assert!(
+            matches!(action, PreferencesAction::Video(_)),
+            "the cell must report a choice while cycling to {target:?}"
+        );
+    }
+
+    panic!("the cycle did not reach {target:?}");
+}
+
+/// The video block sits in the free `SETUPPIC` area: the cyclic cell and the
+/// three AA cells fit their captions, do not overlap, and the whole block is
+/// inside the panel above the `Done`/`Cancel` row.
 #[test]
 fn setup_video_rows_fit_the_free_block() {
     let dialog = dialog(PreferencesVariant::Setup);
     assert!(dialog.has_video_rows());
     let font = LABEL_FONT.font();
 
+    // The two row captions fit their label cells.
     for row in VideoRow::ALL {
         let label = video_label_rect(row);
         assert_eq!(label.ulx, VIDEO_LABEL_X);
@@ -490,89 +535,236 @@ fn setup_video_rows_fit_the_free_block() {
             font.text_width(row.label()),
             label.width
         );
-
-        let mut right = VIDEO_OPTIONS_X;
-
-        for index in 0..row.option_count() {
-            let rect = video_option_rect(row, index);
-            assert_eq!(rect.ulx, right, "cells follow each other on {row:?}");
-            assert_eq!(rect.uly, VIDEO_TOP + row.index() as i32 * VIDEO_ROW_STEP);
-            assert_eq!(rect.height, VIDEO_ROW_HEIGHT);
-            assert!(
-                font.text_width(&row.option_caption(index)) <= rect.width,
-                "option {index} of {row:?} does not fit"
-            );
-
-            right = rect.ulx + rect.width + VIDEO_OPTION_GAP;
-        }
-
-        assert!(
-            right - VIDEO_OPTION_GAP <= WINDOW_WIDTH - 25,
-            "{row:?} ends at {} (panel is {WINDOW_WIDTH} wide)",
-            right - VIDEO_OPTION_GAP
-        );
         assert!(label.uly >= 233, "below the last C++ row");
         assert!(label.uly + label.height <= 383, "above the button row");
     }
 
+    // The cyclic Resolution cell fits every one of the nine captions.
+    let resolution = video_resolution_rect();
+    assert_eq!(resolution.ulx, VIDEO_OPTIONS_X);
+    assert_eq!(resolution.uly, VIDEO_TOP);
+    for target in TargetResolution::ALL {
+        assert!(
+            font.text_width(target.label()) <= resolution.width,
+            "the cyclic cell does not fit {}",
+            target.label()
+        );
+    }
+    assert!(resolution.ulx + resolution.width <= WINDOW_WIDTH - 25);
+    assert_eq!(
+        resolution,
+        video_option_rect(VideoRow::Resolution, 8),
+        "the Resolution row is one cyclic cell: every index is the same cell"
+    );
+
+    // The three AA cells follow each other and stay on the second row.
+    let mut right = VIDEO_OPTIONS_X;
+
+    for index in 0..VideoRow::AntiAliasing.option_count() {
+        let rect = video_aa_option_rect(index);
+
+        assert_eq!(rect.ulx, right, "AA cells follow each other");
+        assert_eq!(
+            rect.uly,
+            VIDEO_TOP + VideoRow::AntiAliasing.index() as i32 * VIDEO_ROW_STEP
+        );
+        assert_eq!(rect.height, VIDEO_ROW_HEIGHT);
+        assert!(
+            font.text_width(&VideoRow::AntiAliasing.option_caption(index)) <= rect.width,
+            "AA option {index} does not fit"
+        );
+
+        right = rect.ulx + rect.width + VIDEO_OPTION_GAP;
+    }
+
+    assert!(right - VIDEO_OPTION_GAP <= WINDOW_WIDTH - 25);
+
+    // Two hint lines fit above the buttons.
     assert!(
         VIDEO_HINT_TOP >= VIDEO_TOP + 2 * VIDEO_ROW_STEP,
         "hints below the rows"
     );
-    assert!(VIDEO_HINT_TOP + 2 * VIDEO_HINT_HEIGHT <= 383);
+    for index in 0..2 {
+        assert!(
+            VIDEO_HINT_TOP + index * VIDEO_HINT_HEIGHT + VIDEO_HINT_HEIGHT <= 383,
+            "hint {index} reaches the buttons"
+        );
+    }
 }
 
-/// A click on a resolution reports `Video` with the same scale and keeps the
-/// dialog on the applied value; clicking the running option is inert.
+/// A click on the cyclic `Resolution` cell advances through the nine standard
+/// targets in dialog order and wraps back to 640x480.
 #[test]
-fn choosing_a_resolution_reports_the_video_choice() {
+fn clicking_the_resolution_cell_cycles_the_nine_targets() {
     let mut dialog = dialog(PreferencesVariant::Setup);
     assert_eq!(dialog.video(), VideoChoice::default());
 
+    for step in 1..=TargetResolution::COUNT {
+        let expected = VIDEO_RESOLUTIONS[step % TargetResolution::COUNT];
+        let action = click_resolution(&mut dialog);
+
+        assert_eq!(
+            action,
+            PreferencesAction::Video(VideoChoice::new_target(expected, AaMode::Off)),
+            "click {step}"
+        );
+        assert_eq!(dialog.video().resolution, expected, "click {step}");
+        assert_eq!(
+            dialog.video(),
+            VideoChoice::new_target(expected, AaMode::Off),
+            "the dialog keeps showing the applied value"
+        );
+    }
+
+    assert_eq!(dialog.video().resolution, TargetResolution::R640x480);
+}
+
+/// The same cycle from the keyboard: `Space`/`Right` advance the focused
+/// `Resolution` cell, `Left` goes back and the hidden legacy alias is a
+/// non-positional starting point.
+#[test]
+fn space_and_left_right_cycle_the_focused_resolution_cell() {
+    let mut dialog = dialog(PreferencesVariant::Setup);
+    dialog.focus_video(VideoRow::Resolution);
+
     assert_eq!(
-        click_video(&mut dialog, VideoRow::Resolution, 1),
-        PreferencesAction::Video(VideoChoice::new(RenderScale::Hd2, AaMode::Off))
+        dialog.input(InputEvent::Key(Key::Char(' '))),
+        PreferencesAction::Video(VideoChoice::new_target(
+            TargetResolution::R800x600,
+            AaMode::Off
+        ))
     );
-    assert_eq!(dialog.video().render_scale, RenderScale::Hd2);
     assert_eq!(
-        click_video(&mut dialog, VideoRow::Resolution, 1),
-        PreferencesAction::None
+        dialog.input(InputEvent::Key(Key::Right)),
+        PreferencesAction::Video(VideoChoice::new_target(
+            TargetResolution::R1024x768,
+            AaMode::Off
+        ))
     );
     assert_eq!(
-        click_video(&mut dialog, VideoRow::Resolution, 2),
-        PreferencesAction::Video(VideoChoice::new(RenderScale::Hd4, AaMode::Off))
+        dialog.input(InputEvent::Key(Key::Left)),
+        PreferencesAction::Video(VideoChoice::new_target(
+            TargetResolution::R800x600,
+            AaMode::Off
+        ))
+    );
+
+    // Wrap-around both ways.
+    dialog.set_video(VideoChoice::new_target(
+        TargetResolution::R1920x1440,
+        AaMode::Off,
+    ));
+    assert_eq!(
+        dialog.input(InputEvent::Key(Key::Right)),
+        PreferencesAction::Video(VideoChoice::new_target(
+            TargetResolution::R640x480,
+            AaMode::Off
+        ))
+    );
+    assert_eq!(
+        dialog.input(InputEvent::Key(Key::Left)),
+        PreferencesAction::Video(VideoChoice::new_target(
+            TargetResolution::R1920x1440,
+            AaMode::Off
+        ))
+    );
+
+    // A legacy 2560x1920 window is not one of the nine cells: the next click
+    // starts the cycle at 640x480, Left selects the last target.
+    dialog.set_video(VideoChoice::new_target(
+        TargetResolution::Legacy2560x1920,
+        AaMode::Off,
+    ));
+    assert_eq!(VideoRow::Resolution.selected(dialog.video()), None);
+    assert_eq!(
+        dialog.input(InputEvent::Key(Key::Right)),
+        PreferencesAction::Video(VideoChoice::new_target(
+            TargetResolution::R640x480,
+            AaMode::Off
+        ))
+    );
+    dialog.set_video(VideoChoice::new_target(
+        TargetResolution::Legacy2560x1920,
+        AaMode::Off,
+    ));
+    assert_eq!(
+        dialog.input(InputEvent::Key(Key::Left)),
+        PreferencesAction::Video(VideoChoice::new_target(
+            TargetResolution::R1920x1440,
+            AaMode::Off
+        ))
+    );
+}
+
+/// `Tab` reaches the video rows after the preference rows, so the cyclic cell is
+/// keyboard-operable without a click.
+#[test]
+fn the_tab_order_reaches_the_video_rows() {
+    let mut dialog = dialog(PreferencesVariant::Setup);
+
+    // Walk the whole order twice: the focus must visit both video rows.
+    let mut seen = std::collections::HashSet::new();
+
+    for _ in 0..64 {
+        dialog.input(InputEvent::Key(Key::Tab));
+
+        let Some(focus) = dialog.focus else {
+            continue;
+        };
+        if focus >= dialog.rows().len() {
+            seen.insert(focus - dialog.rows().len());
+        }
+    }
+
+    assert_eq!(
+        seen.len(),
+        VideoRow::ALL.len(),
+        "both video rows are reachable"
     );
 }
 
 /// Anti-aliasing needs HD geometry: the row is inert at `S = 1` and reports the
-/// mode in HD; going back to `S = 1` drops it.
+/// mode in HD; going back to a pixel-perfect target drops it.
 #[test]
 fn antialiasing_needs_hd_and_reports_the_choice() {
     let mut dialog = dialog(PreferencesVariant::Setup);
     assert!(!VideoRow::AntiAliasing.is_enabled(dialog.video()));
-    assert_eq!(
-        click_video(&mut dialog, VideoRow::AntiAliasing, 1),
-        PreferencesAction::None
-    );
+    assert_eq!(click_aa(&mut dialog, 1), PreferencesAction::None);
     assert_eq!(dialog.video().aa, AaMode::Off);
 
-    dialog.set_video(VideoChoice::new(RenderScale::Hd2, AaMode::Off));
+    cycle_to_resolution(&mut dialog, TargetResolution::R1280x960);
+    assert!(dialog.video().is_hd());
     assert_eq!(
-        click_video(&mut dialog, VideoRow::AntiAliasing, 1),
-        PreferencesAction::Video(VideoChoice::new(RenderScale::Hd2, AaMode::Fxaa))
+        click_aa(&mut dialog, 1),
+        PreferencesAction::Video(VideoChoice::new_target(
+            TargetResolution::R1280x960,
+            AaMode::Fxaa
+        ))
     );
     assert_eq!(dialog.video().aa, AaMode::Fxaa);
     assert_eq!(
-        click_video(&mut dialog, VideoRow::AntiAliasing, 2),
-        PreferencesAction::Video(VideoChoice::new(RenderScale::Hd2, AaMode::Smaa))
+        click_aa(&mut dialog, 2),
+        PreferencesAction::Video(VideoChoice::new_target(
+            TargetResolution::R1280x960,
+            AaMode::Smaa
+        ))
     );
+    assert_eq!(dialog.video().aa, AaMode::Smaa);
+
+    // The AA row is keyboard-operable too.
+    dialog.focus_video(VideoRow::AntiAliasing);
     assert_eq!(
-        click_video(&mut dialog, VideoRow::Resolution, 0),
-        PreferencesAction::Video(VideoChoice::new(RenderScale::PixelPerfect, AaMode::Off))
+        dialog.input(InputEvent::Key(Key::Char(' '))),
+        PreferencesAction::Video(VideoChoice::new_target(
+            TargetResolution::R1280x960,
+            AaMode::Off
+        ))
     );
+
+    cycle_to_resolution(&mut dialog, TargetResolution::R640x480);
     assert_eq!(
         dialog.video(),
-        VideoChoice::new(RenderScale::PixelPerfect, AaMode::Off)
+        VideoChoice::new_target(TargetResolution::R640x480, AaMode::Off)
     );
 }
 
@@ -588,7 +780,7 @@ fn the_in_game_dialog_has_no_video_rows() {
         None
     );
 
-    let rect = video_option_rect(VideoRow::Resolution, 1);
+    let rect = video_resolution_rect();
     let action = dialog.input(InputEvent::MouseClick(
         WINDOW_ULX + rect.ulx + 1,
         WINDOW_ULY + rect.uly + rect.height / 2,
@@ -596,22 +788,67 @@ fn the_in_game_dialog_has_no_video_rows() {
     assert!(!matches!(action, PreferencesAction::Video(_)));
 }
 
-/// The option captions are exactly the shipped resolutions and modes.
+/// The option captions are exactly the nine standard window targets and the
+/// three anti-aliasing modes; the current cell/box follows the running value.
 #[test]
 fn setup_video_captions_cover_the_shipped_settings() {
-    let resolutions: Vec<String> = (0..3)
+    let resolutions: Vec<String> = (0..VIDEO_RESOLUTIONS.len())
         .map(|index| VideoRow::Resolution.option_caption(index))
         .collect();
-    assert_eq!(resolutions, ["640x480", "1280x960", "2560x1920"]);
+    assert_eq!(
+        resolutions,
+        [
+            "640x480",
+            "800x600",
+            "1024x768",
+            "1280x960",
+            "1280x720",
+            "1366x768",
+            "1600x900",
+            "1920x1080",
+            "1920x1440"
+        ]
+    );
 
     let modes: Vec<String> = (0..3)
         .map(|index| VideoRow::AntiAliasing.option_caption(index))
         .collect();
     assert_eq!(modes, ["Off", "FXAA", "SMAA"]);
 
-    // The running option is the one marked in the row.
-    let hd4 = VideoChoice::new(RenderScale::Hd4, AaMode::Smaa);
-    assert_eq!(VideoRow::Resolution.selected(hd4), 2);
-    assert_eq!(VideoRow::AntiAliasing.selected(hd4), 2);
-    assert_eq!(VideoRow::Resolution.selected(VideoChoice::default()), 0);
+    let hd = VideoChoice::new_target(TargetResolution::R1920x1440, AaMode::Smaa);
+    assert_eq!(VideoRow::Resolution.selected(hd), Some(8));
+    assert_eq!(VideoRow::AntiAliasing.selected(hd), Some(2));
+    assert_eq!(
+        VideoRow::Resolution.selected(VideoChoice::default()),
+        Some(0)
+    );
+    assert_eq!(
+        VideoRow::Resolution.current_caption(hd),
+        "1920x1440",
+        "the cyclic cell shows the running target"
+    );
+
+    // The hidden legacy alias is displayed but has no cell position.
+    let legacy = VideoChoice::new_target(TargetResolution::Legacy2560x1920, AaMode::Off);
+    assert_eq!(VideoRow::Resolution.selected(legacy), None);
+    assert_eq!(VideoRow::Resolution.current_caption(legacy), "2560x1920");
+}
+
+/// The hints state the letterbox and `S = 1` anti-aliasing rules of the running
+/// target.
+#[test]
+fn video_hints_follow_the_target_layout() {
+    let native = video_hints(VideoChoice::default());
+    assert!(native[0].contains("4:3"), "{native:?}");
+    assert!(native[1].contains("S=1"), "{native:?}");
+    assert!(native[1].contains("off"), "{native:?}");
+
+    let wide = video_hints(VideoChoice::new_target(
+        TargetResolution::R1920x1080,
+        AaMode::Fxaa,
+    ));
+    assert!(wide[0].contains("16:9"), "{wide:?}");
+    assert!(wide[0].contains("letterbox"), "{wide:?}");
+    assert!(wide[1].contains("S=2"), "{wide:?}");
+    assert!(wide[1].contains("FXAA"), "{wide:?}");
 }

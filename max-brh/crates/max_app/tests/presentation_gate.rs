@@ -36,6 +36,7 @@ use max_core::universe::{Dispatcher, LocalDispatcher};
 use max_render::buffer::RgbaBuffer;
 use max_render::presentation::ScreenGeometry;
 use max_render::render_scale::{AaMode, RenderScale};
+use max_render::window_resolution::TargetResolution;
 use max_render::{FRAME_HEIGHT, FRAME_WIDTH};
 
 /// Steps executed after the player's turn starts: enough to close orders, move
@@ -52,38 +53,56 @@ struct PresentationProfile {
     window_points: (u32, u32),
     output_pixels: (u32, u32),
     refresh_hz: u32,
+    /// Standard target the profile opens, if any.
+    resolution: Option<TargetResolution>,
 }
 
 impl PresentationProfile {
     fn frame_dt(self) -> f64 {
         1.0 / f64::from(self.refresh_hz)
     }
+
+    const fn target(target: TargetResolution) -> Self {
+        Self {
+            name: target.label(),
+            window_points: target.size(),
+            output_pixels: target.size(),
+            refresh_hz: 60,
+            resolution: Some(target),
+        }
+    }
 }
 
-const PROFILES: [PresentationProfile; 4] = [
-    PresentationProfile {
-        name: "100% DPI, 1920x1080 drawable, 60 Hz",
-        window_points: (1920, 1080),
-        output_pixels: (1920, 1080),
-        refresh_hz: 60,
-    },
+/// The nine standard window targets at 100% DPI and 60 Hz
+/// (`window-resolutions.md` §"Таблица"): the presentation gate runs the reference
+/// match once per target and requires byte-identical `snapshot_bytes`/digest.
+const PROFILES: [PresentationProfile; 9] = [
+    PresentationProfile::target(TargetResolution::R640x480),
+    PresentationProfile::target(TargetResolution::R800x600),
+    PresentationProfile::target(TargetResolution::R1024x768),
+    PresentationProfile::target(TargetResolution::R1280x960),
+    PresentationProfile::target(TargetResolution::R1280x720),
+    PresentationProfile::target(TargetResolution::R1366x768),
+    PresentationProfile::target(TargetResolution::R1600x900),
+    PresentationProfile::target(TargetResolution::R1920x1080),
+    PresentationProfile::target(TargetResolution::R1920x1440),
+];
+
+/// Non-target presentation profiles: 150% DPI (fractional fill) and 144 Hz.
+const TEMPORAL_PROFILES: [PresentationProfile; 2] = [
     PresentationProfile {
         name: "150% DPI, 960x720 drawable, 60 Hz",
         window_points: (640, 480),
         output_pixels: (960, 720),
         refresh_hz: 60,
+        resolution: None,
     },
     PresentationProfile {
         name: "100% DPI, 1920x1080 drawable, 144 Hz",
         window_points: (1920, 1080),
         output_pixels: (1920, 1080),
         refresh_hz: 144,
-    },
-    PresentationProfile {
-        name: "100% DPI, 3840x2160 drawable, 60 Hz",
-        window_points: (3840, 2160),
-        output_pixels: (3840, 2160),
-        refresh_hz: 60,
+        resolution: None,
     },
 ];
 
@@ -199,6 +218,18 @@ fn started_app() -> Option<App> {
 
 #[test]
 fn snapshot_bytes_and_digest_do_not_depend_on_the_presentation_profile() {
+    // Eleven app starts and the started local match exceed the default 2 MiB
+    // test-thread stack in a debug build (the same pattern as the HD gates
+    // below and `build_site.rs`).
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(snapshot_gate_body)
+        .expect("test thread")
+        .join()
+        .unwrap_or_else(|payload| std::panic::resume_unwind(payload));
+}
+
+fn snapshot_gate_body() {
     let mut reference = started_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(started_app())
@@ -214,7 +245,7 @@ fn snapshot_bytes_and_digest_do_not_depend_on_the_presentation_profile() {
     let expected_bytes = reference.state_ref().snapshot_bytes();
     let expected_digest = reference.digest();
 
-    for profile in PROFILES {
+    for profile in PROFILES.into_iter().chain(TEMPORAL_PROFILES) {
         let mut app = started_app().expect(concat!(
             "test fixture is missing: ",
             stringify!(started_app())
@@ -424,7 +455,89 @@ fn session_step_is_not_gated_on_focus() {
 
 #[test]
 fn screen_frame_is_640x480_for_every_presentation_profile() {
-    for profile in PROFILES {
+    // The nine standard targets: the window is exactly the target, the render
+    // frame is `640·S`, and the 16:9 targets letterbox.
+    for target in TargetResolution::ALL {
+        let profile = PresentationProfile::target(target);
+        let geometry = ScreenGeometry::native_with_render_scale(
+            profile.window_points,
+            profile.output_pixels,
+            target.render_scale(),
+        );
+        let content = geometry.content_rect();
+
+        assert_eq!(
+            profile.resolution,
+            Some(target),
+            "[{}] the profile resolves to its target",
+            profile.name
+        );
+
+        assert_eq!(
+            geometry.frame_size(),
+            (FRAME_WIDTH, FRAME_HEIGHT),
+            "[{}] the logical frame changed",
+            profile.name
+        );
+        assert_eq!(
+            geometry.render_frame_size(),
+            target.render_size(),
+            "[{}]",
+            profile.name
+        );
+
+        if target.is_wide() {
+            assert!(
+                !geometry.fills_output(),
+                "[{}] 16:9 must letterbox",
+                profile.name
+            );
+            assert!(content.ulx > 0, "[{}]", profile.name);
+            assert_eq!(
+                content.ulx,
+                target.width() as i32 - content.ulx - content.width,
+                "[{}] centred",
+                profile.name
+            );
+            // A click in either bar never reaches the game frame.
+            assert_eq!(geometry.window_to_frame(0, 0), None, "[{}]", profile.name);
+            assert_eq!(
+                geometry.window_to_frame(content.ulx, 0),
+                Some((0, 0)),
+                "[{}]",
+                profile.name
+            );
+        } else {
+            assert!(geometry.fills_output(), "[{}] 4:3 fills", profile.name);
+            assert_eq!(
+                content,
+                max_render::PixelRect::new(0, 0, target.width() as i32, target.height() as i32),
+                "[{}]",
+                profile.name
+            );
+        }
+
+        // The frame corners map to the frame corners of the logical 640×480
+        // space — the UI never sees the window or `S`.
+        assert_eq!(
+            geometry.window_to_frame(content.ulx, content.uly),
+            Some((0, 0)),
+            "[{}]",
+            profile.name
+        );
+        assert_eq!(
+            geometry.window_to_frame(
+                content.ulx + content.width - 1,
+                content.uly + content.height - 1
+            ),
+            Some((FRAME_WIDTH as i32 - 1, FRAME_HEIGHT as i32 - 1)),
+            "[{}]",
+            profile.name
+        );
+    }
+
+    // Non-target profiles (DPI / refresh): the logical frame is still 640×480.
+    for profile in TEMPORAL_PROFILES {
         let geometry = ScreenGeometry::native(profile.window_points, profile.output_pixels);
 
         assert_eq!(
@@ -433,19 +546,11 @@ fn screen_frame_is_640x480_for_every_presentation_profile() {
             "[{}] the logical frame changed",
             profile.name
         );
-        // Scaling is integer: no interpolation, so a scaled frame is an exact
-        // block expansion of the 640×480 golden frame.
-        assert!(geometry.scale() >= 1);
-        assert_eq!(
-            geometry.content_rect().width,
-            (FRAME_WIDTH * geometry.scale()) as i32,
-            "[{}]",
-            profile.name
-        );
-        assert_eq!(
-            geometry.content_rect().height,
-            (FRAME_HEIGHT * geometry.scale()) as i32,
-            "[{}]",
+        assert!(geometry.scale() >= 1, "[{}]", profile.name);
+        assert!(
+            geometry.content_rect().width <= profile.output_pixels.0 as i32
+                && geometry.content_rect().height <= profile.output_pixels.1 as i32,
+            "[{}] the content leaves the drawable",
             profile.name
         );
     }

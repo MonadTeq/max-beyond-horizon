@@ -120,6 +120,84 @@ fn hd_flags_select_the_presentation_mode() {
     assert!(parse(&["--connect", "127.0.0.1:8082", "--join", "game", "--hd"]).is_err());
 }
 
+/// `--resolution WxH`: the standard window targets (`window-resolutions.md`).
+/// The window opens exactly `WxH`; `S` follows from the target. The flag is a
+/// GUI-window switch (like `--hd`) and cannot be combined with `--scale`; with
+/// `--hd-scale`/`--hd` it is accepted only when the render scale matches.
+#[test]
+fn resolution_flag_selects_a_standard_window_target() {
+    use max_render::window_resolution::TargetResolution;
+
+    let cli = parse(&[]).expect("пустой список аргументов разбирается");
+    assert_eq!(cli.resolution, None);
+
+    for (value, expected) in [
+        ("640x480", TargetResolution::R640x480),
+        ("800x600", TargetResolution::R800x600),
+        ("1024x768", TargetResolution::R1024x768),
+        ("1280x960", TargetResolution::R1280x960),
+        ("1280x720", TargetResolution::R1280x720),
+        ("1366x768", TargetResolution::R1366x768),
+        ("1600x900", TargetResolution::R1600x900),
+        ("1920x1080", TargetResolution::R1920x1080),
+        ("1920x1440", TargetResolution::R1920x1440),
+        ("2560x1920", TargetResolution::Legacy2560x1920),
+    ] {
+        let cli = parse(&["--resolution", value]).expect("--resolution разбирается");
+
+        assert_eq!(cli.resolution, Some(expected), "--resolution {value}");
+        assert_eq!(cli.mode, Mode::Ui, "the flag keeps the interactive mode");
+    }
+
+    // Whitespace and the uppercase/typographic separator are accepted.
+    assert_eq!(
+        parse(&["--resolution", " 1280X960 "])
+            .expect("--resolution разбирается")
+            .resolution,
+        Some(TargetResolution::R1280x960)
+    );
+
+    for value in ["1024x720", "1920x1200", "640", "abc", ""] {
+        assert!(
+            parse(&["--resolution", value]).is_err(),
+            "--resolution {value:?} must be rejected"
+        );
+    }
+    assert!(
+        parse(&["--resolution"]).is_err(),
+        "--resolution без значения"
+    );
+
+    // The target is the exact window size: `--scale` is a conflict.
+    for scale in ["0", "1", "2"] {
+        assert!(
+            parse(&["--resolution", "1920x1080", "--scale", scale]).is_err(),
+            "--resolution + --scale {scale} must be rejected"
+        );
+    }
+
+    // `--hd-scale`/`--hd` may only confirm the target's `S`.
+    assert!(parse(&["--resolution", "800x600", "--hd-scale", "2"]).is_err());
+    assert!(parse(&["--resolution", "640x480", "--hd"]).is_err());
+    assert!(parse(&["--resolution", "1920x1080", "--hd-scale", "2"]).is_ok());
+    assert!(parse(&["--resolution", "1920x1080", "--hd"]).is_ok());
+    assert!(parse(&["--resolution", "1920x1440", "--hd-scale", "4"]).is_err());
+
+    // The switch belongs to the GUI window: headless modes reject it.
+    assert!(parse(&["--demo", "save.cam", "--resolution", "800x600"]).is_err());
+    assert!(parse(&["--new-game", "--resolution", "800x600"]).is_err());
+    assert!(parse(&["--host", "--resolution", "800x600"]).is_err());
+    assert!(parse(&[
+        "--connect",
+        "127.0.0.1:8082",
+        "--join",
+        "g",
+        "--resolution",
+        "800x600"
+    ])
+    .is_err());
+}
+
 #[test]
 fn demo_flag_selects_headless_demo() {
     let cli =

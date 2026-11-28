@@ -43,3 +43,21 @@ A: таблица == правило; равенство с FrameScale; геом�
 3. Downscale k<1 — **не поддержан** (отдельная фаза).
 4. DPI≠100% — **дробный fill** (без полей).
 5. Термин «letterbox» сохранён (боковые поля 16:9).
+
+## Реализация (2026-11-28)
+
+Этапы E0–E4 выполнены; 1:1-эталон игрового кадра не меняется.
+
+| Этап | Что сделано | Где |
+|---|---|---|
+| E0 | `TargetResolution` (9 + legacy): `width`/`height`/`render_scale`/`is_wide`/`parse`; `FractionalFrameScale` (`fit`/`offset`/`content_rect`/`window_to_frame`/`frame_to_window`, точная целочисленная); `ScreenGeometry::fit` — дробная раскладка, легаси-аксессоры сохранены | `max-brh/crates/max_render/src/window_resolution.rs`, `frame_scale.rs`, `presentation.rs` |
+| E0 тесты | A1: таблица == правило «max S с fit≥1»; A2: равенство с `FrameScale` на целых; A3: геометрия 9 целей (round-trip, поля → `None`); A4: 640×480 — тождество | `window_resolution_tests.rs`, `frame_scale_tests.rs`, `presentation_tests.rs` |
+| E1 | `SdlWindow::new_with_resolution` / `reopen_with_resolution` (окно ровно W×H точек, `S` из цели; общий помощник с `reopen_with_render_scale`) | `max_render/src/sdl_window.rs` |
+| E2 | `--resolution WxH`; `settings.jsonc display.resolution` — целевой размер окна; приоритет CLI > jsonc > дефолт; конфликты (`--resolution`+`--scale`, несовпадение S с `--hd-scale`, `display.scale`↔`resolution`, `display.resolution`+`window.scale`) — видимые ошибки; `WindowPresentation::apply_video` | `max_app/src/main.rs`, `settings.rs` |
+| E3 | `Setup → Resolution` — циклическая ячейка по 9 (клик/Space/Left-Right, caption `WxH`); хинты letterbox и S=1-AA; зеркала QA (`ui.rs`, `qa/runner.rs`, `qa_driver.rs`) | `max_app/src/preferences.rs`, `ui.rs` |
+| E4 | `presentation_gate` — 9 профилей (snapshot/digest == 1:1); `window_presentation` — окно WxH, `SetVideo` не трогает партию; FXAA blit-тесты (масштабирование fractional-источника в `content_rect`) | `max_app/tests/presentation_gate.rs`, `window_presentation.rs`; `max_render::gpu_aa` |
+
+Гейты по DoD: 640×480 байт-в-байт (A4 + `upscale_does_not_touch_the_source_frame`
++ golden 1:1); каждая из 9 целей — корректное окно/`content_rect`/letterbox;
+клики в полях → `None`; детерминизм (`presentation_gate`); FXAA совместим с
+дробным blit.

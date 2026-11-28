@@ -1,4 +1,9 @@
+//! Unit tests A3 of `window-resolutions.md`: the geometry of the nine targets —
+//! content rectangle, letterbox bars, fractional round-trip and click rejection
+//! in the bars — plus the historical DPI/HD geometry that must stay unchanged.
+
 use super::*;
+use crate::window_resolution::TargetResolution;
 
 #[test]
 fn hundred_percent_dpi_is_the_identity_geometry() {
@@ -13,83 +18,103 @@ fn hundred_percent_dpi_is_the_identity_geometry() {
     assert_eq!(geometry.window_to_frame(1279, 959), Some((639, 479)));
 }
 
+/// DPI ≠ 100% is a fractional **fill** (owner decision of 2026-11-28): a
+/// 640×480-point window has a 960×720 drawable, and the frame covers it at
+/// `k = 1.5` without the integer letterbox of the old layout.
 #[test]
-fn hundred_fifty_percent_dpi_maps_points_through_pixels() {
-    // 640×480 points at 150% DPI -> 960×720 pixels. Integer scale of the
-    // 640×480 frame is 1, centred: bars 160×120 px.
+fn hundred_fifty_percent_dpi_fills_the_drawable_fractionally() {
     let geometry = ScreenGeometry::native((640, 480), (960, 720));
 
     assert!((geometry.pixel_ratio() - 1.5).abs() < 1e-6);
-    assert_eq!(geometry.scale(), 1);
-    assert_eq!(geometry.content_rect(), PixelRect::new(160, 120, 640, 480));
+    assert_eq!(geometry.content_rect(), PixelRect::new(0, 0, 960, 720));
+    assert!(geometry.fills_output(), "no bars from the DPI rounding");
+    assert_eq!(geometry.fractional_frame_scale().integer_scale(), None);
 
-    // Frame (0,0) is at point (160/1.5, 120/1.5) = (106.67, 80) -> (106, 80).
+    // Points are pixels / 1.5, then the fractional frame transform.
     assert_eq!(geometry.point_to_output(106, 80), (159, 120));
-    assert_eq!(geometry.window_to_frame(107, 80), Some((0, 0)));
-    // Points inside the bar at the left/top return None.
-    assert_eq!(geometry.window_to_frame(0, 0), None);
-    assert_eq!(geometry.window_to_frame(105, 80), None);
+    assert_eq!(geometry.window_to_frame(106, 80), Some((106, 80)));
+    assert_eq!(geometry.window_to_frame(107, 80), Some((106, 80)));
+    assert_eq!(geometry.window_to_frame(0, 0), Some((0, 0)));
     // The centre of the window is the centre of the frame.
     assert_eq!(geometry.window_to_frame(320, 240), Some((320, 240)));
 }
 
 #[test]
-fn two_hundred_percent_dpi_uses_the_integer_scale_in_pixels() {
-    // 640×480 points at 200% -> 1280×960 px, scale 2 in pixels. A point is
-    // two output pixels, so the frame point is computed from pixels.
+fn two_hundred_percent_dpi_uses_the_fractional_scale_in_pixels() {
+    // 640×480 points at 200% -> 1280×960 px: an exact 2× frame, so the mapping
+    // is the historical `w / 2` one.
     let geometry = ScreenGeometry::native((640, 480), (1280, 960));
 
-    assert_eq!(geometry.scale(), 2);
     assert_eq!(geometry.content_rect(), PixelRect::new(0, 0, 1280, 960));
+    assert_eq!(geometry.fractional_frame_scale().integer_scale(), Some(2));
     assert_eq!(geometry.window_to_frame(0, 0), Some((0, 0)));
     assert_eq!(geometry.window_to_frame(319, 239), Some((319, 239)));
     assert_eq!(geometry.window_to_frame(639, 479), Some((639, 479)));
 }
 
 #[test]
-fn uhd_and_full_hd_keep_the_frame_at_an_integer_scale() {
-    for (points, pixels, scale) in [
-        ((1920, 1080), (1920, 1080), 2u32),
-        ((3840, 2160), (3840, 2160), 4u32),
-        ((1366, 768), (1366, 768), 1u32),
-        ((2560, 1440), (2560, 1440), 3u32),
+fn fractional_windows_keep_the_4_by_3_content() {
+    for (points, content, bars) in [
+        ((1920, 1080), (1440, 1080), 240),
+        ((3840, 2160), (2880, 2160), 480),
+        ((1366, 768), (1024, 768), 171),
+        ((2560, 1440), (1920, 1440), 320),
     ] {
-        let geometry = ScreenGeometry::native(points, pixels);
-        assert_eq!(geometry.scale(), scale, "{points:?}");
-        assert_eq!(geometry.content_rect().width, 640 * scale as i32);
-        assert_eq!(geometry.content_rect().height, 480 * scale as i32);
+        let geometry = ScreenGeometry::native(points, points);
 
-        // At 100% DPI a window point is an output pixel: any pixel of the
-        // 5×7 block maps to frame pixel (5, 7), so letterboxing never
-        // shifts the picture.
-        let (offset_x, offset_y) = geometry.frame_scale().offset();
-        let scale = scale as i32;
-        let x = offset_x + 5 * scale + scale - 1;
-        let y = offset_y + 7 * scale + scale - 1;
-
-        assert_eq!(geometry.window_to_frame(x, y), Some((5, 7)), "{points:?}");
+        assert_eq!(
+            geometry.content_rect(),
+            PixelRect::new(bars, 0, content.0, content.1),
+            "{points:?}"
+        );
+        assert_eq!(
+            geometry.fractional_frame_scale().content_size(),
+            (content.0 as u32, content.1 as u32),
+            "{points:?}"
+        );
+        assert!(!geometry.fills_output(), "{points:?}");
+        // The bar is rejected, the first content pixel maps to (0, 0).
+        assert_eq!(geometry.window_to_frame(bars - 1, 0), None, "{points:?}");
+        assert_eq!(
+            geometry.window_to_frame(bars, 0),
+            Some((0, 0)),
+            "{points:?}"
+        );
+        assert_eq!(
+            geometry.window_to_frame(bars + content.0 - 1, content.1 - 1),
+            Some((639, 479)),
+            "{points:?}"
+        );
+        assert_eq!(
+            geometry.window_to_frame(bars + content.0, 0),
+            None,
+            "{points:?}"
+        );
     }
 }
 
 #[test]
 fn letterbox_bars_reject_clicks_at_any_scale() {
-    let geometry = ScreenGeometry::native((1024, 768), (1024, 768)); // scale 1, bars
+    // 1280×720: content 960×720, 160 px side bars.
+    let geometry = ScreenGeometry::native((1280, 720), (1280, 720));
 
-    assert_eq!(geometry.scale(), 1);
     assert_eq!(
-        geometry.content_rect(),
-        PixelRect::new((1024 - 640) / 2, (768 - 480) / 2, 640, 480)
+        geometry.scale(),
+        1,
+        "the legacy integer layout keeps its factor"
     );
+    assert_eq!(geometry.content_rect(), PixelRect::new(160, 0, 960, 720));
+    assert!(!geometry.fills_output());
     assert_eq!(geometry.window_to_frame(0, 0), None);
-    assert_eq!(geometry.window_to_frame(191, 143), None);
-    assert_eq!(geometry.window_to_frame(192, 144), Some((0, 0)));
-    assert_eq!(geometry.window_to_frame(831, 623), Some((639, 479)));
-    assert_eq!(geometry.window_to_frame(832, 144), None);
+    assert_eq!(geometry.window_to_frame(159, 719), None);
+    assert_eq!(geometry.window_to_frame(160, 0), Some((0, 0)));
+    assert_eq!(geometry.window_to_frame(1119, 719), Some((639, 479)));
+    assert_eq!(geometry.window_to_frame(1120, 0), None);
 }
 
 #[test]
 fn cropped_window_keeps_the_centre_of_the_frame_visible() {
-    // A window smaller than the frame: scale 1, negative offset, centre kept.
+    // A window smaller than the frame: cropped at 1:1, negative offset, centre kept.
     let geometry = ScreenGeometry::native((320, 240), (320, 240));
 
     assert_eq!(geometry.scale(), 1);
@@ -105,6 +130,167 @@ fn zero_sized_window_is_handled_without_panicking() {
     assert_eq!(geometry.pixel_ratio(), 0.0);
     assert_eq!(geometry.scale(), 1);
     assert_eq!(geometry.window_to_frame(0, 0), None);
+}
+
+// ---------------------------------------------------------------------------
+// A3: the nine targets of `window-resolutions.md`
+// ---------------------------------------------------------------------------
+
+/// The design table: (target, content width, content height, side bars) at
+/// 100% DPI. Transcribed independently of the geometry code.
+const TARGET_TABLE: [(TargetResolution, i32, i32, i32); 9] = [
+    (TargetResolution::R640x480, 640, 480, 0),
+    (TargetResolution::R800x600, 800, 600, 0),
+    (TargetResolution::R1024x768, 1024, 768, 0),
+    (TargetResolution::R1280x960, 1280, 960, 0),
+    (TargetResolution::R1280x720, 960, 720, 160),
+    (TargetResolution::R1366x768, 1024, 768, 171),
+    (TargetResolution::R1600x900, 1200, 900, 200),
+    (TargetResolution::R1920x1080, 1440, 1080, 240),
+    (TargetResolution::R1920x1440, 1920, 1440, 0),
+];
+
+/// Geometry of a target window with a 100% DPI drawable of its exact size.
+fn target_geometry(target: TargetResolution) -> ScreenGeometry {
+    let (width, height) = target.size();
+
+    ScreenGeometry::fit_with_render_scale(
+        (width, height),
+        (width, height),
+        FRAME_WIDTH,
+        FRAME_HEIGHT,
+        target.render_scale(),
+    )
+}
+
+#[test]
+fn the_nine_targets_have_the_designed_content_and_bars() {
+    assert_eq!(TARGET_TABLE.len(), TargetResolution::COUNT);
+
+    for (target, content_w, content_h, bars) in TARGET_TABLE {
+        let (width, height) = target.size();
+        let geometry = target_geometry(target);
+
+        assert_eq!(geometry.render_scale(), target.render_scale(), "{target:?}");
+        assert_eq!(
+            geometry.render_frame_size(),
+            target.render_size(),
+            "{target:?}"
+        );
+        assert_eq!(
+            geometry.content_rect(),
+            PixelRect::new(bars, 0, content_w, content_h),
+            "{target:?}: content rectangle"
+        );
+        assert_eq!(
+            geometry.fractional_frame_scale().content_size(),
+            (content_w as u32, content_h as u32),
+            "{target:?}"
+        );
+
+        // The bars are exactly the mirror of the 16:9 targets: 4:3 fills.
+        assert_eq!(bars > 0, target.is_wide(), "{target:?}");
+        assert_eq!((bars + content_w) as u32, width - bars as u32, "{target:?}");
+        assert_eq!(content_h as u32, height, "{target:?}");
+    }
+}
+
+#[test]
+fn every_target_maps_frame_corners_and_rejects_clicking_the_bars() {
+    for (target, content_w, content_h, bars) in TARGET_TABLE {
+        let geometry = target_geometry(target);
+
+        // Frame (0,0) starts at the first content pixel.
+        assert_eq!(
+            geometry.window_to_frame(bars, 0),
+            Some((0, 0)),
+            "{target:?}"
+        );
+        // The bottom-right frame pixel is the bottom-right content pixel.
+        assert_eq!(
+            geometry.window_to_frame(bars + content_w - 1, content_h - 1),
+            Some((FRAME_WIDTH as i32 - 1, FRAME_HEIGHT as i32 - 1)),
+            "{target:?}"
+        );
+
+        if bars > 0 {
+            assert_eq!(geometry.window_to_frame(0, 0), None, "{target:?}: left bar");
+            assert_eq!(
+                geometry.window_to_frame(bars - 1, content_h - 1),
+                None,
+                "{target:?}: left bar"
+            );
+            assert_eq!(
+                geometry.window_to_frame(bars + content_w, 0),
+                None,
+                "{target:?}: right bar"
+            );
+            assert_eq!(
+                geometry.window_to_frame(target.width() as i32 - 1, 0),
+                None,
+                "{target:?}: right bar"
+            );
+        }
+
+        // Outside the window is never a frame point.
+        assert_eq!(geometry.window_to_frame(-1, 0), None, "{target:?}");
+        assert_eq!(
+            geometry.window_to_frame(0, target.height() as i32),
+            None,
+            "{target:?}"
+        );
+    }
+}
+
+/// Round-trip of the nine targets: `frame_to_window` → `window_to_frame` returns
+/// the same logical frame pixel at every `S` and every fractional `k`.
+#[test]
+fn every_target_round_trips_its_frame_points() {
+    for target in TargetResolution::ALL {
+        let geometry = target_geometry(target);
+        let layout = geometry.fractional_frame_scale();
+        let factor = target.render_scale().scale() as i32;
+        let mut samples = 0u32;
+
+        for logical_y in (0..FRAME_HEIGHT as i32)
+            .step_by(23)
+            .chain([FRAME_HEIGHT as i32 - 1])
+        {
+            for logical_x in (0..FRAME_WIDTH as i32)
+                .step_by(23)
+                .chain([FRAME_WIDTH as i32 - 1])
+            {
+                let (window_x, window_y) =
+                    layout.frame_to_window(logical_x * factor, logical_y * factor);
+                let (render_x, render_y) = layout
+                    .window_to_frame(window_x, window_y)
+                    .unwrap_or_else(|| panic!("{target:?}: frame ({logical_x},{logical_y})"));
+
+                assert_eq!(
+                    (render_x / factor, render_y / factor),
+                    (logical_x, logical_y),
+                    "{target:?}: round-trip of ({logical_x},{logical_y})"
+                );
+                samples += 1;
+            }
+        }
+
+        assert!(samples >= 300, "{target:?}: too few samples");
+    }
+}
+
+/// The legacy 2560×1920 alias opens the `×4` render frame at `k = 1` — the
+/// historical `--hd-scale 4` window.
+#[test]
+fn the_legacy_target_is_the_x4_render_frame() {
+    let target = TargetResolution::Legacy2560x1920;
+    let geometry = target_geometry(target);
+
+    assert_eq!(geometry.render_scale(), RenderScale::Hd4);
+    assert_eq!(geometry.render_frame_size(), (2560, 1920));
+    assert_eq!(geometry.content_rect(), PixelRect::new(0, 0, 2560, 1920));
+    assert!(geometry.fills_output());
+    assert_eq!(geometry.window_to_frame(2559, 1919), Some((639, 479)));
 }
 
 #[test]
@@ -149,18 +335,17 @@ fn hd4_renders_a_2560x1920_frame() {
 
 #[test]
 fn hd_letterbox_still_rejects_clicks() {
-    // A 1920x1080 drawable fits the 1280x960 render frame at scale 1, centred:
-    // 320 px bars left/right and 60 px top/bottom.
+    // A 1920x1080 drawable fits the 1280x960 render frame at 9/8: 1440x1080
+    // content, 240 px bars left/right.
     let geometry =
         ScreenGeometry::native_with_render_scale((1920, 1080), (1920, 1080), RenderScale::Hd2);
 
-    assert_eq!(geometry.scale(), 1);
-    assert_eq!(geometry.content_rect(), PixelRect::new(320, 60, 1280, 960));
+    assert_eq!(geometry.content_rect(), PixelRect::new(240, 0, 1440, 1080));
     assert!(!geometry.fills_output());
-    assert_eq!(geometry.window_to_frame(319, 60), None, "left bar");
-    assert_eq!(geometry.window_to_frame(320, 60), Some((0, 0)));
-    assert_eq!(geometry.window_to_frame(1599, 1019), Some((639, 479)));
-    assert_eq!(geometry.window_to_frame(1600, 60), None, "right bar");
+    assert_eq!(geometry.window_to_frame(239, 0), None, "left bar");
+    assert_eq!(geometry.window_to_frame(240, 0), Some((0, 0)));
+    assert_eq!(geometry.window_to_frame(1679, 1079), Some((639, 479)));
+    assert_eq!(geometry.window_to_frame(1680, 0), None, "right bar");
 }
 
 #[test]

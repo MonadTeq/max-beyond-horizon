@@ -72,6 +72,7 @@ use max_net::{DEFAULT_HEARTBEAT_PERIOD, DEFAULT_HOST_PORT};
 use max_render::render_scale::AaMode;
 #[cfg(feature = "sdl")]
 use max_render::sdl_window::{WindowInput, WindowKey};
+use max_render::window_resolution::TargetResolution;
 
 const DEFAULT_SAVE: &str = "max-original/SAVE1.CAM";
 const DEFAULT_GRPC_PORT: u16 = 8082;
@@ -147,6 +148,11 @@ struct Cli {
     hd: bool,
     /// `--hd-scale N`: HD multiplier (`2`/`4`); implies `--hd`.
     hd_scale: Option<u32>,
+    /// `--resolution WxH`: a standard window target (`window-resolutions.md`).
+    ///
+    /// The window opens exactly `WxH` points and the render scale follows from
+    /// the target; mutually exclusive with `--scale`.
+    resolution: Option<TargetResolution>,
     /// `--aa off|fxaa|smaa`: GPU anti-aliasing of the output layer
     /// (`gpu-aa-design.md`).
     aa: Option<AaMode>,
@@ -187,6 +193,7 @@ impl Cli {
             max_app::settings::CliPresentation {
                 hd: self.hd,
                 hd_scale: self.hd_scale,
+                resolution: self.resolution,
                 aa: self.aa,
                 window_scale: self.window_scale,
                 fullscreen: self.fullscreen,
@@ -239,6 +246,7 @@ impl Cli {
             no_fow: false,
             hd: false,
             hd_scale: None,
+            resolution: None,
             aa: None,
             remaster_dir: None,
             settings: None,
@@ -373,6 +381,19 @@ impl Cli {
                         );
                     }
                     cli.hd_scale = Some(value);
+                }
+                // Standard window target (`window-resolutions.md`): the window
+                // opens exactly WxH points, the render scale follows from it.
+                "--resolution" => {
+                    let value = args.next().context("--resolution требует WxH")?;
+                    cli.resolution = Some(TargetResolution::parse(&value).map_err(|_| {
+                        anyhow!(
+                            "--resolution: ожидалось одно из стандартных разрешений окна \
+                                 (640x480, 800x600, 1024x768, 1280x960, 1280x720, \
+                                 1366x768, 1600x900, 1920x1080, 1920x1440; скрытый legacy \
+                                 2560x1920), получено {value}"
+                        )
+                    })?);
                 }
                 // GPU anti-aliasing of the output layer (`gpu-aa-design.md`):
                 // `off`, `fxaa` or `smaa`; the frame itself stays at `S`.
@@ -560,6 +581,43 @@ impl Cli {
                 "--aa работает только в GUI (без флагов или --ui): остальные режимы headless, \
                  а прямой --connect --sdl рисует 1:1-окно"
             );
+        }
+        // `--resolution` is the same kind of GUI-window switch as `--hd`: a
+        // standard window target has no meaning in a headless mode.
+        if cli.resolution.is_some() && cli.mode != Mode::Ui {
+            bail!(
+                "--resolution работает только в GUI (без флагов или --ui): остальные режимы \
+                 headless, а прямой --connect --sdl рисует 1:1-окно"
+            );
+        }
+        // The standard target is the exact window size: the legacy window
+        // multiplier on top of it is a visible conflict, not a silent override.
+        if let Some(target) = cli.resolution {
+            if cli.window_scale.is_some() {
+                bail!(
+                    "--resolution {} нельзя сочетать с --scale: целевое разрешение уже задаёт \
+                     точный размер окна — оставьте только один флаг",
+                    target.label()
+                );
+            }
+
+            if let Some(scale) = cli.hd_scale {
+                if scale != target.render_scale().scale() {
+                    bail!(
+                        "--hd-scale {scale} не совпадает с --resolution {}: у этой цели \
+                         S = {}",
+                        target.label(),
+                        target.render_scale().scale()
+                    );
+                }
+            }
+
+            if cli.hd && !target.render_scale().is_hd() {
+                bail!(
+                    "--hd требует HD-кадр, а разрешение {} работает при S = 1 (pixel-perfect)",
+                    target.label()
+                );
+            }
         }
 
         cli.config.mode = match cli.mode {
@@ -1166,19 +1224,19 @@ struct WindowPresentation {
     hd_buffer: max_render::buffer::RgbaBuffer,
     /// Logical **game** frame size (640×480 in the client; `--width/--height` otherwise).
     base_size: (u32, u32),
-    /// Window integer scale (`None` — fit the desktop), kept across resolutions.
-    window_scale: Option<u32>,
     /// HD asset root, reused when a resolution change reloads the HD layers.
     remaster_root: PathBuf,
 }
 
 #[cfg(feature = "sdl")]
 impl WindowPresentation {
-    /// Opens the window at `render_scale` and loads the HD layers of that scale.
+    /// Opens the window at `resolution` (a standard target) or at `render_scale`
+    /// (the legacy `--hd-scale` rule) and loads the HD layers of that scale.
     #[allow(clippy::too_many_arguments)]
     fn new(
         title: &str,
         base_size: (u32, u32),
+        resolution: Option<TargetResolution>,
         render_scale: max_render::RenderScale,
         aa: AaMode,
         window_scale: Option<u32>,
@@ -1194,13 +1252,21 @@ impl WindowPresentation {
         } else {
             AaMode::Off
         };
-        let mut window = max_render::SdlWindow::new_with_render_scale(
-            title,
-            frame_size.0,
-            frame_size.1,
-            render_scale,
-            window_scale,
-        )
+        let mut window = match resolution {
+            Some(target) => max_render::SdlWindow::new_with_resolution(
+                title,
+                frame_size.0,
+                frame_size.1,
+                target,
+            ),
+            None => max_render::SdlWindow::new_with_render_scale(
+                title,
+                frame_size.0,
+                frame_size.1,
+                render_scale,
+                window_scale,
+            ),
+        }
         .map_err(|error| anyhow!("{error}"))?;
 
         if fullscreen {
@@ -1223,7 +1289,6 @@ impl WindowPresentation {
             hd,
             hd_buffer: max_render::buffer::RgbaBuffer::new(1, 1),
             base_size,
-            window_scale,
             remaster_root,
         };
 
@@ -1251,11 +1316,21 @@ impl WindowPresentation {
 
     /// The video setting the window currently runs (rendered into the `Setup`
     /// dialog rows).
+    ///
+    /// The target is the one the window was opened at, or — after a legacy
+    /// `--scale`/`--hd-scale` launch or a manual resize — the standard target of
+    /// the current point size (else of the running `S`). The dialog therefore
+    /// always shows a real standard target; a choice applies it fully.
     fn video_choice(&self) -> max_app::settings::VideoChoice {
-        max_app::settings::VideoChoice {
-            render_scale: self.render_scale,
-            aa: self.window.aa(),
+        let target = match self.window.resolution() {
+            Some(target) if target.size() == self.window.size() => Some(target),
+            _ => TargetResolution::from_size(self.window.size().0, self.window.size().1)
+                .or_else(|| self.window.resolution())
+                .or_else(|| Some(TargetResolution::for_render_scale(self.render_scale))),
         }
+        .unwrap_or(TargetResolution::R640x480);
+
+        max_app::settings::VideoChoice::new_target(target, self.window.aa())
     }
 
     /// Switches the anti-aliasing mode without reopening the window
@@ -1334,31 +1409,36 @@ impl WindowPresentation {
             .map_err(|error| anyhow!("{error}"))
     }
 
-    /// Rebuilds the window and the render target at `scale`.
+    /// Rebuilds the window and the render target for a `Setup` video choice.
     ///
     /// Presentation only: the logical 640×480 coordinates, the [`App`] state,
-    /// the session and the screen machine are untouched. The window is reopened
-    /// at the render frame of the new scale (same `--scale` rule), the HD layers
-    /// are reloaded for it, the anti-aliasing mode is dropped when the new scale
-    /// is `S = 1` and the frame buffers are resized. A failure leaves the current
-    /// window in place.
+    /// the session and the screen machine are untouched. The standard target
+    /// [`VideoChoice::resolution`] fixes the point size of the window and its
+    /// render scale; the HD layers are reloaded for the new `S`, the
+    /// anti-aliasing mode is dropped when the new scale is `S = 1` and the frame
+    /// buffers are resized. A failure leaves the current window in place.
     ///
-    /// The OS window is swapped through [`max_render::SdlWindow::reopen_with_render_scale`]
-    /// and **not** through the constructor: SDL3 allows only one `EventPump` alive
-    /// at a time, so building a second `SdlWindow` next to the running one fails
-    /// with "an `EventPump` instance is already alive" and leaves the old mode on
-    /// screen.
-    fn apply_resolution(
+    /// The OS window is swapped through
+    /// [`max_render::SdlWindow::reopen_with_resolution`] and **not** through the
+    /// constructor: SDL3 allows only one `EventPump` alive at a time, so building
+    /// a second `SdlWindow` next to the running one fails with "an `EventPump`
+    /// instance is already alive" and leaves the old mode on screen.
+    fn apply_video(
         &mut self,
-        scale: max_render::RenderScale,
+        video: max_app::settings::VideoChoice,
         assets: Option<&max_app::Assets>,
     ) -> Result<()> {
-        if scale == self.render_scale {
+        let target = video.resolution;
+        let scale = target.render_scale();
+
+        // The window already presents this target (same point size, same `S`):
+        // only the anti-aliasing mode may differ, and the caller sets it.
+        if self.window.size() == target.size() && self.render_scale == scale {
             return Ok(());
         }
 
         self.window
-            .reopen_with_render_scale(scale, self.window_scale)
+            .reopen_with_resolution(target)
             .map_err(|error| anyhow!("{error}"))?;
 
         self.render_scale = scale;
@@ -1374,7 +1454,9 @@ impl WindowPresentation {
         let (window_width, window_height) = self.window.size();
 
         println!(
-            "UI: разрешение переключено на {} — кадр {width}x{height}, окно {window_width}x{window_height} точек",
+            "UI: разрешение переключено на {} (S={}) — кадр {width}x{height}, \
+             окно {window_width}x{window_height} точек",
+            target.label(),
             scale.label()
         );
         log_hd_mode(scale, &self.window, &self.remaster_root, self.hd.as_ref());
@@ -1666,6 +1748,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
             max_app::version::DISPLAY_VERSION
         ),
         (config.screen_width, config.screen_height),
+        resolved.resolution,
         render_scale,
         resolved.aa,
         resolved.window_scale,
@@ -1860,6 +1943,18 @@ fn run_ui(cli: &Cli) -> Result<()> {
         presentation.window.display_refresh_rate(),
         presentation.window.is_fullscreen()
     );
+    if let Some(target) = resolved.resolution {
+        let content = presentation.window.geometry().content_rect();
+
+        println!(
+            "UI: целевое разрешение {} (S={}): контент {}x{}, поля {} px слева/справа",
+            target.label(),
+            render_scale.label(),
+            content.width,
+            content.height,
+            (target.width() as i32 - content.width) / 2
+        );
+    }
 
     // QA layer 2.5: recording a manual game into a `.qa` script. We write the same
     // `InputEvent` (already in 640×480 frame pixels) that the screens receive;
@@ -2134,12 +2229,11 @@ fn run_ui(cli: &Cli) -> Result<()> {
                     ctx.audio.set_volume(app.preferences().sound_volume());
                 }
                 Transition::SetVideo(video) => {
-                    // The `Setup` dialog's video rows: presentation only. The same
-                    // `apply_resolution`/`set_aa` the removed in-window menu used;
-                    // `App`, the session and `screen` are untouched.
-                    if let Err(error) =
-                        presentation.apply_resolution(video.render_scale, app.assets())
-                    {
+                    // The `Setup` dialog's video rows: presentation only. The
+                    // chosen standard target reopens the window at its exact
+                    // size (and its `S`); `App`, the session and `screen` are
+                    // untouched.
+                    if let Err(error) = presentation.apply_video(video, app.assets()) {
                         eprintln!("UI: смена разрешения: {error:#}");
                     }
                     presentation.set_aa(video.aa);
@@ -2981,8 +3075,12 @@ max-brh — клиент M.A.X. (core + net + assets + render)
                          без SDL запись доступна как API max_app::qa::Recorder)
 
 НАСТРОЙКИ ГРАФИКИ (диалог Setup главного меню, кнопка Setup):
-    Resolution → 640x480 / 1280x960 (x2) / 2560x1920 (x4)
-                         смена разрешения на лету (презентация only: состояние
+    Resolution → циклическая ячейка по 9 стандартным разрешениям окна
+                         (640x480, 800x600, 1024x768, 1280x960, 1280x720,
+                         1366x768, 1600x900, 1920x1080, 1920x1440; клик/Space/
+                         Left-Right): окно открывается точно WxH, кадр
+                         640x480·S вписывается дробно, у 16:9 — поля
+                         (letterbox). Смена на лету (презентация only: состояние
                          партии, симуляция и сессия не меняются)
     Antialiasing → Off / FXAA / SMAA
                          GPU-сглаживание кадра на лету (без переоткрытия окна;
@@ -3010,6 +3108,14 @@ max-brh — клиент M.A.X. (core + net + assets + render)
                          презентация only — симуляция, snapshot/CRC и golden 1:1
                          не меняются, без ассетов — по-ассетный fallback
     --hd-scale N         кратность HD: 2 или 4 (включает --hd; 1 — pixel-perfect)
+    --resolution WxH     стандартное целевое разрешение ОКНА (9 значений:
+                         640x480, 800x600, 1024x768, 1280x960, 1280x720,
+                         1366x768, 1600x900, 1920x1080, 1920x1440; скрытый
+                         legacy-alias 2560x1920): окно открывается точно WxH,
+                         S выводится из цели (наибольший S с fit>=1), кадр
+                         вписывается дробно; у 16:9 — чёрные поля по бокам
+                         (letterbox). Не сочетается с --scale; с --hd-scale —
+                         только при совпадении S. Презентация only
     --aa off|fxaa|smaa   GPU-сглаживание кадра (FXAA — один проход в разрешении
                          кадра, затем blit; Vulkan/SPIR-V): off — без
                          сглаживания (дефолт), smaa — фаза 2 плана (пока
