@@ -453,6 +453,61 @@ impl UpgradeMenu {
         changed
     }
 
+    /// GNW control under the frame point: `Done`/`Cancel`/`Help`, the scroll pair,
+    /// the description toggle, the filters, the list rows and the per-row arrows.
+    /// Used by the input layer to act on the **release** over the pressed control
+    /// (`button.c:670-760`).
+    pub fn button_at(&self, x: i32, y: i32) -> Option<usize> {
+        if DONE.contains(x, y) {
+            return Some(1);
+        }
+        if CANCEL.contains(x, y) {
+            return Some(2);
+        }
+        if HELP.contains(x, y) {
+            return Some(3);
+        }
+        if SCROLL_UP.contains(x, y) {
+            return Some(4);
+        }
+        if SCROLL_DOWN.contains(x, y) {
+            return Some(5);
+        }
+        if DESCRIPTION.contains(x, y) {
+            return Some(6);
+        }
+
+        for (index, filter) in [
+            UpgradeFilter::Ground,
+            UpgradeFilter::Air,
+            UpgradeFilter::Sea,
+            UpgradeFilter::Building,
+            UpgradeFilter::Combat,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if filter.rect().contains(x, y) {
+                return Some(10 + index);
+            }
+        }
+
+        for row in 0..LIST_ROWS {
+            let row_rect = PixelRect::new(
+                LIST_AREA.ulx,
+                LIST_AREA.uly + row * LIST_ROW,
+                LIST_AREA.width,
+                LIST_ROW,
+            );
+            if row_rect.contains(x, y) {
+                return Some(20 + row as usize);
+            }
+        }
+
+        self.control_at(x, y)
+            .map(|(row, increase)| 40 + row * 2 + usize::from(increase))
+    }
+
     /// Handles a click; returns the action.
     pub fn click(&mut self, state: StateRef<'_>, x: i32, y: i32) -> UpgradeAction {
         if DONE.contains(x, y) {

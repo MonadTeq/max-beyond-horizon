@@ -1,0 +1,66 @@
+# reports.qa — кнопка REPORTS и экран ReportMenu (C++ `reportmenu.cpp`).
+#
+#   cargo run -q -p max_app --no-default-features --example qa_run -- \
+#       ../max-brh-qa/scripts/reports.qa qa-out/reports
+#
+# Что проверяется:
+# * кнопка `REPT_OFF` панели (51,252 48×19) открывает `ReportMenu`
+#   (`GameManager_MenuClickReportButton`, `game_manager.cpp:3792-3798`);
+# * экран `REP_FRME` — вкладки `Units`/`Casualties`/`Score` (509,71/100/129,
+#   `DPTMNUUP/DN`), их статистика и счёт (`DrawUnits`/`DrawCasualties`/`DrawScores`);
+# * фильтры `Included:` (496,218…272) — чекбоксы `UNCHKED/CHECKED`;
+# * `Done` (509,398) закрывает окно и возвращает партию.
+#
+# Все клики — GNW: пресс только «нажимает» картинку, действие — на отпускании над
+# той же кнопкой (`button.c:670-760`); `qa_run` отправляет полный клик.
+
+# --- Главное меню → партия ------------------------------------------------
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110       # Turn Timers: No Limit
+click 500 100       # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+
+# --- Мобилизация: танк (5) и строитель (0) --------------------------------
+assert screen=Mobilize
+mobilize buy 5
+mobilize buy 0
+mobilize done
+assert screen=Landing
+landing grid 30 22
+landing done
+assert screen=InGame
+tick 5
+select type Tank
+assert selected
+
+# --- Reports: вкладка Units (по умолчанию) --------------------------------
+click 75 261
+shot reports-units
+
+# --- Casualties: потери по типам -----------------------------------------
+click 557 112
+shot reports-casualties
+
+# --- Score: очки команд и график 50 ходов --------------------------------
+click 557 141
+shot reports-score
+
+# --- Фильтры: Air Units выключен -----------------------------------------
+click 505 226
+click 557 83
+shot reports-filters
+
+# --- Done закрывает окно --------------------------------------------------
+click 557 410
+assert screen=InGame
+shot reports-closed

@@ -498,7 +498,11 @@ fn alt_p_opens_pause_dialog_and_resumes() {
     let ok = app.pause_dialog().expect("диалог").ok_rect();
     handle_session_input(
         &mut app,
-        InputEvent::MouseClick(ok.ulx + 2, ok.uly + 2)
+        InputEvent::MouseClick(ok.ulx + 2, ok.uly + 2),
+    );
+    handle_session_input(
+        &mut app,
+        InputEvent::MouseRelease(ok.ulx + 2, ok.uly + 2),
     );
     assert!(app.pause_dialog().is_none());
     assert!(!app.local().map(|local| local.paused).unwrap_or(true));
@@ -537,6 +541,14 @@ fn ui_events_queue_cpp_sounds() {
     let _ = handle_session_input(
         &mut app,
         InputEvent::MouseClick(survey.ulx + 2, survey.uly + 2),
+    );
+    assert!(
+        app.take_sounds().is_empty(),
+        "GNW: the press only arms the picture"
+    );
+    let _ = handle_session_input(
+        &mut app,
+        InputEvent::MouseRelease(survey.ulx + 2, survey.uly + 2),
     );
     assert_eq!(app.take_sounds(), vec![Sfx::Button]);
 

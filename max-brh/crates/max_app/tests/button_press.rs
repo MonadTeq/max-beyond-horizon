@@ -42,7 +42,7 @@ fn assets() -> Option<Assets> {
 
 /// Ends the press pulse after a release.
 fn drain_press() {
-    press::release();
+    press::release_here();
 
     for _ in 0..press::RELEASE_FRAMES {
         press::advance();

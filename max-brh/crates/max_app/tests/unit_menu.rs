@@ -168,7 +168,9 @@ fn screen_point(app: &App, grid: Point) -> (i32, i32) {
 }
 
 fn click(app: &mut App, point: (i32, i32)) -> Transition {
-    handle_session_input(app, InputEvent::MouseClick(point.0, point.1))
+    let _ = handle_session_input(app, InputEvent::MouseClick(point.0, point.1));
+
+    handle_session_input(app, InputEvent::MouseRelease(point.0, point.1))
 }
 
 fn key(app: &mut App, key: Key) -> Transition {

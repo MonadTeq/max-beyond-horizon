@@ -654,9 +654,40 @@ impl ManualPlay {
     }
 
     /// Exactly `main.rs`: recording → screen/HUD → transition.
+    ///
+    /// A `MouseClick` is the SDL press; the driver has no separate release event, so a
+    /// complete click is played as press + release (like `qa_run`'s `click`, which is
+    /// a full GNW click too). The GNW buttons act on the release over the pressed
+    /// button, so the recorded `.qa` replay and this manual stream stay equivalent.
     fn send(&mut self, event: InputEvent) {
         self.recorder.record(event, self.context());
 
+        match event {
+            InputEvent::MouseMove(x, y) => self.app.track_button_pointer(x, y),
+            InputEvent::MouseClick(x, y) => self.app.note_button_press(x, y),
+            InputEvent::MouseRelease(x, y) => self.app.release_button_press_at(x, y),
+            _ => {}
+        }
+
+        let screen_before = std::mem::discriminant(&self.screen);
+        self.dispatch(event);
+
+        let changed = std::mem::discriminant(&self.screen) != screen_before;
+        if changed {
+            self.app.clear_button_press();
+        }
+
+        if let InputEvent::MouseClick(x, y) = event {
+            self.app.release_button_press_at(x, y);
+            self.dispatch(InputEvent::MouseRelease(x, y));
+        }
+
+        if std::mem::discriminant(&self.screen) != screen_before {
+            self.app.clear_button_press();
+        }
+    }
+
+    fn dispatch(&mut self, event: InputEvent) {
         if matches!(self.screen, Screen::InSession { .. }) {
             match handle_session_input(&mut self.app, event) {
                 Transition::None => {}

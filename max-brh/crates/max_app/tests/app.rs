@@ -962,7 +962,18 @@ fn chrome_end_turn_click_is_a_button_not_a_map_click() {
     // SDL/UI Stage C2: `handle_session_input` takes no online flag — a local
     // application (this fixture) uses the immediate channel, so the click closes the
     // turn through `App::end_turn` instead of setting the lockstep request flag.
+    // GNW: the press arms the picture, the action runs on the release over the button
+    // (`button.c:670-760`).
     max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseClick(x, y));
+    assert!(
+        !app.hud()
+            .log
+            .lines()
+            .iter()
+            .any(|line| line.starts_with("End Turn")),
+        "нажатие не закрывает ход"
+    );
+    max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseRelease(x, y));
 
     assert!(
         app.hud()
@@ -1234,13 +1245,16 @@ fn chrome_toggle_and_zoom_clicks_work_on_the_panels() {
         (rect.ulx + rect.width / 2, rect.uly + rect.height / 2)
     };
     let click = |app: &mut App, rect: max_render::buffer::PixelRect| {
-        max_app::ui::handle_session_input(
-            app,
-            max_app::ui::InputEvent::MouseClick(
-                rect.ulx + rect.width / 2,
-                rect.uly + rect.height / 2,
-            ),
-        );
+        let (x, y) = center(rect);
+
+        // GNW: press (the `*D` picture) + release over the same button (the action).
+        max_app::ui::handle_session_input(app, max_app::ui::InputEvent::MouseClick(x, y));
+        max_app::ui::handle_session_input(app, max_app::ui::InputEvent::MouseRelease(x, y));
+    };
+    let press = |app: &mut App, rect: max_render::buffer::PixelRect| {
+        let (x, y) = center(rect);
+
+        max_app::ui::handle_session_input(app, max_app::ui::InputEvent::MouseClick(x, y));
     };
     let release = |app: &mut App, rect: max_render::buffer::PixelRect| {
         let (x, y) = center(rect);
@@ -1256,7 +1270,7 @@ fn chrome_toggle_and_zoom_clicks_work_on_the_panels() {
     // `GameManager_ProcessInput` (`game_manager.cpp:6645-6679`): the zoom pair acts
     // on `MOUSE_RELEASE_LEFT` with a step of 10; the press changes nothing.
     assert_eq!(app.viewport().zoom(), 64);
-    click(&mut app, max_render::layout::ZOOM_MINUS);
+    press(&mut app, max_render::layout::ZOOM_MINUS);
     assert_eq!(app.viewport().zoom(), 64, "нажатие − ещё не меняет зум");
     release(&mut app, max_render::layout::ZOOM_MINUS);
     assert_eq!(
@@ -1264,6 +1278,7 @@ fn chrome_toggle_and_zoom_clicks_work_on_the_panels() {
         54,
         "отпускание − уменьшает зум на 10"
     );
+    press(&mut app, max_render::layout::ZOOM_PLUS);
     release(&mut app, max_render::layout::ZOOM_PLUS);
     assert_eq!(app.viewport().zoom(), 64, "кнопка + возвращает 1:1");
 }

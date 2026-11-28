@@ -584,6 +584,12 @@ pub struct PanelState {
     pub grid: bool,
     /// Names pressed.
     pub names: bool,
+    /// LOCK pressed — C++ `GameManager_DisplayButtonLock` (`game_manager.cpp:184`).
+    ///
+    /// Latched: the button keeps its `LOCK_ON` picture while the mode is on and
+    /// pins the SCAN/RANGE radii of the locked enemy units on the map
+    /// (`GameManager_MenuClickLockButton`, `game_manager.cpp:3773-3790`).
+    pub lock: bool,
     /// Minimap in `2x` mode.
     pub minimap_2x: bool,
     /// Minimap in `TNT` mode.
@@ -606,6 +612,7 @@ impl Default for PanelState {
             scan: false,
             grid: false,
             names: false,
+            lock: false,
             minimap_2x: false,
             minimap_tnt: false,
             cursor_grid: None,
@@ -627,6 +634,7 @@ impl PanelState {
             PanelButton::Scan => self.scan,
             PanelButton::Grid => self.grid,
             PanelButton::Names => self.names,
+            PanelButton::Lock => self.lock,
             _ => false,
         }
     }
@@ -1037,12 +1045,12 @@ impl Panels {
         // Other buttons (Play/Pause/Center/Prev/Done/Next/Help/Reports/Chat): the
         // pressed picture of the held button (`GNW` `*D` — `button.c:479-531`) and
         // the pressed label colours baked into `*_ON` (`game_manager.cpp:7840-7845`).
+        // LOCK is the one latched auxiliary button — `GameManager_MenuClickLockButton`
+        // keeps `SetRestState` on it while `GameManager_DisplayButtonLock` is set.
         for (pair, rect) in &self.aux {
-            let image = if crate::press::pressed(*rect) {
-                &pair.down
-            } else {
-                &pair.up
-            };
+            let latched = *rect == layout::LOCK_BUTTON && panel.lock;
+            let pressed = latched || crate::press::pressed(*rect);
+            let image = if pressed { &pair.down } else { &pair.up };
             painted += self.blit(frame, palette, image, rect.ulx, rect.uly, true);
         }
         for button in [

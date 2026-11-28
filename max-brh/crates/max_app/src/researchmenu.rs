@@ -325,6 +325,48 @@ impl ResearchMenu {
         target
     }
 
+    /// GNW control under the frame point: `Done`/`Cancel`/`Help`, the per-topic
+    /// arrows and the sliders. Used by the input layer to act on the **release**
+    /// over the pressed control (`button.c:670-760`).
+    pub fn control_at(x: i32, y: i32) -> Option<usize> {
+        let window_x = x - WINDOW_RECT.ulx;
+        let window_y = y - WINDOW_RECT.uly;
+
+        if CANCEL_RECT.contains(window_x, window_y) {
+            return Some(1);
+        }
+        if HELP_RECT.contains(window_x, window_y) {
+            return Some(2);
+        }
+        if DONE_RECT.contains(window_x, window_y) {
+            return Some(3);
+        }
+
+        for index in 0..RESEARCH_TOPIC_COUNT {
+            let uly = FIRST_ROW_Y + index as i32 * ROW_HEIGHT;
+            let left = PixelRect::new(LEFT_ARROW.0, uly, ARROW_SIZE.0, ARROW_SIZE.1);
+            let right = PixelRect::new(RIGHT_ARROW.0, uly, ARROW_SIZE.0, ARROW_SIZE.1);
+            let slider = PixelRect::new(
+                SLIDER_BG.ulx,
+                uly + SLIDER_BG.uly,
+                SLIDER_BG.width,
+                SLIDER_BG.height,
+            );
+
+            if left.contains(window_x, window_y) {
+                return Some(10 + index * 3);
+            }
+            if right.contains(window_x, window_y) {
+                return Some(11 + index * 3);
+            }
+            if slider.contains(window_x, window_y) {
+                return Some(12 + index * 3);
+            }
+        }
+
+        None
+    }
+
     /// Handles a click in the frame; returns the action.
     pub fn click(&mut self, x: i32, y: i32) -> ResearchAction {
         let window_x = x - WINDOW_RECT.ulx;

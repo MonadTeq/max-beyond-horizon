@@ -537,8 +537,18 @@ x 180…627, y 18…465 (448×448), левее — панель (`FRAMEPIC`), п
    выбранного/наведённого юнита. Шрифт — `GNW_TEXT_FONT_5`.
 7. **Бонусом:** `PLAY_OF`/`PAUSE_OF`, `FIND_OFF`/`LOCK_OF`/`PREV_OF`/
    `UDONE_OF`/`NEXT_OF`, `HELP_OF`/`REPT_OFF`/`CHAT_OFF`, `MIN2X_*`/`MINFL_*`
-   и подписи `Prev/Done/Next/Reports/Chat`; клики по ним пока пишут в журнал
-   «экран не портирован».
+   и подписи `Prev/Done/Next/Reports/Chat`. `LOCK` — защёлка
+   (`GameManager_MenuClickLockButton`, `game_manager.cpp:3773-3790`): закрепляет
+   выбранного врага в `GameManager_LockedUnits` и включает RANGE/SCAN, если оба
+   выключены; закреплённые радиусы рисуются и после смены выделения
+   (`GameManager_RenderScanRangeIndicators`, `:961-987`). `REPT_OFF` открывает
+   `ReportMenu` (`REP_FRME`, `reportmenu.cpp`): вкладки `Units`/`Casualties`/`Score`
+   (статистика юнитов, потери по типам, очки команд и 50-ходовой график), фильтры
+   и `Done`; вкладка `Messages` не портирована (в порте нет `MessageManager`-лога).
+   `PLAY/PAUSE/PREV/DONE/NEXT/CHAT` по-прежнему пишут в журнал «экран не портирован».
+   GNW-кнопки (панель, главное меню, модальные окна) действуют **на отпускании**
+   над нажатой кнопкой (`button.c:670-760`), а `*D`-картинка следует за курсором
+   (`:478-503`).
 
 **Критерий:** живой кадр сессии сравнивается с `build/smoke-window.png` по
 расположению и наполнению панелей — `build/frame-newgame-panels.png` (кадр

@@ -2188,7 +2188,8 @@ fn run_ui(cli: &Cli) -> Result<()> {
             // same `*D` pictures through `menu::draw_image_button`).
             match input {
                 InputEvent::MouseClick(x, y) => app.note_button_press(x, y),
-                InputEvent::MouseRelease(..) => app.release_button_press(),
+                InputEvent::MouseMove(x, y) => app.track_button_pointer(x, y),
+                InputEvent::MouseRelease(x, y) => app.release_button_press_at(x, y),
                 _ => {}
             }
 

@@ -109,10 +109,10 @@ impl MenuUi {
     }
 
     fn click(&mut self, rect: PixelRect) -> Transition {
-        self.send(InputEvent::MouseClick(
-            rect.ulx + rect.width / 2,
-            rect.uly + rect.height / 2,
-        ))
+        let (x, y) = (rect.ulx + rect.width / 2, rect.uly + rect.height / 2);
+
+        self.send(InputEvent::MouseClick(x, y));
+        self.send(InputEvent::MouseRelease(x, y))
     }
 
     fn key(&mut self, key: Key) -> Transition {
@@ -676,10 +676,18 @@ fn absent_registry_is_a_visible_fallback() {
         &mut ctx,
         InputEvent::MouseClick(new_game.ulx + 4, new_game.uly + 4),
     );
+    screen.handle_input(
+        &mut ctx,
+        InputEvent::MouseRelease(new_game.ulx + 4, new_game.uly + 4),
+    );
     let campaign = newgame::new_game_rect(NewGameAction::Campaign).expect("Campaign");
     screen.handle_input(
         &mut ctx,
         InputEvent::MouseClick(campaign.ulx + 4, campaign.uly + 4),
+    );
+    screen.handle_input(
+        &mut ctx,
+        InputEvent::MouseRelease(campaign.ulx + 4, campaign.uly + 4),
     );
 
     let Screen::MissionSelect(form) = &screen else {

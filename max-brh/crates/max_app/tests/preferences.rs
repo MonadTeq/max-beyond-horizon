@@ -118,6 +118,11 @@ fn in_game_panel_button_opens_preferences_and_done_saves_effects() {
         InputEvent::MouseClick(button.ulx + button.width / 2, button.uly + button.height / 2)
     );
     assert_eq!(transition, Transition::None);
+    // GNW: the panel button acts on the release over the pressed button.
+    max_app::ui::handle_session_input(
+        &mut app,
+        InputEvent::MouseRelease(button.ulx + button.width / 2, button.uly + button.height / 2),
+    );
     assert!(app.preferences_dialog().is_some(), "диалог Preferences открыт");
 
     // While the dialog is open, the panel/map receive no input: a click on the map selects
@@ -342,13 +347,16 @@ fn main_menu_setup_opens_dialog_and_done_applies_preferences() {
     let mut screen = Screen::MainMenu;
     let mut ctx = UiContext::new(Box::new(DummyClient), 640, 480);
     let button = max_app::menu::MAIN_MENU_BUTTONS[3].rect;
+    let click = |screen: &mut Screen, ctx: &mut UiContext, x: i32, y: i32| {
+        let _ = screen.handle_input(ctx, InputEvent::MouseClick(x, y));
+        screen.handle_input(ctx, InputEvent::MouseRelease(x, y))
+    };
 
-    let transition = screen.handle_input(
+    let transition = click(
+        &mut screen,
         &mut ctx,
-        InputEvent::MouseClick(
-            button.ulx + button.width / 2,
-            button.uly + button.height / 2,
-        ),
+        button.ulx + button.width / 2,
+        button.uly + button.height / 2,
     );
     assert_eq!(transition, Transition::None);
     let Screen::Preferences(dialog) = &screen else {
@@ -361,9 +369,11 @@ fn main_menu_setup_opens_dialog_and_done_applies_preferences() {
 
     // `FX Disabled` is visible and toggles: `Changed` updates `ctx`.
     let fx = dialog.screen_rect(PrefKey::DisableFx).expect("fx");
-    let transition = screen.handle_input(
+    let transition = click(
+        &mut screen,
         &mut ctx,
-        InputEvent::MouseClick(fx.ulx + fx.width / 2, fx.uly + fx.height / 2),
+        fx.ulx + fx.width / 2,
+        fx.uly + fx.height / 2,
     );
     assert_eq!(transition, Transition::None);
     assert!(ctx.preferences.disable_fx, "Changed обновляет контекст");

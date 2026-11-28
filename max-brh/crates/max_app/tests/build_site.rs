@@ -173,8 +173,9 @@ fn move_cursor(app: &mut App, grid: Point) -> Transition {
 /// A click on a cell (LMB — confirmation, invalid — cancel as in C++).
 fn click_cell(app: &mut App, grid: Point) -> Transition {
     let (x, y) = screen_point(app, grid);
+    let _ = handle_session_input(app, InputEvent::MouseClick(x, y));
 
-    handle_session_input(app, InputEvent::MouseClick(x, y))
+    handle_session_input(app, InputEvent::MouseRelease(x, y))
 }
 
 /// Opens `BuildMenu` with the `B` key — a shortcut (`ui.rs`).
@@ -213,7 +214,11 @@ fn open_build_menu_via_popup(app: &mut App, builder: UnitId) {
 
     let _ = handle_session_input(
         app,
-        InputEvent::MouseClick(rect.ulx + rect.width / 2, rect.uly + rect.height / 2)
+        InputEvent::MouseClick(rect.ulx + rect.width / 2, rect.uly + rect.height / 2),
+    );
+    let _ = handle_session_input(
+        app,
+        InputEvent::MouseRelease(rect.ulx + rect.width / 2, rect.uly + rect.height / 2),
     );
 
     assert!(app.unit_menu().is_none(), "попап закрылся после Build");

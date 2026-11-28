@@ -2441,10 +2441,13 @@ impl QaRunner {
             };
         }
 
-        // A menu/start-phase click: arm the same press feedback the live client arms
-        // (`main.rs`); the release pulse is ended by `Command::Click`.
-        if let InputEvent::MouseClick(x, y) = event {
-            self.app.note_button_press(x, y);
+        // A menu/start-phase click: arm the same press/release state the live client
+        // arms (`main.rs`); the action itself runs on the release over the button.
+        match event {
+            InputEvent::MouseClick(x, y) => self.app.note_button_press(x, y),
+            InputEvent::MouseMove(x, y) => self.app.track_button_pointer(x, y),
+            InputEvent::MouseRelease(x, y) => self.app.release_button_press_at(x, y),
+            _ => {}
         }
 
         let screen_before = std::mem::discriminant(&self.screen);

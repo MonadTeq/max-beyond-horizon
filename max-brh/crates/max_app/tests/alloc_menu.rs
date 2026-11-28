@@ -100,7 +100,10 @@ fn mining_station(app: &App) -> UnitId {
 }
 
 fn click(app: &mut App, point: (i32, i32)) -> Transition {
-    handle_session_input(app, InputEvent::MouseClick(point.0, point.1))
+    // A complete GNW click: the press arms the button, the release over it acts.
+    let _ = handle_session_input(app, InputEvent::MouseClick(point.0, point.1));
+
+    handle_session_input(app, InputEvent::MouseRelease(point.0, point.1))
 }
 
 fn key(app: &mut App, key: Key) -> Transition {

@@ -497,6 +497,13 @@ pub struct HudState {
     /// (`MESSAGE_BOX_INFO`/`NOTICE`/`WARNING`). UI state, not part of the
     /// snapshot/CRC.
     pub hint_style: crate::panels::MessageBoxStyle,
+    /// LOCK mode pins the enemy units whose SCAN/RANGE radii stay drawn — C++
+    /// `GameManager_LockedUnits` (`game_manager.cpp:167`).
+    ///
+    /// C++ keeps `SmartList<UnitInfo>` in the order the units were locked; a unit
+    /// added again moves to the end (`GameManager_UnitSelectOther`,
+    /// `game_manager.cpp:6758-6764`). UI state: not part of the snapshot/CRC.
+    pub locked_units: Vec<UnitId>,
     /// Open in-place unit rename (C++ `GameManager_TextEditUnitName`).
     ///
     /// UI state: not part of the snapshot/CRC — the committed name enters the
@@ -542,6 +549,7 @@ impl HudState {
             shift_pressed: false,
             hint: None,
             hint_style: crate::panels::MessageBoxStyle::Info,
+            locked_units: Vec::new(),
             rename: None,
             multi_select: None,
         }

@@ -741,8 +741,23 @@ impl GameSetupForm {
         match event {
             crate::ui::InputEvent::MouseMove(..) => SetupTransition::None,
             crate::ui::InputEvent::RightClick(..) => SetupTransition::None,
-            crate::ui::InputEvent::MouseRelease(..) => SetupTransition::None,
-            crate::ui::InputEvent::MouseClick(x, y) => self.click(x, y),
+            // GNW: the press only arms the picture; the action runs on the release
+            // over the pressed button (`button.c:670-760`). Direct callers without a
+            // tracked press keep the complete-click behavior.
+            crate::ui::InputEvent::MouseClick(x, y) => {
+                if crate::press::origin().is_some() {
+                    SetupTransition::None
+                } else {
+                    self.click(x, y)
+                }
+            }
+            crate::ui::InputEvent::MouseRelease(x, y) => {
+                if crate::press::origin().is_some() {
+                    self.click(x, y)
+                } else {
+                    SetupTransition::None
+                }
+            }
             crate::ui::InputEvent::Key(key) => self.key(key),
             crate::ui::InputEvent::MouseWheel(..) => SetupTransition::None,
         }

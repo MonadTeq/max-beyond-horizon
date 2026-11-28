@@ -793,7 +793,46 @@ impl Screen {
     pub fn handle_input(&mut self, ctx: &mut UiContext, event: InputEvent) -> Transition {
         if let InputEvent::MouseMove(x, y) = event {
             ctx.mouse = Some(Point::new(x, y));
+            crate::press::track(x, y);
         }
+        if let InputEvent::MouseClick(x, y) = event {
+            ctx.mouse = Some(Point::new(x, y));
+            crate::press::arm(x, y);
+        }
+        if let InputEvent::MouseRelease(x, y) = event {
+            crate::press::release(x, y);
+        }
+
+        // GNW button semantics of the menu screens: a press over a button only arms
+        // the `*D` picture, the action runs on the release over the same button
+        // (`button.c:478-503`, `:670-760`). List rows are not GNW buttons and keep
+        // their press handling.
+        let event = match event {
+            InputEvent::MouseClick(x, y) => {
+                if self.menu_control_at(ctx, x, y).is_some() {
+                    return Transition::None;
+                }
+
+                event
+            }
+            InputEvent::MouseRelease(x, y) => match self.menu_control_at(ctx, x, y) {
+                Some(release) => {
+                    let same = crate::press::origin().is_some_and(|(origin_x, origin_y)| {
+                        self.menu_control_at(ctx, origin_x, origin_y) == Some(release)
+                    });
+
+                    if same {
+                        InputEvent::MouseClick(x, y)
+                    } else {
+                        return Transition::None;
+                    }
+                }
+                // A screen without registered buttons (setup/start phases): the
+                // release still reaches it, the screen itself decides.
+                None => event,
+            },
+            other => other,
+        };
 
         // Help mode/window (`HelpMenu_Menu` + `HelpMenu`): only it receives
         // input. A click on an element with a `help.json` entry opens the window;
@@ -1039,19 +1078,23 @@ impl Screen {
         };
 
         // The action is computed from the current screen, applied already without borrow.
+        // GNW: the press arms the picture, the action runs on the release over the
+        // pressed button (`button.c:670-760`); direct callers without a tracked press
+        // keep the complete-click behavior.
+        let armed = crate::press::origin().is_some();
         let action = match &mut flow.stage {
             PreGameStage::Mobilize(_) => match event {
                 InputEvent::MouseMove(..)
                 | InputEvent::RightClick(..)
-                | InputEvent::MouseRelease(..)
                 | InputEvent::MouseWheel(..) => PreGameInput::None,
-                InputEvent::MouseClick(x, y) => PreGameInput::MobilizeClick(x, y),
+                InputEvent::MouseClick(x, y) if !armed => PreGameInput::MobilizeClick(x, y),
+                InputEvent::MouseRelease(x, y) if armed => PreGameInput::MobilizeClick(x, y),
+                InputEvent::MouseClick(..) | InputEvent::MouseRelease(..) => PreGameInput::None,
                 InputEvent::Key(key) => PreGameInput::MobilizeKey(key),
             },
             PreGameStage::Landing(_) => match event {
                 InputEvent::MouseMove(..)
                 | InputEvent::RightClick(..)
-                | InputEvent::MouseRelease(..)
                 | InputEvent::MouseWheel(..) => PreGameInput::None,
                 InputEvent::Key(Key::Escape) => PreGameInput::Cancel,
                 InputEvent::Key(Key::Enter) => PreGameInput::LandingConfirm,
@@ -1060,7 +1103,9 @@ impl Screen {
                 InputEvent::Key(Key::Up) => PreGameInput::LandingStep(0, -1),
                 InputEvent::Key(Key::Down) => PreGameInput::LandingStep(0, 1),
                 InputEvent::Key(_) => PreGameInput::None,
-                InputEvent::MouseClick(x, y) => PreGameInput::LandingClick(x, y),
+                InputEvent::MouseClick(x, y) if !armed => PreGameInput::LandingClick(x, y),
+                InputEvent::MouseRelease(x, y) if armed => PreGameInput::LandingClick(x, y),
+                InputEvent::MouseClick(..) | InputEvent::MouseRelease(..) => PreGameInput::None,
             },
             PreGameStage::Finished => PreGameInput::None,
         };
@@ -1763,6 +1808,66 @@ impl Screen {
         }
     }
 
+    /// GNW button under the point in a menu screen (item 3 of the button state
+    /// machine): the action runs on the release over the same control.
+    ///
+    /// The token only has to be stable between the press and the release; rows and
+    /// text fields are not GNW buttons and return `None` (they keep press handling).
+    fn menu_control_at(&self, ctx: &UiContext, x: i32, y: i32) -> Option<u32> {
+        match self {
+            Self::MainMenu => {
+                let ui = build_main_menu(ctx.width, ctx.height, &ctx.status, ctx.mouse, ctx.focus);
+
+                hit_test(&ui, Point::new(x, y)).map(|index| index as u32)
+            }
+            Self::MultiplayerMenu => menu::MULTIPLAYER_BUTTONS
+                .iter()
+                .position(|button| button.rect.contains(x, y))
+                .map(|index| index as u32),
+            Self::JoinList { .. } => {
+                menu::join_button_at(x, y).map(|_| {
+                    1000 + menu::JOIN_BUTTONS
+                        .iter()
+                        .position(|candidate| candidate.rect.contains(x, y))
+                        .unwrap_or(0) as u32
+                })
+            }
+            Self::CreateForm(_) => menu::create_button_at(x, y).map(|button| {
+                1000 + menu::PLANET_BUTTONS
+                    .iter()
+                    .position(|candidate| candidate.rect == button.rect)
+                    .unwrap_or(0) as u32
+            }),
+            Self::NewGameMenu { tips } => {
+                if tips.is_some() && newgame::tips_scroll_at(x, y).is_some() {
+                    return Some(2000);
+                }
+
+                newgame::new_game_button_at(x, y).map(|action| {
+                    newgame::NEW_GAME_BUTTONS
+                        .iter()
+                        .position(|button| button.action == action)
+                        .unwrap_or(0) as u32
+                })
+            }
+            Self::Preferences(dialog) => dialog.control_at(x, y).map(|index| index as u32),
+            Self::MissionSelect(_) => [
+                gamesetupmenu::SCROLL_UP,
+                gamesetupmenu::SCROLL_DOWN,
+                gamesetupmenu::BRIEF_UP,
+                gamesetupmenu::BRIEF_DOWN,
+                gamesetupmenu::CANCEL,
+                gamesetupmenu::HELP,
+                gamesetupmenu::START,
+            ]
+            .iter()
+            .position(|rect| rect.contains(x, y))
+            .map(|index| 3000 + index as u32),
+            Self::GameOver => winloss::ok_at(x, y).then_some(4000),
+            _ => None,
+        }
+    }
+
     fn handle_main_menu(&mut self, ctx: &mut UiContext, event: InputEvent) -> Transition {
         let ui = build_main_menu(ctx.width, ctx.height, &ctx.status, ctx.mouse, ctx.focus);
         let mut activate: Option<usize> = None;
@@ -2301,10 +2406,14 @@ where
     // Mouse for edge camera scrolling (`Preferences`: `click_scroll`):
     // `GameManager_ProcessInput` remembers the position and buttons between frames.
     match event {
-        InputEvent::MouseMove(x, y) => app.note_mouse_move(x, y),
+        InputEvent::MouseMove(x, y) => {
+            app.note_mouse_move(x, y);
+            app.track_button_pointer(x, y);
+        }
         InputEvent::MouseClick(x, y) => {
             app.note_mouse_click(x, y);
-            // Visual press of the clicked button (manual-run defect 4).
+            // GNW press state: the pressed picture appears now, the action runs on
+            // the release over the same button (`press::released_in`).
             app.note_button_press(x, y);
             // Every press starts a fresh `GameManager_RenderState`: the rectangle
             // selection is armed only by a press that reaches the map
@@ -2313,7 +2422,7 @@ where
             // into a box selection.
             app.hud_mut().multi_select = None;
         }
-        InputEvent::MouseRelease(..) => app.release_button_press(),
+        InputEvent::MouseRelease(x, y) => app.release_button_press_at(x, y),
         _ => {}
     }
 
@@ -2330,12 +2439,20 @@ where
     }
 
     if app.pause_dialog().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| pause_dialog_control(app, x, y)) else {
+            return Transition::None;
+        };
+
         return session_pause_input(app, event);
     }
 
     // Quick save/load `OKCancelMenu` (`okcancelmenu.cpp`, C++ `GameManager_SaveLoadGame`):
     // modal over the game; `Enter` — confirm, `Esc` — cancel.
     if app.save_confirm().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| save_confirm_control(app, x, y)) else {
+            return Transition::None;
+        };
+
         return session_save_confirm_input(app, event);
     }
 
@@ -2348,8 +2465,14 @@ where
                 app.local_acknowledge_turn();
                 Transition::None
             }
-            InputEvent::MouseClick(x, y) if crate::hotseat::ok_at(x, y) => {
-                app.local_acknowledge_turn();
+            InputEvent::MouseClick(_x, _y) if crate::hotseat::ok_at(_x, _y) => {
+                // GNW: the press only arms the picture.
+                Transition::None
+            }
+            InputEvent::MouseRelease(x, y) if crate::hotseat::ok_at(x, y) => {
+                if crate::press::released_in(crate::hotseat::ok_rect_frame()) {
+                    app.local_acknowledge_turn();
+                }
                 Transition::None
             }
             _ => Transition::None,
@@ -2360,6 +2483,10 @@ where
     // screen, then `BuildMenu` (like `GameManager_DisableMainMenu` in C++):
     // the map/panels/chat receive no order input while they are open.
     if app.help_screen().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| help_control(app, x, y)) else {
+            return Transition::None;
+        };
+
         return session_help_input(app, event);
     }
 
@@ -2373,51 +2500,105 @@ where
     // over everything, including the command menu (`GameManager_DeinitPopupButtons`
     // is called before opening).
     if app.self_destruct().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| self_destruct_control(app, x, y)) else {
+            return Transition::None;
+        };
+
         return session_self_destruct_input(app, event);
     }
 
     // `Preferences` (`OptionsMenu::Run`, `PREFSPIC`) — a modal dialog: the map and
     // panels receive no input (`GameManager_DisableMainMenu`).
     if app.preferences_dialog().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| {
+            app.preferences_dialog().and_then(|dialog| dialog.control_at(x, y))
+        }) else {
+            return Transition::None;
+        };
+
         return session_preferences_input(app, event);
     }
 
     // Research screen (P7) — modal, like `ResearchMenu::Run`.
     if app.research_menu().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| {
+            crate::researchmenu::ResearchMenu::control_at(x, y)
+        }) else {
+            return Transition::None;
+        };
+
         return session_research_menu_input(app, event);
     }
 
     // Mine extraction allocation (C++ `AllocMenu`, window `ALLOCFRM`) —
     // a modal dialog: the map/panels receive no input.
     if app.alloc_menu().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| {
+            crate::allocmenu::AllocMenu::control_at(x, y)
+        }) else {
+            return Transition::None;
+        };
+
         return session_alloc_menu_input(app, event);
     }
 
     // X-FER (C++ `TransferMenu`, window `XFERPIC`) — a modal quantity window:
     // `GameManager_DisableMainMenu` around `TransferMenu::Run`.
     if app.transfer_menu().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| {
+            app.transfer_menu().and_then(|menu| menu.control_at(x, y))
+        }) else {
+            return Transition::None;
+        };
+
         return session_transfer_menu_input(app, event);
     }
 
     if app.build_menu().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| build_menu_control(app, x, y)) else {
+            return Transition::None;
+        };
+
         return session_build_menu_input(app, event);
     }
 
     // Purchasable upgrades screen (P6) — modal, like `UpgradeMenu::Run`.
     if app.upgrade_menu().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| {
+            app.upgrade_menu().and_then(|menu| menu.button_at(x, y))
+        }) else {
+            return Transition::None;
+        };
+
         return session_upgrade_menu_input(app, event);
     }
 
     // The V70 save/load window (P3) is modal too: while it is open,
     // the map/panels/order chat receive no input (`GameManager_DisableMainMenu`).
     if app.save_load().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| {
+            app.save_load().and_then(|menu| menu.button_at(x, y))
+        }) else {
+            return Transition::None;
+        };
+
         return session_saveload_input(app, event);
+    }
+
+    // Reports screen (C++ `ReportMenu`, `REP_FRME`) — a full-screen modal over the
+    // disabled main menu (`GameManager_MenuClickReportButton`).
+    if app.reports().is_some() {
+        return session_reports_input(app, event);
     }
 
     // Unit statistics window (`UnitStats_Menu`, `STATS`) — a full-screen modal
     // above the command menu; `Esc`/`Enter`/`Done` close it, `?`/`Help` opens
     // `STATS_SETUP` over it (`HelpMenu_Menu` from `UnitStatsMenu::Run`).
     if app.unit_stats().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| unit_stats_control(app, x, y)) else {
+            return Transition::None;
+        };
+
         return session_unit_stats_input(app, event);
     }
 
@@ -2425,6 +2606,10 @@ where
     // full-screen modal opened by `activate`: the map/panels receive no input
     // (`GameManager_DisableMainMenu` around `Run`), including the wheel.
     if app.repair_shop().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| repair_shop_control(app, x, y)) else {
+            return Transition::None;
+        };
+
         return session_repair_shop_input(app, event);
     }
 
@@ -2453,6 +2638,10 @@ where
     // while it is open, the map/panels/chat receive no orders, and a click outside the menu
     // or Esc closes it (like `GameManager_DeinitPopupButtons`).
     if app.unit_menu().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| unit_menu_control(app, x, y)) else {
+            return Transition::None;
+        };
+
         return session_unit_menu_input(app, event);
     }
 
@@ -2509,14 +2698,39 @@ where
             Transition::None
         }
         InputEvent::MouseRelease(x, y) => {
-            // The chrome zoom buttons are not `GNW` buttons: `GameManager_ProcessInput`
-            // acts on `MOUSE_RELEASE_LEFT` (`game_manager.cpp:6645-6679`), while the
-            // slider acts on `MOUSE_PRESS_LEFT` (`:6651`). The press only arms the
-            // press picture; the zoom step happens on the release.
+            // GNW buttons run their action on the release **over the pressed**
+            // button (`button.c:670-760`); the zoom pair is the same release path
+            // through `GameManager_ProcessInput` (`game_manager.cpp:6645-6679`).
             if chrome {
                 if let Some(button) = panels::panel_button_at(x, y) {
-                    return session_panel_zoom_release(app, button);
+                    if crate::press::started_in(button.rect()) {
+                        return match button {
+                            PanelButton::ZoomPlus | PanelButton::ZoomMinus => {
+                                session_panel_zoom_release(app, button)
+                            }
+                            _ => session_panel_button(app, button, x),
+                        };
+                    }
+
+                    // Released over a button that was not pressed: no action.
+                    return Transition::None;
                 }
+            } else if let Some(button) = hud::hud_button_at(width, height, x, y) {
+                let layout = hud::hud_layout(width, height);
+                let rect = layout.button(button);
+                let rect = PixelRect::new(rect.x, rect.y, rect.width, rect.height);
+
+                if crate::press::started_in(rect) {
+                    return match button {
+                        HudButton::EndTurn => {
+                            session_end_turn(app);
+                            Transition::None
+                        }
+                        HudButton::Menu => Transition::LeaveSession,
+                    };
+                }
+
+                return Transition::None;
             }
 
             // Rectangle selection release (`game_manager.cpp:6513-6525`).
@@ -2528,9 +2742,24 @@ where
         }
         InputEvent::MouseClick(x, y) => {
             if chrome {
+                if let Some(button) = panels::panel_button_at(x, y) {
+                    // The GNW press only arms the `*D` picture; the action runs on
+                    // the release. The zoom slider is the oracle's press exception
+                    // (`game_manager.cpp:6651`).
+                    if button == PanelButton::ZoomSlider {
+                        return session_panel_button(app, button, x);
+                    }
+
+                    return Transition::None;
+                }
+
                 // Panels/minimap are view controls; during a foreign turn the map
                 // gives no orders but still supports inspection (manual-run defect 2).
                 session_chrome_left_click(app, x, y, blocked)
+            } else if hud::hud_button_at(width, height, x, y).is_some() {
+                // The procedural HUD buttons are GNW buttons as well: act on the
+                // release over the pressed one.
+                Transition::None
             } else if blocked {
                 session_left_click(app, width, height, x, y, true)
             } else {
@@ -2719,6 +2948,191 @@ where
     Transition::None
 }
 
+/// GNW button semantics for a modal screen (item 3 of the button state machine).
+///
+/// `button.c:478-503`/`:670-760`: a press over a button only arms the `*D` picture,
+/// a pointer that leaves the button lifts it, and the action runs on the release
+/// **over the same button**. The screens keep their row/list presses (rows are not
+/// GNW buttons): a press off every button is passed through as `MouseClick`.
+fn gnw_modal_event<T: PartialEq>(
+    event: InputEvent,
+    control_at: impl Fn(i32, i32) -> Option<T>,
+) -> Option<InputEvent> {
+    match event {
+        InputEvent::MouseClick(x, y) => {
+            if control_at(x, y).is_some() {
+                None
+            } else {
+                Some(event)
+            }
+        }
+        InputEvent::MouseRelease(x, y) => {
+            let release = control_at(x, y);
+            match release {
+                Some(target) => {
+                    let same = crate::press::origin().is_some_and(|(origin_x, origin_y)| {
+                        control_at(origin_x, origin_y).as_ref() == Some(&target)
+                    });
+
+                    if same {
+                        Some(InputEvent::MouseClick(x, y))
+                    } else {
+                        None
+                    }
+                }
+                None => Some(event),
+            }
+        }
+        other => Some(other),
+    }
+}
+
+/// The `OK` and scroll buttons of a `DialogMenu` (pause dialog).
+fn pause_dialog_control<D: Dispatcher>(app: &App<D>, x: i32, y: i32) -> Option<PixelRect> {
+    let dialog = app.pause_dialog()?;
+
+    if dialog.ok_rect().contains(x, y) {
+        return Some(dialog.ok_rect());
+    }
+
+    let (up, down) = dialog.scroll_rects()?;
+
+    if up.contains(x, y) {
+        Some(up)
+    } else if down.contains(x, y) {
+        Some(down)
+    } else {
+        None
+    }
+}
+
+/// The `OK`/`Cancel` buttons of the quick save/load `OKCancelMenu`.
+fn save_confirm_control<D: Dispatcher>(app: &App<D>, x: i32, y: i32) -> Option<PixelRect> {
+    let confirm = app.save_confirm()?;
+
+    if confirm.ok_rect().contains(x, y) {
+        Some(confirm.ok_rect())
+    } else if confirm.cancel_rect().contains(x, y) {
+        Some(confirm.cancel_rect())
+    } else {
+        None
+    }
+}
+
+/// The `Done`/`Keys`/scroll buttons of the help window.
+fn help_control<D: Dispatcher>(app: &App<D>, x: i32, y: i32) -> Option<PixelRect> {
+    let help = app.help_screen()?;
+
+    if help.done_rect().contains(x, y) {
+        return Some(help.done_rect());
+    }
+    if let Some(keys) = help.keys_rect() {
+        if keys.contains(x, y) {
+            return Some(keys);
+        }
+    }
+    let (up, down) = help.scroll_rects()?;
+
+    if up.contains(x, y) {
+        Some(up)
+    } else if down.contains(x, y) {
+        Some(down)
+    } else {
+        None
+    }
+}
+
+/// The `Arm`/`OK`/`Cancel` buttons of the self-destruct dialog.
+fn self_destruct_control<D: Dispatcher>(app: &App<D>, x: i32, y: i32) -> Option<PixelRect> {
+    let menu = app.self_destruct()?;
+
+    if menu.arm_rect().contains(x, y) {
+        return Some(menu.arm_rect());
+    }
+    if menu.cancel_rect().contains(x, y) {
+        return Some(menu.cancel_rect());
+    }
+    if menu.ok_rect().contains(x, y) {
+        Some(menu.ok_rect())
+    } else {
+        None
+    }
+}
+
+/// The `Done`/`Help` buttons of the unit statistics window (`STATS`).
+fn unit_stats_control<D: Dispatcher>(_app: &App<D>, x: i32, y: i32) -> Option<PixelRect> {
+    if crate::unitstats::DONE_RECT.contains(x, y) {
+        Some(crate::unitstats::DONE_RECT)
+    } else if crate::unitstats::HELP_RECT.contains(x, y) {
+        Some(crate::unitstats::HELP_RECT)
+    } else {
+        None
+    }
+}
+
+/// The repair-shop buttons: the paging arrows, `Done`, `Help` and the per-slot
+/// `Activate` buttons (`RepairShopMenu::activate_rect`).
+fn repair_shop_control<D: Dispatcher>(app: &App<D>, x: i32, y: i32) -> Option<PixelRect> {
+    let menu = app.repair_shop()?;
+
+    for rect in [
+        crate::repairshopmenu::DONE_RECT,
+        crate::repairshopmenu::PAGE_UP_RECT,
+        crate::repairshopmenu::PAGE_DOWN_RECT,
+        crate::repairshopmenu::HELP_RECT,
+    ] {
+        if rect.contains(x, y) {
+            return Some(rect);
+        }
+    }
+
+    (0..menu.slots_per_screen)
+        .map(|slot| menu.activate_rect(slot))
+        .find(|rect| rect.contains(x, y))
+}
+
+/// The rate/page/queue buttons of the open `BuildMenu` (rows stay press-selected).
+fn build_menu_control<D: Dispatcher>(app: &App<D>, x: i32, y: i32) -> Option<PixelRect> {
+    let menu = app.build_menu()?;
+    let mut rects = vec![
+        crate::buildmenu::LIST_UP,
+        crate::buildmenu::LIST_DOWN,
+        crate::buildmenu::DONE,
+        crate::buildmenu::CANCEL,
+        crate::buildmenu::DESCRIPTION,
+    ];
+
+    if menu.factory {
+        rects.extend([
+            crate::buildmenu::QUEUE_UP,
+            crate::buildmenu::QUEUE_DOWN,
+            crate::buildmenu::QUEUE_DELETE,
+            crate::buildmenu::QUEUE_REPEAT,
+            crate::buildmenu::FACTORY_ADD,
+        ]);
+    }
+
+    if menu.builder_type == max_core::enums::UnitType::Engineer {
+        rects.push(crate::buildmenu::PATH_BUILD);
+    }
+
+    rects.extend(if menu.factory {
+        crate::buildmenu::FACTORY_RATES
+    } else {
+        crate::buildmenu::MOBILE_RATES
+    });
+    rects.into_iter().find(|rect| rect.contains(x, y))
+}
+
+/// The item buttons of the selected-unit command menu (`UNTBTN_U/D`).
+fn unit_menu_control<D: Dispatcher>(app: &App<D>, x: i32, y: i32) -> Option<PixelRect> {
+    let menu = app.unit_menu()?;
+
+    (0..menu.items.len())
+        .map(|index| menu.button_rect(index))
+        .find(|rect| rect.contains(x, y))
+}
+
 /// Input in the open selected unit command menu (C++ `GameManager_PopupButtons`).
 ///
 /// The menu is modal: `Esc`/a click outside/a right click close it
@@ -2777,6 +3191,44 @@ where
 
                 apply_session_orders(app);
             }
+        }
+    }
+
+    Transition::None
+}
+
+/// Input in the open reports screen (C++ `ReportMenu::Run`).
+///
+/// The window is a full-screen modal (`REP_FRME`, `GameManager_DisableMainMenu`):
+/// the map/panels receive no input. `Done`/`Esc`/`Enter` close it
+/// (`reportmenu.cpp:480-483` → `button_done` with `GNW_KB_KEY_ESCAPE`), `?`/`Help`
+/// open `HelpMenu_Menu("REPORTS_SETUP")` over it (`:446-448`, `:1746`).
+fn session_reports_input<D: Dispatcher>(app: &mut App<D>, event: InputEvent) -> Transition
+where
+    App<D>: SessionLocal,
+{
+    let Some(action) = app.reports_input(event) else {
+        return Transition::None;
+    };
+
+    match action {
+        crate::reports::ReportAction::None => {}
+        crate::reports::ReportAction::Close => {
+            app.close_reports();
+        }
+        crate::reports::ReportAction::Help => {
+            app.open_help(HelpSection::Reports);
+            app.hud_mut().push_log("Reports help");
+        }
+        crate::reports::ReportAction::SelectUnit(id) => {
+            app.select_unit(Some(id));
+            session_show_unit_status(app, id);
+            let label = app
+                .state_ref()
+                .unit(id)
+                .map(unit_label)
+                .unwrap_or_else(|| format!("unit {id:?}"));
+            app.hud_mut().push_log(format!("Selected {label}"));
         }
     }
 
@@ -3571,6 +4023,21 @@ where
     }
 
     if visible {
+        // `GameManager_ProcessInput` `CURSOR_UNIT_NO_GO` (`game_manager.cpp:6914-6929`):
+        // with LOCK on, a left click toggles the enemy in `GameManager_LockedUnits`
+        // instead of selecting it (the right button still selects).
+        if app.hud().panels.lock && unit_team != team {
+            if let Some(index) = app.hud().locked_units.iter().position(|unit| *unit == id) {
+                app.hud_mut().locked_units.remove(index);
+                app.hud_mut().push_log(format!("Unlocked {label}"));
+            } else {
+                app.hud_mut().locked_units.push(id);
+                app.hud_mut().push_log(format!("Locked {label}"));
+            }
+
+            return Transition::None;
+        }
+
         // `GameManager_UnitSelectOther` → `GameManager_MenuUnitSelect`: the enemy
         // statistics (the port shows them from the selection).
         return session_select_enemy(app, id, &label);
@@ -3653,13 +4120,52 @@ where
             app.open_save_menu(app.session_channel());
             return Transition::None;
         }
+        PanelButton::Reports => {
+            // `GameManager_MenuClickReportButton` (`game_manager.cpp:3792-3798`):
+            // `ReportMenu_Menu()` over the disabled main menu.
+            if app.open_reports() {
+                app.hud_mut().push_log("Reports");
+            } else {
+                app.hud_mut().push_log("Reports: no data");
+            }
+            return Transition::None;
+        }
+        PanelButton::Lock => {
+            // `GameManager_MenuClickLockButton` (`game_manager.cpp:3773-3790`):
+            // toggle the latch, pin the selected enemy, and enable both radii when
+            // neither is showing (`:3784-3787`).
+            let enabled = !app.hud().panels.lock;
+            app.hud_mut().panels.lock = enabled;
+
+            let player = app.player_team();
+            if enabled {
+                if let Some(id) = app.hud().selected {
+                    let enemy = app
+                        .state_ref()
+                        .unit(id)
+                        .is_some_and(|unit| unit.team != player);
+
+                    if enemy && !app.hud().locked_units.contains(&id) {
+                        app.hud_mut().locked_units.push(id);
+                    }
+                }
+
+                if !app.hud().panels.scan && !app.hud().panels.range {
+                    app.hud_mut().panels.scan = true;
+                    app.hud_mut().panels.range = true;
+                    app.hud_mut().push_log("Scan and Range: on");
+                }
+            }
+
+            app.hud_mut()
+                .push_log(format!("Lock: {}", if enabled { "on" } else { "off" }));
+            return Transition::None;
+        }
         PanelButton::Play
         | PanelButton::Pause
-        | PanelButton::Lock
         | PanelButton::Prev
         | PanelButton::Done
         | PanelButton::Next
-        | PanelButton::Reports
         | PanelButton::Chat => {
             // The screens of these buttons are not ported yet (items C/E of the plan).
             app.hud_mut()
@@ -4636,6 +5142,14 @@ where
     app.hud_mut().preview = None;
     app.hud_mut().clear_hint();
     app.hud_mut().push_log(format!("Selected {label}"));
+
+    // `GameManager_UnitSelectOther` (`game_manager.cpp:6758-6764`): with LOCK on, a
+    // selected enemy is re-inserted at the end of `GameManager_LockedUnits`, so its
+    // SCAN/RANGE radii stay on the map. C++ removes an already listed unit first.
+    if app.hud().panels.lock {
+        app.hud_mut().locked_units.retain(|unit| *unit != id);
+        app.hud_mut().locked_units.push(id);
+    }
 
     Transition::None
 }

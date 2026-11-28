@@ -50,3 +50,21 @@
 `missile-line-1|2|impact` (2.27/2.27/2.44 %), `edge-cases/edge-unicode-name`
 (1.66 %), `victory/victory-options` (1.62 %). Официальный гейт `qa-all.sh`
 (`visual-screens` + `preferences`) — PASS.
+
+## 2026-11-28 — экран Reports и защёлка LOCK (рабочее дерево, без коммита)
+
+Новые экраны, эталонов раньше не было; `golden/reports/*.png` сняты из
+`max-brh/qa-out/reports` после `scripts/reports.qa` (PASS).
+
+| Кадр | Что проверяет | Оракул |
+|---|---|---|
+| `reports/reports-units.png` | вкладка `Units` (`REP_FRME`, строки юнитов, фильтры, `Done`) | `reportmenu.cpp:674-730` |
+| `reports/reports-casualties.png` | вкладка `Casualties` (шапка команд, потери по типам) | `:732-785` |
+| `reports/reports-score.png` | вкладка `Score` (очки/эко-сферы, оси, график 50 ходов, лимит победы) | `:787-980` |
+| `reports/reports-filters.png` | `Included:` Air off + возврат на `Units` | `:1416-1650` |
+
+Проверено `qa_golden_check qa-out/reports ../max-brh-qa/golden/reports` — 0 px
+дрейфа. Существующие эталоны (panels, unit-menu, visual-screens, preferences,
+move-input, ai-turn, save-load, allocate, xfer, upgrade, research-help) —
+PASS; движение `*D`-картинок за курсором и действие по отпусканию не изменили
+пиксели эталонов за порог 1 %.

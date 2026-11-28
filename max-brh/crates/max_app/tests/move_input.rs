@@ -806,6 +806,8 @@ fn left_click_then_end_turn_moves_the_unit_through_the_path_in_the_local_loop() 
             end_turn.uly + end_turn.height / 2,
         );
         handle_session_input(&mut app, InputEvent::MouseClick(button.0, button.1));
+        // GNW: the action runs on the release over the pressed button.
+        handle_session_input(&mut app, InputEvent::MouseRelease(button.0, button.1));
 
         assert_ne!(
             app.local().map(|local| local.phase),

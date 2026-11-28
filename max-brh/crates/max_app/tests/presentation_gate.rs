@@ -431,6 +431,18 @@ fn session_step_is_not_gated_on_focus() {
     if original_data::original_data_missing() {
         return;
     }
+
+    // Two started local matches exceed the default 2 MiB test-thread stack in a
+    // debug build (the same pattern as the snapshot gate above).
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(session_step_body)
+        .expect("test thread")
+        .join()
+        .unwrap_or_else(|payload| std::panic::resume_unwind(payload));
+}
+
+fn session_step_body() {
     let mut focused = started_app().expect(concat!(
         "test fixture is missing: ",
         stringify!(started_app())

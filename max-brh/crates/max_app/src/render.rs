@@ -1895,6 +1895,7 @@ impl<D: Dispatcher> App<D> {
         self.draw_transfer_menu(frame);
         self.draw_unit_menu(frame);
         self.draw_repair_shop(frame);
+        self.draw_reports(frame);
         self.draw_unit_stats(frame);
         self.draw_preferences(frame);
         self.draw_help(frame);
@@ -2036,6 +2037,8 @@ impl<D: Dispatcher> App<D> {
         self.draw_unit_menu(&mut frame);
         // Unit statistics window (`UnitStats_Menu`) РІР‚вЂќ the full-screen `STATS`.
         self.draw_unit_stats(&mut frame);
+        // Reports screen (`ReportMenu`) РІР‚вЂќ the full-screen `REP_FRME`.
+        self.draw_reports(&mut frame);
         // `Preferences`/`Setup` dialog (`OptionsMenu`, `PREFSPIC`).
         self.draw_preferences(&mut frame);
         self.draw_help(&mut frame);
@@ -2165,6 +2168,8 @@ impl<D: Dispatcher> App<D> {
         self.draw_repair_shop(&mut frame);
         // Unit statistics window (`UnitStats_Menu`) РІР‚вЂќ the full-screen `STATS`.
         self.draw_unit_stats(&mut frame);
+        // Reports screen (`ReportMenu`) РІР‚вЂќ the full-screen `REP_FRME`.
+        self.draw_reports(&mut frame);
         // `Preferences`/`Setup` dialog (`OptionsMenu`, `PREFSPIC`).
         self.draw_preferences(&mut frame);
         self.draw_help(&mut frame);
@@ -2212,6 +2217,19 @@ impl<D: Dispatcher> App<D> {
                 self.state_ref(),
             );
         }
+    }
+
+    /// Draws the open reports screen (`ReportMenu`, `REP_FRME`).
+    ///
+    /// A full-screen modal like `UnitStats_Menu`: drawn after the map and the
+    /// panels, before the help window (`ReportMenu_OnClick_Help` opens
+    /// `HelpMenu_Menu("REPORTS_SETUP")` over it).
+    pub(crate) fn draw_reports(&self, frame: &mut RgbaBuffer) {
+        let (Some(menu), Some(assets)) = (self.reports(), self.assets()) else {
+            return;
+        };
+
+        menu.draw(frame, assets, self.state_ref(), self.hud().selected);
     }
 
     /// Draws the open unit statistics window (`UnitStats_Menu`, `STATS`).

@@ -794,6 +794,9 @@ pub struct Assets {
     /// `App` (which holds `Assets` inline) has to stay small — the headless
     /// session tests run the game loop on a 2 MiB thread stack.
     pub repair_shop: Option<Box<crate::repairshopmenu::RepairShopAssets>>,
+    /// Reports screen (`REP_FRME` + `DPTMNU*`/`DPTUP*`/`DPTDN*`/`DPTHP*` +
+    /// `UNCHKED`/`CHECKED`), C++ `ReportMenu`.
+    pub reports: Option<crate::reports::ReportsAssets>,
     /// Mobilization screen (`CARGOPIC` + `CRG*` + `BLD*`/`SEL*` + `VERT*` + `I_*`).
     pub cargo: Option<crate::mobilize::CargoMenuAssets>,
     /// Intro video: path to `maxint.mve` (the `INTROFLC` resource is an ASCIIZ reference).
@@ -1004,6 +1007,15 @@ impl Assets {
         // Repair shop slot list (`DEPOTFRM`/`HANGRFRM` + `DPT*`), C++
         // `RepairShopMenu`.
         let repair_shop = crate::repairshopmenu::RepairShopAssets::load(&max_res);
+        // Reports screen (`REP_FRME` + `DPT*` + checkboxes), C++ `ReportMenu`.
+        let reports = crate::reports::ReportsAssets::load(&max_res);
+
+        if !reports.is_ready() {
+            warnings.push(
+                "Reports: REP_FRME/DPTMNU* не загрузились — экран отчётов не рисуется"
+                    .to_string(),
+            );
+        }
         // Mobilization screen (`CARGOPIC` + `CRG*` + bars + `I_*` icons).
         let cargo = crate::mobilize::CargoMenuAssets::load(&max_res);
 
@@ -1219,6 +1231,7 @@ impl Assets {
             alloc: Some(alloc),
             transfer: Some(transfer),
             repair_shop: Some(Box::new(repair_shop)),
+            reports: Some(reports),
             cargo: Some(cargo),
             intro_mve,
             cursors: Some(cursors),

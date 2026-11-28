@@ -78,6 +78,7 @@ pub mod qa;
 pub mod render;
 pub mod rename;
 pub mod repairshopmenu;
+pub mod reports;
 pub mod researchmenu;
 pub mod saveload;
 pub mod scroll;
@@ -689,6 +690,11 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// an RMB on the selected unit (`game_manager.cpp:6747-6753`).
     /// Not part of the snapshot/CRC.
     unit_stats: Option<unitstats::UnitStatsMenu>,
+    /// Open reports screen (`ReportMenu`, `REP_FRME`), opened by the `Reports`
+    /// panel button (`GameManager_MenuClickReportButton`). Not part of the
+    /// snapshot/CRC. Boxed: `App` is held on the stack in some tests and the
+    /// report lists must not grow it inline.
+    reports: Option<Box<reports::ReportsMenu>>,
     /// Open repair shop slot list (`RepairShopMenu`, `DEPOTFRM`/`HANGRFRM`) —
     /// the "which stored unit" selector opened by `activate`
     /// (`units_manager.cpp:997-1009`). Not part of the snapshot/CRC.
@@ -1276,6 +1282,7 @@ impl<D: Dispatcher> App<D> {
             research_menu: None,
             unit_menu: None,
             unit_stats: None,
+            reports: None,
             repair_shop: None,
             self_destruct: None,
             sounds: Vec::new(),
@@ -2056,6 +2063,44 @@ impl<D: Dispatcher> App<D> {
         let menu = self.unit_stats.as_ref()?;
 
         Some(menu.input(event))
+    }
+
+    // -----------------------------------------------------------------------
+    // Reports screen (C++ `ReportMenu`, `REP_FRME`)
+    // -----------------------------------------------------------------------
+
+    /// Opens the reports screen — `GameManager_MenuClickReportButton`
+    /// (`game_manager.cpp:3792-3798`): a full-screen modal over the disabled
+    /// main menu. The unit lists are built from the current state
+    /// (`ReportMenu::UpdateStatistics`); the command menu is closed first.
+    pub fn open_reports(&mut self) -> bool {
+        let team = self.player_team();
+        let menu = reports::ReportsMenu::new(self.state_ref(), team);
+
+        self.unit_menu = None;
+        self.reports = Some(Box::new(menu));
+
+        true
+    }
+
+    /// The open reports screen, if any.
+    pub fn reports(&self) -> Option<&reports::ReportsMenu> {
+        self.reports.as_deref()
+    }
+
+    /// `ReportMenu` destructor — `Done`/`Esc`/`Enter` (`reportmenu.cpp:480-483`).
+    pub fn close_reports(&mut self) {
+        self.reports = None;
+    }
+
+    /// Input in the open reports screen ([`reports::ReportsMenu::input`]).
+    pub fn reports_input(&mut self, event: InputEvent) -> Option<reports::ReportAction> {
+        let selected = self.hud.selected;
+        let mut menu = self.reports.take()?;
+        let action = menu.input(event, self.state_ref(), selected);
+        self.reports = Some(menu);
+
+        Some(action)
     }
 
     // -----------------------------------------------------------------------
@@ -3465,21 +3510,32 @@ impl<D: Dispatcher> App<D> {
         }
     }
 
-    /// Arms the visual press feedback of a left button press (manual-run defect 4).
+    /// Arms the GNW press state of a left button press (`MouseClick`).
     ///
-    /// The GNW button shows its `*D` picture while the pointer is held
-    /// (`button.c:479-531`); the port acts on the press, so [`Self::release_button_press`]
-    /// leaves a short pulse ([`crate::press::RELEASE_FRAMES`] drawn frames) for the
-    /// picture to be seen even when the click changes the screen.
+    /// `button.c:562-644`: the pressed picture appears while the pointer is held over
+    /// the button — the action itself runs only on the release
+    /// ([`crate::press::released_in`], `button.c:670-760`).
     pub fn note_button_press(&mut self, x: i32, y: i32) {
         if x >= 0 && y >= 0 {
             crate::press::arm(x, y);
         }
     }
 
-    /// Left button release: ends the hold and starts the release pulse.
+    /// `MouseMove`: the pressed picture follows the cursor
+    /// (`button.c:478-503` — leaving the button restores `*U`).
+    pub fn track_button_pointer(&mut self, x: i32, y: i32) {
+        crate::press::track(x, y);
+    }
+
+    /// Left button release at `(x, y)`: ends the hold and starts the release pulse.
+    pub fn release_button_press_at(&mut self, x: i32, y: i32) {
+        crate::press::release(x, y);
+    }
+
+    /// Left button release without a coordinate (an input source that only reports
+    /// the event): keeps the last tracked pointer.
     pub fn release_button_press(&mut self) {
-        crate::press::release();
+        crate::press::release_here();
     }
 
     /// Drops the press feedback immediately (the click changed the screen).

@@ -403,6 +403,35 @@ impl SaveLoadMenu {
         SaveLoadAction::Load { slot: slot.slot }
     }
 
+    /// GNW control under the frame point: the page arrows, the buttons and the slot
+    /// pictures. Used by the input layer to act on the **release** over the pressed
+    /// control (`button.c:670-760`).
+    pub fn button_at(&self, x: i32, y: i32) -> Option<usize> {
+        if PAGE_UP.contains(x, y) {
+            return Some(1);
+        }
+        if PAGE_DOWN.contains(x, y) {
+            return Some(2);
+        }
+        if CANCEL_BUTTON.contains(x, y) {
+            return Some(3);
+        }
+        if LOAD_BUTTON.contains(x, y) {
+            return Some(4);
+        }
+        if self.mode == SaveLoadMode::Save && SAVE_BUTTON.contains(x, y) {
+            return Some(5);
+        }
+
+        for index in 0..self.slots.len() {
+            if slot_rect(index).contains(x, y) {
+                return Some(10 + index);
+            }
+        }
+
+        None
+    }
+
     /// Handles a mouse click in frame pixels.
     pub fn click(&mut self, x: i32, y: i32) -> SaveLoadAction {
         if PAGE_UP.contains(x, y) {

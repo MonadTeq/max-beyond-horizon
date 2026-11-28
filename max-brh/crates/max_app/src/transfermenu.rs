@@ -370,6 +370,36 @@ impl TransferMenu {
         self.amount != before
     }
 
+    /// GNW control under the frame point: the buttons, the two arrows and the bar.
+    /// Used by the input layer to act on the **release** over the pressed control
+    /// (`button.c:670-760`).
+    pub fn control_at(&self, x: i32, y: i32) -> Option<usize> {
+        let window = self.window_rect();
+        let local_x = x - window.ulx;
+        let local_y = y - window.uly;
+
+        if DONE_RECT.contains(local_x, local_y) {
+            return Some(1);
+        }
+        if CANCEL_RECT.contains(local_x, local_y) {
+            return Some(2);
+        }
+        if HELP_RECT.contains(local_x, local_y) {
+            return Some(3);
+        }
+        if LEFT_RECT.contains(local_x, local_y) {
+            return Some(4);
+        }
+        if RIGHT_RECT.contains(local_x, local_y) {
+            return Some(5);
+        }
+        if SLIDER_BUTTON_RECT.contains(local_x, local_y) {
+            return Some(6);
+        }
+
+        None
+    }
+
     /// Mouse click in frame coordinates.
     pub fn click(&mut self, x: i32, y: i32) -> TransferAction {
         let window = self.window_rect();

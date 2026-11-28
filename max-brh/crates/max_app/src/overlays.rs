@@ -1053,39 +1053,102 @@ pub fn draw_range_scan<D: Dispatcher>(
     let Some(id) = app.hud().selected else {
         return 0;
     };
-    let Some(unit) = state.unit(id) else {
-        return 0;
-    };
-
-    if !app.no_fow() && !unit.is_visible_to_team(player_team) {
-        return 0;
-    }
-
-    // States in which C++ draws the indicators.
-    let drawable = matches!(
-        unit.state,
-        UnitOrderState::ExecutingOrder
-            | UnitOrderState::MoveGettingPath
-            | UnitOrderState::ReadyToExecuteOrder
-    ) || unit.orders == UnitOrder::Build;
-
-    if !drawable {
-        return 0;
-    }
-
-    let world_size = if unit.is_quad() {
-        MAP_TILE_PIXELS
-    } else {
-        MAP_TILE_PIXELS / 2
-    };
-    // `bounds.ulx = grid_x * GFX_MAP_TILE_SIZE + unit_size` (world pixels).
-    let center_world_x = i32::from(unit.grid.x) * MAP_TILE_PIXELS + world_size;
-    let center_world_y = i32::from(unit.grid.y) * MAP_TILE_PIXELS + world_size;
-    let (cx, cy) = viewport.world_to_screen(center_world_x, center_world_y);
     let zoom = viewport.zoom() as i32;
     let mut painted = 0u32;
 
-    if panel.range && unit.orders != UnitOrder::Disable {
+    // The selected unit's indicators: C++ draws them only while the unit is
+    // visible and its order state is one of the moving/building states
+    // (`game_manager.cpp:936-960`).
+    if let Some(unit) = state.unit(id) {
+        let visible = app.no_fow() || unit.is_visible_to_team(player_team);
+        let drawable = matches!(
+            unit.state,
+            UnitOrderState::ExecutingOrder
+                | UnitOrderState::MoveGettingPath
+                | UnitOrderState::ReadyToExecuteOrder
+        ) || unit.orders == UnitOrder::Build;
+
+        if visible && drawable {
+            let world_size = if unit.is_quad() {
+                MAP_TILE_PIXELS
+            } else {
+                MAP_TILE_PIXELS / 2
+            };
+            // `bounds.ulx = grid_x * GFX_MAP_TILE_SIZE + unit_size` (world pixels).
+            let center_world_x = i32::from(unit.grid.x) * MAP_TILE_PIXELS + world_size;
+            let center_world_y = i32::from(unit.grid.y) * MAP_TILE_PIXELS + world_size;
+            let (cx, cy) = viewport.world_to_screen(center_world_x, center_world_y);
+
+            painted += draw_radii(frame, palette, unit, cx, cy, zoom, panel.range, panel.scan);
+        }
+    }
+
+    // LOCK: the SCAN/RANGE circles of the pinned enemy units stay on the map
+    // (`GameManager_RenderScanRangeIndicators`, `game_manager.cpp:961-987`).
+    // C++ walks `GameManager_LockedUnits` only with a selected unit and at least one
+    // of the two radius buttons on, and draws a unit in
+    // `ORDER_STATE_EXECUTING_ORDER`/`ORDER_STATE_READY_TO_EXECUTE_ORDER` only.
+    if panel.lock && !app.hud().locked_units.is_empty() {
+        for id in &app.hud().locked_units {
+            let Some(locked) = state.unit(*id) else {
+                continue;
+            };
+
+            if locked.team == player_team {
+                continue;
+            }
+
+            if !matches!(
+                locked.state,
+                UnitOrderState::ExecutingOrder | UnitOrderState::ReadyToExecuteOrder
+            ) {
+                continue;
+            }
+
+            if !app.no_fow() && !locked.is_visible_to_team(player_team) {
+                continue;
+            }
+
+            let world_size = if locked.is_quad() {
+                MAP_TILE_PIXELS
+            } else {
+                MAP_TILE_PIXELS / 2
+            };
+            let center_world_x = i32::from(locked.grid.x) * MAP_TILE_PIXELS + world_size;
+            let center_world_y = i32::from(locked.grid.y) * MAP_TILE_PIXELS + world_size;
+            let (cx, cy) = viewport.world_to_screen(center_world_x, center_world_y);
+
+            painted += draw_radii(
+                frame,
+                palette,
+                locked,
+                cx,
+                cy,
+                zoom,
+                panel.range,
+                panel.scan,
+            );
+        }
+    }
+
+    painted
+}
+
+/// The RANGE/SCAN circles of one unit — `GameManager_DrawCircle` calls of
+/// `GameManager_RenderScanRangeIndicators` (`game_manager.cpp:947-958`).
+fn draw_radii(
+    frame: &mut RgbaBuffer,
+    palette: &UiPalette,
+    unit: &UnitInfo,
+    cx: i32,
+    cy: i32,
+    zoom: i32,
+    range: bool,
+    scan: bool,
+) -> u32 {
+    let mut painted = 0u32;
+
+    if range && unit.orders != UnitOrder::Disable {
         let radius = unit
             .base_values
             .get_attribute(max_core::unit_values::ATTRIB_RANGE);
@@ -1104,7 +1167,7 @@ pub fn draw_range_scan<D: Dispatcher>(
         }
     }
 
-    if panel.scan && unit.orders != UnitOrder::Disable {
+    if scan && unit.orders != UnitOrder::Disable {
         let radius = unit
             .base_values
             .get_attribute(max_core::unit_values::ATTRIB_SCAN);

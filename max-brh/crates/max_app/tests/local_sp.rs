@@ -404,6 +404,10 @@ fn screen_routes_setup_to_start_local_and_back() {
         &mut ctx,
         InputEvent::MouseClick(custom.ulx + 2, custom.uly + 2),
     );
+    screen.handle_input(
+        &mut ctx,
+        InputEvent::MouseRelease(custom.ulx + 2, custom.uly + 2),
+    );
     assert!(matches!(screen, Screen::LocalSetup(_)));
     match &screen {
         Screen::LocalSetup(form) => assert_eq!(form.screen, SetupScreen::Options),
@@ -443,6 +447,13 @@ fn screen_routes_setup_to_start_local_and_back() {
     let done = max_app::setup::PLAYER_BUTTONS[2].0;
     let transition =
         screen.handle_input(&mut ctx, InputEvent::MouseClick(done.ulx + 2, done.uly + 2));
+    let transition = match transition {
+        Transition::None => screen.handle_input(
+            &mut ctx,
+            InputEvent::MouseRelease(done.ulx + 2, done.uly + 2),
+        ),
+        other => other,
+    };
 
     assert_eq!(transition, Transition::None);
     assert!(
@@ -814,7 +825,8 @@ fn eliminating_the_ai_wins_and_the_game_over_screen_renders() {
     // A click on OK — exit the screen.
     let ok = max_app::winloss::OK_RECT;
     let mut screen = Screen::GameOver;
-    let transition = screen.handle_input(&mut ctx, InputEvent::MouseClick(ok.ulx + 4, ok.uly + 4));
+    let _ = screen.handle_input(&mut ctx, InputEvent::MouseClick(ok.ulx + 4, ok.uly + 4));
+    let transition = screen.handle_input(&mut ctx, InputEvent::MouseRelease(ok.ulx + 4, ok.uly + 4));
     assert_eq!(transition, Transition::LeaveSession);
 }
 

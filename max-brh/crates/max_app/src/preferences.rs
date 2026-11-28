@@ -1857,6 +1857,30 @@ impl PreferencesDialog {
         }
     }
 
+    /// GNW control under the frame point — the buttons and the option rows.
+    ///
+    /// Used by the UI input layer to run the action on the **release** over the
+    /// pressed control (`button.c:478-503`, `:670-760`). `None` — the point is not
+    /// a control (a field edit, the window background).
+    pub fn control_at(&self, x: i32, y: i32) -> Option<usize> {
+        let lx = x - WINDOW_ULX;
+        let ly = y - WINDOW_ULY;
+
+        if DONE_BUTTON.contains(lx, ly) {
+            return Some(1000);
+        }
+        if CANCEL_BUTTON.contains(lx, ly) {
+            return Some(1001);
+        }
+        if HELP_BUTTON.contains(lx, ly) {
+            return Some(1002);
+        }
+
+        self.rows
+            .iter()
+            .position(|row| row.rect.contains(lx, ly))
+    }
+
     fn click(&mut self, x: i32, y: i32) -> PreferencesAction {
         let lx = x - WINDOW_ULX;
         let ly = y - WINDOW_ULY;

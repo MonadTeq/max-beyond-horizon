@@ -109,6 +109,13 @@ fn key(screen: &mut Screen, ctx: &mut UiContext, key: Key) -> Transition {
     screen.handle_input(ctx, InputEvent::Key(key))
 }
 
+/// A complete GNW click: the press arms the button, the release over it acts.
+fn click(screen: &mut Screen, ctx: &mut UiContext, x: i32, y: i32) -> Transition {
+    let _ = screen.handle_input(ctx, InputEvent::MouseClick(x, y));
+
+    screen.handle_input(ctx, InputEvent::MouseRelease(x, y))
+}
+
 fn char(screen: &mut Screen, ctx: &mut UiContext, c: char) -> Transition {
     key(screen, ctx, Key::Char(c))
 }
@@ -124,12 +131,11 @@ fn multiplayer_menu_opens_the_hot_seat_setup() {
 
     // The `Hot Seat Game` button (385,280) 200×29.
     let button = menu::MULTIPLAYER_BUTTONS[2];
-    let transition = screen.handle_input(
+    let transition = click(
+        &mut screen,
         &mut ctx,
-        InputEvent::MouseClick(
-            button.rect.ulx + button.rect.width / 2,
-            button.rect.uly + button.rect.height / 2,
-        ),
+        button.rect.ulx + button.rect.width / 2,
+        button.rect.uly + button.rect.height / 2,
     );
 
     assert_eq!(transition, Transition::None);
@@ -540,12 +546,11 @@ fn main_menu_clicks_use_the_cpp_button_rectangles() {
     let mut screen = Screen::MainMenu;
 
     let create = menu::main_menu_rect(menu::MainMenuAction::Create).expect("New Game");
-    let transition = screen.handle_input(
+    let transition = click(
+        &mut screen,
         &mut ctx,
-        InputEvent::MouseClick(
-            create.ulx + create.width / 2,
-            create.uly + create.height / 2,
-        ),
+        create.ulx + create.width / 2,
+        create.uly + create.height / 2,
     );
 
     assert_eq!(transition, Transition::None);
@@ -557,10 +562,7 @@ fn main_menu_clicks_use_the_cpp_button_rectangles() {
 
     // The `Custom Game` button of the submenu opens the local match setup.
     let custom = newgame::new_game_rect(NewGameAction::Custom).expect("Custom Game");
-    screen.handle_input(
-        &mut ctx,
-        InputEvent::MouseClick(custom.ulx + 4, custom.uly + 4),
-    );
+    click(&mut screen, &mut ctx, custom.ulx + 4, custom.uly + 4);
     assert!(
         matches!(screen, Screen::LocalSetup(_)),
             "Custom Game открывает настройку локальной партии"
@@ -569,7 +571,7 @@ fn main_menu_clicks_use_the_cpp_button_rectangles() {
     let mut screen = Screen::MainMenu;
     let exit = menu::main_menu_rect(menu::MainMenuAction::Quit).expect("Exit");
     assert_eq!(
-        screen.handle_input(&mut ctx, InputEvent::MouseClick(exit.ulx + 4, exit.uly + 4),),
+        click(&mut screen, &mut ctx, exit.ulx + 4, exit.uly + 4),
         Transition::Quit
     );
 }
@@ -621,14 +623,17 @@ fn setup_help_button_opens_and_closes_the_help_window() {
 
     // `Custom Game` opens the local match setup (Options).
     let custom = newgame::new_game_rect(NewGameAction::Custom).expect("Custom Game");
-    screen.handle_input(
-        &mut ctx,
-        InputEvent::MouseClick(custom.ulx + 4, custom.uly + 4),
-    );
+    click(&mut screen, &mut ctx, custom.ulx + 4, custom.uly + 4);
     assert!(matches!(screen, Screen::LocalSetup(_)));
 
     // The `?` button (465,438 48×40) on the Options screen.
     let transition = screen.handle_input(&mut ctx, InputEvent::MouseClick(489, 458));
+    let transition = match transition {
+        Transition::None => {
+            screen.handle_input(&mut ctx, InputEvent::MouseRelease(489, 458))
+        }
+        other => other,
+    };
     assert_eq!(transition, Transition::None);
 
     match &screen {
@@ -906,7 +911,7 @@ fn menu_button_click_triggers_menu_sound() {
     let create = ui.widgets[MAIN_CREATE].rect().center();
     let mut screen = Screen::MainMenu;
 
-    let transition = screen.handle_input(&mut ctx, InputEvent::MouseClick(create.x, create.y));
+    let transition = click(&mut screen, &mut ctx, create.x, create.y);
 
     assert_eq!(transition, Transition::None);
     assert_eq!(

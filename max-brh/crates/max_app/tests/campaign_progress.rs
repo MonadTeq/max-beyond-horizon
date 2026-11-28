@@ -289,10 +289,10 @@ impl Menu {
     }
 
     fn click(&mut self, app: &mut App, rect: PixelRect) -> Transition {
-        self.send(
-            app,
-            InputEvent::MouseClick(rect.ulx + rect.width / 2, rect.uly + rect.height / 2),
-        )
+        let (x, y) = (rect.ulx + rect.width / 2, rect.uly + rect.height / 2);
+
+        self.send(app, InputEvent::MouseClick(x, y));
+        self.send(app, InputEvent::MouseRelease(x, y))
     }
 
     fn key(&mut self, app: &mut App, key: Key) -> Transition {

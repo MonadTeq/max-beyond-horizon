@@ -395,6 +395,45 @@ impl AllocMenu {
         None
     }
 
+    /// GNW control under the frame point (`Done`/`Help`, the section arrows and the
+    /// extraction bars). Used by the input layer to act on the **release** over the
+    /// pressed control (`button.c:670-760`).
+    pub fn control_at(x: i32, y: i32) -> Option<usize> {
+        if HELP_RECT.contains(x, y) {
+            return Some(1);
+        }
+        if DONE_RECT.contains(x, y) {
+            return Some(2);
+        }
+
+        for (section, top) in SECTION_TOP.iter().enumerate() {
+            let left = PixelRect::new(LEFT_ARROW_X, *top, ARROW_SIZE.0, ARROW_SIZE.1);
+            let right = PixelRect::new(RIGHT_ARROW_X, *top, ARROW_SIZE.0, ARROW_SIZE.1);
+
+            if left.contains(x, y) {
+                return Some(10 + section * 2);
+            }
+            if right.contains(x, y) {
+                return Some(11 + section * 2);
+            }
+
+            for row in 0..3 {
+                let rect = PixelRect::new(
+                    BAR_RECT.ulx,
+                    top + row * BAR_STEP,
+                    BAR_RECT.width,
+                    BAR_RECT.height,
+                );
+
+                if rect.contains(x, y) {
+                    return Some(20 + section * 3 + row as usize);
+                }
+            }
+        }
+
+        None
+    }
+
     /// Click in the 640×480 frame.
     pub fn click<D: Dispatcher>(&mut self, state: &mut GameUniverse<D>, x: i32, y: i32) -> AllocAction {
         if HELP_RECT.contains(x, y) {

@@ -1,29 +1,39 @@
-//! Visual press feedback of the mouse buttons — the GNW `*D` picture.
+//! GNW button press/release state machine — the `*D` picture and activation.
 //!
-//! Oracle: `button.c` (`button_draw(..., b->down, ...)` while the pointer is held
-//! over the button, `:479-531`), and `Button::SetCaption` (`button.cpp:412-449`):
-//! the released label is `Fonts_GoldColor (165,175,199)`, the pressed one
-//! `Fonts_DarkOrageColor (5,56,199)`.
+//! Oracle: `max-cpp-port/src/button.c` (`GNW_check_buttons`, `:398-795`) and
+//! `button.cpp` (`Button::SetCaption`, `:412-449`; the released label is
+//! `Fonts_GoldColor (165,175,199)`, the pressed one `Fonts_DarkOrageColor
+//! (5,56,199)`).
 //!
-//! The port had no pressed state at all: `draw_image_button` ignored its
-//! `down_image`/`pressed` arguments, so a click never pressed the picture
-//! (manual-run defect 4).
+//! # Behavior (`button.c`)
 //!
-//! # Model
+//! * the left button goes down **over** a button (`mbuttons & 3`, `:562-644`):
+//!   `w->last_click = b`, the `*D` picture is drawn — **no action yet**;
+//! * the pointer leaves the button while the button is still held (`:478-503`):
+//!   the `*U` picture is drawn again, `last_over` is cleared;
+//! * the left button is released **over the pressed button** (`:670-760`):
+//!   the release handler runs (`r_func`/`rr_func`) — only now the action happens;
+//! * release anywhere else: no action at all.
 //!
-//! The current press is a *point* plus a pulse counter:
+//! # Port model
 //!
-//! * a left button press (`MouseClick`) arms the point for as long as the button is
-//!   held — the oracle's own behavior (`MOUSE_PRESS`/`MOUSE_RELEASE`);
-//! * a release (`MouseRelease`) leaves a short pulse of [`RELEASE_FRAMES`] drawn
-//!   frames: the port acts on the press (C++ acts on the release), so without the
-//!   pulse the picture of a button that changes the screen could never be seen;
+//! The state is a press point plus the current pointer and a short release pulse:
+//!
+//! * [`arm`] — LMB down (`MouseClick`): remembers the press origin and the pointer;
+//! * [`track`] — `MouseMove`: the pointer follows the cursor, so [`pressed`] shows
+//!   the down picture only while the cursor is still over the pressed control;
+//! * [`release`] — LMB up: remembers the release point and leaves a short pulse of
+//!   [`RELEASE_FRAMES`] drawn frames. The pulse keeps the released button's `*D`
+//!   picture visible for one `shot` frame (the port's QA driver sends the press and
+//!   the release together, `qa::runner`), while [`released_in`] still reports the
+//!   pair of points for the activation decision;
 //! * every drawn frame (`Screen::render`, `App::render_frame` callers) calls
 //!   [`advance`], which decrements the pulse.
 //!
-//! Headless QA sends a click and a release together (the `.qa` `click` command is a
-//! complete click), so `shot` right after it captures the pressed picture
-//! deterministically; `dt = 0` does not matter — the pulse counts drawn frames.
+//! [`pressed`] requires **both** the origin and the current pointer to be inside the
+//! rectangle: leaving the button while held restores the `*U` picture exactly like
+//! `button.c:478-503`. [`released_in`] is the activation predicate: the release must
+//! be over the control that was pressed.
 //!
 //! The state is presentation-only: it is not part of the snapshot/CRC. Rendering is
 //! single-threaded, so a thread-local is enough and keeps the read side
@@ -41,19 +51,38 @@ const HELD: u8 = u8::MAX;
 
 #[derive(Debug, Clone, Copy, Default)]
 struct Press {
+    /// Point where the left button went down.
+    origin_x: i32,
+    origin_y: i32,
+    /// Current pointer (follows `MouseMove` until the release).
     x: i32,
     y: i32,
     frames: u8,
 }
 
-thread_local! {
-    static PRESS: Cell<Press> = const { Cell::new(Press { x: 0, y: 0, frames: 0 }) };
+impl Press {
+    /// Both the press origin and the current pointer are inside `rect`.
+    const fn over(&self, rect: PixelRect) -> bool {
+        self.frames > 0 && rect.contains(self.origin_x, self.origin_y) && rect.contains(self.x, self.y)
+    }
 }
 
-/// Arms the feedback at `(x, y)` for as long as the button is held.
+thread_local! {
+    static PRESS: Cell<Press> = const { Cell::new(Press {
+        origin_x: 0,
+        origin_y: 0,
+        x: 0,
+        y: 0,
+        frames: 0,
+    }) };
+}
+
+/// Arms the feedback at `(x, y)`: the left button went down.
 pub fn arm(x: i32, y: i32) {
     PRESS.with(|press| {
         press.set(Press {
+            origin_x: x,
+            origin_y: y,
             x,
             y,
             frames: HELD,
@@ -61,12 +90,50 @@ pub fn arm(x: i32, y: i32) {
     });
 }
 
-/// Ends the hold and keeps the picture visible for [`RELEASE_FRAMES`] drawn frames.
-pub fn release() {
+/// Follows the cursor while a press is active (`MouseMove`).
+///
+/// After the release the pulse point is the release point: moving the mouse must
+/// not re-press a button ([`release`] already fixed `x`/`y`).
+pub fn track(x: i32, y: i32) {
     PRESS.with(|press| {
         let mut state = press.get();
 
-        if state.frames > RELEASE_FRAMES {
+        if state.frames == HELD {
+            state.x = x;
+            state.y = y;
+            press.set(state);
+        }
+    });
+}
+
+/// Ends the hold at `(x, y)` and keeps the picture visible for [`RELEASE_FRAMES`]
+/// drawn frames.
+pub fn release(x: i32, y: i32) {
+    PRESS.with(|press| {
+        let mut state = press.get();
+
+        state.x = x;
+        state.y = y;
+
+        // A release without a press (the port receives events from several places,
+        // e.g. a menu transition) must not fabricate a button press.
+        if state.frames == HELD {
+            state.frames = RELEASE_FRAMES;
+        } else if state.frames > RELEASE_FRAMES {
+            state.frames = RELEASE_FRAMES;
+        }
+
+        press.set(state);
+    });
+}
+
+/// Ends the hold without dragging (`MouseRelease` without coordinates):
+/// keeps the last tracked point.
+pub fn release_here() {
+    PRESS.with(|press| {
+        let mut state = press.get();
+
+        if state.frames == HELD {
             state.frames = RELEASE_FRAMES;
         }
 
@@ -93,7 +160,7 @@ pub fn advance() {
     });
 }
 
-/// The pressed point, if the feedback is still visible.
+/// The feedback point (the pointer while held, the release point during the pulse).
 pub fn point() -> Option<(i32, i32)> {
     PRESS.with(|press| {
         let state = press.get();
@@ -102,9 +169,41 @@ pub fn point() -> Option<(i32, i32)> {
     })
 }
 
-/// Whether `rect` is the pressed button.
+/// Where the left button went down, if a press/release is still being tracked.
+pub fn origin() -> Option<(i32, i32)> {
+    PRESS.with(|press| {
+        let state = press.get();
+
+        (state.frames > 0).then_some((state.origin_x, state.origin_y))
+    })
+}
+
+/// Whether the pressed control is `rect` **and** the pointer is still over it.
+///
+/// `button.c:478-503`: dragging the pointer off a held button restores `*U`.
 pub fn pressed(rect: PixelRect) -> bool {
-    point().is_some_and(|(x, y)| rect.contains(x, y))
+    PRESS.with(|press| press.get().over(rect))
+}
+
+/// Whether the current release happened over the control that was pressed.
+///
+/// The activation predicate of a click: `origin` inside `rect` and the release
+/// point inside `rect` (the caller passes the rectangle of the control under the
+/// release point). `false` without a tracked press — a plain `MouseRelease`.
+pub fn released_in(rect: PixelRect) -> bool {
+    PRESS.with(|press| press.get().over(rect))
+}
+
+/// Whether the press **began** in `rect` (regardless of the current pointer).
+///
+/// Used by the screens that act on a release and want "the same button was pressed"
+/// without asking for the release point again.
+pub fn started_in(rect: PixelRect) -> bool {
+    PRESS.with(|press| {
+        let state = press.get();
+
+        state.frames > 0 && rect.contains(state.origin_x, state.origin_y)
+    })
 }
 
 #[cfg(test)]

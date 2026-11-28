@@ -30,6 +30,7 @@ max-brh-qa/
 ├── scripts/missile-line.qa     # снаряд летит ПО ПРЯМОЙ (диагональ −3/+3 после AI A.4): `assert missile-line`, след по линии
 ├── scripts/build-cancel.qa     # строителя нельзя увести (UNIT_NO_GO); отмена — только явный `stop` (CancelBuilding)
 ├── scripts/panels.qa           # кнопки 3×3 левой панели: переключатели и их оверлеи (overlay/panel)
+├── scripts/reports.qa          # кнопка REPORTS → ReportMenu: Units/Casualties/Score + фильтры
 ├── scripts/story-screens.qa    # этап 3b: Campaign 1 → intro-story (текст/фон/видео MVE) → партия
 ├── golden/*.png                # эталоны visual-screens.qa (20 кадров, ~2.2 МиБ)
 ├── golden/production/*.png     # эталоны BuildMenu, стройплощадки, её роста и кадров строителя (production.qa)
@@ -47,6 +48,8 @@ max-brh-qa/
 ├── golden/combat-tb/*.png      # эталоны боя: выстрел/снаряд/след/взрыв/вспышка танка (11)
 ├── golden/missile-line/*.png   # эталоны пиксельной прямой снаряда (3: два кадра в полёте + попадание)
 ├── golden/build-cancel/*.png   # эталоны NO_GO и явной отмены стройки (4)
+├── golden/panels/*.png         # эталоны 3×3 кнопок панели и оверлеев (12)
+├── golden/reports/*.png        # эталоны ReportMenu: Units/Casualties/Score/фильтры (4)
 ├── golden/story-screens/*.png  # эталоны стори-экранов кампании: список/интро/видео (3)
 └── scripts/README.md
 ```
@@ -313,6 +316,7 @@ cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/v
 > центр рисуется включённым).
 | `combat-tb.qa` | Turn Based бой: `tick 5` → `select unit 0` → `spawn Missile Crawler` + `spawn enemy Tank` → `select type Missile Crawler` → `click enemy Tank` (клик по чужому юниту = атака) → `assert log=Attack:` → `tick 2` (`assert unit-order=fire`) → `tick 4` (`assert firing=on`: кадр `firing_image_base` у ракетчика; `assert unit-order=fire`) → кадры `fired`/`rocket` → `tick 2` (`assert trail=on`, `assert unit-count RocketSmoke>=3`, кадр `trail`) → `impact`/`explosion`/`explosion-mid`/`explosion-end` (кадры `image_index` `HitExplosion` 0→4) → `assert unit-order=await` → танк: `spawn Tank`/`spawn enemy Tank`/`click enemy Tank` → `tick 15` (`assert unit-order=fire`) → `tick 5` (`assert firing=on`, кадры `tank-fired`/`tank-restored`, `assert firing=off`) → `end_turn` → `assert turn>=2`, `assert endturn-frames<2000` → `combat-tb-after-ai` | **PASS** (299 кадров; golden `combat-tb/`; кадр `after-ai` — снимок хода ИИ, перегенерирован после AI-порта A.2/A.4: 1.544 % → 2.99 % дрейфа, кадры самого боя не дрейфуют) |
 | `panels.qa` | Кнопки 3×3 левой панели (`CTInfo::display_button_*`, `game_manager.cpp:3800-3990`): Options (No Limit + Turn Based) → Planet → Players → мобилизация Tank (есть RANGE/SCAN/HITS/AMMO) → высадка → `select type Tank` → все переключатели `off` (`assert overlay=0`) → поочерёдное включение кликом по панели: GRID (141,322), COLORS (31,339), HITS (86,306), AMMO (86,322), RANGE (86,339), SCAN (141,306), NAMES (141,339), STATUS (31,322), SURVEY (31,306) с `assert panel=NAME:on`, `assert overlay>0`, `shot panel-*` и повторным кликом (`assert overlay=0`) → SURVEY дополнительно `assert survey-overlay=yes|no` → комбинация GRID+HITS+COLORS (кадр `panels-combined`): **PASS** (5 кадров; golden `panels/`, 12 PNG) |
+| `reports.qa` | Кнопка `REPORTS` (51,252) → `ReportMenu` (`REP_FRME`): вкладки `Units` (юниты, Hits/Ammo/Cargo, клетка, статус), `Casualties` (шапка команд), `Score` (очки/эко-сферы, оси, 50-ходовой график, лимит), фильтр `Air Units` off и `Done`; клики — полные GNW-клики (действие на отпускании над нажатой кнопкой): **PASS** (5 кадров; golden `reports/`, 4 PNG) |
 | `build-cancel.qa` | Строителя **нельзя увести** с недостроенной площадки (Turn Based, No Limit): `select type Constructor` → `build open` → `build select 13` → `build done` → `build place 28 20` → `assert unit-order=build`, `assert site=large`, `assert building=on`, `assert unit-count Training Hall=0` (кадр `build-cancel-placed`) → `move near refused` (RMB по соседней клетке обязан дать `UNIT_NO_GO`: приказ не создаётся, курсор `CURSOR_UNIT_NO_GO`) → `assert unit-order=build`, `assert site=large`, `assert building=on`, очередь/плита целы (кадр `build-cancel-no-go`) → явная отмена `unit-menu open`/`assert unit-menu-item=stop`/`unit-menu item stop` (`ORDER_BUILD`+`BUILD_CANCEL` → `CancelBuilding`) → `tick 1` → `assert unit-order=await`, `assert site=none`, `assert building=off` (кадр `build-cancel-stopped`) → `end_turn` → `assert turn>=2`, `assert unit-count Training Hall=0` (кадр `build-cancel-after-turn`): ход производства отменённую стройку не достраивает | **PASS** (299 кадров; golden `build-cancel/`, 4 PNG) |
 
 Про `victory.qa` — **осознанный pending** по элиминации: в языке `.qa` нет

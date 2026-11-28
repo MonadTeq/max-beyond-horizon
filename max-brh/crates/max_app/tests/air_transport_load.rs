@@ -131,6 +131,7 @@ fn screen_point(app: &App, grid: Point) -> (i32, i32) {
 
 fn click(app: &mut App, point: (i32, i32)) {
     let _ = handle_session_input(app, InputEvent::MouseClick(point.0, point.1));
+    let _ = handle_session_input(app, InputEvent::MouseRelease(point.0, point.1));
 }
 
 /// Selection + repeated click = command menu (`GameManager_ClickUnit`).
