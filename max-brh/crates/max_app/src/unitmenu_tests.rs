@@ -198,6 +198,61 @@ fn transport_lists_load_and_activate() {
     assert!(activate.note.is_empty());
 }
 
+/// The same-cell `load` click gives the passenger `ORDER_LAND`/`INIT`
+/// (`game_manager.cpp:6824-6832`). The processor follows the new order
+/// (`Remote_Init`, `remote.cpp:661-724`) — `ORDER_LAND` is P1
+/// (`Remote_OrderProcessor1_Write`, `:371-377`), so the packet is 08/P1.
+/// A P2 body under an `ORDER_LAND` byte is rejected by
+/// `events::apply_packet_08` (`:311`) and misread by `read_order_payload`, which
+/// selects the shape from the order byte.
+#[test]
+fn load_same_cell_builds_p1_land_order() {
+    let mut state = test_state();
+    let carrier = spawn(&mut state, UnitType::ArmouredPersonnelCarrier);
+    let passenger = spawn(&mut state, UnitType::Infantry);
+
+    let carrier_grid = state.snapshot().unit(carrier).expect("транспорт").grid;
+    if let Some(unit) = state.unit_mut(passenger) {
+        unit.grid = carrier_grid;
+        unit.state = UnitOrderState::ExecutingOrder;
+        unit.orders = UnitOrder::Await;
+        unit.disabled_reaction_fire = true;
+    }
+
+    let command = load_mode_click(StateRef::from(&state), carrier, passenger)
+        .expect("клик load")
+        .expect("приказ");
+
+    match &command {
+        max_core::input::Command::Order(packet) => {
+            assert_eq!(packet.unit, passenger, "приказ получает пассажир");
+
+            match &packet.payload {
+                max_core::input::OrderPayload::P1(p1) => {
+                    assert_eq!(p1.order, UnitOrder::Land);
+                    assert_eq!(p1.state, UnitOrderState::Init);
+                    assert_eq!(p1.prior_order, UnitOrder::Await);
+                    assert_eq!(p1.prior_state, UnitOrderState::ExecutingOrder);
+                    assert!(p1.disabled_reaction_fire, "Manual-флаг пассажира едет в P1");
+                }
+                other => panic!("ожидался P1 (Remote_Init для ORDER_LAND), получен {other:?}"),
+            }
+        }
+        other => panic!("ожидался Order, получен {other:?}"),
+    }
+
+    // The core accepts the packet: `Applied`, not `Malformed`.
+    assert_eq!(
+        state.apply_now(command),
+        max_core::events::ApplyOutcome::Applied,
+        "ORDER_LAND через P1 принимается ядром"
+    );
+
+    let unit = state.snapshot().unit(passenger).expect("пассажир");
+    assert_eq!(unit.orders, UnitOrder::Land);
+    assert_eq!(unit.state, UnitOrderState::Init);
+}
+
 #[test]
 fn infiltrator_has_stealth_and_targeting_items_enabled() {
     let mut state = test_state();

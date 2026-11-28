@@ -3142,6 +3142,35 @@ impl<D: Dispatcher> App<D> {
         Some(line)
     }
 
+    /// `load` click (`cursor = 7`) — `GameManager_ProcessMouse`, `CURSOR_LOAD`
+    /// (`game_manager.cpp:6807-6842`): the order of
+    /// [`unitmenu::load_mode_click`] plus the branch's local `SetParent`.
+    ///
+    /// The same-cell case gives the passenger `ORDER_LAND`/`INIT`; the order is
+    /// processor 1 (`Remote_Init`, `remote.cpp:661-724`), and the P1 body has no
+    /// parent field (`Remote_OrderProcessor1_Write`, `:371-377`). C++ therefore
+    /// stages the carrier with `GameManager_Unit->SetParent(GameManager_SelectedUnit)`
+    /// (`:6830`) **before** `UnitsManager_SetNewOrder`, and only order/state ride
+    /// the wire — the parent is local state (as in the original, a peer applies the
+    /// P1 body without it).
+    pub fn load_mode_click(
+        &mut self,
+        selected: UnitId,
+        target: UnitId,
+    ) -> Result<Option<Command>, String> {
+        let command = unitmenu::load_mode_click(self.state_ref(), selected, target)?;
+
+        if let Some(Command::Order(packet)) = &command {
+            if packet.payload.order() == Some(UnitOrder::Land) {
+                if let Some(passenger) = self.universe.unit_mut(target) {
+                    passenger.parent_unit = Some(selected);
+                }
+            }
+        }
+
+        Ok(command)
+    }
+
     // -----------------------------------------------------------------------
     // Help window (`HelpMenu`, P7)
     // -----------------------------------------------------------------------

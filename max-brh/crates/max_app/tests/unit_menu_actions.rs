@@ -172,33 +172,58 @@ fn load_mode_orders_move_to_unit_and_lands_on_arrival() {
     }
 
     // The second click, when the passenger is already in the transport cell and ready:
-    // `ORDER_LAND`/`INIT` with `parent = transport` (`game_manager.cpp:6824`).
-    let mut same_cell = app.universe_mut().clone();
-    let carrier_grid = same_cell.snapshot().unit(carrier).expect("транспорт").grid;
-    if let Some(unit) = same_cell.unit_mut(infantry) {
+    // `ORDER_LAND`/`INIT` (`game_manager.cpp:6824-6832`). The order is processor 1
+    // (`Remote_Init`, `remote.cpp:661-724`), so the packet is 08/P1; the carrier is
+    // staged locally (`GameManager_Unit->SetParent`, `:6830`) because the P1 body
+    // has no parent field (`Remote_OrderProcessor1_Write`, `:371-377`).
+    let carrier_grid = app.state_ref().unit(carrier).expect("транспорт").grid;
+    if let Some(unit) = app.universe_mut().unit_mut(infantry) {
         unit.grid = carrier_grid;
         unit.state = UnitOrderState::ExecutingOrder;
         unit.orders = UnitOrder::Await;
     }
-    let command = max_app::unitmenu::load_mode_click(StateRef::from(&same_cell), carrier, infantry)
+    let command = app
+        .load_mode_click(carrier, infantry)
         .expect("load same cell")
         .expect("приказ");
 
     match &command {
         max_core::input::Command::Order(packet) => match &packet.payload {
-            max_core::input::OrderPayload::P2(p2) => {
-                assert_eq!(p2.p1.order, UnitOrder::Land);
-                assert_eq!(p2.p1.state, UnitOrderState::Init);
-                assert_eq!(
-                    p2.parent_unit,
-                    Some(carrier),
-                    "пассажир садится в транспорт"
-                );
+            max_core::input::OrderPayload::P1(p1) => {
+                assert_eq!(p1.order, UnitOrder::Land);
+                assert_eq!(p1.state, UnitOrderState::Init);
+                assert_eq!(p1.prior_order, UnitOrder::Await);
+                assert_eq!(p1.prior_state, UnitOrderState::ExecutingOrder);
             }
-            other => panic!("ожидался P2, получен {other:?}"),
+            other => panic!(
+                "ORDER_LAND идёт P1 (Remote_Init), получен {:?}",
+                other.level()
+            ),
         },
         other => panic!("ожидался Order, получен {other:?}"),
     }
+
+    // The carrier does not travel on the wire; C++ sets it on the passenger locally.
+    assert_eq!(
+        app.state_ref()
+            .unit(infantry)
+            .expect("пассажир")
+            .parent_unit,
+        Some(carrier),
+        "пассажир садится в транспорт (parent — локальное состояние)"
+    );
+
+    // `08/P1` survives the wire round trip and the core applies it: not malformed
+    // (the decoder chooses the P1 shape from the order byte, the encoder wrote it).
+    assert_wire_and_apply(&mut app, &command);
+    let passenger = app.state_ref().unit(infantry).expect("пассажир");
+    assert_eq!(passenger.orders, UnitOrder::Land);
+    assert_eq!(passenger.state, UnitOrderState::Init);
+    assert_eq!(
+        passenger.parent_unit,
+        Some(carrier),
+        "применение P1 не трогает parent"
+    );
 }
 
 /// `steal`/`disable` — cursor modes 8/9: the `ORDER_AWAIT_STEAL_UNIT`/
@@ -523,7 +548,7 @@ fn assert_wire_and_apply(app: &mut App, command: &max_core::input::Command) {
     let decoded = max_net::wire::decode_command(0x08, &mut reader)
         .expect("декодер 08 читает тело по байту приказа");
     reader.finish().expect("тело 08 прочитано до конца");
-    assert_eq!(&decoded, command, "08/P4 переживает round trip");
+    assert_eq!(&decoded, command, "08 переживает round trip");
     assert_eq!(
         app.universe_mut().apply_now(decoded),
         ApplyOutcome::Applied,

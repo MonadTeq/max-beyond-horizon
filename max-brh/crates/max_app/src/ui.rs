@@ -4854,7 +4854,7 @@ where
                         return Transition::None;
                     }
 
-                    match crate::unitmenu::load_mode_click(app.state_ref(), selected, id) {
+                    match app.load_mode_click(selected, id) {
                         Ok(Some(command)) => {
                             app.hud_mut().pending.push(command);
                             app.hud_mut()

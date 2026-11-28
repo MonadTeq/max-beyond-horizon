@@ -1393,8 +1393,13 @@ pub fn load_mode_applies(selected: &UnitInfo, target: &UnitInfo) -> bool {
 ///
 /// * `AIRTRANS`: the transport flies to the target cell (`parent = target`);
 /// * the target is disabled — message `_(9897)`;
-/// * the target is already in the transport cell and ready — `ORDER_LAND`/`INIT` with
-///   `parent = transport` (the passenger "folds" into cargo);
+/// * the target is already in the transport cell and ready — `ORDER_LAND`/`INIT`
+///   (the passenger "folds" into cargo). The order is processor 1
+///   (`Remote_Init`, `remote.cpp:661-724`), whose body has no parent field
+///   (`Remote_OrderProcessor1_Write`, `:371-377`): C++ stages the carrier with
+///   `GameManager_Unit->SetParent(GameManager_SelectedUnit)` (`:6830`) before
+///   `UnitsManager_SetNewOrder`, so the parent is local state, not a packet field
+///   ([`crate::App::load_mode_click`] performs that staging);
 /// * otherwise — the **target** gets `ORDER_MOVE_TO_UNIT` into the transport cell
 ///   (`GameManager_Unit` in C++, not the selected unit).
 pub fn load_mode_click(
@@ -1453,12 +1458,18 @@ pub fn load_mode_click(
         && target_unit.state == UnitOrderState::ExecutingOrder;
 
     if same_cell {
-        return Ok(p2_order(
+        // `ORDER_LAND` is processor 1 (`Remote_Init`, `remote.cpp:661-724`), so the
+        // packet is 08/P1. Building it as P2 wrote a body the order byte does not
+        // select: `events::apply_packet_08` rejected the level mismatch as
+        // malformed (`:311`) and the wire decoder (`read_order_payload`) read a P1
+        // shape from a P2 body. The carrier never travels here — C++ stages it
+        // locally (`GameManager_Unit->SetParent`, `game_manager.cpp:6830`).
+        return Ok(order_packet(
             state,
             target,
             UnitOrder::Land,
             UnitOrderState::Init,
-            Some(selected),
+            target_unit.disabled_reaction_fire,
         ));
     }
 
