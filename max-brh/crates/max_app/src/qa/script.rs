@@ -364,6 +364,14 @@ pub enum Assertion {
     /// `game_manager.cpp:3800-3990`). `NAME` — `survey`, `status`, `colors`,
     /// `hits`, `ammo`, `range`, `scan`, `grid`, `names`.
     PanelToggle(crate::panels::PanelButton, bool),
+    /// `assert caption=NAME:up|down`: the **pixels** of the button caption —
+    /// `Button::SetCaption` bakes `FontColor(0xA2, 0xA7, 0xE6)` into the up
+    /// picture and `FontColor(0xA2, 0xA3, 0x24)` into the down one
+    /// (`game_manager.cpp:7840-7845`, `button.cpp:412-449`). `down` is the
+    /// checked/pressed picture of a toggle: its shadow must be the green `0x24`,
+    /// not the released `0xE6`. This is a point check of the label area, so a
+    /// wrong caption colour cannot hide under the global 1 % drift threshold.
+    CaptionColor(crate::panels::PanelButton, bool),
     /// `assert overlay>=N`: how many pixels of the 3×3 button overlays are drawn in
     /// the current frame (`crate::overlays`, `RenderStats::overlay_pixels`).
     OverlayPixels(Cmp, u32),
@@ -1495,6 +1503,20 @@ fn parse_assertion(rest: &str) -> Result<Assertion, String> {
                 )),
             }
         }
+        "caption" => {
+            let (name, state) = value
+                .split_once(':')
+                .ok_or_else(|| "assert caption: ожидалось NAME:up|down".to_string())?;
+            let button = parse_panel_button(name.trim())?;
+
+            match state.trim().to_ascii_lowercase().as_str() {
+                "down" | "on" | "pressed" | "checked" => Ok(Assertion::CaptionColor(button, true)),
+                "up" | "off" | "released" => Ok(Assertion::CaptionColor(button, false)),
+                other => Err(format!(
+                    "assert caption={name}: ожидалось up|down, получено «{other}»"
+                )),
+            }
+        }
         "overlay" => Ok(Assertion::OverlayPixels(
             operator,
             parse_u32(value, "assert overlay")?,
@@ -1771,7 +1793,7 @@ fn parse_on_off(value: &str, what: &str) -> Result<bool, String> {
     }
 }
 
-/// Left panel toggle name (`assert panel=NAME:on|off`).
+/// Left panel toggle name (`assert panel=NAME:on|off`, `assert caption=NAME:up|down`).
 fn parse_panel_button(name: &str) -> Result<crate::panels::PanelButton, String> {
     use crate::panels::PanelButton;
 
@@ -1786,7 +1808,7 @@ fn parse_panel_button(name: &str) -> Result<crate::panels::PanelButton, String> 
         "grid" => Ok(PanelButton::Grid),
         "names" | "name" => Ok(PanelButton::Names),
         other => Err(format!(
-            "assert panel: неизвестная кнопка «{other}» (survey|status|colors|hits|ammo|range|scan|grid|names)"
+            "assert panel/caption: неизвестная кнопка «{other}» (survey|status|colors|hits|ammo|range|scan|grid|names)"
         )),
     }
 }

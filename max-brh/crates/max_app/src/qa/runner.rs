@@ -4996,6 +4996,72 @@ impl QaRunner {
                     format!("panel={button:?}:{}", on_off(actual)),
                 )
             }
+            Assertion::CaptionColor(button, down) => {
+                // Point check of the caption area: the label is baked into the
+                // button picture (`Button::SetCaption`, `button.cpp:412-449`), so
+                // only the rebuilt glyph mask tells a caption shadow pixel from a
+                // picture pixel of the same colour. A wrong shadow (`0xE6` up
+                // instead of `0x24` down) is therefore counted exactly, not
+                // averaged away by the global 1 % drift threshold.
+                let state_name = |value: bool| if value { "down" } else { "up" };
+                let label = format!("caption={button:?}:{}", state_name(down));
+                let Some(palette) = self.app.assets().and_then(crate::panels::UiPalette::from_assets)
+                else {
+                    return self.expect(false, label, "нет палитры FRAMEPIC".to_string());
+                };
+                let frame = self.app.render_frame();
+                // The expected colours are the oracle's, not whatever
+                // `caption_colors` currently returns: `game_manager.cpp:7841-7844`
+                // passes `FontColor(0xA2, 0xA7, 0xE6)` to the up picture and
+                // `FontColor(0xA2, 0xA3, 0x24)` to the down one. Pinning them here
+                // keeps the check from moving together with a regression.
+                let expected = if down {
+                    (
+                        crate::panels::TEXT,
+                        crate::panels::CAPTION_OUTLINE_DOWN,
+                        crate::panels::CAPTION_SHADOW_DOWN,
+                    )
+                } else {
+                    (
+                        crate::panels::TEXT,
+                        crate::panels::CAPTION_OUTLINE,
+                        crate::panels::SHADOW,
+                    )
+                };
+                let other_shadow = if down {
+                    crate::panels::SHADOW
+                } else {
+                    crate::panels::CAPTION_SHADOW_DOWN
+                };
+                let (base, outline, shadow) = expected;
+
+                match crate::panels::caption_pixels(
+                    &frame,
+                    &palette,
+                    button,
+                    expected,
+                    other_shadow,
+                ) {
+                    Some(counts) => {
+                        let ok = counts.shadow > 0 && counts.wrong_shadow == 0 && counts.other == 0;
+
+                        self.expect(
+                            ok,
+                            label,
+                            format!(
+                                "тень 0x{shadow:02X}: {} px, чужой тенью 0x{other_shadow:02X}: {} px, \
+                                 обводка 0x{outline:02X}: {} px, заливка 0x{base:02X}: {} px, прочие: {} px",
+                                counts.shadow,
+                                counts.wrong_shadow,
+                                counts.outline,
+                                counts.base,
+                                counts.other
+                            ),
+                        )
+                    }
+                    None => self.expect(false, label, "у кнопки нет подписи".to_string()),
+                }
+            }
             Assertion::OverlayPixels(cmp, expected) => {
                 // The button "works" if its layer is actually drawn:
                 // `crate::overlays` returns the number of filled pixels.

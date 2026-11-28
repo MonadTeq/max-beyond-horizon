@@ -153,6 +153,31 @@ fn every_assertion_is_parsed() {
         Command::Assert(Assertion::UnitSelector(false))
     );
     assert!(parse_script("assert survey-overlay=maybe\n").is_err());
+    // Caption pixels: the checked/pressed picture carries the down FontColor.
+    assert_eq!(
+        one("assert caption=grid:down"),
+        Command::Assert(Assertion::CaptionColor(
+            crate::panels::PanelButton::Grid,
+            true
+        ))
+    );
+    assert_eq!(
+        one("assert caption=NAMES:up"),
+        Command::Assert(Assertion::CaptionColor(
+            crate::panels::PanelButton::Names,
+            false
+        ))
+    );
+    assert_eq!(
+        one("assert caption=hits:on"),
+        Command::Assert(Assertion::CaptionColor(
+            crate::panels::PanelButton::Hits,
+            true
+        ))
+    );
+    assert!(parse_script("assert caption=grid:sideways\n").is_err());
+    assert!(parse_script("assert caption=grid\n").is_err());
+    assert!(parse_script("assert caption=bogus:down\n").is_err());
     // P9: the Preferences/Setup dialog.
     assert_eq!(
         one("assert prefs=open"),

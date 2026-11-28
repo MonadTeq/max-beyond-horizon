@@ -57,12 +57,22 @@ assert panel=scan:off
 assert panel=grid:off
 assert panel=names:off
 assert overlay=0
+# Point check of the label pixels (`Button::SetCaption`, button.cpp:412-449):
+# the released picture draws the up `FontColor(0xA2, 0xA7, 0xE6)` (0xE6 shadow).
+assert caption=grid:up
+assert caption=survey:up
 shot panels-off
 
 # --- GRID: сетка клеток (DrawMap_RenderSimpleGridOverlay) ----------------
 click 141 322
 assert panel=grid:on
 assert overlay>0
+# The checked button draws the down `FontColor(0xA2, 0xA3, 0x24)` — green 0x24
+# shadow (game_manager.cpp:7840-7845), not the released 0xE6 one. Only the
+# glyph pixels are sampled, so a whole-frame average cannot hide a mix-up.
+assert caption=grid:down
+# The untouched button on the same frame still shows the released colour.
+assert caption=survey:up
 shot panel-grid
 click 141 322
 assert panel=grid:off
@@ -71,6 +81,7 @@ assert overlay=0
 # --- COLORS: рамки цвета команды вокруг мобильных юнитов -----------------
 click 31 339
 assert panel=colors:on
+assert caption=colors:down
 assert overlay>0
 shot panel-colors
 click 31 339
@@ -80,10 +91,12 @@ assert overlay=0
 # --- HITS и AMMO: полоски под юнитом при zoom > 8 ------------------------
 click 86 306
 assert panel=hits:on
+assert caption=hits:down
 assert overlay>0
 shot panel-hits
 click 86 322
 assert panel=ammo:on
+assert caption=ammo:down
 assert overlay>0
 shot panel-hits-ammo
 click 86 306
@@ -93,30 +106,37 @@ assert overlay=0
 # --- RANGE: круг радиуса ATTRIB_RANGE (цвет RED/CHROME_YELLOW) -----------
 click 86 339
 assert panel=range:on
+assert caption=range:down
 assert overlay>0
 shot panel-range
 click 86 339
+assert panel=range:off
 assert overlay=0
 
 # --- SCAN: круг радиуса ATTRIB_SCAN (COLOR_YELLOW) -----------------------
 click 141 306
 assert panel=scan:on
+assert caption=scan:down
 assert overlay>0
 shot panel-scan
 click 141 306
+assert panel=scan:off
 assert overlay=0
 
 # --- NAME: имя юнита над ним (DrawMap_RenderNamesDisplay) ----------------
 click 141 339
 assert panel=names:on
+assert caption=names:down
 assert overlay>0
 shot panel-names
 click 141 339
+assert panel=names:off
 assert overlay=0
 
 # --- STATUS: иконки IL_SPEED/IL_SHOTS (DrawMap_RenderStatusDisplay) ------
 click 31 322
 assert panel=status:on
+assert caption=status:down
 assert overlay>0
 shot panel-status
 click 31 322
@@ -126,6 +146,7 @@ assert overlay=0
 # --- SURVEY: иконки ресурсов (отдельный счётчик `resource-icons`) --------
 click 31 306
 assert panel=survey:on
+assert caption=survey:down
 assert survey-overlay=yes
 shot panel-survey
 click 31 306
@@ -138,6 +159,9 @@ click 141 322
 click 86 306
 click 31 339
 assert overlay>0
+assert caption=grid:down
+assert caption=hits:down
+assert caption=colors:down
 shot panels-combined
 click 141 322
 click 86 306

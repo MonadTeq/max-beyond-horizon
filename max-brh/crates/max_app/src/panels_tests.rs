@@ -399,6 +399,75 @@ fn a_checked_toggle_paints_the_pressed_label_colours() {
     );
 }
 
+/// Point check of the caption area: [`caption_pixels`] classifies only the glyph
+/// pixels of the rebuilt `Text_TextLine` mask. A button picture painted in a
+/// colour equal to the label does not leak into the counts, and a released
+/// shadow `0xE6` on a checked button lands in `wrong_shadow` instead of being
+/// averaged away by a whole-frame drift threshold.
+#[test]
+fn caption_pixels_count_only_the_glyph_mask() {
+    let mut colors = [[0u8, 0, 0]; 256];
+    colors[usize::from(TEXT)] = [243, 219, 187];
+    colors[usize::from(CAPTION_OUTLINE)] = [183, 163, 131];
+    colors[usize::from(SHADOW)] = [115, 39, 35];
+    colors[usize::from(CAPTION_OUTLINE_DOWN)] = [223, 199, 175];
+    colors[usize::from(CAPTION_SHADOW_DOWN)] = [67, 119, 7];
+    let palette = UiPalette::from_colors(colors);
+    let checked_colors = PanelButton::Names.caption_colors(true);
+    let released_colors = PanelButton::Names.caption_colors(false);
+
+    // The "button picture" under the checked label is filled with the colour of
+    // the released shadow: a naive "how many 0xE6 pixels are in the caption
+    // rectangle" check could not tell it from the glyph shadow.
+    let mut checked = RgbaBuffer::filled(640, 480, Rgba::from_rgb(colors[usize::from(SHADOW)]));
+    draw_panel_caption(&mut checked, &palette, PanelButton::Names, true);
+
+    let counts = caption_pixels(&checked, &palette, PanelButton::Names, checked_colors, SHADOW)
+        .expect("the button has a caption");
+
+    assert!(counts.shadow > 0, "checked: label shadow is 0x24");
+    assert_eq!(counts.wrong_shadow, 0, "checked: no 0xE6 shadow");
+    assert_eq!(counts.other, 0, "every glyph pixel is one of the three");
+    assert_eq!(
+        counts.total(),
+        counts.base + counts.outline + counts.shadow,
+        "the picture colour under the label does not join the counts"
+    );
+
+    // The released picture on a checked button: the up shadow `0xE6` is counted
+    // as the wrong one, and there is no `0x24` glyph shadow at all.
+    let mut released = RgbaBuffer::filled(
+        640,
+        480,
+        Rgba::from_rgb(colors[usize::from(CAPTION_SHADOW_DOWN)]),
+    );
+    draw_panel_caption(&mut released, &palette, PanelButton::Names, false);
+
+    let counts = caption_pixels(
+        &released,
+        &palette,
+        PanelButton::Names,
+        released_colors,
+        CAPTION_SHADOW_DOWN,
+    )
+    .expect("the button has a caption");
+
+    assert!(counts.shadow > 0, "released: label shadow is 0xE6");
+    assert_eq!(counts.wrong_shadow, 0);
+    assert_eq!(counts.other, 0);
+
+    // The regression this check exists for: the checked button still draws the
+    // released `FontColor`, i.e. the `0xE6` shadow. The point check must see it.
+    let counts = caption_pixels(&released, &palette, PanelButton::Names, checked_colors, SHADOW)
+        .expect("the button has a caption");
+
+    assert_eq!(counts.shadow, 0, "no 0x24 glyph shadow");
+    assert!(
+        counts.wrong_shadow > 0,
+        "the up shadow is counted as the wrong one"
+    );
+}
+
 #[test]
 fn zoom_slider_maps_to_viewport_zoom() {
     assert_eq!(zoom_slider_offset(64), 14);
