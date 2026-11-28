@@ -98,6 +98,15 @@ pub mod version;
 pub mod vision;
 pub mod winloss;
 
+/// Optional Tracy profiler surface (feature `profile-tracy`).
+///
+/// The wrappers and the macros live in `max_core::tracy`: the rules layer has
+/// most of the hot paths, and one client/one feature flag serves both layers
+/// (this crate's `profile-tracy` forwards to `max_core/profile-tracy`). Every
+/// wrapper is a compile-time no-op without the feature; see
+/// `max-brh-docs/development/profiling.md`.
+pub use max_core::tracy;
+
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -115,6 +124,7 @@ use max_core::setup::{
     generate_map, AlienUnitCosts, GameSetup, GenerationSettings, ResourceLevel, TeamStart,
 };
 use max_core::team::{TeamId, TeamKind};
+use max_core::tracy_zone;
 use max_core::unit::{UnitId, UnitInfo};
 use max_core::unit_values::{base_unit_values, ATTRIB_TURNS};
 use max_core::universe::{
@@ -3927,6 +3937,8 @@ impl<D: Dispatcher> App<D> {
     /// (`auto_select`) for the network loop: selection is local UI state,
     /// so the setting works in a lockstep match too.
     pub fn tick(&mut self) -> TickReport {
+        tracy_zone!("App::tick");
+
         let before = self.selected_order_snapshot();
         // Stage A: the tick goes through the facade (the single time-advance point).
         self.universe.tick();
@@ -4499,6 +4511,8 @@ impl<D: Dispatcher> App<D> {
     /// cells per 60 Hz frame; the values/traversal order are not used
     /// by the simulation or the CRC (visual positions are frame-only).
     pub fn update_visual_units(&mut self, dt: f32) {
+        tracy_zone!("update_visual_units");
+
         // The portrait goes by the same frames as the map: `dt = 0` (QA) does not move it.
         self.update_portrait(dt);
         // The builder frame-by-frame animation and "growth" — also by real dt.

@@ -66,7 +66,11 @@
 //!   (`scripter.cpp`), mission rules 1:1 from `assets/PATCHES.RES`
 //!   (`SC_T*`/`SC_S*`/`SC_C*`), team sorting and ranks;
 //! * [`crc`] — packet 45 CRC16 (`crc16.c`, `GameManager_CheckDesync`) and
-//!   canonical state digests for end-to-end parity tests (P7).
+//!   canonical state digests for end-to-end parity tests (P7);
+//! * [`tracy`] — optional Tracy profiler zones (feature `profile-tracy`): the
+//!   wrappers and the `tracy_zone!`/`tracy_frame!` macros are a compile-time
+//!   no-op without the feature, and the client starts only on `--tracy`
+//!   (`max-brh-docs/development/profiling.md`).
 //!
 //! Forbidden (DESIGN.md §1.4, §6.4): file I/O, network, time, threads,
 //! `f32`/`f64` in simulation, iteration over `HashMap`.
@@ -96,6 +100,7 @@ pub mod save;
 pub mod save_write;
 pub mod setup;
 pub mod team;
+pub mod tracy;
 pub mod transfer;
 pub mod unit;
 pub mod unit_order;

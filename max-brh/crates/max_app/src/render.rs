@@ -32,6 +32,7 @@ use max_render::viewport::{draw_order_layered, Viewport};
 
 use max_core::enums::{unit_flags, TeamClan, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
+use max_core::tracy_zone;
 use max_core::unit::UnitPresentation;
 use max_core::universe::{Dispatcher, StateRef};
 
@@ -1796,6 +1797,8 @@ impl<D: Dispatcher> App<D> {
             return self.render_frame_with_stats();
         }
 
+        tracy_zone!("render_frame_hd");
+
         // `S` is both the asset scale of the HD layers and the render factor of
         // this frame: `aa` never changes it (it belongs to the output layer).
         let factor = scale.scale();
@@ -1973,6 +1976,8 @@ impl<D: Dispatcher> App<D> {
     /// [`max_render::layout::MAIN_MAP`] area (7Р“вЂ”7 cells). Otherwise РІР‚вЂќ the former
     /// full-screen mode.
     pub fn render_frame_with_stats(&self) -> (RgbaBuffer, RenderStats) {
+        tracy_zone!("render_frame_1_1");
+
         let (width, height) = self.viewport().screen();
 
         if width == max_render::layout::WINDOW_WIDTH as u32

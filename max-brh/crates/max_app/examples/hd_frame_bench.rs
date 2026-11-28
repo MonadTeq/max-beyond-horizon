@@ -24,6 +24,11 @@
 //! (`gpu-aa-design.md`), and this benchmark is headless. The frame it times is
 //! the same whatever `aa` is.
 //!
+//! Optional Tracy trace: a `--features profile-tracy` build with
+//! `MAXBRH_TRACY=1` starts the client, so the same frames show up in Tracy as
+//! `render_frame_hd` zones and frame marks (`development/profiling.md`). Without
+//! the variable the benchmark is unchanged.
+//!
 //! The measurement machine of R0 is a release build; a debug build is roughly
 //! an order of magnitude slower and is only useful for the VRAM part.
 
@@ -36,6 +41,7 @@ use max_app::local::{LocalPhase, LocalSetup};
 use max_app::{App, AppConfig, AppMode};
 use max_core::enums::{PlayMode, TeamClan, VictoryType};
 use max_core::team::TeamKind;
+use max_core::tracy_frame;
 use max_render::render_scale::RenderScale;
 
 const USAGE: &str = "\
@@ -47,6 +53,9 @@ const USAGE: &str = "\
   --data-dir DIR       каталог MAX.RES/COLOR.PAL/.WRL (по умолчанию <repo>/max-original)
   --remaster-dir DIR   каталог HD-ассетов (по умолчанию <repo>/max-brh/target/remaster)
   -h, --help           эта справка
+
+Переменные окружения:
+  MAXBRH_TRACY=1       Tracy-клиент (только сборка с feature profile-tracy)
 ";
 
 /// Parsed arguments.
@@ -205,6 +214,37 @@ fn started_app(data_dir: &Path) -> Result<App, String> {
     Ok(app)
 }
 
+/// Starts the Tracy client when the environment asks for it (`MAXBRH_TRACY=1`,
+/// the same switch as the client's `--tracy`): a `profile-tracy` build then
+/// records `render_frame_hd` zones and one frame mark per measured frame
+/// (`max-brh-docs/development/profiling.md`, "the bench and the profile").
+///
+/// A build without the feature, or a run without the variable, is unchanged:
+/// the benchmark stays the CPU frame timer of R7.
+fn start_tracy() {
+    let requested = std::env::var("MAXBRH_TRACY")
+        .map(|value| {
+            matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
+        .unwrap_or(false);
+
+    if !requested {
+        return;
+    }
+
+    if max_app::tracy::start() {
+        println!("hd_frame_bench: TRACY клиент запущен — Tracy.exe запишет кадры");
+    } else {
+        println!(
+            "hd_frame_bench: TRACY недоступен (сборка без profile-tracy): \
+             соберите --features profile-tracy"
+        );
+    }
+}
+
 fn median(mut samples: Vec<f64>) -> f64 {
     if samples.is_empty() {
         return 0.0;
@@ -229,6 +269,8 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+
+    start_tracy();
 
     let mut app = match started_app(&options.data_dir) {
         Ok(app) => app,
@@ -294,6 +336,8 @@ fn main() -> ExitCode {
 
         last_bytes = buffer.pixels().len();
         samples.push(elapsed);
+        // One Tracy frame per measured frame (no-op without `profile-tracy`).
+        tracy_frame!();
         println!("frame={frame} render_ms={elapsed:.2} bytes={last_bytes}");
     }
 

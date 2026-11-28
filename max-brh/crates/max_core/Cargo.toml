@@ -8,6 +8,27 @@ license.workspace = true
 max_types = { path = "../max_types" }
 serde.workspace = true
 
+# Tracy profiler instrumentation (feature `profile-tracy`), see
+# `max-brh-docs/development/profiling.md`. Optional on purpose: the default
+# build links no profiler, and the client is still started only when the run
+# asks for it (`--tracy` / `MAXBRH_TRACY`). `enable` compiles TRACY_ENABLE;
+# `ondemand` collects nothing until a Tracy server connects; `broadcast` +
+# `only-localhost` let a local Tracy.exe find the client without exposing the
+# session to the LAN. `flush-on-exit` is intentionally off: it would block a
+# run that never sees a Tracy server until one connects.
+tracy-client = { version = "0.19", optional = true, default-features = false, features = [
+    "enable",
+    "ondemand",
+    "broadcast",
+    "only-localhost",
+] }
+
+[features]
+# Profiling build (development only): `cargo build -p max_app --features
+# profile-tracy` + `--tracy`. Without the feature the instrumentation is a
+# compile-time no-op (asserted by `max_core/tests/profile_tracy.rs`).
+profile-tracy = ["dep:tracy-client"]
+
 [dev-dependencies]
 # Wire round-trip of the client order DSL (`order.rs` unit tests).
 serde_json.workspace = true

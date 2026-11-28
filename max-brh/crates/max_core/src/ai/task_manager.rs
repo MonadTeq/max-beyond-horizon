@@ -27,6 +27,7 @@ use crate::enums::{unit_flags, Opponent, UnitOrder, UnitOrderState, UnitType};
 use crate::game::GameState;
 use crate::geo::Point;
 use crate::team::{TeamId, TeamKind};
+use crate::tracy_zone;
 use crate::unit::{UnitId, UnitListKind};
 
 use super::reminders::{Reminder, REMINDER_TYPE_COUNT};
@@ -440,6 +441,8 @@ impl TaskManager {
 
     /// The C++ time budget is not modeled (DESIGN §5.1, risk 4).
     pub(crate) fn execute_reminders(&mut self, world: &mut GameState) -> bool {
+        tracy_zone!("TaskManager::execute_reminders");
+
         for reminder in std::mem::take(&mut self.deferred_reminders) {
             self.normal_reminders.push(reminder);
         }
@@ -476,6 +479,8 @@ impl TaskManager {
 
     /// `TaskManager::BeginTurn` (`task_manager.cpp:337`).
     pub(crate) fn begin_turn(&mut self, _world: &mut GameState, team: TeamId) {
+        tracy_zone!("TaskManager::begin_turn");
+
         for task in &mut self.tasks {
             if task.team == team && task.get_type() != TASK_TYPE_TRANSPORT {
                 task.needs_processing = true;
@@ -505,6 +510,8 @@ impl TaskManager {
 
     /// `TaskManager::EndTurn` (`task_manager.cpp:377`).
     pub(crate) fn end_turn(&mut self, _world: &mut GameState, team: TeamId) {
+        tracy_zone!("TaskManager::end_turn");
+
         let mut schedule = Vec::new();
         for task in &self.tasks {
             if task.team == team && task.is_end_turn_needed() {
@@ -647,6 +654,8 @@ impl TaskManager {
 
     /// `TaskManager::CheckComputerReactions` (`task_manager.cpp:143`).
     pub(crate) fn check_computer_reactions(&mut self, world: &mut GameState) {
+        tracy_zone!("TaskManager::check_computer_reactions");
+
         if world.play_mode == crate::enums::PlayMode::Unknown {
             return;
         }
@@ -956,6 +965,8 @@ impl TaskManager {
 
     /// `TaskManager::FindTaskForUnit` (`task_manager.cpp:430`).
     pub(crate) fn find_task_for_unit(&mut self, world: &mut GameState, unit: UnitId) {
+        tracy_zone!("TaskManager::find_task_for_unit");
+
         let Some(info) = world.unit(unit).cloned() else {
             return;
         };

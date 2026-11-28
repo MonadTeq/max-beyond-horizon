@@ -67,6 +67,10 @@ use max_app::{write_ppm, App, AppConfig, AppMode, NewGameConfig, NewGameReport};
 use max_core::enums::{Planet, TeamClan};
 use max_core::setup::ResourceLevel;
 #[cfg(feature = "sdl")]
+use max_core::tracy_frame;
+#[cfg(feature = "sdl")]
+use max_core::tracy_zone;
+#[cfg(feature = "sdl")]
 use max_core::universe::Dispatcher;
 use max_net::{DEFAULT_HEARTBEAT_PERIOD, DEFAULT_HOST_PORT};
 use max_render::render_scale::AaMode;
@@ -165,6 +169,11 @@ struct Cli {
     settings: Option<PathBuf>,
     /// Where to write the `.qa` manual game script (`--ui --record`).
     record: Option<PathBuf>,
+    /// `--tracy` (or `MAXBRH_TRACY=1`): start the Tracy client for this run
+    /// (`max-brh-docs/development/profiling.md`). The flag only means something
+    /// in a `profile-tracy` build; without the feature the run reports it and
+    /// continues. Observation only — never part of the simulation.
+    tracy: bool,
 }
 
 impl Cli {
@@ -209,6 +218,31 @@ impl Cli {
         Ok(cli)
     }
 
+    /// Starts the Tracy client when this run asked for a profile: `--tracy` or
+    /// `MAXBRH_TRACY=1` (`max-brh-docs/development/profiling.md`).
+    ///
+    /// Called once from [`main`], before the first frame, so the zones of the
+    /// startup and of the first frame are already recorded. A build without the
+    /// `profile-tracy` feature links no profiler: the request is reported and the
+    /// run continues unchanged (the flag is not an error).
+    fn start_tracy(&self) {
+        if !self.tracy && !tracy_env_enabled() {
+            return;
+        }
+
+        if max_core::tracy::start() {
+            println!(
+                "TRACY: клиент запущен — подключите Tracy.exe для записи зон \
+                 (localhost; on-demand: сбор начинается с подключением сервера)"
+            );
+        } else {
+            println!(
+                "TRACY: сборка без feature profile-tracy — профилирование недоступно \
+                 (соберите: cargo build -p max_app --features profile-tracy)"
+            );
+        }
+    }
+
     /// Argument parsing without checking for the SDL feature (it is checked by
     /// [`Cli::parse`]): this way CLI tests do not depend on the build's feature set.
     fn parse_from(args: impl IntoIterator<Item = String>) -> Result<Self> {
@@ -251,6 +285,7 @@ impl Cli {
             remaster_dir: None,
             settings: None,
             record: None,
+            tracy: false,
         };
         let mut mode_set = false;
         let mut data_dir_set = false;
@@ -361,6 +396,12 @@ impl Cli {
                 }
                 "--fps" => {
                     cli.fps_stats = true;
+                }
+                // Tracy profiler for this run (`development/profiling.md`):
+                // the flag itself is accepted by every build; a build without
+                // `profile-tracy` reports it and continues (no profiling).
+                "--tracy" => {
+                    cli.tracy = true;
                 }
                 // Debug observation mode: draw the world without the fog of war
                 // (live AI observation; presentation only, the CRC is unchanged).
@@ -745,13 +786,35 @@ fn main() -> ExitCode {
         max_app::version::DISPLAY_VERSION
     );
 
-    match Cli::parse().and_then(run) {
+    let result = Cli::parse().and_then(|cli| {
+        // `--tracy` / `MAXBRH_TRACY`: before the first frame, so every loop
+        // iteration of the run is already inside the trace.
+        cli.start_tracy();
+        run(cli)
+    });
+
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("max-brh: {error:#}");
             ExitCode::FAILURE
         }
     }
+}
+
+/// `MAXBRH_TRACY=1|true|yes|on` — the environment form of `--tracy`.
+///
+/// Same truthiness as `MAX_TICK_PROFILE` (`max_app::profile`): a value the user
+/// did not mean as "on" (`0`, an empty string) keeps the client off.
+fn tracy_env_enabled() -> bool {
+    std::env::var("MAXBRH_TRACY")
+        .map(|value| {
+            matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
+        .unwrap_or(false)
 }
 
 fn run(cli: Cli) -> Result<()> {
@@ -1124,6 +1187,9 @@ impl max_app::net::FrameSink for WindowSink {
             }
         }
 
+        // One Tracy frame per drawn loop iteration (no-op without `profile-tracy`).
+        tracy_frame!();
+
         self.window.poll()
     }
 }
@@ -1398,6 +1464,11 @@ impl WindowPresentation {
     /// (`Setup → Antialiasing`) belongs to [`max_render::SdlWindow`] and is
     /// applied to exactly these bytes: `aa = Off` stays the historical upload.
     fn present(&mut self, frame: &max_render::buffer::RgbaBuffer) -> Result<()> {
+        // The zone covers the whole output step: the HD/1:1 frame choice plus the
+        // upload/GPU pass in `max_render::SdlWindow::present` (Canvas upload or
+        // the FXAA pass + blit). Presentation only — never part of the simulation.
+        tracy_zone!("present");
+
         // The HD frame is built in `hd_buffer`; in pixel-perfect it is `frame`.
         let game_frame = match self.hd.as_ref() {
             Some(_) => &self.hd_buffer,
@@ -2627,6 +2698,10 @@ fn run_ui(cli: &Cli) -> Result<()> {
         presentation.render_hd(&screen, ctx.view(Some(&app)), &buffer);
         presentation.present(&buffer)?;
 
+        // Tracy frame graph (`--tracy` in a `profile-tracy` build): one
+        // continuous frame per drawn iteration of the main loop. No-op otherwise.
+        tracy_frame!();
+
         // 1.4.2: 60 Hz frame budget evidence. The pacer sleeps one period after
         // the frame; the stats count how many frames exceeded 16.67 ms.
         frame_stats.record(frame_started.elapsed());
@@ -2925,6 +3000,11 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
             }
         }
 
+        // One Tracy frame per drawn loop iteration of a session: in `--ui` this
+        // loop replaces the menu loop above while the match runs
+        // (no-op without `profile-tracy`).
+        tracy_frame!();
+
         true
     }
 
@@ -3130,6 +3210,10 @@ max-brh — клиент M.A.X. (core + net + assets + render)
                          или корень репозитория)
     --fps                печатать статистику 60 Гц (`PRESENT: …`) в stderr
                           раз в 600 кадров (бюджет 16.67 мс)
+    --tracy              запустить Tracy-клиент для этого прогона (сборка с
+                          feature profile-tracy; без фичи — сообщение и обычный
+                          запуск). То же — MAXBRH_TRACY=1. Наблюдение only:
+                          snapshot/CRC не меняются (development/profiling.md)
     --seed N             seed ГПСЧ для --new-game
     --raw/--fuel/--gold/--derelicts N   уровни ресурсов 0..=2 (по умолчанию 1/1/1/0)
     --world N            планета 0..=23 (по умолчанию 0 — Snowcrab)

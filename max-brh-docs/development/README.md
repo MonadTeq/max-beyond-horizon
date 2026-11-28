@@ -16,6 +16,7 @@
 | [analyst-rules.md](analyst-rules.md) | Правила аналитика |
 | [architect-rules.md](architect-rules.md) | Правила архитектора |
 | [release-checklist.md](release-checklist.md) | Чек-лист релиза со свидетельствами |
+| [profiling.md](profiling.md) | Профилирование: Tracy (зоны, фрейм-граф) и RenderDoc (GPU-путь), гейты «профиль не меняет поведение» |
 
 ## Быстрый старт
 

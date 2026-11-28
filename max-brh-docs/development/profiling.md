@@ -1,0 +1,294 @@
+# Профилирование: Tracy и RenderDoc
+
+Версия 1.0 · 2026-11-28. Решение владельца: инструментация — **Tracy**
+(зоны в горячих путях, фрейм-граф) и **RenderDoc** (покадровый разбор GPU-пути
+презентации). Документ описывает фичу `profile-tracy`, включение, чтение
+фрейм-графа, снятие кадра RenderDoc, связь с `hd_frame_bench` и правило
+«профиль не меняет поведение».
+
+## Резюме
+
+| Вопрос | Решение |
+|---|---|
+| Клиент | `tracy-client` 0.19 (крейт `tracy-client-sys` 0.31, клиент Tracy **0.15.0**, протокол 83) |
+| Фича | `profile-tracy` в `max_core` и `max_app` (`max_app` форвардит в `max_core`) |
+| Обёртки | `max_core::tracy` + макросы `tracy_zone!` / `tracy_frame!`; без фичи — пустое раскрытие |
+| Включение | флаг `--tracy` **или** `MAXBRH_TRACY=1`; без них клиент не стартует |
+| Сбор | `cargo build -p max_app --features profile-tracy` (GUI), `--no-default-features` (headless) |
+| Сервер | Tracy.exe 0.15.0, `localhost:8086` (broadcast только loopback, on-demand) |
+| GPU-путь | SDL3 GPU → Vulkan/SPIR-V при `--aa fxaa|smaa`; `--aa off` — Canvas |
+| Бенч | `hd_frame_bench` меряет **CPU-кадр** `S` и VRAM; не меряет `present`/GPU/`aa` |
+
+## Правило: профиль не меняет поведение
+
+Инструментация — **наблюдение**. Она не читает и не пишет поля симуляции, не
+вводит зависимости от времени и не меняет порядок вызовов:
+
+1. **Без фичи — ноль.** `tracy-client` — optional-зависимость, в обычную
+   сборку не входит. Макрос `tracy_zone!` в сборке без фичи раскрывается в
+   пустоту (аргумент — литерал, ничего не вычисляется): нет ни чтения часов, ни
+   ветки, ни сокета. Поведение и детерминизм прежние.
+2. **С фичей — клиент только по флагу.** Зоны скомпилированы, но клиент не
+   запущен, пока не передан `--tracy` (или `MAXBRH_TRACY=1`): каждая зона стоит
+   одного атомарного чтения (`Client::running()` → `None`).
+3. **On-demand.** Даже запущенный клиент ничего не собирает, пока не подключится
+   Tracy.exe (`ondemand`): накладные расходы вне сессии профилирования
+   минимальны.
+4. **Ничего из состояния.** `snapshot_bytes`, `state_digest` и CRC пакета 45 не
+   знают о зонах: зоны — это `RAII`-обёртки вокруг вызовов, а не данные
+   симуляции. Гейты детерминизма (`phase5_ai_determinism`, `presentation_gate`,
+   golden 1:1) остаются зелёными без фичи и с фичей.
+5. **Проверка «до/после».** Один и тот же прогон с `--tracy` и без печатает
+   одинаковый `state_digest`/`replay_crc` (см. «Проверки» ниже).
+
+Отсюда правило для агентов: **профилировочные обёртки нельзя использовать для
+ветвлений, счётчиков поведения или изменения данных**. Зона — только граница
+времени.
+
+## Tracy: сборка и запуск
+
+### Сборка
+
+```sh
+# GUI-клиент с зонами (default features: sdl-from-source + sound)
+cargo build -p max_app --features profile-tracy
+
+# headless (CI/сервер/--demo) с зонами
+cargo build -p max_app --no-default-features --features profile-tracy
+
+# только проверка типов
+cargo check -p max_core -p max_app --features profile-tracy
+```
+
+`profile-tracy = ["dep:tracy-client"]` в `max_core`;
+`profile-tracy = ["max_core/profile-tracy"]` в `max_app` — одна фича
+инструментирует оба слоя и один клиент на процесс.
+
+Особенности сборки:
+
+- `tracy-client-sys` компилирует C++-клиент Tracy, поэтому нужен C++-компилятор:
+  MSVC (`cl.exe` из Visual Studio Build Tools — он же нужен и для линковки
+  Rust-сборки `*-pc-windows-msvc`) на Windows, `gcc`/`clang` на Linux. Это цена
+  **только** профилировочной сборки.
+- Включены фичи `enable`, `ondemand`, `broadcast`, `only-localhost`;
+  **не** включены `flush-on-exit` (он ждал бы сервер до бесконечности при
+  выходе), `crash-handler` (не перехватываем падения игры) и системный
+  трейсинг (ETW/context-switch — не нужен и тяжелее).
+- Тот же бинарник `max-brh.exe`; отдельного «профилировочного» имени нет.
+
+### Запуск
+
+```sh
+# Tracy.exe 0.15.0 запущен заранее — запись начнётся с подключения сервера
+max-brh.exe --tracy
+
+# то же через окружение (удобно для --demo/--new-game и примеров)
+MAXBRH_TRACY=1 max-brh.exe --demo max-original/SAVE1.CAM --turns 5
+
+# HD-кадр (CPU-тяжёлый путь ремастера) + GPU-сглаживание
+max-brh.exe --hd --aa fxaa --tracy
+```
+
+- `--tracy` принимается **любой** сборкой: без фичи печатается
+  `TRACY: сборка без feature profile-tracy — профилирование недоступно` и
+  прогон продолжается (это не ошибка запуска).
+- `MAXBRH_TRACY` понимает `1`/`true`/`yes`/`on` (регистр не важен), как
+  `MAX_TICK_PROFILE` у `max_app::profile`.
+- Флаг работает во всех режимах (`--ui`, `--demo`, `--new-game`, `--connect`,
+  `--host`): клиент стартует в `main` до первого кадра. Фрейм-маркеры ставят
+  GUI-цикл (`run_ui`) и циклы сессии (`UiSessionSink`/`WindowSink` для
+  `--connect --sdl`); в полностью headless-режимах (`--demo`, `--new-game`,
+  `--host` без окна) кадров нет, Tracy покажет только зоны.
+
+### Tracy.exe: подключение
+
+1. Скачать Tracy 0.15.0 (протокол 83) и запустить `Tracy.exe` **до** игры, если
+   нужна запись с первого кадра: `ondemand` начинает собирать данные с момента
+   подключения сервера, более ранние кадры не сохраняются.
+2. В списке клиентов Tracy появится локальный процесс (`max-brh.exe`), нажать
+   **Connect**. Клиент анонсируется только на loopback (`only-localhost`), порт
+   **8086/TCP** (сервер подключается к клиенту).
+3. Если список пуст — **Connect to client** → `127.0.0.1` (порт `8086`).
+   Пустой список обычно означает: игра запущена без `--tracy`, сборка без фичи,
+   либо брандмауэр режет loopback-UDP анонс (ручное подключение работает).
+4. Трасса читается **онлайн**. `flush-on-exit` выключен: остаток буфера при
+   выходе процесса может не дойти до сервера, поэтому запись нужно вести до
+   завершения игры.
+
+### Как читать фрейм-граф
+
+- **Frame graph** («Frames») — по одному кадру на `tracy_frame!()`. Маркер
+  ставится в конце нарисованной итерации главного цикла (после `present`), то есть
+  кадр включает и `pacer.wait()` (сон до 60 Гц). Поэтому «время кадра» в графе
+  ≈ 16.7 мс на 60 Гц — это **стенные** часы, а не стоимость работы. Стоимость
+  смотреть по зонам внутри кадра, а не по высоте кадра; всплески кадра = кадр, не
+  уложившийся в бюджет.
+- **Timeline** — вложенность зон. Один кадр GUI-пути:
+  `App::tick` → (`GameUniverse::tick` → `GameState::tick` → `process_orders`,
+  `check_reactions`, зоны `TaskManager::*`) и рядом
+  `update_visual_units`, `render_frame_1_1`/`render_frame_hd`, `present`.
+- **Statistics** — агрегат по зонам (total/avg/count): удобно, чтобы найти
+  доминирующую зону за десятки кадров, не разглядывая таймлайн.
+- **Потоки.** Симуляция однопоточная (`max_core` запрещает потоки), рабочие
+  зоны — на `main`; служебный поток клиента Tracy данных игры не содержит.
+- **Сеть.** Зоны `barrier_45_crc`/`barrier_52_end_turn` видны только в сетевой
+  партии; в локальной их нет. Ожидание барьеров — это пустое время между
+  кадрами, а не «дорогая зона».
+
+### Зоны
+
+| Зона | Где | Что измеряет |
+|---|---|---|
+| `GameUniverse::tick` | `max_core::universe` | весь шаг фасада: правила, барьер-факты, события шага, transport plan |
+| `GameState::tick` | `max_core::game` | тик правил: path results, команды, orders, реакции/конец хода |
+| `process_orders` | `max_core::game` | обход пяти списков юнитов (`UnitsManager_ProcessOrders`) |
+| `check_reactions` | `max_core::game` | `Ai_CheckReactions` (реакции ИИ) |
+| `TaskManager::execute_reminders` | `max_core::ai::task_manager` | очередь `priority`/`normal`/`deferred` напоминаний |
+| `TaskManager::check_computer_reactions` | `max_core::ai::task_manager` | проверка реакций задач компьютера |
+| `TaskManager::find_task_for_unit` | `max_core::ai::task_manager` | подбор задачи юниту (`FindTaskForUnit`) |
+| `TaskManager::begin_turn` / `end_turn` | `max_core::ai::task_manager` | планирование начала/конца хода команды |
+| `barrier_45_crc` | `max_core::universe` | степпер `step_crc_barrier` (пакет 45) |
+| `barrier_52_end_turn` | `max_core::universe` | степпер `step_end_turn_barrier` (пакет 52) |
+| `App::tick` | `max_app` | тик приложения: фасад + звуки + автоселект |
+| `update_visual_units` | `max_app` | презентационное состояние кадра (позиции, анимации) |
+| `render_frame_1_1` | `max_app::render` | кадр 640×480 (pixel-perfect) |
+| `render_frame_hd` | `max_app::render` | кадр 640·S×480·S (ремастер) |
+| `present` | `max_app` (bin) | выбор кадра (`hd_buffer`/1:1) + `SdlWindow::present`: Canvas-upload или GPU-FXAA + blit |
+
+Пример для CLI-утилит и примеров: `hd_frame_bench` с `MAXBRH_TRACY=1` даёт
+кадры и зону `render_frame_hd` на каждый измеряемый кадр.
+
+## RenderDoc: покадровый разбор презентации
+
+RenderDoc нужен там, где Tracy показывает только стенное время `present`:
+форматы, draw call'ы, пассы, letterbox и реальную GPU-работу.
+
+### Два пути вывода (`max_render::sdl_window`)
+
+| Режим | Бэкенд | Что в кадре |
+|---|---|---|
+| `--aa off` (и всегда при `S=1`) | SDL3 **Canvas** (`SDL_Renderer`) | upload кадра в streaming-текстуру + `copy` в окно с nearest; API выбирает SDL (на Windows обычно D3D11) |
+| `--aa fxaa` / `smaa` (только `S>1`) | SDL3 **GPU API**, устройство создано под SPIR-V → **Vulkan** | copy pass (upload), render pass FXAA (fullscreen triangle), blit в swapchain `content_rect` с очисткой полей, submit |
+
+`aa` — параметр слоя вывода, не рендера: кадр `640·S × 480·S` один и тот же,
+различается только последний проход. При `S=1` режим принудительно `off`
+(`settings::resolve`), поэтому 1:1-путь в GPU не заходит. Если устройства/шейдера
+нет, печатается `SDL: GPU-сглаживание недоступно (…) — сглаживание переключено
+на off` и кадр идёт через Canvas.
+
+### Как снять кадр
+
+1. Собрать GUI (`cargo build -p max_app`, release для честного кадра).
+2. В RenderDoc: **Launch Application** → Executable `max-brh.exe`, Working
+   Directory — корень репозитория/`max-brh` (чтобы нашлись `max-original` и
+   `settings.jsonc`), Command line:
+   `--ui --hd --aa fxaa` (Vulkan-путь) или `--ui --aa off` (Canvas-путь).
+   Запускать **из RenderDoc**: SDL грузит `vulkan-1.dll`/`d3d11.dll` динамически,
+   инъекция работает при старте процесса, attach к уже запущенному окну для
+   Vulkan ненадёжен.
+3. Дать игре дойти до кадра партии, нажать **F12** (или *Capture Frame(s)
+   Immediately*). Для конкретного кадра — *Capture Frame N* / задержка захвата.
+4. Открыть захват: **Event Browser** → найти `vkQueuePresentKHR` (Vulkan) или
+   present Canvas-бэкенда, раскрыть command buffer.
+
+### Что смотреть (Vulkan / SDL_gpu)
+
+- **Пассы.** В одном command buffer `GpuPresenter::present`: copy pass
+  (upload `RgbaBuffer` → source texture `R8G8B8A8_UNORM`), render pass с
+  `fxaa.frag` (один fullscreen-triangle draw), blit в swapchain по `content_rect`
+  (`B8g8r8a8Unorm`) с очисткой полей (letterbox). Пасса FXAA **не должно быть**
+  при `aa=off`.
+- **Текстуры.** Source/aa-текстура — кадр `640·S × 480·S`; swapchain-образ —
+  тот же кадр в `content_rect` и чёрные поля по краям. Смотреть Texture Viewer:
+  цвет, отсутствие вертикального флипа, целочисленный nearest-апскейл.
+- **Пайплайн.** SPIR-V шейдеры (`fxaa.vert/frag`), раскладка ресурсов SDL3 GPU
+  для SPIR-V (`set 2` — сэмплеры, `set 3` — uniform-блок), 16-байтный
+  uniform (`FXAA_LUMA_THRESHOLD = 1/32`). Тексельный шаг шейдер берёт из
+  `textureSize()`, а не из uniform.
+- **Ориентация.** Viewport SDL3 GPU флипнут (`y=+1` — верх, `gpu-aa-design.md`);
+  если Texture Viewer показывает кадр вверх ногами — это состояние viewport, а не
+  баг кадра.
+- **Чего в захвате нет.** HD-слои (тайлы/спрайты/шрифты) декодируются на CPU в
+  `max_assets`/`max_app::hd`; в VRAM лежат только кадровые текстуры и swapchain.
+  Искать «загрузку HD-ассетов» в GPU-захвате бессмысленно — это CPU-путь.
+
+### Что смотреть (Canvas)
+
+- Бэкенд SDL_Renderer: один upload кадра и `copy` в окно, без FXAA-пасса;
+  кадр побайтово равен выходу `App::render_frame` (или `hd_buffer` в HD).
+- Полезно как эталон: `aa=off` в HD и `S=1` — исторический путь; любые
+  отличия от него в GPU-пути при `aa=off` — регрессия (гейт
+  `the_hd_frame_is_the_current_hd_frame`).
+
+## Связь с `hd_frame_bench.rs`
+
+`hd_frame_bench` (`crates/max_app/examples/hd_frame_bench.rs`) — headless-замер
+**CPU-кадра** ремастера: `App::render_frame_hd` в цикле, median/mean/fps/бюджет
+60 Гц и VRAM-квота `HdStats` (`HD-BENCH …`). Он **не** вызывает `present`, не
+создаёт окно и не зависит от `aa` — поэтому GPU-проход и блит в нём не видны
+(это зафиксировано в `remaster-hd.md` §R7 и `gpu-aa-design.md`).
+
+| Инструмент | Отвечает на вопрос |
+|---|---|
+| `hd_frame_bench` | сколько стоит CPU-кадр `S` (медиана/среднее/fps/бюджет) и влезает ли VRAM в квоту |
+| Tracy | из чего состоит кадр: доли `render_frame_hd`/`render_frame_1_1`, `update_visual_units`, `App::tick`, `GameState::tick` |
+| RenderDoc | что делает GPU в `present`: пассы, форматы, draw call'ы, letterbox |
+
+Команды (один и тот же кадр, три ответа):
+
+```sh
+# число: CPU-кадр S=2, без окна
+cargo run -p max_app --no-default-features --release --example hd_frame_bench -- \
+    --scale 2 --frames 30
+
+# атрибуция: те же кадры как зоны `render_frame_hd` + фрейм-маркеры
+MAXBRH_TRACY=1 cargo run -p max_app --no-default-features --release \
+    --features profile-tracy --example hd_frame_bench -- --scale 2 --frames 30
+
+# GPU: живой клиент, `aa=fxaa`, кадр из RenderDoc
+cargo run -p max_app --release -- --ui --hd --aa fxaa --tracy
+```
+
+Порядок разбора типичной проблемы: сначала `hd_frame_bench` (укладывается ли
+CPU-кадр в бюджет), затем Tracy (какая зона съедает время), затем RenderDoc
+(если виноват GPU-проход `present`, а не CPU-кадр). Debug-сборка бенча на
+порядок медленнее — числа R0 (`~21 мс` при `S=2`, `~83 мс` при `S=4` в CPU-пути)
+получены release-сборкой.
+
+## Проверки
+
+```sh
+# обычная сборка: без фичи, поведение прежнее
+cargo check --workspace
+
+# профилировочная сборка
+cargo check -p max_core -p max_app --features profile-tracy
+
+# детерминизм/golden без фичи (обязательный гейт)
+cargo nextest run -p max_core -p max_app --no-default-features
+
+# smoke: клиент стартует без сервера и не падает; digest тот же, что без --tracy
+# (обе команды — на профилировочной сборке)
+max-brh.exe --demo max-original/SAVE1.CAM --turns 2 --tracy
+max-brh.exe --demo max-original/SAVE1.CAM --turns 2
+```
+
+Гейты обёрток: unit — `max-brh/crates/max_core/src/tracy_tests.rs` (без фичи
+`is_compiled() == false`, зона не меняет обёрнутый код, включая ранний `return`,
+клиент не запущен до `start()`); интеграционный —
+`max-brh/crates/max_core/tests/profile_tracy.rs` (тот же сценарий до и после
+`start()` даёт одинаковые `state_digest` и `snapshot_bytes`).
+
+## Ссылки
+
+- `max-brh/crates/max_core/src/tracy.rs` — обёртки и макросы; `Cargo.toml` —
+  optional-зависимость и фича.
+- `max-brh/crates/max_app/src/main.rs` — `--tracy`/`MAXBRH_TRACY`, зона
+  `present`, фрейм-маркер главного цикла.
+- `max-brh/crates/max_app/src/render.rs`, `max-brh/crates/max_app/src/lib.rs` —
+  зоны кадра и кадра приложения.
+- `max-brh/crates/max_render/src/{sdl_window,gpu_present}.rs` — Canvas/GPU-пути
+  презентации; `shaders/fxaa.*`.
+- `development/remaster-hd.md` §R7, `development/gpu-aa-design.md` —
+  HD-пайплайн и GPU-AA; `development/r0-measurements.md` — числа R0.
+- `crates/max_app/examples/hd_frame_bench.rs` — CPU-бенч.

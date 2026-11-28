@@ -119,6 +119,7 @@ use crate::production::ProductionEvent;
 use crate::research::ResearchEvent;
 use crate::save_write::SaveMeta;
 use crate::team::{Cargo, Complex, TeamId, TeamInfo, TeamKind, TeamUnits};
+use crate::tracy_zone;
 use crate::unit::{UnitId, UnitInfo, UnitListKind, UnitPresentation};
 use crate::victory::{self, CargoType, MissionCategory, NetProduction, WinLossStatus};
 
@@ -1323,6 +1324,8 @@ impl<D: Dispatcher> GameUniverse<D> {
     /// are in `max_app::net` (the barrier FSM). Stepping them in a local match would
     /// change `snapshot_bytes` (ADR §2, guardrail 7).
     pub fn tick(&mut self) {
+        tracy_zone!("GameUniverse::tick");
+
         // Phases 1-3 of the owner table: the unchanged simulation tick.
         self.state.tick();
 
@@ -2010,6 +2013,8 @@ impl<D: Dispatcher> GameUniverse<D> {
     ///
     /// See [`Self::step_begin_turn_barrier`] (A1). Returns the new counter.
     pub fn step_end_turn_barrier(&mut self, team: TeamId) -> u8 {
+        tracy_zone!("barrier_52_end_turn");
+
         self.state.step_end_turn_barrier(team)
     }
 
@@ -2017,6 +2022,8 @@ impl<D: Dispatcher> GameUniverse<D> {
     ///
     /// See [`Self::step_begin_turn_barrier`] (A1). Returns the new index.
     pub fn step_crc_barrier(&mut self, team: TeamId) -> u8 {
+        tracy_zone!("barrier_45_crc");
+
         self.state.step_crc_barrier(team)
     }
 

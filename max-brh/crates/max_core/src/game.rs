@@ -78,6 +78,7 @@ use crate::map::Map;
 use crate::pathfinding::PathRequest;
 use crate::rng::Randomizer;
 use crate::team::{Complex, TeamId, TeamInfo, TeamKind, TeamUnits, SCORE_GRAPH_LEN};
+use crate::tracy_zone;
 use crate::unit::{UnitId, UnitInfo, UnitListKind, UnitPath, UnitPresentation};
 use crate::unit_order;
 use crate::unit_values::{
@@ -2380,6 +2381,8 @@ impl GameState {
     /// `UnitsManager_ProcessOrders` (`units_manager.cpp:1860`) — one pass over
     /// the five lists in fixed order.
     pub(crate) fn process_orders(&mut self) {
+        tracy_zone!("process_orders");
+
         self.bob_effect_quota = 5;
 
         // `Ai_ClearTasksPendingFlags` (`ai.cpp:273`).
@@ -3667,6 +3670,8 @@ impl GameState {
     ///    via the `update_flag` alternation, `DispatchJobs`, `Ai_CheckReactions`,
     ///    `Ai_CheckEndTurn`.
     pub(crate) fn tick(&mut self) {
+        tracy_zone!("GameState::tick");
+
         // Combat sounds accumulate until the client reads them (`App::collect_combat_sounds`
         // right after the tick). Headless runs do not take them, so the queue
         // is trimmed: events are a UI report, not game state.
@@ -3735,6 +3740,8 @@ impl GameState {
     /// `Ai_CheckReactions` (`ai.cpp:407`) — AI reactions to spotted targets,
     /// processing the reminder queue via the `Ai_AiReactionState` alternation.
     fn check_reactions(&mut self) {
+        tracy_zone!("check_reactions");
+
         crate::ai::ai_check_reactions(self);
     }
 
