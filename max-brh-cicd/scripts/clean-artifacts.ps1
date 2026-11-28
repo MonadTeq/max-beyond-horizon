@@ -30,7 +30,7 @@ $workspaces = @(
     'max-brh-qa-tools\remaster-encode\Cargo.toml'
 )
 
-$tempDirs = @('.tmp', 'build', 'max-brh\qa-out')
+$tempDirs = @('.tmp', 'max-brh\qa-out')
 if ($IncludeDist) { $tempDirs += 'max-brh-installer\dist' }
 
 function Get-SizeMiB([string]$path) {
@@ -66,6 +66,14 @@ foreach ($dir in $tempDirs) {
         Remove-Item $dir -Recurse -Force
         Write-Host "removed $dir"
     }
+}
+
+# build/ keeps its tracked scripts (release-ui.bat); only its artifacts go.
+if (Test-Path 'build') {
+    Get-ChildItem 'build' -File | Where-Object { $_.Extension -ne '.bat' } |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+    Get-ChildItem 'build' -Directory | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    Write-Host 'removed build artifacts (scripts kept)'
 }
 
 Write-Host 'Done. Rebuild with build\release-ui.bat (Windows) or the Linux recipes.'
