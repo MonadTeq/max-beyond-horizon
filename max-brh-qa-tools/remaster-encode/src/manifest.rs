@@ -86,6 +86,8 @@ pub struct Encoder {
     pub quality_level: u32,
     /// UASTC LDR 4x4 pack flags.
     pub uastc_flags: u32,
+    /// Zstandard level of the lossless RGBA8 transport (`rgba` variant).
+    pub zstd_level: u32,
     /// Codec `assets[].path` points at.
     pub primary_codec: String,
 }
@@ -111,6 +113,7 @@ impl Encoder {
             thread_count: crate::encode::THREAD_COUNT,
             quality_level: crate::encode::QUALITY_LEVEL,
             uastc_flags: crate::encode::UASTC_FLAGS,
+            zstd_level: crate::encode::ZSTD_LEVEL,
             primary_codec: primary_slug.to_string(),
         }
     }

@@ -138,7 +138,7 @@ fn encode_command(arguments: &[String]) -> Result<()> {
     println!(
         "total: {} tags, {} `.ktx2` files, {:.1} KiB",
         summary.assets.len(),
-        summary.assets.len() * Codec::ALL.len(),
+        summary.files,
         summary.total_bytes as f64 / 1024.0
     );
 

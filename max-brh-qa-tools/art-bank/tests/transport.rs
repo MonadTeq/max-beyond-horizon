@@ -159,6 +159,22 @@ fn uastc_drifts_the_palette_index_by_a_bounded_amount() {
 }
 
 #[test]
+fn rgba_zstd_keeps_the_index_map_bit_exact() {
+    // Variant b: the ×2 index maps bypass UASTC. The zstd/RGBA transport must
+    // return the source bytes exactly — that is the gate the UASTC ×2 payload
+    // failed (7.2 % of texels drifted in the Phase 0 measurement).
+    let source = index_map(64, 64);
+    let root = Root::new("unit_sprite_TEST_000_x2", 64, 64, &source, Codec::Rgba);
+    let (width, height, decoded) = root.resolve("unit_sprite_TEST_000_x2");
+
+    assert_eq!((width, height), (64, 64));
+    assert_eq!(
+        decoded, source,
+        "RGBA8 + zstd is lossless, R and A included"
+    );
+}
+
+#[test]
 fn uastc_keeps_a_shadow_mask_exact() {
     let (width, height) = (64u32, 64u32);
     let mut source = vec![0u8; (width * height * 4) as usize];

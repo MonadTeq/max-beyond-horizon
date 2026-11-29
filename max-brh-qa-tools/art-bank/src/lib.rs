@@ -1,29 +1,32 @@
-//! Phase 0 of the HD art production plan
+//! Phase 0/1 of the HD art production plan
 //! (`max-brh-docs/development/hd-art-production.md`): the art-bank tool.
 //!
-//! The tool owns the **identity bank** — one lossless source per remaster tag,
-//! authored as the exact `×S` nearest upscale of the original game data — and the
-//! three steps around it:
+//! The tool owns the **bank** — one lossless source per remaster tag — and the
+//! steps around it:
 //!
 //! ```text
-//! extract   MAX.RES / .WRL / GNW fonts ──nearest ×S──▶ max-brh-assets/hd/sources_x<S>/*.png
-//! encode    the bank ──remaster-encode (ktx-rs)──▶      target/remaster/*.ktx2 + manifest
-//! check     the bank + the .ktx2 ──decode──▶            gates Г1/Г2 + HdStats accounting
+//! extract   MAX.RES / .WRL / GNW fonts ──xBRZ+quantize / nearest ×S──▶ sources_x<S>/*.png
+//! preview   unit frames ──identity palette──▶                         target/ai-preview
+//! quantize  AI picture ──source index set + nearest coverage──▶       target/art-bank-quantized
+//! freeze    the PNGs on disk ──SHA-256──▶                             meta/sources.sha256
+//! encode    the bank ──remaster-encode (ktx-rs)──▶                    target/remaster/*.ktx2 + manifest
+//! check     the bank + the .ktx2 ──decode──▶                          gates Г0–Г2 + HdStats accounting
 //! ```
 //!
-//! Why an identity bank at all: Phase 0 costs no art time, yet it exercises the
-//! **final** transport, encoder and VRAM accounting on a complete, realistic bank
-//! (every map tile, all 92 unit sprites, chrome, fonts, UI). A human artist then
-//! replaces file after file (Phases 1–5) — the pipeline, the manifest and the gates
-//! never change, and the frozen `meta/sources.sha256` records exactly what is in
-//! the bank.
+//! Phase 1 replaces the nearest placeholders of the unit body frames with xBRZ:
+//! the frame is expanded through the palette into a preview, xBRZ upscales it, and
+//! the result is quantized back to the source frame's own index set
+//! ([`scale`]). Pictures, shadows and fonts remain the exact nearest upscale. A
+//! human artist — or the owner's AI experiment — replaces file after file; the
+//! pipeline, the manifest and the gates never change, and the frozen
+//! `meta/sources.sha256` records exactly what is in the bank.
 //!
 //! Class → transport, as the R3–R6 contract of `remaster-hd.md` defines it:
 //!
-//! | class | payload | primary codec |
+//! | class | payload | transport |
 //! |---|---|---|
 //! | `terrain_tile_*` | RGBA, map palette baked | ETC1S |
-//! | `unit_sprite_*` | index map: `R` = palette index, `A` = coverage | UASTC |
+//! | `unit_sprite_*` (×2/×4) | index map: `R` = palette index, `A` = coverage | RGBA8 + zstd (lossless) |
 //! | `unit_shadow_*` | mask: `R` = darkening level, `A` = 255 | UASTC |
 //! | `chrome_*` | RGBA, window palette baked, `A = 0` cut-outs | ETC1S |
 //! | `ui_*` | RGBA box prototypes from `max_render::ui` | ETC1S |
@@ -43,6 +46,8 @@ pub mod encode;
 pub mod extract;
 pub mod fonts;
 pub mod png;
+pub mod quantize;
+pub mod scale;
 pub mod sprites;
 pub mod tiles;
 

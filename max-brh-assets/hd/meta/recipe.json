@@ -1,9 +1,11 @@
 {
-  "version": 1,
-  "phase": 0,
+  "version": 2,
+  "phase": 1,
   "generator": "art-bank 0.1.28-alpha",
-  "method": "nearest",
-  "note": "identity baseline: every source is the exact xS nearest upscale of the original game data (no AI model), so the bank costs no art time and exercises the final transport, encode and VRAM paths",
+  "method": "xbrz+quantize (unit sprites), nearest (pictures, shadows, fonts)",
+  "note": "Phase 1: every unit body frame is the xBRZ xS upscale of the palette preview, quantized back to the source frame's own index set (a colour tie goes to the lower index; deterministic) with coverage = exact nearest of the original silhouette. Pictures, shadows and fonts remain the exact xS nearest upscale (no AI, no model).",
+  "sprite_scaler": "xbrz-rs 0.1 (xBRZ 1.8)",
+  "quantizer": "nearest over the source frame's index set, tie-break: lower index",
   "model": null,
   "weights_sha256": null,
   "acceptance": null,
@@ -22,7 +24,7 @@
       "class": "unit_sprite",
       "scale": 2,
       "tags": 1530,
-      "bytes": 4353928
+      "bytes": 7185869
     },
     {
       "class": "unit_shadow",
@@ -58,7 +60,7 @@
       "class": "unit_sprite",
       "scale": 4,
       "tags": 1530,
-      "bytes": 5963257
+      "bytes": 16963500
     },
     {
       "class": "unit_shadow",
@@ -86,7 +88,7 @@
     }
   ],
   "encode": {
-    "index_domain_primary": "uastc",
+    "index_domain_primary": "rgba8+zstd (unit sprites x2/x4); uastc (shadows, fonts)",
     "picture_primary": "etc1s"
   }
 }

@@ -12,9 +12,9 @@
 //! `HdSpriteBank::load` looks up `unit_shadow_TANK_x2`, so it would silently stay
 //! on the fallback.
 //!
-//! It also pins the owner decision of 2026-11-29: at ×2 no index sprite is
-//! supplied (the per-asset fallback draws the original ×1 frame), while every ×2
-//! shadow and every ×4 sprite/shadow resolves. A change of that policy fails here.
+//! It also pins the Phase 1 transport: at ×2 every index sprite resolves through
+//! the **lossless** RGBA8 + zstd path (not through a UASTC fallback), and at ×4
+//! through UASTC. A change of that policy fails here.
 
 use std::path::PathBuf;
 
@@ -100,16 +100,12 @@ fn the_full_bank_resolves_through_the_client_loaders() {
             let bank =
                 HdSpriteBank::load(&cache, unit.sprite, sheet.clone(), shadow.clone(), scale);
 
-            let expected_frames = if scale == RenderScale::Hd2 {
-                0
-            } else {
-                sheet.len()
-            };
+            let expected_frames = sheet.len();
 
             assert_eq!(
                 bank.hd_frame_count(),
                 expected_frames,
-                "{}: x{} body frames (the x2 index sprites are an allowlisted gap)",
+                "{}: x{} body frames (all supplied since Phase 1)",
                 unit.sprite,
                 scale.scale()
             );
@@ -129,7 +125,7 @@ fn the_full_bank_resolves_through_the_client_loaders() {
         }
 
         if scale == RenderScale::Hd2 {
-            assert_eq!(frames, 0, "x2 does not supply an index sprite");
+            assert_eq!(frames, 1530, "x2 supplies every unit frame (lossless zstd)");
             assert_eq!(shadows, 1357, "x2 supplies every shadow frame");
         } else {
             assert_eq!(frames, 1530, "x4 supplies the 1530 unit frames");
@@ -137,8 +133,8 @@ fn the_full_bank_resolves_through_the_client_loaders() {
         }
     }
 
-    // The gap is the manifest's, not just the loader's behaviour.
-    assert!(cache.resolve("unit_sprite_TANK_000_x2").is_none());
+    // The transport is the manifest's, not just the loader's behaviour.
+    assert!(cache.resolve("unit_sprite_TANK_000_x2").is_some());
     assert!(cache.resolve("unit_shadow_TANK_000_x2").is_some());
     assert!(cache.resolve("unit_sprite_TANK_000_x4").is_some());
 }

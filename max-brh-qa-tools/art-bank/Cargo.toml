@@ -21,6 +21,12 @@ max_render = { path = "../../max-brh/crates/max_render" }
 # `.ktx2` work: the bank tool only decides what to feed it and which codec is primary.
 remaster-encode = { path = "../remaster-encode" }
 
+# The xBRZ edge-directed upscaler (Rust port of xBRZ 1.8) for the index-domain
+# sprites. Note the licence: xBRZ and this port are GPL-3.0-only; the bank is a
+# build-time QA tool, not part of the shipped client, but the dependency is
+# recorded here deliberately (`hd-art-production.md`, Phase 1).
+xbrz-rs = "0.1"
+
 # Lossless PNG input/output only (no JPEG/WebP/GIF codecs in the build).
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive"] }

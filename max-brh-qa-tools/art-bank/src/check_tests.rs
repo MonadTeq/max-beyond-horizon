@@ -83,15 +83,28 @@ impl Fixture {
         Self::finish(root, tag, scale)
     }
 
-    /// An allowlisted gap: the PNG exists and is frozen, the manifest is empty.
-    fn gap(label: &str, tag: &str, source: &[u8]) -> Self {
+    /// A supplied asset on the lossless RGBA8 + zstd transport.
+    fn lossless(label: &str, tag: &str, source: &[u8], encoded: &[u8]) -> Self {
         let (root, tag, scale) = Self::with_source(label, tag, source);
-        let manifest = max_assets::remaster::RemasterManifest {
-            version: 1,
-            assets: BTreeMap::new(),
-        };
+        let remaster = root.join("target/remaster");
+        let ktx2 = encode_rgba(encoded, 8, 8, Codec::Rgba).unwrap();
+        std::fs::write(remaster.join(format!("{tag}.rgba.ktx2")), &ktx2).unwrap();
+
+        let mut assets = BTreeMap::new();
+        assets.insert(
+            tag.clone(),
+            max_assets::remaster::RemasterEntry {
+                path: format!("{tag}.rgba.ktx2"),
+                scale,
+                palette: None,
+                recolor: None,
+                shadow: None,
+                hash: None,
+            },
+        );
+        let manifest = max_assets::remaster::RemasterManifest { version: 1, assets };
         std::fs::write(
-            root.join("target/remaster/remaster-manifest.json"),
+            remaster.join("remaster-manifest.json"),
             serde_json::to_string(&manifest).unwrap(),
         )
         .unwrap();
@@ -165,9 +178,9 @@ fn an_identity_index_map_passes_both_gates_and_counts_as_two_bytes_per_texel() {
 }
 
 #[test]
-fn an_allowlisted_gap_is_expected_to_be_absent_from_the_manifest() {
+fn an_x2_index_map_on_the_zstd_transport_is_bit_exact() {
     let pixels = index_map(7, None);
-    let fixture = Fixture::gap("gap", "unit_sprite_TANK_000_x2", &pixels);
+    let fixture = Fixture::lossless("lossless", "unit_sprite_TANK_000_x2", &pixels, &pixels);
     let mut sink = fixture.sink(false);
 
     sink.check(&fixture.asset(pixels.clone())).unwrap();
@@ -176,26 +189,38 @@ fn an_allowlisted_gap_is_expected_to_be_absent_from_the_manifest() {
 
     let entry = sink.classes[&AssetClass::UnitSprite];
     assert_eq!(entry.tags, 1);
-    assert_eq!(entry.gaps, 1);
-    assert_eq!(entry.missing, 0, "a gap is not a missing asset");
-    assert_eq!(entry.decoded_bytes, 0, "a gap keeps no HD payload");
-    assert_eq!(sink.hd_sprites, 0);
-    assert_eq!(sink.gaps["unit_sprite_*_x2"], 1);
+    assert_eq!(entry.gaps, 0);
+    assert_eq!(entry.missing, 0);
+    assert_eq!(entry.identity_mismatch, 0);
+    assert_eq!(entry.lossless_mismatch, 0);
+    assert_eq!(entry.coverage_mismatch, 0);
+    assert_eq!(entry.index_escapes, 0);
+    assert_eq!(entry.exact_fraction(), 1.0);
+    assert_eq!(entry.decoded_bytes, 8 * 8 * 2, "two bytes per index texel");
+    assert_eq!(sink.hd_sprites, 1, "x2 sprites are supplied now");
 }
 
 #[test]
-fn an_encoded_allowlisted_gap_trips_the_policy() {
-    let pixels = index_map(7, None);
-    let fixture = Fixture::new("gap-encoded", "unit_sprite_TANK_000_x2", &pixels, &pixels);
+fn a_changed_texel_on_the_zstd_transport_trips_the_lossless_gate() {
+    let source = index_map(7, None);
+    let mut encoded = source.clone();
+    encoded[0] = 8; // one palette index changed: zstd must not do that
+    let fixture = Fixture::lossless(
+        "lossless-drift",
+        "unit_sprite_TANK_000_x2",
+        &source,
+        &encoded,
+    );
     let mut sink = fixture.sink(false);
 
-    sink.check(&fixture.asset(pixels.clone())).unwrap();
+    sink.check(&fixture.asset(source)).unwrap();
 
-    assert_eq!(sink.classes[&AssetClass::UnitSprite].gaps, 1);
+    let entry = sink.classes[&AssetClass::UnitSprite];
+    assert!(entry.lossless_mismatch > 0, "the payload is not bit-exact");
     assert!(sink
         .failures
         .iter()
-        .any(|failure| failure.contains("allowlisted gap is encoded")));
+        .any(|failure| failure.contains("lossless transport changed")));
 }
 
 #[test]
@@ -213,7 +238,7 @@ fn a_tampered_png_trips_gate_a() {
     assert!(sink
         .failures
         .iter()
-        .any(|failure| failure.contains("identity upscale")));
+        .any(|failure| failure.contains("re-derived")));
 }
 
 #[test]

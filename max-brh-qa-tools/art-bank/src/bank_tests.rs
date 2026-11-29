@@ -93,26 +93,24 @@ fn an_asset_derives_its_class_and_scale_and_validates_the_buffer() {
 }
 
 #[test]
-fn the_x2_index_sprites_are_the_only_allowlisted_gap() {
-    assert_eq!(GAP_POLICIES[0].pattern, "unit_sprite_*_x2");
-    assert_eq!(
-        gap_policy_of_pattern("unit_sprite_*_x2"),
-        Some(GAP_POLICIES[0])
-    );
+fn the_bank_has_no_allowlisted_gaps_any_more() {
+    // Phase 1: the ×2 index sprites are supplied through the lossless RGBA8 +
+    // zstd transport, so no tag is a gap.
+    assert!(GAP_POLICIES.is_empty());
+    assert_eq!(gap_policy_of_pattern("unit_sprite_*_x2"), None);
     assert_eq!(gap_policy_of_pattern("unit_shadow_*_x2"), None);
-    assert_eq!(gap_policy_of_pattern("unit_sprite_*_x4"), None);
+    assert_eq!(gap_of_tag("unit_sprite_TANK_000_x2"), None);
+    assert_eq!(gap_of_tag("unit_shadow_TANK_000_x2"), None);
+    assert_eq!(gap_of_tag("unit_sprite_TANK_000_x4"), None);
+    assert_eq!(gap_of_tag("terrain_tile_GREEN_1_000_x2"), None);
+    assert_eq!(gap_of_tag("tank_frame"), None);
 
-    assert!(
-        gap_of_tag("unit_sprite_TANK_000_x2").is_some(),
-        "the x2 index sprite is not supplied"
-    );
-    assert!(
-        gap_of_tag("unit_shadow_TANK_000_x2").is_none(),
-        "the x2 shadow mask is supplied (binary, exact in UASTC)"
-    );
-    assert!(gap_of_tag("unit_sprite_TANK_000_x4").is_none());
-    assert!(gap_of_tag("terrain_tile_GREEN_1_000_x2").is_none());
-    assert!(gap_of_tag("tank_frame").is_none());
+    // Every unit body frame is on the lossless transport (xBRZ broke the ×4
+    // block-constant property UASTC relied on).
+    assert!(transport_is_lossless("unit_sprite_TANK_000_x2"));
+    assert!(transport_is_lossless("unit_sprite_TANK_000_x4"));
+    assert!(!transport_is_lossless("unit_shadow_TANK_000_x2"));
+    assert!(!transport_is_lossless("terrain_tile_GREEN_1_000_x2"));
 }
 
 #[test]

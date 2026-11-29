@@ -6,24 +6,25 @@
 //! `remaster-encode` over it. Staging is cheap and keeps the encoder unchanged in
 //! its input contract: one flat directory, file name = manifest tag.
 //!
-//! The **primary codec is chosen per class** (`hd-art-production.md`):
+//! The **transport is chosen per class** (`hd-art-production.md`):
 //!
-//! | class | codec | why |
+//! | class | transport | why |
 //! |---|---|---|
-//! | `unit_sprite_*`, `unit_shadow_*`, `font_*` | UASTC | the payload is an index map / a mask: a lossy codebook would shift indices and, with them, colours |
+//! | `unit_sprite_*` (both scales) | RGBA8 + zstd (one file) | a 4×4 UASTC block covers four texels of the xBRZ index map and drifts the index; the lossless container is exact |
+//! | `unit_shadow_*`, `font_*` | UASTC | the payload is a binary mask / coverage: the quantized endpoints preserve it exactly |
 //! | `terrain_tile_*`, `chrome_*`, `ui_*` | ETC1S | ordinary pictures; several times smaller, the difference is invisible at `×2`/`×4` |
 //!
-//! Both variants are produced for every tag (the R2 contract), only
-//! `assets[].path` differs — so a later switch of the policy does not need a
-//! re-encode, and the manifest records `primary_codec: "mixed"`.
+//! Basis tags get both codecs (the R2 contract), only `assets[].path` differs;
+//! the zstd tag gets exactly one file. The manifest records
+//! `primary_codec: "mixed"` when more than one transport is used.
 
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use remaster_encode::encode::{self, Codec};
+use remaster_encode::encode::{self, Codec, TagPlan};
 use remaster_encode::manifest::{Gap, GapSpec};
 
-use crate::bank::{gap_of_tag, ArtBank, AssetClass};
+use crate::bank::{gap_of_tag, transport_is_lossless, ArtBank, AssetClass};
 
 /// Outcome of an encode run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,7 +35,7 @@ pub struct EncodeSummary {
     pub manifest_sha256: String,
     /// Manifest tags (allowlisted gaps excluded).
     pub tags: usize,
-    /// `.ktx2` files written (two codecs per tag).
+    /// `.ktx2` files written (two Basis files per tag, one for a zstd tag).
     pub files: usize,
     /// Bytes of all `.ktx2` files.
     pub bytes: u64,
@@ -51,7 +52,7 @@ impl EncodeSummary {
     }
 }
 
-/// The primary codec of a bank tag.
+/// The primary codec of a bank tag (Basis tags).
 ///
 /// A tag of an unknown class falls back to ETC1S: the bank never contains one, and
 /// a foreign tag must not silently become a lossless (large) asset.
@@ -61,14 +62,29 @@ pub fn primary_for(tag: &str) -> Codec {
         .unwrap_or(Codec::Etc1s)
 }
 
+/// The transport planned for a bank tag.
+///
+/// Every unit body frame takes the lossless RGBA8 + zstd path (variant b of the
+/// art plan); every other tag keeps the Basis plan, with the class primary.
+pub fn plan_for(tag: &str) -> TagPlan {
+    if transport_is_lossless(tag) {
+        TagPlan::RgbaZstd
+    } else {
+        TagPlan::Basis {
+            primary: primary_for(tag),
+        }
+    }
+}
+
 /// Human-readable policy, printed by the CLI and recorded in the report.
-pub const POLICY: &str =
-    "unit_sprite_*/unit_shadow_*/font_* -> uastc; terrain_tile_*/chrome_*/ui_* -> etc1s";
+pub const POLICY: &str = "unit_sprite_* (x2/x4) -> rgba8+zstd (lossless); \
+     unit_shadow_*/font_* -> uastc; terrain_tile_*/chrome_*/ui_* -> etc1s";
 
 /// Gap policy of the encoder: `Some` for a tag the bank deliberately omits.
 ///
-/// The ×2 index sprites are an allowlisted gap (owner decision 2026-11-29); every
-/// other tag is encoded.
+/// Phase 1 supplies every tag (the ×2 index sprites go through the lossless
+/// transport), so this returns `None` for every tag; the hook stays for a future
+/// owner decision.
 pub fn gap_for(tag: &str) -> Option<GapSpec> {
     gap_of_tag(tag).map(|gap| GapSpec {
         pattern: gap.pattern,
@@ -144,19 +160,19 @@ pub fn stage(bank: &ArtBank, scales: &[u32]) -> Result<usize> {
 /// `verify` re-encodes every file in-process and fails on a difference; the gate
 /// itself runs the whole CLI twice and compares the manifests.
 ///
-/// The ×2 index sprites are an allowlisted gap and are not encoded (see
-/// [`gap_for`]): the manifest records the wildcard, the tag count and the reason.
+/// The planned transport is [`plan_for`]: the ×2 index sprites are written as a
+/// lossless RGBA8 + zstd KTX2, the other tags as Basis variants.
 pub fn run(bank: &ArtBank, out: &Path, scales: &[u32], verify: bool) -> Result<EncodeSummary> {
     anyhow::ensure!(!scales.is_empty(), "no presentation scale selected");
 
     let staged = stage(bank, scales)?;
-    let summary = encode::run_planned(&bank.staging(), out, &primary_for, &gap_for, verify)?;
+    let summary = encode::run_with_plan(&bank.staging(), out, &plan_for, &gap_for, verify)?;
 
     Ok(EncodeSummary {
         manifest: summary.manifest,
         manifest_sha256: summary.manifest_sha256,
         tags: summary.assets.len(),
-        files: summary.assets.len() * Codec::ALL.len(),
+        files: summary.files,
         bytes: summary.total_bytes,
         staged,
         gaps: summary.gaps,

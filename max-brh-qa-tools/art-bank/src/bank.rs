@@ -18,11 +18,11 @@
 //! loader's own functions), never by string formatting in this tool, so the bank
 //! cannot drift from what the client resolves at run time.
 //!
-//! Phase 0 authors every class as the exact `×S` nearest upscale of the original
-//! data ("identity bank", zero art cost): the pictures are placeholders a human
-//! artist (Phases 1–5) replaces file by file, but the *transport* is already the
-//! final one, so the HD pipeline and its VRAM accounting can be exercised on a
-//! complete bank.
+//! Phase 0 authored every class as the exact `×S` nearest upscale of the original
+//! data. Phase 1 replaced the unit body frames with xBRZ + index-domain
+//! quantization ([`crate::scale`]); shadows, pictures and fonts remain the exact
+//! nearest upscale. The transport is final in both phases, so the HD pipeline and
+//! its VRAM accounting are exercised on a complete bank.
 
 use std::path::{Path, PathBuf};
 
@@ -51,12 +51,11 @@ pub const REPRODUCE_DIR: &str = "target/art-bank-reproduce";
 
 /// A tag wildcard the bank deliberately does not supply, with the reason.
 ///
-/// Owner decision 2026-11-29: the ×2 index sprites are not supplied — a UASTC
-/// 4×4 block covers four ×2 texels, and the quantized endpoints cannot represent
-/// the palette indices of all four, so the decoded `R` channel would drift. The
-/// runtime keeps its per-asset fallback (the original `×1` sprite drawn `×S` by
-/// `SpriteRenderer`, which *is* the identity at ×2). The ×2 shadows stay: a
-/// shadow mask is binary, so UASTC packs it exactly.
+/// Phase 0 had one entry here (the ×2 index sprites, because UASTC drifts the
+/// index channel at ×2). Phase 1 supplies them through the **lossless** RGBA8 +
+/// Zstandard transport instead (`hd-art-production.md`, variant b), so the list is
+/// empty: no bank tag is a gap any more. The mechanism stays because a future
+/// owner decision may exclude a class again, and the gates know how to read it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GapPolicy {
     /// Tag wildcard recorded in the manifest (`unit_sprite_*_x2`).
@@ -69,14 +68,8 @@ pub struct GapPolicy {
     pub scale: u32,
 }
 
-/// The allowlisted gaps of the bank (owner decision 2026-11-29).
-pub const GAP_POLICIES: [GapPolicy; 1] = [GapPolicy {
-    pattern: "unit_sprite_*_x2",
-    reason: "x2 index sprites not supplied: UASTC 4x4 block is lossy on the index \
-             channel at x2; fallback to x1 identity (0 bytes)",
-    class: AssetClass::UnitSprite,
-    scale: 2,
-}];
+/// The allowlisted gaps of the bank: none since Phase 1.
+pub const GAP_POLICIES: [GapPolicy; 0] = [];
 
 /// The gap policy of a tag: `Some` when the bank must not supply it.
 ///
@@ -192,6 +185,18 @@ pub fn scale_of_tag(tag: &str) -> Option<u32> {
     (scale > 0 && digits.bytes().all(|byte| byte.is_ascii_digit())).then_some(scale)
 }
 
+/// The tag is carried by the **lossless** RGBA8 + Zstandard transport.
+///
+/// Variant b of the art plan. Phase 1 applies it to **every** unit body frame: at
+/// ×2 a 4×4 UASTC block covers four source texels; at ×4 the xBRZ map is no
+/// longer block-constant, so the block still has to represent four *different*
+/// indices. Both cases drift, and only a lossless container keeps gate Г2 exact.
+/// The decoder must return the PNG bytes exactly; a single differing texel is a
+/// gate failure.
+pub fn transport_is_lossless(tag: &str) -> bool {
+    AssetClass::of_tag(tag) == Some(AssetClass::UnitSprite)
+}
+
 /// One bank asset: its tag, class, size and RGBA8 pixels.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asset {
@@ -207,6 +212,14 @@ pub struct Asset {
     pub height: u32,
     /// RGBA8 pixels, row-major: `width * height * 4` bytes.
     pub rgba: Vec<u8>,
+    /// Palette indices the **original** frame used (`A != 0`), if the asset is an
+    /// index map.
+    ///
+    /// This is the reference of gate Г2 ("indices ⊆ source"): an xBRZ/quantized
+    /// map may use only a subset of these indices, so containment must be tested
+    /// against the original frame, not against the derived map. `None` for
+    /// classes that are not index maps.
+    pub origin_indices: Option<[bool; 256]>,
 }
 
 impl Asset {
@@ -232,7 +245,15 @@ impl Asset {
             width,
             height,
             rgba,
+            origin_indices: None,
         })
+    }
+
+    /// Attaches the index set of the original frame (gate Г2's reference).
+    pub fn with_origin_indices(mut self, indices: [bool; 256]) -> Self {
+        self.origin_indices = Some(indices);
+
+        self
     }
 
     /// PNG file name of the asset: the tag plus the extension.

@@ -26,6 +26,179 @@ pub const MANIFEST_VERSION: u32 = 1;
 /// Bytes per RGBA8 texel — the only target the SDL3 `Canvas` backend consumes (R0).
 pub const RGBA_BYTES_PER_PIXEL: usize = 4;
 
+/// KTX2 file identifier (`«KTX 20»\r\n\x1A\n`), 12 bytes.
+const KTX2_IDENTIFIER: [u8; 12] = [
+    0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A,
+];
+
+/// Fixed size of the KTX2 header, up to the level index.
+const KTX2_HEADER_BYTES: usize = 80;
+
+/// `VK_FORMAT_R8G8B8A8_UNORM`: the format of the lossless index-map transport.
+const VK_FORMAT_R8G8B8A8_UNORM: u32 = 37;
+
+/// KTX2 supercompression scheme `KTX_SS_NONE` — the level data is stored raw.
+const KTX_SS_NONE: u32 = 0;
+
+/// KTX2 supercompression scheme `KTX_SS_ZSTD` — the level data is a Zstandard frame.
+const KTX_SS_ZSTD: u32 = 2;
+
+/// The lossless RGBA8 transport of an index map (`hd-art-production.md`, variant b).
+///
+/// A unit sprite frame is stored as a KTX2 whose format is plain RGBA8 — no Basis
+/// Universal payload — with its level data Zstandard-supercompressed. The
+/// container is the same one the rest of the bank uses, but the reader must not
+/// call the Basis transcoder: [`decode_ktx2`] recognizes this shape and inflates
+/// the texels directly. That makes the palette index (`R`) and the coverage
+/// (`A`) bit-exact, which a 4×4 UASTC block cannot promise once the frame is an
+/// xBRZ index map (×2 mixes four source texels, ×4 is no longer block-constant).
+fn decode_rgba8_ktx2(
+    bytes: &[u8],
+    entry: &RemasterEntry,
+) -> Result<Option<RemasterTexture>, RemasterError> {
+    if !bytes.starts_with(&KTX2_IDENTIFIER) {
+        return Ok(None);
+    }
+
+    if bytes.len() < KTX2_HEADER_BYTES {
+        return Err(RemasterError::Transcode(
+            "truncated KTX2 header".to_string(),
+        ));
+    }
+
+    let read_u32 = |offset: usize| {
+        u32::from_le_bytes([
+            bytes[offset],
+            bytes[offset + 1],
+            bytes[offset + 2],
+            bytes[offset + 3],
+        ])
+    };
+    let read_u64 = |offset: usize| {
+        u64::from_le_bytes([
+            bytes[offset],
+            bytes[offset + 1],
+            bytes[offset + 2],
+            bytes[offset + 3],
+            bytes[offset + 4],
+            bytes[offset + 5],
+            bytes[offset + 6],
+            bytes[offset + 7],
+        ])
+    };
+
+    let vk_format = read_u32(12);
+
+    if vk_format != VK_FORMAT_R8G8B8A8_UNORM {
+        // A Basis Universal payload (vkFormat 0): the normal R1 path handles it.
+        return Ok(None);
+    }
+
+    let width = read_u32(20);
+    let height = read_u32(24);
+    let level_count = read_u32(40);
+    let supercompression = read_u32(44);
+
+    if width == 0 || height == 0 {
+        return Err(RemasterError::Transcode(
+            "RGBA8 KTX2 has no texels".to_string(),
+        ));
+    }
+
+    if level_count == 0 {
+        return Err(RemasterError::Transcode(
+            "RGBA8 KTX2 has no levels".to_string(),
+        ));
+    }
+
+    let texels = usize::try_from(width)
+        .ok()
+        .and_then(|width| {
+            usize::try_from(height)
+                .ok()
+                .and_then(|height| width.checked_mul(height))
+        })
+        .and_then(|texels| texels.checked_mul(RGBA_BYTES_PER_PIXEL))
+        .ok_or_else(|| RemasterError::Transcode("RGBA8 KTX2 size overflows".to_string()))?;
+
+    let level = KTX2_HEADER_BYTES;
+    let index_end = level
+        .checked_add(usize::try_from(level_count).unwrap_or(usize::MAX).saturating_mul(24))
+        .ok_or_else(|| RemasterError::Transcode("RGBA8 KTX2 level index overflows".to_string()))?;
+
+    if index_end > bytes.len() {
+        return Err(RemasterError::Transcode(
+            "truncated KTX2 level index".to_string(),
+        ));
+    }
+
+    let offset = usize::try_from(read_u64(level))
+        .map_err(|_| RemasterError::Transcode("level offset overflows".to_string()))?;
+    let byte_length = usize::try_from(read_u64(level + 8))
+        .map_err(|_| RemasterError::Transcode("level length overflows".to_string()))?;
+    let uncompressed = usize::try_from(read_u64(level + 16))
+        .map_err(|_| RemasterError::Transcode("level size overflows".to_string()))?;
+
+    let end = offset
+        .checked_add(byte_length)
+        .ok_or_else(|| RemasterError::Transcode("level range overflows".to_string()))?;
+
+    if end > bytes.len() {
+        return Err(RemasterError::Transcode(
+            "KTX2 level data is outside the file".to_string(),
+        ));
+    }
+
+    let rgba = match supercompression {
+        KTX_SS_NONE => {
+            if byte_length != texels {
+                return Err(RemasterError::Transcode(format!(
+                    "raw RGBA8 level is {byte_length} bytes, expected {texels}"
+                )));
+            }
+
+            bytes[offset..end].to_vec()
+        }
+        KTX_SS_ZSTD => {
+            if uncompressed != texels {
+                return Err(RemasterError::Transcode(format!(
+                    "zstd RGBA8 level inflates to {uncompressed} bytes, expected {texels}"
+                )));
+            }
+
+            let mut rgba = vec![0_u8; texels];
+            let mut decoder = ruzstd::FrameDecoder::new();
+            let written = decoder
+                .decode_all(&bytes[offset..end], &mut rgba)
+                .map_err(|error| RemasterError::Transcode(format!("{error:?}")))?;
+
+            if written != texels {
+                return Err(RemasterError::Transcode(format!(
+                    "zstd RGBA8 level inflated to {written} bytes, expected {texels}"
+                )));
+            }
+
+            rgba
+        }
+        other => {
+            return Err(RemasterError::Transcode(format!(
+                "RGBA8 KTX2 uses unsupported supercompression scheme {other}"
+            )));
+        }
+    };
+
+    Ok(Some(RemasterTexture {
+        scale: entry.scale,
+        has_alpha: true,
+        palette: entry.palette.clone(),
+        recolor: entry.recolor.clone(),
+        shadow: entry.shadow.clone(),
+        width,
+        height,
+        rgba,
+    }))
+}
+
 /// Manifest tag of a pre-baked HD terrain tile (`remaster-hd.md` §R3).
 ///
 /// Terrain tiles are the one asset class with no team colours, no brightness
@@ -320,7 +493,21 @@ impl RemasterCache {
 }
 
 /// Transcodes a `.ktx2` payload to RGBA8 and attaches the entry metadata.
+///
+/// Two transports exist in the bank:
+///
+/// * a plain RGBA8 KTX2 (raw or Zstandard-supercompressed) — the lossless
+///   index-map transport of ×2 sprites. It is inflated directly, the Basis
+///   transcoder is not involved;
+/// * a Basis Universal KTX2 (ETC1S or UASTC, `vkFormat = 0`) — decoded through
+///   the pure-Rust `basisu` transcoder as before.
 fn decode_ktx2(bytes: &[u8], entry: &RemasterEntry) -> Result<RemasterTexture, RemasterError> {
+    // The lossless transport is recognized by its format + container, so a
+    // Basis payload (vkFormat 0) falls through to the transcoder below.
+    if let Some(texture) = decode_rgba8_ktx2(bytes, entry)? {
+        return Ok(texture);
+    }
+
     // `basisu::Error` has no `std::error::Error` impl, so it is stringified
     // (its `Debug` is stable) instead of chained.
     let transcoder = Transcoder::new(bytes)

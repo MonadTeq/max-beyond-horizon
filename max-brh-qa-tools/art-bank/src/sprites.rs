@@ -3,14 +3,19 @@
 //! A unit sprite is not a picture: the palette index of every pixel is recolored
 //! at draw time (team colours, brightness levels, palette cycles), so the HD asset
 //! is a **high-resolution index map** — `R` = palette index, `A` = coverage
-//! (`max_render::hd_sprites`). The identity bank therefore does not touch the
-//! palette at all: it repeats every source index into an `S × S` block and marks
-//! painted texels with `A = 255`. Recoloring such a map is, by construction, the
-//! `×S` nearest upscale of the 1:1 `SpriteRenderer` output.
+//! (`max_render::hd_sprites`).
+//!
+//! Phase 1 turns the body frames into xBRZ material: the frame is expanded through
+//! the palette into a preview, xBRZ upscales the preview `×2`/`×4`, and the result
+//! is quantized back to the source frame's own index set (see
+//! [`crate::scale`]). Coverage is the exact nearest upscale of the source
+//! silhouette, so the gates stay the same: no index the source frame lacked, no
+//! drift of the silhouette.
 //!
 //! Shadows are a **mask** (`R` = darkening level, `0` — no shadow, `255` — the
 //! full `Rgba::darken(5)`), so an identity shadow is `255` where the original
-//! frame darkens and `0` elsewhere, again repeated `S × S`.
+//! frame darkens and `0` elsewhere, repeated `S × S` (owner decision: shadows stay
+//! identity for now).
 //!
 //! The set of sprites is the client's own `UNIT_SPRITES` table
 //! (`max_app::assets`) minus `MASTER` (no body resource in the game data): 92
@@ -24,6 +29,7 @@ use max_assets::sprite::{ShadowFrame, ShadowSheet, SpriteFrame, SpriteSheet};
 
 use crate::bank::{shadow_tag, sprite_tag, Asset, AssetSink};
 use crate::data::GameData;
+use crate::scale;
 
 /// Outcome of the sprite extraction (for the report and for `check`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -41,6 +47,7 @@ pub struct SpriteCounts {
 /// Extracts every body frame and every shadow frame of the 92 units at `scale`.
 pub fn extract(data: &GameData, scale: u32, sink: &mut impl AssetSink) -> Result<SpriteCounts> {
     let mut counts = SpriteCounts::default();
+    let palette = data.preview_palette()?;
 
     for (resource, shadow_resource) in resource_table(data) {
         let sheet = data.sprite(&resource)?;
@@ -50,7 +57,9 @@ pub fn extract(data: &GameData, scale: u32, sink: &mut impl AssetSink) -> Result
                 .frame(index)
                 .with_context(|| format!("`{resource}` frame {index} is missing"))?;
 
-            sink.asset(index_map(&resource, index, frame, scale)?)?;
+            sink.asset(scale::xbrz_index_map(
+                &resource, index, frame, scale, &palette,
+            )?)?;
             counts.frames += 1;
         }
         counts.sheets += 1;
@@ -122,6 +131,11 @@ pub fn resource_table(data: &GameData) -> Vec<(String, Option<String>)> {
 }
 
 /// The exact `×scale` nearest upscale of a body frame as an index map.
+///
+/// This is the *identity reference* (Phase 0) — the picture xBRZ/quantization is
+/// compared with in the transport tests. Phase 1 extraction uses
+/// [`crate::scale::xbrz_index_map`] instead; the nearest map is kept because it is
+/// the simplest possible oracle for coverage and index containment.
 pub fn index_map(resource: &str, index: usize, frame: &SpriteFrame, scale: u32) -> Result<Asset> {
     let width = u32::from(frame.width) * scale;
     let height = u32::from(frame.height) * scale;
@@ -149,6 +163,7 @@ pub fn index_map(resource: &str, index: usize, frame: &SpriteFrame, scale: u32) 
         height,
         rgba,
     )
+    .map(|asset| asset.with_origin_indices(crate::scale::frame_index_set(frame)))
 }
 
 /// The exact `×scale` nearest upscale of a shadow frame as a darkening mask.

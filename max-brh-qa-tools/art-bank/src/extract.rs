@@ -59,6 +59,17 @@ pub struct ExtractSummary {
     pub bytes: u64,
 }
 
+/// Outcome of a `freeze` run (accepting hand-edited / AI sources).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FreezeSummary {
+    /// One entry per frozen scale.
+    pub scales: Vec<ScaleSummary>,
+    /// Total PNG bytes of every scale.
+    pub bytes: u64,
+    /// Freeze-list entries written.
+    pub entries: usize,
+}
+
 impl ExtractSummary {
     /// Totals of one class over every scale.
     pub fn class_totals(&self, class: AssetClass) -> ClassTotals {
@@ -93,6 +104,110 @@ pub fn run(bank: &ArtBank, scales: &[u32]) -> Result<ExtractSummary> {
     freeze.sort();
     write_freeze(bank, &freeze)?;
     write_recipe(bank, &summary)?;
+
+    Ok(summary)
+}
+
+/// Re-freezes the bank **as it is on disk**, without re-running the generator.
+///
+/// `extract` is the deterministic generator (nearest pictures + xBRZ/quantized
+/// sprites). An artist — or the owner's AI experiment after `quantize` — replaces
+/// PNG files by hand; `freeze` is the acceptance step that records their SHA-256 in
+/// `meta/sources.sha256`, so `check` and `encode` see the new sources instead of a
+/// "frozen source changed" failure. It never writes a PNG and never deletes one.
+///
+/// The ×4 reproducibility replay (`check` / `tests/reproduce.rs`) still re-derives
+/// the **deterministic** bank: an AI-replaced ×4 source is by definition not
+/// reproducible by `extract`, and the acceptance note must say so.
+pub fn freeze(bank: &ArtBank, scales: &[u32]) -> Result<FreezeSummary> {
+    anyhow::ensure!(!scales.is_empty(), "no presentation scale selected");
+
+    let mut summary = FreezeSummary::default();
+    let mut freeze = Vec::new();
+    let prefixes: Vec<String> = scales
+        .iter()
+        .map(|scale| format!("sources_x{scale}/"))
+        .collect();
+
+    // Entries of scales this run does not freeze are preserved: accepting a ×2
+    // edit must not silently drop the ×4 half of the freeze list.
+    if let Ok(existing) = read_freeze(bank) {
+        freeze.extend(
+            existing
+                .into_iter()
+                .filter(|(path, _)| !prefixes.iter().any(|prefix| path.starts_with(prefix))),
+        );
+    }
+
+    for &scale in scales {
+        anyhow::ensure!(
+            SCALES.contains(&scale),
+            "unsupported presentation scale ×{scale} (expected ×2 or ×4)"
+        );
+
+        let directory = bank.sources(scale);
+        anyhow::ensure!(
+            directory.is_dir(),
+            "{} does not exist: run `extract` (or copy the sources) first",
+            directory.display()
+        );
+
+        let mut paths: Vec<std::path::PathBuf> = std::fs::read_dir(&directory)
+            .with_context(|| format!("cannot list {}", directory.display()))?
+            .map(|entry| entry.map(|entry| entry.path()))
+            .collect::<std::io::Result<Vec<_>>>()
+            .with_context(|| format!("cannot list {}", directory.display()))?;
+        paths.sort();
+
+        let mut classes: BTreeMap<AssetClass, ClassTotals> = BTreeMap::new();
+        let mut files = 0;
+        let mut bytes = 0_u64;
+
+        for path in paths {
+            if !path.is_file()
+                || !path
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("png"))
+            {
+                continue;
+            }
+
+            let file_name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .with_context(|| format!("non-UTF-8 bank file name: {}", path.display()))?
+                .to_string();
+            let tag = file_name
+                .strip_suffix(".png")
+                .with_context(|| format!("{} is not a `.png`", file_name))?;
+            let class = AssetClass::of_tag(tag)
+                .with_context(|| format!("`{tag}` is not an art-bank tag"))?;
+            let size = std::fs::metadata(&path)
+                .with_context(|| format!("cannot stat {}", path.display()))?
+                .len();
+            let totals = classes.entry(class).or_default();
+
+            totals.tags += 1;
+            totals.bytes += size;
+            files += 1;
+            bytes += size;
+            freeze.push((format!("sources_x{scale}/{file_name}"), file_sha256(&path)?));
+        }
+
+        anyhow::ensure!(files > 0, "{} has no PNG sources", directory.display());
+
+        summary.scales.push(ScaleSummary {
+            scale,
+            classes,
+            files,
+            bytes,
+        });
+        summary.bytes += bytes;
+    }
+
+    freeze.sort();
+    summary.entries = freeze.len();
+    write_freeze(bank, &freeze)?;
 
     Ok(summary)
 }
@@ -330,9 +445,14 @@ struct Recipe {
     generator: String,
     method: &'static str,
     note: &'static str,
-    /// Model used for the upscale (`None` in Phase 0: no model at all).
+    /// The sprite scaler of this phase (`xbrz` since Phase 1).
+    sprite_scaler: &'static str,
+    /// The quantizer used to put xBRZ/AI pictures back into the index domain.
+    quantizer: &'static str,
+    /// Model used for the upscale (`None`: xBRZ is a deterministic algorithm, not
+    /// a trained network).
     model: Option<&'static str>,
-    /// SHA-256 of the model weights (`None` in Phase 0).
+    /// SHA-256 of the model weights (`None` for xBRZ).
     weights_sha256: Option<String>,
     /// Owner acceptance date (`None` until the owner accepts the phase).
     acceptance: Option<String>,
@@ -375,20 +495,24 @@ fn write_recipe(bank: &ArtBank, summary: &ExtractSummary) -> Result<()> {
     }
 
     let recipe = Recipe {
-        version: 1,
-        phase: 0,
+        version: 2,
+        phase: 1,
         generator: format!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION")),
-        method: "nearest",
-        note: "identity baseline: every source is the exact xS nearest upscale of the original \
-               game data (no AI model), so the bank costs no art time and exercises the final \
-               transport, encode and VRAM paths",
+        method: "xbrz+quantize (unit sprites), nearest (pictures, shadows, fonts)",
+        note: "Phase 1: every unit body frame is the xBRZ xS upscale of the palette preview, \
+               quantized back to the source frame's own index set (a colour tie goes to the \
+               lower index; deterministic) with coverage = exact nearest of the original \
+               silhouette. Pictures, shadows and fonts remain the exact xS nearest upscale \
+               (no AI, no model).",
+        sprite_scaler: "xbrz-rs 0.1 (xBRZ 1.8)",
+        quantizer: "nearest over the source frame's index set, tie-break: lower index",
         model: None,
         weights_sha256: None,
         acceptance: None,
         scales: summary.scales.iter().map(|scale| scale.scale).collect(),
         classes,
         encode: RecipeEncode {
-            index_domain_primary: "uastc",
+            index_domain_primary: "rgba8+zstd (unit sprites x2/x4); uastc (shadows, fonts)",
             picture_primary: "etc1s",
         },
     };

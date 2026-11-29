@@ -3,16 +3,20 @@
 //! `check` re-derives the identity assets from the original game data and compares
 //! them with **two** things:
 //!
-//! 1. the PNG on disk — gate **A** ("the bank is the `×S` nearest upscale of the
-//!    source"). This is byte-exact for every class and needs no transport;
+//! 1. the PNG on disk — gate **A** ("the bank is the re-derived `×S` source":
+//!    exact nearest for pictures/shadows/fonts, xBRZ+quantized for unit body
+//!    frames). This is byte-exact for every class and needs no transport;
 //! 2. the `.ktx2` decoded through the R1 loader — gate **B** ("the transport
 //!    preserves what the class needs"), split into the gates of the art plan:
 //!    * **Г1 silhouette without drift** — the coverage channel `A` of every
 //!      index-domain asset (sprite, shadow, font) must equal the source exactly;
 //!    * **Г2 palette indices ⊆ source** — every decoded `R` of a sprite index map
-//!      must be an index the source frame already used, so a team slot can never
-//!      appear out of nowhere. Shadow masks (a level, not an index) and font
-//!      coverage must match `R`/`A` exactly.
+//!      must be an index the **original** frame already used, so a team slot can
+//!      never appear out of nowhere;
+//!    * **Г2′ lossless transport** — a unit sprite (RGBA8 + zstd) must decode
+//!      bit-for-bit; the UASTC drift that motivated variant b is a failure here;
+//!    * shadow masks (a level, not an index) and font coverage must match `R`/`A`
+//!      exactly.
 //!
 //! The picture classes (tiles, chrome, UI) are ETC1S by design and are therefore
 //! reported rather than gated; `--strict` turns their difference into a failure
@@ -34,7 +38,8 @@ use max_assets::remaster::{RemasterCache, RemasterManifest, RemasterTexture, MAN
 use max_render::render_scale::RenderScale;
 
 use crate::bank::{
-    gap_of_tag, gap_policy_of_pattern, scale_of_tag, ArtBank, Asset, AssetClass, AssetSink, SCALES,
+    gap_of_tag, gap_policy_of_pattern, scale_of_tag, transport_is_lossless, ArtBank, Asset,
+    AssetClass, AssetSink, SCALES,
 };
 use crate::data::GameData;
 use crate::{chrome, extract, fonts, png, sprites, tiles};
@@ -93,6 +98,9 @@ pub struct ClassCheck {
     pub payload_mismatch: usize,
     /// Texels whose decoded `R` is outside the source's index set (gate Г2).
     pub index_escapes: usize,
+    /// On a lossless-transport tag: texels whose decoded RGBA differs from the
+    /// PNG at all. Must be `0` — the zstd/RGBA path is bit-exact.
+    pub lossless_mismatch: usize,
     /// Texels compared.
     pub texels: usize,
     /// Texels byte-identical in all four channels.
@@ -493,7 +501,7 @@ impl<'a> CheckSink<'a> {
                 if !identical {
                     entry.identity_mismatch += 1;
                     self.failures.push(format!(
-                        "{}: the PNG is not the x{} identity upscale ({}x{} on disk)",
+                        "{}: the PNG is not the re-derived x{} source ({}x{} on disk)",
                         asset.tag, self.scale, width, height
                     ));
                 }
@@ -551,8 +559,26 @@ impl<'a> CheckSink<'a> {
         entry.payload_mismatch += diff.r;
         entry.max_delta = entry.max_delta.max(diff.max_delta);
 
+        // Variant b: the ×2 index maps are stored as RGBA8 + zstd, so the decoded
+        // bytes must not differ at all. This is the gate that UASTC failed (7.2 %
+        // of texels drifted on 1514 of 1530 frames in the Phase 0 measurement).
+        if transport_is_lossless(&asset.tag) {
+            entry.lossless_mismatch += diff.rgba;
+
+            if diff.rgba > 0 {
+                self.failures.push(format!(
+                    "{}: the lossless transport changed {}/{} texels (max delta {})",
+                    asset.tag, diff.rgba, diff.texels, diff.max_delta
+                ));
+            }
+        }
+
         if let Channel::IndexMap = channel {
-            let source_indices = png::index_set(&asset.rgba);
+            // Г2's reference is the **original** frame, not the derived PNG: a
+            // quantized map legitimately uses only a subset of the source indices.
+            let source_indices = asset
+                .origin_indices
+                .unwrap_or_else(|| png::index_set(&asset.rgba));
             let escaped = texture
                 .pixels()
                 .chunks_exact(4)

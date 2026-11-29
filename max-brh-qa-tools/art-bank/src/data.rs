@@ -26,6 +26,9 @@ use max_assets::res::ResArchive;
 use max_assets::sprite::{decode_shadow, decode_sprite, ShadowSheet, SpriteSheet};
 use max_assets::wrl::WrlMap;
 use max_core::enums::UnitType;
+use max_render::palette::Palette;
+
+use crate::scale::PreviewPalette;
 
 /// One unit of the client's sprite table.
 #[derive(Debug, Clone, Copy)]
@@ -158,6 +161,21 @@ impl GameData {
                 shadow: *shadow,
             })
             .collect()
+    }
+
+    /// The client's system palette source used for the **preview** of an index map.
+    ///
+    /// `COLOR.PAL` is the palette the client falls back to when `FRAMEPIC` is
+    /// absent (`max_app::assets::Assets::system_palette`); the art plan's preview
+    /// is "identity LUT + full brightness", so the exact palette snapshot does not
+    /// change an index, only the RGB distance the quantizer sees. Using the
+    /// committed `COLOR.PAL` keeps the bank reproducible without a `.WRL`.
+    pub fn preview_palette(&self) -> Result<PreviewPalette> {
+        let path = self.root.join("max-original").join("COLOR.PAL");
+        let palette =
+            Palette::load(&path).with_context(|| format!("cannot read {}", path.display()))?;
+
+        Ok(PreviewPalette::new(&palette))
     }
 
     /// The distinct body resources of [`Self::units`] (a resource may serve

@@ -27,7 +27,7 @@ pub mod manifest;
 pub mod sample;
 pub mod sources;
 
-pub use crate::encode::{Codec, RunSummary};
+pub use crate::encode::{Codec, RunSummary, TagPlan};
 pub use crate::manifest::{
     AssetEntry, Manifest, SourceInfo, Variant, MANIFEST_FILE, MANIFEST_VERSION,
 };

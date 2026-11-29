@@ -70,20 +70,24 @@ fn the_primary_codec_follows_the_class() {
 }
 
 #[test]
-fn the_x2_index_sprites_are_an_allowlisted_gap_and_the_x2_shadows_are_not() {
-    assert!(
-        gap_for("unit_sprite_TANK_000_x2").is_some(),
-        "the x2 index sprites are not supplied (owner decision 2026-11-29)"
+fn the_unit_sprites_take_the_lossless_transport_and_nothing_is_a_gap() {
+    assert_eq!(plan_for("unit_sprite_TANK_000_x2"), TagPlan::RgbaZstd);
+    assert_eq!(
+        plan_for("unit_sprite_TANK_000_x4"),
+        TagPlan::RgbaZstd,
+        "xBRZ x4 is not block-constant, so UASTC is not exact there either"
     );
-    assert!(gap_for("unit_sprite_TANK_000_x4").is_none());
-    assert!(
-        gap_for("unit_shadow_TANK_000_x2").is_none(),
-        "an x2 shadow mask is binary and stays exact"
+    assert_eq!(
+        plan_for("unit_shadow_TANK_000_x2"),
+        TagPlan::Basis {
+            primary: Codec::Uastc
+        },
+        "an x2 shadow mask is binary and stays on UASTC"
     );
-    assert!(gap_for("font_FONT1_x2").is_none());
-    assert!(gap_for("terrain_tile_GREEN_1_000_x2").is_none());
-    assert!(gap_for("chrome_FRAMEPIC_x2").is_none());
-    assert!(gap_for("tank_frame").is_none());
+    assert_eq!(gap_for("unit_sprite_TANK_000_x2"), None);
+    assert_eq!(gap_for("unit_shadow_TANK_000_x2"), None);
+    assert_eq!(gap_for("unit_sprite_TANK_000_x4"), None);
+    assert_eq!(gap_for("font_FONT1_x2"), None);
 }
 
 #[test]
@@ -149,7 +153,7 @@ fn an_encode_writes_both_codecs_and_the_class_primary() {
     let summary = run(&bank, &out, &[2, 4], false).unwrap();
 
     assert_eq!(summary.tags, 2);
-    assert_eq!(summary.files, 4);
+    assert_eq!(summary.files, 3, "one lossless sprite + two UI variants");
     assert!(summary.bytes > 0);
     assert_eq!(summary.manifest_sha256.len(), 64, "sha256 hex");
     assert!(summary.gaps.is_empty(), "no gap in this bank");
@@ -158,7 +162,7 @@ fn an_encode_writes_both_codecs_and_the_class_primary() {
     let sprite = cache.manifest().get("unit_sprite_TANK_000_x4").unwrap();
     let panel = cache.manifest().get("ui_panel_x2").unwrap();
 
-    assert_eq!(sprite.path, "unit_sprite_TANK_000_x4.uastc.ktx2");
+    assert_eq!(sprite.path, "unit_sprite_TANK_000_x4.rgba.ktx2");
     assert_eq!(panel.path, "ui_panel_x2.etc1s.ktx2");
     assert_eq!(sprite.scale, 4);
     assert_eq!(
@@ -172,8 +176,8 @@ fn an_encode_writes_both_codecs_and_the_class_primary() {
 }
 
 #[test]
-fn an_encode_declares_the_allowlisted_gap_in_the_manifest() {
-    let root = temp_dir("run-gap");
+fn an_encode_supplies_the_x2_sprite_through_the_lossless_transport() {
+    let root = temp_dir("run-lossless");
     write_assets(
         &root,
         &[
@@ -187,19 +191,27 @@ fn an_encode_declares_the_allowlisted_gap_in_the_manifest() {
 
     let summary = run(&bank, &out, &[2, 4], false).unwrap();
 
-    assert_eq!(summary.tags, 2, "the x2 sprite is not a manifest tag");
-    assert_eq!(summary.files, 4, "two codecs for the two supplied tags");
-    assert_eq!(summary.staged, 3, "the gap source is staged with the bank");
-    assert_eq!(summary.gap_tags(), 1);
-    assert_eq!(summary.gaps.len(), 1);
-    assert_eq!(summary.gaps[0].pattern, "unit_sprite_*_x2");
-    assert_eq!(summary.gaps[0].tags, 1);
-    assert!(summary.gaps[0].reason.contains("index channel"));
+    assert_eq!(summary.tags, 3, "every tag is supplied");
+    assert_eq!(
+        summary.files, 4,
+        "two lossless sprites (x2 + x4) + two shadow variants"
+    );
+    assert_eq!(summary.staged, 3);
+    assert!(summary.gaps.is_empty(), "no gap in Phase 1");
 
     let cache = max_assets::remaster::RemasterCache::open(&out);
+    let sprite = cache.manifest().get("unit_sprite_TANK_000_x2").unwrap();
+    let sprite_x4 = cache.manifest().get("unit_sprite_TANK_000_x4").unwrap();
 
-    assert!(cache.manifest().get("unit_sprite_TANK_000_x2").is_none());
-    assert!(cache.resolve("unit_sprite_TANK_000_x2").is_none());
+    assert_eq!(sprite.path, "unit_sprite_TANK_000_x2.rgba.ktx2");
+    assert_eq!(sprite_x4.path, "unit_sprite_TANK_000_x4.rgba.ktx2");
+    assert_eq!(
+        cache
+            .resolve("unit_sprite_TANK_000_x2")
+            .map(|texture| (texture.width(), texture.height())),
+        Some((8, 8)),
+        "the zstd path decodes through the R1 loader"
+    );
     assert!(cache.manifest().get("unit_sprite_TANK_000_x4").is_some());
     assert!(cache.manifest().get("unit_shadow_TANK_000_x2").is_some());
 

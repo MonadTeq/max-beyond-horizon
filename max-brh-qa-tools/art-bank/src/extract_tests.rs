@@ -87,6 +87,45 @@ fn the_bank_sink_writes_named_pngs_and_records_the_hash() {
 }
 
 #[test]
+fn freeze_preserves_the_scales_it_was_not_asked_to_freeze() {
+    let dir = temp_dir("freeze-scales");
+    let bank = ArtBank::new(&dir);
+
+    for scale in [2, 4] {
+        let sources = bank.sources(scale);
+        std::fs::create_dir_all(&sources).unwrap();
+        png::write(
+            &sources.join(format!("ui_panel_x{scale}.png")),
+            2,
+            2,
+            &[7_u8; 16],
+        )
+        .unwrap();
+    }
+
+    let freeze_list = vec![
+        ("sources_x2/ui_panel_x2.png".to_string(), "aa".repeat(32)),
+        ("sources_x4/ui_panel_x4.png".to_string(), "bb".repeat(32)),
+    ];
+    write_freeze(&bank, &freeze_list).unwrap();
+
+    // Accept only the ×2 edit: the ×4 entry must survive.
+    let summary = freeze(&bank, &[2]).unwrap();
+    let read = read_freeze(&bank).unwrap();
+
+    assert_eq!(summary.entries, 2);
+    assert!(read
+        .iter()
+        .any(|(path, hash)| path == "sources_x4/ui_panel_x4.png" && *hash == "bb".repeat(32)));
+    assert!(read.iter().any(|(path, hash)| {
+        path == "sources_x2/ui_panel_x2.png"
+            && *hash == file_sha256(&bank.sources(2).join("ui_panel_x2.png")).unwrap()
+    }));
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn the_class_totals_sum_over_the_scales() {
     let summary = ExtractSummary {
         scales: vec![
