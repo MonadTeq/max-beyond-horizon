@@ -315,7 +315,7 @@ fn the_channel_contract_matches_the_class() {
     assert_eq!(Channel::of(AssetClass::UnitSprite), Channel::IndexMap);
     assert_eq!(Channel::of(AssetClass::UnitShadow), Channel::Payload);
     assert_eq!(Channel::of(AssetClass::Font), Channel::Coverage);
-    assert_eq!(Channel::of(AssetClass::TerrainTile), Channel::Picture);
+    assert_eq!(Channel::of(AssetClass::TerrainTile), Channel::Tile);
     assert_eq!(Channel::of(AssetClass::Chrome), Channel::Picture);
     assert_eq!(Channel::of(AssetClass::UiSlot), Channel::Picture);
 }

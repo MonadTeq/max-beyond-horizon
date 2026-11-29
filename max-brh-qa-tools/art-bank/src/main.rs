@@ -1,15 +1,22 @@
 //! CLI of the art-bank tool.
 //!
-//! Subcommands (`hd-art-production.md`, Phases 0–1):
+//! Subcommands (`hd-art-production.md`, Phases 0–2):
 //!
 //! * `extract` — writes the sources (`max-brh-assets/hd/sources_x2`,
-//!   `sources_x4`, `meta/`); unit body frames pass through xBRZ ×2/×4 in index
-//!   space, everything else is the exact nearest upscale;
+//!   `sources_x4`, `meta/`); terrain tiles and unit body frames pass through
+//!   xBRZ, map-palette/index quantization and the seam lock, everything else is
+//!   the exact nearest upscale (`--tile-mode` selects the tile pipeline);
 //! * `preview` — exports the RGBA preview of every unit frame for an external AI
-//!   experiment (the only picture an AI upscaler is allowed to see);
-//! * `quantize` — maps an external AI picture back to the source frame's index
-//!   set with the original silhouette as coverage (error diffusion off by
+//!   experiment (the only picture a sprite upscaler is allowed to see);
+//! * `preview-tiles` — exports the terrain tiles as per-texture singles and
+//!   `3 × 3` context sheets plus a manifest (the Phase 2 AI input);
+//! * `quantize` — maps an external AI sprite picture back to the source frame's
+//!   index set with the original silhouette as coverage (error diffusion off by
 //!   default);
+//! * `quantize-tiles` — cuts the centre out of AI-upscaled sheets, quantizes to
+//!   the map palette and locks the seam band;
+//! * `seams` — reports the seam drift of the bank or of a deterministic tile
+//!   mode over every adjacent pair of the 24 maps;
 //! * `freeze` — accepts hand-edited/AI PNGs by re-freezing `meta/sources.sha256`
 //!   without re-running the generator;
 //! * `encode` — stages the bank and runs `remaster-encode` over it, producing
@@ -17,7 +24,7 @@
 //!   ×2 index maps are RGBA8 + zstd, UASTC for the other index-domain classes,
 //!   ETC1S for the pictures);
 //! * `check` — re-derives the sources, verifies the freeze list, the PNGs and the
-//!   decoded `.ktx2` (gates Г0–Г2), and prints the `HdPresenter::stats`
+//!   decoded `.ktx2` (gates Г0–Г3), and prints the `HdPresenter::stats`
 //!   accounting including the VRAM quota gate.
 //!
 //! The tool prints a markdown report on stdout (the project's reports are markdown)
@@ -30,9 +37,12 @@ use anyhow::{Context, Result};
 
 use art_bank::bank::{ArtBank, AssetClass, SCALES};
 use art_bank::check::CheckSummary;
+use art_bank::data::GameData;
 use art_bank::encode::POLICY;
 use art_bank::extract::{ExtractSummary, FreezeSummary};
 use art_bank::quantize::{PreviewSummary, QuantizeSummary};
+use art_bank::sheets::{self, TileInputMode, TilePreviewSummary, TileQuantizeSummary};
+use art_bank::tile_scale::{self, SeamSource, TileMode};
 use art_bank::{bank, check, encode, extract, quantize};
 
 /// A bank of more than this many bytes needs a size policy (the plan's threshold).
@@ -44,7 +54,10 @@ fn main() -> Result<()> {
     match arguments.first().map(String::as_str) {
         Some("extract") => extract_command(&arguments),
         Some("preview") => preview_command(&arguments),
+        Some("preview-tiles") => preview_tiles_command(&arguments),
         Some("quantize") => quantize_command(&arguments),
+        Some("quantize-tiles") => quantize_tiles_command(&arguments),
+        Some("seams") => seams_command(&arguments),
         Some("freeze") => freeze_command(&arguments),
         Some("encode") => encode_command(&arguments),
         Some("check") => check_command(&arguments),
@@ -62,39 +75,57 @@ fn main() -> Result<()> {
 
 fn usage() {
     println!(
-        "art-bank — HD art bank for the remaster (Phase 1: xBRZ + index-domain quantization)\n\
+        "art-bank — HD art bank for the remaster (Phase 2: tiles, seams, xBRZ, AI sheets)\n\
          \n\
          usage: art-bank <command> [--root DIR] [--scales 2,4]\n\
          \x20      art-bank preview  [--out DIR]\n\
+         \x20      art-bank preview-tiles [--out DIR] [--grid N] [--world WORLD]\n\
          \x20      art-bank quantize [--in DIR] [--out DIR] [--error-diffusion]\n\
+         \x20      art-bank quantize-tiles --in DIR [--out DIR] [--mode sheets|singles]\n\
+         \x20                            [--manifest FILE]\n\
+         \x20      art-bank seams    [--mode bank|identity|xbrz|xbrz-locked|sheet|sheet-locked]\n\
          \x20      art-bank freeze\n\
          \x20      art-bank encode   [--out DIR] [--verify]\n\
          \x20      art-bank check    [--strict]\n\
          \n\
          commands:\n\
-         \x20 extract  write max-brh-assets/hd/sources_x<S>/*.png (xBRZ + quantize for\n\
-         \x20          unit body frames, exact nearest for pictures/shadows/fonts) plus\n\
-         \x20          meta/recipe.json and the freeze list meta/sources.sha256\n\
+         \x20 extract  write max-brh-assets/hd/sources_x<S>/*.png (xBRZ + map-palette\n\
+         \x20          quantization + seam lock for tiles, xBRZ + index quantization for\n\
+         \x20          unit body frames, nearest for the rest) plus meta/recipe.json and\n\
+         \x20          the freeze list meta/sources.sha256\n\
          \x20 preview  export the RGBA preview of every unit frame for an external AI:\n\
          \x20          <out>/sources_x<S>/<tag>.png (default target/ai-preview)\n\
+         \x20 preview-tiles  export per-texture tile singles and 3x3 context sheets for\n\
+         \x20          an external AI plus manifest.json (default target/ai-tiles)\n\
          \x20 quantize map AI pictures under --in back to the source frame's index set\n\
          \x20          (coverage = exact nearest of the original; error diffusion off)\n\
+         \x20 quantize-tiles  cut the centre out of AI-upscaled sheets (or accept AI\n\
+         \x20          singles), quantize to the map palette and lock the seam band\n\
+         \x20 seams    report the seam drift of the bank or of a deterministic tile mode\n\
+         \x20          (adjacent tile pairs of all 24 maps, outer 1-2 px)\n\
          \x20 freeze   re-freeze meta/sources.sha256 over the PNGs on disk (accepting a\n\
          \x20          hand edit or an AI quantization) without re-running the generator\n\
          \x20 encode   stage the bank and encode it with remaster-encode:\n\
          \x20          target/remaster/*.ktx2 + remaster-manifest.json\n\
          \x20          ({POLICY})\n\
          \x20 check    re-derive the sources, verify the freeze list, the PNGs and the\n\
-         \x20          decoded .ktx2 (gates G0/G1/G2), validate the lossless x2 transport,\n\
-         \x20          replay extract --scales 4 against the freeze list, and print the\n\
-         \x20          HdStats accounting and the VRAM quota gate\n\
+         \x20          decoded .ktx2 (gates G0/G1/G2/G2 tiles/G2'/G3/G5), replay\n\
+         \x20          extract --scales 4 against the freeze list, and print the HdStats\n\
+         \x20          accounting and the VRAM quota gate\n\
          \n\
          options:\n\
          \x20 --root DIR      repository root with max-original/MAX.RES\n\
          \x20                 (default: searched upwards from the CWD)\n\
          \x20 --scales LIST   presentation scales, comma separated (default 2,4)\n\
-         \x20 --in DIR        quantize: AI output directory (recursive, default target/ai-preview)\n\
-         \x20 --out DIR       preview/quantize/encode output directory\n\
+         \x20 --tile-mode M   extract: identity | xbrz | xbrz-locked | sheet | sheet-locked\n\
+         \x20                 (default xbrz-locked: xBRZ + map palette + seam lock)\n\
+         \x20 --in DIR        quantize/quantize-tiles: AI output directory\n\
+         \x20 --out DIR       preview/preview-tiles/quantize/quantize-tiles/encode output\n\
+         \x20 --grid N        preview-tiles: context grid, odd and at least 3 (default 3)\n\
+         \x20 --world W       preview-tiles: only one planet (default: all 24)\n\
+         \x20 --mode M        quantize-tiles: sheets | singles\n\
+         \x20                 seams: bank | identity | xbrz | xbrz-locked | sheet | sheet-locked\n\
+         \x20 --manifest FILE quantize-tiles: preview manifest (default <in>/manifest.json)\n\
          \x20 --error-diffusion  quantize: enable Floyd-Steinberg (off by default)\n\
          \x20 --verify        encode: re-encode every file in-process and compare\n\
          \x20 --strict        check: also fail on picture-class (ETC1S) differences"
@@ -105,9 +136,13 @@ fn extract_command(arguments: &[String]) -> Result<()> {
     let root = bank::find_root(arguments)?;
     let scales = scales(arguments)?;
     let bank = ArtBank::new(&root);
-    let summary = extract::run(&bank, &scales)?;
+    let tile_mode = option(arguments, "--tile-mode")
+        .map(|value| TileMode::parse(&value))
+        .transpose()?
+        .unwrap_or_default();
+    let summary = extract::run(&bank, &scales, tile_mode)?;
 
-    print_extract(&bank, &summary);
+    print_extract(&bank, &summary, tile_mode);
 
     Ok(())
 }
@@ -144,6 +179,120 @@ fn quantize_command(arguments: &[String]) -> Result<()> {
     let summary = quantize::quantize(&bank, &input, &out, &scales, error_diffusion)?;
 
     print_quantize(&summary);
+
+    Ok(())
+}
+
+fn preview_tiles_command(arguments: &[String]) -> Result<()> {
+    let root = bank::find_root(arguments)?;
+    let bank = ArtBank::new(&root);
+    let out = option(arguments, "--out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join(sheets::PREVIEW_DIR));
+    let grid = option(arguments, "--grid")
+        .map(|value| value.parse::<u32>().context("`--grid` is not a number"))
+        .transpose()?
+        .unwrap_or_else(sheets::default_grid);
+    let world = option(arguments, "--world");
+
+    let summary = sheets::export(&bank, &out, grid, world.as_deref())?;
+
+    print_preview_tiles(&summary);
+
+    Ok(())
+}
+
+fn quantize_tiles_command(arguments: &[String]) -> Result<()> {
+    let root = bank::find_root(arguments)?;
+    let scales = scales(arguments)?;
+    let bank = ArtBank::new(&root);
+    let input = option(arguments, "--in")
+        .map(PathBuf::from)
+        .context("`quantize-tiles` needs `--in DIR` (the AI output)")?;
+    let out = option(arguments, "--out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join(sheets::QUANTIZED_DIR));
+    let mode = option(arguments, "--mode")
+        .map(|value| TileInputMode::parse(&value))
+        .transpose()?
+        .unwrap_or(TileInputMode::Sheets);
+    let manifest = option(arguments, "--manifest").map(PathBuf::from);
+
+    let summary = sheets::quantize_tiles(&bank, &input, &out, &scales, mode, manifest.as_deref())?;
+
+    print_quantize_tiles(&summary);
+
+    Ok(())
+}
+
+fn seams_command(arguments: &[String]) -> Result<()> {
+    let root = bank::find_root(arguments)?;
+    let scales = scales(arguments)?;
+    let bank = ArtBank::new(&root);
+    let data = GameData::open(&root)?;
+    let mode = option(arguments, "--mode").unwrap_or_else(|| "bank".to_string());
+    let source = if mode == "bank" {
+        SeamSource::Bank(&bank)
+    } else {
+        SeamSource::Mode(TileMode::parse(&mode)?)
+    };
+
+    println!("## art-bank seams — adjacent tile pairs of all 24 maps");
+    println!();
+    println!(
+        "| scale | pairs | drift pairs | drift rows | relation pairs | relation rows | max delta | palette escapes | alpha escapes |"
+    );
+    println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|");
+
+    let mut failed = false;
+    let mut examples = Vec::new();
+    let mut pairs = 0;
+
+    for &scale in &scales {
+        let report = tile_scale::seam_report(&data, scale, source)?;
+
+        failed |= !report.passed();
+        pairs = report.pairs;
+
+        if examples.is_empty() {
+            examples = report.examples.clone();
+        }
+
+        println!(
+            "| x{scale} | {} | {} | {} | {} | {} | {} | {} | {} |",
+            report.pairs,
+            report.drift_pairs,
+            report.drift_rows,
+            report.relation_pairs,
+            report.relation_rows,
+            report.max_delta,
+            report.palette_escapes,
+            report.alpha_escapes
+        );
+    }
+
+    println!();
+
+    if !examples.is_empty() {
+        println!(
+            "first deviating pairs: {}",
+            examples
+                .iter()
+                .map(|pair| pair.label())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        println!();
+    }
+
+    println!(
+        "result: **{}** — {pairs} pair(s) checked per scale, mode `{mode}`",
+        if failed { "FAIL (seam drift)" } else { "PASS" }
+    );
+
+    if failed {
+        std::process::exit(1);
+    }
 
     Ok(())
 }
@@ -244,8 +393,16 @@ fn check_command(arguments: &[String]) -> Result<()> {
 }
 
 /// The report of `extract`.
-fn print_extract(bank: &ArtBank, summary: &ExtractSummary) {
-    println!("## art-bank extract — sources (xBRZ for unit body frames, nearest otherwise)");
+fn print_extract(bank: &ArtBank, summary: &ExtractSummary, tile_mode: TileMode) {
+    println!(
+        "## art-bank extract — sources (xBRZ for tiles and unit body frames, nearest otherwise)"
+    );
+    println!();
+    println!(
+        "| tile mode | {} — {} |",
+        tile_mode.name(),
+        tile_mode.scaler()
+    );
     println!();
     println!("| class | tags | x2 MiB | x4 MiB | total MiB |");
     println!("|---|---:|---:|---:|---:|");
@@ -366,6 +523,69 @@ fn print_quantize(summary: &QuantizeSummary) {
     );
 }
 
+/// The report of `preview-tiles`.
+fn print_preview_tiles(summary: &TilePreviewSummary) {
+    println!("## art-bank preview-tiles — AI input (singles + context sheets)");
+    println!();
+    println!("| metric | value |");
+    println!("|---|---:|");
+    println!("| grid | {0}×{0} tiles |", summary.grid);
+    println!("| unique textures | {} |", summary.textures);
+    println!("| bank tags covered | {} |", summary.tags);
+    println!(
+        "| unplaced tile textures | {} (self-replicated sheet) |",
+        summary.unplaced
+    );
+    println!(
+        "| PNG bytes | {:.1} MiB |",
+        summary.bytes as f64 / (1024.0 * 1024.0)
+    );
+    println!("| directory | `{}` |", summary.directory.display());
+    println!();
+    println!(
+        "`{}/` holds one source-resolution sheet per texture (the centre is the target; \
+         the outer ring is the real map neighbourhood); `{}/` holds the plain tiles for a \
+         per-tile xBRZ comparison. `{MANIFEST}` names the centre and every tag sharing the \
+         texture. Upscale the sheets `×S` keeping the names, then run \
+         `art-bank quantize-tiles --in <ai-output>`.",
+        sheets::SHEETS_DIR,
+        sheets::SINGLES_DIR,
+        MANIFEST = sheets::MANIFEST_FILE
+    );
+}
+
+/// The report of `quantize-tiles`.
+fn print_quantize_tiles(summary: &TileQuantizeSummary) {
+    println!("## art-bank quantize-tiles — AI sheet → map-palette tile");
+    println!();
+    println!("| scale | tags |");
+    println!("|---|---:|");
+
+    for (scale, tags) in &summary.scales {
+        println!("| x{scale} | {tags} |");
+    }
+
+    println!();
+    println!(
+        "quantized: {:.1} MiB in `{}` · pictures: {} · skipped: {} · missing: {} · \
+         seam lock: {}",
+        summary.bytes as f64 / (1024.0 * 1024.0),
+        summary.directory.display(),
+        summary.quantized,
+        summary.skipped,
+        summary.missing,
+        if summary.seam_lock { "on" } else { "off" }
+    );
+    println!();
+    println!(
+        "Every tile was cut from the centre of its sheet, quantized to the map palette \
+         (lower index on a colour tie) and seam-locked: the outer 1–2 px of every edge is \
+         the exact nearest expansion of the original edge. To accept the result, copy the \
+         PNGs into `max-brh-assets/hd/sources_x<S>/`, record the model in \
+         `meta/recipe.json` and run `art-bank freeze`."
+    );
+}
+
 /// The report of `freeze`.
 fn print_freeze(bank: &ArtBank, summary: &FreezeSummary) {
     println!("## art-bank freeze — sources accepted as they are on disk");
@@ -447,9 +667,9 @@ fn print_check(summary: &CheckSummary, strict: bool) {
         );
         println!();
         println!(
-            "| class | tags | gaps | decoded MiB | PNG = xS | A exact | R exact | texels exact | max delta | index escapes | lossless misses |"
+            "| class | tags | gaps | decoded MiB | PNG = xS | A exact | R exact | texels exact | max delta | index escapes | palette escapes | lossless misses |"
         );
-        println!("|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|");
+        println!("|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|");
         for class in AssetClass::ALL {
             let Some(entry) = scale.classes.get(&class) else {
                 continue;
@@ -467,7 +687,7 @@ fn print_check(summary: &CheckSummary, strict: bool) {
             };
 
             println!(
-                "| {} | {} | {} | {:.1} | {} | {} | {} | {} | {} | {} | {} |",
+                "| {} | {} | {} | {:.1} | {} | {} | {} | {} | {} | {} | {} | {} |",
                 class.name(),
                 entry.tags,
                 entry.gaps,
@@ -496,6 +716,7 @@ fn print_check(summary: &CheckSummary, strict: bool) {
                     "-".to_string()
                 },
                 entry.index_escapes,
+                entry.palette_escapes,
                 entry.lossless_mismatch
             );
         }
@@ -507,6 +728,35 @@ fn print_check(summary: &CheckSummary, strict: bool) {
             );
         }
         println!();
+
+        if let Some(seams) = &scale.seams {
+            println!(
+                "seam drift: **{}** of {} adjacent tile pairs deviate ({} rows, max delta {}; \
+                 {} relation breaks); source palette escapes {}, non-opaque texels {}",
+                seams.drift_pairs,
+                seams.pairs,
+                seams.drift_rows,
+                seams.max_delta,
+                seams.relation_pairs,
+                seams.palette_escapes,
+                seams.alpha_escapes
+            );
+
+            if !seams.examples.is_empty() {
+                println!(
+                    "first deviating pairs: {}",
+                    seams
+                        .examples
+                        .iter()
+                        .map(|pair| pair.label())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+            }
+
+            println!();
+        }
+
         println!(
             "HdStats (worst-case match, map `{}`): substituted **{}** tags, \
              {:.1} MiB resident (tiles {:.1} + sprites/shadows {:.1} + chrome {:.1} + fonts {:.1}), \
@@ -538,15 +788,25 @@ fn print_check(summary: &CheckSummary, strict: bool) {
         })
     });
     let has_coverage_drift = summary.scales.iter().any(|scale| {
-        scale
-            .classes
-            .iter()
-            .any(|(class, entry)| class.is_index_domain() && entry.coverage_mismatch > 0)
+        scale.classes.iter().any(|(class, entry)| {
+            (class.is_index_domain() || *class == AssetClass::TerrainTile)
+                && entry.coverage_mismatch > 0
+        })
     });
     let has_index_escape = summary
         .scales
         .iter()
         .any(|scale| scale.classes.values().any(|entry| entry.index_escapes > 0));
+    let has_tile_escape = summary.scales.iter().any(|scale| {
+        scale
+            .classes
+            .get(&AssetClass::TerrainTile)
+            .is_some_and(|entry| entry.palette_escapes > 0 || entry.alpha_escapes > 0)
+    });
+    let has_seam_drift = !summary
+        .scales
+        .iter()
+        .all(|scale| scale.seams.as_ref().is_some_and(|report| report.passed()));
     let has_lossless_drift = summary.scales.iter().any(|scale| {
         scale
             .classes
@@ -568,17 +828,21 @@ fn print_check(summary: &CheckSummary, strict: bool) {
 
     println!(
         "| gate | result | meaning |\n|---|---|---|\n\
-         | Г0 source identity | {} | every PNG is the re-derived xS source (xBRZ for unit body frames) |\n\
-         | Г1 silhouette / coverage | {} | the alpha channel of every index-domain asset is the exact nearest of the original |\n\
+         | Г0 source identity | {} | every PNG is the re-derived xS source (xBRZ for tiles and unit body frames) |\n\
+         | Г1 silhouette / coverage | {} | the alpha channel of every index-domain asset is the exact nearest of the original; tiles are opaque |\n\
          | Г2 palette indices ⊆ source | {} | no decoded sprite texel uses an index the original frame lacks |\n\
+         | Г2 тайлов палитра | {} | every tile source texel is a .WRL map-palette colour and opaque |\n\
          | Г2′ lossless transport | {} | the RGBA8 + zstd sprites return the PNG bit for bit |\n\
+         | Г3 швы тайлов | {} | adjacent tile pairs meet with the source colours in the outer 1–2 px band |\n\
          | Г5 VRAM quota | {} | the decoded layers of a match fit 105/420 MiB |\n\
          | freeze list | {} | every bank file is in meta/sources.sha256 and unmodified |\n\
          | reproduce x4 | {} | a fresh xBRZ/nearest extract matches meta/sources.sha256 byte for byte |",
         verdict(!has_identity_violation),
         verdict(!has_coverage_drift),
         verdict(!has_index_escape),
+        verdict(!has_tile_escape),
         verdict(!has_lossless_drift),
+        verdict(!has_seam_drift),
         verdict(vram_ok),
         verdict(freeze_ok),
         verdict(reproduce_ok)
@@ -599,7 +863,7 @@ fn print_check(summary: &CheckSummary, strict: bool) {
     let failures = summary.all_failures();
 
     if failures.is_empty() {
-        println!("result: **PASS** — {} gates green", 7);
+        println!("result: **PASS** — 9 gates green");
     } else {
         println!("result: **FAIL** — {} problem(s)", failures.len());
         println!();

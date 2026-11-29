@@ -272,6 +272,19 @@ pub fn terrain_tag(world: &str, tile_id: u16, scale: u32) -> String {
     terrain_tile_tag(world, tile_id, scale)
 }
 
+/// Base tag of a terrain tile without the presentation scale
+/// (`terrain_tile_<WORLD>_<ID:03>`).
+///
+/// The per-texture AI previews are authored once and used for both scales, so
+/// their file names carry the base tag; the scale suffix is added when the
+/// quantized source is written into `sources_x<S>`.
+pub fn terrain_base_tag(world: &str, tile_id: u16) -> String {
+    terrain_tile_tag(world, tile_id, 1)
+        .strip_suffix("_x1")
+        .expect("terrain_tile_tag always ends in the presentation scale")
+        .to_string()
+}
+
 /// Tag of a unit sprite frame (`unit_sprite_<RES>_<FRAME:03>_x<S>`).
 pub fn sprite_tag(resource: &str, frame: u16, scale: u32) -> String {
     sprite_frame_tag(resource, frame, scale)

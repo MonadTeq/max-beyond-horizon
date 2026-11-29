@@ -3,7 +3,7 @@ name = "art-bank"
 version = "0.1.28-alpha"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "Phase 0 (HD art production) art bank: extract identity sources, encode them with remaster-encode, check the identity gates"
+description = "HD art production (Phases 0-2): extract the identity/xBRZ bank, map-palette tile quantization, context sheets, seam control, encode with remaster-encode, check the gates"
 
 # A separate Cargo project (its own Cargo.lock), not part of the max-brh workspace,
 # exactly like remaster-encode.

@@ -1,11 +1,15 @@
 {
   "version": 2,
-  "phase": 1,
+  "phase": 2,
   "generator": "art-bank 0.1.28-alpha",
-  "method": "xbrz+quantize (unit sprites), nearest (pictures, shadows, fonts)",
-  "note": "Phase 1: every unit body frame is the xBRZ xS upscale of the palette preview, quantized back to the source frame's own index set (a colour tie goes to the lower index; deterministic) with coverage = exact nearest of the original silhouette. Pictures, shadows and fonts remain the exact xS nearest upscale (no AI, no model).",
+  "method": "xbrz+quantize+seam-lock (unit sprites and terrain tiles), nearest (chrome, ui, shadows, fonts)",
+  "note": "Phase 2: every terrain tile is an xBRZ xS upscale of the pre-baked RGBA tile (or of a 3x3 real-map context sheet), quantized to the .WRL map palette (a colour tie goes to the lower palette index; deterministic) and, in the default mode, seam-locked: the outer 2 output texels of every edge are the exact nearest expansion of the source edge, so adjacent tiles meet with the colours of the original map. Phase 1 unit body frames are unchanged (xBRZ preview -> nearest index of the source frame's own set, exact nearest coverage). Chrome, UI, shadows and fonts remain the exact xS nearest upscale (no AI, no model).",
   "sprite_scaler": "xbrz-rs 0.1 (xBRZ 1.8)",
   "quantizer": "nearest over the source frame's index set, tie-break: lower index",
+  "tile_mode": "xbrz-locked",
+  "tile_scaler": "xbrz-rs 0.1 (xBRZ 1.8), per tile + seam lock",
+  "tile_quantizer": "nearest over the .WRL map palette, tie-break: lower palette index",
+  "tile_seams": "outer 2 output texels of every tile edge locked to the source edge",
   "model": null,
   "weights_sha256": null,
   "acceptance": null,
@@ -18,7 +22,7 @@
       "class": "terrain_tile",
       "scale": 2,
       "tags": 6939,
-      "bytes": 98800530
+      "bytes": 172074482
     },
     {
       "class": "unit_sprite",
@@ -54,7 +58,7 @@
       "class": "terrain_tile",
       "scale": 4,
       "tags": 6939,
-      "bytes": 116536471
+      "bytes": 423700399
     },
     {
       "class": "unit_sprite",

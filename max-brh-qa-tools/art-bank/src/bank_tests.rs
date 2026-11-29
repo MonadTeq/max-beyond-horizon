@@ -10,6 +10,11 @@ fn tags_follow_the_remaster_conventions() {
         "R3 tag"
     );
     assert_eq!(
+        terrain_base_tag("GREEN_1", 0),
+        "terrain_tile_GREEN_1_000",
+        "scale-less tile tag for the AI previews"
+    );
+    assert_eq!(
         sprite_tag("TANK", 7, 4),
         "unit_sprite_TANK_007_x4",
         "R4 tag"

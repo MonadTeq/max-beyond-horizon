@@ -1,31 +1,38 @@
-//! Phase 0/1 of the HD art production plan
+//! Phase 0/1/2 of the HD art production plan
 //! (`max-brh-docs/development/hd-art-production.md`): the art-bank tool.
 //!
 //! The tool owns the **bank** — one lossless source per remaster tag — and the
 //! steps around it:
 //!
 //! ```text
-//! extract   MAX.RES / .WRL / GNW fonts ──xBRZ+quantize / nearest ×S──▶ sources_x<S>/*.png
+//! extract   MAX.RES / .WRL / GNW fonts ──xBRZ+palette+seam lock / nearest──▶ sources_x<S>/*.png
 //! preview   unit frames ──identity palette──▶                         target/ai-preview
+//! preview-tiles  unique tiles ──singles + 3x3 context sheets──▶       target/ai-tiles
 //! quantize  AI picture ──source index set + nearest coverage──▶       target/art-bank-quantized
+//! quantize-tiles  AI sheet ──centre cut + map palette + seam lock──▶  target/art-bank-quantized-tiles
+//! seams     all adjacent tile pairs ──outer 1-2 px──▶                report / gate
 //! freeze    the PNGs on disk ──SHA-256──▶                             meta/sources.sha256
 //! encode    the bank ──remaster-encode (ktx-rs)──▶                    target/remaster/*.ktx2 + manifest
-//! check     the bank + the .ktx2 ──decode──▶                          gates Г0–Г2 + HdStats accounting
+//! check     the bank + the .ktx2 ──decode──▶                          gates Г0–Г3 + HdStats accounting
 //! ```
 //!
-//! Phase 1 replaces the nearest placeholders of the unit body frames with xBRZ:
+//! Phase 1 replaced the nearest placeholders of the unit body frames with xBRZ:
 //! the frame is expanded through the palette into a preview, xBRZ upscales it, and
 //! the result is quantized back to the source frame's own index set
-//! ([`scale`]). Pictures, shadows and fonts remain the exact nearest upscale. A
-//! human artist — or the owner's AI experiment — replaces file after file; the
-//! pipeline, the manifest and the gates never change, and the frozen
-//! `meta/sources.sha256` records exactly what is in the bank.
+//! ([`scale`]). Phase 2 does the same for the terrain tiles in the **picture**
+//! domain: xBRZ upscales the pre-baked RGBA tile (or a `3 × 3` context sheet for
+//! the external-AI path), the result is quantized to the **map palette** of that
+//! `.WRL`, and the outer 1–2 px seam band is locked to the source edge
+//! ([`tile_scale`]). Shadows, chrome, UI and fonts remain the exact nearest
+//! upscale. `seams` (in [`tile_scale`]) and [`sheets`] are the Phase 2 additions:
+//! the seam metric over all adjacent pairs of the 24 maps and the context-sheet
+//! export/acceptance for an external AI.
 //!
 //! Class → transport, as the R3–R6 contract of `remaster-hd.md` defines it:
 //!
 //! | class | payload | transport |
 //! |---|---|---|
-//! | `terrain_tile_*` | RGBA, map palette baked | ETC1S |
+//! | `terrain_tile_*` | RGBA, map palette baked, xBRZ + palette + seam lock | ETC1S |
 //! | `unit_sprite_*` (×2/×4) | index map: `R` = palette index, `A` = coverage | RGBA8 + zstd (lossless) |
 //! | `unit_shadow_*` | mask: `R` = darkening level, `A` = 255 | UASTC |
 //! | `chrome_*` | RGBA, window palette baked, `A = 0` cut-outs | ETC1S |
@@ -48,7 +55,9 @@ pub mod fonts;
 pub mod png;
 pub mod quantize;
 pub mod scale;
+pub mod sheets;
 pub mod sprites;
+pub mod tile_scale;
 pub mod tiles;
 
 pub use crate::bank::{ArtBank, Asset, AssetClass, AssetSink};

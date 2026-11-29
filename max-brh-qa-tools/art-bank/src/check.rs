@@ -42,6 +42,7 @@ use crate::bank::{
     AssetClass, AssetSink, SCALES,
 };
 use crate::data::GameData;
+use crate::tile_scale::{mask_contains, seam_report, MapPalette, SeamReport, SeamSource};
 use crate::{chrome, extract, fonts, png, sprites, tiles};
 
 /// An allowlisted gap as recorded in `remaster-manifest.json`.
@@ -65,6 +66,9 @@ pub enum Channel {
     Coverage,
     /// Any RGBA difference is a loss (picture classes: reported, `--strict` gates).
     Picture,
+    /// Opaque pre-baked terrain: source colours ⊆ map palette, decoded `A` exact,
+    /// decoded RGB reported (ETC1S is the planned transport).
+    Tile,
 }
 
 impl Channel {
@@ -74,7 +78,8 @@ impl Channel {
             AssetClass::UnitSprite => Self::IndexMap,
             AssetClass::UnitShadow => Self::Payload,
             AssetClass::Font => Self::Coverage,
-            AssetClass::TerrainTile | AssetClass::Chrome | AssetClass::UiSlot => Self::Picture,
+            AssetClass::TerrainTile => Self::Tile,
+            AssetClass::Chrome | AssetClass::UiSlot => Self::Picture,
         }
     }
 }
@@ -98,6 +103,12 @@ pub struct ClassCheck {
     pub payload_mismatch: usize,
     /// Texels whose decoded `R` is outside the source's index set (gate Г2).
     pub index_escapes: usize,
+    /// Source tile texels whose RGB is outside the `.WRL` map palette (gate Г2 of
+    /// the tile class). Counted on the PNG, not on the lossy ETC1S payload.
+    pub palette_escapes: u64,
+    /// Source tile texels whose alpha is not `255` (the tile silhouette is
+    /// rectangular and opaque by contract).
+    pub alpha_escapes: u64,
     /// On a lossless-transport tag: texels whose decoded RGBA differs from the
     /// PNG at all. Must be `0` — the zstd/RGBA path is bit-exact.
     pub lossless_mismatch: usize,
@@ -144,6 +155,8 @@ pub struct ScaleCheck {
     pub tiles_per_world: BTreeMap<String, (usize, u64)>,
     /// Allowlisted gaps of the scale: manifest wildcard -> tags skipped.
     pub gaps: BTreeMap<String, usize>,
+    /// Seam report of the bank at this scale (all adjacent tile pairs).
+    pub seams: Option<SeamReport>,
     /// Human-readable gate failures of this scale.
     pub failures: Vec<String>,
 }
@@ -229,16 +242,51 @@ pub fn run(bank: &ArtBank, scales: &[u32], strict: bool) -> Result<CheckSummary>
     verify_freeze(bank, &mut summary)?;
 
     let cache = RemasterCache::with_manifest(bank.remaster(), manifest.clone());
+    let palettes = Palettes::load(&data)?;
+    let tile_mode = extract::recipe_tile_mode(bank);
 
     for &scale in scales {
-        let mut sink = CheckSink::new(bank, &cache, scale, strict);
-        tiles::extract(&data, scale, &mut sink)?;
+        let mut sink = CheckSink::with_palettes(bank, &cache, Some(&palettes), scale, strict);
+        tiles::extract(&data, scale, tile_mode, &mut sink)?;
         sprites::extract(&data, scale, &mut sink)?;
         chrome::extract(&data, scale, &mut sink)?;
         chrome::extract_ui(scale, &mut sink)?;
         fonts::extract(scale, &mut sink)?;
 
-        summary.scales.push(sink.finish(scale, &manifest));
+        let mut scale_check = sink.finish(scale, &manifest);
+
+        // Gate Г3 — the seam report of the bank as it is on disk. The report
+        // needs the real map adjacency and the `.WRL` palettes, so it is not part
+        // of the asset sink; a bank source with a hand-edited tile edge is caught
+        // here even when the file was frozen.
+        match seam_report(&data, scale, SeamSource::Bank(bank)) {
+            Ok(report) => {
+                if !report.passed() {
+                    scale_check.failures.push(format!(
+                        "seam drift: {} of {} adjacent tile pairs deviate ({} rows, max delta {}; \
+                         {} relation breaks)",
+                        report.drift_pairs,
+                        report.pairs,
+                        report.drift_rows,
+                        report.max_delta,
+                        report.relation_pairs
+                    ));
+
+                    for pair in &report.examples {
+                        scale_check
+                            .failures
+                            .push(format!("seam pair {} deviates", pair.label()));
+                    }
+                }
+
+                scale_check.seams = Some(report);
+            }
+            Err(error) => scale_check
+                .failures
+                .push(format!("seam report failed: {error:#}")),
+        }
+
+        summary.scales.push(scale_check);
     }
 
     summary.gaps_ok = validate_gaps(&mut summary, &declared_gaps, scales);
@@ -421,11 +469,40 @@ fn verify_freeze(bank: &ArtBank, summary: &mut CheckSummary) -> Result<()> {
     Ok(())
 }
 
+/// Map palettes of the 24 planets, with the 2 MiB colour bit mask of each.
+///
+/// The tile palette gate scans every texel of every tile PNG; the mask turns the
+/// containment test into one bit lookup instead of a 256-entry search.
+struct Palettes {
+    by_world: BTreeMap<String, (MapPalette, Vec<u8>)>,
+}
+
+impl Palettes {
+    fn load(data: &GameData) -> Result<Self> {
+        let mut by_world = BTreeMap::new();
+
+        for world in data.worlds() {
+            let map = data.wrl(world)?;
+            let palette = MapPalette::from_wrl(map.palette());
+            let mask = palette.color_mask();
+
+            by_world.insert((*world).to_string(), (palette, mask));
+        }
+
+        Ok(Self { by_world })
+    }
+
+    fn get(&self, world: &str) -> Option<&(MapPalette, Vec<u8>)> {
+        self.by_world.get(world)
+    }
+}
+
 /// The sink that checks every extracted identity asset against the bank and the
 /// encoder output.
 struct CheckSink<'a> {
     bank: &'a ArtBank,
     cache: &'a RemasterCache,
+    palettes: Option<&'a Palettes>,
     scale: u32,
     strict: bool,
     classes: BTreeMap<AssetClass, ClassCheck>,
@@ -443,10 +520,22 @@ struct CheckSink<'a> {
 }
 
 impl<'a> CheckSink<'a> {
+    #[cfg(test)]
     fn new(bank: &'a ArtBank, cache: &'a RemasterCache, scale: u32, strict: bool) -> Self {
+        Self::with_palettes(bank, cache, None, scale, strict)
+    }
+
+    fn with_palettes(
+        bank: &'a ArtBank,
+        cache: &'a RemasterCache,
+        palettes: Option<&'a Palettes>,
+        scale: u32,
+        strict: bool,
+    ) -> Self {
         Self {
             bank,
             cache,
+            palettes,
             scale,
             strict,
             classes: BTreeMap::new(),
@@ -504,6 +593,50 @@ impl<'a> CheckSink<'a> {
                         "{}: the PNG is not the re-derived x{} source ({}x{} on disk)",
                         asset.tag, self.scale, width, height
                     ));
+                }
+
+                // Gate Г2 of the tile class — the source PNG uses only map-palette
+                // colours and is fully opaque. The check is on the PNG, not on the
+                // ETC1S payload: ETC1S is the planned lossy transport and its RGB
+                // drift is reported (`texels exact` / `max delta`).
+                if class == AssetClass::TerrainTile {
+                    if let Some(palettes) = self.palettes {
+                        if (width, height) == (asset.width, asset.height) {
+                            let world = world_of_terrain_tag(&asset.tag);
+
+                            if let Some((_, mask)) = palettes.get(&world) {
+                                let mut palette_escapes = 0_u64;
+                                let mut alpha_escapes = 0_u64;
+
+                                for texel in rgba.chunks_exact(4) {
+                                    if texel[3] != u8::MAX {
+                                        alpha_escapes += 1;
+                                    }
+
+                                    if !mask_contains(mask, [texel[0], texel[1], texel[2]]) {
+                                        palette_escapes += 1;
+                                    }
+                                }
+
+                                entry.palette_escapes += palette_escapes;
+                                entry.alpha_escapes += alpha_escapes;
+
+                                if palette_escapes > 0 {
+                                    self.failures.push(format!(
+                                        "{}: {palette_escapes} tile texels are outside the `{world}` map palette",
+                                        asset.tag
+                                    ));
+                                }
+
+                                if alpha_escapes > 0 {
+                                    self.failures.push(format!(
+                                        "{}: {alpha_escapes} tile texels are not opaque",
+                                        asset.tag
+                                    ));
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -612,6 +745,17 @@ impl<'a> CheckSink<'a> {
                     ));
                 }
             }
+            Channel::Tile => {
+                // The tile silhouette is the rectangle: coverage must stay exact.
+                // The RGB drift of ETC1S is the planned lossy transport and is
+                // reported in the table (`texels exact` / `max delta`).
+                if diff.a != 0 {
+                    self.failures.push(format!(
+                        "{}: tile coverage drifted on {}/{} texels",
+                        asset.tag, diff.a, diff.texels
+                    ));
+                }
+            }
             Channel::Picture => {
                 if self.strict && !diff.is_identical() {
                     self.failures.push(format!(
@@ -697,7 +841,7 @@ impl<'a> CheckSink<'a> {
         }
 
         for extra in scale_tags.iter().filter(|tag| !self.tags.contains(**tag)) {
-            if gap_of_tag(*extra).is_some() {
+            if gap_of_tag(extra).is_some() {
                 self.failures.push(format!(
                     "{extra}: allowlisted gap is encoded but not in the bank"
                 ));
@@ -755,6 +899,7 @@ impl<'a> CheckSink<'a> {
             bank_stats,
             tiles_per_world: std::mem::take(&mut self.tiles_per_world),
             gaps: std::mem::take(&mut self.gaps),
+            seams: None,
             failures: self.failures,
         }
     }
