@@ -58,6 +58,16 @@ pub struct Encoder {
 impl Encoder {
     /// The encoder identity for a run whose primary codec is `primary`.
     pub fn new(primary: crate::encode::Codec) -> Self {
+        Self::from_slug(primary.slug())
+    }
+
+    /// The encoder identity with an explicit `primary_codec` label.
+    ///
+    /// [`crate::encode::run_with`] uses this to record `"mixed"` when the primary
+    /// codec is chosen per tag (the art bank: UASTC for the index-domain classes,
+    /// ETC1S for the pictures). The loader never reads the field; it exists so a
+    /// manifest explains itself.
+    pub fn from_slug(primary_slug: &str) -> Self {
         Self {
             tool: env!("CARGO_PKG_NAME").to_string(),
             tool_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -66,7 +76,7 @@ impl Encoder {
             thread_count: crate::encode::THREAD_COUNT,
             quality_level: crate::encode::QUALITY_LEVEL,
             uastc_flags: crate::encode::UASTC_FLAGS,
-            primary_codec: primary.slug().to_string(),
+            primary_codec: primary_slug.to_string(),
         }
     }
 }

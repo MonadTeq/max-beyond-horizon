@@ -32,6 +32,10 @@ pub const UASTC_FLAGS: u32 = ktx::encode_params::KTX_PACK_UASTC_LEVEL_DEFAULT
 /// Job-pool threads. One: a deterministic encoder must not depend on scheduling.
 pub const THREAD_COUNT: u32 = 1;
 
+/// Manifest label of a run whose primary codec varies per tag (the art bank:
+/// index-domain classes are UASTC, picture classes ETC1S).
+pub const MIXED_PRIMARY: &str = "mixed";
+
 /// The source codecs the remaster pipeline produces for every asset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Codec {
@@ -187,6 +191,26 @@ pub fn run(
     primary: Codec,
     verify: bool,
 ) -> Result<RunSummary> {
+    run_with(source_dir, output_dir, &|_| primary, verify)
+}
+
+/// [`run`] with a **per-tag** primary codec.
+///
+/// The art bank has classes with different transport requirements
+/// (`hd-art-production.md`): index maps and font masks must be encoded with UASTC
+/// (`--primary uastc`), the picture classes keep ETC1S. Both variants are still
+/// produced for every tag — only `assets[].path` differs — and the manifest says
+/// `primary_codec: "mixed"` when the run used more than one primary codec, so a
+/// reader can tell such a manifest from a single-codec one.
+///
+/// `primary_for` receives the manifest tag. It must be a pure function of the tag:
+/// the manifest is required to be deterministic.
+pub fn run_with(
+    source_dir: &Path,
+    output_dir: &Path,
+    primary_for: &dyn Fn(&str) -> Codec,
+    verify: bool,
+) -> Result<RunSummary> {
     let sources = sources::discover(source_dir)?;
 
     std::fs::create_dir_all(output_dir)
@@ -196,6 +220,8 @@ pub fn run(
     let mut assets = Vec::with_capacity(sources.len());
     let mut manifest_assets = BTreeMap::new();
     let mut total_bytes = 0_u64;
+    let mut used_primary: std::collections::BTreeSet<&'static str> =
+        std::collections::BTreeSet::new();
 
     for source in &sources {
         let mut variants = BTreeMap::new();
@@ -231,6 +257,8 @@ pub fn run(
             );
         }
 
+        let primary = primary_for(&source.tag);
+        used_primary.insert(primary.slug());
         let primary_variant = variants
             .get(primary.slug())
             .with_context(|| format!("no `{}` variant for `{}`", primary.slug(), source.tag))?;
@@ -256,7 +284,16 @@ pub fn run(
         });
     }
 
-    let manifest = Manifest::new(Encoder::new(primary), manifest_assets);
+    let primary_slug = match used_primary.len() {
+        0 => "etc1s".to_string(),
+        1 => used_primary
+            .iter()
+            .next()
+            .map(|slug| (*slug).to_string())
+            .unwrap_or_else(|| "etc1s".to_string()),
+        _ => MIXED_PRIMARY.to_string(),
+    };
+    let manifest = Manifest::new(Encoder::from_slug(&primary_slug), manifest_assets);
     let manifest_path = manifest.write(output_dir)?;
     let manifest_bytes = std::fs::read(&manifest_path)
         .with_context(|| format!("cannot read back {}", manifest_path.display()))?;

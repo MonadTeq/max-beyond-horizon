@@ -1,0 +1,325 @@
+//! The art bank: directory layout, asset classes and manifest tags
+//! (`max-brh-docs/development/hd-art-production.md`).
+//!
+//! The bank is a directory of lossless PNG sources next to the game, one file per
+//! remaster manifest tag:
+//!
+//! ```text
+//! max-brh-assets/hd/
+//!   sources_x2/<tag>.png      presentation scale 2
+//!   sources_x4/<tag>.png      presentation scale 4
+//!   meta/recipe.json          how the sources were produced (method, counts)
+//!   meta/sources.sha256       the frozen SHA-256 of every PNG
+//! ```
+//!
+//! The file name **is** the tag, so the encoder (`remaster-encode`) can turn a
+//! bank directory into `target/remaster/*.ktx2` + `remaster-manifest.json`
+//! without a mapping table. Tags are built by `max_assets::remaster` (the R1
+//! loader's own functions), never by string formatting in this tool, so the bank
+//! cannot drift from what the client resolves at run time.
+//!
+//! Phase 0 authors every class as the exact `×S` nearest upscale of the original
+//! data ("identity bank", zero art cost): the pictures are placeholders a human
+//! artist (Phases 1–5) replaces file by file, but the *transport* is already the
+//! final one, so the HD pipeline and its VRAM accounting can be exercised on a
+//! complete bank.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use remaster_encode::encode::Codec;
+
+use max_assets::remaster::{
+    chrome_image_tag, font_tag, sprite_frame_tag, sprite_shadow_tag, terrain_tile_tag, ui_skin_tag,
+};
+
+/// Bank directory relative to the repository root.
+pub const BANK_DIR: &str = "max-brh-assets/hd";
+/// Presentation scales the bank is authored for (`renderscale` ×2 and ×4, fork 3
+/// of `remaster-hd.md`). `S = 1` is never banked: it is the byte-for-byte path.
+pub const SCALES: [u32; 2] = [2, 4];
+/// Name of the freeze list inside `meta/`.
+pub const SOURCES_FILE: &str = "sources.sha256";
+/// Name of the recipe description inside `meta/`.
+pub const RECIPE_FILE: &str = "recipe.json";
+/// Remaster output directory relative to the repository root (the R2 artifact).
+pub const REMASTER_DIR: &str = "target/remaster";
+/// Staging directory of the encoder input (the merged x2 + x4 bank).
+pub const STAGING_DIR: &str = "target/art-bank-sources";
+
+/// Production class of an asset — the classes of the art plan, which decide the
+/// encode codec and the gates that apply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AssetClass {
+    /// `.WRL` map tile, pre-baked RGBA with the map palette.
+    TerrainTile,
+    /// Unit sprite frame, an index map (`R` = palette index, `A` = coverage).
+    UnitSprite,
+    /// Unit sprite shadow, a darkening mask (`R` = mask level).
+    UnitShadow,
+    /// Window chrome / interface image, pre-baked RGBA.
+    Chrome,
+    /// Procedural UI box skin (`max_render::ui::UiBox`), pre-baked RGBA.
+    UiSlot,
+    /// Raster GNW font atlas, ink coverage in `A`.
+    Font,
+}
+
+impl AssetClass {
+    /// Every class, in bank/report order.
+    pub const ALL: [Self; 6] = [
+        Self::TerrainTile,
+        Self::UnitSprite,
+        Self::UnitShadow,
+        Self::Chrome,
+        Self::UiSlot,
+        Self::Font,
+    ];
+
+    /// Stable name of the class (report column, `recipe.json`).
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::TerrainTile => "terrain_tile",
+            Self::UnitSprite => "unit_sprite",
+            Self::UnitShadow => "unit_shadow",
+            Self::Chrome => "chrome",
+            Self::UiSlot => "ui",
+            Self::Font => "font",
+        }
+    }
+
+    /// Tag prefix of the class (the `remaster.rs` convention).
+    pub const fn tag_prefix(self) -> &'static str {
+        match self {
+            Self::TerrainTile => "terrain_tile_",
+            Self::UnitSprite => "unit_sprite_",
+            Self::UnitShadow => "unit_shadow_",
+            Self::Chrome => "chrome_",
+            Self::UiSlot => "ui_",
+            Self::Font => "font_",
+        }
+    }
+
+    /// The class is index-domain: its payload is not a picture but a map of
+    /// palette indices / coverage, so it must be encoded losslessly
+    /// (`remaster-hd.md` §R4/§R6).
+    pub const fn is_index_domain(self) -> bool {
+        matches!(self, Self::UnitSprite | Self::UnitShadow | Self::Font)
+    }
+
+    /// The codec `assets[tag].path` points at for this class.
+    ///
+    /// Index-domain classes take UASTC (high quality, no BasisLZ codebooks that
+    /// could shift an index); the picture classes keep ETC1S, which is several
+    /// times smaller and there the difference is invisible at `×2`/`×4`.
+    pub const fn primary_codec(self) -> Codec {
+        if self.is_index_domain() {
+            Codec::Uastc
+        } else {
+            Codec::Etc1s
+        }
+    }
+
+    /// Class of a manifest tag; `None` for a tag this bank does not own.
+    pub fn of_tag(tag: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|class| tag.starts_with(class.tag_prefix()))
+    }
+}
+
+/// Presentation scale encoded in a `<tag>_x<S>` name.
+///
+/// Every tag of `max_assets::remaster` ends in `_x<S>`, so the scale is part of
+/// the tag and the file name and the two bank directories are self-describing.
+pub fn scale_of_tag(tag: &str) -> Option<u32> {
+    let (_, digits) = tag.rsplit_once("_x")?;
+    let scale: u32 = digits.parse().ok()?;
+
+    (scale > 0 && digits.bytes().all(|byte| byte.is_ascii_digit())).then_some(scale)
+}
+
+/// One bank asset: its tag, class, size and RGBA8 pixels.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asset {
+    /// Manifest tag (also the PNG file stem).
+    pub tag: String,
+    /// Production class.
+    pub class: AssetClass,
+    /// Presentation scale the pixels were authored for.
+    pub scale: u32,
+    /// Width in texels.
+    pub width: u32,
+    /// Height in texels.
+    pub height: u32,
+    /// RGBA8 pixels, row-major: `width * height * 4` bytes.
+    pub rgba: Vec<u8>,
+}
+
+impl Asset {
+    /// Assembles an asset, validating the buffer length and deriving the class
+    /// and the scale from the tag.
+    pub fn new(tag: String, width: u32, height: u32, rgba: Vec<u8>) -> Result<Self> {
+        let class =
+            AssetClass::of_tag(&tag).with_context(|| format!("`{tag}` is not an art-bank tag"))?;
+        let scale = scale_of_tag(&tag)
+            .with_context(|| format!("`{tag}` has no `_x<S>` presentation scale"))?;
+
+        anyhow::ensure!(width > 0 && height > 0, "`{tag}` has no texels");
+        anyhow::ensure!(
+            rgba.len() == width as usize * height as usize * 4,
+            "`{tag}`: {} bytes for {width}x{height}",
+            rgba.len()
+        );
+
+        Ok(Self {
+            tag,
+            class,
+            scale,
+            width,
+            height,
+            rgba,
+        })
+    }
+
+    /// PNG file name of the asset: the tag plus the extension.
+    pub fn file_name(&self) -> String {
+        format!("{}.png", self.tag)
+    }
+
+    /// Drain the pixels (the extractor streams assets through a sink).
+    pub fn into_rgba(self) -> Vec<u8> {
+        self.rgba
+    }
+}
+
+/// Tag of a terrain tile (`terrain_tile_<WORLD>_<ID:03>_x<S>`).
+pub fn terrain_tag(world: &str, tile_id: u16, scale: u32) -> String {
+    terrain_tile_tag(world, tile_id, scale)
+}
+
+/// Tag of a unit sprite frame (`unit_sprite_<RES>_<FRAME:03>_x<S>`).
+pub fn sprite_tag(resource: &str, frame: u16, scale: u32) -> String {
+    sprite_frame_tag(resource, frame, scale)
+}
+
+/// Tag of a unit shadow frame (`unit_shadow_<RES>_<FRAME:03>_x<S>`).
+pub fn shadow_tag(resource: &str, frame: u16, scale: u32) -> String {
+    sprite_shadow_tag(resource, frame, scale)
+}
+
+/// Tag of a chrome image (`chrome_<RES>_x<S>`).
+pub fn chrome_tag(resource: &str, scale: u32) -> String {
+    chrome_image_tag(resource, scale)
+}
+
+/// Tag of a procedural UI box skin (`ui_<SLOT>_x<S>`).
+pub fn ui_tag(slot: &str, scale: u32) -> String {
+    ui_skin_tag(slot, scale)
+}
+
+/// Tag of a font atlas (`font_<FONT>_x<S>`).
+pub fn font_tag_of(font: &str, scale: u32) -> String {
+    font_tag(font, scale)
+}
+
+/// Receives every extracted asset.
+///
+/// The bank writer stores it as a PNG, the `check` sink compares it with what is
+/// already on disk — the extractors themselves do not care, which keeps them free
+/// of file I/O and testable on a `Vec<Asset>`.
+pub trait AssetSink {
+    /// Handles one asset.
+    fn asset(&mut self, asset: Asset) -> Result<()>;
+}
+
+impl AssetSink for Vec<Asset> {
+    fn asset(&mut self, asset: Asset) -> Result<()> {
+        self.push(asset);
+
+        Ok(())
+    }
+}
+
+/// The bank on disk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtBank {
+    root: PathBuf,
+}
+
+impl ArtBank {
+    /// The bank of the repository at `root`.
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    /// Repository root the bank belongs to.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// `max-brh-assets/hd`.
+    pub fn dir(&self) -> PathBuf {
+        self.root.join(BANK_DIR)
+    }
+
+    /// Source directory of one presentation scale (`sources_x2`, `sources_x4`).
+    pub fn sources(&self, scale: u32) -> PathBuf {
+        self.dir().join(format!("sources_x{scale}"))
+    }
+
+    /// `max-brh-assets/hd/meta`.
+    pub fn meta(&self) -> PathBuf {
+        self.dir().join("meta")
+    }
+
+    /// The R2 remaster root the encoder writes (`target/remaster`).
+    pub fn remaster(&self) -> PathBuf {
+        self.root.join(REMASTER_DIR)
+    }
+
+    /// Flat staging directory the encoder reads (x2 and x4 merged).
+    pub fn staging(&self) -> PathBuf {
+        self.root.join(STAGING_DIR)
+    }
+
+    /// Data directory of the original game (`max-original`).
+    pub fn data_dir(&self) -> PathBuf {
+        self.root.join("max-original")
+    }
+}
+
+/// Repository root: `--root`, next to the crate, or upwards from the CWD.
+///
+/// The same rule as `remaster-encode`: the first ancestor that carries
+/// `max-original/MAX.RES` is the root, so the tool works from anywhere in the
+/// checkout.
+pub fn find_root(arguments: &[String]) -> Result<PathBuf> {
+    if let Some(index) = arguments.iter().position(|argument| argument == "--root") {
+        let value = arguments
+            .get(index + 1)
+            .context("`--root` needs a directory")?;
+        let path = PathBuf::from(value);
+
+        return Ok(path.canonicalize().unwrap_or(path));
+    }
+
+    let candidates = [
+        std::env::current_dir()?,
+        Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf(),
+    ];
+
+    for start in candidates {
+        for ancestor in start.ancestors() {
+            if ancestor.join("max-original").join("MAX.RES").is_file() {
+                return Ok(ancestor.to_path_buf());
+            }
+        }
+    }
+
+    anyhow::bail!("cannot find the repository root (max-original/MAX.RES); pass --root")
+}
+
+#[cfg(test)]
+#[path = "bank_tests.rs"]
+mod tests;

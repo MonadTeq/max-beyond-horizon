@@ -164,3 +164,6 @@ max-brh-installer/scripts/staging-report.json
 /max-brh/crates/max_assets/tests/data/PATCHES.RES
 /max-brh/crates/max_core/tests/data/save1_v70.cam
 /max-brh/crates/max_core/tests/data/save2_v70.cam
+
+# art-bank tool (separate Cargo project, owns its own target/).
+max-brh-qa-tools/art-bank/target/

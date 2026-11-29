@@ -146,6 +146,12 @@ fn load(path: &Path, extension: &str) -> Result<Source> {
 }
 
 /// Strips a trailing `@<N>x` scale tag: `"tile@4x"` -> `("tile", 4)`.
+///
+/// The second convention is the art bank (`hd-art-production.md`): there the tag
+/// *itself* ends in `_x<S>` (`unit_sprite_TANK_000_x2`), because one manifest tag
+/// addresses exactly one scale. In that case the tag is kept verbatim and only the
+/// scale is read out of it, so `<tag>_x2.png` produces the tag `<tag>_x2` with
+/// `scale = 2`.
 fn split_scale(stem: &str) -> (String, u32) {
     if let Some(at) = stem.rfind('@') {
         let suffix = &stem[at + 1..];
@@ -154,6 +160,16 @@ fn split_scale(stem: &str) -> (String, u32) {
             if let Ok(scale) = digits.parse::<u32>() {
                 if scale > 0 && !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
                     return (stem[..at].to_string(), scale);
+                }
+            }
+        }
+    }
+
+    if let Some((_, digits)) = stem.rsplit_once("_x") {
+        if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+            if let Ok(scale) = digits.parse::<u32>() {
+                if scale > 0 {
+                    return (stem.to_string(), scale);
                 }
             }
         }
@@ -201,6 +217,26 @@ mod tests {
         assert_eq!(split_scale("tile@0x"), ("tile@0x".to_string(), 1));
         assert_eq!(split_scale("tile@x"), ("tile@x".to_string(), 1));
         assert_eq!(split_scale("tile@4"), ("tile@4".to_string(), 1));
+    }
+
+    #[test]
+    fn the_art_bank_scale_tag_is_read_without_stripping_it() {
+        // The art bank names its files after the manifest tag, and the tag carries
+        // the scale (`hd-art-production.md`), so the tag must stay a `_x2`/`_x4` name.
+        assert_eq!(
+            split_scale("unit_sprite_TANK_000_x2"),
+            ("unit_sprite_TANK_000_x2".to_string(), 2)
+        );
+        assert_eq!(
+            split_scale("terrain_tile_GREEN_1_000_x4"),
+            ("terrain_tile_GREEN_1_000_x4".to_string(), 4)
+        );
+        assert_eq!(split_scale("ui_panel_x1"), ("ui_panel_x1".to_string(), 1));
+        assert_eq!(split_scale("ui_panel_x0"), ("ui_panel_x0".to_string(), 1));
+        assert_eq!(split_scale("ui_panel_x"), ("ui_panel_x".to_string(), 1));
+        assert_eq!(split_scale("ui_panel_x2x"), ("ui_panel_x2x".to_string(), 1));
+        // The `@` convention still wins when both are present.
+        assert_eq!(split_scale("tile_x2@4x"), ("tile_x2".to_string(), 4));
     }
 
     #[test]

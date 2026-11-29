@@ -197,6 +197,76 @@ fn a_changed_source_changes_the_hashes() {
 }
 
 #[test]
+fn a_per_tag_primary_codec_is_recorded_as_mixed() {
+    // The art bank (`hd-art-production.md`) needs UASTC for the index-domain
+    // classes and ETC1S for the pictures, in one manifest. The tag suffix also
+    // carries the presentation scale, which must reach `assets[].scale`.
+    let sources = TempDir::new("mixed-sources");
+    let run = TempDir::new("mixed");
+
+    write_source(&sources.path, "unit_sprite_TANK_000_x2.png", 8, 8, 10);
+    write_source(&sources.path, "terrain_tile_GREEN_1_000_x2.png", 8, 8, 200);
+
+    encode::run_with(
+        &sources.path,
+        &run.path,
+        &|tag| {
+            if tag.starts_with("unit_sprite_") {
+                Codec::Uastc
+            } else {
+                Codec::Etc1s
+            }
+        },
+        false,
+    )
+    .unwrap();
+
+    let cache = RemasterCache::open(&run.path);
+    let sprite = cache
+        .manifest()
+        .get("unit_sprite_TANK_000_x2")
+        .expect("the sprite tag is listed");
+    let tile = cache
+        .manifest()
+        .get("terrain_tile_GREEN_1_000_x2")
+        .expect("the tile tag is listed");
+
+    assert_eq!(sprite.path, "unit_sprite_TANK_000_x2.uastc.ktx2");
+    assert_eq!(tile.path, "terrain_tile_GREEN_1_000_x2.etc1s.ktx2");
+    assert_eq!(
+        sprite.scale, 2,
+        "the `_x2` suffix is the presentation scale"
+    );
+    assert_eq!(tile.scale, 2);
+
+    // Both codecs are still written for every tag.
+    assert!(run
+        .path
+        .join("unit_sprite_TANK_000_x2.etc1s.ktx2")
+        .is_file());
+    assert!(run
+        .path
+        .join("unit_sprite_TANK_000_x2.uastc.ktx2")
+        .is_file());
+    assert!(run
+        .path
+        .join("terrain_tile_GREEN_1_000_x2.etc1s.ktx2")
+        .is_file());
+    assert!(run
+        .path
+        .join("terrain_tile_GREEN_1_000_x2.uastc.ktx2")
+        .is_file());
+    // Both decode with the runtime transcoder (`basisu`).
+    assert_eq!(cache.resolve("unit_sprite_TANK_000_x2").unwrap().width(), 8);
+
+    let json = std::fs::read_to_string(run.path.join("remaster-manifest.json")).unwrap();
+    assert!(
+        json.contains("\"primary_codec\": \"mixed\""),
+        "a mixed run must say so: {json}"
+    );
+}
+
+#[test]
 fn both_codecs_are_written_and_the_primary_codec_is_selectable() {
     let sources = TempDir::new("sources-primary");
     let etc1s_run = TempDir::new("primary-etc1s");

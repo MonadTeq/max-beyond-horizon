@@ -1,0 +1,592 @@
+//! The `check` driver: is the encoded bank still the identity?
+//!
+//! `check` re-derives the identity assets from the original game data and compares
+//! them with **two** things:
+//!
+//! 1. the PNG on disk — gate **A** ("the bank is the `×S` nearest upscale of the
+//!    source"). This is byte-exact for every class and needs no transport;
+//! 2. the `.ktx2` decoded through the R1 loader — gate **B** ("the transport
+//!    preserves what the class needs"), split into the gates of the art plan:
+//!    * **Г1 silhouette without drift** — the coverage channel `A` of every
+//!      index-domain asset (sprite, shadow, font) must equal the source exactly;
+//!    * **Г2 palette indices ⊆ source** — every decoded `R` of a sprite index map
+//!      must be an index the source frame already used, so a team slot can never
+//!      appear out of nowhere. Shadow masks (a level, not an index) and font
+//!      coverage must match `R`/`A` exactly.
+//!
+//! The picture classes (tiles, chrome, UI) are ETC1S by design and are therefore
+//! reported rather than gated; `--strict` turns their difference into a failure
+//! too, for a bank that must be lossless end to end.
+//!
+//! Besides the gates, `check` builds the accounting `HdPresenter::stats` reports at
+//! run time (`max_app::hd::HdStats`): how many tags of each class a match would
+//! substitute and how many bytes the decoded layers keep resident. The numbers are
+//! built the presenter's way — tiles of **one** map (a match loads one), every
+//! sprite/shadow bank (the client loads all of them), chrome and fonts — so the
+//! VRAM quota gate (105 MiB at `S = 2`, 420 MiB at `S = 4`) is checked on the same
+//! quantity `HdPresenter::load` produces.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use anyhow::{Context, Result};
+use max_app::hd::{vram_quota, HdStats};
+use max_assets::remaster::{RemasterCache, RemasterManifest, RemasterTexture, MANIFEST_FILE};
+use max_render::render_scale::RenderScale;
+
+use crate::bank::{scale_of_tag, ArtBank, Asset, AssetClass, AssetSink, SCALES};
+use crate::data::GameData;
+use crate::{chrome, extract, fonts, png, sprites, tiles};
+
+/// What the transport must preserve for a class.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Channel {
+    /// `R` and `A` both exact (shadow mask: the level is the payload).
+    Payload,
+    /// `A` exact, `R` inside the source's index set (sprite index map).
+    IndexMap,
+    /// `A` exact (font ink coverage).
+    Coverage,
+    /// Any RGBA difference is a loss (picture classes: reported, `--strict` gates).
+    Picture,
+}
+
+impl Channel {
+    /// The contract of a class.
+    pub const fn of(class: AssetClass) -> Self {
+        match class {
+            AssetClass::UnitSprite => Self::IndexMap,
+            AssetClass::UnitShadow => Self::Payload,
+            AssetClass::Font => Self::Coverage,
+            AssetClass::TerrainTile | AssetClass::Chrome | AssetClass::UiSlot => Self::Picture,
+        }
+    }
+}
+
+/// Comparison result of one class at one scale.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ClassCheck {
+    /// Assets of the class seen in the extraction.
+    pub tags: usize,
+    /// PNG missing on disk, or tag not resolvable through the loader.
+    pub missing: usize,
+    /// Decoded texture size differs from the source.
+    pub size_mismatch: usize,
+    /// The PNG on disk is not the `×S` identity of the source (gate A).
+    pub identity_mismatch: usize,
+    /// Texels whose coverage (`A`) differs (gate Г1).
+    pub coverage_mismatch: usize,
+    /// Texels whose payload (`R`) differs.
+    pub payload_mismatch: usize,
+    /// Texels whose decoded `R` is outside the source's index set (gate Г2).
+    pub index_escapes: usize,
+    /// Texels compared.
+    pub texels: usize,
+    /// Texels byte-identical in all four channels.
+    pub exact_texels: usize,
+    /// Largest absolute channel difference seen.
+    pub max_delta: u8,
+    /// Bytes the presenter keeps resident for this class.
+    pub decoded_bytes: u64,
+}
+
+impl ClassCheck {
+    /// Share of texels that survived the transport byte for byte (`0..=1`).
+    pub fn exact_fraction(&self) -> f64 {
+        if self.texels == 0 {
+            1.0
+        } else {
+            self.exact_texels as f64 / self.texels as f64
+        }
+    }
+
+    /// Decoded megabytes.
+    pub fn decoded_mib(&self) -> f64 {
+        self.decoded_bytes as f64 / (1024.0 * 1024.0)
+    }
+}
+
+/// Result of one presentation scale.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ScaleCheck {
+    /// Presentation scale.
+    pub scale: u32,
+    /// Per-class comparison.
+    pub classes: BTreeMap<AssetClass, ClassCheck>,
+    /// Accounting of a worst-case match (one map + every sprite + chrome + fonts).
+    pub stats: HdStats,
+    /// The map used for [`Self::stats`] (the one with the most tiles).
+    pub heaviest_world: Option<String>,
+    /// Accounting if every map of the bank were resident at once (the whole bank).
+    pub bank_stats: HdStats,
+    /// Tiles and decoded bytes per planet.
+    pub tiles_per_world: BTreeMap<String, (usize, u64)>,
+    /// Human-readable gate failures of this scale.
+    pub failures: Vec<String>,
+}
+
+impl ScaleCheck {
+    /// The render scale of this entry.
+    pub fn render_scale(&self) -> RenderScale {
+        RenderScale::from_scale(self.scale).unwrap_or(RenderScale::Hd2)
+    }
+}
+
+/// Result of a `check` run.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CheckSummary {
+    /// One entry per checked scale.
+    pub scales: Vec<ScaleCheck>,
+    /// Global gate failures (freeze list, manifest completeness).
+    pub failures: Vec<String>,
+    /// SHA-256 of the manifest, if it was read.
+    pub manifest_sha256: Option<String>,
+    /// Manifest tags.
+    pub manifest_tags: usize,
+    /// Manifest file size in bytes (the whole-bank manifest is large: it records
+    /// the source and both codec hashes of every tag, ~850 bytes per tag).
+    pub manifest_bytes: u64,
+    /// Freeze-list entries verified.
+    pub freeze_entries: usize,
+}
+
+impl CheckSummary {
+    /// Every hard gate passed.
+    pub fn passed(&self) -> bool {
+        self.failures.is_empty() && self.scales.iter().all(|scale| scale.failures.is_empty())
+    }
+
+    /// Every failure, global ones first.
+    pub fn all_failures(&self) -> Vec<String> {
+        let mut failures = self.failures.clone();
+
+        for scale in &self.scales {
+            failures.extend(scale.failures.iter().cloned());
+        }
+
+        failures
+    }
+}
+
+/// Runs the gates on the bank at `scales`.
+pub fn run(bank: &ArtBank, scales: &[u32], strict: bool) -> Result<CheckSummary> {
+    anyhow::ensure!(!scales.is_empty(), "no presentation scale selected");
+
+    let data = GameData::open(bank.root())?;
+    let manifest_path = bank.remaster().join(MANIFEST_FILE);
+    let manifest = RemasterManifest::load(&manifest_path).with_context(|| {
+        format!(
+            "cannot read {} (run `encode` first)",
+            manifest_path.display()
+        )
+    })?;
+    let manifest_bytes = std::fs::read(&manifest_path)
+        .with_context(|| format!("cannot read {}", manifest_path.display()))?;
+
+    let mut summary = CheckSummary {
+        manifest_sha256: Some(remaster_encode::hash::sha256_hex(&manifest_bytes)),
+        manifest_tags: manifest.assets.len(),
+        manifest_bytes: manifest_bytes.len() as u64,
+        ..CheckSummary::default()
+    };
+
+    verify_freeze(bank, &mut summary)?;
+
+    let cache = RemasterCache::with_manifest(bank.remaster(), manifest.clone());
+
+    for &scale in scales {
+        let mut sink = CheckSink::new(bank, &cache, scale, strict);
+        tiles::extract(&data, scale, &mut sink)?;
+        sprites::extract(&data, scale, &mut sink)?;
+        chrome::extract(&data, scale, &mut sink)?;
+        chrome::extract_ui(scale, &mut sink)?;
+        fonts::extract(scale, &mut sink)?;
+
+        summary.scales.push(sink.finish(scale, &manifest));
+    }
+
+    Ok(summary)
+}
+
+/// Verifies `meta/sources.sha256` against the files on disk.
+fn verify_freeze(bank: &ArtBank, summary: &mut CheckSummary) -> Result<()> {
+    let freeze = extract::read_freeze(bank)?;
+    summary.freeze_entries = freeze.len();
+
+    if freeze.is_empty() {
+        summary
+            .failures
+            .push("freeze list is empty (meta/sources.sha256)".to_string());
+
+        return Ok(());
+    }
+
+    let mut listed = BTreeSet::new();
+
+    for (relative, expected) in &freeze {
+        listed.insert(relative.clone());
+        let path = bank.dir().join(relative);
+
+        if !path.is_file() {
+            summary
+                .failures
+                .push(format!("freeze list names a missing file: {relative}"));
+
+            continue;
+        }
+
+        let actual = extract::file_sha256(&path)?;
+
+        if actual != *expected {
+            summary
+                .failures
+                .push(format!("frozen source changed: {relative}"));
+        }
+    }
+
+    // Every PNG of the bank must be frozen: an unfrozen source would enter the
+    // encode without the owner ever seeing it in the manifest.
+    for scale in SCALES {
+        let directory = bank.sources(scale);
+
+        if !directory.is_dir() {
+            continue;
+        }
+
+        for entry in std::fs::read_dir(&directory)? {
+            let path = entry?.path();
+
+            if !path.is_file() {
+                continue;
+            }
+
+            let relative = format!(
+                "{}/{}",
+                directory
+                    .file_name()
+                    .map(|name| name.to_string_lossy().to_string())
+                    .unwrap_or_default(),
+                path.file_name()
+                    .map(|name| name.to_string_lossy().to_string())
+                    .unwrap_or_default()
+            );
+
+            if !listed.contains(&relative) {
+                summary
+                    .failures
+                    .push(format!("source is not in the freeze list: {relative}"));
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// The sink that checks every extracted identity asset against the bank and the
+/// encoder output.
+struct CheckSink<'a> {
+    bank: &'a ArtBank,
+    cache: &'a RemasterCache,
+    scale: u32,
+    strict: bool,
+    classes: BTreeMap<AssetClass, ClassCheck>,
+    tiles_per_world: BTreeMap<String, (usize, u64)>,
+    hd_sprites: usize,
+    hd_shadows: usize,
+    hd_chrome: usize,
+    hd_fonts: usize,
+    sprites_bytes: u64,
+    chrome_bytes: u64,
+    fonts_bytes: u64,
+    tags: BTreeSet<String>,
+    failures: Vec<String>,
+}
+
+impl<'a> CheckSink<'a> {
+    fn new(bank: &'a ArtBank, cache: &'a RemasterCache, scale: u32, strict: bool) -> Self {
+        Self {
+            bank,
+            cache,
+            scale,
+            strict,
+            classes: BTreeMap::new(),
+            tiles_per_world: BTreeMap::new(),
+            hd_sprites: 0,
+            hd_shadows: 0,
+            hd_chrome: 0,
+            hd_fonts: 0,
+            sprites_bytes: 0,
+            chrome_bytes: 0,
+            fonts_bytes: 0,
+            tags: BTreeSet::new(),
+            failures: Vec::new(),
+        }
+    }
+
+    /// Compares one asset and accumulates the accounting.
+    fn check(&mut self, asset: &Asset) -> Result<()> {
+        let class = asset.class;
+        let mut entry = self.classes.get(&class).copied().unwrap_or_default();
+
+        entry.tags += 1;
+        self.tags.insert(asset.tag.clone());
+
+        let outcome = self.compare(asset, &mut entry);
+
+        self.classes.insert(class, entry);
+
+        outcome
+    }
+
+    /// Gate A + gate B of one asset; `entry` is the running class counter.
+    fn compare(&mut self, asset: &Asset, entry: &mut ClassCheck) -> Result<()> {
+        let class = asset.class;
+        let channel = Channel::of(class);
+
+        // Gate A — the frozen PNG is the ×S nearest upscale of the source.
+        let path = self.bank.sources(self.scale).join(asset.file_name());
+
+        match png::read(&path) {
+            Err(error) => {
+                entry.missing += 1;
+                self.failures.push(format!("{}: {error:#}", asset.tag));
+
+                return Ok(());
+            }
+            Ok((width, height, rgba)) => {
+                let identical = (width, height) == (asset.width, asset.height)
+                    && png::diff(&rgba, &asset.rgba).is_identical();
+
+                if !identical {
+                    entry.identity_mismatch += 1;
+                    self.failures.push(format!(
+                        "{}: the PNG is not the x{} identity upscale ({}x{} on disk)",
+                        asset.tag, self.scale, width, height
+                    ));
+                }
+            }
+        }
+
+        // Gate B — the transport preserves what the class needs.
+        let Some(texture) = self.cache.resolve(&asset.tag) else {
+            entry.missing += 1;
+            self.failures.push(format!(
+                "{}: not resolvable through the remaster manifest",
+                asset.tag
+            ));
+
+            return Ok(());
+        };
+
+        if (texture.width(), texture.height()) != (asset.width, asset.height) {
+            entry.size_mismatch += 1;
+            self.failures.push(format!(
+                "{}: decoded {}x{}, source {}x{}",
+                asset.tag,
+                texture.width(),
+                texture.height(),
+                asset.width,
+                asset.height
+            ));
+
+            return Ok(());
+        }
+
+        let diff = png::diff(&asset.rgba, texture.pixels());
+
+        entry.texels += diff.texels;
+        entry.exact_texels += diff.texels - diff.rgba;
+        entry.coverage_mismatch += diff.a;
+        entry.payload_mismatch += diff.r;
+        entry.max_delta = entry.max_delta.max(diff.max_delta);
+
+        if let Channel::IndexMap = channel {
+            let source_indices = png::index_set(&asset.rgba);
+            let escaped = texture
+                .pixels()
+                .chunks_exact(4)
+                .filter(|texel| texel[3] != 0 && !source_indices[usize::from(texel[0])])
+                .count();
+
+            entry.index_escapes += escaped;
+
+            if escaped > 0 {
+                self.failures.push(format!(
+                    "{}: {escaped} texels use a palette index outside the source frame",
+                    asset.tag
+                ));
+            }
+        }
+
+        match channel {
+            Channel::Payload => {
+                if diff.a != 0 || diff.r != 0 {
+                    self.failures.push(format!(
+                        "{}: the payload is not exact (A {}/{}, R {}/{})",
+                        asset.tag, diff.a, diff.texels, diff.r, diff.texels
+                    ));
+                }
+            }
+            Channel::Coverage | Channel::IndexMap => {
+                if diff.a != 0 {
+                    self.failures.push(format!(
+                        "{}: coverage drifted on {}/{} texels",
+                        asset.tag, diff.a, diff.texels
+                    ));
+                }
+            }
+            Channel::Picture => {
+                if self.strict && !diff.is_identical() {
+                    self.failures.push(format!(
+                        "{}: picture class differs on {}/{} texels (max delta {})",
+                        asset.tag, diff.rgba, diff.texels, diff.max_delta
+                    ));
+                }
+            }
+        }
+
+        self.account(asset, &texture, entry);
+
+        Ok(())
+    }
+
+    /// The `HdPresenter::stats` accounting of one resolved texture.
+    ///
+    /// The byte counts mirror `max_app::hd`: terrain is RGBA8 (`pixels().len()`),
+    /// an index map keeps two bytes per texel (`bank_bytes`), chrome is RGBA8 and a
+    /// font atlas one coverage byte per texel (`fonts_bytes`). UI skins are not part
+    /// of `HdStats` (the screen loads `HdUiSkin` itself), so they only count as tags.
+    fn account(&mut self, asset: &Asset, texture: &RemasterTexture, entry: &mut ClassCheck) {
+        let texels = u64::from(texture.width()) * u64::from(texture.height());
+
+        match asset.class {
+            AssetClass::TerrainTile => {
+                let world = world_of_terrain_tag(&asset.tag);
+                let tiles = self.tiles_per_world.entry(world).or_insert((0, 0));
+
+                tiles.0 += 1;
+                tiles.1 += texels * 4;
+                entry.decoded_bytes += texels * 4;
+            }
+            AssetClass::UnitSprite | AssetClass::UnitShadow => {
+                if asset.class == AssetClass::UnitSprite {
+                    self.hd_sprites += 1;
+                } else {
+                    self.hd_shadows += 1;
+                }
+
+                self.sprites_bytes += texels * 2;
+                entry.decoded_bytes += texels * 2;
+            }
+            AssetClass::Chrome => {
+                self.hd_chrome += 1;
+                self.chrome_bytes += texels * 4;
+                entry.decoded_bytes += texels * 4;
+            }
+            AssetClass::UiSlot => {
+                entry.decoded_bytes += texels * 4;
+            }
+            AssetClass::Font => {
+                self.hd_fonts += 1;
+                self.fonts_bytes += texels;
+                entry.decoded_bytes += texels;
+            }
+        }
+    }
+
+    /// Builds the per-scale result and the accounting of a match.
+    fn finish(mut self, scale: u32, manifest: &RemasterManifest) -> ScaleCheck {
+        // A manifest tag no source backs (a stale encode) and a source the manifest
+        // lacks are both fatal: the bank and the remaster root must be one set.
+        let scale_tags: BTreeSet<&str> = manifest
+            .assets
+            .keys()
+            .filter(|tag| scale_of_tag(tag) == Some(scale))
+            .map(String::as_str)
+            .collect();
+
+        for missing in self
+            .tags
+            .iter()
+            .filter(|tag| !scale_tags.contains(tag.as_str()))
+        {
+            self.failures
+                .push(format!("{missing}: encoded but not in the manifest"));
+        }
+
+        for extra in scale_tags.iter().filter(|tag| !self.tags.contains(**tag)) {
+            self.failures
+                .push(format!("{extra}: in the manifest but not in the bank"));
+        }
+
+        let heaviest = self
+            .tiles_per_world
+            .iter()
+            .max_by_key(|(_, (tags, bytes))| (*tags as u64, *bytes))
+            .map(|(world, (tags, bytes))| (world.clone(), *tags, *bytes));
+        let bank_tiles: usize = self.tiles_per_world.values().map(|(tags, _)| *tags).sum();
+        let bank_tiles_bytes: u64 = self.tiles_per_world.values().map(|(_, bytes)| *bytes).sum();
+
+        let bank_stats = HdStats {
+            hd_tiles: bank_tiles,
+            hd_sprites: self.hd_sprites,
+            hd_shadows: self.hd_shadows,
+            hd_chrome: self.hd_chrome,
+            hd_fonts: self.hd_fonts,
+            tiles_bytes: bank_tiles_bytes as usize,
+            sprites_bytes: self.sprites_bytes as usize,
+            chrome_bytes: self.chrome_bytes as usize,
+            fonts_bytes: self.fonts_bytes as usize,
+            cache_bytes: 0,
+        };
+        let stats = HdStats {
+            hd_tiles: heaviest.as_ref().map(|(_, tags, _)| *tags).unwrap_or(0),
+            tiles_bytes: heaviest
+                .as_ref()
+                .map(|(_, _, bytes)| *bytes as usize)
+                .unwrap_or(0),
+            ..bank_stats
+        };
+        let render_scale = RenderScale::from_scale(scale).unwrap_or(RenderScale::Hd2);
+
+        if !stats.fits_quota(render_scale) {
+            self.failures.push(format!(
+                "VRAM: {:.1} MiB of decoded layers exceed the {:.0} MiB quota at x{scale}",
+                stats.total_mib(),
+                vram_quota(render_scale) as f64 / (1024.0 * 1024.0)
+            ));
+        }
+
+        ScaleCheck {
+            scale,
+            classes: std::mem::take(&mut self.classes),
+            stats,
+            heaviest_world: heaviest.map(|(world, _, _)| world),
+            bank_stats,
+            tiles_per_world: std::mem::take(&mut self.tiles_per_world),
+            failures: self.failures,
+        }
+    }
+}
+
+impl AssetSink for CheckSink<'_> {
+    fn asset(&mut self, asset: Asset) -> Result<()> {
+        self.check(&asset)
+    }
+}
+
+/// The planet of a `terrain_tile_<WORLD>_<ID:03>_x<S>` tag.
+///
+/// A tag without the terrain prefix is returned unchanged (it is not a tile).
+pub fn world_of_terrain_tag(tag: &str) -> String {
+    let Some(rest) = tag.strip_prefix(AssetClass::TerrainTile.tag_prefix()) else {
+        return tag.to_string();
+    };
+    let rest = rest.rsplit_once('_').map(|(head, _)| head).unwrap_or(rest);
+    let rest = rest.rsplit_once('_').map(|(head, _)| head).unwrap_or(rest);
+
+    rest.to_string()
+}
+
+#[cfg(test)]
+#[path = "check_tests.rs"]
+mod tests;
