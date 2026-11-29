@@ -17,6 +17,11 @@
       "shadow": null,
       "hash": "sha256:9b7ced54e007df30a071a3b35312a4d9478ca234e85ee60c5a17b6c8df0b3f24"
     },
+    "unit_sprite_rgba_zstd": {
+      "path": "rgba_zstd.ktx2",
+      "scale": 2,
+      "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
     "missing_file": {
       "path": "does_not_exist.ktx2",
       "scale": 2,

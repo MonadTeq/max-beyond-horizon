@@ -16,6 +16,10 @@ max_types = { path = "../max_types" }
 # `max-brh-docs/development/r0-measurements.md` §3.4. Presentation-only; it
 # never touches `max_core`.
 basisu = "=0.1.0"
+# The lossless RGBA8 transport (`variant b` of the art plan): a KTX2 with
+# Zstandard-supercompressed level data is inflated directly, without the Basis
+# transcoder. Pure Rust, so the client keeps its no-C-dependency rule.
+ruzstd = "0.7"
 
 [dev-dependencies]
 # Mission-registry descriptor tests (`tests/mission_registry.rs`): `rstest`

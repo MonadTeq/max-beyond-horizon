@@ -80,6 +80,39 @@ fn uastc_sample_matches_c_reference() {
 }
 
 #[test]
+fn rgba8_zstd_sample_decodes_losslessly() {
+    // `variant b` of the art plan: a KTX2 whose vkFormat is RGBA8 and whose level
+    // data is Zstandard-supercompressed. It must bypass the Basis transcoder and
+    // inflate to the exact texels — including alpha 0, which a lossy codec could
+    // smear into the silhouette.
+    let cache = RemasterCache::open(remaster_root());
+    let texture = cache
+        .resolve("unit_sprite_rgba_zstd")
+        .expect("the lossless RGBA8 sample must resolve");
+
+    assert_eq!((texture.width(), texture.height()), (8, 8));
+    assert_eq!(texture.scale, 2);
+    assert!(texture.has_alpha);
+
+    let mut expected = Vec::with_capacity(8 * 8 * 4);
+
+    for y in 0..8u32 {
+        for x in 0..8u32 {
+            let index = ((x + y * 3) % 11) as u8;
+
+            expected.extend_from_slice(&[
+                index.wrapping_mul(23),
+                (x * 17) as u8,
+                (y * 29) as u8,
+                if x % 4 == 0 { 0 } else { 255 },
+            ]);
+        }
+    }
+
+    assert_eq!(texture.pixels(), expected, "the RGBA8 payload is bit-exact");
+}
+
+#[test]
 fn unknown_tag_resolves_to_none() {
     let cache = RemasterCache::open(remaster_root());
 
