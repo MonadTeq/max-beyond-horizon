@@ -52,6 +52,17 @@ fn screen_of<D: Dispatcher>(app: &App<D>, grid: Point) -> (i32, i32) {
     tile_center(app.viewport(), grid)
 }
 
+/// A complete left click (`GameManager_ProcessInput`, `game_manager.cpp:6473-6493`
+/// and `:6705-6964`): the press only arms the rectangle selection, the release in the
+/// same cell runs the map action. Returns the release transition.
+fn click<D: Dispatcher>(app: &mut App<D>, x: i32, y: i32) -> Transition
+where
+    App<D>: crate::local::SessionLocal,
+{
+    handle_session_input(app, InputEvent::MouseClick(x, y));
+    handle_session_input(app, InputEvent::MouseRelease(x, y))
+}
+
 /// The port's diagnostic lines (message log, `status` line) are drawn only with
 /// the explicit `--debug-text` switch; the minimap/panels stay.
 #[test]
@@ -305,7 +316,7 @@ fn click_selects_own_unit_and_enemy_click_orders_attack() {
     let (mut app, tank, enemy) = test_app();
 
     let (x, y) = screen_of(&app, Point::new(10, 10));
-    let transition = handle_session_input(&mut app, InputEvent::MouseClick(x, y));
+    let transition = click(&mut app, x, y);
 
     assert_eq!(transition, Transition::None);
     assert_eq!(app.hud().selected, Some(tank));
@@ -318,7 +329,7 @@ fn click_selects_own_unit_and_enemy_click_orders_attack() {
 
     // A click on an enemy with an own unit selected — an attack order (08).
     let (ex, ey) = screen_of(&app, Point::new(14, 10));
-    handle_session_input(&mut app, InputEvent::MouseClick(ex, ey));
+    click(&mut app, ex, ey);
 
     // Demo mode applied the packet locally via `apply_command`.
     let unit = app.state_ref().unit(tank).expect("tank");
@@ -378,7 +389,7 @@ fn right_click_on_a_free_cell_deselects_and_cancels_the_modes() {
     let (mut app, tank, _enemy) = test_app();
     let (x, y) = screen_of(&app, Point::new(10, 10));
 
-    handle_session_input(&mut app, InputEvent::MouseClick(x, y));
+    click(&mut app, x, y);
     app.hud_mut().targeting_mode = true;
     app.hud_mut().enter_mode = true;
     app.hud_mut().cursor_mode = crate::unitmenu::CURSOR_LOAD;
@@ -423,7 +434,7 @@ fn right_click_on_a_free_cell_deselects_a_building() {
         .expect("mine spawned");
 
     let (bx, by) = screen_of(&app, Point::new(10, 12));
-    handle_session_input(&mut app, InputEvent::MouseClick(bx, by));
+    click(&mut app, bx, by);
     assert_eq!(app.hud().selected, Some(building));
 
     // A free cell next to it.
@@ -443,7 +454,7 @@ fn left_click_on_a_free_cell_deselects_nothing_without_a_unit() {
     let (mut app, _tank, _enemy) = test_app();
     let (x, y) = screen_of(&app, Point::new(12, 10));
 
-    handle_session_input(&mut app, InputEvent::MouseClick(x, y));
+    click(&mut app, x, y);
 
     // C++ `CURSOR_UNIT_NO_GO` with no selection does nothing — there is no
     // "deselect on empty click" (`game_manager.cpp:6930-6943`).
@@ -551,12 +562,12 @@ fn left_click_on_a_free_cell_queues_a_move_in_a_lockstep_session() {
     let (mut app, tank, _enemy) = network_test_app();
     let (x, y) = screen_of(&app, Point::new(10, 10));
 
-    handle_session_input(&mut app, InputEvent::MouseClick(x, y));
+    click(&mut app, x, y);
 
     let (mx, my) = screen_of(&app, Point::new(11, 10));
     // Oracle `game_manager.cpp:6685-6745`/`:6894-6902`: LMB (`CURSOR_UNIT_GO`)
     // is the move button.
-    handle_session_input(&mut app, InputEvent::MouseClick(mx, my));
+    click(&mut app, mx, my);
 
     assert_eq!(
         app.hud().pending.len(),
@@ -586,10 +597,10 @@ fn demo_orders_apply_through_apply_command() {
     let (mut app, tank, _enemy) = test_app();
     let (x, y) = screen_of(&app, Point::new(10, 10));
 
-    handle_session_input(&mut app, InputEvent::MouseClick(x, y));
+    click(&mut app, x, y);
 
     let (mx, my) = screen_of(&app, Point::new(13, 10));
-    handle_session_input(&mut app, InputEvent::MouseClick(mx, my));
+    click(&mut app, mx, my);
 
     let unit = app.state_ref().unit(tank).expect("tank");
 
@@ -624,11 +635,11 @@ fn repeated_left_click_opens_the_menu_and_ground_cover_is_clicked_through() {
         .expect("road");
 
     let (x, y) = screen_of(&app, Point::new(10, 10));
-    handle_session_input(&mut app, InputEvent::MouseClick(x, y));
+    click(&mut app, x, y);
     assert_eq!(app.hud().selected, Some(tank));
 
     let (rx, ry) = screen_of(&app, Point::new(12, 10));
-    handle_session_input(&mut app, InputEvent::MouseClick(rx, ry));
+    click(&mut app, rx, ry);
 
     // The click moved the tank instead of selecting the road.
     assert_eq!(app.hud().selected, Some(tank));
@@ -639,7 +650,7 @@ fn repeated_left_click_opens_the_menu_and_ground_cover_is_clicked_through() {
 
     // A repeated LMB on the selected unit opens its command menu.
     let (ux, uy) = screen_of(&app, Point::new(10, 10));
-    handle_session_input(&mut app, InputEvent::MouseClick(ux, uy));
+    click(&mut app, ux, uy);
 
     assert!(app.unit_menu().is_some(), "the repeated LMB opens the popup");
 }
@@ -678,11 +689,11 @@ fn aircraft_left_click_on_a_landing_pad_orders_a_landing() {
     app.viewport_mut().center_on_grid(10, 11);
 
     let (px, py) = screen_of(&app, Point::new(10, 13));
-    handle_session_input(&mut app, InputEvent::MouseClick(px, py));
+    click(&mut app, px, py);
     assert_eq!(app.hud().selected, Some(plane));
 
     let (lx, ly) = screen_of(&app, Point::new(10, 10));
-    handle_session_input(&mut app, InputEvent::MouseClick(lx, ly));
+    click(&mut app, lx, ly);
 
     assert_eq!(app.hud().selected, Some(plane), "the pad must not be selected");
 
@@ -773,7 +784,7 @@ fn escape_cancels_then_leaves_the_session() {
     let (mut app, tank, _enemy) = test_app();
     let (x, y) = screen_of(&app, Point::new(10, 10));
 
-    handle_session_input(&mut app, InputEvent::MouseClick(x, y));
+    click(&mut app, x, y);
     assert_eq!(app.hud().selected, Some(tank));
 
     assert_eq!(

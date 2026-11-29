@@ -215,7 +215,7 @@ fn scout_left_click_attacks_a_visible_enemy() {
             .center_on_grid(scout_grid.x, scout_grid.y);
 
         let (sx, sy) = screen_point(&app, scout_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(sx, sy));
+        lmb(&mut app, sx, sy);
         assert_eq!(app.hud().selected, Some(scout));
         assert!(
             app.unit_stats().is_none(),
@@ -223,7 +223,7 @@ fn scout_left_click_attacks_a_visible_enemy() {
         );
 
         let (ex, ey) = screen_point(&app, enemy_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(ex, ey));
+        lmb(&mut app, ex, ey);
 
         assert!(
             app.hud()
@@ -257,7 +257,7 @@ fn right_click_on_selected_unit_opens_the_stats_window() {
         app.viewport_mut().center_on_grid(grid.x, grid.y);
 
         let (x, y) = screen_point(&app, grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(x, y));
+        lmb(&mut app, x, y);
         assert_eq!(app.hud().selected, Some(surveyor));
 
         // The first RMB on the *selected* unit is `UnitStats_Menu`.
@@ -488,13 +488,13 @@ fn aircraft_left_click_hovers_over_a_foreign_ground_unit() {
 
         // Focus the aircraft with a click on its own cell.
         let (ax, ay) = screen_point(&app, aircraft_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(ax, ay));
+        lmb(&mut app, ax, ay);
         assert_eq!(app.hud().selected, Some(aircraft));
 
         // LMB on the foreign tank's cell: the aircraft flies there, the focus
         // stays on the aircraft (no inspection selection).
         let (gx, gy) = screen_point(&app, ground_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(gx, gy));
+        lmb(&mut app, gx, gy);
 
         assert_eq!(
             app.hud().selected,
@@ -608,11 +608,11 @@ fn combat_aircraft_left_click_attacks_a_foreign_unit() {
             .center_on_grid(aircraft_grid.x, aircraft_grid.y);
 
         let (ax, ay) = screen_point(&app, aircraft_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(ax, ay));
+        lmb(&mut app, ax, ay);
         assert_eq!(app.hud().selected, Some(aircraft));
 
         let (ex, ey) = screen_point(&app, enemy_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(ex, ey));
+        lmb(&mut app, ex, ey);
 
         assert_eq!(
             app.hud().selected,
@@ -718,11 +718,11 @@ fn manual_aircraft_left_click_hovers_over_a_foreign_unit() {
             .center_on_grid(aircraft_grid.x, aircraft_grid.y);
 
         let (ax, ay) = screen_point(&app, aircraft_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(ax, ay));
+        lmb(&mut app, ax, ay);
         assert_eq!(app.hud().selected, Some(aircraft));
 
         let (ex, ey) = screen_point(&app, enemy_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(ex, ey));
+        lmb(&mut app, ex, ey);
 
         assert_eq!(
             app.hud().selected,
@@ -840,7 +840,7 @@ fn manual_menu_item_turns_reaction_fire_off_and_allows_the_hover_click() {
         app.hud_mut().select(Some(aircraft));
 
         let (ex, ey) = screen_point(&app, enemy_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(ex, ey));
+        lmb(&mut app, ex, ey);
 
         assert!(
             app.hud()
@@ -927,13 +927,13 @@ fn aircraft_left_click_hovers_over_an_own_ground_unit() {
 
         // Focus the aircraft with a click on its own cell.
         let (ax, ay) = screen_point(&app, aircraft_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(ax, ay));
+        lmb(&mut app, ax, ay);
         assert_eq!(app.hud().selected, Some(aircraft));
 
         // LMB on the own tank's cell: the aircraft flies there and hovers above
         // it; the focus stays on the aircraft.
         let (ox, oy) = screen_point(&app, own_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(ox, oy));
+        lmb(&mut app, ox, oy);
 
         assert_eq!(
             app.hud().selected,
@@ -1039,11 +1039,11 @@ fn aircraft_left_click_hovers_over_an_own_building() {
         app.viewport_mut()
             .center_on_grid(aircraft_grid.x, aircraft_grid.y);
         let (ax, ay) = screen_point(&app, aircraft_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(ax, ay));
+        lmb(&mut app, ax, ay);
         assert_eq!(app.hud().selected, Some(aircraft));
 
         let (bx, by) = screen_point(&app, building_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(bx, by));
+        lmb(&mut app, bx, by);
 
         assert_eq!(
             app.hud().selected,
@@ -1143,11 +1143,11 @@ fn aircraft_left_click_on_an_own_aircraft_still_selects_it() {
         app.viewport_mut()
             .center_on_grid(aircraft_grid.x, aircraft_grid.y);
         let (ax, ay) = screen_point(&app, aircraft_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(ax, ay));
+        lmb(&mut app, ax, ay);
         assert_eq!(app.hud().selected, Some(aircraft));
 
         let (ox, oy) = screen_point(&app, own_air_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(ox, oy));
+        lmb(&mut app, ox, oy);
 
         assert_eq!(
             app.hud().selected,
@@ -1214,11 +1214,11 @@ fn ground_selection_of_an_own_unit_is_unchanged() {
         app.viewport_mut()
             .center_on_grid(first_grid.x, first_grid.y);
         let (fx, fy) = screen_point(&app, first_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(fx, fy));
+        lmb(&mut app, fx, fy);
         assert_eq!(app.hud().selected, Some(first));
 
         let (sx, sy) = screen_point(&app, second_grid);
-        handle_session_input(&mut app, InputEvent::MouseClick(sx, sy));
+        lmb(&mut app, sx, sy);
 
         assert_eq!(
             app.hud().selected,
@@ -1321,4 +1321,12 @@ fn minimap_right_click_orders_the_selected_unit_to_move() {
             "the minimap order must move the unit"
         );
     });
+}
+
+/// A complete left click — `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`
+/// and `:6705-6964`): the press only arms the rectangle selection, the release in the
+/// same cell runs the map action (select / attack / move / activate).
+fn lmb(app: &mut App, x: i32, y: i32) {
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
 }

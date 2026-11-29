@@ -1098,10 +1098,23 @@ pub(crate) fn attempt_stealth_action(state: &mut GameState, unit: &mut UnitInfo)
 /// `UnitsManager_CaptureUnit` (`units_manager.cpp:4339`): the target comes under
 /// the saboteur's team control.
 pub(crate) fn capture_unit(state: &mut GameState, unit_id: UnitId, parent_id: UnitId) {
-    let (new_team, parent_order) = match (state.unit(unit_id), state.unit(parent_id)) {
-        (Some(unit), Some(parent)) => (unit.team, parent.orders),
+    let (new_team, parent_order, target) = match (state.unit(unit_id), state.unit(parent_id)) {
+        (Some(unit), Some(parent)) => (unit.team, parent.orders, (parent.team, parent.unit_type)),
         _ => return,
     };
+
+    // `GameManager_NotifyEvent(parent, 2)` on the attacker's client / the
+    // «Enemy unit captured.» message + `V_M239` on the victim's
+    // (`units_manager.cpp:4344-4350`, `game_manager.cpp:3489-3494`). The report
+    // leaves the simulation as a facade event, never as state; the captured unit is
+    // `parent_id` (the saboteur `unit_id` only supplies the new team).
+    state.sabotage_reports.push(crate::game::SabotageReport {
+        attacker: new_team,
+        team: target.0,
+        unit_type: target.1,
+        captured: true,
+        turns: 0,
+    });
 
     // `if (parent->GetOrder() == ORDER_BUILD || ORDER_CLEAR) { … CancelBuilding }`.
     if parent_order == UnitOrder::Build || parent_order == UnitOrder::Clear {
@@ -1159,6 +1172,18 @@ pub(crate) fn disable_unit(state: &mut GameState, unit_id: UnitId, parent_id: Un
     };
 
     let turns = access::disable_turns(&infiltrator, &parent);
+
+    // `GameManager_NotifyEvent(parent, 3)` on the attacker's client / the
+    // «Enemy unit disabled for %i turns.» message + `V_M244` on the victim's
+    // (`units_manager.cpp:4415-4433`, `game_manager.cpp:3496-3501`). The report
+    // leaves the simulation as a facade event, never as state.
+    state.sabotage_reports.push(crate::game::SabotageReport {
+        attacker: infiltrator.team,
+        team: parent.team,
+        unit_type: parent.unit_type,
+        captured: false,
+        turns: u8::try_from(turns).unwrap_or(u8::MAX),
+    });
 
     if let Some(mut parent) = state.unit(parent_id).cloned() {
         // `parent->StopMove()`.

@@ -9,7 +9,7 @@
 //!
 //! These tests pin the text; the `production.qa` script pins the window itself.
 
-use max_app::local::new_units_message;
+use max_app::local::{new_units_message, turn_announcement_voice};
 use max_app::unit_names::unit_plural_name;
 use max_core::enums::UnitType;
 use max_core::unit::UnitId;
@@ -129,4 +129,89 @@ fn plural_names_follow_the_canon_names() {
         unit_plural_name(UnitType::MaterialStorage),
         "Material Storages"
     );
+}
+
+/// The announcement is **voiced** — `GameManager_ReportNewUnitsMessage`
+/// (`game_manager.cpp:8155-8173`): with `flag` (a reported unit needs more than one
+/// turn to build) it plays `V_M215..V_F217` for one new unit and `V_M206..V_F207` for
+/// several; without such a unit the oracle stays silent.
+fn app_with_teams() -> Option<max_app::App> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let data = root.join("max-original");
+    let assets = root.join("tests/fixtures/assets");
+
+    if !data.join("MAX.RES").is_file() || !assets.join("PATCHES.RES").is_file() {
+        return None;
+    }
+
+    let config = max_app::AppConfig::default()
+        .with_data_dir(&data)
+        .with_assets_dir(&assets);
+    let mut app = max_app::App::new(config);
+    app.init_assets().ok()?;
+
+    let mut setup = max_app::local::LocalSetup::default();
+    setup.world = 0;
+    setup.timer = 0;
+    setup.team_types = [
+        max_core::team::TeamKind::Player,
+        max_core::team::TeamKind::Computer,
+        max_core::team::TeamKind::None,
+        max_core::team::TeamKind::None,
+    ];
+    app.start_local_game(&setup).ok()?;
+
+    Some(app)
+}
+
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn the_turn_announcement_is_voiced_for_long_build_units() {
+    let Some(app) = app_with_teams() else {
+        return;
+    };
+    let team = max_core::team::TeamId::RED;
+    let long = UnitType::ALL
+        .iter()
+        .copied()
+        .find(|unit_type| app.state_ref().turns_to_build(team, *unit_type) > 1)
+        .expect("a unit type that needs more than one turn");
+    let fast = UnitType::ALL
+        .iter()
+        .copied()
+        .find(|unit_type| app.state_ref().turns_to_build(team, *unit_type) == 1);
+
+    // One long-build unit — the singular `V_M215`.
+    let single = [event(long, ProductionEventKind::Spawned)];
+    assert_eq!(
+        turn_announcement_voice(app.state_ref(), team, &single),
+        Some(max_app::sfx::Sfx::TurnNewUnit)
+    );
+
+    // Several — the plural `V_M206`.
+    let several = [
+        event(long, ProductionEventKind::Spawned),
+        event(long, ProductionEventKind::Spawned),
+    ];
+    assert_eq!(
+        turn_announcement_voice(app.state_ref(), team, &several),
+        Some(max_app::sfx::Sfx::TurnNewUnits)
+    );
+
+    // A one-turn unit alone: the oracle's `flag` stays false — no voice.
+    if let Some(fast) = fast {
+        let quick = [event(fast, ProductionEventKind::Spawned)];
+        assert_eq!(
+            turn_announcement_voice(app.state_ref(), team, &quick),
+            None,
+            "no long build time — the announcement is silent"
+        );
+    }
+
+    // The pauses are not part of the announcement (`unit_counters` only).
+    let paused = [event(long, ProductionEventKind::PausedNoMaterials)];
+    assert_eq!(turn_announcement_voice(app.state_ref(), team, &paused), None);
 }

@@ -2263,6 +2263,90 @@ pub(crate) fn destroy_utilities(
     }
 }
 
+/// `UnitsManager_DestroyUnit` casualty counting (`units_manager.cpp:2233-2272`):
+/// the destroyed unit **and the units it holds** are added to their team's
+/// `casualties[unit_type]` table — the numbers of the Reports `Casualties` tab
+/// (`ReportMenu::DrawCasualties`, `reportmenu.cpp:732-785`).
+///
+/// The oracle counts only when the caller passes `count_casualty = true`
+/// (`UnitsManager_DestroyUnit(unit, true)`); `UnitsManager_BuildClearing` forwards
+/// its own `mode`, so a unit removed with the quick-build menu / the site tape is
+/// not a casualty. The filter repeats the C++ one: an id, no `EXPLODING`/`MISSILE_UNIT`
+/// flag and a `SELECTABLE` type.
+///
+/// Held units — a transport/hangar with `ORDER_IDLE` children — are counted first,
+/// with one extra level for a transport carried by a transport
+/// (`units_manager.cpp:2239-2267`).
+pub(crate) fn count_destroyed_casualties(state: &mut GameState, unit_id: UnitId) {
+    let Some(unit) = state.unit(unit_id).cloned() else {
+        return;
+    };
+
+    if unit.flags & (crate::enums::unit_flags::EXPLODING | crate::enums::unit_flags::MISSILE_UNIT) != 0
+        || unit.flags & SELECTABLE == 0
+    {
+        return;
+    }
+
+    // `Access_IsHeldByUnit`: a child with `ORDER_IDLE` and `GetParent() == unit`.
+    let held_by = |state: &GameState, parent: UnitId| -> Vec<UnitId> {
+        state
+            .unit_ids_in_order()
+            .into_iter()
+            .filter(|other| {
+                state.unit(*other).is_some_and(|held| {
+                    held.parent_unit == Some(parent) && held.orders == UnitOrder::Idle
+                })
+            })
+            .collect()
+    };
+
+    if matches!(
+        unit.unit_type,
+        UnitType::Hangar
+            | UnitType::AirUnitsPlant
+            | UnitType::SeaTransport
+            | UnitType::AirTransport
+            | UnitType::ArmouredPersonnelCarrier
+    ) {
+        for held_id in held_by(state, unit_id) {
+            let Some(held) = state.unit(held_id).cloned() else {
+                continue;
+            };
+
+            add_casualty(state, held.team, held.unit_type);
+
+            // A transport inside the transport: one nested level, as C++.
+            if matches!(
+                held.unit_type,
+                UnitType::SeaTransport | UnitType::AirTransport | UnitType::ArmouredPersonnelCarrier
+            ) {
+                for nested_id in held_by(state, held_id) {
+                    let Some(nested) = state.unit(nested_id).cloned() else {
+                        continue;
+                    };
+
+                    add_casualty(state, nested.team, nested.unit_type);
+                }
+            }
+        }
+    }
+
+    add_casualty(state, unit.team, unit.unit_type);
+}
+
+/// `++UnitsManager_TeamInfo[team].casualties[unit_type]` (`units_manager.cpp:2271`).
+fn add_casualty(state: &mut GameState, team: TeamId, unit_type: UnitType) {
+    let Some(info) = state.teams.get_mut(team.0 as usize) else {
+        return;
+    };
+    let index = unit_type as usize;
+
+    if let Some(slot) = info.casualties.get_mut(index) {
+        *slot = slot.wrapping_add(1);
+    }
+}
+
 /// `UnitsManager_BuildClearing(unit, mode)` (`units_manager.cpp:3646-3805`) —
 /// destroying a unit while leaving rubble.
 ///
@@ -2322,6 +2406,12 @@ pub(crate) fn build_clearing(
     }
 
     let remove_rubble = !(unit.unit_type == UnitType::Bulldozer && unit.orders == UnitOrder::Clear);
+
+    // `UnitsManager_DestroyUnit(unit, mode)` — the loss statistics of the Reports
+    // `Casualties` tab (`reportmenu.cpp:732-785`).
+    if mode {
+        count_destroyed_casualties(state, unit_id);
+    }
 
     state.destroy_unit(unit_id);
 

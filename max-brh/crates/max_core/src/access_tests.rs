@@ -1313,3 +1313,135 @@ fn amphibious_units_pay_the_water_surcharge() {
         "a ship pays the base cost on water"
     );
 }
+
+/// `UnitsManager_DestroyUnit` casualties (`units_manager.cpp:2233-2272`): a destroyed
+/// unit is counted in its team `casualties[unit_type]` — the numbers the Reports
+/// `Casualties` tab draws (`ReportMenu::DrawCasualties`, `reportmenu.cpp:732-785`).
+///
+/// `UnitsManager_BuildClearing` forwards its `mode` as the `count_casualty` flag, so a
+/// unit removed with the tape/quick-build menu is not a loss.
+#[test]
+fn build_clearing_counts_the_casualties_of_a_destroyed_unit() {
+    let mut state = state();
+    // `INFILTRATOR` leaves no rubble (`UnitsManager_BuildClearing`,
+    // `units_manager.cpp:3727-3738`), so the freed slot cannot be reused by the
+    // rubble of the destroyed unit and `unit(id)` stays empty.
+    let flags = unit_type_flags(UnitType::Infiltrator);
+    let unit = spawn(
+        &mut state,
+        UnitType::Infiltrator,
+        TeamId::RED,
+        Point::new(5, 5),
+        flags,
+    );
+
+    build_clearing(&mut state, unit, true);
+
+    assert!(state.unit(unit).is_none(), "the unit is gone");
+    assert_eq!(
+        state.teams[0].casualties_for(UnitType::Infiltrator as u16),
+        1,
+        "the destroyed unit is one casualty of its type"
+    );
+
+    let removed = spawn(
+        &mut state,
+        UnitType::Infiltrator,
+        TeamId::RED,
+        Point::new(6, 5),
+        flags,
+    );
+    build_clearing(&mut state, removed, false);
+    assert_eq!(
+        state.teams[0].casualties_for(UnitType::Infiltrator as u16),
+        1,
+        "a removal without count_casualty is not a loss"
+    );
+
+    // The C++ filter: only a `SELECTABLE` type is a casualty. `spawn_unit` always
+    // merges the `SC_UNITS` type flags, so the bit is cleared on the stored unit.
+    let not_selectable = spawn(
+        &mut state,
+        UnitType::Infiltrator,
+        TeamId::RED,
+        Point::new(7, 5),
+        flags,
+    );
+    {
+        let mut unit = state.unit(not_selectable).cloned().expect("unit");
+        unit.flags &= !SELECTABLE;
+        state.write_unit(not_selectable, unit);
+    }
+    build_clearing(&mut state, not_selectable, true);
+    assert_eq!(
+        state.teams[0].casualties_for(UnitType::Infiltrator as u16),
+        1,
+        "a unit without SELECTABLE is not counted"
+    );
+}
+
+/// A transport takes its cargo with it (`units_manager.cpp:2239-2272`): every held
+/// unit (`ORDER_IDLE`, `parent == transport`) is counted, plus one nested level of a
+/// carried transport.
+#[test]
+fn a_destroyed_transport_counts_its_held_units() {
+    let mut state = state();
+    let transport = spawn(
+        &mut state,
+        UnitType::AirTransport,
+        TeamId::RED,
+        Point::new(5, 5),
+        unit_type_flags(UnitType::AirTransport),
+    );
+    let first = spawn(
+        &mut state,
+        UnitType::Tank,
+        TeamId::RED,
+        Point::new(5, 5),
+        unit_type_flags(UnitType::Tank),
+    );
+    let nested_transport = spawn(
+        &mut state,
+        UnitType::SeaTransport,
+        TeamId::RED,
+        Point::new(5, 5),
+        unit_type_flags(UnitType::SeaTransport),
+    );
+    let nested = spawn(
+        &mut state,
+        UnitType::Artillery,
+        TeamId::RED,
+        Point::new(5, 5),
+        unit_type_flags(UnitType::Artillery),
+    );
+
+    for (id, parent) in [(first, transport), (nested_transport, transport), (nested, nested_transport)] {
+        let mut unit = state.unit(id).cloned().expect("held unit");
+        unit.parent_unit = Some(parent);
+        unit.orders = UnitOrder::Idle;
+        state.write_unit(id, unit);
+    }
+
+    build_clearing(&mut state, transport, true);
+
+    assert_eq!(
+        state.teams[0].casualties_for(UnitType::AirTransport as u16),
+        1,
+        "the transport itself"
+    );
+    assert_eq!(
+        state.teams[0].casualties_for(UnitType::Tank as u16),
+        1,
+        "a directly held unit"
+    );
+    assert_eq!(
+        state.teams[0].casualties_for(UnitType::SeaTransport as u16),
+        1,
+        "a held transport"
+    );
+    assert_eq!(
+        state.teams[0].casualties_for(UnitType::Artillery as u16),
+        1,
+        "a unit held by a held transport (one nested level)"
+    );
+}

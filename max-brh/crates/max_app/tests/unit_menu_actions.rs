@@ -772,7 +772,7 @@ fn ui_events_queue_cpp_sounds() {
 
     app.take_sounds();
     // A click on the map — `KCARG0` (`game_manager.cpp:6711`).
-    let _ = handle_session_input(&mut app, InputEvent::MouseClick(300, 200));
+    let _ = lmb(&mut app, 300, 200);
     assert_eq!(app.take_sounds(), vec![Sfx::Click]);
 
     // A panel button — `MBUTT0`. `ZOOM_PLUS` would not do: the chrome zoom pair is
@@ -1262,4 +1262,12 @@ fn air_transport_activate_unloads_the_cargo() {
         }
         other => panic!("expected Order, got {other:?}"),
     }
+}
+
+/// A complete left click — `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`
+/// and `:6705-6964`): the press only arms the rectangle selection, the release in the
+/// same cell runs the map action (select / attack / move / activate).
+fn lmb(app: &mut App, x: i32, y: i32) {
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
 }

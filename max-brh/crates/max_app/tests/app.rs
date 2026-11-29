@@ -920,8 +920,13 @@ fn chrome_click_on_the_map_centre_selects_the_unit_under_it() {
         (grid.x, grid.y)
     );
 
-    let transition =
+    // GNW/map input of the oracle: the press arms the rectangle selection, the
+    // release in the same cell runs the map action (`game_manager.cpp:6473-6493`,
+    // `:6705-6964`).
+    let transition = {
         max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseClick(x, y));
+        max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseRelease(x, y))
+    };
 
     assert_eq!(transition, max_app::ui::Transition::None);
     let selected = app.hud().selected.expect("клик по карте выбирает юнита");

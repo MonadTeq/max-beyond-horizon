@@ -251,3 +251,79 @@ fn casualties_come_from_the_team_loss_counters() {
         "a type with losses is listed"
     );
 }
+
+/// The counters are filled by the simulation itself: a destroyed unit is one casualty
+/// of its type (`UnitsManager_DestroyUnit`, `units_manager.cpp:2233-2272`), so the
+/// `Casualties` tab of the reports screen stops being empty and its numbers change the
+/// drawn frame (`ReportMenu::DrawCasualties`, `reportmenu.cpp:732-785`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn a_destroyed_unit_fills_the_casualties_report() {
+    let Some(mut app) = fixture_app() else {
+        return;
+    };
+
+    // The empty table first: the start units are alive.
+    click(&mut app, layout::REPORTS_BUTTON);
+    click(&mut app, TAB_CASUALTIES);
+    assert!(
+        app.reports().expect("reports").casualty_types.is_empty(),
+        "no losses yet"
+    );
+    let empty = app.render_frame();
+
+    click(&mut app, DONE);
+    assert!(app.reports().is_none());
+
+    // A real combat loss: the tank is destroyed with the `mode = true` flag of
+    // `UnitsManager_BuildClearing` — the path a killed unit takes
+    // (`UnitsManager_DestructUnit` → `BuildClearing(unit, true)`).
+    let tank = app
+        .universe_mut()
+        .spawn_unit(
+            max_core::enums::UnitType::Tank,
+            max_core::team::TeamId::RED,
+            max_core::geo::Point::new(12, 12),
+            max_core::access::unit_type_flags(max_core::enums::UnitType::Tank),
+        )
+        .expect("tank");
+
+    app.universe_mut().build_clearing(tank, true);
+
+    assert_eq!(
+        app.state_ref()
+            .team(max_core::team::TeamId::RED)
+            .expect("RED")
+            .casualties_for(max_core::enums::UnitType::Tank as u16),
+        1,
+        "the destroyed tank is one casualty of its type"
+    );
+
+    // The tab now lists the type and the frame differs from the empty table.
+    click(&mut app, layout::REPORTS_BUTTON);
+    click(&mut app, TAB_CASUALTIES);
+
+    let report = app.reports().expect("reports");
+    assert!(
+        report
+            .casualty_types
+            .contains(&max_core::enums::UnitType::Tank),
+        "the loss is listed"
+    );
+
+    let filled = app.render_frame();
+    let changed = filled
+        .pixels()
+        .chunks_exact(4)
+        .zip(empty.pixels().chunks_exact(4))
+        .filter(|(a, b)| a != b)
+        .count();
+
+    assert!(
+        changed > 0,
+        "the Casualties table must draw the new number, changed pixels: {changed}"
+    );
+}

@@ -379,7 +379,7 @@ seed-пути» остаётся открытым: тесты фиксируют
 | `strategy` (A.2: клан AyersHand → MISSILES) | 6 | `0x71E1` | `0xA02A` | `0x165B` |
 | `production` (A.3: голая база, стройка) | 12 | `0x7682` | `0x0404` | `0xE925` |
 | `factory` (A.1/A.3: замеченный танк → LANDPLT заказывает TANK) | 4 | `0x3CA3` | `0xC107` | `0xF10C` |
-| `combat` (A.4: замеченный TRAINHAL, штурм) | 6 | `0x5D58` | `0xC2D6` | `0xD081` |
+| `combat` (A.4: замеченный TRAINHAL, штурм) | 6 | `0x5D58` | `0x8129` | `0xE4B7` |
 | `research` (A.5: апгрейды + включённый центр) | 4 | `0xCC41` | `0x1240` | `0x755E` |
 | `recon` (A.6: разведчик) | 8 | `0x90D4` | `0x0184` | `0x26BE` |
 
@@ -417,6 +417,8 @@ seed-пути» остаётся открытым: тесты фиксируют
 набора). `combat` не изменился: атакующий не успевает дойти до цели за
 фиксированные раунды. Раскладка снапшота не менялась — бюджет вне него (см.
 `the_movement_budget_is_not_part_of_the_snapshot`).
+
+**2026-11-29, перепин учёта потерь (отчёт `Casualties`):** `UnitsManager_DestroyUnit` (`units_manager.cpp:2233-2272`) теперь считает уничтоженные юниты и их груз в `CTInfo::casualties` — таблицу вкладки `Casualties` отчёта (`ReportMenu::DrawCasualties`, `reportmenu.cpp:732-785`), которая раньше всегда была пуста (`destroy_unit` — `TODO(P3): … loss statistics`). Счётчики входят в снапшот (`TeamInfo`), поэтому в сценарии `combat`, где юнит погибает, меняются `replay_digest_crc` и `state_digest`, а `state_checksum` (`GameManager_GetUnitListChecksum`) их не покрывает и не меняется. Единицы: `access::count_destroyed_casualties`, тесты — `max_core::access::tests::build_clearing_counts_the_casualties_of_a_destroyed_unit`, `…::a_destroyed_transport_counts_its_held_units` и `max_app/tests/reports.rs::a_destroyed_unit_fills_the_casualties_report`.
 
 **2026-11-26, перепин темпа анимации взрывов (дефект 1 ручного прогона):** `progress_explosion` (unit_order.rs) теперь листает кадр раз в **пять** шагов симуляции вместо двух (EXPLOSION_FRAME_STEPS), как в оракуле `UnitsManager_ProgressExplosion` (units_manager.cpp:4030-4036) при тике 42 мс (game_manager.cpp:5103, 	imer.h:27) и шаге порта 60 Гц. Следствия: эффекты (HITEXPLD/LNDEXPLD/…, частицы `RKTSMOKE`/`TRPBUBLE`) живут дольше в шагах, поэтому `ORDER_STATE_ATTACK_PENDING` дольше ждёт окончания анимации попадания — в `factory` и `combat` сдвигаются все три дайджеста (`state_checksum` тоже: `moved`/`image_index` входят в снапшот). Валлидность по `max_core/tests/phase2_frames.rs` (13 кадров `LNDEXPD` = 65 шагов).
 

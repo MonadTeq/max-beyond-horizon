@@ -129,7 +129,8 @@ fn cell_point(app: &App, grid: Point) -> (i32, i32) {
 }
 
 fn click(app: &mut App, point: (i32, i32)) -> Transition {
-    handle_session_input(app, InputEvent::MouseClick(point.0, point.1))
+    max_app::handle_session_input(app, InputEvent::MouseClick(point.0, point.1));
+    max_app::handle_session_input(app, InputEvent::MouseRelease(point.0, point.1))
 }
 
 /// The click on the selected unit: the popup opens first (C++
@@ -345,4 +346,12 @@ fn next_stacked_unit_follows_the_cell_list_cyclically() {
         max_app::hud::next_stacked_unit(state, lone, Point::new(20, 10)),
         None
     );
+}
+
+/// A complete left click — `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`
+/// and `:6705-6964`): the press only arms the rectangle selection, the release in the
+/// same cell runs the map action (select / attack / move / activate).
+fn lmb(app: &mut App, x: i32, y: i32) {
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
 }

@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use max_app::hud;
 use max_app::panels::unit_status_message;
-use max_app::{handle_session_input, App, AppConfig, InputEvent};
+use max_app::{App, AppConfig, InputEvent};
 use max_core::enums::{PlayMode, TeamClan, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
 use max_core::team::{TeamId, TeamKind, TeamUnits};
@@ -253,7 +253,7 @@ fn the_corner_portrait_draws_the_current_order_status() {
     app.viewport_mut().center_on_grid(30, 22);
 
     let (x, y) = screen_point(&app, Point::new(30, 22));
-    let _ = handle_session_input(&mut app, InputEvent::MouseClick(x, y));
+    let _ = lmb(&mut app, x, y);
     assert_eq!(app.hud().selected, Some(tank), "the tank is selected");
 
     let awaiting = app.render_frame();
@@ -273,4 +273,12 @@ fn the_corner_portrait_draws_the_current_order_status() {
         changed_pixels(&awaiting, &building, status_line_rect()) > 0,
         "the status line shows the order: `Awaiting` and `Building` differ"
     );
+}
+
+/// A complete left click — `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`
+/// and `:6705-6964`): the press only arms the rectangle selection, the release in the
+/// same cell runs the map action (select / attack / move / activate).
+fn lmb(app: &mut App, x: i32, y: i32) {
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
 }

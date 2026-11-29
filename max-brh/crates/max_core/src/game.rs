@@ -134,9 +134,28 @@ pub struct LiveAttack {
 }
 
 /// Which unit sound to play — C++ `Unit::SfxType`
-/// (`unit.hpp:49-68`), in the combat scope.
+/// (`unit.hpp:49-68`).
+///
+/// The movement/work kinds are listed for the client's `SoundManager::PlaySfx(unit, …)`
+/// calls that the oracle makes for the **selected** unit only
+/// (`UnitInfo::Move`, `units_manager.cpp:2821/2871`); they are chosen by the
+/// presentation layer from the unit's state, so the simulation never pushes them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnitSoundKind {
+    /// `SFX_TYPE_IDLE` — the engine at rest (`UnitInfo::MoveFinished`).
+    Idle,
+    /// `SFX_TYPE_DRIVE` — `UnitInfo::Move` while the route has steps left
+    /// (`unitinfo.cpp:1749-1753`; `airpath.cpp:215`).
+    Drive,
+    /// `SFX_TYPE_STOP` — the last step of a route (`unitinfo.cpp:1755-1756`;
+    /// `airpath.cpp:266`).
+    Stop,
+    /// `SFX_TYPE_BUILDING` — a builder in `ORDER_STATE_BUILD_IN_PROGRESS`
+    /// (`units_manager.cpp:2870-2872`).
+    Building,
+    /// `SFX_TYPE_TURRET` — the turret starts aiming (`ORDER_STATE_ATTACK_BEGINNING`,
+    /// `units_manager.cpp:2820-2822`).
+    Turret,
     /// `SFX_TYPE_FIRE` — `UnitInfo::PrepareFire` (`unitinfo.cpp:4725`).
     Fire,
     /// `SFX_TYPE_HIT` — a hit on a live target (`units_manager.cpp:3922`).
@@ -160,6 +179,30 @@ pub struct UnitSound {
     pub unit_type: crate::enums::UnitType,
     /// Sound type.
     pub kind: UnitSoundKind,
+}
+
+/// A successful sabotage action — `UnitsManager_CaptureUnit`/`UnitsManager_DisableUnit`
+/// (`units_manager.cpp:4339-4488`).
+///
+/// The oracle reports it with `GameManager_NotifyEvent` (`game_manager.cpp:3489-3501`):
+/// the attacker's player sees «%s has been captured!» / «%s has been disabled!», the
+/// victim sees «Enemy unit captured.» / «Enemy unit disabled for %i turns.», each with
+/// its `V_M*` voice. Both sides are carried in the report, so the client can pick the
+/// right message without a team lookup; the report is a UI event and never part of the
+/// snapshot/CRC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SabotageReport {
+    /// The saboteur's team (`parent->team`).
+    pub attacker: crate::team::TeamId,
+    /// The victim team (`unit->team`).
+    pub team: crate::team::TeamId,
+    /// The victim's type at the moment of the action (`GetUnitType`).
+    pub unit_type: crate::enums::UnitType,
+    /// `true` — captured, `false` — disabled.
+    pub captured: bool,
+    /// `disabled_turns_remaining` of a disable (`turns_disabled`,
+    /// `units_manager.cpp:4401-4413`).
+    pub turns: u8,
 }
 
 /// Visual pace of the simulation's unit movement, in cells per second.
@@ -584,6 +627,13 @@ pub(crate) struct GameState {
     /// A UI/QA report (like `unit_sounds`), **not** part of the snapshot/CRC:
     /// the client drains it into [`crate::universe::GameEvent::EnemySpotted`].
     pub(crate) spotted_reports: Vec<UnitId>,
+    /// Successful captures/disables for the UI report — `UnitsManager_CaptureUnit`/
+    /// `UnitsManager_DisableUnit` (`units_manager.cpp:4339-4488`), reported by
+    /// `GameManager_NotifyEvent` (`game_manager.cpp:3489-3501`).
+    ///
+    /// A UI/QA report (like `spotted_reports`), **not** part of the snapshot/CRC:
+    /// the client drains it into [`crate::universe::GameEvent::Sabotage`].
+    pub(crate) sabotage_reports: Vec<SabotageReport>,
     /// The turn close in progress ([`ClosingTurn`]) — the incremental, drawing-paced
     /// walk of the closing team's routes. `None` when no turn is closing.
     ///
@@ -761,6 +811,7 @@ impl GameState {
             industry_message: None,
             unit_sounds: Vec::new(),
             spotted_reports: Vec::new(),
+            sabotage_reports: Vec::new(),
             closing_turn: None,
             movement_budget: std::collections::BTreeMap::new(),
             fast_movement: false,
@@ -889,6 +940,7 @@ impl GameState {
         self.unit_events.clear();
         self.live_attacks.clear();
         self.spotted_reports.clear();
+        self.sabotage_reports.clear();
         self.path_requests.clear();
         self.chat_log.clear();
         for targets in &mut self.delayed_attack_targets {
@@ -3015,6 +3067,16 @@ impl GameState {
     /// (`GameManager_NotifyEvent`, `game_manager.cpp:3458-3470`).
     pub(crate) fn take_spotted_reports(&mut self) -> Vec<UnitId> {
         std::mem::take(&mut self.spotted_reports)
+    }
+
+    /// Takes the sabotage reports — a successful capture or disable
+    /// ([`SabotageReport`]).
+    ///
+    /// The facade turns them into [`crate::universe::GameEvent::Sabotage`]; the
+    /// client shows the `GameManager_NotifyEvent` message and the voice
+    /// (`game_manager.cpp:3445-3527`, `units_manager.cpp:4339-4488`).
+    pub(crate) fn take_sabotage_reports(&mut self) -> Vec<SabotageReport> {
+        std::mem::take(&mut self.sabotage_reports)
     }
 
     /// `UnitInfo::UpdateProduction` (`unitinfo.cpp:2904`) — reset of speeds,

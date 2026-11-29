@@ -334,6 +334,14 @@ pub enum GameEvent {
         /// The spotted enemy.
         unit: UnitId,
     },
+    /// A successful sabotage action — capture or disable
+    /// (`UnitsManager_CaptureUnit`/`UnitsManager_DisableUnit`,
+    /// `units_manager.cpp:4339-4488`).
+    ///
+    /// The client picks the message and the voice by the side of the report
+    /// (`GameManager_NotifyEvent`, `game_manager.cpp:3489-3501`, `:3518-3526`).
+    /// A UI report, never simulation state.
+    Sabotage(crate::game::SabotageReport),
     /// A complex power message.
     Industry(String),
     /// In-game chat (packet 18).
@@ -1360,6 +1368,9 @@ impl<D: Dispatcher> GameUniverse<D> {
         }
         for unit in self.state.take_spotted_reports() {
             self.bus.push(GameEvent::EnemySpotted { unit });
+        }
+        for report in self.state.take_sabotage_reports() {
+            self.bus.push(GameEvent::Sabotage(report));
         }
         if let Some(message) = self.state.take_industry_message() {
             self.bus.push(GameEvent::Industry(message));

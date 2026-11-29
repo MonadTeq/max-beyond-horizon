@@ -199,7 +199,7 @@ fn open_build_menu_via_popup(app: &mut App, builder: UnitId) {
     let (x, y) = screen_point(app, grid);
 
     let _ = handle_session_input(app, InputEvent::MouseMove(x, y));
-    let _ = handle_session_input(app, InputEvent::MouseClick(x, y));
+    let _ = lmb(app, x, y);
 
     assert!(app.unit_menu().is_some(), "попап юнита открыт");
 
@@ -908,4 +908,12 @@ fn count_changed_in_rect(    left: &max_render::buffer::RgbaBuffer,
     }
 
     changed
+}
+
+/// A complete left click — `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`
+/// and `:6705-6964`): the press only arms the rectangle selection, the release in the
+/// same cell runs the map action (select / attack / move / activate).
+fn lmb(app: &mut App, x: i32, y: i32) {
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
 }

@@ -85,7 +85,14 @@ const FACTORY_CRCS: (u16, u16, u16) = (0x3CA3, 0xC107, 0xF10C);
 /// Unchanged by the movement tempo (2026-11-27): the scenario's attacker does not
 /// reach its target within the fixed rounds, so no routed position is in the
 /// digest.
-const COMBAT_CRCS: (u16, u16, u16) = (0x5D58, 0xC2D6, 0xD081);
+///
+/// Repinned (2026-11-29, Reports `Casualties`): `UnitsManager_DestroyUnit`
+/// (`units_manager.cpp:2233-2272`) now counts the destroyed units in
+/// `CTInfo::casualties` — the loss table of `ReportMenu::DrawCasualties`
+/// (`reportmenu.cpp:732-785`). The counters are a `TeamInfo` snapshot field, so the
+/// replay and state digests change once a unit dies in the scenario; the packet 45
+/// checksum (`GameManager_GetUnitListChecksum`) does not cover them and stays.
+const COMBAT_CRCS: (u16, u16, u16) = (0x5D58, 0x8129, 0xE4B7);
 /// Pinned digests of the research scenario (A.5: upgrades + powered centre, 4
 /// rounds).
 ///

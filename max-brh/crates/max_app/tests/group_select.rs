@@ -93,12 +93,16 @@ fn spawn_tank(app: &mut App, grid: Point) -> UnitId {
 }
 
 fn click(app: &mut App, point: (i32, i32)) {
-    handle_session_input(app, InputEvent::MouseClick(point.0, point.1));
+    lmb(app, point.0, point.1);
 }
 
 /// The rectangle drag: press, one pointer move past the 16 px threshold, release.
+///
+/// The press is sent on its own: `GameManager_ProcessInput` (`game_manager.cpp:6487-6492`)
+/// arms `RenderState = 1` there and the release of a click would already run the map
+/// action.
 fn drag(app: &mut App, from: (i32, i32), to: (i32, i32)) {
-    click(app, from);
+    handle_session_input(app, InputEvent::MouseClick(from.0, from.1));
     handle_session_input(app, InputEvent::MouseMove(to.0, to.1));
     handle_session_input(app, InputEvent::MouseRelease(to.0, to.1));
 }
@@ -409,7 +413,9 @@ fn the_frame_is_drawn_while_the_pointer_moves() {
         let from = cell_point(&app, right);
         let to = cell_point(&app, below);
 
-        click(&mut app, from);
+        // The press arms the drag (`RenderState = 1`, `game_manager.cpp:6487-6492`);
+        // a click (press + release) would already run the map action.
+        handle_session_input(&mut app, InputEvent::MouseClick(from.0, from.1));
         handle_session_input(&mut app, InputEvent::MouseMove(to.0, to.1));
 
         let drag = app.hud().multi_select_frame().expect("the drag is armed");
@@ -685,4 +691,12 @@ fn right_click_on_a_free_cell_dissolves_the_group() {
         assert!(log_has(&app, "Group reset"));
         assert!(log_has(&app, "Cancelled"));
     });
+}
+
+/// A complete left click — `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`
+/// and `:6705-6964`): the press only arms the rectangle selection, the release in the
+/// same cell runs the map action (select / attack / move / activate).
+fn lmb(app: &mut App, x: i32, y: i32) {
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
 }

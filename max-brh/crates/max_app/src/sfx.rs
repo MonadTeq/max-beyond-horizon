@@ -18,10 +18,18 @@
 //! | self-destruct `Arm` | `MBUTT0` | `units_manager.cpp:312` |
 //! | placing a build site | `V_M049` | `game_manager.cpp:4569` (`PlayVoice`) |
 //! | repair/refuel/cargo transfer | `V_M210`/`V_M085`/`V_M224` | `game_manager.cpp:4609/4626/4675` |
+//! | «%s has been captured!» (saboteur) | `V_M243` | `game_manager.cpp:3492` |
+//! | «%s has been disabled!» (saboteur) | `V_M249` | `game_manager.cpp:3499` |
+//! | «Enemy unit captured.» (victim) | `V_M239` | `units_manager.cpp:4349` |
+//! | «Enemy unit disabled for %i turns.» (victim) | `V_M244` | `units_manager.cpp:4432` |
+//! | turn announcement, one new long-build unit | `V_M215` | `game_manager.cpp:8162-8164` |
+//! | turn announcement, several | `V_M206` | `game_manager.cpp:8170-8172` |
 //!
 //! Voices (`V_*`) are also `.spw` resources, so they go through the same player; they
 //! are disabled by the `disable_voice` setting, the effects — by `disable_fx`
-//! (`Preferences`).
+//! (`Preferences`). `PlayVoice(id1, id2)` picks one of the male/female variants at
+//! random in C++; the port plays the first id of the range — audio is presentation
+//! only and never enters the snapshot.
 //!
 //! # Combat sounds (`SC_UNITS`)
 //!
@@ -41,6 +49,17 @@
 //! * explosion — in the same place when `hits == 0` (`units_manager.cpp:3929`),
 //!   `SFX_TYPE_EXPLOAD` (`LNDEXPLD`/`AIREXPLD`/`SEAEXPLD`/`BLDEXPLD`/
 //!   `HITEXPLD` have no sound of their own — `GEN_XPLD` plays, as in C++).
+//!
+//! The same table also carries the **movement and work** sounds of the selected unit
+//! (`idle`/`drive`/`stop`/`building`/`turret`): `UnitInfo::Move` uses `SFX_TYPE_DRIVE`
+//! while the route has steps left and `SFX_TYPE_STOP` on the last one
+//! (`unitinfo.cpp:1749-1758`, `airpath.cpp:215/266`), a builder in
+//! `ORDER_STATE_BUILD_IN_PROGRESS` plays `SFX_TYPE_BUILDING`
+//! (`units_manager.cpp:2870-2872`) and `ORDER_STATE_ATTACK_BEGINNING` plays
+//! `SFX_TYPE_TURRET` (`:2820-2822`). They are **persistent** sounds in `SC_UNITS`
+//! (`drive`/`stop`/`building`), so `PlaySfx` starts them once per change and never
+//! plays a default one (`sound_manager.cpp:429-435`); the state machine is
+//! [`crate::unitsfx::SelectedUnitSounds`].
 
 use std::sync::OnceLock;
 
@@ -77,6 +96,25 @@ pub enum Sfx {
     Reload,
     /// `V_M224` — cargo transfer (`GameManager_TransferCargo`).
     Transfer,
+    /// `V_M243` — «%s has been captured!» on the saboteur's client
+    /// (`GameManager_NotifyEvent`, `game_manager.cpp:3489-3494`).
+    CaptureAttacker,
+    /// `V_M239` — «Enemy unit captured.» on the victim's client
+    /// (`UnitsManager_CaptureUnit`, `units_manager.cpp:4347-4350`).
+    CaptureVictim,
+    /// `V_M249` — «%s has been disabled!» on the saboteur's client
+    /// (`game_manager.cpp:3496-3501`).
+    DisableAttacker,
+    /// `V_M244` — «Enemy unit disabled for %i turns.» on the victim's client
+    /// (`UnitsManager_DisableUnit`, `units_manager.cpp:4432`).
+    DisableVictim,
+    /// `V_M215` — the turn-start announcement when **one** new unit with a build
+    /// time above one turn is ready (`GameManager_ReportNewUnitsMessage`,
+    /// `game_manager.cpp:8158-8165`).
+    TurnNewUnit,
+    /// `V_M206` — the same announcement for several new units
+    /// (`game_manager.cpp:8166-8173`).
+    TurnNewUnits,
 }
 
 impl Sfx {
@@ -96,6 +134,12 @@ impl Sfx {
             Self::Repair => "V_M210",
             Self::Reload => "V_M085",
             Self::Transfer => "V_M224",
+            Self::CaptureAttacker => "V_M243",
+            Self::CaptureVictim => "V_M239",
+            Self::DisableAttacker => "V_M249",
+            Self::DisableVictim => "V_M244",
+            Self::TurnNewUnit => "V_M215",
+            Self::TurnNewUnits => "V_M206",
         }
     }
 
@@ -103,7 +147,16 @@ impl Sfx {
     pub const fn is_voice(self) -> bool {
         matches!(
             self,
-            Self::BuildSitePlaced | Self::Repair | Self::Reload | Self::Transfer
+            Self::BuildSitePlaced
+                | Self::Repair
+                | Self::Reload
+                | Self::Transfer
+                | Self::CaptureAttacker
+                | Self::CaptureVictim
+                | Self::DisableAttacker
+                | Self::DisableVictim
+                | Self::TurnNewUnit
+                | Self::TurnNewUnits
         )
     }
 }
@@ -149,6 +202,16 @@ struct UnitSfxJson {
 #[derive(Debug, Clone, Deserialize)]
 struct UnitSfxRecord {
     token: String,
+    #[serde(default)]
+    idle: Option<UnitSfxJson>,
+    #[serde(default)]
+    drive: Option<UnitSfxJson>,
+    #[serde(default)]
+    stop: Option<UnitSfxJson>,
+    #[serde(default)]
+    building: Option<UnitSfxJson>,
+    #[serde(default)]
+    turret: Option<UnitSfxJson>,
     fire: Option<UnitSfxJson>,
     hit: Option<UnitSfxJson>,
     expload: Option<UnitSfxJson>,
@@ -180,6 +243,11 @@ pub fn unit_sound(unit_type: UnitType, kind: UnitSoundKind) -> Option<UnitSfxInf
     let record = unit_sfx_table().get(unit_type as usize)?;
 
     let entry = match kind {
+        UnitSoundKind::Idle => record.idle.as_ref(),
+        UnitSoundKind::Drive => record.drive.as_ref(),
+        UnitSoundKind::Stop => record.stop.as_ref(),
+        UnitSoundKind::Building => record.building.as_ref(),
+        UnitSoundKind::Turret => record.turret.as_ref(),
         UnitSoundKind::Fire => record.fire.as_ref(),
         UnitSoundKind::Hit => record.hit.as_ref(),
         UnitSoundKind::Explode => record.expload.as_ref(),

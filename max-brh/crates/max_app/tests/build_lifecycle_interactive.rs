@@ -29,7 +29,6 @@ mod original_data;
 use std::path::{Path, PathBuf};
 
 use max_app::local::{LocalPhase, LocalSetup};
-use max_app::ui::{handle_session_input, InputEvent};
 use max_app::{App, AppConfig};
 use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
@@ -277,7 +276,7 @@ fn run_build_cycle() {
     // The player clicks the DRAWN builder — it is in the tape center, the sprite
     // stands at the corner of four cells, not in its `grid`.
     let (click_x, click_y) = builder_sprite_screen(&app, UnitType::TrainingHall, building_unit.grid);
-    handle_session_input(&mut app, InputEvent::MouseClick(click_x, click_y));
+    lmb(&mut app, click_x, click_y);
 
     assert_eq!(
         app.hud().selected,
@@ -307,7 +306,7 @@ fn run_build_cycle() {
 
     // `game_manager.cpp:6879-6890`: LMB on the ring = `CURSOR_UNIT_GO` →
     // `ORDER_ACTIVATE`/`IN_TRANSITION`.
-    handle_session_input(&mut app, InputEvent::MouseClick(ring_x, ring_y));
+    lmb(&mut app, ring_x, ring_y);
 
     assert_eq!(
         app.state_ref().unit(builder).map(|unit| unit.orders),
@@ -478,7 +477,7 @@ fn left_click_while_building_is_no_go_and_keeps_the_site() {
         "курсор над клеткой увода — CURSOR_UNIT_NO_GO"
     );
 
-    handle_session_input(&mut app, InputEvent::MouseClick(click_x, click_y));
+    lmb(&mut app, click_x, click_y);
 
     let unit = app.state_ref().unit(builder).expect("builder alive").clone();
     assert_eq!(
@@ -668,4 +667,12 @@ fn builder_exit_click_zone_is_a_four_by_four_block_around_the_site() {
             "клетка {cell:?} уже за пределами 4×4"
         );
     }
+}
+
+/// A complete left click — `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`
+/// and `:6705-6964`): the press only arms the rectangle selection, the release in the
+/// same cell runs the map action (select / attack / move / activate).
+fn lmb(app: &mut App, x: i32, y: i32) {
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
 }

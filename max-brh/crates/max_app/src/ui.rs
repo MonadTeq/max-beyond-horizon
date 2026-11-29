@@ -2703,6 +2703,11 @@ where
             // through `GameManager_ProcessInput` (`game_manager.cpp:6645-6679`).
             if chrome {
                 if let Some(button) = panels::panel_button_at(x, y) {
+                    // The release belongs to the panel, not to an armed map drag:
+                    // the oracle maps the point to another window, so `RenderState`
+                    // never turns the release into a box (`:6705-6709`).
+                    app.hud_mut().multi_select = None;
+
                     if crate::press::started_in(button.rect()) {
                         return match button {
                             PanelButton::ZoomPlus | PanelButton::ZoomMinus => {
@@ -2720,6 +2725,8 @@ where
                 let rect = layout.button(button);
                 let rect = PixelRect::new(rect.x, rect.y, rect.width, rect.height);
 
+                app.hud_mut().multi_select = None;
+
                 if crate::press::started_in(rect) {
                     return match button {
                         HudButton::EndTurn => {
@@ -2733,8 +2740,9 @@ where
                 return Transition::None;
             }
 
-            // Rectangle selection release (`game_manager.cpp:6513-6525`).
-            if let Some(transition) = session_multi_select_release(app, x, y, chrome) {
+            // Rectangle selection release (`game_manager.cpp:6513-6525`); a plain
+            // click runs the map action here (`:6705-6964`).
+            if let Some(transition) = session_multi_select_release(app, x, y, chrome, blocked) {
                 return transition;
             }
 
@@ -2753,17 +2761,24 @@ where
                     return Transition::None;
                 }
 
+                // A press on the map only arms the selection (`:6473-6493`); the
+                // map action runs on the release (`:6705-6964`).
+                if let Some((map_x, map_y)) = panels::screen_to_map(x, y) {
+                    let viewport = app.map_viewport();
+                    session_map_left_press(app, &viewport, map_x, map_y);
+
+                    return Transition::None;
+                }
+
                 // Panels/minimap are view controls; during a foreign turn the map
                 // gives no orders but still supports inspection (manual-run defect 2).
-                session_chrome_left_click(app, x, y, blocked)
+                session_chrome_left_click(app, x, y)
             } else if hud::hud_button_at(width, height, x, y).is_some() {
                 // The procedural HUD buttons are GNW buttons as well: act on the
                 // release over the pressed one.
                 Transition::None
-            } else if blocked {
-                session_left_click(app, width, height, x, y, true)
             } else {
-                session_left_click(app, width, height, x, y, false)
+                session_left_click(app, width, height, x, y)
             }
         }
         InputEvent::RightClick(x, y) => {
@@ -3867,29 +3882,25 @@ where
     Transition::None
 }
 
-/// Left button without chrome: procedural HUD buttons → minimap → map.
+/// Left button press without chrome: procedural HUD buttons → minimap → map.
 ///
-/// `inspect_only` — a foreign team is moving: HUD buttons and the minimap camera work,
-/// the map only selects/inspects ([`session_inspect_click`]).
+/// The HUD buttons are GNW controls: their action runs on the release over the
+/// pressed one, the press only arms the picture. The minimap centers the camera on
+/// both the press and the release (`game_manager.cpp:6685`), and a press on the map
+/// only arms the rectangle selection ([`session_map_left_press`]) — the map action
+/// is a release in the press cell ([`session_multi_select_release`]).
 fn session_left_click<D: Dispatcher>(
     app: &mut App<D>,
     width: u32,
     height: u32,
     x: i32,
     y: i32,
-    inspect_only: bool,
 ) -> Transition
 where
     App<D>: SessionLocal,
 {
-    if let Some(button) = hud::hud_button_at(width, height, x, y) {
-        return match button {
-            HudButton::EndTurn => {
-                session_end_turn(app);
-                Transition::None
-            }
-            HudButton::Menu => Transition::LeaveSession,
-        };
+    if hud::hud_button_at(width, height, x, y).is_some() {
+        return Transition::None;
     }
 
     // A click on the minimap — camera centering (as in the original).
@@ -3904,36 +3915,24 @@ where
     }
 
     let viewport = *app.viewport();
+    session_map_left_press(app, &viewport, x, y);
 
-    if inspect_only {
-        return session_inspect_click(app, &viewport, x, y);
-    }
-
-    session_map_left_click(app, &viewport, x, y)
+    Transition::None
 }
 
-/// Left button with 1:1 chrome: panels → minimap → map.
+/// Left button with 1:1 chrome **outside** the map area: portrait → minimap →
+/// frame.
 ///
-/// The window screen coordinates are converted into map area coordinates
-/// ([`panels::screen_to_map`]) before `screen_to_grid` — otherwise the click drifts by
-/// (180,18) (risk 4 in `max-brh-docs/visual-1to1-status.md`).
+/// The map area itself is handled by the caller (the press arms the rectangle
+/// selection, the release runs the action), so the window screen coordinates are
+/// converted into map area coordinates ([`panels::screen_to_map`]) only as a guard.
 ///
-/// `inspect_only` — a foreign team is moving: the panels and the minimap camera stay
-/// available (`GameManager_ProcessInput` has no active-team check for them), the map
-/// only selects/inspects.
-fn session_chrome_left_click<D: Dispatcher>(
-    app: &mut App<D>,
-    x: i32,
-    y: i32,
-    inspect_only: bool,
-) -> Transition
+/// A foreign team's turn does not change these controls: `GameManager_ProcessInput`
+/// has no active-team check for the panels, the minimap camera or the portrait.
+fn session_chrome_left_click<D: Dispatcher>(app: &mut App<D>, x: i32, y: i32) -> Transition
 where
     App<D>: SessionLocal,
 {
-    if let Some(button) = panels::panel_button_at(x, y) {
-        return session_panel_button(app, button, x);
-    }
-
     // The corner portrait is a `GNW` button in C++ (`Gamemanager_FlicButton`,
     // `game_manager.cpp:3993-4023`): a click on it starts the in-place rename of
     // the selected unit. The button is enabled only for an own unit of a player
@@ -3966,16 +3965,7 @@ where
     }
 
     // A click outside the map (frame/scrolling) — not an order.
-    let Some((map_x, map_y)) = panels::screen_to_map(x, y) else {
-        return Transition::None;
-    };
-    let viewport = app.map_viewport();
-
-    if inspect_only {
-        return session_inspect_click(app, &viewport, map_x, map_y);
-    }
-
-    session_map_left_click(app, &viewport, map_x, map_y)
+    Transition::None
 }
 
 /// Inspection click on the map during a foreign team's turn (manual-run defect 2).
@@ -4496,22 +4486,27 @@ where
     app.hud_mut().update_multi_select((map_x, map_y), world);
 }
 
-/// The release of the left button — `GameManager_ProcessInput`
-/// (`game_manager.cpp:6513-6525`):
+/// The release of the left button over the map — `GameManager_ProcessInput`
+/// (`game_manager.cpp:6513-6525` and `:6705-6964`):
 ///
 /// * `RenderState == 2` (the drag passed the 16 px threshold) — the frame becomes
 ///   a [`max_core::input::Packet57GroupSelect`] command (`Access_MultiSelect`) and
-///   the focused leader is selected (`GameManager_MenuUnitSelect(parent)`);
-/// * `RenderState == 1` — a plain click: the armed frame is dropped, the press
-///   action has already run.
+///   the focused leader is selected (`GameManager_MenuUnitSelect(parent)`); no
+///   move order is given, whatever the press cell was;
+/// * `RenderState == 1` and the release is in the **press cell** — a plain click:
+///   the map action runs here ([`session_map_left_click`]), because the oracle
+///   handles the map window only when the left button is **not** pressed
+///   (`:6706`) and a click is therefore a press plus a release in one cell;
+/// * `RenderState == 1` and the release is in another cell — neither a click nor a
+///   box: nothing happens.
 ///
-/// `None` — there was no armed drag (or it was a plain click), the caller keeps its
-/// transition.
+/// `None` — no press was armed on the map, the caller keeps its transition.
 fn session_multi_select_release<D: Dispatcher>(
     app: &mut App<D>,
     x: i32,
     y: i32,
     chrome: bool,
+    blocked: bool,
 ) -> Option<Transition>
 where
     App<D>: SessionLocal,
@@ -4533,9 +4528,38 @@ where
     let drag = app.hud_mut().take_multi_select()?;
 
     let Some(bounds) = drag.bounds() else {
-        // Below the threshold: a plain click, nothing else to do.
-        return None;
+        // Below the threshold: a plain click — the action belongs to the release
+        // cell (`GameManager_MousePosition` at `:6705-6964`). A press that slid
+        // into another cell is dropped: the oracle's rectangle needs the 16 px
+        // drag, and a move order must never come from a press cell.
+        let Some((map_x, map_y)) = pointer else {
+            return Some(Transition::None);
+        };
+        let viewport = if chrome {
+            app.map_viewport()
+        } else {
+            *app.viewport()
+        };
+        let press_cell = viewport.screen_to_grid(drag.press_screen.0, drag.press_screen.1);
+        let release_cell = viewport.screen_to_grid(map_x, map_y);
+
+        if press_cell != release_cell {
+            return Some(Transition::None);
+        }
+
+        // A foreign turn: the map inspects but gives no orders
+        // (`GameManager_ActiveTurnTeam`).
+        if blocked {
+            return Some(session_inspect_click(app, &viewport, map_x, map_y));
+        }
+
+        return Some(session_map_left_click(app, &viewport, map_x, map_y));
     };
+
+    // A box selection is an order: it never runs on a foreign turn.
+    if blocked {
+        return Some(Transition::None);
+    }
 
     let upper = max_core::geo::Point::new(
         bounds.0 .0.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16,
@@ -4580,8 +4604,32 @@ where
     Some(Transition::None)
 }
 
-/// LMB on the map: select/attack/command, order an air/naval/ground move or an
-/// activation (`CURSOR_UNIT_GO`/`CURSOR_FRIEND`/`CURSOR_ENEMY`/`CURSOR_ACTIVATE`).
+/// LMB **press** on the map — `GameManager_ProcessInput`
+/// (`game_manager.cpp:6473-6493`).
+///
+/// The oracle only arms the rectangle selection here: `GameManager_RenderState = 1`
+/// and both corners of `GameManager_MultiSelectBounds` are the press pixel. The map
+/// action (selection, attack, move, ...) runs in the release branch
+/// (`:6705-6964`, gated by `!(MouseButtons & (MOUSE_PRESS_LEFT | MOUSE_PRESS_RIGHT))`),
+/// and a drag past 16 px turns the release into `Access_MultiSelect`
+/// (`:6513-6525`) instead of a click. Keeping the press action-free is what stops a
+/// focused unit from walking to the corner the player starts a group box from.
+fn session_map_left_press<D: Dispatcher>(app: &mut App<D>, viewport: &Viewport, x: i32, y: i32)
+where
+    App<D>: SessionLocal,
+{
+    // `GameManager_ScaledMousePosition` — the press point in map pixels; the frame
+    // corners are compared against it on the release.
+    let press_world = viewport.screen_to_world(x, y);
+    let press_unit = app.hud().selected;
+    app.hud_mut()
+        .begin_multi_select((x, y), press_world, press_unit);
+}
+
+/// LMB **release** on the map — the click action of the oracle
+/// (`game_manager.cpp:6705-6964`): select/attack/command, order an air/naval/ground
+/// move or an activation
+/// (`CURSOR_UNIT_GO`/`CURSOR_FRIEND`/`CURSOR_ENEMY`/`CURSOR_ACTIVATE`).
 fn session_map_left_click<D: Dispatcher>(
     app: &mut App<D>,
     viewport: &Viewport,
@@ -4594,18 +4642,6 @@ where
     // `GameManager_ProcessPlayerInput` (`game_manager.cpp:6711`): releasing LMB
     // on the map — `PlaySfx(KCARG0)`.
     app.play_sfx(Sfx::Click);
-
-    // The rectangle selection is armed on the press — `GameManager_ProcessInput`
-    // (`game_manager.cpp:6487-6492`): `RenderState = 1`, both corners of
-    // `MultiSelectBounds` are the press point. The port resolves the map click on the
-    // press (a documented divergence: the QA input channel sends no release), so the
-    // press action below still runs; a drag past 16 px turns the release into
-    // `Access_MultiSelect`, and its `Access_UpdateMultiSelection` re-snapshots every
-    // member to `ORDER_AWAIT` in its own cell, superseding the press action.
-    let press_world = viewport.screen_to_world(x, y);
-    let press_unit = app.hud().selected;
-    app.hud_mut()
-        .begin_multi_select((x, y), press_world, press_unit);
 
     let team = app.player_team();
     let grid = viewport.screen_to_grid(x, y);

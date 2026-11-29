@@ -50,8 +50,21 @@ CORVETTE BATTLSHP SUBMARNE SEATRANS MSSLBOAT SEAMNLYR CARGOSHP FIGHTER BOMBER AI
 ALNTANK ALNASGUN ALNPLANE ROCKET TORPEDO ALNMISSL ALNTBALL ALNABALL RKTSMOKE TRPBUBLE HARVSTER
 WALDO""".split()
 
-# Transient combat sounds the client needs (SC_UNITS keys).
-SFX_KINDS = ["fire", "hit", "expload"]
+# The unit sounds the client needs (SC_UNITS keys). Combat: fire/hit/expload.
+# Movement, work and the rest of the oracle's `SoundManager::PlaySfx(unit, …)` calls:
+# idle/drive/stop (`UnitInfo::Move`, `unitinfo.cpp:1749-1758`, `airpath.cpp:215/266`),
+# building (`UnitsManager_ProcessOrderBuild`, `units_manager.cpp:2871`), turret
+# (`ORDER_STATE_ATTACK_BEGINNING`, `:2821`).
+SFX_KINDS = [
+    "idle",
+    "drive",
+    "stop",
+    "building",
+    "turret",
+    "fire",
+    "hit",
+    "expload",
+]
 
 
 def read_res(path, wanted):
@@ -95,7 +108,14 @@ def resolve(unpacked, sfx_types, defaults, unit_sfx, key):
 
 def main():
     root = Path(__file__).resolve().parents[2]
-    resources = read_res(root / "assets" / "PATCHES.RES", {"SC_UNITS"})
+    # The resource file moved with the oracle checkout: `max-cpp-port/assets`.
+    # The old top-level `assets/` path stays as a fallback.
+    candidates = [
+        root / "max-cpp-port" / "assets" / "PATCHES.RES",
+        root / "assets" / "PATCHES.RES",
+    ]
+    patches = next((path for path in candidates if path.is_file()), candidates[0])
+    resources = read_res(patches, {"SC_UNITS"})
     sc_units = resources["SC_UNITS"]
     units = sc_units["units"]
     sfx_types = sc_units["sfx_types"]

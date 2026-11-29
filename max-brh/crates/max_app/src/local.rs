@@ -768,6 +768,50 @@ pub fn new_units_message(turn: i32, events: &[max_core::ProductionEvent]) -> Str
     format!("Begin turn {turn}.\n{message}")
 }
 
+/// The voice of the turn-start announcement — `GameManager_ReportNewUnitsMessage`
+/// (`game_manager.cpp:8155-8173`).
+///
+/// C++ sets `flag` when any reported unit type has `BuildMenu_GetTurnsToBuild > 1`
+/// (`:8116-8118`); only with `flag` does it call `PlayVoice(V_M215, V_F217)` for a
+/// single new unit (`:8162-8164`) or `PlayVoice(V_M206, V_F207)` for several
+/// (`:8170-8172`), i.e. the spoken form of «Begin turn N. A new %s is available this
+/// turn.» / «%i new %s are available this turn.». `PlayVoice` picks one of the
+/// male/female variants at random; the port plays the first id of the range — audio
+/// is presentation only and never enters the snapshot.
+pub fn turn_announcement_voice(
+    state: max_core::universe::StateRef<'_>,
+    team: TeamId,
+    events: &[max_core::ProductionEvent],
+) -> Option<crate::sfx::Sfx> {
+    let mut count = 0usize;
+    let mut long_build = false;
+
+    for event in events {
+        if !matches!(
+            event.kind,
+            max_core::ProductionEventKind::Spawned | max_core::ProductionEventKind::BuildingDone
+        ) {
+            continue;
+        }
+
+        count += 1;
+
+        if state.turns_to_build(team, event.unit_type) > 1 {
+            long_build = true;
+        }
+    }
+
+    if !long_build || count == 0 {
+        return None;
+    }
+
+    Some(if count == 1 {
+        crate::sfx::Sfx::TurnNewUnit
+    } else {
+        crate::sfx::Sfx::TurnNewUnits
+    })
+}
+
 // The local-match accessors are plain field reads on the dispatcher-agnostic
 // `App` state (stage C §4.2: the UI path is generic over the dispatcher); the turn
 // machine itself stays on `App<LocalDispatcher>` (guardrail 6).
@@ -1102,6 +1146,14 @@ impl App {
             // lands in the team message log.
             self.hud.push_log(message.replace('\n', " "));
             self.hud.set_hint(message);
+
+            // The announcement is voiced only when a reported unit has a build time
+            // above one turn (`flag`, `game_manager.cpp:8116-8118`): `V_M215..V_F217`
+            // for a single unit (`:8158-8164`), `V_M206..V_F207` for several
+            // (`:8166-8172`). Without such a unit the oracle stays silent.
+            if let Some(voice) = turn_announcement_voice(self.state_ref(), player, &production) {
+                self.play_sfx(voice);
+            }
         }
 
         // The first shortage of the turn also goes to the top message window as a

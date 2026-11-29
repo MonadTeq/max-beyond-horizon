@@ -93,6 +93,7 @@ pub mod subtitles;
 pub mod transfermenu;
 pub mod ui;
 pub mod unit_names;
+pub mod unitsfx;
 pub mod unitmenu;
 pub mod unitstats;
 pub mod upgrademenu;
@@ -709,6 +710,10 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// (`max_core::UnitSound` → `SC_UNITS`). Played by `main.rs`; not part of
     /// the snapshot/CRC.
     unit_sounds: Vec<sfx::CombatSfx>,
+    /// Engine/building/turret sounds of the **selected** unit
+    /// ([`unitsfx::SelectedUnitSounds`], `SoundManager::PlaySfx(unit, …)`). Frame
+    /// state only: the simulation is read, never written; not part of the snapshot/CRC.
+    unit_sfx: unitsfx::SelectedUnitSounds,
     /// Open pause dialog (`PauseMenu_Menu` → `DialogMenu`, `Alt+P`).
     pause_dialog: Option<dialog::DialogMenu>,
     /// What the pause was before the dialog was opened (to restore after `OK`).
@@ -1287,6 +1292,7 @@ impl<D: Dispatcher> App<D> {
             self_destruct: None,
             sounds: Vec::new(),
             unit_sounds: Vec::new(),
+            unit_sfx: unitsfx::SelectedUnitSounds::default(),
             pause_dialog: None,
             pause_was_paused: false,
             alloc_menu: None,
@@ -3443,6 +3449,7 @@ impl<D: Dispatcher> App<D> {
                             .set_hint_styled(message, panels::MessageBoxStyle::Notice);
                     }
                 }
+                GameEvent::Sabotage(report) => self.report_sabotage(report),
                 _ => {}
             }
         }
@@ -3453,6 +3460,59 @@ impl<D: Dispatcher> App<D> {
         }
 
         added
+    }
+
+    /// The notification of a successful capture/disable — the two sides of
+    /// `GameManager_NotifyEvent` (`game_manager.cpp:3445-3527`).
+    ///
+    /// * the attacker's client: «%s has been captured!» (`_(3206)`, `V_M243`) /
+    ///   «%s has been disabled!» (`_(20c3)`, `V_M249`);
+    /// * the victim's client: «Enemy unit captured.» (`_(8c00)`, `V_M239`) /
+    ///   «Enemy unit disabled for %i turns.» (`_(ea13)`/`_(836d)`, `V_M244`,
+    ///   `units_manager.cpp:4418-4433`).
+    ///
+    /// `PlayVoice(id1, id2)` picks one of the male/female variants at random in C++;
+    /// the port always plays the first id of the range (audio is presentation only).
+    fn report_sabotage(&mut self, report: max_core::game::SabotageReport) {
+        let player = self.state_ref().player_team();
+        let name = crate::buildmenu::unit_name(report.unit_type);
+
+        let (message, voice) = if report.attacker == player {
+            if report.captured {
+                (
+                    format!("{name} has been captured!"),
+                    sfx::Sfx::CaptureAttacker,
+                )
+            } else {
+                (
+                    format!("{name} has been disabled!"),
+                    sfx::Sfx::DisableAttacker,
+                )
+            }
+        } else if report.team == player {
+            if report.captured {
+                ("Enemy unit captured.".to_string(), sfx::Sfx::CaptureVictim)
+            } else if report.turns <= 1 {
+                (
+                    "Enemy unit disabled for 1 turn.".to_string(),
+                    sfx::Sfx::DisableVictim,
+                )
+            } else {
+                (
+                    format!("Enemy unit disabled for {} turns.", report.turns),
+                    sfx::Sfx::DisableVictim,
+                )
+            }
+        } else {
+            // Neither the saboteur's nor the victim's player: the oracle draws no
+            // message (`GameManager_PlayerTeam` gates both branches).
+            return;
+        };
+
+        self.hud.push_log(message.clone());
+        self.hud
+            .set_hint_styled(message, panels::MessageBoxStyle::Notice);
+        self.play_sfx(voice);
     }
 
     /// Takes the facade events for the presentation music layer (D2).
@@ -3474,6 +3534,31 @@ impl<D: Dispatcher> App<D> {
     /// the UI once did) defers every shot to the next mouse/key event.
     pub fn take_unit_sounds(&mut self) -> Vec<sfx::CombatSfx> {
         std::mem::take(&mut self.unit_sounds)
+    }
+
+    /// Queues the engine/building/turret sounds of the selected unit for this tick.
+    ///
+    /// Oracle: `SoundManager::PlaySfx(unit, SfxType)` is called for
+    /// `GameManager_SelectedUnit` only — `UnitInfo::Move` (`unitinfo.cpp:1749-1758`),
+    /// `UnitsManager_ProcessOrderBuild` (`units_manager.cpp:2856-2872`) and
+    /// `ORDER_STATE_ATTACK_BEGINNING` (`:2817-2822`). The tags and volumes come from
+    /// `SC_UNITS` ([`sfx::unit_sound`]); the state machine is
+    /// [`unitsfx::SelectedUnitSounds`]. Presentation only.
+    pub fn collect_selected_unit_sounds(&mut self) -> usize {
+        const MAX_QUEUED: usize = 64;
+
+        let selected = self.hud.selected;
+        let sounds = self.unit_sfx.update(self.universe.snapshot(), selected);
+        let added = sounds.len();
+
+        self.unit_sounds.extend(sounds);
+
+        if self.unit_sounds.len() > MAX_QUEUED {
+            let excess = self.unit_sounds.len() - MAX_QUEUED;
+            self.unit_sounds.drain(0..excess);
+        }
+
+        added
     }
 
     /// Current combat sound queue (for tests/QA).
@@ -4116,6 +4201,9 @@ impl<D: Dispatcher> App<D> {
         // Combat sounds of this tick (`UnitInfo::PrepareFire`/`StartExplosion`):
         // the facade moved them from the state into the event stream.
         self.collect_facade_sounds();
+        // The engine/building/turret sounds of the selected unit
+        // (`UnitInfo::Move`, `UnitsManager_ProcessOrderBuild`, `ORDER_STATE_ATTACK_BEGINNING`).
+        self.collect_selected_unit_sounds();
         self.auto_select_after_tick(before);
         self.ticks += 1;
 
@@ -4132,8 +4220,7 @@ impl<D: Dispatcher> App<D> {
     /// Called when loading a save and starting a new match: otherwise the frame could
     /// animate the "move" of units from the old match into the new one.
     fn reset_visual_state(&mut self) {
-        self.visual_units.clear();
-        self.visual_goals.clear();
+        self.visual_units.clear();        self.visual_goals.clear();
         self.visual_paths.clear();
         self.visual_speeds.clear();
         self.corpse_visuals.clear();
@@ -4150,6 +4237,8 @@ impl<D: Dispatcher> App<D> {
         // The site selection mode belongs to the previous match: the ghost must not
         // move into the new one.
         self.build_site = None;
+        // The engine/building sounds of the selected unit belong to the old match.
+        self.unit_sfx.reset();
     }
 
     /// Visual unit position in cells (fractional) for the frame.

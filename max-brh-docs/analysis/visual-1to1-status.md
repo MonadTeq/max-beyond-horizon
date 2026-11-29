@@ -6440,3 +6440,119 @@ ulx, uly + Text_GetHeight(), GNW_TEXT_FONT_2 | 0xA2)` — вторая стро�
 * оракулы `max-cpp-port/` и `max-original/` не изменялись (сейвы `max-original/`
   сверены по хэшам до/после QA).
 
+## 55. Пять правок по оракулу: клик-перемещение, «Потери», уведомления о сломе/захвате, звуки юнитов и начала хода — **сделано** (2026-11-29)
+
+### 55.1 Клик-перемещение: приказ только на отпускании ЛКМ
+
+**Оракул.** `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`) на нажатии ЛКМ
+только взводит рамку (`GameManager_RenderState = 1`, оба угла
+`GameManager_MultiSelectBounds` — пиксель нажатия); действие карты — ветка
+`WINDOW_MAIN_MAP` при `!(MouseButtons & (MOUSE_PRESS_LEFT | MOUSE_PRESS_RIGHT))`
+(`:6705-6964`), то есть на отпускании; протяжка больше 16 px превращает отпускание в
+`Access_MultiSelect` (`:6513-6525`, `:4280-4303`).
+
+**Расхождение.** Порт выполнял всё действие карты на **нажатии** (задокументированная
+развилка «QA-канал не присылает отпускание»). Симптом: при выделенном юните начало
+рамки с пустой клетки отдавало приказ `ORDER_MOVE` в клетку нажатия — фокусный юнит
+уезжал к углу рамки.
+
+**Исправление.** `ui::session_map_left_press` (нажатие: только `begin_multi_select`) и
+`ui::session_multi_select_release` (отпускание): `RenderState == 2` — рамка
+(`Packet57GroupSelect::Box`, без приказа), `RenderState == 1` и клетка отпускания
+совпадает с клеткой нажатия — действие карты (`session_map_left_click`), иначе ничего.
+Живое окно получает `MouseRelease` из SDL3 (`max_render::sdl_window`,
+`Event::MouseButtonUp`), `qa_run` шлёт полный клик (`press + release`).
+
+**Тест.** `max_app/tests/click_release.rs` (4): нажатие не отдаёт приказ и не выделяет,
+отпускание в той же клетке — приказ; драг — только группа, без `Move:`; нажатие и
+отпускание в разных клетках ниже порога — ничего.
+
+### 55.2 Вкладка «Потери» (Casualties) отчёта
+
+**Оракул.** `ReportMenu::DrawCasualties` (`reportmenu.cpp:732-785`) рисует строку на тип
+юнита и число потерь каждой команды из `CTInfo::casualties`; сами счётчики заполняет
+`UnitsManager_DestroyUnit` (`units_manager.cpp:2233-2272`) — только при
+`count_casualty = true` (`UnitsManager_BuildClearing` передаёт свой `mode`, `:3646-3805`),
+с фильтром `!EXPLODING && !MISSILE_UNIT && SELECTABLE`, и вместе с грузом транспорта
+(один вложенный уровень).
+
+**Расхождение.** Рисование таблицы было, но `GameState::destroy_unit` содержал
+`TODO(P3): … loss statistics` — счётчики всегда нулевые, вкладка пустая.
+
+**Исправление.** `access::count_destroyed_casualties` (+`add_casualty`) вызывается из
+`build_clearing` при `mode`; `TeamInfo::casualties` уже входил в снапшот/CRC, поэтому
+переснят пин AI-сценария `combat` (`COMBAT_CRCS` → `0x5D58/0x8129/0xE4B7`,
+`ai-port-status.md`), `state_checksum` не изменился.
+
+**Тест.** `max_core::access::tests` (2: юнит и транспорт с грузом вложенного транспорта),
+`max_app/tests/reports.rs::a_destroyed_unit_fills_the_casualties_report` (пустая таблица →
+уничтожение → строка типа и изменившийся кадр).
+
+### 55.3 Уведомление о сломе/захвате вражеского юнита
+
+**Оракул.** Успешный захват/слом сообщается `GameManager_NotifyEvent`
+(`game_manager.cpp:3445-3527`): диверсанту — «%s has been captured!» (`_(3206)`,
+`V_M243`) / «%s has been disabled!» (`_(20c3)`, `V_M249`); жертве — «Enemy unit
+captured.» (`_(8c00)`, `V_M239`) / «Enemy unit disabled for %i turn(s).»
+(`_(ea13)`/`_(836d)`, `V_M244`, `units_manager.cpp:4418-4433`).
+
+**Расхождение.** Симуляция применяла захват/слом без события для клиента — игрок ничего
+не видел и не слышал.
+
+**Исправление.** `max_core::game::SabotageReport` (атакующий, жертва, тип, захват/слом,
+число ходов) — очередь `GameState::sabotage_reports` (как `spotted_reports`, вне
+снапшота/CRC) → `GameEvent::Sabotage` → `App::report_sabotage`: строка в журнал,
+`MESSAGE_BOX_NOTICE` в окне над картой и голос (`Sfx::CaptureAttacker/CaptureVictim/
+DisableAttacker/DisableVictim`).
+
+**Тест.** `max_core::combat::tests::capture_and_disable_report_the_outcome`,
+`max_app/tests/sabotage_notice.rs` (4: слом врага, слом своего, захват, снапшот).
+
+### 55.4 Звуки движения, работы зданий и башни
+
+**Оракул.** `UnitInfo::Move` (`unitinfo.cpp:1749-1758`; самолёты — `airpath.cpp:215/266`)
+играет `SFX_TYPE_DRIVE`, пока в маршруте есть шаги, и `SFX_TYPE_STOP` на последнем;
+`UnitsManager_ProcessOrderBuild` (`units_manager.cpp:2856-2872`) — `SFX_TYPE_BUILDING`
+у строителя в `ORDER_STATE_BUILD_IN_PROGRESS`; `ORDER_STATE_ATTACK_BEGINNING`
+(`:2817-2822`) — `SFX_TYPE_TURRET`. Все три — **только для `GameManager_SelectedUnit`**;
+`drive`/`stop`/`building` — persistent-звуки, поэтому `PlaySfx`
+(`sound_manager.cpp:429-435`) стартует их один раз на смену типа и не играет
+default-звук.
+
+**Расхождение.** В `unit_sfx.json` были только `fire`/`hit`/`expload`; движок/стройка/
+башня не звучали.
+
+**Исправление.** Генератор `tools/gen_unit_sfx.py` (путь к `max-cpp-port/assets/
+PATCHES.RES` починен) расширен видами `idle/drive/stop/building/turret` и пересобран
+`data/unit_sfx.json`; `UnitSoundKind` дополнен; `max_app::unitsfx::SelectedUnitSounds`
+— презентационная машина состояний (persistent-тип, вход в стройку/наведение), звуки
+идут в тот же кадровый очередь `CombatSfx`, что и бой. Симуляция не менялась.
+
+**Тест.** `max_app::unitsfx::tests` (6) и `max_app/tests/unit_move_sounds.rs` (2:
+выделенный Surveyor — `SURVY5`, затем `SURVY7` один раз; невыделенный молчит).
+
+### 55.5 Озвучка анонса начала хода
+
+**Оракул.** `GameManager_ReportNewUnitsMessage` (`game_manager.cpp:8103-8181`):
+анонс озвучивается, только если у произведённого юнита `BuildMenu_GetTurnsToBuild > 1`
+(`flag`, `:8116-8118`): `PlayVoice(V_M215, V_F217)` для одного (`:8162-8164`) и
+`PlayVoice(V_M206, V_F207)` для нескольких (`:8170-8172`).
+
+**Расхождение.** Порт строил текст анонса и показывал окно (`local::new_units_message`,
+§46.3), но звука не было.
+
+**Исправление.** `local::turn_announcement_voice` (по тем же событиям и порогу) →
+`Sfx::TurnNewUnit`/`TurnNewUnits` (`V_M215`/`V_M206`; `PlayVoice` выбирает
+мужской/женский вариант случайно — порт играет первый id).
+
+**Тест.** `max_app/tests/turn_announcement.rs::the_turn_announcement_is_voiced_for_long_build_units`
+(единственное/множественное число, короткая постройка — тишина, паузы не считаются).
+
+### 55.6 Валидация
+
+* `cargo check --workspace` — зелёный;
+* `cargo nextest run -p max_app --no-default-features` — 1211 прошли, 0 пропущено;
+* `cargo nextest run -p max_core --no-default-features` — 999 прошли (перепин
+  `COMBAT_CRCS`, см. 55.2);
+* `qa_run` + `qa_golden_check` — см. отчёт задачи (sp-full/sp-tb/combat-tb/move-input/
+  unit-menu/production/reports/ai-turn/hs-2/edge-cases).

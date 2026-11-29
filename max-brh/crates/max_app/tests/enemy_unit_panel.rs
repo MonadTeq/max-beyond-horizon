@@ -192,7 +192,7 @@ fn clicking_a_visible_enemy_selects_it_instead_of_ordering_an_attack() {
     let (ox, oy) = screen_point(&app, Point::new(30, 22));
     let (ex, ey) = screen_point(&app, Point::new(34, 22));
 
-    handle_session_input(&mut app, InputEvent::MouseClick(ox, oy));
+    lmb(&mut app, ox, oy);
     assert_eq!(app.hud().selected, Some(own), "свой Surveyor выделен");
     assert_eq!(
         app.state_ref().unit(own).expect("Surveyor").orders,
@@ -201,7 +201,7 @@ fn clicking_a_visible_enemy_selects_it_instead_of_ordering_an_attack() {
     );
 
     let before_click = app.state_ref().snapshot_bytes();
-    handle_session_input(&mut app, InputEvent::MouseClick(ex, ey));
+    lmb(&mut app, ex, ey);
     assert_eq!(
         app.state_ref().snapshot_bytes(),
         before_click,
@@ -313,7 +313,7 @@ fn clicking_an_invisible_enemy_does_not_select_or_order() {
     let baseline = row_counts(&empty, &palette);
 
     let (ex, ey) = screen_point(&app, Point::new(34, 22));
-    handle_session_input(&mut app, InputEvent::MouseClick(ex, ey));
+    lmb(&mut app, ex, ey);
 
     assert_eq!(app.hud().selected, None, "невидимый враг не выделяется");
     assert!(app.hud().pending.is_empty(), "и приказ не отдаётся");
@@ -340,7 +340,7 @@ fn clicking_an_invisible_enemy_does_not_select_or_order() {
         .unit_mut(enemy)
         .expect("Tank")
         .set_visible_to_team(TeamId::RED, true);
-    handle_session_input(&mut app, InputEvent::MouseClick(ex, ey));
+    lmb(&mut app, ex, ey);
 
     assert_eq!(app.hud().selected, Some(enemy));
 }
@@ -376,10 +376,10 @@ fn an_attackable_enemy_still_receives_the_attack_order() {
     let (tx, ty) = screen_point(&app, Point::new(30, 22));
     let (ex, ey) = screen_point(&app, Point::new(34, 22));
 
-    handle_session_input(&mut app, InputEvent::MouseClick(tx, ty));
+    lmb(&mut app, tx, ty);
     assert_eq!(app.hud().selected, Some(tank));
 
-    handle_session_input(&mut app, InputEvent::MouseClick(ex, ey));
+    lmb(&mut app, ex, ey);
 
     let unit = app.state_ref().unit(tank).expect("Tank");
     assert_eq!(
@@ -393,4 +393,12 @@ fn an_attackable_enemy_still_receives_the_attack_order() {
         Some(tank),
         "свой юнит остаётся выделенным"
     );
+}
+
+/// A complete left click — `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`
+/// and `:6705-6964`): the press only arms the rectangle selection, the release in the
+/// same cell runs the map action (select / attack / move / activate).
+fn lmb(app: &mut App, x: i32, y: i32) {
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
 }

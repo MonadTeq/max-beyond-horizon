@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 
 use max_app::cursor::{window_cursor, CursorId};
 use max_app::hud;
-use max_app::{handle_session_input, App, AppConfig, InputEvent};
+use max_app::{App, AppConfig, InputEvent};
 use max_core::access;
 use max_core::enums::{GameStateType, PlayMode, TeamClan, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
@@ -143,7 +143,7 @@ fn world(app: &mut App, target_type: UnitType) -> (UnitId, UnitId) {
 fn click(app: &mut App, grid: Point) {
     let (x, y) = screen_point(app, grid);
 
-    let _ = handle_session_input(app, InputEvent::MouseClick(x, y));
+    let _ = lmb(app, x, y);
 }
 
 fn set_target_state(app: &mut App, target: UnitId, order: UnitOrder) {
@@ -362,4 +362,12 @@ fn a_disabled_stationary_enemy_is_not_a_steal_target() {
         Some(enemy),
         "the normal path selects the visible enemy for inspection"
     );
+}
+
+/// A complete left click — `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`
+/// and `:6705-6964`): the press only arms the rectangle selection, the release in the
+/// same cell runs the map action (select / attack / move / activate).
+fn lmb(app: &mut App, x: i32, y: i32) {
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
 }

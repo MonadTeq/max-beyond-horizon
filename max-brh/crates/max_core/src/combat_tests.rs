@@ -445,6 +445,62 @@ fn capture_and_disable_change_target_state() {
     assert_eq!(disabled.path, None);
 }
 
+/// A successful capture/disable leaves a presentation report for the client
+/// (`UnitsManager_CaptureUnit`/`UnitsManager_DisableUnit` →
+/// `GameManager_NotifyEvent`, `units_manager.cpp:4339-4488`,
+/// `game_manager.cpp:3489-3501`). The report is not part of the snapshot/CRC.
+#[test]
+fn capture_and_disable_report_the_outcome() {
+    let mut state = state();
+    let target = state
+        .spawn_unit(
+            UnitType::Tank,
+            TeamId::GREEN,
+            Point::new(8, 8),
+            MOBILE_LAND_UNIT | SELECTABLE,
+        )
+        .unwrap();
+    let saboteur = state
+        .spawn_unit(
+            UnitType::Infiltrator,
+            TeamId::RED,
+            Point::new(8, 9),
+            MOBILE_LAND_UNIT | SELECTABLE,
+        )
+        .unwrap();
+
+    disable_unit(&mut state, saboteur, target);
+
+    let reports = state.take_sabotage_reports();
+    assert_eq!(reports.len(), 1, "one report per action");
+    assert_eq!(reports[0].attacker, TeamId::RED);
+    assert_eq!(reports[0].team, TeamId::GREEN);
+    assert_eq!(reports[0].unit_type, UnitType::Tank);
+    assert!(!reports[0].captured, "a disable, not a capture");
+    assert!(reports[0].turns >= 1);
+
+    // A capture report names the same sides and the target type.
+    let second = state
+        .spawn_unit(
+            UnitType::Tank,
+            TeamId::GREEN,
+            Point::new(9, 8),
+            MOBILE_LAND_UNIT | SELECTABLE,
+        )
+        .unwrap();
+    capture_unit(&mut state, saboteur, second);
+
+    let reports = state.take_sabotage_reports();
+    assert_eq!(reports.len(), 1);
+    assert!(reports[0].captured);
+    assert_eq!(reports[0].unit_type, UnitType::Tank);
+    assert_eq!(reports[0].attacker, TeamId::RED);
+    assert_eq!(reports[0].team, TeamId::GREEN);
+
+    // Nothing is left for the next drain.
+    assert!(state.take_sabotage_reports().is_empty());
+}
+
 #[test]
 fn damage_is_deterministic_between_runs() {
     fn run() -> (Vec<u8>, i32) {

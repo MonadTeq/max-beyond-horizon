@@ -234,7 +234,7 @@ fn an_ordered_route_survives_the_turn_end_and_is_walked() {
     // LMB on the destination вЂ” a `ORDER_MOVE` order (packet 38) with a route.
     let point = screen_point(&app, target);
     let _ =
-        max_app::handle_session_input(&mut app, max_app::InputEvent::MouseClick(point.0, point.1));
+        lmb(&mut app, point.0, point.1);
 
     // The arrows appear for the queued path (`GameManager_RenderScanRangeIndicators`).
     let mut arrows = 0;
@@ -436,7 +436,7 @@ fn zooming_closes_the_unit_menu() {
     let plus = max_render::layout::ZOOM_PLUS;
     let point = (plus.ulx + plus.width / 2, plus.uly + plus.height / 2);
     let _ =
-        max_app::handle_session_input(&mut app, max_app::InputEvent::MouseClick(point.0, point.1));
+        lmb(&mut app, point.0, point.1);
 
     assert!(
         app.unit_menu().is_none(),
@@ -575,4 +575,12 @@ fn the_cursor_is_a_hand_over_panel_buttons_and_no_go_over_inactive_areas() {
         CursorId::UnitNoGo,
         "over an own unit вЂ” not the forbidden cursor"
     );
+}
+
+/// A complete left click — `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`
+/// and `:6705-6964`): the press only arms the rectangle selection, the release in the
+/// same cell runs the map action (select / attack / move / activate).
+fn lmb(app: &mut App, x: i32, y: i32) {
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
 }

@@ -88,7 +88,7 @@ fn screen_point(app: &App, grid: Point) -> (i32, i32) {
 }
 
 fn click(app: &mut App, point: (i32, i32)) {
-    let _ = handle_session_input(app, InputEvent::MouseClick(point.0, point.1));
+    let _ = lmb(app, point.0, point.1);
 }
 
 fn rclick(app: &mut App, point: (i32, i32)) {
@@ -257,4 +257,12 @@ fn a_spotted_enemy_is_inspected_during_the_ai_turn() {
         app.unit_stats().is_some(),
         "the enemy statistics window opens"
     );
+}
+
+/// A complete left click — `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`
+/// and `:6705-6964`): the press only arms the rectangle selection, the release in the
+/// same cell runs the map action (select / attack / move / activate).
+fn lmb(app: &mut App, x: i32, y: i32) {
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
+    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
 }
