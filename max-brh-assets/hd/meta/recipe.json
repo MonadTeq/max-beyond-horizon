@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "phase": 0,
+  "generator": "art-bank 0.1.28-alpha",
+  "method": "nearest",
+  "note": "identity baseline: every source is the exact xS nearest upscale of the original game data (no AI model), so the bank costs no art time and exercises the final transport, encode and VRAM paths",
+  "model": null,
+  "weights_sha256": null,
+  "acceptance": null,
+  "scales": [
+    2,
+    4
+  ],
+  "classes": [
+    {
+      "class": "terrain_tile",
+      "scale": 2,
+      "tags": 6939,
+      "bytes": 98800530
+    },
+    {
+      "class": "unit_sprite",
+      "scale": 2,
+      "tags": 1530,
+      "bytes": 4353928
+    },
+    {
+      "class": "unit_shadow",
+      "scale": 2,
+      "tags": 1357,
+      "bytes": 1022395
+    },
+    {
+      "class": "chrome",
+      "scale": 2,
+      "tags": 3,
+      "bytes": 697303
+    },
+    {
+      "class": "ui",
+      "scale": 2,
+      "tags": 6,
+      "bytes": 1709
+    },
+    {
+      "class": "font",
+      "scale": 2,
+      "tags": 3,
+      "bytes": 19485
+    },
+    {
+      "class": "terrain_tile",
+      "scale": 4,
+      "tags": 6939,
+      "bytes": 116536471
+    },
+    {
+      "class": "unit_sprite",
+      "scale": 4,
+      "tags": 1530,
+      "bytes": 5963257
+    },
+    {
+      "class": "unit_shadow",
+      "scale": 4,
+      "tags": 1357,
+      "bytes": 2200779
+    },
+    {
+      "class": "chrome",
+      "scale": 4,
+      "tags": 3,
+      "bytes": 848324
+    },
+    {
+      "class": "ui",
+      "scale": 4,
+      "tags": 6,
+      "bytes": 3539
+    },
+    {
+      "class": "font",
+      "scale": 4,
+      "tags": 3,
+      "bytes": 34199
+    }
+  ],
+  "encode": {
+    "index_domain_primary": "uastc",
+    "picture_primary": "etc1s"
+  }
+}
