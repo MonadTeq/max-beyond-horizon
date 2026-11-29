@@ -832,11 +832,16 @@ fn transfer_target_accepts(state: StateRef<'_>, unit1: &UnitInfo, target: &UnitI
 /// `GameManager_GetMilitaryCursor` (`game_manager.cpp:6150`): the cursor on
 /// a valid target — `CURSOR_ENEMY`, `CURSOR_FAR_TARGET`, `CURSOR_DISABLE`,
 /// `CURSOR_STEAL`, otherwise `CURSOR_UNIT_NO_GO`.
+///
+/// `targeting_mode` is the live `GameManager_SelectedUnit->targeting_mode`
+/// (`:6171`): the port keeps that UI field in [`crate::hud::HudState`], not in
+/// `UnitInfo` (the field there is the save's stale copy).
 pub fn military_cursor(
     state: StateRef<'_>,
     selected: &UnitInfo,
     grid: Point,
     cursor: u8,
+    targeting_mode: bool,
 ) -> CursorId {
     if selected.delayed_reaction != 0 {
         return CursorId::UnitNoGo;
@@ -859,8 +864,8 @@ pub fn military_cursor(
         return CursorId::UnitNoGo;
     };
 
-    // A commando without targeting mode: nearby — steal/disable by direction.
-    if selected.unit_type == UnitType::Infiltrator && selected.targeting_mode == 0 {
+    // A commando outside targeting mode: nearby — steal/disable by direction.
+    if selected.unit_type == UnitType::Infiltrator && !targeting_mode {
         if is_unit_next_to_position(selected, grid) {
             let disable = cursor == crate::unitmenu::CURSOR_DISABLE || cursor == 0;
             let steal = cursor == crate::unitmenu::CURSOR_STEAL || cursor == 0;
@@ -938,7 +943,10 @@ pub fn military_cursor(
 ///     ground/sea — [`unit_action_cursor`]; stationary — `LOAD` (by the building
 ///     type), `TRANSFER`/`RELOAD` by the cursor mode, otherwise
 ///     `FRND_PTR`/`UNIT_NGO`.
-pub fn window_cursor(app: &crate::App, grid: Point) -> CursorId {
+pub fn window_cursor<D: max_core::universe::Dispatcher>(
+    app: &crate::App<D>,
+    grid: Point,
+) -> CursorId {
     let state = app.state_ref();
     let player_team = state.player_team();
     // C++ `unit->cursor` (X-FER/repair/reload/load/steal/disable modes).
@@ -1058,7 +1066,8 @@ pub fn window_cursor(app: &crate::App, grid: Point) -> CursorId {
                         || matches!(enemy.unit_type, UnitType::LandMine | UnitType::SeaMine))
                     && state.is_valid_attack_target(selected, enemy)
                 {
-                    let result = military_cursor(state, selected, grid, cursor_mode);
+                    let result =
+                        military_cursor(state, selected, grid, cursor_mode, targeting_mode);
 
                     if result != CursorId::UnitNoGo || team_unit.is_none() {
                         return result;

@@ -441,12 +441,39 @@ fn build_and_clear_menu_items_queue_the_p4_processor() {
     // --- stop: `ORDER_BUILD`/`BUILD_CANCEL` keeps the queue for `start` -------
     stage_build(&mut app, factory, UnitOrder::Build, UnitOrderState::BuildInProgress);
 
+    let factory_grid = app.state_ref().unit(factory).expect("завод").grid;
+    // A stale destination (the cell a builder was heading to) must be replaced by
+    // the own cell — `GameManager_SelectBuildSite` writes
+    // `unit->move_to_grid_* = unit->grid_*` unconditionally before the order
+    // (`game_manager.cpp:3549-3552`).
+    let stale = Point::new(factory_grid.x + 4, factory_grid.y + 3);
+    let mut data = app.state_ref().order_data(factory);
+    data.move_to = stale;
+    app.universe_mut().set_order_data(factory, data);
+
     let stop = activate_item(&mut app, factory, max_app::unitmenu::ItemId::StopBuild);
     let p4 = p4_of(&stop);
     assert_eq!(p4.p3.p2.p1.order, UnitOrder::Build);
     assert_eq!(p4.p3.p2.p1.state, UnitOrderState::BuildCancel);
     assert_eq!(p4.build_list, vec![UnitType::Tank], "stop сохраняет очередь");
+    // `GameManager_SelectBuildSite` (`game_manager.cpp:3548-3552`): `move_to` is
+    // staged to the unit's own cell **before** the order, so the P4 tail
+    // (`Remote_OrderProcessor3_Write`, `remote.cpp:446-447`) carries it.
+    assert_eq!(
+        p4.p3.move_to, factory_grid,
+        "stop стейджит move_to = своя клетка (GameManager_SelectBuildSite)"
+    );
+    assert_ne!(p4.p3.move_to, stale, "устаревшая цель не уходит в пакет");
     assert_wire_and_apply(&mut app, &stop);
+    assert_eq!(
+        app.state_ref().order_data(factory).move_to,
+        factory_grid,
+        "после приёма P4 move_to/target_grid — своя клетка"
+    );
+    assert_eq!(
+        app.state_ref().unit(factory).expect("завод").target_grid,
+        factory_grid
+    );
 
     // --- remove: the bulldozer `stop` cancels `ORDER_CLEAR` -------------------
     let bulldozer = spawn(&mut app, UnitType::Bulldozer, team, center).expect("бульдозер");
@@ -455,10 +482,21 @@ fn build_and_clear_menu_items_queue_the_p4_processor() {
         unit.state = UnitOrderState::BuildClearing;
     }
 
+    let bulldozer_grid = app.state_ref().unit(bulldozer).expect("бульдозер").grid;
+    let mut data = app.state_ref().order_data(bulldozer);
+    data.move_to = stale;
+    app.universe_mut().set_order_data(bulldozer, data);
+
     let remove = activate_item(&mut app, bulldozer, max_app::unitmenu::ItemId::StopRemove);
     let p4 = p4_of(&remove);
     assert_eq!(p4.p3.p2.p1.order, UnitOrder::Build);
     assert_eq!(p4.p3.p2.p1.state, UnitOrderState::BuildCancel);
+    // `UnitsManager_Popup_OnClick_StopRemove` (`units_manager.cpp:1088`) goes
+    // through the same `GameManager_SelectBuildSite` staging.
+    assert_eq!(
+        p4.p3.move_to, bulldozer_grid,
+        "stop бульдозера стейджит move_to = своя клетка"
+    );
     assert_wire_and_apply(&mut app, &remove);
 
     // --- clear: `ORDER_CLEAR`/`INIT` with the rubble parent and `build_time` --

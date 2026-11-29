@@ -4984,47 +4984,25 @@ where
         return Transition::None;
     };
 
+    // `GameManager_ProcessPlayerInput` (`game_manager.cpp:6779-6960`) routes the
+    // LMB by `Cursor_GetCursor()`: `CURSOR_STEAL` → `GameManager_StealUnit`
+    // (`:6952`), `CURSOR_DISABLE` → `GameManager_DisableUnit` (`:6956`). The
+    // commando arm of `GameManager_GetMilitaryCursor` (`:6171-6187`) yields those
+    // cursors in the **default** mode (`unit->cursor == CURSOR_HIDDEN`): disable
+    // first, and steal for a target that disable rejects — an already disabled
+    // **mobile** one (`UnitsManager_IsValidStealthTarget`, `:1385-1393`). The
+    // click therefore has to issue the stealth order the hover promises; the
+    // explicit menu mode (8/9) keeps the old forced action.
     let cursor = app.hud().cursor_mode;
     if matches!(
         cursor,
         crate::unitmenu::CURSOR_STEAL | crate::unitmenu::CURSOR_DISABLE
     ) {
-        // `GameManager_StealUnit`/`GameManager_DisableUnit`
-        // (`game_manager.cpp:4680/4696`): `Randomizer_Generate(101)` goes into
-        // packet 08/P3 (`stealth_dice_roll`), so the roll is generated here.
-        //
-        // B2 audit — command-payload generation, not a UI write: the value is
-        // consumed once by the simulation RNG stream exactly as the C++ sender
-        // consumes it, and the roll itself travels in the P3 command below (the
-        // receiver applies `stealth_dice_roll` from the payload, it does not roll).
-        let roll = app.universe.generate_rng_i32(101) as u8;
+        return session_stealth_click(app, selected, id, cursor);
+    }
 
-        match crate::unitmenu::stealth_mode_click(app.state_ref(), selected, id, cursor, roll) {
-            Ok(Some(command)) => {
-                app.hud_mut().pending.push(command);
-                let label = if cursor == crate::unitmenu::CURSOR_STEAL {
-                    "steal"
-                } else {
-                    "disable"
-                };
-                // `GameManager_StealUnit`/`DisableUnit` — target selection like KCARG0.
-                app.play_sfx(Sfx::Click);
-                app.hud_mut()
-                    .push_log(format!("{label}: действие назначено"));
-                apply_session_orders(app);
-                return Transition::None;
-            }
-            Ok(None) => {
-                app.play_sfx(Sfx::Cancel);
-                app.hud_mut().push_log("Infiltrator: цель не подходит");
-                return Transition::None;
-            }
-            Err(message) => {
-                app.play_sfx(Sfx::Cancel);
-                app.hud_mut().push_log(message);
-                return Transition::None;
-            }
-        }
+    if let Some(cursor) = stealth_cursor_over(app, grid) {
+        return session_stealth_click(app, selected, id, cursor);
     }
 
     // C++ branch 3 (`game_manager.cpp:4305-4338`): an aircraft that is moving /
@@ -5152,6 +5130,71 @@ where
     }
 
     Transition::None
+}
+
+/// The steal/disable cursor over the map cell `grid` — `GameManager_GetWindowCursor`
+/// (`game_manager.cpp:4215-4564`) through the military block (`:4366-4382`) and
+/// `GameManager_GetMilitaryCursor` (`:6150-6227`), whose commando arm
+/// (`:6171-6187`) offers `CURSOR_DISABLE` first and `CURSOR_STEAL` second when
+/// `unit->cursor == CURSOR_HIDDEN` (the default).
+///
+/// Returns the port's cursor mode (`unitmenu::CURSOR_STEAL`/`CURSOR_DISABLE`) for
+/// the click handler, `None` — the oracle cursor is something else (attack,
+/// inspection, move).
+fn stealth_cursor_over<D: Dispatcher>(app: &App<D>, grid: (i16, i16)) -> Option<u8> {
+    match crate::cursor::window_cursor(app, GridPoint::new(grid.0, grid.1)) {
+        crate::cursor::CursorId::Disable => Some(crate::unitmenu::CURSOR_DISABLE),
+        crate::cursor::CursorId::Steal => Some(crate::unitmenu::CURSOR_STEAL),
+        _ => None,
+    }
+}
+
+/// A click routed to `GameManager_StealUnit`/`GameManager_DisableUnit`
+/// (`game_manager.cpp:6952-6958`, `:4680/4696`): the target gets
+/// `ORDER_AWAIT_STEAL_UNIT`/`ORDER_AWAIT_DISABLE_UNIT` + `INIT` with `parent` and
+/// the `Randomizer_Generate(101)` roll in packet 08/P3.
+///
+/// B2 audit — command-payload generation, not a UI write: the value is
+/// consumed once by the simulation RNG stream exactly as the C++ sender
+/// consumes it, and the roll itself travels in the P3 command (the
+/// receiver applies `stealth_dice_roll` from the payload, it does not roll).
+fn session_stealth_click<D: Dispatcher>(
+    app: &mut App<D>,
+    selected: UnitId,
+    target: UnitId,
+    cursor: u8,
+) -> Transition
+where
+    App<D>: SessionLocal,
+{
+    let roll = app.universe.generate_rng_i32(101) as u8;
+
+    match crate::unitmenu::stealth_mode_click(app.state_ref(), selected, target, cursor, roll) {
+        Ok(Some(command)) => {
+            app.hud_mut().pending.push(command);
+            let label = if cursor == crate::unitmenu::CURSOR_STEAL {
+                "steal"
+            } else {
+                "disable"
+            };
+            // `GameManager_StealUnit`/`DisableUnit` — target selection like KCARG0.
+            app.play_sfx(Sfx::Click);
+            app.hud_mut()
+                .push_log(format!("{label}: действие назначено"));
+            apply_session_orders(app);
+            Transition::None
+        }
+        Ok(None) => {
+            app.play_sfx(Sfx::Cancel);
+            app.hud_mut().push_log("Infiltrator: цель не подходит");
+            Transition::None
+        }
+        Err(message) => {
+            app.play_sfx(Sfx::Cancel);
+            app.hud_mut().push_log(message);
+            Transition::None
+        }
+    }
 }
 
 /// `GameManager_DrawUnitStatusMessage` (`game_manager.cpp:8038`): the hint

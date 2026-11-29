@@ -1364,16 +1364,18 @@ impl Panels {
                 );
             }
         }
+        // `GameManager_UpdateInfoDisplay` (`game_manager.cpp:7677-7678`): the
+        // status line is `GameManager_GetUnitStatusMessage(unit)` — one text line
+        // under the display name, `GNW_TEXT_FONT_2`, color `0xA2`, truncated to the
+        // 128 px window. Previously the port drew a hard-coded "Awaiting"/
+        // "Destroyed" there, so the current order (Moving, Building, Disabled, …)
+        // was never shown.
         draw_text_gnw(
             frame,
             area.ulx,
             area.uly + font.height(),
             font,
-            if unit.hits > 0 {
-                "Awaiting"
-            } else {
-                "Destroyed"
-            },
+            &unit_status_message(unit, app.player_team()),
             palette.rgba(TEXT),
         );
 
@@ -1918,6 +1920,93 @@ const FINISHED_CONSTRUCTION: &str =
 /// `FinishedBuilding` (`1200`/`74d3`/`8c62`) — factory: the unit leaves the factory.
 const FINISHED_FACTORY: &str =
     "Finished building {building}.  To move the {building} out of the factory, click on a square with a symbol in it.";
+
+/// `GameManager_OrderStatusMessages` (`game_manager.cpp:7612-7615`) — the corner
+/// portrait's status line, indexed by [`UnitOrder`] (`ORDER_COUNT_MAX` = 32).
+///
+/// The English strings are the `language.json` `en-US` values of the resource
+/// ids in the oracle table, in the same order (`1f51`, `e96b`, …, `c331`). The
+/// odd pairs are the original's own: `ORDER_UPGRADE` shows "Repairing"
+/// (`85f8`) and `ORDER_LAY_MINE` shows "Transferring" (`1925`); both stay 1:1
+/// because the player saw exactly those lines in the released game.
+const ORDER_STATUS_MESSAGES: [&str; 32] = [
+    "Awaiting",           // 0x00 ORDER_AWAIT              1f51
+    "Transforming",       // 0x01 ORDER_TRANSFORM          e96b
+    "Moving",             // 0x02 ORDER_MOVE               8dac
+    "Firing",             // 0x03 ORDER_FIRE               1d99
+    "Building",           // 0x04 ORDER_BUILD              87c5
+    "Activate Order",     // 0x05 ORDER_ACTIVATE           0010
+    "New Allocate Order", // 0x06 ORDER_NEW_ALLOCATE       2200
+    "Power On",           // 0x07 ORDER_POWER_ON           feff
+    "Power Off",          // 0x08 ORDER_POWER_OFF          2c8d
+    "Exploding",          // 0x09 ORDER_EXPLODE            ce0f
+    "Unloading",          // 0x0A ORDER_UNLOAD             dfe7
+    "Clearing",           // 0x0B ORDER_CLEAR              0664
+    "Sentry",             // 0x0C ORDER_SENTRY             5ece
+    "Landing",            // 0x0D ORDER_LAND               68b7
+    "Taking Off",         // 0x0E ORDER_TAKE_OFF           6553
+    "Loading",            // 0x0F ORDER_LOAD               dc38
+    "Idle",               // 0x10 ORDER_IDLE               ab01
+    "Repairing",          // 0x11 ORDER_REPAIR             e2c5
+    "Refueling",          // 0x12 ORDER_17                 1469
+    "Reloading",          // 0x13 ORDER_RELOAD             a4b3
+    "Transferring",       // 0x14 ORDER_TRANSFER           5e16
+    "Awaiting",           // 0x15 ORDER_HALT_BUILDING      6172
+    "Awaiting",           // 0x16 ORDER_AWAIT_SCALING      7bcd
+    "Awaiting",           // 0x17 ORDER_AWAIT_TAPE_POSITIONING 5f83
+    "Awaiting",           // 0x18 ORDER_AWAIT_STEAL_UNIT   8115
+    "Awaiting",           // 0x19 ORDER_AWAIT_DISABLE_UNIT e843
+    "Disabled",           // 0x1A ORDER_DISABLE           7508
+    "Moving",             // 0x1B ORDER_MOVE_TO_UNIT       d80d
+    "Repairing",          // 0x1C ORDER_UPGRADE            85f8
+    "Transferring",       // 0x1D ORDER_LAY_MINE           1925
+    "Attacking",          // 0x1E ORDER_MOVE_TO_ATTACK     bc06
+    "Building Halted",    // 0x1F ORDER_HALT_BUILDING_2    c331
+];
+
+/// `GameManager_GetUnitStatusMessage` (`game_manager.cpp:7610-7649`) — the status
+/// line of the selected unit in the corner portrait (`WINDOW_CORNER_FLIC`).
+///
+/// `GameManager_UpdateInfoDisplay` (`:7677-7678`) prints it one text line under
+/// the display name (`GNW_TEXT_FONT_2`, color `0xA2`, width 128).
+///
+/// `player_team` is C++ `GameManager_PlayerTeam`: the auto-survey/`Manual`/
+/// mine-laying overrides apply to the player's own `ORDER_AWAIT`/`ORDER_MOVE`
+/// units only (`:7628-7645`, the last applicable override wins), while
+/// `ORDER_DISABLE` shows the remaining turns for every team except the aliens
+/// (`:7617-7623`).
+pub fn unit_status_message(unit: &UnitInfo, player_team: TeamId) -> String {
+    if unit.orders == UnitOrder::Disable && unit.team != TeamId::ALIEN {
+        return if unit.disabled_turns_remaining == 1 {
+            "Disabled 1 turn.".to_string()
+        } else {
+            format!("Disabled {} turns.", unit.disabled_turns_remaining)
+        };
+    }
+
+    if matches!(unit.orders, UnitOrder::Await | UnitOrder::Move) && unit.team == player_team {
+        // The oracle's order of `if`s, so a later override wins: laying a mine
+        // (`laying_state` 2/1) is shown over `Manual`, which is shown over
+        // auto-survey (`:7630-7644`).
+        if unit.laying_state == 1 {
+            return "Removing mines".to_string();
+        }
+
+        if unit.laying_state == 2 {
+            return "Placing mines".to_string();
+        }
+
+        if unit.disabled_reaction_fire {
+            return "Reaction Fire Off".to_string();
+        }
+
+        if unit.auto_survey {
+            return "Surveying".to_string();
+        }
+    }
+
+    ORDER_STATUS_MESSAGES[unit.orders as usize].to_string()
+}
 
 /// Selected unit hint text — `GameManager_DrawUnitStatusMessage` +
 /// `GameManager_DrawBuilderUnitStatusMessage` (`game_manager.cpp:7893/8038`).

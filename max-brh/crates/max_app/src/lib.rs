@@ -3047,17 +3047,14 @@ impl<D: Dispatcher> App<D> {
                 }
             }
             unitmenu::ItemId::StopRemove => {
-                // `GameManager_SelectBuildSite` (`game_manager.cpp:3548-3552`):
-                // `move_to = own cell` + `ORDER_BUILD`/`BUILD_CANCEL`;
-                // `CancelBuilding` of a non-stationary unit returns `AWAIT`.
+                // `UnitsManager_Popup_OnClick_StopRemove` (`units_manager.cpp:1088`)
+                // routes `ORDER_CLEAR` through `GameManager_SelectBuildSite`
+                // (`game_manager.cpp:3548-3552`): `move_to = own cell` +
+                // `ORDER_BUILD`/`BUILD_CANCEL`; `CancelBuilding` of a
+                // non-stationary unit returns `AWAIT`.
                 // `ORDER_BUILD` is processor 4 (`Remote_Init`, `remote.cpp:686-692`),
-                // so the packet carries the P4 tail (`order_for_unit`).
-                match unitmenu::order_for_unit(
-                    self.state_ref(),
-                    unit_id,
-                    max_core::enums::UnitOrder::Build,
-                    max_core::enums::UnitOrderState::BuildCancel,
-                ) {
+                // so the packet carries the P4 tail (`build_cancel_order`).
+                match self.build_cancel_order(unit_id) {
                     Some(command) => {
                         self.hud.pending.push(command);
                         "stop: расчистка отменена".to_string()
@@ -3096,18 +3093,15 @@ impl<D: Dispatcher> App<D> {
                 }
             }
             unitmenu::ItemId::StopBuild => {
-                // C++ `GameManager_SelectBuildSite` (`game_manager.cpp:3529`):
-                // `ORDER_BUILD` + `ORDER_STATE_BUILD_CANCEL` — `CancelBuilding`
-                // `ORDER_AWAIT` for a mobile builder, `HaltBuilding` for a factory (the construction can be
-                // resumed by the `start` item).
+                // C++ `GameManager_SelectBuildSite` (`game_manager.cpp:3529-3557`):
+                // `move_to = own cell`, then `ORDER_BUILD` +
+                // `ORDER_STATE_BUILD_CANCEL` — `CancelBuilding` gives `ORDER_AWAIT`
+                // for a mobile builder and `HaltBuilding` for a factory (the
+                // construction can be resumed by the `start` item).
                 // `ORDER_BUILD` is processor 4 (`Remote_Init`, `remote.cpp:686-692`);
-                // `order_for_unit` puts the retained queue in the P4 tail.
-                match unitmenu::order_for_unit(
-                    self.state_ref(),
-                    unit_id,
-                    max_core::enums::UnitOrder::Build,
-                    max_core::enums::UnitOrderState::BuildCancel,
-                ) {
+                // `order_for_unit` puts the retained queue in the P4 tail and
+                // `build_cancel_order` stages the cell first.
+                match self.build_cancel_order(unit_id) {
                     Some(command) => {
                         self.hud.pending.push(command);
                         format!("{} — ORDER_BUILD/BUILD_CANCEL", item.caption)
@@ -3140,6 +3134,34 @@ impl<D: Dispatcher> App<D> {
         };
 
         Some(line)
+    }
+
+    /// `stop` of a construction — `GameManager_SelectBuildSite`
+    /// (`game_manager.cpp:3548-3552`): the cancel path stages
+    /// `move_to = own cell` **before** the new order and only then issues
+    /// `ORDER_BUILD`/`ORDER_STATE_BUILD_CANCEL` (the `SELECT_SITE` branch above
+    /// is not this path: there no order is sent).
+    ///
+    /// The staged cell is not a UI-only value: `ORDER_BUILD` is processor 4
+    /// (`Remote_Init`, `remote.cpp:686-692`) and
+    /// `Remote_OrderProcessor3_Write` carries `move_to_grid_x/y`
+    /// (`:446-447`), so the P4 tail delivers it to every peer. The receiver's
+    /// `UnitInfo::CancelBuilding` (`unitinfo.cpp:4280-4284`) uses it for
+    /// `ORDER_AWAIT_TAPE_POSITIONING`/`TAPE_POSITIONING_DEINIT`, and the port's
+    /// `target_grid` (the `move_to` mirror) stops pointing at the site. Without
+    /// the staging the packet sent whatever cell the builder was heading to.
+    fn build_cancel_order(&mut self, unit: UnitId) -> Option<Command> {
+        let grid = self.state_ref().unit(unit)?.grid;
+        let mut data = self.state_ref().order_data(unit);
+        data.move_to = grid;
+        self.universe.set_order_data(unit, data);
+
+        unitmenu::order_for_unit(
+            self.state_ref(),
+            unit,
+            max_core::enums::UnitOrder::Build,
+            max_core::enums::UnitOrderState::BuildCancel,
+        )
     }
 
     /// `load` click (`cursor = 7`) — `GameManager_ProcessMouse`, `CURSOR_LOAD`

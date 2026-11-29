@@ -6289,3 +6289,154 @@ combat_aircraft_left_click_attacks_a_foreign_unit` (мышь: `Attack:`, зак�
 (0.207 %) и в `move-input`, и в `combat-tb` — это дрейф, не связанный с движением
 (совпадает между разными сценариями), ниже порога; кадры с движением/взрывами —
 ≤ 0.370 %.
+
+## 54. Три правки по оракулу: стейджинг `BUILD_CANCEL`, статус в портрете, диверсант по умолчанию — **сделано** (2026-11-29)
+
+Оракул — `max-cpp-port/src` (Interplay — первичное поведение, Klei — структура);
+оракулы не изменялись.
+
+### 54.1 `BUILD_CANCEL`: `move_to = своя клетка` перед приказом
+
+**Оракул.** `GameManager_SelectBuildSite` (`game_manager.cpp:3548-3552`): в ветке
+«не `SELECT_SITE`» сначала `unit->move_to_grid_x/y = unit->grid_x/y`, затем
+`UnitsManager_SetNewOrder(unit, ORDER_BUILD, ORDER_STATE_BUILD_CANCEL)`. Через эту
+функцию идут оба пути: `stop` попапа
+(`UnitsManager_Popup_OnClick_BuildStop`, `units_manager.cpp:698-714`) и `stop`
+бульдозера (`UnitsManager_Popup_OnClick_StopRemove`, `:1082-1121`). Клетка реально
+едет в пакете: `ORDER_BUILD` — процессор 4 (`Remote_Init`, `remote.cpp:686-692`),
+а `Remote_OrderProcessor3_Write` пишет `move_to_grid_x/y` (`:446-447`); на приёме
+её использует `UnitInfo::CancelBuilding` (`unitinfo.cpp:4280-4284`) для
+`ORDER_AWAIT_TAPE_POSITIONING`/`TAPE_POSITIONING_DEINIT`. Та же подготовка есть у
+ИИ: `TaskCreateBuilding::AbandonSite` (`taskcreatebuilding.cpp:133-138`).
+
+**Расхождение.** Комментарии пунктов `stop` уже ссылались на `move_to = own cell`,
+но код отправлял `order_for_unit(...)` без стейджинга: в P4-хвост уходила
+**старая** цель юнита (`order_data.move_to` — например, клетка площадки), и после
+приёма `target_grid` продолжал указывать на площадку.
+
+**Исправление.** `App::build_cancel_order` (`max_app/src/lib.rs`) — точный порядок
+C++: прочитать `grid`, записать `order_data.move_to = grid`, затем собрать
+`ORDER_BUILD`/`BUILD_CANCEL`. Оба пункта меню (`StopBuild`, `StopRemove`) зовут
+его вместо прямого `order_for_unit`. Клетка стейджится локально (как
+`unit->move_to_grid_x = ...` в C++), пакет несёт её в P4-хвосте.
+
+**Тест.** `max_app/tests/unit_menu_actions.rs::
+build_and_clear_menu_items_queue_the_p4_processor` — перед `stop` завода и
+бульдозера в `order_data.move_to` ставится заведомо чужая клетка; проверяется
+`p4.p3.move_to == unit.grid` (и `!= stale`), а после приёма — `order_data.move_to`
+и `target_grid`. Без стейджинга тест падает на `p4.p3.move_to`.
+
+**Снятие площадки не затронуто.** `process_order_build`/`BuildCancel` снимает
+утилиты в `target_grid` (`unit_order.rs`), а после стейджинга это клетка
+строителя. Для 2×2 (стройплощадка) клетка строителя — одна из четырёх клеток
+площадки, а лента/конусы/плита зарегистрированы в `MapHash` во всех четырёх
+(`GameState::spawn_unit` → `footprint`), поэтому `Access_DestroyUtilities`
+(`access.cpp:1583-1627`, одна клетка) находит и снимает их; `build-cancel.qa`
+проходит (`assert site=none`).
+
+### 54.2 Статус юнита в угловом портрете
+
+**Оракул.** `GameManager_GetUnitStatusMessage` (`game_manager.cpp:7610-7649`) —
+таблица из 32 строк по `ORDER_*` (`language.json` `en-US`: `1f51`…`c331`),
+плюс `ORDER_DISABLE` → `54ba` «Disabled 1 turn.» / `45e4` «Disabled %i turns.»
+для всех, кроме `PLAYER_TEAM_ALIEN`, и для своих `ORDER_AWAIT`/`ORDER_MOVE` —
+`auto_survey` → «Surveying» (`2a38`), `disabled_reaction_fire` → «Reaction Fire
+Off» (`c35e`), `laying_state` 2/1 → «Placing mines»/«Removing mines»
+(`bd3a`/`361e`); выигрывает последнее подходящее. Рисует её
+`GameManager_UpdateInfoDisplay` (`:7677-7678`): `win_print(..., 128,
+ulx, uly + Text_GetHeight(), GNW_TEXT_FONT_2 | 0xA2)` — вторая строка
+`WINDOW_CORNER_FLIC` (128×128, (10,29)), под именем.
+
+**Расхождение.** `panels::draw_portrait` рисовал во второй строке жёстко
+«Awaiting» (при `hits > 0`) или «Destroyed», поэтому текущий приказ (`Moving`,
+`Building`, `Disabled`, «Reaction Fire Off», …) не отображался никогда.
+
+**Исправление.** `panels::unit_status_message(unit, player_team)` — порт таблицы,
+особых случаев и приоритетов (строки — `en-US` из `language.json`, включая
+странные пары оригинала: `ORDER_UPGRADE` → «Repairing», `ORDER_LAY_MINE` →
+«Transferring»). `draw_portrait` рисует её тем же шрифтом/цветом, что C++.
+
+**Тесты.** `max_app/tests/portrait_status.rs`: 32 табличных случая, счётчик
+`disabled_turns_remaining`, приоритеты и «только своя команда» для оверрайдов,
+плюс кадровый тест — вторая строка `CORNER_FLIC` различается для `AWAIT` и
+`BUILD` (со старым «Awaiting» кадры совпадали).
+
+**Презентация.** Симуляция/снапшот/CRC не меняются; дрейф golden — только текст
+статуса (см. `max-brh-qa/plans/golden-triage.md`).
+
+### 54.3 Диверсант: курсор и действие по умолчанию — `DISABLE`, для сломанного мобильного — `STEAL`
+
+**Оракул.** `GameManager_GetMilitaryCursor` (`game_manager.cpp:6150-6227`), ветка
+`COMMANDO` без `targeting_mode` (`:6171-6187`): при `unit->cursor`
+`CURSOR_ARROW_NW` (=9, disable) **или** `CURSOR_HIDDEN` (=0, значение по
+умолчанию) и валидной цели — `CURSOR_DISABLE`; при `CURSOR_ARROW_W` (=8, steal)
+или `CURSOR_HIDDEN` — `CURSOR_STEAL`. Проверки — `UnitsManager_IsValidStealthTarget`
+(`units_manager.cpp:1370-1396`): disable отвергает уже сломанную цель
+(`target_order != ORDER_DISABLE`), steal требует **мобильного**
+(`!(flags & STATIONARY)`) без груза у транспорта. `CURSOR_HIDDEN` проходит обе
+ветки, disable проверяется первым, поэтому по умолчанию: сломать; уже сломанный
+мобильный — украсть. LMB маршрутизируется по `Cursor_GetCursor()`
+(`game_manager.cpp:6779-6960`): `CURSOR_STEAL` → `GameManager_StealUnit`
+(`:6952`), `CURSOR_DISABLE` → `GameManager_DisableUnit` (`:6956`);
+`GameManager_StealUnit`/`DisableUnit` (`:4680/4696`) ставят
+`ORDER_AWAIT_STEAL_UNIT`/`ORDER_AWAIT_DISABLE_UNIT` + `INIT`, `parent = цель`,
+`stealth_dice_roll = Randomizer_Generate(101)`.
+
+**Расхождение.** Курсор (`cursor::window_cursor` → `cursor::military_cursor`) уже
+считался по оракулу, но **клик** шёл другим путём: без явного режима 8/9
+(пункты `steal`/`disable` меню) он попадал в `hud::attack_cursor_active` (у
+диверсанта без оружия — `false`) и дальше в осмотр врага. Курсор обещал
+«сломать», клик только выделял цель.
+
+**Исправление.** `ui::session_stealth_click` — общий путь `StealUnit`/`DisableUnit`
+(roll + P3-приказ, как раньше для режимов 8/9); `ui::stealth_cursor_over` берёт
+курсор той же функции `cursor::window_cursor` (порт `Cursor_GetCursor()`), и
+клик по врагу в режиме по умолчанию выполняет `Disable`, а для уже сломанного
+мобильного — `Steal`. Явные режимы 8/9 сохранены (принудительное действие меню).
+`cursor::window_cursor` сделан generic по `Dispatcher`, чтобы его можно было
+звать из общего ввода. Заодно `cursor::military_cursor` получает живой
+`targeting_mode` из `HudState` (C++ `SelectedUnit->targeting_mode`, `:6171`):
+поле `UnitInfo::targeting_mode` — копия из сейва и в игре не обновляется, из-за
+чего в режиме наведения диверсанту всё ещё предлагался бы `CURSOR_DISABLE`.
+
+**Тесты.** `max_app/tests/spy_cursor.rs` (реальная карта, мышиный путь
+`handle_session_input`): курсор `CURSOR_DISABLE` на соседнем враге и
+`CURSOR_STEAL` на сломанном мобильном; клик даёт `AWAIT_DISABLE_UNIT`
+(`parent = цель`, диверсант остаётся выделенным) и `AWAIT_STEAL_UNIT`
+соответственно; в режиме наведения stealth-курсора и stealth-приказа нет;
+сломанное **стационарное** здание не цель для steal — клик идёт обычным путём
+(осмотр).
+
+**Поведение/CRC.** В локальной партии новый порядок — обычный P3-приказ, т.е.
+легальное изменение поведения; `crc`-пины не двигались (в golden/CRC-сценариях
+диверсант не действует).
+
+### 54.4 Валидация
+
+* `cargo check --workspace` — зелёный;
+* `cargo nextest run -p max_core -p max_app --no-default-features` — 2189 прошли,
+  0 пропущено (1 флаки сетевого теста `p2p`, перепройден ретраем);
+* `qa_run` — PASS у 23 сценариев: `build-cancel`, `production`, `visual-screens`,
+  `move-input`, `unit-menu`, `panels`, `allocate`, `xfer`, `sp-full`, `reports`,
+  `preferences`, `hs-2`, `victory`, `upgrade`, `research`, `edge-cases`,
+  `cargo-full`, `research-help`, `ai-turn`, `sp-tb`, `combat-tb`, `missile-line`,
+  `story-screens` (`save-load`/`soak-100` не гонялись: первый пишет сейвы в
+  `max-original/`, второй длинный и к правкам не относится);
+* `qa_golden_check`: официальный гейт (`visual-screens` + `preferences`) — PASS;
+  `build-cancel` 0.370…0.924 %, `allocate` — 0 px после перепина,
+  `visual-screens`/`move-input`/`unit-menu`/`panels`/`xfer`/`reports`/
+  `research`/`upgrade`/`cargo`/`research-help`/`ai-turn`/`hs-2`/`story-screens`/
+  `combat-tb` — PASS. Красные **предсуществующие** наборы (и на HEAD): 
+  `production/build-site-invalid|select` 1.995/2.034 % (те же пиксели до и после),
+  `sp-full/game-moved|options` 1.928/1.966 % (HEAD 1.896/1.966; +96 px — статус),
+  `sp-tb-turn1` 2.285 % (HEAD 2.253; +96 px), `edge-unicode-name` 1.988 % (0 px
+  разницы), `missile-line-1|2` 2.264/2.495 % (HEAD 2.240/2.470; +76 px),
+  `missile-line-impact` 2.640 % (0 px), `victory-options` 1.812 % (0 px) — см.
+  `max-brh-qa/plans/golden-triage.md`;
+* CRC: стейджинг `BUILD_CANCEL` меняет `order_data.move_to`/`target_grid` после
+  `stop` (это поля снапшота) — законное изменение поведения; ни один CRC-пин не
+  сдвинулся (сценарии с пинами `stop` не выполняют). Приказ диверсанта — обычный
+  P3 (`crc`-сценарии его не выполняют);
+* оракулы `max-cpp-port/` и `max-original/` не изменялись (сейвы `max-original/`
+  сверены по хэшам до/после QA).
+
