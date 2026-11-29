@@ -221,7 +221,7 @@ pips, дельтой апгрейда и красными линиями; вто
 - [ ] `max-brh/Cargo.lock` обновлён (`cargo check` меняет версии локальных
       пакетов на 1.0.0); закоммичен вместе с релизом.
 - [ ] `CHANGELOG.md` содержит секцию `[1.0.0]` с датой и ограничениями.
-- [ ] `LICENSE` (MIT) на месте; ссылки на лицензию есть в `CHANGELOG.md` и
+- [ ] `LICENSE` (GPL-3.0-or-later) на месте; ссылки на лицензию есть в `CHANGELOG.md` и
       `release/…/README.txt`.
 
 ## 2. Автоматические проверки
@@ -812,7 +812,7 @@ D:\dev\toolchain\vcpkg\vcpkg.exe install sdl3:x64-windows
       (`build-windows-console.ps1` — нативная Windows-сборка на MSVC,
       `build-windows-ui.ps1`, `live-smoke.sh`) и преодолённые блокеры
       (ENet-платформа в `build.rs`, TLS-фича `tonic`).
-- [ ] `LICENSE` (MIT) присутствует в корне и в архиве релиза; в `README.txt`
+- [ ] `LICENSE` (GPL-3.0-or-later) присутствует в корне и в архиве релиза; в `README.txt`
       архива — копирайт Interplay на данные игры.
 
 ## 8. Git tag v1.0.0

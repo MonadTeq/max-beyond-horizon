@@ -2,7 +2,7 @@
 name = "horizon_event_system"
 version = "0.1.28-alpha" # Ensure this matches the version used in tests and examples
 description = "Horizon Event System for handling events in the Horizon game server ecosystem."
-license = "MIT"
+license = "GPL-3.0-or-later"
 edition = "2021"
 
 # The crate's doc examples were written against an older API (the deprecated

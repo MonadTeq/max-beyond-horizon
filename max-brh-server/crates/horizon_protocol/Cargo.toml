@@ -2,7 +2,7 @@
 name = "horizon_protocol"
 version = "0.1.28-alpha"
 description = "Wire protocol between Horizon and its clients: frame types, JSON envelopes and bitcode encoding."
-license = "MIT"
+license = "GPL-3.0-or-later"
 edition = "2021"
 
 [features]

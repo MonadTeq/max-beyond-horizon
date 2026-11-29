@@ -3,6 +3,7 @@ tracing-subscriber = "0.3"
 name = "plugin_logger"
 version = "0.1.28-alpha"
 edition = "2021"
+license = "GPL-3.0-or-later"
 
 [lib]
 crate-type = ["cdylib"]

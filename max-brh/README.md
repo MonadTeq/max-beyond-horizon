@@ -245,7 +245,7 @@ yet»; загрузка партии доступна в игре — `L`, V70).
 
 ## Лицензия
 
-Код клиента — MIT, см. [`../LICENSE`](../LICENSE) и [`../CHANGELOG.md`](../CHANGELOG.md).
+Код клиента — GPL-3.0-or-later (GNU GPL v3 или новее), см. [`../LICENSE`](../LICENSE) и [`../CHANGELOG.md`](../CHANGELOG.md).
 Данные оригинальной M.A.X. (`MAX.RES`, `PATCHES.RES`, `COLOR.PAL`, `*.SPW`,
 `*.WRL`, сейвы) лицензией клиента не покрываются: M.A.X. (C) 1996 Interplay
 Productions, все права сохранены.

@@ -4,7 +4,7 @@
 
 <br>
 
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.70%2B-orange.svg)](https://www.rust-lang.org/)
 
 A high-performance, modular game server architecture built in Rust, designed for large-scale multiplayer games with real-time networking requirements. The server provides a plugin-first architecture that separates infrastructure concerns from game logic, enabling rapid development and deployment of multiplayer game features.
@@ -552,4 +552,8 @@ The development process includes continuous integration with automated testing, 
 ## License
 
 
-This project is licensed under the Apache License 2.0. See the LICENSE file for details.
+This project is licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later). See the LICENSE file for the full text.
+
+The server also derives from the Horizon game server (Far-Beyond-Dev upstream), which was released under the Apache License 2.0. That upstream license text is retained verbatim in [LICENSE-APACHE](LICENSE-APACHE), and the attribution is recorded in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+
+Portions Copyright (C) Far-Beyond-Dev (Horizon upstream), Apache-2.0.

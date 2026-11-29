@@ -3,6 +3,7 @@ name = "player_test_client"
 version = "0.1.28-alpha"
 edition = "2021"
 description = "WebSocket test client for GORC player simulation"
+license = "GPL-3.0-or-later"
 
 [[bin]]
 name = "simulate"

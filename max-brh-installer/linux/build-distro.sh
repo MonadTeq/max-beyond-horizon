@@ -192,7 +192,7 @@ M.A.X.: Beyond Rust Horizon $VERSION - third-party licenses
 ===============================================================================
 
 This package contains the following third-party software. The full license
-texts are reproduced below; the client's own code is MIT (see LICENSE).
+texts are reproduced below; the client's own code is GPL-3.0-or-later (see LICENSE).
 
 1. SDL3 (Simple DirectMedia Layer 3) - zlib license
    Copyright (C) 1997-2025 Sam Lantinga and SDL contributors.
@@ -279,7 +279,7 @@ M.A.X.: Beyond Rust Horizon ${VERSION} — Linux x86_64, переносимая 
 Документация и лицензии
 -----------------------
   README.txt (этот файл), CHANGELOG.md, LICENSE, THIRD_PARTY_LICENSES.txt.
-  Код клиента — MIT. M.A.X. (C) 1996 Interplay; данные игры лицензией клиента
+  Код клиента — GPL-3.0-or-later. M.A.X. (C) 1996 Interplay; данные игры лицензией клиента
   не покрываются. Пакет — бесплатный некоммерческий фан-ремейк.
 EOF
 

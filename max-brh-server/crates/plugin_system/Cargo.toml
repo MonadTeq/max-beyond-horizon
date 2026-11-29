@@ -2,6 +2,7 @@
 name = "plugin_system"
 version = "0.1.28-alpha"
 edition = "2021"
+license = "GPL-3.0-or-later"
 
 [dependencies]
 horizon_event_system = { workspace = true }

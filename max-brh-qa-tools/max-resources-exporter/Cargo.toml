@@ -2,7 +2,7 @@
 name = "max-resources-exporter"
 version = "0.1.28-alpha"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-or-later"
 description = "M.A.X. per-unit asset exporter: sprites, turrets, shadows, connectors, portraits and FLC animations"
 
 # A separate Cargo project (its own Cargo.lock), not part of the max-brh workspace —

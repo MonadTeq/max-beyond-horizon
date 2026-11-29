@@ -263,7 +263,7 @@ M.A.X. Rust client ${VERSION} — Linux x86_64
 
 Лицензия
 --------
-  Код клиента — MIT (см. LICENSE). M.A.X. (C) 1996 Interplay Productions;
+  Код клиента — GPL-3.0-or-later (см. LICENSE). M.A.X. (C) 1996 Interplay Productions;
   данные игры лицензией клиента не покрываются.
 EOF
 

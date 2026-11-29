@@ -2,7 +2,7 @@
 name = "r0-measure"
 version = "0.1.28-alpha"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-or-later"
 description = "R0 (HD remaster) measurements: render memory, asset inventory/HD volume, KTX2 transcoder benchmark"
 
 # A separate Cargo project (its own Cargo.lock), not part of the max-brh workspace.

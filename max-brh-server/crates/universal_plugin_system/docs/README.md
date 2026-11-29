@@ -97,4 +97,4 @@ event_bus.emit_key(key, &event).await?;
 
 ## License
 
-This project is licensed under the same terms as the parent Horizon project.
+This project is licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later).

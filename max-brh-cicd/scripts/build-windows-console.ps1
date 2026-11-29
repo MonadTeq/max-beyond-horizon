@@ -389,7 +389,7 @@ max_app-$version-windows-x86_64-ui.zip (build-windows-ui.ps1, SDL3 + звук).
 
 Лицензия
 --------
-  Код клиента — MIT (см. LICENSE). M.A.X. (C) 1996 Interplay Productions;
+  Код клиента — GPL-3.0-or-later (см. LICENSE). M.A.X. (C) 1996 Interplay Productions;
   данные игры лицензией клиента не покрываются.
 "@
 Set-Content -Path (Join-Path $bundle "README.txt") -Value $readme -Encoding UTF8

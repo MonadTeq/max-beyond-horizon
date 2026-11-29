@@ -2,7 +2,7 @@
 name = "art-bank"
 version = "0.1.28-alpha"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-or-later"
 description = "Phase 0 (HD art production) art bank: extract identity sources, encode them with remaster-encode, check the identity gates"
 
 # A separate Cargo project (its own Cargo.lock), not part of the max-brh workspace,

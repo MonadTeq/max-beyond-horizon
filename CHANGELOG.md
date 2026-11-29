@@ -250,6 +250,24 @@
 
 ### Изменено
 
+- **Лицензия проекта переведена с MIT на GPL-3.0-or-later.** Решение владельца
+  (2026-11-29): корневой `LICENSE` — полный текст GNU GPL v3 с копирайтом
+  «Copyright (C) 2026 MonadTeq — M.A.X.: Beyond Rust Horizon»; SPDX-поле
+  `license = "GPL-3.0-or-later"` выставлено в 22 манифестах — workspace
+  `max-brh` (поле наследуют 6 крейтов), 16 крейтов `max-brh-server`, 5
+  инструментов `max-brh-qa-tools`. Упоминания MIT в README и документации
+  (`max-brh/README.md`, `max-brh/crates/max_render/data/README.md`,
+  `max-brh-qa-tools/art-bank/README.md`,
+  `max-brh-server/crates/plugin_player/README.md`,
+  `max-brh-docs/architecture/server/dedicated-server-plan.md`,
+  `max-brh-docs/development/release-checklist.md`) и в release-скриптах
+  (`release.sh`, `max-brh-cicd/scripts/build-windows-console.ps1`,
+  `build-windows-ui.ps1`, `max-brh-installer/linux/build-distro.sh`) заменены на
+  GPL-3.0-or-later. SPDX-заголовков в `.rs` не было — правка не потребовалась.
+  Сторонние лицензии не тронуты: `max-brh-vendor/*` (SDL3, форк `sdl3`), ENet в
+  `max_net/vendor/enet`, MIT/Apache-2.0 Rust-крейты остаются под своими
+  лицензиями; `xbrz-rs` (GPL-3.0-only) теперь совместим с лицензией проекта.
+
 - **Windows-сборки переведены на нативный MSVC: Docker/mingw-w64 и wine для
   Windows убраны.** Headless-сборку теперь собирает
   `max-brh-cicd/scripts/build-windows-console.ps1` — PowerShell-скрипт на

@@ -3,6 +3,7 @@ name = "max_lobby"
 version = "0.1.28-alpha"
 edition = "2021"
 description = "M.A.X. Port lobby plugin for Horizon: creates, lists and joins headless game sessions through max_session."
+license = "GPL-3.0-or-later"
 
 [lib]
 crate-type = ["cdylib"]
