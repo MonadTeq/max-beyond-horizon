@@ -33,9 +33,21 @@ use max_app::hd::{vram_quota, HdStats};
 use max_assets::remaster::{RemasterCache, RemasterManifest, RemasterTexture, MANIFEST_FILE};
 use max_render::render_scale::RenderScale;
 
-use crate::bank::{scale_of_tag, ArtBank, Asset, AssetClass, AssetSink, SCALES};
+use crate::bank::{
+    gap_of_tag, gap_policy_of_pattern, scale_of_tag, ArtBank, Asset, AssetClass, AssetSink, SCALES,
+};
 use crate::data::GameData;
 use crate::{chrome, extract, fonts, png, sprites, tiles};
+
+/// An allowlisted gap as recorded in `remaster-manifest.json`.
+///
+/// Only the `gaps` section of the manifest is decoded here: the assets are read by
+/// the R1 loader, the gap policy is the bank's own.
+#[derive(Debug, Clone, serde::Deserialize)]
+struct ManifestGaps {
+    #[serde(default)]
+    gaps: Vec<remaster_encode::manifest::Gap>,
+}
 
 /// What the transport must preserve for a class.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +79,8 @@ impl Channel {
 pub struct ClassCheck {
     /// Assets of the class seen in the extraction.
     pub tags: usize,
+    /// Assets of the class an allowlisted gap deliberately leaves out.
+    pub gaps: usize,
     /// PNG missing on disk, or tag not resolvable through the loader.
     pub missing: usize,
     /// Decoded texture size differs from the source.
@@ -120,6 +134,8 @@ pub struct ScaleCheck {
     pub bank_stats: HdStats,
     /// Tiles and decoded bytes per planet.
     pub tiles_per_world: BTreeMap<String, (usize, u64)>,
+    /// Allowlisted gaps of the scale: manifest wildcard -> tags skipped.
+    pub gaps: BTreeMap<String, usize>,
     /// Human-readable gate failures of this scale.
     pub failures: Vec<String>,
 }
@@ -147,6 +163,13 @@ pub struct CheckSummary {
     pub manifest_bytes: u64,
     /// Freeze-list entries verified.
     pub freeze_entries: usize,
+    /// Allowlisted gaps exactly as the manifest declares them.
+    pub declared_gaps: Vec<remaster_encode::manifest::Gap>,
+    /// The gap policy holds: the manifest declares exactly the skipped tags.
+    pub gaps_ok: bool,
+    /// Replay of `extract --scales 4` against the freeze list (the reproducibility
+    /// gate). `None` only when the check aborted before the replay.
+    pub reproduce: Option<extract::ReproduceSummary>,
 }
 
 impl CheckSummary {
@@ -186,8 +209,14 @@ pub fn run(bank: &ArtBank, scales: &[u32], strict: bool) -> Result<CheckSummary>
         manifest_sha256: Some(remaster_encode::hash::sha256_hex(&manifest_bytes)),
         manifest_tags: manifest.assets.len(),
         manifest_bytes: manifest_bytes.len() as u64,
+        gaps_ok: true,
         ..CheckSummary::default()
     };
+
+    let declared_gaps: Vec<remaster_encode::manifest::Gap> =
+        serde_json::from_slice::<ManifestGaps>(&manifest_bytes)
+            .context("cannot read the `gaps` section of the manifest")?
+            .gaps;
 
     verify_freeze(bank, &mut summary)?;
 
@@ -204,7 +233,110 @@ pub fn run(bank: &ArtBank, scales: &[u32], strict: bool) -> Result<CheckSummary>
         summary.scales.push(sink.finish(scale, &manifest));
     }
 
+    summary.gaps_ok = validate_gaps(&mut summary, &declared_gaps, scales);
+    summary.declared_gaps = declared_gaps;
+
+    // The reproducibility gate of the ×4 bank: a fresh nearest extract has to
+    // reproduce the frozen bytes exactly. It needs `max-original/`, which CI does
+    // not have; locally (and in any job with the licensed data) it runs every time.
+    let reproduce = extract::reproduce(bank, 4)?;
+
+    if !reproduce.passed() {
+        summary.failures.push(format!(
+            "reproduce x4: {}/{} files match the freeze list ({} differ, {} missing, {} extra)",
+            reproduce.matched,
+            reproduce.files,
+            reproduce.mismatched.len(),
+            reproduce.missing.len(),
+            reproduce.extra.len()
+        ));
+    }
+
+    summary.reproduce = Some(reproduce);
+
     Ok(summary)
+}
+
+/// Verifies the manifest's gap section against the tags the bank skipped.
+///
+/// The gate is exact: every gap the bank re-derived at a checked scale must be
+/// declared with the same tag count and the policy reason, and a declared wildcard
+/// must be an allowlisted policy — otherwise a missing tag could hide behind a gap.
+fn validate_gaps(
+    summary: &mut CheckSummary,
+    declared: &[remaster_encode::manifest::Gap],
+    scales: &[u32],
+) -> bool {
+    let mut expected: BTreeMap<String, usize> = BTreeMap::new();
+
+    for scale in &summary.scales {
+        for (pattern, tags) in &scale.gaps {
+            *expected.entry(pattern.clone()).or_default() += *tags;
+        }
+    }
+
+    let checked: BTreeSet<u32> = scales.iter().copied().collect();
+    let mut declared_by_pattern: BTreeMap<&str, &remaster_encode::manifest::Gap> = BTreeMap::new();
+    let mut ok = true;
+
+    for gap in declared {
+        declared_by_pattern.insert(gap.pattern.as_str(), gap);
+
+        let Some(policy) = gap_policy_of_pattern(&gap.pattern) else {
+            summary.failures.push(format!(
+                "manifest declares an unallowlisted gap: {}",
+                gap.pattern
+            ));
+            ok = false;
+
+            continue;
+        };
+
+        if scale_of_tag(&gap.pattern) != Some(policy.scale) {
+            summary.failures.push(format!(
+                "manifest gap `{}` does not name the policy scale x{}",
+                gap.pattern, policy.scale
+            ));
+            ok = false;
+
+            continue;
+        }
+
+        if gap.reason != policy.reason {
+            summary.failures.push(format!(
+                "manifest gap `{}` carries a reason that is not the policy reason",
+                gap.pattern
+            ));
+            ok = false;
+        }
+
+        // A scale the check does not cover is not re-derived, so its count cannot
+        // be verified against the bank here.
+        if !checked.contains(&policy.scale) {
+            continue;
+        }
+
+        let derived = expected.get(&gap.pattern).copied().unwrap_or(0);
+
+        if gap.tags != derived {
+            summary.failures.push(format!(
+                "manifest gap `{}` declares {} tags, the bank skipped {derived}",
+                gap.pattern, gap.tags
+            ));
+            ok = false;
+        }
+    }
+
+    for (pattern, tags) in &expected {
+        if !declared_by_pattern.contains_key(pattern.as_str()) {
+            summary.failures.push(format!(
+                "the manifest does not declare the allowlisted gap `{pattern}` ({tags} tags)"
+            ));
+            ok = false;
+        }
+    }
+
+    ok
 }
 
 /// Verifies `meta/sources.sha256` against the files on disk.
@@ -298,6 +430,7 @@ struct CheckSink<'a> {
     chrome_bytes: u64,
     fonts_bytes: u64,
     tags: BTreeSet<String>,
+    gaps: BTreeMap<String, usize>,
     failures: Vec<String>,
 }
 
@@ -318,6 +451,7 @@ impl<'a> CheckSink<'a> {
             chrome_bytes: 0,
             fonts_bytes: 0,
             tags: BTreeSet::new(),
+            gaps: BTreeMap::new(),
             failures: Vec::new(),
         }
     }
@@ -367,6 +501,24 @@ impl<'a> CheckSink<'a> {
         }
 
         // Gate B — the transport preserves what the class needs.
+        //
+        // An allowlisted gap has no transport at all: the tag must be absent from
+        // the manifest so the runtime draws the original sprite, and the payload
+        // and VRAM accounting do not apply to it.
+        if let Some(policy) = gap_of_tag(&asset.tag) {
+            entry.gaps += 1;
+            *self.gaps.entry(policy.pattern.to_string()).or_default() += 1;
+
+            if self.cache.resolve(&asset.tag).is_some() {
+                self.failures.push(format!(
+                    "{}: allowlisted gap is encoded (it must be absent from the manifest)",
+                    asset.tag
+                ));
+            }
+
+            return Ok(());
+        }
+
         let Some(texture) = self.cache.resolve(&asset.tag) else {
             entry.missing += 1;
             self.failures.push(format!(
@@ -509,11 +661,24 @@ impl<'a> CheckSink<'a> {
             .iter()
             .filter(|tag| !scale_tags.contains(tag.as_str()))
         {
+            // An allowlisted gap is expected to be absent from the manifest.
+            if gap_of_tag(missing.as_str()).is_some() {
+                continue;
+            }
+
             self.failures
                 .push(format!("{missing}: encoded but not in the manifest"));
         }
 
         for extra in scale_tags.iter().filter(|tag| !self.tags.contains(**tag)) {
+            if gap_of_tag(*extra).is_some() {
+                self.failures.push(format!(
+                    "{extra}: allowlisted gap is encoded but not in the bank"
+                ));
+
+                continue;
+            }
+
             self.failures
                 .push(format!("{extra}: in the manifest but not in the bank"));
         }
@@ -563,6 +728,7 @@ impl<'a> CheckSink<'a> {
             heaviest_world: heaviest.map(|(world, _, _)| world),
             bank_stats,
             tiles_per_world: std::mem::take(&mut self.tiles_per_world),
+            gaps: std::mem::take(&mut self.gaps),
             failures: self.failures,
         }
     }

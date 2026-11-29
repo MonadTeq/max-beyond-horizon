@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Name of the manifest file in the remaster root.
 pub const MANIFEST_FILE: &str = "remaster-manifest.json";
@@ -32,6 +32,41 @@ pub struct Manifest {
     pub encoder: Encoder,
     /// Tag -> remaster asset, sorted (deterministic JSON key order).
     pub assets: BTreeMap<String, AssetEntry>,
+    /// Tags the pipeline deliberately does not supply, with the reason.
+    ///
+    /// A gap is an **allowlisted** absence: the runtime keeps the per-asset
+    /// fallback for it, and a gate can tell it apart from an accidentally
+    /// missing tag. Empty for a plain encode, so the field is omitted and the
+    /// manifest of a single-codec run stays byte-identical to the pre-gap one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<Gap>,
+}
+
+/// One allowlisted gap of the manifest.
+///
+/// `pattern` is the tag wildcard (`unit_sprite_*_x2`) and `tags` the number of
+/// tags the encoder skipped because of it. The loader ignores the section, so
+/// an older client still parses the manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gap {
+    /// Tag wildcard the gap covers (manifest label, not a file name).
+    pub pattern: String,
+    /// Number of tags that matched the wildcard and were not encoded.
+    pub tags: usize,
+    /// Why the tags are not supplied, and what the runtime does instead.
+    pub reason: String,
+}
+
+/// A caller's gap policy: a tag wildcard that must not be encoded.
+///
+/// A pure value so a driver can pass it as a pure function of the tag (the
+/// manifest must stay deterministic).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GapSpec {
+    /// Tag wildcard the gap covers.
+    pub pattern: &'static str,
+    /// Reason recorded in the manifest.
+    pub reason: &'static str,
 }
 
 /// Encoder identity and the knobs that affect the produced bytes.
@@ -127,13 +162,21 @@ pub struct Variant {
 }
 
 impl Manifest {
-    /// Assemble a manifest from already encoded assets.
+    /// Assemble a manifest from already encoded assets (no allowlisted gaps).
     pub fn new(encoder: Encoder, assets: BTreeMap<String, AssetEntry>) -> Self {
         Self {
             version: MANIFEST_VERSION,
             encoder,
             assets,
+            gaps: Vec::new(),
         }
+    }
+
+    /// Records the allowlisted gaps of the run.
+    pub fn with_gaps(mut self, gaps: Vec<Gap>) -> Self {
+        self.gaps = gaps;
+
+        self
     }
 
     /// Pretty JSON with a trailing newline — the exact bytes written to disk.
@@ -258,5 +301,39 @@ mod tests {
         let zeta = json.find("\"zeta\"").unwrap();
 
         assert!(alpha < mid && mid < zeta, "{json}");
+    }
+
+    /// The `gaps` section as the art bank reads it back.
+    #[derive(serde::Deserialize)]
+    struct GapsOnly {
+        #[serde(default)]
+        gaps: Vec<Gap>,
+    }
+
+    #[test]
+    fn an_empty_gap_list_is_omitted_from_the_json() {
+        let json = sample_manifest().to_json().unwrap();
+
+        assert!(
+            !json.contains("\"gaps\""),
+            "a plain encode keeps the pre-gap manifest bytes: {json}"
+        );
+    }
+
+    #[test]
+    fn gaps_are_serialized_for_the_bank_and_ignored_by_the_loader() {
+        let gaps = vec![Gap {
+            pattern: "unit_sprite_*_x2".to_string(),
+            tags: 1530,
+            reason: "x2 index sprites not supplied".to_string(),
+        }];
+        let json = sample_manifest().with_gaps(gaps.clone()).to_json().unwrap();
+        let decoded: GapsOnly = serde_json::from_str(&json).unwrap();
+
+        assert_eq!(decoded.gaps, gaps);
+
+        let parsed = max_assets::remaster::RemasterManifest::parse(&json).unwrap();
+
+        assert_eq!(parsed.assets.len(), 1, "the loader still parses the assets");
     }
 }

@@ -17,7 +17,7 @@
 //! Stale PNGs in a source directory are removed before writing, so the directory
 //! always matches the extraction (a renamed or dropped asset cannot survive).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -83,32 +83,11 @@ pub fn run(bank: &ArtBank, scales: &[u32]) -> Result<ExtractSummary> {
     let mut freeze: Vec<(String, String)> = Vec::new();
 
     for &scale in scales {
-        anyhow::ensure!(
-            SCALES.contains(&scale),
-            "unsupported presentation scale ×{scale} (expected ×2 or ×4)"
-        );
+        let (scale_summary, mut entries) = extract_scale(&data, &bank.sources(scale), scale)?;
 
-        let directory = bank.sources(scale);
-        remove_stale_pngs(&directory)?;
-
-        let mut sink = BankSink::new(directory, &mut freeze);
-        tiles::extract(&data, scale, &mut sink)?;
-        sprites::extract(&data, scale, &mut sink)?;
-        chrome::extract(&data, scale, &mut sink)?;
-        chrome::extract_ui(scale, &mut sink)?;
-        fonts::extract(scale, &mut sink)?;
-
-        let files = sink.files;
-        let bytes = sink.bytes;
-        let classes = sink.classes;
-
-        summary.scales.push(ScaleSummary {
-            scale,
-            classes,
-            files,
-            bytes,
-        });
-        summary.bytes += bytes;
+        summary.bytes += scale_summary.bytes;
+        summary.scales.push(scale_summary);
+        freeze.append(&mut entries);
     }
 
     freeze.sort();
@@ -116,6 +95,134 @@ pub fn run(bank: &ArtBank, scales: &[u32]) -> Result<ExtractSummary> {
     write_recipe(bank, &summary)?;
 
     Ok(summary)
+}
+
+/// Extracts one scale into `directory`; returns its totals and freeze entries.
+///
+/// The entries are relative to the bank (`sources_x<S>/<tag>.png`), exactly the
+/// lines `meta/sources.sha256` carries — which is also what makes the ×4 replay
+/// comparable to the freeze list.
+fn extract_scale(
+    data: &GameData,
+    directory: &Path,
+    scale: u32,
+) -> Result<(ScaleSummary, Vec<(String, String)>)> {
+    anyhow::ensure!(
+        SCALES.contains(&scale),
+        "unsupported presentation scale ×{scale} (expected ×2 or ×4)"
+    );
+
+    remove_stale_pngs(directory)?;
+
+    let mut freeze = Vec::new();
+    let (classes, files, bytes) = {
+        let mut sink = BankSink::new(directory.to_path_buf(), &mut freeze);
+        tiles::extract(data, scale, &mut sink)?;
+        sprites::extract(data, scale, &mut sink)?;
+        chrome::extract(data, scale, &mut sink)?;
+        chrome::extract_ui(scale, &mut sink)?;
+        fonts::extract(scale, &mut sink)?;
+
+        (std::mem::take(&mut sink.classes), sink.files, sink.bytes)
+    };
+
+    Ok((
+        ScaleSummary {
+            scale,
+            classes,
+            files,
+            bytes,
+        },
+        freeze,
+    ))
+}
+
+/// Outcome of replaying the extraction of one scale against the freeze list.
+///
+/// The replay is the reproducibility gate of the ×4 bank: a fresh nearest extract
+/// of the original data has to produce the exact bytes `meta/sources.sha256`
+/// recorded. It needs `max-original/` (which CI does not have), so it runs locally
+/// and in any job that mounts the licensed copy.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReproduceSummary {
+    /// Presentation scale replayed.
+    pub scale: u32,
+    /// Directory the replay was written to (`target/art-bank-reproduce/sources_xN`).
+    pub directory: std::path::PathBuf,
+    /// PNG files re-extracted.
+    pub files: usize,
+    /// Files whose SHA-256 matches the freeze list.
+    pub matched: usize,
+    /// Files whose bytes differ from the freeze list.
+    pub mismatched: Vec<String>,
+    /// Freeze-list entries the replay did not produce.
+    pub missing: Vec<String>,
+    /// Replayed files the freeze list does not name.
+    pub extra: Vec<String>,
+}
+
+impl ReproduceSummary {
+    /// Every replayed file matches the freeze list, and the sets are equal.
+    pub fn passed(&self) -> bool {
+        self.files > 0
+            && self.files == self.matched
+            && self.mismatched.is_empty()
+            && self.missing.is_empty()
+            && self.extra.is_empty()
+    }
+}
+
+/// Replays `extract --scales <scale>` into `target/art-bank-reproduce` and compares
+/// every PNG's SHA-256 with the frozen `meta/sources.sha256`.
+///
+/// The bank itself is not touched: the replay writes under `target/` (ignored) and
+/// nothing is frozen again. A mismatch means the encoder/toolchain drifted (the
+/// coder version is pinned by `Cargo.lock`, so this is the detector of a real
+/// change in the nearest upscale or in the PNG writer).
+pub fn reproduce(bank: &ArtBank, scale: u32) -> Result<ReproduceSummary> {
+    anyhow::ensure!(
+        SCALES.contains(&scale),
+        "unsupported presentation scale ×{scale} (expected ×2 or ×4)"
+    );
+
+    let freeze = read_freeze(bank)?;
+    let data = GameData::open(bank.root())?;
+    let directory = bank.reproduce_dir().join(format!("sources_x{scale}"));
+    let (summary, replay) = extract_scale(&data, &directory, scale)?;
+    let prefix = format!("sources_x{scale}/");
+    let frozen: BTreeMap<&str, &str> = freeze
+        .iter()
+        .filter(|(path, _)| path.starts_with(&prefix))
+        .map(|(path, hash)| (path.as_str(), hash.as_str()))
+        .collect();
+
+    let mut replayed = BTreeSet::new();
+    let mut result = ReproduceSummary {
+        scale,
+        directory,
+        files: replay.len(),
+        ..ReproduceSummary::default()
+    };
+
+    for (path, hash) in &replay {
+        replayed.insert(path.as_str());
+
+        match frozen.get(path.as_str()) {
+            Some(expected) if *expected == hash.as_str() => result.matched += 1,
+            Some(_) => result.mismatched.push(path.clone()),
+            None => result.extra.push(path.clone()),
+        }
+    }
+
+    for path in frozen.keys() {
+        if !replayed.contains(*path) {
+            result.missing.push((*path).to_string());
+        }
+    }
+
+    debug_assert_eq!(summary.files, result.files);
+
+    Ok(result)
 }
 
 /// The sink that stores every asset as a PNG and records its hash.

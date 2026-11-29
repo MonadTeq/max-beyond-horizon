@@ -167,3 +167,7 @@ max-brh-installer/scripts/staging-report.json
 
 # art-bank tool (separate Cargo project, owns its own target/).
 max-brh-qa-tools/art-bank/target/
+
+# HD art bank: commit sources_x2 + meta/; sources_x4 is an artifact, reproducible
+# with `art-bank extract --scales 4` (owner decision 2026-11-29).
+max-brh-assets/hd/sources_x4/

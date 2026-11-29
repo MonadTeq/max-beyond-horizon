@@ -49,4 +49,4 @@ pub mod tiles;
 pub use crate::bank::{ArtBank, Asset, AssetClass, AssetSink};
 pub use crate::check::{CheckSummary, ClassCheck, ScaleCheck};
 pub use crate::encode::EncodeSummary;
-pub use crate::extract::{ClassTotals, ExtractSummary, ScaleSummary};
+pub use crate::extract::{ClassTotals, ExtractSummary, ReproduceSummary, ScaleSummary};

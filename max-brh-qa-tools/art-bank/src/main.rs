@@ -62,9 +62,11 @@ fn usage() {
          \x20 encode   stage the bank and encode it with remaster-encode:\n\
          \x20          target/remaster/*.ktx2 + remaster-manifest.json\n\
          \x20          ({POLICY})\n\
+         \x20          the x2 index sprites are an allowlisted gap and are not encoded\n\
          \x20 check    re-derive the identity assets, verify the freeze list, the PNGs\n\
-         \x20          and the decoded .ktx2 (gates G1/G2), and print the HdStats\n\
-         \x20          accounting and the VRAM quota gate\n\
+         \x20          and the decoded .ktx2 (gates G1/G2), validate the allowlisted gaps,\n\
+         \x20          replay extract --scales 4 against the freeze list, and print the\n\
+         \x20          HdStats accounting and the VRAM quota gate\n\
          \n\
          options:\n\
          \x20 --root DIR      repository root with max-original/MAX.RES\n\
@@ -102,8 +104,18 @@ fn encode_command(arguments: &[String]) -> Result<()> {
     println!();
     println!("| metric | value |");
     println!("|---|---:|");
-    println!("| staged PNG sources | {} |", summary.staged);
+    println!(
+        "| staged PNG sources | {} ({} encoded + {} allowlisted gap) |",
+        summary.staged,
+        summary.staged.saturating_sub(summary.gap_tags()),
+        summary.gap_tags()
+    );
     println!("| manifest tags | {} |", summary.tags);
+    println!(
+        "| allowlisted gaps | {} pattern(s), {} tags |",
+        summary.gaps.len(),
+        summary.gap_tags()
+    );
     println!("| `.ktx2` files | {} |", summary.files);
     println!(
         "| `.ktx2` bytes | {:.1} MiB |",
@@ -129,6 +141,18 @@ fn encode_command(arguments: &[String]) -> Result<()> {
         remaster_encode::encode::UASTC_FLAGS,
         remaster_encode::encode::THREAD_COUNT
     );
+    println!();
+
+    if summary.gaps.is_empty() {
+        println!("allowlisted gaps: none");
+    } else {
+        println!("### Allowlisted gaps (not supplied, per-asset fallback)");
+        println!();
+
+        for gap in &summary.gaps {
+            println!("- `{}` — {} tags: {}", gap.pattern, gap.tags, gap.reason);
+        }
+    }
 
     Ok(())
 }
@@ -233,6 +257,19 @@ fn print_check(summary: &CheckSummary, strict: bool) {
     );
     println!("| freeze-list entries | {} |", summary.freeze_entries);
     println!(
+        "| allowlisted gaps | {} |",
+        if summary.declared_gaps.is_empty() {
+            "none".to_string()
+        } else {
+            summary
+                .declared_gaps
+                .iter()
+                .map(|gap| format!("`{}` ({} tags)", gap.pattern, gap.tags))
+                .collect::<Vec<_>>()
+                .join(", ")
+        }
+    );
+    println!(
         "| picture classes gated | {} |",
         if strict {
             "yes (--strict)"
@@ -254,24 +291,30 @@ fn print_check(summary: &CheckSummary, strict: bool) {
         );
         println!();
         println!(
-            "| class | tags | decoded MiB | PNG = xS | A exact | R exact | texels exact | max delta | index escapes |"
+            "| class | tags | gaps | decoded MiB | PNG = xS | A exact | R exact | texels exact | max delta | index escapes |"
         );
-        println!("|---|---:|---:|---|---:|---:|---:|---:|---:|");
+        println!("|---|---:|---:|---:|---|---:|---:|---:|---:|---:|");
         for class in AssetClass::ALL {
             let Some(entry) = scale.classes.get(&class) else {
                 continue;
             };
 
-            let coverage = if entry.coverage_mismatch == 0 {
+            // A class that is entirely an allowlisted gap has no decoded texels:
+            // its transport gates are not applicable, not "exact".
+            let gated = entry.texels > 0;
+            let coverage = if !gated {
+                "n/a".to_string()
+            } else if entry.coverage_mismatch == 0 {
                 "yes".to_string()
             } else {
                 format!("{} texels", entry.coverage_mismatch)
             };
 
             println!(
-                "| {} | {} | {:.1} | {} | {} | {} | {:.3}% | {} | {} |",
+                "| {} | {} | {} | {:.1} | {} | {} | {} | {} | {} | {} |",
                 class.name(),
                 entry.tags,
+                entry.gaps,
                 entry.decoded_mib(),
                 if entry.identity_mismatch == 0 {
                     "yes"
@@ -279,14 +322,31 @@ fn print_check(summary: &CheckSummary, strict: bool) {
                     "NO"
                 },
                 coverage,
-                if entry.payload_mismatch == 0 {
-                    "yes"
+                if !gated {
+                    "n/a".to_string()
+                } else if entry.payload_mismatch == 0 {
+                    "yes".to_string()
                 } else {
-                    "no"
+                    "no".to_string()
                 },
-                entry.exact_fraction() * 100.0,
-                entry.max_delta,
+                if gated {
+                    format!("{:.3}%", entry.exact_fraction() * 100.0)
+                } else {
+                    "-".to_string()
+                },
+                if gated {
+                    entry.max_delta.to_string()
+                } else {
+                    "-".to_string()
+                },
                 entry.index_escapes
+            );
+        }
+        println!();
+        for (pattern, tags) in &scale.gaps {
+            println!(
+                "allowlisted gap `{pattern}`: {tags} tag(s) absent from the manifest, \
+                 the runtime keeps the per-asset fallback"
             );
         }
         println!();
@@ -338,6 +398,10 @@ fn print_check(summary: &CheckSummary, strict: bool) {
         .failures
         .iter()
         .any(|failure| failure.contains("freeze") || failure.contains("frozen"));
+    let reproduce_ok = summary
+        .reproduce
+        .as_ref()
+        .is_some_and(extract::ReproduceSummary::passed);
 
     println!(
         "| gate | result | meaning |\n|---|---|---|\n\
@@ -345,19 +409,34 @@ fn print_check(summary: &CheckSummary, strict: bool) {
          | Г1 silhouette / coverage | {} | the alpha channel of every index-domain asset is exact |\n\
          | Г2 palette indices ⊆ source | {} | no decoded sprite texel uses an index the source frame lacks |\n\
          | Г5 VRAM quota | {} | the decoded layers of a match fit 105/420 MiB |\n\
-         | freeze list | {} | every bank file is in meta/sources.sha256 and unmodified |",
+         | freeze list | {} | every bank file is in meta/sources.sha256 and unmodified |\n\
+         | allowlisted gaps | {} | only the owner-approved x2 index sprites are absent, declared with the policy reason |\n\
+         | reproduce x4 | {} | a fresh nearest extract matches meta/sources.sha256 byte for byte |",
         verdict(!has_identity_violation),
         verdict(!has_coverage_drift),
         verdict(!has_index_escape),
         verdict(vram_ok),
-        verdict(freeze_ok)
+        verdict(freeze_ok),
+        verdict(summary.gaps_ok),
+        verdict(reproduce_ok)
     );
     println!();
+
+    if let Some(reproduce) = &summary.reproduce {
+        println!(
+            "reproduce x{}: {}/{} files match the freeze list (`{}`)",
+            reproduce.scale,
+            reproduce.matched,
+            reproduce.files,
+            reproduce.directory.display()
+        );
+        println!();
+    }
 
     let failures = summary.all_failures();
 
     if failures.is_empty() {
-        println!("result: **PASS** — {} gates green", 5);
+        println!("result: **PASS** — {} gates green", 7);
     } else {
         println!("result: **FAIL** — {} problem(s)", failures.len());
         println!();

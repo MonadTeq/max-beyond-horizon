@@ -16,7 +16,7 @@ use ktx::texture2::Texture2;
 use ktx::{TextureCreateInfo, TextureCreateStorage, VkFormat};
 
 use crate::hash::sha256_hex;
-use crate::manifest::{AssetEntry, Encoder, Manifest, SourceInfo, Variant};
+use crate::manifest::{AssetEntry, Encoder, Gap, GapSpec, Manifest, SourceInfo, Variant};
 use crate::sources::{self, Source};
 
 /// `ktx-rs` version this tool encodes with (must match `Cargo.toml`).
@@ -172,6 +172,8 @@ pub struct RunSummary {
     pub manifest_sha256: String,
     /// One row per tag, sorted by tag.
     pub assets: Vec<EncodedAsset>,
+    /// Allowlisted gaps of the run: tags the encoder deliberately skipped.
+    pub gaps: Vec<Gap>,
     /// Total bytes of all generated `.ktx2` files.
     pub total_bytes: u64,
 }
@@ -211,6 +213,27 @@ pub fn run_with(
     primary_for: &dyn Fn(&str) -> Codec,
     verify: bool,
 ) -> Result<RunSummary> {
+    run_planned(source_dir, output_dir, primary_for, &|_| None, verify)
+}
+
+/// [`run_with`] with **allowlisted gaps**: tags the pipeline deliberately does not
+/// supply.
+///
+/// `gap_for` returns a [`GapSpec`] for a tag that must not be encoded; the tag is
+/// skipped (no `.ktx2`, no `assets[]` entry) and the manifest records the wildcard
+/// with the number of skipped tags and the reason. The runtime then keeps its
+/// per-asset fallback for those tags. Like `primary_for`, `gap_for` must be a pure
+/// function of the tag: the manifest is required to be deterministic.
+///
+/// A gap is an explicit decision, never a way to hide a missing source: the number
+/// of tags per wildcard is in the manifest, so a gate can compare it with the bank.
+pub fn run_planned(
+    source_dir: &Path,
+    output_dir: &Path,
+    primary_for: &dyn Fn(&str) -> Codec,
+    gap_for: &dyn Fn(&str) -> Option<GapSpec>,
+    verify: bool,
+) -> Result<RunSummary> {
     let sources = sources::discover(source_dir)?;
 
     std::fs::create_dir_all(output_dir)
@@ -219,11 +242,29 @@ pub fn run_with(
 
     let mut assets = Vec::with_capacity(sources.len());
     let mut manifest_assets = BTreeMap::new();
+    let mut gap_counts: BTreeMap<String, (usize, &'static str)> = BTreeMap::new();
     let mut total_bytes = 0_u64;
     let mut used_primary: std::collections::BTreeSet<&'static str> =
         std::collections::BTreeSet::new();
 
     for source in &sources {
+        // An allowlisted gap is skipped before any encoder work: no `.ktx2` is
+        // produced for it and it is not part of `assets[]`.
+        if let Some(spec) = gap_for(&source.tag) {
+            let gap = gap_counts
+                .entry(spec.pattern.to_string())
+                .or_insert((0, spec.reason));
+
+            anyhow::ensure!(
+                gap.1 == spec.reason,
+                "gap pattern `{}` is declared with two different reasons",
+                spec.pattern
+            );
+            gap.0 += 1;
+
+            continue;
+        }
+
         let mut variants = BTreeMap::new();
 
         for codec in Codec::ALL {
@@ -293,7 +334,16 @@ pub fn run_with(
             .unwrap_or_else(|| "etc1s".to_string()),
         _ => MIXED_PRIMARY.to_string(),
     };
-    let manifest = Manifest::new(Encoder::from_slug(&primary_slug), manifest_assets);
+    let gaps: Vec<Gap> = gap_counts
+        .into_iter()
+        .map(|(pattern, (tags, reason))| Gap {
+            pattern,
+            tags,
+            reason: reason.to_string(),
+        })
+        .collect();
+    let manifest =
+        Manifest::new(Encoder::from_slug(&primary_slug), manifest_assets).with_gaps(gaps);
     let manifest_path = manifest.write(output_dir)?;
     let manifest_bytes = std::fs::read(&manifest_path)
         .with_context(|| format!("cannot read back {}", manifest_path.display()))?;
@@ -302,6 +352,7 @@ pub fn run_with(
         manifest: manifest_path,
         manifest_sha256: sha256_hex(&manifest_bytes),
         assets,
+        gaps: manifest.gaps,
         total_bytes,
     })
 }

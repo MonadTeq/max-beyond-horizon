@@ -21,8 +21,9 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use remaster_encode::encode::{self, Codec};
+use remaster_encode::manifest::{Gap, GapSpec};
 
-use crate::bank::{ArtBank, AssetClass};
+use crate::bank::{gap_of_tag, ArtBank, AssetClass};
 
 /// Outcome of an encode run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,14 +32,23 @@ pub struct EncodeSummary {
     pub manifest: std::path::PathBuf,
     /// SHA-256 of the manifest bytes (the determinism gate's cheapest check).
     pub manifest_sha256: String,
-    /// Manifest tags.
+    /// Manifest tags (allowlisted gaps excluded).
     pub tags: usize,
     /// `.ktx2` files written (two codecs per tag).
     pub files: usize,
     /// Bytes of all `.ktx2` files.
     pub bytes: u64,
-    /// PNG files staged into the encoder input.
+    /// PNG files staged into the encoder input (allowlisted gaps excluded).
     pub staged: usize,
+    /// Allowlisted gaps of the run: tags deliberately not supplied.
+    pub gaps: Vec<Gap>,
+}
+
+impl EncodeSummary {
+    /// Tags covered by the allowlisted gaps.
+    pub fn gap_tags(&self) -> usize {
+        self.gaps.iter().map(|gap| gap.tags).sum()
+    }
 }
 
 /// The primary codec of a bank tag.
@@ -54,6 +64,17 @@ pub fn primary_for(tag: &str) -> Codec {
 /// Human-readable policy, printed by the CLI and recorded in the report.
 pub const POLICY: &str =
     "unit_sprite_*/unit_shadow_*/font_* -> uastc; terrain_tile_*/chrome_*/ui_* -> etc1s";
+
+/// Gap policy of the encoder: `Some` for a tag the bank deliberately omits.
+///
+/// The ×2 index sprites are an allowlisted gap (owner decision 2026-11-29); every
+/// other tag is encoded.
+pub fn gap_for(tag: &str) -> Option<GapSpec> {
+    gap_of_tag(tag).map(|gap| GapSpec {
+        pattern: gap.pattern,
+        reason: gap.reason,
+    })
+}
 
 /// Stages the bank directories into the encoder input directory.
 ///
@@ -122,11 +143,14 @@ pub fn stage(bank: &ArtBank, scales: &[u32]) -> Result<usize> {
 ///
 /// `verify` re-encodes every file in-process and fails on a difference; the gate
 /// itself runs the whole CLI twice and compares the manifests.
+///
+/// The ×2 index sprites are an allowlisted gap and are not encoded (see
+/// [`gap_for`]): the manifest records the wildcard, the tag count and the reason.
 pub fn run(bank: &ArtBank, out: &Path, scales: &[u32], verify: bool) -> Result<EncodeSummary> {
     anyhow::ensure!(!scales.is_empty(), "no presentation scale selected");
 
     let staged = stage(bank, scales)?;
-    let summary = encode::run_with(&bank.staging(), out, &primary_for, verify)?;
+    let summary = encode::run_planned(&bank.staging(), out, &primary_for, &gap_for, verify)?;
 
     Ok(EncodeSummary {
         manifest: summary.manifest,
@@ -135,6 +159,7 @@ pub fn run(bank: &ArtBank, out: &Path, scales: &[u32], verify: bool) -> Result<E
         files: summary.assets.len() * Codec::ALL.len(),
         bytes: summary.total_bytes,
         staged,
+        gaps: summary.gaps,
     })
 }
 

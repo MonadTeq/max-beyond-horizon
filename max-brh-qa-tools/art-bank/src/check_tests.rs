@@ -47,30 +47,26 @@ fn index_map(index: u8, extra: Option<(usize, u8)>) -> Vec<u8> {
 /// A one-asset bank: PNG source, `.ktx2` payload and manifest.
 struct Fixture {
     root: std::path::PathBuf,
+    tag: String,
+    scale: u32,
+    bank: ArtBank,
+    cache: RemasterCache,
 }
 
 impl Fixture {
+    /// A supplied asset: PNG, `.ktx2` and a manifest entry.
     fn new(label: &str, tag: &str, source: &[u8], encoded: &[u8]) -> Self {
-        let root = temp_dir(label);
-        let sources = root.join("max-brh-assets/hd/sources_x2");
-        std::fs::create_dir_all(&sources).unwrap();
-        std::fs::write(
-            sources.join(format!("{tag}.png")),
-            crate::png::encode(8, 8, source).unwrap(),
-        )
-        .unwrap();
-
+        let (root, tag, scale) = Self::with_source(label, tag, source);
         let remaster = root.join("target/remaster");
-        std::fs::create_dir_all(&remaster).unwrap();
         let ktx2 = encode_rgba(encoded, 8, 8, Codec::Uastc).unwrap();
         std::fs::write(remaster.join(format!("{tag}.uastc.ktx2")), &ktx2).unwrap();
 
         let mut assets = BTreeMap::new();
         assets.insert(
-            tag.to_string(),
+            tag.clone(),
             max_assets::remaster::RemasterEntry {
                 path: format!("{tag}.uastc.ktx2"),
-                scale: 2,
+                scale,
                 palette: None,
                 recolor: None,
                 shadow: None,
@@ -84,15 +80,59 @@ impl Fixture {
         )
         .unwrap();
 
-        Self { root }
+        Self::finish(root, tag, scale)
     }
 
-    fn bank(&self) -> ArtBank {
-        ArtBank::new(&self.root)
+    /// An allowlisted gap: the PNG exists and is frozen, the manifest is empty.
+    fn gap(label: &str, tag: &str, source: &[u8]) -> Self {
+        let (root, tag, scale) = Self::with_source(label, tag, source);
+        let manifest = max_assets::remaster::RemasterManifest {
+            version: 1,
+            assets: BTreeMap::new(),
+        };
+        std::fs::write(
+            root.join("target/remaster/remaster-manifest.json"),
+            serde_json::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+
+        Self::finish(root, tag, scale)
     }
 
-    fn cache(&self) -> RemasterCache {
-        RemasterCache::open(self.root.join("target/remaster"))
+    fn with_source(label: &str, tag: &str, source: &[u8]) -> (std::path::PathBuf, String, u32) {
+        let scale = crate::bank::scale_of_tag(tag).expect("fixtures carry a scale");
+        let root = temp_dir(label);
+        let sources = root.join(format!("max-brh-assets/hd/sources_x{scale}"));
+        std::fs::create_dir_all(&sources).unwrap();
+        std::fs::write(
+            sources.join(format!("{tag}.png")),
+            crate::png::encode(8, 8, source).unwrap(),
+        )
+        .unwrap();
+        std::fs::create_dir_all(root.join("target/remaster")).unwrap();
+
+        (root, tag.to_string(), scale)
+    }
+
+    fn finish(root: std::path::PathBuf, tag: String, scale: u32) -> Self {
+        let bank = ArtBank::new(&root);
+        let cache = RemasterCache::open(root.join("target/remaster"));
+
+        Self {
+            root,
+            tag,
+            scale,
+            bank,
+            cache,
+        }
+    }
+
+    fn sink(&self, strict: bool) -> CheckSink<'_> {
+        CheckSink::new(&self.bank, &self.cache, self.scale, strict)
+    }
+
+    fn asset(&self, source: Vec<u8>) -> Asset {
+        Asset::new(self.tag.clone(), 8, 8, source).unwrap()
     }
 }
 
@@ -105,18 +145,16 @@ impl Drop for Fixture {
 #[test]
 fn an_identity_index_map_passes_both_gates_and_counts_as_two_bytes_per_texel() {
     let pixels = index_map(7, None);
-    let fixture = Fixture::new("identity", "unit_sprite_TANK_000_x2", &pixels, &pixels);
-    let bank = fixture.bank();
-    let cache = fixture.cache();
-    let mut sink = CheckSink::new(&bank, &cache, 2, false);
-    let asset = Asset::new("unit_sprite_TANK_000_x2".to_string(), 8, 8, pixels.clone()).unwrap();
+    let fixture = Fixture::new("identity", "unit_sprite_TANK_000_x4", &pixels, &pixels);
+    let mut sink = fixture.sink(false);
 
-    sink.check(&asset).unwrap();
+    sink.check(&fixture.asset(pixels.clone())).unwrap();
 
     assert!(sink.failures.is_empty(), "{:?}", sink.failures);
 
     let entry = sink.classes[&AssetClass::UnitSprite];
     assert_eq!(entry.tags, 1);
+    assert_eq!(entry.gaps, 0);
     assert_eq!(entry.identity_mismatch, 0);
     assert_eq!(entry.coverage_mismatch, 0);
     assert_eq!(entry.index_escapes, 0);
@@ -127,18 +165,49 @@ fn an_identity_index_map_passes_both_gates_and_counts_as_two_bytes_per_texel() {
 }
 
 #[test]
+fn an_allowlisted_gap_is_expected_to_be_absent_from_the_manifest() {
+    let pixels = index_map(7, None);
+    let fixture = Fixture::gap("gap", "unit_sprite_TANK_000_x2", &pixels);
+    let mut sink = fixture.sink(false);
+
+    sink.check(&fixture.asset(pixels.clone())).unwrap();
+
+    assert!(sink.failures.is_empty(), "{:?}", sink.failures);
+
+    let entry = sink.classes[&AssetClass::UnitSprite];
+    assert_eq!(entry.tags, 1);
+    assert_eq!(entry.gaps, 1);
+    assert_eq!(entry.missing, 0, "a gap is not a missing asset");
+    assert_eq!(entry.decoded_bytes, 0, "a gap keeps no HD payload");
+    assert_eq!(sink.hd_sprites, 0);
+    assert_eq!(sink.gaps["unit_sprite_*_x2"], 1);
+}
+
+#[test]
+fn an_encoded_allowlisted_gap_trips_the_policy() {
+    let pixels = index_map(7, None);
+    let fixture = Fixture::new("gap-encoded", "unit_sprite_TANK_000_x2", &pixels, &pixels);
+    let mut sink = fixture.sink(false);
+
+    sink.check(&fixture.asset(pixels.clone())).unwrap();
+
+    assert_eq!(sink.classes[&AssetClass::UnitSprite].gaps, 1);
+    assert!(sink
+        .failures
+        .iter()
+        .any(|failure| failure.contains("allowlisted gap is encoded")));
+}
+
+#[test]
 fn a_tampered_png_trips_gate_a() {
     let pixels = index_map(7, None);
-    let fixture = Fixture::new("tampered", "unit_sprite_TANK_000_x2", &pixels, &pixels);
-    let bank = fixture.bank();
-    let cache = fixture.cache();
-    let mut sink = CheckSink::new(&bank, &cache, 2, false);
+    let fixture = Fixture::new("tampered", "unit_sprite_TANK_000_x4", &pixels, &pixels);
+    let mut sink = fixture.sink(false);
     // The re-derived asset differs from the frozen PNG: a hand edit nobody froze.
     let mut edited = pixels.clone();
     edited[0] = 9;
-    let asset = Asset::new("unit_sprite_TANK_000_x2".to_string(), 8, 8, edited).unwrap();
 
-    sink.check(&asset).unwrap();
+    sink.check(&fixture.asset(edited)).unwrap();
 
     assert_eq!(sink.classes[&AssetClass::UnitSprite].identity_mismatch, 1);
     assert!(sink
@@ -154,13 +223,10 @@ fn a_coverage_change_in_the_payload_trips_gate_g1() {
     let mut encoded = source.clone();
     encoded[4] = 0;
     encoded[7] = 0;
-    let fixture = Fixture::new("coverage", "unit_sprite_TANK_000_x2", &source, &encoded);
-    let bank = fixture.bank();
-    let cache = fixture.cache();
-    let mut sink = CheckSink::new(&bank, &cache, 2, false);
-    let asset = Asset::new("unit_sprite_TANK_000_x2".to_string(), 8, 8, source).unwrap();
+    let fixture = Fixture::new("coverage", "unit_sprite_TANK_000_x4", &source, &encoded);
+    let mut sink = fixture.sink(false);
 
-    sink.check(&asset).unwrap();
+    sink.check(&fixture.asset(source)).unwrap();
 
     assert_eq!(sink.classes[&AssetClass::UnitSprite].coverage_mismatch, 1);
     assert!(sink
@@ -173,13 +239,10 @@ fn a_coverage_change_in_the_payload_trips_gate_g1() {
 fn an_index_outside_the_source_frame_trips_gate_g2() {
     let source = index_map(7, None);
     let encoded = index_map(7, Some((1, 200)));
-    let fixture = Fixture::new("escape", "unit_sprite_TANK_000_x2", &source, &encoded);
-    let bank = fixture.bank();
-    let cache = fixture.cache();
-    let mut sink = CheckSink::new(&bank, &cache, 2, false);
-    let asset = Asset::new("unit_sprite_TANK_000_x2".to_string(), 8, 8, source).unwrap();
+    let fixture = Fixture::new("escape", "unit_sprite_TANK_000_x4", &source, &encoded);
+    let mut sink = fixture.sink(false);
 
-    sink.check(&asset).unwrap();
+    sink.check(&fixture.asset(source)).unwrap();
 
     assert!(
         sink.classes[&AssetClass::UnitSprite].index_escapes > 0,
@@ -197,15 +260,13 @@ fn a_picture_class_is_reported_but_only_gated_in_strict_mode() {
     let mut encoded = pixels.clone();
     encoded[0] = 8; // ETC1S/colour drift of one texel
     let fixture = Fixture::new("picture", "ui_panel_x2", &pixels, &encoded);
-    let bank = fixture.bank();
-    let cache = fixture.cache();
-    let asset = Asset::new("ui_panel_x2".to_string(), 8, 8, pixels).unwrap();
+    let asset = fixture.asset(pixels);
 
-    let mut lenient = CheckSink::new(&bank, &cache, 2, false);
+    let mut lenient = fixture.sink(false);
     lenient.check(&asset).unwrap();
     assert!(lenient.failures.is_empty(), "{:?}", lenient.failures);
 
-    let mut strict = CheckSink::new(&bank, &cache, 2, true);
+    let mut strict = fixture.sink(true);
     strict.check(&asset).unwrap();
     assert!(!strict.failures.is_empty(), "strict mode gates pictures");
 }

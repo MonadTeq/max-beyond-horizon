@@ -11,6 +11,10 @@
 //! `unit_shadow_S_TANK_x2` exists (and `check` would verify it happily) but
 //! `HdSpriteBank::load` looks up `unit_shadow_TANK_x2`, so it would silently stay
 //! on the fallback.
+//!
+//! It also pins the owner decision of 2026-11-29: at ×2 no index sprite is
+//! supplied (the per-asset fallback draws the original ×1 frame), while every ×2
+//! shadow and every ×4 sprite/shadow resolves. A change of that policy fails here.
 
 use std::path::PathBuf;
 
@@ -52,70 +56,89 @@ fn the_full_bank_resolves_through_the_client_loaders() {
 
     let data = GameData::open(&root).expect("the original data opens");
     let cache = RemasterCache::open(&remaster);
-    let scale = RenderScale::Hd2;
 
     assert!(
         !cache.manifest().is_empty(),
         "the encoded manifest is empty"
     );
 
-    // Chrome: all three interface images.
-    let chrome = HdChrome::load(&cache, scale);
-    assert_eq!(chrome.hd_count(), 3, "FRAMEPIC + PANELTOP + PANELBTM");
-    assert!(chrome.frame().is_some());
-    assert!(chrome.panel_top().is_some());
-    assert!(chrome.panel_bottom().is_some());
-
-    // Fonts: all three GNW atlases.
-    let fonts = HdFonts::load(&cache, scale);
-    assert_eq!(fonts.hd_count(), 3, "FONT1 + FONT2 + FONT5");
-
-    // UI skins: all six procedural box slots.
-    let skin = HdUiSkin::load(&cache, scale);
-    assert_eq!(skin.part_count(), 6, "every UiBox slot resolves");
-
-    // Terrain: every tile of a sample planet (the convention is per `(world, id)`).
     let map = data.wrl("GREEN_1").expect("GREEN_1 parses");
     let atlas = TerrainAtlas::from_wrl(&map);
-    let terrain = HdTerrainAtlas::load(&cache, "GREEN_1", atlas.clone(), scale);
-
     assert!(atlas.tile_count() > 0);
-    assert_eq!(
-        terrain.hd_tile_count(),
-        usize::from(atlas.tile_count()),
-        "every GREEN_1 tile resolves"
-    );
 
-    // Sprites: every body frame and every shadow of the 92 units, addressed by the
-    // body resource name exactly as `HdPresenter::load` does it.
-    let mut frames = 0;
-    let mut shadows = 0;
+    for scale in [RenderScale::Hd2, RenderScale::Hd4] {
+        // Chrome: all three interface images.
+        let chrome = HdChrome::load(&cache, scale);
+        assert_eq!(chrome.hd_count(), 3, "FRAMEPIC + PANELTOP + PANELBTM");
 
-    for unit in data.units() {
-        let sheet = data.sprite(unit.sprite).expect("the body decodes");
-        let shadow = unit.shadow.and_then(|resource| data.shadow(resource).ok());
-        let bank = HdSpriteBank::load(&cache, unit.sprite, sheet.clone(), shadow.clone(), scale);
+        // Fonts: all three GNW atlases.
+        let fonts = HdFonts::load(&cache, scale);
+        assert_eq!(fonts.hd_count(), 3, "FONT1 + FONT2 + FONT5");
 
-        assert_eq!(
-            bank.hd_frame_count(),
-            sheet.len(),
-            "{}: every body frame resolves",
-            unit.sprite
-        );
+        // UI skins: all six procedural box slots.
+        let skin = HdUiSkin::load(&cache, scale);
+        assert_eq!(skin.part_count(), 6, "every UiBox slot resolves");
 
-        let expected_shadows = shadow.as_ref().map_or(0, |sheet| sheet.len());
+        // Terrain: every tile of a sample planet (per `(world, id)`).
+        let terrain = HdTerrainAtlas::load(&cache, "GREEN_1", atlas.clone(), scale);
 
         assert_eq!(
-            bank.hd_shadow_count(),
-            expected_shadows,
-            "{}: every shadow frame resolves",
-            unit.sprite
+            terrain.hd_tile_count(),
+            usize::from(atlas.tile_count()),
+            "x{}: every GREEN_1 tile resolves",
+            scale.scale()
         );
 
-        frames += bank.hd_frame_count();
-        shadows += bank.hd_shadow_count();
+        // Sprites: every body frame and every shadow of the 92 units, addressed by
+        // the body resource name exactly as `HdPresenter::load` does it.
+        let mut frames = 0;
+        let mut shadows = 0;
+
+        for unit in data.units() {
+            let sheet = data.sprite(unit.sprite).expect("the body decodes");
+            let shadow = unit.shadow.and_then(|resource| data.shadow(resource).ok());
+            let bank =
+                HdSpriteBank::load(&cache, unit.sprite, sheet.clone(), shadow.clone(), scale);
+
+            let expected_frames = if scale == RenderScale::Hd2 {
+                0
+            } else {
+                sheet.len()
+            };
+
+            assert_eq!(
+                bank.hd_frame_count(),
+                expected_frames,
+                "{}: x{} body frames (the x2 index sprites are an allowlisted gap)",
+                unit.sprite,
+                scale.scale()
+            );
+
+            let expected_shadows = shadow.as_ref().map_or(0, |sheet| sheet.len());
+
+            assert_eq!(
+                bank.hd_shadow_count(),
+                expected_shadows,
+                "{}: x{} shadow frames",
+                unit.sprite,
+                scale.scale()
+            );
+
+            frames += bank.hd_frame_count();
+            shadows += bank.hd_shadow_count();
+        }
+
+        if scale == RenderScale::Hd2 {
+            assert_eq!(frames, 0, "x2 does not supply an index sprite");
+            assert_eq!(shadows, 1357, "x2 supplies every shadow frame");
+        } else {
+            assert_eq!(frames, 1530, "x4 supplies the 1530 unit frames");
+            assert_eq!(shadows, 1357, "and the 1357 shadow frames");
+        }
     }
 
-    assert_eq!(frames, 1530, "the bank covers the 1530 unit frames");
-    assert_eq!(shadows, 1357, "and the 1357 shadow frames");
+    // The gap is the manifest's, not just the loader's behaviour.
+    assert!(cache.resolve("unit_sprite_TANK_000_x2").is_none());
+    assert!(cache.resolve("unit_shadow_TANK_000_x2").is_some());
+    assert!(cache.resolve("unit_sprite_TANK_000_x4").is_some());
 }

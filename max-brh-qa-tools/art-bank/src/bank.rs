@@ -46,6 +46,59 @@ pub const RECIPE_FILE: &str = "recipe.json";
 pub const REMASTER_DIR: &str = "target/remaster";
 /// Staging directory of the encoder input (the merged x2 + x4 bank).
 pub const STAGING_DIR: &str = "target/art-bank-sources";
+/// Root of the reproducibility replay (a fresh `extract --scales 4` comparison).
+pub const REPRODUCE_DIR: &str = "target/art-bank-reproduce";
+
+/// A tag wildcard the bank deliberately does not supply, with the reason.
+///
+/// Owner decision 2026-11-29: the ×2 index sprites are not supplied — a UASTC
+/// 4×4 block covers four ×2 texels, and the quantized endpoints cannot represent
+/// the palette indices of all four, so the decoded `R` channel would drift. The
+/// runtime keeps its per-asset fallback (the original `×1` sprite drawn `×S` by
+/// `SpriteRenderer`, which *is* the identity at ×2). The ×2 shadows stay: a
+/// shadow mask is binary, so UASTC packs it exactly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GapPolicy {
+    /// Tag wildcard recorded in the manifest (`unit_sprite_*_x2`).
+    pub pattern: &'static str,
+    /// Why the tags are not supplied, and what the runtime does instead.
+    pub reason: &'static str,
+    /// Class whose tags are skipped.
+    pub class: AssetClass,
+    /// Presentation scale whose tags are skipped.
+    pub scale: u32,
+}
+
+/// The allowlisted gaps of the bank (owner decision 2026-11-29).
+pub const GAP_POLICIES: [GapPolicy; 1] = [GapPolicy {
+    pattern: "unit_sprite_*_x2",
+    reason: "x2 index sprites not supplied: UASTC 4x4 block is lossy on the index \
+             channel at x2; fallback to x1 identity (0 bytes)",
+    class: AssetClass::UnitSprite,
+    scale: 2,
+}];
+
+/// The gap policy of a tag: `Some` when the bank must not supply it.
+///
+/// A pure function of the tag, so the encoder and the gates cannot disagree about
+/// what an allowlisted gap is.
+pub fn gap_of_tag(tag: &str) -> Option<GapPolicy> {
+    let class = AssetClass::of_tag(tag)?;
+    let scale = scale_of_tag(tag)?;
+
+    GAP_POLICIES
+        .iter()
+        .copied()
+        .find(|policy| policy.class == class && policy.scale == scale)
+}
+
+/// The gap policy a manifest wildcard belongs to, if the wildcard is allowlisted.
+pub fn gap_policy_of_pattern(pattern: &str) -> Option<GapPolicy> {
+    GAP_POLICIES
+        .iter()
+        .copied()
+        .find(|policy| policy.pattern == pattern)
+}
 
 /// Production class of an asset — the classes of the art plan, which decide the
 /// encode codec and the gates that apply.
@@ -281,6 +334,11 @@ impl ArtBank {
     /// Flat staging directory the encoder reads (x2 and x4 merged).
     pub fn staging(&self) -> PathBuf {
         self.root.join(STAGING_DIR)
+    }
+
+    /// Root of the reproducibility replay (a fresh `extract --scales 4`).
+    pub fn reproduce_dir(&self) -> PathBuf {
+        self.root.join(REPRODUCE_DIR)
     }
 
     /// Data directory of the original game (`max-original`).

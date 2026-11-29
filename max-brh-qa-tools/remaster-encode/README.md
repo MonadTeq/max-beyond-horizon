@@ -42,6 +42,24 @@ cargo run --release -- encode --out ../../target/remaster-run2
 `encoder.primary_codec = "mixed"`. На детерминизм это не влияет: политика —
 чистая функция тега.
 
+## Allowlisted gaps (арт-банк)
+
+`encode::run_planned(sources, out, &primary_for, &gap_for, verify)` дополнительно
+принимает `gap_for(tag) -> Option<GapSpec>`: тег, для которого политика вернула
+gap, **не кодируется** (ни `.ktx2`, ни `assets[]`), а в манифест пишется секция
+`gaps[]`:
+
+```json
+"gaps": [
+  { "pattern": "unit_sprite_*_x2", "tags": 1530,
+    "reason": "x2 index sprites not supplied: UASTC 4x4 block is lossy on the index channel at x2; fallback to x1 identity (0 bytes)" }
+]
+```
+
+`encode::run_with` — тот же прогон без gaps; загрузчик R1 секцию игнорирует, а
+гейт арт-банка сверяет её с реально пропущенными тегами. Пустой список не
+сериализуется, поэтому манифест обычного `encode` остаётся байт-в-байт прежним.
+
 ## Формат исходников
 
 Плоский каталог (без подкаталогов), файлы обрабатываются в порядке имён —
