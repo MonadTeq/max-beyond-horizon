@@ -127,10 +127,10 @@ pub use render_scale::{
 pub use sprite_atlas::{DrawStats, SpriteRenderer};
 pub use terrain::{palette_from_wrl, PaletteRgba, TerrainAtlas};
 pub use text::{
-    draw_text, draw_text_gnw, draw_text_gnw_centered, draw_text_gnw_centered_shadowed,
-    draw_text_gnw_shadowed, draw_text_line, draw_text_wrapped, glyph, line_width, text_height,
-    wrap_text, GnwFont, GnwFontError, GnwFontId, GnwGlyph, TextMetrics, ASCII_CHARS,
-    FALLBACK_GLYPH, FONT_8X8, GLYPH_HEIGHT, GLYPH_WIDTH,
+    button_caption_position, draw_text, draw_text_gnw, draw_text_gnw_centered,
+    draw_text_gnw_centered_shadowed, draw_text_gnw_shadowed, draw_text_line, draw_text_wrapped,
+    glyph, line_width, text_height, wrap_text, GnwFont, GnwFontError, GnwFontId, GnwGlyph,
+    TextMetrics, ASCII_CHARS, FALLBACK_GLYPH, FONT_8X8, GLYPH_HEIGHT, GLYPH_WIDTH,
 };
 pub use ui::{
     hit_test, layout, layout_uniform, render_ui, render_ui_with_skin, Button, Label, ListBox,

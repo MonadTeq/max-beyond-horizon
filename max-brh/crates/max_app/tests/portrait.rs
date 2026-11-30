@@ -5,7 +5,12 @@
 //!
 //! * `GameManager_MenuUnitSelect` → `GameManager_MenuCreateFlic(unit_type)`:
 //!   FLC from `Unit::GetFlicsAnimation()` (`F_*` resource of MAX.RES → `*.FLC`);
-//! * `GameManager_AdvanceFlic`: frame change once per `TIMER_FPS_TO_MS(15)`;
+//! * **stopped by default** (`GameManager_PlayFlic = false`, `:3016`);
+//! * a click on the portrait below the 14 px name strip toggles playback
+//!   (`:6637-6642`); the strip itself opens the in-place rename;
+//! * `Play`/`Pause` panel buttons start/stop it (`:1007-1010`);
+//! * `GameManager_AdvanceFlic`: frame change once per `TIMER_FPS_TO_MS(15)`, only
+//!   while playing and `settings["effects"]` is on (`:7042`);
 //! * clearing the selection — `GameManager_MenuDeleteFlic` + a black window.
 //!
 //! The test requires the game data (`max-original/`); a missing data set fails the test. (like `unit_sprites.rs`).
@@ -20,7 +25,7 @@ use max_app::panels::UiPalette;
 use max_app::{App, AppConfig, Assets};
 use max_core::enums::{UnitType, UNIT_END};
 use max_core::geo::Point;
-use max_core::team::TeamId;
+use max_core::team::{TeamId, TeamKind};
 use max_render::buffer::RgbaBuffer;
 use max_render::layout;
 
@@ -238,6 +243,9 @@ fn portrait_advances_at_fifteen_fps_and_loops() {
     let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
 
     select(&mut app, UnitType::Tank);
+    // The original starts stopped (`GameManager_PlayFlic = false`): the player
+    // must press Play or click the portrait before frames move.
+    app.set_portrait_playing(true);
 
     // One FLC frame = 1/15 s (`GameManager_AdvanceFlic`).
     app.update_portrait(1.0 / 15.0);
@@ -324,6 +332,7 @@ fn switching_units_rebuilds_the_animation_from_frame_zero() {
     let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
 
     select(&mut app, UnitType::Tank);
+    app.set_portrait_playing(true);
     app.update_portrait(0.5);
     assert_ne!(app.portrait().unwrap().frame_index(), 0);
 
@@ -336,4 +345,115 @@ fn switching_units_rebuilds_the_animation_from_frame_zero() {
         0,
         "новый юнит — кадр 0"
     );
+    assert!(
+        app.portrait_playing(),
+        "C++ `MenuCreateFlic` не сбрасывает `GameManager_PlayFlic`"
+    );
+}
+
+/// `GameManager_PlayFlic` starts `false` (`game_manager.cpp:3016`): a fresh
+/// selection shows frame 0 and **does not advance** even when frames run.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn portrait_is_stopped_by_default() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
+
+    select(&mut app, UnitType::Tank);
+    assert!(!app.portrait_playing(), "по умолчанию анимация остановлена");
+
+    for _ in 0..60 {
+        app.update_portrait(1.0 / 15.0);
+    }
+
+    assert_eq!(
+        app.portrait().unwrap().frame_index(),
+        0,
+        "без Play/клика портрет остаётся на первом кадре"
+    );
+    assert_eq!(app.portrait().unwrap().elapsed(), 0.0);
+}
+
+/// A left click **below** the 14 px name strip toggles the playback
+/// (`game_manager.cpp:6637-6642`); a click on the strip opens the rename
+/// (`Gamemanager_FlicButton`, `:4088-4092`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn a_click_on_the_portrait_toggles_the_animation() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
+
+    select(&mut app, UnitType::Tank);
+    // The rename button is enabled only for an own unit of a player team
+    // (`game_manager.cpp:7149`).
+    app.universe_mut().teams_mut()[TeamId::RED.0 as usize].team_type = TeamKind::Player;
+
+    let area = layout::CORNER_FLIC;
+    let x = area.ulx + area.width / 2;
+    let y = area.uly + max_app::portrait::NAME_STRIP_HEIGHT + 20;
+
+    // Press + release, like a real click (`InputEvent::MouseClick` then `MouseRelease`).
+    max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseClick(x, y));
+    max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseRelease(x, y));
+    assert!(app.portrait_playing(), "клик по портрету запускает вращение");
+
+    app.update_portrait(1.0 / 15.0);
+    assert_eq!(app.portrait().unwrap().frame_index(), 1);
+
+    // The next click stops it; the frozen frame stays.
+    max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseClick(x, y));
+    max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseRelease(x, y));
+    assert!(!app.portrait_playing());
+    let frozen = app.portrait().unwrap().frame_index();
+    app.update_portrait(1.0 / 15.0);
+    assert_eq!(app.portrait().unwrap().frame_index(), frozen);
+
+    // The name strip keeps the rename (`Gamemanager_FlicButton`).
+    let strip_y = area.uly + 2;
+    max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseClick(x, strip_y));
+    assert!(
+        app.unit_rename().is_some(),
+        "клик по полоске имени открывает переименование"
+    );
+    assert!(!app.portrait_playing(), "переименование не запускает анимацию");
+}
+
+/// `Play`/`Pause` panel buttons are the C++ `1007`/`1008`
+/// (`GameManager_MenuClickPlayFlicButton`/`PauseFlicButton`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn play_and_pause_panel_buttons_control_the_portrait() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let mut app = app().expect(concat!("test fixture is missing: ", stringify!(app())));
+
+    select(&mut app, UnitType::Tank);
+
+    let play = layout::PLAY_BUTTON;
+    let pause = layout::PAUSE_BUTTON;
+    let (px, py) = (play.ulx + play.width / 2, play.uly + play.height / 2);
+    let (sx, sy) = (pause.ulx + pause.width / 2, pause.uly + pause.height / 2);
+
+    // GNW buttons act on the release over the pressed one.
+    max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseClick(px, py));
+    max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseRelease(px, py));
+    assert!(app.portrait_playing(), "PLAY_OF запускает портрет");
+
+    max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseClick(sx, sy));
+    max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseRelease(sx, sy));
+    assert!(!app.portrait_playing(), "PAUSE_OF останавливает портрет");
 }

@@ -48,7 +48,8 @@ use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
 use max_render::hd_ui::record_simple;
 use max_render::layout;
 use max_render::text::{
-    draw_text_gnw, draw_text_gnw_outlined, draw_text_gnw_shadowed, GnwFont, GnwFontId,
+    button_caption_position, draw_text_gnw, draw_text_gnw_outlined, draw_text_gnw_shadowed,
+    GnwFont, GnwFontId,
 };
 use max_render::viewport::Viewport;
 use max_render::ui::Rect;
@@ -531,26 +532,19 @@ impl PanelButton {
     /// Label position in the frame — `Button::SetCaption` (`button.cpp:412-449`).
     ///
     /// `SetCaption(caption, x, y, …)` builds `Rect bounds = {0, 0, width - x,
-    /// height - y}`, then `Text_TextLine` (`text.cpp:772-783`) centers
-    /// the line in `bounds`: `spacing = (swidth - (Text_GetWidth + 1)) / 2`
-    /// (a shift only if `spacing > 0`), `uly_caption = ((height - y) -
-    /// Text_GetHeight()) / 2 + y`.
+    /// height - y}` and centers the line **inside** it: `Text_TextLine`
+    /// (`text.cpp:772-783`) shifts horizontally by `(width - x - (Text_GetWidth
+    /// + 1)) / 2` and `SetCaption` puts the line at `uly_caption = ((height - y)
+    /// - Text_GetHeight()) / 2` (`button.cpp:433`). The offsets shrink the area;
+    /// they are **not** added to the label position (adding `y` back was the
+    /// former defect that pushed every label down by `y` pixels).
     pub fn caption_position(self) -> (i32, i32) {
         let rect = self.rect();
         let font = self.caption_font().font();
         let (offset_x, offset_y) = self.caption_offset();
-        let bounds_width = rect.width - offset_x;
-        let bounds_height = rect.height - offset_y;
-        let text_width = self
-            .caption()
-            .map(|caption| font.text_width(caption) + 1)
-            .unwrap_or(0);
-        let spacing = (bounds_width - text_width) / 2;
+        let caption = self.caption().unwrap_or("");
 
-        (
-            rect.ulx + spacing.max(0),
-            rect.uly + (bounds_height - font.height()) / 2 + offset_y,
-        )
+        button_caption_position(rect, offset_x, offset_y, font, caption)
     }
 
     /// HUD toggle (`PanelButton::is_toggle`).

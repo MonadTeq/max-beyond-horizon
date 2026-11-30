@@ -62,7 +62,9 @@ use max_core::unit::UnitId;
 use max_core::victory::{cargo_type_of, CargoType};
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
 use max_render::layout::MAIN_MAP;
-use max_render::text::{draw_text_gnw, draw_text_gnw_centered_shadowed, GnwFontId};
+use max_render::text::{
+    button_caption_position, draw_text_gnw, draw_text_gnw_shadowed, GnwFontId,
+};
 
 use crate::menu::{blit_simple, draw_big_image_at, MenuButtonPair};
 use crate::panels::UiPalette;
@@ -701,6 +703,10 @@ fn draw_text_hcentered(
 
 /// `Button::SetCaption(caption, 1, 2)`: rectangle `{0,0,w-1,h-2}` with
 /// `Fonts_GoldColor` (palette indices 165/175/199).
+///
+/// The offsets only **shrink** the centering area (`button.cpp:412-450`,
+/// `text.cpp:772-783`): the label is centered in `w - 1` × `h - 2`, not shifted
+/// by `(1, 2)` — the former implementation applied both as a shift.
 fn draw_caption(
     frame: &mut RgbaBuffer,
     rect: PixelRect,
@@ -710,34 +716,13 @@ fn draw_caption(
     outline: Rgba,
     shadow: Rgba,
 ) -> u32 {
-    let bounds = PixelRect::new(
-        rect.ulx + 1,
-        rect.uly + 2,
-        (rect.width - 1).max(1),
-        (rect.height - 2).max(1),
-    );
-    let y = bounds.uly + ((bounds.height - font.height()) / 2).max(0);
-    let text_width = font.text_width(caption) + 1;
-    let x = bounds.ulx + (bounds.width - text_width).max(0) / 2;
+    let (x, y) = button_caption_position(rect, 1, 2, font, caption);
 
-    let mut painted = 0;
     if x < frame.width() as i32 && y < frame.height() as i32 {
-        // `draw_text_gnw_centered_shadowed` centers vertically too, so
-        // we draw the shadow manually: the same cell computed per C++.
-        let cell = PixelRect::new(x, y, text_width, font.height());
-        painted += draw_text_gnw_centered_shadowed(
-            frame,
-            cell,
-            font,
-            caption,
-            base,
-            outline,
-            shadow,
-        )
-        .max(0) as u32;
+        draw_text_gnw_shadowed(frame, x, y, font, caption, base, outline, shadow).max(0) as u32
+    } else {
+        0
     }
-
-    painted
 }
 
 /// `LoadHorizontalBar` (`scrollbar.cpp:36`): `height` rows, each — the right

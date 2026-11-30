@@ -162,3 +162,41 @@ caption=NAME:up|down` (см. `scripts/README.md`): она сэмплирует *
 
 Оракулы (`max-cpp-port/`, `max-original/`) не менялись.
 
+
+## 2026-11-30 — подписи кнопок панели по Y + окно Save/Load 1:1: перепин
+
+**Диагноз 1 (подписи).** `PanelButton::caption_position()`
+(`max-brh/crates/max_app/src/panels.rs`) центровал строку в сжатой области, но
+затем прибавлял `offset_y` — `Button::SetCaption` (`button.cpp:412-450`)
+строит `Rect {0, 0, w-x, h-y}` и центрирует **в нём** (`uly_caption =
+((h-y) - Text_GetHeight()) / 2 + r->uly`, `r->uly = 0`), то есть `y` не
+добавляется. Все подписи панели стояли на `y` px ниже оракула: FILES/PREF +2,
+3×3 (`y=2`) +2, COLORS/RANGE/NAMES (`y=4`) +4. Та же ошибка «сдвиг вместо
+сжатия» была в меню X-FER (`SetCaption(caption, 1, 2)`): +2 по Y и +1 по X.
+Исправлено единой `max_render::text::button_caption_position` (оракул в одном
+месте; unit-тест `button_caption_offsets_shrink_the_area_instead_of_shifting_the_text`).
+
+**Диагноз 2 (окно Save/Load).** Экран перерисован по `saveloadmenu.cpp`:
+`Save/Load Menu` в (229,5) без вертикальной центровки, слоты `FILE*_UP` с
+плашками `FNAME_*`/`FTYPE_*` и номером в 40×70, описание в (45,42); нижний ряд
+`Save`/`Quit`/`Return`/`?`/`Load` (243 — новый `Quit` → главное меню).
+Убран порт-специфичный блок `Name:` (16,8) и превью «Turn/planet/units/teams».
+
+| Кадр | Дрейф | Причина |
+|---|---|---|
+| `panels/panel-*.png` (10 шт.) | 0.602–0.605 % | подписи панели выше на 2–4 px |
+| `save-load/save-menu.png` | 4.529 % (13 913 px) | новое окно 1:1 + `Quit`/`?` |
+| `save-load/save-menu-quit.png` | новый | кнопка `Quit` (243,438) |
+| `save-load/after-load.png` | 0.823 % | подписи панели в игре |
+| `visual-screens/game.png` | 0.734 % | подписи панели |
+| `visual-screens/mine-selected.png` | 0.967 % | подписи панели |
+| `visual-screens/portrait.png` | 0.869 % | подписи панели |
+| `visual-screens/survey.png` | 0.869 % | подписи панели |
+| `visual-screens/survey-button.png` | 0.969 % | подписи панели |
+
+Эталоны пересняты из `max-brh/qa-out/{panels,save-load,visual-screens}`.
+Предсуществующий дрейф `main-menu` (0.895 %, не связан с задачей) **не
+перепинен**: эталоны `panels/main-menu.png` и `save-load/main-menu.png`
+возвращены к HEAD. `visual-screens/new-game-tips|planet|landing` (0.12–0.34 %)
+тоже не трогались. После перепина `qa_golden_check` на все три набора — PASS,
+0 px на затронутых кадрах.

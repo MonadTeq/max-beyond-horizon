@@ -316,3 +316,39 @@ fn centered_text_stays_inside_the_rect() {
         .iter()
         .all(|&(x, y)| { x >= rect.ulx && x < rect.lrx() && y >= rect.uly && y < rect.lry() }));
 }
+
+/// `Button::SetCaption(caption, x, y)` — the offsets shrink the centering area,
+/// they are not added to the result (`button.cpp:412-450`, `text.cpp:772-783`).
+#[test]
+fn button_caption_offsets_shrink_the_area_instead_of_shifting_the_text() {
+    let font = GnwFontId::Font2.font();
+
+    // The 3×3 panel buttons: `SURV_OFF` 55×16 with `(x, y) = (2, 2)` —
+    // C++ `uly_caption = ((16 - 2) - 9) / 2 = 2` (not 2 + 2).
+    let survey = PixelRect::new(0, 0, 55, 16);
+    assert_eq!(
+        button_caption_position(survey, 2, 2, font, "Survey").1,
+        2,
+        "button.cpp:433 — y is part of the shrunken area, not an offset"
+    );
+
+    // `COLOR_OF` 55×18 with `(2, 4)`: `((18 - 4) - 9) / 2 = 2` (not 4 + 2).
+    let colors = PixelRect::new(0, 0, 55, 18);
+    assert_eq!(button_caption_position(colors, 2, 4, font, "Colors").1, 2);
+
+    // `FILES_OF` 67×18 with `(0, 2)`: `((18 - 2) - 9) / 2 = 3`.
+    let files = PixelRect::new(0, 0, 67, 18);
+    assert_eq!(button_caption_position(files, 0, 2, font, "Files").1, 3);
+
+    // Horizontal centering uses `width - x` (`Text_TextLine`), so the label starts
+    // at `(width - x - (Text_GetWidth + 1)) / 2` — also without `+ x`.
+    for (rect, offset, text) in [
+        (survey, 2, "Survey"),
+        (colors, 2, "Colors"),
+        (files, 0, "Files"),
+    ] {
+        let (x, _) = button_caption_position(rect, offset, 2, font, text);
+        let expected = (rect.width - offset - (font.text_width(text) + 1)) / 2;
+        assert_eq!(x, expected.max(0), "{text}: horizontal position");
+    }
+}

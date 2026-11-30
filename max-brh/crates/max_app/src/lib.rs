@@ -853,6 +853,12 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// has no `F_*` resource or the FLC did not load (then the portrait — sprite ×2,
     /// see `panels::draw_portrait`).
     portrait: Option<portrait::PortraitAnim>,
+    /// Portrait animation playback — C++ `GameManager_PlayFlic`
+    /// (`game_manager.cpp:202`): **stopped by default** (`:3016`), toggled by a
+    /// click on the portrait below its 14 px name strip (`:6637-6642`) and by the
+    /// `PLAY_OF`/`PAUSE_OF` panel buttons (`:3866-3874`). Frame-only: not part of
+    /// the snapshot/CRC.
+    portrait_playing: bool,
     /// User settings (`SETUP`/`PREFERENCES`/`OPTIONS` from
     /// `settings.cpp`). Not part of the snapshot/CRC: only `effects` (frames)
     /// and sound affect the simulation.
@@ -1315,6 +1321,7 @@ impl<D: Dispatcher> App<D> {
             cycle_palette: None,
             growth_anims: std::collections::HashMap::new(),
             portrait: None,
+            portrait_playing: false,
             preferences: Preferences::default(),
             campaign_mission_count: None,
             campaign_mission_index: None,
@@ -4239,6 +4246,11 @@ impl<D: Dispatcher> App<D> {
         self.build_site = None;
         // The engine/building sounds of the selected unit belong to the old match.
         self.unit_sfx.reset();
+        // The corner portrait and its playback belong to the old match:
+        // `GameManager_InitGame` resets `GameManager_PlayFlic = false`
+        // (`game_manager.cpp:3016`), and the next selection decodes frame 0.
+        self.portrait = None;
+        self.portrait_playing = false;
     }
 
     /// Visual unit position in cells (fractional) for the frame.

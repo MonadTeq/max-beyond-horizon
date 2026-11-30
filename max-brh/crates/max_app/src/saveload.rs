@@ -7,29 +7,31 @@
 //!   `sce`/`mps`), the directory (`FilePathGamePref` for custom/hot-seat/multi,
 //!   `FilePathGameData` for campaigns) and autosave (`game_manager.cpp:2500`:
 //!   slot **10**, enabled by the `SETUP.auto_save` setting, the name — «(Turn N)»);
-//! * `saveloadmenu.cpp` — the window: `LOADPIC` background 640×480, title at (229,5)
-//!   181×21, ten slots 200×70 (`FILE1_UP`…`FILE9_UP`, `FILE10UP`) in two
-//!   columns: `x = 402*(i/5)+16`, `y = 76*(i%5)+44`, up to 10 slots per page,
-//!   slot numbers from 1, the page shifts by 10 (`SaveLoadMenu_SaveSlotLimit`
-//!   = 991 — the first slot of the last page);
+//! * `saveloadmenu.cpp` — the window: `LOADPIC` background 640×480, title
+//!   `Text_TextBox(…, 229, 5, 181, 21)`; ten `FILE*_UP` slots 200×70 in two
+//!   columns (`x = 402*(i/5)+16`, `y = 76*(i%5)+44`), each with the slot number
+//!   centered in a 40×70 box (`FONT1`), the file name plate `FNAME_*` at (40,16)
+//!   and the save type plate `FTYPE_*` at (145,16), and the editable save
+//!   description at slot-local (45,42); up to 10 slots per page, page shifts by
+//!   10 (`SaveLoadMenu_SaveSlotLimit` = 991 — the first slot of the last page);
 //! * save-time policy of `SaveLoadMenu_Save` (`saveloadmenu.cpp:593-630`): the
 //!   header seed, the `.bak` backup (`backup = true` — autosave only) and the
 //!   quick save/load into the last slot (`GameManager_SaveLoadGame`,
 //!   `game_manager.cpp:4032`) — S1 parity deltas, see the notes on
 //!   [`save_seed`] and [`SaveConfirm`];
-//! * buttons in the bottom row y=438: `Cancel` (`MNUBTN6U`, 514), `Load`
-//!   (`MNUBTN4U`, 354), `Save` (`MNUBTN2U`, 132, only in save mode),
-//!   pages `MNUUAROU`/`MNUDAROU` (33/63), `Help` (`MNUBTN5U`, 465) and
-//!   `Quit to menu` (`MNUBTN3U`, 243);
+//! * buttons in the bottom row y=438 (`saveloadmenu.cpp:248-267`): page up/down
+//!   (`MNUUAROU`/`MNUDAROU`, 33/63), `Save` (`MNUBTN2U`, 132, save mode),
+//!   `Quit` (`MNUBTN3U`, 243, save mode → main menu), `Return`/`Cancel`
+//!   (`MNUBTN4U`, 354), `?` (`MNUBTN5U`, 465 → `SAVELOAD_SETUP`/`LOAD_SETUP`)
+//!   and `Load` (`MNUBTN6U`, 514);
 //! * the save name — `char[30]` with a text edit in the selected slot.
 //!
 //! # What is implemented and what is not
 //!
-//! Implemented: the slot grid with preview info (name, turn, planet, teams, number of
-//! units), name input (30 bytes as in V70), pages, `Save`/`Load`/`Cancel`,
-//! autosave. Not implemented (deliberately, so as not to drag in unrelated screens):
-//! `Help` (`MNUBTN5U`) and `Quit to menu` (`MNUBTN3U`) — these are transitions to other
-//! menus, not part of saving; the `FILESFLC` window animation.
+//! Implemented: the oracle slot grid with the file name/type plates, the slot
+//! number, the editable description, pages, `Save`/`Load`/`Return`/`Quit`/`?`,
+//! autosave. Not implemented: the `FILESFLC` window animation (it is decoration
+//! only, and golden frames stay deterministic without it).
 //!
 //! # Network
 //!
@@ -49,11 +51,15 @@ use max_core::save_write::SaveMeta;
 use max_core::team::TeamKind;
 use max_core::victory::MissionCategory;
 use max_render::buffer::{PixelRect, RgbaBuffer};
-use max_render::text::{draw_text_gnw, draw_text_gnw_centered, GnwFontId};
+use max_render::text::{
+    draw_text_gnw, draw_text_gnw_centered, draw_text_gnw_shadowed, GnwFontId,
+};
 
 use crate::assets::Assets;
 use crate::local::SessionChannel;
-use crate::menu::{draw_big_image_at, draw_image_button, wrap_gnw_text, MenuButtonPair};
+use crate::menu::{
+    clean_status, draw_big_image_at, draw_image_button, wrap_gnw_text, MenuButtonPair,
+};
 use crate::panels::UiPalette;
 use crate::ui::{InputEvent, Key};
 
@@ -78,24 +84,36 @@ pub const DEFAULT_SAVE_SLOT: i32 = AUTOSAVE_SLOT;
 
 /// Title rectangle (`Text_TextBox(…, 229, 5, 181, 21, …)`).
 pub const TITLE: PixelRect = PixelRect::new(229, 5, 181, 21);
-/// Save name field (V70 `save_name[30]`); in C++ — the slot's text edit.
-pub const NAME_FIELD: PixelRect = PixelRect::new(16, 8, 200, 26);
+/// Slot-local rectangle of the file name plate (`FNAME_UP/DN`, 100×18 at 40,16).
+pub const SLOT_NAME_PLATE: PixelRect = PixelRect::new(40, 16, 100, 18);
+/// Slot-local rectangle of the save type plate (`FTYPE_UP/DN`, 48×18 at 145,16).
+pub const SLOT_TYPE_PLATE: PixelRect = PixelRect::new(145, 16, 48, 18);
+/// Slot-local box of the slot number (`Text_TextBox(..., 0, 0, 40, 70)`).
+pub const SLOT_NUMBER_BOX: PixelRect = PixelRect::new(0, 0, 40, 70);
+/// Slot-local save-name edit line (`TextEdit(..., 45, 39, 143, 17, …)`).
+pub const SLOT_NAME_EDIT: PixelRect = PixelRect::new(45, 42, 143, 10);
 /// Slot grid: two columns of five rows (C++ `402*(i/5)+16`, `76*(i%5)+44`).
 pub const SLOT_WIDTH: i32 = 200;
 /// Slot height (the `FILE*_UP` picture is 200×70).
 pub const SLOT_HEIGHT: i32 = 70;
 /// `Save` button (`MNUBTN2U`, 109×40) — only in save mode.
 pub const SAVE_BUTTON: PixelRect = PixelRect::new(132, 438, 109, 40);
-/// `Cancel` button (`MNUBTN4U`, 109×40): C++ `r_value = 1000` → exit without writing.
+/// `Quit` button (`MNUBTN3U`, 109×40): C++ `r_value = 1024` → main menu.
+pub const QUIT_BUTTON: PixelRect = PixelRect::new(243, 438, 109, 40);
+/// `Cancel`/`Return` button (`MNUBTN4U`, 109×40): C++ `r_value = 1000` →
+/// exit without writing.
 pub const CANCEL_BUTTON: PixelRect = PixelRect::new(354, 438, 109, 40);
+/// `?` help button (`MNUBTN5U`, 48×40): `SAVELOAD_SETUP`/`LOAD_SETUP`.
+pub const HELP_BUTTON: PixelRect = PixelRect::new(465, 438, 48, 40);
 /// `Load` button (`MNUBTN6U`, 109×40) — available in both modes.
 pub const LOAD_BUTTON: PixelRect = PixelRect::new(514, 438, 109, 40);
 /// Page up (`MNUUAROU`, 28×29).
 pub const PAGE_UP: PixelRect = PixelRect::new(33, 438, 28, 29);
 /// Page down (`MNUDAROU`, 28×29).
 pub const PAGE_DOWN: PixelRect = PixelRect::new(63, 438, 28, 29);
-/// Status line under the buttons.
-pub const STATUS: PixelRect = PixelRect::new(16, 414, 600, 18);
+/// Diagnostic line for a write/read failure — the original has no such line, so
+/// it is drawn only when non-empty (never on a normal frame/golden).
+pub const STATUS: PixelRect = PixelRect::new(16, 422, 600, 14);
 
 /// Slot rectangle on the page (`i` = 0..9).
 pub fn slot_rect(index: usize) -> PixelRect {
@@ -113,11 +131,11 @@ pub enum SaveLoadMode {
 }
 
 impl SaveLoadMode {
-    /// Window title (`_(5426)`/`_(63e7)`).
+    /// Window title (`_(5426)` "Save/Load Menu" / `_(63e7)` "Load Menu").
     pub const fn title(self) -> &'static str {
         match self {
-            Self::Save => "Save Game",
-            Self::Load => "Load Game",
+            Self::Save => "Save/Load Menu",
+            Self::Load => "Load Menu",
         }
     }
 }
@@ -171,6 +189,12 @@ pub enum SaveLoadAction {
         /// Slot number (from 1).
         slot: i32,
     },
+    /// Open the screen's help (`MNUBTN5U`, C++ `r_value = 1021`):
+    /// `SAVELOAD_SETUP` (`saveloadmenu.cpp:452-456`).
+    Help,
+    /// `Quit` (`MNUBTN3U`, C++ `r_value = 1024`): `GameManager_GameState =
+    /// GAME_STATE_3_MAIN_MENU` (`saveloadmenu.cpp:525-529`).
+    QuitToMainMenu,
     /// Close the window.
     Cancel,
 }
@@ -209,7 +233,10 @@ impl SaveLoadMenu {
             slots: Vec::new(),
             selected: None,
             name: String::new(),
-            editing: mode == SaveLoadMode::Save,
+            // C++ creates the slot text edits but does not enter one:
+            // `SaveLoadMenu_MenuLoop` starts with `save_slot_index = -1`
+            // (`saveloadmenu.cpp:323-329`), the field opens on a slot click.
+            editing: false,
             status: String::new(),
         };
         menu.reload();
@@ -359,12 +386,16 @@ impl SaveLoadMenu {
 
     /// Selects a slot by page index; when saving, substitutes the name of the
     /// existing save (overwrite), and leaves the name of an empty slot alone.
+    ///
+    /// C++ `SaveLoadMenu_EventLoadSlotClick` (`saveloadmenu.cpp:279-299`) also
+    /// enters the slot's text edit in save mode.
     pub fn select(&mut self, index: usize) {
         if index >= self.slots.len() {
             return;
         }
         self.selected = Some(index);
         if self.mode == SaveLoadMode::Save {
+            self.editing = true;
             if let Some(preview) = self.slots[index].preview.as_ref() {
                 self.name = preview.save_name.clone();
             }
@@ -406,6 +437,10 @@ impl SaveLoadMenu {
     /// GNW control under the frame point: the page arrows, the buttons and the slot
     /// pictures. Used by the input layer to act on the **release** over the pressed
     /// control (`button.c:670-760`).
+    ///
+    /// The ids follow the C++ button array (`saveloadmenu.cpp:248-267`):
+    /// `1` page up, `2` page down, `3` load, `4` help, `5` cancel/return,
+    /// `6` quit (save mode), `7` save (save mode), `10 + i` slot `i`.
     pub fn button_at(&self, x: i32, y: i32) -> Option<usize> {
         if PAGE_UP.contains(x, y) {
             return Some(1);
@@ -414,13 +449,21 @@ impl SaveLoadMenu {
             return Some(2);
         }
         if CANCEL_BUTTON.contains(x, y) {
-            return Some(3);
+            return Some(5);
         }
         if LOAD_BUTTON.contains(x, y) {
+            return Some(3);
+        }
+        if HELP_BUTTON.contains(x, y) {
             return Some(4);
         }
-        if self.mode == SaveLoadMode::Save && SAVE_BUTTON.contains(x, y) {
-            return Some(5);
+        if self.mode == SaveLoadMode::Save {
+            if QUIT_BUTTON.contains(x, y) {
+                return Some(6);
+            }
+            if SAVE_BUTTON.contains(x, y) {
+                return Some(7);
+            }
         }
 
         for index in 0..self.slots.len() {
@@ -448,8 +491,16 @@ impl SaveLoadMenu {
         if LOAD_BUTTON.contains(x, y) {
             return self.load_action();
         }
-        if self.mode == SaveLoadMode::Save && SAVE_BUTTON.contains(x, y) {
-            return self.save_action();
+        if HELP_BUTTON.contains(x, y) {
+            return SaveLoadAction::Help;
+        }
+        if self.mode == SaveLoadMode::Save {
+            if QUIT_BUTTON.contains(x, y) {
+                return SaveLoadAction::QuitToMainMenu;
+            }
+            if SAVE_BUTTON.contains(x, y) {
+                return self.save_action();
+            }
         }
 
         for index in 0..self.slots.len() {
@@ -481,7 +532,7 @@ impl SaveLoadMenu {
             Key::Right => self.step_selection(0, 1),
             Key::Tab => self.editing = !self.editing,
             Key::Backspace => {
-                if self.mode == SaveLoadMode::Save {
+                if self.editing && self.mode == SaveLoadMode::Save {
                     self.name.pop();
                 }
             }
@@ -492,7 +543,7 @@ impl SaveLoadMenu {
                     self.save_action()
                 }
             }
-            Key::Char(character) if self.mode == SaveLoadMode::Save => {
+            Key::Char(character) if self.editing && self.mode == SaveLoadMode::Save => {
                 if self.name.len() < 29 && (character.is_ascii_graphic() || character == ' ') {
                     self.name.push(character);
                 }
@@ -553,48 +604,25 @@ impl SaveLoadMenu {
         };
         let font5 = GnwFontId::Font5.font();
         let font1 = GnwFontId::Font1.font();
+        let font2 = GnwFontId::Font2.font();
         let green = palette.rgba(crate::setup::GREEN);
-        let text = palette.rgba(crate::setup::TEXT);
+        let red = palette.rgba(0x01);
+        let white = palette.rgba(0xFF);
         let yellow = palette.rgba(crate::setup::YELLOW.0);
-        let dim = palette.rgba(0x5A);
 
-        painted += draw_text_gnw_centered(frame, TITLE, font5, self.mode.title(), green).max(0)
-            as u32;
+        // Title — `Text_TextBox(window->buffer, …, 229, 5, 181, 21, COLOR_GREEN,
+        // true)` (`saveloadmenu.cpp:174-175`): FONT5, horizontally centered in
+        // 181 px, top at y = 5 (the buffer overload does not center vertically,
+        // `text.cpp:700-743`).
+        painted += draw_slot_title(frame, TITLE, font5, self.mode.title(), green);
 
-        // Name field (V70 `char save_name[30]`).
-        frame.fill_rect(NAME_FIELD, palette.rgba(0x00));
-        let label = if self.name.is_empty() {
-            "Name: ".to_string()
-        } else {
-            format!("Name: {}", self.name)
-        };
-        painted += draw_text_gnw(
-            frame,
-            NAME_FIELD.ulx + 3,
-            NAME_FIELD.uly + 6,
-            font5,
-            &label,
-            if self.mode == SaveLoadMode::Load {
-                dim
-            } else {
-                yellow
-            },
-        )
-        .max(0) as u32;
-        if self.editing && self.mode == SaveLoadMode::Save {
-            let width = font5.text_width(&label);
-            frame.fill_rect(
-                PixelRect::new(NAME_FIELD.ulx + 3 + width + 1, NAME_FIELD.uly + 6, 2, 13),
-                green,
-            );
-            painted += 1;
-        }
-
-        // Ten slots.
+        // Ten slots (`FILE1_UP`…`FILE10UP`), two columns of five rows.
         for index in 0..self.slots.len() {
             let rect = slot_rect(index);
+            let slot = &self.slots[index];
             let selected = self.selected == Some(index);
             let pair = menu_assets.and_then(|menu| menu.slot_pair(index));
+
             match pair {
                 Some(pair) => {
                     crate::menu::blit_simple(
@@ -617,76 +645,88 @@ impl SaveLoadMenu {
                 }
             }
 
-            // Slot number (C++ `Text_TextBox(..., "%d", 0, 0, 40, 70)`).
-            painted += draw_text_gnw(
-                frame,
-                rect.ulx + 6,
-                rect.uly + 6,
-                font1,
-                &self.slots[index].slot.to_string(),
-                if selected { green } else { text },
-            )
-            .max(0) as u32;
+            // `FNAME_UP/DN` (40,16) and `FTYPE_UP/DN` (145,16) — the plates the
+            // C++ blits into the slot picture (`SaveLoadMenu_DrawSaveSlotResource`,
+            // `saveloadmenu.cpp:122-152`).
+            if let Some(menu) = menu_assets {
+                for (plate, offset) in [
+                    (menu.name_plate.as_ref(), SLOT_NAME_PLATE),
+                    (menu.type_plate.as_ref(), SLOT_TYPE_PLATE),
+                ] {
+                    if let Some(plate) = plate {
+                        crate::menu::blit_simple(
+                            frame,
+                            &palette,
+                            plate.image(selected),
+                            rect.ulx + offset.ulx,
+                            rect.uly + offset.uly,
+                            false,
+                        );
+                        painted += 1;
+                    }
+                }
+            }
 
-            match &self.slots[index].preview {
-                Some(preview) => {
-                    painted += draw_text_gnw(
-                        frame,
-                        rect.ulx + 44,
-                        rect.uly + 6,
-                        font5,
-                        &fit_label(&preview.save_name, rect.width - 52, font5),
-                        if selected { green } else { text },
-                    )
-                    .max(0) as u32;
-                    painted += draw_text_gnw(
-                        frame,
-                        rect.ulx + 44,
-                        rect.uly + 22,
-                        font5,
-                        &format!(
-                            "Turn {} · {}",
-                            preview.turn,
-                            crate::ui::planet_name(preview.world)
-                        ),
-                        if selected { green } else { yellow },
-                    )
-                    .max(0) as u32;
-                    painted += draw_text_gnw(
-                        frame,
-                        rect.ulx + 44,
-                        rect.uly + 38,
-                        font5,
-                        &format!("{} units", preview.units),
-                        dim,
-                    )
-                    .max(0) as u32;
-                    painted += draw_text_gnw(
-                        frame,
-                        rect.ulx + 44,
-                        rect.uly + 52,
-                        font1,
-                        &fit_label(&preview.teams, rect.width - 52, font1),
-                        dim,
-                    )
-                    .max(0) as u32;
-                }
-                None => {
-                    painted += draw_text_gnw(
-                        frame,
-                        rect.ulx + 44,
-                        rect.uly + 6,
-                        font5,
-                        "Empty",
-                        dim,
-                    )
-                    .max(0) as u32;
-                }
+            // Slot number — `Text_TextBox(..., 0, 0, 40, 70, true, true,
+            // FontColor(165,177,199))` (`saveloadmenu.cpp:216-224`): FONT1,
+            // centered in the whole 40×70 box, down `FontColor(5,58,199)`.
+            let number_colors = if selected {
+                (0x05, 0x3A, 0xC7)
+            } else {
+                (0xA5, 0xB1, 0xC7)
+            };
+            painted += draw_slot_number(
+                frame,
+                &palette,
+                rect,
+                font1,
+                &slot.slot.to_string(),
+                number_colors,
+            );
+
+            // Top line: `file_name` (`FNAME_*`) and the save type (`FTYPE_*`).
+            // The up picture of an empty slot is blank; the down picture always
+            // carries `file_name` and the category title (`SaveSlot::DrawSaveSlot`,
+            // `saveloadmenu.cpp:714-732`).
+            if selected || slot.in_use {
+                let name = fit_label(&slot.file_name, SLOT_NAME_PLATE.width - 10, font5);
+                painted += draw_plate_text(frame, rect, SLOT_NAME_PLATE, font5, &name, green);
+                let title = save_type_title(self.category, slot.in_use);
+                let title = fit_label(title, SLOT_TYPE_PLATE.width - 10, font2);
+                painted += draw_plate_text(frame, rect, SLOT_TYPE_PLATE, font2, &title, green);
+            }
+
+            // Lower line: the editable save description (`TextEdit` at slot-local
+            // 45,42, FONT5). White while the field is open, red otherwise
+            // (`textedit.cpp:141-160`).
+            let description = if selected {
+                self.name.as_str()
+            } else {
+                slot.preview
+                    .as_ref()
+                    .map(|preview| preview.save_name.as_str())
+                    .unwrap_or("")
+            };
+
+            if !description.is_empty() {
+                let description = fit_label(description, SLOT_NAME_EDIT.width, font5);
+                let color = if selected && self.editing { white } else { red };
+                painted += draw_text_gnw(
+                    frame,
+                    rect.ulx + SLOT_NAME_EDIT.ulx,
+                    rect.uly + SLOT_NAME_EDIT.uly,
+                    font5,
+                    &description,
+                    color,
+                )
+                .max(0) as u32;
             }
         }
 
-        // Buttons in C++ order (`saveloadmenu.cpp:248-265`): pages on the left,
-        // Save (save mode only), Cancel, Load.
+        // Buttons in C++ order (`saveloadmenu.cpp:248-267`): pages at 33/63;
+        // `Save` (`MNUBTN2U`, 132) and `Quit` (`MNUBTN3U`, 243) in save mode;
+        // `Return`/`Cancel` (`MNUBTN4U`, 354), `?` (`MNUBTN5U`, 465) and
+        // `Load` (`MNUBTN6U`, 514).
         painted += draw_button(
             frame,
             &palette,
@@ -715,35 +755,61 @@ impl SaveLoadMenu {
                 None,
                 false,
             );
+            painted += draw_button(
+                frame,
+                &palette,
+                menu_assets.and_then(|menu| menu.quit.as_ref()),
+                QUIT_BUTTON,
+                "Quit",
+                None,
+                false,
+            );
         }
         painted += draw_button(
             frame,
             &palette,
             menu_assets.and_then(|menu| menu.cancel.as_ref()),
             CANCEL_BUTTON,
-            "Cancel",
+            if self.mode == SaveLoadMode::Save {
+                "Return"
+            } else {
+                "Cancel"
+            },
             None,
             false,
         );
         painted += draw_button(
             frame,
             &palette,
-            menu_assets.and_then(|menu| menu.action.as_ref()),
+            menu_assets.and_then(|menu| menu.help.as_ref()),
+            HELP_BUTTON,
+            "?",
+            None,
+            false,
+        );
+        painted += draw_button(
+            frame,
+            &palette,
+            menu_assets.and_then(|menu| menu.load.as_ref()),
             LOAD_BUTTON,
             "Load",
             None,
             false,
         );
 
-        painted += draw_text_gnw(
-            frame,
-            STATUS.ulx,
-            STATUS.uly,
-            font5,
-            &self.status,
-            yellow,
-        )
-        .max(0) as u32;
+        // Port-only diagnostic line for a failed write/read; the original window
+        // has no status line, so nothing is drawn on a normal frame.
+        if !self.status.is_empty() {
+            painted += draw_text_gnw(
+                frame,
+                STATUS.ulx,
+                STATUS.uly,
+                font5,
+                &clean_status(&self.status),
+                yellow,
+            )
+            .max(0) as u32;
+        }
 
         painted
     }
@@ -756,16 +822,24 @@ pub struct SaveLoadAssets {
     pub background: Option<BigImage>,
     /// `FILE1_UP/DN`…`FILE10UP/DN` pairs (index — page slot 0..9).
     pub slots: [Option<MenuButtonPair>; 10],
+    /// `FNAME_UP/DN` — the file name plate inside a slot (40,16).
+    pub name_plate: Option<MenuButtonPair>,
+    /// `FTYPE_UP/DN` — the save type plate inside a slot (145,16).
+    pub type_plate: Option<MenuButtonPair>,
     /// Page up (`MNUUAROU/D`).
     pub page_up: Option<MenuButtonPair>,
     /// Page down (`MNUDAROU/D`).
     pub page_down: Option<MenuButtonPair>,
-    /// `Save` (`MNUBTN2U/D`).
+    /// `Save` (`MNUBTN2U/D`, 132).
     pub save: Option<MenuButtonPair>,
-    /// `Load`/`Save` (`MNUBTN4U/D`).
-    pub action: Option<MenuButtonPair>,
-    /// `Cancel` (`MNUBTN6U/D`).
+    /// `Quit` (`MNUBTN3U/D`, 243).
+    pub quit: Option<MenuButtonPair>,
+    /// `Return`/`Cancel` (`MNUBTN4U/D`, 354).
     pub cancel: Option<MenuButtonPair>,
+    /// `?` (`MNUBTN5U/D`, 465).
+    pub help: Option<MenuButtonPair>,
+    /// `Load` (`MNUBTN6U/D`, 514).
+    pub load: Option<MenuButtonPair>,
 }
 
 impl SaveLoadAssets {
@@ -794,11 +868,15 @@ impl SaveLoadAssets {
                 .ok()
                 .and_then(|bytes| BigImage::decode(bytes).ok()),
             slots,
+            name_plate: pair("FNAME_UP", "FNAME_DN"),
+            type_plate: pair("FTYPE_UP", "FTYPE_DN"),
             page_up: pair("MNUUAROU", "MNUUAROD"),
             page_down: pair("MNUDAROU", "MNUDAROD"),
             save: pair("MNUBTN2U", "MNUBTN2D"),
-            action: pair("MNUBTN4U", "MNUBTN4D"),
-            cancel: pair("MNUBTN6U", "MNUBTN6D"),
+            quit: pair("MNUBTN3U", "MNUBTN3D"),
+            cancel: pair("MNUBTN4U", "MNUBTN4D"),
+            help: pair("MNUBTN5U", "MNUBTN5D"),
+            load: pair("MNUBTN6U", "MNUBTN6D"),
         }
     }
 
@@ -811,6 +889,113 @@ impl SaveLoadAssets {
     pub fn is_ready(&self) -> bool {
         self.background.is_some() && self.slots.iter().any(Option::is_some)
     }
+}
+
+/// Save type title shown in a slot — `SaveLoadMenu_SaveTypeTitles` indexed by
+/// `save_file_type` (`saveloadmenu.cpp:53-55`, `:714-732`).
+///
+/// For an existing file the index is the save file category
+/// (`SaveLoad_GetSaveFileCategory`, `saveload.cpp:1741-1784`): custom/training/
+/// campaign/demo/scenario saves are all shown as `Custom`. An empty slot keeps the
+/// **mission** category (`saveloadmenu.cpp:197`), so a training slot shows
+/// `Learning`. `MultiPlayerScenario` resolves at runtime (network — `Multi`, with
+/// human players — `Hot seat`, otherwise `Custom`); the window does not know the
+/// remote flag, so the port takes the single-player `Custom` case and documents it.
+pub fn save_type_title(category: MissionCategory, in_use: bool) -> &'static str {
+    let index = if in_use {
+        match category {
+            MissionCategory::HotSeat => MissionCategory::HotSeat,
+            MissionCategory::Multiplayer => MissionCategory::Multiplayer,
+            MissionCategory::MultiPlayerScenario => MissionCategory::Custom,
+            MissionCategory::Custom
+            | MissionCategory::Training
+            | MissionCategory::Campaign
+            | MissionCategory::Demo
+            | MissionCategory::Scenario => MissionCategory::Custom,
+        }
+    } else {
+        category
+    };
+
+    match index {
+        MissionCategory::Custom => "Custom",
+        MissionCategory::Training => "Learning",
+        MissionCategory::Campaign => "Campaign",
+        MissionCategory::HotSeat => "Hot seat",
+        MissionCategory::Multiplayer => "Multi",
+        MissionCategory::Demo => "Demo",
+        MissionCategory::Scenario => "Scenario",
+        MissionCategory::MultiPlayerScenario => "MPS",
+    }
+}
+
+/// Window title — the buffer overload of `Text_TextBox`
+/// (`text.cpp:700-743`): horizontally centered in `rect`, top at `rect.uly`
+/// (the caller sets `height` only for the row count, without vertical centering).
+fn draw_slot_title(
+    frame: &mut RgbaBuffer,
+    rect: PixelRect,
+    font: &max_render::text::GnwFont,
+    text: &str,
+    color: max_render::buffer::Rgba,
+) -> u32 {
+    let text_width = font.text_width(text) + 1;
+    let spacing = (rect.width - text_width).max(0) / 2;
+
+    draw_text_gnw(frame, rect.ulx + spacing, rect.uly, font, text, color).max(0) as u32
+}
+
+/// Slot number — `Text_TextBox(&slot_window, "%d", 0, 0, 40, 70, true, true,
+/// FontColor(…))` (`saveloadmenu.cpp:216-224`): `Text_TextLine` centers the line
+/// in 40×70 and post-processes the relief with the three palette indices.
+fn draw_slot_number(
+    frame: &mut RgbaBuffer,
+    palette: &UiPalette,
+    slot: PixelRect,
+    font: &max_render::text::GnwFont,
+    text: &str,
+    colors: (u8, u8, u8),
+) -> u32 {
+    let text_width = font.text_width(text) + 1;
+    let spacing = ((SLOT_NUMBER_BOX.width - text_width) / 2).max(0);
+    let y = slot.uly + ((SLOT_NUMBER_BOX.height + 1) - font.height()) / 2;
+
+    draw_text_gnw_shadowed(
+        frame,
+        slot.ulx + spacing,
+        y,
+        font,
+        text,
+        palette.rgba(colors.0),
+        palette.rgba(colors.1),
+        palette.rgba(colors.2),
+    )    .max(0) as u32
+}
+
+/// Text over a `FNAME_*`/`FTYPE_*` plate — `SaveLoadMenu_DrawSaveSlotResource`
+/// (`saveloadmenu.cpp:122-152`): centered in the plate if it is more than 5 px
+/// away from the edge, otherwise 5 px in; vertically `(height - Text_GetHeight)/2`.
+fn draw_plate_text(
+    frame: &mut RgbaBuffer,
+    slot: PixelRect,
+    plate: PixelRect,
+    font: &max_render::text::GnwFont,
+    text: &str,
+    color: max_render::buffer::Rgba,
+) -> u32 {
+    let offset = (plate.width - font.text_width(text)) / 2;
+    let offset = if offset > 5 { offset } else { 5 };
+    let y = slot.uly + plate.uly + (plate.height - font.height()) / 2;
+
+    draw_text_gnw(
+        frame,
+        slot.ulx + plate.ulx + offset,
+        y,
+        font,
+        text,
+        color,
+    )
+    .max(0) as u32
 }
 
 /// Button: the C++ picture or an honest frame with a label (like `buildmenu`).
@@ -1639,3 +1824,7 @@ pub fn save_meta_for_local_game_with(
     meta.ai_has_mine_map = [true; 4];
     meta
 }
+
+#[cfg(test)]
+#[path = "saveload_tests.rs"]
+mod tests;

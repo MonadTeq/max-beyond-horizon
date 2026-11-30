@@ -21,7 +21,7 @@ Rust-клиента до 1:1 с оригинальной M.A.X. (эталон �
 | Юниты (спрайты, тени, командные цвета) | **1:1** (92 типа спрайтами; маркер — только `MASTER`) | `MAX.RES`: `TANK`, `INFANTRY`, … + `S_*` + `D_*` (башня, `angle_offsets`) | `max_render::sprite_atlas`, `max_assets::sprite`, `max_app::render::draw_unit_sprites` |
 | Окно и рамки интерфейса | **1:1** | `MAX.RES`: `FRAMEPIC` (640×480, своя палитра, RLE) | `max_app::chrome`, `max_render::layout` |
 | Раскладка элементов (карта/миникарта/кнопки) | **1:1** по координатам C++-порта | `window_manager.cpp` `windows[]` | `max_render::layout` |
-| Содержимое панелей (портрет, статистика, кнопки, таймеры) | **1:1** (портрет — FLC-анимация 15 FPS; 4 строки статистики — по типу юнита, §17) | `FILES_OF/ON`, `PREF_OFF/ON`, `ENDTRN_U`, `TURNS`, `TIMER`, `XYPOS`, `UNITNAME`, `SURV_*`, `STAT_*`, `COLOR_*`, `HITS_*`, `AMMO_*`, `RANG_*`, `VISN_*`, `GRID_*`, `NAMES_*`, `ZOOMPNL1`, `ZOOMPTR`, `FIND_OFF`, `PREV_OF`, `UDONE_OF`, `NEXT_OF`, `HELP_OF`, `REPT_OFF`, `CHAT_OFF`, `MIN2X_OF`, `MINFL_OF` | `max_app::panels` |
+| Содержимое панелей (портрет, статистика, кнопки, таймеры) | **1:1** (портрет — FLC 15 FPS по клику/PLAY, по умолчанию остановлен; 4 строки статистики — по типу юнита, §17) | `FILES_OF/ON`, `PREF_OFF/ON`, `ENDTRN_U`, `TURNS`, `TIMER`, `XYPOS`, `UNITNAME`, `SURV_*`, `STAT_*`, `COLOR_*`, `HITS_*`, `AMMO_*`, `RANG_*`, `VISN_*`, `GRID_*`, `NAMES_*`, `ZOOMPNL1`, `ZOOMPTR`, `FIND_OFF`, `PREV_OF`, `UDONE_OF`, `NEXT_OF`, `HELP_OF`, `REPT_OFF`, `CHAT_OFF`, `MIN2X_OF`, `MINFL_OF` | `max_app::panels` |
 | Миникарта | **1:1** (FOV-маска, рамка камеры, точки юнитов, `2x`/`TNT`; рамка — из `FRAMEPIC`) | `.WRL::minimap()`, палитра окна + `.WRL` 64…159, `RAWMSK*`/… | `max_app::panels::draw_minimap` |
 | Меню команд юнита (попап) | **1:1** (кнопки `UNTBTN_U/D`, раскладка/подписи/горячие клавиши; часть пунктов отключена — механика не портирована, §18) | `MAX.RES`: `UNTBTN_U`, `UNTBTN_D`; подписи — `language.json` | `max_app::unitmenu` |
 | Шрифт | **1:1 (растровые GNW)** | `FONT1.FON`, `FONT2.FON`, `FONT5.FON` (копии — `max_render/data/`), сверены с FreeType-путём порта | `max_render::text::gnw` |
@@ -41,7 +41,7 @@ Rust-клиента до 1:1 с оригинальной M.A.X. (эталон �
 подключены. **Меню (E)** переведено на `MAINPIC`/`PLANETSE`/`MULTGAME` с
 кнопками `BLANK_*`/`MNUBTN*` и GNW-подписями, **масштабирование (F)** —
 фиксированный кадр 640×480, целочисленный апскейл в окно любого размера и
-обратный пересчёт координат мыши, анимация портрета (FLC), а также экраны
+обратный пересчёт координат мыши, анимация портрета (FLC по клику), а также экраны
 `Introduction` (MVE-видео `maxint.mve`) и `Credits` (прокрутка титров) — см. §11 и §14.
 
 ---
@@ -515,7 +515,13 @@ x 180…627, y 18…465 (448×448), левее — панель (`FRAMEPIC`), п
    `MAX.RES`), кадр 1:1 без масштабирования, индексы — палитрой окна
    (`FRAMEPIC`), как C++ (`load_flic_palette = 0`); смена кадра раз в 1/15 с
    (`GameManager_AdvanceFlic`), зацикливание (`animate = 2`), в headless/QA
-   `dt = 0` — кадр 0. Снятие выделения — `MenuDeleteFlic` + чёрное окно; у 22
+   `dt = 0` — кадр 0. **По умолчанию анимация остановлена**
+   (`GameManager_PlayFlic = false`, `game_manager.cpp:3016`): клик по портрету
+   ниже 14-px полоски имени переключает вращение (`:6637-6642`), клик по
+   полоске — переименование (`Gamemanager_FlicButton`, `:4088-4092`),
+   кнопки PLAY_OF/PAUSE_OF — старт/стоп (`:1007-1010`); кадры идут только при
+   `settings["effects"]` (`:7042`). Снятие выделения — `MenuDeleteFlic` +
+   чёрное окно; у 22
    типов без `F_*` (обломки, взрывы, ракеты, `HARVSTER`, `WALDO`) и у `MASTER`
    (нет `F_MASTER`) — fallback: спрайт ×2. Сверху — имя и статус
    (`GNW_TEXT_FONT_2`), как `MenuUnitSelect`/`UpdateInfoDisplay`.
@@ -4081,7 +4087,9 @@ QA-скриптов PASS (включая `sp-tb.qa` 2719 кадров и `combat
   строит `Rect bounds = {0, 0, width - x, height - y}` и центрирует строку
   **в нём**: `Text_TextLine` (`text.cpp:772-783`) — `x = (swidth -
   (Text_GetWidth + 1)) / 2` (сдвиг только при `spacing > 0`),
-  `y = ((height - y) - Text_GetHeight()) / 2 + y`. Смещения —
+  `y = ((height - y) - Text_GetHeight()) / 2`. У `Rect` `uly = 0`, поэтому
+  `+ r->uly` в `button.cpp:433` ничего не добавляет: `y` — часть **сжатой**
+  области центрирования, а не сдвиг. Смещения —
   `GameManager_MenuItemLabelOffsets` (`game_manager.cpp:275-278`): у 3×3
   `x = 2`, `y = 2` (SURVEY/STATUS/HITS/AMMO/SCAN/GRID) или `y = 4`
   (COLORS/RANGE/NAMES); шрифт `FONT_2`.
@@ -4098,10 +4106,18 @@ QA-скриптов PASS (включая `sp-tb.qa` 2719 кадров и `combat
   (`DrawMap_RenderSimpleGridOverlay`/`…ComplexGridOverlay`, `drawmap.cpp:922/956`),
   NAME — имя юнита (`DrawMap_RenderNamesDisplay`, `drawmap.cpp:747`).
 
-**Прежнее поведение.** Порт центровал подпись в **полном** прямоугольнике кнопки
-(`(height - font)/2 + y`), из-за чего подписи 3×3 смещались на 1-2 px вниз и на
+**Прежнее поведение.** Первый порт центровал подпись в **полном** прямоугольнике
+кнопки (`(height - font)/2 + y`), из-за чего подписи 3×3 смещались на 1-2 px вниз и на
 1 px вправо; смещение `x = 2` игнорировалось. Из девяти кнопок реально
 работала только SURVEY — остальные меняли флаг, но ничего не рисовали.
+
+**Регрессия (2026-11-30).** В `caption_position()` смещение `y` осталось
+добавленным после центрирования (`… / 2 + offset_y`), хотя формула выше его не
+содержит: подписи всех кнопок панели стояли на `y` пикселей ниже оракула
+(FILES/PREFERENCES +2, SURVEY/STATUS/HITS/AMMO/SCAN/GRID +2,
+COLORS/RANGE/NAMES +4). Единый источник истины — `max_render::text::button_caption_position`
+(точная формула `button.cpp:433`), им же пользуется меню X-FER
+(`Button::SetCaption(caption, 1, 2)` — та же ошибка «сдвиг вместо сжатия»).
 
 **Что сделано.**
 

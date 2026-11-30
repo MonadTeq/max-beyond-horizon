@@ -7,8 +7,17 @@
 //!   `Unit::GetFlicsAnimation()` (tag `F_*`), the file is `*.FLC` next to `MAX.RES`;
 //!   `flicsmgr_construct(…, animate = 2, load_flic_palette = 0)` — a looping
 //!   animation, the window palette (not the FLC palette);
+//! * **playback is stopped by default**: `GameManager_PlayFlic = false`
+//!   (`game_manager.cpp:3016`, `GameManager_InitGame`) and `GameManager_AdvanceFlic`
+//!   (`:7041-7057`) only advances while `PlayFlic` is set;
+//! * a left click on the portrait **below its 14 px name strip** toggles the
+//!   playback (`:6637-6642`); the strip itself is the `Gamemanager_FlicButton`
+//!   rename button (`:4088-4092`), so a click there opens the in-place rename;
+//! * `Play`/`Pause` panel buttons (`MENU_GUI_ITEM_PLAY_BUTTON`/`PAUSE_BUTTON`,
+//!   `:1007-1010`, `:5700-5710`) set `PlayFlic` to `true`/`false`;
 //! * `GameManager_AdvanceFlic`: the frame changes once per `TIMER_FPS_TO_MS(15)` —
-//!   **15 frames per second** (the `speed` field of the FLC header is not used);
+//!   **15 frames per second** (the `speed` field of the FLC header is not used) and
+//!   only while `settings["effects"]` is on (`:7042`);
 //! * `GameManager_MenuUnitSelect(nullptr)` → `GameManager_MenuDeleteFlic` +
 //!   `FillOrRestoreWindow(WINDOW_CORNER_FLIC, COLOR_BLACK)` — black background;
 //! * if there is no FLC (`INVALID_ID` for 22 types), `flicsmgr_construct` draws
@@ -20,7 +29,8 @@
 //! The frame is derived from accumulated time: `floor(elapsed * 15) % frames`.
 //! In headless/QA frames are drawn with `dt = 0` ([`crate::App::local_update`]),
 //! so `elapsed` does not grow and the portrait stays on frame 0 — golden frames
-//! are stable. In the GUI `dt = 1/60` (`main.rs`), the animation runs at 15 FPS.
+//! are stable. In the GUI `dt = 1/60` (`main.rs`), the animation runs at 15 FPS
+//! **after the player starts it** (the default is stopped, like the original).
 //!
 //! Frames are decoded once on selection ([`max_assets::flic::Flic::decode_all`]),
 //! so rendering does not depend on the playback history and cannot "drift"
@@ -36,6 +46,11 @@ use crate::App;
 /// Portrait frame rate (`GameManager_AdvanceFlic`,
 /// `TIMER_FPS_TO_MS(15)`).
 pub const PORTRAIT_FPS: u32 = 15;
+
+/// Height of the portrait's name strip — the `Gamemanager_FlicButton`
+/// (`game_manager.cpp:4089`: height 14). A click above it opens the rename, below
+/// it toggles the animation (`:6639`).
+pub const NAME_STRIP_HEIGHT: i32 = 14;
 
 /// Animation of the selected unit's portrait: all FLC frames + the animation phase.
 #[derive(Debug, Clone)]
@@ -154,12 +169,42 @@ impl<D: Dispatcher> App<D> {
         self.portrait.as_ref()
     }
 
+    /// Whether the portrait is playing — C++ `GameManager_PlayFlic`
+    /// (`game_manager.cpp:202`); `false` until the player starts it.
+    #[inline]
+    pub fn portrait_playing(&self) -> bool {
+        self.portrait_playing
+    }
+
+    /// Sets the portrait playback — C++ `GameManager_MenuClickPlayFlicButton`
+    /// (`game_manager.cpp:3866-3869`) / `…PauseFlicButton` (`:3871-3874`).
+    ///
+    /// Starting from a stopped portrait continues from the frozen frame: C++
+    /// toggles `PlayFlic` without recreating the FLC (`:3866-3874`).
+    #[inline]
+    pub fn set_portrait_playing(&mut self, playing: bool) {
+        self.portrait_playing = playing;
+    }
+
+    /// A left click on the portrait below the name strip:
+    /// `GameManager_PlayFlic = !GameManager_PlayFlic` (`game_manager.cpp:6637-6642`).
+    ///
+    /// Returns the new state.
+    pub fn toggle_portrait_animation(&mut self) -> bool {
+        self.portrait_playing = !self.portrait_playing;
+
+        self.portrait_playing
+    }
+
     /// Synchronizes the animation with the selection: when the unit changes it decodes its FLC
     /// (frame 0); when the selection is cleared it frees it.
     ///
     /// Called from [`App::update_portrait`] and [`App::select_unit`], so
     /// the portrait always corresponds to the selected unit (including in QA frames,
-    /// which are drawn without a game frame).
+    /// which are drawn without a game frame). The playback flag is global and is
+    /// **not** reset: C++ `GameManager_MenuCreateFlic` recreates the FLC at frame 0
+    /// but leaves `GameManager_PlayFlic` untouched (`game_manager.cpp:6990-7021`,
+    /// `:7141-7255`).
     pub fn refresh_portrait(&mut self) {
         let selected = self.selected_unit().map(|unit| (unit.id, unit.unit_type));
 
@@ -187,12 +232,18 @@ impl<D: Dispatcher> App<D> {
 
     /// One step of the portrait animation: synchronization with the selection + `dt` seconds.
     ///
-    /// `dt = 0` (headless/QA) does not advance the frame — the portrait stays on frame 0.
+    /// The frame advances only while the player has started the animation
+    /// (`GameManager_PlayFlic`) and `settings["effects"]` is on — the two gates of
+    /// `GameManager_AdvanceFlic` (`game_manager.cpp:7042`). `dt = 0` (headless/QA)
+    /// does not advance the frame either, so the portrait stays on frame 0 and the
+    /// golden frames are deterministic.
     pub fn update_portrait(&mut self, dt: f32) {
         self.refresh_portrait();
 
-        if let Some(portrait) = self.portrait.as_mut() {
-            portrait.advance(dt);
+        if self.portrait_playing && self.preferences.effects {
+            if let Some(portrait) = self.portrait.as_mut() {
+                portrait.advance(dt);
+            }
         }
     }
 }

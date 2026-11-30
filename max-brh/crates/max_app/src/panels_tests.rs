@@ -139,7 +139,8 @@ fn caption_offsets_match_the_cpp_label_table() {
 #[test]
 fn captions_are_centered_inside_the_inset_button_rect() {
     // `Button::SetCaption` (`button.cpp:412-449`) + `Text_TextLine`
-    // (`text.cpp:772`): centering inside `width - x` / `height - y`.
+    // (`text.cpp:772`): centering inside `width - x` / `height - y`. The offsets
+    // shrink the area only — they are not added to the resulting point.
     for button in PanelButton::ALL {
         let Some(caption) = button.caption() else {
             continue;
@@ -156,7 +157,7 @@ fn captions_are_centered_inside_the_inset_button_rect() {
         );
         assert_eq!(
             y,
-            rect.uly + (rect.height - offset_y - font.height()) / 2 + offset_y,
+            rect.uly + (rect.height - offset_y - font.height()) / 2,
                 "{button:?}: вертикальная центровка 1:1 button.cpp:433"
         );
 
@@ -165,12 +166,16 @@ fn captions_are_centered_inside_the_inset_button_rect() {
     }
 
     // Exact values for the top 3×3 row (`FONT_2` — 9 px, height 16):
-    // C++ `((16 - 2) - 9) / 2 + 2 = 4`.
-    assert_eq!(PanelButton::Survey.caption_position().1, 298 + 4);
-    assert_eq!(PanelButton::Hits.caption_position().1, 298 + 4);
-    // COLORS/RANGE/NAMES: `((18 - 4) - 9) / 2 + 4 = 6`.
-    assert_eq!(PanelButton::Colors.caption_position().1, 330 + 6);
-    assert_eq!(PanelButton::Names.caption_position().1, 330 + 6);
+    // C++ `((16 - 2) - 9) / 2 = 2` above the button origin, not `+ 2`.
+    assert_eq!(PanelButton::Survey.caption_position().1, 298 + 2);
+    assert_eq!(PanelButton::Hits.caption_position().1, 298 + 2);
+    // COLORS/RANGE/NAMES: `((18 - 4) - 9) / 2 = 2` (the row is 18 px tall).
+    assert_eq!(PanelButton::Colors.caption_position().1, 330 + 2);
+    assert_eq!(PanelButton::Names.caption_position().1, 330 + 2);
+    // FILES/PREFERENCES: `((18 - 2) - 9) / 2 = 3`.
+    assert_eq!(PanelButton::Files.caption_position().1, 4 + 3);
+    // END TURN: offset `(0, 0)`, `((21 - 10) / 2) = 5`.
+    assert_eq!(PanelButton::EndTurn.caption_position().1, 2 + 5);
 }
 
 #[test]

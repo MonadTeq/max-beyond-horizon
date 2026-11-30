@@ -19,7 +19,7 @@ Save/load в single-player **уже практически полностью п
 | `GameUniverse::from_save` | `universe.rs:2370`, `game.rs:518` | `saveload.cpp:1666` |
 | Загрузка в партию | `local.rs:1840`, `lib.rs:3847` | `game_manager.cpp:3312` |
 | Расширения/пути (8 категорий) | `saveload.rs:212/226/231` | `saveload.cpp:1695` |
-| UI Save/Load | `saveload.rs:172/448` | `saveloadmenu.cpp:310` |
+| UI Save/Load | `saveload.rs` (`SaveLoadMenu`, `draw`) | `saveloadmenu.cpp:310` |
 | Автосейв (слот 10) | `saveload.rs:987`, `local.rs:1217` | `game_manager.cpp:2507` |
 
 **Важно:** Klei пишет V71, Rust сознательно пишет **V70** (Interplay) — byte-exact
@@ -112,6 +112,40 @@ round-trip тест `save1_load_to_save_is_byte_identical`.
 - `cargo check --workspace`, `cargo test -p max_core -p max_app --no-default-features` — зелёные;
 - `qa_run save-load.qa` — PASS (добавлены шаги быстрого save/load), `qa_golden_check`
   на `golden/save-load` — 0 дрейфа.
+
+## Окно Save/Load — 1:1 (2026-11-30)
+
+**Диагноз.** Экран расходился с `saveloadmenu.cpp`: не было кнопок `Quit`
+(`MNUBTN3U`, 243) и `?` (`MNUBTN5U`, 465), заголовок был «Save Game»/«Load Game»
+вместо `_(5426)` «Save/Load Menu» / `_(63e7)` «Load Menu», а слоты рисовали
+собственный блок «Turn/planet/units/teams» и отдельное поле `Name:` в (16,8),
+которых в оригинале нет.
+
+**Что сделано (оракул 1:1).**
+
+| Элемент | Оракул | Порт |
+|---|---|---|
+| заголовок | `Text_TextBox(…, 229, 5, 181, 21, COLOR_GREEN, true)` — `FONT5`, **без** вертикальной центровки (`text.cpp:700-743`) | `TITLE`, `draw_slot_title` |
+| слот | `FILE1_UP`…`FILE10UP` 200×70, `402*(i/5)+16`, `76*(i%5)+44` | `slot_rect`, `SaveLoadAssets::slots` |
+| номер слота | `Text_TextBox(…, 0, 0, 40, 70, true, true, FontColor(165,177,199))`, down `(5,58,199)` | `SLOT_NUMBER_BOX`, `draw_slot_number` |
+| имя файла | `FNAME_UP/DN` (40,16) 100×18, `FONT5`, `COLOR_GREEN` | `SLOT_NAME_PLATE`, `draw_plate_text` |
+| тип сохранения | `FTYPE_UP/DN` (145,16) 48×18, `FONT2`; `SaveLoadMenu_SaveTypeTitles` | `SLOT_TYPE_PLATE`, `save_type_title` |
+| описание | `TextEdit(…, 45, 39, 143, 17, 0x01, FONT5)` → строка в (45,42) | `SLOT_NAME_EDIT`, `editing` |
+| кнопки | y=438: `Save` 132, `Quit` 243 (save), `Return`/`Cancel` 354, `?` 465, `Load` 514 | `SAVE/QUIT/CANCEL/HELP/LOAD_BUTTON` |
+
+`Quit` (`r_value = 1024`, `saveloadmenu.cpp:525-529`) выставляет
+`GAME_STATE_3_MAIN_MENU` и выходит из цикла → в порте
+`SaveLoadAction::QuitToMainMenu` → `Transition::LeaveSession` (главное меню).
+`?` открывает `SAVELOAD_SETUP` в режиме записи и `LOAD_SETUP` в режиме загрузки
+(`saveloadmenu.cpp:450-457`) — добавлены `HelpSection::SaveLoad`/`LoadMenu`.
+Кнопка edit-поля входит в редактирование по клику на слот
+(`SaveLoadMenu_EventLoadSlotClick`, `:279-299`), а не сразу при открытии окна.
+Не портирован только декоративный `FILESFLC` (окно 256,104).
+
+**Валидация.** `cargo nextest run -p max_app --no-default-features` — PASS;
+`qa_run save-load.qa`/`panels.qa` — PASS; `qa_golden_check` для `panels`,
+`save-load` и `visual-screens` — 0 px после перепина кадров, затронутых
+подписями панели и новым окном (`save-menu-quit.png` добавлен).
 
 ## Прогрессия кампании (S2 = campaign-missions.md M5)
 

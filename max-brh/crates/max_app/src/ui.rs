@@ -2720,6 +2720,23 @@ where
                     // Released over a button that was not pressed: no action.
                     return Transition::None;
                 }
+
+                // `WINDOW_CORNER_FLIC` (`game_manager.cpp:6637-6642`): on the left
+                // release, a click below the 14 px name strip toggles the FLC
+                // playback (`GameManager_PlayFlic`). The top strip is the rename
+                // button and is handled on the press.
+                let portrait = max_render::layout::CORNER_FLIC;
+
+                if portrait.contains(x, y)
+                    && y >= portrait.uly + crate::portrait::NAME_STRIP_HEIGHT
+                {
+                    let playing = app.toggle_portrait_animation();
+                    app.hud_mut().push_log(format!(
+                        "Portrait animation: {}",
+                        if playing { "playing" } else { "paused" }
+                    ));
+                    return Transition::None;
+                }
             } else if let Some(button) = hud::hud_button_at(width, height, x, y) {
                 let layout = hud::hud_layout(width, height);
                 let rect = layout.button(button);
@@ -3406,10 +3423,27 @@ where
 
     match action {
         crate::SaveLoadAction::None => Transition::None,
+        crate::SaveLoadAction::Help => {
+            // `saveloadmenu.cpp:450-457`: `SAVELOAD_SETUP` when saving is
+            // allowed, `LOAD_SETUP` otherwise.
+            let section = match menu.mode {
+                crate::SaveLoadMode::Save => HelpSection::SaveLoad,
+                crate::SaveLoadMode::Load => HelpSection::LoadMenu,
+            };
+            app.open_help(section);
+            Transition::None
+        }
         crate::SaveLoadAction::Cancel => {
             app.close_save_load();
             app.hud_mut().push_log("Save/Load cancelled");
             Transition::None
+        }
+        crate::SaveLoadAction::QuitToMainMenu => {
+            // `saveloadmenu.cpp:525-529`: `GameManager_GameState =
+            // GAME_STATE_3_MAIN_MENU`, exit the loop — back to the main menu.
+            app.close_save_load();
+            app.hud_mut().push_log("Quit to main menu");
+            Transition::LeaveSession
         }
         crate::SaveLoadAction::Save { slot, name } => {
             match app.save_game_to_slot(slot, &name) {
@@ -3934,10 +3968,14 @@ where
     App<D>: SessionLocal,
 {
     // The corner portrait is a `GNW` button in C++ (`Gamemanager_FlicButton`,
-    // `game_manager.cpp:3993-4023`): a click on it starts the in-place rename of
-    // the selected unit. The button is enabled only for an own unit of a player
-    // team — [`crate::App::open_unit_rename`] repeats that gate.
-    if max_render::layout::CORNER_FLIC.contains(x, y) {
+    // `game_manager.cpp:4088-4092`): only its top 14 px strip is the rename
+    // button (`GameManager_FlicButtonRFunction`, `:3992-4023`). The strip is
+    // enabled only for an own unit of a player team — [`crate::App::open_unit_rename`]
+    // repeats that gate. A click below the strip toggles the FLC playback on the
+    // release (`:6637-6642`), handled in the `MouseRelease` branch.
+    if max_render::layout::CORNER_FLIC.contains(x, y)
+        && y < max_render::layout::CORNER_FLIC.uly + crate::portrait::NAME_STRIP_HEIGHT
+    {
         app.open_unit_rename();
         return Transition::None;
     }
@@ -4082,9 +4120,19 @@ where
             app.hud_mut().panels.minimap_tnt = !current;
             return Transition::None;
         }
-        PanelButton::Pause if app.local_active() => {
-            // M-SP pause: `PauseMenu` — ticks and the turn timer stop.
-            app.local_toggle_pause();
+        PanelButton::Play => {
+            // `GameManager_MenuClickPlayFlicButton` (`game_manager.cpp:3866-3869`):
+            // starts the corner portrait animation of the selected unit.
+            app.set_portrait_playing(true);
+            app.hud_mut().push_log("Portrait animation: playing");
+            return Transition::None;
+        }
+        PanelButton::Pause => {
+            // `GameManager_MenuClickPauseFlicButton` (`game_manager.cpp:3871-3874`):
+            // stops the portrait animation. This is **not** the match pause —
+            // the original pauses a local match with `P`/`Alt+P`.
+            app.set_portrait_playing(false);
+            app.hud_mut().push_log("Portrait animation: paused");
             return Transition::None;
         }
         PanelButton::Help => {
@@ -4151,9 +4199,7 @@ where
                 .push_log(format!("Lock: {}", if enabled { "on" } else { "off" }));
             return Transition::None;
         }
-        PanelButton::Play
-        | PanelButton::Pause
-        | PanelButton::Prev
+        PanelButton::Prev
         | PanelButton::Done
         | PanelButton::Next
         | PanelButton::Chat => {

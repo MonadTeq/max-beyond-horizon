@@ -280,8 +280,12 @@ fn save_menu_lists_slots_with_preview_and_edits_the_name() {
     menu.select(6);
     assert_eq!(menu.name, "Secon", "имя пустого слота не перетирается");
 
-    // A click on the `Cancel` button closes the window (C++ `MNUBTN4U` at 354,438).
+    // A click on the `Cancel`/`Return` button closes the window (C++ `MNUBTN4U` at 354,438).
     assert_eq!(menu.click(400, 450), SaveLoadAction::Cancel);
+    // `Quit` (C++ `MNUBTN3U` at 243,438, save mode only) leaves the match for the
+    // main menu (`saveloadmenu.cpp:525-529`) and `?` (465) opens the help.
+    assert_eq!(menu.click(297, 450), SaveLoadAction::QuitToMainMenu);
+    assert_eq!(menu.click(489, 450), SaveLoadAction::Help);
     // A click on "Load" (C++ `MNUBTN6U` at 514,438): empty slot 7 is selected — we do not load.
     assert_eq!(menu.click(560, 450), SaveLoadAction::None);
     // A click on "Save" in save mode — writing the name into the selected slot

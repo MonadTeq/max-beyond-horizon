@@ -549,6 +549,36 @@ pub fn draw_text_gnw_centered(
     draw_text_gnw(buffer, x, y, font, text, color)
 }
 
+/// Top-left corner of a `Button::SetCaption(caption, x, y, …)` label.
+///
+/// Oracle: `Button::SetCaption` (`button.cpp:412-417`) builds the rectangle
+/// `{0, 0, width - x, height - y}` and passes it to
+/// `SetCaption(caption, Rect*, …)` (`:419-450`), which centers the line in that
+/// rectangle: `uly_caption = ((height - y) - Text_GetHeight()) / 2 + r->uly`
+/// (`:433`), and `Text_TextLine` (`text.cpp:772-783`) centers horizontally with
+/// `spacing = (width - x - (Text_GetWidth + 1)) / 2` (a shift only when positive).
+///
+/// Both offsets therefore **shrink the centering area**; they are not added to
+/// the resulting point. Adding `y` back (a former port defect) moved every label
+/// with a non-zero offset down by `y` pixels.
+pub fn button_caption_position(
+    rect: PixelRect,
+    offset_x: i32,
+    offset_y: i32,
+    font: &GnwFont,
+    text: &str,
+) -> (i32, i32) {
+    let bounds_width = rect.width - offset_x;
+    let bounds_height = rect.height - offset_y;
+    let text_width = font.text_width(text) + 1;
+    let spacing = (bounds_width - text_width) / 2;
+
+    (
+        rect.ulx + spacing.max(0),
+        rect.uly + (bounds_height - font.height()) / 2,
+    )
+}
+
 /// Centered line with a shadow (`Text_TextLine` + `Button::SetCaption`).
 #[allow(clippy::too_many_arguments)]
 pub fn draw_text_gnw_centered_shadowed(
