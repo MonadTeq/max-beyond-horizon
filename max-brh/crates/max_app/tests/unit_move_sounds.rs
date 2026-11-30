@@ -1,11 +1,13 @@
 //! The engine sounds of a **selected** moving unit — `UnitInfo::Move`
-//! (`unitinfo.cpp:1749-1758`) and `AirPath::Execute` (`airpath.cpp:215/266`).
+//! (`unitinfo.cpp:1749-1758`), `UnitInfo::MoveFinished` (`:3654-3660`) and
+//! `AirPath::Execute` (`airpath.cpp:215/266`).
 //!
 //! `SoundManager::PlaySfx(unit, SFX_TYPE_DRIVE)` starts the unit's own engine loop
 //! (`SC_UNITS`: `SURVY5` for the Surveyor) while the route has steps left and
-//! `SFX_TYPE_STOP` (`SURVY7`) on the last one; both are persistent sounds, so they
-//! are started once per change (`sound_manager.cpp:429-435`), and a sound taken from
-//! `default_sound_effects` is not played at all.
+//! `SFX_TYPE_STOP` (`SURVY7`) on the last one; the end of the route returns to
+//! `SFX_TYPE_IDLE` (`SURVY1`, `MoveFinished`). All of them are persistent sounds, so
+//! they are started once per change (`sound_manager.cpp:429-435`), and a sound taken
+//! from `default_sound_effects` is not played at all.
 //!
 //! The test drives the real local match: select the Surveyor, order a move and tick to
 //! the destination.
@@ -117,8 +119,23 @@ fn route_with_steps(app: &App, unit: max_core::unit::UnitId, from: Point) -> Opt
     best
 }
 
-/// The Surveyor's drive (`SURVY5`) starts with the move and its stop (`SURVY7`) on the
-/// last step; the queue carries each of them exactly once.
+/// Ticks a few frames after the arrival: `MoveFinished` runs on the tick that clears
+/// the route, which can follow the cell update by one tick. Returns the tags of the
+/// frames after the arrival.
+fn finish_route(app: &mut App) -> Vec<&'static str> {
+    let mut tags = Vec::new();
+
+    for _ in 0..8 {
+        app.tick();
+        tags.extend(app.take_unit_sounds().into_iter().map(|sound| sound.tag));
+    }
+
+    tags
+}
+
+/// The Surveyor's drive (`SURVY5`) starts with the move, its stop (`SURVY7`) plays on
+/// the last step, and the end of the route returns to the idle engine (`SURVY1`,
+/// `MoveFinished`); the queue carries each of them exactly once and in this order.
 #[cfg_attr(
     not(has_original_data),
     ignore = "original game data is not present: place it into max-original/; test skipped"
@@ -154,6 +171,8 @@ fn the_selected_unit_drives_and_stops_with_its_sc_units_sound() {
             }
         }
 
+        tags.extend(finish_route(&mut app));
+
         assert_eq!(
             app.state_ref().unit(surveyor).map(|unit| unit.grid),
             Some(destination),
@@ -167,14 +186,28 @@ fn the_selected_unit_drives_and_stops_with_its_sc_units_sound() {
             tags.contains(&"SURVY7"),
             "the engine stops on the last step (`SFX_TYPE_STOP` → SURVY7): {tags:?}"
         );
+        assert!(
+            tags.contains(&"SURVY1"),
+            "the engine rests after the route (`SFX_TYPE_IDLE` → SURVY1): {tags:?}"
+        );
         assert_eq!(
             tags.iter().filter(|tag| **tag == "SURVY5").count(),
             1,
             "a persistent drive sound is started once: {tags:?}"
         );
+        assert_eq!(
+            tags.iter().filter(|tag| **tag == "SURVY1").count(),
+            1,
+            "the idle sound is not restarted every tick: {tags:?}"
+        );
+
+        let drive = tags.iter().position(|tag| *tag == "SURVY5");
+        let stop = tags.iter().position(|tag| *tag == "SURVY7");
+        let idle = tags.iter().position(|tag| *tag == "SURVY1");
+
         assert!(
-            tags.iter().position(|tag| *tag == "SURVY5") < tags.iter().position(|tag| *tag == "SURVY7"),
-            "the drive comes before the stop: {tags:?}"
+            drive < stop && stop < idle,
+            "drive → stop → idle, no overlap: {tags:?}"
         );
     });
 }

@@ -1,9 +1,10 @@
-//! Unit tests of [`SelectedUnitSounds`] — the selected-unit engine/building/turret
-//! sounds (`UnitInfo::Move`, `units_manager.cpp:2817-2872`).
+//! Unit tests of [`SelectedUnitSounds`] — the selected-unit idle/engine/building/turret
+//! sounds (`GameManager_MenuUnitSelect`, `UnitInfo::Move`/`MoveFinished`,
+//! `units_manager.cpp:2817-2872`).
 //!
-//! The expected resources come from `SC_UNITS` (`data/unit_sfx.json`), e.g. `TANK5` for
-//! the tank engine, `TANK7` for its stop and `GEN_TRRT` — the default, transient turret
-//! sound every unit without its own one plays.
+//! The expected resources come from `SC_UNITS` (`data/unit_sfx.json`), e.g. `TANK1` for
+//! the tank at rest, `TANK5` for its engine, `TANK7` for its stop and `GEN_TRRT` — the
+//! default, transient turret sound every unit without its own one plays.
 
 use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
@@ -49,30 +50,70 @@ fn clip_tags(sounds: &[crate::sfx::CombatSfx]) -> Vec<&'static str> {
     sounds.iter().map(|sound| sound.tag).collect()
 }
 
-/// The tank engine starts once per drive (`SC_UNITS`: `TANK5`), the stop follows on the
-/// last step (`TANK7`, `unitinfo.cpp:1749-1758`), and the arrival adds no third clip.
+/// The tank at rest plays its idle sound (`TANK1`) once when selected
+/// (`GameManager_MenuUnitSelect`, `game_manager.cpp:7226-7239`), the engine starts once
+/// per drive (`TANK5`), the stop follows on the last step (`TANK7`,
+/// `unitinfo.cpp:1749-1758`), and the end of the route returns to idle
+/// (`UnitInfo::MoveFinished`, `unitinfo.cpp:3654-3660`) — one clip per change, no
+/// overlap.
 #[test]
-fn the_selected_unit_drives_and_stops_like_the_oracle() {
+fn the_selected_unit_idles_drives_and_stops_like_the_oracle() {
     let (mut app, tank) = tank_app();
     let mut sounds = SelectedUnitSounds::default();
+
+    // The unit is selected while it stands: idle (`SFX_TYPE_IDLE`).
+    assert_eq!(
+        clip_tags(&sounds.update(app.state_ref(), Some(tank))),
+        vec!["TANK1"]
+    );
+
+    // The same state again: a persistent sound is not restarted
+    // (`sound_manager.cpp:431-433`).
+    assert!(sounds.update(app.state_ref(), Some(tank)).is_empty());
 
     // A route with three steps: drive.
     set_route(&mut app, tank, 3);
     assert_eq!(clip_tags(&sounds.update(app.state_ref(), Some(tank))), vec!["TANK5"]);
 
-    // The same route again: a persistent sound is not restarted
-    // (`sound_manager.cpp:431-433`).
+    // The same route again: the engine loop is not restarted.
     assert!(sounds.update(app.state_ref(), Some(tank)).is_empty());
 
     // One step left — `IsEndStep`: stop.
     set_route(&mut app, tank, 1);
     assert_eq!(clip_tags(&sounds.update(app.state_ref(), Some(tank))), vec!["TANK7"]);
 
-    // The route is over (`path = None`): nothing more is played.
+    // The route is over (`path = None`): `MoveFinished` returns the engine to idle.
     let mut info = app.state_ref().unit(tank).cloned().expect("tank");
     info.path = None;
     app.universe.write_unit(tank, info);
-    assert!(sounds.update(app.state_ref(), Some(tank)).is_empty());
+    assert_eq!(clip_tags(&sounds.update(app.state_ref(), Some(tank))), vec!["TANK1"]);
+    assert!(
+        sounds.update(app.state_ref(), Some(tank)).is_empty(),
+        "the idle loop is not restarted"
+    );
+}
+
+/// A unit whose speed is spent mid-route stops (`SFX_TYPE_STOP`, `unitinfo.cpp:1750`)
+/// and returns to idle when the route is cleared (`UnitInfo::MoveFinished`).
+#[test]
+fn a_stopped_route_ends_with_stop_then_idle() {
+    let (mut app, tank) = tank_app();
+    let mut sounds = SelectedUnitSounds::default();
+
+    set_route(&mut app, tank, 3);
+    assert_eq!(clip_tags(&sounds.update(app.state_ref(), Some(tank))), vec!["TANK5"]);
+
+    // `speed == 0` — the oracle takes the stop branch even with the route left.
+    let mut info = app.state_ref().unit(tank).cloned().expect("tank");
+    info.speed = 0;
+    app.universe.write_unit(tank, info);
+    assert_eq!(clip_tags(&sounds.update(app.state_ref(), Some(tank))), vec!["TANK7"]);
+
+    // The emergency stop clears the route: `MoveFinished` → idle.
+    let mut info = app.state_ref().unit(tank).cloned().expect("tank");
+    info.path = None;
+    app.universe.write_unit(tank, info);
+    assert_eq!(clip_tags(&sounds.update(app.state_ref(), Some(tank))), vec!["TANK1"]);
 }
 
 /// A persistent sound taken from `default_sound_effects` is freed instead of played
@@ -104,7 +145,9 @@ fn a_default_drive_sound_is_not_played() {
 }
 
 /// The builder loop starts once when the order enters `BUILD_IN_PROGRESS`
-/// (`units_manager.cpp:2856-2872`) — and only with a unit-specific sound.
+/// (`units_manager.cpp:2856-2872`) — and only with a unit-specific sound. Selecting a
+/// builder that is neither moving nor working plays its idle sound
+/// (`GameManager_MenuUnitSelect`, `game_manager.cpp:7226-7239`).
 #[test]
 fn the_building_sound_starts_once_per_build() {
     let (mut app, _tank) = tank_app();
@@ -117,6 +160,8 @@ fn the_building_sound_starts_once_per_build() {
             0,
         )
         .expect("constructor");
+    let idle = crate::sfx::unit_sound(UnitType::Constructor, UnitSoundKind::Idle)
+        .expect("the constructor has an idle sound");
     let expected = crate::sfx::unit_sound(UnitType::Constructor, UnitSoundKind::Building)
         .expect("the constructor has a building sound");
     assert!(
@@ -129,9 +174,14 @@ fn the_building_sound_starts_once_per_build() {
         app.universe.set_order(builder, order, state);
     };
 
+    // At rest before the build starts: idle (the selection sound).
     order(&mut app, UnitOrder::Build, UnitOrderState::InProgress);
-    assert!(sounds.update(app.state_ref(), Some(builder)).is_empty());
+    assert_eq!(
+        clip_tags(&sounds.update(app.state_ref(), Some(builder))),
+        vec![idle.tag]
+    );
 
+    // `Build` + `BUILD_IN_PROGRESS`: the work loop starts (`SFX_TYPE_BUILDING`).
     order(&mut app, UnitOrder::Build, UnitOrderState::BuildInProgress);
     assert_eq!(
         clip_tags(&sounds.update(app.state_ref(), Some(builder))),
@@ -144,10 +194,13 @@ fn the_building_sound_starts_once_per_build() {
 
 /// `SFX_TYPE_TURRET` at the transition into `ORDER_STATE_ATTACK_BEGINNING`
 /// (`units_manager.cpp:2817-2822`); the sound is transient, so the default `GEN_TRRT`
-/// plays when the type has none of its own.
+/// plays when the type has none of its own. The unit waits at rest first, so selecting
+/// it plays the idle clip (`GameManager_MenuUnitSelect`).
 #[test]
 fn the_turret_sound_plays_at_attack_beginning() {
     let (mut app, tank) = tank_app();
+    let idle = crate::sfx::unit_sound(UnitType::Tank, UnitSoundKind::Idle)
+        .expect("the tank idle sound");
     let expected = crate::sfx::unit_sound(UnitType::Tank, UnitSoundKind::Turret)
         .expect("the turret sound");
 
@@ -155,7 +208,10 @@ fn the_turret_sound_plays_at_attack_beginning() {
 
     app.universe
         .set_order(tank, UnitOrder::MoveToAttack, UnitOrderState::InProgress);
-    assert!(sounds.update(app.state_ref(), Some(tank)).is_empty());
+    assert_eq!(
+        clip_tags(&sounds.update(app.state_ref(), Some(tank))),
+        vec![idle.tag]
+    );
 
     app.universe
         .set_order(tank, UnitOrder::MoveToAttack, UnitOrderState::AttackBeginning);

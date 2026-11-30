@@ -334,3 +334,85 @@ fn stats_rows_for_a_building_carry_icons_and_the_cpp_cost() {
     assert_eq!(cost.icons[0].empty_resource, "I_RAWE");
     assert_eq!(cost.icons[0].current, 20);
 }
+
+/// The mouse wheel scrolls the available list one row per notch — the same row scroll
+/// as the arrows (`UnitTypeSelector::ProcessKeys`, `unittypeselector.cpp:187-210`):
+/// the selection moves, the page follows, and both ends clamp instead of wrapping.
+#[test]
+fn the_wheel_scrolls_the_available_list() {
+    let mut state = state();
+    let constructor = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)
+        .expect("constructor");
+    let mut menu = BuildMenu::new(StateRef::from(&state), constructor).expect("menu");
+
+    assert_eq!(menu.selected, 0);
+
+    // Wheel down (negative notches — away from the user scrolls up, toward — down).
+    assert_eq!(menu.wheel(-1), BuildMenuAction::None);
+    assert_eq!(menu.selected, 1);
+    assert_eq!(menu.wheel(-2), BuildMenuAction::None);
+    assert_eq!(menu.selected, 3);
+    assert_eq!(menu.page_min, 0, "the first page still shows the selection");
+
+    // Wheel up past the first row clamps at zero.
+    assert_eq!(menu.wheel(10), BuildMenuAction::None);
+    assert_eq!(menu.selected, 0);
+    assert_eq!(menu.page_min, 0);
+
+    // Down past a full page: `ScrollTo` keeps the selected row inside the window.
+    for _ in 0..LIST_ROWS + 2 {
+        menu.wheel(-1);
+    }
+
+    assert_eq!(menu.selected, LIST_ROWS + 2);
+    assert_eq!(menu.page_min, menu.selected + 1 - LIST_ROWS);
+    assert_eq!(menu.first_row(), menu.page_min);
+
+    // The end of the list clamps.
+    menu.wheel(-100);
+    assert_eq!(menu.selected, menu.unit_types.len() - 1);
+    assert!(menu.page_min + LIST_ROWS >= menu.selected);
+}
+
+/// In the factory menu the wheel scrolls the active selector: the queue after a click
+/// (or `Tab`), the available list otherwise. It never issues an order or changes the
+/// other list.
+#[test]
+fn the_wheel_scrolls_the_factory_list_and_queue() {
+    let mut state = state();
+    let factory = state
+        .spawn_unit(
+            UnitType::HeavyVehiclePlant,
+            TeamId::RED,
+            Point::new(10, 10),
+            0,
+        )
+        .expect("factory");
+    let mut menu = BuildMenu::new(StateRef::from(&state), factory).expect("factory menu");
+
+    // Queue two types (`AddSelection`); the list selection stays where it was.
+    menu.select(0);
+    assert!(menu.add_to_queue());
+    menu.select(1);
+    assert!(menu.add_to_queue());
+    assert_eq!(menu.queue.len(), 2);
+
+    // The list has the focus: the wheel moves rows there.
+    menu.queue_active = false;
+    let list_selected = menu.selected;
+    menu.wheel(-1);
+    assert_eq!(menu.selected, list_selected + 1);
+    assert_eq!(menu.queue_selected, 1, "the queue is left alone");
+
+    // The queue has the focus (`Tab`/click): the wheel moves the queue rows.
+    menu.queue_active = true;
+    let list_selected = menu.selected;
+    menu.wheel(1);
+    assert_eq!(menu.queue_selected, 0);
+    assert_eq!(menu.selected, list_selected, "the list is left alone");
+
+    // The queue clamps at its end.
+    menu.wheel(-100);
+    assert_eq!(menu.queue_selected, menu.queue.len() - 1);
+}

@@ -4,15 +4,21 @@
 //!
 //! Every unit sound of the C++ port is played for `GameManager_SelectedUnit` only:
 //!
+//! * `GameManager_MenuUnitSelect` (`game_manager.cpp:7226-7239`) — `SFX_TYPE_IDLE`
+//!   when the unit is selected, or `SFX_TYPE_BUILDING` for a selected unit that is
+//!   already working (`ORDER_BUILD` + `BUILD_IN_PROGRESS`/`EXECUTING_ORDER`,
+//!   `ORDER_CLEAR` + `IN_PROGRESS`, `ORDER_POWER_ON` + `EXECUTING_ORDER`);
 //! * `UnitInfo::Move` (`unitinfo.cpp:1749-1758`) — `SFX_TYPE_DRIVE` while the route
 //!   has steps left and `speed > 0`, `SFX_TYPE_STOP` on the last step (the same pair
 //!   for aircraft: `airpath.cpp:215`/`:266`);
+//! * `UnitInfo::MoveFinished` (`unitinfo.cpp:3654-3660`) — `SFX_TYPE_IDLE` when the
+//!   route ends (arrival, cancellation, emergency stop);
 //! * `UnitsManager_ProcessOrderBuild` (`units_manager.cpp:2856-2872`) —
 //!   `SFX_TYPE_BUILDING` while a selected builder is in `ORDER_STATE_BUILD_IN_PROGRESS`;
 //! * `ORDER_STATE_ATTACK_BEGINNING` (`units_manager.cpp:2817-2822`) —
 //!   `SFX_TYPE_TURRET` when the selected unit starts aiming.
 //!
-//! `drive`, `stop` and `building` are **persistent** sounds in `SC_UNITS`
+//! `idle`, `drive`, `stop` and `building` are **persistent** sounds in `SC_UNITS`
 //! (`sfx_types`: `persistent = true`): `SoundManager::PlaySfx`
 //! (`sound_manager.cpp:429-435`) starts the job only when `UnitInfo::SetSfxType(sound)`
 //! reports a change, and it never plays a **default** persistent sound
@@ -21,20 +27,21 @@
 //!
 //! # Port model
 //!
-//! [`SelectedUnitSounds`] keeps the persistent kind of the selected unit and the last
-//! order state, so the frame queue gets the clip exactly once per change — the same
-//! "start the loop, do not restart it" behavior. The port's [`crate::audio::AudioPlayer`]
-//! plays the clip once instead of starting an endless loop (it has no per-clip stop,
-//! and the M.A.X. engine samples are short loops); the events, the tags and the
-//! volume are the oracle's.
+//! [`SelectedUnitSounds`] keeps the single persistent kind of the selected unit — the
+//! equivalent of `UnitInfo::sfx_type` — so the frame queue gets the clip exactly once
+//! per change: the engine is never restarted, and `idle`/`drive`/`stop` never sound
+//! together. The port's [`crate::audio::AudioPlayer`] plays the clip once instead of
+//! starting an endless loop (it has no per-clip stop, and the M.A.X. engine samples
+//! are short loops); the events, the tags and the volume are the oracle's.
 //!
 //! Nothing here is part of the snapshot/CRC: the state reads the simulation, never
 //! writes it.
 
 use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
 use max_core::game::UnitSoundKind;
+use max_core::geo::Point;
 use max_core::universe::StateRef;
-use max_core::unit::UnitId;
+use max_core::unit::{UnitId, UnitInfo, UnitPath};
 
 use crate::sfx::CombatSfx;
 
@@ -57,8 +64,7 @@ pub struct SelectedUnitSounds {
     unit: Option<UnitId>,
     /// `UnitInfo::sfx_type` — the persistent kind currently playing.
     persistent: Option<UnitSoundKind>,
-    /// Last order/state, to catch the `BUILD_IN_PROGRESS`/`ATTACK_BEGINNING` entries.
-    order: Option<UnitOrder>,
+    /// Last order state, to catch the `ATTACK_BEGINNING` entry (turret is transient).
     state: Option<UnitOrderState>,
 }
 
@@ -70,8 +76,8 @@ impl SelectedUnitSounds {
 
     /// The clips to play for this simulation tick.
     ///
-    /// Call after `GameUniverse::tick`: the drives/stops of the tick and the entries
-    /// into the building/aiming states of the selected unit.
+    /// Call after `GameUniverse::tick`: the selected unit's current persistent kind
+    /// (`idle`/`drive`/`stop`/`building`) and the entry into the aiming state.
     pub fn update(&mut self, state: StateRef<'_>, selected: Option<UnitId>) -> Vec<CombatSfx> {
         let mut out = Vec::new();
 
@@ -84,75 +90,106 @@ impl SelectedUnitSounds {
             return out;
         };
 
+        let mut selection_changed = false;
+
         if self.unit != Some(id) {
-            // `GameManager_MenuUnitSelect` frees the previous persistent sound
-            // (`PlaySfx(unit, SFX_TYPE_INVALID)`, `game_manager.cpp:2282-2284`).
+            // `GameManager_MenuUnitSelect` (`game_manager.cpp:7143-7147`) frees the
+            // previous unit's persistent sound (`PlaySfx(unit, SFX_TYPE_INVALID)`)
+            // and starts the new one (`:7226-7239`): the kind is reset, so the
+            // current state of the new unit is always queued once.
             self.reset();
             self.unit = Some(id);
+            selection_changed = true;
         }
 
-        // `UnitInfo::Move` (`unitinfo.cpp:1749-1758`): drive while the route has more
-        // than one step left, stop on the last one and on the arrival. The air route
-        // has no step list (`AirPath` is one segment, `airpath.cpp:214-216`/`:265-267`:
-        // drive while `m_length != 1`, stop on the last cell crossing), so there the
-        // end cell of the segment plays the role of the last step.
-        let remaining = match unit.path.as_ref() {
-            Some(max_core::unit::UnitPath::Ground(path)) => {
-                path.steps.len().saturating_sub(path.step_index as usize)
-            }
-            Some(path) => {
-                let (end_x, end_y) = path.end();
-                if unit.grid == max_core::geo::Point::new(end_x, end_y) {
-                    1
-                } else {
-                    2
-                }
-            }
-            None => 0,
-        };
-        let desired = if unit.path.is_some() && unit.speed > 0 && remaining > 1 {
-            Some(UnitSoundKind::Drive)
-        } else if unit.path.is_some() {
-            Some(UnitSoundKind::Stop)
-        } else if self.persistent == Some(UnitSoundKind::Drive) {
-            // `Path` is cleared when the last step executes — the engine stops.
-            Some(UnitSoundKind::Stop)
-        } else {
-            self.persistent
-        };
+        // One persistent kind per tick — `UnitInfo::SetSfxType`
+        // (`unitinfo.cpp:4926-4934`): `PlaySfx` starts the loop only when the kind
+        // actually changes, so the engine never restarts and never doubles.
+        let desired = desired_kind(unit);
 
-        if desired != self.persistent {
-            if let Some(kind) = desired {
-                push(&mut out, unit.unit_type, kind);
-            }
-
-            self.persistent = desired;
-        }
-
-        // The builder loop starts once, when the order enters the build progress
-        // (`units_manager.cpp:2856-2872`).
-        let building_now =
-            unit.orders == UnitOrder::Build && unit.state == UnitOrderState::BuildInProgress;
-        let building_before = self.order == Some(UnitOrder::Build)
-            && self.state == Some(UnitOrderState::BuildInProgress);
-
-        if building_now && !building_before {
-            push(&mut out, unit.unit_type, UnitSoundKind::Building);
+        if self.persistent != Some(desired) {
+            push(&mut out, unit.unit_type, desired);
+            self.persistent = Some(desired);
         }
 
         // `SFX_TYPE_TURRET` at the transition into `ORDER_STATE_ATTACK_BEGINNING`
-        // (`units_manager.cpp:2817-2822`).
-        if unit.state == UnitOrderState::AttackBeginning
+        // (`units_manager.cpp:2817-2822`). The turret is transient (not part of the
+        // persistent kind), but it is still a transition: selecting a unit that is
+        // already aiming does not replay it (the selection starts with no history).
+        if !selection_changed
+            && unit.state == UnitOrderState::AttackBeginning
             && self.state != Some(UnitOrderState::AttackBeginning)
         {
             push(&mut out, unit.unit_type, UnitSoundKind::Turret);
         }
 
-        self.order = Some(unit.orders);
         self.state = Some(unit.state);
 
         out
     }
+}
+
+/// The persistent kind of the selected unit — the oracle's `UnitInfo::sfx_type`.
+///
+/// The order matters: a routed unit is driving/stopping even when its order is
+/// `ORDER_BUILD` (the builder walks to the site first), and only a unit without a
+/// route can be "at work" or "at rest".
+fn desired_kind(unit: &UnitInfo) -> UnitSoundKind {
+    if let Some(remaining) = remaining_steps(unit) {
+        // `UnitInfo::Move` (`unitinfo.cpp:1749-1758`): drive while the route has more
+        // than the last step left and the unit can move, stop on the last step (and
+        // when the speed is spent). The one-segment routes have the same pair
+        // (`airpath.cpp:214-216`/`:265-267`).
+        return if remaining > 1 && unit.speed > 0 {
+            UnitSoundKind::Drive
+        } else {
+            UnitSoundKind::Stop
+        };
+    }
+
+    // `GameManager_MenuUnitSelect` (`game_manager.cpp:7226-7237`): a selected unit
+    // already at work loops `SFX_TYPE_BUILDING`; otherwise it rests and plays
+    // `SFX_TYPE_IDLE` (`UnitInfo::MoveFinished`, `unitinfo.cpp:3654-3660`).
+    if is_working(unit) {
+        UnitSoundKind::Building
+    } else {
+        UnitSoundKind::Idle
+    }
+}
+
+/// Route steps left, or `None` when the unit has no route.
+///
+/// A ground route reports its own step list (`UnitPath::remaining_steps`); the
+/// one-segment air/builder routes report `1` on the segment's end cell and `2`
+/// before it — the port's stand-in for `m_length != 1` (`airpath.cpp:203-216`).
+fn remaining_steps(unit: &UnitInfo) -> Option<usize> {
+    let path = unit.path.as_ref()?;
+
+    match path {
+        UnitPath::Ground(path) => Some(path.steps.len().saturating_sub(path.step_index as usize)),
+        path => {
+            let (end_x, end_y) = path.end();
+
+            Some(if unit.grid == Point::new(end_x, end_y) {
+                1
+            } else {
+                2
+            })
+        }
+    }
+}
+
+/// The states in which `GameManager_MenuUnitSelect` (`game_manager.cpp:7226-7237`)
+/// chooses `SFX_TYPE_BUILDING` instead of `SFX_TYPE_IDLE`.
+fn is_working(unit: &UnitInfo) -> bool {
+    matches!(
+        (unit.orders, unit.state),
+        (
+            UnitOrder::Build,
+            UnitOrderState::BuildInProgress | UnitOrderState::ExecutingOrder
+        ) | (UnitOrder::Clear, UnitOrderState::InProgress)
+            | (UnitOrder::PowerOn, UnitOrderState::ExecutingOrder)
+    )
 }
 
 /// The clip for `kind`, filtered by the `PlaySfx` rule (`sound_manager.cpp:431-435`).

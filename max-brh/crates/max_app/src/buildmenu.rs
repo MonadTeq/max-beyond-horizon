@@ -34,6 +34,8 @@
 //! * `Cancel`/Esc — close without an order;
 //! * `Build` (factory) — `AddSelection`, `Delete` — `RemoveSelection`;
 //! * list rows — selection (`UnitSelectEvent`);
+//! * mouse wheel — scroll the active list by one row per notch (the C++ arrows'
+//!   row scroll; the Klei oracle has no wheel path yet);
 //! * `1`/`2`/`3` — 1×/2×/4× speeds (`1101..1103`).
 //!
 //! The order goes **the same way** as in the network: `Command::Order` with `PayloadP4`
@@ -652,6 +654,33 @@ impl BuildMenu {
         }
 
         self.scroll_queue_to_selection();
+    }
+
+    /// Mouse wheel over the list (`notches` > 0 — wheel up).
+    ///
+    /// C++ `UnitTypeSelector` scrolls the rows with the up/down arrows and the scroll
+    /// buttons (`unittypeselector.cpp:187-210`); its `ScrollTo` (`:101-117`) keeps the
+    /// selection in the visible page. The Klei port has no wheel path at all yet (the
+    /// upstream roadmap still lists wheel support as a quality-of-life item), so the
+    /// port maps the wheel onto that same row scroll: one row per notch, in the active
+    /// selector (the factory queue when it was clicked/`Tab`-ed, otherwise the
+    /// available list). Only presentation state changes — no order is issued.
+    pub fn wheel(&mut self, notches: i32) -> BuildMenuAction {
+        if notches == 0 {
+            return BuildMenuAction::None;
+        }
+
+        let down = notches < 0;
+
+        for _ in 0..notches.unsigned_abs() {
+            if self.factory && self.queue_active {
+                self.page_queue(down);
+            } else {
+                self.page_list(down);
+            }
+        }
+
+        BuildMenuAction::None
     }
 
     /// Click on the screen — the same buttons as in C++.
@@ -1399,9 +1428,10 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
             // `RMB`); here it closes the screen, like `Esc`.
             crate::ui::InputEvent::RightClick(..) => BuildMenuAction::Close,
             crate::ui::InputEvent::Key(key) => menu.key(self.state_ref(), key),
-            // The wheel is a map-view control; the modal build menu
-            // (`GameManager_DisableMainMenu`) swallows it.
-            crate::ui::InputEvent::MouseWheel(..) => BuildMenuAction::None,
+            // The wheel scrolls the active list by one row per notch (no oracle wheel
+            // path; the C++ row scroll of `UnitTypeSelector` — see
+            // [`BuildMenu::wheel`]).
+            crate::ui::InputEvent::MouseWheel(notches) => menu.wheel(notches),
         };
 
         self.build_menu = Some(menu);
