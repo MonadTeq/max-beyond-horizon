@@ -500,12 +500,14 @@ fn ui_registry(assets: &Assets) -> Option<Arc<HdUiRegistry>> {
     Some(Arc::new(HdUiRegistry::new(entries, window)))
 }
 
-/// Resident bytes of the HD terrain atlas (RGBA8 tiles).
+/// Resident bytes of the HD terrain atlas (RGBA8 tiles + animated index maps).
 fn terrain_bytes(atlas: &HdTerrainAtlas) -> usize {
-    (0..atlas.tile_count())
+    let textures: usize = (0..atlas.tile_count())
         .filter_map(|tile_id| atlas.hd_tile(tile_id))
         .map(|tile| tile.pixels().len())
-        .sum()
+        .sum();
+
+    textures + atlas.index_bytes()
 }
 
 /// Resident bytes of the HD index maps of one sprite bank.

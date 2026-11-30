@@ -42,7 +42,8 @@
 `lossless → basisu (pin, одна CI-машина) → .ktx2 + манифест(content-hash) → target/remaster/
 → run-time транскодер pure-Rust → подмена в sdl_window → fallback на MAX.RES`.
 
-Маппинг: тайлы `.WRL` (без team → RGBA), спрайты юнитов (system+team+brightness+cycles),
+Маппинг: тайлы `.WRL` (без team → RGBA; тайлы циклических слотов 96–127 — RGBA +
+индекс-карта для анимации), спрайты юнитов (system+team+brightness+cycles),
 хром UI, меню/кнопки, маркеры, курсоры, шрифты. Fallback — `resolve(tag) -> Option<...>`,
 отсутствие HD-ассета не ломает запуск.
 
@@ -52,6 +53,18 @@
 Сэмплинг — та же формула `Gfx_DecodeMapTile`/`render_tile_into`, но от размера
 HD-текстуры. Нет записи в манифесте, файла или декода — тайл рисуется из `.WRL`
 (fallback по-ассетный); `S=1` идёт прежним путём и в этот слой не заходит.
+
+**Исключение R3 — вода.** Палитра `.WRL` запечена в RGBA **кроме циклических
+слотов 96–127**: `World::UpdateColorAnimations` вращает их каждые 100–166 мс, и
+вода в оригинале анимируется. Поэтому `HdTile` тайла, чьи исходные пиксели
+попадают в любой диапазон `COLOR_CYCLES` (96–127 — вода, 9–31 — маяки/индикаторы
+зданий), дополнительно хранит **индекс-карту HD-текселей** (1 B на тексель,
+`HdTile::index_bytes`). `HdTerrainAtlas::render_into_with_palette` /
+`render_tile_into*_with_palette` перекрашивают эти тексели из 8-битного снимка
+палитры (`App::terrain_palette`, `rotate_palette_rgba`); статические тайлы
+рисуются предзапечёнными пикселями без накладных расходов. `dt = 0` (QA/golden)
+снимка не даёт — HD-кадр байт-в-байт прежний. Индекс-карты входят в VRAM-квоту
+(см. `r0-measurements.md` §2.1).
 
 Спрайты юнитов (R4, развилка 1 — индекс-доменный HD): `.ktx2` несёт не картинку,
 а **карту индексов** палитры высокого разрешения — `R` = индекс палитры (у тени —
@@ -147,7 +160,8 @@ HD-атлас — точный nearest-апскейл исходного бит�
 - **R0** — измерения (VRAM, объём HD, выбор транскодера) + решения развилок.
 - **R1** — загрузчик/манифест (`max_assets::remaster`) + fallback.
 - **R2** — build-time `basisu`→`.ktx2` в CI (детерминизм: одна машина, hash).
-- **R3** — HD-тайлы карты (предзапечённый RGBA).
+- **R3** — HD-тайлы карты (предзапечённый RGBA; циклические слоты 96–127 —
+  индекс-карта HD-текселей и анимация от палитрового снимка, остальное запечено).
 - **R4** — HD-спрайты юнитов (recolor/brightness/cycles по развилке 1).
 - **R5** — HD-хром UI (FRAMEPIC/панели/кнопки/меню).
 - **R6** — HD-шрифты (растровый битмап-атлас GNW ×2/×4; TTF не используется).
@@ -270,7 +284,9 @@ nearest-масштаба; клики/мышь остаются в 640×480 (`Scr
   1:1-прогоном (`presentation_gate::hd_presentation_does_not_change_the_snapshot_or_digest`).
 - VRAM/soak: `HdStats::fits_quota` против квоты R0 (105 MiB при `S=2`, 420 MiB
   при `S=4`), ограниченный кэш реколора, прогон HD-кадров не трогает состояние;
-  замер кадра — `examples/hd_frame_bench` (`cargo run -p max_app
+  `tiles_bytes` включает индекс-карты циклических тайлов (1 B/HD-тексель: +2,3 МиБ
+  при `S=2` / +9,0 МиБ при `S=4` на самый тяжёлый мир SNOW_5 — 104,3/401,0 МиБ
+  из 105/420); замер кадра — `examples/hd_frame_bench` (`cargo run -p max_app
   --no-default-features --release --example hd_frame_bench -- --scale 2`).
 - GPU-AA: `aa = Off` — байт-в-байт текущий HD-кадр
   (`the_hd_frame_is_the_current_hd_frame`), `snapshot_bytes`/`state_digest` не

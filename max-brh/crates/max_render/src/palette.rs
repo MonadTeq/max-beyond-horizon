@@ -188,6 +188,22 @@ impl Palette {
         Rgba::from_rgb(self.rgb(index))
     }
 
+    /// The whole palette as the RGBA table the terrain renderer samples.
+    ///
+    /// `[[r, g, b, 255]; 256]` — used to draw the palette-index terrain with
+    /// the **animated** palette snapshot (the original rotates the system
+    /// palette slots 96–127, which is what animates water).
+    pub fn rgba_table(&self) -> [[u8; 4]; PALETTE_SIZE] {
+        let mut table = [[0_u8, 0, 0, 255]; PALETTE_SIZE];
+
+        for (index, slot) in table.iter_mut().enumerate() {
+            let rgb = self.rgb(index as u8);
+            *slot = [rgb[0], rgb[1], rgb[2], 255];
+        }
+
+        table
+    }
+
     /// Palette color with the given alpha.
     #[inline]
     pub fn rgba_with_alpha(&self, index: u8, alpha: u8) -> Rgba {
@@ -383,6 +399,65 @@ pub const COLOR_CYCLES: [ColorCycle; 11] = [
         step_ms: 1000 / 6,
     },
 ];
+
+/// Rotates the palette cycles over an **8-bit RGBA** table (terrain).
+///
+/// The terrain keeps its `.WRL` palette at full 8-bit precision, so rotating it
+/// through the 6-bit system palette would darken every slot by up to 3 on the
+/// first animated frame. This variant applies the same ranges, direction and
+/// step counts directly to the 8-bit entries; single slot 31 rotates its green
+/// channel like the original.
+pub fn rotate_palette_rgba(
+    palette: &[[u8; 4]; PALETTE_SIZE],
+    cycles: &ColorCycles,
+) -> [[u8; 4]; PALETTE_SIZE] {
+    let mut out = *palette;
+
+    for (index, cycle) in COLOR_CYCLES.iter().enumerate() {
+        let steps = cycles.steps[index];
+
+        if steps == 0 {
+            continue;
+        }
+
+        let start = usize::from(cycle.start_index);
+        let end = usize::from(cycle.end_index);
+
+        if cycle.is_single_slot() {
+            out[start][1] = single_slot_value(steps).saturating_mul(SIX_BIT_SCALE);
+
+            continue;
+        }
+
+        let shift = (steps % cycle.len() as u64) as usize;
+
+        if shift == 0 {
+            continue;
+        }
+
+        let mut range: Vec<[u8; 4]> = out[start..=end].to_vec();
+
+        match cycle.direction {
+            RotateDirection::Right => range.rotate_right(shift),
+            RotateDirection::Left => range.rotate_left(shift),
+        }
+
+        out[start..=end].copy_from_slice(&range);
+    }
+
+    out
+}
+
+/// `true` when `index` lies in any palette-cycle range.
+///
+/// The original rotates these system-palette slots every few frames; any
+/// paletted surface that uses them (water is 96–127) must be redrawn from the
+/// rotated snapshot to animate.
+pub fn is_cycled_index(index: u8) -> bool {
+    COLOR_CYCLES
+        .iter()
+        .any(|cycle| index >= cycle.start_index && index <= cycle.end_index)
+}
 
 /// First value of the green channel of single slot 31 (`m_color_cycle_step`).
 pub const SINGLE_SLOT_START: u8 = 63;

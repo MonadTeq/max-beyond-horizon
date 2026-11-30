@@ -58,6 +58,28 @@ impl TerrainAtlas {
         (self.width, self.height)
     }
 
+    /// Synthetic atlas for tests in sibling modules (the fields are private to
+    /// this module).
+    #[cfg(test)]
+    pub(crate) fn from_test_parts(
+        palette: PaletteRgba,
+        tiles: Vec<u8>,
+        tile_ids: Vec<u16>,
+        width: i16,
+        height: i16,
+    ) -> Self {
+        let tile_count = u16::try_from(tiles.len() / TILE_PIXELS).unwrap_or(0);
+
+        Self {
+            palette,
+            tiles,
+            tile_ids,
+            tile_count,
+            width,
+            height,
+        }
+    }
+
     /// Number of unique tiles.
     pub fn tile_count(&self) -> u16 {
         self.tile_count
@@ -81,6 +103,20 @@ impl TerrainAtlas {
         Some(Rgba::rgb(entry[0], entry[1], entry[2]))
     }
 
+    /// Palette indices of one tile (row-major, `64 × 64`).
+    ///
+    /// The HD terrain atlas maps an upscaled texel back to the index to animate
+    /// the palette-cycle surfaces (water).
+    pub fn tile_indices(&self, tile_id: u16) -> Option<&[u8]> {
+        if tile_id >= self.tile_count {
+            return None;
+        }
+
+        let base = tile_id as usize * TILE_PIXELS;
+
+        self.tiles.get(base..base + TILE_PIXELS)
+    }
+
     /// `tile_id` of a map cell.
     pub fn tile_id_at(&self, grid_x: i16, grid_y: i16) -> Option<u16> {
         if grid_x < 0 || grid_y < 0 || grid_x >= self.width || grid_y >= self.height {
@@ -94,6 +130,21 @@ impl TerrainAtlas {
 
     /// Draws the visible map cells into `dst`; returns the number of cells.
     pub fn render_into(&self, dst: &mut RgbaBuffer, viewport: &Viewport) -> u32 {
+        self.render_into_with_palette(dst, viewport, &self.palette)
+    }
+
+    /// Draws the visible map cells through an **animated** palette snapshot.
+    ///
+    /// `palette` is the same 256-entry table [`Self::palette`] exposes, but with
+    /// the palette cycles applied ([`crate::palette::rotate_palette`]): the
+    /// original rotates system-palette slots 96–127, which is what makes the
+    /// water surface move. The geometry is unchanged.
+    pub fn render_into_with_palette(
+        &self,
+        dst: &mut RgbaBuffer,
+        viewport: &Viewport,
+        palette: &PaletteRgba,
+    ) -> u32 {
         if self.is_empty() {
             return 0;
         }
@@ -107,7 +158,7 @@ impl TerrainAtlas {
         for (grid_x, grid_y) in range.cells() {
             let rect = viewport.tile_rect(grid_x, grid_y);
 
-            if self.render_tile_into(dst, (grid_x, grid_y), rect) > 0 {
+            if self.render_tile_into_with_palette(dst, (grid_x, grid_y), rect, palette) > 0 {
                 painted += 1;
             }
         }
@@ -121,6 +172,17 @@ impl TerrainAtlas {
         dst: &mut RgbaBuffer,
         grid: (i16, i16),
         rect: crate::buffer::PixelRect,
+    ) -> u32 {
+        self.render_tile_into_with_palette(dst, grid, rect, &self.palette)
+    }
+
+    /// [`Self::render_tile_into`] with an explicit palette table.
+    pub fn render_tile_into_with_palette(
+        &self,
+        dst: &mut RgbaBuffer,
+        grid: (i16, i16),
+        rect: crate::buffer::PixelRect,
+        palette: &PaletteRgba,
     ) -> u32 {
         if rect.width <= 0 || rect.height <= 0 || rect.is_empty() {
             return 0;
@@ -153,7 +215,7 @@ impl TerrainAtlas {
         for (local_y, row) in rows.iter().enumerate() {
             for (local_x, column) in columns.iter().enumerate() {
                 let color_index = pixels[row + column] as usize;
-                let entry = self.palette[color_index];
+                let entry = palette[color_index];
 
                 if dst.set(
                     rect.ulx + local_x as i32,
@@ -188,6 +250,17 @@ impl TerrainAtlas {
         grid: (i16, i16),
         rect: crate::buffer::PixelRect,
     ) -> u32 {
+        self.render_tile_cpp_into_with_palette(dst, grid, rect, &self.palette)
+    }
+
+    /// [`Self::render_tile_cpp_into`] with an explicit palette table.
+    pub fn render_tile_cpp_into_with_palette(
+        &self,
+        dst: &mut RgbaBuffer,
+        grid: (i16, i16),
+        rect: crate::buffer::PixelRect,
+        palette: &PaletteRgba,
+    ) -> u32 {
         if rect.width <= 0 || rect.height <= 0 || rect.is_empty() {
             return 0;
         }
@@ -215,7 +288,7 @@ impl TerrainAtlas {
         for (local_y, row) in rows.iter().enumerate() {
             for (local_x, column) in columns.iter().enumerate() {
                 let color_index = pixels[row + column] as usize;
-                let entry = self.palette[color_index];
+                let entry = palette[color_index];
 
                 if dst.set(
                     rect.ulx + local_x as i32,

@@ -378,3 +378,56 @@ fn from_rgb8_truncates_to_six_bit_and_roundtrips() {
         Err(PaletteError::TooShort { .. })
     ));
 }
+
+#[test]
+fn the_eight_bit_rotation_moves_wrl_slots_verbatim() {
+    // The `.WRL` palette is full 8-bit: 213 is not a multiple of `SIX_BIT_SCALE`,
+    // so rotating through the 6-bit system palette would truncate it to 212 on
+    // the first animated frame. The terrain variant must keep every channel.
+    let mut terrain = [[0_u8, 0, 0, 255]; PALETTE_SIZE];
+    let water = COLOR_CYCLES[6]; // the first water range, 96..=102
+
+    assert_eq!((water.start_index, water.end_index), (96, 102));
+
+    for offset in 0..water.len() {
+        let slot = usize::from(water.start_index) + offset;
+        terrain[slot] = [213 - offset as u8 * 7, 107, 61, 255];
+    }
+
+    let mut before = terrain;
+    before[64] = [10, 20, 30, 255]; // a land slot outside every cycle
+    before[103] = [40, 50, 60, 255]; // the slot right after the range
+
+    let mut steps = [0_u64; COLOR_CYCLES.len()];
+    steps[6] = 1;
+    let rotated = rotate_palette_rgba(&before, &ColorCycles::from_step_counts(&steps));
+
+    // Right rotation: the last slot moves to the start, the rest shift by one.
+    assert_eq!(rotated[usize::from(water.start_index)], before[usize::from(water.end_index)]);
+    assert_eq!(rotated[usize::from(water.end_index)], before[usize::from(water.end_index) - 1]);
+
+    for offset in 0..water.len() - 1 {
+        let slot = usize::from(water.start_index) + offset;
+        assert_eq!(rotated[slot + 1], before[slot], "slot {slot} keeps its 8-bit colour");
+    }
+
+    assert_eq!(rotated[96][0], 213 - (water.len() as u8 - 1) * 7, "no 6-bit truncation");
+    assert_eq!(rotated[64], before[64], "land slots are untouched");
+    assert_eq!(rotated[103], before[103], "the cycle ends at 102");
+    assert_eq!(rotated[0], before[0], "the identity outside the cycles");
+}
+
+#[test]
+fn cycled_indices_cover_exactly_the_rotate_ranges() {
+    for cycle in COLOR_CYCLES {
+        assert!(is_cycled_index(cycle.start_index));
+        assert!(is_cycled_index(cycle.end_index));
+    }
+
+    assert!(!is_cycled_index(0));
+    assert!(!is_cycled_index(8));
+    assert!(!is_cycled_index(32), "32..=95 is not in any cycle");
+    assert!(!is_cycled_index(95));
+    assert!(!is_cycled_index(128));
+    assert!(is_cycled_index(127), "the last water slot belongs to 123..=127");
+}

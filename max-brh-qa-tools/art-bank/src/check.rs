@@ -472,12 +472,19 @@ fn verify_freeze(bank: &ArtBank, summary: &mut CheckSummary) -> Result<()> {
     Ok(())
 }
 
+/// Map palette of one planet: the colour bit mask and the palette-cycle flag of
+/// every tile (water uses slots 96–127).
+struct WorldPalette {
+    mask: Vec<u8>,
+    animated: Vec<bool>,
+}
+
 /// Map palettes of the 24 planets, with the 2 MiB colour bit mask of each.
 ///
 /// The tile palette gate scans every texel of every tile PNG; the mask turns the
 /// containment test into one bit lookup instead of a 256-entry search.
 struct Palettes {
-    by_world: BTreeMap<String, (MapPalette, Vec<u8>)>,
+    by_world: BTreeMap<String, WorldPalette>,
 }
 
 impl Palettes {
@@ -486,16 +493,29 @@ impl Palettes {
 
         for world in data.worlds() {
             let map = data.wrl(world)?;
-            let palette = MapPalette::from_wrl(map.palette());
-            let mask = palette.color_mask();
+            let mask = MapPalette::from_wrl(map.palette()).color_mask();
+            let animated = (0..map.tile_count() as usize)
+                .map(|tile_id| {
+                    map.tiles()
+                        .get(tile_id * 4096..tile_id * 4096 + 4096)
+                        .is_some_and(|pixels| {
+                            pixels
+                                .iter()
+                                .any(|index| max_render::palette::is_cycled_index(*index))
+                        })
+                })
+                .collect();
 
-            by_world.insert((*world).to_string(), (palette, mask));
+            by_world.insert(
+                (*world).to_string(),
+                WorldPalette { mask, animated },
+            );
         }
 
         Ok(Self { by_world })
     }
 
-    fn get(&self, world: &str) -> Option<&(MapPalette, Vec<u8>)> {
+    fn get(&self, world: &str) -> Option<&WorldPalette> {
         self.by_world.get(world)
     }
 }
@@ -611,7 +631,8 @@ impl<'a> CheckSink<'a> {
                         if (width, height) == (asset.width, asset.height) {
                             let world = world_of_terrain_tag(&asset.tag);
 
-                            if let Some((_, mask)) = palettes.get(&world) {
+                            if let Some(world_palette) = palettes.get(&world) {
+                                let mask = &world_palette.mask;
                                 let mut palette_escapes = 0_u64;
                                 let mut alpha_escapes = 0_u64;
 
@@ -790,11 +811,23 @@ impl<'a> CheckSink<'a> {
         match asset.class {
             AssetClass::TerrainTile => {
                 let world = world_of_terrain_tag(&asset.tag);
+                // A palette-cycle tile keeps one extra index byte per HD texel
+                // (the animated index map of `HdTile`), so the VRAM accounting of
+                // the HD terrain atlas includes it.
+                let animated = tile_id_of_terrain_tag(&asset.tag)
+                    .and_then(|tile_id| {
+                        self.palettes
+                            .and_then(|palettes| palettes.get(&world))
+                            .and_then(|palette| palette.animated.get(usize::from(tile_id)))
+                    })
+                    .copied()
+                    .unwrap_or(false);
+                let bytes = texels * 4 + if animated { texels } else { 0 };
                 let tiles = self.tiles_per_world.entry(world).or_insert((0, 0));
 
                 tiles.0 += 1;
-                tiles.1 += texels * 4;
-                entry.decoded_bytes += texels * 4;
+                tiles.1 += bytes;
+                entry.decoded_bytes += bytes;
             }
             AssetClass::UnitSprite | AssetClass::UnitShadow => {
                 if asset.class == AssetClass::UnitSprite {
@@ -954,6 +987,15 @@ pub fn world_of_terrain_tag(tag: &str) -> String {
     let rest = rest.rsplit_once('_').map(|(head, _)| head).unwrap_or(rest);
 
     rest.to_string()
+}
+
+/// Tile id of a `terrain_tile_<WORLD>_<ID:03>_x<S>` tag.
+pub fn tile_id_of_terrain_tag(tag: &str) -> Option<u16> {
+    let rest = tag.strip_prefix(AssetClass::TerrainTile.tag_prefix())?;
+    let (rest, _) = rest.rsplit_once('_')?;
+    let (_, id) = rest.rsplit_once('_')?;
+
+    id.parse().ok()
 }
 
 #[cfg(test)]

@@ -28,6 +28,8 @@
 //!
 //! The test requires the game data (`max-original/`); a missing data set fails the test.
 
+#[path = "support/frame_diff.rs"]
+mod frame_diff;
 #[path = "support/original_data.rs"]
 mod original_data;
 
@@ -38,7 +40,6 @@ use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
 use max_core::team::{TeamId, TeamKind};
 use max_core::TeamClan;
-use max_render::buffer::RgbaBuffer;
 
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -69,14 +70,6 @@ fn app_with_assets() -> Option<App> {
     Some(app)
 }
 
-fn changed_pixels(left: &RgbaBuffer, right: &RgbaBuffer) -> usize {
-    left.pixels()
-        .chunks_exact(4)
-        .zip(right.pixels().chunks_exact(4))
-        .filter(|(a, b)| a != b)
-        .count()
-}
-
 /// An idle mine **does not advance the body** (DOS capture §7.2): a powered-on one stands on
 /// frame `image_base + 1`, a powered-off one — on `image_base`, and `dt` does not change this.
 /// Only beacon/indicator pixels change — they are rotated by the palette cycle
@@ -104,7 +97,7 @@ fn mining_station_body_is_static_and_only_the_palette_cycles_with_dt() {
     }
 
     // `dt = 0` — the static C++ frame (`image_base + 1`), the palette original.
-    let statically_powered = app.render_frame();
+    let statically_powered = frame_diff::capture(&app);
     assert!(
         !max_app::render::factory_on_frame_active(app.state_ref().unit(mine).expect("mine")),
         "шахта не завод — кадр состояния по `POWER_ON`"
@@ -120,26 +113,26 @@ fn mining_station_body_is_static_and_only_the_palette_cycles_with_dt() {
         app.animated_palette().is_some(),
         "dt > 0 даёт снимок палитры с циклами"
     );
-    let blink_1 = app.render_frame();
+    let blink_1 = frame_diff::capture(&app);
     assert!(
-        changed_pixels(&statically_powered, &blink_1) > 0,
+        frame_diff::changed_pixels(&app, &statically_powered, &blink_1) > 0,
         "маяки шахты обязаны менять цвет от палитрового цикла"
     );
 
     // The second step — another phase. The body is not advanced.
     app.update_visual_units(1.0 / 6.0);
     assert_eq!(app.color_cycles().step_counts()[1], 2);
-    let blink_2 = app.render_frame();
+    let blink_2 = frame_diff::capture(&app);
     assert!(
-        changed_pixels(&blink_1, &blink_2) > 0,
+        frame_diff::changed_pixels(&app, &blink_1, &blink_2) > 0,
         "вторая фаза маяков"
     );
     // Four steps (666.7 ms) — a full cycle, the beacon color is original again.
     app.update_visual_units(2.0 / 6.0);
     assert_eq!(app.color_cycles().step_counts()[1], 4);
-    let full_cycle = app.render_frame();
+    let full_cycle = frame_diff::capture(&app);
     assert_eq!(
-        changed_pixels(&statically_powered, &full_cycle),
+        frame_diff::changed_pixels(&app, &statically_powered, &full_cycle),
         0,
         "4 шага по 6 fps возвращают цвета маяков"
     );
@@ -157,8 +150,9 @@ fn mining_station_body_is_static_and_only_the_palette_cycles_with_dt() {
     // `dt = 0` again — exactly the original static frame.
     app.update_visual_units(0.0);
     assert!(app.animated_palette().is_none());
+    let static_again = frame_diff::capture(&app);
     assert_eq!(
-        changed_pixels(&statically_powered, &app.render_frame()),
+        frame_diff::changed_pixels(&app, &statically_powered, &static_again),
         0,
         "dt = 0 — детерминированный статичный кадр C++"
     );
@@ -170,9 +164,9 @@ fn mining_station_body_is_static_and_only_the_palette_cycles_with_dt() {
         unit.state = UnitOrderState::ExecutingOrder;
     }
     app.update_visual_units(0.0);
-    let powered_off = app.render_frame();
+    let powered_off = frame_diff::capture(&app);
     assert_ne!(
-        changed_pixels(&powered_off, &statically_powered),
+        frame_diff::changed_pixels(&app, &powered_off, &statically_powered),
         0,
         "выключенная шахта рисует другой кадр состояния (0 вместо 1)"
     );
@@ -185,8 +179,9 @@ fn mining_station_body_is_static_and_only_the_palette_cycles_with_dt() {
             app.unit_animation(mine),
             max_app::render::FrameAnimation::default()
         );
+        let still_off = frame_diff::capture(&app);
         assert_eq!(
-            changed_pixels(&powered_off, &app.render_frame()),
+            frame_diff::changed_pixels(&app, &powered_off, &still_off),
             0,
             "выключенная шахта статична"
         );
@@ -226,14 +221,15 @@ fn factory_with_a_queue_holds_its_on_frame_and_blinks_only_via_the_palette() {
     ));
 
     // `dt = 0` — the C++ frame `image_base + 1` (working factory), the palette original.
-    let working_static = app.render_frame();
+    let working_static = frame_diff::capture(&app);
 
     // One original tick (1/30 s) in C++ does **not** change the body frame: the minimum
     // palette period is 100 ms (10 fps), so the pixels are the same. Before
     // the fix the port advanced factory frames per 1/30 s — that was "too fast".
     app.update_visual_units(1.0 / 30.0 + 0.0005);
+    let after_tick = frame_diff::capture(&app);
     assert_eq!(
-        changed_pixels(&working_static, &app.render_frame()),
+        frame_diff::changed_pixels(&app, &working_static, &after_tick),
         0,
         "за 1/30 с корпус и палитра завода не меняются"
     );
@@ -244,9 +240,9 @@ fn factory_with_a_queue_holds_its_on_frame_and_blinks_only_via_the_palette() {
         app.color_cycles().step_counts()[1] >= 1,
         "цикл 13–16 (6 fps) шагнул"
     );
-    let blink = app.render_frame();
+    let blink = frame_diff::capture(&app);
     assert!(
-        changed_pixels(&working_static, &blink) > 0,
+        frame_diff::changed_pixels(&app, &working_static, &blink) > 0,
         "включённый завод мигает палитровыми циклами"
     );
 
@@ -294,9 +290,9 @@ fn factory_with_a_queue_holds_its_on_frame_and_blinks_only_via_the_palette() {
         app.state_ref().unit(factory).expect("factory")
     ));
     app.update_visual_units(0.0);
-    let ready = app.render_frame();
+    let ready = frame_diff::capture(&app);
     assert_ne!(
-        changed_pixels(&ready, &working_static),
+        frame_diff::changed_pixels(&app, &ready, &working_static),
         0,
         "готовый завод рисует кадр `image_base`, а не работающий `+1`"
     );
@@ -326,15 +322,15 @@ fn radar_sentry_animation_advances_with_real_dt() {
         unit.state = UnitOrderState::ExecutingOrder;
     }
 
-    let static_frame = app.render_frame();
+    let static_frame = frame_diff::capture(&app);
     assert_eq!(app.unit_animation(radar).sentry_step, 0);
 
     // One C++ tick (~1/30 s) = the next block frame.
     app.update_visual_units(1.0 / 30.0 + 0.001);
     assert_eq!(app.unit_animation(radar).sentry_step, 1);
-    let next = app.render_frame();
+    let next = frame_diff::capture(&app);
     assert!(
-        changed_pixels(&static_frame, &next) > 0,
+        frame_diff::changed_pixels(&app, &static_frame, &next) > 0,
         "ANIMATED-здание обязано менять кадр"
     );
 
@@ -345,8 +341,9 @@ fn radar_sentry_animation_advances_with_real_dt() {
     assert_eq!(app.unit_animation(radar).sentry_step, 16);
     app.update_visual_units(0.0);
     assert_eq!(app.unit_animation(radar).sentry_step, 0);
+    let static_again = frame_diff::capture(&app);
     assert_eq!(
-        changed_pixels(&static_frame, &app.render_frame()),
+        frame_diff::changed_pixels(&app, &static_frame, &static_again),
         0,
         "dt = 0 возвращает кадр C++"
     );

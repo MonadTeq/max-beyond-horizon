@@ -4449,6 +4449,26 @@ impl<D: Dispatcher> App<D> {
         self.cycle_palette.as_ref()
     }
 
+    /// The palette the terrain is drawn with: the `.WRL` palette with the cycle
+    /// ranges rotated once the clock has stepped, else `None` (the static atlas
+    /// palette — the golden path).
+    ///
+    /// The original blits 8-bit tiles and rotates system-palette slots 96–127;
+    /// the RGBA port has to apply that snapshot explicitly. Water is exactly
+    /// those slots, so without this the water surface stands still.
+    pub fn terrain_palette(&self) -> Option<max_render::terrain::PaletteRgba> {
+        if self.color_cycles.is_static() {
+            return None;
+        }
+
+        self.assets().map(|assets| {
+            max_render::palette::rotate_palette_rgba(
+                assets.terrain.palette(),
+                &self.color_cycles,
+            )
+        })
+    }
+
     /// Palette cycle clock (for tests/diagnostics).
     pub fn color_cycles(&self) -> &max_render::palette::ColorCycles {
         &self.color_cycles

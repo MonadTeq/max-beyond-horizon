@@ -16,6 +16,8 @@
 //!
 //! The test requires the game data (`max-original/`); a missing data set fails the test.
 
+#[path = "support/frame_diff.rs"]
+mod frame_diff;
 #[path = "support/original_data.rs"]
 mod original_data;
 
@@ -28,7 +30,6 @@ use max_core::geo::Point;
 use max_core::team::{TeamId, TeamKind};
 use max_core::unit::UnitId;
 use max_core::TeamClan;
-use max_render::buffer::RgbaBuffer;
 
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -61,14 +62,6 @@ fn app_with_assets() -> Option<App> {
     Some(app)
 }
 
-fn changed_pixels(left: &RgbaBuffer, right: &RgbaBuffer) -> usize {
-    left.pixels()
-        .chunks_exact(4)
-        .zip(right.pixels().chunks_exact(4))
-        .filter(|(a, b)| a != b)
-        .count()
-}
-
 /// Two frames with `dt > 0` differ in the builder sprite frame; `dt = 0` gives
 /// the working pose `+16` — a deterministic frame.
 #[cfg_attr(
@@ -95,15 +88,15 @@ fn builder_sprite_cycles_through_work_frames_with_real_dt() {
     }
 
     // `dt = 0` (QA/headless): working pose +16, cycle step 0.
-    let start = app.render_frame();
+    let start = frame_diff::capture(&app);
     assert_eq!(app.build_animation_step(builder), 0);
 
     // 0.15 s > BUILDER_ANIM_FRAME_SECONDS (0.1) — the next cycle frame.
     app.update_visual_units(0.15);
     assert_eq!(app.build_animation_step(builder), 1, "цикл сдвинулся на +8");
-    let second = app.render_frame();
+    let second = frame_diff::capture(&app);
     assert!(
-        changed_pixels(&start, &second) > 0,
+        frame_diff::changed_pixels(&app, &start, &second) > 0,
         "второй кадр обязан отличаться позой строителя"
     );
 
@@ -113,18 +106,18 @@ fn builder_sprite_cycles_through_work_frames_with_real_dt() {
         2,
         "третий кадр цикла (+8)"
     );
-    let third = app.render_frame();
+    let third = frame_diff::capture(&app);
     assert!(
-        changed_pixels(&second, &third) > 0,
+        frame_diff::changed_pixels(&app, &second, &third) > 0,
         "третий кадр обязан отличаться от второго"
     );
 
     // dt = 0 again: the construction start pose, identical to the first frame.
     app.update_visual_units(0.0);
     assert_eq!(app.build_animation_step(builder), 0);
-    let reset = app.render_frame();
+    let reset = frame_diff::capture(&app);
     assert_eq!(
-        changed_pixels(&start, &reset),
+        frame_diff::changed_pixels(&app, &start, &reset),
         0,
         "dt = 0 — детерминированная рабочая поза +{BUILDER_WORK_FRAME_OFFSET}"
     );
@@ -145,7 +138,7 @@ fn scaling_unit_grows_to_full_size_over_real_time() {
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     app.viewport_mut().center_on_grid(40, 40);
-    let background = app.render_frame();
+    let background = frame_diff::capture(&app);
 
     let slab = app
         .universe_mut()
@@ -160,15 +153,15 @@ fn scaling_unit_grows_to_full_size_over_real_time() {
     }
 
     // dt = 0: full size regardless of `scaler_adjust` (QA determinism).
-    let full = app.render_frame();
-    let full_pixels = changed_pixels(&background, &full);
+    let full = frame_diff::capture(&app);
+    let full_pixels = frame_diff::changed_pixels(&app, &background, &full);
     assert!(full_pixels > 0, "плита не нарисована");
     assert_eq!(app.unit_growth_scale(slab), 1.0);
 
     // dt > 0: start from 2^-4 = 1/16 — the slab is noticeably smaller than full.
     app.update_visual_units(1.0 / 60.0);
-    let growing = app.render_frame();
-    let growing_pixels = changed_pixels(&background, &growing);
+    let growing = frame_diff::capture(&app);
+    let growing_pixels = frame_diff::changed_pixels(&app, &background, &growing);
     assert!(
         growing_pixels < full_pixels / 2,
         "первый кадр роста обязан быть меньше полного: {growing_pixels} против {full_pixels}"
@@ -178,10 +171,10 @@ fn scaling_unit_grows_to_full_size_over_real_time() {
     for _ in 0..15 {
         app.update_visual_units(0.1);
     }
-    let grown = app.render_frame();
+    let grown = frame_diff::capture(&app);
     assert_eq!(app.unit_growth_scale(slab), 1.0);
     assert_eq!(
-        changed_pixels(&full, &grown),
+        frame_diff::changed_pixels(&app, &full, &grown),
         0,
         "после GROWTH_ANIM_SECONDS плита совпадает с полным размером"
     );
@@ -207,11 +200,12 @@ fn unit_without_scaler_is_never_scaled() {
     app.viewport_mut().center_on_grid(40, 40);
 
     assert_eq!(app.unit_growth_scale(unit), 1.0);
-    let frame = app.render_frame();
+    let frame = frame_diff::capture(&app);
     app.update_visual_units(0.2);
     assert_eq!(app.unit_growth_scale(unit), 1.0);
     assert_eq!(app.unit_render_zoom(unit, 64), 64);
-    assert_eq!(changed_pixels(&frame, &app.render_frame()), 0);
+    let later = frame_diff::capture(&app);
+    assert_eq!(frame_diff::changed_pixels(&app, &frame, &later), 0);
 }
 
 /// The "growth" takes [`max_app::GROWTH_ANIM_STEPS`] C++ order ticks.
@@ -244,7 +238,7 @@ fn growth_lasts_four_order_ticks() {
     let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
 
     app.viewport_mut().center_on_grid(40, 40);
-    let background = app.render_frame();
+    let background = frame_diff::capture(&app);
     let slab = app
         .universe_mut()
         .spawn_unit(UnitType::LargeSlab, TeamId::RED, Point::new(40, 40), 0)
@@ -256,9 +250,9 @@ fn growth_lasts_four_order_ticks() {
         unit.state = UnitOrderState::Expand;
     }
 
-    let full = app.render_frame();
+    let full = frame_diff::capture(&app);
     assert!(
-        changed_pixels(&background, &full) > 0,
+        frame_diff::changed_pixels(&app, &background, &full) > 0,
         "плита не нарисована"
     );
     assert_eq!(app.unit_growth_scale(slab), 1.0, "dt = 0 — полный размер");
@@ -280,8 +274,9 @@ fn growth_lasts_four_order_ticks() {
         1.0,
         "через 4 тика обработки приказов плита полного размера"
     );
+    let grown = frame_diff::capture(&app);
     assert_eq!(
-        changed_pixels(&full, &app.render_frame()),
+        frame_diff::changed_pixels(&app, &full, &grown),
         0,
         "кадр полного размера совпадает с эталонным"
     );

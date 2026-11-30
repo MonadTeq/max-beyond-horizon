@@ -311,6 +311,102 @@ fn the_terrain_world_is_read_back_from_the_tag() {
 }
 
 #[test]
+fn the_tile_id_is_read_back_from_the_terrain_tag() {
+    assert_eq!(tile_id_of_terrain_tag("terrain_tile_GREEN_1_000_x2"), Some(0));
+    assert_eq!(
+        tile_id_of_terrain_tag("terrain_tile_DESERT_6_123_x4"),
+        Some(123)
+    );
+    assert_eq!(
+        tile_id_of_terrain_tag("terrain_tile_SNOW_1_410_x2"),
+        Some(410)
+    );
+    assert_eq!(tile_id_of_terrain_tag("unit_sprite_TANK_000_x2"), None);
+}
+
+#[test]
+fn an_animated_terrain_tile_counts_its_index_map_bytes() {
+    let palette = MapPalette::from_rgb([[10, 20, 30]; 256]);
+    let mask = palette.color_mask();
+    let palettes = Palettes {
+        by_world: BTreeMap::from([(
+            "SNOW_1".to_string(),
+            WorldPalette {
+                mask,
+                animated: vec![false, true],
+            },
+        )]),
+    };
+    let pixels: Vec<u8> = (0..8 * 8).flat_map(|_| [10_u8, 20, 30, 255]).collect();
+    let fixture = Fixture::new(
+        "terrain-animated",
+        "terrain_tile_SNOW_1_001_x2",
+        &pixels,
+        &pixels,
+    );
+    let mut sink = CheckSink::with_palettes(
+        &fixture.bank,
+        &fixture.cache,
+        Some(&palettes),
+        fixture.scale,
+        false,
+    );
+
+    sink.check(&fixture.asset(pixels)).unwrap();
+
+    assert!(sink.failures.is_empty(), "{:?}", sink.failures);
+    let entry = sink.classes[&AssetClass::TerrainTile];
+    assert_eq!(
+        entry.decoded_bytes,
+        8 * 8 * 4 + 8 * 8,
+        "RGBA pixels plus one index-map byte per HD texel of a cycle tile"
+    );
+    assert_eq!(
+        sink.tiles_per_world["SNOW_1"],
+        (1, 8 * 8 * 5),
+        "the map accounting carries the index map too"
+    );
+}
+
+#[test]
+fn a_static_terrain_tile_counts_only_its_rgba_bytes() {
+    let palette = MapPalette::from_rgb([[10, 20, 30]; 256]);
+    let mask = palette.color_mask();
+    let palettes = Palettes {
+        by_world: BTreeMap::from([(
+            "SNOW_1".to_string(),
+            WorldPalette {
+                mask,
+                animated: vec![false, true],
+            },
+        )]),
+    };
+    let pixels: Vec<u8> = (0..8 * 8).flat_map(|_| [10_u8, 20, 30, 255]).collect();
+    let fixture = Fixture::new(
+        "terrain-static",
+        "terrain_tile_SNOW_1_000_x2",
+        &pixels,
+        &pixels,
+    );
+    let mut sink = CheckSink::with_palettes(
+        &fixture.bank,
+        &fixture.cache,
+        Some(&palettes),
+        fixture.scale,
+        false,
+    );
+
+    sink.check(&fixture.asset(pixels)).unwrap();
+
+    assert!(sink.failures.is_empty(), "{:?}", sink.failures);
+    assert_eq!(
+        sink.classes[&AssetClass::TerrainTile].decoded_bytes,
+        8 * 8 * 4,
+        "a tile with no palette-cycle indices keeps no index map"
+    );
+}
+
+#[test]
 fn the_channel_contract_matches_the_class() {
     assert_eq!(Channel::of(AssetClass::UnitSprite), Channel::IndexMap);
     assert_eq!(Channel::of(AssetClass::UnitShadow), Channel::Payload);

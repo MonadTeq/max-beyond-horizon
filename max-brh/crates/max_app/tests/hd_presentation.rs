@@ -974,3 +974,119 @@ fn hd_panel_buttons_are_substituted_from_the_ui_bank() {
         "an HD button must differ from the pure ×S upscale of the 1:1 frame"
     );
 }
+
+/// The colour cycles reach the **terrain**: the original rotates system-palette
+/// slots 96–127 (water) and the RGBA port must rotate the `.WRL` palette table
+/// the same way. Before the first step the static table is used, so the golden
+/// frame is unchanged.
+#[test]
+fn the_water_palette_animates_on_the_game_clock() {
+    let Some(mut app) = started_app() else {
+        return;
+    };
+
+    let base = app
+        .assets()
+        .expect("assets")
+        .terrain
+        .palette()
+        .clone();
+
+    assert!(
+        app.terrain_palette().is_none(),
+        "dt = 0 keeps the static .WRL palette (golden path)"
+    );
+
+    for _ in 0..240 {
+        app.local_update(max_app::SIMULATION_DT);
+
+        if app.terrain_palette().is_some() {
+            break;
+        }
+    }
+
+    let animated = app
+        .terrain_palette()
+        .expect("the cycle clock has stepped");
+
+    assert!(
+        (96..=127).any(|index| animated[index] != base[index]),
+        "the water slots must rotate"
+    );
+    assert!(
+        (64..=95).all(|index| animated[index] == base[index]),
+        "the land slots of 64..=95 are outside the cycle ranges"
+    );
+}
+
+/// HD water: the xBRZ tile keeps an index map, so the palette snapshot still
+/// animates it. Without the map the pre-baked RGBA pixels would be static.
+#[test]
+fn the_hd_water_tiles_keep_their_palette_indices() {
+    let Some(mut app) = started_app() else {
+        return;
+    };
+    let remaster = repo_path("max-brh/target/remaster");
+
+    if !remaster.join("remaster-manifest.json").is_file() {
+        eprintln!("hd_presentation: target/remaster отсутствует — тест пропущен");
+
+        return;
+    }
+
+    for _ in 0..240 {
+        app.local_update(max_app::SIMULATION_DT);
+
+        if app.terrain_palette().is_some() {
+            break;
+        }
+    }
+
+    let palette = app.terrain_palette().expect("the cycle clock has stepped");
+    let assets = app.assets().expect("assets");
+    let cache = max_assets::remaster::RemasterCache::open(&remaster);
+    let hd = HdTerrainAtlas::load(
+        &cache,
+        &assets.world_name,
+        assets.terrain.clone(),
+        RenderScale::Hd2,
+    );
+
+    assert!(
+        hd.index_bytes() > 0,
+        "the water/cycle tiles carry an HD index map"
+    );
+
+    let (width, height) = assets.terrain.size();
+    let mut cell = None;
+
+    'search: for grid_y in 0..height {
+        for grid_x in 0..width {
+            let Some(tile_id) = assets.terrain.tile_id_at(grid_x, grid_y) else {
+                continue;
+            };
+
+            if hd.hd_tile(tile_id).is_some_and(|tile| tile.is_animated()) {
+                cell = Some((grid_x, grid_y));
+
+                break 'search;
+            }
+        }
+    }
+
+    let (grid_x, grid_y) = cell.expect("a visible palette-cycle tile");
+    let rect = max_render::PixelRect::new(0, 0, 64, 64);
+    let mut still = RgbaBuffer::new(64, 64);
+    let mut moved = RgbaBuffer::new(64, 64);
+
+    assert!(hd.render_tile_into(&mut still, (grid_x, grid_y), rect) > 0);
+    assert!(
+        hd.render_tile_into_with_palette(&mut moved, (grid_x, grid_y), rect, &palette) > 0
+    );
+
+    assert_ne!(
+        still.pixels(),
+        moved.pixels(),
+        "the HD water tile follows the palette-cycle snapshot"
+    );
+}

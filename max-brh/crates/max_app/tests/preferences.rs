@@ -5,6 +5,8 @@
 //! `settings.cpp`, `saveload.cpp:920-934`. Tests that need game data are
 //! require `max-original/MAX.RES` and fail without it.
 
+#[path = "support/frame_diff.rs"]
+mod frame_diff;
 #[path = "support/original_data.rs"]
 mod original_data;
 
@@ -89,7 +91,11 @@ fn setup_vs_one_ai() -> LocalSetup {
     }
 }
 
-fn changed_pixels(left: &max_render::buffer::RgbaBuffer, right: &max_render::buffer::RgbaBuffer) -> usize {
+/// Differing pixels of two raw buffers (the dialog-only tests draw without terrain).
+fn changed_pixels(
+    left: &max_render::buffer::RgbaBuffer,
+    right: &max_render::buffer::RgbaBuffer,
+) -> usize {
     left.pixels()
         .chunks_exact(4)
         .zip(right.pixels().chunks_exact(4))
@@ -193,11 +199,12 @@ fn effects_off_freezes_building_animation_frames() {
         unit.state = UnitOrderState::ExecutingOrder;
     }
 
-    let static_frame = app.render_frame();
+    let static_frame = frame_diff::capture(&app);
     app.update_visual_units(1.0 / 30.0 + 0.001);
     assert_eq!(app.unit_animation(radar).sentry_step, 1);
+    let animated_frame = frame_diff::capture(&app);
     assert!(
-        changed_pixels(&static_frame, &app.render_frame()) > 0,
+        frame_diff::changed_pixels(&app, &static_frame, &animated_frame) > 0,
         "effects = on: ANIMATED-здание листает кадр"
     );
 
@@ -207,7 +214,7 @@ fn effects_off_freezes_building_animation_frames() {
         ..app.preferences().clone()
     });
     app.update_visual_units(0.0);
-    let off_frame = app.render_frame();
+    let off_frame = frame_diff::capture(&app);
 
     for _ in 0..5 {
         app.update_visual_units(1.0 / 30.0 + 0.001);
@@ -216,12 +223,28 @@ fn effects_off_freezes_building_animation_frames() {
             0,
             "effects = off: кадры не листаются"
         );
+        let still = frame_diff::capture(&app);
         assert_eq!(
-            changed_pixels(&off_frame, &app.render_frame()),
+            frame_diff::changed_pixels(&app, &off_frame, &still),
             0,
             "effects = off: кадр статичен"
         );
     }
+
+    // The oracle gates only `UnitInfo::Animate` with `effects`; the world palette
+    // cycles are `World::UpdateColorAnimations` (`game_manager.cpp:5161`) and keep
+    // running, so the water still moves with the effects switched off.
+    assert!(
+        app.color_cycles()
+            .step_counts()
+            .iter()
+            .any(|&steps| steps > 0),
+        "effects = off не останавливает палитровые циклы"
+    );
+    assert!(
+        app.terrain_palette().is_some(),
+        "вода (слоты 96–127) анимируется и при effects = off"
+    );
 
     // Enable them back — the animation continues.
     app.set_preferences(Preferences {
@@ -230,7 +253,8 @@ fn effects_off_freezes_building_animation_frames() {
     });
     app.update_visual_units(1.0 / 30.0 + 0.001);
     assert_eq!(app.unit_animation(radar).sentry_step, 1);
-    assert!(changed_pixels(&off_frame, &app.render_frame()) > 0);
+    let resumed = frame_diff::capture(&app);
+    assert!(frame_diff::changed_pixels(&app, &off_frame, &resumed) > 0);
 
     let _ = std::fs::remove_dir_all(&dir);
 }

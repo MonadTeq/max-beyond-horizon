@@ -1862,12 +1862,24 @@ impl<D: Dispatcher> App<D> {
             .terrain()
             .is_some_and(|terrain| terrain.hd_tile_count() > 0);
 
+        let terrain_palette = self.terrain_palette();
+
         if has_hd_terrain {
             if let Some(terrain) = hd.terrain() {
-                stats.map_tiles = terrain.render_into(frame, viewport);
+                stats.map_tiles = match terrain_palette.as_ref() {
+                    Some(palette) => terrain.render_into_with_palette(frame, viewport, palette),
+                    None => terrain.render_into(frame, viewport),
+                };
             }
         } else if let Some(assets) = self.assets().filter(|assets| !assets.terrain.is_empty()) {
-            stats.map_tiles = assets.terrain.render_into(frame, viewport);
+            stats.map_tiles = match terrain_palette.as_ref() {
+                Some(palette) => {
+                    assets
+                        .terrain
+                        .render_into_with_palette(frame, viewport, palette)
+                }
+                None => assets.terrain.render_into(frame, viewport),
+            };
         } else {
             stats.map_tiles = render_map_into(frame, &self.state_ref().map(), viewport, &style);
         }
@@ -2026,7 +2038,14 @@ impl<D: Dispatcher> App<D> {
         // `.WRL` (as in the original), otherwise the procedural `TileStyle` placeholder.
         match self.assets() {
             Some(assets) if !assets.terrain.is_empty() => {
-                stats.map_tiles = assets.terrain.render_into(&mut frame, self.viewport());
+                stats.map_tiles = match self.terrain_palette() {
+                    Some(palette) => {
+                        assets
+                            .terrain
+                            .render_into_with_palette(&mut frame, self.viewport(), &palette)
+                    }
+                    None => assets.terrain.render_into(&mut frame, self.viewport()),
+                };
             }
             _ => {
                 stats.map_tiles =
@@ -2133,7 +2152,14 @@ impl<D: Dispatcher> App<D> {
 
         match self.assets() {
             Some(assets) if !assets.terrain.is_empty() => {
-                stats.map_tiles = assets.terrain.render_into(&mut map, &viewport);
+                stats.map_tiles = match self.terrain_palette() {
+                    Some(palette) => {
+                        assets
+                            .terrain
+                            .render_into_with_palette(&mut map, &viewport, &palette)
+                    }
+                    None => assets.terrain.render_into(&mut map, &viewport),
+                };
             }
             _ => {
                 stats.map_tiles =

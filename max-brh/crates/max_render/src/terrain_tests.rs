@@ -145,3 +145,68 @@ fn empty_atlas_draws_nothing() {
     assert!(atlas.is_empty());
     assert_eq!(atlas.render_into(&mut frame, &viewport), 0);
 }
+
+#[test]
+fn an_explicit_palette_animates_a_cycle_slot() {
+    use crate::palette::COLOR_CYCLES;
+
+    let cycle = COLOR_CYCLES[6]; // first water range, 96..=102
+    assert_eq!((cycle.start_index, cycle.end_index), (96, 102));
+
+    let mut palette = [[0u8, 0, 0, 255]; PALETTE_COLORS];
+    palette[usize::from(cycle.start_index)] = [200, 10, 10, 255];
+
+    let mut tiles = vec![0u8; TILE_PIXELS];
+    tiles[0] = cycle.start_index;
+
+    let atlas = atlas_with_one_tile(tiles, palette);
+    let mut animated = palette;
+    animated[usize::from(cycle.start_index)] = [10, 200, 10, 255];
+
+    let mut base = RgbaBuffer::new(1, 1);
+    let mut moved = RgbaBuffer::new(1, 1);
+
+    assert_eq!(
+        atlas.render_tile_into_with_palette(
+            &mut base,
+            (0, 0),
+            crate::buffer::PixelRect::new(0, 0, 1, 1),
+            &palette,
+        ),
+        1
+    );
+    assert_eq!(
+        atlas.render_tile_into_with_palette(
+            &mut moved,
+            (0, 0),
+            crate::buffer::PixelRect::new(0, 0, 1, 1),
+            &animated,
+        ),
+        1
+    );
+
+    assert_eq!(base.get(0, 0), Some(Rgba::rgb(200, 10, 10)));
+    assert_eq!(
+        moved.get(0, 0),
+        Some(Rgba::rgb(10, 200, 10)),
+        "the terrain follows the animated palette snapshot"
+    );
+}
+
+#[test]
+fn the_static_path_uses_the_wrl_palette() {
+    let mut palette = [[0u8, 0, 0, 255]; PALETTE_COLORS];
+    palette[96] = [200, 10, 10, 255];
+
+    let mut tiles = vec![0u8; TILE_PIXELS];
+    tiles[0] = 96;
+
+    let atlas = atlas_with_one_tile(tiles, palette);
+    let mut frame = RgbaBuffer::new(1, 1);
+
+    assert_eq!(
+        atlas.render_tile_into(&mut frame, (0, 0), crate::buffer::PixelRect::new(0, 0, 1, 1)),
+        1
+    );
+    assert_eq!(frame.get(0, 0), Some(Rgba::rgb(200, 10, 10)));
+}

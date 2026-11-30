@@ -24,19 +24,25 @@
 use max_assets::remaster::{terrain_tile_tag, RemasterCache, RemasterTexture};
 
 use crate::buffer::{PixelRect, Rgba, RgbaBuffer};
+use crate::palette::is_cycled_index;
 use crate::render_scale::RenderScale;
-use crate::terrain::{cpp_tile_sample_offsets_for, TerrainAtlas};
+use crate::terrain::{cpp_tile_sample_offsets_for, PaletteRgba, TerrainAtlas};
 use crate::viewport::Viewport;
 
 /// A decoded HD tile: square RGBA8 pixels.
 ///
 /// The pre-baked terrain texture has no per-team variants, so a plain RGBA8
-/// buffer is enough (no `ColorLut`/`BrightnessLut`/cycles at draw time).
+/// buffer is enough for the static picture. Tiles that use palette-cycle
+/// indices (water: 96–127) additionally keep an **index map** aligned to the HD
+/// texels: the original animates those surfaces by rotating the system palette,
+/// and recolor needs to know which palette entry an upscaled texel came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HdTile {
     width: u32,
     height: u32,
     rgba: Vec<u8>,
+    /// One palette index per HD texel, `None` for a static tile.
+    indices: Option<Vec<u8>>,
 }
 
 impl HdTile {
@@ -55,12 +61,89 @@ impl HdTile {
             width,
             height,
             rgba,
+            indices: None,
         })
     }
 
     /// Builds a tile from an R1 decoded texture; `None` for a non-square texture.
     pub fn from_texture(texture: &RemasterTexture) -> Option<Self> {
         Self::from_rgba(texture.width(), texture.height(), texture.pixels().to_vec())
+    }
+
+    /// Builds a tile and, when the source tile uses palette-cycle slots, an
+    /// index map for animated recoloring.
+    ///
+    /// `source_indices` are the 64×64 `.WRL` indices of the tile; `palette` is
+    /// the map palette. Every HD texel is a colour of that palette (the bank
+    /// quantizes the xBRZ result back to it), so it can be mapped to the nearest
+    /// index **of this tile's own index set** — the same restriction the sprite
+    /// quantizer uses, which keeps unrelated palette ranges out of the tile.
+    pub fn from_texture_with_source(
+        texture: &RemasterTexture,
+        source_indices: Option<&[u8]>,
+        palette: &PaletteRgba,
+    ) -> Option<Self> {
+        let mut tile = Self::from_texture(texture)?;
+        let Some(source_indices) = source_indices else {
+            return Some(tile);
+        };
+
+        if !source_indices.iter().any(|index| is_cycled_index(*index)) {
+            return Some(tile);
+        }
+
+        let mut used = [false; 256];
+
+        for index in source_indices {
+            used[usize::from(*index)] = true;
+        }
+
+        let colors: Vec<(u8, [u8; 3])> = used
+            .iter()
+            .enumerate()
+            .filter(|(_, present)| **present)
+            .map(|(index, _)| {
+                let entry = palette[index];
+
+                (index as u8, [entry[0], entry[1], entry[2]])
+            })
+            .collect();
+        let mut cache: std::collections::HashMap<u32, u8> = std::collections::HashMap::new();
+        let mut indices = Vec::with_capacity((tile.width * tile.height) as usize);
+
+        for texel in tile.rgba.chunks_exact(4) {
+            if texel[3] == 0 {
+                indices.push(0);
+
+                continue;
+            }
+
+            let key = (u32::from(texel[0]) << 16) | (u32::from(texel[1]) << 8) | u32::from(texel[2]);
+            let index = *cache.entry(key).or_insert_with(|| {
+                let mut best = colors[0].0;
+                let mut best_distance = i32::MAX;
+
+                for (candidate, color) in &colors {
+                    let dr = i32::from(texel[0]) - i32::from(color[0]);
+                    let dg = i32::from(texel[1]) - i32::from(color[1]);
+                    let db = i32::from(texel[2]) - i32::from(color[2]);
+                    let distance = dr * dr + dg * dg + db * db;
+
+                    if distance < best_distance {
+                        best_distance = distance;
+                        best = *candidate;
+                    }
+                }
+
+                best
+            });
+
+            indices.push(index);
+        }
+
+        tile.indices = Some(indices);
+
+        Some(tile)
     }
 
     /// Side of the tile in texels (the tile is square).
@@ -81,6 +164,32 @@ impl HdTile {
     /// RGBA8 texels, row-major.
     pub fn pixels(&self) -> &[u8] {
         &self.rgba
+    }
+
+    /// `true` when the tile uses palette-cycle slots and keeps an index map.
+    pub fn is_animated(&self) -> bool {
+        self.indices.is_some()
+    }
+
+    /// Palette index of an HD texel (`None` for a static tile / outside).
+    pub fn index_at(&self, x: u32, y: u32) -> Option<u8> {
+        if x >= self.width || y >= self.height {
+            return None;
+        }
+
+        self.indices
+            .as_ref()
+            .map(|indices| indices[y as usize * self.width as usize + x as usize])
+    }
+
+    /// Palette index at a flat texel offset.
+    fn index_at_offset(&self, offset: usize) -> Option<u8> {
+        self.indices.as_ref().map(|indices| indices[offset])
+    }
+
+    /// Resident bytes of the index map (`width × height` bytes; 0 for static).
+    pub fn index_bytes(&self) -> usize {
+        self.indices.as_ref().map_or(0, Vec::len)
     }
 
     /// Texel color; `None` outside the tile.
@@ -159,7 +268,13 @@ impl HdTerrainAtlas {
 
         for tile_id in 0..source.tile_count() {
             let tag = terrain_tile_tag(world, tile_id, scale.scale());
-            let tile = cache.resolve(&tag).as_ref().and_then(HdTile::from_texture);
+            let tile = cache.resolve(&tag).as_ref().and_then(|texture| {
+                HdTile::from_texture_with_source(
+                    texture,
+                    source.tile_indices(tile_id),
+                    source.palette(),
+                )
+            });
 
             tiles.push(tile);
         }
@@ -192,6 +307,18 @@ impl HdTerrainAtlas {
         self.tiles.iter().filter(|tile| tile.is_some()).count()
     }
 
+    /// Resident bytes of the animated index maps of every HD tile.
+    ///
+    /// Static tiles contribute 0; the water/cycle tiles keep one index byte per
+    /// HD texel in addition to the RGBA pixels (`HdStats::tiles_bytes`).
+    pub fn index_bytes(&self) -> usize {
+        self.tiles
+            .iter()
+            .flatten()
+            .map(HdTile::index_bytes)
+            .sum()
+    }
+
     /// `true` when there is nothing to draw at all.
     pub fn is_empty(&self) -> bool {
         self.source.is_empty() && self.hd_tile_count() == 0
@@ -212,6 +339,29 @@ impl HdTerrainAtlas {
     /// Mirrors [`TerrainAtlas::render_into`]: the HD source is used per tile
     /// where available, otherwise the original tile.
     pub fn render_into(&self, dst: &mut RgbaBuffer, viewport: &Viewport) -> u32 {
+        self.render_into_opt(dst, viewport, None)
+    }
+
+    /// Draws the visible map cells with the **animated** palette snapshot.
+    ///
+    /// Tiles that use palette-cycle slots (water 96–127) are recolored from
+    /// their HD index map through `palette`; every other tile keeps the
+    /// pre-baked HD pixels. `None` in [`Self::render_into`] is the static picture.
+    pub fn render_into_with_palette(
+        &self,
+        dst: &mut RgbaBuffer,
+        viewport: &Viewport,
+        palette: &PaletteRgba,
+    ) -> u32 {
+        self.render_into_opt(dst, viewport, Some(palette))
+    }
+
+    fn render_into_opt(
+        &self,
+        dst: &mut RgbaBuffer,
+        viewport: &Viewport,
+        palette: Option<&PaletteRgba>,
+    ) -> u32 {
         let Some(range) = viewport.visible_tiles() else {
             return 0;
         };
@@ -221,7 +371,7 @@ impl HdTerrainAtlas {
         for (grid_x, grid_y) in range.cells() {
             let rect = viewport.tile_rect(grid_x, grid_y);
 
-            if self.render_tile_into(dst, (grid_x, grid_y), rect) > 0 {
+            if self.render_tile_into_opt(dst, (grid_x, grid_y), rect, palette) > 0 {
                 painted += 1;
             }
         }
@@ -236,6 +386,27 @@ impl HdTerrainAtlas {
     /// an equal source block (`local · source / rect`). Only `source` is the HD
     /// tile size instead of 64.
     pub fn render_tile_into(&self, dst: &mut RgbaBuffer, grid: (i16, i16), rect: PixelRect) -> u32 {
+        self.render_tile_into_opt(dst, grid, rect, None)
+    }
+
+    /// [`Self::render_tile_into`] with an animated palette snapshot.
+    pub fn render_tile_into_with_palette(
+        &self,
+        dst: &mut RgbaBuffer,
+        grid: (i16, i16),
+        rect: PixelRect,
+        palette: &PaletteRgba,
+    ) -> u32 {
+        self.render_tile_into_opt(dst, grid, rect, Some(palette))
+    }
+
+    fn render_tile_into_opt(
+        &self,
+        dst: &mut RgbaBuffer,
+        grid: (i16, i16),
+        rect: PixelRect,
+        palette: Option<&PaletteRgba>,
+    ) -> u32 {
         if rect.is_empty() {
             return 0;
         }
@@ -249,8 +420,14 @@ impl HdTerrainAtlas {
         }
 
         match self.hd_tile(tile_id) {
-            Some(tile) => render_hd_tile_into(dst, tile, rect),
-            None => self.source.render_tile_into(dst, grid, rect),
+            Some(tile) => render_hd_tile_into(dst, tile, rect, palette),
+            None => match palette {
+                Some(palette) => {
+                    self.source
+                        .render_tile_into_with_palette(dst, grid, rect, palette)
+                }
+                None => self.source.render_tile_into(dst, grid, rect),
+            },
         }
     }
 
@@ -267,6 +444,27 @@ impl HdTerrainAtlas {
         grid: (i16, i16),
         rect: PixelRect,
     ) -> u32 {
+        self.render_tile_cpp_into_opt(dst, grid, rect, None)
+    }
+
+    /// [`Self::render_tile_cpp_into`] with an animated palette snapshot.
+    pub fn render_tile_cpp_into_with_palette(
+        &self,
+        dst: &mut RgbaBuffer,
+        grid: (i16, i16),
+        rect: PixelRect,
+        palette: &PaletteRgba,
+    ) -> u32 {
+        self.render_tile_cpp_into_opt(dst, grid, rect, Some(palette))
+    }
+
+    fn render_tile_cpp_into_opt(
+        &self,
+        dst: &mut RgbaBuffer,
+        grid: (i16, i16),
+        rect: PixelRect,
+        palette: Option<&PaletteRgba>,
+    ) -> u32 {
         if rect.is_empty() {
             return 0;
         }
@@ -280,15 +478,26 @@ impl HdTerrainAtlas {
         }
 
         match self.hd_tile(tile_id) {
-            Some(tile) => render_hd_tile_cpp_into(dst, tile, rect),
-            None => self.source.render_tile_cpp_into(dst, grid, rect),
+            Some(tile) => render_hd_tile_cpp_into(dst, tile, rect, palette),
+            None => match palette {
+                Some(palette) => {
+                    self.source
+                        .render_tile_cpp_into_with_palette(dst, grid, rect, palette)
+                }
+                None => self.source.render_tile_cpp_into(dst, grid, rect),
+            },
         }
     }
 }
 
 /// Equal-block sampling of an HD tile (the HD counterpart of
 /// `TerrainAtlas::render_tile_into`).
-fn render_hd_tile_into(dst: &mut RgbaBuffer, tile: &HdTile, rect: PixelRect) -> u32 {
+fn render_hd_tile_into(
+    dst: &mut RgbaBuffer,
+    tile: &HdTile,
+    rect: PixelRect,
+    palette: Option<&PaletteRgba>,
+) -> u32 {
     let source_width = tile.width() as usize;
     let source_height = tile.height() as usize;
     let rows: Vec<usize> = (0..rect.height as usize)
@@ -302,13 +511,14 @@ fn render_hd_tile_into(dst: &mut RgbaBuffer, tile: &HdTile, rect: PixelRect) -> 
 
     for (local_y, row) in rows.iter().enumerate() {
         for (local_x, column) in columns.iter().enumerate() {
-            let offset = (*row + *column) * 4;
+            let offset = *row + *column;
+            let color = hd_tile_color(tile, offset, palette);
 
-            if let Some(pixel) = tile.pixels().get(offset..offset + 4) {
+            if let Some(color) = color {
                 if dst.set(
                     rect.ulx + local_x as i32,
                     rect.uly + local_y as i32,
-                    Rgba::from_rgba([pixel[0], pixel[1], pixel[2], pixel[3]]),
+                    color,
                 ) {
                     painted += 1;
                 }
@@ -321,7 +531,12 @@ fn render_hd_tile_into(dst: &mut RgbaBuffer, tile: &HdTile, rect: PixelRect) -> 
 
 /// `Gfx_DecodeMapTile` sampling of an HD tile (the HD counterpart of
 /// `TerrainAtlas::render_tile_cpp_into`).
-fn render_hd_tile_cpp_into(dst: &mut RgbaBuffer, tile: &HdTile, rect: PixelRect) -> u32 {
+fn render_hd_tile_cpp_into(
+    dst: &mut RgbaBuffer,
+    tile: &HdTile,
+    rect: PixelRect,
+    palette: Option<&PaletteRgba>,
+) -> u32 {
     let source_width = tile.width() as usize;
     let columns = cpp_tile_sample_offsets_for(source_width, rect.width);
     let rows: Vec<usize> = cpp_tile_sample_offsets_for(tile.height() as usize, rect.height)
@@ -332,13 +547,14 @@ fn render_hd_tile_cpp_into(dst: &mut RgbaBuffer, tile: &HdTile, rect: PixelRect)
 
     for (local_y, row) in rows.iter().enumerate() {
         for (local_x, column) in columns.iter().enumerate() {
-            let offset = (*row + *column) * 4;
+            let offset = *row + *column;
+            let color = hd_tile_color(tile, offset, palette);
 
-            if let Some(pixel) = tile.pixels().get(offset..offset + 4) {
+            if let Some(color) = color {
                 if dst.set(
                     rect.ulx + local_x as i32,
                     rect.uly + local_y as i32,
-                    Rgba::from_rgba([pixel[0], pixel[1], pixel[2], pixel[3]]),
+                    color,
                 ) {
                     painted += 1;
                 }
@@ -347,6 +563,23 @@ fn render_hd_tile_cpp_into(dst: &mut RgbaBuffer, tile: &HdTile, rect: PixelRect)
     }
 
     painted
+}
+
+/// Colour of one HD texel: the animated palette entry for a cycle tile, else the
+/// pre-baked RGBA pixel.
+fn hd_tile_color(tile: &HdTile, offset: usize, palette: Option<&PaletteRgba>) -> Option<Rgba> {
+    if let Some(palette) = palette {
+        if let Some(index) = tile.index_at_offset(offset) {
+            let entry = palette[usize::from(index)];
+
+            return Some(Rgba::rgb(entry[0], entry[1], entry[2]));
+        }
+    }
+
+    let at = offset * 4;
+    let pixel = tile.pixels().get(at..at + 4)?;
+
+    Some(Rgba::from_rgba([pixel[0], pixel[1], pixel[2], pixel[3]]))
 }
 
 #[cfg(test)]
