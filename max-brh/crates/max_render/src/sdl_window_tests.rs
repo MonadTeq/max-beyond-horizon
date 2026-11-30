@@ -80,6 +80,63 @@ fn alt_enter_is_the_fullscreen_shortcut_only_with_alt() {
     assert!(!is_toggle_fullscreen_shortcut(Keycode::Return, Mod::NOMOD));
 }
 
+/// `Alt+Enter` toggles in **both** directions: entering remembers the windowed
+/// point size, leaving restores exactly it. The toggle is derived from the key
+/// predicate above, so the shortcut and the state machine are covered together.
+#[test]
+fn alt_enter_fullscreen_toggles_both_ways_and_restores_the_windowed_size() {
+    for code in [Keycode::Return, Keycode::Return2, Keycode::KpEnter] {
+        let mut toggle = FullscreenToggle::new();
+
+        // Windowed → fullscreen: the current point size is remembered.
+        assert!(is_toggle_fullscreen_shortcut(code, Mod::LALTMOD));
+        assert!(toggle.enter((1280, 960)));
+        assert!(toggle.is_fullscreen());
+
+        // Fullscreen → windowed: the exact size comes back (not a desktop one).
+        assert_eq!(toggle.leave(), Some((1280, 960)));
+        assert!(!toggle.is_fullscreen());
+
+        // A second round from another resolution keeps working both ways.
+        assert!(toggle.enter((1920, 1080)));
+        assert!(toggle.is_fullscreen());
+        assert_eq!(toggle.leave(), Some((1920, 1080)));
+        assert!(!toggle.is_fullscreen());
+    }
+}
+
+/// A repeated enter (e.g. `Alt+Enter` auto-repeat filtered out, or the OS
+/// EnterFullscreen event) must not overwrite the remembered size, and a
+/// window-manager leave has nothing left to restore.
+#[test]
+fn repeated_fullscreen_entries_keep_the_first_windowed_size() {
+    let mut toggle = FullscreenToggle::new();
+
+    assert!(toggle.enter((640, 480)));
+    assert!(!toggle.enter((1920, 1080)), "already fullscreen");
+    assert_eq!(toggle.leave(), Some((640, 480)));
+
+    // The WM entered fullscreen on its own (no remembered size) and left again.
+    toggle.observe(true);
+    assert!(toggle.is_fullscreen());
+    assert_eq!(toggle.leave(), None);
+    assert!(!toggle.is_fullscreen());
+}
+
+/// A resolution change that rebuilds the window while fullscreen makes the new
+/// windowed size the one to restore; a windowed rebuild resets the state.
+#[test]
+fn a_rebuilt_window_keeps_the_fullscreen_state_and_its_new_size() {
+    let mut rebuilt = FullscreenToggle::for_window(true, (1280, 960));
+    assert!(rebuilt.is_fullscreen());
+    assert_eq!(rebuilt.leave(), Some((1280, 960)));
+
+    let mut windowed = FullscreenToggle::for_window(false, (800, 600));
+    assert!(!windowed.is_fullscreen());
+    assert_eq!(windowed.windowed_size, None);
+    assert_eq!(windowed.leave(), None);
+}
+
 #[test]
 fn focus_minimize_and_occlusion_change_drawing_only() {
     use crate::presentation::PresentationState;

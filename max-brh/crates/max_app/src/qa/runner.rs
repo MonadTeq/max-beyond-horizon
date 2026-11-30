@@ -25,6 +25,8 @@ use max_core::team::{TeamId, TeamKind};
 use max_net::{CreateGameParams, GameInfo, GameStatus};
 use max_render::buffer::RgbaBuffer;
 use max_render::layout;
+use max_render::render_scale::AaMode;
+use max_render::window_resolution::TargetResolution;
 
 use crate::hud;
 use crate::local::{LocalPhase, LocalSetup};
@@ -39,6 +41,7 @@ use crate::qa::script::{
     MobilizeAction, PhaseName, PrefsCommand, ResearchCommand, ScreenName, SetupAction, Step,
     TransferCommand, UnitMenuCommand, UpgradeCommand,
 };
+use crate::settings::VideoChoice;
 use crate::setup::{self, SetupScreen};
 use crate::story::{StoryContinuation, StoryKind, StoryScreen};
 use crate::ui::{
@@ -228,6 +231,11 @@ impl QaRunner {
 
         let mut ctx = UiContext::new(Box::new(QaMenuClient), 640, 480);
         ctx.player_name = "Commander".to_string();
+        // Golden 1:1: the headless driver has no window, so the presentation is
+        // pinned explicitly to pixel-perfect (`S = 1`) instead of the HD launch
+        // default. The Setup dialog screenshots (`preferences.qa`) therefore keep
+        // the 640×480 / AA-off presentation they were captured with.
+        ctx.video = VideoChoice::new_target(TargetResolution::R640x480, AaMode::Off);
         // `Settings`: the player name in Preferences — the same that the scenario sees
         // (`App` and `ctx` must match, otherwise the setup form takes
         // `player_name` from the defaults and the frames change).

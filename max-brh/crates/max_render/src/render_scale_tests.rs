@@ -105,8 +105,12 @@ fn labels_are_distinct() {
 // PresentationMode (§R7 switch)
 // ---------------------------------------------------------------------------
 
+/// The **type** default is the reference pipeline: a caller with no
+/// configuration gets `S = 1`. The launch default of the window is HD ×2
+/// (`max_app::settings::DEFAULT_RENDER_SCALE`), not this `Default` — the two are
+/// deliberately separate.
 #[test]
-fn the_default_presentation_mode_is_pixel_perfect() {
+fn the_type_default_presentation_mode_is_pixel_perfect() {
     let mode = PresentationMode::default();
 
     assert_eq!(mode, PresentationMode::PixelPerfect);

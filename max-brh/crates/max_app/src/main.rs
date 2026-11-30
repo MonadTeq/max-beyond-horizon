@@ -138,7 +138,9 @@ struct Cli {
     /// Input window in the session PLAY phase, seconds (`0`/absent — headless: the turn
     /// closes immediately; see `max_app::net::NetworkOptions::turn_wait`).
     turn_wait_secs: Option<u32>,
-    /// UI window scale: `0`/absent — fit to the desktop (item F).
+    /// UI window scale: `0`/absent — fit to the desktop (item F); `N > 0` is the
+    /// legacy pixel-perfect window path (`640·N × 480·N`, `S = 1`) unless HD is
+    /// named explicitly (`--hd`/`--hd-scale`).
     window_scale: Option<u32>,
     /// Open the window in borderless desktop fullscreen (`--fullscreen`; the
     /// runtime `Alt+Enter` toggle is handled by the SDL window layer).
@@ -183,8 +185,11 @@ struct Cli {
 
 impl Cli {
     /// The presentation mode and render scale of `--hd` / `--hd-scale`
-    /// (`remaster-hd.md` §R7). The default is pixel-perfect: the byte-for-byte
-    /// 640×480 pipeline, which never loads a remaster asset.
+    /// (`remaster-hd.md` §R7), **flags only**: an empty flag set normalizes to
+    /// `S = 1`. The launch default is HD ×2 through
+    /// [`Self::presentation_settings`] and `settings::DEFAULT_RENDER_SCALE`; the
+    /// pixel-perfect `640×480` pipeline is the explicit reference path and never
+    /// loads a remaster asset.
     ///
     /// This is the CLI-only normalization used by the tests of the flags;
     /// [`Self::presentation_settings`] adds the `settings.jsonc` layer.
@@ -3238,14 +3243,16 @@ max-brh — клиент M.A.X. (core + net + assets + render)
     --join-retry-timeout S   таймаут одной попытки подключения в секундах (4);
                              backoff 1,2,3,5,8,11 с, окно ретраев ~30 с
     --turn-wait N        окно ввода в фазе PLAY сессии, секунды (0 — сразу)
-    --scale N            масштаб окна: кадр 640x480 умножается на N (0/нет —
-                         подобрать под рабочий стол, nearest-neighbour)
+    --scale N            устаревший путь окна: кадр 640x480 × N (pixel-perfect,
+                         S=1; 0 — подобрать окно под рабочий стол при текущем S).
+                         HD с множителем окна — --hd/--hd-scale вместе с --scale
     --fullscreen         окно в безрамочном полноэкранном режиме на весь монитор
                          (Alt+Enter переключает в игре; рендер тот же кадр)
     --hd                 HD-режим ремастера (`remaster-hd.md` §R7): кадр 640x480·S,
-                         тайлы/спрайты/хром/шрифты из HD-слоёв (по умолчанию S=2);
-                         презентация only — симуляция, snapshot/CRC и golden 1:1
-                         не меняются, без ассетов — по-ассетный fallback
+                         тайлы/спрайты/хром/шрифты из HD-слоёв (по умолчанию S=2;
+                         HD ×2 — режим запуска без флагов); презентация only —
+                         симуляция, snapshot/CRC и golden 1:1 не меняются, без
+                         ассетов — по-ассетный fallback
     --hd-scale N         кратность HD: 2 или 4 (включает --hd; 1 — pixel-perfect)
     --resolution WxH     стандартное целевое разрешение ОКНА (9 значений:
                          640x480, 800x600, 1024x768, 1280x960, 1280x720,

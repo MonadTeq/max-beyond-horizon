@@ -943,11 +943,15 @@ Enter или Esc. **Другого экрана перехода в оригин
 
 Ремастер — **только презентация** (`development/remaster-hd.md` §R7): симуляция,
 сеть, `snapshot_bytes`/`state_digest`/CRC и golden 1:1 не меняются ни на байт.
-Режим по умолчанию — `PixelPerfect` (`S=1`); HD включается явно.
+**Режим по умолчанию — HD ×2** (`S=2`, кадр `1280×960`, окно авто по рабочему
+столу; решение владельца 2026-11-30). Pixel-perfect (`S=1`) — явный
+(`--hd-scale 1`, `--resolution 640x480`, `display.scale = 1`) и остаётся
+байт-в-байт эталоном golden 1:1; QA-драйвер задаёт `S=1` явно.
 
 ```sh
 # HD-слой: флаги клиента (GUI)
-max-brh.exe --ui --hd                 # S=2 — рекомендация R0
+max-brh.exe --ui                     # HD ×2 (S=2, 1280x960) — режим по умолчанию
+max-brh.exe --ui --hd-scale 1        # pixel-perfect S=1 (эталон 1:1)
 max-brh.exe --ui --hd --hd-scale 4    # S=4 (CPU-рендерер: ~12 fps в R0)
 max-brh.exe --ui --hd --remaster-dir D:\hd   # свой каталог ассетов/манифеста
 # по умолчанию remaster-dir = max-brh/target/remaster; нет ассетов — по-ассетный fallback

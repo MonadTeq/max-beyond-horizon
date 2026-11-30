@@ -29,7 +29,7 @@ fn empty_or_comment_only_files_are_the_defaults() {
         assert_eq!(parse(text), Settings::default(), "text = {text:?}");
     }
 
-    assert_eq!(parse("{}").render_scale(), RenderScale::PixelPerfect);
+    assert_eq!(parse("{}").render_scale(), DEFAULT_RENDER_SCALE);
 }
 
 /// The file shape of the repository template: sections, comments (Russian is
@@ -321,15 +321,119 @@ fn cli_presentation_overrides_the_file() {
     assert_eq!(resolved.mode, PresentationMode::PixelPerfect);
 }
 
+/// A launch without flags is HD ×2: the remaster default (`DEFAULT_RENDER_SCALE`)
+/// with the auto-fit window and no explicit target. The pixel-perfect mode stays
+/// reachable explicitly — it is the golden 1:1 reference, not the default.
 #[test]
-fn defaults_are_pixel_perfect_when_neither_cli_nor_file_names_a_resolution() {
+fn defaults_are_hd_two_when_neither_cli_nor_file_names_a_resolution() {
     let resolved = resolve(CliPresentation::default(), &Settings::default()).expect("resolve");
 
-    assert_eq!(resolved.render_scale, RenderScale::PixelPerfect);
-    assert_eq!(resolved.mode, PresentationMode::PixelPerfect);
-    assert_eq!(resolved.resolution, None);
+    assert_eq!(DEFAULT_RENDER_SCALE, RenderScale::Hd2);
+    assert_eq!(resolved.render_scale, RenderScale::Hd2);
+    assert_eq!(resolved.mode, PresentationMode::Hd);
+    assert_eq!(
+        resolved.resolution, None,
+        "the window auto-fits the desktop"
+    );
     assert_eq!(resolved.window_scale, None);
     assert!(!resolved.fullscreen);
+    assert_eq!(resolved.render_scale.render_size(), (1280, 960));
+
+    // The `Setup` dialog default names the same presentation: 1280×960 is the
+    // `×2` render frame itself (no letterbox, `k = 1`).
+    assert_eq!(
+        VideoChoice::default().resolution,
+        TargetResolution::R1280x960
+    );
+    assert_eq!(VideoChoice::default().render_scale(), RenderScale::Hd2);
+
+    // An explicit pixel-perfect value is not overridden by the default.
+    for file in [
+        r#"{ "display": { "scale": 1 } }"#,
+        r#"{ "display": { "resolution": "640x480" } }"#,
+    ] {
+        let resolved = resolve(CliPresentation::default(), &parse(file)).expect("resolve");
+        assert_eq!(resolved.render_scale, RenderScale::PixelPerfect, "{file}");
+        assert_eq!(resolved.mode, PresentationMode::PixelPerfect, "{file}");
+    }
+
+    let resolved = resolve(
+        CliPresentation {
+            hd_scale: Some(1),
+            ..CliPresentation::default()
+        },
+        &Settings::default(),
+    )
+    .expect("--hd-scale 1 resolves");
+    assert_eq!(resolved.render_scale, RenderScale::PixelPerfect);
+}
+
+/// The legacy `--scale N` (`N > 0`) window path keeps the pixel-perfect frame:
+/// `--scale 1` is the historical `640×480` window and `--scale 2` is
+/// `1280×960`, even with the HD default. This is what the live UI tests
+/// (`ui-test-*.ps1`, logical 640×480 coordinates) and the release checklist rely
+/// on; an explicit HD flag keeps the HD frame under the same multiplier.
+#[test]
+fn the_legacy_scale_window_path_keeps_pixel_perfect() {
+    let file_hd = parse(r#"{ "display": { "scale": 2 } }"#);
+
+    for scale in [1u32, 2] {
+        // The legacy path wins over `display.scale` too: it names the window in
+        // logical-frame units, so the file cannot turn it into a render-frame × N.
+        for settings in [Settings::default(), file_hd] {
+            let resolved = resolve(
+                CliPresentation {
+                    window_scale: Some(scale),
+                    ..CliPresentation::default()
+                },
+                &settings,
+            )
+            .expect("--scale resolves");
+
+            assert_eq!(resolved.render_scale, RenderScale::PixelPerfect, "--scale {scale}");
+            assert_eq!(resolved.window_scale, Some(scale));
+            assert_eq!(
+                max_render::presentation::window_points_for(
+                    640,
+                    480,
+                    resolved.render_scale,
+                    scale
+                ),
+                (640 * scale, 480 * scale),
+                "--scale {scale} is the historical 640·N window"
+            );
+        }
+    }
+
+    // `--scale 0` means "fit the desktop" and keeps the resolved (HD) scale.
+    let resolved = resolve(
+        CliPresentation {
+            window_scale: Some(0),
+            ..CliPresentation::default()
+        },
+        &Settings::default(),
+    )
+    .expect("--scale 0 resolves");
+    assert_eq!(resolved.render_scale, RenderScale::Hd2);
+    assert_eq!(resolved.window_scale, None);
+
+    // HD named on the command line keeps the HD frame with the same multiplier.
+    for cli in [
+        CliPresentation {
+            hd: true,
+            window_scale: Some(1),
+            ..CliPresentation::default()
+        },
+        CliPresentation {
+            hd_scale: Some(2),
+            window_scale: Some(1),
+            ..CliPresentation::default()
+        },
+    ] {
+        let resolved = resolve(cli, &Settings::default()).expect("--hd --scale resolves");
+        assert_eq!(resolved.render_scale, RenderScale::Hd2, "{cli:?}");
+        assert_eq!(resolved.window_scale, Some(1));
+    }
 }
 
 /// `--resolution WxH` selects the standard target and its render scale; the
@@ -621,7 +725,18 @@ fn pixel_perfect_forces_antialiasing_off() {
     assert_eq!(resolved.aa, AaMode::Off, "S=1 must ignore display.aa");
     assert_eq!(resolved.render_scale.scale(), 1);
 
-    // A CLI `--aa fxaa` cannot turn it on either.
+    // A CLI `--aa fxaa` cannot turn it on either, and it stays on when the HD
+    // default is in force (only `S = 1` forces it off).
+    let resolved = resolve(
+        CliPresentation {
+            aa: Some(AaMode::Fxaa),
+            ..CliPresentation::default()
+        },
+        &parse(r#"{ "display": { "scale": 1 } }"#),
+    )
+    .expect("resolve");
+    assert_eq!(resolved.aa, AaMode::Off);
+
     let resolved = resolve(
         CliPresentation {
             aa: Some(AaMode::Fxaa),
@@ -630,7 +745,8 @@ fn pixel_perfect_forces_antialiasing_off() {
         &Settings::default(),
     )
     .expect("resolve");
-    assert_eq!(resolved.aa, AaMode::Off);
+    assert_eq!(resolved.render_scale, RenderScale::Hd2);
+    assert_eq!(resolved.aa, AaMode::Fxaa, "HD carries the requested AA");
 }
 
 /// Anti-aliasing is an output-layer parameter: it never multiplies the render

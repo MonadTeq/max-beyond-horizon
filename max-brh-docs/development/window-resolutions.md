@@ -30,6 +30,7 @@
    `scaling-quality.md`), linear не используется; FXAA — в рендер-кадре, blit в
    content_rect: у Canvas фильтр режима, у GPU-пути всегда nearest.
 5. Параметр: `--resolution WxH` (9 значений), `settings.jsonc display.resolution` (семантика: целевой размер окна), Setup — 9 позиций. Приоритет CLI > jsonc > дефолт. Конфликты (--resolution+--scale, +--hd-scale несовпадение S, display.scale↔resolution) — видимые ошибки.
+6. **Дефолт запуска без флагов (2026-11-30) — HD ×2.** `settings::DEFAULT_RENDER_SCALE = RenderScale::Hd2`, `VideoChoice::default()` — `1280×960` (точный ×2-кадр, `k = 1`, без полей), окно — авто-подгонка под рабочий стол (прежнее правило). `display.scale = 2` в шаблоне `settings.jsonc`. Pixel-perfect остаётся явным (`--hd-scale 1`, `--resolution 640x480`, `display.scale = 1`) и байт-в-байт эталоном golden 1:1; QA-драйвер задаёт `S = 1` явно. Устаревший `--scale N` (`N>0`) не меняется: это pixel-perfect окно `640·N × 480·N` (S=1), `--scale 0` — авто при текущем S.
 
 ## Этапы (Разработчик)
 

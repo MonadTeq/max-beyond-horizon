@@ -276,8 +276,10 @@ pub struct SdlWindow {
     presentation: PresentationState,
     /// Anti-aliasing of the presentation (effective: `Off` after a GPU fallback).
     aa: AaMode,
-    /// The window is in (borderless desktop) fullscreen.
-    fullscreen: bool,
+    /// The window is in (borderless desktop) fullscreen; the point size to
+    /// restore when it leaves fullscreen is kept next to the flag
+    /// ([`FullscreenToggle`], `Alt+Enter`).
+    fullscreen: FullscreenToggle,
     /// Display scale reported by SDL at the last layout refresh.
     display_scale: f32,
     /// Refresh rate of the display at creation (Hz; diagnostics only).
@@ -352,6 +354,92 @@ enum WindowSize {
     Scale(Option<u32>),
     /// The exact point size of a standard window target (`--resolution`).
     Exact(u32, u32),
+}
+
+/// Presentation-only bookkeeping of the `Alt+Enter` fullscreen toggle.
+///
+/// The SDL window changes the mode **in place**; the render scale `S`, the
+/// standard window target and the logical 640×480 frame are never touched.
+/// Entering fullscreen first sizes the window to the display (the oracle's
+/// `Svga_ToggleFullscreen`), which also becomes the windowed rectangle SDL
+/// would restore on the way back. The toggle therefore remembers the point size
+/// the window had before entering and restores exactly it on leave, so both
+/// directions keep the selected resolution instead of leaving a desktop-sized
+/// window behind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FullscreenToggle {
+    fullscreen: bool,
+    /// Point size to return to; `None` while windowed (and when the window
+    /// manager entered fullscreen on its own — SDL's restore applies then).
+    windowed_size: Option<(u32, u32)>,
+}
+
+/// A window size with both sides at least one point (SDL rejects `0`).
+const fn non_zero_size(size: (u32, u32)) -> (u32, u32) {
+    (
+        if size.0 == 0 { 1 } else { size.0 },
+        if size.1 == 0 { 1 } else { size.1 },
+    )
+}
+
+impl FullscreenToggle {
+    /// A windowed window with no remembered size.
+    const fn new() -> Self {
+        Self {
+            fullscreen: false,
+            windowed_size: None,
+        }
+    }
+
+    /// State of a freshly rebuilt window: it keeps the mode of the window being
+    /// replaced and its own requested point size as the windowed one.
+    const fn for_window(fullscreen: bool, windowed_size: (u32, u32)) -> Self {
+        if fullscreen {
+            Self {
+                fullscreen: true,
+                windowed_size: Some(non_zero_size(windowed_size)),
+            }
+        } else {
+            Self::new()
+        }
+    }
+
+    /// Whether the window is in fullscreen.
+    const fn is_fullscreen(self) -> bool {
+        self.fullscreen
+    }
+
+    /// Enters fullscreen, remembering `windowed_size`; `false` when the state
+    /// was already fullscreen (a repeated toggle must not overwrite the size).
+    fn enter(&mut self, windowed_size: (u32, u32)) -> bool {
+        if self.fullscreen {
+            return false;
+        }
+
+        self.fullscreen = true;
+        self.windowed_size = Some(non_zero_size(windowed_size));
+
+        true
+    }
+
+    /// Leaves fullscreen and returns the point size to restore, if one was
+    /// remembered.
+    fn leave(&mut self) -> Option<(u32, u32)> {
+        self.fullscreen = false;
+
+        self.windowed_size.take()
+    }
+
+    /// The window manager changed the mode on its own (`EnterFullscreen`/
+    /// `LeaveFullscreen`): a leave already restored the windowed rectangle, so
+    /// nothing is kept.
+    fn observe(&mut self, fullscreen: bool) {
+        self.fullscreen = fullscreen;
+
+        if !fullscreen {
+            self.windowed_size = None;
+        }
+    }
 }
 
 /// Whether a linked SDL version understands `SDL_SCALEMODE_PIXELART`.
@@ -549,7 +637,7 @@ impl SdlWindow {
             ),
             presentation: PresentationState::new(),
             aa: AaMode::Off,
-            fullscreen: false,
+            fullscreen: FullscreenToggle::new(),
             display_scale,
             display_refresh_rate,
             wheel_remainder: 0.0,
@@ -707,7 +795,7 @@ impl SdlWindow {
             .map_err(|error| WindowError::new("video", error))?;
         let (window_width, window_height) =
             resolve_window_size(usable_bounds(&video), width, height, render_scale, size);
-        let was_fullscreen = self.fullscreen;
+        let was_fullscreen = self.fullscreen.is_fullscreen();
         let mut window = video
             .window(&self.title, window_width, window_height)
             .resizable()
@@ -750,7 +838,10 @@ impl SdlWindow {
         self.output = WindowOutput::Idle(window);
         self.render_scale = render_scale;
         self.resolution = resolution;
-        self.fullscreen = was_fullscreen;
+        // The rebuilt window starts windowed at the requested size; when it was
+        // fullscreen, that size is the one to restore on the next leave.
+        self.fullscreen =
+            FullscreenToggle::for_window(was_fullscreen, (window_width, window_height));
         self.display_scale = display_scale;
         self.display_refresh_rate = display_refresh_rate;
         // SDL cursors belong to the replaced window: the next frame installs the
@@ -895,21 +986,29 @@ impl SdlWindow {
 
     /// Whether the window is in borderless desktop fullscreen.
     pub fn is_fullscreen(&self) -> bool {
-        self.fullscreen
+        self.fullscreen.is_fullscreen()
     }
 
-    /// Enters or leaves borderless desktop fullscreen.
+    /// Enters or leaves borderless desktop fullscreen (`Alt+Enter`).
     ///
     /// Matches the oracle (`Svga_ToggleFullscreen`): the window is sized to the
-    /// display bounds first, then switched, so leaving fullscreen restores a
-    /// sane window. The logical frame is unchanged: only the geometry (and with
-    /// it the integer scale and the letterbox) is recomputed.
+    /// display bounds first, then switched. **Presentation only** — the render
+    /// scale `S`, the standard window target and the logical 640×480 frame are
+    /// untouched; only the geometry (and with it the letterbox and the mouse
+    /// transform) is recomputed.
+    ///
+    /// The point size the window had before entering is remembered and restored
+    /// on the way back, so both directions keep the selected resolution: SDL
+    /// would otherwise restore the display-sized rectangle that entering sets.
+    /// When the window manager toggles fullscreen itself
+    /// (`EnterFullscreen`/`LeaveFullscreen`), SDL's own restore applies.
     pub fn set_fullscreen(&mut self, fullscreen: bool) -> Result<(), WindowError> {
-        if fullscreen == self.fullscreen {
+        if fullscreen == self.fullscreen.is_fullscreen() {
             return Ok(());
         }
 
         if fullscreen {
+            let windowed_size = self.size();
             let bounds = self
                 .window()
                 .get_display()
@@ -921,12 +1020,26 @@ impl SdlWindow {
                     .set_size(bounds.width(), bounds.height())
                     .map_err(|error| WindowError::new("fullscreen_size", error))?;
             }
+
+            self.window_mut()
+                .set_fullscreen(true)
+                .map_err(|error| WindowError::new("fullscreen", error))?;
+            self.fullscreen.enter(windowed_size);
+        } else {
+            self.window_mut()
+                .set_fullscreen(false)
+                .map_err(|error| WindowError::new("fullscreen", error))?;
+
+            // Both directions keep the selected resolution: the window returns
+            // to the point size it had before the toggle, not to the
+            // display-sized rectangle used for the fullscreen layout.
+            if let Some((width, height)) = self.fullscreen.leave() {
+                self.window_mut()
+                    .set_size(width, height)
+                    .map_err(|error| WindowError::new("fullscreen_restore", error))?;
+            }
         }
 
-        self.window_mut()
-            .set_fullscreen(fullscreen)
-            .map_err(|error| WindowError::new("fullscreen", error))?;
-        self.fullscreen = fullscreen;
         self.refresh_layout();
         eprintln!(
             "SDL: fullscreen={fullscreen}, Р С•Р С”Р Р…Р С• {}x{} РЎвЂљР С•РЎвЂЎР ВµР С” / {}x{} Р С—Р С‘Р С”РЎРѓР ВµР В»Р ВµР в„–, Р СР В°РЎРѓРЎв‚¬РЎвЂљР В°Р В± {}",
@@ -941,8 +1054,9 @@ impl SdlWindow {
 
     /// Toggles fullscreen; returns the new state.
     pub fn toggle_fullscreen(&mut self) -> Result<bool, WindowError> {
-        self.set_fullscreen(!self.fullscreen)?;
-        Ok(self.fullscreen)
+        self.set_fullscreen(!self.fullscreen.is_fullscreen())?;
+
+        Ok(self.fullscreen.is_fullscreen())
     }
 
     /// Recomputes the layout for the current window size and **logical** frame size.
@@ -1357,9 +1471,9 @@ impl SdlWindow {
                             self.refresh_layout();
                             geometry = self.geometry;
                         }
-                        WindowEvent::EnterFullscreen => self.fullscreen = true,
+                        WindowEvent::EnterFullscreen => self.fullscreen.observe(true),
                         WindowEvent::LeaveFullscreen => {
-                            self.fullscreen = false;
+                            self.fullscreen.observe(false);
                             self.refresh_layout();
                             geometry = self.geometry;
                         }

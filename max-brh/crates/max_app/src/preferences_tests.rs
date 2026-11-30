@@ -597,7 +597,13 @@ fn setup_video_rows_fit_the_free_block() {
 #[test]
 fn clicking_the_resolution_cell_cycles_the_nine_targets() {
     let mut dialog = dialog(PreferencesVariant::Setup);
-    assert_eq!(dialog.video(), VideoChoice::default());
+    // The default is HD ×2; pin the cycle to the first position so the test
+    // checks the full wrap regardless of the default target.
+    assert!(VideoChoice::default().is_hd());
+    dialog.set_video(VideoChoice::new_target(
+        TargetResolution::R640x480,
+        AaMode::Off,
+    ));
 
     for step in 1..=TargetResolution::COUNT {
         let expected = VIDEO_RESOLUTIONS[step % TargetResolution::COUNT];
@@ -625,6 +631,10 @@ fn clicking_the_resolution_cell_cycles_the_nine_targets() {
 #[test]
 fn space_and_left_right_cycle_the_focused_resolution_cell() {
     let mut dialog = dialog(PreferencesVariant::Setup);
+    dialog.set_video(VideoChoice::new_target(
+        TargetResolution::R640x480,
+        AaMode::Off,
+    ));
     dialog.focus_video(VideoRow::Resolution);
 
     assert_eq!(
@@ -727,7 +737,16 @@ fn the_tab_order_reaches_the_video_rows() {
 /// mode in HD; going back to a pixel-perfect target drops it.
 #[test]
 fn antialiasing_needs_hd_and_reports_the_choice() {
+    // The launch default is HD, so the AA row starts enabled; the `S = 1`
+    // target disables it (the pixel-perfect frame has no HD geometry to smooth).
+    assert!(VideoChoice::default().is_hd());
+    assert!(VideoRow::AntiAliasing.is_enabled(VideoChoice::default()));
+
     let mut dialog = dialog(PreferencesVariant::Setup);
+    dialog.set_video(VideoChoice::new_target(
+        TargetResolution::R640x480,
+        AaMode::Off,
+    ));
     assert!(!VideoRow::AntiAliasing.is_enabled(dialog.video()));
     assert_eq!(click_aa(&mut dialog, 1), PreferencesAction::None);
     assert_eq!(dialog.video().aa, AaMode::Off);
@@ -820,7 +839,8 @@ fn setup_video_captions_cover_the_shipped_settings() {
     assert_eq!(VideoRow::AntiAliasing.selected(hd), Some(2));
     assert_eq!(
         VideoRow::Resolution.selected(VideoChoice::default()),
-        Some(0)
+        Some(3),
+        "the HD ×2 default is the 1280x960 cell"
     );
     assert_eq!(
         VideoRow::Resolution.current_caption(hd),
@@ -838,10 +858,19 @@ fn setup_video_captions_cover_the_shipped_settings() {
 /// target.
 #[test]
 fn video_hints_follow_the_target_layout() {
-    let native = video_hints(VideoChoice::default());
+    let native = video_hints(VideoChoice::new_target(
+        TargetResolution::R640x480,
+        AaMode::Off,
+    ));
     assert!(native[0].contains("4:3"), "{native:?}");
     assert!(native[1].contains("S=1"), "{native:?}");
     assert!(native[1].contains("off"), "{native:?}");
+
+    // The launch default is HD ×2: 4:3, the ×2 frame, AA available.
+    let default = video_hints(VideoChoice::default());
+    assert!(default[0].contains("4:3"), "{default:?}");
+    assert!(default[1].contains("S=2/4"), "{default:?}");
+    assert!(default[1].contains("FXAA"), "{default:?}");
 
     let wide = video_hints(VideoChoice::new_target(
         TargetResolution::R1920x1080,

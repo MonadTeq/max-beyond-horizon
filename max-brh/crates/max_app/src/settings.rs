@@ -33,10 +33,12 @@
 //! **CLI > `settings.jsonc` > default** ([`resolve`]). A CLI presentation flag
 //! (`--hd`/`--hd-scale`, `--resolution`, `--aa`, `--scale`, `--fullscreen`)
 //! replaces the value of the same parameter from the file; a parameter absent
-//! from the file keeps the built-in default (`RenderScale::PixelPerfect`,
+//! from the file keeps the built-in default ([`DEFAULT_RENDER_SCALE`] — HD ×2,
 //! `AaMode::Off`, auto window scale, windowed). `--resolution` and `--hd-scale`
 //! are only accepted together when the target's `S` matches; `--resolution` and
 //! `--scale` are mutually exclusive (the target is already a window size).
+//! A legacy `--scale N` (`N > 0`) keeps the historical pixel-perfect window
+//! (`640·N × 480·N`, `S = 1`) unless HD is named explicitly on the CLI.
 //!
 //! The file is read once at launch ([`Settings::load`]). The video rows of the
 //! game's `Setup` dialog ([`crate::preferences`]) change the running presentation
@@ -57,6 +59,16 @@ use max_render::frame_scale::MAX_SCALE;
 use max_render::render_scale::{AaMode, PresentationMode, PresentationModeError, RenderScale};
 use max_render::window_resolution::TargetResolution;
 
+/// Presentation scale of a launch without flags: HD ×2 (owner decision
+/// 2026-11-30).
+///
+/// The remaster presents the HD assets by default, so a large or fullscreen
+/// window shows the `1280×960` render frame instead of stretching the `640×480`
+/// pixel-perfect frame. The byte-for-byte `S = 1` path stays reachable through
+/// the same switches: `--hd-scale 1`, `--resolution 640x480` or
+/// `display.scale = 1` (the golden 1:1 references are drawn in that mode).
+pub const DEFAULT_RENDER_SCALE: RenderScale = RenderScale::Hd2;
+
 /// One video setting as the `Setup` dialog edits it: the standard window target
 /// and the output-layer anti-aliasing mode.
 ///
@@ -70,6 +82,9 @@ use max_render::window_resolution::TargetResolution;
 /// fit, `1920×1080` at `S = 2` with 240 px side bars. The `Setup` dialog shows
 /// the nine standard targets; the hidden `2560×1920` alias is accepted as a
 /// launch value but is not offered by the dialog ([`TargetResolution::ALL`]).
+///
+/// The default is HD ×2 ([`DEFAULT_RENDER_SCALE`]): `1280×960`, the `×2` render
+/// frame itself, so a fresh install is not pixelated on a modern desktop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VideoChoice {
     /// The window target (size in points + the derived render scale).
@@ -80,8 +95,12 @@ pub struct VideoChoice {
 }
 
 impl Default for VideoChoice {
+    /// The launch default: the target of [`DEFAULT_RENDER_SCALE`] (`1280×960`).
     fn default() -> Self {
-        Self::new_target(TargetResolution::R640x480, AaMode::Off)
+        Self::new_target(
+            TargetResolution::for_render_scale(DEFAULT_RENDER_SCALE),
+            AaMode::Off,
+        )
     }
 }
 
@@ -255,7 +274,9 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// The presentation scale selected by `display`, or `PixelPerfect`.
+    /// The presentation scale selected by `display`, or
+    /// [`DEFAULT_RENDER_SCALE`] (HD ×2) when the file names neither `scale` nor
+    /// `resolution`.
     ///
     /// `scale` wins over `resolution` when both are named; the parser already
     /// rejects a file whose two values imply different render scales
@@ -264,7 +285,7 @@ impl Settings {
         self.display
             .scale
             .or_else(|| self.display.resolution.map(TargetResolution::render_scale))
-            .unwrap_or(RenderScale::PixelPerfect)
+            .unwrap_or(DEFAULT_RENDER_SCALE)
     }
 
     /// The standard window target named by `display.resolution`, if any.
@@ -332,7 +353,10 @@ pub struct CliPresentation {
     pub resolution: Option<TargetResolution>,
     /// `--aa off|fxaa|smaa`.
     pub aa: Option<AaMode>,
-    /// `--scale N` (`0` — fit the desktop).
+    /// `--scale N` (`0` — fit the desktop). `N > 0` is the **legacy window
+    /// path**: it keeps the pixel-perfect `S = 1` frame (`640·N × 480·N`
+    /// points) unless HD is named explicitly ([`CliPresentation::hd`] or
+    /// [`CliPresentation::hd_scale`]).
     pub window_scale: Option<u32>,
     /// `--fullscreen`.
     pub fullscreen: bool,
@@ -373,7 +397,11 @@ impl PresentationSettings {
 ///   stay byte-for-byte (`gpu-aa-design.md`);
 /// * `--scale` wins over `window.scale` (`--scale 0` is "fit the desktop"); a
 ///   window scale cannot be combined with a `resolution` target — the target is
-///   already the exact window size, so the conflict is reported;
+///   already the exact window size, so the conflict is reported. `--scale N`
+///   with `N > 0` is the **legacy window path**: it keeps the pixel-perfect
+///   `S = 1` frame (`640·N × 480·N` points, the historical window) unless HD is
+///   named explicitly (`--hd`/`--hd-scale`), so existing `--scale` invocations
+///   and the live UI tests that click 640×480 points keep working;
 /// * `--fullscreen` wins over `window.fullscreen` (a bare `false` in the file is
 ///   the default and can only be turned on by the flag).
 pub fn resolve(
@@ -381,6 +409,16 @@ pub fn resolve(
     settings: &Settings,
 ) -> Result<PresentationSettings, SettingsError> {
     let resolution = cli.resolution.or(settings.display.resolution);
+    // The legacy `--scale N` (`N > 0`) window path names the window in logical
+    // frame units, so it kept `S = 1` before the HD default existed. It keeps
+    // that meaning unless HD is named on the command line: otherwise the new
+    // default would silently turn every existing `--scale` invocation (and
+    // `--scale 1` of the live UI tests) into a window of the ×2 render frame.
+    // `--scale 0` is the auto-fit of the resolved scale, not a fixed window.
+    let legacy_scale_window = matches!(cli.window_scale, Some(scale) if scale > 0)
+        && !cli.hd
+        && cli.hd_scale.is_none()
+        && resolution.is_none();
     let (render_scale, mode) = match resolution {
         Some(target) => {
             let expected = target.render_scale();
@@ -407,7 +445,11 @@ pub fn resolve(
             (render_scale, presentation_mode(render_scale))
         }
         None => {
-            let render_scale = settings.render_scale();
+            let render_scale = if legacy_scale_window {
+                RenderScale::PixelPerfect
+            } else {
+                settings.render_scale()
+            };
 
             (render_scale, presentation_mode(render_scale))
         }

@@ -225,8 +225,13 @@ fn cli_overrides_the_file_and_the_file_overrides_the_default() {
     let file = Settings::parse(r#"{ "display": { "scale": 4 } }"#).expect("parse");
 
     let default = resolve(CliPresentation::default(), &Settings::default()).expect("resolve");
-    assert_eq!(default.render_scale, RenderScale::PixelPerfect);
+    assert_eq!(
+        default.render_scale,
+        RenderScale::Hd2,
+        "a launch without flags is the HD ×2 default"
+    );
     assert_eq!(default.resolution, None);
+    assert_eq!(default.render_scale.render_size(), (1280, 960));
 
     let from_file = resolve(CliPresentation::default(), &file).expect("resolve");
     assert_eq!(from_file.render_scale, RenderScale::Hd4);
@@ -384,7 +389,10 @@ fn the_video_rows_live_in_the_free_setuppic_block() {
 /// the next target in the table order and wraps to `640x480`.
 #[test]
 fn the_resolution_cell_cycles_the_nine_positions() {
-    let mut dialog = setup_dialog(VideoChoice::default());
+    let mut dialog = setup_dialog(VideoChoice::new_target(
+        TargetResolution::R640x480,
+        AaMode::Off,
+    ));
 
     for step in 1..=TargetResolution::COUNT {
         let expected = RESOLUTIONS[step % TargetResolution::COUNT];
@@ -416,6 +424,13 @@ fn the_repository_settings_template_parses() {
     assert!(
         [1, 2, 4].contains(&settings.render_scale().scale()),
         "the template selects a shipped render scale"
+    );
+    // The template ships the HD ×2 default (`DEFAULT_RENDER_SCALE`): a fresh
+    // install must not start pixelated on a large window.
+    assert_eq!(
+        settings.render_scale(),
+        RenderScale::Hd2,
+        "the template default is HD ×2"
     );
     // The template documents the GPU anti-aliasing mode and ships it off
     // (the default, the byte-for-byte path).
