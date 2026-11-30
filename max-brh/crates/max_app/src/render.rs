@@ -1768,6 +1768,10 @@ impl<D: Dispatcher> App<D> {
     ///   tiles from [`max_render::hd_terrain`] and unit sprites from
     ///   [`max_render::hd_sprites`] where the remaster has an asset, the
     ///   original data otherwise (per-asset fallback);
+    /// * the terrain layer **follows the loaded map**: the `terrain_tile_*` tags
+    ///   carry the planet resource name, and a V70 load swaps the map under the
+    ///   presenter, so [`HdPresenter::sync_terrain`] re-resolves the atlas before
+    ///   the tiles are drawn;
     /// * the window background is the HD `FRAMEPIC` when resolved, else the
     ///   original palette picture nearest-scaled `×S`;
     /// * the layers that are laid out in 640×480 (panels, dialogs) are drawn at
@@ -1795,6 +1799,15 @@ impl<D: Dispatcher> App<D> {
 
         if !scale.is_hd() {
             return self.render_frame_with_stats();
+        }
+
+        // The map is part of the game data, not of the match state
+        // (`Assets::world`), and a V70 load swaps it through
+        // `install_save_planet`. The HD terrain tags are keyed by that planet, so
+        // the layer has to follow the assets instead of the launch planet;
+        // otherwise `S > 1` draws another planet's tiles for the same ids.
+        if let Some(assets) = self.assets() {
+            hd.sync_terrain(assets);
         }
 
         tracy_zone!("render_frame_hd");

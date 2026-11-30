@@ -176,3 +176,24 @@ fn layers_without_assets_keep_the_fallback_and_an_empty_budget() {
     assert_eq!(presenter.chrome().hd_count(), 0);
     assert_eq!(presenter.stats().total_bytes(), 0);
 }
+
+/// The terrain layer of a caller-supplied presenter is not re-resolved.
+///
+/// `with_layers` hands the atlas in; there is no remaster root behind it, so the
+/// "#the HD terrain follows the map" sync cannot rebuild it and must not clear
+/// the caller's tiles either. Only a presenter built by [`HdPresenter::load`]
+/// owns the root and follows the map.
+#[test]
+fn caller_supplied_layers_are_never_re_resolved() {
+    let scale = RenderScale::Hd2;
+    let presenter = HdPresenter::with_layers(
+        scale,
+        None,
+        max_render::hd_chrome::HdChrome::empty(scale),
+        max_render::hd_text::HdFonts::empty(scale),
+    );
+
+    assert_eq!(presenter.terrain_world(), "");
+    assert!(presenter.root().as_os_str().is_empty());
+    assert_eq!(presenter.terrain().map(|terrain| terrain.tile_count()), None);
+}

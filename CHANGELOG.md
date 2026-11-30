@@ -16,6 +16,26 @@
 
 ### Изменено
 
+- **HD-тайлы кампании: слой террейна следует за картой миссии (`SAVE1.CAM`,
+  кампания 1).** Дефект: `HdPresenter` разрешался один раз — из ассетов стартовой
+  планеты (`AppConfig::default()` → `SNOW_1`), — а загрузка V70
+  (`install_save_planet`, `saveload.cpp:796`) подменяет карту планетой миссии
+  (`GREEN_5`, world 16). Тег `terrain_tile_<WORLD>_<ID>` и идентификаторы тайлов
+  принадлежат другой карте, поэтому при `S=2` каждая клетка рисовала чужой тайл
+  (231 из 232 тайлов были ближе к другому 1:1-тайлу, чем к своему), тогда как
+  кадр 1:1 был верным. Исправление: `HdPresenter::sync_terrain` пере-резолвит
+  атлас HD-террейна, когда меняется `Assets::world_name` или число тайлов, и
+  вызывается из `App::render_frame_hd` (единственная точка HD-кадра);
+  `HdPresenter::terrain_world` — для диагностики; презентеры из `with_layers` не
+  пере-резолвятся (у них нет remaster-root). Индекс-карты циклических тайлов и
+  палитра берутся из той же карты, поэтому анимируется только вода. Golden 1:1
+  байт-в-байт: 14 кадров `sp-full` идентичны HEAD (предсуществующий дрейф
+  эталонов описан в `golden-triage.md`). `cargo check --workspace`, `nextest -p
+  max_render -p max_app`, `art-bank check` — зелёные. Регресс-тесты
+  (`hd_presentation`): `the_hd_terrain_follows_the_mission_map`,
+  `the_hd_terrain_follows_a_planet_switch`,
+  `the_animated_palette_recolors_only_the_water_tiles_of_the_mission`.
+
 - **HD по умолчанию (решение владельца 2026-11-30): запуск без флагов — HD ×2.**
   Дефолт презентации переведён с `RenderScale::PixelPerfect` (`S=1`, кадр
   640×480, растянутый на большое окно — UI пикселизовался) на

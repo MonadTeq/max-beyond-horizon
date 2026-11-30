@@ -25,6 +25,9 @@
 //! The tests need the original game data (`max-original/MAX.RES`); they skip
 //! themselves (and say so) when it is absent.
 
+#[path = "support/original_data.rs"]
+mod original_data;
+
 use std::path::{Path, PathBuf};
 
 use max_app::hd::{vram_quota, HdPresenter};
@@ -44,6 +47,7 @@ use max_render::layout::{
 };
 use max_render::presentation::{window_points_for, ScreenGeometry};
 use max_render::render_scale::RenderScale;
+use max_render::terrain::TerrainAtlas;
 use max_render::text::GnwFontId;
 use max_render::{upscale_nearest, PixelRect, FRAME_HEIGHT, FRAME_WIDTH};
 
@@ -1089,4 +1093,421 @@ fn the_hd_water_tiles_keep_their_palette_indices() {
         moved.pixels(),
         "the HD water tile follows the palette-cycle snapshot"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Gate 7: the HD terrain follows the map of the mission
+// (campaign 1, `SAVE1.CAM` — world 16, `GREEN_5`)
+// ---------------------------------------------------------------------------
+
+/// Campaign 1 "Islands in the Sun" — `max-original/SAVE1.CAM` (V70, world 16).
+///
+/// Staged into `OUT_DIR` by `build.rs`; an empty placeholder on a clean
+/// checkout, where these tests skip themselves.
+const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
+
+/// The HD art bank root (`target/remaster`), or `None` when the checkout has no
+/// bank — every HD gate then skips with an explicit note.
+fn hd_bank_root() -> Option<PathBuf> {
+    let root = max_app::default_remaster_root(Some(&repo_path("")));
+
+    if root.join(max_assets::remaster::MANIFEST_FILE).is_file() {
+        return Some(root);
+    }
+
+    eprintln!(
+        "hd_presentation: {} отсутствует — HD-гейт пропущен (нужен art-bank)",
+        root.display()
+    );
+
+    None
+}
+
+/// Largest mean squared RGB distance accepted between an HD tile and the 1:1
+/// tile with the **same id** of the **same map**.
+///
+/// The bank pipeline is xBRZ → map-palette quantization → ETC1S transport, so
+/// the two pictures are never byte-identical: the measured worst over the 24
+/// planets at `×2` is ≈1.1·10³ (per-channel RMS ≈ 19). A tile of *another*
+/// planet — the defect this gate locks: the launch planet's atlas drawn with a
+/// mission's tile ids — is ≥ 5.6·10³ (`SNOW_1` on `GREEN_5`, campaign 1). The
+/// bound therefore separates "the same tile, smoothed" from "a different tile".
+const SAME_TILE_MAX_DISTANCE: f64 = 2_000.0;
+
+/// The `64 × 64` RGBA picture of a 1:1 terrain tile.
+fn one_to_one_picture(terrain: &TerrainAtlas, tile_id: u16) -> Vec<[f64; 3]> {
+    let mut picture = Vec::with_capacity(64 * 64);
+
+    for y in 0..64u32 {
+        for x in 0..64u32 {
+            let color = terrain
+                .tile_pixel(tile_id, x, y)
+                .expect("the 1:1 tile has all 64×64 texels");
+
+            picture.push([f64::from(color.r), f64::from(color.g), f64::from(color.b)]);
+        }
+    }
+
+    picture
+}
+
+/// The same `64 × 64` picture of an HD tile, block-averaged back from `64·S`.
+///
+/// xBRZ upsamples the source texel to a `S × S` block (blended only near an
+/// edge), so the block average is the resolution-matched comparison of the two
+/// pictures.
+fn hd_picture(tile: &HdTile) -> Vec<[f64; 3]> {
+    let side = tile.side() / 64;
+    let mut picture = Vec::with_capacity(64 * 64);
+
+    for y in 0..64u32 {
+        for x in 0..64u32 {
+            let mut sum = [0.0f64; 3];
+            let mut count = 0.0f64;
+
+            for dy in 0..side {
+                for dx in 0..side {
+                    let color = tile
+                        .texel(x * side + dx, y * side + dy)
+                        .expect("the HD tile is large enough");
+
+                    sum[0] += f64::from(color.r);
+                    sum[1] += f64::from(color.g);
+                    sum[2] += f64::from(color.b);
+                    count += 1.0;
+                }
+            }
+
+            picture.push([sum[0] / count, sum[1] / count, sum[2] / count]);
+        }
+    }
+
+    picture
+}
+
+/// Mean squared RGB distance of two resolution-matched tile pictures.
+fn picture_distance(left: &[[f64; 3]], right: &[[f64; 3]]) -> f64 {
+    left.iter()
+        .zip(right)
+        .map(|(left, right)| {
+            (left[0] - right[0]).powi(2)
+                + (left[1] - right[1]).powi(2)
+                + (left[2] - right[2]).powi(2)
+        })
+        .sum::<f64>()
+        / left.len() as f64
+}
+
+/// The property the remaster promises for terrain: every tile of the map is the
+/// **same** tile as in the 1:1 picture, only smoothed; and the water is the only
+/// animated class.
+///
+/// Every tile **id** that occurs on the map is checked (once — the picture of a
+/// tile does not depend on the cell it is placed in), so a per-id permutation
+/// (off-by-one, wrong planet) fails as well. `context` names the map in the
+/// failure message.
+fn assert_terrain_matches_the_map(hd: &HdTerrainAtlas, source: &TerrainAtlas, context: &str) {
+    assert_eq!(
+        hd.tile_count(),
+        source.tile_count(),
+        "{context}: the HD atlas serves another tile set — the tags are \
+         `terrain_tile_<WORLD>_<ID>`, so the world and the tile ids must be the \
+         ones of the loaded map"
+    );
+
+    let (width, height) = source.size();
+    let mut first_cell: std::collections::BTreeMap<u16, (i16, i16)> =
+        std::collections::BTreeMap::new();
+
+    for grid_y in 0..height {
+        for grid_x in 0..width {
+            if let Some(tile_id) = source.tile_id_at(grid_x, grid_y) {
+                first_cell.entry(tile_id).or_insert((grid_x, grid_y));
+            }
+        }
+    }
+
+    assert!(
+        !first_cell.is_empty(),
+        "{context}: the map has no cells to draw"
+    );
+
+    let mut worst = (f64::MIN, 0u16);
+
+    for (tile_id, (grid_x, grid_y)) in &first_cell {
+        let tile = hd.hd_tile(*tile_id).unwrap_or_else(|| {
+            panic!(
+                "{context}: cell ({grid_x},{grid_y}) tile {tile_id} has no HD asset — \
+                 the map would silently fall back per tile"
+            )
+        });
+        let distance =
+            picture_distance(&hd_picture(tile), &one_to_one_picture(source, *tile_id));
+
+        assert!(
+            distance <= SAME_TILE_MAX_DISTANCE,
+            "{context}: cell ({grid_x},{grid_y}) tile {tile_id} is not the smoothed \
+             copy of the 1:1 tile (mean squared RGB distance {distance:.1} > \
+             {SAME_TILE_MAX_DISTANCE}) — the HD tag/tile id belongs to another world"
+        );
+
+        let source_animated = source.tile_indices(*tile_id).is_some_and(|indices| {
+            indices
+                .iter()
+                .any(|index| max_render::palette::is_cycled_index(*index))
+        });
+
+        assert_eq!(
+            tile.is_animated(),
+            source_animated,
+            "{context}: tile {tile_id} animation flag must match the palette-cycle \
+             use of the 1:1 tile (water only)"
+        );
+
+        if distance > worst.0 {
+            worst = (distance, *tile_id);
+        }
+    }
+
+    println!(
+        "{context}: {} tiles on {width}x{height} cells, worst same-tile distance {:.1} \
+         (tile {})",
+        first_cell.len(),
+        worst.0,
+        worst.1
+    );
+}
+
+/// The campaign mission with the HD presenter the shell builds **before** the
+/// mission is loaded (`WindowPresentation::new` resolves the layers from the
+/// launch assets; a V70 load swaps the map afterwards).
+///
+/// Returns the application, the presenter and the **launch** planet resource
+/// name (the one the presenter was resolved for).
+fn campaign_with_launch_presenter() -> Option<(Box<App>, HdPresenter, String)> {
+    let bank = hd_bank_root()?;
+
+    if SAVE1_CAMPAIGN.is_empty() {
+        eprintln!("hd_presentation: SAVE1.CAM не подготовлен — тест пропущен");
+
+        return None;
+    }
+
+    let mut app = Box::new(local_app()?);
+    let launch_world = app.assets().expect("the launch assets").world_name.clone();
+    let hd = HdPresenter::load(
+        app.assets().expect("the launch assets"),
+        RenderScale::Hd2,
+        &bank,
+    );
+
+    assert_eq!(
+        hd.terrain_world(),
+        launch_world,
+        "the presenter starts on the launch planet"
+    );
+
+    app.start_local_game_from_save(&LocalSetup::default(), SAVE1_CAMPAIGN)
+        .expect("campaign 1 (SAVE1.CAM) starts as a V70 save");
+
+    Some((app, hd, launch_world))
+}
+
+/// **Regression gate.** Campaign 1 in `S = 2` draws the mission's own tiles.
+///
+/// The defect: the HD terrain atlas is resolved once, from the *launch* assets
+/// (`AppConfig::default()` → `SNOW_1`), and a V70 load replaces the map with the
+/// mission's planet (`GREEN_5`) through `install_save_planet`. The presenter kept
+/// the launch planet's `terrain_tile_SNOW_1_<ID>` pictures and drew them with
+/// `GREEN_5`'s tile ids — every cell of the mission showed another tile (231 of
+/// 232 tiles were closer to a *different* 1:1 tile than to their own), while the
+/// 1:1 frame was correct. The HD layer must follow the map.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn the_hd_terrain_follows_the_mission_map() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    let Some((app, mut hd, launch_world)) = campaign_with_launch_presenter() else {
+        return;
+    };
+
+    let world = app.assets().expect("the mission assets").world_name.clone();
+
+    assert_ne!(
+        world, launch_world,
+        "campaign 1 is on another planet than the launch default, otherwise the \
+         defect is invisible"
+    );
+
+    // The 1:1 frame and the simulation state are the golden sources: following
+    // the map with the HD layer must not change either of them.
+    let golden = app.render_frame();
+    let snapshot = app.state_ref().snapshot_bytes();
+
+    let frame = app.render_frame_hd(&mut hd);
+
+    assert_eq!(
+        (frame.width(), frame.height()),
+        (FRAME_WIDTH * 2, FRAME_HEIGHT * 2),
+        "the HD frame is 640·S × 480·S"
+    );
+
+    assert_eq!(
+        hd.terrain_world(),
+        world,
+        "the HD terrain layer must adopt the mission planet after the V70 load (it is \
+         keyed `terrain_tile_<WORLD>_<ID>`), not stay on the launch planet {launch_world}"
+    );
+
+    assert_terrain_matches_the_map(
+        hd.terrain().expect("the HD terrain layer"),
+        &app.assets().expect("the mission assets").terrain,
+        "campaign 1 (SAVE1.CAM)",
+    );
+
+    assert!(
+        app.render_frame().pixels() == golden.pixels(),
+        "the 1:1 frame is byte-identical before and after the HD frame"
+    );
+    assert_eq!(
+        app.state_ref().snapshot_bytes(),
+        snapshot,
+        "the HD terrain layer is presentation only"
+    );
+}
+
+/// **Regression gate.** A planet switch inside one session re-resolves the HD
+/// terrain for the new map — other worlds keep their own tiles.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn the_hd_terrain_follows_a_planet_switch() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    let Some(bank) = hd_bank_root() else {
+        return;
+    };
+    let Some(mut app) = local_app() else {
+        return;
+    };
+
+    let launch_world = app.assets().expect("assets").world_name.clone();
+    let mut hd = HdPresenter::load(app.assets().expect("assets"), RenderScale::Hd2, &bank);
+    assert_eq!(hd.terrain_world(), launch_world);
+
+    // A generated match on another planet than the launch default.
+    app.start_local_game(&setup_vs_one_ai())
+        .expect("the reference generated match starts");
+    app.render_frame_hd(&mut hd);
+
+    let world = app.assets().expect("assets").world_name.clone();
+    assert_ne!(world, launch_world, "the match is on another planet");
+
+    assert_eq!(hd.terrain_world(), world);
+
+    assert_terrain_matches_the_map(
+        hd.terrain().expect("the HD terrain layer"),
+        &app.assets().expect("assets").terrain,
+        "a generated match on another planet",
+    );
+}
+
+/// **Regression gate.** The palette cycle animates the water of the mission and
+/// only the water.
+///
+/// The animated snapshot replays a tile through its HD index map; a tile that
+/// does not use palette-cycle slots must keep its pre-baked HD pixels exactly,
+/// otherwise the animation tints land and buildings.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn the_animated_palette_recolors_only_the_water_tiles_of_the_mission() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    let Some((mut app, mut hd, _launch_world)) = campaign_with_launch_presenter() else {
+        return;
+    };
+    app.render_frame_hd(&mut hd);
+
+    // Step the match clock until the palette cycles have rotated at least once.
+    for _ in 0..240 {
+        app.local_update(max_app::SIMULATION_DT);
+
+        if app.terrain_palette().is_some() {
+            break;
+        }
+    }
+
+    let palette = app
+        .terrain_palette()
+        .expect("the palette-cycle clock has stepped");
+    let source = app.assets().expect("assets").terrain.clone();
+    let atlas = hd.terrain().expect("the HD terrain layer");
+    let rect = PixelRect::new(0, 0, 64, 64);
+    let (width, height) = source.size();
+    let mut seen: Vec<u16> = Vec::new();
+    let mut water = 0usize;
+    let mut land = 0usize;
+
+    for grid_y in 0..height {
+        for grid_x in 0..width {
+            let Some(tile_id) = source.tile_id_at(grid_x, grid_y) else {
+                continue;
+            };
+
+            if seen.contains(&tile_id) {
+                continue;
+            }
+
+            seen.push(tile_id);
+
+            let mut still = RgbaBuffer::new(64, 64);
+            let mut moved = RgbaBuffer::new(64, 64);
+
+            assert!(atlas.render_tile_into(&mut still, (grid_x, grid_y), rect) > 0);
+            assert!(
+                atlas.render_tile_into_with_palette(&mut moved, (grid_x, grid_y), rect, &palette)
+                    > 0
+            );
+
+            let recolored = still.pixels() != moved.pixels();
+            let animated = atlas
+                .hd_tile(tile_id)
+                .expect("every map tile has an HD asset")
+                .is_animated();
+
+            if animated {
+                water += 1;
+                assert!(
+                    recolored,
+                    "tile {tile_id} at ({grid_x},{grid_y}) uses palette-cycle slots: the \
+                     animated snapshot must recolor it (the water surface moves)"
+                );
+            } else {
+                land += 1;
+                assert!(
+                    still.pixels() == moved.pixels(),
+                    "tile {tile_id} at ({grid_x},{grid_y}) uses no palette-cycle slot: the \
+                     animated snapshot must not repaint it"
+                );
+            }
+        }
+    }
+
+    assert!(water > 0, "the mission has water tiles");
+    assert!(land > 0, "the mission has land tiles");
+    println!("campaign 1: {water} animated (water) tiles, {land} static tiles");
 }

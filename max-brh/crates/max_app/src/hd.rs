@@ -19,6 +19,12 @@
 //!   an undecodable `.ktx2` leaves that asset on the original `MAX.RES` path;
 //!   [`Self::stats`] reports how many assets were actually substituted, so a
 //!   partial remaster is visible in the log instead of silently ignored.
+//! * **The terrain layer follows the loaded map.** The `terrain_tile_<WORLD>_<ID>`
+//!   tag carries the planet resource name and the tile ids come from that
+//!   planet's `.WRL`; the map itself is game data, so a campaign mission or a V70
+//!   save can replace it after the presenter was built
+//!   ([`HdPresenter::sync_terrain`]). Without that the HD frame would draw the
+//!   launch planet's pictures with another planet's tile ids.
 //!
 //! # VRAM accounting
 //!
@@ -123,6 +129,9 @@ pub struct HdPresenter {
     root: PathBuf,
     /// HD terrain atlas of the loaded map, if the map has any HD tile.
     terrain: Option<HdTerrainAtlas>,
+    /// Planet resource name the HD terrain atlas was resolved for
+    /// (`terrain_tile_<WORLD>_<ID>`); empty when the caller supplied the layers.
+    terrain_world: String,
     /// HD window chrome (`FRAMEPIC`/`PANELTOP`/`PANELBTM`).
     chrome: HdChrome,
     /// The original palette chrome — the per-asset fallback source.
@@ -158,6 +167,7 @@ impl HdPresenter {
             scale,
             root: PathBuf::new(),
             terrain: None,
+            terrain_world: String::new(),
             chrome: HdChrome::empty(scale),
             chrome_source: None,
             ui: None,
@@ -218,6 +228,7 @@ impl HdPresenter {
             scale,
             root,
             terrain: Some(terrain),
+            terrain_world: assets.world_name.clone(),
             chrome,
             chrome_source: assets.chrome.as_ref().map(chrome_source),
             ui,
@@ -240,6 +251,7 @@ impl HdPresenter {
             scale,
             root: PathBuf::new(),
             terrain,
+            terrain_world: String::new(),
             chrome,
             chrome_source: None,
             ui: None,
@@ -292,6 +304,61 @@ impl HdPresenter {
     /// HD terrain atlas, if one was built.
     pub fn terrain(&self) -> Option<&HdTerrainAtlas> {
         self.terrain.as_ref()
+    }
+
+    /// Planet resource name the HD terrain atlas was resolved for (`GREEN_5`).
+    ///
+    /// Empty when the caller supplied the layer through [`Self::with_layers`]:
+    /// such a presenter does not own a remaster root and never re-resolves it.
+    pub fn terrain_world(&self) -> &str {
+        &self.terrain_world
+    }
+
+    /// Re-resolves the HD terrain atlas when the application's map changed.
+    ///
+    /// The terrain tag is `terrain_tile_<WORLD>_<ID>`: it carries the **planet
+    /// resource name** (`GREEN_5`), and every tile id is the id of that planet's
+    /// `.WRL`. A presenter resolved for one planet therefore substitutes that
+    /// planet's pictures for every id — on another planet's map it draws the
+    /// wrong tiles (`S = 2` shows a different picture than the 1:1 frame).
+    ///
+    /// The shell builds the presenter once, from the assets of the launch
+    /// planet; a campaign mission or a V70 save then swaps the map underneath
+    /// it through `install_save_planet` (`SAVELOAD_LoadFormatV70`). Calling this
+    /// after the swap keeps the HD layer on the same map as the 1:1 renderer:
+    /// the tag, the tile ids and the palette all come from `assets`.
+    ///
+    /// A no-op when the presenter already serves this map, in
+    /// [`RenderScale::PixelPerfect`] (it owns no HD layer), and for a presenter
+    /// whose layers the caller supplied ([`Self::with_layers`]): there is no
+    /// remaster root to resolve against.
+    ///
+    /// Returns `true` when the terrain layer was rebuilt. Presentation only —
+    /// nothing here is visible to `max_core`.
+    pub fn sync_terrain(&mut self, assets: &Assets) -> bool {
+        if !self.scale.is_hd() || self.root.as_os_str().is_empty() {
+            return false;
+        }
+
+        let same_world = self.terrain_world == assets.world_name;
+        let same_tiles = self.terrain.as_ref().map(HdTerrainAtlas::tile_count)
+            == Some(assets.terrain.tile_count());
+
+        if same_world && same_tiles {
+            return false;
+        }
+
+        let cache = RemasterCache::open(&self.root);
+        let terrain = HdTerrainAtlas::load(
+            &cache,
+            &assets.world_name,
+            assets.terrain.clone(),
+            self.scale,
+        );
+        self.terrain = Some(terrain);
+        self.terrain_world = assets.world_name.clone();
+
+        true
     }
 
     /// HD window chrome.
