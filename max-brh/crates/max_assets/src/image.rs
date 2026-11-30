@@ -143,6 +143,25 @@ impl SimpleImage {
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
     }
+
+    /// Stable 64-bit content key of the picture (`width`, `height`, indices).
+    ///
+    /// The HD chrome layer maps a decoded `MAX.RES` picture back to its resource
+    /// name at draw time: the menus pass `SimpleImage` values around without the
+    /// name, so the bank is keyed by content. Two pictures with identical indices
+    /// are the same picture over the window palette, so they share a key — and
+    /// therefore the same HD asset, which is built from the same content.
+    pub fn content_key(&self) -> u64 {
+        let mut hash = FNV_OFFSET;
+        hash = fnv(hash, self.width as u16 as u64);
+        hash = fnv(hash, self.height as u16 as u64);
+
+        for index in &self.pixels {
+            hash = fnv(hash, u64::from(*index));
+        }
+
+        hash
+    }
 }
 
 /// Image with its own palette and RLE (the window background).
@@ -297,6 +316,38 @@ impl BigImage {
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
     }
+
+    /// Stable 64-bit content key of the picture (`dimensions`, `palette`, indices).
+    ///
+    /// The palette is part of the key: the same indices with a different palette
+    /// are a different picture (unlike a `SimpleImage`, which is always drawn over
+    /// the window palette).
+    pub fn content_key(&self) -> u64 {
+        let mut hash = FNV_OFFSET;
+        hash = fnv(hash, self.width as u16 as u64);
+        hash = fnv(hash, self.height as u16 as u64);
+
+        for byte in &self.palette {
+            hash = fnv(hash, u64::from(*byte));
+        }
+
+        for index in &self.pixels {
+            hash = fnv(hash, u64::from(*index));
+        }
+
+        hash
+    }
+}
+
+/// FNV-1a 64-bit offset basis.
+const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+/// FNV-1a 64-bit prime.
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+/// FNV-1a step: stable across platforms and runs (the registry key must match
+/// between the art-bank tool and the client).
+fn fnv(hash: u64, byte: u64) -> u64 {
+    (hash ^ byte).wrapping_mul(FNV_PRIME)
 }
 
 #[cfg(test)]

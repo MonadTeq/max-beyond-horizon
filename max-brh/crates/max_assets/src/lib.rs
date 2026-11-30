@@ -38,6 +38,7 @@
 pub mod cursor;
 pub mod flic;
 pub mod image;
+pub mod interface;
 pub mod inventory;
 pub mod markers;
 pub mod mission;
@@ -57,6 +58,9 @@ pub use flic::{
     FLI_MAGIC, FRAME_MAGIC,
 };
 pub use image::{BigImage, ImageError, SimpleImage, BIG_HEADER, SIMPLE_HEADER};
+pub use interface::{
+    decode_ui_image, is_misc_name, ui_images, UiImage, UiImageData, UiImageKind,
+};
 pub use inventory::{
     build as build_inventory, AssetClass, ClassCount, DataInventory, InventoryError, InventoryFile,
     InventorySources, InventoryTotals, MissingFile, INVENTORY_FILE, INVENTORY_SCHEMA,

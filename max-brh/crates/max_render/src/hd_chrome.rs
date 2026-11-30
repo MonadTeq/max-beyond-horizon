@@ -248,6 +248,64 @@ pub fn stretch_into(dst: &mut RgbaBuffer, image: &HdImage, rect: PixelRect) -> u
     painted
 }
 
+/// [`stretch_into`] clipped to `clip` (render-pixel space).
+///
+/// An interface picture may be partially off-screen or clipped by the panel
+/// window; the equal-block mapping stays the same, only the destination pixels
+/// outside `clip` are left untouched.
+pub fn stretch_into_clipped(
+    dst: &mut RgbaBuffer,
+    image: &HdImage,
+    rect: PixelRect,
+    clip: PixelRect,
+) -> u32 {
+    if rect.is_empty() || image.is_empty() {
+        return 0;
+    }
+
+    let source_width = image.width() as usize;
+    let source_height = image.height() as usize;
+    let mut painted = 0;
+
+    for local_y in 0..rect.height {
+        let source_y = (local_y as usize * source_height / rect.height as usize) * source_width;
+        let y = rect.uly + local_y;
+
+        if y < clip.uly || y >= clip.uly + clip.height {
+            continue;
+        }
+
+        for local_x in 0..rect.width {
+            let x = rect.ulx + local_x;
+
+            if x < clip.ulx || x >= clip.ulx + clip.width {
+                continue;
+            }
+
+            let source_x = local_x as usize * source_width / rect.width as usize;
+            let offset = (source_y + source_x) * 4;
+
+            let Some(pixel) = image.pixels().get(offset..offset + 4) else {
+                continue;
+            };
+
+            if pixel[3] == 0 {
+                continue;
+            }
+
+            if dst.set(
+                x,
+                y,
+                Rgba::from_rgba([pixel[0], pixel[1], pixel[2], pixel[3]]),
+            ) {
+                painted += 1;
+            }
+        }
+    }
+
+    painted
+}
+
 /// Stretches a sampled source into `rect` with the same equal-block mapping.
 ///
 /// The generic form of [`stretch_into`] over a sampler: [`ChromeSource`] uses it

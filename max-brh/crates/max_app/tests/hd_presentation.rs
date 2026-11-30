@@ -34,10 +34,11 @@ use max_app::{App, AppConfig, AppMode};
 use max_core::enums::{PlayMode, TeamClan, VictoryType};
 use max_core::team::TeamKind;
 use max_render::buffer::{Rgba, RgbaBuffer};
-use max_render::hd_chrome::{HdChrome, HdImage};
+use max_render::hd_chrome::{ChromeSource, HdChrome, HdImage};
 use max_render::hd_sprites::{HdIndexFrame, HdIndexMap, HdShadowFrame, HdSpriteBank};
 use max_render::hd_terrain::{HdTerrainAtlas, HdTile};
 use max_render::hd_text::{HdFontAtlas, HdFonts, HdGlyphAtlas};
+use max_render::hd_ui::{HdUiBank, HdUiRegistry};
 use max_render::layout::{
     END_TURN_BUTTON, FILES_BUTTON, GRID_BUTTON, HELP_BUTTON, PREFS_BUTTON, ZOOM_PLUS,
 };
@@ -869,4 +870,107 @@ fn the_hd_frame_is_the_current_hd_frame() {
             "the HD frame is the xS upscale of the 1:1 frame",
         );
     }
+}
+
+/// The in-game panels: an HD `ENDTRN_U` texture replaces the upscaled palette
+/// button (per-asset substitution), while the label painted over it stays 1:1.
+#[test]
+fn hd_panel_buttons_are_substituted_from_the_ui_bank() {
+    let scale = RenderScale::Hd2;
+    let factor = scale.scale();
+
+    let Some(app) = started_app() else {
+        return;
+    };
+    let Some(assets) = app.assets() else {
+        return;
+    };
+    let Some(chrome) = assets.chrome.as_ref() else {
+        return;
+    };
+
+    let fixture = repo_path("max-brh/crates/max_assets/tests/data/remaster");
+
+    if !fixture.join("terrain_tile_ETC1S.ktx2").is_file() {
+        eprintln!("hd_presentation: KTX2 fixture is absent — skipped");
+
+        return;
+    }
+
+    let bitmap = max_assets::SimpleImage::decode(
+        assets.max_res.read("ENDTRN_U").expect("ENDTRN_U"),
+    )
+    .expect("ENDTRN_U decodes");
+
+    let mut window = [[0_u8; 3]; 256];
+
+    for (index, slot) in window.iter_mut().enumerate() {
+        *slot = chrome.frame.color(index as u8);
+    }
+
+    let registry = std::sync::Arc::new(HdUiRegistry::new(
+        [(bitmap.content_key(), "ENDTRN_U".to_string())],
+        window,
+    ));
+    let tag = max_assets::remaster::chrome_image_tag("ENDTRN_U", factor);
+    let manifest = max_assets::remaster::RemasterManifest::parse(&format!(
+        r#"{{"version":1,"assets":{{"{tag}":{{"path":"terrain_tile_ETC1S.ktx2","scale":{factor}}}}}}}"#
+    ))
+    .expect("manifest");
+    let cache = max_assets::remaster::RemasterCache::with_manifest(&fixture, manifest);
+    let texture = HdImage::from_texture(
+        &cache.resolve(&tag).expect("the ENDTRN_U tag resolves"),
+    )
+    .expect("HD image");
+    let bank = HdUiBank::new(cache, scale, registry);
+
+    let source = ChromeSource::with_panels(
+        chrome.frame.clone(),
+        chrome.panel_top.clone(),
+        chrome.panel_bottom.clone(),
+    );
+    let mut presenter = HdPresenter::with_layers(
+        scale,
+        None,
+        HdChrome::empty(scale),
+        HdFonts::empty(scale),
+    )
+    .with_chrome_source(source)
+    .with_ui_bank(bank);
+
+    let pp = app.render_frame();
+    let hd = app.render_frame_hd(&mut presenter);
+
+    assert_eq!(presenter.stats().hd_ui, 1, "the ENDTRN_U texture is loaded");
+    assert!(presenter.stats().ui_bytes > 0);
+
+    // The button occupies (390, 2, 72, 21) logically; its first texel is the
+    // picture's transparent index, so the 1:1 layer left it untouched and the HD
+    // texture becomes visible at the button origin.
+    let rect = END_TURN_BUTTON;
+    assert_eq!(hd.get(rect.ulx * factor as i32, rect.uly * factor as i32), texture.texel(0, 0));
+
+    // The label over the button keeps the exact nearest ×S pixels.
+    let expected = upscale_nearest(&pp, hd.width(), hd.height());
+    let mut label_pixels = 0;
+
+    for y in rect.uly..rect.uly + rect.height {
+        for x in rect.ulx..rect.ulx + rect.width {
+            let hd_pixel = hd.get(x * factor as i32, y * factor as i32);
+            let pp_pixel = expected.get(x * factor as i32, y * factor as i32);
+
+            if hd_pixel == pp_pixel {
+                label_pixels += 1;
+            }
+        }
+    }
+
+    assert!(
+        label_pixels > 0,
+        "some 1:1 pixels of the button (its label) must survive the substitution"
+    );
+    assert_ne!(
+        hd, expected,
+        "an HD button must differ from the pure ×S upscale of the 1:1 frame"
+    );
 }
