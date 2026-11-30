@@ -102,6 +102,7 @@ fn render_writes_only_the_selected_scale_of_a_unit_sprite() {
         &test_palette(),
         &[4],
         &["bomber".to_string()],
+        Background::None,
     )
     .unwrap();
 
@@ -121,6 +122,47 @@ fn render_writes_only_the_selected_scale_of_a_unit_sprite() {
 
     assert!(!output.join("unit_sprite_TANK_000_x4.png").exists());
     assert!(!output.join("unit_sprite_BOMBER_001_x2.png").exists());
+
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn the_review_background_is_composited_under_the_preview() {
+    let root = std::env::temp_dir().join(format!("art-bank-render-bg-{}", std::process::id()));
+    let input = root.join("sources_x4");
+    std::fs::create_dir_all(&input).unwrap();
+
+    // Two texels: one painted (index 3), one transparent.
+    png::write(
+        &input.join("unit_sprite_BOMBER_000_x4.png"),
+        2,
+        1,
+        &[3, 0, 0, 255, 4, 0, 0, 0],
+    )
+    .unwrap();
+
+    let mut paths = Vec::new();
+    collect_pngs(&input, &mut paths).unwrap();
+
+    render_files(
+        &paths,
+        &root.join("preview"),
+        &test_palette(),
+        &[4],
+        &[],
+        Background::Magenta,
+    )
+    .unwrap();
+
+    let (_width, _height, rgba) =
+        png::read(&root.join("preview/unit_sprite_BOMBER_000_x4.png")).unwrap();
+
+    assert_eq!(&rgba[0..4], &[3, 255, 0, 255], "palette colour is kept");
+    assert_eq!(
+        &rgba[4..8],
+        &[255, 0, 255, 255],
+        "background fills only A = 0"
+    );
 
     std::fs::remove_dir_all(&root).ok();
 }
@@ -147,6 +189,7 @@ fn a_selection_that_matches_nothing_is_an_error() {
         &test_palette(),
         &[4],
         &["COMMANDO".to_string()],
+        Background::None,
     )
     .unwrap_err();
 

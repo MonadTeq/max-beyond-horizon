@@ -6,11 +6,12 @@
 //!
 //! ```text
 //! extract   MAX.RES / .WRL / GNW fonts ──xBRZ+palette+seam lock / nearest──▶ sources_x<S>/*.png
-//! preview   unit frames ──identity palette──▶                         target/ai-preview
+//! preview   unit frames ──identity palette + opaque magenta fill──▶   target/ai-preview
 //! preview-tiles  unique tiles ──singles + 3x3 context sheets──▶       target/ai-tiles
 //! quantize  AI picture ──source index set + nearest coverage──▶       target/art-bank-quantized
 //! quantize-tiles  AI sheet ──centre cut + map palette + seam lock──▶  target/art-bank-quantized-tiles
 //! render    the bank index maps ──identity palette, full brightness──▶ <out>/<tag>.png
+//! stability AI-quantized sprite ──adjacent-frame histogram TV vs identity──▶ report / gate
 //! seams     all adjacent tile pairs ──outer 1-2 px──▶                report / gate
 //! freeze    the PNGs on disk ──SHA-256──▶                             meta/sources.sha256
 //! encode    the bank ──remaster-encode (ktx-rs)──▶                    target/remaster/*.ktx2 + manifest
@@ -50,6 +51,7 @@
 //! (`max_assets`/`max_render`/`max_app`) and writes only into
 //! `max-brh-assets/hd/` (committed) and `target/` (ignored).
 
+pub mod background;
 pub mod bank;
 pub mod check;
 pub mod chrome;
@@ -63,6 +65,7 @@ pub mod render;
 pub mod scale;
 pub mod sheets;
 pub mod sprites;
+pub mod stability;
 pub mod tile_scale;
 pub mod tiles;
 

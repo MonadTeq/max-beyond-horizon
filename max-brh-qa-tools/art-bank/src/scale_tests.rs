@@ -177,6 +177,52 @@ fn error_diffusion_never_leaves_the_source_index_set() {
 }
 
 #[test]
+fn the_background_outside_the_original_silhouette_never_becomes_an_index() {
+    // Source: 2x1, only the left texel painted (index 5). At x2 the accepted map
+    // is 4x2: the left block is covered, the right block is not.
+    let source = frame(2, 1, vec![Some(5), None]);
+    let palette = palette();
+    let inside = palette.rgba(5);
+
+    // Two AI pictures that agree inside the silhouette but use completely
+    // different fills outside it: opaque magenta (the default preview) and an
+    // arbitrary hidden colour. The fill must not reach the index map.
+    let mut magenta = Vec::new();
+    let mut hidden = Vec::new();
+
+    for _y in 0..2 {
+        for x in 0..4 {
+            if x < 2 {
+                magenta.extend_from_slice(&inside);
+                hidden.extend_from_slice(&inside);
+            } else {
+                magenta.extend_from_slice(&[255, 0, 255, 255]);
+                hidden.extend_from_slice(&[17, 200, 31, 255]);
+            }
+        }
+    }
+
+    let from_magenta = quantize_rgba(&magenta, 4, 2, &source, 2, &palette, false).unwrap();
+    let from_hidden = quantize_rgba(&hidden, 4, 2, &source, 2, &palette, false).unwrap();
+
+    assert_eq!(
+        from_magenta, from_hidden,
+        "the fill outside the original silhouette must not influence the result"
+    );
+
+    for (texel, pixel) in from_magenta.chunks_exact(4).enumerate() {
+        let x = texel % 4;
+
+        if x < 2 {
+            assert_eq!(pixel[0], 5, "the painted block keeps the source index");
+            assert_eq!(pixel[3], 255, "and the original coverage");
+        } else {
+            assert_eq!(pixel, &[0, 0, 0, 0], "the transparent block is zeroed");
+        }
+    }
+}
+
+#[test]
 fn xbrz_only_runs_at_x2_or_x4() {
     let rgba = vec![0_u8; 2 * 2 * 4];
 

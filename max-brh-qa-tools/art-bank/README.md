@@ -49,9 +49,15 @@ cargo run --release -- seams --mode xbrz-locked --scales 2,4
 cargo run --release -- seams --mode xbrz       # сырой xBRZ-по-одному (эксперимент)
 
 # 4. Внешний AI (спрайты, эксперимент владельца)
+#    preview по умолчанию кладёт спрайт на непрозрачный MAGENTA (255,0,255):
+#    Real-ESRGAN — трёхканальная модель и прозрачный фон читает как чёрный.
 cargo run --release -- preview                 # target/ai-preview/sources_x2|x4
+cargo run --release -- preview --background NONE          # прямой RGBA-экспорт
+cargo run --release -- preview --only BOMBER --scales 4   # один ресурс для прогона
 cargo run --release -- quantize --in target/ai-upscaled \
     --out target/art-bank-quantized            # error diffusion выключен
+# 4a. Покадровая стабильность палитры: AI против identity-банка
+cargo run --release -- stability --in target/art-bank-quantized --scales 4 --only BOMBER
 cargo run --release -- freeze                  # принять PNG на диске в freeze-список
 
 # 4b. Превью индекс-карт банка: R=индекс, A=покрытие → RGBA (identity-палитра,
@@ -59,6 +65,8 @@ cargo run --release -- freeze                  # принять PNG на дис�
 cargo run --release -- render --out ../../build/review/bank
 cargo run --release -- render --in ../../target/art-bank-quantized \
     --out ../../build/review/quantized --only unit_sprite_BOMBER --scales 4
+cargo run --release -- render --in ../../target/art-bank-quantized --background MAGENTA \
+    --out ../../build/review/quantized-magenta --only BOMBER --scales 4
 
 # 5. Кодирование: target/remaster/*.ktx2 + remaster-manifest.json
 cargo run --release -- encode                  # per-tag transport, см. ниже
@@ -165,6 +173,29 @@ Floyd–Steinberg (только внутри силуэта) для экспер
 покрытие при этом не меняются. Размер AI-картинки обязан быть ровно `×S`:
 ресайз двигал бы силуэт, а покрытие всё равно берётся из оригинала.
 
+**Фон превью (`--background`).** Real-ESRGAN — трёхканальная модель: прямой
+RGBA-экспорт с прозрачными текселями доходит до сети чёрным прямоугольником вокруг
+спрайта, и модель дорисовывает тёмный ореол и выдуманные цвета (результат первого
+прогона). Поэтому `preview` по умолчанию **композитит кадр на непрозрачный
+magenta `(255, 0, 255)`**: слой кладётся только под тексели `A = 0`, цвета
+палитры и их альфа не трогаются, файл получается полностью непрозрачным.
+`--background NONE` возвращает прежний прозрачный экспорт. Альфа при этом не
+теряется там, где важна: `quantize` берёт покрытие из **оригинального** кадра
+(точный nearest), а тексели вне силуэта пропускаются до поиска индекса, поэтому
+magenta-поле не может стать ни индексом, ни покрытием. Проверка «фон не протёк»
+входит в review-прогон (`verify.py`: `alpha_mismatch = 0`, `payload_leaks = 0`).
+
+**Покадровая стабильность палитры (`stability`).** AI работает кадр за кадром, и
+квантование не мешает соседним кадрам «прыгать» по долям индексов даже при почти
+неизменном рисунке — в игре это мерцание. `stability` считает для каждого кадра
+гистограмму индексов по закрашенным текселям, для каждой соседней пары — полное
+вариационное расстояние (`0` — одинаковый микс, `1` — непересекающиеся), и
+сравнивает AI с identity-банком того же ресурса. Допуск пары:
+`factor × max(дрейф пары у identity, средний дрейф identity) + floor`; по
+умолчанию `--factor 2.0`, `--floor 0.01`. Превышение → `FAIL` и код возврата 1.
+Это отдельная команда, а не гейт `check`: AI-кандидат живёт в своём каталоге,
+пока владелец его не принял.
+
 ### Превью результатов (`render`)
 
 `render` — визуальный контроль, а не шаг банка. Индекс-карта на диске хранит
@@ -177,12 +208,15 @@ Floyd–Steinberg (только внутри силуэта) для экспер
 cargo run --release -- render --out DIR           # банк: sources_x2 и sources_x4
 cargo run --release -- render --in DIR --out DIR  # любой каталог с <tag>.png (AI/квантование)
 cargo run --release -- render --only unit_sprite_BOMBER --scales 4 --in ... --out ...
+cargo run --release -- render --background MAGENTA ...   # фон под прозрачные тексели
 ```
 
 Пишутся только `unit_sprite_*` (единственный палитро-индексный класс банка; тени и
 шрифты — не палитровые карты и считаются skipped). `--only PATTERN` — повторяемый
 фильтр по подстроке тега без учёта регистра. Выход плоский: `<out>/<tag>.png`, тег
-уже содержит кратность.
+уже содержит кратность. `--background MAGENTA` (по умолчанию `NONE`) кладёт
+непрозрачный magenta под `A = 0` — так identity и AI-квантованный кадр можно
+сравнивать на одном поле, не различая «прозрачность» и «чёрный».
 
 ## Тайлы: xBRZ, палитра карты, швы и листы (Фаза 2)
 
@@ -379,75 +413,63 @@ cargo test --test reproduce                # standalone гейт
 cargo run --release -- extract --scales 4  # восстановить sources_x4
 ```
 
-## AI-эксперимент владельца (герои)
+## AI-эксперимент владельца (спрайты)
 
-Цель — проверить, даёт ли Real-ESRGAN anime-ветка лучший арт на героях, **не
-ломая** индекс-домен. AI недетерминирован, поэтому CI его не запускает; результат
-«замораживается» один раз. Пошагово:
+Портретный AI-эксперимент отклонён владельцем. Текущий кандидат — **спрайты
+юнитов** на общей модели Real-ESRGAN (`realesrgan-x4plus`), но с исправленным
+входом. Диагноз первого прогона: модель кормили RGBA-превью с прозрачным фоном;
+Real-ESRGAN — трёхканальная сеть, прозрачные тексели с нулевым RGB читаются как
+чёрный прямоугольник, и модель дорисовывает тёмный ореол и выдуманные цвета
+(«каша»). Вторая проблема — нестабильная палитра кадр-к-кадру (мерцание).
 
-1. **Экспорт превью** (identity-палитра, полная яркость; разрешение — исходного
-   кадра, `×S` даёт сам AI):
+Исправленный пайплайн (пример — BOMBER, ×4):
 
-   ```sh
-   cargo run --release -- preview --scales 2
-   # → target/ai-preview/sources_x2/unit_sprite_*_x2.png  (1530 кадров, source-size)
-   ```
-
-   Для эксперимента достаточно нескольких героев; можно скопировать подмножество
-   в отдельный каталог.
-
-2. **AI-апскейл.** Модель — anime-ветка Real-ESRGAN (`RealESRGAN_x4plus_anime_6B`,
-   `4x_AnimeSharp` и т.п.); general-модели (BSRGAN/Real-ESRGAN general) планом
-   отвергнуты — «мыло». Требования:
-   * выход ровно `×2` (или `×4`) от входа, без кропа/ресайза;
-   * формат PNG, RGBA/RGB — альфа не важна, покрытие всё равно берётся из
-     оригинала;
-   * имя файла = тег (`unit_sprite_TANK_000_x2.png`), иначе `quantize` пропустит
-     файл.
-
-   Пример для Real-ESRGAN ncnn (проверьте, что модель даёт нужную кратность):
+1. **Превью на непрозрачном фоне** — по умолчанию `MAGENTA`:
 
    ```sh
-   realesrgan-ncnn-vulkan -i target/ai-preview/sources_x2 \
-       -o target/ai-upscaled/sources_x2 -n realesr-animevideov3 -s 2 -f png
+   cargo run --release -- preview --scales 4 --only BOMBER \
+       --out ../../build/ai-experiment/bomber-bg/preview
+   # → <out>/sources_x4/unit_sprite_BOMBER_000_x4.png … 016  (source-size, opaque)
    ```
 
-3. **Квантование** в индекс-домен (по умолчанию без error diffusion):
+   `--background NONE` возвращает прямой RGBA-экспорт (для сравнения).
+
+2. **AI-апскейл ровно ×4** (имя файла = тег, PNG):
 
    ```sh
-   cargo run --release -- quantize --in target/ai-upscaled \
-       --out target/art-bank-quantized --scales 2
-   # → target/art-bank-quantized/sources_x2/<tag>.png  (R = индекс, A = покрытие)
+   & "C:\Program Files\Upscayl\resources\bin\upscayl-bin.exe" `
+       -i build\ai-experiment\bomber-bg\preview\sources_x4 `
+       -o build\ai-experiment\bomber-bg\ai-x4 `
+       -n realesrgan-x4plus -s 4 -m tools\ai-upscale\engine\models -f png
    ```
 
-   `--error-diffusion` — только для сравнения; на приёмку по умолчанию не идёт.
-
-4. **Визуальная приёмка.** Открыть превью, AI-выход и квантованный PNG рядом
-   (Aseprite/Krita в RGBA-режиме: `R` — это индекс, `A` — силуэт). Проверить:
-   силуэт совпал с оригиналом, командные слоты не «расползлись», на глаз нет
-   цветных артефактов. Квантованный PNG можно рисовать поверх только как RGBA:
-   индексированный режим редактора может потерять `R`-канал.
-
-5. **Приёмка в банк** (только после визуального ОК):
+3. **Квантование** в индекс-домен (покрытие и множество индексов — оригинала):
 
    ```sh
-   cp target/art-bank-quantized/sources_x2/unit_sprite_TANK_000_x2.png \
-      max-brh-assets/hd/sources_x2/
-   # записать в meta/recipe.json: model, weights_sha256, параметры, дата приёмки
-   cargo run --release -- freeze --scales 2
-   cargo run --release -- encode --scales 2
-   cargo run --release -- check --scales 2
+   cargo run --release -- quantize --in ../../build/ai-experiment/bomber-bg/ai-x4 \
+       --out ../../build/ai-experiment/bomber-bg/quantized --scales 4
    ```
 
-   `freeze` переписывает `meta/sources.sha256` по фактическим файлам. `recipe.json`
-   — руками: `model` (имя модели), `weights_sha256` (SHA-256 весов), `acceptance`
-   (дата), чтобы выход был воспроизводим «по рецепту».
+4. **Гейт покадровой стабильности** (мерцание):
 
-6. **Ограничения.** `check` жёстко проверяет Г1/Г2/Г2′ на принятых файлах.
-   `reproduce ×4` пере-выводит **детерминированный** банк; AI-заменённый ×4-файл
-   этим путём не воспроизводится by design. Если AI принимается и на ×4, это
-   фиксируется в `recipe.json`, а гейт `reproduce ×4` для такого банка не
-   запускается (либо ×4 остаётся xBRZ). Для Фазы 1 эксперимент — только ×2-герои.
+   ```sh
+   cargo run --release -- stability --in ../../build/ai-experiment/bomber-bg/quantized \
+       --scales 4 --only BOMBER
+   # допуск: factor × max(дрейф пары identity, средний identity) + floor; 2.0 / 0.01
+   ```
+
+5. **Review-пакет**: `render` identity и AI-квантованного на одном фоне
+   (`--background MAGENTA`), плюс отчёт с числами (`stability` + независимая
+   проверка покрытия/индексов). Прогон BOMBER и его числа — в
+   `build/ai-experiment/bomber-bg/review/README.md` (артефакт, вне git).
+
+Критерии приёмки: `stability` PASS; `alpha_mismatch = 0`, `index_escapes = 0`,
+`payload_leaks = 0`; визуально — силуэт без дрейфа, цвета из палитры оригинала,
+нет цветных ореолов/артефактов на краях. Финальный вердикт — за владельцем.
+
+`check` жёстко проверяет Г1/Г2/Г2′ на принятых файлах. `reproduce ×4` пере-выводит
+**детерминированный** банк; AI-заменённый ×4-файл этим путём не воспроизводится by
+design и фиксируется в `recipe.json` (модель, веса, дата приёмки).
 
 ## AI-эксперимент владельца (тайлы, Фаза 2)
 

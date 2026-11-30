@@ -7,7 +7,9 @@
 //!   xBRZ, map-palette/index quantization and the seam lock, everything else is
 //!   the exact nearest upscale (`--tile-mode` selects the tile pipeline);
 //! * `preview` — exports the RGBA preview of every unit frame for an external AI
-//!   experiment (the only picture a sprite upscaler is allowed to see);
+//!   experiment (the only picture a sprite upscaler is allowed to see), flattened
+//!   onto opaque magenta by default so a three-channel model does not read the
+//!   transparent area as black;
 //! * `preview-tiles` — exports the terrain tiles as per-texture singles and
 //!   `3 × 3` context sheets plus a manifest (the Phase 2 AI input);
 //! * `quantize` — maps an external AI sprite picture back to the source frame's
@@ -15,6 +17,10 @@
 //!   default);
 //! * `quantize-tiles` — cuts the centre out of AI-upscaled sheets, quantizes to
 //!   the map palette and locks the seam band;
+//! * `render` — renders the bank's index maps through the identity palette into
+//!   RGBA PNGs (optionally flattened onto a background) for human review;
+//! * `stability` — frame-to-frame palette drift of an AI-quantized sprite against
+//!   the identity bank (total variation of adjacent-frame index histograms);
 //! * `seams` — reports the seam drift of the bank or of a deterministic tile
 //!   mode over every adjacent pair of the 24 maps;
 //! * `freeze` — accepts hand-edited/AI PNGs by re-freezing `meta/sources.sha256`
@@ -31,10 +37,12 @@
 //! and a one-line verdict per gate; `check` exits non-zero when a hard gate fails,
 //! so it can be used as a build step.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 
+use art_bank::background::Background;
 use art_bank::bank::{ArtBank, AssetClass, SCALES};
 use art_bank::check::CheckSummary;
 use art_bank::data::GameData;
@@ -43,6 +51,7 @@ use art_bank::extract::{ExtractSummary, FreezeSummary};
 use art_bank::quantize::{PreviewSummary, QuantizeSummary};
 use art_bank::render::RenderSummary;
 use art_bank::sheets::{self, TileInputMode, TilePreviewSummary, TileQuantizeSummary};
+use art_bank::stability::{self, PairDrift, ResourceStability, StabilitySummary};
 use art_bank::tile_scale::{self, SeamSource, TileMode};
 use art_bank::{bank, check, encode, extract, quantize, render};
 
@@ -60,6 +69,7 @@ fn main() -> Result<()> {
         Some("quantize-tiles") => quantize_tiles_command(&arguments),
         Some("render") => render_command(&arguments),
         Some("seams") => seams_command(&arguments),
+        Some("stability") => stability_command(&arguments),
         Some("freeze") => freeze_command(&arguments),
         Some("encode") => encode_command(&arguments),
         Some("check") => check_command(&arguments),
@@ -80,12 +90,16 @@ fn usage() {
         "art-bank — HD art bank for the remaster (Phase 2: tiles, seams, xBRZ, AI sheets)\n\
          \n\
          usage: art-bank <command> [--root DIR] [--scales 2,4]\n\
-         \x20      art-bank preview  [--out DIR]\n\
+         \x20      art-bank preview  [--out DIR] [--background MAGENTA|NONE]\n\
+         \x20                            [--only PATTERN]...\n\
          \x20      art-bank preview-tiles [--out DIR] [--grid N] [--world WORLD]\n\
          \x20      art-bank quantize [--in DIR] [--out DIR] [--error-diffusion]\n\
          \x20      art-bank quantize-tiles --in DIR [--out DIR] [--mode sheets|singles]\n\
          \x20                            [--manifest FILE]\n\
          \x20      art-bank render   [--in DIR] [--out DIR] [--only PATTERN]...\n\
+         \x20                            [--background MAGENTA|NONE]\n\
+         \x20      art-bank stability --in DIR [--reference DIR] [--only PATTERN]...\n\
+         \x20                            [--factor N] [--floor F]\n\
          \x20      art-bank seams    [--mode bank|identity|xbrz|xbrz-locked|sheet|sheet-locked]\n\
          \x20      art-bank freeze\n\
          \x20      art-bank encode   [--out DIR] [--verify]\n\
@@ -98,7 +112,10 @@ fn usage() {
          \x20          interface picture, nearest for shadows/fonts/ui slots) plus\n\
          \x20          meta/recipe.json and the freeze list meta/sources.sha256\n\
          \x20 preview  export the RGBA preview of every unit frame for an external AI:\n\
-         \x20          <out>/sources_x<S>/<tag>.png (default target/ai-preview)\n\
+         \x20          <out>/sources_x<S>/<tag>.png (default target/ai-preview); the\n\
+         \x20          default background is opaque MAGENTA, so a 3-channel model does\n\
+         \x20          not read the transparent area as black; --background NONE keeps\n\
+         \x20          the straight RGBA export\n\
          \x20 preview-tiles  export per-texture tile singles and 3x3 context sheets for\n\
          \x20          an external AI plus manifest.json (default target/ai-tiles)\n\
          \x20 quantize map AI pictures under --in back to the source frame's index set\n\
@@ -108,7 +125,10 @@ fn usage() {
          \x20 render   render the bank's index maps (R = palette index, A = coverage)\n\
          \x20          through the identity palette at full brightness into RGBA PNGs,\n\
          \x20          so a human can look at a bank/quantize result; --only keeps a\n\
-         \x20          subset by tag substring\n\
+         \x20          subset by tag substring, --background flattens the preview\n\
+         \x20 stability  frame-to-frame palette drift of an AI-quantized sprite against\n\
+         \x20          the identity bank: total variation of the adjacent-frame index\n\
+         \x20          histograms, gated at --factor x the bank's own drift\n\
          \x20 seams    report the seam drift of the bank or of a deterministic tile mode\n\
          \x20          (adjacent tile pairs of all 24 maps, outer 1-2 px)\n\
          \x20 freeze   re-freeze meta/sources.sha256 over the PNGs on disk (accepting a\n\
@@ -129,18 +149,28 @@ fn usage() {
          \x20                 (default xbrz-locked: xBRZ + map palette + seam lock)\n\
          \x20 --sprite-mode M extract: identity | xbrz (default identity: exact xS\n\
          \x20                 nearest; xbrz is the Phase 1 experiment)\n\
-         \x20 --in DIR        quantize/quantize-tiles: AI output directory\n\
+         \x20 --in DIR        quantize/quantize-tiles/stability: AI output directory\n\
          \x20 --out DIR       preview/preview-tiles/quantize/quantize-tiles/encode output\n\
          \x20 --grid N        preview-tiles: context grid, odd and at least 3 (default 3)\n\
          \x20 --world W       preview-tiles: only one planet (default: all 24)\n\
          \x20 --mode M        quantize-tiles: sheets | singles\n\
          \x20                 seams: bank | identity | xbrz | xbrz-locked | sheet | sheet-locked\n\
          \x20 --manifest FILE quantize-tiles: preview manifest (default <in>/manifest.json)\n\
-         \x20 --only PATTERN  render: keep tags containing PATTERN (repeatable,\n\
-         \x20                 case-insensitive; e.g. --only unit_sprite_BOMBER)\n\
+         \x20 --background B  preview/render: MAGENTA | NONE (preview default MAGENTA,\n\
+         \x20                 render default NONE)\n\
+         \x20 --only PATTERN  preview/render/stability: keep tags containing PATTERN\n\
+         \x20                 (repeatable, case-insensitive; e.g. --only unit_sprite_BOMBER)\n\
+         \x20 --reference DIR stability: identity reference (default the bank's\n\
+         \x20                 sources_x<S>)\n\
+         \x20 --factor N      stability: accepted AI drift as a multiple of the identity\n\
+         \x20                 drift (default {STABILITY_FACTOR})\n\
+         \x20 --floor F       stability: absolute total-variation tolerance added to the\n\
+         \x20                 scaled baseline (default {STABILITY_FLOOR})\n\
          \x20 --error-diffusion  quantize: enable Floyd-Steinberg (off by default)\n\
          \x20 --verify        encode: re-encode every file in-process and compare\n\
-         \x20 --strict        check: also fail on picture-class (ETC1S) differences"
+         \x20 --strict        check: also fail on picture-class (ETC1S) differences",
+        STABILITY_FACTOR = stability::DEFAULT_FACTOR,
+        STABILITY_FLOOR = stability::DEFAULT_FLOOR
     );
 }
 
@@ -170,8 +200,13 @@ fn preview_command(arguments: &[String]) -> Result<()> {
     let out = option(arguments, "--out")
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join(quantize::PREVIEW_DIR));
+    let background = option(arguments, "--background")
+        .map(|value| Background::parse(&value))
+        .transpose()?
+        .unwrap_or_default();
+    let only = patterns(arguments, "--only")?;
 
-    let summary = quantize::export_preview(&bank, &out, &scales)?;
+    let summary = quantize::export_preview(&bank, &out, &scales, background, &only)?;
 
     print_preview(&summary);
 
@@ -250,8 +285,12 @@ fn render_command(arguments: &[String]) -> Result<()> {
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join(render::RENDER_DIR));
     let only = patterns(arguments, "--only")?;
+    let background = option(arguments, "--background")
+        .map(|value| Background::parse(&value))
+        .transpose()?
+        .unwrap_or(Background::None);
 
-    let summary = render::render(&bank, input.as_deref(), &out, &scales, &only)?;
+    let summary = render::render(&bank, input.as_deref(), &out, &scales, &only, background)?;
 
     print_render(&summary);
 
@@ -324,6 +363,43 @@ fn seams_command(arguments: &[String]) -> Result<()> {
     );
 
     if failed {
+        std::process::exit(1);
+    }
+
+    Ok(())
+}
+
+fn stability_command(arguments: &[String]) -> Result<()> {
+    let root = bank::find_root(arguments)?;
+    let scales = scales(arguments)?;
+    let bank = ArtBank::new(&root);
+    let input = option(arguments, "--in")
+        .map(PathBuf::from)
+        .context("`stability` needs `--in DIR` (the AI-quantized output)")?;
+    let reference = option(arguments, "--reference").map(PathBuf::from);
+    let only = patterns(arguments, "--only")?;
+    let factor = option(arguments, "--factor")
+        .map(|value| value.parse::<f64>().context("`--factor` is not a number"))
+        .transpose()?
+        .unwrap_or(stability::DEFAULT_FACTOR);
+    let floor = option(arguments, "--floor")
+        .map(|value| value.parse::<f64>().context("`--floor` is not a number"))
+        .transpose()?
+        .unwrap_or(stability::DEFAULT_FLOOR);
+
+    let summary = stability::run(
+        &bank,
+        &input,
+        reference.as_deref(),
+        &scales,
+        &only,
+        factor,
+        floor,
+    )?;
+
+    print_stability(&summary);
+
+    if !summary.passed() {
         std::process::exit(1);
     }
 
@@ -522,15 +598,29 @@ fn print_preview(summary: &PreviewSummary) {
 
     println!();
     println!(
-        "preview: {:.1} MiB in `{}`",
+        "preview: {:.1} MiB in `{}` · background: {} · filtered out by --only: {}",
         summary.bytes as f64 / (1024.0 * 1024.0),
-        summary.directory.display()
+        summary.directory.display(),
+        summary.background.name(),
+        summary.filtered
     );
     println!();
-    println!(
-        "The preview is the identity palette at full brightness. Run the AI on these \
-         files, then `art-bank quantize --in <ai-output>`."
-    );
+
+    if summary.background == Background::Magenta {
+        println!(
+            "The preview is the identity palette at full brightness, flattened onto opaque \
+             magenta `(255, 0, 255)`: a three-channel upscaler does not see a transparent \
+             rectangle and cannot read it as black. Run the AI on these files, then \
+             `art-bank quantize --in <ai-output>` — coverage still comes from the original \
+             silhouette, so the fill never reaches the bank."
+        );
+    } else {
+        println!(
+            "The preview is the identity palette at full brightness with a transparent \
+             background (`--background NONE`). Run the AI on these files, then \
+             `art-bank quantize --in <ai-output>`."
+        );
+    }
 }
 
 /// The report of `quantize`.
@@ -642,11 +732,12 @@ fn print_render(summary: &RenderSummary) {
     println!();
     println!(
         "rendered: {:.1} MiB in `{}` · skipped non-sprite pictures: {} · filtered out by \
-         --only: {}",
+         --only: {} · background: {}",
         summary.bytes as f64 / (1024.0 * 1024.0),
         summary.directory.display(),
         summary.skipped,
-        summary.filtered
+        summary.filtered,
+        summary.background.name()
     );
     println!();
     println!(
@@ -655,6 +746,178 @@ fn print_render(summary: &RenderSummary) {
          texels stay transparent. Read the bank with no `--in`, or an AI/quantized output \
          with `--in DIR`."
     );
+}
+
+/// The report of `stability`.
+fn print_stability(summary: &StabilitySummary) {
+    println!("## art-bank stability — frame-to-frame palette drift (AI vs identity)");
+    println!();
+    println!("| metric | value |");
+    println!("|---|---|");
+    println!("| input | `{}` |", summary.input.display());
+
+    let references = summary
+        .references
+        .iter()
+        .map(|(scale, path)| format!("x{scale}: `{}`", path.display()))
+        .collect::<Vec<_>>()
+        .join("<br>");
+    println!("| reference | {references} |");
+    println!("| factor | {:.2} |", summary.factor);
+    println!("| floor | {:.4} |", summary.floor);
+    println!();
+    println!(
+        "metric: total variation of the per-frame painted-index histogram \
+         (0 = identical palette mix, 1 = disjoint); allowance: \
+         `factor × max(identity pair, identity mean) + floor`."
+    );
+    println!();
+
+    let mut per_scale: BTreeMap<u32, Vec<&ResourceStability>> = BTreeMap::new();
+
+    for resource in &summary.resources {
+        per_scale.entry(resource.scale).or_default().push(resource);
+    }
+
+    for (scale, resources) in per_scale {
+        println!("### x{scale}");
+        println!();
+        println!(
+            "| resource | frames ref/AI | pairs | identity max | identity mean | AI max | \
+             AI mean | max ratio | mean ratio | colour max ref/AI | gate |"
+        );
+        println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|");
+
+        for resource in &resources {
+            println!(
+                "| {} | {}/{} | {} | {:.4} | {:.4} | {:.4} | {:.4} | {} | {} | {:.4}/{:.4} | {} |",
+                resource.resource,
+                resource.frames,
+                resource.ai_frames,
+                resource.pairs.len(),
+                resource.identity_max,
+                resource.identity_mean,
+                resource.ai_max,
+                resource.ai_mean,
+                ratio_text(resource.max_ratio),
+                ratio_text(resource.mean_ratio),
+                resource.identity_color_max,
+                resource.ai_color_max,
+                if resource.passed() { "pass" } else { "FAIL" }
+            );
+        }
+
+        println!();
+        println!(
+            "| resource | distinct indices ref | distinct indices AI | same-frame TV max | \
+             same-frame TV mean |"
+        );
+        println!("|---|---:|---:|---:|---:|");
+
+        for resource in &resources {
+            println!(
+                "| {} | {}–{} | {}–{} | {:.4} | {:.4} |",
+                resource.resource,
+                resource.identity_distinct_min,
+                resource.identity_distinct_max,
+                resource.ai_distinct_min,
+                resource.ai_distinct_max,
+                resource.same_frame_max,
+                resource.same_frame_mean
+            );
+        }
+
+        println!();
+    }
+
+    println!("### Adjacent pairs (worst AI drift first)");
+    println!();
+    println!("| resource | scale | pair | identity TV | AI TV | allowed | AI/identity | over |");
+    println!("|---|---|---|---:|---:|---:|---:|---|");
+
+    let mut rows: Vec<(&ResourceStability, &PairDrift)> = summary
+        .resources
+        .iter()
+        .flat_map(|resource| resource.pairs.iter().map(move |pair| (resource, pair)))
+        .collect();
+    rows.sort_by(|left, right| right.1.ai.total_cmp(&left.1.ai));
+
+    for (resource, pair) in rows.iter().take(60) {
+        println!(
+            "| {} | x{} | {}->{} | {:.4} | {:.4} | {:.4} | {} | {} |",
+            resource.resource,
+            resource.scale,
+            pair.previous,
+            pair.next,
+            pair.identity,
+            pair.ai,
+            pair.allowed,
+            ratio_text(pair_ratio(*pair)),
+            if pair.over_limit { "yes" } else { "no" }
+        );
+    }
+
+    if rows.len() > 60 {
+        println!();
+        println!("- … and {} more pair(s)", rows.len() - 60);
+    }
+
+    println!();
+
+    let failures = summary.all_failures();
+    let pairs: usize = summary
+        .resources
+        .iter()
+        .map(|resource| resource.pairs.len())
+        .sum();
+    let over: usize = summary
+        .resources
+        .iter()
+        .map(ResourceStability::over_limit_pairs)
+        .sum();
+
+    if failures.is_empty() {
+        println!(
+            "result: **PASS** — {pairs} adjacent pair(s) within {:.2}x of the identity drift \
+             (floor {:.4}), {over} over the allowance",
+            summary.factor, summary.floor
+        );
+    } else {
+        println!(
+            "result: **FAIL** — {} problem(s), {over} of {pairs} adjacent pair(s) over the \
+             allowance",
+            failures.len()
+        );
+        println!();
+
+        for failure in failures.iter().take(40) {
+            println!("- {failure}");
+        }
+
+        if failures.len() > 40 {
+            println!("- … and {} more", failures.len() - 40);
+        }
+    }
+}
+
+/// A ratio as a report cell (`inf` when the baseline is zero).
+fn ratio_text(value: f64) -> String {
+    if value.is_finite() {
+        format!("{value:.2}")
+    } else {
+        "inf".to_string()
+    }
+}
+
+/// AI/identity ratio of one pair, with the zero-baseline case spelled out.
+fn pair_ratio(pair: &PairDrift) -> f64 {
+    if pair.identity > 1e-12 {
+        pair.ai / pair.identity
+    } else if pair.ai > 1e-12 {
+        f64::INFINITY
+    } else {
+        1.0
+    }
 }
 
 /// The report of `freeze`.

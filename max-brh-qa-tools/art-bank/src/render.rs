@@ -11,13 +11,16 @@
 //! the bank. Shadows (`R` = darkening level) and fonts (`A` = ink) are not palette
 //! maps, so passing them through the palette would invent colours. They are
 //! counted as skipped. `--only` keeps a subset by tag substring, which is how a
-//! single unit is pulled out of the 1530-frame bank.
+//! single unit is pulled out of the 1530-frame bank. `--background` flattens the
+//! result onto a solid fill, so an identity and an AI-quantized frame can be
+//! compared on the same field (the review package uses magenta for both).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{ensure, Context, Result};
 
+use crate::background::Background;
 use crate::bank::{scale_of_tag, ArtBank, AssetClass};
 use crate::data::GameData;
 use crate::png::{self, collect_pngs};
@@ -39,6 +42,8 @@ pub struct RenderSummary {
     pub skipped: usize,
     /// Unit sprites skipped because no `--only` pattern matched their tag.
     pub filtered: usize,
+    /// Background the preview was flattened onto.
+    pub background: Background,
 }
 
 /// Renders an index map (`R` = palette index, `A` = coverage) into RGBA.
@@ -98,6 +103,7 @@ pub fn render(
     output: &Path,
     scales: &[u32],
     only: &[String],
+    background: Background,
 ) -> Result<RenderSummary> {
     ensure!(!scales.is_empty(), "no presentation scale selected");
 
@@ -121,7 +127,7 @@ pub fn render(
 
     ensure!(!paths.is_empty(), "no PNG pictures to render");
 
-    render_files(&paths, output, &palette, scales, only)
+    render_files(&paths, output, &palette, scales, only, background)
 }
 
 /// Renders `paths` into `output`: the file-I/O half, without the game data.
@@ -131,12 +137,14 @@ fn render_files(
     palette: &PreviewPalette,
     scales: &[u32],
     only: &[String],
+    background: Background,
 ) -> Result<RenderSummary> {
     std::fs::create_dir_all(output)
         .with_context(|| format!("cannot create {}", output.display()))?;
 
     let mut summary = RenderSummary {
         directory: output.to_path_buf(),
+        background,
         ..RenderSummary::default()
     };
 
@@ -175,8 +183,9 @@ fn render_files(
         }
 
         let (width, height, index_map) = png::read(path)?;
-        let rgba = rgba_preview(&index_map, palette)
+        let mut rgba = rgba_preview(&index_map, palette)
             .with_context(|| format!("cannot render {}", path.display()))?;
+        background.composite(&mut rgba);
         let out_path = output.join(format!("{tag}.png"));
 
         png::write(&out_path, width, height, &rgba)?;

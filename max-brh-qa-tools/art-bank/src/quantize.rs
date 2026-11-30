@@ -4,11 +4,18 @@
 //!
 //! 1. **Preview export** — the index map is rendered through the palette
 //!    (identity LUT, full brightness) into an ordinary RGBA picture. This is what
-//!    an AI upscaler (Real-ESRGAN anime on the hero portraits, or any other
-//!    experiment) is allowed to see: it has no access to the palette indices.
+//!    an AI upscaler (Real-ESRGAN on the unit frames, or any other experiment) is
+//!    allowed to see: it has no access to the palette indices.
+//!    The default export is **flattened onto opaque magenta** ([`Background`]):
+//!    Real-ESRGAN is a three-channel model, and a transparent background reads as
+//!    black to it, which is what made the Phase 1 result hallucinate. `--background
+//!    NONE` restores the straight RGBA export. The silhouette is not taken from
+//!    the picture in either case.
 //! 2. **Quantization** — the AI picture comes back at `×2`/`×4` and is mapped to
 //!    the source frame's **own** index set, with the original silhouette as
 //!    coverage and a deterministic tie-break. Error diffusion is off by default.
+//!    Texels outside that silhouette — the whole magenta field included — are
+//!    skipped before they can become an index.
 //!
 //! The output of `quantize` is a normal bank source (`<tag>.png` with `R` =
 //! palette index, `A` = coverage), so the same `encode`/`check` gates apply. Nothing
@@ -20,9 +27,11 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
+use crate::background::Background;
 use crate::bank::{sprite_tag, ArtBank};
 use crate::data::GameData;
 use crate::png;
+use crate::render::tag_selected;
 use crate::scale::{preview_rgba, quantize_external};
 use crate::sprites::resource_table;
 
@@ -40,6 +49,10 @@ pub struct PreviewSummary {
     pub scales: BTreeMap<u32, usize>,
     /// Total PNG bytes.
     pub bytes: u64,
+    /// Background the frames were flattened onto.
+    pub background: Background,
+    /// Frames skipped because no `--only` pattern matched their tag.
+    pub filtered: usize,
 }
 
 /// What `quantize` accepted.
@@ -67,13 +80,27 @@ pub struct QuantizeSummary {
 /// The file name is the manifest tag, so an AI tool can be run directory-wide and
 /// the result keeps the association. The preview is the identity LUT at full
 /// brightness — exactly the picture the palette produces, with no team or cycle.
-pub fn export_preview(bank: &ArtBank, output: &Path, scales: &[u32]) -> Result<PreviewSummary> {
+///
+/// `background` flattens every frame onto a solid fill before it is written
+/// (default [`Background::Magenta`]). An external upscaler sees an ordinary
+/// three-channel picture instead of a transparent rectangle, which is the whole
+/// point of the option; the original silhouette still decides coverage later.
+/// `only` keeps tags containing at least one pattern (case-insensitive), so a
+/// single unit can be fed to the model without exporting 1530 frames.
+pub fn export_preview(
+    bank: &ArtBank,
+    output: &Path,
+    scales: &[u32],
+    background: Background,
+    only: &[String],
+) -> Result<PreviewSummary> {
     anyhow::ensure!(!scales.is_empty(), "no presentation scale selected");
 
     let data = GameData::open(bank.root())?;
     let palette = data.preview_palette()?;
     let mut summary = PreviewSummary {
         directory: output.to_path_buf(),
+        background,
         ..PreviewSummary::default()
     };
 
@@ -89,10 +116,18 @@ pub fn export_preview(bank: &ArtBank, output: &Path, scales: &[u32]) -> Result<P
                 let frame = sheet
                     .frame(index)
                     .with_context(|| format!("`{resource}` frame {index} is missing"))?;
-                let pixels = preview_rgba(frame, &palette);
                 let frame_index =
                     u16::try_from(index).context("frame index does not fit in u16")?;
                 let tag = sprite_tag(&resource, frame_index, scale);
+
+                if !tag_selected(&tag, only) {
+                    summary.filtered += 1;
+
+                    continue;
+                }
+
+                let mut pixels = preview_rgba(frame, &palette);
+                background.composite(&mut pixels);
                 let path = directory.join(format!("{tag}.png"));
 
                 png::write(
@@ -109,6 +144,12 @@ pub fn export_preview(bank: &ArtBank, output: &Path, scales: &[u32]) -> Result<P
             }
         }
     }
+
+    anyhow::ensure!(
+        !summary.scales.is_empty(),
+        "no unit-sprite frame matched the selection in {}",
+        output.display()
+    );
 
     Ok(summary)
 }
