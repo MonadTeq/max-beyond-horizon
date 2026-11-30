@@ -16,6 +16,32 @@
 
 ### Изменено
 
+- **Custom Game: вылет при подтверждении места посадки (переполнение стека).**
+  Причина — не игровая логика, а сборка: PE-умолчание главного потока — 1 МиБ.
+  `.cargo/config.toml` с `/STACK:8388608` cargo читает из **каталога запуска**,
+  поэтому release-GUI, собранный из корня репозитория (`cargo build --release
+  --manifest-path max-brh/Cargo.toml`), линковался с 1 МиБ; клик по клетке высадки
+  запускает создание партии (`GameManager_InitGame`: генерация карты и ресурсов,
+  высадка армий), и процесс падал с `STATUS_STACK_OVERFLOW` (0xC00000FD, WER
+  `AppCrash_max-brh.exe`, `__chkstk`). `max_app/build.rs` теперь сам передаёт
+  `/STACK:8388608` (MSVC) / `-Wl,--stack,8388608` (GNU) для Windows — независимо
+  от каталога запуска; регресс-тест `max_app/tests/main_thread_stack.rs` разбирает
+  PE `SizeOfStackReserve` (≥ 8 МиБ). Проверено живьём: release-клиент до фикса
+  падал на клике высадки, после — партия стартует (`031-023`, turn 1).
+
+- **Постоянные звуки юнита — циклы; громкость — по удалению камеры.**
+  `SC_UNITS` `sfx_types`: `idle`/`drive`/`building` — `infinite_looping`
+  (`loop_count = -1`, `sound_manager.cpp:468`), `stop` — один раз; порт играл все
+  один раз. Теперь `idle`/`drive`/`building` идут `PlayMode::Loop` одним голосом
+  (`m_sfx`, `:783-789`), смена вида/выделения заменяет или останавливает цикл
+  (`App::unit_loop`). Громкость клипа — `volume/100 × GetDistanceAttenuation`
+  (шахматное расстояние камера→юнит в клетках, до нуля на 112) `×
+  GetZoomAttenuation` (половина на минимальном зуме), `:483-484/853-870`; у цикла
+  пересчитывается каждый кадр (`UpdateSfxPosition`, `:496-539`), у боевых — по
+  клетке события (`UnitSound::grid`). Панорама (`GetPanning`) не моделируется.
+  Snapshot/CRC и 1:1 golden не затронуты; тесты — `unitsfx`, `sfx`,
+  `tests/unit_sound_loop.rs`, `tests/unit_move_sounds.rs`.
+
 - **GPU-нагрузка презентации: Tracy-зоны проходов и пропуск одинаковых кадров.**
   Жалоба владельца на чрезмерную нагрузку GPU (RTX 3080 Ti) разобрана замером
   (`max-brh-docs/development/profiling.md`, «GPU-нагрузка презентации»), всё —

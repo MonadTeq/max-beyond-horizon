@@ -714,6 +714,13 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// ([`unitsfx::SelectedUnitSounds`], `SoundManager::PlaySfx(unit, …)`). Frame
     /// state only: the simulation is read, never written; not part of the snapshot/CRC.
     unit_sfx: unitsfx::SelectedUnitSounds,
+    /// The loop the selected unit's persistent sound must keep sounding
+    /// (`SoundManager::m_sfx`): `Some` — `idle`/`drive`/`building` with the
+    /// camera-attenuated gain of the frame. Played/kept by
+    /// [`App::present_combat_audio`]; not part of the snapshot/CRC.
+    unit_loop: Option<sfx::CombatSfx>,
+    /// The loop must restart even when its tag did not change (the selection moved).
+    unit_loop_restart: bool,
     /// Open pause dialog (`PauseMenu_Menu` → `DialogMenu`, `Alt+P`).
     pause_dialog: Option<dialog::DialogMenu>,
     /// What the pause was before the dialog was opened (to restore after `OK`).
@@ -1299,6 +1306,8 @@ impl<D: Dispatcher> App<D> {
             sounds: Vec::new(),
             unit_sounds: Vec::new(),
             unit_sfx: unitsfx::SelectedUnitSounds::default(),
+            unit_loop: None,
+            unit_loop_restart: false,
             pause_dialog: None,
             pause_was_paused: false,
             alloc_menu: None,
@@ -3399,11 +3408,14 @@ impl<D: Dispatcher> App<D> {
         const MAX_QUEUED: usize = 64;
 
         let events = self.universe.take_unit_sounds();
+        let camera = sfx::CameraAttenuation::for_viewport(&self.map_viewport());
         let mut added = 0;
 
         for event in events {
             if let Some(sound) = sfx::combat_sound(event) {
-                self.unit_sounds.push(sound);
+                // `PlaySfx` multiplies the table volume by the positional factors
+                // (`sound_manager.cpp:483-484`) at the event's cell (`:465-466`).
+                self.unit_sounds.push(camera.apply(sound, event.grid));
                 added += 1;
             }
         }
@@ -3432,13 +3444,14 @@ impl<D: Dispatcher> App<D> {
 
         // Separate field borrows: the cursor and the facade are disjoint fields.
         let events = self.universe_events.drain(&mut self.universe);
+        let camera = sfx::CameraAttenuation::for_viewport(&self.map_viewport());
         let mut added = 0;
 
         for event in events {
             match event {
                 GameEvent::Sound(event) => {
                     if let Some(sound) = sfx::combat_sound(event) {
-                        self.unit_sounds.push(sound);
+                        self.unit_sounds.push(camera.apply(sound, event.grid));
                         added += 1;
                     }
                 }
@@ -3555,10 +3568,15 @@ impl<D: Dispatcher> App<D> {
         const MAX_QUEUED: usize = 64;
 
         let selected = self.hud.selected;
-        let sounds = self.unit_sfx.update(self.universe.snapshot(), selected);
-        let added = sounds.len();
+        let camera = sfx::CameraAttenuation::for_viewport(&self.map_viewport());
+        let update = self
+            .unit_sfx
+            .update(self.universe.snapshot(), selected, Some(camera));
+        let added = update.plays.len();
 
-        self.unit_sounds.extend(sounds);
+        self.unit_loop = update.looping;
+        self.unit_loop_restart = update.restart;
+        self.unit_sounds.extend(update.plays);
 
         if self.unit_sounds.len() > MAX_QUEUED {
             let excess = self.unit_sounds.len() - MAX_QUEUED;
@@ -3571,6 +3589,12 @@ impl<D: Dispatcher> App<D> {
     /// Current combat sound queue (for tests/QA).
     pub fn unit_sounds(&self) -> &[sfx::CombatSfx] {
         &self.unit_sounds
+    }
+
+    /// The persistent loop of the selected unit that must keep sounding
+    /// (`idle`/`drive`/`building`), with the camera-attenuated gain of the frame.
+    pub fn unit_loop(&self) -> Option<sfx::CombatSfx> {
+        self.unit_loop
     }
 
     /// Plays the combat sounds of the frame that has just been simulated.
@@ -3598,6 +3622,32 @@ impl<D: Dispatcher> App<D> {
                 submitted += 1;
             }
         }
+
+        // The persistent unit loop — `SoundManager::m_sfx` (`sound_manager.cpp:783-789`):
+        // `PlaySfx` starts it only on a kind change (`:431`), and
+        // `UpdateSfxPosition` (`:496-539`) re-applies its positional volume every
+        // camera move, so an unchanged loop only gets a new gain.
+        match (enabled, self.unit_loop) {
+            (true, Some(unit_loop)) => {
+                let restart =
+                    self.unit_loop_restart || audio.unit_loop_name() != Some(unit_loop.tag);
+
+                if restart {
+                    if audio.play_unit_loop(unit_loop.tag, unit_loop.gain) {
+                        submitted += 1;
+                    }
+                } else {
+                    audio.set_unit_loop_gain(unit_loop.gain);
+                }
+            }
+            _ => {
+                if audio.unit_loop_name().is_some() {
+                    audio.stop_unit_loop();
+                }
+            }
+        }
+
+        self.unit_loop_restart = false;
 
         submitted
     }
@@ -4246,6 +4296,8 @@ impl<D: Dispatcher> App<D> {
         self.build_site = None;
         // The engine/building sounds of the selected unit belong to the old match.
         self.unit_sfx.reset();
+        self.unit_loop = None;
+        self.unit_loop_restart = false;
         // The corner portrait and its playback belong to the old match:
         // `GameManager_InitGame` resets `GameManager_PlayFlic = false`
         // (`game_manager.cpp:3016`), and the next selection decodes frame 0.

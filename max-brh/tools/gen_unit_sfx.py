@@ -137,6 +137,11 @@ def main():
                     "resource": resolved["resource"],
                     "volume": resolved["volume"],
                     "default": resolved["default"],
+                    # `sfx_types` flags: `persistent` selects the single unit SFX
+                    # slot (`SoundManager::PlaySfx`, sound_manager.cpp:413-494) and
+                    # `infinite_looping` becomes `loop_count = -1` (`:468`).
+                    "persistent": resolved["persistent"],
+                    "looping": resolved["looping"],
                 }
         records.append(record)
 

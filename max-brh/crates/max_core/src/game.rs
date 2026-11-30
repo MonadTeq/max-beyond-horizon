@@ -169,7 +169,8 @@ pub enum UnitSoundKind {
 /// The `*.SPW` resource and volume are chosen on the client by the `SC_UNITS` table
 /// (`SoundManager::PlaySfx(UnitInfo*, Unit::SfxType)`,
 /// `sound_manager.cpp:413-490`): the simulation must remain free of references to
-/// resources (DESIGN §6.1), so the event carries only the unit id and the sound type.
+/// resources (DESIGN §6.1), so the event carries only the unit id, its position and
+/// the sound type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UnitSound {
     /// The unit whose sound plays (`PlaySfx(unit, …)`).
@@ -177,6 +178,11 @@ pub struct UnitSound {
     /// Unit type at event time (`unit->GetUnitType()`): the client picks the sound
     /// from `SC_UNITS` by it, even if the unit is already destroyed when read.
     pub unit_type: crate::enums::UnitType,
+    /// Unit cell at event time — `job->grid_x/grid_y = unit->grid_x/grid_y`
+    /// (`sound_manager.cpp:465-466`), the source of the positional volume
+    /// (`GetDistanceAttenuation`, `:483-484`). Captured here because the unit may be
+    /// gone by the time the client drains the queue (explosions).
+    pub grid: crate::geo::Point,
     /// Sound type.
     pub kind: UnitSoundKind,
 }

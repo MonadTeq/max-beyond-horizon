@@ -59,12 +59,25 @@
 //! `SFX_TYPE_TURRET` (`:2820-2822`). They are **persistent** sounds in `SC_UNITS`
 //! (`drive`/`stop`/`building`), so `PlaySfx` starts them once per change and never
 //! plays a default one (`sound_manager.cpp:429-435`); the state machine is
-//! [`crate::unitsfx::SelectedUnitSounds`].
+//! [`crate::unitsfx::SelectedUnitSounds`]. `sfx_types.infinite_looping` makes
+//! `idle`/`drive`/`building` endless loops (`:468`), and every unit sound carries the
+//! positional volume of [`CameraAttenuation`] (`:483-484`).
+//!
+//! # Positional volume
+//!
+//! `SoundManager::PlaySfx` multiplies the table volume by `GetDistanceAttenuation`
+//! (Chebyshev cell distance from the map-view center, fading to silence over
+//! [`ATTENUATION_RANGE`] = 112 cells) and by `GetZoomAttenuation` (half volume at the
+//! minimum zoom), `sound_manager.cpp:853-870`. [`CameraAttenuation`] reproduces the
+//! two factors; the frame loop re-applies them to the running unit loop, exactly like
+//! `SoundManager::UpdateSfxPosition` (`:496-539`). Panning (`GetPanning`) is not
+//! modeled: the client does not render a stereo image of the map view.
 
 use std::sync::OnceLock;
 
 use max_core::enums::{UnitType, UNIT_END};
 use max_core::game::{UnitSound, UnitSoundKind};
+use max_core::geo::Point;
 use serde::Deserialize;
 
 /// UI sound event.
@@ -178,17 +191,31 @@ pub struct UnitSfxInfo {
     /// `is_default` C++: the unit did not define its own sound and played
     /// `default_sound_effects` (`units.cpp:288`).
     pub is_default: bool,
+    /// `sfx_types.persistent` (`SC_UNITS`): the sound occupies the single
+    /// persistent unit slot, so it starts only on a kind change
+    /// (`sound_manager.cpp:431-435`) and is replaced (faded out) by the next one
+    /// (`:783-789`).
+    pub persistent: bool,
+    /// `sfx_types.infinite_looping` (`SC_UNITS`): `loop_count = -1`
+    /// (`sound_manager.cpp:468`), i.e. the clip repeats until it is replaced.
+    pub looping: bool,
 }
 
-/// A combat sound ready to play: the resource tag and gain 0..1.
+/// A unit sound ready to play: the resource tag and gain 0..1.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CombatSfx {
     /// Resource tag (`AudioPlayer::play_gain`).
     pub tag: &'static str,
-    /// Volume from the unit table (`volume / 100`).
+    /// Volume from the unit table (`volume / 100`), already attenuated by the
+    /// camera distance/zoom where a camera is known.
     pub gain: f32,
     /// `is_default` (diagnostics/tests).
     pub is_default: bool,
+    /// `sfx_types.persistent` (`SC_UNITS`).
+    pub persistent: bool,
+    /// `sfx_types.infinite_looping` (`SC_UNITS`) — play with
+    /// [`crate::audio::PlayMode::Loop`] and keep it until it is replaced.
+    pub looping: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -197,6 +224,10 @@ struct UnitSfxJson {
     volume: u8,
     #[serde(default)]
     default: bool,
+    #[serde(default)]
+    persistent: bool,
+    #[serde(default)]
+    looping: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -257,15 +288,18 @@ pub fn unit_sound(unit_type: UnitType, kind: UnitSoundKind) -> Option<UnitSfxInf
         tag: entry.resource.as_str(),
         volume: entry.volume,
         is_default: entry.default,
+        persistent: entry.persistent,
+        looping: entry.looping,
     })
 }
 
 /// Simulation event → combat sound (`SoundManager::PlaySfx`).
 ///
 /// Volume — `volume / 100` from `SC_UNITS` (`sound_manager.cpp:479-482`:
-/// `const float volume = sfx_info.volume / 100.0f`). Distance attenuation and
-/// panning in C++ (`GetDistanceAttenuation`/`GetPanning`) are not
-/// modeled in the port: there is one camera, and the effect volume is already set by the `FX` setting.
+/// `const float volume = sfx_info.volume / 100.0f`), before the camera
+/// attenuation of [`CameraAttenuation`] (the caller applies it where the camera
+/// is known: `PlaySfx` multiplies by `GetDistanceAttenuation` and
+/// `GetZoomAttenuation` in the same job, `:483-484`).
 pub fn combat_sound(event: UnitSound) -> Option<CombatSfx> {
     let info = unit_sound(event.unit_type, event.kind)?;
 
@@ -273,7 +307,101 @@ pub fn combat_sound(event: UnitSound) -> Option<CombatSfx> {
         tag: info.tag,
         gain: f32::from(info.volume) / 100.0,
         is_default: info.is_default,
+        persistent: info.persistent,
+        looping: info.looping,
     })
+}
+
+// ---------------------------------------------------------------------------
+// Camera attenuation — SoundManager::GetDistanceAttenuation/GetZoomAttenuation
+// ---------------------------------------------------------------------------
+
+/// `SOUND_MANAGER_ATTENUATION_RANGE` (`sound_manager.cpp:52`): grid cells over
+/// which a positional effect fades to silence. Fixed, not relative to the map.
+pub const ATTENUATION_RANGE: i32 = 112;
+
+/// Zoom level above which no attenuation applies
+/// (`no_attenuation_threshold`, `sound_manager.cpp:860`).
+pub const NO_ZOOM_ATTENUATION: u32 = 32;
+/// Zoom level at which the zoom attenuation is at its minimum of 0.5
+/// (`minimum_zoom_level`, `sound_manager.cpp:861`).
+pub const MIN_ZOOM_ATTENUATION_LEVEL: u32 = 4;
+
+/// `SoundManager::GetDistanceAttenuation` (`sound_manager.cpp:853-857`):
+/// `1 - min(max(|dx|, |dy|), 112) / 112` — Chebyshev distance in cells from the
+/// map-view center to the unit.
+pub fn distance_attenuation(distance_x: i32, distance_y: i32) -> f32 {
+    let distance = distance_x.max(distance_y).clamp(0, ATTENUATION_RANGE);
+
+    1.0 - distance as f32 / ATTENUATION_RANGE as f32
+}
+
+/// `SoundManager::GetZoomAttenuation` (`sound_manager.cpp:859-870`).
+///
+/// `1.0` from zoom 32 (the default 1:1 game zoom) up; `0.5` at zoom 4 and linear
+/// in between, so a zoomed-out camera hears the engine at half volume.
+pub fn zoom_attenuation(zoom: u32) -> f32 {
+    if zoom < NO_ZOOM_ATTENUATION {
+        0.5 + 0.5 * (zoom as f32 - MIN_ZOOM_ATTENUATION_LEVEL as f32)
+            / (NO_ZOOM_ATTENUATION - MIN_ZOOM_ATTENUATION_LEVEL) as f32
+    } else {
+        1.0
+    }
+}
+
+/// Camera state of the positional volume of `SoundManager::PlaySfx`.
+///
+/// The oracle keeps `GameManager_MapView` in **map cells**
+/// (`GameManager_MapWindowDrawBounds.ulx / GFX_MAP_TILE_SIZE`,
+/// `game_manager.cpp:1623-1626`) and measures the sound distance from its center:
+/// `grid_center = (MapView.ulx + MapView.lrx) / 2` (`sound_manager.cpp:471-475`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CameraAttenuation {
+    /// Map-view center in cells (`(ulx + lrx) / 2`, integer division).
+    pub center: Point,
+    /// `Gfx_ZoomLevel` (pixels per cell; 64 is 1:1).
+    pub zoom: u32,
+}
+
+impl CameraAttenuation {
+    /// Camera for a map-view center in cells and a zoom level.
+    pub fn new(center: Point, zoom: u32) -> Self {
+        Self { center, zoom }
+    }
+
+    /// Camera of a rendered map viewport.
+    ///
+    /// Uses the **visible** cell range, exactly like `GameManager_MapView`: its
+    /// center is `(ulx + lrx) / 2` of the cells that cover the map window, which
+    /// at the window edges is clamped by the map, not by the camera center.
+    pub fn for_viewport(viewport: &max_render::viewport::Viewport) -> Self {
+        let center = viewport.visible_tiles().map_or(Point::new(0, 0), |range| {
+            Point::new(
+                ((i32::from(range.x0) + i32::from(range.x1)) / 2) as i16,
+                ((i32::from(range.y0) + i32::from(range.y1)) / 2) as i16,
+            )
+        });
+
+        Self::new(center, viewport.zoom())
+    }
+
+    /// `GetDistanceAttenuation * GetZoomAttenuation` for a unit at `grid`
+    /// (`sound_manager.cpp:483-484`).
+    pub fn volume(&self, grid: Point) -> f32 {
+        let distance_x = (i32::from(grid.x) - i32::from(self.center.x)).unsigned_abs() as i32;
+        let distance_y = (i32::from(grid.y) - i32::from(self.center.y)).unsigned_abs() as i32;
+
+        distance_attenuation(distance_x, distance_y) * zoom_attenuation(self.zoom)
+    }
+
+    /// Base volume of a unit sound after the camera attenuation
+    /// (`volume_1 = volume_2 * distance * zoom`, `sound_manager.cpp:482-484`).
+    pub fn apply(&self, sound: CombatSfx, grid: Point) -> CombatSfx {
+        CombatSfx {
+            gain: sound.gain * self.volume(grid),
+            ..sound
+        }
+    }
 }
 
 /// Size of the sound table (diagnostics/tests): must be [`UNIT_END`].

@@ -30,20 +30,32 @@
 //! [`SelectedUnitSounds`] keeps the single persistent kind of the selected unit — the
 //! equivalent of `UnitInfo::sfx_type` — so the frame queue gets the clip exactly once
 //! per change: the engine is never restarted, and `idle`/`drive`/`stop` never sound
-//! together. The port's [`crate::audio::AudioPlayer`] plays the clip once instead of
-//! starting an endless loop (it has no per-clip stop, and the M.A.X. engine samples
-//! are short loops); the events, the tags and the volume are the oracle's.
+//! together.
+//!
+//! `sfx_types.infinite_looping` (`SC_UNITS`) decides the playback mode
+//! (`sound_manager.cpp:468`: `job->loop_count = sfx_info.looping ? -1 : 0`):
+//! `idle`, `drive` and `building` loop until the kind changes or the selection
+//! moves to another unit, while `stop` plays once. [`SelectedUnitSoundUpdate::looping`]
+//! carries the loop that must be kept sounding, [`SelectedUnitSoundUpdate::plays`]
+//! the one-shot clips of the tick; [`crate::audio::AudioPlayer`] owns the single
+//! loop voice (the port's `m_sfx`).
+//!
+//! The volume of every clip is multiplied by the camera attenuation
+//! (`SoundManager::PlaySfx`: `volume_2 * GetDistanceAttenuation * GetZoomAttenuation`,
+//! `sound_manager.cpp:483-484`, see [`crate::sfx::CameraAttenuation`]); a loop is
+//! re-attenuated on every tick, like `SoundManager::UpdateSfxPosition`
+//! (`sound_manager.cpp:496-539`).
 //!
 //! Nothing here is part of the snapshot/CRC: the state reads the simulation, never
 //! writes it.
 
-use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
+use max_core::enums::{UnitOrder, UnitOrderState};
 use max_core::game::UnitSoundKind;
 use max_core::geo::Point;
 use max_core::universe::StateRef;
 use max_core::unit::{UnitId, UnitInfo, UnitPath};
 
-use crate::sfx::CombatSfx;
+use crate::sfx::{CameraAttenuation, CombatSfx};
 
 /// The persistent (`SC_UNITS` `sfx_types.persistent`) kinds: a default sound of these
 /// is freed instead of played (`sound_manager.cpp:431-435`).
@@ -68,6 +80,28 @@ pub struct SelectedUnitSounds {
     state: Option<UnitOrderState>,
 }
 
+/// The clips of one tick, split by their playback mode.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SelectedUnitSoundUpdate {
+    /// The loop that must keep sounding (`idle`/`drive`/`building`), if the current
+    /// persistent kind loops. The gain is already camera-attenuated.
+    pub looping: Option<CombatSfx>,
+    /// The loop must restart even when its tag did not change: the selection moved
+    /// (`GameManager_MenuUnitSelect` frees the previous unit's sound and starts the
+    /// new one, `game_manager.cpp:7143-7147`/`7226-7239`).
+    pub restart: bool,
+    /// One-shot clips of the tick: the persistent `stop` (not looping) and the
+    /// transient `turret`.
+    pub plays: Vec<CombatSfx>,
+}
+
+impl SelectedUnitSoundUpdate {
+    /// `true` when the tick produces no sound at all.
+    pub fn is_empty(&self) -> bool {
+        self.looping.is_none() && self.plays.is_empty()
+    }
+}
+
 impl SelectedUnitSounds {
     /// Drops the state — a new match/load, or no selection.
     pub fn reset(&mut self) {
@@ -77,17 +111,24 @@ impl SelectedUnitSounds {
     /// The clips to play for this simulation tick.
     ///
     /// Call after `GameUniverse::tick`: the selected unit's current persistent kind
-    /// (`idle`/`drive`/`stop`/`building`) and the entry into the aiming state.
-    pub fn update(&mut self, state: StateRef<'_>, selected: Option<UnitId>) -> Vec<CombatSfx> {
-        let mut out = Vec::new();
+    /// (`idle`/`drive`/`stop`/`building`), the entry into the aiming state, and the
+    /// current camera for the positional volume (`camera = None` — no attenuation,
+    /// e.g. tests without a map view).
+    pub fn update(
+        &mut self,
+        state: StateRef<'_>,
+        selected: Option<UnitId>,
+        camera: Option<CameraAttenuation>,
+    ) -> SelectedUnitSoundUpdate {
+        let mut update = SelectedUnitSoundUpdate::default();
 
         let Some(id) = selected else {
             self.reset();
-            return out;
+            return update;
         };
         let Some(unit) = state.unit(id) else {
             self.reset();
-            return out;
+            return update;
         };
 
         let mut selection_changed = false;
@@ -108,8 +149,29 @@ impl SelectedUnitSounds {
         let desired = desired_kind(unit);
 
         if self.persistent != Some(desired) {
-            push(&mut out, unit.unit_type, desired);
             self.persistent = Some(desired);
+
+            if is_persistent(desired) {
+                if let Some(sound) = sound_for(unit, desired, camera) {
+                    if sound.looping {
+                        // `JOB_TYPE_SFX1` + `loop_count = -1`: the persistent loop.
+                        update.looping = Some(sound);
+                        update.restart = selection_changed;
+                    } else {
+                        // Persistent but not `infinite_looping` (`stop`): the clip
+                        // plays once and occupies the persistent slot.
+                        update.plays.push(sound);
+                    }
+                }
+            } else {
+                // Transient persistent kinds (none in the table today) play once.
+                update.plays.extend(sound_for(unit, desired, camera));
+            }
+        } else if is_persistent(desired) {
+            // The loop keeps sounding; its positional volume follows the camera
+            // and the unit (`SoundManager::UpdateSfxPosition`, `sound_manager.cpp:496-539`).
+            update.looping = sound_for(unit, desired, camera).filter(|sound| sound.looping);
+            update.restart = selection_changed;
         }
 
         // `SFX_TYPE_TURRET` at the transition into `ORDER_STATE_ATTACK_BEGINNING`
@@ -120,12 +182,14 @@ impl SelectedUnitSounds {
             && unit.state == UnitOrderState::AttackBeginning
             && self.state != Some(UnitOrderState::AttackBeginning)
         {
-            push(&mut out, unit.unit_type, UnitSoundKind::Turret);
+            update
+                .plays
+                .extend(sound_for(unit, UnitSoundKind::Turret, camera));
         }
 
         self.state = Some(unit.state);
 
-        out
+        update
     }
 }
 
@@ -192,22 +256,36 @@ fn is_working(unit: &UnitInfo) -> bool {
     )
 }
 
-/// The clip for `kind`, filtered by the `PlaySfx` rule (`sound_manager.cpp:431-435`).
-fn push(out: &mut Vec<CombatSfx>, unit_type: UnitType, kind: UnitSoundKind) {
-    let Some(info) = crate::sfx::unit_sound(unit_type, kind) else {
-        return;
-    };
+/// The clip for `kind` with the positional volume, filtered by the `PlaySfx` rule
+/// (`sound_manager.cpp:431-435`).
+///
+/// * a **default persistent** sound is freed instead of played (no clip);
+/// * the gain is `volume / 100` from `SC_UNITS` multiplied by the camera
+///   attenuation of `PlaySfx` (`:479-484`).
+fn sound_for(
+    unit: &UnitInfo,
+    kind: UnitSoundKind,
+    camera: Option<CameraAttenuation>,
+) -> Option<CombatSfx> {
+    let info = crate::sfx::unit_sound(unit.unit_type, kind)?;
 
     if is_persistent(kind) && info.is_default {
         // A default persistent sound is freed, not played.
-        return;
+        return None;
     }
 
-    out.push(CombatSfx {
+    let sound = CombatSfx {
         tag: info.tag,
         gain: f32::from(info.volume) / 100.0,
         is_default: info.is_default,
-    });
+        persistent: info.persistent,
+        looping: info.looping,
+    };
+
+    Some(match camera {
+        Some(camera) => camera.apply(sound, unit.grid),
+        None => sound,
+    })
 }
 
 #[cfg(test)]

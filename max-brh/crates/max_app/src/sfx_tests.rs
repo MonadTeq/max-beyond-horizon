@@ -96,21 +96,88 @@ fn combat_sound_maps_events_to_tags_and_volume() {
     let event = UnitSound {
         unit: max_core::unit::UnitId(7),
         unit_type: UnitType::Tank,
+        grid: max_core::geo::Point::new(10, 10),
         kind: UnitSoundKind::Fire,
     };
     let sound = combat_sound(event).expect("tank fire");
     assert_eq!(sound.tag, "TANK14");
     assert!((sound.gain - 0.6).abs() < 1e-6, "volume 60 → gain 0.6");
+    assert!(!sound.looping, "fire is transient");
+    assert!(!sound.persistent);
 
     let explosion = combat_sound(UnitSound {
         unit: max_core::unit::UnitId(7),
         unit_type: UnitType::LandExplosion,
+        grid: max_core::geo::Point::new(10, 10),
         kind: UnitSoundKind::Explode,
     })
     .expect("explosion");
     assert_eq!(explosion.tag, "GEN_XPLD");
     assert!((explosion.gain - 0.8).abs() < 1e-6);
     assert!(explosion.is_default);
+}
+
+/// `sfx_types` flags of `SC_UNITS` reach the client: `idle`/`drive`/`building` are
+/// `persistent` + `infinite_looping` (`loop_count = -1`, `sound_manager.cpp:468`),
+/// `stop` is persistent but plays once, and the combat sounds are transient.
+#[test]
+fn movement_and_work_sounds_carry_the_sc_units_loop_flags() {
+    for kind in [UnitSoundKind::Idle, UnitSoundKind::Drive, UnitSoundKind::Building] {
+        let info = unit_sound(UnitType::Tank, kind)
+            .unwrap_or_else(|| panic!("{kind:?} must resolve for the tank"));
+        assert!(info.persistent, "{kind:?}: persistent");
+        assert!(info.looping, "{kind:?}: infinite_looping");
+    }
+
+    let stop = unit_sound(UnitType::Tank, UnitSoundKind::Stop).expect("stop");
+    assert!(stop.persistent, "stop keeps the persistent slot");
+    assert!(!stop.looping, "stop plays once (`infinite_looping: false`)");
+
+    let turret = unit_sound(UnitType::Tank, UnitSoundKind::Turret).expect("turret");
+    assert!(!turret.persistent && !turret.looping, "turret is transient");
+}
+
+/// `SoundManager::GetDistanceAttenuation` (`sound_manager.cpp:853-857`) and
+/// `GetZoomAttenuation` (`:859-870`): the volume fades with the Chebyshev cell
+/// distance from the map-view center and is halved at the minimum zoom.
+#[test]
+fn camera_attenuation_follows_the_sound_manager_formulas() {
+    // Near the center: full volume; at the edge of 112 cells: silence.
+    assert!((distance_attenuation(0, 0) - 1.0).abs() < 1e-6);
+    assert!((distance_attenuation(56, 0) - 0.5).abs() < 1e-6);
+    assert!((distance_attenuation(0, 112) - 0.0).abs() < 1e-6);
+    assert_eq!(distance_attenuation(56, 400), 0.0, "clamped to 112 cells");
+    // Chebyshev: the larger axis wins (`max(distance_x, distance_y)`).
+    assert_eq!(distance_attenuation(10, 90), distance_attenuation(90, 10));
+
+    // Zoom: full volume from 32 up, 0.5 at 4, linear between.
+    assert!((zoom_attenuation(64) - 1.0).abs() < 1e-6);
+    assert!((zoom_attenuation(32) - 1.0).abs() < 1e-6);
+    assert!((zoom_attenuation(4) - 0.5).abs() < 1e-6);
+    assert!((zoom_attenuation(18) - 0.75).abs() < 1e-6);
+
+    let camera = CameraAttenuation::new(max_core::geo::Point::new(50, 50), 64);
+    let near = camera.volume(max_core::geo::Point::new(50, 50));
+    let far = camera.volume(max_core::geo::Point::new(50, 120));
+    assert!((near - 1.0).abs() < 1e-6);
+    assert!(far < near, "a distant unit is quieter: {far} < {near}");
+    assert_eq!(
+        camera.volume(max_core::geo::Point::new(50, 162)),
+        0.0,
+        "112 cells away is silence"
+    );
+
+    // The gain of the clip is the table volume times the positional factors.
+    let sound = CombatSfx {
+        tag: "TANK5",
+        gain: 0.6,
+        is_default: false,
+        persistent: true,
+        looping: true,
+    };
+    let applied = camera.apply(sound, max_core::geo::Point::new(50, 106));
+    assert!((applied.gain - 0.3).abs() < 1e-6, "56 cells → half volume");
+    assert_eq!(applied.tag, "TANK5");
 }
 
 #[test]

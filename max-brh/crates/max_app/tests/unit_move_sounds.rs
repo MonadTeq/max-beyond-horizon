@@ -119,23 +119,28 @@ fn route_with_steps(app: &App, unit: max_core::unit::UnitId, from: Point) -> Opt
     best
 }
 
-/// Ticks a few frames after the arrival: `MoveFinished` runs on the tick that clears
-/// the route, which can follow the cell update by one tick. Returns the tags of the
-/// frames after the arrival.
-fn finish_route(app: &mut App) -> Vec<&'static str> {
-    let mut tags = Vec::new();
-
-    for _ in 0..8 {
-        app.tick();
-        tags.extend(app.take_unit_sounds().into_iter().map(|sound| sound.tag));
+/// Records the sounds of one simulated frame in `events`:
+/// * a **loop start** when the persistent unit loop changes (`App::unit_loop`),
+/// * every one-shot clip of the frame queue (`App::take_unit_sounds`).
+fn collect(app: &mut App, events: &mut Vec<&'static str>, loop_tag: &mut Option<&'static str>) {
+    match app.unit_loop() {
+        Some(looping) => {
+            if *loop_tag != Some(looping.tag) {
+                events.push(looping.tag);
+                *loop_tag = Some(looping.tag);
+            }
+        }
+        None => *loop_tag = None,
     }
 
-    tags
+    events.extend(app.take_unit_sounds().into_iter().map(|sound| sound.tag));
 }
 
 /// The Surveyor's drive (`SURVY5`) starts with the move, its stop (`SURVY7`) plays on
 /// the last step, and the end of the route returns to the idle engine (`SURVY1`,
-/// `MoveFinished`); the queue carries each of them exactly once and in this order.
+/// `MoveFinished`); each of them is started exactly once and in this order. `drive`
+/// and `idle` are `infinite_looping` (`SC_UNITS`), so they are the persistent loop
+/// (`App::unit_loop`), `stop` is a one-shot of the frame queue.
 #[cfg_attr(
     not(has_original_data),
     ignore = "original game data is not present: place it into max-original/; test skipped"
@@ -161,17 +166,23 @@ fn the_selected_unit_drives_and_stops_with_its_sc_units_sound() {
 
         app.take_unit_sounds();
 
-        let mut tags = Vec::new();
+        let mut events = Vec::new();
+        let mut loop_tag = None;
+
         for _ in 0..600 {
             app.tick();
-            tags.extend(app.take_unit_sounds().into_iter().map(|sound| sound.tag));
+            collect(&mut app, &mut events, &mut loop_tag);
 
             if app.state_ref().unit(surveyor).map(|unit| unit.grid) == Some(destination) {
                 break;
             }
         }
 
-        tags.extend(finish_route(&mut app));
+        // `MoveFinished` can follow the cell update by one tick.
+        for _ in 0..8 {
+            app.tick();
+            collect(&mut app, &mut events, &mut loop_tag);
+        }
 
         assert_eq!(
             app.state_ref().unit(surveyor).map(|unit| unit.grid),
@@ -179,35 +190,35 @@ fn the_selected_unit_drives_and_stops_with_its_sc_units_sound() {
             "the Surveyor walked to the target"
         );
         assert!(
-            tags.contains(&"SURVY5"),
-            "the engine starts while driving (`SFX_TYPE_DRIVE` → SURVY5): {tags:?}"
+            events.contains(&"SURVY5"),
+            "the engine starts while driving (`SFX_TYPE_DRIVE` → SURVY5): {events:?}"
         );
         assert!(
-            tags.contains(&"SURVY7"),
-            "the engine stops on the last step (`SFX_TYPE_STOP` → SURVY7): {tags:?}"
+            events.contains(&"SURVY7"),
+            "the engine stops on the last step (`SFX_TYPE_STOP` → SURVY7): {events:?}"
         );
         assert!(
-            tags.contains(&"SURVY1"),
-            "the engine rests after the route (`SFX_TYPE_IDLE` → SURVY1): {tags:?}"
+            events.contains(&"SURVY1"),
+            "the engine rests after the route (`SFX_TYPE_IDLE` → SURVY1): {events:?}"
         );
         assert_eq!(
-            tags.iter().filter(|tag| **tag == "SURVY5").count(),
+            events.iter().filter(|tag| **tag == "SURVY5").count(),
             1,
-            "a persistent drive sound is started once: {tags:?}"
+            "a persistent drive sound is started once: {events:?}"
         );
         assert_eq!(
-            tags.iter().filter(|tag| **tag == "SURVY1").count(),
+            events.iter().filter(|tag| **tag == "SURVY1").count(),
             1,
-            "the idle sound is not restarted every tick: {tags:?}"
+            "the idle loop is not restarted every tick: {events:?}"
         );
 
-        let drive = tags.iter().position(|tag| *tag == "SURVY5");
-        let stop = tags.iter().position(|tag| *tag == "SURVY7");
-        let idle = tags.iter().position(|tag| *tag == "SURVY1");
+        let drive = events.iter().position(|tag| *tag == "SURVY5");
+        let stop = events.iter().position(|tag| *tag == "SURVY7");
+        let idle = events.iter().position(|tag| *tag == "SURVY1");
 
         assert!(
             drive < stop && stop < idle,
-            "drive → stop → idle, no overlap: {tags:?}"
+            "drive → stop → idle, no overlap: {events:?}"
         );
     });
 }
@@ -249,6 +260,10 @@ fn an_unselected_moving_unit_is_silent() {
         assert!(
             tags.is_empty(),
             "no selected unit — no engine sounds: {tags:?}"
+        );
+        assert!(
+            app.unit_loop().is_none(),
+            "no selected unit — no persistent unit loop"
         );
     });
 }

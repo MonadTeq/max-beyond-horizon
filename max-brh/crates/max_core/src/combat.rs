@@ -524,6 +524,7 @@ pub(crate) fn prepare_fire(state: &mut GameState, unit: &mut UnitInfo) {
     state.unit_sounds.push(crate::game::UnitSound {
         unit: unit.id,
         unit_type: unit.unit_type,
+        grid: unit.grid,
         kind: crate::game::UnitSoundKind::Fire,
     });
 

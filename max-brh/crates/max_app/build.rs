@@ -44,4 +44,32 @@ fn main() {
     if complete {
         println!("cargo:rustc-cfg=has_original_data");
     }
+
+    link_windows_stack();
+}
+
+/// Links the Windows client with an 8 MiB main-thread stack.
+///
+/// The PE default is 1 MiB. Creating a match — `GameManager_InitGame`: map
+/// generation, resource population and the deployment of the starting armies —
+/// needs more than that in a release build. The workspace `.cargo/config.toml`
+/// already carries `/STACK:8388608`, but Cargo reads that file from the
+/// **invocation directory**: a build started at the repository root
+/// (`cargo build --release --manifest-path max-brh/Cargo.toml …`) silently linked
+/// the 1 MiB default, and the client died with `STATUS_STACK_OVERFLOW`
+/// (0xC00000FD, `__chkstk`) exactly when the player confirmed the landing site,
+/// i.e. when `start_local_game` generated the match.
+///
+/// The link argument belongs to the crate, so it can no longer be lost by the
+/// caller's working directory. Linux/macOS keep their platform default (8 MiB).
+fn link_windows_stack() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg=/STACK:8388608");
+    } else {
+        println!("cargo:rustc-link-arg=-Wl,--stack,8388608");
+    }
 }

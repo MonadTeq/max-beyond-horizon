@@ -296,6 +296,18 @@ fn app_collects_combat_sounds_into_the_frame_queue() {
         collected.iter().all(|sound| sound.gain > 0.0),
         "громкость из SC_UNITS всегда > 0"
     );
+    // The frame queue applies the positional volume of `PlaySfx`
+    // (`sound_manager.cpp:483-484`): the tank fires far from the default camera
+    // center, so the raw table gain (0.6) is attenuated.
+    let fire = collected
+        .iter()
+        .find(|sound| sound.tag == "TANK14")
+        .expect("tank fire");
+    assert!(
+        fire.gain < 0.6,
+        "the camera distance must attenuate the shot: {} < 0.6",
+        fire.gain
+    );
     // The queue is returned once (the frame does not play sounds twice).
     assert!(app.unit_sounds().is_empty());
 }

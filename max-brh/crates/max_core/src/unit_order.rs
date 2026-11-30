@@ -3506,6 +3506,7 @@ fn start_explosion(ctx: &mut OrderContext<'_>) {
     ctx.world.unit_sounds.push(crate::game::UnitSound {
         unit: ctx.id,
         unit_type: ctx.unit.unit_type,
+        grid: ctx.unit.grid,
         kind: if ctx.unit.hits > 0 {
             crate::game::UnitSoundKind::Hit
         } else {

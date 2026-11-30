@@ -16,42 +16,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "MONOP10",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "MONOP15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "MONOP16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -59,42 +75,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "POWST10",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "POWST15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "POWST16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -102,42 +134,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "POWGN10",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "POWGN15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "POWGN16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -145,42 +193,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "BARRA15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "BARRA16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -188,42 +252,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GOLDR10",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GOLDR15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GOLDR16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -231,42 +311,58 @@
    "idle": {
     "resource": "RADAR13",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "RADAR15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "RADAR16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -274,42 +370,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "SSTOR15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "SSTOR16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -317,42 +429,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "SFUEL15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "SFUEL16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -360,42 +488,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "SGOLD15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "SGOLD16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -403,42 +547,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "DEPOT15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "DEPOT16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -446,42 +606,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "HANGR15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "HANGR16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -489,42 +665,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "DOCK15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "DOCK16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -532,42 +724,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -575,42 +783,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -618,42 +842,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -661,42 +901,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -704,42 +960,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -747,42 +1019,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -790,42 +1078,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -833,42 +1137,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -876,42 +1196,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -919,42 +1255,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "ROAD15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "ROAD16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -962,42 +1314,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "LPAD15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "LPAD16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1005,42 +1373,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "SUNIT10",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "SUNIT15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "SUNIT16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1048,42 +1432,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "LVP10",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "LVP15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "LVP16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1091,42 +1491,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "HVP10",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "HVP15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "HVP16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1134,42 +1550,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1177,42 +1609,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "AUNIT10",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "AUNIT15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "AUNIT16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1220,42 +1668,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "DORMI10",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "DORMI15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "DORMI16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1263,42 +1727,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "RESEAR10",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "RESEAR15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "RESEAR16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1306,42 +1786,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "ECOSP10",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "ECOSP15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "ECOSP16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1349,42 +1845,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1392,42 +1904,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "TRAIN10",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "TRAIN15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "TRAIN16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1435,42 +1963,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "WPLAT15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "WPLAT16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1478,42 +2022,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "FGUN14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "FGUN15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "FGUN16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1521,42 +2081,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "FANTI14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "FANTI15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "FANTI16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1564,42 +2140,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "FARTY14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "FARTY15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "FARTY16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1607,42 +2199,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "FROCK14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "FROCK15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "FROCK16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1650,42 +2258,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "BLOCK15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "BLOCK16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1693,42 +2317,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "BRIDG15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "BRIDG16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1736,42 +2376,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "MSTAT10",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "MSTAT15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "MSTAT16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1779,42 +2435,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "LMINE16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1822,42 +2494,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "CMINE16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1865,42 +2553,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1908,42 +2612,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1951,42 +2671,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -1994,42 +2730,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2037,42 +2789,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "EMPTYLND",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "EMPTYWTR",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2080,42 +2848,58 @@
    "idle": {
     "resource": "MASTR1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "MASTR5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "MASTR7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "MASTR9",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "MASTR16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2123,42 +2907,58 @@
    "idle": {
     "resource": "CONST1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "CONST5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "CONST7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "CONST10",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "CONST15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "CONST16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2166,42 +2966,58 @@
    "idle": {
     "resource": "SCOUT1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "SCOUT5",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "SCOUT7",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "SCOUT14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "SCOUT15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "SCOUT16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2209,42 +3025,58 @@
    "idle": {
     "resource": "TANK1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "TANK5",
     "volume": 50,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "TANK7",
     "volume": 50,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "TANK14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "TANK15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "TANK16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2252,42 +3084,58 @@
    "idle": {
     "resource": "ASGUN1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "ASGUN5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "ASGUN7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "ASGUN14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "ASGUN15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "ASGUN16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2295,42 +3143,58 @@
    "idle": {
     "resource": "RLNCH1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "RLNCH5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "RLNCH7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "RLNCH14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "RLNCH15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "RLNCH16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2338,42 +3202,58 @@
    "idle": {
     "resource": "MSLNC1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "MSLNC5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "MSLNC7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "MSLNC14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "MSLNC15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "MSLNC16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2381,42 +3261,58 @@
    "idle": {
     "resource": "MANTI1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "MANTI5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "MANTI7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "MANTI14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "MANTI15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "MANTI16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2424,42 +3320,58 @@
    "idle": {
     "resource": "MLAYER1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "MLAYER5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "MLAYER7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "MLAYER15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "MLAYER16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2467,42 +3379,58 @@
    "idle": {
     "resource": "SURVY1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "SURVY5",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "SURVY7",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "SURVY15",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "SURVY16",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2510,42 +3438,58 @@
    "idle": {
     "resource": "SCAN1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "SCAN5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "SCAN7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "SCAN15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "SCAN16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2553,42 +3497,58 @@
    "idle": {
     "resource": "MTRUK1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "MTRUK5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "MTRUK7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "MTRUK15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "MTRUK16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2596,42 +3556,58 @@
    "idle": {
     "resource": "GTRUK1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GTRUK5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GTRUK7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GTRUK15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GTRUK16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2639,42 +3615,58 @@
    "idle": {
     "resource": "ENGIN1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "ENGIN5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "ENGIN7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "ENGIN10",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "ENGIN15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "ENGIN16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2682,42 +3674,58 @@
    "idle": {
     "resource": "BULL1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "BULL5",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "BULL7",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "BULL10",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "BULL15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "BULL16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2725,42 +3733,58 @@
    "idle": {
     "resource": "REPAIR1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "REPAIR5",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "REPAIR7",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "REPAIR15",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "REPAIR16",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2768,42 +3792,58 @@
    "idle": {
     "resource": "FTRUK1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "FTRUK5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "FTRUK7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "FTRUK15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "FTRUK16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2811,42 +3851,58 @@
    "idle": {
     "resource": "APC1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "APC5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "APC7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "APC15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "APC16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2854,42 +3910,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "INFIL5",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "INFIL14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "INFIL15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "INFIL16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2897,42 +3969,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "INFAN5",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "INFAN14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "INFAN15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "INFAN16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2940,42 +4028,58 @@
    "idle": {
     "resource": "ESCRT2",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "ESCRT6",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "ESCRT8",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "ESCRT14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "ESCRT15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "ESCRT16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -2983,42 +4087,58 @@
    "idle": {
     "resource": "CORVT2",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "CORVT6",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "CORVT8",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "CORVT14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "CORVT15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "CORVT16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3026,42 +4146,58 @@
    "idle": {
     "resource": "GUNBT2",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GUNBT6",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GUNBT8",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GUNBT14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GUNBT15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GUNBT16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3069,42 +4205,58 @@
    "idle": {
     "resource": "SUB2",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "SUB6",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "SUB8",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "SUB14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "SUB15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "SUB16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3112,42 +4264,58 @@
    "idle": {
     "resource": "STRANS2",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "STRANS6",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "STRANS8",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "STRANS15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "STRANS16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3155,42 +4323,58 @@
    "idle": {
     "resource": "MSLCR2",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "MSLCR6",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "MSLCR8",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "MSLCR14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "MSLCR15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "MSLCR16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3198,42 +4382,58 @@
    "idle": {
     "resource": "SMINE2",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "SMINE6",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "SMINE8",
     "volume": 40,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "SMINE15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "SMINE16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3241,42 +4441,58 @@
    "idle": {
     "resource": "CSHIP2",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "CSHIP6",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "CSHIP8",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "CSHIP15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "CSHIP16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3284,42 +4500,58 @@
    "idle": {
     "resource": "FIGHT1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "FIGHT5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "FIGHT7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "FIGHT14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "FIGHT15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "FIGHT16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3327,42 +4559,58 @@
    "idle": {
     "resource": "ATACK1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "ATACK5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "ATACK7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "ATACK14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "ATACK15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "ATACK16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3370,42 +4618,58 @@
    "idle": {
     "resource": "ATRANS1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "ATRANS5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "ATRANS7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "ATRANS15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "ATRANS16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3413,42 +4677,58 @@
    "idle": {
     "resource": "AWAC1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "AWAC5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "AWAC7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "AWAC14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "AWAC15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "AWAC16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3456,42 +4736,58 @@
    "idle": {
     "resource": "JUGGR1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "JUGGR5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "JUGGR7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "JUGGR14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "JUGGR15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "JUGGR16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3499,42 +4795,58 @@
    "idle": {
     "resource": "ALNTK1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "ALNTK5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "ALNTK7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "ALNTK14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "ALNTK15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "ALNTK16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3542,42 +4854,58 @@
    "idle": {
     "resource": "ALNAG1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "ALNAG5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "ALNAG7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "ALNAG14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "ALNAG15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "ALNAG16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3585,42 +4913,58 @@
    "idle": {
     "resource": "ALNPL1",
     "volume": 20,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "ALNPL5",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "ALNPL7",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "ALNPL14",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "ALNPL15",
     "volume": 60,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "ALNPL16",
     "volume": 80,
-    "default": false
+    "default": false,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3628,42 +4972,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3671,42 +5031,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3714,42 +5090,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3757,42 +5149,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3800,42 +5208,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3843,42 +5267,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3886,42 +5326,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3929,42 +5385,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   },
   {
@@ -3972,42 +5444,58 @@
    "idle": {
     "resource": "GEN_IDLE",
     "volume": 20,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "drive": {
     "resource": "GEN_DRVE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "stop": {
     "resource": "GEN_STOP",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": false
    },
    "building": {
     "resource": "GEN_BLDG",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": true,
+    "looping": true
    },
    "turret": {
     "resource": "GEN_TRRT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "fire": {
     "resource": "GEN_FIRE",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "hit": {
     "resource": "GEN_HIT",
     "volume": 60,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    },
    "expload": {
     "resource": "GEN_XPLD",
     "volume": 80,
-    "default": true
+    "default": true,
+    "persistent": false,
+    "looping": false
    }
   }
  ]

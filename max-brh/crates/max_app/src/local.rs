@@ -977,6 +977,12 @@ impl App {
         self.close_unit_menu();
         self.close_help();
         self.hud.clear();
+        // The persistent unit sound belongs to the finished match
+        // (`SoundManager::FreeAllSamples`, `sound_manager.cpp:613-628`); the next
+        // `present_combat_audio` stops the loop voice.
+        self.unit_sfx.reset();
+        self.unit_loop = None;
+        self.unit_loop_restart = false;
     }
 
     /// `GameManager_TeamTurnTurnBased` round entry: the deterministic round

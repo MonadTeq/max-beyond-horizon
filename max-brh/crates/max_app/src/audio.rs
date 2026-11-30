@@ -97,6 +97,23 @@ pub trait AudioBackend: fmt::Debug {
     /// Stops the music track (the effects keep playing).
     fn stop_music(&mut self) {}
 
+    /// Starts the single **unit loop** voice (the persistent sound of the selected
+    /// unit — `idle`/`drive`/`building`; `SoundManager::m_sfx`,
+    /// `sound_manager.cpp:783-789`), replacing the previous one.
+    ///
+    /// The default implementation plays the clip in [`PlayMode::Loop`]; a backend
+    /// with a dedicated voice keeps it so the gain can follow the camera.
+    fn play_unit_loop(&mut self, clip: Arc<WavClip>, gain: f32) -> Result<(), String> {
+        self.play_scaled(clip, PlayMode::Loop, gain)
+    }
+
+    /// Changes the gain of the unit loop voice (`SoundManager::UpdateSfxPosition`,
+    /// `sound_manager.cpp:496-539`).
+    fn set_unit_loop_gain(&mut self, _gain: f32) {}
+
+    /// Stops the unit loop voice (`FreeSfx`, `sound_manager.cpp:298`).
+    fn stop_unit_loop(&mut self) {}
+
     /// Music volume 0.0..=1.0, independent of the effects volume.
     fn set_music_volume(&mut self, _volume: f32) {}
 
@@ -162,6 +179,10 @@ pub struct AudioPlayer {
     music_name: Option<String>,
     /// A music track was queued (the backend decides whether it is still sounding).
     music_started: bool,
+    /// Currently sounding unit loop (the requested tag/name) and its gain — the
+    /// single persistent SFX of the selected unit (`SoundManager::m_sfx`).
+    unit_loop: Option<String>,
+    unit_loop_gain: f32,
     /// Music volume (`music_level / 100`), independent of the effects volume.
     music_volume: f32,
     errors: Vec<String>,
@@ -188,6 +209,8 @@ impl AudioPlayer {
             music_cache: HashMap::new(),
             music_name: None,
             music_started: false,
+            unit_loop: None,
+            unit_loop_gain: 1.0,
             music_volume: 1.0,
             errors: Vec::new(),
             last_error: None,
@@ -240,7 +263,10 @@ impl AudioPlayer {
         self.enabled = enabled;
 
         if !enabled {
-            self.backend.stop_all();
+            // `SoundManager::HaltSfxPlayback(disable)` frees the persistent unit
+            // sound too (`sound_manager.cpp:541-554`): the loop state is cleared so
+            // the next enabled frame restarts it (`HaltSfxPlayback(false)`).
+            self.stop_all();
         }
     }
 
@@ -426,8 +452,76 @@ impl AudioPlayer {
         self.play(name, PlayMode::Loop)
     }
 
+    /// Starts the unit loop voice by tag/name with gain (the persistent sound of the
+    /// selected unit, `SoundManager::PlaySfx` → `JOB_TYPE_SFX1`).
+    ///
+    /// Replaces a running loop (the oracle fades the previous `m_sfx` out,
+    /// `sound_manager.cpp:783-789`). A missing file is a diagnostic, never a crash.
+    pub fn play_unit_loop(&mut self, name: &str, gain: f32) -> bool {
+        if !self.enabled {
+            return false;
+        }
+
+        let Some(file_name) = self.resolve(name) else {
+            self.push_error(format!("звук {name:?} не найден (нет файла или ссылки)"));
+
+            return false;
+        };
+        let Some(clip) = self.clip_for(&file_name) else {
+            return false;
+        };
+
+        match self.backend.play_unit_loop(clip, gain.clamp(0.0, 4.0)) {
+            Ok(()) => {
+                // The requested tag/name is kept (not the resolved file name): the
+                // caller compares it with the `SC_UNITS` tag of the next frame to
+                // decide between "keep the loop" and "restart it".
+                self.unit_loop = Some(name.to_string());
+                self.unit_loop_gain = gain.clamp(0.0, 4.0);
+                self.plays += 1;
+
+                true
+            }
+            Err(error) => {
+                self.push_error(format!("{}: {error}", self.backend.name()));
+
+                false
+            }
+        }
+    }
+
+    /// Current unit loop tag/name (`None` — nothing loops).
+    pub fn unit_loop_name(&self) -> Option<&str> {
+        self.unit_loop.as_deref()
+    }
+
+    /// Gain of the unit loop voice (positional volume of the loop).
+    pub fn unit_loop_gain(&self) -> f32 {
+        self.unit_loop_gain
+    }
+
+    /// Re-applies the positional gain of the unit loop
+    /// (`SoundManager::UpdateSfxPosition`, `sound_manager.cpp:496-539`).
+    pub fn set_unit_loop_gain(&mut self, gain: f32) {
+        let gain = gain.clamp(0.0, 4.0);
+
+        if self.unit_loop.is_some() {
+            self.unit_loop_gain = gain;
+            self.backend.set_unit_loop_gain(gain);
+        }
+    }
+
+    /// Stops the unit loop voice (`FreeSfx`).
+    pub fn stop_unit_loop(&mut self) {
+        self.unit_loop = None;
+        self.unit_loop_gain = 1.0;
+        self.backend.stop_unit_loop();
+    }
+
     /// Stops everything that is playing.
     pub fn stop_all(&mut self) {
+        self.unit_loop = None;
+        self.unit_loop_gain = 1.0;
         self.backend.stop_all();
     }
 
@@ -690,6 +784,8 @@ impl fmt::Debug for AudioPlayer {
             .field("music_cache", &self.music_cache.len())
             .field("music_name", &self.music_name)
             .field("music_volume", &self.music_volume)
+            .field("unit_loop", &self.unit_loop)
+            .field("unit_loop_gain", &self.unit_loop_gain)
             .field("enabled", &self.enabled)
             .field("plays", &self.plays)
             .field("errors", &self.errors.len())
@@ -719,6 +815,10 @@ mod rodio_backend {
         movie_sink: Option<Sink>,
         /// Current music track (`D2`).
         music_sink: Option<Sink>,
+        /// Single persistent unit sound (`SoundManager::m_sfx`): the idle/engine
+        /// loop of the selected unit, its gain re-applied on every camera change.
+        unit_loop_sink: Option<Sink>,
+        unit_loop_gain: f32,
         volume: f32,
         music_volume: f32,
     }
@@ -729,6 +829,8 @@ mod rodio_backend {
                 .field("sinks", &self.sinks.len())
                 .field("movie", &self.movie_sink.is_some())
                 .field("music", &self.music_sink.is_some())
+                .field("unit_loop", &self.unit_loop_sink.is_some())
+                .field("unit_loop_gain", &self.unit_loop_gain)
                 .field("volume", &self.volume)
                 .field("music_volume", &self.music_volume)
                 .finish_non_exhaustive()
@@ -747,6 +849,8 @@ mod rodio_backend {
                 sinks: Vec::new(),
                 movie_sink: None,
                 music_sink: None,
+                unit_loop_sink: None,
+                unit_loop_gain: 1.0,
                 volume: 1.0,
                 music_volume: 1.0,
             })
@@ -797,6 +901,8 @@ mod rodio_backend {
             for sink in self.sinks.drain(..) {
                 sink.stop();
             }
+
+            self.stop_unit_loop();
         }
 
         fn set_volume(&mut self, volume: f32) {
@@ -805,6 +911,40 @@ mod rodio_backend {
             for sink in &self.sinks {
                 sink.set_volume(self.volume);
             }
+
+            if let Some(sink) = &self.unit_loop_sink {
+                sink.set_volume(self.volume * self.unit_loop_gain);
+            }
+        }
+
+        fn play_unit_loop(&mut self, clip: Arc<WavClip>, gain: f32) -> Result<(), String> {
+            self.stop_unit_loop();
+
+            let sink = Sink::try_new(&self.handle).map_err(|error| error.to_string())?;
+            let source = SamplesBuffer::new(clip.channels, clip.sample_rate, clip.samples.clone());
+
+            sink.append(source.repeat_infinite());
+            self.unit_loop_gain = gain.clamp(0.0, 4.0);
+            sink.set_volume(self.volume * self.unit_loop_gain);
+            self.unit_loop_sink = Some(sink);
+
+            Ok(())
+        }
+
+        fn set_unit_loop_gain(&mut self, gain: f32) {
+            self.unit_loop_gain = gain.clamp(0.0, 4.0);
+
+            if let Some(sink) = &self.unit_loop_sink {
+                sink.set_volume(self.volume * self.unit_loop_gain);
+            }
+        }
+
+        fn stop_unit_loop(&mut self) {
+            if let Some(sink) = self.unit_loop_sink.take() {
+                sink.stop();
+            }
+
+            self.unit_loop_gain = 1.0;
         }
 
         fn play_pcm(&mut self, clip: Arc<WavClip>, gain: f32) -> Result<(), String> {
