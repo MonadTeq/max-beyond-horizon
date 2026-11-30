@@ -463,8 +463,9 @@ fn sdl_supports_pixel_art() -> bool {
 /// Maps the presentation filter to SDL's texture scale mode.
 ///
 /// Guardrail 5 of the remaster plan: one filter for the whole frame, never per
-/// asset. Pure on purpose (the version guard is a parameter), so the mapping is
-/// unit-tested without SDL.
+/// asset. [`FilterMode::Linear`] is the downscale (`k < 1`) super-sampling
+/// filter, never an upscale one. Pure on purpose (the version guard is a
+/// parameter), so the mapping is unit-tested without SDL.
 fn scale_mode_for_filter(filter: FilterMode, pixel_art: bool) -> ScaleMode {
     match filter {
         FilterMode::Nearest => ScaleMode::Nearest,
@@ -472,15 +473,18 @@ fn scale_mode_for_filter(filter: FilterMode, pixel_art: bool) -> ScaleMode {
         // SDL < 3.4: the enum value would be rejected by SDL, so the frame keeps
         // the historical nearest filter instead of failing.
         FilterMode::PixelArt => ScaleMode::Nearest,
+        FilterMode::Linear => ScaleMode::Linear,
     }
 }
 
 /// `ScaleMode` of the final frame upload, with the SDL < 3.4 fallback.
 ///
-/// PixelPerfect maps to `Nearest` (the byte-for-byte 1:1 path) and HD to
-/// `PixelArt` (owner decision of 2026-11-28, `scaling-quality.md`). The fallback
-/// is logged **once**: a silently ignored filter is a visual regression nobody
-/// would trace back to the linked library.
+/// PixelPerfect maps to `Nearest` (the byte-for-byte 1:1 path), HD to
+/// `PixelArt` (owner decision of 2026-11-28, `scaling-quality.md`) and a
+/// downscaled render frame (`k < 1`) to `Linear` (owner decision of 2026-11-30:
+/// a reduced super-sampled frame must be filtered, not point-sampled). The
+/// fallback is logged **once**: a silently ignored filter is a visual
+/// regression nobody would trace back to the linked library.
 fn presentation_scale_mode(filter: FilterMode) -> ScaleMode {
     let pixel_art = sdl_supports_pixel_art();
 
@@ -561,7 +565,7 @@ impl SdlWindow {
     /// with an `S = 1` render frame fitted at `k = 1.25`; `1920×1080` opens a
     /// 1920×1080-point window with the `S = 2` frame (1280×960) fitted at
     /// `k = 9/8`, leaving 240 px side bars. A window smaller than the render
-    /// frame is cropped, not scaled down.
+    /// frame is reduced by the same uniform fit (`k < 1`), never cropped.
     pub fn new_with_resolution(
         title: &str,
         width: u32,
@@ -897,8 +901,10 @@ impl SdlWindow {
     /// neighbour and the historical 640×480 frame.
     /// [`Self::new_with_render_scale`] opens the window for a presentation scale
     /// once; this switch keeps the window as it is, and the render frame is laid
-    /// out in it (never shrunk), so a larger scale may letterbox or crop until
-    /// the window is resized.
+    /// out in it by the uniform fractional fit. A scale whose frame is larger
+    /// than the drawable is **downscaled** (`k < 1`, shown whole and centred,
+    /// filtered linearly) — the adaptive presentation uses this to follow a
+    /// resize or a fullscreen transition without recreating the window.
     pub fn set_render_scale(&mut self, render_scale: RenderScale) {
         if self.render_scale == render_scale {
             return;
@@ -1194,7 +1200,9 @@ impl SdlWindow {
     /// `640·S × 480·S` render frame, the content rectangle is `640·S × 480·S`
     /// (centred, letterboxed on the same rule) and the upload uses the
     /// [`FilterMode::PixelArt`] scale mode; the mouse transform still returns
-    /// logical 640×480 coordinates.
+    /// logical 640×480 coordinates. When the frame is larger than the drawable
+    /// the uniform fit reduces it (`k < 1`): the whole frame is shown centred
+    /// and the upload is [`FilterMode::Linear`] (super-sampling), never a crop.
     ///
     /// # Anti-aliasing
     ///
@@ -1283,7 +1291,10 @@ impl SdlWindow {
         self.ensure_canvas()?;
 
         let geometry = self.geometry;
-        let filter = self.render_scale.filter();
+        // Guardrail 5: one filter for the whole frame. A downscaled render
+        // frame (`k < 1`, the adaptive presentation) is super-sampled
+        // linearly; at `k >= 1` the mode policy (Nearest/PixelArt) applies.
+        let filter = FilterMode::for_presentation(self.render_scale, geometry.downscales());
 
         let (WindowOutput::Canvas(canvas), Some(creator)) = (&mut self.output, &self.creator)
         else {
@@ -1299,7 +1310,8 @@ impl SdlWindow {
 
         // Guardrail 5: the filter is global per mode, never per asset.
         // PixelArt keeps the HD blocks even at a fractional window scale k; on a
-        // linked SDL < 3.4 it falls back to Nearest with one log line.
+        // linked SDL < 3.4 it falls back to Nearest with one log line. A
+        // downscaled frame is super-sampled linearly (k < 1).
         texture.set_scale_mode(presentation_scale_mode(filter));
         texture
             .update(None, buffer.pixels(), buffer.stride())

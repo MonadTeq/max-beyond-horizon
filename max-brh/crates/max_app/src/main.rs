@@ -1301,6 +1301,12 @@ struct WindowPresentation {
     window: max_render::SdlWindow,
     /// The running render scale (`S = 1` for [`max_render::RenderScale::PixelPerfect`]).
     render_scale: max_render::RenderScale,
+    /// Auto mode: `S` follows the window (`adaptive-scale.md`); an explicit
+    /// launch switch or a `Setup` choice turns this off.
+    auto_scale: bool,
+    /// Requested output-layer anti-aliasing mode (`Off` at `S = 1`); kept so a
+    /// temporary `S = 1` from the adaptive rule can restore it in HD.
+    aa: AaMode,
     /// HD layers of the current scale; `None` in pixel-perfect (nothing loaded).
     hd: Option<max_app::HdPresenter>,
     /// `640·S × 480·S` game frame built for the HD presentation.
@@ -1318,6 +1324,11 @@ struct WindowPresentation {
 impl WindowPresentation {
     /// Opens the window at `resolution` (a standard target) or at `render_scale`
     /// (the legacy `--hd-scale` rule) and loads the HD layers of that scale.
+    ///
+    /// With `auto_scale` (no presentation switch named at launch) the initial
+    /// `render_scale` is only a placeholder: the multiplier is re-measured from
+    /// the real drawable after the window (and a possible fullscreen
+    /// transition) exists, before the HD layers are resolved.
     #[allow(clippy::too_many_arguments)]
     fn new(
         title: &str,
@@ -1327,17 +1338,12 @@ impl WindowPresentation {
         aa: AaMode,
         window_scale: Option<u32>,
         fullscreen: bool,
+        auto_scale: bool,
         remaster_root: PathBuf,
         assets: Option<&max_app::Assets>,
     ) -> Result<Self> {
         let frame_size = base_size;
-        // `S = 1` has no HD geometry to anti-alias: the mode is forced off so
-        // the pixel-perfect frame stays byte-for-byte.
-        let aa = if render_scale.is_hd() {
-            aa
-        } else {
-            AaMode::Off
-        };
+        let mut render_scale = render_scale;
         let mut window = match resolution {
             Some(target) => max_render::SdlWindow::new_with_resolution(
                 title,
@@ -1363,6 +1369,18 @@ impl WindowPresentation {
             }
         }
 
+        if auto_scale {
+            render_scale = choose_auto_scale(&mut window, render_scale);
+        }
+
+        // `S = 1` has no HD geometry to anti-alias: the mode is forced off so
+        // the pixel-perfect frame stays byte-for-byte.
+        let aa = if render_scale.is_hd() {
+            aa
+        } else {
+            AaMode::Off
+        };
+
         window.set_aa(aa);
 
         let hd = load_hd_presenter(assets, render_scale, &remaster_root);
@@ -1372,6 +1390,8 @@ impl WindowPresentation {
         let mut presentation = Self {
             window,
             render_scale,
+            auto_scale,
+            aa,
             hd,
             hd_buffer: max_render::buffer::RgbaBuffer::new(1, 1),
             base_size,
@@ -1433,11 +1453,66 @@ impl WindowPresentation {
                 println!("UI: сглаживание доступно только в HD-режиме (S > 1) — остаётся off");
             }
 
+            self.aa = AaMode::Off;
+            self.window.set_aa(AaMode::Off);
+
             return;
         }
 
+        self.aa = requested;
         self.window.set_aa(requested);
         log_aa_mode(self.render_scale, self.window.aa());
+    }
+
+    /// Re-evaluates the adaptive `S` after a resize or a fullscreen transition
+    /// and switches the presentation **in place** when it differs.
+    ///
+    /// Presentation only (`adaptive-scale.md`): the OS window, the session and
+    /// the screen state are untouched; the HD layers of the new scale are
+    /// reloaded (the same path as [`Self::apply_video`]) and the
+    /// `640·S × 480·S` frame buffer is reallocated. A no-op in explicit mode or
+    /// while the rule keeps the current multiplier.
+    fn sync_auto_scale(&mut self, assets: Option<&max_app::Assets>) -> bool {
+        if !self.auto_scale {
+            return false;
+        }
+
+        let (output_w, output_h) = self.window.output_size();
+        let chosen = max_render::adaptive_scale_for_window(output_w, output_h);
+
+        if chosen == self.render_scale {
+            return false;
+        }
+
+        let previous = self.render_scale;
+        self.window.set_render_scale(chosen);
+        self.render_scale = chosen;
+        // `S = 1` has no HD geometry to smooth; the requested mode comes back
+        // with the HD frame.
+        self.window
+            .set_aa(if chosen.is_hd() { self.aa } else { AaMode::Off });
+        self.hd = load_hd_presenter(assets, chosen, &self.remaster_root);
+        self.ui_capture = None;
+        self.resize_buffers();
+
+        let content = self.window.geometry().content_rect();
+
+        println!(
+            "UI: адаптивный масштаб {} -> {} на лету (окно {}x{} пикселей, кадр {}x{}, \
+             контент {}x{})",
+            previous.label(),
+            chosen.label(),
+            output_w,
+            output_h,
+            chosen.render_size().0,
+            chosen.render_size().1,
+            content.width,
+            content.height
+        );
+        log_hd_mode(chosen, &self.window, &self.remaster_root, self.hd.as_ref());
+        log_aa_mode(chosen, self.window.aa());
+
+        true
     }
 
     /// Starts recording the `MAX.RES` interface pictures of a 1:1 screen render
@@ -1530,6 +1605,10 @@ impl WindowPresentation {
 
     /// Rebuilds the window and the render target for a `Setup` video choice.
     ///
+    /// A dialog choice is explicit, so it also stops the adaptive rule
+    /// (`adaptive-scale.md`) for the rest of the run: the selected target and
+    /// its `S` are what the window presents until the next launch.
+    ///
     /// Presentation only: the logical 640×480 coordinates, the [`App`] state,
     /// the session and the screen machine are untouched. The standard target
     /// [`VideoChoice::resolution`] fixes the point size of the window and its
@@ -1549,6 +1628,10 @@ impl WindowPresentation {
     ) -> Result<()> {
         let target = video.resolution;
         let scale = target.render_scale();
+
+        // A `Setup` choice is explicit: it fixes the target and its `S` and
+        // stops the adaptive rule for the rest of the run (`adaptive-scale.md`).
+        self.auto_scale = false;
 
         // The window already presents this target (same point size, same `S`):
         // only the anti-aliasing mode may differ, and the caller sets it.
@@ -1601,6 +1684,43 @@ fn load_hd_presenter(
         Some(assets) => max_app::HdPresenter::load(assets, scale, root),
         None => max_app::HdPresenter::empty(scale),
     })
+}
+
+/// Adaptive `S` of the window's current drawable, applied in place.
+///
+/// The rule (`adaptive-scale.md`) measures the 4:3 content area of the drawable
+/// and picks the largest multiplier that covers it 1:1 or as a downscale. The
+/// OS window is kept exactly as it is (size, position, fullscreen state); only
+/// the frame layout changes. Returns the multiplier the window now runs.
+#[cfg(feature = "sdl")]
+fn choose_auto_scale(
+    window: &mut max_render::SdlWindow,
+    current: max_render::RenderScale,
+) -> max_render::RenderScale {
+    let (output_w, output_h) = window.output_size();
+    let chosen = max_render::adaptive_scale_for_window(output_w, output_h);
+
+    if chosen == current {
+        return current;
+    }
+
+    window.set_render_scale(chosen);
+
+    let content = window.geometry().content_rect();
+
+    println!(
+        "UI: адаптивный масштаб {} -> {} (окно {}x{} пикселей, кадр {}x{}, контент {}x{})",
+        current.label(),
+        chosen.label(),
+        output_w,
+        output_h,
+        chosen.render_size().0,
+        chosen.render_size().1,
+        content.width,
+        content.height
+    );
+
+    chosen
 }
 
 /// One line with the resolved HD layer counts and VRAM (diagnostics).
@@ -1881,6 +2001,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
         resolved.aa,
         resolved.window_scale,
         resolved.fullscreen,
+        resolved.auto_scale,
         cli.remaster_dir.clone().unwrap_or_else(|| {
             let root = cli.config.game_root.clone().or_else(repository_root);
             max_app::default_remaster_root(root.as_deref())
@@ -2083,6 +2204,15 @@ fn run_ui(cli: &Cli) -> Result<()> {
             (target.width() as i32 - content.width) / 2
         );
     }
+    if resolved.auto_scale {
+        let (frame_w, frame_h) = presentation.render_scale.render_size();
+
+        println!(
+            "UI: S адаптивный ({} — кадр {frame_w}x{frame_h}) — по контент-области окна; \
+             пересчёт на ресайзе/полноэкранном режиме, HD-слои перезагружаются",
+            presentation.render_scale.label()
+        );
+    }
 
     // QA layer 2.5: recording a manual game into a `.qa` script. We write the same
     // `InputEvent` (already in 640×480 frame pixels) that the screens receive;
@@ -2113,6 +2243,11 @@ fn run_ui(cli: &Cli) -> Result<()> {
         if !running {
             break;
         }
+
+        // A resize or a fullscreen transition may have changed the drawable:
+        // in auto mode the render scale follows it before the frame is drawn
+        // (`adaptive-scale.md`). Explicit mode is a no-op.
+        presentation.sync_auto_scale(app.assets());
 
         // 1.4.2 alt-tab gate: focus is presentation only. On regain the step
         // clock and the frame cadence restart from "now", so the time spent
@@ -2979,6 +3114,9 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
         }
 
         let (running, events) = self.presentation.window.poll_input();
+        // Auto mode: a resize/fullscreen transition re-picks `S` before the
+        // frame of this loop iteration is built (`adaptive-scale.md`).
+        self.presentation.sync_auto_scale(app.assets());
         let mut leave = false;
 
         for event in events {
@@ -3254,6 +3392,14 @@ max-brh — клиент M.A.X. (core + net + assets + render)
                          симуляция, snapshot/CRC и golden 1:1 не меняются, без
                          ассетов — по-ассетный fallback
     --hd-scale N         кратность HD: 2 или 4 (включает --hd; 1 — pixel-perfect)
+    (без флагов)         S адаптивный: наибольший S из {{1,2,4}}, у которого
+                         рендер-кадр 640x480·S покрывает контент-область окна —
+                         1:1 или даунскейл (без растяжения). Пересчёт на
+                         ресайзе окна и входе/выходе из полного экрана
+                         (Alt+Enter), HD-слои перезагружаются на лету.
+                         --resolution/--hd/--hd-scale/--scale N/display.scale/
+                         display.resolution/window.scale и выбор в Setup
+                         отключают адаптив (до нового запуска без них)
     --resolution WxH     стандартное целевое разрешение ОКНА (9 значений:
                          640x480, 800x600, 1024x768, 1280x960, 1280x720,
                          1366x768, 1600x900, 1920x1080, 1920x1440; скрытый

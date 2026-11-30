@@ -775,6 +775,89 @@ fn antialiasing_never_changes_the_render_scale() {
 }
 
 // ---------------------------------------------------------------------------
+// Auto mode: the adaptive render scale (`adaptive-scale.md`)
+// ---------------------------------------------------------------------------
+
+/// A launch that names no presentation switch is the auto mode: the window
+/// picks `S` itself. Every explicit `S`/window-target switch disables it.
+#[test]
+fn the_adaptive_rule_is_on_only_when_nothing_presentation_was_named() {
+    // A plain launch (and the shipped template after its `display.scale` is
+    // commented out) is auto.
+    let resolved = resolve(CliPresentation::default(), &Settings::default()).expect("resolve");
+    assert!(resolved.auto_scale, "no switch named: adaptive S");
+    assert_eq!(resolved.render_scale, DEFAULT_RENDER_SCALE);
+    assert!(resolved.resolution.is_none());
+
+    // `--fullscreen` and `--aa` do not name `S`/the window size: auto stays.
+    for cli in [
+        CliPresentation {
+            fullscreen: true,
+            ..CliPresentation::default()
+        },
+        CliPresentation {
+            aa: Some(AaMode::Fxaa),
+            ..CliPresentation::default()
+        },
+        CliPresentation {
+            window_scale: Some(0),
+            ..CliPresentation::default()
+        },
+    ] {
+        assert!(
+            resolve(cli, &Settings::default())
+                .expect("resolve")
+                .auto_scale,
+            "{cli:?} must keep the adaptive scale"
+        );
+    }
+
+    // CLI `S`/target switches are explicit.
+    for cli in [
+        CliPresentation {
+            hd: true,
+            ..CliPresentation::default()
+        },
+        CliPresentation {
+            hd_scale: Some(2),
+            ..CliPresentation::default()
+        },
+        CliPresentation {
+            resolution: Some(TargetResolution::R1920x1080),
+            ..CliPresentation::default()
+        },
+        CliPresentation {
+            window_scale: Some(2),
+            ..CliPresentation::default()
+        },
+    ] {
+        assert!(
+            !resolve(cli, &Settings::default())
+                .expect("resolve")
+                .auto_scale,
+            "{cli:?} names the presentation and must disable the adaptive scale"
+        );
+    }
+
+    // File switches are explicit too.
+    for file in [
+        parse(r#"{ "display": { "scale": 2 } }"#),
+        parse(r#"{ "display": { "resolution": "1920x1080" } }"#),
+        parse(r#"{ "window": { "scale": 2 } }"#),
+    ] {
+        assert!(
+            !resolve(CliPresentation::default(), &file)
+                .expect("resolve")
+                .auto_scale,
+            "the file named the presentation"
+        );
+    }
+
+    // A `Setup` dialog choice is explicit by construction.
+    assert!(!VideoChoice::default().presentation().auto_scale);
+}
+
+// ---------------------------------------------------------------------------
 // Launch path resolution (`distro-installers.md` §B)
 // ---------------------------------------------------------------------------
 

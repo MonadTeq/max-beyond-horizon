@@ -184,6 +184,14 @@ R3–R6 — слои подмены; R7 собирает их в один кад
 RenderScale::Hd2`, цель `VideoChoice::default()` — `1280×960`), pixel-perfect
 включается явно и в нём `HdPresenter::load` **ничего не резолвит**.
 
+**Авто-режим (2026-11-30).** `DEFAULT_RENDER_SCALE` — только стартовый
+множитель: запуск без презентационных переключателей (`--hd`/`--hd-scale`,
+`--resolution`, `--scale N`, `display.*`, `window.scale`, выбор Setup) включает
+адаптивный `S` (`adaptive-scale.md`): на старте, ресайзе и fullscreen
+выбирается наибольший `S ∈ {1,2,4}`, чей кадр `640·S × 480·S` покрывает
+контент-область окна (`k <= 1`, 1:1 или даунскейл), а HD-слои перезагружаются
+на лету. Явный переключатель или выбор в `Setup` отключает правило.
+
 **Владелец слоёв.** `max_app::hd::HdPresenter` строит один раз на запуск
 `HdTerrainAtlas` (теги `terrain_tile_<WORLD>_<ID>_x<S>`), `HdChrome`
 (`chrome_*_x<S>`, fallback-источник — `ChromeSource` из `FRAMEPIC`),
@@ -217,7 +225,9 @@ RenderScale::Hd2`, цель `VideoChoice::default()` — `1280×960`), pixel-per
 
 **Презентация.** `SdlWindow::set_render_scale` (R3) включает `×S`-кадр и
 фильтр финального аплоада: `Nearest` в `PixelPerfect` и `PixelArt` в HD
-(`FilterMode`, решение владельца 2026-11-28, `scaling-quality.md`). `PixelArt`
+(`FilterMode`, решение владельца 2026-11-28, `scaling-quality.md`). При
+`k < 1` (адаптивный суперсэмплинг) финальный blit линейный — Canvas
+`ScaleMode::Linear`, GPU `Filter::Linear` (решение 2026-11-30). `PixelArt`
 существует с SDL 3.4, поэтому на более старой линкованной библиотеке окно
 откатывается на `Nearest` с одной строкой в лог. Окно создаётся размером
 рендер-кадра (`640·S × 480·S` точек) с сохранением целочисленного

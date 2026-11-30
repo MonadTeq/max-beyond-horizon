@@ -42,6 +42,12 @@ use crate::render_scale::RenderScale;
 /// [`FrameScale`] — that invariant keeps the 640×480 golden byte-for-byte.
 /// The legacy integer accessors ([`Self::scale`], [`Self::frame_scale`]) are
 /// kept: diagnostics, the `--scale` window path and the tests use them.
+///
+/// When the render frame is larger than the drawable the same fit **reduces**
+/// it (`k < 1`; owner decision of 2026-11-30, `adaptive-scale.md`): the whole
+/// frame is centred and scaled down, not cropped. [`Self::downscales`] reports
+/// that state — the output layer filters it linearly (super-sampling,
+/// `scaling-quality.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScreenGeometry {
     window_points: (u32, u32),
@@ -192,7 +198,20 @@ impl ScreenGeometry {
         self.fractional
     }
 
-    /// Frame area in output pixels (may extend beyond the window when cropped).
+    /// Whether the render frame is reduced to fit the drawable (`k < 1`).
+    ///
+    /// This is the adaptive presentation (or a manually shrunken window): the
+    /// whole frame is shown scaled down and centred, never cropped. The final
+    /// blit of that path is filtered linearly — a downscale must be
+    /// super-sampled, not point-sampled (`scaling-quality.md`).
+    pub fn downscales(&self) -> bool {
+        let (content_w, content_h) = self.fractional.content_size();
+        let (render_w, render_h) = self.render_frame_size();
+
+        content_w < render_w || content_h < render_h
+    }
+
+    /// Frame area in output pixels: the centred 4:3 content rectangle.
     pub fn content_rect(&self) -> PixelRect {
         self.fractional.content_rect()
     }

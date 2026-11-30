@@ -18,7 +18,8 @@
 //!   `window-resolutions.md`) names the **target window size**: the window opens
 //!   exactly that size and `S` follows from the target. `scale` and `resolution`
 //!   must agree on `S`; the parser rejects a pair that selects two different
-//!   render scales. `aa` (`"off"`, `"fxaa"`, `"smaa"`, `gpu-aa-design.md`)
+//!   render scales. Naming either one is an explicit `S` and disables the
+//!   adaptive rule. `aa` (`"off"`, `"fxaa"`, `"smaa"`, `gpu-aa-design.md`)
 //!   selects the GPU anti-aliasing pass of the output layer — it is not a render
 //!   multiplier, the frame stays `640·S`; `"off"` is the default, and any other
 //!   value (including the retired SSAA numbers `2`/`4`) is an error. At `S = 1`
@@ -28,17 +29,30 @@
 //!   cannot be combined with `display.resolution`: the target already fixes the
 //!   exact window size, so the parser rejects the pair (visible conflict).
 //!
+//! # Auto mode (adaptive `S`)
+//!
+//! When neither the CLI nor the file names a render scale or a window target
+//! (`--hd`/`--hd-scale`, `--resolution`, `--scale N`, `display.*`,
+//! `window.scale`), [`PresentationSettings::auto_scale`] is set: the window
+//! chooses the largest `S ∈ {1, 2, 4}` whose render frame covers its 4:3 content
+//! area at `k <= 1`, so the frame is shown 1:1 or **downscaled** (sharp
+//! super-sampling) instead of being stretched (`adaptive-scale.md`). The rule is
+//! re-evaluated on a resize and on a fullscreen transition; a `Setup` video
+//! choice is explicit and stops it for the rest of the run.
+//!
 //! # Priority
 //!
 //! **CLI > `settings.jsonc` > default** ([`resolve`]). A CLI presentation flag
 //! (`--hd`/`--hd-scale`, `--resolution`, `--aa`, `--scale`, `--fullscreen`)
 //! replaces the value of the same parameter from the file; a parameter absent
 //! from the file keeps the built-in default ([`DEFAULT_RENDER_SCALE`] — HD ×2,
-//! `AaMode::Off`, auto window scale, windowed). `--resolution` and `--hd-scale`
-//! are only accepted together when the target's `S` matches; `--resolution` and
-//! `--scale` are mutually exclusive (the target is already a window size).
-//! A legacy `--scale N` (`N > 0`) keeps the historical pixel-perfect window
-//! (`640·N × 480·N`, `S = 1`) unless HD is named explicitly on the CLI.
+//! `AaMode::Off`, auto window scale, windowed). When **no** render scale or
+//! window target is named at all, `S` is adaptive (`auto_scale`). `--resolution`
+//! and `--hd-scale` are only accepted together when the target's `S` matches;
+//! `--resolution` and `--scale` are mutually exclusive (the target is already a
+//! window size). A legacy `--scale N` (`N > 0`) keeps the historical
+//! pixel-perfect window (`640·N × 480·N`, `S = 1`) unless HD is named explicitly
+//! on the CLI.
 //!
 //! The file is read once at launch ([`Settings::load`]). The video rows of the
 //! game's `Setup` dialog ([`crate::preferences`]) change the running presentation
@@ -156,7 +170,8 @@ impl VideoChoice {
 
     /// The [`PresentationSettings`] of this choice, with the window defaults; the
     /// driver keeps its own window scale/fullscreen and only reads the mode, the
-    /// target and `aa`.
+    /// target and `aa`. A dialog choice is explicit, so it never asks for the
+    /// adaptive render scale.
     pub fn presentation(self) -> PresentationSettings {
         PresentationSettings {
             mode: if self.render_scale().is_hd() {
@@ -169,6 +184,7 @@ impl VideoChoice {
             aa: self.aa,
             window_scale: None,
             fullscreen: false,
+            auto_scale: false,
         }
     }
 }
@@ -378,6 +394,13 @@ pub struct PresentationSettings {
     pub window_scale: Option<u32>,
     /// Borderless desktop fullscreen at launch.
     pub fullscreen: bool,
+    /// The launch named no render scale and no window target, so `S` is
+    /// **adaptive**: the window picks it from its content area on start, resize
+    /// and fullscreen enter/leave (`adaptive-scale.md`). Any explicit
+    /// `--hd`/`--hd-scale`/`--resolution`/`--scale N`, `display.scale`,
+    /// `display.resolution` or `window.scale`, and any `Setup` video choice,
+    /// turns this off.
+    pub auto_scale: bool,
 }
 
 impl PresentationSettings {
@@ -492,6 +515,20 @@ pub fn resolve(
     };
     let fullscreen = cli.fullscreen || settings.window.fullscreen.unwrap_or(false);
 
+    // Adaptive `S` is the **auto** presentation (`adaptive-scale.md`): nobody
+    // named a render scale or a window target, so the window picks `S` from its
+    // own 4:3 content area on start, resize and fullscreen enter/leave. Naming
+    // any of them — on the CLI, in the file, or in the `Setup` dialog at run
+    // time — is an explicit choice and disables the rule. `--fullscreen` and
+    // `--aa` do not name `S`, so they keep auto mode.
+    let auto_scale = !cli.hd
+        && cli.hd_scale.is_none()
+        && cli.resolution.is_none()
+        && !matches!(cli.window_scale, Some(scale) if scale > 0)
+        && settings.display.scale.is_none()
+        && settings.display.resolution.is_none()
+        && settings.window.scale.is_none();
+
     Ok(PresentationSettings {
         mode,
         render_scale,
@@ -499,6 +536,7 @@ pub fn resolve(
         aa,
         window_scale,
         fullscreen,
+        auto_scale,
     })
 }
 

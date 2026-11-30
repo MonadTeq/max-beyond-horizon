@@ -4,7 +4,7 @@
 
 ## Модель
 
-Целевое разрешение = размер ОКНА в точках (не рендер-кадра). Логический кадр 640×480 навсегда; рендер-кадр 640·S × 480·S; окно открывается точно W×H; кадр вписывается дробным масштабом (4:3). Для 16:9 — чёрные поля слева/справа (letterbox/pillarbox). Рендер-S: правило «наибольший S∈{1,2,4} с fit≥1».
+Целевое разрешение = размер ОКНА в точках (не рендер-кадра). Логический кадр 640×480 навсегда; рендер-кадр 640·S × 480·S; окно открывается точно W×H; кадр вписывается дробным масштабом (4:3). Для 16:9 — чёрные поля слева/справа (letterbox/pillarbox). Рендер-S явной цели: правило «наибольший S∈{1,2,4} с fit≥1». Запуск без явной цели — авто-режим с собственным правилом (`adaptive-scale.md`).
 
 ## Таблица (9 целей)
 
@@ -27,10 +27,12 @@
 3. `TargetResolution` (enum 9 + legacy 2560×1920): width/height/render_scale/is_wide/parse.
 4. Фильтр — по режиму: **nearest** в PixelPerfect (S=1), **pixelart** в Hd
    (SDL ≥ 3.4, иначе nearest с логом; решение владельца 2026-11-28,
-   `scaling-quality.md`), linear не используется; FXAA — в рендер-кадре, blit в
-   content_rect: у Canvas фильтр режима, у GPU-пути всегда nearest.
+   `scaling-quality.md`), linear для апскейла не используется; при даунскейле
+   `k < 1` blit **линейный** (v0.2, `adaptive-scale.md`). FXAA — в рендер-кадре,
+   blit в content_rect: у Canvas фильтр режима, у GPU-пути nearest при `k >= 1`
+   и linear при `k < 1`.
 5. Параметр: `--resolution WxH` (9 значений), `settings.jsonc display.resolution` (семантика: целевой размер окна), Setup — 9 позиций. Приоритет CLI > jsonc > дефолт. Конфликты (--resolution+--scale, +--hd-scale несовпадение S, display.scale↔resolution) — видимые ошибки.
-6. **Дефолт запуска без флагов (2026-11-30) — HD ×2.** `settings::DEFAULT_RENDER_SCALE = RenderScale::Hd2`, `VideoChoice::default()` — `1280×960` (точный ×2-кадр, `k = 1`, без полей), окно — авто-подгонка под рабочий стол (прежнее правило). `display.scale = 2` в шаблоне `settings.jsonc`. Pixel-perfect остаётся явным (`--hd-scale 1`, `--resolution 640x480`, `display.scale = 1`) и байт-в-байт эталоном golden 1:1; QA-драйвер задаёт `S = 1` явно. Устаревший `--scale N` (`N>0`) не меняется: это pixel-perfect окно `640·N × 480·N` (S=1), `--scale 0` — авто при текущем S.
+6. **Дефолт запуска без флагов (2026-11-30) — HD ×2.** `settings::DEFAULT_RENDER_SCALE = RenderScale::Hd2`, `VideoChoice::default()` — `1280×960` (точный ×2-кадр, `k = 1`, без полей), окно — авто-подгонка под рабочий стол (прежнее правило). В шаблоне `settings.jsonc` `display.scale` **закомментирован**: запуск без презентационных переключателей — авто-режим (`adaptive-scale.md`), где `S` следует за окном; `DEFAULT_RENDER_SCALE` — стартовый множитель до измерения окна. Pixel-perfect остаётся явным (`--hd-scale 1`, `--resolution 640x480`, `display.scale = 1`) и байт-в-байт эталоном golden 1:1; QA-драйвер задаёт `S = 1` явно. Устаревший `--scale N` (`N>0`) не меняется: это pixel-perfect окно `640·N × 480·N` (S=1), `--scale 0` — авто при текущем S.
 
 ## Этапы (Разработчик)
 
@@ -44,9 +46,25 @@ A: таблица == правило; равенство с FrameScale; геом�
 
 1. Legacy «2560x1920» — **скрытый alias** (S=4).
 2. Setup-диалог — **циклическая ячейка**.
-3. Downscale k<1 — **не поддержан** (отдельная фаза).
+3. Downscale k<1 — **не поддержан** (отдельная фаза). *Отменено 2026-11-30:
+   поддержан как адаптивный суперсэмплинг, см. `adaptive-scale.md`.*
 4. DPI≠100% — **дробный fill** (без полей).
 5. Термин «letterbox» сохранён (боковые поля 16:9).
+
+## Авто-режим: адаптивный S (решение 2026-11-30)
+
+Правило таблицы выше действует только для **явно выбранной** цели
+(`--resolution`/`display.resolution`/Setup): цель задаёт точный размер окна и
+`S`, и это осознанный выбор пользователя. Запуск **без** презентационных
+переключателей (`--resolution`, `--hd`, `--hd-scale`, `--scale N`,
+`display.scale`, `display.resolution`, `window.scale`, выбор Setup) — это
+**АВТО-режим**: окно выбирает наибольший `S ∈ {1,2,4}`, у которого рендер-кадр
+покрывает контент-область окна при `k <= 1` (1:1 или даунскейл), с защитой от
+перерасхода «меньше 2× контента по каждой оси». Правило пересчитывается на
+ресайзе и входе/выходе из полного экрана, HD-слои перезагружаются. Полное
+описание — `adaptive-scale.md`. Для стандартных целей ответы правила совпадают
+с таблицей при 4:3 (`1024×768` → S=2 в авто, `S=1` в таблице — разница
+осознанная: авто предпочитает суперсэмплинг, явная цель — исторический 1:1).
 
 ## Реализация (2026-11-28)
 
@@ -60,8 +78,11 @@ A: таблица == правило; равенство с FrameScale; геом�
 | E2 | `--resolution WxH`; `settings.jsonc display.resolution` — целевой размер окна; приоритет CLI > jsonc > дефолт; конфликты (`--resolution`+`--scale`, несовпадение S с `--hd-scale`, `display.scale`↔`resolution`, `display.resolution`+`window.scale`) — видимые ошибки; `WindowPresentation::apply_video` | `max_app/src/main.rs`, `settings.rs` |
 | E3 | `Setup → Resolution` — циклическая ячейка по 9 (клик/Space/Left-Right, caption `WxH`); хинты letterbox и S=1-AA; зеркала QA (`ui.rs`, `qa/runner.rs`, `qa_driver.rs`) | `max_app/src/preferences.rs`, `ui.rs` |
 | E4 | `presentation_gate` — 9 профилей (snapshot/digest == 1:1); `window_presentation` — окно WxH, `SetVideo` не трогает партию; FXAA blit-тесты (масштабирование fractional-источника в `content_rect`) | `max_app/tests/presentation_gate.rs`, `window_presentation.rs`; `max_render::gpu_aa` |
+| E5 (2026-11-30) | Авто-режим: `adaptive_scale` (правило), `PresentationSettings::auto_scale`, `WindowPresentation::sync_auto_scale` на ресайзе/fullscreen; даунскейл `k < 1` в `FractionalFrameScale` (без кропа); фильтр `FilterMode::Linear` при `k < 1` (Canvas `ScaleMode::Linear`, GPU `Filter::Linear`) | `max_render/src/adaptive_scale.rs`, `frame_scale.rs`, `presentation.rs`, `render_scale.rs`, `sdl_window.rs`, `gpu_present.rs`; `max_app/src/settings.rs`, `main.rs` |
 
 Гейты по DoD: 640×480 байт-в-байт (A4 + `upscale_does_not_touch_the_source_frame`
 + golden 1:1); каждая из 9 целей — корректное окно/`content_rect`/letterbox;
 клики в полях → `None`; детерминизм (`presentation_gate`); FXAA совместим с
-дробным blit.
+дробным blit. Авто-режим: примеры правила (`1024×768` → S=2, `1280×960` → S=2,
+fullscreen `1920×1080` → S=4, `2560×1440` → S=4, `640×480` → S=1), round-trip
+геометрии при `k < 1`, линейный фильтр даунскейла, VRAM при S=4 в квоте.

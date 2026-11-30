@@ -3,10 +3,12 @@
 //!
 //! This is the output layer of the remaster: it takes the finished
 //! `640·S × 480·S` RGBA8 render frame, smooths it with one FXAA pass **at that
-//! resolution** and blits the result into the swapchain content rectangle with
-//! [`Filter::Nearest`] — the pass is the only filter of this path. Anti-aliasing
-//! is therefore applied before the upscale, never after it, and the CPU never
-//! allocates a super-sampled buffer.
+//! resolution** and blits the result into the swapchain content rectangle. The
+//! blit is [`Filter::Nearest`] while the frame is upscaled or shown 1:1, and
+//! [`Filter::Linear`] when the adaptive presentation reduces it (`k < 1`,
+//! super-sampling) — a downscale is the only case where filtering the frame is
+//! wanted. Anti-aliasing is applied before the scale, never after it, and the
+//! CPU never allocates a super-sampled buffer.
 //!
 //! # Frame flow (one command buffer per frame)
 //!
@@ -270,12 +272,15 @@ impl GpuPresenter {
 
     /// Presents `buffer` through the FXAA pass into the `geometry` content rectangle.
     ///
-    /// The blit into the swapchain is **always** [`Filter::Nearest`] (owner
+    /// The blit into the swapchain is [`Filter::Nearest`] at `k >= 1` (owner
     /// decision of 2026-11-28, `max-brh-docs/development/scaling-quality.md`):
     /// FXAA already smoothed the frame at render resolution, so any filtering on
-    /// the way to the window would only soften the result twice. The Canvas path
-    /// keeps the mode filter (`Nearest`/`PixelArt`); the GPU API has no pixel-art
-    /// mode, and does not need one — the pass is the softness.
+    /// the way to the window would only soften the result twice. A downscaled
+    /// render frame (`k < 1`, the adaptive presentation) is the exception and
+    /// blits with [`Filter::Linear`] — reducing a super-sampled frame with a
+    /// point sample aliases the whole picture (owner decision of 2026-11-30).
+    /// That is downscale super-sampling, not the excluded upscale-linear. The
+    /// Canvas path keeps the mode filter (`Nearest`/`PixelArt`) at `k >= 1`.
     pub fn present(
         &mut self,
         window: &Window,
@@ -319,6 +324,14 @@ impl GpuPresenter {
         self.fxaa_pass(&command_buffer, source, target)?;
 
         let swapchain_size = (swapchain.width(), swapchain.height());
+        // Downscale is super-sampling: the render frame is larger than the
+        // content rectangle, so a linear tap averages the extra pixels instead
+        // of aliasing them. At k >= 1 the blit stays nearest.
+        let blit_filter = if geometry.downscales() {
+            Filter::Linear
+        } else {
+            Filter::Nearest
+        };
 
         if let Some(regions) = blit_regions(
             geometry.content_rect(),
@@ -335,11 +348,12 @@ impl GpuPresenter {
                     .with_destination_texture(&swapchain)
                     .with_destination_region(0, dx, dy, dw, dh)
                     // The letterbox bars are cleared, the frame is written into
-                    // its centred content rectangle. Nearest is unconditional:
-                    // the FXAA pass is the only filter of this path.
+                    // its centred content rectangle. Nearest at k >= 1 (the
+                    // FXAA pass is the only filter of the upscale path), linear
+                    // for the downscale super-sampling.
                     .with_load_op(LoadOp::CLEAR)
                     .with_clear_color(Color::RGB(0, 0, 0))
-                    .with_filter(Filter::Nearest),
+                    .with_filter(blit_filter),
             );
         }
 

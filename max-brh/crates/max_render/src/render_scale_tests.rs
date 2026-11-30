@@ -51,17 +51,49 @@ fn filtering_is_global_per_mode() {
 }
 
 #[test]
-fn the_presentation_filter_is_nearest_or_pixel_art_only() {
-    // Owner decision 2026-11-28 (`scaling-quality.md`): Linear is not a filter
-    // of the remaster any more. The enumeration is the contract, so a
-    // reintroduced variant breaks this test.
-    assert_eq!(FilterMode::ALL, [FilterMode::Nearest, FilterMode::PixelArt]);
+fn the_presentation_filters_are_nearest_pixel_art_and_downscale_linear() {
+    // Owner decisions: Linear is not an upscale presentation filter
+    // (`scaling-quality.md`, 2026-11-28); it is reintroduced **only** for the
+    // downscale `k < 1` super-sampling (2026-11-30). The enumeration is the
+    // contract, so a wrong variant breaks this test.
+    assert_eq!(
+        FilterMode::ALL,
+        [
+            FilterMode::Nearest,
+            FilterMode::PixelArt,
+            FilterMode::Linear
+        ]
+    );
     assert_eq!(
         FilterMode::default(),
         FilterMode::Nearest,
         "the default (and the 1:1 path) must stay nearest"
     );
     assert_ne!(FilterMode::default(), FilterMode::PixelArt);
+    assert_ne!(FilterMode::default(), FilterMode::Linear);
+}
+
+#[test]
+fn a_downscale_always_uses_the_linear_filter() {
+    // The single mapping both the Canvas path and the GPU blit consult.
+    for scale in [
+        RenderScale::PixelPerfect,
+        RenderScale::Hd2,
+        RenderScale::Hd4,
+    ] {
+        assert_eq!(
+            FilterMode::for_presentation(scale, true),
+            FilterMode::Linear,
+            "S={} downscale must be super-sampled",
+            scale.scale()
+        );
+        assert_eq!(
+            FilterMode::for_presentation(scale, false),
+            scale.filter(),
+            "S={} at k >= 1 keeps the mode policy",
+            scale.scale()
+        );
+    }
 }
 
 #[test]
@@ -87,7 +119,10 @@ fn every_render_scale_maps_to_its_filter() {
 fn filter_labels_are_distinct() {
     assert_eq!(FilterMode::Nearest.label(), "nearest");
     assert_eq!(FilterMode::PixelArt.label(), "pixel-art");
+    assert_eq!(FilterMode::Linear.label(), "linear");
     assert_ne!(FilterMode::Nearest.label(), FilterMode::PixelArt.label());
+    assert_ne!(FilterMode::Nearest.label(), FilterMode::Linear.label());
+    assert_ne!(FilterMode::PixelArt.label(), FilterMode::Linear.label());
 }
 
 #[test]

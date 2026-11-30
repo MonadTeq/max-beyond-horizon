@@ -22,17 +22,17 @@
 //!
 //! # Filtering
 //!
-//! The filter is global per mode (guardrail 5 of the remaster plan) and the
-//! remaster ships exactly two of them (owner decision of 2026-11-28,
-//! `max-brh-docs/development/scaling-quality.md`): nearest neighbour in
-//! [`RenderScale::PixelPerfect`] and [`FilterMode::PixelArt`] in the HD modes.
-//! `PixelArt` is SDL's improved nearest-neighbour scaling for pixel art, which
-//! keeps the blocks even at a fractional window scale `k`. Linear is not a
-//! presentation filter any more: every asset is pixel art, so linear is a no-op
-//! at `k = 1` and blurs the whole frame at `k ≠ 1`; softness, when wanted, comes
-//! from the FXAA pass before the blit. The pure tile sampler is not affected — it
-//! keeps the exact `Gfx_DecodeMapTile` coordinate mapping; the filter belongs to
-//! the final texture upload in the SDL layer.
+//! The filter is global per mode (guardrail 5 of the remaster plan). Nearest
+//! neighbour is the `S = 1` path, [`FilterMode::PixelArt`] is the HD upscale
+//! filter, and [`FilterMode::Linear`] is used **only** when the render frame is
+//! downscaled to the drawable (`k < 1`, the adaptive presentation): shrinking a
+//! super-sampled frame point-sampled aliases badly, so that path is filtered —
+//! which is a different thing from the upscale-linear excluded on 2026-11-28
+//! (`max-brh-docs/development/scaling-quality.md`, owner decision of
+//! 2026-11-30). At `k >= 1` the mode policy is unchanged, so the 1:1 golden and
+//! the HD upscale stay byte-for-byte / crisp. The pure tile sampler is not
+//! affected — it keeps the exact `Gfx_DecodeMapTile` coordinate mapping; the
+//! filter belongs to the final texture upload in the SDL layer.
 //!
 //! # Anti-aliasing (`AaMode`)
 //!
@@ -166,10 +166,14 @@ impl AaMode {
 /// Texture filtering of the final frame upload.
 ///
 /// A single global choice per presentation mode, never per asset: the remaster
-/// guardrails forbid mixing filters inside one frame. Linear is intentionally
-/// absent (owner decision of 2026-11-28, `scaling-quality.md`): it is a no-op at
-/// `k = 1` and blurs a pixel-art frame at `k ≠ 1`, while the FXAA pass already
-/// provides softness before the blit.
+/// guardrails forbid mixing filters inside one frame.
+///
+/// [`Self::Linear`] is **not** a user-selectable upscale filter: it is the
+/// downscale (`k < 1`) filter of the adaptive presentation, where a
+/// super-sampled render frame is reduced by a linear tap instead of an aliasing
+/// point sample (`scaling-quality.md`, owner decision of 2026-11-30). At
+/// `k >= 1` the policy stays [`Self::Nearest`] / [`Self::PixelArt`], exactly as
+/// before.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum FilterMode {
     /// Nearest neighbour — every logical pixel is an exact block; the
@@ -180,17 +184,35 @@ pub enum FilterMode {
     /// HD path. The mode exists since SDL 3.4, so the window falls back to
     /// [`Self::Nearest`] (with a log line) on an older linked library.
     PixelArt,
+    /// Bilinear sampling — the downscale (`k < 1`) filter only. Reducing a
+    /// super-sampled frame with nearest sampling aliases the whole picture;
+    /// this is super-sampling, not the upscale-linear the owner excluded.
+    Linear,
 }
 
 impl FilterMode {
-    /// Every filter the remaster ships, in presentation order.
-    pub const ALL: [Self; 2] = [Self::Nearest, Self::PixelArt];
+    /// Every filter the presentation can use, in presentation order.
+    pub const ALL: [Self; 3] = [Self::Nearest, Self::PixelArt, Self::Linear];
 
     /// Name of the filter for logs/diagnostics.
     pub const fn label(self) -> &'static str {
         match self {
             Self::Nearest => "nearest",
             Self::PixelArt => "pixel-art",
+            Self::Linear => "linear",
+        }
+    }
+
+    /// Filter of the final frame upload: linear when the render frame is
+    /// **downscaled** (`k < 1`), otherwise the mode policy of `render_scale`.
+    ///
+    /// The single place that turns the geometry into a filter, so the Canvas
+    /// path and the GPU blit cannot disagree.
+    pub const fn for_presentation(render_scale: RenderScale, downscales: bool) -> Self {
+        if downscales {
+            Self::Linear
+        } else {
+            render_scale.filter()
         }
     }
 }
@@ -241,10 +263,12 @@ impl RenderScale {
         }
     }
 
-    /// Filter of the final frame upload for this mode.
+    /// Filter of the final frame upload for this mode at `k >= 1`.
     ///
     /// Nearest in [`Self::PixelPerfect`] (the byte-for-byte 1:1 path) and
     /// [`FilterMode::PixelArt`] in the HD modes (owner decision of 2026-11-28).
+    /// The downscale path does not come through here:
+    /// [`FilterMode::for_presentation`] selects [`FilterMode::Linear`] for it.
     pub const fn filter(self) -> FilterMode {
         if self.is_hd() {
             FilterMode::PixelArt

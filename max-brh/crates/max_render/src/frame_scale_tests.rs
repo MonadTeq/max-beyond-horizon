@@ -279,18 +279,90 @@ fn the_fractional_fit_letterboxes_and_rejects_bar_clicks() {
     }
 }
 
-/// A window smaller than the frame crops it at 1:1 instead of shrinking it
-/// (the unsupported downscale `k < 1` is not a silent resize).
+/// A window smaller than the frame is **reduced** to fit, not cropped (owner
+/// decision of 2026-11-30, `adaptive-scale.md`): the whole picture stays
+/// visible, centred, and the hit test keeps returning valid frame pixels.
 #[test]
-fn the_fractional_fit_crops_a_small_window_instead_of_shrinking() {
+fn the_fractional_fit_downscales_a_small_window_without_cropping() {
+    // 320×240 window: the 640×480 frame at k = 0.5, no bars, no crop.
     let layout = FractionalFrameScale::native(320, 240);
 
-    assert_eq!(layout.content_size(), (640, 480));
-    assert_eq!(layout.offset(), (-160, -120));
-    assert_eq!(layout.integer_scale(), Some(1));
-    assert_eq!(layout.window_to_frame(0, 0), Some((160, 120)));
-    assert_eq!(layout.window_to_frame(319, 239), Some((479, 359)));
+    assert_eq!(layout.content_size(), (320, 240));
+    assert_eq!(layout.content_rect(), PixelRect::new(0, 0, 320, 240));
+    assert_eq!(layout.offset(), (0, 0));
+    assert_eq!(
+        layout.integer_scale(),
+        None,
+        "a downscale is not an integer upscale"
+    );
+
+    // The first window pixel presents the first frame pixel; the last one
+    // presents the nearest sampled frame pixel (the final frame pixel is not
+    // reachable at a non-injective downscale — that is the granularity).
+    assert_eq!(layout.window_to_frame(0, 0), Some((0, 0)));
+    assert_eq!(layout.window_to_frame(319, 239), Some((638, 478)));
     assert_eq!(layout.window_to_frame(320, 240), None);
+    assert_eq!(layout.frame_to_window(0, 0), (0, 0));
+    assert_eq!(layout.frame_to_window(639, 479), (319, 239));
+
+    // Every output pixel maps to a frame pixel, and every frame pixel maps
+    // back into the content rectangle at or before its own presentation pixel.
+    for y in 0..240 {
+        for x in 0..320 {
+            let frame = layout
+                .window_to_frame(x, y)
+                .unwrap_or_else(|| panic!("window ({x},{y})"));
+
+            assert!((0..640).contains(&frame.0) && (0..480).contains(&frame.1));
+            let back = layout.frame_to_window(frame.0, frame.1);
+
+            assert!(
+                back.0 <= x && back.1 <= y,
+                "({x},{y}) -> {frame:?} -> {back:?}"
+            );
+            assert_eq!(
+                layout.window_to_frame(back.0, back.1),
+                Some(frame),
+                "the first presentation pixel of {frame:?}"
+            );
+        }
+    }
+
+    for y in (0..480).step_by(37).chain([479]) {
+        for x in (0..640).step_by(53).chain([639]) {
+            let window = layout.frame_to_window(x, y);
+            let back = layout
+                .window_to_frame(window.0, window.1)
+                .unwrap_or_else(|| panic!("frame ({x},{y})"));
+
+            // The first presentation pixel is at or after the frame pixel; the
+            // last frame pixels may be dropped by the reduction, in which case
+            // the clamped end of the content stands for them.
+            if window.0 < 319 {
+                assert!(back.0 >= x, "frame ({x},{y}) -> {window:?} -> {back:?}");
+            }
+            if window.1 < 239 {
+                assert!(back.1 >= y, "frame ({x},{y}) -> {window:?} -> {back:?}");
+            }
+        }
+    }
+}
+
+/// A non-4:3 window smaller than the frame keeps the aspect: the reduced
+/// content is centred with bars, and the bars reject clicks (no crop).
+#[test]
+fn a_small_wide_window_still_letterboxes_the_reduced_frame() {
+    // 300×100: the 640×480 frame is reduced to 133×100 (height-limited), 83 px
+    // left and 84 px right bars.
+    let layout = FractionalFrameScale::native(300, 100);
+
+    assert_eq!(layout.content_size(), (133, 100));
+    assert_eq!(layout.content_rect(), PixelRect::new(83, 0, 133, 100));
+    assert_eq!(layout.window_to_frame(82, 0), None, "left bar");
+    assert_eq!(layout.window_to_frame(83, 0), Some((0, 0)));
+    assert_eq!(layout.window_to_frame(83 + 132, 99), Some((635, 475)));
+    assert_eq!(layout.window_to_frame(83 + 133, 0), None, "right bar");
+    assert_eq!(layout.frame_to_window(639, 479), (83 + 132, 99));
 }
 
 /// `1920×1080` at `S = 2` (render frame 1280×960) is the design's 9/8 case:

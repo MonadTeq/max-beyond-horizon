@@ -113,14 +113,70 @@ fn letterbox_bars_reject_clicks_at_any_scale() {
 }
 
 #[test]
-fn cropped_window_keeps_the_centre_of_the_frame_visible() {
-    // A window smaller than the frame: cropped at 1:1, negative offset, centre kept.
+fn a_small_window_shows_the_whole_frame_reduced() {
+    // A window smaller than the frame is reduced (k = 0.5), centred and shown
+    // whole — the owner decision of 2026-11-30 replaced the 1:1 crop.
     let geometry = ScreenGeometry::native((320, 240), (320, 240));
 
     assert_eq!(geometry.scale(), 1);
+    assert!(
+        geometry.downscales(),
+        "the render frame is larger than the drawable"
+    );
+    assert_eq!(geometry.content_rect(), PixelRect::new(0, 0, 320, 240));
+    assert!(geometry.fills_output(), "no crop, no bars");
+    assert_eq!(geometry.window_to_frame(0, 0), Some((0, 0)));
+    assert_eq!(geometry.window_to_frame(319, 239), Some((638, 478)));
+    assert_eq!(geometry.window_to_frame(-1, 0), None);
+    // The legacy integer accessor keeps the historical crop layout; drawing and
+    // hit testing use the fractional layout above.
     assert_eq!(geometry.frame_scale().offset(), (-160, -120));
-    assert_eq!(geometry.window_to_frame(0, 0), Some((160, 120)));
-    assert_eq!(geometry.window_to_frame(319, 239), Some((479, 359)));
+}
+
+#[test]
+fn downscales_reports_whether_the_render_frame_is_reduced() {
+    for (drawable, scale, expected) in [
+        ((640, 480), RenderScale::PixelPerfect, false),
+        ((1280, 960), RenderScale::Hd2, false),
+        ((1920, 1080), RenderScale::Hd2, false),
+        ((1920, 1080), RenderScale::Hd4, true),
+        ((2560, 1440), RenderScale::Hd4, true),
+        ((320, 240), RenderScale::PixelPerfect, true),
+    ] {
+        let geometry = ScreenGeometry::fit_with_render_scale(
+            drawable,
+            drawable,
+            FRAME_WIDTH,
+            FRAME_HEIGHT,
+            scale,
+        );
+
+        assert_eq!(
+            geometry.downscales(),
+            expected,
+            "{drawable:?} at {}",
+            scale.label()
+        );
+    }
+}
+
+/// The adaptive 1440p fullscreen case (`S = 4`, k = 0.75): the whole interface
+/// stays visible (1920×1440 content with 320 px side bars) and a click maps
+/// into the logical 640×480 frame.
+#[test]
+fn a_downscaled_hd_fullscreen_keeps_the_whole_logical_frame() {
+    let geometry =
+        ScreenGeometry::native_with_render_scale((2560, 1440), (2560, 1440), RenderScale::Hd4);
+
+    assert!(geometry.downscales());
+    assert_eq!(geometry.render_frame_size(), (2560, 1920));
+    assert_eq!(geometry.content_rect(), PixelRect::new(320, 0, 1920, 1440));
+    assert!(!geometry.fills_output(), "a 16:9 window keeps side bars");
+    assert_eq!(geometry.window_to_frame(319, 0), None, "left bar");
+    assert_eq!(geometry.window_to_frame(320, 0), Some((0, 0)));
+    assert_eq!(geometry.window_to_frame(320 + 1919, 1439), Some((639, 479)));
+    assert_eq!(geometry.window_to_frame(2240, 0), None, "right bar");
+    assert_eq!(geometry.window_to_frame(0, 1440), None);
 }
 
 #[test]

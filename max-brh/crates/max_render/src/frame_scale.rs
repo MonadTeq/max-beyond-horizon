@@ -204,9 +204,16 @@ impl FrameScale {
 /// invariant that keeps the 640×480 golden and the integer window path
 /// byte-for-byte unchanged (unit test A2).
 ///
-/// Like [`FrameScale`], the fit never shrinks the frame below 1:1: a window
-/// smaller than the frame crops it at the centre instead (downscale `k < 1` is
-/// a separate, unsupported phase per the owner decision).
+/// The fit also **downscales** (`k < 1`; owner decision of 2026-11-30,
+/// `adaptive-scale.md`): a window smaller than the frame shows the whole frame
+/// reduced and centred — no crop, no lost interface. Downscaling is not
+/// injective along the shrinking axis, so the exact round-trip above holds for
+/// `k >= 1` only. At `k < 1` it becomes
+/// `window_to_frame(frame_to_window(f)) >= f` (the first output pixel at or
+/// after `f`), while [`Self::window_to_frame`] still maps an output pixel to the
+/// frame pixel it presents. The downscale path is filtered linearly
+/// (super-sampling, [`crate::render_scale::FilterMode::Linear`]); it is not the
+/// upscale-linear that was excluded from the presentation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FractionalFrameScale {
     window_width: u32,
@@ -223,9 +230,10 @@ impl FractionalFrameScale {
     /// Uniform (aspect-preserving) fit of the `frame_w × frame_h` frame into
     /// the `window_w × window_h` window.
     ///
-    /// The content rectangle is the largest 4:3 (frame aspect) rectangle that
-    /// fits the window at `k ≥ 1`, rounded to whole pixels; the frame is
-    /// centred and the remaining area is letterbox/pillarbox.
+    /// The content rectangle is the largest frame-aspect rectangle that fits
+    /// the window — including the downscale `k < 1`, so a window smaller than
+    /// the frame gets the whole picture reduced — rounded to whole pixels; the
+    /// frame is centred and the remaining area is letterbox/pillarbox.
     pub fn fit(window_w: u32, window_h: u32, frame_w: u32, frame_h: u32) -> Self {
         let frame_width = frame_w.max(1);
         let frame_height = frame_h.max(1);
@@ -266,13 +274,14 @@ impl FractionalFrameScale {
         (self.content_width, self.content_height)
     }
 
-    /// Offset of the content rectangle in the window (may be negative when the
-    /// frame is cropped).
+    /// Offset of the content rectangle in the window (non-negative: the layout
+    /// is letterboxed/pillarboxed, never cropped).
     pub fn offset(&self) -> (i32, i32) {
         (self.offset_x, self.offset_y)
     }
 
-    /// Frame area in window coordinates (may extend beyond the window).
+    /// Frame area in window coordinates: the centred content rectangle, always
+    /// inside the window (a downscale is shown whole, an upscale is fitted).
     pub fn content_rect(&self) -> PixelRect {
         PixelRect::new(
             self.offset_x,
@@ -282,7 +291,10 @@ impl FractionalFrameScale {
         )
     }
 
-    /// The fraction is an exact integer scale: `content = frame · N`.
+    /// The fraction is an exact integer upscale: `content = frame · N`, `N ≥ 1`.
+    ///
+    /// `None` for a fractional factor and for a downscale (`k < 1`), where the
+    /// content is smaller than the frame.
     pub fn integer_scale(&self) -> Option<u32> {
         if self.content_width % self.frame_width != 0
             || self.content_height % self.frame_height != 0
@@ -297,9 +309,13 @@ impl FractionalFrameScale {
 
     /// Logical frame point → the top-left window pixel of its block.
     ///
-    /// The upper bound is taken as `ceil`, so the mapping is exactly invertible
-    /// by [`Self::window_to_frame`] even at a fractional factor: the block of
-    /// pixel `f` starts at the first window pixel that maps back to `f`.
+    /// At an upscale (`k >= 1`) the upper bound is taken as `ceil`, so the
+    /// mapping is exactly invertible by [`Self::window_to_frame`] even at a
+    /// fractional factor: the block of pixel `f` starts at the first window
+    /// pixel that maps back to `f`. At a downscale (`k < 1`) several frame
+    /// pixels share one output pixel; the result is clamped to the content
+    /// rectangle and is the first output pixel that presents `f` or a later
+    /// frame pixel (`window_to_frame(frame_to_window(f)) >= f`).
     pub fn frame_to_window(&self, frame_x: i32, frame_y: i32) -> (i32, i32) {
         let frame_w = i64::from(self.frame_width);
         let frame_h = i64::from(self.frame_height);
@@ -307,12 +323,21 @@ impl FractionalFrameScale {
         let content_h = i64::from(self.content_height);
         let x = (i64::from(frame_x) * content_w + frame_w - 1).div_euclid(frame_w);
         let y = (i64::from(frame_y) * content_h + frame_h - 1).div_euclid(frame_h);
+        // A downscale drops frame pixels: the last one would round past the
+        // content rectangle without this clamp (e.g. 640 -> 320 gives 320).
+        let x = x.min(content_w - 1);
+        let y = y.min(content_h - 1);
 
         (self.offset_x + x as i32, self.offset_y + y as i32)
     }
 
-    /// Window point → logical frame point; `None` — the point is in a bar or
-    /// outside the window.
+    /// Window pixel → the logical frame pixel it presents; `None` — the point
+    /// is in a bar or outside the window.
+    ///
+    /// At a downscale (`k < 1`) each output pixel presents exactly one frame
+    /// pixel (`floor(relative · frame / content)`); the neighbouring frame
+    /// pixels that fall into the same block are not hit-testable, which is the
+    /// expected granularity of a reduced picture.
     pub fn window_to_frame(&self, window_x: i32, window_y: i32) -> Option<(i32, i32)> {
         if window_x < 0
             || window_y < 0
@@ -343,31 +368,26 @@ impl FractionalFrameScale {
 }
 
 /// Content size of the uniform fit: the largest frame-aspect rectangle inside
-/// the window at `k ≥ 1`, rounded to whole pixels.
+/// the window — at any factor, including the downscale `k < 1` — rounded to
+/// whole pixels.
+///
+/// The limiting axis is the one with the smaller `window / frame` ratio. Both
+/// sides are at least one pixel, so a degenerate (zero-sized) window still
+/// produces a valid `1×1` content rectangle instead of a division by zero.
 fn fit_content(window_w: u32, window_h: u32, frame_w: u32, frame_h: u32) -> (u32, u32) {
-    let window_w = u64::from(window_w);
-    let window_h = u64::from(window_h);
+    let window_w = u64::from(window_w.max(1));
+    let window_h = u64::from(window_h.max(1));
     let frame_w_wide = u64::from(frame_w);
     let frame_h_wide = u64::from(frame_h);
 
-    // The limiting axis is the one with the smaller `window / frame` ratio;
-    // `k < 1` on either axis means the frame is cropped at 1:1 (no downscale).
     if window_w * frame_h_wide <= window_h * frame_w_wide {
-        if window_w < frame_w_wide {
-            return (frame_w, frame_h);
-        }
-
         let height = (window_w * frame_h_wide + frame_w_wide / 2) / frame_w_wide;
 
-        (window_w as u32, height as u32)
+        (window_w as u32, height.max(1) as u32)
     } else {
-        if window_h < frame_h_wide {
-            return (frame_w, frame_h);
-        }
-
         let width = (window_h * frame_w_wide + frame_h_wide / 2) / frame_h_wide;
 
-        (width as u32, window_h as u32)
+        (width.max(1) as u32, window_h as u32)
     }
 }
 

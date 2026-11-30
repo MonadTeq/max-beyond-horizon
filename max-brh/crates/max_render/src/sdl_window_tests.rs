@@ -260,8 +260,9 @@ fn the_pixel_art_scale_mode_starts_at_sdl_3_4() {
 
 #[test]
 fn the_canvas_filter_maps_to_the_sdl_scale_mode() {
-    // Guardrail 5 + owner decision 2026-11-28: Nearest in PixelPerfect, PixelArt
-    // in HD; below SDL 3.4 the HD mode degrades to Nearest instead of failing.
+    // Guardrail 5 + owner decisions: Nearest in PixelPerfect, PixelArt in HD;
+    // below SDL 3.4 the HD mode degrades to Nearest instead of failing. Linear
+    // is the downscale (`k < 1`) super-sampling filter and is always supported.
     assert_eq!(
         scale_mode_for_filter(FilterMode::Nearest, true),
         ScaleMode::Nearest
@@ -278,6 +279,15 @@ fn the_canvas_filter_maps_to_the_sdl_scale_mode() {
         scale_mode_for_filter(FilterMode::PixelArt, false),
         ScaleMode::Nearest,
         "SDL < 3.4 must fall back to nearest, not send an unknown value"
+    );
+    assert_eq!(
+        scale_mode_for_filter(FilterMode::Linear, true),
+        ScaleMode::Linear
+    );
+    assert_eq!(
+        scale_mode_for_filter(FilterMode::Linear, false),
+        ScaleMode::Linear,
+        "linear is a core SDL scale mode, independent of the pixel-art version"
     );
 }
 
@@ -299,5 +309,10 @@ fn the_presentation_filter_follows_the_linked_sdl_version() {
     assert_eq!(
         presentation_scale_mode(FilterMode::Nearest),
         ScaleMode::Nearest
+    );
+    assert_eq!(
+        presentation_scale_mode(FilterMode::Linear),
+        ScaleMode::Linear,
+        "the downscale filter does not depend on SDL 3.4"
     );
 }
