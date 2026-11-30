@@ -49,7 +49,7 @@ use sdl3::keyboard::{Keycode, Mod};
 use sdl3::mouse::{Cursor, MouseButton};
 use sdl3::pixels::PixelFormat;
 use sdl3::rect::Rect as SdlRect;
-use sdl3::render::{Canvas, ScaleMode, TextureCreator};
+use sdl3::render::{Canvas, ScaleMode, Texture, TextureCreator};
 use sdl3::surface::Surface;
 use sdl3::video::{Window, WindowContext};
 use sdl3::EventPump;
@@ -61,6 +61,11 @@ use crate::gpu_present::{GpuPresentError, GpuPresenter};
 use crate::presentation::{PresentationState, ScreenGeometry};
 use crate::render_scale::{AaMode, FilterMode, RenderScale};
 use crate::window_resolution::TargetResolution;
+
+// Presentation zones (`max-brh-docs/development/profiling.md`). The macro is a
+// compile-time no-op in a build without `profile-tracy`, so the call sites are
+// unconditional: the default build pays nothing.
+use max_core::tracy_zone;
 
 /// A window key in UI terms: `max_app` does not depend on SDL types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -247,19 +252,51 @@ enum WindowOutput {
     Taken,
 }
 
+/// The streaming texture the Canvas path uploads the frame into, reused while
+/// the frame size stays the same.
+///
+/// It lives next to its [`TextureCreator`] because the `sdl3` crate is built
+/// with `unsafe_textures` (`Cargo.toml`), which turns the borrowed
+/// `Texture<'creator>` into an owned handle. SDL destroys the texture together
+/// with its renderer, so dropping the Canvas backend is what frees it; the
+/// handle is cleared at the same time so nothing refers to a destroyed texture.
+struct FrameUpload {
+    width: u32,
+    height: u32,
+    texture: Texture,
+}
+
+impl FrameUpload {
+    fn matches(&self, width: u32, height: u32) -> bool {
+        self.width == width && self.height == height
+    }
+}
+
 /// SDL3 window with a streaming texture for an RGBA8 frame.
 ///
-/// The texture is created on every [`SdlWindow::present`] РІР‚вЂќ the `sdl3` crate yields a
-/// `Texture<'creator>` that cannot be stored next to its `TextureCreator` in
-/// one structure without `unsafe` (and `unsafe` is forbidden in this crate). For
-/// the client this does not matter: SDL reuses the driver buffer, and the frame is
-/// redrawn entirely anyway.
+/// The Canvas frame textures are **created once per frame size** and reused
+/// across presents ([`Self::frame_uploads`]), and a frame that is byte-identical
+/// to the one already uploaded is not uploaded again ([`Self::uploaded_frame`]).
+/// Creating the texture on every present and uploading the whole frame 60 times
+/// a second — the behavior up to 2026-11-30 — cost the GPU engine ~1,6 ms per
+/// frame at `S = 2` (10,9 % of the 3D engine); see
+/// `max-brh-docs/development/profiling.md`, "GPU load of the presentation".
 pub struct SdlWindow {
     /// The backend that currently presents the window.
     output: WindowOutput,
     /// Texture creator of the Canvas backend; `None` while the GPU backend is in
     /// use (it borrows the renderer's context and must not outlive it).
     creator: Option<TextureCreator<WindowContext>>,
+    /// The two Canvas frame textures (double buffered), reused across presents.
+    /// Dropped whenever the Canvas backend is dropped: SDL owns them through the
+    /// renderer, and textures of another size must not be kept around (VRAM).
+    frame_uploads: [Option<FrameUpload>; 2],
+    /// Index of [`Self::frame_uploads`] that holds the frame currently on screen.
+    frame_slot: usize,
+    /// The bytes currently in the frame texture on screen: an identical frame is
+    /// not uploaded again (the D3D11 upload of one frame costs more GPU time than
+    /// the clear + copy + present of the whole window, see `profiling.md`).
+    uploaded_frame: Option<Vec<u8>>,
     events: EventPump,
     title: String,
     /// Logical frame size (640Р“вЂ”480 in UI mode).
@@ -639,6 +676,9 @@ impl SdlWindow {
         Ok(Self {
             output: WindowOutput::Canvas(canvas),
             creator: Some(creator),
+            frame_uploads: [None, None],
+            frame_slot: 0,
+            uploaded_frame: None,
             events,
             title: title.to_owned(),
             base_size: (width, height),
@@ -705,6 +745,12 @@ impl SdlWindow {
     /// per window.
     fn take_window(&mut self) -> Window {
         let output = std::mem::replace(&mut self.output, WindowOutput::Taken);
+
+        // The frame textures belong to the renderer that is about to die: SDL
+        // destroys them with the renderer, so the handles must not outlive it.
+        self.frame_uploads = [None, None];
+        self.frame_slot = 0;
+        self.uploaded_frame = None;
 
         // The texture creator shares the renderer's context: it must go first or
         // the renderer survives `into_window`.
@@ -1482,51 +1528,170 @@ impl SdlWindow {
 
     /// Uploads the frame into a streaming texture and copies it into the window
     /// (the historical Canvas path: `aa = Off`).
+    ///
+    /// # Why the textures are kept and the upload is skipped
+    ///
+    /// Every `SDL_UpdateTexture` of the D3D11 renderer allocates a **staging
+    /// texture** the size of the frame, maps it, and copies it into the frame
+    /// texture with `CopySubresourceRegion` — a real GPU copy of the whole frame
+    /// (`SDL_render_d3d11.c`, `D3D11_UpdateTextureInternal`). Measured on the
+    /// reference machine that is ~1.6 ms of 3D-engine time per frame at `S = 2`
+    /// (10.9 % of the engine at 60 fps), while the clear + copy + present of the
+    /// whole window is ~0.2 ms; re-uploading an identical frame is pure waste.
+    ///
+    /// So the frame textures are kept across presents and an **identical frame is
+    /// not uploaded again** ([`Self::uploaded_frame`]). Two textures are kept and
+    /// alternate: an upload into the texture the previous frame's blit still
+    /// reads makes the driver wait (a WAR hazard on the discard), which measured
+    /// *worse* than the old create-per-frame path (18.5 % instead of 10.9 %);
+    /// writing into the other texture keeps the fast path without the per-frame
+    /// allocation.
+    ///
+    /// The clear + copy + present still run every frame, so the swapchain, the
+    /// letterbox and the restored/occluded states behave exactly as before: only
+    /// the redundant upload disappears. A frame of another size rebuilds the
+    /// Canvas backend, which frees both textures with its renderer (`S = 4`
+    /// frames are 19.7 MiB each, so nothing is kept per size).
+    ///
+    /// Zones: `canvas.frame` over the whole path, `canvas.upload` around the
+    /// texture update (`canvas.skip` when there is none), `canvas.blit` around
+    /// clear + copy and `canvas.present` around the swapchain present. The Canvas
+    /// backend itself is D3D11 inside SDL, so its GPU passes cannot be zoned (no
+    /// timestamp queries in `SDL_Renderer`): the zones measure the CPU side and
+    /// the GPU cost of this path is measured externally (`profiling.md`, "GPU
+    /// load of the presentation").
     fn present_canvas(&mut self, buffer: &RgbaBuffer) -> Result<(), WindowError> {
+        tracy_zone!("canvas.frame");
         self.ensure_canvas()?;
 
+        let (width, height) = (buffer.width(), buffer.height());
         let geometry = self.geometry;
         // Guardrail 5: one filter for the whole frame. A downscaled render
         // frame (`k < 1`, the adaptive presentation) is super-sampled
         // linearly; at `k >= 1` the mode policy (Nearest/PixelArt) applies.
         let filter = FilterMode::for_presentation(self.render_scale, geometry.downscales());
 
-        let (WindowOutput::Canvas(canvas), Some(creator)) = (&mut self.output, &self.creator)
-        else {
+        // A frame of another size needs other textures. The cached ones belong to
+        // the current renderer (SDL owns them), so the backend is rebuilt instead
+        // of keeping a pair per size: a resize cannot leak VRAM.
+        let stale = self
+            .frame_uploads
+            .iter()
+            .flatten()
+            .any(|upload| !upload.matches(width, height));
+
+        if stale {
+            self.frame_uploads = [None, None];
+            self.frame_slot = 0;
+            self.uploaded_frame = None;
+            self.release_backend();
+            self.ensure_canvas()?;
+        }
+
+        // The slot on screen, and the slot an upload must go to. With nothing
+        // presented yet the first slot is the target.
+        let current = self.uploaded_frame.is_some().then_some(self.frame_slot);
+        let target_slot = current.map_or(0, |slot| 1 - slot);
+
+        if self.frame_uploads[target_slot].is_none() {
+            let Some(creator) = &self.creator else {
+                return Err(WindowError::new(
+                    "canvas",
+                    "the Canvas backend was not created",
+                ));
+            };
+
+            let texture = creator
+                .create_texture_streaming(PixelFormat::RGBA32, width, height)
+                .map_err(|error| WindowError::new("texture", error))?;
+
+            self.frame_uploads[target_slot] = Some(FrameUpload {
+                width,
+                height,
+                texture,
+            });
+        }
+
+        // An identical frame is already in the texture on screen.
+        let same = self
+            .uploaded_frame
+            .as_deref()
+            .is_some_and(|uploaded| uploaded == buffer.pixels());
+
+        let mut presented_slot = current.unwrap_or(target_slot);
+
+        if !same {
+            {
+                tracy_zone!("canvas.upload");
+                let Some(upload) = self.frame_uploads[target_slot].as_mut() else {
+                    return Err(WindowError::new(
+                        "canvas",
+                        "the frame texture was not allocated",
+                    ));
+                };
+                upload
+                    .texture
+                    .update(None, buffer.pixels(), buffer.stride())
+                    .map_err(|error| WindowError::new("texture_update", error))?;
+            }
+
+            self.uploaded_frame = Some(buffer.pixels().to_vec());
+            self.frame_slot = target_slot;
+            presented_slot = target_slot;
+        } else {
+            // No upload for this frame. In a profile, the count of `canvas.skip`
+            // against `canvas.upload` is the share of identical frames.
+            {
+                tracy_zone!("canvas.skip");
+            }
+        }
+
+        let Some(upload) = self.frame_uploads[presented_slot].as_mut() else {
+            return Err(WindowError::new(
+                "canvas",
+                "the frame texture was not allocated",
+            ));
+        };
+
+        // Guardrail 5: the filter is global per mode, never per asset. PixelArt
+        // keeps the HD blocks even at a fractional window scale k; on a linked
+        // SDL < 3.4 it falls back to Nearest with one log line. A downscaled
+        // frame is super-sampled linearly (k < 1). The filter is a property of
+        // the texture, and the window scale can change under an identical frame,
+        // so it is set on every present.
+        upload
+            .texture
+            .set_scale_mode(presentation_scale_mode(filter));
+
+        let WindowOutput::Canvas(canvas) = &mut self.output else {
             return Err(WindowError::new(
                 "canvas",
                 "the Canvas backend was not created",
             ));
         };
 
-        let mut texture = creator
-            .create_texture_streaming(PixelFormat::RGBA32, buffer.width(), buffer.height())
-            .map_err(|error| WindowError::new("texture", error))?;
+        {
+            tracy_zone!("canvas.blit");
+            canvas.set_draw_color(sdl3::pixels::Color::RGBA(0, 0, 0, 255));
+            canvas.clear();
 
-        // Guardrail 5: the filter is global per mode, never per asset.
-        // PixelArt keeps the HD blocks even at a fractional window scale k; on a
-        // linked SDL < 3.4 it falls back to Nearest with one log line. A
-        // downscaled frame is super-sampled linearly (k < 1).
-        texture.set_scale_mode(presentation_scale_mode(filter));
-        texture
-            .update(None, buffer.pixels(), buffer.stride())
-            .map_err(|error| WindowError::new("texture_update", error))?;
+            let content = geometry.content_rect();
+            let destination = SdlRect::new(
+                content.ulx,
+                content.uly,
+                content.width.max(1) as u32,
+                content.height.max(1) as u32,
+            );
 
-        canvas.set_draw_color(sdl3::pixels::Color::RGBA(0, 0, 0, 255));
-        canvas.clear();
+            canvas
+                .copy(&upload.texture, None, destination)
+                .map_err(|error| WindowError::new("copy", error))?;
+        }
 
-        let content = geometry.content_rect();
-        let destination = SdlRect::new(
-            content.ulx,
-            content.uly,
-            content.width.max(1) as u32,
-            content.height.max(1) as u32,
-        );
-
-        canvas
-            .copy(&texture, None, destination)
-            .map_err(|error| WindowError::new("copy", error))?;
-        let _ = canvas.present();
+        {
+            tracy_zone!("canvas.present");
+            let _ = canvas.present();
+        }
 
         Ok(())
     }

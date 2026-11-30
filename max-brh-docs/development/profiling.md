@@ -11,13 +11,15 @@
 | Вопрос | Решение |
 |---|---|
 | Клиент | `tracy-client` 0.19 (крейт `tracy-client-sys` 0.31, клиент Tracy **0.15.0**, протокол 83) |
-| Фича | `profile-tracy` в `max_core` и `max_app` (`max_app` форвардит в `max_core`) |
+| Фича | `profile-tracy` в `max_core`, `max_render` и `max_app` (`max_app` форвардит в оба) |
 | Обёртки | `max_core::tracy` + макросы `tracy_zone!` / `tracy_frame!`; без фичи — пустое раскрытие |
 | Включение | флаг `--tracy` **или** `MAXBRH_TRACY=1`; без них клиент не стартует |
 | Сбор | `cargo build -p max_app --features profile-tracy` (GUI), `--no-default-features` (headless) |
 | Сервер | Tracy.exe 0.15.0, `localhost:8086` (broadcast только loopback, on-demand) |
 | GPU-путь | SDL3 GPU → Vulkan/SPIR-V при `--aa fxaa|smaa`; `--aa off` — Canvas |
 | Бенч | `hd_frame_bench` меряет **CPU-кадр** `S` и VRAM; `gpu_aa --bench` — GPU-цепочку AA (Off/FXAA/SMAA) при `S=2/4` |
+| GPU-зоны | `canvas.*` / `gpu.*` — CPU-сторона пассов; GPU-таймстемпов SDL3 не даёт (см. «GPU-нагрузка презентации») |
+| GPU-нагрузка | измерена внешне (`GPU Engine` per-pid): upload кадра — источник; исправлено пропуском одинаковых кадров |
 
 ## Правило: профиль не меняет поведение
 
@@ -154,6 +156,18 @@ max-brh.exe --hd --aa fxaa --tracy
 | `render_frame_1_1` | `max_app::render` | кадр 640×480 (pixel-perfect) |
 | `render_frame_hd` | `max_app::render` | кадр 640·S×480·S (ремастер) |
 | `present` | `max_app` (bin) | выбор кадра (`hd_buffer`/1:1) + `SdlWindow::present`: Canvas-upload или GPU-FXAA + blit |
+| `canvas.frame` | `max_render::sdl_window` | весь Canvas-путь `aa = Off`: upload + clear/copy + present |
+| `canvas.upload` | `max_render::sdl_window` | `SDL_UpdateTexture` кадра в streaming-текстуру (дорогая часть, см. «GPU-нагрузка презентации») |
+| `canvas.skip` | `max_render::sdl_window` | кадр байт-в-байт равен уже загруженному — upload пропущен (счётчик зоны против `canvas.upload` = доля одинаковых кадров) |
+| `canvas.blit` | `max_render::sdl_window` | `clear` окна + `SDL_RenderCopy` кадра в content-rect |
+| `canvas.present` | `max_render::sdl_window` | `SDL_RenderPresent` (swapchain-презент Canvas-пути) |
+| `gpu.frame` | `max_render::gpu_present` | весь GPU-кадр `aa != Off`: swapchain + upload + AA + blit + submit |
+| `gpu.swapchain` | `max_render::gpu_present` | `wait_and_acquire_swapchain_texture` (точка ожидания композитора) |
+| `gpu.upload` | `max_render::gpu_present` | copy pass `RgbaBuffer` → source-текстура (через transfer buffer) |
+| `gpu.fxaa` | `max_render::gpu_present` | render pass FXAA (fullscreen triangle) |
+| `gpu.smaa.edge` / `.blend` / `.neighbor` | `max_render::gpu_present` | три прохода SMAA по отдельности |
+| `gpu.blit` | `max_render::gpu_present` | blit AA-таргета в swapchain content-rect (с очисткой полей) |
+| `gpu.submit` | `max_render::gpu_present` | submit command buffer (+ fence wait в bench-режиме) |
 
 Пример для CLI-утилит и примеров: `hd_frame_bench` с `MAXBRH_TRACY=1` даёт
 кадры и зону `render_frame_hd` на каждый измеряемый кадр.
@@ -229,6 +243,139 @@ UI: PRESENT: frames=420 avg=17.56ms max=399.41ms over_16.67ms=195 fps=60.1 max_f
 интервал, `over_200fps` — число кадров выше потолка (гейт: **0**). Первый кадр
 прогона и первый кадр после возврата фокуса в статистику не входят: у них нет
 реального интервала (там `last_frame` сбрасывается).
+
+## GPU-нагрузка презентации (замер 2026-11-30)
+
+Владелец сообщил о **чрезмерной нагрузке на GPU** (RTX 3080 Ti) при `aa = Off`
+(путь по умолчанию). Замер ниже — ответ на «откуда», исправление и числа
+до/после.
+
+### Что можно и нельзя зазонить (ограничение API)
+
+- **SDL3 GPU не имеет timestamp-запросов.** В `SDL_gpu.h` нет ни `SDL_GPUQuery`,
+  ни `SDL_GetGPUTimestamp` (есть только `SDL_GPUFence`), а Vulkan-устройство и
+  его очередь создаёт и держит SDL (`SDL_ClaimWindowForGPUDevice`); приложение
+  их не видит. Поэтому `TracyVkCtxScope`/`new_gpu_context` с настоящими
+  GPU-таймстемпами записать **нечем**: `tracy-client` (0.19, `src/gpu.rs`)
+  принимает только готовые значения `gpu_timestamp` из API. Фиктивные
+  CPU-таймстемпы в GPU-контекст Tracy не отправляются — это была бы подделка
+  измерения.
+- **Canvas-путь (SDL_Renderer → D3D11 на Windows) не даёт ни пассов, ни
+  запросов** — его GPU-стоимость измеряется только суммарно, снаружи.
+- Поэтому зоны в Tracy на презентации (`canvas.*`, `gpu.*` в таблице «Зоны») —
+  это **CPU-сторона** записи и сабмита каждого прохода (сколько стоит записать
+  пасс и submit, где кадр ждёт композитор), а **GPU-время** измерено двумя
+  независимыми способами:
+  1. **`gpu_aa --bench`** — submit + fence wait, offscreen: время кадра и
+     цепочки AA (методика раздела выше; `pass ms` = один проход);
+  2. **внешние счётчики Windows `GPU Engine(pid_…engtype_3D)\Utilization
+     Percentage`** (1 Гц) на живом клиенте + `nvidia-smi` (utilization,
+     power): доля времени, которую 3D-движок занят работой процесса. Оба метода
+     дают согласованные числа (upload 4,9 МБ ≈ 1,5–1,7 мс в обоих).
+
+### GPU-время проходов (release, RTX 3080 Ti, fence-waited)
+
+| проход | `S=2` (1280×960) | `S=4` (2560×1920) |
+|---|---|---|
+| upload кадра (4,9 / 19,7 MiB) + submit | **1,47–1,66 мс** | **5,06–5,81 мс** |
+| FXAA (1 проход) | 0,015–0,018 мс | 0,032–0,039 мс |
+| SMAA (цепочка 3 прохода) | 0,069–0,073 мс (0,023–0,024/проход) | 0,162–0,166 мс (0,054–0,055/проход) |
+| blit + swapchain-презент, Canvas 2560×1440 (PixelArt) | ~0,18 мс (1,08 % движка) | — |
+| blit FXAA/SMAA-таргета в swapchain 2560×1440 | входит в 6,3–6,7 % ниже | — |
+
+Вывод: **~90 % GPU-времени презентации — это upload кадра**, а не AA-проходы и
+не blit.
+
+### Найденный источник
+
+Абляция (временно отключённый upload, всё остальное на месте), Canvas, 60 fps,
+среднее за 8 с по счётчику 3D-движка:
+
+| конфигурация | 3D-движок |
+|---|---|
+| `1280×960`, upload каждый кадр (как было) | **10,90 %** (~1,8 мс/кадр) |
+| `1280×960`, upload отключён | **1,13 %** (~0,19 мс/кадр) |
+| `2560×1440` fullscreen, upload каждый кадр | 11,67 % |
+| `1280×960`, окно 1920×1440 (blit в 2,25× больше пикселей) | 10,52 % |
+
+Числа не зависят от размера окна/blit и падают в 9,6× при отключении upload —
+источник именно upload. Причина в бэкенде: `SDL_UpdateTexture` D3D11-рендерера
+**всегда** создаёт промежуточную staging-текстуру размером с кадр, пишет в неё и
+делает `CopySubresourceRegion` всей текстуры
+(`max-brh-vendor/SDL/src/render/direct3d11/SDL_render_d3d11.c:1517`,
+`D3D11_UpdateTextureInternal`); на каждый кадр это staging-аллокация + полная
+GPU-копия кадра. Текстура кадра при этом пересоздавалась в каждом `present`
+(`create_texture_streaming`), то есть кадр загружался целиком 60 раз в секунду.
+
+Что **не** является источником (проверено):
+
+- **blit/масштаб**: окно 1280×960 и 1920×1440 при одном кадре — 10,90 % против
+  10,52 %; fullscreen 2560×1440 — 11,67 %;
+- **vsync/режим презента**: Canvas создаётся с `SDL_RENDERER_VSYNC_DISABLED`
+  (SDL3 дефолт), клиент идёт ровно 60 fps, `over_200fps=0` — троттлинга нет;
+- **частота кадров**: 60 fps (пейсер), потолок 200 fps не достигается;
+- **AA не на том разрешении**: AA идёт в разрешении кадра (`S`), а не окна;
+  проходы стоят 0,02–0,07 мс (см. таблицу выше);
+- **переиспользование текстуры само по себе**: вариант «одна текстура,
+  `UpdateTexture` каждый кадр» оказался **хуже** — 18,54 % против 10,90 %:
+  запись в текстуру, которую ещё читает blit предыдущего кадра, — WAR-конфликт
+  на discard, драйвер ждёт. Пересоздание текстуры конфликта не создаёт.
+
+### Исправление
+
+В обоих путях презентации пропускается **повторная загрузка байт-в-байт
+одинакового кадра** — ранее загруженные пиксели уже дают ровно ту же картинку:
+
+- `SdlWindow::present_canvas` (aa = Off): две постоянные frame-текстуры
+  (ping-pong, чтобы upload не попадал в текстуру, которую читает blit
+  предыдущего кадра) + сравнение кадра с уже загруженным
+  (`uploaded_frame`). `clear` + `copy` + `present` выполняются **каждый** кадр,
+  так что swapchain, letterbox, восстановление/перекрытие окна ведут себя как
+  раньше; пропадает только лишний upload. Смена размера кадра пересоздаёт
+  Canvas-бэкенд, поэтому пара текстур не копится по разрешениям (`S=4` — 19,7
+  МиБ каждая). Требует фичи `unsafe_textures` у `sdl3` (в вендор-форке): она
+  убирает лайфтайм `Texture<'creator>`, чтобы текстуру можно было хранить рядом
+  с её создателем; SDL уничтожает её вместе с рендерером, `Texture::destroy`
+  не вызывается (в крейте запрещён `unsafe`).
+- `GpuPresenter::present_frame` (aa = FXAA/SMAA): то же сравнение до
+  upload + AA-проходов; AA-таргет уже содержит результат для тех же пикселей,
+  поэтому blit + submit повторяются без изменений картинки.
+
+### Числа до/после (один и тот же прогон: `--ui`, intro, 60 fps, 8 с, среднее)
+
+| конфигурация | было, 3D-движок | стало | Δ |
+|---|---|---|---|
+| `1280×960`, `aa off` (Canvas) | 10,90 % (~1,82 мс/кадр) | **5,0–5,5 %** (~0,83–0,91 мс/кадр) | −50…−54 % |
+| `2560×1440` fullscreen, `aa off` | 11,67 % (~1,95 мс/кадр) | **6,9–7,1 %** (~1,14–1,18 мс/кадр) | −39…−41 % |
+| `2560×1440` fullscreen, `aa fxaa` | 8,02 % | **6,30 %** | −21 % |
+| `2560×1440` fullscreen, `aa smaa` | 8,99 % | **6,69 %** | −26 % |
+| статичный экран (меню), `1280×960` | — | **0,76 %** | — |
+| статичный экран (меню), `2560×1440` | — | **1,08 %** | — |
+
+Доля одинаковых кадров (счётчик `canvas.skip` против `canvas.upload`) зависит от
+экрана: 80 % в интро, 98–100 % в статичном меню; в этой доле и лежит выигрыш.
+Проверка «путь изменившегося кадра не стал медленнее»: при принудительном upload
+каждого кадра ping-pong даёт **10,62 %** против 10,90 % у старого
+create-per-frame — регрессии нет, а пересоздание текстуры (лишние ~120 МиБ
+отложенных аллокаций VRAM) убрано.
+
+Картинка не меняется по построению: пропускается только загрузка тех же самых
+байт, пиксели в текстуре и blit те же (проверено скриншотом окна и golden 1:1,
+который вообще не касается презентации).
+
+### Как повторить
+
+```sh
+# 1. per-pass GPU-время (upload / FXAA / SMAA): offscreen, fence wait
+cargo run -p max_render --features sdl-from-source --release --example gpu_aa -- --bench
+
+# 2. живой клиент: занять окно и снять нагрузку с процесса (PowerShell, 1 Гц)
+#    счётчик Windows GPU Engine по pid клиента; было/стало считается по этому CSV
+typeperf "\GPU Engine(pid_<PID>*)\Utilization Percentage" -sc 8 -si 1 -o gpu.csv -y
+
+# 3. Tracy: состав кадра и доля пропущенных upload (count `canvas.skip`)
+max-brh.exe --ui --fps --tracy
+```
 
 ## RenderDoc: покадровый разбор презентации
 
@@ -339,6 +486,8 @@ cargo check --workspace
 
 # профилировочная сборка
 cargo check -p max_core -p max_app --features profile-tracy
+# то же для крейта презентации (зоны canvas.*/gpu.*)
+cargo check -p max_render --features sdl-from-source,profile-tracy
 
 # детерминизм/golden без фичи (обязательный гейт)
 cargo nextest run -p max_core -p max_app --no-default-features

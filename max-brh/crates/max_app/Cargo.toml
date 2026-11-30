@@ -60,13 +60,14 @@ sdl-from-source = ["sdl", "max_render/sdl-from-source"]
 # `sdl-from-source` is added to vcpkg as well.
 sdl-vcpkg = ["sdl", "max_render/sdl-vcpkg"]
 # Tracy profiler (development only): enables the zones of the presentation
-# (`render_frame_1_1`/`render_frame_hd`/`update_visual_units`/`present`) and the
+# (`render_frame_1_1`/`render_frame_hd`/`update_visual_units`/`present`, the
+# `canvas.*` and `gpu.*` zones of `max_render::sdl_window`/`gpu_present`) and the
 # rules layer they call. The instrumentation itself lives in `max_core::tracy`
-# (one client, one flag): this feature forwards to `max_core/profile-tracy`, so
-# `-p max_app --features profile-tracy` builds the whole chain.
-# Enable a trace at run time with `--tracy` or `MAXBRH_TRACY=1`
+# (one client, one flag): this feature forwards to `max_core/profile-tracy` and
+# `max_render/profile-tracy`, so `-p max_app --features profile-tracy` builds the
+# whole chain. Enable a trace at run time with `--tracy` or `MAXBRH_TRACY=1`
 # (`max-brh-docs/development/profiling.md`).
-profile-tracy = ["max_core/profile-tracy"]
+profile-tracy = ["max_core/profile-tracy", "max_render/profile-tracy"]
 
 [dev-dependencies]
 # `start_paused` for the time-controlled test of the first connection retry

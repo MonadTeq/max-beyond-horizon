@@ -66,6 +66,17 @@ use crate::gpu_adapter::{GpuAdapterClass, GpuAdapters};
 use crate::presentation::ScreenGeometry;
 use crate::render_scale::AaMode;
 
+// Presentation zones (`max-brh-docs/development/profiling.md`): one zone per
+// recorded stage of the frame. A no-op in a build without `profile-tracy`.
+//
+// SDL3 GPU exposes **no GPU timestamp queries** (there is no `SDL_GPUQuery` in
+// the API), so these zones time the CPU side of the pass — command recording and
+// submission — not the GPU execution. The GPU cost of each pass is measured by
+// the fence-waited differential of `gpu_aa --bench` and recorded in
+// `profiling.md`; a `TracyVkCtxScope` is impossible here because the Vulkan
+// device belongs to SDL and its queue is not exposed.
+use max_core::tracy_zone;
+
 /// Vertex shader of the fullscreen FXAA triangle (compiled from `fxaa.vert`).
 const FXAA_VERTEX_SPIRV: &[u8] = include_bytes!("../shaders/fxaa.vert.spv");
 /// Fragment shader with the FXAA pass (compiled from `fxaa.frag`).
@@ -225,6 +236,9 @@ pub struct GpuPresenter {
     weights: Option<FrameTexture>,
     /// Submit with a fence and wait for the GPU (performance bench only).
     wait_for_gpu: bool,
+    /// The bytes currently in `source` (and in the AA target): an identical
+    /// frame is not uploaded or smoothed again.
+    last_upload: Option<Vec<u8>>,
     /// The last presented frame was the reference path: the texture to read back
     /// is `source`, not the (never written) AA target.
     last_reference: bool,
@@ -302,6 +316,7 @@ impl GpuPresenter {
             edges: None,
             weights: None,
             wait_for_gpu: false,
+            last_upload: None,
             last_reference: false,
             frames: 0,
         })
@@ -421,6 +436,9 @@ impl GpuPresenter {
                     &self.device,
                 )?);
             }
+
+            // Fresh textures hold no frame yet, so the next present must upload.
+            self.last_upload = None;
         }
 
         Ok(())
@@ -562,6 +580,7 @@ impl GpuPresenter {
         geometry: ScreenGeometry,
         mode: AaMode,
     ) -> Result<(), GpuPresentError> {
+        tracy_zone!("gpu.frame");
         let (width, height) = (buffer.width(), buffer.height());
 
         self.ensure_textures(width, height, self.smaa.is_some())?;
@@ -573,10 +592,13 @@ impl GpuPresenter {
 
         // Nothing is visible (minimized/occluded window): skip the frame
         // entirely instead of uploading into a swapchain nobody sees.
-        let Some(swapchain) = command_buffer
-            .wait_and_acquire_swapchain_texture(window)
-            .map_err(|error| GpuPresentError::new("swapchain", error))?
-        else {
+        let swapchain = {
+            tracy_zone!("gpu.swapchain");
+            command_buffer
+                .wait_and_acquire_swapchain_texture(window)
+                .map_err(|error| GpuPresentError::new("swapchain", error))?
+        };
+        let Some(swapchain) = swapchain else {
             command_buffer.cancel();
 
             return Ok(());
@@ -591,14 +613,27 @@ impl GpuPresenter {
             ));
         };
 
-        self.upload(&command_buffer, buffer, source)?;
+        // An identical frame is already in `source` and in the AA target: the
+        // upload (4.9 MiB at S = 2, ~1.6 ms of GPU time) and the passes would
+        // reproduce exactly the same pixels. Only the blit + submit repeat, so
+        // the swapchain and its present path behave as before.
+        let same = self
+            .last_upload
+            .as_deref()
+            .is_some_and(|uploaded| uploaded == buffer.pixels());
 
-        let params = SmaaParams::for_size(width, height);
+        if !same {
+            self.upload(&command_buffer, buffer, source)?;
 
-        match mode {
-            AaMode::Off => {}
-            AaMode::Fxaa => self.fxaa_pass(&command_buffer, source, target)?,
-            AaMode::Smaa => self.smaa_passes(&command_buffer, source, target, params)?,
+            let params = SmaaParams::for_size(width, height);
+
+            match mode {
+                AaMode::Off => {}
+                AaMode::Fxaa => self.fxaa_pass(&command_buffer, source, target)?,
+                AaMode::Smaa => self.smaa_passes(&command_buffer, source, target, params)?,
+            }
+
+            self.last_upload = Some(buffer.pixels().to_vec());
         }
 
         // The reference path writes no AA target: it blits the uploaded frame
@@ -699,6 +734,7 @@ impl GpuPresenter {
         buffer: &RgbaBuffer,
         source: &FrameTexture,
     ) -> Result<(), GpuPresentError> {
+        tracy_zone!("gpu.upload");
         let expected = buffer.width() as usize * buffer.height() as usize * 4;
 
         if buffer.pixels().len() < expected {
@@ -758,6 +794,7 @@ impl GpuPresenter {
         source: &FrameTexture,
         target: &FrameTexture,
     ) -> Result<(), GpuPresentError> {
+        tracy_zone!("gpu.fxaa");
         let color_targets = [ColorTargetInfo::default()
             .with_texture(&target.texture)
             .with_load_op(LoadOp::CLEAR)
@@ -805,83 +842,92 @@ impl GpuPresenter {
 
         // Pass 1: luma edge detection. POINT taps compare exact texel lumas; the
         // pass discards flat fragments, so the cleared target holds 0 there.
-        let edge_targets = [ColorTargetInfo::default()
-            .with_texture(&edges.texture)
-            .with_load_op(LoadOp::CLEAR)
-            .with_store_op(StoreOp::STORE)
-            .with_clear_color(Color::RGB(0, 0, 0))];
-        let render_pass = self
-            .device
-            .begin_render_pass(command_buffer, &edge_targets, None)
-            .map_err(|error| GpuPresentError::new("render_pass", error))?;
-        render_pass.bind_graphics_pipeline(&chain.edge);
-        render_pass.bind_fragment_samplers(
-            0,
-            &[TextureSamplerBinding::new()
-                .with_texture(&source.texture)
-                .with_sampler(&self.point_sampler)],
-        );
-        command_buffer.push_fragment_uniform_data(0, &params);
-        render_pass.draw_primitives(3, 1, 0, 0);
-        self.device.end_render_pass(render_pass);
+        {
+            tracy_zone!("gpu.smaa.edge");
+            let edge_targets = [ColorTargetInfo::default()
+                .with_texture(&edges.texture)
+                .with_load_op(LoadOp::CLEAR)
+                .with_store_op(StoreOp::STORE)
+                .with_clear_color(Color::RGB(0, 0, 0))];
+            let render_pass = self
+                .device
+                .begin_render_pass(command_buffer, &edge_targets, None)
+                .map_err(|error| GpuPresentError::new("render_pass", error))?;
+            render_pass.bind_graphics_pipeline(&chain.edge);
+            render_pass.bind_fragment_samplers(
+                0,
+                &[TextureSamplerBinding::new()
+                    .with_texture(&source.texture)
+                    .with_sampler(&self.point_sampler)],
+            );
+            command_buffer.push_fragment_uniform_data(0, &params);
+            render_pass.draw_primitives(3, 1, 0, 0);
+            self.device.end_render_pass(render_pass);
+        }
 
         // Pass 2: blending weights. The edge texture and the area LUT are read
         // with bilinear taps at fractional texel offsets; the search LUT is a
         // discrete texel lookup (point). The weights are written as 0..1 values
         // in RGBA8, the reference encoding.
-        let weight_targets = [ColorTargetInfo::default()
-            .with_texture(&weights.texture)
-            .with_load_op(LoadOp::CLEAR)
-            .with_store_op(StoreOp::STORE)
-            .with_clear_color(Color::RGB(0, 0, 0))];
-        let render_pass = self
-            .device
-            .begin_render_pass(command_buffer, &weight_targets, None)
-            .map_err(|error| GpuPresentError::new("render_pass", error))?;
-        render_pass.bind_graphics_pipeline(&chain.blend);
-        render_pass.bind_fragment_samplers(
-            0,
-            &[
-                TextureSamplerBinding::new()
-                    .with_texture(&edges.texture)
-                    .with_sampler(&self.linear_sampler),
-                TextureSamplerBinding::new()
-                    .with_texture(&chain.area.texture)
-                    .with_sampler(&self.linear_sampler),
-                TextureSamplerBinding::new()
-                    .with_texture(&chain.search.texture)
-                    .with_sampler(&self.point_sampler),
-            ],
-        );
-        command_buffer.push_fragment_uniform_data(0, &params);
-        render_pass.draw_primitives(3, 1, 0, 0);
-        self.device.end_render_pass(render_pass);
+        {
+            tracy_zone!("gpu.smaa.blend");
+            let weight_targets = [ColorTargetInfo::default()
+                .with_texture(&weights.texture)
+                .with_load_op(LoadOp::CLEAR)
+                .with_store_op(StoreOp::STORE)
+                .with_clear_color(Color::RGB(0, 0, 0))];
+            let render_pass = self
+                .device
+                .begin_render_pass(command_buffer, &weight_targets, None)
+                .map_err(|error| GpuPresentError::new("render_pass", error))?;
+            render_pass.bind_graphics_pipeline(&chain.blend);
+            render_pass.bind_fragment_samplers(
+                0,
+                &[
+                    TextureSamplerBinding::new()
+                        .with_texture(&edges.texture)
+                        .with_sampler(&self.linear_sampler),
+                    TextureSamplerBinding::new()
+                        .with_texture(&chain.area.texture)
+                        .with_sampler(&self.linear_sampler),
+                    TextureSamplerBinding::new()
+                        .with_texture(&chain.search.texture)
+                        .with_sampler(&self.point_sampler),
+                ],
+            );
+            command_buffer.push_fragment_uniform_data(0, &params);
+            render_pass.draw_primitives(3, 1, 0, 0);
+            self.device.end_render_pass(render_pass);
+        }
 
         // Pass 3: neighborhood blending into the AA target the blit reads.
-        let blend_targets = [ColorTargetInfo::default()
-            .with_texture(&target.texture)
-            .with_load_op(LoadOp::CLEAR)
-            .with_store_op(StoreOp::STORE)
-            .with_clear_color(Color::RGB(0, 0, 0))];
-        let render_pass = self
-            .device
-            .begin_render_pass(command_buffer, &blend_targets, None)
-            .map_err(|error| GpuPresentError::new("render_pass", error))?;
-        render_pass.bind_graphics_pipeline(&chain.neighbor);
-        render_pass.bind_fragment_samplers(
-            0,
-            &[
-                TextureSamplerBinding::new()
-                    .with_texture(&source.texture)
-                    .with_sampler(&self.linear_sampler),
-                TextureSamplerBinding::new()
-                    .with_texture(&weights.texture)
-                    .with_sampler(&self.linear_sampler),
-            ],
-        );
-        command_buffer.push_fragment_uniform_data(0, &params);
-        render_pass.draw_primitives(3, 1, 0, 0);
-        self.device.end_render_pass(render_pass);
+        {
+            tracy_zone!("gpu.smaa.neighbor");
+            let blend_targets = [ColorTargetInfo::default()
+                .with_texture(&target.texture)
+                .with_load_op(LoadOp::CLEAR)
+                .with_store_op(StoreOp::STORE)
+                .with_clear_color(Color::RGB(0, 0, 0))];
+            let render_pass = self
+                .device
+                .begin_render_pass(command_buffer, &blend_targets, None)
+                .map_err(|error| GpuPresentError::new("render_pass", error))?;
+            render_pass.bind_graphics_pipeline(&chain.neighbor);
+            render_pass.bind_fragment_samplers(
+                0,
+                &[
+                    TextureSamplerBinding::new()
+                        .with_texture(&source.texture)
+                        .with_sampler(&self.linear_sampler),
+                    TextureSamplerBinding::new()
+                        .with_texture(&weights.texture)
+                        .with_sampler(&self.linear_sampler),
+                ],
+            );
+            command_buffer.push_fragment_uniform_data(0, &params);
+            render_pass.draw_primitives(3, 1, 0, 0);
+            self.device.end_render_pass(render_pass);
+        }
 
         Ok(())
     }
@@ -894,6 +940,7 @@ impl GpuPresenter {
         geometry: ScreenGeometry,
         swapchain: &Texture<'_>,
     ) -> Result<(), GpuPresentError> {
+        tracy_zone!("gpu.blit");
         // Downscale is super-sampling: the render frame is larger than the
         // content rectangle, so a linear tap averages the extra pixels instead
         // of aliasing them. At k >= 1 the blit stays nearest.
@@ -934,6 +981,7 @@ impl GpuPresenter {
 
     /// Submit, and (bench only) wait until the GPU finished the frame.
     fn submit(&mut self, command_buffer: CommandBuffer) -> Result<(), GpuPresentError> {
+        tracy_zone!("gpu.submit");
         if self.wait_for_gpu {
             let fence: Fence = command_buffer
                 .submit_and_acquire_fence(&self.device)

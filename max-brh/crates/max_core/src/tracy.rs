@@ -25,6 +25,14 @@
 //! `max_app` (presentation): `App::tick`, `update_visual_units`,
 //! `render_frame_1_1`, `render_frame_hd`, `present`, with one `tracy_frame!`
 //! marker per loop iteration in the main loop.
+//! `max_render` (output layer): `canvas.frame` / `canvas.upload` /
+//! `canvas.skip` / `canvas.blit` / `canvas.present` on the `aa = Off` Canvas
+//! path, and `gpu.frame` / `gpu.swapchain` / `gpu.upload` / `gpu.fxaa` /
+//! `gpu.smaa.{edge,blend,neighbor}` / `gpu.blit` / `gpu.submit` on the GPU
+//! anti-aliasing path. Those time the CPU side of each pass (recording and
+//! submission); SDL3 exposes no GPU timestamp queries, so the GPU time of the
+//! passes is measured by `gpu_aa --bench` and outside counters — see
+//! `max-brh-docs/development/profiling.md`, "GPU load of the presentation".
 //!
 //! # Usage
 //!
