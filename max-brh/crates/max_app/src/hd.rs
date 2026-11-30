@@ -88,6 +88,15 @@ pub fn default_remaster_root(game_root: Option<&Path>) -> PathBuf {
         return portable;
     }
 
+    // The remaster-encode/art-bank tools write the bank into the repository's
+    // `target/remaster` (repo-root target, gitignored). The dev layout also
+    // keeps a legacy workspace target location.
+    let repo_target = root.join("target").join(REMASTER_DIR);
+
+    if repo_target.is_dir() {
+        return repo_target;
+    }
+
     let workspace = root.join("max-brh");
 
     if workspace.is_dir() {
