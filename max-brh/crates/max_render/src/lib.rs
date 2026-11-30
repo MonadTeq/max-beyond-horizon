@@ -77,7 +77,9 @@ pub mod gpu_present;
 #[cfg(feature = "sdl")]
 pub mod sdl_window;
 
-pub use adaptive_scale::{adaptive_scale, adaptive_scale_for_window, ADAPTIVE_SCALES};
+pub use adaptive_scale::{
+    adaptive_scale, adaptive_scale_for_window, ADAPTIVE_MAX_SCALE, ADAPTIVE_SCALES,
+};
 pub use buffer::{PixelRect, Rgba, RgbaBuffer, BYTES_PER_PIXEL};
 pub use frame_scale::{
     upscale_nearest, FractionalFrameScale, FrameScale, FRAME_HEIGHT, FRAME_WIDTH, MAX_SCALE,

@@ -1470,14 +1470,24 @@ impl WindowPresentation {
     /// Presentation only (`adaptive-scale.md`): the OS window, the session and
     /// the screen state are untouched; the HD layers of the new scale are
     /// reloaded (the same path as [`Self::apply_video`]) and the
-    /// `640·S × 480·S` frame buffer is reallocated. A no-op in explicit mode or
-    /// while the rule keeps the current multiplier.
+    /// `640·S × 480·S` frame buffer is reallocated. A no-op in explicit mode,
+    /// while the rule keeps the current multiplier, and while the drawable is
+    /// not measurable (see below).
     fn sync_auto_scale(&mut self, assets: Option<&max_app::Assets>) -> bool {
         if !self.auto_scale {
             return false;
         }
 
         let (output_w, output_h) = self.window.output_size();
+
+        // A minimized/occluded window can report a zero drawable for a moment.
+        // That is not a resize: measuring it would pick `S = 1` and reload the
+        // HD layers, and the restore would reload them back — a visible stall
+        // without any user resize. Keep the running multiplier instead.
+        if output_w == 0 || output_h == 0 {
+            return false;
+        }
+
         let chosen = max_render::adaptive_scale_for_window(output_w, output_h);
 
         if chosen == self.render_scale {
@@ -3392,9 +3402,11 @@ max-brh — клиент M.A.X. (core + net + assets + render)
                          симуляция, snapshot/CRC и golden 1:1 не меняются, без
                          ассетов — по-ассетный fallback
     --hd-scale N         кратность HD: 2 или 4 (включает --hd; 1 — pixel-perfect)
-    (без флагов)         S адаптивный: наибольший S из {{1,2,4}}, у которого
+    (без флагов)         S адаптивный: наибольший S из {{1,2}}, у которого
                          рендер-кадр 640x480·S покрывает контент-область окна —
-                         1:1 или даунскейл (без растяжения). Пересчёт на
+                         1:1 или даунскейл; окно крупнее кадра x2 растягивает
+                         его. Авто-S не поднимается до 4 (~15 fps): S=4 — только
+                         явный --hd-scale 4/display.scale. Пересчёт на
                          ресайзе окна и входе/выходе из полного экрана
                          (Alt+Enter), HD-слои перезагружаются на лету.
                          --resolution/--hd/--hd-scale/--scale N/display.scale/

@@ -34,11 +34,13 @@
 //! When neither the CLI nor the file names a render scale or a window target
 //! (`--hd`/`--hd-scale`, `--resolution`, `--scale N`, `display.*`,
 //! `window.scale`), [`PresentationSettings::auto_scale`] is set: the window
-//! chooses the largest `S ∈ {1, 2, 4}` whose render frame covers its 4:3 content
+//! chooses the largest `S ∈ {1, 2}` whose render frame covers its 4:3 content
 //! area at `k <= 1`, so the frame is shown 1:1 or **downscaled** (sharp
-//! super-sampling) instead of being stretched (`adaptive-scale.md`). The rule is
-//! re-evaluated on a resize and on a fullscreen transition; a `Setup` video
-//! choice is explicit and stops it for the rest of the run.
+//! super-sampling); a window larger than the `×2` frame is upscaled. The rule
+//! is capped at `×2` — `S = 4` is an explicit choice only (`--hd-scale 4`,
+//! `display.scale: 4`), because its CPU frame is ~15 fps (`adaptive-scale.md`).
+//! The rule is re-evaluated on a resize and on a fullscreen transition; a
+//! `Setup` video choice is explicit and stops it for the rest of the run.
 //!
 //! # Priority
 //!
