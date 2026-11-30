@@ -37,6 +37,7 @@
 
 use max_assets::image::{BigImage, SimpleImage};
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
+use max_render::hd_ui::{record_big, record_simple};
 use max_render::text::{
     draw_text_gnw, draw_text_gnw_centered, draw_text_gnw_centered_shadowed, draw_text_gnw_shadowed,
     GnwFontId,
@@ -678,6 +679,14 @@ pub fn draw_big_image(frame: &mut RgbaBuffer, image: &BigImage) -> u32 {
         }
     }
 
+    let bounds = frame.bounds();
+    record_big(
+        image,
+        offset_x,
+        offset_y,
+        Rect::new(bounds.ulx, bounds.uly, bounds.width, bounds.height),
+    );
+
     painted
 }
 
@@ -710,6 +719,16 @@ pub fn blit_simple(
             }
         }
     }
+
+    let bounds = frame.bounds();
+    record_simple(
+        image,
+        x,
+        y,
+        transparent,
+        palette.colors(),
+        Rect::new(bounds.ulx, bounds.uly, bounds.width, bounds.height),
+    );
 
     painted
 }

@@ -107,6 +107,14 @@ nearest-апскейл `×S`). Слот `UiBox` без HD-скина рисуе�
 Модуль: `max_render::hd_chrome` (`HdChrome`, `ChromeSource`, `HdImage`,
 `HdUiSkin`, `ChromePanel`, `stretch_into`); точка подмены UI-рамок —
 `max_render::ui::render_ui_with_skin` (`UiBox`, `UiBoxPainter`).
+Все **536** интерфейсных картинок `MAX.RES` (497 `SimpleImage`, 39 `BigImage`,
+включая три хром-картинки) идут в банк под теми же тегами и резолвятся лениво
+модулем `max_render::hd_ui`: позиция подмены — примитивы панелей/меню
+(`Panels::blit`, `menu::blit_simple`, `menu::draw_big_image`), которые пишут
+1:1-слой; `HdUiBank` рисует HD-текстуру по `chrome_<RES>_x<S>` и восстанавливает
+пиксели, нарисованные поверх картинки, из этого слоя. Кэш ограничен (12 МиБ ×2 /
+32 МиБ ×4), поэтому в VRAM одновременно живут только картинки текущего экрана,
+а не весь банк.
 
 Шрифты (R6): текст игры рисуется **растровыми** GNW-шрифтами `FONT1.FON`/
 `FONT2.FON`/`FONT5.FON`, и ремастер оставляет их растровыми (TTF не

@@ -45,11 +45,13 @@ use max_core::victory::{
     cargo_type_of, CargoType, NetProduction,
 };
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
+use max_render::hd_ui::record_simple;
 use max_render::layout;
 use max_render::text::{
     draw_text_gnw, draw_text_gnw_outlined, draw_text_gnw_shadowed, GnwFont, GnwFontId,
 };
 use max_render::viewport::Viewport;
+use max_render::ui::Rect;
 
 use crate::assets::Assets;
 
@@ -133,6 +135,11 @@ impl UiPalette {
     /// Color by palette index.
     pub fn rgba(&self, index: u8) -> Rgba {
         Rgba::from_rgb(self.colors[usize::from(index)])
+    }
+
+    /// Raw RGB table (the HD interface layer needs it to rebuild the 1:1 picture).
+    pub fn colors(&self) -> &[[u8; 3]; 256] {
+        &self.colors
     }
 
     /// The whole palette in the render format (`[[u8; 4]; 256]`) — for simple images
@@ -1479,6 +1486,18 @@ impl Panels {
                 }
             }
         }
+
+        // HD interface layer: record the picture for the per-asset substitution.
+        // A layer drawn without an active capture (`S = 1`, golden frames) pays
+        // only one content-key hash per picture.
+        record_simple(
+            image,
+            ulx,
+            uly,
+            transparent,
+            palette.colors(),
+            Rect::new(clip.ulx, clip.uly, clip.width, clip.height),
+        );
 
         painted
     }
