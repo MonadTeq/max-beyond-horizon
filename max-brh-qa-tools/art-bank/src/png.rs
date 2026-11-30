@@ -9,7 +9,7 @@
 //! indexed-mode editor may drop `R`; the freeze list (`meta/sources.sha256`)
 //! makes such damage visible immediately.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
@@ -124,6 +124,36 @@ impl Diff {
     pub fn coverage_identical(&self) -> bool {
         self.a == 0
     }
+}
+
+/// Collects every `.png` under `directory` (recursively), in a stable order.
+///
+/// Shared by `quantize` and `render`: both walk an AI/quantized directory whose
+/// file name is the bank tag.
+pub fn collect_pngs(directory: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+    if !directory.is_dir() {
+        anyhow::bail!("{} is not a directory", directory.display());
+    }
+
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(directory)
+        .with_context(|| format!("cannot list {}", directory.display()))?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<std::io::Result<Vec<_>>>()
+        .with_context(|| format!("cannot list {}", directory.display()))?;
+    entries.sort();
+
+    for path in entries {
+        if path.is_dir() {
+            collect_pngs(&path, out)?;
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("png"))
+        {
+            out.push(path);
+        }
+    }
+
+    Ok(())
 }
 
 /// Compares two same-sized RGBA8 buffers channel by channel.

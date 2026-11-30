@@ -1,6 +1,7 @@
 //! Unit tests of the external-AI helpers (`art-bank::quantize`).
 
 use super::*;
+use crate::png::collect_pngs;
 
 #[test]
 fn sprite_tags_round_trip_through_the_parser() {

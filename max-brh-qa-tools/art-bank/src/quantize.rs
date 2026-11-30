@@ -129,7 +129,7 @@ pub fn quantize(
     anyhow::ensure!(!scales.is_empty(), "no presentation scale selected");
 
     let mut paths = Vec::new();
-    collect_pngs(input, &mut paths)?;
+    png::collect_pngs(input, &mut paths)?;
     paths.sort();
 
     anyhow::ensure!(!paths.is_empty(), "no PNG pictures in {}", input.display());
@@ -219,33 +219,6 @@ pub fn parse_sprite_tag(tag: &str) -> Option<(&str, u16, u32)> {
     }
 
     Some((resource, frame, scale))
-}
-
-/// Collects every `.png` under `directory` (recursively), in a stable order.
-fn collect_pngs(directory: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
-    if !directory.is_dir() {
-        anyhow::bail!("{} is not a directory", directory.display());
-    }
-
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(directory)
-        .with_context(|| format!("cannot list {}", directory.display()))?
-        .map(|entry| entry.map(|entry| entry.path()))
-        .collect::<std::io::Result<Vec<_>>>()
-        .with_context(|| format!("cannot list {}", directory.display()))?;
-    entries.sort();
-
-    for path in entries {
-        if path.is_dir() {
-            collect_pngs(&path, out)?;
-        } else if path
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("png"))
-        {
-            out.push(path);
-        }
-    }
-
-    Ok(())
 }
 
 #[cfg(test)]

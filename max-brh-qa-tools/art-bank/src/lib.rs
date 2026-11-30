@@ -10,6 +10,7 @@
 //! preview-tiles  unique tiles ──singles + 3x3 context sheets──▶       target/ai-tiles
 //! quantize  AI picture ──source index set + nearest coverage──▶       target/art-bank-quantized
 //! quantize-tiles  AI sheet ──centre cut + map palette + seam lock──▶  target/art-bank-quantized-tiles
+//! render    the bank index maps ──identity palette, full brightness──▶ <out>/<tag>.png
 //! seams     all adjacent tile pairs ──outer 1-2 px──▶                report / gate
 //! freeze    the PNGs on disk ──SHA-256──▶                             meta/sources.sha256
 //! encode    the bank ──remaster-encode (ktx-rs)──▶                    target/remaster/*.ktx2 + manifest
@@ -58,6 +59,7 @@ pub mod extract;
 pub mod fonts;
 pub mod png;
 pub mod quantize;
+pub mod render;
 pub mod scale;
 pub mod sheets;
 pub mod sprites;

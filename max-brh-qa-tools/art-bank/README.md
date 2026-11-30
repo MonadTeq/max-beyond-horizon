@@ -54,6 +54,12 @@ cargo run --release -- quantize --in target/ai-upscaled \
     --out target/art-bank-quantized            # error diffusion выключен
 cargo run --release -- freeze                  # принять PNG на диске в freeze-список
 
+# 4b. Превью индекс-карт банка: R=индекс, A=покрытие → RGBA (identity-палитра,
+#     полная яркость), чтобы глазом смотреть результат extract/quantize
+cargo run --release -- render --out ../../build/review/bank
+cargo run --release -- render --in ../../target/art-bank-quantized \
+    --out ../../build/review/quantized --only unit_sprite_BOMBER --scales 4
+
 # 5. Кодирование: target/remaster/*.ktx2 + remaster-manifest.json
 cargo run --release -- encode                  # per-tag transport, см. ниже
 cargo run --release -- encode --verify         # + самопроверка детерминизма
@@ -158,6 +164,25 @@ target/art-bank-quantized-tiles/         sources_x<S>/<tag>_x<S>.png после 
 Floyd–Steinberg (только внутри силуэта) для эксперимента — множество индексов и
 покрытие при этом не меняются. Размер AI-картинки обязан быть ровно `×S`:
 ресайз двигал бы силуэт, а покрытие всё равно берётся из оригинала.
+
+### Превью результатов (`render`)
+
+`render` — визуальный контроль, а не шаг банка. Индекс-карта на диске хранит
+`R` = индекс палитры и `A` = покрытие, поэтому в просмотрщике выглядит «красной
+маской». Команда подставляет на каждый закрашенный тексель цвет палитры
+(identity LUT, **полная яркость** — то же правило, что у
+`scale::preview_rgba`), а непокрытые тексели оставляет полностью прозрачными:
+
+```sh
+cargo run --release -- render --out DIR           # банк: sources_x2 и sources_x4
+cargo run --release -- render --in DIR --out DIR  # любой каталог с <tag>.png (AI/квантование)
+cargo run --release -- render --only unit_sprite_BOMBER --scales 4 --in ... --out ...
+```
+
+Пишутся только `unit_sprite_*` (единственный палитро-индексный класс банка; тени и
+шрифты — не палитровые карты и считаются skipped). `--only PATTERN` — повторяемый
+фильтр по подстроке тега без учёта регистра. Выход плоский: `<out>/<tag>.png`, тег
+уже содержит кратность.
 
 ## Тайлы: xBRZ, палитра карты, швы и листы (Фаза 2)
 

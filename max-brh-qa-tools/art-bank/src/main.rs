@@ -41,9 +41,10 @@ use art_bank::data::GameData;
 use art_bank::encode::POLICY;
 use art_bank::extract::{ExtractSummary, FreezeSummary};
 use art_bank::quantize::{PreviewSummary, QuantizeSummary};
+use art_bank::render::RenderSummary;
 use art_bank::sheets::{self, TileInputMode, TilePreviewSummary, TileQuantizeSummary};
 use art_bank::tile_scale::{self, SeamSource, TileMode};
-use art_bank::{bank, check, encode, extract, quantize};
+use art_bank::{bank, check, encode, extract, quantize, render};
 
 /// A bank of more than this many bytes needs a size policy (the plan's threshold).
 const SIZE_THRESHOLD_BYTES: u64 = 300 * 1024 * 1024;
@@ -57,6 +58,7 @@ fn main() -> Result<()> {
         Some("preview-tiles") => preview_tiles_command(&arguments),
         Some("quantize") => quantize_command(&arguments),
         Some("quantize-tiles") => quantize_tiles_command(&arguments),
+        Some("render") => render_command(&arguments),
         Some("seams") => seams_command(&arguments),
         Some("freeze") => freeze_command(&arguments),
         Some("encode") => encode_command(&arguments),
@@ -83,6 +85,7 @@ fn usage() {
          \x20      art-bank quantize [--in DIR] [--out DIR] [--error-diffusion]\n\
          \x20      art-bank quantize-tiles --in DIR [--out DIR] [--mode sheets|singles]\n\
          \x20                            [--manifest FILE]\n\
+         \x20      art-bank render   [--in DIR] [--out DIR] [--only PATTERN]...\n\
          \x20      art-bank seams    [--mode bank|identity|xbrz|xbrz-locked|sheet|sheet-locked]\n\
          \x20      art-bank freeze\n\
          \x20      art-bank encode   [--out DIR] [--verify]\n\
@@ -102,6 +105,10 @@ fn usage() {
          \x20          (coverage = exact nearest of the original; error diffusion off)\n\
          \x20 quantize-tiles  cut the centre out of AI-upscaled sheets (or accept AI\n\
          \x20          singles), quantize to the map palette and lock the seam band\n\
+         \x20 render   render the bank's index maps (R = palette index, A = coverage)\n\
+         \x20          through the identity palette at full brightness into RGBA PNGs,\n\
+         \x20          so a human can look at a bank/quantize result; --only keeps a\n\
+         \x20          subset by tag substring\n\
          \x20 seams    report the seam drift of the bank or of a deterministic tile mode\n\
          \x20          (adjacent tile pairs of all 24 maps, outer 1-2 px)\n\
          \x20 freeze   re-freeze meta/sources.sha256 over the PNGs on disk (accepting a\n\
@@ -129,6 +136,8 @@ fn usage() {
          \x20 --mode M        quantize-tiles: sheets | singles\n\
          \x20                 seams: bank | identity | xbrz | xbrz-locked | sheet | sheet-locked\n\
          \x20 --manifest FILE quantize-tiles: preview manifest (default <in>/manifest.json)\n\
+         \x20 --only PATTERN  render: keep tags containing PATTERN (repeatable,\n\
+         \x20                 case-insensitive; e.g. --only unit_sprite_BOMBER)\n\
          \x20 --error-diffusion  quantize: enable Floyd-Steinberg (off by default)\n\
          \x20 --verify        encode: re-encode every file in-process and compare\n\
          \x20 --strict        check: also fail on picture-class (ETC1S) differences"
@@ -228,6 +237,23 @@ fn quantize_tiles_command(arguments: &[String]) -> Result<()> {
     let summary = sheets::quantize_tiles(&bank, &input, &out, &scales, mode, manifest.as_deref())?;
 
     print_quantize_tiles(&summary);
+
+    Ok(())
+}
+
+fn render_command(arguments: &[String]) -> Result<()> {
+    let root = bank::find_root(arguments)?;
+    let scales = scales(arguments)?;
+    let bank = ArtBank::new(&root);
+    let input = option(arguments, "--in").map(PathBuf::from);
+    let out = option(arguments, "--out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join(render::RENDER_DIR));
+    let only = patterns(arguments, "--only")?;
+
+    let summary = render::render(&bank, input.as_deref(), &out, &scales, &only)?;
+
+    print_render(&summary);
 
     Ok(())
 }
@@ -602,6 +628,35 @@ fn print_quantize_tiles(summary: &TileQuantizeSummary) {
     );
 }
 
+/// The report of `render`.
+fn print_render(summary: &RenderSummary) {
+    println!("## art-bank render — RGBA preview of index maps");
+    println!();
+    println!("| scale | previews |");
+    println!("|---|---:|");
+
+    for (scale, previews) in &summary.scales {
+        println!("| x{scale} | {previews} |");
+    }
+
+    println!();
+    println!(
+        "rendered: {:.1} MiB in `{}` · skipped non-sprite pictures: {} · filtered out by \
+         --only: {}",
+        summary.bytes as f64 / (1024.0 * 1024.0),
+        summary.directory.display(),
+        summary.skipped,
+        summary.filtered
+    );
+    println!();
+    println!(
+        "Every painted texel of an index map takes its palette colour at full alpha, so \
+         `R` is no longer an index and the picture looks like the game draws it; unpainted \
+         texels stay transparent. Read the bank with no `--in`, or an AI/quantized output \
+         with `--in DIR`."
+    );
+}
+
 /// The report of `freeze`.
 fn print_freeze(bank: &ArtBank, summary: &FreezeSummary) {
     println!("## art-bank freeze — sources accepted as they are on disk");
@@ -909,6 +964,27 @@ fn option(arguments: &[String], name: &str) -> Option<String> {
         .position(|argument| argument == name)
         .and_then(|index| arguments.get(index + 1))
         .cloned()
+}
+
+/// Every value of a repeatable option (`--only A --only B`).
+fn patterns(arguments: &[String], name: &str) -> Result<Vec<String>> {
+    let mut values = Vec::new();
+    let mut index = 0;
+
+    while index < arguments.len() {
+        if arguments[index] == name {
+            let value = arguments
+                .get(index + 1)
+                .with_context(|| format!("`{name}` needs a pattern"))?;
+
+            values.push(value.clone());
+            index += 2;
+        } else {
+            index += 1;
+        }
+    }
+
+    Ok(values)
 }
 
 /// `--scales 2,4` (the default is every banked scale).
