@@ -13,7 +13,7 @@
 
 ## Что изменено
 
-Единственный файл — `src/sdl3/render.rs`, enum `ScaleMode` и его конверсии:
+### 1. `ScaleMode::PixelArt` — `src/sdl3/render.rs`
 
 | Место | Изменение |
 |---|---|
@@ -21,10 +21,33 @@
 | `impl From<ScaleMode> for SDL_ScaleMode` | ветка `PixelArt -> PIXELART` |
 | `impl TryFrom<SDL_ScaleMode> for ScaleMode` | ветка `PIXELART -> PixelArt` |
 
-Больше ничего не меняется: `src/`, `build.rs`, `LICENSE` и `README.md` — копия
-crates-пакета как есть. Примеры и интеграционные тесты upstream в форк не
-включены (воркспейс их не собирает), dev-dependencies из `Cargo.toml` убраны,
-`autolib/autobins/autoexamples/autotests/autobenches` сохранены.
+### 2. GPU: свойства устройства и имя адаптера — `src/sdl3/gpu/device.rs`
+
+Строка `GPU adapter` диалога `Setup` и `display.gpu_adapter`
+(`max-brh-docs/development/gpu-aa-design.md`) показывают **имя** Vulkan-адаптера,
+на котором создано устройство AA-пути. `SDL_GetGPUDeviceProperties` и
+`SDL_PROP_GPU_DEVICE_NAME_STRING` есть в `sdl3-sys` 0.7.3 и в SDL 3.5.0, но
+обёртка `sdl3` 0.22.1 их не выставляла:
+
+| Место | Изменение |
+|---|---|
+| `Device::properties()` | `SDL_GetGPUDeviceProperties` → `Properties` (SDL-овладеваемый, `const_from_ll`), комментарий `// FORK:` |
+| `Device::name()` | имя адаптера из `SDL_PROP_GPU_DEVICE_NAME_STRING` (`None` для пустого) |
+
+### 3. GPU: чтение текстуры назад — `src/sdl3/gpu/pass.rs`
+
+Ручной гейт AA (`max_render/examples/gpu_aa.rs --dump`) выгружает AA-таргет PPM
+для попиксельного сравнения Off/FXAA/SMAA; в крейте был только upload:
+
+| Место | Изменение |
+|---|---|
+| `CopyPass::download_from_gpu_texture` | `SDL_DownloadFromGPUTexture`, комментарий `// FORK:` |
+
+Больше ничего не меняется: `src/` (кроме трёх файлов выше), `build.rs`,
+`LICENSE` и `README.md` — копия crates-пакета как есть. Примеры и
+интеграционные тесты upstream в форк не включены (воркспейс их не собирает),
+dev-dependencies из `Cargo.toml` убраны, `autolib/autobins/autoexamples/autotests/autobenches`
+сохранены.
 
 **Версия пакета** оставлена `0.22.1` — она должна удовлетворять требованию
 `sdl3 = "0.22"` из `max-brh/crates/max_render/Cargo.toml`; при обновлении

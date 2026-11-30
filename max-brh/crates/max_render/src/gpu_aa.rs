@@ -28,6 +28,58 @@ use crate::buffer::PixelRect;
 /// glyph stems), so flat interiors are copied verbatim while edges are smoothed.
 pub const FXAA_LUMA_THRESHOLD: f32 = 1.0 / 32.0;
 
+/// Number of render passes of the SMAA chain (`gpu-aa-design.md`, phase 2).
+///
+/// `aa = Smaa` runs edge detection → blending weights → neighborhood blending,
+/// each a fullscreen triangle at render resolution. The value is a public
+/// constant so the performance documentation and the bench name the same number.
+pub const SMAA_PASSES: u32 = 3;
+
+/// Width of the SMAA area LUT (`AreaTex`, `R8G8_UNORM`).
+pub const SMAA_AREA_TEX_WIDTH: u32 = 160;
+/// Height of the SMAA area LUT.
+pub const SMAA_AREA_TEX_HEIGHT: u32 = 560;
+/// Bytes of the area LUT: two 8-bit channels per texel.
+pub const SMAA_AREA_TEX_BYTES: usize =
+    (SMAA_AREA_TEX_WIDTH * SMAA_AREA_TEX_HEIGHT * 2) as usize;
+/// Width of the SMAA search LUT (`SearchTex`, `R8_UNORM`).
+pub const SMAA_SEARCH_TEX_WIDTH: u32 = 64;
+/// Height of the SMAA search LUT.
+pub const SMAA_SEARCH_TEX_HEIGHT: u32 = 16;
+/// Bytes of the search LUT: one 8-bit channel per texel.
+pub const SMAA_SEARCH_TEX_BYTES: usize = (SMAA_SEARCH_TEX_WIDTH * SMAA_SEARCH_TEX_HEIGHT) as usize;
+
+/// Uniform block of the three `shaders/smaa_*.frag` passes (std140-compatible).
+///
+/// SMAA works in render-target metrics: the texel step in UV space (first two
+/// components) and the target size in pixels (last two). The block is filled by
+/// `SDL_PushGPUFragmentUniformData(0, …)` for every pass; the algorithm's
+/// thresholds/search lengths are compile-time constants of the preset
+/// (`SMAA_PRESET_HIGH`), not uniforms.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SmaaParams {
+    /// `(1 / width, 1 / height, width, height)` of the render frame.
+    pub metrics: [f32; 4],
+}
+
+impl SmaaParams {
+    /// Parameters of a `width × height` render frame.
+    pub fn for_size(width: u32, height: u32) -> Self {
+        let width = width.max(1);
+        let height = height.max(1);
+
+        Self {
+            metrics: [
+                1.0 / width as f32,
+                1.0 / height as f32,
+                width as f32,
+                height as f32,
+            ],
+        }
+    }
+}
+
 /// Uniform block of `shaders/fxaa.frag` (std140-layout compatible).
 ///
 /// The block carries **only** the flat-area threshold. The texel size — the

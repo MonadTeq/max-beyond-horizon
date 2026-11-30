@@ -497,6 +497,95 @@ fn click_aa(dialog: &mut PreferencesDialog, index: usize) -> PreferencesAction {
     ))
 }
 
+/// A click on the cyclic `GPU adapter` cell through the real dialog hit test.
+fn click_adapter(dialog: &mut PreferencesDialog) -> PreferencesAction {
+    let rect = dialog
+        .adapter_option_screen_rect()
+        .expect("the Setup dialog has video rows");
+
+    dialog.input(InputEvent::MouseClick(
+        rect.ulx + rect.width / 2,
+        rect.uly + rect.height / 2,
+    ))
+}
+
+/// The adapters a two-GPU machine reports, in dialog order.
+fn two_adapters() -> Vec<String> {
+    vec![
+        "NVIDIA GeForce RTX 3080 Ti".to_string(),
+        "Intel(R) UHD Graphics 630".to_string(),
+    ]
+}
+
+/// The `GPU adapter` row cycles `Auto` -> the probed adapters -> `Auto`, by click
+/// and by the keyboard, and every change is reported to the driver.
+#[test]
+fn the_gpu_adapter_row_cycles_the_probed_adapters() {
+    let mut dialog = dialog(PreferencesVariant::Setup).with_adapters(two_adapters(), None);
+
+    assert_eq!(dialog.adapters(), two_adapters());
+    assert_eq!(dialog.adapter_caption(), VIDEO_ADAPTER_AUTO);
+    assert_eq!(dialog.adapter(), None);
+
+    // A click advances the cyclic cell to the first adapter.
+    assert_eq!(
+        click_adapter(&mut dialog),
+        PreferencesAction::GpuAdapter(Some("NVIDIA GeForce RTX 3080 Ti".to_string()))
+    );
+    assert_eq!(dialog.adapter_caption(), "NVIDIA GeForce RTX 3080 Ti");
+
+    // The keyboard reaches the row through the `Tab` order and cycles it
+    // (`Space`/`Right` forward, `Left` back).
+    dialog.focus_video(VideoRow::GpuAdapter);
+    assert_eq!(
+        dialog.input(InputEvent::Key(Key::Char(' '))),
+        PreferencesAction::GpuAdapter(Some("Intel(R) UHD Graphics 630".to_string()))
+    );
+    assert_eq!(
+        dialog.input(InputEvent::Key(Key::Right)),
+        PreferencesAction::GpuAdapter(None),
+        "the cycle wraps back to Auto"
+    );
+    assert_eq!(
+        dialog.input(InputEvent::Key(Key::Left)),
+        PreferencesAction::GpuAdapter(Some("Intel(R) UHD Graphics 630".to_string())),
+        "Left goes back to the last adapter"
+    );
+
+    // A name the driver reported is kept verbatim (the device probe matches it).
+    assert_eq!(
+        dialog.adapter(),
+        Some("Intel(R) UHD Graphics 630"),
+        "the dialog keeps showing the applied adapter"
+    );
+}
+
+/// Without a probe (no Vulkan device) the row offers `Auto` only: cycling is a
+/// no-op, so the dialog cannot select an adapter that does not exist.
+#[test]
+fn the_gpu_adapter_row_offers_auto_only_without_a_probe() {
+    let mut dialog = dialog(PreferencesVariant::Setup).with_adapters(Vec::new(), None);
+
+    assert_eq!(dialog.adapter_caption(), VIDEO_ADAPTER_AUTO);
+    assert_eq!(click_adapter(&mut dialog), PreferencesAction::None);
+    assert_eq!(dialog.adapter(), None);
+
+    dialog.focus_video(VideoRow::GpuAdapter);
+    assert_eq!(
+        dialog.input(InputEvent::Key(Key::Right)),
+        PreferencesAction::None
+    );
+}
+
+/// The `PREFSPIC` variant has no video rows, so it has no adapter row either.
+#[test]
+fn the_in_game_dialog_has_no_gpu_adapter_row() {
+    let dialog = dialog(PreferencesVariant::InGame).with_adapters(two_adapters(), None);
+
+    assert!(!dialog.has_video_rows());
+    assert_eq!(dialog.adapter_option_screen_rect(), None);
+}
+
 /// Clicks the cyclic cell until the target is the running one.
 fn cycle_to_resolution(dialog: &mut PreferencesDialog, target: TargetResolution) {
     for _ in 0..VIDEO_RESOLUTIONS.len() {

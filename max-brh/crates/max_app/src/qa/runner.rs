@@ -2446,6 +2446,12 @@ impl QaRunner {
                     self.ctx.video = video;
                     Ok(Flow::Continue)
                 }
+                // The GPU adapter row is presentation only as well: the QA
+                // driver has no GPU device, so the choice is recorded only.
+                Transition::SetGpuAdapter(adapter) => {
+                    self.ctx.gpu_adapter = adapter;
+                    Ok(Flow::Continue)
+                }
             };
         }
 
@@ -2605,6 +2611,11 @@ impl QaRunner {
             // in the context (`self.ctx.video`) instead of rebuilding a window.
             Transition::SetVideo(video) => {
                 self.ctx.video = video;
+                Ok(Flow::Continue)
+            }
+            // Presentation only and window-less, like `SetVideo`.
+            Transition::SetGpuAdapter(adapter) => {
+                self.ctx.gpu_adapter = adapter;
                 Ok(Flow::Continue)
             }
         }

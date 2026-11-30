@@ -1318,6 +1318,14 @@ struct WindowPresentation {
     /// Interface draws recorded while the 1:1 screen was rendered (non-session
     /// screens); consumed by [`Self::render_hd`].
     ui_capture: Option<max_render::hd_ui::HdUiCapture>,
+    /// Vulkan adapters SDL reported (`probe_gpu_adapters`): the list the `Setup`
+    /// dialog offers. `None` — not probed yet (an `aa = Off` run creates no GPU
+    /// device until the dialog asks for the names); `Some(empty)` — probed, no
+    /// Vulkan device.
+    gpu_adapters: Option<max_render::GpuAdapters>,
+    /// Requested GPU adapter (`display.gpu_adapter` / the `Setup` dialog);
+    /// `None` — `Auto`, SDL's own choice.
+    gpu_adapter: Option<String>,
 }
 
 #[cfg(feature = "sdl")]
@@ -1336,6 +1344,7 @@ impl WindowPresentation {
         resolution: Option<TargetResolution>,
         render_scale: max_render::RenderScale,
         aa: AaMode,
+        gpu_adapter: Option<String>,
         window_scale: Option<u32>,
         fullscreen: bool,
         auto_scale: bool,
@@ -1383,6 +1392,70 @@ impl WindowPresentation {
 
         window.set_aa(aa);
 
+        // GPU adapter (`display.gpu_adapter`, `gpu-aa-design.md`): the AA device
+        // is a Vulkan device, and SDL 3.5 lets the application choose only the
+        // adapter's power class. A requested **name** is resolved to its class
+        // here, which needs the probe; `auto` and a class token do not, so an
+        // `aa = Off` run creates no GPU device at all (the probe runs lazily
+        // when the `Setup` dialog first needs the names).
+        // `auto` (and an absent key) is not a request: it keeps SDL's default
+        // class and needs no probe.
+        let gpu_adapter = max_render::requested_adapter(gpu_adapter.as_deref()).map(str::to_string);
+        let mut gpu_adapters = None;
+        let resolution = match gpu_adapter.as_deref() {
+            None => max_render::GpuAdapterResolution {
+                class: max_render::GpuAdapterClass::HighPerformance,
+                requested: None,
+                fell_back: false,
+            },
+            Some(value) if max_render::GpuAdapterClass::parse(value).is_some() => {
+                max_render::GpuAdapterResolution {
+                    class: max_render::GpuAdapterClass::parse(value)
+                        .unwrap_or(max_render::GpuAdapterClass::HighPerformance),
+                    requested: Some(value.to_string()),
+                    fell_back: false,
+                }
+            }
+            Some(name) => {
+                let adapters = probe_gpu_adapters(&mut window);
+                let resolution = adapters.resolve(Some(name));
+                gpu_adapters = Some(adapters);
+
+                resolution
+            }
+        };
+        window.set_gpu_adapter(resolution.class);
+
+        if resolution.fell_back {
+            eprintln!(
+                "UI: GPU-адаптер {} недоступен — выбран адаптер по умолчанию ({})",
+                gpu_adapter.as_deref().unwrap_or("auto"),
+                gpu_adapters
+                    .as_ref()
+                    .and_then(|adapters| adapters.name_of(resolution.class))
+                    .unwrap_or("SDL выбирает сам")
+            );
+        }
+
+        match gpu_adapters.as_ref() {
+            Some(adapters) => println!(
+                "UI: GPU-адаптер AA-пути: {} ({}; запрошено {}; найдено: high-performance = {}, \
+                 low-power = {})",
+                adapters
+                    .name_of(resolution.class)
+                    .unwrap_or("выбор SDL"),
+                resolution.class.label(),
+                gpu_adapter.as_deref().unwrap_or("auto"),
+                adapters.high().unwrap_or("-"),
+                adapters.low().unwrap_or("-")
+            ),
+            None => println!(
+                "UI: GPU-адаптер AA-пути: {} (запрошено {})",
+                resolution.class.label(),
+                gpu_adapter.as_deref().unwrap_or("auto")
+            ),
+        }
+
         let hd = load_hd_presenter(assets, render_scale, &remaster_root);
         log_hd_mode(render_scale, &window, &remaster_root, hd.as_ref());
         log_aa_mode(render_scale, aa);
@@ -1397,6 +1470,8 @@ impl WindowPresentation {
             base_size,
             remaster_root,
             ui_capture: None,
+            gpu_adapters,
+            gpu_adapter,
         };
 
         presentation.resize_buffers();
@@ -1462,6 +1537,94 @@ impl WindowPresentation {
         self.aa = requested;
         self.window.set_aa(requested);
         log_aa_mode(self.render_scale, self.window.aa());
+    }
+
+    /// The Vulkan adapters the `Setup` dialog offers, by name.
+    ///
+    /// Probes on the first call (two short device creations) and caches the
+    /// result on the window and here: an `aa = Off` run never creates a GPU
+    /// device before the dialog asks for the list.
+    pub fn gpu_adapter_names(&mut self) -> Vec<String> {
+        self.ensure_gpu_adapters().names()
+    }
+
+    /// Whether the adapter probe already ran (`Some`, possibly empty).
+    pub fn gpu_adapters_known(&self) -> bool {
+        self.gpu_adapters.is_some()
+    }
+
+    /// The probe result, running the probe on the first call.
+    fn ensure_gpu_adapters(&mut self) -> &max_render::GpuAdapters {
+        if self.gpu_adapters.is_none() {
+            self.gpu_adapters = Some(probe_gpu_adapters(&mut self.window));
+        }
+
+        self.gpu_adapters
+            .as_ref()
+            .expect("the probe was just filled in")
+    }
+
+    /// The requested GPU adapter: a reported name, a class token, or `None` for
+    /// `Auto` (SDL's default).
+    pub fn gpu_adapter(&self) -> Option<String> {
+        self.gpu_adapter.clone()
+    }
+
+    /// The name of the adapter the AA device really runs on, if a GPU device was
+    /// created already (`None` while `aa = Off` or before the first GPU frame).
+    pub fn gpu_adapter_name(&self) -> Option<String> {
+        self.window.gpu_adapter_name().map(str::to_string)
+    }
+
+    /// Applies a GPU adapter choice and persists it in `settings.jsonc`
+    /// (`Setup → GPU adapter`, `display.gpu_adapter`).
+    ///
+    /// Presentation only: the running frame, the session and the simulation are
+    /// untouched. The device of the AA path is dropped now
+    /// ([`max_render::SdlWindow::set_gpu_adapter`]) and recreated on the chosen
+    /// adapter by the next frame. An unknown adapter falls back to SDL's default
+    /// with a visible log line; the requested value is still written to the file,
+    /// so a machine that temporarily lacks the adapter keeps the setting.
+    fn apply_gpu_adapter(
+        &mut self,
+        requested: Option<String>,
+        settings_path: Option<&std::path::Path>,
+    ) -> Result<(), String> {
+        let adapters = self.ensure_gpu_adapters().clone();
+        let resolution = adapters.resolve(requested.as_deref());
+
+        if resolution.fell_back {
+            eprintln!(
+                "UI: GPU-адаптер {} недоступен — выбран адаптер по умолчанию ({})",
+                requested.as_deref().unwrap_or("auto"),
+                adapters
+                    .name_of(resolution.class)
+                    .unwrap_or("SDL выбирает сам")
+            );
+        }
+
+        self.window.set_gpu_adapter(resolution.class);
+        self.gpu_adapter = requested.clone();
+
+        if let Some(path) = settings_path {
+            if let Err(error) = max_app::save_gpu_adapter(path, requested.as_deref()) {
+                eprintln!(
+                    "UI: не удалось сохранить display.gpu_adapter в {}: {error}",
+                    path.display()
+                );
+            }
+        }
+
+        println!(
+            "UI: GPU-адаптер {} — устройство AA будет создано на {} (S={})",
+            requested.as_deref().unwrap_or("auto"),
+            adapters
+                .name_of(resolution.class)
+                .unwrap_or("адаптере по умолчанию SDL"),
+            self.render_scale.scale()
+        );
+
+        Ok(())
     }
 
     /// Re-evaluates the adaptive `S` after a resize or a fullscreen transition
@@ -1782,8 +1945,29 @@ fn log_aa_mode(scale: max_render::RenderScale, aa: AaMode) {
             "UI: сглаживание fxaa — один проход FXAA на кадре {width}x{height}, затем blit в окно (GPU, Vulkan/SPIR-V)"
         ),
         AaMode::Smaa => println!(
-            "UI: сглаживание smaa — проходов SMAA пока нет (фаза 2 плана), выводится FXAA на кадре {width}x{height}"
+            "UI: сглаживание smaa — три прохода SMAA (края → веса → смешивание) на кадре \
+             {width}x{height}, затем blit в окно (GPU, Vulkan/SPIR-V)"
         ),
+    }
+}
+
+/// Probes the Vulkan adapters of the presentation device (`gpu-aa-design.md`).
+///
+/// One device creation per power class; a machine without a working Vulkan device
+/// yields an empty list (the `Setup` dialog then offers `Auto` only) and one log
+/// line — the launch itself never fails on it.
+#[cfg(feature = "sdl")]
+fn probe_gpu_adapters(window: &mut max_render::SdlWindow) -> max_render::GpuAdapters {
+    match window.probe_gpu_adapters() {
+        Ok(adapters) => adapters,
+        Err(error) => {
+            eprintln!(
+                "UI: список GPU-адаптеров недоступен ({error}) — используется адаптер по умолчанию \
+                 SDL"
+            );
+
+            max_render::GpuAdapters::default()
+        }
     }
 }
 
@@ -2009,6 +2193,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
         resolved.resolution,
         render_scale,
         resolved.aa,
+        resolved.gpu_adapter.clone(),
         resolved.window_scale,
         resolved.fullscreen,
         resolved.auto_scale,
@@ -2032,6 +2217,14 @@ fn run_ui(cli: &Cli) -> Result<()> {
     // The `Setup` dialog's video rows show the presentation the window runs:
     // `CLI > settings.jsonc > default` at launch, then the dialog's own choice.
     ctx.video = presentation.video_choice();
+    // The GPU adapter row shows the adapters SDL reported and the running choice.
+    // The probe itself is lazy (first `Setup` open), so a pixel-perfect/`aa = Off`
+    // run creates no GPU device; here only the requested adapter is known.
+    ctx.gpu_adapters = Vec::new();
+    ctx.gpu_adapter = presentation.gpu_adapter();
+    if let Some(name) = presentation.gpu_adapter_name() {
+        println!("UI: GPU-адаптер активен: {name}");
+    }
     // M6.2: menu sound. `with_default_backend` behind the `sound` feature brings up
     // rodio/cpal; without the feature (or without a device) — a silent no-op. The references to
     // files are taken from MAX.RES, the files themselves — next to MAX.RES.
@@ -2172,7 +2365,15 @@ fn run_ui(cli: &Cli) -> Result<()> {
     // `snapshot_bytes` does not depend on the refresh rate.
     let mut step_clock = max_app::presentation::FixedStepClock::new();
     let mut pacer = max_app::presentation::FramePacer::at_60hz();
+    // Hard ceiling of the drawn frame rate (200 fps): an independent render wait
+    // **after** the pacer, so no loop path can present faster. Render-only — the
+    // simulation steps still come from `FixedStepClock`.
+    let mut limiter = max_app::presentation::FrameLimiter::at_max_fps();
     let mut frame_stats = max_app::presentation::FrameStats::default();
+    // The first interval of a run and the one after a cadence resync have no
+    // real period (`last_frame` is (re)set to `now`), so they are not ceiling
+    // samples: the first frame starts `true`, a focus regain sets it again.
+    let mut skip_interval = true;
     let mut was_focused = presentation.window.is_focused();
     let mut logged_frames = 0u64;
     // The reconnect policy shared by `--connect` and `--ui`.
@@ -2268,6 +2469,8 @@ fn run_ui(cli: &Cli) -> Result<()> {
             step_clock.reset();
             last_frame = std::time::Instant::now();
             pacer.resync(last_frame);
+            limiter.resync(last_frame);
+            skip_interval = true;
         }
 
         was_focused = focused;
@@ -2518,6 +2721,22 @@ fn run_ui(cli: &Cli) -> Result<()> {
                         dialog.set_video(ctx.video);
                     }
                 }
+                Transition::SetGpuAdapter(adapter) => {
+                    // The `Setup` dialog's `GPU adapter` row: presentation only.
+                    // The AA device is recreated on the chosen adapter
+                    // (`display.gpu_adapter`) and the choice is written back to
+                    // `settings.jsonc`, so it survives the restart.
+                    if let Err(error) =
+                        presentation.apply_gpu_adapter(adapter, Some(&settings_path))
+                    {
+                        eprintln!("UI: GPU-адаптер: {error}");
+                    }
+                    ctx.gpu_adapters = presentation.gpu_adapter_names();
+                    ctx.gpu_adapter = presentation.gpu_adapter();
+                    if let Screen::Preferences(dialog) = &mut screen {
+                        dialog.set_adapters(ctx.gpu_adapters.clone(), ctx.gpu_adapter.clone());
+                    }
+                }
                 Transition::StartLocal(setup) => {
                     // M-SP: start of a local match (Options → Planet → Players).
                     match app.start_local_game(&setup) {
@@ -2650,6 +2869,14 @@ fn run_ui(cli: &Cli) -> Result<()> {
         // 144 Hz or after a DPI change.
         let frame_seconds = last_frame.elapsed().as_secs_f64().clamp(0.0, 0.25);
         last_frame = std::time::Instant::now();
+        // FPS evidence of the hard ceiling (`MAX_RENDER_FPS`): the wall-clock
+        // period between two drawn frames, not the work time recorded below. The
+        // first frame after a cadence resync has no real period and is skipped.
+        if std::mem::take(&mut skip_interval) {
+            // The synthetic period of a resync frame: not a ceiling sample.
+        } else {
+            frame_stats.record_interval(std::time::Duration::from_secs_f64(frame_seconds));
+        }
         let frame_dt = frame_seconds as f32;
         let simulation_steps = step_clock.plan(frame_seconds);
 
@@ -2886,6 +3113,21 @@ fn run_ui(cli: &Cli) -> Result<()> {
             continue;
         }
 
+        // The `Setup` dialog lists the GPU adapters: probe them on its first
+        // open (not at launch — an `aa = Off` run stays free of GPU devices until
+        // the player asks for the list) and seed the open dialog in the same
+        // frame, before it is drawn.
+        if matches!(screen, Screen::Preferences(_))
+            && ctx.gpu_adapters.is_empty()
+            && !presentation.gpu_adapters_known()
+        {
+            ctx.gpu_adapters = presentation.gpu_adapter_names();
+            ctx.gpu_adapter = presentation.gpu_adapter();
+            if let Screen::Preferences(dialog) = &mut screen {
+                dialog.set_adapters(ctx.gpu_adapters.clone(), ctx.gpu_adapter.clone());
+            }
+        }
+
         // In the HD mode the session frame is rendered at `640·S × 480·S` by
         // `render_session_hd`; the 1:1 frame would be discarded, so it is not
         // built (that halves the CPU cost of an HD frame). `Screen::render` has
@@ -2910,7 +3152,9 @@ fn run_ui(cli: &Cli) -> Result<()> {
         tracy_frame!();
 
         // 1.4.2: 60 Hz frame budget evidence. The pacer sleeps one period after
-        // the frame; the stats count how many frames exceeded 16.67 ms.
+        // the frame; the stats count how many frames exceeded 16.67 ms, and
+        // (via `record_interval`) how many were drawn faster than the 200 fps
+        // hard ceiling.
         frame_stats.record(frame_started.elapsed());
 
         // `--fps` is the interactive 60 Hz probe: a line per second is useful for
@@ -2929,7 +3173,11 @@ fn run_ui(cli: &Cli) -> Result<()> {
             );
         }
 
+        // Rendering waits (presentation only): the 60 Hz cadence, then the
+        // independent 200 fps ceiling. Neither wait advances the simulation — the
+        // steps of the next frame come from `FixedStepClock`.
         pacer.wait();
+        limiter.wait();
     }
 
     finish_recording(&mut recorder)?;
@@ -3152,6 +3400,8 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
                 // The video rows belong to the `Setup` dialog of the main menu;
                 // an in-session `Preferences` window has no room for them.
                 Transition::SetVideo(_) => {}
+                // The GPU adapter row is likewise a main-menu `Setup` row.
+                Transition::SetGpuAdapter(_) => {}
                 Transition::StartSession(_)
                 | Transition::StartLocal(_)
                 | Transition::StartMission(_)
@@ -3376,10 +3626,17 @@ max-brh — клиент M.A.X. (core + net + assets + render)
                          партии, симуляция и сессия не меняются)
     Antialiasing → Off / FXAA / SMAA
                          GPU-сглаживание кадра на лету (без переоткрытия окна;
-                         при S=1 — Off; SMAA — фаза 2, пока выводится FXAA)
-    Приоритет на запуске — CLI > settings.jsonc > дефолт; выбор в диалоге
-    действует до выхода и settings.jsonc не перезаписывает. Выход из игры —
-    Esc/главное меню (пункта Exit в окне больше нет).
+                         при S=1 — Off; SMAA — три прохода: края → веса → смешивание)
+    GPU adapter → Auto / <имена Vulkan-адаптеров>
+                         адаптер, на котором создаётся устройство AA-пути
+                         (SDL 3.5 даёт выбор класса high-performance/low-power;
+                         имя сопоставляется с классом). Выбор пересоздаёт
+                         устройство на следующем кадре и ПЕРЕЗАПИСЫВАЕТ
+                         display.gpu_adapter в settings.jsonc (комментарии файла
+                         сохраняются), поэтому переживает перезапуск
+    Приоритет на запуске — CLI > settings.jsonc > дефолт; Resolution/Antialiasing
+    действуют до выхода (файл не перезаписывают), GPU adapter — сохраняется.
+    Выход из игры — Esc/главное меню (пункта Exit в окне больше нет).
 
 ИГРА:
     --turns N            тиков в --demo (5) / лимит ходов в --connect и --host
@@ -3420,20 +3677,23 @@ max-brh — клиент M.A.X. (core + net + assets + render)
                          вписывается дробно; у 16:9 — чёрные поля по бокам
                          (letterbox). Не сочетается с --scale; с --hd-scale —
                          только при совпадении S. Презентация only
-    --aa off|fxaa|smaa   GPU-сглаживание кадра (FXAA — один проход в разрешении
-                         кадра, затем blit; Vulkan/SPIR-V): off — без
-                         сглаживания (дефолт), smaa — фаза 2 плана (пока
-                         выводится FXAA); только GUI и только при S>1;
+    --aa off|fxaa|smaa   GPU-сглаживание кадра (Vulkan/SPIR-V, затем blit):
+                         off — без сглаживания (дефолт), fxaa — один проход,
+                         smaa — три прохода (края → веса → смешивание, LUT
+                         AreaTex/SearchTex); только GUI и только при S>1;
                          snapshot/CRC и golden 1:1 не меняются
     --remaster-dir DIR   каталог HD-ассетов и remaster-manifest.json
                          (по умолчанию max-brh/target/remaster)
-    --settings PATH      settings.jsonc с разрешением/сглаживанием/масштабом/
-                         полным экраном (приоритет CLI > settings.jsonc >
+    --settings PATH      settings.jsonc с разрешением/сглаживанием/GPU-адаптером/
+                         масштабом/полным экраном (приоритет CLI > settings.jsonc >
                          дефолт; по умолчанию settings.jsonc рядом с exe
                          (каталог игры), в dev-раскладке — рабочий каталог
-                         или корень репозитория)
-    --fps                печатать статистику 60 Гц (`PRESENT: …`) в stderr
-                          раз в 600 кадров (бюджет 16.67 мс)
+                         или корень репозитория). JSONC: комментарии и
+                         висячие запятые разрешены; неизвестный ключ — ошибка
+    --fps                печатать статистику кадра (`PRESENT: …`) в stderr
+                          раз в 60 кадров: бюджет 16.67 мс, измеренный fps,
+                          max_fps и over_200fps — число кадров выше лимита
+                          200 fps главного цикла (гейт: 0)
     --debug-text         рисовать отладочный текст порта (строки статуса меню и
                           экранов, `LOCAL · turn … · tick=…`, журнал HUD).
                           По умолчанию выключен — оригинальные экраны его не

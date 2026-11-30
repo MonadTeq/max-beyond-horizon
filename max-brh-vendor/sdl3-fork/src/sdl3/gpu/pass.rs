@@ -21,6 +21,12 @@ use sys::gpu::{
     SDL_WaitAndAcquireGPUSwapchainTexture,
 };
 
+// FORK: `SDL_DownloadFromGPUTexture`, missing from upstream `sdl3` 0.22.1.
+// The M.A.X. manual GPU-AA gate (`crates/max_render/examples/gpu_aa.rs
+// --dump`) reads the anti-aliased render target back to the CPU to compare the
+// passes pixel by pixel; the crate exposed the upload side only.
+use sys::gpu::SDL_DownloadFromGPUTexture;
+
 /// Manages the raw `SDL_GPUFence` pointer and releases it on drop
 struct FenceContainer {
     raw: *mut SDL_GPUFence,
@@ -617,6 +623,24 @@ impl CopyPass {
     ) {
         destination.assert_in_bounds();
         unsafe { SDL_UploadToGPUTexture(self.raw(), &source.inner, &destination.inner, cycle) }
+    }
+
+    // FORK: `SDL_DownloadFromGPUTexture` (see the import comment above).
+    /// Copies a texture region into a `DOWNLOAD` transfer buffer.
+    ///
+    /// # Panics
+    ///
+    /// If `source` has no texture, or its mip level, layer or extent fall
+    /// outside the texture.
+    #[doc(alias = "SDL_DownloadFromGPUTexture")]
+    #[track_caller]
+    pub fn download_from_gpu_texture(
+        &self,
+        source: TextureRegion,
+        destination: TextureTransferInfo,
+    ) {
+        source.assert_in_bounds();
+        unsafe { SDL_DownloadFromGPUTexture(self.raw(), &source.inner, &destination.inner) }
     }
 }
 

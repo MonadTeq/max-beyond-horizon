@@ -176,8 +176,8 @@ pub use preferences::{
 };
 pub use pregame::{PreGameFlow, PreGameStage, PreGameStep};
 pub use presentation::{
-    FixedStepClock, FramePacer, FrameStats, PresentationState, MAX_STEPS_PER_FRAME, SIMULATION_DT,
-    SIMULATION_HZ,
+    FixedStepClock, FrameLimiter, FramePacer, FrameStats, PresentationState, MAX_RENDER_FPS,
+    MAX_STEPS_PER_FRAME, SIMULATION_DT, SIMULATION_HZ,
 };
 pub use profile::{format_ns, Meter, MeterStats, ProfileSnapshot, FRAME_BUDGET_NS};
 pub use render::{
@@ -190,9 +190,9 @@ pub use saveload::{
     DEFAULT_SAVE_SLOT, LAST_SLOT, SLOTS_PER_PAGE,
 };
 pub use settings::{
-    default_path as default_settings_path, resolve as resolve_presentation, CliPresentation,
-    DisplaySettings, PresentationSettings, Settings, SettingsError, WindowSettings,
-    SETTINGS_FILE_NAME,
+    default_path as default_settings_path, resolve as resolve_presentation, save_gpu_adapter,
+    with_gpu_adapter, CliPresentation, DisplaySettings, PresentationSettings, Settings,
+    SettingsError, WindowSettings, GPU_ADAPTER_AUTO, SETTINGS_FILE_NAME,
 };
 pub use soak::{run_soak, SoakOptions, SoakReport, SoakTurn};
 pub use subtitles::{SubtitleEntry, SubtitleError, SubtitleTrack};

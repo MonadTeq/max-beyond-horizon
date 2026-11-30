@@ -707,6 +707,8 @@ impl ManualPlay {
                 }
                 // The video rows belong to the `Setup` dialog of the main menu.
                 Transition::SetVideo(_) => {}
+                // The GPU adapter row is a `Setup` row of the main menu too.
+                Transition::SetGpuAdapter(_) => {}
             }
 
             return;
@@ -743,6 +745,8 @@ impl ManualPlay {
             // Presentation only: the recorder has no window, the choice lives in
             // the UI context (`ctx.video`).
             Transition::SetVideo(video) => self.ctx.video = video,
+            // The GPU adapter is recorded in the context as well (`ctx.gpu_adapter`).
+            Transition::SetGpuAdapter(adapter) => self.ctx.gpu_adapter = adapter,
         }
     }
 

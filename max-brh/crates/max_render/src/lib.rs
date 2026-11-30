@@ -54,6 +54,7 @@ pub mod adaptive_scale;
 pub mod buffer;
 pub mod frame_scale;
 pub mod gpu_aa;
+pub mod gpu_adapter;
 pub mod hd_chrome;
 pub mod hd_sprites;
 pub mod hd_terrain;
@@ -84,7 +85,14 @@ pub use buffer::{PixelRect, Rgba, RgbaBuffer, BYTES_PER_PIXEL};
 pub use frame_scale::{
     upscale_nearest, FractionalFrameScale, FrameScale, FRAME_HEIGHT, FRAME_WIDTH, MAX_SCALE,
 };
-pub use gpu_aa::{blit_regions, BlitRegions, FxaaParams, FXAA_LUMA_THRESHOLD};
+pub use gpu_aa::{
+    blit_regions, BlitRegions, FxaaParams, SmaaParams, FXAA_LUMA_THRESHOLD, SMAA_AREA_TEX_BYTES,
+    SMAA_AREA_TEX_HEIGHT, SMAA_AREA_TEX_WIDTH, SMAA_PASSES, SMAA_SEARCH_TEX_BYTES,
+    SMAA_SEARCH_TEX_HEIGHT, SMAA_SEARCH_TEX_WIDTH,
+};
+pub use gpu_adapter::{
+    requested_adapter, GpuAdapterClass, GpuAdapterResolution, GpuAdapters, AUTO_ADAPTER,
+};
 pub use hd_chrome::{
     scaled_pixel_rect, scaled_pixel_rect_by, scaled_rect, scaled_rect_by, stretch_into,
     stretch_into_clipped, ChromePanel, ChromeSource, HdChrome, HdImage, HdUiSkin, CHROME_FRAME,

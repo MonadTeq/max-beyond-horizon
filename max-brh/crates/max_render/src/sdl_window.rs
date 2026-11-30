@@ -56,6 +56,7 @@ use sdl3::EventPump;
 
 use crate::buffer::RgbaBuffer;
 use crate::frame_scale::FrameScale;
+use crate::gpu_adapter::{GpuAdapterClass, GpuAdapters};
 use crate::gpu_present::{GpuPresentError, GpuPresenter};
 use crate::presentation::{PresentationState, ScreenGeometry};
 use crate::render_scale::{AaMode, FilterMode, RenderScale};
@@ -276,6 +277,17 @@ pub struct SdlWindow {
     presentation: PresentationState,
     /// Anti-aliasing of the presentation (effective: `Off` after a GPU fallback).
     aa: AaMode,
+    /// Adapter class the GPU device is created on (`display.gpu_adapter`, the
+    /// `Setup` dialog). SDL 3.5 selects the adapter itself and exposes only this
+    /// power class; see [`crate::gpu_adapter`].
+    gpu_adapter: GpuAdapterClass,
+    /// Adapter probe of the last [`Self::probe_gpu_adapters`] call (cached).
+    gpu_adapters: Option<GpuAdapters>,
+    /// Performance-bench mode (`gpu_aa --bench`): the GPU backend presents with
+    /// `PresentMode::Immediate` and waits for a fence, so a frame time is the GPU
+    /// cost instead of the display refresh. Presentation only; the game never
+    /// enables it.
+    bench: bool,
     /// The window is in (borderless desktop) fullscreen; the point size to
     /// restore when it leaves fullscreen is kept next to the flag
     /// ([`FullscreenToggle`], `Alt+Enter`).
@@ -641,6 +653,9 @@ impl SdlWindow {
             ),
             presentation: PresentationState::new(),
             aa: AaMode::Off,
+            gpu_adapter: GpuAdapterClass::default(),
+            gpu_adapters: None,
+            bench: false,
             fullscreen: FullscreenToggle::new(),
             display_scale,
             display_refresh_rate,
@@ -957,6 +972,64 @@ impl SdlWindow {
         self.release_backend();
     }
 
+    /// The adapter class the GPU device is created on (`display.gpu_adapter`).
+    ///
+    /// SDL 3.5 selects the Vulkan adapter itself and exposes only its power
+    /// class; [`Self::probe_gpu_adapters`] names the adapter behind each class.
+    pub fn gpu_adapter(&self) -> GpuAdapterClass {
+        self.gpu_adapter
+    }
+
+    /// Requests another adapter class for the GPU device.
+    ///
+    /// Presentation only: the current device (and with it the claimed window) is
+    /// dropped now and the next [`Self::present`] creates a new one on the
+    /// requested adapter. Nothing of the simulation, the frame or its golden
+    /// depends on it.
+    pub fn set_gpu_adapter(&mut self, adapter: GpuAdapterClass) {
+        if adapter == self.gpu_adapter {
+            return;
+        }
+
+        self.gpu_adapter = adapter;
+        self.release_backend();
+    }
+
+    /// Name of the adapter the presentation device was really created on.
+    ///
+    /// `None` while no GPU backend exists (`aa = Off`, or before the first GPU
+    /// frame). The string comes from SDL (`SDL_PROP_GPU_DEVICE_NAME_STRING`), so
+    /// it is what the driver reports, not what was requested.
+    pub fn gpu_adapter_name(&self) -> Option<&str> {
+        match &self.output {
+            WindowOutput::Gpu { presenter, .. } => Some(presenter.adapter_name()),
+            _ => None,
+        }
+    }
+
+    /// Enumerates the Vulkan adapters SDL can create the presentation device on.
+    ///
+    /// The probe creates one device per power class and destroys it again; the
+    /// result is cached for the window's lifetime, so opening the `Setup` dialog
+    /// twice pays for it once. A machine without a working Vulkan device returns
+    /// [`WindowError`] and the dialog falls back to `Auto`.
+    pub fn probe_gpu_adapters(&mut self) -> Result<GpuAdapters, WindowError> {
+        if let Some(adapters) = &self.gpu_adapters {
+            return Ok(adapters.clone());
+        }
+
+        let adapters =
+            GpuPresenter::probe_adapters().map_err(|error| WindowError::new("gpu_adapters", error))?;
+        self.gpu_adapters = Some(adapters.clone());
+
+        Ok(adapters)
+    }
+
+    /// The adapter probe of the window, if [`Self::probe_gpu_adapters`] ran.
+    pub fn gpu_adapters(&self) -> Option<&GpuAdapters> {
+        self.gpu_adapters.as_ref()
+    }
+
     /// Current geometry: window points, drawable pixels, frame layout.
     pub fn geometry(&self) -> ScreenGeometry {
         self.geometry
@@ -1262,15 +1335,57 @@ impl SdlWindow {
         }
     }
 
-    /// Presents `buffer` through the SDL3 GPU FXAA pass.
+    /// Presents `buffer` through the SDL3 GPU anti-aliasing chain.
     fn present_gpu(&mut self, buffer: &RgbaBuffer) -> Result<(), GpuPresentError> {
+        self.present_gpu_frame(buffer, false)
+    }
+
+    /// Presents `buffer` through the GPU path; `reference` skips the AA pass.
+    ///
+    /// The GPU backend is created here on the first frame (it is the only place
+    /// that can claim the window for the device), so the bench configuration —
+    /// fence wait and `PresentMode::Immediate` — is applied to it right after
+    /// creation.
+    fn present_gpu_frame(
+        &mut self,
+        buffer: &RgbaBuffer,
+        reference: bool,
+    ) -> Result<(), GpuPresentError> {
         let geometry = self.geometry;
+        let aa = self.aa;
+        let adapter = self.gpu_adapter;
+        let bench = self.bench;
 
         if !matches!(self.output, WindowOutput::Gpu { .. }) {
             let window = self.take_window();
 
-            match GpuPresenter::new(&window) {
-                Ok(presenter) => self.output = WindowOutput::Gpu { presenter, window },
+            match GpuPresenter::with_adapter(&window, aa, adapter) {
+                Ok(mut presenter) => {
+                    // The driver's own name of the created adapter: the log and
+                    // the `Setup` row report what the device really runs on, not
+                    // what was requested (`display.gpu_adapter`).
+                    println!(
+                        "SDL: GPU-устройство AA создано на адаптере {} (класс {})",
+                        presenter.adapter_name(),
+                        presenter.adapter().label()
+                    );
+
+                    if bench {
+                        presenter.set_wait_for_gpu(true);
+
+                        // The bench measures throughput, not the display refresh.
+                        if let Err(error) =
+                            presenter.set_present_mode(&window, sdl3::gpu::PresentMode::Immediate)
+                        {
+                            eprintln!(
+                                "SDL: GPU-бенч: PresentMode::Immediate недоступен ({error}) — \
+                                 fps ограничен вертикальной синхронизацией"
+                            );
+                        }
+                    }
+
+                    self.output = WindowOutput::Gpu { presenter, window };
+                }
                 Err(error) => {
                     self.output = WindowOutput::Idle(window);
 
@@ -1280,9 +1395,89 @@ impl SdlWindow {
         }
 
         match &mut self.output {
-            WindowOutput::Gpu { presenter, window } => presenter.present(window, buffer, geometry),
+            WindowOutput::Gpu { presenter, window } => {
+                if reference {
+                    presenter.present_reference(window, buffer, geometry)
+                } else {
+                    presenter.present(window, buffer, geometry)
+                }
+            }
             _ => unreachable!("the GPU backend was created above"),
         }
+    }
+
+    /// Benchmark-only: runs the AA chain offscreen and waits for the GPU.
+    ///
+    /// A window present is throttled by the desktop compositor to the display
+    /// refresh rate, so `gpu_aa --bench` measures the pass cost here instead: the
+    /// frame is uploaded and smoothed through the same chain, but not presented.
+    /// Presentation only; the game never calls it.
+    pub fn present_offscreen(
+        &mut self,
+        buffer: &RgbaBuffer,
+        reference: bool,
+        repeats: u32,
+    ) -> Result<(), WindowError> {
+        if buffer.is_empty() {
+            return Ok(());
+        }
+
+        if !self.bench {
+            return Err(WindowError::new(
+                "offscreen",
+                "offscreen presentation is the performance bench only (set_bench_mode)",
+            ));
+        }
+
+        if !matches!(self.output, WindowOutput::Gpu { .. }) {
+            // Claim the window and build the device exactly like a presented
+            // frame; the frame itself stays offscreen.
+            self.present_gpu_frame(buffer, true)
+                .map_err(|error| WindowError::new("gpu_offscreen", error))?;
+        }
+
+        match &mut self.output {
+            WindowOutput::Gpu { presenter, .. } => presenter
+                .present_offscreen(buffer, reference, repeats)
+                .map_err(|error| WindowError::new("gpu_offscreen", error)),
+            _ => unreachable!("the GPU backend was created above"),
+        }
+    }
+
+    /// Puts the window into performance-bench mode (`gpu_aa --bench`).
+    ///
+    /// Presentation only, and only the bench uses it: the next GPU backend is
+    /// created with `PresentMode::Immediate` and a fence wait per frame, so the
+    /// measured frame time is the GPU pass cost. `aa = Off` frames still go
+    /// through the Canvas path; the bench uses [`Self::present_reference`] for
+    /// its GPU baseline.
+    pub fn set_bench_mode(&mut self, bench: bool) {
+        self.bench = bench;
+    }
+
+    /// Presents the frame through the **GPU reference** path: upload + blit, no
+    /// anti-aliasing pass.
+    ///
+    /// Benchmark-only. Production `aa = Off` is the historical Canvas path, so
+    /// nothing outside `gpu_aa --bench` calls this; it exists to separate the AA
+    /// pass cost from the cost of getting the frame onto the screen.
+    pub fn present_reference(&mut self, buffer: &RgbaBuffer) -> Result<(), WindowError> {
+        if buffer.is_empty() {
+            return Ok(());
+        }
+
+        if self.render_scale.is_hd() {
+            self.refresh_layout();
+        } else {
+            let _ = self.update_frame_scale(buffer.width(), buffer.height());
+        }
+
+        if !self.should_present() {
+            return Ok(());
+        }
+
+        self.present_gpu_frame(buffer, true)
+            .map_err(|error| WindowError::new("gpu_reference", error))
     }
 
     /// Uploads the frame into a streaming texture and copies it into the window
@@ -1334,6 +1529,24 @@ impl SdlWindow {
         let _ = canvas.present();
 
         Ok(())
+    }
+
+    /// Reads the anti-aliased frame of the last present back to the CPU.
+    ///
+    /// Manual gate only (`gpu_aa --dump`): the AA passes are compared pixel by
+    /// pixel, which needs the render target rather than the window. `Err` when no
+    /// GPU backend has presented a frame yet (`aa = Off`, or before the first
+    /// frame).
+    pub fn download_presented(&self) -> Result<RgbaBuffer, WindowError> {
+        match &self.output {
+            WindowOutput::Gpu { presenter, .. } => presenter
+                .download_target()
+                .map_err(|error| WindowError::new("download", error)),
+            _ => Err(WindowError::new(
+                "download",
+                "no GPU frame was presented, so there is nothing to read back",
+            )),
+        }
     }
 
     /// Fills the window with a color (e.g. before the first frame).

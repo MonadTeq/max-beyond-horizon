@@ -380,7 +380,7 @@ fn the_legacy_scale_window_path_keeps_pixel_perfect() {
     for scale in [1u32, 2] {
         // The legacy path wins over `display.scale` too: it names the window in
         // logical-frame units, so the file cannot turn it into a render-frame × N.
-        for settings in [Settings::default(), file_hd] {
+        for settings in [Settings::default(), file_hd.clone()] {
             let resolved = resolve(
                 CliPresentation {
                     window_scale: Some(scale),
@@ -986,4 +986,134 @@ fn development_checkout_keeps_the_repository_root_candidate() {
     assert_eq!(path, repo.join(SETTINGS_FILE_NAME));
 
     std::fs::remove_dir_all(root).ok();
+}
+
+#[test]
+fn the_settings_file_carries_the_gpu_adapter() {
+    // Absent or empty: auto (SDL decides).
+    for text in [
+        r#"{ "display": { "aa": "smaa" } }"#,
+        r#"{ "display": { "gpu_adapter": "" } }"#,
+        r#"{ "display": { "gpu_adapter": "   " } }"#,
+    ] {
+        let settings = Settings::parse(text).expect("parse");
+
+        assert_eq!(settings.display.gpu_adapter, None, "{text}");
+    }
+
+    // A name or a class token is kept verbatim (trimmed) and reaches the
+    // resolved presentation, which the driver applies to the GPU device.
+    for (value, expected) in [
+        ("NVIDIA GeForce RTX 3080 Ti", "NVIDIA GeForce RTX 3080 Ti"),
+        ("low-power", "low-power"),
+        ("auto", "auto"),
+    ] {
+        let text = format!(r#"{{ "display": {{ "aa": "fxaa", "gpu_adapter": "{value}" }} }}"#);
+        let settings = Settings::parse(&text).expect("parse");
+
+        assert_eq!(settings.display.gpu_adapter.as_deref(), Some(expected));
+
+        let resolved = resolve(CliPresentation::default(), &settings).expect("resolve");
+
+        assert_eq!(resolved.gpu_adapter.as_deref(), Some(expected));
+    }
+}
+
+#[test]
+fn the_gpu_adapter_survives_a_round_trip_through_the_file() {
+    let root = temp_dir("adapter-roundtrip");
+    let path = root.join(SETTINGS_FILE_NAME);
+    std::fs::write(
+        &path,
+        "// hand-written comment\n{\n  \"display\": {\n    \"aa\": \"fxaa\"\n  }\n}\n",
+    )
+    .expect("write");
+
+    save_gpu_adapter(&path, Some("Intel(R) UHD Graphics 630")).expect("save");
+
+    let text = std::fs::read_to_string(&path).expect("read");
+    // The comment and the existing key are preserved.
+    assert!(text.contains("// hand-written comment"), "{text}");
+    assert!(text.contains("\"aa\": \"fxaa\""), "{text}");
+
+    let settings = Settings::load(&path).expect("load").expect("file");
+    assert_eq!(
+        settings.display.gpu_adapter.as_deref(),
+        Some("Intel(R) UHD Graphics 630")
+    );
+
+    // Choosing `Auto` later writes the token, and a missing file is created.
+    save_gpu_adapter(&path, None).expect("save auto");
+    let settings = Settings::load(&path).expect("load").expect("file");
+    assert_eq!(settings.display.gpu_adapter.as_deref(), Some(GPU_ADAPTER_AUTO));
+
+    let fresh = root.join("fresh.jsonc");
+    save_gpu_adapter(&fresh, Some("low-power")).expect("create");
+    let settings = Settings::load(&fresh).expect("load").expect("file");
+    assert_eq!(settings.display.gpu_adapter.as_deref(), Some("low-power"));
+
+    std::fs::remove_dir_all(root).ok();
+}
+
+#[test]
+fn writing_the_gpu_adapter_preserves_the_jsonc_layout() {
+    let source = "// settings.jsonc\n{\n  // display section\n  \"display\": {\n    // aa\n    \
+                  \"aa\": \"smaa\",\n    \"gpu_adapter\": \"old name\"\n  },\n  \"window\": {\n    \
+                  \"scale\": 0\n  }\n}\n";
+
+    let updated = with_gpu_adapter(source, Some("new name"));
+
+    assert!(updated.contains("\"gpu_adapter\": \"new name\""), "{updated}");
+    assert!(updated.contains("// display section"), "{updated}");
+    assert!(updated.contains("// aa"), "{updated}");
+    assert!(!updated.contains("old name"), "{updated}");
+
+    // The result is still a valid file with the same other values.
+    let settings = Settings::parse(&updated).expect("parse");
+    assert_eq!(settings.display.gpu_adapter.as_deref(), Some("new name"));
+    assert_eq!(settings.display.aa, Some(AaMode::Smaa));
+    assert_eq!(settings.window.scale, None);
+}
+
+#[test]
+fn writing_the_gpu_adapter_handles_a_missing_display_section() {
+    // A display object without the key gets one inserted.
+    let updated = with_gpu_adapter("{\n  \"display\": { \"aa\": \"off\" }\n}", Some("low-power"));
+    assert_eq!(
+        Settings::parse(&updated)
+            .expect("parse")
+            .display
+            .gpu_adapter
+            .as_deref(),
+        Some("low-power")
+    );
+
+    // An empty display object gets the single member (no trailing comma).
+    let updated = with_gpu_adapter("{\"display\": {}}", Some("low-power"));
+    assert!(updated.contains("\"gpu_adapter\""), "{updated}");
+    assert_eq!(
+        Settings::parse(&updated)
+            .expect("parse")
+            .display
+            .gpu_adapter
+            .as_deref(),
+        Some("low-power")
+    );
+
+    // A file without a display section gets one, next to its other sections.
+    let updated = with_gpu_adapter("{\n  \"window\": { \"scale\": 2 }\n}", Some("low-power"));
+    let settings = Settings::parse(&updated).expect("parse");
+    assert_eq!(settings.display.gpu_adapter.as_deref(), Some("low-power"));
+    assert_eq!(settings.window.scale, Some(2));
+
+    // An empty file becomes a minimal document.
+    let updated = with_gpu_adapter("", None);
+    assert_eq!(
+        Settings::parse(&updated)
+            .expect("parse")
+            .display
+            .gpu_adapter
+            .as_deref(),
+        Some(GPU_ADAPTER_AUTO)
+    );
 }

@@ -22,6 +22,17 @@ fn main() {
     println!("cargo:rerun-if-changed=shaders/fxaa.frag");
     println!("cargo:rerun-if-changed=shaders/fxaa.vert.spv");
     println!("cargo:rerun-if-changed=shaders/fxaa.frag.spv");
+    // SMAA (phase 2, `gpu-aa-design.md`): the shared vertex shader, the three
+    // pass shaders, the included reference implementation and the two LUT blobs.
+    println!("cargo:rerun-if-changed=shaders/smaa.vert");
+    println!("cargo:rerun-if-changed=shaders/smaa.vert.spv");
+    println!("cargo:rerun-if-changed=shaders/smaa.hlsl");
+    for pass in ["smaa_edge", "smaa_blend", "smaa_neighbor"] {
+        println!("cargo:rerun-if-changed=shaders/{pass}.frag");
+        println!("cargo:rerun-if-changed=shaders/{pass}.frag.spv");
+    }
+    println!("cargo:rerun-if-changed=shaders/luts/area_tex.bin");
+    println!("cargo:rerun-if-changed=shaders/luts/search_tex.bin");
 
     let crate_dir = PathBuf::from(
         std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR must be set"),

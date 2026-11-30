@@ -220,3 +220,49 @@ fn uniform_block_matches_the_std140_layout() {
     assert_eq!(std::mem::size_of::<FxaaParams>(), 16);
     assert_eq!(std::mem::align_of::<FxaaParams>(), 4);
 }
+
+#[test]
+fn smaa_params_carry_the_render_target_metrics() {
+    for scale in [RenderScale::Hd2, RenderScale::Hd4] {
+        let (width, height) = scale.render_size();
+        let params = SmaaParams::for_size(width, height);
+
+        assert_eq!(params.metrics, [1.0 / width as f32, 1.0 / height as f32, width as f32, height as f32]);
+        assert!((params.metrics[0] * params.metrics[2] - 1.0).abs() < 1e-6);
+        assert!((params.metrics[1] * params.metrics[3] - 1.0).abs() < 1e-6);
+    }
+
+    // A degenerate size is clamped: a zero width would make the texel step
+    // infinite and turn every tap into `NaN`.
+    let degenerate = SmaaParams::for_size(0, 0);
+    assert_eq!(degenerate.metrics, [1.0, 1.0, 1.0, 1.0]);
+}
+
+#[test]
+fn smaa_uniform_block_is_one_std140_vec4() {
+    assert_eq!(std::mem::size_of::<SmaaParams>(), 16);
+    assert_eq!(std::mem::align_of::<SmaaParams>(), 4);
+}
+
+#[test]
+fn smaa_chain_has_three_passes() {
+    // The documentation and the bench name the same pass count: edge detection,
+    // blending weights, neighborhood blending (`gpu-aa-design.md`, phase 2).
+    assert_eq!(SMAA_PASSES, 3);
+}
+
+#[test]
+fn smaa_lut_layout_matches_the_reference_textures() {
+    // `AreaTex` is 160×560 RG8, `SearchTex` is 64×16 R8 (SMAA 1x reference
+    // data, `shaders/luts/`): the sizes are compile-time contracts of the
+    // embedded blobs (`gpu_present` asserts the byte lengths).
+    assert_eq!((SMAA_AREA_TEX_WIDTH, SMAA_AREA_TEX_HEIGHT), (160, 560));
+    assert_eq!((SMAA_SEARCH_TEX_WIDTH, SMAA_SEARCH_TEX_HEIGHT), (64, 16));
+    assert_eq!(SMAA_AREA_TEX_BYTES, 179_200);
+    assert_eq!(SMAA_SEARCH_TEX_BYTES, 1_024);
+    // The shader's packed search size (`SMAA_SEARCHTEX_SIZE = (66, 33)`) is
+    // derived from these texels; a different texture would silently shift the
+    // search lengths.
+    assert_eq!(SMAA_SEARCH_TEX_WIDTH + 2, 66);
+    assert_eq!(SMAA_SEARCH_TEX_HEIGHT * 2 + 1, 33);
+}

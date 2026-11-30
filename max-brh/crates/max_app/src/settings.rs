@@ -24,6 +24,11 @@
 //!   multiplier, the frame stays `640·S`; `"off"` is the default, and any other
 //!   value (including the retired SSAA numbers `2`/`4`) is an error. At `S = 1`
 //!   the mode is forced to `Off` — the pixel-perfect frame stays byte-for-byte.
+//!   `gpu_adapter` (`"auto"`, an adapter name or a `high-performance`/`low-power`
+//!   token, `max_render::gpu_adapter`) picks the Vulkan adapter the AA device is
+//!   created on; `"auto"` (or an absent key) keeps SDL's default, and the value
+//!   chosen in the `Setup` dialog is written back to the file by
+//!   [`save_gpu_adapter`] so it survives a restart.
 //! * `window` — the window presentation: `scale` (`0` — fit the desktop,
 //!   otherwise `1..=8`) and `fullscreen` (`true`/`false`). A window multiplier
 //!   cannot be combined with `display.resolution`: the target already fixes the
@@ -72,6 +77,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use max_render::frame_scale::MAX_SCALE;
+use max_render::gpu_adapter::AUTO_ADAPTER;
 use max_render::render_scale::{AaMode, PresentationMode, PresentationModeError, RenderScale};
 use max_render::window_resolution::TargetResolution;
 
@@ -184,6 +190,9 @@ impl VideoChoice {
             render_scale: self.render_scale(),
             resolution: Some(self.resolution),
             aa: self.aa,
+            // A video choice changes the target and the AA mode, never the
+            // adapter: the driver keeps the running adapter.
+            gpu_adapter: None,
             window_scale: None,
             fullscreen: false,
             auto_scale: false,
@@ -262,7 +271,7 @@ pub fn resolve_path(
 /// `scale` selects a render frame directly, `resolution` names a standard
 /// **window target** whose `S` follows from its size; both must agree on `S`
 /// when named together ([`Settings::render_scale`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DisplaySettings {
     /// `display.scale` — the render multiplier (`1`/`2`/`4`).
     pub scale: Option<RenderScale>,
@@ -271,6 +280,12 @@ pub struct DisplaySettings {
     pub resolution: Option<TargetResolution>,
     /// `display.aa` — the GPU anti-aliasing mode (`off`/`fxaa`/`smaa`).
     pub aa: Option<AaMode>,
+    /// `display.gpu_adapter` — the Vulkan adapter of the AA device: an adapter
+    /// name as SDL reports it ("NVIDIA GeForce RTX 3080 Ti"), a class token
+    /// (`high-performance`/`low-power`), or the [`AUTO_ADAPTER`] token / an
+    /// absent key for SDL's default. The `Setup` dialog writes the choice back
+    /// to the file ([`save_gpu_adapter`]).
+    pub gpu_adapter: Option<String>,
 }
 
 /// The `window` section: window scale and fullscreen.
@@ -283,7 +298,7 @@ pub struct WindowSettings {
 }
 
 /// Parsed `settings.jsonc`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Settings {
     /// Display/presentation section.
     pub display: DisplaySettings,
@@ -356,6 +371,344 @@ impl Settings {
     }
 }
 
+/// The `display.gpu_adapter` value that means "let SDL choose the adapter".
+pub const GPU_ADAPTER_AUTO: &str = AUTO_ADAPTER;
+
+/// `text` with `display.gpu_adapter` set to `value` (`None` → `"auto"`).
+///
+/// The rest of the file — every comment, the key order and the whitespace — is
+/// preserved byte for byte: only the value token (or one inserted member line)
+/// changes, so the hand-maintained documentation in `settings.jsonc` survives.
+/// The value is stored as an adapter name or a class token
+/// (`max_render::gpu_adapter`), exactly as the `Setup` dialog reported it.
+///
+/// * an existing key gets a new value;
+/// * a `display` section without the key gets one inserted after its `{`;
+/// * a file without a `display` section gets one;
+/// * an empty file (or one without a JSON object) becomes a minimal document.
+pub fn with_gpu_adapter(text: &str, value: Option<&str>) -> String {
+    let value = escape_json_string(value.unwrap_or(GPU_ADAPTER_AUTO));
+    let quoted = format!("\"{value}\"");
+
+    let Some((body_start, body_end)) = display_body(text) else {
+        return insert_display_section(text, &quoted);
+    };
+
+    let body = &text[body_start..body_end];
+
+    match gpu_adapter_value_range(body) {
+        Some((value_start, value_end)) => {
+            let mut updated = String::with_capacity(text.len() + quoted.len());
+            updated.push_str(&text[..body_start + value_start]);
+            updated.push_str(&quoted);
+            updated.push_str(&text[body_start + value_end..]);
+
+            updated
+        }
+        None if body.trim().is_empty() => {
+            // `"display": {}` — the member is the whole body, no comma.
+            let mut updated = String::with_capacity(text.len() + quoted.len() + 24);
+            updated.push_str(&text[..body_start]);
+            updated.push_str(&format!("\"gpu_adapter\": {quoted}"));
+            updated.push_str(&text[body_start..]);
+
+            updated
+        }
+        None => {
+            let mut updated = String::with_capacity(text.len() + quoted.len() + 32);
+            updated.push_str(&text[..body_start]);
+            updated.push_str(&format!("\n    \"gpu_adapter\": {quoted},"));
+            updated.push_str(&text[body_start..]);
+
+            updated
+        }
+    }
+}
+
+/// Writes `display.gpu_adapter` into `path` (the `Setup` dialog's adapter choice).
+///
+/// A missing file is created with a minimal document; every other I/O or parse
+/// problem is returned to the caller (the dialog logs it, the run continues with
+/// the in-memory choice).
+pub fn save_gpu_adapter(
+    path: impl AsRef<Path>,
+    value: Option<&str>,
+) -> Result<(), SettingsError> {
+    let path = path.as_ref();
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(source) if source.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(source) => {
+            return Err(SettingsError::Io {
+                path: path.to_path_buf(),
+                source,
+            })
+        }
+    };
+    let updated = with_gpu_adapter(&text, value);
+
+    fs::write(path, updated).map_err(|source| SettingsError::Write {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+/// Minimal document for a file without a JSON object.
+fn insert_display_section(text: &str, quoted: &str) -> String {
+    let Some(root) = text.as_bytes().iter().position(|byte| *byte == b'{') else {
+        return format!(
+            "// settings.jsonc - written by the client: the GPU adapter of the anti-aliasing device.\n\
+             {{\n  \"display\": {{\n    \"gpu_adapter\": {quoted}\n  }}\n}}\n"
+        );
+    };
+
+    let mut updated = String::with_capacity(text.len() + quoted.len() + 40);
+    updated.push_str(&text[..=root]);
+    updated.push_str(&format!("\n  \"display\": {{ \"gpu_adapter\": {quoted} }},"));
+    updated.push_str(&text[root + 1..]);
+
+    updated
+}
+
+/// Byte range of the **body** of the top-level `display` object.
+///
+/// Returns `(start, end)` where `start` is just past its `{` and `end` is the
+/// index of its matching `}`. Comments and string literals are respected, so a
+/// `}` inside a comment or a value cannot end the object early.
+fn display_body(text: &str) -> Option<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let root = skip_trivia(bytes, 0);
+
+    if bytes.get(root) != Some(&b'{') {
+        return None;
+    }
+
+    let mut index = root + 1;
+
+    loop {
+        index = skip_trivia(bytes, index);
+
+        // The comma between two members.
+        if bytes.get(index) == Some(&b',') {
+            index += 1;
+
+            continue;
+        }
+
+        match bytes.get(index)? {
+            b'}' => return None,
+            b'"' => {}
+            _ => return None,
+        }
+
+        let key_end = string_end(bytes, index)?;
+        let key = &text[index + 1..key_end - 1];
+        let colon = skip_trivia(bytes, key_end);
+
+        if bytes.get(colon) != Some(&b':') {
+            return None;
+        }
+
+        let value = skip_trivia(bytes, colon + 1);
+
+        if key == "display" && bytes.get(value) == Some(&b'{') {
+            let end = matching_brace(bytes, value)?;
+
+            return Some((value + 1, end));
+        }
+
+        index = skip_value(bytes, value)?;
+    }
+}
+
+/// Byte range of the value of `gpu_adapter` inside a `display` body.
+fn gpu_adapter_value_range(body: &str) -> Option<(usize, usize)> {
+    let bytes = body.as_bytes();
+    let mut index = 0;
+
+    loop {
+        index = skip_trivia(bytes, index);
+
+        // The comma between two members.
+        if bytes.get(index) == Some(&b',') {
+            index += 1;
+
+            continue;
+        }
+
+        match bytes.get(index)? {
+            b'}' | b']' => return None,
+            b'"' => {}
+            _ => return None,
+        }
+
+        let key_end = string_end(bytes, index)?;
+        let key = &body[index + 1..key_end - 1];
+        let colon = skip_trivia(bytes, key_end);
+
+        if bytes.get(colon) != Some(&b':') {
+            return None;
+        }
+
+        let value = skip_trivia(bytes, colon + 1);
+        let end = skip_value(bytes, value)?;
+
+        if key == "gpu_adapter" {
+            return Some((value, end));
+        }
+
+        index = end;
+    }
+}
+
+/// Index just past a string literal that starts at `index` (a `"`).
+fn string_end(bytes: &[u8], index: usize) -> Option<usize> {
+    let mut index = index + 1;
+
+    while index < bytes.len() {
+        match bytes[index] {
+            b'\\' => index += 2,
+            b'"' => return Some(index + 1),
+            _ => index += 1,
+        }
+    }
+
+    None
+}
+
+/// Index of the `}` that closes the `{` at `open`.
+fn matching_brace(bytes: &[u8], open: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut index = open;
+
+    while index < bytes.len() {
+        match bytes[index] {
+            b'"' => {
+                index = string_end(bytes, index)?;
+
+                continue;
+            }
+            b'/' => {
+                index = skip_trivia(bytes, index);
+
+                continue;
+            }
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+
+                if depth == 0 {
+                    return Some(index);
+                }
+            }
+            _ => {}
+        }
+
+        index += 1;
+    }
+
+    None
+}
+
+/// Index just past a JSON value starting at `index` (object, array or scalar).
+fn skip_value(bytes: &[u8], index: usize) -> Option<usize> {
+    match *bytes.get(index)? {
+        b'"' => string_end(bytes, index),
+        b'{' => matching_brace(bytes, index).map(|end| end + 1),
+        b'[' => {
+            let mut depth = 0usize;
+            let mut index = index;
+
+            while index < bytes.len() {
+                match bytes[index] {
+                    b'"' => {
+                        index = string_end(bytes, index)?;
+
+                        continue;
+                    }
+                    b'/' => {
+                        index = skip_trivia(bytes, index);
+
+                        continue;
+                    }
+                    b'[' => depth += 1,
+                    b']' => {
+                        depth -= 1;
+
+                        if depth == 0 {
+                            return Some(index + 1);
+                        }
+                    }
+                    _ => {}
+                }
+
+                index += 1;
+            }
+
+            None
+        }
+        _ => {
+            // A scalar (number, `true`, `false`, `null`): up to a delimiter.
+            let mut index = index;
+
+            while index < bytes.len() && !matches!(bytes[index], b',' | b'}' | b']') {
+                index += 1;
+            }
+
+            Some(index)
+        }
+    }
+}
+
+/// Index of the first non-trivia byte from `index` (comments and blanks skipped).
+fn skip_trivia(bytes: &[u8], index: usize) -> usize {
+    let mut index = index;
+
+    loop {
+        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+            index += 1;
+        }
+
+        match (bytes.get(index), bytes.get(index + 1)) {
+            (Some(b'/'), Some(b'/')) => {
+                while index < bytes.len() && bytes[index] != b'\n' {
+                    index += 1;
+                }
+            }
+            (Some(b'/'), Some(b'*')) => {
+                index += 2;
+
+                while index < bytes.len()
+                    && !(bytes[index] == b'*' && bytes.get(index + 1) == Some(&b'/'))
+                {
+                    index += 1;
+                }
+
+                index = (index + 2).min(bytes.len());
+            }
+            _ => return index,
+        }
+    }
+}
+
+/// Escapes a value for a JSON string literal (`"` and `\`).
+fn escape_json_string(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+
+    for character in value.chars() {
+        match character {
+            '"' => escaped.push_str("\\\""),
+            '\\' => escaped.push_str("\\\\"),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            other => escaped.push(other),
+        }
+    }
+
+    escaped
+}
+
 /// The CLI presentation parameters that override `settings.jsonc`.
 ///
 /// A direct mirror of `--hd`/`--hd-scale`/`--scale`/`--fullscreen` (the binary
@@ -381,7 +734,7 @@ pub struct CliPresentation {
 }
 
 /// The effective presentation settings after applying the CLI over the file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PresentationSettings {
     /// Presentation mode (`PixelPerfect`/`Hd`).
     pub mode: PresentationMode,
@@ -392,6 +745,8 @@ pub struct PresentationSettings {
     pub resolution: Option<TargetResolution>,
     /// The GPU anti-aliasing mode of the output layer (`Off` at `S = 1`).
     pub aa: AaMode,
+    /// `display.gpu_adapter`: the requested Vulkan adapter (`None` — auto).
+    pub gpu_adapter: Option<String>,
     /// Window scale; `None` — fit the desktop or the exact `resolution` target.
     pub window_scale: Option<u32>,
     /// Borderless desktop fullscreen at launch.
@@ -407,7 +762,7 @@ pub struct PresentationSettings {
 
 impl PresentationSettings {
     /// The presentation mode is HD (`S > 1`).
-    pub const fn is_hd(self) -> bool {
+    pub fn is_hd(&self) -> bool {
         self.mode.is_hd()
     }
 }
@@ -536,6 +891,7 @@ pub fn resolve(
         render_scale,
         resolution,
         aa,
+        gpu_adapter: settings.display.gpu_adapter.clone(),
         window_scale,
         fullscreen,
         auto_scale,
@@ -570,6 +926,8 @@ struct DisplayFile {
     resolution: Option<String>,
     #[serde(default)]
     aa: Option<AaFileValue>,
+    #[serde(default)]
+    gpu_adapter: Option<String>,
 }
 
 /// `display.aa` as written in the file: a mode name, or a number from the
@@ -649,11 +1007,21 @@ impl SettingsFile {
             None => None,
         };
 
+        // `display.gpu_adapter`: an empty string means the same as an absent key
+        // (auto); any other value is kept verbatim and matched against the
+        // probed adapters at launch (`max_render::gpu_adapter`).
+        let gpu_adapter = self
+            .display
+            .gpu_adapter
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+
         Ok(Settings {
             display: DisplaySettings {
                 scale,
                 resolution,
                 aa,
+                gpu_adapter,
             },
             window: WindowSettings {
                 scale: window_scale,
@@ -687,6 +1055,15 @@ pub enum SettingsError {
     #[error("cannot read settings file {path}: {source}")]
     Io {
         /// The path that was read.
+        path: PathBuf,
+        /// The underlying I/O error.
+        #[source]
+        source: io::Error,
+    },
+    /// The file exists but cannot be written (the `Setup` adapter choice).
+    #[error("cannot write settings file {path}: {source}")]
+    Write {
+        /// The path that was written.
         path: PathBuf,
         /// The underlying I/O error.
         #[source]

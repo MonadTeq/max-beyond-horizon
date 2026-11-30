@@ -219,6 +219,10 @@ pub enum Transition {
     /// output-layer anti-aliasing). Presentation only — the simulation, the
     /// session and the screen machine are untouched.
     SetVideo(crate::settings::VideoChoice),
+    /// The `Setup` dialog chose a GPU adapter (the Vulkan adapter name, or
+    /// `None` for `Auto`): the driver recreates the AA device on it and writes
+    /// `display.gpu_adapter` to `settings.jsonc`. Presentation only.
+    SetGpuAdapter(Option<String>),
     /// Close the application.
     Quit,
 }
@@ -619,6 +623,11 @@ pub struct UiContext {
     /// The running presentation (`RenderScale` + `AaMode`) the `Setup` dialog's
     /// video rows show; the driver keeps it in sync with the SDL window.
     pub video: crate::settings::VideoChoice,
+    /// Vulkan adapters the presentation device can be created on, by name
+    /// (`display.gpu_adapter`); the driver fills it from the SDL probe.
+    pub gpu_adapters: Vec<String>,
+    /// The adapter the AA device really runs on (`None` — `Auto`).
+    pub gpu_adapter: Option<String>,
     /// Mission registry for the `GameSetupMenu` (`GameSetupMenu_Menu` reads
     /// `MissionManager::GetMissions`); built once from `PATCHES.RES` + the game
     /// data directory. `None` — the menu shows the visible fallback.
@@ -649,6 +658,8 @@ impl UiContext {
             intro_subtitles: None,
             preferences: Preferences::default(),
             video: crate::settings::VideoChoice::default(),
+            gpu_adapters: Vec::new(),
+            gpu_adapter: None,
             missions: None,
             campaign_clamp: None,
         }
@@ -1941,13 +1952,15 @@ impl Screen {
                 // `menu_setup_window()` (`menu.cpp:2331`) → `OptionsMenu(SETUPPIC)`:
                 // only the `setup` section (sound/video/autosave/network/name), over
                 // the main menu, as a separate `PREFSPIC` window. The video rows get
-                // the presentation the window currently runs.
+                // the presentation the window currently runs and the adapters the
+                // GPU probe reported.
                 let dialog = PreferencesDialog::new(
                     PreferencesVariant::Setup,
                     ctx.preferences.clone(),
                     preferences::PreferencesInfo::default(),
                 )
-                .with_video(ctx.video);
+                .with_video(ctx.video)
+                .with_adapters(ctx.gpu_adapters.clone(), ctx.gpu_adapter.clone());
                 *self = Self::Preferences(Box::new(dialog));
                 ctx.status = "Setup: Done saves, Cancel reverts".to_string();
                 Transition::None
@@ -2058,6 +2071,17 @@ impl Screen {
                 );
                 ctx.video = video;
                 Transition::SetVideo(video)
+            }
+            preferences::PreferencesAction::GpuAdapter(adapter) => {
+                // The `GPU adapter` row: the driver recreates the AA device on
+                // the chosen Vulkan adapter (or back to `Auto`) and persists the
+                // choice in `settings.jsonc`. Presentation only.
+                ctx.status = match &adapter {
+                    Some(name) => format!("GPU adapter: {name}"),
+                    None => "GPU adapter: Auto".to_string(),
+                };
+                ctx.gpu_adapter = adapter.clone();
+                Transition::SetGpuAdapter(adapter)
             }
         }
     }

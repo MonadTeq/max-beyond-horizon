@@ -16,7 +16,8 @@ use sys::gpu::{
     SDL_BeginGPUComputePass, SDL_BeginGPUCopyPass, SDL_BeginGPURenderPass, SDL_CreateGPUDevice,
     SDL_CreateGPUDeviceWithProperties, SDL_CreateGPUSampler, SDL_CreateGPUTexture,
     SDL_DestroyGPUDevice, SDL_GPUColorTargetInfo, SDL_GPUDepthStencilTargetInfo, SDL_GPUDevice,
-    SDL_GPUViewport, SDL_GetGPUSwapchainTextureFormat, SDL_SetGPUViewport,
+    SDL_GPUViewport, SDL_GetGPUDeviceProperties, SDL_GetGPUSwapchainTextureFormat,
+    SDL_SetGPUViewport,
 };
 
 use super::{
@@ -303,6 +304,36 @@ impl Device {
     #[doc(alias = "SDL_GetGPUShaderFormats")]
     pub fn get_shader_formats(&self) -> ShaderFormat {
         unsafe { std::mem::transmute(sys::gpu::SDL_GetGPUShaderFormats(self.raw())) }
+    }
+
+    // FORK: `SDL_GetGPUDeviceProperties`, missing from upstream `sdl3` 0.22.1.
+    // The M.A.X. client needs the adapter name (`SDL_PROP_GPU_DEVICE_NAME_STRING`)
+    // to show and persist the selected GPU adapter (`display.gpu_adapter`); SDL
+    // exposes the device properties but the crate had no accessor for them.
+    /// The properties of the device (`SDL_GetGPUDeviceProperties`).
+    ///
+    /// The returned [`Properties`] is owned by SDL and is **not** destroyed on
+    /// drop (`const_from_ll`), exactly like the properties of other SDL objects.
+    #[doc(alias = "SDL_GetGPUDeviceProperties")]
+    pub fn properties(&self) -> Properties {
+        unsafe { Properties::const_from_ll(SDL_GetGPUDeviceProperties(self.raw())) }
+    }
+
+    // FORK: convenience accessor built on [`Device::properties`] (see above).
+    /// The name of the underlying adapter (`SDL_PROP_GPU_DEVICE_NAME_STRING`).
+    ///
+    /// On the Vulkan backend this is the physical device name
+    /// ("NVIDIA GeForce RTX 3080 Ti", "Intel(R) UHD Graphics 630", …); `None`
+    /// when SDL reports no name.
+    pub fn name(&self) -> Option<String> {
+        let properties = self.properties();
+        let name = properties.get_string("SDL.gpu.device.name", "").ok()?;
+
+        if name.is_empty() {
+            None
+        } else {
+            Some(name)
+        }
     }
 
     #[doc(alias = "SDL_SetGPUSwapchainParameters")]

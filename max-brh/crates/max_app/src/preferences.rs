@@ -296,7 +296,7 @@ pub const VIDEO_OPTION_GAP: i32 = 8;
 /// Inner padding of an option cell around its caption.
 pub const VIDEO_CELL_PADDING: i32 = 3;
 /// Top of the hint lines under the rows.
-pub const VIDEO_HINT_TOP: i32 = VIDEO_TOP + 2 * VIDEO_ROW_STEP + 4;
+pub const VIDEO_HINT_TOP: i32 = VIDEO_TOP + VideoRow::ALL.len() as i32 * VIDEO_ROW_STEP + 4;
 /// Height of one hint line.
 pub const VIDEO_HINT_HEIGHT: i32 = 12;
 
@@ -318,17 +318,24 @@ pub enum VideoRow {
     Resolution,
     /// `Antialiasing`: `Off` / `FXAA` / `SMAA`.
     AntiAliasing,
+    /// `GPU adapter`: one **cyclic** cell over `Auto` and the Vulkan adapters
+    /// SDL reported (click/Space/Left/Right advances it). The adapter is not a
+    /// [`VideoChoice`] field — the names are runtime data of the device probe —
+    /// so the dialog keeps the selection itself and the driver applies it
+    /// ([`PreferencesAction::GpuAdapter`]).
+    GpuAdapter,
 }
 
 impl VideoRow {
-    /// Both rows, top to bottom.
-    pub const ALL: [Self; 2] = [Self::Resolution, Self::AntiAliasing];
+    /// The three rows, top to bottom.
+    pub const ALL: [Self; 3] = [Self::Resolution, Self::AntiAliasing, Self::GpuAdapter];
 
     /// Row position in [`Self::ALL`] (the `y` step of the block).
     pub const fn index(self) -> usize {
         match self {
             Self::Resolution => 0,
             Self::AntiAliasing => 1,
+            Self::GpuAdapter => 2,
         }
     }
 
@@ -337,14 +344,20 @@ impl VideoRow {
         match self {
             Self::Resolution => "Resolution:",
             Self::AntiAliasing => "Antialiasing:",
+            Self::GpuAdapter => "GPU adapter:",
         }
     }
 
     /// Number of options in the row (the cyclic positions / the AA cells).
+    ///
+    /// The `GPU adapter` row is a single cyclic cell like `Resolution`, so it
+    /// reports `1`; [`PreferencesDialog::adapter_caption`] and
+    /// [`PreferencesDialog::cycle_adapter`] own its option list (the probe data).
     pub const fn option_count(self) -> usize {
         match self {
             Self::Resolution => TargetResolution::COUNT,
             Self::AntiAliasing => VIDEO_AA_MODES.len(),
+            Self::GpuAdapter => 1,
         }
     }
 
@@ -355,6 +368,7 @@ impl VideoRow {
         match self {
             Self::Resolution => VIDEO_RESOLUTIONS[index].label().to_string(),
             Self::AntiAliasing => VIDEO_AA_MODES[index].menu_label().to_string(),
+            Self::GpuAdapter => VIDEO_ADAPTER_AUTO.to_string(),
         }
     }
 
@@ -362,11 +376,13 @@ impl VideoRow {
     ///
     /// The `Resolution` caption is the target itself, so a legacy `2560x1920`
     /// launch is still displayed truthfully even though it is not one of the
-    /// nine positions.
+    /// nine positions. The adapter caption needs the probe data and lives on the
+    /// dialog ([`PreferencesDialog::adapter_caption`]).
     pub fn current_caption(self, current: VideoChoice) -> String {
         match self {
             Self::Resolution => current.resolution.label().to_string(),
             Self::AntiAliasing => current.aa.menu_label().to_string(),
+            Self::GpuAdapter => VIDEO_ADAPTER_AUTO.to_string(),
         }
     }
 
@@ -378,18 +394,20 @@ impl VideoRow {
                 .iter()
                 .position(|target| *target == current.resolution),
             Self::AntiAliasing => VIDEO_AA_MODES.iter().position(|aa| *aa == current.aa),
+            Self::GpuAdapter => Some(0),
         }
     }
 
     /// The choice option `index` selects, or `None` when the row cannot change
     /// the running presentation: anti-aliasing needs HD geometry, so its options
-    /// are inert at `S = 1`.
+    /// are inert at `S = 1`; the GPU adapter is not part of [`VideoChoice`].
     pub fn apply(self, current: VideoChoice, index: usize) -> Option<VideoChoice> {
         let index = index.min(self.option_count() - 1);
 
         match self {
             Self::Resolution => Some(current.with_target(VIDEO_RESOLUTIONS[index])),
             Self::AntiAliasing => current.with_aa(VIDEO_AA_MODES[index]),
+            Self::GpuAdapter => None,
         }
     }
 
@@ -420,9 +438,15 @@ impl VideoRow {
         match self {
             Self::Resolution => true,
             Self::AntiAliasing => current.is_hd(),
+            // The adapter exists whenever a GPU device does; `Auto` is always a
+            // valid choice, so the row stays usable even with no probe.
+            Self::GpuAdapter => true,
         }
     }
 }
+
+/// Caption of the `Auto` position of the GPU adapter row.
+pub const VIDEO_ADAPTER_AUTO: &str = "Auto";
 
 /// Local rectangle of the cyclic `Resolution` cell (the caption is drawn inside).
 ///
@@ -441,6 +465,26 @@ pub fn video_resolution_rect() -> PixelRect {
         + VIDEO_CELL_PADDING * 2;
 
     PixelRect::new(VIDEO_OPTIONS_X, VIDEO_TOP, width, VIDEO_ROW_HEIGHT)
+}
+
+/// Local rectangle of the cyclic `GPU adapter` cell.
+///
+/// One cell like `Resolution`: wide enough for the widest caption (`Auto` or an
+/// adapter name), so cycling the probe list never moves the row's outline. The
+/// width comes from the **probe data**, which the dialog owns; the free function
+/// takes the names so the layout is testable without a device.
+pub fn video_adapter_rect(adapters: &[String]) -> PixelRect {
+    let font = LABEL_FONT.font();
+    let width = std::iter::once(VIDEO_ADAPTER_AUTO)
+        .map(str::to_string)
+        .chain(adapters.iter().cloned())
+        .map(|label| font.text_width(&label))
+        .max()
+        .unwrap_or(0)
+        + VIDEO_CELL_PADDING * 2;
+    let y = VIDEO_TOP + VideoRow::GpuAdapter.index() as i32 * VIDEO_ROW_STEP;
+
+    PixelRect::new(VIDEO_OPTIONS_X, y, width, VIDEO_ROW_HEIGHT)
 }
 
 /// Local rectangle of anti-aliasing option `index` (three cells side by side).
@@ -465,12 +509,15 @@ pub fn video_aa_option_rect(index: usize) -> PixelRect {
 
 /// Local rectangle of a video option cell.
 ///
-/// The `Resolution` row is a single cyclic cell, so `index` is ignored there;
-/// the `Antialiasing` row keeps one cell per mode.
+/// The `Resolution` and `GPU adapter` rows are single cyclic cells, so `index`
+/// is ignored there; the `Antialiasing` row keeps one cell per mode. The adapter
+/// cell is laid out for the `Auto` caption only — the dialog's own copy (with
+/// the probe names) is [`video_adapter_rect`].
 pub fn video_option_rect(row: VideoRow, index: usize) -> PixelRect {
     match row {
         VideoRow::Resolution => video_resolution_rect(),
         VideoRow::AntiAliasing => video_aa_option_rect(index),
+        VideoRow::GpuAdapter => video_adapter_rect(&[]),
     }
 }
 
@@ -1541,7 +1588,7 @@ pub struct Row {
 }
 
 /// Dialog action.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PreferencesAction {
     /// Nothing changed.
     None,
@@ -1554,9 +1601,13 @@ pub enum PreferencesAction {
     /// `?`: help window.
     Help,
     /// A video row was chosen: apply it to the running presentation at once
-    /// (the same `RenderScale`/`AaMode` the driver already knows; nothing is
-    /// written to `settings.jsonc` and `Cancel` does not revert it).
+    /// (the same `RenderScale`/`AaMode` the driver already knows; the choice is
+    /// written to `settings.jsonc`, `Cancel` does not revert it).
     Video(VideoChoice),
+    /// The `GPU adapter` row was chosen: the adapter name of the AA device, or
+    /// `None` for `Auto` (SDL's default). The driver recreates the GPU device on
+    /// that adapter and writes `display.gpu_adapter` to `settings.jsonc`.
+    GpuAdapter(Option<String>),
 }
 
 /// The debug section is compiled into debug builds only — C++ `#if !defined(NDEBUG)`.
@@ -1592,6 +1643,13 @@ pub struct PreferencesDialog {
     /// Seeded by the driver ([`Self::with_video`]) and updated on every choice;
     /// `Cancel` does not revert it (presentation only).
     pub video: VideoChoice,
+    /// Vulkan adapters SDL reported (`presentation.probe_gpu_adapters`), in
+    /// dialog order. Empty — no probe (Vulkan unavailable, or the device path is
+    /// not built): the row shows `Auto` only.
+    adapters: Vec<String>,
+    /// The adapter of the AA device the row shows: a reported name, or `None`
+    /// for `Auto`. Presentation only, like [`Self::video`].
+    adapter: Option<String>,
     rows: Vec<Row>,
     /// Index of the focused row (keyboard).
     pub focus: Option<usize>,
@@ -1616,6 +1674,8 @@ impl PreferencesDialog {
             initial: prefs,
             info,
             video: VideoChoice::default(),
+            adapters: Vec::new(),
+            adapter: None,
             rows,
             focus: None,
             editing: None,
@@ -1638,6 +1698,101 @@ impl PreferencesDialog {
         self.video = video;
     }
 
+    /// Seeds the GPU adapter row with the probe data of the driver.
+    ///
+    /// `adapters` — the names SDL reported, in dialog order; `adapter` — the
+    /// name the running device really uses, or `None` for `Auto`. The list is
+    /// empty when the probe failed (no Vulkan device): the row then shows `Auto`
+    /// only, so the dialog never offers an adapter that cannot be created.
+    pub fn with_adapters(mut self, adapters: Vec<String>, adapter: Option<String>) -> Self {
+        self.adapters = adapters;
+        self.adapter = adapter;
+
+        self
+    }
+
+    /// Updates the adapter row (the driver re-seeds it after a device rebuild).
+    pub fn set_adapters(&mut self, adapters: Vec<String>, adapter: Option<String>) {
+        self.adapters = adapters;
+        self.adapter = adapter;
+    }
+
+    /// GPU adapters the dialog offers (`Auto` is always the first position).
+    pub fn adapters(&self) -> &[String] {
+        &self.adapters
+    }
+
+    /// The adapter the row shows; `None` — `Auto`.
+    pub fn adapter(&self) -> Option<&str> {
+        self.adapter.as_deref()
+    }
+
+    /// Caption of the cyclic `GPU adapter` cell.
+    pub fn adapter_caption(&self) -> String {
+        self.adapter
+            .clone()
+            .unwrap_or_else(|| VIDEO_ADAPTER_AUTO.to_string())
+    }
+
+    /// Screen rectangle of the `GPU adapter` cell (for tests/QA clicks).
+    pub fn adapter_option_screen_rect(&self) -> Option<PixelRect> {
+        if !self.has_video_rows() {
+            return None;
+        }
+        let rect = video_adapter_rect(&self.adapters);
+
+        Some(PixelRect::new(
+            WINDOW_ULX + rect.ulx,
+            WINDOW_ULY + rect.uly,
+            rect.width,
+            rect.height,
+        ))
+    }
+
+    /// The cyclic positions of the adapter row: `Auto` first, then the names.
+    fn adapter_options(&self) -> Vec<Option<String>> {
+        std::iter::once(None)
+            .chain(self.adapters.iter().cloned().map(Some))
+            .collect()
+    }
+
+    /// Cyclic step of the adapter row (`delta > 0` advances to the next option).
+    ///
+    /// Returns the new selection (`None` — `Auto`); `None` when the row is not
+    /// part of the dialog or the selection did not change.
+    fn cycle_adapter(&mut self, delta: i32) -> Option<Option<String>> {
+        if !self.has_video_rows() {
+            return None;
+        }
+
+        let options = self.adapter_options();
+        let index = options
+            .iter()
+            .position(|option| *option == self.adapter)
+            .unwrap_or(0);
+        let count = options.len() as i32;
+        let next = (index as i32 + delta).rem_euclid(count) as usize;
+        let choice = options[next].clone();
+
+        if choice == self.adapter {
+            return None;
+        }
+
+        self.adapter = choice.clone();
+
+        Some(choice)
+    }
+
+    /// The adapter under a local dialog point, if the row is hit.
+    fn adapter_choice_at(&mut self, lx: i32, ly: i32) -> Option<Option<String>> {
+        if !self.has_video_rows() || !video_adapter_rect(&self.adapters).contains(lx, ly) {
+            return None;
+        }
+
+        // A click advances the cyclic cell, like `Resolution`.
+        self.cycle_adapter(1)
+    }
+
     /// The video rows of the dialog.
     pub const fn video(&self) -> VideoChoice {
         self.video
@@ -1654,7 +1809,10 @@ impl PreferencesDialog {
         if !self.has_video_rows() {
             return None;
         }
-        let rect = video_option_rect(row, index);
+        let rect = match row {
+            VideoRow::GpuAdapter => video_adapter_rect(&self.adapters),
+            _ => video_option_rect(row, index),
+        };
 
         Some(PixelRect::new(
             WINDOW_ULX + rect.ulx,
@@ -1920,6 +2078,10 @@ impl PreferencesDialog {
         // rebuilds the window for a resolution or switches the anti-aliasing mode
         // of the output layer). The rows are not part of the `Cancel` snapshot —
         // they are presentation, not `preferences.ini` values.
+        if let Some(adapter) = self.adapter_choice_at(lx, ly) {
+            return PreferencesAction::GpuAdapter(adapter);
+        }
+
         if let Some(choice) = self.video_choice_at(lx, ly) {
             if choice == self.video {
                 return if changed {
@@ -2035,8 +2197,16 @@ impl PreferencesDialog {
             }
             Key::Char(' ') => {
                 // Video rows are focused like any other row: Space advances the
-                // cyclic Resolution cell / turns on the next anti-aliasing mode.
+                // cyclic Resolution/GPU adapter cells / turns on the next
+                // anti-aliasing mode.
                 if let Some(row) = self.focused_video() {
+                    if row == VideoRow::GpuAdapter {
+                        return match self.cycle_adapter(1) {
+                            Some(adapter) => PreferencesAction::GpuAdapter(adapter),
+                            None => PreferencesAction::None,
+                        };
+                    }
+
                     return self.apply_video_choice(row.cycle(self.video, 1));
                 }
 
@@ -2058,6 +2228,14 @@ impl PreferencesDialog {
             Key::Left | Key::Right => {
                 if let Some(row) = self.focused_video() {
                     let delta = if key == Key::Right { 1 } else { -1 };
+
+                    if row == VideoRow::GpuAdapter {
+                        return match self.cycle_adapter(delta) {
+                            Some(adapter) => PreferencesAction::GpuAdapter(adapter),
+                            None => PreferencesAction::None,
+                        };
+                    }
+
                     return self.apply_video_choice(row.cycle(self.video, delta));
                 }
 
@@ -2499,6 +2677,24 @@ impl PreferencesDialog {
                 painted += draw_option_box(frame, palette, rect);
             }
         }
+
+        // `GPU adapter`: one cyclic cell over `Auto` and the probed adapters.
+        let local = video_adapter_rect(&self.adapters);
+        let rect = PixelRect::new(
+            WINDOW_ULX + local.ulx,
+            WINDOW_ULY + local.uly,
+            local.width,
+            local.height,
+        );
+        painted += draw_label_box(
+            frame,
+            palette,
+            rect,
+            &self.adapter_caption(),
+            BRIGHT_YELLOW,
+            false,
+        );
+        painted += draw_option_box(frame, palette, rect);
 
         for (index, hint) in video_hints(self.video).iter().enumerate() {
             let rect = PixelRect::new(
@@ -3132,7 +3328,7 @@ impl<D: Dispatcher> crate::App<D> {
             // No video rows exist in `PREFSPIC` (the free block of `SETUPPIC` is
             // filled by the `preferences` section here), so the choice can only be
             // a no-op; the dialog state is kept as it is.
-            PreferencesAction::Video(_) => {
+            PreferencesAction::Video(_) | PreferencesAction::GpuAdapter(_) => {
                 self.preferences_dialog = Some(dialog);
             }
             PreferencesAction::Done => {

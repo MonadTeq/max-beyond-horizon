@@ -165,6 +165,110 @@ fn frame_stats_report_the_budget_overruns() {
 }
 
 #[test]
+fn the_frame_limiter_period_is_the_hard_ceiling() {
+    let limiter = FrameLimiter::at_max_fps();
+
+    assert_eq!(MAX_RENDER_FPS, 200);
+    assert_near(limiter.period(), Duration::from_secs_f64(1.0 / 200.0));
+    // Out-of-range rates are clamped, never zero or infinite.
+    assert!(FrameLimiter::at_hz(0).period() >= Duration::from_millis(1));
+    assert!(FrameLimiter::at_hz(u32::MAX).period() >= Duration::from_millis(1));
+}
+
+#[test]
+fn the_frame_limiter_never_lets_more_than_the_ceiling_through() {
+    // A synthetic clock: every frame costs 1 ms of work, which without the
+    // ceiling would run at 1000 fps. The limiter must stretch every interval to
+    // its period, so two simulated seconds yield at most 200 frames each plus
+    // the boundary frame.
+    let mut limiter = FrameLimiter::at_max_fps();
+    let start = Instant::now();
+    limiter.resync(start);
+
+    let mut now = start;
+    let mut previous: Option<Instant> = None;
+    let mut frames = 0u32;
+    let work = Duration::from_millis(1);
+
+    while now < start + Duration::from_secs(2) {
+        now += work;
+        now += limiter.schedule(now);
+        frames += 1;
+
+        if let Some(previous) = previous {
+            assert!(
+                now - previous >= limiter.period(),
+                "two drawn frames are {} apart, closer than the {} period: the ceiling leaked",
+                (now - previous).as_secs_f64() * 1000.0,
+                limiter.period().as_secs_f64() * 1000.0
+            );
+        }
+        previous = Some(now);
+    }
+
+    assert!(
+        frames <= 2 * MAX_RENDER_FPS + 1,
+        "{frames} frames in two seconds: above the {MAX_RENDER_FPS} fps ceiling"
+    );
+    assert!(
+        frames >= 2 * MAX_RENDER_FPS - 2,
+        "{frames} frames in two seconds: the limiter must not throttle below the ceiling"
+    );
+    assert!(limiter.delayed_frames() > 0);
+}
+
+#[test]
+fn a_late_frame_does_not_turn_into_a_catch_up_burst() {
+    let mut limiter = FrameLimiter::at_max_fps();
+    let start = Instant::now();
+    limiter.resync(start);
+
+    // On time: the frame right after a resync is due immediately, the next one
+    // only after one period (the deadline is anchored to the frame start).
+    assert_eq!(limiter.schedule(start), Duration::ZERO);
+    assert_near(limiter.schedule(start), limiter.period());
+
+    // A frame that overran (debugger, alt-tab) restarts the cadence from `now`
+    // instead of paying back the debt with a burst.
+    let late = start + Duration::from_secs(1);
+    assert_eq!(limiter.schedule(late), Duration::ZERO);
+    assert_near(limiter.schedule(late), limiter.period());
+
+    // The resync of an alt-tab return likewise makes the next frame immediate.
+    limiter.resync(start + Duration::from_secs(30));
+    assert_eq!(
+        limiter.plan_wait(start + Duration::from_secs(30)),
+        Duration::ZERO
+    );
+}
+
+#[test]
+fn frame_stats_measure_the_rate_and_the_ceiling_evidence() {
+    let mut stats = FrameStats::default();
+
+    // A 60 Hz interval: the measured rate is 60 fps, far below the ceiling.
+    stats.record_interval(Duration::from_nanos(16_666_667));
+    assert!((stats.fps() - 60.0).abs() < 0.01);
+    assert_eq!(stats.over_max_fps, 0);
+
+    // A 2 ms interval is a 500 fps frame: the evidence counter must catch it.
+    stats.record_interval(Duration::from_millis(2));
+    assert_eq!(stats.over_max_fps, 1);
+    assert!((stats.max_fps() - 500.0).abs() < 0.01);
+
+    // The first frame of a run has no predecessor and is ignored.
+    let mut empty = FrameStats::default();
+    empty.record_interval(Duration::ZERO);
+    assert_eq!(empty.interval_ns, 0);
+    assert_eq!(empty.fps(), 0.0);
+    assert_eq!(empty.over_max_fps, 0);
+
+    let summary = stats.summary();
+    assert!(summary.contains("fps=500.0"), "{summary}");
+    assert!(summary.contains("over_200fps=1"), "{summary}");
+}
+
+#[test]
 fn focus_changes_only_drawing_decisions() {
     let mut state = PresentationState::new();
 

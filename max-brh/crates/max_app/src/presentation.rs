@@ -11,6 +11,9 @@
 //! * [`FramePacer`] only decides when to draw the next frame; a late frame never
 //!   injects extra simulation steps (the accumulated backlog is capped, and
 //!   [`FixedStepClock::reset`] drops it after alt-tab);
+//! * [`FrameLimiter`] is the independent hard ceiling of the drawn frame rate
+//!   ([`MAX_RENDER_FPS`] = 200): no loop path may present more frames per second,
+//!   again without touching the simulation clock;
 //! * [`PresentationState`] records focus/minimize/occlusion. Alt-tab changes
 //!   **drawing only**: it neither resets the state nor touches the explicit
 //!   pause flag (`Alt+P`), and it is not visible to the network loop, so
@@ -24,6 +27,16 @@ use std::time::{Duration, Instant};
 
 /// Fixed simulation rate (the original game ticks at the 60 Hz frame rate).
 pub const SIMULATION_HZ: u32 = 60;
+
+/// Hard ceiling of the drawn frame rate (owner requirement 2026-11-30).
+///
+/// The main loop may never present more than 200 frames per second: above that
+/// the picture gains nothing a display can show, while the GPU/CPU load (and
+/// coil whine) keeps growing. The ceiling is enforced by [`FrameLimiter`] as an
+/// independent **render wait**, next to the 60 Hz [`FramePacer`]: it never
+/// touches the simulation clock ([`FixedStepClock`]), so the snapshot/CRC of a
+/// scenario do not depend on it.
+pub const MAX_RENDER_FPS: u32 = 200;
 
 /// One simulation step, seconds ([`SIMULATION_HZ`]).
 pub const SIMULATION_DT: f32 = 1.0 / SIMULATION_HZ as f32;
@@ -131,6 +144,113 @@ pub struct FramePacer {
     deadline: Instant,
 }
 
+/// Second, independent render wait: a hard ceiling of [`MAX_RENDER_FPS`].
+///
+/// [`FramePacer`] sets the *cadence* of the drawn frame (the simulation rate),
+/// while this limiter is the **upper bound**: whatever the loop does — a cheap
+/// frame, a focus resync, a future pacing change — two drawn frames can never be
+/// closer than [`Self::period`]. It is a render wait only: the simulation steps
+/// come from [`FixedStepClock`], which converts wall-clock time into whole
+/// `1/60 s` steps, so the ceiling cannot change the snapshot/CRC.
+///
+/// The deadline logic is a plain `f64`/`Instant` computation ([`Self::plan_wait`])
+/// and is unit-tested with synthetic instants; [`Self::wait`] is the only
+/// sleeping part.
+#[derive(Debug, Clone)]
+pub struct FrameLimiter {
+    period: Duration,
+    deadline: Instant,
+    /// Frames the limiter actually delayed (diagnostics).
+    delayed: u64,
+}
+
+impl Default for FrameLimiter {
+    fn default() -> Self {
+        Self::at_max_fps()
+    }
+}
+
+impl FrameLimiter {
+    /// Limiter at the hard ceiling ([`MAX_RENDER_FPS`]).
+    pub fn at_max_fps() -> Self {
+        Self::at_hz(MAX_RENDER_FPS)
+    }
+
+    /// Limiter at `hz` frames per second (clamped to `1..=1000`).
+    pub fn at_hz(hz: u32) -> Self {
+        let hz = hz.clamp(1, 1000);
+        let period = Duration::from_secs_f64(1.0 / f64::from(hz));
+
+        Self {
+            period,
+            deadline: Instant::now(),
+            delayed: 0,
+        }
+    }
+
+    /// Shortest allowed interval between two drawn frames.
+    pub fn period(&self) -> Duration {
+        self.period
+    }
+
+    /// Time to sleep before the next frame may be drawn, from `now`.
+    ///
+    /// `0` once the deadline has passed: a slow frame is not compensated by a
+    /// burst of faster ones (the ceiling is an upper bound, not a target rate).
+    pub fn plan_wait(&self, now: Instant) -> Duration {
+        self.deadline.saturating_duration_since(now)
+    }
+
+    /// Restarts the cadence from `now` (the next frame is due immediately).
+    ///
+    /// Used on an alt-tab return, next to [`FramePacer::resync`]: the time spent
+    /// away must not turn into a burst of frames.
+    pub fn resync(&mut self, now: Instant) {
+        self.deadline = now;
+    }
+
+    /// Frames the limiter actually delayed.
+    pub fn delayed_frames(&self) -> u64 {
+        self.delayed
+    }
+
+    /// Advances the deadline after a frame that started at `now`.
+    ///
+    /// The next frame is never due earlier than one period after a frame that
+    /// has **started**: that is what makes the ceiling hard (a frame already in
+    /// progress cannot be shortened, and the first frame after a resync must not
+    /// squeeze a second one into less than a period).
+    fn advance(&mut self, now: Instant) {
+        self.deadline = now + self.period;
+    }
+
+    /// Plans the wait of a frame that starts at `now` and advances the cadence.
+    ///
+    /// The pure half of [`Self::wait`]: a test can drive the limiter with a
+    /// synthetic clock and prove the produced frame rate never exceeds the
+    /// ceiling.
+    pub fn schedule(&mut self, now: Instant) -> Duration {
+        let wait = self.plan_wait(now);
+
+        if !wait.is_zero() {
+            self.delayed += 1;
+        }
+
+        self.advance(now + wait);
+
+        wait
+    }
+
+    /// Sleeps until the next drawn frame may start and advances the cadence.
+    pub fn wait(&mut self) {
+        let wait = self.schedule(Instant::now());
+
+        if !wait.is_zero() {
+            std::thread::sleep(wait);
+        }
+    }
+}
+
 impl Default for FramePacer {
     fn default() -> Self {
         Self::at_hz(SIMULATION_HZ)
@@ -206,10 +326,18 @@ pub struct FrameStats {
     pub max_ns: u64,
     /// Frames longer than the 60 Hz budget (16.67 ms).
     pub over_budget: u64,
+    /// Last wall-clock frame period between two drawn frames, nanoseconds.
+    pub interval_ns: u64,
+    /// Longest (fastest) instantaneous rate seen, in hundredths of a frame per
+    /// second (`1_000_000` = 10000 fps; diagnostics only).
+    pub max_fps_centi: u32,
+    /// Frames whose instantaneous rate exceeded [`MAX_RENDER_FPS`]: the hard
+    /// ceiling evidence of the main loop (must stay `0`).
+    pub over_max_fps: u64,
 }
 
 impl FrameStats {
-    /// Registers one frame.
+    /// Registers one frame's work time.
     pub fn record(&mut self, duration: Duration) {
         let ns = duration.as_nanos() as u64;
 
@@ -221,12 +349,47 @@ impl FrameStats {
         }
     }
 
+    /// Registers the wall-clock period between two drawn frames.
+    ///
+    /// This is the measured frame rate (the work time of [`Self::record`] does
+    /// not include the pacer/limiter waits). A zero period is ignored: the very
+    /// first frame has no predecessor.
+    pub fn record_interval(&mut self, period: Duration) {
+        if period.is_zero() {
+            return;
+        }
+
+        let ns = period.as_nanos() as u64;
+
+        self.interval_ns = ns;
+        let fps = 1e9 / ns as f64;
+        let centi = (fps * 100.0).round() as u32;
+        self.max_fps_centi = self.max_fps_centi.max(centi);
+        if fps > f64::from(MAX_RENDER_FPS) {
+            self.over_max_fps += 1;
+        }
+    }
+
     /// Average frame time in milliseconds (`0.0` when no frames were measured).
     pub fn avg_ms(&self) -> f64 {
         self.total_ns
             .checked_div(self.frames)
             .map(|ns| ns as f64 / 1_000_000.0)
             .unwrap_or(0.0)
+    }
+
+    /// Measured frame rate of the last interval, frames per second.
+    pub fn fps(&self) -> f64 {
+        if self.interval_ns == 0 {
+            0.0
+        } else {
+            1e9 / self.interval_ns as f64
+        }
+    }
+
+    /// Longest (fastest) measured rate, frames per second.
+    pub fn max_fps(&self) -> f64 {
+        f64::from(self.max_fps_centi) / 100.0
     }
 
     /// Longest frame in milliseconds.
@@ -237,11 +400,16 @@ impl FrameStats {
     /// One line for the log (`MAX_TICK_PROFILE=1`).
     pub fn summary(&self) -> String {
         format!(
-            "PRESENT: frames={} avg={:.2}ms max={:.2}ms over_16.67ms={}",
+            "PRESENT: frames={} avg={:.2}ms max={:.2}ms over_16.67ms={} fps={:.1} max_fps={:.1} \
+             over_{}fps={}",
             self.frames,
             self.avg_ms(),
             self.max_ms(),
-            self.over_budget
+            self.over_budget,
+            self.fps(),
+            self.max_fps(),
+            MAX_RENDER_FPS,
+            self.over_max_fps
         )
     }
 }

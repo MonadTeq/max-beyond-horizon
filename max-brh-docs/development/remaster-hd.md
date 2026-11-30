@@ -290,19 +290,33 @@ nearest-масштаба; клики/мышь остаются в 640×480 (`Scr
   (Vulkan/SPIR-V, `max_render::gpu_present`), затем blit в `content_rect`
   swapchain **всегда nearest**: сглаживание применяется до апскейла, не после,
   и двойной фильтрации (FXAA + билинейный апскейл) нет;
+- `aa = Smaa` — три прохода **в разрешении кадра** (обнаружение краёв → веса
+  смешивания с LUT `AreaTex`/`SearchTex` → смешивание соседей), затем тот же
+  nearest-blit. Дороже FXAA на **0,10 мс при `S=2`** и **0,12 мс при `S=4`**
+  (замер `gpu_aa --bench`, `profiling.md`), поэтому режим включён как обычный
+  выбор `Setup → Antialiasing`;
 - **uniform (whole-frame)**: сглаживается весь кадр `640·S × 480·S` (окно
   показывает сам игровой кадр, без полосы меню), окно не переоткрывается при
   смене режима;
 - `settings.jsonc` — `display.aa` (`"off"`/`"fxaa"`/`"smaa"`; числа прежнего
   SSAA — ошибка запуска), CLI — `--aa off|fxaa|smaa`, GUI — диалог `Setup`
-  главного меню (`Resolution`/`Antialiasing`, `crate::preferences`); приоритет
-  на запуске **CLI > jsonc > дефолт Off**, выбор в диалоге действует до выхода
-  и файл не перезаписывает. SMAA — фаза 2: значение принимается, пока
-  исполняется FXAA;
-- VRAM: квота `HdStats` остаётся `×S`-слоями (FXAA-текстуры — две на кадр
-  `640·S`), CPU-рам не растёт;
+  главного меню (`Resolution`/`Antialiasing`/`GPU adapter`,
+  `crate::preferences`); приоритет на запуске **CLI > jsonc > дефолт Off**;
+  выбор `Resolution`/`Antialiasing` действует до выхода, выбор **`GPU adapter`**
+  пишется в `settings.jsonc` (`display.gpu_adapter`) и переживает запуск;
+- GPU-адаптер: SDL 3.5 выбирает Vulkan-адаптер сам и даёт только класс
+  (`high-performance`/`low-power`); строка `GPU adapter` показывает **имена**
+  адаптеров из probe-запроса (`SDL_PROP_GPU_DEVICE_NAME_STRING`), выбор
+  пересоздаёт устройство AA на этом классе, неизвестное имя — видимый fallback
+  на адаптер по умолчанию (`gpu-aa-design.md`);
+- VRAM: квота `HdStats` остаётся `×S`-слоями (`64`-МБ порядок): FXAA-текстуры —
+  две на кадр `640·S`, SMAA — четыре (+ `AreaTex` 160×560 RG8 ≈ 175 КиБ и
+  `SearchTex` 64×16 R8 = 1 КиБ, один раз на устройство), CPU-рам не растёт;
 - 60 fps: GPU-проход не входит в CPU-бюджет кадра; `hd_frame_bench` меряет
-  CPU-кадр `S` и от `aa` не зависит.
+  CPU-кадр `S` и от `aa` не зависит. Замер AA-стоимости — `gpu_aa --bench`
+  (release, `S=2`: FXAA 0,03 мс / SMAA 0,14 мс; `S=4`: FXAA ≤0,08 / SMAA 0,16 мс,
+  `profiling.md` §«Бенч AA»); 200 fps — жёсткий лимит главного цикла
+  (`FrameLimiter`, `max_app::presentation`).
 **Гейты (DoD R7).**
 
 - `PixelPerfect` — байт-в-байт: golden 1:1 и `presentation_gate` не меняются;
@@ -324,9 +338,17 @@ nearest-масштаба; клики/мышь остаются в 640×480 (`Scr
   зависят от режима
   (`presentation_gate::antialiasing_does_not_change_the_snapshot_or_digest`),
   `S = 1` принудительно Off (`settings::resolve`), поэтому golden 1:1 не
-  меняется. Синтетический FXAA-гейт — `max_render/examples/gpu_aa.rs`
-  (`--aa fxaa` сглаживает края, плоские участки не меняет; нужен GPU-девайс,
-  поэтому вне headless `nextest`).
+  меняется. Синтетический гейт FXAA/SMAA — `max_render/examples/gpu_aa.rs`
+  (`--aa fxaa|smaa` сглаживает края, плоские участки не меняет; `--dump`
+  выгружает AA-таргет PPM для попиксельного сравнения; нужен GPU-девайс,
+  поэтому вне headless `nextest`). Перф-гейт AA — `gpu_aa --bench`
+  (`profiling.md`): стоимость SMAA при `S=2` ≤ 0,2 мс, итоговый fps не ниже 50.
+- GPU-адаптер: `display.gpu_adapter` (jsonc) + строка `GPU adapter` диалога
+  `Setup`; probe-список — `GpuPresenter::probe_adapters`, класс устройства —
+  `SDL_PROP_GPU_DEVICE_CREATE_PREFERLOWPOWER_BOOLEAN`, сохранение —
+  `settings::save_gpu_adapter` (текст файла с комментариями сохраняется),
+  чистые тесты — `max_render::gpu_adapter`, `max_app::settings`,
+  `max_app::preferences`.
 - Тесты: `max_app/tests/hd_presentation.rs` (HD-golden/VRAM/soak),
   `max_app/tests/presentation_gate.rs` (+HD-профиль и AA-детерминизм),
   `max_render::gpu_aa` (клип blit-регионов, uniform-блок), unit-тесты
