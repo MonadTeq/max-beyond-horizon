@@ -1826,15 +1826,15 @@ impl<D: Dispatcher> App<D> {
 
             // Interface layers, bottom to top: panels, the message box over
             // the map, then the modal windows.
-            self.composite_foreground(&mut frame, factor, Foreground::Panels);
+            self.composite_foreground(&mut frame, factor, Foreground::Panels, hd);
             self.draw_status_message_hd(&mut frame, scaled_area, hd.fonts());
-            self.composite_foreground(&mut frame, factor, Foreground::Modals);
+            self.composite_foreground(&mut frame, factor, Foreground::Modals, hd);
         } else {
             // Full-screen mode: the whole frame is the map.
             let viewport = self.viewport().scaled(factor);
 
             self.draw_map_hd(&mut frame, &viewport, &mut stats, hd, false);
-            self.composite_foreground(&mut frame, factor, Foreground::Modals);
+            self.composite_foreground(&mut frame, factor, Foreground::Modals, hd);
             let whole =
                 scaled_pixel_rect_by(PixelRect::new(0, 0, width as i32, height as i32), factor);
             self.draw_status_message_hd(&mut frame, whole, hd.fonts());
@@ -1911,9 +1911,26 @@ impl<D: Dispatcher> App<D> {
     /// destination back ([`crate::panels::draw_status_message`]) are not part of
     /// these layers — the message box is redrawn natively at `×S` by
     /// [`App::draw_status_message_hd`].
-    fn composite_foreground(&self, frame: &mut RgbaBuffer, factor: u32, layer: Foreground) {
+    ///
+    /// While the layer is drawn, [`max_render::hd_ui`] records every `MAX.RES`
+    /// interface picture it paints. After the upscale the HD texture of each
+    /// recorded picture replaces the upscaled palette image, with the pixels
+    /// painted over the picture (labels, counters) restored from the 1:1 layer.
+    fn composite_foreground(
+        &self,
+        frame: &mut RgbaBuffer,
+        factor: u32,
+        layer: Foreground,
+        hd: &mut HdPresenter,
+    ) {
         let (width, height) = self.viewport().screen();
         let mut foreground = RgbaBuffer::filled(width, height, Rgba::TRANSPARENT);
+        let registry = hd.ui_registry().cloned();
+        let capturing = registry.is_some();
+
+        if let Some(registry) = registry.as_ref() {
+            max_render::hd_ui::capture_begin(registry);
+        }
 
         match layer {
             Foreground::Panels => {
@@ -1924,7 +1941,17 @@ impl<D: Dispatcher> App<D> {
             Foreground::Modals => self.draw_modals(&mut foreground),
         }
 
+        let capture = if capturing {
+            max_render::hd_ui::capture_end()
+        } else {
+            None
+        };
+
         composite_upscaled(frame, &foreground, factor);
+
+        if let Some(capture) = capture {
+            hd.apply_ui_capture(frame, &foreground, &capture, factor);
+        }
     }
 
     /// The HD [`App::draw_status_message`]: the message box laid out and drawn

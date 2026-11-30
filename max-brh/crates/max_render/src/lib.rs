@@ -57,6 +57,7 @@ pub mod hd_chrome;
 pub mod hd_sprites;
 pub mod hd_terrain;
 pub mod hd_text;
+pub mod hd_ui;
 pub mod layout;
 pub mod map_render;
 pub mod palette;
@@ -82,8 +83,13 @@ pub use frame_scale::{
 pub use gpu_aa::{blit_regions, BlitRegions, FxaaParams, FXAA_LUMA_THRESHOLD};
 pub use hd_chrome::{
     scaled_pixel_rect, scaled_pixel_rect_by, scaled_rect, scaled_rect_by, stretch_into,
-    ChromePanel, ChromeSource, HdChrome, HdImage, HdUiSkin, CHROME_FRAME, CHROME_PANEL_BOTTOM,
-    CHROME_PANEL_TOP, PANEL_BOTTOM_RECT, PANEL_TOP_RECT,
+    stretch_into_clipped, ChromePanel, ChromeSource, HdChrome, HdImage, HdUiSkin, CHROME_FRAME,
+    CHROME_PANEL_BOTTOM, CHROME_PANEL_TOP, PANEL_BOTTOM_RECT, PANEL_TOP_RECT,
+};
+pub use hd_ui::{
+    capture_active, capture_begin, capture_end, record_big, record_simple, ui_cache_budget,
+    HdUiBank, HdUiCapture, HdUiDraw, HdUiRegistry, UI_CACHE_BUDGET_X2_BYTES,
+    UI_CACHE_BUDGET_X4_BYTES,
 };
 pub use hd_sprites::{
     is_silhouette_zoom, scaled_offset, HdIndexFrame, HdIndexMap, HdRecolorState, HdShadowFrame,

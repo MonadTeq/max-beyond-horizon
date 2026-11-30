@@ -32,6 +32,7 @@ use serde::Serialize;
 
 use crate::bank::{ArtBank, Asset, AssetClass, AssetSink, RECIPE_FILE, SCALES, SOURCES_FILE};
 use crate::data::GameData;
+use crate::sprites::SpriteMode;
 use crate::tile_scale::TileMode;
 use crate::{chrome, fonts, png, sprites, tiles};
 
@@ -93,7 +94,12 @@ impl ExtractSummary {
 }
 
 /// Extracts the whole bank at `scales`.
-pub fn run(bank: &ArtBank, scales: &[u32], tile_mode: TileMode) -> Result<ExtractSummary> {
+pub fn run(
+    bank: &ArtBank,
+    scales: &[u32],
+    tile_mode: TileMode,
+    sprite_mode: SpriteMode,
+) -> Result<ExtractSummary> {
     anyhow::ensure!(!scales.is_empty(), "no presentation scale selected");
 
     let data = GameData::open(bank.root())?;
@@ -102,7 +108,7 @@ pub fn run(bank: &ArtBank, scales: &[u32], tile_mode: TileMode) -> Result<Extrac
 
     for &scale in scales {
         let (scale_summary, mut entries) =
-            extract_scale(&data, &bank.sources(scale), scale, tile_mode)?;
+            extract_scale(&data, &bank.sources(scale), scale, tile_mode, sprite_mode)?;
 
         summary.bytes += scale_summary.bytes;
         summary.scales.push(scale_summary);
@@ -111,7 +117,7 @@ pub fn run(bank: &ArtBank, scales: &[u32], tile_mode: TileMode) -> Result<Extrac
 
     freeze.sort();
     write_freeze(bank, &freeze)?;
-    write_recipe(bank, &summary, tile_mode)?;
+    write_recipe(bank, &summary, tile_mode, sprite_mode)?;
 
     Ok(summary)
 }
@@ -230,6 +236,7 @@ fn extract_scale(
     directory: &Path,
     scale: u32,
     tile_mode: TileMode,
+    sprite_mode: SpriteMode,
 ) -> Result<(ScaleSummary, Vec<(String, String)>)> {
     anyhow::ensure!(
         SCALES.contains(&scale),
@@ -242,7 +249,7 @@ fn extract_scale(
     let (classes, files, bytes) = {
         let mut sink = BankSink::new(directory.to_path_buf(), &mut freeze);
         tiles::extract(data, scale, tile_mode, &mut sink)?;
-        sprites::extract(data, scale, &mut sink)?;
+        sprites::extract_with_mode(data, scale, sprite_mode, &mut sink)?;
         chrome::extract(data, scale, &mut sink)?;
         chrome::extract_ui(scale, &mut sink)?;
         fonts::extract(scale, &mut sink)?;
@@ -312,7 +319,13 @@ pub fn reproduce(bank: &ArtBank, scale: u32) -> Result<ReproduceSummary> {
     let freeze = read_freeze(bank)?;
     let data = GameData::open(bank.root())?;
     let directory = bank.reproduce_dir().join(format!("sources_x{scale}"));
-    let (summary, replay) = extract_scale(&data, &directory, scale, recipe_tile_mode(bank))?;
+    let (summary, replay) = extract_scale(
+        &data,
+        &directory,
+        scale,
+        recipe_tile_mode(bank),
+        recipe_sprite_mode(bank),
+    )?;
     let prefix = format!("sources_x{scale}/");
     let frozen: BTreeMap<&str, &str> = freeze
         .iter()
@@ -454,9 +467,11 @@ struct Recipe {
     generator: String,
     method: &'static str,
     note: &'static str,
-    /// The sprite scaler of this phase (`xbrz` since Phase 1).
+    /// The sprite scaler of this phase (`identity` after the Phase 1 rollback).
     sprite_scaler: &'static str,
-    /// The quantizer used to put xBRZ/AI pictures back into the index domain.
+    /// How unit body frames are produced (`identity` | `xbrz`).
+    sprite_mode: &'static str,
+    /// The quantizer used to put an xBRZ/AI picture back into the index domain.
     quantizer: &'static str,
     /// The terrain-tile pipeline of this phase (`xbrz-locked` by default).
     tile_mode: &'static str,
@@ -466,6 +481,8 @@ struct Recipe {
     tile_quantizer: &'static str,
     /// The tile seam contract (outer band locked to the source edge).
     tile_seams: &'static str,
+    /// How the interface pictures are produced (xBRZ + own-palette quantization).
+    chrome: &'static str,
     /// Model used for the upscale (`None`: xBRZ is a deterministic algorithm, not
     /// a trained network).
     model: Option<&'static str>,
@@ -495,7 +512,12 @@ struct RecipeEncode {
 }
 
 /// Writes `meta/recipe.json`: deterministic (no timestamp), sorted.
-fn write_recipe(bank: &ArtBank, summary: &ExtractSummary, tile_mode: TileMode) -> Result<()> {
+fn write_recipe(
+    bank: &ArtBank,
+    summary: &ExtractSummary,
+    tile_mode: TileMode,
+    sprite_mode: SpriteMode,
+) -> Result<()> {
     let mut classes = Vec::new();
 
     for scale in &summary.scales {
@@ -512,26 +534,34 @@ fn write_recipe(bank: &ArtBank, summary: &ExtractSummary, tile_mode: TileMode) -
     }
 
     let recipe = Recipe {
-        version: 2,
-        phase: 2,
+        version: 3,
+        phase: 3,
         generator: format!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION")),
-        method: "xbrz+quantize+seam-lock (unit sprites and terrain tiles), nearest (chrome, \
-                 ui, shadows, fonts)",
-        note: "Phase 2: every terrain tile is an xBRZ xS upscale of the pre-baked RGBA tile \
-               (or of a 3x3 real-map context sheet), quantized to the .WRL map palette (a \
-               colour tie goes to the lower palette index; deterministic) and, in the \
-               default mode, seam-locked: the outer 2 output texels of every edge are the \
-               exact nearest expansion of the source edge, so adjacent tiles meet with the \
-               colours of the original map. Phase 1 unit body frames are unchanged \
-               (xBRZ preview -> nearest index of the source frame's own set, exact nearest \
-               coverage). Chrome, UI, shadows and fonts remain the exact xS nearest upscale \
-               (no AI, no model).",
-        sprite_scaler: "xbrz-rs 0.1 (xBRZ 1.8)",
+        method: "xbrz+quantize+seam-lock (terrain tiles), nearest (unit sprites, shadows, \
+                 fonts), xbrz+own-palette quantization (every MAX.RES interface picture), \
+                 nearest (procedural UI box prototypes)",
+        note: "Phase 3: unit body frames are back to the exact xS nearest identity (the \
+               original look; the Phase 1 xBRZ experiment is available with \
+               `--sprite-mode xbrz`). Every MAX.RES interface picture — FRAMEPIC, \
+               PANELTOP/PANELBTM, 498 SimpleImage buttons/fields/lists and 39 BigImage \
+               menu/dialog backgrounds — is the identity RGBA picture upscaled by xBRZ, \
+               quantized to the picture's own palette (own palette for a BigImage, the \
+               FRAMEPIC window palette for a SimpleImage; tie -> lower index) with the \
+               exact nearest coverage (transparent index = A 0). Terrain tiles keep the \
+               Phase 2 xbrz-locked pipeline; shadows, fonts and the procedural ui_* \
+               prototypes remain the exact xS nearest upscale. No model, no AI.",
+        sprite_scaler: match sprite_mode {
+            SpriteMode::Identity => "nearest xS (identity)",
+            SpriteMode::Xbrz => "xbrz-rs 0.1 (xBRZ 1.8)",
+        },
+        sprite_mode: sprite_mode.name(),
         quantizer: "nearest over the source frame's index set, tie-break: lower index",
         tile_mode: tile_mode.name(),
         tile_scaler: tile_mode.scaler(),
         tile_quantizer: "nearest over the .WRL map palette, tie-break: lower palette index",
         tile_seams: "outer 2 output texels of every tile edge locked to the source edge",
+        chrome: "identity -> xBRZ xS -> nearest over the picture's own palette, tie-break: \
+                 lower index; coverage = exact nearest, transparent index = A 0",
         model: None,
         weights_sha256: None,
         acceptance: None,
@@ -572,6 +602,25 @@ pub fn recipe_tile_mode(bank: &ArtBank) -> TileMode {
         .and_then(|recipe| recipe.tile_mode)
         .and_then(|name| TileMode::parse(&name).ok())
         .unwrap_or_default()
+}
+
+/// The sprite mode recorded by the last `extract` (`meta/recipe.json`).
+///
+/// An older recipe without the field is the Phase 1 xBRZ bank; a fresh identity
+/// extract rewrites it. The replay must derive the same bytes as the frozen bank.
+pub fn recipe_sprite_mode(bank: &ArtBank) -> SpriteMode {
+    #[derive(serde::Deserialize)]
+    struct RecipeMode {
+        #[serde(default)]
+        sprite_mode: Option<String>,
+    }
+
+    std::fs::read_to_string(bank.meta().join(RECIPE_FILE))
+        .ok()
+        .and_then(|text| serde_json::from_str::<RecipeMode>(&text).ok())
+        .and_then(|recipe| recipe.sprite_mode)
+        .and_then(|name| SpriteMode::parse(&name).ok())
+        .unwrap_or(SpriteMode::Xbrz)
 }
 
 /// Reads the freeze list back (verification of a bank against its own record).

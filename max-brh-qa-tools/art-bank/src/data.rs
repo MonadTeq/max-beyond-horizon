@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use max_app::assets::{UNIT_SPRITES, UNIT_TYPES_WITHOUT_SPRITE_DATA, WORLD_ASSETS};
 use max_assets::image::{BigImage, SimpleImage};
+use max_assets::interface::{decode_ui_image, ui_images, UiImage, UiImageData};
 use max_assets::res::ResArchive;
 use max_assets::sprite::{decode_shadow, decode_sprite, ShadowSheet, SpriteSheet};
 use max_assets::wrl::WrlMap;
@@ -144,6 +145,21 @@ impl GameData {
             .with_context(|| format!("MAX.RES has no `{resource}` image"))?;
 
         SimpleImage::decode(bytes).with_context(|| format!("cannot decode the `{resource}` image"))
+    }
+
+    /// Every interface picture of `MAX.RES` (buttons, fields, lists, panels and
+    /// menu backgrounds), in archive order — 537 records of the original data.
+    ///
+    /// The classification is the shared one of `max_assets::interface`, i.e. the
+    /// same list the client uses to map a draw call back to its resource name.
+    pub fn ui_images(&self) -> Vec<UiImage> {
+        ui_images(&self.archive)
+    }
+
+    /// Decodes one interface picture (its record format decides the decoder).
+    pub fn ui_image(&self, image: &UiImage) -> Result<UiImageData> {
+        decode_ui_image(&self.archive, image)
+            .with_context(|| format!("cannot decode the `{}` interface image", image.name))
     }
 
     /// Every unit the client draws with a sprite of its own — 92 types.

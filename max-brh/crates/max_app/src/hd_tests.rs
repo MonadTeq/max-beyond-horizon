@@ -30,23 +30,84 @@ fn an_empty_hd_presenter_falls_back_for_everything() {
 }
 
 #[test]
+fn the_presenter_applies_a_captured_ui_layer_through_the_lazy_bank() {
+    use std::sync::Arc;
+
+    use max_assets::image::SimpleImage;
+    use max_assets::remaster::{RemasterManifest, chrome_image_tag};
+    use max_render::buffer::RgbaBuffer;
+    use max_render::hd_ui::{capture_begin, capture_end, record_simple, HdUiBank, HdUiRegistry};
+    use max_render::ui::Rect;
+
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../max_assets/tests/data/remaster");
+
+    if !fixture.join("terrain_tile_ETC1S.ktx2").is_file() {
+        eprintln!("skipped: the KTX2 fixture is absent");
+
+        return;
+    }
+
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(&1_i16.to_le_bytes());
+    bytes.extend_from_slice(&1_i16.to_le_bytes());
+    bytes.extend_from_slice(&0_i16.to_le_bytes());
+    bytes.extend_from_slice(&0_i16.to_le_bytes());
+    bytes.push(1);
+    let bitmap = SimpleImage::decode(&bytes).expect("synthetic image");
+    let mut colors = [[0_u8; 3]; 256];
+    colors[1] = [90, 100, 110];
+    let registry = Arc::new(HdUiRegistry::new(
+        [(bitmap.content_key(), "ENDTRN_U".to_string())],
+        colors,
+    ));
+    let tag = chrome_image_tag("ENDTRN_U", 2);
+    let manifest = RemasterManifest::parse(&format!(
+        r#"{{"version":1,"assets":{{"{tag}":{{"path":"terrain_tile_ETC1S.ktx2","scale":2}}}}}}"#
+    ))
+    .expect("manifest");
+    let cache = RemasterCache::with_manifest(&fixture, manifest);
+    let bank = HdUiBank::new(cache, RenderScale::Hd2, Arc::clone(&registry));
+    let mut presenter = HdPresenter::empty(RenderScale::Hd2).with_ui_bank(bank);
+
+    assert!(presenter.ui_registry().is_some());
+    assert_eq!(presenter.ui_bytes(), 0, "nothing is loaded before a draw");
+
+    let mut layer = RgbaBuffer::new(640, 480);
+    layer.set(5, 5, max_render::buffer::Rgba::rgb(90, 100, 110));
+
+    capture_begin(&registry);
+    record_simple(&bitmap, 5, 5, false, &colors, Rect::new(0, 0, 640, 480));
+    let capture = capture_end().expect("capture");
+
+    let mut frame = RgbaBuffer::filled(1280, 960, max_render::buffer::Rgba::rgb(1, 2, 3));
+
+    assert_eq!(presenter.apply_ui_capture(&mut frame, &layer, &capture, 2), 1);
+    assert_eq!(presenter.stats().hd_ui, 1);
+    assert!(presenter.stats().ui_bytes > 0);
+    assert!(presenter.stats().total_bytes() <= crate::hd::vram_quota(RenderScale::Hd2));
+}
+
+#[test]
 fn stats_sum_every_layer_class() {
     let stats = HdStats {
         hd_tiles: 2,
         hd_sprites: 3,
         hd_shadows: 1,
         hd_chrome: 1,
+        hd_ui: 1,
         hd_fonts: 2,
         tiles_bytes: 100,
         sprites_bytes: 200,
         chrome_bytes: 300,
+        ui_bytes: 50,
         fonts_bytes: 400,
         cache_bytes: 500,
     };
 
-    assert_eq!(stats.total_bytes(), 1500);
-    assert_eq!(stats.substituted(), 9);
-    assert!((stats.total_mib() - 1500.0 / (1024.0 * 1024.0)).abs() < f64::EPSILON);
+    assert_eq!(stats.total_bytes(), 1550);
+    assert_eq!(stats.substituted(), 10);
+    assert!((stats.total_mib() - 1550.0 / (1024.0 * 1024.0)).abs() < f64::EPSILON);
 }
 
 /// Unique temporary directory of the test.

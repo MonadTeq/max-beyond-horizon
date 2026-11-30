@@ -4,8 +4,9 @@
 //! them with **two** things:
 //!
 //! 1. the PNG on disk — gate **A** ("the bank is the re-derived `×S` source":
-//!    exact nearest for pictures/shadows/fonts, xBRZ+quantized for unit body
-//!    frames). This is byte-exact for every class and needs no transport;
+//!    xBRZ + own palette + seam lock for tiles, xBRZ + own palette for interface
+//!    pictures, exact nearest for unit body frames/shadows/fonts). This is
+//!    byte-exact for every class and needs no transport;
 //! 2. the `.ktx2` decoded through the R1 loader — gate **B** ("the transport
 //!    preserves what the class needs"), split into the gates of the art plan:
 //!    * **Г1 silhouette without drift** — the coverage channel `A` of every
@@ -35,6 +36,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use anyhow::{Context, Result};
 use max_app::hd::{vram_quota, HdStats};
 use max_assets::remaster::{RemasterCache, RemasterManifest, RemasterTexture, MANIFEST_FILE};
+use max_render::hd_ui::ui_cache_budget;
 use max_render::render_scale::RenderScale;
 
 use crate::bank::{
@@ -244,11 +246,12 @@ pub fn run(bank: &ArtBank, scales: &[u32], strict: bool) -> Result<CheckSummary>
     let cache = RemasterCache::with_manifest(bank.remaster(), manifest.clone());
     let palettes = Palettes::load(&data)?;
     let tile_mode = extract::recipe_tile_mode(bank);
+    let sprite_mode = extract::recipe_sprite_mode(bank);
 
     for &scale in scales {
         let mut sink = CheckSink::with_palettes(bank, &cache, Some(&palettes), scale, strict);
         tiles::extract(&data, scale, tile_mode, &mut sink)?;
-        sprites::extract(&data, scale, &mut sink)?;
+        sprites::extract_with_mode(&data, scale, sprite_mode, &mut sink)?;
         chrome::extract(&data, scale, &mut sink)?;
         chrome::extract_ui(scale, &mut sink)?;
         fonts::extract(scale, &mut sink)?;
@@ -510,9 +513,11 @@ struct CheckSink<'a> {
     hd_sprites: usize,
     hd_shadows: usize,
     hd_chrome: usize,
+    hd_ui: usize,
     hd_fonts: usize,
     sprites_bytes: u64,
     chrome_bytes: u64,
+    ui_bytes: u64,
     fonts_bytes: u64,
     tags: BTreeSet<String>,
     gaps: BTreeMap<String, usize>,
@@ -543,9 +548,11 @@ impl<'a> CheckSink<'a> {
             hd_sprites: 0,
             hd_shadows: 0,
             hd_chrome: 0,
+            hd_ui: 0,
             hd_fonts: 0,
             sprites_bytes: 0,
             chrome_bytes: 0,
+            ui_bytes: 0,
             fonts_bytes: 0,
             tags: BTreeSet::new(),
             gaps: BTreeMap::new(),
@@ -800,9 +807,23 @@ impl<'a> CheckSink<'a> {
                 entry.decoded_bytes += texels * 2;
             }
             AssetClass::Chrome => {
-                self.hd_chrome += 1;
-                self.chrome_bytes += texels * 4;
                 entry.decoded_bytes += texels * 4;
+
+                // The three `HdChrome` images are resident for the whole match;
+                // every further interface picture is loaded lazily by `HdUiBank`
+                // and lives in a bounded cache (the match accounting below adds
+                // that budget instead of the whole 537-picture bank).
+                let core = chrome::CHROME_IMAGES
+                    .iter()
+                    .any(|resource| asset.tag == max_assets::remaster::chrome_image_tag(resource, self.scale));
+
+                if core {
+                    self.hd_chrome += 1;
+                    self.chrome_bytes += texels * 4;
+                } else {
+                    self.hd_ui += 1;
+                    self.ui_bytes += texels * 4;
+                }
             }
             AssetClass::UiSlot => {
                 entry.decoded_bytes += texels * 4;
@@ -866,12 +887,22 @@ impl<'a> CheckSink<'a> {
             hd_sprites: self.hd_sprites,
             hd_shadows: self.hd_shadows,
             hd_chrome: self.hd_chrome,
+            hd_ui: self.hd_ui,
             hd_fonts: self.hd_fonts,
             tiles_bytes: bank_tiles_bytes as usize,
             sprites_bytes: self.sprites_bytes as usize,
             chrome_bytes: self.chrome_bytes as usize,
+            ui_bytes: self.ui_bytes as usize,
             fonts_bytes: self.fonts_bytes as usize,
             cache_bytes: 0,
+        };
+        let render_scale = RenderScale::from_scale(scale).unwrap_or(RenderScale::Hd2);
+        // A match holds the three chrome images plus the bounded interface cache;
+        // the entire 537-picture bank is never resident (`HdUiBank` evicts).
+        let ui_cache = if self.hd_ui > 0 {
+            ui_cache_budget(render_scale)
+        } else {
+            0
         };
         let stats = HdStats {
             hd_tiles: heaviest.as_ref().map(|(_, tags, _)| *tags).unwrap_or(0),
@@ -879,9 +910,10 @@ impl<'a> CheckSink<'a> {
                 .as_ref()
                 .map(|(_, _, bytes)| *bytes as usize)
                 .unwrap_or(0),
+            hd_ui: 0,
+            ui_bytes: ui_cache,
             ..bank_stats
         };
-        let render_scale = RenderScale::from_scale(scale).unwrap_or(RenderScale::Hd2);
 
         if !stats.fits_quota(render_scale) {
             self.failures.push(format!(

@@ -29,7 +29,9 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use max_assets::interface::{decode_ui_image, ui_images};
 use max_assets::remaster::RemasterCache;
 use max_core::enums::UnitType;
 use max_render::buffer::RgbaBuffer;
@@ -37,6 +39,7 @@ use max_render::hd_chrome::{ChromeSource, HdChrome};
 use max_render::hd_sprites::{HdRecolorState, HdSpriteBank, HdSpriteCache, HdSpriteRenderer};
 use max_render::hd_terrain::HdTerrainAtlas;
 use max_render::hd_text::HdFonts;
+use max_render::hd_ui::{HdUiBank, HdUiCapture, HdUiRegistry};
 use max_render::palette::{BrightnessLut, Palette};
 use max_render::render_scale::RenderScale;
 
@@ -115,6 +118,9 @@ pub struct HdPresenter {
     chrome: HdChrome,
     /// The original palette chrome — the per-asset fallback source.
     chrome_source: Option<ChromeSource>,
+    /// Lazily resolved HD textures of every further `MAX.RES` interface picture
+    /// (buttons, fields, lists, menu backgrounds), with a bounded cache.
+    ui: Option<HdUiBank>,
     /// HD raster GNW font atlases.
     fonts: HdFonts,
     /// HD sprite banks, one per resolved `MAX.RES` sprite resource.
@@ -145,6 +151,7 @@ impl HdPresenter {
             terrain: None,
             chrome: HdChrome::empty(scale),
             chrome_source: None,
+            ui: None,
             fonts: HdFonts::empty(scale),
             banks: Vec::new(),
             bank_index: HashMap::new(),
@@ -196,12 +203,15 @@ impl HdPresenter {
             }
         }
 
+        let ui = ui_registry(assets).map(|registry| HdUiBank::new(cache, scale, registry));
+
         Self {
             scale,
             root,
             terrain: Some(terrain),
             chrome,
             chrome_source: assets.chrome.as_ref().map(chrome_source),
+            ui,
             fonts,
             banks,
             bank_index,
@@ -223,6 +233,7 @@ impl HdPresenter {
             terrain,
             chrome,
             chrome_source: None,
+            ui: None,
             fonts,
             banks: Vec::new(),
             bank_index: HashMap::new(),
@@ -242,6 +253,14 @@ impl HdPresenter {
     /// Adds the original palette chrome as the per-asset fallback source.
     pub fn with_chrome_source(mut self, source: ChromeSource) -> Self {
         self.chrome_source = Some(source);
+
+        self
+    }
+
+    /// Adds the lazy interface-picture bank (tests, or a caller that resolves the
+    /// pictures itself).
+    pub fn with_ui_bank(mut self, bank: HdUiBank) -> Self {
+        self.ui = Some(bank);
 
         self
     }
@@ -276,6 +295,45 @@ impl HdPresenter {
         self.chrome_source.as_ref()
     }
 
+    /// Shared content-key registry of the interface pictures, if the HD layer is
+    /// active (the 1:1 path never builds one).
+    pub fn ui_registry(&self) -> Option<&Arc<HdUiRegistry>> {
+        self.ui.as_ref().map(HdUiBank::registry_arc)
+    }
+
+    /// Applies a captured 1:1 interface layer to the `×S` frame.
+    ///
+    /// Every recorded `MAX.RES` picture with an HD texture is redrawn at `×S`;
+    /// the pixels painted over it stay the exact 1:1 picture (per-asset
+    /// fallback). Returns the number of substituted pictures.
+    pub fn apply_ui_capture(
+        &mut self,
+        dst: &mut RgbaBuffer,
+        layer: &RgbaBuffer,
+        capture: &HdUiCapture,
+        factor: u32,
+    ) -> usize {
+        match self.ui.as_mut() {
+            Some(ui) => ui.apply(dst, layer, capture, factor),
+            None => 0,
+        }
+    }
+
+    /// Number of interface-picture textures currently resident.
+    pub fn ui_count(&self) -> usize {
+        self.ui.as_ref().map(HdUiBank::count).unwrap_or(0)
+    }
+
+    /// Resident bytes of the interface-picture cache.
+    pub fn ui_bytes(&self) -> usize {
+        self.ui.as_ref().map(HdUiBank::bytes).unwrap_or(0)
+    }
+
+    /// Budget of the interface-picture cache at this presentation scale.
+    pub fn ui_budget(&self) -> usize {
+        self.ui.as_ref().map(HdUiBank::budget).unwrap_or(0)
+    }
+
     /// HD font atlases.
     pub fn fonts(&self) -> &HdFonts {
         &self.fonts
@@ -298,7 +356,10 @@ impl HdPresenter {
 
     /// `true` when at least one layer substituted an original asset.
     pub fn has_any(&self) -> bool {
-        self.has_map_content() || self.chrome.hd_count() > 0 || self.fonts.hd_count() > 0
+        self.has_map_content()
+            || self.chrome.hd_count() > 0
+            || self.ui_count() > 0
+            || self.fonts.hd_count() > 0
     }
 
     /// The recolor cache (diagnostics and the VRAM accounting).
@@ -382,10 +443,12 @@ impl HdPresenter {
             hd_sprites,
             hd_shadows,
             hd_chrome: self.chrome.hd_count(),
+            hd_ui: self.ui_count(),
             hd_fonts: self.fonts.hd_count(),
             tiles_bytes,
             sprites_bytes,
             chrome_bytes: self.chrome.bytes(),
+            ui_bytes: self.ui_bytes(),
             fonts_bytes: fonts_bytes(&self.fonts),
             cache_bytes: self.cache.bytes(),
         }
@@ -409,6 +472,32 @@ fn chrome_source(chrome: &crate::chrome::Chrome) -> ChromeSource {
         chrome.panel_top.clone(),
         chrome.panel_bottom.clone(),
     )
+}
+
+/// Content-key registry of every `MAX.RES` interface picture.
+///
+/// The registry maps a decoded `SimpleImage`/`BigImage` back to its resource name
+/// (the bank tag `chrome_<RES>_x<S>`); it is built from the shared
+/// `max_assets::interface` enumeration, so the client and the art bank always
+/// agree on what an interface picture is. The `FRAMEPIC` window palette is part
+/// of the registry: a draw with a different palette (the landing screen overrides
+/// indices 64…159 with the `.WRL` palette) is never substituted.
+fn ui_registry(assets: &Assets) -> Option<Arc<HdUiRegistry>> {
+    let frame = &assets.chrome.as_ref()?.frame;
+    let mut window = [[0_u8; 3]; 256];
+
+    for (index, slot) in window.iter_mut().enumerate() {
+        *slot = frame.color(index as u8);
+    }
+
+    let entries = ui_images(&assets.max_res)
+        .into_iter()
+        .filter_map(|image| {
+            decode_ui_image(&assets.max_res, &image)
+                .map(|decoded| (decoded.content_key(), image.name.clone()))
+        });
+
+    Some(Arc::new(HdUiRegistry::new(entries, window)))
 }
 
 /// Resident bytes of the HD terrain atlas (RGBA8 tiles).
@@ -457,6 +546,8 @@ pub struct HdStats {
     pub hd_shadows: usize,
     /// HD chrome images (`FRAMEPIC`/panels/named images).
     pub hd_chrome: usize,
+    /// Interface-picture textures currently resident in the lazy cache.
+    pub hd_ui: usize,
     /// Fonts with an HD atlas (`0..=3`).
     pub hd_fonts: usize,
     /// Bytes of the decoded HD tiles.
@@ -465,6 +556,8 @@ pub struct HdStats {
     pub sprites_bytes: usize,
     /// Bytes of the decoded HD chrome.
     pub chrome_bytes: usize,
+    /// Bytes of the resident interface-picture textures.
+    pub ui_bytes: usize,
     /// Bytes of the font atlases.
     pub fonts_bytes: usize,
     /// Bytes of the recolored sprite cache.
@@ -477,6 +570,7 @@ impl HdStats {
         self.tiles_bytes
             + self.sprites_bytes
             + self.chrome_bytes
+            + self.ui_bytes
             + self.fonts_bytes
             + self.cache_bytes
     }
@@ -488,7 +582,12 @@ impl HdStats {
 
     /// Total number of substituted assets.
     pub fn substituted(&self) -> usize {
-        self.hd_tiles + self.hd_sprites + self.hd_shadows + self.hd_chrome + self.hd_fonts
+        self.hd_tiles
+            + self.hd_sprites
+            + self.hd_shadows
+            + self.hd_chrome
+            + self.hd_ui
+            + self.hd_fonts
     }
 
     /// The decoded layers fit the VRAM quota of `scale` (`r0-measurements.md` §2.1).

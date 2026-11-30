@@ -5,17 +5,19 @@
 //! is a **high-resolution index map** — `R` = palette index, `A` = coverage
 //! (`max_render::hd_sprites`).
 //!
-//! Phase 1 turns the body frames into xBRZ material: the frame is expanded through
-//! the palette into a preview, xBRZ upscales the preview `×2`/`×4`, and the result
-//! is quantized back to the source frame's own index set (see
-//! [`crate::scale`]). Coverage is the exact nearest upscale of the source
-//! silhouette, so the gates stay the same: no index the source frame lacked, no
-//! drift of the silhouette.
+//! The production source of a body frame is the **exact `×S` nearest upscale**
+//! ([`SpriteMode::Identity`], the Phase 0 rule): a unit looks exactly like the
+//! original, only larger. [`SpriteMode::Xbrz`] keeps the Phase 1 experiment
+//! (`crate::scale`): the frame is expanded through the palette into a preview,
+//! xBRZ upscales the preview, and the result is quantized back to the source
+//! frame's own index set. The identity mode is the default after the owner's
+//! decision to roll the sprite experiment back; the xBRZ path stays available for
+//! comparison and for an explicit `--sprite-mode xbrz` run.
 //!
 //! Shadows are a **mask** (`R` = darkening level, `0` — no shadow, `255` — the
 //! full `Rgba::darken(5)`), so an identity shadow is `255` where the original
 //! frame darkens and `0` elsewhere, repeated `S × S` (owner decision: shadows stay
-//! identity for now).
+//! identity).
 //!
 //! The set of sprites is the client's own `UNIT_SPRITES` table
 //! (`max_app::assets`) minus `MASTER` (no body resource in the game data): 92
@@ -31,6 +33,40 @@ use crate::bank::{shadow_tag, sprite_tag, Asset, AssetSink};
 use crate::data::GameData;
 use crate::scale;
 
+/// How the deterministic sprite pipeline produces a `unit_sprite_*` source.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SpriteMode {
+    /// Exact `×S` nearest upscale of the index map — the original look, only
+    /// larger. The production default (the Phase 1 xBRZ experiment is rolled
+    /// back for unit sprites; owner decision).
+    #[default]
+    Identity,
+    /// xBRZ preview + nearest index of the source frame's own set (Phase 1).
+    Xbrz,
+}
+
+impl SpriteMode {
+    /// Every mode, in report order.
+    pub const ALL: [Self; 2] = [Self::Identity, Self::Xbrz];
+
+    /// Stable name (`--sprite-mode`, `meta/recipe.json`).
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Identity => "identity",
+            Self::Xbrz => "xbrz",
+        }
+    }
+
+    /// Parses the CLI/recipe name.
+    pub fn parse(name: &str) -> anyhow::Result<Self> {
+        match name {
+            "identity" => Ok(Self::Identity),
+            "xbrz" => Ok(Self::Xbrz),
+            other => anyhow::bail!("unknown sprite mode `{other}` (expected identity|xbrz)"),
+        }
+    }
+}
+
 /// Outcome of the sprite extraction (for the report and for `check`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SpriteCounts {
@@ -44,8 +80,19 @@ pub struct SpriteCounts {
     pub shadow_frames: usize,
 }
 
-/// Extracts every body frame and every shadow frame of the 92 units at `scale`.
+/// Extracts every body frame and every shadow frame of the 92 units at `scale`
+/// with the production mode ([`SpriteMode::Identity`]).
 pub fn extract(data: &GameData, scale: u32, sink: &mut impl AssetSink) -> Result<SpriteCounts> {
+    extract_with_mode(data, scale, SpriteMode::default(), sink)
+}
+
+/// Extracts every body frame and shadow frame at `scale` with `mode`.
+pub fn extract_with_mode(
+    data: &GameData,
+    scale: u32,
+    mode: SpriteMode,
+    sink: &mut impl AssetSink,
+) -> Result<SpriteCounts> {
     let mut counts = SpriteCounts::default();
     let palette = data.preview_palette()?;
 
@@ -57,9 +104,14 @@ pub fn extract(data: &GameData, scale: u32, sink: &mut impl AssetSink) -> Result
                 .frame(index)
                 .with_context(|| format!("`{resource}` frame {index} is missing"))?;
 
-            sink.asset(scale::xbrz_index_map(
-                &resource, index, frame, scale, &palette,
-            )?)?;
+            let asset = match mode {
+                SpriteMode::Identity => index_map(&resource, index, frame, scale)?,
+                SpriteMode::Xbrz => {
+                    scale::xbrz_index_map(&resource, index, frame, scale, &palette)?
+                }
+            };
+
+            sink.asset(asset)?;
             counts.frames += 1;
         }
         counts.sheets += 1;

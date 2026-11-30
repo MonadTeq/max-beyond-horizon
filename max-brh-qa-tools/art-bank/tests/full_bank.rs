@@ -67,9 +67,42 @@ fn the_full_bank_resolves_through_the_client_loaders() {
     assert!(atlas.tile_count() > 0);
 
     for scale in [RenderScale::Hd2, RenderScale::Hd4] {
-        // Chrome: all three interface images.
+        // Chrome: all three HdChrome images plus every further interface picture
+        // (buttons, fields, lists and menu backgrounds) resolve under the R5
+        // `chrome_<RES>_x<S>` tag — the client loads them lazily by name.
         let chrome = HdChrome::load(&cache, scale);
         assert_eq!(chrome.hd_count(), 3, "FRAMEPIC + PANELTOP + PANELBTM");
+
+        let ui_images = data.ui_images();
+        assert_eq!(ui_images.len(), 536, "the shared `ui` enumeration");
+        let mut manifest_ui = 0;
+
+        for image in &ui_images {
+            let tag = max_assets::remaster::chrome_image_tag(&image.name, scale.scale());
+
+            assert!(
+                cache.manifest().get(&tag).is_some(),
+                "x{}: the client tag `{tag}` is in the manifest",
+                scale.scale()
+            );
+
+            manifest_ui += 1;
+        }
+
+        assert_eq!(manifest_ui, 536, "every interface picture is banked");
+
+        // Decode representatives of both record formats through the real R1
+        // loader: a SmallImage button, the panel half, `FRAMEPIC` and a menu
+        // background. (Decoding all 536 would dominate the suite's run time.)
+        for name in ["ENDTRN_U", "PANELTOP", "FRAMEPIC", "MAINPIC"] {
+            let tag = max_assets::remaster::chrome_image_tag(name, scale.scale());
+
+            assert!(
+                cache.resolve(&tag).is_some(),
+                "x{}: `{tag}` decodes through R1",
+                scale.scale()
+            );
+        }
 
         // Fonts: all three GNW atlases.
         let fonts = HdFonts::load(&cache, scale);

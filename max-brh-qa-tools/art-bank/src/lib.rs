@@ -16,26 +16,30 @@
 //! check     the bank + the .ktx2 ──decode──▶                          gates Г0–Г3 + HdStats accounting
 //! ```
 //!
-//! Phase 1 replaced the nearest placeholders of the unit body frames with xBRZ:
-//! the frame is expanded through the palette into a preview, xBRZ upscales it, and
-//! the result is quantized back to the source frame's own index set
-//! ([`scale`]). Phase 2 does the same for the terrain tiles in the **picture**
-//! domain: xBRZ upscales the pre-baked RGBA tile (or a `3 × 3` context sheet for
-//! the external-AI path), the result is quantized to the **map palette** of that
+//! Phase 1 tried xBRZ on the unit body frames; **Phase 3 rolled that back**: a
+//! body frame is the exact `×S` nearest index map again (the original look), with
+//! `--sprite-mode xbrz` keeping the experiment available ([`scale`]). Phase 2
+//! does the same as Phase 3 for the terrain tiles in the **picture** domain: xBRZ
+//! upscales the pre-baked RGBA tile (or a `3 × 3` context sheet for the
+//! external-AI path), the result is quantized to the **map palette** of that
 //! `.WRL`, and the outer 1–2 px seam band is locked to the source edge
-//! ([`tile_scale`]). Shadows, chrome, UI and fonts remain the exact nearest
-//! upscale. `seams` (in [`tile_scale`]) and [`sheets`] are the Phase 2 additions:
-//! the seam metric over all adjacent pairs of the 24 maps and the context-sheet
-//! export/acceptance for an external AI.
+//! ([`tile_scale`]). Phase 3 also turns **every** `MAX.RES` interface picture —
+//! the 536 buttons/fields/lists (`SimpleImage`) and menu backgrounds
+//! (`BigImage`) — into an xBRZ ×2/×4 source quantized to the picture's **own**
+//! palette with the exact nearest coverage ([`chrome`]). Shadows, `ui_*`
+//! prototypes and fonts remain the exact nearest upscale. `seams` (in
+//! [`tile_scale`]) and [`sheets`] are the Phase 2 additions: the seam metric over
+//! all adjacent pairs of the 24 maps and the context-sheet export/acceptance for
+//! an external AI.
 //!
 //! Class → transport, as the R3–R6 contract of `remaster-hd.md` defines it:
 //!
 //! | class | payload | transport |
 //! |---|---|---|
 //! | `terrain_tile_*` | RGBA, map palette baked, xBRZ + palette + seam lock | ETC1S |
-//! | `unit_sprite_*` (×2/×4) | index map: `R` = palette index, `A` = coverage | RGBA8 + zstd (lossless) |
+//! | `unit_sprite_*` (×2/×4) | index map: `R` = palette index, `A` = coverage, exact nearest | RGBA8 + zstd (lossless) |
 //! | `unit_shadow_*` | mask: `R` = darkening level, `A` = 255 | UASTC |
-//! | `chrome_*` | RGBA, window palette baked, `A = 0` cut-outs | ETC1S |
+//! | `chrome_*` | RGBA, xBRZ + the picture's own palette baked, `A = 0` cut-outs | ETC1S |
 //! | `ui_*` | RGBA box prototypes from `max_render::ui` | ETC1S |
 //! | `font_*` | coverage atlas: `A` = ink | UASTC |
 //!

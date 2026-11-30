@@ -3,7 +3,7 @@
 //! Subcommands (`hd-art-production.md`, Phases 0–2):
 //!
 //! * `extract` — writes the sources (`max-brh-assets/hd/sources_x2`,
-//!   `sources_x4`, `meta/`); terrain tiles and unit body frames pass through
+//!   `sources_x4`, `meta/`); terrain tiles and interface pictures pass through
 //!   xBRZ, map-palette/index quantization and the seam lock, everything else is
 //!   the exact nearest upscale (`--tile-mode` selects the tile pipeline);
 //! * `preview` — exports the RGBA preview of every unit frame for an external AI
@@ -90,9 +90,10 @@ fn usage() {
          \n\
          commands:\n\
          \x20 extract  write max-brh-assets/hd/sources_x<S>/*.png (xBRZ + map-palette\n\
-         \x20          quantization + seam lock for tiles, xBRZ + index quantization for\n\
-         \x20          unit body frames, nearest for the rest) plus meta/recipe.json and\n\
-         \x20          the freeze list meta/sources.sha256\n\
+         \x20          quantization + seam lock for tiles, nearest for unit body frames\n\
+         \x20          (identity), xBRZ + own-palette quantization for every MAX.RES\n\
+         \x20          interface picture, nearest for shadows/fonts/ui slots) plus\n\
+         \x20          meta/recipe.json and the freeze list meta/sources.sha256\n\
          \x20 preview  export the RGBA preview of every unit frame for an external AI:\n\
          \x20          <out>/sources_x<S>/<tag>.png (default target/ai-preview)\n\
          \x20 preview-tiles  export per-texture tile singles and 3x3 context sheets for\n\
@@ -119,6 +120,8 @@ fn usage() {
          \x20 --scales LIST   presentation scales, comma separated (default 2,4)\n\
          \x20 --tile-mode M   extract: identity | xbrz | xbrz-locked | sheet | sheet-locked\n\
          \x20                 (default xbrz-locked: xBRZ + map palette + seam lock)\n\
+         \x20 --sprite-mode M extract: identity | xbrz (default identity: exact xS\n\
+         \x20                 nearest; xbrz is the Phase 1 experiment)\n\
          \x20 --in DIR        quantize/quantize-tiles: AI output directory\n\
          \x20 --out DIR       preview/preview-tiles/quantize/quantize-tiles/encode output\n\
          \x20 --grid N        preview-tiles: context grid, odd and at least 3 (default 3)\n\
@@ -140,9 +143,13 @@ fn extract_command(arguments: &[String]) -> Result<()> {
         .map(|value| TileMode::parse(&value))
         .transpose()?
         .unwrap_or_default();
-    let summary = extract::run(&bank, &scales, tile_mode)?;
+    let sprite_mode = option(arguments, "--sprite-mode")
+        .map(|value| art_bank::sprites::SpriteMode::parse(&value))
+        .transpose()?
+        .unwrap_or_default();
+    let summary = extract::run(&bank, &scales, tile_mode, sprite_mode)?;
 
-    print_extract(&bank, &summary, tile_mode);
+    print_extract(&bank, &summary, tile_mode, sprite_mode);
 
     Ok(())
 }
@@ -393,9 +400,16 @@ fn check_command(arguments: &[String]) -> Result<()> {
 }
 
 /// The report of `extract`.
-fn print_extract(bank: &ArtBank, summary: &ExtractSummary, tile_mode: TileMode) {
+fn print_extract(
+    bank: &ArtBank,
+    summary: &ExtractSummary,
+    tile_mode: TileMode,
+    sprite_mode: art_bank::sprites::SpriteMode,
+) {
     println!(
-        "## art-bank extract — sources (xBRZ for tiles and unit body frames, nearest otherwise)"
+        "## art-bank extract — sources (xBRZ for tiles and interface pictures, {} sprites, \
+         nearest otherwise)",
+        sprite_mode.name()
     );
     println!();
     println!(
@@ -403,6 +417,8 @@ fn print_extract(bank: &ArtBank, summary: &ExtractSummary, tile_mode: TileMode) 
         tile_mode.name(),
         tile_mode.scaler()
     );
+    println!();
+    println!("| sprite mode | {} |", sprite_mode.name());
     println!();
     println!("| class | tags | x2 MiB | x4 MiB | total MiB |");
     println!("|---|---:|---:|---:|---:|");
@@ -759,14 +775,15 @@ fn print_check(summary: &CheckSummary, strict: bool) {
 
         println!(
             "HdStats (worst-case match, map `{}`): substituted **{}** tags, \
-             {:.1} MiB resident (tiles {:.1} + sprites/shadows {:.1} + chrome {:.1} + fonts {:.1}), \
-             quota {} ({:.0} MiB)",
+             {:.1} MiB resident (tiles {:.1} + sprites/shadows {:.1} + chrome {:.1} + \
+             UI-cache {:.1} + fonts {:.1}), quota {} ({:.0} MiB)",
             scale.heaviest_world.as_deref().unwrap_or("-"),
             scale.stats.substituted(),
             scale.stats.total_mib(),
             scale.stats.tiles_bytes as f64 / (1024.0 * 1024.0),
             scale.stats.sprites_bytes as f64 / (1024.0 * 1024.0),
             scale.stats.chrome_bytes as f64 / (1024.0 * 1024.0),
+            scale.stats.ui_bytes as f64 / (1024.0 * 1024.0),
             scale.stats.fonts_bytes as f64 / (1024.0 * 1024.0),
             if scale.stats.fits_quota(scale.render_scale()) {
                 "ok"
@@ -828,7 +845,7 @@ fn print_check(summary: &CheckSummary, strict: bool) {
 
     println!(
         "| gate | result | meaning |\n|---|---|---|\n\
-         | Г0 source identity | {} | every PNG is the re-derived xS source (xBRZ for tiles and unit body frames) |\n\
+         | Г0 source identity | {} | every PNG is the re-derived xS source (xBRZ for tiles and interface pictures, nearest for sprites) |\n\
          | Г1 silhouette / coverage | {} | the alpha channel of every index-domain asset is the exact nearest of the original; tiles are opaque |\n\
          | Г2 palette indices ⊆ source | {} | no decoded sprite texel uses an index the original frame lacks |\n\
          | Г2 тайлов палитра | {} | every tile source texel is a .WRL map-palette colour and opaque |\n\

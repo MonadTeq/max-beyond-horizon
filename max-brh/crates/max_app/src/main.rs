@@ -1304,6 +1304,9 @@ struct WindowPresentation {
     base_size: (u32, u32),
     /// HD asset root, reused when a resolution change reloads the HD layers.
     remaster_root: PathBuf,
+    /// Interface draws recorded while the 1:1 screen was rendered (non-session
+    /// screens); consumed by [`Self::render_hd`].
+    ui_capture: Option<max_render::hd_ui::HdUiCapture>,
 }
 
 #[cfg(feature = "sdl")]
@@ -1368,6 +1371,7 @@ impl WindowPresentation {
             hd_buffer: max_render::buffer::RgbaBuffer::new(1, 1),
             base_size,
             remaster_root,
+            ui_capture: None,
         };
 
         presentation.resize_buffers();
@@ -1431,6 +1435,25 @@ impl WindowPresentation {
         log_aa_mode(self.render_scale, self.window.aa());
     }
 
+    /// Starts recording the `MAX.RES` interface pictures of a 1:1 screen render
+    /// (`S > 1` only; pixel-perfect records nothing).
+    fn begin_ui_capture(&mut self) {
+        self.ui_capture = None;
+
+        let Some(hd) = self.hd.as_ref() else {
+            return;
+        };
+
+        if let Some(registry) = hd.ui_registry() {
+            max_render::hd_ui::capture_begin(registry);
+        }
+    }
+
+    /// Ends the interface capture of a 1:1 screen render.
+    fn end_ui_capture(&mut self) {
+        self.ui_capture = max_render::hd_ui::capture_end();
+    }
+
     /// Builds the HD frame of `screen` into [`Self::hd_buffer`] (no-op in the
     /// pixel-perfect mode).
     ///
@@ -1465,6 +1488,14 @@ impl WindowPresentation {
             self.hd_buffer
                 .pixels_mut()
                 .copy_from_slice(upscaled.pixels());
+        }
+
+        // Non-session screens: replace the upscaled palette interface pictures of
+        // the recorded 1:1 layer with their HD textures (per-asset fallback).
+        if let Some(capture) = self.ui_capture.take() {
+            if let Some(hd) = self.hd.as_mut() {
+                hd.apply_ui_capture(&mut self.hd_buffer, frame, &capture, factor);
+            }
         }
     }
 
@@ -1531,6 +1562,7 @@ impl WindowPresentation {
             self.window.set_aa(AaMode::Off);
         }
         self.hd = load_hd_presenter(assets, scale, &self.remaster_root);
+        self.ui_capture = None;
         self.resize_buffers();
 
         let (width, height) = self.base_size;
@@ -2668,7 +2700,9 @@ fn run_ui(cli: &Cli) -> Result<()> {
 
             // "Connecting" frame: while Horizon/the lobby run, the window is not empty.
             ctx.status = format!("Connecting to {}…", request.game_id);
+            presentation.begin_ui_capture();
             screen.render(&mut buffer, ctx.view(Some(&app)));
+            presentation.end_ui_capture();
             presentation.render_hd(&screen, ctx.view(Some(&app)), &buffer);
             presentation.present(&buffer)?;
 
@@ -2713,7 +2747,9 @@ fn run_ui(cli: &Cli) -> Result<()> {
         if hd_session {
             max_app::press::advance();
         } else {
+            presentation.begin_ui_capture();
             screen.render(&mut buffer, ctx.view(Some(&app)));
+            presentation.end_ui_capture();
         }
 
         presentation.render_hd(&screen, ctx.view(Some(&app)), &buffer);
@@ -3043,7 +3079,9 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
             app: None,
             missions: None,
         };
-        self.screen.render(&mut self.buffer, view);
+        self.presentation.begin_ui_capture();
+        self.screen.render(&mut self.buffer, view.clone());
+        self.presentation.end_ui_capture();
         self.presentation
             .render_hd(&self.screen, view, &self.buffer);
 
