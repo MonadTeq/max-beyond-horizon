@@ -12,6 +12,10 @@
 //!   transparent area as black;
 //! * `preview-tiles` — exports the terrain tiles as per-texture singles and
 //!   `3 × 3` context sheets plus a manifest (the Phase 2 AI input);
+//! * `sprites` — writes candidate ×2/×4 body-frame index maps for one
+//!   `--sprite-mode` (`identity | xbrz | epx | scalefx | hqx`) into a scratch
+//!   directory, so `render` and `stability` can compare the algorithmic
+//!   upscalers without touching the bank;
 //! * `quantize` — maps an external AI sprite picture back to the source frame's
 //!   index set with the original silhouette as coverage (error diffusion off by
 //!   default);
@@ -43,7 +47,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 
 use art_bank::background::Background;
-use art_bank::bank::{ArtBank, AssetClass, SCALES};
+use art_bank::bank::{ArtBank, Asset, AssetClass, AssetSink, SCALES};
 use art_bank::check::CheckSummary;
 use art_bank::data::GameData;
 use art_bank::encode::POLICY;
@@ -51,6 +55,7 @@ use art_bank::extract::{ExtractSummary, FreezeSummary};
 use art_bank::quantize::{PreviewSummary, QuantizeSummary};
 use art_bank::render::RenderSummary;
 use art_bank::sheets::{self, TileInputMode, TilePreviewSummary, TileQuantizeSummary};
+use art_bank::sprites::{self, SpriteMode};
 use art_bank::stability::{self, PairDrift, ResourceStability, StabilitySummary};
 use art_bank::tile_scale::{self, SeamSource, TileMode};
 use art_bank::{bank, check, encode, extract, quantize, render};
@@ -65,6 +70,7 @@ fn main() -> Result<()> {
         Some("extract") => extract_command(&arguments),
         Some("preview") => preview_command(&arguments),
         Some("preview-tiles") => preview_tiles_command(&arguments),
+        Some("sprites") => sprites_command(&arguments),
         Some("quantize") => quantize_command(&arguments),
         Some("quantize-tiles") => quantize_tiles_command(&arguments),
         Some("render") => render_command(&arguments),
@@ -93,6 +99,7 @@ fn usage() {
          \x20      art-bank preview  [--out DIR] [--background MAGENTA|NONE]\n\
          \x20                            [--only PATTERN]...\n\
          \x20      art-bank preview-tiles [--out DIR] [--grid N] [--world WORLD]\n\
+         \x20      art-bank sprites  [--sprite-mode M] [--out DIR] [--only PATTERN]...\n\
          \x20      art-bank quantize [--in DIR] [--out DIR] [--error-diffusion]\n\
          \x20      art-bank quantize-tiles --in DIR [--out DIR] [--mode sheets|singles]\n\
          \x20                            [--manifest FILE]\n\
@@ -120,6 +127,9 @@ fn usage() {
          \x20          an external AI plus manifest.json (default target/ai-tiles)\n\
          \x20 quantize map AI pictures under --in back to the source frame's index set\n\
          \x20          (coverage = exact nearest of the original; error diffusion off)\n\
+         \x20 sprites  write candidate xS index maps of the selected unit body frames\n\
+         \x20          for one --sprite-mode (default target/art-bank-sprites); the bank\n\
+         \x20          is not touched, and render/stability read the directory\n\
          \x20 quantize-tiles  cut the centre out of AI-upscaled sheets (or accept AI\n\
          \x20          singles), quantize to the map palette and lock the seam band\n\
          \x20 render   render the bank's index maps (R = palette index, A = coverage)\n\
@@ -147,8 +157,9 @@ fn usage() {
          \x20 --scales LIST   presentation scales, comma separated (default 2,4)\n\
          \x20 --tile-mode M   extract: identity | xbrz | xbrz-locked | sheet | sheet-locked\n\
          \x20                 (default xbrz-locked: xBRZ + map palette + seam lock)\n\
-         \x20 --sprite-mode M extract: identity | xbrz (default identity: exact xS\n\
-         \x20                 nearest; xbrz is the Phase 1 experiment)\n\
+         \x20 --sprite-mode M extract/sprites: identity | xbrz | epx | scalefx | hqx\n\
+         \x20                 (default identity: exact xS nearest; xbrz and the\n\
+         \x20                 algorithmic epx/scalefx/hqx are the HD candidates)\n\
          \x20 --in DIR        quantize/quantize-tiles/stability: AI output directory\n\
          \x20 --out DIR       preview/preview-tiles/quantize/quantize-tiles/encode output\n\
          \x20 --grid N        preview-tiles: context grid, odd and at least 3 (default 3)\n\
@@ -249,6 +260,109 @@ fn preview_tiles_command(arguments: &[String]) -> Result<()> {
     let summary = sheets::export(&bank, &out, grid, world.as_deref())?;
 
     print_preview_tiles(&summary);
+
+    Ok(())
+}
+
+/// Default output directory of `sprites` (candidate index maps, ignored by git).
+const SPRITES_DIR: &str = "target/art-bank-sprites";
+
+/// Writes the candidate index maps of every asset into `<out>/sources_x<S>/`.
+///
+/// The directory is cleared of PNGs first: comparing two modes must never mix a
+/// stale frame of the previous run into the new candidate.
+struct PngSink {
+    directory: PathBuf,
+    files: usize,
+    bytes: u64,
+}
+
+impl PngSink {
+    fn new(directory: PathBuf) -> Result<Self> {
+        if directory.is_dir() {
+            for entry in std::fs::read_dir(&directory)
+                .with_context(|| format!("cannot list {}", directory.display()))?
+            {
+                let path = entry?.path();
+
+                if path.is_file()
+                    && path
+                        .extension()
+                        .is_some_and(|extension| extension.eq_ignore_ascii_case("png"))
+                {
+                    std::fs::remove_file(&path)
+                        .with_context(|| format!("cannot remove stale {}", path.display()))?;
+                }
+            }
+        }
+
+        std::fs::create_dir_all(&directory)
+            .with_context(|| format!("cannot create {}", directory.display()))?;
+
+        Ok(Self {
+            directory,
+            files: 0,
+            bytes: 0,
+        })
+    }
+}
+
+impl AssetSink for PngSink {
+    fn asset(&mut self, asset: Asset) -> Result<()> {
+        let path = self.directory.join(asset.file_name());
+        let bytes = art_bank::png::encode(asset.width, asset.height, &asset.rgba)?;
+
+        std::fs::write(&path, &bytes)
+            .with_context(|| format!("cannot write {}", path.display()))?;
+        self.files += 1;
+        self.bytes += bytes.len() as u64;
+
+        Ok(())
+    }
+}
+
+/// `sprites`: candidate index maps for one scaler, outside the bank.
+fn sprites_command(arguments: &[String]) -> Result<()> {
+    let root = bank::find_root(arguments)?;
+    let scales = scales(arguments)?;
+    let data = GameData::open(&root)?;
+    let mode = option(arguments, "--sprite-mode")
+        .map(|value| SpriteMode::parse(&value))
+        .transpose()?
+        .unwrap_or_default();
+    let out = option(arguments, "--out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join(SPRITES_DIR));
+    let only = patterns(arguments, "--only")?;
+
+    println!(
+        "## art-bank sprites — candidate index maps ({}, {})",
+        mode.name(),
+        mode.scaler()
+    );
+    println!();
+    println!("| scale | frames | PNG bytes | directory |");
+    println!("|---|---:|---:|---|");
+
+    for &scale in &scales {
+        let directory = out.join(format!("sources_x{scale}"));
+        let mut sink = PngSink::new(directory.clone())?;
+        let counts = sprites::extract_selected(&data, scale, mode, &only, &mut sink)?;
+
+        println!(
+            "| x{scale} | {} | {} | `{}` |",
+            counts.frames,
+            sink.bytes,
+            directory.display()
+        );
+    }
+
+    println!();
+    println!(
+        "Read a candidate with `art-bank render --in <dir> --scales S --background MAGENTA` \
+         or measure it with `art-bank stability --in <dir> --scales S`. The bank is not \
+         touched: these files are an experiment, not a frozen source."
+    );
 
     Ok(())
 }

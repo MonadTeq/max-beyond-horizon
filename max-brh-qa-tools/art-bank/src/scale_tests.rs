@@ -230,3 +230,194 @@ fn xbrz_only_runs_at_x2_or_x4() {
     assert!(xbrz_upscale(&rgba, 2, 2, 4).is_ok());
     assert!(xbrz_upscale(&rgba, 2, 2, 3).is_err());
 }
+
+/// The 3×3 frame of the corner tests: the centre pixel sits on a top-left
+/// corner, its up and left neighbours agree (`4`) while right (`5`) and down
+/// (`6`) differ, so the EPX top-left rule has to fire.
+fn corner_frame() -> SpriteFrame {
+    frame(
+        3,
+        3,
+        vec![
+            Some(7),
+            Some(4),
+            Some(8),
+            Some(4),
+            Some(9),
+            Some(5),
+            Some(8),
+            Some(6),
+            Some(7),
+        ],
+    )
+}
+
+#[test]
+fn epx_and_scalefx_cut_the_diagonal_corner_at_both_factors() {
+    let palette = palette();
+    let source = corner_frame();
+    let pixels = pack_rgba(&preview_rgba(&source, &palette));
+
+    for (scaler, factor) in [
+        (AlgorithmScaler::Epx, 2),
+        (AlgorithmScaler::Epx, 4),
+        (AlgorithmScaler::ScaleFx, 2),
+        (AlgorithmScaler::ScaleFx, 4),
+    ] {
+        let rgba =
+            algorithm_upscale(scaler, &preview_rgba(&source, &palette), 3, 3, factor).unwrap();
+        let width = (3 * factor) as usize;
+        let texel = |x: usize, y: usize| -> [u8; 4] {
+            let at = (y * width + x) * 4;
+
+            [rgba[at], rgba[at + 1], rgba[at + 2], rgba[at + 3]]
+        };
+
+        // The centre pixel is block (1, 1): at the top-left corner of the block
+        // the up neighbour's colour wins, the rest of the block stays the centre.
+        assert_eq!(
+            texel(factor as usize, factor as usize),
+            palette.rgba(4),
+            "{scaler:?} x{factor}: top-left texel of the centre block"
+        );
+        assert_eq!(
+            texel(2 * factor as usize - 1, 2 * factor as usize - 1),
+            palette.rgba(9),
+            "{scaler:?} x{factor}: bottom-right texel of the centre block"
+        );
+
+        // The upscale never invents a colour: every texel is a preview colour
+        // (both scalers only copy a neighbour, they never blend).
+        let known: Vec<u32> = pixels.clone();
+        let produced: Vec<u32> = pack_rgba(&rgba);
+
+        assert!(
+            produced.iter().all(|pixel| known.contains(pixel)),
+            "{scaler:?} x{factor} produced a colour the preview never had"
+        );
+    }
+}
+
+#[test]
+fn a_flat_picture_survives_every_algorithmic_scaler_unchanged() {
+    let palette = palette();
+    let source = frame(4, 3, vec![Some(6); 12]);
+    let preview = preview_rgba(&source, &palette);
+
+    for scaler in AlgorithmScaler::ALL {
+        for factor in [2, 4] {
+            let rgba = algorithm_upscale(scaler, &preview, 4, 3, factor).unwrap();
+
+            for texel in rgba.chunks_exact(4) {
+                assert_eq!(
+                    texel,
+                    palette.rgba(6),
+                    "{scaler:?} x{factor} changed a flat colour"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_algorithmic_scalers_are_deterministic() {
+    // A deterministic pseudo-pattern (index = (x * 5 + y * 11) % 17): no clock,
+    // no random source — the same call must return the same bytes twice.
+    let palette = palette();
+    let mut pixels = Vec::new();
+
+    for y in 0..6 {
+        for x in 0..7 {
+            pixels.push(Some(((x * 5 + y * 11) % 17) as u8));
+        }
+    }
+
+    let source = frame(7, 6, pixels);
+    let preview = preview_rgba(&source, &palette);
+
+    for scaler in AlgorithmScaler::ALL {
+        for factor in [2, 4] {
+            let first = algorithm_upscale(scaler, &preview, 7, 6, factor).unwrap();
+            let second = algorithm_upscale(scaler, &preview, 7, 6, factor).unwrap();
+
+            assert_eq!(first, second, "{scaler:?} x{factor} is not deterministic");
+            assert_eq!(first.len(), 7 * 6 * 4 * (factor * factor) as usize);
+        }
+    }
+}
+
+#[test]
+fn algorithmic_modes_keep_the_source_indices_and_the_exact_coverage() {
+    // A 6×6 frame with a transparent border and four indices: the accepted map
+    // must use only `frame_index_set` and the exact nearest silhouette.
+    let mut pixels = Vec::new();
+
+    for y in 0..6 {
+        for x in 0..6 {
+            let painted = (1..5).contains(&x) && (1..5).contains(&y);
+
+            pixels.push(painted.then(|| match (x < 3, y < 3) {
+                (true, true) => 1,
+                (false, true) => 2,
+                (true, false) => 3,
+                (false, false) => 4,
+            }));
+        }
+    }
+
+    let source = frame(6, 6, pixels);
+    let origin = frame_index_set(&source);
+
+    for scaler in AlgorithmScaler::ALL {
+        for factor in [2, 4] {
+            let asset =
+                algorithm_index_map("BOMBER", 0, &source, factor, &palette(), scaler).unwrap();
+
+            assert_eq!(
+                (asset.width, asset.height),
+                (6 * factor, 6 * factor),
+                "{scaler:?} x{factor}"
+            );
+            assert_eq!(asset.origin_indices, Some(origin));
+            assert_eq!(asset.tag, format!("unit_sprite_BOMBER_000_x{factor}"));
+
+            for (texel, pixel) in asset.rgba.chunks_exact(4).enumerate() {
+                let x = texel as u32 % asset.width;
+                let y = texel as u32 / asset.width;
+                let source_x = x / factor;
+                let source_y = y / factor;
+                let painted = (1..5).contains(&source_x) && (1..5).contains(&source_y);
+
+                if !painted {
+                    assert_eq!(pixel, &[0, 0, 0, 0], "{scaler:?} x{factor} ({x}, {y})");
+                    continue;
+                }
+
+                assert_eq!(pixel[3], 255, "coverage at ({x}, {y})");
+                assert!(
+                    origin[usize::from(pixel[0])],
+                    "{scaler:?} x{factor}: index {} at ({x}, {y}) is outside the source set",
+                    pixel[0]
+                );
+                assert_eq!(&pixel[1..3], &[0, 0], "G/B stay unused");
+            }
+        }
+    }
+}
+
+#[test]
+fn each_scaler_declares_its_supported_factors() {
+    let preview = vec![0_u8; 4 * 4 * 4];
+
+    for factor in [2, 4] {
+        assert!(epx_upscale(&preview, 4, 4, factor).is_ok());
+        assert!(scalefx_upscale(&preview, 4, 4, factor).is_ok());
+        assert!(hqx_upscale(&preview, 4, 4, factor).is_ok());
+    }
+
+    assert!(epx_upscale(&preview, 4, 4, 3).is_err());
+    assert!(scalefx_upscale(&preview, 4, 4, 3).is_err());
+    assert!(hqx_upscale(&preview, 4, 4, 3).is_ok(), "hq3x exists");
+    assert!(hqx_upscale(&preview, 4, 4, 5).is_err());
+    assert!(hqx_upscale(&preview, 4, 4, 2).unwrap().len() == 4 * 4 * 4 * 4);
+}

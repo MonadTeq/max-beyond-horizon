@@ -7,12 +7,14 @@
 //!
 //! The production source of a body frame is the **exact `×S` nearest upscale**
 //! ([`SpriteMode::Identity`], the Phase 0 rule): a unit looks exactly like the
-//! original, only larger. [`SpriteMode::Xbrz`] keeps the Phase 1 experiment
-//! (`crate::scale`): the frame is expanded through the palette into a preview,
-//! xBRZ upscales the preview, and the result is quantized back to the source
-//! frame's own index set. The identity mode is the default after the owner's
-//! decision to roll the sprite experiment back; the xBRZ path stays available for
-//! comparison and for an explicit `--sprite-mode xbrz` run.
+//! original, only larger. The HD candidates of the owner's sprite sweep all run
+//! through the same preview + quantizer pipeline ([`frame_index_map`]):
+//! [`SpriteMode::Xbrz`] (xBRZ 1.8), [`SpriteMode::Epx`] (EPX/Scale2x, Scale4x at
+//! ×4), [`SpriteMode::ScaleFx`] (ScaleFX-family corner chamfer) and
+//! [`SpriteMode::Hqx`] (hq2x/hq4x). The identity mode is the default after the
+//! owner's decision to roll the sprite experiment back; every other mode is an
+//! explicit `--sprite-mode` run, and `sprites` writes the candidates to a scratch
+//! directory so the bank is only touched after an acceptance.
 //!
 //! Shadows are a **mask** (`R` = darkening level, `0` — no shadow, `255` — the
 //! full `Rgba::darken(5)`), so an identity shadow is `255` where the original
@@ -43,17 +45,53 @@ pub enum SpriteMode {
     Identity,
     /// xBRZ preview + nearest index of the source frame's own set (Phase 1).
     Xbrz,
+    /// EPX / Scale2x (+ Scale4x at ×4): deterministic corner rule.
+    Epx,
+    /// ScaleFX-family corner chamfer: deterministic, 45° diagonal cuts.
+    ScaleFx,
+    /// hq2x / hq4x: Maxim Stepin's edge-directed rule tables.
+    Hqx,
 }
 
 impl SpriteMode {
     /// Every mode, in report order.
-    pub const ALL: [Self; 2] = [Self::Identity, Self::Xbrz];
+    pub const ALL: [Self; 5] = [
+        Self::Identity,
+        Self::Xbrz,
+        Self::Epx,
+        Self::ScaleFx,
+        Self::Hqx,
+    ];
 
     /// Stable name (`--sprite-mode`, `meta/recipe.json`).
     pub const fn name(self) -> &'static str {
         match self {
             Self::Identity => "identity",
             Self::Xbrz => "xbrz",
+            Self::Epx => "epx",
+            Self::ScaleFx => "scalefx",
+            Self::Hqx => "hqx",
+        }
+    }
+
+    /// The algorithmic scaler behind the mode (`None` for identity and xBRZ).
+    pub const fn algorithm(self) -> Option<scale::AlgorithmScaler> {
+        match self {
+            Self::Identity | Self::Xbrz => None,
+            Self::Epx => Some(scale::AlgorithmScaler::Epx),
+            Self::ScaleFx => Some(scale::AlgorithmScaler::ScaleFx),
+            Self::Hqx => Some(scale::AlgorithmScaler::Hqx),
+        }
+    }
+
+    /// How the mode produces a source (the `recipe.json` field).
+    pub const fn scaler(self) -> &'static str {
+        match self {
+            Self::Identity => "nearest xS (identity)",
+            Self::Xbrz => "xbrz-rs 0.1 (xBRZ 1.8)",
+            Self::Epx => "EPX/Scale2x corner rule, two passes at x4 (Scale4x)",
+            Self::ScaleFx => "ScaleFX-family corner chamfer (x2/x4 geometry)",
+            Self::Hqx => "hqx 0.1 (hq2x/hq4x, Maxim Stepin's rule tables)",
         }
     }
 
@@ -62,7 +100,35 @@ impl SpriteMode {
         match name {
             "identity" => Ok(Self::Identity),
             "xbrz" => Ok(Self::Xbrz),
-            other => anyhow::bail!("unknown sprite mode `{other}` (expected identity|xbrz)"),
+            "epx" => Ok(Self::Epx),
+            "scalefx" => Ok(Self::ScaleFx),
+            "hqx" => Ok(Self::Hqx),
+            other => anyhow::bail!(
+                "unknown sprite mode `{other}` (expected identity|xbrz|epx|scalefx|hqx)"
+            ),
+        }
+    }
+}
+
+/// The index map of one body frame in `mode` (the single dispatch of the sprite
+/// pipeline; both the bank extractor and the candidate sweep go through it).
+pub fn frame_index_map(
+    resource: &str,
+    index: usize,
+    frame: &SpriteFrame,
+    scale: u32,
+    mode: SpriteMode,
+    palette: &scale::PreviewPalette,
+) -> Result<Asset> {
+    match mode {
+        SpriteMode::Identity => index_map(resource, index, frame, scale),
+        SpriteMode::Xbrz => scale::xbrz_index_map(resource, index, frame, scale, palette),
+        SpriteMode::Epx | SpriteMode::ScaleFx | SpriteMode::Hqx => {
+            let scaler = mode
+                .algorithm()
+                .expect("the algorithmic modes always name their scaler");
+
+            scale::algorithm_index_map(resource, index, frame, scale, palette, scaler)
         }
     }
 }
@@ -103,13 +169,7 @@ pub fn extract_with_mode(
             let frame = sheet
                 .frame(index)
                 .with_context(|| format!("`{resource}` frame {index} is missing"))?;
-
-            let asset = match mode {
-                SpriteMode::Identity => index_map(&resource, index, frame, scale)?,
-                SpriteMode::Xbrz => {
-                    scale::xbrz_index_map(&resource, index, frame, scale, &palette)?
-                }
-            };
+            let asset = frame_index_map(&resource, index, frame, scale, mode, &palette)?;
 
             sink.asset(asset)?;
             counts.frames += 1;
@@ -147,6 +207,51 @@ pub fn extract_with_mode(
         }
         counts.shadows += 1;
     }
+
+    Ok(counts)
+}
+
+/// Extracts only the body frames whose **resource name** matches an `--only`
+/// pattern (`BOMBER`), without shadows and without touching the bank.
+///
+/// This is the engine of the `sprites` command: it writes candidate index maps
+/// (identity / xBRZ / EPX / ScaleFX / HQx) into a scratch directory so the same
+/// `render` and `stability` commands can compare them. Selection is the
+/// case-insensitive substring rule of `render::tag_selected`; an empty list keeps
+/// every resource.
+pub fn extract_selected(
+    data: &GameData,
+    scale: u32,
+    mode: SpriteMode,
+    only: &[String],
+    sink: &mut impl AssetSink,
+) -> Result<SpriteCounts> {
+    let mut counts = SpriteCounts::default();
+    let palette = data.preview_palette()?;
+
+    for (resource, _shadow) in resource_table(data) {
+        if !crate::render::tag_selected(&resource, only) {
+            continue;
+        }
+
+        let sheet = data.sprite(&resource)?;
+
+        for index in 0..sheet.len() {
+            let frame = sheet
+                .frame(index)
+                .with_context(|| format!("`{resource}` frame {index} is missing"))?;
+            let asset = frame_index_map(&resource, index, frame, scale, mode, &palette)?;
+
+            sink.asset(asset)?;
+            counts.frames += 1;
+        }
+        counts.sheets += 1;
+    }
+
+    anyhow::ensure!(
+        counts.frames > 0,
+        "no unit sprite resource matched the selection"
+    );
 
     Ok(counts)
 }
@@ -256,7 +361,6 @@ pub fn shadow_map(resource: &str, index: usize, frame: &ShadowFrame, scale: u32)
 pub fn sheet_frames(sheet: &SpriteSheet) -> usize {
     sheet.len()
 }
-
 /// Frames of a decoded shadow sheet (for the report).
 pub fn shadow_frames(sheet: &ShadowSheet) -> usize {
     sheet.len()

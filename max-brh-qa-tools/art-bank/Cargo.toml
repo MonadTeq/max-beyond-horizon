@@ -27,6 +27,11 @@ remaster-encode = { path = "../remaster-encode" }
 # recorded here deliberately (`hd-art-production.md`, Phase 1).
 xbrz-rs = "0.1"
 
+# HQx (hq2x/hq3x/hq4x, Maxim Stepin's rule tables) for the algorithmic sprite
+# sweep. The port is checked against the reference C implementation and carries
+# alpha through the blends; LGPL-2.1-or-later, compatible with this GPL-3.0 tool.
+hqx = "0.1"
+
 # Lossless PNG input/output only (no JPEG/WebP/GIF codecs in the build).
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive"] }

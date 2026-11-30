@@ -550,10 +550,7 @@ fn write_recipe(
                exact nearest coverage (transparent index = A 0). Terrain tiles keep the \
                Phase 2 xbrz-locked pipeline; shadows, fonts and the procedural ui_* \
                prototypes remain the exact xS nearest upscale. No model, no AI.",
-        sprite_scaler: match sprite_mode {
-            SpriteMode::Identity => "nearest xS (identity)",
-            SpriteMode::Xbrz => "xbrz-rs 0.1 (xBRZ 1.8)",
-        },
+        sprite_scaler: sprite_mode.scaler(),
         sprite_mode: sprite_mode.name(),
         quantizer: "nearest over the source frame's index set, tie-break: lower index",
         tile_mode: tile_mode.name(),

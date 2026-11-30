@@ -74,6 +74,55 @@ fn a_shadow_map_carries_the_level_in_r_and_full_alpha() {
 }
 
 #[test]
+fn every_sprite_mode_round_trips_its_cli_name() {
+    for mode in SpriteMode::ALL {
+        assert_eq!(SpriteMode::parse(mode.name()).unwrap(), mode);
+        assert_eq!(
+            mode.algorithm().is_some(),
+            !matches!(mode, SpriteMode::Identity | SpriteMode::Xbrz),
+            "{mode:?}"
+        );
+        assert!(!mode.scaler().is_empty());
+    }
+
+    assert!(
+        SpriteMode::parse("hq4x").is_err(),
+        "only the mode names parse"
+    );
+    assert_eq!(
+        SpriteMode::default(),
+        SpriteMode::Identity,
+        "the production default stays the identity map"
+    );
+}
+
+#[test]
+fn an_algorithmic_mode_keeps_the_tag_and_the_block_size() {
+    let mut rgb = [[0_u8; 3]; max_render::palette::PALETTE_SIZE];
+
+    for (index, entry) in rgb.iter_mut().enumerate() {
+        let index = index as u8;
+
+        *entry = [index, index.wrapping_mul(7), index.wrapping_mul(13)];
+    }
+
+    let palette = crate::scale::PreviewPalette::from_rgb(rgb);
+    let source = frame(
+        3,
+        2,
+        vec![Some(1), Some(2), Some(1), Some(2), Some(1), Some(2)],
+    );
+
+    for mode in [SpriteMode::Epx, SpriteMode::ScaleFx, SpriteMode::Hqx] {
+        let asset = frame_index_map("BOMBER", 7, &source, 4, mode, &palette).unwrap();
+
+        assert_eq!(asset.tag, "unit_sprite_BOMBER_007_x4", "{mode:?}");
+        assert_eq!((asset.width, asset.height), (12, 8), "{mode:?}");
+        assert!(asset.origin_indices.is_some(), "{mode:?}");
+    }
+}
+
+#[test]
 fn the_bank_uses_the_body_resource_in_the_sprite_and_shadow_tags() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
