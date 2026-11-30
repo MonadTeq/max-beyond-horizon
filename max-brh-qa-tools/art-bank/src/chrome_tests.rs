@@ -120,10 +120,8 @@ fn a_chrome_picture_is_xbrz_upscaled_quantized_and_keeps_its_cut_out() {
     let palette = MapPalette::from_rgb(palette_with(&[(0, [255, 0, 0]), (1, [0, 255, 0])]));
     // 2×2: red, transparent / green, red. The transparent texel must stay A = 0
     // in every one of its ×2 output texels; the opaque ones take palette colours.
-    let rgba = [
-        255, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0, 255, 255, 0, 0, 255,
-    ];
-    let asset = chrome_asset("ENDTRN_U", 2, 2, &rgba, 2, &palette).expect("asset");
+    let rgba = [255, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0, 255, 255, 0, 0, 255];
+    let asset = chrome_asset(&picture("ENDTRN_U", 2, 2, &rgba, &palette), 2).expect("asset");
 
     assert_eq!(asset.tag, "chrome_ENDTRN_U_x2");
     assert_eq!(asset.class, crate::bank::AssetClass::Chrome);
@@ -153,7 +151,7 @@ fn a_chrome_picture_is_xbrz_upscaled_quantized_and_keeps_its_cut_out() {
 
     assert_eq!(
         asset,
-        chrome_asset("ENDTRN_U", 2, 2, &rgba, 2, &palette).expect("asset"),
+        chrome_asset(&picture("ENDTRN_U", 2, 2, &rgba, &palette), 2).expect("asset"),
         "the pipeline is deterministic"
     );
 }
@@ -162,7 +160,7 @@ fn a_chrome_picture_is_xbrz_upscaled_quantized_and_keeps_its_cut_out() {
 fn a_chrome_source_picture_has_the_tag_convention_of_r5() {
     let palette = MapPalette::from_rgb(palette_with(&[(0, [1, 2, 3])]));
     let rgba = [1, 2, 3, 255];
-    let asset = chrome_asset("PANELTOP", 1, 1, &rgba, 4, &palette).expect("asset");
+    let asset = chrome_asset(&picture("PANELTOP", 1, 1, &rgba, &palette), 4).expect("asset");
 
     assert_eq!(asset.tag, "chrome_PANELTOP_x4", "the MAX.RES name verbatim");
     assert_eq!((asset.width, asset.height), (4, 4));
@@ -184,7 +182,11 @@ fn every_interface_picture_of_the_original_archive_is_banked() {
     let data = GameData::open(&root).unwrap();
     let images = data.ui_images();
 
-    assert_eq!(images.len(), 536, "the shared `ui` classification, one tag each");
+    assert_eq!(
+        images.len(),
+        536,
+        "the shared `ui` classification, one tag each"
+    );
     assert_eq!(
         images
             .iter()
@@ -196,6 +198,17 @@ fn every_interface_picture_of_the_original_archive_is_banked() {
     assert!(images.iter().any(|image| image.name == CHROME_FRAME));
     assert!(images.iter().any(|image| image.name == CHROME_PANEL_TOP));
     assert!(images.iter().any(|image| image.name == CHROME_PANEL_BOTTOM));
+}
+
+/// One synthetic interface picture with an identity RGBA buffer.
+fn picture(name: &str, width: u32, height: u32, rgba: &[u8], palette: &MapPalette) -> Picture {
+    Picture {
+        name: name.to_string(),
+        width,
+        height,
+        rgba: rgba.to_vec(),
+        palette: palette.clone(),
+    }
 }
 
 /// A 256-entry palette with the given entries; all others are blue, so the

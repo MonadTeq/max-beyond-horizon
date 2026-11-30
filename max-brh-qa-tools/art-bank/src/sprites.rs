@@ -5,16 +5,17 @@
 //! is a **high-resolution index map** — `R` = palette index, `A` = coverage
 //! (`max_render::hd_sprites`).
 //!
-//! The production source of a body frame is the **exact `×S` nearest upscale**
-//! ([`SpriteMode::Identity`], the Phase 0 rule): a unit looks exactly like the
-//! original, only larger. The HD candidates of the owner's sprite sweep all run
-//! through the same preview + quantizer pipeline ([`frame_index_map`]):
-//! [`SpriteMode::Xbrz`] (xBRZ 1.8), [`SpriteMode::Epx`] (EPX/Scale2x, Scale4x at
-//! ×4), [`SpriteMode::ScaleFx`] (ScaleFX-family corner chamfer) and
-//! [`SpriteMode::Hqx`] (hq2x/hq4x). The identity mode is the default after the
-//! owner's decision to roll the sprite experiment back; every other mode is an
-//! explicit `--sprite-mode` run, and `sprites` writes the candidates to a scratch
-//! directory so the bank is only touched after an acceptance.
+//! The production source of a body frame is **xBRZ 1.8** ([`SpriteMode::Xbrz`],
+//! the owner's Phase 4 decision): the frame is previewed through the palette,
+//! upscaled, and quantized back to the source frame's own index set with the exact
+//! nearest coverage. The exact `×S` nearest map ([`SpriteMode::Identity`]) stays
+//! available as the reference. The other HD candidates of the owner's sprite sweep
+//! all run through the same preview + quantizer pipeline ([`frame_index_map`]):
+//! [`SpriteMode::Epx`] (EPX/Scale2x, Scale4x at ×4), [`SpriteMode::ScaleFx`]
+//! (ScaleFX-family corner chamfer) and [`SpriteMode::Hqx`] (hq2x/hq4x). Every
+//! non-default mode is an explicit `--sprite-mode` run, and `sprites` writes the
+//! candidates to a scratch directory so the bank is only touched after an
+//! acceptance.
 //!
 //! Shadows are a **mask** (`R` = darkening level, `0` — no shadow, `255` — the
 //! full `Rgba::darken(5)`), so an identity shadow is `255` where the original
@@ -39,11 +40,11 @@ use crate::scale;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum SpriteMode {
     /// Exact `×S` nearest upscale of the index map — the original look, only
-    /// larger. The production default (the Phase 1 xBRZ experiment is rolled
-    /// back for unit sprites; owner decision).
-    #[default]
+    /// larger. Kept as the identity reference (`--sprite-mode identity`).
     Identity,
-    /// xBRZ preview + nearest index of the source frame's own set (Phase 1).
+    /// xBRZ preview + nearest index of the source frame's own set. The production
+    /// default (owner decision, Phase 4).
+    #[default]
     Xbrz,
     /// EPX / Scale2x (+ Scale4x at ×4): deterministic corner rule.
     Epx,
@@ -147,7 +148,7 @@ pub struct SpriteCounts {
 }
 
 /// Extracts every body frame and every shadow frame of the 92 units at `scale`
-/// with the production mode ([`SpriteMode::Identity`]).
+/// with the production mode ([`SpriteMode::Xbrz`]).
 pub fn extract(data: &GameData, scale: u32, sink: &mut impl AssetSink) -> Result<SpriteCounts> {
     extract_with_mode(data, scale, SpriteMode::default(), sink)
 }

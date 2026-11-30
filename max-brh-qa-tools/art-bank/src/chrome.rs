@@ -38,6 +38,7 @@ use max_assets::interface::{UiImageData, UiImageKind};
 use max_render::buffer::RgbaBuffer;
 use max_render::ui::{render_ui, Button, ListBox, Rect, TextBox, UiBox, UiState, UiTheme, Widget};
 
+use crate::background::Background;
 use crate::bank::{chrome_tag, ui_tag, Asset, AssetSink};
 use crate::data::GameData;
 use crate::png::nearest_upscale;
@@ -58,19 +59,40 @@ pub const UI_PROTOTYPE_WIDTH: i32 = 64;
 /// Nominal logical height of a UI box prototype.
 pub const UI_PROTOTYPE_HEIGHT: i32 = 16;
 
-/// Extracts every `MAX.RES` interface picture at `scale`.
+/// One interface picture of `MAX.RES` with its identity RGBA and its palette.
 ///
-/// The three chrome images of `HdChrome` are emitted first (in
-/// [`CHROME_IMAGES`] order), then every further picture in archive order.
-/// Returns the number of assets written (537 at either scale).
-pub fn extract(data: &GameData, scale: u32, sink: &mut impl AssetSink) -> Result<usize> {
+/// The identity RGBA is the picture the game draws: opaque for a `BigImage`,
+/// `A = 0` on the transparent index of a `SimpleImage`. The palette is the one
+/// the picture's colours are quantized to — the picture's own palette for a
+/// `BigImage`, the `FRAMEPIC` window palette for a `SimpleImage`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Picture {
+    /// `MAX.RES` name, verbatim (the `<RES>` of the `chrome_*` tag).
+    pub name: String,
+    /// Width in the original data.
+    pub width: u32,
+    /// Height in the original data.
+    pub height: u32,
+    /// Identity RGBA8 pixels.
+    pub rgba: Vec<u8>,
+    /// Quantization target.
+    pub palette: MapPalette,
+}
+
+/// Every interface picture of `MAX.RES`, in bank order (536 records).
+///
+/// The three `HdChrome` pictures come first (`FRAMEPIC`, `PANELTOP`, `PANELBTM`),
+/// then every further archive picture. The order is fixed, so `extract`, the
+/// external-AI preview and the quantizer see one list; the classifier is the
+/// shared `max_assets::interface` one.
+pub fn pictures(data: &GameData) -> Result<Vec<Picture>> {
     let frame = data.big_image(CHROME_FRAME)?;
     let panel_top = data.simple_image(CHROME_PANEL_TOP)?;
     let panel_bottom = data.simple_image(CHROME_PANEL_BOTTOM)?;
     let window = window_palette(&frame);
-    let mut written = 0;
+    let mut out = Vec::with_capacity(536);
 
-    for (resource, width, height, rgba, palette) in [
+    for (name, width, height, rgba, palette) in [
         (
             CHROME_FRAME,
             u32::from(frame.width as u16),
@@ -93,10 +115,13 @@ pub fn extract(data: &GameData, scale: u32, sink: &mut impl AssetSink) -> Result
             window.clone(),
         ),
     ] {
-        sink.asset(chrome_asset(
-            resource, width, height, &rgba, scale, &palette,
-        )?)?;
-        written += 1;
+        out.push(Picture {
+            name: name.to_string(),
+            width,
+            height,
+            rgba,
+            palette,
+        });
     }
 
     for image in data.ui_images() {
@@ -128,14 +153,28 @@ pub fn extract(data: &GameData, scale: u32, sink: &mut impl AssetSink) -> Result
             ),
         };
 
-        sink.asset(chrome_asset(
-            &image.name,
+        out.push(Picture {
+            name: image.name,
             width,
             height,
-            &rgba,
-            scale,
-            &palette,
-        )?)?;
+            rgba,
+            palette,
+        });
+    }
+
+    Ok(out)
+}
+
+/// Extracts every `MAX.RES` interface picture at `scale`.
+///
+/// The three chrome images of `HdChrome` are emitted first (in
+/// [`CHROME_IMAGES`] order), then every further picture in archive order.
+/// Returns the number of assets written (536 at either scale).
+pub fn extract(data: &GameData, scale: u32, sink: &mut impl AssetSink) -> Result<usize> {
+    let mut written = 0;
+
+    for picture in pictures(data)? {
+        sink.asset(chrome_asset(&picture, scale)?)?;
         written += 1;
     }
 
@@ -287,42 +326,38 @@ fn palette_of_big(image: &BigImage) -> MapPalette {
 /// `palette` (tie: lower index) and every texel that was transparent in the
 /// source cut out (`A = 0`). Coverage is the exact nearest upscale, so the
 /// silhouette of a button never drifts.
-fn chrome_asset(
-    resource: &str,
-    width: u32,
-    height: u32,
-    rgba: &[u8],
-    scale: u32,
-    palette: &MapPalette,
-) -> Result<Asset> {
+fn chrome_asset(picture: &Picture, scale: u32) -> Result<Asset> {
     anyhow::ensure!(scale == 2 || scale == 4, "chrome runs at x2 or x4");
     anyhow::ensure!(
-        rgba.len() == width as usize * height as usize * 4,
-        "`{resource}`: {} bytes for {width}x{height}",
-        rgba.len()
+        picture.rgba.len() == picture.width as usize * picture.height as usize * 4,
+        "`{}`: {} bytes for {}x{}",
+        picture.name,
+        picture.rgba.len(),
+        picture.width,
+        picture.height
     );
 
     // xBRZ blends neighbouring RGB values; a transparent texel is `(0, 0, 0, 0)`
     // and would drag a black fringe into the edge. A cut-out has no visible
     // colour, so it is filled with the nearest opaque colour before the upscale
     // and restored from the exact source coverage afterwards.
-    let filled = fill_transparent(rgba, width, height);
-    let upscaled = xbrz_upscale(&filled, width, height, scale)?;
+    let filled = fill_transparent(&picture.rgba, picture.width, picture.height);
+    let upscaled = xbrz_upscale(&filled, picture.width, picture.height, scale)?;
     let out = quantize_with_coverage(
         &upscaled,
-        width * scale,
-        height * scale,
-        rgba,
-        width,
-        height,
+        picture.width * scale,
+        picture.height * scale,
+        &picture.rgba,
+        picture.width,
+        picture.height,
         scale,
-        palette,
+        &picture.palette,
     );
 
     Asset::new(
-        chrome_tag(resource, scale),
-        width * scale,
-        height * scale,
+        chrome_tag(&picture.name, scale),
+        picture.width * scale,
+        picture.height * scale,
         out,
     )
 }
@@ -353,11 +388,8 @@ fn fill_transparent(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
                     let candidate = (y * width + px) * 4;
 
                     if out[candidate + 3] != 0 {
-                        replacement = Some([
-                            out[candidate],
-                            out[candidate + 1],
-                            out[candidate + 2],
-                        ]);
+                        replacement =
+                            Some([out[candidate], out[candidate + 1], out[candidate + 2]]);
                         break;
                     }
                 }
@@ -368,11 +400,8 @@ fn fill_transparent(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
                     let candidate = (y * width + px) * 4;
 
                     if out[candidate + 3] != 0 {
-                        replacement = Some([
-                            out[candidate],
-                            out[candidate + 1],
-                            out[candidate + 2],
-                        ]);
+                        replacement =
+                            Some([out[candidate], out[candidate + 1], out[candidate + 2]]);
                         break;
                     }
                 }
@@ -380,21 +409,15 @@ fn fill_transparent(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
 
             if replacement.is_none() {
                 'column: for step in 1..height {
-                    for py in [
-                        y.checked_sub(step),
-                        (y + step < height).then_some(y + step),
-                    ] {
+                    for py in [y.checked_sub(step), (y + step < height).then_some(y + step)] {
                         let Some(py) = py else {
                             continue;
                         };
                         let candidate = (py * width + x) * 4;
 
                         if out[candidate + 3] != 0 {
-                            replacement = Some([
-                                out[candidate],
-                                out[candidate + 1],
-                                out[candidate + 2],
-                            ]);
+                            replacement =
+                                Some([out[candidate], out[candidate + 1], out[candidate + 2]]);
                             break 'column;
                         }
                     }
@@ -431,23 +454,20 @@ fn quantize_with_coverage(
         for x in 0..width {
             let source_x = x / scale;
             let source_y = y / scale;
-            let source_at =
-                ((source_y.min(source_height - 1) * source_width + source_x.min(source_width - 1))
-                    * 4) as usize;
+            let source_at = ((source_y.min(source_height - 1) * source_width
+                + source_x.min(source_width - 1))
+                * 4) as usize;
             let at = ((y * width + x) * 4) as usize;
 
             if source[source_at + 3] == 0 {
                 continue;
             }
 
-            let key =
-                (u32::from(upscaled[at]) << 16) | (u32::from(upscaled[at + 1]) << 8) | u32::from(upscaled[at + 2]);
+            let key = (u32::from(upscaled[at]) << 16)
+                | (u32::from(upscaled[at + 1]) << 8)
+                | u32::from(upscaled[at + 2]);
             let color = *cache.entry(key).or_insert_with(|| {
-                palette.color(palette.nearest([
-                    upscaled[at],
-                    upscaled[at + 1],
-                    upscaled[at + 2],
-                ]))
+                palette.color(palette.nearest([upscaled[at], upscaled[at + 1], upscaled[at + 2]]))
             });
 
             out[at..at + 3].copy_from_slice(&color);
@@ -466,6 +486,189 @@ fn upscaled(tag: String, width: u32, height: u32, rgba: &[u8], scale: u32) -> Re
         height * scale,
         nearest_upscale(width, height, rgba, scale),
     )
+}
+
+/// The identity picture flattened onto `background`, at its **source** size.
+///
+/// This is exactly what an external upscaler is allowed to see for an interface
+/// picture: the palette-expanded RGBA, with the cut-out of a `SimpleImage` filled
+/// by the opaque background (Real-ESRGAN reads a transparent field as black).
+pub fn preview_rgba(picture: &Picture, background: Background) -> Vec<u8> {
+    let mut rgba = picture.rgba.clone();
+
+    background.composite(&mut rgba);
+
+    rgba
+}
+
+/// One line of the external-AI UI quantization report.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct UiQuantizeStats {
+    /// `MAX.RES` name.
+    pub name: String,
+    /// Source width.
+    pub width: u32,
+    /// Source height.
+    pub height: u32,
+    /// Scale the AI picture was quantized at.
+    pub scale: u32,
+    /// Covered (opaque) source texels.
+    pub covered: usize,
+    /// Covered texels whose quantized colour equals the identity colour.
+    pub exact: usize,
+    /// Texels whose coverage differs from the exact nearest source coverage.
+    pub coverage_mismatch: usize,
+    /// Output texels whose colour is not a picture-palette entry (must be 0).
+    pub palette_escapes: u64,
+    /// Distinct palette indices the source picture uses.
+    pub source_indices: usize,
+    /// Distinct palette indices the quantized result uses.
+    pub result_indices: usize,
+    /// Largest per-channel difference from the identity colour.
+    pub max_delta: u8,
+    /// Sum of the per-channel differences over covered texels.
+    pub sum_delta: u64,
+}
+
+impl UiQuantizeStats {
+    /// Share of covered texels that kept the identity colour (`0..=1`).
+    pub fn exact_ratio(&self) -> f64 {
+        if self.covered == 0 {
+            0.0
+        } else {
+            self.exact as f64 / self.covered as f64
+        }
+    }
+
+    /// Mean per-channel difference from the identity colour.
+    pub fn mean_delta(&self) -> f64 {
+        if self.covered == 0 {
+            0.0
+        } else {
+            self.sum_delta as f64 / (self.covered as f64 * 3.0)
+        }
+    }
+}
+
+/// Quantizes an external AI picture of an interface picture into its own palette.
+///
+/// This is the Phase 2 tile rule applied to the R5 picture class: every output
+/// texel is mapped to the **nearest colour of the picture's palette** (own palette
+/// for a `BigImage`, the window palette for a `SimpleImage`; equal distance goes
+/// to the lower index), and the coverage is the exact nearest upscale of the
+/// **source** alpha, so a cut-out stays a cut-out and the silhouette cannot drift.
+/// The AI picture must be exactly `×scale` of the source: a resize would move the
+/// silhouette, and coverage is taken from the original anyway.
+pub fn quantize_external(
+    picture: &Picture,
+    scale: u32,
+    rgba: &[u8],
+) -> Result<(Vec<u8>, UiQuantizeStats)> {
+    anyhow::ensure!(scale == 2 || scale == 4, "UI quantization runs at x2 or x4");
+
+    let width = picture.width * scale;
+    let height = picture.height * scale;
+
+    anyhow::ensure!(
+        rgba.len() == width as usize * height as usize * 4,
+        "`{}`: AI picture is {} bytes, expected {}x{} RGBA",
+        picture.name,
+        rgba.len(),
+        width,
+        height
+    );
+
+    let mut out = vec![0_u8; (width * height * 4) as usize];
+    let mut stats = UiQuantizeStats {
+        name: picture.name.clone(),
+        width: picture.width,
+        height: picture.height,
+        scale,
+        ..UiQuantizeStats::default()
+    };
+    let mut cache: HashMap<u32, (u8, [u8; 3])> = HashMap::new();
+    let mut source_cache: HashMap<u32, u8> = HashMap::new();
+    let mut source_indices = [false; 256];
+    let mut result_indices = [false; 256];
+
+    for y in 0..height {
+        for x in 0..width {
+            let source_x = x / scale;
+            let source_y = y / scale;
+            let source_at = ((source_y * picture.width + source_x) * 4) as usize;
+            let at = ((y * width + x) * 4) as usize;
+
+            if picture.rgba[source_at + 3] == 0 {
+                // A cut-out: the output stays fully transparent. The AI field is
+                // skipped before it can become a palette index.
+                if out[at + 3] != 0 {
+                    stats.coverage_mismatch += 1;
+                }
+
+                continue;
+            }
+
+            stats.covered += 1;
+
+            let key = (u32::from(rgba[at]) << 16)
+                | (u32::from(rgba[at + 1]) << 8)
+                | u32::from(rgba[at + 2]);
+            let (index, color) = *cache.entry(key).or_insert_with(|| {
+                let index = picture
+                    .palette
+                    .nearest([rgba[at], rgba[at + 1], rgba[at + 2]]);
+
+                (index, picture.palette.color(index))
+            });
+
+            if !picture.palette.contains(color) {
+                // Cannot happen by construction (`color` comes from the palette),
+                // but the report must be able to see a change.
+                stats.palette_escapes += 1;
+            }
+
+            out[at..at + 3].copy_from_slice(&color);
+            out[at + 3] = u8::MAX;
+
+            let source_rgb = [
+                picture.rgba[source_at],
+                picture.rgba[source_at + 1],
+                picture.rgba[source_at + 2],
+            ];
+            let source_key = (u32::from(source_rgb[0]) << 16)
+                | (u32::from(source_rgb[1]) << 8)
+                | u32::from(source_rgb[2]);
+            let source_index = *source_cache
+                .entry(source_key)
+                .or_insert_with(|| picture.palette.nearest(source_rgb));
+
+            source_indices[usize::from(source_index)] = true;
+            result_indices[usize::from(index)] = true;
+
+            let delta = source_rgb
+                .iter()
+                .zip(color.iter())
+                .map(|(source, derived)| source.abs_diff(*derived))
+                .max()
+                .unwrap_or(0);
+
+            stats.max_delta = stats.max_delta.max(delta);
+            stats.sum_delta += source_rgb
+                .iter()
+                .zip(color.iter())
+                .map(|(source, derived)| u64::from(source.abs_diff(*derived)))
+                .sum::<u64>();
+
+            if color == source_rgb {
+                stats.exact += 1;
+            }
+        }
+    }
+
+    stats.source_indices = source_indices.iter().filter(|used| **used).count();
+    stats.result_indices = result_indices.iter().filter(|used| **used).count();
+
+    Ok((out, stats))
 }
 
 #[cfg(test)]

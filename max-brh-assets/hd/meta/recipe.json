@@ -1,11 +1,11 @@
 {
-  "version": 3,
-  "phase": 3,
+  "version": 4,
+  "phase": 4,
   "generator": "art-bank 0.1.28-alpha",
-  "method": "xbrz+quantize+seam-lock (terrain tiles), nearest (unit sprites, shadows, fonts), xbrz+own-palette quantization (every MAX.RES interface picture), nearest (procedural UI box prototypes)",
-  "note": "Phase 3: unit body frames are back to the exact xS nearest identity (the original look; the Phase 1 xBRZ experiment is available with `--sprite-mode xbrz`). Every MAX.RES interface picture — FRAMEPIC, PANELTOP/PANELBTM, 498 SimpleImage buttons/fields/lists and 39 BigImage menu/dialog backgrounds — is the identity RGBA picture upscaled by xBRZ, quantized to the picture's own palette (own palette for a BigImage, the FRAMEPIC window palette for a SimpleImage; tie -> lower index) with the exact nearest coverage (transparent index = A 0). Terrain tiles keep the Phase 2 xbrz-locked pipeline; shadows, fonts and the procedural ui_* prototypes remain the exact xS nearest upscale. No model, no AI.",
-  "sprite_scaler": "nearest xS (identity)",
-  "sprite_mode": "identity",
+  "method": "xbrz+quantize+seam-lock (terrain tiles), xbrz+index-quantization (unit sprites), xbrz+own-palette quantization (every MAX.RES interface picture), nearest (shadows, fonts, procedural UI box prototypes)",
+  "note": "Phase 4: owner decision — unit body frames are xBRZ 1.8 (preview, then nearest index of the source frame's own set, exact nearest coverage), the default of the accepted bank; `--sprite-mode identity` keeps the exact xS nearest reference available. Every MAX.RES interface picture — FRAMEPIC, PANELTOP/PANELBTM, 497 SimpleImage buttons/fields/lists and 39 BigImage menu/dialog backgrounds — is the identity RGBA picture upscaled by xBRZ, quantized to the picture's own palette (own palette for a BigImage, the FRAMEPIC window palette for a SimpleImage; tie -> lower index) with the exact nearest coverage (transparent index = A 0). Terrain tiles keep the Phase 2 xbrz-locked pipeline; shadows, fonts and the procedural ui_* prototypes remain the exact xS nearest upscale. No model, no AI.",
+  "sprite_scaler": "xbrz-rs 0.1 (xBRZ 1.8)",
+  "sprite_mode": "xbrz",
   "quantizer": "nearest over the source frame's index set, tie-break: lower index",
   "tile_mode": "xbrz-locked",
   "tile_scaler": "xbrz-rs 0.1 (xBRZ 1.8), per tile + seam lock",
@@ -30,7 +30,7 @@
       "class": "unit_sprite",
       "scale": 2,
       "tags": 1530,
-      "bytes": 4353928
+      "bytes": 7185869
     },
     {
       "class": "unit_shadow",
@@ -66,7 +66,7 @@
       "class": "unit_sprite",
       "scale": 4,
       "tags": 1530,
-      "bytes": 5963257
+      "bytes": 16963500
     },
     {
       "class": "unit_shadow",

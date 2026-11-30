@@ -91,8 +91,8 @@ fn every_sprite_mode_round_trips_its_cli_name() {
     );
     assert_eq!(
         SpriteMode::default(),
-        SpriteMode::Identity,
-        "the production default stays the identity map"
+        SpriteMode::Xbrz,
+        "the production default is xBRZ (owner decision, Phase 4)"
     );
 }
 

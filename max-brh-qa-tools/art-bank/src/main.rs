@@ -52,12 +52,16 @@ use art_bank::check::CheckSummary;
 use art_bank::data::GameData;
 use art_bank::encode::POLICY;
 use art_bank::extract::{ExtractSummary, FreezeSummary};
+use art_bank::portraits::{self, PortraitSummary};
 use art_bank::quantize::{PreviewSummary, QuantizeSummary};
 use art_bank::render::RenderSummary;
 use art_bank::sheets::{self, TileInputMode, TilePreviewSummary, TileQuantizeSummary};
 use art_bank::sprites::{self, SpriteMode};
 use art_bank::stability::{self, PairDrift, ResourceStability, StabilitySummary};
 use art_bank::tile_scale::{self, SeamSource, TileMode};
+use art_bank::ui::{
+    self, PreviewSummary as UiPreviewSummary, QuantizeSummary as UiQuantizeSummary,
+};
 use art_bank::{bank, check, encode, extract, quantize, render};
 
 /// A bank of more than this many bytes needs a size policy (the plan's threshold).
@@ -69,9 +73,12 @@ fn main() -> Result<()> {
     match arguments.first().map(String::as_str) {
         Some("extract") => extract_command(&arguments),
         Some("preview") => preview_command(&arguments),
+        Some("preview-ui") => preview_ui_command(&arguments),
         Some("preview-tiles") => preview_tiles_command(&arguments),
+        Some("portraits") => portraits_command(&arguments),
         Some("sprites") => sprites_command(&arguments),
         Some("quantize") => quantize_command(&arguments),
+        Some("quantize-ui") => quantize_ui_command(&arguments),
         Some("quantize-tiles") => quantize_tiles_command(&arguments),
         Some("render") => render_command(&arguments),
         Some("seams") => seams_command(&arguments),
@@ -93,14 +100,18 @@ fn main() -> Result<()> {
 
 fn usage() {
     println!(
-        "art-bank — HD art bank for the remaster (Phase 2: tiles, seams, xBRZ, AI sheets)\n\
+        "art-bank — HD art bank for the remaster (xBRZ bank, seams, external AI)\n\
          \n\
          usage: art-bank <command> [--root DIR] [--scales 2,4]\n\
          \x20      art-bank preview  [--out DIR] [--background MAGENTA|NONE]\n\
          \x20                            [--only PATTERN]...\n\
+         \x20      art-bank preview-ui [--out DIR] [--background MAGENTA|NONE]\n\
+         \x20                            [--only PATTERN]...\n\
          \x20      art-bank preview-tiles [--out DIR] [--grid N] [--world WORLD]\n\
+         \x20      art-bank portraits [--out DIR]\n\
          \x20      art-bank sprites  [--sprite-mode M] [--out DIR] [--only PATTERN]...\n\
          \x20      art-bank quantize [--in DIR] [--out DIR] [--error-diffusion]\n\
+         \x20      art-bank quantize-ui --in DIR [--out DIR]\n\
          \x20      art-bank quantize-tiles --in DIR [--out DIR] [--mode sheets|singles]\n\
          \x20                            [--manifest FILE]\n\
          \x20      art-bank render   [--in DIR] [--out DIR] [--only PATTERN]...\n\
@@ -114,19 +125,29 @@ fn usage() {
          \n\
          commands:\n\
          \x20 extract  write max-brh-assets/hd/sources_x<S>/*.png (xBRZ + map-palette\n\
-         \x20          quantization + seam lock for tiles, nearest for unit body frames\n\
-         \x20          (identity), xBRZ + own-palette quantization for every MAX.RES\n\
-         \x20          interface picture, nearest for shadows/fonts/ui slots) plus\n\
-         \x20          meta/recipe.json and the freeze list meta/sources.sha256\n\
+         \x20          quantization + seam lock for tiles, xBRZ + index quantization for\n\
+         \x20          unit body frames (the Phase 4 default), xBRZ + own-palette\n\
+         \x20          quantization for every MAX.RES interface picture, nearest for\n\
+         \x20          shadows/fonts/ui slots) plus meta/recipe.json and the freeze list\n\
+         \x20          meta/sources.sha256\n\
          \x20 preview  export the RGBA preview of every unit frame for an external AI:\n\
          \x20          <out>/sources_x<S>/<tag>.png (default target/ai-preview); the\n\
          \x20          default background is opaque MAGENTA, so a 3-channel model does\n\
          \x20          not read the transparent area as black; --background NONE keeps\n\
          \x20          the straight RGBA export\n\
+         \x20 preview-ui  export every MAX.RES interface picture (536) at its source\n\
+         \x20          size as identity RGBA flattened onto MAGENTA (default\n\
+         \x20          target/ai-ui/sources_x<S>), file name = target chrome_* tag\n\
+         \x20 portraits  export the unit-portrait identity catalog (P_* static\n\
+         \x20          portraits + all FLC frames, FRAMEPIC window palette) with a\n\
+         \x20          manifest of the unit_portrait_* tags (separate from the bank)\n\
          \x20 preview-tiles  export per-texture tile singles and 3x3 context sheets for\n\
          \x20          an external AI plus manifest.json (default target/ai-tiles)\n\
          \x20 quantize map AI pictures under --in back to the source frame's index set\n\
          \x20          (coverage = exact nearest of the original; error diffusion off)\n\
+         \x20 quantize-ui  map external AI UI pictures back to the picture's own\n\
+         \x20          palette with the original coverage mask (default\n\
+         \x20          target/art-bank-ui-quantized + ui-quantize-report.json)\n\
          \x20 sprites  write candidate xS index maps of the selected unit body frames\n\
          \x20          for one --sprite-mode (default target/art-bank-sprites); the bank\n\
          \x20          is not touched, and render/stability read the directory\n\
@@ -158,9 +179,10 @@ fn usage() {
          \x20 --tile-mode M   extract: identity | xbrz | xbrz-locked | sheet | sheet-locked\n\
          \x20                 (default xbrz-locked: xBRZ + map palette + seam lock)\n\
          \x20 --sprite-mode M extract/sprites: identity | xbrz | epx | scalefx | hqx\n\
-         \x20                 (default identity: exact xS nearest; xbrz and the\n\
-         \x20                 algorithmic epx/scalefx/hqx are the HD candidates)\n\
-         \x20 --in DIR        quantize/quantize-tiles/stability: AI output directory\n\
+         \x20                 (default xbrz: the accepted Phase 4 bank; identity is the\n\
+         \x20                 exact xS nearest reference, epx/scalefx/hqx are candidates)\n\
+         \x20 --in DIR        quantize/quantize-ui/quantize-tiles/stability: AI output\n\
+         \x20                 directory\n\
          \x20 --out DIR       preview/preview-tiles/quantize/quantize-tiles/encode output\n\
          \x20 --grid N        preview-tiles: context grid, odd and at least 3 (default 3)\n\
          \x20 --world W       preview-tiles: only one planet (default: all 24)\n\
@@ -220,6 +242,60 @@ fn preview_command(arguments: &[String]) -> Result<()> {
     let summary = quantize::export_preview(&bank, &out, &scales, background, &only)?;
 
     print_preview(&summary);
+
+    Ok(())
+}
+
+/// `portraits`: the owner's separate portrait catalog (identity reference).
+fn portraits_command(arguments: &[String]) -> Result<()> {
+    let root = bank::find_root(arguments)?;
+    let data = GameData::open(&root)?;
+    let out = option(arguments, "--out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| ArtBank::new(&root).dir().join(portraits::PORTRAITS_DIR));
+    let summary = portraits::export(&data, &out)?;
+
+    print_portraits(&summary);
+
+    Ok(())
+}
+
+/// `preview-ui`: source-size identity RGBA of every interface picture.
+fn preview_ui_command(arguments: &[String]) -> Result<()> {
+    let root = bank::find_root(arguments)?;
+    let scales = scales(arguments)?;
+    let data = GameData::open(&root)?;
+    let out = option(arguments, "--out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join(ui::PREVIEW_DIR));
+    let background = option(arguments, "--background")
+        .map(|value| Background::parse(&value))
+        .transpose()?
+        .unwrap_or_default();
+    let only = patterns(arguments, "--only")?;
+
+    let summary = ui::export_preview(&data, &out, &scales, background, &only)?;
+
+    print_preview_ui(&summary);
+
+    Ok(())
+}
+
+/// `quantize-ui`: maps an external AI UI picture back to the picture's palette.
+fn quantize_ui_command(arguments: &[String]) -> Result<()> {
+    let root = bank::find_root(arguments)?;
+    let scales = scales(arguments)?;
+    let data = GameData::open(&root)?;
+    let input = option(arguments, "--in")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join(ui::PREVIEW_DIR).join("ai-x4"));
+    let out = option(arguments, "--out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join(ui::QUANTIZED_DIR));
+
+    let summary = ui::quantize(&data, &input, &out, &scales)?;
+
+    print_quantize_ui(&summary);
 
     Ok(())
 }
@@ -697,6 +773,161 @@ fn print_extract(
              a source."
         );
     }
+}
+
+/// The report of `portraits`.
+fn print_portraits(summary: &PortraitSummary) {
+    println!("## art-bank portraits — identity catalog (separate from the bank)");
+    println!();
+    println!(
+        "| units | static P_* | FLC animations | FLC frames | PNG MiB | directory |\n\
+         |---:|---:|---:|---:|---:|---|"
+    );
+    println!(
+        "| {} | {} | {} | {} | {:.1} | `{}` |",
+        summary.units,
+        summary.portraits,
+        summary.animations,
+        summary.frames,
+        summary.bytes as f64 / (1024.0 * 1024.0),
+        summary.directory.display()
+    );
+    println!();
+    println!(
+        "Tag contract: `unit_portrait_<RES>_x<S>` (static) and \
+         `unit_portrait_<RES>_f<NNN>_x<S>` (FLC frame), `<RES>` = SC_UNITS token, \
+         `<S>` = 2 or 4. The catalog files are the source-resolution identity \
+         (RGBA through the FRAMEPIC window palette, full brightness); the manifest \
+         maps every RES to its tags. The client does not load these tags yet."
+    );
+    println!();
+
+    if !summary.missing.is_empty() {
+        println!(
+            "Records with a declared picture absent from the data: **{}** ({}).",
+            summary.missing.len(),
+            summary.missing.join(", ")
+        );
+        println!();
+    }
+}
+
+/// The report of `preview-ui`.
+fn print_preview_ui(summary: &UiPreviewSummary) {
+    println!("## art-bank preview-ui — external-AI input (interface pictures)");
+    println!();
+    println!("| scale | pictures | PNG bytes | background | directory |");
+    println!("|---|---:|---:|---|---|");
+
+    for (scale, count) in &summary.scales {
+        println!(
+            "| x{scale} | {count} | {} | {} | `{}` |",
+            summary.bytes,
+            summary.background.name(),
+            summary
+                .directory
+                .join(format!("sources_x{scale}"))
+                .display()
+        );
+    }
+
+    println!();
+    println!(
+        "Each picture is the identity RGBA at its **source** size, flattened onto \
+         {}, file name = target tag. Run the external upscaler over the directory, \
+         then `quantize-ui --in <AI output>`.",
+        summary.background.name()
+    );
+
+    if summary.filtered > 0 {
+        println!();
+        println!("Filtered out by `--only`: {}", summary.filtered);
+    }
+}
+
+/// The report of `quantize-ui`.
+fn print_quantize_ui(summary: &UiQuantizeSummary) {
+    let covered = summary.covered();
+    let exact = summary.exact();
+
+    println!("## art-bank quantize-ui — AI pictures back to the picture palette");
+    println!();
+    println!("| scale | pictures | output bytes | directory |");
+    println!("|---|---:|---:|---|");
+
+    for (scale, count) in &summary.scales {
+        println!(
+            "| x{scale} | {count} | {} | `{}` |",
+            summary.bytes,
+            summary
+                .directory
+                .join(format!("sources_x{scale}"))
+                .display()
+        );
+    }
+
+    println!();
+    println!(
+        "| pictures | covered texels | exact colour | mean Δ/channel | max Δ | \
+         coverage mismatches | palette escapes |"
+    );
+    println!("|---:|---:|---:|---:|---:|---:|---:|");
+    println!(
+        "| {} | {covered} | {} ({:.3} %) | {:.3} | {} | {} | {} |",
+        summary.pictures.len(),
+        exact,
+        if covered == 0 {
+            0.0
+        } else {
+            exact as f64 * 100.0 / covered as f64
+        },
+        summary.mean_delta(),
+        summary.max_delta(),
+        summary.coverage_mismatches(),
+        summary.palette_escapes()
+    );
+    println!();
+
+    let mut worst: Vec<&art_bank::chrome::UiQuantizeStats> = summary.pictures.iter().collect();
+    worst.sort_by(|left, right| {
+        right
+            .mean_delta()
+            .partial_cmp(&left.mean_delta())
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+
+    println!("### Worst 10 by mean colour drift");
+    println!();
+    println!("| picture | size | exact % | mean Δ | max Δ | colours (src → result) |");
+    println!("|---|---|---:|---:|---:|---:|");
+
+    for stats in worst.into_iter().take(10) {
+        println!(
+            "| `{}` | {}x{} | {:.2} | {:.2} | {} | {} → {} |",
+            stats.name,
+            stats.width,
+            stats.height,
+            stats.exact_ratio() * 100.0,
+            stats.mean_delta(),
+            stats.max_delta,
+            stats.source_indices,
+            stats.result_indices
+        );
+    }
+
+    println!();
+    println!(
+        "The quantizer is deterministic: nearest colour of the picture's own palette \
+         (tie → lower index), coverage = exact nearest source alpha. Every output \
+         colour is a palette entry and every cut-out stays `A = 0`, so the table \
+         must read 0 mismatches / 0 escapes; the drift is the AI's colour change, \
+         reported for the owner's A/B review."
+    );
+    println!();
+    println!(
+        "Per-picture report: `{}`",
+        summary.directory.join(ui::REPORT_FILE).display()
+    );
 }
 
 /// The report of `preview`.
@@ -1277,7 +1508,7 @@ fn print_check(summary: &CheckSummary, strict: bool) {
 
     println!(
         "| gate | result | meaning |\n|---|---|---|\n\
-         | Г0 source identity | {} | every PNG is the re-derived xS source (xBRZ for tiles and interface pictures, nearest for sprites) |\n\
+         | Г0 source identity | {} | every PNG is the re-derived xS source (xBRZ for tiles and interface pictures, xBRZ + index quantization for sprites per recipe, nearest for the rest) |\n\
          | Г1 silhouette / coverage | {} | the alpha channel of every index-domain asset is the exact nearest of the original; tiles are opaque |\n\
          | Г2 palette indices ⊆ source | {} | no decoded sprite texel uses an index the original frame lacks |\n\
          | Г2 тайлов палитра | {} | every tile source texel is a .WRL map-palette colour and opaque |\n\

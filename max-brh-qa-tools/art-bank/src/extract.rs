@@ -534,16 +534,17 @@ fn write_recipe(
     }
 
     let recipe = Recipe {
-        version: 3,
-        phase: 3,
+        version: 4,
+        phase: 4,
         generator: format!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION")),
-        method: "xbrz+quantize+seam-lock (terrain tiles), nearest (unit sprites, shadows, \
-                 fonts), xbrz+own-palette quantization (every MAX.RES interface picture), \
-                 nearest (procedural UI box prototypes)",
-        note: "Phase 3: unit body frames are back to the exact xS nearest identity (the \
-               original look; the Phase 1 xBRZ experiment is available with \
-               `--sprite-mode xbrz`). Every MAX.RES interface picture — FRAMEPIC, \
-               PANELTOP/PANELBTM, 498 SimpleImage buttons/fields/lists and 39 BigImage \
+        method: "xbrz+quantize+seam-lock (terrain tiles), xbrz+index-quantization (unit \
+                 sprites), xbrz+own-palette quantization (every MAX.RES interface picture), \
+                 nearest (shadows, fonts, procedural UI box prototypes)",
+        note: "Phase 4: owner decision — unit body frames are xBRZ 1.8 (preview, then \
+               nearest index of the source frame's own set, exact nearest coverage), the \
+               default of the accepted bank; `--sprite-mode identity` keeps the exact xS \
+               nearest reference available. Every MAX.RES interface picture — FRAMEPIC, \
+               PANELTOP/PANELBTM, 497 SimpleImage buttons/fields/lists and 39 BigImage \
                menu/dialog backgrounds — is the identity RGBA picture upscaled by xBRZ, \
                quantized to the picture's own palette (own palette for a BigImage, the \
                FRAMEPIC window palette for a SimpleImage; tie -> lower index) with the \
