@@ -375,125 +375,142 @@ fn a_smaller_map_view_lets_the_camera_reach_the_map_edge() {
 // Cursor-anchored zoom-in (owner decision 2026-12-01)
 // ---------------------------------------------------------------------------
 
-/// Pointer 100 px right of and 40 px below the centre of a 448×448 map window.
-const ANCHOR_SCREEN: (i32, i32) = (324, 264);
+/// Cell the series steers to: `(59, 57)`, centre `(3808, 3680)` — 3.5 cells right
+/// of and 1.5 cells below the camera centre of these tests.
+const ANCHOR_CELL: (i16, i16) = (59, 57);
+/// World centre of [`ANCHOR_CELL`].
+const ANCHOR_CENTRE: (i32, i32) = (3808, 3680);
 
-/// One step applies exactly [`ZOOM_ANCHOR_PERCENT`] of the correction that pins
-/// the world point under the pointer to its screen pixel: the step is smooth,
-/// and the whole correction is never applied at once.
-#[test]
-fn zoom_in_anchored_applies_the_documented_share_of_the_pin_correction() {
-    let mut viewport = Viewport::with_center(448, 448, (3584, 3584), 32);
-    // Before: origin = 3584 - 448 = 3136, so the pointer is at world (3784, 3664).
-    assert_eq!(viewport.origin(), (3136, 3136));
-    assert_eq!(
-        viewport.screen_to_world(ANCHOR_SCREEN.0, ANCHOR_SCREEN.1),
-        (3784, 3664)
-    );
-
-    assert_eq!(
-        viewport.zoom_in_anchored(DEFAULT_ZOOM, ANCHOR_SCREEN),
-        DEFAULT_ZOOM
-    );
-
-    // Exact pin at 1:1: (3784 - 324 + 224, 3664 - 264 + 224) = (3684, 3624).
-    // 75 % of (3684 - 3584, 3624 - 3584) = (75, 30) — not the whole correction.
-    assert_eq!(viewport.center(), (3659, 3614));
+/// Distance between two world points in pixels (`max` of the axes).
+fn distance(from: (i32, i32), to: (i32, i32)) -> i32 {
+    (to.0 - from.0).abs().max((to.1 - from.1).abs())
 }
 
-/// The pin target moves the camera toward the pointer side; a pointer exactly at
-/// the centre of the map window pins the current centre and moves nothing.
+/// One step covers the share of the remaining zoom path,
+/// `k = (z' - z) / (64 - z)`, of the distance to the cell centre: the camera moves
+/// the same world distance per zoom level, and the step that reaches 1:1 covers
+/// the whole rest and lands exactly on the centre.
 #[test]
-fn zoom_in_anchored_moves_the_camera_toward_the_pointer_side() {
+fn zoom_in_to_cell_covers_the_remaining_zoom_path() {
+    let mut viewport = Viewport::with_center(448, 448, (3584, 3584), 32);
+
+    assert_eq!(viewport.zoom_in_to_cell(40, ANCHOR_CELL), 40);
+    // 8 of the 32 remaining zoom levels are 1/4 of (224, 96) = (56, 24).
+    assert_eq!(viewport.center(), (3640, 3608));
+
+    // Wheel notches of 3 levels: every notch is 3 / (64 - z) of what is left,
+    // i.e. (21, 9) world px at any zoom — the glide is linear in the zoom, not an
+    // asymptotic approach with a growing last jump.
+    let mut zoom = 40;
+
+    while zoom < DEFAULT_ZOOM {
+        let before = viewport.center();
+
+        zoom = (zoom + 3).min(DEFAULT_ZOOM);
+        viewport.zoom_in_to_cell(zoom, ANCHOR_CELL);
+
+        assert_eq!(
+            (
+                viewport.center().0 - before.0,
+                viewport.center().1 - before.1
+            ),
+            (21, 9),
+            "zoom {zoom}: the step must cover its share of the remaining path"
+        );
+    }
+
+    assert_eq!(viewport.zoom(), DEFAULT_ZOOM);
+    assert_eq!(
+        viewport.center(),
+        ANCHOR_CENTRE,
+        "the 1:1 step covers the whole remaining path (k = 1)"
+    );
+}
+
+/// The step moves the camera toward the cell, and a cell already at the camera
+/// centre keeps it there.
+#[test]
+fn zoom_in_to_cell_moves_the_camera_toward_the_cell() {
     let centre = (3584, 3584);
 
     let mut right = Viewport::with_center(448, 448, centre, 32);
-    right.zoom_in_anchored(DEFAULT_ZOOM, (324, 264));
+    right.zoom_in_to_cell(DEFAULT_ZOOM, ANCHOR_CELL);
     assert!(
         right.center().0 > centre.0 && right.center().1 > centre.1,
-        "a pointer right/below the centre pans the camera right/down: {:?}",
+        "a cell right/below the centre pans the camera right/down: {:?}",
         right.center()
     );
 
     let mut left = Viewport::with_center(448, 448, centre, 32);
-    left.zoom_in_anchored(DEFAULT_ZOOM, (124, 184));
+    left.zoom_in_to_cell(DEFAULT_ZOOM, (49, 55));
     assert!(
         left.center().0 < centre.0 && left.center().1 < centre.1,
-        "a pointer left/above the centre pans the camera left/up: {:?}",
+        "a cell left/above the centre pans the camera left/up: {:?}",
         left.center()
     );
 
-    let mut aligned = Viewport::with_center(448, 448, centre, 32);
-    aligned.zoom_in_anchored(DEFAULT_ZOOM, (224, 224));
+    let mut aligned = Viewport::with_center(448, 448, ANCHOR_CENTRE, 32);
+    assert_eq!(aligned.zoom_in_to_cell(48, ANCHOR_CELL), 48);
     assert_eq!(
         aligned.center(),
-        centre,
-        "a pointer at the centre of the view is already pinned"
+        ANCHOR_CENTRE,
+        "a cell at the camera centre is not moved"
     );
 }
 
-/// A series of zoom-in steps with a fixed pointer keeps the cell under the
-/// pointer and converges: the leftover screen error of the anchor shrinks with
-/// every step. The start is a cell centre, so the transient of the fractional
-/// correction stays inside the cell.
+/// A whole series from the minimum zoom approaches the cell centre at every step
+/// and ends **exactly** on it at 1:1 (owner decision: the camera stands on the
+/// centre of the pointed cell at the maximum zoom).
 #[test]
-fn a_zoom_in_series_converges_on_the_cell_under_the_pointer() {
-    // The camera puts the pointer exactly on the centre of cell (59, 57).
-    let mut viewport = Viewport::with_center(448, 448, (3608, 3600), 32);
-    let cell = viewport.screen_to_grid(ANCHOR_SCREEN.0, ANCHOR_SCREEN.1);
+fn a_zoom_in_series_lands_on_the_cell_centre_at_one_to_one() {
+    let mut viewport = Viewport::with_center(448, 448, (3584, 3584), MIN_ZOOM);
+    let mut zoom = MIN_ZOOM;
+    let mut previous = distance(viewport.center(), ANCHOR_CENTRE);
 
-    assert_eq!(cell, (59, 57));
-    assert_eq!(
-        viewport.screen_to_world(ANCHOR_SCREEN.0, ANCHOR_SCREEN.1),
-        (59 * 64 + 32, 57 * 64 + 32),
-        "the pointer starts on the centre of its cell"
-    );
-
-    let mut first_residual = None;
-    let mut last_residual = 0;
-    let mut zoom = 32;
+    assert!(previous > 0);
 
     while zoom < DEFAULT_ZOOM {
         zoom = (zoom + 3).min(DEFAULT_ZOOM);
+        viewport.zoom_in_to_cell(zoom, ANCHOR_CELL);
 
-        let (anchor_x, anchor_y) = viewport.screen_to_world(ANCHOR_SCREEN.0, ANCHOR_SCREEN.1);
-        viewport.zoom_in_anchored(zoom, ANCHOR_SCREEN);
-
-        // The leftover error of this step: where the anchor of the step ended up
-        // on screen (0 means it is pinned under the pointer).
-        let (after_x, _) = viewport.world_to_screen(anchor_x, anchor_y);
-        let residual = after_x - ANCHOR_SCREEN.0;
+        let current = distance(viewport.center(), ANCHOR_CENTRE);
 
         assert!(
-            (0..=4).contains(&residual),
-            "zoom {zoom}: the step must leave a small part of the correction, got {residual} px"
+            current < previous,
+            "zoom {zoom}: the camera must approach the cell centre \
+             ({previous} px left, then {current} px)"
         );
-        assert_eq!(
-            viewport.screen_to_grid(ANCHOR_SCREEN.0, ANCHOR_SCREEN.1),
-            cell,
-            "zoom {zoom}: the cell under the pointer must stay the same"
-        );
-
-        first_residual.get_or_insert(residual);
-        last_residual = residual;
+        previous = current;
     }
 
-    assert_eq!(zoom, DEFAULT_ZOOM);
-    assert!(
-        last_residual < first_residual.unwrap_or_default(),
-        "the series converges: the last residual {last_residual} px must be below \
-         the first {first_residual:?} px"
+    assert_eq!(viewport.zoom(), DEFAULT_ZOOM);
+    assert_eq!(
+        viewport.center(),
+        ANCHOR_CENTRE,
+        "at 1:1 the camera stands exactly on the centre of the pointed cell"
+    );
+
+    // The pointed cell is drawn at the centre of the map window.
+    let (width, height) = viewport.view_size();
+    let (x, y) = viewport.grid_to_screen(ANCHOR_CELL.0, ANCHOR_CELL.1);
+
+    assert_eq!(
+        (
+            x + viewport.tile_pixels() / 2,
+            y + viewport.tile_pixels() / 2
+        ),
+        (width as i32 / 2, height as i32 / 2)
     );
 }
 
-/// Zooming out (or a step that does not change the scale) is **not** anchored:
-/// it keeps the plain [`Viewport::set_zoom`] behaviour.
+/// Zooming out (or a step that does not change the scale) is **not** anchored: it
+/// keeps the plain [`Viewport::set_zoom`] behaviour.
 #[test]
 fn zoom_out_and_a_same_zoom_step_are_not_anchored() {
     let mut viewport = Viewport::with_center(448, 448, (3608, 3600), 32);
     let before = viewport.center();
 
-    assert_eq!(viewport.zoom_in_anchored(MIN_ZOOM, ANCHOR_SCREEN), MIN_ZOOM);
+    assert_eq!(viewport.zoom_in_to_cell(MIN_ZOOM, ANCHOR_CELL), MIN_ZOOM);
     assert_eq!(
         viewport.center(),
         before,
@@ -501,15 +518,15 @@ fn zoom_out_and_a_same_zoom_step_are_not_anchored() {
     );
 
     let same = viewport.zoom();
-    assert_eq!(viewport.zoom_in_anchored(same, ANCHOR_SCREEN), same);
+    assert_eq!(viewport.zoom_in_to_cell(same, ANCHOR_CELL), same);
     assert_eq!(viewport.center(), before);
 }
 
-/// At a map edge the exact pin is clamped to the legal camera range (it is
-/// itself unreachable only for out-of-view pointers): the step never leaves the
-/// map, and it keeps approaching the corner cell.
+/// At a map edge the centre of the border cell lies outside the legal camera
+/// range: the target is clamped, so the camera stops at the map border and never
+/// leaves the map. The corner cell stays the destination of every step.
 #[test]
-fn zoom_in_anchored_stays_inside_the_map_at_the_edge() {
+fn zoom_in_to_cell_stops_at_the_map_edge() {
     let mut viewport = Viewport::with_center(448, 448, (0, 0), MIN_ZOOM);
 
     assert_eq!(viewport.center(), (1792, 1792), "top-left camera clamp");
@@ -518,7 +535,7 @@ fn zoom_in_anchored_stays_inside_the_map_at_the_edge() {
     let mut previous = viewport.center();
 
     for target in [11u32, 16, 24, 32, 48, DEFAULT_ZOOM] {
-        viewport.zoom_in_anchored(target, (0, 0));
+        viewport.zoom_in_to_cell(target, (0, 0));
 
         let half = 448 * 64 / (2 * viewport.zoom() as i32);
 
@@ -538,35 +555,48 @@ fn zoom_in_anchored_stays_inside_the_map_at_the_edge() {
 
         previous = viewport.center();
     }
+
+    // At 1:1 the centre of cell (0, 0) — (32, 32) — is 192 px outside the legal
+    // range `[224, 6944]`: the camera stops on the nearest legal centre, 3 cells
+    // short of the cell centre. That is the map-edge clamp, not a lost target.
+    assert_eq!(viewport.center(), (224, 224));
 }
 
-/// The same camera in the `×S` HD frame: the anchored cell is still under the
-/// pointer, and the HD camera shows the same view (`scaled` is presentation
-/// only).
+/// The same camera in the `×S` HD frame: the pointed cell is at the centre of the
+/// HD map window as well (`scaled` is presentation only).
 #[test]
 fn the_anchored_camera_is_the_same_view_in_the_hd_frame() {
-    let mut viewport = Viewport::with_center(448, 448, (3608, 3600), 32);
-    let cell = viewport.screen_to_grid(ANCHOR_SCREEN.0, ANCHOR_SCREEN.1);
+    let mut viewport = Viewport::with_center(448, 448, (3584, 3584), 32);
+    let mut zoom = 32;
 
-    viewport.zoom_in_anchored(48, ANCHOR_SCREEN);
+    while zoom < DEFAULT_ZOOM {
+        zoom = (zoom + 3).min(DEFAULT_ZOOM);
+        viewport.zoom_in_to_cell(zoom, ANCHOR_CELL);
+    }
 
     let hd = viewport.scaled(2);
-    let hd_screen = (ANCHOR_SCREEN.0 * 2, ANCHOR_SCREEN.1 * 2);
+    let (hd_width, hd_height) = hd.view_size();
 
-    assert_eq!(hd.zoom(), 96, "S = 2 doubles the render scale");
+    assert_eq!(hd.zoom(), 128, "S = 2 doubles the render scale");
     assert_eq!(
         hd.center(),
         viewport.center(),
         "the camera is presentation-indifferent"
     );
     assert_eq!(
-        hd.screen_to_grid(hd_screen.0, hd_screen.1),
-        viewport.screen_to_grid(ANCHOR_SCREEN.0, ANCHOR_SCREEN.1),
-        "the logical and the HD frame show the same cell under the pointer"
+        hd.screen_to_grid(hd_width as i32 / 2, hd_height as i32 / 2),
+        ANCHOR_CELL,
+        "the pointed cell is at the centre of the HD frame"
     );
-    assert_eq!(
-        hd.screen_to_grid(hd_screen.0, hd_screen.1),
-        cell,
-        "the anchored cell survives the HD scale"
-    );
+}
+
+/// The player's zoom series ends at 1:1; a camera at (or past) that level is not
+/// anchored — it keeps the plain centre zoom (the HD path uses [`Viewport::scaled`]).
+#[test]
+fn zooming_past_one_to_one_keeps_the_centre() {
+    let mut viewport = Viewport::with_center(448, 448, (3608, 3600), DEFAULT_ZOOM);
+    let before = viewport.center();
+
+    assert_eq!(viewport.zoom_in_to_cell(MAX_ZOOM, ANCHOR_CELL), MAX_ZOOM);
+    assert_eq!(viewport.center(), before);
 }

@@ -4379,7 +4379,7 @@ where
 /// calls `GameManager_DeinitPopupButtons` (`:1769`).
 ///
 /// The step goes through [`crate::App::zoom_to`]: zooming in with the pointer
-/// over the map also steers the camera toward the cell under it (the
+/// over the map also glides the camera to the centre of the cell under it (the
 /// cursor-anchor section of `window-resolutions.md`); a pointer outside the map
 /// keeps the standard centre zoom.
 fn session_mouse_wheel<D: Dispatcher>(app: &mut App<D>, notches: i32) -> Transition

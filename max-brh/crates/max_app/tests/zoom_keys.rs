@@ -115,10 +115,11 @@ fn the_keyboard_zoom_closes_the_command_popup() {
 }
 
 /// Zooming **in** with the pointer over the map inherits the cursor anchor of
-/// [`App::zoom_to`]: the camera moves toward the cell under the pointer. (The
+/// [`App::zoom_to`]: the camera glides to the centre of the cell under the
+/// pointer, so a series of key steps to 1:1 ends exactly on that centre. (The
 /// oracle only re-centers on the same map cell — presentation-only difference.)
 #[test]
-fn zooming_in_with_the_pointer_over_the_map_anchors_the_camera() {
+fn zooming_in_with_the_pointer_over_the_map_centres_the_pointer_cell() {
     let mut app = app();
 
     // The pointer in the upper-left part of the map window.
@@ -136,15 +137,58 @@ fn zooming_in_with_the_pointer_over_the_map_anchors_the_camera() {
         "zooming out keeps the center"
     );
 
+    // The cell under the pointer at the start of the series: the first step
+    // latches it and the following ones keep it (any pointer move would start a
+    // new series at the new cell).
+    let cell = app.map_viewport().screen_to_grid(100, 100);
+    let target = (i32::from(cell.0) * 64 + 32, i32::from(cell.1) * 64 + 32);
+    let distance = |app: &App| {
+        let (x, y) = app.viewport().center();
+        (x - target.0).abs().max((y - target.1).abs())
+    };
+
+    let mut previous = distance(&app);
+    assert!(
+        previous > 0,
+        "the camera does not start on the pointer cell"
+    );
+
+    // The first step pans the camera towards the upper-left pointer cell.
     let _ = handle_session_input(&mut app, InputEvent::Key(Key::Char('+')));
     assert_eq!(app.viewport().zoom(), 33, "KP+ steps the zoom in");
-
-    let (center_x, center_y) = app.viewport().center();
     assert!(
-        center_x < before_center.0 && center_y < before_center.1,
+        app.viewport().center().0 < before_center.0 && app.viewport().center().1 < before_center.1,
         "the camera steers toward the upper-left cell under the pointer: \
          {before_center:?} -> {:?}",
-        (center_x, center_y)
+        app.viewport().center()
+    );
+
+    let mut steps = 1;
+
+    while app.viewport().zoom() < 64 {
+        let zoom = app.viewport().zoom();
+        let _ = handle_session_input(&mut app, InputEvent::Key(Key::Char('+')));
+
+        assert_eq!(app.viewport().zoom(), zoom + 1, "KP+ steps the zoom in");
+
+        let current = distance(&app);
+        assert!(
+            current < previous,
+            "zoom {}: the camera must approach the pointer cell centre \
+             ({previous} px left, then {current} px)",
+            app.viewport().zoom()
+        );
+
+        previous = current;
+        steps += 1;
+    }
+
+    assert_eq!(steps, 32, "one key step per zoom level");
+    assert_eq!(app.viewport().zoom(), 64, "the 1:1 clamp is reached");
+    assert_eq!(
+        app.viewport().center(),
+        target,
+        "at 1:1 the camera stands exactly on the centre of the cell under the pointer"
     );
 }
 

@@ -26,20 +26,6 @@ pub const MAX_ZOOM: u32 = 128;
 pub const DEFAULT_ZOOM: u32 = 64;
 /// Zoom change step (zoom-in/zoom-out buttons).
 pub const ZOOM_STEP: u32 = 2;
-/// Share of the cursor-anchor correction applied on one zoom-in step, in
-/// percent (owner decision 2026-12-01: a fraction in `50..=75`).
-///
-/// [`Viewport::zoom_in_anchored`] moves the camera `75 %` of the way from its
-/// center to the center that would keep the world point under the pointer on
-/// the same screen pixel. The remaining quarter of the jump is left to the
-/// next steps, so a single zoom step never shows the whole correction, while
-/// the series still converges fast: the residual is multiplied by `1/4` per
-/// step, and the per-step screen drift is at most a quarter of the
-/// zoom-induced displacement of the anchored point (about 12 px in the worst
-/// case at [`MIN_ZOOM`] with the pointer at the map-window edge, about 1 px
-/// at 1:1). The rationale and the formula are in the cursor-anchor section of
-/// `max-brh-docs/development/window-resolutions.md`.
-pub const ZOOM_ANCHOR_PERCENT: i64 = 75;
 
 /// Range of visible cells (inclusive at both corners).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -270,60 +256,63 @@ impl Viewport {
         self.set_zoom(self.zoom / ZOOM_STEP)
     }
 
-    /// Zooms **in** to `target_zoom` and steers the camera toward the pointer.
+    /// Zooms **in** to `target_zoom` and steers the camera to the centre of `cell`.
     ///
-    /// `screen` is the pointer in map-view pixels. The world point under the
-    /// pointer is the anchor of the step: at `target_zoom` an exactly pinned
-    /// camera center would put that same world point under the same screen
-    /// pixel. The camera is not moved there outright — it applies
-    /// [`ZOOM_ANCHOR_PERCENT`] of the correction, so a series of zoom-in steps
-    /// approaches the pinned state smoothly instead of jumping the whole way
-    /// on the first step ("zoom to the cell under the cursor", owner decision
-    /// 2026-12-01).
+    /// The camera covers the share of the path that is left to the cell centre
+    /// equal to the share of the path that is left to 1:1:
     ///
-    /// The exactly pinned center is clamped to the map ([`Viewport::clamp_center`])
-    /// **before** the step, so at a map edge the camera stops at the border
-    /// instead of overshooting it to satisfy the pointer; the applied step is
-    /// then a fraction of the reachable correction.
+    /// ```text
+    /// k     = (z' - z) / (64 - z)      // share of the remaining zoom path
+    /// C    <- C + k · (T - C)          // T — centre of `cell` in world pixels
+    /// ```
     ///
-    /// Zooming **out** (`target_zoom <= self.zoom`) is not anchored: it keeps
-    /// the plain [`Viewport::set_zoom`] behaviour. The caller is responsible
-    /// for the pointer being over the map; a pointer outside the map window
-    /// must go through [`Viewport::set_zoom`] as well.
+    /// A step that reaches 1:1 (`z' = 64`) has `k = 1` and lands **exactly** on the
+    /// cell centre — the series does not converge asymptotically, it arrives (owner
+    /// decision 2026-12-01: at the maximum zoom the camera stands on the centre of
+    /// the cell under the pointer). A step that would pass 1:1 covers the whole path
+    /// as well. Every earlier step covers the same world distance per zoom level
+    /// (`ΔC = (T - C) · Δz / (64 - z)`), so the glide is linear in the zoom: a wheel
+    /// notch of 3 levels moves the camera by the same amount from `zoom 16` to
+    /// `zoom 64`.
+    ///
+    /// The centre is clamped to the legal camera range **at the new zoom**
+    /// ([`Viewport::clamped_center`]): the centre of an edge cell lies outside it
+    /// and the camera stops at the map border instead of leaving the map.
+    ///
+    /// Zooming **out** (`target_zoom <= self.zoom`) and a step that starts at the
+    /// player's 1:1 maximum (`self.zoom >= DEFAULT_ZOOM`, no zoom path of the player
+    /// is left; [`Viewport::scaled`] is the only camera above it) are not anchored:
+    /// they keep the plain [`Viewport::set_zoom`] behaviour. The caller decides
+    /// whether the pointer is over the map and which cell is "under the pointer" —
+    /// this method only moves the camera.
     ///
     /// Returns the actual zoom.
-    pub fn zoom_in_anchored(&mut self, target_zoom: u32, screen: (i32, i32)) -> u32 {
+    pub fn zoom_in_to_cell(&mut self, target_zoom: u32, cell: (i16, i16)) -> u32 {
         let target_zoom = target_zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+        let zoom_before = self.zoom;
 
-        if target_zoom <= self.zoom {
+        if target_zoom <= zoom_before || zoom_before >= DEFAULT_ZOOM {
             return self.set_zoom(target_zoom);
         }
 
-        // The world point under the pointer *before* the scale change. This is
-        // the same transform the input layer uses for clicks, so "the cell under
-        // the pointer" is the same cell here and in the order code.
-        let (anchor_x, anchor_y) = self.screen_to_world(screen.0, screen.1);
+        // The share of the zoom path `64 - z` this step covers, in integers:
+        // `1` exactly when the step ends at 1:1, never above it.
+        let remaining = i64::from(DEFAULT_ZOOM - zoom_before);
+        let covered = i64::from(target_zoom.min(DEFAULT_ZOOM) - zoom_before);
+
+        let target_x = i32::from(cell.0) * MAP_TILE_PIXELS + MAP_TILE_PIXELS / 2;
+        let target_y = i32::from(cell.1) * MAP_TILE_PIXELS + MAP_TILE_PIXELS / 2;
 
         self.zoom = target_zoom;
 
-        // Exact pin: `origin' + screen · 64 / zoom' == anchor` (the arithmetic
-        // of `origin` and `screen_to_world`, with truncating division, so the
-        // pin is exact in this integer model).
-        let zoom = i64::from(self.zoom);
-        let tile = i64::from(MAP_TILE_PIXELS);
-        let half_width = i64::from(self.view_width) * tile / (2 * zoom);
-        let half_height = i64::from(self.view_height) * tile / (2 * zoom);
-        let target_x = i64::from(anchor_x) - i64::from(screen.0) * tile / zoom + half_width;
-        let target_y = i64::from(anchor_y) - i64::from(screen.1) * tile / zoom + half_height;
+        // The reachable target: the centre of a border cell may lie beyond the
+        // legal camera range at this zoom, and the step must not aim outside it.
+        let (target_x, target_y) = self.clamped_center(target_x, target_y);
 
-        // The reachable target: at a map edge the pin may lie beyond the legal
-        // camera range, and the correction must not point outside it.
-        let (target_x, target_y) = self.clamped_center(target_x as i32, target_y as i32);
-
-        // Move a fraction of the correction. The truncating division keeps the
-        // step between the current center and the target (no overshoot).
-        let step_x = (i64::from(target_x) - i64::from(self.center_x)) * ZOOM_ANCHOR_PERCENT / 100;
-        let step_y = (i64::from(target_y) - i64::from(self.center_y)) * ZOOM_ANCHOR_PERCENT / 100;
+        // Truncating division keeps the step between the current centre and the
+        // target (no overshoot); at `covered == remaining` it is the whole delta.
+        let step_x = (i64::from(target_x) - i64::from(self.center_x)) * covered / remaining;
+        let step_y = (i64::from(target_y) - i64::from(self.center_y)) * covered / remaining;
 
         self.center_x += step_x as i32;
         self.center_y += step_y as i32;

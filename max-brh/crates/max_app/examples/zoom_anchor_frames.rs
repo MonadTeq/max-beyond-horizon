@@ -1,15 +1,16 @@
 //! Live frames of a cursor-anchored zoom-in (owner decision 2026-12-01).
 //!
 //! Real game data, real renderer, a real P2 match: the camera starts at zoom 16
-//! with the pointer over a cell five cells to the right of the selected unit, then
-//! three wheel notches zoom in to zoom 25. The camera pans toward the pointer
-//! cell (by `ZOOM_ANCHOR_PERCENT` of the pin correction per step), so the cell
-//! under the pointer stays in place in the frame — the panels draw that cell in
-//! the coordinates line.
+//! with the pointer over a cell three cells to the right of the selected unit,
+//! then wheel notches zoom in to 1:1 (zoom 64). Every step covers the share
+//! `k = (z' - z) / (64 - z)` of the remaining zoom path to the centre of the cell
+//! under the pointer, so the series ends exactly on that centre — the pointed cell
+//! stands at the centre of the map window in the last frame.
 //!
-//! The script writes the 1:1 frames (`before`, `step1..3`), the `×2` HD frames of
-//! the same camera (`before-hd`, `after-hd`) and the off-map case (`off-map`: the
-//! pointer over the left panel; the camera must **not** pan).
+//! The script writes the 1:1 frames (`before`, `step04`, `step08`, `step12`,
+//! `after`), the `×2` HD frames of the first and the last camera (`before-hd`,
+//! `after-hd`) and the off-map case (`off-map`: the pointer over the left panel;
+//! the camera must **not** pan).
 //!
 //! ```sh
 //! cargo run -p max_app --example zoom_anchor_frames -- ../build/zoom-anchor
@@ -28,10 +29,12 @@ use max_render::buffer::RgbaBuffer;
 use max_render::layout::{MAIN_MAP, WINDOW_HEIGHT, WINDOW_WIDTH};
 use max_render::render_scale::RenderScale;
 
-/// Zoom of the frame series start (the pointer cell is five cells to the right).
+/// Zoom of the frame series start (the pointer cell is three cells to the right).
 const START_ZOOM: u32 = 16;
-/// Number of wheel notches of the series (one notch is `WHEEL_ZOOM_STEP` levels).
-const STEPS: i32 = 3;
+/// Player maximum zoom, the end of the series (1:1).
+const END_ZOOM: u32 = 64;
+/// Steps whose 1:1 frame is written next to `before`/`after`.
+const FRAME_STEPS: [i32; 3] = [4, 8, 12];
 
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -55,31 +58,46 @@ fn save_hd(app: &App, presenter: &mut HdPresenter, path: &Path) -> anyhow::Resul
     frame_png(&frame, path)
 }
 
-/// Prints the camera and the cell under `pointer` for one frame.
-fn report_state(app: &App, label: &str, pointer: (i32, i32), expected: Option<(i16, i16)>) {
+/// Side-by-side `before` | `after` composite for a quick A/B review of the series.
+fn save_composite(before: &RgbaBuffer, after: &RgbaBuffer, path: &Path) -> anyhow::Result<()> {
+    let (width, height) = (before.width(), before.height());
+    let mut frame = RgbaBuffer::filled(width * 2, height, max_render::buffer::Rgba::BLACK);
+    let stride = width as usize * 4;
+    let row = 2 * stride;
+
+    for y in 0..height as usize {
+        let source = y * stride..(y + 1) * stride;
+        let target = y * row;
+
+        frame.pixels_mut()[target..target + stride]
+            .copy_from_slice(&before.pixels()[source.clone()]);
+        frame.pixels_mut()[target + stride..target + row].copy_from_slice(&after.pixels()[source]);
+    }
+
+    frame_png(&frame, path)
+}
+
+/// Prints the camera, the cell under the pointer and the offset of the camera from
+/// the series target (world pixels, `0/0` = the camera stands on its centre).
+fn report_state(app: &App, label: &str, pointer: (i32, i32), target: (i32, i32)) {
     let map = app.map_viewport();
+    let zoom = map.zoom();
+    let center = app.viewport().center();
+    let offset = (center.0 - target.0, center.1 - target.1);
 
     let Some(local) = max_app::panels::screen_to_map(pointer.0, pointer.1) else {
         println!(
-            "{label:<8} zoom={:<3} center={:?} pointer outside the map window (no pan)",
-            map.zoom(),
-            app.viewport().center()
+            "{label:<8} zoom={zoom:<3} center={center:?} pointer outside the map window (no pan)"
         );
 
         return;
     };
 
     let cell = map.screen_to_grid(local.0, local.1);
-    let marker = match expected {
-        Some(expected) if cell == expected => "same",
-        Some(_) => "MOVED",
-        None => "-",
-    };
 
     println!(
-        "{label:<8} zoom={:<3} center={:?} cell_under_pointer={cell:?} ({marker})",
-        map.zoom(),
-        app.viewport().center()
+        "{label:<8} zoom={zoom:<3} center={center:?} cell_under_pointer={cell:?} \
+         target_offset={offset:?} px"
     );
 }
 
@@ -145,10 +163,11 @@ fn main() -> anyhow::Result<()> {
         MAIN_MAP.ulx + cell_x + map.tile_pixels() / 2,
         MAIN_MAP.uly + cell_y + map.tile_pixels() / 2,
     );
-    let expected_cell = (pointer_cell.0 as i16, pointer_cell.1 as i16);
+    let target_cell = (pointer_cell.0 as i16, pointer_cell.1 as i16);
+    let target = (pointer_cell.0 * 64 + 32, pointer_cell.1 * 64 + 32);
 
     println!(
-        "unit={:?} cell={:?} pointer_window={:?} pointer_cell={expected_cell:?}",
+        "unit={:?} cell={:?} pointer_window={:?} pointer_cell={target_cell:?} target={target:?}",
         unit.0, unit.1, pointer
     );
 
@@ -156,24 +175,52 @@ fn main() -> anyhow::Result<()> {
 
     let start_center = app.map_viewport().center();
 
-    report_state(&app, "before", pointer, Some(expected_cell));
+    report_state(&app, "before", pointer, target);
     save_1to1(&app, &out.join("before.png"))?;
 
+    let before_frame = app.render_frame();
     let mut hd = HdPresenter::empty(RenderScale::Hd2);
 
     save_hd(&app, &mut hd, &out.join("before-hd.png"))?;
 
-    for step in 1..=STEPS {
+    let mut step = 0;
+
+    while app.viewport().zoom() < END_ZOOM {
+        step += 1;
         handle_session_input(&mut app, InputEvent::MouseWheel(1));
 
-        let label = format!("step{step}");
-        report_state(&app, &label, pointer, Some(expected_cell));
-        save_1to1(&app, &out.join(format!("{label}.png")))?;
+        let label = format!("step{step:02}");
+        report_state(&app, &label, pointer, target);
+
+        if FRAME_STEPS.contains(&step) {
+            save_1to1(&app, &out.join(format!("{label}.png")))?;
+        }
     }
 
-    save_hd(&app, &mut hd, &out.join("after-hd.png"))?;
-
     let end_center = app.map_viewport().center();
+
+    report_state(&app, "after", pointer, target);
+    save_1to1(&app, &out.join("after.png"))?;
+    save_hd(&app, &mut hd, &out.join("after-hd.png"))?;
+    save_composite(
+        &before_frame,
+        &app.render_frame(),
+        &out.join("before-after.png"),
+    )?;
+
+    let end_zoom = app.viewport().zoom();
+    let offset = (end_center.0 - target.0, end_center.1 - target.1);
+
+    println!(
+        "series: {step} notches, zoom {START_ZOOM} -> {end_zoom}, \
+         start_center={start_center:?} end_center={end_center:?} target={target:?} \
+         offset={offset:?} px"
+    );
+    println!(
+        "pointed cell at the map-window centre: {:?}",
+        app.map_viewport()
+            .screen_to_grid(MAIN_MAP.width as i32 / 2, MAIN_MAP.height as i32 / 2)
+    );
 
     // Off-map case: return to the start, put the pointer over the left panel and
     // zoom in one notch. The camera must keep its center.
@@ -183,7 +230,7 @@ fn main() -> anyhow::Result<()> {
     handle_session_input(&mut app, InputEvent::MouseMove(10, 10));
     handle_session_input(&mut app, InputEvent::MouseWheel(1));
 
-    report_state(&app, "off-map", (10, 10), None);
+    report_state(&app, "off-map", (10, 10), target);
     save_1to1(&app, &out.join("off-map.png"))?;
 
     println!(

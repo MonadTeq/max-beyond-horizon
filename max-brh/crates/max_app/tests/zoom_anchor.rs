@@ -3,19 +3,19 @@
 //! Oracle background: `GameManager_UpdateMainMapView(MAP_VIEW_ZOOM, …)` only
 //! changes `Gfx_ZoomLevel` (`game_manager.cpp:1699-1707`) — the original keeps
 //! the map-view center and scales around it. The owner decision changes the
-//! **presentation** of one zoom-in step: the camera also steers toward the cell
-//! under the pointer by [`max_render::viewport::ZOOM_ANCHOR_PERCENT`] of the
-//! correction that keeps that cell under the pointer, so a series of steps
-//! approaches the pinned state smoothly instead of jumping the whole way
-//! (the cursor-anchor section of
+//! **presentation** of one zoom-in step: the camera glides to the centre of the
+//! cell under the pointer, covering the share `k = (z' - z) / (64 - z)` of the
+//! remaining zoom path, so the step that reaches 1:1 lands exactly on that
+//! centre (the cursor-anchor section of
 //! `max-brh-docs/development/window-resolutions.md`).
 //!
 //! These gates drive the real session input ([`handle_session_input`]) with the
 //! real game data, so the pointer, the 1:1 chrome map window and the camera are
 //! the ones the player has:
 //!
-//! * a wheel zoom-in over the map pans the camera toward the pointer cell and
-//!   keeps that cell under the pointer down to 1:1;
+//! * a series of wheel zoom-in notches ends exactly on the centre of the cell
+//!   under the pointer (the owner tolerance is ±1 cell; the arrival is exact);
+//! * moving the pointer starts a new series at the cell under it;
 //! * a wheel zoom-in over a panel, the zoom slider and a zoom-out keep the
 //!   standard center zoom;
 //! * the camera is presentation only: `snapshot_bytes` and `digest` do not
@@ -64,6 +64,8 @@ fn fixture_app() -> Option<App> {
 
 /// Pointer in the 448×448 map window: 100 px right of and 40 px below its center.
 const MAP_POINTER: (i32, i32) = (324, 264);
+/// A second map-window pointer, left of and below [`MAP_POINTER`].
+const SECOND_POINTER: (i32, i32) = (200, 300);
 /// Camera center that puts [`MAP_POINTER`] exactly on the center of cell (60, 57)
 /// at zoom 40.
 const ANCHOR_CENTER: (i32, i32) = (3712, 3616);
@@ -75,7 +77,21 @@ fn window_point(map_point: (i32, i32)) -> (i32, i32) {
     (MAIN_MAP.ulx + map_point.0, MAIN_MAP.uly + map_point.1)
 }
 
-/// Zoom 40 (the start of the series) with the pointer over cell [`ANCHOR_CELL`].
+/// World centre of the cell under the pointer after [`place_camera`].
+fn pointer_cell_centre() -> (i32, i32) {
+    (
+        i32::from(ANCHOR_CELL.0) * 64 + 32,
+        i32::from(ANCHOR_CELL.1) * 64 + 32,
+    )
+}
+
+/// Distance of two world points in pixels (`max` of the axes).
+fn distance(from: (i32, i32), to: (i32, i32)) -> i32 {
+    (to.0 - from.0).abs().max((to.1 - from.1).abs())
+}
+
+/// Zoom 40 (the start of the series) with the pointer over cell [`ANCHOR_CELL`],
+/// exactly on its centre.
 fn place_camera(app: &mut App) {
     app.viewport_mut().set_zoom(40);
     app.viewport_mut()
@@ -85,10 +101,19 @@ fn place_camera(app: &mut App) {
     handle_session_input(app, InputEvent::MouseMove(x, y));
 }
 
-/// The cell under the pointer, read through the map-window camera.
-fn cell_under_pointer(app: &App) -> (i16, i16) {
-    app.map_viewport()
-        .screen_to_grid(MAP_POINTER.0, MAP_POINTER.1)
+/// One wheel notch of the series: zooms in and returns the camera distance to the
+/// centre of `target` after the step.
+fn wheel_notch_towards(app: &mut App, target: (i32, i32)) -> i32 {
+    let before = app.viewport().zoom();
+
+    handle_session_input(app, InputEvent::MouseWheel(1));
+
+    assert!(
+        app.viewport().zoom() > before,
+        "the wheel zoom-in must increase the zoom (step from {before})"
+    );
+
+    distance(app.viewport().center(), target)
 }
 
 #[cfg_attr(
@@ -96,7 +121,7 @@ fn cell_under_pointer(app: &App) -> (i16, i16) {
     ignore = "original game data is not present: place it into max-original/; test skipped"
 )]
 #[test]
-fn a_wheel_zoom_in_over_the_map_keeps_the_cell_under_the_pointer() {
+fn a_wheel_zoom_in_series_ends_on_the_centre_of_the_pointer_cell() {
     let Some(mut app) = fixture_app() else {
         return;
     };
@@ -107,64 +132,56 @@ fn a_wheel_zoom_in_over_the_map_keeps_the_cell_under_the_pointer() {
     assert_eq!(map.zoom(), 40, "the series starts at zoom 40");
     assert_eq!(
         map.screen_to_world(MAP_POINTER.0, MAP_POINTER.1),
-        (
-            i32::from(ANCHOR_CELL.0) * 64 + 32,
-            i32::from(ANCHOR_CELL.1) * 64 + 32
-        ),
+        pointer_cell_centre(),
         "the pointer starts exactly on the center of its cell"
     );
 
-    let anchor = map.screen_to_world(MAP_POINTER.0, MAP_POINTER.1);
+    let target = pointer_cell_centre();
     let start_center = app.viewport().center();
     let snapshot = app.state_ref().snapshot_bytes();
     let digest = app.digest();
 
-    // One notch: the scale grows by `WHEEL_ZOOM_STEP` and the camera pans toward
-    // the pointer (which is right/below the view center).
-    handle_session_input(&mut app, InputEvent::MouseWheel(1));
-
-    assert_eq!(app.viewport().zoom(), 43);
     assert!(
-        app.viewport().center().0 > start_center.0 && app.viewport().center().1 > start_center.1,
-        "the camera pans toward the pointer side: {:?} -> {:?}",
-        start_center,
-        app.viewport().center()
-    );
-    assert_eq!(
-        cell_under_pointer(&app),
-        ANCHOR_CELL,
-        "one wheel notch keeps the cell under the pointer"
+        distance(start_center, target) > 0,
+        "the camera does not start on the pointer cell"
     );
 
-    // The rest of the series down to 1:1: the cell stays under the pointer.
+    // The series of wheel notches down to 1:1: every step approaches the centre
+    // of the cell under the pointer, the last one lands exactly on it.
+    let mut steps = 0;
+    let mut previous = distance(start_center, target);
+
     while app.viewport().zoom() < 64 {
-        let zoom = app.viewport().zoom();
-        handle_session_input(&mut app, InputEvent::MouseWheel(1));
+        let current = wheel_notch_towards(&mut app, target);
 
         assert!(
-            app.viewport().zoom() > zoom,
-            "the wheel zoom-in must increase the zoom (step from {zoom})"
-        );
-        assert_eq!(
-            cell_under_pointer(&app),
-            ANCHOR_CELL,
-            "zoom {}: the cell under the pointer moved away",
+            current < previous,
+            "zoom {}: the camera must approach the pointer cell centre \
+             ({previous} px left, then {current} px)",
             app.viewport().zoom()
         );
+
+        previous = current;
+        steps += 1;
     }
 
     assert_eq!(app.viewport().zoom(), 64, "the 1:1 clamp is reached");
-
-    // Convergence: the anchored world point ends within half a cell of the
-    // pointer — the series approaches the pinned state, it does not oscillate.
-    let map = app.map_viewport();
-    let (anchor_x, anchor_y) = map.world_to_screen(anchor.0, anchor.1);
-
-    assert!(
-        (anchor_x - MAP_POINTER.0).abs() <= 32 && (anchor_y - MAP_POINTER.1).abs() <= 32,
-        "the anchor converges to within half a cell: ({anchor_x}, {anchor_y}) \
-         vs pointer {MAP_POINTER:?}"
+    assert!(steps > 1, "the series must take more than one notch");
+    assert_eq!(
+        app.viewport().center(),
+        target,
+        "at 1:1 the camera stands exactly on the centre of the cell under the pointer"
     );
+
+    // The pointed cell is drawn at the centre of the 448×448 map window — the
+    // ±1 cell tolerance of the owner decision is met with no offset at all.
+    let map = app.map_viewport();
+    assert_eq!(
+        map.screen_to_grid(MAIN_MAP.width as i32 / 2, MAIN_MAP.height as i32 / 2),
+        ANCHOR_CELL,
+        "the pointer cell is at the centre of the map window"
+    );
+    assert_eq!(map.center(), app.viewport().center());
 
     // Presentation only: the camera never reaches the snapshot/CRC.
     assert_eq!(
@@ -173,6 +190,53 @@ fn a_wheel_zoom_in_over_the_map_keeps_the_cell_under_the_pointer() {
         "zooming changed the match snapshot"
     );
     assert_eq!(app.digest(), digest, "zooming changed the state digest");
+}
+
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn moving_the_pointer_starts_a_new_series_at_the_new_cell() {
+    let Some(mut app) = fixture_app() else {
+        return;
+    };
+
+    place_camera(&mut app);
+
+    // Two notches towards the first cell, then the pointer moves to another cell:
+    // the next notch latches the cell under the pointer at that moment.
+    wheel_notch_towards(&mut app, pointer_cell_centre());
+    wheel_notch_towards(&mut app, pointer_cell_centre());
+
+    let (x, y) = window_point(SECOND_POINTER);
+    handle_session_input(&mut app, InputEvent::MouseMove(x, y));
+
+    let (map_x, map_y) = max_app::panels::screen_to_map(x, y).expect("the pointer is over the map");
+    let cell = app.map_viewport().screen_to_grid(map_x, map_y);
+    assert_ne!(cell, ANCHOR_CELL, "the pointer is over another cell");
+    let target = (i32::from(cell.0) * 64 + 32, i32::from(cell.1) * 64 + 32);
+
+    // The new series runs to 1:1 and ends on the centre of the new cell.
+    let mut previous = distance(app.viewport().center(), target);
+
+    while app.viewport().zoom() < 64 {
+        let current = wheel_notch_towards(&mut app, target);
+
+        assert!(
+            current < previous,
+            "zoom {}: the new series must approach the new cell centre",
+            app.viewport().zoom()
+        );
+        previous = current;
+    }
+
+    assert_eq!(app.viewport().zoom(), 64);
+    assert_eq!(
+        app.viewport().center(),
+        target,
+        "a new series ends on the centre of the cell the pointer moved to"
+    );
 }
 
 #[cfg_attr(
@@ -269,21 +333,21 @@ fn the_anchored_camera_renders_the_same_hd_frame() {
     place_camera(&mut app);
     // Zoom in to 1:1 with the pointer over the cell.
     while app.viewport().zoom() < 64 {
-        handle_session_input(&mut app, InputEvent::MouseWheel(1));
+        wheel_notch_towards(&mut app, pointer_cell_centre());
     }
 
     let digest = app.digest();
     let snapshot = app.state_ref().snapshot_bytes();
 
-    // The HD (`S = 2`) camera is the logical camera at doubled pixels: the same
-    // cell is under the same pointer pixel.
+    // The HD (`S = 2`) camera is the logical camera at doubled pixels: the pointed
+    // cell sits at the centre of the doubled map window.
     let hd_map = app.map_viewport().scaled(2);
     assert_eq!(hd_map.zoom(), 128);
     assert_eq!(hd_map.center(), app.viewport().center());
     assert_eq!(
-        hd_map.screen_to_grid(MAP_POINTER.0 * 2, MAP_POINTER.1 * 2),
+        hd_map.screen_to_grid(MAIN_MAP.width as i32, MAIN_MAP.height as i32),
         ANCHOR_CELL,
-        "the anchored cell is under the doubled pointer pixel"
+        "the pointed cell is at the centre of the doubled map window"
     );
 
     let mut presenter = HdPresenter::empty(RenderScale::Hd2);

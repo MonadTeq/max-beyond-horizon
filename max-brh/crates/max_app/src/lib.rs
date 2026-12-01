@@ -135,7 +135,7 @@ use max_core::universe::{
     Dispatcher, GameEvent, GameUniverse, LocalDispatcher, StateRef, SubmitOutcome,
 };
 use max_core::{SurfaceMap, UnitType};
-use max_render::viewport::Viewport;
+use max_render::viewport::{Viewport, MAX_ZOOM, MIN_ZOOM};
 
 use crate::net::NetworkDispatcher;
 
@@ -915,6 +915,32 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// (`GameManager_ProcessInput`/`GameManager_SetGridOffset`). Not part of the
     /// snapshot/CRC — pure input.
     pub(crate) scroll: scroll::ScrollState,
+    /// Target of the running zoom-in series (owner decision 2026-12-01): the cell
+    /// the camera glides to while the wheel/keys zoom in. Not part of the
+    /// snapshot/CRC — presentation only.
+    pub(crate) zoom_anchor: Option<ZoomAnchor>,
+}
+
+/// Cursor anchor of the running zoom-in series — [`App::zoom_to`].
+///
+/// The target of a zoom-in series is **one** cell: the cell under the pointer when
+/// the series started. Re-reading "the cell under the pointer" every step would
+/// make the target slide away (the camera pan changes the world point under the
+/// fixed pointer pixel, and the pointer cell drifts across the cells), so the cell
+/// is latched here. A step continues the series only from exactly the camera and
+/// pointer state the previous step left; any other step — a pointer move, a camera
+/// move between the steps, a zoom-out — starts a new series at the cell under the
+/// pointer of that step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ZoomAnchor {
+    /// Zoom level the previous step of the series reached.
+    pub(crate) zoom: u32,
+    /// Camera centre the previous step of the series left.
+    pub(crate) center: (i32, i32),
+    /// Pointer point in map-view pixels of the series.
+    pub(crate) screen: (i32, i32),
+    /// Cell under the pointer when the series started.
+    pub(crate) cell: (i16, i16),
 }
 
 /// Visual frame clock of one unit.
@@ -1349,6 +1375,7 @@ impl<D: Dispatcher> App<D> {
             marker_color_index: 0xFF,
             marker_color_elapsed: 0.0,
             scroll: scroll::ScrollState::new(),
+            zoom_anchor: None,
         }
     }
 
@@ -1418,6 +1445,7 @@ impl<D: Dispatcher> App<D> {
         self.transfer_menu = None;
         self.help = None;
         self.help_mode = None;
+        self.zoom_anchor = None;
         self.reset_visual_state();
         self.focus_player();
         // Starting snapshot of the visual positions (see `load_game`).
@@ -3858,23 +3886,67 @@ impl<D: Dispatcher> App<D> {
     }
 
     /// One zoom step; zooming **in** with the pointer over the map steers the
-    /// camera toward the cell under the pointer.
+    /// camera to the centre of the cell under the pointer by 1:1.
     ///
-    /// The step goes through [`Viewport::zoom_in_anchored`], which applies
-    /// [`max_render::viewport::ZOOM_ANCHOR_PERCENT`] of the correction that
-    /// keeps the world point under the pointer on its screen pixel. Zooming
-    /// **out**, a pointer outside the map window and a pointer over a panel keep
-    /// the standard [`Viewport::set_zoom`] behaviour: only the scale changes.
+    /// The step goes through [`Viewport::zoom_in_to_cell`], which covers the share
+    /// of the remaining zoom path `k = (z' - z) / (64 - z)` of the distance to the
+    /// cell centre; a step that reaches 1:1 has `k = 1` and stands exactly on that
+    /// centre. The cell is latched for the whole series ([`App::zoom_anchor`]): the
+    /// first step takes the cell under the pointer, the following ones keep it
+    /// while the pointer and the camera have not moved. Re-reading the pointer cell
+    /// every step would chase a moving target — the camera pan slides the world
+    /// under the fixed pointer pixel, and the "cell under the pointer" drifts one
+    /// cell ahead per few notches. With the latch the series ends on the centre of
+    /// the cell the player pointed at (owner decision 2026-12-01).
+    ///
+    /// Zooming **out**, a pointer outside the map window and a pointer over a panel
+    /// keep the standard [`Viewport::set_zoom`] behaviour: only the scale changes,
+    /// and the zoom-in series ends.
     ///
     /// Presentation only: the camera is not part of the match state, so the
     /// snapshot and the CRC do not change (`state-model.md`).
     ///
     /// Returns the actual zoom.
     pub fn zoom_to(&mut self, target_zoom: u32) -> u32 {
-        match self.cursor_map_point() {
-            Some(screen) => self.viewport.zoom_in_anchored(target_zoom, screen),
-            None => self.viewport.set_zoom(target_zoom),
+        let target_zoom = target_zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+        let before = self.viewport.zoom();
+
+        if target_zoom <= before {
+            self.zoom_anchor = None;
+
+            return self.viewport.set_zoom(target_zoom);
         }
+
+        let Some(screen) = self.cursor_map_point() else {
+            self.zoom_anchor = None;
+
+            return self.viewport.set_zoom(target_zoom);
+        };
+
+        // Continue the series only from exactly the state its previous step left:
+        // the same zoom, the same camera centre and the same pointer pixel. Any
+        // other step latches the cell under the pointer again.
+        let cell = match self.zoom_anchor {
+            Some(anchor)
+                if anchor.zoom == before
+                    && anchor.center == self.viewport.center()
+                    && anchor.screen == screen =>
+            {
+                anchor.cell
+            }
+            _ => self.map_viewport().screen_to_grid(screen.0, screen.1),
+        };
+
+        let zoom = self.viewport.zoom_in_to_cell(target_zoom, cell);
+
+        self.zoom_anchor = Some(ZoomAnchor {
+            zoom,
+            center: self.viewport.center(),
+            screen,
+            cell,
+        });
+
+        zoom
     }
 
     // -----------------------------------------------------------------------
