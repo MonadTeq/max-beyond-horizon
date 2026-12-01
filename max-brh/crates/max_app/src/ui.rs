@@ -4192,7 +4192,7 @@ where
         }
         PanelButton::ZoomSlider => {
             let zoom = panels::zoom_from_slider_x(x);
-            app.viewport_mut().set_zoom(zoom);
+            app.zoom_to(zoom);
             return Transition::None;
         }
         PanelButton::Minimap2x => {
@@ -4314,6 +4314,10 @@ where
 /// `Gfx_ZoomLevel - 10` on the `−` one (and nothing on the press).
 /// `GameManager_ZoomMainMapView` clamps the result to 4…64; the port's viewport
 /// keeps [`max_render::viewport::MIN_ZOOM`]…64.
+///
+/// [`crate::App::zoom_to`] anchors a zoom-in step to the cell under the pointer
+/// only when the pointer is over the map; a release over the pair keeps the
+/// standard centre zoom (the pointer is on the panel).
 fn session_panel_zoom_release<D: Dispatcher>(app: &mut App<D>, button: PanelButton) -> Transition
 where
     App<D>: SessionLocal,
@@ -4322,12 +4326,10 @@ where
 
     match button {
         PanelButton::ZoomPlus => {
-            app.viewport_mut()
-                .set_zoom((zoom + panels::ZOOM_BUTTON_STEP).min(64));
+            app.zoom_to((zoom + panels::ZOOM_BUTTON_STEP).min(64));
         }
         PanelButton::ZoomMinus => {
-            app.viewport_mut()
-                .set_zoom(zoom.saturating_sub(panels::ZOOM_BUTTON_STEP));
+            app.zoom_to(zoom.saturating_sub(panels::ZOOM_BUTTON_STEP));
         }
         _ => {}
     }
@@ -4347,7 +4349,7 @@ fn session_panel_zoom_drag<D: Dispatcher>(app: &mut App<D>, x: i32)
 where
     App<D>: SessionLocal,
 {
-    app.viewport_mut().set_zoom(panels::zoom_from_slider_x(x));
+    app.zoom_to(panels::zoom_from_slider_x(x));
 }
 
 /// Mouse wheel → map zoom — `GameManager_ProcessInput` (`game_manager.cpp:6404-6414`).
@@ -4361,6 +4363,11 @@ where
 ///
 /// A real zoom change closes the command popup: `GameManager_UpdateMainMapView`
 /// calls `GameManager_DeinitPopupButtons` (`:1769`).
+///
+/// The step goes through [`crate::App::zoom_to`]: zooming in with the pointer
+/// over the map also steers the camera toward the cell under it (the
+/// cursor-anchor section of `window-resolutions.md`); a pointer outside the map
+/// keeps the standard centre zoom.
 fn session_mouse_wheel<D: Dispatcher>(app: &mut App<D>, notches: i32) -> Transition
 where
     App<D>: SessionLocal,
@@ -4376,7 +4383,7 @@ where
         i64::from(max_render::viewport::DEFAULT_ZOOM),
     );
 
-    app.viewport_mut().set_zoom(target as u32);
+    app.zoom_to(target as u32);
 
     if app.viewport().zoom() != before {
         app.deinit_popup_buttons();

@@ -120,7 +120,7 @@ use max_core::deploy::TeamDeployment;
 use max_core::enums::{unit_flags, GameStateType, Planet, TeamClan, UnitOrder, UnitOrderState};
 use max_core::events::ApplyOutcome;
 use max_core::game::PLAYER_TEAM_COUNT;
-use max_core::geo::Point;
+use max_core::geo::{Point, MAP_HEIGHT, MAP_WIDTH};
 use max_core::input::{Command, Packet09TeamState, Packet38Move};
 use max_core::rng::Randomizer;
 use max_core::save::SaveFile;
@@ -3821,6 +3821,60 @@ impl<D: Dispatcher> App<D> {
     /// Editable camera.
     pub fn viewport_mut(&mut self) -> &mut Viewport {
         &mut self.viewport
+    }
+
+    // -----------------------------------------------------------------------
+    // Zoom (cursor anchor, owner decision 2026-12-01)
+    // -----------------------------------------------------------------------
+
+    /// The pointer in map-view pixels, when it is over the map window and its
+    /// cell is inside the map; `None` — beyond the frame, over the panels, or no
+    /// pointer has been reported yet.
+    ///
+    /// With the 1:1 chrome the map window is [`max_render::layout::MAIN_MAP`], so
+    /// the window point is converted by [`crate::panels::screen_to_map`]; without
+    /// chrome the whole frame is the map view. The cell check matches the hover
+    /// code that fills `Panels::cursor_grid`, so "the cell under the pointer"
+    /// means the same cell here and in the coordinates line.
+    fn cursor_map_point(&self) -> Option<(i32, i32)> {
+        let (x, y) = self.scroll.pointer()?;
+
+        let (map_x, map_y) = if self.chrome_active() {
+            crate::panels::screen_to_map(x, y)?
+        } else {
+            let (width, height) = self.viewport.view_size();
+
+            if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
+                return None;
+            }
+
+            (x, y)
+        };
+
+        let (grid_x, grid_y) = self.map_viewport().screen_to_grid(map_x, map_y);
+        let inside = grid_x >= 0 && grid_y >= 0 && grid_x < MAP_WIDTH && grid_y < MAP_HEIGHT;
+
+        inside.then_some((map_x, map_y))
+    }
+
+    /// One zoom step; zooming **in** with the pointer over the map steers the
+    /// camera toward the cell under the pointer.
+    ///
+    /// The step goes through [`Viewport::zoom_in_anchored`], which applies
+    /// [`max_render::viewport::ZOOM_ANCHOR_PERCENT`] of the correction that
+    /// keeps the world point under the pointer on its screen pixel. Zooming
+    /// **out**, a pointer outside the map window and a pointer over a panel keep
+    /// the standard [`Viewport::set_zoom`] behaviour: only the scale changes.
+    ///
+    /// Presentation only: the camera is not part of the match state, so the
+    /// snapshot and the CRC do not change (`state-model.md`).
+    ///
+    /// Returns the actual zoom.
+    pub fn zoom_to(&mut self, target_zoom: u32) -> u32 {
+        match self.cursor_map_point() {
+            Some(screen) => self.viewport.zoom_in_anchored(target_zoom, screen),
+            None => self.viewport.set_zoom(target_zoom),
+        }
     }
 
     // -----------------------------------------------------------------------

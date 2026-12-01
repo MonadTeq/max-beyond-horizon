@@ -26,6 +26,20 @@ pub const MAX_ZOOM: u32 = 128;
 pub const DEFAULT_ZOOM: u32 = 64;
 /// Zoom change step (zoom-in/zoom-out buttons).
 pub const ZOOM_STEP: u32 = 2;
+/// Share of the cursor-anchor correction applied on one zoom-in step, in
+/// percent (owner decision 2026-12-01: a fraction in `50..=75`).
+///
+/// [`Viewport::zoom_in_anchored`] moves the camera `75 %` of the way from its
+/// center to the center that would keep the world point under the pointer on
+/// the same screen pixel. The remaining quarter of the jump is left to the
+/// next steps, so a single zoom step never shows the whole correction, while
+/// the series still converges fast: the residual is multiplied by `1/4` per
+/// step, and the per-step screen drift is at most a quarter of the
+/// zoom-induced displacement of the anchored point (about 12 px in the worst
+/// case at [`MIN_ZOOM`] with the pointer at the map-window edge, about 1 px
+/// at 1:1). The rationale and the formula are in the cursor-anchor section of
+/// `max-brh-docs/development/window-resolutions.md`.
+pub const ZOOM_ANCHOR_PERCENT: i64 = 75;
 
 /// Range of visible cells (inclusive at both corners).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -256,6 +270,68 @@ impl Viewport {
         self.set_zoom(self.zoom / ZOOM_STEP)
     }
 
+    /// Zooms **in** to `target_zoom` and steers the camera toward the pointer.
+    ///
+    /// `screen` is the pointer in map-view pixels. The world point under the
+    /// pointer is the anchor of the step: at `target_zoom` an exactly pinned
+    /// camera center would put that same world point under the same screen
+    /// pixel. The camera is not moved there outright — it applies
+    /// [`ZOOM_ANCHOR_PERCENT`] of the correction, so a series of zoom-in steps
+    /// approaches the pinned state smoothly instead of jumping the whole way
+    /// on the first step ("zoom to the cell under the cursor", owner decision
+    /// 2026-12-01).
+    ///
+    /// The exactly pinned center is clamped to the map ([`Viewport::clamp_center`])
+    /// **before** the step, so at a map edge the camera stops at the border
+    /// instead of overshooting it to satisfy the pointer; the applied step is
+    /// then a fraction of the reachable correction.
+    ///
+    /// Zooming **out** (`target_zoom <= self.zoom`) is not anchored: it keeps
+    /// the plain [`Viewport::set_zoom`] behaviour. The caller is responsible
+    /// for the pointer being over the map; a pointer outside the map window
+    /// must go through [`Viewport::set_zoom`] as well.
+    ///
+    /// Returns the actual zoom.
+    pub fn zoom_in_anchored(&mut self, target_zoom: u32, screen: (i32, i32)) -> u32 {
+        let target_zoom = target_zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+
+        if target_zoom <= self.zoom {
+            return self.set_zoom(target_zoom);
+        }
+
+        // The world point under the pointer *before* the scale change. This is
+        // the same transform the input layer uses for clicks, so "the cell under
+        // the pointer" is the same cell here and in the order code.
+        let (anchor_x, anchor_y) = self.screen_to_world(screen.0, screen.1);
+
+        self.zoom = target_zoom;
+
+        // Exact pin: `origin' + screen · 64 / zoom' == anchor` (the arithmetic
+        // of `origin` and `screen_to_world`, with truncating division, so the
+        // pin is exact in this integer model).
+        let zoom = i64::from(self.zoom);
+        let tile = i64::from(MAP_TILE_PIXELS);
+        let half_width = i64::from(self.view_width) * tile / (2 * zoom);
+        let half_height = i64::from(self.view_height) * tile / (2 * zoom);
+        let target_x = i64::from(anchor_x) - i64::from(screen.0) * tile / zoom + half_width;
+        let target_y = i64::from(anchor_y) - i64::from(screen.1) * tile / zoom + half_height;
+
+        // The reachable target: at a map edge the pin may lie beyond the legal
+        // camera range, and the correction must not point outside it.
+        let (target_x, target_y) = self.clamped_center(target_x as i32, target_y as i32);
+
+        // Move a fraction of the correction. The truncating division keeps the
+        // step between the current center and the target (no overshoot).
+        let step_x = (i64::from(target_x) - i64::from(self.center_x)) * ZOOM_ANCHOR_PERCENT / 100;
+        let step_y = (i64::from(target_y) - i64::from(self.center_y)) * ZOOM_ANCHOR_PERCENT / 100;
+
+        self.center_x += step_x as i32;
+        self.center_y += step_y as i32;
+        self.clamp_center();
+
+        self.zoom
+    }
+
     /// The world pixel visible at the top-left corner of the **map view**.
     pub fn origin(&self) -> (i32, i32) {
         let half_width_world = (i64::from(self.view_width) * i64::from(MAP_TILE_PIXELS)
@@ -350,6 +426,15 @@ impl Viewport {
     /// Prevents the camera from going beyond the map (accounting for half the
     /// visible map area).
     pub fn clamp_center(&mut self) {
+        let (center_x, center_y) = self.clamped_center(self.center_x, self.center_y);
+
+        self.center_x = center_x;
+        self.center_y = center_y;
+    }
+
+    /// The legal camera center nearest to `(center_x, center_y)` for the current
+    /// view size and zoom (see [`Viewport::clamp_center`]).
+    fn clamped_center(&self, center_x: i32, center_y: i32) -> (i32, i32) {
         let map_width_world = i32::from(MAP_WIDTH) * MAP_TILE_PIXELS;
         let map_height_world = i32::from(MAP_HEIGHT) * MAP_TILE_PIXELS;
         let half_width_world = (i64::from(self.view_width) * i64::from(MAP_TILE_PIXELS)
@@ -357,21 +442,19 @@ impl Viewport {
         let half_height_world = (i64::from(self.view_height) * i64::from(MAP_TILE_PIXELS)
             / (2 * i64::from(self.zoom))) as i32;
 
-        if map_width_world <= 2 * half_width_world {
-            self.center_x = map_width_world / 2;
+        let center_x = if map_width_world <= 2 * half_width_world {
+            map_width_world / 2
         } else {
-            self.center_x = self
-                .center_x
-                .clamp(half_width_world, map_width_world - half_width_world);
-        }
+            center_x.clamp(half_width_world, map_width_world - half_width_world)
+        };
 
-        if map_height_world <= 2 * half_height_world {
-            self.center_y = map_height_world / 2;
+        let center_y = if map_height_world <= 2 * half_height_world {
+            map_height_world / 2
         } else {
-            self.center_y = self
-                .center_y
-                .clamp(half_height_world, map_height_world - half_height_world);
-        }
+            center_y.clamp(half_height_world, map_height_world - half_height_world)
+        };
+
+        (center_x, center_y)
     }
 
     /// Visible cell range (clipped to the map); `None` if the camera looks
