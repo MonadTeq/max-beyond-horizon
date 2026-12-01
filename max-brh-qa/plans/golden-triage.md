@@ -320,3 +320,24 @@ production/build-done = 4408 px в обоих прогонах. Дрейф вы�
 `qa_golden_check`: `players.png` — **0 px** во всех трёх наборах, остальные кадры не
 затронуты. Baseline-дрейф `visual-screens/mission-select.png` (1.52 %) существует и
 без этой правки (проверено прогоном на HEAD-версии `setup.rs`).
+
+## 2026-12-01 — конец хода: юнит идёт по назначенному маршруту (A/B golden)
+
+Исправление ядра (`GameState::task_events_pending`: часть предиката, отвечающая за движение
+`Access_AreTaskEventsPending`, `access.cpp:2277-2279`) — поведение **не
+визуальное**: меняется только сценарий, где у закрывающейся команды остался
+неприменённый приказ движения. Прогон всех 24 `.qa`-сценариев — PASS.
+
+Проверка отсутствия визуального дрейфа — A/B: тот же прогон на рабочем дереве с
+откатом правки (`git stash push -- max-brh/crates/max_core/src/game.rs`).
+`fix` против `no-fix` — **0 пикселей** на всех кадрах (`visual-screens`,
+`save-load`, `allocate`; остальные 20 сценариев — 0 px против прежнего
+`max-brh-qa/out/*`). Эталоны **не перепинивались**.
+
+Три кадра отличаются от прежнего `max-brh-qa/out/*` по причинам, не связанным с
+правкой (A/B = 0 px): `visual-screens/mission-select.png` (1.52 % — известный
+baseline-дрейф, записан выше), `save-load/save-menu.png` (4.53 % — список
+сейв-файлов каталога прогона), `allocate/mine-work-b.png` (1.02 % — фаза
+анимации шахты). Известные pre-existing дрейфы (`sp-tb-turn1` 2.92 %,
+`sp-full/game-moved|options`, `hs-2/*` 1.27–1.34 %, `ai-turn/*` 1.29–1.30 %,
+`combat-tb/*` 1.00–1.01 %, `victory/victory-options` 1.81 %) не менялись.

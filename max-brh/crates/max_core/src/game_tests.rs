@@ -989,3 +989,76 @@ fn the_movement_budget_is_not_part_of_the_snapshot() {
         "the budget only paces the pixels: it adds no field to the digest"
     );
 }
+
+/// `Access_AreTaskEventsPending` (`access.cpp:2277-2279`): the turn-close predicate
+/// lists **every** movement order whose state is not `ORDER_STATE_EXECUTING_ORDER`,
+/// not only the route that is being walked. A just-issued order (`INIT`, no path yet)
+/// and the path-request states therefore keep the drain open; a stopped route
+/// (`EXECUTING_ORDER`, the rest of the path kept) does not, and a foreign team's
+/// pending order must not freeze this team's turn close.
+#[test]
+fn the_turn_close_predicate_covers_pending_move_orders() {
+    let (mut state, red, _green) = tank_state();
+
+    assert!(
+        !state.task_events_pending(TeamId::RED),
+        "an idle team has nothing pending"
+    );
+
+    // A movement order that was just issued: no path yet (`ORDER_STATE_INIT`).
+    state.set_order(red, UnitOrder::Move, UnitOrderState::Init);
+    assert!(
+        state.task_events_pending(TeamId::RED),
+        "a just-issued move order is pending: the drain must request its path and walk it"
+    );
+    assert!(
+        !state.task_events_pending(TeamId::GREEN),
+        "a foreign team's pending order must not keep this close open"
+    );
+
+    // The path request and the walking states are pending as well.
+    for order_state in [
+        UnitOrderState::NewOrder,
+        UnitOrderState::MoveGettingPath,
+        UnitOrderState::IssuingPath,
+        UnitOrderState::InProgress,
+        UnitOrderState::InTransition,
+    ] {
+        state.set_order(red, UnitOrder::Move, order_state);
+        assert!(
+            state.task_events_pending(TeamId::RED),
+            "{order_state:?} of a movement order is pending"
+        );
+    }
+
+    // A stopped route is not pending: `GroundPath::Execute` keeps `ORDER_MOVE` in
+    // `EXECUTING_ORDER` when the speed is spent, and a new order (or the `Done`
+    // action, `UnitsManager_PerformAction`) resumes it.
+    state.set_order(red, UnitOrder::Move, UnitOrderState::ExecutingOrder);
+    assert!(
+        !state.task_events_pending(TeamId::RED),
+        "a stopped route does not hold the turn close"
+    );
+
+    // The ported clause is the movement part only: a non-movement order in `INIT`
+    // keeps its normal tick handling.
+    state.set_order(red, UnitOrder::PowerOn, UnitOrderState::Init);
+    assert!(
+        !state.task_events_pending(TeamId::RED),
+        "a non-movement order in INIT is not part of the movement clause"
+    );
+
+    // A builder's path (`ORDER_BUILD` in `IN_PROGRESS` with a path) has always kept
+    // the close open (`UnitInfo::route_pending`).
+    state.set_order(red, UnitOrder::Build, UnitOrderState::InProgress);
+    state.unit_mut(red).expect("unit").path = Some(UnitPath::Ground(GroundPath {
+        end_x: 12,
+        end_y: 10,
+        step_index: 0,
+        steps: vec![PathStep::new(1, 0), PathStep::new(1, 0)],
+    }));
+    assert!(
+        state.task_events_pending(TeamId::RED),
+        "a build path is a walked route"
+    );
+}

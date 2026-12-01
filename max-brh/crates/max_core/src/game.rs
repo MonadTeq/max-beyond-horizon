@@ -2612,7 +2612,14 @@ impl GameState {
     /// speed the frame draws it — the intercept, the shot and the death then happen
     /// on the cell the player sees.
     ///
-    /// Returns `true` while a route is still pending: the caller has to keep
+    /// The pending set is the oracle's movement predicate, not only the routes being
+    /// walked: a move order that was just issued (`ORDER_STATE_INIT`, no path yet —
+    /// the map click of the oracle and the port's `ORDER_MOVE`/`INIT` group/air
+    /// packet) is requested and walked inside the drain too
+    /// ([`Self::task_events_pending`]), so the unit moves **at the turn end** and
+    /// not during the next team's turn.
+    ///
+    /// Returns `true` while a movement order is still pending: the caller has to keep
     /// ticking before the turn may close ([`Self::closing_turn_pending`]).
     pub(crate) fn begin_end_turn_movement(&mut self, team: TeamId) -> bool {
         self.closing_turn = Some(ClosingTurn { team, passes: 0 });
@@ -2800,26 +2807,70 @@ impl GameState {
         }
     }
 
-    /// `Access_AreTaskEventsPending` (`access.cpp:2269`) — the predicate of the
-    /// turn-close drain (`while (Access_AreTaskEventsPending()) GameManager_ProgressTurn();`).
+    /// `Access_AreTaskEventsPending` (`access.cpp:2269-2306`) — the predicate of the
+    /// turn-close drain
+    /// (`while (Access_AreTaskEventsPending()) GameManager_ProgressTurn();`,
+    /// `game_manager.cpp:488-490`, `:549-558`).
     ///
-    /// The port waits for the **routes of the closing team that are being walked** —
-    /// [`UnitInfo::route_pending`], the movement part the old drain already used
-    /// (`has_move_order` + a path + `IN_PROGRESS`/`IN_TRANSITION`). The oracle
-    /// predicate also lists pending fire/explosion/activation/tape/scaling orders,
-    /// `ORDER_STATE_INIT`, path-request states and the
-    /// `UnitsManager_DelayedAttackTargets` lists; those keep their normal tick
-    /// handling. In particular the reaction exchange the halted unit starts is
-    /// resolved on the following order passes, not inside the turn close —
-    /// the halted unit is still added to the delayed reaction lists by
-    /// `UnitInfo::BlockedOnPathRequest` (see `events::process_unit_event`), so the
-    /// enemy fires at the halt cell.
+    /// The **movement** part of the oracle predicate is ported here verbatim:
+    ///
+    /// ```c
+    /// ((*it).GetOrder() == ORDER_MOVE && (*it).GetOrderState() != ORDER_STATE_EXECUTING_ORDER) ||
+    /// ((*it).GetOrder() == ORDER_MOVE_TO_UNIT && (*it).GetOrderState() != ORDER_STATE_EXECUTING_ORDER) ||
+    /// ((*it).GetOrder() == ORDER_MOVE_TO_ATTACK && (*it).GetOrderState() != ORDER_STATE_EXECUTING_ORDER)
+    /// ```
+    ///
+    /// i.e. **every movement order that has not stopped yet** — not only the route
+    /// being walked ([`UnitInfo::route_pending`]: a path plus
+    /// `IN_PROGRESS`/`IN_TRANSITION`). A move order that was just given is in
+    /// `ORDER_STATE_INIT` and has **no path yet** (the oracle's human map click,
+    /// `GameManager_SetUnitOrder`, `game_manager.cpp:4152-4194`; the port's
+    /// `ORDER_MOVE`/`INIT` packet 08 for a group leader / an aircraft,
+    /// `hud::build_group_move_order`/`build_air_move_order`), and the path request
+    /// states (`NEW_ORDER`, `MOVE_GETTING_PATH`, `ISSUING_PATH`) are pending too.
+    ///
+    /// Without those states the turn closed **before** the unit started: the order
+    /// was then executed on a following tick, i.e. during the next team's turn
+    /// (manual defect "units with an assigned route do not walk it at the end of the
+    /// turn"). This predicate keeps the turn open for them, so the drain
+    /// ([`Self::begin_end_turn_movement`]) runs the ordinary order pass
+    /// ([`Self::process_orders`] → `UnitsManager_ProcessOrderMove` →
+    /// `GroundPath::Execute`) and the unit walks its route with the remaining
+    /// `speed` — exactly the rules of a move during the player's own turn.
+    ///
+    /// The drain is bounded: `GroundPath::Execute` stops at `speed == 0`
+    /// (`Paths_CalculateStep` false → `ORDER_STATE_EXECUTING_ORDER`, the rest of the
+    /// route kept) and at a blocked step (`BlockedOnPathRequest`), and the
+    /// synchronous pathfinding resolves a request on the next tick, so the predicate
+    /// turns false within the route length.
+    ///
+    /// Scope: as before, only the **closing team's** units are waited for — a
+    /// foreign team's pending orders must not freeze this team's turn close in a
+    /// sequential match. The remaining clauses of the oracle predicate (pending
+    /// fire/explosion/activation/tape/scaling orders, `ORDER_STATE_INIT` of a
+    /// non-movement order, `ORDER_STATE_DESTROY`, the
+    /// `UnitsManager_DelayedAttackTargets` lists) keep their normal tick handling: in
+    /// particular the reaction exchange a halted unit starts is resolved on the
+    /// following order passes, and the halted unit is still added to the delayed
+    /// reaction lists by `UnitInfo::BlockedOnPathRequest` (see
+    /// `events::process_unit_event`), so the enemy fires at the halt cell.
     fn task_events_pending(&self, team: TeamId) -> bool {
         for kind in UnitListKind::ALL {
             for id in self.unit_list(kind) {
                 let Some(unit) = self.unit(*id) else { continue };
 
-                if unit.team == team && unit.route_pending() {
+                if unit.team != team {
+                    continue;
+                }
+
+                if unit.route_pending() {
+                    return true;
+                }
+
+                // `access.cpp:2277-2279`: a movement order stays pending until its
+                // state becomes `ORDER_STATE_EXECUTING_ORDER` (a route that is still
+                // walked, a path request, an order that was just issued).
+                if unit.has_move_order() && unit.state != UnitOrderState::ExecutingOrder {
                     return true;
                 }
             }

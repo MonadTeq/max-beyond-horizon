@@ -604,3 +604,96 @@ LIGHTPLT; доставка сырья со склада; отсутствие п
 
 Регрессия закреплена `max_core/tests/diagonal_movement.rs`: инженер и
 инфильтратор проходят диагональный маршрут при занятой угловой клетке.
+
+## 2026-12-01 — конец хода: юнит с назначенным маршрутом идёт по нему в конце хода
+
+**Симптом (ручной прогон).** Юнит с проложенным маршрутом не идёт по нему в
+конце хода, если игрок его не двигал; при этом после смены команды (ход
+противника) юнит «оживает» и начинает движение.
+
+**Оракул.** `GameManager_ProcessTick` (`game_manager.cpp:5181`) выполняет
+`UnitsManager_ProcessOrders` только при `GameState != GAME_STATE_11_TURN_ACTIVE`,
+а закрытие хода — цикл
+
+```c
+while (Access_AreTaskEventsPending()) {
+    GameManager_ProgressTurn();     // один ProcessTick(false)
+}
+```
+
+в `GameManager_TeamTurnTurnBased` (`game_manager.cpp:488-490`) и
+`GameManager_TeamTurnConcurrent` (`:549-558`, «Waiting for units to finish
+moving»). Предикат `Access_AreTaskEventsPending` (`access.cpp:2270-2306`)
+перечисляет **каждый приказ движения, чьё состояние не
+`ORDER_STATE_EXECUTING_ORDER`**:
+
+```c
+((*it).GetOrder() == ORDER_MOVE && (*it).GetOrderState() != ORDER_STATE_EXECUTING_ORDER) ||
+((*it).GetOrder() == ORDER_MOVE_TO_UNIT && ...) ||
+((*it).GetOrder() == ORDER_MOVE_TO_ATTACK && ...)
+```
+
+то есть не только уже идущий маршрут (`path` + `IN_PROGRESS`), но и только что
+отданный приказ (`ORDER_STATE_INIT`, пути ещё нет — `GameManager_SetUnitOrder`,
+`game_manager.cpp:4152-4194`), и ожидание пути (`NEW_ORDER`/`MOVE_GETTING_PATH`/
+`ISSUING_PATH`). Каждый проход цикла — `ProcessTick` → `UnitsManager_ProcessOrders`
+→ `UnitsManager_ProcessOrderMove` (`units_manager.cpp:2672`) →
+`UnitInfo::ExecuteMove` (`unitinfo.cpp:1633`) → `GroundPath::Execute`
+(`groundpath.cpp:210`), который тратит `speed` (`Paths_CalculateStep`,
+`paths.cpp:292`: клетка 4 четверть-очка = 1 очко, диагональ 1.5) и при
+`speed == 0`/блокировке ставит `ORDER_STATE_EXECUTING_ORDER`
+(`groundpath.cpp:329-396`) — остаток маршрута сохраняется до нового приказа.
+
+**Модель хода (сверка с оракулом).** `GAME_STATE_11_TURN_ACTIVE` выставляется в
+`GameManager_UpdateGui` (`game_manager.cpp:2423`) и снимается вызовом
+`GameManager_ProgressBuildState` (`:2456` для игрока, `:2469` для компьютера) →
+`GAME_STATE_8_IN_GAME` (`:8206`) ещё **до** интерактивного цикла
+`while (GameState == GAME_STATE_8_IN_GAME) GameManager_ProgressTurn()`
+(`:2515-2517`). Значит оракул обрабатывает приказы и в ход игрока (одиночный
+клик двигает юнита сразу), а `TURN_ACTIVE` гейтит только подготовку хода; запись
+в `PLAN.md` «приказы исполняются в конце хода» к целому ходу не относится, и
+отдельной задачи модели хода не требует. Отличие конца хода — именно дренаж
+`Access_AreTaskEventsPending`.
+
+**Корень.** Порт ожидал только `UnitInfo::route_pending` (путь +
+`IN_PROGRESS`/`IN_TRANSITION`), поэтому приказ в `INIT` не держал ход открытым:
+`end_local_turn` сразу проводил машину хода, команда применялась следующим тиком
+и исполнялась уже в ходу следующей команды. Это путь приказа 08/P3
+`ORDER_MOVE`/`INIT` — групповая атака (`hud::build_group_move_order`) и
+воздушный юнит (`hud::build_air_move_order`); одиночный наземный клик идёт
+пакетом 38 (`IN_PROGRESS`) и не затрагивался.
+
+**Исправление.** `GameState::task_events_pending` (`game.rs`) повторяет
+часть предиката оракула, отвечающую за движение: `has_move_order() && state !=
+ExecutingOrder` плюс прежний `route_pending` (путь строителя). Дренаж
+`ClosingTurn` теперь запрашивает путь и проходит маршрут с остатком `speed` в
+конце хода — теми же правилами, что и при движении в свой ход, и одинаково в
+Turn Based и в комбинированном (реальном) режиме: обе ветки закрывают ход через
+`GameUniverse::end_local_turn`. Область ожидания — прежняя, только юниты
+закрывающейся команды (чужие приказы не должны держать ход); остальные ветви
+предиката оракула (fire/explode/activate/tape/scaling, `INIT` приказа, не являющегося
+движением, списки отложенных реакций) оставлены обычному тику.
+
+**CRC.** Канонические байты и digest меняются только для сценария, где у
+закрывающейся команды оставался неприменённый приказ движения: маршрут
+проходится в конце хода, а не в ходу следующей команды. Пины фазы 5
+(`phase5_ai_determinism`: `factory`/`combat`/`research`/`recon`/…) **не
+перепинивались** — полный прогон `nextest -p max_core -p max_app` зелёный,
+digest'ы не сдвинулись. Golden QA (`move-input`, `sp-tb`, `ai-turn`, …)
+перепроверен сверкой с прежними прогонами: кадры не изменились (0 пикселей).
+
+**Регрессия закреплена:**
+* `max_core/tests/end_turn_movement.rs` —
+  `a_pending_move_order_is_executed_at_the_turn_end` (приказ 08/P3 `INIT`,
+  юнит проходит 4 клетки на 4 очка в конце хода; при регрессе падает с
+  «four cells east at the turn end»),
+  `a_pending_move_order_without_speed_does_not_advance` (нет очков — стоит,
+  маршрут сохранён),
+  `a_pending_move_order_is_not_executed_during_the_next_team_turn` (маршрут
+  длиннее запаса: прошли 2 клетки в конце хода, остаток не идёт в ходу
+  противника),
+  `a_pending_move_order_of_a_combined_turn_is_executed_at_the_turn_end`
+  (реальный режим `SimultaneousMoves`);
+* `max_core/src/game_tests.rs::the_turn_close_predicate_covers_pending_move_orders`
+  — предикат: `INIT`/`NEW_ORDER`/`MOVE_GETTING_PATH`/`ISSUING_PATH` держат ход
+  открытым, `EXECUTING_ORDER` — нет, чужой приказ — нет, путь строителя — да.

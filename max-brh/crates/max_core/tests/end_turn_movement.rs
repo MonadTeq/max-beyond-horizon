@@ -33,11 +33,33 @@
 //!
 //! These scenarios drive the drain through [`support::close_turn`] (a headless
 //! frame loop) unless a test is *about* the pacing itself.
+//!
+//! # A pending move order (manual defect "units do not walk the assigned route at
+//! the turn end")
+//!
+//! `Access_AreTaskEventsPending` lists **every** movement order whose state is not
+//! `ORDER_STATE_EXECUTING_ORDER` (`access.cpp:2277-2279`), not only the route that is
+//! being walked. A move order that was just given is `ORDER_MOVE`/`ORDER_STATE_INIT`
+//! and has **no path yet** (the oracle's map click `GameManager_SetUnitOrder`,
+//! `game_manager.cpp:4152-4194`; the port's `ORDER_MOVE`/`INIT` packet 08 for a group
+//! leader or an aircraft), and a path request is `NEW_ORDER`/`MOVE_GETTING_PATH`.
+//! The drain therefore requests the path, applies it and walks the route with the
+//! remaining `speed` **inside the turn close** — the turn must not advance before
+//! that, otherwise the order executes during the next team's turn.
+//!
+//! `a_pending_move_order_is_executed_at_the_turn_end`,
+//! `a_pending_move_order_without_speed_does_not_advance` and
+//! `a_pending_move_order_of_a_combined_turn_is_executed_at_the_turn_end` pin this;
+//! the order is issued through the **public order constructor** a group/air click and
+//! a driver use (`order_build::move_order_from_source`, packet 08/P3) and applied
+//! immediately (`GameUniverse::apply_now`, the local command channel), exactly as the
+//! application's `flush_orders` does.
 
 mod support;
 
-use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
+use max_core::enums::{PlayMode, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::{PathStep, Point};
+use max_core::order_build::OrderSource;
 use max_core::team::TeamId;
 use max_core::unit::{GroundPath, UnitPath};
 use max_core::universe::GameUniverse;
@@ -427,4 +449,219 @@ fn the_closing_turn_is_not_part_of_the_snapshot() {
         universe.snapshot().snapshot_bytes().len(),
         "the closing drain must not extend the snapshot"
     );
+}
+
+// ---------------------------------------------------------------------------
+// The pending move order (no path yet): the defect of the manual playtest
+// ---------------------------------------------------------------------------
+
+/// Issues `ORDER_MOVE`/`ORDER_STATE_INIT` — packet **08/P3**, the order of the
+/// oracle's map click and of the port's group/air click and driver — through the
+/// public constructor and applies it immediately (the local command channel of
+/// `App::flush_orders`).
+///
+/// The unit has **no path** at this point: the simulation's
+/// `UnitsManager_InitUnitPath` (`units_manager.cpp:3605`) requests it. This is the
+/// state the turn close used to ignore (`route_pending` requires a path), so the
+/// order was executed during the next team's turn instead of at the turn end.
+fn order_move_pending(universe: &mut GameUniverse, id: UnitId, target: Point) {
+    let source = OrderSource::from_state(universe.snapshot(), id).expect("unit source");
+    let command =
+        max_core::order_build::move_order_from_source(&source, id, target).expect("move order");
+
+    assert_eq!(
+        universe.apply_now(command),
+        max_core::events::ApplyOutcome::Applied,
+        "the order is accepted"
+    );
+
+    let unit = universe.snapshot().unit(id).cloned().expect("unit");
+    assert_eq!(unit.orders, UnitOrder::Move, "order issued");
+    assert_eq!(
+        unit.state,
+        UnitOrderState::Init,
+        "a fresh order waits in `ORDER_STATE_INIT` for its path"
+    );
+    assert!(unit.path.is_none(), "the path is requested, not built yet");
+}
+
+/// The headline regression of the manual defect: a unit that received a move order
+/// (the route is plotted, the simulation has not started it yet) and still has
+/// movement points **walks the route at the turn end**, by the ordinary movement
+/// rules — one movement point per cell, `GroundPath::Execute`.
+///
+/// Regression signature without the fix: `end_local_turn` returned immediately (no
+/// path → `route_pending` false), the next team started, and the unit began to walk
+/// during the **next team's** turn.
+#[test]
+fn a_pending_move_order_is_executed_at_the_turn_end() {
+    let mut universe = support::game();
+    universe.begin_local_round();
+    // Keep GREEN in play: a unit of it makes the scenario about the order, not about
+    // the victory check of a round close.
+    support::spawn(&mut universe, UnitType::Tank, TeamId::GREEN, Point::new(60, 60));
+
+    let id = support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::RED,
+        Point::new(10, 10),
+    );
+    order_move_pending(&mut universe, id, Point::new(14, 10));
+
+    // The turn close must stay open for the pending order (`Access_AreTaskEventsPending`,
+    // `access.cpp:2277`: `ORDER_MOVE && state != ORDER_STATE_EXECUTING_ORDER`).
+    assert!(!universe.end_local_turn(TeamId::RED));
+    assert!(
+        universe.turn_close_pending(),
+        "the turn close must wait for the pending move order"
+    );
+    assert_eq!(
+        universe.snapshot().unit(id).expect("unit").grid,
+        Point::new(10, 10),
+        "`end_local_turn` itself does not walk the route"
+    );
+
+    support::drain_turn_close(&mut universe);
+
+    let unit = universe.snapshot().unit(id).cloned().expect("unit");
+    assert_eq!(
+        unit.grid,
+        Point::new(14, 10),
+        "four cells east at the turn end: the route costs one point per cell"
+    );
+    assert_eq!(unit.speed, 2, "the tank speed is 6 and four cells were walked");
+    assert_eq!(
+        unit.orders,
+        UnitOrder::Await,
+        "the route ended: the order returns to AWAIT"
+    );
+    assert!(unit.path.is_none(), "the finished route is dropped");
+    assert_eq!(
+        universe.snapshot().active_turn_team(),
+        TeamId::GREEN,
+        "the next team starts only after the pending route was walked"
+    );
+}
+
+/// `GroundPath::Execute` on a unit without movement points: the order is processed
+/// (the path is built) but no cell is entered — `Paths_CalculateStep` returns false
+/// with `speed == 0`, the state becomes `EXECUTING_ORDER` and the path is kept
+/// (`groundpath.cpp:329-396`). The turn close must not hang on it.
+#[test]
+fn a_pending_move_order_without_speed_does_not_advance() {
+    let mut universe = support::game();
+    universe.begin_local_round();
+    support::spawn(&mut universe, UnitType::Tank, TeamId::GREEN, Point::new(60, 60));
+
+    let id = support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::RED,
+        Point::new(10, 10),
+    );
+    order_move_pending(&mut universe, id, Point::new(14, 10));
+    universe.unit_mut(id).expect("unit").speed = 0;
+
+    support::close_turn(&mut universe, TeamId::RED);
+
+    let unit = universe.snapshot().unit(id).cloned().expect("unit");
+    assert_eq!(unit.grid, Point::new(10, 10), "no speed — no cell is entered");
+    assert_eq!(unit.speed, 0, "the speed is not refilled by the drain");
+    assert_eq!(unit.orders, UnitOrder::Move, "the move order is kept");
+    assert_eq!(
+        unit.state,
+        UnitOrderState::ExecutingOrder,
+        "the stopped route keeps the order"
+    );
+    assert!(
+        unit.path.is_some(),
+        "the requested path is kept for the next turn"
+    );
+}
+
+/// The order must be executed **by the turn close**, not later: a route longer than
+/// the movement points leaves the rest `EXECUTING_ORDER`, and the following ticks of
+/// the next team's turn do not move the unit (the oracle resumes a stopped route only
+/// through a new order / the `Done` action, `UnitsManager_PerformAction`,
+/// `units_manager.cpp:779-796`).
+#[test]
+fn a_pending_move_order_is_not_executed_during_the_next_team_turn() {
+    let mut universe = support::game();
+    universe.begin_local_round();
+    support::spawn(&mut universe, UnitType::Tank, TeamId::GREEN, Point::new(60, 60));
+
+    let id = support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::RED,
+        Point::new(10, 10),
+    );
+    order_move_pending(&mut universe, id, Point::new(18, 10));
+    universe.unit_mut(id).expect("unit").speed = 2;
+
+    support::close_turn(&mut universe, TeamId::RED);
+
+    let unit = universe.snapshot().unit(id).cloned().expect("unit");
+    assert_eq!(
+        unit.grid,
+        Point::new(12, 10),
+        "two cells for two movement points"
+    );
+    assert_eq!(unit.speed, 0, "the movement points are spent");
+    assert_eq!(unit.state, UnitOrderState::ExecutingOrder);
+    assert_eq!(
+        unit.path.as_ref().map(UnitPath::remaining_steps),
+        Some(6),
+        "the rest of the route is kept"
+    );
+
+    // The next team's turn: the frozen route of the previous team must not walk.
+    for _ in 0..120 {
+        universe.tick();
+    }
+
+    let unit = universe.snapshot().unit(id).cloned().expect("unit");
+    assert_eq!(
+        unit.grid,
+        Point::new(12, 10),
+        "the order executed at the turn end, not during the next team's turn"
+    );
+}
+
+/// The same property in the **combined** (real-time) mode: the local match closes its
+/// turn through the same `GameUniverse::end_local_turn` machine, and the pending move
+/// order is walked by the same drain
+/// (`GameManager_TeamTurnConcurrent` "waiting for units to finish moving",
+/// `game_manager.cpp:549-558`).
+#[test]
+fn a_pending_move_order_of_a_combined_turn_is_executed_at_the_turn_end() {
+    let mut universe = support::game();
+    universe.set_play_mode(PlayMode::SimultaneousMoves);
+    universe.begin_local_round();
+    support::spawn(&mut universe, UnitType::Tank, TeamId::GREEN, Point::new(60, 60));
+
+    let id = support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::RED,
+        Point::new(10, 10),
+    );
+    order_move_pending(&mut universe, id, Point::new(13, 10));
+
+    assert!(!universe.end_local_turn(TeamId::RED));
+    assert!(
+        universe.turn_close_pending(),
+        "the combined turn close also waits for the pending order"
+    );
+    support::drain_turn_close(&mut universe);
+
+    let unit = universe.snapshot().unit(id).cloned().expect("unit");
+    assert_eq!(
+        unit.grid,
+        Point::new(13, 10),
+        "three cells walked at the combined turn close"
+    );
+    assert_eq!(unit.speed, 3, "three movement points remain");
+    assert_eq!(unit.orders, UnitOrder::Await);
 }
