@@ -899,9 +899,9 @@ fn chat_overlay_draws_the_prompt_above_the_hud_bar() {
 fn typing_a_chat_message_logs_and_applies_it_in_demo_mode() {
     let (mut app, _tank, _enemy) = test_app();
 
-    // Enter opens the input line.
+    // `T` opens the input line (`Enter` is End Turn in the oracle).
     assert_eq!(
-        handle_session_input(&mut app, InputEvent::Key(crate::ui::Key::Enter)),
+        handle_session_input(&mut app, InputEvent::Key(crate::ui::Key::Char('t'))),
         Transition::None
     );
     assert!(app.hud().chat.is_active());

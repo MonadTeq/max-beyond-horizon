@@ -2791,6 +2791,45 @@ impl<D: Dispatcher> App<D> {
         Some(action)
     }
 
+    /// Triggers the command-menu item selected by a printable key on the selected
+    /// unit, without the menu being open.
+    ///
+    /// Oracle: `GameManager_ProcessPopupMenuInput` (`game_manager.cpp:2607-2700`) is
+    /// reached from the `default:` arm of `GameManager_ProcessKey` for every key a
+    /// global shortcut did not take. When the popup is closed it still builds the item
+    /// list on the fly (`:2661-2665`), matches the key against the position character
+    /// or the first letter of the caption (`:2670-2680`), drops the temporary list and
+    /// calls the item's `r_func` (`:2688-2692`). So `S`/`8` reach the sentry item,
+    /// `A`/`3` the attack item, and so on — exactly the original unit-command hotkeys.
+    ///
+    /// `None` — no selected own unit in the active player turn, the key matches no
+    /// item, or the unit is in a state where the oracle's matcher refuses
+    /// ([`unitmenu::accepts_command_keys`]).
+    pub fn unit_command(&mut self, key: char) -> Option<String> {
+        let unit_id = self.hud.selected?;
+        let unit = self.state_ref().unit(unit_id)?.clone();
+        let active = self.state_ref().active_turn_team();
+
+        // `GameManager_ProcessPopupMenuInput` (`game_manager.cpp:2608-2613`): only the
+        // player's own unit in the active turn of a player team; foreign units (an
+        // inspected enemy) never take a command hotkey.
+        if unit.team != active
+            || !self
+                .state_ref()
+                .teams()
+                .get(active.0 as usize)
+                .is_some_and(|team| team.team_type == TeamKind::Player)
+            || !unitmenu::accepts_command_keys(&unit)
+        {
+            return None;
+        }
+
+        let items = unitmenu::items_for(self.state_ref(), &unit);
+        let index = unitmenu::item_index_by_key(&items, key)?;
+
+        self.activate_unit_item(unit_id, items[index].clone())
+    }
+
     /// Activates a menu item — C++ `GameManager_PopupButtons.r_func[i]`.
     ///
     /// The menu closes (like `GameManager_DeinitPopupButtons(true)` in each
@@ -2811,6 +2850,20 @@ impl<D: Dispatcher> App<D> {
             return Some(unitmenu::disabled_line(&item));
         }
 
+        self.activate_unit_item(unit_id, item)
+    }
+
+    /// Triggers one command item of `unit_id` — the C++ `r_func` call of
+    /// `GameManager_ProcessPopupMenuInput` (`game_manager.cpp:2690`).
+    ///
+    /// Extracted from [`App::activate_unit_menu_item`] so that a global command
+    /// hotkey (the same oracle matcher reached from `GameManager_ProcessKey`) can
+    /// trigger an item without an open menu.
+    fn activate_unit_item(
+        &mut self,
+        unit_id: UnitId,
+        item: unitmenu::UnitMenuItem,
+    ) -> Option<String> {
         let line = match item.id {
             unitmenu::ItemId::Build => {
                 if self.open_build_menu() {

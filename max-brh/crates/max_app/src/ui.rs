@@ -2910,25 +2910,19 @@ where
                 session_right_click(app, x, y)
             }
         }
-        InputEvent::Key(Key::Char('p' | 'P')) if app.local_active() => {
-            // Local match pause (`PauseMenu`): ticks and the timer are stopped.
-            app.local_toggle_pause();
-            Transition::None
-        }
-        // `B` — the unit panel `Build` button (`GameManager_MenuClickBuildButton`
-        // → `BuildMenu_Menu`): opens the order screen for the selected builder.
-        InputEvent::Key(Key::Char('b' | 'B')) if !blocked => {
-            if app.open_build_menu() {
-                app.hud_mut().mouse_position = None;
-                app.hud_mut().push_log("Build menu");
-            } else {
-                app.hud_mut()
-                    .push_log("Build: select a constructor, engineer or factory first");
-            }
-            Transition::None
-        }
+        // `G`/`Shift+G` (`GNW_KB_KEY_G`/`GNW_KB_KEY_SHIFT_G`) — the grid toggle:
+        // `GameManager_MenuClickGridButton(!GameManager_DisplayButtonGrid)`
+        // (`game_manager.cpp:5513-5518`), sfx `IGRID0`.
+        InputEvent::Key(Key::Char('g' | 'G')) => session_toggle_grid(app),
+        // `F`/`Shift+F` (`GNW_KB_KEY_F`/`GNW_KB_KEY_SHIFT_F`) — Find
+        // (`game_manager.cpp:5507-5511`): centre the selected unit, otherwise select
+        // the next own unit (`GameManager_MenuClickFindButton`, `:3876-3889`).
+        InputEvent::Key(Key::Char('f' | 'F')) => session_find(app),
         // `O` — power of the selected unit (the `Power On`/`Power Off` popup in C++;
-        // for `RESEARCH` the default topic research is started).
+        // for `RESEARCH` the default topic research is started). The oracle has no
+        // `O` caption in the popup, so this stays a client convenience: the oracle's
+        // own key for the item is its position (`2`/`7`) or caption initial
+        // (`start`/`stop`).
         InputEvent::Key(Key::Char('o' | 'O')) if !blocked => {
             let Some(id) = app.hud().selected else {
                 app.hud_mut().push_log("Power: select a unit first");
@@ -2944,31 +2938,6 @@ where
             apply_session_orders(app);
             Transition::None
         }
-        // `U` — upgrades screen (`UpgradeMenu`): the `buy upg` item of the command menu
-        // (C++ `UnitsManager_Popup_OnClick_BuyUpgrade`); the key is a shortcut.
-        InputEvent::Key(Key::Char('u' | 'U')) if !blocked => {
-            if app.open_upgrade_menu() {
-                app.hud_mut().mouse_position = None;
-                app.hud_mut().push_log("Upgrade menu");
-            } else {
-                app.hud_mut()
-                    .push_log("Upgrade: select your unit (or gold refinery) first");
-            }
-            Transition::None
-        }
-        // `R` — research screen (`ResearchMenu`): the `resrch` item of the command menu
-        // (C++ `UnitsManager_Popup_OnClick_Research`); the key is a shortcut.
-        InputEvent::Key(Key::Char('r' | 'R')) if !blocked => {
-            if app.open_research_menu() {
-                app.hud_mut().mouse_position = None;
-                app.hud_mut().push_log("Research menu");
-            } else {
-                app.hud_mut().push_log(
-                    "Research: select a powered Research Centre of your team (O to power)",
-                );
-            }
-            Transition::None
-        }
         // `?` — the C++ help mode (`GNW_KB_KEY_SHIFT_DIVIDE`): the `GAME_SCREEN_SETUP`
         // window over the game (the `HELP_OF` panel does the same).
         InputEvent::Key(Key::Char('?')) if !blocked => {
@@ -2976,10 +2945,24 @@ where
             app.hud_mut().push_log("Help: game screen");
             Transition::None
         }
-        InputEvent::Key(Key::Enter) | InputEvent::Key(Key::Char('t' | 'T')) if !blocked => {
+        // `T` — the chat input line. In the oracle the chat opens from the Chat
+        // button (`GameManager_MenuClickChatGoalButton`, `game_manager.cpp:3898`);
+        // the key is a client convenience, `Enter` belongs to End Turn below.
+        InputEvent::Key(Key::Char('t' | 'T')) if !blocked => {
             app.hud_mut().chat.open();
             app.hud_mut()
                 .push_log("Chat: type a message, Enter sends, Esc cancels");
+            Transition::None
+        }
+        // `Enter`/`KP_Enter` — End Turn (`game_manager.cpp:5420-5453`): the same path
+        // as the `ENDTRN` button (`GameManager_ResetRenderState` +
+        // `GameManager_RefreshOrders`, falling back to
+        // `GameManager_MenuClickEndTurnButton`). The oracle requires the active team
+        // to be the player's; `Esc`/`?` keep their own branches above/below.
+        InputEvent::Key(Key::Enter)
+            if !blocked && app.state_ref().active_turn_team() == app.state_ref().player_team() =>
+        {
+            session_end_turn(app);
             Transition::None
         }
         InputEvent::Key(Key::Escape) => {
@@ -2996,16 +2979,12 @@ where
                 Transition::LeaveSession
             }
         }
-        // `S` — save the match, `L` — load (C++ `Alt+F`/`Alt+L`,
-        // `GameManager_MenuClickFileButton`). In the network save/load are
-        // unavailable (packet 16 is not ported) — `App::open_*_menu` writes
-        // the explanation to the log.
-        InputEvent::Key(Key::Char('s' | 'S')) if !blocked => {
+        // `Alt+F` — the Load/Save game menu (`GameManager_MenuClickFileButton`,
+        // `game_manager.cpp:5524-5529`); the `FILES_OF` panel button is the same
+        // path. Plain `S`/`L` belong to the unit-command hotkeys below, exactly as in
+        // the oracle (saving is `Alt+S`, loading `Alt+L`).
+        InputEvent::Key(Key::Alt('f' | 'F')) if !blocked => {
             app.open_save_menu(app.session_channel());
-            Transition::None
-        }
-        InputEvent::Key(Key::Char('l' | 'L')) if !blocked => {
-            app.open_load_menu(app.session_channel());
             Transition::None
         }
         // `Alt+S`/`Alt+L` — quick save/load into the last slot: the `OKCancelMenu`
@@ -3016,6 +2995,35 @@ where
         }
         InputEvent::Key(Key::Alt('l' | 'L')) if !blocked => {
             app.quick_load(app.session_channel());
+            Transition::None
+        }
+        // `Alt+X` — exit to the main menu after the `OKCancelMenu` confirmation
+        // (`game_manager.cpp:5567-5572`): the same dialog as the `Esc` fallback.
+        InputEvent::Key(Key::Alt('x' | 'X')) => {
+            if app.open_exit_dialog() {
+                app.hud_mut().push_log("Exit to the main menu?");
+            }
+            Transition::None
+        }
+        // A printable key that is not a global shortcut — the unit command keys.
+        // `GameManager_ProcessKey`'s `default:` arm calls
+        // `GameManager_ProcessPopupMenuInput` (`game_manager.cpp:5808-5809`), which
+        // also works with the popup **closed**: it builds the item list on the fly and
+        // calls the item. This is how `S`/`8` reach sentry, `A`/`3` attack, `B`/`1`
+        // build, `E`/`5` enter, `D`/`9` done, `L`/`2` load, etc.
+        InputEvent::Key(Key::Char(character)) if !blocked && app.build_site().is_none() => {
+            // A matched item plays `KCARG0` (`game_manager.cpp:2689`).
+            if let Some(line) = app.unit_command(character) {
+                app.play_sfx(Sfx::Click);
+                app.hud_mut().push_log(line);
+                apply_session_orders(app);
+            } else {
+                // No popup item carries this key: the client conveniences of the
+                // earlier builds remain (`B` — BuildMenu, `U` — UpgradeMenu,
+                // `R` — ResearchMenu, `P` — pause). They never shadow an oracle
+                // item — the item branch above runs first.
+                session_client_shortcut(app, character);
+            }
             Transition::None
         }
         InputEvent::Key(_) => Transition::None,
@@ -6236,6 +6244,50 @@ where
     Transition::None
 }
 
+/// Client conveniences of the earlier builds, tried **after** the oracle command
+/// items: `B` — `BuildMenu`, `U` — `UpgradeMenu`, `R` — `ResearchMenu`,
+/// `P` — pause. They act only when the selected unit has no popup item with that
+/// key, so they cannot shadow `S`/`A`/digits or any other oracle hotkey.
+fn session_client_shortcut<D: Dispatcher>(app: &mut App<D>, character: char)
+where
+    App<D>: SessionLocal,
+{
+    match character.to_ascii_lowercase() {
+        'b' => {
+            if app.open_build_menu() {
+                app.hud_mut().mouse_position = None;
+                app.hud_mut().push_log("Build menu");
+            } else {
+                app.hud_mut()
+                    .push_log("Build: select a constructor, engineer or factory first");
+            }
+        }
+        'u' => {
+            if app.open_upgrade_menu() {
+                app.hud_mut().mouse_position = None;
+                app.hud_mut().push_log("Upgrade menu");
+            } else {
+                app.hud_mut()
+                    .push_log("Upgrade: select your unit (or gold refinery) first");
+            }
+        }
+        'r' => {
+            if app.open_research_menu() {
+                app.hud_mut().mouse_position = None;
+                app.hud_mut().push_log("Research menu");
+            } else {
+                app.hud_mut().push_log(
+                    "Research: select a powered Research Centre of your team (O to power)",
+                );
+            }
+        }
+        'p' if app.local_active() => {
+            app.local_toggle_pause();
+        }
+        _ => {}
+    }
+}
+
 /// End Turn: in a local match — the AI turn, in a lockstep session — a flag for the
 /// game loop (`06`+`52` there), in demo — a local pass of [`App::end_turn`].
 fn session_end_turn<D: Dispatcher>(app: &mut App<D>)
@@ -6250,6 +6302,50 @@ where
     } else {
         app.end_turn();
     }
+}
+
+/// `G`/`Shift+G` — the grid toggle (`GameManager_ProcessKey`,
+/// `game_manager.cpp:5513-5518`): `PlaySfx(IGRID0)` then
+/// `GameManager_MenuClickGridButton(!GameManager_DisplayButtonGrid)`. The port keeps
+/// the toggle in the panel state, the same one the `GRID_OFF/ON` button flips.
+fn session_toggle_grid<D: Dispatcher>(app: &mut App<D>) -> Transition
+where
+    App<D>: SessionLocal,
+{
+    app.play_sfx(Sfx::Grid);
+    let enabled = app.hud_mut().panels.toggle(PanelButton::Grid);
+
+    app.hud_mut()
+        .push_log(format!("Grid: {}", if enabled { "on" } else { "off" }));
+
+    Transition::None
+}
+
+/// `F`/`Shift+F` — Find (`GameManager_ProcessKey`, `game_manager.cpp:5507-5511`):
+/// `GameManager_MenuClickFindButton` (`:3876-3889`). A selected unit is centred on
+/// the map; without a selection the next own unit is selected
+/// (`GameManager_SelectNextUnit(1)`), which also centres it when it lies outside the
+/// map window (`:1557-1559`).
+fn session_find<D: Dispatcher>(app: &mut App<D>) -> Transition
+where
+    App<D>: SessionLocal,
+{
+    // `GameManager_MenuClickFindButton` has no `MBUTT0`; the click is silent.
+    match app.hud().selected {
+        Some(id) => {
+            if let Some(grid) = app.state_ref().unit(id).map(|unit| unit.grid) {
+                app.viewport_mut().center_on_grid(grid.x, grid.y);
+                app.hud_mut().push_log("Center on selected unit");
+            }
+        }
+        None => {
+            if app.select_next_unit().is_some() {
+                app.hud_mut().push_log("Find: next unit");
+            }
+        }
+    }
+
+    Transition::None
 }
 
 /// Applies this frame's orders through the session capability (SDL/UI Stage C2).

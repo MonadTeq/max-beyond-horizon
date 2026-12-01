@@ -730,6 +730,55 @@ pub fn can_open(unit: &UnitInfo) -> bool {
             || unit.state != UnitOrderState::UnitReady)
 }
 
+/// Whether a command key may act on the unit — the guards of
+/// `GameManager_ProcessPopupMenuInput` (`game_manager.cpp:2607-2653`).
+///
+/// The oracle reaches that matcher from the `default:` arm of
+/// `GameManager_ProcessKey` for every key a global shortcut did not take. When the
+/// command popup is **closed** it still builds the item list on the fly, matches the
+/// key and calls the item's handler (`:2661-2692`): the popup keys are therefore
+/// global unit-command hotkeys, not only keys of an open menu.
+///
+/// The extra order-state gates are exactly the `switch` at `:2623-2653`:
+/// `MOVE`/`MOVE_TO_UNIT`/`MOVE_TO_ATTACK` only while `EXECUTING_ORDER`, `BUILD` only
+/// while `BUILD_IN_PROGRESS`, `POWER_ON`/`POWER_OFF` only while `EXECUTING_ORDER`,
+/// `CLEAR` only while `IN_PROGRESS`; every other order is accepted.
+pub fn accepts_command_keys(unit: &UnitInfo) -> bool {
+    if !can_open(unit) {
+        return false;
+    }
+
+    match unit.orders {
+        UnitOrder::Sentry => true,
+        UnitOrder::Move | UnitOrder::MoveToUnit | UnitOrder::MoveToAttack => {
+            unit.state == UnitOrderState::ExecutingOrder
+        }
+        UnitOrder::Build => unit.state == UnitOrderState::BuildInProgress,
+        UnitOrder::PowerOn | UnitOrder::PowerOff => unit.state == UnitOrderState::ExecutingOrder,
+        UnitOrder::Clear => unit.state == UnitOrderState::InProgress,
+        _ => true,
+    }
+}
+
+/// Index of the item triggered by a printable key, or `None`.
+///
+/// Oracle: `GameManager_ProcessPopupMenuInput` (`game_manager.cpp:2670-2680`) walks
+/// the buttons in display order and compares the upper-cased key with the position
+/// character **or** the first character of the caption. The comparison is per item:
+/// an earlier item's caption can win over a later item's position character.
+pub fn item_index_by_key(items: &[UnitMenuItem], key: char) -> Option<usize> {
+    let upper = key.to_ascii_uppercase();
+
+    items.iter().position(|item| {
+        item.hotkey.eq_ignore_ascii_case(&upper)
+            || item
+                .caption
+                .chars()
+                .next()
+                .is_some_and(|first| first.eq_ignore_ascii_case(&upper))
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Menu
 // ---------------------------------------------------------------------------
@@ -856,23 +905,7 @@ impl UnitMenu {
     pub fn key(&self, key: Key) -> Option<MenuKey> {
         match key {
             Key::Escape => Some(MenuKey::Close),
-            Key::Char(character) => {
-                let upper = character.to_ascii_uppercase();
-                let index = self
-                    .items
-                    .iter()
-                    .position(|item| item.hotkey.to_ascii_uppercase() == upper)
-                    .or_else(|| {
-                        self.items.iter().position(|item| {
-                            item.caption
-                                .chars()
-                                .next()
-                                .is_some_and(|first| first.to_ascii_uppercase() == upper)
-                        })
-                    });
-
-                index.map(MenuKey::Item)
-            }
+            Key::Char(character) => item_index_by_key(&self.items, character).map(MenuKey::Item),
             _ => None,
         }
     }

@@ -848,3 +848,138 @@ fn round_trip(command: &max_core::input::Command) -> max_core::input::Command {
     reader.finish().expect("тело 08 прочитано до конца");
     decoded
 }
+
+// ---------------------------------------------------------------------------
+// Global command hotkeys — `GameManager_ProcessPopupMenuInput`
+// ---------------------------------------------------------------------------
+
+#[test]
+fn command_key_matches_position_and_caption_initial() {
+    let mut state = test_state();
+    let tank = spawn(&mut state, UnitType::Tank);
+    let unit = state.snapshot().unit(tank).expect("танк").clone();
+    let items = items_for(StateRef::from(&state), &unit);
+
+    let index = |key| item_index_by_key(&items, key);
+
+    // Positions, exactly as the oracle help lists them (`_ceb6`): 3 attack,
+    // 5 enter, 8 sentry, 9 done.
+    assert_eq!(items[index('3').expect("3")].id, ItemId::Attack);
+    assert_eq!(items[index('5').expect("5")].id, ItemId::Enter);
+    assert_eq!(items[index('8').expect("8")].id, ItemId::Sentry);
+    assert_eq!(items[index('9').expect("9")].id, ItemId::Done);
+
+    // The label initials: A attack, E enter, S sentry, D Done.
+    assert_eq!(items[index('a').expect("a")].id, ItemId::Attack);
+    assert_eq!(items[index('E').expect("E")].id, ItemId::Enter);
+    assert_eq!(items[index('s').expect("s")].id, ItemId::Sentry);
+    assert_eq!(items[index('d').expect("d")].id, ItemId::Done);
+
+    assert_eq!(index('z'), None, "no item starts with Z");
+}
+
+#[test]
+fn command_key_scan_is_per_item_like_cpp() {
+    // `GameManager_ProcessPopupMenuInput` checks, for each button in display order,
+    // its position **or** the caption initial. With a route the tank menu has
+    // `stop` (position 7, caption `s`) before `sentry` (position 8, caption `s`), so
+    // `S` reaches `stop` — the oracle quirk, not the port's.
+    let mut state = test_state();
+    let tank = spawn(&mut state, UnitType::Tank);
+    if let Some(unit) = state.unit_mut(tank) {
+        unit.path = Some(max_core::unit::UnitPath::Builder(
+            max_core::unit::BuilderPath::default(),
+        ));
+    }
+    let unit = state.snapshot().unit(tank).expect("танк").clone();
+    let items = items_for(StateRef::from(&state), &unit);
+
+    assert!(
+        items.iter().any(|item| item.id == ItemId::Stop),
+        "stop item needs a plotted route"
+    );
+    assert_eq!(
+        items[item_index_by_key(&items, 's').expect("S")].id,
+        ItemId::Stop,
+        "earlier caption initial wins over the later position (C++ per-button scan)"
+    );
+    assert_eq!(
+        items[item_index_by_key(&items, '8').expect("8")].id,
+        ItemId::Sentry,
+        "the position still reaches sentry"
+    );
+
+    // Mine layer: `place` (P, position 1) and `remove` (R, position 0 → last).
+    let layer = spawn(&mut state, UnitType::MineLayer);
+    let layer_unit = state.snapshot().unit(layer).expect("minelayer").clone();
+    let layer_items = items_for(StateRef::from(&state), &layer_unit);
+    assert_eq!(
+        layer_items[item_index_by_key(&layer_items, 'p').expect("P")].id,
+        ItemId::PlaceMine
+    );
+    assert_eq!(
+        layer_items[item_index_by_key(&layer_items, 'r').expect("R")].id,
+        ItemId::RemoveMine
+    );
+}
+
+#[test]
+fn command_keys_follow_the_cpp_order_state_gate() {
+    let mut state = test_state();
+    let tank = spawn(&mut state, UnitType::Tank);
+    let mut unit = state.snapshot().unit(tank).expect("танк").clone();
+
+    unit.orders = UnitOrder::Await;
+    unit.state = UnitOrderState::ExecutingOrder;
+    assert!(accepts_command_keys(&unit), "Await accepts keys");
+
+    unit.orders = UnitOrder::Sentry;
+    assert!(accepts_command_keys(&unit), "Sentry accepts keys");
+
+    unit.orders = UnitOrder::Move;
+    unit.state = UnitOrderState::Init;
+    assert!(!accepts_command_keys(&unit), "Move/INIT refuses keys");
+    unit.state = UnitOrderState::ExecutingOrder;
+    assert!(accepts_command_keys(&unit), "Move/EXECUTING accepts keys");
+
+    unit.orders = UnitOrder::Build;
+    unit.state = UnitOrderState::Init;
+    assert!(!accepts_command_keys(&unit), "Build/INIT refuses keys");
+    unit.state = UnitOrderState::BuildInProgress;
+    assert!(
+        accepts_command_keys(&unit),
+        "Build/BUILD_IN_PROGRESS accepts keys"
+    );
+
+    unit.orders = UnitOrder::PowerOn;
+    unit.state = UnitOrderState::Init;
+    assert!(!accepts_command_keys(&unit), "PowerOn/INIT refuses keys");
+    unit.state = UnitOrderState::ExecutingOrder;
+    assert!(
+        accepts_command_keys(&unit),
+        "PowerOn/EXECUTING accepts keys"
+    );
+
+    unit.orders = UnitOrder::Clear;
+    unit.state = UnitOrderState::BuildClearing;
+    assert!(
+        !accepts_command_keys(&unit),
+        "Clear/BUILD_CLEARING refuses keys"
+    );
+    unit.state = UnitOrderState::InProgress;
+    assert!(
+        accepts_command_keys(&unit),
+        "Clear/IN_PROGRESS accepts keys"
+    );
+
+    unit.orders = UnitOrder::Disable;
+    assert!(!accepts_command_keys(&unit), "ORDER_DISABLE refuses keys");
+
+    // `MOBILE_LAND_UNIT` in `ORDER_STATE_UNIT_READY` (`game_manager.cpp:2618-2619`).
+    unit.orders = UnitOrder::Build;
+    unit.state = UnitOrderState::UnitReady;
+    assert!(
+        !accepts_command_keys(&unit),
+        "a ready ground unit refuses keys"
+    );
+}

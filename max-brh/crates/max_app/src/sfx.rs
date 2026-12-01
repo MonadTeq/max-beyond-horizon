@@ -92,6 +92,9 @@ pub enum Sfx {
     Cancel,
     /// `MBUTT0` — panel/main menu button.
     Button,
+    /// `IGRID0` — the grid display toggle (`GameManager_ProcessKey`,
+    /// `game_manager.cpp:5516`: `G`/`Shift+G`).
+    Grid,
     /// `NHELP0` — `Help` button of the setup screen.
     Help,
     /// `IOPEN0` — the left panel cover halves slide apart at the start of a match
@@ -145,6 +148,7 @@ impl Sfx {
             Self::Done => "NDONE0",
             Self::Cancel => "NCANC0",
             Self::Button => "MBUTT0",
+            Self::Grid => "IGRID0",
             Self::Help => "NHELP0",
             Self::PanelOpen => "IOPEN0",
             Self::PanelClose => "ICLOS0",

@@ -6,6 +6,8 @@ fn tags_match_the_cpp_resource_names() {
     assert_eq!(Sfx::Done.tag(), "NDONE0");
     assert_eq!(Sfx::Cancel.tag(), "NCANC0");
     assert_eq!(Sfx::Button.tag(), "MBUTT0");
+    assert_eq!(Sfx::Grid.tag(), "IGRID0");
+    assert!(!Sfx::Grid.is_voice(), "`PlaySfx(IGRID0)` is an effect");
     assert_eq!(Sfx::Help.tag(), "NHELP0");
     assert_eq!(Sfx::BuildSitePlaced.tag(), "V_M049");
     assert!(Sfx::BuildSitePlaced.is_voice());

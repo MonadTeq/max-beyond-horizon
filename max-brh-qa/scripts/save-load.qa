@@ -70,12 +70,14 @@ assert units>=10
 save_v70 turn2.dta
 assert turn=3
 
-# --- Окно Save/Load (клавиша S, как Alt+F в C++) --------------------------
+# --- Окно Save/Load (`Alt+F`, как `GameManager_MenuClickFileButton`) -------
 # Нижний ряд оригинала (`saveloadmenu.cpp:248-267`): Save (MNUBTN2U, 132),
 # Quit (MNUBTN3U, 243), Return (MNUBTN4U, 354), ? (MNUBTN5U, 465),
 # Load (MNUBTN6U, 514); заголовок — «Save/Load Menu» (`_(5426)`), слоты
 # FILE1_UP…FILE10UP с плашками FNAME_UP/FTYPE_UP.
-key s
+# Клавиша `S` — приказ Sentry (попап юнита), поэтому окно файлов открывается
+# оракульным `Alt+F` (`game_manager.cpp:5524-5529`).
+key ALT_F
 shot save-menu
 # `Return` (354,438) закрывает окно без записи.
 click 400 458
@@ -117,7 +119,7 @@ assert units=20
 
 # --- Выход в главное меню (Quit, `MNUBTN3U` at 243,438) -------------------
 # `saveloadmenu.cpp:525-529`: `GameManager_GameState = GAME_STATE_3_MAIN_MENU`.
-key s
+key ALT_F
 assert screen=InGame
 shot save-menu-quit
 click 297 458
