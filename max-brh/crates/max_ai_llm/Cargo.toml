@@ -1,0 +1,52 @@
+[package]
+name = "max_ai_llm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "M.A.X. BRH: the LLM player driver — prompt compactor, OpenAI-compatible client, tool-call validation"
+
+# Layer: an adapter over the driver contract (`ai-plugin-design.md` §5, Ф2). It depends
+# on the injection layer (`max_drivers`: `PlayerDriver`, the ownership filter, the
+# driver seed), on the simulation facade (`max_core`: the `PlayerView` projection and
+# the shared `Command` constructors) and on the protocol DTOs (`max_types`) — never on
+# `max_app`, `max_net` or the UI. The adapter is a first-party plugin: the engine and
+# the application host it, it does not host them.
+#
+# No HTTP client crate and no async runtime: `max_net` deliberately keeps the TLS/C
+# stack out of the default graph (its `tls` feature comment), and the adapter already
+# owns a worker thread — the non-blocking guarantee of §4.1/N6 is the thread, not a
+# runtime. HTTPS is a cargo feature (`tls`, rustls + webpki-roots, still no async
+# runtime) or an injected `HttpTransport`; see `src/http.rs`.
+[dependencies]
+max_core = { path = "../max_core" }
+max_types = { path = "../max_types" }
+max_drivers = { path = "../max_drivers" }
+serde.workspace = true
+serde_json.workspace = true
+# The adapter's bounded command channel and its non-blocking `try_send`/`try_recv`
+# surface (§4.6.4 item 2) — the same dependency the reference event adapter uses.
+crossbeam-channel = { workspace = true }
+
+# HTTPS (opt-in, the same policy as `max_net`'s `tls`): a synchronous rustls stream over
+# a plain `TcpStream`, so the default build stays free of C/asm crypto and of an async
+# runtime. Without it the built-in transport speaks plaintext HTTP/1.1, which is what a
+# local OpenAI-compatible proxy (Ollama/vLLM/llama.cpp/LiteLLM) serves and what the
+# mock server of the gates serves; an `https://` endpoint then needs an injected
+# transport.
+rustls = { version = "0.23", default-features = false, features = [
+    "ring",
+    "tls12",
+    "std",
+], optional = true }
+webpki-roots = { version = "1", optional = true }
+
+[features]
+default = []
+# HTTPS support of the built-in transport (`ProviderConfig::base_url` starting with
+# `https://`). Never enabled by CI's default build: ring is a C/asm dependency.
+tls = ["dep:rustls", "dep:webpki-roots"]
+
+[dev-dependencies]
+# The mock LLM server of the integration gates speaks the real HTTP/1.1 request the
+# client writes; the crate's own transport reads it, so no extra client is needed.
+serde_json.workspace = true

@@ -1,0 +1,440 @@
+//! Adapter configuration: provider, per-slot selection (N11), prompt and token budgets.
+//!
+//! Two layers, both plain JSON so that the host can own them without depending on this
+//! crate:
+//!
+//! * [`SlotProviders`] — the **match-level** document: a default provider plus overrides
+//!   keyed by slot (`"RED"`, `"GREEN"`, …). N11 requires that different teams of one
+//!   match may run different models (and keys) through the same OpenAI-compatible API,
+//!   so the provider is a property of the slot, not of the crate. The host turns one
+//!   entry into the `DriverConfig::settings` of that slot
+//!   ([`SlotProviders::settings_json_for`](SlotProviders::settings_json_for)).
+//! * [`LlmSettings`] — the **slot-level** document the driver parses in
+//!   [`PlayerDriver::configure`](max_drivers::PlayerDriver::configure) (the settings are
+//!   opaque to the host, §4.1).
+//!
+//! The API key never enters a log line or a prompt: [`ProviderConfig`] redacts it in
+//! `Debug`, and [`ProviderConfig::resolve_key`] reads it from the environment when
+//! `api_key_env` is used instead of a literal (§5.5 "the key lives in the host
+//! configuration and never reaches the prompt").
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::time::Duration;
+
+use max_core::team::TeamId;
+use max_drivers::DriverConfig;
+use serde::{Deserialize, Serialize};
+
+/// Endpoint of the first provider the design names (DeepSeek, §5.3).
+pub const DEFAULT_BASE_URL: &str = "https://api.deepseek.com/v1";
+/// Model of the first provider.
+pub const DEFAULT_MODEL: &str = "deepseek-chat";
+/// Per-request HTTP timeout (§5.3: a small retry budget inside the turn window).
+pub const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 8_000;
+/// Attempts per LLM call, including the first one (§5.3 "retry with backoff").
+pub const DEFAULT_MAX_ATTEMPTS: u32 = 3;
+/// First retry backoff; doubled per attempt, bounded by the request timeout.
+pub const DEFAULT_RETRY_BACKOFF_MS: u64 = 200;
+/// Upper bound of the reply (`max_tokens`); a turn batch is small (§5.2).
+pub const DEFAULT_MAX_OUTPUT_TOKENS: u32 = 512;
+/// Prompt budget of one turn (§5.1: `max_input_tokens`, default ~8K).
+pub const DEFAULT_MAX_INPUT_TOKENS: usize = 8_192;
+/// Map detail radius around the own units (§5.1).
+pub const DEFAULT_MAP_WINDOW_RADIUS: i16 = 24;
+/// Journal lines of the "recent events" section (§5.1).
+pub const DEFAULT_MAX_EVENT_LINES: usize = 12;
+/// Input tokens a single turn may spend (§5.3).
+pub const DEFAULT_MAX_INPUT_TOKENS_PER_TURN: usize = 8_192;
+/// Input tokens a whole match may spend (§5.3).
+pub const DEFAULT_MAX_INPUT_TOKENS_MATCH: usize = 400_000;
+/// LLM calls a whole match may spend (§5.3).
+pub const DEFAULT_MAX_CALLS_PER_MATCH: u32 = 400;
+/// Tool calls one reply may contribute (§4.4 order budget, LLM-sized).
+pub const DEFAULT_MAX_TOOL_CALLS_PER_TURN: usize = 16;
+/// Chat lines one turn may send (owner decision 2026-12-01, §4.4 item 4).
+pub const DEFAULT_MAX_CHAT_PER_TURN: usize = 2;
+/// Host polls a turn may wait for the LLM before the driver reports a timeout.
+///
+/// 480 polls ≈ 8 s at the 60 Hz frame of the local match; the turn window itself is
+/// `DriverConfig::turn_timeout_polls` (600 ≈ 10 s), so the driver's own deadline fires
+/// first and the fallback ladder replaces the turn with the port's own AI.
+pub const DEFAULT_REQUEST_DEADLINE_POLLS: u32 = 480;
+
+/// Why a settings document was refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConfigError {
+    /// The JSON text is not a settings document.
+    Json(String),
+    /// A slot name `("RED"…)` is not one of the four playable teams.
+    UnknownSlot(String),
+    /// The document parsed but is unusable (empty base URL, zero budget…).
+    Invalid(String),
+}
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Json(message) => write!(formatter, "LLM settings JSON: {message}"),
+            Self::UnknownSlot(name) => write!(formatter, "unknown team slot {name}"),
+            Self::Invalid(message) => formatter.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+/// Whether this build carries the opt-in HTTPS transport (cargo feature `tls`).
+pub const fn tls_available() -> bool {
+    cfg!(feature = "tls")
+}
+
+/// OpenAI-compatible endpoint and request parameters of one slot (§5.3, N11).
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProviderConfig {
+    /// Base URL without the trailing `/chat/completions` (`…/v1`).
+    pub base_url: String,
+    /// Model name (`deepseek-chat`, `deepseek-reasoner`, any OpenAI-compatible id).
+    pub model: String,
+    /// Literal API key. Prefer [`Self::api_key_env`] so the key stays out of files.
+    pub api_key: String,
+    /// Environment variable that holds the key; wins over an empty [`Self::api_key`].
+    pub api_key_env: Option<String>,
+    /// Sampling temperature: 0 for a reproducible reply on a retry (§5.3).
+    pub temperature: f32,
+    /// `max_tokens` of the reply.
+    pub max_output_tokens: u32,
+    /// Per-attempt HTTP timeout.
+    pub request_timeout_ms: u64,
+    /// Attempts per call (≥ 1).
+    pub max_attempts: u32,
+    /// First backoff between attempts.
+    pub retry_backoff_ms: u64,
+}
+
+impl Default for ProviderConfig {
+    fn default() -> Self {
+        Self {
+            base_url: DEFAULT_BASE_URL.to_string(),
+            model: DEFAULT_MODEL.to_string(),
+            api_key: String::new(),
+            api_key_env: Some("DEEPSEEK_API_KEY".to_string()),
+            temperature: 0.0,
+            max_output_tokens: DEFAULT_MAX_OUTPUT_TOKENS,
+            request_timeout_ms: DEFAULT_REQUEST_TIMEOUT_MS,
+            max_attempts: DEFAULT_MAX_ATTEMPTS,
+            retry_backoff_ms: DEFAULT_RETRY_BACKOFF_MS,
+        }
+    }
+}
+
+// The key is a secret: it must not leak into a log line, a HUD string or a test failure
+// message (§5.5). `Debug` therefore prints a marker instead of the value.
+impl fmt::Debug for ProviderConfig {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ProviderConfig")
+            .field("base_url", &self.base_url)
+            .field("model", &self.model)
+            .field("api_key", &"<redacted>")
+            .field("api_key_env", &self.api_key_env)
+            .field("temperature", &self.temperature)
+            .field("max_output_tokens", &self.max_output_tokens)
+            .field("request_timeout_ms", &self.request_timeout_ms)
+            .field("max_attempts", &self.max_attempts)
+            .field("retry_backoff_ms", &self.retry_backoff_ms)
+            .finish()
+    }
+}
+
+impl ProviderConfig {
+    /// The `chat/completions` URL (`base_url` without a trailing slash).
+    pub fn endpoint(&self) -> String {
+        format!("{}/chat/completions", self.base_url.trim_end_matches('/'))
+    }
+
+    /// The API key to send: the literal value, else the environment variable.
+    ///
+    /// `None` — the provider needs no key (a local proxy) or the variable is unset; the
+    /// client then sends no `Authorization` header, which a local endpoint accepts and a
+    /// hosted one refuses with 401 (an [`LlmStatus::Error`](crate::client::LlmStatus)).
+    pub fn resolve_key(&self) -> Option<String> {
+        if !self.api_key.is_empty() {
+            return Some(self.api_key.clone());
+        }
+
+        self.api_key_env
+            .as_ref()
+            .and_then(|name| std::env::var(name).ok())
+            .filter(|value| !value.is_empty())
+    }
+
+    /// The per-attempt timeout as a duration.
+    pub fn timeout(&self) -> Duration {
+        Duration::from_millis(self.request_timeout_ms.max(1))
+    }
+
+    /// Fewest attempts any call makes (the value is clamped, never zero).
+    pub const fn attempts(&self) -> u32 {
+        if self.max_attempts == 0 {
+            1
+        } else {
+            self.max_attempts
+        }
+    }
+
+    /// Whether two providers address the same endpoint and model — the prompt cache
+    /// key of the adapter (N11: slots may differ, so this is per slot).
+    pub fn same_endpoint(&self, other: &Self) -> bool {
+        self.base_url == other.base_url && self.model == other.model
+    }
+}
+
+/// Prompt shaping (§5.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PromptSettings {
+    /// Maximum estimated input tokens of one prompt.
+    pub max_input_tokens: usize,
+    /// Map detail radius around the own units, in cells.
+    pub map_window_radius: i16,
+    /// Smallest radius the budget trimming may shrink the window to.
+    pub min_map_window_radius: i16,
+    /// Journal lines in the "recent events" section.
+    pub max_event_lines: usize,
+}
+
+impl Default for PromptSettings {
+    fn default() -> Self {
+        Self {
+            max_input_tokens: DEFAULT_MAX_INPUT_TOKENS,
+            map_window_radius: DEFAULT_MAP_WINDOW_RADIUS,
+            min_map_window_radius: 0,
+            max_event_lines: DEFAULT_MAX_EVENT_LINES,
+        }
+    }
+}
+
+/// Token/call budgets of §5.3 (per turn and per match).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TokenBudgetConfig {
+    /// Input tokens one turn may spend.
+    pub max_input_tokens_per_turn: usize,
+    /// Input tokens the whole match may spend.
+    pub max_input_tokens_match: usize,
+    /// Calls the whole match may spend.
+    pub max_calls_per_match: u32,
+}
+
+impl Default for TokenBudgetConfig {
+    fn default() -> Self {
+        Self {
+            max_input_tokens_per_turn: DEFAULT_MAX_INPUT_TOKENS_PER_TURN,
+            max_input_tokens_match: DEFAULT_MAX_INPUT_TOKENS_MATCH,
+            max_calls_per_match: DEFAULT_MAX_CALLS_PER_MATCH,
+        }
+    }
+}
+
+/// How the adapter turns one turn into LLM work (§4.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LlmMode {
+    /// Turn based: one batch per turn, then `EndTurn`.
+    #[default]
+    TurnBased,
+    /// Simultaneous moves: a stream of batches inside the turn window.
+    RealTime,
+    /// The hybrid of §5.4: the LLM only plans at the turn boundary, a deterministic
+    /// script executes the plan every poll.
+    Hybrid,
+}
+
+/// Settings of one LLM-led slot — the document in `DriverConfig::settings`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LlmSettings {
+    /// Provider, model and key of **this** slot (N11).
+    pub provider: ProviderConfig,
+    /// Prompt shaping (§5.1).
+    pub prompt: PromptSettings,
+    /// Token/call budgets (§5.3).
+    pub budget: TokenBudgetConfig,
+    /// Turn shape (§4.3).
+    pub mode: LlmMode,
+    /// Tool calls one reply may contribute.
+    pub max_tool_calls_per_turn: usize,
+    /// Chat lines one turn may send.
+    pub max_chat_per_turn: usize,
+    /// Host polls the adapter waits for the reply before it reports a timeout.
+    pub request_deadline_polls: u32,
+    /// Chatty system line (the owner allowed the LLM to talk, §9.0 item 3).
+    pub allow_chat: bool,
+}
+
+impl Default for LlmSettings {
+    fn default() -> Self {
+        Self {
+            provider: ProviderConfig::default(),
+            prompt: PromptSettings::default(),
+            budget: TokenBudgetConfig::default(),
+            mode: LlmMode::default(),
+            max_tool_calls_per_turn: DEFAULT_MAX_TOOL_CALLS_PER_TURN,
+            max_chat_per_turn: DEFAULT_MAX_CHAT_PER_TURN,
+            request_deadline_polls: DEFAULT_REQUEST_DEADLINE_POLLS,
+            allow_chat: true,
+        }
+    }
+}
+
+impl LlmSettings {
+    /// Parses the settings JSON (an empty string is the default document).
+    pub fn from_json(text: &str) -> Result<Self, ConfigError> {
+        if text.trim().is_empty() {
+            return Ok(Self::default());
+        }
+
+        let settings: Self =
+            serde_json::from_str(text).map_err(|error| ConfigError::Json(error.to_string()))?;
+
+        settings.validate()?;
+
+        Ok(settings)
+    }
+
+    /// Parses the settings the host put into [`DriverConfig::settings`] (§4.1: opaque to
+    /// the host, owned by the adapter).
+    pub fn from_driver_config(config: &DriverConfig) -> Result<Self, ConfigError> {
+        Self::from_json(&config.settings)
+    }
+
+    /// Checks what the defaults cannot promise: a usable endpoint and non-zero budgets.
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        if self.provider.base_url.trim().is_empty() {
+            return Err(ConfigError::Invalid(
+                "provider.base_url is empty: the OpenAI-compatible endpoint is required"
+                    .to_string(),
+            ));
+        }
+
+        if !self.provider.base_url.starts_with("http://")
+            && !self.provider.base_url.starts_with("https://")
+        {
+            return Err(ConfigError::Invalid(format!(
+                "provider.base_url must start with http:// or https://, got {}",
+                self.provider.base_url
+            )));
+        }
+
+        if self.provider.model.trim().is_empty() {
+            return Err(ConfigError::Invalid(
+                "provider.model is empty: the model is part of the slot configuration (N11)"
+                    .to_string(),
+            ));
+        }
+
+        if self.prompt.max_input_tokens == 0 {
+            return Err(ConfigError::Invalid(
+                "prompt.max_input_tokens must be > 0".to_string(),
+            ));
+        }
+
+        Ok(())
+    }
+
+    /// The settings as the JSON text a host puts into `DriverConfig::settings`.
+    pub fn to_json(&self) -> String {
+        serde_json::to_string(self).expect("the LLM settings are serializable")
+    }
+
+    /// `true` when the provider endpoint needs the opt-in TLS transport or an injected
+    /// one (the built-in transport is plaintext HTTP/1.1).
+    pub fn requires_tls(&self) -> bool {
+        self.provider.base_url.starts_with("https://")
+    }
+}
+
+/// The match-level provider document: a default plus per-slot overrides (N11).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SlotProviders {
+    /// Provider used by every slot without an override.
+    pub default: LlmSettings,
+    /// Overrides keyed by slot name (`"RED"`, `"GREEN"`, `"BLUE"`, `"YELLOW"`).
+    pub slots: BTreeMap<String, LlmSettings>,
+}
+
+impl SlotProviders {
+    /// Parses the match-level document (an empty string is "every slot plays the
+    /// default provider").
+    pub fn from_json(text: &str) -> Result<Self, ConfigError> {
+        if text.trim().is_empty() {
+            return Ok(Self::default());
+        }
+
+        let document: Self =
+            serde_json::from_str(text).map_err(|error| ConfigError::Json(error.to_string()))?;
+
+        document.default.validate()?;
+
+        for (name, settings) in &document.slots {
+            if slot_by_name(name).is_none() {
+                return Err(ConfigError::UnknownSlot(name.clone()));
+            }
+
+            settings.validate()?;
+        }
+
+        Ok(document)
+    }
+
+    /// The settings of `slot`: its override, else the document default.
+    pub fn for_slot(&self, slot: TeamId) -> LlmSettings {
+        slot_name(slot)
+            .and_then(|name| self.slots.get(name))
+            .cloned()
+            .unwrap_or_else(|| self.default.clone())
+    }
+
+    /// The model `slot` plays (N10: the model of every team goes into the replay header).
+    pub fn model_for(&self, slot: TeamId) -> String {
+        self.for_slot(slot).provider.model
+    }
+
+    /// The `DriverConfig::settings` JSON of `slot` — what the host passes to the driver.
+    pub fn settings_json_for(&self, slot: TeamId) -> Result<String, ConfigError> {
+        let settings = self.for_slot(slot);
+
+        settings.validate()?;
+
+        Ok(settings.to_json())
+    }
+}
+
+/// Display name of a playable slot, `None` for the alien/empty ids.
+pub fn slot_name(slot: TeamId) -> Option<&'static str> {
+    match slot.0 {
+        0 => Some("RED"),
+        1 => Some("GREEN"),
+        2 => Some("BLUE"),
+        3 => Some("YELLOW"),
+        _ => None,
+    }
+}
+
+/// The slot of a display name (case-sensitive, the names [`slot_name`] returns).
+pub fn slot_by_name(name: &str) -> Option<TeamId> {
+    match name {
+        "RED" => Some(TeamId(0)),
+        "GREEN" => Some(TeamId(1)),
+        "BLUE" => Some(TeamId(2)),
+        "YELLOW" => Some(TeamId(3)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[path = "config_tests.rs"]
+mod tests;

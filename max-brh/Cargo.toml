@@ -10,6 +10,9 @@ members = [
     # Injection layer of the modular AI (`ai-plugin-design.md` §3.2): the driver
     # trait, the ownership filter, the host with timeouts/fallback, the scripted demo.
     "crates/max_drivers",
+    # The LLM adapter of §5 (prompt compactor, OpenAI-compatible client, tool-call
+    # validation, `LlmDriver`): a first-party driver, outside the engine.
+    "crates/max_ai_llm",
     "crates/max_app",
 ]
 
