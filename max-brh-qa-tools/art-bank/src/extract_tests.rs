@@ -155,6 +155,7 @@ fn the_class_totals_sum_over_the_scales() {
             },
         ],
         bytes: 500,
+        ..ExtractSummary::default()
     };
 
     let totals = summary.class_totals(AssetClass::TerrainTile);

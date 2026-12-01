@@ -52,6 +52,7 @@ use art_bank::check::CheckSummary;
 use art_bank::data::GameData;
 use art_bank::encode::POLICY;
 use art_bank::extract::{ExtractSummary, FreezeSummary};
+use art_bank::hybrid::UiMode;
 use art_bank::portraits::{self, PortraitSummary};
 use art_bank::quantize::{PreviewSummary, QuantizeSummary};
 use art_bank::render::RenderSummary;
@@ -126,9 +127,10 @@ fn usage() {
          commands:\n\
          \x20 extract  write max-brh-assets/hd/sources_x<S>/*.png (xBRZ + map-palette\n\
          \x20          quantization + seam lock for tiles, xBRZ + index quantization for\n\
-         \x20          unit body frames (the Phase 4 default), xBRZ + own-palette\n\
-         \x20          quantization for every MAX.RES interface picture, nearest for\n\
-         \x20          shadows/fonts/ui slots) plus meta/recipe.json and the freeze list\n\
+         \x20          unit body frames (the Phase 4 default), hybrid interface pictures\n\
+         \x20          (the Phase 5 owner decision: large ones from the accepted AI x4\n\
+         \x20          artifact, small ones from xBRZ), nearest for shadows/fonts/ui\n\
+         \x20          slots) plus meta/recipe.json and the freeze list\n\
          \x20          meta/sources.sha256\n\
          \x20 preview  export the RGBA preview of every unit frame for an external AI:\n\
          \x20          <out>/sources_x<S>/<tag>.png (default target/ai-preview); the\n\
@@ -181,6 +183,11 @@ fn usage() {
          \x20 --sprite-mode M extract/sprites: identity | xbrz | epx | scalefx | hqx\n\
          \x20                 (default xbrz: the accepted Phase 4 bank; identity is the\n\
          \x20                 exact xS nearest reference, epx/scalefx/hqx are candidates)\n\
+         \x20 --ui-mode M     extract: xbrz | hybrid (default: the mode recorded in\n\
+         \x20                 meta/recipe.json, so a plain extract rebuilds the accepted\n\
+         \x20                 bank; `hybrid` = 81 large pictures from the accepted AI x4\n\
+         \x20                 artifact in target/ai-ui/quantized/sources_x4, 455 small\n\
+         \x20                 from xBRZ)\n\
          \x20 --in DIR        quantize/quantize-ui/quantize-tiles/stability: AI output\n\
          \x20                 directory\n\
          \x20 --out DIR       preview/preview-tiles/quantize/quantize-tiles/encode output\n\
@@ -219,7 +226,14 @@ fn extract_command(arguments: &[String]) -> Result<()> {
         .map(|value| art_bank::sprites::SpriteMode::parse(&value))
         .transpose()?
         .unwrap_or_default();
-    let summary = extract::run(&bank, &scales, tile_mode, sprite_mode)?;
+    // No `--ui-mode`: rebuild the bank as it is recorded (the accepted recipe),
+    // so a plain `extract --scales 4` restores the frozen hybrid bank instead of
+    // silently reverting the interface to xBRZ.
+    let ui_mode = option(arguments, "--ui-mode")
+        .map(|value| UiMode::parse(&value))
+        .transpose()?
+        .unwrap_or_else(|| extract::recipe_ui_mode(&bank));
+    let summary = extract::run(&bank, &scales, tile_mode, sprite_mode, ui_mode)?;
 
     print_extract(&bank, &summary, tile_mode, sprite_mode);
 
@@ -699,8 +713,9 @@ fn print_extract(
     sprite_mode: art_bank::sprites::SpriteMode,
 ) {
     println!(
-        "## art-bank extract — sources (xBRZ for tiles and interface pictures, {} sprites, \
-         nearest otherwise)",
+        "## art-bank extract — sources (xBRZ for tiles, {} interface, {} sprites, nearest \
+         otherwise)",
+        summary.ui_mode.name(),
         sprite_mode.name()
     );
     println!();
@@ -712,6 +727,28 @@ fn print_extract(
     println!();
     println!("| sprite mode | {} |", sprite_mode.name());
     println!();
+    println!("| interface mode | {} |", summary.ui_mode.name());
+    println!();
+    println!(
+        "interface split: {} pictures — **{} large** ({} BigImage + {} SimpleImage of at least \
+         {} px²), **{} small** (xBRZ)",
+        summary.ui_split.pictures,
+        summary.ui_split.large,
+        summary.ui_split.large_big_images,
+        summary.ui_split.large_simple_images,
+        art_bank::hybrid::LARGE_MIN_AREA_PX2,
+        summary.ui_split.small
+    );
+    println!();
+
+    if summary.ui_mode == UiMode::Hybrid {
+        println!(
+            "large pictures: accepted AI x4 (own palette, exact nearest coverage); the x2 \
+             source is that x4 picture decimated 2:1 by nearest (`{}`)",
+            art_bank::hybrid::AI_DIR
+        );
+        println!();
+    }
     println!("| class | tags | x2 MiB | x4 MiB | total MiB |");
     println!("|---|---:|---:|---:|---:|");
     for class in AssetClass::ALL {
@@ -1332,6 +1369,15 @@ fn print_check(summary: &CheckSummary, strict: bool) {
             "no (reported only)"
         }
     );
+    println!(
+        "| interface mode | {} — {} large ({} BigImage + {} SimpleImage >= {} px²) / {} small |",
+        summary.ui_mode.name(),
+        summary.ui_split.large,
+        summary.ui_split.large_big_images,
+        summary.ui_split.large_simple_images,
+        art_bank::hybrid::LARGE_MIN_AREA_PX2,
+        summary.ui_split.small
+    );
     println!();
 
     for scale in &summary.scales {
@@ -1508,7 +1554,7 @@ fn print_check(summary: &CheckSummary, strict: bool) {
 
     println!(
         "| gate | result | meaning |\n|---|---|---|\n\
-         | Г0 source identity | {} | every PNG is the re-derived xS source (xBRZ for tiles and interface pictures, xBRZ + index quantization for sprites per recipe, nearest for the rest) |\n\
+         | Г0 source identity | {} | every PNG is the re-derived xS source (xBRZ for tiles, the recipe's interface pipeline — xBRZ for the small pictures, the accepted AI x4 for the large ones — xBRZ + index quantization for sprites per recipe, nearest for the rest) |\n\
          | Г1 silhouette / coverage | {} | the alpha channel of every index-domain asset is the exact nearest of the original; tiles are opaque |\n\
          | Г2 palette indices ⊆ source | {} | no decoded sprite texel uses an index the original frame lacks |\n\
          | Г2 тайлов палитра | {} | every tile source texel is a .WRL map-palette colour and opaque |\n\

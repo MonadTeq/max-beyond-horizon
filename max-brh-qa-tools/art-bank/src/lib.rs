@@ -39,10 +39,19 @@
 //! all adjacent pairs of the 24 maps and the context-sheet export/acceptance for
 //! an external AI.
 //!
+//! **Phase 5 (owner decision 2026-12-01) makes the interface class hybrid**
+//! ([`hybrid`]): the large pictures (every `BigImage` + every `SimpleImage` of at
+//! least 6400 px², 81 in total) take the accepted external-AI ×4 render (own
+//! palette, exact nearest coverage) with the ×2 source decimated 2:1 by nearest,
+//! while the 455 small pictures keep the xBRZ pipeline. `--ui-mode hybrid` selects
+//! it; the mode is recorded in `meta/recipe.json` and `check`/`reproduce ×4`
+//! replay the same assembly.
+//!
 //! Two more commands are **outside** the bank: [`portraits`] exports the identity
 //! portrait catalog (`P_*` + FLC frames) the owner remasters by hand, and [`ui`]
 //! is the external-AI experiment on the interface pictures (`preview-ui` →
-//! external upscaler → `quantize-ui`), which never touches the frozen sources.
+//! external upscaler → `quantize-ui`), which produces the artifact [`hybrid`]
+//! consumes but never touches the frozen sources itself.
 //!
 //! Class → transport, as the R3–R6 contract of `remaster-hd.md` defines it:
 //!
@@ -51,7 +60,7 @@
 //! | `terrain_tile_*` | RGBA, map palette baked, xBRZ + palette + seam lock | ETC1S |
 //! | `unit_sprite_*` (×2/×4) | index map: `R` = palette index, `A` = coverage, xBRZ + index quantization | RGBA8 + zstd (lossless) |
 //! | `unit_shadow_*` | mask: `R` = darkening level, `A` = 255 | UASTC |
-//! | `chrome_*` | RGBA, xBRZ + the picture's own palette baked, `A = 0` cut-outs | ETC1S |
+//! | `chrome_*` | RGBA, own palette baked, `A = 0` cut-outs; xBRZ for the small pictures, the accepted AI ×4 (decimated 2:1 for ×2) for the large ones | ETC1S |
 //! | `ui_*` | RGBA box prototypes from `max_render::ui` | ETC1S |
 //! | `font_*` | coverage atlas: `A` = ink | UASTC |
 //!
@@ -69,6 +78,7 @@ pub mod data;
 pub mod encode;
 pub mod extract;
 pub mod fonts;
+pub mod hybrid;
 pub mod png;
 pub mod portraits;
 pub mod quantize;

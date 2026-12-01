@@ -204,6 +204,7 @@ fn every_interface_picture_of_the_original_archive_is_banked() {
 fn picture(name: &str, width: u32, height: u32, rgba: &[u8], palette: &MapPalette) -> Picture {
     Picture {
         name: name.to_string(),
+        kind: max_assets::interface::UiImageKind::Simple,
         width,
         height,
         rgba: rgba.to_vec(),

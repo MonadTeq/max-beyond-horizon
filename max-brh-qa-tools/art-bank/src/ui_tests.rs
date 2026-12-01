@@ -20,6 +20,7 @@ fn palette() -> MapPalette {
 fn picture() -> Picture {
     Picture {
         name: "TESTPIC".to_string(),
+        kind: max_assets::interface::UiImageKind::Simple,
         width: 2,
         height: 2,
         rgba: vec![10, 0, 0, 255, 20, 0, 0, 255, 0, 0, 0, 0, 30, 0, 0, 255],

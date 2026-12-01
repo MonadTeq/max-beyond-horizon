@@ -44,6 +44,7 @@ use crate::bank::{
     AssetClass, AssetSink, SCALES,
 };
 use crate::data::GameData;
+use crate::hybrid::{self, AiSource, Split, UiMode};
 use crate::tile_scale::{mask_contains, seam_report, MapPalette, SeamReport, SeamSource};
 use crate::{chrome, extract, fonts, png, sprites, tiles};
 
@@ -193,6 +194,10 @@ pub struct CheckSummary {
     /// Replay of `extract --scales 4` against the freeze list (the reproducibility
     /// gate). `None` only when the check aborted before the replay.
     pub reproduce: Option<extract::ReproduceSummary>,
+    /// The interface pipeline of the bank (`xbrz` | `hybrid`), from the recipe.
+    pub ui_mode: UiMode,
+    /// The interface split re-derived from the data (the frozen 81/455 list).
+    pub ui_split: Split,
 }
 
 impl CheckSummary {
@@ -247,12 +252,24 @@ pub fn run(bank: &ArtBank, scales: &[u32], strict: bool) -> Result<CheckSummary>
     let palettes = Palettes::load(&data)?;
     let tile_mode = extract::recipe_tile_mode(bank);
     let sprite_mode = extract::recipe_sprite_mode(bank);
+    let ui_recipe = extract::recipe_ui(bank);
+    let ui_mode = ui_recipe.mode;
+    let ai = if ui_mode == UiMode::Hybrid {
+        Some(AiSource::open(bank.root())?)
+    } else {
+        None
+    };
+    let ui_split = hybrid::split(&chrome::pictures(&data)?);
+
+    summary.ui_mode = ui_mode;
+    summary.ui_split = ui_split.clone();
+    verify_ui_split(&mut summary, ui_mode, &ui_recipe, &ui_split);
 
     for &scale in scales {
         let mut sink = CheckSink::with_palettes(bank, &cache, Some(&palettes), scale, strict);
         tiles::extract(&data, scale, tile_mode, &mut sink)?;
         sprites::extract_with_mode(&data, scale, sprite_mode, &mut sink)?;
-        chrome::extract(&data, scale, &mut sink)?;
+        chrome::extract(&data, scale, ui_mode, ai.as_ref(), &mut sink)?;
         chrome::extract_ui(scale, &mut sink)?;
         fonts::extract(scale, &mut sink)?;
 
@@ -314,6 +331,83 @@ pub fn run(bank: &ArtBank, scales: &[u32], strict: bool) -> Result<CheckSummary>
     summary.reproduce = Some(reproduce);
 
     Ok(summary)
+}
+
+/// Verifies the interface split recorded in the recipe against the data.
+///
+/// The split rule lives in the tool ([`hybrid::LARGE_MIN_AREA_PX2`]) and the recipe
+/// is the frozen record of it. A recipe that names another threshold, another count
+/// or another picture list means the bank was assembled with a different rule: the
+/// hybrid contract is broken even when every file matches its own hash, because the
+/// next `extract`/`reproduce` would reassemble a different set.
+fn verify_ui_split(
+    summary: &mut CheckSummary,
+    ui_mode: UiMode,
+    recipe: &extract::UiRecipe,
+    split: &Split,
+) {
+    let Some(recorded) = &recipe.split else {
+        if ui_mode == UiMode::Hybrid {
+            summary.failures.push(
+                "meta/recipe.json records `ui_mode: hybrid` without a `ui_split` block".to_string(),
+            );
+        }
+
+        return;
+    };
+
+    if ui_mode != UiMode::Hybrid {
+        return;
+    }
+
+    if recipe.large_min_area_px2 != Some(hybrid::LARGE_MIN_AREA_PX2) {
+        summary.failures.push(format!(
+            "meta/recipe.json records ui_large_min_area_px2 {:?}, the split rule uses {}",
+            recipe.large_min_area_px2,
+            hybrid::LARGE_MIN_AREA_PX2
+        ));
+    }
+
+    if (recorded.pictures, recorded.large, recorded.small)
+        != (split.pictures, split.large, split.small)
+    {
+        summary.failures.push(format!(
+            "meta/recipe.json records {} pictures ({} large / {} small), the data splits {} \
+             ({} / {})",
+            recorded.pictures,
+            recorded.large,
+            recorded.small,
+            split.pictures,
+            split.large,
+            split.small
+        ));
+    }
+
+    if (recorded.large_big_images, recorded.large_simple_images)
+        != (split.large_big_images, split.large_simple_images)
+    {
+        summary.failures.push(format!(
+            "meta/recipe.json records {} BigImage / {} SimpleImage large pictures, the data \
+             splits {} / {}",
+            recorded.large_big_images,
+            recorded.large_simple_images,
+            split.large_big_images,
+            split.large_simple_images
+        ));
+    }
+
+    if recorded.large_names != split.large_names {
+        let recorded_names: BTreeSet<&str> =
+            recorded.large_names.iter().map(String::as_str).collect();
+        let data_names: BTreeSet<&str> = split.large_names.iter().map(String::as_str).collect();
+
+        summary.failures.push(format!(
+            "meta/recipe.json freezes a different large-picture list ({} name(s) only in the \
+             recipe, {} only in the data)",
+            recorded_names.difference(&data_names).count(),
+            data_names.difference(&recorded_names).count()
+        ));
+    }
 }
 
 /// Verifies the manifest's gap section against the tags the bank skipped.

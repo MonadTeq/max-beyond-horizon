@@ -29,6 +29,15 @@
 //! `ui_button_disabled`, `ui_selection`) remain the **procedural prototypes** of
 //! Phase 0 (`max_render::ui::render_ui`, exact nearest `×S`): they are the
 //! baseline a human replaces in Phase 4, not `MAX.RES` pictures.
+//!
+//! **Phase 5 — hybrid interface (owner decision 2026-12-01).** The class is split
+//! by source area ([`crate::hybrid`]): every `BigImage` plus every `SimpleImage`
+//! of at least 6400 px² (81 pictures) takes the accepted external-AI ×4 render as
+//! its ×4 source and that picture decimated 2:1 by nearest as its ×2 source; the
+//! remaining 455 small pictures keep the xBRZ pipeline above. `extract --ui-mode
+//! hybrid` assembles both branches deterministically from the game data plus the
+//! AI artifact, and `check` replays the same assembly, so the hybrid bank stays
+//! reproducible.
 
 use std::collections::HashMap;
 
@@ -41,6 +50,7 @@ use max_render::ui::{render_ui, Button, ListBox, Rect, TextBox, UiBox, UiState, 
 use crate::background::Background;
 use crate::bank::{chrome_tag, ui_tag, Asset, AssetSink};
 use crate::data::GameData;
+use crate::hybrid::{self, AiSource, UiMode};
 use crate::png::nearest_upscale;
 use crate::scale::xbrz_upscale;
 use crate::tile_scale::MapPalette;
@@ -64,11 +74,15 @@ pub const UI_PROTOTYPE_HEIGHT: i32 = 16;
 /// The identity RGBA is the picture the game draws: opaque for a `BigImage`,
 /// `A = 0` on the transparent index of a `SimpleImage`. The palette is the one
 /// the picture's colours are quantized to — the picture's own palette for a
-/// `BigImage`, the `FRAMEPIC` window palette for a `SimpleImage`.
+/// `BigImage`, the `FRAMEPIC` window palette for a `SimpleImage`. `kind` is the
+/// record format the classifier assigned; the hybrid split of [`crate::hybrid`]
+/// needs it (every `BigImage` is a large picture).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Picture {
     /// `MAX.RES` name, verbatim (the `<RES>` of the `chrome_*` tag).
     pub name: String,
+    /// Record format (`SimpleImage` / `BigImage`).
+    pub kind: UiImageKind,
     /// Width in the original data.
     pub width: u32,
     /// Height in the original data.
@@ -117,6 +131,11 @@ pub fn pictures(data: &GameData) -> Result<Vec<Picture>> {
     ] {
         out.push(Picture {
             name: name.to_string(),
+            kind: if name == CHROME_FRAME {
+                UiImageKind::Big
+            } else {
+                UiImageKind::Simple
+            },
             width,
             height,
             rgba,
@@ -155,6 +174,7 @@ pub fn pictures(data: &GameData) -> Result<Vec<Picture>> {
 
         out.push(Picture {
             name: image.name,
+            kind: image.kind,
             width,
             height,
             rgba,
@@ -170,11 +190,36 @@ pub fn pictures(data: &GameData) -> Result<Vec<Picture>> {
 /// The three chrome images of `HdChrome` are emitted first (in
 /// [`CHROME_IMAGES`] order), then every further picture in archive order.
 /// Returns the number of assets written (536 at either scale).
-pub fn extract(data: &GameData, scale: u32, sink: &mut impl AssetSink) -> Result<usize> {
+///
+/// `ui_mode` selects the pipeline: [`UiMode::Xbrz`] is the deterministic bank
+/// (every picture through xBRZ + own palette), [`UiMode::Hybrid`] takes the large
+/// pictures from the accepted AI ×4 artifact (`ai`, required) and keeps xBRZ for
+/// the small ones ([`crate::hybrid`]).
+pub fn extract(
+    data: &GameData,
+    scale: u32,
+    ui_mode: UiMode,
+    ai: Option<&AiSource>,
+    sink: &mut impl AssetSink,
+) -> Result<usize> {
+    if ui_mode == UiMode::Hybrid {
+        anyhow::ensure!(
+            ai.is_some(),
+            "the hybrid UI mode needs the accepted AI x4 sources (`--in` artifact)"
+        );
+    }
+
     let mut written = 0;
 
     for picture in pictures(data)? {
-        sink.asset(chrome_asset(&picture, scale)?)?;
+        let asset = match (ui_mode, ai) {
+            (UiMode::Hybrid, Some(ai)) if hybrid::is_large(&picture) => {
+                hybrid::asset(&picture, scale, ai)?
+            }
+            _ => chrome_asset(&picture, scale)?,
+        };
+
+        sink.asset(asset)?;
         written += 1;
     }
 
