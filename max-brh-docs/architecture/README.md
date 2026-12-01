@@ -31,6 +31,12 @@ TCP/IP (один из игроков — хост). План и статус ц�
 | [lobby-ui.md](server/lobby-ui.md) | UI-лобби сервера (игровой лобби + админ-консоль) — отдельно от игры |
 | [protocol-grpc.md](server/protocol-grpc.md) | protobuf-схемы Horizon (horizon.v1), решения, JSON↔proto |
 
+## Расширения
+
+| Документ | Содержимое |
+|---|---|
+| [ai-plugin-design.md](ai-plugin-design.md) | ИИ как сменный модуль: контракт `PlayerDriver`/`OrderSource`, наблюдение, LLM-путь, упаковка плагинов, дорожная карта |
+
 ## Общая схема
 
 ```
