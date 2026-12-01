@@ -37,6 +37,92 @@ fn player_buttons_match_the_cpp_controls() {
 }
 
 #[test]
+fn player_driver_badge_reports_the_slot_driver() {
+    let mut form = GameSetupForm::default();
+
+    // The single game default: RED — human, GREEN — computer.
+    assert_eq!(
+        form.driver_badge(1),
+        Some(DriverBadge {
+            label: "builtin",
+            external: false,
+        })
+    );
+    assert_eq!(form.driver_badge(0), None, "a human slot has no driver choice");
+    assert_eq!(form.driver_badge(2), None, "an empty slot has no driver choice");
+
+    form.cycle_team_driver(1);
+    assert_eq!(
+        form.driver_badge(1),
+        Some(DriverBadge {
+            label: "plugin",
+            external: true,
+        })
+    );
+
+    form.cycle_team_driver(1);
+    assert_eq!(
+        form.driver_badge(1),
+        Some(DriverBadge {
+            label: "builtin",
+            external: false,
+        })
+    );
+}
+
+#[test]
+fn player_driver_badge_sits_under_the_computer_button() {
+    for row in 0..LOCAL_TEAM_COUNT {
+        let button = player_type_button_rect(row, 1);
+        let badge = player_driver_badge_rect(row);
+
+        assert_eq!(badge.ulx, button.ulx);
+        assert_eq!(badge.width, button.width);
+        assert!(badge.uly > button.uly + button.height, "row {row}");
+
+        if row + 1 < LOCAL_TEAM_COUNT {
+            // In the free strip between two rows of type buttons.
+            assert!(
+                badge.uly + badge.height < player_type_button_rect(row + 1, 1).uly,
+                "row {row}"
+            );
+        } else {
+            // The last row: above the bottom button row.
+            assert!(badge.uly + badge.height < PLAYER_BUTTONS[0].0.uly);
+        }
+    }
+}
+
+/// The right click hit area covers the `Computer` button and the badge under it, so
+/// a click on the visible state label cycles the driver as well.
+#[test]
+fn player_driver_right_click_covers_the_badge() {
+    use crate::ui::InputEvent;
+
+    let mut form = GameSetupForm::default();
+    form.screen = SetupScreen::Players;
+
+    for row in 0..LOCAL_TEAM_COUNT {
+        let click = player_driver_click_rect(row);
+        let button = player_type_button_rect(row, 1);
+        let badge = player_driver_badge_rect(row);
+
+        assert_eq!(click.ulx, button.ulx);
+        assert_eq!(click.width, button.width);
+        // The badge strip is inside the hit area.
+        assert!(click.contains(badge.ulx + 1, badge.uly + 1), "row {row}");
+    }
+
+    let badge = player_driver_badge_rect(1);
+    form.handle_input(
+        InputEvent::RightClick(badge.ulx + badge.width / 2, badge.uly + badge.height / 2),
+        640,
+        480,
+    );
+    assert_eq!(form.driver_badge(1).map(|badge| badge.label), Some("plugin"));
+}
+
+#[test]
 fn radio_indices_map_settings_to_cpp_rows() {
     let mut form = GameSetupForm::default();
     assert_eq!(form.timer_index(), 3); // 180 → the string "180"

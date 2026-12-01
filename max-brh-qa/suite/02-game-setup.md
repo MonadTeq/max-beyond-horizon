@@ -12,7 +12,7 @@
 | TC-0206 | Planet — выбор кликом | клик по мини-карте | выбранная планета подсвечена, world меняется | ✅ QA; UNIT |
 | TC-0207 | Planet — стрелки групп | стрелки групп 0↔18 | смена группы планет | ✅ UNIT |
 | TC-0208 | Planet — Random | Random | случайная планета, сразу Done | ✅ UNIT |
-| TC-0209 | Players — раскладка 1:1 | перейти на Players | CHOSPLYR, 4 слота × Human/Computer/None (x=175/285/394, y=67+92r), флаги CH_TM* | ✅ golden `players.png` |
+| TC-0209 | Players — раскладка 1:1 | перейти на Players | CHOSPLYR, 4 слота × Human/Computer/None (x=175/285/394, y=67+92r), флаги CH_TM*; под кнопкой Computer — бейдж драйвера `builtin`/`plugin` (порт-дополнение, `ai-plugin-design.md` §6.3: правый клик циклит драйвер, состояние видно без `--debug-text`) | ✅ golden `players.png` (перепин 2026-12-01, +205 px, триаж) |
 | TC-0210 | Players — 1 человек + ИИ | RED=Human, GREEN=Computer | Done допустим, партия стартует | ✅ QA sp-full.qa |
 | TC-0211 | Players — только 1 игрок | только RED=Human, остальные None | Done отклоняется сообщением «нужно два участника» (как C++) | ✅ UNIT |
 | TC-0212 | Players — смена Human | Human на другом слоте | флаг переносится с прежнего человека (одиночная) | ✅ UNIT |

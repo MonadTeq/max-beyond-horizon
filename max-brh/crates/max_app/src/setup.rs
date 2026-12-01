@@ -27,7 +27,10 @@ use std::path::{Path, PathBuf};
 use max_core::enums::{PlayMode, VictoryType};
 use max_core::team::{TeamId, TeamKind};
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
-use max_render::text::{draw_text_gnw, draw_text_gnw_centered, draw_text_gnw_shadowed, GnwFontId};
+use max_render::text::{
+    draw_text_gnw, draw_text_gnw_centered, draw_text_gnw_centered_shadowed, draw_text_gnw_shadowed,
+    GnwFontId,
+};
 
 use crate::assets::WORLD_ASSETS;
 use crate::hotseat::{MSG_TWO_HUMANS, TITLE_HOT_SEAT, TITLE_SINGLE};
@@ -313,6 +316,36 @@ pub fn player_type_button_rect(row: usize, column: usize) -> PixelRect {
     PixelRect::new(x, y, 55, 71)
 }
 
+/// Strip under the `Computer` type button of a slot where the driver badge is drawn
+/// (`ai-plugin-design.md` §6.3).
+///
+/// The original `CHOSPLYR` screen has no driver art (the oracle has no plugin AI at
+/// all), so the badge is port chrome: the free strip between two rows of type
+/// buttons — rows step by 92 px while a button is 71 px high.
+pub fn player_driver_badge_rect(row: usize) -> PixelRect {
+    let button = player_type_button_rect(row, 1);
+
+    PixelRect::new(button.ulx, button.uly + button.height + 2, button.width, 11)
+}
+
+/// Hit area of the right click that cycles the driver of a `Computer` slot: the
+/// `Computer` type button together with the badge strip under it
+/// (`ai-plugin-design.md` §6.3).
+///
+/// The badge is the visible half of the choice, so a right click on the label itself
+/// does the same as a right click on the button — the slot owns both.
+pub fn player_driver_click_rect(row: usize) -> PixelRect {
+    let button = player_type_button_rect(row, 1);
+    let badge = player_driver_badge_rect(row);
+
+    PixelRect::new(
+        button.ulx,
+        button.uly,
+        button.width,
+        badge.uly + badge.height - button.uly,
+    )
+}
+
 /// Team flag rectangles (`CH_TM1_U`…`CH_TM4_U`).
 pub fn player_banner_rect(row: usize) -> PixelRect {
     PixelRect::new(495, 61 + 92 * row as i32, 93, 89)
@@ -547,6 +580,21 @@ pub enum SetupTransition {
     Start(Box<LocalSetup>),
 }
 
+/// Driver badge of a `Computer` slot on the `Players` screen (`ai-plugin-design.md`
+/// §6.3).
+///
+/// The driver is port-only state (the oracle has no plugin AI), so the original
+/// `CHOSPLYR` art cannot show it. The badge is drawn under the slot's `Computer`
+/// button, i.e. it is visible without `--debug-text` — the owner sees the result of
+/// the right click at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DriverBadge {
+    /// Short label of the driver state: `builtin` / `plugin`.
+    pub label: &'static str,
+    /// The slot is led from outside (`plugin`); the badge is highlighted.
+    pub external: bool,
+}
+
 /// Setup form state (all three screens).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameSetupForm {
@@ -768,19 +816,21 @@ impl GameSetupForm {
     }
 
     /// Right click on the `Players` screen: cycle the **driver** of the `Computer`
-    /// slot whose type button sits under the cursor (`ai-plugin-design.md` §6.3).
+    /// slot whose type button (or the driver badge under it) sits under the cursor
+    /// (`ai-plugin-design.md` §6.3).
     ///
     /// The original has no plugin AI, so a right click on these screens was a no-op.
     /// The port keeps the three original type buttons (and the `CHOSPLYR` art) for the
     /// left click; the driver is an extra role on top of "Computer", chosen with the
-    /// right button and reported in the chrome status line and in the match log.
+    /// right button. The state is visible on the screen (the badge under the button),
+    /// reported in the chrome status line (with `--debug-text`) and in the match log.
     fn right_click(&mut self, x: i32, y: i32) -> SetupTransition {
         if self.screen != SetupScreen::Players {
             return SetupTransition::None;
         }
 
         for row in 0..LOCAL_TEAM_COUNT {
-            if !Self::inside(player_type_button_rect(row, 1), x, y) {
+            if !Self::inside(player_driver_click_rect(row), x, y) {
                 continue;
             }
 
@@ -791,7 +841,8 @@ impl GameSetupForm {
         SetupTransition::None
     }
 
-    fn key(&mut self, key: crate::ui::Key) -> SetupTransition {        use crate::ui::Key;
+    fn key(&mut self, key: crate::ui::Key) -> SetupTransition {
+        use crate::ui::Key;
 
         if self.screen == SetupScreen::Clan {
             return self.key_clan(key);
@@ -1271,7 +1322,33 @@ impl GameSetupForm {
         };
 
         self.setup.set_team_driver(TeamId(row as u8), next);
-        self.status = format!("{}: driver {label}", crate::hotseat::team_display_name(TeamId(row as u8)));
+        self.status = format!(
+            "{}: driver {label}",
+            crate::hotseat::team_display_name(TeamId(row as u8))
+        );
+    }
+
+    /// State of the slot's driver for the on-screen badge: `None` — the slot is not
+    /// a computer slot and has no driver choice.
+    ///
+    /// The badge under the `Computer` button is the visible half of the right-click
+    /// choice (`ai-plugin-design.md` §6.3): it does not depend on `--debug-text`.
+    pub fn driver_badge(&self, row: usize) -> Option<DriverBadge> {
+        if self.setup.team_types.get(row) != Some(&TeamKind::Computer) {
+            return None;
+        }
+
+        let external = self
+            .setup
+            .team_drivers
+            .get(row)
+            .and_then(|driver| driver.as_ref())
+            .is_some();
+
+        Some(DriverBadge {
+            label: if external { "plugin" } else { "builtin" },
+            external,
+        })
     }
 
     /// Status line of the `Players` screen: the driver of every slot that has one.
@@ -1858,6 +1935,29 @@ fn draw_players(
             painted +=
                 blit_simple_anchored(frame, palette, logo, rect.ulx + 41, rect.uly + 40, true);
         }
+
+        // M-AI (Ф1): the driver of the slot is port-only state — the badge under the
+        // slot's `Computer` button shows it without `--debug-text`
+        // (`ai-plugin-design.md` §6.3). The right click cycles `builtin` ⇄ `plugin`,
+        // so the owner sees the result immediately.
+        if let Some(badge) = form.driver_badge(row) {
+            let badge_rect = player_driver_badge_rect(row);
+            let base = if badge.external {
+                palette.rgba(YELLOW.0)
+            } else {
+                palette.rgba(GREEN)
+            };
+
+            painted += draw_text_gnw_centered_shadowed(
+                frame,
+                badge_rect,
+                font,
+                badge.label,
+                base,
+                Rgba::rgb(0, 0, 0),
+                Rgba::rgb(0, 0, 0),
+            ) as u32;
+        }
     }
 
     for (rect, label, resource) in PLAYER_BUTTONS {
@@ -2031,7 +2131,9 @@ fn draw_clan(
 
     draw_status(frame, palette, status, PixelRect::new(16, 424, 560, 12));
     painted
-}/// Status line in green with a shadow (`Text_TextLine`, `Fonts_BrightSilverColor` style).
+}
+
+/// Status line in green with a shadow (`Text_TextLine`, `Fonts_BrightSilverColor` style).
 ///
 /// The row is Rust-client chrome (the original `OptionsMenu`/`ChoosePlayerMenu`
 /// has no status line), so it is drawn only with the explicit `--debug-text`
