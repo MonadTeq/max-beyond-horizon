@@ -1675,6 +1675,11 @@ pub const ZOOM_BUTTON_STEP: u32 = 10;
 /// one wheel notch changes `Gfx_ZoomLevel` by 3 (`mouse_get_wheel_delta`,
 /// `mouse.c:323-325`; `GameManager_ProcessInput`, `game_manager.cpp:6412`).
 pub const WHEEL_ZOOM_STEP: i32 = 3;
+/// Keyboard zoom step — `Gfx_ZoomLevel ± 1` on `KP+`/`KP-` and `=`
+/// (`GameManager_ProcessInput`, `game_manager.cpp:5489-5500`). The panel pair
+/// steps by [`ZOOM_BUTTON_STEP`] (10) and a wheel notch by [`WHEEL_ZOOM_STEP`]
+/// (3); the keys change the level by exactly one.
+pub const KEY_ZOOM_STEP: u32 = 1;
 
 /// Zoom pointer offset.
 ///

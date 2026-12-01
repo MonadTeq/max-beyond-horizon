@@ -91,6 +91,10 @@ pub enum WindowKey {
     /// Page Down.
     PageDown,
     /// Printable ASCII character (SDL reports the base layout: `a`, `0`, `.`).
+    ///
+    /// The numpad `+`/`-` also land here: the oracle's `GNW_KB_KEY_KP_PLUS`/
+    /// `GNW_KB_KEY_KP_MINUS` are the ASCII codes `43`/`45` of the printable
+    /// `+`/`-` (`input.cpp:185-200`), and the game zooms on both spellings.
     Char(char),
     /// Printable ASCII character with Alt held (`Alt+P` РІР‚вЂќ pause in the game).
     Alt(char),
@@ -165,6 +169,15 @@ fn window_key_mod(code: Keycode, modifiers: Mod) -> WindowKey {
         Keycode::Right => WindowKey::Right,
         Keycode::PageUp => WindowKey::PageUp,
         Keycode::PageDown => WindowKey::PageDown,
+        // Numpad `+`/`-` — `GNW_KB_KEY_KP_PLUS`/`GNW_KB_KEY_KP_MINUS`
+        // (`input.cpp:199-200`). The oracle's codes for the pair are the ASCII
+        // characters (`43` = `+`, `45` = `-`): the printable `+`/`-` keys arrive
+        // through `SDL_EVENT_TEXT_INPUT` (`input.cpp:260-272`, `:185-186`) and get
+        // the same codes, so both spellings are one key for the game switch
+        // (`GameManager_ProcessInput` zooms on them, `game_manager.cpp:5489-5500`).
+        // Mapped like `KpEnter` above — onto the shared printable key.
+        Keycode::KpPlus => WindowKey::Char('+'),
+        Keycode::KpMinus => WindowKey::Char('-'),
         _ => {
             // The basic SDL3 ASCII codes match ASCII (`A = 97`, `_0 = 48`).
             match code as u32 {

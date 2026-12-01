@@ -2684,6 +2684,20 @@ where
         return session_mouse_wheel(app, notches);
     }
 
+    // Keyboard map zoom — `KP+`/`=` and `KP-`/`-` (`game_manager.cpp:5489-5500`).
+    // Like the wheel it runs while `GameManager_IsMainMenuEnabled`, i.e. also over
+    // the command popup (a real change closes it, `:1769`), so it sits before the
+    // popup block. The chat line and the rename field own the keyboard while they
+    // are open (`GameManager_ProcessKey` offers the key to the `TextEdit` first,
+    // `:5371-5381`), hence the two guards.
+    if !app.hud().chat.is_active() && app.unit_rename().is_none() {
+        if let InputEvent::Key(key) = event {
+            if let Some(zoom_in) = session_zoom_key(key) {
+                return session_keyboard_zoom(app, zoom_in);
+            }
+        }
+    }
+
     // In-place unit rename (C++ `GameManager_TextEditUnitName`,
     // `game_manager.cpp:5371-5381`): while the field is open every key is offered
     // to the `TextEdit` first — printable input edits, `Backspace` deletes,
@@ -4384,6 +4398,68 @@ where
     );
 
     app.zoom_to(target as u32);
+
+    if app.viewport().zoom() != before {
+        app.deinit_popup_buttons();
+    }
+
+    Transition::None
+}
+
+/// Zoom direction of a keyboard key: `Some(true)` — zoom in, `Some(false)` — zoom
+/// out, `None` — not a zoom key.
+///
+/// Oracle: `GameManager_ProcessInput` (`game_manager.cpp:5489-5500`) zooms **in** on
+/// `GNW_KB_KEY_KP_PLUS` (43) and `GNW_KB_KEY_EQUALS` (61), and **out** on
+/// `GNW_KB_KEY_KP_MINUS` (45). The oracle's codes are the ASCII characters: the
+/// punctuation keys arrive through `SDL_EVENT_TEXT_INPUT`, the keypad through the
+/// key map (`input.cpp:185-200`, `:260-272`), so Shift+`=` (`+`, 43) and the plain
+/// `=` (61) share the case with the numpad `+`. The port's SDL layer maps the keypad
+/// pair onto the same printable characters (`sdl_window::window_key_mod`), so the
+/// printable [`Key::Char`] variants are exactly the oracle's keys. `_` (Shift+`-`,
+/// 95) is a different oracle code and does not zoom.
+fn session_zoom_key(key: Key) -> Option<bool> {
+    match key {
+        Key::Char('+' | '=') => Some(true),
+        Key::Char('-') => Some(false),
+        _ => None,
+    }
+}
+
+/// Keyboard map zoom — one `Gfx_ZoomLevel` step per key press
+/// (`game_manager.cpp:5489-5500`).
+///
+/// The keys step by exactly one level ([`panels::KEY_ZOOM_STEP`]); the panel pair
+/// steps by 10 (`:6647`/`:6677`) and a wheel notch by 3 (`:6412`). The clamp is
+/// `GameManager_ZoomMainMapView` (`:1700`): `MainmapZoomLimit`…64 — the port keeps
+/// its viewport range [`max_render::viewport::MIN_ZOOM`]…64, like the wheel and the
+/// panel pair.
+///
+/// The step goes through [`crate::App::zoom_to`], so a zoom-in with the pointer over
+/// the map inherits the cursor anchor (owner decision 2026-12-01). The oracle itself
+/// only re-centers on the same map cell
+/// (`GameManager_CenterMainMapView(last_center)`, `:1725-1728`); the difference is
+/// presentation only (the camera is not part of the match state).
+///
+/// A real change closes the command popup (`GameManager_DeinitPopupButtons`,
+/// `:1769`) — the oracle does it for every `MAP_VIEW_ZOOM`.
+fn session_keyboard_zoom<D: Dispatcher>(app: &mut App<D>, zoom_in: bool) -> Transition
+where
+    App<D>: SessionLocal,
+{
+    let before = app.viewport().zoom();
+    let step = panels::KEY_ZOOM_STEP;
+    let target = if zoom_in {
+        before.saturating_add(step)
+    } else {
+        before.saturating_sub(step)
+    };
+    let target = target.clamp(
+        max_render::viewport::MIN_ZOOM,
+        max_render::viewport::DEFAULT_ZOOM,
+    );
+
+    app.zoom_to(target);
 
     if app.viewport().zoom() != before {
         app.deinit_popup_buttons();
