@@ -1212,7 +1212,22 @@ impl App {
             }
         }
 
-        self.universe.end_local_turn(team);
+        // `GameManager_TurnTimerValue == 0` at the close: the turn limit is off
+        // (`settings["timer"] == 0`) or the clock has run out. It is the one clock
+        // fact the simulation reads (`GroundPath::Execute`, `groundpath.cpp:415-423`):
+        // at a blocked route cell a unit re-routes while the clock runs and drops the
+        // route once it is zero.
+        let timer_zero = self
+            .local
+            .as_ref()
+            .is_some_and(|local| local.setup.timer == 0 || local.timer_left <= 0.0);
+
+        if timer_zero {
+            self.universe.end_local_turn_timed_out(team);
+        } else {
+            self.universe.end_local_turn(team);
+        }
+
         self.local_next_team(true);
     }
 

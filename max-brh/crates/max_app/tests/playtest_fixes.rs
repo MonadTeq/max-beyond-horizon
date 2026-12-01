@@ -532,10 +532,14 @@ fn the_cursor_is_a_hand_over_enabled_menu_items_and_no_go_over_disabled() {
     }
 }
 
-/// Panel buttons are clickable вЂ” the hand; the statistics/log/coordinates areas of
-/// the window are not вЂ” the "no" sign.
+/// Panel buttons are clickable - the hand; the statistics/log/coordinates areas
+/// of the window are not clickable, but they are window areas too, and
+/// `Cursor_GetDefaultWindowCursor` (`cursor.cpp:63-73`) gives every window except
+/// the map (index 38, `CURSOR_MAP`) and the scroll strips the blue hand. The
+/// forbidden cursor stays where the oracle shows it: an inactive popup item
+/// (`open_window_cursor`) and an impossible order on the map (`window_cursor`).
 #[test]
-fn the_cursor_is_a_hand_over_panel_buttons_and_no_go_over_inactive_areas() {
+fn the_cursor_is_a_hand_over_panel_buttons_and_inactive_areas() {
     let Some(mut app) = game_app() else {
         return;
     };
@@ -554,7 +558,8 @@ fn the_cursor_is_a_hand_over_panel_buttons_and_no_go_over_inactive_areas() {
         assert_eq!(cursor, CursorId::Hand, "{button:?}: a button вЂ” the hand");
     }
 
-    // The statistics display (`STAT_WINDOW`) is not clickable.
+    // The statistics display (`STAT_WINDOW`) is not clickable, but it is still a
+    // window: `Cursor_GetDefaultWindowCursor` gives it the hand, not the "no" sign.
     let stat = max_render::layout::STAT_WINDOW;
     let (cursor, _) = session_cursor(
         &app,
@@ -562,8 +567,8 @@ fn the_cursor_is_a_hand_over_panel_buttons_and_no_go_over_inactive_areas() {
     );
     assert_eq!(
         cursor,
-        CursorId::UnitNoGo,
-        "a non-interactive panel вЂ” the forbidden cursor"
+        CursorId::Hand,
+        "a non-interactive panel is still a window - the blue hand"
     );
 
     // Hovering a map cell still gives a map cursor (not the panel one).
@@ -573,7 +578,7 @@ fn the_cursor_is_a_hand_over_panel_buttons_and_no_go_over_inactive_areas() {
     assert_ne!(
         cursor,
         CursorId::UnitNoGo,
-        "over an own unit вЂ” not the forbidden cursor"
+        "over an own unit - not the forbidden cursor"
     );
 }
 
@@ -633,13 +638,14 @@ fn the_cursor_is_a_hand_over_the_corner_portrait() {
         );
     }
 
-    // Leaving the portrait keeps the panel rule: the statistics display right
-    // below it is not interactive вЂ” the "no" sign.
+    // Leaving the portrait keeps the window rule: the statistics display right
+    // below it is another window area, and `Cursor_GetDefaultWindowCursor`
+    // (`cursor.cpp:63-73`) gives every window except the map the blue hand.
     let stat = max_render::layout::STAT_WINDOW;
     assert_eq!(
         session_cursor(&app, Some((stat.ulx + 5, stat.uly + 5))).0,
-        CursorId::UnitNoGo,
-        "below the portrait вЂ” the panel rule stays"
+        CursorId::Hand,
+        "below the portrait — a window area, the hand"
     );
 }
 
@@ -649,4 +655,285 @@ fn the_cursor_is_a_hand_over_the_corner_portrait() {
 fn lmb(app: &mut App, x: i32, y: i32) {
     let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
     let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
+}
+
+// ---------------------------------------------------------------------------
+// Shift+click: a plotted route, the unit does not move
+// ---------------------------------------------------------------------------
+
+/// The first free land cell `min..=max` cells away from `from` (cardinal lanes
+/// first).
+fn free_cell_near(app: &App, from: Point, min: i16, max: i16) -> Option<Point> {
+    let land = max_core::enums::Surface::LAND.bits();
+
+    for distance in min..=max {
+        for (dx, dy) in [
+            (distance, 0),
+            (-distance, 0),
+            (0, distance),
+            (0, -distance),
+            (distance, distance),
+            (-distance, -distance),
+        ] {
+            let cell = Point::new(from.x + dx, from.y + dy);
+
+            if cell.x < 1 || cell.y < 1 {
+                continue;
+            }
+
+            if app.state_ref().units_at(cell).is_empty()
+                && app.state_ref().map().surface_at(cell.x, cell.y).bits() & land != 0
+            {
+                return Some(cell);
+            }
+        }
+    }
+
+    None
+}
+
+/// Shift+click plots the route and the unit stays where it is - the original's
+/// `CURSOR_WAY` order (`GameManager_GetUnitActionCursor`, `game_manager.cpp:5989`;
+/// the LMB `:6893-6898` sends `ORDER_MOVE` with `ORDER_STATE_MOVE_INIT` instead of
+/// `ORDER_STATE_INIT`).
+///
+/// `UnitsManager_InitUnitPath` (`units_manager.cpp:4787-4801`) requests the path in
+/// the `MOVE_INIT` branch and `PathRequest::Finish` (`pathrequest.cpp:193-205`)
+/// answers with `RestoreOrders()`: the route stays in `UnitInfo::path` and the unit
+/// returns to the order it had - no cell is entered, and the arrows of the plotted
+/// route are drawn for the selected unit (`GameManager_RenderScanRangeIndicators`,
+/// `:936-951` -> `GroundPath::Draw`, `groundpath.cpp:436-556`, green for this turn,
+/// blue for the following ones).
+#[test]
+fn shift_click_plots_the_route_without_moving_the_unit() {
+    let Some(mut app) = game_app() else {
+        return;
+    };
+
+    let id = spawn(&mut app, UnitType::Tank);
+    let start = app.state_ref().unit(id).expect("unit").grid;
+    let target = free_cell_near(&app, start, 2, 6).expect("a free land cell on a lane");
+
+    // The cursor over that cell with Shift held is `CURSOR_WAY` (`WAY_PTR`).
+    app.set_shift_pressed(true);
+    let (cursor, _) = session_cursor(&app, Some(screen_point(&app, target)));
+    assert_eq!(
+        cursor,
+        CursorId::Way,
+        "Shift over an accessible cell: CURSOR_WAY"
+    );
+
+    let point = screen_point(&app, target);
+    lmb(&mut app, point.0, point.1);
+
+    let unit = app.state_ref().unit(id).cloned().expect("unit");
+    assert_eq!(unit.orders, UnitOrder::Move, "the plot is a move order");
+    assert_eq!(
+        unit.state,
+        UnitOrderState::MoveInit,
+        "`ORDER_STATE_MOVE_INIT` - the planned route of the Shift click"
+    );
+
+    app.set_shift_pressed(false);
+
+    // The simulation answers the path request with `RestoreOrders`: the route is
+    // kept, the order returns to `AWAIT`, and no cell is entered.
+    for _ in 0..30 {
+        app.local_update(1.0 / 60.0);
+    }
+
+    let unit = app.state_ref().unit(id).cloned().expect("unit");
+    assert_eq!(
+        unit.grid, start,
+        "Shift+click only plots: the unit must not move"
+    );
+    assert_eq!(unit.speed, 6, "no movement point is spent");
+    assert_eq!(
+        unit.orders,
+        UnitOrder::Await,
+        "`RestoreOrders` brings the unit back to `AWAIT` (`pathrequest.cpp:193-205`)"
+    );
+    assert_eq!(
+        unit.state,
+        UnitOrderState::ExecutingOrder,
+        "a stopped order keeps the route"
+    );
+
+    let path = unit.path.clone().expect("the plotted route is kept");
+    assert!(
+        path.remaining_steps() > 0,
+        "the plotted route has cells to walk: {path:?}"
+    );
+
+    // The plotted route is drawn (`GameManager_RenderScanRangeIndicators`).
+    let markers = app.state_ref().path_markers(&unit);
+    assert!(
+        !markers.is_empty(),
+        "the arrows of the plotted route are shown for the selected unit"
+    );
+    let (_frame, stats) = app.render_frame_with_stats();
+    assert!(stats.route_markers >= 1, "the arrows reach the frame");
+}
+
+/// The air branch of the same rule: `GameManager_GetWindowCursor`
+/// (`game_manager.cpp:4456-4464`) gives `CURSOR_WAY` for an aircraft over a cell
+/// without an own unit (a landing pad and ground cover excepted), and `MOVE_INIT`
+/// plots the `AirPath` (`Paths_GetAirPath` in `UnitsManager_InitUnitPath`,
+/// `units_manager.cpp:4788-4795`) without flying it.
+#[test]
+fn shift_click_plots_the_route_of_an_aircraft() {
+    let Some(mut app) = game_app() else {
+        return;
+    };
+
+    let grid = free_grid(&app);
+    let flags = max_core::access::unit_type_flags(UnitType::AirTransport)
+        | max_core::enums::unit_flags::HOVERING;
+    let id = app
+        .universe_mut()
+        .spawn_unit(UnitType::AirTransport, TeamId::RED, grid, flags)
+        .expect("aircraft");
+    app.viewport_mut().center_on_grid(grid.x, grid.y);
+    app.select_unit(Some(id));
+
+    let target = free_cell_near(&app, grid, 2, 6).expect("a free cell");
+    app.set_shift_pressed(true);
+    let (cursor, _) = session_cursor(&app, Some(screen_point(&app, target)));
+    assert_eq!(cursor, CursorId::Way, "Shift over a free cell: CURSOR_WAY");
+
+    let point = screen_point(&app, target);
+    lmb(&mut app, point.0, point.1);
+    app.set_shift_pressed(false);
+
+    for _ in 0..30 {
+        app.local_update(1.0 / 60.0);
+    }
+
+    let unit = app.state_ref().unit(id).cloned().expect("unit");
+    assert_eq!(unit.grid, grid, "the aircraft stays on its cell");
+    assert!(
+        matches!(unit.path, Some(UnitPath::Air(_))),
+        "the plotted air route is kept: {:?}",
+        unit.path
+    );
+}
+
+
+/// Without Shift the same click is the ordinary move order (`CURSOR_UNIT_GO` ->
+/// `ORDER_STATE_INIT`, `game_manager.cpp:6893-6898`) and the unit starts walking.
+#[test]
+fn a_plain_click_still_orders_the_move() {
+    let Some(mut app) = game_app() else {
+        return;
+    };
+
+    let id = spawn(&mut app, UnitType::Tank);
+    let start = app.state_ref().unit(id).expect("unit").grid;
+    let target = free_cell_near(&app, start, 1, 4).expect("a free land cell");
+
+    assert!(!app.shift_pressed());
+    let point = screen_point(&app, target);
+    lmb(&mut app, point.0, point.1);
+
+    let mut walked = false;
+    for _ in 0..120 {
+        app.local_update(1.0 / 60.0);
+
+        if app.state_ref().unit(id).map(|unit| unit.grid) != Some(start) {
+            walked = true;
+            break;
+        }
+    }
+
+    assert!(walked, "a plain click moves the unit (no route plot)");
+}
+
+// ---------------------------------------------------------------------------
+// The Attack command accepts an own unit as the target
+// ---------------------------------------------------------------------------
+
+/// `targeting_mode` over an own unit - the oracle's attack command does not filter
+/// by team:
+///
+/// * `GameManager_GetWindowCursor` (`game_manager.cpp:4397-4410`) asks
+///   `Access_IsValidAttackTarget(selected, team_unit, point)` for the unit under the
+///   cursor and returns `CURSOR_ENEMY` - there is no team test;
+/// * its LMB (`:6854-6862`) is `GameManager_SetUnitOrder(ORDER_MOVE_TO_ATTACK, ...)`,
+///   and `GameManager_SetUnitOrder` (`:4156-4172`) takes the attack-target branch only
+///   for a **foreign** unit, so an own target becomes `ORDER_FIRE`/`INIT` at the cell;
+/// * the shot resolves the unit standing there by `Access_GetTeamUnit(grid, team,
+///   SELECTABLE)` (`UnitInfo::Attack`, `unitinfo.cpp:2711-2743`) - friendly fire.
+#[test]
+fn the_attack_command_targets_an_own_unit() {
+    let Some(mut app) = game_app() else {
+        return;
+    };
+
+    let attacker = spawn(&mut app, UnitType::Tank);
+    let start = app.state_ref().unit(attacker).expect("unit").grid;
+    let ally_grid = free_cell_near(&app, start, 1, 4).expect("a free land cell");
+    let ally = app
+        .universe_mut()
+        .spawn_unit(
+            UnitType::Tank,
+            TeamId::RED,
+            ally_grid,
+            max_core::access::unit_type_flags(UnitType::Tank),
+        )
+        .expect("the own unit is spawned");
+
+    let range = app
+        .state_ref()
+        .unit(attacker)
+        .expect("unit")
+        .base_values
+        .get_attribute(max_core::unit_values::ATTRIB_RANGE);
+    assert!(
+        app.state_ref().is_within_attack_range(
+            app.state_ref().unit(attacker).expect("unit"),
+            ally_grid,
+            range
+        ),
+        "the own unit is inside the weapon range: {ally_grid:?}"
+    );
+
+    // The Attack item of the command menu (`GameManager_InitPopupButtons`).
+    open_menu(&mut app, attacker);
+    let index = app
+        .unit_menu()
+        .and_then(|menu| menu.index_of(max_app::unitmenu::ItemId::Attack))
+        .expect("the attack item");
+    let rect = app.unit_menu().expect("menu").button_rect(index);
+    lmb(
+        &mut app,
+        rect.ulx + rect.width / 2,
+        rect.uly + rect.height / 2,
+    );
+    assert!(app.hud().targeting_mode, "the attack mode is armed");
+
+    // The cursor over the own unit is the attack cursor, not the "friend" one.
+    let (cursor, _) = session_cursor(&app, Some(screen_point(&app, ally_grid)));
+    assert_eq!(
+        cursor,
+        CursorId::Enemy,
+        "an own unit in range is a valid attack target (`access.cpp:1968-1993`: type only)"
+    );
+
+    // The click is `ORDER_FIRE` at the cell.
+    let point = screen_point(&app, ally_grid);
+    lmb(&mut app, point.0, point.1);
+
+    let unit = app.state_ref().unit(attacker).cloned().expect("unit");
+    assert_eq!(
+        unit.orders,
+        UnitOrder::Fire,
+        "a friendly target gets the area shot of `GameManager_SetUnitOrder`"
+    );
+    assert_eq!(unit.state, UnitOrderState::Init);
+    assert_eq!(
+        app.state_ref().order_data(attacker).fire_on,
+        ally_grid,
+        "the shot is aimed at the own unit's cell"
+    );
+    assert_eq!(ally, app.state_ref().units_at(ally_grid)[0]);
 }

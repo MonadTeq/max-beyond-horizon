@@ -697,3 +697,150 @@ digest'ы не сдвинулись. Golden QA (`move-input`, `sp-tb`, `ai-turn`
 * `max_core/src/game_tests.rs::the_turn_close_predicate_covers_pending_move_orders`
   — предикат: `INIT`/`NEW_ORDER`/`MOVE_GETTING_PATH`/`ISSUING_PATH` держат ход
   открытым, `EXECUTING_ORDER` — нет, чужой приказ — нет, путь строителя — да.
+
+## 2026-12-01 — дренаж конца хода не сбрасывает маршрут, Shift-маршрут, рука над UI, атака своих
+
+Четыре правки по ручному прогону владельца. Общий признак №1: в конце хода
+маршрут юнита **сбрасывался** вместо прохода — регрессия от `32a233ce`
+(дренаж `ClosingTurn` начал обрабатывать приказы движения в фазе
+`GAME_STATE_9_END_TURN`).
+
+### 1. Конец хода: маршрут проходится, а не очищается
+
+**Симптом.** Юнит с назначенным маршрутом останавливается на первой клетке
+(или вообще не идёт), путь исчезает, стрелки маршрута пропадают — «путь просто
+сбрасывается в конце хода».
+
+**Оракул.** `GroundPath::Execute`, ветка недоступной клетки маршрута
+(`max-cpp-port/src/groundpath.cpp:398-427`):
+
+```c
+if (unit->GetOrder() == ORDER_BUILD ||
+    UnitsManager_TeamInfo[unit->team].team_type == TEAM_TYPE_ELIMINATED ||
+    (GameManager_GameState == GAME_STATE_9_END_TURN && GameManager_TurnTimerValue == 0)) {
+    unit->BlockedOnPathRequest();          // маршрут сбрасывается
+} else if (... || Paths_RequestPath(unit, AccessModifier_SameClassBlocks)) {
+    unit->SetOrderState(ORDER_STATE_NEW_ORDER);   // перезапрос пути, идём дальше
+}
+```
+
+`GameManager_TurnTimerValue` — часы хода (`settings["timer"]`, по умолчанию 180 с;
+`game_manager.cpp:3893-3915`), при выключенном лимите и по истечении — 0.
+
+**Корень.** В порте (`unit_order.rs`, `ground_path_execute`) конъюнкция часов была
+потеряна: условие сводилось к `game_state == EndTurn`. Дренаж закрытия хода —
+единственное место, где эта фаза выставлена, поэтому **любая** недоступная клетка
+маршрута в конце хода сбрасывала маршрут (`BlockedOnPathRequest`: `path = None`,
+`orders = AWAIT`), тогда как оракул в обычном (не истёкшем) ходе запрашивает новый
+путь и продолжает движение. Воспроизведение (тест
+`a_blocked_route_cell_at_the_turn_end_is_re_routed_not_dropped`): танк с маршрутом
+на 4 клетки и 4 очками, свой юнит на второй клетке — до правки танк входил в одну
+клетку и терял остаток маршрута с 3 очками хода.
+
+**Исправление.**
+* `GameState::turn_timer_zero()` — порт `GameManager_TurnTimerValue == 0` для
+  закрывающегося хода: флаг лежит в `ClosingTurn` (вне снапшота/CRC, как и сам
+  дренаж), его выставляет приложение (`GameUniverse::end_local_turn_timed_out` из
+  `App::local_clock`: `setup.timer == 0 || timer_left <= 0`);
+* `ground_path_execute` использует полное условие оракула: при обычном закрытии хода
+  клетка перезапрашивается (`NewOrder`), юнит продолжает маршрут в дренаже; при
+  нулевых часах — `BlockedOnPathRequest`, как в оракуле.
+
+**Тесты.**
+* `max_core/tests/end_turn_movement.rs::a_blocked_route_cell_at_the_turn_end_is_re_routed_not_dropped`
+  — обход препятствия в конце хода, остаток маршрута сохранён, скорость потрачена;
+* `...::a_blocked_route_cell_of_a_timed_out_close_drops_the_route` — при нулевых
+  часах (`end_local_turn_timed_out`) маршрут сбрасывается, как в оракуле;
+* `...::the_turn_close_keeps_the_remainder_of_the_route` — маршрут длиннее запаса:
+  пройдено ровно на `speed`, остаток (`Some(4)`) сохранён.
+
+**CRC/пины.** Флаг часов живёт вне снапшота; меняется только поведение дренажа для
+сценария «недоступная клетка в конце хода». Пины фазы 5 не перепинивались.
+
+### 2. Shift+клик прокладывает маршрут, юнит не двигается
+
+**Оракул.** Курсор при зажатом Shift — **`CURSOR_WAY`** (`WAY_PTR`):
+`GameManager_GetUnitActionCursor` (`game_manager.cpp:5989`) для наземных и
+`GameManager_GetWindowCursor` (`:4459`) для воздушных; при недоступной клетке или
+своём юните под курсором — не `WAY`, а `FRIEND`/`UNIT_NO_GO`. LMB этого курсора
+(`:6893-6898`, миникарта `:6693-6697`) отдаёт `ORDER_MOVE` с состоянием
+**`ORDER_STATE_MOVE_INIT`** (а не `INIT`). `UnitsManager_InitUnitPath`
+(`units_manager.cpp:4787-4801`) в ветке `MOVE_INIT` запрашивает путь, а
+`PathRequest::Finish` (`pathrequest.cpp:193-205`) отвечает `RestoreOrders()`:
+маршрут остаётся в `unit->path`, приказ возвращается к прежнему — **юнит не идёт**.
+Маршрут рисуется для выбранного юнита (`GameManager_RenderScanRangeIndicators`,
+`:936-951` → `GroundPath::Draw`, `groundpath.cpp:436-556`): клетки текущего хода
+зелёные, следующих ходов — синие. Стартует маршрут по `Done`
+(`UnitsManager_PerformAction`, `units_manager.cpp:779-796`).
+
+**Корень.** В порте не было ветки Shift на клик по карте: клик строил обычный приказ
+пакета 38 (`IN_PROGRESS`), и юнит сразу шёл. Курсор `WAY` уже был реализован.
+
+**Исправление.**
+* `hud::build_route_plot_order` — пакет 08/P3 `ORDER_MOVE`/`MOVE_INIT`;
+* `ui::session_map_order_at` — по Shift и доступной (и не занятой своим юнитом)
+  клетке отдаёт этот приказ: маршрут прокладывается, юнит стоит, стрелки
+  появляются после ответа патфайндера;
+* `App::activate_unit_menu_item` (`Done`) — `UnitsManager_PerformAction`: юнит с
+  проложенным маршрутом и остатком очков получает `ORDER_MOVE`/`INIT` и идёт.
+
+**Тесты.** `max_app/tests/playtest_fixes.rs::shift_click_plots_the_route_without_moving_the_unit`
+(курсор `Way`, состояние `MoveInit`, юнит на месте с теми же очками, маршрут
+сохранён и нарисован) и `a_plain_click_still_orders_the_move` (без Shift — обычный
+приказ и движение).
+
+### 3. Курсор по умолчанию над UI — синяя рука
+
+**Оракул.** `Cursor_GetDefaultWindowCursor` (`cursor.cpp:63-73`,
+`Cursor_DefaultWindowCursorLut`): **все** окна, кроме карты
+(`WINDOW_MAIN_MAP`, индекс 38 — `CURSOR_MAP`) и полос прокрутки
+(`WINDOW_SCROLL_*` — стрелки), отдают `CURSOR_HAND`.
+
+**Корень.** Порт возвращал `CURSOR_UNIT_NO_GO` над неинтерактивными областями
+панели (статистика, журнал, координаты, счётчик хода) — красный запрет там, где в
+оригинале рука.
+
+**Исправление.** `cursor::session_cursor`: точка вне карты и вне элементов
+управления — `CursorId::Hand`. Запрет оставлен там, где он в оригинале: неактивный
+пункт меню команд (`open_window_cursor`) и невозможный приказ на карте
+(`window_cursor`).
+
+**Тесты.** `max_app/tests/playtest_fixes.rs::the_cursor_is_a_hand_over_panel_buttons_and_inactive_areas`
+и `the_cursor_is_a_hand_over_the_corner_portrait` (перепинены: над `STAT_WINDOW`
+ожидается `Hand`).
+
+### 4. Атака своих юнитов при активной команде Attack
+
+**Оракул.** `targeting_mode` свои юниты не фильтрует:
+`GameManager_GetWindowCursor` (`game_manager.cpp:4397-4410`) проверяет
+`Access_IsValidAttackTarget(selected, team_unit, point)` **без проверки команды** и
+отдаёт `CURSOR_ENEMY`; LMB этого курсора (`:6854-6862`) —
+`GameManager_SetUnitOrder(ORDER_MOVE_TO_ATTACK, EXECUTING_ORDER, …)`, а
+`GameManager_SetUnitOrder` (`:4156-4172`) берёт ветку «цель найдена» только для
+чужого юнита, поэтому по своему приказ становится `ORDER_FIRE`/`INIT` по клетке;
+сам выстрел находит юнита через `Access_GetTeamUnit(grid, team, SELECTABLE)`
+(`UnitInfo::Attack`, `unitinfo.cpp:2711-2743`) — дружественный огонь.
+`Access_IsValidAttackTarget` (`access.cpp:1968-1993`) зависит только от **типов**,
+не от команды.
+
+**Корень.** Ветка клика по своему юниту игнорировала `targeting_mode` (только
+выделяла юнита), а `hud::build_attack_order` отвергает свою цель.
+
+**Исправление.** `ui::session_click_unit`: при `targeting_mode`, выстрелах, цели в
+радиусе и валидном типе цели — приказ `ORDER_FIRE` по клетке
+(`hud::build_ground_fire_order`, как для пустой клетки в режиме Attack); иначе
+клик остаётся выделением (`CURSOR_UNIT_NO_GO` оракула). Курсор уже отдавал
+`ENEMY` (проверка только по типу).
+
+**Тест.** `max_app/tests/playtest_fixes.rs::the_attack_command_targets_an_own_unit`:
+меню Attack → курсор `Enemy` над своим юнитом → клик даёт `ORDER_FIRE` с
+`fire_on` на клетке союзника.
+
+### CRC/пины/golden
+
+* Снапшот и CRC: новых полей нет (флаг часов дренажа вне снапшота), изменение
+  поведения — только в дренаже закрытия хода и в UI-приказах игрока; пины фазы 5
+  (`phase5_ai_determinism`) не перепинивались.
+* Golden QA: курсор не входит в кадр (отдельный SDL-курсор), Shift/атака меняют
+  только новые сценарии владельца — прогон всех `.qa` и сверка кадров ниже, в
+  `max-brh-qa/plans/golden-triage.md`.

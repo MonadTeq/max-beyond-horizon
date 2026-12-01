@@ -2412,6 +2412,26 @@ impl<D: Dispatcher> GameUniverse<D> {
     /// dispatcher does not advance turns. The value is the application's `over`
     /// flag; it does not change the state.
     pub fn end_local_turn(&mut self, team: TeamId) -> bool {
+        self.end_local_turn_with_timer(team, false)
+    }
+
+    /// Local End Turn of a turn whose clock ran out — `GameManager_TurnTimerValue == 0`.
+    ///
+    /// The only simulation rule the turn clock feeds is the blocked-cell branch of
+    /// `GroundPath::Execute` (`groundpath.cpp:415-423`): a unit that runs into an
+    /// inaccessible route cell gets a new path while the clock is still running and
+    /// is stopped with its route dropped once the clock is zero. A match without a
+    /// turn timer (`settings["timer"] == 0`) is at zero from the first turn, so its
+    /// closes use this entry; a timed match uses it only when the clock expires
+    /// (`App::local_clock`). Not part of the snapshot/CRC — see
+    /// `max_core::game::ClosingTurn::timer_zero`.
+    pub fn end_local_turn_timed_out(&mut self, team: TeamId) -> bool {
+        self.end_local_turn_with_timer(team, true)
+    }
+
+    /// Shared body of the two local turn closes (`timer_zero` — see
+    /// [`Self::end_local_turn_timed_out`]).
+    fn end_local_turn_with_timer(&mut self, team: TeamId, timer_zero: bool) -> bool {
         if !self.dispatcher.advances_turns() {
             return false;
         }
@@ -2431,7 +2451,7 @@ impl<D: Dispatcher> GameUniverse<D> {
         // cell changes on the pixel border). The
         // machine runs on the tick that finishes the walk, i.e. the next team starts
         // after the movement — as in the oracle, where the same loop ends the drain.
-        let pending = self.state.begin_end_turn_movement(team);
+        let pending = self.state.begin_end_turn_movement(team, timer_zero);
         // The turn transition is an observable state change (ADR §1.3): bump the
         // facade version once per atomic facade operation.
         self.seq += 1;

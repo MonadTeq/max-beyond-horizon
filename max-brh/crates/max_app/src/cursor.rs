@@ -1368,10 +1368,17 @@ pub fn session_cursor(app: &crate::App, mouse: Option<(i32, i32)>) -> (CursorId,
     }
 
     let Some(grid) = cursor_grid(app, mouse) else {
-        // Not the map and not a control: a non-interactive window element
-        // (statistics, log, coordinates, turn counter, frame) — the "forbidden"
-        // cursor, as the playtest defect asks.
-        return (CursorId::UnitNoGo, 0);
+        // Not the map and not a control of the panel: a non-interactive window area
+        // (`STAT_WINDOW`, the message log, the coordinates, the turn counter, the
+        // frame). `Cursor_GetDefaultWindowCursor` (`cursor.cpp:63-73`,
+        // `Cursor_DefaultWindowCursorLut`) maps **every** window except
+        // `WINDOW_MAIN_MAP` (index 38 — `CURSOR_MAP`) and the scroll strips
+        // (`WINDOW_SCROLL_*` — the arrows) to `CURSOR_HAND`, so the pointer over such
+        // an area is the blue hand of the original, not the "forbidden" sign. The
+        // forbidden cursor stays where the oracle shows it: an inactive popup item
+        // ([`open_window_cursor`]) and an impossible order on the map
+        // ([`window_cursor`]).
+        return (CursorId::Hand, 0);
     };
 
     // The build site selection mode is more important than hovering over units:

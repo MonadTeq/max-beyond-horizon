@@ -2969,6 +2969,45 @@ impl<D: Dispatcher> App<D> {
                     }
                 }
 
+                // `UnitsManager_PerformAction` (`units_manager.cpp:779-796`): a unit
+                // that carries a **plotted** route and still has movement points
+                // starts walking it on `Done` —
+                //
+                // ```c
+                // if (unit->path != nullptr && unit->speed > 0 && unit->GetOrder() != ORDER_CLEAR &&
+                //     unit->GetOrder() != ORDER_BUILD && !unit->GetUnitList()) {
+                //     … UnitsManager_SetNewOrder(unit, ORDER_MOVE, ORDER_STATE_INIT);
+                // }
+                // ```
+                //
+                // This is how the Shift+click route of the original is executed: the
+                // plot leaves the unit in its previous order (`AWAIT`) with the
+                // finished `path` (`PathRequest::Finish` → `RestoreOrders`,
+                // `pathrequest.cpp:193-205`), so nothing else would ever walk it.
+                let plotted = self.state_ref().unit(unit_id).is_some_and(|unit| {
+                    unit.path.is_some()
+                        && unit.speed > 0
+                        && unit.orders != max_core::enums::UnitOrder::Clear
+                        && unit.orders != max_core::enums::UnitOrder::Build
+                }) && self.state_ref().group_members_of(unit_id).is_none();
+
+                if plotted {
+                    if let Some(command) = unitmenu::p3_order(
+                        self.state_ref(),
+                        unit_id,
+                        max_core::enums::UnitOrder::Move,
+                        max_core::enums::UnitOrderState::Init,
+                        self.state_ref()
+                            .unit(unit_id)
+                            .map(|unit| unit.target_grid)
+                            .unwrap_or(Point::ZERO),
+                        None,
+                    ) {
+                        self.hud.pending.push(command);
+                        self.hud.push_log("Route: walk the plotted route");
+                    }
+                }
+
                 self.hud.clear_interaction();
                 "Done".to_string()
             }

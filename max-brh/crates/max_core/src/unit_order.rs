@@ -1674,10 +1674,32 @@ fn ground_path_execute(ctx: &mut OrderContext<'_>) -> bool {
         } else {
             clear_movement_wait(&mut ctx.unit);
 
+            // `groundpath.cpp:415-423`:
+            //
+            // ```c
+            // if (unit->GetOrder() == ORDER_BUILD ||
+            //     UnitsManager_TeamInfo[unit->team].team_type == TEAM_TYPE_ELIMINATED ||
+            //     (GameManager_GameState == GAME_STATE_9_END_TURN && GameManager_TurnTimerValue == 0)) {
+            //     unit->BlockedOnPathRequest();
+            // } else if (... || Paths_RequestPath(unit, …)) {
+            //     unit->SetOrderState(ORDER_STATE_NEW_ORDER);
+            // }
+            // ```
+            //
+            // The turn clock conjunct was missing: for as long as the turn is only
+            // being **closed** (`GAME_STATE_9_END_TURN`, the `ClosingTurn` drain) the
+            // port treated every blocked route cell as "out of time" and dropped the
+            // route (`BlockedOnPathRequest`: path = `None`, order `AWAIT`) where the
+            // oracle asks for a new path and keeps walking. The unit therefore lost
+            // its route exactly at the turn end — the manual defect "the assigned
+            // route is dropped instead of being walked at the end of the turn".
+            // `GameState::turn_timer_zero` is the port of `GameManager_TurnTimerValue
+            // == 0` (timer off or expired, carried in by the close).
             if ctx.unit.orders == UnitOrder::Build
                 || ctx.world.teams[ctx.unit.team.0 as usize].team_type
                     == crate::team::TeamKind::Eliminated
-                || ctx.world.game_state == crate::enums::GameStateType::EndTurn
+                || (ctx.world.game_state == crate::enums::GameStateType::EndTurn
+                    && ctx.world.turn_timer_zero())
             {
                 ctx.blocked_on_path_request(true);
             } else if ctx.world.teams[ctx.unit.team.0 as usize].team_type

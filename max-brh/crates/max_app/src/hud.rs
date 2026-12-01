@@ -967,8 +967,75 @@ pub fn build_group_move_order(
     }))
 }
 
-/// Builds an attack order (packet **08**, processor `P3`) on the enemy `target`.
+/// Builds a **route plot** order (packet **08**, processor `P3`, `ORDER_MOVE` with
+/// `ORDER_STATE_MOVE_INIT`) — the Shift+click of the original.
 ///
+/// Oracle: the cursor over an accessible map cell with Shift held is `CURSOR_WAY`
+/// (`GameManager_GetUnitActionCursor`, `game_manager.cpp:5989`; the air branch —
+/// `:4459`), and its LMB sends the move order in `ORDER_STATE_MOVE_INIT` instead of
+/// `ORDER_STATE_INIT` (`:6893-6898`, the minimap right click — `:6693-6697`):
+///
+/// ```c
+/// GameManager_SetUnitOrder(ORDER_MOVE,
+///     Cursor_GetCursor() == CURSOR_UNIT_GO ? ORDER_STATE_INIT : ORDER_STATE_MOVE_INIT, …);
+/// ```
+///
+/// `UnitsManager_InitUnitMove`/`InitUnitPath` (`units_manager.cpp:3605`, `:4787-4801`)
+/// then requests the path in the `MOVE_INIT` branch, and `PathRequest::Finish`
+/// (`pathrequest.cpp:193-205`) answers it with `RestoreOrders()`: the unit keeps the
+/// finished `path` and returns to its previous order, so **it does not move** —
+/// the route is only plotted. `GameManager_RenderScanRangeIndicators`
+/// (`game_manager.cpp:936-946`) draws it for the selected unit while the order state
+/// is `EXECUTING_ORDER`/`MOVE_GETTING_PATH`/`READY_TO_EXECUTE_ORDER` and `path` is
+/// set; `GroundPath::Draw` (`groundpath.cpp:436-556`) paints the cells the current
+/// movement points reach green and the following turns blue. `UnitsManager_PerformAction`
+/// starts the plotted route on `Done` (`units_manager.cpp:779-796`).
+///
+/// The route itself is built by the simulation, not by the player's side: `move_to`
+/// is the clicked cell and the path request follows the unit's own access rules.
+pub fn build_route_plot_order(
+    state: StateRef<'_>,
+    id: UnitId,
+    destination: Point,
+) -> Option<Command> {
+    let unit = state.unit(id)?;
+
+    if unit.hits == 0 || unit.grid == destination {
+        return None;
+    }
+
+    if destination.x < 0
+        || destination.y < 0
+        || destination.x >= MAP_WIDTH
+        || destination.y >= MAP_HEIGHT
+    {
+        return None;
+    }
+
+    Some(Command::Order(Packet08Order {
+        unit: id,
+        payload: OrderPayload::P3(PayloadP3 {
+            p2: PayloadP2 {
+                p1: PayloadP1 {
+                    order: UnitOrder::Move,
+                    state: UnitOrderState::MoveInit,
+                    prior_order: unit.orders,
+                    prior_state: unit.state,
+                    disabled_reaction_fire: unit.disabled_reaction_fire,
+                },
+                parent_unit: unit.parent_unit,
+                experience: unit.experience,
+            },
+            move_to: destination,
+            fire_on: Point::ZERO,
+            enemy_unit: unit.enemy_unit,
+            transfer_cargo: unit.transfer_cargo,
+            stealth_dice_roll: unit.stealth_dice_roll,
+        }),
+    }))
+}
+
+/// Builds an attack order (packet **08**, processor `P3`) on the enemy `target`.
 /// `P3 ⊃ P2 ⊃ P1`: the new order `ORDER_MOVE_TO_ATTACK`, state `Init`,
 /// the target in `move_to`/`fire_on`/`enemy_unit`. The path to the attack position is built
 /// by the receiver (`Paths_RequestPath` in `process_order_move`) — as in C++.
@@ -1900,7 +1967,20 @@ impl<D: Dispatcher> App<D> {
     /// ends the walk, so the log line says that the turn is waiting for them.
     pub fn end_turn(&mut self) -> bool {
         let team = self.state_ref().player_team();
-        let over = self.universe.end_local_turn(team);
+
+        // `GameManager_TurnTimerValue == 0`: this demo entry has no local turn clock
+        // (no `LocalGame`), so the value is zero, as in a match with the turn limit
+        // off (`settings["timer"] == 0`). The simulation reads it only at a blocked
+        // route cell (`GroundPath::Execute`, `groundpath.cpp:415-423`).
+        let timer_zero = self
+            .local()
+            .is_none_or(|local| local.setup.timer == 0 || local.timer_left <= 0.0);
+
+        let over = if timer_zero {
+            self.universe.end_local_turn_timed_out(team)
+        } else {
+            self.universe.end_local_turn(team)
+        };
         let line = if over {
             "End Turn: game over".to_string()
         } else if self.universe.turn_close_pending() {

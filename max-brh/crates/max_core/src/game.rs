@@ -459,6 +459,16 @@ pub(crate) struct ClosingTurn {
     pub(crate) team: TeamId,
     /// Passes the drain has run (diagnostics and tests).
     pub(crate) passes: u32,
+    /// `GameManager_TurnTimerValue == 0` at the close — the local turn timer is
+    /// **off** (`settings["timer"] == 0`) or has run out.
+    ///
+    /// One order rule reads it: `GroundPath::Execute` stops a route at a blocked
+    /// cell instead of asking for a new path when the turn clock is zero
+    /// (`groundpath.cpp:415-423`). The turn timer is an application fact
+    /// (`LocalSetup::timer`, `LocalGame::timer_left`), not a simulation field, so
+    /// the close carries it into the core. Not part of the snapshot/CRC — like the
+    /// drain itself, it only shapes the movement the close performs.
+    pub(crate) timer_zero: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -2621,8 +2631,12 @@ impl GameState {
     ///
     /// Returns `true` while a movement order is still pending: the caller has to keep
     /// ticking before the turn may close ([`Self::closing_turn_pending`]).
-    pub(crate) fn begin_end_turn_movement(&mut self, team: TeamId) -> bool {
-        self.closing_turn = Some(ClosingTurn { team, passes: 0 });
+    pub(crate) fn begin_end_turn_movement(&mut self, team: TeamId, timer_zero: bool) -> bool {
+        self.closing_turn = Some(ClosingTurn {
+            team,
+            passes: 0,
+            timer_zero,
+        });
 
         self.task_events_pending(team)
     }
@@ -2644,6 +2658,23 @@ impl GameState {
     /// The team whose turn is closing, if any.
     pub(crate) fn closing_turn_team(&self) -> Option<TeamId> {
         self.closing_turn.as_ref().map(|closing| closing.team)
+    }
+
+    /// `GameManager_TurnTimerValue == 0` for the turn that is closing
+    /// ([`ClosingTurn::timer_zero`]).
+    ///
+    /// `GroundPath::Execute` reads it at a blocked cell: with the turn clock still
+    /// running the unit asks for a new path and keeps walking
+    /// (`Paths_RequestPath` → `ORDER_STATE_NEW_ORDER`, `groundpath.cpp:419-423`);
+    /// with the clock at zero the order stops and the route is dropped
+    /// (`UnitInfo::BlockedOnPathRequest`, `:417-418`). The rule applies to the
+    /// whole simulation (every unit's order pass), exactly like the oracle's
+    /// global `GameManager_GameState`/`GameManager_TurnTimerValue` pair, hence a
+    /// state query rather than a parameter of the order pass.
+    pub(crate) fn turn_timer_zero(&self) -> bool {
+        self.closing_turn
+            .as_ref()
+            .is_some_and(|closing| closing.timer_zero)
     }
 
     /// Ends the closing state (the drain is over).

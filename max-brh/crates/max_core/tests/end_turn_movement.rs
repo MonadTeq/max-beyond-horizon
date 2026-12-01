@@ -665,3 +665,177 @@ fn a_pending_move_order_of_a_combined_turn_is_executed_at_the_turn_end() {
     assert_eq!(unit.speed, 3, "three movement points remain");
     assert_eq!(unit.orders, UnitOrder::Await);
 }
+
+// ---------------------------------------------------------------------------
+// The route must be walked, not dropped (regression after 32a233ce)
+// ---------------------------------------------------------------------------
+
+/// `GroundPath::Execute` blocked cell (`groundpath.cpp:398-427`):
+///
+/// ```c
+/// if (unit->GetOrder() == ORDER_BUILD ||
+///     UnitsManager_TeamInfo[unit->team].team_type == TEAM_TYPE_ELIMINATED ||
+///     (GameManager_GameState == GAME_STATE_9_END_TURN && GameManager_TurnTimerValue == 0)) {
+///     unit->BlockedOnPathRequest();            // route dropped
+/// } else if (... || Paths_RequestPath(unit, AccessModifier_SameClassBlocks)) {
+///     unit->SetOrderState(ORDER_STATE_NEW_ORDER);   // re-route, keep walking
+/// }
+/// ```
+///
+/// The turn clock conjunct was missing in the port, so **every** blocked route cell
+/// during the turn close dropped the route (`path = None`, order `AWAIT`) instead of
+/// asking for a new path — the manual regression "the plotted route is dropped at
+/// the end of the turn, the unit does not walk it". The turn clock is not zero while
+/// the player's own turn is closed by hand (`settings["timer"]` = 180 s by default),
+/// so the oracle re-routes; that is what this test pins.
+///
+/// Regression signature without the fix: the tank walks one cell, the friendly unit
+/// on the second route cell is treated as an impassable end of the turn, the rest of
+/// the route is dropped (`path = None`) with 3 movement points left, and the turn
+/// close ends after one cell.
+#[test]
+fn a_blocked_route_cell_at_the_turn_end_is_re_routed_not_dropped() {
+    let mut universe = support::game();
+    universe.begin_local_round();
+    support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(60, 60),
+    );
+
+    let id = support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::RED,
+        Point::new(10, 10),
+    );
+    // A friendly unit stands on the **second** route cell; the first one is free, so
+    // the blocked cell is reached inside the turn close.
+    support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::RED,
+        Point::new(12, 10),
+    );
+    // Four cells east with four movement points: the whole route fits one turn.
+    give_route(&mut universe, id, 4, 4);
+
+    let over = support::close_turn(&mut universe, TeamId::RED);
+    assert!(!over, "the match is not over");
+
+    let unit = universe.snapshot().unit(id).cloned().expect("unit");
+    assert_eq!(
+        unit.speed, 0,
+        "the remaining speed is spent on the detour: {:?}",
+        unit.grid
+    );
+    assert!(
+        i32::from(unit.grid.x) + i32::from(unit.grid.y) >= 22,
+        "the unit walks around the blocker instead of stopping before it: {:?}",
+        unit.grid
+    );
+    assert_eq!(
+        unit.path.as_ref().map(UnitPath::remaining_steps),
+        Some(1),
+        "the rest of the detour is kept, not dropped"
+    );
+    assert_eq!(
+        universe.snapshot().active_turn_team(),
+        TeamId::GREEN,
+        "the next team starts only after the re-routed walk"
+    );
+}
+
+/// The same blocked cell with `GameManager_TurnTimerValue == 0` (the turn limit is
+/// off, or the clock ran out): the oracle **does** stop the order and drop the route
+/// (`groundpath.cpp:417-418`), and so must the port — the re-route above is the
+/// timed case, not a blanket "never drop a route" rule.
+#[test]
+fn a_blocked_route_cell_of_a_timed_out_close_drops_the_route() {
+    let mut universe = support::game();
+    universe.begin_local_round();
+    support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(60, 60),
+    );
+
+    let id = support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::RED,
+        Point::new(10, 10),
+    );
+    support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::RED,
+        Point::new(12, 10),
+    );
+    give_route(&mut universe, id, 4, 4);
+
+    assert!(
+        !universe.end_local_turn_timed_out(TeamId::RED),
+        "the match is not over"
+    );
+    support::drain_turn_close(&mut universe);
+
+    let unit = universe.snapshot().unit(id).cloned().expect("unit");
+    assert_eq!(
+        unit.grid,
+        Point::new(11, 10),
+        "the unit stops on the cell before the blocked one"
+    );
+    assert_eq!(
+        unit.speed, 3,
+        "the clock is zero: the order stops instead of re-routing"
+    );
+    assert_eq!(unit.orders, UnitOrder::Await, "`BlockedOnPathRequest` order");
+    assert!(
+        unit.path.is_none(),
+        "`BlockedOnPathRequest` drops the route (`unitinfo.cpp:3628`)"
+    );
+}
+
+/// The turn close walks the queued route to the end of the movement points and
+/// **keeps the remainder** — the property the defect report is about ("the route is
+/// dropped instead of being walked"). A six-cell route with two points: two cells
+/// are entered, the other four steps stay in `GroundPath` for the next turn.
+#[test]
+fn the_turn_close_keeps_the_remainder_of_the_route() {
+    let mut universe = support::game();
+    universe.begin_local_round();
+    support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(60, 60),
+    );
+
+    let id = support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::RED,
+        Point::new(10, 10),
+    );
+    give_route(&mut universe, id, 6, 2);
+
+    support::close_turn(&mut universe, TeamId::RED);
+
+    let unit = universe.snapshot().unit(id).cloned().expect("unit");
+    assert_eq!(unit.grid, Point::new(12, 10), "two points — two cells");
+    assert_eq!(unit.speed, 0, "the movement points are spent");
+    assert_eq!(unit.orders, UnitOrder::Move, "the move order is kept");
+    assert_eq!(
+        unit.state,
+        UnitOrderState::ExecutingOrder,
+        "out of points: `GroundPath::Execute` stops the order state"
+    );
+    assert_eq!(
+        unit.path.as_ref().map(UnitPath::remaining_steps),
+        Some(4),
+        "the rest of the route is kept for the next turn"
+    );
+}

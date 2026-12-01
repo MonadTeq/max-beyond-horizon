@@ -5065,6 +5065,79 @@ where
         let targeting_mode = app.hud().targeting_mode;
         let enter_mode = app.hud().enter_mode;
 
+        // `targeting_mode` over an **own** unit — the oracle's attack command takes
+        // friendly units as targets:
+        //
+        // * `GameManager_GetWindowCursor` (`game_manager.cpp:4397-4410`) checks
+        //   `Access_IsValidAttackTarget(selected, team_unit, point)` for the unit under
+        //   the cursor **without any team test** and returns `CURSOR_ENEMY`;
+        // * the LMB of that cursor (`:6854-6862`) is
+        //   `GameManager_SetUnitOrder(ORDER_MOVE_TO_ATTACK, ORDER_STATE_EXECUTING_ORDER,
+        //   selected, x, y)`, and `GameManager_SetUnitOrder` (`:4156-4172`) takes the
+        //   `Access_GetAttackTarget` branch only for a **foreign** unit: for an own one
+        //   the target stays `None`, so the order becomes `ORDER_FIRE`/`INIT` at the
+        //   cell (`fire_on = (x, y)`);
+        // * the shot itself resolves the unit standing there —
+        //   `UnitInfo::Attack` (`unitinfo.cpp:2711-2743`) finds it with
+        //   `Access_GetTeamUnit(grid, unit->team, SELECTABLE)` and damages it when
+        //   `Access_IsValidAttackTarget` accepts the type.
+        //
+        // The port refused the click (`build_attack_order` rejects a same-team target,
+        // and the own-unit branch below only selected the unit), so a friendly target
+        // could not be attacked at all. The order is the same area shot the empty-cell
+        // targeting click issues ([`hud::build_ground_fire_order`], packet 08/P3
+        // `ORDER_FIRE`/`INIT`); the team check of the *unit* target is deliberately
+        // absent, exactly like the oracle's type-only
+        // `Access_IsValidAttackTarget` (`access.cpp:1968-1993`).
+        if targeting_mode {
+            if let Some(selected) = selected.filter(|selected| *selected != id) {
+                let cell = max_core::geo::Point::new(grid.0, grid.1);
+                let shots = app
+                    .state_ref()
+                    .unit(selected)
+                    .map(|unit| unit.shots)
+                    .unwrap_or(0);
+                let in_range = app.state_ref().unit(selected).is_some_and(|unit| {
+                    app.state_ref().is_within_attack_range(
+                        unit,
+                        cell,
+                        i32::from(
+                            unit.base_values
+                                .get_attribute(max_core::unit_values::ATTRIB_RANGE),
+                        ),
+                    )
+                });
+                let valid_target = match (app.state_ref().unit(selected), app.state_ref().unit(id)) {
+                    (Some(attacker), Some(target)) => {
+                        app.state_ref().is_valid_attack_target(attacker, target)
+                    }
+                    _ => false,
+                };
+
+                if shots > 0 && in_range && valid_target {
+                    match hud::build_ground_fire_order(app.state_ref(), selected, cell) {
+                        Some(command) => {
+                            app.hud_mut().pending.push(command);
+                            app.hud_mut().push_log(format!(
+                                "Attack (own unit): {label} ({}, {})",
+                                grid.0, grid.1
+                            ));
+                            apply_session_orders(app);
+                            return Transition::None;
+                        }
+                        None => {
+                            app.hud_mut().push_log("Attack: нет выстрелов");
+                            return Transition::None;
+                        }
+                    }
+                }
+
+                // Out of range, no ammo or a type the weapon cannot hit:
+                // `CURSOR_UNIT_NO_GO` (`game_manager.cpp:4390-4399`) — the click is not
+                // an order and falls through to the selection below.
+            }
+        }
+
         // `GameManager_GetWindowCursor`/`GetUnitActionCursor`/`GetAirUnitCursor`
         // (`game_manager.cpp:4436-4465/5937-5962`): with a mobile own unit
         // selected, an own unit standing on the clicked cell does **not** win
@@ -5895,6 +5968,91 @@ where
         apply_session_orders(app);
 
         return Transition::None;
+    }
+
+    // Shift+click on an accessible cell — `CURSOR_WAY`: the route is **plotted**,
+    // the unit stays where it is.
+    //
+    // Oracle: `GameManager_GetUnitActionCursor` (`game_manager.cpp:5989`) and the
+    // air branch of `GameManager_GetWindowCursor` (`:4459`) return `CURSOR_WAY` for
+    // an accessible cell while Shift is held, and the LMB of that cursor
+    // (`:6893-6898`) sends `ORDER_MOVE` in **`ORDER_STATE_MOVE_INIT`** — not
+    // `ORDER_STATE_INIT`. `UnitsManager_InitUnitPath` (`units_manager.cpp:4787-4801`)
+    // requests the path in that branch and `PathRequest::Finish`
+    // (`pathrequest.cpp:193-205`) answers with `RestoreOrders()`: the unit keeps the
+    // `path` and returns to its previous order, so no cell is entered. The plotted
+    // route is then drawn for the selected unit by
+    // `GameManager_RenderScanRangeIndicators` (`:936-946`): green markers for the
+    // cells the current movement points reach, blue for the following turns
+    // (`GroundPath::Draw`, `groundpath.cpp:436-556`). [`hud::build_route_plot_order`]
+    // builds the packet; `Done` starts the route (`UnitsManager_PerformAction`,
+    // `units_manager.cpp:779-796`).
+    //
+    // The oracle's cursor gives `CURSOR_FRIEND`/`CURSOR_UNIT_NO_GO` (not `CURSOR_WAY`)
+    // over an own unit and over a cell the unit cannot enter, so only an accessible,
+    // unoccupied cell plots a route — every other Shift+click keeps the normal
+    // branches below.
+    if app.hud().shift_pressed {
+        // The air branch of the oracle's cursor (`game_manager.cpp:4456-4464`) keeps
+        // `CURSOR_FRIEND` for an own unit standing on the cell — except a landing pad
+        // and ground cover (the aircraft hovers over them) — and only then falls to
+        // `CURSOR_WAY`. For ground/sea units the accessibility check already refuses
+        // the cell of an own unit (`AccessModifier_SameClassBlocks`), so the extra
+        // test is the air-only rule.
+        let own_unit_blocks = app
+            .state_ref()
+            .units_at(destination)
+            .iter()
+            .any(|id| {
+                app.state_ref().unit(*id).is_some_and(|unit| {
+                    unit.team == team
+                        && unit.unit_type != max_core::enums::UnitType::LandingPad
+                        && unit.flags & max_core::enums::unit_flags::GROUND_COVER == 0
+                })
+            });
+
+        let plot = app.state_ref().unit(selected).is_some_and(|unit| {
+            unit.hits > 0
+                && unit.grid != destination
+                && (hud::unit_can_move(unit) || unit.is_air())
+                && (!unit.is_air() || !own_unit_blocks)
+                && app.state_ref().is_accessible(
+                    unit.unit_type,
+                    team,
+                    destination,
+                    max_core::access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS,
+                ) > 0
+        });
+
+        if plot {
+            match hud::build_route_plot_order(app.state_ref(), selected, destination) {
+                Some(command) => {
+                    app.hud_mut().preview = None;
+                    app.hud_mut().pending.push(command);
+                    app.hud_mut().push_log(format!(
+                        "Route plotted: ({}, {})",
+                        destination.x, destination.y
+                    ));
+
+                    if debug {
+                        eprintln!(
+                            "[order] result=route-plot selected={} to=({},{})",
+                            selected.0, destination.x, destination.y
+                        );
+                    }
+
+                    apply_session_orders(app);
+                }
+                None => {
+                    app.hud_mut().push_log(format!(
+                        "Route: no plot to ({}, {})",
+                        destination.x, destination.y
+                    ));
+                }
+            }
+
+            return Transition::None;
+        }
     }
 
     // A unit inside a container (`ORDER_IDLE` with a parent — a factory's ready
