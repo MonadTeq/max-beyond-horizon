@@ -56,7 +56,7 @@ fn duel() -> GameUniverse {
 /// the machine resets `finished_turn`, runs the economy and sets the active team.
 fn start_team_turn(state: &mut GameUniverse) -> TeamId {
     match state.next_team() {
-        TurnEvent::Human(team) | TurnEvent::Computer(team) => {
+        TurnEvent::Human(team) | TurnEvent::Computer(team) | TurnEvent::Driver(team) => {
             assert_eq!(
                 state.snapshot().active_turn_team(),
                 team,
@@ -116,7 +116,7 @@ fn play_round(state: &mut GameUniverse, ticks_per_team: usize) -> bool {
 
     loop {
         match state.next_team() {
-            TurnEvent::Human(team) | TurnEvent::Computer(team) => {
+            TurnEvent::Human(team) | TurnEvent::Computer(team) | TurnEvent::Driver(team) => {
                 for _ in 0..ticks_per_team {
                     state.tick();
                 }

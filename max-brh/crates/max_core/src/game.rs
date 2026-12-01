@@ -480,6 +480,10 @@ pub enum TurnEvent {
     Human(TeamId),
     /// A computer team's turn started (`Ai_BeginTurn`).
     Computer(TeamId),
+    /// A computer team's turn started **without** `Ai_BeginTurn`: the slot is led by
+    /// an external order source (`SlotDriver::External`), which produces the commands
+    /// and closes the turn (`ai-plugin-design.md` §3.3).
+    Driver(TeamId),
     /// The round is closed (`GameManager_TeamTurnFinish`); [`GameState::end_round`]
     /// has already entered the next round, so the caller asks [`GameState::next_team`]
     /// again for its first team.
@@ -487,6 +491,25 @@ pub enum TurnEvent {
     /// The match is over: `menu_check_end_game_conditions` returned `true`, the
     /// turn counter was **not** advanced (as in C++).
     GameOver,
+}
+
+/// Who leads a team slot — the engine seam of `ai-plugin-design.md` §3.3.
+///
+/// The engine itself knows nothing about drivers: it only distinguishes "the port's
+/// own AI runs this slot" from "the slot is led from outside through the command
+/// channel", exactly as it already does for a `TeamKind::Remote` slot in a network
+/// match. The runtime map lives in [`GameState::slot_drivers`].
+///
+/// Default for every slot is [`SlotDriver::Builtin`], so a match that never touches
+/// the map is byte-for-byte the match of the previous port (gate G1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SlotDriver {
+    /// The port's own AI: `Ai_BeginTurn(team)` + [`TurnEvent::Computer`].
+    #[default]
+    Builtin,
+    /// An external order source: no `Ai_BeginTurn`, no `Ai_CheckEndTurn`; the slot
+    /// reports [`TurnEvent::Driver`] and its orders arrive as `Command`s.
+    External,
 }
 
 /// How the team-turn machine enters the team it starts
@@ -719,6 +742,25 @@ pub(crate) struct GameState {
     pub(crate) enemy_halt: bool,
     /// Input command queue (DESIGN §5.1 step 1).
     pub(crate) commands: CommandQueue,
+    /// Who leads each slot (`ai-plugin-design.md` §3.3, `SlotDriver`) — the only
+    /// engine seam of the modular-AI architecture.
+    ///
+    /// **Not part of the snapshot/CRC**, like [`Self::commands`]: it is the entry
+    /// configuration of the match, not simulation state. Every slot defaults to
+    /// [`SlotDriver::Builtin`], so a match that never sets a driver is the match of
+    /// the previous port bit for bit; a match that does set one is reproducible
+    /// because the assignment is part of the session configuration (the replay
+    /// header), exactly as the seed is.
+    pub(crate) slot_drivers: [SlotDriver; TEAM_SLOTS],
+    /// Slots whose **current turn** was handed to the built-in AI by the driver
+    /// fallback ladder (`BuiltinForTurn`, `ai-plugin-design.md` §4.5).
+    ///
+    /// The port's own AI then runs for the rest of that turn and must be allowed to
+    /// close it (`Ai_CheckEndTurn`) even though the slot is `SlotDriver::External`.
+    /// Reset at every turn start, so the next turn belongs to the driver again.
+    /// **Not part of the snapshot/CRC** (like [`Self::slot_drivers`]).
+    pub(crate) builtin_fallback: [bool; TEAM_SLOTS],
+
     /// AI state: players, task manager, heat maps (P6, `ai.cpp`).
     pub(crate) ai: crate::ai::AiState,
     /// V70 data needed only for save writing (P3): game settings,
@@ -838,6 +880,8 @@ impl GameState {
             real_time: false,
             enemy_halt: false,
             commands: CommandQueue::new(),
+            slot_drivers: [SlotDriver::Builtin; TEAM_SLOTS],
+            builtin_fallback: [false; TEAM_SLOTS],
             ai: crate::ai::AiState::new(),
             save_meta: crate::save_write::SaveMeta::default(),
             // `settings.cpp` defaults: generic custom game, duration, limit 50.
@@ -3452,6 +3496,12 @@ impl GameState {
         // the loaded `SaveLoadMenu_GameState` on a resume (`:2417`); the port has no
         // 8/11 split (`InGame` is its active phase), so the loaded value is kept.
         self.active_turn_team = team;
+        // A new turn belongs to the slot's configured leader again: the
+        // `BuiltinForTurn` fallback of the previous turn does not outlive it
+        // (`ai-plugin-design.md` §4.5).
+        if let Some(fallback) = self.builtin_fallback.get_mut(slot) {
+            *fallback = false;
+        }
         if entry == TeamTurnEntry::RoundStart {
             self.game_state = GameStateType::InGame;
         }
@@ -3464,6 +3514,14 @@ impl GameState {
                 // `TEAM_TYPE_PLAYER`: the local player owns the turn.
                 self.player_team = team;
                 TurnEvent::Human(team)
+            }
+            // Engine seam (`ai-plugin-design.md` §3.3): a slot led by an external
+            // order source starts **without** `Ai_BeginTurn` and reports
+            // `TurnEvent::Driver`; everything else about the turn start (economy,
+            // phase, round cursor) is the same. The default map is all-`Builtin`,
+            // so this arm never runs in a match that did not ask for a driver.
+            TeamKind::Computer if self.slot_driver(team) == SlotDriver::External => {
+                TurnEvent::Driver(team)
             }
             _ => {
                 // `TEAM_TYPE_COMPUTER`: `Ai_BeginTurn(team)`. A local match
@@ -3639,6 +3697,68 @@ impl GameState {
             || self.play_mode == PlayMode::SimultaneousMoves
             || self.play_mode == PlayMode::Unknown
             || self.teams[team.0 as usize].team_type == TeamKind::Remote
+    }
+
+    /// Who leads `team`'s slot ([`SlotDriver`]) — `Builtin` for an out-of-range slot.
+    ///
+    /// The map is the engine seam of `ai-plugin-design.md` §3.3; it is read only by
+    /// [`Self::start_team`] and by `Ai_CheckEndTurn`, so the engine never learns what
+    /// a driver *is* (N3, N9).
+    #[inline]
+    pub fn slot_driver(&self, team: TeamId) -> SlotDriver {
+        self.slot_drivers
+            .get(usize::from(team.0))
+            .copied()
+            .unwrap_or(SlotDriver::Builtin)
+    }
+
+    /// Assigns the slot leader ([`SlotDriver`]).
+    ///
+    /// Install/config call, not a command: the assignment belongs to the match setup
+    /// (`LocalSetup::team_drivers` locally, the lobby/server configuration remotely)
+    /// and is deliberately **not** part of the snapshot/CRC — the simulation state
+    /// does not depend on it, only which events the turn machine reports.
+    pub fn set_slot_driver(&mut self, team: TeamId, driver: SlotDriver) {
+        if let Some(slot) = self.slot_drivers.get_mut(usize::from(team.0)) {
+            *slot = driver;
+        }
+    }
+
+    /// Whether the port's own AI runs `team`'s current turn — the built-in slot, or an
+    /// external slot whose turn the fallback ladder handed over
+    /// ([`Self::begin_builtin_fallback`]).
+    #[inline]
+    pub fn builtin_drives_turn(&self, team: TeamId) -> bool {
+        self.slot_driver(team) == SlotDriver::Builtin
+            || self
+                .builtin_fallback
+                .get(usize::from(team.0))
+                .copied()
+                .unwrap_or(false)
+    }
+
+    /// Hands `team`'s **current** turn to the port's own AI — the `BuiltinForTurn`
+    /// fallback of `ai-plugin-design.md` §4.5.
+    ///
+    /// The slot stays `SlotDriver::External` (the driver keeps it for the following
+    /// turns), but `Ai_BeginTurn` runs now and `Ai_CheckEndTurn` is allowed to close
+    /// this turn (the flag is reset by the next [`Self::start_team`]). The flag is
+    /// match runtime state and **not** part of the snapshot/CRC.
+    ///
+    /// Returns `false` when the slot is not `External` (nothing to hand over).
+    pub fn begin_builtin_fallback(&mut self, team: TeamId) -> bool {
+        if self.slot_driver(team) != SlotDriver::External {
+            return false;
+        }
+
+        let Some(slot) = self.builtin_fallback.get_mut(usize::from(team.0)) else {
+            return false;
+        };
+        *slot = true;
+
+        self.ai_begin_turn(team);
+
+        true
     }
 
     /// `GameManager_TeamTurnFinish` (`game_manager.cpp:583`) — closing the turn:

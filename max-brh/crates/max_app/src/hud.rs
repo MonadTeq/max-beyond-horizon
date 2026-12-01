@@ -37,13 +37,11 @@
 //!   first the local application (as in C++ before multicast), then
 //!   `Packet::Command` into the session — the `max_net::wire::command` encoders.
 
-use max_core::access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS;
 use max_core::classification::Environment;
 use max_core::enums::{unit_flags, Surface, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::{PathStep, Point, MAP_HEIGHT, MAP_WIDTH};
 use max_core::input::{
-    Command, MovePathData, OrderPayload, Packet08Order, Packet38Move, PayloadP1, PayloadP2,
-    PayloadP3,
+    Command, MovePathData, OrderPayload, Packet08Order, PayloadP1, PayloadP2, PayloadP3,
 };
 use max_core::team::TeamId;
 use max_core::unit::{UnitId, UnitInfo};
@@ -78,8 +76,9 @@ pub const HUD_BUTTON_GAP: i32 = 4;
 /// Path step limit in packet 38 (`REMOTE_MAX_VECTOR_LENGTH` in `max_net`).
 ///
 /// Longer — `WireError::VectorTooLong` when encoding, so the order
-/// is rejected already in the HUD.
-pub const MAX_PATH_STEPS: usize = 1024;
+/// is rejected already in the HUD. The value is owned by the shared constructor
+/// ([`max_core::order_build::MAX_PATH_STEPS`]) so the UI and the drivers cannot drift.
+pub use max_core::order_build::MAX_PATH_STEPS;
 
 /// Team colors (original order: `RED, GREEN, BLUE, GRAY, ALIEN`).
 pub const TEAM_COLORS: [Rgba; 5] = [
@@ -892,37 +891,24 @@ pub struct MoveOrder {
 ///
 /// `None` — no unit, it is destroyed, already in the target cell, the path is not
 /// found or is longer than [`MAX_PATH_STEPS`].
+///
+/// The `Command` itself is built by the shared constructor
+/// [`max_core::order_build::move_order`] — the same one the external drivers of
+/// `max_drivers` use (`ai-plugin-design.md` §5.2, hybrid light): this function only
+/// adds the HUD route preview.
 pub fn build_move_order(state: StateRef<'_>, id: UnitId, destination: Point) -> Option<MoveOrder> {
     let unit = state.unit(id)?;
+    let grid = unit.grid;
+    let command = max_core::order_build::move_order(state, id, destination)?;
 
-    if unit.hits == 0 || unit.grid == destination {
+    let Command::Move(packet) = &command else {
         return None;
-    }
-
-    if destination.x < 0
-        || destination.y < 0
-        || destination.x >= MAP_WIDTH
-        || destination.y >= MAP_HEIGHT
-    {
+    };
+    let Some(MovePathData::Ground(steps)) = &packet.path else {
         return None;
-    }
+    };
 
-    let path = state.find_ground_path(unit, destination, ACCESS_MODIFIER_SAME_CLASS_BLOCKS, 0)?;
-
-    if path.steps.is_empty() || path.steps.len() > MAX_PATH_STEPS {
-        return None;
-    }
-
-    let command = Command::Move(Packet38Move {
-        unit: id,
-        order: UnitOrder::Move,
-        state: UnitOrderState::InProgress,
-        grid: unit.grid,
-        move_to: destination,
-        group_speed: unit.group_speed,
-        path: Some(MovePathData::Ground(path.steps.clone())),
-    });
-    let preview = PathPreview::new(id, unit.grid, destination, path.steps);
+    let preview = PathPreview::new(id, grid, destination, steps.clone());
 
     Some(MoveOrder { command, preview })
 }

@@ -146,6 +146,18 @@ pub struct LocalSetup {
     pub victory_limit: i32,
     /// Who controls whom: 4 slots (`menu_team_player_setting`).
     pub team_types: [TeamKind; LOCAL_TEAM_COUNT],
+    /// M-AI (Ф1): which **driver** leads a `Computer` slot
+    /// (`max-brh-docs/architecture/ai-plugin-design.md` §6.3).
+    ///
+    /// `None` (the default) — the port's own AI, exactly as before the modular-AI
+    /// layer existed (gate G1). `Some(id)` — an external order source from
+    /// `max_drivers` (Ф1 ships the deterministic `plugin.scripted-demo`); the engine
+    /// then reports `TurnEvent::Driver` for the slot and runs no `Ai_BeginTurn`.
+    ///
+    /// Not part of the V70 save and not part of the `MXLS` container: the assignment
+    /// is match configuration (like the seed), and a loaded local match starts with
+    /// the built-in AI for every computer slot (documented in the design doc).
+    pub team_drivers: [Option<max_drivers::DriverId>; LOCAL_TEAM_COUNT],
     /// Clan of each team (`menu_team_clan_setting`); `Random` — 0.
     pub team_clans: [max_core::enums::TeamClan; LOCAL_TEAM_COUNT],
     /// M-HS: **hot-seat** match (`MISSION_CATEGORY_HOT_SEAT`).
@@ -202,6 +214,7 @@ impl Default for LocalSetup {
                 TeamKind::None,
                 TeamKind::None,
             ],
+            team_drivers: std::array::from_fn(|_| None),
             team_clans: [max_core::enums::TeamClan::Random; LOCAL_TEAM_COUNT],
             hot_seat: false,
             seed: 0,
@@ -298,6 +311,33 @@ impl LocalSetup {
             .collect()
     }
 
+    /// The driver configured for `team`, if any (`ai-plugin-design.md` §6.3).
+    pub fn driver_for(&self, team: TeamId) -> Option<&max_drivers::DriverId> {
+        self.team_drivers
+            .get(usize::from(team.0))
+            .and_then(|driver| driver.as_ref())
+    }
+
+    /// Drivers of all slots in slot order (empty slots are skipped).
+    pub fn drivers(&self) -> Vec<(TeamId, max_drivers::DriverId)> {
+        self.team_drivers
+            .iter()
+            .enumerate()
+            .filter_map(|(index, driver)| {
+                driver
+                    .clone()
+                    .map(|driver| (TeamId(index as u8), driver))
+            })
+            .collect()
+    }
+
+    /// Assigns (or clears) the driver of `team`.
+    pub fn set_team_driver(&mut self, team: TeamId, driver: Option<max_drivers::DriverId>) {
+        if let Some(slot) = self.team_drivers.get_mut(usize::from(team.0)) {
+            *slot = driver;
+        }
+    }
+
     /// Setup validation by `ChoosePlayerMenu::EventDone` (`chooseplayermenu.cpp:212`).
     ///
     /// Single game (`is_single_player = true`): at least two participants
@@ -311,6 +351,26 @@ impl LocalSetup {
     pub fn validate(&self) -> Result<(), String> {
         let humans = self.human_count();
         let playing = self.playing_teams().len();
+
+        // M-AI (Ф1): a driver leads a computer slot only — a human or an empty slot
+        // has no order source to drive (`ai-plugin-design.md` §6.3).
+        for (team, driver) in self.drivers() {
+            let kind = self
+                .team_types
+                .get(usize::from(team.0))
+                .copied()
+                .unwrap_or(TeamKind::None);
+
+            if kind != TeamKind::Computer {
+                return Err(format!(
+                    "driver {driver:?} needs a computer slot ({team:?} is {kind:?})"
+                ));
+            }
+
+            if crate::drivers::driver_by_id(&driver).is_none() {
+                return Err(format!("unknown driver {driver:?}"));
+            }
+        }
 
         if playing < 2 {
             return Err(crate::hotseat::MSG_TWO_PLAYERS.to_string());
@@ -908,6 +968,23 @@ impl App {
         universe.ai_mut().settings.opponent = setup.opponent;
         universe.ai_mut().all_visible = false;
 
+        // M-AI (Ф1): install the slot drivers before the first turn starts. A slot
+        // without a driver (or with a refused one) keeps `SlotDriver::Builtin`, so a
+        // default match is the previous port bit for bit (gate G1).
+        self.driver_host.shutdown_all();
+        let installations =
+            crate::drivers::install_local_drivers(universe, &mut self.driver_host, setup);
+        let mut refused: Vec<(TeamId, max_drivers::DriverId, max_drivers::DriverError)> =
+            Vec::new();
+        for (team, outcome) in installations {
+            if let Err(error) = outcome {
+                if let Some(driver) = setup.driver_for(team) {
+                    refused.push((team, driver.clone(), error));
+                }
+            }
+        }
+        let installed_log = crate::drivers::installation_log_line(setup);
+
         // `Ai_Init` + `Ai_SetupStrategy` for computer teams
         // (`GameManager_InitGame`).
         universe.ai_init();
@@ -951,6 +1028,15 @@ impl App {
                 setup.ai_teams().len()
             ));
         }
+        // M-AI (Ф1): the driver report of the match start (§4.5: a refused/fallen-back
+        // driver is a visible event, not a silent substitution).
+        if let Some(line) = installed_log {
+            self.hud.push_log(line);
+        }
+        for (team, driver, error) in refused {
+            self.hud
+                .push_log(crate::drivers::refusal_log_line(team, &driver, &error));
+        }
         self.local_begin_round();
 
         Ok(())
@@ -971,6 +1057,9 @@ impl App {
     pub fn leave_local_game(&mut self) {
         self.advance_campaign_after_victory();
         self.local = None;
+        // M-AI (Ф1): release the drivers of the finished match (an adapter may hold
+        // threads/connections — `PlayerDriver::shutdown`, `ai-plugin-design.md` §4.1).
+        self.driver_host.shutdown_all();
         self.close_build_menu();
         self.close_build_site();
         self.close_research_menu();
@@ -1070,6 +1159,10 @@ impl App {
                 }
                 TurnEvent::Computer(team) => {
                     self.local_start_ai_turn(team);
+                    return;
+                }
+                TurnEvent::Driver(team) => {
+                    self.local_start_driver_turn(team);
                     return;
                 }
                 TurnEvent::RoundClosed => self.local_finish_round(),
@@ -1398,6 +1491,93 @@ impl App {
         self.report_turn_start_events(team, true);
     }
 
+    /// Driver team turn start (`TurnEvent::Driver`, `ai-plugin-design.md` §4.3).
+    ///
+    /// The slot is a computer slot led from outside: the phase, the timer window and
+    /// the production reports are exactly the computer turn's, and the driver is told
+    /// that its turn started ([`crate::drivers::begin_driver_turn`] →
+    /// `DriverPhase::TurnStart`) — the one point where a turn-based driver begins to
+    /// think.
+    fn local_start_driver_turn(&mut self, team: TeamId) {
+        self.local_start_ai_turn(team);
+        crate::drivers::begin_driver_turn(self, team);
+
+        let name = self
+            .local
+            .as_ref()
+            .map(|local| local.display_name(team))
+            .unwrap_or_else(|| team_name(team).to_string());
+        self.hud
+            .push_log(crate::drivers::turn_log_line(&self.driver_host, team, &name));
+    }
+
+    /// One frame of a driver-led turn (`ai-plugin-design.md` §4.1–4.5).
+    ///
+    /// The order of the steps is the human turn's: orders first (the driver's batch
+    /// enters the same `hud.pending` queue a click fills, then `flush_orders`), then
+    /// the simulation step, then the turn close through the ordinary local machine
+    /// (`local_close_turn` → packet 06 + the team-turn machine).
+    fn local_driver_clock(&mut self, team: TeamId, dt: f32) -> LocalUpdate {
+        let mut update = LocalUpdate::default();
+
+        let step = crate::drivers::poll_driver_turn(self, team);
+        let _ = self.flush_orders();
+
+        if step.builtin_for_turn || step.builtin_for_match {
+            // The fallback ladder (§4.5): the port's own AI plays this turn.
+            if step.builtin_for_match {
+                self.universe
+                    .set_slot_driver(team, max_core::game::SlotDriver::Builtin);
+                self.driver_host.retire(team);
+                self.hud.push_log(format!(
+                    "{}: driver failed — built-in AI plays the rest of the match",
+                    team_name(team)
+                ));
+                // The slot is the port's own AI from now on: an ordinary computer turn.
+                self.universe.ai_begin_turn(team);
+            } else {
+                self.hud.push_log(format!(
+                    "{}: driver failed — built-in AI plays this turn",
+                    team_name(team)
+                ));
+                // `BuiltinForTurn`: `Ai_BeginTurn` for this turn **and** the permission
+                // for `Ai_CheckEndTurn` to close it; the next turn is the driver's
+                // again (`GameState::begin_builtin_fallback`, §4.5 item 2).
+                self.universe.begin_builtin_fallback(team);
+            }
+        }
+
+        let _report = self.tick();
+        self.follow_selected_unit();
+        self.update_visual_units(dt);
+        update.ticked = true;
+
+        if let Some(local) = self.local.as_mut() {
+            local.ai_ticks += 1;
+        }
+
+        if step.close_turn {
+            update.turn_closed = true;
+            crate::drivers::end_driver_turn(self, team);
+
+            if let Some(local) = self.local.as_mut() {
+                local.phase = LocalPhase::Advancing;
+            }
+
+            // `GameManager_RefreshOrders` for the driver's turn: `06` immediately, then
+            // the team-turn machine — the same facade entry the human's End Turn and
+            // the AI turn close use.
+            self.local_close_turn(team);
+
+            update.ai_started = matches!(
+                self.local.as_ref().map(|local| local.phase),
+                Some(LocalPhase::AiTurn(_))
+            );
+        }
+
+        update
+    }
+
     /// `GameManager_TeamTurnFinish`, non-final branch: the production/research
     /// reports of the closed round, the next round entry, the autosave.
     ///
@@ -1630,6 +1810,12 @@ impl App {
                 }
             }
             LocalPhase::AiTurn(team) => {
+                // M-AI (Ф1): a slot led by an external driver has its own frame —
+                // orders from the driver, then the same tick and turn close.
+                if self.driver_host.has_driver(team) {
+                    return self.local_driver_clock(team, dt);
+                }
+
                 // The same `App::tick` clock as the human turn (B3).
                 let _report = self.tick();
                 self.follow_selected_unit();
@@ -2029,6 +2215,10 @@ impl LocalSave {
                 victory_limit,
                 team_types,
                 team_clans,
+                // M-AI (Ф1): the `MXLS` container predates the driver assignment and
+                // is not changed by it — a loaded local match starts with the
+                // built-in AI for every computer slot (`ai-plugin-design.md` §6.3).
+                team_drivers: std::array::from_fn(|_| None),
                 hot_seat,
                 seed,
                 start_positions: [None; LOCAL_TEAM_COUNT],

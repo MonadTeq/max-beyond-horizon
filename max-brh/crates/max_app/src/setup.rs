@@ -25,7 +25,7 @@
 use std::path::{Path, PathBuf};
 
 use max_core::enums::{PlayMode, VictoryType};
-use max_core::team::TeamKind;
+use max_core::team::{TeamId, TeamKind};
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
 use max_render::text::{draw_text_gnw, draw_text_gnw_centered, draw_text_gnw_shadowed, GnwFontId};
 
@@ -740,7 +740,11 @@ impl GameSetupForm {
     ) -> SetupTransition {
         match event {
             crate::ui::InputEvent::MouseMove(..) => SetupTransition::None,
-            crate::ui::InputEvent::RightClick(..) => SetupTransition::None,
+            // The original has no right-click action on the setup screens; the port
+            // uses it for the **driver** of a computer slot (a port-only feature,
+            // `ai-plugin-design.md` §6.3), so the 1:1 left-click behaviour and the
+            // `CHOSPLYR` art stay exactly as they were.
+            crate::ui::InputEvent::RightClick(x, y) => self.right_click(x, y),
             // GNW: the press only arms the picture; the action runs on the release
             // over the pressed button (`button.c:670-760`). Direct callers without a
             // tracked press keep the complete-click behavior.
@@ -763,8 +767,31 @@ impl GameSetupForm {
         }
     }
 
-    fn key(&mut self, key: crate::ui::Key) -> SetupTransition {
-        use crate::ui::Key;
+    /// Right click on the `Players` screen: cycle the **driver** of the `Computer`
+    /// slot whose type button sits under the cursor (`ai-plugin-design.md` §6.3).
+    ///
+    /// The original has no plugin AI, so a right click on these screens was a no-op.
+    /// The port keeps the three original type buttons (and the `CHOSPLYR` art) for the
+    /// left click; the driver is an extra role on top of "Computer", chosen with the
+    /// right button and reported in the chrome status line and in the match log.
+    fn right_click(&mut self, x: i32, y: i32) -> SetupTransition {
+        if self.screen != SetupScreen::Players {
+            return SetupTransition::None;
+        }
+
+        for row in 0..LOCAL_TEAM_COUNT {
+            if !Self::inside(player_type_button_rect(row, 1), x, y) {
+                continue;
+            }
+
+            self.cycle_team_driver(row);
+            return SetupTransition::None;
+        }
+
+        SetupTransition::None
+    }
+
+    fn key(&mut self, key: crate::ui::Key) -> SetupTransition {        use crate::ui::Key;
 
         if self.screen == SetupScreen::Clan {
             return self.key_clan(key);
@@ -1204,8 +1231,74 @@ impl GameSetupForm {
             }
         }
 
+        // A slot that is no longer a computer slot has no driver: the choice belongs
+        // to the computer role (`LocalSetup::validate` refuses anything else).
+        if kind != TeamKind::Computer {
+            self.setup
+                .set_team_driver(TeamId(row as u8), None);
+        }
+
         self.setup.team_types[row] = kind;
         self.status.clear();
+    }
+
+    /// Cycles the driver of a `Computer` slot: the port's own AI ⇄ the scripted demo
+    /// (`ai-plugin-design.md` §6.3, phase Ф1).
+    ///
+    /// The setup screen keeps the original three buttons; the driver is a port-side
+    /// option on top of the "Computer" role (the original has no plugin AI at all),
+    /// and it is surfaced in the chrome status line instead of new art.
+    pub fn cycle_team_driver(&mut self, row: usize) {
+        if self.setup.team_types.get(row) != Some(&TeamKind::Computer) {
+            return;
+        }
+
+        let next = if self
+            .setup
+            .team_drivers
+            .get(row)
+            .and_then(|driver| driver.clone())
+            .is_some()
+        {
+            None
+        } else {
+            Some(max_drivers::DriverId::new(max_drivers::SCRIPTED_DRIVER_ID))
+        };
+
+        let label = match &next {
+            Some(_) => "plugin (scripted demo)",
+            None => "builtin",
+        };
+
+        self.setup.set_team_driver(TeamId(row as u8), next);
+        self.status = format!("{}: driver {label}", crate::hotseat::team_display_name(TeamId(row as u8)));
+    }
+
+    /// Status line of the `Players` screen: the driver of every slot that has one.
+    ///
+    /// Drawn through [`draw_status`], i.e. only with `--debug-text`/`MAXBRH_DEBUG_TEXT`
+    /// — the original screen has no such line and the golden frames must not change.
+    pub fn driver_status_line(&self) -> String {
+        let mut parts = Vec::new();
+
+        for row in 0..LOCAL_TEAM_COUNT {
+            let Some(driver) = self.setup.team_drivers.get(row).and_then(|driver| driver.as_ref())
+            else {
+                continue;
+            };
+
+            parts.push(format!(
+                "{}={}",
+                crate::hotseat::team_display_name(TeamId(row as u8)),
+                crate::drivers::driver_label(driver)
+            ));
+        }
+
+        if parts.is_empty() {
+            String::new()
+        } else {
+            format!("Drivers: {}", parts.join(", "))
+        }
     }
 }
 
@@ -1783,7 +1876,18 @@ fn draw_players(
         );
     }
 
-    draw_status(frame, palette, status, PixelRect::new(16, 424, 330, 12));
+    // M-AI (Ф1): the driver choice of the computer slots is surfaced here. The line
+    // goes through `draw_status`, i.e. it is chrome that appears only with
+    // `--debug-text`/`MAXBRH_DEBUG_TEXT`; the `CHOSPLYR` screen itself keeps its three
+    // original buttons and its golden frame is unchanged (`ai-plugin-design.md` §6.3).
+    let driver_line = form.driver_status_line();
+    let status = match (status.is_empty(), driver_line.is_empty()) {
+        (_, true) => status.to_string(),
+        (true, false) => driver_line,
+        (false, false) => format!("{status} | {driver_line}"),
+    };
+
+    draw_status(frame, palette, &status, PixelRect::new(16, 424, 330, 12));
     painted
 }
 
@@ -1927,9 +2031,7 @@ fn draw_clan(
 
     draw_status(frame, palette, status, PixelRect::new(16, 424, 560, 12));
     painted
-}
-
-/// Status line in green with a shadow (`Text_TextLine`, `Fonts_BrightSilverColor` style).
+}/// Status line in green with a shadow (`Text_TextLine`, `Fonts_BrightSilverColor` style).
 ///
 /// The row is Rust-client chrome (the original `OptionsMenu`/`ChoosePlayerMenu`
 /// has no status line), so it is drawn only with the explicit `--debug-text`

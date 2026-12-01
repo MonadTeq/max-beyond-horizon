@@ -28,6 +28,13 @@ tracy-client = { version = "0.19", optional = true, default-features = false, fe
 # profile-tracy` + `--tracy`. Without the feature the instrumentation is a
 # compile-time no-op (asserted by `max_core/tests/profile_tracy.rs`).
 profile-tracy = ["dep:tracy-client"]
+# Dev-only observation mode of the modular AI (`ai-plugin-design.md` §4.2, owner
+# decision 2026-12-01): `max_core::observer::Visibility::Full` — the unfair "the AI
+# sees the whole map" projection. ABSENT from a release build: without this feature
+# `PlayerView::observe(.., Visibility::Full)` returns
+# `ObserveError::UnfairModeUnavailable` (gate G5). Never enable it in a build that
+# is shipped to players.
+dev-unfair-observer = []
 
 [dev-dependencies]
 # Wire round-trip of the client order DSL (`order.rs` unit tests).

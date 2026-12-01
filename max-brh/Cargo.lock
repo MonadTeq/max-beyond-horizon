@@ -788,6 +788,7 @@ dependencies = [
  "anyhow",
  "max_assets",
  "max_core",
+ "max_drivers",
  "max_net",
  "max_render",
  "rodio",
@@ -824,6 +825,15 @@ dependencies = [
  "serde",
  "serde_json",
  "tracy-client",
+]
+
+[[package]]
+name = "max_drivers"
+version = "0.1.28-alpha"
+dependencies = [
+ "max_core",
+ "max_types",
+ "serde_json",
 ]
 
 [[package]]

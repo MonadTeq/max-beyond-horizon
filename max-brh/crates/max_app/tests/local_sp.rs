@@ -124,6 +124,7 @@ fn setup_vs_one_ai() -> LocalSetup {
             TeamKind::None,
             TeamKind::None,
         ],
+        team_drivers: std::array::from_fn(|_| None),
         team_clans: [max_core::enums::TeamClan::Random; 4],
         hot_seat: false,
         seed: 7,

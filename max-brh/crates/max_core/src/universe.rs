@@ -711,6 +711,24 @@ impl<'a> StateRef<'a> {
         self.state.network_game
     }
 
+    // — engine seam: slot leaders (`ai-plugin-design.md` §3.3) —
+
+    /// Who leads `team`'s slot — see [`crate::game::SlotDriver`].
+    ///
+    /// Install/config read: the assignment is match configuration, not simulation
+    /// state (it is not part of the snapshot/CRC), so it stays outside the
+    /// command channel.
+    pub fn slot_driver(&self, team: TeamId) -> crate::game::SlotDriver {
+        self.state.slot_driver(team)
+    }
+
+    /// Whether the port's own AI runs `team`'s current turn — the built-in slot, or an
+    /// external slot whose turn the fallback ladder handed over
+    /// ([`GameState::begin_builtin_fallback`], `ai-plugin-design.md` §4.5).
+    pub fn builtin_drives_turn(&self, team: TeamId) -> bool {
+        self.state.builtin_drives_turn(team)
+    }
+
     /// The `enemy_halt` setting (`game.rs:373`).
     pub fn enemy_halt(&self) -> bool {
         self.state.enemy_halt
@@ -1264,6 +1282,40 @@ impl<D: Dispatcher> GameUniverse<D> {
     pub fn dispatcher_mut(&mut self) -> &mut D {
         &mut self.dispatcher
     }
+
+    // — engine seam: slot leaders (`ai-plugin-design.md` §3.3) —
+
+    /// Who leads `team`'s slot — see [`crate::game::SlotDriver`].
+    ///
+    /// Install/config read: the assignment is match configuration, not simulation
+    /// state (it is not part of the snapshot/CRC), so it stays outside the command
+    /// channel.
+    pub fn slot_driver(&self, team: TeamId) -> crate::game::SlotDriver {
+        self.state.slot_driver(team)
+    }
+
+    /// Assigns `team`'s slot leader — the **install channel** (`App::start_local_game`
+    /// from `LocalSetup::team_drivers`; the server from its session configuration).
+    ///
+    /// Must be called **before** the slot's turn starts: the decision is taken by the
+    /// turn machine in [`crate::game::GameState::start_team`], which reports
+    /// [`crate::game::TurnEvent::Driver`] instead of
+    /// [`crate::game::TurnEvent::Computer`] and skips `Ai_BeginTurn`.
+    pub fn set_slot_driver(&mut self, team: TeamId, driver: crate::game::SlotDriver) {
+        self.state.set_slot_driver(team, driver);
+    }
+    /// Hands `team`'s current turn to the port's own AI — the `BuiltinForTurn`
+    /// fallback of `ai-plugin-design.md` §4.5.
+    ///
+    /// The **local machine** channel: the driver host decides the fallback
+    /// (`FallbackPolicy`), the application calls this for the slot. `Ai_BeginTurn`
+    /// runs immediately and the built-in AI may close that turn (`Ai_CheckEndTurn`);
+    /// the slot keeps `SlotDriver::External`, so the driver leads the following turns
+    /// again. Returns `false` for a slot that is not `External`.
+    pub fn begin_builtin_fallback(&mut self, team: TeamId) -> bool {
+        self.state.begin_builtin_fallback(team)
+    }
+
 
     // — lockstep channel (A3): submit → tick → drain_outgoing, plus submit_remote —
     //
@@ -2451,7 +2503,7 @@ impl<D: Dispatcher> GameUniverse<D> {
             }));
 
             match event {
-                TurnEvent::Human(_) | TurnEvent::Computer(_) => return false,
+                TurnEvent::Human(_) | TurnEvent::Computer(_) | TurnEvent::Driver(_) => return false,
                 TurnEvent::GameOver => return true,
                 TurnEvent::RoundClosed => {}
             }

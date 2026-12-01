@@ -67,6 +67,7 @@ fn setup(team_types: [TeamKind; 4], hot_seat: bool) -> LocalSetup {
         victory_type: max_core::enums::VictoryType::Duration,
         victory_limit: 50,
         team_types,
+        team_drivers: std::array::from_fn(|_| None),
         team_clans: [max_core::enums::TeamClan::Random; 4],
         hot_seat,
         seed: 7,

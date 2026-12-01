@@ -7,6 +7,9 @@ members = [
     "crates/max_net",
     "crates/max_assets",
     "crates/max_render",
+    # Injection layer of the modular AI (`ai-plugin-design.md` §3.2): the driver
+    # trait, the ownership filter, the host with timeouts/fallback, the scripted demo.
+    "crates/max_drivers",
     "crates/max_app",
 ]
 

@@ -1,0 +1,166 @@
+//! Unit tests of the local driver glue ([`crate::drivers`]).
+//!
+//! The end-to-end behaviour of a driver-led local match (turn machine, phase
+//! machine, order channel) is asserted in `max_app/tests/local_driver_slot.rs`;
+//! here the glue itself is pinned: the id registry, the install report, the fairness
+//! decision and the setup validation.
+
+use max_core::game::SlotDriver;
+use max_core::team::{TeamId, TeamKind};
+use max_core::universe::GameUniverse;
+
+use crate::local::{LocalSetup, LOCAL_TEAM_COUNT};
+
+use super::{
+    driver_by_id, driver_label, install_local_drivers, installation_log_line, observation_for,
+    refusal_log_line,
+};
+use max_drivers::{DriverHost, ScriptedDriver, SCRIPTED_DRIVER_ID};
+
+fn setup_with_driver(slot: usize) -> LocalSetup {
+    let mut setup = LocalSetup::default();
+
+    if slot < LOCAL_TEAM_COUNT {
+        setup.team_types[slot] = TeamKind::Computer;
+        setup
+            .team_drivers
+            .iter_mut()
+            .for_each(|driver| *driver = None);
+        setup.set_team_driver(
+            TeamId(slot as u8),
+            Some(max_drivers::DriverId::new(SCRIPTED_DRIVER_ID)),
+        );
+    }
+
+    setup
+}
+
+fn world() -> GameUniverse {
+    GameUniverse::with_setup(
+        max_core::map::Map::new(),
+        [
+            TeamKind::Player,
+            TeamKind::Computer,
+            TeamKind::None,
+            TeamKind::None,
+        ],
+    )
+}
+
+#[test]
+fn the_registry_knows_the_scripted_demo_only() {
+    let known = max_drivers::DriverId::new(SCRIPTED_DRIVER_ID);
+
+    assert!(driver_by_id(&known).is_some());
+    assert_eq!(driver_label(&known), "scripted demo");
+
+    let unknown = max_drivers::DriverId::new("llm.not-shipped-yet");
+    assert!(driver_by_id(&unknown).is_none());
+    assert_eq!(driver_label(&unknown), "unknown driver");
+}
+
+#[test]
+fn installing_a_driver_marks_the_slot_external() {
+    let mut universe = world();
+    let mut host = DriverHost::new();
+    let setup = setup_with_driver(1);
+
+    let report = install_local_drivers(&mut universe, &mut host, &setup);
+
+    assert_eq!(report.len(), 1);
+    assert!(report[0].1.is_ok(), "the scripted demo installs");
+    assert_eq!(
+        universe.snapshot().slot_driver(TeamId::GREEN),
+        SlotDriver::External
+    );
+    assert!(host.has_driver(TeamId::GREEN));
+    // The other slots stay with the port's own AI (gate G1).
+    assert_eq!(
+        universe.snapshot().slot_driver(TeamId::RED),
+        SlotDriver::Builtin
+    );
+    assert!(!host.has_driver(TeamId::RED));
+}
+
+#[test]
+fn an_unknown_driver_leaves_the_slot_to_the_builtin_ai() {
+    let mut universe = world();
+    let mut host = DriverHost::new();
+    let mut setup = setup_with_driver(1);
+    let unknown = max_drivers::DriverId::new("plugin.does-not-exist");
+    setup.set_team_driver(TeamId::GREEN, Some(unknown.clone()));
+
+    let report = install_local_drivers(&mut universe, &mut host, &setup);
+
+    assert_eq!(report.len(), 1);
+    assert!(report[0].1.is_err());
+    assert!(!host.has_driver(TeamId::GREEN));
+    assert_eq!(
+        universe.snapshot().slot_driver(TeamId::GREEN),
+        SlotDriver::Builtin
+    );
+
+    let line = refusal_log_line(TeamId::GREEN, &unknown, &report[0].1.clone().unwrap_err());
+    assert!(line.contains("built-in AI"), "got {line}");
+}
+
+#[test]
+fn the_setup_rejects_a_driver_on_a_human_slot() {
+    let mut setup = LocalSetup::default();
+    setup.set_team_driver(
+        TeamId::RED,
+        Some(max_drivers::DriverId::new(SCRIPTED_DRIVER_ID)),
+    );
+
+    let error = setup.validate().expect_err("a human slot has no driver");
+
+    assert!(error.contains("computer slot"), "got {error}");
+}
+
+#[test]
+fn the_setup_rejects_an_unknown_driver() {
+    let mut setup = LocalSetup::default();
+    setup.set_team_driver(
+        TeamId::GREEN,
+        Some(max_drivers::DriverId::new("plugin.nope")),
+    );
+
+    let error = setup
+        .validate()
+        .expect_err("an unknown driver is a setup error");
+
+    assert!(error.contains("unknown driver"), "got {error}");
+}
+
+#[test]
+fn a_computer_slot_with_the_scripted_demo_validates() {
+    let setup = setup_with_driver(1);
+
+    assert_eq!(setup.validate(), Ok(()));
+}
+
+#[test]
+fn the_installation_log_lists_the_drivers() {
+    let setup = setup_with_driver(1);
+    let line = installation_log_line(&setup).expect("drivers are configured");
+
+    assert!(line.starts_with("Drivers:"), "got {line}");
+    assert!(line.contains("scripted demo"), "got {line}");
+}
+
+#[test]
+fn a_fair_driver_observes_through_the_fog_of_war() {
+    let mut host = DriverHost::new();
+    host.install(
+        TeamId::GREEN,
+        Box::new(ScriptedDriver::new()),
+        max_drivers::DriverConfig::for_slot(TeamId::GREEN),
+    )
+    .expect("install");
+
+    assert_eq!(
+        observation_for(&host, TeamId::GREEN),
+        max_core::observer::Visibility::FogOfWar,
+        "a fair driver never gets the unfair observation (N5)"
+    );
+}

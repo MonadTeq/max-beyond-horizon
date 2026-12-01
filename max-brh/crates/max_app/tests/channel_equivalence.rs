@@ -510,7 +510,9 @@ fn the_local_turn_machine_is_deterministic() {
         let acting: BTreeSet<u8> = notices
             .iter()
             .filter_map(|notice| match notice.event {
-                TurnEvent::Human(team) | TurnEvent::Computer(team) => Some(team.0),
+                TurnEvent::Human(team) | TurnEvent::Computer(team) | TurnEvent::Driver(team) => {
+                    Some(team.0)
+                }
                 TurnEvent::RoundClosed | TurnEvent::GameOver => None,
             })
             .collect();

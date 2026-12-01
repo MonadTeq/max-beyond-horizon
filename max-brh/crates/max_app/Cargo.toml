@@ -13,6 +13,9 @@ path = "src/main.rs"
 
 [dependencies]
 max_core = { path = "../max_core" }
+# The modular-AI injection layer (`ai-plugin-design.md` §3.2): the local match hosts
+# the players' drivers here. The application is the host; the crate stays UI-free.
+max_drivers = { path = "../max_drivers" }
 max_net = { path = "../max_net" }
 max_assets = { path = "../max_assets" }
 max_render = { path = "../max_render" }

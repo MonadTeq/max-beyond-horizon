@@ -4,11 +4,17 @@
 //! (`mission.hpp:31`) independent of simulation data. Mission rules
 //! (`mission_win_loss`, `WinLossStatus`) stay in `max_core::victory`.
 
+use serde::{Deserialize, Serialize};
+
 use crate::enums::FileType;
 
 /// `MissionCategory` (`mission.hpp:31`) — mission category (not to be confused with
 /// `FileType` of the save header; the mapping is [`MissionCategory::from_file_type`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+///
+/// `Serialize`/`Deserialize` were added for the serde projection of
+/// `max_core::observer::PlayerView` (`ai-plugin-design.md` §4.2): a pure derive, the
+/// V70/wire representations are unaffected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum MissionCategory {
     /// `MISSION_CATEGORY_CUSTOM`.

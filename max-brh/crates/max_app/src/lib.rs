@@ -49,6 +49,7 @@ pub mod credits;
 pub mod cursor;
 pub mod debug_text;
 pub mod dialog;
+pub mod drivers;
 pub mod exit_dialog;
 pub mod gamesetupmenu;
 pub mod hd;
@@ -630,7 +631,13 @@ impl fmt::Display for AppDigest {
 /// generation ([`App::new_game`]). Everything else (tick, commands, frame,
 /// digest) works without assets too: the map is rendered in a simplified way, units —
 /// with team markers.
-#[derive(Debug, Clone)]
+///
+/// `Clone` was dropped together with the modular-AI layer (Ф1): the match owns a
+/// [`max_drivers::DriverHost`], and a driver is a process/thread-bound adapter
+/// (`Box<dyn PlayerDriver>`) that must not be duplicated by a state copy — a cloned
+/// application would silently lead the same slot with two drivers. No caller cloned
+/// an `App` (tests copy `AppConfig` or a world), so nothing else changed.
+#[derive(Debug)]
 pub struct App<D: Dispatcher = LocalDispatcher> {
     config: AppConfig,
     /// The owning facade over the match state (stage A).
@@ -667,6 +674,13 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     hud: hud::HudState,
     /// M-SP local match state (`None` — network/demo/menu).
     pub(crate) local: Option<local::LocalGame>,
+    /// M-AI (Ф1): the drivers of this match (`ai-plugin-design.md` §3.2/§4).
+    ///
+    /// Empty in a match without external drivers, so a default match keeps the
+    /// port's own AI for every computer slot (gate G1). The host is application
+    /// state: it never enters the snapshot/CRC (N2) and is rebuilt from
+    /// `LocalSetup::team_drivers` on every match start.
+    pub(crate) driver_host: max_drivers::DriverHost,
     /// Open `BuildMenu` (P2). Not part of the snapshot/CRC — this is UI.
     build_menu: Option<buildmenu::BuildMenu>,
     /// Build site selection mode (`ORDER_STATE_SELECT_SITE`, C++
@@ -1332,6 +1346,7 @@ impl<D: Dispatcher> App<D> {
             applied_commands: 0,
             hud: hud::HudState::new(),
             local: None,
+            driver_host: max_drivers::DriverHost::new(),
             build_menu: None,
             build_site: None,
             save_load: None,

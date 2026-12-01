@@ -1,0 +1,18 @@
+[package]
+name = "max_drivers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "M.A.X. BRH: player drivers — swappable order sources on the lockstep command channel"
+
+# Layer: the injection layer of `ai-plugin-design.md` §3.2. Depends on `max_core`
+# (the simulation facade, `PlayerView`, the shared `Command` constructors) and on
+# `max_types` (protocol DTOs) — never on `max_app`, `max_net` or the UI: a driver is
+# a plugin, the application is its host.
+[dependencies]
+max_core = { path = "../max_core" }
+max_types = { path = "../max_types" }
+
+[dev-dependencies]
+# `PlayerView` round-trip in the host tests (the observation is a serde projection).
+serde_json.workspace = true

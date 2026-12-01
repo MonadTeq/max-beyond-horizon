@@ -122,7 +122,10 @@ fn legacy_close(state: &mut GameState, team: TeamId) -> Vec<LegacyStep> {
         ));
 
         match event {
-            TurnEvent::Human(_) | TurnEvent::Computer(_) | TurnEvent::GameOver => break,
+            TurnEvent::Human(_)
+            | TurnEvent::Computer(_)
+            | TurnEvent::Driver(_)
+            | TurnEvent::GameOver => break,
             TurnEvent::RoundClosed => {}
         }
     }

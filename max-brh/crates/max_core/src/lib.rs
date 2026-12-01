@@ -61,6 +61,12 @@
 //!   `TaskManager` (`priority→normal→deferred` reminder queues),
 //!   49 task classes `task*.cpp`, `HeatMap`/`ThreatMap`, `WeightTable`,
 //!   decisions of `aiattack.cpp` (P6);
+//! * [`observer`] — `PlayerView`: the serde projection of one slot's visible
+//!   state (fog of war by default, `Full` only under `dev-unfair-observer`) that
+//!   external drivers observe (`ai-plugin-design.md` §4.2);
+//! * [`order_build`] — the single implementation of `Command` payload assembly
+//!   (packets 08 P1–P5 and 38) shared by the menus, the HUD and the drivers
+//!   (`ai-plugin-design.md` §5.2, hybrid light);
 //! * [`victory`] — victory/defeat (P7): generic rules (`winloss.cpp`,
 //!   `menu_check_end_game_conditions`), Lua-API predicates `max_*`
 //!   (`scripter.cpp`), mission rules 1:1 from `assets/PATCHES.RES`
@@ -90,7 +96,9 @@ pub mod events;
 pub mod frames;
 pub mod game;
 pub mod hash;
+pub mod observer;
 pub mod order;
+pub mod order_build;
 pub mod pathfinding;
 pub mod power;
 pub mod production;
@@ -152,12 +160,21 @@ pub use max_types::enums::{
 // `crate::universe::GameUniverse` plus the read-only `StateRef`. The type itself
 // stays `pub(crate)`-visible to the facade and the inline `#[cfg(test)]` modules.
 pub use game::{
-    LiveAttack, OrderData, TeamTurnEntry, TurnEvent, UnitSound, UnitSoundKind,
+    LiveAttack, OrderData, SlotDriver, TeamTurnEntry, TurnEvent, UnitSound, UnitSoundKind,
     GFX_MAP_TILE_SIZE as GAME_GFX_MAP_TILE_SIZE, INITIAL_UNIT_ID_COUNTER,
     MOVEMENT_CELLS_PER_SECOND, PLAYER_TEAM_COUNT, PLAYER_TEAM_MAX, SIMULATION_TICKS_PER_SECOND,
     TEAM_SLOTS,
 };
 pub use hash::{MapHash, MapHashObject, UnitHash};
+pub use observer::{
+    full_visibility_available, ObserveError, PlayerView, ViewEconomy, ViewEnemyUnit, ViewMap,
+    ViewPhase, ViewResource, ViewUnit, Visibility, DEV_UNFAIR_OBSERVER_FEATURE,
+    PLAYER_VIEW_VERSION,
+};
+pub use order_build::{
+    move_order, move_order_from_source, order_for_unit, order_from_source, order_with_reaction_fire,
+    p1_order, p1_order_from_source, p2_order, p3_order, OrderSource, MAX_PATH_STEPS,
+};
 pub use max_types::geo::{
     Direction, PathStep, Point, DIRECTION_OFFSETS, MAP_HEIGHT, MAP_SIZE, MAP_TILES, MAP_WIDTH,
 };

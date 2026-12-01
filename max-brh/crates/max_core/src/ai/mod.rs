@@ -411,11 +411,23 @@ impl GameState {
     }
 
     /// `Ai_CheckEndTurn` (`ai.cpp:239`).
+    ///
+    /// A slot led by an external driver (`SlotDriver::External`, `ai-plugin-design.md`
+    /// §3.3) is skipped: `AiPlayer::CheckEndTurn` would run `Ai_BeginTurn` for a slot
+    /// that never began a built-in turn (`need_init`), i.e. the port's own AI would
+    /// take the driver's turn over on the first tick. The driver closes its turn
+    /// through the host (`DriverHost`), not through this trigger.
+    ///
+    /// The exception is a slot the fallback ladder handed to the built-in AI for this
+    /// turn (`GameState::begin_builtin_fallback`, `ai-plugin-design.md` §4.5,
+    /// `BuiltinForTurn`): there the built-in AI **is** running, so it must be allowed
+    /// to close the turn.
     pub fn ai_check_end_turn(&mut self) {
         if self.play_mode == PlayMode::TurnBased {
             if self.game_state == crate::enums::GameStateType::InGame {
                 let team = self.active_turn_team;
                 if self.teams[team.0 as usize].team_type == TeamKind::Computer
+                    && self.builtin_drives_turn(team)
                     && !self.teams[team.0 as usize].finished_turn
                 {
                     self.ai_check_player_end_turn(team);
@@ -431,6 +443,7 @@ impl GameState {
             for team_index in 0..PLAYER_TEAM_COUNT {
                 let team = TeamId(team_index as u8);
                 if self.teams[team_index].team_type == TeamKind::Computer
+                    && self.builtin_drives_turn(team)
                     && !self.teams[team_index].finished_turn
                     && self.ai_check_player_end_turn(team)
                 {

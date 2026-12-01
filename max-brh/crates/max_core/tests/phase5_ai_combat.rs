@@ -120,7 +120,7 @@ fn attack_task_targets_the_enemy_team() {
 
         loop {
             match state.next_team() {
-                TurnEvent::Computer(team) | TurnEvent::Human(team) => {
+                TurnEvent::Computer(team) | TurnEvent::Human(team) | TurnEvent::Driver(team) => {
                     for _ in 0..ROUND_TICKS {
                         state.tick();
 

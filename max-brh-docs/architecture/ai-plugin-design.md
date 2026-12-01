@@ -2,8 +2,8 @@
 
 > Статус: **ПРОЕКТ архитектурного решения** (роль: Архитектор, DeepSeek v4 Pro).
 > Развилки собраны в §9; решения владельца от 2026-12-01 зафиксированы там же
-> (§9.0). Кода по этому документу пока не создаётся — реализация по фазам (§7)
-> после утверждения.
+> (§9.0). **Фаза Ф1 реализована** (Разработчик, 2026-12-01) — состояние, отступления
+> реализации и гейты G1–G5: §7.1. Фазы Ф2–Ф4 — по-прежнему проект.
 >
 > Источники: `max-brh/crates/max_core/src/{game,events,universe,ai/*}.rs`,
 > `max-brh/crates/max_types/src/input.rs`, `max-brh/crates/max_net/src/{session.rs,
@@ -609,6 +609,8 @@ pub struct DriverManifest {
 (выбор LLM — модель/сложность/бюджет; конфигурация провайдера/модели — на
 слот/команду, N11). Имя LLM-игрока в UI/лобби — **название модели** (решение
 владельца 2026-12-01). `slot_drivers` из §3.3 заполняется при установке мира.
+В Ф1 реализовано: `team_drivers` + выбор драйвера **правым кликом** по кнопке
+`Computer` (арт `CHOSPLYR` 1:1, без новых картинок; подробности — §7.1 п.5).
 
 **Сервер (Horizon).** LLM-бот — это **отдельный headless-клиент**, который
 проходит путь обычного игрока: WS `join_game` (тикет) → ENet `TP 00` →
@@ -648,7 +650,168 @@ pub struct DriverManifest {
 (изменит CRC ИИ; разбор и рекомендация — §9.5); античит против удалённых
 ботов сверх существующих барьеров 45/54; «магазин» плагинов.
 
+### 7.1 Ф1 — состояние реализации (2026-12-01)
+
+Ф1 реализована (роль: Разработчик, DeepSeek v4 Flash) по решениям §9.0 и §9.5
+(вариант **(a) + лёгкая часть (c)**). Встроенный `AiPlayer` не мигрирован и не
+тронут: его путь применения приказов остался прежним (N1).
+
+| Пункт §7 Ф1 | Состояние | Где |
+|---|---|---|
+| `SlotDriver` + `TurnEvent::Driver(team)` (§3.3) | сделано | `max_core/src/game.rs` (`SlotDriver`, поле `GameState::slot_drivers`, ветка `start_team`), `universe.rs` (`slot_driver`/`set_slot_driver`, `run_turn_machine`), `ai/mod.rs` (`Ai_CheckEndTurn` пропускает внешний слот) |
+| `max_core::observer::PlayerView` (FogOfWar; Full — dev-флаг) | сделано | `max_core/src/observer.rs` (+ `observer_tests.rs`), feature `dev-unfair-observer` в `max_core/Cargo.toml` |
+| Крейт `max_drivers`: трейт, `DriverApiVersion`, фильтр владения, `DriverHost`, манифест | сделано | `max-brh/crates/max_drivers/src/{driver,manifest,ownership,host}.rs` |
+| Scripted-демо-драйвер (детерминированный) | сделано | `max_drivers/src/scripted.rs` (id `plugin.scripted-demo`) |
+| `LocalSetup.team_drivers` + выбор слота в меню | сделано | `max_app/src/local.rs` (`team_drivers`, `driver_for`, `validate`), `max_app/src/drivers.rs` (глю/хост матча), `max_app/src/setup.rs` (`cycle_team_driver`, правый клик по кнопке `Computer`), `max_app/src/{local.rs}` фаза `LocalPhase::AiTurn` + драйверный кадр |
+| `ai_select_starting_position` поднять из `#[cfg(test)]` | **не делалось** (вне 5 пунктов ТЗ Ф1) | остаётся `pub(crate)` + `#[cfg(test)]`; драйверу не нужна: это фаза высадки, а не приказ через `Command` |
+
+#### Отступления реализации от эскиза контракта (не меняют архитектуру)
+
+1. **`PlayerDriver::api_version()` — метод, а не associated const** (§4.1 эскиза):
+   трейт с associated const не object-safe, а хосту нужно владеть
+   `Box<dyn PlayerDriver>` (реестр по слоту). Значение то же —
+   `DRIVER_API_VERSION = 1`, и оно же в манифесте (`api_min`/`api_max`).
+2. **Таймаут — в опросах хоста, не в секундах** (`DriverConfig::turn_timeout_polls`,
+   default 600 ≈ 10 с при 60 Гц): у ядра нет часов (N9), кадр принадлежит
+   приложению, а число опросов детерминировано и тестируемо без таймингов.
+3. **Хост не подаёт команды сам.** `DriverHost::poll_turn` возвращает
+   `DriverPoll { orders, rejected, signal, outcome }`, а приложение (`max_app`)
+   кладёт `orders` в `hud.pending` — **ту же очередь, что заполняют меню** — и далее
+   `flush_orders` → `apply_now`. Это и есть «применение прямое in-process» из
+   §9.5(c) и одновременно единый канал с человеком.
+4. **`FallbackTurn`/`FallbackMatch` — не действия хоста, а решение**: хост только
+   помечает исход и снимает драйвер с текущего хода (`DriverSlotState::Suspended`) или
+   со слота (`Retired`), а движковые переходы выполняет приложение: для
+   `BuiltinForTurn` — `GameUniverse::begin_builtin_fallback(team)`, который ставит
+   одноразовый флаг хода и вызывает `Ai_BeginTurn`; `Ai_CheckEndTurn` получает право
+   закрыть **этот** ход (`GameState::builtin_drives_turn`), а на следующем ходу флаг
+   сбрасывается (`start_team` / пакет `06`) и слот снова у драйвера. Для
+   `BuiltinForMatch` приложение переключает `SlotDriver::Builtin` навсегда. У
+   `max_drivers` доступа к мутациям движка нет.
+5. **Выбор драйвера в меню — правый клик по кнопке `Computer`** на экране
+   `Players`: арт `CHOSPLYR` (`CH_TM1_*`, `CH_BTN*`) остаётся 1:1, третий/четвёртый
+   тип слота не рисуется, а выбор показывается хромной строкой статуса
+   (`--debug-text`) и строкой в игровом логе. Левый клик ведёт себя как раньше.
+   `MXLS`-контейнер и V70 не тронуты: после загрузки сейва слоты ведёт `builtin`.
+6. **`App` больше не `Clone`**: матч владеет `DriverHost` с `Box<dyn PlayerDriver>`,
+   и копия состояния не должна дублировать адаптер (два драйвера на слот). Ни один
+   вызов в дереве не клонировал `App` (`AppConfig`/мир — клонируются).
+7. **`Chat` от драйвера** проходит хост: санитизация (управляющие символы, длина
+   ≤ 160 симв.) и рейт-лимит (по умолчанию ≤ 2 реплик/ход) — §4.4 п.4, §9.0 п.3.
+
+#### Гибрид (c, лёгкая часть): что сделано
+
+* **Единые конструкторы `Command`** вынесены в `max_core::order_build`
+  (`p1_order`/`p2_order`/`p3_order`/`order_for_unit`/`order_with_reaction_fire`/
+  `move_order`/`order_from_source`/`move_order_from_source`) и используются **всеми
+  тремя** путями: меню (`max_app::unitmenu` — реэкспорт, `hud::build_move_order`),
+  драйверы (`max_drivers::ScriptedDriver`). Дублирующей семантики уровня payload
+  больше нет.
+* Поля payload собираются `OrderSource` с двумя адаптерами — из состояния
+  (`from_state`) и из наблюдения (`from_view`); свойство «payload из наблюдения =
+  payload из состояния» закреплено тестом
+  `max_core/src/order_build_tests.rs::the_state_and_the_observation_build_the_same_order`.
+* Путь применения встроенного ИИ **не менялся** (см. исключения ниже).
+
+#### Исключения гибрида (не конвертировались)
+
+**(A) Действия встроенного ИИ без `Command`-эквивалента** — конвертация невозможна
+by design (нет пакета), поэтому оставлены как есть:
+
+| # | Действие | Где | Почему нет эквивалента |
+|---|---|---|---|
+| 1 | Память задач: создание задач, очереди напоминаний `priority→normal→deferred`, `Ai_SetTasksPendingFlag` | `ai/task_manager.rs`, `ai/mod.rs` | внутреннее состояние ИИ, не игровое действие |
+| 2 | Разведка/интел: `info_map`, `spotted_units`, `HeatMap`/`ThreatMap` | `ai/mod.rs` (`Ai_UnitSpotted`/`Ai_UnitHidden`, `ai/threat.rs`) | знание ИИ, не приказ; в `PlayerView` не попадает (§4.2) |
+| 3 | `Ai_Player::CheckEndTurn`-счётчики и `end_turn_retry_counter` | `ai/mod.rs:414`, `ai/strategy.rs` | тайминг ИИ, не приказ |
+| 4 | Начальная разметка добычи у новой шахты (`UnitsManager_SetInitialMining`) | `deploy.rs:311` | пакета нет; игрок меняет разметку **другим** действием (`ORDER_NEW_ALLOCATE`, 08/P5) |
+| 5 | Решения по питанию комплекса (`ProductionManager_OptimizeProduction`: выключить потребителя при дефиците) | `power.rs` (`optimize_complex`), `game.rs::manage_economy` | правило экономики комплекса, а не приказ ИИ |
+| 6 | Появление юнита из производства (`SpawnNewUnits`) | `game.rs::start_team_turn` → `production::progress_build_state` | результат уже отданного заказа 08/P4, а не новое действие |
+| 7 | Ответный огонь/`delayed_attack_targets` (`Ai_CheckReactions`) | `ai/mod.rs:360` | боевое правило симуляции, а не приказ |
+| 8 | Эффекты саботажа (`UnitsManager_CaptureUnit`/`DisableUnit`) | `combat.rs:1101/1167` | намерение — пакет (`ORDER_AWAIT_STEAL_UNIT`/`..._DISABLE_UNIT`), а применение эффекта — симуляция |
+| 9 | Выбор стартовой позиции (`Ai_SelectStartingPosition`) | `ai/mod.rs:862` (`#[cfg(test)]`) | фаза высадки; у игрока — пакет 12, у ИИ — генерация |
+
+**(B) Действия, у которых `Command`-эквивалент ЕСТЬ, но встроенный ИИ применяет их
+напрямую** (следствие решения (a): путь ИИ не мигрируется, N1). Это «долг»,
+который закрывался бы только вариантом (b) §9.5:
+
+| # | Действие ИИ | Где | Эквивалент |
+|---|---|---|---|
+| 1 | `UnitsManager_SetNewOrder` (движение/атака/стройка/охрана) | `unit_order.rs::set_new_order_int` из `ai/tasks/*` | пакет 08 P1–P5 |
+| 2 | Смена приоритетов исследований | `ai/research.rs:125` → `GameState::update_research_progress` | пакет 09 (`TeamState.research`) |
+| 3 | Покупка апгрейдов типа | `ai/research.rs:246` → `team_units.current_values[...] =` | пакет 10 (`UpgradeUnitType`) |
+| 4 | Завершение хода | `ai/strategy.rs::check_end_turn` → `RefreshOrders` | пакет 06 |
+
+#### Гейты Ф1 — прогоны и числа
+
+| Гейт | Что проверялось | Прогон | Результат |
+|---|---|---|---|
+| **G1** | CRC-пины фазы 5 не перепинены; все партии с `Computer`-слотами бит-в-байт | `cargo nextest run -p max_core --test phase5_ai_determinism --test p7` | 16/16 зелёные, **константы не тронуты** (`STRATEGY_CRCS = (0x71E1, 0xA02A, 0x165B)`, `PRODUCTION_CRCS = (0x7682, 0x0404, 0xE925)`, `FACTORY_CRCS = (0x3CA3, 0xC107, 0xF10C)`, `COMBAT_CRCS = (0x5D58, 0x8129, 0xE4B7)`, `RESEARCH_CRCS = (0xCC41, 0x1240, 0x755E)`, `RECON_CRCS = (0x90D4, 0x0184, 0x26BE)`); новый `max_core/tests/driver_slot.rs` (9 тестов) доказывает, что карта слотов **не входит** в `snapshot_bytes`/CRC, что явный `Builtin` = дефолт и что `BuiltinForTurn`-фолбэк отдаёт ход встроенному ИИ ровно на один ход |
+| **G2** | два прогона scripted-драйвера с одним seed → одинаковые байты | `cargo nextest run -p max_drivers --test scripted_driver` | 4/4: `snapshot_bytes` равны, `state_checksum = 13965 (0x368D)`, `replay_digest_crc = 64004 (0xFA04)`, запинено в `the_scenario_digests_are_pinned` |
+| **G3** | в `PlayerView` (FogOfWar) нет скрытых юнитов | `cargo nextest run -p max_core --test observer` + `observer_tests` | 6/6 и 6/6: скрытый юнит отсутствует в `own_units`/`visible_units` **и** в сериализованном виде |
+| **G4** | чужой приказ отброшен | `cargo nextest run -p max_drivers --test ownership_filter` | 5/5: `ForeignUnit`/`ForeignTeam`/`ForbiddenCommand` (барьеры, `Seed`, `GroupSelect`), бюджет заказа и чата; свой приказ проходит |
+| **G5** | `Full` только под dev-флагом | `cargo nextest run -p max_core --test observer` (release) и `cargo nextest run -p max_core --features dev-unfair-observer --test observer` | release: `Visibility::Full` → `Err(UnfairModeUnavailable)` (тест `the_full_mode_is_unavailable_without_the_dev_flag`); с флагом 6/6, включая `the_full_mode_sees_the_hidden_units_under_the_dev_flag`; `DriverHost::install` отказывает драйверу с `Fairness::Unfair` в релизной сборке |
+
+**Общий прогон workspace (2026-12-01):** `cargo check --workspace --all-targets` —
+зелёный; `cargo nextest run --workspace` — **2997 тестов: 2996 passed, 1 failed,
+6 skipped**; `cargo test --doc --workspace` — зелёный. Единственное падение —
+`max_assets::asset_inventory::real_distribution_manifest_matches_the_stage_one_gate`
+(«the retail distribution is 367.8 MiB of game data»: 385 635 892 байт на диске
+против 385 718 310 в эталоне, расхождение 82 418 байт). Это **предсуществующее**
+состояние набора данных `max-original/`, а не следствие Ф1: проверено прогоном того
+же теста на HEAD (`git stash`, числа совпадают байт-в-байт), файлы `max_assets` в
+Ф1 не менялись, счётчики классов файлов в тесте сходятся (расходится только сумма
+размеров), а в `max-original/` есть файлы, изменённые до начала этой сессии
+(`SAVE9.CAM`, 17:49). Триаж — за QA.
+
+#### Тесты Ф1 (по `test-organization.md`)
+
+* unit в `src/*`: `max_core/src/observer_tests.rs` (проекция: скрытые юниты,
+  видимость ресурсов, `spotted`-гейт, экономика), `max_core/src/order_build_tests.rs`
+  (уровни payload, эквивалентность «наблюдение = состояние»), `max_drivers/src/
+  {ownership_tests,host_tests,scripted_tests}.rs`, `max_app/src/drivers_tests.rs`.
+* интеграционные в `tests/`: `max_core/tests/{driver_slot,observer}.rs`,
+  `max_drivers/tests/{ownership_filter,scripted_driver,driver_host}.rs`,
+  `max_app/tests/local_driver_slot.rs` (меню → матч → ход драйвера → следующий раунд,
+  через настоящий `App`).
+* фолбэк-лестница покрыта на двух уровнях: хост (`max_drivers/tests/driver_host.rs`:
+  таймаут → `FallbackTurn`/`Pass`/`FallbackMatch`, `Suspended`-состояние, возврат слота
+  драйверу на следующем ходу) и движок (`max_core/tests/driver_slot.rs`:
+  `begin_builtin_fallback` даёт встроенному ИИ сыграть и закрыть **ровно один** ход).
+* всего добавлено **68 тестов**: `max_core` 25 (`driver_slot` 9, `observer` 6
+  интеграционных + 6 unit, `order_build` 4 unit; плюс вариант `observer` под
+  dev-флагом), `max_drivers` 31 (unit 13 + интеграционные 18), `max_app` 12
+  (unit 8 + `local_driver_slot` 4).
+* golden/CRC — в `max-brh-qa/`: новых эталонов не добавлено, существующие не
+  перегенерированы (`qa_golden_check` без `--update`); экран `Players` не изменился,
+  т.к. подпись драйвера идёт хромной строкой под `--debug-text`.
+* **Состояние golden-прогона (не связано с Ф1):** все 22 `.qa`-сценария проходят
+  (`qa_run` — проверяются утверждения о состоянии: номер хода, команда, позиция
+  юнита), а `qa_golden_check` даёт дрейф на 13 наборах кадров — **тот же самый
+  набор, что и на HEAD до изменений Ф1**. Проверено обратным прогоном на HEAD
+  (`git stash` + `qa_run`/`qa_golden_check`): `move-input` → `mine-selected.png`,
+  `ai-turn` → 4 кадра, `production` → 21 кадр, `sp-tb` → `sp-tb-turn1.png` — списки
+  совпадают покадрово; дрейф 1.3–2.9 %, а `diff-*.png` показывает **различия
+  глифов текста по всему экрану** (панели, подписи, хромные строки), без смещений
+  геометрии/сцены. Это состояние эталонов/платформы (наборы сняты в другом
+  окружении — Linux-Docker CI), а не регрессия Ф1; тот же характер у `upgrade`,
+  `research`, `xfer`, `unit-menu`, `combat-tb`, `missile-line`, `build-cancel`,
+  `research-help`, `visual-screens`. Триаж эталонов — задача QA
+  (`golden-triage.md`), в Ф1 не выполняется: перегенерация «под себя» запрещена
+  процессом (Q5).
+
+#### Отложено (сознательно)
+
+* `ai_select_starting_position` из `#[cfg(test)]` — не требуется драйверу Ф1.
+* Персистентность `team_drivers` в `MXLS`/V70 и в заголовке replay (N10 требует
+  записать конфигурацию слотов в replay-заголовок; сейчас записывается seed, а
+  драйверы — конфигурация сессии). Входные команды драйвера replay всё равно
+  воспроизводит.
+* Отдельный `.qa`-сценарий «партия с драйвером из меню»: путь меню покрыт
+  интеграционным тестом (`max_app/tests/local_driver_slot.rs`), т.к. `.qa`-раннер
+  не имеет команды для правого клика по кнопке типа.
+
 ---
+
 
 ## 8. Риски
 
@@ -799,6 +962,13 @@ AiPlayer не обязано менять ни порядок эффектов, 
 
 **Сейчас: (a) + лёгкая часть (c). Полную миграцию (b) не планировать, но и не
 исключать навсегда.**
+
+> **Состояние (2026-12-01, Ф1):** реализовано по этой рекомендации. Встроенный
+> `AiPlayer` не мигрирован; общие конструкторы `Command` вынесены в
+> `max_core::order_build` и используются меню, HUD и драйверами — путь применения
+> встроенного ИИ прежний. Конкретный список действий, которые **не**
+> конвертировались (нет эквивалента / эквивалент есть, но путь ИИ не мигрируется),
+> — §7.1 «Исключения гибрида».
 
 1. Принять «builtin остаётся in-process» как **осознанное решение**, а не
    «технический долг по умолчанию»: путь ИИ — бит-в-бит порт оракула, его

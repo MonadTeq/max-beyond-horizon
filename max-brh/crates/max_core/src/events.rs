@@ -637,6 +637,13 @@ fn apply_packet_06(
 
     state.teams[packet.team.0 as usize].finished_turn = true;
 
+    // The `BuiltinForTurn` fallback of the modular AI (`ai-plugin-design.md` §4.5)
+    // covers exactly one turn: once the slot's turn is closed, the built-in AI no
+    // longer drives it (`GameState::begin_builtin_fallback`).
+    if let Some(fallback) = state.builtin_fallback.get_mut(usize::from(packet.team.0)) {
+        *fallback = false;
+    }
+
     if state.play_mode == crate::enums::PlayMode::TurnBased {
         state.game_state = crate::enums::GameStateType::EndTurn;
     } else {

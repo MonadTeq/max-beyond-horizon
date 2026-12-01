@@ -340,7 +340,7 @@ pub fn add_research_lab(universe: &mut GameUniverse, site: Point) -> UnitId {
 /// computer slot have already run inside [`GameUniverse::next_team`].
 pub fn start_team_turn(universe: &mut GameUniverse) -> TeamId {
     match universe.next_team() {
-        TurnEvent::Human(team) | TurnEvent::Computer(team) => {
+        TurnEvent::Human(team) | TurnEvent::Computer(team) | TurnEvent::Driver(team) => {
             assert_eq!(
                 universe.snapshot().active_turn_team(),
                 team,
@@ -390,7 +390,7 @@ pub fn play_round_observed(
     // that never closes the round.
     for _ in 0..8 {
         match universe.next_team() {
-            TurnEvent::Human(team) | TurnEvent::Computer(team) => {
+            TurnEvent::Human(team) | TurnEvent::Computer(team) | TurnEvent::Driver(team) => {
                 for _ in 0..ticks {
                     universe.tick();
                     observation.sample(universe, observed_team);

@@ -984,208 +984,18 @@ pub fn menu_event(menu: &UnitMenu, event: crate::ui::InputEvent) -> MenuEvent {
 // Orders from the menu (packets 08, processors P1–P5)
 // ---------------------------------------------------------------------------
 
-/// `P1` order (packet 08) — C++ `Remote_SendNetPacket_08` with processor 1.
-pub fn p1_order(
-    state: StateRef<'_>,
-    id: UnitId,
-    order: UnitOrder,
-    order_state: UnitOrderState,
-) -> Option<max_core::input::Command> {
-    let unit = state.unit(id)?;
-
-    Some(max_core::input::Command::Order(
-        max_core::input::Packet08Order {
-            unit: id,
-            payload: max_core::input::OrderPayload::P1(max_core::input::PayloadP1 {
-                order,
-                state: order_state,
-                prior_order: unit.orders,
-                prior_state: unit.state,
-                disabled_reaction_fire: unit.disabled_reaction_fire,
-            }),
-        },
-    ))
-}
-
-/// `P2` order (packet 08) — with a parent (`ORDER_REPAIR`/`ORDER_RELOAD`).
-pub fn p2_order(
-    state: StateRef<'_>,
-    id: UnitId,
-    order: UnitOrder,
-    order_state: UnitOrderState,
-    parent: Option<UnitId>,
-) -> Option<max_core::input::Command> {
-    let unit = state.unit(id)?;
-
-    Some(max_core::input::Command::Order(
-        max_core::input::Packet08Order {
-            unit: id,
-            payload: max_core::input::OrderPayload::P2(max_core::input::PayloadP2 {
-                p1: max_core::input::PayloadP1 {
-                    order,
-                    state: order_state,
-                    prior_order: unit.orders,
-                    prior_state: unit.state,
-                    disabled_reaction_fire: unit.disabled_reaction_fire,
-                },
-                parent_unit: parent,
-                experience: unit.experience,
-            }),
-        },
-    ))
-}
-
-/// `P3` order (packet 08) — with a destination cell (`ORDER_AWAIT`/`MOVE_TO_UNIT`).
-pub fn p3_order(
-    state: StateRef<'_>,
-    id: UnitId,
-    order: UnitOrder,
-    order_state: UnitOrderState,
-    move_to: Point,
-    enemy: Option<UnitId>,
-) -> Option<max_core::input::Command> {
-    let unit = state.unit(id)?;
-    let data = state.order_data(id);
-
-    Some(max_core::input::Command::Order(
-        max_core::input::Packet08Order {
-            unit: id,
-            payload: max_core::input::OrderPayload::P3(max_core::input::PayloadP3 {
-                p2: max_core::input::PayloadP2 {
-                    p1: max_core::input::PayloadP1 {
-                        order,
-                        state: order_state,
-                        prior_order: unit.orders,
-                        prior_state: unit.state,
-                        disabled_reaction_fire: unit.disabled_reaction_fire,
-                    },
-                    parent_unit: unit.parent_unit,
-                    experience: unit.experience,
-                },
-                move_to,
-                fire_on: data.fire_on,
-                enemy_unit: enemy,
-                transfer_cargo: unit.transfer_cargo,
-                stealth_dice_roll: unit.stealth_dice_roll,
-            }),
-        },
-    ))
-}
-
-/// Order packet (08) at the payload level the oracle picks for the new order,
-/// filled with the unit's current fields.
+/// Order packet (08) constructors — the **single** implementation lives in
+/// `max_core::order_build` (`ai-plugin-design.md` §5.2, hybrid light).
 ///
-/// This is the menu side of `Remote_SendNetPacket_08`: the level follows the
-/// *new* order (`Remote_Init`, `remote.cpp:661-724`) — `ORDER_BUILD`/
-/// `ORDER_CLEAR`/`ORDER_TRANSFORM`/`ORDER_DISABLE` are P4
-/// (`Remote_OrderProcessor4_Write`, `:484-500`), `ORDER_AWAIT` is P3 (`:443-460`),
-/// `ORDER_SENTRY` is P1 (`:371`) — and every higher level is filled from the
-/// unit exactly as its write function does. A payload whose level does not match
-/// the order byte is rejected by `events::apply_packet_08` as malformed (`:311`)
-/// and the wire decoder reads a body the encoder never wrote
-/// (`read_order_payload` selects the shape from the order byte).
-///
-/// `ORDER_17` has an empty payload, so `None` means the packet cannot be built.
-pub fn order_for_unit(
-    state: StateRef<'_>,
-    id: UnitId,
-    order: UnitOrder,
-    order_state: UnitOrderState,
-) -> Option<max_core::input::Command> {
-    let unit = state.unit(id)?;
+/// The menu, the HUD and the external `PlayerDriver`s of `max_drivers` build their
+/// orders with these very functions, so there is no second order semantics: a driver
+/// fills the same payload levels from the same unit fields as a click does.
+/// Re-exported here because the whole UI calls them through `unitmenu::…`.
+pub use max_core::order_build::{
+    order_for_unit, order_with_reaction_fire, p1_order, p2_order, p3_order,
+};
 
-    order_packet(state, id, order, order_state, unit.disabled_reaction_fire)
-}
 
-/// Order packet (08) for an explicit `disabled_reaction_fire`, at the payload level
-/// the oracle picks for the new order.
-///
-/// `disabled_reaction_fire` is part of the common processor-1 fields
-/// (`Remote_OrderProcessor1_Write`, `remote.cpp:371-390`), so the `Manual` toggle
-/// and the sentry reset (`UnitsManager_Popup_OnClick_Manual`, `units_manager.cpp:534`;
-/// `UnitsManager_Popup_OnClick_Sentry`, `:390`) reach the peers only inside a
-/// packet 08. The processor is chosen by the *new* order (`Remote_Init`,
-/// `remote.cpp:661-724`), and `events::apply_packet_08` rejects a payload whose
-/// level does not match that order as malformed (`:311`); the higher levels are
-/// filled with the unit's current fields, exactly as `Remote_SendNetPacket_08`
-/// would.
-///
-/// `ORDER_17` has an empty payload (no common fields), so it cannot carry the flag;
-/// `None` means the packet cannot be built.
-pub fn order_with_reaction_fire(
-    state: StateRef<'_>,
-    id: UnitId,
-    order: UnitOrder,
-    order_state: UnitOrderState,
-    disabled_reaction_fire: bool,
-) -> Option<max_core::input::Command> {
-    order_packet(state, id, order, order_state, disabled_reaction_fire)
-}
-
-/// Shared body of [`order_for_unit`]/[`order_with_reaction_fire`]: the unit's
-/// fields at the level selected by `order`.
-fn order_packet(
-    state: StateRef<'_>,
-    id: UnitId,
-    order: UnitOrder,
-    order_state: UnitOrderState,
-    disabled_reaction_fire: bool,
-) -> Option<max_core::input::Command> {
-    use max_core::input::{
-        OrderPayload, Packet08Order, PayloadLevel, PayloadP1, PayloadP2, PayloadP3, PayloadP4,
-        PayloadP5,
-    };
-
-    let unit = state.unit(id)?;
-    let data = state.order_data(id);
-
-    let p1 = PayloadP1 {
-        order,
-        state: order_state,
-        prior_order: unit.orders,
-        prior_state: unit.state,
-        disabled_reaction_fire,
-    };
-    let p2 = PayloadP2 {
-        p1,
-        parent_unit: unit.parent_unit,
-        experience: unit.experience,
-    };
-    let p3 = PayloadP3 {
-        p2,
-        move_to: data.move_to,
-        fire_on: data.fire_on,
-        enemy_unit: unit.enemy_unit,
-        transfer_cargo: unit.transfer_cargo,
-        stealth_dice_roll: unit.stealth_dice_roll,
-    };
-
-    let payload = match PayloadLevel::for_order(order) {
-        PayloadLevel::Empty => return None,
-        PayloadLevel::P1 => OrderPayload::P1(p1),
-        PayloadLevel::P2 => OrderPayload::P2(p2),
-        PayloadLevel::P3 => OrderPayload::P3(p3),
-        PayloadLevel::P4 => OrderPayload::P4(PayloadP4 {
-            p3,
-            repeat_build: unit.repeat_build,
-            build_time: unit.build_time,
-            build_rate: unit.build_rate,
-            build_list: unit.build_list.clone(),
-        }),
-        PayloadLevel::P5 => OrderPayload::P5(PayloadP5 {
-            p3,
-            total_mining: unit.total_mining,
-            raw_mining: unit.raw_mining,
-            fuel_mining: unit.fuel_mining,
-            gold_mining: unit.gold_mining,
-        }),
-    };
-
-    Some(max_core::input::Command::Order(Packet08Order {
-        unit: id,
-        payload,
-    }))
-}
 
 /// Cursor click on an own unit with an active `cursor` mode (C++ `CURSOR_*`
 /// branches of `GameManager_ProcessMouse`).
@@ -1497,7 +1307,7 @@ pub fn load_mode_click(
         // malformed (`:311`) and the wire decoder (`read_order_payload`) read a P1
         // shape from a P2 body. The carrier never travels here — C++ stages it
         // locally (`GameManager_Unit->SetParent`, `game_manager.cpp:6830`).
-        return Ok(order_packet(
+        return Ok(order_with_reaction_fire(
             state,
             target,
             UnitOrder::Land,
