@@ -463,7 +463,10 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
             return false;
         };
 
-        self.build_menu = None;
+        // The order left the screen: the camera returns to the builder while the
+        // ghost tape is placed (owner decision 2026-12-01, see
+        // [`crate::App::close_build_menu`]).
+        self.close_build_menu();
         self.build_site = Some(BuildSiteSelect::new(
             builder,
             team,

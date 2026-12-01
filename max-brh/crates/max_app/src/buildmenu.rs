@@ -1508,7 +1508,10 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
                     self.apply_immediate(command);
                 }
 
-                self.build_menu = None;
+                // The order left the screen: the camera returns to the builder or
+                // the production building (owner decision 2026-12-01, see
+                // [`crate::App::close_build_menu`]).
+                self.close_build_menu();
 
                 Some(match head {
                     // `MobileBuildMenu::Build` (`buildmenu.cpp:936-947`): the mobile
