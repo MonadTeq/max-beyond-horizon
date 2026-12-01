@@ -876,10 +876,23 @@ fn the_hd_frame_is_the_current_hd_frame() {
     }
 }
 
-/// The in-game panels: an HD `ENDTRN_U` texture replaces the upscaled palette
-/// button (per-asset substitution), while the label painted over it stays 1:1.
+/// The in-game interface layer stays the **exact nearest `×S` upscale** of the
+/// 1:1 frame (`remaster-hd.md` §R5), even when the HD interface bank is loaded
+/// and resolves a picture.
+///
+/// Owner review 2026-12-01 (in-game frame, `cap-ingame-real-s2.png`): the HD
+/// interface pictures must not reach the match frame. The bank's interface class
+/// is xBRZ (small pictures) or the accepted external-AI render (large ones,
+/// `hd-art-production.md` §R5 Phase 5); both requantize every picture texel and
+/// brighten the bevels. The button captions are baked into the button pictures
+/// by the original (`Button::SetCaption`, `button.cpp:412-449`), so a filtered
+/// picture is a filtered label — measured as a bright fringe on the panel border
+/// (`#736753` → `#968E75`, +35 levels) and only 21 % exact `×2` device pixels in
+/// the whole frame. This gate pins the reviewed rule: the in-game panels are the
+/// pure `×S` upscale (100 % of the panel/label pixels), so the labels are crisp
+/// `×2` pixels with the original relief and no halo.
 #[test]
-fn hd_panel_buttons_are_substituted_from_the_ui_bank() {
+fn in_session_interface_stays_the_exact_nearest_upscale() {
     let scale = RenderScale::Hd2;
     let factor = scale.scale();
 
@@ -922,10 +935,6 @@ fn hd_panel_buttons_are_substituted_from_the_ui_bank() {
     ))
     .expect("manifest");
     let cache = max_assets::remaster::RemasterCache::with_manifest(&fixture, manifest);
-    let texture = HdImage::from_texture(
-        &cache.resolve(&tag).expect("the ENDTRN_U tag resolves"),
-    )
-    .expect("HD image");
     let bank = HdUiBank::new(cache, scale, registry);
 
     let source = ChromeSource::with_panels(
@@ -945,37 +954,45 @@ fn hd_panel_buttons_are_substituted_from_the_ui_bank() {
     let pp = app.render_frame();
     let hd = app.render_frame_hd(&mut presenter);
 
-    assert_eq!(presenter.stats().hd_ui, 1, "the ENDTRN_U texture is loaded");
-    assert!(presenter.stats().ui_bytes > 0);
+    assert_eq!(
+        presenter.stats().hd_ui,
+        0,
+        "the in-game interface must not resolve a picture of the HD bank"
+    );
 
-    // The button occupies (390, 2, 72, 21) logically; its first texel is the
-    // picture's transparent index, so the 1:1 layer left it untouched and the HD
-    // texture becomes visible at the button origin.
-    let rect = END_TURN_BUTTON;
-    assert_eq!(hd.get(rect.ulx * factor as i32, rect.uly * factor as i32), texture.texel(0, 0));
-
-    // The label over the button keeps the exact nearest ×S pixels.
     let expected = upscale_nearest(&pp, hd.width(), hd.height());
-    let mut label_pixels = 0;
+
+    assert_eq!(
+        hd, expected,
+        "the in-game interface (chrome, panels, baked captions) must be the exact \
+         nearest ×{factor} upscale of the 1:1 frame"
+    );
+
+    // The End Turn button: the caption baked into the picture and the picture
+    // itself are one layer, so both are the exact upscale — no substituted texel
+    // and no filtered relief anywhere in the button.
+    let rect = END_TURN_BUTTON;
+    let mut exact = 0;
 
     for y in rect.uly..rect.uly + rect.height {
         for x in rect.ulx..rect.ulx + rect.width {
-            let hd_pixel = hd.get(x * factor as i32, y * factor as i32);
-            let pp_pixel = expected.get(x * factor as i32, y * factor as i32);
+            for dy in 0..factor as i32 {
+                for dx in 0..factor as i32 {
+                    let hd_pixel = hd.get(x * factor as i32 + dx, y * factor as i32 + dy);
+                    let pp_pixel = expected.get(x * factor as i32 + dx, y * factor as i32 + dy);
 
-            if hd_pixel == pp_pixel {
-                label_pixels += 1;
+                    if hd_pixel == pp_pixel {
+                        exact += 1;
+                    }
+                }
             }
         }
     }
 
-    assert!(
-        label_pixels > 0,
-        "some 1:1 pixels of the button (its label) must survive the substitution"
-    );
-    assert_ne!(
-        hd, expected,
-        "an HD button must differ from the pure ×S upscale of the 1:1 frame"
+    assert_eq!(
+        exact,
+        (rect.width * rect.height * factor as i32 * factor as i32) as usize,
+        "every device pixel of the button (its picture and its label) must be the exact upscale"
     );
 }
 

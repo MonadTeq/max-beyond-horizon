@@ -1772,8 +1772,11 @@ impl<D: Dispatcher> App<D> {
     ///   carry the planet resource name, and a V70 load swaps the map under the
     ///   presenter, so [`HdPresenter::sync_terrain`] re-resolves the atlas before
     ///   the tiles are drawn;
-    /// * the window background is the HD `FRAMEPIC` when resolved, else the
-    ///   original palette picture nearest-scaled `×S`;
+    /// * the window background is the **original palette `FRAMEPIC`** as the
+    ///   exact nearest `×S` upscale (`remaster-hd.md` §R5): the HD chrome and the
+    ///   HD interface pictures are not applied to the in-game frame, so the baked
+    ///   button captions, the palette dither and the bevels of the original
+    ///   survive unchanged (see `App::composite_foreground`);
     /// * the layers that are laid out in 640×480 (panels, dialogs) are drawn at
     ///   1:1 and composited as the nearest `×S` upscale;
     /// * the message box is laid out natively at `×S` with the HD `Font5`
@@ -1821,9 +1824,11 @@ impl<D: Dispatcher> App<D> {
         let mut frame = RgbaBuffer::filled(width * factor, height * factor, style.unknown);
 
         if self.chrome_active() {
-            // The HD window background (or the original palette `FRAMEPIC`
-            // nearest-scaled to the render factor).
-            hd.draw_chrome_frame_at(&mut frame, factor);
+            // The window background: the original palette `FRAMEPIC` as the
+            // exact nearest `×S` upscale (§R5). The HD chrome/interface textures
+            // are deliberately not applied in the in-game frame: see
+            // `App::composite_foreground`.
+            hd.draw_chrome_frame_identity_at(&mut frame, factor);
 
             let area = max_render::layout::MAIN_MAP;
             let scaled_area = scaled_pixel_rect_by(area, factor);
@@ -1839,15 +1844,15 @@ impl<D: Dispatcher> App<D> {
 
             // Interface layers, bottom to top: panels, the message box over
             // the map, then the modal windows.
-            self.composite_foreground(&mut frame, factor, Foreground::Panels, hd);
+            self.composite_foreground(&mut frame, factor, Foreground::Panels);
             self.draw_status_message_hd(&mut frame, scaled_area, hd.fonts());
-            self.composite_foreground(&mut frame, factor, Foreground::Modals, hd);
+            self.composite_foreground(&mut frame, factor, Foreground::Modals);
         } else {
             // Full-screen mode: the whole frame is the map.
             let viewport = self.viewport().scaled(factor);
 
             self.draw_map_hd(&mut frame, &viewport, &mut stats, hd, false);
-            self.composite_foreground(&mut frame, factor, Foreground::Modals, hd);
+            self.composite_foreground(&mut frame, factor, Foreground::Modals);
             let whole =
                 scaled_pixel_rect_by(PixelRect::new(0, 0, width as i32, height as i32), factor);
             self.draw_status_message_hd(&mut frame, whole, hd.fonts());
@@ -1929,7 +1934,7 @@ impl<D: Dispatcher> App<D> {
     }
 
     /// Draws one 1:1 UI layer into an empty buffer and composites it over the
-    /// HD frame as the nearest `×S` upscale.
+    /// HD frame as the **nearest `×S` upscale**.
     ///
     /// The layer is drawn by the historical code at 640×480; an untouched pixel
     /// stays transparent and keeps the HD frame visible. Drawings that read the
@@ -1937,25 +1942,34 @@ impl<D: Dispatcher> App<D> {
     /// these layers — the message box is redrawn natively at `×S` by
     /// [`App::draw_status_message_hd`].
     ///
-    /// While the layer is drawn, [`max_render::hd_ui`] records every `MAX.RES`
-    /// interface picture it paints. After the upscale the HD texture of each
-    /// recorded picture replaces the upscaled palette image, with the pixels
-    /// painted over the picture (labels, counters) restored from the 1:1 layer.
-    fn composite_foreground(
-        &self,
-        frame: &mut RgbaBuffer,
-        factor: u32,
-        layer: Foreground,
-        hd: &mut HdPresenter,
-    ) {
+    /// # Why the interface pictures are not substituted here
+    ///
+    /// The `MAX.RES` interface pictures of the in-game layers (panels, buttons,
+    /// fields, dialogs) are **not** replaced by their HD texture. §R5 of
+    /// `remaster-hd.md` has always said the 640×480 interface enters the HD frame
+    /// as the nearest `×S` upscale, and the in-game frame has to keep it:
+    ///
+    /// * the button captions are baked into the button pictures by the original
+    ///   (`Button::SetCaption`, `button.cpp:412-449`), so a filtered upscale of
+    ///   the picture is a filtered upscale of the label — the xBRZ branch rounds
+    ///   the glyph relief and the external-AI branch of the hybrid interface
+    ///   pipeline (`hd-art-production.md` §R5 Phase 5) redraws it;
+    /// * the rest of the picture is requantized to the picture's own palette, so
+    ///   every flat interface texel moves by 1–4 levels and the flat bevels get
+    ///   the AI's bright fringes. Measured on the 2026-12-01 in-game frame: the
+    ///   panel border went `#736753` → `#968E75` (+35), and only 21 % of the
+    ///   frame's device pixels were still the exact `×2` of the 1:1 frame; with
+    ///   the per-asset identity rule below the whole interface layer is 100 %
+    ///   exact, which is the owner gate of that review.
+    ///
+    /// The HD interface art is still used where the whole screen *is* an
+    /// interface picture: the menu/dialog screens outside a match go through
+    /// [`App::render_hd`] and its capture-based substitution. Inside a match the
+    /// layer stays pixel-exact and the HD layers that remain are the map content
+    /// (terrain, unit sprites) and the natively drawn message box.
+    fn composite_foreground(&self, frame: &mut RgbaBuffer, factor: u32, layer: Foreground) {
         let (width, height) = self.viewport().screen();
         let mut foreground = RgbaBuffer::filled(width, height, Rgba::TRANSPARENT);
-        let registry = hd.ui_registry().cloned();
-        let capturing = registry.is_some();
-
-        if let Some(registry) = registry.as_ref() {
-            max_render::hd_ui::capture_begin(registry);
-        }
 
         match layer {
             Foreground::Panels => {
@@ -1966,17 +1980,7 @@ impl<D: Dispatcher> App<D> {
             Foreground::Modals => self.draw_modals(&mut foreground),
         }
 
-        let capture = if capturing {
-            max_render::hd_ui::capture_end()
-        } else {
-            None
-        };
-
         composite_upscaled(frame, &foreground, factor);
-
-        if let Some(capture) = capture {
-            hd.apply_ui_capture(frame, &foreground, &capture, factor);
-        }
     }
 
     /// The HD [`App::draw_status_message`]: the message box laid out and drawn

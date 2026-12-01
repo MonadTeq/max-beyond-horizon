@@ -1,6 +1,17 @@
 //! Substitution of the **interface pictures** of `MAX.RES` in the HD frame
 //! (`max-brh-docs/development/remaster-hd.md` §R5).
 //!
+//! # Where it applies
+//!
+//! The full-screen **menu and dialog screens** — the ones whose whole picture is
+//! an interface image — go through [`HdUiBank::apply`] and get the HD texture per
+//! asset. The **in-game frame does not**: §R5 keeps the 640×480 interface (window
+//! chrome, panels, buttons, dialogs) on the exact nearest `×S` upscale there,
+//! because the button captions are baked into the button pictures
+//! (`Button::SetCaption`, `button.cpp:412-449`) and every filtered upscale of a
+//! picture is a filtered upscale of the label on it — see
+//! `App::composite_foreground` and the owner review of 2026-12-01.
+//!
 //! The menus and panels draw `SimpleImage`/`BigImage` records through a handful
 //! of primitives (`blit_simple`, `draw_big_image`, `Panels::blit`, …) that only
 //! hold the decoded picture, not its resource name. The HD layer therefore works
@@ -428,6 +439,16 @@ impl HdUiBank {
     ///
     /// `dst` is the `S·aa` frame, `layer` the 1:1 interface layer the capture was
     /// taken from. The two use the same logical coordinates.
+    ///
+    /// # Captions are part of the picture
+    ///
+    /// The original bakes a button caption into the button picture
+    /// (`Button::SetCaption`, `button.cpp:412-449`), so [`restore_overlays`] can
+    /// only see the pixels a *later* primitive painted: a baked caption is
+    /// indistinguishable from the picture and is replaced by the texture — which
+    /// is why the in-game frame does not call this drawer at all
+    /// (`App::composite_foreground`). The menu screens, where a whole picture is
+    /// the interface, use it: their captions are painted over backgrounds.
     pub fn apply(
         &mut self,
         dst: &mut RgbaBuffer,

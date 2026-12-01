@@ -449,6 +449,10 @@ impl HdPresenter {
     /// Returns `false` when neither is available (the caller keeps the frame it
     /// has). The fallback is the per-asset rule of the remaster: a partial
     /// remaster still renders.
+    ///
+    /// The **in-game** frame does not use this drawer: it calls
+    /// [`Self::draw_chrome_frame_identity_at`] so the interface stays the exact
+    /// nearest `×S` upscale of the 1:1 layer (`remaster-hd.md` §R5).
     pub fn draw_chrome_frame(&self, frame: &mut RgbaBuffer) -> bool {
         self.draw_chrome_frame_at(frame, self.scale.scale())
     }
@@ -470,6 +474,33 @@ impl HdPresenter {
                     > 0
             }
             None => self.chrome.draw_frame_at(frame, factor).is_some(),
+        }
+    }
+
+    /// Draws the window background as the **exact nearest `×S` upscale** of the
+    /// original palette `FRAMEPIC`.
+    ///
+    /// This is the in-game rule (`remaster-hd.md` §R5): the 640×480 interface —
+    /// window chrome, panels, buttons, dialogs — is laid out at 1:1 and enters
+    /// the HD frame pixel-exact, so the button captions the panels draw over the
+    /// pictures, the palette dither and the bevels of the original survive
+    /// unchanged. The HD `FRAMEPIC` and the HD interface pictures are **not**
+    /// applied there: the bank's interface class is either xBRZ-upscaled or the
+    /// accepted external-AI render (`hd-art-production.md` §R5 Phase 5), and both
+    /// requantize every picture texel and brighten the edges — measured on the
+    /// 2026-12-01 in-game frame as `+35` levels on the panel border and a bright
+    /// fringe around every label.
+    ///
+    /// Returns `false` when no palette chrome is loaded (the caller keeps the
+    /// frame it has); [`RenderScale::PixelPerfect`] never reaches the HD frame.
+    pub fn draw_chrome_frame_identity_at(&self, frame: &mut RgbaBuffer, factor: u32) -> bool {
+        if !self.is_hd() {
+            return false;
+        }
+
+        match self.chrome_source.as_ref() {
+            Some(source) => source.draw_frame_at(frame, factor) > 0,
+            None => false,
         }
     }
 

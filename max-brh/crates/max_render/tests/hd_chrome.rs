@@ -562,6 +562,36 @@ fn the_palette_fallback_of_the_frame_is_the_exact_1to1_picture() {
     ignore = "original game data is not present: place it into max-original/; test skipped"
 )]
 #[test]
+fn the_identity_frame_drawer_is_the_nearest_s_upscale() {
+    if original_data::max_res_missing() {
+        return;
+    }
+    let source = original_chrome();
+    let reference = palette_frame(&source);
+
+    for scale in [RenderScale::Hd2, RenderScale::Hd4] {
+        let (width, height) = scale.render_size();
+        let mut dst = RgbaBuffer::new(width, height);
+
+        assert_eq!(
+            source.draw_frame_at(&mut dst, scale.scale()),
+            width * height,
+            "{scale:?}: the whole frame is painted"
+        );
+        assert_eq!(
+            dst,
+            upscale_nearest(&reference, width, height),
+            "{scale:?}: the in-game window background is the exact nearest ×S upscale \
+             of the palette FRAMEPIC — no filtered interface texture reaches the match"
+        );
+    }
+}
+
+#[cfg_attr(
+    not(has_max_res),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
 fn the_palette_fallback_at_hd_is_the_nearest_s_upscale() {
     if original_data::max_res_missing() {
         return;

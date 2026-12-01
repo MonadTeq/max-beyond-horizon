@@ -457,6 +457,39 @@ impl ChromeSource {
         Rgba::from_rgb(self.frame.color(index))
     }
 
+    /// Draws the original palette `FRAMEPIC` over the whole `×factor` frame.
+    ///
+    /// This is the same equal-block mapping the HD drawers use
+    /// ([`HdChrome::frame_rect_at`]), so at `factor = S` every logical texel
+    /// becomes an exact `S × S` block: the result is the **nearest `×S` upscale**
+    /// of the 1:1 picture, byte for byte.
+    ///
+    /// The in-game frame uses this drawer instead of the HD `FRAMEPIC`: the
+    /// window chrome carries the bevels and the palette dither of the original
+    /// interface, and a filtered (xBRZ) or external-AI upscale of it requantizes
+    /// every texel and brightens the edges — the halo and the light fringes the
+    /// HD review of 2026-12-01 rejected (`remaster-hd.md` §R5: the interface
+    /// layer enters the HD frame as the nearest `×S` upscale).
+    pub fn draw_frame_at(&self, dst: &mut RgbaBuffer, factor: u32) -> u32 {
+        let frame = &self.frame;
+
+        stretch_sampled(
+            dst,
+            self.frame_rect_at(factor),
+            frame.width as u32,
+            frame.height as u32,
+            |x, y| frame.rgb(x, y).map(Rgba::from_rgb),
+        )
+    }
+
+    /// Render-pixel rectangle of the whole window at `factor`.
+    fn frame_rect_at(&self, factor: u32) -> PixelRect {
+        scaled_rect_by(
+            Rect::new(0, 0, layout::WINDOW_WIDTH, layout::WINDOW_HEIGHT),
+            factor,
+        )
+    }
+
     /// Color of an original `SimpleImage` texel; `None` outside or transparent.
     fn image_color(&self, image: &SimpleImage, x: u32, y: u32) -> Option<Rgba> {
         let index = image.pixel(x, y)?;
