@@ -2642,9 +2642,46 @@ impl<D: Dispatcher> App<D> {
         true
     }
 
-    /// Closes the X-FER window without an order (C++ `Esc`/`Cancel`).
-    pub fn cancel_transfer(&mut self) -> Option<String> {
+    /// Takes the open X-FER window out of the screen (every closing path) and
+    /// returns the camera to the transport.
+    ///
+    /// # Owner specification
+    ///
+    /// Leaving the cargo (load/unload) screen — `Done` with either transfer
+    /// direction, `Cancel`, `Esc` or a right click — must leave the camera on the
+    /// unit that opened it: the transport being loaded or unloaded
+    /// ([`transfermenu::TransferMenu::unit`], the C++ `source_unit`,
+    /// `transfermenu.cpp:148-166`). The window keeps one unit id for both directions
+    /// (the bar value only changes the sign), so the focus target needs no branch.
+    ///
+    /// # Oracle
+    ///
+    /// The C++ port does **not** move the camera on this path: `TransferMenu::Run`
+    /// (`transfermenu.cpp:289-303`) only ends the modal loop, and `~TransferMenu`
+    /// calls `GameManager_EnableMainMenu(SelectedUnit)` → `GameManager_MenuUnitSelect`
+    /// (`game_manager.cpp:5242-5277`, `:7141`), which re-enables the buttons and
+    /// resets `cursor`/`enter_mode` — neither touches `GameManager_MapViewCenter`.
+    /// C++ centres the map view only on explicit requests
+    /// (`GameManager_SelectNextUnit` `:1556-1558`, `UnitInfo::FollowUnit`
+    /// `unitinfo.cpp:3600-3602`, the minimap/report screens and team switches). Like
+    /// the build-menu centring (`ba20fb9e`), this is a port addition by the owner's
+    /// decision (2026-12-01), not a 1:1 oracle path.
+    ///
+    /// Presentation only: the camera is not part of the match state, so the snapshot
+    /// and the CRC do not change (`state-model.md`). A unit that has left the match
+    /// has no cell to show, and the camera stays where it is.
+    fn leave_transfer_menu(&mut self) -> Option<transfermenu::TransferMenu> {
         let menu = self.transfer_menu.take()?;
+
+        self.center_camera_on_unit(menu.unit);
+
+        Some(menu)
+    }
+
+    /// Closes the X-FER window without an order (C++ `Esc`/`Cancel`) and returns the
+    /// camera to the transport ([`App::leave_transfer_menu`]).
+    pub fn cancel_transfer(&mut self) -> Option<String> {
+        let menu = self.leave_transfer_menu()?;
         // `TransferMenu::~TransferMenu` → `GameManager_EnableMainMenu(&*SelectedUnit)`
         // → `GameManager_MenuUnitSelect` resets `cursor`/`enter_mode`.
         self.hud.cursor_mode = 0;
@@ -2670,7 +2707,7 @@ impl<D: Dispatcher> App<D> {
     /// by [`App::flush_orders`] in a demo match or by the session driver in a
     /// network one.
     pub fn confirm_transfer(&mut self) -> Option<(String, bool)> {
-        let menu = self.transfer_menu.take()?;
+        let menu = self.leave_transfer_menu()?;
         // As in `~TransferMenu`: `EnableMainMenu` → `MenuUnitSelect` resets
         // the cursor mode of the selected unit.
         self.hud.cursor_mode = 0;
@@ -2716,14 +2753,25 @@ impl<D: Dispatcher> App<D> {
     }
 
     /// Input in the open X-FER window — [`transfermenu::TransferMenu::input`].
+    ///
+    /// A right click cancels the transfer like `Esc`: in C++ the window does not
+    /// assign `RMB` (`TransferMenu::ProcessKey`, `transfermenu.cpp:101-154`), so this
+    /// is a port addition by the owner's decision (2026-12-01), the same as the
+    /// `RightClick` close of `BuildMenu` ([`crate::buildmenu`]).
     pub fn transfer_menu_input(
         &mut self,
         event: InputEvent,
     ) -> Option<transfermenu::TransferAction> {
-        let Some(mut menu) = self.transfer_menu.take() else {
-            return None;
+        let mut menu = self.transfer_menu.take()?;
+        let action = match event {
+            InputEvent::RightClick(..) => {
+                // `Esc` zeroes the amount before closing (`:105-107`); the right click
+                // takes the same path so the log line reads the same.
+                menu.amount = 0;
+                transfermenu::TransferAction::Cancel
+            }
+            other => menu.input(other),
         };
-        let action = menu.input(event);
         self.transfer_menu = Some(menu);
         Some(action)
     }
