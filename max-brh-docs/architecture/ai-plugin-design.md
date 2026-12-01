@@ -461,7 +461,8 @@ UI-поля.
 
 > Статус: **принято с правками** — предложение владельца 2026-12-02
 > («событийно-ориентированный ИИ в отдельном потоке»); полный разбор и вердикт
-> — §9.6. Проект (Ф2), в Ф1 не реализовано. Дополняет Д3/Д4, не заменяет их.
+> — §9.6. **Реализовано в Ф2** (§7.2: события, канальный адаптер, эталонный
+> BT-драйвер, гейты). Дополняет Д3/Д4, не заменяет их.
 
 #### 4.6.1 Событие и снимок — нужны ОБА
 
@@ -971,6 +972,131 @@ by design (нет пакета), поэтому оставлены как ест
 * Отдельный `.qa`-сценарий «партия с драйвером из меню»: путь меню покрыт
   интеграционным тестом (`max_app/tests/local_driver_slot.rs`), т.к. `.qa`-раннер
   не имеет команды для правого клика по кнопке типа.
+
+### 7.2 Ф2 — состояние реализации: событийный поток ИИ (2026-12-02)
+
+Реализован событийный поток §4.6 по решениям §9.6 в полном объёме **этой задачи**
+(события, канальный адаптер, эталонный BT-драйвер, гейты). Крейт LLM (`max_ai_llm`,
+§5), TB-батч/RT-поток LLM в `LocalPhase::DriverTurn` и гибрид LLM+скрипт (§5.4) в
+этот объём **не входят** — это оставшаяся часть Ф2.
+
+| Пункт §4.6 | Состояние | Где |
+|---|---|---|
+| `AiVisibleEvent` — 12 вариантов §4.6.2 + 2 агрегата, `seq` в каждом | сделано | `max_core/src/observer/events.rs` (`AiVisibleEvent`, `AiVisibleEventKind`, `AI_EVENT_SCHEMA_VERSION = 1`) |
+| Перслотовая выжимка (не UI-шина), фильтр видимости | сделано | `AiEventStream` (по слоту, шаг `observe`) + `filter_for_ai` (`N12` как чистая функция) |
+| N12: событие выводимо из `PlayerView(FogOfWar)` в том же `seq` | сделано | `AiVisibleEvent::derivable_from` + гейт `max_core/tests/observer_events.rs` |
+| Агрегированная история при ресинке (окно ≥ watchdog) | сделано | `ViewHistory` (`attacks_on_visible_enemy`, `resources_opened`, счётчики потерь), `PlayerView::history`, `ViewHistory::window_for_watchdog` |
+| Каналы §4.6.4: bounded crossbeam, `try_send`/`try_recv` | сделано | `max_drivers/src/event/channel.rs` (`DriverLink`/`DriverEnd`, `DriverInput`/`DriverOutput`) |
+| Переполнение: drop-oldest + счётчик + ресинк | сделано | `EventDriverHost::poll` (кольцо `staging`, `EventDriverStats::events_dropped`, `needs_resync` → `send_resync`) |
+| Watchdog (`N мс` → фолбэк), `catch_unwind` → `Failed` → лестница §4.5 | сделано | `event/host.rs` (`check_watchdog`, `run_engine`), `host.rs` (`poll_turn`: пост-проверка `status()`) |
+| Поток — деталь драйвера: спавн в `configure`, join в `shutdown` | сделано | `EventDriverHost::{configure, shutdown}`; `ThreadMode::Inline` — WASM-тир |
+| BT-драйвер §4.6.8 (`W = AiBlackboard`, `C = Command`, tick по событиям/фазам, без рантайма) | сделано | `max_drivers/src/bt/{blackboard,tree,driver}.rs`; id `plugin.bt-tree` |
+| RNG драйвера: `hash(match_seed, driver_id, slot, DRIVER_API_VERSION)` | сделано | `max_drivers/src/rng.rs`, `DriverConfig::match_seed` (аддитивно, N10) |
+| Приложение: драйвер по id, seed из партии | сделано | `max_app/src/drivers.rs` (`driver_by_id`/`driver_label`, `config.match_seed = setup.seed`) |
+
+#### Отступления реализации от эскиза (не меняют архитектуру и N12)
+
+1. **События строятся как проекция двух последовательных `PlayerView`**, а не из
+   очередей отчётов `GameState` (`take_unit_sounds`/`take_sabotage_reports`/…).
+   Причина: N12 выполняется **по построению** (событие — чистая функция двух
+   проекций), и не требуется менять фасад, который на каждом тике сам дренирует
+   эти отчёты в UI-шину (`universe.rs:1412-1429`); второй потребитель тех же
+   очередей означал бы правку шины, запрещённую §4.6.3. Следствия зафиксированы:
+   * `UnitDestroyed` — **только свои** юниты; уход врага из видимости — `EnemyLost`
+     (§4.6.2 это прямо допускает: «чужой — только если был видим слоту в `seq`
+     гибели, иначе факт придёт дельтой следующего снимка»);
+   * `Sabotage`: захват выводится из видимой дельты («свой юнит исчез, тот же юнит
+     (id или тип+клетка) появился у врага»), disable — из роста
+     `ViewUnit::disabled_turns_remaining` (аддитивное поле проекции, N10);
+   * `Production` — наблюдаемый шаг один (`Spawned`, появление своего юнита);
+     `builder` = `parent_unit`, когда симуляция его записывает, иначе `None`;
+   * `Industry` — переход комплекса в дефицит/из дефицита (`power`/`workers < 0`);
+     текст сообщения синтезируется из видимых полей комплекса (формулировка HUD —
+     презентация, §4.2);
+   * `MatchEnd` — **факт хоста** (`DriverPhase::MatchEnd`), а не событие проекции:
+     в `ViewPhaseKind` шесть фазовых состояний симуляции.
+2. **`PlayerView` дополнен аддитивно** (N10, `PLAYER_VIEW_VERSION` не бампается):
+   `history: ViewHistory` (serde `default`) — агрегированная история, которую
+   владелец потребовал в ресинке (2026-12-02), и `ViewUnit::disabled_turns_remaining`
+   (источник события `Sabotage`-disable).
+3. **Адаптер отправляет в поток текущий снимок на каждый тик** вместе с дельтой:
+   чёрная доска драйвера = «последний `PlayerView` + журнал» (§4.6.1), и снимок —
+   owned-проекция, которую приложение уже построило (сериализации мира нет; аргумент
+   N6/N8 в §4.6.1 относится к LLM-путю, §5.1). Дельта при этом сохраняет свою роль:
+   журнал «что изменилось», переполнение, drop-oldest, счётчик потерь и ресинк.
+4. **Watchdog — в миллисекундах** (`EventDriverSettings::watchdog`, дефолт 250 мс —
+   `DEFAULT_WATCHDOG_MILLIS`), как требует §4.6.7 «внутренняя настройка адаптера»;
+   окно хода в опросах хоста (`turn_timeout_polls`) сохранено. `DriverHost::poll_turn`
+   дополнительно проверяет `status()` **после** `poll` (§4.4), поэтому фолбэк по
+   watchdog срабатывает в том же кадре, а не на следующем.
+5. **Поток, объявленный failed, не join-ится** при `shutdown` (detach): join
+   зависшего потока подвесил бы приложение — ровно то, что закрывает watchdog.
+6. **`seq`** по умолчанию — монотонный счётчик наблюдений слота (детерминированный,
+   без wall-clock, N9); приложение может выровнять его с версией фасада
+   (`EventDriverHost::align_seq`).
+7. **Меню**: цикл драйверов на экране `Players` не менялся (builtin ⇄ scripted,
+   гейты Ф1); BT-драйвер доступен по id `plugin.bt-tree` (`driver_by_id`), ставится
+   тем же хостом и получает seed из `LocalSetup.seed`.
+8. **Зависимость**: `crossbeam-channel` (workspace) — единственная новая.
+
+#### Гейты Ф2 — прогоны и числа
+
+| Гейт | Что проверялось | Прогон | Результат |
+|---|---|---|---|
+| **a. Fair Play** | события ⊆ `PlayerView` (N12); 0 обращений к `GameState` из потока | `cargo nextest run -p max_core --test observer_events` + `-p max_drivers --test event_stream` | 3/3 и 2/2: за 40 тиков боевого сценария **43 события, 0 отброшено** фильтром; искусственный «лик» сквозь туман **отброшен** (с причиной «not visible»); grep-гейт по 8 файлам драйверной стороны (`src/event/*`, `src/bt/*`, `src/rng.rs`) не находит `GameState`/`StateRef`/`GameUniverse`/`StateDelta`/`snapshot_bytes`/`apply_now`/`submit_remote` |
+| **b. Неблокирующий** | try_send/try_recv; sleep драйвера не влияет на tick | `cargo nextest run -p max_drivers --test event_adapter_gates` | 8/8: движок спит **120 мс/тик**, худший `poll_turn` — **< 50 мс**, 20 опросов суммарно **< 500 мс**; переполнение → drop-oldest + счётчик (2/2 в `event_stream`) |
+| **c. Детерминизм RNG** | 2 прогона одного `match_seed` → одинаковые байты | там же | 8/8: две inline-прогонки одного seed дают **идентичные** Debug-байты команд; threaded == inline; `driver_seed` запинен (`17 548 409 868 672 639 459` для `(0x5EED0A11, "plugin.bt-tree", GREEN, 1)`), все 4 входа хеша меняют seed |
+| **d. Watchdog** | зависший драйвер → фолбэк, хост жив | там же | 8/8: watchdog **30 мс** при движке **250 мс/тик** → `FallbackTurn` в том же кадре, `stats.fallbacks ≥ 1`, `NoDriver` на следующем опросе, `shutdown_all` **< 500 мс** (поток detached, не join); паника в движке → `Failed` + `FallbackTurn`, приложение живо |
+| **e. CRC-пины (G1)** | `phase5_ai_determinism`, `p7` не перепинены; дефолт = builtin | `cargo nextest run -p max_core --test phase5_ai_determinism --test p7` | **16/16** зелёные, константы не тронуты; `max_core/tests/driver_slot.rs` (дефолт `SlotDriver::Builtin`) — без изменений |
+
+#### Тесты Ф2 (по `test-organization.md`)
+
+* unit в `src/*`: `max_core/src/observer/events_tests.rs` (**13** — правила проекции:
+  spotted-переход, потеря/уничтожение/захват/disable, агрегаты и окно, `seq`,
+  фильтр, `history` ресинка, таблица фаз), `max_drivers/src/rng_tests.rs` (**7** —
+  seed, домен, воспроизводимость, границы).
+* интеграционные в `tests/`: `max_core/tests/observer_events.rs` (**3** — гейт N12 на
+  боевом сценарии, лик через туман, перслотовость), `max_drivers/tests/event_stream.rs`
+  (**2** — переполнение/ресинк с агрегированной историей через записывающий движок,
+  grep-гейт Fair Play), `max_drivers/tests/event_adapter_gates.rs` (**8** — гейты
+  b/c/d, инлайн-паритет, пост-проверка статуса, счётчики), `max_drivers/tests/bt_driver.rs`
+  (**12** — демо-стратегия: отход, атака, разведка ресурса, «неразведанный ресурс не
+  разведуется», идемпотентность тика, бюджет операций, границы журнала, RNG-кубик,
+  только свои юниты).
+* всего добавлено **45 тестов** (max_core 16, max_drivers 29); golden/CRC не
+  перегенерировались (Q5), эталоны Ф1 не тронуты.
+* приложение: `max_app/src/drivers_tests.rs` — регистрация `plugin.bt-tree`,
+  установка через локальный хост, `config.match_seed = LocalSetup.seed` (в тех же 9
+  тестах модуля, новых файлов нет).
+
+#### Общий прогон и QA (2026-12-02)
+
+* `cargo check --workspace --all-targets` — зелёный (предупреждения — только
+  предсуществующие, в тестовых файлах `max_app` и `max_core/src/access_tests.rs`).
+* `cargo nextest run --workspace` — **3075 тестов: 3074 passed, 1 failed, 6 skipped**.
+  Единственное падение —
+  `max_assets::asset_inventory::real_distribution_manifest_matches_the_stage_one_gate`
+  (385 635 892 байт против 385 718 310 в эталоне) — **тот же предсуществующий дефект
+  набора данных `max-original/`**, что записан в §7.1 (те же числа байт-в-байт);
+  файлы `max_assets` и оракулы не менялись.
+* `qa_run` (headless, `--no-default-features`): сценарии **sp-full, ai-turn, combat-tb,
+  move-input, production, sp-tb, visual-screens** — все `PASS` (5635, 2705, 576, 5437,
+  2093, 1169, 3020 кадров соответственно).
+* `qa_golden_check`: набор `visual-screens` (20 кадров) — **без дрейфа**; `ai-turn`
+  (4 кадра, 1.29–1.30 %), `move-input` (`mine-selected.png`), `production` (21 кадр),
+  `sp-tb` (`sp-tb-turn1.png`) — **тот же дрейф, что в §7.1** (глифы текста: `diff-*.png`
+  показывает различия в подписях/хромной строке без смещений геометрии и сцены).
+  Эталоны не перегенерированы (Q5), триаж — за QA (`golden-triage.md`).
+
+#### Отложено (сознательно, остаётся Ф2)
+
+* Крейт `max_ai_llm` (§5.1–5.3), TB-батч и RT-поток LLM в `LocalPhase::DriverTurn`,
+  гибрид LLM+скрипт (§5.4) — следующий объём Ф2.
+* Персистентность конфигурации драйверов и `driver_seed` в заголовке replay (N10) —
+  как и в Ф1, replay воспроизводит входные команды.
+* Меню-цикл на три состояния (builtin ⇄ scripted ⇄ BT) — требует правки
+  закреплённого теста `setup_tests::player_driver_badge_reports_the_slot_driver`;
+  BT-драйвер ставится по id, UI-путь — вопрос владельца.
 
 ---
 

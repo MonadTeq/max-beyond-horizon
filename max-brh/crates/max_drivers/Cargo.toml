@@ -12,6 +12,9 @@ description = "M.A.X. BRH: player drivers — swappable order sources on the loc
 [dependencies]
 max_core = { path = "../max_core" }
 max_types = { path = "../max_types" }
+# The driver event channel (`ai-plugin-design.md` §4.6.4): a bounded MPMC channel with
+# the non-blocking `try_send`/`try_recv` surface the host polls with.
+crossbeam-channel = { workspace = true }
 
 [dev-dependencies]
 # `PlayerView` round-trip in the host tests (the observation is a serde projection).

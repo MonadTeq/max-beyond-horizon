@@ -63,7 +63,9 @@
 //!   decisions of `aiattack.cpp` (P6);
 //! * [`observer`] — `PlayerView`: the serde projection of one slot's visible
 //!   state (fog of war by default, `Full` only under `dev-unfair-observer`) that
-//!   external drivers observe (`ai-plugin-design.md` §4.2);
+//!   external drivers observe (`ai-plugin-design.md` §4.2), and its event delta
+//!   [`observer::events`]: `AiVisibleEvent` (the per-slot stream of §4.6.2), the
+//!   visibility filter (N12) and the aggregated `ViewHistory` of a resync;
 //! * [`order_build`] — the single implementation of `Command` payload assembly
 //!   (packets 08 P1–P5 and 38) shared by the menus, the HUD and the drivers
 //!   (`ai-plugin-design.md` §5.2, hybrid light);
@@ -167,9 +169,12 @@ pub use game::{
 };
 pub use hash::{MapHash, MapHashObject, UnitHash};
 pub use observer::{
-    full_visibility_available, ObserveError, PlayerView, ViewEconomy, ViewEnemyUnit, ViewMap,
-    ViewPhase, ViewResource, ViewUnit, Visibility, DEV_UNFAIR_OBSERVER_FEATURE,
-    PLAYER_VIEW_VERSION,
+    filter_for_ai, full_visibility_available, ticks_for_millis, AiEventFilterReport, AiEventStream,
+    AiVisibleEvent, AiVisibleEventKind, DroppedAiEvent, ObserveError, OrderRejectReason,
+    PlayerView, ViewAttackHistory, ViewEconomy, ViewEnemyUnit, ViewHistory, ViewMap, ViewPhase,
+    ViewPhaseKind, ViewResource, ViewResourceHistory, ViewUnit, Visibility,
+    AI_EVENT_SCHEMA_VERSION, DEFAULT_HISTORY_WINDOW_TICKS, DEFAULT_WATCHDOG_MILLIS,
+    DEV_UNFAIR_OBSERVER_FEATURE, PLAYER_VIEW_VERSION,
 };
 pub use order_build::{
     move_order, move_order_from_source, order_for_unit, order_from_source, order_with_reaction_fire,

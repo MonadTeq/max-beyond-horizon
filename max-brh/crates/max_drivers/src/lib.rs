@@ -25,6 +25,19 @@
 //! twice from one seed produces bit-identical `snapshot_bytes`, `state_checksum` and
 //! `replay_digest_crc`.
 //!
+//! # The event-driven path (phase Ф2, `ai-plugin-design.md` §4.6)
+//!
+//! [`event`] is the adapter that turns a decision engine into a `PlayerDriver`: it
+//! spawns the engine on a thread, feeds it the per-slot event stream
+//! ([`max_core::observer::AiVisibleEvent`], a projection of the observation, §4.6.2),
+//! keeps the delivery non-blocking and the channel bounded, resyncs the blackboard with
+//! the aggregated history after an overflow, and turns a panic or a wedged tick into
+//! [`DriverStatus::Failed`] (the fallback ladder of §4.5). [`bt`] is the reference
+//! engine: a small behavior tree whose `W` is the [`bt::AiBlackboard`] (snapshot +
+//! journal + history + own threat map) and whose `C` is `Command` (§4.6.8). The
+//! driver's dice come from its **own** generator, seeded by the host from the match seed
+//! ([`rng::driver_seed`], §4.6.6) — never from the simulation's `GameState::rng`.
+//!
 //! # Fairness (N5, gate G5)
 //!
 //! The default observation is [`max_core::observer::Visibility::FogOfWar`]. A driver
@@ -49,15 +62,27 @@
 
 #![forbid(unsafe_code)]
 
+pub mod bt;
 pub mod driver;
+pub mod event;
 pub mod host;
 pub mod manifest;
 pub mod ownership;
+pub mod rng;
 pub mod scripted;
 
+pub use bt::{
+    bt_manifest, reference_driver, reference_tree, Action, AiBlackboard as BtBlackboard, BtDriver,
+    BtStatus, Condition, Node, OperationBudget, ReferenceDriver, SyncBtDriver,
+    ThreatMap as DriverThreatMap, BT_DRIVER_ID, BT_DRIVER_VERSION, BT_MAX_OPERATIONS,
+};
 pub use driver::{
     DriverConfig, DriverError, DriverId, DriverPhase, DriverSignal, DriverStatus, PlayerDriver,
     BUILTIN_DRIVER_ID, DRIVER_API_VERSION,
+};
+pub use event::{
+    DriverChannelError, DriverInput, DriverLink, DriverObservation, DriverOutput, EventDriverHost,
+    EventDriverSettings, EventDriverStats, ThreadMode,
 };
 pub use host::{DriverHost, DriverPoll, DriverSlotState, DriverStats, DriverTurnOutcome};
 pub use manifest::{DriverCaps, DriverKind, DriverManifest, Fairness};
@@ -65,4 +90,5 @@ pub use ownership::{
     filter_orders, sanitize_chat, DriverFilterReport, OrderLimits, RejectReason, RejectedCommand,
     MAX_CHAT_CHARS,
 };
+pub use rng::{driver_seed, DriverRng};
 pub use scripted::{ScriptedDriver, SCRIPTED_DRIVER_ID};

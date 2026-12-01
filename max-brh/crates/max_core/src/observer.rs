@@ -56,6 +56,15 @@ use crate::universe::StateRef;
 use max_types::enums::{ResearchTopic, UnitType, RESEARCH_TOPIC_COUNT};
 use max_types::victory::MissionCategory;
 
+pub mod events;
+
+pub use events::{
+    filter_for_ai, ticks_for_millis, AiEventFilterReport, AiEventStream, AiVisibleEvent,
+    AiVisibleEventKind, DroppedAiEvent, OrderRejectReason, ViewAttackHistory, ViewHistory,
+    ViewPhaseKind, ViewResourceHistory, AI_EVENT_SCHEMA_VERSION, DEFAULT_HISTORY_WINDOW_TICKS,
+    DEFAULT_WATCHDOG_MILLIS,
+};
+
 /// Version of the [`PlayerView`] schema (`DriverApiVersion` companion, N10).
 ///
 /// Bumped whenever a field is removed or its meaning changes; additive fields do
@@ -254,6 +263,10 @@ pub struct ViewUnit {
     pub auto_survey: bool,
     /// Stealth/mine laying state.
     pub laying_state: u8,
+    /// Turns the unit stays disabled by a sabotage action
+    /// (`UnitInfo::disabled_turns_remaining`) — the player-visible "disabled N turns"
+    /// of the HUD; the event stream derives a `Sabotage` disable from it (§4.6.2).
+    pub disabled_turns_remaining: u8,
     /// Resource connectors of a building.
     pub connectors: u16,
     /// In transit between cells.
@@ -326,6 +339,7 @@ impl ViewUnit {
             disabled_reaction_fire: unit.disabled_reaction_fire,
             auto_survey: unit.auto_survey,
             laying_state: unit.laying_state,
+            disabled_turns_remaining: unit.disabled_turns_remaining,
             connectors: unit.connectors,
             in_transit: unit.in_transit,
         }
@@ -400,6 +414,15 @@ pub struct PlayerView {
     pub visible_units: Vec<ViewEnemyUnit>,
     /// The observer's economy.
     pub economy: ViewEconomy,
+    /// Aggregated visible history of the slot (§4.6.4 item 3).
+    ///
+    /// Empty in a plain [`PlayerView::observe`]; [`AiEventStream::with_history`] fills
+    /// it, and the host sends that form as the **resync** observation after an event
+    /// overflow — the owner decision of 2026-12-02 requires the resync snapshot to
+    /// carry the aggregated history of a window at least as long as the watchdog.
+    /// Additive (N10): a consumer that does not need it reads an empty history.
+    #[serde(default)]
+    pub history: ViewHistory,
 }
 
 impl PlayerView {
@@ -448,6 +471,7 @@ impl PlayerView {
             own_units,
             visible_units,
             economy,
+            history: ViewHistory::default(),
         })
     }
 

@@ -15,7 +15,7 @@ use super::{
     driver_by_id, driver_label, install_local_drivers, installation_log_line, observation_for,
     refusal_log_line,
 };
-use max_drivers::{DriverHost, ScriptedDriver, SCRIPTED_DRIVER_ID};
+use max_drivers::{DriverHost, ScriptedDriver, BT_DRIVER_ID, SCRIPTED_DRIVER_ID};
 
 fn setup_with_driver(slot: usize) -> LocalSetup {
     let mut setup = LocalSetup::default();
@@ -48,15 +48,49 @@ fn world() -> GameUniverse {
 }
 
 #[test]
-fn the_registry_knows_the_scripted_demo_only() {
+fn the_registry_knows_the_reference_drivers() {
     let known = max_drivers::DriverId::new(SCRIPTED_DRIVER_ID);
 
     assert!(driver_by_id(&known).is_some());
     assert_eq!(driver_label(&known), "scripted demo");
 
+    // Ф2 (`ai-plugin-design.md` §4.6.8): the reference behavior-tree driver is a driver
+    // like any other — the host still sees only the synchronous trait.
+    let reference = max_drivers::DriverId::new(BT_DRIVER_ID);
+    let driver = driver_by_id(&reference).expect("the reference driver ships");
+
+    assert_eq!(driver.manifest().id.as_str(), BT_DRIVER_ID);
+    assert_eq!(driver_label(&reference), "behavior tree (reference)");
+
     let unknown = max_drivers::DriverId::new("llm.not-shipped-yet");
     assert!(driver_by_id(&unknown).is_none());
     assert_eq!(driver_label(&unknown), "unknown driver");
+}
+
+#[test]
+fn the_reference_driver_installs_through_the_local_host() {
+    let mut universe = world();
+    let mut host = DriverHost::new();
+    let mut setup = setup_with_driver(1);
+    setup.set_team_driver(
+        TeamId::GREEN,
+        Some(max_drivers::DriverId::new(BT_DRIVER_ID)),
+    );
+
+    let report = install_local_drivers(&mut universe, &mut host, &setup);
+
+    assert_eq!(report.len(), 1);
+    assert!(report[0].1.is_ok(), "the reference driver installs: {report:?}");
+    assert!(host.has_driver(TeamId::GREEN));
+    assert_eq!(
+        universe.snapshot().slot_driver(TeamId::GREEN),
+        SlotDriver::External
+    );
+
+    // The driver's own generator is seeded from the match seed (§4.6.6), not from the
+    // simulation.
+    let config = host.config(TeamId::GREEN).expect("the configuration");
+    assert_eq!(config.match_seed, setup.seed);
 }
 
 #[test]

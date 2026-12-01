@@ -335,6 +335,17 @@ impl DriverHost {
         }
 
         let commands = entry.driver.poll(view);
+
+        // The driver may fail **during** the poll (a panic in its engine, a watchdog that
+        // fired inside the adapter — `ai-plugin-design.md` §4.6.4 item 4, §4.6.7): the
+        // batch of this poll is then discarded and the ladder replaces the turn, exactly
+        // as for a failure reported before the poll.
+        if entry.driver.status().is_failed() {
+            entry.stats.failures += 1;
+
+            return self.fallback(slot);
+        }
+
         let report: DriverFilterReport = filter_orders(state, slot, commands, &entry.config.limits);
 
         entry.polls += 1;

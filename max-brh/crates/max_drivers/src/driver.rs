@@ -173,6 +173,14 @@ pub struct DriverConfig {
     /// Turn window in host polls: after this many [`crate::DriverHost::poll_turn`]
     /// calls of one turn the turn is closed with the fallback policy.
     pub turn_timeout_polls: u32,
+    /// The seed of the match (`LocalSetup.seed`, the replay header).
+    ///
+    /// The host derives the driver's own generator from it
+    /// (`driver_seed = hash(match_seed, driver_id, slot, DRIVER_API_VERSION)`,
+    /// `ai-plugin-design.md` §4.6.6): the driver never reads `GameState::rng` (N2), and a
+    /// replay of the match reproduces the driver's dice. Additive (N10): the driver API
+    /// version does not change, an adapter that ignores the seed behaves as before.
+    pub match_seed: u32,
 }
 
 impl DriverConfig {
@@ -186,7 +194,15 @@ impl DriverConfig {
             limits: OrderLimits::default(),
             fallback: FallbackPolicy::default(),
             turn_timeout_polls: DEFAULT_TURN_TIMEOUT_POLLS,
+            match_seed: 0,
         }
+    }
+
+    /// The configuration with the match seed of the driver's own generator (§4.6.6).
+    pub fn with_match_seed(mut self, match_seed: u32) -> Self {
+        self.match_seed = match_seed;
+
+        self
     }
 }
 

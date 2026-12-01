@@ -108,6 +108,8 @@
 //! * the slab/building "growing" animation (`scaler_adjust`/`AwaitScaling`) runs
 //!   in the simulation, but the render frame does not scale it yet.
 
+use serde::{Deserialize, Serialize};
+
 use crate::access;
 use crate::classification::UnitTypeClassify;
 use crate::deploy::{LARGE_SLAB_IMAGE_COUNT, SMALL_SLAB_IMAGE_COUNT};
@@ -572,7 +574,7 @@ pub struct BuildReport {
 }
 
 /// Production event type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProductionEventKind {
     /// The factory spawned a unit (`SpawnNewUnit`).
     Spawned,

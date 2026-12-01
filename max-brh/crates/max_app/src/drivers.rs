@@ -25,7 +25,7 @@ use max_core::team::TeamId;
 use max_core::universe::LocalDispatcher;
 use max_drivers::{
     DriverConfig, DriverError, DriverHost, DriverId, DriverTurnOutcome, PlayerDriver,
-    ScriptedDriver, SCRIPTED_DRIVER_ID,
+    ScriptedDriver, BT_DRIVER_ID, SCRIPTED_DRIVER_ID,
 };
 
 use crate::local::{LocalSetup, LOCAL_TEAM_COUNT};
@@ -39,6 +39,9 @@ use crate::local::{LocalSetup, LOCAL_TEAM_COUNT};
 pub fn driver_by_id(id: &DriverId) -> Option<Box<dyn PlayerDriver>> {
     match id.as_str() {
         SCRIPTED_DRIVER_ID => Some(Box::new(ScriptedDriver::new())),
+        // Phase Ф2 (`ai-plugin-design.md` §4.6.8): the reference behavior-tree driver,
+        // threaded adapter included. The host stays synchronous — it only sees the trait.
+        BT_DRIVER_ID => Some(Box::new(max_drivers::reference_driver())),
         _ => None,
     }
 }
@@ -47,6 +50,7 @@ pub fn driver_by_id(id: &DriverId) -> Option<Box<dyn PlayerDriver>> {
 pub fn driver_label(id: &DriverId) -> &'static str {
     match id.as_str() {
         SCRIPTED_DRIVER_ID => "scripted demo",
+        BT_DRIVER_ID => "behavior tree (reference)",
         _ => "unknown driver",
     }
 }
@@ -93,6 +97,9 @@ where
 
         let mut config = DriverConfig::for_slot(team);
         config.team_name = setup.display_name(team);
+        // The driver's own generator is seeded by the host from the match seed
+        // (`ai-plugin-design.md` §4.6.6) — never from the simulation's RNG.
+        config.match_seed = setup.seed;
 
         match host.install(team, driver, config) {
             Ok(()) => {

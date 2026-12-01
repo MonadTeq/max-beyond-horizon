@@ -33,6 +33,8 @@
 //! * Packet **53** (complex totals) is not implemented in the C++ port at all; in Rust there are
 //!   data + application (DESIGN §2.4 listed it as part of the input model).
 
+use serde::{Deserialize, Serialize};
+
 use crate::enums::{PlayMode, UnitOrder, UnitOrderState, UnitType};
 use crate::geo::{PathStep, Point};
 use crate::team::{ResearchTopicInfo, TeamId};
@@ -614,7 +616,7 @@ pub struct Packet12MissionSupply {
 
 /// Packet type identifier (`max-brh-docs/protocol.md` §8.4, numbers after
 /// `TRANSPORT_APPL_PACKET_ID`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum PacketKind {
     /// Start-of-turn barrier.
