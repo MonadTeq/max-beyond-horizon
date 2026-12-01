@@ -590,7 +590,6 @@ fn hd_unit_sprites_equal_the_upscaled_1to1_drawing() {
     );
     let drawn_hd = draw_unit_sprites_with_animation_hd(
         assets,
-        palette,
         unit,
         &presentation,
         image_base,
@@ -616,6 +615,163 @@ fn hd_unit_sprites_equal_the_upscaled_1to1_drawing() {
         "the HD path painted a different pixel count"
     );
     assert_upscaled(&hd_frame, &pp, factor, "HD unit sprite");
+}
+
+/// **Regression gate: the palette-cycle animation of a building in HD.**
+///
+/// Oracle: `World::InitColorCycles`/`UpdateColorAnimations`
+/// (`max-cpp-port/src/world.cpp:190-239/542-557`) rotates the DAC slots; the
+/// power generator has no frame-by-frame animation — its powered-on body
+/// (`D_SMLBLD` frame 1) has its lights on the range `21..=24`, which the cycle
+/// rotates. In HD the sprite is an index map recolored through
+/// [`max_render::hd_sprites::IndexPaletteLut`], so the same rotation must reach
+/// the HD pixels.
+///
+/// The app used to pass its **already rotated** palette snapshot *and* the cycle
+/// clock to [`draw_unit_sprites_with_animation_hd`]; the renderer rotates the
+/// ranges itself, so every slot moved twice. The generator's lights all sit on
+/// slot 22, and the four colors of `21..=24` have period two (A, B, C, B): a
+/// double rotation names the same color forever, so the generator stood still in
+/// HD while the mine beacons and the water still moved — the reported "the power
+/// generators' animation is broken" defect. The function now always starts from
+/// the static system palette; this test pins the property: at a rotated cycle
+/// frame the HD drawing is still the exact `×S` upscale of the 1:1 drawing, and
+/// the pixels really change between two cycle frames.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn hd_power_generator_lights_follow_the_palette_cycles() {
+    use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
+    use max_core::geo::Point;
+    use max_core::team::TeamId;
+    use max_render::palette::{rotate_palette, ColorCycles};
+
+    let scale = RenderScale::Hd2;
+    let factor = scale.scale();
+    let Some(app) = started_app() else {
+        return;
+    };
+    let Some(assets) = app.assets() else {
+        return;
+    };
+    let Some(sprite) = assets.sprite(UnitType::PowerGenerator) else {
+        return;
+    };
+
+    let frames: Vec<Option<HdIndexFrame>> = (0..sprite.sheet.len())
+        .map(|index| {
+            sprite
+                .sheet
+                .frame(index)
+                .map(|frame| upscaled_index_frame(frame, factor))
+        })
+        .collect();
+    let shadows: Vec<Option<HdShadowFrame>> = (0..sprite.sheet.len())
+        .map(|index| {
+            sprite
+                .shadow
+                .as_ref()
+                .and_then(|shadow| shadow.frame(index))
+                .map(|frame| upscaled_shadow_frame(frame, factor))
+        })
+        .collect();
+    let bank = HdSpriteBank::with_frames(
+        sprite.sheet.clone(),
+        sprite.shadow.clone(),
+        scale,
+        frames,
+        shadows,
+    );
+    let mut hd =
+        HdPresenter::with_layers(scale, None, HdChrome::empty(scale), HdFonts::empty(scale))
+            .with_bank(UnitType::PowerGenerator, bank);
+
+    // A powered-on generator (`ORDER_POWER_ON`, `game_manager.cpp:5006`): the
+    // drawing picks `image_base + 1` — the frame whose lights are in `21..=24`.
+    let mut unit =
+        max_core::unit::UnitInfo::new(UnitType::PowerGenerator, TeamId::RED, max_core::UnitId(1));
+    unit.orders = UnitOrder::PowerOn;
+    unit.state = UnitOrderState::ExecutingOrder;
+    unit.grid = Point::new(10, 10);
+    unit.x = 10 * 64 + 32;
+    unit.y = 10 * 64 + 32;
+
+    let presentation = max_core::unit::UnitPresentation::default();
+    let image_base = 0;
+    let anchor = (MAP_AREA / 2, MAP_AREA / 2);
+    let mut previous: Option<RgbaBuffer> = None;
+    let mut animated = false;
+
+    for steps in [0u64, 1, 3] {
+        let mut cycles = ColorCycles::new();
+
+        for _ in 0..steps {
+            cycles.advance(1.0 / 6.0 + 0.001);
+        }
+
+        let palette = rotate_palette(&assets.system_palette, &cycles);
+        let mut one_to_one = RgbaBuffer::filled(MAP_AREA as u32, MAP_AREA as u32, Rgba::BLACK);
+        draw_unit_sprites_with_animation(
+            assets,
+            &palette,
+            &unit,
+            &presentation,
+            image_base,
+            unit.angle,
+            Default::default(),
+            true,
+            unit.connectors,
+            &mut one_to_one,
+            anchor,
+            64,
+        )
+        .expect("the generator has a sprite");
+
+        let mut hd_frame = RgbaBuffer::filled(
+            (MAP_AREA * factor as i32) as u32,
+            (MAP_AREA * factor as i32) as u32,
+            Rgba::BLACK,
+        );
+        draw_unit_sprites_with_animation_hd(
+            assets,
+            &unit,
+            &presentation,
+            image_base,
+            unit.angle,
+            Default::default(),
+            true,
+            unit.connectors,
+            &mut hd_frame,
+            (anchor.0 * factor as i32, anchor.1 * factor as i32),
+            64 * factor,
+            &mut hd,
+            &cycles,
+        )
+        .expect("the HD bank has the generator");
+
+        assert_upscaled(
+            &hd_frame,
+            &one_to_one,
+            factor,
+            "the HD generator at palette-cycle step",
+        );
+
+        if let Some(previous) = previous.as_ref() {
+            assert_ne!(
+                previous.pixels(),
+                hd_frame.pixels(),
+                "step {steps}: the powered generator lights must move with the \
+                 palette cycle (a double palette rotation froze them)"
+            );
+            animated = true;
+        }
+
+        previous = Some(hd_frame);
+    }
+
+    assert!(animated, "at least two cycle frames were compared");
 }
 
 // ---------------------------------------------------------------------------

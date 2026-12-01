@@ -49,6 +49,7 @@ pub mod credits;
 pub mod cursor;
 pub mod debug_text;
 pub mod dialog;
+pub mod exit_dialog;
 pub mod gamesetupmenu;
 pub mod hd;
 pub mod helpmenu;
@@ -682,6 +683,12 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// Open `OKCancelMenu` of the quick save/load (`okcancelmenu.cpp`). Modal;
     /// not part of the snapshot/CRC.
     pub(crate) save_confirm: Option<saveload::SaveConfirm>,
+    /// Open match-exit confirmation (`OKCancelMenu` on `Esc`,
+    /// `game_manager.cpp:5478`). Modal; not part of the snapshot/CRC.
+    pub(crate) exit_dialog: Option<crate::exit_dialog::ExitDialog>,
+    /// Whether the local match was paused before the exit dialog opened, so
+    /// `Cancel` restores the previous state (like the pause dialog).
+    pub(crate) exit_was_paused: bool,
     /// Open purchasable upgrades screen (P6). Not part of the snapshot/CRC.
     upgrade_menu: Option<upgrademenu::UpgradeMenu>,
     /// Open research screen (P7, `ResearchMenu`). Not part of the snapshot/CRC.
@@ -1330,6 +1337,8 @@ impl<D: Dispatcher> App<D> {
             save_load: None,
             last_save_slot: saveload::DEFAULT_SAVE_SLOT,
             save_confirm: None,
+            exit_dialog: None,
+            exit_was_paused: false,
             upgrade_menu: None,
             research_menu: None,
             unit_menu: None,
@@ -3807,6 +3816,79 @@ impl<D: Dispatcher> App<D> {
         }
 
         Some(action)
+    }
+
+    // -----------------------------------------------------------------------
+    // Match-exit confirmation (`OKCancelMenu` on `Esc`,
+    // `game_manager.cpp:5455-5480`)
+    // -----------------------------------------------------------------------
+
+    /// The open exit confirmation, if any.
+    pub fn exit_dialog(&self) -> Option<&crate::exit_dialog::ExitDialog> {
+        self.exit_dialog.as_ref()
+    }
+
+    /// Opens the match-exit confirmation. The local match is paused while the
+    /// window is open (`OKCancelMenu` blocks `GameManager_ProcessState` in C++).
+    ///
+    /// Returns `false` when the dialog is already open or no match is running.
+    pub fn open_exit_dialog(&mut self) -> bool {
+        if self.exit_dialog.is_some() || self.local.is_none() {
+            return false;
+        }
+
+        self.exit_was_paused = self.local.as_ref().is_some_and(|local| local.paused);
+
+        if let Some(local) = self.local.as_mut() {
+            local.paused = true;
+        }
+
+        self.exit_dialog = Some(crate::exit_dialog::ExitDialog::new());
+        self.play_sfx(sfx::Sfx::Button);
+        true
+    }
+
+    /// Input in the exit confirmation.
+    ///
+    /// `Ok` leaves the dialog open decision to the caller (it then leaves the
+    /// match); `Cancel`/`Esc`/`Enter` (the default button) close it and restore
+    /// the pause state. Returns the choice; `None` — the dialog was not open.
+    pub fn exit_dialog_input(
+        &mut self,
+        event: InputEvent,
+    ) -> Option<crate::exit_dialog::ExitChoice> {
+        use crate::exit_dialog::ExitChoice;
+
+        let dialog = self.exit_dialog.clone()?;
+        let choice = dialog.input(event);
+
+        match choice {
+            ExitChoice::None => {}
+            ExitChoice::Ok => {
+                // The caller leaves the match; the window must not stay open.
+                self.exit_dialog = None;
+                self.play_sfx(sfx::Sfx::Done);
+            }
+            ExitChoice::Cancel => {
+                self.close_exit_dialog();
+            }
+        }
+
+        Some(choice)
+    }
+
+    /// Closes the exit confirmation without leaving the match, restoring the
+    /// pause state the match had before (`Cancel`).
+    pub fn close_exit_dialog(&mut self) {
+        if self.exit_dialog.take().is_none() {
+            return;
+        }
+
+        if let Some(local) = self.local.as_mut() {
+            local.paused = self.exit_was_paused;
+        }
+
+        self.play_sfx(sfx::Sfx::Cancel);
     }
 
     /// Game assets (`None` before [`App::init_assets`]).

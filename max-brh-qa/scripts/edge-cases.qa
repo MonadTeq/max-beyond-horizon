@@ -171,7 +171,10 @@ select unit 0
 assert selected
 key ESC             # снять выделение
 assert screen=InGame
-key ESC             # выйти из партии
+key ESC             # окно подтверждения выхода (спецификация владельца: Esc = диалог, default Cancel)
+assert screen=InGame
+shot edge-exit-dialog
+click 440 331       # Ok (HELPOK: окно (253,126) + (155,193), 65x24)
 assert screen=MainMenu
 shot edge-back-to-menu
 

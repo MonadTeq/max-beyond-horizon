@@ -2189,17 +2189,24 @@ fn unit_move(ctx: &mut OrderContext<'_>) {
         return;
     }
 
-    // The destination cell is only known while the hull still is in its source
-    // cell: at `moved >= 32` the pixel has already crossed the border and the grid
-    // is the entered cell, so `grid + offset` would be the cell beyond it. The
-    // transition itself was validated by `ground_path_execute` on the source cell.
-    if moved == 0 {
-        let target = Point::new(ctx.unit.grid.x + offset.x, ctx.unit.grid.y + offset.y);
+    // The step destination cell — what `GroundPath::Execute` validated before the
+    // transition started (`groundpath.cpp:264-319`). It is only known while the hull
+    // still is in its source cell: at `moved >= 32` the pixel has already crossed the
+    // border and `grid` is the entered cell, so `grid + offset` would be the cell
+    // beyond it. This is also the cell the hull **enters**:
+    //
+    // a diagonal step puts the raster pixel exactly on the shared corner of four
+    // cells at the crossing (`moved + step == 64` with the 4-pixel budget), where
+    // `x >> 6`/`y >> 6` names a *side* cell — for a NE step from `(22,21)` the
+    // corner pixel belongs to `(23,21)`, not to the entered `(23,20)`. The side cell
+    // then made the occupancy check below cancel the whole route (the engineer was
+    // blocked by a unit standing beside the diagonal, stopped mid-cell and snapped
+    // back — the "engineer does not move" defect).
+    let target = Point::new(ctx.unit.grid.x + offset.x, ctx.unit.grid.y + offset.y);
 
-        if ctx.world.map.index(target.x, target.y).is_none() {
-            ctx.blocked_on_path_request(true);
-            return;
-        }
+    if moved == 0 && ctx.world.map.index(target.x, target.y).is_none() {
+        ctx.blocked_on_path_request(true);
+        return;
     }
 
     let distance_x = i32::from(offset.x) * step;
@@ -2217,10 +2224,17 @@ fn unit_move(ctx: &mut OrderContext<'_>) {
     // allowed cases open: a bridge (`access.cpp:169-192`), a mine
     // (`access.cpp:194-199`) and ground cover (`ROAD`/slabs) leave the cell
     // enterable, so only a second ship is refused here.
-    let entered = Point::new(
-        (x >> 6).clamp(0, i32::from(crate::geo::MAP_WIDTH) - 1) as i16,
-        (y >> 6).clamp(0, i32::from(crate::geo::MAP_HEIGHT) - 1) as i16,
-    );
+    //
+    // The entered cell is the step destination (`target`), never the raw pixel cell:
+    // on a diagonal the pixel cell is a side cell (see above). The crossing itself is
+    // detected on the pixel, as before — the hull changes cells at the border.
+    let crossed =
+        x >> 6 != i32::from(ctx.unit.grid.x) || y >> 6 != i32::from(ctx.unit.grid.y);
+    let entered = if crossed {
+        target
+    } else {
+        ctx.unit.grid
+    };
 
     if entered != ctx.unit.grid
         && access::is_accessible_unit(

@@ -2483,6 +2483,17 @@ where
         return session_pause_input(app, event);
     }
 
+    // Match-exit confirmation (`OKCancelMenu` on `Esc`, `game_manager.cpp:5478`):
+    // modal over the match; `Ok` leaves to the main menu, `Cancel`/`Esc`/`Enter`
+    // (the owner's default button) return to the match.
+    if app.exit_dialog().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| exit_dialog_control(app, x, y)) else {
+            return Transition::None;
+        };
+
+        return session_exit_dialog_input(app, event);
+    }
+
     // Quick save/load `OKCancelMenu` (`okcancelmenu.cpp`, C++ `GameManager_SaveLoadGame`):
     // modal over the game; `Enter` — confirm, `Esc` — cancel.
     if app.save_confirm().is_some() {
@@ -2976,6 +2987,11 @@ where
                 app.hud_mut().clear_interaction();
                 app.hud_mut().push_log("Cancelled");
                 Transition::None
+            } else if app.open_exit_dialog() {
+                // `OKCancelMenu_Menu(_(d2f1))` (`game_manager.cpp:5478`): the
+                // window asks before the match is left; only `Ok` leaves.
+                app.hud_mut().push_log("Exit to the main menu?");
+                Transition::None
             } else {
                 Transition::LeaveSession
             }
@@ -3138,6 +3154,30 @@ fn save_confirm_control<D: Dispatcher>(app: &App<D>, x: i32, y: i32) -> Option<P
         Some(confirm.cancel_rect())
     } else {
         None
+    }
+}
+
+/// The `Ok`/`Cancel` buttons of the match-exit confirmation.
+fn exit_dialog_control<D: Dispatcher>(app: &App<D>, x: i32, y: i32) -> Option<PixelRect> {
+    app.exit_dialog()?.control_at(x, y)
+}
+
+/// Input in the match-exit confirmation (`OKCancelMenu`, `Esc`).
+///
+/// `Ok` leaves the match (`GAME_STATE_3_MAIN_MENU` in `game_manager.cpp:5479`);
+/// `Cancel`/`Esc`/`Enter` close the window and return to the match.
+fn session_exit_dialog_input<D: Dispatcher>(app: &mut App<D>, event: InputEvent) -> Transition
+where
+    App<D>: SessionLocal,
+{
+    use crate::exit_dialog::ExitChoice;
+
+    match app.exit_dialog_input(event) {
+        Some(ExitChoice::Ok) => {
+            app.hud_mut().push_log("Left the match");
+            Transition::LeaveSession
+        }
+        _ => Transition::None,
     }
 }
 

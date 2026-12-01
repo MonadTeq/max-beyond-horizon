@@ -1456,13 +1456,21 @@ pub fn draw_unit_sprites_with_animation(
 /// `×S` nearest upscale of the 1:1 sprite, which is what makes the HD frame and
 /// the upscaled 1:1 frame agree when every asset is an exact upscale.
 ///
-/// `palette` is the frame palette (the animated snapshot or the system palette),
-/// like in the 1:1 path; the palette cycle frame is passed separately because
-/// the HD recolor LUT is keyed by it.
+/// # Palette cycles
+///
+/// The recolor state carries the **cycle frame** (`cycles`) and
+/// [`max_render::hd_sprites::HdSpriteRenderer::new`] builds its palette LUT from
+/// the **static** system palette rotated by that frame — the contract documented
+/// on the renderer. Passing an already rotated palette *and* the cycle frame
+/// rotated the ranges twice, and the power-generator lights sit on a palette
+/// range whose four colors have period two (`21..=24` = A, B, C, B), so a double
+/// rotation returned the same color on every step: the generators' blink stopped
+/// in HD while the mine beacons (R, G, C, G) still moved. The function therefore
+/// takes no palette and always starts from [`Assets::system_palette`]; the 1:1
+/// path keeps receiving [`crate::App::animated_palette`].
 #[allow(clippy::too_many_arguments)]
 pub fn draw_unit_sprites_with_animation_hd(
     assets: &crate::assets::Assets,
-    palette: &max_render::palette::Palette,
     unit: &max_core::unit::UnitInfo,
     presentation: &UnitPresentation,
     image_base: i16,
@@ -1509,8 +1517,12 @@ pub fn draw_unit_sprites_with_animation_hd(
         .unwrap_or(TeamColors::Derelict);
     let level = presentation.brightness.min(FULL_BRIGHTNESS_LEVEL);
     let state = max_render::hd_sprites::HdRecolorState::new(colors, level).with_cycles(cycles);
-    let (renderer, cache) =
-        hd.sprite_render_context(unit.unit_type, palette, &assets.brightness, state)?;
+    let (renderer, cache) = hd.sprite_render_context(
+        unit.unit_type,
+        &assets.system_palette,
+        &assets.brightness,
+        state,
+    )?;
 
     let shadow_offset = shadow_render_offset(presentation);
     let mut stats = UnitSpriteStats::default();
@@ -1947,6 +1959,7 @@ impl<D: Dispatcher> App<D> {
     fn draw_modals(&self, frame: &mut RgbaBuffer) {
         self.draw_build_menu(frame);
         self.draw_save_load(frame);
+        self.draw_exit_dialog(frame);
         self.draw_save_confirm(frame);
         self.draw_upgrade_menu(frame);
         self.draw_research_menu(frame);
@@ -2124,6 +2137,8 @@ impl<D: Dispatcher> App<D> {
         self.draw_save_load(&mut frame);
         // Quick save/load `OKCancelMenu` (S1.3) РІР‚вЂќ over the game.
         self.draw_save_confirm(&mut frame);
+        // Match-exit confirmation (`OKCancelMenu` on `Esc`).
+        self.draw_exit_dialog(&mut frame);
         // Upgrades screen (P6).
         self.draw_upgrade_menu(&mut frame);
         // Research screen (P7) and the help window over it.
@@ -2271,6 +2286,8 @@ impl<D: Dispatcher> App<D> {
         self.draw_save_load(&mut frame);
         // Quick save/load `OKCancelMenu` (S1.3).
         self.draw_save_confirm(&mut frame);
+        // Match-exit confirmation (`OKCancelMenu` on `Esc`).
+        self.draw_exit_dialog(&mut frame);
         // Upgrades screen (P6).
         self.draw_upgrade_menu(&mut frame);
         // Research screen (P7) and the help window over it.
@@ -2452,6 +2469,28 @@ impl<D: Dispatcher> App<D> {
             });
 
         confirm.draw(
+            frame,
+            self.assets().and_then(|assets| assets.help.as_ref()),
+            self.assets().and_then(|assets| assets.transfer.as_ref()),
+            fallback,
+        );
+    }
+
+    /// Draws the match-exit confirmation (`OKCancelMenu` on `Esc`,
+    /// `game_manager.cpp:5478`) over the frame.
+    pub(crate) fn draw_exit_dialog(&self, frame: &mut RgbaBuffer) {
+        let Some(dialog) = self.exit_dialog() else {
+            return;
+        };
+        let fallback = self
+            .assets()
+            .and_then(|assets| UiPalette::from_assets(assets))
+            .or_else(|| {
+                self.assets()
+                    .and_then(|assets| assets.menu.as_ref().map(|menu| menu.palette))
+            });
+
+        dialog.draw(
             frame,
             self.assets().and_then(|assets| assets.help.as_ref()),
             self.assets().and_then(|assets| assets.transfer.as_ref()),
@@ -2753,12 +2792,13 @@ impl<D: Dispatcher> App<D> {
                 let palette = self.animated_palette().unwrap_or(&assets.system_palette);
 
                 // HD mode: the R4 sprite bank of the type, with the original
-                // sprite renderer as the per-asset fallback of every frame.
+                // sprite renderer as the per-asset fallback of every frame. The HD
+                // path rotates the palette ranges itself from the cycle frame — it
+                // must not get the animated snapshot (see the function docs).
                 if let Some(presenter) = hd.as_deref_mut() {
                     if presenter.has_sprite(unit.unit_type) {
                         return draw_unit_sprites_with_animation_hd(
                             assets,
-                            palette,
                             unit,
                             &presentation,
                             image_base,
