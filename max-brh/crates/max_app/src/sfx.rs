@@ -15,6 +15,7 @@
 //! | panel/main menu buttons | `MBUTT0` | `game_manager.cpp:5446/5692/5713`; `menu.cpp:2182` |
 //! | `Help` button of the setup screens | `NHELP0` | `gamesetupmenu.hpp:77`, `networkmenu.hpp` |
 //! | player `Human`/`Computer`/`None`/`Clan` | `NHUMN0`/`NCOMP0`/`NNONE0`/`NCLAN0` | `chooseplayermenu.hpp:59-74` |
+//! | left panel opening / closing | `IOPEN0`/`ICLOS0` | `menulandingsequence.cpp:114/148` (`MenuLandingSequence::OpenPanel`/`ClosePanel`) |
 //! | self-destruct `Arm` | `MBUTT0` | `units_manager.cpp:312` |
 //! | placing a build site | `V_M049` | `game_manager.cpp:4569` (`PlayVoice`) |
 //! | repair/refuel/cargo transfer | `V_M210`/`V_M085`/`V_M224` | `game_manager.cpp:4609/4626/4675` |
@@ -93,6 +94,12 @@ pub enum Sfx {
     Button,
     /// `NHELP0` — `Help` button of the setup screen.
     Help,
+    /// `IOPEN0` — the left panel cover halves slide apart at the start of a match
+    /// (`MenuLandingSequence::OpenPanel`, `menulandingsequence.cpp:114`).
+    PanelOpen,
+    /// `ICLOS0` — the cover halves slide back over the interface when the match
+    /// ends (`MenuLandingSequence::ClosePanel`, `menulandingsequence.cpp:148`).
+    PanelClose,
     /// `NHUMN0` — choosing «Human» in the player slot.
     PlayerHuman,
     /// `NCOMP0` — choosing «Computer».
@@ -139,6 +146,8 @@ impl Sfx {
             Self::Cancel => "NCANC0",
             Self::Button => "MBUTT0",
             Self::Help => "NHELP0",
+            Self::PanelOpen => "IOPEN0",
+            Self::PanelClose => "ICLOS0",
             Self::PlayerHuman => "NHUMN0",
             Self::PlayerComputer => "NCOMP0",
             Self::PlayerNone => "NNONE0",

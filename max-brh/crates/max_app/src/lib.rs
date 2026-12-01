@@ -67,6 +67,7 @@ pub mod music;
 pub mod net;
 pub mod newgame;
 pub mod overlays;
+pub mod panel_anim;
 pub mod panels;
 pub mod portrait;
 pub mod preferences;
@@ -169,6 +170,7 @@ pub use net::{
     connect_horizon, run_network, run_network_with_sink, DirectEndpoint, FrameSink, LobbyInfo,
     NetworkOptions, NetworkReport, PacketHistogram, SharedDigest,
 };
+pub use panel_anim::{PanelAnimation, PanelPhase};
 pub use panels::{PanelButton, PanelState, Panels};
 pub use preferences::{
     PrefKey, Preferences, PreferencesAction, PreferencesAssets, PreferencesDialog, PreferencesInfo,
@@ -866,6 +868,12 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// `PLAY_OF`/`PAUSE_OF` panel buttons (`:3866-3874`). Frame-only: not part of
     /// the snapshot/CRC.
     portrait_playing: bool,
+    /// Opening/closing animation of the left panel cover halves
+    /// ([`panel_anim::PanelAnimation`], `MenuLandingSequence`). Started by the
+    /// interactive driver ([`App::open_panel`]/[`App::close_panel`]) and advanced
+    /// by the real frame time ([`App::advance_panel_animation`]). Frame-only: not
+    /// part of the snapshot/CRC, and `dt = 0` leaves it frozen.
+    panel_anim: panel_anim::PanelAnimation,
     /// User settings (`SETUP`/`PREFERENCES`/`OPTIONS` from
     /// `settings.cpp`). Not part of the snapshot/CRC: only `effects` (frames)
     /// and sound affect the simulation.
@@ -1331,6 +1339,7 @@ impl<D: Dispatcher> App<D> {
             growth_anims: std::collections::HashMap::new(),
             portrait: None,
             portrait_playing: false,
+            panel_anim: panel_anim::PanelAnimation::new(),
             preferences: Preferences::default(),
             campaign_mission_count: None,
             campaign_mission_index: None,
@@ -3375,6 +3384,74 @@ impl<D: Dispatcher> App<D> {
     }
 
     // -----------------------------------------------------------------------
+    // Left panel opening/closing (`MenuLandingSequence`)
+    // -----------------------------------------------------------------------
+
+    /// `MenuLandingSequence::OpenPanel` (`menulandingsequence.cpp:112-139`):
+    /// starts the 12-frame uncovering of the panel and plays `IOPEN0` (`:114`).
+    ///
+    /// Called by the interactive driver when a match's first frame is about to be
+    /// drawn; the animation itself ([`panel_anim`]) is presentation only, so a
+    /// headless run or a QA `shot` frame (`dt = 0`) never sees it.
+    ///
+    /// `false` — the animation is already running (a repeated trigger is ignored).
+    pub fn open_panel(&mut self) -> bool {
+        if !self.panel_anim.open() {
+            return false;
+        }
+
+        self.play_sfx(sfx::Sfx::PanelOpen);
+
+        true
+    }
+
+    /// `MenuLandingSequence::ClosePanel` (`menulandingsequence.cpp:141-157`):
+    /// starts the reverse 12-frame covering of the panel and plays `ICLOS0`
+    /// (`:148`).
+    ///
+    /// The oracle runs it only for a match whose display controls were
+    /// initialized (`GameManager_DisplayControlsInitialized`, `:142`), i.e. only
+    /// when the panel is really open — the same condition as `false` here.
+    pub fn close_panel(&mut self) -> bool {
+        if !self.panel_anim.close() {
+            return false;
+        }
+
+        self.play_sfx(sfx::Sfx::PanelClose);
+
+        true
+    }
+
+    /// Advances the panel animation by the real frame time; `true` when the phase
+    /// ended. `dt = 0` (QA/golden/headless frames) keeps the current frame.
+    pub fn advance_panel_animation(&mut self, dt: f32) -> bool {
+        self.panel_anim.advance(dt)
+    }
+
+    /// Offset of the panel cover halves in pixels, `None` — the plates are not on
+    /// screen and the panel shows the interface.
+    pub fn panel_cover_offset(&self) -> Option<i32> {
+        self.panel_anim.cover_offset()
+    }
+
+    /// `true` while `OpenPanel` runs.
+    ///
+    /// The original draws the live panel controls only after the animation
+    /// (`GameManager_MenuAnimateDisplayControls` is called after
+    /// `GameManager_LandingSequence.OpenPanel()`, `game_manager.cpp:1907/1970`), so
+    /// the revealed strip shows the static `FRAMEPIC` chrome until the plates are
+    /// gone.
+    pub fn panel_opening(&self) -> bool {
+        self.panel_anim.phase() == panel_anim::PanelPhase::Opening
+    }
+
+    /// `true` while `ClosePanel` runs — the driver defers leaving the match until
+    /// the cover is back.
+    pub fn panel_closing(&self) -> bool {
+        self.panel_anim.phase() == panel_anim::PanelPhase::Closing
+    }
+
+    // -----------------------------------------------------------------------
     // UI sounds (C++ `SoundManager::PlaySfx`)
     // -----------------------------------------------------------------------
 
@@ -4303,6 +4380,9 @@ impl<D: Dispatcher> App<D> {
         // (`game_manager.cpp:3016`), and the next selection decodes frame 0.
         self.portrait = None;
         self.portrait_playing = false;
+        // The panel cover halves of the previous match: a new match starts with an
+        // uncovered panel and runs `OpenPanel` from its own first frame.
+        self.panel_anim.reset();
     }
 
     /// Visual unit position in cells (fractional) for the frame.

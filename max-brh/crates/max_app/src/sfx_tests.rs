@@ -10,6 +10,12 @@ fn tags_match_the_cpp_resource_names() {
     assert_eq!(Sfx::BuildSitePlaced.tag(), "V_M049");
     assert!(Sfx::BuildSitePlaced.is_voice());
     assert!(!Sfx::Click.is_voice());
+    // The left panel animation (`MenuLandingSequence`): the cover halves slide
+    // apart with `IOPEN0` and back with `ICLOS0` (`menulandingsequence.cpp:114/148`).
+    assert_eq!(Sfx::PanelOpen.tag(), "IOPEN0");
+    assert_eq!(Sfx::PanelClose.tag(), "ICLOS0");
+    assert!(!Sfx::PanelOpen.is_voice(), "`PlaySfx(IOPEN0)` is an effect");
+    assert!(!Sfx::PanelClose.is_voice());
 }
 
 // -----------------------------------------------------------------------

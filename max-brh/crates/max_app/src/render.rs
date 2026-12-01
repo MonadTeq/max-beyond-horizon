@@ -1914,6 +1914,35 @@ impl<D: Dispatcher> App<D> {
         }
     }
 
+    /// Draws the cover halves of the left panel while the `MenuLandingSequence`
+    /// animation runs (`App::panel_cover_offset`).
+    ///
+    /// `None` — the animation is over (or never started): nothing is drawn, which
+    /// is what keeps every static frame byte-identical. The halves come from the
+    /// chrome (`PANELTOP`/`PANELBTM`, `max_assets::image::SimpleImage`) and are
+    /// blitted with the `FRAMEPIC` window palette, like the C++
+    /// `WindowManager_LoadSimpleImage(..., has_transparency = true)`.
+    fn draw_panel_cover(&self, frame: &mut RgbaBuffer) -> u32 {
+        let Some(offset) = self.panel_cover_offset() else {
+            return 0;
+        };
+        let Some(assets) = self.assets() else {
+            return 0;
+        };
+        let Some(chrome) = assets.chrome.as_ref() else {
+            return 0;
+        };
+        let (Some(top), Some(bottom)) = (chrome.panel_top.as_ref(), chrome.panel_bottom.as_ref())
+        else {
+            return 0;
+        };
+        let Some(palette) = UiPalette::from_assets(assets) else {
+            return 0;
+        };
+
+        crate::panels::draw_panel_cover(frame, &palette, top, bottom, offset)
+    }
+
     /// The modal windows over the map, in the original draw order.
     fn draw_modals(&self, frame: &mut RgbaBuffer) {
         self.draw_build_menu(frame);
@@ -1974,8 +2003,15 @@ impl<D: Dispatcher> App<D> {
         match layer {
             Foreground::Panels => {
                 if let Some(panels) = self.assets().and_then(|assets| assets.panels.as_ref()) {
-                    panels.draw(&mut foreground, self);
+                    // The same rule as the 1:1 frame: the live controls appear only
+                    // after `OpenPanel` (`App::panel_opening`).
+                    if !self.panel_opening() {
+                        panels.draw(&mut foreground, self);
+                    }
                 }
+
+                // The `MenuLandingSequence` cover halves, in the same layer.
+                self.draw_panel_cover(&mut foreground);
             }
             Foreground::Modals => self.draw_modals(&mut foreground),
         }
@@ -2210,8 +2246,19 @@ impl<D: Dispatcher> App<D> {
         // Panels over the map: buttons, portrait, statistics, grid, zoom,
         // coordinates РІР‚вЂќ like `GameManager_Draw*` in the original.
         if let Some(panels) = self.assets().and_then(|assets| assets.panels.as_ref()) {
-            panels.draw(&mut frame, self);
+            // While `OpenPanel` runs the live controls are not drawn yet
+            // (`GameManager_MenuAnimateDisplayControls` is called after the
+            // animation, `game_manager.cpp:1907/1970`): the strip the cover plates
+            // uncover shows the static `FRAMEPIC` chrome, exactly like the snapshot
+            // C++ restores under them (`image_1->Write(panel_top)`,
+            // `menulandingsequence.cpp:118`).
+            if !self.panel_opening() {
+                panels.draw(&mut frame, self);
+            }
         }
+
+        // The `MenuLandingSequence` cover halves over the panel.
+        self.draw_panel_cover(&mut frame);
 
         // Selected builder hint РІР‚вЂќ the `MESSAGE_BOX_INFO` message window
         // at the start of the map area (`MessageManager_DrawMessage`).

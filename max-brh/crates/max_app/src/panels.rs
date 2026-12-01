@@ -3054,6 +3054,42 @@ fn blit_icon(frame: &mut RgbaBuffer, palette: &UiPalette, image: &SimpleImage, u
     }
 }
 
+/// The two cover halves of the left panel at `offset` pixels —
+/// `MenuLandingSequence::AnimateStep` (`menulandingsequence.cpp:99-110`).
+///
+/// `OpenPanel`/`ClosePanel` blit `PANELTOP` at `(ulx, uly - offset)` and
+/// `PANELBTM` at `(ulx, uly + offset)` with the window palette (`:100-101`):
+/// the top half travels **up**, the bottom half **down**, so the plates slide
+/// apart from the middle of the panel. The blit is clipped by the main window
+/// (`WindowManager_DecodeSimpleImage` writes only the rows `uly >= 0` and stops
+/// at the window height, `window_manager.cpp:800-816`), which is the frame here.
+///
+/// The plates are an in-game 1:1 layer: the HD presentation never substitutes the
+/// interface pictures of a match frame (`App::composite_foreground`), so the
+/// `record_simple` capture of [`crate::menu::blit_simple`] has nothing to feed.
+pub fn draw_panel_cover(
+    frame: &mut RgbaBuffer,
+    palette: &UiPalette,
+    top: &SimpleImage,
+    bottom: &SimpleImage,
+    offset: i32,
+) -> u32 {
+    // The anchor correction (`ulx -= image->ulx`) is part of the oracle's blit;
+    // both plates carry `(0,0)`, so this only guards a rescaled resource.
+    let mut painted = crate::menu::blit_simple_anchored(frame, palette, top, 0, -offset, true);
+
+    painted += crate::menu::blit_simple_anchored(
+        frame,
+        palette,
+        bottom,
+        0,
+        layout::SIDE_PANEL_TOP_HEIGHT + offset,
+        true,
+    );
+
+    painted
+}
+
 /// Four statistics lines of the selected unit ([`rows_for`]).
 ///
 /// Rows that C++ does not draw remain the window background — [``None``].

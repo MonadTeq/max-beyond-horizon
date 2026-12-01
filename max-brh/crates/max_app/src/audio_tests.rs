@@ -213,4 +213,14 @@ fn real_game_data_resolves_menu_click_and_unit_sounds() {
     assert!(player.has_clip(MENU_CLICK), "KBUY0 → kbuy0.spw");
     assert!(player.has_clip("TANK1"), "TANK1 → tank1.spw");
     assert!(!player.has_clip("NO_SUCH_SOUND"));
+    // `MenuLandingSequence`: `IOPEN0` → `iopen0.spw`, `ICLOS0` → `iclos0l.spw`
+    // (`menulandingsequence.cpp:114/148`).
+    assert!(
+        player.has_clip(crate::sfx::Sfx::PanelOpen.tag()),
+        "IOPEN0 → iopen0.spw"
+    );
+    assert!(
+        player.has_clip(crate::sfx::Sfx::PanelClose.tag()),
+        "ICLOS0 → iclos0l.spw"
+    );
 }

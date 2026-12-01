@@ -2051,6 +2051,28 @@ fn start_story_music(
     story.status_line()
 }
 
+/// Queued UI sounds ([`max_app::sfx::Sfx`]) → the audio player.
+///
+/// Voices follow `disable_voice`, effects `disable_fx`/volume — the split C++
+/// `SoundManager::PlaySfx` makes for the two sound families. Called per input
+/// event and once per frame: a sound queued by frame-level code (the panel
+/// animation of `MenuLandingSequence`) is played in its own frame, not on the next
+/// key press.
+#[cfg(feature = "sdl")]
+fn play_ui_sounds(app: &mut App, audio: &mut AudioPlayer) {
+    for sfx in app.take_sounds() {
+        let enabled = if sfx.is_voice() {
+            app.preferences().voice_enabled()
+        } else {
+            app.sound_enabled()
+        };
+
+        if enabled {
+            let _ = audio.play_once(sfx.tag());
+        }
+    }
+}
+
 /// Resumes the driver action kept aside when the story screen opened
 /// (`menu.cpp:514-545`, `2096-2098`).
 #[cfg(feature = "sdl")]
@@ -2072,6 +2094,10 @@ fn finish_story_screen(
                     password: None,
                 },
             };
+            // The scenario intro movie runs before the match interface in C++
+            // (`GameManager_PlayScenarioIntro` → `GameManager_LandingSequence.OpenPanel()`,
+            // `game_manager.cpp:1888-1907`), so the panel opens when the story ends.
+            app.open_panel();
             ctx.status.clear();
         }
         Some(StoryContinuation::LeaveSession) | None => {
@@ -2079,6 +2105,81 @@ fn finish_story_screen(
             *active_mission = None;
             // `menu.cpp:518-545`: a won campaign mission advances the progression at
             // the point the oracle returns to the main menu (after the story).
+            app.leave_local_game();
+            ctx.preferences = app.preferences().clone();
+            ctx.status = "Left the session".to_string();
+        }
+    }
+}
+
+/// Leaves the match screen: the victory/defeat story after a game over
+/// (`menu.cpp:495-512`), otherwise straight back to the main menu.
+///
+/// The driver calls it either at once or — for a match whose panel is open — after
+/// the `MenuLandingSequence::ClosePanel` animation
+/// (`game_manager.cpp:2013`, `menulandingsequence.cpp:141`).
+#[cfg(feature = "sdl")]
+fn leave_session(
+    app: &mut App,
+    ctx: &mut UiContext,
+    music: &mut MusicDirector,
+    screen: &mut Screen,
+    story_next: &mut Option<StoryContinuation>,
+    active_mission: &mut Option<max_assets::MissionDescriptor>,
+) {
+    // `menu.cpp:495-512`: after the game-over screen the mission's
+    // victory/defeat story is shown before the wrap-up returns to
+    // the main menu. Any other `LeaveSession` stays immediate.
+    let story = if matches!(screen, Screen::GameOver) {
+        let descriptor = active_mission.clone().or_else(|| {
+            let category = app.state_ref().mission_category();
+            let index = usize::from(app.state_ref().mission_index()).checked_sub(1)?;
+            ctx.missions
+                .as_deref()?
+                .missions(category)
+                .get(index)
+                .cloned()
+        });
+        let victory = app
+            .local()
+            .and_then(|local| local.outcome.as_ref())
+            .is_some_and(|outcome| outcome.victory);
+        let kind = if victory {
+            StoryKind::Victory
+        } else {
+            StoryKind::Defeat
+        };
+        let data_dir = app
+            .config()
+            .max_res
+            .parent()
+            .map(std::path::Path::to_path_buf)
+            .unwrap_or_default();
+
+        StoryScreen::for_mission(
+            descriptor.as_ref(),
+            kind,
+            usize::from(app.state_ref().mission_index()),
+            app.assets().map(|assets| &assets.max_res),
+            &data_dir,
+        )
+    } else {
+        None
+    };
+
+    match story {
+        Some(mut story_screen) => {
+            ctx.status = start_story_music(music, &mut ctx.audio, &mut story_screen);
+            *screen = Screen::MissionStory(Box::new(story_screen));
+            *story_next = Some(StoryContinuation::LeaveSession);
+        }
+        None => {
+            *story_next = None;
+            *active_mission = None;
+            *screen = Screen::MainMenu;
+            // `menu.cpp:518-545`: the wrap-up of a won campaign mission
+            // advances `last_campaign` in `App::preferences`; the menu reads
+            // the mirror, so it must follow the application.
             app.leave_local_game();
             ctx.preferences = app.preferences().clone();
             ctx.status = "Left the session".to_string();
@@ -2376,6 +2477,10 @@ fn run_ui(cli: &Cli) -> Result<()> {
     let mut skip_interval = true;
     let mut was_focused = presentation.window.is_focused();
     let mut logged_frames = 0u64;
+    // `Transition::LeaveSession` arrived while the panel cover halves are still
+    // down: the driver plays `MenuLandingSequence::ClosePanel`
+    // (`menulandingsequence.cpp:141-157`) and leaves when it is over.
+    let mut leaving_after_panel_close = false;
     // The reconnect policy shared by `--connect` and `--ui`.
     let mut reconnect = ReconnectPolicy::default();
     if let Some(attempts) = cli.reconnect_attempts {
@@ -2601,17 +2706,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
 
             // UI sounds (`Sfx`): voices — by `disable_voice`, effects — by
             // `disable_fx`/volume (C++ `SoundManager::PlaySfx`).
-            for sfx in app.take_sounds() {
-                let enabled = if sfx.is_voice() {
-                    app.preferences().voice_enabled()
-                } else {
-                    app.sound_enabled()
-                };
-
-                if enabled {
-                    let _ = ctx.audio.play_once(sfx.tag());
-                }
-            }
+            play_ui_sounds(&mut app, &mut ctx.audio);
 
             // Combat sounds are **not** drained here: they belong to the frame of
             // the shot, not to an input event — see the frame-level
@@ -2624,65 +2719,32 @@ fn run_ui(cli: &Cli) -> Result<()> {
                     return Ok(());
                 }
                 Transition::LeaveSession => {
-                    // `menu.cpp:495-512`: after the game-over screen the mission's
-                    // victory/defeat story is shown before the wrap-up returns to
-                    // the main menu. Any other `LeaveSession` stays immediate.
-                    let story = if matches!(screen, Screen::GameOver) {
-                        let descriptor = active_mission.clone().or_else(|| {
-                            let category = app.state_ref().mission_category();
-                            let index =
-                                usize::from(app.state_ref().mission_index()).checked_sub(1)?;
-                            ctx.missions
-                                .as_deref()?
-                                .missions(category)
-                                .get(index)
-                                .cloned()
-                        });
-                        let victory = app
-                            .local()
-                            .and_then(|local| local.outcome.as_ref())
-                            .is_some_and(|outcome| outcome.victory);
-                        let kind = if victory {
-                            StoryKind::Victory
-                        } else {
-                            StoryKind::Defeat
-                        };
-                        let data_dir = app
-                            .config()
-                            .max_res
-                            .parent()
-                            .map(std::path::Path::to_path_buf)
-                            .unwrap_or_default();
-
-                        StoryScreen::for_mission(
-                            descriptor.as_ref(),
-                            kind,
-                            usize::from(app.state_ref().mission_index()),
-                            app.assets().map(|assets| &assets.max_res),
-                            &data_dir,
-                        )
+                    // `GameManager_GameLoopCleanup` (`game_manager.cpp:2013`) —
+                    // `MenuLandingSequence::ClosePanel()`: the panel cover halves
+                    // slide back over the interface (with `ICLOS0`) before the match
+                    // screen is left, so the leave is deferred until they are down.
+                    //
+                    // Only a visible match frame animates: on `GameOver` the panel
+                    // is not on screen any more, and a session whose panel never
+                    // opened (a failed network start, an already covered panel)
+                    // leaves at once — the oracle's
+                    // `GameManager_DisplayControlsInitialized` guard
+                    // (`menulandingsequence.cpp:142`). A repeated `LeaveSession`
+                    // while the animation runs is the same request, not a new one.
+                    if leaving_after_panel_close {
+                        // The close is already running: the frame loop leaves when it
+                        // is over.
+                    } else if matches!(screen, Screen::InSession { .. }) && app.close_panel() {
+                        leaving_after_panel_close = true;
                     } else {
-                        None
-                    };
-
-                    match story {
-                        Some(mut story_screen) => {
-                            ctx.status =
-                                start_story_music(&mut music, &mut ctx.audio, &mut story_screen);
-                            screen = Screen::MissionStory(Box::new(story_screen));
-                            story_next = Some(StoryContinuation::LeaveSession);
-                        }
-                        None => {
-                            story_next = None;
-                            active_mission = None;
-                            screen = Screen::MainMenu;
-                            // `menu.cpp:518-545`: the wrap-up of a won campaign mission
-                            // advances `last_campaign` in `App::preferences`; the menu reads
-                            // the mirror, so it must follow the application.
-                            app.leave_local_game();
-                            ctx.preferences = app.preferences().clone();
-                            ctx.status = "Left the session".to_string();
-                        }
+                        leave_session(
+                            &mut app,
+                            &mut ctx,
+                            &mut music,
+                            &mut screen,
+                            &mut story_next,
+                            &mut active_mission,
+                        );
                     }
                 }
                 Transition::StoryFinished => {
@@ -2748,6 +2810,10 @@ fn run_ui(cli: &Cli) -> Result<()> {
                                     password: None,
                                 },
                             };
+                            // `GameManager_LandingSequence.OpenPanel()`
+                            // (`game_manager.cpp:1907`): the first frame of the match
+                            // uncovers the left panel with `IOPEN0`.
+                            app.open_panel();
                         }
                         Err(error) => {
                             eprintln!("max-brh: local game: {error}");
@@ -2843,6 +2909,10 @@ fn run_ui(cli: &Cli) -> Result<()> {
                                             password: None,
                                         },
                                     };
+                                    // `GameManager_LandingSequence.OpenPanel()`
+                                    // (`game_manager.cpp:1907`): the first frame of
+                                    // the loaded mission uncovers the left panel.
+                                    app.open_panel();
                                 }
                             }
                         }
@@ -2860,6 +2930,12 @@ fn run_ui(cli: &Cli) -> Result<()> {
                 }
             }
         }
+
+        // UI sounds queued by frame-level code — the panel animation of
+        // `MenuLandingSequence` starts inside the transition handling above, and C++
+        // plays `IOPEN0`/`ICLOS0` in the frame that starts the animation
+        // (`menulandingsequence.cpp:114/148`), not on the next input event.
+        play_ui_sounds(&mut app, &mut ctx.audio);
 
         // M-SP: local match tick, turn timer and AI turns.
         //
@@ -2879,6 +2955,27 @@ fn run_ui(cli: &Cli) -> Result<()> {
         }
         let frame_dt = frame_seconds as f32;
         let simulation_steps = step_clock.plan(frame_seconds);
+
+        // The panel opening/closing animation (`MenuLandingSequence`) runs on the
+        // presentation clock: `dt` is the real frame time, and `dt = 0` keeps its
+        // frame, so no static 1:1 frame ever shows a half-open panel.
+        app.advance_panel_animation(frame_dt);
+
+        // `MenuLandingSequence::ClosePanel` is the last frame of a match: the leave
+        // requested on the session screen (`Transition::LeaveSession`) happens here,
+        // once the cover halves are back over the interface with no animation
+        // running any more.
+        if leaving_after_panel_close && !app.panel_closing() {
+            leaving_after_panel_close = false;
+            leave_session(
+                &mut app,
+                &mut ctx,
+                &mut music,
+                &mut screen,
+                &mut story_next,
+                &mut active_mission,
+            );
+        }
 
         // Menu/story screen animation (`Credits`, `Introduction`, campaign story
         // videos): `dt` is the real frame time, `dt = 0` keeps a freeze-frame.
@@ -2930,7 +3027,14 @@ fn run_ui(cli: &Cli) -> Result<()> {
             }
         }
 
-        if matches!(screen, Screen::InSession { .. }) && app.local_active() {
+        // The match is frozen while the panel covers close: the oracle runs
+        // `MenuLandingSequence::ClosePanel` from `GameManager_GameLoopCleanup`
+        // (`game_manager.cpp:2013`) after the game loop has stopped, so the last
+        // half second of the match shows the interface sliding shut, not a tick.
+        if matches!(screen, Screen::InSession { .. })
+            && app.local_active()
+            && !leaving_after_panel_close
+        {
             // Fixed-step simulation: a slow or fast render frame only decides
             // how many 60 Hz steps run, never how much time one tick covers.
             let mut update = max_app::local::LocalUpdate::default();
@@ -3329,6 +3433,8 @@ fn run_ui_session(
         status: String::new(),
         game_id: request.game_id.clone(),
         recorder,
+        leaving: false,
+        started: false,
     };
 
     runtime.block_on(run_network_with_sink(app, &options, Some(&mut sink)))
@@ -3359,12 +3465,29 @@ struct UiSessionSink<'a> {
     game_id: String,
     /// QA layer 2.5: the same event stream that goes to the HUD.
     recorder: Option<&'a mut Recorder>,
+    /// `Transition::LeaveSession` is waiting for the panel cover halves to close
+    /// (`MenuLandingSequence::ClosePanel`, `menulandingsequence.cpp:141`).
+    leaving: bool,
+    /// The match's first frame: `GameManager_LandingSequence.OpenPanel()`
+    /// (`game_manager.cpp:1953`) runs once, on the frame that starts the session.
+    started: bool,
 }
 
 #[cfg(feature = "sdl")]
 impl max_app::net::FrameSink for UiSessionSink<'_> {
     fn poll_input(&mut self, app: &mut App<NetworkDispatcher>) -> bool {
         app.update_visual_units(1.0 / 60.0);
+
+        if !self.started {
+            self.started = true;
+            // The panel covers of a started match slide apart (`OpenPanel`,
+            // `menulandingsequence.cpp:112`).
+            app.open_panel();
+        }
+
+        // The panel opening/closing animation (`MenuLandingSequence`) on the fixed
+        // 1/60 s frame clock of the network session.
+        app.advance_panel_animation(1.0 / 60.0);
 
         // 1. This frame's input → HUD (selection, orders, buttons).
         if let Some(recorder) = self.recorder.as_deref_mut() {
@@ -3375,7 +3498,6 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
         // Auto mode: a resize/fullscreen transition re-picks `S` before the
         // frame of this loop iteration is built (`adaptive-scale.md`).
         self.presentation.sync_auto_scale(app.assets());
-        let mut leave = false;
 
         for event in events {
             let input = input_event(event);
@@ -3392,7 +3514,16 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
 
             match handle_session_input(app, input) {
                 Transition::None => {}
-                Transition::LeaveSession | Transition::Quit => leave = true,
+                Transition::LeaveSession => {
+                    // `GameManager_GameLoopCleanup` (`game_manager.cpp:2013`):
+                    // the panel covers go back over the interface (with `ICLOS0`)
+                    // before the session window is left. A repeated request while the
+                    // animation runs is the same leave, not a new one.
+                    if !self.leaving && !app.close_panel() {
+                        self.leaving = true;
+                    }
+                }
+                Transition::Quit => self.leaving = true,
                 Transition::ApplyPreferences(preferences) => {
                     app.set_preferences(*preferences);
                     app.persist_preferences();
@@ -3409,7 +3540,7 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
             }
         }
 
-        if !running || leave {
+        if !running || (self.leaving && !app.panel_closing()) {
             return false;
         }
 
