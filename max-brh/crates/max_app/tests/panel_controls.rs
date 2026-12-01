@@ -139,3 +139,51 @@ fn the_zoom_slider_reacts_to_the_press() {
         "right end — the smallest zoom of the port's viewport"
     );
 }
+
+/// The slider is **dragged**: `GameManager_ProcessInput` repeats the
+/// `WINDOW_ZOOM_SLIDER_BUTTON` conversion on every frame with `MOUSE_PRESS_LEFT`
+/// (`game_manager.cpp:6651-6672`), so the zoom follows the pointer while the button
+/// is held; the release stops the drag.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn the_zoom_slider_follows_the_pointer_while_the_button_is_held() {
+    let Some(mut app) = fixture_app() else {
+        eprintln!("test fixture is missing: max-original/MAX.RES");
+
+        return;
+    };
+
+    let left = layout::ZOOM_SLIDER.ulx + max_app::panels::ZOOM_SLIDER_KNOB_OFFSET;
+    let y = layout::ZOOM_SLIDER.uly + layout::ZOOM_SLIDER.height / 2;
+    let middle = left + 40;
+
+    handle_session_input(&mut app, InputEvent::MouseClick(left, y));
+    assert_eq!(app.viewport().zoom(), 64, "left end of the slider — 1:1");
+
+    handle_session_input(&mut app, InputEvent::MouseMove(middle, y));
+    let dragged = app.viewport().zoom();
+    assert_eq!(
+        dragged,
+        max_app::panels::zoom_from_slider_x(middle),
+        "the drag uses the oracle conversion of the pointer x"
+    );
+    assert!(dragged < 64, "the pointer moved right — the zoom shrank");
+
+    // Back to the left end while still held: the zoom returns to 1:1.
+    handle_session_input(&mut app, InputEvent::MouseMove(left, y));
+    assert_eq!(app.viewport().zoom(), 64);
+
+    // The release ends the drag: later moves change nothing.
+    handle_session_input(&mut app, InputEvent::MouseMove(middle, y));
+    handle_session_input(&mut app, InputEvent::MouseRelease(middle, y));
+    let released = app.viewport().zoom();
+    handle_session_input(&mut app, InputEvent::MouseMove(left, y));
+    assert_eq!(
+        app.viewport().zoom(),
+        released,
+        "a release without a press must not drag the slider"
+    );
+}

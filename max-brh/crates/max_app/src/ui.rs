@@ -817,10 +817,13 @@ impl Screen {
         // GNW button semantics of the menu screens: a press over a button only arms
         // the `*D` picture, the action runs on the release over the same button
         // (`button.c:478-503`, `:670-760`). List rows are not GNW buttons and keep
-        // their press handling.
+        // their press handling; the `OptionsMenu` sliders are the press exception
+        // (`optionsmenu.cpp:663-667`).
         let event = match event {
             InputEvent::MouseClick(x, y) => {
-                if self.menu_control_at(ctx, x, y).is_some() {
+                if self.menu_control_at(ctx, x, y).is_some()
+                    && !self.menu_control_acts_on_press(x, y)
+                {
                     return Transition::None;
                 }
 
@@ -1879,6 +1882,16 @@ impl Screen {
         }
     }
 
+    /// Controls that act on the **press**: the `OptionsMenu` sliders.
+    ///
+    /// The original sets a slider's value on the down event and follows the pointer
+    /// while `MOUSE_PRESS_LEFT` is held (`optionsmenu.cpp:663-667`, `:486-498`); every
+    /// other control of the dialog is a `GNW` button and acts on the release
+    /// (`button.c:670-760`). A press on a slider must therefore reach the dialog.
+    fn menu_control_acts_on_press(&self, x: i32, y: i32) -> bool {
+        matches!(self, Self::Preferences(dialog) if dialog.slider_at(x, y).is_some())
+    }
+
     fn handle_main_menu(&mut self, ctx: &mut UiContext, event: InputEvent) -> Transition {
         let ui = build_main_menu(ctx.width, ctx.height, &ctx.status, ctx.mouse, ctx.focus);
         let mut activate: Option<usize> = None;
@@ -2534,9 +2547,22 @@ where
     // `Preferences` (`OptionsMenu::Run`, `PREFSPIC`) — a modal dialog: the map and
     // panels receive no input (`GameManager_DisableMainMenu`).
     if app.preferences_dialog().is_some() {
-        let Some(event) = gnw_modal_event(event, |x, y| {
-            app.preferences_dialog().and_then(|dialog| dialog.control_at(x, y))
-        }) else {
+        // The slider is the dialog's press exception: `OptionsMenu` sets the value on
+        // the down event and follows the pointer while the left button is held
+        // (`optionsmenu.cpp:663-667`, `:486-498`). Every other control is a `GNW`
+        // button and acts on the release over the same control.
+        let press_on_slider = matches!(event, InputEvent::MouseClick(x, y)
+            if preferences_slider_at(app, x, y));
+
+        let forwarded = if press_on_slider {
+            Some(event)
+        } else {
+            gnw_modal_event(event, |x, y| {
+                app.preferences_dialog().and_then(|dialog| dialog.control_at(x, y))
+            })
+        };
+
+        let Some(event) = forwarded else {
             return Transition::None;
         };
 
@@ -2545,9 +2571,21 @@ where
 
     // Research screen (P7) — modal, like `ResearchMenu::Run`.
     if app.research_menu().is_some() {
-        let Some(event) = gnw_modal_event(event, |x, y| {
-            crate::researchmenu::ResearchMenu::control_at(x, y)
-        }) else {
+        // The topic sliders are `Button::SetPFunc` controls: `GNW` runs the press
+        // function while the button is held (`button.c:508-531`), so the press acts at
+        // once and the pointer drags the value (`ResearchMenu_OnClick_Slider`).
+        let press_on_slider = matches!(event, InputEvent::MouseClick(x, y)
+            if crate::researchmenu::ResearchMenu::slider_row_at(x, y));
+
+        let forwarded = if press_on_slider {
+            Some(event)
+        } else {
+            gnw_modal_event(event, |x, y| {
+                crate::researchmenu::ResearchMenu::control_at(x, y)
+            })
+        };
+
+        let Some(event) = forwarded else {
             return Transition::None;
         };
 
@@ -2712,6 +2750,20 @@ where
                 app.hud_mut().panels.cursor_grid = grid;
             } else {
                 app.hud_mut().hover_button = hud::hud_button_at(width, height, x, y);
+            }
+
+            // The zoom slider follows the pointer while the left button is held:
+            // `GameManager_ProcessInput` runs its `WINDOW_ZOOM_SLIDER_BUTTON` case on
+            // every frame with `MOUSE_PRESS_LEFT` (`game_manager.cpp:6651-6672`).
+            if chrome && crate::press::held() {
+                let pressed_slider = crate::press::origin()
+                    .and_then(|(origin_x, origin_y)| panels::panel_button_at(origin_x, origin_y));
+
+                if pressed_slider == Some(PanelButton::ZoomSlider) {
+                    session_panel_zoom_drag(app, x);
+
+                    return Transition::None;
+                }
             }
 
             // The rectangle selection follows the pointer — `GameManager_GetWindowCursor`
@@ -3804,6 +3856,15 @@ where
     Transition::None
 }
 
+/// Whether the point lies on a slider row of the open `Preferences` dialog.
+///
+/// The press exception of `OptionsMenu`: a slider is set on the down event and
+/// dragged while the button is held (`optionsmenu.cpp:663-667`, `:486-498`).
+fn preferences_slider_at<D: Dispatcher>(app: &App<D>, x: i32, y: i32) -> bool {
+    app.preferences_dialog()
+        .is_some_and(|dialog| dialog.slider_at(x, y).is_some())
+}
+
 /// Input in the `Preferences` dialog over the game (C++ `OptionsMenu::Run`, `PREFSPIC`).
 ///
 /// `Done`/`Enter` apply and save the settings, `Esc` restores the opening
@@ -4272,6 +4333,21 @@ where
     }
 
     Transition::None
+}
+
+/// Chrome zoom **slider drag** — the value follows the pointer while LMB is held.
+///
+/// Oracle: `GameManager_ProcessInput`, `WINDOW_ZOOM_SLIDER_BUTTON`
+/// (`game_manager.cpp:6651-6672`) converts the cursor `x` into
+/// `64 − ((x − ulx − 14) · 60) / travel` on **every** frame with `MOUSE_PRESS_LEFT`,
+/// clamped to the groove. The window is not a `GNW` button, so there is no `MBUTT0`
+/// on the drag (unlike the panel buttons); the driver's press handler is the only
+/// sound of the whole gesture.
+fn session_panel_zoom_drag<D: Dispatcher>(app: &mut App<D>, x: i32)
+where
+    App<D>: SessionLocal,
+{
+    app.viewport_mut().set_zoom(panels::zoom_from_slider_x(x));
 }
 
 /// Mouse wheel → map zoom — `GameManager_ProcessInput` (`game_manager.cpp:6404-6414`).

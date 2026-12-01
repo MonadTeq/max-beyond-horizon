@@ -2972,9 +2972,9 @@ impl<D: Dispatcher> App<D> {
     /// visible, moving selected unit.
     ///
     /// Green markers are reachable this turn, blue ones in the following turns
-    /// ([`draw_path_markers`]). While the move order has been clicked but the next
-    /// tick has not applied it yet (no simulation path), the HUD preview line of
-    /// [`crate::hud::draw_path_preview`] is shown as a fallback.
+    /// ([`draw_path_markers`]). This is the **only** route display of the original:
+    /// between the click and the path of the order nothing is drawn, so the former
+    /// `hud::draw_path_preview` polyline (a port invention) is gone.
     fn draw_selected_unit_path(
         &self,
         frame: &mut RgbaBuffer,
@@ -2988,24 +2988,22 @@ impl<D: Dispatcher> App<D> {
         let state = self.state_ref();
         let team = state.player_team();
 
-        let mut markers = Vec::new();
+        let Some(unit) = self.hud().selected.and_then(|id| state.unit(id)) else {
+            return;
+        };
 
-        if let Some(unit) = self.hud().selected.and_then(|id| state.unit(id)) {
-            if draws_unit_path(unit, team) {
-                markers = state.path_markers(unit);
-            }
-        }
-
-        if !markers.is_empty() {
-            let palette = window_palette(assets);
-            stats.route_markers = draw_path_markers(frame, viewport, &markers, &palette);
+        if !draws_unit_path(unit, team) {
             return;
         }
 
-        // Fallback: the clicked order that the next tick has not applied yet.
-        if let Some(preview) = &self.hud.preview {
-            crate::hud::draw_path_preview(frame, viewport, preview);
+        let markers = state.path_markers(unit);
+
+        if markers.is_empty() {
+            return;
         }
+
+        let palette = window_palette(assets);
+        stats.route_markers = draw_path_markers(frame, viewport, &markers, &palette);
     }
 
     /// `Access_IsSurveyorOverlayActive` (`access.cpp:341-351`): the selected

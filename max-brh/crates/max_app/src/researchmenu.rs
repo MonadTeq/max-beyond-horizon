@@ -455,9 +455,54 @@ impl ResearchMenu {
     pub fn input(&mut self, event: InputEvent) -> ResearchAction {
         match event {
             InputEvent::MouseClick(x, y) => self.click(x, y),
+            // The slider is a `Button::SetPFunc` control of the oracle: `GNW` calls
+            // the press function on **every** frame while the pointer holds the button
+            // (`button.c:508-531`), so `ResearchMenu_OnClick_Slider` re-points the
+            // value at the cursor until the release.
+            InputEvent::MouseMove(x, y) => self.drag(x, y),
             InputEvent::Key(key) => self.key(key),
             _ => ResearchAction::None,
         }
+    }
+
+    /// The slider drag in progress: the row the press started on, re-pointed at `x`.
+    ///
+    /// Oracle: `ResearchMenu_OnClick_Slider` (`researchmenu.cpp:495-517`) fired on
+    /// every frame with the button held (see [`Self::input`]); the value formula is
+    /// [`Self::slider_value`], so the slider saturates at the ends on its own.
+    fn drag(&mut self, x: i32, _y: i32) -> ResearchAction {
+        if !crate::press::held() {
+            return ResearchAction::None;
+        }
+
+        let Some((origin_x, origin_y)) = crate::press::origin() else {
+            return ResearchAction::None;
+        };
+
+        if let Some(index) = Self::slider_index_at(origin_x, origin_y) {
+            self.slider(index, x);
+        }
+
+        ResearchAction::None
+    }
+
+    /// Whether the frame point is on the slider of any topic — the press exception of
+    /// the screen (the slider acts on the press, the arrows/buttons on the release).
+    pub fn slider_row_at(x: i32, y: i32) -> bool {
+        Self::slider_index_at(x, y).is_some()
+    }
+
+    /// Topic index of the slider under the frame point.
+    pub fn slider_index_at(x: i32, y: i32) -> Option<usize> {
+        let control = Self::control_at(x, y)?;
+
+        if control < 12 || (control - 12) % 3 != 0 {
+            return None;
+        }
+
+        let index = (control - 12) / 3;
+
+        (index < RESEARCH_TOPIC_COUNT).then_some(index)
     }
 
     /// Draws the screen over the 640×480 frame (`ResearchControl::Init/RefreshScreen`

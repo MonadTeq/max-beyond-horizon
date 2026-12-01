@@ -200,3 +200,39 @@ caption=NAME:up|down` (см. `scripts/README.md`): она сэмплирует *
 возвращены к HEAD. `visual-screens/new-game-tips|planet|landing` (0.12–0.34 %)
 тоже не трогались. После перепина `qa_golden_check` на все три набора — PASS,
 0 px на затронутых кадрах.
+
+## 2026-12-01 — цвет подписей меню приказов юнита + убрана линия маршрута
+
+Два осознанных изменения презентации (snapshot/CRC не затронуты):
+
+1. **Подписи попапа команд юнита — золотые, а не зелёные.** Оракул:
+   `GameManager_InitPopupButtons` — `button->SetCaption(caption, -1, 2)`
+   (`game_manager.cpp:3640`) без явных цветов, то есть действуют дефолты
+   `button.hpp:91-92`: `Fonts_GoldColor(165, 175, 199)` на up-картинке и
+   `Fonts_DarkOrageColor(5, 56, 199)` на down (`button.cpp:419-449`,
+   `fonts.cpp:24-25`). Порт рисовал `COLOR_GREEN (0x02)` — это карта-цвет, а не
+   `FontColor` этого меню. Исправлено в `unitmenu::draw`
+   (`draw_text_gnw_shadowed` + `button_caption_position(rect, -1, 2, …)`).
+2. **Убрана ломаная предпросмотра маршрута.** Оракул рисует маршрут только как
+   `unit->path->Draw` — треугольники `Paths_DrawMarker` (`game_manager.cpp:936-951`,
+   `groundpath.cpp:436-556`, `paths.cpp:376-395`); между кликом и путём приказа на
+   карте нет ничего. Порт-специфичная `hud::draw_path_preview` (сплошная зелёная
+   линия) удалена вместе с обоими вызовами (`render::draw_selected_unit_path`,
+   `hud::render_hud`).
+
+| Кадр | Было (baseline HEAD) | Стало до перепина | Дельта | Причина |
+|---|---|---|---|---|
+| `unit-menu/unit-menu-tank.png` | 0.875 % | 1.028 % | +0.153 % | золотые подписи |
+| `unit-menu/unit-menu-sentry-on.png` | 0.903 % | 1.056 % | +0.153 % | то же |
+| `unit-menu/unit-menu-builder.png` | 0.931 % | 1.102 % | +0.171 % | то же |
+| `unit-menu/unit-menu-targeting.png` | 0.875 % | 1.028 % | +0.153 % | то же |
+| `unit-menu/unit-menu-load.png` | 1.093 % | 1.279 % | +0.186 % | то же |
+| `unit-menu/unit-menu-infiltrator.png` | 0.922 % | 1.120 % | +0.198 % | то же |
+| `move-input/move-preview.png` | 0.939 % | 0.968 % | +0.029 % | убрана линия (≈90 px на один шаг) |
+
+Эталоны пересняты из `max-brh/qa-out/{unit-menu,move-input}`; после перепина
+`qa_golden_check` ⇒ **0 px**. Дрейф без изменений (не тронут, не связан с
+задачей): `unit-menu/self-destruct-arm` 1.057 %, `move-input/mine-selected`
+1.006 % — тот же формат имён инстансов (`Mk I …`), что и в записи 2026-11-28;
+на HEAD они уже красные. Официальный гейт `qa-all.sh` (`visual-screens` +
+`preferences`) — PASS, затронутых кадров там нет.

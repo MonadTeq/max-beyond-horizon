@@ -187,6 +187,17 @@ pub fn origin() -> Option<(i32, i32)> {
     })
 }
 
+/// Whether the left button is physically held right now (a press without a release).
+///
+/// The dragging widgets need the physical hold, not the release activation window:
+/// the `OptionsMenu` sliders point their value at the cursor for as long as
+/// `MOUSE_PRESS_LEFT` is down (`optionsmenu.cpp:486-498`) and the zoom slider does
+/// the same on every frame (`game_manager.cpp:6651-6672`). [`released_in`] and
+/// [`started_in`] stay true for one event after the release — a drag must not.
+pub fn held() -> bool {
+    PRESS.with(|press| press.get().frames == HELD)
+}
+
 /// Whether the pressed control is `rect` **and** the pointer is still over it.
 ///
 /// `button.c:478-503`: dragging the pointer off a held button restores `*U`; a

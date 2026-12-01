@@ -297,6 +297,100 @@ fn slider_click_sets_the_value_by_track_position() {
     assert_eq!(dialog.draft.quick_scroll, expected + 4);
 }
 
+/// The slider is **dragged**: a press starts the value, every pointer move while the
+/// left button is held re-points it (C++ `OptionsMenu::ProcessKeyPress` calls
+/// `UpdateSlider` on each frame with `MOUSE_PRESS_LEFT`, `optionsmenu.cpp:486-498`),
+/// and the release ends the drag — the pointer no longer changes the value.
+#[test]
+fn slider_drag_follows_the_pointer_while_the_button_is_held() {
+    let mut dialog = dialog(PreferencesVariant::InGame);
+    let rect = dialog.screen_rect(PrefKey::MusicLevel).expect("row");
+    let y = rect.uly + rect.height / 2;
+    let start = dialog.slider_screen_x(PrefKey::MusicLevel, 20).expect("x");
+    let far = dialog.slider_screen_x(PrefKey::MusicLevel, 80).expect("x");
+    let at_start = dialog.slider_value_at(PrefKey::MusicLevel, start).unwrap();
+    let at_far = dialog.slider_value_at(PrefKey::MusicLevel, far).unwrap();
+
+    // A press over the slider: the value appears at the press point.
+    crate::press::arm(start, y);
+    assert_eq!(
+        dialog.input(InputEvent::MouseClick(start, y)),
+        PreferencesAction::Changed
+    );
+    assert_eq!(
+        dialog.draft.music_level, at_start,
+        "value at the press point (57 px quantization)"
+    );
+
+    // The pointer moves: the value follows it.
+    crate::press::track(far, y);
+    assert_eq!(
+        dialog.input(InputEvent::MouseMove(far, y)),
+        PreferencesAction::Changed
+    );
+    assert_eq!(
+        dialog.draft.music_level, at_far,
+        "value follows the pointer (57 px quantization)"
+    );
+    assert!(at_far > at_start, "the drag moved the value up");
+
+    // Outside the groove the value saturates at the range end (`DrawSlider`,
+    // `optionsmenu.cpp:274-275`), the drag is not lost.
+    let past = rect.lrx() + 200;
+    crate::press::track(past, y);
+    assert_eq!(
+        dialog.input(InputEvent::MouseMove(past, y)),
+        PreferencesAction::Changed
+    );
+    assert_eq!(
+        dialog.draft.music_level,
+        PrefKey::MusicLevel.range().1,
+        "clamped to range_max"
+    );
+
+    // A move without a held button changes nothing: no drag is active.
+    crate::press::release(past, y);
+    let (min, max) = PrefKey::MusicLevel.range();
+    assert!((min..=max).contains(&dialog.draft.music_level));
+    assert_eq!(
+        dialog.input(InputEvent::MouseMove(far, y)),
+        PreferencesAction::None,
+        "the released slider does not follow the pointer"
+    );
+    assert_eq!(
+        dialog.draft.music_level,
+        max,
+        "the value stays where the release left it"
+    );
+
+    crate::press::clear();
+}
+
+/// A drag that began on a checkbox or an edit field does not touch a slider, and a
+/// pointer move over a slider without a press does nothing.
+#[test]
+fn only_a_press_on_the_slider_starts_the_drag() {
+    let mut dialog = dialog(PreferencesVariant::InGame);
+    let effects = dialog.screen_rect(PrefKey::Effects).expect("checkbox");
+    let before = dialog.draft.music_level;
+    let slider_y = dialog
+        .screen_rect(PrefKey::MusicLevel)
+        .expect("slider row")
+        .uly
+        + 10;
+
+    crate::press::arm(effects.ulx + 4, effects.uly + 4);
+    assert_eq!(
+        dialog.input(InputEvent::MouseMove(effects.lrx() + 400, slider_y)),
+        PreferencesAction::None,
+        "the drag belongs to the pressed control"
+    );
+    assert_eq!(dialog.draft.music_level, before);
+
+    crate::press::release(effects.ulx + 4, effects.uly + 4);
+    crate::press::clear();
+}
+
 /// Name field: click, input, `Enter` — the value into the draft (C++ `TextEdit`).
 #[test]
 fn player_name_edit_accepts_typing_and_enter() {

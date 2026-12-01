@@ -17,7 +17,7 @@
 //! | chat input line (packet 18) | [`ChatInput`] | [`draw_chat_input`] |
 //! | team resource bar | [`TeamUnits`] (gold + complexes) | [`resources_line`] |
 //! | End Turn / Menu buttons | `max_render::ui::Button` | [`hud_ui`] |
-//! | path preview | [`PathPreview`] (line by cells) | [`draw_path_preview`] |
+//! | path preview | [`PathPreview`] (data of the issued order) | [`crate::render::draw_path_markers`] |
 //!
 //! [`SurfaceMap`]: max_core::map::SurfaceMap
 //! [`UnitInfo`]: max_core::unit::UnitInfo
@@ -1983,8 +1983,9 @@ pub fn render_hud(buffer: &mut RgbaBuffer, view: &HudView<'_>) {
     let layout = hud_layout(buffer.width(), buffer.height());
 
     // Route arrows of the selected unit (`GameManager_RenderScanRangeIndicators`,
-    // `game_manager.cpp:936-951`); the line below is the "order clicked, next tick
-    // not applied yet" fallback.
+    // `game_manager.cpp:936-951`). The original has no other route preview: nothing is
+    // drawn between the click and the path of the order, so the port draws nothing
+    // either (the former polyline of the "order clicked" state is gone).
     let markers = view
         .hud
         .selected
@@ -1993,11 +1994,7 @@ pub fn render_hud(buffer: &mut RgbaBuffer, view: &HudView<'_>) {
         .map(|unit| view.state.path_markers(unit))
         .unwrap_or_default();
 
-    if markers.is_empty() {
-        if let Some(preview) = &view.hud.preview {
-            draw_path_preview(buffer, view.viewport, preview);
-        }
-    } else {
+    if !markers.is_empty() {
         // The HUD frame has no game palette in scope: the markers use the fixed
         // preview colors, the shape/color split comes from the simulation path.
         crate::render::draw_path_markers_hud(buffer, view.viewport, &markers);
@@ -2251,25 +2248,6 @@ pub fn draw_minimap(
     }
 
     stroke(buffer, rect, HUD_BORDER);
-}
-
-/// Draws the route preview: a line through cell centers + the destination marker.
-pub fn draw_path_preview(buffer: &mut RgbaBuffer, viewport: &Viewport, preview: &PathPreview) {
-    let points = preview.points();
-
-    for pair in points.windows(2) {
-        let from = tile_center(viewport, pair[0]);
-        let to = tile_center(viewport, pair[1]);
-
-        draw_line(buffer, from, to, PREVIEW_COLOR);
-    }
-
-    if let Some(last) = points.last() {
-        let (x, y) = tile_center(viewport, *last);
-        let marker = PixelRect::new(x - 3, y - 3, 7, 7);
-
-        stroke(buffer, marker, PREVIEW_COLOR);
-    }
 }
 
 /// Cell center on the screen (in frame pixels).

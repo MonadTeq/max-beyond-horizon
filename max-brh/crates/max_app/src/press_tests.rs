@@ -90,3 +90,34 @@ fn a_second_press_moves_the_feedback() {
     }
     assert_eq!(point(), None);
 }
+
+/// [`held`] is the physical button state: a drag needs it while the release window
+/// (`released_in`) is still open for the event that ended the press.
+#[test]
+fn held_ends_with_the_release_not_with_the_activation_window() {
+    assert!(!held(), "no press yet");
+
+    arm(15, 25);
+    assert!(held());
+
+    // Moving the pointer keeps the button held.
+    track(15, 25);
+    for _ in 0..100 {
+        advance();
+    }
+    assert!(held(), "a held button is not released by drawing frames");
+
+    // The release ends the hold at once, while the activation window still reports
+    // the press: a drag stops, the button action of the same event still runs.
+    release(15, 25);
+    assert!(!held(), "the release ends the hold at once");
+    assert!(released_in(rect()), "the activation window is intact");
+    assert!(started_in(rect()));
+
+    advance();
+    assert!(!held());
+
+    // A release without a press must not fabricate a hold.
+    release(15, 25);
+    assert!(!held(), "a release without a press does not start a hold");
+}

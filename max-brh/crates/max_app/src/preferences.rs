@@ -2003,13 +2003,63 @@ impl PreferencesDialog {
         Some(value.clamp(min, max))
     }
 
+    /// Row of a slider under the screen point (`None` — not a slider).
+    ///
+    /// The press rectangle of a slider is the `Image` of the oracle's
+    /// `InitSliderControl` (`optionsmenu.cpp:130-141`): the `PRFSLIT` groove plus
+    /// 10 px on each side, 20 px high — a [`Row`] of kind [`ControlKind::Slider`].
+    pub fn slider_at(&self, x: i32, y: i32) -> Option<usize> {
+        let lx = x - WINDOW_ULX;
+        let ly = y - WINDOW_ULY;
+
+        self.rows
+            .iter()
+            .position(|row| row.kind == ControlKind::Slider && row.rect.contains(lx, ly))
+    }
+
+    /// The drag of a slider (`OptionsMenu::ProcessKeyPress` → `UpdateSlider`).
+    ///
+    /// C++ points the value at the cursor for as long as the left button is held
+    /// (`optionsmenu.cpp:486-498`) — including outside the groove, where the value
+    /// saturates at the range ends (`DrawSlider`, `:274-275`). The slider is the one
+    /// the press started on, so the pointer may wander anywhere.
+    fn drag(&mut self, x: i32) -> PreferencesAction {
+        if !crate::press::held() {
+            return PreferencesAction::None;
+        }
+
+        let Some((origin_x, origin_y)) = crate::press::origin() else {
+            return PreferencesAction::None;
+        };
+        let Some(index) = self.slider_at(origin_x, origin_y) else {
+            return PreferencesAction::None;
+        };
+        let Some(row) = self.rows.get(index).cloned() else {
+            return PreferencesAction::None;
+        };
+        let Some(value) = self.slider_value_at(row.key, x) else {
+            return PreferencesAction::None;
+        };
+
+        if self.draft.int_value(row.key) == Some(value) {
+            return PreferencesAction::None;
+        }
+
+        self.draft.set_int(row.key, value);
+        self.focus = Some(index);
+
+        PreferencesAction::Changed
+    }
+
     /// Handles input.
     pub fn input(&mut self, event: InputEvent) -> PreferencesAction {
         match event {
             InputEvent::Key(key) => self.key(key),
             InputEvent::MouseClick(x, y) => self.click(x, y),
-            InputEvent::MouseMove(..)
-            | InputEvent::RightClick(..)
+            // The slider follows the pointer while the left button is held; the other
+            // controls are `GNW` buttons and ignore the move (`button.c:478-503`).
+            InputEvent::MouseMove(x, _) => self.drag(x),
+            InputEvent::RightClick(..)
             | InputEvent::MouseRelease(..)
             | InputEvent::MouseWheel(..) => PreferencesAction::None,
         }

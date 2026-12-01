@@ -43,9 +43,12 @@
 //! If the menu goes beyond the right edge of the map window — shift left by
 //! `width + Gfx_ZoomLevel` (one cell); vertically — within the map window.
 //!
-//! Label — `Button::SetCaption(caption, -1, 2)`: the `GNW_TEXT_FONT_2` font,
-//! color `COLOR_GREEN` (`0x02`), centered in the button; the pressed item is drawn
-//! with the `UNTBTN_D` picture (C++: `state[i]` → `image_up = UNTBTN_D`).
+//! Label — `Button::SetCaption(caption, -1, 2)`: the `GNW_TEXT_FONT_2` font, the
+//! default colours of `button.hpp:91-92` (`Fonts_GoldColor(165, 175, 199)` on the up
+//! picture, `Fonts_DarkOrageColor(5, 56, 199)` on the down one — **not** green),
+//! centered in the button with the offsets shrinking the centering rectangle; the
+//! pressed item is drawn with the `UNTBTN_D` picture (C++: `state[i]` →
+//! `image_up = UNTBTN_D`).
 //!
 //! # Input
 //!
@@ -113,7 +116,7 @@ use max_core::unit_values::{
 };
 use max_core::victory::{cargo_type_of, CargoType};
 use max_render::buffer::{PixelRect, RgbaBuffer};
-use max_render::text::{draw_text_gnw_centered, GnwFontId};
+use max_render::text::{button_caption_position, draw_text_gnw_shadowed, GnwFontId};
 
 use crate::panels::UiPalette;
 use crate::ui::Key;
@@ -126,11 +129,26 @@ pub const BUTTON_HEIGHT: i32 = 21;
 /// Window margin and gap between buttons (`(count + 1) * 3` in C++): 3.
 pub const MARGIN: i32 = 3;
 
-/// Label color — `COLOR_GREEN` (`color.h:38`, `SetCaption(..., -1, 2)`).
-pub const CAPTION_GREEN: u8 = 0x02;
-/// Color of a disabled item (in C++ a disabled button does not react and is drawn
-/// with the same picture; we need a visible sign — gray `0xA2`).
-pub const CAPTION_DISABLED: u8 = 0xA2;
+/// Item label colours — `Fonts_GoldColor(165, 175, 199)` (`fonts.cpp:24`),
+/// base/outline/shadow palette indices.
+///
+/// Oracle: `GameManager_InitPopupButtons` calls `button->SetCaption(caption, -1, 2)`
+/// (`game_manager.cpp:3640`) with the offsets **only**, so the defaults of
+/// `button.hpp:91-92` apply: `color_up = Fonts_GoldColor`,
+/// `color_down = Fonts_DarkOrageColor`, `color_up_disabled = color_down_disabled =
+/// Fonts_DarkGrayColor`. The label is not green (`COLOR_GREEN` of `color.h` is a map
+/// colour, never a `FontColor` of this menu); it is baked gold into the `UNTBTN_U`
+/// picture (`button.cpp:419-449`).
+pub const CAPTION_GOLD: (u8, u8, u8) = (165, 175, 199);
+/// Item label colours of the **down** picture — `Fonts_DarkOrageColor(5, 56, 199)`
+/// (`fonts.cpp:25`): `SetCaption` bakes it into `UNTBTN_D`, so a held item switches
+/// its caption colour together with the picture.
+pub const CAPTION_GOLD_DOWN: (u8, u8, u8) = (5, 56, 199);
+/// Colour of an item whose mechanics are not ported yet — the oracle's disabled
+/// caption defaults `Fonts_DarkGrayColor(179, 215, 199)` (`fonts.cpp:26`). In C++ the
+/// command menu has no disabled items (every entry is an enabled `Button`); the port
+/// keeps the grey sign for its unported entries, hence the oracle's disabled colours.
+pub const CAPTION_DISABLED: (u8, u8, u8) = (179, 215, 199);
 
 /// Cursor mode `x-fer` — C++ `unit->cursor = 3` (`CURSOR_TRANSFER`).
 pub const CURSOR_TRANSFER: u8 = 3;
@@ -859,7 +877,7 @@ impl UnitMenu {
         }
     }
 
-    /// Draws the menu over the frame (`UNTBTN_U/D` + `FONT2` label in `GREEN`).
+    /// Draws the menu over the frame (`UNTBTN_U/D` + `FONT2` label in `Fonts_GoldColor`).
     pub fn draw(&self, frame: &mut RgbaBuffer, assets: &Assets, palette: &UiPalette) -> u32 {
         let Some(menu_assets) = assets.unit_menu.as_ref() else {
             return 0;
@@ -874,17 +892,32 @@ impl UnitMenu {
             let rect = self.button_rect(index);
             // The mode's pressed picture (`state[i]`) plus the mouse press feedback
             // (`Button::Run`: `*D` while the pointer is held, `button.c:479-531`).
-            let pressed = item.pressed || crate::press::pressed(rect);
-            let image = if pressed { down } else { up };
+            let held = crate::press::pressed(rect);
+            let image = if item.pressed || held { down } else { up };
             painted +=
                 crate::menu::blit_simple(frame, palette, image, rect.ulx, rect.uly, true);
 
-            let color = if item.enabled {
-                palette.rgba(CAPTION_GREEN)
+            // `SetCaption(caption, -1, 2)` keeps the default colours: gold on the up
+            // picture, dark orange on the down one (`button.cpp:419-449`). The offsets
+            // shrink the centering rectangle (they are not added to the label point).
+            let (base, outline, shadow) = if !item.enabled {
+                CAPTION_DISABLED
+            } else if held {
+                CAPTION_GOLD_DOWN
             } else {
-                palette.rgba(CAPTION_DISABLED)
+                CAPTION_GOLD
             };
-            let drawn = draw_text_gnw_centered(frame, rect, font, &item.caption, color);
+            let (x, y) = button_caption_position(rect, -1, 2, font, &item.caption);
+            let drawn = draw_text_gnw_shadowed(
+                frame,
+                x,
+                y,
+                font,
+                &item.caption,
+                palette.rgba(base),
+                palette.rgba(outline),
+                palette.rgba(shadow),
+            );
 
             if drawn > 0 {
                 painted += 1;

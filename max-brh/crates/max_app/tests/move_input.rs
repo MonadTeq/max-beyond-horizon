@@ -1,6 +1,7 @@
 //! The player's end-to-end mouse path: match start, camera on the base, selecting an own
-//! unit with a click, an RMB order (green preview + log `Move: N steps`) and
-//! the actual movement after End Turn.
+//! unit with a click, an LMB move order (route data + log `Move: N steps`, the route
+//! drawn as `Paths_DrawMarker` arrows once the path exists) and the actual movement after
+//! End Turn.
 //!
 //! The tests use real frames (`Assets`/`.WRL`), require the game data next to the
 //! repository — like `unit_sprites.rs` and `tests/app.rs`.
@@ -471,7 +472,7 @@ fn move_order_moves_the_unit_on_following_ticks() {
     ignore = "original game data is not present: place it into max-original/; test skipped"
 )]
 #[test]
-fn click_selects_own_unit_and_left_click_shows_path_preview() {
+fn click_selects_own_unit_and_left_click_orders_the_move() {
     if original_data::original_data_missing() {
         return;
     }
@@ -533,20 +534,20 @@ fn click_selects_own_unit_and_left_click_shows_path_preview() {
             app.hud().log.lines()
         );
 
-        // The green route must get into the frame in windowed mode too (chrome):
-        // `render_hud` is not called there, the preview is drawn into the map buffer.
-        let (frame, _) = app.render_frame_with_stats();
-        let green = hud::PREVIEW_COLOR.to_rgba();
+        // The original draws no route line: between the click and the path of the order
+        // the map shows nothing (`GameManager_RenderScanRangeIndicators` draws only
+        // `unit->path->Draw` — the `Paths_DrawMarker` triangles). The preview polyline
+        // was a port invention and is gone.
+        let (frame, stats) = app.render_frame_with_stats();
+        let line = hud::PREVIEW_COLOR.to_rgba();
         let painted = frame
             .pixels()
             .chunks_exact(4)
-            .filter(|pixel| pixel[..3] == green[..3])
+            .filter(|pixel| pixel[..3] == line[..3])
             .count();
 
-        assert!(
-            painted >= 8,
-            "зелёный предпросмотр пути должен быть нарисован, пикселей: {painted}"
-        );
+        assert_eq!(painted, 0, "сплошной линии маршрута в кадре нет");
+        assert_eq!(stats.route_markers, 0, "пути ещё нет — нет и стрелок");
     });
 }
 
@@ -739,19 +740,20 @@ fn left_click_then_end_turn_moves_the_unit_through_the_path_in_the_local_loop() 
             app.hud().log.lines()
         );
 
-        // Window frame: the green path is drawn in chrome mode (like C++
-        // `Paths_DrawMarker` COLOR_GREEN in `GameManager_DrawMainMap`).
-        let (frame, _) = app.render_frame_with_stats();
-        let green = hud::PREVIEW_COLOR.to_rgba();
+        // The first window frame after the click carries no solid route line: the
+        // original shows the route only as `Paths_DrawMarker` arrows of an **already
+        // issued** path (`GameManager_RenderScanRangeIndicators`,
+        // `game_manager.cpp:936-951`) — the arrows themselves are covered by
+        // `playtest_fixes::route_arrows_split_this_turn_from_later_turns`.
+        let (frame, stats) = app.render_frame_with_stats();
+        let line = hud::PREVIEW_COLOR.to_rgba();
         let painted = frame
             .pixels()
             .chunks_exact(4)
-            .filter(|pixel| pixel[..3] == green[..3])
+            .filter(|pixel| pixel[..3] == line[..3])
             .count();
-        assert!(
-            painted >= 8,
-            "зелёный предпросмотр должен быть в кадре окна, пикселей: {painted}"
-        );
+        assert_eq!(painted, 0, "сплошной линии маршрута в кадре окна нет");
+        assert_eq!(stats.route_markers, 0, "тик ещё не поставил путь");
 
         // Frames of the interactive loop (dt > 0): the simulation puts the unit on the target, and
         // the visual route passes the intermediate positions and ends exactly

@@ -19,7 +19,7 @@ use max_app::preferences::{
     DEBUG_SECTION_BUILT,
 };
 use max_app::qa::runner::repo_root;
-use max_app::ui::{InputEvent, Key, MenuClient, Screen, Transition, UiContext};
+use max_app::ui::{handle_session_input, InputEvent, Key, MenuClient, Screen, Transition, UiContext};
 use max_app::{App, AppConfig, AppMode};
 use max_core::enums::{PlayMode as GamePlayMode, UnitOrder, UnitOrderState, UnitType, VictoryType};
 use max_core::save::SaveFile;
@@ -413,11 +413,182 @@ fn main_menu_setup_opens_dialog_and_done_applies_preferences() {
     assert!(matches!(screen, Screen::MainMenu));
 }
 
+/// A client that never reaches the network (the dialog tests do not use it).
+struct SilentClient;
+
+impl MenuClient for SilentClient {
+    fn list_games(&mut self) -> Result<Vec<GameInfo>, String> {
+        Ok(Vec::new())
+    }
+
+    fn create_game(&mut self, _params: CreateGameParams) -> Result<GameInfo, String> {
+        Err("not used".to_string())
+    }
+}
+
+/// The main-menu dialog is also dragged: `Screen::handle_input` lets the slider press
+/// through (the `OptionsMenu` press exception) and the value follows the held pointer.
+/// A checkbox keeps the `GNW` semantics — its press is swallowed, the release over the
+/// same control runs the toggle (`button.c:670-760`).
+#[test]
+fn menu_preferences_slider_press_and_drag_reach_the_dialog() {
+    let dialog = max_app::preferences::PreferencesDialog::new(
+        PreferencesVariant::InGame,
+        Preferences::default(),
+        PreferencesInfo::default(),
+    );
+    let mut screen = Screen::Preferences(Box::new(dialog));
+    let mut ctx = UiContext::new(Box::new(SilentClient), 640, 480);
+
+    let (start, far, y, at_start, at_far) = {
+        let Screen::Preferences(dialog) = &screen else {
+            unreachable!("the screen is the dialog");
+        };
+        let rect = dialog
+            .screen_rect(PrefKey::MusicLevel)
+            .expect("music slider");
+        let start = dialog
+            .slider_screen_x(PrefKey::MusicLevel, 20)
+            .expect("x of 20");
+        let far = dialog
+            .slider_screen_x(PrefKey::MusicLevel, 90)
+            .expect("x of 90");
+
+        (
+            start,
+            far,
+            rect.uly + rect.height / 2,
+            dialog
+                .slider_value_at(PrefKey::MusicLevel, start)
+                .expect("value"),
+            dialog
+                .slider_value_at(PrefKey::MusicLevel, far)
+                .expect("value"),
+        )
+    };
+    assert!(at_far > at_start);
+
+    // The press reaches the dialog: the value appears at once.
+    assert_eq!(
+        screen.handle_input(&mut ctx, InputEvent::MouseClick(start, y)),
+        Transition::None
+    );
+    assert_eq!(
+        ctx.preferences.music_level, at_start,
+        "the slider press is not swallowed by the GNW press arming"
+    );
+
+    // The pointer follows while the button is held.
+    screen.handle_input(&mut ctx, InputEvent::MouseMove(far, y));
+    assert_eq!(
+        ctx.preferences.music_level, at_far,
+        "the held slider follows the pointer"
+    );
+
+    // The release ends the drag.
+    screen.handle_input(&mut ctx, InputEvent::MouseRelease(far, y));
+    screen.handle_input(&mut ctx, InputEvent::MouseMove(start, y));
+    assert_eq!(
+        ctx.preferences.music_level, at_far,
+        "after the release the slider stays where it was let go"
+    );
+
+    // A checkbox is a `GNW` button: the press only arms the picture.
+    let (fx_x, fx_y) = {
+        let Screen::Preferences(dialog) = &screen else {
+            unreachable!("the screen is the dialog");
+        };
+        let fx = dialog.screen_rect(PrefKey::Effects).expect("effects");
+
+        (fx.ulx + fx.width / 2, fx.uly + fx.height / 2)
+    };
+    let effects = ctx.preferences.effects;
+    screen.handle_input(&mut ctx, InputEvent::MouseClick(fx_x, fx_y));
+    assert_eq!(
+        ctx.preferences.effects, effects,
+        "a checkbox acts on the release, not on the press"
+    );
+    screen.handle_input(&mut ctx, InputEvent::MouseRelease(fx_x, fx_y));
+    assert_eq!(
+        ctx.preferences.effects, !effects,
+        "the release over the pressed checkbox toggles it"
+    );
+}
+
+/// The `OptionsMenu` sliders are **dragged**: the press sets the value at once and
+/// every pointer move while the left button is held re-points it
+/// (`OptionsMenu::ProcessKeyPress` → `UpdateSlider`, `optionsmenu.cpp:486-498`,
+/// `:663-667`); the release ends the drag. Every other control keeps the `GNW`
+/// release semantics (`button.c:670-760`), so a press on a checkbox still does
+/// nothing until the release.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn in_game_preferences_slider_drags_with_the_held_button() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let dir = temp_dir("drag");
+    let mut app = app_with_assets(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets(&dir))
+    ));
+
+    assert!(app.open_preferences(), "диалог Preferences открыт");
+    let dialog = app.preferences_dialog().expect("dialog");
+    let rect = dialog
+        .screen_rect(PrefKey::MusicLevel)
+        .expect("music slider");
+    let y = rect.uly + rect.height / 2;
+    let start = dialog
+        .slider_screen_x(PrefKey::MusicLevel, 20)
+        .expect("x of 20");
+    let far = dialog
+        .slider_screen_x(PrefKey::MusicLevel, 90)
+        .expect("x of 90");
+    let at_start = dialog
+        .slider_value_at(PrefKey::MusicLevel, start)
+        .expect("value");
+    let at_far = dialog
+        .slider_value_at(PrefKey::MusicLevel, far)
+        .expect("value");
+    assert!(at_far > at_start, "the drag must raise the value");
+
+    // A press on the slider acts at once — it is not a `GNW` button.
+    handle_session_input(&mut app, InputEvent::MouseClick(start, y));
+    assert_eq!(
+        app.preferences().music_level,
+        at_start,
+        "the press sets the value of the slider (UpdateSlider on MOUSE_PRESS_LEFT)"
+    );
+
+    // The pointer follows while the button is held.
+    handle_session_input(&mut app, InputEvent::MouseMove(far, y));
+    assert_eq!(
+        app.preferences().music_level,
+        at_far,
+        "the held slider follows the pointer"
+    );
+
+    // The release ends the drag: later moves change nothing.
+    handle_session_input(&mut app, InputEvent::MouseRelease(far, y));
+    handle_session_input(&mut app, InputEvent::MouseMove(start, y));
+    assert_eq!(
+        app.preferences().music_level,
+        at_far,
+        "after the release the slider stays where it was let go"
+    );
+
+    app.close_preferences();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `Esc`/`Cancel` returns `Cancel`, and the caller rolls back the snapshot
 /// (`last_rest_state` in C++).
 #[test]
-fn cancel_reverts_the_draft() {
-    let mut dialog = max_app::preferences::PreferencesDialog::new(
+fn cancel_reverts_the_draft() {    let mut dialog = max_app::preferences::PreferencesDialog::new(
         PreferencesVariant::InGame,
         Preferences::default(),
         max_app::preferences::PreferencesInfo::default(),

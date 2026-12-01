@@ -463,7 +463,7 @@ fn left_click_on_a_free_cell_deselects_nothing_without_a_unit() {
 }
 
 #[test]
-fn path_preview_builds_a_route_and_draws_a_line() {
+fn path_preview_carries_the_route_of_the_move_order() {
     let (app, tank, _enemy) = test_app();
     let destination = Point::new(13, 10);
 
@@ -473,25 +473,36 @@ fn path_preview_builds_a_route_and_draws_a_line() {
     assert_eq!(order.preview.from, Point::new(10, 10));
     assert_eq!(order.preview.to, destination);
     assert_eq!(order.preview.len(), order.preview.steps.len());
-    assert!(order.preview.len() >= 3, "3 клетки — минимум 3 шага");
+    assert!(order.preview.len() >= 3, "3 cells is at least 3 steps");
     // The end of the actual route coincides with the target.
     assert_eq!(order.preview.last_point(), destination);
+}
 
-    // The line is drawn: before rendering the frame is transparent, after — there are pixels of the
-    // preview color.
-    let mut buffer = RgbaBuffer::new(512, 384);
-    draw_path_preview(&mut buffer, app.viewport(), &order.preview);
+/// The clicked route is **not** drawn: the original shows the route only through
+/// `unit->path->Draw` (green/blue `Paths_DrawMarker` triangles of the executing
+/// path, `game_manager.cpp:936-951`), never as a solid line. The former
+/// `hud::draw_path_preview` polyline was a port invention.
+#[test]
+fn no_solid_route_line_is_drawn_for_a_clicked_order() {
+    let (mut app, tank, _enemy) = test_app();
+    let destination = Point::new(13, 10);
+    let order = build_move_order(app.state_ref(), tank, destination).expect("route");
 
-    let painted = buffer
+    app.hud_mut().selected = Some(tank);
+    app.hud_mut().preview = Some(order.preview);
+
+    let (frame, stats) = app.render_frame_with_stats();
+    let line = PREVIEW_COLOR.to_rgba();
+    let painted = frame
         .pixels()
         .chunks_exact(4)
-        .filter(|pixel| pixel[..3] == PREVIEW_COLOR.to_rgba()[..3])
+        .filter(|pixel| pixel[..3] == line[..3])
         .count();
 
-    assert!(
-        painted > 50,
-            "линия маршрута должна быть видна ({painted} px)"
-    );
+    assert_eq!(painted, 0, "the order preview must not draw a route line");
+    // The order itself is not applied yet: no path markers either, like C++ before
+    // the order reaches the unit.
+    assert_eq!(stats.route_markers, 0);
 }
 
 #[test]

@@ -153,6 +153,60 @@ fn slider_maps_pixels_to_centers_like_cpp() {
     assert_eq!(menu.slider_value(0, right), 1);
 }
 
+/// The topic slider is a `Button::SetPFunc` control: `GNW` runs the press function on
+/// every frame while the pointer holds the button (`button.c:508-531`), so
+/// `ResearchMenu_OnClick_Slider` follows the cursor (`researchmenu.cpp:495-517`).
+#[test]
+fn slider_drags_with_the_held_button() {
+    let (state, team) = state_with_center(ResearchTopic::Attack, 0);
+    let mut menu = ResearchMenu::new(StateRef::from(&state), team).expect("menu");
+    let attack = ResearchTopic::Attack as usize;
+    let row_y = WINDOW_RECT.uly + FIRST_ROW_Y + attack as i32 * ROW_HEIGHT + SLIDER_BG.uly + 8;
+    let x_of = |offset: i32| WINDOW_RECT.ulx + SLIDER_BG.ulx + offset;
+
+    // One powered center on Attack: the whole groove maps to 0..=1 centers.
+    assert_eq!(menu.active_centers, 1);
+    assert_eq!(menu.values[attack], 1);
+
+    let left = x_of(0);
+    let middle = x_of(SLIDER_BG.width / 2);
+    assert!(ResearchMenu::slider_row_at(left, row_y), "the point is the slider");
+
+    // The press releases the center...
+    crate::press::arm(left, row_y);
+    menu.input(InputEvent::MouseClick(left, row_y));
+    assert_eq!(menu.values[attack], 0, "the press sets the slider value");
+    assert_eq!(menu.free_capacity, 1, "the released center is free");
+
+    // ...and the held pointer gives it back: the value follows the cursor.
+    menu.input(InputEvent::MouseMove(middle, row_y));
+    assert_eq!(
+        i32::from(menu.values[attack]),
+        menu.slider_value(attack, middle),
+        "the drag re-points the value"
+    );
+    assert_eq!(menu.values[attack], 1);
+
+    // Released: a later move changes nothing.
+    crate::press::release(middle, row_y);
+    menu.input(InputEvent::MouseMove(left, row_y));
+    assert_eq!(
+        i32::from(menu.values[attack]),
+        menu.slider_value(attack, middle),
+        "no drag after the release"
+    );
+
+    // A drag that began on the arrow is not a slider drag.
+    let right_arrow_x = WINDOW_RECT.ulx + RIGHT_ARROW.0 + 2;
+    crate::press::arm(right_arrow_x, row_y);
+    assert!(!ResearchMenu::slider_row_at(right_arrow_x, row_y));
+    let before = menu.values[attack];
+    menu.input(InputEvent::MouseMove(left, row_y));
+    assert_eq!(menu.values[attack], before, "the arrows are not sliders");
+
+    crate::press::clear();
+}
+
 #[test]
 fn done_reassigns_the_unit_and_keeps_allocation_consistent() {
     let (state, team) = state_with_center(ResearchTopic::Attack, 0);
