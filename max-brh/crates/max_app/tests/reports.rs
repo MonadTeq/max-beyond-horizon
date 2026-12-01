@@ -10,10 +10,12 @@
 use std::path::{Path, PathBuf};
 
 use max_app::local::LocalSetup;
+use max_app::panels::StatRow;
 use max_app::reports::{ReportTab, DONE, TAB_CASUALTIES, TAB_SCORE, TAB_UNITS};
 use max_app::ui::{handle_session_input, InputEvent};
 use max_app::{App, AppConfig};
-use max_core::team::TeamKind;
+use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
+use max_core::team::{TeamId, TeamKind};
 use max_render::layout;
 
 fn repo_path(relative: &str) -> PathBuf {
@@ -325,5 +327,216 @@ fn a_destroyed_unit_fills_the_casualties_report() {
     assert!(
         changed > 0,
         "the Casualties table must draw the new number, changed pixels: {changed}"
+    );
+}
+
+/// A `RED` unit of `unit_type` on the first free footprint of the map.
+fn spawn_own(app: &mut App, unit_type: max_core::enums::UnitType) -> max_core::unit::UnitId {
+    let flags = max_core::access::unit_type_flags(unit_type);
+    let size = i16::from(max_core::production::footprint(unit_type));
+    let map = app.state_ref().map().size;
+
+    for y in 2..i16::from(map.height) - size {
+        for x in 2..i16::from(map.width) - size {
+            let free = (0..size).all(|dy| {
+                (0..size).all(|dx| {
+                    let grid = max_core::geo::Point::new(x + dx, y + dy);
+
+                    app.state_ref().map().index(grid.x, grid.y).is_some()
+                        && app.state_ref().units_at(grid).is_empty()
+                })
+            });
+
+            if !free {
+                continue;
+            }
+
+            if let Some(id) = app.universe_mut().spawn_unit(
+                unit_type,
+                TeamId::RED,
+                max_core::geo::Point::new(x, y),
+                flags,
+            ) {
+                return id;
+            }
+        }
+    }
+
+    panic!("no free {size}×{size} cell for {unit_type:?}");
+}
+
+/// Switches a spawned unit into `order` and its working state, so that
+/// `Cargo_GetNetProduction` (`cargo.cpp:70-95`) charges it (`state == Init` would
+/// read `prior_orders` instead).
+fn switch_on(app: &mut App, id: max_core::unit::UnitId, order: UnitOrder) {
+    let unit = app.universe_mut().unit_mut(id).expect("the unit was spawned");
+
+    unit.orders = order;
+    unit.prior_orders = order;
+    unit.state = UnitOrderState::ExecutingOrder;
+}
+
+/// The four `ReportStats` rows of a report row — `ReportStats_Draw`
+/// (`reportstats.cpp:508-612`).
+fn report_rows(app: &App, id: max_core::unit::UnitId) -> [Option<StatRow>; 4] {
+    let state = app.state_ref();
+
+    max_app::panels::report_rows_for(state, state.unit(id).expect("the unit"), TeamId::RED)
+}
+
+/// The statistics block of a `Units` row — `ReportStats_Draw` bounds inside the
+/// report area: `ulx + 117` … `ulx + 260`, 50 px high, four rows
+/// (`ReportMenu::DrawUnits`, `reportmenu.cpp:703-708`; `ReportStats_DrawRowEx`,
+/// `reportstats.cpp:196-211`).
+#[test]
+fn the_units_row_statistics_block_matches_the_oracle_bounds() {
+    let block = max_app::reports::UNIT_STATS;
+
+    assert_eq!(block.ulx, max_app::reports::CONTENT.ulx + 117);
+    assert_eq!(block.lrx(), max_app::reports::CONTENT.ulx + 260);
+    assert_eq!(block.height, 50);
+
+    // The block ends before the cell column (`ulx + 265`, `:712-714`) and the
+    // status column (`ulx + 310`, `:716-717`).
+    assert!(block.lrx() < max_app::reports::CONTENT.ulx + 265);
+    assert!(block.lrx() < max_app::reports::CONTENT.ulx + 310);
+
+    // Four rows inside the block, stacked without gaps or overlaps: the first row
+    // starts one pixel below the block edge, the last one ends on its last pixel.
+    let local = max_render::buffer::PixelRect::new(0, 0, block.width, block.height);
+    let rows: Vec<_> = (0..4)
+        .map(|row| max_app::panels::stat_row_rect(local, row))
+        .collect();
+
+    assert_eq!(rows[0].uly, 1);
+    assert_eq!(rows[3].lry(), block.height - 1);
+
+    for pair in rows.windows(2) {
+        assert!(
+            pair[0].lry() <= pair[1].uly,
+            "{pair:?}: the report rows must not overlap"
+        );
+    }
+}
+
+/// The `Units` report carries the category rows of the unit type — the defect
+/// "the report shows no production/mine/generator/research data".
+///
+/// Oracle: `ReportStats_Draw` (`reportstats.cpp:508-612`) draws the base rows
+/// (`Hits`, `Ammo`/`Cargo`, `Speed`, `Shots`) and then the rows of the category:
+/// `ReportStats_DrawCommonUnit` (`:360-418`) for the power demand/production,
+/// `ReportStats_DrawStorageUnit` (`:420-477`) for the workers/life support and the
+/// complex stock row of a mine/storage (`:564-610`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn the_units_report_rows_carry_the_category_statistics() {
+    let Some(mut app) = fixture_app() else {
+        return;
+    };
+
+    let generator = spawn_own(&mut app, UnitType::PowerGenerator);
+    let factory = spawn_own(&mut app, UnitType::LightVehiclePlant);
+    let research = spawn_own(&mut app, UnitType::ResearchCentre);
+    let mine = spawn_own(&mut app, UnitType::MiningStation);
+    let eco = spawn_own(&mut app, UnitType::EcoSphere);
+
+    // A consumer is charged only in its working order: a generator/research centre
+    // in `ORDER_POWER_ON`, a factory in `ORDER_BUILD`.
+    switch_on(&mut app, generator, UnitOrder::PowerOn);
+    switch_on(&mut app, factory, UnitOrder::Build);
+    switch_on(&mut app, research, UnitOrder::PowerOn);
+    switch_on(&mut app, mine, UnitOrder::PowerOn);
+
+    // A freshly spawned greenhouse holds no charge: the points row is drawn from
+    // `unit->storage` (`ReportStats_DrawPointsUnit`, `reportstats.cpp:502-503`), so
+    // there is nothing to show yet — the row stays empty instead of inventing a value.
+    assert!(
+        report_rows(&app, eco)[1].is_none(),
+        "a discharged greenhouse has no points row"
+    );
+
+    // Power generator: `Cargo_GetPowerConsumptionRate = -1` → row 1 `Power`
+    // (`_(848e)`, `ReportStats_DrawCommonUnit` `:378-384` reversed), `1/1`.
+    let power = report_rows(&app, generator)[1].expect("POWER");
+    assert_eq!(power.label.caption(), "Power");
+    assert_eq!(power.text(), "1/1");
+
+    // Light vehicle plant (a production building): the oracle keeps the power
+    // demand row `Usage` (`_(8d59)`, `:378-384`) — the port's actual-raw-spend
+    // enhancement belongs to the corner panel, not to the report.
+    let usage = report_rows(&app, factory)[1].expect("USAGE");
+    assert_eq!(usage.label.caption(), "Usage");
+    assert_eq!(usage.text(), "1/1");
+
+    // Research centre: `Cargo_GetLifeConsumptionRate = 1` → no power rows, the
+    // `ReportStats_DrawStorageUnit` worker row `Usage` (`_(1439)`, `:438-441`).
+    let research_usage = report_rows(&app, research)[1].expect("USAGE");
+    assert_eq!(research_usage.label.caption(), "Usage");
+    assert_eq!(research_usage.text(), "1/1");
+
+    // Mine: the cargo row of its raw storage (`_(199c)`, `:543-545`, base 25) and
+    // the complex stock row `Total` with the raw pips (`_(d28b)`, `:564-610`).
+    let mine_rows = report_rows(&app, mine);
+    let cargo = mine_rows[1].expect("CARGO");
+    assert_eq!(cargo.label.caption(), "Cargo");
+    assert_eq!(cargo.base, 25);
+    let stock = mine_rows[2].expect("TOTAL");
+    assert_eq!(stock.label.caption(), "Total");
+    assert_eq!(stock.base, 25);
+}
+
+/// The greenhouse points rows — `ReportStats_DrawPointsUnit`
+/// (`reportstats.cpp:479-506`): a charged `GREENHSE` shows its stored points
+/// (`_(c394)`) and the team total against the victory limit (`_(a4e4)`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn the_units_report_rows_of_a_charged_greenhouse_are_the_points_rows() {
+    let Some(mut app) = fixture_app() else {
+        return;
+    };
+
+    let eco = spawn_own(&mut app, UnitType::EcoSphere);
+
+    // A charged sphere: `ReportStats_DrawPointsUnit` passes `unit->storage` as both
+    // the current and the base value (`reportstats.cpp:502`).
+    app.universe_mut().unit_mut(eco).expect("eco").storage = 10;
+
+    let rows = report_rows(&app, eco);
+    let points = rows[1].expect("points");
+
+    assert_eq!(points.label.caption(), "points");
+    assert_eq!(points.text(), "10/10");
+    assert_eq!(rows[2].expect("total").label.caption(), "Total");
+}
+
+/// A mobile combat unit keeps the base rows of `ReportStats_Draw` (`:512-552`):
+/// `Hits`, `Ammo`, `Speed`, `Shots` — and no category rows.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn the_units_report_rows_of_a_tank_are_the_four_base_rows() {
+    let Some(mut app) = fixture_app() else {
+        return;
+    };
+
+    let tank = spawn_own(&mut app, UnitType::Tank);
+    let rows = report_rows(&app, tank);
+    let captions: Vec<_> = rows
+        .iter()
+        .map(|row| row.map(|row| row.label.caption()))
+        .collect();
+
+    assert_eq!(
+        captions,
+        vec![Some("Hits"), Some("Ammo"), Some("Speed"), Some("Shots")],
+        "tank rows: `Hits`, `Ammo`, `Speed`, `Shots` (`reportstats.cpp:512-552`)"
     );
 }

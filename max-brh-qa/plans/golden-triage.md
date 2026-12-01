@@ -236,3 +236,38 @@ caption=NAME:up|down` (см. `scripts/README.md`): она сэмплирует *
 1.006 % — тот же формат имён инстансов (`Mk I …`), что и в записи 2026-11-28;
 на HEAD они уже красные. Официальный гейт `qa-all.sh` (`visual-screens` +
 `preferences`) — PASS, затронутых кадров там нет.
+
+## 2026-12-01 — экран отчётов: строки статистики по категориям юнита
+
+**Диагноз.** Строка `Units` рисовала изобретённую компактную строку
+`Hits h/m  Cargo a/t` (`reports::draw_units`), а оракул на её месте рисует четыре
+строки `ReportStats_Draw` (`reportstats.cpp:508-612`, вызов — `reportmenu.cpp:703-708`
+с окном `ulx+117 … ulx+260`, 50 px). Из-за этого у производственных зданий,
+шахт, энерго-генераторов и исследовательских центров не было их данных:
+`ReportStats_DrawCommonUnit` (`:360-418`, мощность), `ReportStats_DrawStorageUnit`
+(`:420-477`, рабочие/жизнеобеспечение), `ReportStats_DrawPointsUnit`
+(`:479-506`, очки эко-сферы) и склад комплекса шахты/хранилища (`:564-610`), а
+строка обрезалась по 140 px (видно было `Cargo 12/`).
+
+**Исправление.** Блок рисуется теми же четырьмя строками, что и угловая панель
+(`panels::report_rows_for` — строки `ReportStats_Draw` без порт-надстройки
+фабричного `USAGE`), геометрия — `panels::stat_row_rect` (`ReportStats_DrawRowEx`,
+`:196-211`), пипсы — `panels::draw_stat_rows` (`SI_*`/`EI_*`), плюс разделительные
+линии строк 0–2 (`ReportStats_DrawRow`, `0x3C`). Данные — из состояния,
+snapshot/CRC не затронуты.
+
+| Кадр | Было (HEAD) | Стало | Дельта | Причина |
+|---|---|---|---|---|
+| `reports/reports-units.png` | — | — | 2.895 % (8892 px) | четыре строки статистики вместо компактной строки |
+| `reports/reports-filters.png` | — | — | 2.895 % (8892 px) | то же (та же строка `Units`) |
+
+Эталоны пересняты из `max-brh/qa-out/reports` после `scripts/reports.qa` (PASS);
+после перепина `qa_golden_check` ⇒ **0 px** на обоих кадрах,
+`reports-casualties`/`reports-score` — без изменений (0 px). `reports-closed.png`
+по-прежнему без эталона (кадр партии, не экран отчёта; эталон не добавлялся).
+Семантический контроль — `max_app/tests/reports.rs`
+(`the_units_report_rows_*`: завод/шахта/генератор/исследовательский центр/эко-сфера,
+плюс `the_units_row_statistics_block_matches_the_oracle_bounds`),
+поэтому регресс «вернули компактную строку» ловится и при дрейфе < 1 %.
+
+Оракулы (`max-cpp-port/`, `max-original/`) не менялись.

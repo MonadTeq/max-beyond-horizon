@@ -1348,6 +1348,19 @@ pub fn session_cursor(app: &crate::App, mouse: Option<(i32, i32)>) -> (CursorId,
         return (CursorId::Hand, 0);
     }
 
+    // `WINDOW_CORNER_FLIC` — the unit portrait. It is a window of the match, and
+    // `Cursor_GetDefaultWindowCursor` (`cursor.cpp:63-73`) maps every window but the
+    // map and the scroll strips to `HANDPTR`; the corner flic is
+    // `WINDOW_CORNER_FLIC` (index 6 of `window_manager.hpp:30-91`), whose entry in
+    // `Cursor_DefaultWindowCursorLut` is `CURSOR_HAND`. The window is interactive:
+    // its top 14 px is the `Gamemanager_FlicButton` rename strip
+    // (`game_manager.cpp:4088-4092`, `:3992-4030`) and a left click below it
+    // toggles the FLC playback (`:6637-6642`), so the pointer over the portrait is
+    // the hand, not the "forbidden" sign of a non-interactive display.
+    if app.chrome_active() && max_render::layout::CORNER_FLIC.contains(x, y) {
+        return (CursorId::Hand, 0);
+    }
+
     // Procedural HUD buttons of the fallback frame (no `FRAMEPIC` chrome).
     let (width, height) = app.viewport().screen();
     if crate::hud::hud_button_at(width, height, x, y).is_some() {

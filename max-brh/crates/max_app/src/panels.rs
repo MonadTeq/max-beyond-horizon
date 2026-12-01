@@ -2759,6 +2759,41 @@ pub fn rows_for_with_speed(
     player_team: TeamId,
     display_speed: Option<u16>,
 ) -> [Option<StatRow>; 4] {
+    unit_rows(state, unit, player_team, display_speed, true)
+}
+
+/// The four statistics rows of a unit in the **reports** screen —
+/// `ReportStats_Draw` (`reportstats.cpp:508-612`), called by
+/// `ReportMenu::DrawUnits` (`reportmenu.cpp:703-708`).
+///
+/// The data is the same as [`rows_for`] (`GameManager_UpdateInfoDisplay` shows the
+/// same four windows): `Hits`, `Ammo`/`Cargo`, `Speed`, `Shots`, then the rows of
+/// the unit's category — power demand/production of a factory or generator
+/// (`ReportStats_DrawCommonUnit`, `:360-418`), workers/life support
+/// (`ReportStats_DrawStorageUnit`, `:420-477`), greenhouse points
+/// (`ReportStats_DrawPointsUnit`, `:479-506`) and the complex stock of a mine or a
+/// storage (`:564-610`).
+///
+/// Unlike [`rows_for`] the report keeps the oracle's `USAGE` row for a factory
+/// (its power/worker demand): the port's actual-raw-spend enhancement exists for
+/// the corner statistics window only.
+pub fn report_rows_for(
+    state: StateRef<'_>,
+    unit: &UnitInfo,
+    player_team: TeamId,
+) -> [Option<StatRow>; 4] {
+    unit_rows(state, unit, player_team, None, false)
+}
+
+/// [`rows_for_with_speed`] with the port enhancement of a factory `USAGE` row
+/// switchable — [`report_rows_for`] keeps the oracle rows.
+fn unit_rows(
+    state: StateRef<'_>,
+    unit: &UnitInfo,
+    player_team: TeamId,
+    display_speed: Option<u16>,
+    factory_usage: bool,
+) -> [Option<StatRow>; 4] {
     let values = &unit.base_values;
     let own = unit.team == player_team;
     let mut rows: [Option<StatRow>; 4] = [None; 4];
@@ -2849,8 +2884,9 @@ pub fn rows_for_with_speed(
 
     // Port enhancement: the `USAGE` row of a unit-producing factory is the actual
     // raw per turn; a factory that is off shows no `USAGE` row. Overrides the
-    // worker/power `Usage` line written by `life_rows`/`power_rows` above.
-    if own && max_core::production::is_factory(unit.unit_type) {
+    // worker/power `Usage` line written by `life_rows`/`power_rows` above. The
+    // reports screen keeps the oracle row (`report_rows_for`).
+    if factory_usage && own && max_core::production::is_factory(unit.unit_type) {
         rows[1] = factory_raw_usage_row(unit);
     }
 
@@ -2909,7 +2945,7 @@ fn cargo_stat_icon(cargo_type: CargoType) -> StatIcon {
 /// One drawn row (`GameManager_DrawInfoDisplayRow`): the `current/base` value
 /// in the threshold color, the label `0xA2` and the pip icons after the 75 px
 /// label area, font `GNW_TEXT_FONT_2`.
-fn draw_stat_row(
+pub(crate) fn draw_stat_row(
     frame: &mut RgbaBuffer,
     row: PixelRect,
     stat: &StatRow,
@@ -2935,6 +2971,45 @@ fn draw_stat_row(
         palette.rgba(TEXT),
     );
     draw_stat_row_icons(frame, row, stat, palette, icons);
+}
+
+/// One of the four rows of a `ReportStats` block — `ReportStats_DrawRowEx`
+/// (`reportstats.cpp:196-211`): the block height is split into quarters and every
+/// row is inset by one pixel (`uly + 1` … `lry - 1`).
+pub fn stat_row_rect(bounds: PixelRect, row_id: usize) -> PixelRect {
+    let height = bounds.height;
+    let row_id = row_id as i32;
+
+    PixelRect::from_corners(
+        bounds.ulx,
+        (height * row_id) / 4 + bounds.uly + 1,
+        bounds.lrx(),
+        (height * (row_id + 1)) / 4 + bounds.uly - 1,
+    )
+}
+
+/// The four [`StatRow`]s of [`report_rows_for`] drawn as a `ReportStats` block —
+/// `ReportStats_Draw` (`reportstats.cpp:508-612`) over `ReportStats_DrawRowEx`:
+/// rows the oracle does not draw stay empty (the window background shows through).
+///
+/// Returns the number of rows drawn.
+pub fn draw_stat_rows(
+    frame: &mut RgbaBuffer,
+    bounds: PixelRect,
+    rows: &[Option<StatRow>; 4],
+    palette: &UiPalette,
+    icons: &StatIcons,
+) -> u32 {
+    let mut drawn = 0;
+
+    for (row_id, row) in rows.iter().enumerate() {
+        if let Some(row) = row {
+            draw_stat_row(frame, stat_row_rect(bounds, row_id), row, palette, icons);
+            drawn += 1;
+        }
+    }
+
+    drawn
 }
 
 /// `GameManager_DrawInfoDisplayRowIcons` (`game_manager.cpp:7290-7367`): `base`

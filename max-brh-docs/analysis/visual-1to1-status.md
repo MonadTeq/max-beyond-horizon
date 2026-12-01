@@ -6577,3 +6577,96 @@ PATCHES.RES` починен) расширен видами `idle/drive/stop/buil
   `COMBAT_CRCS`, см. 55.2);
 * `qa_run` + `qa_golden_check` — см. отчёт задачи (sp-full/sp-tb/combat-tb/move-input/
   unit-menu/production/reports/ai-turn/hs-2/edge-cases).
+
+## 56. Две правки по оракулу: курсор-рука над портретом и статистика строк отчёта — **сделано** (2026-12-01)
+
+Источник: два замечания ручного прогона владельца (1 — «над портретом юнита
+указатель должен быть рукой: это кликабельная зона переименования/анимации»,
+2 — «в отчётах должны учитываться производственные здания, шахты и
+энерго-генераторы, как в оригинале»). Сверка — `max-cpp-port` (Оракул Klei;
+Оракул Interplay — `max-original`/`max-original-dasm`); оракулы не менялись.
+Формат: **Оракул** → **Расхождение** → **Исправление** → **Тест**.
+
+### 56.1 Курсор-рука над угловым портретом
+
+**Оракул.** `GameManager_ProcessInput` (`game_manager.cpp:6430-6468`) находит
+верхнее окно под мышью (обход `WINDOW_POPUP_BUTTONS … WINDOW_COUNT`) и берёт
+курсор из `Cursor_GetDefaultWindowCursor(window_index)`; таблица
+`Cursor_DefaultWindowCursorLut` (`cursor.cpp:63-73`) отдаёт `CURSOR_HAND` всем
+окнам, кроме `WINDOW_MAIN_MAP` (`CURSOR_MAP`) и полос прокрутки. Портрет —
+`WINDOW_CORNER_FLIC`, индекс 6 в `window_manager.hpp:30-91` (окно
+`WINDOW_RECT(10, 29, 137, 156)`, `window_manager.cpp`), его запись в LUT —
+`CURSOR_HAND`. Окно интерактивно: верхние 14 px — кнопка
+`Gamemanager_FlicButton` (`game_manager.cpp:4088-4092`), её `RFunction`
+открывает переименование (`:3992-4030`), а левое отпускание ниже полосы
+переключает проигрывание FLC (`:6637-6642`).
+
+**Расхождение.** `cursor::session_cursor` отдавал `CURSOR_HAND` только кнопкам
+панели и миникарте, а всё остальное вне карты — `CURSOR_UNIT_NO_GO` («запрет»,
+правка дефектов 2026-11-26 для неинтерактивных индикаторов). Портрет попадал в
+этот «запрет», хотя это окно с кнопкой и кликабельной анимацией.
+
+**Исправление.** `max_app/src/cursor.rs`: при активном 1:1 chrome и попадании в
+`layout::CORNER_FLIC` — `(CursorId::Hand, 0)` (комментарий со ссылками на
+оракул). Правило «запрета» для неинтерактивных индикаторов сохранено.
+
+**Тест.** `max_app/tests/playtest_fixes.rs::the_cursor_is_a_hand_over_the_corner_portrait`:
+полоса переименования, зона анимации и оба угла окна `(10,29)-(137,156)` — рука;
+`STAT_WINDOW` под портретом — по-прежнему «запрет». Мутационный контроль: без
+правки тест падает на первой же точке (`UNIT_NO_GO` вместо `HAND`).
+
+### 56.2 Статистика строки `Units` — все категории юнитов
+
+**Оракул.** `ReportMenu::DrawUnits` (`reportmenu.cpp:674-730`) на строку юнита
+вызывает `ReportStats_Draw(&units[i], window.id, &bounds)` с окном
+`ulx + 117 … ulx + 260`, высотой 50 px (`:703-708`). `ReportStats_Draw`
+(`reportstats.cpp:508-612`) делит окно на четыре строки
+(`ReportStats_DrawRowEx`, `:196-211`, цвет `0x3C` — линия под строками 0–2) и
+рисует:
+
+* базовые строки — `Hits`, `Ammo` (боевые) или `Cargo` (склады/транспорт),
+  `Speed`, `Shots` (`:512-552`);
+* поверх них — строки категории: мощность и её баланс по комплексу
+  (`ReportStats_DrawCommonUnit`, `:360-418`), рабочие/жизнеобеспечение
+  (`ReportStats_DrawStorageUnit`, `:420-477`), очки эко-сферы
+  (`ReportStats_DrawPointsUnit`, `:479-506`), запас комплекса шахты/хранилища
+  (`:564-610`).
+
+**Расхождение.** Порт рисовал изобретённую компактную строку
+`Hits h/m  Cargo a/t`, обрезанную по 140 px. У заводов, шахт,
+энерго-генераторов и исследовательских центров не было их данных (`Usage`
+мощности/рабочих, `Power`, `Total` комплекса, `points`), а у шахты строка
+обрезалась (`Cargo 12/`).
+
+**Исправление.** `max_app/src/panels.rs`: `report_rows_for` — строки
+`ReportStats_Draw` (четыре [`StatRow`]) без порт-надстройки фабричного `USAGE`
+(она остаётся у угловой панели), `stat_row_rect` — геометрия
+`ReportStats_DrawRowEx`, `draw_stat_rows` — отрисовка строки с пипсами
+`SI_*`/`EI_*` (`draw_stat_row` стал `pub(crate)`); `rows_for_with_speed` получил
+общий `unit_rows` с флагом надстройки. `max_app/src/reports.rs`: блок строки
+`Units` — `UNIT_STATS` (117…260, 50 px), четыре строки
+(`panels::draw_stat_rows`) и линии `0x3C` под строками 0–2
+(`draw_stats_rules`). Данные читаются из состояния — snapshot/CRC не затронуты.
+
+**Тест.** `max_app/tests/reports.rs` (интеграционные, через `App`/`GameUniverse`):
+
+* `the_units_report_rows_carry_the_category_statistics` — генератор `Power 1/1`,
+  завод `Usage 1/1` по оракулу, исследовательский центр `Usage 1/1` (рабочие),
+  шахта `Cargo 0/25` + `Total` комплекса, выключенная эко-сфера без строки очков;
+* `the_units_report_rows_of_a_charged_greenhouse_are_the_points_rows` —
+  `points 10/10` + `Total`;
+* `the_units_report_rows_of_a_tank_are_the_four_base_rows` —
+  `Hits`/`Ammo`/`Speed`/`Shots`;
+* `the_units_row_statistics_block_matches_the_oracle_bounds` — границы 117…260,
+  50 px, четыре строки без наложений; правее — колонки клетки и статуса.
+
+### 56.3 Эталоны и валидация
+
+* `scripts/reports.qa` — PASS; `qa_golden_check` по `golden/reports`:
+  `reports-units`/`reports-filters` 2.895 % → **0 px** после перепина,
+  `reports-casualties`/`reports-score` — 0 px (не тронуты). Запись триажа —
+  `max-brh-qa/plans/golden-triage.md` (2026-12-01).
+* `cargo check --workspace` — зелёный; `cargo nextest run -p max_app` —
+  **1289 прошли, 0 пропущено** (гейт `qa_golden_check` — exit 0).
+* `move-input`, `visual-screens`, `panels`: пиксели эталонов не менялись
+  (портрет-курсор не рисуется в кадре).

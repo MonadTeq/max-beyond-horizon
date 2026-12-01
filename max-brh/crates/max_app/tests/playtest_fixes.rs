@@ -577,6 +577,72 @@ fn the_cursor_is_a_hand_over_panel_buttons_and_no_go_over_inactive_areas() {
     );
 }
 
+/// The corner portrait (`WINDOW_CORNER_FLIC`) — the hand, not the "no" sign.
+///
+/// Oracle: `GameManager_ProcessInput` (`game_manager.cpp:6430-6468`) picks the
+/// topmost window under the mouse and asks `Cursor_GetDefaultWindowCursor`
+/// (`cursor.cpp:63-73`); `WINDOW_CORNER_FLIC` is index 6 of
+/// `window_manager.hpp:30-91`, and its entry in `Cursor_DefaultWindowCursorLut` is
+/// `CURSOR_HAND`. The window is interactive: its top 14 px is the
+/// `Gamemanager_FlicButton` rename strip (`game_manager.cpp:4088-4092`,
+/// `:3992-4030`) and a left click below it toggles the FLC playback
+/// (`:6637-6642`), so the whole 128×128 window is the hand.
+#[test]
+fn the_cursor_is_a_hand_over_the_corner_portrait() {
+    let Some(app) = game_app() else {
+        return;
+    };
+
+    // The portrait window exists only in the 1:1 chrome layout, like the panel
+    // buttons above.
+    assert!(app.chrome_active(), "the 1:1 chrome is loaded");
+
+    let portrait = max_render::layout::CORNER_FLIC;
+    let center_x = portrait.ulx + portrait.width / 2;
+
+    // The rename strip (`Gamemanager_FlicButton`, 14 px high) and the animation
+    // area below it are rows of the same window.
+    for (label, y) in [
+        (
+            "rename strip",
+            portrait.uly + max_app::portrait::NAME_STRIP_HEIGHT / 2,
+        ),
+        (
+            "animation",
+            portrait.uly + max_app::portrait::NAME_STRIP_HEIGHT + 20,
+        ),
+    ] {
+        let (cursor, _) = session_cursor(&app, Some((center_x, y)));
+        assert_eq!(
+            cursor,
+            CursorId::Hand,
+            "{label}: the portrait window вЂ” the hand"
+        );
+    }
+
+    // The corners of the C++ rect (10,29)-(137,156): `lrx`/`lry` are inclusive in
+    // the oracle, and the port's `PixelRect` covers them (`lrx - 1`/`lry - 1`).
+    for (x, y) in [
+        (portrait.ulx, portrait.uly),
+        (portrait.lrx() - 1, portrait.lry() - 1),
+    ] {
+        assert_eq!(
+            session_cursor(&app, Some((x, y))).0,
+            CursorId::Hand,
+            "({x},{y}): the portrait window вЂ” the hand"
+        );
+    }
+
+    // Leaving the portrait keeps the panel rule: the statistics display right
+    // below it is not interactive вЂ” the "no" sign.
+    let stat = max_render::layout::STAT_WINDOW;
+    assert_eq!(
+        session_cursor(&app, Some((stat.ulx + 5, stat.uly + 5))).0,
+        CursorId::UnitNoGo,
+        "below the portrait вЂ” the panel rule stays"
+    );
+}
+
 /// A complete left click — `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`
 /// and `:6705-6964`): the press only arms the rectangle selection, the release in the
 /// same cell runs the map action (select / attack / move / activate).

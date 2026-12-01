@@ -22,17 +22,34 @@
 //! (496,366); the page arrows are `DPTUP_*` (487,426) and `DPTDN_*` (516,426);
 //! `Done` is (509,398) and `Help` is `DPTHP_*` (543,427).
 //!
+//! # `Units` row statistics (`ReportStats_Draw`)
+//!
+//! A row of the `Units` tab carries the four statistics rows of the unit
+//! (`reportstats.cpp:508-612`, bounds `ulx + 117 … ulx + 260`, 50 px, split by
+//! `ReportStats_DrawRowEx`, `:196-211`):
+//!
+//! * the base rows — `Hits`, `Ammo` (armed units) or `Cargo` (storages),
+//!   `Speed`, `Shots` (`:512-552`);
+//! * overlaid by the rows of the unit's **category**: the power
+//!   demand/production and the complex power totals of a factory, mine or generator
+//!   (`ReportStats_DrawCommonUnit`, `:360-418`), the workers/life support
+//!   (`ReportStats_DrawStorageUnit`, `:420-477`), the greenhouse match points
+//!   (`ReportStats_DrawPointsUnit`, `:479-506`) and the complex stock of a
+//!   mine/storage (`:564-610`).
+//!
+//! The rows are built by [`crate::panels::report_rows_for`] and drawn by
+//! [`crate::panels::draw_stat_rows`] — the same `StatRow` model and `SI_*`/`EI_*`
+//! pips the corner statistics window uses ([`crate::panels::rows_for`]), so the
+//! report and the panel never show different numbers. The report keeps the
+//! oracle's factory `USAGE` row (the port's actual-raw-spend enhancement exists for
+//! the panel only).
+//!
 //! # Differences from the oracle
 //!
 //! * the **Messages** tab is not ported: the C++ `MessageManager_TeamMessageLog`
 //!   (the last 50 computer/chat messages with unit/icon links, `InitMessages`) has
 //!   no port-side equivalent; the port keeps its own HUD log, which is not the same
 //!   structure. The three report tabs cover the statistics and the score;
-//! * the `Units` row statistics block (`ReportStats_Draw`, `reportstats.cpp:508`)
-//!   is drawn as a compact `Hits h/m  Ammo a/m` line instead of the four pip rows
-//!   with `SI_*` icons. The mechanics (which units are listed, the filters, the
-//!   selection) follow the oracle; only the decoration is simplified, like the
-//!   repair-shop screen;
 //! * rows are selected on the press (`reportmenu.cpp:425-443` — the oracle handles
 //!   the list `MouseEvent` on `MOUSE_PRESS_LEFT` directly), while the tabs, filters
 //!   and arrows are GNW buttons and act on the **release** over the pressed button.
@@ -49,7 +66,7 @@ use max_core::enums::{unit_flags, UnitOrder, UnitOrderState, UnitType, VictoryTy
 use max_core::team::{TeamId, TeamKind};
 use max_core::unit::{UnitId, UnitInfo};
 use max_core::universe::StateRef;
-use max_core::unit_values::{ATTRIB_AMMO, ATTRIB_ATTACK, ATTRIB_HITS, ATTRIB_STORAGE};
+use max_core::unit_values::{ATTRIB_ATTACK, ATTRIB_HITS};
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
 use max_render::text::{draw_text_gnw, draw_text_gnw_centered, GnwFontId};
 
@@ -110,10 +127,17 @@ pub const CASUALTY_ROWS: usize = 10;
 pub const UNIT_ROW_HEIGHT: i32 = (CONTENT.height) / UNIT_ROWS as i32;
 /// Vertical step of a `Casualties` row (= (448−20)/10).
 pub const CASUALTY_ROW_HEIGHT: i32 = (CONTENT.height - 20) / CASUALTY_ROWS as i32;
+/// Statistics block of a `Units` row — the `ReportStats_Draw` bounds of
+/// `ReportMenu::DrawUnits` (`reportmenu.cpp:703-708`): `ulx + 117` … `ulx + 260`
+/// (143 px wide), 50 px high. The block is split into four rows by
+/// [`crate::panels::stat_row_rect`] (`ReportStats_DrawRowEx`, `reportstats.cpp:196-211`).
+pub const UNIT_STATS: PixelRect = PixelRect::new(CONTENT.ulx + 117, 0, 143, 50);
 /// `ReportMenu_TeamColors` (`reportmenu.cpp:79`).
 pub const TEAM_COLORS: [u8; 5] = [0x01, 0x02, 0x03, 0xA9, 0xFF];
 /// Report text colour (`0xA2`).
 pub const TEXT: u8 = 0xA2;
+/// Separator rule of a statistics row (`ReportStats_DrawRow`, `0x3C`).
+pub const STAT_RULE: u8 = 0x3C;
 /// Score graph axes (`COLOR_YELLOW`).
 pub const GRAPH_AXIS: u8 = 0x04;
 /// Current-turn marker on the score graph (`0xD7`).
@@ -898,6 +922,14 @@ impl ReportsMenu {
         let top = CONTENT.uly + (UNIT_ROW_HEIGHT - 50) / 2;
         let end = (self.row_index() + UNIT_ROWS).min(self.unit_rows.len());
 
+        // `SI_*`/`EI_*` pips of the statistics rows (`GameManager_DrawInfoDisplayRowIcons`);
+        // without the 1:1 chrome panels the rows are drawn without pips.
+        let empty_icons = crate::panels::StatIcons::default();
+        let icons = assets
+            .panels
+            .as_ref()
+            .map_or(&empty_icons, |panels| &panels.stat_icons);
+
         for (slot, id) in self.unit_rows[self.row_index()..end].iter().enumerate() {
             let Some(unit) = state.unit(*id) else {
                 continue;
@@ -954,36 +986,26 @@ impl ReportsMenu {
             )
             .max(0) as u32;
 
-            // Compact `ReportStats` block: hits and ammo (a documented
-            // simplification of the four pip rows).
-            let values = &unit.base_values;
-            let stats = if values.get_attribute(ATTRIB_ATTACK) > 0 {
-                format!(
-                    "Hits {}/{}  Ammo {}/{}",
-                    unit.hits,
-                    values.get_attribute(ATTRIB_HITS),
-                    unit.ammo,
-                    values.get_attribute(ATTRIB_AMMO)
-                )
-            } else {
-                format!(
-                    "Hits {}/{}  Cargo {}/{}",
-                    unit.hits,
-                    values.get_attribute(ATTRIB_HITS),
-                    unit.storage,
-                    values.get_attribute(ATTRIB_STORAGE)
-                )
-            };
-            let stats = crate::menu::truncate_to_width(&stats, 140, font);
-            painted += draw_text_gnw(
-                frame,
-                CONTENT.ulx + 117,
-                uly + (50 - font.height()) / 2,
-                font,
-                &stats,
-                palette.rgba(TEXT),
-            )
-            .max(0) as u32;
+            // `ReportStats_Draw` (`reportstats.cpp:508-612`, called from
+            // `ReportMenu::DrawUnits`, `reportmenu.cpp:703-708`): the four statistics
+            // rows of the unit — `Hits`, `Ammo`/`Cargo`, `Speed`, `Shots` — overlaid
+            // by the rows of its category: the power demand/production of a factory,
+            // a mine or a generator (`ReportStats_DrawCommonUnit`, `:360-418`), the
+            // workers/life support (`ReportStats_DrawStorageUnit`, `:420-477`), the
+            // greenhouse match points (`ReportStats_DrawPointsUnit`, `:479-506`) and
+            // the complex stock of a mine/storage (`:564-610`).
+            //
+            // The rows are the corner statistics window's data
+            // ([`crate::panels::report_rows_for`], the oracle's `ReportStats_Draw`
+            // rows), so the report and the panel never show different numbers.
+            let rows = crate::panels::report_rows_for(state, unit, self.team);
+            let bounds = PixelRect::new(UNIT_STATS.ulx, uly, UNIT_STATS.width, UNIT_STATS.height);
+
+            // The bottom rules of the base rows 0–2 (`ReportStats_DrawRow` with
+            // `drawline = true`, `reportstats.cpp:230-232`); the category rows are
+            // drawn over rows 1–3 with `drawline = false` and keep them.
+            painted += draw_stats_rules(frame, bounds, palette);
+            painted += crate::panels::draw_stat_rows(frame, bounds, &rows, palette, icons);
 
             // Status message (`UpdateSelectedUnitStatus`, `:1103-1146`).
             let status = status_line(state, unit);
@@ -1482,6 +1504,27 @@ fn report_line(
 ) -> u32 {
     crate::hud::draw_line(frame, from, to, color);
     1
+}
+
+/// The bottom rules of the base statistics rows — `ReportStats_DrawRow`
+/// (`reportstats.cpp:230-232`): `draw_line(…, 0, height, width - 1, height, 0x3C)`
+/// under rows 0–2 of `ReportStats_Draw` (`:512-552`), drawn even when the row
+/// itself stays empty (`base_value == 0`).
+fn draw_stats_rules(frame: &mut RgbaBuffer, bounds: PixelRect, palette: &UiPalette) -> u32 {
+    let mut painted = 0;
+
+    for row_id in 0..3 {
+        let y = crate::panels::stat_row_rect(bounds, row_id).lry();
+
+        painted += report_line(
+            frame,
+            (bounds.ulx, y),
+            (bounds.lrx() - 1, y),
+            palette.rgba(STAT_RULE),
+        );
+    }
+
+    painted
 }
 
 /// The eight filter checkboxes and their labels (`reportmenu.cpp:257-339`).
