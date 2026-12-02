@@ -28,8 +28,8 @@ use max_core::universe::StateRef;
 use max_core::TEAM_SLOTS;
 
 use crate::driver::{
-    DriverConfig, DriverError, DriverPhase, DriverSignal, DriverStatus, FallbackPolicy,
-    PlayerDriver,
+    DriverConfig, DriverError, DriverPhase, DriverReport, DriverSignal, DriverStatus,
+    FallbackPolicy, PlayerDriver,
 };
 use crate::manifest::DriverManifest;
 use crate::ownership::{filter_orders, DriverFilterReport, OrderLimits, RejectedCommand};
@@ -243,6 +243,14 @@ impl DriverHost {
             .get(slot.0 as usize)
             .and_then(Option::as_ref)
             .map(|entry| entry.stats)
+    }
+
+    /// Adapter diagnostics of `slot` (`None` — no driver or the adapter reports nothing).
+    pub fn report(&self, slot: TeamId) -> Option<DriverReport> {
+        self.slots
+            .get(slot.0 as usize)
+            .and_then(Option::as_ref)
+            .and_then(|entry| entry.driver.report())
     }
 
     /// The driver's own status (for the HUD/report).

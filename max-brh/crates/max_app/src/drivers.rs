@@ -19,6 +19,9 @@
 //! (owner decision on the hybrid, §9.5 variant (c) light): the port's own AI is not
 //! migrated and not touched (gate G1).
 
+use std::sync::Arc;
+
+use max_ai_llm::{HttpTransport, LlmDriver, SlotProviders};
 use max_core::game::SlotDriver;
 use max_core::observer::{PlayerView, Visibility};
 use max_core::team::TeamId;
@@ -32,26 +35,38 @@ use crate::local::{LocalSetup, LOCAL_TEAM_COUNT};
 
 /// Builds a driver by its id, or `None` when this build does not know it.
 ///
-/// Phase Ф1 ships exactly one external driver — the deterministic scripted demo. An
-/// unknown id is a configuration error (`LocalSetup::validate`); the match then keeps
-/// the port's own AI for that slot, which is the design's "fallback to builtin on an
-/// incompatible plugin" (§6.2).
+/// Phase Ф1 ships the deterministic scripted demo; phase Ф2 adds the reference
+/// behavior tree and the LLM adapter. An `llm.*` id needs the slot's
+/// [`SlotProviders`] document to build a configured driver, so
+/// [`install_local_drivers_with`] resolves it; this constructor stays for callers
+/// that only need to know whether the id names a known adapter (`LocalSetup::validate`).
 pub fn driver_by_id(id: &DriverId) -> Option<Box<dyn PlayerDriver>> {
     match id.as_str() {
         SCRIPTED_DRIVER_ID => Some(Box::new(ScriptedDriver::new())),
         // Phase Ф2 (`ai-plugin-design.md` §4.6.8): the reference behavior-tree driver,
         // threaded adapter included. The host stays synchronous — it only sees the trait.
         BT_DRIVER_ID => Some(Box::new(max_drivers::reference_driver())),
+        // An LLM id is resolved against the slot document at install time; the bare
+        // adapter still parses `DriverConfig::settings` in `configure` (defaults).
+        id if crate::llm::is_llm_driver(&DriverId::new(id)) => Some(Box::new(LlmDriver::new())),
         _ => None,
     }
 }
 
+/// Whether this build knows the driver id (the validation half of [`driver_by_id`]).
+pub fn driver_id_known(id: &DriverId) -> bool {
+    matches!(id.as_str(), SCRIPTED_DRIVER_ID | BT_DRIVER_ID) || crate::llm::is_llm_driver(id)
+}
+
 /// Human-readable name of a driver for the HUD/status line.
-pub fn driver_label(id: &DriverId) -> &'static str {
+pub fn driver_label(id: &DriverId) -> String {
     match id.as_str() {
-        SCRIPTED_DRIVER_ID => "scripted demo",
-        BT_DRIVER_ID => "behavior tree (reference)",
-        _ => "unknown driver",
+        SCRIPTED_DRIVER_ID => "scripted demo".to_string(),
+        BT_DRIVER_ID => "behavior tree (reference)".to_string(),
+        _ if crate::llm::is_llm_driver(id) => {
+            format!("LLM {}", crate::llm::model_label(None, id))
+        }
+        _ => "unknown driver".to_string(),
     }
 }
 
@@ -79,6 +94,28 @@ pub fn install_local_drivers<D>(
 where
     D: max_core::universe::Dispatcher,
 {
+    install_local_drivers_with(universe, host, setup, None, None)
+}
+
+/// [`install_local_drivers`] with the match-level LLM document and an optional
+/// transport.
+///
+/// * `providers` — the `llm` section of `settings.jsonc` (N11). An `llm.<model>` id is
+///   resolved to its slot settings here; a model the document no longer offers is
+///   refused, and the slot keeps the port's own AI (the visible fallback of §6.2).
+/// * `transport` — the HTTP transport of the LLM adapters. `None` — the built-in TCP
+///   transport (HTTP always, HTTPS with the `tls` feature). Tests inject a mock, so a
+///   whole local match runs without a provider.
+pub fn install_local_drivers_with<D>(
+    universe: &mut max_core::universe::GameUniverse<D>,
+    host: &mut DriverHost,
+    setup: &LocalSetup,
+    providers: Option<&SlotProviders>,
+    transport: Option<Arc<dyn HttpTransport>>,
+) -> Vec<(TeamId, Result<(), DriverError>)>
+where
+    D: max_core::universe::Dispatcher,
+{
     let mut report = Vec::new();
 
     for index in 0..LOCAL_TEAM_COUNT {
@@ -87,12 +124,49 @@ where
             continue;
         };
 
-        let Some(driver) = driver_by_id(&id) else {
-            report.push((
-                team,
-                Err(DriverError::Rejected(format!("unknown driver {id}"))),
-            ));
-            continue;
+        let driver = if crate::llm::is_llm_driver(&id) {
+            let Some(providers) = providers else {
+                report.push((
+                    team,
+                    Err(DriverError::Rejected(format!(
+                        "driver {id} needs the `llm` section of settings.jsonc"
+                    ))),
+                ));
+                continue;
+            };
+
+            let Some(settings) = crate::llm::settings_for_driver_id(providers, &id, team) else {
+                report.push((
+                    team,
+                    Err(DriverError::Rejected(format!(
+                        "driver {id} names a model the `llm` section does not configure"
+                    ))),
+                ));
+                continue;
+            };
+
+            // One driver per slot: the manifest id carries the slot suffix, so two
+            // slots may play the same model (the host refuses duplicate ids, §6.2).
+            let driver_id = max_ai_llm::slot_driver_id(&settings.provider.model, team);
+
+            match &transport {
+                Some(transport) => Box::new(LlmDriver::with_transport(
+                    settings,
+                    Arc::clone(transport),
+                    driver_id,
+                )) as Box<dyn PlayerDriver>,
+                None => Box::new(LlmDriver::with_settings_for_slot(settings, team)),
+            }
+        } else {
+            let Some(driver) = driver_by_id(&id) else {
+                report.push((
+                    team,
+                    Err(DriverError::Rejected(format!("unknown driver {id}"))),
+                ));
+                continue;
+            };
+
+            driver
         };
 
         let mut config = DriverConfig::for_slot(team);

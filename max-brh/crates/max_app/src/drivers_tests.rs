@@ -62,7 +62,13 @@ fn the_registry_knows_the_reference_drivers() {
     assert_eq!(driver.manifest().id.as_str(), BT_DRIVER_ID);
     assert_eq!(driver_label(&reference), "behavior tree (reference)");
 
-    let unknown = max_drivers::DriverId::new("llm.not-shipped-yet");
+    // Ф2: an `llm.<model>` id names the adapter; the slot settings come from the
+    // `SlotProviders` document at install time (`driver_by_id` only proves the id).
+    let llm = max_drivers::DriverId::new("llm.deepseek-chat");
+    assert!(driver_by_id(&llm).is_some());
+    assert_eq!(driver_label(&llm), "LLM deepseek-chat");
+
+    let unknown = max_drivers::DriverId::new("wasm.not-shipped-yet");
     assert!(driver_by_id(&unknown).is_none());
     assert_eq!(driver_label(&unknown), "unknown driver");
 }

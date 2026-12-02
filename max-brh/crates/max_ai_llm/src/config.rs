@@ -377,9 +377,19 @@ impl SlotProviders {
         let document: Self =
             serde_json::from_str(text).map_err(|error| ConfigError::Json(error.to_string()))?;
 
-        document.default.validate()?;
+        document.validate()?;
 
-        for (name, settings) in &document.slots {
+        Ok(document)
+    }
+
+    /// Checks the default provider and every per-slot override.
+    ///
+    /// Split out of [`Self::from_json`] so a host that deserializes the document as
+    /// part of a larger file (the client's `settings.jsonc`) can run the same checks.
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        self.default.validate()?;
+
+        for (name, settings) in &self.slots {
             if slot_by_name(name).is_none() {
                 return Err(ConfigError::UnknownSlot(name.clone()));
             }
@@ -387,7 +397,48 @@ impl SlotProviders {
             settings.validate()?;
         }
 
-        Ok(document)
+        Ok(())
+    }
+
+    /// The distinct models this document offers, in a stable order: the default
+    /// model first, then the per-slot overrides in slot-name order (N11).
+    ///
+    /// This is the list the setup screen cycles through after the scripted plugin:
+    /// the models are part of the host configuration, not of the adapter.
+    pub fn models(&self) -> Vec<String> {
+        let mut models = Vec::new();
+        let mut push = |model: &str| {
+            if !model.trim().is_empty() && !models.iter().any(|known: &String| known == model) {
+                models.push(model.to_string());
+            }
+        };
+
+        push(&self.default.provider.model);
+
+        for settings in self.slots.values() {
+            push(&settings.provider.model);
+        }
+
+        models
+    }
+
+    /// Settings of `model` for `slot` (N11): the slot's own override when it names
+    /// that model, else the document default, else the first override that does.
+    pub fn settings_for_model_in_slot(&self, model: &str, slot: TeamId) -> Option<LlmSettings> {
+        if let Some(settings) = slot_name(slot).and_then(|name| self.slots.get(name)) {
+            if settings.provider.model == model {
+                return Some(settings.clone());
+            }
+        }
+
+        if self.default.provider.model == model {
+            return Some(self.default.clone());
+        }
+
+        self.slots
+            .values()
+            .find(|settings| settings.provider.model == model)
+            .cloned()
     }
 
     /// The settings of `slot`: its override, else the document default.

@@ -5,7 +5,7 @@
 #   bash release.sh                    # build + package bin/release/
 #   bash release.sh --tag              # the same + annotated tag v<version>
 #   bash release.sh --features sdl-vcpkg,sound   # a custom feature set (by
-#                                      # default sdl-from-source,sound;
+#                                      # default sdl-from-source,sound,tls;
 #                                      # explicit features are combined with
 #                                      # --no-default-features)
 #   bash release.sh --out /tmp/rel     # a different artifact directory
@@ -41,7 +41,10 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 
 RUST_IMAGE="${RUST_IMAGE:-rust:1.94.0-bookworm}"
-FEATURES="${FEATURES:-sdl-from-source,sound}"
+# `tls` is part of the release feature set: HTTPS (api.deepseek.com, Horizon over
+# TLS) works without a separate build. A plaintext/CI build can still pass
+# --features sdl-from-source,sound explicitly.
+FEATURES="${FEATURES:-sdl-from-source,sound,tls}"
 OUT="${OUT:-$ROOT/bin/release}"
 DRY_RUN=0
 MAKE_TAG=0

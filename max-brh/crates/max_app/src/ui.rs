@@ -639,6 +639,9 @@ pub struct UiContext {
     /// The menu layer never writes the application (rule C3); the driver executes
     /// this through [`crate::App::apply_campaign_clamp`] and clears the field.
     pub campaign_clamp: Option<i32>,
+    /// The `llm` section of `settings.jsonc` (`ai-plugin-design.md` §6.3, N11):
+    /// the setup form offers its models after the plugin in the driver cycle.
+    pub llm_providers: Option<max_ai_llm::SlotProviders>,
 }
 
 impl UiContext {
@@ -662,6 +665,7 @@ impl UiContext {
             gpu_adapter: None,
             missions: None,
             campaign_clamp: None,
+            llm_providers: None,
         }
     }
 
@@ -1274,6 +1278,9 @@ impl Screen {
                 // `settings["player_name"]` (`menu.cpp:1944`), not from the CLI.
                 form.setup.player_name = ctx.preferences.player_name.clone();
                 form.world_dir = ctx.world_dir.clone();
+                if let Some(providers) = &ctx.llm_providers {
+                    form.offer_llm_models(providers);
+                }
                 *self = Self::LocalSetup(form);
                 ctx.status = "Hot seat: 2-4 humans, Options -> Planet -> Players".to_string();
                 Transition::None
@@ -1400,6 +1407,9 @@ impl Screen {
                 let mut form = GameSetupForm::default();
                 form.setup.player_name = ctx.preferences.player_name.clone();
                 form.world_dir = ctx.world_dir.clone();
+                if let Some(providers) = &ctx.llm_providers {
+                    form.offer_llm_models(providers);
+                }
                 *self = Self::LocalSetup(form);
                 ctx.status = "Custom game: options, Enter — next screen, Esc — back".to_string();
                 Transition::None

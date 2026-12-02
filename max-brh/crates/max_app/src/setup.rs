@@ -587,11 +587,12 @@ pub enum SetupTransition {
 /// `CHOSPLYR` art cannot show it. The badge is drawn under the slot's `Computer`
 /// button, i.e. it is visible without `--debug-text` — the owner sees the result of
 /// the right click at once.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DriverBadge {
-    /// Short label of the driver state: `builtin` / `plugin`.
-    pub label: &'static str,
-    /// The slot is led from outside (`plugin`); the badge is highlighted.
+    /// Short label of the driver state: `builtin`, `plugin`, or the LLM model name
+    /// (`deepseek-chat`, §6.3).
+    pub label: String,
+    /// The slot is led from outside (`plugin`/`llm`); the badge is highlighted.
     pub external: bool,
 }
 
@@ -620,6 +621,12 @@ pub struct GameSetupForm {
     pub clan_team: usize,
     /// The clan chosen in `ClanSelectMenu` (applied on Done/Random).
     pub clan_selection: max_core::enums::TeamClan,
+    /// Models the `llm` section of `settings.jsonc` offers (N11), in cycle order.
+    ///
+    /// Empty — no LLM model is configured, so the right click stays
+    /// `builtin` ⇄ `plugin`. The full provider document stays in the application; the
+    /// form keeps only the plain id/model pairs (so `GameSetupForm` stays `Eq`).
+    pub llm_models: Vec<crate::llm::LlmModelOption>,
 }
 
 impl Default for GameSetupForm {
@@ -636,6 +643,7 @@ impl Default for GameSetupForm {
             world_dir: PathBuf::from("max-original"),
             clan_team: 0,
             clan_selection: max_core::enums::TeamClan::Random,
+            llm_models: Vec::new(),
         }
     }
 }
@@ -1293,32 +1301,66 @@ impl GameSetupForm {
         self.status.clear();
     }
 
-    /// Cycles the driver of a `Computer` slot: the port's own AI ⇄ the scripted demo
-    /// (`ai-plugin-design.md` §6.3, phase Ф1).
+    /// Offers the models of the `llm` section of `settings.jsonc` in the driver
+    /// cycle (`ai-plugin-design.md` §6.3, N11).
+    ///
+    /// Called by the driver when the `Players` screen is opened; a form built by a
+    /// test without the call keeps the pre-LLM cycle (`builtin` ⇄ `plugin`).
+    pub fn offer_llm_models(&mut self, providers: &max_ai_llm::SlotProviders) {
+        self.llm_models = crate::llm::model_options(providers);
+    }
+
+    /// Cycles the driver of a `Computer` slot:
+    /// `builtin` → `plugin` → `llm.<model>` (every configured model) → `builtin`
+    /// (`ai-plugin-design.md` §6.3, phases Ф1/Ф2).
     ///
     /// The setup screen keeps the original three buttons; the driver is a port-side
     /// option on top of the "Computer" role (the original has no plugin AI at all),
-    /// and it is surfaced in the chrome status line instead of new art.
+    /// and it is surfaced by the badge under the button and in the chrome status line
+    /// instead of new art.
     pub fn cycle_team_driver(&mut self, row: usize) {
         if self.setup.team_types.get(row) != Some(&TeamKind::Computer) {
             return;
         }
 
-        let next = if self
+        let current = self
             .setup
             .team_drivers
             .get(row)
-            .and_then(|driver| driver.clone())
-            .is_some()
-        {
-            None
-        } else {
-            Some(max_drivers::DriverId::new(max_drivers::SCRIPTED_DRIVER_ID))
+            .and_then(|driver| driver.clone());
+
+        let next = match current.as_ref().map(max_drivers::DriverId::as_str) {
+            // No driver — the port's own AI; the first external driver is the plugin.
+            None => Some(max_drivers::DriverId::new(max_drivers::SCRIPTED_DRIVER_ID)),
+            // The scripted demo is the only plugin of Ф1: the LLM models follow it.
+            Some(max_drivers::SCRIPTED_DRIVER_ID) => self
+                .llm_models
+                .first()
+                .map(|option| max_drivers::DriverId::new(option.driver_id.clone())),
+            // A configured LLM model: the next model, or back to the built-in AI.
+            Some(id) => self
+                .llm_models
+                .iter()
+                .position(|option| option.driver_id == id)
+                .and_then(|index| self.llm_models.get(index + 1))
+                .map(|option| max_drivers::DriverId::new(option.driver_id.clone())),
         };
 
-        let label = match &next {
-            Some(_) => "plugin (scripted demo)",
-            None => "builtin",
+        let label = match next.as_ref() {
+            None => "builtin".to_string(),
+            Some(id) if id.as_str() == max_drivers::SCRIPTED_DRIVER_ID => {
+                "plugin (scripted demo)".to_string()
+            }
+            Some(id) => {
+                let model = self
+                    .llm_models
+                    .iter()
+                    .find(|option| option.driver_id == id.as_str())
+                    .map(|option| option.model.clone())
+                    .unwrap_or_else(|| crate::llm::model_label(None, id));
+
+                format!("llm ({model})")
+            }
         };
 
         self.setup.set_team_driver(TeamId(row as u8), next);
@@ -1333,21 +1375,44 @@ impl GameSetupForm {
     ///
     /// The badge under the `Computer` button is the visible half of the right-click
     /// choice (`ai-plugin-design.md` §6.3): it does not depend on `--debug-text`.
+    /// For an LLM slot the badge is the **model name** (owner decision 2026-12-01).
     pub fn driver_badge(&self, row: usize) -> Option<DriverBadge> {
         if self.setup.team_types.get(row) != Some(&TeamKind::Computer) {
             return None;
         }
 
-        let external = self
+        let driver = self
             .setup
             .team_drivers
             .get(row)
-            .and_then(|driver| driver.as_ref())
-            .is_some();
+            .and_then(|driver| driver.as_ref());
+
+        let Some(driver) = driver else {
+            return Some(DriverBadge {
+                label: "builtin".to_string(),
+                external: false,
+            });
+        };
+
+        let label = if driver.as_str() == max_drivers::SCRIPTED_DRIVER_ID {
+            "plugin".to_string()
+        } else {
+            self.llm_models
+                .iter()
+                .find(|option| option.driver_id == driver.as_str())
+                .map(|option| option.model.clone())
+                .unwrap_or_else(|| {
+                    driver
+                        .as_str()
+                        .strip_prefix(crate::llm::LLM_DRIVER_PREFIX)
+                        .unwrap_or(driver.as_str())
+                        .to_string()
+                })
+        };
 
         Some(DriverBadge {
-            label: if external { "plugin" } else { "builtin" },
-            external,
+            label,
+            external: true,
         })
     }
 
@@ -1948,11 +2013,15 @@ fn draw_players(
                 palette.rgba(GREEN)
             };
 
+            // A model name may be wider than the 55 px strip: the badge is chrome,
+            // so it is clipped to its own width instead of spilling over the screen.
+            let label = truncate_to_width(&badge.label, badge_rect.width, font);
+
             painted += draw_text_gnw_centered_shadowed(
                 frame,
                 badge_rect,
                 font,
-                badge.label,
+                &label,
                 base,
                 Rgba::rgb(0, 0, 0),
                 Rgba::rgb(0, 0, 0),

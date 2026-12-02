@@ -69,7 +69,10 @@ pub use config::{
     ConfigError, LlmMode, LlmSettings, PromptSettings, ProviderConfig, SlotProviders,
     TokenBudgetConfig, DEFAULT_BASE_URL, DEFAULT_MODEL,
 };
-pub use driver::{llm_manifest, LlmDriver, LlmStats, LLM_DRIVER_ID, LLM_DRIVER_VERSION};
+pub use driver::{
+    llm_manifest, model_driver_id, slot_driver_id, LlmDriver, LlmStats, LLM_DRIVER_ID,
+    LLM_DRIVER_ID_PREFIX, LLM_DRIVER_VERSION,
+};
 pub use http::{
     HttpRequest, HttpResponse, HttpTransport, MockResponse, MockTransport, TcpHttpTransport,
     TransportError,

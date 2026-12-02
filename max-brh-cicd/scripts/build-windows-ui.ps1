@@ -30,7 +30,8 @@
   Artifact directory. Defaults to <repo>\bin\release.
 
 .PARAMETER Features
-  max_app feature set. Defaults to "sdl-vcpkg,sound". The script builds with
+  max_app feature set. Defaults to "sdl-vcpkg,sound,tls": the release UI build speaks
+  https:// (api.deepseek.com, Horizon over TLS) out of the box. The script builds with
   --no-default-features: otherwise the default
   `sdl-from-source` (building SDL3 via CMake) would be added to the explicit features instead of vcpkg.
 
@@ -46,7 +47,7 @@
 param(
     [string]$VcpkgRoot = "",
     [string]$Out = "",
-    [string]$Features = "sdl-vcpkg,sound",
+    [string]$Features = "sdl-vcpkg,sound,tls",
     [switch]$NoPackage
 )
 

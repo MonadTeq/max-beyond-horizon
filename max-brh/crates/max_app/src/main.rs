@@ -2263,6 +2263,19 @@ fn run_ui(cli: &Cli) -> Result<()> {
         }
         None => Settings::default(),
     };
+    // The `llm` section (`ai-plugin-design.md` §6.3, N11): the setup screen offers its
+    // models and the match start resolves the `llm.*` slot id against it. It is match
+    // configuration, not presentation: keep the same document in both places.
+    app.set_slot_providers(settings.llm.clone());
+    if let Some(providers) = &settings.llm {
+        let models = providers.models().join(", ");
+        println!(
+            "UI: LLM-провайдеры из {}: {models} (ключ — из api_key_env, TLS={})",
+            settings_path.display(),
+            max_ai_llm::config::tls_available()
+        );
+    }
+
     let resolved = cli.presentation_settings(&settings)?;
     let render_scale = resolved.render_scale;
 
@@ -2315,6 +2328,9 @@ fn run_ui(cli: &Cli) -> Result<()> {
     // `Introduction`: INTROFLC → maxint.mve next to MAX.RES (see Assets::load).
     ctx.intro_mve_path = app.assets().and_then(|assets| assets.intro_mve.clone());
     ctx.preferences = app.preferences().clone();
+    // The `Players` driver cycle: `builtin` → `plugin` → `llm.<model>` for every model
+    // of the `llm` section (N11). `None` keeps the pre-LLM two-state cycle.
+    ctx.llm_providers = settings.llm.clone();
     // The `Setup` dialog's video rows show the presentation the window runs:
     // `CLI > settings.jsonc > default` at launch, then the dialog's own choice.
     ctx.video = presentation.video_choice();

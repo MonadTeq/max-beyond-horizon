@@ -815,6 +815,7 @@ name = "max_app"
 version = "0.1.28-alpha"
 dependencies = [
  "anyhow",
+ "max_ai_llm",
  "max_assets",
  "max_core",
  "max_drivers",

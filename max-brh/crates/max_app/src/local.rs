@@ -367,7 +367,7 @@ impl LocalSetup {
                 ));
             }
 
-            if crate::drivers::driver_by_id(&driver).is_none() {
+            if !crate::drivers::driver_id_known(&driver) {
                 return Err(format!("unknown driver {driver:?}"));
             }
         }
@@ -899,6 +899,27 @@ impl App {
     /// chooses AI strategies (`Ai_SetupStrategy` for each computer
     /// team — `GameManager_InitGame`) and passes the first turn.
     pub fn start_local_game(&mut self, setup: &LocalSetup) -> Result<(), String> {
+        self.start_local_game_inner(setup, None)
+    }
+
+    /// [`Self::start_local_game`] with an injected transport for the LLM adapters.
+    ///
+    /// The integration gate and the smoke run inject a mock/replayable transport here;
+    /// a regular launch uses the built-in one (`None`). Everything else — providers,
+    /// fallback, budgeting — is the ordinary match start.
+    pub fn start_local_game_with_llm_transport(
+        &mut self,
+        setup: &LocalSetup,
+        transport: std::sync::Arc<dyn max_ai_llm::HttpTransport>,
+    ) -> Result<(), String> {
+        self.start_local_game_inner(setup, Some(transport))
+    }
+
+    fn start_local_game_inner(
+        &mut self,
+        setup: &LocalSetup,
+        llm_transport: Option<std::sync::Arc<dyn max_ai_llm::HttpTransport>>,
+    ) -> Result<(), String> {
         setup.validate()?;
 
         // `GameConfigMenu` `Done` writes the same `settings["timer"]`/`["endturn"]`
@@ -972,8 +993,14 @@ impl App {
         // without a driver (or with a refused one) keeps `SlotDriver::Builtin`, so a
         // default match is the previous port bit for bit (gate G1).
         self.driver_host.shutdown_all();
-        let installations =
-            crate::drivers::install_local_drivers(universe, &mut self.driver_host, setup);
+        let providers = self.slot_providers.clone();
+        let installations = crate::drivers::install_local_drivers_with(
+            universe,
+            &mut self.driver_host,
+            setup,
+            providers.as_ref(),
+            llm_transport,
+        );
         let mut refused: Vec<(TeamId, max_drivers::DriverId, max_drivers::DriverError)> =
             Vec::new();
         for (team, outcome) in installations {

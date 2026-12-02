@@ -174,3 +174,10 @@ max-brh-assets/hd/sources_x4/
 
 # AI upscaler engine/models + experiment scripts (local toolset)
 tools/
+
+# Local settings with secrets (an API key must never be committed).
+# Copy settings.jsonc to settings.local.jsonc, put the literal api_key there,
+# and launch with --settings settings.local.jsonc.
+settings.local.jsonc
+settings.secret.jsonc
+settings.*.local.jsonc

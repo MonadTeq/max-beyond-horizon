@@ -87,6 +87,60 @@
     "gpu_adapter": "NVIDIA GeForce RTX 3080 Ti"
   },
 
+  // ── Секция llm: LLM-драйверы слотов (M-AI, Ф2) ─────────────────────────
+  // Документ SlotProviders (`max-brh-docs/architecture/ai-plugin-design.md`
+  // §5–6.3, N11): провайдер по умолчанию + переопределения на слот.
+  //   • Список доступных моделей — это РАЗНЫЕ значения provider.model в
+  //     "default" и во всех "slots": именно их перебирает ПКМ по кнопке
+  //     Computer на экране Players (builtin -> plugin -> llm.<модель> -> ...).
+  //   • Бейдж под кнопкой Computer показывает имя модели (манифест LLM-драйвера).
+  //   • Драйверы "llm.*" разрешаются по этому документу в начале партии;
+  //     модель, которой здесь нет, — отказ + фолбэк на встроенный ИИ (builtin).
+  //   • Без этой секции LLM в меню не предлагается (цикл builtin ⇄ plugin,
+  //     партия не ходит в сеть). Пустой "slots" — в цикле только модель "default".
+  // КЛЮЧ В ФАЙЛЕ НЕ ХРАНИТСЯ: api_key_env называет переменную окружения
+  // (PowerShell: $env:DEEPSEEK_API_KEY = "sk-..."). Литеральный "api_key"
+  // допустим только в ЛОКАЛЬНОМ файле, который не попадает в git:
+  // скопируйте этот файл в settings.local.jsonc (он в .gitignore) и запускайте
+  // с --settings settings.local.jsonc. В репозиторий ключ не коммитится.
+  // HTTPS: релизная сборка и смоук-скрипт собираются с фичей tls; для
+  // http/локального прокси (Ollama/vLLM) tls не нужен.
+  "llm": {
+    // Провайдер слотов без переопределения. endpoint = base_url + /chat/completions.
+    "default": {
+      "provider": {
+        "base_url": "https://api.deepseek.com",
+        "model": "deepseek-chat",
+        // Имя переменной окружения с ключом; сам ключ в репозиторий не попадает.
+        "api_key_env": "DEEPSEEK_API_KEY",
+        "temperature": 0.0,
+        "max_output_tokens": 512,
+        "request_timeout_ms": 8000,
+        "max_attempts": 3
+      },
+      // Режим хода: "turn_based" (один батч на ход), "real_time", "hybrid".
+      "mode": "turn_based",
+      // Бюджеты §5.3: на ход, на партию и число вызовов на партию.
+      "budget": {
+        "max_input_tokens_per_turn": 8192,
+        "max_input_tokens_match": 400000,
+        "max_calls_per_match": 400
+      }
+    },
+    // Переопределения на слот: "RED"/"GREEN"/"BLUE"/"YELLOW". Пример модели,
+    // которая появится в цикле меню дополнительно к deepseek-chat:
+    // "slots": {
+    //   "GREEN": {
+    //     "provider": {
+    //       "base_url": "https://api.deepseek.com",
+    //       "model": "deepseek-reasoner",
+    //       "api_key_env": "DEEPSEEK_API_KEY"
+    //     }
+    //   }
+    // }
+    "slots": {}
+  },
+
   // ── Секция window: окно ────────────────────────────────────────────────
   "window": {
     // Целочисленный масштаб окна поверх рендер-кадра (640·S × 480·S): 1..=8,

@@ -58,8 +58,8 @@ use max_core::observer::events::{filter_for_ai, AiEventStream, AiVisibleEvent};
 use max_core::observer::PlayerView;
 use max_core::team::TeamId;
 use max_drivers::{
-    DriverCaps, DriverConfig, DriverError, DriverKind, DriverManifest, DriverPhase, DriverSignal,
-    DriverStatus, Fairness, PlayerDriver, DRIVER_API_VERSION,
+    DriverCaps, DriverConfig, DriverError, DriverKind, DriverManifest, DriverPhase, DriverReport,
+    DriverSignal, DriverStatus, Fairness, PlayerDriver, DRIVER_API_VERSION,
 };
 
 use crate::client::{
@@ -73,6 +73,8 @@ use crate::tools;
 
 /// Id of the adapter when the host does not name the model in the id.
 pub const LLM_DRIVER_ID: &str = "llm.openai";
+/// Prefix every model-specific LLM driver id carries (`llm.deepseek-chat`).
+pub const LLM_DRIVER_ID_PREFIX: &str = "llm.";
 /// Version of the adapter.
 pub const LLM_DRIVER_VERSION: &str = "0.1.0";
 /// How many event lines the journal keeps for the prompt (§5.1).
@@ -202,6 +204,9 @@ pub struct LlmDriver {
     planned: Vec<ToolIntent>,
     /// Tool calls the validator dropped in the current turn (§5.2 "отброс с причиной").
     rejections: Vec<crate::reply::RejectedCall>,
+    /// Debug text of the commands of the current turn (smoke/QA report; never part
+    /// of the simulation).
+    recent_commands: Vec<String>,
     signal: Option<DriverSignal>,
     status: DriverStatus,
     stats: LlmStats,
@@ -251,7 +256,7 @@ impl LlmDriver {
     /// model as the player name (owner decision 2026-12-01, §6.3), so the HUD/lobby can
     /// name the opponent.
     pub fn with_settings(settings: LlmSettings) -> Self {
-        let id = format!("llm.{}", model_id(&settings.provider.model));
+        let id = model_driver_id(&settings.provider.model);
         let name = settings.provider.model.clone();
 
         Self::build(id, name, Some(settings), Arc::new(TcpHttpTransport::new()))
@@ -260,10 +265,7 @@ impl LlmDriver {
     /// [`Self::with_settings`] with an explicit per-slot id (two slots may play the same
     /// model; the host refuses duplicate ids, §6.2).
     pub fn with_settings_for_slot(settings: LlmSettings, slot: TeamId) -> Self {
-        let suffix = crate::config::slot_name(slot)
-            .map(|name| name.to_ascii_lowercase())
-            .unwrap_or_else(|| slot.0.to_string());
-        let id = format!("llm.{}.{suffix}", model_id(&settings.provider.model));
+        let id = slot_driver_id(&settings.provider.model, slot);
         let name = settings.provider.model.clone();
 
         Self::build(id, name, Some(settings), Arc::new(TcpHttpTransport::new()))
@@ -313,6 +315,7 @@ impl LlmDriver {
             pending: VecDeque::new(),
             planned: Vec::new(),
             rejections: Vec::new(),
+            recent_commands: Vec::new(),
             signal: None,
             status: DriverStatus::Ready,
             stats: LlmStats::default(),
@@ -564,6 +567,14 @@ impl LlmDriver {
             }
         }
 
+        const MAX_RECENT_COMMANDS: usize = 64;
+
+        for command in &report.commands {
+            if self.recent_commands.len() < MAX_RECENT_COMMANDS {
+                self.recent_commands.push(format!("{command:?}"));
+            }
+        }
+
         if self.settings.mode == LlmMode::Hybrid {
             // §5.4: the LLM is the strategy — its intents go to the micro script, not to
             // the command channel. Chat is not a unit action: it passes through.
@@ -680,6 +691,7 @@ impl PlayerDriver for LlmDriver {
         self.pending.clear();
         self.planned.clear();
         self.rejections.clear();
+        self.recent_commands.clear();
         self.signal = None;
         self.status = DriverStatus::Ready;
         self.stats = LlmStats::default();
@@ -727,6 +739,7 @@ impl PlayerDriver for LlmDriver {
                 self.status = DriverStatus::Ready;
                 self.stats.turns = self.stats.turns.saturating_add(1);
                 self.rejections.clear();
+                self.recent_commands.clear();
                 self.observe_events(view);
                 self.compile_prompt(view);
                 self.start_job(true);
@@ -789,6 +802,33 @@ impl PlayerDriver for LlmDriver {
         self.status.clone()
     }
 
+    fn report(&self) -> Option<DriverReport> {
+        Some(DriverReport {
+            id: self.manifest.id.clone(),
+            name: self.manifest.name.clone(),
+            model: self.settings.provider.model.clone(),
+            turns: self.stats.turns,
+            calls: self.stats.jobs,
+            commands: self.stats.accepted_commands,
+            rejected: self.stats.rejected_calls,
+            failed_calls: self
+                .stats
+                .errors
+                .saturating_add(self.stats.timeouts)
+                .saturating_add(self.stats.rate_limited)
+                .saturating_add(self.stats.malformed)
+                .saturating_add(self.stats.budget_refusals),
+            input_tokens: self.stats.reported_input_tokens,
+            output_tokens: self.stats.reported_output_tokens,
+            last_prompt_tokens: self.stats.last_prompt_tokens as u64,
+            last_prompt: self
+                .last_prompt
+                .as_ref()
+                .map(|prompt| prompt.texture.clone()),
+            recent_commands: self.recent_commands.clone(),
+        })
+    }
+
     fn shutdown(&mut self) {
         self.jobs = None;
         self.results = None;
@@ -838,6 +878,25 @@ fn run_worker(mut client: ChatClient, jobs: Receiver<Job>, results: Sender<Worke
             }
         }
     }
+}
+
+/// The stable driver id of a model: `deepseek-chat` → `llm.deepseek-chat`.
+///
+/// The setup screen stores this id in `LocalSetup::team_drivers`, and the host
+/// resolves the slot settings through [`crate::SlotProviders`] (N11); the badge
+/// names the model itself (`ai-plugin-design.md` §6.3).
+pub fn model_driver_id(model: &str) -> String {
+    format!("{LLM_DRIVER_ID_PREFIX}{}", model_id(model))
+}
+
+/// [`model_driver_id`] with the slot suffix the host needs for two slots on the same
+/// model (`llm.deepseek-chat.green`).
+pub fn slot_driver_id(model: &str, slot: TeamId) -> String {
+    let suffix = crate::config::slot_name(slot)
+        .map(|name| name.to_ascii_lowercase())
+        .unwrap_or_else(|| slot.0.to_string());
+
+    format!("{}.{suffix}", model_driver_id(model))
 }
 
 /// `deepseek-chat` → `deepseek-chat`, `some/model:tag` → `some-model-tag` (a driver id

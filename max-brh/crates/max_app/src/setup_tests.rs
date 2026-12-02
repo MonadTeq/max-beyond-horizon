@@ -44,7 +44,7 @@ fn player_driver_badge_reports_the_slot_driver() {
     assert_eq!(
         form.driver_badge(1),
         Some(DriverBadge {
-            label: "builtin",
+            label: "builtin".to_string(),
             external: false,
         })
     );
@@ -55,7 +55,7 @@ fn player_driver_badge_reports_the_slot_driver() {
     assert_eq!(
         form.driver_badge(1),
         Some(DriverBadge {
-            label: "plugin",
+            label: "plugin".to_string(),
             external: true,
         })
     );
@@ -64,7 +64,7 @@ fn player_driver_badge_reports_the_slot_driver() {
     assert_eq!(
         form.driver_badge(1),
         Some(DriverBadge {
-            label: "builtin",
+            label: "builtin".to_string(),
             external: false,
         })
     );
@@ -119,7 +119,10 @@ fn player_driver_right_click_covers_the_badge() {
         640,
         480,
     );
-    assert_eq!(form.driver_badge(1).map(|badge| badge.label), Some("plugin"));
+    assert_eq!(
+        form.driver_badge(1).map(|badge| badge.label),
+        Some("plugin".to_string())
+    );
 }
 
 #[test]

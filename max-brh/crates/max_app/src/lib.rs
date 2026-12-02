@@ -60,6 +60,7 @@ pub mod hud;
 pub mod intro;
 pub mod landing;
 pub mod layout;
+pub mod llm;
 pub mod local;
 pub mod mem;
 pub mod menu;
@@ -681,6 +682,12 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// state: it never enters the snapshot/CRC (N2) and is rebuilt from
     /// `LocalSetup::team_drivers` on every match start.
     pub(crate) driver_host: max_drivers::DriverHost,
+    /// The `llm` section of `settings.jsonc` (`ai-plugin-design.md` §6.3, N11).
+    ///
+    /// Match configuration, not simulation state: an `llm.<model>` slot id is
+    /// resolved here at match start, and the document never enters the snapshot/CRC.
+    /// `None` — no LLM model is configured (the pre-LLM behavior).
+    slot_providers: Option<max_ai_llm::SlotProviders>,
     /// Open `BuildMenu` (P2). Not part of the snapshot/CRC — this is UI.
     build_menu: Option<buildmenu::BuildMenu>,
     /// Build site selection mode (`ORDER_STATE_SELECT_SITE`, C++
@@ -1319,6 +1326,25 @@ impl<D: Dispatcher> App<D> {
         &mut self.config
     }
 
+    /// Assigns the `llm` section of `settings.jsonc` for the next local match
+    /// (`ai-plugin-design.md` §6.3, N11).
+    pub fn set_slot_providers(&mut self, providers: Option<max_ai_llm::SlotProviders>) {
+        self.slot_providers = providers;
+    }
+
+    /// The configured LLM document (`None` — no LLM model is configured).
+    pub fn slot_providers(&self) -> Option<&max_ai_llm::SlotProviders> {
+        self.slot_providers.as_ref()
+    }
+
+    /// Adapter diagnostics of the driver that leads `team` (tokens, prompt, commands).
+    ///
+    /// The smoke run (`examples/llm_smoke.rs`) uses it to log a live provider match;
+    /// the simulation never reads it.
+    pub fn driver_report(&self, team: TeamId) -> Option<max_drivers::DriverReport> {
+        self.driver_host.report(team)
+    }
+
     /// Assembles the application around a world built by `make_universe` (stage C §4.2).
     ///
     /// The single constructor body of both surfaces: [`App::new`] passes an empty
@@ -1347,6 +1373,7 @@ impl<D: Dispatcher> App<D> {
             hud: hud::HudState::new(),
             local: None,
             driver_host: max_drivers::DriverHost::new(),
+            slot_providers: None,
             build_menu: None,
             build_site: None,
             save_load: None,

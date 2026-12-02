@@ -16,6 +16,10 @@ max_core = { path = "../max_core" }
 # The modular-AI injection layer (`ai-plugin-design.md` §3.2): the local match hosts
 # the players' drivers here. The application is the host; the crate stays UI-free.
 max_drivers = { path = "../max_drivers" }
+# The LLM adapter (`ai-plugin-design.md` §5): the application resolves the per-slot
+# SlotProviders document and installs `LlmDriver` for an `llm.*` slot id. The crate
+# stays UI-free; only the host touches it.
+max_ai_llm = { path = "../max_ai_llm" }
 max_net = { path = "../max_net" }
 max_assets = { path = "../max_assets" }
 max_render = { path = "../max_render" }
@@ -45,9 +49,11 @@ rodio = { version = "0.19", optional = true, default-features = false }
 # then neither SDL nor rodio is pulled in. A silent GUI build is
 # `--no-default-features --features sdl-from-source`.
 default = ["sdl-from-source", "sound"]
-# Horizon over TLS (https://) — forwards `tls` to max_net. Regular builds
-# (including the Windows cross build) do not pull in TLS: Horizon is plaintext http://.
-tls = ["max_net/tls"]
+# HTTPS (https://) for both the Horizon link and an LLM provider: forwards `tls` to
+# max_net and max_ai_llm. The release UI build script enables it, so a default release
+# build talks to https://api.deepseek.com without a separate build; CI's plain build
+# stays free of the C/asm crypto stack (ring).
+tls = ["max_net/tls", "max_ai_llm/tls"]
 # WAV playback via rodio/cpal. On Linux libasound2-dev is needed at
 # build time and libasound2 at runtime; without the feature — a silent no-op backend.
 # Part of the default GUI build (see above): the menu clicks and unit effects are part

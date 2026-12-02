@@ -1117,3 +1117,57 @@ fn writing_the_gpu_adapter_handles_a_missing_display_section() {
         Some(GPU_ADAPTER_AUTO)
     );
 }
+
+#[test]
+fn the_llm_section_is_a_slot_providers_document() {
+    let settings = parse(
+        r#"{
+            "llm": {
+                "default": {
+                    "provider": {
+                        "base_url": "https://api.deepseek.com",
+                        "model": "deepseek-chat",
+                        "api_key_env": "DEEPSEEK_API_KEY"
+                    }
+                }
+            }
+        }"#,
+    );
+
+    let llm = settings.llm.expect("the llm section is kept");
+    assert_eq!(llm.models(), ["deepseek-chat"]);
+    assert_eq!(
+        llm.default.provider.base_url, "https://api.deepseek.com",
+        "the template endpoint is the owner-specified one"
+    );
+    assert_eq!(
+        llm.default.provider.api_key_env.as_deref(),
+        Some("DEEPSEEK_API_KEY"),
+        "the key stays in the environment, never in the file"
+    );
+
+    // Absent: no LLM choice in the setup screen (the pre-LLM behavior).
+    assert_eq!(parse(r#"{ "window": { "scale": 0 } }"#).llm, None);
+}
+
+#[test]
+fn a_broken_llm_section_is_a_visible_launch_error() {
+    // Empty endpoint: the document parses but is unusable.
+    let error = Settings::parse(
+        r#"{ "llm": { "default": { "provider": { "base_url": "", "model": "m" } } } }"#,
+    )
+    .expect_err("an empty endpoint must not silently default");
+    assert!(matches!(error, SettingsError::Llm(_)), "{error}");
+
+    // An unknown slot name is a typo, not a valid override.
+    let error = Settings::parse(
+        r#"{ "llm": { "default": { "provider": { "base_url": "http://x/v1", "model": "m" } },
+                       "slots": { "PURPLE": { "provider": { "base_url": "http://x/v1", "model": "n" } } } } }"#,
+    )
+    .expect_err("an unknown slot must be reported");
+    assert!(matches!(error, SettingsError::Llm(_)), "{error}");
+
+    // An unknown top-level section is still a launch error (typo protection).
+    Settings::parse(r#"{ "llm": {}, "lllm": {} }"#)
+        .expect_err("an unknown section must be reported");
+}

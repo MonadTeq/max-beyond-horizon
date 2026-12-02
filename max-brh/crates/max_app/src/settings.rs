@@ -76,6 +76,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use max_ai_llm::SlotProviders;
 use max_render::frame_scale::MAX_SCALE;
 use max_render::gpu_adapter::AUTO_ADAPTER;
 use max_render::render_scale::{AaMode, PresentationMode, PresentationModeError, RenderScale};
@@ -298,12 +299,21 @@ pub struct WindowSettings {
 }
 
 /// Parsed `settings.jsonc`.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Settings {
     /// Display/presentation section.
     pub display: DisplaySettings,
     /// Window section.
     pub window: WindowSettings,
+    /// LLM slot providers (`llm` section, `ai-plugin-design.md` §6.3, N11).
+    ///
+    /// `None` — no LLM model is configured, so the `Players` screen offers only
+    /// `builtin` ⇄ `plugin` (the pre-LLM behavior). When present, the distinct
+    /// models of the document are the choices the right click cycles through, and
+    /// the slot's `llm.*` driver id is resolved back to these settings at match
+    /// start. The API key itself is never stored here: [`max_ai_llm::ProviderConfig`]
+    /// reads it from `api_key_env` ([`max_ai_llm::ProviderConfig::resolve_key`]).
+    pub llm: Option<SlotProviders>,
 }
 
 impl Settings {
@@ -915,6 +925,10 @@ struct SettingsFile {
     display: DisplayFile,
     #[serde(default)]
     window: WindowFile,
+    /// The `llm` section: a `SlotProviders` document (default provider plus
+    /// per-slot overrides, N11). Absent — no LLM choice in the setup screen.
+    #[serde(default)]
+    llm: Option<SlotProviders>,
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -1016,6 +1030,13 @@ impl SettingsFile {
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty());
 
+        // The `llm` document is validated here rather than by the derived
+        // `Deserialize`: a hand-edited endpoint/model must be a visible launch error,
+        // not a silent default (the same rule as the display section).
+        if let Some(llm) = &self.llm {
+            llm.validate()?;
+        }
+
         Ok(Settings {
             display: DisplaySettings {
                 scale,
@@ -1027,6 +1048,7 @@ impl SettingsFile {
                 scale: window_scale,
                 fullscreen: self.window.fullscreen,
             },
+            llm: self.llm,
         })
     }
 }
@@ -1160,6 +1182,9 @@ pub enum SettingsError {
         /// [`MAX_SCALE`].
         max: u32,
     },
+    /// The `llm` section parsed but is unusable (empty URL/model, unknown slot).
+    #[error("llm: {0}")]
+    Llm(#[from] max_ai_llm::ConfigError),
     /// The CLI multiplier is unsupported (delegated to the presentation switch).
     #[error(transparent)]
     Presentation(#[from] PresentationModeError),

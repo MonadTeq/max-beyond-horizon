@@ -230,6 +230,43 @@ pub enum FallbackPolicy {
     BuiltinForMatch,
 }
 
+/// Adapter diagnostics for the host's reporting tools (the smoke run, QA, the HUD log).
+///
+/// The simulation never reads this value and it never enters a snapshot: it is the
+/// adapter's own accounting (an LLM's tokens/prompt, a script's plan), surfaced so a
+/// headless run can log what the model saw and cost without knowing the concrete
+/// driver type. Every drain is a copy; a driver that has nothing to report returns
+/// `None` (the default).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DriverReport {
+    /// Installed driver id (`llm.deepseek-chat.green`).
+    pub id: String,
+    /// Display name (the model for an LLM, §6.3).
+    pub name: String,
+    /// Provider model, if the adapter has one.
+    pub model: String,
+    /// Turns the driver led.
+    pub turns: u32,
+    /// Requests the adapter made (LLM calls, script plans).
+    pub calls: u32,
+    /// Commands accepted by the ownership filter.
+    pub commands: u32,
+    /// Commands/intents dropped by validation or the filter.
+    pub rejected: u32,
+    /// Calls that ended in an adapter failure (timeout/refusal/bad reply).
+    pub failed_calls: u32,
+    /// Input tokens the provider reported (`usage.prompt_tokens`).
+    pub input_tokens: u64,
+    /// Output tokens the provider reported (`usage.completion_tokens`).
+    pub output_tokens: u64,
+    /// Local estimate of the last prompt's input tokens.
+    pub last_prompt_tokens: u64,
+    /// The last compiled prompt (LLM adapters only; the smoke log writes it).
+    pub last_prompt: Option<String>,
+    /// Debug text of the commands of the last turn (bounded).
+    pub recent_commands: Vec<String>,
+}
+
 /// An order source that leads one slot.
 ///
 /// The host guarantees: `configure` before the first phase, `shutdown` at the end,
@@ -264,6 +301,14 @@ pub trait PlayerDriver: Send {
 
     /// Diagnostics/status for the UI and the fallback decision.
     fn status(&self) -> DriverStatus;
+
+    /// Adapter diagnostics for headless reports (tokens, prompt, commands).
+    ///
+    /// Additive: a driver without its own accounting keeps the `None` default, so
+    /// the contract and every existing adapter stay unchanged.
+    fn report(&self) -> Option<DriverReport> {
+        None
+    }
 
     /// Releases adapter resources. Called once, at the end of the match.
     fn shutdown(&mut self);

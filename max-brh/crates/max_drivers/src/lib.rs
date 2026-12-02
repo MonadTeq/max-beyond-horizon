@@ -77,8 +77,8 @@ pub use bt::{
     ThreatMap as DriverThreatMap, BT_DRIVER_ID, BT_DRIVER_VERSION, BT_MAX_OPERATIONS,
 };
 pub use driver::{
-    DriverConfig, DriverError, DriverId, DriverPhase, DriverSignal, DriverStatus, PlayerDriver,
-    BUILTIN_DRIVER_ID, DRIVER_API_VERSION,
+    DriverConfig, DriverError, DriverId, DriverPhase, DriverReport, DriverSignal, DriverStatus,
+    PlayerDriver, BUILTIN_DRIVER_ID, DRIVER_API_VERSION,
 };
 pub use event::{
     DriverChannelError, DriverInput, DriverLink, DriverObservation, DriverOutput, EventDriverHost,
