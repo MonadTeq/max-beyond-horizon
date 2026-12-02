@@ -6,8 +6,8 @@ use max_core::team::TeamId;
 use max_drivers::DriverConfig;
 
 use crate::config::{
-    slot_by_name, slot_name, LlmMode, LlmSettings, PromptSettings, ProviderConfig, SlotProviders,
-    TokenBudgetConfig,
+    slot_by_name, slot_name, LlmMode, LlmSettings, PromptSettings, ProviderConfig, ReasoningEffort,
+    SlotProviders, TokenBudgetConfig,
 };
 
 #[test]
@@ -221,4 +221,37 @@ fn the_slot_names_cover_the_four_playable_teams() {
         None,
         "names are canonical, not case-folded"
     );
+}
+
+/// The reasoning mode of the owner decision 2026-12-02 is per slot and off by
+/// default; its limits parse from the same document as the other budgets.
+#[test]
+fn the_reasoning_mode_is_per_slot_and_off_by_default() {
+    let provider = ProviderConfig::default();
+
+    assert!(!provider.show_reasoning, "thinking costs tokens: opt in");
+    assert_eq!(provider.reasoning_effort, ReasoningEffort::Low);
+    assert_eq!(
+        TokenBudgetConfig::default().max_reasoning_tokens_per_turn,
+        crate::config::DEFAULT_MAX_REASONING_TOKENS_PER_TURN
+    );
+
+    let settings = LlmSettings::from_json(
+        r#"{
+            "provider": {
+                "base_url": "http://127.0.0.1:9/v1",
+                "model": "deepseek-reasoner",
+                "show_reasoning": true,
+                "reasoning_effort": "high"
+            },
+            "budget": {"max_reasoning_tokens_per_turn": 256}
+        }"#,
+    )
+    .expect("the reasoning document is valid");
+
+    assert!(settings.provider.show_reasoning);
+    assert_eq!(settings.provider.reasoning_effort, ReasoningEffort::High);
+    assert_eq!(settings.budget.max_reasoning_tokens_per_turn, 256);
+    assert_eq!(settings.provider.reasoning_effort.as_str(), "high");
+    assert_eq!(ReasoningEffort::Low.as_str(), "low");
 }

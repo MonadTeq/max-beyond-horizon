@@ -26,13 +26,25 @@
 //! enforced against, [`crate::prompt::estimate_tokens`]) and the provider's `usage`
 //! report (what the match actually cost). [`ChatClient::stats`] exposes them — the
 //! "стоимость, токены/ход" gate of §7 reads those counters.
+//!
+//! # Reasoning (owner decision 2026-12-02)
+//!
+//! A [`ChatRequest`] with [`ChatRequest::thinking`] set adds
+//! `thinking: {"type": "enabled"}` and `reasoning_effort` to the body, and the reply's
+//! `choices[0].message.reasoning_content` is parsed into
+//! [`ChatOutcome::reasoning`] — **diagnostics, never a command**. Reasoning tokens are
+//! counted apart from the prompt (`usage.completion_tokens_details.reasoning_tokens`,
+//! already included in `completion_tokens`) and the trace is truncated to the slot's
+//! reasoning budget; an overrun is reported as
+//! [`ChatOutcome::reasoning_over_budget`], so the driver passes the turn instead of
+//! spending a further request.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::config::{ProviderConfig, TokenBudgetConfig};
+use crate::config::{ProviderConfig, ReasoningEffort, TokenBudgetConfig};
 use crate::http::{HttpRequest, HttpTransport, TransportError};
 use crate::tools::openai_tools;
 
@@ -91,10 +103,18 @@ pub struct ToolCall {
 pub struct Usage {
     /// `usage.prompt_tokens`.
     pub prompt_tokens: u32,
-    /// `usage.completion_tokens`.
+    /// `usage.completion_tokens` (already includes the reasoning tokens below).
     pub completion_tokens: u32,
     /// `usage.total_tokens`.
     pub total_tokens: u32,
+    /// Reasoning ("thinking") tokens, from `usage.completion_tokens_details.reasoning_tokens`
+    /// (or a local estimate when the provider omits the detail but sent a trace).
+    ///
+    /// They are **included in [`Self::completion_tokens`]**: the provider bills them
+    /// as output. The adapter still counts them separately, because the reasoning
+    /// budget of one turn ([`TokenBudgetConfig::max_reasoning_tokens_per_turn`]) is a
+    /// budget of its own.
+    pub reasoning_tokens: u32,
 }
 
 /// What happened to one LLM call — the value the fallback ladder reads (§4.5, §5.3).
@@ -147,11 +167,21 @@ pub struct ChatRequest {
     /// Conversation (system instruction + observation).
     pub messages: Vec<Message>,
     /// Temperature (0 for a reproducible retry, §5.3).
+    ///
+    /// Not sent when [`Self::thinking`] is set: the provider ignores the sampler in
+    /// thinking mode (owner decision 2026-12-02), and a request log must not suggest
+    /// otherwise.
     pub temperature: f32,
     /// `max_tokens` of the reply.
     pub max_tokens: u32,
     /// Send the adapter's tool schema.
     pub tools: bool,
+    /// Thinking mode at this depth: adds `thinking: {"type": "enabled"}` and
+    /// `reasoning_effort` to the body and keeps the reply's `reasoning_content`.
+    ///
+    /// `None` — a plain request: no thinking directive, and a `reasoning_content` the
+    /// provider returns anyway is ignored.
+    pub thinking: Option<ReasoningEffort>,
 }
 
 impl ChatRequest {
@@ -162,7 +192,17 @@ impl ChatRequest {
             temperature,
             max_tokens,
             tools: true,
+            thinking: None,
         }
+    }
+
+    /// The same request with the thinking mode enabled at `effort` (owner decision
+    /// 2026-12-02). The provider's thinking sampler ignores `temperature`, so the
+    /// field is not sent for this request.
+    pub fn with_thinking(mut self, effort: ReasoningEffort) -> Self {
+        self.thinking = Some(effort);
+
+        self
     }
 }
 
@@ -208,6 +248,16 @@ pub struct ChatOutcome {
     pub tool_calls: Vec<ToolCall>,
     /// Plain assistant text (the chat of §9.0 item 3 may ride it).
     pub content: Option<String>,
+    /// `choices[0].message.reasoning_content` — **diagnostics**, never a command.
+    ///
+    /// `None` unless the request enabled the thinking mode; already truncated to the
+    /// reasoning limit of the slot ([`truncate_reasoning`]).
+    pub reasoning: Option<String>,
+    /// Whether [`Self::reasoning`] was cut to fit the limit.
+    pub reasoning_truncated: bool,
+    /// Whether the turn's reasoning budget was overrun: the trace is truncated and the
+    /// driver passes the turn without issuing the batch.
+    pub reasoning_over_budget: bool,
     /// Provider-reported usage.
     pub usage: Usage,
     /// Attempts spent (0 when the budget refused the call).
@@ -223,6 +273,9 @@ impl ChatOutcome {
             status,
             tool_calls: Vec::new(),
             content: None,
+            reasoning: None,
+            reasoning_truncated: false,
+            reasoning_over_budget: false,
             usage: Usage::default(),
             attempts: 0,
             detail: detail.into(),
@@ -250,6 +303,8 @@ pub struct ClientStats {
     pub reported_input_tokens: u64,
     /// `usage.completion_tokens` the provider reported.
     pub reported_output_tokens: u64,
+    /// `usage.completion_tokens_details.reasoning_tokens` the provider reported.
+    pub reported_reasoning_tokens: u64,
 }
 
 /// What the slot has spent so far (§5.3 budgets).
@@ -261,6 +316,8 @@ pub struct BudgetState {
     pub match_input_tokens: usize,
     /// Calls spent in the match.
     pub calls: u32,
+    /// Reasoning tokens spent in the current turn (counted apart from the prompt).
+    pub turn_reasoning_tokens: usize,
 }
 
 /// The OpenAI-compatible client of one slot.
@@ -323,9 +380,10 @@ impl ChatClient {
         self.state
     }
 
-    /// Starts a new turn: the per-turn token budget is replenished.
+    /// Starts a new turn: the per-turn token budgets are replenished.
     pub fn begin_turn(&mut self) {
         self.state.turn_input_tokens = 0;
+        self.state.turn_reasoning_tokens = 0;
     }
 
     /// Whether the match budget allows one more call of `estimated_input_tokens`.
@@ -343,6 +401,15 @@ impl ChatClient {
             .turn_input_tokens
             .saturating_add(estimated_input_tokens)
             > self.budget.max_input_tokens_per_turn
+        {
+            return false;
+        }
+
+        // The reasoning budget of the turn is spent: the next call would only buy
+        // more thinking the slot does not allow, so the driver gets a Pass instead of
+        // a request (§5.3 "исчерпание → Pass/фолбэк").
+        if self.budget.max_reasoning_tokens_per_turn > 0
+            && self.state.turn_reasoning_tokens >= self.budget.max_reasoning_tokens_per_turn
         {
             return false;
         }
@@ -368,7 +435,8 @@ impl ChatClient {
             return ChatOutcome::refused(
                 LlmStatus::BudgetExhausted,
                 format!(
-                    "token/call budget: turn {} + {} > {}, match {} > {}, calls {} >= {}",
+                    "token/call budget: turn {} + {} > {}, match {} > {}, calls {} >= {}, \
+                     reasoning {} >= {}",
                     self.state.turn_input_tokens,
                     estimated_input_tokens,
                     self.budget.max_input_tokens_per_turn,
@@ -376,12 +444,15 @@ impl ChatClient {
                     self.budget.max_input_tokens_match,
                     self.state.calls,
                     self.budget.max_calls_per_match,
+                    self.state.turn_reasoning_tokens,
+                    self.budget.max_reasoning_tokens_per_turn,
                 ),
             );
         }
 
         let policy = RetryPolicy::of(&self.provider);
         let http_request = self.build_request(request);
+        let thinking = request.thinking;
         let mut attempt = 1u32;
 
         loop {
@@ -405,7 +476,7 @@ impl ChatClient {
                 .saturating_add(estimated_input_tokens as u64);
 
             match outcome {
-                Ok(success) => {
+                Ok(mut success) => {
                     self.stats.reported_input_tokens = self
                         .stats
                         .reported_input_tokens
@@ -414,11 +485,53 @@ impl ChatClient {
                         .stats
                         .reported_output_tokens
                         .saturating_add(u64::from(success.usage.completion_tokens));
+                    self.stats.reported_reasoning_tokens = self
+                        .stats
+                        .reported_reasoning_tokens
+                        .saturating_add(u64::from(success.usage.reasoning_tokens));
+
+                    // A slot that did not ask for reasoning must not surface a trace a
+                    // reasoner model sends anyway (owner decision 2026-12-02); the
+                    // tokens still count in `usage`, because they were billed.
+                    if thinking.is_none() {
+                        success.reasoning = None;
+                    }
+
+                    let limit = self.budget.max_reasoning_tokens_per_turn;
+                    let reasoning_tokens = success.usage.reasoning_tokens as usize;
+                    // The reasoning budget governs the thinking mode only: a slot that
+                    // spends on a reasoner without asking for reasoning is limited by
+                    // the ordinary output budget, not by a trace it never sees.
+                    let over_budget = thinking.is_some()
+                        && limit > 0
+                        && self
+                            .state
+                            .turn_reasoning_tokens
+                            .saturating_add(reasoning_tokens)
+                            > limit;
+                    let (reasoning, reasoning_truncated) = match success.reasoning.take() {
+                        Some(trace) => {
+                            let (trace, truncated) = truncate_reasoning(&trace, limit);
+
+                            (Some(trace), truncated)
+                        }
+                        None => (None, false),
+                    };
+
+                    if thinking.is_some() {
+                        self.state.turn_reasoning_tokens = self
+                            .state
+                            .turn_reasoning_tokens
+                            .saturating_add(reasoning_tokens);
+                    }
 
                     return ChatOutcome {
                         status: LlmStatus::Ok,
                         tool_calls: success.tool_calls,
                         content: success.content,
+                        reasoning,
+                        reasoning_truncated,
+                        reasoning_over_budget: over_budget,
                         usage: success.usage,
                         attempts: attempt,
                         detail: String::new(),
@@ -441,6 +554,9 @@ impl ChatClient {
                         status: failure.status,
                         tool_calls: Vec::new(),
                         content: None,
+                        reasoning: None,
+                        reasoning_truncated: false,
+                        reasoning_over_budget: false,
                         usage: Usage::default(),
                         attempts: attempt,
                         detail: failure.detail,
@@ -455,10 +571,24 @@ impl ChatClient {
         let mut body = json!({
             "model": self.provider.model,
             "messages": request.messages.iter().map(Message::to_json).collect::<Vec<_>>(),
-            "temperature": request.temperature,
             "max_tokens": request.max_tokens,
             "stream": false,
         });
+
+        // Thinking mode ignores the sampler (owner decision 2026-12-02): the request
+        // carries the thinking directive and the effort instead of a temperature that
+        // would have no effect. Enabling `show_reasoning` on the slot is what declares
+        // that the configured provider speaks this extension, so the two fields always
+        // travel together.
+        match request.thinking {
+            Some(effort) => {
+                body["thinking"] = json!({"type": "enabled"});
+                body["reasoning_effort"] = json!(effort.as_str());
+            }
+            None => {
+                body["temperature"] = json!(request.temperature);
+            }
+        }
 
         if request.tools {
             body["tools"] = Value::Array(openai_tools());
@@ -567,7 +697,39 @@ struct Failure {
 struct ParsedCompletion {
     tool_calls: Vec<ToolCall>,
     content: Option<String>,
+    reasoning: Option<String>,
     usage: Usage,
+}
+
+/// Characters per token used to size the reasoning trace for the report/log.
+pub const REASONING_CHARS_PER_TOKEN: usize = 4;
+/// Hard cap of a reasoning trace when the slot sets no separate reasoning limit.
+pub const MAX_REASONING_CHARS: usize = 8_192;
+
+/// Truncates a reasoning trace to the slot's reasoning budget.
+///
+/// The trace is a diagnostic string, never sent back to the provider, so its size is
+/// bounded by characters (4 per token, the estimate the adapter uses everywhere) and
+/// not by a tokenizer. `max_tokens == 0` means "no separate limit": the hard cap
+/// [`MAX_REASONING_CHARS`] applies. Returns the text and whether it was cut.
+pub fn truncate_reasoning(trace: &str, max_tokens: usize) -> (String, bool) {
+    let max_chars = if max_tokens == 0 {
+        MAX_REASONING_CHARS
+    } else {
+        max_tokens
+            .saturating_mul(REASONING_CHARS_PER_TOKEN)
+            .min(MAX_REASONING_CHARS)
+    };
+
+    if trace.chars().count() <= max_chars {
+        return (trace.to_string(), false);
+    }
+
+    let mut truncated: String = trace.chars().take(max_chars.saturating_sub(1)).collect();
+
+    truncated.push('…');
+
+    (truncated, true)
 }
 
 /// Parses `choices[0].message` of an OpenAI-compatible completion.
@@ -631,17 +793,60 @@ fn parse_completion(body: &str) -> Result<ParsedCompletion, String> {
         .filter(|text| !text.trim().is_empty())
         .map(str::to_string);
 
-    let usage = Usage {
+    // `reasoning_content` is the thinking-mode trace of DeepSeek (and of any
+    // OpenAI-compatible provider that follows it). It is DIAGNOSTICS: the commands of
+    // a reply come from `tool_calls` only (owner decision 2026-12-02).
+    let reasoning = message
+        .get("reasoning_content")
+        .and_then(Value::as_str)
+        .filter(|text| !text.trim().is_empty())
+        .map(str::to_string);
+
+    let mut usage = Usage {
         prompt_tokens: usage_field(&value, "prompt_tokens"),
         completion_tokens: usage_field(&value, "completion_tokens"),
         total_tokens: usage_field(&value, "total_tokens"),
+        reasoning_tokens: 0,
     };
+
+    // DeepSeek reports the thinking tokens inside `completion_tokens`; older and
+    // proxy implementations put the counter at `usage.reasoning_tokens`. When neither
+    // is present but a trace arrived, a local estimate keeps the budget honest.
+    usage.reasoning_tokens =
+        usage_detail_field(&value, "completion_tokens_details", "reasoning_tokens")
+            .max(usage_field(&value, "reasoning_tokens"))
+            .max(estimate_reasoning_tokens(reasoning.as_deref()));
 
     Ok(ParsedCompletion {
         tool_calls,
         content,
+        reasoning,
         usage,
     })
+}
+
+/// `usage.<details>.<field>` of a reply.
+fn usage_detail_field(value: &Value, details: &str, field: &str) -> u32 {
+    value
+        .get("usage")
+        .and_then(|usage| usage.get(details))
+        .and_then(|details| details.get(field))
+        .and_then(Value::as_u64)
+        .and_then(|value| u32::try_from(value).ok())
+        .unwrap_or(0)
+}
+
+/// Local token estimate of a reasoning trace, used when the provider omits the
+/// counter: four characters per token, rounded up (the same heuristic as
+/// [`crate::prompt::estimate_tokens`]).
+fn estimate_reasoning_tokens(trace: Option<&str>) -> u32 {
+    let Some(trace) = trace else {
+        return 0;
+    };
+
+    let characters = trace.chars().count();
+
+    u32::try_from(characters.div_ceil(REASONING_CHARS_PER_TOKEN)).unwrap_or(u32::MAX)
 }
 
 fn usage_field(value: &Value, field: &str) -> u32 {

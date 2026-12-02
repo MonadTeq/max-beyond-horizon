@@ -113,7 +113,28 @@
         "model": "deepseek-chat",
         // Имя переменной окружения с ключом; сам ключ в репозиторий не попадает.
         "api_key_env": "DEEPSEEK_API_KEY",
+        // Температура воспроизводимости (§5.3). В режиме размышлений
+        // (show_reasoning: true) провайдер её игнорирует, и адаптер её НЕ отправляет:
+        // запрос несёт thinking + reasoning_effort вместо temperature. Значение
+        // остаётся здесь для обычного режима.
         "temperature": 0.0,
+        // Режим размышлений DeepSeek (решение владельца 2026-12-02).
+        //   true  — в тело запроса добавляется "thinking": {"type": "enabled"}
+        //           и "reasoning_effort"; ответ reasoning_content разбирается как
+        //           ДИАГНОСТИКА: он идёт в отчёт драйвера (DriverReport.reasoning,
+        //           с обрезкой по лимиту) и в игровой лог отдельной записью
+        //           «AI thinking». Приказами он НЕ является: команды, как и раньше,
+        //           строятся только из tool_calls.
+        //   false — thinking не отправляется, а reasoning_content, который модель
+        //           может вернуть всё равно (deepseek-reasoner), игнорируется.
+        // Стоимость: reasoning-токены тарифицируются как выходные
+        // (usage.completion_tokens_details.reasoning_tokens, уже входят в
+        // completion_tokens); лимит на ход — budget.max_reasoning_tokens_per_turn.
+        "show_reasoning": true,
+        // Глубина размышлений: "low" (дешевле, короче) или "high" (глубже; у
+        // DeepSeek это собственный дефолт, когда думает). Отправляется только при
+        // show_reasoning: true.
+        "reasoning_effort": "high",
         "max_output_tokens": 512,
         "request_timeout_ms": 8000,
         "max_attempts": 3
@@ -124,17 +145,30 @@
       "budget": {
         "max_input_tokens_per_turn": 8192,
         "max_input_tokens_match": 400000,
-        "max_calls_per_match": 400
+        "max_calls_per_match": 400,
+        // Отдельный лимит reasoning-токенов на ход (0 — без отдельного лимита).
+        // Перерасход: трасса обрезается в отчёте/логе, а ход закрывается Pass без
+        // нового запроса (лестница §4.5). Сами токены уже входят в
+        // completion_tokens, поэтому prompt-бюджет их не заменяет.
+        "max_reasoning_tokens_per_turn": 2048
       }
     },
     // Переопределения на слот: "RED"/"GREEN"/"BLUE"/"YELLOW". Пример модели,
-    // которая появится в цикле меню дополнительно к deepseek-chat:
+    // которая появится в цикле меню дополнительно к deepseek-chat.
+    // show_reasoning здесь показывает трассу размышлений именно этого слота:
+    // "AI thinking" в логе и DriverReport.reasoning; temperature в этом режиме
+    // игнорируется провайдером (адаптер её не отправляет).
     // "slots": {
     //   "GREEN": {
     //     "provider": {
     //       "base_url": "https://api.deepseek.com",
     //       "model": "deepseek-reasoner",
-    //       "api_key_env": "DEEPSEEK_API_KEY"
+    //       "api_key_env": "DEEPSEEK_API_KEY",
+    //       "show_reasoning": true,
+    //       "reasoning_effort": "low"
+    //     },
+    //     "budget": {
+    //       "max_reasoning_tokens_per_turn": 1024
     //     }
     //   }
     // }

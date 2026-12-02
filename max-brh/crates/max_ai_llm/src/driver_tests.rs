@@ -11,7 +11,7 @@ use max_core::team::{TeamId, TeamKind};
 use max_core::universe::GameUniverse;
 use max_drivers::{DriverConfig, DriverKind, DriverPhase, DriverSignal, Fairness, PlayerDriver};
 
-use crate::config::{LlmMode, LlmSettings, ProviderConfig};
+use crate::config::{LlmMode, LlmSettings, ProviderConfig, ReasoningEffort};
 use crate::driver::{llm_manifest, LlmDriver, LLM_DRIVER_ID};
 use crate::http::{MockResponse, MockTransport, TransportError};
 
@@ -77,6 +77,49 @@ fn completion(calls: &[(&str, &str)]) -> String {
         "usage": {"prompt_tokens": 300, "completion_tokens": 40, "total_tokens": 340}
     })
     .to_string()
+}
+
+/// One completion that carries a thinking trace next to its tool calls.
+fn reasoning_completion(reasoning: &str, calls: &[(&str, &str)], reasoning_tokens: u32) -> String {
+    let tool_calls: Vec<serde_json::Value> = calls
+        .iter()
+        .map(|(name, arguments)| {
+            serde_json::json!({
+                "id": "call",
+                "type": "function",
+                "function": {"name": name, "arguments": arguments}
+            })
+        })
+        .collect();
+
+    serde_json::json!({
+        "choices": [{
+            "message": {
+                "role": "assistant",
+                "content": null,
+                "reasoning_content": reasoning,
+                "tool_calls": tool_calls
+            }
+        }],
+        "usage": {
+            "prompt_tokens": 300,
+            "completion_tokens": 40,
+            "total_tokens": 340,
+            "completion_tokens_details": {"reasoning_tokens": reasoning_tokens}
+        }
+    })
+    .to_string()
+}
+
+/// [`settings`] with the per-slot reasoning mode of the owner decision 2026-12-02.
+fn reasoning_settings(show_reasoning: bool, max_reasoning_tokens_per_turn: usize) -> LlmSettings {
+    let mut settings = settings();
+
+    settings.provider.show_reasoning = show_reasoning;
+    settings.provider.reasoning_effort = ReasoningEffort::High;
+    settings.budget.max_reasoning_tokens_per_turn = max_reasoning_tokens_per_turn;
+
+    settings
 }
 
 fn driver_with(settings: LlmSettings, transport: Arc<MockTransport>) -> LlmDriver {
@@ -393,4 +436,173 @@ fn a_new_turn_starts_from_a_clean_batch() {
     assert_eq!(second.len(), 1, "the previous batch is not repeated");
     assert!(matches!(second[0], Command::Order(_)));
     assert_eq!(driver.stats().turns, 2);
+}
+
+/// Owner decision 2026-12-02 (a): a reply that carries both `reasoning_content`
+/// and `tool_calls` still turns **only the tool calls** into commands; the trace goes
+/// to the report (and, through the host, to the game log).
+#[test]
+fn reasoning_and_tool_calls_keep_the_commands_from_the_tool_calls_only() {
+    let mut universe = world();
+    let view = view(&universe);
+    let trace = "The tank should move east; the factory is safe.";
+    let transport = Arc::new(MockTransport::new(vec![MockResponse::json(
+        reasoning_completion(
+            trace,
+            &[("move", r#"{"unit":1,"to":[24,20]}"#), ("end_turn", "{}")],
+            30,
+        ),
+    )]));
+    let mut driver = driver_with(reasoning_settings(true, 256), transport.clone());
+
+    universe.begin_local_round();
+    driver.on_phase(DriverPhase::TurnStart, &view);
+
+    let (commands, signal) = poll_until(&mut driver, &view, |_| false);
+
+    assert_eq!(signal, Some(DriverSignal::EndTurn));
+    assert_eq!(
+        commands.len(),
+        1,
+        "the trace is diagnostics, not an order: {commands:?}"
+    );
+    assert!(
+        matches!(commands[0], Command::Order(_)),
+        "the single command comes from `move`: {commands:?}"
+    );
+
+    let report = driver.report().expect("the adapter reports its accounting");
+
+    assert_eq!(report.reasoning.as_deref(), Some(trace));
+    assert_eq!(report.reasoning_tokens, 30);
+    assert_eq!(driver.stats().reported_reasoning_tokens, 30);
+    assert_eq!(driver.stats().reasoning_overruns, 0);
+    assert_eq!(driver.stats().rejected_calls, 0);
+
+    let sent = &transport.requests()[0];
+    let body: serde_json::Value =
+        serde_json::from_str(&sent.body).expect("the request body is JSON");
+
+    assert_eq!(body["thinking"]["type"], "enabled");
+    assert_eq!(body["reasoning_effort"], "high");
+    assert!(
+        body.get("temperature").is_none(),
+        "thinking mode does not send the ignored sampler: {}",
+        sent.body
+    );
+}
+
+/// Owner decision 2026-12-02 (b): `show_reasoning = false` sends no thinking
+/// directive and ignores a trace the provider returns anyway.
+#[test]
+fn a_slot_without_show_reasoning_sends_no_thinking_and_ignores_the_trace() {
+    let mut universe = world();
+    let view = view(&universe);
+    let transport = Arc::new(MockTransport::new(vec![MockResponse::json(
+        reasoning_completion(
+            "I thought about it, but the slot did not ask.",
+            &[("move", r#"{"unit":1,"to":[24,20]}"#)],
+            30,
+        ),
+    )]));
+    let mut driver = driver_with(reasoning_settings(false, 256), transport.clone());
+
+    universe.begin_local_round();
+    driver.on_phase(DriverPhase::TurnStart, &view);
+
+    let (commands, signal) = poll_until(&mut driver, &view, |_| false);
+
+    assert_eq!(signal, Some(DriverSignal::EndTurn));
+    assert_eq!(commands.len(), 1, "the orders still flow: {commands:?}");
+
+    let report = driver.report().expect("the adapter reports its accounting");
+
+    assert!(
+        report.reasoning.is_none(),
+        "the trace is ignored when the slot does not enable show_reasoning"
+    );
+    assert_eq!(
+        driver.stats().reasoning_only_passes,
+        0,
+        "ignoring the trace must not change the turn shape"
+    );
+
+    let sent = &transport.requests()[0];
+    let body: serde_json::Value =
+        serde_json::from_str(&sent.body).expect("the request body is JSON");
+
+    assert!(body.get("thinking").is_none(), "{}", sent.body);
+    assert!(body.get("reasoning_effort").is_none(), "{}", sent.body);
+    assert_eq!(body["temperature"], 0.0, "the plain request keeps §5.3");
+}
+
+/// Owner decision 2026-12-02 (c): an overrun of the reasoning budget truncates the
+/// trace and passes the turn — the batch is not issued and no further request is
+/// spent.
+#[test]
+fn a_reasoning_overrun_truncates_the_trace_and_passes_the_turn() {
+    let mut universe = world();
+    let view = view(&universe);
+    let trace = "thinking ".repeat(50); // 450 characters, far over 16 tokens
+    let transport = Arc::new(MockTransport::new(vec![MockResponse::json(
+        reasoning_completion(&trace, &[("move", r#"{"unit":1,"to":[24,20]}"#)], 500),
+    )]));
+    let mut driver = driver_with(reasoning_settings(true, 16), transport.clone());
+
+    universe.begin_local_round();
+    driver.on_phase(DriverPhase::TurnStart, &view);
+
+    let (commands, signal) = poll_until(&mut driver, &view, |_| false);
+
+    assert_eq!(signal, Some(DriverSignal::Pass));
+    assert!(
+        commands.is_empty(),
+        "an over-budget batch is not issued: {commands:?}"
+    );
+
+    let report = driver.report().expect("the adapter reports its accounting");
+    let shown = report.reasoning.expect("the truncated trace is kept");
+
+    assert!(
+        shown.chars().count() <= 16 * crate::client::REASONING_CHARS_PER_TOKEN,
+        "the trace is truncated to the budget: {} chars",
+        shown.chars().count()
+    );
+    assert!(shown.ends_with('…'), "truncation is visible: {shown:?}");
+    assert_eq!(driver.stats().reasoning_overruns, 1);
+    assert_eq!(
+        transport.request_count(),
+        1,
+        "the overrun costs no further request; the ladder closes the turn"
+    );
+}
+
+/// Owner decision 2026-12-02 (d): a reply with reasoning but no `content` and no
+/// `tool_calls` is a Pass without commands, not an empty batch.
+#[test]
+fn a_reply_with_reasoning_only_passes_without_commands() {
+    let mut universe = world();
+    let view = view(&universe);
+    let trace = "I need more information before acting.";
+    let transport = Arc::new(MockTransport::new(vec![MockResponse::json(
+        reasoning_completion(trace, &[], 12),
+    )]));
+    let mut driver = driver_with(reasoning_settings(true, 256), transport);
+
+    universe.begin_local_round();
+    driver.on_phase(DriverPhase::TurnStart, &view);
+
+    let (commands, signal) = poll_until(&mut driver, &view, |_| false);
+
+    assert!(
+        commands.is_empty(),
+        "there is no command to issue: {commands:?}"
+    );
+    assert_eq!(signal, Some(DriverSignal::Pass));
+    assert_eq!(driver.stats().reasoning_only_passes, 1);
+    assert_eq!(
+        driver.report().and_then(|report| report.reasoning),
+        Some(trace.to_string()),
+        "the report still carries what the model thought"
+    );
 }

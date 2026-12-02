@@ -59,6 +59,9 @@ fn local_app() -> Option<App> {
 
 /// The `llm` document of the test: the mock endpoint is irrelevant (the transport is
 /// injected), but the provider fields go through the same validation as a real file.
+///
+/// The slot enables the thinking mode (owner decision 2026-12-02), so the reasoning
+/// channel of the adapter and of the game log is exercised end to end.
 fn providers() -> SlotProviders {
     SlotProviders::from_json(
         r#"{
@@ -68,7 +71,9 @@ fn providers() -> SlotProviders {
                     "model": "mock-model",
                     "api_key": "test-key",
                     "request_timeout_ms": 1500,
-                    "max_attempts": 1
+                    "max_attempts": 1,
+                    "show_reasoning": true,
+                    "reasoning_effort": "high"
                 },
                 "request_deadline_polls": 600
             }
@@ -77,6 +82,9 @@ fn providers() -> SlotProviders {
     .expect("the test document is valid")
 }
 
+/// The reasoning trace of the mock reply: diagnostics, never a command.
+const REASONING: &str = "The chat line is safe; I will close the turn.";
+
 /// One OpenAI-compatible `tool_calls` completion: a chat line plus `end_turn`.
 fn completion() -> String {
     serde_json::json!({
@@ -84,6 +92,7 @@ fn completion() -> String {
             "message": {
                 "role": "assistant",
                 "content": null,
+                "reasoning_content": REASONING,
                 "tool_calls": [
                     {
                         "id": "call_chat",
@@ -98,7 +107,12 @@ fn completion() -> String {
                 ]
             }
         }],
-        "usage": {"prompt_tokens": 120, "completion_tokens": 10, "total_tokens": 130}
+        "usage": {
+            "prompt_tokens": 120,
+            "completion_tokens": 40,
+            "total_tokens": 160,
+            "completion_tokens_details": {"reasoning_tokens": 30}
+        }
     })
     .to_string()
 }
@@ -246,7 +260,16 @@ fn the_llm_slot_plays_a_turn_and_the_match_advances() {
         report.input_tokens, 120,
         "the provider-reported usage is surfaced: {report:?}"
     );
-    assert_eq!(report.output_tokens, 10, "{report:?}");
+    assert_eq!(report.output_tokens, 40, "{report:?}");
+    assert_eq!(
+        report.reasoning_tokens, 30,
+        "reasoning is counted apart from the prompt: {report:?}"
+    );
+    assert_eq!(
+        report.reasoning.as_deref(),
+        Some(REASONING),
+        "the trace is diagnostics of the report, not a command: {report:?}"
+    );
     assert!(
         report
             .recent_commands
@@ -271,6 +294,19 @@ fn the_llm_slot_plays_a_turn_and_the_match_advances() {
     assert!(
         log.contains("mock-model"),
         "the turn log names the model, got:\n{log}"
+    );
+
+    // The game log carries the trace as its own "AI thinking" entry (diagnostics,
+    // owner decision 2026-12-02), and that entry is not a chat line.
+    let kinds = app.hud().log.kinds().to_vec();
+
+    assert!(
+        log.contains(&format!("AI thinking: {REASONING}")),
+        "the reasoning channel reaches the game log, got:\n{log}"
+    );
+    assert!(
+        kinds.contains(&max_app::hud::LogKind::AiThinking),
+        "the entry has its own log kind, got {kinds:?}"
     );
 }
 

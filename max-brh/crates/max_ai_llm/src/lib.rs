@@ -62,12 +62,12 @@ pub mod reply;
 pub mod tools;
 
 pub use client::{
-    BudgetState, ChatClient, ChatOutcome, ChatRequest, ClientStats, LlmStatus, Message,
-    RetryPolicy, ToolCall, Usage,
+    truncate_reasoning, BudgetState, ChatClient, ChatOutcome, ChatRequest, ClientStats, LlmStatus,
+    Message, RetryPolicy, ToolCall, Usage,
 };
 pub use config::{
-    ConfigError, LlmMode, LlmSettings, PromptSettings, ProviderConfig, SlotProviders,
-    TokenBudgetConfig, DEFAULT_BASE_URL, DEFAULT_MODEL,
+    ConfigError, LlmMode, LlmSettings, PromptSettings, ProviderConfig, ReasoningEffort,
+    SlotProviders, TokenBudgetConfig, DEFAULT_BASE_URL, DEFAULT_MODEL,
 };
 pub use driver::{
     llm_manifest, model_driver_id, slot_driver_id, LlmDriver, LlmStats, LLM_DRIVER_ID,

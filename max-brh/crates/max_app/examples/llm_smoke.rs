@@ -355,6 +355,20 @@ fn round_text(round: u32, report: Option<&DriverReport>, delta: &Tokens) -> Stri
             text.push_str(&format!("rejected_calls={}\n", report.rejected));
         }
 
+        // The model's reasoning trace: diagnostics, never a command (owner decision
+        // 2026-12-02). It is present only when the slot sets `show_reasoning`.
+        if let Some(reasoning) = &report.reasoning {
+            text.push_str("--- AI thinking (reasoning_content) ---\n");
+            text.push_str(reasoning);
+            if !reasoning.ends_with('\n') {
+                text.push('\n');
+            }
+            text.push_str(&format!(
+                "--- end AI thinking ({} reasoning tokens) ---\n",
+                report.reasoning_tokens
+            ));
+        }
+
         text.push_str("--- commands ---\n");
         if report.recent_commands.is_empty() {
             text.push_str("<none>\n");

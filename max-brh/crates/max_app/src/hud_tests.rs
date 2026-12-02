@@ -183,6 +183,52 @@ fn message_log_is_a_ring_buffer() {
     assert_eq!(one.lines(), ["b"]);
 }
 
+/// The model's reasoning is its own log kind: an "AI thinking" diagnostic, not a
+/// chat line and not a `Command` (owner decision 2026-12-02).
+#[test]
+fn ai_thinking_is_its_own_log_kind_and_never_a_chat_line() {
+    let mut hud = HudState::new();
+
+    assert!(hud.push_ai_thinking(TeamId::GREEN, 3, "need a tank"));
+    assert!(
+        !hud.push_ai_thinking(TeamId::GREEN, 3, "need a tank"),
+        "the same turn and trace are logged once, however often the report is re-read"
+    );
+    assert!(
+        hud.push_ai_thinking(TeamId::GREEN, 4, "need a tank"),
+        "a new turn logs the trace again"
+    );
+
+    assert_eq!(
+        hud.log.kinds(),
+        [LogKind::AiThinking, LogKind::AiThinking],
+        "the entries carry their own type"
+    );
+    assert!(hud.log.lines()[0].contains("AI thinking: need a tank"));
+    assert!(hud.log.iter().all(|(kind, _)| kind.is_ai_thinking()));
+}
+
+#[test]
+fn a_message_log_keeps_the_kinds_aligned_when_it_evicts() {
+    let mut log = MessageLog::with_capacity(2);
+
+    log.push("first");
+    log.push_kind(LogKind::AiThinking, "second");
+    log.push("third");
+
+    assert_eq!(log.lines(), ["second", "third"]);
+    assert_eq!(log.kinds(), [LogKind::AiThinking, LogKind::Plain]);
+    assert_eq!(
+        log.iter()
+            .map(|(kind, line)| (kind, line.to_string()))
+            .collect::<Vec<_>>(),
+        [
+            (LogKind::AiThinking, "second".to_string()),
+            (LogKind::Plain, "third".to_string())
+        ]
+    );
+}
+
 #[test]
 fn ground_cover_slab_under_a_building_does_not_steal_the_click() {
     // C++ `Access_GetTeamUnit` (`access.cpp:1804`) first looks for

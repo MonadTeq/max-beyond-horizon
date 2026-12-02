@@ -684,6 +684,38 @@ LLM никогда не получает и не генерирует сырые
   Лаг в RT: ответы, пришедшие после закрытия окна, отбрасываются (или
   применяются в следующее окно — флаг конфигурации).
 
+#### 5.3.1 Режим размышлений (`reasoning_content`) — решение владельца 2026-12-02
+
+Провайдер умеет «думать» перед ответом: DeepSeek в thinking-режиме возвращает
+`choices[0].message.reasoning_content` рядом с `content`/`tool_calls`. Контракт
+адаптера от этого не меняется: **размышления — диагностика, а не приказ**.
+
+- **Конфигурация — на слот** (N11): `provider.show_reasoning: bool` (по
+  умолчанию `false`), `provider.reasoning_effort: "low" | "high"` и отдельный
+  лимит `budget.max_reasoning_tokens_per_turn` (`0` — без отдельного лимита).
+- **Запрос**: при `show_reasoning: true` тело дополняется
+  `"thinking": {"type": "enabled"}` и `"reasoning_effort"`. **`temperature` в
+  thinking-режиме не отправляется**: провайдер его игнорирует (документация
+  DeepSeek), поэтому адаптер не создаёт видимость, что сэмплер влияет на ответ.
+  При `show_reasoning: false` thinking-директивы нет вовсе.
+- **Разбор**: `reasoning_content` читается из `choices[0].message` (для
+  `deepseek-reasoner` поле есть всегда; для `deepseek-chat` — только когда
+  включён thinking). Если ответ содержит и `reasoning_content`, и `content`/
+  `tool_calls` — сохраняются оба: команды строятся **только** из `tool_calls`
+  (как и раньше), трасса идёт в диагностику.
+- **Канал в UI**: `DriverReport.reasoning` (строка, обрезанная по лимиту) и
+  отдельная запись игрового лога с типом `AiThinking` — «AI thinking», не
+  `Command::Chat` и не пакет 18. Запись видна только при `show_reasoning: true`;
+  адаптер вообще не отдаёт трассу слоту, который её не запрашивал.
+- **Бюджеты**: reasoning-токены считаются отдельно; провайдер тарифицирует их
+  как выходные и отдаёт в `usage.completion_tokens_details.reasoning_tokens`
+  (они уже входят в `completion_tokens`; если провайдер вместо этого включает их
+  в `prompt_tokens` — их ловит prompt-бюджет). Перерасход
+  `max_reasoning_tokens_per_turn`: трасса обрезается в отчёте/логе, а ход
+  закрывается `Pass` **без нового запроса** (лестница §4.5). Ответ «только
+  размышления, без `content`/`tool_calls`» — тоже `Pass` без команд, не пустой
+  батч.
+
 ### 5.4 Гибрид LLM + скрипт
 
 Два уровня в одном адаптере:
@@ -1229,6 +1261,39 @@ async-рантайма и без TLS в дефолтной сборке.
 * Ручной прогон «человек ↔ LLM до победы/поражения» на реальном провайдере: гейты
   задачи выполняются без реального API; для него нужен endpoint (локальный прокси или
   сборка с `--features tls`) и ключ владельца.
+
+### 7.4 Ф2 — состояние реализации: режим размышлений (2026-12-02)
+
+Реализован §5.3.1 (решение владельца 2026-12-02) поверх LLM-пути §7.3: thinking-
+запрос, разбор `reasoning_content`, диагностический канал в `DriverReport`/игровой
+лог, отдельный бюджет reasoning-токенов. Симуляция, оракулы и CRC-эталоны не
+тронуты: reasoning нигде не становится `Command` и не входит в снапшот.
+
+| Пункт решения владельца | Состояние | Где |
+|---|---|---|
+| Конфиг на слот: `show_reasoning`, `reasoning_effort` (`low`/`high`), `budget.max_reasoning_tokens_per_turn`; temperature в thinking игнорируется | сделано | `max_ai_llm/src/config.rs` (`ProviderConfig`, `ReasoningEffort`, `TokenBudgetConfig`), комментарии в `settings.jsonc` |
+| Запрос: `thinking: {"type":"enabled"}` + `reasoning_effort`; temperature не отправляется; разбор `choices[0].message.reasoning_content` | сделано | `client.rs` (`ChatRequest::thinking`, `build_request`, `parse_completion`, `ChatOutcome::reasoning`) |
+| Диагностический канал: `DriverReport.reasoning` (обрезка по лимиту) + игровой лог отдельным типом «AI thinking», не `Chat` | сделано | `max_drivers/src/driver.rs` (`DriverReport`), `max_ai_llm/src/driver.rs` (`LlmDriver::handle_outcome`), `max_app/src/hud.rs` (`LogKind::AiThinking`, `push_ai_thinking`), `max_app/src/drivers.rs` (glue) |
+| Бюджеты: reasoning-токены отдельно (`completion_tokens_details.reasoning_tokens`, уже в `completion_tokens`); перерасход → обрезка трассы + `Pass` без нового запроса | сделано | `client.rs` (`Usage::reasoning_tokens`, `BudgetState::turn_reasoning_tokens`, `can_spend`, `truncate_reasoning`), `driver.rs` (`reasoning_overruns`, `reasoning_only_passes`) |
+| Тесты (mock): (a) reasoning + tool_calls; (b) `show_reasoning=false` — thinking не отправлен, трасса игнорируется; (c) перерасход → обрезка/`Pass`; (d) только reasoning → `Pass` без команд | сделано | `src/driver_tests.rs` (4), `src/client_tests.rs` (5), `src/config_tests.rs` (1), `max_app/src/hud_tests.rs` (2), `max_app/tests/local_llm_slot.rs` (сквозной канал в лог) |
+
+**Прогоны этой задачи:**
+
+* `cargo check --workspace --all-targets` — зелёный;
+* `cargo nextest run -p max_ai_llm` — **117/117** (было 107; +10 новых тестов);
+* `cargo nextest run -p max_app -E 'test(hud::tests)'` — **34/34** (включая
+  типизированную запись «AI thinking»);
+* `cargo nextest run -p max_app --test local_llm_slot` — **2/2**, сквозной прогон:
+  `DriverReport.reasoning` и строка `AI thinking:` в игровом логе;
+* `cargo nextest run -p max_app -E 'test(the_repository_settings_template_parses)'` —
+  **1/1**, шаблон `settings.jsonc` с `show_reasoning: true` читается;
+* CRC-пины (G1): `cargo nextest run -p max_core --test phase5_ai_determinism --test p7`
+  — **16/16**, константы и эталоны не тронуты.
+
+**Осознанные ограничения:** стриминговый (`stream: true`) путь не реализован —
+решение владельца «сначала не-стриминговый путь»; `reasoning_effort` — только
+`low`/`high` (значения `max`/`none` этого билда не предлагает); reasoning живёт
+только в отчёте и логе, в `CommandLog`/replay он не пишется.
 
 ---
 

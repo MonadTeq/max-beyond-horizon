@@ -47,6 +47,16 @@
 //! **string** — the texture — and returns tool calls; it never sees a `StateRef`
 //! (the gate "0 обращений к GameState из потока ИИ" holds by construction of the
 //! signature).
+//!
+//! # Reasoning (owner decision 2026-12-02)
+//!
+//! With `provider.show_reasoning` on, the request enables the provider's thinking
+//! mode and the reply's `reasoning_content` is **diagnostics, not orders**: it goes
+//! to `DriverReport::reasoning` (truncated to
+//! `budget.max_reasoning_tokens_per_turn`) and to the game log as its own "AI
+//! thinking" entry. Commands are still built from `tool_calls` alone. A turn whose
+//! reasoning budget is overrun, or a reply that carries reasoning but no tool calls,
+//! ends as `DriverSignal::Pass` — the §4.5 ladder closes the turn without orders.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -65,7 +75,7 @@ use max_drivers::{
 use crate::client::{
     BudgetState, ChatClient, ChatOutcome, ChatRequest, ClientStats, LlmStatus, Message,
 };
-use crate::config::{LlmMode, LlmSettings};
+use crate::config::{LlmMode, LlmSettings, ReasoningEffort};
 use crate::http::{HttpTransport, TcpHttpTransport};
 use crate::prompt::{CompactPrompt, PromptCompactor};
 use crate::reply::{resolve_reply, ReplySettings, ResolutionReport, ToolIntent};
@@ -132,10 +142,13 @@ struct Job {
     estimated_tokens: usize,
     /// Reset the per-turn budget before the call.
     begin_turn: bool,
-    /// Sampling temperature (0 by default, §5.3).
+    /// Sampling temperature (0 by default, §5.3). Unused in thinking mode, where the
+    /// request carries no temperature at all (owner decision 2026-12-02).
     temperature: f32,
     /// Reply cap.
     max_tokens: u32,
+    /// Thinking mode of the slot: `Some(effort)` when `show_reasoning` is on.
+    thinking: Option<ReasoningEffort>,
 }
 
 /// One finished job.
@@ -178,6 +191,15 @@ pub struct LlmStats {
     pub reported_input_tokens: u64,
     /// `usage.completion_tokens` reported by the provider.
     pub reported_output_tokens: u64,
+    /// `usage.completion_tokens_details.reasoning_tokens` reported by the provider.
+    pub reported_reasoning_tokens: u64,
+    /// Replies whose reasoning trace was truncated to the slot's reasoning budget.
+    pub reasoning_truncated: u32,
+    /// Turns passed because the reasoning budget was overrun: the trace is kept
+    /// (truncated) and no command of the reply is issued.
+    pub reasoning_overruns: u32,
+    /// Turns passed because the reply carried reasoning but no tool calls.
+    pub reasoning_only_passes: u32,
     /// Estimated prompt tokens of the last turn (the "tokens/turn" measurement).
     pub last_prompt_tokens: usize,
 }
@@ -207,6 +229,9 @@ pub struct LlmDriver {
     /// Debug text of the commands of the current turn (smoke/QA report; never part
     /// of the simulation).
     recent_commands: Vec<String>,
+    /// Last reasoning trace of the current turn — diagnostics, never a `Command`
+    /// (owner decision 2026-12-02). `None` unless the slot sets `show_reasoning`.
+    reasoning: Option<String>,
     signal: Option<DriverSignal>,
     status: DriverStatus,
     stats: LlmStats,
@@ -316,6 +341,7 @@ impl LlmDriver {
             planned: Vec::new(),
             rejections: Vec::new(),
             recent_commands: Vec::new(),
+            reasoning: None,
             signal: None,
             status: DriverStatus::Ready,
             stats: LlmStats::default(),
@@ -420,6 +446,11 @@ impl LlmDriver {
             begin_turn,
             temperature: self.settings.provider.temperature,
             max_tokens: self.settings.provider.max_output_tokens,
+            thinking: self
+                .settings
+                .provider
+                .show_reasoning
+                .then_some(self.settings.provider.reasoning_effort),
         };
 
         match jobs.try_send(job) {
@@ -503,10 +534,50 @@ impl LlmDriver {
             .stats
             .reported_output_tokens
             .saturating_add(u64::from(outcome.usage.completion_tokens));
+        self.stats.reported_reasoning_tokens = self
+            .stats
+            .reported_reasoning_tokens
+            .saturating_add(u64::from(outcome.usage.reasoning_tokens));
 
         match outcome.status {
             LlmStatus::Ok => {
                 self.stats.replies = self.stats.replies.saturating_add(1);
+
+                if outcome.reasoning_truncated {
+                    self.stats.reasoning_truncated =
+                        self.stats.reasoning_truncated.saturating_add(1);
+                }
+
+                // The reasoning trace is a diagnostic channel: it never becomes a
+                // `Command` (the commands come from `tool_calls` alone). The report and
+                // the game log read it from here.
+                self.reasoning = outcome.reasoning;
+
+                // The reasoning budget was overrun: the turn is passed without
+                // spending a further request (§5.3 ladder), and the truncated trace
+                // stays visible in the report/log.
+                if outcome.reasoning_over_budget {
+                    self.stats.reasoning_overruns = self.stats.reasoning_overruns.saturating_add(1);
+                    self.signal = Some(DriverSignal::Pass);
+                    self.status = DriverStatus::Ready;
+
+                    return;
+                }
+
+                // A reply with no tool calls has nothing to execute. A thinking model
+                // commonly answers with reasoning only; that is a Pass, not an empty
+                // batch pretending to close the turn.
+                if outcome.tool_calls.is_empty() {
+                    if self.reasoning.is_some() {
+                        self.stats.reasoning_only_passes =
+                            self.stats.reasoning_only_passes.saturating_add(1);
+                    }
+
+                    self.signal = Some(DriverSignal::Pass);
+                    self.status = DriverStatus::Ready;
+
+                    return;
+                }
 
                 let report =
                     resolve_reply(self.slot, view, &outcome.tool_calls, &self.reply_settings);
@@ -692,6 +763,7 @@ impl PlayerDriver for LlmDriver {
         self.planned.clear();
         self.rejections.clear();
         self.recent_commands.clear();
+        self.reasoning = None;
         self.signal = None;
         self.status = DriverStatus::Ready;
         self.stats = LlmStats::default();
@@ -740,6 +812,7 @@ impl PlayerDriver for LlmDriver {
                 self.stats.turns = self.stats.turns.saturating_add(1);
                 self.rejections.clear();
                 self.recent_commands.clear();
+                self.reasoning = None;
                 self.observe_events(view);
                 self.compile_prompt(view);
                 self.start_job(true);
@@ -820,6 +893,8 @@ impl PlayerDriver for LlmDriver {
                 .saturating_add(self.stats.budget_refusals),
             input_tokens: self.stats.reported_input_tokens,
             output_tokens: self.stats.reported_output_tokens,
+            reasoning_tokens: self.stats.reported_reasoning_tokens,
+            reasoning: self.reasoning.clone(),
             last_prompt_tokens: self.stats.last_prompt_tokens as u64,
             last_prompt: self
                 .last_prompt
@@ -841,6 +916,7 @@ impl PlayerDriver for LlmDriver {
         self.journal.clear();
         self.pending.clear();
         self.planned.clear();
+        self.reasoning = None;
         self.signal = None;
         self.view = None;
         self.waiting = None;
@@ -857,11 +933,16 @@ fn run_worker(mut client: ChatClient, jobs: Receiver<Job>, results: Sender<Worke
             client.begin_turn();
         }
 
-        let request = ChatRequest::tool_calls(
+        let mut request = ChatRequest::tool_calls(
             vec![Message::system(SYSTEM_PROMPT), Message::user(job.prompt)],
             job.temperature,
             job.max_tokens,
         );
+
+        if let Some(effort) = job.thinking {
+            request = request.with_thinking(effort);
+        }
+
         let outcome = client.complete(&request, job.estimated_tokens);
         let message = WorkerMessage {
             turn_token: job.turn_token,

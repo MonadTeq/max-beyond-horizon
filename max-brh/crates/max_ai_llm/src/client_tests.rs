@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use crate::client::{ChatClient, ChatRequest, LlmStatus, Message};
-use crate::config::{ProviderConfig, TokenBudgetConfig};
+use crate::config::{ProviderConfig, ReasoningEffort, TokenBudgetConfig};
 use crate::http::{MockResponse, MockTransport, TransportError};
 
 fn provider() -> ProviderConfig {
@@ -102,6 +102,182 @@ fn plain_text_content_is_kept_for_the_chat_path() {
     assert_eq!(outcome.status, LlmStatus::Ok);
     assert_eq!(outcome.content.as_deref(), Some("nice weather today"));
     assert!(outcome.tool_calls.is_empty());
+}
+
+/// A thinking-mode request: `thinking` + `reasoning_effort`, no `temperature`.
+#[test]
+fn thinking_is_requested_and_reasoning_content_is_parsed() {
+    let body = json!({
+        "choices": [{"message": {
+            "role": "assistant",
+            "content": null,
+            "reasoning_content": "the tank should move east",
+            "tool_calls": [{
+                "id": "call_end",
+                "type": "function",
+                "function": {"name": "end_turn", "arguments": "{}"}
+            }]
+        }}],
+        "usage": {
+            "prompt_tokens": 120,
+            "completion_tokens": 60,
+            "total_tokens": 180,
+            "completion_tokens_details": {"reasoning_tokens": 45}
+        }
+    })
+    .to_string();
+    let transport = Arc::new(MockTransport::new(vec![MockResponse::json(body)]));
+    let mut client = ChatClient::new(provider(), transport.clone());
+    let outcome = client.complete(&request().with_thinking(ReasoningEffort::High), 400);
+
+    assert_eq!(outcome.status, LlmStatus::Ok);
+    assert_eq!(
+        outcome.reasoning.as_deref(),
+        Some("the tank should move east")
+    );
+    assert!(!outcome.reasoning_truncated);
+    assert!(!outcome.reasoning_over_budget);
+    assert_eq!(outcome.usage.reasoning_tokens, 45);
+    assert_eq!(client.stats().reported_reasoning_tokens, 45);
+
+    let sent: Value =
+        serde_json::from_str(&transport.requests()[0].body).expect("the request body is JSON");
+
+    assert_eq!(sent["thinking"]["type"], "enabled");
+    assert_eq!(sent["reasoning_effort"], "high");
+    assert!(
+        sent.get("temperature").is_none(),
+        "thinking mode ignores the sampler, so it is not sent"
+    );
+    assert_eq!(sent["max_tokens"], 128);
+}
+
+/// Without `show_reasoning` the wire carries no thinking directive and a trace the
+/// provider returns anyway is dropped (owner decision 2026-12-02).
+#[test]
+fn a_plain_request_sends_no_thinking_and_ignores_the_trace() {
+    let body = json!({
+        "choices": [{"message": {
+            "role": "assistant",
+            "content": null,
+            "reasoning_content": "a reasoner model always answers with a trace",
+            "tool_calls": [{
+                "id": "call_end",
+                "type": "function",
+                "function": {"name": "end_turn", "arguments": "{}"}
+            }]
+        }}]
+    })
+    .to_string();
+    let transport = Arc::new(MockTransport::new(vec![MockResponse::json(body)]));
+    let mut client = ChatClient::new(provider(), transport.clone());
+    let outcome = client.complete(&request(), 10);
+
+    assert_eq!(outcome.status, LlmStatus::Ok);
+    assert!(
+        outcome.reasoning.is_none(),
+        "the trace is not diagnostics of a slot that did not ask for it"
+    );
+
+    let sent: Value =
+        serde_json::from_str(&transport.requests()[0].body).expect("the request body is JSON");
+
+    assert!(sent.get("thinking").is_none());
+    assert!(sent.get("reasoning_effort").is_none());
+    assert_eq!(sent["temperature"], 0.0, "§5.3 keeps temperature");
+}
+
+/// A provider that sends a trace but no reasoning-token detail still gets a usable
+/// counter: the adapter estimates it (4 characters per token).
+#[test]
+fn the_reasoning_token_estimate_covers_a_provider_without_the_detail() {
+    let body = json!({
+        "choices": [{"message": {
+            "role": "assistant",
+            "content": null,
+            "reasoning_content": "12345678"
+        }}]
+    })
+    .to_string();
+    let transport = Arc::new(MockTransport::new(vec![MockResponse::json(body)]));
+    let mut client = ChatClient::new(provider(), transport);
+    let outcome = client.complete(&request().with_thinking(ReasoningEffort::Low), 10);
+
+    assert_eq!(outcome.usage.reasoning_tokens, 2);
+}
+
+/// The per-turn reasoning budget refuses the next call of the turn (no request).
+#[test]
+fn the_reasoning_budget_refuses_the_next_call_of_the_turn() {
+    let body = json!({
+        "choices": [{"message": {
+            "role": "assistant",
+            "content": null,
+            "reasoning_content": "a long chain of thought",
+            "tool_calls": [{
+                "id": "call_end",
+                "type": "function",
+                "function": {"name": "end_turn", "arguments": "{}"}
+            }]
+        }}],
+        "usage": {
+            "prompt_tokens": 10,
+            "completion_tokens": 20,
+            "total_tokens": 30,
+            "completion_tokens_details": {"reasoning_tokens": 12}
+        }
+    })
+    .to_string();
+    let transport = Arc::new(MockTransport::new(vec![MockResponse::json(body)]));
+    let mut client =
+        ChatClient::new(provider(), transport.clone()).with_budget(TokenBudgetConfig {
+            max_input_tokens_per_turn: 1_000,
+            max_input_tokens_match: 10_000,
+            max_calls_per_match: 10,
+            max_reasoning_tokens_per_turn: 10,
+        });
+    let request = request().with_thinking(ReasoningEffort::High);
+
+    let first = client.complete(&request, 100);
+
+    assert_eq!(first.status, LlmStatus::Ok);
+    assert!(
+        first.reasoning_over_budget,
+        "12 reasoning tokens overrun the 10-token turn budget"
+    );
+    assert_eq!(client.budget_state().turn_reasoning_tokens, 12);
+
+    let second = client.complete(&request, 100);
+
+    assert_eq!(second.status, LlmStatus::BudgetExhausted);
+    assert_eq!(second.attempts, 0);
+    assert_eq!(
+        transport.request_count(),
+        1,
+        "the turn's reasoning budget is spent: no second request"
+    );
+}
+
+#[test]
+fn reasoning_truncation_respects_the_limit_and_marks_the_cut() {
+    let (short, cut) = crate::client::truncate_reasoning("short trace", 16);
+
+    assert_eq!(short, "short trace");
+    assert!(!cut);
+
+    let (long, cut) = crate::client::truncate_reasoning(&"x".repeat(400), 16);
+
+    assert!(cut);
+    assert_eq!(
+        long.chars().count(),
+        16 * crate::client::REASONING_CHARS_PER_TOKEN
+    );
+    assert!(long.ends_with('…'));
+
+    let (unlimited, cut) = crate::client::truncate_reasoning(&"y".repeat(10), 0);
+
+    assert_eq!(unlimited, "y".repeat(10));
+    assert!(!cut, "0 means no separate reasoning limit");
 }
 
 #[test]
@@ -226,6 +402,7 @@ fn the_turn_budget_refuses_an_oversized_prompt_without_a_request() {
             max_input_tokens_per_turn: 100,
             max_input_tokens_match: 1_000,
             max_calls_per_match: 10,
+            max_reasoning_tokens_per_turn: 0,
         });
     let outcome = client.complete(&request(), 101);
 
@@ -245,6 +422,7 @@ fn the_match_budget_stops_the_calls() {
             max_input_tokens_per_turn: 100,
             max_input_tokens_match: 150,
             max_calls_per_match: 10,
+            max_reasoning_tokens_per_turn: 0,
         });
 
     let first = client.complete(&request(), 100);

@@ -259,6 +259,20 @@ pub struct DriverReport {
     pub input_tokens: u64,
     /// Output tokens the provider reported (`usage.completion_tokens`).
     pub output_tokens: u64,
+    /// Reasoning ("thinking") tokens the provider reported
+    /// (`usage.completion_tokens_details.reasoning_tokens`).
+    ///
+    /// They are already part of [`Self::output_tokens`]; the separate counter exists
+    /// because the adapter budgets reasoning on its own (owner decision 2026-12-02).
+    pub reasoning_tokens: u64,
+    /// The last reasoning trace of the model, truncated to the slot's reasoning
+    /// limit — **diagnostics only**.
+    ///
+    /// Never a `Command` and never part of a snapshot: the host may show it in the
+    /// game log as its own "AI thinking" entry (the adapter fills it only when the
+    /// slot enables the thinking mode; otherwise it is `None` even for a reasoner
+    /// model that always answers with a trace).
+    pub reasoning: Option<String>,
     /// Local estimate of the last prompt's input tokens.
     pub last_prompt_tokens: u64,
     /// The last compiled prompt (LLM adapters only; the smoke log writes it).

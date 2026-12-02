@@ -50,6 +50,12 @@ pub const DEFAULT_MAX_INPUT_TOKENS_PER_TURN: usize = 8_192;
 pub const DEFAULT_MAX_INPUT_TOKENS_MATCH: usize = 400_000;
 /// LLM calls a whole match may spend (§5.3).
 pub const DEFAULT_MAX_CALLS_PER_MATCH: u32 = 400;
+/// Reasoning ("thinking") tokens one turn may spend (owner decision 2026-12-02).
+///
+/// The provider bills reasoning as output and reports it in
+/// `usage.completion_tokens_details.reasoning_tokens`; the adapter counts it
+/// separately from the prompt so a thinking model cannot silently eat the turn.
+pub const DEFAULT_MAX_REASONING_TOKENS_PER_TURN: usize = 2_048;
 /// Tool calls one reply may contribute (§4.4 order budget, LLM-sized).
 pub const DEFAULT_MAX_TOOL_CALLS_PER_TURN: usize = 16;
 /// Chat lines one turn may send (owner decision 2026-12-01, §4.4 item 4).
@@ -89,6 +95,31 @@ pub const fn tls_available() -> bool {
     cfg!(feature = "tls")
 }
 
+/// Depth of the provider's thinking mode (owner decision 2026-12-02).
+///
+/// Sent as the `reasoning_effort` request field only together with
+/// `thinking: {"type": "enabled"}`; a slot that does not enable
+/// [`ProviderConfig::show_reasoning`] sends neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReasoningEffort {
+    /// Short, cheaper reasoning (`"low"`).
+    #[default]
+    Low,
+    /// The provider's deep mode (`"high"`; DeepSeek's own default when it thinks).
+    High,
+}
+
+impl ReasoningEffort {
+    /// The wire value of `reasoning_effort`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::High => "high",
+        }
+    }
+}
+
 /// OpenAI-compatible endpoint and request parameters of one slot (§5.3, N11).
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -102,7 +133,23 @@ pub struct ProviderConfig {
     /// Environment variable that holds the key; wins over an empty [`Self::api_key`].
     pub api_key_env: Option<String>,
     /// Sampling temperature: 0 for a reproducible reply on a retry (§5.3).
+    ///
+    /// **Ignored in thinking mode.** When [`Self::show_reasoning`] is on, the request
+    /// carries no `temperature` at all: the provider's thinking sampler ignores it
+    /// (owner decision 2026-12-02), so sending it would only mislead a reader of the
+    /// request log.
     pub temperature: f32,
+    /// Enable the provider's thinking mode for this slot (owner decision 2026-12-02).
+    ///
+    /// `true` adds `thinking: {"type": "enabled"}` (plus `reasoning_effort`) to the
+    /// request and captures `choices[0].message.reasoning_content` as **diagnostics**:
+    /// it never becomes a `Command` (the commands still come from `tool_calls` alone).
+    /// `false` (default) sends no thinking directive and ignores a trace the provider
+    /// returns anyway (a reasoner model always answers with `reasoning_content`).
+    pub show_reasoning: bool,
+    /// Depth of the thinking mode, sent as `reasoning_effort` when
+    /// [`Self::show_reasoning`] is on.
+    pub reasoning_effort: ReasoningEffort,
     /// `max_tokens` of the reply.
     pub max_output_tokens: u32,
     /// Per-attempt HTTP timeout.
@@ -121,6 +168,8 @@ impl Default for ProviderConfig {
             api_key: String::new(),
             api_key_env: Some("DEEPSEEK_API_KEY".to_string()),
             temperature: 0.0,
+            show_reasoning: false,
+            reasoning_effort: ReasoningEffort::default(),
             max_output_tokens: DEFAULT_MAX_OUTPUT_TOKENS,
             request_timeout_ms: DEFAULT_REQUEST_TIMEOUT_MS,
             max_attempts: DEFAULT_MAX_ATTEMPTS,
@@ -140,6 +189,8 @@ impl fmt::Debug for ProviderConfig {
             .field("api_key", &"<redacted>")
             .field("api_key_env", &self.api_key_env)
             .field("temperature", &self.temperature)
+            .field("show_reasoning", &self.show_reasoning)
+            .field("reasoning_effort", &self.reasoning_effort)
             .field("max_output_tokens", &self.max_output_tokens)
             .field("request_timeout_ms", &self.request_timeout_ms)
             .field("max_attempts", &self.max_attempts)
@@ -226,6 +277,16 @@ pub struct TokenBudgetConfig {
     pub max_input_tokens_match: usize,
     /// Calls the whole match may spend.
     pub max_calls_per_match: u32,
+    /// Reasoning ("thinking") tokens one turn may spend (owner decision 2026-12-02).
+    ///
+    /// Reasoning is counted on its own, separately from the prompt: DeepSeek reports
+    /// it in `usage.completion_tokens_details.reasoning_tokens`, and those tokens are
+    /// already part of `completion_tokens` (the provider bills them as output). When
+    /// a provider instead folds them into `usage.prompt_tokens`, the prompt budget
+    /// still catches them; this limit catches the trace on its own. An overrun
+    /// truncates the trace in the report/log and passes the turn **without a further
+    /// request** (the §4.5 ladder). `0` means "no separate reasoning limit".
+    pub max_reasoning_tokens_per_turn: usize,
 }
 
 impl Default for TokenBudgetConfig {
@@ -234,6 +295,7 @@ impl Default for TokenBudgetConfig {
             max_input_tokens_per_turn: DEFAULT_MAX_INPUT_TOKENS_PER_TURN,
             max_input_tokens_match: DEFAULT_MAX_INPUT_TOKENS_MATCH,
             max_calls_per_match: DEFAULT_MAX_CALLS_PER_MATCH,
+            max_reasoning_tokens_per_turn: DEFAULT_MAX_REASONING_TOKENS_PER_TURN,
         }
     }
 }

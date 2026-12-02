@@ -242,6 +242,22 @@ where
     // the same `flush_orders` → `apply_now` path (hybrid light, §9.5).
     app.hud.pending.extend(report.orders);
 
+    // The model's reasoning is diagnostics, not an order (owner decision 2026-12-02):
+    // it is not a `Command` and not a chat line, so it goes to the log as its own
+    // "AI thinking" entry. The adapter fills `reasoning` only when the slot enables
+    // `show_reasoning`, which is where the visibility of the line comes from.
+    if report.outcome == DriverTurnOutcome::EndTurn {
+        if let Some(trace) = app
+            .driver_host
+            .report(team)
+            .and_then(|driver_report| driver_report.reasoning)
+        {
+            let turn = app.state_ref().turn_counter();
+
+            app.hud.push_ai_thinking(team, turn, &trace);
+        }
+    }
+
     match report.outcome {
         DriverTurnOutcome::Continue => DriverTurnStep::CONTINUE,
         DriverTurnOutcome::EndTurn | DriverTurnOutcome::NoDriver => DriverTurnStep {

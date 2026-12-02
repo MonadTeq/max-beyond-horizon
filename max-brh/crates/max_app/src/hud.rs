@@ -115,10 +115,35 @@ pub fn team_color(team: TeamId) -> Rgba {
 // Message log
 // ---------------------------------------------------------------------------
 
+/// Kind of one [`MessageLog`] line.
+///
+/// The kind lets the UI treat an entry differently **without** turning it into a
+/// game event: an [`Self::AiThinking`] entry is the model's internal reasoning
+/// (diagnostics of the LLM driver, `ai-plugin-design.md` §5.3, owner decision
+/// 2026-12-02), not a `Command` and not a chat line (packet 18).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LogKind {
+    /// A normal game line (turn, chat, build report, …).
+    #[default]
+    Plain,
+    /// Internal "AI thinking" trace: shown only when the slot configures
+    /// `show_reasoning`, rendered muted, never sent to the simulation.
+    AiThinking,
+}
+
+impl LogKind {
+    /// Whether this entry is the model's own reasoning.
+    pub const fn is_ai_thinking(self) -> bool {
+        matches!(self, Self::AiThinking)
+    }
+}
+
 /// Ring buffer of log lines: old records are evicted by new ones.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MessageLog {
     lines: Vec<String>,
+    /// Kind of each line, aligned with `lines` index for index.
+    kinds: Vec<LogKind>,
     capacity: usize,
 }
 
@@ -138,26 +163,48 @@ impl MessageLog {
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
             lines: Vec::new(),
+            kinds: Vec::new(),
             capacity: capacity.max(1),
         }
     }
 
-    /// Adds a line, evicting the oldest on overflow.
+    /// Adds a plain line, evicting the oldest on overflow.
     pub fn push(&mut self, line: impl Into<String>) {
+        self.push_kind(LogKind::Plain, line);
+    }
+
+    /// Adds a line of `kind`, evicting the oldest on overflow.
+    pub fn push_kind(&mut self, kind: LogKind, line: impl Into<String>) {
         if self.lines.len() >= self.capacity {
             self.lines.remove(0);
+            self.kinds.remove(0);
         }
         self.lines.push(line.into());
+        self.kinds.push(kind);
     }
 
     /// Clears the log.
     pub fn clear(&mut self) {
         self.lines.clear();
+        self.kinds.clear();
     }
 
     /// Lines from oldest to newest.
     pub fn lines(&self) -> &[String] {
         &self.lines
+    }
+
+    /// Kinds of [`Self::lines`], index for index.
+    pub fn kinds(&self) -> &[LogKind] {
+        &self.kinds
+    }
+
+    /// Lines with their kinds, oldest first.
+    pub fn iter(&self) -> impl Iterator<Item = (LogKind, &str)> + '_ {
+        self.kinds
+            .iter()
+            .copied()
+            .zip(self.lines.iter().map(String::as_str))
     }
 
     /// Number of lines.
@@ -449,6 +496,13 @@ pub struct HudState {
     pub preview: Option<PathPreview>,
     /// Message log (ring buffer).
     pub log: MessageLog,
+    /// Last "AI thinking" entry shown per slot.
+    ///
+    /// The application re-reads the driver report every poll, while its reasoning
+    /// trace stays the same until the next reply: `(turn, text)` is remembered so the
+    /// line is added once and a long turn does not flood the log. UI state — not part
+    /// of the snapshot/CRC; `show_reasoning` is what makes the trace appear at all.
+    ai_thinking_seen: [Option<(i32, String)>; max_core::PLAYER_TEAM_COUNT],
     /// Chat input line (packet 18): active while the player types a message.
     pub chat: ChatInput,
     /// Orders not yet passed to the network/simulation (38/08/18 from input,
@@ -535,6 +589,7 @@ impl HudState {
             selected: None,
             preview: None,
             log: MessageLog::new(),
+            ai_thinking_seen: std::array::from_fn(|_| None),
             chat: ChatInput::new(),
             pending: Vec::new(),
             hover_button: None,
@@ -611,6 +666,36 @@ impl HudState {
     /// Writes a line to the log.
     pub fn push_log(&mut self, line: impl Into<String>) {
         self.log.push(line);
+    }
+
+    /// Writes the model's reasoning trace to the log as its own "AI thinking" entry.
+    ///
+    /// The trace is diagnostics of the LLM driver (`ai-plugin-design.md` §5.3, owner
+    /// decision 2026-12-02): it is **not** a chat line and **not** a command, so it
+    /// never goes through `Command::Chat`; the entry exists only when the slot sets
+    /// `show_reasoning` (the adapter reports it only then). The repeated re-read of
+    /// the driver report is deduplicated by `(turn, text)`.
+    ///
+    /// Returns `true` when a line was added.
+    pub fn push_ai_thinking(&mut self, team: TeamId, turn: i32, reasoning: &str) -> bool {
+        let Some(seen) = self.ai_thinking_seen.get_mut(usize::from(team.0)) else {
+            return false;
+        };
+
+        if seen
+            .as_ref()
+            .is_some_and(|(seen_turn, seen_text)| *seen_turn == turn && seen_text == reasoning)
+        {
+            return false;
+        }
+
+        *seen = Some((turn, reasoning.to_string()));
+        self.log.push_kind(
+            LogKind::AiThinking,
+            format!("{}: AI thinking: {reasoning}", team_name(team)),
+        );
+
+        true
     }
 
     /// Clears the selection and the preview (Esc).
@@ -2402,17 +2487,24 @@ fn draw_log(buffer: &mut RgbaBuffer, layout: &HudLayout, hud: &HudState) {
     stroke(buffer, panel, HUD_BORDER);
 
     let max_lines = ((panel.height - 8).max(0) / GLYPH_HEIGHT).max(1) as usize;
-    let lines = hud.log.lines();
-    let start = lines.len().saturating_sub(max_lines);
+    let start = hud.log.len().saturating_sub(max_lines);
 
-    for (row, line) in lines[start..].iter().enumerate() {
+    for (row, (kind, line)) in hud.log.iter().skip(start).enumerate() {
+        // An "AI thinking" line is diagnostics, not a game message: it stays muted so
+        // it cannot be mistaken for a chat line or a turn report.
+        let color = if kind.is_ai_thinking() {
+            HUD_TEXT_DIM
+        } else {
+            HUD_TEXT
+        };
+
         draw_line_limited(
             buffer,
             panel.ulx + 4,
             panel.uly + 4 + row as i32 * GLYPH_HEIGHT,
             panel.width - 8,
             line,
-            HUD_TEXT,
+            color,
         );
     }
 }
