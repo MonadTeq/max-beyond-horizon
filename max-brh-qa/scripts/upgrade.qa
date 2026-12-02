@@ -46,6 +46,13 @@ assert screen=InGame
 assert turn=1
 tick 5
 
+# The unspent starting deposit burns at landing (owner decision 2026-12-02), so
+# the match treasury is empty. The in-game upgrade menu spends earned gold; the
+# QA-only `credits` command stands in for a gold refinery's income and restores
+# the 150 the menu had before the burn rule, keeping the golden frames stable.
+assert gold=0
+credits 150
+
 # --- Экран апгрейдов -----------------------------------------------------
 # Конструктор выделяется по имени (порядок стартовых юнитов зависит от
 # развёртывания базы).

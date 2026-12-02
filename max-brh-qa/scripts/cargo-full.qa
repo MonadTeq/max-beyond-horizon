@@ -117,6 +117,8 @@ landing grid 30 22
 landing done
 assert screen=InGame
 assert turn=1
-assert gold<150
+# The CargoMenu purchases were paid from the starting deposit; whatever was left
+# burned at landing (owner decision 2026-12-02) — the match treasury starts at 0.
+assert gold=0
 tick 5
 assert screen=InGame

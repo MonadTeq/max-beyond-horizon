@@ -359,12 +359,13 @@ shot factory-work-b
 # --- 2 хода постройки (ATTRIB_TURNS INFANTRY) ----------------------------
 # Завод платит МАТЕРИАЛАМИ СВОЕГО КОМПЛЕКСА (`Cargo_GetRawConsumptionRate` →
 # `UnitInfo::StartBuilding`/`Cargo_GetNetProduction`), а не золотом команды:
-# кредиты после мобилизации не тратятся, сырьё берётся из общего котла
-# (ADUMP + шахта), подключённого коннекторами.
+# сырьё берётся из общего котла (ADUMP + шахта), подключённого коннекторами.
+# The unspent starting deposit burned at landing (owner decision 2026-12-02), and
+# this loadout earns no gold yet, so the treasury stays at zero.
 end_turn
 end_turn
 assert unit=Infantry
-assert gold>=150
+assert gold=0
 # Анонс начала хода: завод произвёл пехоту, `GameManager_ReportNewUnitsMessage`
 # перечислил её («A new Infantry is available this turn.»).
 assert hint=A new Infantry is available this turn

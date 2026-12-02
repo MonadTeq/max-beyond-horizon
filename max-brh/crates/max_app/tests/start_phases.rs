@@ -4,8 +4,10 @@
 //!
 //! * the chosen point really moves the base (`deploy_starting_units_with`
 //!   receives `TeamDeployment.position` and is `FindValidStartingPosition`-compatible);
-//! * buying units changes the composition (`TeamMissionSupplies::units`) and credits
-//!   (`TeamUnits::SetGold`) exactly by the `CargoMenu` formulas;
+//! * buying units changes the composition (`TeamMissionSupplies::units`) and the
+//!   unspent deposit (`TeamMissionSupplies::team_gold`) exactly by the `CargoMenu`
+//!   formulas — the deposit is spendable only before landing and burns afterwards
+//!   (`TeamUnits::gold` starts at zero, the owner decision of 2026-12-02);
 //! * the hot-seat phase order — as in C++ (`for (i = MAX-1; i >= RED; --i)`);
 //! * the AI chooses its point before resource generation (`Ai_SelectStartingPosition`).
 
@@ -147,8 +149,8 @@ fn mobilization_buys_units_and_spends_credits() {
 
     assert_eq!(
         app.state_ref().team_units()[TeamId::RED.0 as usize].gold,
-        remaining,
-        "team_gold после закупки (TeamUnits::SetGold)"
+        0,
+        "the deposit is burned at landing: the CargoMenu remainder never becomes gold"
     );
 
     let constructors = team_units(&app, TeamId::RED)
@@ -157,6 +159,40 @@ fn mobilization_buys_units_and_spends_credits() {
         .count();
 
     assert_eq!(constructors, 3, "один бесплатный + два купленных");
+}
+
+/// Regression (owner decision 2026-12-02): the starting deposit is fully
+/// available in the CargoMenu (`Mobilization::credits`), and whatever is left at
+/// landing is burned — the match treasury starts at zero, so upgrades after
+/// landing have to be paid from earned gold (`unitinfo.cpp:2918-2922`).
+#[test]
+fn unspent_starting_deposit_burns_at_landing() {
+    let mut setup = single_human();
+    setup.start_positions[0] = Some(Point::new(40, 40));
+
+    let mobilization = Mobilization::new(TeamId::RED, TeamClan::Random, setup.start_gold);
+    assert_eq!(
+        mobilization.credits, setup.start_gold,
+        "CargoMenu::CargoMenu: the phase opens with the whole deposit"
+    );
+
+    setup.team_gold[0] = Some(mobilization.credits);
+    setup.team_loadouts[0] = Some(mobilization.loadout());
+
+    let config = setup.new_game_config();
+    assert_eq!(
+        config.deployments[0].gold, setup.start_gold,
+        "the ledger keeps the unspent deposit until landing"
+    );
+
+    let mut app = app();
+    app.new_game_on_surface(&config, &land_surface());
+
+    assert_eq!(
+        app.state_ref().team_units()[TeamId::RED.0 as usize].gold,
+        0,
+        "the unspent starting deposit is burned at landing"
+    );
 }
 
 #[test]
@@ -293,8 +329,8 @@ fn default_config_keeps_the_old_behavior() {
 
     assert_eq!(report.start_units, 14, "2 команды × (4 постройки + 3 юнита)");
     assert_eq!(
-        app.state_ref().team_units()[TeamId::RED.0 as usize].gold,
-        config.start_gold
+        app.state_ref().team_units()[TeamId::RED.0 as usize].gold, 0,
+        "the start gold is a deposit, not starting match gold"
     );
 }
 

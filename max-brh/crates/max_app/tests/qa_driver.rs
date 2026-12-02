@@ -255,11 +255,13 @@ fn cargo_full_script_passes_through_the_real_input_path() {
         assert!(path.is_file(), "нет кадра {name}: {}", path.display());
     }
 
-    // The match started after Done, the credits were spent on purchases/cargo/upgrade.
+    // The match started after Done; the CargoMenu purchases were paid from the
+    // starting deposit, and the unspent remainder burned at landing.
     assert!(runner.app().state_ref().turn_counter() >= 1);
-    assert!(
-        runner.app().state_ref().team_units()[max_core::team::TeamId::RED.0 as usize].gold < 150,
-        "золото команды после мобилизации"
+    assert_eq!(
+        runner.app().state_ref().team_units()[max_core::team::TeamId::RED.0 as usize].gold,
+        0,
+        "the starting deposit must not survive landing"
     );
 
     std::fs::remove_dir_all(dir).ok();

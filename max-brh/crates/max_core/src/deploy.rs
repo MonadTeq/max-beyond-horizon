@@ -14,7 +14,8 @@
 //! (`game_manager.cpp:5137` in the fork with a dedicated server; in the oracle
 //! `max-cpp-port/src/game_manager.cpp:4967`):
 //!
-//! 1. `team_units->SetGold(team_gold)`; `stats_units_built += units.GetCount()`;
+//! 1. the team treasury starts at **zero** — the unspent starting deposit is burned
+//!    at landing (see `deploy_team_supplies`); `stats_units_built += units.GetCount()`;
 //! 2. mine `MININGST` at `GameManager_GetStartPositionMiningStation(team)`,
 //!    `storage = 0`, `stats_mines_built`/`stats_buildings_built` +1;
 //! 3. large slab `LRGSLAB` on the mine cell, frame —
@@ -432,18 +433,28 @@ fn apply_deploy_orders(
     }
 }
 
-/// `GameManager_ProcessTeamMissionSupplyUnits(team)` (`game_manager.cpp:5137`).
+/// `GameManager_ProcessTeamMissionSupplyUnits(team)` (`game_manager.cpp:4967`).
 ///
-/// `team_gold` — `TeamMissionSupplies::team_gold` after purchases/upgrades;
 /// `loadout` — `units`/`cargos`; `starting_position` — the team's landing point;
 /// `max_resources` — the generation setting (`start_gold`-independent: the
 /// resource minimums at the mine are computed from it).
+///
+/// # Starting deposit
+///
+/// The starting deposit (`start_gold` + clan credits) is only spendable before
+/// landing: `CargoMenu::BuyUnit` (`cargomenu.cpp:546-566`) and the upgrade
+/// controls charge `TeamMissionSupplies::team_gold`, and
+/// `CargoMenu::CommitUpgradeChanges` (`cargomenu.cpp:430-459`) stores the
+/// remainder. That remainder does **not** join the match economy — it is burned
+/// here, so the treasury starts at zero. The Klei oracle instead copies it into
+/// `TeamUnits::gold` at landing (`game_manager.cpp:4983`); the owner decision of
+/// 2026-12-02 restores the original rule, so after landing upgrades can only be
+/// bought with earned gold (gold refineries and the like).
 ///
 /// Returns the ids of landed units in C++ order (`DeployUnit`).
 pub(crate) fn deploy_team_supplies(
     state: &mut GameState,
     team: TeamId,
-    team_gold: u32,
     loadout: &[TeamSupply],
     starting_position: Point,
     max_resources: i32,
@@ -468,8 +479,14 @@ pub(crate) fn deploy_team_supplies(
     let previous_state = state.game_state;
     state.game_state = GameStateType::DeployingUnits;
 
+    // `GameManager_ProcessTeamMissionSupplyUnits` zeroes the starting deposit:
+    // everything spendable was already charged in the CargoMenu
+    // (`cargomenu.cpp:546-566`, `upgradecontrol.cpp:134-140`), and the unspent
+    // remainder is burned instead of being copied into `TeamUnits::gold`
+    // (the Klei oracle does copy it — `game_manager.cpp:4983`). See the function
+    // docs: the match economy only sees earned gold.
     if let Some(units) = state.team_units.get_mut(team_index) {
-        units.set_gold(team_gold);
+        units.set_gold(0);
     }
 
     if let Some(info) = state.teams.get_mut(team_index) {
@@ -605,19 +622,23 @@ pub(crate) fn deploy_team_supplies(
     deployed
 }
 
-/// A team ready for landing: landing point, remaining credits and loadout.
+/// A team ready for landing: landing point, unspent deposit and loadout.
 ///
 /// This is `UnitsManager_TeamMissionSupplies[team]` after the start phases
 /// (`CargoMenu` + landing point selection, see `GameManager_PlayerMissionSetup`):
-/// `position` — the point chosen by the player (or AI), `gold` — `team_gold` after
-/// purchases, `supplies` — the final `units`/`cargos` list.
+/// `position` — the point chosen by the player (or AI), `gold` — the deposit
+/// remaining after purchases, `supplies` — the final `units`/`cargos` list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TeamDeployment {
     /// Team.
     pub team: TeamId,
     /// Landing point (`starting_position`).
     pub position: Point,
-    /// Team credits at landing time (`team_gold`).
+    /// Unspent starting deposit (`TeamMissionSupplies::team_gold` after
+    /// `CargoMenu::CommitUpgradeChanges`, `cargomenu.cpp:430-459`).
+    ///
+    /// Ledger of the mobilization screen only: the deposit is burned at landing
+    /// (see `deploy_team_supplies`) and never becomes match gold.
     pub gold: u32,
     /// Loadout: the free mission loadout plus purchased units.
     pub supplies: Vec<TeamSupply>,
@@ -629,7 +650,8 @@ pub struct TeamDeployment {
 }
 
 impl TeamDeployment {
-    /// A team with the standard `SC_L0001` loadout and the given gold.
+    /// A team with the standard `SC_L0001` loadout and the given starting deposit
+    /// (burned at landing, see `deploy_team_supplies`).
     pub fn default_loadout(team: TeamId, position: Point, gold: u32) -> Self {
         Self {
             team,
@@ -666,8 +688,11 @@ pub(crate) fn deploy_starting_units(
     deploy_starting_units_with(state, max_resources, &deployments)
 }
 
-/// The same, but with ready [`TeamDeployment`]s — landing points, credits and
-/// loadouts returned by the start phases (`CargoMenu`/site select).
+/// The same, but with ready [`TeamDeployment`]s — landing points, loadouts and the
+/// unspent deposits recorded by the start phases (`CargoMenu`/site select).
+///
+/// The deposits themselves are burned at landing (`deploy_team_supplies`);
+/// only the landing point and the loadout reach the match.
 ///
 /// Traversal order is ascending team index (as in `GameManager_InitGame`),
 /// so the RNG stream (slab frames, two per team) matches
@@ -693,7 +718,6 @@ pub(crate) fn deploy_starting_units_with(
         total += deploy_team_supplies(
             state,
             team,
-            deployment.gold,
             &deployment.supplies,
             deployment.position,
             max_resources,

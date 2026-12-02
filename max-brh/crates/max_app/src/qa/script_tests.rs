@@ -667,6 +667,10 @@ fn allocate_commands_parse() {
     assert_eq!(one("complex raw 60"), Command::ComplexRaw(60));
     assert_eq!(one("complex fuel 40"), Command::ComplexFuel(40));
     assert_eq!(one("complex gold -5"), Command::ComplexGold(-5));
+    // QA-only team treasury: earned-gold stand-in after the deposit burns.
+    assert_eq!(one("credits 150"), Command::Credits(150));
+    assert!(parse_script("credits\n").is_err(), "credits needs a value");
+    assert!(parse_script("credits -1\n").is_err(), "credits is unsigned");
 
     for source in [
             "allocate nope",

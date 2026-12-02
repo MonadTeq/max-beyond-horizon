@@ -477,6 +477,7 @@ impl QaRunner {
                 attribute,
                 value,
             } => self.team_values(name, attribute, *value),
+            Command::Credits(value) => self.set_credits(*value),
         }
     }
 
@@ -805,6 +806,23 @@ impl QaRunner {
             unit_type,
             crate::mobilize::attribute_name(attribute)
         ));
+
+        Ok(Flow::Continue)
+    }
+
+    /// `credits N` — QA-only: sets the local team treasury (`TeamUnits::gold`).
+    ///
+    /// The starting deposit burns at landing, so a scenario that exercises an
+    /// in-game gold-spending menu grants the gold here, standing in for income
+    /// earned in the match (a gold refinery).
+    fn set_credits(&mut self, value: u32) -> Result<Flow, String> {
+        let team = self.app.player_team();
+        let Some(units) = self.app.universe.team_units_mut(team) else {
+            return Err("credits: у команды нет TeamUnits".to_string());
+        };
+        units.set_gold(value);
+
+        self.detail = Some(format!("credits = {value}"));
 
         Ok(Flow::Continue)
     }

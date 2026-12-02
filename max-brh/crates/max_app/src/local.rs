@@ -179,8 +179,12 @@ pub struct LocalSetup {
     /// Loadout after mobilization (`CargoMenu`): the free `SC_L0001` plus
     /// the purchased units. `None` — [`max_core::deploy::DEFAULT_MISSION_LOADOUT`].
     pub team_loadouts: [Option<Vec<max_core::deploy::TeamSupply>>; LOCAL_TEAM_COUNT],
-    /// Credits left after mobilization (`TeamMissionSupplies::team_gold`).
+    /// The unspent starting deposit after mobilization
+    /// (`TeamMissionSupplies::team_gold`, `cargomenu.cpp:430-459`).
     /// `None` — `start_gold`.
+    ///
+    /// Ledger of the start phases only: the deposit is burned at landing
+    /// (`max_core::deploy::deploy_team_supplies`) and never becomes match gold.
     pub team_gold: [Option<u32>; LOCAL_TEAM_COUNT],
     /// Attribute upgrades purchased in `CargoMenu`
     /// (`unitvalues_actual` → `TeamUnits.current_values` before landing).
@@ -407,9 +411,10 @@ impl LocalSetup {
     ///
     /// If the start phases have already run (mobilization and/or site selection), their
     /// result goes into [`NewGameConfig::deployments`]: landing points — from
-    /// [`Self::start_positions`], credits — from [`Self::team_gold`], loadout —
-    /// from [`Self::team_loadouts`]. Without the phases the behavior is the former
-    /// (one `SC_L0001` loadout and `start_gold` for all).
+    /// [`Self::start_positions`], the deposit ledger — from [`Self::team_gold`],
+    /// loadout — from [`Self::team_loadouts`]. The deposit itself burns at landing;
+    /// without the phases the behavior is the former (one `SC_L0001` loadout and
+    /// `start_gold` as the deposit for all).
     pub fn new_game_config(&self) -> NewGameConfig {
         let level = |value: u8| ResourceLevel::new(value).unwrap_or(ResourceLevel::NORMAL);
         let human = self.human_team().unwrap_or(TeamId::RED);

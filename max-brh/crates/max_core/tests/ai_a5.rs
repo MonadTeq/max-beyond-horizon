@@ -6,11 +6,13 @@
 //! `ai_begin_turn` directly (no ticks): only the planning part of the turn is
 //! under test.
 
+use max_core::deploy::DEFAULT_START_GOLD;
 use max_core::enums::{
     Opponent, ResearchTopic, Surface, TeamClan, UnitOrder, UnitOrderState, UnitType,
 };
 use max_core::geo::Point;
 use max_core::map::Map;
+use max_core::setup::TeamStart;
 use max_core::team::{TeamId, TeamKind, TeamUnits};
 use max_core::unit_values::ATTRIB_ATTACK;
 use max_core::universe::GameUniverse;
@@ -151,4 +153,84 @@ fn begin_turn_without_gold_and_orders_changes_nothing() {
         "no build orders and no gold: no purchased upgrades"
     );
     assert_eq!(state.snapshot().teams()[index].stats_gold_spent_on_upgrades, 0);
+}
+
+/// Owner decision 2026-12-02: the starting deposit is spendable only in the
+/// start phases (`CargoMenu`, `cargomenu.cpp:546-566`) and the unspent remainder
+/// burns at landing — the Klei oracle copies it into `TeamUnits::gold`
+/// (`game_manager.cpp:4983`), which is explicitly rejected. Therefore a landed
+/// computer team starts with an empty treasury and `AiPlayer::BeginTurn`
+/// (`aiplayer.cpp:2508-2522`) cannot buy upgrades until income is earned
+/// (a gold refinery, `unitinfo.cpp:2918-2922`).
+#[test]
+fn begin_turn_cannot_spend_the_burned_starting_deposit() {
+    let mut state = GameUniverse::with_setup(
+        small_land_map(),
+        [
+            TeamKind::Computer,
+            TeamKind::None,
+            TeamKind::None,
+            TeamKind::None,
+        ],
+    );
+    let index = TeamId::RED.0 as usize;
+    state.teams_mut()[index].team_type = TeamKind::Computer;
+    state.teams_mut()[index].team_clan = TeamClan::Musashi;
+    state.team_units_table_mut()[index] = TeamUnits::with_clan(TeamClan::Musashi);
+
+    let landed = state.deploy_starting_units(
+        DEFAULT_START_GOLD,
+        20,
+        &[TeamStart::new(TeamId::RED, Point::new(10, 10))],
+    );
+    assert!(landed > 0, "the default loadout must land");
+    assert_eq!(
+        state.snapshot().team_units()[index].gold,
+        0,
+        "the starting deposit is burned at landing, it is not match gold"
+    );
+
+    state.ai_mut().settings.opponent = Opponent::Average as u8;
+    state.ai_init();
+    state.ai_mut().players[index].strategy = max_core::enums::AiStrategy::TankHorde;
+
+    // The AI would buy an upgrade for the type under construction if it had gold.
+    let constructor = state
+        .snapshot()
+        .unit_ids_in_order()
+        .into_iter()
+        .find(|id| {
+            state.snapshot().unit(*id).is_some_and(|unit| {
+                unit.team == TeamId::RED && unit.unit_type == UnitType::Constructor
+            })
+        })
+        .expect("the default loadout lands a Constructor");
+    {
+        let unit = state.unit_mut(constructor).expect("constructor");
+        unit.orders = UnitOrder::Build;
+        unit.state = UnitOrderState::BuildInProgress;
+        unit.build_list = vec![UnitType::Tank];
+    }
+
+    state.ai_begin_turn(TeamId::RED);
+
+    assert_eq!(
+        state.snapshot().teams()[index].stats_gold_spent_on_upgrades, 0,
+        "no upgrade may be paid from the burned starting deposit"
+    );
+    assert_eq!(state.snapshot().team_units()[index].gold, 0);
+
+    // Earned gold — the gold refinery adds `Cargo_GetGoldConsumptionRate` per
+    // turn (`unitinfo.cpp:2918-2922`) — is spendable as before.
+    state.team_units_table_mut()[index].set_gold(DEFAULT_START_GOLD);
+    state.ai_begin_turn(TeamId::RED);
+
+    assert!(
+        state.snapshot().teams()[index].stats_gold_spent_on_upgrades > 0,
+        "upgrades must be paid from earned gold"
+    );
+    assert!(
+        state.snapshot().team_units()[index].gold < DEFAULT_START_GOLD,
+        "earned gold must be charged"
+    );
 }

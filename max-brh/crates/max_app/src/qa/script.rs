@@ -896,6 +896,12 @@ pub enum Command {
         /// New value.
         value: i32,
     },
+    /// `credits N` — QA-only: the local team treasury (`TeamUnits::gold`).
+    ///
+    /// Stands in for gold earned in the match (a gold refinery, `unitinfo.cpp:2918-2922`)
+    /// when a scenario needs a gold-spending menu right after landing: the starting
+    /// deposit is burned at landing, so the treasury starts at zero.
+    Credits(u32),
 }
 
 /// A script line with the parsed command.
@@ -1049,6 +1055,7 @@ fn parse_command(source: &str) -> Result<Command, String> {
         "selfdestruct" | "self_destruct" => parse_selfdestruct(rest),
         "complex" => parse_complex(rest),
         "teamvalues" | "team_values" => parse_teamvalues(rest),
+        "credits" => parse_credits(rest),
         "end_turn" | "endturn" => {
             if rest.is_empty() {
                 Ok(Command::EndTurn)
@@ -2156,6 +2163,15 @@ fn parse_teamvalues(rest: &str) -> Result<Command, String> {
         attribute: attribute.trim().to_ascii_lowercase(),
         value,
     })
+}
+
+/// `credits N` — QA-only team treasury value.
+fn parse_credits(rest: &str) -> Result<Command, String> {
+    let value = parse_i32(rest.trim(), "credits")?;
+    let value = u32::try_from(value)
+        .map_err(|_| format!("credits: ожидалось неотрицательное число, получено «{rest}»"))?;
+
+    Ok(Command::Credits(value))
 }
 
 fn parse_upgrade(rest: &str) -> Result<Command, String> {

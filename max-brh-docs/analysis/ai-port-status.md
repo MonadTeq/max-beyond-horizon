@@ -844,3 +844,75 @@ if (unit->GetOrder() == ORDER_BUILD ||
 * Golden QA: курсор не входит в кадр (отдельный SDL-курсор), Shift/атака меняют
   только новые сценарии владельца — прогон всех `.qa` и сверка кадров ниже, в
   `max-brh-qa/plans/golden-triage.md`.
+
+## 2026-12-02 — сгорание стартового депозита при высадке
+
+**Решение владельца.** Стартовый депозит (`start_gold` + кредиты клана) — деньги
+**только на закупки перед высадкой** (`CargoMenu`); не потраченный остаток сгорает и
+в экономике партии не участвует. После высадки команда начинает с нулевой казной, а
+встроенный ИИ покупает апгрейды только на **заработанное** золото (золотой завод,
+`unitinfo.cpp:2918-2922`).
+
+**Оракул.**
+
+* `cargomenu.cpp:546-566` (`CargoMenu::BuyUnit`) списывает цену юнита из
+  `TeamMissionSupplies::team_gold`; `upgradecontrol.cpp:134-140` — цену апгрейда;
+  `cargomenu.cpp:430-459` (`CargoMenu::CommitUpgradeChanges`) сохраняет остаток в
+  `TeamMissionSupplies::team_gold` и ведёт `stats_gold_spent_on_upgrades`. То есть
+  депозит — отдельный кошелёк фазы мобилизации, а не казна.
+* Klei-порт (`max-cpp-port`) на высадке **переносит остаток в казну**:
+  `game_manager.cpp:4983` — `UnitsManager_TeamInfo[team].team_units->SetGold(supplies->team_gold)`
+  (в `GameManager_ProcessTeamMissionSupplyUnits`, `game_manager.cpp:4967`). Порт
+  повторял это буквально (`deploy.rs`: `units.set_gold(team_gold)`), поэтому
+  `AiPlayer::BeginTurn` (`aiplayer.cpp:2508-2522`) на ходу 3 тратил депозит на
+  апгрейды — трасса `build/llm-smoke/gold-report.md` (−118 gold).
+* Канон оригинала (решение владельца) — остаток **сгорает**. Это осознанное
+  расхождение с Klei-оракулом: строка `game_manager.cpp:4983` в порт не переносится.
+
+**Исправление.** `max_core/src/deploy.rs::deploy_team_supplies`
+(`GameManager_ProcessTeamMissionSupplyUnits`): казна всегда `set_gold(0)`; параметр
+`team_gold` из сигнатуры убран, `TeamDeployment::gold` остаётся бухгалтерией
+`CargoMenu` и в казну не попадает. Закупки мобилизации не тронуты
+(`Mobilization`/`TeamDeployment.supplies/upgrades/gold_spent_on_upgrades`). Закупки
+ИИ перед высадкой в порте по-прежнему не реализованы (`deploy.rs`, «Intentional
+limitations»): депозит ИИ теперь тоже сгорает, а не просачивается в казну.
+
+**CRC/пины: перепин не потребовался.** Проверено прогоном:
+
+* Сценарии `phase5_ai_determinism` (A.2–A.6) сеют казну напрямую
+  (`tests/support/phase5.rs::red_base(..., gold)`) и высадку не используют — все три
+  digest'а совпали с таблицей «AI CRC сценариев» (выше).
+* `p7` (мини-replay C++ ⇄ Rust), `phase4_save*`, `max_app/tests/app.rs` (SAVE1-пины)
+  работают с готовыми состояниями/сейвами, не с высадкой.
+* Полный `cargo nextest run --workspace`: 3213 passed, 1 failed (предсуществующий
+  `max_assets::asset_inventory`, расхождение 82 418 Б, см.
+  `max-brh-docs/architecture/ai-plugin-design.md` §G), 6 skipped — ни один CRC-пин
+  не сдвинулся.
+* Дайджесты полной партии с высадкой нигде не запинены; LLM-смоук — ручная трасса,
+  а не тест. Поэтому таблица CRC не менялась.
+
+**Тесты (по `test-organization.md`).**
+
+* `max_core/src/deploy_tests.rs::deploy_team_builds_base_and_loadout` — казна после
+  высадки 0.
+* `max_core/tests/phase1_deploy.rs::deployed_base_keeps_both_teams_alive_after_a_turn`
+  — 0 сразу после высадки и после раунда (дохода нет).
+* `max_app/tests/start_phases.rs::unspent_starting_deposit_burns_at_landing` —
+  (a) депозит доступен в `CargoMenu` (`Mobilization::credits == start_gold`) и учтён
+  в `TeamDeployment.gold`, (b) после высадки казна 0;
+  `mobilization_buys_units_and_spends_credits` — покупки идут из депозита, остаток
+  сгорает.
+* `max_core/tests/ai_a5.rs::begin_turn_cannot_spend_the_burned_starting_deposit` —
+  (c) ИИ, высаженный с депозитом 150, не покупает апгрейд; после начисления
+  заработанного золота покупает.
+* QA: `cargo-full.qa` → `assert gold=0`; `production.qa` → `assert gold=0`;
+  `upgrade.qa` → `assert gold=0` + QA-команда `credits 150` (замена дохода, чтобы
+  экран апгрейдов остался проверяемым); `qa_driver::cargo_full_script_passes_through_the_real_input_path`
+  — `gold == 0`.
+
+**Golden: пересъёмки нет.** A/B (`git stash`, все 22 сценария `ci.sh`: `qa_run` +
+побайтовое сравнение PNG): **182 кадра, 182 идентичных, 0 отличающихся**. Прогон
+`qa_golden_check` даёт те же pre-existing baseline-дрейфы, что на HEAD
+(`upgrade/upgrade-done` 4499 px / 1.465 %, `production/*` 4408–8494 px,
+`cargo/` 0.223–0.895 % — ниже порога); они записаны в
+`max-brh-qa/plans/golden-triage.md` и с правкой не связаны.

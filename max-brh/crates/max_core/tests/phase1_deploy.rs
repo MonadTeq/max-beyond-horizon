@@ -158,7 +158,10 @@ fn setup_deploy_and_turn_ticks_are_bit_identical() {
 }
 
 /// The landed base keeps both teams alive: the generic win/loss script reports
-/// `GENERIC`, the mine has mining assigned and the credits are the start gold.
+/// `GENERIC`, the mine has mining assigned and the treasury starts at zero —
+/// the unspent starting deposit burns at landing (`cargomenu.cpp:430-459` is the
+/// CargoMenu ledger; the Klei oracle copies it at `game_manager.cpp:4983`, the
+/// owner decision keeps only earned gold).
 #[test]
 fn deployed_base_keeps_both_teams_alive_after_a_turn() {
     let mut state = new_game();
@@ -166,9 +169,8 @@ fn deployed_base_keeps_both_teams_alive_after_a_turn() {
     // Straight after landing (`GameManager_ProcessTeamMissionSupplyUnits`).
     for team in [TeamId::RED, TeamId::GREEN] {
         assert_eq!(
-            state.snapshot().team_units()[team.0 as usize].gold,
-            DEFAULT_START_GOLD,
-            "team {team:?}"
+            state.snapshot().team_units()[team.0 as usize].gold, 0,
+            "team {team:?}: the deposit is not match gold"
         );
 
         let mine = state
@@ -198,9 +200,8 @@ fn deployed_base_keeps_both_teams_alive_after_a_turn() {
             "team {team:?}"
         );
         assert_eq!(
-            state.snapshot().team_units()[team.0 as usize].gold,
-            DEFAULT_START_GOLD,
-            "team {team:?}"
+            state.snapshot().team_units()[team.0 as usize].gold, 0,
+            "team {team:?}: no gold income without a COMMTWR, the deposit is gone"
         );
     }
 

@@ -474,10 +474,12 @@ pub struct NewGameConfig {
     pub clans: [TeamClan; PLAYER_TEAM_COUNT],
     /// Which team is the local player.
     pub player_team: TeamId,
-    /// `start_gold` — team gold at start (`settings.cpp:118`, 150).
+    /// `start_gold` — the starting deposit (`settings.cpp:118`, 150).
     ///
-    /// `team_gold` after landing is computed from it too: in a custom game
-    /// the starting `SC_L0001` loadout is free, there are no upgrades.
+    /// It is spendable only in the start phases (`CargoMenu`/AI loadout): the
+    /// unspent remainder burns at landing and the team treasury starts at zero
+    /// (see [`max_core::deploy::TeamDeployment::gold`]). Purchases made during
+    /// mobilization are already included in [`Self::deployments`].
     pub start_gold: u32,
     /// Teams ready for landing after the start phases (`CargoMenu` + site select).
     ///

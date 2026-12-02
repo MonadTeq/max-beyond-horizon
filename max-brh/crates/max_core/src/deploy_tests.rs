@@ -72,7 +72,6 @@ fn deploy_team_builds_base_and_loadout() {
     let deployed = deploy_team_supplies(
         &mut state,
         TeamId::RED,
-        200,
         &DEFAULT_MISSION_LOADOUT,
         start,
         MAX_RESOURCES,
@@ -100,7 +99,10 @@ fn deploy_team_builds_base_and_loadout() {
         );
     }
 
-    assert_eq!(state.team_units[TeamId::RED.0 as usize].gold, 200);
+    assert_eq!(
+        state.team_units[TeamId::RED.0 as usize].gold, 0,
+        "the starting deposit is burned at landing: the treasury starts at zero"
+    );
 
     let mining_station = deployed[0];
     let unit = state.unit(mining_station).expect("шахта");
@@ -144,7 +146,6 @@ fn power_generator_starts_next_to_the_mining_station_but_not_on_it() {
     let deployed = deploy_team_supplies(
         &mut state,
         TeamId::RED,
-        200,
         &DEFAULT_MISSION_LOADOUT,
         Point::new(20, 20),
         MAX_RESOURCES,
@@ -538,7 +539,6 @@ fn deploy_ignores_the_derelict_team_slot() {
     let deployed = deploy_team_supplies(
         &mut state,
         TeamId::ALIEN,
-        200,
         &DEFAULT_MISSION_LOADOUT,
         Point::new(20, 20),
         MAX_RESOURCES,
