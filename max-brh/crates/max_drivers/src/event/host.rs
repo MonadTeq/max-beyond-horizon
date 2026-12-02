@@ -458,11 +458,15 @@ impl<E: DriverEngine> PlayerDriver for EventDriverHost<E> {
 
         match self.settings.thread_mode {
             ThreadMode::Threaded => {
-                let Some(engine) = self.engine.take() else {
+                let Some(mut engine) = self.engine.take() else {
                     return Err(DriverError::Rejected(
                         "the driver engine was already consumed".to_string(),
                     ));
                 };
+
+                // The slot configuration reaches the engine before it starts ticking
+                // (the training tree reads its strategy profile from the settings).
+                engine.configure(config);
 
                 let blackboard = AiBlackboard::new(config.slot, DriverRng::from_seed(seed), window);
                 let (link, end) = DriverLink::new(
@@ -479,6 +483,10 @@ impl<E: DriverEngine> PlayerDriver for EventDriverHost<E> {
                 self.blackboard = None;
             }
             ThreadMode::Inline => {
+                if let Some(engine) = self.engine.as_mut() {
+                    engine.configure(config);
+                }
+
                 self.blackboard = Some(AiBlackboard::new(
                     config.slot,
                     DriverRng::from_seed(seed),

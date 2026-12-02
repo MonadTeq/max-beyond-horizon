@@ -27,6 +27,7 @@ use max_core::{MAP_HEIGHT, MAP_WIDTH};
 
 use super::blackboard::{self, AiBlackboard};
 use super::heuristics;
+use super::profile::StrategyProfile;
 
 /// Result of ticking one node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,10 +134,24 @@ pub enum Condition {
     /// The slot owns no factory at all.
     FactoryMissing,
     /// A visible resource cell is outside every own mine's 4×4 window and the slot has
-    /// fewer than [`MINE_TARGET_COUNT`] mines.
-    MineNeeded,
+    /// fewer than `target` mines (the strategy's expansion depth, [`StrategyProfile`]).
+    MinesBelow {
+        /// Mines the strategy wants (`StrategyProfile::mines`).
+        target: usize,
+    },
+    /// The slot owns fewer than `count` units of `unit_type` — the strategy's build
+    /// order for a plant or a defensive structure.
+    BuildingCountBelow {
+        /// Structure type the strategy wants.
+        unit_type: UnitType,
+        /// How many of them the slot should own at least.
+        count: usize,
+    },
     /// An own surveyor can still be ordered and a resource cell is not mined yet.
     SurveyorIdle,
+    /// An own **scout** can still be ordered and a resource cell is not mined yet — the
+    /// reconnaissance of a scout strategy (`TaskExplore`, §1.3).
+    ScoutsIdle,
 }
 
 /// A leaf that writes commands into the blackboard's outbox.
@@ -178,12 +193,14 @@ pub enum Action {
     /// Releases a finished construction (`ORDER_ACTIVATE`): a produced unit leaves its
     /// factory, a constructor leaves a completed site.
     ReleaseFinishedWork,
-    /// `ORDER_BUILD` (`08/P4`) on an idle factory: queues one unit of the role and lets
-    /// the complex pay for it turn by turn.
+    /// `ORDER_BUILD` (`08/P4`) on an idle factory: queues one unit of the role the
+    /// strategy's weights prefer among the factory's `BUILDABLE` list.
     ProduceUnit {
         /// Role of the unit the factory queues (the type follows the factory's
-        /// `BUILDABLE` list).
+        /// `BUILDABLE` list and the profile's multipliers).
         role: UnitRole,
+        /// The strategy the factory works for (production weights, §2.1).
+        profile: StrategyProfile,
     },
     /// `ORDER_NEW_ALLOCATE` (`08/P5`) for every own mine — the raw/fuel/gold split.
     AllocateMining,
@@ -196,6 +213,9 @@ pub enum Action {
     /// Sends the lowest-id idle surveyor to the nearest resource cell that no own mine
     /// covers yet (§3.4/§3.6: only visible cells, only Chebyshev rings).
     SurveyResource,
+    /// Sends every idle **scout** to the nearest resource cell no own mine covers, one
+    /// scout per cell in Chebyshev order (§1.3: the horde's reconnaissance).
+    ScoutResources,
 }
 
 /// One node of the tree.
@@ -326,15 +346,29 @@ pub fn evaluate(condition: Condition, blackboard: &AiBlackboard) -> bool {
                     .unwrap_or(false)
         }
         Condition::FactoryMissing => blackboard.own_producers().is_empty(),
-        Condition::MineNeeded => {
-            blackboard.own_mines().len() < MINE_TARGET_COUNT
-                && !unmined_resources(blackboard).is_empty()
+        Condition::MinesBelow { target } => {
+            blackboard.own_mines().len() < target && !unmined_resources(blackboard).is_empty()
+        }
+        Condition::BuildingCountBelow { unit_type, count } => {
+            blackboard
+                .own_units()
+                .iter()
+                .filter(|unit| unit.unit_type == unit_type)
+                .count()
+                < count
         }
         Condition::SurveyorIdle => {
             blackboard
                 .own_surveyors()
                 .into_iter()
                 .any(heuristics::can_be_ordered)
+                && !unmined_resources(blackboard).is_empty()
+        }
+        Condition::ScoutsIdle => {
+            blackboard
+                .own_units()
+                .iter()
+                .any(|unit| unit.unit_type == UnitType::Scout && heuristics::can_be_ordered(unit))
                 && !unmined_resources(blackboard).is_empty()
         }
     }
@@ -356,10 +390,11 @@ pub fn execute(action: Action, blackboard: &mut AiBlackboard) -> BtStatus {
         Action::RetreatByRings { radius, steps } => retreat_by_rings(blackboard, radius, steps),
         Action::EngagePriorityTarget { max_range } => engage_priority_target(blackboard, max_range),
         Action::ReleaseFinishedWork => release_finished_work(blackboard),
-        Action::ProduceUnit { role } => produce_unit(blackboard, role),
+        Action::ProduceUnit { role, profile } => produce_unit(blackboard, role, &profile),
         Action::AllocateMining => allocate_mining(blackboard),
         Action::BuildBuilding { unit_type } => build_building(blackboard, unit_type),
         Action::SurveyResource => survey_resource(blackboard),
+        Action::ScoutResources => scout_resources(blackboard),
     }
 }
 
@@ -640,13 +675,11 @@ fn scout(blackboard: &mut AiBlackboard) -> BtStatus {
 }
 
 // ---------------------------------------------------------------------------
-// Training baseline (cycle 1): the basic practices of `scripted-ai-training.md`
+// Training baseline (cycles 1–2): the basic practices of `scripted-ai-training.md`
 // ---------------------------------------------------------------------------
 
 /// Planned mining capacity of one station (`UpdateMiningNeeds`, `build.rs:863-1016`).
 pub const MINE_CAPACITY: u8 = 16;
-/// Mines the baseline tree aims at before it stops expanding (tree data).
-pub const MINE_TARGET_COUNT: usize = 2;
 /// Fuel the allocation reserves per own power generator (2 fuel per turn, §1.1).
 pub const MINE_FUEL_PER_GENERATOR: u8 = 2;
 /// Fuel headroom on top of the running generators: the generators only start on a
@@ -657,17 +690,9 @@ pub const MINE_FUEL_HEADROOM: u8 = 2;
 pub const MINE_FUEL_GENERATOR_CAP: u8 = 3;
 /// Gold share the allocation keeps for the treasury (`COMMTWR` credit, §1.1).
 pub const MINE_GOLD_SHARE: u8 = 3;
-/// Chebyshev radius that counts as a "close enemy" for the withdrawal (§3.3).
-pub const TRAINING_THREAT_RADIUS: i16 = 4;
-/// Chebyshev ring one withdrawal step lands on.
-pub const TRAINING_RETREAT_STEPS: i16 = 3;
-/// Chebyshev range of the engagement approach.
-pub const TRAINING_ENGAGEMENT_RANGE: i16 = 8;
 /// Materials a factory must see in its complex before it starts a unit
 /// (`raw > 10 && fuel > 10`, `build.rs:1101-1108`).
 pub const FACTORY_MATERIAL_FLOOR: i16 = 10;
-/// Armed units the tree wants before the factory may build economy units.
-pub const ARMY_TARGET: u32 = 3;
 
 /// The extraction split the tree keeps on every own mine (§1.1/§1.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -694,23 +719,34 @@ pub enum UnitRole {
 impl UnitRole {
     /// The type the factory should queue for this role, if it can build one.
     ///
-    /// The pick walks the canonical `BUILDABLE` list of the factory and takes the first
-    /// type that matches the role from the static tables: a unit with `attack > 0` for
-    /// [`UnitRole::Combat`], a mobile builder for [`UnitRole::Economy`]. No invented
-    /// statistics and no built-in weight table — the same list the build menu shows.
-    pub fn unit_for(self, factory: max_core::UnitType) -> Option<max_core::UnitType> {
-        let list = max_core::buildable_units(factory);
+    /// The pick walks the canonical `BUILDABLE` list of the factory and keeps the type
+    /// that matches the role from the static tables (a unit with `attack > 0` for
+    /// [`UnitRole::Combat`], a mobile builder for [`UnitRole::Economy`]) with the highest
+    /// [`StrategyProfile::production_weight`]. Ties stay in `BUILDABLE` order, so a
+    /// profile without multipliers behaves exactly like cycle 1 (the first matching
+    /// type). No invented statistics and no built-in weight table — the same list the
+    /// build menu shows.
+    pub fn unit_for(self, factory: UnitType, profile: &StrategyProfile) -> Option<UnitType> {
+        let mut best: Option<(i32, UnitType)> = None;
 
-        match self {
-            Self::Combat => list
-                .iter()
-                .copied()
-                .find(|unit_type| heuristics::damage(*unit_type) > 0),
-            Self::Economy => list
-                .iter()
-                .copied()
-                .find(|unit_type| max_core::is_mobile_builder(*unit_type)),
+        for unit_type in max_core::buildable_units(factory).iter().copied() {
+            let fits = match self {
+                Self::Combat => heuristics::damage(unit_type) > 0,
+                Self::Economy => max_core::is_mobile_builder(unit_type),
+            };
+
+            if !fits {
+                continue;
+            }
+
+            let weight = profile.production_weight(unit_type);
+
+            if best.map_or(true, |(current, _)| weight > current) {
+                best = Some((weight, unit_type));
+            }
         }
+
+        best.map(|(_, unit_type)| unit_type)
     }
 }
 
@@ -1038,12 +1074,20 @@ fn release_finished_work(blackboard: &mut AiBlackboard) -> BtStatus {
 }
 
 /// [`Action::ProduceUnit`]: `ORDER_BUILD` (`08/P4`) on every factory that can pay.
-fn produce_unit(blackboard: &mut AiBlackboard, role: UnitRole) -> BtStatus {
+///
+/// The queued type is the one the strategy's weights prefer among the factory's
+/// `BUILDABLE` list (`UnitRole::unit_for`, §2.1) — the strategy as **data** reaches
+/// production here, not as a code path.
+fn produce_unit(
+    blackboard: &mut AiBlackboard,
+    role: UnitRole,
+    profile: &StrategyProfile,
+) -> BtStatus {
     let factories = factories_needing_units(blackboard);
     let mut produced = 0;
 
     for factory in factories {
-        let Some(unit_type) = role.unit_for(factory.unit_type) else {
+        let Some(unit_type) = role.unit_for(factory.unit_type, profile) else {
             continue;
         };
 
@@ -1091,22 +1135,21 @@ fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType) -> BtStatu
         return BtStatus::Failure;
     };
 
+    // A builder places only the types its own build menu offers (`BUILDABLE`): a
+    // constructor cannot raise a power generator, an engineer cannot raise a mine. The
+    // filter runs before the pick, so a slot whose only constructor is a lower id still
+    // lets its engineer raise the structure the strategy asks for.
     let builder = blackboard
         .own_builders()
         .into_iter()
         .filter(|unit| heuristics::can_be_ordered(unit) && !heuristics::is_building(unit))
+        .filter(|unit| max_core::can_build(unit.unit_type, unit_type))
         .min_by_key(|unit| unit.id)
         .cloned();
 
     let Some(builder) = builder else {
         return BtStatus::Failure;
     };
-
-    // A builder places only the types its own build menu offers (`BUILDABLE`): a
-    // constructor cannot raise a power generator, an engineer cannot raise a mine.
-    if !max_core::can_build(builder.unit_type, unit_type) {
-        return BtStatus::Failure;
-    }
 
     let threat = blackboard.threat_map();
     let site = if unit_type == UnitType::MiningStation {
@@ -1389,5 +1432,77 @@ fn survey_resource(blackboard: &mut AiBlackboard) -> BtStatus {
             BtStatus::Success
         }
         None => BtStatus::Failure,
+    }
+}
+
+/// [`Action::ScoutResources`]: idle scouts walk to the resources no mine covers yet.
+///
+/// The horde's reconnaissance (`TaskExplore`/`TaskSurvey`, §1.3). Each scout takes the
+/// nearest resource cell no mine covers, and the cells are handed out one per scout in
+/// Chebyshev order, so a group spreads instead of stacking on one deposit. A withdrawal
+/// or an engagement ordered earlier in the same turn has already taken the unit, and
+/// `can_be_ordered` keeps the tree from resetting a route. No RNG is used: the walk is
+/// reproducible, and two scouts at equal distance resolve by their id order.
+fn scout_resources(blackboard: &mut AiBlackboard) -> BtStatus {
+    let resources = unmined_resources(blackboard);
+
+    if resources.is_empty() {
+        return BtStatus::Failure;
+    }
+
+    let scouts: Vec<ViewUnit> = blackboard
+        .own_units()
+        .iter()
+        .filter(|unit| unit.unit_type == UnitType::Scout && heuristics::can_be_ordered(unit))
+        .cloned()
+        .collect();
+
+    let mut taken: Vec<Point> = Vec::new();
+    let mut produced = 0;
+
+    for scout in scouts {
+        let mut best: Vec<(i16, i16, i16, Point)> = resources
+            .iter()
+            .filter(|cell| !taken.contains(*cell))
+            .map(|cell| {
+                (
+                    blackboard::chebyshev(scout.grid, *cell),
+                    cell.x,
+                    cell.y,
+                    *cell,
+                )
+            })
+            .collect();
+
+        best.sort_by_key(|(distance, x, y, _)| (*distance, *x, *y));
+
+        let Some((_, _, _, destination)) = best.first().copied() else {
+            break;
+        };
+
+        if destination == scout.grid {
+            taken.push(destination);
+            continue;
+        }
+
+        if already_issued(blackboard, &scout, UnitOrder::Move, destination) {
+            taken.push(destination);
+            continue;
+        }
+
+        let source = OrderSource::from_view(&scout);
+
+        if let Some(command) = move_order_from_source(&source, UnitId(scout.id), destination) {
+            blackboard.push_command(command);
+            blackboard.mark_issued(UnitId(scout.id), UnitOrder::Move, destination);
+            taken.push(destination);
+            produced += 1;
+        }
+    }
+
+    if produced > 0 {
+        BtStatus::Success
+    } else {
+        BtStatus::Failure
     }
 }

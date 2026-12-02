@@ -40,7 +40,8 @@ use crate::event::{AiBlackboard, DriverEngine, EngineOutput};
 use crate::manifest::DriverManifest;
 use crate::manifest::{DriverCaps, DriverKind, Fairness};
 
-use super::tree::{Action, Condition, Node};
+use super::profile::StrategyProfile;
+use super::tree::{Action, Condition, Node, UnitRole};
 
 /// Id of the reference behavior-tree driver (`LocalSetup::team_drivers` selector).
 pub const BT_DRIVER_ID: &str = "plugin.bt-tree";
@@ -89,22 +90,31 @@ pub const DEFAULT_RETREAT_STEPS: i16 = 3;
 /// Chebyshev range of the engagement branch.
 pub const DEFAULT_ENGAGEMENT_RANGE: i16 = 8;
 
-/// The **training baseline** tree (cycle 1 of `scripted-ai-training.md`): the basic
-/// practices of the game as subtrees ordered by priority.
+/// The **training baseline** tree (cycles 1–2 of `scripted-ai-training.md`): the basic
+/// practices of the game as subtrees ordered by priority, parameterised by the
+/// [strategy profile](StrategyProfile) of the slot.
+///
+/// [`training_tree_for`] builds the same value for one of the ten strategies;
+/// [`training_tree`] is the default (CombinedArms, the owner-decided default).
 ///
 /// ```text
 /// Selector
-/// ├─ combat     Sequence[ ThreatenedOwnUnit, RetreatByRings(4, 3) ]
-/// ├─ combat     Sequence[ CanEngage(8),      EngagePriorityTarget(8) ]
+/// ├─ combat      Sequence[ ThreatenedOwnUnit, RetreatByRings(profile) ]
+/// ├─ combat      Sequence[ CanEngage(profile.range), EngagePriorityTarget(profile.range) ]
 /// ├─ build_order Sequence[ FinishedWorkReady, ReleaseFinishedWork ]
-/// ├─ eco        Sequence[ MineNeedsAllocation, AllocateMining ]
-/// ├─ expand     Sequence[ MineNeeded, BuildBuilding(MiningStation) ]
-/// ├─ build_order Sequence[ FactoryNeedsUnit, ArmedUnitsBelow(3), ProduceUnit(Combat) ]
-/// ├─ build_order Sequence[ FactoryNeedsUnit, ProduceUnit(Economy) ]
-/// ├─ eco        Sequence[ FactoryMissing, BuildBuilding(LightVehiclePlant) ]
-/// ├─ eco        Sequence[ PowerShortage, BuildBuilding(PowerGenerator) ]
-/// ├─ eco        Sequence[ PowerShortage, BuildBuilding(PowerStation) ]
-/// ├─ scout      Sequence[ SurveyorIdle, SurveyResource ]
+/// ├─ eco         Sequence[ MineNeedsAllocation, AllocateMining ]
+/// ├─ expand      Sequence[ MinesBelow(profile.mines), BuildBuilding(MiningStation) ]
+/// ├─ build_order Sequence[ FactoryNeedsUnit, ArmedUnitsBelow(profile.army),
+/// │                        ProduceUnit(Combat, profile) ]
+/// ├─ build_order Sequence[ FactoryNeedsUnit, ProduceUnit(Economy, profile) ]
+/// ├─ eco         Sequence[ FactoryMissing, BuildBuilding(LightVehiclePlant) ]
+/// ├─ expansion   Sequence[ BuildingCountBelow(plant, 1), BuildBuilding(plant) ]  × profile.plants
+/// ├─ eco         Sequence[ PowerShortage, BuildBuilding(PowerGenerator) ]
+/// ├─ eco         Sequence[ PowerShortage, BuildBuilding(PowerStation) ]
+/// ├─ defence     Sequence[ BuildingCountBelow(structure, 1), BuildBuilding(structure) ]
+/// │                                                                × profile.defense
+/// ├─ scout       Sequence[ SurveyorIdle, SurveyResource ]
+/// ├─ scout       Sequence[ ScoutsIdle, ScoutResources ]           (profile.scout_screen)
 /// └─ Action(EndTurn)
 /// ```
 ///
@@ -112,27 +122,35 @@ pub const DEFAULT_ENGAGEMENT_RANGE: i16 = 8;
 /// withdraws, a group engages only when the oracle's `hits × 5/4` demand is met),
 /// then the construction that blocks the base (a finished site/factory is released),
 /// then the income (mining allocation before new mines), then expansion, production,
-/// the first factory, power, and finally reconnaissance. Every branch is a pure function
-/// of the blackboard plus the driver's own seeded die.
+/// the first factory, the strategy's own plant, power, defence, and finally
+/// reconnaissance. Every branch is a pure function of the blackboard, the strategy
+/// profile carried by the node, and the driver's own seeded die.
 pub fn training_tree() -> Node {
-    Node::Selector(vec![
+    training_tree_for(StrategyProfile::default())
+}
+
+/// The training tree of one strategy profile (strategies as data, §2.1/§4.6.8).
+pub fn training_tree_for(profile: StrategyProfile) -> Node {
+    let aggression = profile.aggression;
+
+    let mut branches = vec![
         // 1. Combat, safety: a unit standing on a lethal cell withdraws to the best
         //    Chebyshev ring cell (analyst §3.3).
         Node::Sequence(vec![
             Node::Condition(Condition::ThreatenedOwnUnit),
             Node::Action(Action::RetreatByRings {
-                radius: crate::bt::tree::TRAINING_THREAT_RADIUS,
-                steps: crate::bt::tree::TRAINING_RETREAT_STEPS,
+                radius: aggression.threat_radius,
+                steps: aggression.retreat_steps,
             }),
         ]),
         // 2. Combat, offence: the group engages only a target its projected damage can
         //    kill within the oracle's 5/4 margin (§3.5).
         Node::Sequence(vec![
             Node::Condition(Condition::CanEngage {
-                max_range: crate::bt::tree::TRAINING_ENGAGEMENT_RANGE,
+                max_range: aggression.engagement_range,
             }),
             Node::Action(Action::EngagePriorityTarget {
-                max_range: crate::bt::tree::TRAINING_ENGAGEMENT_RANGE,
+                max_range: aggression.engagement_range,
             }),
         ]),
         // 3. Build order: free what the base is waiting on (a factory holding a unit, a
@@ -146,27 +164,33 @@ pub fn training_tree() -> Node {
             Node::Condition(Condition::MineNeedsAllocation),
             Node::Action(Action::AllocateMining),
         ]),
-        // 5. Expand: a new mine next to an unmined resource (the primary practice).
+        // 5. Expand: a new mine next to an unmined resource (the primary practice),
+        //    down to the strategy's own expansion depth.
         Node::Sequence(vec![
-            Node::Condition(Condition::MineNeeded),
+            Node::Condition(Condition::MinesBelow {
+                target: profile.mines,
+            }),
             Node::Action(Action::BuildBuilding {
                 unit_type: UnitType::MiningStation,
             }),
         ]),
-        // 6. Build order: the factory fills the army, then the economy.
+        // 6. Build order: the factory fills the army, then the economy. The type it
+        //    queues is the strategy's preference among the factory's own menu.
         Node::Sequence(vec![
             Node::Condition(Condition::FactoryNeedsUnit),
             Node::Condition(Condition::ArmedUnitsBelow {
-                count: crate::bt::tree::ARMY_TARGET,
+                count: aggression.army_target,
             }),
             Node::Action(Action::ProduceUnit {
-                role: crate::bt::tree::UnitRole::Combat,
+                role: UnitRole::Combat,
+                profile,
             }),
         ]),
         Node::Sequence(vec![
             Node::Condition(Condition::FactoryNeedsUnit),
             Node::Action(Action::ProduceUnit {
-                role: crate::bt::tree::UnitRole::Economy,
+                role: UnitRole::Economy,
+                profile,
             }),
         ]),
         // 7. Eco, the first factory of every base (the oracle's `LIGHTPLT` is always the
@@ -177,28 +201,68 @@ pub fn training_tree() -> Node {
                 unit_type: UnitType::LightVehiclePlant,
             }),
         ]),
-        // 8. Eco, power: the generators first (2 fuel → 1 power), a station when the
-        //    builder cannot raise generators.
-        Node::Sequence(vec![
-            Node::Condition(Condition::PowerShortage),
-            Node::Action(Action::BuildBuilding {
-                unit_type: UnitType::PowerGenerator,
+    ];
+
+    // 8. Expansion, the strategy's own plant (§2.1: `AIRPLT` for Air, `SHIPYARD` for
+    //    Sea, `LANDPLT` for the tank/combined-arms strategies, `TRAINHAL` for
+    //    Espionage, `LIGHTPLT` for Defensive/ScoutHorde).
+    for plant in profile.plants {
+        branches.push(Node::Sequence(vec![
+            Node::Condition(Condition::BuildingCountBelow {
+                unit_type: *plant,
+                count: 1,
             }),
-        ]),
-        Node::Sequence(vec![
-            Node::Condition(Condition::PowerShortage),
-            Node::Action(Action::BuildBuilding {
-                unit_type: UnitType::PowerStation,
+            Node::Action(Action::BuildBuilding { unit_type: *plant }),
+        ]));
+    }
+
+    // 9. Eco, power: the generators first (2 fuel → 1 power), a station when the
+    //    builder cannot raise generators.
+    branches.push(Node::Sequence(vec![
+        Node::Condition(Condition::PowerShortage),
+        Node::Action(Action::BuildBuilding {
+            unit_type: UnitType::PowerGenerator,
+        }),
+    ]));
+    branches.push(Node::Sequence(vec![
+        Node::Condition(Condition::PowerShortage),
+        Node::Action(Action::BuildBuilding {
+            unit_type: UnitType::PowerStation,
+        }),
+    ]));
+
+    // 10. Defence: the defensive strategy raises its turrets (§2.1 Defensive orders).
+    for structure in profile.defense {
+        branches.push(Node::Sequence(vec![
+            Node::Condition(Condition::BuildingCountBelow {
+                unit_type: *structure,
+                count: 1,
             }),
-        ]),
-        // 9. Reconnaissance: the surveyor marks the resources no mine covers yet.
-        Node::Sequence(vec![
-            Node::Condition(Condition::SurveyorIdle),
-            Node::Action(Action::SurveyResource),
-        ]),
-        // 10. Nothing left this turn.
-        Node::Action(Action::EndTurn),
-    ])
+            Node::Action(Action::BuildBuilding {
+                unit_type: *structure,
+            }),
+        ]));
+    }
+
+    // 11. Reconnaissance: the surveyor marks the resources no mine covers yet.
+    branches.push(Node::Sequence(vec![
+        Node::Condition(Condition::SurveyorIdle),
+        Node::Action(Action::SurveyResource),
+    ]));
+
+    // 11b. Reconnaissance of a scout strategy: the idle scouts walk out to the resources
+    //      no mine covers yet (§1.3; cycle-2 fix 1 turned this on for the horde).
+    if profile.scout_screen {
+        branches.push(Node::Sequence(vec![
+            Node::Condition(Condition::ScoutsIdle),
+            Node::Action(Action::ScoutResources),
+        ]));
+    }
+
+    // 12. Nothing left this turn.
+    branches.push(Node::Action(Action::EndTurn));
+
+    Node::Selector(branches)
 }
 
 /// The manifest of the training baseline: the same `plugin.bt-tree` script, configured
@@ -246,6 +310,9 @@ pub struct BtDriver {
     manifest: DriverManifest,
     tree: Node,
     max_operations: u32,
+    /// The strategy profile of the training tree (`None` — the demo reference tree,
+    /// which is not parameterised by a strategy and ignores the driver settings).
+    profile: Option<StrategyProfile>,
 }
 
 impl Default for BtDriver {
@@ -260,13 +327,25 @@ impl BtDriver {
         Self::with_tree(reference_tree(), BT_MAX_OPERATIONS)
     }
 
-    /// The **training baseline** strategy (cycle 1 of `scripted-ai-training.md`): the
-    /// basic practices cut as subtrees in [`training_tree`].
+    /// The **training baseline** strategy: the basic practices cut as subtrees in
+    /// [`training_tree`], with the default profile (CombinedArms).
     ///
     /// The same engine, the same manifest id, the same determinism contract as
     /// [`Self::new`] — only the tree value differs ("strategies as data", §4.6.8).
     pub fn training() -> Self {
-        Self::with_tree(training_tree(), BT_MAX_OPERATIONS)
+        Self::training_with(StrategyProfile::default())
+    }
+
+    /// The training tree of one strategy profile (cycle 2 of `scripted-ai-training.md`).
+    ///
+    /// The profile is the slot's initial strategy; [`DriverEngine::configure`] re-reads
+    /// it from `DriverConfig::settings` and rebuilds the tree when the settings name a
+    /// different one, so the match setup stays the only source of truth.
+    pub fn training_with(profile: StrategyProfile) -> Self {
+        let mut driver = Self::with_tree(training_tree_for(profile), BT_MAX_OPERATIONS);
+        driver.profile = Some(profile);
+
+        driver
     }
 
     /// A driver with an explicit tree and operation budget (strategies as data).
@@ -275,6 +354,7 @@ impl BtDriver {
             manifest: bt_manifest(),
             tree,
             max_operations: max_operations.max(1),
+            profile: None,
         }
     }
 
@@ -287,9 +367,33 @@ impl BtDriver {
     pub const fn max_operations(&self) -> u32 {
         self.max_operations
     }
+
+    /// The strategy profile of a training driver (`None` for the demo reference tree).
+    pub const fn profile(&self) -> Option<StrategyProfile> {
+        self.profile
+    }
 }
 
 impl DriverEngine for BtDriver {
+    fn configure(&mut self, config: &DriverConfig) {
+        // Strategies as data: the settings of the slot select the profile, and the tree
+        // is rebuilt from it. Settings without a `strategy` key keep the constructed
+        // profile (the before/after cut of the harness); the demo reference tree has no
+        // profile and is untouched.
+        let Some(current) = self.profile else {
+            return;
+        };
+
+        let Some(requested) = StrategyProfile::requested(&config.settings) else {
+            return;
+        };
+
+        if requested != current {
+            self.profile = Some(requested);
+            self.tree = training_tree_for(requested);
+        }
+    }
+
     fn tick(&mut self, blackboard: &mut AiBlackboard) -> EngineOutput {
         blackboard.begin_tick();
 
@@ -339,8 +443,16 @@ impl Default for SyncBtDriver {
 impl SyncBtDriver {
     /// A fresh synchronous reference driver.
     pub fn new() -> Self {
-        let inner = BtDriver::new();
+        Self::with_inner(BtDriver::new())
+    }
 
+    /// A synchronous training driver of one strategy profile (cycle 2).
+    pub fn training_with(profile: StrategyProfile) -> Self {
+        Self::with_inner(BtDriver::training_with(profile))
+    }
+
+    /// The synchronous form of an explicit engine (strategies as data).
+    fn with_inner(inner: BtDriver) -> Self {
         Self {
             manifest: inner.manifest().clone(),
             inner,
@@ -365,6 +477,7 @@ impl PlayerDriver for SyncBtDriver {
 
     fn configure(&mut self, config: &DriverConfig) -> Result<(), DriverError> {
         self.slot = config.slot;
+        self.inner.configure(config);
         let seed = crate::rng::driver_seed(
             config.match_seed,
             self.manifest.id.as_str(),

@@ -13,6 +13,9 @@
 //! * [`tree`] — the node engine ([`tree::Node`], conditions, actions, operation budget);
 //! * [`heuristics`] — the Chebyshev metric of the training baseline
 //!   (`scripted-ai-training.md` §3): rings, threat rings, site and target scores;
+//! * [`profile`] — the ten strategies of the original as **data** (§2.1): clan, unit
+//!   multipliers, strategic upgrade orders, plant, mine target, aggression and the
+//!   scout screen (cycle 2);
 //! * [`driver`] — [`driver::BtDriver`] (the reference engine) and
 //!   [`driver::SyncBtDriver`] (the same engine without the adapter, for the WASM tier and
 //!   for tests that need the engine alone).
@@ -20,20 +23,21 @@
 pub mod blackboard;
 pub mod driver;
 pub mod heuristics;
+pub mod profile;
 pub mod tree;
 
 pub use blackboard::{
     chebyshev, AiBlackboard, ThreatEntry, ThreatMap, DEFAULT_THREAT_RADIUS, JOURNAL_CAPACITY,
 };
 pub use driver::{
-    bt_manifest, reference_tree, training_manifest, training_tree, BtDriver, SyncBtDriver,
-    BT_DRIVER_ID, BT_DRIVER_VERSION, BT_MAX_OPERATIONS, DEMO_ORDERS, REACTIVE_EVENTS,
+    bt_manifest, reference_tree, training_manifest, training_tree, training_tree_for, BtDriver,
+    SyncBtDriver, BT_DRIVER_ID, BT_DRIVER_VERSION, BT_MAX_OPERATIONS, DEMO_ORDERS, REACTIVE_EVENTS,
 };
 pub use heuristics::{march_cost_half, ring, TargetScore, SITE_SEARCH_RADIUS};
+pub use profile::{Aggression, StrategyProfile, UnitWeight, UpgradeOrder, UPGRADE_TARGET_BONUS};
 pub use tree::{
     evaluate, execute, Action, BtStatus, Condition, MiningSplit, Node, OperationBudget, UnitRole,
-    ARMY_TARGET, MINE_CAPACITY, MINE_TARGET_COUNT, TRAINING_ENGAGEMENT_RANGE,
-    TRAINING_RETREAT_STEPS, TRAINING_THREAT_RADIUS,
+    FACTORY_MATERIAL_FLOOR, MINE_CAPACITY,
 };
 
 /// The reference driver as the host sees it: the threaded adapter over [`BtDriver`].
@@ -44,7 +48,7 @@ pub fn reference_driver() -> ReferenceDriver {
     crate::event::EventDriverHost::new(BtDriver::new(), bt_manifest())
 }
 
-/// A fresh **training baseline** driver (cycle 1 of `scripted-ai-training.md`).
+/// A fresh **training baseline** driver (cycles 1–2 of `scripted-ai-training.md`).
 ///
 /// The same engine and the same `plugin.bt-tree` id, with the baseline [`training_tree`]
 /// and the unfair [`training_manifest`]: installable only in a build that carries the
@@ -52,4 +56,13 @@ pub fn reference_driver() -> ReferenceDriver {
 /// factory keeps [`reference_driver`]; the training harness and QA pick this one.
 pub fn training_driver() -> ReferenceDriver {
     crate::event::EventDriverHost::new(BtDriver::training(), training_manifest())
+}
+
+/// A fresh training driver of one **strategy profile** (cycle 2).
+///
+/// The tree is built from `profile` and re-resolved from `DriverConfig::settings` at
+/// install time (`StrategyProfile::from_settings`), so a harness can play the same
+/// driver through the settings text instead of the constructor.
+pub fn training_driver_for(profile: StrategyProfile) -> ReferenceDriver {
+    crate::event::EventDriverHost::new(BtDriver::training_with(profile), training_manifest())
 }

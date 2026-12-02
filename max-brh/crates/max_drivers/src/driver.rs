@@ -204,6 +204,17 @@ impl DriverConfig {
 
         self
     }
+
+    /// The configuration with adapter settings as JSON text (§4.1, N11).
+    ///
+    /// The scripted driver reads its strategy from it
+    /// (`{"strategy":"tank_horde"}`, `scripted-ai-training.md` §2.1); the host never
+    /// interprets the text.
+    pub fn with_settings(mut self, settings: impl Into<String>) -> Self {
+        self.settings = settings.into();
+
+        self
+    }
 }
 
 /// Default turn window of a driver-led turn, in host polls (frames).

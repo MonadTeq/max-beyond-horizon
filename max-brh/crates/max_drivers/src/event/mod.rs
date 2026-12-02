@@ -67,6 +67,13 @@ pub struct EngineOutput {
 /// `Send + 'static`, the same value runs in a thread ([`ThreadMode::Threaded`]) or inline
 /// ([`ThreadMode::Inline`]).
 pub trait DriverEngine: Send + 'static {
+    /// Applies the slot configuration before the first tick.
+    ///
+    /// Additive (the contract version stays): the reference engine reads its strategy
+    /// profile from `DriverConfig::settings` here ("strategies as data",
+    /// `scripted-ai-training.md` §2.1), an engine without settings keeps the no-op.
+    fn configure(&mut self, _config: &crate::driver::DriverConfig) {}
+
     /// One tick: read the blackboard, write the batch.
     fn tick(&mut self, blackboard: &mut AiBlackboard) -> EngineOutput;
 }
