@@ -28,8 +28,9 @@ use serde::{Deserialize, Serialize};
 
 /// Endpoint of the first provider the design names (DeepSeek, §5.3).
 pub const DEFAULT_BASE_URL: &str = "https://api.deepseek.com/v1";
-/// Model of the first provider.
-pub const DEFAULT_MODEL: &str = "deepseek-chat";
+/// Model of the first provider (owner decision 2026-12-02: DeepSeek Flash is
+/// the default model for the LLM player).
+pub const DEFAULT_MODEL: &str = "deepseek-flash";
 /// Per-request HTTP timeout (§5.3: a small retry budget inside the turn window).
 pub const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 8_000;
 /// Attempts per LLM call, including the first one (§5.3 "retry with backoff").

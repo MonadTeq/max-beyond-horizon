@@ -1,0 +1,16 @@
+{
+  "name": "@max-brh/dsh-game-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DeepSeek Harness bridge: serves an OpenAI-compatible chat/completions endpoint on localhost that forwards M.A.X. game AI requests to DeepSeek through the Harness account.",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": ["index.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "README.md"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" }
+  }
+}

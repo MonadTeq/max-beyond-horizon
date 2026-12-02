@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "M.A.X. Game Bridge",
+    "description": "Serves a local OpenAI-compatible endpoint that lets the M.A.X. game AI play through the Harness DeepSeek account."
+  }
+}

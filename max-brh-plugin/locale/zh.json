@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "M.A.X. Game Bridge",
+    "description": "提供本地 OpenAI 兼容端点，让 M.A.X. 游戏 AI 通过 Harness 的 DeepSeek 账号进行对局。"
+  }
+}

@@ -1,0 +1,4 @@
+- insert:
+    - id: game-bridge
+      name: '@max-brh/dsh-game-bridge'
+      config: {}
