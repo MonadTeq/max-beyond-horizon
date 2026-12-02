@@ -18,14 +18,15 @@
 //! shape the design recommends: a tick reacts to the events/phases of the blackboard and
 //! writes commands into its outbox.
 
-use max_core::enums::{unit_flags, UnitOrder, UnitOrderState};
+use max_core::enums::{unit_flags, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
 use max_core::observer::{AiVisibleEventKind, ViewEnemyUnit, ViewPhaseKind, ViewUnit};
 use max_core::order_build::{move_order_from_source, order_from_source, OrderSource};
 use max_core::unit::UnitId;
 use max_core::{MAP_HEIGHT, MAP_WIDTH};
 
-use super::blackboard::AiBlackboard;
+use super::blackboard::{self, AiBlackboard};
+use super::heuristics;
 
 /// Result of ticking one node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +106,37 @@ pub enum Condition {
     DamagedOwnUnit,
     /// The slot owns at least one military unit (an armed mobile unit, `ammo > 0`).
     OwnArmyAtLeastOne,
+    /// The slot owns **fewer** than `count` armed mobile units.
+    ArmedUnitsBelow {
+        /// Threshold of the practice (`3` tanks before the economy rolls a builder).
+        count: u32,
+    },
+    /// Some own mobile unit stands on a cell the threat rings mark lethal
+    /// (`T(c) ≥ hits`, analyst's §3.3).
+    ThreatenedOwnUnit,
+    /// A visible enemy can be engaged by the group with the oracle's demand rule
+    /// (`projected ≥ hits × 5/4`, `combat.rs:305-356`).
+    CanEngage {
+        /// Chebyshev range of the engagement (the approach bound).
+        max_range: i16,
+    },
+    /// A finished construction waits for its exit order: a factory holding a produced
+    /// unit, or a mobile builder waiting on a completed site.
+    FinishedWorkReady,
+    /// A factory has an empty queue and its complex can pay for a unit
+    /// (`raw > 10 && fuel > 10`, `build.rs:1101-1108`).
+    FactoryNeedsUnit,
+    /// An own mine's extraction split differs from the tree's allocation policy.
+    MineNeedsAllocation,
+    /// A team complex runs a power deficit (`Complex::power ≤ 0`).
+    PowerShortage,
+    /// The slot owns no factory at all.
+    FactoryMissing,
+    /// A visible resource cell is outside every own mine's 4×4 window and the slot has
+    /// fewer than [`MINE_TARGET_COUNT`] mines.
+    MineNeeded,
+    /// An own surveyor can still be ordered and a resource cell is not mined yet.
+    SurveyorIdle,
 }
 
 /// A leaf that writes commands into the blackboard's outbox.
@@ -129,6 +161,41 @@ pub enum Action {
     HoldPosition,
     /// Requests the end of the turn.
     EndTurn,
+    /// Pulls every unit standing on a lethal cell to the ring cell with the lowest
+    /// threat sum and the largest Chebyshev distance from the nearest enemy (§3.3).
+    RetreatByRings {
+        /// Chebyshev radius of the "close enemy" condition.
+        radius: i16,
+        /// Chebyshev ring the withdrawal steps onto.
+        steps: i16,
+    },
+    /// Engages the best-scored visible enemy (analyst's `P(t)`, §3.5) with every armed
+    /// unit that can reach the approach bound.
+    EngagePriorityTarget {
+        /// Chebyshev range of the engagement.
+        max_range: i16,
+    },
+    /// Releases a finished construction (`ORDER_ACTIVATE`): a produced unit leaves its
+    /// factory, a constructor leaves a completed site.
+    ReleaseFinishedWork,
+    /// `ORDER_BUILD` (`08/P4`) on an idle factory: queues one unit of the role and lets
+    /// the complex pay for it turn by turn.
+    ProduceUnit {
+        /// Role of the unit the factory queues (the type follows the factory's
+        /// `BUILDABLE` list).
+        role: UnitRole,
+    },
+    /// `ORDER_NEW_ALLOCATE` (`08/P5`) for every own mine — the raw/fuel/gold split.
+    AllocateMining,
+    /// `ORDER_BUILD` (`08/P4`) of a building on the best Chebyshev site: the mine site
+    /// score `E_mine` for a mining station, `E_build` for everything else.
+    BuildBuilding {
+        /// Building type to place.
+        unit_type: UnitType,
+    },
+    /// Sends the lowest-id idle surveyor to the nearest resource cell that no own mine
+    /// covers yet (§3.4/§3.6: only visible cells, only Chebyshev rings).
+    SurveyResource,
 }
 
 /// One node of the tree.
@@ -224,6 +291,52 @@ pub fn evaluate(condition: Condition, blackboard: &AiBlackboard) -> bool {
             .own_mobile_units()
             .iter()
             .any(|unit| unit.ammo > 0),
+        Condition::ArmedUnitsBelow { count } => (armed_units(blackboard).len() as u32) < count,
+        Condition::ThreatenedOwnUnit => {
+            let threat = blackboard.threat_map();
+
+            blackboard
+                .own_mobile_units()
+                .iter()
+                .any(|unit| threat.is_lethal_for(unit))
+        }
+        Condition::CanEngage { max_range } => pick_engagement(blackboard, max_range).is_some(),
+        Condition::FinishedWorkReady => !finished_work(blackboard).is_empty(),
+        Condition::FactoryNeedsUnit => !factories_needing_units(blackboard).is_empty(),
+        Condition::MineNeedsAllocation => mine_allocations(blackboard)
+            .iter()
+            .any(|(mine, split)| allocation_differs(mine, split)),
+        Condition::PowerShortage => {
+            let has_producer = blackboard.own_units().iter().any(|unit| {
+                matches!(
+                    unit.unit_type,
+                    UnitType::PowerGenerator | UnitType::PowerStation
+                )
+            });
+
+            !has_producer
+                && blackboard
+                    .view()
+                    .map(|view| {
+                        view.economy
+                            .complexes
+                            .iter()
+                            .any(|complex| complex.power <= 0)
+                    })
+                    .unwrap_or(false)
+        }
+        Condition::FactoryMissing => blackboard.own_producers().is_empty(),
+        Condition::MineNeeded => {
+            blackboard.own_mines().len() < MINE_TARGET_COUNT
+                && !unmined_resources(blackboard).is_empty()
+        }
+        Condition::SurveyorIdle => {
+            blackboard
+                .own_surveyors()
+                .into_iter()
+                .any(heuristics::can_be_ordered)
+                && !unmined_resources(blackboard).is_empty()
+        }
     }
 }
 
@@ -240,6 +353,13 @@ pub fn execute(action: Action, blackboard: &mut AiBlackboard) -> BtStatus {
 
             BtStatus::Success
         }
+        Action::RetreatByRings { radius, steps } => retreat_by_rings(blackboard, radius, steps),
+        Action::EngagePriorityTarget { max_range } => engage_priority_target(blackboard, max_range),
+        Action::ReleaseFinishedWork => release_finished_work(blackboard),
+        Action::ProduceUnit { role } => produce_unit(blackboard, role),
+        Action::AllocateMining => allocate_mining(blackboard),
+        Action::BuildBuilding { unit_type } => build_building(blackboard, unit_type),
+        Action::SurveyResource => survey_resource(blackboard),
     }
 }
 
@@ -489,6 +609,759 @@ fn scout(blackboard: &mut AiBlackboard) -> BtStatus {
     let Some(first) = best.first().copied() else {
         return BtStatus::Failure;
     };
+    let ring: Vec<Point> = best
+        .iter()
+        .filter(|(distance, _)| *distance == first.0)
+        .map(|(_, cell)| *cell)
+        .collect();
+
+    let index = blackboard.rng_mut().choose_index(ring.len()).unwrap_or(0);
+    let destination = ring[index];
+
+    if destination == unit.grid {
+        return BtStatus::Failure;
+    }
+
+    if already_issued(blackboard, &unit, UnitOrder::Move, destination) {
+        return BtStatus::Failure;
+    }
+
+    let source = OrderSource::from_view(&unit);
+
+    match move_order_from_source(&source, UnitId(unit.id), destination) {
+        Some(command) => {
+            blackboard.push_command(command);
+            blackboard.mark_issued(UnitId(unit.id), UnitOrder::Move, destination);
+
+            BtStatus::Success
+        }
+        None => BtStatus::Failure,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Training baseline (cycle 1): the basic practices of `scripted-ai-training.md`
+// ---------------------------------------------------------------------------
+
+/// Planned mining capacity of one station (`UpdateMiningNeeds`, `build.rs:863-1016`).
+pub const MINE_CAPACITY: u8 = 16;
+/// Mines the baseline tree aims at before it stops expanding (tree data).
+pub const MINE_TARGET_COUNT: usize = 2;
+/// Fuel the allocation reserves per own power generator (2 fuel per turn, §1.1).
+pub const MINE_FUEL_PER_GENERATOR: u8 = 2;
+/// Fuel headroom on top of the running generators: the generators only start on a
+/// **positive** fuel balance (`power.rs`, `settle_producers`), so an allocation that
+/// exactly matches their consumption leaves the base without power.
+pub const MINE_FUEL_HEADROOM: u8 = 2;
+/// Generators whose fuel the allocation covers at most.
+pub const MINE_FUEL_GENERATOR_CAP: u8 = 3;
+/// Gold share the allocation keeps for the treasury (`COMMTWR` credit, §1.1).
+pub const MINE_GOLD_SHARE: u8 = 3;
+/// Chebyshev radius that counts as a "close enemy" for the withdrawal (§3.3).
+pub const TRAINING_THREAT_RADIUS: i16 = 4;
+/// Chebyshev ring one withdrawal step lands on.
+pub const TRAINING_RETREAT_STEPS: i16 = 3;
+/// Chebyshev range of the engagement approach.
+pub const TRAINING_ENGAGEMENT_RANGE: i16 = 8;
+/// Materials a factory must see in its complex before it starts a unit
+/// (`raw > 10 && fuel > 10`, `build.rs:1101-1108`).
+pub const FACTORY_MATERIAL_FLOOR: i16 = 10;
+/// Armed units the tree wants before the factory may build economy units.
+pub const ARMY_TARGET: u32 = 3;
+
+/// The extraction split the tree keeps on every own mine (§1.1/§1.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MiningSplit {
+    /// `total_mining`.
+    pub total: u8,
+    /// `raw_mining`.
+    pub raw: u8,
+    /// `fuel_mining`.
+    pub fuel: u8,
+    /// `gold_mining`.
+    pub gold: u8,
+}
+
+/// The role of a unit the factory should queue (the practice "factory → units").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnitRole {
+    /// A unit with a weapon — the army the reserve needs.
+    Combat,
+    /// A mobile builder — the economy the next mine needs.
+    Economy,
+}
+
+impl UnitRole {
+    /// The type the factory should queue for this role, if it can build one.
+    ///
+    /// The pick walks the canonical `BUILDABLE` list of the factory and takes the first
+    /// type that matches the role from the static tables: a unit with `attack > 0` for
+    /// [`UnitRole::Combat`], a mobile builder for [`UnitRole::Economy`]. No invented
+    /// statistics and no built-in weight table — the same list the build menu shows.
+    pub fn unit_for(self, factory: max_core::UnitType) -> Option<max_core::UnitType> {
+        let list = max_core::buildable_units(factory);
+
+        match self {
+            Self::Combat => list
+                .iter()
+                .copied()
+                .find(|unit_type| heuristics::damage(*unit_type) > 0),
+            Self::Economy => list
+                .iter()
+                .copied()
+                .find(|unit_type| max_core::is_mobile_builder(*unit_type)),
+        }
+    }
+}
+
+/// Own armed mobile units, ascending id (the view order).
+fn armed_units(blackboard: &AiBlackboard) -> Vec<ViewUnit> {
+    blackboard
+        .own_mobile_units()
+        .into_iter()
+        .filter(|unit| heuristics::is_armed(unit))
+        .cloned()
+        .collect()
+}
+
+/// Constructions waiting for their exit order: a factory holding a produced unit, or a
+/// mobile builder standing on a completed site.
+fn finished_work(blackboard: &AiBlackboard) -> Vec<ViewUnit> {
+    blackboard
+        .own_units()
+        .iter()
+        .filter(|unit| heuristics::is_builder(unit) || heuristics::is_producer(unit))
+        .filter(|unit| unit.orders == UnitOrder::Build && unit.state == UnitOrderState::UnitReady)
+        .cloned()
+        .collect()
+}
+
+/// Factories with an empty queue whose complex can pay for a unit.
+fn factories_needing_units(blackboard: &AiBlackboard) -> Vec<ViewUnit> {
+    blackboard
+        .own_producers()
+        .into_iter()
+        .filter(|factory| {
+            factory.build_list.is_empty()
+                && factory.parent_unit.is_none()
+                && factory.orders != UnitOrder::Build
+        })
+        .filter(|factory| {
+            blackboard.complex_of(factory).is_some_and(|complex| {
+                complex.raw > FACTORY_MATERIAL_FLOOR && complex.fuel > FACTORY_MATERIAL_FLOOR
+            })
+        })
+        .cloned()
+        .collect()
+}
+
+/// Resource cells no own mine covers yet, in cell order (deterministic).
+fn unmined_resources(blackboard: &AiBlackboard) -> Vec<Point> {
+    let Some(view) = blackboard.view() else {
+        return Vec::new();
+    };
+
+    let mines: Vec<ViewUnit> = blackboard.own_mines().into_iter().cloned().collect();
+    let mut cells: Vec<Point> = view
+        .map
+        .resources
+        .iter()
+        .filter(|resource| resource.amount > 0)
+        .map(|resource| Point::new(resource.x, resource.y))
+        .filter(|cell| {
+            !mines
+                .iter()
+                .any(|mine| heuristics::mine_covers(mine, *cell))
+        })
+        .collect();
+
+    cells.sort_by_key(|cell| (cell.x, cell.y));
+    cells.dedup();
+
+    cells
+}
+
+/// The extraction split the tree keeps on every own mine.
+///
+/// The policy follows the practice "fuel first (the generators), then raw materials,
+/// then the treasury" of `UnitsManager_SetInitialMining` (`deploy.rs:311-332`), with
+/// the generator demand counted from the own units instead of the built-in AI's needs.
+fn mine_allocations(blackboard: &AiBlackboard) -> Vec<(ViewUnit, MiningSplit)> {
+    let Some(view) = blackboard.view() else {
+        return Vec::new();
+    };
+
+    let generators = blackboard
+        .own_units()
+        .iter()
+        .filter(|unit| {
+            matches!(
+                unit.unit_type,
+                max_core::UnitType::PowerGenerator | max_core::UnitType::PowerStation
+            )
+        })
+        .count() as u8;
+
+    blackboard
+        .own_mines()
+        .into_iter()
+        .map(|mine| {
+            let fuel_available =
+                heuristics::ore_of_kind(view, mine.grid, max_core::map::ResourceKind::Fuel) > 0;
+            let raw_available =
+                heuristics::ore_of_kind(view, mine.grid, max_core::map::ResourceKind::Raw) > 0;
+            let gold_available =
+                heuristics::ore_of_kind(view, mine.grid, max_core::map::ResourceKind::Gold) > 0;
+
+            let fuel = if fuel_available {
+                generators
+                    .max(1)
+                    .saturating_mul(MINE_FUEL_PER_GENERATOR)
+                    .saturating_add(MINE_FUEL_HEADROOM)
+                    .min(MINE_FUEL_GENERATOR_CAP * MINE_FUEL_PER_GENERATOR)
+                    .min(MINE_CAPACITY)
+            } else {
+                0
+            };
+            let gold = if gold_available {
+                MINE_GOLD_SHARE.min(MINE_CAPACITY.saturating_sub(fuel))
+            } else {
+                0
+            };
+            let raw = if raw_available {
+                MINE_CAPACITY.saturating_sub(fuel).saturating_sub(gold)
+            } else {
+                0
+            };
+
+            (
+                mine.clone(),
+                MiningSplit {
+                    total: fuel + gold + raw,
+                    raw,
+                    fuel,
+                    gold,
+                },
+            )
+        })
+        .collect()
+}
+
+/// Whether the tree's policy asks for a new allocation on `mine`.
+///
+/// The branch is conservative on purpose: re-issuing the whole split every turn would
+/// fight the economy pass (which converts raw/gold mining into fuel for the running
+/// generators, `power.rs:463-490`). The tree reacts only to an unallocated mine and to
+/// a mine whose allocation lost the generator fuel.
+fn allocation_differs(mine: &ViewUnit, split: &MiningSplit) -> bool {
+    (mine.total_mining == 0 && split.total > 0) || (split.fuel > 0 && mine.fuel_mining == 0)
+}
+
+/// [`Action::EngagePriorityTarget`] and [`Condition::CanEngage`]: the engagement the
+/// group accepts, or `None`.
+///
+/// The demand rule is the oracle's `TaskKillUnit::UpdateDemand`: the projected damage of
+/// every attacker that can reach the target must cover `hits × 5/4`
+/// (`combat.rs:305-356`). A group that only stands on lethal cells is refused — this is
+/// the practice "a lone unit does not charge into a threat" ([`ThreatMap::is_lethal_for`]).
+fn pick_engagement(blackboard: &AiBlackboard, max_range: i16) -> Option<Engagement> {
+    let enemies = blackboard.visible_enemies();
+
+    if enemies.is_empty() {
+        return None;
+    }
+
+    let attackers = armed_units(blackboard);
+
+    if attackers.is_empty() {
+        return None;
+    }
+
+    let threat = blackboard.threat_map();
+    let mut best: Option<(i32, Engagement)> = None;
+
+    for enemy in enemies {
+        let target_hits = enemy
+            .hits
+            .map(i32::from)
+            .unwrap_or_else(|| heuristics::hits(enemy.unit_type));
+        let in_range: Vec<ViewUnit> = attackers
+            .iter()
+            .filter(|unit| blackboard::chebyshev(unit.grid, enemy.grid) <= max_range)
+            .cloned()
+            .collect();
+
+        if in_range.is_empty() {
+            continue;
+        }
+
+        let projected: i32 = in_range
+            .iter()
+            .map(|unit| heuristics::damage(unit.unit_type))
+            .sum();
+
+        // `required_damage` of the oracle, integer form: projected ≥ hits × 5/4.
+        if projected * 4 < target_hits * 5 {
+            continue;
+        }
+
+        // Every attacker in a lethal cell: the group is not ready, hold and withdraw.
+        if in_range.iter().all(|unit| threat.is_lethal_for(unit)) {
+            continue;
+        }
+
+        let anchor = in_range
+            .iter()
+            .min_by_key(|unit| (blackboard::chebyshev(unit.grid, enemy.grid), unit.id))?;
+        let score =
+            heuristics::target_score(anchor, enemy.unit_type, enemy.grid, target_hits, projected)
+                .score;
+
+        if best.as_ref().map_or(true, |(current, _)| score > *current) {
+            best = Some((
+                score,
+                Engagement {
+                    target: enemy.clone(),
+                    attackers: in_range,
+                },
+            ));
+        }
+    }
+
+    best.map(|(_, engagement)| engagement)
+}
+
+/// One engagement the group accepts.
+#[derive(Debug, Clone)]
+struct Engagement {
+    /// The visible enemy the group attacks.
+    target: ViewEnemyUnit,
+    /// The armed units that can reach the target.
+    attackers: Vec<ViewUnit>,
+}
+
+/// A free land cell around a building, inside the activation zone
+/// `grid−1 ..= grid+size` (`builder_exit_zone_contains`, `hud.rs:1321`).
+fn exit_cell(blackboard: &AiBlackboard, building: &ViewUnit) -> Option<Point> {
+    let view = blackboard.view()?;
+    let size = heuristics::unit_footprint(building.unit_type).max(1);
+    let footprint = heuristics::footprint_cells(building.grid, size);
+
+    let mut candidates: Vec<(i16, i16, i16, Point)> = Vec::new();
+
+    for dy in -1..=size {
+        for dx in -1..=size {
+            let cell = Point::new(
+                building.grid.x.saturating_add(dx),
+                building.grid.y.saturating_add(dy),
+            );
+
+            if footprint.contains(&cell) || !heuristics::is_land(view, cell) {
+                continue;
+            }
+
+            if heuristics::unit_on_cell(view, cell) {
+                continue;
+            }
+
+            candidates.push((
+                blackboard::chebyshev(cell, building.grid),
+                cell.x,
+                cell.y,
+                cell,
+            ));
+        }
+    }
+
+    candidates.sort_by_key(|(distance, x, y, _)| (*distance, *x, *y));
+    candidates.first().map(|(_, _, _, cell)| *cell)
+}
+
+/// [`Action::ReleaseFinishedWork`]: `ORDER_ACTIVATE` for every finished construction.
+fn release_finished_work(blackboard: &mut AiBlackboard) -> BtStatus {
+    let work = finished_work(blackboard);
+    let mut produced = 0;
+
+    for unit in work {
+        let is_builder = heuristics::is_builder(&unit);
+
+        // The exit zone belongs to the container: the building site for a mobile
+        // builder, the factory itself for a produced unit.
+        let anchor = match unit.parent_unit {
+            Some(parent) => match blackboard.own_unit(UnitId(parent)) {
+                Some(building) if is_builder => building.clone(),
+                _ => unit.clone(),
+            },
+            None => unit.clone(),
+        };
+
+        let Some(destination) = exit_cell(blackboard, &anchor) else {
+            continue;
+        };
+
+        if already_issued(blackboard, &unit, UnitOrder::Activate, destination) {
+            continue;
+        }
+
+        let mut source = OrderSource::from_view(&unit);
+        source.move_to = destination;
+
+        // The player's two exit paths: a builder leaves with `IN_TRANSITION`
+        // (`hud.rs:1280-1310`), a factory releases the unit with `EXECUTING_ORDER`
+        // (`hud.rs:1375-1435`).
+        let state = if is_builder {
+            UnitOrderState::InTransition
+        } else {
+            UnitOrderState::ExecutingOrder
+        };
+
+        let Some(command) = order_from_source(
+            &source,
+            UnitId(unit.id),
+            UnitOrder::Activate,
+            state,
+            source.disabled_reaction_fire,
+        ) else {
+            continue;
+        };
+
+        blackboard.push_command(command);
+        blackboard.mark_issued(UnitId(unit.id), UnitOrder::Activate, destination);
+        produced += 1;
+    }
+
+    if produced > 0 {
+        BtStatus::Success
+    } else {
+        BtStatus::Failure
+    }
+}
+
+/// [`Action::ProduceUnit`]: `ORDER_BUILD` (`08/P4`) on every factory that can pay.
+fn produce_unit(blackboard: &mut AiBlackboard, role: UnitRole) -> BtStatus {
+    let factories = factories_needing_units(blackboard);
+    let mut produced = 0;
+
+    for factory in factories {
+        let Some(unit_type) = role.unit_for(factory.unit_type) else {
+            continue;
+        };
+
+        if already_issued(blackboard, &factory, UnitOrder::Build, factory.grid) {
+            continue;
+        }
+
+        // The factory pays from its complex; the head of the queue sets the timer.
+        let mut source = OrderSource::from_view(&factory);
+        source.build_list = vec![unit_type];
+        source.build_time = heuristics::turns(unit_type).clamp(1, 255) as u8;
+        source.build_rate = 1;
+        source.repeat_build = false;
+        source.move_to = factory.grid;
+
+        let Some(command) = order_from_source(
+            &source,
+            UnitId(factory.id),
+            UnitOrder::Build,
+            UnitOrderState::Init,
+            source.disabled_reaction_fire,
+        ) else {
+            continue;
+        };
+
+        blackboard.push_command(command);
+        blackboard.mark_issued(UnitId(factory.id), UnitOrder::Build, factory.grid);
+        produced += 1;
+    }
+
+    if produced > 0 {
+        BtStatus::Success
+    } else {
+        BtStatus::Failure
+    }
+}
+
+/// [`Action::BuildBuilding`]: `ORDER_BUILD` (`08/P4`) on an idle builder.
+///
+/// The site is the best Chebyshev corner: [`heuristics::best_mine_site_for`] for a
+/// mining station (the `E_mine` score) and [`heuristics::best_build_site`] for the other
+/// buildings (the `E_build` score).
+fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType) -> BtStatus {
+    let Some(view) = blackboard.view() else {
+        return BtStatus::Failure;
+    };
+
+    let builder = blackboard
+        .own_builders()
+        .into_iter()
+        .filter(|unit| heuristics::can_be_ordered(unit) && !heuristics::is_building(unit))
+        .min_by_key(|unit| unit.id)
+        .cloned();
+
+    let Some(builder) = builder else {
+        return BtStatus::Failure;
+    };
+
+    // A builder places only the types its own build menu offers (`BUILDABLE`): a
+    // constructor cannot raise a power generator, an engineer cannot raise a mine.
+    if !max_core::can_build(builder.unit_type, unit_type) {
+        return BtStatus::Failure;
+    }
+
+    let threat = blackboard.threat_map();
+    let site = if unit_type == UnitType::MiningStation {
+        let mines: Vec<ViewUnit> = blackboard.own_mines().into_iter().cloned().collect();
+
+        heuristics::best_mine_site_for(view, &threat, |cell| {
+            !mines
+                .iter()
+                .any(|mine| heuristics::mine_covers(mine, *cell))
+        })
+    } else {
+        heuristics::best_build_site(view, &threat, heuristics::unit_footprint(unit_type))
+    };
+
+    let Some(site) = site else {
+        return BtStatus::Failure;
+    };
+
+    if already_issued(blackboard, &builder, UnitOrder::Build, site) {
+        return BtStatus::Failure;
+    }
+
+    let mut source = OrderSource::from_view(&builder);
+    source.build_list = vec![unit_type];
+    source.build_time = heuristics::turns(unit_type).clamp(1, 255) as u8;
+    source.build_rate = 1;
+    source.repeat_build = false;
+    source.move_to = site;
+
+    let Some(command) = order_from_source(
+        &source,
+        UnitId(builder.id),
+        UnitOrder::Build,
+        UnitOrderState::Init,
+        source.disabled_reaction_fire,
+    ) else {
+        return BtStatus::Failure;
+    };
+
+    blackboard.push_command(command);
+    blackboard.mark_issued(UnitId(builder.id), UnitOrder::Build, site);
+
+    BtStatus::Success
+}
+
+/// [`Action::AllocateMining`]: `ORDER_NEW_ALLOCATE` (`08/P5`) for every own mine.
+fn allocate_mining(blackboard: &mut AiBlackboard) -> BtStatus {
+    let allocations = mine_allocations(blackboard);
+    let mut produced = 0;
+
+    for (mine, split) in allocations {
+        if !allocation_differs(&mine, &split) {
+            continue;
+        }
+
+        if already_issued(blackboard, &mine, UnitOrder::NewAllocate, mine.grid) {
+            continue;
+        }
+
+        let mut source = OrderSource::from_view(&mine);
+        source.total_mining = split.total;
+        source.raw_mining = split.raw;
+        source.fuel_mining = split.fuel;
+        source.gold_mining = split.gold;
+        source.move_to = mine.grid;
+
+        let Some(command) = order_from_source(
+            &source,
+            UnitId(mine.id),
+            UnitOrder::NewAllocate,
+            UnitOrderState::Init,
+            source.disabled_reaction_fire,
+        ) else {
+            continue;
+        };
+
+        blackboard.push_command(command);
+        blackboard.mark_issued(UnitId(mine.id), UnitOrder::NewAllocate, mine.grid);
+        produced += 1;
+    }
+
+    if produced > 0 {
+        BtStatus::Success
+    } else {
+        BtStatus::Failure
+    }
+}
+
+/// [`Action::RetreatByRings`]: pull lethal-cell units to the best Chebyshev ring cell.
+///
+/// The candidate ring is `steps` away; the choice is the minimal threat sum `T(c)`,
+/// then the maximal Chebyshev distance from the nearest enemy, then the cell order
+/// (§3.3). The RNG is not used: a withdrawal is reproducible.
+fn retreat_by_rings(blackboard: &mut AiBlackboard, radius: i16, steps: i16) -> BtStatus {
+    let threat = blackboard.threat_map();
+    let units: Vec<ViewUnit> = blackboard.own_mobile_units().into_iter().cloned().collect();
+    let mut produced = 0;
+
+    for unit in units {
+        if !heuristics::can_be_ordered(&unit) {
+            continue;
+        }
+
+        if threat.threat_at(unit.grid, radius).is_none() {
+            continue;
+        }
+
+        let current = threat.damage_at(unit.grid);
+
+        if current < i32::from(unit.hits) {
+            continue;
+        }
+
+        let mut candidates: Vec<(i32, std::cmp::Reverse<i16>, i16, i16, Point)> = Vec::new();
+
+        for cell in heuristics::ring(unit.grid, steps) {
+            let danger = threat.damage_at(cell);
+            let distance = threat
+                .nearest_enemy(cell)
+                .map(|enemy| blackboard::chebyshev(cell, enemy))
+                .unwrap_or(i16::MAX);
+
+            candidates.push((danger, std::cmp::Reverse(distance), cell.x, cell.y, cell));
+        }
+
+        candidates.sort_by_key(|(danger, distance, x, y, _)| (*danger, *distance, *x, *y));
+
+        let Some((danger, _, _, _, destination)) = candidates.first().copied() else {
+            continue;
+        };
+
+        // No better cell on the ring: standing still beats stepping into the fire.
+        if danger >= current || destination == unit.grid {
+            continue;
+        }
+
+        if already_issued(blackboard, &unit, UnitOrder::Move, destination) {
+            continue;
+        }
+
+        let source = OrderSource::from_view(&unit);
+
+        if let Some(command) = move_order_from_source(&source, UnitId(unit.id), destination) {
+            blackboard.push_command(command);
+            blackboard.mark_issued(UnitId(unit.id), UnitOrder::Move, destination);
+            produced += 1;
+        }
+    }
+
+    if produced > 0 {
+        BtStatus::Success
+    } else {
+        BtStatus::Failure
+    }
+}
+
+/// [`Action::EngagePriorityTarget`]: approach and attack the best-scored enemy.
+fn engage_priority_target(blackboard: &mut AiBlackboard, max_range: i16) -> BtStatus {
+    let Some(engagement) = pick_engagement(blackboard, max_range) else {
+        return BtStatus::Failure;
+    };
+
+    let threat = blackboard.threat_map();
+    let mut produced = 0;
+
+    for unit in engagement.attackers {
+        if !heuristics::can_be_ordered(&unit) {
+            continue;
+        }
+
+        // The practice of the cycle: a unit standing on a lethal cell withdraws
+        // (`RetreatByRings`) instead of charging.
+        if threat.is_lethal_for(&unit) {
+            continue;
+        }
+
+        if unit.enemy_unit == Some(engagement.target.id) {
+            continue;
+        }
+
+        if already_issued(
+            blackboard,
+            &unit,
+            UnitOrder::MoveToAttack,
+            engagement.target.grid,
+        ) {
+            continue;
+        }
+
+        let mut source = OrderSource::from_view(&unit);
+        source.move_to = engagement.target.grid;
+        source.fire_on = engagement.target.grid;
+        source.enemy_unit = Some(UnitId(engagement.target.id));
+
+        let Some(command) = order_from_source(
+            &source,
+            UnitId(unit.id),
+            UnitOrder::MoveToAttack,
+            UnitOrderState::Init,
+            source.disabled_reaction_fire,
+        ) else {
+            continue;
+        };
+
+        blackboard.push_command(command);
+        blackboard.mark_issued(
+            UnitId(unit.id),
+            UnitOrder::MoveToAttack,
+            engagement.target.grid,
+        );
+        produced += 1;
+    }
+
+    if produced > 0 {
+        BtStatus::Success
+    } else {
+        BtStatus::Failure
+    }
+}
+
+/// [`Action::SurveyResource`]: the lowest-id idle surveyor walks to the nearest resource
+/// cell no mine covers yet.
+///
+/// The tie among equally near cells is the driver's own die (the reason the seeded
+/// generator of the driver exists, §4.6.6) — the same rule the reference demo scout
+/// uses.
+fn survey_resource(blackboard: &mut AiBlackboard) -> BtStatus {
+    let resources = unmined_resources(blackboard);
+
+    if resources.is_empty() {
+        return BtStatus::Failure;
+    }
+
+    let unit = blackboard
+        .own_surveyors()
+        .into_iter()
+        .filter(|unit| heuristics::can_be_ordered(unit))
+        .min_by_key(|unit| unit.id)
+        .cloned();
+
+    let Some(unit) = unit else {
+        return BtStatus::Failure;
+    };
+
+    let mut best: Vec<(i16, Point)> = resources
+        .iter()
+        .map(|cell| (blackboard::chebyshev(unit.grid, *cell), *cell))
+        .collect();
+
+    best.sort_by_key(|(distance, cell)| (*distance, cell.x, cell.y));
+
+    let Some(first) = best.first().copied() else {
+        return BtStatus::Failure;
+    };
+
     let ring: Vec<Point> = best
         .iter()
         .filter(|(distance, _)| *distance == first.0)

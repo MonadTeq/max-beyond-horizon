@@ -19,3 +19,8 @@ crossbeam-channel = { workspace = true }
 [dev-dependencies]
 # `PlayerView` round-trip in the host tests (the observation is a serde projection).
 serde_json.workspace = true
+# Training harness of the scripted AI (`scripted-ai-training.md` §4.1): the integration
+# test feeds the baseline tree the dev "sees everything" projection. Dev-only: the
+# feature does not exist in a release build (gate G5), and the lockstep digests
+# (`phase5_ai_determinism`, the CRC pins) do not depend on it.
+max_core = { path = "../max_core", features = ["dev-unfair-observer"] }

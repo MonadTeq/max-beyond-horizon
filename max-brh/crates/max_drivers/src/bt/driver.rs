@@ -31,7 +31,7 @@
 //! oracle and are not invented here — the demo is a contract reference, not a claim of
 //! playing strength.
 
-use max_core::enums::UnitOrder;
+use max_core::enums::{UnitOrder, UnitType};
 use max_core::observer::{AiVisibleEventKind, ViewPhaseKind};
 use max_core::team::TeamId;
 
@@ -89,6 +89,131 @@ pub const DEFAULT_RETREAT_STEPS: i16 = 3;
 /// Chebyshev range of the engagement branch.
 pub const DEFAULT_ENGAGEMENT_RANGE: i16 = 8;
 
+/// The **training baseline** tree (cycle 1 of `scripted-ai-training.md`): the basic
+/// practices of the game as subtrees ordered by priority.
+///
+/// ```text
+/// Selector
+/// ├─ combat     Sequence[ ThreatenedOwnUnit, RetreatByRings(4, 3) ]
+/// ├─ combat     Sequence[ CanEngage(8),      EngagePriorityTarget(8) ]
+/// ├─ build_order Sequence[ FinishedWorkReady, ReleaseFinishedWork ]
+/// ├─ eco        Sequence[ MineNeedsAllocation, AllocateMining ]
+/// ├─ expand     Sequence[ MineNeeded, BuildBuilding(MiningStation) ]
+/// ├─ build_order Sequence[ FactoryNeedsUnit, ArmedUnitsBelow(3), ProduceUnit(Combat) ]
+/// ├─ build_order Sequence[ FactoryNeedsUnit, ProduceUnit(Economy) ]
+/// ├─ eco        Sequence[ FactoryMissing, BuildBuilding(LightVehiclePlant) ]
+/// ├─ eco        Sequence[ PowerShortage, BuildBuilding(PowerGenerator) ]
+/// ├─ eco        Sequence[ PowerShortage, BuildBuilding(PowerStation) ]
+/// ├─ scout      Sequence[ SurveyorIdle, SurveyResource ]
+/// └─ Action(EndTurn)
+/// ```
+///
+/// The priority is the analyst's §1.1–§1.5 cut: survival first (a unit on a lethal cell
+/// withdraws, a group engages only when the oracle's `hits × 5/4` demand is met),
+/// then the construction that blocks the base (a finished site/factory is released),
+/// then the income (mining allocation before new mines), then expansion, production,
+/// the first factory, power, and finally reconnaissance. Every branch is a pure function
+/// of the blackboard plus the driver's own seeded die.
+pub fn training_tree() -> Node {
+    Node::Selector(vec![
+        // 1. Combat, safety: a unit standing on a lethal cell withdraws to the best
+        //    Chebyshev ring cell (analyst §3.3).
+        Node::Sequence(vec![
+            Node::Condition(Condition::ThreatenedOwnUnit),
+            Node::Action(Action::RetreatByRings {
+                radius: crate::bt::tree::TRAINING_THREAT_RADIUS,
+                steps: crate::bt::tree::TRAINING_RETREAT_STEPS,
+            }),
+        ]),
+        // 2. Combat, offence: the group engages only a target its projected damage can
+        //    kill within the oracle's 5/4 margin (§3.5).
+        Node::Sequence(vec![
+            Node::Condition(Condition::CanEngage {
+                max_range: crate::bt::tree::TRAINING_ENGAGEMENT_RANGE,
+            }),
+            Node::Action(Action::EngagePriorityTarget {
+                max_range: crate::bt::tree::TRAINING_ENGAGEMENT_RANGE,
+            }),
+        ]),
+        // 3. Build order: free what the base is waiting on (a factory holding a unit, a
+        //    constructor standing on a completed site).
+        Node::Sequence(vec![
+            Node::Condition(Condition::FinishedWorkReady),
+            Node::Action(Action::ReleaseFinishedWork),
+        ]),
+        // 4. Eco: keep the extraction split right on the mines that already stand.
+        Node::Sequence(vec![
+            Node::Condition(Condition::MineNeedsAllocation),
+            Node::Action(Action::AllocateMining),
+        ]),
+        // 5. Expand: a new mine next to an unmined resource (the primary practice).
+        Node::Sequence(vec![
+            Node::Condition(Condition::MineNeeded),
+            Node::Action(Action::BuildBuilding {
+                unit_type: UnitType::MiningStation,
+            }),
+        ]),
+        // 6. Build order: the factory fills the army, then the economy.
+        Node::Sequence(vec![
+            Node::Condition(Condition::FactoryNeedsUnit),
+            Node::Condition(Condition::ArmedUnitsBelow {
+                count: crate::bt::tree::ARMY_TARGET,
+            }),
+            Node::Action(Action::ProduceUnit {
+                role: crate::bt::tree::UnitRole::Combat,
+            }),
+        ]),
+        Node::Sequence(vec![
+            Node::Condition(Condition::FactoryNeedsUnit),
+            Node::Action(Action::ProduceUnit {
+                role: crate::bt::tree::UnitRole::Economy,
+            }),
+        ]),
+        // 7. Eco, the first factory of every base (the oracle's `LIGHTPLT` is always the
+        //    first building, `build.rs:365-382`).
+        Node::Sequence(vec![
+            Node::Condition(Condition::FactoryMissing),
+            Node::Action(Action::BuildBuilding {
+                unit_type: UnitType::LightVehiclePlant,
+            }),
+        ]),
+        // 8. Eco, power: the generators first (2 fuel → 1 power), a station when the
+        //    builder cannot raise generators.
+        Node::Sequence(vec![
+            Node::Condition(Condition::PowerShortage),
+            Node::Action(Action::BuildBuilding {
+                unit_type: UnitType::PowerGenerator,
+            }),
+        ]),
+        Node::Sequence(vec![
+            Node::Condition(Condition::PowerShortage),
+            Node::Action(Action::BuildBuilding {
+                unit_type: UnitType::PowerStation,
+            }),
+        ]),
+        // 9. Reconnaissance: the surveyor marks the resources no mine covers yet.
+        Node::Sequence(vec![
+            Node::Condition(Condition::SurveyorIdle),
+            Node::Action(Action::SurveyResource),
+        ]),
+        // 10. Nothing left this turn.
+        Node::Action(Action::EndTurn),
+    ])
+}
+
+/// The manifest of the training baseline: the same `plugin.bt-tree` script, configured
+/// for the **dev** full-observation training run (`scripted-ai-training.md` §4.1).
+///
+/// The baseline itself reads only the `PlayerView`; the unfair manifest is the honest
+/// declaration of the *training* harness that hands it `Visibility::Full`. A release
+/// build refuses to install it (gate G5).
+pub fn training_manifest() -> DriverManifest {
+    let mut manifest = bt_manifest();
+    manifest.name = "Behavior tree (training baseline)".to_string();
+    manifest.fairness = Fairness::Unfair;
+    manifest
+}
+
 /// The manifest of the reference driver.
 pub fn bt_manifest() -> DriverManifest {
     DriverManifest {
@@ -133,6 +258,15 @@ impl BtDriver {
     /// The reference driver with the demo strategy and the default budget.
     pub fn new() -> Self {
         Self::with_tree(reference_tree(), BT_MAX_OPERATIONS)
+    }
+
+    /// The **training baseline** strategy (cycle 1 of `scripted-ai-training.md`): the
+    /// basic practices cut as subtrees in [`training_tree`].
+    ///
+    /// The same engine, the same manifest id, the same determinism contract as
+    /// [`Self::new`] — only the tree value differs ("strategies as data", §4.6.8).
+    pub fn training() -> Self {
+        Self::with_tree(training_tree(), BT_MAX_OPERATIONS)
     }
 
     /// A driver with an explicit tree and operation budget (strategies as data).

@@ -33,16 +33,38 @@ pub const JOURNAL_CAPACITY: usize = 256;
 /// Cells around an enemy that the driver considers threatened.
 pub const DEFAULT_THREAT_RADIUS: i16 = 3;
 
+/// One weighted enemy of the driver's threat map (analyst's §3.3).
+///
+/// `weight` is the ring weight `w(e) = base_weight · attack(e) · shots(e)`, `reach`
+/// is `R(e) = range(e) + attack_radius(e)` — the radius the built-in AI paints its
+/// threat rings with (`strategy.rs:2278-2279`). Both come from the static type table
+/// (`SC_ATTRI`) and the visible enemy's type, never from the simulation's `AiState`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ThreatEntry {
+    /// The enemy cell.
+    pub cell: Point,
+    /// `w(e)` — the ring weight of the enemy.
+    pub weight: u32,
+    /// `R(e)` — the Chebyshev radius of its threat.
+    pub reach: i16,
+}
+
 /// The driver's own threat map — a projection of the blackboard, not of the simulation.
 ///
 /// One entry per visible enemy with the weight the driver assigns to it: close enemies
 /// weigh more, a spotted enemy weighs more than a merely visible one. The weights are
 /// the driver's **data**, not canon (§4.6.8): they tune the demo strategy and do not
 /// pretend to be the oracle's `ThreatMap`.
+///
+/// The **ring evaluation** `T(c) = Σ w(e)·(R(e) − d∞(e, c))/R(e)` of the analyst's
+/// §3.3 is [`Self::damage_at`]: the same sum the built-in AI paints into its
+/// `damage_potential_map`, computed from the observation only.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ThreatMap {
     /// `(cell, weight)` of the visible enemies, ascending by cell then weight.
     enemies: Vec<(Point, u16)>,
+    /// The ring entries the Chebyshev threat sum is built from.
+    entries: Vec<ThreatEntry>,
 }
 
 /// Weight of an enemy that is visible but not spotted.
@@ -53,29 +75,49 @@ pub const THREAT_WEIGHT_SPOTTED: u16 = 2;
 impl ThreatMap {
     /// Rebuilds the map from a view (pure, deterministic).
     pub fn from_view(view: &PlayerView) -> Self {
-        let mut enemies: Vec<(Point, u16)> = view
+        let mut enemies: Vec<(Point, u16)> = Vec::new();
+        let mut entries: Vec<ThreatEntry> = Vec::new();
+
+        for unit in view
             .visible_units
             .iter()
             .filter(|unit| !max_core::observer::events::is_mine(unit.unit_type))
-            .map(|unit| {
-                let weight = if unit.spotted {
-                    THREAT_WEIGHT_SPOTTED
-                } else {
-                    THREAT_WEIGHT_VISIBLE
-                };
+        {
+            let base = if unit.spotted {
+                THREAT_WEIGHT_SPOTTED
+            } else {
+                THREAT_WEIGHT_VISIBLE
+            };
 
-                (unit.grid, weight)
-            })
-            .collect();
+            enemies.push((unit.grid, base));
+
+            // §3.3: the ring weight is the oracle's `attack × shots`, scaled by the
+            // visible/spotted distinction of the reference driver. An unarmed type
+            // carries the floor weight of 1: it is still an object worth noting.
+            let damage =
+                u32::try_from(super::heuristics::damage(unit.unit_type).max(1)).unwrap_or(1);
+
+            entries.push(ThreatEntry {
+                cell: unit.grid,
+                weight: u32::from(base).saturating_mul(damage),
+                reach: super::heuristics::reach(unit.unit_type),
+            });
+        }
 
         enemies.sort_by_key(|(grid, weight)| (grid.x, grid.y, *weight));
+        entries.sort_by_key(|entry| (entry.cell.x, entry.cell.y, entry.reach, entry.weight));
 
-        Self { enemies }
+        Self { enemies, entries }
     }
 
     /// The enemy cells.
     pub fn enemies(&self) -> &[(Point, u16)] {
         &self.enemies
+    }
+
+    /// The weighted ring entries (`w(e)` and `R(e)` per visible enemy).
+    pub fn entries(&self) -> &[ThreatEntry] {
+        &self.entries
     }
 
     /// Whether any enemy stands within `radius` (Chebyshev) of `cell`.
@@ -93,6 +135,48 @@ impl ThreatMap {
             .iter()
             .filter(|(grid, _)| chebyshev(*grid, cell) <= radius)
             .count() as u32
+    }
+
+    /// `T(c)` of §3.3 — the ring sum of the threat at `cell`.
+    ///
+    /// `Σ w(e)·(R(e) − k)/R(e)` for `k = d∞(e, c) ≤ R(e)`, `0` outside the ring.
+    /// All arithmetic is integral: the division truncates, exactly like the
+    /// `i16` maps of the built-in AI.
+    pub fn damage_at(&self, cell: Point) -> i32 {
+        let mut total = 0i32;
+
+        for entry in &self.entries {
+            let reach = i32::from(entry.reach);
+
+            if reach <= 0 {
+                continue;
+            }
+
+            let distance = i32::from(chebyshev(entry.cell, cell));
+
+            if distance > reach {
+                continue;
+            }
+
+            total += i32::try_from(entry.weight).unwrap_or(i32::MAX) * (reach - distance) / reach;
+        }
+
+        total
+    }
+
+    /// Whether the cell is lethal for `unit` — `T(c) ≥ hits(u)`, the oracle's
+    /// `Ai_IsDangerousLocation` (`ai/mod.rs:672-691`).
+    pub fn is_lethal_for(&self, unit: &ViewUnit) -> bool {
+        self.damage_at(unit.grid) >= i32::from(unit.hits)
+    }
+
+    /// The nearest enemy cell to `cell` (ties: the lower cell, stable order).
+    pub fn nearest_enemy(&self, cell: Point) -> Option<Point> {
+        self.enemies
+            .iter()
+            .map(|(grid, _)| (chebyshev(*grid, cell), grid.x, grid.y, *grid))
+            .min_by_key(|(distance, x, y, _)| (*distance, *x, *y))
+            .map(|(_, _, _, grid)| grid)
     }
 }
 
@@ -122,6 +206,13 @@ pub struct AiBlackboard {
     seq: u64,
     /// The phase the host last announced.
     phase: ViewPhaseKind,
+    /// The game turn of the last snapshot (`ViewPhase::turn_counter`).
+    ///
+    /// A new turn is a new set of intents: the `issued` memory below lives exactly one
+    /// turn. The phase alone is not enough — a turn-based host polls a driver only
+    /// while its own slot is active, so the driver always sees `TurnStart` and would
+    /// otherwise never forget the previous turn's orders.
+    turn_counter: i32,
     /// What the tree last ordered per own unit this turn (`order`, destination).
     ///
     /// The blackboard is the driver's memory (`W`), so idempotence lives here: a tick
@@ -147,6 +238,7 @@ impl AiBlackboard {
             budget_exhausted: false,
             seq: 0,
             phase: ViewPhaseKind::MatchStart,
+            turn_counter: 0,
             issued: BTreeMap::new(),
             rng,
         }
@@ -221,14 +313,19 @@ impl AiBlackboard {
     /// aggregated history.
     pub fn observe(&mut self, view: PlayerView, resync: bool, lost_events: u64, seq: u64) {
         let phase = ViewPhaseKind::of_view(&view);
+        let turn = view.phase.turn_counter;
 
         // A new turn is a new set of intents: the tree may order the same units again.
-        if phase != self.phase {
+        // Both signals count — the phase for a host that also announces the turn end,
+        // the turn counter for a turn-based host that polls a driver only on its own
+        // turn (where the phase is `TurnStart` every time).
+        if phase != self.phase || turn != self.turn_counter {
             self.issued.clear();
         }
 
         self.seq = seq;
         self.phase = phase;
+        self.turn_counter = turn;
         self.history = view.history.clone();
         self.resynced = resync;
         self.lost_events = lost_events;
@@ -340,4 +437,68 @@ impl AiBlackboard {
     pub fn own_unit(&self, id: UnitId) -> Option<&ViewUnit> {
         self.view.as_ref()?.own_unit(id)
     }
+
+    /// Every own unit of the snapshot, stationary ones included (ascending id).
+    pub fn own_units(&self) -> &[ViewUnit] {
+        self.view
+            .as_ref()
+            .map(|view| view.own_units.as_slice())
+            .unwrap_or(&[])
+    }
+
+    /// Own mobile construction units (constructors/engineers/bulldozers).
+    pub fn own_builders(&self) -> Vec<&ViewUnit> {
+        self.own_units()
+            .iter()
+            .filter(|unit| super::heuristics::is_builder(unit))
+            .collect()
+    }
+
+    /// Own factories (unit producers).
+    pub fn own_producers(&self) -> Vec<&ViewUnit> {
+        self.own_units()
+            .iter()
+            .filter(|unit| super::heuristics::is_producer(unit))
+            .collect()
+    }
+
+    /// Own mining stations.
+    pub fn own_mines(&self) -> Vec<&ViewUnit> {
+        self.own_units()
+            .iter()
+            .filter(|unit| unit.unit_type == max_core::UnitType::MiningStation)
+            .collect()
+    }
+
+    /// Own surveyors (`SURVEYOR` — the only unit that marks resource cells,
+    /// `threat.rs:747-784`).
+    pub fn own_surveyors(&self) -> Vec<&ViewUnit> {
+        self.own_units()
+            .iter()
+            .filter(|unit| unit.unit_type == max_core::UnitType::Surveyor)
+            .collect()
+    }
+
+    /// The team's centre of mass (§3.4 `hub`).
+    pub fn hub(&self) -> Point {
+        self.view
+            .as_ref()
+            .map(super::heuristics::hub)
+            .unwrap_or(Point::new(0, 0))
+    }
+
+    /// The complex an own unit belongs to, from the observed economy.
+    pub fn complex_of(&self, unit: &ViewUnit) -> Option<&max_core::team::Complex> {
+        let complex = unit.complex?;
+        let view = self.view.as_ref()?;
+
+        view.economy
+            .complexes
+            .iter()
+            .find(|entry| entry.id == complex)
+    }
 }
+
+#[cfg(test)]
+#[path = "blackboard_tests.rs"]
+mod tests;
