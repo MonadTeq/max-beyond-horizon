@@ -119,6 +119,10 @@
         // запрос несёт thinking + reasoning_effort вместо temperature. Значение
         // остаётся здесь для обычного режима.
         "temperature": 0.0,
+        // Лимит выходных токенов. В режиме размышлений reasoning-токены входят в
+        // этот лимит, поэтому для tool_calls нужен запас: 4096 (решение владельца
+        // после первого смоука: 512 хватало только на рассуждения, commands=0).
+        "max_output_tokens": 4096,
         // Режим размышлений DeepSeek (решение владельца 2026-12-02).
         //   true  — в тело запроса добавляется "thinking": {"type": "enabled"}
         //           и "reasoning_effort"; ответ reasoning_content разбирается как
@@ -135,9 +139,8 @@
         // Глубина размышлений: "low" (дешевле, короче) или "high" (глубже; у
         // DeepSeek это собственный дефолт, когда думает). Отправляется только при
         // show_reasoning: true.
-        "reasoning_effort": "high",
-        "max_output_tokens": 512,
-        "request_timeout_ms": 8000,
+        "reasoning_effort": "low",
+        "request_timeout_ms": 60000,
         "max_attempts": 3
       },
       // Режим хода: "turn_based" (один батч на ход), "real_time", "hybrid".
