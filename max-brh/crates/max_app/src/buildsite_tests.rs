@@ -20,10 +20,7 @@ fn land_state() -> (
         }
     }
 
-    state
-        .team_mut(TeamId::RED)
-        .expect("RED slot")
-        .team_type = max_core::team::TeamKind::Player;
+    state.team_mut(TeamId::RED).expect("RED slot").team_type = max_core::team::TeamKind::Player;
     let id = state
         .spawn_unit(
             UnitType::Constructor,
@@ -44,7 +41,7 @@ fn anchor_is_pinned_to_the_builder_and_covers_the_cursor() {
     assert_eq!(
         production::site_anchor_for_cursor(builder, builder, Point::new(29, 19)),
         Point::new(29, 19),
-            "равенство по обеим осям сохраняет прежний якорь (как C++)"
+        "равенство по обеим осям сохраняет прежний якорь (как C++)"
     );
 
     // Cursor to the right/below — the anchor = the builder's cell.
@@ -73,11 +70,11 @@ fn anchor_is_pinned_to_the_builder_and_covers_the_cursor() {
                 anchor,
                 Point::new(cursor.0, cursor.1)
             ),
-                "курсор {cursor:?} должен попадать в 2×2 с якорем {anchor:?}"
+            "курсор {cursor:?} должен попадать в 2×2 с якорем {anchor:?}"
         );
         assert!(
             production::site_covers(UnitType::TrainingHall, anchor, builder),
-                "клетка строителя всегда внутри площадки"
+            "клетка строителя всегда внутри площадки"
         );
     }
 }
@@ -87,13 +84,9 @@ fn initial_site_uses_issue_build_order_candidates() {
     let (state, builder) = land_state();
     let grid = state.snapshot().unit(builder).unwrap().grid;
 
-    let site = StateRef::from(&state).initial_build_site(
-        TeamId::RED,
-        UnitType::TrainingHall,
-        grid,
-        &[builder],
-    )
-    .expect("площадка рядом со строителем");
+    let site = StateRef::from(&state)
+        .initial_build_site(TeamId::RED, UnitType::TrainingHall, grid, &[builder])
+        .expect("площадка рядом со строителем");
 
     assert_eq!(site, grid, "первый кандидат C++ — клетка строителя");
     assert!(production::site_covers(UnitType::TrainingHall, site, grid));
@@ -103,13 +96,9 @@ fn initial_site_uses_issue_build_order_candidates() {
 fn cursor_selects_the_cell_the_player_points_at() {
     let (mut state, builder) = land_state();
     let grid = state.snapshot().unit(builder).unwrap().grid;
-    let anchor = StateRef::from(&state).initial_build_site(
-        TeamId::RED,
-        UnitType::TrainingHall,
-        grid,
-        &[builder],
-    )
-    .expect("площадка");
+    let anchor = StateRef::from(&state)
+        .initial_build_site(TeamId::RED, UnitType::TrainingHall, grid, &[builder])
+        .expect("площадка");
 
     let mut select = BuildSiteSelect::new(
         builder,
@@ -150,11 +139,52 @@ fn cursor_selects_the_cell_the_player_points_at() {
 }
 
 #[test]
-fn anchor_far_from_the_builder_is_never_valid() {
+fn a_walking_builder_keeps_the_ghost_on_its_cell() {
+    let (mut state, builder) = land_state();
+    let grid = state.snapshot().unit(builder).unwrap().grid;
+
+    // The site selection is opened while the constructor stands at `grid`; the anchor
+    // starts on its cell.
+    let mut select = BuildSiteSelect::new(
+        builder,
+        TeamId::RED,
+        UnitType::Constructor,
+        UnitType::TrainingHall,
+        1,
+        grid,
+        grid,
+    );
+
+    // The constructor keeps walking (the port leaves the match state untouched while the
+    // site is chosen) and no mouse-move re-anchors the ghost: the builder is now two
+    // cells left of the cell the player opened the site on.
+    let walked = Point::new(grid.x - 2, grid.y);
+    state.unit_mut(builder).unwrap().grid = walked;
+
+    let anchor = select.anchor_at(StateRef::from(&state), select.cursor);
+
+    assert!(
+        production::site_covers(UnitType::TrainingHall, anchor, walked),
+        "the ghost must stay on the walking constructor: anchor {anchor:?}, builder {walked:?}"
+    );
+    // The cursor is still at the old cell, so the site is not confirmable yet — but the
+    // ghost itself is drawn on the constructor, not left behind.
+    assert!(
+        select
+            .status_line(StateRef::from(&state))
+            .contains(&format!("{},{}", anchor.x, anchor.y)),
+        "got {}",
+        select.status_line(StateRef::from(&state))
+    );
+}
+
+#[test]
+fn a_damaged_anchor_is_replaced_on_the_builder() {
     let (state, builder) = land_state();
     let builder_grid = state.snapshot().unit(builder).unwrap().grid;
     // An anchor three cells away from the builder — that never happens with
-    // `GetBuilderUnitCursor`; confirmation must be invalid.
+    // `GetBuilderUnitCursor`. It is never accepted, and the selection re-derives a
+    // covering anchor on the builder instead of building remotely.
     let far = Point::new(builder_grid.x + 3, builder_grid.y);
     let select = BuildSiteSelect::new(
         builder,
@@ -167,8 +197,13 @@ fn anchor_far_from_the_builder_is_never_valid() {
     );
 
     assert!(!select.is_valid_at(StateRef::from(&state), far, far));
-    assert!(!select.valid(StateRef::from(&state)));
-    assert_eq!(select.cursor_id(StateRef::from(&state)), CursorId::UnitNoGo);
+    assert_eq!(
+        select.anchor_at(StateRef::from(&state), select.cursor),
+        builder_grid,
+        "the stale anchor is re-derived on the constructor"
+    );
+    assert!(select.valid(StateRef::from(&state)));
+    assert_eq!(select.cursor_id(StateRef::from(&state)), CursorId::Map2);
 }
 
 #[test]
@@ -180,16 +215,13 @@ fn builder_does_not_center_on_a_tape_that_does_not_cover_him() {
     unit.orders = UnitOrder::Build;
     unit.state = UnitOrderState::BuildInProgress;
 
-    let _ = state.deploy_construction_site(builder,
-        UnitType::TrainingHall,
-        far,
-    );
+    let _ = state.deploy_construction_site(builder, UnitType::TrainingHall, far);
 
     let unit = state.snapshot().unit(builder).unwrap();
     assert_eq!(
         tape_center_offset(StateRef::from(&state), unit),
         (0, 0),
-            "сдвиг к центру только для ленты, накрывающей строителя"
+        "сдвиг к центру только для ленты, накрывающей строителя"
     );
 }
 
@@ -206,12 +238,13 @@ fn tape_center_offset_moves_the_builder_to_the_tape_center() {
     // C++ on finishing the positioning turns NW(7) by a step → N(0).
     state.unit_mut(builder).unwrap().angle = 0;
 
-    let tape = state.deploy_construction_site(builder,
-        UnitType::TrainingHall,
-        anchor,
-    )
-    .expect("площадка поставлена");
-    assert_eq!(state.snapshot().unit(tape.tape).unwrap().parent_unit, Some(builder));
+    let tape = state
+        .deploy_construction_site(builder, UnitType::TrainingHall, anchor)
+        .expect("площадка поставлена");
+    assert_eq!(
+        state.snapshot().unit(tape.tape).unwrap().parent_unit,
+        Some(builder)
+    );
 
     let unit = state.snapshot().unit(builder).unwrap();
     assert_eq!(tape_center_offset(StateRef::from(&state), unit), (-32, -32));
@@ -224,7 +257,7 @@ fn tape_center_offset_moves_the_builder_to_the_tape_center() {
     assert_eq!(
         (unit_center_x, unit_center_y),
         (center_x, center_y),
-            "спрайт строителя встаёт ровно в центр ленты 2×2"
+        "спрайт строителя встаёт ровно в центр ленты 2×2"
     );
 
     // While positioning is in progress the shift grows by 8 px per tick along the
@@ -249,11 +282,9 @@ fn tape_center_offset_follows_the_unit_angle_not_a_fixed_diagonal() {
     state.unit_mut(builder).unwrap().state = UnitOrderState::TapePositioningEnter;
     state.unit_mut(builder).unwrap().moved = 1;
 
-    state.deploy_construction_site(builder,
-        UnitType::TrainingHall,
-        anchor,
-    )
-    .expect("площадка поставлена");
+    state
+        .deploy_construction_site(builder, UnitType::TrainingHall, anchor)
+        .expect("площадка поставлена");
 
     // The builder is west of the center, facing east — the shift is exactly (1,0)*8.
     state.unit_mut(builder).unwrap().angle = 2;
@@ -275,7 +306,7 @@ fn tape_center_offset_follows_the_unit_angle_not_a_fixed_diagonal() {
         assert_eq!(
             offset,
             (i32::from(step.x) * 8, i32::from(step.y) * 8),
-                "угол {angle}: сдвиг по DIRECTION_OFFSETS"
+            "угол {angle}: сдвиг по DIRECTION_OFFSETS"
         );
     }
 }
@@ -285,11 +316,9 @@ fn target_unit_angle_points_from_each_corner_to_the_tape_center() {
     let (mut state, builder) = land_state();
     let anchor = Point::new(29, 19);
     state.unit_mut(builder).unwrap().grid = Point::new(30, 20);
-    state.deploy_construction_site(builder,
-        UnitType::TrainingHall,
-        anchor,
-    )
-    .expect("площадка поставлена");
+    state
+        .deploy_construction_site(builder, UnitType::TrainingHall, anchor)
+        .expect("площадка поставлена");
 
     // `GetTargetUnitAngle`/`TAPE_POSITIONING_ENTER`: the four corners of the 2×2 give
     // four diagonals (SE/NE/SW/NW); the builder's grid does not change.
@@ -306,9 +335,9 @@ fn target_unit_angle_points_from_each_corner_to_the_tape_center() {
         unit.state = UnitOrderState::TapePositioningEnter;
 
         assert_eq!(
-            StateRef::from(&state).target_unit_angle( &unit, unit.target_grid),
+            StateRef::from(&state).target_unit_angle(&unit, unit.target_grid),
             angle,
-                "клетка {grid:?}: C++ GetTargetUnitAngle"
+            "клетка {grid:?}: C++ GetTargetUnitAngle"
         );
 
         // `DIRECTION_OFFSETS[angle] * 32` from the cell center — the tape center.
@@ -321,7 +350,7 @@ fn target_unit_angle_points_from_each_corner_to_the_tape_center() {
                 i32::from(grid.y) * 64 + 32 + offset.1
             ),
             (center_x, center_y),
-                "клетка {grid:?}: диагональ ведёт ровно в центр ленты"
+            "клетка {grid:?}: диагональ ведёт ровно в центр ленты"
         );
     }
 }
@@ -331,11 +360,9 @@ fn tape_center_offset_keeps_the_builder_on_the_tape_while_waiting() {
     let (mut state, builder) = land_state();
     let anchor = Point::new(29, 19);
     state.unit_mut(builder).unwrap().grid = Point::new(30, 20);
-    state.deploy_construction_site(builder,
-        UnitType::TrainingHall,
-        anchor,
-    )
-    .expect("площадка поставлена");
+    state
+        .deploy_construction_site(builder, UnitType::TrainingHall, anchor)
+        .expect("площадка поставлена");
 
     // `ORDER_AWAIT_TAPE_POSITIONING`/`DEINIT` (`PositionInTape`): the builder
     // is still in the tape center — the entry shift (the builder is in the SE corner of the 2×2,
@@ -344,12 +371,18 @@ fn tape_center_offset_keeps_the_builder_on_the_tape_while_waiting() {
     unit.orders = UnitOrder::AwaitTapePositioning;
     unit.state = UnitOrderState::TapePositioningDeinit;
     unit.moved = 0;
-    assert_eq!(tape_center_offset(StateRef::from(&state), &unit), (-32, -32));
+    assert_eq!(
+        tape_center_offset(StateRef::from(&state), &unit),
+        (-32, -32)
+    );
 
     // `ORDER_BUILD`/`BUILD_IN_PROGRESS`: the working pose in the tape center.
     unit.orders = UnitOrder::Build;
     unit.state = UnitOrderState::BuildInProgress;
-    assert_eq!(tape_center_offset(StateRef::from(&state), &unit), (-32, -32));
+    assert_eq!(
+        tape_center_offset(StateRef::from(&state), &unit),
+        (-32, -32)
+    );
 
     // `ORDER_BUILD`/`UNIT_READY`: the building is finished, the builder waits for a player
     // order — C++ does not move its `x`/`y`, so the sprite stays in the center.
@@ -357,7 +390,7 @@ fn tape_center_offset_keeps_the_builder_on_the_tape_while_waiting() {
     assert_eq!(
         tape_center_offset(StateRef::from(&state), &unit),
         (-32, -32),
-            "после достройки строитель остаётся в центре ленты"
+        "после достройки строитель остаётся в центре ленты"
     );
 
     // `ORDER_ACTIVATE`/`IN_TRANSITION` — the player's order to start leaving: C++ has not
@@ -368,7 +401,7 @@ fn tape_center_offset_keeps_the_builder_on_the_tape_while_waiting() {
     assert_eq!(
         tape_center_offset(StateRef::from(&state), &unit),
         (-32, -32),
-            "кадр после клика игрока не «прыгает» в угол площадки"
+        "кадр после клика игрока не «прыгает» в угол площадки"
     );
 
     // `ORDER_ACTIVATE`/`BUILD_IN_PROGRESS` — the state **after** leaving:
@@ -393,7 +426,7 @@ fn tape_center_offset_keeps_the_builder_on_the_tape_while_waiting() {
         assert_eq!(
             tape_center_offset(StateRef::from(&state), &unit),
             (-32 - 8 * step, -32 - 8 * step),
-                "шаг {moved}: съезд с ленты к выбранной клетке"
+            "шаг {moved}: съезд с ленты к выбранной клетке"
         );
     }
 
@@ -407,7 +440,7 @@ fn tape_center_offset_keeps_the_builder_on_the_tape_while_waiting() {
             i32::from(unit.grid.y) * 64 + 32 + tape_center_offset(StateRef::from(&state), &unit).1,
         ),
         (center_x - 32, center_y - 32),
-            "съезд NW на 64 px уводит спрайт на клетку северо-западнее центра ленты"
+        "съезд NW на 64 px уводит спрайт на клетку северо-западнее центра ленты"
     );
 }
 
@@ -416,11 +449,9 @@ fn position_in_tape_turns_to_the_tape_before_the_four_slide_ticks() {
     let (mut state, builder) = land_state();
     let anchor = Point::new(29, 19);
     state.unit_mut(builder).unwrap().grid = Point::new(30, 20);
-    state.deploy_construction_site(builder,
-        UnitType::TrainingHall,
-        anchor,
-    )
-    .expect("площадка поставлена");
+    state
+        .deploy_construction_site(builder, UnitType::TrainingHall, anchor)
+        .expect("площадка поставлена");
 
     let mut unit = state.snapshot().unit(builder).unwrap().clone();
     unit.orders = UnitOrder::AwaitTapePositioning;
@@ -455,7 +486,7 @@ fn position_in_tape_turns_to_the_tape_before_the_four_slide_ticks() {
         assert_eq!(
             tape_center_offset(StateRef::from(&state), &unit),
             (-8 * i32::from(step), -8 * i32::from(step)),
-                "шаг {step}: скольжение по диагонали NW"
+            "шаг {step}: скольжение по диагонали NW"
         );
     }
 
@@ -467,7 +498,7 @@ fn position_in_tape_turns_to_the_tape_before_the_four_slide_ticks() {
             i32::from(unit.grid.y) * 64 + 32 + offset.1
         ),
         (center_x, center_y),
-            "четыре шага по 8 px ставят спрайт в центр ленты"
+        "четыре шага по 8 px ставят спрайт в центр ленты"
     );
 
     // Tick 6: `moved >= 4` — `RestoreOrders` into ORDER_BUILD and a turn by a step
@@ -481,6 +512,6 @@ fn position_in_tape_turns_to_the_tape_before_the_four_slide_ticks() {
     assert_eq!(
         tape_center_offset(StateRef::from(&state), &unit),
         (-32, -32),
-            "рабочая поза остаётся в центре ленты"
+        "рабочая поза остаётся в центре ленты"
     );
 }

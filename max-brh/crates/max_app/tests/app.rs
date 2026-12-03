@@ -239,10 +239,23 @@ fn new_game_with_p2_parameters_is_deterministic_and_renders() {
         "surface_crc должен совпадать с P2-вектором"
     );
     // M3.2: `GameManager_InitGame` lands the starting armies of both teams
-    // (mine, generator, two slabs and the SC_L0001 loadout), otherwise the victory/defeat
-    // conditions consider the team eliminated on the very first turn.
-    let per_team = 4 + max_core::DEFAULT_MISSION_LOADOUT.len();
-    assert_eq!(report.start_units, 2 * per_team);
+    // (mine, generator, two slabs and the loadout), otherwise the victory/defeat
+    // conditions consider the team eliminated on the very first turn. The human slot
+    // lands the free `SC_L0001` loadout, the computer slot the loadout of
+    // `AiPlayer::RollTeamMissionSupplies` (pre-deployment purchases from the deposit,
+    // `aiplayer.cpp:1305`), so the count is at least two bases plus two free loadouts.
+    let per_team_min = 4 + max_core::DEFAULT_MISSION_LOADOUT.len();
+    assert!(
+        report.start_units >= 2 * per_team_min,
+        "both bases plus at least the free loadouts: {} < {}",
+        report.start_units,
+        2 * per_team_min
+    );
+    assert!(
+        report.start_units > 2 * per_team_min,
+        "the computer slot buys its strategy's loadout from the deposit: {}",
+        report.start_units
+    );
     assert_eq!(
         report.units, report.start_units,
         "derelicts=0 не должен создавать alien-юнитов, только стартовые армии"
@@ -844,10 +857,15 @@ fn assets_integration_smoke() {
     assert_eq!(report.planet, Planet::NewLuzon);
     assert_eq!(report.seed, 7);
     assert_eq!(report.teams, 2);
-    assert_eq!(
+    // The computer slot lands its `RollTeamMissionSupplies` purchases on top of the
+    // base, the human slot the free loadout — so at least two bases and two free
+    // loadouts.
+    let per_team_min = 4 + max_core::DEFAULT_MISSION_LOADOUT.len();
+    assert!(
+        report.start_units >= 2 * per_team_min,
+        "на реальной карте стартовые армии тоже высаживаются: {} < {}",
         report.start_units,
-        2 * (4 + max_core::DEFAULT_MISSION_LOADOUT.len()),
-        "на реальной карте стартовые армии тоже высаживаются"
+        2 * per_team_min
     );
     assert_eq!(report.units, report.start_units);
     assert!(report.resources_crc != 0);

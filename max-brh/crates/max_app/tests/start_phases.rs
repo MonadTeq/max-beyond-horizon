@@ -73,7 +73,11 @@ fn landing_position_moves_the_base() {
 
     let config = setup.new_game_config();
 
-    assert_eq!(config.deployments.len(), 2, "одна запись на играющую команду");
+    assert_eq!(
+        config.deployments.len(),
+        2,
+        "одна запись на играющую команду"
+    );
     assert_eq!(config.deployments[0].position, chosen);
 
     let mut app = app();
@@ -200,8 +204,7 @@ fn purchase_list_matches_cargo_menu_and_costs_are_cpp_exact() {
     assert_eq!(PURCHASE_UNITS.len(), 15);
 
     for unit in PURCHASE_UNITS {
-        let expected = 3 * max_core::unit_values::team_base_values(TeamClan::Random)
-            [unit as usize]
+        let expected = 3 * max_core::unit_values::team_base_values(TeamClan::Random)[unit as usize]
             .get_attribute(max_core::unit_values::ATTRIB_TURNS)
             .max(0) as u32;
 
@@ -265,10 +268,10 @@ fn ai_teams_get_their_own_starting_positions() {
 
     assert!(ai_base.is_some(), "ИИ-команда высажена на своей точке");
     assert!(
-        app.state_ref()
-            .unit_ids_in_order()
-            .into_iter()
-            .any(|id| app.state_ref().unit(id).is_some_and(|unit| unit.team == TeamId::GREEN)),
+        app.state_ref().unit_ids_in_order().into_iter().any(|id| app
+            .state_ref()
+            .unit(id)
+            .is_some_and(|unit| unit.team == TeamId::GREEN)),
         "у ИИ есть юниты"
     );
 }
@@ -295,8 +298,8 @@ fn landing_surface_is_loaded_from_wrl_only_when_present() {
         "SNOW_1.WRL is required for the second half of this test"
     );
 
-    let surface = max_app::landing::LandingScreen::load_surface(0, &data)
-        .expect("SNOW_1.WRL читается");
+    let surface =
+        max_app::landing::LandingScreen::load_surface(0, &data).expect("SNOW_1.WRL читается");
     let landing = max_app::landing::LandingScreen::new(TeamId::RED, 0, surface);
 
     assert!(landing.cursor_valid(), "стартовый курсор — валидная точка");
@@ -327,9 +330,25 @@ fn default_config_keeps_the_old_behavior() {
     let mut app = app();
     let report = app.new_game_on_surface(&config, &land_surface());
 
-    assert_eq!(report.start_units, 14, "2 команды × (4 постройки + 3 юнита)");
+    // The old path (no start phases) still lands both bases: the human slot gets the
+    // free `SC_L0001` loadout, the computer slot the loadout of
+    // `AiPlayer::RollTeamMissionSupplies` — its strategy's units and upgrades bought
+    // from the same starting deposit (`aiplayer.cpp:1305`).
+    let per_team_min = 4 + max_core::DEFAULT_MISSION_LOADOUT.len();
+    assert!(
+        report.start_units >= 2 * per_team_min,
+        "2 команды × (4 постройки + хотя бы 3 юнита): {} < {}",
+        report.start_units,
+        2 * per_team_min
+    );
+    assert!(
+        report.start_units > 2 * per_team_min,
+        "the computer slot buys its strategy's loadout: {}",
+        report.start_units
+    );
     assert_eq!(
-        app.state_ref().team_units()[TeamId::RED.0 as usize].gold, 0,
+        app.state_ref().team_units()[TeamId::RED.0 as usize].gold,
+        0,
         "the start gold is a deposit, not starting match gold"
     );
 }
@@ -374,9 +393,9 @@ fn mobilization_upgrades_reach_the_deployed_units() {
         .unit_ids_in_order()
         .into_iter()
         .filter(|id| {
-            app.state_ref()
-                .unit(*id)
-                .is_some_and(|unit| unit.team == TeamId::RED && unit.unit_type == UnitType::Constructor)
+            app.state_ref().unit(*id).is_some_and(|unit| {
+                unit.team == TeamId::RED && unit.unit_type == UnitType::Constructor
+            })
         })
         .collect();
 

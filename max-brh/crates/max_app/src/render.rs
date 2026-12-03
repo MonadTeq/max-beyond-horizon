@@ -996,7 +996,10 @@ pub fn unit_anchor_world(unit: &max_core::unit::UnitInfo, visual: (f32, f32)) ->
         return (x, y);
     }
 
-    ((visual.0 * tile).round() as i32, (visual.1 * tile).round() as i32)
+    (
+        (visual.0 * tile).round() as i32,
+        (visual.1 * tile).round() as i32,
+    )
 }
 
 /// Diagnostics of one frame.
@@ -1903,11 +1906,9 @@ impl<D: Dispatcher> App<D> {
             }
         } else if let Some(assets) = self.assets().filter(|assets| !assets.terrain.is_empty()) {
             stats.map_tiles = match terrain_palette.as_ref() {
-                Some(palette) => {
-                    assets
-                        .terrain
-                        .render_into_with_palette(frame, viewport, palette)
-                }
+                Some(palette) => assets
+                    .terrain
+                    .render_into_with_palette(frame, viewport, palette),
                 None => assets.terrain.render_into(frame, viewport),
             };
         } else {
@@ -2105,11 +2106,11 @@ impl<D: Dispatcher> App<D> {
         match self.assets() {
             Some(assets) if !assets.terrain.is_empty() => {
                 stats.map_tiles = match self.terrain_palette() {
-                    Some(palette) => {
-                        assets
-                            .terrain
-                            .render_into_with_palette(&mut frame, self.viewport(), &palette)
-                    }
+                    Some(palette) => assets.terrain.render_into_with_palette(
+                        &mut frame,
+                        self.viewport(),
+                        &palette,
+                    ),
                     None => assets.terrain.render_into(&mut frame, self.viewport()),
                 };
             }
@@ -2221,11 +2222,9 @@ impl<D: Dispatcher> App<D> {
         match self.assets() {
             Some(assets) if !assets.terrain.is_empty() => {
                 stats.map_tiles = match self.terrain_palette() {
-                    Some(palette) => {
-                        assets
-                            .terrain
-                            .render_into_with_palette(&mut map, &viewport, &palette)
-                    }
+                    Some(palette) => assets
+                        .terrain
+                        .render_into_with_palette(&mut map, &viewport, &palette),
                     None => assets.terrain.render_into(&mut map, &viewport),
                 };
             }
@@ -3002,7 +3001,12 @@ impl<D: Dispatcher> App<D> {
             return;
         };
 
-        if site.draw_ghost(frame, assets, viewport).is_some() {
+        // Re-anchor from the builder's **current** cell every frame: the constructor may
+        // still be walking while the site is chosen, and a stale anchor would draw the
+        // tape away from it (`buildsite::BuildSiteSelect::anchor_at`).
+        let anchor = site.anchor_at(self.state_ref(), site.cursor);
+
+        if site.draw_ghost(frame, assets, viewport, anchor).is_some() {
             stats.units_drawn += 1;
         }
     }

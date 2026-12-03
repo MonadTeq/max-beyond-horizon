@@ -916,3 +916,147 @@ limitations»): депозит ИИ теперь тоже сгорает, а н�
 (`upgrade/upgrade-done` 4499 px / 1.465 %, `production/*` 4408–8494 px,
 `cargo/` 0.223–0.895 % — ниже порога); они записаны в
 `max-brh-qa/plans/golden-triage.md` и с правкой не связаны.
+
+## 2026-12-03 — стартовые закупки ИИ (RollTeamMissionSupplies) и конструктор у площадки
+
+Два пункта живой проверки владельца. Первый — реализация оракульного поведения,
+второй — исправление видимого дефекта.
+
+### 1. Предвысадочные закупки ИИ (`RollTeamMissionSupplies`)
+
+**Оракул.**
+
+* `aiplayer.cpp:1305-1645` (`AiPlayer::RollTeamMissionSupplies`): депозит
+  (`settings["start_gold"]` + `Clans::GetCredits(clan)`, `:1314-1318`), затем
+  свободный загруз `GetMissionLoadout` (`SC_L0001`) и покупки по стратегии
+  (`AddUnitToTeamMissionSupplies`, `:1257-1284`: `Ai_GetNormalRateBuildCost` +
+  `cargo / 5`, кламп груза, лимит 20 юнитов), в конце — `ChooseInitialUpgrades`
+  (`:2056-2073`): апгрейды по `ChooseStrategicBuildOrders(true)` и
+  `ChooseUpgrade`/`UpgradeUnitType` (те же, что в ходовом цикле `:2503-2522`).
+* Вызов — `AiPlayer::SelectStrategy` (`aiplayer.cpp:4075`), т.е. из
+  `Ai_SetupStrategy` (`game_manager.cpp:3098`) **до** `PopulateMapWithResources`
+  (`:3106`) и высадок (`game_manager.cpp:3110`). Депозит — кошелёк фазы
+  мобилизации (`cargomenu.cpp:546-566` `BuyUnit`, `upgradecontrol.cpp:134-140`,
+  `cargomenu.cpp:430-459` `CommitUpgradeChanges`); остаток сгорает (решение
+  владельца 2026-12-02).
+
+**Реализация.**
+
+* Новый модуль `max_core/src/ai/supplies.rs`: `AiMissionSupplies`
+  (`units` + `team_gold`), `add_unit_to_team_mission_supplies`,
+  `victory_conditions_factor` (`:1286-1303`), `roll_team_mission_supplies` — все
+  девять стратегий по строкам оракула, включая ветки `factor`/`not_axis` и
+  клампы. `choose_initial_upgrades` (в `ai/research.rs`) больше не `#[cfg(test)]`
+  и принимает **кошелёк** и **бюджет вызова** отдельно — как в C++, где параметр
+  `team_gold` ограничивает вызов, а списание идёт в
+  `TeamMissionSupplies::team_gold` (`aiplayer.cpp:2063-2064`).
+* `max_core/src/deploy.rs`: `ai_mission_supplies` роллит загрузки **всех**
+  компьютерных слотов до первой высадки (порядок оракула), затем
+  `deploy_starting_units_with` высаживает их; человеческие слоты сохраняют
+  `TeamDeployment::supplies` (их `CargoMenu`).
+* `max_app/src/lib.rs` (`build_world_into`): `Ai_Init` + `Ai_SetupStrategy` для
+  компьютерных слотов выполняются ДО высадки (`game_manager.cpp:3088-3104`), со
+  своим потоком RNG от seed матча (`Randomizer_SetSeed` → `Ai_SetupStrategy` →
+  повторный `SetSeed` в `GameManager_PopulateMapWithResources`,
+  `game_manager.cpp:4730`), поэтому закупки не зависят от генерации карты и
+  уровня обломков. Настройки партии (`opponent`, `team_strategy`, `victory_*`)
+  теперь едут в `NewGameConfig` — иначе они применялись уже после высадки.
+  `App::start_local_game` больше не вызывает `ai_init`/`ai_setup_strategy`:
+  `Ai_SetupStrategy` идемпотентен (`AiPlayer::strategy_selected`), иначе второй
+  вызов перебрасывал бы стратегию над уже высаженными юнитами.
+* `max_core/src/ai/strategy.rs`: поле `strategy_selected` (в снапшот/V70 и в
+  AI-дайджест не входит).
+
+**Контракт внешних драйверов.** `DriverPhase::Deploy` объявлен, но хост его не
+доставляет (`DriverHost::start_turn` — первая фаза); слот с внешним драйвером
+высаживается ровно как встроенный. Задокументировано в `deploy.rs`
+(«AI pre-deployment purchases») и `max-brh-docs/architecture/ai-plugin-design.md`
+§4.1: пре-деплойный хук (тренировочное дерево/LLM) — отдельная задача, до него
+поведение всех компьютерных слотов — закупка по оракулу.
+
+**CRC/пины.** `phase5_ai_determinism` (6 сценариев) **не перепинивались** —
+сценарии фазы 5 сеют базу напрямую (`support/phase5.rs::red_base`) и высадку не
+используют; прогон `nextest -p max_core` — 1063/1063 зелёные. `p7`
+(мини-replay C++ ⇄ Rust) не затронут: в replay нет ходов ИИ. Дайджесты полной
+партии с высадкой нигде не запинены.
+
+**Тесты (по `test-organization.md`).**
+
+* unit `max_core/src/ai/supplies_tests.rs` — 11 тестов: свободный загруз +
+  список стратегии, «депозит не перерасходуется» (9 стратегий, независимый
+  леджер `build_cost + cargo/5` + апгрейды), апгрейды из депозита, а не из
+  казны, нулевой депозит, `AXIS_INC` без инженеров, `victory factor` 0/1/2,
+  лимит 20 юнитов, детерминизм, тариф груза, высадка купленного загруза через
+  `deploy_starting_units_with`.
+* unit `ai/research_tests.rs::choose_initial_upgrades_spends_mission_gold` —
+  кошелёк депозита, казна не трогается.
+* интеграционный `max_core/tests/ai_a5.rs::begin_turn_cannot_spend_the_burned_starting_deposit`
+  — после высадки казна 0; `stats_gold_spent_on_upgrades` = снимок закупок
+  мобилизации и не растёт на ходу без золота.
+* интеграционные `max_app/tests/app.rs` (P2-вектор и реальная карта: стартовых
+  юнитов больше свободного загруза — закупки ИИ) и
+  `max_app/tests/start_phases.rs::default_config_keeps_the_old_behavior`.
+
+### 2. Конструктор отдельно от площадки строительства
+
+**Симптом (живая партия).** При строительстве конструктор оказывался не у
+площадки: призрак 2×2 (лента) мог стоять отдельно от строителя, а подтверждение
+места — отменяться «invalid cell».
+
+**Оракул.** `MobileBuildMenu::Build` (`buildmenu.cpp:872`) → `UnitsManager_IssueBuildOrder`
+(`:921`) ставит `ORDER_BUILD`/`ORDER_STATE_SELECT_SITE` **сразу** при
+подтверждении меню, поэтому конструктор замирает, а лента привязана к его клетке
+(`GameManager_GetBuilderUnitCursor`, `game_manager.cpp:5829`: якорь 2×2 — один из
+четырёх, накрывающих клетку строителя). `GameManager_PathBuild`
+(`game_manager.cpp:4566`) ставит `move_to = TempTape->grid`.
+
+**Корень (порт).** Порт намеренно не трогает состояние партии в режиме выбора
+места (`buildsite.rs`, «Deliberate differences»), поэтому конструктор
+**продолжает идти**, пока игрок выбирает площадку (документная разница с C++).
+Призрак рисовался по полю `anchor`, выставленному последним движением мыши, а
+подтверждение валидировало тот же устаревший якорь — если конструктор успевал
+уйти из этого 2×2 (или камера после закрытия `BuildMenu` уезжала на строителя,
+`ba20fb9e`), лента оставалась «позади», а клик отменял заказ.
+
+**Исправление.** `buildsite::BuildSiteSelect::anchor_at` пересчитывает якорь от
+**текущей** клетки строителя (кандидат, не накрывающий её, заменяется
+накрывающим); через него работают `valid`, `cursor_id`, `status_line`,
+`draw_ghost` (render) и `confirm_build_site`. Опорные unit-тесты:
+`buildsite_tests.rs::a_walking_builder_keeps_the_ghost_on_its_cell` и
+`a_damaged_anchor_is_replaced_on_the_builder`.
+
+**Тесты (регресс).**
+
+* `max_app/tests/build_site_follow.rs` — 2 интеграционных: место, подтверждённое
+  на ходу конструктора (3 клетки от открытия режима), ставится **на**
+  строителя (`site_covers`), и дальше строитель работает, не выходя из
+  габарита площадки. На коде до правки оба падают («the site is placed on the
+  confirmation frame» — заказ отменяется), после — зелёные.
+* `max_app/tests/build_site.rs::ghost_follows_a_walking_builder` — призрак в
+  кадре переезжает на новую клетку строителя.
+
+**Golden.** `production.qa` — PASS; эталоны `golden/production` пересняты
+(21 кадр дрейфовал 1.20–2.84 %: призрак на конструкторе + фаза анимации при
+более длинном ИИ-ходе). Разбор — `max-brh-qa/plans/golden-triage.md`,
+раздел 2026-12-03. Остальные наборы эталонов требуют такого же триажа при
+следующем полном прогоне `ci.sh`.
+
+### Наблюдение: длина ИИ-хода выросла
+
+С оракульной стартовой армией (150 кредитов → 13–18 юнитов вместо 3) ИИ-ход в
+TB длится до `LOCAL_AI_TICK_LIMIT` (12 000 тиков) в матче **без** лимита времени
+на ход: `AiPlayer::CheckEndTurn` (`aiplayer.cpp:2828`) держит ход, пока
+`tasks_pending` (юниты действуют), — ровно как в оригинале, где ход обрезает
+таймер (`GameManager_HandleTurnTimer`, минимум 15 s). Следствия: `soak`
+(2 ИИ × 6 ходов) и сценарии QA с ИИ идут заметно дольше; `production.qa` —
+35.7 s. Отдельного решения владельца требует, применять ли к порту
+C++-кламп `max(endturn, 45)` для компьютерных ходов (сейчас порт берёт
+`settings["endturn"]` как есть, и `0` = без окна).
+
+**Измеренное следствие для валидации.** Интеграционный `max_app/tests/soak.rs`
+(6 ходов × 2 ИИ × 2 прогона) в этой сессии **не доведён до конца**: раунд стоит
+≈24 000 кадров (по 12 000 на ИИ-ход, до предохранителя), прогон — больше часа
+процессорного времени; при 3 юнитах тот же тест занимал секунды. Тест не
+менялся (свойства те же); нужен либо C++-кламп окна ИИ-хода, либо сокращение
+длины теста — решение владельца/QA. Остальные наборы: `nextest -p max_core`
+1063/1063, `nextest -p max_app` (без `soak`) 1370 passed / 4 skipped.

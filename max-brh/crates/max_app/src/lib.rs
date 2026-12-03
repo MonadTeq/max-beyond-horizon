@@ -79,8 +79,8 @@ pub mod presentation;
 pub mod press;
 pub mod profile;
 pub mod qa;
-pub mod render;
 pub mod rename;
+pub mod render;
 pub mod repairshopmenu;
 pub mod reports;
 pub mod researchmenu;
@@ -97,8 +97,8 @@ pub mod subtitles;
 pub mod transfermenu;
 pub mod ui;
 pub mod unit_names;
-pub mod unitsfx;
 pub mod unitmenu;
+pub mod unitsfx;
 pub mod unitstats;
 pub mod upgrademenu;
 pub mod version;
@@ -120,7 +120,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use max_core::crc;
 use max_core::deploy::TeamDeployment;
-use max_core::enums::{unit_flags, GameStateType, Planet, TeamClan, UnitOrder, UnitOrderState};
+use max_core::enums::{
+    unit_flags, AiStrategy, GameStateType, Planet, TeamClan, UnitOrder, UnitOrderState, VictoryType,
+};
 use max_core::events::ApplyOutcome;
 use max_core::game::PLAYER_TEAM_COUNT;
 use max_core::geo::{Point, MAP_HEIGHT, MAP_WIDTH};
@@ -486,6 +488,20 @@ pub struct NewGameConfig {
     /// Empty — the old path: everyone gets [`Self::start_gold`] and
     /// [`max_core::deploy::DEFAULT_MISSION_LOADOUT`] per [`Self::teams`].
     pub deployments: Vec<TeamDeployment>,
+    /// AI difficulty (`settings["opponent"]`, `OpponentType`).
+    ///
+    /// The world generator selects the strategy of every computer slot before the
+    /// landing (`Ai_SetupStrategy`, `game_manager.cpp:3098`), so the difficulty has
+    /// to be part of the match creation instead of being applied to the built world.
+    pub opponent: u8,
+    /// Forced AI strategy per slot (`menu_team_strategy_setting`); `None` — the
+    /// score-weighted roll of `AiPlayer::SelectStrategy`.
+    pub team_strategy: [Option<AiStrategy>; PLAYER_TEAM_COUNT],
+    /// `ini_setting_victory_type` — read by `GetVictoryConditionsFactor`
+    /// (`aiplayer.cpp:1286`) during the AI mobilization roll.
+    pub victory_type: VictoryType,
+    /// `ini_setting_victory_limit` — the turn/point limit of the same factor.
+    pub victory_limit: i32,
 }
 
 impl Default for NewGameConfig {
@@ -512,6 +528,10 @@ impl NewGameConfig {
             player_team: TeamId::RED,
             start_gold: max_core::deploy::DEFAULT_START_GOLD,
             deployments: Vec::new(),
+            opponent: max_core::enums::Opponent::Apprentice as u8,
+            team_strategy: [None; PLAYER_TEAM_COUNT],
+            victory_type: VictoryType::Duration,
+            victory_limit: 50,
         }
     }
 }
@@ -1170,7 +1190,8 @@ pub const VISUAL_TELEPORT_CELLS: i32 = 6;
 ///   through the frame route (they are not paced — `Paths_DrawMissile` batches four
 ///   air steps per tick); the frame interpolates the projectile cell
 ///   (`unit.grid`) through [`App::visual_paths`].
-pub(crate) fn visual_target(unit: &UnitInfo) -> (f32, f32) {    if unit.flags & unit_flags::MISSILE_UNIT != 0 {
+pub(crate) fn visual_target(unit: &UnitInfo) -> (f32, f32) {
+    if unit.flags & unit_flags::MISSILE_UNIT != 0 {
         return (f32::from(unit.grid.x), f32::from(unit.grid.y));
     }
 
@@ -4808,7 +4829,8 @@ impl<D: Dispatcher> App<D> {
     /// Called when loading a save and starting a new match: otherwise the frame could
     /// animate the "move" of units from the old match into the new one.
     fn reset_visual_state(&mut self) {
-        self.visual_units.clear();        self.visual_goals.clear();
+        self.visual_units.clear();
+        self.visual_goals.clear();
         self.visual_paths.clear();
         self.visual_speeds.clear();
         self.corpse_visuals.clear();
@@ -5060,10 +5082,7 @@ impl<D: Dispatcher> App<D> {
         }
 
         self.assets().map(|assets| {
-            max_render::palette::rotate_palette_rgba(
-                assets.terrain.palette(),
-                &self.color_cycles,
-            )
+            max_render::palette::rotate_palette_rgba(assets.terrain.palette(), &self.color_cycles)
         })
     }
 
@@ -5683,10 +5702,7 @@ impl<D: Dispatcher> App<D> {
 
             // The anchor of the frame's vision: the cell the sprite's pixel stands in
             // (`grid_x = x >> 6`, as in `Access_UpdateMapStatus`).
-            anchors.insert(
-                id,
-                (current.0.floor() as i16, current.1.floor() as i16),
-            );
+            anchors.insert(id, (current.0.floor() as i16, current.1.floor() as i16));
         }
 
         // Presentation corpses whose unit the simulation already removed: the walk
@@ -6156,6 +6172,32 @@ pub(crate) fn build_world_into<D: Dispatcher>(
             .expect("team slot")
             .stats_gold_spent_on_upgrades = deployment.gold_spent_on_upgrades;
     }
+    // `GameManager_InitGame` (`game_manager.cpp:3088-3104`): `Ai_Init`, then
+    // `Ai_SetupStrategy(team)` for every computer slot — the strategy, the clan and
+    // the mission supplies (`RollTeamMissionSupplies`) are decided **before** the
+    // landings (`:3110`). The AI settings of the match are applied first: the setup
+    // reads `opponent` (`SelectStrategy`), the victory settings
+    // (`GetVictoryConditionsFactor`) and the forced per-slot strategy.
+    //
+    // The setup draws from its **own** stream seeded with the match seed: in C++ the
+    // generator is seeded with `Remote_RngSeed` before `Ai_SetupStrategy` and
+    // re-seeded with the same value in `GameManager_PopulateMapWithResources`
+    // (`game_manager.cpp:4730`). Keeping the two streams apart makes the AI loadout
+    // independent of the map/debris generation (the level of alien debris must not
+    // change the starting armies) and keeps the landing stream exactly where it was.
+    *state.rng_mut() = Randomizer::new(config.seed);
+    state.ai_mut().settings.opponent = config.opponent;
+    state.ai_mut().settings.team_strategy = config.team_strategy;
+    state.set_victory_type(config.victory_type);
+    state.set_victory_limit(config.victory_limit);
+    state.ai_init();
+    for index in 0..PLAYER_TEAM_COUNT {
+        let team = TeamId(index as u8);
+        if team_kinds[index] == TeamKind::Computer {
+            let _ = state.ai_setup_strategy(team);
+        }
+    }
+
     // The RNG stream continues after generation — as in the original.
     *state.rng_mut() = rng;
 

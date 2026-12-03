@@ -328,9 +328,7 @@ impl LocalSetup {
             .iter()
             .enumerate()
             .filter_map(|(index, driver)| {
-                driver
-                    .clone()
-                    .map(|driver| (TeamId(index as u8), driver))
+                driver.clone().map(|driver| (TeamId(index as u8), driver))
             })
             .collect()
     }
@@ -468,6 +466,14 @@ impl LocalSetup {
             start_gold: self.start_gold,
             clans: self.team_clans,
             deployments,
+            // `Ai_SetupStrategy` runs inside the world generator (before the landing),
+            // so the difficulty and the victory settings of the match travel with
+            // the config; the per-slot forced strategy has no menu field yet
+            // (`menu_team_strategy_setting` is still read from the defaults).
+            opponent: self.opponent,
+            team_strategy: [None; max_core::game::PLAYER_TEAM_COUNT],
+            victory_type: self.victory_type,
+            victory_limit: self.victory_limit,
         }
     }
 }
@@ -1018,12 +1024,11 @@ impl App {
         }
         let installed_log = crate::drivers::installation_log_line(setup);
 
-        // `Ai_Init` + `Ai_SetupStrategy` for computer teams
-        // (`GameManager_InitGame`).
-        universe.ai_init();
-        for team in setup.ai_teams() {
-            let _ = universe.ai_setup_strategy(team);
-        }
+        // `Ai_Init` + `Ai_SetupStrategy` no longer run here: the world generator does
+        // it before the landing (`build_world_into`), because
+        // `RollTeamMissionSupplies` (`aiplayer.cpp:1305`) spends the starting deposit
+        // on the pre-deployment purchases. `Ai_SetupStrategy` is idempotent, so the
+        // application cannot roll a second strategy over the already landed units.
 
         let local = LocalGame::new(setup.clone());
 
@@ -1555,8 +1560,11 @@ impl App {
             .as_ref()
             .map(|local| local.display_name(team))
             .unwrap_or_else(|| team_name(team).to_string());
-        self.hud
-            .push_log(crate::drivers::turn_log_line(&self.driver_host, team, &name));
+        self.hud.push_log(crate::drivers::turn_log_line(
+            &self.driver_host,
+            team,
+            &name,
+        ));
     }
 
     /// One frame of a driver-led turn (`ai-plugin-design.md` §4.1–4.5).

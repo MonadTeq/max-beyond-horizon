@@ -2133,6 +2133,15 @@ impl App<NetworkDispatcher> {
             // A network game starts without mobilization/landing phases — the points come
             // from packet 30 (`supplies`), the composition is standard.
             deployments: Vec::new(),
+            // `Ai_SetupStrategy` + `RollTeamMissionSupplies` run inside the world
+            // generator, before the landing: the difficulty and the victory settings
+            // travel with the config (the forced per-slot strategy has no lobby
+            // field yet).
+            opponent: settings.ini_opponent.clamp(0, 5) as u8,
+            team_strategy: [None; PLAYER_TEAM_COUNT],
+            victory_type: max_core::enums::VictoryType::try_from(settings.ini_victory_type as u8)
+                .unwrap_or(max_core::enums::VictoryType::Duration),
+            victory_limit: settings.ini_victory_limit,
         };
         let play_mode = play_mode_from_settings(settings);
 

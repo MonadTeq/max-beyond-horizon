@@ -328,6 +328,17 @@ pub enum DriverSignal {
     Pass,                          // TB: пропустить ход без приказов
 }
 
+// ВАЖНО (2026-12-03): фазы `SiteSelect`/`Deploy` объявлены, но хост их пока НЕ
+// доставляет — драйвер впервые получает `on_phase` на `TurnStart`
+// (`DriverHost::start_turn`, `max_app/src/drivers.rs`). Следствие: контракт
+// `PlayerDriver` не покрывает фазу снабжения/`CargoMenu`, и слот с внешним
+// драйвером высаживается ровно как встроенный ИИ — стартовые закупки
+// (`AiPlayer::RollTeamMissionSupplies`, `aiplayer.cpp:1305`) делаются портом до
+// первого обращения к драйверу (`max_core::deploy::deploy_starting_units_with`).
+// Пре-деплойный хук для тренировочного дерева/LLM — отдельная задача: когда он
+// появится, ролл переедет за `DriverPhase::Deploy`/`SiteSelect`. До тех пор
+// поведение всех компьютерных слотов — закупка по оракулу.
+
 pub trait PlayerDriver: Send {
     const API_VERSION: u16 = DRIVER_API_VERSION;
 

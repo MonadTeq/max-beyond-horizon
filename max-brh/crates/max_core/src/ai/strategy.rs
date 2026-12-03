@@ -137,6 +137,17 @@ pub struct AiPlayer {
     pub player_team: TeamId,
     /// `strategy`.
     pub strategy: AiStrategy,
+    /// Whether `Ai_SetupStrategy` already picked the strategy, the landing site and
+    /// the mission supplies of this slot (`SelectStrategy` +
+    /// `RollTeamMissionSupplies`, `aiplayer.cpp:4060-4088`).
+    ///
+    /// C++ calls `Ai_SetupStrategy` exactly once per computer team
+    /// (`game_manager.cpp:3098`); the port does it from the world generator and the
+    /// flag keeps a second call (the application setup) from re-rolling, which would
+    /// pick another strategy and spend the deposit twice. Not part of the V70 save —
+    /// a loaded match takes `strategy` from the file, so the flag is only consulted
+    /// during match creation.
+    pub strategy_selected: bool,
     /// `greenhouse_ratio` (-1 — not rolled).
     pub greenhouse_ratio: i16,
     /// `minefield_density` (-1 — not rolled).
@@ -281,6 +292,7 @@ impl AiPlayer {
         Self {
             player_team,
             strategy: AiStrategy::Random,
+            strategy_selected: false,
             greenhouse_ratio: -1,
             minefield_density: -1,
             upgrade_cost: 0,
@@ -334,6 +346,7 @@ impl AiPlayer {
     /// the 18 weight tables (`opponent` is the AI difficulty setting).
     pub fn init(&mut self, opponent: u8) {
         self.strategy = AiStrategy::Random;
+        self.strategy_selected = false;
         self.greenhouse_ratio = -1;
         self.minefield_density = -1;
         self.spotted_units.clear();
@@ -1547,7 +1560,12 @@ impl AiPlayer {
         world.ai_append_task(team, None, TASK_PRIORITY_FRONTIER, mine_kind);
 
         let terrain_kind = TaskKind::update_terrain();
-        world.ai_append_task(team, None, super::task::TASK_PRIORITY_EMERGENCY, terrain_kind);
+        world.ai_append_task(
+            team,
+            None,
+            super::task::TASK_PRIORITY_EMERGENCY,
+            terrain_kind,
+        );
 
         if world.ai.settings.opponent >= Opponent::Apprentice as u8 {
             let scavenge_kind = TaskKind::scavenge();
@@ -1946,7 +1964,11 @@ impl AiPlayer {
     /// `AiPlayer::MatchPath` (`aiplayer.cpp:3660`) — simplified: the request
     /// is accepted if the path leads to the task's target.
     #[allow(dead_code)] // Oracle trace: C++ parity, no gameplay caller yet.
-    pub(crate) fn match_path(&self, world: &GameState, request: &crate::pathfinding::PathRequest) -> bool {
+    pub(crate) fn match_path(
+        &self,
+        world: &GameState,
+        request: &crate::pathfinding::PathRequest,
+    ) -> bool {
         let Some(unit) = world.unit(request.unit) else {
             return false;
         };
@@ -2637,7 +2659,11 @@ pub(crate) fn team_cluster_coordinates(world: &GameState, team: TeamId) -> Point
 
 /// `AiPlayer::GetUnitClusterCoordinates` (`aiplayer.cpp:162`).
 #[allow(dead_code)] // Oracle trace: C++ parity, no gameplay caller yet.
-pub(crate) fn unit_cluster_coordinates(world: &GameState, team: TeamId, kind: UnitListKind) -> Point {
+pub(crate) fn unit_cluster_coordinates(
+    world: &GameState,
+    team: TeamId,
+    kind: UnitListKind,
+) -> Point {
     let mut sum_x: i64 = 0;
     let mut sum_y: i64 = 0;
     let mut count: i64 = 0;
@@ -3051,7 +3077,11 @@ pub(crate) fn apply_clan(world: &mut GameState, team: TeamId, clan: TeamClan) {
 
 /// `Ai_GetNormalRateBuildCost` (`ai.cpp:54`).
 #[allow(dead_code)] // Oracle trace: C++ parity, no gameplay caller yet.
-pub(crate) fn ai_get_normal_rate_build_cost(world: &GameState, unit_type: UnitType, team: TeamId) -> i32 {
+pub(crate) fn ai_get_normal_rate_build_cost(
+    world: &GameState,
+    unit_type: UnitType,
+    team: TeamId,
+) -> i32 {
     normal_rate_build_cost(world, team, unit_type)
 }
 

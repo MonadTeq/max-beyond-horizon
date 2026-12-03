@@ -27,8 +27,7 @@ fn player() -> AiPlayer {
 }
 
 fn set_turns(state: &mut GameState, topic: ResearchTopic, turns: u32) {
-    state.teams[TeamId::RED.0 as usize].research_topics[topic as usize].turns_to_complete =
-        turns;
+    state.teams[TeamId::RED.0 as usize].research_topics[topic as usize].turns_to_complete = turns;
 }
 
 fn spawn_research(
@@ -75,8 +74,8 @@ fn determine_research_projects_picks_the_fastest_corrected_topic() {
         UnitOrderState::Init,
     );
 
-    state.teams[TeamId::RED.0 as usize].research_topics[ResearchTopic::Speed as usize]
-        .allocation = 1;
+    state.teams[TeamId::RED.0 as usize].research_topics[ResearchTopic::Speed as usize].allocation =
+        1;
 
     determine_research_projects(&player(), &mut state);
 
@@ -87,7 +86,7 @@ fn determine_research_projects_picks_the_fastest_corrected_topic() {
     assert_eq!(
         state.unit(initializing).map(|unit| unit.research_topic),
         Some(ResearchTopic::Armor),
-            "an initializing center keeps its topic"
+        "an initializing center keeps its topic"
     );
 
     let allocation = state.research_allocation(TeamId::RED);
@@ -260,8 +259,7 @@ fn upgrade_unit_type_uses_the_base_value_step() {
     );
     // The base values are untouched: only the team's current values change.
     assert_eq!(
-        state.team_units[index].base_values[UnitType::Tank as usize]
-            .get_attribute(ATTRIB_ATTACK),
+        state.team_units[index].base_values[UnitType::Tank as usize].get_attribute(ATTRIB_ATTACK),
         before
     );
 }
@@ -284,7 +282,7 @@ fn upgrade_unit_type_clamps_hits_to_uint16_max() {
     assert_eq!(
         state.team_units[index].current_values[UnitType::Tank as usize].hits,
         u16::MAX,
-            "the step is cut to the remaining room below UINT16_MAX"
+        "the step is cut to the remaining room below UINT16_MAX"
     );
 }
 
@@ -347,24 +345,19 @@ fn choose_initial_upgrades_spends_mission_gold() {
     let mut player = player();
     player.strategy = crate::enums::AiStrategy::TankHorde;
 
-    state.mission_supplies[TeamId::RED.0 as usize] =
-        Some(crate::input::Packet12MissionSupply {
-            team: TeamId::RED,
-            round: 0,
-            start_gold: 500,
-            team_gold: 500,
-            units: Vec::new(),
-            gold_spent_on_upgrades: 0,
-            starting_position: Point::ZERO,
-            proximity_alert_ack: 0,
-        });
-
     let index = TeamId::RED.0 as usize;
+    // The mobilization deposit (`TeamMissionSupplies::team_gold`) is the wallet of
+    // the starting purchases; the match treasury is not touched. The second argument
+    // is the budget of the call (C++ `ChooseInitialUpgrades(int32_t team_gold)`).
+    let mut team_gold = 500u32;
 
-    choose_initial_upgrades(&mut player, &mut state, 500);
+    choose_initial_upgrades(&mut player, &mut state, &mut team_gold, 500);
 
-    let supplies = state.mission_supplies[index].as_ref().expect("supplies");
-    assert!(supplies.team_gold < 500, "mission gold must be spent");
+    assert!(team_gold < 500, "mission gold must be spent");
+    assert_eq!(
+        state.team_units[index].gold, 0,
+        "the treasury is not the wallet"
+    );
     assert!(state.teams[index].stats_gold_spent_on_upgrades > 0);
     let upgraded = (0..crate::unit_values::UNIT_COUNT).any(|unit_index| {
         state.team_units[index].current_values[unit_index]

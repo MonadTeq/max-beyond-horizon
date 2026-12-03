@@ -66,8 +66,7 @@ fn begin_turn_moves_powered_research_centres_to_the_fastest_topic() {
         state.teams_mut()[TeamId::RED.0 as usize].research_topics[topic as usize]
             .turns_to_complete = 12;
     }
-    state.teams_mut()[TeamId::RED.0 as usize].research_topics
-        [ResearchTopic::Shots as usize]
+    state.teams_mut()[TeamId::RED.0 as usize].research_topics[ResearchTopic::Shots as usize]
         .turns_to_complete = 1;
 
     let centre = state
@@ -152,7 +151,10 @@ fn begin_turn_without_gold_and_orders_changes_nothing() {
         before,
         "no build orders and no gold: no purchased upgrades"
     );
-    assert_eq!(state.snapshot().teams()[index].stats_gold_spent_on_upgrades, 0);
+    assert_eq!(
+        state.snapshot().teams()[index].stats_gold_spent_on_upgrades,
+        0
+    );
 }
 
 /// Owner decision 2026-12-02: the starting deposit is spendable only in the
@@ -162,6 +164,12 @@ fn begin_turn_without_gold_and_orders_changes_nothing() {
 /// computer team starts with an empty treasury and `AiPlayer::BeginTurn`
 /// (`aiplayer.cpp:2508-2522`) cannot buy upgrades until income is earned
 /// (a gold refinery, `unitinfo.cpp:2918-2922`).
+///
+/// The AI's own start phase is `RollTeamMissionSupplies` (`aiplayer.cpp:1305`): it
+/// spends the deposit **before** the landing (`deploy::deploy_starting_units_with`)
+/// on the strategy's loadout and upgrades, so `stats_gold_spent_on_upgrades` is
+/// already non-zero when the first turn starts — that is the mobilization ledger,
+/// not an in-match purchase.
 #[test]
 fn begin_turn_cannot_spend_the_burned_starting_deposit() {
     let mut state = GameUniverse::with_setup(
@@ -177,6 +185,7 @@ fn begin_turn_cannot_spend_the_burned_starting_deposit() {
     state.teams_mut()[index].team_type = TeamKind::Computer;
     state.teams_mut()[index].team_clan = TeamClan::Musashi;
     state.team_units_table_mut()[index] = TeamUnits::with_clan(TeamClan::Musashi);
+    state.ai_mut().settings.opponent = Opponent::Average as u8;
 
     let landed = state.deploy_starting_units(
         DEFAULT_START_GOLD,
@@ -189,8 +198,12 @@ fn begin_turn_cannot_spend_the_burned_starting_deposit() {
         0,
         "the starting deposit is burned at landing, it is not match gold"
     );
+    let spent_at_landing = state.snapshot().teams()[index].stats_gold_spent_on_upgrades;
+    assert!(
+        spent_at_landing > 0,
+        "RollTeamMissionSupplies buys the strategy's upgrades from the deposit"
+    );
 
-    state.ai_mut().settings.opponent = Opponent::Average as u8;
     state.ai_init();
     state.ai_mut().players[index].strategy = max_core::enums::AiStrategy::TankHorde;
 
@@ -215,7 +228,8 @@ fn begin_turn_cannot_spend_the_burned_starting_deposit() {
     state.ai_begin_turn(TeamId::RED);
 
     assert_eq!(
-        state.snapshot().teams()[index].stats_gold_spent_on_upgrades, 0,
+        state.snapshot().teams()[index].stats_gold_spent_on_upgrades,
+        spent_at_landing,
         "no upgrade may be paid from the burned starting deposit"
     );
     assert_eq!(state.snapshot().team_units()[index].gold, 0);
@@ -226,7 +240,7 @@ fn begin_turn_cannot_spend_the_burned_starting_deposit() {
     state.ai_begin_turn(TeamId::RED);
 
     assert!(
-        state.snapshot().teams()[index].stats_gold_spent_on_upgrades > 0,
+        state.snapshot().teams()[index].stats_gold_spent_on_upgrades > spent_at_landing,
         "upgrades must be paid from earned gold"
     );
     assert!(

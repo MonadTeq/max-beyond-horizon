@@ -153,7 +153,9 @@ fn open_build_menu(app: &mut App, builder: UnitId) {
 /// `Done`: for a building at a mobile builder the site selection opens.
 fn order_site_selection(app: &mut App, builder: UnitId) -> Point {
     open_build_menu(app, builder);
-    let line = app.commit_build_menu(max_app::SessionChannel::Local).expect("Done обработан");
+    let line = app
+        .commit_build_menu(max_app::SessionChannel::Local)
+        .expect("Done обработан");
     assert!(app.build_site().is_some(), "выбор места открыт ({line})");
     assert!(
         app.state_ref().unit(builder).expect("строитель").orders == UnitOrder::Await,
@@ -243,7 +245,9 @@ fn order_site_selection_via(app: &mut App, builder: UnitId, popup: bool) -> Poin
         "выбран Training Hall"
     );
 
-    let line = app.commit_build_menu(max_app::SessionChannel::Local).expect("Done обработан");
+    let line = app
+        .commit_build_menu(max_app::SessionChannel::Local)
+        .expect("Done обработан");
     assert!(app.build_site().is_some(), "выбор места открыт ({line})");
     assert!(
         app.state_ref().unit(builder).expect("строитель").orders == UnitOrder::Await,
@@ -354,7 +358,9 @@ fn ghost_is_drawn_in_the_frame_and_esc_cancels_without_an_order() {
         "приказ не отдан"
     );
     assert!(
-        app.state_ref().construction_utility( TeamId::RED, anchor).is_none(),
+        app.state_ref()
+            .construction_utility(TeamId::RED, anchor)
+            .is_none(),
         "площадки в мире нет"
     );
 }
@@ -372,6 +378,40 @@ fn lmb_places_the_site_in_the_chosen_cell_and_the_builder_works_at_its_center() 
     let (builder, builder_grid) = spawn_builder(&mut app);
 
     place_and_assert_centered(&mut app, builder, builder_grid, false);
+}
+
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn ghost_follows_a_walking_builder() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
+    let (builder, builder_grid) = spawn_builder(&mut app);
+
+    let before = app.render_frame();
+    let _ = order_site_selection(&mut app, builder);
+
+    // The constructor keeps walking while the site is chosen; no mouse move re-anchors
+    // the ghost. The frame must draw the tape on the builder's **new** cell, not leave
+    // it behind at the cell the mode was opened on.
+    let walked = Point::new(builder_grid.x - 1, builder_grid.y - 1);
+    app.universe_mut()
+        .unit_mut(builder)
+        .expect("constructor")
+        .grid = walked;
+
+    let after = app.render_frame();
+    let (cx, cy) = screen_point(&app, walked);
+    let changed = count_changed_in_rect(&before, &after, cx - 64, cy - 64, 128, 128);
+
+    assert!(
+        changed > 100,
+        "the ghost must stay on the walking constructor ({changed} px at {walked:?})"
+    );
 }
 
 /// The same scenario, but `BuildMenu` is opened via the user path — the unit popup
@@ -403,7 +443,8 @@ fn ghost_is_drawn_after_both_build_menu_paths() {
         return;
     }
     for popup in [false, true] {
-        let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
+        let mut app =
+            game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
         // A 640×480 frame with `FRAMEPIC` loaded goes through
         // `render_with_chrome` — the ghost must be drawn exactly there.
         assert!(app.chrome_active(), "кадр идёт через render_with_chrome");
@@ -445,7 +486,9 @@ fn place_and_assert_centered(app: &mut App, builder: UnitId, builder_grid: Point
 
     // The site is placed by `UnitInfo::StartBuilding` on the next tick.
     app.tick();
-    let site = app.state_ref().construction_utility( TeamId::RED, chosen)
+    let site = app
+        .state_ref()
+        .construction_utility(TeamId::RED, chosen)
         .expect("лента площадки в выбранной клетке");
 
     assert_eq!(
@@ -749,8 +792,10 @@ fn same_input_gives_the_same_site_and_digest() {
         return;
     }
     with_big_stack(|| {
-        let mut first = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
-        let mut second = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
+        let mut first =
+            game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
+        let mut second =
+            game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
         let run = |app: &mut App| {
             let (builder, builder_grid) = spawn_builder(app);
@@ -765,7 +810,7 @@ fn same_input_gives_the_same_site_and_digest() {
             (
                 chosen,
                 app.digest().state_digest,
-                app.state_ref().construction_utility( TeamId::RED, chosen),
+                app.state_ref().construction_utility(TeamId::RED, chosen),
                 app.state_ref()
                     .unit(builder)
                     .map(|unit| (unit.grid, unit.orders, unit.state)),
@@ -776,7 +821,6 @@ fn same_input_gives_the_same_site_and_digest() {
         let right = run(&mut second);
 
         assert_eq!(left, right, "та же последовательность — тот же результат");
-
     });
 }
 
@@ -827,7 +871,10 @@ fn engineer_path_attaches_the_route_and_builds_at_its_own_cell() {
             max_core::access::unit_type_flags(UnitType::Engineer),
         )
         .expect("инженер");
-    app.universe_mut().unit_mut(engineer).expect("engineer").storage = 40;
+    app.universe_mut()
+        .unit_mut(engineer)
+        .expect("engineer")
+        .storage = 40;
 
     // `Path` button: `Build()` with `event_click_path_build` (1×1 site selection).
     app.hud_mut().select(Some(engineer));
@@ -885,7 +932,8 @@ fn engineer_path_attaches_the_route_and_builds_at_its_own_cell() {
 }
 
 /// How many pixels of the area differ (any channel above the threshold).
-fn count_changed_in_rect(    left: &max_render::buffer::RgbaBuffer,
+fn count_changed_in_rect(
+    left: &max_render::buffer::RgbaBuffer,
     right: &max_render::buffer::RgbaBuffer,
     x0: i32,
     y0: i32,

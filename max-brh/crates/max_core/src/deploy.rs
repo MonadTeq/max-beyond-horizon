@@ -46,13 +46,29 @@
 //! the second byte of the record): 5 and 1. Since `Randomizer_Generate(1)` still
 //! consumes one value, the stream matches C++.
 //!
+//! # AI pre-deployment purchases
+//!
+//! A computer slot does not use the free `SC_L0001` loadout: `Ai_SetupStrategy`
+//! (`game_manager.cpp:3098`) runs `AiPlayer::SelectStrategy` → `RollTeamMissionSupplies`
+//! (`aiplayer.cpp:1305`) **before** the landing, and that function buys units and
+//! attribute upgrades from the starting deposit — the AI's `CargoMenu`
+//! (`cargomenu.cpp:546-566` `BuyUnit`, `upgradecontrol.cpp:134-140`,
+//! `cargomenu.cpp:430-459` `CommitUpgradeChanges`). The port repeats the oracle
+//! order: `ai_mission_supplies` rolls every computer loadout first,
+//! [`deploy_team_supplies`] lands them afterwards.
+//!
+//! The **external driver contract does not cover this phase**: `DriverPhase::Deploy`
+//! exists (`max_drivers::DriverPhase`) but no host call delivers it — a driver is
+//! first asked at `TurnStart` (`DriverHost::start_turn`). A slot led by an external
+//! driver therefore lands exactly like the builtin one: the port's own
+//! `RollTeamMissionSupplies` buys from the deposit *before* the driver is ever
+//! consulted. When the training tree (or an LLM adapter) grows a pre-deployment
+//! hook, the roll moves behind `DriverPhase::Deploy`/`SiteSelect`; until then the
+//! builtin purchase is the documented behaviour for every computer slot
+//! (`max-brh-docs/architecture/ai-plugin-design.md` §4.1).
+//!
 //! # Intentional limitations
 //!
-//! * The loadout for AI teams (`AiPlayer::RollTeamMissionSupplies`, `aiplayer.cpp`)
-//!   is not ported in this task: it pulls in strategy selection and
-//!   `ChooseInitialUpgrades`, which are currently outside the M3.2 scope. All teams
-//!   receive [`DEFAULT_MISSION_LOADOUT`] — the same as a human who changed nothing
-//!   in the supply menu.
 //! * Missions (`MissionCategory != Custom`) receive supplies via packet 12 and
 //!   separate scripts; here exactly the custom branch is ported.
 //! * The slab frame (`angle`/`image_index`) is a UI field: `max_core` keeps
@@ -60,6 +76,7 @@
 //!   other units (sprite fields are outside the simulation).
 
 use crate::access;
+use crate::ai::strategy::AiPlayer;
 use crate::enums::{
     GameStateType, UnitOrder, UnitOrderState, UnitType, CARGO_FUEL, CARGO_GOLD, CARGO_MASK,
 };
@@ -119,7 +136,11 @@ pub const DEFAULT_MISSION_LOADOUT: [TeamSupply; 3] = [
 ///
 /// Returns `(raw, gold, fuel)` — the C++ output-parameter order. `mode =
 /// true` in C++ means `mask = 0xFFFF`, i.e. the team's explored state does not matter.
-pub(crate) fn survey_resources_in_area(state: &GameState, grid: Point, radius: i32) -> (i32, i32, i32) {
+pub(crate) fn survey_resources_in_area(
+    state: &GameState,
+    grid: Point,
+    radius: i32,
+) -> (i32, i32, i32) {
     let mut raw = 0i32;
     let mut gold = 0i32;
     let mut fuel = 0i32;
@@ -688,9 +709,63 @@ pub(crate) fn deploy_starting_units(
     deploy_starting_units_with(state, max_resources, &deployments)
 }
 
+/// The mobilization of the computer slots — `Ai_SetupStrategy` (if it has not run
+/// yet) and `AiPlayer::RollTeamMissionSupplies`.
+///
+/// Oracle: `GameManager_InitGame` runs `Ai_SetupStrategy(i)` for every computer
+/// team (`game_manager.cpp:3098`) — whose `SelectStrategy` picks the strategy, the
+/// landing site, the clan and then `RollTeamMissionSupplies` (`aiplayer.cpp:1305`)
+/// buys units and upgrades from the starting deposit — **before** the resource
+/// population (`:3106`) and the landings (`GameManager_ProcessTeamMissionSupplyUnits`,
+/// `:3110`). The port therefore rolls all AI loadouts first and lands afterwards, so
+/// the RNG order (the strategy arms' `Randomizer_Generate` calls) matches the
+/// oracle.
+///
+/// A human slot keeps the loadout the `CargoMenu` produced
+/// ([`TeamDeployment::supplies`]). A computer slot without a selected strategy (a
+/// caller that lands units without running the AI setup, e.g. a unit-level test)
+/// also keeps it: there is no strategy to buy for.
+fn ai_mission_supplies(
+    state: &mut GameState,
+    deployments: &[TeamDeployment],
+) -> [Option<Vec<TeamSupply>>; PLAYER_TEAM_COUNT] {
+    let mut loadouts: [Option<Vec<TeamSupply>>; PLAYER_TEAM_COUNT] = std::array::from_fn(|_| None);
+
+    for index in 0..PLAYER_TEAM_COUNT {
+        let team = TeamId(index as u8);
+
+        if state.teams[index].team_type != TeamKind::Computer {
+            continue;
+        }
+
+        let Some(deployment) = deployments.iter().find(|entry| entry.team == team) else {
+            continue;
+        };
+
+        // `Ai_SetupStrategy` (`game_manager.cpp:3098`): a no-op when the world
+        // generator already ran it.
+        let _ = super::ai::ai_setup_strategy(state, team);
+
+        if !state.ai.players[index].strategy_selected {
+            continue;
+        }
+
+        let clan = state.teams[index].team_clan;
+        let mut player = std::mem::replace(&mut state.ai.players[index], AiPlayer::new(team));
+        let supplies = player.roll_team_mission_supplies(state, clan, deployment.gold);
+        state.ai.players[index] = player;
+
+        loadouts[index] = Some(supplies.units);
+    }
+
+    loadouts
+}
+
 /// The same, but with ready [`TeamDeployment`]s — landing points, loadouts and the
 /// unspent deposits recorded by the start phases (`CargoMenu`/site select).
 ///
+/// Computer slots land the loadout of `AiPlayer::RollTeamMissionSupplies`
+/// (see [`ai_mission_supplies`]); human slots land [`TeamDeployment::supplies`].
 /// The deposits themselves are burned at landing (`deploy_team_supplies`);
 /// only the landing point and the loadout reach the match.
 ///
@@ -702,6 +777,7 @@ pub(crate) fn deploy_starting_units_with(
     max_resources: i32,
     deployments: &[TeamDeployment],
 ) -> usize {
+    let ai_loadouts = ai_mission_supplies(state, deployments);
     let mut total = 0;
 
     for index in 0..PLAYER_TEAM_COUNT {
@@ -715,14 +791,12 @@ pub(crate) fn deploy_starting_units_with(
             continue;
         };
 
-        total += deploy_team_supplies(
-            state,
-            team,
-            &deployment.supplies,
-            deployment.position,
-            max_resources,
-        )
-        .len();
+        let loadout = ai_loadouts[index]
+            .as_deref()
+            .unwrap_or(deployment.supplies.as_slice());
+
+        total +=
+            deploy_team_supplies(state, team, loadout, deployment.position, max_resources).len();
     }
 
     total

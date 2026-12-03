@@ -272,26 +272,33 @@ pub(crate) fn purchase_upgrades(player: &mut AiPlayer, world: &mut GameState) {
     }
 }
 
-/// `ChooseInitialUpgrades` (`aiplayer.cpp:2056`) — the starting-loadout
-/// variant (`RollTeamMissionSupplies`, phase A.3+): the strategic orders are
-/// recomputed in `mode = true` after every purchase and the gold comes from
-/// `TeamMissionSupplies::team_gold`, not from the team treasury.
-#[cfg(test)]
-pub(crate) fn choose_initial_upgrades(player: &mut AiPlayer, world: &mut GameState, team_gold: i32) {
+/// `ChooseInitialUpgrades` (`aiplayer.cpp:2056`) — the starting-loadout variant
+/// (`RollTeamMissionSupplies`, phase A.3+): the strategic orders are recomputed in
+/// `mode = true` after every purchase.
+///
+/// C++ has a single `team_gold` argument that is **both** the budget of this call
+/// and the wallet: `ChooseInitialUpgrades(int32_t team_gold)` decrements the
+/// parameter and `UnitsManager_TeamMissionSupplies[player_team].team_gold` alike
+/// (`aiplayer.cpp:2063-2064`). The port therefore takes the mobilization deposit
+/// separately (`deposit`) from the budget of the call (`budget`): the strategy arms
+/// pass a fraction of the deposit, the final call passes the whole remainder.
+pub(crate) fn choose_initial_upgrades(
+    player: &mut AiPlayer,
+    world: &mut GameState,
+    deposit: &mut u32,
+    budget: u32,
+) {
     let team_index = player.player_team.0 as usize;
-    let mut team_gold = team_gold;
+    let mut budget = budget as i32;
 
     let strategic = player.choose_strategic_build_orders(world, true);
     let (chosen, cost) = choose_upgrade(player, world, &strategic, &[]);
     player.build_order = chosen;
     player.upgrade_cost = cost;
 
-    while player.build_order.is_some() && i32::from(player.upgrade_cost) <= team_gold {
-        team_gold -= i32::from(player.upgrade_cost);
-
-        if let Some(supplies) = world.mission_supplies[team_index].as_mut() {
-            supplies.team_gold = supplies.team_gold.wrapping_sub(player.upgrade_cost as u16);
-        }
+    while player.build_order.is_some() && i32::from(player.upgrade_cost) <= budget {
+        budget -= i32::from(player.upgrade_cost);
+        *deposit = deposit.wrapping_sub(player.upgrade_cost as u32);
 
         world.teams[team_index].stats_gold_spent_on_upgrades = world.teams[team_index]
             .stats_gold_spent_on_upgrades

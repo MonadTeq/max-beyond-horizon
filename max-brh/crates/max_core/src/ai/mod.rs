@@ -9,6 +9,7 @@
 //! | [`reminders`] | `reminders.cpp` вЂ” deferred task calls |
 //! | [`research`] | `aiplayer.cpp` вЂ” `DetermineResearchProjects`, `ChooseUpgrade`, `UpgradeUnitType` |
 //! | [`strategy`] | `aiplayer.cpp` вЂ” `AiPlayer`, strategy, threat maps |
+//! | [`supplies`] | `aiplayer.cpp` вЂ” `RollTeamMissionSupplies` (pre-deployment purchases) |
 //! | [`task`] | `task.cpp` вЂ” task base, priorities, `Task_*` |
 //! | [`task_manager`] | `task_manager.cpp` вЂ” queues, `FindTaskForUnit` |
 //! | [`tasks`] | 49 `task*.cpp` classes |
@@ -54,6 +55,7 @@ pub mod build_orders;
 pub mod reminders;
 pub mod research;
 pub mod strategy;
+pub mod supplies;
 pub mod task;
 pub mod task_manager;
 pub mod tasks;
@@ -567,12 +569,30 @@ pub(crate) fn ai_file_load(world: &mut GameState, opponent: u8) {
 
 /// `Ai_SetupStrategy` (`ai.cpp:116`) вЂ” strategy selection only, without
 /// regenerating the map.
+///
+/// C++ calls it once per computer team in `GameManager_InitGame`
+/// (`game_manager.cpp:3098`); the port runs it from the world generator, before the
+/// landing, so the strategy is known when `RollTeamMissionSupplies` spends the
+/// starting deposit (see [`crate::deploy`]). A repeated call is a no-op
+/// ([`AiPlayer::strategy_selected`]) вЂ” otherwise the application setup would roll a
+/// second strategy and spend the deposit twice.
 pub(crate) fn ai_setup_strategy(world: &mut GameState, team: TeamId) -> bool {
-    let mut player = std::mem::replace(&mut world.ai.players[team.0 as usize], AiPlayer::new(team));
+    let index = team.0 as usize;
+
+    if index >= PLAYER_TEAM_COUNT {
+        return false;
+    }
+
+    if world.ai.players[index].strategy_selected {
+        return true;
+    }
+
+    let mut player = std::mem::replace(&mut world.ai.players[index], AiPlayer::new(team));
 
     let result = player.select_strategy(world);
+    player.strategy_selected = true;
 
-    world.ai.players[team.0 as usize] = player;
+    world.ai.players[index] = player;
     result
 }
 

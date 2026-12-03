@@ -40,6 +40,9 @@
 //!   [`max_core::production::site_anchor_for_cursor`],
 //!   [`max_core::production::site_covers`],
 //!   [`max_core::production::is_site_accessible`]).
+//!   The anchor is re-derived from the builder's **current** cell on every frame and on
+//!   confirmation ([`BuildSiteSelect::anchor_at`]): a constructor that is still walking
+//!   when the site is chosen keeps the ghost on itself instead of leaving it behind.
 //! * The ghost is **the same decal** `LRGTAPE`/`SMLTAPE` that C++ spawns (drawn by
 //!   the common sprite loop), the cursor `CURSOR_MAP2`/`CURSOR_UNIT_NO_GO`
 //!   (SDL layer, like `Cursor_SetCursor`).
@@ -74,11 +77,11 @@
 
 use max_core::access;
 use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
-use max_core::universe::StateRef;
 use max_core::geo::{Point, DIRECTION_OFFSETS};
 use max_core::production;
 use max_core::team::TeamId;
 use max_core::unit::{UnitId, UnitInfo};
+use max_core::universe::StateRef;
 use max_render::buffer::RgbaBuffer;
 use max_render::viewport::Viewport;
 
@@ -171,14 +174,27 @@ impl BuildSiteSelect {
     /// Anchor for an arbitrary cursor cell (C++
     /// `GameManager_GetBuilderUnitCursor`): binding to the builder keeping the
     /// previous axis when the cursor is exactly on its line; for the engineer — the cell itself.
+    ///
+    /// The previous anchor is only kept when it still covers the builder: the builder may
+    /// be walking while the site is chosen (the port keeps the match state untouched in
+    /// this mode), and re-using a stale anchor would leave the ghost — and the confirmed
+    /// site — away from the constructor. A candidate that does not cover the builder is
+    /// re-derived from the builder cell, so the ghost always stands on the constructor.
     pub fn anchor_at(&self, state: StateRef<'_>, cursor: Point) -> Point {
         if self.is_engineer() {
             return cursor;
         }
 
-        match state.unit(self.builder) {
-            Some(unit) => production::site_anchor_for_cursor(unit.grid, cursor, self.anchor),
-            None => self.anchor,
+        let Some(unit) = state.unit(self.builder) else {
+            return self.anchor;
+        };
+
+        let candidate = production::site_anchor_for_cursor(unit.grid, cursor, self.anchor);
+
+        if production::site_covers(self.unit_type, candidate, unit.grid) {
+            candidate
+        } else {
+            production::site_anchor_for_cursor(unit.grid, cursor, unit.grid)
         }
     }
 
@@ -215,18 +231,19 @@ impl BuildSiteSelect {
         }
 
         production::site_covers(self.unit_type, anchor, cursor)
-            && state.is_site_accessible_ignoring(
-                self.team,
-                self.unit_type,
-                anchor,
-                &[self.builder],
-            )
+            && state.is_site_accessible_ignoring(self.team, self.unit_type, anchor, &[self.builder])
     }
 
     /// Whether the current cell is valid: the cursor is inside the 2×2 and the site is passable
     /// (`UnitsManager_MoveUnitAndParent` in C++).
+    ///
+    /// The anchor is re-derived from the builder's **current** cell ([`Self::anchor_at`]),
+    /// not taken from the stale `anchor` field: the constructor may still be walking while
+    /// the site is selected.
     pub fn valid(&self, state: StateRef<'_>) -> bool {
-        self.is_valid_at(state, self.anchor, self.cursor)
+        let anchor = self.anchor_at(state, self.cursor);
+
+        self.is_valid_at(state, anchor, self.cursor)
     }
 
     /// Window cursor: `CURSOR_MAP2` over a valid cell, `CURSOR_UNIT_NO_GO`
@@ -241,7 +258,8 @@ impl BuildSiteSelect {
 
     /// Status line text for the HUD/log.
     pub fn status_line(&self, state: StateRef<'_>) -> String {
-        let (x, y) = (self.anchor.x, self.anchor.y);
+        let anchor = self.anchor_at(state, self.cursor);
+        let (x, y) = (anchor.x, anchor.y);
 
         if self.valid(state) {
             format!("Construction site: {x},{y} — LMB builds, Esc/RMB cancels")
@@ -259,6 +277,7 @@ impl BuildSiteSelect {
         frame: &mut RgbaBuffer,
         assets: &crate::Assets,
         viewport: &Viewport,
+        anchor: Point,
     ) -> Option<u32> {
         let tape_type = self.tape_type();
         let mut ghost = UnitInfo::new(tape_type, self.team, UnitId::NO_ID);
@@ -272,10 +291,7 @@ impl BuildSiteSelect {
         // center is the pixel `grid * 64 + 32` (`UnitInfo::SetPosition`).
         let (world_x, world_y) = crate::render::unit_anchor_world(
             &ghost,
-            (
-                f32::from(self.anchor.x) + 0.5,
-                f32::from(self.anchor.y) + 0.5,
-            ),
+            (f32::from(anchor.x) + 0.5, f32::from(anchor.y) + 0.5),
         );
         let (screen_x, screen_y) = viewport.world_to_screen(world_x, world_y);
         // The ghost is not a state unit: default C++ presentation
@@ -458,7 +474,8 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
         let builder_grid = unit.grid;
 
         let Some(anchor) =
-            self.state_ref().initial_build_site( team, unit_type, builder_grid, &[builder])
+            self.state_ref()
+                .initial_build_site(team, unit_type, builder_grid, &[builder])
         else {
             return false;
         };
@@ -497,8 +514,12 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
     pub fn confirm_build_site(&mut self, channel: SessionChannel) -> Option<String> {
         let (valid, anchor) = {
             let site = self.build_site.as_ref()?;
+            let anchor = site.anchor_at(self.state_ref(), site.cursor);
 
-            (site.valid(self.state_ref()), site.anchor)
+            (
+                site.is_valid_at(self.state_ref(), anchor, site.cursor),
+                anchor,
+            )
         };
 
         if !valid {
@@ -521,9 +542,9 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
                 .state_ref()
                 .unit(site.builder)
                 .map(|unit| unit.grid)
-                .unwrap_or(site.anchor);
+                .unwrap_or(anchor);
 
-            if builder_grid != site.anchor {
+            if builder_grid != anchor {
                 let builder = self.state_ref().unit(site.builder).cloned();
                 let command = builder.map(|builder| {
                     max_core::Command::Move(max_core::Packet38Move {
@@ -531,10 +552,10 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
                         order: builder.orders,
                         state: builder.state,
                         grid: builder_grid,
-                        move_to: site.anchor,
+                        move_to: anchor,
                         group_speed: builder.group_speed,
                         path: Some(max_core::MovePathData::Ground(
-                            max_core::pathfinding::append_linear_steps(builder_grid, site.anchor),
+                            max_core::pathfinding::append_linear_steps(builder_grid, anchor),
                         )),
                     })
                 });
@@ -544,7 +565,7 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
                 (builder_grid, None)
             }
         } else {
-            (site.anchor, None)
+            (anchor, None)
         };
 
         // Packet 38 (path) before the 08/P4 build order: `apply_packet_08` does not
@@ -580,8 +601,8 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
         Some(format!(
             "Construction site: {} at ({}, {})",
             crate::buildmenu::unit_name(site.unit_type),
-            site.anchor.x,
-            site.anchor.y
+            anchor.x,
+            anchor.y
         ))
     }
 
