@@ -139,52 +139,132 @@ fn cursor_selects_the_cell_the_player_points_at() {
 }
 
 #[test]
-fn a_walking_builder_keeps_the_ghost_on_its_cell() {
+fn select_site_order_freezes_the_builder_and_drops_its_route() {
     let (mut state, builder) = land_state();
-    let grid = state.snapshot().unit(builder).unwrap().grid;
+    let start = state.snapshot().unit(builder).unwrap().grid;
 
-    // The site selection is opened while the constructor stands at `grid`; the anchor
-    // starts on its cell.
+    // A walking constructor: `ORDER_MOVE`/`IN_PROGRESS` with a ground route.
+    {
+        use max_core::geo::PathStep;
+        use max_core::unit::{GroundPath, UnitPath};
+
+        let unit = state.unit_mut(builder).expect("constructor");
+        unit.orders = UnitOrder::Move;
+        unit.state = UnitOrderState::InProgress;
+        unit.path = Some(UnitPath::Ground(GroundPath {
+            end_x: start.x + 4,
+            end_y: start.y,
+            step_index: 0,
+            steps: vec![PathStep::new(1, 0); 4],
+        }));
+    }
+    let walking = state.snapshot().unit(builder).unwrap().clone();
+    assert_eq!(walking.orders, UnitOrder::Move);
+    assert!(walking.path.is_some(), "the constructor is walking");
+
+    // `MobileBuildMenu::Build`: `ORDER_BUILD`/`SELECT_SITE` + `unit->path = nullptr`
+    // (`buildmenu.cpp:915-921`).
+    let order = select_site_order(StateRef::from(&state), builder, 1).expect("order packet");
+    state.apply_now(order);
+
+    let unit = state.snapshot().unit(builder).unwrap().clone();
+    assert_eq!(
+        unit.orders,
+        UnitOrder::Build,
+        "Done issues ORDER_BUILD immediately"
+    );
+    assert_eq!(
+        unit.state,
+        UnitOrderState::SelectSite,
+        "the constructor is in the site selection state, not moving"
+    );
+    assert!(
+        unit.path.is_none(),
+        "the route is dropped, the builder stops"
+    );
+    assert_eq!(
+        (unit.prior_orders, unit.prior_state),
+        (UnitOrder::Move, UnitOrderState::InProgress),
+        "the prior order is kept for a cancel (GameManager_SelectBuildSite)"
+    );
+
+    // `SELECT_SITE` only animates (`units_manager.cpp:2881`): ticks do not move the
+    // constructor, even though the route was not consumed.
+    let grid = unit.grid;
+    for _ in 0..32 {
+        state.tick();
+    }
+    assert_eq!(
+        state.snapshot().unit(builder).unwrap().grid,
+        grid,
+        "the constructor stays where Build froze it"
+    );
+}
+
+#[test]
+fn the_anchor_is_always_one_of_the_four_cells_around_the_builder() {
+    let (state, builder) = land_state();
+    let builder_grid = state.snapshot().unit(builder).unwrap().grid;
+    let anchor = StateRef::from(&state)
+        .initial_build_site(
+            TeamId::RED,
+            UnitType::TrainingHall,
+            builder_grid,
+            &[builder],
+        )
+        .expect("a site next to the constructor");
+
     let mut select = BuildSiteSelect::new(
         builder,
         TeamId::RED,
         UnitType::Constructor,
         UnitType::TrainingHall,
         1,
-        grid,
-        grid,
+        builder_grid,
+        anchor,
     );
 
-    // The constructor keeps walking (the port leaves the match state untouched while the
-    // site is chosen) and no mouse-move re-anchors the ghost: the builder is now two
-    // cells left of the cell the player opened the site on.
-    let walked = Point::new(grid.x - 2, grid.y);
-    state.unit_mut(builder).unwrap().grid = walked;
+    // Every cursor cell selects the 2×2 corner of its quadrant; on the builder's line
+    // the previous axis value is kept (`GameManager_GetBuilderUnitCursor`). The cursor
+    // must stay inside the 2×2 for the cell to be valid (the hit test in C++), hence
+    // the adjacent cells.
+    let cases = [
+        (
+            Point::new(builder_grid.x + 1, builder_grid.y + 1),
+            Point::new(builder_grid.x, builder_grid.y),
+        ),
+        (
+            Point::new(builder_grid.x - 1, builder_grid.y + 1),
+            Point::new(builder_grid.x - 1, builder_grid.y),
+        ),
+        (
+            Point::new(builder_grid.x - 1, builder_grid.y - 1),
+            Point::new(builder_grid.x - 1, builder_grid.y - 1),
+        ),
+    ];
 
-    let anchor = select.anchor_at(StateRef::from(&state), select.cursor);
+    for (cursor, expected) in cases {
+        select.update_cursor(StateRef::from(&state), cursor);
 
-    assert!(
-        production::site_covers(UnitType::TrainingHall, anchor, walked),
-        "the ghost must stay on the walking constructor: anchor {anchor:?}, builder {walked:?}"
-    );
-    // The cursor is still at the old cell, so the site is not confirmable yet — but the
-    // ghost itself is drawn on the constructor, not left behind.
-    assert!(
-        select
-            .status_line(StateRef::from(&state))
-            .contains(&format!("{},{}", anchor.x, anchor.y)),
-        "got {}",
-        select.status_line(StateRef::from(&state))
-    );
+        assert_eq!(select.anchor, expected, "cursor {cursor:?}");
+        assert!(
+            production::site_covers(UnitType::TrainingHall, select.anchor, builder_grid),
+            "the 2×2 {expected:?} must cover the constructor's cell {builder_grid:?}"
+        );
+        assert!(
+            select.valid(StateRef::from(&state)),
+            "free land under the site is valid for cursor {cursor:?}"
+        );
+    }
 }
 
 #[test]
-fn a_damaged_anchor_is_replaced_on_the_builder() {
+fn an_anchor_away_from_the_builder_is_never_accepted() {
     let (state, builder) = land_state();
     let builder_grid = state.snapshot().unit(builder).unwrap().grid;
-    // An anchor three cells away from the builder — that never happens with
-    // `GetBuilderUnitCursor`. It is never accepted, and the selection re-derives a
-    // covering anchor on the builder instead of building remotely.
+    // An anchor three cells away from the builder — `GetBuilderUnitCursor` never
+    // produces it. It must not let the player build remotely: the cursor is not inside
+    // the anchor's 2×2 root around the builder.
     let far = Point::new(builder_grid.x + 3, builder_grid.y);
     let select = BuildSiteSelect::new(
         builder,
@@ -196,14 +276,15 @@ fn a_damaged_anchor_is_replaced_on_the_builder() {
         far,
     );
 
-    assert!(!select.is_valid_at(StateRef::from(&state), far, far));
-    assert_eq!(
-        select.anchor_at(StateRef::from(&state), select.cursor),
-        builder_grid,
-        "the stale anchor is re-derived on the constructor"
+    assert!(
+        !select.is_valid_at(StateRef::from(&state), far, far),
+        "a site that does not cover the builder is invalid"
     );
-    assert!(select.valid(StateRef::from(&state)));
-    assert_eq!(select.cursor_id(StateRef::from(&state)), CursorId::Map2);
+    assert_eq!(
+        select.cursor_id(StateRef::from(&state)),
+        CursorId::UnitNoGo,
+        "C++ CURSOR_UNIT_NO_GO"
+    );
 }
 
 #[test]

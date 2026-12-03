@@ -1023,7 +1023,10 @@ pub struct PreferencesInfo {
 impl Default for PreferencesInfo {
     fn default() -> Self {
         Self {
-            play_mode: PlayMode::SimultaneousMoves,
+            // The default of a fresh match (owner decision 2026-12-03): `LocalSetup`
+            // starts turn-based, so the main-menu `Options` window shows the same
+            // mode before a match is created.
+            play_mode: PlayMode::TurnBased,
             opponent: Opponent::Apprentice,
             victory_limit: 50,
             victory_type: VictoryType::Duration,

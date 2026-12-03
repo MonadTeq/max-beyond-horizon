@@ -20,6 +20,10 @@
 shot main-menu
 menu new_game
 assert screen=Options
+# The scenario was recorded in `Simultaneous Moves` (the former match default).
+# The port default is now `Turn Based` (owner decision 2026-12-03), so pin the mode
+# the golden frames were shot in: the `Simultaneous Moves` row, centre (530,130).
+click 530 130
 
 # Условие победы: Duration = 1 ход (поле «turns»).
 click 460 378

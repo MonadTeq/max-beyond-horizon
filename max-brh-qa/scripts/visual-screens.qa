@@ -58,6 +58,10 @@ key ESC
 assert screen=MainMenu
 
 menu new_game
+# The options golden was recorded in `Simultaneous Moves` (the former match
+# default). The port default is now `Turn Based` (owner decision 2026-12-03), so
+# pin the mode this screen reference was shot in.
+click 530 130
 shot options
 assert screen=Options
 

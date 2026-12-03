@@ -74,12 +74,13 @@ build select 13
 build done
 assert build=closed
 # C++ `MobileBuildMenu::Build` для здания (`base_unit.GetFlags() & BUILDING`):
-# заказ ЕЩЁ НЕ отдан — `UnitsManager_SetNewOrderInt(unit, ORDER_BUILD,
-# ORDER_STATE_SELECT_SITE)` и временная лента `LRGTAPE` (призрак 2×2,
-# `GameManager_TempTape`). Ни приказа, ни площадки в мире пока нет.
+# `Done` СРАЗУ ставит `ORDER_BUILD`/`ORDER_STATE_SELECT_SITE` и сбрасывает маршрут
+# (`buildmenu.cpp:915-921`) — строитель замирает на месте; временная лента
+# `LRGTAPE` (призрак 2×2, `GameManager_TempTape`) привязана к его клетке.
+# Площадки в мире пока нет — она появится только после LMB.
 assert build-site=open
 assert build-site=valid
-assert unit-order=await
+assert unit-order=build
 assert site=none
 shot build-site-select
 

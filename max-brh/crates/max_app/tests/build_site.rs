@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use max_app::local::LocalSetup;
 use max_app::{handle_session_input, App, AppConfig, InputEvent, Transition};
-use max_core::enums::{UnitOrder, UnitType};
+use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
 use max_core::team::{TeamId, TeamKind};
 use max_core::unit::UnitId;
@@ -157,9 +157,17 @@ fn order_site_selection(app: &mut App, builder: UnitId) -> Point {
         .commit_build_menu(max_app::SessionChannel::Local)
         .expect("Done обработан");
     assert!(app.build_site().is_some(), "выбор места открыт ({line})");
-    assert!(
-        app.state_ref().unit(builder).expect("строитель").orders == UnitOrder::Await,
-        "до подтверждения клетки приказ не отдан"
+
+    let unit = app.state_ref().unit(builder).expect("строитель");
+    assert_eq!(
+        unit.orders,
+        UnitOrder::Build,
+        "Done сразу ставит ORDER_BUILD (buildmenu.cpp:921)"
+    );
+    assert_eq!(
+        unit.state,
+        UnitOrderState::SelectSite,
+        "строитель замер в ORDER_STATE_SELECT_SITE"
     );
 
     app.build_site().expect("режим выбора").anchor
@@ -249,9 +257,17 @@ fn order_site_selection_via(app: &mut App, builder: UnitId, popup: bool) -> Poin
         .commit_build_menu(max_app::SessionChannel::Local)
         .expect("Done обработан");
     assert!(app.build_site().is_some(), "выбор места открыт ({line})");
-    assert!(
-        app.state_ref().unit(builder).expect("строитель").orders == UnitOrder::Await,
-        "до подтверждения клетки приказ не отдан"
+
+    let unit = app.state_ref().unit(builder).expect("строитель");
+    assert_eq!(
+        unit.orders,
+        UnitOrder::Build,
+        "Done сразу ставит ORDER_BUILD (buildmenu.cpp:921)"
+    );
+    assert_eq!(
+        unit.state,
+        UnitOrderState::SelectSite,
+        "строитель замер в ORDER_STATE_SELECT_SITE"
     );
 
     app.build_site().expect("режим выбора").anchor
@@ -378,40 +394,6 @@ fn lmb_places_the_site_in_the_chosen_cell_and_the_builder_works_at_its_center() 
     let (builder, builder_grid) = spawn_builder(&mut app);
 
     place_and_assert_centered(&mut app, builder, builder_grid, false);
-}
-
-#[cfg_attr(
-    not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
-)]
-#[test]
-fn ghost_follows_a_walking_builder() {
-    if original_data::original_data_missing() {
-        return;
-    }
-    let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
-    let (builder, builder_grid) = spawn_builder(&mut app);
-
-    let before = app.render_frame();
-    let _ = order_site_selection(&mut app, builder);
-
-    // The constructor keeps walking while the site is chosen; no mouse move re-anchors
-    // the ghost. The frame must draw the tape on the builder's **new** cell, not leave
-    // it behind at the cell the mode was opened on.
-    let walked = Point::new(builder_grid.x - 1, builder_grid.y - 1);
-    app.universe_mut()
-        .unit_mut(builder)
-        .expect("constructor")
-        .grid = walked;
-
-    let after = app.render_frame();
-    let (cx, cy) = screen_point(&app, walked);
-    let changed = count_changed_in_rect(&before, &after, cx - 64, cy - 64, 128, 128);
-
-    assert!(
-        changed > 100,
-        "the ghost must stay on the walking constructor ({changed} px at {walked:?})"
-    );
 }
 
 /// The same scenario, but `BuildMenu` is opened via the user path — the unit popup

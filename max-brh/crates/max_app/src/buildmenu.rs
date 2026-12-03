@@ -1443,8 +1443,9 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
     /// Returns a line for the HUD log: what to build or why it is impossible.
     ///
     /// A mobile builder and a building (`MobileBuildMenu::Build`, C++
-    /// `(base_unit.GetFlags() & BUILDING)`) — the order **does not go yet**:
-    /// the site selection mode opens (`ORDER_STATE_SELECT_SITE`), the site is placed by
+    /// `(base_unit.GetFlags() & BUILDING)`) — the builder is **frozen at once** by
+    /// `ORDER_BUILD`/`ORDER_STATE_SELECT_SITE` (`buildmenu.cpp:921`) and the site
+    /// selection mode opens; the site cell is placed by
     /// [`crate::App::confirm_build_site`] on LMB. A factory (and the engineer's
     /// non-buildings) go the former way — straight into the queue.
     pub fn commit_build_menu(&mut self, channel: SessionChannel) -> Option<String> {
@@ -1468,7 +1469,7 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
         {
             self.build_menu = Some(menu);
 
-            if self.open_build_site(unit_type, build_rate) {
+            if self.open_build_site(unit_type, build_rate, channel) {
                 let site = self.build_site.as_ref().map(|site| site.anchor);
                 let (x, y) = site.map_or((0, 0), |site| (site.x, site.y));
 

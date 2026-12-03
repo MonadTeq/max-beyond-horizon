@@ -114,8 +114,14 @@ pub const START_POSITIONS: [Point; LOCAL_TEAM_COUNT] = [
 /// Local match parameters — what the setup screen returns.
 ///
 /// Default values — `settings.cpp` (`timer=180`, `endturn=45`,
-/// `start_gold=150`, `play_mode=1`, `victory_type=0`, `victory_limit=50`,
-/// `opponent=1`, resource levels `1/1/1/0`).
+/// `start_gold=150`, `victory_type=0`, `victory_limit=50`, `opponent=1`,
+/// resource levels `1/1/1/0`).
+///
+/// The game mode is the owner's decision (2026-12-03): a fresh match is
+/// [`PlayMode::TurnBased`], while the `Setup` dialog keeps both radio items, so
+/// `Simultaneous Moves` remains selectable. The C++ settings default is `1`
+/// (`play_mode`, `settings.cpp:120` — simultaneous); the port deliberately starts
+/// turn-based (see `max-brh-docs/architecture/client/plan-modes.md`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalSetup {
     /// Human name (the player team).
@@ -202,7 +208,7 @@ impl Default for LocalSetup {
             opponent: max_core::enums::Opponent::Average as u8,
             timer: 180,
             endturn: 45,
-            play_mode: max_core::enums::PlayMode::SimultaneousMoves,
+            play_mode: max_core::enums::PlayMode::TurnBased,
             start_gold: 150,
             raw: 1,
             fuel: 1,

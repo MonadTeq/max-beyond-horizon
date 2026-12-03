@@ -1,28 +1,36 @@
-//! Build site selection mode — a port of the `ORDER_STATE_SELECT_SITE` constructor
-//! (`buildmenu.cpp:921`, `game_manager.cpp:4566/5829`).
+//! Build site selection mode — a port of `ORDER_STATE_SELECT_SITE`
+//! (`buildmenu.cpp:872/921`, `game_manager.cpp:4566/5829`).
 //!
 //! # What C++ does (oracle)
 //!
 //! 1. `MobileBuildMenu::Build` (`buildmenu.cpp:872`): the player chose a building
 //!    (`Unit::GetFlags() & BUILDING`) and pressed `Done` → `Build`
-//!    (`UnitsManager_IssueBuildOrder`) checks four 2×2 anchors around
-//!    the builder, then `UnitsManager_SetNewOrderInt(unit, ORDER_BUILD,
-//!    ORDER_STATE_SELECT_SITE)` and **spawns a temporary "tape"**
+//!    (`UnitsManager_IssueBuildOrder`, `:889`) checks the four 2×2 anchors around
+//!    the builder, sets `ORDER_BUILD`/`ORDER_STATE_SELECT_SITE`
+//!    (`:921`) and **spawns a temporary "tape"**
 //!    `GameManager_TempTape = UnitsManager_SpawnUnit(LRGTAPE, …, grid_x,
 //!    grid_y, unit)` — this is the site ghost (not a building ghost and not
-//!    a frame). The message is `_(06cb)`.
+//!    a frame). The route is dropped first (`unit->path = nullptr`, `:915`), so the
+//!    constructor **stops where it stands** for the whole selection: the
+//!    `SELECT_SITE` order processor only animates it (`units_manager.cpp:2881`).
+//!    The message is `_(06cb)`.
 //! 2. `GameManager_GetBuilderUnitCursor` (`game_manager.cpp:5829`) on every
-//!    mouse move: for the constructor the 2×2 tape is bound to the builder
-//!    (`site_anchor_for_cursor`) and moved by `UnitsManager_MoveUnit`;
-//!    `CURSOR_MAP2` — if `UnitsManager_MoveUnitAndParent` returned
-//!    passability **and** the cursor fell inside the 2×2, otherwise `CURSOR_UNIT_NO_GO`.
+//!    mouse move: for the constructor the 2×2 tape is bound to the builder —
+//!    `target_grid_x/y` is the builder's cell or one cell before it, i.e. one of the
+//!    four 2×2 anchors **covering the builder's cell**; the tape is moved by
+//!    `UnitsManager_MoveUnit`. `CURSOR_MAP2` — if
+//!    `UnitsManager_MoveUnitAndParent` returned passability **and** the cursor
+//!    fell inside the 2×2, otherwise `CURSOR_UNIT_NO_GO`.
 //! 3. `GameManager_PathBuild` (`game_manager.cpp:4566`) on LMB:
-//!    `move_to = TempTape->grid`, the tape is destroyed, `UnitsManager_StartBuild`
-//!    → `ORDER_BUILD`/`INIT`; on the next tick `UnitInfo::StartBuilding`
-//!    places the real site (`LRGTAPE`+`LRGCONES`+`LRGSLAB`) at `move_to`.
-//! 4. Cancel — `GameManager_ManagePlayerAction` → `GameManager_SelectBuildSite`:
-//!    the tape is destroyed, `BuildList` is cleared, the orders are restored.
-//!    This is how RMB and (in C++) a click on an invalid cell work.
+//!    `move_to = TempTape->grid` (`:4571`), the tape is destroyed,
+//!    `UnitsManager_StartBuild` → `ORDER_BUILD`/`INIT`; on the next tick
+//!    `UnitInfo::StartBuilding` places the real site
+//!    (`LRGTAPE`+`LRGCONES`+`LRGSLAB`) at `move_to`, and the builder works from
+//!    its cell inside that 2×2 footprint.
+//! 4. Cancel — `GameManager_ManagePlayerAction` → `GameManager_SelectBuildSite`
+//!    (`:3529`): the tape is destroyed, `BuildList` is cleared, the orders are
+//!    restored to the ones the builder had before `Build`. This is how RMB/Esc and
+//!    a click on an invalid cell work.
 //! 5. After `StartBuilding` the constructor goes through `ORDER_AWAIT_TAPE_POSITIONING`
 //!    (`UnitInfo::PositionInTape`, `unitinfo.cpp:4414`). First
 //!    `Paths_UpdateAngle` turns it toward `GetTargetUnitAngle` (for 2×2 —
@@ -35,14 +43,16 @@
 //!
 //! # What is ported
 //!
-//! * Binding the 2×2 anchor to the builder and validating the cell — `max_core::production`
-//!   ([`max_core::production::initial_build_site`],
-//!   [`max_core::production::site_anchor_for_cursor`],
-//!   [`max_core::production::site_covers`],
-//!   [`max_core::production::is_site_accessible`]).
-//!   The anchor is re-derived from the builder's **current** cell on every frame and on
-//!   confirmation ([`BuildSiteSelect::anchor_at`]): a constructor that is still walking
-//!   when the site is chosen keeps the ghost on itself instead of leaving it behind.
+//! * **The order is issued by `Done`**, not by LMB: `Build` submits
+//!   `ORDER_BUILD`/`SELECT_SITE` immediately ([`select_site_order`]) and the
+//!   builder freezes where it stands. The anchor is therefore chosen around a
+//!   stationary builder, exactly as in C++ — it can never be left behind or
+//!   drift while the player moves the mouse.
+//! * Choosing the cell: [`BuildSiteSelect::anchor_at`] returns one of the four
+//!   anchors covering the builder (`max_core::production::site_anchor_for_cursor`),
+//!   validity is checked by `max_core::production::site_covers` +
+//!   `max_core::production::is_site_accessible_ignoring`
+//!   (`UnitsManager_MoveUnitAndParent`).
 //! * The ghost is **the same decal** `LRGTAPE`/`SMLTAPE` that C++ spawns (drawn by
 //!   the common sprite loop), the cursor `CURSOR_MAP2`/`CURSOR_UNIT_NO_GO`
 //!   (SDL layer, like `Cursor_SetCursor`).
@@ -52,7 +62,8 @@
 //!   on the next tick (`StartBuilding`/`INIT`), which is invisible at 60 fps; in
 //!   the port `unit_order::start_building` is idempotent and on the next tick
 //!   only switches the builder to `PositionInTape`.
-//! * RMB/Esc — cancel without an order (the order is not sent).
+//! * RMB/Esc/a click on an invalid cell — cancel: the orders are restored by a
+//!   packet ([`crate::App::cancel_build_site`]), no site is created.
 //! * Shift to the tape center — [`tape_center_offset`]: turning toward the tape
 //!   (`unit_order::position_in_tape`), then 8 px × 4 ticks = 32 px along
 //!   DIRECTION_OFFSETS[unit.angle] (OffsetDrawZones), applied by the renderer
@@ -62,8 +73,16 @@
 //! # Deliberate differences
 //!
 //! * C++ spawns a temporary tape in the world (`GameManager_TempTape`); the port draws
-//!   it as a UI ghost — the match state, the unit counter, the CRC and the save do not
-//!   change while the player chooses a place.
+//!   it as a UI ghost — the unit counter, the CRC and the save do not change while
+//!   the player chooses a place. The builder's **order** is real match state, so the
+//!   freeze is a command (see below).
+//! * C++ sends packet 38 with the cleared route and applies `SELECT_SITE` locally
+//!   (`buildmenu.cpp:915-922`); the port sends one 08/P4 packet for the whole action
+//!   so that every lockstep peer freezes the builder at the same deterministic point
+//!   and a cancel can be replayed from the same packet stream. The port's
+//!   packet carries an empty build queue: C++ fills `BuildList` at `Build`, here the
+//!   head stays in [`BuildSiteSelect`] until confirmation, so a cancel needs no
+//!   packet to clear the queue.
 //! * `GetBuilderUnitCursor` for `ENGINEER` (`game_manager.cpp:5854-5909`)
 //!   is ported: the 1×1 tape stands in the cursor cell, only in the row/column of
 //!   the engineer; enabled by the `Path` button (`BLDPTH_U`, `buildmenu.cpp:836`).
@@ -78,6 +97,7 @@
 use max_core::access;
 use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::{Point, DIRECTION_OFFSETS};
+use max_core::input::{Command, OrderPayload, Packet08Order};
 use max_core::production;
 use max_core::team::TeamId;
 use max_core::unit::{UnitId, UnitInfo};
@@ -172,29 +192,22 @@ impl BuildSiteSelect {
     }
 
     /// Anchor for an arbitrary cursor cell (C++
-    /// `GameManager_GetBuilderUnitCursor`): binding to the builder keeping the
-    /// previous axis when the cursor is exactly on its line; for the engineer — the cell itself.
+    /// `GameManager_GetBuilderUnitCursor`): one of the four 2×2 corners covering
+    /// the builder's cell; the previous value is kept on an axis while the cursor is
+    /// exactly on the builder's line (hence `previous` is passed). For the engineer —
+    /// the cell itself.
     ///
-    /// The previous anchor is only kept when it still covers the builder: the builder may
-    /// be walking while the site is chosen (the port keeps the match state untouched in
-    /// this mode), and re-using a stale anchor would leave the ghost — and the confirmed
-    /// site — away from the constructor. A candidate that does not cover the builder is
-    /// re-derived from the builder cell, so the ghost always stands on the constructor.
+    /// The builder is frozen by `ORDER_BUILD`/`SELECT_SITE` for the whole selection
+    /// ([`select_site_order`]), so its cell cannot change and the returned anchor always
+    /// covers it.
     pub fn anchor_at(&self, state: StateRef<'_>, cursor: Point) -> Point {
         if self.is_engineer() {
             return cursor;
         }
 
-        let Some(unit) = state.unit(self.builder) else {
-            return self.anchor;
-        };
-
-        let candidate = production::site_anchor_for_cursor(unit.grid, cursor, self.anchor);
-
-        if production::site_covers(self.unit_type, candidate, unit.grid) {
-            candidate
-        } else {
-            production::site_anchor_for_cursor(unit.grid, cursor, unit.grid)
+        match state.unit(self.builder) {
+            Some(unit) => production::site_anchor_for_cursor(unit.grid, cursor, self.anchor),
+            None => self.anchor,
         }
     }
 
@@ -237,9 +250,8 @@ impl BuildSiteSelect {
     /// Whether the current cell is valid: the cursor is inside the 2×2 and the site is passable
     /// (`UnitsManager_MoveUnitAndParent` in C++).
     ///
-    /// The anchor is re-derived from the builder's **current** cell ([`Self::anchor_at`]),
-    /// not taken from the stale `anchor` field: the constructor may still be walking while
-    /// the site is selected.
+    /// The anchor is derived around the builder's cell ([`Self::anchor_at`]); the builder
+    /// is frozen by the `SELECT_SITE` order, so the ghost never drifts away from it.
     pub fn valid(&self, state: StateRef<'_>) -> bool {
         let anchor = self.anchor_at(state, self.cursor);
 
@@ -448,6 +460,52 @@ pub fn site_center_world(unit_type: UnitType, anchor: Point) -> (i32, i32) {
     )
 }
 
+/// `UnitsManager_SetNewOrderInt(unit, ORDER_BUILD, ORDER_STATE_SELECT_SITE)` plus the
+/// route drop of `MobileBuildMenu::Build` (`buildmenu.cpp:915-922`) as one order packet.
+///
+/// The builder stops where it stands: `SELECT_SITE` only animates it
+/// (`units_manager.cpp:2881`), and `apply_packet_08` drops the path for exactly this
+/// order/state pair. The queue head stays in [`BuildSiteSelect`] until the site is
+/// confirmed (the port's deliberate difference, see the module docs), hence the empty
+/// `build_list` and `build_time = 0` — C++ fills them in `Build` but only the
+/// confirmation makes them meaningful.
+pub(crate) fn select_site_order(
+    state: StateRef<'_>,
+    builder: UnitId,
+    build_rate: u16,
+) -> Option<Command> {
+    let unit = state.unit(builder)?;
+    let data = state.order_data(builder);
+
+    Some(Command::Order(Packet08Order {
+        unit: builder,
+        payload: OrderPayload::P4(max_core::input::PayloadP4 {
+            p3: max_core::input::PayloadP3 {
+                p2: max_core::input::PayloadP2 {
+                    p1: max_core::input::PayloadP1 {
+                        order: UnitOrder::Build,
+                        state: UnitOrderState::SelectSite,
+                        prior_order: unit.orders,
+                        prior_state: unit.state,
+                        disabled_reaction_fire: unit.disabled_reaction_fire,
+                    },
+                    parent_unit: unit.parent_unit,
+                    experience: unit.experience,
+                },
+                move_to: data.move_to,
+                fire_on: data.fire_on,
+                enemy_unit: unit.enemy_unit,
+                transfer_cargo: unit.transfer_cargo,
+                stealth_dice_roll: unit.stealth_dice_roll,
+            },
+            repeat_build: false,
+            build_time: 0,
+            build_rate: build_rate.max(1),
+            build_list: Vec::new(),
+        }),
+    }))
+}
+
 // ---------------------------------------------------------------------------
 // Integration with the application
 // ---------------------------------------------------------------------------
@@ -463,7 +521,16 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
     /// `false` — there is no passable 2×2 anchor next to the builder
     /// (`UnitsManager_IssueBuildOrder` returned `false`, `BuildMenu` stays
     /// open with an error message).
-    pub fn open_build_site(&mut self, unit_type: UnitType, build_rate: u16) -> bool {
+    ///
+    /// On success the builder is frozen by [`select_site_order`] (C++
+    /// `UnitsManager_SetNewOrderInt` + `unit->path = nullptr`) **before** the ghost
+    /// is shown, so the chosen 2×2 always covers the cell it stands on.
+    pub fn open_build_site(
+        &mut self,
+        unit_type: UnitType,
+        build_rate: u16,
+        channel: SessionChannel,
+    ) -> bool {
         let Some(menu) = self.build_menu.as_ref() else {
             return false;
         };
@@ -479,6 +546,20 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
         else {
             return false;
         };
+
+        // `UnitsManager_IssueBuildOrder` (`units_manager.cpp:4998`) returned the tape
+        // cell; C++ then issues `ORDER_BUILD`/`SELECT_SITE` and drops the route
+        // (`buildmenu.cpp:915-922`). The freeze is a command, so lockstep peers keep
+        // the same builder state while the place is chosen.
+        let Some(order) = select_site_order(self.state_ref(), builder, build_rate) else {
+            return false;
+        };
+
+        if channel.is_lockstep() {
+            self.hud.pending.push(order);
+        } else if self.apply_immediate(order) != max_core::ApplyOutcome::Applied {
+            return false;
+        }
 
         // The order left the screen: the camera returns to the builder while the
         // ghost tape is placed (owner decision 2026-12-01, see
@@ -497,9 +578,34 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
         true
     }
 
-    /// Cancels the site selection (`GameManager_SelectBuildSite`): the order is not sent.
-    pub fn cancel_build_site(&mut self) -> Option<String> {
+    /// Cancels the site selection (`GameManager_SelectBuildSite`,
+    /// `game_manager.cpp:3536-3546`): the builder's orders are restored and no site is
+    /// placed.
+    pub fn cancel_build_site(&mut self, channel: SessionChannel) -> Option<String> {
         let site = self.build_site.take()?;
+
+        // `GameManager_SelectBuildSite`: `BuildList.Clear()` + `SetOrder(prior)` +
+        // `SetOrderState(priorState)`. The queue was never filled by this mode (see
+        // [`select_site_order`]), so only the order has to travel.
+        let restore = {
+            let state = self.state_ref();
+            state.unit(site.builder).and_then(|unit| {
+                max_core::order_build::order_for_unit(
+                    state,
+                    site.builder,
+                    unit.prior_orders,
+                    unit.prior_state,
+                )
+            })
+        };
+
+        if let Some(order) = restore {
+            if channel.is_lockstep() {
+                self.hud.pending.push(order);
+            } else {
+                self.apply_immediate(order);
+            }
+        }
 
         Some(format!(
             "Build cancelled: {} not ordered",
@@ -524,7 +630,7 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
 
         if !valid {
             return self
-                .cancel_build_site()
+                .cancel_build_site(channel)
                 .map(|line| format!("{line} (invalid cell {},{} )", anchor.x, anchor.y));
         }
 

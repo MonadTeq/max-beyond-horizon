@@ -1,5 +1,15 @@
 use super::*;
 
+/// The main-menu `Options` window shows the default match mode of a fresh game:
+/// turn-based (owner decision 2026-12-03), like `LocalSetup::default`.
+#[test]
+fn preferences_show_the_default_match_mode() {
+    let info = PreferencesInfo::default();
+
+    assert_eq!(info.play_mode, PlayMode::TurnBased);
+    assert_eq!(info.play_mode_text(), "Play Mode: Turn Based");
+}
+
 fn dialog(variant: PreferencesVariant) -> PreferencesDialog {
     PreferencesDialog::new(variant, Preferences::default(), PreferencesInfo::default())
 }

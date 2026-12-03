@@ -1324,7 +1324,7 @@ pub fn cursor_grid(app: &crate::App, mouse: Option<(i32, i32)>) -> Option<Point>
 /// form: the help mode (`HelpMenu_Menu`, `helpmenu.cpp:318`) and the build site
 /// ghost (`GameManager_TempTape`; in C++ it is handled by
 /// `GameManager_GetBuilderUnitCursor`/`SELECT_SITE`, in the port — [`crate::buildsite`],
-/// because the order has not been issued yet).
+/// where the builder is frozen by the `SELECT_SITE` order and the tape is a UI ghost).
 pub fn session_cursor(app: &crate::App, mouse: Option<(i32, i32)>) -> (CursorId, usize) {
     let Some((x, y)) = mouse else {
         return (CursorId::Hand, 0);

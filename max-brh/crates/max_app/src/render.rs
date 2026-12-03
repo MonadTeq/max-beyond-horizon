@@ -2989,8 +2989,9 @@ impl<D: Dispatcher> App<D> {
     ///
     /// C++ spawns a real `LRGTAPE`/`SMLTAPE` tape for the time of
     /// `ORDER_STATE_SELECT_SITE` and moves it after the cursor; the port draws **the same
-    /// sprite** without writing into the match state РІР‚вЂќ the order is not issued before LMB, and
-    /// the unit counter/CRC/save do not change.
+    /// sprite** as a UI ghost: `Build` has already frozen the builder with the
+    /// `SELECT_SITE` order, but the temporary tape still does not exist in the world,
+    /// so the unit counter/CRC/save do not change.
     fn draw_build_site_ghost(
         &self,
         frame: &mut RgbaBuffer,
@@ -3001,9 +3002,9 @@ impl<D: Dispatcher> App<D> {
             return;
         };
 
-        // Re-anchor from the builder's **current** cell every frame: the constructor may
-        // still be walking while the site is chosen, and a stale anchor would draw the
-        // tape away from it (`buildsite::BuildSiteSelect::anchor_at`).
+        // The anchor is one of the four 2×2 corners around the builder's cell
+        // (`buildsite::BuildSiteSelect::anchor_at`); the builder is frozen by the
+        // `SELECT_SITE` order for the whole selection, so the ghost cannot drift.
         let anchor = site.anchor_at(self.state_ref(), site.cursor);
 
         if site.draw_ghost(frame, assets, viewport, anchor).is_some() {

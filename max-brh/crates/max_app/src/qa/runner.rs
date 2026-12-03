@@ -1501,7 +1501,7 @@ impl QaRunner {
                     app.close_build_menu();
                     "меню закрыто".to_string()
                 } else {
-                    app.cancel_build_site()
+                    app.cancel_build_site(crate::SessionChannel::Local)
                         .unwrap_or_else(|| "выбор места отменён".to_string())
                 }
             }
@@ -1522,7 +1522,8 @@ impl QaRunner {
     }
 
     /// `build cursor X Y` — hover the mouse over a cell without a click: the tape ghost
-    /// moves (`GameManager_GetBuilderUnitCursor`), no order is issued.
+    /// moves (`GameManager_GetBuilderUnitCursor`); the builder is already frozen by the
+    /// `SELECT_SITE` order issued in `build done`, and the site is not placed yet.
     fn build_cursor(&mut self, grid: Point) -> Result<Flow, String> {
         if self.app.build_site().is_none() {
             return Err("build cursor: режим выбора места не открыт".to_string());

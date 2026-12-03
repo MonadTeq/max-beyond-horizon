@@ -503,9 +503,9 @@ fn builder_stop_cancels_the_build_and_build_returns() {
 
     let ordered = app.build_menu_select(0) && app.commit_build_menu(max_app::SessionChannel::Local).is_some();
     assert!(ordered, "заказ постройки применён");
-    // A building for a mobile builder (`MobileBuildMenu::Build`): `Done`
-    // opens the site selection (`ORDER_STATE_SELECT_SITE`), the order goes only
-    // on cell confirmation (`GameManager_PathBuild`).
+    // A building for a mobile builder (`MobileBuildMenu::Build`): `Done` freezes
+    // the builder with `ORDER_BUILD`/`ORDER_STATE_SELECT_SITE` and opens the site
+    // selection; the site cell goes with the confirmation (`GameManager_PathBuild`).
     assert!(
         app.build_site().is_some(),
         "после Done открыт режим выбора места"

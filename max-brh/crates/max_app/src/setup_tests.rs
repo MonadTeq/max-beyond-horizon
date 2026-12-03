@@ -188,6 +188,51 @@ fn radio_indices_map_settings_to_cpp_rows() {
 }
 
 #[test]
+fn default_game_mode_is_turn_based_and_simultaneous_stays_selectable() {
+    use crate::ui::InputEvent;
+
+    let mut form = GameSetupForm::default();
+    assert_eq!(
+        form.setup.play_mode,
+        PlayMode::TurnBased,
+        "a fresh match is turn-based (owner decision 2026-12-03)"
+    );
+    assert_eq!(form.setup.effective_play_mode(), PlayMode::TurnBased);
+    assert_eq!(
+        LocalSetup::default().play_mode,
+        PlayMode::TurnBased,
+        "LocalSetup::default is the single default of the match mode"
+    );
+
+    // The Setup dialog still offers `Simultaneous Moves`: the radio group keeps both
+    // C++ rows (`gameconfigmenu.cpp`, `CONFIG_ITEMS[29..30]`).
+    let simultaneous = CONFIG_ITEMS[30].rect;
+    form.handle_input(
+        InputEvent::MouseClick(simultaneous.ulx + 5, simultaneous.uly + 5),
+        640,
+        480,
+    );
+    assert_eq!(
+        form.setup.play_mode,
+        PlayMode::SimultaneousMoves,
+        "Simultaneous Moves remains selectable"
+    );
+    assert_eq!(
+        form.setup.effective_play_mode(),
+        PlayMode::SimultaneousMoves,
+        "a single-player match keeps the chosen mode"
+    );
+
+    let turn_based = CONFIG_ITEMS[29].rect;
+    form.handle_input(
+        InputEvent::MouseClick(turn_based.ulx + 5, turn_based.uly + 5),
+        640,
+        480,
+    );
+    assert_eq!(form.setup.play_mode, PlayMode::TurnBased);
+}
+
+#[test]
 fn single_player_human_selection_moves_the_flag() {
     let mut form = GameSetupForm::default();
     form.setup.team_types = [

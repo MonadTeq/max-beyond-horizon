@@ -3726,13 +3726,15 @@ where
 ///
 /// Repeats C++:
 /// * **mouse move** — `GameManager_GetBuilderUnitCursor`: the tape ghost
-///   is moved under the cursor (the 2×2 anchor is bound to the builder), the window cursor
-///   becomes `CURSOR_MAP2`/`CURSOR_UNIT_NO_GO`;
-/// * **LMB on the map** — `GameManager_PathBuild`: the `ORDER_BUILD` order with
-///   the site cell; on an invalid cell C++ (`CURSOR_UNIT_NO_GO` →
-///   `ManagePlayerAction`) cancels the selection;
-/// * **RMB on the map / Esc** — cancel (`GameManager_SelectBuildSite`): the order does not
-///   go, the builder queue does not change.
+///   is moved under the cursor (the 2×2 anchor is one of the four covering the
+///   builder's cell), the window cursor becomes `CURSOR_MAP2`/`CURSOR_UNIT_NO_GO`;
+///   the builder itself is already frozen by the `SELECT_SITE` order;
+/// * **LMB on the map** — `GameManager_PathBuild`: the site cell goes into the
+///   `ORDER_BUILD`/`INIT` packet (`move_to`); on an invalid cell C++
+///   (`CURSOR_UNIT_NO_GO` → `ManagePlayerAction`) cancels the selection and the
+///   builder's prior orders are restored;
+/// * **RMB on the map / Esc** — cancel (`GameManager_SelectBuildSite`): the site is
+///   not placed and the prior orders are restored.
 ///
 /// `None` — the event is not ours (a click on a panel/a key other than Esc): the caller
 /// will handle it the usual way, like C++ with the main menu enabled.
@@ -3795,7 +3797,7 @@ where
                 // C++: `CURSOR_UNIT_NO_GO` → `GameManager_ManagePlayerAction` —
                 // the selection is canceled entirely.
                 app.play_sfx(Sfx::Cancel);
-                app.cancel_build_site()
+                app.cancel_build_site(app.session_channel())
                     .map(|line| format!("{line} (invalid cell {},{} )", grid.x, grid.y))
             };
 
@@ -3810,14 +3812,14 @@ where
             // RMB on the map cancels the build-site selection; on a panel — the usual handling.
             grid_at(app, x, y)?;
 
-            if let Some(line) = app.cancel_build_site() {
+            if let Some(line) = app.cancel_build_site(app.session_channel()) {
                 app.hud_mut().push_log(line);
             }
 
             Some(Transition::None)
         }
         InputEvent::Key(Key::Escape) => {
-            if let Some(line) = app.cancel_build_site() {
+            if let Some(line) = app.cancel_build_site(app.session_channel()) {
                 app.hud_mut().push_log(line);
             }
 

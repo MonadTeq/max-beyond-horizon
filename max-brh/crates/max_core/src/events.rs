@@ -337,6 +337,16 @@ fn apply_packet_08(state: &mut GameState, packet: &Packet08Order) -> ApplyOutcom
         }
     };
 
+    // `MobileBuildMenu::Build` (`buildmenu.cpp:915`) clears the builder's route in the
+    // same action that issues `ORDER_BUILD`/`ORDER_STATE_SELECT_SITE`: the constructor
+    // stops where it stands instead of walking on while the site is chosen (and does
+    // not resume the stale route if the choice is cancelled). C++ sends packet 38 with
+    // the cleared route and applies `SELECT_SITE` locally; the port sends one 08/P4
+    // packet for the whole action, so the path is dropped here — on every peer.
+    if unit.orders == UnitOrder::Build && unit.state == UnitOrderState::SelectSite {
+        unit.path = None;
+    }
+
     state.write_unit(packet.unit, unit);
 
     if connectors_due {
