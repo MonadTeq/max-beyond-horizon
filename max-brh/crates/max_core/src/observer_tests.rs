@@ -180,6 +180,36 @@ fn the_economy_projection_carries_only_the_observers_team() {
     assert_eq!(economy_view(state, TeamId::GREEN).gold, 654);
 }
 
+/// Cycle 5: the upgrade screen needs the team's own base/current attributes (packet 10
+/// cannot be built without them), and the projection must expose only the observer's own
+/// table — never another team's research.
+#[test]
+fn the_economy_projection_carries_the_observers_own_unit_values() {
+    let mut universe = world();
+    let tank = UnitType::Tank as usize;
+
+    {
+        let units = universe.team_units_mut(TeamId::RED).expect("RED economy");
+        units.current_values[tank].attack = units.current_values[tank].attack.saturating_add(5);
+    }
+
+    let red = economy_view(universe.snapshot(), TeamId::RED);
+    let green = economy_view(universe.snapshot(), TeamId::GREEN);
+    let attack = crate::ATTRIB_ATTACK;
+
+    assert_eq!(red.base_values.len(), crate::UNIT_COUNT);
+    assert_eq!(red.current_values.len(), crate::UNIT_COUNT);
+    assert_eq!(
+        red.current_values[tank].get_attribute(attack),
+        red.base_values[tank].get_attribute(attack) + 5
+    );
+    assert_ne!(
+        green.current_values[tank].get_attribute(attack),
+        red.current_values[tank].get_attribute(attack),
+        "another team's table is not projected into the observer's economy"
+    );
+}
+
 #[test]
 fn the_projection_is_a_read_only_borrow() {
     // `unit_views` takes `StateRef`, a `Copy` borrow of the state: the projection

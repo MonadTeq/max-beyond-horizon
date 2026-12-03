@@ -141,6 +141,27 @@ pub struct StrategyProfile {
     /// either. Without it the exit picker always chose a land cell, so a produced ship
     /// was released ashore and could never sail (the `Sea` row of the cycle-2 report).
     pub surface_exit: bool,
+    /// Cycle 5: spend **earned** gold on the strategy's attribute upgrades
+    /// (`UpgradeOrder` list, `ChooseUpgrade` of `aiplayer.cpp:4194`).
+    ///
+    /// The purchase is the upgrade screen's own path: packet 10 (the 13 new attribute
+    /// values of one unit type) plus packet 09 (the team state with the new gold and
+    /// `stats_gold_spent_on_upgrades`). The list itself is the same §2.1 data the
+    /// production weights already use; cycling it is the only new input (the driver
+    /// reads the team's own base/current values from `PlayerView::economy`).
+    pub upgrades_enabled: bool,
+    /// Cycle 5: a profile with defensive structures first produces the **Engineer**
+    /// that can raise them (`GunTurret`/`MissileLauncher`/`AntiAir` are Engineer
+    /// builds, `production::BUILDABLE`), instead of waiting for the army fill to finish.
+    /// The Constructor — the builder every base starts with — can build the economy
+    /// buildings but not a turret, so without this branch a `Defensive` slot never
+    /// raises the structures its profile declares.
+    pub defense_builder: bool,
+    /// Cycle 5: a factory whose top production weights **tie** queues the type the slot
+    /// owns fewer of, instead of always the first `BUILDABLE` entry — the `Air` profile
+    /// then fields both the Fighter and the Bomber (§2.1 ×5 each), `CombinedArms` both
+    /// the Tank and the Missile Crawler. Off in the before-cut of the cycle-5 report.
+    pub unit_variety: bool,
 }
 
 /// Multiplier a type gets when the strategy's upgrade list names it.
@@ -922,7 +943,11 @@ impl StrategyProfile {
                     threat_radius: 4,
                     retreat_steps: 3,
                     engagement_range: 8,
-                    army_target: 3,
+                    // Cycle-5 tournament fix: the three-unit army of cycles 1–4 was
+                    // measured to lose a full 80-round match against the built-in AI
+                    // (the factory switched to economy units while the opponent still
+                    // fielded an army); six armed units make the combined-arms group.
+                    army_target: 6,
                     advance: true,
                     demand_quarters: 5,
                     finish_off: true,
@@ -982,6 +1007,14 @@ impl StrategyProfile {
             scout_screen: matches!(strategy, AiStrategy::ScoutHorde),
             // Cycle-3 fix 2: every producer exits onto the surface its unit travels.
             surface_exit: true,
+            // Cycle 5: the strategy's own upgrade list is the purchase plan; a profile
+            // without one (Random) has nothing to buy.
+            upgrades_enabled: !upgrades.is_empty(),
+            // Cycle 5: only a profile that declares defensive structures needs the
+            // Engineer that builds them.
+            defense_builder: !defense.is_empty(),
+            // Cycle 5: the tied top weights become a portfolio (Fighter + Bomber).
+            unit_variety: true,
         }
     }
 
@@ -1004,6 +1037,14 @@ impl StrategyProfile {
         profile.aggression.fog_memory = false;
         profile.aggression.fog_survey = false;
         profile.aggression.fog_search = false;
+        // Cycle 5: no attribute purchases and no defensive engineer either.
+        profile.upgrades_enabled = false;
+        profile.defense_builder = false;
+        profile.unit_variety = false;
+        // Cycle 5: the combined-arms army target of cycle 4 was three units.
+        if matches!(strategy, AiStrategy::CombinedArms) {
+            profile.aggression.army_target = 3;
+        }
 
         profile
     }
@@ -1013,6 +1054,7 @@ impl StrategyProfile {
     /// Only the cycle-4 features are reverted: the finish-off branch, the fog memory of
     /// the approach and the fog-safe economy. The cycle-3 tree (approach, oracle demand,
     /// surface exit) stays on, so the measured difference is the cycle-4 change alone.
+    /// Cycle-5 fields are reverted too, so a cycle-4 table keeps its historical values.
     pub const fn cycle4_initial(strategy: AiStrategy) -> Self {
         let mut profile = Self::for_strategy(strategy);
 
@@ -1020,6 +1062,32 @@ impl StrategyProfile {
         profile.aggression.fog_memory = false;
         profile.aggression.fog_survey = false;
         profile.aggression.fog_search = false;
+        profile.upgrades_enabled = false;
+        profile.defense_builder = false;
+        profile.unit_variety = false;
+        if matches!(strategy, AiStrategy::CombinedArms) {
+            profile.aggression.army_target = 3;
+        }
+
+        profile
+    }
+
+    /// The **before** cut of cycle 5 — the tree as cycle 4 shipped it.
+    ///
+    /// The cycle-5 polish is reverted: no attribute purchases with earned gold and no
+    /// defensive Engineer (the turrets of a `Defensive` profile were declared but never
+    /// built). Everything cycles 1–4 added stays on, so the before/after rows of the
+    /// cycle-5 report measure one polish item at a time.
+    pub const fn cycle5_initial(strategy: AiStrategy) -> Self {
+        let mut profile = Self::for_strategy(strategy);
+
+        profile.upgrades_enabled = false;
+        profile.defense_builder = false;
+        profile.unit_variety = false;
+        // The tournament before-run: the cycle-4 three-unit combined-arms army.
+        if matches!(strategy, AiStrategy::CombinedArms) {
+            profile.aggression.army_target = 3;
+        }
 
         profile
     }

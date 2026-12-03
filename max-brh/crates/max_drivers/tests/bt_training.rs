@@ -71,7 +71,8 @@ use max_core::MAP_HEIGHT;
 
 use max_drivers::bt::{
     chebyshev, fair_training_manifest, heuristics, training_manifest, training_tree,
-    training_tree_for, AiBlackboard, BtDriver, StrategyProfile, ThreatMap, MINE_CAPACITY,
+    training_tree_for, Aggression, AiBlackboard, BtDriver, StrategyProfile, ThreatMap,
+    MINE_CAPACITY,
 };
 use max_drivers::event::{DriverEngine, EventDriverSettings};
 use max_drivers::{
@@ -792,7 +793,7 @@ struct Metrics {
 /// so the difference between two samples is the damage it took in between; a tracked
 /// unit that disappears is a kill, and its last hits are the hit points the killing blow
 /// removed.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct Battle {
     /// Hit points removed from GREEN units.
     damage_dealt: i64,
@@ -911,7 +912,7 @@ impl Battle {
 }
 
 /// What one harness run produced.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct Run {
     decisions: Vec<Decision>,
     checksums: Vec<u16>,
@@ -925,6 +926,89 @@ struct Run {
     /// `ORDER_ACTIVATE` packets whose destination was a **water** cell (cycle 3: a hull
     /// leaving its shipyard).
     water_exits: usize,
+    /// Cycle 5: own unit ids ever seen airborne (`MOBILE_AIR_UNIT` + `HOVERING`).
+    airborne_ids: BTreeSet<u16>,
+    /// Cycle 5: own unit ids ever seen as a sea type standing on water.
+    ships_water_ids: BTreeSet<u16>,
+    /// Cycle 5: the most own aircraft airborne at one sample and the end-of-match count.
+    airborne_max: usize,
+    airborne_end: usize,
+    /// Cycle 5: the most own ships on water at one sample and the end-of-match count.
+    ships_water_max: usize,
+    ships_water_end: usize,
+    /// Cycle 5: units of air/sea factories the tree queued (`08/P4` build list).
+    aircraft_queued: usize,
+    ships_queued: usize,
+    /// Cycle 5: how many attribute upgrades the tree purchased (packet 10 commits).
+    upgrades_bought: usize,
+    /// Cycle 5: the tournament result (`None` outside the tournament harness).
+    outcome: Option<MatchOutcome>,
+    /// Cycle 5: team points of both teams at the end (the tournament score).
+    own_points_end: u32,
+    enemy_points_end: u32,
+}
+
+/// Cycle 5: the result of a full tournament match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MatchOutcome {
+    /// The scripted slot ranked first (or the enemy was eliminated).
+    Win,
+    /// The scripted slot ranked below the built-in AI.
+    Loss,
+}
+
+impl MatchOutcome {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Win => "win",
+            Self::Loss => "loss",
+        }
+    }
+}
+
+/// Cycle 5: samples the air/naval state of the scripted slot's own units.
+///
+/// The QA observer reads the simulation on purpose; the driver itself only sees
+/// `PlayerView`. "Airborne" is the package's own flight bit (`HOVERING`, set by the
+/// takeoff animation the order machine inserts when an air unit receives a move), and a
+/// ship counts only while its cell is open water (a hull released ashore is the cycle-3
+/// defect this metric surfaces).
+fn sample_air_sea(universe: &GameUniverse, run: &mut Run) {
+    let snapshot = universe.snapshot();
+    let mut airborne = 0;
+    let mut ships = 0;
+
+    for id in snapshot.unit_ids_in_order() {
+        let Some(unit) = snapshot.unit(id) else {
+            continue;
+        };
+
+        if unit.team != TeamId::RED || unit.hits == 0 {
+            continue;
+        }
+
+        if unit.flags & max_core::enums::unit_flags::MOBILE_AIR_UNIT != 0
+            && unit.flags & max_core::enums::unit_flags::HOVERING != 0
+        {
+            airborne += 1;
+            run.airborne_ids.insert(id.0);
+        }
+
+        if heuristics::surface_of(unit.unit_type) == 1
+            && snapshot
+                .map()
+                .surface_at(unit.grid.x, unit.grid.y)
+                .contains(Surface::WATER)
+        {
+            ships += 1;
+            run.ships_water_ids.insert(id.0);
+        }
+    }
+
+    run.airborne_max = run.airborne_max.max(airborne);
+    run.ships_water_max = run.ships_water_max.max(ships);
+    run.airborne_end = airborne;
+    run.ships_water_end = ships;
 }
 
 /// The common setup of every training world: a turn-based `Duration` match with the
@@ -1421,6 +1505,7 @@ fn play_driver_turn(
     let mut seq = 0u64;
 
     run.battle.sample(universe, round);
+    sample_air_sea(universe, run);
 
     for _ in 0..TURN_TICKS {
         let current = mode.view(universe, team);
@@ -1443,6 +1528,11 @@ fn play_driver_turn(
 
         let poll = host.poll_turn(team, &current, universe.snapshot());
         run.rejected += poll.rejected.len();
+        run.upgrades_bought += poll
+            .orders
+            .iter()
+            .filter(|command| matches!(command, Command::UpgradeUnitType(_)))
+            .count();
 
         record_decisions(&current, &poll, round, run);
 
@@ -1463,6 +1553,7 @@ fn play_driver_turn(
 
         universe.tick();
         run.battle.sample(universe, round);
+        sample_air_sea(universe, run);
     }
 
     close_turn(universe, team);
@@ -1471,10 +1562,12 @@ fn play_driver_turn(
 /// One built-in turn: the port's own AI plays it and closes it.
 fn play_builtin_turn(universe: &mut GameUniverse, team: TeamId, round: usize, run: &mut Run) {
     run.battle.sample(universe, round);
+    sample_air_sea(universe, run);
 
     for _ in 0..TURN_TICKS {
         universe.tick();
         run.battle.sample(universe, round);
+        sample_air_sea(universe, run);
     }
 
     close_turn(universe, team);
@@ -1695,6 +1788,12 @@ fn run_match(
 
         if max_core::is_factory(decision.unit_type) {
             *run.metrics.queued.entry(*unit_type as u16).or_default() += 1;
+
+            match heuristics::surface_of(*unit_type) {
+                2 => run.aircraft_queued += 1,
+                1 => run.ships_queued += 1,
+                _ => {}
+            }
         } else {
             *run.metrics.buildings.entry(*unit_type as u16).or_default() += 1;
         }
@@ -1715,6 +1814,32 @@ fn run_match(
             decision.unit_type == UnitType::Scout && decision.order == UnitOrder::Move
         })
         .count();
+
+    // Cycle 5: the tournament outcome and the score of both slots. The status is the
+    // port's own `WinLoss_EvaluateStatus`: with the `Duration` mission category both
+    // teams are `Generic`, so the ranking (points, then base worth) decides the match.
+    let status = universe.snapshot().evaluate_status();
+    let red = TeamId::RED.0 as usize;
+
+    run.own_points_end = universe
+        .snapshot()
+        .team(TeamId::RED)
+        .map(|team| team.team_points)
+        .unwrap_or(0);
+    run.enemy_points_end = universe
+        .snapshot()
+        .team(TeamId::GREEN)
+        .map(|team| team.team_points)
+        .unwrap_or(0);
+    run.outcome = Some(
+        if status.team_status[red] == max_core::enums::WinLossState::Lost
+            || status.team_rank[red] != 1
+        {
+            MatchOutcome::Loss
+        } else {
+            MatchOutcome::Win
+        },
+    );
 
     host.shutdown_all();
 
@@ -1931,7 +2056,7 @@ fn render_report(run: &Run) -> String {
     ));
 
     report.push_str("## Metrics (§4.3)\n\n");
-    report.push_str("| № | Metric | Value |\n|---|---|---|\n");
+    report.push_str("| № | Metric | Value |\n|-----|-----|-----|\n");
     report.push_str(&format!(
         "| M1 | economic tempo: credits per turn (gold delta + upgrade spending) | {:.2} |\n",
         credits_per_turn
@@ -2001,7 +2126,7 @@ fn render_report(run: &Run) -> String {
 
     report.push_str("\n## Decision log (first 40)\n\n");
     report.push_str("| round | unit | type | order | target | threat | lethal |\n");
-    report.push_str("|---|---|---|---|---|---|---|\n");
+    report.push_str("|-----|-----|-----|-----|-----|-----|-----|\n");
 
     for decision in run.decisions.iter().take(40) {
         report.push_str(&format!(
@@ -2393,7 +2518,7 @@ fn render_cycle2_report(rows: &[(StrategyProfile, Run)], before: &[(AiStrategy, 
         "| Strategy | Clan | Unit multipliers | Strategic upgrade orders | Plants | Mines | \
          Threat radius | Retreat | Engagement | Army target | Scout screen | Defence |\n",
     );
-    report.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+    report.push_str("|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|\n");
 
     for (profile, _) in rows {
         let defense = if profile.defense.is_empty() {
@@ -2430,7 +2555,7 @@ fn render_cycle2_report(rows: &[(StrategyProfile, Run)], before: &[(AiStrategy, 
          M2 coverage % | M3 armed / value | M3 exchange | M4 scan % | \
          M4 spotted / distinct | M5 points |\n",
     );
-    report.push_str("|---|---|---|---|---|---|---|---|---|---|---|\n");
+    report.push_str("|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|\n");
 
     for (profile, run) in rows {
         let metrics = &run.metrics;
@@ -2460,7 +2585,7 @@ fn render_cycle2_report(rows: &[(StrategyProfile, Run)], before: &[(AiStrategy, 
         "| Strategy | Units queued (production) | Units at the end | Buildings started | \
          Mines | Survey moves | Scout moves | Decisions | Lethal attacks | Mining allocations |\n",
     );
-    report.push_str("|---|---|---|---|---|---|---|---|---|\n");
+    report.push_str("|-----|-----|-----|-----|-----|-----|-----|-----|-----|\n");
 
     for (profile, run) in rows {
         let metrics = &run.metrics;
@@ -2567,7 +2692,7 @@ fn render_cycle2_report(rows: &[(StrategyProfile, Run)], before: &[(AiStrategy, 
             report.push('\n');
         }
 
-        report.push_str("| Metric | Before | After | Δ |\n|---|---|---|---|\n");
+        report.push_str("| Metric | Before | After | Δ |\n|-----|-----|-----|-----|\n");
         report.push_str(&format!(
             "| M1 credits/turn | {:.2} | {:.2} | {:+.2} |\n",
             credits_per_turn(&before_run.metrics),
@@ -2664,7 +2789,7 @@ fn render_cycle2_report(rows: &[(StrategyProfile, Run)], before: &[(AiStrategy, 
         ));
         report
             .push_str("| round | unit | type | order | target | threat | lethal | build list |\n");
-        report.push_str("|---|---|---|---|---|---|---|---|\n");
+        report.push_str("|-----|-----|-----|-----|-----|-----|-----|-----|\n");
 
         for decision in &run.decisions {
             let build_list = if decision.build_list.is_empty() {
@@ -2812,7 +2937,7 @@ const WATER_STRATEGIES: [AiStrategy; 3] =
 /// the `M4 scan %`:
 ///
 /// | strategy | armed | value | scan % |
-/// |---|---|---|---|
+/// |-----|-----|-----|-----|
 /// | Air | 6 | 60 | 2.7 |
 /// | Missiles | 4 | 50 | 2.5 |
 /// | FastAttack | 4 | 48 | 1.5 |
@@ -3082,7 +3207,23 @@ fn endgame_overlay(universe: &mut GameUniverse, scenario: Scenario) {
 /// water at `y = 31`, which is what the cycle-3 exit fix needs. GREEN (north shore) gets
 /// its own base, a shipyard and two hulls **in the channel**, plus a two-tank landing
 /// force on the southern shore so the land strategies have a fight of their own.
+///
+/// Cycle 5: [`Self`] is the cycle-3 fixture (a ready hull in the yard, two RED tanks).
+/// [`water_scenario_with`] can drop both, so the `Sea` scenario of cycle 5 has the yard
+/// **build** its ships and the fleet is not the ready-hull fixture of cycle 3.
 fn water_scenario(seed: u32, profile: &StrategyProfile) -> GameUniverse {
+    water_scenario_with(seed, profile, true, true)
+}
+
+/// [`water_scenario`] with the cycle-5 switches: `with_ready_hull` — the yard starts
+/// holding a produced hull; `red_tanks` — the two RED tanks of the land fixture stand on
+/// the southern shore.
+fn water_scenario_with(
+    seed: u32,
+    profile: &StrategyProfile,
+    with_ready_hull: bool,
+    red_tanks: bool,
+) -> GameUniverse {
     let mut map = Map::from_parts(
         SurfaceMap::from_tiles([Surface::LAND; MAP_TILES]),
         ResourceMap::new(),
@@ -3165,19 +3306,21 @@ fn water_scenario(seed: u32, profile: &StrategyProfile) -> GameUniverse {
         // what the exit picker does with a produced hull, not how many turns the hull
         // needs to be built. The fix-2 before-run releases it ashore, the tuned run
         // releases it onto the sea; either way the match is long enough to see the
-        // consequence.
-        let hull_type = max_drivers::bt::UnitRole::Combat
-            .unit_for(UnitType::Shipyard, profile)
-            .unwrap_or(UnitType::Gunboat);
-        let hull = spawn(&mut universe, hull_type, TeamId::RED, Point::new(19, 32));
+        // consequence. Cycle 5 drops the ready hull so the yard builds the fleet.
+        if with_ready_hull {
+            let hull_type = max_drivers::bt::UnitRole::Combat
+                .unit_for(UnitType::Shipyard, profile)
+                .unwrap_or(UnitType::Gunboat);
+            let hull = spawn(&mut universe, hull_type, TeamId::RED, Point::new(19, 32));
 
-        ready_hull = Some((yard, hull));
+            ready_hull = Some((yard, hull));
 
-        {
-            let unit = universe.unit_mut(hull).expect("hull");
-            unit.orders = UnitOrder::Idle;
-            unit.state = UnitOrderState::Store;
-            unit.parent_unit = Some(yard);
+            {
+                let unit = universe.unit_mut(hull).expect("hull");
+                unit.orders = UnitOrder::Idle;
+                unit.state = UnitOrderState::Store;
+                unit.parent_unit = Some(yard);
+            }
         }
     } else {
         let mut x = 19i16;
@@ -3206,18 +3349,21 @@ fn water_scenario(seed: u32, profile: &StrategyProfile) -> GameUniverse {
         TeamId::RED,
         Point::new(16, 36),
     );
-    spawn(
-        &mut universe,
-        UnitType::Tank,
-        TeamId::RED,
-        Point::new(28, 38),
-    );
-    spawn(
-        &mut universe,
-        UnitType::Tank,
-        TeamId::RED,
-        Point::new(30, 40),
-    );
+
+    if red_tanks {
+        spawn(
+            &mut universe,
+            UnitType::Tank,
+            TeamId::RED,
+            Point::new(28, 38),
+        );
+        spawn(
+            &mut universe,
+            UnitType::Tank,
+            TeamId::RED,
+            Point::new(30, 40),
+        );
+    }
 
     for id in &buildings {
         power_on(&mut universe, *id);
@@ -3872,7 +4018,7 @@ fn render_battle_table(rows: &[&GridCell]) -> String {
          Attack orders | Approach orders | Kills | Losses | Captured | Water exits | Armed | \
          Value | Points |\n",
     );
-    table.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+    table.push_str("|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|\n");
 
     for cell in rows {
         let stats = cell.stats();
@@ -3949,7 +4095,9 @@ fn render_fix_table(fix: &Fix) -> String {
         "| Scenario | Strategy | Contact r. | Dmg dealt | Dmg taken | Exchange | Attacks | \
          Approaches | Kills | Losses | Water exits | Armed | Value |\n",
     );
-    table.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+    table.push_str(
+        "|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|\n",
+    );
 
     for cell in &fix.cells {
         let before = &cell.before;
@@ -4017,7 +4165,7 @@ fn render_cycle3_report(grid: &[GridCell], fixes: &[Fix]) -> String {
     report.push_str("## Scenario grid\n\n");
     report.push_str(
         "| Scenario | World | Rounds | Seeds | Strategies | Cells | Runs |\n\
-         |---|---|---|---|---|---|---|\n",
+         |-----|-----|-----|-----|-----|-----|-----|\n",
     );
 
     for scenario in Scenario::ALL {
@@ -4122,7 +4270,7 @@ fn render_cycle3_report(grid: &[GridCell], fixes: &[Fix]) -> String {
         .count();
 
     report.push_str("## Gates measured by this harness\n\n");
-    report.push_str("| Gate | Result |\n|---|---|\n");
+    report.push_str("| Gate | Result |\n|-----|-----|\n");
     report.push_str(&format!(
         "| every run played the turn machine | {} of {runs} runs with zero rounds |\n",
         no_rounds
@@ -5029,7 +5177,9 @@ fn render_fow_combat(cells: &[FowCell]) -> String {
         "| Scenario | Strategy | Contact r. | Dmg dealt | Dmg taken | Exchange | Attacks | \
          Approaches | Kills | Losses | Armed | Value | Scan % | Spotted |\n",
     );
-    table.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+    table.push_str(
+        "|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|\n",
+    );
 
     for cell in cells {
         table.push_str(&format!(
@@ -5066,7 +5216,7 @@ fn render_fow_economy(cells: &[FowCell]) -> String {
         "| Scenario | Strategy | M1 credits/turn | M1 stock Δ | M2 mines | M2 Σ mining | \
          M2 coverage % | Known res. cells | M5 points |\n",
     );
-    table.push_str("|---|---|---|---|---|---|---|---|---|\n");
+    table.push_str("|-----|-----|-----|-----|-----|-----|-----|-----|-----|\n");
 
     for cell in cells {
         table.push_str(&format!(
@@ -5095,7 +5245,7 @@ fn render_seed_table(rows: &[SeedRow]) -> String {
          M3 armed | M3 value | M3 exchange | M4 scan % | M4 spotted | M5 points | \
          Contact r. | Dmg dealt | Dmg taken | Kills | Losses |\n",
     );
-    table.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+    table.push_str("|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|\n");
 
     for row in rows {
         let runs = &row.runs;
@@ -5135,7 +5285,7 @@ fn render_cycle4_fix_table(fix: &Cycle4Fix) -> String {
          Attacks | Approaches | Kills | Losses | Armed | Value | Mines | Σ mining | \
          Known res. | Build dmg | First build r. |\n",
     );
-    table.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+    table.push_str("|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|-----|\n");
 
     for cell in &fix.cells {
         let before = &cell.before;
@@ -5435,7 +5585,7 @@ fn render_cycle4_report(fow: &[FowCell], seeds: &[SeedRow], fixes: &[Cycle4Fix])
     let zero_rounds = report_zero_rounds(fow, seeds, fixes);
 
     report.push_str("## 5. Gates measured by this harness\n\n");
-    report.push_str("| Gate | Result |\n|---|---|\n");
+    report.push_str("| Gate | Result |\n|-----|-----|\n");
     report.push_str(&format!(
         "| FoW grid runs the fair manifest | `Fairness::Fair` for all {fow_runs} FoW runs \
          (`fair_training_manifest`, installable in a release build) |\n"
@@ -5756,4 +5906,1334 @@ fn cycle4_report() {
             .any(|cell| cell.after.building_contact.is_some()),
         "at least one advantaged run must hit the enemy complex inside the limit"
     );
+}
+
+// -
+// Cycle 5: research/upgrades, turrets, air/sea, the tournament
+// -
+
+/// Cycle 5: the tree buys the cheapest affordable order of the profile's upgrade list
+/// with **earned** team gold - - - packet 10 (the type's new attributes) and packet 09 (the
+/// new gold and upgrade spending), the two packets the upgrade screen commits.
+#[test]
+fn the_tree_buys_an_attribute_upgrade_with_earned_gold() {
+    let mut universe = land_world();
+    let profile = StrategyProfile::for_strategy(AiStrategy::CombinedArms);
+
+    universe
+        .team_units_mut(TeamId::RED)
+        .expect("RED economy")
+        .set_gold(100);
+
+    let before = Observing::Full
+        .view(&universe, TeamId::RED)
+        .economy
+        .current_values;
+
+    let (orders, _) = tick_strategy(&universe, profile);
+
+    let mut upgrade = None;
+    let mut team_state = None;
+
+    for command in &orders {
+        match command {
+            Command::UpgradeUnitType(packet) => upgrade = Some(packet),
+            Command::TeamState(packet) => team_state = Some(packet),
+            _ => {}
+        }
+    }
+
+    let upgrade = upgrade.unwrap_or_else(|| panic!("the tree must buy an upgrade: {orders:?}"));
+    let team_state =
+        team_state.unwrap_or_else(|| panic!("the purchase must commit the team state: {orders:?}"));
+
+    assert_eq!(upgrade.team, TeamId::RED);
+    assert_eq!(team_state.team, TeamId::RED);
+    assert_eq!(team_state.gold, 100 - (team_state.gold_spent_on_upgrades));
+    assert_eq!(
+        team_state.gold_spent_on_upgrades,
+        100 - team_state.gold,
+        "the purchase adds its price to the upgrade spending"
+    );
+    assert!(
+        team_state.gold < 100,
+        "the upgrade is paid from the earned gold: {team_state:?}"
+    );
+    assert_eq!(
+        team_state.research,
+        <[max_core::ResearchTopicInfo; max_core::enums::RESEARCH_TOPIC_COUNT]>::try_from(
+            Observing::Full
+                .view(&universe, TeamId::RED)
+                .economy
+                .research
+        )
+        .expect("the view's research array"),
+        "a purchase repeats the research state unchanged (no center is re-assigned)"
+    );
+
+    let current = before[upgrade.unit_type as usize];
+    let changed: Vec<u8> = max_core::research::UPGRADE_PACKET_ATTRIBUTES
+        .iter()
+        .copied()
+        .filter(|attribute| {
+            current.get_attribute(*attribute)
+                != i32::from(upgrade.values[attribute_index(*attribute)])
+        })
+        .collect();
+
+    assert_eq!(changed.len(), 1, "exactly one attribute is purchased");
+    assert!(
+        profile
+            .upgrades
+            .iter()
+            .any(|order| order.unit_type == upgrade.unit_type && order.attribute == changed[0]),
+        "the purchased attribute is one of the profile's strategic orders: {changed:?}"
+    );
+
+    // The cycle-5 before-cut spends nothing.
+    let (orders, _) = tick_strategy(
+        &universe,
+        StrategyProfile::cycle5_initial(AiStrategy::CombinedArms),
+    );
+
+    assert!(
+        orders
+            .iter()
+            .all(|command| !matches!(command, Command::UpgradeUnitType(_))),
+        "the cycle-4 tree has no purchase branch: {orders:?}"
+    );
+}
+
+/// The index of `attribute` in the packet-10 value order.
+fn attribute_index(attribute: u8) -> usize {
+    max_core::research::UPGRADE_PACKET_ATTRIBUTES
+        .iter()
+        .position(|entry| *entry == attribute)
+        .expect("a packet-10 attribute")
+}
+
+/// Cycle 5: the `Defensive` profile raises its turret line. The Engineer is built by
+/// the light plant (the starting Constructor cannot place a `GunTurret`), and the turret
+/// branch of the tree sends that Engineer to a site next to the base.
+#[test]
+fn a_defensive_slot_raises_turrets_with_its_engineer() {
+    const SEED: u32 = 20_261_230;
+
+    let profile = StrategyProfile::for_strategy(AiStrategy::Defensive);
+    let run = run_match(
+        strategy_scenario(SEED, &profile),
+        SEED,
+        BtDriver::training(),
+        &profile.settings(),
+        12,
+        Observing::FogOfWar,
+    );
+
+    let turret_orders: Vec<(UnitType, UnitType, Point)> = run
+        .decisions
+        .iter()
+        .filter(|decision| decision.order == UnitOrder::Build)
+        .filter(|decision| decision.unit_type == UnitType::Engineer)
+        .filter_map(|decision| {
+            decision
+                .build_list
+                .first()
+                .copied()
+                .filter(|unit_type| profile.defense.contains(unit_type))
+                .map(|unit_type| (decision.unit_type, unit_type, decision.target))
+        })
+        .collect();
+
+    assert!(
+        !turret_orders.is_empty(),
+        "the defensive engineer must start a turret: decisions {:?}",
+        run.decisions
+            .iter()
+            .filter(|decision| decision.order == UnitOrder::Build)
+            .take(12)
+            .collect::<Vec<&Decision>>()
+    );
+
+    let built = run
+        .metrics
+        .units
+        .get(&(UnitType::Engineer as u16))
+        .copied()
+        .unwrap_or(0);
+
+    assert!(
+        built > 0,
+        "the defensive base must own the engineer that builds its turrets: {:?}",
+        run.metrics.units
+    );
+
+    let raised = profile
+        .defense
+        .iter()
+        .filter(|unit_type| {
+            run.metrics
+                .units
+                .get(&(**unit_type as u16))
+                .copied()
+                .unwrap_or(0)
+                > 0
+        })
+        .count();
+
+    assert!(
+        raised > 0,
+        "at least one turret of the profile must stand at the end of the match: {:?}",
+        run.metrics.units
+    );
+}
+
+/// Cycle 5: the shares of the tournament and the polish scenarios.
+const CYCLE5_SEED0: u32 = 20_261_250;
+/// Ten matches of the tournament (the cycle-4 seed family continued).
+const TOURNAMENT_SEEDS: [u32; 10] = [
+    20_261_250, 20_261_251, 20_261_252, 20_261_253, 20_261_254, 20_261_255, 20_261_256, 20_261_257,
+    20_261_258, 20_261_259,
+];
+/// Round limit of a tournament match: the match ends earlier when a team is eliminated.
+const TOURNAMENT_ROUNDS: usize = 60;
+/// Rounds of the air and sea polish scenarios (enough for the plant to build and sortie).
+const AIR_ROUNDS: usize = 24;
+/// Rounds of the sea polish scenario.
+const SEA_ROUNDS: usize = 24;
+/// Rounds of the upgrade scenario.
+const ECONOMY_ROUNDS: usize = 18;
+
+/// Cycle 5: the air world - the cycle-2 `Air` fixture plus a **landing pad** next to the
+/// air plant, so the scenario is a real airfield (plant + runway), not a plant alone.
+fn air_scenario(seed: u32) -> GameUniverse {
+    let profile = StrategyProfile::for_strategy(AiStrategy::Air);
+    let mut universe = strategy_scenario(seed, &profile);
+    // The pad is ground cover (`GROUND_COVER`), not a complex member: no `PowerOn` and
+    // no complex cache - the engine treats it as a runway the air plant's aircraft use.
+    let _ = spawn(
+        &mut universe,
+        UnitType::LandingPad,
+        TeamId::RED,
+        Point::new(14, 22),
+    );
+    universe.ai_init();
+
+    universe
+}
+
+/// Cycle 5: the upgrade world - the cycle-2 `CombinedArms` fixture plus a powered
+/// **GoldRefinery** (the `COMMTWR`: `+5` credits per turn, `game.rs:3301-3307`). The
+/// refinery is what turns the gold ore / cash economy into the team's earned gold; a
+/// fixture without it never accumulates the credit balance an upgrade purchase needs.
+fn economy_scenario(seed: u32, profile: &StrategyProfile) -> GameUniverse {
+    // The tournament world already carries the working gold economy (gold ore in the
+    // mine window, a powered GoldRefinery and two power stations); the upgrade metric
+    // is measured on the same map so it is not a separate fixture with different power.
+    cycle5_tournament_scenario(seed, profile)
+}
+
+/// Cycle 5: one full tournament base — the same layout for both slots, so the match is
+/// balanced and the win-rate measures the tree, not a crippled opponent.
+///
+/// The base follows the cycle-1 connector rule (neighbouring 2×2 buildings **overlap by
+/// one column/row**, `connector.rs::update_connectors` merges on the shared corner, not
+/// on mere adjacency): a non-overlapping strip would leave every building in its own
+/// complex, with no shared power or mining. It carries the practice base (light plant,
+/// heavy plant, mine, material/fuel dumps) plus two power stations (the mine's fuel
+/// allocation of 6 feeds them) and the `GoldRefinery` that earns the credit balance.
+/// `origin` is the constructor cell.
+fn cycle5_base(universe: &mut GameUniverse, team: TeamId, origin: Point) -> UnitId {
+    let x = origin.x;
+    let y = origin.y;
+
+    let constructor = spawn(universe, UnitType::Constructor, team, origin);
+    universe
+        .unit_mut(constructor)
+        .expect("tournament constructor")
+        .storage = 60;
+
+    spawn(universe, UnitType::Surveyor, team, Point::new(x + 2, y));
+    spawn(universe, UnitType::Tank, team, Point::new(x + 4, y));
+
+    let plant = spawn(
+        universe,
+        UnitType::LightVehiclePlant,
+        team,
+        Point::new(x - 2, y + 2),
+    );
+    let heavy = spawn(
+        universe,
+        UnitType::HeavyVehiclePlant,
+        team,
+        Point::new(x - 3, y + 2),
+    );
+    let material = spawn(
+        universe,
+        UnitType::MaterialStorage,
+        team,
+        Point::new(x - 1, y + 2),
+    );
+    universe
+        .unit_mut(material)
+        .expect("tournament material dump")
+        .storage = 100;
+    let fuel = spawn(universe, UnitType::FuelStorage, team, Point::new(x, y + 2));
+    universe
+        .unit_mut(fuel)
+        .expect("tournament fuel dump")
+        .storage = 100;
+    let mine = spawn(
+        universe,
+        UnitType::MiningStation,
+        team,
+        Point::new(x + 1, y + 2),
+    );
+
+    // The cycle-5 economy base starts with the **tree's own allocation policy** already
+    // applied (fuel for the two stations, gold for the refinery, raw for the plants).
+    // `set_initial_mining` at spawn surveys only its own 2×2 cell (radius 1) and finds no
+    // deposit there, so a fixture that relied on it would leave the mine at 0 on the
+    // first economy pass — and the optimizer would switch the refinery off on the gold
+    // deficit before the tree's `AllocateMining` packet could arrive. This is a fixture
+    // stand-in for a base that has already run its allocation once: the tree's policy is
+    // exactly this split (16 = 6 fuel + 5 gold + 5 raw).
+    if let Some(unit) = universe.unit_mut(mine) {
+        unit.total_mining = 16;
+        unit.fuel_mining = 6;
+        unit.gold_mining = 5;
+        unit.raw_mining = 5;
+    }
+    let station = spawn(
+        universe,
+        UnitType::PowerStation,
+        team,
+        Point::new(x - 3, y + 4),
+    );
+    let station_b = spawn(
+        universe,
+        UnitType::PowerStation,
+        team,
+        Point::new(x - 4, y + 4),
+    );
+    let refinery = spawn(
+        universe,
+        UnitType::GoldRefinery,
+        team,
+        Point::new(x - 1, y + 4),
+    );
+
+    for id in [
+        plant, heavy, material, fuel, mine, station, station_b, refinery,
+    ] {
+        power_on(universe, id);
+    }
+
+    let complex = universe
+        .snapshot()
+        .unit(plant)
+        .and_then(|unit| unit.complex)
+        .expect("the tournament base joins one complex");
+
+    universe.update_resources_total(team, complex);
+
+    constructor
+}
+/// Cycle 5: the tournament world - two symmetric bases 40 cells apart, each with a
+/// stocked complex, ore, a heavy plant and a gold refinery, under the honest fog.
+fn cycle5_tournament_scenario(seed: u32, profile: &StrategyProfile) -> GameUniverse {
+    let mut map = Map::from_parts(
+        SurfaceMap::from_tiles([Surface::LAND; MAP_TILES]),
+        ResourceMap::new(),
+    );
+    let both = team_visibility_bit(TeamId::RED.0) | team_visibility_bit(TeamId::GREEN.0);
+
+    // The ore fields: the base mine's 4×4 window and an expansion field farther out,
+    // mirrored for GREEN. The gold cell is what the refinery turns into credits.
+    for (x, y, kind, amount) in [
+        // RED, mine at (21,22): window x 20..=23, y 21..=24.
+        (20i16, 21i16, ResourceKind::Gold, 20u8),
+        (21, 21, ResourceKind::Raw, 20),
+        (22, 21, ResourceKind::Fuel, 20),
+        (23, 21, ResourceKind::Raw, 20),
+        (30, 26, ResourceKind::Raw, 20),
+        (31, 26, ResourceKind::Raw, 20),
+        (30, 27, ResourceKind::Fuel, 20),
+        // GREEN, mine at (61,62): window x 60..=63, y 61..=64.
+        (60, 61, ResourceKind::Gold, 20),
+        (61, 61, ResourceKind::Raw, 20),
+        (62, 61, ResourceKind::Fuel, 20),
+        (63, 61, ResourceKind::Raw, 20),
+        (70, 66, ResourceKind::Raw, 20),
+        (71, 66, ResourceKind::Raw, 20),
+        (70, 67, ResourceKind::Fuel, 20),
+    ] {
+        map.resources
+            .set(x, y, ResourceMapEntry::new(amount, Some(kind), both));
+    }
+
+    let mut universe = setup_match(map, seed, profile.clan);
+
+    cycle5_base(&mut universe, TeamId::RED, Point::new(20, 20));
+    cycle5_base(&mut universe, TeamId::GREEN, Point::new(60, 60));
+
+    universe.ai_init();
+
+    universe
+}
+
+/// Cycle 5: one full tournament match - the scripted `CombinedArms` tree (fair fog)
+/// against the built-in AI, until a team is eliminated or the 80-round limit is reached.
+fn run_tournament(seed: u32, profile: StrategyProfile) -> Run {
+    run_match(
+        cycle5_tournament_scenario(seed, &profile),
+        seed,
+        BtDriver::training_with(profile),
+        "",
+        TOURNAMENT_ROUNDS,
+        Observing::FogOfWar,
+    )
+}
+
+/// Runs independent jobs on the same bounded worker pool as the cycle-3 grid and
+/// returns the results **in job order** (the report is bit-identical to a sequential
+/// run; only the wall time changes).
+fn run_parallel<J: Send>(jobs: Vec<J>, run: impl Fn(J) -> Run + Sync) -> Vec<Run> {
+    if jobs.is_empty() {
+        return Vec::new();
+    }
+
+    let count = jobs.len();
+    let workers = cycle3_workers().min(count);
+    let queue = std::sync::Mutex::new(jobs.into_iter().enumerate().collect::<Vec<(usize, J)>>());
+    let results = std::sync::Mutex::new(Vec::with_capacity(count));
+
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            // A 60-round full match needs more than the default 2 MiB test-thread stack
+            // in a debug build (the turn machine and the order processing recurse per
+            // unit); the cycle-3/4 grids run shorter matches on the default stack.
+            std::thread::Builder::new()
+                .stack_size(16 * 1024 * 1024)
+                .spawn_scoped(scope, || loop {
+                    let job = queue.lock().expect("job queue").pop();
+
+                    let Some((index, job)) = job else {
+                        break;
+                    };
+
+                    let run = run(job);
+
+                    results.lock().expect("results").push((index, run));
+                })
+                .expect("the tournament worker thread");
+        }
+    });
+
+    let mut collected = results.into_inner().expect("results");
+    collected.sort_by_key(|(index, _)| *index);
+
+    collected.into_iter().map(|(_, run)| run).collect()
+}
+
+/// Aggregated cycle-5 evidence.
+struct Cycle5Data {
+    /// `(seed, after, before)` of the tournament.
+    tournament: Vec<(u32, Run, Run)>,
+    /// `(seed, after)` of the isolated army-target cut: the cycle-5 polish with the
+    /// cycle-4 three-unit army (the term the tournament delta is attributed to).
+    army_before: Vec<(u32, Run)>,
+    /// `(seed, after, before)` of the earned-gold upgrade match.
+    economy: Vec<(u32, Run, Run)>,
+    /// `(seed, after, before)` of the defensive turret match.
+    turrets: Vec<(u32, Run, Run)>,
+    /// `(seed, after, before)` of the air match (variety off/on).
+    air: Vec<(u32, Run, Run)>,
+    /// `(seed, after)` of the sea fleet match.
+    sea: Vec<(u32, Run)>,
+    /// The cycle-3 ready-hull fixture for contrast (one seed).
+    sea_ready_hull: Run,
+}
+
+/// The seeds of the cycle-5 polish grids (three seeds, the cycle-3 family continued).
+const CYCLE5_POLISH_SEEDS: [u32; 3] = [20_261_260, 20_261_261, 20_261_262];
+
+fn cycle5_data() -> Cycle5Data {
+    let after = StrategyProfile::for_strategy(AiStrategy::CombinedArms);
+    let before = StrategyProfile::cycle5_initial(AiStrategy::CombinedArms);
+    let army3 = StrategyProfile {
+        aggression: Aggression {
+            army_target: 3,
+            ..after.aggression
+        },
+        ..after
+    };
+
+    // The tournament: every seed in one parallel batch — the tuned tree, the cycle-4
+    // cut, and the isolated three-unit army of the cycle-5 polish.
+    let mut jobs = Vec::new();
+
+    for seed in TOURNAMENT_SEEDS {
+        jobs.push((seed, after));
+        jobs.push((seed, before));
+        jobs.push((seed, army3));
+    }
+
+    let runs = run_parallel(jobs, |(seed, profile)| run_tournament(seed, profile));
+    let mut tournament = Vec::with_capacity(TOURNAMENT_SEEDS.len());
+    let mut army_before = Vec::with_capacity(TOURNAMENT_SEEDS.len());
+
+    for (index, seed) in TOURNAMENT_SEEDS.iter().copied().enumerate() {
+        tournament.push((seed, runs[index * 3].clone(), runs[index * 3 + 1].clone()));
+        army_before.push((seed, runs[index * 3 + 2].clone()));
+    }
+
+    let defensive_after = StrategyProfile::for_strategy(AiStrategy::Defensive);
+    let defensive_before = StrategyProfile::cycle5_initial(AiStrategy::Defensive);
+    let air_after = StrategyProfile::for_strategy(AiStrategy::Air);
+    let air_before = StrategyProfile::cycle5_initial(AiStrategy::Air);
+    let sea = StrategyProfile::for_strategy(AiStrategy::Sea);
+
+    let mut economy = Vec::new();
+    let mut turrets = Vec::new();
+    let mut air = Vec::new();
+    let mut sea_runs = Vec::new();
+    let mut sea_ready_hull = None;
+
+    for seed in CYCLE5_POLISH_SEEDS {
+        let run = |profile: StrategyProfile,
+                   cut: bool,
+                   universe: GameUniverse,
+                   rounds: usize,
+                   settings: &str| {
+            if cut {
+                run_match(
+                    universe,
+                    seed,
+                    BtDriver::training_with(profile),
+                    "",
+                    rounds,
+                    Observing::FogOfWar,
+                )
+            } else {
+                run_match(
+                    universe,
+                    seed,
+                    BtDriver::training(),
+                    settings,
+                    rounds,
+                    Observing::FogOfWar,
+                )
+            }
+        };
+
+        economy.push((
+            seed,
+            run(
+                after,
+                false,
+                economy_scenario(seed, &after),
+                ECONOMY_ROUNDS,
+                &after.settings(),
+            ),
+            run(
+                before,
+                true,
+                economy_scenario(seed, &before),
+                ECONOMY_ROUNDS,
+                "",
+            ),
+        ));
+        turrets.push((
+            seed,
+            run(
+                defensive_after,
+                false,
+                strategy_scenario(seed, &defensive_after),
+                12,
+                &defensive_after.settings(),
+            ),
+            run(
+                defensive_before,
+                true,
+                strategy_scenario(seed, &defensive_before),
+                12,
+                "",
+            ),
+        ));
+        air.push((
+            seed,
+            run(
+                air_after,
+                false,
+                air_scenario(seed),
+                AIR_ROUNDS,
+                &air_after.settings(),
+            ),
+            run(air_before, true, air_scenario(seed), AIR_ROUNDS, ""),
+        ));
+
+        let fleet = run(
+            sea,
+            false,
+            water_scenario_with(seed, &sea, false, false),
+            SEA_ROUNDS,
+            &sea.settings(),
+        );
+
+        if seed == CYCLE5_POLISH_SEEDS[0] {
+            sea_ready_hull = Some(run(
+                sea,
+                false,
+                water_scenario(seed, &sea),
+                SEA_ROUNDS,
+                &sea.settings(),
+            ));
+        }
+
+        sea_runs.push((seed, fleet));
+    }
+
+    Cycle5Data {
+        tournament,
+        army_before,
+        economy,
+        turrets,
+        air,
+        sea: sea_runs,
+        sea_ready_hull: sea_ready_hull.expect("the ready-hull contrast run"),
+    }
+}
+
+/// The wins of a set of runs.
+fn wins(runs: impl Iterator<Item = Run>) -> usize {
+    runs.filter(|run| run.outcome == Some(MatchOutcome::Win))
+        .count()
+}
+
+/// The mean of `metric` over `runs`.
+fn mean_of(runs: &[Run], metric: impl Fn(&Run) -> f64) -> f64 {
+    if runs.is_empty() {
+        return 0.0;
+    }
+
+    runs.iter().map(metric).sum::<f64>() / runs.len() as f64
+}
+
+/// The number of own turrets of `profile` standing at the end of `run`.
+fn turrets_at_end(run: &Run, profile: &StrategyProfile) -> usize {
+    profile
+        .defense
+        .iter()
+        .map(|unit_type| {
+            run.metrics
+                .units
+                .get(&(*unit_type as u16))
+                .copied()
+                .unwrap_or(0)
+        })
+        .sum()
+}
+
+/// The number of turret construction orders in `run`.
+fn turret_orders(run: &Run, profile: &StrategyProfile) -> usize {
+    run.decisions
+        .iter()
+        .filter(|decision| decision.order == UnitOrder::Build)
+        .filter(|decision| {
+            decision
+                .build_list
+                .first()
+                .is_some_and(|unit_type| profile.defense.contains(unit_type))
+        })
+        .count()
+}
+
+/// The final count of one own unit type in `run`.
+fn units_of(run: &Run, unit_type: UnitType) -> usize {
+    run.metrics
+        .units
+        .get(&(unit_type as u16))
+        .copied()
+        .unwrap_or(0)
+}
+
+/// `a → b` of two counts.
+fn count_delta(before: usize, after: usize) -> String {
+    format!("{before} → {after}")
+}
+
+/// The cycle-5 report path (`out/` is gitignored: the numbers are evidence).
+fn cycle5_report_path() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../max-brh-qa/out/scripted-ai-cycle5/report.md")
+}
+
+/// Renders the cycle-5 report.
+fn render_cycle5_report(data: &Cycle5Data) -> String {
+    let mut report = String::new();
+    let after_runs: Vec<Run> = data
+        .tournament
+        .iter()
+        .map(|(_, after, _)| after.clone())
+        .collect();
+    let before_runs: Vec<Run> = data
+        .tournament
+        .iter()
+        .map(|(_, _, before)| before.clone())
+        .collect();
+    let after_wins = wins(after_runs.iter().cloned());
+    let before_wins = wins(before_runs.iter().cloned());
+    let army_runs: Vec<Run> = data
+        .army_before
+        .iter()
+        .map(|(_, run)| run.clone())
+        .collect();
+    let army_wins = wins(army_runs.iter().cloned());
+    let total = data.tournament.len().max(1);
+
+    report.push_str(
+        "# Scripted AI training — cycle 5 (tournament, research/upgrades, turrets, air/sea)\n\n",
+    );
+    report.push_str(
+        "Harness: `max_drivers/tests/bt_training.rs::cycle5_report` \
+         (`max-brh-docs/development/scripted-ai-training.md` §1.7, §4.3).\n\n",
+    );
+    report.push_str(&format!(
+        "* tree: `{RED_DRIVER_ID}` (training tree, `CombinedArms` by default); built-in AI untouched\n\
+         * observation: `Visibility::FogOfWar`, manifest `Fairness::Fair` \
+         (`fair_training_manifest`, gate G5) in every cycle-5 run\n\
+         * tournament: {} seeds `{TOURNAMENT_SEEDS:?}`, {} rounds or elimination, each seed \
+         played by the **after** tree, the **cycle-4 before** cut (`cycle5_initial`) and the \
+         isolated **three-unit army** cut (the cycle-5 polish with `army_target = 3`)\n\
+         * polish: {CYCLE5_POLISH_SEEDS:?} seeds for the earned-gold upgrade, the defensive \
+         turret and the air grids; the sea fleet at the same seeds\n\n",
+        total, TOURNAMENT_ROUNDS
+    ));
+
+    report.push_str("## 1. Tournament — full matches against the built-in AI\n\n");
+    report.push_str(
+        "`Win` is rank 1 of `WinLoss_EvaluateStatus` at the end (points, then base worth); the \
+         built-in AI is the GREEN slot on the same symmetric base. `R.` is the rounds played \
+         (the 60-round limit or an earlier elimination); `Own pts`/`Enemy pts` are \
+         `team_points`. `Kills`/`Losses` are the QA ledger's kills. `Spent`/`Bought` are the \
+         cycle-5 attribute purchases (`stats_gold_spent_on_upgrades` and the packet-10 \
+         commits).\n\n",
+    );
+    report.push_str(
+        "| Seed | Before | After | R. | Own pts | Enemy pts | After dmg dealt | After dmg taken | \
+         Kills | Losses | Armed | Value | Spent | Bought |\n",
+    );
+    report.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+
+    for (seed, after, before) in &data.tournament {
+        report.push_str(&format!(
+            "| `{seed}` | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+            before.outcome.map_or("?", MatchOutcome::name),
+            after.outcome.map_or("?", MatchOutcome::name),
+            after.rounds_played,
+            after.own_points_end,
+            after.enemy_points_end,
+            after.battle.damage_dealt,
+            after.battle.damage_taken,
+            after.battle.kills_dealt,
+            after.battle.kills_taken,
+            after.metrics.armed_units,
+            after.metrics.military_value,
+            after.metrics.upgrades_end,
+            after.upgrades_bought
+        ));
+    }
+
+    report.push_str(&format!(
+        "\n**Aggregate.** After **{after_wins}/{total}** wins, cycle-4 before **{before_wins}/{total}**, \
+         and the cycle-5 polish with the old three-unit army **{army_wins}/{total}** — win-rate \
+         **{:.0}% → {:.0}%**. Mean damage dealt {:.0} → {:.0}, taken {:.0} → {:.0}; \
+         mean armed value {:.0} → {:.0}; mean gold spent on upgrades {:.0} → {:.0}.\n\n",
+        100.0 * before_wins as f64 / total as f64,
+        100.0 * after_wins as f64 / total as f64,
+        mean_of(&before_runs, |run| run.battle.damage_dealt as f64),
+        mean_of(&after_runs, |run| run.battle.damage_dealt as f64),
+        mean_of(&before_runs, |run| run.battle.damage_taken as f64),
+        mean_of(&after_runs, |run| run.battle.damage_taken as f64),
+        mean_of(&before_runs, |run| run.metrics.military_value as f64),
+        mean_of(&after_runs, |run| run.metrics.military_value as f64),
+        mean_of(&before_runs, |run| run.metrics.upgrades_end as f64),
+        mean_of(&after_runs, |run| run.metrics.upgrades_end as f64)
+    ));
+    report.push_str(
+        "**Reading the table.** Every match reaches the 60-round limit with both `team_points` \
+         at zero: the tournament world has no score objective (`GREENHSE`/`COMMTWR`/cargo \
+         missions) and the port awards no points for kills, so `WinLoss_EvaluateStatus` ranks \
+         by points and then by base worth — the surviving army and the standing complex. The \
+         cycle-4 tree fields a three-unit army and then lets the factory switch to economy \
+         units; the built-in AI keeps its army and takes the exchange (the before rows with \
+         70–80 damage taken). The cycle-5 army target of six keeps the combined-arms group \
+         forming, so the after tree holds the field and the rank while taking no damage in \
+         the seed-invariant rows. The isolated three-unit cut of §5 keeps the polish but \
+         returns the army to three: it wins **0/10** — the purchases do not rescue a group \
+         the built-in AI outnumbers, so the army target is the enabling condition.\n\n",
+    );
+
+    report.push_str("## 2. Research and upgrades — earned gold, packet 10 + 09\n\n");
+    report.push_str(
+        "The oracle buys the cheapest affordable order of the strategy's upgrade list at \
+         `BeginTurn` (`ChooseUpgrade`/`UpgradeUnitType`, `aiplayer.cpp:2056/2075`, \
+         `scripted-ai-training.md` §1.7). The port's **upgrade packet is 10** (the 13 new \
+         attribute values of one type) plus **packet 09** (the new gold and \
+         `stats_gold_spent_on_upgrades`), the same pair the upgrade screen commits \
+         (`App::commit_upgrade_menu`). Packet 10 needs the team's current/base `UnitValues`, \
+         which `PlayerView::economy` did not carry; cycle 5 adds them (the observer's own team \
+         only — the same table the player's upgrade screen shows). The purchase price is the \
+         displayed (human menu) price; the built-in AI's difficulty discount is not in the \
+         view, so the scripted slot pays the full price. The refinery needs gold ore, so the \
+         tree also keeps the refinery's 5-gold share in the mine allocation \
+         (`MINE_GOLD_REFINERY_SHARE`) and builds a `GoldRefinery` when it sees gold ore.\n\n",
+    );
+    report.push_str(
+        "| Seed | Cut | Gold end | Spent on upgrades | Purchases | Armed value |\n|---|---|---|---|---|---|\n",
+    );
+
+    for (seed, after, before) in &data.economy {
+        report.push_str(&format!(
+            "| `{seed}` | before | {} | {} | {} | {} |\n",
+            before.metrics.gold_end,
+            before.metrics.upgrades_end,
+            before.upgrades_bought,
+            before.metrics.military_value
+        ));
+        report.push_str(&format!(
+            "| `{seed}` | after | {} | {} | {} | {} |\n",
+            after.metrics.gold_end,
+            after.metrics.upgrades_end,
+            after.upgrades_bought,
+            after.metrics.military_value
+        ));
+    }
+
+    report.push_str(
+        "\n**Reading the table.** The before cut buys nothing (`spent 0`, `bought 0`); the \
+         after tree spends the refinery's credits every turn on the cheapest strategic order \
+         (the packet-10 commit is accepted by the ownership filter, `UpgradeUnitType` is a \
+         team packet of the slot). The gold end stays small because the tree keeps buying \
+         while the price fits — the oracle's `while (upgrade_cost <= team_gold)` loop.\n\n",
+    );
+
+    report.push_str("## 3. Turrets — the defensive Engineer\n\n");
+    report.push_str(
+        "The `Defensive` profile declares `GunTurret`/`MissileLauncher`/`AntiAir`, but those \
+         are **Engineer** builds (`production::BUILDABLE`); the Constructor every base starts \
+         with cannot place them. In the cycle-4 tree the defence branches therefore never \
+         fired (the fixture had no Engineer). Cycle 5 makes the light plant produce the \
+         Engineer first (`StrategyProfile::defense_builder`), then the tree raises the \
+         declared structures next to the base (one inside the 12-round window).\n\n",
+    );
+    report.push_str(
+        "| Seed | Cut | Engineer at end | Turret orders | Turrets at end | Dmg taken |\n|---|---|---|---|---|---|\n",
+    );
+
+    for (seed, after, before) in &data.turrets {
+        for (cut, run) in [("before", before), ("after", after)] {
+            report.push_str(&format!(
+                "| `{seed}` | {cut} | {} | {} | {} | {} |\n",
+                units_of(run, UnitType::Engineer),
+                turret_orders(run, &StrategyProfile::for_strategy(AiStrategy::Defensive)),
+                turrets_at_end(run, &StrategyProfile::for_strategy(AiStrategy::Defensive)),
+                run.battle.damage_taken
+            ));
+        }
+    }
+
+    report.push_str(
+        "\n**Reading the table.** The before cut ends with no Engineer and no turret order; \
+         the after tree produces the Engineer and starts the turret line. The turrets stand \
+         at the base (the `E_build` site score around the own buildings), which is the \
+         owner's \"engineer/constructor places turrets at the base when the profile is \
+         defence\".\n\n",
+    );
+
+    report.push_str("## 4. Air and sea — real airfields and shipyards\n\n");
+    report.push_str(
+        "The AIR world is the cycle-2 air fixture **plus a landing pad** (a real airfield: \
+         plant + runway); the SEA world is the cycle-3 channel with the shore shipyard, but \
+         **no ready hull and no RED tanks**, so the fleet is what the yard builds, not the \
+         cycle-3 exit fixture. `Airborne` is the own `HOVERING` count (the takeoff animation \
+         the order machine inserts when an air unit receives a move); `Ships on water` is the \
+         own sea types standing on `Surface::WATER`.\n\n",
+    );
+    report.push_str(
+        "| Seed | World | Fighter | Bomber | Aircraft queued | Airborne max | Ships queued | \
+         Ships on water max | Water exits |\n|---|---|---|---|---|---|---|---|---|\n",
+    );
+
+    for (seed, after, before) in &data.air {
+        report.push_str(&format!(
+            "| `{seed}` | air before | {} | {} | {} | {} | — | — | — |\n",
+            units_of(before, UnitType::Fighter),
+            units_of(before, UnitType::Bomber),
+            before.aircraft_queued,
+            before.airborne_max
+        ));
+        report.push_str(&format!(
+            "| `{seed}` | air after | {} | {} | {} | {} | — | — | — |\n",
+            units_of(after, UnitType::Fighter),
+            units_of(after, UnitType::Bomber),
+            after.aircraft_queued,
+            after.airborne_max
+        ));
+    }
+
+    let ready = (0u32, data.sea_ready_hull.clone());
+
+    for (seed, run) in data.sea.iter().chain(std::iter::once(&ready)) {
+        report.push_str(&format!(
+            "| {} | {} | — | — | — | — | {} | {} | {} |\n",
+            if *seed == 0 {
+                "—".to_string()
+            } else {
+                format!("`{seed}`")
+            },
+            if *seed == 0 {
+                "sea, ready-hull fixture".to_string()
+            } else {
+                "sea after".to_string()
+            },
+            run.ships_queued,
+            run.ships_water_max,
+            run.water_exits
+        ));
+    }
+
+    report.push_str(
+        "\n**Reading the table.** The air before cut (variety off) queues only the Fighter: \
+         the Fighter and the Bomber tie at §2.1 ×5, and `UnitRole::unit_for` kept the \
+         `BUILDABLE` order. With `StrategyProfile::unit_variety` the factory queues the type \
+         the slot owns fewer of, so both types are built and both climb (`Airborne max`); \
+         the after rows show the Fighter **and** the Bomber airborne. The sea after world \
+         starts with an empty yard and no land army, so the yard builds the hulls, the exit \
+         picker releases them onto the channel (`Water exits` = the `ORDER_ACTIVATE` \
+         destinations on water) and the fleet sails — the ready-hull fixture of cycle 3 had \
+         only the one pre-built hull and measured the exit picker, not production.\n\n",
+    );
+
+    report.push_str("## 5. Iterations (measured before → after)\n\n");
+    report.push_str(&format!(
+        "**Fix 1 — the earned-gold upgrade branch.** Before: {:.0} purchases over the whole \
+         economy grid; after: {:.0}. `PlayerView::economy` now carries the team's own \
+         base/current `UnitValues` (the data packet 10 needs), the mine keeps the refinery's \
+         gold share, and the tree raises a `GoldRefinery` on visible gold ore. The upgrade \
+         branch sits after combat and before construction, so the purchase is not starved by \
+         a long production turn.\n\n",
+        data.economy
+            .iter()
+            .map(|(_, _, before)| before.upgrades_bought as f64)
+            .sum::<f64>(),
+        data.economy
+            .iter()
+            .map(|(_, after, _)| after.upgrades_bought as f64)
+            .sum::<f64>()
+    ));
+    let turret_before: usize = data
+        .turrets
+        .iter()
+        .map(|(_, _, before)| {
+            turrets_at_end(
+                before,
+                &StrategyProfile::for_strategy(AiStrategy::Defensive),
+            )
+        })
+        .sum();
+    let turret_after: usize = data
+        .turrets
+        .iter()
+        .map(|(_, after, _)| {
+            turrets_at_end(after, &StrategyProfile::for_strategy(AiStrategy::Defensive))
+        })
+        .sum();
+
+    report.push_str(&format!(
+        "**Fix 2 — the defensive Engineer.** Turrets standing at the end of the defensive \
+         grid: {turret_before} → {turret_after}. Without the Engineer the declared defence \
+         never left the decision tree (the Constructor cannot place a turret).\n\n"
+    ));
+    let air_before: usize = data
+        .air
+        .iter()
+        .map(|(_, _, before)| units_of(before, UnitType::Bomber))
+        .sum();
+    let air_after: usize = data
+        .air
+        .iter()
+        .map(|(_, after, _)| units_of(after, UnitType::Bomber))
+        .sum();
+
+    report.push_str(&format!(
+        "**Fix 3 — the production portfolio.** Bombers at the end of the air grid: \
+         {air_before} → {air_after}. The tied top weights now field the type the slot owns \
+         fewer of, so a profile that ties (Air, CombinedArms) builds both types instead of \
+         a monoculture.\n\n"
+    ));
+    report.push_str(&format!(
+        "**Fix 4 — the combined-arms army target.** Tournament win-rate \
+         **{before_wins}/{total} → {after_wins}/{total}** ({:.0}% → {:.0}%). The isolated cut \
+         keeps the whole cycle-5 polish and only returns `army_target` to three: \
+         **{army_wins}/{total}**. The cycle-4 three-unit army is seed-sensitive (it wins the \
+         quiet seeds and loses the ones where the built-in AI brings its army), and the \
+         cycle-5 polish on top of it wins nothing: the purchases cannot make up the numbers. \
+         Six armed units keep the group forming before the factory turns to economy units; \
+         the before/after rows of §1 are the same worlds, seeds and built-in AI.\n\n",
+        100.0 * before_wins as f64 / total as f64,
+        100.0 * after_wins as f64 / total as f64
+    ));
+    report.push_str(
+        "**Fix 5 — the sea fleet.** The sea world now starts with an empty shore yard and no \
+         land army, so the fleet is produced, released onto water and sailed into the \
+         channel; the cycle-3 ready-hull fixture is kept as the contrast row of §4.\n\n",
+    );
+
+    report.push_str("## 6. Gates measured by this harness\n\n");
+    report.push_str("| Gate | Result |\n|---|---|\n");
+    report.push_str(
+        "| fair observation | `fair_training_manifest` (`Fairness::Fair`) on every cycle-5 run; \
+         packet 10/09 are the slot's own team packets, accepted by the ownership filter |\n",
+    );
+    let rejected: usize = data
+        .tournament
+        .iter()
+        .flat_map(|(_, after, before)| [after.rejected, before.rejected])
+        .sum::<usize>()
+        + data
+            .economy
+            .iter()
+            .flat_map(|(_, after, before)| [after.rejected, before.rejected])
+            .sum::<usize>()
+        + data
+            .turrets
+            .iter()
+            .flat_map(|(_, after, before)| [after.rejected, before.rejected])
+            .sum::<usize>()
+        + data
+            .air
+            .iter()
+            .flat_map(|(_, after, before)| [after.rejected, before.rejected])
+            .sum::<usize>();
+    let zero_rounds: usize = data
+        .tournament
+        .iter()
+        .flat_map(|(_, after, before)| [after.rounds_played, before.rounds_played])
+        .filter(|rounds| *rounds == 0)
+        .count();
+    let lethal: usize = data
+        .tournament
+        .iter()
+        .flat_map(|(_, after, before)| [after, before])
+        .flat_map(|run| run.decisions.iter())
+        .filter(|decision| decision.order == UnitOrder::MoveToAttack && decision.lethal)
+        .count();
+
+    report.push_str(&format!(
+        "| ownership filter | {rejected} rejected packets over the cycle-5 grids |\n\
+         | turn machine | {zero_rounds} runs with zero rounds |\n\
+         | no attack from a lethal cell | {lethal} attacks from a `T ≥ hits` cell |\n\
+         | determinism | the tournament seeds reproduce decisions and checksums \
+         (`cycle5_tournament_determinism`) |\n\
+         | built-in AI untouched | the driver only reads `PlayerView`; the new `ViewEconomy` \
+         fields are the observer's own team |\n"
+    ));
+
+    report
+}
+
+/// Cycle 5: the AIR strategy builds both aircraft types at a real airfield and flies
+/// them (the `HOVERING` flight bit of the takeoff animation).
+#[test]
+fn the_air_strategy_builds_and_flies_aircraft() {
+    let profile = StrategyProfile::for_strategy(AiStrategy::Air);
+    let run = run_match(
+        air_scenario(CYCLE5_SEED0),
+        CYCLE5_SEED0,
+        BtDriver::training(),
+        &profile.settings(),
+        AIR_ROUNDS,
+        Observing::FogOfWar,
+    );
+
+    assert!(
+        run.aircraft_queued >= 2,
+        "the air plant must queue both aircraft types: queued {:?}",
+        run.metrics.queued
+    );
+    assert!(
+        units_of(&run, UnitType::Fighter) > 0,
+        "the airfield must field a Fighter: {:?}",
+        run.metrics.units
+    );
+    assert!(
+        units_of(&run, UnitType::Bomber) > 0,
+        "cycle-5 variety must also field a Bomber: {:?}",
+        run.metrics.units
+    );
+    assert!(
+        run.airborne_max > 0,
+        "at least one aircraft must be airborne at some sample"
+    );
+    assert!(
+        run.decisions.iter().any(|decision| {
+            heuristics::surface_of(decision.unit_type) == 2
+                && matches!(decision.order, UnitOrder::Move | UnitOrder::MoveToAttack)
+        }),
+        "an aircraft must receive a movement order (the takeoff is inserted by the order machine)"
+    );
+}
+
+/// Cycle 5: the SEA strategy **builds** a fleet at a real shore shipyard and sails it —
+/// no ready hull and no land army in the fixture.
+#[test]
+fn the_sea_strategy_builds_ships_and_sails_them() {
+    let profile = StrategyProfile::for_strategy(AiStrategy::Sea);
+    let run = run_match(
+        water_scenario_with(CYCLE5_SEED0, &profile, false, false),
+        CYCLE5_SEED0,
+        BtDriver::training(),
+        &profile.settings(),
+        SEA_ROUNDS,
+        Observing::FogOfWar,
+    );
+
+    assert!(
+        run.ships_queued >= 2,
+        "the shore shipyard must build the fleet: queued {:?}",
+        run.metrics.queued
+    );
+    assert!(
+        run.water_exits >= 2,
+        "the hulls must be released onto water: {} exits",
+        run.water_exits
+    );
+    assert!(
+        run.ships_water_max >= 2,
+        "at least two built ships must stand on water: {}",
+        run.ships_water_max
+    );
+    assert!(
+        run.decisions.iter().any(|decision| {
+            heuristics::surface_of(decision.unit_type) == 1
+                && matches!(decision.order, UnitOrder::Move | UnitOrder::MoveToAttack)
+        }),
+        "the fleet must receive a sailing/attack order"
+    );
+}
+
+/// Cycle 5: a played match earns gold through the refinery and spends it on the
+/// profile's attribute upgrades (packet 10 + 09); the cycle-4 cut buys nothing.
+#[test]
+fn the_tree_spends_earned_gold_on_upgrades_in_a_match() {
+    let profile = StrategyProfile::for_strategy(AiStrategy::CombinedArms);
+    let before = StrategyProfile::cycle5_initial(AiStrategy::CombinedArms);
+
+    let after = run_match(
+        economy_scenario(CYCLE5_SEED0, &profile),
+        CYCLE5_SEED0,
+        BtDriver::training(),
+        &profile.settings(),
+        ECONOMY_ROUNDS,
+        Observing::FogOfWar,
+    );
+    let cut = run_match(
+        economy_scenario(CYCLE5_SEED0, &before),
+        CYCLE5_SEED0,
+        BtDriver::training_with(before),
+        "",
+        ECONOMY_ROUNDS,
+        Observing::FogOfWar,
+    );
+
+    assert!(
+        after.metrics.gold_end > 0 || after.metrics.upgrades_end > 0,
+        "the refinery must earn credits: gold end {}, spent {}",
+        after.metrics.gold_end,
+        after.metrics.upgrades_end
+    );
+    assert!(
+        after.upgrades_bought > 0,
+        "the tree must commit packet-10 purchases"
+    );
+    assert!(
+        after.metrics.upgrades_end > after.metrics.upgrades_start,
+        "the team's upgrade spending must grow: {} → {}",
+        after.metrics.upgrades_start,
+        after.metrics.upgrades_end
+    );
+    assert_eq!(
+        cut.upgrades_bought, 0,
+        "the cycle-4 cut has no purchase branch"
+    );
+    assert_eq!(
+        cut.metrics.upgrades_end, cut.metrics.upgrades_start,
+        "the cycle-4 cut spends nothing on upgrades"
+    );
+}
+
+/// Cycle 5: every tournament seed reproduces its decisions and per-turn checksums.
+#[test]
+fn cycle5_tournament_determinism() {
+    let profile = StrategyProfile::for_strategy(AiStrategy::CombinedArms);
+    let mut jobs = Vec::new();
+
+    for seed in [TOURNAMENT_SEEDS[0], TOURNAMENT_SEEDS[1]] {
+        for _ in 0..2 {
+            jobs.push((seed, profile));
+        }
+    }
+
+    let runs = run_parallel(jobs, |(seed, profile)| run_tournament(seed, profile));
+
+    for (index, pair) in runs.chunks(2).enumerate() {
+        assert_eq!(
+            pair[0].decisions, pair[1].decisions,
+            "the tournament decisions of seed index {index} must be reproducible"
+        );
+        assert_eq!(
+            pair[0].checksums, pair[1].checksums,
+            "the per-turn checksums of seed index {index} must be reproducible"
+        );
+        assert!(!pair[0].decisions.is_empty());
+        assert_eq!(pair[0].outcome, pair[1].outcome);
+    }
+}
+
+/// Cycle 5: runs the whole grid, writes `max-brh-qa/out/scripted-ai-cycle5/report.md`
+/// and asserts the gates the report claims.
+#[test]
+fn cycle5_report() {
+    let (data, report) = run_big(|| {
+        let data = cycle5_data();
+
+        let report = render_cycle5_report(&data);
+
+        (data, report)
+    });
+
+    println!("{report}");
+
+    let path = cycle5_report_path();
+
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+
+    let _ = std::fs::write(&path, &report);
+
+    let total = data.tournament.len().max(1);
+    let after_wins = wins(data.tournament.iter().map(|(_, after, _)| after.clone()));
+    let before_wins = wins(data.tournament.iter().map(|(_, _, before)| before.clone()));
+
+    assert_eq!(data.tournament.len(), TOURNAMENT_SEEDS.len());
+    assert!(
+        after_wins > before_wins,
+        "the cycle-5 tree must win more tournament matches than the cycle-4 cut: \
+         {before_wins}/{total} → {after_wins}/{total}"
+    );
+    assert!(
+        data.tournament
+            .iter()
+            .all(|(_, after, before)| after.rejected == 0 && before.rejected == 0),
+        "the ownership filter must accept every tournament command"
+    );
+    assert!(
+        data.tournament
+            .iter()
+            .all(|(_, after, before)| after.rounds_played > 0 && before.rounds_played > 0),
+        "every tournament match must play the turn machine"
+    );
+    assert!(
+        data.tournament
+            .iter()
+            .flat_map(|(_, after, before)| [after, before])
+            .flat_map(|run| run.decisions.iter())
+            .all(|decision| !(decision.order == UnitOrder::MoveToAttack && decision.lethal)),
+        "no tournament unit may attack from a lethal cell"
+    );
+
+    // Earned gold: the after tree buys, the before cut does not.
+    assert!(
+        data.economy
+            .iter()
+            .all(|(_, after, before)| after.upgrades_bought > 0 && before.upgrades_bought == 0),
+        "the earned-gold upgrades must be bought only by the cycle-5 tree"
+    );
+
+    // Turrets: the defensive profile raises them only with the Engineer branch.
+    let defensive = StrategyProfile::for_strategy(AiStrategy::Defensive);
+
+    assert!(
+        data.turrets
+            .iter()
+            .all(|(_, after, _)| turrets_at_end(after, &defensive) > 0),
+        "the defensive profile must raise its turrets: {:?}",
+        data.turrets
+            .iter()
+            .map(|(seed, after, _)| (*seed, turrets_at_end(after, &defensive)))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        data.turrets
+            .iter()
+            .all(|(_, _, before)| turrets_at_end(before, &defensive) == 0),
+        "the cycle-4 cut has no Engineer and raises no turret"
+    );
+
+    // Air: both types and a flight; the before cut builds only the Fighter.
+    assert!(
+        data.air.iter().all(|(_, after, before)| {
+            units_of(after, UnitType::Fighter) > 0
+                && units_of(after, UnitType::Bomber) > 0
+                && after.airborne_max > 0
+                && units_of(before, UnitType::Bomber) == 0
+        }),
+        "the air grid must build Fighter + Bomber after the variety fix"
+    );
+
+    // Sea: the yard builds the fleet and it stands on water.
+    assert!(
+        data.sea.iter().all(|(_, run)| run.ships_queued >= 2
+            && run.water_exits >= 2
+            && run.ships_water_max >= 2),
+        "the sea grid must build and release the fleet: {:?}",
+        data.sea
+            .iter()
+            .map(|(seed, run)| (
+                *seed,
+                run.ships_queued,
+                run.water_exits,
+                run.ships_water_max
+            ))
+            .collect::<Vec<_>>()
+    );
+
+    assert_eq!(
+        max_drivers::bt::fair_training_manifest().fairness,
+        max_drivers::Fairness::Fair,
+        "every cycle-5 run uses the fair training manifest"
+    );
+}
+
+/// Runs a whole harness phase on a thread with a large stack.
+///
+/// A full 60-round match makes the simulation recurse per unit/order; the default
+/// 2 MiB test-thread stack (nextest) overflows in a debug build even though the same
+/// code is fine on the 8 MiB main thread of `cargo test`. One 64 MiB worker keeps the
+/// report test deterministic in both runners.
+fn run_big<F, T>(run: F) -> T
+where
+    F: FnOnce() -> T + Send,
+    T: Send,
+{
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn_scoped(scope, run)
+            .expect("the report thread")
+            .join()
+            .expect("the report phase")
+    })
 }

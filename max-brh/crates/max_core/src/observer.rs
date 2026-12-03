@@ -52,6 +52,7 @@ use crate::geo::Point;
 use crate::map::ResourceKind;
 use crate::team::{Complex, ResearchTopicInfo, TeamId};
 use crate::unit::UnitId;
+use crate::unit_values::UnitValues;
 use crate::universe::StateRef;
 use max_types::enums::{ResearchTopic, UnitType, RESEARCH_TOPIC_COUNT};
 use max_types::victory::MissionCategory;
@@ -375,6 +376,17 @@ pub struct ViewEnemyUnit {
 pub struct ViewEconomy {
     /// `TeamUnits::gold`.
     pub gold: u32,
+    /// The team's **base** unit attributes (`TeamUnits::base_values`, clan-adjusted).
+    ///
+    /// Cycle 5: the upgrade screen (`upgradecontrol.cpp`) shows the player the current
+    /// value of the team's own unit types and derives the purchase step from the base
+    /// value, so both tables are part of the player-visible projection. Only the
+    /// observer's own team is projected; packet 10 (`UpgradeUnitType`) needs exactly
+    /// this data, and without it a driver cannot buy an attribute upgrade honestly.
+    pub base_values: Vec<UnitValues>,
+    /// The team's **current** unit attributes (`TeamUnits::current_values`, after
+    /// research and purchased upgrades). See [`Self::base_values`].
+    pub current_values: Vec<UnitValues>,
     /// Team complexes (raw/fuel/gold/power/workers/buildings), ascending id.
     pub complexes: Vec<Complex>,
     /// Research topics in `RESEARCH_TOPIC_*` order.
@@ -580,8 +592,15 @@ fn economy_view(state: StateRef<'_>, team: TeamId) -> ViewEconomy {
     let team_units = state
         .team_units()
         .get(usize::from(team.0))
-        .map(|units| (units.gold, units.complexes.clone()))
-        .unwrap_or((0, Vec::new()));
+        .map(|units| {
+            (
+                units.gold,
+                units.complexes.clone(),
+                units.base_values.to_vec(),
+                units.current_values.to_vec(),
+            )
+        })
+        .unwrap_or((0, Vec::new(), Vec::new(), Vec::new()));
     let info = state.team(team);
 
     let research = info
@@ -590,6 +609,8 @@ fn economy_view(state: StateRef<'_>, team: TeamId) -> ViewEconomy {
 
     ViewEconomy {
         gold: team_units.0,
+        base_values: team_units.2,
+        current_values: team_units.3,
         complexes: team_units.1,
         research,
         team_points: info.map(|info| info.team_points).unwrap_or(0),

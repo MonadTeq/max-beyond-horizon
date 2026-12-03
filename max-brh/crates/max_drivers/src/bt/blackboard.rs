@@ -240,6 +240,16 @@ pub struct AiBlackboard {
     /// (each repeated packet would reset the unit's route in the simulation). The map is
     /// cleared when the phase changes — a new turn is a new set of intents.
     issued: BTreeMap<u16, (UnitOrder, Point)>,
+    /// Cycle 5: the tree already bought an attribute upgrade from **this** snapshot.
+    ///
+    /// An upgrade purchase is two packets (10 attributes + 09 team state) and the
+    /// simulation only applies them on the next tick; a host that re-polls the unchanged
+    /// snapshot must not buy the same step twice (the cost would be paid twice and the
+    /// second packet would overwrite the first values with a stale copy). The flag is
+    /// cleared by [`Self::begin_tick`], so the next tick with the updated gold can buy
+    /// the next step — the oracle's `while (upgrade_cost <= team_gold)` loop spread over
+    /// the ticks of a turn.
+    upgrade_issued: bool,
     /// Cycle 4: every enemy the slot has seen, by unit id (the fog memory).
     seen: BTreeMap<u16, SeenEnemy>,
     rng: DriverRng,
@@ -262,6 +272,7 @@ impl AiBlackboard {
             phase: ViewPhaseKind::MatchStart,
             turn_counter: 0,
             issued: BTreeMap::new(),
+            upgrade_issued: false,
             seen: BTreeMap::new(),
             rng,
         }
@@ -413,6 +424,7 @@ impl AiBlackboard {
         self.outbox.clear();
         self.signal = None;
         self.budget_exhausted = false;
+        self.upgrade_issued = false;
     }
 
     /// Records one command of the current tick (§4.6.5: production order).
@@ -433,6 +445,16 @@ impl AiBlackboard {
     /// Forgets all intents (a new turn is a new set of orders).
     pub fn clear_issued(&mut self) {
         self.issued.clear();
+    }
+
+    /// Cycle 5: whether an attribute upgrade was already purchased from this snapshot.
+    pub const fn upgrade_issued(&self) -> bool {
+        self.upgrade_issued
+    }
+
+    /// Cycle 5: records the upgrade purchase of the current tick.
+    pub fn mark_upgrade_issued(&mut self) {
+        self.upgrade_issued = true;
     }
 
     /// Marks the current tick as done (`DriverSignal::EndTurn`).

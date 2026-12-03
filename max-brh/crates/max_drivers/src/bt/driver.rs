@@ -200,6 +200,18 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
         ]));
     }
 
+    // 2c. Cycle 5: spend earned gold on the strategy's attribute upgrades (the upgrade
+    //     screen's packet 10 + 09). The oracle buys at `BeginTurn`, before the base
+    //     manager plans production; the branch sits after combat (a fight is never
+    //     postponed for a purchase) and before the construction/economy branches so the
+    //     gold is not silently absorbed by a long turn of production.
+    if profile.upgrades_enabled {
+        branches.push(Node::Sequence(vec![
+            Node::Condition(Condition::UpgradeAvailable),
+            Node::Action(Action::BuyUpgrade { profile }),
+        ]));
+    }
+
     branches.extend([
         // 4. Build order: free what the base is waiting on (a factory holding a unit, a
         //    constructor standing on a completed site).
@@ -228,8 +240,44 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
                 unit_type: UnitType::MiningStation,
             }),
         ]),
+        // 6b. Cycle 5: with gold ore in reach, raise the **GoldRefinery** that turns it
+        //     into the team's credit balance (the `COMMTWR` of §1.1, +5 credits per turn).
+        //     The mine allocation then keeps the refinery's gold share (fix 2 of cycle 5);
+        //     without the tower the earned-gold upgrade branch has nothing to spend.
+        Node::Sequence(vec![
+            Node::Condition(Condition::Feature {
+                enabled: profile.upgrades_enabled,
+            }),
+            Node::Condition(Condition::GoldOreKnown),
+            Node::Condition(Condition::BuildingCountBelow {
+                unit_type: UnitType::GoldRefinery,
+                count: 1,
+            }),
+            Node::Action(Action::BuildBuilding {
+                unit_type: UnitType::GoldRefinery,
+            }),
+        ]),
         // 7. Build order: the factory fills the army, then the economy. The type it
         //    queues is the strategy's preference among the factory's own menu.
+        //    Cycle 5: a defensive profile first produces the Engineer that can raise its
+        //    turrets — the starting Constructor builds the economy but not the
+        //    `GunTurret`/`MissileLauncher`/`AntiAir` line (`production::BUILDABLE`), so
+        //    without this the declared defence was never built. `Feature` keeps the
+        //    branch inert for every other profile.
+        Node::Sequence(vec![
+            Node::Condition(Condition::Feature {
+                enabled: profile.defense_builder,
+            }),
+            Node::Condition(Condition::BuildingCountBelow {
+                unit_type: UnitType::Engineer,
+                count: 1,
+            }),
+            Node::Condition(Condition::FactoryNeedsUnit),
+            Node::Action(Action::ProduceUnit {
+                role: UnitRole::Economy,
+                profile,
+            }),
+        ]),
         Node::Sequence(vec![
             Node::Condition(Condition::FactoryNeedsUnit),
             Node::Condition(Condition::ArmedUnitsBelow {

@@ -22,10 +22,11 @@ use std::collections::BTreeSet;
 
 use max_core::enums::{unit_flags, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
+use max_core::input::{Command, Packet09TeamState, Packet10UpgradeUnitType};
 use max_core::observer::{AiVisibleEventKind, ViewEnemyUnit, ViewPhaseKind, ViewUnit};
 use max_core::order_build::{move_order_from_source, order_from_source, OrderSource};
 use max_core::unit::UnitId;
-use max_core::{MAP_HEIGHT, MAP_WIDTH};
+use max_core::{UnitValues, MAP_HEIGHT, MAP_WIDTH};
 
 use super::blackboard::{self, AiBlackboard};
 use super::heuristics;
@@ -92,6 +93,15 @@ impl OperationBudget {
 pub enum Condition {
     /// Always succeeds (a structural `Succeed` marker).
     Always,
+    /// A compile-time-as-data switch: succeeds only when `enabled`.
+    ///
+    /// The tree is built per strategy profile, so a branch that belongs to one profile
+    /// can be kept in the shared branch list and disabled here instead of splitting the
+    /// builder into several arrays (the cycle-5 defensive-Engineer branch).
+    Feature {
+        /// Whether the branch is part of this profile.
+        enabled: bool,
+    },
     /// The announced phase is `phase`.
     PhaseIs(ViewPhaseKind),
     /// At least one enemy unit is visible.
@@ -154,6 +164,14 @@ pub enum Condition {
         /// How many times the enemy's visible military value the own army must be worth.
         ratio: i32,
     },
+    /// Cycle 5: an attribute upgrade is affordable with the team's **earned** gold and
+    /// one was not bought from this snapshot yet. The branch is only built for profiles
+    /// with a non-empty [`StrategyProfile::upgrades`] list; the action picks the actual
+    /// type/attribute (the cheapest order of the list, `ChooseUpgrade`).
+    UpgradeAvailable,
+    /// A visible gold deposit exists — the slot can earn credits with a `GoldRefinery`
+    /// (`COMMTWR`: gold ore in, credits out, `game.rs:3301-3307`).
+    GoldOreKnown,
     /// A finished construction waits for its exit order: a factory holding a produced
     /// unit, or a mobile builder waiting on a completed site.
     FinishedWorkReady,
@@ -254,6 +272,15 @@ pub enum Action {
     FinishOff {
         /// How many times the enemy's visible military value the own army must be worth.
         ratio: i32,
+    },
+    /// Cycle 5: buy the cheapest affordable attribute upgrade of the strategy's
+    /// [`StrategyProfile::upgrades`] list — packet 10 (the type's 13 new attributes) and
+    /// packet 09 (the new team gold and `stats_gold_spent_on_upgrades`), exactly the two
+    /// packets the upgrade screen commits. The tree pays the **displayed** (human menu)
+    /// price; the built-in AI's difficulty discount is not visible in `PlayerView`.
+    BuyUpgrade {
+        /// The strategy whose list is the purchase plan.
+        profile: StrategyProfile,
     },
     /// Releases a finished construction (`ORDER_ACTIVATE`): a produced unit leaves its
     /// factory, a constructor leaves a completed site.
@@ -366,6 +393,7 @@ impl Node {
 pub fn evaluate(condition: Condition, blackboard: &AiBlackboard) -> bool {
     match condition {
         Condition::Always => true,
+        Condition::Feature { enabled } => enabled,
         Condition::PhaseIs(phase) => blackboard.phase() == phase,
         Condition::EnemyVisible => !blackboard.visible_enemies().is_empty(),
         Condition::NoEnemyVisible => blackboard.visible_enemies().is_empty(),
@@ -415,6 +443,15 @@ pub fn evaluate(condition: Condition, blackboard: &AiBlackboard) -> bool {
         )
         .is_some(),
         Condition::FinishOff { ratio } => finish_target(blackboard, ratio).is_some(),
+        Condition::UpgradeAvailable => {
+            !blackboard.upgrade_issued()
+                && blackboard.view().is_some_and(|view| view.economy.gold > 0)
+        }
+        Condition::GoldOreKnown => blackboard.view().is_some_and(|view| {
+            view.map.resources.iter().any(|resource| {
+                resource.kind == max_core::map::ResourceKind::Gold && resource.amount > 0
+            })
+        }),
         Condition::FinishedWorkReady => !finished_work(blackboard).is_empty(),
         Condition::FactoryNeedsUnit => !factories_needing_units(blackboard).is_empty(),
         Condition::MineNeedsAllocation { fallback } => mine_allocations(blackboard, fallback)
@@ -493,6 +530,7 @@ pub fn execute(action: Action, blackboard: &mut AiBlackboard) -> BtStatus {
             gather,
         } => advance_on_enemy(blackboard, max_range, remember, search, gather),
         Action::FinishOff { ratio } => finish_off(blackboard, ratio),
+        Action::BuyUpgrade { profile } => buy_upgrade(blackboard, &profile),
         Action::ReleaseFinishedWork { surface_exit } => {
             release_finished_work(blackboard, surface_exit)
         }
@@ -810,6 +848,13 @@ pub const MINE_FUEL_HEADROOM: u8 = 2;
 pub const MINE_FUEL_GENERATOR_CAP: u8 = 3;
 /// Gold share the allocation keeps for the treasury (`COMMTWR` credit, §1.1).
 pub const MINE_GOLD_SHARE: u8 = 3;
+/// Gold share the allocation keeps when the slot owns a **GoldRefinery** (`COMMTWR`).
+///
+/// The refinery spends `Cargo_GetGoldConsumptionRate` gold per turn and adds the same
+/// amount to the team's credit balance (`game.rs:3301-3307`); a mine that feeds it must
+/// therefore allocate that much gold ore, otherwise the complex runs a gold deficit and
+/// the power optimizer switches the refinery off (cycle 5).
+pub const MINE_GOLD_REFINERY_SHARE: u8 = 5;
 /// Materials a factory must see in its complex before it starts a unit
 /// (`raw > 10 && fuel > 10`, `build.rs:1101-1108`).
 pub const FACTORY_MATERIAL_FLOOR: i16 = 10;
@@ -847,7 +892,25 @@ impl UnitRole {
     /// type). No invented statistics and no built-in weight table — the same list the
     /// build menu shows.
     pub fn unit_for(self, factory: UnitType, profile: &StrategyProfile) -> Option<UnitType> {
-        let mut best: Option<(i32, UnitType)> = None;
+        self.unit_for_with(factory, profile, |_| 0)
+    }
+
+    /// [`Self::unit_for`] with the slot's **own count** of each candidate type.
+    ///
+    /// Cycle 5: when two candidates share the highest production weight, the factory
+    /// queues the type the slot owns **fewer** of, so a strategy whose top weights tie
+    /// fields a portfolio instead of a monoculture — `Air` then builds both the Fighter
+    /// and the Bomber (both §2.1 ×5), `CombinedArms` both the Tank and the Missile
+    /// Crawler (both ×5). The count is the slot's own observation (no simulation data);
+    /// a tie in the count falls back to the `BUILDABLE` order, so the first unit of each
+    /// type is the one the cycle-1 tree picks.
+    pub fn unit_for_with(
+        self,
+        factory: UnitType,
+        profile: &StrategyProfile,
+        owned: impl Fn(UnitType) -> usize,
+    ) -> Option<UnitType> {
+        let mut best: Option<(i32, usize, UnitType)> = None;
 
         for unit_type in max_core::buildable_units(factory).iter().copied() {
             let fits = match self {
@@ -860,14 +923,27 @@ impl UnitRole {
             }
 
             let weight = profile.production_weight(unit_type);
+            let count = owned(unit_type);
+            let better = best.map_or(true, |(current_weight, current_count, _)| {
+                weight > current_weight || (weight == current_weight && count < current_count)
+            });
 
-            if best.map_or(true, |(current, _)| weight > current) {
-                best = Some((weight, unit_type));
+            if better {
+                best = Some((weight, count, unit_type));
             }
         }
 
-        best.map(|(_, unit_type)| unit_type)
+        best.map(|(_, _, unit_type)| unit_type)
     }
+}
+
+/// Own units of one type (the production portfolio tie-break of cycle 5).
+fn own_type_count(blackboard: &AiBlackboard, unit_type: UnitType) -> usize {
+    blackboard
+        .own_units()
+        .iter()
+        .filter(|unit| unit.unit_type == unit_type)
+        .count()
 }
 
 /// Own armed mobile units, ascending id (the view order).
@@ -970,6 +1046,18 @@ fn mine_allocations(blackboard: &AiBlackboard, fallback: bool) -> Vec<(ViewUnit,
             )
         })
         .count() as u8;
+    // Cycle 5: a mine that feeds a gold refinery must allocate the refinery's demand;
+    // otherwise the complex gold balance is negative and the refinery is switched off.
+    let refineries = blackboard
+        .own_units()
+        .iter()
+        .filter(|unit| unit.unit_type == max_core::UnitType::GoldRefinery)
+        .count() as u8;
+    let gold_share = if refineries > 0 {
+        MINE_GOLD_REFINERY_SHARE.saturating_mul(refineries.max(1))
+    } else {
+        MINE_GOLD_SHARE
+    };
 
     blackboard
         .own_mines()
@@ -1013,7 +1101,7 @@ fn mine_allocations(blackboard: &AiBlackboard, fallback: bool) -> Vec<(ViewUnit,
                 0
             };
             let gold = if gold_available {
-                MINE_GOLD_SHARE.min(MINE_CAPACITY.saturating_sub(fuel))
+                gold_share.min(MINE_CAPACITY.saturating_sub(fuel))
             } else {
                 0
             };
@@ -1052,7 +1140,11 @@ fn mine_allocations(blackboard: &AiBlackboard, fallback: bool) -> Vec<(ViewUnit,
 /// generators, `power.rs:463-490`). The tree reacts only to an unallocated mine and to
 /// a mine whose allocation lost the generator fuel.
 fn allocation_differs(mine: &ViewUnit, split: &MiningSplit) -> bool {
-    (mine.total_mining == 0 && split.total > 0) || (split.fuel > 0 && mine.fuel_mining == 0)
+    (mine.total_mining == 0 && split.total > 0)
+        || (split.fuel > 0 && mine.fuel_mining == 0)
+        // Cycle 5: a gold refinery with no gold share on the mine would starve (the
+        // refinery is then switched off by the power optimizer and never credits gold).
+        || (split.gold > 0 && mine.gold_mining == 0)
 }
 
 /// [`Action::EngagePriorityTarget`] and [`Condition::CanEngage`]: the engagement the
@@ -1561,7 +1653,13 @@ fn produce_unit(
     let mut produced = 0;
 
     for factory in factories {
-        let Some(unit_type) = role.unit_for(factory.unit_type, profile) else {
+        let owned = |unit_type: UnitType| own_type_count(blackboard, unit_type);
+        let queued = if profile.unit_variety {
+            role.unit_for_with(factory.unit_type, profile, owned)
+        } else {
+            role.unit_for(factory.unit_type, profile)
+        };
+        let Some(unit_type) = queued else {
             continue;
         };
 
@@ -1597,6 +1695,153 @@ fn produce_unit(
     } else {
         BtStatus::Failure
     }
+}
+
+/// Cycle 5: one affordable attribute upgrade of the strategy's list.
+#[derive(Debug, Clone)]
+struct UpgradePurchase {
+    /// Unit type whose attributes the purchase changes.
+    unit_type: UnitType,
+    /// The type's current attributes with the purchased attribute advanced by one step
+    /// (the `values` array of packet 10).
+    values: UnitValues,
+    /// Team gold after the purchase.
+    gold_after: u32,
+    /// `stats_gold_spent_on_upgrades` after the purchase.
+    spent_after: u32,
+}
+
+/// Cycle 5: the cheapest affordable order of the strategy's upgrade list, or `None`.
+///
+/// This is `ChooseUpgrade` (`aiplayer.cpp:4194`) re-expressed over the observation: the
+/// candidate list is the profile's §2.1 strategic orders, the price is the upgrade
+/// screen's own quote ([`max_core::UpgradeQuote`], the displayed/human price — the
+/// built-in AI's difficulty discount is not in the view), and the step is
+/// `TeamUnits_UpgradeOffsetFactor` on the team **base** attribute. Ties keep the list
+/// order. The purchase is refused when the attribute reached its ceiling
+/// (`UpgradeQuote::can_increase`: the `UPGRADE_COST_LIMIT`, the gold and the
+/// hits/speed overflow), exactly like the menu.
+fn pick_upgrade(blackboard: &AiBlackboard, profile: &StrategyProfile) -> Option<UpgradePurchase> {
+    let view = blackboard.view()?;
+    let economy = &view.economy;
+    let gold = economy.gold;
+    let mut best: Option<(i32, UpgradePurchase)> = None;
+
+    for order in profile.upgrades {
+        let index = order.unit_type as usize;
+        let base_values = economy.base_values.get(index)?;
+        let current_values = economy.current_values.get(index)?;
+        let attribute = order.attribute;
+        let base = base_values.get_attribute(attribute);
+        let current = current_values.get_attribute(attribute);
+
+        if base <= 0 {
+            continue;
+        }
+
+        let base = u16::try_from(base).unwrap_or(u16::MAX);
+        let current = u16::try_from(current.max(0)).unwrap_or(0);
+        // `team_upgrade_cost`: the `ATTRIB_TURNS` topic has no research contribution.
+        let factor = if attribute == max_core::ATTRIB_TURNS {
+            0
+        } else {
+            let level = economy
+                .research
+                .get(attribute as usize)
+                .map_or(0, |topic| topic.research_level);
+
+            max_core::research_factor(i32::from(base), level)
+        };
+        let factor = u16::try_from(factor.max(0)).unwrap_or(u16::MAX);
+        let mut quote = max_core::UpgradeQuote::new(attribute, base, current, factor);
+
+        quote.actual = current;
+
+        if !quote.can_increase(gold) {
+            continue;
+        }
+
+        let cost = quote.cost();
+
+        if cost <= 0 {
+            continue;
+        }
+
+        let mut gold_after = gold;
+
+        if !quote.increase(&mut gold_after) {
+            continue;
+        }
+
+        let mut values = *current_values;
+        values.set_attribute(attribute, i32::from(quote.actual));
+        let spent_after = economy
+            .stats_gold_spent_on_upgrades
+            .saturating_add(cost as u32);
+
+        if best
+            .as_ref()
+            .is_none_or(|(current_cost, _)| cost < *current_cost)
+        {
+            best = Some((
+                cost,
+                UpgradePurchase {
+                    unit_type: order.unit_type,
+                    values,
+                    gold_after,
+                    spent_after,
+                },
+            ));
+        }
+    }
+
+    best.map(|(_, purchase)| purchase)
+}
+
+/// [`Action::BuyUpgrade`]: commit one attribute upgrade — packet 10 (the type's 13 new
+/// attribute values) and packet 09 (the new gold and upgrade spending).
+///
+/// The two packets are exactly the upgrade screen's commit (`UpgradeMenu::Commit` +
+/// `Remote_SendNetPacket_09`); the tree cannot write `TeamUnits` (it only reads the
+/// `PlayerView`), so the purchase travels the command channel like a human click. The
+/// team-state packet repeats the view's research array unchanged, so
+/// `apply_packet_09` skips the research-centre loop and applies only the economy fields.
+/// The team **name** is a UI preference the view does not carry; the packet sends an
+/// empty name and `max_core` ignores it (the application owns the team name), so the
+/// upgrade never overwrites another slot's name.
+fn buy_upgrade(blackboard: &mut AiBlackboard, profile: &StrategyProfile) -> BtStatus {
+    let Some(purchase) = pick_upgrade(blackboard, profile) else {
+        return BtStatus::Failure;
+    };
+    let Some(view) = blackboard.view() else {
+        return BtStatus::Failure;
+    };
+
+    let Ok(research) =
+        <[max_core::ResearchTopicInfo; max_core::enums::RESEARCH_TOPIC_COUNT]>::try_from(
+            view.economy.research.clone(),
+        )
+    else {
+        return BtStatus::Failure;
+    };
+
+    let team = blackboard.slot();
+
+    blackboard.push_command(Command::UpgradeUnitType(Packet10UpgradeUnitType {
+        team,
+        unit_type: purchase.unit_type,
+        values: max_core::upgrade_packet_values(&purchase.values),
+    }));
+    blackboard.push_command(Command::TeamState(Packet09TeamState {
+        team,
+        gold: purchase.gold_after,
+        gold_spent_on_upgrades: purchase.spent_after,
+        research,
+        name: String::new(),
+    }));
+    blackboard.mark_upgrade_issued();
+
+    BtStatus::Success
 }
 
 /// [`Action::BuildBuilding`]: `ORDER_BUILD` (`08/P4`) on an idle builder.
