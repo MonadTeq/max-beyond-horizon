@@ -1,0 +1,50 @@
+# build-site-anchor.qa — the site ghost vs the placed site, same camera.
+#
+# Reproduces the owner's live defect "the constructor puts the site crooked":
+# Build -> pick the cell with the mouse -> confirm, and compare the LRGTAPE ghost
+# with the placed 2x2 site. The camera is aimed at the chosen cell BEFORE the first
+# shot, so both frames share one viewport and a pixel diff is meaningful.
+#
+#   cargo run -q -p max_app --no-default-features --example qa_run -- \
+#       ../max-brh-qa/scripts/build-site-anchor.qa qa-out/build-site-anchor
+
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110
+click 500 100
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 30 22
+landing done
+assert screen=InGame
+assert turn=1
+tick 5
+
+select type Constructor
+assert selected
+build open
+build select 13
+build done
+assert build-site=open
+# The camera is centred on the chosen cell here and stays there through the
+# confirmation, so the ghost frame and the placed frame share one viewport.
+build cursor 28 20
+assert build-site=valid
+shot site-ghost
+build place 28 20
+assert build-site=closed
+assert site-pos=28,20
+shot site-placed
+
+assert screen=InGame

@@ -8163,3 +8163,188 @@ fn cycle6_long_soak_report() {
         "the harness installs the driver later; the world itself has no external slot"
     );
 }
+
+// ---------------------------------------------------------------------------
+// The live-start contract: a real landing under fog
+// ---------------------------------------------------------------------------
+
+/// The landing point of [`landing_world`] — south of the lake that covers the map centre.
+const LANDING_POINT: Point = Point::new(56, 67);
+
+/// The live-start world: the port's own **deployment** (base, mine, generator, slabs
+/// and the pre-landing loadout) on a map whose centre is a lake.
+///
+/// The centre is the first waypoint of the fog sweep. Before the fix the land group
+/// only looked at the waypoint's firing ring (all water), got no destination and
+/// stood at the base for the whole match while only the missile crawlers marched.
+fn landing_world() -> GameUniverse {
+    let mut map = Map::from_parts(
+        SurfaceMap::from_tiles([Surface::LAND; MAP_TILES]),
+        ResourceMap::new(),
+    );
+    let width = usize::try_from(MAP_WIDTH).expect("map width");
+
+    for y in 50..=62usize {
+        for x in 50..=62usize {
+            *map.surface
+                .tiles_mut()
+                .get_mut(y * width + x)
+                .expect("a cell inside the map") = Surface::WATER;
+        }
+    }
+
+    let mut universe = GameUniverse::with_setup(
+        map,
+        [
+            TeamKind::Player,
+            TeamKind::None,
+            TeamKind::None,
+            TeamKind::None,
+        ],
+    );
+
+    universe.set_network_game(false);
+    universe.set_play_mode(PlayMode::TurnBased);
+    universe.set_game_state(GameStateType::InGame);
+    universe.set_turn_counter(1);
+    universe.set_active_turn_team(TeamId::RED);
+    universe.set_player_team(TeamId::RED);
+    universe.set_rng_seed(MATCH_SEED);
+    universe.set_victory_type(VictoryType::Duration);
+    universe.set_victory_limit(6);
+
+    // The real deployment path: the base, the mine and the slabs of
+    // `GameManager_ProcessTeamMissionSupplyUnits`. The loadout is the `SC_L0001`
+    // mission loadout plus the combat units a live `bt-tree` slot lands (its
+    // pre-landing `RollTeamMissionSupplies` purchases). `max_resources = 0`
+    // keeps the mine on the landing point: this world has no deposits on purpose,
+    // so the surveyor has to explore for them.
+    let mut deployment = max_core::TeamDeployment::default_loadout(TeamId::RED, LANDING_POINT, 150);
+
+    deployment.supplies.extend([
+        max_core::TeamSupply {
+            unit_type: UnitType::Tank,
+            cargo: 0,
+        },
+        max_core::TeamSupply {
+            unit_type: UnitType::Tank,
+            cargo: 0,
+        },
+        max_core::TeamSupply {
+            unit_type: UnitType::Tank,
+            cargo: 0,
+        },
+        max_core::TeamSupply {
+            unit_type: UnitType::MissileCrawler,
+            cargo: 0,
+        },
+    ]);
+
+    universe.deploy_starting_units_with(0, &[deployment]);
+    // The deployment above must keep the explicit loadout (a human slot lands
+    // `deployment.supplies`), while the match itself is the driver-led computer
+    // turn of the live `bt-tree` slot.
+    if let Some(team) = universe.team_mut(TeamId::RED) {
+        team.team_type = TeamKind::Computer;
+    }
+    universe.update_visibility_status(true);
+
+    universe
+}
+
+/// Whether `cell` is inside the lake that hides the map centre.
+fn is_lake(cell: Point) -> bool {
+    (50..=62).contains(&cell.x) && (50..=62).contains(&cell.y)
+}
+
+/// The live `plugin.bt-tree` contract under fog: the default driver, the port's own
+/// landing and the honest observation must give the three first decisions of the
+/// trained profile — the surveyor explores, the mine is allocated and the armed
+/// group marches out of the base.
+///
+/// The map puts the fog sweep's first waypoint (the map centre) on water. That is the
+/// regression: a land unit whose search waypoint was all water got no destination,
+/// so the tanks never moved (and the tree never scanned with them). The test fails
+/// with the cycle-4 destination rule before the surface fallback of
+/// `search_destination`.
+#[test]
+fn a_real_landing_under_fog_scouts_moves_and_allocates() {
+    // The live default: `fair_training_driver` installs `BtDriver::training()`, and
+    // the match settings name the owner-decided `combined_arms` profile.
+    let profile = StrategyProfile::default();
+    let driver = BtDriver::training();
+
+    assert!(
+        profile.aggression.fog_memory
+            && profile.aggression.fog_survey
+            && profile.aggression.fog_search,
+        "the live default must carry the cycle-4 fog features: {:?}",
+        profile.aggression
+    );
+    assert_eq!(
+        profile.aggression.army_target, 6,
+        "the live default is the cycle-5 trained army target"
+    );
+    assert!(
+        profile.surface_exit
+            && profile.upgrades_enabled
+            && profile.unit_variety
+            && profile.release_stale_targets,
+        "the live default must carry the cycle-3/5/6 fixes"
+    );
+    assert_eq!(
+        driver.profile(),
+        Some(profile),
+        "BtDriver::training() starts from the same live profile"
+    );
+
+    let run = run_match(
+        landing_world(),
+        MATCH_SEED,
+        driver,
+        &profile.settings(),
+        6,
+        Observing::FogOfWar,
+    );
+
+    let allocation = run
+        .decisions
+        .iter()
+        .find(|decision| decision.order == UnitOrder::NewAllocate)
+        .unwrap_or_else(|| {
+            panic!(
+                "the landed mine must be allocated in the first turns: {:?}",
+                run.decisions
+            )
+        });
+
+    assert!(
+        allocation.mining.is_some_and(|(total, _, _, _)| total > 0),
+        "the allocation carries the raw/fuel split: {allocation:?}"
+    );
+
+    assert!(
+        run.metrics.survey_moves > 0,
+        "the surveyor must explore under fog (no deposit is known at the landing)"
+    );
+
+    let tank_move = run.decisions.iter().find(|decision| {
+        decision.order == UnitOrder::Move
+            && decision.unit_type == UnitType::Tank
+            && decision.distance > 0
+    });
+
+    let tank_move = tank_move.unwrap_or_else(|| {
+        panic!(
+            "a land combat unit must march to the fog waypoint; before the surface \
+             fallback the tanks got no destination (water ring) and stayed at the \
+             base: {:?}",
+            run.decisions
+        )
+    });
+
+    assert!(
+        !is_lake(tank_move.target),
+        "the tank's march must aim at the shore, not at the lake cell: {tank_move:?}"
+    );
+}

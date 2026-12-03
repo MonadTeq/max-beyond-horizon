@@ -299,12 +299,7 @@ impl BuildSiteSelect {
         ghost.state = UnitOrderState::ExecutingOrder;
         ghost.set_visible_to_team(self.team, true);
 
-        // `unit_anchor_world` takes the simulation pixel in cells: the tape cell's
-        // center is the pixel `grid * 64 + 32` (`UnitInfo::SetPosition`).
-        let (world_x, world_y) = crate::render::unit_anchor_world(
-            &ghost,
-            (f32::from(anchor.x) + 0.5, f32::from(anchor.y) + 0.5),
-        );
+        let (world_x, world_y) = ghost_anchor_world(&mut ghost, anchor);
         let (screen_x, screen_y) = viewport.world_to_screen(world_x, world_y);
         // The ghost is not a state unit: default C++ presentation
         // (`brightness = 255`, zeros) — phase 5.3/B.
@@ -458,6 +453,24 @@ pub fn site_center_world(unit_type: UnitType, anchor: Point) -> (i32, i32) {
         i32::from(anchor.x) * 64 + size * 32,
         i32::from(anchor.y) * 64 + size * 32,
     )
+}
+
+/// World pixel of the site ghost's sprite anchor.
+///
+/// A construction site is a `BUILDING`: `UnitInfo::SetPosition`
+/// (`unitinfo.cpp:1301`) puts it at `grid * 64 + 32 + 31` (`+31` on both axes —
+/// the centre of the 2×2 footprint), not at the centre of the anchor cell. The
+/// ghost is the very `LRGTAPE` decal the confirmation places
+/// (`GameManager_TempTape`), so it must use the same pixel. Drawing it at the
+/// cell centre (`grid * 64 + 32`) put the whole 2×2 half a cell up-left of the
+/// site that appeared after the click — the owner's "the site is placed crooked".
+fn ghost_anchor_world(ghost: &mut UnitInfo, anchor: Point) -> (i32, i32) {
+    ghost.grid = anchor;
+    max_core::unit_order::update_grid_position(ghost);
+
+    let visual = crate::visual_target(ghost);
+
+    crate::render::unit_anchor_world(ghost, visual)
 }
 
 /// `UnitsManager_SetNewOrderInt(unit, ORDER_BUILD, ORDER_STATE_SELECT_SITE)` plus the

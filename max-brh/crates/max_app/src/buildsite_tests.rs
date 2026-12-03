@@ -202,6 +202,44 @@ fn select_site_order_freezes_the_builder_and_drops_its_route() {
 }
 
 #[test]
+fn the_ghost_uses_the_same_pixel_as_the_placed_site() {
+    let (mut state, builder) = land_state();
+    let builder_grid = Point::new(30, 20);
+    let anchor = Point::new(29, 19);
+
+    {
+        let unit = state.unit_mut(builder).expect("constructor");
+        unit.grid = builder_grid;
+        unit.orders = UnitOrder::Build;
+        unit.state = UnitOrderState::BuildInProgress;
+    }
+
+    let site = state
+        .deploy_construction_site(builder, UnitType::TrainingHall, anchor)
+        .expect("the site is placed on the chosen anchor");
+    let tape = state.snapshot().unit(site.tape).expect("tape").clone();
+    assert_eq!(tape.grid, anchor, "the site occupies the chosen 2×2 anchor");
+
+    // The placed tape's sprite anchor — the reference the ghost must match.
+    let placed = crate::render::unit_anchor_world(&tape, crate::visual_target(&tape));
+
+    let mut ghost = UnitInfo::new(UnitType::LargeTape, TeamId::RED, UnitId::NO_ID);
+    ghost.flags = max_core::access::unit_type_flags(UnitType::LargeTape);
+    let drawn = ghost_anchor_world(&mut ghost, anchor);
+
+    assert_eq!(
+        drawn, placed,
+        "the ghost must stand on the exact pixel of the site that replaces it \
+         (a BUILDING is anchored at grid*64+63, not at the anchor cell's centre)"
+    );
+    assert_eq!(
+        drawn,
+        (i32::from(anchor.x) * 64 + 63, i32::from(anchor.y) * 64 + 63),
+        "the 2×2 site anchor: UnitInfo::SetPosition (+31 on both axes)"
+    );
+}
+
+#[test]
 fn the_anchor_is_always_one_of_the_four_cells_around_the_builder() {
     let (state, builder) = land_state();
     let builder_grid = state.snapshot().unit(builder).unwrap().grid;

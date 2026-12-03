@@ -29,6 +29,7 @@ max-brh-qa/
 ├── scripts/combat-tb.qa        # Turn Based бой: выстрел ROCKET → след RKTSMOKE → взрыв → вспышка танка → End Turn
 ├── scripts/missile-line.qa     # снаряд летит ПО ПРЯМОЙ (диагональ −3/+3 после AI A.4): `assert missile-line`, след по линии
 ├── scripts/build-cancel.qa     # строителя нельзя увести (UNIT_NO_GO); отмена — только явный `stop` (CancelBuilding)
+├── scripts/build-site-anchor.qa # призрак 2×2 и поставленная площадка с одного вьюпорта: кадры до/после подтверждения
 ├── scripts/panels.qa           # кнопки 3×3 левой панели: переключатели и их оверлеи (overlay/panel)
 ├── scripts/reports.qa          # кнопка REPORTS → ReportMenu: Units/Casualties/Score + фильтры
 ├── scripts/story-screens.qa    # этап 3b: Campaign 1 → intro-story (текст/фон/видео MVE) → партия

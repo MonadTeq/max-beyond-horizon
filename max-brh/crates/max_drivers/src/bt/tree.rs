@@ -1614,12 +1614,30 @@ fn standoff_cell(
     cells.first().map(|(_, _, _, cell)| *cell)
 }
 
+/// How far the fog sweep looks for a cell of the unit's own surface around its
+/// waypoint (Chebyshev cells).
+///
+/// The waypoints are geometric guesses (the map centre and the far corners), so a
+/// waypoint may fall on water or under a unit. Before this spread the land group
+/// only looked at the firing ring of the waypoint; on a lake the whole ring was
+/// water, every tank got no destination and the army stood at its base while the
+/// missiles walked — the live defect "the combat units never move". The cap keeps
+/// the scan bounded on a fully water map; the nearest land cell is normally a few
+/// rings away.
+const SEARCH_SURFACE_SPREAD: i16 = 64;
+
 /// Cycle 4: the destination of a **search** march — the search cell itself when the unit
 /// can stand there (matching surface, no unit), else its firing ring.
 ///
 /// The ordinary approach stops on the ring around a known enemy; a search walks onto the
 /// point, so the group actually sweeps the map instead of stopping five cells short of it
 /// (`GameState::scan_radius`: a unit only scans while it has a movement order).
+///
+/// A waypoint on water (or under a unit) is not standable: the sweep then walks to the
+/// nearest cell of the unit's **own surface** around the waypoint. The first ring with a
+/// valid cell wins, so the unit heads for the shore closest to the waypoint; ties inside
+/// the ring go to the cell nearest to the unit. Without this fallback a land army whose
+/// waypoint was a lake got no destination at all and never moved (nor scanned).
 fn search_destination(
     blackboard: &AiBlackboard,
     unit: &ViewUnit,
@@ -1628,14 +1646,46 @@ fn search_destination(
     euclidean: bool,
 ) -> Option<Point> {
     let view = blackboard.view()?;
-    let fits = match heuristics::surface_of(unit.unit_type) {
+    let surface = heuristics::surface_of(unit.unit_type);
+    let fits = |cell: Point| match surface {
         1 => heuristics::is_water(view, cell),
         2 => heuristics::is_land(view, cell) || heuristics::is_water(view, cell),
         _ => heuristics::is_land(view, cell),
     };
 
-    if fits && !heuristics::unit_on_cell(view, cell) {
+    if fits(cell) && !heuristics::unit_on_cell(view, cell) {
         return Some(cell);
+    }
+
+    let mut best: Option<(i16, i16, i16, Point)> = None;
+
+    for radius in 1..=SEARCH_SURFACE_SPREAD {
+        for candidate in heuristics::ring(cell, radius) {
+            if !fits(candidate) || heuristics::unit_on_cell(view, candidate) {
+                continue;
+            }
+
+            let key = (
+                blackboard::chebyshev(unit.grid, candidate),
+                candidate.x,
+                candidate.y,
+            );
+
+            if best
+                .as_ref()
+                .is_none_or(|(distance, x, y, _)| (key.0, key.1, key.2) < (*distance, *x, *y))
+            {
+                best = Some((key.0, key.1, key.2, candidate));
+            }
+        }
+
+        if best.is_some() {
+            break;
+        }
+    }
+
+    if let Some((_, _, _, destination)) = best {
+        return Some(destination);
     }
 
     let standoff = (reach - 1).max(1);
