@@ -116,10 +116,22 @@ pub enum Condition {
     /// (`T(c) ≥ hits`, analyst's §3.3).
     ThreatenedOwnUnit,
     /// A visible enemy can be engaged by the group with the oracle's demand rule
-    /// (`projected ≥ hits × 5/4`, `combat.rs:305-356`).
+    /// (`projected ≥ hits × demand/4`, `combat.rs:305-356`).
     CanEngage {
         /// Chebyshev range of the engagement (the approach bound).
         max_range: i16,
+        /// Required damage in quarters of the target's hits (`5` — the oracle's 5/4).
+        demand_quarters: i32,
+    },
+    /// No visible enemy can be shot yet and the group can march to one: the approach
+    /// phase of the oracle's `TaskAttack` (`GATHER_FORCES → ADVANCE`,
+    /// `combat.rs:1490-1654`).
+    CanAdvance {
+        /// Chebyshev range of the engagement (the bound that caps the march's reach).
+        max_range: i16,
+        /// Required damage in quarters of the target's hits (the same demand as
+        /// [Self::CanEngage]).
+        demand_quarters: i32,
     },
     /// A finished construction waits for its exit order: a factory holding a produced
     /// unit, or a mobile builder waiting on a completed site.
@@ -189,10 +201,23 @@ pub enum Action {
     EngagePriorityTarget {
         /// Chebyshev range of the engagement.
         max_range: i16,
+        /// Required damage in quarters of the target's hits (`5` — the oracle's 5/4).
+        demand_quarters: i32,
+    },
+    /// Marches the armed group onto the firing ring of the nearest visible enemy it
+    /// cannot shoot yet — the tree's approach phase, so that a battle starts even when
+    /// the opponent does not walk into the slot.
+    AdvanceOnEnemy {
+        /// Chebyshev range of the engagement (the bound that caps the march's reach).
+        max_range: i16,
     },
     /// Releases a finished construction (`ORDER_ACTIVATE`): a produced unit leaves its
     /// factory, a constructor leaves a completed site.
-    ReleaseFinishedWork,
+    ReleaseFinishedWork {
+        /// Cycle-3 fix 2: pick the exit cell on the surface the released unit travels
+        /// (`false` — the cycle-2 land-only picker).
+        surface_exit: bool,
+    },
     /// `ORDER_BUILD` (`08/P4`) on an idle factory: queues one unit of the role the
     /// strategy's weights prefer among the factory's `BUILDABLE` list.
     ProduceUnit {
@@ -320,7 +345,14 @@ pub fn evaluate(condition: Condition, blackboard: &AiBlackboard) -> bool {
                 .iter()
                 .any(|unit| threat.is_lethal_for(unit))
         }
-        Condition::CanEngage { max_range } => pick_engagement(blackboard, max_range).is_some(),
+        Condition::CanEngage {
+            max_range,
+            demand_quarters,
+        } => pick_engagement(blackboard, max_range, demand_quarters).is_some(),
+        Condition::CanAdvance {
+            max_range,
+            demand_quarters,
+        } => pick_advance(blackboard, max_range, demand_quarters).is_some(),
         Condition::FinishedWorkReady => !finished_work(blackboard).is_empty(),
         Condition::FactoryNeedsUnit => !factories_needing_units(blackboard).is_empty(),
         Condition::MineNeedsAllocation => mine_allocations(blackboard)
@@ -388,8 +420,14 @@ pub fn execute(action: Action, blackboard: &mut AiBlackboard) -> BtStatus {
             BtStatus::Success
         }
         Action::RetreatByRings { radius, steps } => retreat_by_rings(blackboard, radius, steps),
-        Action::EngagePriorityTarget { max_range } => engage_priority_target(blackboard, max_range),
-        Action::ReleaseFinishedWork => release_finished_work(blackboard),
+        Action::EngagePriorityTarget {
+            max_range,
+            demand_quarters,
+        } => engage_priority_target(blackboard, max_range, demand_quarters),
+        Action::AdvanceOnEnemy { max_range } => advance_on_enemy(blackboard, max_range),
+        Action::ReleaseFinishedWork { surface_exit } => {
+            release_finished_work(blackboard, surface_exit)
+        }
         Action::ProduceUnit { role, profile } => produce_unit(blackboard, role, &profile),
         Action::AllocateMining => allocate_mining(blackboard),
         Action::BuildBuilding { unit_type } => build_building(blackboard, unit_type),
@@ -896,11 +934,19 @@ fn allocation_differs(mine: &ViewUnit, split: &MiningSplit) -> bool {
 /// [`Action::EngagePriorityTarget`] and [`Condition::CanEngage`]: the engagement the
 /// group accepts, or `None`.
 ///
-/// The demand rule is the oracle's `TaskKillUnit::UpdateDemand`: the projected damage of
-/// every attacker that can reach the target must cover `hits × 5/4`
+/// "Can reach the target" is the **weapon** reach of the attacker
+/// ([`heuristics::reach`], `ATTRIB_RANGE + ATTRIB_ATTACK_RADIUS`), clamped to the
+/// strategy's engagement bound: the order machine only fires from its own range, and a
+/// `ORDER_MOVE_TO_ATTACK` far outside it is cancelled by the pursuit phase. The demand
+/// rule is the oracle's `TaskKillUnit::UpdateDemand`: the projected damage of every
+/// attacker that can reach the target must cover `hits × demand_quarters/4`
 /// (`combat.rs:305-356`). A group that only stands on lethal cells is refused — this is
 /// the practice "a lone unit does not charge into a threat" ([`ThreatMap::is_lethal_for`]).
-fn pick_engagement(blackboard: &AiBlackboard, max_range: i16) -> Option<Engagement> {
+fn pick_engagement(
+    blackboard: &AiBlackboard,
+    max_range: i16,
+    demand_quarters: i32,
+) -> Option<Engagement> {
     let enemies = blackboard.visible_enemies();
 
     if enemies.is_empty() {
@@ -913,6 +959,7 @@ fn pick_engagement(blackboard: &AiBlackboard, max_range: i16) -> Option<Engageme
         return None;
     }
 
+    let demand = demand_quarters.max(1);
     let threat = blackboard.threat_map();
     let mut best: Option<(i32, Engagement)> = None;
 
@@ -923,7 +970,11 @@ fn pick_engagement(blackboard: &AiBlackboard, max_range: i16) -> Option<Engageme
             .unwrap_or_else(|| heuristics::hits(enemy.unit_type));
         let in_range: Vec<ViewUnit> = attackers
             .iter()
-            .filter(|unit| blackboard::chebyshev(unit.grid, enemy.grid) <= max_range)
+            .filter(|unit| {
+                blackboard::chebyshev(unit.grid, enemy.grid)
+                    <= max_range.min(heuristics::reach(unit.unit_type).max(1))
+            })
+            .filter(|unit| heuristics::reaches_surface(unit.unit_type, enemy.unit_type))
             .cloned()
             .collect();
 
@@ -936,8 +987,8 @@ fn pick_engagement(blackboard: &AiBlackboard, max_range: i16) -> Option<Engageme
             .map(|unit| heuristics::damage(unit.unit_type))
             .sum();
 
-        // `required_damage` of the oracle, integer form: projected ≥ hits × 5/4.
-        if projected * 4 < target_hits * 5 {
+        // `required_damage` of the oracle, integer form: projected ≥ hits × demand/4.
+        if projected * 4 < target_hits * demand {
             continue;
         }
 
@@ -976,12 +1027,157 @@ struct Engagement {
     attackers: Vec<ViewUnit>,
 }
 
-/// A free land cell around a building, inside the activation zone
+/// One march the group accepts: the enemy to close on and the units that walk there.
+#[derive(Debug, Clone)]
+struct Advance {
+    /// The visible enemy the group marches to.
+    target: ViewEnemyUnit,
+    /// The armed units that can still receive the order.
+    units: Vec<ViewUnit>,
+}
+
+/// [`Condition::CanAdvance`]/[`Action::AdvanceOnEnemy`]: the enemy the group marches to,
+/// or `None` when there is nothing to approach.
+///
+/// The approach is the oracle's `ADVANCE` phase of `TaskAttack` (`combat.rs:1490-1654`):
+/// the tree had no such branch, so a slot whose enemy stayed out of its weapon range
+/// never fought at all — the passivity measured on the `Defensive` and the long scenario
+/// of cycle 3.
+///
+/// The march is accepted only when the group has **no accepted engagement**
+/// ([`pick_engagement`]): an enemy the group already refuses (the demand rule) makes the
+/// group hold instead of charging. If some candidate already has the enemy in weapon
+/// reach but the group declined it, the march is refused too — that would be the same
+/// suicide the demand rule just avoided. Enemies are filtered by the surface the unit can
+/// reach ([`heuristics::reaches_surface`]), so a land group does not march into the sea
+/// after a hull.
+fn pick_advance(
+    blackboard: &AiBlackboard,
+    max_range: i16,
+    demand_quarters: i32,
+) -> Option<Advance> {
+    if pick_engagement(blackboard, max_range, demand_quarters).is_some() {
+        return None;
+    }
+
+    let enemies = blackboard.visible_enemies();
+
+    if enemies.is_empty() {
+        return None;
+    }
+
+    let candidates: Vec<ViewUnit> = armed_units(blackboard)
+        .into_iter()
+        .filter(|unit| heuristics::can_be_ordered(unit) && unit.ammo > 0)
+        .filter(|unit| !blackboard.threat_map().is_lethal_for(unit))
+        .collect();
+
+    if candidates.is_empty() {
+        return None;
+    }
+
+    // The nearest enemy any of the candidates can actually reach, ties by id.
+    let mut best: Option<(i16, u16, &ViewEnemyUnit)> = None;
+
+    for enemy in enemies {
+        let Some(distance) = candidates
+            .iter()
+            .filter(|unit| heuristics::reaches_surface(unit.unit_type, enemy.unit_type))
+            .map(|unit| blackboard::chebyshev(unit.grid, enemy.grid))
+            .min()
+        else {
+            continue;
+        };
+
+        if best
+            .as_ref()
+            .is_none_or(|(current, id, _)| (distance, enemy.id) < (*current, *id))
+        {
+            best = Some((distance, enemy.id, enemy));
+        }
+    }
+
+    let (_, _, target) = best?;
+
+    // One of the candidates already has the target in weapon reach: the group saw it and
+    // refused it, so it holds.
+    let in_reach = candidates.iter().any(|unit| {
+        heuristics::reaches_surface(unit.unit_type, target.unit_type)
+            && blackboard::chebyshev(unit.grid, target.grid)
+                <= max_range.min(heuristics::reach(unit.unit_type).max(1))
+    });
+
+    if in_reach {
+        return None;
+    }
+
+    Some(Advance {
+        target: target.clone(),
+        units: candidates,
+    })
+}
+
+/// A free cell on the firing ring of `enemy`: `standoff..=reach` away (Chebyshev) and on
+/// the surface `unit` travels. Nearest to the unit first, then the cell order.
+///
+/// The ring is inside the weapon reach on purpose: the order machine fires from
+/// `ATTRIB_RANGE`, and a `Move` to a cell outside it would only walk the unit into the
+/// enemy's own reach without a shot. Ties are stable (no RNG), so an approach is
+/// reproducible.
+fn standoff_cell(
+    blackboard: &AiBlackboard,
+    unit: &ViewUnit,
+    enemy: Point,
+    standoff: i16,
+    reach: i16,
+) -> Option<Point> {
+    let view = blackboard.view()?;
+    let surface = heuristics::surface_of(unit.unit_type);
+    let mut cells: Vec<(i16, i16, i16, Point)> = Vec::new();
+
+    for radius in standoff.max(1)..=reach.max(standoff) {
+        for cell in heuristics::ring(enemy, radius) {
+            if cell == unit.grid {
+                continue;
+            }
+
+            let fits = match surface {
+                1 => heuristics::is_water(view, cell),
+                2 => heuristics::is_land(view, cell) || heuristics::is_water(view, cell),
+                _ => heuristics::is_land(view, cell),
+            };
+
+            if !fits || heuristics::unit_on_cell(view, cell) {
+                continue;
+            }
+
+            cells.push((blackboard::chebyshev(unit.grid, cell), cell.x, cell.y, cell));
+        }
+    }
+
+    cells.sort_by_key(|(distance, x, y, _)| (*distance, *x, *y));
+    cells.first().map(|(_, _, _, cell)| *cell)
+}
+
+/// A free cell of the surface the released unit travels, inside the activation zone
 /// `grid−1 ..= grid+size` (`builder_exit_zone_contains`, `hud.rs:1321`).
-fn exit_cell(blackboard: &AiBlackboard, building: &ViewUnit) -> Option<Point> {
+///
+/// `mover` is the type that leaves the container; with `surface_exit` the picker keeps
+/// only cells of its own surface — a hull leaves onto water
+/// (`unit_flags::MOBILE_SEA_UNIT`), a land unit onto land, an air unit onto either. The
+/// cycle-2 picker was land-only, so a produced ship was released ashore and never sailed.
+fn exit_cell(
+    blackboard: &AiBlackboard,
+    building: &ViewUnit,
+    mover: UnitType,
+    surface_exit: bool,
+) -> Option<Point> {
     let view = blackboard.view()?;
     let size = heuristics::unit_footprint(building.unit_type).max(1);
     let footprint = heuristics::footprint_cells(building.grid, size);
+    let surface = heuristics::surface_of(mover);
+    let sea = surface_exit && surface == 1;
+    let air = surface_exit && surface == 2;
 
     let mut candidates: Vec<(i16, i16, i16, Point)> = Vec::new();
 
@@ -992,11 +1188,19 @@ fn exit_cell(blackboard: &AiBlackboard, building: &ViewUnit) -> Option<Point> {
                 building.grid.y.saturating_add(dy),
             );
 
-            if footprint.contains(&cell) || !heuristics::is_land(view, cell) {
+            if footprint.contains(&cell) {
                 continue;
             }
 
-            if heuristics::unit_on_cell(view, cell) {
+            let fits = if sea {
+                heuristics::is_water(view, cell)
+            } else if air {
+                heuristics::is_land(view, cell) || heuristics::is_water(view, cell)
+            } else {
+                heuristics::is_land(view, cell)
+            };
+
+            if !fits || heuristics::unit_on_cell(view, cell) {
                 continue;
             }
 
@@ -1014,7 +1218,7 @@ fn exit_cell(blackboard: &AiBlackboard, building: &ViewUnit) -> Option<Point> {
 }
 
 /// [`Action::ReleaseFinishedWork`]: `ORDER_ACTIVATE` for every finished construction.
-fn release_finished_work(blackboard: &mut AiBlackboard) -> BtStatus {
+fn release_finished_work(blackboard: &mut AiBlackboard, surface_exit: bool) -> BtStatus {
     let work = finished_work(blackboard);
     let mut produced = 0;
 
@@ -1031,7 +1235,18 @@ fn release_finished_work(blackboard: &mut AiBlackboard) -> BtStatus {
             None => unit.clone(),
         };
 
-        let Some(destination) = exit_cell(blackboard, &anchor) else {
+        // The released unit travels on its own surface: a hull leaves onto water. At a
+        // factory the container holds the ready unit (`parent_unit` is the client,
+        // `activate_unit`), at a site the builder itself leaves.
+        let mover = if is_builder {
+            unit.unit_type
+        } else {
+            unit.parent_unit
+                .and_then(|held| blackboard.own_unit(UnitId(held)))
+                .map_or(unit.unit_type, |held| held.unit_type)
+        };
+
+        let Some(destination) = exit_cell(blackboard, &anchor, mover, surface_exit) else {
             continue;
         };
 
@@ -1307,8 +1522,12 @@ fn retreat_by_rings(blackboard: &mut AiBlackboard, radius: i16, steps: i16) -> B
 }
 
 /// [`Action::EngagePriorityTarget`]: approach and attack the best-scored enemy.
-fn engage_priority_target(blackboard: &mut AiBlackboard, max_range: i16) -> BtStatus {
-    let Some(engagement) = pick_engagement(blackboard, max_range) else {
+fn engage_priority_target(
+    blackboard: &mut AiBlackboard,
+    max_range: i16,
+    demand_quarters: i32,
+) -> BtStatus {
+    let Some(engagement) = pick_engagement(blackboard, max_range, demand_quarters) else {
         return BtStatus::Failure;
     };
 
@@ -1360,6 +1579,71 @@ fn engage_priority_target(blackboard: &mut AiBlackboard, max_range: i16) -> BtSt
             UnitOrder::MoveToAttack,
             engagement.target.grid,
         );
+        produced += 1;
+    }
+
+    if produced > 0 {
+        BtStatus::Success
+    } else {
+        BtStatus::Failure
+    }
+}
+
+/// [`Action::AdvanceOnEnemy`]: the armed group marches to the nearest enemy it cannot
+/// shoot yet ([`pick_advance`]).
+///
+/// The order is `ORDER_MOVE` to a **firing position** on the standoff ring of the enemy:
+/// one cell inside the unit's own weapon reach, so the next turn's engagement can fire
+/// without another march. The order machine cancels a `ORDER_MOVE_TO_ATTACK` whose
+/// target is outside the weapon range (`UnitsManager_PursueEnemy`), and that is exactly
+/// the defect a "march to the enemy" branch would hit; the two-step approach (move to
+/// the ring, then attack from it) is the shape the oracle's `ADVANCE → ATTACK` phases
+/// have (`combat.rs:1490-1654`). A unit on a lethal cell is left to
+/// [`Action::RetreatByRings`] — the group never charges through fire it cannot survive.
+fn advance_on_enemy(blackboard: &mut AiBlackboard, max_range: i16) -> BtStatus {
+    // The demand only feeds the "hold instead of charge" check of `pick_advance`; the
+    // branch is entered only when the engage branch refused, so the oracle's demand is
+    // the right filter here.
+    let Some(advance) = pick_advance(blackboard, max_range, 5) else {
+        return BtStatus::Failure;
+    };
+
+    let mut produced = 0;
+
+    for unit in advance.units {
+        if !heuristics::can_be_ordered(&unit) {
+            continue;
+        }
+
+        let reach = heuristics::reach(unit.unit_type)
+            .max(1)
+            .min(max_range)
+            .max(1);
+
+        // Already in weapon reach: the engagement branch owns it (it refused, so hold).
+        if blackboard::chebyshev(unit.grid, advance.target.grid) <= reach {
+            continue;
+        }
+
+        let standoff = (reach - 1).max(1);
+        let Some(destination) =
+            standoff_cell(blackboard, &unit, advance.target.grid, standoff, reach)
+        else {
+            continue;
+        };
+
+        if already_issued(blackboard, &unit, UnitOrder::Move, destination) {
+            continue;
+        }
+
+        let source = OrderSource::from_view(&unit);
+
+        let Some(command) = move_order_from_source(&source, UnitId(unit.id), destination) else {
+            continue;
+        };
+
+        blackboard.push_command(command);
+        blackboard.mark_issued(UnitId(unit.id), UnitOrder::Move, destination);
         produced += 1;
     }
 

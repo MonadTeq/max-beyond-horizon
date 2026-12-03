@@ -379,3 +379,41 @@ fn the_initial_cut_is_the_pre_fix_threshold() {
         "only the scout horde keeps its scouts on reconnaissance"
     );
 }
+
+/// Cycle 3: the combat data of the tree — the approach branch, the oracle's demand and
+/// the surface-aware exit picker — is the tuned value; the cycle-3 before-cut reverts it.
+#[test]
+fn the_cycle3_combat_data_is_the_tuned_cut() {
+    for strategy in AiStrategy::ALL.iter().copied() {
+        let tuned = StrategyProfile::for_strategy(strategy);
+
+        assert!(
+            tuned.aggression.advance,
+            "{strategy:?} marches to an enemy it cannot shoot (cycle-3 fix 1)"
+        );
+        assert_eq!(
+            tuned.aggression.demand_quarters, 5,
+            "{strategy:?} runs the oracle's 5/4 engagement demand (cycle-3 fix 3 rejected \
+             the ×2 cut)"
+        );
+        assert!(
+            tuned.surface_exit,
+            "{strategy:?} releases a unit onto its own surface (cycle-3 fix 2)"
+        );
+
+        let initial = StrategyProfile::cycle3_initial(strategy);
+
+        assert!(
+            !initial.aggression.advance && !initial.surface_exit,
+            "the cycle-3 before-cut is the cycle-2 tree"
+        );
+        assert_eq!(
+            initial.aggression.threat_radius,
+            tuned.aggression.threat_radius
+        );
+        assert_eq!(
+            initial.aggression.engagement_range,
+            tuned.aggression.engagement_range
+        );
+    }
+}

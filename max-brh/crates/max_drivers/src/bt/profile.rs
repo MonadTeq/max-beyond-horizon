@@ -66,6 +66,19 @@ pub struct Aggression {
     pub engagement_range: i16,
     /// Armed units the factory fills before it may build economy units.
     pub army_target: u32,
+    /// Cycle 3: the group **marches** to a visible enemy that stands beyond its
+    /// engagement range instead of waiting for the enemy to walk into it. The oracle's
+    /// `TaskAttack` has the same `GATHER_FORCES → ADVANCE` phase
+    /// (`combat.rs:1490-1654`); the tree had no approach branch, so a battle never
+    /// started unless the opponent closed the distance itself.
+    pub advance: bool,
+    /// Cycle 3: the damage the group must project before it accepts an engagement, in
+    /// **quarters of the target's hits**. `5` is the oracle's `hits × 5/4` demand
+    /// (`TaskKillUnit::UpdateDemand`, `combat.rs:305-356`). The field is the tunable of the
+    /// cycle-3 experiment: the scout horde briefly ran `8` (twice the target's hits) and
+    /// the measurement showed the bigger demand **silences** the group — it stops taking
+    /// the fights it can win — so every profile keeps the oracle value.
+    pub demand_quarters: i32,
 }
 
 /// One strategy of the original, as the training tree consumes it.
@@ -94,6 +107,11 @@ pub struct StrategyProfile {
     /// base. `ScoutHorde` is the strategy the practice is named after; cycle-2 fix 1
     /// turned it on for the horde.
     pub scout_screen: bool,
+    /// Cycle 3: a unit leaving a producer exits onto the surface it can travel — a hull
+    /// leaves the shipyard onto **water**, a land unit onto land, an air unit onto
+    /// either. Without it the exit picker always chose a land cell, so a produced ship
+    /// was released ashore and could never sail (the `Sea` row of the cycle-2 report).
+    pub surface_exit: bool,
 }
 
 /// Multiplier a type gets when the strategy's upgrade list names it.
@@ -699,6 +717,8 @@ impl StrategyProfile {
                     retreat_steps: 3,
                     engagement_range: 8,
                     army_target: 3,
+                    advance: true,
+                    demand_quarters: 5,
                 },
                 NO_DEFENSE,
             ),
@@ -713,6 +733,8 @@ impl StrategyProfile {
                     retreat_steps: 3,
                     engagement_range: 7,
                     army_target: 5,
+                    advance: true,
+                    demand_quarters: 5,
                 },
                 DEFENSIVE_DEFENSE,
             ),
@@ -730,6 +752,8 @@ impl StrategyProfile {
                     retreat_steps: 3,
                     engagement_range: 10,
                     army_target: 3,
+                    advance: true,
+                    demand_quarters: 5,
                 },
                 NO_DEFENSE,
             ),
@@ -746,6 +770,8 @@ impl StrategyProfile {
                     // Cycle-2 fix 3: the air plant must keep producing, not hand the
                     // complex to an economy unit after a single fighter.
                     army_target: 6,
+                    advance: true,
+                    demand_quarters: 5,
                 },
                 NO_DEFENSE,
             ),
@@ -760,6 +786,8 @@ impl StrategyProfile {
                     retreat_steps: 3,
                     engagement_range: 9,
                     army_target: 3,
+                    advance: true,
+                    demand_quarters: 5,
                 },
                 NO_DEFENSE,
             ),
@@ -776,6 +804,8 @@ impl StrategyProfile {
                     // Cycle-2 fix 1: a horde must not stop at two armed units — the
                     // light plant kept switching to engineers after the first scout.
                     army_target: 6,
+                    advance: true,
+                    demand_quarters: 5,
                 },
                 NO_DEFENSE,
             ),
@@ -790,6 +820,8 @@ impl StrategyProfile {
                     retreat_steps: 3,
                     engagement_range: 7,
                     army_target: 4,
+                    advance: true,
+                    demand_quarters: 5,
                 },
                 NO_DEFENSE,
             ),
@@ -804,6 +836,8 @@ impl StrategyProfile {
                     retreat_steps: 2,
                     engagement_range: 9,
                     army_target: 3,
+                    advance: true,
+                    demand_quarters: 5,
                 },
                 NO_DEFENSE,
             ),
@@ -820,6 +854,8 @@ impl StrategyProfile {
                     retreat_steps: 3,
                     engagement_range: 8,
                     army_target: 3,
+                    advance: true,
+                    demand_quarters: 5,
                 },
                 NO_DEFENSE,
             ),
@@ -836,6 +872,8 @@ impl StrategyProfile {
                     // Cycle-2 fix 2: the training hall produced one infiltrator and
                     // then the factory switched to economy units.
                     army_target: 5,
+                    advance: true,
+                    demand_quarters: 5,
                 },
                 NO_DEFENSE,
             ),
@@ -852,7 +890,26 @@ impl StrategyProfile {
             defense,
             // Cycle-2 fix 1: the horde keeps its scouts on reconnaissance (§1.3).
             scout_screen: matches!(strategy, AiStrategy::ScoutHorde),
+            // Cycle-3 fix 2: every producer exits onto the surface its unit travels.
+            surface_exit: true,
         }
+    }
+
+    /// The **before** cut of cycle 3 — the tree as cycles 1–2 left it.
+    ///
+    /// The cycle-3 fixes are measured against this value: no approach branch
+    /// ([`Aggression::advance`] is off), the oracle's `hits × 5/4` engagement demand
+    /// ([`Aggression::demand_quarters`] = 5) and a land-only exit picker
+    /// ([`Self::surface_exit`] off, the cycle-2 behaviour where a hull left the shipyard
+    /// ashore). [`Self::for_strategy`] is the tuned value the tree runs.
+    pub const fn cycle3_initial(strategy: AiStrategy) -> Self {
+        let mut profile = Self::for_strategy(strategy);
+
+        profile.aggression.advance = false;
+        profile.aggression.demand_quarters = 5;
+        profile.surface_exit = false;
+
+        profile
     }
 
     /// The first §2.1-faithful cut of cycle 2 — the **before** of the iteration report.
@@ -862,8 +919,9 @@ impl StrategyProfile {
     /// cycle-2 fixes are: the horde's scouts stay on reconnaissance ([`Self::scout_screen`])
     /// and the army thresholds of the horde, the espionage and the air profiles no longer
     /// let the factory switch to economy units before the strategy's army had formed.
+    /// The cycle-3 fields are reverted too, so the cut is the tree of cycle 2.
     pub const fn cycle2_initial(strategy: AiStrategy) -> Self {
-        let mut profile = Self::for_strategy(strategy);
+        let mut profile = Self::cycle3_initial(strategy);
 
         profile.scout_screen = false;
         profile.aggression.army_target = match strategy {

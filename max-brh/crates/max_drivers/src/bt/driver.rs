@@ -100,8 +100,9 @@ pub const DEFAULT_ENGAGEMENT_RANGE: i16 = 8;
 /// ```text
 /// Selector
 /// ├─ combat      Sequence[ ThreatenedOwnUnit, RetreatByRings(profile) ]
-/// ├─ combat      Sequence[ CanEngage(profile.range), EngagePriorityTarget(profile.range) ]
-/// ├─ build_order Sequence[ FinishedWorkReady, ReleaseFinishedWork ]
+/// ├─ combat      Sequence[ CanEngage(profile.range, profile.demand), EngagePriorityTarget(profile) ]
+/// ├─ combat      Sequence[ CanAdvance(profile.range), AdvanceOnEnemy(profile.range) ]
+/// ├─ build_order Sequence[ FinishedWorkReady, ReleaseFinishedWork(profile.surface_exit) ]
 /// ├─ eco         Sequence[ MineNeedsAllocation, AllocateMining ]
 /// ├─ expand      Sequence[ MinesBelow(profile.mines), BuildBuilding(MiningStation) ]
 /// ├─ build_order Sequence[ FactoryNeedsUnit, ArmedUnitsBelow(profile.army),
@@ -119,10 +120,11 @@ pub const DEFAULT_ENGAGEMENT_RANGE: i16 = 8;
 /// ```
 ///
 /// The priority is the analyst's §1.1–§1.5 cut: survival first (a unit on a lethal cell
-/// withdraws, a group engages only when the oracle's `hits × 5/4` demand is met),
-/// then the construction that blocks the base (a finished site/factory is released),
-/// then the income (mining allocation before new mines), then expansion, production,
-/// the first factory, the strategy's own plant, power, defence, and finally
+/// withdraws, a group engages only when the oracle's `hits × 5/4` demand is met), then the
+/// approach to an enemy that stays out of range (cycle-3 fix 1, the oracle's `ADVANCE`
+/// phase), then the construction that blocks the base (a finished site/factory is
+/// released), then the income (mining allocation before new mines), then expansion,
+/// production, the first factory, the strategy's own plant, power, defence, and finally
 /// reconnaissance. Every branch is a pure function of the blackboard, the strategy
 /// profile carried by the node, and the driver's own seeded die.
 pub fn training_tree() -> Node {
@@ -144,27 +146,50 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
             }),
         ]),
         // 2. Combat, offence: the group engages only a target its projected damage can
-        //    kill within the oracle's 5/4 margin (§3.5).
+        //    kill within the oracle's demand margin (§3.5).
         Node::Sequence(vec![
             Node::Condition(Condition::CanEngage {
                 max_range: aggression.engagement_range,
+                demand_quarters: aggression.demand_quarters,
             }),
             Node::Action(Action::EngagePriorityTarget {
                 max_range: aggression.engagement_range,
+                demand_quarters: aggression.demand_quarters,
             }),
         ]),
-        // 3. Build order: free what the base is waiting on (a factory holding a unit, a
+        // 3. Combat, approach: with nothing inside the engagement bound the group
+        //    marches to the nearest visible enemy (cycle-3 fix 1; the oracle's
+        //    `TaskAttack` `ADVANCE` phase, `combat.rs:1490-1654`). The branch is data:
+        //    the cycle-3 before-cut turns it off.
+    ];
+
+    if aggression.advance {
+        branches.push(Node::Sequence(vec![
+            Node::Condition(Condition::CanAdvance {
+                max_range: aggression.engagement_range,
+                demand_quarters: aggression.demand_quarters,
+            }),
+            Node::Action(Action::AdvanceOnEnemy {
+                max_range: aggression.engagement_range,
+            }),
+        ]));
+    }
+
+    branches.extend([
+        // 4. Build order: free what the base is waiting on (a factory holding a unit, a
         //    constructor standing on a completed site).
         Node::Sequence(vec![
             Node::Condition(Condition::FinishedWorkReady),
-            Node::Action(Action::ReleaseFinishedWork),
+            Node::Action(Action::ReleaseFinishedWork {
+                surface_exit: profile.surface_exit,
+            }),
         ]),
-        // 4. Eco: keep the extraction split right on the mines that already stand.
+        // 5. Eco: keep the extraction split right on the mines that already stand.
         Node::Sequence(vec![
             Node::Condition(Condition::MineNeedsAllocation),
             Node::Action(Action::AllocateMining),
         ]),
-        // 5. Expand: a new mine next to an unmined resource (the primary practice),
+        // 6. Expand: a new mine next to an unmined resource (the primary practice),
         //    down to the strategy's own expansion depth.
         Node::Sequence(vec![
             Node::Condition(Condition::MinesBelow {
@@ -174,7 +199,7 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
                 unit_type: UnitType::MiningStation,
             }),
         ]),
-        // 6. Build order: the factory fills the army, then the economy. The type it
+        // 7. Build order: the factory fills the army, then the economy. The type it
         //    queues is the strategy's preference among the factory's own menu.
         Node::Sequence(vec![
             Node::Condition(Condition::FactoryNeedsUnit),
@@ -193,7 +218,7 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
                 profile,
             }),
         ]),
-        // 7. Eco, the first factory of every base (the oracle's `LIGHTPLT` is always the
+        // 8. Eco, the first factory of every base (the oracle's `LIGHTPLT` is always the
         //    first building, `build.rs:365-382`).
         Node::Sequence(vec![
             Node::Condition(Condition::FactoryMissing),
@@ -201,9 +226,9 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
                 unit_type: UnitType::LightVehiclePlant,
             }),
         ]),
-    ];
+    ]);
 
-    // 8. Expansion, the strategy's own plant (§2.1: `AIRPLT` for Air, `SHIPYARD` for
+    // 9. Expansion, the strategy's own plant (§2.1: `AIRPLT` for Air, `SHIPYARD` for
     //    Sea, `LANDPLT` for the tank/combined-arms strategies, `TRAINHAL` for
     //    Espionage, `LIGHTPLT` for Defensive/ScoutHorde).
     for plant in profile.plants {
@@ -216,7 +241,7 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
         ]));
     }
 
-    // 9. Eco, power: the generators first (2 fuel → 1 power), a station when the
+    // 10. Eco, power: the generators first (2 fuel → 1 power), a station when the
     //    builder cannot raise generators.
     branches.push(Node::Sequence(vec![
         Node::Condition(Condition::PowerShortage),
@@ -231,7 +256,7 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
         }),
     ]));
 
-    // 10. Defence: the defensive strategy raises its turrets (§2.1 Defensive orders).
+    // 11. Defence: the defensive strategy raises its turrets (§2.1 Defensive orders).
     for structure in profile.defense {
         branches.push(Node::Sequence(vec![
             Node::Condition(Condition::BuildingCountBelow {
@@ -244,13 +269,13 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
         ]));
     }
 
-    // 11. Reconnaissance: the surveyor marks the resources no mine covers yet.
+    // 12. Reconnaissance: the surveyor marks the resources no mine covers yet.
     branches.push(Node::Sequence(vec![
         Node::Condition(Condition::SurveyorIdle),
         Node::Action(Action::SurveyResource),
     ]));
 
-    // 11b. Reconnaissance of a scout strategy: the idle scouts walk out to the resources
+    // 13b. Reconnaissance of a scout strategy: the idle scouts walk out to the resources
     //      no mine covers yet (§1.3; cycle-2 fix 1 turned this on for the horde).
     if profile.scout_screen {
         branches.push(Node::Sequence(vec![
@@ -259,7 +284,7 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
         ]));
     }
 
-    // 12. Nothing left this turn.
+    // 13. Nothing left this turn.
     branches.push(Node::Action(Action::EndTurn));
 
     Node::Selector(branches)

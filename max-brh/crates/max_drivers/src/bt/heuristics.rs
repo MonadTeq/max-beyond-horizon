@@ -229,6 +229,56 @@ pub fn is_land(view: &PlayerView, cell: Point) -> bool {
         .is_some_and(|byte| byte & 0x01 != 0)
 }
 
+/// `true` when the cell is water (`SURFACE_TYPE_WATER`, the bit a hull needs).
+pub fn is_water(view: &PlayerView, cell: Point) -> bool {
+    let Some(index) = map_index(view, cell) else {
+        return false;
+    };
+
+    view.map
+        .surface
+        .get(index)
+        .is_some_and(|byte| byte & 0x02 != 0)
+}
+
+/// The surface a type travels on, from its `SC_UNITS` flags
+/// ([`heuristics::unit_flags_for`]): `0` — land, `1` — sea, `2` — air.
+///
+/// Several `SC_UNITS` types are **amphibious** (`MOBILE_SEA_UNIT | MOBILE_LAND_UNIT`:
+/// `SCOUT`, `CONSTRCT`, `ENGINEER`, `SURVEYOR`, `CLNTRANS`,
+/// `access_tests.rs:1245`); they are land types for this classification — a scout
+/// fights a tank, not a hull.
+pub fn surface_of(unit_type: UnitType) -> u8 {
+    let flags = unit_flags_for(unit_type);
+    let air = flags & unit_flags::MOBILE_AIR_UNIT != 0;
+    let sea = flags & unit_flags::MOBILE_SEA_UNIT != 0;
+    let land = flags & unit_flags::MOBILE_LAND_UNIT != 0;
+
+    if air {
+        2
+    } else if sea && !land {
+        1
+    } else {
+        0
+    }
+}
+
+/// Whether a weapon of `attacker` can reach a target of `target`.
+///
+/// The oracle's `GetExtendedWeightTable` zeroes the types whose weapon does not reach the
+/// surface of the target (`build_orders.rs:198-275`, §2.2 of the training document): a
+/// shore gun does not shoot a submerged hull, a tank does not shoot a ship, a hull does
+/// not shoot a plane. Air reaches everything; sea reaches sea; land reaches land and the
+/// buildings that stand on it. The rule keeps the tree from marching a land group into
+/// the sea after an enemy it could never hit.
+pub fn reaches_surface(attacker: UnitType, target: UnitType) -> bool {
+    match surface_of(attacker) {
+        2 => true,
+        1 => surface_of(target) == 1,
+        _ => surface_of(target) == 0,
+    }
+}
+
 /// The `y * width + x` index of a cell in the view's surface.
 pub fn map_index(view: &PlayerView, cell: Point) -> Option<usize> {
     if !in_bounds(cell) {
