@@ -18,6 +18,8 @@
 //! shape the design recommends: a tick reacts to the events/phases of the blackboard and
 //! writes commands into its outbox.
 
+use std::collections::BTreeSet;
+
 use max_core::enums::{unit_flags, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
 use max_core::observer::{AiVisibleEventKind, ViewEnemyUnit, ViewPhaseKind, ViewUnit};
@@ -132,6 +134,25 @@ pub enum Condition {
         /// Required damage in quarters of the target's hits (the same demand as
         /// [Self::CanEngage]).
         demand_quarters: i32,
+        /// Cycle 4: with no visible enemy, march to the cell the group **last saw** one
+        /// (the blackboard's fog memory). Without it the group stops at the edge of the
+        /// fog; with it the approach continues where the sighting ended.
+        remember: bool,
+        /// Cycle 4: with nothing seen at all, **sweep** the map waypoints so the units
+        /// scan. A defensive profile turns this off and holds its base.
+        search: bool,
+        /// Cycle 4: armed units the group must have before the sweep starts — the
+        /// strategy's `army_target`, so a cheap horde gathers instead of arriving
+        /// piecemeal.
+        gather: u32,
+    },
+    /// Cycle 4: the finish-off condition — the own army's military value is at least
+    /// `ratio` times the visible enemy's (or the enemy shows no armed unit at all) and a
+    /// target is known: a visible complex, a remembered complex, or a visible unit. The
+    /// tree then stops trading and concentrates on the enemy's base (§3.5 `P(t)`).
+    FinishOff {
+        /// How many times the enemy's visible military value the own army must be worth.
+        ratio: i32,
     },
     /// A finished construction waits for its exit order: a factory holding a produced
     /// unit, or a mobile builder waiting on a completed site.
@@ -140,7 +161,11 @@ pub enum Condition {
     /// (`raw > 10 && fuel > 10`, `build.rs:1101-1108`).
     FactoryNeedsUnit,
     /// An own mine's extraction split differs from the tree's allocation policy.
-    MineNeedsAllocation,
+    MineNeedsAllocation {
+        /// Cycle 4: allocate a mine whose window carries no visible deposit (a fog
+        /// slot may not know the ore under its own mine yet — the mine still mines).
+        fallback: bool,
+    },
     /// A team complex runs a power deficit (`Complex::power ≤ 0`).
     PowerShortage,
     /// The slot owns no factory at all.
@@ -160,7 +185,12 @@ pub enum Condition {
         count: usize,
     },
     /// An own surveyor can still be ordered and a resource cell is not mined yet.
-    SurveyorIdle,
+    SurveyorIdle {
+        /// Cycle 4: when the slot knows **no** resource cell at all, walk the surveyor
+        /// toward the map centre (the honest replacement for the full-observation
+        /// assumption that the map's deposits are simply known).
+        explore: bool,
+    },
     /// An own **scout** can still be ordered and a resource cell is not mined yet — the
     /// reconnaissance of a scout strategy (`TaskExplore`, §1.3).
     ScoutsIdle,
@@ -210,6 +240,20 @@ pub enum Action {
     AdvanceOnEnemy {
         /// Chebyshev range of the engagement (the bound that caps the march's reach).
         max_range: i16,
+        /// Cycle 4: with no visible enemy, keep marching to the last sighting.
+        remember: bool,
+        /// Cycle 4: with nothing seen at all, sweep the map waypoints.
+        search: bool,
+        /// Cycle 4: armed units the group must have before the sweep starts.
+        gather: u32,
+    },
+    /// Cycle 4: concentrate the whole army on the enemy complex and finish the match —
+    /// the base and its key units first (§3.5 `P(t)` order). A unit already in weapon
+    /// reach fires; every other armed unit marches to the standoff ring of the target,
+    /// so the army arrives together instead of trickling in.
+    FinishOff {
+        /// How many times the enemy's visible military value the own army must be worth.
+        ratio: i32,
     },
     /// Releases a finished construction (`ORDER_ACTIVATE`): a produced unit leaves its
     /// factory, a constructor leaves a completed site.
@@ -228,7 +272,10 @@ pub enum Action {
         profile: StrategyProfile,
     },
     /// `ORDER_NEW_ALLOCATE` (`08/P5`) for every own mine — the raw/fuel/gold split.
-    AllocateMining,
+    AllocateMining {
+        /// Cycle 4: allocate a mine whose window carries no visible deposit.
+        fallback: bool,
+    },
     /// `ORDER_BUILD` (`08/P4`) of a building on the best Chebyshev site: the mine site
     /// score `E_mine` for a mining station, `E_build` for everything else.
     BuildBuilding {
@@ -237,7 +284,10 @@ pub enum Action {
     },
     /// Sends the lowest-id idle surveyor to the nearest resource cell that no own mine
     /// covers yet (§3.4/§3.6: only visible cells, only Chebyshev rings).
-    SurveyResource,
+    SurveyResource {
+        /// Cycle 4: walk toward the map centre when the slot knows no resource cell.
+        explore: bool,
+    },
     /// Sends every idle **scout** to the nearest resource cell no own mine covers, one
     /// scout per cell in Chebyshev order (§1.3: the horde's reconnaissance).
     ScoutResources,
@@ -352,10 +402,22 @@ pub fn evaluate(condition: Condition, blackboard: &AiBlackboard) -> bool {
         Condition::CanAdvance {
             max_range,
             demand_quarters,
-        } => pick_advance(blackboard, max_range, demand_quarters).is_some(),
+            remember,
+            search,
+            gather,
+        } => pick_advance(
+            blackboard,
+            max_range,
+            demand_quarters,
+            remember,
+            search,
+            gather,
+        )
+        .is_some(),
+        Condition::FinishOff { ratio } => finish_target(blackboard, ratio).is_some(),
         Condition::FinishedWorkReady => !finished_work(blackboard).is_empty(),
         Condition::FactoryNeedsUnit => !factories_needing_units(blackboard).is_empty(),
-        Condition::MineNeedsAllocation => mine_allocations(blackboard)
+        Condition::MineNeedsAllocation { fallback } => mine_allocations(blackboard, fallback)
             .iter()
             .any(|(mine, split)| allocation_differs(mine, split)),
         Condition::PowerShortage => {
@@ -389,12 +451,12 @@ pub fn evaluate(condition: Condition, blackboard: &AiBlackboard) -> bool {
                 .count()
                 < count
         }
-        Condition::SurveyorIdle => {
+        Condition::SurveyorIdle { explore } => {
             blackboard
                 .own_surveyors()
                 .into_iter()
                 .any(heuristics::can_be_ordered)
-                && !unmined_resources(blackboard).is_empty()
+                && (!unmined_resources(blackboard).is_empty() || explore)
         }
         Condition::ScoutsIdle => {
             blackboard
@@ -424,14 +486,20 @@ pub fn execute(action: Action, blackboard: &mut AiBlackboard) -> BtStatus {
             max_range,
             demand_quarters,
         } => engage_priority_target(blackboard, max_range, demand_quarters),
-        Action::AdvanceOnEnemy { max_range } => advance_on_enemy(blackboard, max_range),
+        Action::AdvanceOnEnemy {
+            max_range,
+            remember,
+            search,
+            gather,
+        } => advance_on_enemy(blackboard, max_range, remember, search, gather),
+        Action::FinishOff { ratio } => finish_off(blackboard, ratio),
         Action::ReleaseFinishedWork { surface_exit } => {
             release_finished_work(blackboard, surface_exit)
         }
         Action::ProduceUnit { role, profile } => produce_unit(blackboard, role, &profile),
-        Action::AllocateMining => allocate_mining(blackboard),
+        Action::AllocateMining { fallback } => allocate_mining(blackboard, fallback),
         Action::BuildBuilding { unit_type } => build_building(blackboard, unit_type),
-        Action::SurveyResource => survey_resource(blackboard),
+        Action::SurveyResource { explore } => survey_resource(blackboard, explore),
         Action::ScoutResources => scout_resources(blackboard),
     }
 }
@@ -450,6 +518,20 @@ fn can_be_ordered(unit: &ViewUnit) -> bool {
         && unit.flags & unit_flags::STATIONARY == 0
         && !unit.in_transit
         && !is_moving(unit)
+}
+
+/// `true` when the unit may receive a **combat** order even while it walks.
+///
+/// Cycle 4: a plain `ORDER_MOVE` march (the approach, or the fog search) is preempted the
+/// moment the tree sees a target it can shoot — a search route has no value once an enemy
+/// is in reach, and the order machine keeps the old route until a new packet arrives.
+/// A unit that is already `MoveToAttack`/`MoveToUnit` keeps its order (re-packetting a
+/// running attack would reset it every tick).
+fn can_be_redirected(unit: &ViewUnit) -> bool {
+    unit.hits > 0
+        && unit.flags & unit_flags::STATIONARY == 0
+        && !unit.in_transit
+        && !matches!(unit.orders, UnitOrder::MoveToAttack | UnitOrder::MoveToUnit)
 }
 
 /// `true` when the tree already gave `unit` this exact intent in this turn.
@@ -789,11 +871,17 @@ impl UnitRole {
 }
 
 /// Own armed mobile units, ascending id (the view order).
+///
+/// A unit **held in a container** (a produced unit still inside its factory, a passenger)
+/// is not on the map: it must be released first, so the combat branches never order it —
+/// the fog search would otherwise march a stored unit out of its factory instead of
+/// letting `FinishedWorkReady` release it.
 fn armed_units(blackboard: &AiBlackboard) -> Vec<ViewUnit> {
     blackboard
         .own_mobile_units()
         .into_iter()
         .filter(|unit| heuristics::is_armed(unit))
+        .filter(|unit| unit.parent_unit.is_none() && unit.state != UnitOrderState::Store)
         .cloned()
         .collect()
 }
@@ -860,7 +948,14 @@ fn unmined_resources(blackboard: &AiBlackboard) -> Vec<Point> {
 /// The policy follows the practice "fuel first (the generators), then raw materials,
 /// then the treasury" of `UnitsManager_SetInitialMining` (`deploy.rs:311-332`), with
 /// the generator demand counted from the own units instead of the built-in AI's needs.
-fn mine_allocations(blackboard: &AiBlackboard) -> Vec<(ViewUnit, MiningSplit)> {
+///
+/// Cycle 4: a mine whose 4×4 window shows **no visible deposit** still gets the default
+/// split when `fallback` is on. Under `FogOfWar` a slot may not have surveyed its own
+/// base yet, while the full-observation tree always saw the ore; without the fallback
+/// such a mine stayed at `total_mining = 0` for the whole match and the M2 metric
+/// collapsed. The fallback is the policy's default (generator fuel, the rest raw), not
+/// knowledge: it mines nothing where the cell is empty.
+fn mine_allocations(blackboard: &AiBlackboard, fallback: bool) -> Vec<(ViewUnit, MiningSplit)> {
     let Some(view) = blackboard.view() else {
         return Vec::new();
     };
@@ -887,6 +982,26 @@ fn mine_allocations(blackboard: &AiBlackboard) -> Vec<(ViewUnit, MiningSplit)> {
             let gold_available =
                 heuristics::ore_of_kind(view, mine.grid, max_core::map::ResourceKind::Gold) > 0;
 
+            if fallback && !fuel_available && !raw_available && !gold_available {
+                let fuel = generators
+                    .max(1)
+                    .saturating_mul(MINE_FUEL_PER_GENERATOR)
+                    .saturating_add(MINE_FUEL_HEADROOM)
+                    .min(MINE_FUEL_GENERATOR_CAP * MINE_FUEL_PER_GENERATOR)
+                    .min(MINE_CAPACITY);
+                let raw = MINE_CAPACITY.saturating_sub(fuel);
+
+                return (
+                    mine.clone(),
+                    MiningSplit {
+                        total: fuel + raw,
+                        raw,
+                        fuel,
+                        gold: 0,
+                    },
+                );
+            }
+
             let fuel = if fuel_available {
                 generators
                     .max(1)
@@ -902,11 +1017,20 @@ fn mine_allocations(blackboard: &AiBlackboard) -> Vec<(ViewUnit, MiningSplit)> {
             } else {
                 0
             };
-            let raw = if raw_available {
+            let mut raw = if raw_available {
                 MINE_CAPACITY.saturating_sub(fuel).saturating_sub(gold)
             } else {
                 0
             };
+
+            // Cycle 4: the split is a **policy**, not knowledge. An unsurveyed window
+            // shows neither raw nor gold, and the full-observation tree read that as "no
+            // raw here" — the fog slot then mined fuel only (`total_mining = 6` instead of
+            // the policy's 16). With the fallback an unknown raw share is filled as if the
+            // deposit were there; mining a cell that turns out to be empty costs nothing.
+            if fallback && !raw_available && !gold_available {
+                raw = MINE_CAPACITY.saturating_sub(fuel).saturating_sub(gold);
+            }
 
             (
                 mine.clone(),
@@ -1027,16 +1151,20 @@ struct Engagement {
     attackers: Vec<ViewUnit>,
 }
 
-/// One march the group accepts: the enemy to close on and the units that walk there.
+/// One march the group accepts: the cell to close on and the units that walk there.
 #[derive(Debug, Clone)]
 struct Advance {
-    /// The visible enemy the group marches to.
-    target: ViewEnemyUnit,
+    /// The cell the group marches to (a visible enemy, the last sighting, or the search
+    /// point when nothing has been seen at all).
+    cell: Point,
     /// The armed units that can still receive the order.
     units: Vec<ViewUnit>,
+    /// Cycle 4: the march is a **search** — nothing is known, so the group walks onto the
+    /// search point itself instead of the firing ring of a known enemy.
+    search: bool,
 }
 
-/// [`Condition::CanAdvance`]/[`Action::AdvanceOnEnemy`]: the enemy the group marches to,
+/// [`Condition::CanAdvance`]/[`Action::AdvanceOnEnemy`]: the cell the group marches to,
 /// or `None` when there is nothing to approach.
 ///
 /// The approach is the oracle's `ADVANCE` phase of `TaskAttack` (`combat.rs:1490-1654`):
@@ -1051,18 +1179,20 @@ struct Advance {
 /// suicide the demand rule just avoided. Enemies are filtered by the surface the unit can
 /// reach ([`heuristics::reaches_surface`]), so a land group does not march into the sea
 /// after a hull.
+///
+/// Cycle 4 (`remember`): with nothing visible the group keeps marching to the cell where
+/// it **last saw** an enemy ([`AiBlackboard::nearest_sighting`]). This is the fog-safe
+/// continuation of the approach: the full-observation run always had a visible target to
+/// follow, the `FogOfWar` run stopped dead the moment the enemy left the scan coverage.
 fn pick_advance(
     blackboard: &AiBlackboard,
     max_range: i16,
     demand_quarters: i32,
+    remember: bool,
+    search: bool,
+    gather: u32,
 ) -> Option<Advance> {
     if pick_engagement(blackboard, max_range, demand_quarters).is_some() {
-        return None;
-    }
-
-    let enemies = blackboard.visible_enemies();
-
-    if enemies.is_empty() {
         return None;
     }
 
@@ -1074,6 +1204,62 @@ fn pick_advance(
 
     if candidates.is_empty() {
         return None;
+    }
+
+    let enemies = blackboard.visible_enemies();
+
+    if enemies.is_empty() {
+        // Cycle 4: nothing visible — follow the last sighting when the profile allows it.
+        if !remember {
+            return None;
+        }
+
+        let mut best: Option<(i16, i16, i16, u16, Point)> = None;
+
+        for (id, seen) in blackboard.seen_enemies() {
+            let Some(distance) = candidates
+                .iter()
+                .map(|unit| blackboard::chebyshev(unit.grid, seen.cell))
+                .min()
+            else {
+                continue;
+            };
+
+            let key = (distance, seen.cell.x, seen.cell.y, *id);
+            let current = best.map(|(d, x, y, i, _)| (d, x, y, i));
+
+            if current.is_none_or(|current| key < current) {
+                best = Some((key.0, key.1, key.2, key.3, seen.cell));
+            }
+        }
+
+        if let Some((_, _, _, _, cell)) = best {
+            return Some(Advance {
+                cell,
+                units: candidates,
+                search: false,
+            });
+        }
+
+        // Nothing has ever been seen: the group **searches** the waypoints of the fog.
+        // Under `FogOfWar` a unit only scans while it has a movement order
+        // (`GameState::scan_radius`), so an army that waits at the base never sees
+        // anything — the full-observation tree never faced this because the enemy was
+        // always in the view. Marching the formed army over the map turns the passive fog
+        // tree into a searching one; the march stops as soon as a real enemy is seen and
+        // the endgame takes over once the army has the advantage. A defensive profile
+        // keeps the turtle: it holds its base and lets the enemy come to it.
+        if !search || (armed_units(blackboard).len() as u32) < gather {
+            return None;
+        }
+
+        let search = search_point(blackboard, &candidates, max_range.max(1))?;
+
+        return Some(Advance {
+            cell: search,
+            units: candidates,
+            search: true,
+        });
     }
 
     // The nearest enemy any of the candidates can actually reach, ties by id.
@@ -1112,8 +1298,9 @@ fn pick_advance(
     }
 
     Some(Advance {
-        target: target.clone(),
+        cell: target.grid,
         units: candidates,
+        search: false,
     })
 }
 
@@ -1159,9 +1346,81 @@ fn standoff_cell(
     cells.first().map(|(_, _, _, cell)| *cell)
 }
 
+/// Cycle 4: the destination of a **search** march — the search cell itself when the unit
+/// can stand there (matching surface, no unit), else its firing ring.
+///
+/// The ordinary approach stops on the ring around a known enemy; a search walks onto the
+/// point, so the group actually sweeps the map instead of stopping five cells short of it
+/// (`GameState::scan_radius`: a unit only scans while it has a movement order).
+fn search_destination(
+    blackboard: &AiBlackboard,
+    unit: &ViewUnit,
+    cell: Point,
+    reach: i16,
+) -> Option<Point> {
+    let view = blackboard.view()?;
+    let fits = match heuristics::surface_of(unit.unit_type) {
+        1 => heuristics::is_water(view, cell),
+        2 => heuristics::is_land(view, cell) || heuristics::is_water(view, cell),
+        _ => heuristics::is_land(view, cell),
+    };
+
+    if fits && !heuristics::unit_on_cell(view, cell) {
+        return Some(cell);
+    }
+
+    let standoff = (reach - 1).max(1);
+
+    standoff_cell(blackboard, unit, cell, standoff, reach)
+}
+
+/// Cycle 4: the waypoints of the fog search, in a fixed order.
+///
+/// The map centre is the least-information first guess; then the three corners farthest
+/// from the own hub — the side of the map a base is usually on. The group walks to the
+/// first waypoint no candidate has reached yet (within the engagement bound), so a map
+/// that hides its enemy is swept instead of abandoned. Everything is a pure function of
+/// the own hub, so the search is deterministic and seed-independent.
+fn search_point(blackboard: &AiBlackboard, candidates: &[ViewUnit], reach: i16) -> Option<Point> {
+    let hub = blackboard.hub();
+    let half_x = i32::from(MAP_WIDTH) / 2;
+    let half_y = i32::from(MAP_HEIGHT) / 2;
+    let far_x = if i32::from(hub.x) <= half_x {
+        MAP_WIDTH - 4
+    } else {
+        3
+    };
+    let far_y = if i32::from(hub.y) <= half_y {
+        MAP_HEIGHT - 4
+    } else {
+        3
+    };
+    let near_x = if far_x > MAP_WIDTH / 2 {
+        3
+    } else {
+        MAP_WIDTH - 4
+    };
+    let near_y = if far_y > MAP_HEIGHT / 2 {
+        3
+    } else {
+        MAP_HEIGHT - 4
+    };
+    let waypoints = [
+        Point::new(MAP_WIDTH / 2, MAP_HEIGHT / 2),
+        Point::new(far_x, far_y),
+        Point::new(far_x, near_y),
+        Point::new(near_x, far_y),
+    ];
+
+    waypoints.into_iter().find(|cell| {
+        candidates
+            .iter()
+            .any(|unit| blackboard::chebyshev(unit.grid, *cell) > reach)
+    })
+}
+
 /// A free cell of the surface the released unit travels, inside the activation zone
 /// `grid−1 ..= grid+size` (`builder_exit_zone_contains`, `hud.rs:1321`).
-///
 /// `mover` is the type that leaves the container; with `surface_exit` the picker keeps
 /// only cells of its own surface — a hull leaves onto water
 /// (`unit_flags::MOBILE_SEA_UNIT`), a land unit onto land, an air unit onto either. The
@@ -1411,8 +1670,8 @@ fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType) -> BtStatu
 }
 
 /// [`Action::AllocateMining`]: `ORDER_NEW_ALLOCATE` (`08/P5`) for every own mine.
-fn allocate_mining(blackboard: &mut AiBlackboard) -> BtStatus {
-    let allocations = mine_allocations(blackboard);
+fn allocate_mining(blackboard: &mut AiBlackboard, fallback: bool) -> BtStatus {
+    let allocations = mine_allocations(blackboard, fallback);
     let mut produced = 0;
 
     for (mine, split) in allocations {
@@ -1535,7 +1794,9 @@ fn engage_priority_target(
     let mut produced = 0;
 
     for unit in engagement.attackers {
-        if !heuristics::can_be_ordered(&unit) {
+        // Cycle 4: a visible target preempts a plain march (the fog search); a unit that
+        // is already running an attack keeps it.
+        if !can_be_redirected(&unit) {
             continue;
         }
 
@@ -1600,11 +1861,17 @@ fn engage_priority_target(
 /// the ring, then attack from it) is the shape the oracle's `ADVANCE → ATTACK` phases
 /// have (`combat.rs:1490-1654`). A unit on a lethal cell is left to
 /// [`Action::RetreatByRings`] — the group never charges through fire it cannot survive.
-fn advance_on_enemy(blackboard: &mut AiBlackboard, max_range: i16) -> BtStatus {
+fn advance_on_enemy(
+    blackboard: &mut AiBlackboard,
+    max_range: i16,
+    remember: bool,
+    search: bool,
+    gather: u32,
+) -> BtStatus {
     // The demand only feeds the "hold instead of charge" check of `pick_advance`; the
     // branch is entered only when the engage branch refused, so the oracle's demand is
     // the right filter here.
-    let Some(advance) = pick_advance(blackboard, max_range, 5) else {
+    let Some(advance) = pick_advance(blackboard, max_range, 5, remember, search, gather) else {
         return BtStatus::Failure;
     };
 
@@ -1620,19 +1887,301 @@ fn advance_on_enemy(blackboard: &mut AiBlackboard, max_range: i16) -> BtStatus {
             .min(max_range)
             .max(1);
 
-        // Already in weapon reach: the engagement branch owns it (it refused, so hold).
-        if blackboard::chebyshev(unit.grid, advance.target.grid) <= reach {
+        // Already in weapon reach of a **visible** enemy: the engagement branch owns it
+        // (it refused, so hold). The remembered cell is not an enemy any more — the unit
+        // has arrived where it last saw one and holds there. A search cell is not an
+        // enemy either: every unit walks onto it.
+        if !advance.search && blackboard::chebyshev(unit.grid, advance.cell) <= reach {
             continue;
         }
 
+        let destination = if advance.search {
+            search_destination(blackboard, &unit, advance.cell, reach)
+        } else {
+            let standoff = (reach - 1).max(1);
+
+            standoff_cell(blackboard, &unit, advance.cell, standoff, reach)
+        };
+
+        let Some(destination) = destination else {
+            continue;
+        };
+
+        if destination == unit.grid
+            || already_issued(blackboard, &unit, UnitOrder::Move, destination)
+        {
+            continue;
+        }
+
+        let source = OrderSource::from_view(&unit);
+
+        let Some(command) = move_order_from_source(&source, UnitId(unit.id), destination) else {
+            continue;
+        };
+
+        blackboard.push_command(command);
+        blackboard.mark_issued(UnitId(unit.id), UnitOrder::Move, destination);
+        produced += 1;
+    }
+
+    if produced > 0 {
+        BtStatus::Success
+    } else {
+        BtStatus::Failure
+    }
+}
+
+/// Cycle 4: what the finish-off branch sends the army to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FinishTarget {
+    /// Cell of the target (the corner cell of a building).
+    cell: Point,
+    /// Type of the target.
+    unit_type: UnitType,
+    /// Unit id, when the target is currently visible (the attack packet needs it).
+    id: Option<u16>,
+    /// Whether the target is visible in the current view.
+    visible: bool,
+    /// Hit points the demand is measured against (`hits` of a spotted unit, else the
+    /// type's base hits).
+    hits: i32,
+}
+
+/// Cycle 4: the own armed military value (Σ `unit_value` of the armed units).
+fn army_value(units: &[ViewUnit]) -> i32 {
+    units
+        .iter()
+        .map(|unit| heuristics::unit_value(unit.unit_type))
+        .sum()
+}
+
+/// Cycle 4: the target of the finish-off branch, or `None` when the branch does not
+/// apply — no clear military advantage and no enemy left with a weapon.
+///
+/// The rule is the owner's cycle-4 threshold: the own army must be worth at least
+/// `ratio`× the **visible** enemy army, or the enemy must show no armed unit at all
+/// (the second clause is what turns a won battle into a pursuit of the enemy's base and
+/// its unarmed builders). The candidate order is `P(t)` (§3.5): an enemy building —
+/// visible first, then the one remembered behind the fog — beats a mobile unit, and
+/// among buildings the key facilities win. Only observations and the memory feed it.
+fn finish_target(blackboard: &AiBlackboard, ratio: i32) -> Option<FinishTarget> {
+    let attackers = armed_units(blackboard);
+
+    if attackers.is_empty() {
+        return None;
+    }
+
+    let own = army_value(&attackers);
+    let enemy_value: i32 = blackboard
+        .visible_enemies()
+        .iter()
+        .filter(|enemy| !max_core::observer::events::is_mine(enemy.unit_type))
+        .filter(|enemy| heuristics::damage(enemy.unit_type) > 0)
+        .map(|enemy| heuristics::unit_value(enemy.unit_type))
+        .sum();
+
+    if enemy_value > 0 && own < enemy_value.saturating_mul(ratio.max(2)) {
+        return None;
+    }
+
+    let visible: BTreeSet<u16> = blackboard
+        .visible_enemies()
+        .iter()
+        .map(|enemy| enemy.id)
+        .collect();
+    let mut best: Option<(i32, i16, i16, i16, FinishTarget)> = None;
+
+    for enemy in blackboard.visible_enemies() {
+        let building = heuristics::unit_flags_for(enemy.unit_type) & unit_flags::STATIONARY != 0;
+
+        if !building {
+            continue;
+        }
+
+        let hits = enemy
+            .hits
+            .map(i32::from)
+            .unwrap_or_else(|| heuristics::hits(enemy.unit_type));
+
+        consider_finish(
+            &attackers,
+            &mut best,
+            enemy.grid,
+            enemy.unit_type,
+            Some(enemy.id),
+            true,
+            hits,
+        );
+    }
+
+    for (id, seen) in blackboard.remembered_buildings() {
+        if visible.contains(&id) {
+            continue;
+        }
+
+        consider_finish(
+            &attackers,
+            &mut best,
+            seen.cell,
+            seen.unit_type,
+            None,
+            false,
+            heuristics::hits(seen.unit_type),
+        );
+    }
+
+    if best.is_none() {
+        // No complex known: finish the units the slot can see (the enemy army is gone,
+        // these are the spotters and the builders).
+        for enemy in blackboard.visible_enemies() {
+            let hits = enemy
+                .hits
+                .map(i32::from)
+                .unwrap_or_else(|| heuristics::hits(enemy.unit_type));
+
+            consider_finish(
+                &attackers,
+                &mut best,
+                enemy.grid,
+                enemy.unit_type,
+                Some(enemy.id),
+                true,
+                hits,
+            );
+        }
+    }
+
+    best.map(|(_, _, _, _, target)| target)
+}
+
+/// Scores one endgame candidate by `P(t)` and keeps it when it beats the current best.
+fn consider_finish(
+    attackers: &[ViewUnit],
+    best: &mut Option<(i32, i16, i16, i16, FinishTarget)>,
+    cell: Point,
+    unit_type: UnitType,
+    id: Option<u16>,
+    visible: bool,
+    hits: i32,
+) {
+    let Some(anchor) = attackers
+        .iter()
+        .min_by_key(|unit| (blackboard::chebyshev(unit.grid, cell), unit.id))
+    else {
+        return;
+    };
+    let projected: i32 = attackers
+        .iter()
+        .filter(|unit| {
+            heuristics::reaches_surface(unit.unit_type, unit_type)
+                && blackboard::chebyshev(unit.grid, cell)
+                    <= heuristics::reach(unit.unit_type).max(1)
+        })
+        .map(|unit| heuristics::damage(unit.unit_type))
+        .sum();
+    let score = heuristics::target_score(anchor, unit_type, cell, hits, projected).score;
+    let key = (
+        score,
+        cell.x,
+        cell.y,
+        id.and_then(|id| i16::try_from(id).ok()).unwrap_or(i16::MAX),
+    );
+    let current = best.map(|(score, x, y, id, _)| (score, x, y, id));
+
+    if current.is_none_or(|current| key > current) {
+        *best = Some((
+            key.0,
+            key.1,
+            key.2,
+            key.3,
+            FinishTarget {
+                cell,
+                unit_type,
+                id,
+                visible,
+                hits,
+            },
+        ));
+    }
+}
+
+/// [`Action::FinishOff`]: concentrate the army on the enemy complex, attack it.
+///
+/// A target in weapon reach is fired at (`ORDER_MOVE_TO_ATTACK`); every other armed unit
+/// marches to the standoff ring around the target, so the group arrives together. A
+/// remembered (not currently visible) complex is approached with a plain `ORDER_MOVE` —
+/// the same two-step shape as the approach branch, because the order machine cancels an
+/// attack at an enemy the slot cannot see. Units on a lethal cell are left to
+/// [`Action::RetreatByRings`].
+fn finish_off(blackboard: &mut AiBlackboard, ratio: i32) -> BtStatus {
+    let Some(target) = finish_target(blackboard, ratio) else {
+        return BtStatus::Failure;
+    };
+
+    let threat = blackboard.threat_map();
+    let units = armed_units(blackboard);
+    let mut produced = 0;
+
+    for unit in units {
+        // The endgame concentrates the army: a plain march is preempted, a running
+        // attack is kept.
+        if !can_be_redirected(&unit) {
+            continue;
+        }
+
+        if threat.is_lethal_for(&unit) {
+            continue;
+        }
+
+        let reach = heuristics::reach(unit.unit_type).max(1);
+        let distance = blackboard::chebyshev(unit.grid, target.cell);
+
+        if target.visible && distance <= reach {
+            let Some(id) = target.id else {
+                continue;
+            };
+
+            if unit.enemy_unit == Some(id) {
+                continue;
+            }
+
+            if already_issued(blackboard, &unit, UnitOrder::MoveToAttack, target.cell) {
+                continue;
+            }
+
+            let mut source = OrderSource::from_view(&unit);
+            source.move_to = target.cell;
+            source.fire_on = target.cell;
+            source.enemy_unit = Some(UnitId(id));
+
+            let Some(command) = order_from_source(
+                &source,
+                UnitId(unit.id),
+                UnitOrder::MoveToAttack,
+                UnitOrderState::Init,
+                source.disabled_reaction_fire,
+            ) else {
+                continue;
+            };
+
+            blackboard.push_command(command);
+            blackboard.mark_issued(UnitId(unit.id), UnitOrder::MoveToAttack, target.cell);
+            produced += 1;
+
+            continue;
+        }
+
+        // Outside the reach (or the target is behind the fog): march to the standoff
+        // ring of the target cell.
         let standoff = (reach - 1).max(1);
-        let Some(destination) =
-            standoff_cell(blackboard, &unit, advance.target.grid, standoff, reach)
+        let Some(destination) = standoff_cell(blackboard, &unit, target.cell, standoff, reach)
         else {
             continue;
         };
 
-        if already_issued(blackboard, &unit, UnitOrder::Move, destination) {
+        if destination == unit.grid
+            || already_issued(blackboard, &unit, UnitOrder::Move, destination)
+        {
             continue;
         }
 
@@ -1660,12 +2209,14 @@ fn advance_on_enemy(blackboard: &mut AiBlackboard, max_range: i16) -> BtStatus {
 /// The tie among equally near cells is the driver's own die (the reason the seeded
 /// generator of the driver exists, §4.6.6) — the same rule the reference demo scout
 /// uses.
-fn survey_resource(blackboard: &mut AiBlackboard) -> BtStatus {
+///
+/// Cycle 4 (`explore`): a slot that knows **no** resource cell at all walks the surveyor
+/// toward the map centre. The full-observation tree always knew every deposit; under
+/// `FogOfWar` a base that has not surveyed yet sees an empty resource list, and the
+/// surveyor branch (`SurveyorIdle`) never fired — the tree never explored. The walk is a
+/// deterministic march on the hub→centre line, not knowledge of the map.
+fn survey_resource(blackboard: &mut AiBlackboard, explore: bool) -> BtStatus {
     let resources = unmined_resources(blackboard);
-
-    if resources.is_empty() {
-        return BtStatus::Failure;
-    }
 
     let unit = blackboard
         .own_surveyors()
@@ -1677,6 +2228,44 @@ fn survey_resource(blackboard: &mut AiBlackboard) -> BtStatus {
     let Some(unit) = unit else {
         return BtStatus::Failure;
     };
+
+    if resources.is_empty() {
+        if !explore {
+            return BtStatus::Failure;
+        }
+
+        let centre = Point::new(MAP_WIDTH / 2, MAP_HEIGHT / 2);
+        let dx = centre.x - unit.grid.x;
+        let dy = centre.y - unit.grid.y;
+        let steps = i16::try_from(unit.speed.max(1)).unwrap_or(4).min(6);
+
+        if dx == 0 && dy == 0 {
+            return BtStatus::Failure;
+        }
+
+        let destination = Point::new(
+            unit.grid.x + dx.signum() * dx.abs().min(steps),
+            unit.grid.y + dy.signum() * dy.abs().min(steps),
+        );
+
+        if destination == unit.grid
+            || already_issued(blackboard, &unit, UnitOrder::Move, destination)
+        {
+            return BtStatus::Failure;
+        }
+
+        let source = OrderSource::from_view(&unit);
+
+        return match move_order_from_source(&source, UnitId(unit.id), destination) {
+            Some(command) => {
+                blackboard.push_command(command);
+                blackboard.mark_issued(UnitId(unit.id), UnitOrder::Move, destination);
+
+                BtStatus::Success
+            }
+            None => BtStatus::Failure,
+        };
+    }
 
     let mut best: Vec<(i16, Point)> = resources
         .iter()

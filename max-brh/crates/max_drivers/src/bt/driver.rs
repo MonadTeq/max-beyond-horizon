@@ -101,9 +101,10 @@ pub const DEFAULT_ENGAGEMENT_RANGE: i16 = 8;
 /// Selector
 /// ├─ combat      Sequence[ ThreatenedOwnUnit, RetreatByRings(profile) ]
 /// ├─ combat      Sequence[ CanEngage(profile.range, profile.demand), EngagePriorityTarget(profile) ]
-/// ├─ combat      Sequence[ CanAdvance(profile.range), AdvanceOnEnemy(profile.range) ]
+/// ├─ combat      Sequence[ FinishOff(profile.ratio), FinishOff(profile.ratio) ]  (cycle 4)
+/// ├─ combat      Sequence[ CanAdvance(profile.range, profile.fog_memory), AdvanceOnEnemy(…) ]
 /// ├─ build_order Sequence[ FinishedWorkReady, ReleaseFinishedWork(profile.surface_exit) ]
-/// ├─ eco         Sequence[ MineNeedsAllocation, AllocateMining ]
+/// ├─ eco         Sequence[ MineNeedsAllocation(profile.fog_survey), AllocateMining(…) ]
 /// ├─ expand      Sequence[ MinesBelow(profile.mines), BuildBuilding(MiningStation) ]
 /// ├─ build_order Sequence[ FactoryNeedsUnit, ArmedUnitsBelow(profile.army),
 /// │                        ProduceUnit(Combat, profile) ]
@@ -114,7 +115,7 @@ pub const DEFAULT_ENGAGEMENT_RANGE: i16 = 8;
 /// ├─ eco         Sequence[ PowerShortage, BuildBuilding(PowerStation) ]
 /// ├─ defence     Sequence[ BuildingCountBelow(structure, 1), BuildBuilding(structure) ]
 /// │                                                                × profile.defense
-/// ├─ scout       Sequence[ SurveyorIdle, SurveyResource ]
+/// ├─ scout       Sequence[ SurveyorIdle(profile.fog_survey), SurveyResource(…) ]
 /// ├─ scout       Sequence[ ScoutsIdle, ScoutResources ]           (profile.scout_screen)
 /// └─ Action(EndTurn)
 /// ```
@@ -157,20 +158,44 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
                 demand_quarters: aggression.demand_quarters,
             }),
         ]),
-        // 3. Combat, approach: with nothing inside the engagement bound the group
-        //    marches to the nearest visible enemy (cycle-3 fix 1; the oracle's
-        //    `TaskAttack` `ADVANCE` phase, `combat.rs:1490-1654`). The branch is data:
-        //    the cycle-3 before-cut turns it off.
     ];
 
+    // 2b. Combat, the endgame (cycle 4): with the army clearly stronger, stop trading and
+    //     concentrate on the enemy complex — buildings and key units by `P(t)` (§3.5).
+    if aggression.finish_off {
+        branches.push(Node::Sequence(vec![
+            Node::Condition(Condition::FinishOff {
+                ratio: aggression.finish_off_ratio,
+            }),
+            Node::Action(Action::FinishOff {
+                ratio: aggression.finish_off_ratio,
+            }),
+        ]));
+    }
+
+    // 3. Combat, approach: with nothing inside the engagement bound the group marches to
+    //    the nearest visible enemy (cycle-3 fix 1; the oracle's `TaskAttack` `ADVANCE`
+    //    phase, `combat.rs:1490-1654`). The branch is data: the cycle-3 before-cut turns
+    //    it off. Cycle 4: when the enemy leaves the fog the group keeps marching to its
+    //    last sighting (`fog_memory`); when nothing was ever seen it sweeps the map, but
+    //    only once the group has gathered (`army_target`, clamped to 3..=4: a group of
+    //    three is a formation, and the ten-round CLOSE must still be able to form it).
     if aggression.advance {
+        let gather = aggression.army_target.clamp(3, 4);
+
         branches.push(Node::Sequence(vec![
             Node::Condition(Condition::CanAdvance {
                 max_range: aggression.engagement_range,
                 demand_quarters: aggression.demand_quarters,
+                remember: aggression.fog_memory,
+                search: aggression.fog_search,
+                gather,
             }),
             Node::Action(Action::AdvanceOnEnemy {
                 max_range: aggression.engagement_range,
+                remember: aggression.fog_memory,
+                search: aggression.fog_search,
+                gather,
             }),
         ]));
     }
@@ -186,8 +211,12 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
         ]),
         // 5. Eco: keep the extraction split right on the mines that already stand.
         Node::Sequence(vec![
-            Node::Condition(Condition::MineNeedsAllocation),
-            Node::Action(Action::AllocateMining),
+            Node::Condition(Condition::MineNeedsAllocation {
+                fallback: aggression.fog_survey,
+            }),
+            Node::Action(Action::AllocateMining {
+                fallback: aggression.fog_survey,
+            }),
         ]),
         // 6. Expand: a new mine next to an unmined resource (the primary practice),
         //    down to the strategy's own expansion depth.
@@ -271,8 +300,12 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
 
     // 12. Reconnaissance: the surveyor marks the resources no mine covers yet.
     branches.push(Node::Sequence(vec![
-        Node::Condition(Condition::SurveyorIdle),
-        Node::Action(Action::SurveyResource),
+        Node::Condition(Condition::SurveyorIdle {
+            explore: aggression.fog_survey,
+        }),
+        Node::Action(Action::SurveyResource {
+            explore: aggression.fog_survey,
+        }),
     ]));
 
     // 13b. Reconnaissance of a scout strategy: the idle scouts walk out to the resources
@@ -300,6 +333,19 @@ pub fn training_manifest() -> DriverManifest {
     let mut manifest = bt_manifest();
     manifest.name = "Behavior tree (training baseline)".to_string();
     manifest.fairness = Fairness::Unfair;
+    manifest
+}
+
+/// The manifest of the training tree under the **honest** observation (cycle 4).
+///
+/// The same `plugin.bt-tree` training tree, declared [`Fairness::Fair`]: it reads only
+/// the `FogOfWar` `PlayerView` and therefore installs in a release build (no
+/// `dev-unfair-observer` feature, gate G5). This is the manifest the cycle-4 `FoW` grid
+/// runs; the cycle-1/2/3 grids keep the unfair one because they hand the tree the dev
+/// full projection on purpose.
+pub fn fair_training_manifest() -> DriverManifest {
+    let mut manifest = bt_manifest();
+    manifest.name = "Behavior tree (training, fair observation)".to_string();
     manifest
 }
 

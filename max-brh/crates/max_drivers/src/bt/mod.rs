@@ -27,11 +27,13 @@ pub mod profile;
 pub mod tree;
 
 pub use blackboard::{
-    chebyshev, AiBlackboard, ThreatEntry, ThreatMap, DEFAULT_THREAT_RADIUS, JOURNAL_CAPACITY,
+    chebyshev, AiBlackboard, SeenEnemy, ThreatEntry, ThreatMap, DEFAULT_THREAT_RADIUS,
+    JOURNAL_CAPACITY,
 };
 pub use driver::{
-    bt_manifest, reference_tree, training_manifest, training_tree, training_tree_for, BtDriver,
-    SyncBtDriver, BT_DRIVER_ID, BT_DRIVER_VERSION, BT_MAX_OPERATIONS, DEMO_ORDERS, REACTIVE_EVENTS,
+    bt_manifest, fair_training_manifest, reference_tree, training_manifest, training_tree,
+    training_tree_for, BtDriver, SyncBtDriver, BT_DRIVER_ID, BT_DRIVER_VERSION, BT_MAX_OPERATIONS,
+    DEMO_ORDERS, REACTIVE_EVENTS,
 };
 pub use heuristics::{march_cost_half, ring, TargetScore, SITE_SEARCH_RADIUS};
 pub use profile::{Aggression, StrategyProfile, UnitWeight, UpgradeOrder, UPGRADE_TARGET_BONUS};

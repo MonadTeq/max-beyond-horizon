@@ -79,6 +79,35 @@ pub struct Aggression {
     /// the measurement showed the bigger demand **silences** the group — it stops taking
     /// the fights it can win — so every profile keeps the oracle value.
     pub demand_quarters: i32,
+    /// Cycle 4: the **finish-off** branch. When the own army's military value is at least
+    /// [`Self::finish_off_ratio`] times the value of the visible enemy army — or the enemy
+    /// shows no armed unit at all — the tree stops trading and concentrates the whole army
+    /// on the nearest enemy complex, attacking buildings and key units by `P(t)` (§3.5).
+    /// A profile with the branch off is the cycle-3 tree (the before side of the cycle-4
+    /// iteration table).
+    pub finish_off: bool,
+    /// Cycle 4: how many times the enemy's visible military value the own army must be
+    /// worth before the finish-off branch takes over (`2` — the owner's "2×" threshold).
+    pub finish_off_ratio: i32,
+    /// Cycle 4: the approach keeps marching to the cell where the enemy was **last seen**
+    /// after the enemy left the team's scan coverage. Without it a `FogOfWar` group stops
+    /// at the edge of the fog, while the same group under `Visibility::Full` follows the
+    /// enemy to the horizon — the biggest measured fog degradation of the tree.
+    pub fog_memory: bool,
+    /// Cycle 4: the economy reads the fog honestly. The mining allocation falls back to
+    /// the default raw/fuel split when the mine's window carries no visible deposit (a
+    /// mine still has to be allocated), and the surveyor walks toward the map centre when
+    /// the slot knows no resource cell yet. Without it a `FogOfWar` slot that starts
+    /// unsurveyed never allocates its mine and never explores.
+    pub fog_survey: bool,
+    /// Cycle 4: the fog search. With nothing visible the army sweeps the map waypoints so
+    /// its units scan (a unit only scans while it moves) instead of standing blind at the
+    /// base. The sweep waits for a formed group first ([`Aggression::army_target`],
+    /// clamped to 3..=4 armed units), and a **defensive** strategy never searches: it
+    /// holds its base and lets the enemy walk into its guns — the measured cycle-4
+    /// regression of the turtle profile (its long-scenario fight at the base, which the
+    /// search turned into a death march across the map).
+    pub fog_search: bool,
 }
 
 /// One strategy of the original, as the training tree consumes it.
@@ -719,6 +748,11 @@ impl StrategyProfile {
                     army_target: 3,
                     advance: true,
                     demand_quarters: 5,
+                    finish_off: true,
+                    finish_off_ratio: 2,
+                    fog_memory: true,
+                    fog_survey: true,
+                    fog_search: true,
                 },
                 NO_DEFENSE,
             ),
@@ -735,6 +769,11 @@ impl StrategyProfile {
                     army_target: 5,
                     advance: true,
                     demand_quarters: 5,
+                    finish_off: true,
+                    finish_off_ratio: 2,
+                    fog_memory: true,
+                    fog_survey: true,
+                    fog_search: true,
                 },
                 DEFENSIVE_DEFENSE,
             ),
@@ -754,6 +793,11 @@ impl StrategyProfile {
                     army_target: 3,
                     advance: true,
                     demand_quarters: 5,
+                    finish_off: true,
+                    finish_off_ratio: 2,
+                    fog_memory: true,
+                    fog_survey: true,
+                    fog_search: true,
                 },
                 NO_DEFENSE,
             ),
@@ -772,6 +816,11 @@ impl StrategyProfile {
                     army_target: 6,
                     advance: true,
                     demand_quarters: 5,
+                    finish_off: true,
+                    finish_off_ratio: 2,
+                    fog_memory: true,
+                    fog_survey: true,
+                    fog_search: true,
                 },
                 NO_DEFENSE,
             ),
@@ -788,6 +837,11 @@ impl StrategyProfile {
                     army_target: 3,
                     advance: true,
                     demand_quarters: 5,
+                    finish_off: true,
+                    finish_off_ratio: 2,
+                    fog_memory: true,
+                    fog_survey: true,
+                    fog_search: true,
                 },
                 NO_DEFENSE,
             ),
@@ -806,6 +860,11 @@ impl StrategyProfile {
                     army_target: 6,
                     advance: true,
                     demand_quarters: 5,
+                    finish_off: true,
+                    finish_off_ratio: 2,
+                    fog_memory: true,
+                    fog_survey: true,
+                    fog_search: true,
                 },
                 NO_DEFENSE,
             ),
@@ -822,6 +881,11 @@ impl StrategyProfile {
                     army_target: 4,
                     advance: true,
                     demand_quarters: 5,
+                    finish_off: true,
+                    finish_off_ratio: 2,
+                    fog_memory: true,
+                    fog_survey: true,
+                    fog_search: true,
                 },
                 NO_DEFENSE,
             ),
@@ -838,6 +902,11 @@ impl StrategyProfile {
                     army_target: 3,
                     advance: true,
                     demand_quarters: 5,
+                    finish_off: true,
+                    finish_off_ratio: 2,
+                    fog_memory: true,
+                    fog_survey: true,
+                    fog_search: true,
                 },
                 NO_DEFENSE,
             ),
@@ -856,6 +925,11 @@ impl StrategyProfile {
                     army_target: 3,
                     advance: true,
                     demand_quarters: 5,
+                    finish_off: true,
+                    finish_off_ratio: 2,
+                    fog_memory: true,
+                    fog_survey: true,
+                    fog_search: true,
                 },
                 NO_DEFENSE,
             ),
@@ -874,9 +948,25 @@ impl StrategyProfile {
                     army_target: 5,
                     advance: true,
                     demand_quarters: 5,
+                    finish_off: true,
+                    finish_off_ratio: 2,
+                    fog_memory: true,
+                    fog_survey: true,
+                    fog_search: true,
                 },
                 NO_DEFENSE,
             ),
+        };
+
+        // Cycle 4: only a **strike** strategy sweeps the map when the fog hides the enemy;
+        // a defensive profile holds its base and lets the enemy come to it. The search
+        // itself waits until the army reaches `army_target` armed units (the gather gate),
+        // so a cheap horde does not sweep piecemeal — the measured seed-dependent loss
+        // spike of the horde (`fog_search` alone was not enough: the sweep started with
+        // the two units that existed).
+        let aggression = Aggression {
+            fog_search: !matches!(strategy, AiStrategy::Defensive),
+            ..aggression
         };
 
         Self {
@@ -908,6 +998,28 @@ impl StrategyProfile {
         profile.aggression.advance = false;
         profile.aggression.demand_quarters = 5;
         profile.surface_exit = false;
+        // Cycle 4: the earlier cut must not inherit the cycle-4 branches either — a
+        // before/after table compares one tree change at a time.
+        profile.aggression.finish_off = false;
+        profile.aggression.fog_memory = false;
+        profile.aggression.fog_survey = false;
+        profile.aggression.fog_search = false;
+
+        profile
+    }
+
+    /// The **before** cut of cycle 4 — the tree exactly as cycle 3 left it.
+    ///
+    /// Only the cycle-4 features are reverted: the finish-off branch, the fog memory of
+    /// the approach and the fog-safe economy. The cycle-3 tree (approach, oracle demand,
+    /// surface exit) stays on, so the measured difference is the cycle-4 change alone.
+    pub const fn cycle4_initial(strategy: AiStrategy) -> Self {
+        let mut profile = Self::for_strategy(strategy);
+
+        profile.aggression.finish_off = false;
+        profile.aggression.fog_memory = false;
+        profile.aggression.fog_survey = false;
+        profile.aggression.fog_search = false;
 
         profile
     }

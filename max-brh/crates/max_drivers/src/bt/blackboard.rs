@@ -15,7 +15,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use max_core::enums::UnitOrder;
+use max_core::enums::{UnitOrder, UnitType};
 use max_core::geo::Point;
 use max_core::observer::{
     AiVisibleEvent, AiVisibleEventKind, PlayerView, ViewEnemyUnit, ViewHistory, ViewPhaseKind,
@@ -180,6 +180,26 @@ impl ThreatMap {
     }
 }
 
+/// One enemy the driver has seen (cycle 4: the fog memory of the tree).
+///
+/// Under `Visibility::FogOfWar` a unit leaves `PlayerView::visible_units` as soon as
+/// it steps out of the team's scan coverage, and with it every decision that needs a
+/// target. The built-in AI keeps its own cell memory; a driver can only keep the
+/// player-visible facts, so the blackboard remembers **where** every enemy was last
+/// seen (and what it was) and nothing else. The memory is fed exclusively by the view;
+/// it never reads the simulation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeenEnemy {
+    /// The cell the enemy stood on when it was last seen.
+    pub cell: Point,
+    /// The type of the enemy.
+    pub unit_type: UnitType,
+    /// Whether the type is a building (`STATIONARY`) — the endgame's complex targets.
+    pub building: bool,
+    /// The turn (`ViewPhase::turn_counter`) of the sighting.
+    pub turn: i32,
+}
+
 /// Chebyshev distance (the grid metric of the port: eight-way movement).
 pub fn chebyshev(left: Point, right: Point) -> i16 {
     (left.x - right.x).abs().max((left.y - right.y).abs())
@@ -220,6 +240,8 @@ pub struct AiBlackboard {
     /// (each repeated packet would reset the unit's route in the simulation). The map is
     /// cleared when the phase changes — a new turn is a new set of intents.
     issued: BTreeMap<u16, (UnitOrder, Point)>,
+    /// Cycle 4: every enemy the slot has seen, by unit id (the fog memory).
+    seen: BTreeMap<u16, SeenEnemy>,
     rng: DriverRng,
 }
 
@@ -240,6 +262,7 @@ impl AiBlackboard {
             phase: ViewPhaseKind::MatchStart,
             turn_counter: 0,
             issued: BTreeMap::new(),
+            seen: BTreeMap::new(),
             rng,
         }
     }
@@ -329,6 +352,25 @@ impl AiBlackboard {
         self.history = view.history.clone();
         self.resynced = resync;
         self.lost_events = lost_events;
+
+        // Cycle 4: remember every enemy this snapshot shows. The memory is a pure
+        // function of the observations, so the same seed still produces the same
+        // decisions; it holds no simulation data the view did not carry.
+        for enemy in &view.visible_units {
+            let building = super::heuristics::unit_flags_for(enemy.unit_type)
+                & max_core::enums::unit_flags::STATIONARY
+                != 0;
+
+            self.seen.insert(
+                enemy.id,
+                SeenEnemy {
+                    cell: enemy.grid,
+                    unit_type: enemy.unit_type,
+                    building,
+                    turn,
+                },
+            );
+        }
 
         if resync {
             // The journal of a lost window cannot be replayed: the aggregates in the
@@ -496,6 +538,33 @@ impl AiBlackboard {
             .complexes
             .iter()
             .find(|entry| entry.id == complex)
+    }
+
+    /// Cycle 4: every enemy the slot has ever seen, ascending id (the fog memory).
+    pub const fn seen_enemies(&self) -> &BTreeMap<u16, SeenEnemy> {
+        &self.seen
+    }
+
+    /// Cycle 4: the remembered enemy complexes (buildings), ascending id.
+    pub fn remembered_buildings(&self) -> Vec<(u16, SeenEnemy)> {
+        self.seen
+            .iter()
+            .filter(|(_, seen)| seen.building)
+            .map(|(id, seen)| (*id, *seen))
+            .collect()
+    }
+
+    /// Cycle 4: the remembered enemy cell nearest to `from` (ties: cell order, then id).
+    ///
+    /// `buildings_only` restricts the memory to enemy complexes — the endgame's
+    /// "nearest enemy base" and the approach's "last place the enemy was seen" share
+    /// the same memory, filtered differently.
+    pub fn nearest_sighting(&self, from: Point, buildings_only: bool) -> Option<(u16, SeenEnemy)> {
+        self.seen
+            .iter()
+            .filter(|(_, seen)| !buildings_only || seen.building)
+            .min_by_key(|(id, seen)| (chebyshev(from, seen.cell), seen.cell.x, seen.cell.y, **id))
+            .map(|(id, seen)| (*id, *seen))
     }
 }
 

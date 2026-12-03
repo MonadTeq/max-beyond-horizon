@@ -67,10 +67,11 @@ use max_core::observer::{PlayerView, Visibility};
 use max_core::team::{TeamId, TeamKind, TeamUnits};
 use max_core::unit::UnitId;
 use max_core::universe::GameUniverse;
+use max_core::MAP_HEIGHT;
 
 use max_drivers::bt::{
-    chebyshev, heuristics, training_manifest, training_tree, training_tree_for, AiBlackboard,
-    BtDriver, StrategyProfile, ThreatMap, MINE_CAPACITY,
+    chebyshev, fair_training_manifest, heuristics, training_manifest, training_tree,
+    training_tree_for, AiBlackboard, BtDriver, StrategyProfile, ThreatMap, MINE_CAPACITY,
 };
 use max_drivers::event::{DriverEngine, EventDriverSettings};
 use max_drivers::{
@@ -652,6 +653,62 @@ const TURN_TICKS: usize = 24;
 /// Driver id of the training slot (`plugin.bt-tree`, the reference script).
 const RED_DRIVER_ID: &str = "plugin.bt-tree";
 
+/// The observation mode of a training run (`scripted-ai-training.md` §4.1).
+///
+/// * [`Self::Full`] — the dev projection (`Visibility::Full`, `dev-unfair-observer`):
+///   every unit and every resource cell, plus the simulation's own `all_visible` flag so
+///   the battle order machine agrees with what the driver sees. Cycles 1–3.
+/// * [`Self::FogOfWar`] — the honest player projection (`Visibility::FogOfWar`) with the
+///   **fair** training manifest and no simulation-side `all_visible`: the mode a release
+///   build runs (`Fairness::Fair`, gate G5). Cycle 4 distils the tree on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Observing {
+    /// The dev full-observation training mode.
+    Full,
+    /// The honest player-visible projection (release mode).
+    FogOfWar,
+}
+
+impl Observing {
+    /// The report name.
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Full => "Full",
+            Self::FogOfWar => "FoW",
+        }
+    }
+
+    /// The projection of `slot`.
+    fn view(self, universe: &GameUniverse, slot: TeamId) -> PlayerView {
+        let visibility = match self {
+            Self::Full => Visibility::Full,
+            Self::FogOfWar => Visibility::FogOfWar,
+        };
+
+        PlayerView::observe(universe.snapshot(), slot, visibility).unwrap_or_else(|error| {
+            panic!(
+                "the {} projection of {slot:?} must be available: {error}",
+                self.name()
+            )
+        })
+    }
+
+    /// The manifest the training driver is installed with.
+    fn manifest(self) -> max_drivers::DriverManifest {
+        match self {
+            Self::Full => training_manifest(),
+            Self::FogOfWar => fair_training_manifest(),
+        }
+    }
+
+    /// Whether the simulation's own `all_visible` ("AI sees all") flag is on — the
+    /// battle-world fixture of cycle 3. The honest mode leaves it off, so the built-in AI
+    /// and the order machine see exactly what their own scan coverage gives them.
+    const fn sim_all_visible(self) -> bool {
+        matches!(self, Self::Full)
+    }
+}
+
 /// One decision the driver produced, with the threat state it was made in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Decision {
@@ -674,6 +731,8 @@ struct Decision {
     threat: i32,
     /// Whether the unit stood on a lethal cell (`T ≥ hits`).
     lethal: bool,
+    /// Cycle 4: the target is a visible enemy **building** (the endgame's complex).
+    building: bool,
     /// Build queue of a `08/P4` packet.
     build_list: Vec<UnitType>,
     /// Mining split of a `08/P5` packet.
@@ -696,6 +755,8 @@ struct Metrics {
     mining_total: u32,
     resource_cells: usize,
     covered_resource_cells: usize,
+    /// Cycle 4: resource cells the slot itself knew (its surveyed map).
+    known_resource_cells: usize,
     armed_units: usize,
     military_value: i32,
     own_loss_value: i32,
@@ -745,10 +806,16 @@ struct Battle {
     kills_dealt: usize,
     /// RED units destroyed.
     kills_taken: usize,
+    /// Cycle 4: hit points removed from GREEN buildings (the endgame evidence).
+    building_damage_dealt: i64,
+    /// Cycle 4: damage instances on GREEN buildings.
+    building_hits_dealt: usize,
+    /// Cycle 4: round of the first damage on a GREEN building.
+    first_building_damage: Option<usize>,
     /// Round of the first damage of the match (`None` — no contact).
     first_contact: Option<usize>,
-    /// `(is_red, hits)` of every live unit at the previous sample.
-    last: BTreeMap<u16, (bool, u16)>,
+    /// `(is_red, hits, is_building)` of every live unit at the previous sample.
+    last: BTreeMap<u16, (bool, u16, bool)>,
 }
 
 impl Battle {
@@ -771,8 +838,9 @@ impl Battle {
             seen.insert(id.0);
 
             let red = unit.team == TeamId::RED;
+            let building = unit.flags & max_core::enums::unit_flags::STATIONARY != 0;
 
-            if let Some((was_red, hits)) = self.last.get(&id.0).copied() {
+            if let Some((was_red, hits, was_building)) = self.last.get(&id.0).copied() {
                 if was_red == red && unit.hits < hits {
                     let damage = i64::from(hits - unit.hits);
 
@@ -782,6 +850,15 @@ impl Battle {
                     } else {
                         self.damage_dealt += damage;
                         self.hits_dealt += 1;
+
+                        if was_building {
+                            self.building_damage_dealt += damage;
+                            self.building_hits_dealt += 1;
+
+                            if self.first_building_damage.is_none() {
+                                self.first_building_damage = Some(round);
+                            }
+                        }
                     }
 
                     if self.first_contact.is_none() {
@@ -790,7 +867,7 @@ impl Battle {
                 }
             }
 
-            self.last.insert(id.0, (red, unit.hits));
+            self.last.insert(id.0, (red, unit.hits, building));
         }
 
         // Units that left the map this tick: a kill. The last sample's hits are the
@@ -803,7 +880,7 @@ impl Battle {
             .collect();
 
         for id in gone {
-            if let Some((red, hits)) = self.last.remove(&id) {
+            if let Some((red, hits, building)) = self.last.remove(&id) {
                 let damage = i64::from(hits);
 
                 if red {
@@ -814,6 +891,15 @@ impl Battle {
                     self.damage_dealt += damage;
                     self.kills_dealt += 1;
                     self.hits_dealt += 1;
+
+                    if building {
+                        self.building_damage_dealt += damage;
+                        self.building_hits_dealt += 1;
+
+                        if self.first_building_damage.is_none() {
+                            self.first_building_damage = Some(round);
+                        }
+                    }
                 }
 
                 if self.first_contact.is_none() {
@@ -1121,9 +1207,9 @@ fn refresh_complex(universe: &mut GameUniverse, unit: UnitId) {
 }
 
 /// The dev full-observation projection of `slot` — the training mode of §4.1.
+#[allow(dead_code)]
 fn full_view(universe: &GameUniverse, slot: TeamId) -> PlayerView {
-    PlayerView::observe(universe.snapshot(), slot, Visibility::Full)
-        .expect("the harness runs under `dev-unfair-observer`")
+    Observing::Full.view(universe, slot)
 }
 
 /// The complex stock of a view (raw + fuel of every observed complex).
@@ -1181,6 +1267,38 @@ fn scan_coverage(view: &PlayerView) -> (usize, usize) {
     }
 
     (covered.iter().filter(|cell| **cell).count(), width * height)
+}
+
+/// Cycle 4: `(total, covered)` resource cells of the **simulation** map.
+///
+/// The QA observer may read the ground truth, so M2 has the same denominator in the
+/// `Full` and the `FoW` rows; the tree itself never sees this map.
+fn resource_coverage(universe: &GameUniverse, mines: &[Point]) -> (usize, usize) {
+    let state = universe.snapshot();
+    let resources = &state.map().resources;
+    let mut total = 0;
+    let mut covered = 0;
+
+    for y in 0..MAP_HEIGHT {
+        for x in 0..MAP_WIDTH {
+            if resources.get(x, y).amount() == 0 {
+                continue;
+            }
+
+            total += 1;
+
+            let cell = Point::new(x, y);
+
+            if mines
+                .iter()
+                .any(|mine| heuristics::window_4x4(*mine).contains(&cell))
+            {
+                covered += 1;
+            }
+        }
+    }
+
+    (total, covered)
 }
 
 /// The raw-material value of a casualty counter (`turns × rate` per type, §2.3/M3).
@@ -1268,10 +1386,20 @@ fn record_decisions(
             advance,
             threat: threat.damage_at(unit.grid),
             lethal: threat.is_lethal_for(unit),
+            building: target_is_building(view, entry.target),
             build_list: entry.build_list.clone(),
             mining: entry.mining,
         });
     }
+}
+
+/// Whether `cell` belongs to the footprint of a visible enemy building.
+fn target_is_building(view: &PlayerView, cell: Point) -> bool {
+    view.visible_units.iter().any(|enemy| {
+        heuristics::unit_flags_for(enemy.unit_type) & max_core::enums::unit_flags::STATIONARY != 0
+            && heuristics::footprint_cells(enemy.grid, heuristics::unit_footprint(enemy.unit_type))
+                .contains(&cell)
+    })
 }
 
 /// One driver-led turn: poll, submit, tick, until the tree closes the turn.
@@ -1282,8 +1410,9 @@ fn play_driver_turn(
     team: TeamId,
     round: usize,
     run: &mut Run,
+    mode: Observing,
 ) {
-    let start = full_view(universe, team);
+    let start = mode.view(universe, team);
 
     if !host.begin_turn(team, &start) {
         panic!("the training driver must lead its slot");
@@ -1294,7 +1423,7 @@ fn play_driver_turn(
     run.battle.sample(universe, round);
 
     for _ in 0..TURN_TICKS {
-        let current = full_view(universe, team);
+        let current = mode.view(universe, team);
 
         seq += 1;
 
@@ -1360,6 +1489,7 @@ fn run_training(seed: u32) -> Run {
         BtDriver::training(),
         "",
         ROUNDS,
+        Observing::Full,
     )
 }
 
@@ -1373,6 +1503,7 @@ fn run_strategy(seed: u32, profile: StrategyProfile) -> Run {
         BtDriver::training(),
         &profile.settings(),
         ROUNDS,
+        Observing::Full,
     )
 }
 
@@ -1387,6 +1518,7 @@ fn run_strategy_initial(seed: u32, strategy: AiStrategy) -> Run {
         BtDriver::training_with(profile),
         "",
         ROUNDS,
+        Observing::Full,
     )
 }
 
@@ -1398,6 +1530,7 @@ fn run_match(
     driver: BtDriver,
     settings: &str,
     rounds: usize,
+    mode: Observing,
 ) -> Run {
     let mut universe = universe;
     let mut host = DriverHost::new();
@@ -1406,11 +1539,11 @@ fn run_match(
     // it at the scenario's round count.
     universe.set_victory_limit(rounds as i32);
 
-    let mut manifest = training_manifest();
+    let mut manifest = mode.manifest();
     manifest.id = RED_DRIVER_ID.to_string();
 
-    if !max_core::observer::full_visibility_available() {
-        panic!("the training harness needs the `dev-unfair-observer` build flag");
+    if mode == Observing::Full && !max_core::observer::full_visibility_available() {
+        panic!("the full-observation harness needs the `dev-unfair-observer` build flag");
     }
 
     // The training harness is a batch run, not a real-time host: the adapter's 250 ms
@@ -1434,7 +1567,7 @@ fn run_match(
 
     universe.set_slot_driver(TeamId::RED, SlotDriver::External);
 
-    let start = full_view(&universe, TeamId::RED);
+    let start = mode.view(&universe, TeamId::RED);
     let mut run = Run::default();
     let mut stream = AiEventStream::with_window(TeamId::RED, 32);
 
@@ -1451,7 +1584,15 @@ fn run_match(
         loop {
             match universe.next_team() {
                 TurnEvent::Driver(team) => {
-                    play_driver_turn(&mut universe, &mut host, &mut stream, team, round, &mut run);
+                    play_driver_turn(
+                        &mut universe,
+                        &mut host,
+                        &mut stream,
+                        team,
+                        round,
+                        &mut run,
+                        mode,
+                    );
                 }
                 TurnEvent::Computer(team) => {
                     play_builtin_turn(&mut universe, team, round, &mut run)
@@ -1468,11 +1609,11 @@ fn run_match(
         run.rounds_played = round + 1;
         run.checksums.push(universe.snapshot().state_checksum());
 
-        let view = full_view(&universe, TeamId::RED);
+        let view = mode.view(&universe, TeamId::RED);
         run.metrics.points_curve.push(view.economy.team_points);
     }
 
-    let end = full_view(&universe, TeamId::RED);
+    let end = mode.view(&universe, TeamId::RED);
     let enemy_casualties = universe
         .snapshot()
         .team(TeamId::GREEN)
@@ -1507,19 +1648,16 @@ fn run_match(
         .filter(|unit| unit.unit_type == UnitType::MiningStation)
         .map(|unit| u32::from(unit.total_mining))
         .sum();
-    run.metrics.resource_cells = end.map.resources.len();
-    run.metrics.covered_resource_cells = end
-        .map
-        .resources
-        .iter()
-        .filter(|resource| {
-            let cell = Point::new(resource.x, resource.y);
 
-            mine_cells
-                .iter()
-                .any(|mine| heuristics::window_4x4(*mine).contains(&cell))
-        })
-        .count();
+    // Cycle 4: M2 is measured on the **simulation** map (the QA observer may read it),
+    // so the `Full` and the `FoW` rows share one denominator: the fog hides cells from
+    // the tree's view, not from the harness. `known_resource_cells` reports how much of
+    // the map the slot itself had surveyed.
+    let (resource_cells, covered_resource_cells) = resource_coverage(&universe, &mine_cells);
+
+    run.metrics.resource_cells = resource_cells;
+    run.metrics.covered_resource_cells = covered_resource_cells;
+    run.metrics.known_resource_cells = end.map.resources.len();
 
     // M3 — the military value of the surviving armed units and the exchange.
     run.metrics.armed_units = end
@@ -2758,21 +2896,64 @@ impl Scenario {
 
 /// One world of the grid: the scenario, the built-in AI difficulty and the width of the
 /// sea channel of [`water_world`] (unused by the other scenarios).
-fn scenario_universe(scenario: Scenario, seed: u32, profile: &StrategyProfile) -> GameUniverse {
-    match scenario {
+///
+/// `mode` decides the simulation's own visibility (`Observing::sim_all_visible`), and
+/// `overlay` adds the cycle-4 endgame forward complex ([`endgame_overlay`]).
+fn scenario_universe(
+    scenario: Scenario,
+    seed: u32,
+    profile: &StrategyProfile,
+    mode: Observing,
+    overlay: bool,
+    hidden_resources: bool,
+) -> GameUniverse {
+    let mut universe = match scenario {
         Scenario::Close => close_scenario(seed, profile),
         Scenario::Water => water_scenario(seed, profile),
-        Scenario::Long => {
-            let mut universe = strategy_scenario(seed, profile);
-            battle_visibility(&mut universe);
+        Scenario::Long => strategy_scenario(seed, profile),
+        Scenario::Master => strategy_scenario_with(seed, profile, Opponent::Master),
+    };
 
-            universe
-        }
-        Scenario::Master => {
-            let mut universe = strategy_scenario_with(seed, profile, Opponent::Master);
-            battle_visibility(&mut universe);
+    if hidden_resources {
+        hide_red_resources(&mut universe);
+    }
 
-            universe
+    if overlay {
+        endgame_overlay(&mut universe, scenario);
+        // The built-in AI rebuilds its tasks on the next `BeginTurn`; the new GREEN
+        // complex belongs to its army from the first turn (the `close_scenario` rule).
+        universe.ai_init();
+    }
+
+    battle_visibility(&mut universe, mode);
+
+    universe
+}
+
+/// Cycle 4: removes RED's knowledge of every deposit (the fog-strict world).
+///
+/// The fixture marks its deposits visible to both teams, i.e. the base starts as an
+/// already-surveyed one. The strict-fog grid clears RED's bit so the tree has to earn
+/// the knowledge with its surveyor — the one situation where a full-observation tree
+/// would silently show its advantage.
+fn hide_red_resources(universe: &mut GameUniverse) {
+    let red_bit = team_visibility_bit(TeamId::RED.0);
+
+    for y in 0..MAP_HEIGHT {
+        for x in 0..MAP_WIDTH {
+            let entry = universe.map_mut().resources.get(x, y);
+
+            if entry.amount() == 0 {
+                continue;
+            }
+
+            let visibility = entry.visibility() & !red_bit;
+
+            universe.map_mut().resources.set(
+                x,
+                y,
+                ResourceMapEntry::new(entry.amount(), entry.resource_type(), visibility),
+            );
         }
     }
 }
@@ -2783,9 +2964,13 @@ fn scenario_universe(scenario: Scenario, seed: u32, profile: &StrategyProfile) -
 /// or a unit inside its own weapon range still cannot fire at an enemy it does not scan.
 /// This is a fixture of the training grid (the slot is declared `Fairness::Unfair`), not
 /// a product behaviour, and it does not touch the built-in AI's code.
-fn battle_visibility(universe: &mut GameUniverse) {
-    universe.ai_mut().all_visible = true;
-    universe.update_visibility_status(false);
+///
+/// Cycle 4: the honest mode leaves the flag off and re-initialises the stealth status, so
+/// the simulation's visibility is the production fog: every unit sees only its own scan
+/// coverage (and the built-in AI plays the same honest game the tree does).
+fn battle_visibility(universe: &mut GameUniverse, mode: Observing) {
+    universe.ai_mut().all_visible = mode.sim_all_visible();
+    universe.update_visibility_status(mode == Observing::FogOfWar);
 }
 
 /// The `CLOSE` world: the cycle-2 fixture plus two strike groups that start eight cells
@@ -2809,9 +2994,84 @@ fn close_scenario(seed: u32, profile: &StrategyProfile) -> GameUniverse {
     }
 
     universe.ai_init();
-    battle_visibility(&mut universe);
 
     universe
+}
+
+/// Cycle 4: the **endgame overlay** of a scenario — a GREEN forward complex in the path
+/// of the RED strike group and two extra RED tanks, so the match starts with the clear
+/// military advantage the finish-off branch is meant to press (owner: "2×").
+///
+/// The complex stands a few cells behind the GREEN line: the enemy army dies in the
+/// opening fight and the base is the next target — exactly the state the branch exists
+/// for. CLOSE removes the GREEN strike group, so that scenario exercises the owner's
+/// "the enemy has no armed unit" clause; LONG keeps the GREEN tank and exercises the
+/// "2× military value" clause (RED's 5 tanks against 1). The overlay is applied to the
+/// same `CLOSE`/`LONG` worlds the rest of the grid plays, so the before-run (branch off)
+/// and the after-run (branch on) see the same map.
+fn endgame_overlay(universe: &mut GameUniverse, scenario: Scenario) {
+    let (hall, storage, constructor, red_tanks): (Point, Point, Point, &[Point]) = match scenario {
+        Scenario::Close => (
+            // The CLOSE complex stands on the diagonal the fog search sweeps (from the
+            // strike group toward the map centre), so both observation modes reach it
+            // inside the ten-round limit.
+            Point::new(38, 34),
+            Point::new(40, 34),
+            Point::new(40, 36),
+            &[Point::new(31, 32), Point::new(32, 32)],
+        ),
+        Scenario::Long => (
+            Point::new(44, 40),
+            Point::new(46, 40),
+            Point::new(46, 42),
+            &[Point::new(36, 40), Point::new(37, 40)],
+        ),
+        Scenario::Water | Scenario::Master => return,
+    };
+
+    let hall_id = spawn(universe, UnitType::TrainingHall, TeamId::GREEN, hall);
+    let storage_id = spawn(universe, UnitType::MaterialStorage, TeamId::GREEN, storage);
+    let constructor_id = spawn(universe, UnitType::Constructor, TeamId::GREEN, constructor);
+
+    for id in [hall_id, storage_id, constructor_id] {
+        power_on(universe, id);
+    }
+
+    universe
+        .unit_mut(constructor_id)
+        .map(|unit| unit.storage = 60);
+
+    for cell in red_tanks {
+        spawn(universe, UnitType::Tank, TeamId::RED, *cell);
+    }
+
+    // Cycle 4, the second clause of the owner's endgame condition: in CLOSE the GREEN
+    // strike group is already **broken** when the complex becomes the objective, so RED
+    // faces an enemy without armed units — the state "finish the base" is meant for. The
+    // LONG overlay keeps GREEN's tank, so that scenario measures the "2× military value"
+    // clause instead.
+    if scenario == Scenario::Close {
+        let strike_line = Point::new(39, 30);
+        let doomed: Vec<UnitId> = {
+            let snapshot = universe.snapshot();
+
+            snapshot
+                .unit_ids_in_order()
+                .into_iter()
+                .filter(|id| {
+                    snapshot.unit(*id).is_some_and(|unit| {
+                        unit.team == TeamId::GREEN
+                            && unit.unit_type == UnitType::Tank
+                            && chebyshev(unit.grid, strike_line) <= 3
+                    })
+                })
+                .collect()
+        };
+
+        for id in doomed {
+            universe.destroy_unit(id);
+        }
+    }
 }
 
 /// The `WATER` world: a land map split by an open channel (rows 20..=31) into a northern
@@ -3024,37 +3284,38 @@ fn water_scenario(seed: u32, profile: &StrategyProfile) -> GameUniverse {
     }
 
     universe.ai_init();
-    battle_visibility(&mut universe);
 
     universe
 }
 
 /// Runs one grid cell with the tuned profile (`for_strategy`), selected through the
 /// driver settings like a real slot does.
+#[allow(dead_code)]
 fn run_scenario(scenario: Scenario, seed: u32, profile: StrategyProfile) -> Run {
-    let universe = scenario_universe(scenario, seed, &profile);
-
-    run_match(
-        universe,
+    run_job(RunJob {
+        scenario,
         seed,
-        BtDriver::training(),
-        &profile.settings(),
-        scenario.rounds(),
-    )
+        profile,
+        cut: false,
+        mode: Observing::Full,
+        overlay: false,
+        hidden_resources: false,
+    })
 }
 
 /// Runs one grid cell with an explicit **cut** of the profile (the before-runs of the
 /// fixes): the tree is built from the cut so the difference is measured, not remembered.
+#[allow(dead_code)]
 fn run_scenario_cut(scenario: Scenario, seed: u32, profile: StrategyProfile) -> Run {
-    let universe = scenario_universe(scenario, seed, &profile);
-
-    run_match(
-        universe,
+    run_job(RunJob {
+        scenario,
         seed,
-        BtDriver::training_with(profile),
-        "",
-        scenario.rounds(),
-    )
+        profile,
+        cut: true,
+        mode: Observing::Full,
+        overlay: false,
+        hidden_resources: false,
+    })
 }
 
 /// The measured mean of the combat metrics of one `(scenario, strategy)` cell.
@@ -3080,6 +3341,20 @@ struct CellStats {
     mines: f64,
     mining: f64,
     stock: f64,
+    /// Cycle 4: M1 credits per turn (gold delta + upgrade spending).
+    credits: f64,
+    /// Cycle 4: M4 scan coverage (% of the map).
+    scan: f64,
+    /// Cycle 4: spotted events / distinct enemies.
+    spotted: f64,
+    spotted_ids: f64,
+    /// Cycle 4: hit points removed from GREEN buildings and the round of the first one.
+    building_damage: f64,
+    building_contact: Option<f64>,
+    /// Cycle 4: resource cells the slot itself knew (M2, the fog reading).
+    known_resources: f64,
+    /// Cycle 4: share of the true resource cells covered by mine windows (M2).
+    coverage: f64,
 }
 
 impl CellStats {
@@ -3097,9 +3372,12 @@ impl CellStats {
 
         let mut contact = 0.0;
         let mut contacts = 0usize;
+        let mut building_contact = 0.0;
+        let mut building_contacts = 0usize;
 
         for run in runs {
             let (attacks, approaches) = attack_split(run, profile.aggression.engagement_range);
+            let rounds = run.metrics.rounds.max(1) as f64;
 
             stats.damage_dealt += run.battle.damage_dealt as f64;
             stats.damage_taken += run.battle.damage_taken as f64;
@@ -3115,10 +3393,34 @@ impl CellStats {
             stats.mines += run.metrics.mines as f64;
             stats.mining += run.metrics.mining_total as f64;
             stats.stock += (run.metrics.stock_end - run.metrics.stock_start) as f64;
+            stats.credits += (f64::from(run.metrics.gold_end) - f64::from(run.metrics.gold_start)
+                + f64::from(run.metrics.upgrades_end)
+                - f64::from(run.metrics.upgrades_start))
+                / rounds;
+            stats.scan += if run.metrics.map_cells == 0 {
+                0.0
+            } else {
+                100.0 * run.metrics.scan_cells as f64 / run.metrics.map_cells as f64
+            };
+            stats.spotted += run.metrics.spotted_events as f64;
+            stats.spotted_ids += run.metrics.spotted_ids as f64;
+            stats.building_damage += run.battle.building_damage_dealt as f64;
+            stats.known_resources += run.metrics.known_resource_cells as f64;
+            stats.coverage += if run.metrics.resource_cells == 0 {
+                0.0
+            } else {
+                100.0 * run.metrics.covered_resource_cells as f64
+                    / run.metrics.resource_cells as f64
+            };
 
             if let Some(round) = run.battle.first_contact {
                 contact += round as f64;
                 contacts += 1;
+            }
+
+            if let Some(round) = run.battle.first_building_damage {
+                building_contact += round as f64;
+                building_contacts += 1;
             }
         }
 
@@ -3139,7 +3441,16 @@ impl CellStats {
         stats.mines /= count;
         stats.mining /= count;
         stats.stock /= count;
+        stats.credits /= count;
+        stats.scan /= count;
+        stats.spotted /= count;
+        stats.spotted_ids /= count;
+        stats.building_damage /= count;
+        stats.known_resources /= count;
+        stats.coverage /= count;
         stats.contact = (contacts > 0).then(|| contact / contacts as f64);
+        stats.building_contact =
+            (building_contacts > 0).then(|| building_contact / building_contacts as f64);
 
         stats
     }
@@ -3196,15 +3507,50 @@ struct RunJob {
     /// `true` — build the tree from `profile` (the before-run of a fix); `false` — select
     /// the tuned profile through the driver settings like a real slot does.
     cut: bool,
+    /// Cycle 4: the observation mode of the run (`Full` for cycles 1–3).
+    mode: Observing,
+    /// Cycle 4: apply the endgame overlay ([`endgame_overlay`]) to the world.
+    overlay: bool,
+    /// Cycle 4: clear RED's knowledge of every deposit (the fog-strict world).
+    hidden_resources: bool,
 }
 
 impl RunJob {
     fn run(self) -> Run {
-        if self.cut {
-            run_scenario_cut(self.scenario, self.seed, self.profile)
-        } else {
-            run_scenario(self.scenario, self.seed, self.profile)
-        }
+        run_job(self)
+    }
+}
+
+/// Runs one match job: builds the world (with or without the endgame overlay), the tree
+/// (tuned or the cut) and the observation mode.
+fn run_job(job: RunJob) -> Run {
+    let universe = scenario_universe(
+        job.scenario,
+        job.seed,
+        &job.profile,
+        job.mode,
+        job.overlay,
+        job.hidden_resources,
+    );
+
+    if job.cut {
+        run_match(
+            universe,
+            job.seed,
+            BtDriver::training_with(job.profile),
+            "",
+            job.scenario.rounds(),
+            job.mode,
+        )
+    } else {
+        run_match(
+            universe,
+            job.seed,
+            BtDriver::training(),
+            &job.profile.settings(),
+            job.scenario.rounds(),
+            job.mode,
+        )
     }
 }
 
@@ -3257,6 +3603,11 @@ fn execute_jobs(jobs: Vec<RunJob>) -> Vec<Run> {
 }
 
 /// Runs the whole cycle-3 grid: every scenario × its strategies × the three seeds.
+///
+/// Cycle 4: the grid plays the **cycle-3 cut** of the tree (`StrategyProfile::cycle4_initial`)
+/// so the historical before/after tables of that report keep measuring one change at a
+/// time — the approach, the exit picker and the demand — instead of also carrying the fog
+/// memory, the fog economy and the finish-off branch of cycle 4.
 fn cycle3_grid() -> Vec<GridCell> {
     let mut cells: Vec<(Scenario, StrategyProfile)> = Vec::new();
     let mut jobs = Vec::new();
@@ -3271,8 +3622,11 @@ fn cycle3_grid() -> Vec<GridCell> {
                 jobs.push(RunJob {
                     scenario,
                     seed,
-                    profile,
-                    cut: false,
+                    profile: StrategyProfile::cycle4_initial(strategy),
+                    cut: true,
+                    mode: Observing::Full,
+                    overlay: false,
+                    hidden_resources: false,
                 });
             }
         }
@@ -3354,7 +3708,7 @@ fn cycle3_fixes(grid: &[GridCell]) -> Vec<Fix> {
             planned.push((
                 FixKind::Approach,
                 scenario,
-                StrategyProfile::for_strategy(strategy),
+                StrategyProfile::cycle4_initial(strategy),
             ));
         }
     }
@@ -3362,14 +3716,14 @@ fn cycle3_fixes(grid: &[GridCell]) -> Vec<Fix> {
     planned.push((
         FixKind::SeaExit,
         Scenario::Water,
-        StrategyProfile::for_strategy(AiStrategy::Sea),
+        StrategyProfile::cycle4_initial(AiStrategy::Sea),
     ));
 
     for scenario in [Scenario::Close, Scenario::Long] {
         planned.push((
             FixKind::Demand,
             scenario,
-            StrategyProfile::for_strategy(AiStrategy::ScoutHorde),
+            StrategyProfile::cycle4_initial(AiStrategy::ScoutHorde),
         ));
     }
 
@@ -3381,6 +3735,9 @@ fn cycle3_fixes(grid: &[GridCell]) -> Vec<Fix> {
                 seed: *seed,
                 profile: kind.revert(*profile),
                 cut: true,
+                mode: Observing::Full,
+                overlay: false,
+                hidden_resources: false,
             })
         })
         .collect();
@@ -3643,9 +4000,10 @@ fn render_cycle3_report(grid: &[GridCell], fixes: &[Fix]) -> String {
          (`max-brh-docs/development/scripted-ai-training.md` §4.2/§4.3/§4.4).\n\n",
     );
     report.push_str(&format!(
-        "* observer: `Visibility::Full` (`dev-unfair-observer`); RED = `{RED_DRIVER_ID}` with \
-         the strategy profile selected from `DriverConfig::settings` (`{{\"strategy\":\"…\"}}`); \
-         GREEN = the built-in AI (difficulty per scenario)\n\
+        "* observer: `Visibility::Full` (`dev-unfair-observer`); RED = `{RED_DRIVER_ID}` \
+         playing the **cycle-3 cut** of the strategy profile (`StrategyProfile::cycle4_initial`, \
+         the tree before the cycle-4 fog memory / fog economy / finish-off); GREEN = the \
+         built-in AI (difficulty per scenario)\n\
          * seeds: `{CYCLE3_SEEDS:?}` — three per scenario, one full grid entry per seed\n\
          * turn machine: `{TURN_TICKS}` ticks per team turn, `fast_movement` on, \
          `VictoryType::Duration` with the limit of the scenario's round count\n\
@@ -4208,5 +4566,1194 @@ fn the_cycle3_scenarios_are_deterministic_for_one_seed() {
     assert!(
         first.battle.damage_dealt > 0 || first.battle.damage_taken > 0,
         "the CLOSE scenario must produce a battle"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Cycle 4: fog distillation, the ten-seed grid and the endgame
+// ---------------------------------------------------------------------------
+
+/// The ten seeds of the cycle-4 grid (`scripted-ai-training.md` §4.3: a fixed world ×
+/// seed grid, the metrics averaged over the seeds). The cycle-1 seed is the first entry,
+/// so cycles 1–3 stay comparable with the new grid.
+const CYCLE4_SEEDS: [u32; 10] = [
+    20_261_202, 20_261_210, 20_261_211, 20_261_212, 20_261_213, 20_261_214, 20_261_215, 20_261_216,
+    20_261_217, 20_261_218,
+];
+
+/// The three strategies of the ten-seed grid: the owner default (a balanced army), a
+/// heavy horde and a cheap one — the spread of the strategy space the seed sensitivity
+/// is worth measuring on.
+const SEED_GRID_STRATEGIES: [AiStrategy; 3] = [
+    AiStrategy::CombinedArms,
+    AiStrategy::TankHorde,
+    AiStrategy::ScoutHorde,
+];
+
+/// The three strategies of the endgame grid: a balanced army, the tank horde and the fast
+/// attack (the three that field a real strike group).
+const ENDGAME_STRATEGIES: [AiStrategy; 3] = [
+    AiStrategy::CombinedArms,
+    AiStrategy::TankHorde,
+    AiStrategy::FastAttack,
+];
+
+/// Mean/min/max of one scalar metric over the runs of a seed grid row.
+#[derive(Debug, Clone, Copy)]
+struct Spread {
+    mean: f64,
+    min: f64,
+    max: f64,
+}
+
+impl Spread {
+    /// The spread of `metric` over `runs`; an empty row is zero.
+    fn of(runs: &[Run], metric: impl Fn(&Run) -> f64) -> Self {
+        let values: Vec<f64> = runs.iter().map(metric).collect();
+
+        if values.is_empty() {
+            return Self {
+                mean: 0.0,
+                min: 0.0,
+                max: 0.0,
+            };
+        }
+
+        let count = values.len() as f64;
+
+        Self {
+            mean: values.iter().sum::<f64>() / count,
+            min: values.iter().copied().fold(f64::INFINITY, f64::min),
+            max: values.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+        }
+    }
+
+    /// `12.3 [10.0..14.5]` — the mean and the seed spread.
+    fn text(self, decimals: usize) -> String {
+        format!(
+            "{:.*} [{:.*}..{:.*}]",
+            decimals, self.mean, decimals, self.min, decimals, self.max
+        )
+    }
+}
+
+/// M1 — credits earned per turn of one run (gold delta plus the upgrade spending).
+fn run_credits(run: &Run) -> f64 {
+    let rounds = run.metrics.rounds.max(1) as f64;
+
+    (f64::from(run.metrics.gold_end) - f64::from(run.metrics.gold_start)
+        + f64::from(run.metrics.upgrades_end)
+        - f64::from(run.metrics.upgrades_start))
+        / rounds
+}
+
+/// M1 — the net complex stock (raw + fuel) of one run.
+fn run_stock(run: &Run) -> f64 {
+    (run.metrics.stock_end - run.metrics.stock_start) as f64
+}
+
+/// M3 — the exchange coefficient of one run.
+fn run_exchange(run: &Run) -> f64 {
+    f64::from(run.metrics.enemy_loss_value) / (1.0 + f64::from(run.metrics.own_loss_value))
+}
+
+/// M4 — scan coverage of one run (% of the map).
+fn run_scan(run: &Run) -> f64 {
+    if run.metrics.map_cells == 0 {
+        0.0
+    } else {
+        100.0 * run.metrics.scan_cells as f64 / run.metrics.map_cells as f64
+    }
+}
+
+/// One cell of the Full-vs-FoW comparison (three cycle-3 seeds per mode).
+struct FowCell {
+    scenario: Scenario,
+    profile: StrategyProfile,
+    full_runs: Vec<Run>,
+    fog_runs: Vec<Run>,
+    full: CellStats,
+    fog: CellStats,
+}
+
+/// Runs the **same** cycle-3 grid twice — under `Visibility::Full` and under the honest
+/// `FogOfWar` — and pairs the cells.
+///
+/// The world, the seeds and the built-in AI are identical in both modes; the only
+/// difference is the projection the tree reads and the simulation's own `all_visible`
+/// flag (the honest mode leaves it off, so the built-in AI plays the production fog too).
+fn cycle4_fow_cells() -> Vec<FowCell> {
+    let mut plan: Vec<(Scenario, StrategyProfile)> = Vec::new();
+
+    for scenario in Scenario::ALL {
+        for strategy in scenario.strategies().iter().copied() {
+            plan.push((scenario, StrategyProfile::for_strategy(strategy)));
+        }
+    }
+
+    let mut jobs = Vec::new();
+
+    for (scenario, profile) in &plan {
+        for mode in [Observing::Full, Observing::FogOfWar] {
+            for seed in CYCLE3_SEEDS {
+                jobs.push(RunJob {
+                    scenario: *scenario,
+                    seed,
+                    profile: *profile,
+                    cut: false,
+                    mode,
+                    overlay: false,
+                    hidden_resources: false,
+                });
+            }
+        }
+    }
+
+    let mut runs = execute_jobs(jobs).into_iter();
+    let mut cells = Vec::with_capacity(plan.len());
+
+    for (scenario, profile) in plan {
+        let full_runs: Vec<Run> = runs.by_ref().take(CYCLE3_SEEDS.len()).collect();
+        let fog_runs: Vec<Run> = runs.by_ref().take(CYCLE3_SEEDS.len()).collect();
+        let full = CellStats::of(&full_runs, &profile);
+        let fog = CellStats::of(&fog_runs, &profile);
+
+        cells.push(FowCell {
+            scenario,
+            profile,
+            full_runs,
+            fog_runs,
+            full,
+            fog,
+        });
+    }
+
+    cells
+}
+
+/// One row of the ten-seed grid.
+struct SeedRow {
+    scenario: Scenario,
+    profile: StrategyProfile,
+    runs: Vec<Run>,
+}
+
+impl SeedRow {
+    /// The seed whose run is the worst by `metric` (the seed-dependent failure).
+    fn worst(&self, metric: impl Fn(&Run) -> f64) -> (u32, f64) {
+        self.runs
+            .iter()
+            .enumerate()
+            .map(|(index, run)| (CYCLE4_SEEDS[index], metric(run)))
+            .min_by(|(_, left), (_, right)| left.total_cmp(right))
+            .unwrap_or((CYCLE4_SEEDS[0], 0.0))
+    }
+}
+
+/// Runs the ten-seed grid: the two main scenarios × three strategies × ten seeds, in the
+/// **honest** mode (the mode the distilled tree ships in).
+fn cycle4_seed_rows() -> Vec<SeedRow> {
+    let mut plan: Vec<(Scenario, StrategyProfile)> = Vec::new();
+
+    for scenario in [Scenario::Close, Scenario::Long] {
+        for strategy in SEED_GRID_STRATEGIES {
+            plan.push((scenario, StrategyProfile::for_strategy(strategy)));
+        }
+    }
+
+    let mut jobs = Vec::new();
+
+    for (scenario, profile) in &plan {
+        for seed in CYCLE4_SEEDS {
+            jobs.push(RunJob {
+                scenario: *scenario,
+                seed,
+                profile: *profile,
+                cut: false,
+                mode: Observing::FogOfWar,
+                overlay: false,
+                hidden_resources: false,
+            });
+        }
+    }
+
+    let mut runs = execute_jobs(jobs).into_iter();
+    let mut rows = Vec::with_capacity(plan.len());
+
+    for (scenario, profile) in plan {
+        let cell_runs: Vec<Run> = runs.by_ref().take(CYCLE4_SEEDS.len()).collect();
+
+        rows.push(SeedRow {
+            scenario,
+            profile,
+            runs: cell_runs,
+        });
+    }
+
+    rows
+}
+
+/// The cycle-4 change whose effect a fix cell measures (one flag at a time).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Cycle4FixKind {
+    /// The approach follows the last sighting behind the fog (`fog_memory`).
+    Memory,
+    /// The fog-safe economy: the allocation fallback and the surveyor's exploration
+    /// (`fog_survey`).
+    Survey,
+    /// The finish-off branch (`finish_off`).
+    Endgame,
+}
+
+impl Cycle4FixKind {
+    /// The profile with exactly this cycle-4 flag reverted — the before side of the fix.
+    fn revert(self, mut profile: StrategyProfile) -> StrategyProfile {
+        match self {
+            Self::Memory => profile.aggression.fog_memory = false,
+            Self::Survey => profile.aggression.fog_survey = false,
+            Self::Endgame => profile.aggression.finish_off = false,
+        }
+
+        profile
+    }
+}
+
+/// One measured before → after cell of a cycle-4 fix.
+struct FowFixCell {
+    scenario: Scenario,
+    profile: StrategyProfile,
+    mode: Observing,
+    before: CellStats,
+    after: CellStats,
+    before_runs: Vec<Run>,
+    after_runs: Vec<Run>,
+}
+
+/// One cycle-4 fix with its measured table.
+struct Cycle4Fix {
+    title: &'static str,
+    kind: Cycle4FixKind,
+    note: &'static str,
+    cells: Vec<FowFixCell>,
+}
+
+/// Runs `cells` twice per seed — the profile with `kind` reverted (before) and the tuned
+/// profile (after) — and pairs the runs back. All runs of one call form one parallel
+/// batch, so the report does not depend on the execution order.
+fn paired_runs(
+    cells: &[(Scenario, StrategyProfile)],
+    mode: Observing,
+    seeds: &[u32],
+    overlay: bool,
+    hidden: bool,
+    kind: Cycle4FixKind,
+) -> Vec<FowFixCell> {
+    let mut jobs = Vec::new();
+
+    for (scenario, profile) in cells {
+        for seed in seeds {
+            jobs.push(RunJob {
+                scenario: *scenario,
+                seed: *seed,
+                profile: kind.revert(*profile),
+                cut: true,
+                mode,
+                overlay,
+                hidden_resources: hidden,
+            });
+            jobs.push(RunJob {
+                scenario: *scenario,
+                seed: *seed,
+                profile: *profile,
+                cut: false,
+                mode,
+                overlay,
+                hidden_resources: hidden,
+            });
+        }
+    }
+
+    let mut runs = execute_jobs(jobs).into_iter();
+    let mut cells_out = Vec::with_capacity(cells.len());
+
+    for (scenario, profile) in cells {
+        let mut before_runs = Vec::with_capacity(seeds.len());
+        let mut after_runs = Vec::with_capacity(seeds.len());
+
+        for _ in seeds {
+            before_runs.push(runs.next().expect("the before run of the fix cell"));
+            after_runs.push(runs.next().expect("the after run of the fix cell"));
+        }
+
+        let before = CellStats::of(&before_runs, profile);
+        let after = CellStats::of(&after_runs, profile);
+
+        cells_out.push(FowFixCell {
+            scenario: *scenario,
+            profile: *profile,
+            mode,
+            before,
+            after,
+            before_runs,
+            after_runs,
+        });
+    }
+
+    cells_out
+}
+
+/// The cells of one fix: the scenarios and strategies it is measured on.
+fn fix_cells(
+    scenarios: &[Scenario],
+    strategies: &[AiStrategy],
+) -> Vec<(Scenario, StrategyProfile)> {
+    let mut cells = Vec::new();
+
+    for scenario in scenarios {
+        for strategy in strategies {
+            cells.push((*scenario, StrategyProfile::for_strategy(*strategy)));
+        }
+    }
+
+    cells
+}
+
+/// Builds the three cycle-4 fix tables.
+fn cycle4_fixes() -> Vec<Cycle4Fix> {
+    // Fix 1 — the fog memory of the approach: the whole CLOSE/LONG strategy space, one
+    // cycle-4 seed, in the honest mode.
+    let memory = paired_runs(
+        &fix_cells(&[Scenario::Close, Scenario::Long], &AiStrategy::ALL),
+        Observing::FogOfWar,
+        &CYCLE4_SEEDS[..1],
+        false,
+        false,
+        Cycle4FixKind::Memory,
+    );
+
+    // Fix 2 — the fog-safe economy: the strict-fog world of the two main scenarios.
+    let survey = paired_runs(
+        &fix_cells(&[Scenario::Close, Scenario::Long], &SEED_GRID_STRATEGIES),
+        Observing::FogOfWar,
+        &CYCLE4_SEEDS[..1],
+        false,
+        true,
+        Cycle4FixKind::Survey,
+    );
+
+    // Fix 3 — the endgame branch: the CLOSE/LONG worlds with the forward complex, under
+    // both observation modes (the endgame must work in the release fog too).
+    let endgame_cells = fix_cells(&[Scenario::Close, Scenario::Long], &ENDGAME_STRATEGIES);
+    let mut endgame = Vec::new();
+
+    for mode in [Observing::Full, Observing::FogOfWar] {
+        endgame.extend(paired_runs(
+            &endgame_cells,
+            mode,
+            &CYCLE4_SEEDS[..1],
+            true,
+            false,
+            Cycle4FixKind::Endgame,
+        ));
+    }
+
+    vec![
+        Cycle4Fix {
+            title: "Fix 1 — the approach follows the last sighting (fog memory)",
+            kind: Cycle4FixKind::Memory,
+            note: "`Aggression::fog_memory` off → on. Under `FogOfWar` an enemy leaves \
+                   `PlayerView::visible_units` the moment it steps out of the team's scan \
+                   coverage, and the approach branch (cycle 3) only ever marched to a \
+                   **visible** enemy: the group stopped at the edge of the fog while the \
+                   same tree under `Visibility::Full` followed the enemy to the horizon. \
+                   The blackboard now remembers where every enemy was last seen (fed by \
+                   the view only — no simulation data) and the approach continues to that \
+                   cell; with nothing seen at all the army **searches** the map waypoints \
+                   (`Aggression::fog_search`, off for the defensive turtle: holding the base \
+                   wins that profile's long exchange). The same memory lets the endgame \
+                   start a march to an enemy complex that just left the scan.",
+            cells: memory,
+        },
+        Cycle4Fix {
+            title: "Fix 2 — the fog-safe economy (strict fog: the deposits are not pre-surveyed)",
+            kind: Cycle4FixKind::Survey,
+            note: "`Aggression::fog_survey` off → on, measured on a world where RED does \
+                   **not** start knowing the deposits (the fixture otherwise marks them \
+                   visible to both teams — an already-surveyed base). Without the fix a \
+                   base mine whose 4×4 window shows no visible ore is left at \
+                   `total_mining = 0` (the tree assumed it could see the ore) and the \
+                   surveyor branch never fires because the slot knows no resource cell at \
+                   all: the slot never mines and never expands. With the fix the mine gets \
+                   the policy's default split (generator fuel, the rest raw) and the \
+                   surveyor walks the hub→centre line until it surveys a deposit. The fog \
+                   grid itself keeps the pre-surveyed fixture (both modes see the same \
+                   resource knowledge there); this table is the dependency being pinned.",
+            cells: survey,
+        },
+        Cycle4Fix {
+            title: "Fix 3 — the finish-off branch (the enemy complex instead of the trade)",
+            kind: Cycle4FixKind::Endgame,
+            note: "`Aggression::finish_off` off → on, on the endgame overlay of CLOSE/LONG \
+                   (the scenario plus a GREEN forward complex). CLOSE removes the GREEN \
+                   strike group — the owner's \"the enemy has no armed unit\" clause; LONG \
+                   keeps the one GREEN tank, so the own army (5 tanks against 1) is worth \
+                   more than `finish_off_ratio` = 2× — the \"clear advantage\" clause. With \
+                   the advantage the tree stops trading and concentrates every armed unit \
+                   on the enemy complex: a visible target in weapon reach is fired at, the \
+                   rest march to its standoff ring. The target order is `P(t)` (§3.5): an \
+                   enemy building (visible, then remembered) outranks a mobile unit, and \
+                   the key facilities outrank the rest. `Build dmg` is the hit-point damage \
+                   the QA ledger measured on GREEN buildings; `First build r.` is the round \
+                   of the first such hit.",
+            cells: endgame,
+        },
+    ]
+}
+
+/// The cycle-4 QA report path (`out/` is gitignored: the numbers are evidence).
+fn cycle4_report_path() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../max-brh-qa/out/scripted-ai-cycle4/report.md")
+}
+
+/// A `before → after` pair of one decimal metric.
+fn delta_text(before: f64, after: f64, decimals: usize) -> String {
+    format!("{:.*} → {:.*}", decimals, before, decimals, after)
+}
+
+/// The combat/observation half of the Full-vs-FoW table.
+fn render_fow_combat(cells: &[FowCell]) -> String {
+    let mut table = String::new();
+
+    table.push_str(
+        "| Scenario | Strategy | Contact r. | Dmg dealt | Dmg taken | Exchange | Attacks | \
+         Approaches | Kills | Losses | Armed | Value | Scan % | Spotted |\n",
+    );
+    table.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+
+    for cell in cells {
+        table.push_str(&format!(
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+            cell.scenario.name(),
+            cell.profile.name(),
+            delta_text(
+                cell.full.contact.unwrap_or(0.0),
+                cell.fog.contact.unwrap_or(0.0),
+                1
+            ),
+            delta_text(cell.full.damage_dealt, cell.fog.damage_dealt, 0),
+            delta_text(cell.full.damage_taken, cell.fog.damage_taken, 0),
+            delta_text(cell.full.exchange, cell.fog.exchange, 2),
+            delta_text(cell.full.attacks, cell.fog.attacks, 1),
+            delta_text(cell.full.approaches, cell.fog.approaches, 1),
+            delta_text(cell.full.kills, cell.fog.kills, 1),
+            delta_text(cell.full.losses, cell.fog.losses, 1),
+            delta_text(cell.full.armed, cell.fog.armed, 1),
+            delta_text(cell.full.value, cell.fog.value, 0),
+            delta_text(cell.full.scan, cell.fog.scan, 1),
+            delta_text(cell.full.spotted, cell.fog.spotted, 1),
+        ));
+    }
+
+    table
+}
+
+/// The economy half of the Full-vs-FoW table.
+fn render_fow_economy(cells: &[FowCell]) -> String {
+    let mut table = String::new();
+
+    table.push_str(
+        "| Scenario | Strategy | M1 credits/turn | M1 stock Δ | M2 mines | M2 Σ mining | \
+         M2 coverage % | Known res. cells | M5 points |\n",
+    );
+    table.push_str("|---|---|---|---|---|---|---|---|---|\n");
+
+    for cell in cells {
+        table.push_str(&format!(
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+            cell.scenario.name(),
+            cell.profile.name(),
+            delta_text(cell.full.credits, cell.fog.credits, 2),
+            delta_text(cell.full.stock, cell.fog.stock, 0),
+            delta_text(cell.full.mines, cell.fog.mines, 1),
+            delta_text(cell.full.mining, cell.fog.mining, 1),
+            delta_text(cell.full.coverage, cell.fog.coverage, 1),
+            delta_text(cell.full.known_resources, cell.fog.known_resources, 0),
+            delta_text(cell.full.points, cell.fog.points, 0),
+        ));
+    }
+
+    table
+}
+
+/// The ten-seed table: the mean and the seed spread of every M1–M5 and combat metric.
+fn render_seed_table(rows: &[SeedRow]) -> String {
+    let mut table = String::new();
+
+    table.push_str(
+        "| Scenario | Strategy | M1 cr/turn | M1 stock Δ | M2 mines | M2 Σ mining | \
+         M3 armed | M3 value | M3 exchange | M4 scan % | M4 spotted | M5 points | \
+         Contact r. | Dmg dealt | Dmg taken | Kills | Losses |\n",
+    );
+    table.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+
+    for row in rows {
+        let runs = &row.runs;
+
+        table.push_str(&format!(
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | \
+             {} | {} |\n",
+            row.scenario.name(),
+            row.profile.name(),
+            Spread::of(runs, run_credits).text(2),
+            Spread::of(runs, run_stock).text(1),
+            Spread::of(runs, |run| run.metrics.mines as f64).text(1),
+            Spread::of(runs, |run| run.metrics.mining_total as f64).text(1),
+            Spread::of(runs, |run| run.metrics.armed_units as f64).text(1),
+            Spread::of(runs, |run| run.metrics.military_value as f64).text(1),
+            Spread::of(runs, run_exchange).text(2),
+            Spread::of(runs, run_scan).text(2),
+            Spread::of(runs, |run| run.metrics.spotted_events as f64).text(1),
+            Spread::of(runs, |run| run.metrics.points_end as f64).text(0),
+            Spread::of(runs, |run| run.battle.first_contact.unwrap_or(0) as f64).text(1),
+            Spread::of(runs, |run| run.battle.damage_dealt as f64).text(0),
+            Spread::of(runs, |run| run.battle.damage_taken as f64).text(0),
+            Spread::of(runs, |run| run.battle.kills_dealt as f64).text(1),
+            Spread::of(runs, |run| run.battle.kills_taken as f64).text(1),
+        ));
+    }
+
+    table
+}
+
+/// One before → after row of a cycle-4 fix table.
+fn render_cycle4_fix_table(fix: &Cycle4Fix) -> String {
+    let mut table = String::new();
+
+    table.push_str(
+        "| Scenario | Mode | Strategy | Contact r. | Dmg dealt | Dmg taken | Exchange | \
+         Attacks | Approaches | Kills | Losses | Armed | Value | Mines | Σ mining | \
+         Known res. | Build dmg | First build r. |\n",
+    );
+    table.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+
+    for cell in &fix.cells {
+        let before = &cell.before;
+        let after = &cell.after;
+
+        table.push_str(&format!(
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | \
+             {} | {} | {} → {} |\n",
+            cell.scenario.name(),
+            cell.mode.name(),
+            cell.profile.name(),
+            delta_text(
+                before.contact.unwrap_or(0.0),
+                after.contact.unwrap_or(0.0),
+                1
+            ),
+            delta_text(before.damage_dealt, after.damage_dealt, 0),
+            delta_text(before.damage_taken, after.damage_taken, 0),
+            delta_text(before.exchange, after.exchange, 2),
+            delta_text(before.attacks, after.attacks, 1),
+            delta_text(before.approaches, after.approaches, 1),
+            delta_text(before.kills, after.kills, 1),
+            delta_text(before.losses, after.losses, 1),
+            delta_text(before.armed, after.armed, 1),
+            delta_text(before.value, after.value, 0),
+            delta_text(before.mines, after.mines, 1),
+            delta_text(before.mining, after.mining, 1),
+            delta_text(before.known_resources, after.known_resources, 0),
+            delta_text(before.building_damage, after.building_damage, 1),
+            optional_mean(before.building_contact),
+            optional_mean(after.building_contact),
+        ));
+    }
+
+    table
+}
+
+/// The seed the ten-seed grid failed worst on, per scenario and strategy.
+fn seed_failure_notes(rows: &[SeedRow]) -> String {
+    let mut notes = String::new();
+
+    for row in rows {
+        let (seed, dealt) = row.worst(|run| run.battle.damage_dealt as f64);
+        let (wall_seed, wall) = row.worst(|run| run.battle.damage_taken as f64);
+
+        notes.push_str(&format!(
+            "* {} / {}: weakest battle on seed `{seed}` ({dealt:.0} damage dealt); most \
+             damage taken on seed `{wall_seed}` ({wall:.0}).\n",
+            row.scenario.name(),
+            row.profile.name()
+        ));
+    }
+
+    notes
+}
+
+/// Rejected packets of the runs of the report grids.
+fn report_rejected(fow: &[FowCell], seeds: &[SeedRow], fixes: &[Cycle4Fix]) -> usize {
+    let fow_rejected: usize = fow
+        .iter()
+        .flat_map(|cell| cell.full_runs.iter().chain(cell.fog_runs.iter()))
+        .map(|run| run.rejected)
+        .sum();
+    let seed_rejected: usize = seeds
+        .iter()
+        .flat_map(|row| row.runs.iter())
+        .map(|run| run.rejected)
+        .sum();
+    let fix_rejected: usize = fixes
+        .iter()
+        .flat_map(|fix| fix.cells.iter())
+        .flat_map(|cell| cell.before_runs.iter().chain(cell.after_runs.iter()))
+        .map(|run| run.rejected)
+        .sum();
+
+    fow_rejected + seed_rejected + fix_rejected
+}
+
+/// Runs with zero rounds of the report grids.
+fn report_zero_rounds(fow: &[FowCell], seeds: &[SeedRow], fixes: &[Cycle4Fix]) -> usize {
+    let fow_zero: usize = fow
+        .iter()
+        .flat_map(|cell| cell.full_runs.iter().chain(cell.fog_runs.iter()))
+        .filter(|run| run.rounds_played == 0)
+        .count();
+    let seed_zero: usize = seeds
+        .iter()
+        .flat_map(|row| row.runs.iter())
+        .filter(|run| run.rounds_played == 0)
+        .count();
+    let fix_zero: usize = fixes
+        .iter()
+        .flat_map(|fix| fix.cells.iter())
+        .flat_map(|cell| cell.before_runs.iter().chain(cell.after_runs.iter()))
+        .filter(|run| run.rounds_played == 0)
+        .count();
+
+    fow_zero + seed_zero + fix_zero
+}
+
+/// Renders the cycle-4 report.
+fn render_cycle4_report(fow: &[FowCell], seeds: &[SeedRow], fixes: &[Cycle4Fix]) -> String {
+    let mut report = String::new();
+    let fow_runs = fow.len() * CYCLE3_SEEDS.len() * 2;
+    let seed_runs: usize = seeds.iter().map(|row| row.runs.len()).sum();
+    let fix_runs: usize = fixes
+        .iter()
+        .map(|fix| fix.cells.len() * 2 * CYCLE4_SEEDS[..1].len())
+        .sum();
+
+    report.push_str(
+        "# Scripted AI training — cycle 4 (fog distillation, ten seeds, the endgame)\n\n",
+    );
+    report.push_str(
+        "Harness: `max_drivers/tests/bt_training.rs::cycle4_report` \
+         (`max-brh-docs/development/scripted-ai-training.md` §4.1–§4.4).\n\n",
+    );
+    report.push_str(&format!(
+        "* tree: `{RED_DRIVER_ID}` (training tree, strategy profile selected from \
+         `DriverConfig::settings`); built-in AI untouched\n\
+         * **Full**: `Visibility::Full` (`dev-unfair-observer`), manifest `Fairness::Unfair`, \
+         simulation `all_visible` on — the cycles 1–3 fixture\n\
+         * **FoW**: `Visibility::FogOfWar`, manifest `Fairness::Fair` \
+         (`fair_training_manifest`), simulation `all_visible` **off** — the release \
+         observation (gate G5); the built-in AI plays the same honest fog\n\
+         * FoW comparison: the cycle-3 grid ({} scenarios, {} cells, {fow_runs} runs, seeds \
+         `{CYCLE3_SEEDS:?}`)\n\
+         * ten-seed grid: CLOSE/LONG × {} strategies × {} seeds = {seed_runs} runs, FoW mode\n\
+         * fixes: {fix_runs} before/after runs (one flag reverted at a time)\n\n",
+        Scenario::ALL.len(),
+        fow.len(),
+        SEED_GRID_STRATEGIES.len(),
+        CYCLE4_SEEDS.len()
+    ));
+
+    report.push_str("## 1. Fog distillation — Full vs FoW (the cycle-3 grid)\n\n");
+    report.push_str(
+        "`A → B` is the same metric under `Full` and under `FoW`. `Contact r.` is the round \
+         of the first damage; `Attacks` / `Approaches` split the engagement from the march \
+         (`attack_split`); `Scan %` is the share of the map inside the own units' scan radii \
+         (M4); `Spotted` is the `EnemySpotted` event count (M4). The tree reads only \
+         `PlayerView`, so every difference below is a consequence of the fog, not a hidden \
+         channel.\n\n",
+    );
+    report.push_str(&render_fow_combat(fow));
+    report.push_str("\n\n### Economy under the fog\n\n");
+    report.push_str(
+        "M2 is measured on the simulation map (the QA observer reads the ground truth), so \
+         the denominator is identical in both modes; `Known res.` is how many cells the slot \
+         itself knew at the end. The cycle-4 world pre-marks its deposits for both teams (an \
+         already-surveyed base), so the fog rows are expected to match the eco; the strict \
+         fog dependency is measured in fix 2.\n\n",
+    );
+    report.push_str(&render_fow_economy(fow));
+
+    let full_contacts = fow
+        .iter()
+        .filter(|cell| cell.full.contact.is_some())
+        .count();
+    let fog_contacts = fow.iter().filter(|cell| cell.fog.contact.is_some()).count();
+
+    report.push_str(&format!(
+        "\n**Reading the table.** With the cycle-4 fixes {fog_contacts} of {} cells reach \
+         contact in the honest mode ({full_contacts} under `Full`) — before them most fog \
+         matches never met at all (fix 1: LONG contact 0 → 12). The residual gap is the \
+         **information value of full observation**, not a hidden channel: under `Full` the \
+         tree sees the enemy from anywhere, fires first from beyond the enemy's own scan and \
+         finishes the army without trading, while under `FoW` the same army has to walk into \
+         contact. The economy rows are identical because the fixture's deposits are already \
+         surveyed in both modes (fix 2 measures the strict-fog case). The `Defensive` profile \
+         keeps the turtle (`fog_search` off): under fog it holds its base (it loses the CLOSE \
+         contact and wins the LONG exchange). The sweep itself waits for a formed group \
+         (`army_target` clamped to 3..=4), so a cheap horde gathers instead of arriving \
+         piecemeal: its LONG damage dealt rises above the 12–24 of the two-unit sweep, and \
+         the other profiles' from 24 to the values below. Its residual loss spread is the \
+         cheap-unit fight's own seed sensitivity, not a tree defect.\n\n",
+        fow.len()
+    ));
+
+    report.push_str("\n## 2. The ten-seed grid (FoW mode)\n\n");
+    report.push_str(
+        "Each cell is `mean [min..max]` over the ten seeds. A wide spread or a zero is the \
+         seed-dependent failure the grid exists to expose. `Contact r.` counts a run without \
+         contact as round 0 in the spread (the mean is the mean of the rounds that did \
+         have contact, as before).\n\n",
+    );
+    report.push_str(&render_seed_table(seeds));
+
+    report.push_str("\n### Seed-dependent failures and the fixes\n\n");
+    report.push_str(&seed_failure_notes(seeds));
+    report.push_str(
+        "\nThe tree's only random source is its own seeded die (the diagonal tie of the \
+         withdrawal and the tie among equally near resource cells); the runs above are \
+         deterministic per seed, so the spread is the scenario's, not noise. The measured \
+         failures and their fixes:\n\n\
+         * **the group stops at the edge of the fog** (fix 1): under FoW the approach had \
+         no target once the enemy left the scan, so the late rounds of LONG depended on \
+         whether the built-in AI chose to stay in contact. The fog memory removes that \
+         dependence — the group keeps walking to the last sighting, and the approach/attack \
+         columns of fix 1 measure it.\n\
+         * **a slot with no surveyed deposit never mines** (fix 2): the strict-fog table \
+         shows the base mine and the surveyor before/after; a seed whose surveyor walked \
+         past the deposits ended with `total_mining = 0`.\n\
+         * **the won battle did not become a finish** (fix 3): a seed whose strike group \
+         cleared the enemy army stayed at the battlefield instead of taking the base. The \
+         endgame branch turns the local win into the objective.\n\
+         * **the seed-dependent loss spike of the horde** (the gather gate): the only cell \
+         with a real seed spread was `ScoutHorde` LONG (`Dmg dealt` 12–24, `Dmg taken` \
+         24–88 over the ten seeds) — a horde of cheap scouts swept the map as soon as two \
+         units existed, met the built-in AI piecemeal, and *which* seed decided how many \
+         arrival. The fix is data: the sweep waits until a formed group exists \
+         (`Condition::CanAdvance::gather`, `army_target` clamped to 3..=4), so the horde \
+         gathers before it searches; its LONG damage dealt rises above the 12–24 of the \
+         two-unit sweep. The residual spread is the cheap units' own fight (a scout dies to a \
+         single shot, so the seed decides how many reach the enemy), not a defect of the \
+         tree. The other cells are seed-invariant because the port's combat is deterministic \
+         and the tree's own die only breaks exact ties.\n",
+    );
+
+    report.push_str("## 3. The endgame branch\n\n");
+    report.push_str(
+        "The branch sits between the engagement and the approach (a battle the group can \
+         win is still fought first). Condition: the own armed value (Σ `unit_value` of the \
+         armed units) is at least `finish_off_ratio` = 2× the **visible** enemy army, **or** \
+         the enemy shows no armed unit at all, and a target is known. Target order: a \
+         visible enemy building, then a remembered building behind the fog, then (only when \
+         no complex is known) a visible enemy unit; among buildings `P(t)` (§3.5) prefers \
+         the key facilities. Action: a target in weapon reach is fired at \
+         (`ORDER_MOVE_TO_ATTACK`), every other armed unit marches to its standoff ring — the \
+         army concentrates instead of trickling in. A remembered complex is approached with \
+         a plain `ORDER_MOVE` (the order machine cancels an attack at an unseen enemy).\n\n",
+    );
+
+    for fix in fixes
+        .iter()
+        .filter(|fix| fix.kind == Cycle4FixKind::Endgame)
+    {
+        report.push_str(&format!("### {}\n\n{}\n\n", fix.title, fix.note));
+        report.push_str(&render_cycle4_fix_table(fix));
+        report.push('\n');
+
+        let long_before: f64 = fix
+            .cells
+            .iter()
+            .filter(|cell| cell.scenario == Scenario::Long)
+            .map(|cell| cell.before.building_damage)
+            .sum();
+        let long_after: f64 = fix
+            .cells
+            .iter()
+            .filter(|cell| cell.scenario == Scenario::Long)
+            .map(|cell| cell.after.building_damage)
+            .sum();
+        let first = fix
+            .cells
+            .iter()
+            .filter(|cell| cell.scenario == Scenario::Long)
+            .filter_map(|cell| cell.after.building_contact)
+            .fold(f64::INFINITY, f64::min);
+        let first = if first.is_finite() {
+            format!("{first:.0}")
+        } else {
+            "—".to_string()
+        };
+
+        report.push_str(&format!(
+            "**Reading the endgame table.** CLOSE runs the \"the enemy has no armed unit\" \
+             clause: the complex is the only enemy left, and it is attacked inside the \
+             ten-round limit in **both** cuts (the cycle-3 tree reaches the oracle's building \
+             demand once enough tanks stand in range), so the CLOSE row pins the owner's \
+             requirement — the base is hit before the limit — rather than isolating the \
+             branch. LONG isolates it: the cycle-3 cut fights the one GREEN tank and leaves \
+             the complex untouched ({long_before:.0} building damage); the tuned tree takes \
+             the base at round {first} and deals {long_after:.0} building damage — the local \
+             win is converted into the objective.\n\n"
+        ));
+    }
+
+    report.push_str("## 4. Iterations (measured before → after)\n\n");
+    report.push_str(
+        "Each fix is measured against **the same tree with that one flag reverted** \
+         (`Cycle4FixKind::revert`), on the same worlds and seeds, so the difference is \
+         measured rather than remembered. The before/after `Build dmg` columns of fix 3 \
+         are the hit points the QA ledger removed from GREEN buildings.\n\n",
+    );
+
+    for fix in fixes
+        .iter()
+        .filter(|fix| fix.kind != Cycle4FixKind::Endgame)
+    {
+        report.push_str(&format!("### {}\n\n{}\n\n", fix.title, fix.note));
+        report.push_str(&render_cycle4_fix_table(fix));
+        report.push('\n');
+    }
+
+    let rejected = report_rejected(fow, seeds, fixes);
+    let zero_rounds = report_zero_rounds(fow, seeds, fixes);
+
+    report.push_str("## 5. Gates measured by this harness\n\n");
+    report.push_str("| Gate | Result |\n|---|---|\n");
+    report.push_str(&format!(
+        "| FoW grid runs the fair manifest | `Fairness::Fair` for all {fow_runs} FoW runs \
+         (`fair_training_manifest`, installable in a release build) |\n"
+    ));
+    report.push_str(
+        "| ten-seed determinism | a second run of every seed reproduces the decisions and \
+         checksums (`cycle4_seed_determinism`) |\n",
+    );
+    report.push_str(&format!(
+        "| ownership filter accepts every command | {rejected} rejected packets over the \
+         report grids |\n"
+    ));
+    report.push_str(&format!(
+        "| every run played the turn machine | {zero_rounds} runs with zero rounds |\n"
+    ));
+    report.push_str(
+        "| no attack from a lethal cell (`T ≥ hits`) | asserted per cell in `cycle4_report` |\n\
+         | built-in AI untouched | the driver only reads `PlayerView`; `all_visible` is a \
+         fixture flag, never written by the tree |\n",
+    );
+
+    report
+}
+
+// ---------------------------------------------------------------------------
+// Cycle 4: the focused endgame test and the report gate
+// ---------------------------------------------------------------------------
+
+/// Cycle 4, the endgame branch: with the army twice the visible enemy's (four tanks
+/// against one) and an enemy complex on the map, the tree marches to the **complex**; the
+/// cycle-3 cut instead marches to the nearest enemy unit.
+#[test]
+fn the_finish_off_targets_the_enemy_complex() {
+    let mut universe = land_world();
+
+    for cell in [
+        Point::new(20, 20),
+        Point::new(20, 22),
+        Point::new(22, 20),
+        Point::new(18, 22),
+    ] {
+        spawn(&mut universe, UnitType::Tank, TeamId::RED, cell);
+    }
+
+    // The lone enemy unit is the nearest visible enemy; the complex stands farther.
+    spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(24, 12),
+    );
+    spawn(
+        &mut universe,
+        UnitType::TrainingHall,
+        TeamId::GREEN,
+        Point::new(34, 26),
+    );
+    spawn(
+        &mut universe,
+        UnitType::Constructor,
+        TeamId::GREEN,
+        Point::new(36, 28),
+    );
+
+    let reach = heuristics::reach(UnitType::Tank).max(1);
+    let complex = Point::new(34, 26);
+    let lone_unit = Point::new(24, 12);
+
+    let (orders, _) = tick_strategy(
+        &universe,
+        StrategyProfile::for_strategy(AiStrategy::CombinedArms),
+    );
+    let decoded = decode(&orders);
+    let march = decoded
+        .iter()
+        .find(|entry| entry.order == Some(UnitOrder::Move))
+        .unwrap_or_else(|| panic!("the endgame must march: {decoded:?}"));
+
+    assert!(
+        chebyshev(march.target, complex) <= reach,
+        "the march stops on the firing ring of the complex: {:?} (complex {complex:?})",
+        march.target
+    );
+    assert!(
+        chebyshev(march.target, lone_unit) > reach,
+        "the march heads for the complex, not the lone unit: {:?}",
+        march.target
+    );
+    assert!(
+        decoded
+            .iter()
+            .all(|entry| !(entry.order == Some(UnitOrder::MoveToAttack)
+                && entry.target == lone_unit)),
+        "the tree does not chase the lone unit while the complex is unbroken: {decoded:?}"
+    );
+
+    // The cycle-3 cut (branch off) marches to the nearest visible enemy — the lone tank.
+    let (orders, _) = tick_strategy(
+        &universe,
+        StrategyProfile::cycle4_initial(AiStrategy::CombinedArms),
+    );
+    let decoded = decode(&orders);
+    let march = decoded
+        .iter()
+        .find(|entry| entry.order == Some(UnitOrder::Move))
+        .unwrap_or_else(|| panic!("the approach must march: {decoded:?}"));
+
+    assert!(
+        chebyshev(march.target, lone_unit) <= reach,
+        "the cut approaches the lone unit: {:?}",
+        march.target
+    );
+    assert!(
+        chebyshev(march.target, complex) > reach,
+        "the cut has no reason to head for the complex: {:?}",
+        march.target
+    );
+}
+
+/// The fair training manifest is installable in a release build (`Fairness::Fair`), while
+/// the full-observation harness keeps declaring itself unfair (gate G5).
+#[test]
+fn the_fair_training_manifest_is_fair() {
+    assert_eq!(
+        max_drivers::bt::fair_training_manifest().fairness,
+        max_drivers::Fairness::Fair
+    );
+    assert_eq!(
+        max_drivers::bt::training_manifest().fairness,
+        max_drivers::Fairness::Unfair
+    );
+    assert_eq!(
+        max_drivers::bt::fair_training_manifest().id,
+        RED_DRIVER_ID,
+        "the fair training manifest is the same driver"
+    );
+    assert!(max_drivers::bt::fair_training_manifest().check().is_ok());
+}
+
+/// Cycle 4: the ten-seed determinism gate — every seed of the ten-seed grid reproduces its
+/// decisions and its per-turn state checksums in the honest mode.
+#[test]
+fn cycle4_seed_determinism() {
+    let profile = StrategyProfile::for_strategy(AiStrategy::CombinedArms);
+    let mut jobs = Vec::new();
+
+    for scenario in [Scenario::Close, Scenario::Long] {
+        for seed in CYCLE4_SEEDS {
+            for _ in 0..2 {
+                jobs.push(RunJob {
+                    scenario,
+                    seed,
+                    profile,
+                    cut: false,
+                    mode: Observing::FogOfWar,
+                    overlay: false,
+                    hidden_resources: false,
+                });
+            }
+        }
+    }
+
+    let runs = execute_jobs(jobs);
+
+    for (index, pair) in runs.chunks(2).enumerate() {
+        assert_eq!(
+            pair[0].decisions, pair[1].decisions,
+            "the decisions of seed index {index} must be reproducible"
+        );
+        assert_eq!(
+            pair[0].checksums, pair[1].checksums,
+            "the state checksums of seed index {index} must be reproducible"
+        );
+        assert!(
+            !pair[0].decisions.is_empty(),
+            "seed index {index} must produce decisions"
+        );
+    }
+}
+
+/// Runs the whole cycle-4 grid, writes `max-brh-qa/out/scripted-ai-cycle4/report.md` and
+/// asserts the gates the report claims.
+///
+/// The numbers are reported, not thresholded (owner data, §5); the gates pin that the
+/// grids ran, that the honest mode installs and produces the same kind of match, that the
+/// tree never attacks from a lethal cell, and that each cycle-4 fix measured its claim.
+#[test]
+fn cycle4_report() {
+    let fow = cycle4_fow_cells();
+    let seeds = cycle4_seed_rows();
+    let fixes = cycle4_fixes();
+    let report = render_cycle4_report(&fow, &seeds, &fixes);
+
+    println!("{report}");
+
+    let path = cycle4_report_path();
+
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+
+    let _ = std::fs::write(&path, &report);
+
+    assert_eq!(
+        fow.len(),
+        AiStrategy::COUNT * 2 + WATER_STRATEGIES.len() + MASTER_STRATEGIES.len(),
+        "the FoW comparison covers the whole cycle-3 grid"
+    );
+
+    for cell in &fow {
+        assert_eq!(cell.full_runs.len(), CYCLE3_SEEDS.len());
+        assert_eq!(cell.fog_runs.len(), CYCLE3_SEEDS.len());
+
+        for run in cell.full_runs.iter().chain(cell.fog_runs.iter()) {
+            assert!(
+                run.rounds_played > 0,
+                "{} / {} played the turn machine",
+                cell.scenario.name(),
+                cell.profile.name()
+            );
+            assert_eq!(
+                run.rejected,
+                0,
+                "{} / {} ordered only its own units",
+                cell.scenario.name(),
+                cell.profile.name()
+            );
+            assert!(
+                run.decisions
+                    .iter()
+                    .all(|decision| !(decision.order == UnitOrder::MoveToAttack
+                        && decision.lethal)),
+                "{} / {} never attacks from a lethal cell",
+                cell.scenario.name(),
+                cell.profile.name()
+            );
+        }
+    }
+
+    // The honest mode still plays a battle: a fair tree that stops fighting would be a
+    // regression, not a distillation.
+    let fog_dealt: f64 = fow.iter().map(|cell| cell.fog.damage_dealt).sum();
+
+    assert!(fog_dealt > 0.0, "the FoW grid must produce a battle");
+
+    // The ten-seed grid: every cell played all ten seeds, in the honest mode.
+    for row in &seeds {
+        assert_eq!(
+            row.runs.len(),
+            CYCLE4_SEEDS.len(),
+            "{} / {} plays every seed",
+            row.scenario.name(),
+            row.profile.name()
+        );
+    }
+
+    // Fix 1 — the memory of the approach: the group marches more and (in aggregate) lands
+    // more damage once it can keep following an enemy that left the fog.
+    let memory = fixes
+        .iter()
+        .find(|fix| fix.kind == Cycle4FixKind::Memory)
+        .expect("the memory fix");
+    let memory_approaches_before: f64 = memory.cells.iter().map(|c| c.before.approaches).sum();
+    let memory_approaches_after: f64 = memory.cells.iter().map(|c| c.after.approaches).sum();
+    let memory_dealt_before: f64 = memory.cells.iter().map(|c| c.before.damage_dealt).sum();
+    let memory_dealt_after: f64 = memory.cells.iter().map(|c| c.after.damage_dealt).sum();
+
+    assert!(
+        memory_approaches_after >= memory_approaches_before,
+        "the fog memory must not reduce the approach orders: {memory_approaches_before:.1} → \
+         {memory_approaches_after:.1}"
+    );
+    assert!(
+        memory_dealt_after >= memory_dealt_before,
+        "the fog memory must not reduce the damage dealt: {memory_dealt_before:.0} → \
+         {memory_dealt_after:.0}"
+    );
+
+    // Fix 2 — the strict-fog economy: a slot that knows no deposit still allocates and
+    // mines; without the fix it does neither.
+    let survey = fixes
+        .iter()
+        .find(|fix| fix.kind == Cycle4FixKind::Survey)
+        .expect("the fog-economy fix");
+    let mining_before: f64 = survey.cells.iter().map(|c| c.before.mining).sum();
+    let mining_after: f64 = survey.cells.iter().map(|c| c.after.mining).sum();
+
+    assert!(
+        mining_after > mining_before,
+        "the fog-safe economy must restore the mining: {mining_before:.1} → {mining_after:.1}"
+    );
+    assert!(
+        survey
+            .cells
+            .iter()
+            .any(|cell| cell.after.known_resources > cell.before.known_resources),
+        "the surveyor must earn the resource knowledge under strict fog"
+    );
+
+    // Fix 3 — the endgame: the finish-off branch must damage the enemy complex where the
+    // cycle-3 tree only fought the strike group.
+    let endgame = fixes
+        .iter()
+        .find(|fix| fix.kind == Cycle4FixKind::Endgame)
+        .expect("the endgame fix");
+    let building_before: f64 = endgame.cells.iter().map(|c| c.before.building_damage).sum();
+    let building_after: f64 = endgame.cells.iter().map(|c| c.after.building_damage).sum();
+
+    assert!(
+        building_after > building_before,
+        "the finish-off branch must damage the enemy complex: {building_before:.0} → \
+         {building_after:.0}"
+    );
+    assert!(
+        endgame
+            .cells
+            .iter()
+            .any(|cell| cell.after.building_contact.is_some()),
+        "at least one advantaged run must hit the enemy complex inside the limit"
     );
 }
