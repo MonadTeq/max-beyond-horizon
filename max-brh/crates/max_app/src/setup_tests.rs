@@ -60,6 +60,17 @@ fn player_driver_badge_reports_the_slot_driver() {
         })
     );
 
+    // Cycle 6: the next external driver is the training tree, and the badge carries
+    // the strategy the match will play.
+    form.cycle_team_driver(1);
+    assert_eq!(
+        form.driver_badge(1),
+        Some(DriverBadge {
+            label: "bt-tree combined_arms".to_string(),
+            external: true,
+        })
+    );
+
     form.cycle_team_driver(1);
     assert_eq!(
         form.driver_badge(1),
@@ -67,6 +78,40 @@ fn player_driver_badge_reports_the_slot_driver() {
             label: "builtin".to_string(),
             external: false,
         })
+    );
+}
+
+/// The training-tree strategy comes from `settings.jsonc` (`drivers.bt_tree`), and the
+/// badge reports the profile the match start passes to the driver.
+#[test]
+fn the_bt_tree_badge_reports_the_configured_strategy() {
+    let mut form = GameSetupForm::default();
+
+    form.offer_bt_tree_profile(max_drivers::StrategyProfile::for_strategy(
+        max_core::enums::AiStrategy::Air,
+    ));
+
+    // builtin -> plugin -> bt-tree.
+    form.cycle_team_driver(1);
+    form.cycle_team_driver(1);
+
+    assert_eq!(
+        form.driver_badge(1),
+        Some(DriverBadge {
+            label: "bt-tree air".to_string(),
+            external: true,
+        })
+    );
+    assert_eq!(
+        form.setup.team_drivers[1]
+            .as_ref()
+            .map(|driver| driver.as_str().to_string()),
+        Some(max_drivers::BT_DRIVER_ID.to_string())
+    );
+    assert!(
+        form.driver_status_line().contains("bt-tree air"),
+        "the debug status line names the profile: {}",
+        form.driver_status_line()
     );
 }
 

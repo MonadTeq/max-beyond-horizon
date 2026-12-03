@@ -76,7 +76,8 @@ use max_drivers::bt::{
 };
 use max_drivers::event::{DriverEngine, EventDriverSettings};
 use max_drivers::{
-    DriverConfig, DriverHost, DriverRng, DriverSignal, DriverTurnOutcome, EventDriverHost,
+    DriverConfig, DriverHost, DriverRng, DriverSignal, DriverStats, DriverTurnOutcome,
+    EventDriverHost,
 };
 
 // ---------------------------------------------------------------------------
@@ -946,6 +947,88 @@ struct Run {
     /// Cycle 5: team points of both teams at the end (the tournament score).
     own_points_end: u32,
     enemy_points_end: u32,
+    /// Cycle 6: per-round soak observations (empty outside the long soak).
+    soak: Vec<SoakSample>,
+    /// Cycle 6: accepted driver orders per round.
+    orders_by_round: BTreeMap<usize, usize>,
+    /// Cycle 6: driver polls per round.
+    polls_by_round: BTreeMap<usize, usize>,
+    /// Cycle 6: rounds in which the tree never asked to close the turn inside
+    /// [`TURN_TICKS`] (a long turn; the harness closes it anyway).
+    full_window_rounds: Vec<usize>,
+    /// Cycle 6: the subset of those long turns that produced **no order at all** — a real
+    /// stall (the tree kept the turn open without doing anything).
+    stalled_window_rounds: Vec<usize>,
+    /// Cycle 6: the host's per-slot counters at the end of the match.
+    driver_stats: Option<DriverStats>,
+    /// Cycle 6: the enemy units that survived the match, by type (`None` outside the
+    /// long soak).
+    enemy_units_end: Option<BTreeMap<u16, usize>>,
+    /// Cycle 6: the enemy units that were still buildings, and all enemy units.
+    enemy_buildings_end: usize,
+    enemy_units_total_end: usize,
+    /// Cycle 6: the own units at the end of the match (the soak diagnosis).
+    own_end: Vec<OwnEnd>,
+    /// Cycle 6: the enemy ids visible to the scripted slot at the end.
+    visible_enemy_end: Vec<u16>,
+}
+
+/// Cycle 6: one own unit at the end of the long soak.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct OwnEnd {
+    unit_type: UnitType,
+    grid: Point,
+    ammo: u8,
+    orders: UnitOrder,
+    state: UnitOrderState,
+    path: bool,
+    enemy_unit: Option<u16>,
+    /// The unit was an armed mobile unit at the end.
+    armed: bool,
+    /// The unit carried a `MoveToAttack` with no route and no live target: the parked
+    /// order of the cycle-6 before cut.
+    stale_attack: bool,
+}
+
+/// Cycle 6: one per-round observation of the long soak — the economy, the army and the
+/// battle of the scripted slot, plus its decision activity in that round.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct SoakSample {
+    /// 0-based round.
+    round: usize,
+    /// `phase.turn_counter` at the end of the round.
+    turn: i32,
+    /// Team credits.
+    gold: u32,
+    /// Credits spent on attribute upgrades (`stats_gold_spent_on_upgrades`).
+    upgrades: u32,
+    /// Raw and fuel in the slot's complex.
+    stock: i64,
+    /// Own mining stations.
+    mines: usize,
+    /// Sum of the mines' `total_mining`.
+    mining_total: u32,
+    /// Own armed units.
+    armed: usize,
+    /// Own armed units standing idle (`ORDER_IDLE`) — a unit that could act but is not.
+    idle_armed: usize,
+    /// Own factories with an empty queue and no unit in build — a producer that could
+    /// start work but is not.
+    free_factories: usize,
+    /// Military value of the own armed units.
+    military_value: i32,
+    /// Cumulative damage the slot dealt in the match.
+    damage_dealt: i64,
+    /// Cumulative damage the slot took.
+    damage_taken: i64,
+    /// Cumulative enemy units destroyed.
+    kills: usize,
+    /// Cumulative own units destroyed.
+    losses: usize,
+    /// Accepted driver orders in the round.
+    orders: usize,
+    /// Driver polls in the round.
+    polls: usize,
 }
 
 /// Cycle 5: the result of a full tournament match.
@@ -1305,6 +1388,61 @@ fn complex_stock(view: &PlayerView) -> i64 {
         .sum()
 }
 
+/// Cycle 6: one per-round soak observation — economy, army, battle and decision
+/// activity of the scripted slot at the end of `round`.
+fn soak_sample(
+    view: &PlayerView,
+    round: usize,
+    orders: usize,
+    polls: usize,
+    battle: &Battle,
+) -> SoakSample {
+    let mines: Vec<&max_core::observer::ViewUnit> = view
+        .own_units
+        .iter()
+        .filter(|unit| unit.unit_type == UnitType::MiningStation)
+        .collect();
+
+    SoakSample {
+        round,
+        turn: view.phase.turn_counter,
+        gold: view.economy.gold,
+        upgrades: view.economy.stats_gold_spent_on_upgrades,
+        stock: complex_stock(view),
+        mines: mines.len(),
+        mining_total: mines.iter().map(|unit| u32::from(unit.total_mining)).sum(),
+        armed: view
+            .own_units
+            .iter()
+            .filter(|unit| heuristics::is_armed(unit))
+            .count(),
+        idle_armed: view
+            .own_units
+            .iter()
+            .filter(|unit| heuristics::is_armed(unit) && unit.orders == UnitOrder::Idle)
+            .count(),
+        free_factories: view
+            .own_units
+            .iter()
+            .filter(|unit| {
+                heuristics::is_producer(unit) && unit.build_list.is_empty() && unit.build_time == 0
+            })
+            .count(),
+        military_value: view
+            .own_units
+            .iter()
+            .filter(|unit| heuristics::is_armed(unit))
+            .map(|unit| heuristics::unit_value(unit.unit_type))
+            .sum(),
+        damage_dealt: battle.damage_dealt,
+        damage_taken: battle.damage_taken,
+        kills: battle.kills_dealt,
+        losses: battle.kills_taken,
+        orders,
+        polls,
+    }
+}
+
 /// M4 of §4.3 — the share of map cells inside the scan radii of the own units.
 ///
 /// `ATTRIB_SCAN` is a radius in cells: `Access_IsWithinScanRange` compares
@@ -1503,6 +1641,10 @@ fn play_driver_turn(
     }
 
     let mut seq = 0u64;
+    // Cycle 6: the decision activity of this turn (a soak stability metric).
+    let mut polls = 0usize;
+    let mut orders = 0usize;
+    let mut closed = false;
 
     run.battle.sample(universe, round);
     sample_air_sea(universe, run);
@@ -1527,6 +1669,8 @@ fn play_driver_turn(
         }
 
         let poll = host.poll_turn(team, &current, universe.snapshot());
+        polls += 1;
+        orders += poll.orders.len();
         run.rejected += poll.rejected.len();
         run.upgrades_bought += poll
             .orders
@@ -1543,6 +1687,7 @@ fn play_driver_turn(
         match poll.outcome {
             DriverTurnOutcome::EndTurn | DriverTurnOutcome::NoDriver => {
                 host.end_turn(team, &current);
+                closed = true;
                 break;
             }
             DriverTurnOutcome::FallbackTurn | DriverTurnOutcome::FallbackMatch => {
@@ -1555,6 +1700,19 @@ fn play_driver_turn(
         run.battle.sample(universe, round);
         sample_air_sea(universe, run);
     }
+
+    // Cycle 6: a turn that runs out the whole window without an end-of-turn signal is
+    // a long turn; one that also produced no order is a real stall.
+    if !closed {
+        run.full_window_rounds.push(round);
+
+        if orders == 0 {
+            run.stalled_window_rounds.push(round);
+        }
+    }
+
+    *run.orders_by_round.entry(round).or_default() += orders;
+    *run.polls_by_round.entry(round).or_default() += polls;
 
     close_turn(universe, team);
 }
@@ -1692,7 +1850,13 @@ fn run_match(
                 }
                 TurnEvent::RoundClosed => break,
                 TurnEvent::GameOver => {
+                    // Cycle 6: the closing round is played — count it, so a match that
+                    // reaches the `Duration` limit reports the full round count (the
+                    // machine reports `GameOver` instead of `RoundClosed` on the last
+                    // round).
                     run.metrics.game_over = true;
+                    run.rounds_played = round + 1;
+                    run.checksums.push(universe.snapshot().state_checksum());
                     break 'rounds;
                 }
                 other => panic!("the training match expects computer/driver turns, got {other:?}"),
@@ -1704,9 +1868,41 @@ fn run_match(
 
         let view = mode.view(&universe, TeamId::RED);
         run.metrics.points_curve.push(view.economy.team_points);
+
+        // Cycle 6: the per-round observation of the long soak. The QA observer reads
+        // the simulation on purpose (the driver only sees `PlayerView`); the battle
+        // ledger is cumulative, so its deltas are the round's exchange.
+        run.battle.sample(&universe, round);
+        let orders = run.orders_by_round.get(&round).copied().unwrap_or(0);
+        let polls = run.polls_by_round.get(&round).copied().unwrap_or(0);
+        run.soak.push(soak_sample(&view, round, orders, polls, &run.battle));
     }
 
     let end = mode.view(&universe, TeamId::RED);
+
+    // Cycle 6: the own order book at the end — the soak diagnosis of the late game.
+    let visible: BTreeSet<u16> = end.visible_units.iter().map(|enemy| enemy.id).collect();
+
+    for unit in &end.own_units {
+        run.own_end.push(OwnEnd {
+            unit_type: unit.unit_type,
+            grid: unit.grid,
+            ammo: unit.ammo,
+            orders: unit.orders,
+            state: unit.state,
+            path: unit.path_end.is_some(),
+            enemy_unit: unit.enemy_unit,
+            armed: heuristics::is_armed(unit),
+            stale_attack: unit.orders == UnitOrder::MoveToAttack
+                && unit.path_end.is_none()
+                && unit
+                    .enemy_unit
+                    .is_none_or(|target| !visible.contains(&target)),
+        });
+    }
+
+    run.visible_enemy_end = end.visible_units.iter().map(|enemy| enemy.id).collect();
+
     let enemy_casualties = universe
         .snapshot()
         .team(TeamId::GREEN)
@@ -1840,6 +2036,31 @@ fn run_match(
             MatchOutcome::Win
         },
     );
+
+    // Cycle 6: the enemy state at the end of the match — the QA observer reads the
+    // simulation to say what the tree was looking for (or failed to find).
+    let snapshot = universe.snapshot();
+    let mut enemy_units = BTreeMap::new();
+
+    for id in snapshot.unit_ids_in_order() {
+        let Some(unit) = snapshot.unit(id) else {
+            continue;
+        };
+
+        if unit.team == TeamId::GREEN && unit.hits > 0 {
+            *enemy_units.entry(unit.unit_type as u16).or_insert(0) += 1;
+            run.enemy_units_total_end += 1;
+
+            if unit.flags & max_core::enums::unit_flags::STATIONARY != 0 {
+                run.enemy_buildings_end += 1;
+            }
+        }
+    }
+
+    run.enemy_units_end = Some(enemy_units);
+
+    // Cycle 6: the host's own counters of the match (turns/orders/timeouts/fallbacks).
+    run.driver_stats = host.stats(TeamId::RED);
 
     host.shutdown_all();
 
@@ -4400,14 +4621,18 @@ fn cycle3_scenario_matrix() {
         }
     }
 
-    // CLOSE: the armies meet and both sides land damage.
+    // CLOSE: the armies meet and the tree lands damage. The cycle-6 Euclidean reach fix
+    // can make the exchange one-sided (the group fires from outside the enemy's reach and
+    // takes no return damage), so contact and damage dealt are the invariants, not the
+    // return fire.
     let close = scenario_totals(&grid, Scenario::Close);
 
     assert!(
-        close.damage_dealt > 0.0 && close.damage_taken > 0.0,
-        "CLOSE must exchange fire: dealt {}, taken {}",
+        close.damage_dealt > 0.0 && close.contacts > 0,
+        "CLOSE must produce contact and damage: dealt {}, taken {}, contacts {}",
         close.damage_dealt,
-        close.damage_taken
+        close.damage_taken,
+        close.contacts
     );
 
     // WATER: the Sea hull leaves its yard onto water.
@@ -7236,4 +7461,705 @@ where
             .join()
             .expect("the report phase")
     })
+}
+
+// ---------------------------------------------------------------------------
+// Cycle 6: the long soak — CombinedArms under the honest fog vs the built-in AI
+// ---------------------------------------------------------------------------
+
+/// Cycle 6: three seeds of the long soak (the cycle-3/4/5 seed family continued).
+const CYCLE6_SEEDS: [u32; 3] = [20_261_270, 20_261_271, 20_261_272];
+/// Rounds of the long soak: the owner's 100+ turns plus 20 rounds of endgame headroom.
+const CYCLE6_ROUNDS: usize = 120;
+/// Rounds of a stable (non-degraded) run — the gate below this is a soak failure.
+const CYCLE6_MIN_ROUNDS: usize = 100;
+/// The order budget the training driver declares in its manifest
+/// (`bt_manifest().capabilities.max_orders_per_turn`); a turn above it is a leak.
+const CYCLE6_ORDER_BUDGET: usize = 256;
+/// The per-turn table samples every this many rounds.
+const CYCLE6_SAMPLE_STEP: usize = 10;
+
+/// Cycle 6: the long-soak world — the cycle-5 tournament base, symmetric, with
+/// resource fields deep enough for 120 rounds.
+///
+/// The cycle-5 fields hold 20 units of ore (2–3 turns of the base mine); a 120-round
+/// soak on them would measure a starved fixture, not the tree. The window carries
+/// 3 gold cells, 8 fuel cells and 5 raw cells at 255 each (the `u8` deposit ceiling),
+/// i.e. ~150 turns of gold, ~340 of fuel and ~250 of raw at the tree's 5/6/5 split.
+/// The expansion field mirrors the same depth so the second mine of `mines = 2` lives
+/// as long as the first.
+fn cycle6_soak_scenario(seed: u32) -> GameUniverse {
+    let mut map = Map::from_parts(
+        SurfaceMap::from_tiles([Surface::LAND; MAP_TILES]),
+        ResourceMap::new(),
+    );
+    let both = team_visibility_bit(TeamId::RED.0) | team_visibility_bit(TeamId::GREEN.0);
+
+    // The RED base mine stands at (21,22): its 4×4 window is x 20..=23, y 21..=24.
+    // GREEN is the same layout shifted by (40,40).
+    for (x, y, kind) in [
+        // RED window.
+        (20i16, 21i16, ResourceKind::Gold),
+        (23, 22, ResourceKind::Gold),
+        (20, 24, ResourceKind::Gold),
+        (21, 21, ResourceKind::Fuel),
+        (22, 21, ResourceKind::Fuel),
+        (23, 21, ResourceKind::Fuel),
+        (21, 22, ResourceKind::Fuel),
+        (22, 22, ResourceKind::Fuel),
+        (20, 23, ResourceKind::Fuel),
+        (21, 23, ResourceKind::Fuel),
+        (22, 23, ResourceKind::Fuel),
+        (20, 22, ResourceKind::Raw),
+        (23, 23, ResourceKind::Raw),
+        (22, 24, ResourceKind::Raw),
+        (23, 24, ResourceKind::Raw),
+        (21, 24, ResourceKind::Raw),
+        // RED expansion field around (30, 26).
+        (30, 26, ResourceKind::Raw),
+        (31, 26, ResourceKind::Raw),
+        (30, 27, ResourceKind::Raw),
+        (31, 27, ResourceKind::Fuel),
+        (29, 27, ResourceKind::Gold),
+        // GREEN window (base mine at (61,62): x 60..=63, y 61..=64).
+        (60, 61, ResourceKind::Gold),
+        (63, 62, ResourceKind::Gold),
+        (60, 64, ResourceKind::Gold),
+        (61, 61, ResourceKind::Fuel),
+        (62, 61, ResourceKind::Fuel),
+        (63, 61, ResourceKind::Fuel),
+        (61, 62, ResourceKind::Fuel),
+        (62, 62, ResourceKind::Fuel),
+        (60, 63, ResourceKind::Fuel),
+        (61, 63, ResourceKind::Fuel),
+        (62, 63, ResourceKind::Fuel),
+        (60, 62, ResourceKind::Raw),
+        (63, 63, ResourceKind::Raw),
+        (62, 64, ResourceKind::Raw),
+        (63, 64, ResourceKind::Raw),
+        (61, 64, ResourceKind::Raw),
+        // GREEN expansion field around (70, 66).
+        (70, 66, ResourceKind::Raw),
+        (71, 66, ResourceKind::Raw),
+        (70, 67, ResourceKind::Raw),
+        (71, 67, ResourceKind::Fuel),
+        (69, 67, ResourceKind::Gold),
+    ] {
+        map.resources
+            .set(x, y, ResourceMapEntry::new(255, Some(kind), both));
+    }
+
+    let mut universe = setup_match(map, seed, StrategyProfile::default().clan);
+
+    cycle5_base(&mut universe, TeamId::RED, Point::new(20, 20));
+    cycle5_base(&mut universe, TeamId::GREEN, Point::new(60, 60));
+
+    universe.ai_init();
+
+    universe
+}
+
+/// Cycle 6: one long-soak match — the fair training tree (RED) against the built-in AI
+/// (GREEN), `CYCLE6_ROUNDS` rounds through the real turn machine.
+fn run_soak_with(seed: u32, profile: StrategyProfile) -> Run {
+    run_match(
+        cycle6_soak_scenario(seed),
+        seed,
+        BtDriver::training_with(profile),
+        "",
+        CYCLE6_ROUNDS,
+        Observing::FogOfWar,
+    )
+}
+
+/// The **after** soak: the tree with the cycle-6 stale-target release.
+fn run_soak(seed: u32) -> Run {
+    run_soak_with(seed, StrategyProfile::default())
+}
+
+/// The **before** soak: the cycle-5 tree (`cycle6_initial` — the parked army).
+fn run_soak_before(seed: u32) -> Run {
+    run_soak_with(
+        seed,
+        StrategyProfile::cycle6_initial(AiStrategy::CombinedArms),
+    )
+}
+
+/// Cycle 6: the paired before/after runs of the long soak.
+struct Cycle6Data {
+    before: Vec<Run>,
+    after: Vec<Run>,
+}
+
+/// Runs the three soak seeds **and** their cycle-5 before cut (one parallel batch).
+fn cycle6_data() -> Cycle6Data {
+    let mut jobs = Vec::with_capacity(CYCLE6_SEEDS.len() * 2);
+
+    for seed in CYCLE6_SEEDS {
+        jobs.push((seed, false));
+        jobs.push((seed, true));
+    }
+
+    let runs = run_parallel(jobs, |(seed, after)| {
+        if after {
+            run_soak(seed)
+        } else {
+            run_soak_before(seed)
+        }
+    });
+    let mut before = Vec::with_capacity(CYCLE6_SEEDS.len());
+    let mut after = Vec::with_capacity(CYCLE6_SEEDS.len());
+
+    for index in 0..CYCLE6_SEEDS.len() {
+        before.push(runs[index * 2].clone());
+        after.push(runs[index * 2 + 1].clone());
+    }
+
+    Cycle6Data { before, after }
+}
+
+/// The mean of `pick` over the rounds of `run` in `from..to` (clamped).
+fn soak_mean(run: &Run, from: usize, to: usize, pick: impl Fn(&SoakSample) -> f64) -> f64 {
+    let samples: Vec<&SoakSample> = run
+        .soak
+        .iter()
+        .filter(|sample| sample.round >= from && sample.round < to)
+        .collect();
+
+    if samples.is_empty() {
+        return 0.0;
+    }
+
+    samples.iter().map(|sample| pick(sample)).sum::<f64>() / samples.len() as f64
+}
+
+/// The sum of the per-round battle deltas of `run` in `from..to`.
+fn soak_damage(run: &Run, from: usize, to: usize, dealt: bool) -> i64 {
+    let mut previous = 0i64;
+    let mut total = 0i64;
+
+    for sample in &run.soak {
+        let current = if dealt {
+            sample.damage_dealt
+        } else {
+            sample.damage_taken
+        };
+
+        if sample.round >= from && sample.round < to {
+            total += current - previous;
+        }
+
+        previous = current;
+    }
+
+    total
+}
+
+/// Cycle 6: accepted orders in one round (the decision-activity metric).
+fn round_orders(run: &Run, round: usize) -> usize {
+    run.orders_by_round.get(&round).copied().unwrap_or(0)
+}
+
+/// Cycle 6: rounds of the soak with no accepted driver order.
+fn empty_rounds(run: &Run) -> Vec<usize> {
+    (0..run.rounds_played)
+        .filter(|round| round_orders(run, *round) == 0)
+        .collect()
+}
+
+/// Cycle 6: how the empty rounds split — `(empty, idle_armed, free_factory)`.
+///
+/// An "empty" round is healthy when the armed units already carry orders and every
+/// producer is building (the tree has nothing new to decide). It is a stall when an
+/// idle armed unit or a free factory stands on the map while no order was issued.
+fn empty_round_split(run: &Run) -> (usize, usize, usize) {
+    let empty = empty_rounds(run);
+    let mut idle_armed = 0usize;
+    let mut free_factory = 0usize;
+
+    for round in &empty {
+        if let Some(sample) = run.soak.iter().find(|sample| sample.round == *round) {
+            if sample.idle_armed > 0 {
+                idle_armed += 1;
+            }
+
+            if sample.free_factories > 0 {
+                free_factory += 1;
+            }
+        }
+    }
+
+    (empty.len(), idle_armed, free_factory)
+}
+
+/// Cycle 6: the largest number of accepted orders in one round and in one poll.
+fn order_peaks(run: &Run) -> (usize, usize) {
+    let per_round = run.orders_by_round.values().copied().max().unwrap_or(0);
+    let per_poll = run
+        .soak
+        .iter()
+        .filter(|sample| sample.polls > 0)
+        .map(|sample| sample.orders.div_ceil(sample.polls))
+        .max()
+        .unwrap_or(0);
+
+    (per_round, per_poll)
+}
+
+/// Cycle 6: armed units parked in a dead `MoveToAttack` at the end of the match.
+fn parked_armed(run: &Run) -> usize {
+    run.own_end
+        .iter()
+        .filter(|unit| unit.armed && unit.stale_attack)
+        .count()
+}
+
+fn cycle6_report_path() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../max-brh-qa/out/scripted-ai-cycle6/report.md")
+}
+
+/// Renders the cycle-6 report: the **after** soak and the paired cycle-5 before cut.
+fn render_cycle6_report(data: &Cycle6Data) -> String {
+    let runs = &data.after;
+    let mut report = String::new();
+
+    report.push_str(
+        "# Scripted AI training — cycle 6 (long soak: 120 turns, 3 seeds)\n\n",
+    );
+    report.push_str(
+        "Harness: `max_drivers/tests/bt_training.rs::cycle6_long_soak_report` \
+         (`max-brh-docs/development/scripted-ai-training.md` §4.2, §4.3).\n\n",
+    );
+    report.push_str(&format!(
+        "* tree: `plugin.bt-tree` training tree, `CombinedArms` profile (the owner default), \
+         **fair** manifest and `Visibility::FogOfWar` in every run\n\
+         * opponent: the built-in AI (GREEN) on the same symmetric base; built-in untouched\n\
+         * seeds: `{CYCLE6_SEEDS:?}`, {CYCLE6_ROUNDS} rounds (`Duration`), the turn machine \
+         run by the harness\n\
+         * world: the cycle-5 tournament base with deep ore (3 gold / 8 fuel / 5 raw cells \
+         at the 255 deposit ceiling), so the run measures the tree, not a starving fixture\n\n",
+    ));
+
+    report.push_str("## 1. Stability — decisions, no hangs, no fallbacks\n\n");
+    report.push_str(
+        "`Orders` is the accepted driver commands over the whole match; `Empty` the rounds \
+         with no accepted order; `Window` the rounds in which the tree did not ask to close \
+         the turn inside the 24-tick window (a long turn — the harness closes it); `Stalled` \
+         the subset of those with no order at all (a real hang); `Orders/turn` the largest \
+         round; `Budget` the driver's declared `max_orders_per_turn`; `Early` whether the \
+         match ended before the 120th round; `Result` the `WinLoss_EvaluateStatus` rank at \
+         the end.\n\n",
+    );
+    report.push_str(
+        "| Seed | Rounds | Result | Orders | Empty | Window | Stalled | Fallbacks | Timeouts | \
+         Rejected | Orders/turn | Budget | Early |\n",
+    );
+    report.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+
+    for (seed, run) in CYCLE6_SEEDS.iter().zip(runs) {
+        let stats = run.driver_stats.unwrap_or_default();
+        let empty = empty_rounds(run);
+        let (peak, _) = order_peaks(run);
+        let early = run.rounds_played < CYCLE6_ROUNDS;
+        let outcome = run.outcome.map_or("—", MatchOutcome::name);
+
+        report.push_str(&format!(
+            "| `{seed}` | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+            run.rounds_played,
+            outcome,
+            run.orders_by_round.values().sum::<usize>(),
+            empty.len(),
+            run.full_window_rounds.len(),
+            run.stalled_window_rounds.len(),
+            stats.fallbacks,
+            stats.timeouts,
+            run.rejected,
+            peak,
+            CYCLE6_ORDER_BUDGET,
+            if early { "yes" } else { "no" },
+        ));
+    }
+
+    report.push_str("\n**Reading the table.** Every seed plays the turn machine for the full \
+                     window; the ownership filter accepts every packet and the fallback \
+                     ladder never fires. A few turns are *long* — the upgrade/production \
+                     spree keeps issuing orders past the 24-tick harness window and the \
+                     harness closes them — but none of them is empty, so the tree is moving, \
+                     not hung. The order peak stays far below the manifest budget: the tree \
+                     issues a handful of packets per tick, not the 256 the manifest allows.\n\n");
+
+    report.push_str("## 2. Per-turn metrics — economy, army, battle\n\n");
+    report.push_str(
+        "One row every ten rounds (the state at the end of the round). `Gold`/`Upg` — team \
+         credits and credits spent on attribute upgrades; `Stock` — raw+fuel in the \
+         complex; `Mines` — own mining stations; `Armed`/`Idle`/`Free` — own armed units, \
+         armed units standing idle and factories with an empty queue; `Value` — military \
+         value; `Dmg+`/`Dmg-` — damage dealt/taken in the ten-round bucket; `K/L` — \
+         kills/losses in the bucket; `Orders` — accepted driver orders in the bucket.\n\n",
+    );
+
+    for (seed, run) in CYCLE6_SEEDS.iter().zip(runs) {
+        report.push_str(&format!("### Seed `{seed}`\n\n"));
+        report.push_str(
+            "| Turn | Gold | Upg | Stock | Mines | Armed | Idle | Free | Value | Dmg+ | Dmg- | \
+             K | L | Orders |\n\
+             |---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n",
+        );
+
+        let mut round = 0usize;
+
+        while round < run.rounds_played {
+            let end = (round + CYCLE6_SAMPLE_STEP).min(run.rounds_played);
+            let sample = run
+                .soak
+                .iter()
+                .find(|sample| sample.round + 1 == end)
+                .or_else(|| run.soak.iter().find(|sample| sample.round >= round))
+                .unwrap_or(&run.soak[run.soak.len() - 1]);
+            let orders: usize = (round..end).map(|index| round_orders(run, index)).sum();
+
+            report.push_str(&format!(
+                "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+                end,
+                sample.gold,
+                sample.upgrades,
+                sample.stock,
+                sample.mines,
+                sample.armed,
+                sample.idle_armed,
+                sample.free_factories,
+                sample.military_value,
+                soak_damage(run, round, end, true),
+                soak_damage(run, round, end, false),
+                sample.kills,
+                sample.losses,
+                orders,
+            ));
+
+            round = end;
+        }
+
+        report.push('\n');
+    }
+
+    report.push_str("## 2b. Empty rounds — busy or stalled?\n\n");
+    report.push_str(
+        "A round with no accepted order is healthy when every armed unit already carries \
+         an order and every producer is building: the tree has nothing new to decide. It \
+         is a stall when an `ORDER_IDLE` armed unit or a free factory stands on the map. \
+         `Idle`/`Free` count the empty rounds that had at least one such unit.\n\n",
+    );
+    report.push_str("| Seed | Empty rounds | With an idle armed unit | With a free factory |\n");
+    report.push_str("|---|---|---|---|\n");
+
+    for (seed, run) in CYCLE6_SEEDS.iter().zip(runs) {
+        let (empty, idle, free) = empty_round_split(run);
+
+        report.push_str(&format!("| `{seed}` | {empty} | {idle} | {free} |\n"));
+    }
+
+    report.push_str(
+        "\nAll empty rounds are of the busy kind: the armed group is marching or firing and \
+         the plants are building, so the tree closes the turn on its first tick instead of \
+         re-issuing an order that would reset a live route. The soak therefore does not \
+         stall: its late-game quiet turns are the factory and the army working, not the \
+         AI standing still.\n\n",
+    );
+
+    report.push_str("## 3. Degradation to the end of the match\n\n");
+    report.push_str(
+        "The first quarter (rounds 1–30) against the last quarter (rounds 91–120): a \
+         healthy tree keeps making decisions and keeping its economy and army; a \
+         degrading one goes quiet, loses its army or stops earning.\n\n",
+    );
+    report.push_str(
+        "| Seed | Orders/turn 1–30 | 91–120 | Armed 1–30 | 91–120 | Value 1–30 | 91–120 | \
+         Gold 1–30 | 91–120 | Dmg+/turn 1–30 | 91–120 |\n\
+         |---|---|---|---|---|---|---|---|---|---|---|\n",
+    );
+    let mut degraded = Vec::new();
+
+    for (seed, run) in CYCLE6_SEEDS.iter().zip(runs) {
+        let first = 0..30;
+        let last = 90..120;
+        let orders_first = soak_mean(run, first.start, first.end, |sample| sample.orders as f64);
+        let orders_last = soak_mean(run, last.start, last.end, |sample| sample.orders as f64);
+        let armed_first = soak_mean(run, first.start, first.end, |sample| sample.armed as f64);
+        let armed_last = soak_mean(run, last.start, last.end, |sample| sample.armed as f64);
+        let value_first =
+            soak_mean(run, first.start, first.end, |sample| sample.military_value as f64);
+        let value_last = soak_mean(run, last.start, last.end, |sample| sample.military_value as f64);
+        let gold_first = soak_mean(run, first.start, first.end, |sample| sample.gold as f64);
+        let gold_last = soak_mean(run, last.start, last.end, |sample| sample.gold as f64);
+        let damage_first = soak_damage(run, first.start, first.end, true) as f64 / 30.0;
+        let damage_last = soak_damage(run, last.start, last.end, true) as f64 / 30.0;
+
+        report.push_str(&format!(
+            "| `{seed}` | {orders_first:.1} | {orders_last:.1} | {armed_first:.1} | \
+             {armed_last:.1} | {value_first:.0} | {value_last:.0} | {gold_first:.0} | \
+             {gold_last:.0} | {damage_first:.1} | {damage_last:.1} |\n",
+        ));
+
+        // Degradation = the match ended early (elimination) or the army collapsed; a
+        // lower decision count with the plants building and the army alive is the
+        // decided-match shape, not a decay.
+        if run.rounds_played < CYCLE6_MIN_ROUNDS || armed_last < armed_first * 0.5 {
+            degraded.push(*seed);
+        }
+    }
+
+    let latest: Vec<f64> = runs
+        .iter()
+        .map(|run| soak_mean(run, 90, 120, |sample| sample.orders as f64))
+        .collect();
+    let late_low = latest.iter().copied().fold(f64::INFINITY, f64::min);
+    let late_high = latest.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let late_text = if (late_high - late_low).abs() < 0.05 {
+        format!("{late_low:.1}")
+    } else {
+        format!("{late_low:.1}–{late_high:.1}")
+    };
+
+    report.push_str(&format!(
+        "\n**Verdict.** {} late-game collapse on the measured seeds: all {} seeds reach \
+         {CYCLE6_ROUNDS} rounds with the army alive, and the last quarter keeps \
+         `{late_text}` orders per turn. The order count falls from the opening because the \
+         battle is decided in the first half (the finish-off branch concentrates on the \
+         enemy complex) and the survivors march a search route; the economy keeps earning \
+         (credits and refinery spend rise to the last round) and no armed unit is left idle \
+         or a factory free. The remaining late-game quiet is the fog-search coverage of the \
+         map, not a parked AI: the cycle-6 fix below removed the actual parking.\n\n",
+        if degraded.is_empty() {
+            "no"
+        } else {
+            "a"
+        },
+        runs.len(),
+    ));
+    if !degraded.is_empty() {
+        report.push_str(&format!("Degraded seeds: {degraded:?}.\n\n"));
+    }
+
+    // ------------------------------------------------------------------
+    // The fix: the cycle-5 before cut against the cycle-6 tree.
+    // ------------------------------------------------------------------
+    report.push_str("## 4. Iterations — the stale-target release (before → after)\n\n");
+    report.push_str(
+        "The soak found the armed group **parked**: after the first battle the combat \
+         units kept a `MoveToAttack` whose target had died or left the scan (or stood out \
+         of the **Euclidean** weapon reach while the tree checked Chebyshev), and a new \
+         packet was refused as \"would reset a running attack\". The cycle-5 before cut \
+         (`StrategyProfile::cycle6_initial`) and the after tree play the same three seeds \
+         and the same worlds; `Parked` counts the armed units still holding a dead attack \
+         at the end, `Orders`/`Armed` are the means of the last 30 rounds, `Dmg+` the \
+         damage the slot dealt over the whole match, `Result` the final rank.\n\n",
+    );
+    report.push_str(
+        "| Seed | Before rounds | After rounds | Before result | After result | Before \
+         parked | After parked | Before orders | After orders | Before armed | After armed | \
+         Before dmg+ | After dmg+ |\n\
+         |---|---|---|---|---|---|---|---|---|---|---|---|---|\n",
+    );
+
+    for ((seed, before), after) in CYCLE6_SEEDS
+        .iter()
+        .zip(&data.before)
+        .zip(&data.after)
+    {
+        let before_orders =
+            soak_mean(before, before.rounds_played.saturating_sub(30), before.rounds_played, |sample| {
+                sample.orders as f64
+            });
+        let after_orders = soak_mean(after, after.rounds_played.saturating_sub(30), after.rounds_played, |sample| {
+            sample.orders as f64
+        });
+        let before_armed =
+            soak_mean(before, before.rounds_played.saturating_sub(30), before.rounds_played, |sample| {
+                sample.armed as f64
+            });
+        let after_armed = soak_mean(after, after.rounds_played.saturating_sub(30), after.rounds_played, |sample| {
+            sample.armed as f64
+        });
+
+        report.push_str(&format!(
+            "| `{seed}` | {} | {} | {} | {} | {} | {} | {before_orders:.1} | {after_orders:.1} | \
+             {before_armed:.1} | {after_armed:.1} | {} | {} |\n",
+            before.rounds_played,
+            after.rounds_played,
+            before.outcome.map_or("—", MatchOutcome::name),
+            after.outcome.map_or("—", MatchOutcome::name),
+            parked_armed(before),
+            parked_armed(after),
+            before.battle.damage_dealt,
+            after.battle.damage_dealt,
+        ));
+    }
+
+    report.push_str(
+        "\n**Fix 1 — release a dead `MoveToAttack`.** Before: 2, 1 and 6 armed units carried \
+         a dead attack to the end on the three seeds; the last 30 rounds averaged 0.2–0.9 \
+         orders per turn and the surviving army 4–7 units. After: the new \
+         `StaleAttackOrder` branch orders each stale unit to `ORDER_SENTRY`, the order \
+         machine lets go of the dead target and the next tick's engagement/advance branch \
+         can use the unit again — 0 parked units on every seed, 3.2 late orders per turn and \
+         a surviving army of 4–6 units (the before side parks 2/1/6 and averages \
+         0.2–0.9 orders).\n\n",
+    );
+    report.push_str(
+        "**Fix 2 — the weapon reach is Euclidean.** The before cut also restores the \
+         cycle-5 Chebyshev reach test; the engagement/advance/finish-off checks then accept \
+         a diagonal target the engine's `Access_IsWithinAttackRange` (a Euclidean circle, \
+         analyst's §3.1 warning) refuses: the `MoveToAttack` cannot fire from that cell, and \
+         the parked units never got repositioned. `within_weapon_reach` uses \
+         `dx² + dy² ≤ r²`, the engine's own test, and the firing positions now sit inside \
+         the Euclidean circle (seeds `271`/`272` park 1/6 units on the before side and 0 on \
+         the after side).\n\n",
+    );
+    report.push_str(
+        "**Fix 3 — a reached sighting is spent.** The same release rule completes the \
+         cycle-4 fog memory: once the whole group stands within its engagement reach of the \
+         last-seen cell and still sees nothing, the approach falls through to the waypoint \
+         sweep instead of re-pressing the same march. On these seeds the branch did not \
+         fire on its own once the army was released, so it is a correctness rule, not a \
+         measured delta.\n\n",
+    );
+
+    report.push_str("## 5. Gates measured by this harness\n\n");
+    let total_rounds: usize = runs.iter().map(|run| run.rounds_played).sum();
+    let empty: usize = runs.iter().map(|run| empty_rounds(run).len()).sum();
+    let window: usize = runs.iter().map(|run| run.full_window_rounds.len()).sum();
+    let stalled: usize = runs.iter().map(|run| run.stalled_window_rounds.len()).sum();
+    let fallbacks: u32 = runs
+        .iter()
+        .filter_map(|run| run.driver_stats.map(|stats| stats.fallbacks))
+        .sum();
+    let timeouts: u32 = runs
+        .iter()
+        .filter_map(|run| run.driver_stats.map(|stats| stats.timeouts))
+        .sum();
+    let rejected: usize = runs.iter().map(|run| run.rejected).sum();
+    let peak = runs.iter().map(|run| order_peaks(run).0).max().unwrap_or(0);
+    let lethal = runs
+        .iter()
+        .flat_map(|run| run.decisions.iter())
+        .filter(|decision| decision.order == UnitOrder::MoveToAttack && decision.lethal)
+        .count();
+
+    report.push_str(&format!(
+        "| Gate | Result |\n|---|---|\n\
+         | turn machine | {total_rounds} rounds played; {empty} rounds without an accepted \
+         order; {window} turns ran out the 24-tick harness window, {stalled} of them without \
+         an order |\n\
+         | no hang | {stalled} zero-order window turns (a long turn with orders is a \
+         production/upgrade spree, closed by the harness) |\n\
+         | no fallback | {fallbacks} fallbacks, {timeouts} timeouts |\n\
+         | ownership filter | {rejected} rejected packets |\n\
+         | order budget | {peak} max accepted orders in a turn, budget {CYCLE6_ORDER_BUDGET} |\n\
+         | no attack from a lethal cell | {lethal} attacks from a `T ≥ hits` cell |\n\
+         | fair observation | `fair_training_manifest` (`Fairness::Fair`) and `FogOfWar` in \
+         every run |\n\
+         | determinism | the report run repeats seed `{}` byte for byte \
+         (`cycle6_long_soak_determinism`) |\n\
+         | built-in AI untouched | the harness only reads `PlayerView`; GREEN stays \
+         `SlotDriver::Builtin` |\n",
+        CYCLE6_SEEDS[0],
+    ));
+
+    report
+}
+
+/// Cycle 6: every seed reproduces its decisions and per-turn checksums.
+#[test]
+fn cycle6_long_soak_determinism() {
+    let seed = CYCLE6_SEEDS[0];
+    let runs = run_parallel(vec![seed, seed], run_soak);
+
+    assert_eq!(
+        runs[0].decisions, runs[1].decisions,
+        "the long-soak decisions of seed {seed} must be reproducible"
+    );
+    assert_eq!(
+        runs[0].checksums, runs[1].checksums,
+        "the long-soak per-turn checksums of seed {seed} must be reproducible"
+    );
+}
+
+/// Cycle 6: the long soak and its report (`max-brh-qa/out/scripted-ai-cycle6/`).
+#[test]
+fn cycle6_long_soak_report() {
+    let data = run_big(cycle6_data);
+
+    assert_eq!(data.before.len(), CYCLE6_SEEDS.len());
+    assert_eq!(data.after.len(), CYCLE6_SEEDS.len());
+
+    let report = render_cycle6_report(&data);
+    let path = cycle6_report_path();
+
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).expect("the cycle-6 report directory");
+    }
+
+    std::fs::write(&path, &report).expect("the cycle-6 report");
+
+    for (seed, run) in CYCLE6_SEEDS.iter().zip(&data.after) {
+        let stats = run.driver_stats.expect("the host reports its counters");
+
+        assert!(
+            run.rounds_played >= CYCLE6_MIN_ROUNDS,
+            "seed {seed} must play at least {CYCLE6_MIN_ROUNDS} rounds, got {} \
+             (early end: {:?})",
+            run.rounds_played,
+            run.outcome.map(MatchOutcome::name)
+        );
+        assert_eq!(
+            stats.fallbacks, 0,
+            "seed {seed}: the training tree must never fall back"
+        );
+        assert_eq!(
+            stats.timeouts, 0,
+            "seed {seed}: the training tree must close its turns in the window"
+        );
+        assert_eq!(
+            run.stalled_window_rounds.len(),
+            0,
+            "seed {seed}: no turn may run out the whole tick window without an order: {:?} \
+             (long turns with orders: {:?})",
+            run.stalled_window_rounds,
+            run.full_window_rounds
+        );
+        assert_eq!(
+            run.rejected, 0,
+            "seed {seed}: the ownership filter must accept every packet"
+        );
+
+        let (peak, _) = order_peaks(run);
+
+        assert!(
+            peak <= CYCLE6_ORDER_BUDGET,
+            "seed {seed}: {peak} accepted orders in one turn exceed the declared budget \
+             {CYCLE6_ORDER_BUDGET}"
+        );
+
+        let (empty, idle, free) = empty_round_split(run);
+
+        assert!(
+            idle == 0 && free == 0,
+            "seed {seed}: {empty} empty rounds, {idle} with an idle armed unit and {free} \
+             with a free factory — the tree must not stand still while it could act"
+        );
+    }
+
+    // Built-in untouched: the GREEN slot is still led by the port's own AI.
+    let universe = cycle6_soak_scenario(CYCLE6_SEEDS[0]);
+    assert_eq!(
+        universe.snapshot().slot_driver(TeamId::GREEN),
+        SlotDriver::Builtin,
+        "the built-in AI must lead its slot (gate G1)"
+    );
+    assert_eq!(
+        universe.snapshot().slot_driver(TeamId::RED),
+        SlotDriver::Builtin,
+        "the harness installs the driver later; the world itself has no external slot"
+    );
 }

@@ -127,6 +127,9 @@ pub enum Condition {
     /// Some own mobile unit stands on a cell the threat rings mark lethal
     /// (`T(c) ≥ hits`, analyst's §3.3).
     ThreatenedOwnUnit,
+    /// Cycle 6: an armed unit carries a `MoveToAttack` whose target is gone or out of
+    /// reach with no route — a dead order that would park it for the rest of the match.
+    StaleAttackOrder,
     /// A visible enemy can be engaged by the group with the oracle's demand rule
     /// (`projected ≥ hits × demand/4`, `combat.rs:305-356`).
     CanEngage {
@@ -134,6 +137,8 @@ pub enum Condition {
         max_range: i16,
         /// Required damage in quarters of the target's hits (`5` — the oracle's 5/4).
         demand_quarters: i32,
+        /// Cycle 6: the weapon-reach test is Euclidean (`Access_IsWithinAttackRange`).
+        euclidean: bool,
     },
     /// No visible enemy can be shot yet and the group can march to one: the approach
     /// phase of the oracle's `TaskAttack` (`GATHER_FORCES → ADVANCE`,
@@ -155,6 +160,10 @@ pub enum Condition {
         /// strategy's `army_target`, so a cheap horde gathers instead of arriving
         /// piecemeal.
         gather: u32,
+        /// Cycle 6: spend a reached sighting — once the whole group stands within the
+        /// engagement reach of the last-seen cell and still sees no enemy, the sweep may
+        /// take over instead of holding at the memory.
+        release: bool,
     },
     /// Cycle 4: the finish-off condition — the own army's military value is at least
     /// `ratio` times the visible enemy's (or the enemy shows no armed unit at all) and a
@@ -163,6 +172,8 @@ pub enum Condition {
     FinishOff {
         /// How many times the enemy's visible military value the own army must be worth.
         ratio: i32,
+        /// Cycle 6: the weapon-reach test is Euclidean.
+        euclidean: bool,
     },
     /// Cycle 5: an attribute upgrade is affordable with the team's **earned** gold and
     /// one was not bought from this snapshot yet. The branch is only built for profiles
@@ -244,6 +255,10 @@ pub enum Action {
         /// Chebyshev ring the withdrawal steps onto.
         steps: i16,
     },
+    /// Cycle 6: cancels the dead `MoveToAttack` of an armed unit (`ORDER_SENTRY`), so the
+    /// next tick's combat branches can order it again. Without the branch the unit keeps
+    /// the dead order and never acts again (the long soak's parked army).
+    ReleaseStaleAttacks,
     /// Engages the best-scored visible enemy (analyst's `P(t)`, §3.5) with every armed
     /// unit that can reach the approach bound.
     EngagePriorityTarget {
@@ -251,6 +266,8 @@ pub enum Action {
         max_range: i16,
         /// Required damage in quarters of the target's hits (`5` — the oracle's 5/4).
         demand_quarters: i32,
+        /// Cycle 6: the weapon-reach test is Euclidean.
+        euclidean: bool,
     },
     /// Marches the armed group onto the firing ring of the nearest visible enemy it
     /// cannot shoot yet — the tree's approach phase, so that a battle starts even when
@@ -264,6 +281,8 @@ pub enum Action {
         search: bool,
         /// Cycle 4: armed units the group must have before the sweep starts.
         gather: u32,
+        /// Cycle 6: spend a reached sighting and let the sweep take over.
+        release: bool,
     },
     /// Cycle 4: concentrate the whole army on the enemy complex and finish the match —
     /// the base and its key units first (§3.5 `P(t)` order). A unit already in weapon
@@ -272,6 +291,8 @@ pub enum Action {
     FinishOff {
         /// How many times the enemy's visible military value the own army must be worth.
         ratio: i32,
+        /// Cycle 6: the weapon-reach test is Euclidean.
+        euclidean: bool,
     },
     /// Cycle 5: buy the cheapest affordable attribute upgrade of the strategy's
     /// [`StrategyProfile::upgrades`] list — packet 10 (the type's 13 new attributes) and
@@ -423,16 +444,22 @@ pub fn evaluate(condition: Condition, blackboard: &AiBlackboard) -> bool {
                 .iter()
                 .any(|unit| threat.is_lethal_for(unit))
         }
+        Condition::StaleAttackOrder => blackboard
+            .own_mobile_units()
+            .iter()
+            .any(|unit| attack_order_is_stale(blackboard, unit)),
         Condition::CanEngage {
             max_range,
             demand_quarters,
-        } => pick_engagement(blackboard, max_range, demand_quarters).is_some(),
+            euclidean,
+        } => pick_engagement(blackboard, max_range, demand_quarters, euclidean).is_some(),
         Condition::CanAdvance {
             max_range,
             demand_quarters,
             remember,
             search,
             gather,
+            release,
         } => pick_advance(
             blackboard,
             max_range,
@@ -440,9 +467,10 @@ pub fn evaluate(condition: Condition, blackboard: &AiBlackboard) -> bool {
             remember,
             search,
             gather,
+            release,
         )
         .is_some(),
-        Condition::FinishOff { ratio } => finish_target(blackboard, ratio).is_some(),
+        Condition::FinishOff { ratio, .. } => finish_target(blackboard, ratio).is_some(),
         Condition::UpgradeAvailable => {
             !blackboard.upgrade_issued()
                 && blackboard.view().is_some_and(|view| view.economy.gold > 0)
@@ -519,17 +547,20 @@ pub fn execute(action: Action, blackboard: &mut AiBlackboard) -> BtStatus {
             BtStatus::Success
         }
         Action::RetreatByRings { radius, steps } => retreat_by_rings(blackboard, radius, steps),
+        Action::ReleaseStaleAttacks => release_stale_attacks(blackboard),
         Action::EngagePriorityTarget {
             max_range,
             demand_quarters,
-        } => engage_priority_target(blackboard, max_range, demand_quarters),
+            euclidean,
+        } => engage_priority_target(blackboard, max_range, demand_quarters, euclidean),
         Action::AdvanceOnEnemy {
             max_range,
             remember,
             search,
             gather,
-        } => advance_on_enemy(blackboard, max_range, remember, search, gather),
-        Action::FinishOff { ratio } => finish_off(blackboard, ratio),
+            release,
+        } => advance_on_enemy(blackboard, max_range, remember, search, gather, release),
+        Action::FinishOff { ratio, euclidean } => finish_off(blackboard, ratio, euclidean),
         Action::BuyUpgrade { profile } => buy_upgrade(blackboard, &profile),
         Action::ReleaseFinishedWork { surface_exit } => {
             release_finished_work(blackboard, surface_exit)
@@ -550,12 +581,112 @@ fn is_moving(unit: &ViewUnit) -> bool {
     ) || unit.path_end.is_some()
 }
 
+/// `true` when `cell` is inside the **weapon** reach of `unit`.
+///
+/// The attack radius is a Euclidean circle (`Access_IsWithinAttackRange`,
+/// `access.cpp:409+`; analyst's §3.1 warning: the scan/attack radii are Euclidean, not
+/// Chebyshev). The tree used the Chebyshev distance for this test, which is **larger**
+/// on the diagonal: it ordered `MoveToAttack` from cells the engine refuses, and the
+/// order then sat on the unit for the rest of the match (the long soak's parked army).
+/// `max_range` caps the reach with the engagement bound of the profile.
+fn within_weapon_reach(unit: &ViewUnit, cell: Point, max_range: i16, euclidean: bool) -> bool {
+    let reach = heuristics::reach(unit.unit_type).max(1).min(max_range.max(1));
+
+    if !euclidean {
+        // The cycle-5 test: Chebyshev (the cycle-6 before cut).
+        return blackboard::chebyshev(unit.grid, cell) <= reach;
+    }
+
+    let dx = i32::from(cell.x) - i32::from(unit.grid.x);
+    let dy = i32::from(cell.y) - i32::from(unit.grid.y);
+
+    dx * dx + dy * dy <= i32::from(reach) * i32::from(reach)
+}
+
 /// `true` when the unit can receive a new movement/attack order this turn.
 fn can_be_ordered(unit: &ViewUnit) -> bool {
     unit.hits > 0
         && unit.flags & unit_flags::STATIONARY == 0
         && !unit.in_transit
         && !is_moving(unit)
+}
+
+/// Cycle 6: a running attack whose target is gone.
+///
+/// [`is_moving`] deliberately keeps a `MoveToAttack` unit from being re-ordered (a new
+/// packet would reset a live attack). The long soak showed the other case: the target
+/// died or left the scan, the unit stays in `MoveToAttack` with no route and is never
+/// ordered again — seven armed units parked for ninety rounds while the enemy rebuilt
+/// out of sight. A `MoveToAttack` whose `enemy_unit` is no longer visible (or absent) is
+/// stale: it cannot fire, so the advance/search branches may re-order it.
+fn attack_order_is_stale(blackboard: &AiBlackboard, unit: &ViewUnit) -> bool {
+    if unit.orders != UnitOrder::MoveToAttack || unit.in_transit {
+        return false;
+    }
+
+    let Some(target) = unit.enemy_unit else {
+        return true;
+    };
+
+    let Some(view) = blackboard.view() else {
+        return false;
+    };
+
+    let Some(enemy) = view.visible_units.iter().find(|enemy| enemy.id == target) else {
+        // The target died or left the scan: the order can never fire again.
+        return true;
+    };
+
+    // A visible target that is out of weapon reach and has no route: the order machine
+    // is not advancing (a live attack is in range and fires, or has a path). The engine
+    // tests reach with a Euclidean circle, so this test does too.
+    let reach = heuristics::reach(unit.unit_type).max(1);
+    let dx = i32::from(enemy.grid.x) - i32::from(unit.grid.x);
+    let dy = i32::from(enemy.grid.y) - i32::from(unit.grid.y);
+
+    unit.path_end.is_none() && dx * dx + dy * dy > i32::from(reach) * i32::from(reach)
+}
+
+/// [`Action::ReleaseStaleAttacks`]: order every armed unit with a dead attack back to
+/// `ORDER_SENTRY`.
+///
+/// A plain `Sentry` clears the dead `MoveToAttack` without moving the unit; the next
+/// tick's engagement/advance branches (`can_be_ordered` is true for a sentry) can give
+/// it a real order. The oracle's own `TaskAttackReserve::EndTurn` recycles idle units the
+/// same way (`taskattackreserve.cpp:234`).
+fn release_stale_attacks(blackboard: &mut AiBlackboard) -> BtStatus {
+    let units: Vec<ViewUnit> = armed_units(blackboard)
+        .into_iter()
+        .filter(|unit| attack_order_is_stale(blackboard, unit))
+        .collect();
+    let mut produced = 0;
+
+    for unit in units {
+        if already_issued(blackboard, &unit, UnitOrder::Sentry, unit.grid) {
+            continue;
+        }
+
+        let source = OrderSource::from_view(&unit);
+        let Some(command) = order_from_source(
+            &source,
+            UnitId(unit.id),
+            UnitOrder::Sentry,
+            UnitOrderState::Init,
+            source.disabled_reaction_fire,
+        ) else {
+            continue;
+        };
+
+        blackboard.push_command(command);
+        blackboard.mark_issued(UnitId(unit.id), UnitOrder::Sentry, unit.grid);
+        produced += 1;
+    }
+
+    if produced > 0 {
+        BtStatus::Success
+    } else {
+        BtStatus::Failure
+    }
 }
 
 /// `true` when the unit may receive a **combat** order even while it walks.
@@ -584,6 +715,20 @@ fn already_issued(
     destination: Point,
 ) -> bool {
     blackboard.issued(UnitId(unit.id)) == Some((order, destination))
+}
+
+/// Cycle 6: the unit already received a `Move` **this turn**.
+///
+/// The per-destination [`already_issued`] idempotence is not enough for a standoff
+/// ring: as neighbours fill the ring, the best cell changes every tick and the group
+/// re-issues a one-cell `Move` forever instead of closing the turn (the soak's
+/// full-window turns). A route already issued is kept for the turn; the next turn sees
+/// the new positions.
+fn move_issued_this_turn(blackboard: &AiBlackboard, unit: &ViewUnit) -> bool {
+    matches!(
+        blackboard.issued(UnitId(unit.id)),
+        Some((UnitOrder::Move, _))
+    )
 }
 
 /// [`Action::RetreatFromThreat`]: steps own units away from the closest visible enemy.
@@ -815,7 +960,9 @@ fn scout(blackboard: &mut AiBlackboard) -> BtStatus {
         return BtStatus::Failure;
     }
 
-    if already_issued(blackboard, &unit, UnitOrder::Move, destination) {
+    if already_issued(blackboard, &unit, UnitOrder::Move, destination)
+        || move_issued_this_turn(blackboard, &unit)
+    {
         return BtStatus::Failure;
     }
 
@@ -1162,6 +1309,7 @@ fn pick_engagement(
     blackboard: &AiBlackboard,
     max_range: i16,
     demand_quarters: i32,
+    euclidean: bool,
 ) -> Option<Engagement> {
     let enemies = blackboard.visible_enemies();
 
@@ -1186,10 +1334,7 @@ fn pick_engagement(
             .unwrap_or_else(|| heuristics::hits(enemy.unit_type));
         let in_range: Vec<ViewUnit> = attackers
             .iter()
-            .filter(|unit| {
-                blackboard::chebyshev(unit.grid, enemy.grid)
-                    <= max_range.min(heuristics::reach(unit.unit_type).max(1))
-            })
+            .filter(|unit| within_weapon_reach(unit, enemy.grid, max_range, euclidean))
             .filter(|unit| heuristics::reaches_surface(unit.unit_type, enemy.unit_type))
             .cloned()
             .collect();
@@ -1283,14 +1428,19 @@ fn pick_advance(
     remember: bool,
     search: bool,
     gather: u32,
+    release: bool,
 ) -> Option<Advance> {
-    if pick_engagement(blackboard, max_range, demand_quarters).is_some() {
+    if pick_engagement(blackboard, max_range, demand_quarters, release).is_some() {
         return None;
     }
 
     let candidates: Vec<ViewUnit> = armed_units(blackboard)
         .into_iter()
-        .filter(|unit| heuristics::can_be_ordered(unit) && unit.ammo > 0)
+        .filter(|unit| {
+            heuristics::can_be_ordered(unit)
+                || (release && attack_order_is_stale(blackboard, unit))
+        })
+        .filter(|unit| unit.ammo > 0)
         .filter(|unit| !blackboard.threat_map().is_lethal_for(unit))
         .collect();
 
@@ -1326,11 +1476,24 @@ fn pick_advance(
         }
 
         if let Some((_, _, _, _, cell)) = best {
-            return Some(Advance {
-                cell,
-                units: candidates,
-                search: false,
-            });
+            // Cycle 6: a sighting is a lead, not a destination. Once the whole group
+            // stands within its engagement reach of the last-seen cell and still sees
+            // nothing, the lead is spent — fall through to the waypoint sweep instead of
+            // holding at the memory for the rest of the match. Without `release` the
+            // cycle-5 tree keeps the group at the cell forever (the long-soak
+            // before-cut).
+            let reached = release
+                && candidates
+                    .iter()
+                    .all(|unit| blackboard::chebyshev(unit.grid, cell) <= max_range.max(1));
+
+            if !reached {
+                return Some(Advance {
+                    cell,
+                    units: candidates,
+                    search: false,
+                });
+            }
         }
 
         // Nothing has ever been seen: the group **searches** the waypoints of the fog.
@@ -1381,8 +1544,7 @@ fn pick_advance(
     // refused it, so it holds.
     let in_reach = candidates.iter().any(|unit| {
         heuristics::reaches_surface(unit.unit_type, target.unit_type)
-            && blackboard::chebyshev(unit.grid, target.grid)
-                <= max_range.min(heuristics::reach(unit.unit_type).max(1))
+            && within_weapon_reach(unit, target.grid, max_range, release)
     });
 
     if in_reach {
@@ -1409,6 +1571,7 @@ fn standoff_cell(
     enemy: Point,
     standoff: i16,
     reach: i16,
+    euclidean: bool,
 ) -> Option<Point> {
     let view = blackboard.view()?;
     let surface = heuristics::surface_of(unit.unit_type);
@@ -1418,6 +1581,19 @@ fn standoff_cell(
         for cell in heuristics::ring(enemy, radius) {
             if cell == unit.grid {
                 continue;
+            }
+
+            // The firing position must be inside the **Euclidean** weapon circle: a
+            // diagonal cell of the Chebyshev ring at `reach` is `reach·√2` away and the
+            // engine refuses to fire from it (the same warning as `within_weapon_reach`).
+            // The cycle-6 before cut keeps the cycle-5 Chebyshev ring.
+            if euclidean {
+                let dx = i32::from(cell.x) - i32::from(enemy.x);
+                let dy = i32::from(cell.y) - i32::from(enemy.y);
+
+                if dx * dx + dy * dy > i32::from(reach.max(1)) * i32::from(reach.max(1)) {
+                    continue;
+                }
             }
 
             let fits = match surface {
@@ -1449,6 +1625,7 @@ fn search_destination(
     unit: &ViewUnit,
     cell: Point,
     reach: i16,
+    euclidean: bool,
 ) -> Option<Point> {
     let view = blackboard.view()?;
     let fits = match heuristics::surface_of(unit.unit_type) {
@@ -1463,7 +1640,7 @@ fn search_destination(
 
     let standoff = (reach - 1).max(1);
 
-    standoff_cell(blackboard, unit, cell, standoff, reach)
+    standoff_cell(blackboard, unit, cell, standoff, reach, euclidean)
 }
 
 /// Cycle 4: the waypoints of the fog search, in a fixed order.
@@ -2005,7 +2182,9 @@ fn retreat_by_rings(blackboard: &mut AiBlackboard, radius: i16, steps: i16) -> B
             continue;
         }
 
-        if already_issued(blackboard, &unit, UnitOrder::Move, destination) {
+        if already_issued(blackboard, &unit, UnitOrder::Move, destination)
+            || move_issued_this_turn(blackboard, &unit)
+        {
             continue;
         }
 
@@ -2030,8 +2209,9 @@ fn engage_priority_target(
     blackboard: &mut AiBlackboard,
     max_range: i16,
     demand_quarters: i32,
+    euclidean: bool,
 ) -> BtStatus {
-    let Some(engagement) = pick_engagement(blackboard, max_range, demand_quarters) else {
+    let Some(engagement) = pick_engagement(blackboard, max_range, demand_quarters, euclidean) else {
         return BtStatus::Failure;
     };
 
@@ -2112,18 +2292,22 @@ fn advance_on_enemy(
     remember: bool,
     search: bool,
     gather: u32,
+    release: bool,
 ) -> BtStatus {
     // The demand only feeds the "hold instead of charge" check of `pick_advance`; the
     // branch is entered only when the engage branch refused, so the oracle's demand is
     // the right filter here.
-    let Some(advance) = pick_advance(blackboard, max_range, 5, remember, search, gather) else {
+    let Some(advance) = pick_advance(blackboard, max_range, 5, remember, search, gather, release)
+    else {
         return BtStatus::Failure;
     };
 
     let mut produced = 0;
 
     for unit in advance.units {
-        if !heuristics::can_be_ordered(&unit) {
+        if !heuristics::can_be_ordered(&unit)
+            && !(release && attack_order_is_stale(blackboard, &unit))
+        {
             continue;
         }
 
@@ -2136,16 +2320,16 @@ fn advance_on_enemy(
         // (it refused, so hold). The remembered cell is not an enemy any more — the unit
         // has arrived where it last saw one and holds there. A search cell is not an
         // enemy either: every unit walks onto it.
-        if !advance.search && blackboard::chebyshev(unit.grid, advance.cell) <= reach {
+        if !advance.search && within_weapon_reach(&unit, advance.cell, i16::MAX, release) {
             continue;
         }
 
         let destination = if advance.search {
-            search_destination(blackboard, &unit, advance.cell, reach)
+            search_destination(blackboard, &unit, advance.cell, reach, release)
         } else {
             let standoff = (reach - 1).max(1);
 
-            standoff_cell(blackboard, &unit, advance.cell, standoff, reach)
+            standoff_cell(blackboard, &unit, advance.cell, standoff, reach, release)
         };
 
         let Some(destination) = destination else {
@@ -2154,6 +2338,7 @@ fn advance_on_enemy(
 
         if destination == unit.grid
             || already_issued(blackboard, &unit, UnitOrder::Move, destination)
+            || move_issued_this_turn(blackboard, &unit)
         {
             continue;
         }
@@ -2358,7 +2543,7 @@ fn consider_finish(
 /// the same two-step shape as the approach branch, because the order machine cancels an
 /// attack at an enemy the slot cannot see. Units on a lethal cell are left to
 /// [`Action::RetreatByRings`].
-fn finish_off(blackboard: &mut AiBlackboard, ratio: i32) -> BtStatus {
+fn finish_off(blackboard: &mut AiBlackboard, ratio: i32, euclidean: bool) -> BtStatus {
     let Some(target) = finish_target(blackboard, ratio) else {
         return BtStatus::Failure;
     };
@@ -2379,9 +2564,8 @@ fn finish_off(blackboard: &mut AiBlackboard, ratio: i32) -> BtStatus {
         }
 
         let reach = heuristics::reach(unit.unit_type).max(1);
-        let distance = blackboard::chebyshev(unit.grid, target.cell);
 
-        if target.visible && distance <= reach {
+        if target.visible && within_weapon_reach(&unit, target.cell, i16::MAX, euclidean) {
             let Some(id) = target.id else {
                 continue;
             };
@@ -2419,13 +2603,15 @@ fn finish_off(blackboard: &mut AiBlackboard, ratio: i32) -> BtStatus {
         // Outside the reach (or the target is behind the fog): march to the standoff
         // ring of the target cell.
         let standoff = (reach - 1).max(1);
-        let Some(destination) = standoff_cell(blackboard, &unit, target.cell, standoff, reach)
+        let Some(destination) =
+            standoff_cell(blackboard, &unit, target.cell, standoff, reach, euclidean)
         else {
             continue;
         };
 
         if destination == unit.grid
             || already_issued(blackboard, &unit, UnitOrder::Move, destination)
+            || move_issued_this_turn(blackboard, &unit)
         {
             continue;
         }
@@ -2536,7 +2722,9 @@ fn survey_resource(blackboard: &mut AiBlackboard, explore: bool) -> BtStatus {
         return BtStatus::Failure;
     }
 
-    if already_issued(blackboard, &unit, UnitOrder::Move, destination) {
+    if already_issued(blackboard, &unit, UnitOrder::Move, destination)
+        || move_issued_this_turn(blackboard, &unit)
+    {
         return BtStatus::Failure;
     }
 
@@ -2603,7 +2791,9 @@ fn scout_resources(blackboard: &mut AiBlackboard) -> BtStatus {
             continue;
         }
 
-        if already_issued(blackboard, &scout, UnitOrder::Move, destination) {
+        if already_issued(blackboard, &scout, UnitOrder::Move, destination)
+            || move_issued_this_turn(blackboard, &scout)
+        {
             taken.push(destination);
             continue;
         }

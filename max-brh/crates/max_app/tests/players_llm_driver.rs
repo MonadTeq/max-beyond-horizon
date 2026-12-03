@@ -17,7 +17,8 @@ use std::path::{Path, PathBuf};
 use max_ai_llm::SlotProviders;
 use max_app::qa::QaMenuClient;
 use max_app::setup::{
-    player_driver_badge_rect, player_type_button_rect, GameSetupForm, SetupScreen,
+    player_driver_badge_rect, player_driver_label_rect, player_type_button_rect, GameSetupForm,
+    SetupScreen,
 };
 use max_app::ui::{InputEvent, Screen, Transition, UiContext};
 use max_app::{App, AppConfig};
@@ -100,9 +101,9 @@ fn badge_of(screen: &Screen, row: usize) -> (String, bool) {
     (badge.label, badge.external)
 }
 
-/// The right click cycles all three driver kinds: `builtin` → `plugin` → the first
-/// configured LLM model → the next model → `builtin`. The chosen ids are exactly the
-/// ids the match start resolves against the same `SlotProviders` document.
+/// The right click cycles all four driver kinds: `builtin` → `plugin` → `bt-tree` →
+/// the first configured LLM model → the next model → `builtin`. The chosen ids are
+/// exactly the ids the match start resolves against the same `SlotProviders` document.
 #[test]
 fn the_right_click_cycles_builtin_plugin_and_every_llm_model() {
     let (mut screen, mut ctx) = players();
@@ -120,8 +121,20 @@ fn the_right_click_cycles_builtin_plugin_and_every_llm_model() {
     assert_eq!(right_click(&mut screen, &mut ctx, 1), Transition::None);
     assert_eq!(
         driver_of(&screen, 1).as_deref(),
+        Some(max_drivers::BT_DRIVER_ID),
+        "cycle 6: the training tree follows the plugin"
+    );
+    assert_eq!(
+        badge_of(&screen, 1),
+        ("bt-tree combined_arms".to_string(), true),
+        "the badge carries the training profile"
+    );
+
+    assert_eq!(right_click(&mut screen, &mut ctx, 1), Transition::None);
+    assert_eq!(
+        driver_of(&screen, 1).as_deref(),
         Some("llm.deepseek-chat"),
-        "the first model of the `llm` section follows the plugin"
+        "the first model of the `llm` section follows the training tree"
     );
     assert_eq!(
         badge_of(&screen, 1),
@@ -145,10 +158,10 @@ fn the_right_click_cycles_builtin_plugin_and_every_llm_model() {
     assert_eq!(badge_of(&screen, 1), ("builtin".to_string(), false));
 }
 
-/// Without an `llm` section the menu keeps the pre-LLM two-state cycle: the match
-/// never leaves the built-in AI / scripted plugin path.
+/// Without an `llm` section the menu keeps the pre-LLM cycle and ends with the built-in
+/// AI: `builtin` → `plugin` → `bt-tree` → `builtin`.
 #[test]
-fn no_llm_configuration_keeps_the_two_state_cycle() {
+fn no_llm_configuration_keeps_the_builtin_plugin_and_bt_tree_cycle() {
     let mut form = GameSetupForm::default();
 
     form.setup.player_name = "Tester".to_string();
@@ -163,6 +176,12 @@ fn no_llm_configuration_keeps_the_two_state_cycle() {
     );
 
     assert_eq!(right_click(&mut screen, &mut ctx, 1), Transition::None);
+    assert_eq!(
+        driver_of(&screen, 1).as_deref(),
+        Some(max_drivers::BT_DRIVER_ID)
+    );
+
+    assert_eq!(right_click(&mut screen, &mut ctx, 1), Transition::None);
     assert_eq!(driver_of(&screen, 1), None);
 }
 
@@ -172,6 +191,8 @@ fn no_llm_configuration_keeps_the_two_state_cycle() {
 fn the_llm_choice_is_a_computer_slot_choice() {
     let (mut screen, mut ctx) = players();
 
+    // builtin -> plugin -> bt-tree -> the first LLM model.
+    right_click(&mut screen, &mut ctx, 1);
     right_click(&mut screen, &mut ctx, 1);
     right_click(&mut screen, &mut ctx, 1);
     assert!(driver_of(&screen, 1).is_some());
@@ -252,13 +273,15 @@ fn the_llm_badge_is_visible_on_the_players_screen() {
         "the `builtin` badge: {builtin_before} px"
     );
 
-    // builtin -> plugin -> llm.deepseek-chat
+    // builtin -> plugin -> bt-tree -> llm.deepseek-chat
+    right_click(&mut screen, &mut ctx, 1);
     right_click(&mut screen, &mut ctx, 1);
     right_click(&mut screen, &mut ctx, 1);
     screen.render(&mut buffer, ctx.view(Some(&app)));
 
+    let external_rect = player_driver_label_rect(1, true);
     let builtin_after = color_pixels(&buffer, rect, builtin);
-    let external_after = color_pixels(&buffer, rect, external);
+    let external_after = color_pixels(&buffer, external_rect, external);
     assert_eq!(
         builtin_after, 0,
         "the badge no longer says `builtin`: {builtin_after} px"

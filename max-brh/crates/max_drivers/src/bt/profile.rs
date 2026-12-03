@@ -162,6 +162,26 @@ pub struct StrategyProfile {
     /// then fields both the Fighter and the Bomber (§2.1 ×5 each), `CombinedArms` both
     /// the Tank and the Missile Crawler. Off in the before-cut of the cycle-5 report.
     pub unit_variety: bool,
+    /// Cycle 6: the **stale-target release** rules of the long soak.
+    ///
+    /// The soak found the army parked for ~90 rounds with three independent causes:
+    ///
+    /// 1. a `MoveToAttack` whose target died or left the scan stays on the unit (a new
+    ///    packet is refused as "would reset a running attack"), so the combat group is
+    ///    never ordered again — [`crate::bt::tree`] releases such an order when its
+    ///    `enemy_unit` is no longer visible;
+    /// 2. the weapon-reach test used the Chebyshev distance, which is larger on the
+    ///    diagonal than the engine's Euclidean `Access_IsWithinAttackRange`: the tree
+    ///    ordered an attack from a cell the engine refuses, and the order could never
+    ///    fire. The flag selects the engine's own `dx² + dy² ≤ r²` test;
+    /// 3. cycle 4's fog approach marches to the cell where the enemy was last seen; a
+    ///    group that arrives there and still sees nothing holds for the rest of the match,
+    ///    because the sighting is never spent and the waypoint sweep of
+    ///    [`Aggression::fog_search`] cannot fire — the approach now falls through to the
+    ///    sweep once the whole group stands within its engagement reach of the memory.
+    ///
+    /// Off in the cycle-6 before-cut (the cycle-5 tree).
+    pub release_stale_targets: bool,
 }
 
 /// Multiplier a type gets when the strategy's upgrade list names it.
@@ -1015,6 +1035,9 @@ impl StrategyProfile {
             defense_builder: !defense.is_empty(),
             // Cycle 5: the tied top weights become a portfolio (Fighter + Bomber).
             unit_variety: true,
+            // Cycle 6: a stale attack order and a spent sighting are released; the
+            // sweep then takes over (the long soak's late-game stall).
+            release_stale_targets: true,
         }
     }
 
@@ -1088,6 +1111,20 @@ impl StrategyProfile {
         if matches!(strategy, AiStrategy::CombinedArms) {
             profile.aggression.army_target = 3;
         }
+
+        profile
+    }
+
+    /// The **before** cut of cycle 6 — the tree as cycle 5 shipped it.
+    ///
+    /// Only the cycle-6 stale-target release is reverted: a dead `MoveToAttack` keeps the
+    /// unit parked and a reached sighting is never spent, so the group holds instead of
+    /// resuming the waypoint sweep. Everything cycles 1–5 added stays on, so the
+    /// cycle-6 before/after rows measure the release rules alone.
+    pub const fn cycle6_initial(strategy: AiStrategy) -> Self {
+        let mut profile = Self::for_strategy(strategy);
+
+        profile.release_stale_targets = false;
 
         profile
     }

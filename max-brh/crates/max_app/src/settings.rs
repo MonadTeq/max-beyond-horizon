@@ -298,6 +298,45 @@ pub struct WindowSettings {
     pub fullscreen: Option<bool>,
 }
 
+/// The `drivers` section: match configuration of the scripted AI drivers (cycle 6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DriverSettings {
+    /// The `plugin.bt-tree` training tree (`drivers.bt_tree`).
+    pub bt_tree: BtTreeSettings,
+}
+
+/// The `drivers.bt_tree` section: which strategy the training tree plays.
+///
+/// The training tree is parameterised by a [`max_drivers::StrategyProfile`]
+/// (`scripted-ai-training.md` §2.1); the owner-decided default is **CombinedArms**.
+/// The `Players` screen shows the slug on the `bt-tree` badge, and the match start
+/// passes it to the driver as its settings text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BtTreeSettings {
+    /// The strategy of the tree.
+    pub profile: max_drivers::StrategyProfile,
+}
+
+impl Default for BtTreeSettings {
+    fn default() -> Self {
+        Self {
+            profile: max_drivers::StrategyProfile::default(),
+        }
+    }
+}
+
+impl BtTreeSettings {
+    /// The strategy's settings token (`combined_arms`, `scout_horde`, …).
+    pub const fn slug(&self) -> &'static str {
+        self.profile.slug()
+    }
+
+    /// The profile the tree plays.
+    pub const fn profile(&self) -> max_drivers::StrategyProfile {
+        self.profile
+    }
+}
+
 /// Parsed `settings.jsonc`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Settings {
@@ -314,6 +353,9 @@ pub struct Settings {
     /// start. The API key itself is never stored here: [`max_ai_llm::ProviderConfig`]
     /// reads it from `api_key_env` ([`max_ai_llm::ProviderConfig::resolve_key`]).
     pub llm: Option<SlotProviders>,
+    /// The `drivers` section (cycle 6): the training tree's strategy
+    /// (`drivers.bt_tree.strategy`, CombinedArms when absent).
+    pub drivers: DriverSettings,
 }
 
 impl Settings {
@@ -929,6 +971,9 @@ struct SettingsFile {
     /// per-slot overrides, N11). Absent — no LLM choice in the setup screen.
     #[serde(default)]
     llm: Option<SlotProviders>,
+    /// The `drivers` section (cycle 6): the training tree's strategy.
+    #[serde(default)]
+    drivers: DriversFile,
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -969,6 +1014,22 @@ struct WindowFile {
     scale: Option<u32>,
     #[serde(default)]
     fullscreen: Option<bool>,
+}
+
+/// The `drivers` section of the file: the scripted drivers' match configuration.
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DriversFile {
+    #[serde(default)]
+    bt_tree: BtTreeFile,
+}
+
+/// The `drivers.bt_tree` section: the strategy slug (`combined_arms`, `air`, …).
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BtTreeFile {
+    #[serde(default)]
+    strategy: Option<String>,
 }
 
 impl SettingsFile {
@@ -1037,6 +1098,23 @@ impl SettingsFile {
             llm.validate()?;
         }
 
+        // Cycle 6: `drivers.bt_tree.strategy` selects the training tree's profile.
+        // An unknown token must be a visible launch error, not a silent CombinedArms:
+        // the badge promises the profile the match actually plays.
+        let bt_tree = match self.drivers.bt_tree.strategy.as_deref() {
+            None => BtTreeSettings::default(),
+            Some(value) => {
+                let settings = format!("{{\"strategy\":\"{value}\"}}");
+                let Some(profile) = max_drivers::StrategyProfile::requested(&settings) else {
+                    return Err(SettingsError::UnsupportedDriverStrategy {
+                        value: value.to_string(),
+                    });
+                };
+
+                BtTreeSettings { profile }
+            }
+        };
+
         Ok(Settings {
             display: DisplaySettings {
                 scale,
@@ -1049,6 +1127,7 @@ impl SettingsFile {
                 fullscreen: self.window.fullscreen,
             },
             llm: self.llm,
+            drivers: DriverSettings { bt_tree },
         })
     }
 }
@@ -1185,6 +1264,16 @@ pub enum SettingsError {
     /// The `llm` section parsed but is unusable (empty URL/model, unknown slot).
     #[error("llm: {0}")]
     Llm(#[from] max_ai_llm::ConfigError),
+    /// `drivers.bt_tree.strategy` names an unknown strategy.
+    #[error(
+        "drivers.bt_tree.strategy: unsupported strategy \"{value}\"; supported tokens are \
+         \"random\", \"defensive\", \"missiles\", \"air\", \"sea\", \"scout_horde\", \
+         \"tank_horde\", \"fast_attack\", \"combined_arms\" and \"espionage\""
+    )]
+    UnsupportedDriverStrategy {
+        /// The rejected value.
+        value: String,
+    },
     /// The CLI multiplier is unsupported (delegated to the presentation switch).
     #[error(transparent)]
     Presentation(#[from] PresentationModeError),

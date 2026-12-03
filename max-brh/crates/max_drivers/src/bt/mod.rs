@@ -68,3 +68,22 @@ pub fn training_driver() -> ReferenceDriver {
 pub fn training_driver_for(profile: StrategyProfile) -> ReferenceDriver {
     crate::event::EventDriverHost::new(BtDriver::training_with(profile), training_manifest())
 }
+
+/// A fresh **fair** training driver (cycle 6): the training tree under the honest
+/// [`Fairness::Fair`] manifest, installable in a release build (gate G5).
+///
+/// This is the driver the `Players` screen's `bt-tree` slot installs: the tree reads
+/// only the `FogOfWar` projection, so the match is the release-mode behavior
+/// (`scripted-ai-training.md` §4.1). The dev [`training_driver`] keeps the unfair
+/// manifest for the full-observation grids of cycles 1–3.
+pub fn fair_training_driver() -> ReferenceDriver {
+    crate::event::EventDriverHost::new(BtDriver::training(), fair_training_manifest())
+}
+
+/// A fresh **fair** training driver of one strategy profile (cycle 6).
+pub fn fair_training_driver_for(profile: StrategyProfile) -> ReferenceDriver {
+    crate::event::EventDriverHost::new(
+        BtDriver::training_with(profile),
+        fair_training_manifest(),
+    )
+}

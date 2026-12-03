@@ -2267,6 +2267,9 @@ fn run_ui(cli: &Cli) -> Result<()> {
     // models and the match start resolves the `llm.*` slot id against it. It is match
     // configuration, not presentation: keep the same document in both places.
     app.set_slot_providers(settings.llm.clone());
+    // Cycle 6: the training tree's strategy (`drivers.bt_tree.strategy`). Match
+    // configuration like the LLM document: the same profile in the menu and the match.
+    app.set_bt_tree_profile(settings.drivers.bt_tree.profile());
     if let Some(providers) = &settings.llm {
         let models = providers.models().join(", ");
         println!(
@@ -2328,9 +2331,12 @@ fn run_ui(cli: &Cli) -> Result<()> {
     // `Introduction`: INTROFLC → maxint.mve next to MAX.RES (see Assets::load).
     ctx.intro_mve_path = app.assets().and_then(|assets| assets.intro_mve.clone());
     ctx.preferences = app.preferences().clone();
-    // The `Players` driver cycle: `builtin` → `plugin` → `llm.<model>` for every model
-    // of the `llm` section (N11). `None` keeps the pre-LLM two-state cycle.
+    // The `Players` driver cycle: `builtin` → `plugin` → `bt-tree` → `llm.<model>`
+    // for every model of the `llm` section (N11). `None` keeps the pre-LLM cycle.
     ctx.llm_providers = settings.llm.clone();
+    // Cycle 6: the training tree's strategy (`drivers.bt_tree.strategy`); the form
+    // shows it on the badge and the match start plays it.
+    ctx.bt_tree_profile = settings.drivers.bt_tree.profile();
     // The `Setup` dialog's video rows show the presentation the window runs:
     // `CLI > settings.jsonc > default` at launch, then the dialog's own choice.
     ctx.video = presentation.video_choice();

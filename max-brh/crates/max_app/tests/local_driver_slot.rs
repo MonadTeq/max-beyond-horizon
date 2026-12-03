@@ -109,8 +109,8 @@ fn run_until_player_turn(app: &mut App, limit: usize) -> bool {
 }
 
 /// The setup form offers the driver on a `Computer` slot: the right click on the
-/// "Computer" button cycles it (`builtin` ⇄ `plugin`), and a slot that stops being a
-/// computer slot loses its driver.
+/// "Computer" button cycles it (`builtin` → `plugin` → `bt-tree` → `builtin`), and a
+/// slot that stops being a computer slot loses its driver.
 #[test]
 fn the_setup_form_cycles_the_driver_of_a_computer_slot() {
     let mut form = GameSetupForm::default();
@@ -126,6 +126,20 @@ fn the_setup_form_cycles_the_driver_of_a_computer_slot() {
         Some(max_drivers::SCRIPTED_DRIVER_ID.to_string())
     );
     assert!(form.driver_status_line().contains("scripted demo"));
+
+    // Cycle 6: the training tree follows the scripted demo in the plugin cycle.
+    form.cycle_team_driver(1);
+    assert_eq!(
+        form.setup.team_drivers[1]
+            .as_ref()
+            .map(|id| id.as_str().to_string()),
+        Some(max_drivers::BT_DRIVER_ID.to_string())
+    );
+    assert!(
+        form.driver_status_line().contains("bt-tree combined_arms"),
+        "got {}",
+        form.driver_status_line()
+    );
 
     form.cycle_team_driver(1);
     assert_eq!(
@@ -253,6 +267,112 @@ fn the_driver_plays_its_turn_and_the_match_advances() {
     assert!(
         log.contains(max_drivers::SCRIPTED_DRIVER_ID),
         "the report names the driver id, got:\n{log}"
+    );
+}
+
+/// Setup for the training-tree match: GREEN is the `plugin.bt-tree` slot; the tree's
+/// profile comes from `App::set_bt_tree_profile` (the `drivers.bt_tree` section of
+/// `settings.jsonc`).
+fn setup_vs_bt_tree() -> LocalSetup {
+    let mut setup = setup_vs_driver(true);
+
+    setup.set_team_driver(
+        TeamId::GREEN,
+        Some(max_drivers::DriverId::new(max_drivers::BT_DRIVER_ID)),
+    );
+
+    setup
+}
+
+/// Cycle 6: the `Players` screen offers the training tree, and a match started with
+/// that slot **plays the training tree** through the ordinary local machine (the
+/// `bt-tree` slot is installed fair, keeps `SlotDriver::External`, and the port's own
+/// AI creates no task for it).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn the_bt_tree_slot_plays_the_training_tree() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    // The menu path: builtin -> plugin -> bt-tree on the compact form.
+    let mut form = GameSetupForm::default();
+    form.select_team_type(1, TeamKind::Computer);
+    form.cycle_team_driver(1);
+    form.cycle_team_driver(1);
+
+    assert_eq!(
+        form.driver_badge(1).map(|badge| badge.label),
+        Some("bt-tree combined_arms".to_string()),
+        "the badge reports the profile the match plays"
+    );
+
+    let mut app = local_app().expect("local app");
+    // The `drivers.bt_tree.strategy` of `settings.jsonc`, as the UI layer applies it.
+    app.set_bt_tree_profile(max_drivers::StrategyProfile::for_strategy(
+        max_core::enums::AiStrategy::CombinedArms,
+    ));
+
+    app.start_local_game(&setup_vs_bt_tree())
+        .expect("local match with the training tree");
+
+    assert_eq!(
+        app.state_ref().slot_driver(TeamId::GREEN),
+        SlotDriver::External,
+        "the training-tree slot is led from outside"
+    );
+
+    let log = app.hud().log.lines().join("\n");
+    assert!(log.contains("bt-tree training"), "got:\n{log}");
+
+    assert!(
+        run_until_player_turn(&mut app, 600),
+        "the match must reach the human turn"
+    );
+    let turn_before = app.state_ref().turn_counter();
+
+    app.local_end_turn();
+
+    let mut reached_next_round = false;
+    for _ in 0..2_000 {
+        app.local_update(0.0);
+
+        if app.local().is_none_or(|local| local.finished()) {
+            break;
+        }
+
+        if app.local().map(|local| local.phase) == Some(LocalPhase::PlayerTurn)
+            && app.state_ref().turn_counter() > turn_before
+        {
+            reached_next_round = true;
+            break;
+        }
+    }
+
+    assert!(
+        reached_next_round,
+        "the training tree must close its turn and the match must advance"
+    );
+
+    let log = app.hud().log.lines().join("\n");
+    assert!(
+        log.contains(max_drivers::BT_DRIVER_ID),
+        "the turn report names the training driver, got:\n{log}"
+    );
+
+    let state = app.state_ref();
+
+    assert!(
+        state.ai().task_manager.tasks().is_empty(),
+        "the port's own AI must create no task for the training-tree slot"
+    );
+    assert_eq!(
+        state.ai().players[TeamId::GREEN.0 as usize].end_turn_retry_counter,
+        0,
+        "Ai_CheckEndTurn must not drive a training-tree slot"
     );
 }
 

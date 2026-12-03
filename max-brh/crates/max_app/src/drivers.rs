@@ -43,9 +43,11 @@ use crate::local::{LocalSetup, LOCAL_TEAM_COUNT};
 pub fn driver_by_id(id: &DriverId) -> Option<Box<dyn PlayerDriver>> {
     match id.as_str() {
         SCRIPTED_DRIVER_ID => Some(Box::new(ScriptedDriver::new())),
-        // Phase Ф2 (`ai-plugin-design.md` §4.6.8): the reference behavior-tree driver,
-        // threaded adapter included. The host stays synchronous — it only sees the trait.
-        BT_DRIVER_ID => Some(Box::new(max_drivers::reference_driver())),
+        // Cycles 1–6 (`scripted-ai-training.md`): the **fair** training tree, threaded
+        // adapter included. The honest manifest (`Fairness::Fair`) is what makes the
+        // `bt-tree` slot playable in a release build (gate G5); the strategy profile
+        // arrives through `DriverConfig::settings` at install time.
+        BT_DRIVER_ID => Some(Box::new(max_drivers::fair_training_driver())),
         // An LLM id is resolved against the slot document at install time; the bare
         // adapter still parses `DriverConfig::settings` in `configure` (defaults).
         id if crate::llm::is_llm_driver(&DriverId::new(id)) => Some(Box::new(LlmDriver::new())),
@@ -62,7 +64,7 @@ pub fn driver_id_known(id: &DriverId) -> bool {
 pub fn driver_label(id: &DriverId) -> String {
     match id.as_str() {
         SCRIPTED_DRIVER_ID => "scripted demo".to_string(),
-        BT_DRIVER_ID => "behavior tree (reference)".to_string(),
+        BT_DRIVER_ID => "bt-tree training".to_string(),
         _ if crate::llm::is_llm_driver(id) => {
             format!("LLM {}", crate::llm::model_label(None, id))
         }
@@ -94,11 +96,18 @@ pub fn install_local_drivers<D>(
 where
     D: max_core::universe::Dispatcher,
 {
-    install_local_drivers_with(universe, host, setup, None, None)
+    install_local_drivers_with(
+        universe,
+        host,
+        setup,
+        None,
+        None,
+        max_drivers::StrategyProfile::default(),
+    )
 }
 
-/// [`install_local_drivers`] with the match-level LLM document and an optional
-/// transport.
+/// [`install_local_drivers`] with the match-level LLM document, an optional transport
+/// and the training-tree strategy profile.
 ///
 /// * `providers` — the `llm` section of `settings.jsonc` (N11). An `llm.<model>` id is
 ///   resolved to its slot settings here; a model the document no longer offers is
@@ -106,12 +115,16 @@ where
 /// * `transport` — the HTTP transport of the LLM adapters. `None` — the built-in TCP
 ///   transport (HTTP always, HTTPS with the `tls` feature). Tests inject a mock, so a
 ///   whole local match runs without a provider.
+/// * `bt_tree` — the strategy profile of the `plugin.bt-tree` slot (`drivers.bt_tree`
+///   of `settings.jsonc`, cycle 6). It is passed as the driver's settings text, so the
+///   tree is rebuilt from the configuration the `Players` screen showed.
 pub fn install_local_drivers_with<D>(
     universe: &mut max_core::universe::GameUniverse<D>,
     host: &mut DriverHost,
     setup: &LocalSetup,
     providers: Option<&SlotProviders>,
     transport: Option<Arc<dyn HttpTransport>>,
+    bt_tree: max_drivers::StrategyProfile,
 ) -> Vec<(TeamId, Result<(), DriverError>)>
 where
     D: max_core::universe::Dispatcher,
@@ -174,6 +187,14 @@ where
         // The driver's own generator is seeded by the host from the match seed
         // (`ai-plugin-design.md` §4.6.6) — never from the simulation's RNG.
         config.match_seed = setup.seed;
+
+        // Cycle 6: the training tree's strategy is match configuration
+        // (`drivers.bt_tree.strategy` of settings.jsonc). `BtDriver::configure`
+        // rebuilds the tree from this text, so the profile the `Players` screen
+        // showed is the profile that plays.
+        if id.as_str() == BT_DRIVER_ID {
+            config = config.with_settings(bt_tree.settings());
+        }
 
         match host.install(team, driver, config) {
             Ok(()) => {

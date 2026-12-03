@@ -328,6 +328,31 @@ pub fn player_driver_badge_rect(row: usize) -> PixelRect {
     PixelRect::new(button.ulx, button.uly + button.height + 2, button.width, 11)
 }
 
+/// Width of the badge strip when an **external** driver label is drawn (cycle 6).
+///
+/// The strip may extend into the empty gap between the `Computer` and `None` columns:
+/// rows step by 92 px while a button is 71 px high, so the badge line crosses no art.
+/// The `builtin` badge keeps the 55-px [`player_driver_badge_rect`] geometry, so the
+/// `CHOSPLYR` golden frames (drawn with the default `builtin` slot) do not change.
+pub const DRIVER_BADGE_EXTERNAL_WIDTH: i32 = 110;
+
+/// Rectangle the driver label is drawn in: the button-width strip for the built-in
+/// AI, the wider strip for an external driver (`bt-tree combined_arms` must fit).
+pub fn player_driver_label_rect(row: usize, external: bool) -> PixelRect {
+    let badge = player_driver_badge_rect(row);
+
+    if external {
+        PixelRect::new(
+            badge.ulx,
+            badge.uly,
+            DRIVER_BADGE_EXTERNAL_WIDTH,
+            badge.height,
+        )
+    } else {
+        badge
+    }
+}
+
 /// Hit area of the right click that cycles the driver of a `Computer` slot: the
 /// `Computer` type button together with the badge strip under it
 /// (`ai-plugin-design.md` §6.3).
@@ -589,8 +614,8 @@ pub enum SetupTransition {
 /// the right click at once.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DriverBadge {
-    /// Short label of the driver state: `builtin`, `plugin`, or the LLM model name
-    /// (`deepseek-chat`, §6.3).
+    /// Short label of the driver state: `builtin`, `plugin`, the training profile
+    /// (`bt-tree combined_arms`), or the LLM model name (`deepseek-chat`, §6.3).
     pub label: String,
     /// The slot is led from outside (`plugin`/`llm`); the badge is highlighted.
     pub external: bool,
@@ -624,9 +649,16 @@ pub struct GameSetupForm {
     /// Models the `llm` section of `settings.jsonc` offers (N11), in cycle order.
     ///
     /// Empty — no LLM model is configured, so the right click stays
-    /// `builtin` ⇄ `plugin`. The full provider document stays in the application; the
+    /// `builtin` → `plugin` → `bt-tree` → `llm.<model>`. The full provider document
+    /// stays in the application; the
     /// form keeps only the plain id/model pairs (so `GameSetupForm` stays `Eq`).
     pub llm_models: Vec<crate::llm::LlmModelOption>,
+    /// Cycle 6: the strategy profile the `bt-tree` slot plays
+    /// (`drivers.bt_tree.strategy` of `settings.jsonc`; CombinedArms by default).
+    ///
+    /// The `Players` screen shows its slug on the badge and the match start passes it
+    /// to the driver as its settings text, so the badge is a promise the match keeps.
+    pub bt_tree_profile: max_drivers::StrategyProfile,
 }
 
 impl Default for GameSetupForm {
@@ -644,6 +676,7 @@ impl Default for GameSetupForm {
             clan_team: 0,
             clan_selection: max_core::enums::TeamClan::Random,
             llm_models: Vec::new(),
+            bt_tree_profile: max_drivers::StrategyProfile::default(),
         }
     }
 }
@@ -1305,14 +1338,25 @@ impl GameSetupForm {
     /// cycle (`ai-plugin-design.md` §6.3, N11).
     ///
     /// Called by the driver when the `Players` screen is opened; a form built by a
-    /// test without the call keeps the pre-LLM cycle (`builtin` ⇄ `plugin`).
+    /// test without the call keeps the no-LLM cycle (`builtin` → `plugin` → `bt-tree`).
     pub fn offer_llm_models(&mut self, providers: &max_ai_llm::SlotProviders) {
         self.llm_models = crate::llm::model_options(providers);
     }
 
+    /// Applies the training-tree strategy of `settings.jsonc` (cycle 6).
+    ///
+    /// Called by the driver when a setup screen is opened, next to
+    /// [`Self::offer_llm_models`]: the `bt-tree` badge then shows the profile the
+    /// match will play, and the match start passes the same profile to the driver.
+    pub fn offer_bt_tree_profile(&mut self, profile: max_drivers::StrategyProfile) {
+        self.bt_tree_profile = profile;
+    }
+
     /// Cycles the driver of a `Computer` slot:
-    /// `builtin` → `plugin` → `llm.<model>` (every configured model) → `builtin`
-    /// (`ai-plugin-design.md` §6.3, phases Ф1/Ф2).
+    /// `builtin` → `plugin` (scripted demo) → `bt-tree` (training tree) →
+    /// `llm.<model>` (every configured model) → `builtin`
+    /// (`ai-plugin-design.md` §6.3, `scripted-ai-training.md` §4.1; cycle 6 adds the
+    /// training tree to the cycle).
     ///
     /// The setup screen keeps the original three buttons; the driver is a port-side
     /// option on top of the "Computer" role (the original has no plugin AI at all),
@@ -1332,8 +1376,13 @@ impl GameSetupForm {
         let next = match current.as_ref().map(max_drivers::DriverId::as_str) {
             // No driver — the port's own AI; the first external driver is the plugin.
             None => Some(max_drivers::DriverId::new(max_drivers::SCRIPTED_DRIVER_ID)),
-            // The scripted demo is the only plugin of Ф1: the LLM models follow it.
-            Some(max_drivers::SCRIPTED_DRIVER_ID) => self
+            // The scripted demo is the deterministic demo adapter; the training tree
+            // follows it (cycle 6).
+            Some(max_drivers::SCRIPTED_DRIVER_ID) => {
+                Some(max_drivers::DriverId::new(max_drivers::BT_DRIVER_ID))
+            }
+            // The training tree: the LLM models follow.
+            Some(max_drivers::BT_DRIVER_ID) => self
                 .llm_models
                 .first()
                 .map(|option| max_drivers::DriverId::new(option.driver_id.clone())),
@@ -1350,6 +1399,9 @@ impl GameSetupForm {
             None => "builtin".to_string(),
             Some(id) if id.as_str() == max_drivers::SCRIPTED_DRIVER_ID => {
                 "plugin (scripted demo)".to_string()
+            }
+            Some(id) if id.as_str() == max_drivers::BT_DRIVER_ID => {
+                format!("bt-tree ({})", self.bt_tree_profile.slug())
             }
             Some(id) => {
                 let model = self
@@ -1396,6 +1448,10 @@ impl GameSetupForm {
 
         let label = if driver.as_str() == max_drivers::SCRIPTED_DRIVER_ID {
             "plugin".to_string()
+        } else if driver.as_str() == max_drivers::BT_DRIVER_ID {
+            // Cycle 6: the badge carries the strategy the match will play, so the
+            // owner sees which training tree the slot fields (`bt-tree combined_arms`).
+            format!("bt-tree {}", self.bt_tree_profile.slug())
         } else {
             self.llm_models
                 .iter()
@@ -1429,10 +1485,16 @@ impl GameSetupForm {
                 continue;
             };
 
+            let label = if driver.as_str() == max_drivers::BT_DRIVER_ID {
+                format!("bt-tree {}", self.bt_tree_profile.slug())
+            } else {
+                crate::drivers::driver_label(driver)
+            };
+
             parts.push(format!(
                 "{}={}",
                 crate::hotseat::team_display_name(TeamId(row as u8)),
-                crate::drivers::driver_label(driver)
+                label
             ));
         }
 
@@ -2003,17 +2065,19 @@ fn draw_players(
 
         // M-AI (Ф1): the driver of the slot is port-only state — the badge under the
         // slot's `Computer` button shows it without `--debug-text`
-        // (`ai-plugin-design.md` §6.3). The right click cycles `builtin` ⇄ `plugin`,
-        // so the owner sees the result immediately.
+        // (`ai-plugin-design.md` §6.3). The right click cycles
+        // `builtin` → `plugin` → `bt-tree` → `llm.*`, so the owner sees the result
+        // immediately; an external label uses the wider strip so the cycle-6 profile
+        // (`bt-tree combined_arms`) fits.
         if let Some(badge) = form.driver_badge(row) {
-            let badge_rect = player_driver_badge_rect(row);
+            let badge_rect = player_driver_label_rect(row, badge.external);
             let base = if badge.external {
                 palette.rgba(YELLOW.0)
             } else {
                 palette.rgba(GREEN)
             };
 
-            // A model name may be wider than the 55 px strip: the badge is chrome,
+            // A model name may be wider than the strip: the badge is chrome,
             // so it is clipped to its own width instead of spilling over the screen.
             let label = truncate_to_width(&badge.label, badge_rect.width, font);
 

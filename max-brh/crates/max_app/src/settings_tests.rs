@@ -1150,9 +1150,56 @@ fn the_llm_section_is_a_slot_providers_document() {
     assert_eq!(parse(r#"{ "window": { "scale": 0 } }"#).llm, None);
 }
 
+/// Cycle 6: `drivers.bt_tree.strategy` selects the training tree's profile, and an
+/// unknown token is a launch error rather than a silent CombinedArms.
 #[test]
-fn a_broken_llm_section_is_a_visible_launch_error() {
-    // Empty endpoint: the document parses but is unusable.
+fn the_drivers_section_selects_the_training_strategy() {
+    // The owner-decided default when the section is absent: CombinedArms.
+    assert_eq!(
+        parse(r#"{ "window": { "scale": 0 } }"#)
+            .drivers
+            .bt_tree
+            .slug(),
+        "combined_arms"
+    );
+
+    let settings = parse(r#"{ "drivers": { "bt_tree": { "strategy": "air" } } }"#);
+    assert_eq!(settings.drivers.bt_tree.slug(), "air");
+    assert_eq!(
+        settings.drivers.bt_tree.profile().strategy,
+        max_core::enums::AiStrategy::Air
+    );
+
+    // The oracle name spelling is accepted too (`Air`, `TankHorde`).
+    let settings = parse(r#"{ "drivers": { "bt_tree": { "strategy": "TankHorde" } } }"#);
+    assert_eq!(settings.drivers.bt_tree.slug(), "tank_horde");
+
+    let error = Settings::parse(r#"{ "drivers": { "bt_tree": { "strategy": "nope" } } }"#)
+        .expect_err("an unknown strategy must be a visible launch error");
+    assert!(
+        matches!(error, SettingsError::UnsupportedDriverStrategy { .. }),
+        "{error}"
+    );
+}
+
+/// The repository `settings.jsonc` itself (the shipped template) parses and carries the
+/// cycle-6 `drivers.bt_tree.strategy` section.
+#[test]
+fn the_repository_settings_file_parses() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../settings.jsonc");
+
+    if !path.is_file() {
+        return;
+    }
+
+    let text = std::fs::read_to_string(&path).expect("read the repository settings");
+    let settings = Settings::parse(&text).expect("the shipped settings.jsonc must parse");
+
+    assert_eq!(settings.drivers.bt_tree.slug(), "combined_arms");
+}
+
+#[test]
+fn a_broken_llm_section_is_a_visible_launch_error() {    // Empty endpoint: the document parses but is unusable.
     let error = Settings::parse(
         r#"{ "llm": { "default": { "provider": { "base_url": "", "model": "m" } } } }"#,
     )

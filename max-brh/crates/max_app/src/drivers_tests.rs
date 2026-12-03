@@ -12,8 +12,8 @@ use max_core::universe::GameUniverse;
 use crate::local::{LocalSetup, LOCAL_TEAM_COUNT};
 
 use super::{
-    driver_by_id, driver_label, install_local_drivers, installation_log_line, observation_for,
-    refusal_log_line,
+    driver_by_id, driver_label, install_local_drivers, install_local_drivers_with,
+    installation_log_line, observation_for, refusal_log_line,
 };
 use max_drivers::{DriverHost, ScriptedDriver, BT_DRIVER_ID, SCRIPTED_DRIVER_ID};
 
@@ -54,13 +54,15 @@ fn the_registry_knows_the_reference_drivers() {
     assert!(driver_by_id(&known).is_some());
     assert_eq!(driver_label(&known), "scripted demo");
 
-    // Ф2 (`ai-plugin-design.md` §4.6.8): the reference behavior-tree driver is a driver
-    // like any other — the host still sees only the synchronous trait.
+    // Cycles 1–6 (`scripted-ai-training.md`): the training tree is a driver like any
+    // other — the host still sees only the synchronous trait. Cycle 6 installs the
+    // **fair** form, so the slot is playable in a release build (gate G5).
     let reference = max_drivers::DriverId::new(BT_DRIVER_ID);
-    let driver = driver_by_id(&reference).expect("the reference driver ships");
+    let driver = driver_by_id(&reference).expect("the training driver ships");
 
     assert_eq!(driver.manifest().id.as_str(), BT_DRIVER_ID);
-    assert_eq!(driver_label(&reference), "behavior tree (reference)");
+    assert_eq!(driver.manifest().fairness, max_drivers::Fairness::Fair);
+    assert_eq!(driver_label(&reference), "bt-tree training");
 
     // Ф2: an `llm.<model>` id names the adapter; the slot settings come from the
     // `SlotProviders` document at install time (`driver_by_id` only proves the id).
@@ -97,6 +99,33 @@ fn the_reference_driver_installs_through_the_local_host() {
     // simulation.
     let config = host.config(TeamId::GREEN).expect("the configuration");
     assert_eq!(config.match_seed, setup.seed);
+}
+
+#[test]
+fn the_bt_tree_slot_receives_the_configured_profile() {
+    let mut universe = world();
+    let mut host = DriverHost::new();
+    let mut setup = setup_with_driver(1);
+    setup.set_team_driver(
+        TeamId::GREEN,
+        Some(max_drivers::DriverId::new(BT_DRIVER_ID)),
+    );
+
+    let profile = max_drivers::StrategyProfile::for_strategy(max_core::enums::AiStrategy::Air);
+    let report = install_local_drivers_with(&mut universe, &mut host, &setup, None, None, profile);
+
+    assert_eq!(report.len(), 1);
+    assert!(report[0].1.is_ok(), "the fair training driver installs");
+    assert_eq!(
+        host.config(TeamId::GREEN).expect("the configuration").settings,
+        profile.settings(),
+        "the strategy of the menu (and settings.jsonc) reaches the driver"
+    );
+    assert_eq!(
+        host.manifest(TeamId::GREEN).expect("the manifest").fairness,
+        max_drivers::Fairness::Fair,
+        "the slot is installed under the honest manifest"
+    );
 }
 
 #[test]

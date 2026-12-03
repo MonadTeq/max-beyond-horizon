@@ -152,13 +152,30 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
             Node::Condition(Condition::CanEngage {
                 max_range: aggression.engagement_range,
                 demand_quarters: aggression.demand_quarters,
+                euclidean: profile.release_stale_targets,
             }),
             Node::Action(Action::EngagePriorityTarget {
                 max_range: aggression.engagement_range,
                 demand_quarters: aggression.demand_quarters,
+                euclidean: profile.release_stale_targets,
             }),
         ]),
     ];
+
+    // 1b. Cycle 6: a dead `MoveToAttack` (target gone, or out of reach with no route)
+    //     parks the unit for the rest of the match — the long soak's army stood still for
+    //     ninety rounds with this order. Clear it with `ORDER_SENTRY` before the combat
+    //     branches, so this tick's or the next tick's engagement/advance can order the
+    //     unit again. The branch is data: the cycle-6 before-cut turns it off.
+    if profile.release_stale_targets {
+        branches.insert(
+            1,
+            Node::Sequence(vec![
+                Node::Condition(Condition::StaleAttackOrder),
+                Node::Action(Action::ReleaseStaleAttacks),
+            ]),
+        );
+    }
 
     // 2b. Combat, the endgame (cycle 4): with the army clearly stronger, stop trading and
     //     concentrate on the enemy complex — buildings and key units by `P(t)` (§3.5).
@@ -166,9 +183,11 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
         branches.push(Node::Sequence(vec![
             Node::Condition(Condition::FinishOff {
                 ratio: aggression.finish_off_ratio,
+                euclidean: profile.release_stale_targets,
             }),
             Node::Action(Action::FinishOff {
                 ratio: aggression.finish_off_ratio,
+                euclidean: profile.release_stale_targets,
             }),
         ]));
     }
@@ -190,12 +209,14 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
                 remember: aggression.fog_memory,
                 search: aggression.fog_search,
                 gather,
+                release: profile.release_stale_targets,
             }),
             Node::Action(Action::AdvanceOnEnemy {
                 max_range: aggression.engagement_range,
                 remember: aggression.fog_memory,
                 search: aggression.fog_search,
                 gather,
+                release: profile.release_stale_targets,
             }),
         ]));
     }

@@ -16,7 +16,8 @@ use std::path::{Path, PathBuf};
 
 use max_app::qa::QaMenuClient;
 use max_app::setup::{
-    player_driver_badge_rect, player_type_button_rect, GameSetupForm, SetupScreen,
+    player_driver_badge_rect, player_driver_label_rect, player_type_button_rect, GameSetupForm,
+    SetupScreen,
 };
 
 use max_app::ui::{InputEvent, Screen, Transition, UiContext};
@@ -80,8 +81,8 @@ fn team_type(screen: &Screen, row: usize) -> TeamKind {
 }
 
 /// The right click on the `Computer` button of the GREEN slot cycles its driver:
-/// `builtin` → `plugin` → `builtin`. The team types and the other slots are
-/// untouched, and the screen does not change.
+/// `builtin` → `plugin` → `bt-tree` → `builtin` (cycle 6 adds the training tree). The
+/// team types and the other slots are untouched, and the screen does not change.
 #[test]
 fn right_click_on_the_computer_slot_cycles_the_driver() {
     let (mut screen, mut ctx) = players();
@@ -100,9 +101,16 @@ fn right_click_on_the_computer_slot_cycles_the_driver() {
 
     assert_eq!(right_click(&mut screen, &mut ctx, 1), Transition::None);
     assert_eq!(
+        driver_of(&screen, 1).as_deref(),
+        Some(max_drivers::BT_DRIVER_ID),
+        "the training tree follows the plugin in the cycle"
+    );
+
+    assert_eq!(right_click(&mut screen, &mut ctx, 1), Transition::None);
+    assert_eq!(
         driver_of(&screen, 1),
         None,
-        "the second right click returns the slot to the built-in AI"
+        "the third right click returns the slot to the built-in AI"
     );
 
     // The badge under the button is the visible half of the choice: a right click on
@@ -265,5 +273,22 @@ fn the_driver_choice_is_visible_on_the_players_screen() {
     assert_eq!(
         builtin_after, 0,
         "the badge no longer says `builtin`: {builtin_after} px"
+    );
+
+    // Cycle 6: the training tree follows the plugin; its `bt-tree combined_arms` label
+    // uses the wider strip and is drawn in the highlighted colour too.
+    assert_eq!(right_click(&mut screen, &mut ctx, 1), Transition::None);
+    screen.render(&mut buffer, ctx.view(Some(&app)));
+
+    let training_rect = player_driver_label_rect(1, true);
+    let training_pixels = color_pixels(&buffer, training_rect, plugin);
+    assert!(
+        training_pixels > 20,
+        "the `bt-tree` badge must be drawn and highlighted: {training_pixels} px"
+    );
+    assert_eq!(
+        color_pixels(&buffer, rect, builtin),
+        0,
+        "no builtin badge on the training-tree slot"
     );
 }

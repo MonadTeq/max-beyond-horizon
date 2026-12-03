@@ -690,6 +690,11 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// resolved here at match start, and the document never enters the snapshot/CRC.
     /// `None` — no LLM model is configured (the pre-LLM behavior).
     slot_providers: Option<max_ai_llm::SlotProviders>,
+    /// Cycle 6: the strategy profile of the training tree (`drivers.bt_tree.strategy`
+    /// of `settings.jsonc`). Match configuration, never part of the snapshot/CRC: the
+    /// `Players` screen shows it on the `bt-tree` badge and the match start passes it
+    /// to the driver as its settings text.
+    bt_tree_profile: max_drivers::StrategyProfile,
     /// Open `BuildMenu` (P2). Not part of the snapshot/CRC — this is UI.
     build_menu: Option<buildmenu::BuildMenu>,
     /// Build site selection mode (`ORDER_STATE_SELECT_SITE`, C++
@@ -1339,6 +1344,17 @@ impl<D: Dispatcher> App<D> {
         self.slot_providers.as_ref()
     }
 
+    /// Assigns the training-tree strategy profile (`drivers.bt_tree.strategy` of
+    /// `settings.jsonc`, cycle 6) for the next local match.
+    pub fn set_bt_tree_profile(&mut self, profile: max_drivers::StrategyProfile) {
+        self.bt_tree_profile = profile;
+    }
+
+    /// The configured training-tree strategy profile (CombinedArms by default).
+    pub const fn bt_tree_profile(&self) -> max_drivers::StrategyProfile {
+        self.bt_tree_profile
+    }
+
     /// Adapter diagnostics of the driver that leads `team` (tokens, prompt, commands).
     ///
     /// The smoke run (`examples/llm_smoke.rs`) uses it to log a live provider match;
@@ -1376,6 +1392,7 @@ impl<D: Dispatcher> App<D> {
             local: None,
             driver_host: max_drivers::DriverHost::new(),
             slot_providers: None,
+            bt_tree_profile: max_drivers::StrategyProfile::default(),
             build_menu: None,
             build_site: None,
             save_load: None,

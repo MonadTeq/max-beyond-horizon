@@ -72,8 +72,10 @@ pub mod rng;
 pub mod scripted;
 
 pub use bt::{
-    bt_manifest, reference_driver, reference_tree, Action, AiBlackboard as BtBlackboard, BtDriver,
-    BtStatus, Condition, Node, OperationBudget, ReferenceDriver, SyncBtDriver,
+    bt_manifest, fair_training_driver, fair_training_driver_for, fair_training_manifest,
+    reference_driver, reference_tree, training_driver, training_driver_for, training_manifest,
+    training_tree, training_tree_for, Action, AiBlackboard as BtBlackboard, BtDriver, BtStatus,
+    Condition, Node, OperationBudget, ReferenceDriver, StrategyProfile, SyncBtDriver,
     ThreatMap as DriverThreatMap, BT_DRIVER_ID, BT_DRIVER_VERSION, BT_MAX_OPERATIONS,
 };
 pub use driver::{
