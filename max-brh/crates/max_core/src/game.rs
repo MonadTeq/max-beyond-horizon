@@ -2542,12 +2542,18 @@ impl GameState {
     /// the walk are skipped (as in C++: the `SmartList` iterator after
     /// `Remove` of the current node is not continued), ones added to the start/end
     /// of the list are not visited in this pass.
+    ///
+    /// In Turn Based a foreign team's unit is **frozen** ([`Self::order_pass_frozen`]):
+    /// its orders wait for its own turn. The engine-driven combat states (a reaction
+    /// shot, a death blast) are the only foreign work executed here.
     pub fn process_unit_orders(&mut self, kind: UnitListKind) {
         let ids = self.lists[kind.index()].clone();
         for id in ids {
-            if self.has_unit(id) {
-                unit_order::process_order(self, id);
+            let Some(unit) = self.unit(id) else { continue };
+            if self.order_pass_frozen(unit) {
+                continue;
             }
+            unit_order::process_order(self, id);
         }
     }
 
@@ -2810,6 +2816,12 @@ impl GameState {
                     continue;
                 }
 
+                // A frozen foreign route banks no credit: it stands still until its
+                // own turn ([`Self::order_pass_frozen`]).
+                if self.order_pass_frozen(unit) {
+                    continue;
+                }
+
                 moving.push((*id, Self::route_end(unit)));
             }
         }
@@ -2843,7 +2855,21 @@ impl GameState {
     /// (`while (Access_AreTaskEventsPending()) GameManager_ProgressTurn();`,
     /// `game_manager.cpp:488-490`, `:549-558`).
     ///
-    /// The **movement** part of the oracle predicate is ported here verbatim:
+    /// # Scope: the closing team only (owner decision 2026-12-04)
+    ///
+    /// The oracle walks every team's lists because its `UnitsManager_ProcessOrders`
+    /// runs for every unit in `GAME_STATE_8_IN_GAME`; the Turn Based invariant is
+    /// nonetheless that a team's orders belong to **its own** turn: they were given
+    /// and executed while that team's turn was active and are completed by the drain
+    /// of that team's own turn close. A foreign team's unit must therefore be
+    /// **frozen** until its own turn starts: it neither holds this boundary nor is
+    /// processed by it (see [`Self::order_pass_frozen`]). Reading the oracle's
+    /// predicate globally (`68427f6e`) let a foreign route/site work spill into the
+    /// closing team's turn — the owner's live defect "a GREEN unit walks during RED's
+    /// turn".
+    ///
+    /// The **movement** part of the oracle predicate is ported here verbatim, for the
+    /// closing team:
     ///
     /// ```c
     /// ((*it).GetOrder() == ORDER_MOVE && (*it).GetOrderState() != ORDER_STATE_EXECUTING_ORDER) ||
@@ -2875,16 +2901,13 @@ impl GameState {
     /// synchronous pathfinding resolves a request on the next tick, so the predicate
     /// turns false within the route length.
     ///
-    /// Scope: the oracle walks **all five unit lists of every team**
-    /// (`Access_AreTaskEventsPending`, `access.cpp:2270-2315`): a unit that is still
-    /// busy holds the turn boundary no matter whose turn it was on. The port used to
-    /// scan only the closing team and only movement/fire, which dropped the oracle's
-    /// tape/scaling/activation clauses: a constructor still in
-    /// `ORDER_AWAIT_TAPE_POSITIONING` (the construction site being prepared) or a
-    /// building still scaling closed the team's turn anyway and kept being processed —
-    /// by the global `UnitsManager_ProcessOrders` — into the **next** team's turn.
-    /// That is the live defect "GREEN acts before/while RED": the foreign team's site
-    /// work and routes played out while the human's turn was active.
+    /// The oracle's tape/scaling/activation clauses (`ORDER_AWAIT_TAPE_POSITIONING`,
+    /// `ORDER_AWAIT_SCALING`, `ORDER_ACTIVATE`, `ORDER_AWAIT_DISABLE|STEAL`) are kept
+    /// for the closing team: a constructor still preparing its construction site or a
+    /// building still scaling finishes that work inside its own turn close instead of
+    /// leaving it to the next team. They are **not** read from foreign teams any more:
+    /// that work is frozen by [`Self::order_pass_frozen`] and resumes in the foreign
+    /// team's own turn.
     ///
     /// Deviation from the oracle: the generic `ORDER_STATE_INIT` clause stays out.
     /// The movement clauses below already cover an `INIT` move order
@@ -2892,15 +2915,21 @@ impl GameState {
     /// (its stale-attack release) — the oracle's generic `INIT` clause would hold such
     /// a turn forever (manual defect of the scripted slot). The closing team's own
     /// "would fire next pass" case is kept as the port's addition (`1a17d71d`): a
-    /// volley must not be split by the turn boundary; a foreign unit's shot is not
-    /// counted (it belongs to its own turn).
+    /// volley must not be split by the turn boundary, so the close waits for every
+    /// round of the closing team's own attack.
     fn task_events_pending(&self, team: TeamId) -> bool {
         for kind in UnitListKind::ALL {
             for id in self.unit_list(kind) {
                 let Some(unit) = self.unit(*id) else { continue };
 
+                // The closing team's own orders only (`owner decision 2026-12-04`:
+                // a foreign team is frozen until its turn).
+                if unit.team != team {
+                    continue;
+                }
+
                 // `access.cpp:2273-2280` — the order/state pairs the oracle counts as
-                // a pending task event, for every team.
+                // a pending task event.
                 if matches!(
                     unit.orders,
                     UnitOrder::Fire
@@ -2916,29 +2945,28 @@ impl GameState {
                     return true;
                 }
 
-                // The closing team's unit whose next order pass would fire again
+                // A unit whose next order pass would fire again
                 // (`UnitsManager_PursueEnemy`, `units_manager.cpp:3516`).
-                if unit.team == team && self.unit_attack_ready_to_fire(unit) {
+                if self.unit_attack_ready_to_fire(unit) {
                     return true;
                 }
 
                 // The port's builder route (`ORDER_BUILD` + a path,
                 // `UnitInfo::route_pending`, `ORDER_STATE_IN_PROGRESS`): the closing
-                // team's own walked route holds its close (a foreign builder's route
-                // is its own turn's business - the oracle lists no `ORDER_BUILD`
-                // route clause).
-                if unit.team == team && unit.route_pending() {
+                // team's own walked route holds its close (the oracle lists no
+                // `ORDER_BUILD` route clause).
+                if unit.route_pending() {
                     return true;
                 }
             }
         }
 
-        // `access.cpp:2308-2313`: `UnitsManager_DelayedAttackTargets[i]` — a scheduled
-        // reaction of any team is still pending.
+        // `access.cpp:2308-2313`: `UnitsManager_DelayedAttackTargets[team]` — the
+        // closing team's scheduled reactions are still pending.
         if self
             .delayed_attack_targets
-            .iter()
-            .any(|targets| !targets.is_empty())
+            .get(team.0 as usize)
+            .is_some_and(|targets| !targets.is_empty())
         {
             return true;
         }
@@ -2952,6 +2980,46 @@ impl GameState {
         }
 
         false
+    }
+
+    /// The team whose orders the current tick may execute, or `None` when every
+    /// team acts.
+    ///
+    /// * Turn Based: the closing team while its turn close drains, otherwise the
+    ///   active team ([`Self::closing_turn`] / [`Self::active_turn_team`]);
+    /// * every other mode (`SimultaneousMoves`, the real-time `Unknown` mode and a
+    ///   network lockstep match): all teams act — the oracle processes every unit
+    ///   list and `GameManager_IsActiveTurn` is true for all of them.
+    fn order_pass_team(&self) -> Option<TeamId> {
+        if self.play_mode != PlayMode::TurnBased {
+            return None;
+        }
+
+        Some(
+            self.closing_turn
+                .as_ref()
+                .map_or(self.active_turn_team, |closing| closing.team),
+        )
+    }
+
+    /// Whether `unit`'s order pass is frozen this tick — the Turn Based law that only
+    /// the acting team's orders execute (owner decision 2026-12-04).
+    ///
+    /// A foreign team's unit waits for its own turn. Two engine-driven combat states
+    /// are **not** player orders and stay live: a reaction shot (`ORDER_FIRE`, issued
+    /// by `UnitsManager_CheckReaction`/`CheckDelayedReactions`, `units_manager.cpp:4709`,
+    /// `:4888`) and the death blast (`ORDER_EXPLODE`/`ORDER_STATE_DESTROY`,
+    /// `UnitsManager_StartExplosion`). Without them a sentry could not answer a mover
+    /// and a dying unit's animation would freeze on the map until its own turn.
+    fn order_pass_frozen(&self, unit: &UnitInfo) -> bool {
+        let Some(acting) = self.order_pass_team() else {
+            return false;
+        };
+
+        unit.team != acting
+            && unit.orders != UnitOrder::Fire
+            && unit.orders != UnitOrder::Explode
+            && unit.state != UnitOrderState::Destroy
     }
 
     /// `true` when the next order pass would turn `unit`'s attack order into a shot.
@@ -3037,6 +3105,67 @@ impl GameState {
         // **credited** stocks (the end-of-turn income of point 1), exactly as C++.
         for complex in complexes {
             let _ = crate::power::optimize_complex(self, team, complex, None, None, is_player);
+        }
+
+        // `Access_RenewAttackOrders` (`game_manager.cpp:865-866` after the complex
+        // loop): a move/attack order that stopped in `EXECUTING_ORDER` while the unit
+        // still has movement points is re-entered in `ORDER_STATE_INIT`, so the turn
+        // close finishes the approach and the remaining rounds of the attack in the
+        // team's **own** turn instead of leaving them to the next turn
+        // (`access.cpp:1174-1193`). The drain of the close then walks the remaining
+        // `speed`: without the renewal a route stopped at `speed == 0` was never
+        // resumed (`process_order_move` handles `EXECUTING_ORDER` without a path
+        // continuation), so an approach longer than one turn's movement stalled.
+        self.renew_attack_orders(team);
+    }
+
+    /// `Access_RenewAttackOrders` (`access.cpp:1174-1193`) - the end-of-turn renewal
+    /// of a stopped move/attack order.
+    ///
+    /// Oracle:
+    ///
+    /// ```c
+    /// if (unit->HasMoveOrder() && unit->GetOrderState() == ORDER_STATE_EXECUTING_ORDER) {
+    ///     if (unit->team == team && unit->speed > 0 && unit->engine == 2)
+    ///         UnitsManager_SetNewOrder(unit, unit->GetOrder(), ORDER_STATE_INIT);
+    /// }
+    /// ```
+    ///
+    /// A group member is handled through `Access_GroupAttackOrder(unit, 0)`
+    /// (`access.cpp:1181-1183`, `:1218-1289`) for the group's first unit. The
+    /// renewal is what keeps an attack volley and a multi-turn approach inside their
+    /// own turn: the turn-close drain re-enters the order, the unit walks the rest of
+    /// the approach and `UnitsManager_PursueEnemy` fires every remaining round at the
+    /// target (`unit_attack_ready_to_fire` holds the close between the rounds).
+    fn renew_attack_orders(&mut self, team: TeamId) {
+        for kind in [UnitListKind::MobileLandSea, UnitListKind::MobileAir] {
+            let ids = self.lists[kind.index()].clone();
+            for id in ids {
+                let Some(unit) = self.unit(id).cloned() else {
+                    continue;
+                };
+                if unit.team != team {
+                    continue;
+                }
+
+                // `(*it).GetFirstFromUnitList()`: the group's leader gets the group
+                // order; the other members are expanded from it.
+                if let Some(members) = self.group_members(id) {
+                    if members.first() == Some(&id) {
+                        crate::access::group_attack_order(self, id, false);
+                    }
+                    continue;
+                }
+
+                if unit.has_move_order()
+                    && unit.state == UnitOrderState::ExecutingOrder
+                    && unit.speed > 0
+                    && unit.engine == 2
+                {
+                    let order = unit.orders;
+                    self.set_order(id, order, UnitOrderState::Init);
+                }
+            }
         }
     }
 

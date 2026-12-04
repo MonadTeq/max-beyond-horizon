@@ -839,3 +839,106 @@ fn the_turn_close_keeps_the_remainder_of_the_route() {
         "the rest of the route is kept for the next turn"
     );
 }
+
+/// A movement order waiting in `NEW_ORDER` when the team closes its turn must not
+/// stall the drain: `Access_AreTaskEventsPending` re-requests the path for a
+/// `NEW_ORDER` unit (`access.cpp:2281-2300`), the walk happens at the turn end and
+/// the next team starts.
+///
+/// Regression signature without the re-request: the unit kept `ORDER_MOVE` in
+/// `NEW_ORDER` forever, the predicate counted it as pending, and the turn close of a
+/// match with such a unit never settled (a live hang).
+#[test]
+fn a_new_order_route_at_the_turn_end_requests_its_path_and_walks() {
+    let mut universe = support::game();
+    universe.begin_local_round();
+    support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(60, 60),
+    );
+
+    let id = support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::RED,
+        Point::new(10, 10),
+    );
+    universe.set_order_data(
+        id,
+        max_core::game::OrderData {
+            move_to: Point::new(14, 10),
+            fire_on: Point::ZERO,
+        },
+    );
+    // The state a lost path request leaves behind: `NEW_ORDER`, no path, no queue.
+    universe.set_order(id, UnitOrder::Move, UnitOrderState::NewOrder);
+
+    assert!(
+        !universe.end_local_turn(TeamId::RED),
+        "the match is not over"
+    );
+    assert!(
+        universe.turn_close_pending(),
+        "the NEW_ORDER route holds the turn boundary"
+    );
+
+    support::drain_turn_close(&mut universe);
+
+    let unit = universe.snapshot().unit(id).cloned().expect("unit");
+    assert!(
+        unit.grid.x > 10,
+        "the re-requested route must be walked at the turn end, got {:?}",
+        unit.grid
+    );
+    assert_eq!(
+        universe.snapshot().active_turn_team(),
+        TeamId::GREEN,
+        "the next team starts only after the route settled"
+    );
+}
+
+/// The same stall with a **stale path** attached to a `NEW_ORDER` unit: the order
+/// never walks in `NEW_ORDER`, so the drain must replace the path with a fresh
+/// request (`Access_AreTaskEventsPending`, `access.cpp:2281-2300`).
+#[test]
+fn a_new_order_route_with_a_stale_path_at_the_turn_end_settles() {
+    let mut universe = support::game();
+    universe.begin_local_round();
+    support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(60, 60),
+    );
+
+    let id = support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::RED,
+        Point::new(10, 10),
+    );
+    give_route(&mut universe, id, 4, 4);
+    // `give_route` leaves `IN_PROGRESS`; the reported state was `NEW_ORDER` with the
+    // path still attached.
+    universe.unit_mut(id).expect("unit").state = UnitOrderState::NewOrder;
+
+    assert!(
+        !universe.end_local_turn(TeamId::RED),
+        "the match is not over"
+    );
+    support::drain_turn_close(&mut universe);
+
+    let unit = universe.snapshot().unit(id).cloned().expect("unit");
+    assert!(
+        unit.grid.x > 10,
+        "the stale path must be replaced by a fresh request, got {:?}",
+        unit.grid
+    );
+    assert_eq!(
+        universe.snapshot().active_turn_team(),
+        TeamId::GREEN,
+        "the next team starts only after the route settled"
+    );
+}

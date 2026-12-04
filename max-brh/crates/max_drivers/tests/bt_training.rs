@@ -1784,6 +1784,22 @@ fn play_driver_turn(
     *run.orders_by_round.entry(round).or_default() += orders;
     *run.polls_by_round.entry(round).or_default() += polls;
 
+    // The oracle's turn ends only after the team's issued orders resolve
+    // (`while (Access_AreTaskEventsPending()) GameManager_ProgressTurn();`,
+    // `game_manager.cpp:488-490`). This harness keeps its historical close (`06` +
+    // `END_TURN`, no machine drain), so the orders of the last poll — the approach or
+    // the attack the tree just gave — are flushed here, inside the team's **own**
+    // turn, for the rest of the turn window. Without the flush the shot went to the
+    // next team's turn, and with the Turn Based freeze (`order_pass_frozen`) it was
+    // not executed at all.
+    if closed {
+        for _ in 0..TURN_TICKS {
+            universe.tick();
+            run.battle.sample(universe, round);
+            sample_air_sea(universe, run);
+        }
+    }
+
     close_turn(universe, team);
 }
 

@@ -2605,6 +2605,29 @@ fn process_order_move(ctx: &mut OrderContext<'_>) {
                 ctx.world.pending_air_group_leader = Some(ctx.id);
             }
 
+            // `Access_AreTaskEventsPending` (`access.cpp:2281-2300`): a movement order
+            // in `ORDER_STATE_NEW_ORDER` whose path is gone or stale asks for the path
+            // again; a grouped member whose path is already installed re-runs the group
+            // barrier (`Access_ProcessNewGroupOrder`). Without the re-request the unit
+            // waits in `NEW_ORDER` forever, and the turn-close drain, which counts the
+            // state as pending, never settles. `request_path` de-duplicates an
+            // identical queued request, so the pass may call it on every tick.
+            if ctx.unit.orders != UnitOrder::MoveToAttack && ctx.unit.has_move_order() {
+                if ctx.unit.path.is_some() && ctx.world.group_members(ctx.id).is_some() {
+                    ctx.sync_to_world();
+                    crate::access::process_new_group_order(ctx.world, ctx.id);
+                    ctx.sync_from_world();
+                }
+
+                if ctx.unit.state == UnitOrderState::NewOrder {
+                    pathfinding::request_path(
+                        ctx.world,
+                        ctx.id,
+                        access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS,
+                    );
+                }
+            }
+
             if !pursue_enemy(ctx) {
                 perform_auto_survey(ctx);
                 animate(&ctx.unit);
@@ -2619,11 +2642,28 @@ fn remove_from_list(state: &mut GameState, id: UnitId, kind: UnitListKind) -> bo
     state.remove_from_list(kind, id)
 }
 
-/// `UnitsManager_PursueEnemy` (`units_manager.cpp:3516`).
+/// `UnitsManager_PursueEnemy` (`units_manager.cpp:3516-3603`).
 ///
-/// The order conditions and transitions are ported; the path search itself
-/// (`Paths_RequestPath`) вЂ” P5, attack range (`Access_IsWithinAttackRange`) вЂ”
-/// P5 (replaced by the squared distance in cells).
+/// The order conditions and transitions are ported 1:1 (the path search itself is
+/// [`pathfinding::request_path`], the attack range `Access_IsWithinAttackRange`).
+///
+/// The branches the oracle distinguishes and the port used to conflate:
+///
+/// * a **valid** enemy out of range whose approach condition does not hold this pass
+///   (the enemy is moving and has not settled) - the order is **kept** and retried on
+///   the next pass (`result = false`). Dropping it here ended every attack on a moving
+///   target after one shot, i.e. the owner's "a combat unit fires once instead of
+///   emptying its rounds";
+/// * the enemy is **gone or invalid** (dead, invisible and stationary, idle, another
+///   team, no ammo) - `SetEnemy(nullptr)` + `AWAIT`/`CLEAR_PATH`, exactly the oracle's
+///   `else` branch (`:3582-3593`). This is the only branch that drops the order;
+/// * in range with `shots == 0` - the order is kept for the next turn, when the shot
+///   budget is restored (`UnitInfo::UpdateProduction`).
+///
+/// The order matters for the volley: after each shot `RestoreOrders` returns the unit
+/// to `MOVE_TO_ATTACK`/`EXECUTING_ORDER`, and every following pass must reach the fire
+/// branch (`UnitsManager_Units[team]` -> `CheckDelayedReactions`) until `shots` is empty
+/// or the target dies.
 fn pursue_enemy(ctx: &mut OrderContext<'_>) -> bool {
     if ctx.unit.orders != UnitOrder::MoveToAttack
         || ctx.unit.state != UnitOrderState::ExecutingOrder
@@ -2633,45 +2673,61 @@ fn pursue_enemy(ctx: &mut OrderContext<'_>) -> bool {
         return false;
     }
 
-    let Some(enemy_id) = ctx.unit.enemy_unit else {
-        return false;
-    };
-    let Some(enemy) = ctx.other(enemy_id) else {
-        return false;
-    };
-
+    let team = ctx.unit.team;
+    let team_type = ctx.world.teams[team.0 as usize].team_type;
+    let is_computer = team_type == crate::team::TeamKind::Computer;
+    let is_eliminated = team_type == crate::team::TeamKind::Eliminated;
+    let is_remote = team_type == crate::team::TeamKind::Remote;
     let unit_range = ctx
         .unit
         .base_values
         .get_attribute(crate::unit_values::ATTRIB_RANGE);
+    let unit_has_no_speed =
+        ctx.unit.base_values.get_attribute(crate::unit_values::ATTRIB_SPEED) == 0;
+
+    // The target the order is aimed at; `None` - `GetEnemy() == nullptr`.
+    let mut enemy = ctx.unit.enemy_unit.and_then(|enemy| ctx.other(enemy));
+
+    if let Some(target) = &enemy {
+        let can_pursue = target.hits > 0
+            && ctx.unit.ammo > 0
+            && team != target.team
+            && target.orders != UnitOrder::Idle
+            && (target.is_visible_to_team(team)
+                || target
+                    .base_values
+                    .get_attribute(crate::unit_values::ATTRIB_SPEED)
+                    == 0);
+
+        if !can_pursue {
+            // `ScheduleDelayedTasks(true)` and then the oracle's `enemy_unit = nullptr`
+            // path: the order is abandoned below.
+            schedule_delayed_tasks(ctx.world, ctx.id, true);
+            enemy = None;
+        } else {
+            let position = attack_position(ctx, target);
+            let squared_distance = squared_distance(ctx.unit.grid, position);
+
+            if ((is_computer || unit_has_no_speed) && squared_distance > unit_range * unit_range)
+                || is_eliminated
+            {
+                enemy = None;
+            }
+        }
+    }
+
+    let Some(enemy) = enemy else {
+        // `if (!enemy_unit)`: the target is gone - the only branch that drops the order.
+        if !is_remote {
+            ctx.unit.enemy_unit = None;
+            ctx.set_new_order(UnitOrder::Await, UnitOrderState::ClearPath);
+            schedule_delayed_tasks(ctx.world, ctx.id, false);
+        }
+        return false;
+    };
+
     let position = attack_position(ctx, &enemy);
-    let enemy_range = i32::from(enemy.base_values.get_attribute(ATTRIB_SPEED));
-
-    let can_pursue = enemy.hits > 0
-        && ctx.unit.ammo > 0
-        && ctx.unit.team != enemy.team
-        && enemy.orders != UnitOrder::Idle
-        && (enemy.is_visible_to_team(ctx.unit.team) || enemy_range == 0);
-
-    if !can_pursue {
-        schedule_delayed_tasks(ctx.world, ctx.id, true);
-        return false;
-    }
-
-    let team_type = ctx.world.teams[ctx.unit.team.0 as usize].team_type;
-    let is_computer = team_type == crate::team::TeamKind::Computer;
-    let is_eliminated = team_type == crate::team::TeamKind::Eliminated;
-    let is_remote = team_type == crate::team::TeamKind::Remote;
-    let unit_has_no_speed = ctx.unit.base_values.get_attribute(ATTRIB_SPEED) == 0;
     let squared_distance = squared_distance(ctx.unit.grid, position);
-
-    if (is_computer || unit_has_no_speed) && squared_distance > unit_range * unit_range {
-        return false;
-    }
-    if is_eliminated {
-        return false;
-    }
-
     let move_to = ctx.data.move_to;
     let enemy_is_moving = matches!(
         enemy.orders,
@@ -2682,7 +2738,7 @@ fn pursue_enemy(ctx: &mut OrderContext<'_>) -> bool {
         && (ctx.unit.path.is_none() || move_to.x != enemy.grid.x || move_to.y != enemy.grid.y)
         && (!enemy_is_moving || enemy.state == UnitOrderState::ExecutingOrder)
     {
-        // `Paths_RequestPath(unit, SameClassBlocks)` вЂ” the path to the attack position.
+        // `Paths_RequestPath(unit, SameClassBlocks)` - the path to the attack position.
         pathfinding::request_path(ctx.world, ctx.id, access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS);
         return false;
     }
@@ -2694,17 +2750,14 @@ fn pursue_enemy(ctx: &mut OrderContext<'_>) -> bool {
             return false;
         }
 
-        ctx.world.units_active[ctx.unit.team.0 as usize] = Some(ctx.id);
+        ctx.world.units_active[team.0 as usize] = Some(ctx.id);
         ctx.world.delayed_reactions_pending = true;
-        true
-    } else {
-        if !is_remote {
-            ctx.unit.enemy_unit = None;
-            ctx.set_new_order(UnitOrder::Await, UnitOrderState::ClearPath);
-            schedule_delayed_tasks(ctx.world, ctx.id, false);
-        }
-        false
+        return true;
     }
+
+    // Out of range while the approach condition did not hold, or no rounds left this
+    // turn: the order stays on the unit and is retried on the next pass / next turn.
+    false
 }
 
 /// `UnitsManager_GetAttackPosition` (`units_manager.cpp:4847`).
@@ -3350,6 +3403,14 @@ pub(crate) fn transport_drop_possible(
 /// foundation), orders are restored, `scaler_adjust = 4`, and the building
 /// unfolds via `ScaleUnit(EXPAND)` вЂ” exactly the C++ order.
 fn building_ready(ctx: &mut OrderContext<'_>) {
+    // The building is already unfolding: a second `BuildingReady` pass (the completed
+    // building is re-entered through `ORDER_IDLE` while the animation runs) must not
+    // restart the growth, otherwise `ScaleUnit(EXPAND)` overwrites the prior order
+    // with `AWAIT_SCALING` itself and the animation can never be restored.
+    if ctx.unit.orders == UnitOrder::AwaitScaling {
+        return;
+    }
+
     let parent = ctx.unit.parent_unit.and_then(|id| ctx.other(id));
     let is_found;
 
@@ -3420,6 +3481,19 @@ fn building_ready(ctx: &mut OrderContext<'_>) {
     }
 
     ctx.restore_orders();
+
+    // A completed building whose prior order is `IDLE`/`BUILDING_READY` (the
+    // degenerate double `SpawnNewUnit`) has no order to return to: restoring it
+    // re-enters `BuildingReady` right after the growth animation and the building
+    // grows forever. Give such a building the waiting order instead — the mine/plant
+    // is then switched on by its owner, exactly like a building without a prior.
+    if ctx.unit.orders == UnitOrder::Idle {
+        ctx.unit.orders = UnitOrder::Await;
+        ctx.unit.state = UnitOrderState::ExecutingOrder;
+        ctx.unit.prior_orders = UnitOrder::Await;
+        ctx.unit.prior_state = UnitOrderState::ExecutingOrder;
+    }
+
     ctx.unit.scaler_adjust = 4;
     ctx.unit.parent_unit = None;
     ctx.unit.target_grid = ctx.unit.grid;
@@ -4092,7 +4166,23 @@ fn process_order_await_scaling(ctx: &mut OrderContext<'_>) {
             if ctx.unit.scaler_adjust != 0 {
                 ctx.unit.scaler_adjust -= 1;
             } else {
+                ctx.unit.scaler_adjust = 0;
                 ctx.restore_orders();
+
+                // The prior order of the unit is `AWAIT_SCALING` itself — a new order
+                // arrived during the growth and `NewOrderWhileScaling` reset
+                // `scaler_adjust` to 0 (`units_manager.cpp:2529`), so `RestoreOrders`
+                // returns to the same animation. The animation is over; parking the
+                // unit in `AWAIT` is the only state it can leave through, and without
+                // it the turn-close drain (`Access_AreTaskEventsPending` counts
+                // `ORDER_AWAIT_SCALING`) never settles.
+                if ctx.unit.orders == UnitOrder::AwaitScaling {
+                    ctx.unit.orders = UnitOrder::Await;
+                    ctx.unit.state = UnitOrderState::ExecutingOrder;
+                    ctx.unit.prior_orders = UnitOrder::Await;
+                    ctx.unit.prior_state = UnitOrderState::ExecutingOrder;
+                }
+
                 // `UnitsManager_UpdateConnectors(unit)` (`units_manager.cpp:3166`):
                 // the building took the final order and becomes a complex
                 // member (merging via connectors).

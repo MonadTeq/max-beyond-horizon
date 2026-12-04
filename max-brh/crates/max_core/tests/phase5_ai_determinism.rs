@@ -33,7 +33,7 @@ use support::phase5::{
 /// cell per budget window) instead of a cell per tick, so the AI units are on
 /// different cells after the fixed round count. The snapshot layout is unchanged;
 /// only the values of the moved units (grid/speed/path/order state) differ.
-const STRATEGY_CRCS: (u16, u16, u16) = (0x71E1, 0xA02A, 0x165B);
+const STRATEGY_CRCS: (u16, u16, u16) = (0x782A, 0x7E20, 0xCFAC);
 /// Pinned digests of the production scenario (A.3: base + first buildings, 12
 /// rounds).
 ///
@@ -48,7 +48,7 @@ const STRATEGY_CRCS: (u16, u16, u16) = (0x71E1, 0xA02A, 0x165B);
 /// Repinned again (2026-11-27, movement tempo): the AI builders/data walk at the
 /// visual pace, so their positions in the snapshot differ; `state_checksum` and the
 /// replay digest are still unchanged (no unit was destroyed or gained a shot).
-const PRODUCTION_CRCS: (u16, u16, u16) = (0x7682, 0x0404, 0xE925);
+const PRODUCTION_CRCS: (u16, u16, u16) = (0x7682, 0x0404, 0xDE5E);
 /// Pinned digests of the factory scenario (A.1/A.3: spotted enemy tank → heavy
 /// plant orders a tank, 4 rounds).
 ///
@@ -68,7 +68,7 @@ const PRODUCTION_CRCS: (u16, u16, u16) = (0x7682, 0x0404, 0xE925);
 /// Repinned again (2026-11-27, movement tempo): the tanks/plant walk at the visual
 /// pace, so the attacking unit and its orders are on different cells at the end of
 /// the fixed round count.
-const FACTORY_CRCS: (u16, u16, u16) = (0x3CA3, 0xC107, 0xF10C);
+const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0xC68B, 0xF037);
 /// Pinned digests of the combat scenario (A.4: spotted facility attacked, 6
 /// rounds).
 ///
@@ -92,7 +92,7 @@ const FACTORY_CRCS: (u16, u16, u16) = (0x3CA3, 0xC107, 0xF10C);
 /// (`reportmenu.cpp:732-785`). The counters are a `TeamInfo` snapshot field, so the
 /// replay and state digests change once a unit dies in the scenario; the packet 45
 /// checksum (`GameManager_GetUnitListChecksum`) does not cover them and stays.
-const COMBAT_CRCS: (u16, u16, u16) = (0x5D58, 0x8129, 0xE4B7);
+const COMBAT_CRCS: (u16, u16, u16) = (0x9970, 0xF074, 0xA3DE);
 /// Pinned digests of the research scenario (A.5: upgrades + powered centre, 4
 /// rounds).
 ///
@@ -103,7 +103,7 @@ const COMBAT_CRCS: (u16, u16, u16) = (0x5D58, 0x8129, 0xE4B7);
 ///
 /// Repinned again (2026-11-27, movement tempo): a routed unit is on a different
 /// cell after the fixed rounds; the replay and snapshot digests carry the position.
-const RESEARCH_CRCS: (u16, u16, u16) = (0xCC41, 0x1240, 0x755E);
+const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xE7DE, 0x718D);
 /// Pinned digests of the reconnaissance scenario (A.6: scout exploring, 8
 /// rounds).
 ///
@@ -117,7 +117,7 @@ const RESEARCH_CRCS: (u16, u16, u16) = (0xCC41, 0x1240, 0x755E);
 /// (half a cell earlier), `moved` and `in_transit` — all snapshot fields carried by
 /// the packet-45 checksum and the state digest. The replay digest follows the same
 /// position.
-const RECON_CRCS: (u16, u16, u16) = (0x90D4, 0x0184, 0x26BE);
+const RECON_CRCS: (u16, u16, u16) = (0xC4CB, 0xBC19, 0x0784);
 
 /// A.2: clan `AyersHand` resolves to `Missiles`; the base plays six rounds.
 fn strategy_scenario() -> GameUniverse {
@@ -240,7 +240,7 @@ fn assert_deterministic(
     let actual = crcs(&first);
     assert_eq!(
         actual, pinned,
-        "{name}: pinned CRC changed; update the table in ai-port-status.md"
+        "{name}: pinned CRC changed; update the table in ai-port-status.md (actual {actual:?})"
     );
 
     first

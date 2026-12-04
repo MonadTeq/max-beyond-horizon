@@ -338,6 +338,165 @@ fn hot_seat_turn_based_covers_humans_and_the_computer() {
     assert!(app.state_ref().turn_counter() >= 4, "раунды закрываются");
 }
 
+/// The attack click of the human empties the whole shot budget of the unit in the
+/// same turn (the oracle's per-shot loop of `UnitsManager_PursueEnemy` /
+/// `UnitsManager_CheckDelayedReactions`, `units_manager.cpp:3516-3576`, `:4888-4921`).
+///
+/// The order is built by [`max_app::hud::build_attack_order`] — the exact constructor
+/// of the map click (`ORDER_MOVE_TO_ATTACK`/`INIT`, the target pinned) — and applied
+/// as the UI applies it. A `TANK` has `ATTRIB_ROUNDS = 2`, so the target takes two
+/// shots in the human's turn, not one.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn a_player_attack_volley_spends_every_round_in_one_turn() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+
+    app.start_local_game(&setup_vs_one_ai()).expect("партия Turn Based");
+    app.universe_mut().ai_mut().all_visible = true;
+
+    let base = app
+        .state_ref()
+        .unit_ids_in_order()
+        .into_iter()
+        .find_map(|id| {
+            app.state_ref()
+                .unit(id)
+                .filter(|unit| unit.team == TeamId::RED)
+                .map(|unit| unit.grid)
+        })
+        .expect("у RED есть юниты");
+
+    let attacker_grid = Point::new((base.x + 1).min(108), base.y);
+    let target_grid = Point::new((base.x + 4).min(110), base.y);
+
+    let attacker = app
+        .universe_mut()
+        .spawn_unit(
+            UnitType::Tank,
+            TeamId::RED,
+            attacker_grid,
+            MOBILE_LAND_UNIT | SELECTABLE,
+        )
+        .expect("red tank");
+    let target = app
+        .universe_mut()
+        .spawn_unit(
+            UnitType::GoldRefinery,
+            TeamId::GREEN,
+            target_grid,
+            max_core::enums::unit_flags::BUILDING,
+        )
+        .expect("green refinery");
+    app.universe_mut().update_visibility_status(false);
+
+    let rounds = app
+        .state_ref()
+        .unit(attacker)
+        .expect("attacker")
+        .base_values
+        .get_attribute(max_core::unit_values::ATTRIB_ROUNDS);
+    assert!(rounds >= 2, "the scenario needs a multi-shot unit");
+    let ammo_before = app.state_ref().unit(attacker).expect("attacker").ammo;
+    let hits_before = app.state_ref().unit(target).expect("target").hits;
+
+    let command = max_app::hud::build_attack_order(app.state_ref(), attacker, target)
+        .expect("attack order of the map click");
+    assert_eq!(
+        app.universe_mut().apply_now(command),
+        max_core::events::ApplyOutcome::Applied,
+        "the attack order is accepted"
+    );
+
+    for _ in 0..240 {
+        app.local_update(0.0);
+    }
+
+    let ammo_after = app.state_ref().unit(attacker).expect("attacker").ammo;
+    let hits_after = app.state_ref().unit(target).expect("target").hits;
+    assert_eq!(
+        i32::from(ammo_before) - i32::from(ammo_after),
+        rounds,
+        "the whole volley is paid for in ammo (one per shot)"
+    );
+    assert!(
+        hits_after < hits_before,
+        "the target must take the volley: {hits_before} -> {hits_after}"
+    );
+}
+
+/// Turn order through the live local-match loop: with four playing teams the slot
+/// cursor of `GameManager_TeamTurnTurnBased` (`game_manager.cpp:458-459`) visits
+/// `RED -> GREEN -> BLUE -> GRAY` and opens every round with RED. Eight rounds
+/// (32 team turns) are sampled from `active_turn_team`, so the machine — not only
+/// the core unit test — is pinned.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn the_live_loop_visits_every_slot_in_oracle_order_for_eight_rounds() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+
+    let mut setup = setup_vs_one_ai();
+    setup.team_types = [
+        TeamKind::Player,
+        TeamKind::Computer,
+        TeamKind::Computer,
+        TeamKind::Computer,
+    ];
+    app.start_local_game(&setup).expect("партия на четыре команды");
+
+    let mut visited: Vec<u8> = Vec::new();
+    let mut last: Option<TeamId> = None;
+
+    for _ in 0..120_000 {
+        let active = app.state_ref().active_turn_team();
+        if last != Some(active) {
+            visited.push(active.0);
+            last = Some(active);
+        }
+
+        if visited.len() >= 32 {
+            break;
+        }
+
+        if app.local().is_none_or(|local| local.phase == LocalPhase::Finished) {
+            break;
+        }
+
+        if app.local().is_some_and(|local| {
+            local.phase == LocalPhase::PlayerTurn && local.notice.is_none()
+        }) {
+            app.local_end_turn();
+        }
+
+        app.local_update(0.0);
+    }
+
+    assert!(
+        visited.len() >= 32,
+        "eight rounds must give 32 team turns, got {:?}",
+        visited
+    );
+    assert_eq!(
+        &visited[..32],
+        &[
+            0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3,
+            0, 1, 2, 3
+        ],
+        "after RED always GREEN, then BLUE, then GRAY, then RED again"
+    );
+}
+
 /// Turn order, live-UI path: a fresh Turn Based match starts with **slot 0 (RED, the
 /// human)** and every round opens with it again — `GameManager_TeamTurnTurnBased`
 /// starts its loop at `PLAYER_TEAM_RED` (`game_manager.cpp:451-458`), `PLAYER_TEAM_RED

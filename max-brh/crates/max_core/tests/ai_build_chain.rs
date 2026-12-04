@@ -145,7 +145,7 @@ fn managed_buildings(universe: &GameUniverse) -> usize {
 #[test]
 fn ai_registers_finished_buildings_and_builds_a_factory() {
     let mut state = powered_base(AiStrategy::TankHorde, Opponent::Average);
-    let (_, over) = play_rounds(&mut state, 20, ROUND_TICKS);
+    let (_, over) = play_rounds(&mut state, 40, ROUND_TICKS);
     assert!(!over, "the match must stay open");
 
     assert!(
@@ -198,7 +198,7 @@ fn ai_fetches_material_from_the_base_and_keeps_building() {
     let mut observation = AiObservation::default();
     let mut fetch_seen = false;
 
-    for _ in 0..24 {
+    for _ in 0..40 {
         let (_, over) =
             play_rounds_observed(&mut state, 1, ROUND_TICKS, TeamId::RED, &mut observation);
         assert!(!over, "the match must stay open");

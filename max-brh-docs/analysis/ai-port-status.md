@@ -376,12 +376,12 @@ seed-пути» остаётся открытым: тесты фиксируют
 
 | Сценарий | Ходы | `state_checksum` | `replay_digest_crc` | `state_digest` (снапшот) |
 |---|---|---|---|---|
-| `strategy` (A.2: клан AyersHand → MISSILES) | 6 | `0x71E1` | `0xA02A` | `0x165B` |
-| `production` (A.3: голая база, стройка) | 12 | `0x7682` | `0x0404` | `0xE925` |
-| `factory` (A.1/A.3: замеченный танк → LANDPLT заказывает TANK) | 4 | `0x3CA3` | `0xC107` | `0xF10C` |
-| `combat` (A.4: замеченный TRAINHAL, штурм) | 6 | `0x5D58` | `0x8129` | `0xE4B7` |
-| `research` (A.5: апгрейды + включённый центр) | 4 | `0xCC41` | `0x1240` | `0x755E` |
-| `recon` (A.6: разведчик) | 8 | `0x90D4` | `0x0184` | `0x26BE` |
+| `strategy` (A.2: клан AyersHand → MISSILES) | 6 | `0x782A` | `0x7E20` | `0xCFAC` |
+| `production` (A.3: голая база, стройка) | 12 | `0x7682` | `0x0404` | `0xDE5E` |
+| `factory` (A.1/A.3: замеченный танк → LANDPLT заказывает TANK) | 4 | `0x0A68` | `0xC68B` | `0xF037` |
+| `combat` (A.4: замеченный TRAINHAL, штурм) | 6 | `0x9970` | `0xF074` | `0xA3DE` |
+| `research` (A.5: апгрейды + включённый центр) | 4 | `0x3936` | `0xE7DE` | `0x718D` |
+| `recon` (A.6: разведчик) | 8 | `0xC4CB` | `0xBC19` | `0x0784` |
 
 При изменении ИИ таблицу обновлять здесь; значения закреплены константами
 `*_CRCS` в `phase5_ai_determinism.rs`.
@@ -1294,3 +1294,155 @@ movement/fire, теряя оракульные клаузы `AWAIT_TAPE_POSITION
 разница только в строках статуса/лога. Пересъёмки нет. Подробно —
 `max-brh-qa/plans/golden-triage.md`, раздел «2026-12-04 (вечер)».
 
+## 2026-12-04 (вечер, 2) — TB: заморозка чужих команд, порядок слотов, полный залп
+
+Три дефекта владельца из живой Turn Based партии: (1) юнит неактивной команды
+двигался в чужой ход; (2) порядок ходов `RED → GREEN → BLUE → GRAY`; (3) атака
+стреляла один раз вместо всех доступных выстрелов.
+
+### 1. Чужая команда не исполняет приказы в чужой ход
+
+**Оракул.** `GameManager_TeamTurnTurnBased` (`game_manager.cpp:451-498`): ход
+команды — это её собственные приказы; граница хода — `while
+(Access_AreTaskEventsPending()) GameManager_ProgressTurn();` (`:488-490`). Хотя
+предикат (`access.cpp:2270-2315`) обходит списки всех команд, Turn Based
+инвариант — приказы команды принадлежат **её** ходу: они выданы и исполнены,
+пока её ход активен, и доигрываются дренажом закрытия **её** хода. Прежнее
+чтение предиката как «глобального» (`68427f6e`) оставляло чужие задачи (маршрут,
+стройку) в дренаже закрывающейся команды, и обычный проход приказов исполнял их
+в чужом ходу — живой дефект «зелёный идёт в ходу RED».
+
+**Корень.** `task_events_pending` читал задачи всех команд, а `process_orders`
+обрабатывал все юниты в любом фазе (`GameState::order_pass_frozen`
+отсутствовал).
+
+**Исправление** (`max_core/src/game.rs`):
+
+* `task_events_pending(team)` — только юниты **закрывающейся** команды (плюс её
+  `delayed_attack_targets[team]` и `units_active[team]`);
+* `order_pass_team` + `order_pass_frozen`: в Turn Based проход приказов
+  исполняет только действующую команду — закрывающуюся во время дренажа, иначе
+  `active_turn_team`. Чужие юниты пропускаются в `process_unit_orders` и не
+  получают бюджет движения (`grant_movement_budget`);
+* исключения — движковые боевые состояния: `ORDER_FIRE` (реакция,
+  `UnitsManager_CheckReaction`/`CheckDelayedReactions`, `units_manager.cpp:4709`,
+  `:4888`) и `ORDER_EXPLODE`/`ORDER_STATE_DESTROY` (взрыв смерти). Иначе часовой не
+  ответил бы на движение, а анимация смерти замерла бы до хода своей команды;
+* `SimultaneousMoves`/real-time — без фильтра: там действуют все команды
+  (`GameManager_ProcessTick` обрабатывает все списки).
+
+**Тесты.** `max_core/tests/turn_order.rs`:
+`a_foreign_move_order_is_frozen_during_the_active_turn` (чужой `ORDER_MOVE` не
+двигает юнита в ходу RED и не держит закрытие; в свой ход — движет),
+`a_foreign_site_being_prepared_neither_holds_nor_runs_in_the_foreign_turn`
+(чужой `AWAIT_TAPE_POSITIONING` не держит границу и не работает в чужом ходу).
+`game_tests::the_turn_close_predicate_covers_pending_move_orders` обновлён: чужая
+задача границу не держит.
+
+### 2. Порядок ходов RED → GREEN → BLUE → GRAY
+
+**Оракул.** `GameManager_TeamTurnTurnBased` (`game_manager.cpp:458-459`):
+`for (team = PLAYER_TEAM_RED; team < PLAYER_TEAM_MAX - 1; ++team)` — слоты 0..3 по
+возрастанию; `begin_round` сбрасывает курсор на 0 (`:458`), поэтому каждый раунд
+открывает RED.
+
+**Результат.** Машина хода (`begin_round`/`upcoming_team`/`next_team`,
+`start_team`: `round_team = slot + 1`) корректна; подтверждено и закреплено, без
+изменения кода:
+
+* `max_core/tests/turn_order.rs::the_round_visits_the_slots_in_oracle_order_for_twelve_turns`
+  — 12 ходов: `0,1,2,3,0,1,2,3,0,1,2,3` (3 раунда);
+* `max_app/tests/turn_based.rs::the_live_loop_visits_every_slot_in_oracle_order_for_eight_rounds`
+  — 32 командных хода через живой локальный цикл (`local_update`/`local_end_turn`,
+  реальные ходы компьютеров и дренаж) — та же последовательность.
+
+### 3. Атака расстреливает все доступные выстрелы
+
+**Оракул.** `UnitsManager_PursueEnemy` (`units_manager.cpp:3516-3603`): валидная
+цель вне радиуса, чей подход в этом проходе не выполняется (цель движется и ещё не
+встала), — приказ **сохраняется** и повторяется на следующем проходе
+(`result = false`); приказ сбрасывается только когда цель пропала/невалидна
+(`SetEnemy(nullptr)` + `AWAIT`/`CLEAR_PATH`, `:3582-3593`). Каждый запланированный
+выстрел `UnitsManager_CheckDelayedReactions` (`:4888-4921`) превращает в
+`ORDER_FIRE`, а `UnitInfo::PrepareFire` (`unitinfo.cpp:4805-4813`) списывает один
+`shots` и один `ammo` — так залп `ATTRIB_ROUNDS` выстрелов идёт в одном ходу.
+
+**Корень.** `unit_order::pursue_enemy` слил две ветки оракула: вне радиуса или без
+выстрелов он ставил `AWAIT`/`CLEAR_PATH` и **терял приказ**. Атака по движущейся
+цели обрывалась после первого выстрела, а в AI-сценарии `LONG` бой вообще не
+начинался (0 урона за 30 прогонов, `Approach orders` без `Attack orders`).
+
+**Исправление** (`max_core/src/unit_order.rs`):
+
+* `pursue_enemy` — 1:1 с оракулом: приказ сохраняется, пока цель валидна, и
+  сбрасывается только в ветке исчезнувшей/невалидной цели (`!can_pursue` →
+  `ScheduleDelayedTasks(true)` → `SetEnemy(nullptr)` → `AWAIT`/`CLEAR_PATH`);
+* `Access_RenewAttackOrders` (`access.cpp:1174-1193`, вызывается из
+  `GameManager_RefreshOrders`, `game_manager.cpp:865-866`) портирован в
+  `GameState::refresh_orders` → `renew_attack_orders`: остановленный приказ
+  (`HasMoveOrder`, `EXECUTING_ORDER`, `speed > 0`, `engine == 2`) переводится в
+  `ORDER_STATE_INIT`, и дренаж закрытия доигрывает подход и остаток залпа в
+  **своём** ходу (группа — `Access_GroupAttackOrder(leader, false)`).
+
+**Попутные дефекты, найденные дренажом (живой риск зависания хода).**
+
+1. Завершённое здание, у которого `prior` = `IDLE`/`BUILDING_READY` (двойной
+   `SpawnNewUnit`), после «роста» возвращалось в `BuildingReady` и снова в
+   `AWAIT_SCALING/EXPAND` — бесконечный цикл, а
+   `Access_AreTaskEventsPending` считает `ORDER_AWAIT_SCALING`, поэтому закрытие
+   хода не завершалось. Исправлено: `building_ready` не перезапускает рост уже
+   растущего здания и даёт вырожденному зданию `AWAIT`;
+   `process_order_await_scaling` не восстанавливает `AWAIT_SCALING` сам в себя
+   (юнит-тесты
+   `unit_order::tests::a_completed_building_with_a_degenerate_prior_stops_growing`,
+   `a_finished_scaling_animation_never_restores_itself`).
+2. Приказ движения в `NEW_ORDER`, у которого запрос пути потерян (его снял более
+   новый приказ) или путь уже стоит, а группа ещё не собрана, ждал вечно:
+   `Access_AreTaskEventsPending` (`access.cpp:2281-2300`) в этом состоянии
+   повторно запрашивает путь / вызывает `Access_ProcessNewGroupOrder`. Порт этого
+   не делал — закрытие хода не завершалось. Исправлено в `process_order_move`
+   (состояние `NEW_ORDER`): `request_path` и `process_new_group_order`;
+   интеграционные тесты
+   `end_turn_movement::a_new_order_route_at_the_turn_end_requests_its_path_and_walks`,
+   `a_new_order_route_with_a_stale_path_at_the_turn_end_settles` и
+   `unit_order::tests::a_new_order_move_without_a_request_asks_for_the_path_again`.
+
+**Тесты.** `max_core/tests/turn_based_combat.rs`:
+`a_combat_unit_fires_all_of_its_rounds_at_the_target_in_one_turn` (залп
+`ATTRIB_ROUNDS` в закрытии, `INIT` и `EXECUTING_ORDER`),
+`a_combat_unit_fires_all_of_its_rounds_in_the_active_turn` (в активном ходу),
+`a_turn_based_sentry_fires_all_of_its_rounds_at_a_moving_target` (реакция часового
+в TB); `max_app/tests/turn_based.rs::a_player_attack_volley_spends_every_round_in_one_turn`
+(клик игрока через `hud::build_attack_order`). AI-сценарии: `LONG` снова даёт бой
+(`bt_training::cycle3_scenario_matrix`), `ai_build_chain` — стройка идёт.
+
+### 4. Перепины CRC и калибровки
+
+Поведение TB поменялось (заморозка чужих команд и полный залп), поэтому:
+
+* AI CRC (`phase5_ai_determinism`) — перепин всех шести сценариев (таблица
+  «AI CRC сценариев» выше): другой проход приказов и другой исход боя в
+  фиксированных раундах. `production` изменил только `state_digest`
+  (`0xE925 → 0xDE5E`): юниты и выстрелы те же, снапшот несёт состояние задач;
+* `max_drivers/tests/bt_training.rs` — харнесс по-прежнему закрывает ход через
+  `06` + `END_TURN` (без машинного дренажа), но перед закрытием доигрывает
+  оставшееся окно хода: приказы последнего опроса (подход/атака) обязаны
+  разрешиться в своём ходу, как в оракульном
+  `while (Access_AreTaskEventsPending())`. Без этого залп уходил в следующий ход,
+  а с заморозкой чужих команд не исполнялся вовсе (CLOSE/LONG без боя);
+* `max_drivers/tests/ai_vs_ai.rs` — gate 1 играет «прочный» мир (`hits = 250`):
+  после корректного пошагового боя четыре танка гибли внутри 20-кадрового
+  бюджета и матч заканчивался раньше кадра-лимита (гейт сравнивает
+  покадровую трассу);
+* `max_core/tests/ai_build_chain.rs` — 20/24 раунда → 40: строитель чужой команды
+  больше не получает «бесплатных» тиков в чужих ходах, темп стройки на раунд
+  упал примерно вдвое;
+* `max_app/tests/sabotage_notice.rs` — тик диверсии играется как ход GREEN
+  (чужая команда заморожена до своего хода);
+* `game_tests::the_turn_close_predicate_covers_pending_move_orders` — ожидание
+  «чужая задача держит границу» заменено на обратное (owner decision).
+
+### 5. QA/golden
+
+Запуски `sp-tb`, `ai-turn`, `combat-tb` — см. `golden-triage.md`, раздел
+«2026-12-04 (вечер, 2)» (пересъёмка/дрейф по каждому кадру).

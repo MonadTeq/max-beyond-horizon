@@ -484,6 +484,12 @@ struct RunReport {
 struct RunOptions {
     frames: usize,
     jitter: Option<Jitter>,
+    /// Inflate every spawned unit's hit points so the 20-frame gate cannot end in a
+    /// MatchEnd. The Turn Based law (only the acting team's orders execute, owner
+    /// decision 2026-12-04) made the gate's four tanks fight turn by turn instead of
+    /// in one shared pass, and the 24-hp tanks of both sides died inside the frame
+    /// budget — a frame-bounded trace is what this determinism gate compares.
+    durable: bool,
 }
 
 impl Default for RunOptions {
@@ -491,6 +497,7 @@ impl Default for RunOptions {
         Self {
             frames: FRAME_LIMIT,
             jitter: None,
+            durable: false,
         }
     }
 }
@@ -498,6 +505,17 @@ impl Default for RunOptions {
 /// Runs one AI-vs-AI match through the public driver API.
 fn run_match(options: RunOptions, spies: Option<&Spies>) -> RunReport {
     let mut universe = world();
+
+    if options.durable {
+        // The durability fixture of the determinism gate (see [`RunOptions::durable`]):
+        // a MatchEnd inside the frame budget replaces the frame-bounded trace.
+        for id in universe.snapshot().unit_ids_in_order() {
+            if let Some(unit) = universe.unit_mut(id) {
+                unit.hits = 250;
+            }
+        }
+    }
+
     let mut host = DriverHost::new();
 
     for slot in SLOTS {
@@ -815,8 +833,12 @@ fn assert_same_trace(first: &RunReport, second: &RunReport) {
 /// **Gate 1** — one `match_seed` and the same drivers give byte-identical snapshots.
 #[test]
 fn gate1_two_runs_with_one_seed_are_byte_identical() {
-    let first = run_match(RunOptions::default(), None);
-    let second = run_match(RunOptions::default(), None);
+    let options = RunOptions {
+        durable: true,
+        ..RunOptions::default()
+    };
+    let first = run_match(options, None);
+    let second = run_match(options, None);
 
     assert_same_trace(&first, &second);
 
@@ -851,7 +873,11 @@ fn gate1_two_runs_with_one_seed_are_byte_identical() {
     );
     assert!(
         !first.game_over,
-        "the scenario is terminated by the frame budget, not by an early MatchEnd"
+        "the scenario is terminated by the frame budget, not by an early MatchEnd \
+         (turns={}, snapshots={}, game_over={})",
+        first.turn_starts,
+        first.snapshots.len(),
+        first.game_over
     );
 }
 
@@ -1218,6 +1244,7 @@ fn gate5_command_order_is_keyed_not_wall_clock() {
                 every: 7,
                 delay: Duration::from_millis(3),
             }),
+            durable: false,
         },
         None,
     );

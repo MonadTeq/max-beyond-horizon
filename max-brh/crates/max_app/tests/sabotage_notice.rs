@@ -211,6 +211,11 @@ fn a_disabled_own_unit_is_reported_to_its_owner() {
         arm_saboteur(&mut app, saboteur, own, false);
         app.take_sounds();
 
+        // The sabotage is GREEN's own turn work: since the Turn Based law freezes a
+        // foreign team until its turn (owner decision 2026-12-04), the scenario plays
+        // the tick as GREEN's turn. The local player (and the victim) stays RED, so
+        // the notification is still delivered to the victim's client.
+        app.universe_mut().set_active_turn_team(TeamId(1));
         app.tick();
 
         assert_eq!(

@@ -63,6 +63,251 @@ fn is_combat_effect(unit_type: UnitType) -> bool {
     )
 }
 
+/// The same volley when the order was given **during** the active turn (a player
+/// click in range): the ordinary order pass, not the turn close, has to empty it.
+#[test]
+fn a_combat_unit_fires_all_of_its_rounds_in_the_active_turn() {
+    let mut state = combat_state();
+    state.set_turn_counter(1);
+    state.set_player_team(TeamId::RED);
+    state.set_active_turn_team(TeamId::RED);
+    state.begin_local_round();
+
+    let attacker = spawn(&mut state, UnitType::Tank, TeamId::RED, Point::new(10, 10));
+    let target = spawn(
+        &mut state,
+        UnitType::GoldRefinery,
+        TeamId::GREEN,
+        Point::new(13, 10),
+    );
+    state.update_visibility_status(false);
+
+    let rounds = i32::from(
+        state
+            .snapshot()
+            .unit(attacker)
+            .expect("attacker")
+            .base_values
+            .get_attribute(max_core::unit_values::ATTRIB_ROUNDS),
+    );
+    {
+        let mut info = state.snapshot().unit(attacker).cloned().expect("attacker");
+        info.enemy_unit = Some(target);
+        state.write_unit(attacker, info);
+    }
+    let mut data = state.snapshot().order_data(attacker);
+    data.move_to = Point::new(13, 10);
+    data.fire_on = Point::new(13, 10);
+    state.set_order_data(attacker, data);
+    state.set_order(
+        attacker,
+        UnitOrder::MoveToAttack,
+        UnitOrderState::ExecutingOrder,
+    );
+
+    let ammo_before = i32::from(state.snapshot().unit(attacker).expect("attacker").ammo);
+
+    for _ in 0..240 {
+        state.tick();
+    }
+
+    let attacker = state.snapshot().unit(attacker).expect("attacker").clone();
+    assert_eq!(
+        ammo_before - i32::from(attacker.ammo),
+        rounds,
+        "the active-turn order pass must empty the whole shot budget"
+    );
+    assert_eq!(attacker.shots, 0, "the shot budget is exhausted");
+    assert_eq!(
+        state.snapshot().active_turn_team(),
+        TeamId::RED,
+        "the volley does not close the turn by itself"
+    );
+}
+
+/// The volley of a **sentry** in Turn Based: a foreign team's reaction fire is
+/// engine-driven (`UnitsManager_CheckReaction` → `ORDER_FIRE`), so it must still
+/// fire every round at the moving target even though the team is not the acting
+/// one — the turn law freezes movement and player orders, not combat reactions.
+#[test]
+fn a_turn_based_sentry_fires_all_of_its_rounds_at_a_moving_target() {
+    use max_core::input::{Command, Packet41MoveFinished};
+
+    let mut state = combat_state();
+    state.set_turn_counter(1);
+    state.set_active_turn_team(TeamId::GREEN);
+    let sentry = spawn(&mut state, UnitType::Tank, TeamId::RED, Point::new(5, 5));
+    let mover = spawn(&mut state, UnitType::Tank, TeamId::GREEN, Point::new(20, 5));
+    state.set_order(
+        sentry,
+        UnitOrder::Sentry,
+        UnitOrderState::ExecutingOrder,
+    );
+    state.update_visibility_status(false);
+
+    // The green tank finishes its move inside the red sentry's range and scan.
+    {
+        let mut unit = state.snapshot().unit(mover).expect("mover").clone();
+        unit.grid = Point::new(8, 5);
+        state.write_unit(mover, unit);
+    }
+    state.submit(Command::MoveFinished(Packet41MoveFinished::port_form(
+        mover, true,
+    )));
+
+    let rounds = i32::from(
+        state
+            .snapshot()
+            .unit(sentry)
+            .expect("sentry")
+            .base_values
+            .get_attribute(max_core::unit_values::ATTRIB_ROUNDS),
+    );
+    let damage = state
+        .snapshot()
+        .unit(sentry)
+        .expect("sentry")
+        .base_values
+        .get_attribute(max_core::unit_values::ATTRIB_ATTACK)
+        - state
+            .snapshot()
+            .unit(mover)
+            .expect("mover")
+            .base_values
+            .get_attribute(max_core::unit_values::ATTRIB_ARMOR);
+    let ammo_before = i32::from(state.snapshot().unit(sentry).expect("sentry").ammo);
+    let hits_before = i32::from(state.snapshot().unit(mover).expect("mover").hits);
+
+    for _ in 0..300 {
+        state.tick();
+    }
+
+    let sentry = state.snapshot().unit(sentry).expect("sentry").clone();
+    let mover = state.snapshot().unit(mover).expect("mover").clone();
+
+    assert_eq!(
+        ammo_before - i32::from(sentry.ammo),
+        rounds,
+        "a Turn Based sentry fires `ATTRIB_ROUNDS` shots, not one"
+    );
+    assert_eq!(
+        hits_before - i32::from(mover.hits),
+        damage * rounds,
+        "every sentry round hits the moving target"
+    );
+}
+
+/// A combat unit empties its whole shot budget at one target in a single turn.
+///
+/// Oracle: `AiAttack_ProcessAttack` (`aiattack.cpp:330-453`) gives the attacker
+/// `ORDER_MOVE_TO_ATTACK`/`ORDER_STATE_EXECUTING_ORDER` with the enemy pinned;
+/// `UnitsManager_PursueEnemy` (`units_manager.cpp:3564-3579`) then queues the shot
+/// while `unit->shots > 0` and the target is alive, and
+/// `UnitsManager_CheckDelayedReactions` (`:4888-4921`) turns every queued reaction
+/// into `ORDER_FIRE`. `UnitInfo::PrepareFire` (`unitinfo.cpp:4805-4813`) spends one
+/// `shots` and one `ammo` per shot, so one attack order is a **volley** of
+/// `ATTRIB_ROUNDS` shots at the same target — not one shot.
+///
+/// A `TANK` has `ATTRIB_ROUNDS = 2` (`unit_values_tests.rs`): the volley is two
+/// shots at the same target, and the turn boundary does not cut it in half
+/// (`Access_AreTaskEventsPending` holds the close for the rest of the volley).
+#[test]
+fn a_combat_unit_fires_all_of_its_rounds_at_the_target_in_one_turn() {
+    // Both packets the game gives: the AI's `MOVE_TO_ATTACK`/`EXECUTING_ORDER`
+    // (`aiattack.cpp:438`) and the human's in-range click, which C++
+    // `GameManager_SetUnitOrder` also enters as `EXECUTING_ORDER`
+    // (`game_manager.cpp:6854-6862`, `CURSOR_ENEMY`). A far click is `INIT`
+    // (`:6864-6867`): the unit walks and only then opens its volley, which is the
+    // normal approach and not this scenario.
+    for state_kind in [UnitOrderState::ExecutingOrder, UnitOrderState::Init] {
+        let mut state = combat_state();
+        state.set_turn_counter(1);
+        state.set_player_team(TeamId::RED);
+        state.set_active_turn_team(TeamId::RED);
+        state.begin_local_round();
+        assert_eq!(state.snapshot().active_turn_team(), TeamId::RED);
+
+        let attacker = spawn(&mut state, UnitType::Tank, TeamId::RED, Point::new(10, 10));
+        // A refinery survives the whole volley (56 hits, armor 8).
+        let target = spawn(
+            &mut state,
+            UnitType::GoldRefinery,
+            TeamId::GREEN,
+            Point::new(13, 10),
+        );
+        state.update_visibility_status(false);
+
+        let rounds = state
+            .snapshot()
+            .unit(attacker)
+            .expect("attacker")
+            .base_values
+            .get_attribute(max_core::unit_values::ATTRIB_ROUNDS);
+        let damage = state
+            .snapshot()
+            .unit(attacker)
+            .expect("attacker")
+            .base_values
+            .get_attribute(max_core::unit_values::ATTRIB_ATTACK)
+            - state
+                .snapshot()
+                .unit(target)
+                .expect("target")
+                .base_values
+                .get_attribute(max_core::unit_values::ATTRIB_ARMOR);
+        assert!(rounds >= 2, "the scenario needs a multi-shot unit");
+
+        // The packet `AiAttack_ProcessAttack` gives: the enemy is pinned.
+        {
+            let mut info = state.snapshot().unit(attacker).cloned().expect("attacker");
+            info.enemy_unit = Some(target);
+            state.write_unit(attacker, info);
+        }
+        let mut data = state.snapshot().order_data(attacker);
+        data.move_to = Point::new(13, 10);
+        data.fire_on = Point::new(13, 10);
+        state.set_order_data(attacker, data);
+        state.set_order(attacker, UnitOrder::MoveToAttack, state_kind);
+
+        let ammo_before = state.snapshot().unit(attacker).expect("attacker").ammo;
+        let shots_before = state.snapshot().unit(attacker).expect("attacker").shots;
+        let hits_before = state.snapshot().unit(target).expect("target").hits;
+
+        // The turn close must hold for the rest of the volley and then let it finish.
+        assert!(!state.end_local_turn(TeamId::RED));
+        let mut ticks = 0;
+        while state.turn_close_pending() {
+            state.tick();
+            ticks += 1;
+            assert!(ticks < 4000, "the volley must finish, not hang");
+        }
+
+        let attacker = state.snapshot().unit(attacker).expect("attacker").clone();
+        let target = state.snapshot().unit(target).expect("target").clone();
+
+        assert_eq!(
+            i32::from(ammo_before) - i32::from(attacker.ammo),
+            rounds,
+            "{state_kind:?}: every round of the volley is paid for in ammo"
+        );
+        assert_eq!(
+            i32::from(shots_before) - i32::from(attacker.shots),
+            rounds,
+            "{state_kind:?}: the shot budget is emptied by the volley"
+        );
+        assert_eq!(
+            i32::from(hits_before) - i32::from(target.hits),
+            damage * rounds,
+            "{state_kind:?}: all {rounds} shots hit the same target in the same turn"
+        );
+        assert_eq!(
+            state.snapshot().active_turn_team(),
+            TeamId::GREEN,
+            "{state_kind:?}: the next team starts only after the volley finished"
+        );
+    }
+}
+
 /// The AI turn closes when its missile hit and the explosion finished.
 #[test]
 fn turn_based_ai_turn_ends_after_its_missile_impact() {
@@ -221,6 +466,9 @@ fn missiles_leave_three_particle_trails_behind_them() {
         },
     ] {
         let mut state = combat_state();
+        // The launcher is GREEN's: the shot is that team's own turn work (the Turn
+        // Based law freezes the other teams until their turn).
+        state.set_active_turn_team(TeamId::GREEN);
         // The target is 4 cells away: the projectile must travel several cells and
         // leave several trails.
         let launcher = spawn(&mut state, case.launcher, TeamId::GREEN, Point::new(5, 5));

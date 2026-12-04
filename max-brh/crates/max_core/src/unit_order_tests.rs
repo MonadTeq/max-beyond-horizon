@@ -2466,3 +2466,112 @@ fn an_orthogonal_cell_costs_one_movement_point() {
     assert_eq!(start_speed - i32::from(unit.speed), 1);
     assert_eq!(unit.move_fraction, 0);
 }
+
+/// A scaling animation whose prior order is `AWAIT_SCALING` itself must still end.
+///
+/// `NewOrderWhileScaling` (`units_manager.cpp:2529`) resets `scaler_adjust` to 0 when
+/// an order arrives during the growth; `SetNewOrderInt` then stores the current order
+/// as the prior one вЂ” for a unit already in `AWAIT_SCALING/EXPAND` the prior becomes
+/// `AWAIT_SCALING`, and `RestoreOrders` (which keeps the pair for buildings) can
+/// never leave the animation. `Access_AreTaskEventsPending` counts
+/// `ORDER_AWAIT_SCALING`, so the turn-close drain of a match with such a unit never
+/// settles (the owner's "the AI turn hangs after a construction"): the finished
+/// animation must park the unit in `AWAIT`.
+#[test]
+fn a_finished_scaling_animation_never_restores_itself() {
+    let (mut state, tank) = state_with_tank();
+    // The degenerate pair the packet path produces: the prior order is the animation
+    // itself and `scaler_adjust` has already been reset by `NewOrderWhileScaling`.
+    {
+        let unit = state.unit_mut(tank).expect("unit");
+        unit.orders = UnitOrder::AwaitScaling;
+        unit.state = UnitOrderState::Expand;
+        unit.prior_orders = UnitOrder::AwaitScaling;
+        unit.prior_state = UnitOrderState::Expand;
+        unit.scaler_adjust = 0;
+    }
+
+    process_order(&mut state, tank);
+
+    let unit = state.unit(tank).expect("unit");
+    assert_ne!(
+        unit.orders,
+        UnitOrder::AwaitScaling,
+        "the finished animation must leave `AWAIT_SCALING`, not restore it"
+    );
+    assert_eq!(unit.orders, UnitOrder::Await);
+    assert_eq!(unit.state, UnitOrderState::ExecutingOrder);
+    assert_eq!(unit.scaler_adjust, 0);
+}
+
+/// A completed building whose prior order is `IDLE`/`BUILDING_READY` must not grow
+/// forever.
+///
+/// `UnitsManager_BuildingReady` (`units_manager.cpp:4183`) restores the orders and
+/// unfolds the building. When the saved pair is the degenerate
+/// `IDLE`/`BUILDING_READY` (the completed building was entered through
+/// `SpawnNewUnit` twice), the restore re-enters `BuildingReady` after the growth and
+/// the animation restarts on every pass — the turn-close drain of a match with such a
+/// building never settles. The restore must hand the building the waiting order.
+#[test]
+fn a_completed_building_with_a_degenerate_prior_stops_growing() {
+    let mut state = GameState::new();
+    state.teams[0].team_type = TeamKind::Player;
+    state.team_units[0] = crate::team::TeamUnits::with_clan(TeamClan::Random);
+    let id = state
+        .spawn_unit(UnitType::MiningStation, TeamId::RED, Point::new(10, 10), 0)
+        .expect("spawn");
+    {
+        let unit = state.unit_mut(id).expect("unit");
+        unit.orders = UnitOrder::Idle;
+        unit.state = UnitOrderState::BuildingReady;
+        unit.prior_orders = UnitOrder::Idle;
+        unit.prior_state = UnitOrderState::BuildingReady;
+        unit.parent_unit = None;
+        unit.scaler_adjust = 0;
+    }
+
+    // Four growth passes plus the restore: the building must settle in `AWAIT`.
+    for _ in 0..8 {
+        process_order(&mut state, id);
+    }
+
+    let unit = state.unit(id).expect("unit");
+    assert_eq!(
+        (unit.orders, unit.state),
+        (UnitOrder::Await, UnitOrderState::ExecutingOrder),
+        "the completed building must not re-enter BuildingReady"
+    );
+}
+
+/// A movement order waiting in `NEW_ORDER` whose path request is gone must ask for
+/// the path again.
+///
+/// `Access_AreTaskEventsPending` (`access.cpp:2281-2300`) re-requests the path for a
+/// `NEW_ORDER` unit of the player's team; the port's predicate only counted the
+/// state, so a unit whose request had been dropped by a newer order waited in
+/// `NEW_ORDER` forever and the turn-close drain never settled.
+#[test]
+fn a_new_order_move_without_a_request_asks_for_the_path_again() {
+    let (mut state, id) = state_with_tank();
+    order_move_to(&mut state, id, Point::new(13, 10));
+    // A path is requested by `INIT`; simulate the lost request: the order waits in
+    // `NEW_ORDER` with neither a path nor a queued request.
+    state.path_requests.clear();
+    {
+        let unit = state.unit_mut(id).expect("unit");
+        unit.path = None;
+        unit.orders = UnitOrder::Move;
+        unit.state = UnitOrderState::NewOrder;
+    }
+
+    state.tick();
+    state.tick();
+
+    let unit = state.unit(id).expect("unit");
+    assert_ne!(
+        unit.state,
+        UnitOrderState::NewOrder,
+        "the re-requested path must move the order on (path applied or blocked)"
+    );
+}
