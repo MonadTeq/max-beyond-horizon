@@ -1,6 +1,6 @@
 # Каталог симуляционных инвариантов — минимальное ядро (экономика + бой)
 
-Версия 0.2 · 2026-11-25 · Аналитик (каталог), Разработчик (статус реализации)
+Версия 0.3 · 2026-12-04 · Аналитик (каталог), Разработчик (статус реализации)
 
 Минимальное ядро проверяемых свойств, гарантируемых **Оракулом Klei**
 (`max-cpp-port/`). Свойства сформулированы не из найденных дефектов, а из кода
@@ -15,7 +15,7 @@
 Имена в таблице — идентификаторы оракула (`ORDER_BUILD`, `MININGST`, `SUBMARNE`
 и т. д.); DSL-соответствия ведутся в `domain-map.md` (правило 1 аналитика).
 
-## Каталог (14 свойств)
+## Каталог (15 свойств)
 
 | # | Подсистема | Свойство (что должно выполняться; иначе — падение теста) | Оракул (файл:строка) | Тест |
 |---|---|---|---|---|
@@ -33,10 +33,11 @@
 | C5 | Бой / движение | Воздушный юнит тратит `speed` за каждый шаг пути: `Paths_TakeStep` выполняет `unit->speed -= cost` (и пересчитывает `shots` для не-`MOVE_AND_FIRE`); `GameManager_RealTime` делает шаг бесплатным, `group_speed` не ниже 1. Падение: «air unit moved without spending speed». | `max-cpp-port/src/airpath.cpp:458-484` | unit |
 | C6 | Бой / урон | Урон атаки `damage = max(1, effective_attack − armor)`, где `effective_attack = ((5 − attack_potential) × attack) / 4` при `attack_potential > 1`, иначе `attack`; против `SUBMARNE` от `BOMBER`/`ALNPLANE` — `effective_attack /= 2`. Броня никогда не делает урон нулевым. Падение: «damage <1 or != max(1, effective_attack−armor)». | `max-cpp-port/src/units_manager.cpp:4958-4985` | property |
 | C7 | Бой / гибель | `AttackUnit` зажимает урон по `hits` (`hits = max(0, hits − damage)`), `hits` не уходит в отрицание; при `hits == 0` юнит переходит в `ORDER_EXPLODE`. Оракул также выставляет `ORDER_EXPLODE` любому повреждённому юниту вне `EXPLODE`/`DESTROY`; тест проверяет только нулевой случай. Падение: «hits negative / destroyed unit not in ORDER_EXPLODE». | `max-cpp-port/src/unitinfo.cpp:1566-1570,1614-1616` | unit |
+| C8 | Бой / скорость за выстрел | В пошаговом режиме выстрел юнита без `MOVE_AND_FIRE` списывает долю `ATTRIB_SPEED`: при `S = ATTRIB_SPEED`, `R = ATTRIB_ROUNDS` и `shots` **после** декремента `speed -= floor((shots+1)·S/R) − floor(shots·S/R)`, с насыщением в 0. После каждого выстрела `speed = floor(shots·S/R)`, за весь залп списывается ровно `S`. В реальном времени и у `MOVE_AND_FIRE`-юнитов списания нет; `group_speed` не меняется. Падение: «shot did not spend its speed share / speed != floor(shots*S/R)». | `max-cpp-port/src/unitinfo.cpp:4195-4211,4807-4817` | unit + integration |
 
 ## Статус реализации
 
-Все 14 инвариантов реализованы. Property-тесты генерируют состояния и
+Все 15 инвариантов реализованы. Property-тесты генерируют состояния и
 граничные значения (детерминированный LCG + полные таблицы приказ/состояние);
 unit-тесты лежат в `#[cfg(test)]` рядом с приватными функциями. Негативная
 проверка: 17 временных мутаций прод-кода (по одной на проверяемую ветку) —
@@ -60,8 +61,9 @@ unit-тесты лежат в `#[cfg(test)]` рядом с приватными 
 | C5 | реализован | `max-brh/crates/max_core/src/unit_order.rs::tests::invariant_c5_air_step_spends_speed` |
 | C6 | реализован | `.../invariants_combat_property.rs::c6_damage_is_never_below_one` |
 | C7 | реализован | `max-brh/crates/max_core/src/combat.rs::tests::invariant_c7_hits_never_go_negative_and_zero_explodes` |
+| C8 | реализован | `max-brh/crates/max_core/src/combat.rs::tests::a_shot_spends_a_share_of_speed_outside_move_and_fire`; `max-brh/crates/max_core/tests/turn_based_combat.rs::a_turn_based_volley_spends_the_whole_speed_budget` |
 
-## Почему выбраны именно эти 14 первыми
+## Почему выбраны именно эти 15 первыми
 
 1. **Покрытие обеих критичных осей.** Экономика (E1–E7) и бой (C1–C7) — две
    подсистемы, где регрессия ломает игровой баланс целиком; остальные подсистемы
@@ -84,7 +86,8 @@ unit-тесты лежат в `#[cfg(test)]` рядом с приватными 
    → E1; «станция от резерва» → E6; «добыча по приказу» → E3; «аллокация по
    комплексу» → E5; «списание по ORDER_BUILD, не UNIT_READY» → E1; «sentry в
    range+scan» → C1; «подлодка невидима обычному скану» → C3; «shots за выстрел» →
-   C4; «air тратит speed» → C5; «реакция требует видимости» → C2.
+   C4; «speed за выстрел» → C8; «air тратит speed» → C5; «реакция требует
+   видимости» → C2.
 
 5. **Инварианты замкнуты и не пересекаются.** Каждый тест проверяет ровно одно
    свойство с одной причиной падения; нет дублирующих пар, которые при регрессе

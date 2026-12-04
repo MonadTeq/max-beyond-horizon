@@ -1,10 +1,14 @@
 name: CI
 
-# Builds only the game client (max-brh): cargo check + cargo nextest in three
-# configs (default GUI/SDL-from-source, +sound, headless), `cargo test --doc` for
-# the doctests nextest does not run. The dedicated server (max-brh-server), QA
-# golden and soak stages live in ./max-brh-cicd/ci.sh (run locally/Docker), not
-# in this workflow.
+# Builds only the game client (max-brh): cargo check + the PR-fast nextest lane
+# (profile `ci`, default configuration) + `cargo test --doc`, plus two cheap
+# feature lanes: `sound` (all-targets check + the audio-bearing binaries) and
+# headless (all-targets check + the CLI/main-thread-stack binaries). The heavy
+# AI grids, the full `.qa` scenario bank and the soak reproducers belong to the
+# nightly lane (.github/workflows/nightly.yml, max-brh-cicd/scripts/nightly.sh;
+# max-brh-qa/plans/test-optimization.md §5.2/§6.1). The dedicated server
+# (max-brh-server), QA golden and soak stages live in ./max-brh-cicd/ci.sh
+# (run locally/Docker), not in this workflow.
 
 on:
   push:
@@ -56,10 +60,14 @@ jobs:
       - name: Install cargo-nextest
         uses: taiki-e/install-action@nextest
 
-      - name: cargo nextest (default features)
+      - name: cargo nextest (default features, PR-fast lane)
         working-directory: max-brh
         # libSDL3.so.0 is copied from the CMake directory into target/debug; the test
         # binaries need it in LD_LIBRARY_PATH (in artifacts run.sh does this).
+        #
+        # Profile `ci` is the PR-fast lane: it skips the `#[ignore]`d heavy AI
+        # grids and the long `.qa`/HD scenario bank (nextest/default-filter); one
+        # representative of each grid path still runs (test-optimization.md §6).
         env:
           LD_LIBRARY_PATH: ${{ github.workspace }}/max-brh/target/debug
         run: |
@@ -72,22 +80,30 @@ jobs:
           LD_LIBRARY_PATH: ${{ github.workspace }}/max-brh/target/debug
         run: cargo test --doc
 
-      - name: cargo check + nextest (feature sound)
+      - name: Sound lane (all-targets check + audio binaries)
+        # The `sound` feature only swaps the audio backend (max_app/src/audio.rs);
+        # it cannot change a simulation assertion. Rerunning the whole suite under
+        # the feature is a third full run for no new signal, so compile every
+        # target with the feature and run the audio-bearing binaries
+        # (test-optimization.md §4.5/§6.1).
         working-directory: max-brh
         env:
           LD_LIBRARY_PATH: ${{ github.workspace }}/max-brh/target/debug
         run: |
-          cargo check --features sound
-          cargo nextest run --profile ci --features sound
+          cargo check --features sound --all-targets
+          cargo nextest run --profile ci --features sound -E '(binary(max_app) & test(audio)) | binary(shot_sound_timing) | binary(unit_move_sounds) | binary(unit_sound_loop) | binary(unit_sounds)'
           cp target/nextest/ci/junit.xml target/nextest/junit-sound.xml
           cargo test --doc --features sound
 
-      - name: cargo nextest (headless, --no-default-features)
-        # Console build of the client (no SDL) — a separate cfg set: checks the
-        # `main.rs` branches without the `sdl` feature (clear GUI error, --sdl).
+      - name: Headless lane (all-targets check + CLI/main-thread-stack binaries)
+        # Headless (`--no-default-features`) changes only the entry point (no SDL,
+        # no sound). Compile every test target headless and run the binaries whose
+        # cfg branches actually differ: the CLI flag tests (`max-brh`) and the
+        # main-thread stack reservation (test-optimization.md §6.1).
         working-directory: max-brh
         run: |
-          cargo nextest run --profile ci --no-default-features
+          cargo check --no-default-features --all-targets
+          cargo nextest run --profile ci --no-default-features -E 'binary(max-brh) | binary(main_thread_stack)'
           cp target/nextest/ci/junit.xml target/nextest/junit-headless.xml
           cargo test --doc --no-default-features
 

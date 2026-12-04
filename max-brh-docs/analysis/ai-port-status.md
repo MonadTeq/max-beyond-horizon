@@ -1446,3 +1446,51 @@ movement/fire, теряя оракульные клаузы `AWAIT_TAPE_POSITION
 
 Запуски `sp-tb`, `ai-turn`, `combat-tb` — см. `golden-triage.md`, раздел
 «2026-12-04 (вечер, 2)» (пересъёмка/дрейф по каждому кадру).
+
+## 2026-12-04 (вечер, 3) — скорость за выстрел, побережье, сплэш
+
+Механики по ТЗ `analysis/mechanics-coast-shot-splash.md`.
+
+**1. Скорость за выстрел (новое поведение).** Портирован `UnitInfo::UpdateInfoDisplay`
+(`unitinfo.cpp:4195-4211`) в `combat::update_info_display`; вызывается из
+`combat::prepare_fire` в пошаговой ветке после `--shots` для юнитов без
+`ATTRIB_MOVE_AND_FIRE` (`unitinfo.cpp:4815-4817`). В реальном времени скорость не
+списывается (`:4807-4810`); `group_speed` не меняется. Формула —
+`speed -= floor((shots+1)·S/R) − floor(shots·S/R)`, насыщение в 0. Тесты:
+unit `combat::tests::a_shot_spends_a_share_of_speed_outside_move_and_fire`
+(TANK 6→3→0, ARTILLRY 12→6→0, MISSLLCH 6→0, ROCKTLCH 6→3→0, ALNTANK 8→5→2→0,
+MOVE_AND_FIRE/real-time без списания, насыщение, `group_speed`);
+интеграционный `turn_based_combat::a_turn_based_volley_spends_the_whole_speed_budget`;
+инвариант C8 в `development/simulation-invariants.md`.
+
+**2. Побережье — код не менялся.** Сквозные регресс-тесты (симптом «танки ездят по
+побережью» не воспроизводится, см. §1.5 ТЗ): `max_core/tests/coast_movement.rs`
+(танк обходит полосу побережья и не входит в неё; `ORDER_MOVE` на клетку побережья
+у танка блокируется, у амфибии исполняется; `COMMANDO` входит, `CORVETTE`/танк —
+нет; клетка побережья стоит 1 очко движения) и
+`max_app/tests/move_input.rs::a_tank_cannot_be_clicked_onto_coast_but_an_amphibian_can`
+(реальная карта `SNOW_1.WRL`, клик мышью: танку — no-go, амфибии — приказ и вход).
+
+**3. Сплэш — код не менялся.** Регресс-тесты: `phase2_combat.rs::a_heavy_rocket_launcher_hits_exactly_one_target`
+(`MISSLLCH` радиус 0 повреждает ровно одну цель; `ROCKTLCH` радиус 2 — данные
+`SC_ATTRI` закреплены) и расширенный `area_attack_scales_damage_with_distance`
+(цель в трёх клетках от эпицентра не задета).
+
+### Перепины
+
+* AI CRC (`phase5_ai_determinism`) — **перепин не потребовался**: все шесть
+  сценариев дали прежние значения таблицы «AI CRC сценариев» (`strategy`
+  `0x782A/0x7E20/0xCFAC`, `production` `0x7682/0x0404/0xDE5E`, `factory`
+  `0x0A68/0xC68B/0xF037`, `combat` `0x9970/0xF074/0xA3DE`, `research`
+  `0x3936/0xE7DE/0x718D`, `recon` `0xC4CB/0xBC19/0x0784`). Списанная выстрелом
+  скорость восстанавливается в начале хода (`game.rs:3542`), а снапшоты
+  сценариев снимаются на границе раунда — поэтому в срез дайджеста этих шести
+  сценариев разница не попадает (проверено прогоном, значения совпали).
+* `max_core`: 1089/1089 тестов зелёные (включая `phase5_ai_determinism` и
+  `crc`/`save`), `max_app` — полный прогон по бинарникам зелёный (см. отчёт
+  Разработчика; `soak` — отдельный долгий прогон).
+* Golden: `ai-turn` 1.362–1.385 % и `sp-tb-turn1` 2.979 % — **ровно
+  предсуществующий baseline** из `golden-triage.md` («2026-12-04 (вечер, 2)»),
+  новых дрейфов нет. `combat-tb.qa` и `missile-line.qa` красные и на HEAD (тот же
+  шаг/сообщение, проверено `git stash` A/B) — предсуществующий дефект QA
+  (`pursue_enemy` снимает приказ по невидимой цели), к этим механикам не относится.

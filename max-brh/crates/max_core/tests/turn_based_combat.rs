@@ -138,11 +138,7 @@ fn a_turn_based_sentry_fires_all_of_its_rounds_at_a_moving_target() {
     state.set_active_turn_team(TeamId::GREEN);
     let sentry = spawn(&mut state, UnitType::Tank, TeamId::RED, Point::new(5, 5));
     let mover = spawn(&mut state, UnitType::Tank, TeamId::GREEN, Point::new(20, 5));
-    state.set_order(
-        sentry,
-        UnitOrder::Sentry,
-        UnitOrderState::ExecutingOrder,
-    );
+    state.set_order(sentry, UnitOrder::Sentry, UnitOrderState::ExecutingOrder);
     state.update_visibility_status(false);
 
     // The green tank finishes its move inside the red sentry's range and scan.
@@ -703,4 +699,86 @@ fn explosions_use_the_cpp_unit_type_and_animate_until_destroyed() {
             "{expected:?} должен исчезнуть после анимации"
         );
     }
+}
+
+/// A Turn Based volley spends the whole speed budget of a non-`MOVE_AND_FIRE`
+/// unit: `UnitInfo::PrepareFire` calls `UpdateInfoDisplay`
+/// (`unitinfo.cpp:4815-4817`), which subtracts
+/// `floor((shots+1)*S/R) - floor(shots*S/R)` from `speed`
+/// (`unitinfo.cpp:4195-4211`). For a `TANK` (6 speed / 2 rounds) the shots cost
+/// 3 and 3, so the volley goes 6 → 3 → 0; real time and `MOVE_AND_FIRE` units do
+/// not pay (`:4807-4810`, `:4815`).
+#[test]
+fn a_turn_based_volley_spends_the_whole_speed_budget() {
+    let mut state = combat_state();
+    state.set_turn_counter(1);
+    state.set_player_team(TeamId::RED);
+    state.set_active_turn_team(TeamId::RED);
+    state.begin_local_round();
+
+    let attacker = spawn(&mut state, UnitType::Tank, TeamId::RED, Point::new(10, 10));
+    let target = spawn(
+        &mut state,
+        UnitType::GoldRefinery,
+        TeamId::GREEN,
+        Point::new(13, 10),
+    );
+    state.update_visibility_status(false);
+
+    let base_speed = state
+        .snapshot()
+        .unit(attacker)
+        .expect("attacker")
+        .base_values
+        .get_attribute(max_core::unit_values::ATTRIB_SPEED);
+    let rounds = state
+        .snapshot()
+        .unit(attacker)
+        .expect("attacker")
+        .base_values
+        .get_attribute(max_core::unit_values::ATTRIB_ROUNDS);
+    assert_eq!((base_speed, rounds), (6, 2), "TANK: 6 speed / 2 rounds");
+
+    {
+        let mut info = state.snapshot().unit(attacker).cloned().expect("attacker");
+        info.enemy_unit = Some(target);
+        state.write_unit(attacker, info);
+    }
+    let mut data = state.snapshot().order_data(attacker);
+    data.move_to = Point::new(13, 10);
+    data.fire_on = Point::new(13, 10);
+    state.set_order_data(attacker, data);
+    state.set_order(
+        attacker,
+        UnitOrder::MoveToAttack,
+        UnitOrderState::ExecutingOrder,
+    );
+
+    let mut speeds = Vec::new();
+
+    for _ in 0..240 {
+        state.tick();
+        let unit = state.snapshot().unit(attacker).expect("attacker").clone();
+        assert_eq!(
+            i32::from(unit.speed),
+            (i32::from(unit.shots) * base_speed) / rounds,
+            "speed must stay floor(shots*S/R) after every tick (shots {})",
+            unit.shots
+        );
+        if speeds.last() != Some(&unit.speed) {
+            speeds.push(unit.speed);
+        }
+    }
+
+    let attacker = state.snapshot().unit(attacker).expect("attacker").clone();
+    assert_eq!(attacker.shots, 0, "the volley is exhausted");
+    assert_eq!(
+        attacker.speed, 0,
+        "a TANK volley spends the whole 6-speed budget"
+    );
+    assert_eq!(
+        speeds,
+        vec![6, 3, 0],
+        "the shot shares are 3 and 3, not a single full-speed write-off"
+    );
 }

@@ -1,0 +1,96 @@
+name: Nightly depth
+
+# The nightly depth lane: the heavy AI grids, the full QA scenario bank, the
+# data gates and the external test workspaces — everything the PR CI lane
+# deliberately leaves out (max-brh-qa/plans/test-optimization.md §5.2, §6.2).
+#
+# It needs the licensed `max-original/` data (not in git). Like release.yml it
+# restores the data from the Actions cache keyed by MAX_ORIGINAL_DATA_CACHE_KEY
+# and fails an explicit preflight when the cache is empty, so a green run
+# always means the full lane ran. Local run: `bash max-brh-cicd/scripts/nightly.sh`.
+on:
+  schedule:
+    # 03:00 UTC every day.
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+env:
+  MAX_ORIGINAL_DATA_CACHE_KEY: ${{ vars.MAX_ORIGINAL_DATA_CACHE_KEY || 'max-original-v1' }}
+
+jobs:
+  nightly:
+    name: nightly depth (max-brh + server + QA tools)
+    runs-on: ubuntu-latest
+    # The depth lane is allowed to be slow: the heavy grids alone are ~10 min
+    # on 16 threads, and the external projects add their release builds.
+    timeout-minutes: 120
+    steps:
+      - name: Checkout with both read-only oracles
+        uses: actions/checkout@v4
+        with:
+          # max-cpp-port (the Klei oracle and its PATCHES.RES/maxint.json) and
+          # the vendored SDL3 are needed by the data gates and the client build.
+          submodules: recursive
+
+      - name: Restore the licensed original game data (not in git)
+        uses: actions/cache/restore@v4
+        with:
+          path: max-original
+          key: ${{ env.MAX_ORIGINAL_DATA_CACHE_KEY }}
+          fail-on-cache-miss: false
+
+      - name: Keep the tracked max-original/README.md (the cache carries a copy)
+        run: git checkout -- max-original/README.md
+
+      - name: 'Preflight: the licensed original game data is present'
+        run: |
+          set -euo pipefail
+          missing=()
+          for path in max-original/MAX.RES max-cpp-port/assets/PATCHES.RES max-cpp-port/assets/maxint.json; do
+            [ -f "$path" ] || missing+=("$path")
+          done
+          if [ "${#missing[@]}" -ne 0 ]; then
+            echo "::error::nightly: the licensed original game data is missing: ${missing[*]}"
+            echo "::error::seed the Actions cache key '${MAX_ORIGINAL_DATA_CACHE_KEY}' from a self-hosted runner that has the owner's copy (max-original/README.md)."
+            exit 1
+          fi
+          echo "nightly preflight OK: max-original/MAX.RES + max-cpp-port/assets/{PATCHES.RES,maxint.json}"
+
+      - name: Install Rust 1.94.0
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+
+      - name: Install build deps (gcc/cmake for vendored SDL3/ENet, X11/Wayland/ALSA/GL, OpenSSL for the server)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc g++ cmake pkg-config libssl-dev libasound2-dev \
+            libx11-dev libxext-dev libxrender-dev libxcursor-dev libxi-dev \
+            libxrandr-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev wayland-protocols \
+            libdecor-0-dev libegl-dev libgles-dev libgl-dev libgbm-dev libdrm-dev \
+            libdbus-1-dev libudev-dev
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@nextest
+
+      - name: Nightly lane
+        env:
+          # libSDL3.so.0 is copied into target/debug by the sdl3 build.
+          LD_LIBRARY_PATH: ${{ github.workspace }}/max-brh/target/debug
+        run: bash max-brh-cicd/scripts/nightly.sh
+
+      - name: Upload JUnit + cycle reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-artifacts
+          path: |
+            max-brh/target/nextest/nightly/junit-nightly.xml
+            max-brh-qa/out/scripted-ai-cycle*/
+          if-no-files-found: warn

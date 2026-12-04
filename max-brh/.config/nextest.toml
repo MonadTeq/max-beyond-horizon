@@ -7,6 +7,26 @@
 # binaries one after another). Those gates are timing-sensitive and pass in
 # isolation, so they get extra retries while the rest of the suite keeps a
 # single retry for rare scheduler noise.
+#
+# Two lanes (max-brh-qa/plans/test-optimization.md §6):
+#
+# * `ci` — the PR-fast lane. It keeps every regression gate, the focused AI
+#   decision tests and one representative of each grid path, and leaves the
+#   long end-to-end scenario scripts, the heavy AI grids and the soak
+#   reproducers out (the heavy tests are `#[ignore]`, the scenario bank is
+#   excluded by `default-filter`).
+# * `nightly` — the depth lane. `--run-ignored all` wakes the heavy grids up
+#   (they run one at a time in `test-groups.heavy`), the scenario bank and the
+#   data gates run normally. The soak binary stays excluded by the runner until
+#   the QA-SOAK-CLOSE-HANG blocker is fixed (test-optimization.md §6.4).
+
+# One heavy AI grid test at a time. Each of them already runs its own bounded
+# worker pool (up to four matches in parallel), so several heavy tests at once
+# oversubscribe the runner instead of speeding it up: the measured 39-test
+# `bt_training` run was slower per test than the same tests one after another
+# (test-optimization.md §4.3).
+[test-groups.heavy]
+max-threads = 1
 
 [profile.default]
 # One retry for the whole suite: absorbs transient timing noise without hiding
@@ -28,9 +48,46 @@ retries = 3
 #
 # `report-skipped = "ignored"` emits every `#[ignore]` test as a `<skipped>`
 # test case. That makes the report honest: only the real-content tests marked
-# `#[ignore = "requires real <X>; logic covered by <synthetic test>"]` show up
-# as skipped, and no test can pass without running an assertion.
+# `#[ignore = "requires real <X>; logic covered by <synthetic test>"]` and the
+# nightly-only grids show up as skipped, and no test can pass without running
+# an assertion.
 [profile.ci]
+inherits = "default"
 retries = 2
 fail-fast = false
 junit = { path = "junit.xml", report-skipped = "ignored" }
+# The PR-fast lane (test-optimization.md §5.1/§6.1). The soak reproducers never
+# run here; the long `.qa` scenario scripts and the full HD/asset-bank sweeps
+# are the nightly lane's job (each still has a representative in CI: `sp-full`,
+# the HD fallback/identity/one-terrain gates and the grid smoke in
+# `bt_training`). The focused decision tests of `bt_training` stay here.
+default-filter = 'not (binary(soak) | test(=cargo_full_script_passes_through_the_real_input_path) | test(=move_input_script_passes_through_the_real_input_path) | test(=research_help_script_passes_through_the_real_input_path) | test(=recorded_manual_session_round_trips_through_qa_run) | test(=edge_cases_script_passes_click_spam_and_unicode) | test(=hd_frame_is_a_function_of_the_sources_not_of_the_window) | test(=hd_unit_sprites_equal_the_upscaled_1to1_drawing) | test(=hd_power_generator_lights_follow_the_palette_cycles) | test(=hd_vram_stays_inside_the_r0_quota) | test(=hd_soak_renders_frames_without_touching_the_state) | test(=hd_window_shows_the_whole_interface_and_hit_tests_logical_buttons) | test(=the_hd_frame_is_the_current_hd_frame) | test(=the_hd_terrain_follows_a_planet_switch) | test(=the_animated_palette_recolors_only_the_water_tiles_of_the_mission) | test(=real_distribution_manifest_matches_the_stage_one_gate))'
+# A silently stuck turn becomes a failed test after six minutes instead of a
+# hung job (test-optimization.md §6.5). The slowest CI test is ~30 s.
+slow-timeout = { period = "120s", terminate-after = 3 }
+
+# Only the heavy grid tests are serialized; the 30 focused decision tests of the
+# same binary stay parallel (they are the CI representatives of the AI tree).
+[[profile.ci.overrides]]
+filter = 'binary(bt_training) & (test(=cycle3_scenario_matrix) | test(=baseline_vs_builtin) | test(=strategy_matrix_vs_builtin) | test(=cycle4_report) | test(=cycle5_report) | test(=cycle6_long_soak_report))'
+test-group = "heavy"
+
+# Nightly depth lane (max-brh-cicd/scripts/nightly.sh, .github/workflows/
+# nightly.yml): run it with
+#
+#   cargo nextest run --profile nightly --run-ignored all -E 'not binary(soak)'
+#
+# `--run-ignored all` adds the `#[ignore = "nightly lane only..."]` heavy grids;
+# `-E 'not binary(soak)'` keeps the quarantined soak reproducers out until
+# QA-SOAK-CLOSE-HANG is fixed. The scenario bank runs normally here.
+[profile.nightly]
+inherits = "default"
+retries = 1
+fail-fast = false
+junit = { path = "junit-nightly.xml", report-skipped = "ignored" }
+# A heavy grid is allowed to think; a wedged one is stopped after 20 minutes.
+slow-timeout = { period = "600s", terminate-after = 2 }
+
+[[profile.nightly.overrides]]
+filter = 'binary(bt_training) & (test(=cycle3_scenario_matrix) | test(=baseline_vs_builtin) | test(=strategy_matrix_vs_builtin) | test(=cycle4_report) | test(=cycle5_report) | test(=cycle6_long_soak_report))'
+test-group = "heavy"

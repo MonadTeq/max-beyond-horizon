@@ -54,7 +54,7 @@ use crate::unit::{UnitId, UnitInfo, UnitListKind};
 use crate::unit_order;
 use crate::unit_values::{
     ATTRIB_ATTACK, ATTRIB_ATTACK_RADIUS, ATTRIB_HITS, ATTRIB_MOVE_AND_FIRE, ATTRIB_RANGE,
-    ATTRIB_TURNS,
+    ATTRIB_ROUNDS, ATTRIB_SPEED, ATTRIB_TURNS,
 };
 
 /// Minimum damage of `UnitsManager_GetAttackDamage` (armor not penetrated).
@@ -498,10 +498,49 @@ pub(crate) fn attack(state: &mut GameState, id: UnitId, grid: Point) {
 // PrepareFire / ProgressFire / AimAtTarget
 // ---------------------------------------------------------------------------
 
+/// `UnitInfo::UpdateInfoDisplay` (`unitinfo.cpp:4195-4211`) — the speed part.
+///
+/// A shot costs a share of the base speed: with `S = ATTRIB_SPEED`,
+/// `R = ATTRIB_ROUNDS` and `shots` already decremented, the shot subtracts
+/// `floor((shots + 1) * S / R) - floor(shots * S / R)` from the current speed,
+/// saturating at zero. Over `R` shots the unit spends the whole `S`, and after
+/// each shot `speed == floor(shots * S / R)`.
+///
+/// C++ computes the delta from the **current** speed (not from `S`), so a unit
+/// that is already slowed spends only its remaining share; the port keeps that
+/// subtraction. `group_speed` is not touched (the oracle does not touch it).
+///
+/// C++ also refreshes the selected unit's panel here (`GameManager_UpdateInfoDisplay`);
+/// that is presentation and the client reads `speed` from the snapshot instead.
+pub(crate) fn update_info_display(unit: &mut UnitInfo) {
+    let base_speed = unit.base_values.get_attribute(ATTRIB_SPEED);
+    let base_rounds = unit.base_values.get_attribute(ATTRIB_ROUNDS);
+
+    // C++ divides by `ATTRIB_ROUNDS` unconditionally. Every type that can fire
+    // has `rounds > 0`, so a zero here is unreachable in the oracle too; the
+    // port documents the guard instead of panicking (see the module header on
+    // divisions by zero).
+    if base_rounds <= 0 {
+        return;
+    }
+
+    let shots = i32::from(unit.shots);
+    let cost = (((shots + 1) * base_speed) / base_rounds) - ((shots * base_speed) / base_rounds);
+    let unit_speed = i32::from(unit.speed) - cost;
+
+    // C++ assigns an `int32_t` back into a `uint16_t`: negative values are
+    // clamped to 0, not wrapped.
+    unit.speed = u16::try_from(unit_speed.max(0)).unwrap_or(0);
+}
+
 /// `UnitInfo::PrepareFire` (`unitinfo.cpp:4709`).
 ///
 /// Deducts ammo and, with `FIRES_MISSILES`, creates a projectile and moves
 /// `live_attack` onto it, moving the order to `FIRE_IN_PROGRESS`.
+///
+/// In the turn-based branch the shot also spends its share of speed for a
+/// non-`MOVE_AND_FIRE` unit (`UpdateInfoDisplay`, `unitinfo.cpp:4815-4817`);
+/// real time does not charge speed (`:4807-4810`).
 pub(crate) fn prepare_fire(state: &mut GameState, unit: &mut UnitInfo) {
     unit.firing_recoil_frames = 3;
     if unit.unit_type == UnitType::AntiAir {
@@ -596,6 +635,10 @@ pub(crate) fn prepare_fire(state: &mut GameState, unit: &mut UnitInfo) {
         }
     } else {
         unit.shots = unit.shots.wrapping_sub(1);
+
+        if unit.base_values.get_attribute(ATTRIB_MOVE_AND_FIRE) == 0 {
+            update_info_display(unit);
+        }
     }
 
     unit.state = UnitOrderState::FireInProgress;

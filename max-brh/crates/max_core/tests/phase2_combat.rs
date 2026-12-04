@@ -168,7 +168,8 @@ fn missile_weapon_classes_impact_after_flight() {
 }
 
 /// Area attack: a rocket launcher hits a cluster; the center takes full damage
-/// and the adjacent cell takes the `potential = 2` scaled damage (minimum 1).
+/// and the adjacent cell takes the `potential = 2` scaled damage (minimum 1);
+/// a target outside the radius is not touched.
 #[test]
 fn area_attack_scales_damage_with_distance() {
     let mut state = game();
@@ -180,6 +181,7 @@ fn area_attack_scales_damage_with_distance() {
     );
     let center = spawn(&mut state, UnitType::Tank, TeamId::GREEN, Point::new(10, 5));
     let neighbor = spawn(&mut state, UnitType::Tank, TeamId::GREEN, Point::new(11, 5));
+    let outside = spawn(&mut state, UnitType::Tank, TeamId::GREEN, Point::new(13, 5));
 
     let center_damage = u16::try_from(combat::get_attack_damage(
         state.snapshot().unit(launcher).unwrap(),
@@ -223,6 +225,82 @@ fn area_attack_scales_damage_with_distance() {
         state.snapshot().unit(neighbor).unwrap().hits,
         base_hits(&state, neighbor) - neighbor_damage
     );
+    assert_eq!(
+        state.snapshot().unit(outside).unwrap().hits,
+        base_hits(&state, outside),
+        "a target three cells away is outside the radius-2 blast"
+    );
+}
+
+/// The splash switch is `ATTRIB_ATTACK_RADIUS` from `SC_ATTRI`, not the weapon
+/// class: only the **light** mobile rocket launcher (`ROCKTLCH`,
+/// `RocketLauncher`, radius 2) fires area damage. The **heavy** one (`MISSLLCH`,
+/// `MissileCrawler`, radius 0) is a single-target weapon even against a tight
+/// cluster: its shot must damage exactly the target cell.
+///
+/// Oracle: `PATCHES.RES:SC_ATTRI` (blast radius), `unitinfo.cpp:2736-2744`
+/// (`Attack` chooses `AttackAreaTargets` only for a non-zero radius),
+/// `unitinfo.cpp:3920-3959` (`GetAreaAttackTargets`).
+#[test]
+fn a_heavy_rocket_launcher_hits_exactly_one_target() {
+    // Data lock: the radius comes from the base values table (SC_ATTRI).
+    let radius = |unit_type: UnitType| {
+        max_core::unit_values::base_unit_values(unit_type)
+            .get_attribute(max_core::unit_values::ATTRIB_ATTACK_RADIUS)
+    };
+    assert_eq!(radius(UnitType::RocketLauncher), 2, "ROCKTLCH blast radius");
+    assert_eq!(
+        radius(UnitType::MissileCrawler),
+        0,
+        "MISSLLCH is single-target"
+    );
+    assert_eq!(radius(UnitType::Tank), 0);
+
+    let mut state = game();
+    let launcher = spawn(
+        &mut state,
+        UnitType::MissileCrawler,
+        TeamId::RED,
+        Point::new(5, 5),
+    );
+    let center = spawn(&mut state, UnitType::Tank, TeamId::GREEN, Point::new(10, 5));
+    let neighbor = spawn(&mut state, UnitType::Tank, TeamId::GREEN, Point::new(11, 5));
+    let behind = spawn(&mut state, UnitType::Tank, TeamId::GREEN, Point::new(10, 6));
+
+    let hits_before = base_hits(&state, center);
+    let neighbor_before = base_hits(&state, neighbor);
+    let behind_before = base_hits(&state, behind);
+    let damage = expected_damage(&state, launcher, center);
+    assert_eq!(damage, 12, "MISSLLCH attack 22 − TANK armor 10");
+
+    order_fire(&mut state, launcher, Point::new(10, 5));
+    assert!(
+        run_until(&mut state, 120, |state| {
+            state
+                .snapshot()
+                .unit(center)
+                .is_some_and(|unit| unit.hits < hits_before)
+        }),
+        "the heavy rocket never detonated"
+    );
+    // Give the impact a few more ticks: splash, if it existed, would land here.
+    ticks(&mut state, 10);
+
+    assert_eq!(
+        state.snapshot().unit(center).unwrap().hits,
+        hits_before - damage,
+        "the target cell takes the full single-target damage"
+    );
+    assert_eq!(
+        state.snapshot().unit(neighbor).unwrap().hits,
+        neighbor_before,
+        "MISSLLCH must not damage the adjacent cell"
+    );
+    assert_eq!(
+        state.snapshot().unit(behind).unwrap().hits,
+        behind_before,
+        "MISSLLCH must not damage the cell behind the target"
+    );
 }
 
 /// Reaction fire: a sentry in `TURN_BASED` fires at a visible target after
@@ -243,9 +321,7 @@ fn sentry_reaction_fires_at_a_visible_target() {
         unit.state = UnitOrderState::ExecutingOrder;
     }
 
-    assert!(state.check_reaction(defender,
-        attacker
-    ));
+    assert!(state.check_reaction(defender, attacker));
     assert_eq!(
         state.snapshot().unit(defender).unwrap().orders,
         UnitOrder::Fire

@@ -93,6 +93,42 @@
 - **D10.** Ревью-чеклист перед коммитом: место? свойство? падает при регрессе? флакает?
   сообщение объясняет?
 
+## Каналы прогона: CI-fast и nightly
+
+Набор разделён на два канала (аудит и обоснование —
+`max-brh-qa/plans/test-optimization.md` §5–§6). Конфигурация —
+`max-brh/.config/nextest.toml`.
+
+| Канал | Что гоняется | Команда (из `max-brh/`) |
+|---|---|---|
+| **CI-fast** (PR) | все регрессионные гейты, 30 фокусных тестов решений AI и по одному представителю каждой сетки: `bt_training::the_cycle_grid_path_plays_one_cell`, `qa_driver::sp_full_script_passes_through_the_real_input_path`, HD fallback/identity/один terrain | `cargo nextest run --profile ci` |
+| **Nightly** (глубина) | тяжёлые сетки `bt_training` (`#[ignore]` с причиной), полный банк `.qa`-сценариев, HD-банк/VRAM/soak, манифест `asset_inventory` | `cargo nextest run --profile nightly --run-ignored all -E 'not binary(soak)'` |
+
+Ночной канал целиком (max-brh + doctest + `max-brh-server` + `art-bank`/
+`remaster-encode`) запускается одной командой
+`bash max-brh-cicd/scripts/nightly.sh`; в GitHub Actions —
+`.github/workflows/nightly.yml` (03:00 UTC и ручной запуск; лицензионные данные
+`max-original/` восстанавливаются из Actions-кэша, пустой кэш — явный провал
+preflight).
+
+Правила:
+- тяжёлый/матричный тест помечается `#[ignore = "nightly lane only: …"]` —
+  причина видна в JUnit (`report-skipped = "ignored"`), тест остаётся
+  воспроизводимым;
+- полные сценарии `.qa`/HD **не** помечаются `#[ignore]` (у них уже есть
+  data-gate `cfg_attr(not(has_original_data), ignore = …)`): из CI-fast их
+  выводит `default-filter` профиля `ci` по точным именам;
+- тяжёлые сетки входят в `test-groups.heavy` (`max-threads = 1`): каждая уже
+  поднимает свой пул матчей, параллельный запуск переподписывает ядра, а не
+  ускоряет прогон;
+- soak-репро-тесты `max_app::soak` закарантинены под `QA-SOAK-CLOSE-HANG`
+  (`max-brh-qa/plans/qa-backlog.md`) и в nightly не входят до фикса; релизный
+  soak-гейт — стадия 4/4 `max-brh-cicd/ci.sh`.
+
+Добавляя тяжёлый тест: `#[ignore]` с причиной + имя в `default-filter` профиля
+`ci` (если нужен явный вывод из PR-канала) + при необходимости в
+`test-groups.heavy`; см. D6.
+
 ## Процессное правило (владелец)
 
 Правило зафиксировано здесь и в `AGENTS.md`. **Аудит накопленных тестов** (перенос

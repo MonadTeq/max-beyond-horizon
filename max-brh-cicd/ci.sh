@@ -120,12 +120,21 @@ else
     echo "WARN: python not found — check_comments_language.py and check_render_readonly.py skipped"
 fi
 
-step "1/4 max-brh: cargo check + nextest (default = GUI/SDL from source; + sound; + headless)"
+step "1/4 max-brh: cargo check + nextest (PR-fast lane; sound/headless feature lanes)"
 # Tests run through `cargo nextest` (max-brh-docs/development/test-organization.md,
 # Ar3/Q4/D3): `cargo test` stays only for the doctest pass, which nextest does not
-# run. Retries and the timing-sensitive P2P gate overrides live in
-# max-brh/.config/nextest.toml; the `ci` profile also writes a JUnit XML report
-# (target/nextest/ci/junit.xml), copied to build/ci-artifacts/ per configuration.
+# run. Retries, the timing-sensitive P2P gate overrides and the PR-fast
+# default-filter live in max-brh/.config/nextest.toml; the `ci` profile also writes
+# a JUnit XML report (target/nextest/ci/junit.xml), copied to build/ci-artifacts/
+# per configuration.
+#
+# The default configuration runs the full PR-fast lane. `sound` and headless only
+# change the audio backend and the entry point, so instead of rerunning the whole
+# suite under each feature (three full runs for one signal) they compile every
+# target with the feature and run the binaries whose cfg branches differ
+# (max-brh-qa/plans/test-optimization.md §4.5/§6.1). The heavy AI grids, the full
+# `.qa`/HD scenario bank and the soak reproducers are the nightly lane's job
+# (max-brh-cicd/scripts/nightly.sh).
 # default max_app = ["sdl-from-source"]: SDL3 3.4.20 is built from source
 # via CMake (vendored sdl3-src) — no system SDL3/vcpkg needed. On Linux
 # CMake builds SDL3 with those drivers whose dev headers it can see, so we install
@@ -151,10 +160,12 @@ docker run --rm \
      cargo check && cargo nextest run --profile ci && \
      cp target/nextest/ci/junit.xml /src/build/ci-artifacts/junit-default.xml && \
      cargo test --doc && \
-     cargo check --features sound && cargo nextest run --profile ci --features sound && \
+     cargo check --features sound --all-targets && \
+     cargo nextest run --profile ci --features sound -E '(binary(max_app) & test(audio)) | binary(shot_sound_timing) | binary(unit_move_sounds) | binary(unit_sound_loop) | binary(unit_sounds)' && \
      cp target/nextest/ci/junit.xml /src/build/ci-artifacts/junit-sound.xml && \
      cargo test --doc --features sound && \
-     cargo nextest run --profile ci --no-default-features && \
+     cargo check --no-default-features --all-targets && \
+     cargo nextest run --profile ci --no-default-features -E 'binary(max-brh) | binary(main_thread_stack)' && \
      cp target/nextest/ci/junit.xml /src/build/ci-artifacts/junit-headless.xml && \
      cargo test --doc --no-default-features"
 

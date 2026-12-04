@@ -19,7 +19,7 @@ use max_app::{
     handle_session_input, App, AppConfig, InputEvent, MenuClient, Screen, Transition, UiContext,
 };
 use max_core::enums::{Surface, UnitType};
-use max_core::geo::{Point, MAP_TILES};
+use max_core::geo::{Point, MAP_HEIGHT, MAP_TILES, MAP_WIDTH};
 use max_core::map::SurfaceMap;
 use max_core::team::{TeamId, TeamKind};
 use max_core::unit::UnitListKind;
@@ -212,10 +212,8 @@ fn generator_and_mining_station_are_on_different_cells_without_sprite_overlap() 
             max_app::render::unit_anchor_world(
                 mining_station,
                 (
-                    f32::from(mining_station.x)
-                        / max_core::unit_order::GFX_MAP_TILE_SIZE as f32,
-                    f32::from(mining_station.y)
-                        / max_core::unit_order::GFX_MAP_TILE_SIZE as f32,
+                    f32::from(mining_station.x) / max_core::unit_order::GFX_MAP_TILE_SIZE as f32,
+                    f32::from(mining_station.y) / max_core::unit_order::GFX_MAP_TILE_SIZE as f32,
                 )
             ),
             (
@@ -867,4 +865,167 @@ fn left_click_then_end_turn_moves_the_unit_through_the_path_in_the_local_loop() 
 fn lmb(app: &mut App, x: i32, y: i32) {
     let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
     let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
+}
+
+/// The reported defect «tanks drive on the coast», through the real input path on
+/// a real `.WRL` map: with a tank selected, a left click on a coastal cell must be
+/// a no-go (no route preview, no `ORDER_MOVE`, the unit stays); with an amphibious
+/// constructor selected the same click is a legal move and the constructor walks
+/// onto the coast.
+///
+/// Oracle: `Access_IsAccessible` (`access.cpp:107-257`) admits a cell only when
+/// `unit_type_land_type & surface_type != 0`; `SC_UNITS` gives `TANK` `LAND` and
+/// `CONSTRCT` `LAND|WATER|COAST`. The click path uses the same predicate
+/// (`cursor.cpp`, `GetUnitActionCursor` → `is_accessible`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn a_tank_cannot_be_clicked_onto_coast_but_an_amphibian_can() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    with_big_stack(|| {
+        let mut app = local_game_app().expect(concat!(
+            "test fixture is missing: ",
+            stringify!(local_game_app())
+        ));
+
+        // A coastal cell with two empty orthogonal land neighbours: one for the
+        // tank, one for the builder.
+        let mut chosen = None;
+
+        'search: for y in 1..MAP_HEIGHT - 1 {
+            for x in 1..MAP_WIDTH - 1 {
+                let coast = Point::new(x, y);
+                if app.state_ref().map().surface_at(x, y) != Surface::COAST
+                    || !app.state_ref().units_at(coast).is_empty()
+                {
+                    continue;
+                }
+
+                let land: Vec<Point> = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                    .into_iter()
+                    .map(|(dx, dy)| Point::new(x + dx, y + dy))
+                    .filter(|cell| {
+                        app.state_ref().map().surface_at(cell.x, cell.y) == Surface::LAND
+                            && app.state_ref().units_at(*cell).is_empty()
+                    })
+                    .collect();
+
+                if land.len() >= 2 {
+                    chosen = Some((coast, land[0], land[1]));
+                    break 'search;
+                }
+            }
+        }
+
+        let (coast, tank_cell, builder_cell) =
+            chosen.expect("SNOW_1 has a coastal cell with two free land neighbours");
+
+        let tank = app
+            .universe_mut()
+            .spawn_unit(
+                UnitType::Tank,
+                TeamId::RED,
+                tank_cell,
+                max_core::access::unit_type_flags(UnitType::Tank),
+            )
+            .expect("tank spawned");
+        let builder = app
+            .universe_mut()
+            .spawn_unit(
+                UnitType::Constructor,
+                TeamId::RED,
+                builder_cell,
+                max_core::access::unit_type_flags(UnitType::Constructor),
+            )
+            .expect("constructor spawned");
+
+        app.viewport_mut().center_on_grid(coast.x, coast.y);
+
+        // --- the tank: the coastal cell is a no-go -------------------------
+        let (tx, ty) = screen_point(&app, tank_cell);
+        lmb(&mut app, tx, ty);
+        assert_eq!(app.hud().selected, Some(tank), "the tank is selected");
+
+        let (cx, cy) = screen_point(&app, coast);
+        lmb(&mut app, cx, cy);
+
+        let lines_before = app.hud().log.lines().len();
+        assert!(
+            app.hud().preview.is_none(),
+            "a no-go click must not build a route preview for a tank"
+        );
+
+        // The click may still reach the simulation on a later frame; give the
+        // order pipeline time before asserting that nothing was issued.
+        for _ in 0..60 {
+            app.local_update(1.0 / 60.0);
+        }
+
+        let tank_unit = app.state_ref().unit(tank).expect("tank alive").clone();
+        assert_eq!(
+            tank_unit.grid, tank_cell,
+            "a tank must not move onto a coastal cell"
+        );
+        assert!(
+            !tank_unit.has_move_order() && tank_unit.path.is_none(),
+            "a tank click on the coast must not issue ORDER_MOVE (orders {:?}, path {:?})",
+            tank_unit.orders,
+            tank_unit.path
+        );
+        assert!(
+            !app.hud().log.lines()[lines_before..]
+                .iter()
+                .any(|line| line.contains("Move:")),
+            "the move log must not report a tank route to the coast"
+        );
+
+        // --- the amphibious constructor: the same click is legal ------------
+        let (bx, by) = screen_point(&app, builder_cell);
+        lmb(&mut app, bx, by);
+        assert_eq!(
+            app.hud().selected,
+            Some(builder),
+            "the constructor is selected"
+        );
+
+        lmb(&mut app, cx, cy);
+        let preview = app
+            .hud()
+            .preview
+            .as_ref()
+            .expect("an amphibian click on the coast builds a route preview");
+        assert_eq!(preview.to, coast, "the preview targets the coastal cell");
+        assert!(
+            app.hud()
+                .log
+                .lines()
+                .iter()
+                .any(|line| line.contains("Move:")),
+            "the HUD log reports «Move: N steps» for the amphibian"
+        );
+
+        let mut reached = false;
+        for _ in 0..1200 {
+            app.local_update(1.0 / 60.0);
+            if app.state_ref().unit(builder).map(|unit| unit.grid) == Some(coast) {
+                reached = true;
+                break;
+            }
+        }
+
+        assert!(
+            reached,
+            "the constructor did not reach the coastal cell: {:?}",
+            app.state_ref().unit(builder).map(|unit| unit.grid)
+        );
+        assert_eq!(
+            app.state_ref().map().surface_at(coast.x, coast.y),
+            Surface::COAST,
+            "the constructor stands on the coastal cell"
+        );
+    });
 }

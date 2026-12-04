@@ -2279,6 +2279,7 @@ fn the_baseline_is_deterministic_for_one_seed() {
 ///
 /// The run is the evidence the deliverable asks for: the numbers are reported, not
 /// thresholded — the thresholds and the world × seed grid are owner data (§5).
+#[ignore = "nightly lane only: writes the cycle-1 report; run with --profile nightly --run-ignored all"]
 #[test]
 fn baseline_vs_builtin() {
     let run = run_training(MATCH_SEED);
@@ -2474,6 +2475,7 @@ const TUNED_STRATEGIES: &[AiStrategy] = &[
 /// `DriverConfig::settings` (`{"strategy":"tank_horde"}`, §2.1) — so the report is also
 /// the evidence that "strategies as data" reaches the tree. The three tuned strategies
 /// additionally play their initial cut; the report prints the measured before/after.
+#[ignore = "nightly lane only: ten-strategy AI grid; run with --profile nightly --run-ignored all"]
 #[test]
 fn strategy_matrix_vs_builtin() {
     let mut rows: Vec<(StrategyProfile, Run)> = Vec::new();
@@ -4648,6 +4650,7 @@ fn render_cycle3_report(grid: &[GridCell], fixes: &[Fix]) -> String {
 /// match played, nothing was rejected, nobody attacked from a lethal cell, CLOSE really
 /// exchanged fire, WATER really put a hull on the sea) and that the fixes measured a
 /// difference.
+#[ignore = "nightly lane only: heavy AI grid; run with --profile nightly --run-ignored all"]
 #[test]
 fn cycle3_scenario_matrix() {
     let grid = cycle3_grid();
@@ -5250,6 +5253,47 @@ fn cycle4_seed_rows() -> Vec<SeedRow> {
     }
 
     rows
+}
+
+/// CI-fast representative of the cycle grids: one scenario × one seed × the honest fog,
+/// through the same [`RunJob`]/worker path the nightly grids use.
+///
+/// The full matrices report numbers and run for minutes in the nightly lane; this cell
+/// runs in seconds and pins that the grid path still builds a world, plays the turn
+/// machine and produces accepted orders — a regression of that path fails the PR lane
+/// instead of waiting for the next nightly (test-optimization.md §7.6).
+#[test]
+fn the_cycle_grid_path_plays_one_cell() {
+    let run = execute_jobs(vec![RunJob {
+        scenario: Scenario::Close,
+        seed: CYCLE3_SEEDS[0],
+        profile: StrategyProfile::for_strategy(AiStrategy::CombinedArms),
+        cut: false,
+        mode: Observing::FogOfWar,
+        overlay: false,
+        hidden_resources: false,
+    }])
+    .pop()
+    .expect("one grid cell");
+
+    assert!(
+        run.rounds_played > 0,
+        "the grid path must play the turn machine"
+    );
+    assert!(
+        !run.decisions.is_empty(),
+        "the grid cell must produce decisions"
+    );
+    assert_eq!(
+        run.rejected, 0,
+        "the ownership filter must accept every grid order"
+    );
+    assert!(
+        run.decisions
+            .iter()
+            .all(|decision| !(decision.order == UnitOrder::MoveToAttack && decision.lethal)),
+        "the grid cell must never attack from a lethal cell"
+    );
 }
 
 /// The cycle-4 change whose effect a fix cell measures (one flag at a time).
@@ -5902,8 +5946,8 @@ fn render_cycle4_report(fow: &[FowCell], seeds: &[SeedRow], fixes: &[Cycle4Fix])
          (`fair_training_manifest`, installable in a release build) |\n"
     ));
     report.push_str(
-        "| ten-seed determinism | a second run of every seed reproduces the decisions and \
-         checksums (`cycle4_seed_determinism`) |\n",
+        "| determinism | the first FoW cell of the grid is replayed and reproduces the \
+         decisions and checksums (`cycle4_report`) |\n",
     );
     report.push_str(&format!(
         "| ownership filter accepts every command | {rejected} rejected packets over the \
@@ -6036,53 +6080,18 @@ fn the_fair_training_manifest_is_fair() {
     assert!(max_drivers::bt::fair_training_manifest().check().is_ok());
 }
 
-/// Cycle 4: the ten-seed determinism gate — every seed of the ten-seed grid reproduces its
-/// decisions and its per-turn state checksums in the honest mode.
-#[test]
-fn cycle4_seed_determinism() {
-    let profile = StrategyProfile::for_strategy(AiStrategy::CombinedArms);
-    let mut jobs = Vec::new();
-
-    for scenario in [Scenario::Close, Scenario::Long] {
-        for seed in CYCLE4_SEEDS {
-            for _ in 0..2 {
-                jobs.push(RunJob {
-                    scenario,
-                    seed,
-                    profile,
-                    cut: false,
-                    mode: Observing::FogOfWar,
-                    overlay: false,
-                    hidden_resources: false,
-                });
-            }
-        }
-    }
-
-    let runs = execute_jobs(jobs);
-
-    for (index, pair) in runs.chunks(2).enumerate() {
-        assert_eq!(
-            pair[0].decisions, pair[1].decisions,
-            "the decisions of seed index {index} must be reproducible"
-        );
-        assert_eq!(
-            pair[0].checksums, pair[1].checksums,
-            "the state checksums of seed index {index} must be reproducible"
-        );
-        assert!(
-            !pair[0].decisions.is_empty(),
-            "seed index {index} must produce decisions"
-        );
-    }
-}
-
 /// Runs the whole cycle-4 grid, writes `max-brh-qa/out/scripted-ai-cycle4/report.md` and
 /// asserts the gates the report claims.
 ///
 /// The numbers are reported, not thresholded (owner data, §5); the gates pin that the
 /// grids ran, that the honest mode installs and produces the same kind of match, that the
-/// tree never attacks from a lethal cell, and that each cycle-4 fix measured its claim.
+/// tree never attacks from a lethal cell, that the grid is deterministic, and that each
+/// cycle-4 fix measured its claim.
+///
+/// The ten-seed determinism gate is folded in: the report replays the first FoW cell it
+/// already played instead of running a separate 40-match grid
+/// (test-optimization.md §6.3, pair `cycle4_report`/`cycle4_seed_determinism`).
+#[ignore = "nightly lane only: heavy AI grid; run with --profile nightly --run-ignored all"]
 #[test]
 fn cycle4_report() {
     let fow = cycle4_fow_cells();
@@ -6216,6 +6225,39 @@ fn cycle4_report() {
             .iter()
             .any(|cell| cell.after.building_contact.is_some()),
         "at least one advantaged run must hit the enemy complex inside the limit"
+    );
+
+    // Determinism gate (folded in from the removed `cycle4_seed_determinism`): replay the
+    // first cell of the FoW grid the report already played and require the same decision
+    // log and per-turn checksums. One extra match instead of the 40 repeats of the
+    // separate grid (test-optimization.md §6.3).
+    let first = &fow[0];
+    let replay = RunJob {
+        scenario: first.scenario,
+        seed: CYCLE3_SEEDS[0],
+        profile: first.profile,
+        cut: false,
+        mode: Observing::FogOfWar,
+        overlay: false,
+        hidden_resources: false,
+    }
+    .run();
+
+    assert_eq!(
+        replay.decisions, first.fog_runs[0].decisions,
+        "{} / {}: the same seed must produce the same decisions",
+        first.scenario.name(),
+        first.profile.name()
+    );
+    assert_eq!(
+        replay.checksums, first.fog_runs[0].checksums,
+        "{} / {}: the same seed must produce the same state checksums",
+        first.scenario.name(),
+        first.profile.name()
+    );
+    assert!(
+        !replay.decisions.is_empty(),
+        "the replayed grid cell must produce decisions"
     );
 }
 
@@ -7245,8 +7287,8 @@ fn render_cycle5_report(data: &Cycle5Data) -> String {
         "| ownership filter | {rejected} rejected packets over the cycle-5 grids |\n\
          | turn machine | {zero_rounds} runs with zero rounds |\n\
          | no attack from a lethal cell | {lethal} attacks from a `T ≥ hits` cell |\n\
-         | determinism | the tournament seeds reproduce decisions and checksums \
-         (`cycle5_tournament_determinism`) |\n\
+         | determinism | the seed-0 tournament match is replayed and reproduces \
+         decisions and checksums (`cycle5_report`) |\n\
          | built-in AI untouched | the driver only reads `PlayerView`; the new `ViewEconomy` \
          fields are the observer's own team |\n"
     ));
@@ -7384,36 +7426,13 @@ fn the_tree_spends_earned_gold_on_upgrades_in_a_match() {
     );
 }
 
-/// Cycle 5: every tournament seed reproduces its decisions and per-turn checksums.
-#[test]
-fn cycle5_tournament_determinism() {
-    let profile = StrategyProfile::for_strategy(AiStrategy::CombinedArms);
-    let mut jobs = Vec::new();
-
-    for seed in [TOURNAMENT_SEEDS[0], TOURNAMENT_SEEDS[1]] {
-        for _ in 0..2 {
-            jobs.push((seed, profile));
-        }
-    }
-
-    let runs = run_parallel(jobs, |(seed, profile)| run_tournament(seed, profile));
-
-    for (index, pair) in runs.chunks(2).enumerate() {
-        assert_eq!(
-            pair[0].decisions, pair[1].decisions,
-            "the tournament decisions of seed index {index} must be reproducible"
-        );
-        assert_eq!(
-            pair[0].checksums, pair[1].checksums,
-            "the per-turn checksums of seed index {index} must be reproducible"
-        );
-        assert!(!pair[0].decisions.is_empty());
-        assert_eq!(pair[0].outcome, pair[1].outcome);
-    }
-}
-
 /// Cycle 5: runs the whole grid, writes `max-brh-qa/out/scripted-ai-cycle5/report.md`
 /// and asserts the gates the report claims.
+///
+/// The tournament determinism gate is folded in: the report replays the seed-0 match it
+/// already played instead of a separate 4-match grid (test-optimization.md §6.3, pair
+/// `cycle5_report`/`cycle5_tournament_determinism`).
+#[ignore = "nightly lane only: heavy AI grid; run with --profile nightly --run-ignored all"]
 #[test]
 fn cycle5_report() {
     let (data, report) = run_big(|| {
@@ -7530,6 +7549,30 @@ fn cycle5_report() {
         max_drivers::Fairness::Fair,
         "every cycle-5 run uses the fair training manifest"
     );
+
+    // Determinism gate (folded in from the removed `cycle5_tournament_determinism`):
+    // replay the seed-0 tournament match of the report and require the same decision log,
+    // per-turn checksums and outcome. One extra match instead of the removed 4-match grid
+    // (test-optimization.md §6.3).
+    let after = StrategyProfile::for_strategy(AiStrategy::CombinedArms);
+    let replay = run_big(|| run_tournament(TOURNAMENT_SEEDS[0], after));
+
+    assert_eq!(
+        replay.decisions, data.tournament[0].1.decisions,
+        "the tournament decisions of seed {} must be reproducible",
+        TOURNAMENT_SEEDS[0]
+    );
+    assert_eq!(
+        replay.checksums, data.tournament[0].1.checksums,
+        "the per-turn checksums of seed {} must be reproducible",
+        TOURNAMENT_SEEDS[0]
+    );
+    assert_eq!(
+        replay.outcome, data.tournament[0].1.outcome,
+        "the match outcome of seed {} must be reproducible",
+        TOURNAMENT_SEEDS[0]
+    );
+    assert!(!replay.decisions.is_empty());
 }
 
 /// Runs a whole harness phase on a thread with a large stack.
@@ -8150,7 +8193,7 @@ fn render_cycle6_report(data: &Cycle6Data) -> String {
          | fair observation | `fair_training_manifest` (`Fairness::Fair`) and `FogOfWar` in \
          every run |\n\
          | determinism | the report run repeats seed `{}` byte for byte \
-         (`cycle6_long_soak_determinism`) |\n\
+         (`cycle6_long_soak_report`) |\n\
          | built-in AI untouched | the harness only reads `PlayerView`; GREEN stays \
          `SlotDriver::Builtin` |\n",
         CYCLE6_SEEDS[0],
@@ -8159,23 +8202,12 @@ fn render_cycle6_report(data: &Cycle6Data) -> String {
     report
 }
 
-/// Cycle 6: every seed reproduces its decisions and per-turn checksums.
-#[test]
-fn cycle6_long_soak_determinism() {
-    let seed = CYCLE6_SEEDS[0];
-    let runs = run_parallel(vec![seed, seed], run_soak);
-
-    assert_eq!(
-        runs[0].decisions, runs[1].decisions,
-        "the long-soak decisions of seed {seed} must be reproducible"
-    );
-    assert_eq!(
-        runs[0].checksums, runs[1].checksums,
-        "the long-soak per-turn checksums of seed {seed} must be reproducible"
-    );
-}
-
 /// Cycle 6: the long soak and its report (`max-brh-qa/out/scripted-ai-cycle6/`).
+///
+/// The determinism gate is folded in: the report replays the seed-0 soak it already
+/// played instead of a separate two-run test (test-optimization.md §6.3, pair
+/// `cycle6_long_soak_report`/`cycle6_long_soak_determinism`).
+#[ignore = "nightly lane only: heavy AI grid; run with --profile nightly --run-ignored all"]
 #[test]
 fn cycle6_long_soak_report() {
     let data = run_big(cycle6_data);
@@ -8251,6 +8283,23 @@ fn cycle6_long_soak_report() {
         universe.snapshot().slot_driver(TeamId::RED),
         SlotDriver::Builtin,
         "the harness installs the driver later; the world itself has no external slot"
+    );
+
+    // Determinism gate (folded in from the removed `cycle6_long_soak_determinism`):
+    // replay the seed-0 soak of the report and require the same decision log and
+    // per-turn checksums. One extra run instead of the removed 2-run test
+    // (test-optimization.md §6.3).
+    let replay = run_big(|| run_soak(CYCLE6_SEEDS[0]));
+
+    assert_eq!(
+        replay.decisions, data.after[0].decisions,
+        "the long-soak decisions of seed {} must be reproducible",
+        CYCLE6_SEEDS[0]
+    );
+    assert_eq!(
+        replay.checksums, data.after[0].checksums,
+        "the long-soak per-turn checksums of seed {} must be reproducible",
+        CYCLE6_SEEDS[0]
     );
 }
 

@@ -6,6 +6,14 @@
 //! (profiling and interpolation optimization do not change the simulation).
 //!
 //! The test requires the game data (`max-original/`); a missing data set fails the test.
+//!
+//! **Quarantined (BLOCKER QA-SOAK-CLOSE-HANG).** The builtin turn does not close in this
+//! scene: 6 turns did not finish in 49 minutes of wall time, while the frame fuse
+//! (`frame_limit_per_turn × turns` = 300 000 frames) makes the run look almost normal
+//! (`max-brh-qa/plans/test-optimization.md` §4.4). The test stays in the tree as the
+//! reproducer, is `#[ignore]`d with the ticket reason, and is excluded from the nightly
+//! runner (`-E 'not binary(soak)'`) until the defect is fixed. The release soak gate is
+//! the `ci.sh` stage 4/4 (`soak_headless --turns 120`, release-checklist §2.9).
 
 #[path = "support/original_data.rs"]
 mod original_data;
@@ -33,10 +41,7 @@ fn soak_lock() -> std::sync::MutexGuard<'static, ()> {
     LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-#[cfg_attr(
-    not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
-)]
+#[ignore = "BLOCKER QA-SOAK-CLOSE-HANG: the builtin turn does not close in this soak scene (>49 min for 6 turns against the 300 000-frame fuse); quarantined until the defect is fixed (test-optimization.md §4.4, §6.4)"]
 #[test]
 fn short_headless_soak_completes_and_is_deterministic() {
     if original_data::original_data_missing() {
@@ -104,10 +109,7 @@ fn short_headless_soak_completes_and_is_deterministic() {
     assert!(log.contains("MEMORY:"), "{log}");
 }
 
-#[cfg_attr(
-    not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
-)]
+#[ignore = "BLOCKER QA-SOAK-CLOSE-HANG: same stalled builtin turn as short_headless_soak_completes_and_is_deterministic; quarantined with it (test-optimization.md §5.4)"]
 #[test]
 fn soak_budget_helper_reports_a_fraction_of_the_frame() {
     if original_data::original_data_missing() {

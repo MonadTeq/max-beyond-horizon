@@ -136,8 +136,127 @@ fn fire_order_runs_aim_prepare_and_damage_pipeline() {
     let shooter = state.unit(red).unwrap();
     assert_eq!(shooter.ammo, 13, "--ammo");
     assert_eq!(shooter.shots, 1, "--shots");
+    // `UpdateInfoDisplay` (`unitinfo.cpp:4815-4817`): TANK 6 speed / 2 rounds —
+    // the first shot costs `floor(2*6/2) - floor(1*6/2) = 3`.
+    assert_eq!(shooter.speed, 3, "TANK speed after the first shot");
     assert_eq!(shooter.live_attack, 0, "EndAttack после выстрела");
     assert_eq!(target.pin_count, 0);
+}
+
+/// `UnitInfo::PrepareFire` + `UnitInfo::UpdateInfoDisplay`
+/// (`unitinfo.cpp:4805-4818`, `:4195-4211`): in the turn-based mode a shot of a
+/// non-`MOVE_AND_FIRE` unit spends its share of `ATTRIB_SPEED` —
+/// `speed -= floor((shots+1)*S/R) - floor(shots*S/R)`, saturating at zero. Over
+/// the whole volley the unit spends exactly `S` (`speed == floor(shots*S/R)`).
+///
+/// `MOVE_AND_FIRE` units and the real-time mode do not spend speed at all.
+#[test]
+fn a_shot_spends_a_share_of_speed_outside_move_and_fire() {
+    // (unit type, expected speed after each shot) — `S/R` from `SC_ATTRI`.
+    let cases: &[(UnitType, &[u16])] = &[
+        (UnitType::Tank, &[3, 0]),           // TANK 6 / 2
+        (UnitType::AssaultGun, &[6, 0]),     // ARTILLRY 12 / 2
+        (UnitType::MissileCrawler, &[0]),    // MISSLLCH 6 / 1 — one shot spends all 6
+        (UnitType::RocketLauncher, &[3, 0]), // ROCKTLCH 6 / 2
+        (UnitType::AlienTank, &[5, 2, 0]),   // ALNTANK 8 / 3 — the shares are 3, 3, 2
+    ];
+
+    for &(unit_type, expected) in cases {
+        let mut state = state();
+        let id = state
+            .spawn_unit(
+                unit_type,
+                TeamId::RED,
+                Point::new(5, 5),
+                MOBILE_LAND_UNIT | SELECTABLE,
+            )
+            .unwrap();
+
+        // One working copy, as in the order pass (`OrderContext::unit`): the
+        // shots of a volley accumulate on the same unit.
+        let mut unit = state.unit(id).unwrap().clone();
+
+        for (index, &expected_speed) in expected.iter().enumerate() {
+            prepare_fire(&mut state, &mut unit);
+
+            assert_eq!(
+                unit.speed,
+                expected_speed,
+                "{unit_type:?}: speed after shot {} (S/R = {}/{}, all shares {:?})",
+                index + 1,
+                unit.base_values.get_attribute(ATTRIB_SPEED),
+                unit.base_values
+                    .get_attribute(crate::unit_values::ATTRIB_ROUNDS),
+                expected
+            );
+            // The identity the formula guarantees: `speed = floor(shots*S/R)`.
+            let base_speed = unit.base_values.get_attribute(ATTRIB_SPEED);
+            let base_rounds = unit
+                .base_values
+                .get_attribute(crate::unit_values::ATTRIB_ROUNDS);
+            let expected_identity = (i32::from(unit.shots) * base_speed) / base_rounds;
+            assert_eq!(
+                i32::from(unit.speed),
+                expected_identity,
+                "{unit_type:?}: speed must equal floor(shots*S/R)"
+            );
+        }
+    }
+
+    // `ATTRIB_MOVE_AND_FIRE == 1` — no speed cost (`SCOUT` 12/1, `COMMANDO` 5/1).
+    for unit_type in [UnitType::Scout, UnitType::Infiltrator] {
+        let mut state = state();
+        let id = state
+            .spawn_unit(
+                unit_type,
+                TeamId::RED,
+                Point::new(5, 5),
+                MOBILE_LAND_UNIT | SELECTABLE,
+            )
+            .unwrap();
+        let before = state.unit(id).unwrap().speed;
+        let mut unit = state.unit(id).unwrap().clone();
+        prepare_fire(&mut state, &mut unit);
+
+        assert_eq!(
+            unit.speed, before,
+            "{unit_type:?} moves and fires: the shot must not spend speed"
+        );
+        assert_eq!(
+            unit.shots, 0,
+            "{unit_type:?}: the shot still spends a round"
+        );
+    }
+
+    // Real time: `shots` is capped by `ammo`, speed is not charged.
+    let mut real_time_state = state();
+    real_time_state.real_time = true;
+    let id = spawn_tank(&mut real_time_state, TeamId::RED, Point::new(5, 5));
+    let mut unit = real_time_state.unit(id).unwrap().clone();
+    let before = unit.speed;
+    prepare_fire(&mut real_time_state, &mut unit);
+    assert_eq!(unit.speed, before, "real time does not charge speed");
+    assert_eq!(unit.shots, 2, "real-time shots stay at the base rounds");
+
+    // Saturation: a slow unit cannot go below zero (C++ clamps an `int32_t`
+    // before assigning it into the `uint16_t`).
+    let mut slow_state = state();
+    let id = spawn_tank(&mut slow_state, TeamId::RED, Point::new(5, 5));
+    slow_state.unit_mut(id).unwrap().speed = 1;
+    let mut unit = slow_state.unit(id).unwrap().clone();
+    prepare_fire(&mut slow_state, &mut unit);
+    assert_eq!(unit.speed, 0, "speed saturates at zero, never wraps");
+
+    // `group_speed` is not touched by the oracle.
+    let mut group_state = state();
+    let id = spawn_tank(&mut group_state, TeamId::RED, Point::new(5, 5));
+    group_state.unit_mut(id).unwrap().group_speed = 5;
+    let mut unit = group_state.unit(id).unwrap().clone();
+    prepare_fire(&mut group_state, &mut unit);
+    assert_eq!(
+        unit.group_speed, 5,
+        "group speed is not part of the shot cost"
+    );
 }
 
 #[test]

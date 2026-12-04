@@ -80,6 +80,25 @@
 - 🔴 **Загрузка и сохранение (UI)** — бэкенд V70 есть (`load_save_bytes`/`start_local_game_from_save`),
   но UI сохранения/загрузки в партии и запись полного V70-сейва не портированы.
 
+## 5. Тестовый долг
+
+- 🔴 **QA-SOAK-CLOSE-HANG — ход builtin AI не закрывается в soak-сцене** (БЛОКЕР,
+  soak/CI) — `max_app::soak::short_headless_soak_completes_and_is_deterministic`:
+  6 ходов, 2 ИИ, `world=0`, `seed=0`, `TurnBased`; больше 49 минут стенного времени
+  при предохранителе 300 000 кадров (≈50 мин при наблюдаемом темпе). Тот же
+  debug-бинарник `soak_headless --turns 120` проходит за 21.8 с
+  (`release-checklist.md` §2.9) — дело не в объёме, а в зацикленном ходе builtin ИИ
+  (`max-brh-qa/plans/test-optimization.md` §4.4).
+  - **Сейчас:** оба теста `max_app/tests/soak.rs` — `#[ignore]` с причиной
+    `BLOCKER QA-SOAK-CLOSE-HANG`; ночной канал их не запускает; релизный soak-гейт —
+    `ci.sh` стадия 4/4 (100 + 120 ходов).
+  - **Критерии закрытия:** 6 ходов < 5 с, кадров на ход < 5 000, оба прогона дают
+    один digest; добавить `max_wall` в `SoakOptions` и проверку в тесте; снять
+    `#[ignore]` и вернуть тесты в ночной канал.
+  - **Воспроизведение:** снять `#[ignore]` и выполнить
+    `cargo test -p max_app --test soak short_headless_soak_completes_and_is_deterministic`
+    (нужны данные `max-original/`).
+
 ---
 
 ## Процедура

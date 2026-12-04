@@ -19,6 +19,27 @@ Windows-сборки — **нативные MSVC-сборки** PowerShell-ск�
 | `live-smoke-mixed.sh` | P5: **Rust×2 + C++-сервер как desync-оракул**; при отсутствии C++ headless client mode печатает `PARTIAL PASS`/блокер | то же; `MIXED_REQUIRE_CPP=1` — падать вместо partial |
 | `host-smoke.sh` | **нативный smoke режима хоста** (`PLAN-host-mode.md` §5 H5): спавнит N headless `max-brh` на 127.0.0.1 (1 `--host` + N−1 `--connect`), `--turns`, проверяет `desyncs=0`, `barrier_timeouts=0`, равные `shared:` digest у всех, отсутствие `desync-turn*.txt`; без Horizon/Docker/live-smoke | Git Bash/Linux, собранный `max-brh` (`--no-default-features`), данные игры в `max-original/` |
 | `host-smoke.ps1` | то же на Windows (PowerShell 5.1, `Start-Process`); те же кейсы и ассерты | Windows, Rust 1.94.0, данные игры |
+| `nightly.sh` | **ночной канал глубины**: `nextest --profile nightly --run-ignored all` (тяжёлые сетки AI), doctest, `max-brh-server`, `art-bank` и `remaster-encode`; soak-репро исключены до фикса `QA-SOAK-CLOSE-HANG` | Rust 1.94.0, cargo-nextest; данные `max-original/` и `max-cpp-port` для data-гейтов (без них — видимый skip, прогон зелёный) |
+
+## Ночной канал (nightly)
+
+PR-CI гоняет только CI-fast набор (`.github/workflows/ci.yml`, профиль `ci`);
+тяжёлые сетки AI, полный банк `.qa`-сценариев, HD-банк/VRAM/soak и внешние
+проекты — ночной канал (`max-brh-qa/plans/test-optimization.md` §5.2/§6.2):
+
+```sh
+bash max-brh-cicd/scripts/nightly.sh
+# то же по частям, из max-brh/:
+cd max-brh
+cargo nextest run --profile nightly --run-ignored all -E 'not binary(soak)'
+cargo test --doc
+```
+
+В GitHub Actions — `.github/workflows/nightly.yml` (расписание 03:00 UTC и
+ручной `workflow_dispatch`); лицензионные данные `max-original/`
+восстанавливаются из Actions-кэша, пустой кэш — явный провал preflight.
+Soak-репро-тесты `max_app::soak` закарантинены (`QA-SOAK-CLOSE-HANG`) и в ночной
+канал не входят; релизный soak-гейт — стадия 4/4 `ci.sh`.
 
 ## P5 smoke: 3 клиента и Rust+C++
 
