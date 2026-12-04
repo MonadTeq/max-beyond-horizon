@@ -550,6 +550,22 @@ impl QaRunner {
             unit.set_visible_to_team(player, true);
         }
 
+        if enemy {
+            // A unit deployed outside `GAME_STATE_12_DEPLOYING_UNITS` keeps the
+            // constructor's `ORDER_IDLE` (`UnitsManager_DeployUnit`,
+            // `units_manager.cpp:2354-2440`). The oracle's pursue check refuses
+            // an idle target (`enemy->GetOrder() != ORDER_IDLE`,
+            // `units_manager.cpp:3516-3603`), so an attack order on a QA-spawned
+            // enemy would be dropped before the fire branch. `AWAIT` is a
+            // stationary non-idle order: the target is valid, but it does not
+            // react or take AI tasks during the scenario.
+            self.app.universe.set_order(
+                id,
+                max_core::enums::UnitOrder::Await,
+                max_core::enums::UnitOrderState::ExecutingOrder,
+            );
+        }
+
         self.detail = Some(format!(
             "{} {} в ({}, {})",
             if enemy {
@@ -621,6 +637,17 @@ impl QaRunner {
 
         if let Some(unit) = self.app.universe.unit_mut(id) {
             unit.set_visible_to_team(player, true);
+        }
+
+        if enemy {
+            // See `spawn`: `AWAIT` makes the QA-spawned target valid for the
+            // oracle's pursue check (`units_manager.cpp:3516-3603`) without
+            // letting it react or take AI tasks during the scenario.
+            self.app.universe.set_order(
+                id,
+                max_core::enums::UnitOrder::Await,
+                max_core::enums::UnitOrderState::ExecutingOrder,
+            );
         }
 
         self.detail = Some(format!(
@@ -1283,7 +1310,13 @@ impl QaRunner {
     fn click_enemy(&mut self, name: &str) -> Result<Flow, String> {
         let team = self.app.player_team();
         let wanted = name.trim().to_ascii_lowercase();
-        let id = self
+        let anchor = self
+            .app
+            .hud()
+            .selected
+            .and_then(|id| self.app.state_ref().unit(id))
+            .map(|unit| unit.grid);
+        let matches: Vec<_> = self
             .app
             .state_ref()
             .unit_ids_in_order()
@@ -1297,10 +1330,36 @@ impl QaRunner {
                             || format!("{:?}", unit.unit_type).to_ascii_lowercase() == wanted)
                 })
             })
-            .next_back()
-            .ok_or_else(|| {
+            .collect();
+
+        // The scenario may deploy several enemies of the same type (the AI lands
+        // its own army), so "the last unit in list order" picked a foreign unit
+        // far away and the attack order was dropped as an invalid target. The
+        // nearest one to the selected unit is the scenario's QA-spawned target
+        // (`spawn [at] … enemy …` places it next to the selection/anchor).
+        let id = match anchor {
+            Some(anchor) => matches
+                .into_iter()
+                .min_by_key(|id| {
+                    let grid = self
+                        .app
+                        .state_ref()
+                        .unit(*id)
+                        .map(|unit| unit.grid)
+                        .unwrap_or(Point::ZERO);
+                    let dx = i32::from(grid.x) - i32::from(anchor.x);
+                    let dy = i32::from(grid.y) - i32::from(anchor.y);
+                    (dx * dx + dy * dy, id.0)
+                })
+                .ok_or_else(|| {
+                    format!(
+                        "click enemy {name}: нет чужого юнита с таким именем (команда {team:?})"
+                    )
+                })?,
+            None => matches.last().copied().ok_or_else(|| {
                 format!("click enemy {name}: нет чужого юнита с таким именем (команда {team:?})")
-            })?;
+            })?,
+        };
 
         let grid = self
             .app

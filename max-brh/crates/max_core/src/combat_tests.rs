@@ -203,19 +203,32 @@ fn a_shot_spends_a_share_of_speed_outside_move_and_fire() {
         }
     }
 
-    // `ATTRIB_MOVE_AND_FIRE == 1` — no speed cost (`SCOUT` 12/1, `COMMANDO` 5/1).
-    for unit_type in [UnitType::Scout, UnitType::Infiltrator] {
+    // `ATTRIB_MOVE_AND_FIRE == 1` — no speed cost: `SCOUT` (12/1), `COMMANDO`
+    // (5/1), `FIGHTER` (24/1), `BOMBER` (18/2), `ALNPLANE` (18/2). These are the
+    // only five types with the attribute set in `SC_ATTRI` (analysis
+    // `mechanics-coast-shot-splash.md` §2.1).
+    for unit_type in [
+        UnitType::Scout,
+        UnitType::Infiltrator,
+        UnitType::Fighter,
+        UnitType::Bomber,
+        UnitType::AlienPlane,
+    ] {
         let mut state = state();
+        let flags = if crate::access::unit_type_flags(unit_type)
+            & crate::enums::unit_flags::MOBILE_AIR_UNIT
+            != 0
+        {
+            crate::enums::unit_flags::MOBILE_AIR_UNIT
+        } else {
+            MOBILE_LAND_UNIT
+        } | SELECTABLE;
         let id = state
-            .spawn_unit(
-                unit_type,
-                TeamId::RED,
-                Point::new(5, 5),
-                MOBILE_LAND_UNIT | SELECTABLE,
-            )
+            .spawn_unit(unit_type, TeamId::RED, Point::new(5, 5), flags)
             .unwrap();
         let before = state.unit(id).unwrap().speed;
         let mut unit = state.unit(id).unwrap().clone();
+        let rounds = unit.shots;
         prepare_fire(&mut state, &mut unit);
 
         assert_eq!(
@@ -223,7 +236,8 @@ fn a_shot_spends_a_share_of_speed_outside_move_and_fire() {
             "{unit_type:?} moves and fires: the shot must not spend speed"
         );
         assert_eq!(
-            unit.shots, 0,
+            unit.shots,
+            rounds - 1,
             "{unit_type:?}: the shot still spends a round"
         );
     }
@@ -237,6 +251,20 @@ fn a_shot_spends_a_share_of_speed_outside_move_and_fire() {
     prepare_fire(&mut real_time_state, &mut unit);
     assert_eq!(unit.speed, before, "real time does not charge speed");
     assert_eq!(unit.shots, 2, "real-time shots stay at the base rounds");
+
+    // Simultaneous Moves is a `play_mode`, not `GameManager_RealTime`: the
+    // oracle gates `UpdateInfoDisplay` on `GameManager_RealTime` only
+    // (`unitinfo.cpp:4807-4817`), so a simultaneous match with the real-time
+    // setting off still charges the shot. The port keeps the same gate.
+    let mut simultaneous_state = state();
+    simultaneous_state.play_mode = PlayMode::SimultaneousMoves;
+    let id = spawn_tank(&mut simultaneous_state, TeamId::RED, Point::new(5, 5));
+    let mut unit = simultaneous_state.unit(id).unwrap().clone();
+    prepare_fire(&mut simultaneous_state, &mut unit);
+    assert_eq!(
+        unit.speed, 3,
+        "Simultaneous Moves without real time charges the shot like turn based"
+    );
 
     // Saturation: a slow unit cannot go below zero (C++ clamps an `int32_t`
     // before assigning it into the `uint16_t`).

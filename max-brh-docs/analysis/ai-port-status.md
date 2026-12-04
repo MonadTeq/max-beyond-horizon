@@ -1456,12 +1456,17 @@ movement/fire, теряя оракульные клаузы `AWAIT_TAPE_POSITION
 `combat::prepare_fire` в пошаговой ветке после `--shots` для юнитов без
 `ATTRIB_MOVE_AND_FIRE` (`unitinfo.cpp:4815-4817`). В реальном времени скорость не
 списывается (`:4807-4810`); `group_speed` не меняется. Формула —
-`speed -= floor((shots+1)·S/R) − floor(shots·S/R)`, насыщение в 0. Тесты:
+`speed -= floor((shots+1)·S/R) − floor(shots·S/R)`, насыщение в 0; после каждого
+выстрела `speed == floor(shots·S/R)`. Гейт — **только** настройка
+`GameManager_RealTime`, а не `play_mode`: в `Simultaneous Moves` с выключенным
+реальным временем выстрел тоже списывает скорость (порт 1:1). Тесты:
 unit `combat::tests::a_shot_spends_a_share_of_speed_outside_move_and_fire`
-(TANK 6→3→0, ARTILLRY 12→6→0, MISSLLCH 6→0, ROCKTLCH 6→3→0, ALNTANK 8→5→2→0,
-MOVE_AND_FIRE/real-time без списания, насыщение, `group_speed`);
-интеграционный `turn_based_combat::a_turn_based_volley_spends_the_whole_speed_budget`;
-инвариант C8 в `development/simulation-invariants.md`.
+(TANK 6→3→0, ARTILLRY 12→6→0, MISSLLCH 6→0, ROCKTLCH 6→3→0, ALNTANK 8→5→2→0;
+`SCOUT`/`COMMANDO`/`FIGHTER`/`BOMBER`/`ALNPLANE` без списания при `shots−1`;
+real-time без списания; `Simultaneous Moves` + `real_time = false` списывает;
+насыщение в 0, `group_speed`); интеграционный
+`turn_based_combat::a_turn_based_volley_spends_the_whole_speed_budget`; инвариант
+C8 в `development/simulation-invariants.md`.
 
 **2. Побережье — код не менялся.** Сквозные регресс-тесты (симптом «танки ездят по
 побережью» не воспроизводится, см. §1.5 ТЗ): `max_core/tests/coast_movement.rs`
@@ -1483,14 +1488,40 @@ MOVE_AND_FIRE/real-time без списания, насыщение, `group_spee
   `0x782A/0x7E20/0xCFAC`, `production` `0x7682/0x0404/0xDE5E`, `factory`
   `0x0A68/0xC68B/0xF037`, `combat` `0x9970/0xF074/0xA3DE`, `research`
   `0x3936/0xE7DE/0x718D`, `recon` `0xC4CB/0xBC19/0x0784`). Списанная выстрелом
-  скорость восстанавливается в начале хода (`game.rs:3542`), а снапшоты
-  сценариев снимаются на границе раунда — поэтому в срез дайджеста этих шести
-  сценариев разница не попадает (проверено прогоном, значения совпали).
-* `max_core`: 1089/1089 тестов зелёные (включая `phase5_ai_determinism` и
-  `crc`/`save`), `max_app` — полный прогон по бинарникам зелёный (см. отчёт
-  Разработчика; `soak` — отдельный долгий прогон).
-* Golden: `ai-turn` 1.362–1.385 % и `sp-tb-turn1` 2.979 % — **ровно
-  предсуществующий baseline** из `golden-triage.md` («2026-12-04 (вечер, 2)»),
-  новых дрейфов нет. `combat-tb.qa` и `missile-line.qa` красные и на HEAD (тот же
-  шаг/сообщение, проверено `git stash` A/B) — предсуществующий дефект QA
-  (`pursue_enemy` снимает приказ по невидимой цели), к этим механикам не относится.
+  скорость восстанавливается в начале хода команды (`game.rs:3542`,
+  `UnitInfo::UpdateProduction`), а снапшоты сценариев снимаются на границе
+  раунда — в срез дайджеста разница не попадает (проверено прогоном, значения
+  совпали).
+* P7 (`max_core/tests/p7.rs`) — **перепин не потребовался**:
+  `mini_replay_matches_cpp_digest_bit_for_bit` совпал с C++-вектором
+  (`tools/sim_vectors/vectors.txt`), `network_crc_matches_cpp_vector_bytes` —
+  packet 45 CRC; закреплённые `phase4_crc` дайджесты `SAVE1.CAM`/`SAVE2.CAM`
+  (`0x408A`/`0x20EB`, replay `0x5561`/`0x4BC7`, state `0x1381`/`0xF9A6`)
+  не изменились. Причина: P7-вектор — 10 тиков без выстрела, поля `speed/shots`
+  в нём не меняются; раскладка `replay_digest`/`state_checksum` не менялась.
+* `max_core`: 1089/1089 тестов зелёные, включая `phase5_ai_determinism`,
+  `p7`, `phase4_crc` и `crc`/`save`; полный CI-fast nextest — см. отчёт
+  Разработчика (soak — отдельный долгий прогон).
+* Golden `combat-tb` (10 кадров) и `missile-line` (3) **пересняты**
+  (`qa_golden_check --update`), после перепина — 0 px. Изолированный вклад
+  механики (A/B: та же ветка с отключённым `update_info_display`) — 177 px
+  (0.058 %) на кадрах `missile-line-*` и `combat-tb-explosion*/trail/impact/
+  rocket` (строка `Speed` 6→0 у `MISSLLCH`), 103 px (0.034 %) на
+  `combat-tb-tank-fired/-restored` (6→3 у `TANK`); `combat-tb-fired/-units` —
+  0 px. Остальной дрейф старых эталонов (1.513–1.741 %, танковые кадры
+  38.0–38.2 %, `missile-line` 2.864–3.279 %) — предсуществующее устаревание
+  сценария и UI (`pursue_enemy` 1:1 отбрасывает `ORDER_IDLE`-цель, `click enemy`
+  брал не тот танк, старые имена/статусы), подробности и таблица —
+  `golden-triage.md`, «2026-12-04 (вечер, 4)».
+* `ai-turn` 1.362–1.385 % и `sp-tb-turn1` 2.979 % / `turn2`/`turn4` 0.991 % —
+  **ровно предсуществующий baseline** из `golden-triage.md` («2026-12-04
+  (вечер, 2)»), новых дрейфов нет (эталоны не переснимались).
+* QA-слой (не оракул): `spawn [at] … enemy …` ставит юниту `AWAIT` (цель
+  валидна для `UnitsManager_PursueEnemy`, но не реагирует и не берёт задачи ИИ);
+  `click enemy` выбирает ближайшего к выделенному юнита заданного типа (раньше —
+  последнего в списке, из-за чего приказ уходил на чужой танк). `combat-tb.qa`
+  после залпа ждёт `MOVE_TO_ATTACK` (при `shots == 0` приказ сохраняется,
+  `units_manager.cpp:3516-3603`) и в блоке хода ИИ проверяет только закрытие
+  (`endturn-frames < 2000`) и итоговый `GameOver`: армия ИИ (owner decision
+  2026-12-03) уничтожает три юнита сценария. Кадр `combat-tb-after-ai` снят с
+  набора и удалён — он не боевой и невоспроизводим после смены состава армии.
