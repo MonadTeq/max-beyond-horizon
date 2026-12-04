@@ -193,6 +193,145 @@ fn a_turn_based_sentry_fires_all_of_its_rounds_at_a_moving_target() {
     );
 }
 
+/// The owner's "ATTACKING without a shot": a unit has arrived at its firing
+/// position (`ORDER_MOVE_TO_ATTACK`/`ORDER_STATE_EXECUTING_ORDER`, rounds and ammo
+/// left) but does not fire while a **foreign** projectile is in flight.
+///
+/// # Oracle
+///
+/// `UnitsManager_PursueEnemy` defers the shot while `UnitsManager_ParticleUnits`
+/// is non-empty (`units_manager.cpp:3566-3569`) — but only until the projectile
+/// lands: `UnitsManager_ProcessOrders` flies it in the very same pass loop
+/// (`:1860-1878`), without any per-team freeze.
+///
+/// # Defect
+///
+/// `order_pass_frozen` (the Turn Based law "only the acting team's orders run",
+/// `44b7d8e5`) froze the foreign sentry's projectile for the whole active turn
+/// (`ORDER_MOVE`, so not one of the `Fire`/`Explode`/`Destroy` exceptions), the
+/// particle gate of `pursue_enemy` stayed closed and every attacker of the acting
+/// team that had arrived in range stood in `ATTACKING` without a shot. The owner's
+/// "the unit drives up to the firing position but does not shoot".
+#[test]
+fn a_foreign_projectile_in_flight_does_not_stop_the_active_teams_volley() {
+    use max_core::input::{Command, Packet41MoveFinished};
+    use max_core::UnitListKind;
+
+    let mut state = combat_state();
+    state.set_turn_counter(1);
+    state.set_active_turn_team(TeamId::GREEN);
+
+    // RED's missile sentry answers a GREEN mover: the projectile is RED's while
+    // the turn is GREEN's.
+    let sentry = spawn(
+        &mut state,
+        UnitType::MissileCrawler,
+        TeamId::RED,
+        Point::new(5, 5),
+    );
+    let mover = spawn(&mut state, UnitType::Tank, TeamId::GREEN, Point::new(20, 5));
+    state.set_order(sentry, UnitOrder::Sentry, UnitOrderState::ExecutingOrder);
+    state.update_visibility_status(false);
+
+    // The mover finishes at distance 3: inside the missile crawler's range (10) and
+    // inside RED's scan (4).
+    {
+        let mut unit = state.snapshot().unit(mover).expect("mover").clone();
+        unit.grid = Point::new(8, 5);
+        state.write_unit(mover, unit);
+    }
+    state.submit(Command::MoveFinished(Packet41MoveFinished::port_form(
+        mover, true,
+    )));
+
+    let mut ticks = 0;
+    while state.snapshot().unit_list(UnitListKind::Particle).is_empty() {
+        state.tick();
+        ticks += 1;
+        assert!(
+            ticks < 120,
+            "the missile sentry must answer the mover with a projectile"
+        );
+    }
+    assert_eq!(
+        state
+            .snapshot()
+            .unit(state.snapshot().unit_list(UnitListKind::Particle)[0])
+            .map(|unit| unit.team),
+        Some(TeamId::RED),
+        "the projectile belongs to the foreign team"
+    );
+
+    // GREEN's attacker, already in range of a RED building — the packet
+    // `AiAttack_ProcessAttack` gives (`aiattack.cpp:330-453`).
+    let attacker = spawn(&mut state, UnitType::Tank, TeamId::GREEN, Point::new(10, 10));
+    let target = spawn(
+        &mut state,
+        UnitType::GoldRefinery,
+        TeamId::RED,
+        Point::new(13, 10),
+    );
+    state.update_visibility_status(false);
+    {
+        let mut info = state.snapshot().unit(attacker).cloned().expect("attacker");
+        info.enemy_unit = Some(target);
+        state.write_unit(attacker, info);
+    }
+    let mut data = state.snapshot().order_data(attacker);
+    data.move_to = Point::new(13, 10);
+    data.fire_on = Point::new(13, 10);
+    state.set_order_data(attacker, data);
+    state.set_order(
+        attacker,
+        UnitOrder::MoveToAttack,
+        UnitOrderState::ExecutingOrder,
+    );
+
+    let rounds = state
+        .snapshot()
+        .unit(attacker)
+        .expect("attacker")
+        .base_values
+        .get_attribute(max_core::unit_values::ATTRIB_ROUNDS);
+    let damage = state
+        .snapshot()
+        .unit(attacker)
+        .expect("attacker")
+        .base_values
+        .get_attribute(max_core::unit_values::ATTRIB_ATTACK)
+        - state
+            .snapshot()
+            .unit(target)
+            .expect("target")
+            .base_values
+            .get_attribute(max_core::unit_values::ATTRIB_ARMOR);
+    let ammo_before = i32::from(state.snapshot().unit(attacker).expect("attacker").ammo);
+    let hits_before = i32::from(state.snapshot().unit(target).expect("target").hits);
+
+    // The projectile lands and the volley opens in the same turn.
+    for _ in 0..400 {
+        state.tick();
+    }
+
+    let attacker = state.snapshot().unit(attacker).expect("attacker").clone();
+    let target = state.snapshot().unit(target).expect("target").clone();
+    assert_eq!(
+        i32::from(ammo_before) - i32::from(attacker.ammo),
+        rounds,
+        "an arrived attacker must fire its whole volley once the foreign projectile has landed"
+    );
+    assert_eq!(
+        i32::from(hits_before) - i32::from(target.hits),
+        damage * rounds,
+        "every round of the volley must hit the target in the same turn"
+    );
+    assert_eq!(
+        state.snapshot().active_turn_team(),
+        TeamId::GREEN,
+        "the volley does not close the turn by itself"
+    );
+}
+
 /// A combat unit empties its whole shot budget at one target in a single turn.
 ///
 /// Oracle: `AiAttack_ProcessAttack` (`aiattack.cpp:330-453`) gives the attacker

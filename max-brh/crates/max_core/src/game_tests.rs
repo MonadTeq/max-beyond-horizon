@@ -1067,3 +1067,63 @@ fn the_turn_close_predicate_covers_pending_move_orders() {
         "a build path is a walked route"
     );
 }
+
+/// The Turn Based freeze must not stop engine-driven **projectiles**: the oracle has
+/// no per-team freeze (`UnitsManager_ProcessOrders` walks every list,
+/// `units_manager.cpp:1860-1878`), a projectile is what `UnitsManager_PursueEnemy`
+/// waits for through its particle gate (`:3566-3569`), and a projectile frozen for a
+/// whole turn blocked every volley of the acting team while
+/// [`GameState::task_events_pending`] waited for exactly that shot — the endless
+/// turn close of `QA-SOAK-CLOSE-HANG` (owner's "on turn 24 the turns stopped
+/// passing").
+#[test]
+fn a_foreign_projectile_is_not_frozen_while_the_foreign_team_is() {
+    let (mut state, red_tank, _green_tank) = tank_state();
+    state.play_mode = PlayMode::TurnBased;
+    state.active_turn_team = TeamId::GREEN;
+    state.turn_counter = 1;
+
+    // The foreign team's player order waits for its own turn...
+    assert!(
+        state.order_pass_frozen(state.unit(red_tank).expect("red tank")),
+        "a foreign team's order is frozen"
+    );
+
+    // ...but the engine-driven combat states stay live: a reaction shot, the death
+    // blast and the projectile they spawn.
+    for (order, order_state) in [
+        (UnitOrder::Fire, UnitOrderState::Init),
+        (UnitOrder::Explode, UnitOrderState::Destroy),
+    ] {
+        state.set_order(red_tank, order, order_state);
+        assert!(
+            !state.order_pass_frozen(state.unit(red_tank).expect("red tank")),
+            "{order:?}/{order_state:?} is engine-driven and must run for a foreign team"
+        );
+    }
+
+    // A projectile is spawned by `combat::prepare_fire` with `ORDER_MOVE`/`INIT`
+    // (`unitinfo.cpp:4788-4803`) — neither `Fire` nor `Explode`, so only its
+    // `MISSILE_UNIT` flag keeps it out of the freeze.
+    let rocket = state
+        .spawn_unit(UnitType::Rocket, TeamId::RED, Point::new(10, 11), 0)
+        .expect("rocket");
+    state.set_order(rocket, UnitOrder::Move, UnitOrderState::Init);
+    let rocket_unit = state.unit(rocket).expect("rocket");
+    assert_ne!(
+        rocket_unit.flags & unit_flags::MISSILE_UNIT,
+        0,
+        "the spawned projectile carries MISSILE_UNIT"
+    );
+    assert!(
+        !state.order_pass_frozen(rocket_unit),
+        "a foreign projectile must always fly: the turn-close drain waits for its landing"
+    );
+
+    // In every mode without the turn law nothing is frozen at all.
+    state.play_mode = PlayMode::SimultaneousMoves;
+    assert!(
+        !state.order_pass_frozen(state.unit(red_tank).expect("red tank")),
+        "no freeze outside Turn Based"
+    );
+}

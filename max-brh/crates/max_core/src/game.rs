@@ -3011,15 +3011,33 @@ impl GameState {
     /// `:4888`) and the death blast (`ORDER_EXPLODE`/`ORDER_STATE_DESTROY`,
     /// `UnitsManager_StartExplosion`). Without them a sentry could not answer a mover
     /// and a dying unit's animation would freeze on the map until its own turn.
+    ///
+    /// **Projectiles and their effects** (`MISSILE_UNIT`: the particle list) are the
+    /// third such state: they are spawned by the engine (`combat::prepare_fire`,
+    /// `unitinfo.cpp:4788-4803`), carry `ORDER_MOVE`, and must always fly — the oracle
+    /// has no per-team freeze at all (`UnitsManager_ProcessOrders` walks every list,
+    /// `units_manager.cpp:1860-1878`), so a fired projectile lands in the same turn,
+    /// whoever's turn it is. Freezing one is not a cosmetic stall: its presence keeps
+    /// the global particle gate of `UnitsManager_PursueEnemy`
+    /// (`units_manager.cpp:3566-3569`, `unit_order.rs`'s `pursue_enemy`) closed for
+    /// **every** attacker, including the closing team's own, while
+    /// [`Self::task_events_pending`] waits for exactly that shot through
+    /// [`Self::unit_attack_ready_to_fire`] — the turn close then never converges
+    /// (owner's "on turn 24 the turns stopped passing"; `QA-SOAK-CLOSE-HANG`).
     fn order_pass_frozen(&self, unit: &UnitInfo) -> bool {
         let Some(acting) = self.order_pass_team() else {
             return false;
         };
 
-        unit.team != acting
-            && unit.orders != UnitOrder::Fire
-            && unit.orders != UnitOrder::Explode
-            && unit.state != UnitOrderState::Destroy
+        if unit.team == acting
+            || unit.orders == UnitOrder::Fire
+            || unit.orders == UnitOrder::Explode
+            || unit.state == UnitOrderState::Destroy
+        {
+            return false;
+        }
+
+        unit.flags & unit_flags::MISSILE_UNIT == 0
     }
 
     /// `true` when the next order pass would turn `unit`'s attack order into a shot.
