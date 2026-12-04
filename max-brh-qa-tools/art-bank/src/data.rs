@@ -179,17 +179,34 @@ impl GameData {
             .collect()
     }
 
-    /// The client's system palette source used for the **preview** of an index map.
+    /// The game's system palette, used as the **preview** of an index map and as the
+    /// colour table of the quantizer.
     ///
-    /// `COLOR.PAL` is the palette the client falls back to when `FRAMEPIC` is
-    /// absent (`max_app::assets::Assets::system_palette`); the art plan's preview
-    /// is "identity LUT + full brightness", so the exact palette snapshot does not
-    /// change an index, only the RGB distance the quantizer sees. Using the
-    /// committed `COLOR.PAL` keeps the bank reproducible without a `.WRL`.
+    /// The runtime never draws sprite indices with `COLOR.PAL`: slots `0..64` and
+    /// `160..256` come from `FRAMEPIC`'s own palette
+    /// (`WindowManager_LoadBigImage(..., palette_from_image = true)`; the port's
+    /// `max_app::assets::system_palette`), slots `64..160` are overwritten with the
+    /// planet `.WRL` palette at map load (`World::ApplyPaletteAndTints`,
+    /// `world.cpp:329-331`).
+    ///
+    /// `COLOR.PAL` holds placeholder magenta in slots `9..32` and `64..160`, so a
+    /// preview over it saw every light and every smoke shade as the same colour and
+    /// the quantizer's tie-break (lower index) collapsed the whole factory smoke
+    /// onto slot 9 (light blue) or 15 (red) — the "blue smoke"/"red steam" defects.
+    /// `FRAMEPIC`'s palette carries the real light (`9..16`), smoke (`17..31`) and
+    /// window (`160..256`) colours.
+    ///
+    /// Slots `64..160` of the file are placeholder magenta as well (the original
+    /// replaces them with the map palette per planet). Picking a canonical planet
+    /// for them is a presentation decision (Graphic Programmer); the smoke defect
+    /// does not depend on those slots, because factory smoke lives in `17..31`.
     pub fn preview_palette(&self) -> Result<PreviewPalette> {
-        let path = self.root.join("max-original").join("COLOR.PAL");
-        let palette =
-            Palette::load(&path).with_context(|| format!("cannot read {}", path.display()))?;
+        let frame = self.big_image("FRAMEPIC")?;
+        // `Palette::from_rgb8` applies the same 6-bit DAC truncation the client's
+        // `system_palette` uses, so the quantizer measures the colours the screen
+        // will actually show.
+        let palette = Palette::from_rgb8(&frame.palette)
+            .with_context(|| "cannot build the system palette from FRAMEPIC")?;
 
         Ok(PreviewPalette::new(&palette))
     }

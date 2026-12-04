@@ -308,13 +308,20 @@ pub fn spinning_turret_frame_index(
 /// `+1`, `SpawnNewUnit`/`CancelBuilding`/`PowerDown` РІР‚вЂќ the base frame. The visible
 /// "blinking" comes from palette cycles (`World::InitColorCycles`), not from frames
 /// (`max-original-dasm/formats/unit-animation.md` Р’В§7).
+/// The oracle's frame decision is "the factory is actually building **this turn**",
+/// not merely "the order is `ORDER_BUILD`": a factory without raw material in its
+/// complex switches to `ORDER_BUILD`/`ORDER_STATE_BUILD_ABORT`
+/// (`ProductionManager::ValidateIndustry`, `production_manager.cpp:702`), which
+/// `UnitsManager_ProcessOrderBuild` handles by `CancelBuilding` вЂ” the body frame
+/// goes back to `image_base` while the queue and `build_time` are kept
+/// (`units_manager.cpp:2900-2904`, `unitinfo.cpp:4262`). The port pauses without
+/// leaving `ORDER_BUILD` (the `build_paused` flag, `production.rs:1781-1804`), so
+/// the frame must use the same predicate as the panel's `USAGE` row and the
+/// per-turn charge вЂ” [`max_core::production::is_construction_running`] вЂ” or a
+/// paused factory keeps drawing its smoke.
 pub fn factory_on_frame_active(unit: &max_core::unit::UnitInfo) -> bool {
     max_core::production::is_factory(unit.unit_type)
-        && unit.orders == UnitOrder::Build
-        && !matches!(
-            unit.state,
-            UnitOrderState::UnitReady | UnitOrderState::BuildCancel | UnitOrderState::BuildAbort
-        )
+        && max_core::production::is_construction_running(unit)
 }
 
 // ---------------------------------------------------------------------------

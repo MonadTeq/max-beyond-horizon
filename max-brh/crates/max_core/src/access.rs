@@ -2358,9 +2358,12 @@ fn add_casualty(state: &mut GameState, team: TeamId, unit_type: UnitType) {
 /// 2. `cargo_amount = GetNormalRateBuildCost() / 2` (+ `storage` for raw materials);
 /// 3. `Access_DestroyGroundCovers(unit)` — road/site under the rubble;
 /// 4. `UnitsManager_DestroyUnit(unit, mode)`;
-/// 5. for buildings — `Access_DestroyUtilities(grid, true, …, false, false)`;
+/// 5. `Access_DestroyUtilities(grid, true, …, false, false)` for a `BUILDING`/
+///    `STANDALONE` unit, an **unfinished** `ORDER_BUILD` (`build_time != 0`) and an
+///    `ORDER_CLEAR`; a dying `CONSTRCT` moves the cell to the tape anchor and its
+///    small rubble becomes `LRGRUBLE` there (`units_manager.cpp:3761-3774`);
 /// 6. `UnitsManager_DeployUnit(rubble_type, team, …, Randomizer_Generate(image_count))`
-///    and `rubble->storage = cargo_amount`.
+///    and `rubble->storage = cargo_amount` — on the (possibly moved) rubble cell.
 ///
 /// Mines leave no rubble (`rubble_type = INVALID_ID`, `units_manager.cpp:3720`).
 ///
@@ -2416,20 +2419,48 @@ pub(crate) fn build_clearing(
     state.destroy_unit(unit_id);
 
     // `Access_DestroyUtilities(unit_grid, true, !skip_rubble_removal, false, false)`
-    // — slabs/tapes under a building and an unfinished construction. `STANDALONE` — 1×1
-    // structures with their own site, so the condition does not reduce to the footprint.
+    // (`units_manager.cpp:3759-3778`): the slab/tapes are removed under a fixed
+    // structure, under an **unfinished** construction (`ORDER_BUILD` with a non-zero
+    // `build_time`, the `is_build_unfinished` captured before `DestroyUnit`) and
+    // under a bulldozer's `ORDER_CLEAR`. `STANDALONE` — 1×1 structures with their
+    // own site, so the condition does not reduce to the footprint.
+    let mut rubble_grid = grid;
+    let mut rubble_type = rubble_type;
+
     if unit.is_quad()
         || flags & crate::enums::unit_flags::STANDALONE != 0
-        || unit.orders == UnitOrder::Build
+        || (unit.orders == UnitOrder::Build && unit.build_time != 0)
+        || unit.orders == UnitOrder::Clear
     {
-        destroy_utilities(state, grid, true, remove_rubble, false, false);
+        // `units_manager.cpp:3761-3774`: a dying `CONSTRCT` may stand in a corner of
+        // its 2×2 site, while the tape (the site anchor) is on another cell of the
+        // footprint. The utilities are removed and the rubble is placed at the
+        // tape's anchor cell, re-classified from the tape's own surface.
+        if unit.unit_type == UnitType::Constructor
+            && unit.orders == UnitOrder::Build
+            && rubble_type == Some(UnitType::SmallRubble)
+        {
+            if let Some(utility) = crate::production::construction_utility(state, team, grid)
+                .and_then(|utility_id| state.unit(utility_id))
+                .cloned()
+            {
+                rubble_grid = utility.grid;
+                rubble_type = if is_fully_land_covered(state, rubble_grid, utility.flags) {
+                    Some(UnitType::LargeRubble)
+                } else {
+                    None
+                };
+            }
+        }
+
+        destroy_utilities(state, rubble_grid, true, remove_rubble, false, false);
     }
 
     let rubble_type = rubble_type?;
     let image_count = crate::frames::frame_info(rubble_type).image_count.max(1);
     let angle = state.rng.generate_i32(i32::from(image_count)) as u8;
 
-    let rubble = state.spawn_unit(rubble_type, team, grid, 0)?;
+    let rubble = state.spawn_unit(rubble_type, team, rubble_grid, 0)?;
 
     if let Some(rubble_unit) = state.unit_mut(rubble) {
         rubble_unit.angle = angle;

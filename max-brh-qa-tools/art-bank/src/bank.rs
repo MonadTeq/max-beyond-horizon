@@ -220,6 +220,13 @@ pub struct Asset {
     /// against the original frame, not against the derived map. `None` for
     /// classes that are not index maps.
     pub origin_indices: Option<[bool; 256]>,
+    /// Painted source pixels per palette-cycle group
+    /// ([`crate::scale::SPRITE_CYCLE_RANGES`]), if the asset is a unit sprite.
+    ///
+    /// The reference of gate Г2″: a quantizer over a wrong preview palette keeps
+    /// every index inside `origin_indices` (the collapsed slot *is* in the frame)
+    /// while moving the whole smoke of a factory into the light slots.
+    pub origin_cycle_groups: Option<[u32; crate::scale::SPRITE_CYCLE_RANGES.len()]>,
 }
 
 impl Asset {
@@ -246,12 +253,23 @@ impl Asset {
             height,
             rgba,
             origin_indices: None,
+            origin_cycle_groups: None,
         })
     }
 
     /// Attaches the index set of the original frame (gate Г2's reference).
     pub fn with_origin_indices(mut self, indices: [bool; 256]) -> Self {
         self.origin_indices = Some(indices);
+
+        self
+    }
+
+    /// Attaches the palette-cycle group counts of the original frame (gate Г2″).
+    pub fn with_origin_cycle_groups(
+        mut self,
+        groups: [u32; crate::scale::SPRITE_CYCLE_RANGES.len()],
+    ) -> Self {
+        self.origin_cycle_groups = Some(groups);
 
         self
     }

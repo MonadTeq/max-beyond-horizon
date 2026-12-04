@@ -317,3 +317,137 @@ fn bulldozer_clears_rubble_and_takes_its_cargo() {
     );
     assert!(unit.parent_unit.is_none(), "родитель сброшен");
 }
+
+/// Start a construction order and put the builder onto the site anchor, where the
+/// C++ `ORDER_BUILD`/`BUILD_IN_PROGRESS` builder stands (`PositionInTape`). The
+/// returned site is the tape's cell; the caller kills the builder from there.
+fn builder_on_site(
+    state: &mut GameUniverse,
+    builder_type: UnitType,
+    built: UnitType,
+    origin: Point,
+) -> (max_core::UnitId, Point) {
+    let builder = spawn(state, builder_type, TeamId::RED, origin);
+    state.unit_mut(builder).expect("builder").storage = 40;
+
+    let mut manager = state.production_manager(TeamId::RED);
+    manager.enqueue(builder, built).expect("queue");
+    let site = manager.commit(builder).expect("build order").site;
+    drop(manager);
+
+    // In game the builder walks into the tape; the test starts at the anchor so
+    // the 2×2-corner branch of `BuildClearing` is exercised.
+    {
+        let mut unit = state.snapshot().unit(builder).expect("builder").clone();
+        unit.grid = site;
+        unit.state = UnitOrderState::BuildInProgress;
+        state.write_unit(builder, unit);
+    }
+
+    (builder, site)
+}
+
+/// `UnitsManager_BuildClearing` (`units_manager.cpp:3759-3778`): a builder that
+/// dies while the construction is unfinished takes the site with it — tapes and
+/// cones always, the slab with `remove_slabs` — and leaves rubble. For a
+/// `CONSTRCT` on a fully land-covered cell the cell is moved to the tape anchor
+/// (`Access_GetConstructionUtility`, `:3761-3774`) and the small rubble is
+/// promoted to `LRGRUBLE`.
+#[test]
+fn dying_constructor_clears_the_construction_site_and_leaves_large_rubble() {
+    let mut state = state();
+    let (builder, site) = builder_on_site(
+        &mut state,
+        UnitType::Constructor,
+        UnitType::TrainingHall,
+        Point::new(10, 10),
+    );
+
+    for unit_type in [
+        UnitType::LargeTape,
+        UnitType::LargeCones,
+        UnitType::LargeSlab,
+    ] {
+        assert_eq!(
+            units_of(&state, unit_type).len(),
+            1,
+            "{unit_type:?} must stand on the site"
+        );
+    }
+
+    state.update_visibility_status(false);
+    kill(&mut state, builder);
+
+    assert!(
+        tick_until(&mut state, |state| state.snapshot().unit(builder).is_none()),
+        "the dead builder is removed by BuildClearing"
+    );
+
+    for unit_type in [
+        UnitType::LargeTape,
+        UnitType::LargeCones,
+        UnitType::LargeSlab,
+    ] {
+        assert!(
+            units_of(&state, unit_type).is_empty(),
+            "{unit_type:?} must be removed with the dead builder"
+        );
+    }
+
+    assert!(
+        units_of(&state, UnitType::SmallRubble).is_empty(),
+        "the constructor's small rubble is promoted to LRGRUBLE at the tape anchor"
+    );
+    let rubble = units_of(&state, UnitType::LargeRubble);
+    assert_eq!(rubble.len(), 1, "large rubble at the site anchor");
+    let rubble = state.snapshot().unit(rubble[0]).expect("rubble");
+    assert_eq!(rubble.grid, site, "rubble stands on the tape anchor");
+}
+
+/// The `ENGINEER` variant: a 1×1 site (`SMLTAPE`/`SMLCONES`/`SMLSLAB`) of a
+/// smaller structure is removed the same way; an engineer leaves `SMLRUBLE`
+/// (the `CONSTRCT` anchor promotion does not apply to it).
+#[test]
+fn dying_engineer_clears_the_small_construction_site() {
+    let mut state = state();
+    let (builder, site) = builder_on_site(
+        &mut state,
+        UnitType::Engineer,
+        UnitType::PowerGenerator,
+        Point::new(20, 20),
+    );
+
+    let (tape_type, cones_type) =
+        max_core::production::construction_utility_types(UnitType::PowerGenerator);
+    let slab_type = max_core::production::construction_slab_type(UnitType::PowerGenerator);
+    let needs_slab =
+        max_core::access::unit_type_flags(UnitType::PowerGenerator) & unit_flags::REQUIRES_SLAB != 0;
+
+    assert_eq!(units_of(&state, tape_type).len(), 1);
+    assert_eq!(units_of(&state, cones_type).len(), 1);
+    assert_eq!(
+        units_of(&state, slab_type).len(),
+        usize::from(needs_slab),
+        "SMLSLAB stands only when the type requires a slab"
+    );
+
+    state.update_visibility_status(false);
+    kill(&mut state, builder);
+
+    assert!(
+        tick_until(&mut state, |state| state.snapshot().unit(builder).is_none()),
+        "the dead engineer is removed by BuildClearing"
+    );
+
+    for unit_type in [tape_type, cones_type, slab_type] {
+        assert!(
+            units_of(&state, unit_type).is_empty(),
+            "{unit_type:?} must be removed with the dead engineer"
+        );
+    }
+
+    let rubble = units_of(&state, UnitType::SmallRubble);
+    assert_eq!(rubble.len(), 1, "the engineer leaves small rubble");
+    let rubble = state.snapshot().unit(rubble[0]).expect("rubble");
+    assert_eq!(rubble.grid, site, "rubble stands where the engineer died");
+}

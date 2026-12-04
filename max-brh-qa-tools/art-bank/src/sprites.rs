@@ -321,7 +321,11 @@ pub fn index_map(resource: &str, index: usize, frame: &SpriteFrame, scale: u32) 
         height,
         rgba,
     )
-    .map(|asset| asset.with_origin_indices(crate::scale::frame_index_set(frame)))
+    .map(|asset| {
+        asset
+            .with_origin_indices(crate::scale::frame_index_set(frame))
+            .with_origin_cycle_groups(crate::scale::frame_cycle_groups(frame))
+    })
 }
 
 /// The exact `×scale` nearest upscale of a shadow frame as a darkening mask.

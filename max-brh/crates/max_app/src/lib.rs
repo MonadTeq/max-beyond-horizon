@@ -5410,6 +5410,13 @@ impl<D: Dispatcher> App<D> {
     pub fn update_visual_units(&mut self, dt: f32) {
         tracy_zone!("update_visual_units");
 
+        // The site ghost belongs to a live `SELECT_SITE` builder: C++ keeps it as
+        // `GameManager_TempTape` with the builder as its parent and removes it in
+        // `UnitsManager_DestroyUnit` (`units_manager.cpp:2289-2293`) when that
+        // parent dies. The port draws the ghost as UI state (no world unit), so the
+        // frame drops the mode when the builder is gone or its order changed.
+        self.prune_build_site();
+
         // The portrait goes by the same frames as the map: `dt = 0` (QA) does not move it.
         self.update_portrait(dt);
         // The builder frame-by-frame animation and "growth" — also by real dt.

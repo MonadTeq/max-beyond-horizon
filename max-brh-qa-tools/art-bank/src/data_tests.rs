@@ -117,3 +117,62 @@ fn the_window_chrome_decodes_from_max_res() {
     let bottom = data.simple_image("PANELBTM").expect("PANELBTM decodes");
     assert_eq!((bottom.width, bottom.height), (171, 241));
 }
+
+/// The quantizer's preview palette is the **system palette** of the game, not
+/// `COLOR.PAL`.
+///
+/// `COLOR.PAL` carries the placeholder magenta `(53, 1, 63) · 4` in slots 9..32 and
+/// 64..160, while the runtime paints those indices with `FRAMEPIC`'s colours
+/// (`World::ApplyPaletteAndTints`, `world.cpp:329-331`). A preview over the
+/// placeholder made every smoke and light index the same colour; the quantizer's
+/// tie-break then moved the whole factory smoke onto slot 9 (light blue) or 15
+/// (red) — the "blue smoke"/"red steam" defects of `tape-factory-anims.md` §2.
+#[test]
+fn the_preview_palette_is_the_framepic_system_palette() {
+    let Some(data) = data() else {
+        return;
+    };
+
+    let frame = data.big_image("FRAMEPIC").expect("FRAMEPIC decodes");
+    let palette = data.preview_palette().expect("preview palette");
+
+    // Every slot is `FRAMEPIC`'s colour truncated to the 6-bit DAC, exactly what
+    // `max_app::assets::system_palette` hands to the renderer.
+    for index in 0..256_usize {
+        let entry = &frame.palette[index * 3..index * 3 + 3];
+        let expected = [entry[0] & 0xFC, entry[1] & 0xFC, entry[2] & 0xFC];
+
+        assert_eq!(
+            palette.color(index as u8),
+            expected,
+            "slot {index}: the preview must be FRAMEPIC's own palette"
+        );
+    }
+
+    // The magenta placeholder of `COLOR.PAL` is gone from the light/smoke slots.
+    for index in 9..=31_u8 {
+        assert_ne!(
+            palette.color(index),
+            [212, 4, 252],
+            "slot {index}: COLOR.PAL's placeholder must not reach the quantizer"
+        );
+    }
+
+    // The root cause: a light slot and a smoke slot must not share a preview
+    // colour, otherwise the tie-break collapses the smoke into the light range.
+    for light in 9..=16_u8 {
+        for smoke in 17..=30_u8 {
+            assert_ne!(
+                palette.color(light),
+                palette.color(smoke),
+                "light slot {light} and smoke slot {smoke} must differ"
+            );
+        }
+    }
+
+    // The smoke core (25..28) is grey — `FRAMEPIC` (15,15,15) … (55,55,55).
+    for index in 25..=28_u8 {
+        let [r, g, b] = palette.color(index);
+        assert!(r == g && g == b, "slot {index}: smoke must be grey, got {r},{g},{b}");
+    }
+}

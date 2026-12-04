@@ -729,6 +729,28 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
     pub fn close_build_site(&mut self) {
         self.build_site = None;
     }
+
+    /// Drops the mode when its builder no longer selects a site.
+    ///
+    /// Oracle: the ghost is C++ `GameManager_TempTape` — a world unit whose parent
+    /// is the builder; `UnitsManager_DestroyUnit` (`units_manager.cpp:2289-2293`)
+    /// removes it when that parent dies. The port keeps the ghost as UI state, so
+    /// the frame update must drop it: otherwise a builder killed while the player
+    /// chooses a cell would leave the tape on the map and keep LMB/RMB captured by
+    /// the selection mode.
+    pub(crate) fn prune_build_site(&mut self) {
+        let Some(site) = self.build_site.as_ref() else {
+            return;
+        };
+        let still_selecting = self
+            .state_ref()
+            .unit(site.builder)
+            .is_some_and(|unit| unit.state == UnitOrderState::SelectSite);
+
+        if !still_selecting {
+            self.build_site = None;
+        }
+    }
 }
 
 #[cfg(test)]

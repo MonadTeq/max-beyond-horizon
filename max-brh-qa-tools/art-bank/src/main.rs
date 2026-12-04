@@ -1392,9 +1392,9 @@ fn print_check(summary: &CheckSummary, strict: bool) {
         );
         println!();
         println!(
-            "| class | tags | gaps | decoded MiB | PNG = xS | A exact | R exact | texels exact | max delta | index escapes | palette escapes | lossless misses |"
+            "| class | tags | gaps | decoded MiB | PNG = xS | A exact | R exact | texels exact | max delta | cycle groups | index escapes | palette escapes | lossless misses |"
         );
-        println!("|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|");
+        println!("|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|");
         for class in AssetClass::ALL {
             let Some(entry) = scale.classes.get(&class) else {
                 continue;
@@ -1412,7 +1412,7 @@ fn print_check(summary: &CheckSummary, strict: bool) {
             };
 
             println!(
-                "| {} | {} | {} | {:.1} | {} | {} | {} | {} | {} | {} | {} | {} |",
+                "| {} | {} | {} | {:.1} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
                 class.name(),
                 entry.tags,
                 entry.gaps,
@@ -1440,6 +1440,7 @@ fn print_check(summary: &CheckSummary, strict: bool) {
                 } else {
                     "-".to_string()
                 },
+                entry.cycle_escapes,
                 entry.index_escapes,
                 entry.palette_escapes,
                 entry.lossless_mismatch
@@ -1523,6 +1524,11 @@ fn print_check(summary: &CheckSummary, strict: bool) {
         .scales
         .iter()
         .any(|scale| scale.classes.values().any(|entry| entry.index_escapes > 0));
+    let has_cycle_drift = summary
+        .scales
+        .iter()
+        .any(|scale| scale.classes.values().any(|entry| entry.cycle_escapes > 0));
+    let has_palette_drift = summary.palette_mismatches > 0;
     let has_tile_escape = summary.scales.iter().any(|scale| {
         scale
             .classes
@@ -1557,6 +1563,7 @@ fn print_check(summary: &CheckSummary, strict: bool) {
          | Г0 source identity | {} | every PNG is the re-derived xS source (xBRZ for tiles, the recipe's interface pipeline — xBRZ for the small pictures, the accepted AI x4 for the large ones — xBRZ + index quantization for sprites per recipe, nearest for the rest) |\n\
          | Г1 silhouette / coverage | {} | the alpha channel of every index-domain asset is the exact nearest of the original; tiles are opaque |\n\
          | Г2 palette indices ⊆ source | {} | no decoded sprite texel uses an index the original frame lacks |\n\
+         | Г2‴ palette and cycle groups | {} | the quantizer measures FRAMEPIC's system palette (no COLOR.PAL placeholder), and every light/smoke cycle group of a source frame stays represented in the bank |\n\
          | Г2 тайлов палитра | {} | every tile source texel is a .WRL map-palette colour and opaque |\n\
          | Г2′ lossless transport | {} | the RGBA8 + zstd sprites return the PNG bit for bit |\n\
          | Г3 швы тайлов | {} | adjacent tile pairs meet with the source colours in the outer 1–2 px band |\n\
@@ -1566,6 +1573,7 @@ fn print_check(summary: &CheckSummary, strict: bool) {
         verdict(!has_identity_violation),
         verdict(!has_coverage_drift),
         verdict(!has_index_escape),
+        verdict(!has_cycle_drift && !has_palette_drift),
         verdict(!has_tile_escape),
         verdict(!has_lossless_drift),
         verdict(!has_seam_drift),
@@ -1589,7 +1597,7 @@ fn print_check(summary: &CheckSummary, strict: bool) {
     let failures = summary.all_failures();
 
     if failures.is_empty() {
-        println!("result: **PASS** — 9 gates green");
+        println!("result: **PASS** — 10 gates green");
     } else {
         println!("result: **FAIL** — {} problem(s)", failures.len());
         println!();

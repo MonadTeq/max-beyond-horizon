@@ -348,6 +348,7 @@ fn an_animated_terrain_tile_counts_its_index_map_bytes() {
         &fixture.bank,
         &fixture.cache,
         Some(&palettes),
+        None,
         fixture.scale,
         false,
     );
@@ -392,6 +393,7 @@ fn a_static_terrain_tile_counts_only_its_rgba_bytes() {
         &fixture.bank,
         &fixture.cache,
         Some(&palettes),
+        None,
         fixture.scale,
         false,
     );

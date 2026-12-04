@@ -646,7 +646,8 @@ fn write_recipe(
         },
         sprite_scaler: sprite_mode.scaler(),
         sprite_mode: sprite_mode.name(),
-        quantizer: "nearest over the source frame's index set, tie-break: lower index",
+        quantizer: "nearest over the source frame's index set measured in the FRAMEPIC \
+                    system palette (slots 0..64/160..256, 6-bit DAC), tie-break: lower index",
         tile_mode: tile_mode.name(),
         tile_scaler: tile_mode.scaler(),
         tile_quantizer: "nearest over the .WRL map palette, tie-break: lower palette index",

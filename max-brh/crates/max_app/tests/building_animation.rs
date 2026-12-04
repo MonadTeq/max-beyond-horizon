@@ -215,6 +215,11 @@ fn factory_with_a_queue_holds_its_on_frame_and_blinks_only_via_the_palette() {
         unit.orders = UnitOrder::Build;
         unit.state = UnitOrderState::ExecutingOrder;
         unit.build_list.push(UnitType::Infantry);
+        // A charged, running construction (`UnitInfo::StartBuilding`,
+        // `unitinfo.cpp:2757-2768`): without a non-zero `build_time` the factory is
+        // not building this turn and `is_construction_running` keeps the off frame
+        // (`tape-factory-anims.md` §3).
+        unit.build_time = 2;
     }
     assert!(max_app::render::factory_on_frame_active(
         app.state_ref().unit(factory).expect("factory")

@@ -466,6 +466,7 @@ fn working_factory_holds_the_on_frame_and_an_idle_factory_is_off() {
     let mut factory = unit_of(UnitType::TrainingHall, UnitOrder::Build, 0);
     factory.state = UnitOrderState::BuildInProgress;
     factory.build_list.push(UnitType::Infantry);
+    factory.build_time = 10;
     let sprite = assets.sprite(UnitType::TrainingHall).expect("TRAINHAL");
     assert_eq!(sprite.sheet.len(), 10, "2 кадра корпуса + 8 коннекторов");
 
@@ -547,6 +548,88 @@ fn working_factory_holds_the_on_frame_and_an_idle_factory_is_off() {
     assert!(
         on.pixels() != off.pixels(),
         "включённый и выключенный кадры завода различаются"
+    );
+}
+
+/// The factory shows the **working** frame only when it is actually building this
+/// turn — the `production::is_construction_running` predicate shared by the
+/// per-turn charge and the panel's `USAGE` row.
+///
+/// Oracle:
+/// * `UnitInfo::StartBuilding` (`unitinfo.cpp:2768`) draws `image_base + 1` only
+///   after the raw/power/worker charge went through;
+/// * a shortage sets `ORDER_STATE_BUILD_ABORT` (`ProductionManager::ValidateIndustry`,
+///   `production_manager.cpp:702`), which `UnitsManager_ProcessOrderBuild`
+///   (`units_manager.cpp:2900-2904`) handles by `CancelBuilding` — the body frame
+///   goes back to `image_base` (`unitinfo.cpp:4262`) while the queue and
+///   `build_time` are kept;
+/// * `SpawnNewUnit` (`unitinfo.cpp:3517`) and `PowerDown` (`unitinfo.cpp:5132`)
+///   also draw `image_base`.
+///
+/// The port pauses without leaving `ORDER_BUILD` (`build_paused`,
+/// `production.rs:1781-1804`), so the frame predicate must see the flag — this is
+/// the "factory without raw material looks like it is working" defect.
+#[test]
+fn a_paused_or_finished_factory_is_drawn_with_the_off_frame() {
+    let mut factory = unit_of(UnitType::TrainingHall, UnitOrder::Build, 0);
+    factory.state = UnitOrderState::BuildInProgress;
+    factory.build_list.push(UnitType::Infantry);
+    factory.build_time = 2;
+
+    assert!(
+        factory_on_frame_active(&factory),
+        "a charged, running construction holds image_base + 1"
+    );
+    assert_eq!(unit_frame_index(&factory, 0, 10), 1);
+
+    // `ValidateIndustry`'s shortage pause — the port's `build_paused`.
+    factory.build_paused = true;
+    assert!(
+        !factory_on_frame_active(&factory),
+        "a paused factory (no raw material in the complex) must not smoke"
+    );
+    assert_eq!(
+        unit_frame_index(&factory, 0, 10),
+        0,
+        "C++ CancelBuilding: DrawSpriteFrame(image_base)"
+    );
+    factory.build_paused = false;
+
+    // Nothing left to build.
+    factory.build_time = 0;
+    assert!(!factory_on_frame_active(&factory));
+    assert_eq!(unit_frame_index(&factory, 0, 10), 0);
+
+    // Empty queue: no construction, no smoke.
+    factory.build_time = 2;
+    factory.build_list.clear();
+    assert!(!factory_on_frame_active(&factory));
+    assert_eq!(unit_frame_index(&factory, 0, 10), 0);
+
+    // The queue is kept but the unit is ready (`SpawnNewUnit`).
+    factory.build_list.push(UnitType::Infantry);
+    factory.state = UnitOrderState::UnitReady;
+    assert!(!factory_on_frame_active(&factory));
+    assert_eq!(
+        unit_frame_index(&factory, 0, 10),
+        0,
+        "SpawnNewUnit: DrawSpriteFrame(image_base)"
+    );
+
+    // Switched off / halted (`CancelBuilding` → HALT_BUILDING_2).
+    factory.state = UnitOrderState::ExecutingOrder;
+    factory.orders = UnitOrder::HaltBuilding;
+    assert!(!factory_on_frame_active(&factory));
+    assert_eq!(unit_frame_index(&factory, 0, 10), 0);
+
+    // A non-factory never takes the factory branch.
+    let mut generator = unit_of(UnitType::PowerGenerator, UnitOrder::Build, 0);
+    generator.state = UnitOrderState::BuildInProgress;
+    generator.build_list.push(UnitType::Infantry);
+    generator.build_time = 2;
+    assert!(
+        !factory_on_frame_active(&generator),
+        "POWGEN is a power unit, not a producing factory"
     );
 }
 

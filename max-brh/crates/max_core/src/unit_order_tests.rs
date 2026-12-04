@@ -1798,6 +1798,67 @@ fn set_new_order_int_override_boundaries() {
     );
 }
 
+/// A dying constructor in `ORDER_BUILD` keeps `orders == prior_orders == Build`
+/// after `UnitsManager_StartExplosion` (`units_manager.cpp:3993`).
+///
+/// The port used to assign `orders = prior_orders` *and then* call
+/// `restore_orders`: the second call saw `prior == orders` and, because a
+/// `CONSTRCT` is not in the C++ exception list (`unitinfo.cpp:3784`), reset both to
+/// `AWAIT`/`EXECUTING_ORDER`. `UnitsManager_BuildClearing` reads the dead
+/// builder's order to remove its construction site (`units_manager.cpp:3759`), so
+/// the site outlived the builder — the "site stays after the builder dies" defect.
+#[test]
+fn a_dying_builder_keeps_the_build_order_after_start_explosion() {
+    let mut state = GameState::new();
+    state.teams[0].team_type = TeamKind::Player;
+    state.team_units[0] = crate::team::TeamUnits::with_clan(TeamClan::Random);
+
+    let id = state
+        .spawn_unit(
+            UnitType::Constructor,
+            TeamId::RED,
+            Point::new(10, 10),
+            MOBILE_LAND_UNIT | SELECTABLE,
+        )
+        .expect("spawn");
+
+    {
+        let unit = state.unit_mut(id).expect("constructor");
+        unit.orders = UnitOrder::Build;
+        unit.state = UnitOrderState::BuildInProgress;
+        unit.build_time = 10;
+        unit.target_grid = Point::new(11, 10);
+        // `UnitInfo::AttackUnit`: the lethal hit zeroes `hits` before the order change.
+        unit.hits = 0;
+    }
+
+    // The death path: `UnitInfo::AttackUnit` (`unitinfo.cpp:1612-1616`) puts the
+    // unit into `ORDER_EXPLODE`/`ORDER_STATE_INIT`; `SetNewOrderInt` records the
+    // running construction as the prior order.
+    state.set_order(id, UnitOrder::Explode, UnitOrderState::Init);
+    assert_eq!(
+        state.unit(id).expect("constructor").prior_orders,
+        UnitOrder::Build,
+        "SetNewOrderInt records the running construction"
+    );
+
+    state.tick();
+
+    let unit = state.unit(id).expect("the dead builder stays until BuildClearing");
+    assert_eq!(unit.state, UnitOrderState::Destroy);
+    assert_eq!(
+        unit.orders,
+        UnitOrder::Build,
+        "one RestoreOrders call, as C++: the builder keeps ORDER_BUILD"
+    );
+    assert_eq!(
+        unit.prior_orders,
+        UnitOrder::Build,
+        "the C++ special case must not fire (prior != orders before the restore)"
+    );
+    assert_eq!(unit.state, UnitOrderState::Destroy);
+}
+
 /// `UnitInfo::RestoreOrders` exception list: powered buildings keep a prior
 /// equal to the current order; every other type resets it to `AWAIT`.
 #[test]

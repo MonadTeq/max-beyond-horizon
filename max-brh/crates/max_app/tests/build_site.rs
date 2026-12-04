@@ -947,3 +947,37 @@ fn lmb(app: &mut App, x: i32, y: i32) {
     let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
     let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
 }
+
+/// A builder killed in `SELECT_SITE` takes the ghost with it.
+///
+/// Oracle: the ghost is C++ `GameManager_TempTape`, a world unit whose parent is
+/// the builder; `UnitsManager_DestroyUnit` (`units_manager.cpp:2289-2293`) removes
+/// it when that parent dies. The port draws the ghost from UI state, so the frame
+/// update must drop the mode — otherwise the tape would stay on the map and the
+/// input would stay captured by the selection.
+#[test]
+fn a_dying_builder_closes_the_site_ghost() {
+    let Some(mut app) = game_app() else {
+        return;
+    };
+    let (builder, _) = spawn_builder(&mut app);
+    order_site_selection(&mut app, builder);
+    assert!(app.build_site().is_some(), "the ghost is open");
+
+    // `UnitInfo::AttackUnit` (`unitinfo.cpp:1612-1616`): lethal damage →
+    // `ORDER_EXPLODE`/`ORDER_STATE_INIT`.
+    {
+        let mut unit = app.state_ref().unit(builder).expect("builder").clone();
+        unit.hits = 0;
+        app.universe_mut().write_unit(builder, unit);
+        app.universe_mut()
+            .set_order(builder, UnitOrder::Explode, UnitOrderState::Init);
+    }
+
+    app.update_visual_units(0.0);
+
+    assert!(
+        app.build_site().is_none(),
+        "the site ghost must disappear with the dead builder"
+    );
+}

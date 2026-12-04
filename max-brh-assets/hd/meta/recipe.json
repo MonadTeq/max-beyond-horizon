@@ -6,7 +6,7 @@
   "note": "Phase 5: owner decision 2026-12-01 — the interface class is hybrid. Large pictures (every BigImage plus every SimpleImage with a source area of at least 6400 px2: 81 of 536) are the accepted `realesrgan-x4plus` x4 render quantized to the picture's own palette with the exact nearest source alpha (the `quantize-ui` artifact in target/ai-ui/quantized/sources_x4); their x2 source is that x4 picture decimated 2:1 by nearest (even texels), which keeps every palette entry and the exact silhouette. The remaining 455 small pictures keep the deterministic xBRZ pipeline. Terrain tiles, unit sprites, shadows, fonts and the procedural ui_* prototypes are unchanged from Phase 4. The accepted AI artifact is an INPUT of the reproduction, exactly like max-original: `extract --ui-mode hybrid` re-assembles the bank from both, and check/reproduce x4 replay the same assembly.",
   "sprite_scaler": "xbrz-rs 0.1 (xBRZ 1.8)",
   "sprite_mode": "xbrz",
-  "quantizer": "nearest over the source frame's index set, tie-break: lower index",
+  "quantizer": "nearest over the source frame's index set measured in the FRAMEPIC system palette (slots 0..64/160..256, 6-bit DAC), tie-break: lower index",
   "tile_mode": "xbrz-locked",
   "tile_scaler": "xbrz-rs 0.1 (xBRZ 1.8), per tile + seam lock",
   "tile_quantizer": "nearest over the .WRL map palette, tie-break: lower palette index",
@@ -133,7 +133,7 @@
       "class": "unit_sprite",
       "scale": 2,
       "tags": 1530,
-      "bytes": 7185869
+      "bytes": 7208722
     },
     {
       "class": "unit_shadow",
@@ -169,7 +169,7 @@
       "class": "unit_sprite",
       "scale": 4,
       "tags": 1530,
-      "bytes": 16963500
+      "bytes": 16989896
     },
     {
       "class": "unit_shadow",

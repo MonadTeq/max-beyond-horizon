@@ -34,6 +34,32 @@ fn the_preview_uses_the_palette_and_leaves_transparency_alone() {
     assert_eq!(preview[4..8], [0, 0, 0, 0]);
 }
 
+/// The cycle groups of the sprite gate are the game's own ranges below slot 32
+/// (`World::InitColorCycles`): the light/beacon `9..16` and smoke `17..31` slots.
+#[test]
+fn the_sprite_cycle_groups_are_the_light_and_smoke_ranges() {
+    let expected: Vec<(u8, u8)> = max_render::palette::COLOR_CYCLES
+        .iter()
+        .filter(|cycle| cycle.end_index < 32)
+        .map(|cycle| (cycle.start_index, cycle.end_index))
+        .collect();
+
+    assert_eq!(expected, SPRITE_CYCLE_RANGES.to_vec());
+}
+
+/// Painted pixels are counted per cycle group; transparent texels and indices
+/// outside the cycle ranges do not contribute.
+#[test]
+fn frame_cycle_groups_count_only_the_cycle_slots() {
+    let source = frame(
+        6,
+        1,
+        vec![Some(9), Some(25), Some(23), Some(200), Some(20), Some(9)],
+    );
+
+    assert_eq!(frame_cycle_groups(&source), [2, 0, 1, 1, 1, 0]);
+}
+
 #[test]
 fn xbrz_output_uses_only_source_indices_and_the_nearest_coverage() {
     // A 4×4 picture with four indices and a diagonal boundary.

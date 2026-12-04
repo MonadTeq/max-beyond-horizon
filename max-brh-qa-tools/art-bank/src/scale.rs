@@ -99,6 +99,36 @@ impl PreviewPalette {
     }
 }
 
+/// The palette-cycle ranges of the original that a **unit sprite** frame can use:
+/// the light/beacon (`9..=16`) and smoke (`17..=31`) slots of
+/// `World::InitColorCycles` (`world.cpp:542-557`, `max_render::palette::COLOR_CYCLES`).
+///
+/// The water ranges `96..=127` are `.WRL` map-palette slots, not sprite colours, and
+/// are not part of the sprite bank's colour contract.
+pub const SPRITE_CYCLE_RANGES: [(u8, u8); 6] =
+    [(9, 12), (13, 16), (17, 20), (21, 24), (25, 30), (31, 31)];
+
+/// Painted source pixels of one frame inside each [`SPRITE_CYCLE_RANGES`] group.
+///
+/// The quantizer measures RGB distance, so two palette slots with the same preview
+/// colour are interchangeable for it. When the preview is not the game's palette
+/// (the `COLOR.PAL` magenta placeholder) every smoke shade ties and the lower index
+/// wins — the source distribution over the cycle groups is then destroyed. This
+/// count is the reference of gate Г2″ (the bank keeps the group distribution).
+pub fn frame_cycle_groups(frame: &SpriteFrame) -> [u32; SPRITE_CYCLE_RANGES.len()] {
+    let mut counts = [0_u32; SPRITE_CYCLE_RANGES.len()];
+
+    for index in frame.pixels.iter().flatten() {
+        for (group, (start, end)) in SPRITE_CYCLE_RANGES.iter().enumerate() {
+            if (*start..=*end).contains(index) {
+                counts[group] += 1;
+            }
+        }
+    }
+
+    counts
+}
+
 /// The `A != 0` index set of a source frame.
 ///
 /// Gate Г2's reference. A quantized map may only use these indices — that is what
@@ -382,7 +412,8 @@ fn quantized_asset(
         height,
         rgba,
     )?
-    .with_origin_indices(frame_index_set(frame)))
+    .with_origin_indices(frame_index_set(frame))
+    .with_origin_cycle_groups(frame_cycle_groups(frame)))
 }
 
 /// xBRZ + quantize one body frame into its `×scale` index map.

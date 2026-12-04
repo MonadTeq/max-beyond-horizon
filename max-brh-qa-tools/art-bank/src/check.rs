@@ -14,6 +14,11 @@
 //!    * **Г2 palette indices ⊆ source** — every decoded `R` of a sprite index map
 //!      must be an index the **original** frame already used, so a team slot can
 //!      never appear out of nowhere;
+//!    * **Г2‴ palette-cycle groups** — the share of the frame's smoke (`17..31`)
+//!      and light (`9..16`) texels must stay in the source's cycle groups. Г2
+//!      alone could not see the "blue smoke" defect: the collapsed index 9 *is*
+//!      in the frame's index set (a few body lights), so containment held while
+//!      the whole smoke moved into the light range;
 //!    * **Г2′ lossless transport** — a unit sprite (RGBA8 + zstd) must decode
 //!      bit-for-bit; the UASTC drift that motivated variant b is a failure here;
 //!    * shadow masks (a level, not an index) and font coverage must match `R`/`A`
@@ -45,6 +50,7 @@ use crate::bank::{
 };
 use crate::data::GameData;
 use crate::hybrid::{self, AiSource, Split, UiMode};
+use crate::scale::PreviewPalette;
 use crate::tile_scale::{mask_contains, seam_report, MapPalette, SeamReport, SeamSource};
 use crate::{chrome, extract, fonts, png, sprites, tiles};
 
@@ -106,6 +112,9 @@ pub struct ClassCheck {
     pub payload_mismatch: usize,
     /// Texels whose decoded `R` is outside the source's index set (gate Г2).
     pub index_escapes: usize,
+    /// Palette-cycle groups of one frame whose bank distribution does not match
+    /// the source (gate Г2‴): a factory smoke group collapsed into the light slots.
+    pub cycle_escapes: u64,
     /// Source tile texels whose RGB is outside the `.WRL` map palette (gate Г2 of
     /// the tile class). Counted on the PNG, not on the lossy ETC1S payload.
     pub palette_escapes: u64,
@@ -191,6 +200,9 @@ pub struct CheckSummary {
     pub declared_gaps: Vec<remaster_encode::manifest::Gap>,
     /// The gap policy holds: the manifest declares exactly the skipped tags.
     pub gaps_ok: bool,
+    /// System-palette slots (0..64, 160..256) where the quantizer's preview
+    /// palette differs from `FRAMEPIC` (gate Г2‴; the `COLOR.PAL` placeholder).
+    pub palette_mismatches: usize,
     /// Replay of `extract --scales 4` against the freeze list (the reproducibility
     /// gate). `None` only when the check aborted before the replay.
     pub reproduce: Option<extract::ReproduceSummary>,
@@ -265,8 +277,24 @@ pub fn run(bank: &ArtBank, scales: &[u32], strict: bool) -> Result<CheckSummary>
     summary.ui_split = ui_split.clone();
     verify_ui_split(&mut summary, ui_mode, &ui_recipe, &ui_split);
 
+    // Gate Г2‴ provenance: the sprite quantizer must measure the game's system
+    // palette, not the `COLOR.PAL` placeholder. A bank rebuilt with the placeholder
+    // is self-consistent (every PNG equals its own re-derivation), so only this
+    // comparison against `FRAMEPIC` can catch the "blue smoke" regression.
+    let preview = data.preview_palette()?;
+    summary.palette_mismatches = verify_preview_palette(&data, &preview)?;
+
+    if summary.palette_mismatches > 0 {
+        summary.failures.push(format!(
+            "the quantizer's preview palette differs from FRAMEPIC in {} slot(s) \
+             (COLOR.PAL's magenta placeholder collapses the smoke/light indices)",
+            summary.palette_mismatches
+        ));
+    }
+
     for &scale in scales {
-        let mut sink = CheckSink::with_palettes(bank, &cache, Some(&palettes), scale, strict);
+        let mut sink =
+            CheckSink::with_palettes(bank, &cache, Some(&palettes), Some(&preview), scale, strict);
         tiles::extract(&data, scale, tile_mode, &mut sink)?;
         sprites::extract_with_mode(&data, scale, sprite_mode, &mut sink)?;
         chrome::extract(&data, scale, ui_mode, ai.as_ref(), &mut sink)?;
@@ -492,6 +520,35 @@ fn validate_gaps(
     ok
 }
 
+/// Gate Г2‴ provenance: the quantizer's preview palette must be the system palette
+/// the runtime paints with.
+///
+/// The sprite indices are drawn with `FRAMEPIC`'s palette in slots `0..64` and
+/// `160..256` (`World::ApplyPaletteAndTints`, `world.cpp:329-331`; the port's
+/// `max_app::assets::system_palette`), with the 6-bit DAC truncation. `COLOR.PAL`
+/// carries the placeholder magenta `(53, 1, 63) · 4` in `9..32`, so quantizing by
+/// it gave every light and every smoke shade the same RGB; the lower-index
+/// tie-break then collapsed the factory smoke onto slot 9 (light blue) or 15 (red).
+///
+/// Slots `64..160` are replaced by the planet `.WRL` palette at map load and the
+/// tool has not chosen a canonical planet for them (a Graphic Programmer decision),
+/// so they are not part of the comparison.
+fn verify_preview_palette(data: &GameData, preview: &PreviewPalette) -> Result<usize> {
+    let framepic = data.big_image("FRAMEPIC")?;
+    let mut mismatched = 0;
+
+    for index in (0..256).filter(|index| *index < 64 || *index >= 160) {
+        let entry = &framepic.palette[index * 3..index * 3 + 3];
+        let expected = [entry[0] & 0xFC, entry[1] & 0xFC, entry[2] & 0xFC];
+
+        if preview.color(index as u8) != expected {
+            mismatched += 1;
+        }
+    }
+
+    Ok(mismatched)
+}
+
 /// Verifies `meta/sources.sha256` against the files on disk.
 fn verify_freeze(bank: &ArtBank, summary: &mut CheckSummary) -> Result<()> {
     let freeze = extract::read_freeze(bank)?;
@@ -614,12 +671,50 @@ impl Palettes {
     }
 }
 
+/// Whether every source index the frame has in `start..=end` has the same preview
+/// colour on a slot **outside** the cycle group.
+///
+/// The original palette contains identical entries in different cycle groups
+/// (`19`, `23` and `25` are all `(15, 15, 15)`); the quantizer's lower-index
+/// tie-break moves such a texel to the earlier group, so a group can lose all of
+/// its texels without changing the colour. That is harmless and is not a gate
+/// failure. A group whose colours are unique must stay represented.
+fn group_ties_elsewhere(
+    source_indices: &[bool; 256],
+    preview: &PreviewPalette,
+    start: u8,
+    end: u8,
+) -> bool {
+    let mut any = false;
+
+    for index in start..=end {
+        if !source_indices[usize::from(index)] {
+            continue;
+        }
+
+        any = true;
+        let colour = preview.color(index);
+        let duplicated = (0..=u8::MAX).any(|other| {
+            !(start..=end).contains(&other) && preview.color(other) == colour
+        });
+
+        if !duplicated {
+            return false;
+        }
+    }
+
+    any
+}
+
 /// The sink that checks every extracted identity asset against the bank and the
 /// encoder output.
 struct CheckSink<'a> {
     bank: &'a ArtBank,
     cache: &'a RemasterCache,
     palettes: Option<&'a Palettes>,
+    /// The quantizer's preview palette (the game's system palette) — the tie
+    /// reference of gate Г2‴.
+    preview: Option<&'a PreviewPalette>,
     scale: u32,
     strict: bool,
     classes: BTreeMap<AssetClass, ClassCheck>,
@@ -641,13 +736,14 @@ struct CheckSink<'a> {
 impl<'a> CheckSink<'a> {
     #[cfg(test)]
     fn new(bank: &'a ArtBank, cache: &'a RemasterCache, scale: u32, strict: bool) -> Self {
-        Self::with_palettes(bank, cache, None, scale, strict)
+        Self::with_palettes(bank, cache, None, None, scale, strict)
     }
 
     fn with_palettes(
         bank: &'a ArtBank,
         cache: &'a RemasterCache,
         palettes: Option<&'a Palettes>,
+        preview: Option<&'a PreviewPalette>,
         scale: u32,
         strict: bool,
     ) -> Self {
@@ -655,6 +751,7 @@ impl<'a> CheckSink<'a> {
             bank,
             cache,
             palettes,
+            preview,
             scale,
             strict,
             classes: BTreeMap::new(),
@@ -847,6 +944,67 @@ impl<'a> CheckSink<'a> {
                     "{}: {escaped} texels use a palette index outside the source frame",
                     asset.tag
                 ));
+            }
+
+            // Г2‴ — every palette-cycle group of the source frame must stay
+            // represented in the bank, and the bank must not invent a group the
+            // frame does not use.
+            //
+            // Г2 alone let the wrong-preview-palette defect through: the collapsed
+            // index 9 is present in the frame's index set (a few body lights), so
+            // containment held while the whole factory smoke moved into `9..16`
+            // and the smoke groups `17..31` became empty. A group may vanish only
+            // when all its source colours are duplicated outside it (the original
+            // palette has identical entries, e.g. `23` and `19` are both
+            // `(15,15,15)`), which moves a texel between groups without changing
+            // the colour. A quantitative `×scale²` comparison is not used: xBRZ
+            // blends body colours on the silhouette border, so a 1-pixel group can
+            // legitimately receive hundreds of blend texels.
+            if let Some(source_groups) = asset.origin_cycle_groups {
+                let source_indices = asset
+                    .origin_indices
+                    .unwrap_or_else(|| png::index_set(&asset.rgba));
+                let mut bank_groups = [0_u64; crate::scale::SPRITE_CYCLE_RANGES.len()];
+
+                for texel in texture.pixels().chunks_exact(4) {
+                    if texel[3] == 0 {
+                        continue;
+                    }
+
+                    for (group, (start, end)) in
+                        crate::scale::SPRITE_CYCLE_RANGES.iter().enumerate()
+                    {
+                        if (*start..=*end).contains(&texel[0]) {
+                            bank_groups[group] += 1;
+                        }
+                    }
+                }
+
+                for (group, (start, end)) in
+                    crate::scale::SPRITE_CYCLE_RANGES.iter().enumerate()
+                {
+                    let source = source_groups[group];
+                    let bank = bank_groups[group];
+
+                    let missing = source > 0 && bank == 0;
+                    let invented = source == 0 && bank > 0;
+                    let tied = missing
+                        && match self.preview {
+                            None => true,
+                            Some(preview) => {
+                                group_ties_elsewhere(&source_indices, preview, *start, *end)
+                            }
+                        };
+
+                    if (missing && !tied) || invented {
+                        entry.cycle_escapes += 1;
+                        self.failures.push(format!(
+                            "{}: palette-cycle group {start}..={end} has {bank} bank texels, \
+                             the source frame has {source}",
+                            asset.tag
+                        ));
+                    }
+                }
             }
         }
 

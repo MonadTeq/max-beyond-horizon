@@ -3709,8 +3709,15 @@ fn start_explosion(ctx: &mut OrderContext<'_>) {
         }
     }
 
-    ctx.unit.orders = ctx.unit.prior_orders;
-    ctx.unit.state = ctx.unit.prior_state;
+    // `unit->RestoreOrders()` (`units_manager.cpp:3993`) — **one** call, exactly as
+    // in C++. An extra manual `orders = prior_orders` before it made the special
+    // case of `UnitInfo::RestoreOrders` (`unitinfo.cpp:3784`) fire: because of that
+    // assignment the call saw `prior == orders == BUILD` and reset a dying
+    // `CONSTRCT` to `AWAIT`/`EXECUTING_ORDER`. `UnitsManager_BuildClearing`
+    // (`:3759`) reads the order of the dead builder to remove its construction
+    // site, so the site survived the builder. With the single call the dead
+    // constructor keeps `orders == prior_orders == BUILD` (its pre-explosion order,
+    // recorded by `SetNewOrderInt`), the invariant the C++ cleanup relies on.
     restore_orders(&mut ctx.unit);
 
     if ctx.unit.hits == 0 {
