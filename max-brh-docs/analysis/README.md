@@ -6,6 +6,7 @@
 |---|---|
 | [visual-1to1-status.md](visual-1to1-status.md) | Статус визуального паритета 1:1: форматы ресурсов (WRL, simple/big image, спрайты, курсоры), раскладка окна, план A–F, риски |
 | [reverse-engineering.md](reverse-engineering.md) | Указатель на RE-артефакты в `max-original-dasm/` |
+| [mechanics-coast-shot-splash.md](mechanics-coast-shot-splash.md) | ТЗ для Разработчика: побережье (`SURFACE_TYPE_COAST`), скорость за выстрел (`UpdateInfoDisplay`), сплэш (`ATTRIB_ATTACK_RADIUS`) — правила оракулов и статус порта |
 
 ## Где лежат RE-материалы
 
