@@ -1074,3 +1074,140 @@ C++-кламп `max(endturn, 45)` для компьютерных ходов (с
 менялся (свойства те же); нужен либо C++-кламп окна ИИ-хода, либо сокращение
 длины теста — решение владельца/QA. Остальные наборы: `nextest -p max_core`
 1063/1063, `nextest -p max_app` (без `soak`) 1370 passed / 4 skipped.
+
+## 2026-12-04 — атака стоящего инженера/конструктора и тайминг выстрела в радиусе (замечания владельца 1–2)
+
+Два замечания живой проверки: (1) ИИ не атакует неподвижных инженеров/конструкторов
+врага; (2) скауты, имея возможность атаковать, не стреляют, а ждут следующего хода.
+Проверены оба слоя — встроенный ИИ (`max_core::ai`) и скриптовое дерево `plugin.bt-tree`.
+
+### 1. Цель — неподвижный инженер/конструктор
+
+**Оракул.**
+
+* `TaskKillUnit::TaskKillUnit` (`taskkillunit.cpp:40-55`): у невооружённой цели
+  `required_damage = 1`, `hits` не удваивается; `TaskKillUnit::UpdateDemand`
+  (`:511-532`) даёт `wanted = target->hits` и допуск `hits = wanted × 5/4`.
+  Класс цели — любой юнит, не только вооружённый.
+* `AiAttack_GetTargetValue` (`aiattack.cpp:46-66`) считает ценность по типу
+  (`ATTRIB_RANGE`/`ATTRIB_TURNS`/`ATTRIB_SCAN`), оружие цели не требуется;
+  `AiAttack_SelectTargetToAttack` (`:554`) и `AiAttack_ProcessAttack` (`:330`) не
+  фильтруют по `ATTRIB_ATTACK > 0`.
+* Встроенный ИИ ставит `RemindAttack` на каждый свой юнит с `shots > 0` в
+  `AiPlayer::BeginTurn` (`aiplayer.cpp:2550`, `:2563`) → `AiAttack_EvaluateAttack`
+  (`aiattack.cpp:701`) → `ProcessAttack`; цель — любой замеченный юнит в радиусе
+  (или в скане, с подходом). Отдельная ветка `AiAttack_IsWithinReach` +
+  `TaskKillUnit` — не единственный путь атаки.
+
+**Проверка порта.**
+
+* builtin: `Reminder::Attack` (`ai/reminders.rs`) → `evaluate_attack` (`ai/attack.rs`)
+  → `select_target_to_attack`; фильтров по вооружённости нет. Сценарий «танк/скаут
+  стоит в 3 клетках от неподвижного ENGINEER» даёт `ORDER_MOVE_TO_ATTACK` и урон в
+  том же ходу ИИ. Поведение **не менялось**, правок builtin нет.
+* дерево: `pick_engagement` (`bt/tree.rs`) перебирает `visible_enemies()` и
+  `armed_units()` без фильтра по типу цели; `P(t)` (`heuristics::target_priority`)
+  только ранжирует (невооружённая цель получает меньший приоритет, но не
+  исключается); `CanAdvance`/`AdvanceOnEnemy` не перебивают ветку боя — при
+  принятом engagement `pick_advance` возвращает `None`. Фильтра, мешающего цели,
+  нет.
+* **Отдельное наблюдение (не менялось в этой задаче).** `pick_engagement` требует
+  выполнить групповой demand оракула (`projected × 4 ≥ hits × demand_quarters`).
+  Для одиночного скаута по неподвижному ENGINEER это 12 × 4 = 48 < 14 × 5 = 70,
+  поэтому ветка боя отказывает; при видимом вооружённом враге `FinishOff`
+  (`finish_target`: `own < enemy_value × ratio`) тоже не включается, и скаут просто
+  стоит рядом. Встроенный ИИ в этом случае стреляет через `RemindAttack`
+  (`evaluate_attack` не требует demand). Это не фильтр по типу и не тайминг из п. 2;
+  менять правило — отдельное решение владельца/аналитика (снижение demand или
+  добавление reminder-семантики в дерево), в правку не включено.
+
+### 2. Тайминг: выстрел в радиусе уходил в следующий ход
+
+**Оракул.** `Access_AreTaskEventsPending` (`access.cpp:2270-2306`) держит закрытие
+хода, пока есть `ORDER_FIRE`, `ORDER_EXPLODE`, `ORDER_ACTIVATE`, …, не-`EXECUTING`
+движение и списки `UnitsManager_DelayedAttackTargets`. То есть выстрел, заказанный
+перед концом хода, обязан исполниться в **своём** ходу.
+
+**Корень (порт).** `GameState::task_events_pending` портировал только движение.
+Трасса `plugin.bt-tree` (танк в 3 клетках от ENGINEER): на тике 0 дерево выдаёт
+`ORDER_MOVE_TO_ATTACK`/`INIT`, на тике 1 — `EndTurn`; при закрытии хода танк уже в
+`MOVE_TO_ATTACK`/`EXECUTING_ORDER`, `pursue_enemy` успевает поставить
+`UnitsManager_Units[team]`, но drain (`closing_turn_pending`) не ждёт `Fire` и
+заканчивается; `ORDER_FIRE/INIT` остаётся на следующий тик — то есть на ход
+следующей команды. Владелец видит «ИИ не стреляет, пока не начнётся следующий ход».
+
+**Исправление.** `max_core/src/game.rs`:
+
+* `task_events_pending` ждёт (`access.cpp:2273-2274`) `Fire`/`Explode` закрывающейся
+  команды и `units_active[team]` (запланированная реакция,
+  `units_manager.cpp:3526`);
+* новый `unit_attack_ready_to_fire` повторяет условие стрельбы
+  `UnitsManager_PursueEnemy` (`units_manager.cpp:3516-3568`): `MOVE_TO_ATTACK`/
+  `EXECUTING_ORDER`, цель жива/видима/не `IDLE`, есть `shots`+`ammo`,
+  `Access_IsWithinAttackRange`; тогда залп из нескольких выстрелов не разрезается
+  границей хода;
+* `disable_fire` и `delayed_reaction != 0` исключены (иначе ход мог бы не закрыться);
+  общий `ORDER_STATE_INIT` оракула **намеренно не портирован** — дерево шлёт
+  `Sentry`/`INIT` в `ReleaseStaleAttacks`, и такой ход не закрылся бы никогда.
+
+### 3. Тесты (по `test-organization.md`)
+
+* `max_core/tests/turn_close_attack.rs` — интеграционный: танк и скаут получают
+  боевой пакет `MOVE_TO_ATTACK`/`INIT` по неподвижному ENGINEER и сразу закрывают
+  ход; проверяется, что `turn_close_pending` держится и урон нанесён до перехода
+  к следующей команде. На коде до правки падает
+  (`before 14, after Some(14), 2 ticks`).
+* `max_drivers/tests/bt_attack_timing.rs` — тот же сценарий через реальный
+  `plugin.bt-tree` (`EventDriverHost` + `fair_training_manifest`) и реальное закрытие
+  хода; проверяется и сам `ORDER_MOVE_TO_ATTACK` по инженеру, и урон в своём ходу.
+  На коде до правки падает.
+* `max_core/tests/phase5_ai_combat.rs::a_standing_enemy_engineer_in_range_is_attacked_in_the_ai_turn`
+  — встроенный ИИ: замечает стоящего ENGINEER (sentry + visibility), ставит
+  `MOVE_TO_ATTACK` и наносит урон в своём ходу.
+* `max_app/tests/ai_turn_timer.rs` — сценарий ставит RED-ракетчику `Fire`/`INIT`
+  прямо перед `local_end_turn`; теперь закрытие хода сначала доигрывает выстрел
+  (`settle_turn_close`), как оракул, и только затем начинается ход ИИ. Без этой
+  поправки счётчик тиков ИИ был 0: тест ожидал, что выстрел уйдёт в чужой ход.
+* `max_app/tests/turn_based.rs::first_turn_end_turn_with_a_missile_in_flight_returns_to_the_player`
+  — игрок жмёт End Turn с ракетой «в полёте»; теперь `local_end_turn` держит фазу
+  `Advancing`, пока `Fire`/снаряд не доигран, и только затем начинается ход ИИ.
+  Тест доигрывает закрытие (`sample_effects` в цикле drain) и по-прежнему проверяет
+  отсутствие зависания и возврат хода игроку.
+
+### 4. CRC/перепин
+
+Правка не меняет цели/приоритеты builtin и не добавляет полей в состояние: меняется
+только момент, когда уже выданный приказ исполняется. CRC-сценарии фазы 5
+(`phase5_ai_determinism`) и `p7` закрывают ход через `06` + `enter_end_turn`, а не
+через `end_local_turn`/drain, поэтому **перепин не потребовался**.
+
+**Прогоны.** `cargo check --workspace` — зелёный. `cargo nextest run --workspace`
+(фильтр `not test(short_headless_soak_completes_and_is_deterministic)`) — **3293
+passed, 7 skipped, 0 failed**. Долгий `max_app::soak`
+(`short_headless_soak_completes_and_is_deterministic`, 6 ходов × 2 ИИ × 2 прогона,
+известный по записи 2026-12-03) запускался отдельно и за **63 минуты** процессорного
+времени не завершился; падений и ошибок нет. Это не новый дефект и не следствие
+правки (длина задана `LOCAL_AI_TICK_LIMIT` на ход ИИ, армия 13–18 юнитов); тест
+оставлен на отдельный прогон/решение владельца, как и записано 2026-12-03.
+
+**Наблюдение по тестам, ожидавшим прежний тайминг.** Два интеграционных теста
+строили сценарий «игрок жмёт End Turn с недокрученным выстрелом» и ожидали, что
+фаза сразу станет `AiTurn`: `max_app/tests/ai_turn_timer.rs` (ракетчик получает
+`Fire`/`INIT` перед концом хода) и
+`max_app/tests/turn_based.rs::first_turn_end_turn_with_a_missile_in_flight_returns_to_the_player`
+(ракета «в полёте»). Теперь они доигрывают закрытие хода (`settle_turn_close` /
+цикл `Advancing`), как это делает приложение и оракул, и проверяют прежние
+свойства (бюджет выстрелов, отсутствие зависания, возврат хода игроку).
+
+### 5. QA/golden
+
+* `qa_run ai-turn.qa` — PASS (2705 кадров), `qa_run sp-full.qa` — PASS (1276
+  кадров, 14 PNG), `qa_run sp-tb.qa` — PASS (2061 кадров, 3 PNG); `qa_run
+  combat-tb.qa` падает на шаге 35 **и на HEAD** (до правки `unit-order=MoveToAttack`
+  вместо `Fire` после 2 тиков) — предсуществующий дефект сценария, к этой правке не
+  относится.
+* A/B (правка против HEAD, `git stash`): `ai-turn` 4/4, `sp-full` 14/14 и `sp-tb`
+  3/3 кадров побайтно идентичны — визуального изменения нет. `qa_golden_check`
+  показывает тот же дрейф, что и HEAD (AI-сценарии снимаются на другом тике;
+  `sp-tb-turn1` 2.98 %, `options.png` 2.13 % и т. п.) — пересъёмка эталонов не
+  требуется.

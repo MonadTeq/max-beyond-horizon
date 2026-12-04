@@ -3,9 +3,10 @@
 //! User instruction: all QA and soak — in Turn Based. Here:
 //!
 //! 1. **First-turn hang regression**: the player fires a rocket and immediately presses
-//!    End Turn; the projectile flies during the AI turn. Previously `ROCKET` (speed = 0)
-//!    got stuck in `ORDER_MOVE` forever, `OrdersPending` was not reset,
-//!    `Ai_CheckEndTurn` was not called — the AI turn hung until the emergency 12 000 frames.
+//!    End Turn; the close waits for the pending `ORDER_FIRE` and the projectile hits
+//!    before the AI turn starts. Previously `ROCKET` (speed = 0) got stuck in
+//!    `ORDER_MOVE` forever, `OrdersPending` was not reset, `Ai_CheckEndTurn` was not
+//!    called — the AI turn hung until the emergency 12 000 frames.
 //! 2. **Hot-seat in Turn Based**: two humans + a computer; turn-transition
 //!    windows, the AI turn and the return to a human.
 //! 3. **SP in Turn Based**: several rounds in a row without hangs, the turn
@@ -111,6 +112,20 @@ fn combat_effect(unit_type: UnitType) -> bool {
     )
 }
 
+/// Records the projectile/explosion units currently on the map.
+fn sample_effects(app: &App, saw_missile: &mut bool, saw_explosion: &mut bool) {
+    for id in app.state_ref().unit_ids_in_order() {
+        if let Some(unit) = app.state_ref().unit(id) {
+            if unit.unit_type == UnitType::Rocket {
+                *saw_missile = true;
+            }
+            if combat_effect(unit.unit_type) && unit.unit_type != UnitType::Rocket {
+                *saw_explosion = true;
+            }
+        }
+    }
+}
+
 /// First-turn hang: the player's rocket fired before End Turn must not
 /// hold the AI turn. Both projectiles and explosions are checked (they do not remain on the map).
 #[cfg_attr(
@@ -177,34 +192,39 @@ fn first_turn_end_turn_with_a_missile_in_flight_returns_to_the_player() {
     app.universe_mut()
         .set_order(launcher, UnitOrder::Fire, UnitOrderState::Init);
 
-    // The player presses End Turn without waiting for the hit.
+    // The player presses End Turn without waiting for the hit. The close waits for the
+    // pending `ORDER_FIRE` (`Access_AreTaskEventsPending`, `access.cpp:2273`), so the
+    // projectile is already in flight before the AI turn starts.
     app.local_end_turn();
+
+    let mut saw_missile = false;
+    let mut saw_explosion = false;
+    let mut settled = 0;
+
+    while app
+        .local()
+        .is_some_and(|local| local.phase == LocalPhase::Advancing)
+        && settled < 3_000
+    {
+        app.local_update(0.0);
+        settled += 1;
+        sample_effects(&app, &mut saw_missile, &mut saw_explosion);
+    }
+
     assert!(
         matches!(
             app.local().map(|local| local.phase),
             Some(LocalPhase::AiTurn(TeamId::GREEN))
         ),
-        "после End Turn ходит компьютер"
+        "после End Turn (и доигранного выстрела) ходит компьютер"
     );
 
     let turn_before = app.state_ref().turn_counter();
-    let mut saw_missile = false;
-    let mut saw_explosion = false;
 
     let mut returned = false;
     for _ in 0..3_000 {
         app.local_update(0.0);
-
-        for id in app.state_ref().unit_ids_in_order() {
-            if let Some(unit) = app.state_ref().unit(id) {
-                if unit.unit_type == UnitType::Rocket {
-                    saw_missile = true;
-                }
-                if combat_effect(unit.unit_type) && unit.unit_type != UnitType::Rocket {
-                    saw_explosion = true;
-                }
-            }
-        }
+        sample_effects(&app, &mut saw_missile, &mut saw_explosion);
 
         if app.local().map(|local| local.phase) == Some(LocalPhase::PlayerTurn) {
             returned = true;

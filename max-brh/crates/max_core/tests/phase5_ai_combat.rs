@@ -200,6 +200,90 @@ fn unspotted_enemy_is_not_attacked() {
     );
 }
 
+/// A **standing enemy engineer** (an unarmed builder) inside a tank's weapon range is
+/// an ordinary target of the built-in AI: `RemindAttack`
+/// (`aiplayer.cpp:2550`, `:2563`) → `AiAttack_EvaluateAttack` (`aiattack.cpp:701`) →
+/// `AiAttack_SelectTargetToAttack` — and the oracle's kill-task class is any unit,
+/// not only an armed one (`TaskKillUnit::TaskKillUnit`, `taskkillunit.cpp:40-55`:
+/// an unarmed target keeps `required_damage = 1` and `hits` is not doubled;
+/// `AiAttack_GetTargetValue`, `aiattack.cpp:46-66`, reads a type, not a weapon).
+///
+/// The attack must land in the AI's own turn: the tank is a boxer next to a
+/// stationary builder, so the first damage tick is what the owner sees.
+#[test]
+fn a_standing_enemy_engineer_in_range_is_attacked_in_the_ai_turn() {
+    use max_core::enums::{GameStateType, UnitOrder};
+
+    let mut state = strategy_state(AiStrategy::TankHorde, Opponent::Average);
+    state.set_game_state(GameStateType::InGame);
+    state.set_turn_counter(1);
+    state.set_active_turn_team(TeamId::GREEN);
+
+    let tank = spawn(&mut state, UnitType::Tank, TeamId::RED, Point::new(12, 12));
+    sentry(&mut state, tank);
+    let engineer = spawn(
+        &mut state,
+        UnitType::Engineer,
+        TeamId::GREEN,
+        Point::new(15, 12),
+    );
+    // The enemy team keeps a combat unit (the victory check is not the subject here).
+    spawn(
+        &mut state,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(36, 36),
+    );
+    refresh_visibility(&mut state);
+
+    assert!(
+        state.snapshot().ai().players[TeamId::RED.0 as usize]
+            .spotted_units
+            .iter()
+            .any(|spotted| spotted.unit == Some(engineer)),
+        "the sentry/visibility pass must spot the standing engineer"
+    );
+
+    let hits_before = state
+        .snapshot()
+        .unit(engineer)
+        .map(|unit| unit.hits)
+        .expect("engineer alive");
+    assert!(hits_before > 0);
+
+    // RED's turn, driven exactly as `GameManager_TeamTurnTurnBased` drives it.
+    state.set_active_turn_team(TeamId::RED);
+    state.ai_begin_turn(TeamId::RED);
+
+    let mut attacked = false;
+    let mut hits_after = Some(hits_before);
+
+    for _ in 0..200 {
+        state.tick();
+
+        let tank_info = state.snapshot().unit(tank).cloned();
+        attacked |= tank_info
+            .as_ref()
+            .is_some_and(|unit| unit.orders == UnitOrder::MoveToAttack);
+
+        hits_after = state.snapshot().unit(engineer).map(|unit| unit.hits);
+
+        if hits_after.map(|hits| hits < hits_before).unwrap_or(true) {
+            break;
+        }
+    }
+
+    assert!(
+        attacked,
+        "the AI must put the tank on ORDER_MOVE_TO_ATTACK against the standing engineer"
+    );
+    assert!(
+        hits_after.map(|hits| hits < hits_before).unwrap_or(true),
+        "the standing engineer must take damage in the AI's turn (before {hits_before}, \
+         after {hits_after:?})"
+    );
+}
+
 /// `TaskDefenseReserve` accumulates the mobile army of the base; with three
 /// tanks the reserve holds all of them.
 #[test]

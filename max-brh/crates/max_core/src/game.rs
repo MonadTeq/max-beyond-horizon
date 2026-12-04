@@ -2875,16 +2875,22 @@ impl GameState {
     /// synchronous pathfinding resolves a request on the next tick, so the predicate
     /// turns false within the route length.
     ///
-    /// Scope: as before, only the **closing team's** units are waited for — a
-    /// foreign team's pending orders must not freeze this team's turn close in a
-    /// sequential match. The remaining clauses of the oracle predicate (pending
-    /// fire/explosion/activation/tape/scaling orders, `ORDER_STATE_INIT` of a
-    /// non-movement order, `ORDER_STATE_DESTROY`, the
-    /// `UnitsManager_DelayedAttackTargets` lists) keep their normal tick handling: in
-    /// particular the reaction exchange a halted unit starts is resolved on the
-    /// following order passes, and the halted unit is still added to the delayed
-    /// reaction lists by `UnitInfo::BlockedOnPathRequest` (see
-    /// `events::process_unit_event`), so the enemy fires at the halt cell.
+    /// Scope: only the **closing team's** units are waited for — a foreign team's
+    /// pending orders must not freeze this team's turn close in a sequential match.
+    /// The activation/tape/scaling clauses of the oracle predicate keep their normal
+    /// tick handling, and so does `ORDER_STATE_INIT` of a non-movement order: the
+    /// scripted driver issues `Sentry`/`INIT` (its stale-attack release) and the
+    /// oracle's generic `INIT` clause would hold such a turn forever.
+    ///
+    /// The **attack** part of the clause list is honored, because it is the order the
+    /// closing team itself just gave (`access.cpp:2273-2276`): `ORDER_FIRE` (the
+    /// reaction fire `UnitsManager_AssessAttacks` turns `UnitsManager_Units[team]`
+    /// into) and the scheduled reaction slot itself. Without them the turn closed on
+    /// the very tick the attack was given: the projectile left at the start of the
+    /// **next** team's turn, so an AI boxer next to a standing engineer fired one
+    /// turn late (manual defect "scouts wait a turn instead of attacking"). The fire
+    /// animation is bounded — `ProcessOrderFire` ends the attack and restores the
+    /// previous order — so the predicate turns false in a finite number of ticks.
     fn task_events_pending(&self, team: TeamId) -> bool {
         for kind in UnitListKind::ALL {
             for id in self.unit_list(kind) {
@@ -2898,6 +2904,18 @@ impl GameState {
                     return true;
                 }
 
+                // `access.cpp:2273-2274`: a firing unit is a pending task event.
+                if matches!(unit.orders, UnitOrder::Fire | UnitOrder::Explode) {
+                    return true;
+                }
+
+                // The unit is still on an attack order that the next order pass would
+                // fire again (`UnitsManager_PursueEnemy`, `units_manager.cpp:3516`):
+                // a volley of several rounds must not be split by the turn boundary.
+                if self.unit_attack_ready_to_fire(unit) {
+                    return true;
+                }
+
                 // `access.cpp:2277-2279`: a movement order stays pending until its
                 // state becomes `ORDER_STATE_EXECUTING_ORDER` (a route that is still
                 // walked, a path request, an order that was just issued).
@@ -2907,7 +2925,56 @@ impl GameState {
             }
         }
 
+        // `UnitsManager_Units[team]` (`units_manager.cpp:3526`): the unit picked for
+        // the delayed reaction has not been converted to `ORDER_FIRE` yet (a weapon
+        // that just came into range, or a tick with `OrdersPending`). Waiting here
+        // keeps the shot in the closing team's own turn.
+        if !self.disable_fire && self.units_active[team.0 as usize].is_some() {
+            return true;
+        }
+
         false
+    }
+
+    /// `true` when the next order pass would turn `unit`'s attack order into a shot.
+    ///
+    /// The same conditions as the firing branch of `UnitsManager_PursueEnemy`
+    /// (`units_manager.cpp:3516-3568`): the order is `ORDER_MOVE_TO_ATTACK` in
+    /// `ORDER_STATE_EXECUTING_ORDER`, the target is alive and visible (an immobile
+    /// target is pursued without visibility), the unit has rounds and ammo, and the
+    /// attack position is inside `ATTRIB_RANGE`. A unit waiting on its delayed
+    /// reaction (`MoveFinished`) is not counted: the reaction clears before the next
+    /// turn, not inside this drain.
+    fn unit_attack_ready_to_fire(&self, unit: &UnitInfo) -> bool {
+        if self.disable_fire
+            || unit.hits == 0
+            || unit.orders != UnitOrder::MoveToAttack
+            || unit.state != UnitOrderState::ExecutingOrder
+            || unit.shots == 0
+            || unit.ammo == 0
+            || unit.delayed_reaction != 0
+        {
+            return false;
+        }
+
+        let Some(enemy) = unit.enemy_unit.and_then(|enemy| self.unit(enemy)) else {
+            return false;
+        };
+
+        if enemy.hits == 0
+            || enemy.team == unit.team
+            || enemy.orders == UnitOrder::Idle
+            || (!enemy.is_visible_to_team(unit.team) && enemy.speed != 0)
+        {
+            return false;
+        }
+
+        let range = unit
+            .base_values
+            .get_attribute(crate::unit_values::ATTRIB_RANGE);
+        let position = crate::access::get_attack_position(self, unit, enemy);
+
+        crate::access::is_within_attack_range(self, unit, position, range)
     }
 
     /// `GameManager_RefreshOrders` (`game_manager.cpp:838-891`), the economy part —

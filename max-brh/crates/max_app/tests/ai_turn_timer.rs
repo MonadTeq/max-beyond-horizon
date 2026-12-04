@@ -189,6 +189,26 @@ struct AiFire {
     reloads: Vec<(usize, u16, u8)>,
 }
 
+/// Let the application tick through the turn close the human just requested.
+///
+/// `end_local_turn` keeps the phase in `Advancing` while the closing team still has
+/// task events (`GameState::closing_turn_pending`, `Access_AreTaskEventsPending`).
+/// The scenario leaves an `ORDER_FIRE` on the RED crawler, so the shot resolves in
+/// RED's own turn — exactly like a shot ordered from the menu a moment before the
+/// End Turn click — and only then does the AI turn start.
+fn settle_turn_close(app: &mut App) {
+    let mut guard = 0;
+
+    while app
+        .local()
+        .is_some_and(|local| local.phase == LocalPhase::Advancing)
+        && guard < 20_000
+    {
+        app.local_update(1.0 / SIMULATION_HZ as f32);
+        guard += 1;
+    }
+}
+
 fn run_ai_turn_with_fire(app: &mut App, team: TeamId, limit: usize) -> AiFire {
     let mut report = AiFire::default();
 
@@ -356,12 +376,14 @@ fn endturn_15_and_45_spend_the_same_shots_and_ammo() {
         .expect("15 s match");
     let (short_crawler, short_tank) = reaction_scenario(&mut short);
     short.local_end_turn();
+    settle_turn_close(&mut short);
     let short_fire = run_ai_turn_with_fire(&mut short, TeamId::GREEN, 15 * TICKS_PER_SECOND + 10);
 
     long.start_local_game(&setup_vs_one_ai(45, PlayMode::SimultaneousMoves))
         .expect("45 s match");
     let (long_crawler, long_tank) = reaction_scenario(&mut long);
     long.local_end_turn();
+    settle_turn_close(&mut long);
     let mut activity_at_121 = None;
     let mut long_fire = AiFire::default();
     {
