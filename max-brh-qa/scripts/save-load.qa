@@ -87,9 +87,12 @@ assert screen=InGame
 load turn2.dta
 assert screen=InGame
 assert turn=3
-# 20, а не 14: +6 юнитов — декали двух стройплощадок ИИ, начатых на его ходу
-# (ai A.3, 73b9d38). Все 20 есть и в сейве, и после загрузки — потерь нет.
-assert units=20
+# 29, а не 20: ИИ теперь ставит площадку **под строителем** (оракул
+# `TaskCreateBuilding::Execute`: сначала TaskMove на площадку, `BeginBuilding` —
+# `BuildOrder` только когда строитель на месте), поэтому его площадки начинают
+# ставиться на своём ходу и дают больше юнитов-декалей. Все 29 есть и в сейве, и
+# после загрузки — потерь нет.
+assert units=29
 shot after-load
 
 # --- Quick save/load в последний слот (S1.3) -----------------------------
@@ -98,11 +101,11 @@ shot after-load
 key alt_s
 key ENTER
 assert turn=3
-assert units=20
+assert units=29
 key alt_l
 key ENTER
 assert screen=InGame
-assert units=20
+assert units=29
 
 # --- Партия после загрузки продолжает играться ---------------------------
 end_turn
@@ -110,12 +113,10 @@ assert screen=InGame
 assert turn>=3
 
 # Итог: сейв/загрузка не сломали цикл хода.
-# 20, а не 21: диагональный шаг больше не отменяется занятой угловой клеткой
-# (`unit_move`: клетка входа — цель шага, а не `x >> 6` на общем угле четырёх
-# клеток), поэтому строитель ИИ проходит диагональ по-настоящему и завершает
-# 1x1 MaterialStorage (parent — его `SmallTape`) на ход позже. Юниты не
-# потеряны: save/load вернул ровно те же 20, на этом ходу ИИ новых построек нет.
-assert units=20
+# 30: строитель ИИ завершает 1x1 MaterialStorage (parent — его `SmallTape`) на
+# следующем ходу: площадка (2 декали) снимается, здание (+1) встаёт. Юниты не
+# потеряны: save/load вернул ровно те же 29, дальше партия играется.
+assert units=30
 
 # --- Выход в главное меню (Quit, `MNUBTN3U` at 243,438) -------------------
 # `saveloadmenu.cpp:525-529`: `GameManager_GameState = GAME_STATE_3_MAIN_MENU`.

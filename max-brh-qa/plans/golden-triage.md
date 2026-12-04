@@ -489,3 +489,35 @@ baseline-дрейф (например `production/build-done` = 4408 px, `ai-tur
 
 **Остальные наборы эталонов** в этой сессии не прогонялись: изменение не трогает
 рендер, а затронутые ИИ-сценарии проверены A/B выше.
+
+## 2026-12-04 (вечер) — площадка ИИ под строителем + дренаж закрытия хода: новых дрейфов нет
+
+**Изменения.** `max_core/src/production.rs::site_covers_builder` +
+`events.rs::apply_packet_08`: мобильный строитель принимает `ORDER_BUILD` только на
+якорь, накрывающий его клетку (`UnitInfo::StartBuilding` ставит ленту в `move_to`,
+`unitinfo.cpp:3816-3827`; ИИ-путь — `TaskCreateBuilding::Execute`/`BeginBuilding`,
+`taskcreatebuilding.cpp:735-860`, `:227-236`). `max_core/src/game.rs::task_events_pending`
+— предикат дренажа хода стал оракульным (все списки всех команд,
+`access.cpp:2270-2315`). Драйвер `plugin.bt-tree`: сначала `TaskMove` на площадку,
+затем `BuildOrder` на месте (плюс «якорь под строителем», когда он уже стоит на
+годной клетке).
+
+**qa_run.** `sp-tb`, `move-input`, `build-site-anchor`, `production`, `sp-full` —
+PASS. `save-load.qa` — PASS после переустановки ожидания `units=20` → `29/30`
+(ИИ ставит площадки под строителем с первого хода; save/load возвращает ровно те
+же 29 — потерь нет). `ai-turn.qa` — PASS после `tick 30` → `tick 400` перед
+`assert team=GREEN`: в Simultaneous Moves закрытие хода по оракулу ждёт
+параллельно идущего разведчика ИИ (`Move`/`InTransition`).
+
+**qa_golden_check.** `production` — 30/30 кадров **0 px**; `save-load` — 4 кадра
+в норме (`after-load` 0.072 %). `sp-tb` 2.979 % / `sp-full` 1.007–2.594 % /
+`ai-turn` 1.362–1.385 % / `move-input/mine-selected` 1.035 % — **ровно те же
+числа**, что записаны выше (2026-12-04, «атака в радиусе»): дрейф даёт уже
+зафиксированная разница текста статус-строки/лога и тика ИИ в эталонах, а не эта
+правка. `diff-*.png` этих кадров закрашивают только строки статуса и лога
+(карта/юниты совпадают). Пересъёмка не выполняется.
+
+**Кадровое репро The Cooler.** `build/cooler-repro-before` (HEAD, тот же скрипт) —
+`[site 1] builder 8204@(75,68) tape (76,71) distance 3` на ходах 2–6, строитель
+стоит; `build/cooler-repro-after` — он идёт (75,68) → (74,70) → (76,71) и на ходу 6
+`distance 0` (стоит НА ленте), кадр `13-turn6-green-site.png`.

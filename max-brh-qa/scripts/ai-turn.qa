@@ -75,9 +75,12 @@ shot ai-turn-human-normal
 # --- Клик по End Turn: начинается ход компьютера -------------------------
 # Кнопка End Turn — (390,2) 72×21 (`WINDOW_ENDTURN_BUTTON`), центр (426,12).
 click 426 12
-# Один кадр: `GameManager_UpdateGui` для `TEAM_TYPE_COMPUTER` уже выставил
-# нажатый вид, а таймер — 45 с.
-tick 1
+# Оракул: закрытие хода ждёт `while (Access_AreTaskEventsPending())` — предикат
+# обходит **все** списки юнитов всех команд (`access.cpp:2270-2315`), не только
+# команды, закрывающей ход. В Simultaneous Moves ИИ двигается параллельно: его
+# разведчик уже идёт (Move/InTransition с маршрутом), поэтому смена команды ждёт
+# конца его маршрута (≈400 кадров), а не наступает на первом кадре.
+tick 400
 assert team=GREEN
 assert endturn=pressed
 shot ai-turn-ai-pressed

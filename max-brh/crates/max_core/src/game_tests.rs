@@ -990,12 +990,16 @@ fn the_movement_budget_is_not_part_of_the_snapshot() {
     );
 }
 
-/// `Access_AreTaskEventsPending` (`access.cpp:2277-2279`): the turn-close predicate
+/// `Access_AreTaskEventsPending` (`access.cpp:2270-2315`): the turn-close predicate
 /// lists **every** movement order whose state is not `ORDER_STATE_EXECUTING_ORDER`,
 /// not only the route that is being walked. A just-issued order (`INIT`, no path yet)
 /// and the path-request states therefore keep the drain open; a stopped route
-/// (`EXECUTING_ORDER`, the rest of the path kept) does not, and a foreign team's
-/// pending order must not freeze this team's turn close.
+/// (`EXECUTING_ORDER`, the rest of the path kept) does not.
+///
+/// The oracle's scan is **not team-filtered**: a foreign unit that is still busy
+/// holds the boundary too (the port used to scope it to the closing team, which let
+/// a foreign construction site / route play out during the next team's turn - the
+/// owner's "GREEN acts before RED" defect).
 #[test]
 fn the_turn_close_predicate_covers_pending_move_orders() {
     let (mut state, red, _green) = tank_state();
@@ -1012,8 +1016,9 @@ fn the_turn_close_predicate_covers_pending_move_orders() {
         "a just-issued move order is pending: the drain must request its path and walk it"
     );
     assert!(
-        !state.task_events_pending(TeamId::GREEN),
-        "a foreign team's pending order must not keep this close open"
+        state.task_events_pending(TeamId::GREEN),
+        "a foreign team's pending order holds the boundary too: the oracle's predicate \
+         walks every unit list of every team (access.cpp:2270-2315)"
     );
 
     // The path request and the walking states are pending as well.

@@ -2875,54 +2875,72 @@ impl GameState {
     /// synchronous pathfinding resolves a request on the next tick, so the predicate
     /// turns false within the route length.
     ///
-    /// Scope: only the **closing team's** units are waited for — a foreign team's
-    /// pending orders must not freeze this team's turn close in a sequential match.
-    /// The activation/tape/scaling clauses of the oracle predicate keep their normal
-    /// tick handling, and so does `ORDER_STATE_INIT` of a non-movement order: the
-    /// scripted driver issues `Sentry`/`INIT` (its stale-attack release) and the
-    /// oracle's generic `INIT` clause would hold such a turn forever.
+    /// Scope: the oracle walks **all five unit lists of every team**
+    /// (`Access_AreTaskEventsPending`, `access.cpp:2270-2315`): a unit that is still
+    /// busy holds the turn boundary no matter whose turn it was on. The port used to
+    /// scan only the closing team and only movement/fire, which dropped the oracle's
+    /// tape/scaling/activation clauses: a constructor still in
+    /// `ORDER_AWAIT_TAPE_POSITIONING` (the construction site being prepared) or a
+    /// building still scaling closed the team's turn anyway and kept being processed —
+    /// by the global `UnitsManager_ProcessOrders` — into the **next** team's turn.
+    /// That is the live defect "GREEN acts before/while RED": the foreign team's site
+    /// work and routes played out while the human's turn was active.
     ///
-    /// The **attack** part of the clause list is honored, because it is the order the
-    /// closing team itself just gave (`access.cpp:2273-2276`): `ORDER_FIRE` (the
-    /// reaction fire `UnitsManager_AssessAttacks` turns `UnitsManager_Units[team]`
-    /// into) and the scheduled reaction slot itself. Without them the turn closed on
-    /// the very tick the attack was given: the projectile left at the start of the
-    /// **next** team's turn, so an AI boxer next to a standing engineer fired one
-    /// turn late (manual defect "scouts wait a turn instead of attacking"). The fire
-    /// animation is bounded — `ProcessOrderFire` ends the attack and restores the
-    /// previous order — so the predicate turns false in a finite number of ticks.
+    /// Deviation from the oracle: the generic `ORDER_STATE_INIT` clause stays out.
+    /// The movement clauses below already cover an `INIT` move order
+    /// (`state != EXECUTING_ORDER`), and the scripted driver issues `Sentry`/`INIT`
+    /// (its stale-attack release) — the oracle's generic `INIT` clause would hold such
+    /// a turn forever (manual defect of the scripted slot). The closing team's own
+    /// "would fire next pass" case is kept as the port's addition (`1a17d71d`): a
+    /// volley must not be split by the turn boundary; a foreign unit's shot is not
+    /// counted (it belongs to its own turn).
     fn task_events_pending(&self, team: TeamId) -> bool {
         for kind in UnitListKind::ALL {
             for id in self.unit_list(kind) {
                 let Some(unit) = self.unit(*id) else { continue };
 
-                if unit.team != team {
-                    continue;
-                }
-
-                if unit.route_pending() {
+                // `access.cpp:2273-2280` — the order/state pairs the oracle counts as
+                // a pending task event, for every team.
+                if matches!(
+                    unit.orders,
+                    UnitOrder::Fire
+                        | UnitOrder::Explode
+                        | UnitOrder::Activate
+                        | UnitOrder::AwaitTapePositioning
+                        | UnitOrder::AwaitDisableUnit
+                        | UnitOrder::AwaitStealUnit
+                        | UnitOrder::AwaitScaling
+                ) || unit.state == UnitOrderState::Destroy
+                    || (unit.has_move_order() && unit.state != UnitOrderState::ExecutingOrder)
+                {
                     return true;
                 }
 
-                // `access.cpp:2273-2274`: a firing unit is a pending task event.
-                if matches!(unit.orders, UnitOrder::Fire | UnitOrder::Explode) {
+                // The closing team's unit whose next order pass would fire again
+                // (`UnitsManager_PursueEnemy`, `units_manager.cpp:3516`).
+                if unit.team == team && self.unit_attack_ready_to_fire(unit) {
                     return true;
                 }
 
-                // The unit is still on an attack order that the next order pass would
-                // fire again (`UnitsManager_PursueEnemy`, `units_manager.cpp:3516`):
-                // a volley of several rounds must not be split by the turn boundary.
-                if self.unit_attack_ready_to_fire(unit) {
-                    return true;
-                }
-
-                // `access.cpp:2277-2279`: a movement order stays pending until its
-                // state becomes `ORDER_STATE_EXECUTING_ORDER` (a route that is still
-                // walked, a path request, an order that was just issued).
-                if unit.has_move_order() && unit.state != UnitOrderState::ExecutingOrder {
+                // The port's builder route (`ORDER_BUILD` + a path,
+                // `UnitInfo::route_pending`, `ORDER_STATE_IN_PROGRESS`): the closing
+                // team's own walked route holds its close (a foreign builder's route
+                // is its own turn's business - the oracle lists no `ORDER_BUILD`
+                // route clause).
+                if unit.team == team && unit.route_pending() {
                     return true;
                 }
             }
+        }
+
+        // `access.cpp:2308-2313`: `UnitsManager_DelayedAttackTargets[i]` — a scheduled
+        // reaction of any team is still pending.
+        if self
+            .delayed_attack_targets
+            .iter()
+            .any(|targets| !targets.is_empty())
+        {
+            return true;
         }
 
         // `UnitsManager_Units[team]` (`units_manager.cpp:3526`): the unit picked for

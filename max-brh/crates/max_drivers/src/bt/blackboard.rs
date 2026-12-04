@@ -240,6 +240,18 @@ pub struct AiBlackboard {
     /// (each repeated packet would reset the unit's route in the simulation). The map is
     /// cleared when the phase changes — a new turn is a new set of intents.
     issued: BTreeMap<u16, (UnitOrder, Point)>,
+    /// The construction site every builder is walking to (cycle 7).
+    ///
+    /// The site search scores a corner by the ore/threat and by the distance to the
+    /// team hub (`heuristics::mine_site_score*`), and the hub is the centroid of all
+    /// own units: a walking builder drags it along, so the best corner can flip
+    /// between two adjacent cells and the builder would oscillate instead of
+    /// arriving. The oracle's `TaskCreateBuilding` owns its `site` for the whole walk
+    /// (`taskcreatebuilding.cpp`: `site` is a task field until `Finish`/`Abort`); this
+    /// intent is the same commitment. Unlike `issued`, it is **not** cleared per turn:
+    /// it lives until the builder reaches the site (the build is issued there) or the
+    /// site stops being usable.
+    construction_sites: BTreeMap<u16, Point>,
     /// Cycle 5: the tree already bought an attribute upgrade from **this** snapshot.
     ///
     /// An upgrade purchase is two packets (10 attributes + 09 team state) and the
@@ -272,6 +284,7 @@ impl AiBlackboard {
             phase: ViewPhaseKind::MatchStart,
             turn_counter: 0,
             issued: BTreeMap::new(),
+            construction_sites: BTreeMap::new(),
             upgrade_issued: false,
             seen: BTreeMap::new(),
             rng,
@@ -445,6 +458,21 @@ impl AiBlackboard {
     /// Forgets all intents (a new turn is a new set of orders).
     pub fn clear_issued(&mut self) {
         self.issued.clear();
+    }
+
+    /// The construction site `unit` is walking to, if the tree committed to one.
+    pub fn construction_site(&self, unit: UnitId) -> Option<Point> {
+        self.construction_sites.get(&unit.0).copied()
+    }
+
+    /// Commits a builder to `site` for the walk (see the field note).
+    pub fn remember_construction_site(&mut self, unit: UnitId, site: Point) {
+        self.construction_sites.insert(unit.0, site);
+    }
+
+    /// Releases a builder's construction intent (the site was reached or dropped).
+    pub fn forget_construction_site(&mut self, unit: UnitId) {
+        self.construction_sites.remove(&unit.0);
     }
 
     /// Cycle 5: whether an attribute upgrade was already purchased from this snapshot.

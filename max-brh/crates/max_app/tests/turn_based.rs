@@ -338,6 +338,56 @@ fn hot_seat_turn_based_covers_humans_and_the_computer() {
     assert!(app.state_ref().turn_counter() >= 4, "раунды закрываются");
 }
 
+/// Turn order, live-UI path: a fresh Turn Based match starts with **slot 0 (RED, the
+/// human)** and every round opens with it again — `GameManager_TeamTurnTurnBased`
+/// starts its loop at `PLAYER_TEAM_RED` (`game_manager.cpp:451-458`), `PLAYER_TEAM_RED
+/// = 0` (`enums.hpp:155`). Regression of the owner's live report "GREEN moved before
+/// RED": the first turn must never go to the second slot.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn the_human_slot_zero_opens_every_round() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+
+    app.start_local_game(&setup_vs_one_ai()).expect("партия");
+
+    let local = app.local().expect("локальная партия");
+    assert_eq!(
+        local.active_team,
+        TeamId::RED,
+        "the first turn belongs to slot 0 (RED), as the oracle's loop does"
+    );
+    assert_eq!(local.phase, LocalPhase::PlayerTurn);
+    assert_eq!(app.state_ref().player_team(), TeamId::RED);
+    assert_eq!(app.state_ref().active_turn_team(), TeamId::RED);
+    assert_eq!(
+        app.state_ref().upcoming_team(),
+        Some(TeamId::GREEN),
+        "the next step of the round is slot 1"
+    );
+
+    // The human closes his turn; the AI plays and the next human turn is round 2.
+    app.local_end_turn();
+    assert!(
+        run_until_player_turn(&mut app, 20_000),
+        "the AI turn must return the turn to the human"
+    );
+
+    let local = app.local().expect("локальная партия");
+    assert_eq!(
+        local.active_team,
+        TeamId::RED,
+        "round 2 opens with slot 0 again, not with the team that closed the round"
+    );
+    assert_eq!(app.state_ref().active_turn_team(), TeamId::RED);
+    assert!(app.state_ref().turn_counter() >= 2);
+}
+
 /// SP in Turn Based: several rounds in a row, the AI turn closes normally.
 #[cfg_attr(
     not(has_original_data),

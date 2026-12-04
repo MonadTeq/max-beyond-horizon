@@ -189,29 +189,8 @@ struct AiFire {
     reloads: Vec<(usize, u16, u8)>,
 }
 
-/// Let the application tick through the turn close the human just requested.
-///
-/// `end_local_turn` keeps the phase in `Advancing` while the closing team still has
-/// task events (`GameState::closing_turn_pending`, `Access_AreTaskEventsPending`).
-/// The scenario leaves an `ORDER_FIRE` on the RED crawler, so the shot resolves in
-/// RED's own turn — exactly like a shot ordered from the menu a moment before the
-/// End Turn click — and only then does the AI turn start.
-fn settle_turn_close(app: &mut App) {
-    let mut guard = 0;
-
-    while app
-        .local()
-        .is_some_and(|local| local.phase == LocalPhase::Advancing)
-        && guard < 20_000
-    {
-        app.local_update(1.0 / SIMULATION_HZ as f32);
-        guard += 1;
-    }
-}
-
-fn run_ai_turn_with_fire(app: &mut App, team: TeamId, limit: usize) -> AiFire {
-    let mut report = AiFire::default();
-
+/// Ammo of every own unit of `team`, sorted (the shot accounting baseline).
+fn ammo_snapshot(app: &App, team: TeamId) -> Vec<(u16, u8)> {
     let mut ammo: Vec<(u16, u8)> = app
         .state_ref()
         .unit_ids_in_order()
@@ -225,6 +204,76 @@ fn run_ai_turn_with_fire(app: &mut App, team: TeamId, limit: usize) -> AiFire {
         .collect();
     ammo.sort();
 
+    ammo
+}
+
+/// Records the ammo drops/increases since `ammo` at `tick`, then refreshes `ammo`.
+fn sample_ammo(
+    app: &App,
+    team: TeamId,
+    tick: usize,
+    ammo: &mut [(u16, u8)],
+    report: &mut AiFire,
+) {
+    let _ = team;
+
+    for (id, before) in ammo.iter_mut() {
+        let Some(unit) = app.state_ref().unit(max_core::UnitId(*id)) else {
+            continue;
+        };
+
+        if *before > unit.ammo {
+            report
+                .shots
+                .push((tick, *id, before.saturating_sub(unit.ammo)));
+        } else if *before < unit.ammo {
+            report
+                .reloads
+                .push((tick, *id, unit.ammo.saturating_sub(*before)));
+        }
+        *before = unit.ammo;
+    }
+}
+
+/// Ticks through the turn-close drain the human just requested, recording the shots
+/// of `team` into `report`; returns the number of frames the drain took.
+///
+/// The oracle's drain predicate is global (`Access_AreTaskEventsPending`,
+/// `access.cpp:2270-2315`): in `SimultaneousMoves` a reaction of the AI team may
+/// resolve **inside the human's close**, before its own AI turn starts. The shot
+/// accounting of the windows therefore starts at the End Turn click.
+fn settle_turn_close_recording(
+    app: &mut App,
+    team: TeamId,
+    ammo: &mut [(u16, u8)],
+    report: &mut AiFire,
+) -> usize {
+    let mut guard = 0;
+
+    while app
+        .local()
+        .is_some_and(|local| local.phase == LocalPhase::Advancing)
+        && guard < 20_000
+    {
+        app.local_update(1.0 / SIMULATION_HZ as f32);
+        guard += 1;
+        sample_ammo(app, team, guard, ammo, report);
+    }
+
+    guard
+}
+
+/// Ticks the AI turn of `team` for up to `limit` frames, recording the shots of
+/// `team` into `report`. Shot ticks are `offset + the AI-turn tick`, so the callers of
+/// two windows compare the same frame of the scenario.
+fn run_ai_turn_recording(
+    app: &mut App,
+    team: TeamId,
+    limit: usize,
+    offset: usize,
+    ammo: &mut [(u16, u8)],
+    report: &mut AiFire,
+) {
     while report.ticks < limit {
         if !matches!(app.local().map(|local| local.phase), Some(LocalPhase::AiTurn(t)) if t == team)
         {
@@ -232,26 +281,8 @@ fn run_ai_turn_with_fire(app: &mut App, team: TeamId, limit: usize) -> AiFire {
         }
         app.local_update(1.0 / SIMULATION_HZ as f32);
         report.ticks += 1;
-
-        for (id, before) in ammo.iter_mut() {
-            let Some(unit) = app.state_ref().unit(max_core::UnitId(*id)) else {
-                continue;
-            };
-
-            if *before > unit.ammo {
-                report
-                    .shots
-                    .push((report.ticks, *id, before.saturating_sub(unit.ammo)));
-            } else if *before < unit.ammo {
-                report
-                    .reloads
-                    .push((report.ticks, *id, unit.ammo.saturating_sub(*before)));
-            }
-            *before = unit.ammo;
-        }
+        sample_ammo(app, team, offset + report.ticks, ammo, report);
     }
-
-    report
 }
 
 /// Real time, `endturn = 45` (the default): the AI turn lasts exactly 45 s.
@@ -375,32 +406,40 @@ fn endturn_15_and_45_spend_the_same_shots_and_ammo() {
         .start_local_game(&setup_vs_one_ai(15, PlayMode::SimultaneousMoves))
         .expect("15 s match");
     let (short_crawler, short_tank) = reaction_scenario(&mut short);
+    // The shot accounting starts at the End Turn click: the oracle's global
+    // turn-close predicate may resolve an AI reaction inside the human's close.
+    let mut short_ammo = ammo_snapshot(&short, TeamId::GREEN);
+    let mut short_fire = AiFire::default();
     short.local_end_turn();
-    settle_turn_close(&mut short);
-    let short_fire = run_ai_turn_with_fire(&mut short, TeamId::GREEN, 15 * TICKS_PER_SECOND + 10);
+    let short_close = settle_turn_close_recording(
+        &mut short,
+        TeamId::GREEN,
+        &mut short_ammo,
+        &mut short_fire,
+    );
+    run_ai_turn_recording(
+        &mut short,
+        TeamId::GREEN,
+        15 * TICKS_PER_SECOND + 10,
+        short_close,
+        &mut short_ammo,
+        &mut short_fire,
+    );
 
     long.start_local_game(&setup_vs_one_ai(45, PlayMode::SimultaneousMoves))
         .expect("45 s match");
     let (long_crawler, long_tank) = reaction_scenario(&mut long);
-    long.local_end_turn();
-    settle_turn_close(&mut long);
-    let mut activity_at_121 = None;
+    let mut long_ammo = ammo_snapshot(&long, TeamId::GREEN);
     let mut long_fire = AiFire::default();
+    long.local_end_turn();
+    let long_close = settle_turn_close_recording(
+        &mut long,
+        TeamId::GREEN,
+        &mut long_ammo,
+        &mut long_fire,
+    );
+    let mut activity_at_121 = None;
     {
-        // Tick loop with an extra probe at tick 121 (the old counter window).
-        let mut ammo: Vec<(u16, u8)> = long
-            .state_ref()
-            .unit_ids_in_order()
-            .into_iter()
-            .filter_map(|id| {
-                long.state_ref()
-                    .unit(id)
-                    .filter(|unit| unit.team == TeamId::GREEN)
-                    .map(|unit| (unit.id.0, unit.ammo))
-            })
-            .collect();
-        ammo.sort();
-
         while long_fire.ticks < 45 * TICKS_PER_SECOND + 10
             && matches!(
                 long.local().map(|local| local.phase),
@@ -409,24 +448,13 @@ fn endturn_15_and_45_spend_the_same_shots_and_ammo() {
         {
             long.local_update(1.0 / SIMULATION_HZ as f32);
             long_fire.ticks += 1;
-
-            for (id, before) in ammo.iter_mut() {
-                let Some(unit) = long.state_ref().unit(max_core::UnitId(*id)) else {
-                    continue;
-                };
-                if *before > unit.ammo {
-                    long_fire
-                        .shots
-                        .push((long_fire.ticks, *id, before.saturating_sub(unit.ammo)));
-                } else if *before < unit.ammo {
-                    long_fire.reloads.push((
-                        long_fire.ticks,
-                        *id,
-                        unit.ammo.saturating_sub(*before),
-                    ));
-                }
-                *before = unit.ammo;
-            }
+            sample_ammo(
+                &long,
+                TeamId::GREEN,
+                long_close + long_fire.ticks,
+                &mut long_ammo,
+                &mut long_fire,
+            );
 
             if long_fire.ticks == 121 {
                 activity_at_121 = Some(ai_activity(&long));

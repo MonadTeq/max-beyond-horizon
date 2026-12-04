@@ -1211,3 +1211,86 @@ passed, 7 skipped, 0 failed**. Долгий `max_app::soak`
   показывает тот же дрейф, что и HEAD (AI-сценарии снимаются на другом тике;
   `sp-tb-turn1` 2.98 %, `options.png` 2.13 % и т. п.) — пересъёмка эталонов не
   требуется.
+
+## 2026-12-04 (вечер) — площадка ИИ под строителем и граница хода (репро владельца, The Cooler)
+
+Два дефекта из живой партии: RED (human) против `plugin.bt-tree` (GREEN) на
+**The Cooler** (world 3 → `SNOW_4.WRL`). Репро — `build/cooler-repro.ps1` (клики
+SendInput, кадры PrintWindow, трасса `[team]`/`[site]` из `MAX_DEBUG_INPUT`).
+
+### 1. Площадка ИИ далеко от строителя
+
+**Оракул.** `UnitInfo::StartBuilding` (`unitinfo.cpp:2751-2794`) ставит ленту/конусы в
+`move_to` (`DeployConstructionSiteUtilities`, `:3802-3827`), а конструктор только
+«въезжает» в ленту (`PositionInTape`, `units_manager.cpp:3187`) — площадка обязана
+накрывать клетку строителя. Игрок выбирает такой якорь
+(`GameManager_PathBuild`, `game_manager.cpp:4566-4598`), ИИ сначала идёт на площадку
+(`TaskCreateBuilding::Execute` → `TaskMove`, `BeginBuilding` → `BuildOrder` при
+`grid == site`, `taskcreatebuilding.cpp:735-860`, `:227-236`).
+
+**Корень.** `events::apply_packet_08` принимал `08/P4 ORDER_BUILD` с любым
+`move_to` и сразу ставил ленту; дерево выбирало площадку по карте (лучший
+Chebyshev-угол у руды/базы), не глядя на строителя. Для CONSTRCT `PositionInTape`
+работает только внутри ленты, поэтому строитель навсегда застревал в
+`ORDER_AWAIT_TAPE_POSITIONING`.
+
+**Репро.** `build/cooler-repro-before` (HEAD): `builder 8204@(75,68) tape (76,71)
+distance 3` на ходах 2–6, строитель не двигается. `build/cooler-repro-after`:
+(75,68) → (74,70) → (76,71), на ходу 6 `distance 0` — стоит **на** ленте
+(`13-turn6-green-site.png`).
+
+**Исправление.** `production::site_covers_builder` + отказ в
+`events::apply_packet_08` (мобильный строитель принимает `ORDER_BUILD` только на
+якорь, накрывающий его клетку; юнит сохраняет прежний приказ, детерминированно на
+всех пирах). Драйвер `bt-tree`: если строитель не на якоре — `ORDER_MOVE` на
+площадку, `BuildOrder` только по прибытии; цель запоминается в блэкборде
+(`AiBlackboard::construction_site`), иначе счёт (дистанция до hub, а hub — центроид
+своих юнитов) «водит» строителя между двумя соседними углами; если строитель уже
+стоит на годной клетке (здание у базы, шахта на руде) — площадка ставится сразу.
+
+### 2. «GREEN раньше RED»: граница хода
+
+Живое репро на обоих билдах показывает, что **раунд открывает RED (slot 0)**:
+`GameManager_TeamTurnTurnBased` стартует с `PLAYER_TEAM_RED`
+(`game_manager.cpp:451-458`), `turn_counter` 1→7, GREEN не двигается в ходу RED.
+Настоящий дефект того же класса — суженный предикат дренажа закрытия хода:
+`task_events_pending` смотрел только закрывающуюся команду и только
+movement/fire, теряя оракульные клаузы `AWAIT_TAPE_POSITIONING`/`AWAIT_SCALING`/
+`ACTIVATE`/`AWAIT_DISABLE|STEAL`/`DESTROY` и чужие команды
+(`Access_AreTaskEventsPending`, `access.cpp:2270-2315` обходит все пять списков
+всех команд). Из-за этого чужие задачи (подготовка площадки, рост здания,
+маршруты) продолжали исполняться в ходу человека — в репро «до» на каждом ходу RED
+у GREEN живой приказ `ORDER_BUILD`/`AWAIT_TAPE_POSITIONING`.
+
+**Исправление.** Предикат — оракульный глобальный; сохранены портовые дополнения:
+«выстрелит на следующем проходе» (только закрывающаяся команда, `1a17d71d`),
+маршрут строителя закрывающейся команды (`UnitInfo::route_pending`) и
+`UnitsManager_Units[team]`. Generic-клауза `ORDER_STATE_INIT` намеренно не
+включена (дерево шлёт `Sentry`/`INIT`; оракульная клауза повесила бы ход —
+комментарий в `game.rs`).
+
+### 3. Тесты
+
+* `max_core/tests/build_site_guard.rs` (новый): далёкая площадка отклоняется (нет
+  заказа/ленты, детерминизм), якорь под строителем принимается, 1×1-инженер — только
+  своя клетка.
+* `max_core/tests/turn_order.rs` (новый): первый и каждый следующий раунд открывает
+  slot 0; чужой конструктор в `AWAIT_TAPE_POSITIONING` держит границу хода.
+* `max_app/tests/turn_based.rs::the_human_slot_zero_opens_every_round` — путь живого
+  старта партии.
+* `max_drivers/tests/bt_training.rs` — шахта/завод: сначала `Move`, затем `Build` на
+  якоре (`walk_to_the_site_and_build`); туррели Defensive снова строятся;
+  `cycle5_report` — «не хуже» (10/10 → 10/10).
+* `max_core/src/game_tests.rs::the_turn_close_predicate_covers_pending_move_orders` —
+  чужая команда держит границу хода.
+
+### 4. QA/golden
+
+`sp-tb`, `move-input`, `build-site-anchor`, `production`, `sp-full` — PASS;
+`save-load` — PASS (`units=20` → 29/30: площадки ИИ под строителем, save/load без
+потерь); `ai-turn` — PASS (`tick 400` вместо 1: в Simultaneous Moves закрытие хода
+ждёт параллельного разведчика ИИ). `production` golden 30/30 = 0 px; остальные
+дрейфы — ровно те же предсуществующие числа (раздел «атака в радиусе», 2026-12-04):
+разница только в строках статуса/лога. Пересъёмки нет. Подробно —
+`max-brh-qa/plans/golden-triage.md`, раздел «2026-12-04 (вечер)».
+

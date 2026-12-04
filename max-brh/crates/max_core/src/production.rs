@@ -684,6 +684,34 @@ pub fn footprint(unit_type: UnitType) -> i16 {
     }
 }
 
+/// Whether a construction-site anchor covers `builder` — the invariant the oracle
+/// keeps for every `ORDER_BUILD` of a mobile builder.
+///
+/// `UnitInfo::StartBuilding` deploys the site utilities at `move_to` and the
+/// constructor then only slides **inside** the tape
+/// (`DeployConstructionSiteUtilities`, `unitinfo.cpp:3816-3827`;
+/// `PositionInTape`, `units_manager.cpp:3187`). The anchor therefore has to be the
+/// cell (or the 2×2 corner) the builder himself stands on:
+///
+/// * the player's `GameManager_PathBuild` picks the anchor around the builder
+///   (`GameManager_GetBuilderUnitCursor`, `game_manager.cpp:4566-4598`) — the
+///   confirmation covers him;
+/// * the AI walks the builder onto the site first (`TaskCreateBuilding::Execute`
+///   appends `TaskMove` to `site`, `taskcreatebuilding.cpp:...`, and
+///   `BeginBuilding` issues `BuildOrder()` only when `grid == site`, `:227-236`).
+///
+/// A mobile builder whose `ORDER_BUILD` names an anchor that does not cover it
+/// would raise the tape where the builder is not; the port refuses such an order
+/// at the command boundary ([`crate::events`]).
+pub fn site_covers_builder(unit_type: UnitType, builder: Point, site: Point) -> bool {
+    let size = footprint(unit_type);
+
+    site.x <= builder.x
+        && builder.x < site.x + size
+        && site.y <= builder.y
+        && builder.y < site.y + size
+}
+
 /// `UnitsManager_IsAccessible` (`units_manager.cpp:4982`): whether the whole
 /// footprint of the type is passable at `site` (2×2 for buildings, 1×1 for the rest).
 ///

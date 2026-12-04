@@ -30,6 +30,7 @@ use max_core::geo::{Point, MAP_HEIGHT, MAP_WIDTH};
 use max_core::map::ResourceKind;
 use max_core::observer::{PlayerView, ViewUnit};
 use max_core::production::{footprint, is_factory, is_mobile_builder};
+use max_core::unit::UnitId;
 use max_core::{
     base_unit_values, ATTRIB_ATTACK, ATTRIB_ATTACK_RADIUS, ATTRIB_HITS, ATTRIB_RANGE,
     ATTRIB_ROUNDS, ATTRIB_TURNS,
@@ -293,17 +294,27 @@ pub fn map_index(view: &PlayerView, cell: Point) -> Option<usize> {
 
 /// Any own or visible unit occupying `cell`, footprint aware.
 pub fn unit_on_cell(view: &PlayerView, cell: Point) -> bool {
-    unit_blocks(view, cell, 1)
+    unit_blocks(view, cell, 1, None)
 }
 
 /// `true` when the footprint of a unit overlaps the footprint of `corner`.
 ///
 /// A 2×2 building occupies four cells, not only its corner: two buildings that share a
 /// corner cell are an overlap even though their `grid` differs.
-pub fn unit_blocks(view: &PlayerView, corner: Point, size: i16) -> bool {
+///
+/// `ignore` — a unit that does not block the site. The construction site of a mobile
+/// builder covers the builder himself (`UnitInfo::StartBuilding` deploys the utilities
+/// under the buyer; `PrepareConstructionSite` displaces the other units,
+/// `unitinfo.cpp:4122-4145`), so the builder must not disqualify the only cells he is
+/// allowed to build on.
+pub fn unit_blocks(view: &PlayerView, corner: Point, size: i16, ignore: Option<UnitId>) -> bool {
     let cells = footprint_cells(corner, size.max(1));
 
     let own = view.own_units.iter().any(|unit| {
+        if ignore.is_some_and(|id| id.0 == unit.id) {
+            return false;
+        }
+
         let unit_size = if unit.flags & unit_flags::STATIONARY != 0 {
             footprint(unit.unit_type)
         } else {
@@ -370,14 +381,17 @@ pub fn kept_ore(view: &PlayerView, corner: Point, keep: &impl Fn(&Point) -> bool
 }
 
 /// `Flat(c)` of §3.4 — the building footprint is land and free of units.
-pub fn flat_site(view: &PlayerView, corner: Point, size: i16) -> bool {
+///
+/// `ignore` — a unit that does not block the site (see [`unit_blocks`]): the builder
+/// himself stands on the anchor of his own construction site.
+pub fn flat_site(view: &PlayerView, corner: Point, size: i16, ignore: Option<UnitId>) -> bool {
     let cells = footprint_cells(corner, size.max(1));
 
     !cells.is_empty()
         && cells
             .iter()
             .all(|cell| in_bounds(*cell) && is_land(view, *cell))
-        && !unit_blocks(view, corner, size.max(1))
+        && !unit_blocks(view, corner, size.max(1), ignore)
 }
 
 /// The team's centre of mass (`team_cluster_coordinates`, `strategy.rs:2607-2636`),
@@ -425,20 +439,25 @@ pub const SITE_SEARCH_RADIUS: i16 = 8;
 
 /// `E_mine(c)` of §3.4 at a clipped, integral score.
 pub fn mine_site_score(view: &PlayerView, threat: &ThreatMap, corner: Point) -> i32 {
-    mine_site_score_with_ore(ore_window(view, corner), view, threat, corner)
+    mine_site_score_with_ore(ore_window(view, corner), view, threat, corner, None)
 }
 
 /// `E_mine(c)` with an explicit resource value (the caller may count only unmined
-/// resource cells).
+/// resource cells) and an ignored unit (see [`unit_blocks`]).
 pub fn mine_site_score_with_ore(
     ore: i32,
     view: &PlayerView,
     threat: &ThreatMap,
     corner: Point,
+    ignore: Option<UnitId>,
 ) -> i32 {
     let distance = i32::from(chebyshev(corner, hub(view)));
     let danger = threat.damage_at(corner);
-    let flat = if flat_site(view, corner, 2) { 1 } else { 0 };
+    let flat = if flat_site(view, corner, 2, ignore) {
+        1
+    } else {
+        0
+    };
 
     MINE_WEIGHT_ORE * ore
         - SITE_WEIGHT_HUB * distance
@@ -453,14 +472,18 @@ pub fn mine_site_score_with_ore(
 /// slot can see (§3.4); the tie-break is the plain Chebyshev distance to the hub, then
 /// the cell order — never the RNG, so a construction site is reproducible.
 pub fn best_mine_site(view: &PlayerView, threat: &ThreatMap) -> Option<Point> {
-    best_mine_site_for(view, threat, |_| true)
+    best_mine_site_for(view, threat, |_| true, None)
 }
 
 /// [`best_mine_site`] restricted to resource cells the predicate accepts.
+///
+/// `ignore` — the builder of the site: his own footprint does not make the anchor
+/// unusable (the site covers him, `UnitInfo::StartBuilding`).
 pub fn best_mine_site_for(
     view: &PlayerView,
     threat: &ThreatMap,
     keep: impl Fn(&Point) -> bool,
+    ignore: Option<UnitId>,
 ) -> Option<Point> {
     let team_hub = hub(view);
     let mut candidates: Vec<(i32, i32, i16, i16, Point)> = Vec::new();
@@ -478,7 +501,7 @@ pub fn best_mine_site_for(
 
         for radius in 1..=SITE_SEARCH_RADIUS {
             for corner in ring(cell, radius) {
-                if !flat_site(view, corner, 2) {
+                if !flat_site(view, corner, 2, ignore) {
                     continue;
                 }
 
@@ -493,7 +516,7 @@ pub fn best_mine_site_for(
                     continue;
                 }
 
-                let score = mine_site_score_with_ore(ore, view, threat, corner);
+                let score = mine_site_score_with_ore(ore, view, threat, corner, ignore);
                 let distance = i32::from(chebyshev(corner, team_hub));
 
                 candidates.push((score, distance, corner.x, corner.y, corner));
@@ -548,7 +571,14 @@ pub fn build_site_score(view: &PlayerView, threat: &ThreatMap, corner: Point) ->
 /// The scan walks the rings `1..=`[`SITE_SEARCH_RADIUS`] around every own building —
 /// the "grow the complex" practice of §1.4 — and keeps the corner with the highest
 /// [`build_site_score`]; ties resolve by distance to the hub, then the cell order.
-pub fn best_build_site(view: &PlayerView, threat: &ThreatMap, size: i16) -> Option<Point> {
+///
+/// `ignore` — the builder of the site (see [`unit_blocks`]).
+pub fn best_build_site(
+    view: &PlayerView,
+    threat: &ThreatMap,
+    size: i16,
+    ignore: Option<UnitId>,
+) -> Option<Point> {
     let anchors: Vec<Point> = view
         .own_units
         .iter()
@@ -566,7 +596,7 @@ pub fn best_build_site(view: &PlayerView, threat: &ThreatMap, size: i16) -> Opti
     for anchor in anchors {
         for radius in 1..=SITE_SEARCH_RADIUS {
             for corner in ring(anchor, radius) {
-                if !flat_site(view, corner, size) {
+                if !flat_site(view, corner, size, ignore) {
                     continue;
                 }
 
@@ -590,6 +620,66 @@ pub fn best_build_site(view: &PlayerView, threat: &ThreatMap, size: i16) -> Opti
 /// The building footprint of a type in cells (`production::footprint`, 1 or 2).
 pub fn unit_footprint(unit_type: UnitType) -> i16 {
     footprint(unit_type)
+}
+
+/// The site anchors that cover `builder` — the builder stands on the site.
+///
+/// A 1×1 construction anchor is the builder's own cell; a 2×2 building has four
+/// corners that contain it (`PointInFootprint`). `UnitInfo::StartBuilding` deploys the
+/// utilities at `move_to` and the constructor only slides inside the tape
+/// (`unitinfo.cpp:3816-3827`), so an order at one of these anchors starts the site
+/// without a walk (the player's `GameManager_PathBuild` confirmation is such an
+/// anchor). The order is deterministic: `(by-1, bx-1)`, ..., `(by, bx)`.
+pub fn covering_sites(builder: Point, unit_type: UnitType) -> Vec<Point> {
+    if unit_footprint(unit_type) == 1 {
+        return vec![builder];
+    }
+
+    let mut sites = Vec::with_capacity(4);
+
+    for dy in -1..=0 {
+        for dx in -1..=0 {
+            sites.push(Point::new(
+                builder.x.saturating_add(dx),
+                builder.y.saturating_add(dy),
+            ));
+        }
+    }
+
+    sites
+}
+
+/// Whether `site` is within [`SITE_SEARCH_RADIUS`] of an own stationary building — the
+/// anchor set of [`best_build_site`].
+pub fn near_own_building(view: &PlayerView, site: Point) -> bool {
+    view.own_units
+        .iter()
+        .filter(|unit| unit.flags & unit_flags::STATIONARY != 0)
+        .any(|unit| chebyshev(unit.grid, site) <= SITE_SEARCH_RADIUS)
+}
+
+/// Whether a committed construction site is still worth walking to: flat ground for
+/// the footprint, and for a mine an ore window that still carries resources.
+///
+/// Used when the tree keeps its construction intent across turns instead of
+/// re-picking the corner every turn (the site score depends on the moving team hub —
+/// see [`super::blackboard::AiBlackboard::construction_site`]). `ignore` — the builder
+/// himself: he may stand on the anchor (see [`unit_blocks`]).
+pub fn site_still_usable(
+    view: &PlayerView,
+    unit_type: UnitType,
+    site: Point,
+    ignore: Option<UnitId>,
+) -> bool {
+    if !flat_site(view, site, unit_footprint(unit_type), ignore) {
+        return false;
+    }
+
+    if unit_type == UnitType::MiningStation {
+        return ore_window(view, site) > 0;
+    }
+
+    true
 }
 
 /// A 2×2 building (the site search of the tree works on its corner cell).

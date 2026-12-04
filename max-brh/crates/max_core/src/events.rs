@@ -271,10 +271,50 @@ pub(crate) fn apply_command(state: &mut GameState, command: &Command) -> ApplyOu
 // 08 — order to a unit
 // ---------------------------------------------------------------------------
 
+/// `(unit_type, site)` of a packet 08 that starts a construction
+/// (`ORDER_BUILD`/`ORDER_STATE_INIT`, the `P4` level with the build queue).
+///
+/// `None` — the packet is not a `Build` order in its `INIT` state, or it carries
+/// no build queue (a factory queueing a unit is a `Build` order too, but the
+/// stationary builder branch of `StartBuilding` uses no site).
+fn build_order_site(payload: &OrderPayload) -> Option<(UnitType, Point)> {
+    let OrderPayload::P4(p4) = payload else {
+        return None;
+    };
+
+    if p4.p3.p2.p1.order != UnitOrder::Build || p4.p3.p2.p1.state != UnitOrderState::Init {
+        return None;
+    }
+
+    let unit_type = *p4.build_list.first()?;
+
+    Some((unit_type, p4.p3.move_to))
+}
+
 fn apply_packet_08(state: &mut GameState, packet: &Packet08Order) -> ApplyOutcome {
     let Some(mut unit) = state.unit(packet.unit).cloned() else {
         return ApplyOutcome::UnknownUnit;
     };
+
+    // Oracle invariant: a mobile builder raises the site on the cell (or the 2×2
+    // corner) it stands on. `UnitInfo::StartBuilding` deploys the tape/cones at
+    // `move_to` (`DeployConstructionSiteUtilities`, `unitinfo.cpp:3816-3827`) and
+    // the constructor only slides **inside** the tape afterwards
+    // (`PositionInTape`, `units_manager.cpp:3187`); it never walks to a site placed
+    // somewhere else. The player's `GameManager_PathBuild` picks the anchor around
+    // the builder (`game_manager.cpp:4566-4598`) and the AI walks the builder onto
+    // the site before `BeginBuilding` issues `BuildOrder()`
+    // (`TaskCreateBuilding::Execute`, `taskcreatebuilding.cpp:735-...`,
+    // `:227-236`). An external order source (a driver's `08/P4`) may name any cell:
+    // such an order is refused here — the builder keeps its current order and the
+    // source re-plans — instead of raising a tape away from the builder.
+    if let Some((unit_type, site)) = build_order_site(&packet.payload) {
+        if crate::production::is_mobile_builder(unit.unit_type)
+            && !crate::production::site_covers_builder(unit_type, unit.grid, site)
+        {
+            return ApplyOutcome::Unsupported;
+        }
+    }
 
     // `UnitsManager_NewOrderWhileScaling` (`units_manager.cpp:2529`): an order
     // arriving during `EXPAND` immediately calls

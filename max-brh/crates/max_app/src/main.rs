@@ -3072,7 +3072,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
 
             if std::env::var_os("MAX_DEBUG_INPUT").is_some() {
                 let tick = app.ticks();
-                if tick % 10 == 0 || tick <= 3 {
+                if tick % 10 == 0 || tick <= 60 {
                     let player = app.state_ref().player_team();
                     let mut units: Vec<String> = app
                         .state_ref()
@@ -3114,6 +3114,68 @@ fn run_ui(cli: &Cli) -> Result<()> {
                         app.state_ref().turn_counter(),
                         units.join(" ")
                     );
+                    // The minimap click mapping depends on the 2x toggle and on the
+                    // map size: a live repro that centers the camera through the
+                    // minimap needs both facts in the trace.
+                    eprintln!(
+                        "[map] size={}x{} minimap_2x={} viewport_origin=({},{})",
+                        app.state_ref().map().size.width,
+                        app.state_ref().map().size.height,
+                        app.hud().panels.minimap_2x,
+                        app.viewport().origin().0,
+                        app.viewport().origin().1,
+                    );
+
+                    // The AI build-site repro needs the foreign builder and the
+                    // tape cell of every team, not only the human's units: the
+                    // driver issues 08/P4 with a map-wide site, so a site that is
+                    // not under its builder must be visible in the trace
+                    // (`[site T] builder=… tape=…`). Diagnostics only — without
+                    // `MAX_DEBUG_INPUT` nothing is printed.
+                    for team in 0..max_core::game::PLAYER_TEAM_COUNT {
+                        let team_id = max_core::team::TeamId(team as u8);
+                        let mut units: Vec<String> = Vec::new();
+                        let mut site: Option<(max_core::unit::UnitId, max_core::geo::Point, max_core::geo::Point)> =
+                            None;
+
+                        for id in app.state_ref().unit_ids_in_order() {
+                            let Some(unit) = app.state_ref().unit(id) else {
+                                continue;
+                            };
+                            if unit.team != team_id {
+                                continue;
+                            }
+
+                            units.push(format!(
+                                "{}@({},{})",
+                                unit.unit_type as u8, unit.grid.x, unit.grid.y
+                            ));
+
+                            if let Some(cell) = max_core::unit_order::active_build_site(unit) {
+                                site = Some((id, unit.grid, cell));
+                            }
+                        }
+
+                        if units.is_empty() {
+                            continue;
+                        }
+
+                        eprintln!("[team {team}] units={}", units.join(" "));
+
+                        if let Some((id, builder, cell)) = site {
+                            eprintln!(
+                                "[site {team}] builder={}@({},{}) tape=({},{}) distance={}",
+                                id.0,
+                                builder.x,
+                                builder.y,
+                                cell.x,
+                                cell.y,
+                                (i32::from(builder.x) - i32::from(cell.x))
+                                    .abs()
+                                    .max((i32::from(builder.y) - i32::from(cell.y)).abs())
+                            );
+                        }
+                    }
                 }
             }
 

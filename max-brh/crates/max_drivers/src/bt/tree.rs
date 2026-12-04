@@ -2097,18 +2097,60 @@ fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType) -> BtStatu
         return BtStatus::Failure;
     };
 
+    let builder_id = UnitId(builder.id);
     let threat = blackboard.threat_map();
-    let site = if unit_type == UnitType::MiningStation {
-        let mines: Vec<ViewUnit> = blackboard.own_mines().into_iter().cloned().collect();
+    let mines: Vec<ViewUnit> = blackboard.own_mines().into_iter().cloned().collect();
+    let keep_cell = |cell: &Point| !mines.iter().any(|mine| heuristics::mine_covers(mine, *cell));
 
-        heuristics::best_mine_site_for(view, &threat, |cell| {
-            !mines
-                .iter()
-                .any(|mine| heuristics::mine_covers(mine, *cell))
+    // A site that covers the builder can start at once (no walk): the player's
+    // `GameManager_PathBuild` confirmation is exactly such an anchor. It is taken only
+    // when it is also a good site — the building then still stands next to the base
+    // (`near_own_building`) or, for a mine, over the ore (`site_still_usable`).
+    let covering = heuristics::covering_sites(builder.grid, unit_type)
+        .into_iter()
+        .filter(|site| heuristics::site_still_usable(view, unit_type, *site, Some(builder_id)))
+        .filter(|site| {
+            unit_type == UnitType::MiningStation
+                || heuristics::near_own_building(view, *site)
         })
+        .filter(|site| unit_type != UnitType::MiningStation || keep_cell(site))
+        .max_by_key(|site| match unit_type {
+            UnitType::MiningStation => heuristics::mine_site_score(view, &threat, *site),
+            _ => heuristics::build_site_score(view, &threat, *site),
+        });
+
+    // A builder already walking to a committed site keeps that target. The site
+    // score carries the Chebyshev distance to the team hub (`E_mine`/`E_build`), and
+    // the hub is the centroid of all own units: a walking builder drags it along, so
+    // a fresh pick every turn flips between two adjacent corners and the builder
+    // oscillates instead of arriving. The oracle's `TaskCreateBuilding` owns its
+    // `site` for the whole walk (`taskcreatebuilding.cpp`: a task field until
+    // `Finish`/`Abort`); the blackboard intent is that commitment.
+    let walking = blackboard
+        .construction_site(builder_id)
+        .filter(|site| heuristics::site_still_usable(view, unit_type, *site, Some(builder_id)));
+
+    let mut site = if walking.is_some() {
+        // A committed walk is not abandoned for a covering corner on the way.
+        walking
     } else {
-        heuristics::best_build_site(view, &threat, heuristics::unit_footprint(unit_type))
+        covering
     };
+
+    if site.is_none() {
+        let picked = if unit_type == UnitType::MiningStation {
+            heuristics::best_mine_site_for(view, &threat, keep_cell, Some(builder_id))
+        } else {
+            heuristics::best_build_site(
+                view,
+                &threat,
+                heuristics::unit_footprint(unit_type),
+                Some(builder_id),
+            )
+        };
+
+        site = picked;
+    }
 
     let Some(site) = site else {
         return BtStatus::Failure;
@@ -2125,9 +2167,42 @@ fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType) -> BtStatu
     source.repeat_build = false;
     source.move_to = site;
 
+    // A construction site can only be raised under its builder: `UnitInfo::StartBuilding`
+    // deploys the tape at `move_to` and the constructor only slides **inside** it
+    // (`DeployConstructionSiteUtilities`, `unitinfo.cpp:3816-3827`), so an anchor away
+    // from the builder leaves a tape nobody walks to. The oracle's AI therefore walks
+    // the builder to the site first and issues `BuildOrder()` once `grid == site`
+    // (`TaskCreateBuilding::Execute` appends a `TaskMove` to `site`,
+    // `taskcreatebuilding.cpp:735-...`, and `BeginBuilding` sends the order at
+    // `:227-236`). The tree picks the site by the map score, not by the builder's cell,
+    // so a builder that does not stand on (or inside the 2×2 anchor of) the chosen
+    // site walks there first; the build is re-issued on the next turn, when it stands
+    // on the anchor.
+    let size = heuristics::unit_footprint(unit_type);
+    let covers = heuristics::footprint_cells(site, size).contains(&builder.grid);
+
+    if !covers {
+        if already_issued(blackboard, &builder, UnitOrder::Move, site) {
+            return BtStatus::Failure;
+        }
+
+        let Some(command) = move_order_from_source(&source, builder_id, site) else {
+            return BtStatus::Failure;
+        };
+
+        blackboard.push_command(command);
+        blackboard.mark_issued(builder_id, UnitOrder::Move, site);
+        blackboard.remember_construction_site(builder_id, site);
+
+        return BtStatus::Success;
+    }
+
+    // The builder stands on the anchor: the walk is over and the site is started.
+    blackboard.forget_construction_site(builder_id);
+
     let Some(command) = order_from_source(
         &source,
-        UnitId(builder.id),
+        builder_id,
         UnitOrder::Build,
         UnitOrderState::Init,
         source.disabled_reaction_fire,
@@ -2136,7 +2211,7 @@ fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType) -> BtStatu
     };
 
     blackboard.push_command(command);
-    blackboard.mark_issued(UnitId(builder.id), UnitOrder::Build, site);
+    blackboard.mark_issued(builder_id, UnitOrder::Build, site);
 
     BtStatus::Success
 }
