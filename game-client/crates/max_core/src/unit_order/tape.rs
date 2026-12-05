@@ -1,0 +1,198 @@
+//! Tape positioning against a target cell and angles.
+//! Split from `unit_order` under HR-2.2; behaviour-neutral.
+
+use super::*;
+
+/// `UnitInfo::GetTargetUnitAngle` (`unitinfo.cpp:4147`) — the direction in
+/// which the builder enters the tape center and leaves it.
+///
+/// * `TAPE_POSITIONING_ENTER` — by cells: the tape is on the builder's cell
+///   (`Access_GetConstructionUtility(team, grid_x, grid_y)`), its `grid` is the 2×2
+///   anchor. Comparing `grid_x/grid_y` with the anchor yields exactly one of the four
+///   diagonal corners: both axes match — `SE`, only `x` — `NE`, only
+///   `y` — `SW`, otherwise `NW`. A 2×2 builder always stands in one of the four
+///   tape cells, so normally the angle is always diagonal (45°).
+/// * the other states (`LEAVE`) — toward `move_to` (C++
+///   `move_to_grid_x/move_to_grid_y`, in the port — `OrderData::move_to`): the sign
+///   of the difference on each axis independently; the builder's pixel position вЂ” the center
+///   of its cell (`UnitInfo::SetPosition`; in the port `x/y` are not recomputed when
+///   walking, so the cell is used).
+pub(crate) fn get_target_unit_angle(state: &GameState, unit: &UnitInfo, move_to: Point) -> i32 {
+    const UNIT_ANGLE_NE: i32 = 1;
+    const UNIT_ANGLE_SE: i32 = 3;
+    const UNIT_ANGLE_SW: i32 = 5;
+    const UNIT_ANGLE_NW: i32 = 7;
+
+    if unit.state == UnitOrderState::TapePositioningEnter {
+        // `Access_GetConstructionUtility(team, grid_x, grid_y)`: for a building
+        // the tape is registered in the hash in all four 2×2 cells, but its
+        // `grid` is the anchor (top-left corner).
+        let tape_grid = production::construction_utility(state, unit.team, unit.grid)
+            .and_then(|id| state.unit(id))
+            .map(|tape| tape.grid)
+            .unwrap_or(unit.target_grid);
+
+        if unit.grid.x == tape_grid.x {
+            if unit.grid.y == tape_grid.y {
+                UNIT_ANGLE_SE
+            } else {
+                UNIT_ANGLE_NE
+            }
+        } else if unit.grid.y == tape_grid.y {
+            UNIT_ANGLE_SW
+        } else {
+            UNIT_ANGLE_NW
+        }
+    } else {
+        let target_x = i32::from(move_to.x) * GFX_MAP_TILE_SIZE + GFX_MAP_TILE_SIZE / 2;
+        let target_y = i32::from(move_to.y) * GFX_MAP_TILE_SIZE + GFX_MAP_TILE_SIZE / 2;
+        let x = i32::from(unit.grid.x) * GFX_MAP_TILE_SIZE + GFX_MAP_TILE_SIZE / 2;
+        let y = i32::from(unit.grid.y) * GFX_MAP_TILE_SIZE + GFX_MAP_TILE_SIZE / 2;
+
+        if target_x > x {
+            if target_y > y {
+                UNIT_ANGLE_SE
+            } else {
+                UNIT_ANGLE_NE
+            }
+        } else if target_y > y {
+            UNIT_ANGLE_SW
+        } else {
+            UNIT_ANGLE_NW
+        }
+    }
+}
+
+/// The sign of the builder's "entry" into the tape on each axis вЂ” how many pixels it has
+/// already traveled from the center of its cell to the site center
+/// (`OffsetDrawZones(DIRECTION_OFFSETS[angle] * 8)`, `TAPE_STEPS` ticks).
+///
+/// For a 2×2 tape the builder stands in one of its four cells, so entry is
+/// always diagonal: `в€’1` on the side where the anchor matched its cell.
+/// For a 1×1 tape (engineer) the builder is exactly on its cell — there is no entry.
+pub(crate) fn tape_enter_direction(state: &GameState, unit: &UnitInfo) -> (i32, i32) {
+    let Some(tape) =
+        production::construction_utility(state, unit.team, unit.grid).and_then(|id| state.unit(id))
+    else {
+        return (0, 0);
+    };
+
+    if tape.unit_type != UnitType::LargeTape
+        || !production::site_covers(tape.unit_type, tape.grid, unit.grid)
+    {
+        return (0, 0);
+    }
+
+    (
+        if unit.grid.x == tape.grid.x { 1 } else { -1 },
+        if unit.grid.y == tape.grid.y { 1 } else { -1 },
+    )
+}
+
+/// Where the builder's cell shifts after four steps of 8 px
+/// (`PositionInTape`: `grid_x = x / GFX_MAP_TILE_SIZE`).
+///
+/// The builder's pixel is the center of its cell plus `32 * enter` (entry into the tape) plus
+/// `32 * leave` (exit). `x / 64` of that sum gives the cell shift:
+/// `enter + leave >= 1` → `+1`, `<= -2` → `-1`, otherwise the cell does not change.
+pub(crate) fn tape_leave_shift(enter: i32, leave: i32) -> i16 {
+    match enter + leave {
+        sum if sum >= 1 => 1,
+        sum if sum <= -2 => -1,
+        _ => 0,
+    }
+}
+
+/// `UnitInfo::PositionInTape` (`unitinfo.cpp:4414`).
+///
+/// The positioning loop is ported: `INIT в†’ ENTER`, `DEINIT в†’ LEAVE`,
+/// final rotation `Paths_UpdateAngle` toward [`get_target_unit_angle`], `moved` up to 4, then
+/// `RestoreOrders`. As in C++, while the builder has not turned to the center, `moved`
+/// **does not grow** — first rotation in place, then sliding (four steps
+/// `OffsetDrawZones` of 8 px).
+///
+/// `move_to` — the exit target (C++ `move_to_grid_x/move_to_grid_y`): on
+/// LEAVE completion C++ recomputes the cell from the pixel position
+/// (`grid_x = x / GFX_MAP_TILE_SIZE`) — the builder ends up in the tape cell
+/// closest to the target, and then walks (`ActivateEngineer` → `ORDER_MOVE`).
+pub(crate) fn position_in_tape(state: &mut GameState, unit: &mut UnitInfo, move_to: Point) {
+    ai_task_flag(state, "Positioning in tape");
+
+    if unit.state == UnitOrderState::TapePositioningInit {
+        unit.moved = 0;
+        unit.state = UnitOrderState::TapePositioningEnter;
+    } else if unit.state == UnitOrderState::TapePositioningDeinit {
+        unit.moved = 0;
+        unit.state = UnitOrderState::TapePositioningLeave;
+    }
+
+    refresh_screen(unit);
+
+    if unit.moved >= 4 {
+        // TODO(P3/P5): checks of `UnitsManager_IsEngaged` and site occupancy
+        // (`UnitInfo_IsSiteEngaged` requires `Access_GetConstructionUtility`).
+        let old_state = unit.state;
+        restore_orders(unit);
+        unit.moved = 0;
+
+        if unit.unit_type == UnitType::MasterBuilder {
+            // `PrepareConstructionSite` + `ScaleUnit(this, SHRINK)` — P3/P5.
+            let _ = scale_unit(unit, UnitOrderState::Shrink);
+        } else if unit.unit_type == UnitType::Constructor
+            && old_state == UnitOrderState::TapePositioningEnter
+        {
+            // `PrepareConstructionSite` has already been done by `StartBuilding`
+            // (the site is placed immediately on order, see
+            // `production::deploy_construction_site`). C++ turns the builder once more by 45°
+            // (`Paths_UpdateAngle(this, (angle + 1) & 0x07)`) and
+            // draws the working pose `DrawSpriteFrame(image_index + 16)`; the frame
+            // is chosen by the renderer from `ORDER_BUILD`/`BUILD_IN_PROGRESS`.
+            let target_angle = (i32::from(unit.angle) + 1) & 0x07;
+            let _ = paths_update_angle(unit, target_angle);
+        } else if old_state != UnitOrderState::TapePositioningEnter {
+            // `Hash_MapHash.Remove(this)` → `grid_x = x / GFX_MAP_TILE_SIZE` →
+            // `Hash_MapHash.Add(this)`: the cell is recomputed from the pixel
+            // position after four 8 px shifts.
+            let angle = get_target_unit_angle(state, unit, move_to);
+            let leave = DIRECTION_OFFSETS[usize::from((angle & 0x07) as u8)];
+            let (enter_x, enter_y) = tape_enter_direction(state, unit);
+
+            unit.grid = Point::new(
+                unit.grid
+                    .x
+                    .wrapping_add(tape_leave_shift(enter_x, i32::from(leave.x))),
+                unit.grid
+                    .y
+                    .wrapping_add(tape_leave_shift(enter_y, i32::from(leave.y))),
+            );
+            // C++ derives the cell from the pixel (`grid_x = x / GFX_MAP_TILE_SIZE`,
+            // after four 8 px `OffsetDrawZones` steps). The port keeps the shift in
+            // the frame (`tape_center_offset`), so the simulation cell changed
+            // without the pixel: align the pixel with the new cell — the pixel is
+            // authoritative for the following `UnitInfo::Move` (`x/y` + `moved`).
+            update_grid_position(unit);
+            refresh_screen(unit);
+
+            // back in the middle of its site after a failed way off, the builder
+            // is ready to leave again (`ScheduleDelayedTasks(true)`).
+            if unit.orders == UnitOrder::Build {
+                schedule_delayed_tasks(state, unit.id, true);
+            }
+        }
+    } else {
+        // C++: `if (moved || !Paths_UpdateAngle(this, target_angle))`.
+        // While `moved == 0`, each tick is one rotation step; the shift and counter
+        // start only after the angle matches the target.
+        let step = if unit.moved != 0 {
+            true
+        } else {
+            let target_angle = get_target_unit_angle(state, unit, move_to);
+            !paths_update_angle(unit, target_angle)
+        };
+
+        if step {
+            unit.moved = unit.moved.wrapping_add(1);
+            refresh_screen(unit);
+        }
+    }
+}
