@@ -1,0 +1,102 @@
+//! Pointer and button input state of the UI loop.
+//!
+//! Split from `lib` under HR-2.2; behaviour-neutral.
+
+use super::*;
+
+impl<D: Dispatcher> App<D> {
+    /// Remembers the mouse position for edge scrolling (`MouseMove`).
+    pub fn note_mouse_move(&mut self, x: i32, y: i32) {
+        if x < 0 || y < 0 {
+            self.scroll.clear_pointer();
+        } else {
+            self.scroll.set_pointer(x, y);
+        }
+    }
+    /// LMB click: with `click_scroll` enables the "hold" for scrolling.
+    pub fn note_mouse_click(&mut self, x: i32, y: i32) {
+        if x >= 0 && y >= 0 {
+            self.scroll.press(x, y);
+        }
+    }
+    /// Arms the GNW press state of a left button press (`MouseClick`).
+    ///
+    /// `button.c:562-644`: the pressed picture appears while the pointer is held over
+    /// the button — the action itself runs only on the release
+    /// ([`crate::press::released_in`], `button.c:670-760`).
+    pub fn note_button_press(&mut self, x: i32, y: i32) {
+        if x >= 0 && y >= 0 {
+            crate::press::arm(x, y);
+        }
+    }
+    /// `MouseMove`: the pressed picture follows the cursor
+    /// (`button.c:478-503` — leaving the button restores `*U`).
+    pub fn track_button_pointer(&mut self, x: i32, y: i32) {
+        crate::press::track(x, y);
+    }
+    /// Left button release at `(x, y)`: ends the hold and starts the release pulse.
+    pub fn release_button_press_at(&mut self, x: i32, y: i32) {
+        crate::press::release(x, y);
+    }
+    /// Left button release without a coordinate (an input source that only reports
+    /// the event): keeps the last tracked pointer.
+    pub fn release_button_press(&mut self) {
+        crate::press::release_here();
+    }
+    /// Drops the press feedback immediately (the click changed the screen).
+    pub fn clear_button_press(&mut self) {
+        crate::press::clear();
+    }
+    /// The pressed point, if the feedback is still visible (for tests/frames).
+    pub fn button_press(&self) -> Option<(i32, i32)> {
+        crate::press::point()
+    }
+    /// One drawn frame: shrinks the release pulse.
+    pub fn advance_button_press(&self) {
+        crate::press::advance();
+    }
+    /// Scroll state (pointer/hold) — for tests and the live UI.
+    pub fn scroll_state(&self) -> &scroll::ScrollState {
+        &self.scroll
+    }
+    /// One frame of edge scrolling — a port of `GameManager_ProcessInput` →
+    /// `GameManager_SetGridOffset` → `GameManager_ScrollMainMapView`.
+    ///
+    /// Returns the camera shift in screen pixels, if any. The shift
+    /// is applied to [`App::viewport`] by the same function
+    /// [`Viewport::scroll_by_screen`] as the rest of the mouse input, so clicks
+    /// after scrolling hit the same cells.
+    ///
+    /// `click_scroll`: with `true` the map moves only while the LMB is "held"
+    /// (`GameManager_SetGridOffset`, `game_manager.cpp:6352`); with `false` — on
+    /// hover. `quick_scroll` — "Scroll Speed" (`GridStepLevel`,
+    /// `game_manager.cpp:1711`).
+    pub fn update_scroll(&mut self, dt: f32) -> Option<(i32, i32)> {
+        self.scroll.tick(dt);
+
+        let (dx, dy) = self.scroll.step(
+            dt,
+            self.preferences.click_scroll,
+            self.preferences.quick_scroll,
+        )?;
+
+        if dx == 0 && dy == 0 {
+            return None;
+        }
+
+        let before = self.viewport.center();
+        self.viewport.scroll_by_screen(dx, dy);
+
+        // `GameManager_ScrollMainMapView` returns `false` if the map boundaries
+        // did not change; at the map edge the step is not counted as scrolling.
+        if self.viewport.center() == before {
+            return None;
+        }
+
+        // A real scroll is a `MAP_VIEW_SCROLL` update: the command popup closes
+        // (`GameManager_DeinitPopupButtons`, `game_manager.cpp:1769`).
+        self.deinit_popup_buttons();
+
+        Some((dx, dy))
+    }
+}

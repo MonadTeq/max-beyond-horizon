@@ -1,0 +1,236 @@
+//! Network frame sinks of the window and the UI session.
+//!
+//! Split from `main` under HR-2.2; behaviour-neutral.
+
+use super::*;
+
+/// SDL3 window: library frame → texture → screen.
+#[cfg(feature = "sdl")]
+pub(crate) struct WindowSink {
+    pub(crate) window: max_render::SdlWindow,
+}
+
+#[cfg(feature = "sdl")]
+impl max_app::net::FrameSink for WindowSink {
+    /// The window-only sink has no input: `--connect --sdl` without the HUD.
+    fn poll_input(&mut self, _app: &mut App<NetworkDispatcher>) -> bool {
+        true
+    }
+
+    fn render(&mut self, app: &mut App<NetworkDispatcher>) -> bool {
+        app.update_visual_units(1.0 / 60.0);
+        let buffer = app.render_frame();
+        // One drawn frame of the press feedback: this sink bypasses `Screen::render`.
+        app.advance_button_press();
+
+        // Presentation only: a hidden window is not drawn, the lockstep loop
+        // keeps running (barriers/timers are not tied to focus).
+        if self.window.should_present() {
+            self.window
+                .set_bloom_regions(bloom_regions_for_session(app));
+            if let Err(error) = self.window.present(&buffer) {
+                eprintln!("SDL: {error}");
+                return false;
+            }
+        }
+
+        // One Tracy frame per drawn loop iteration (no-op without `profile-tracy`).
+        tracy_frame!();
+
+        self.window.poll()
+    }
+}
+
+/// Session frames: input (mouse/keys) → HUD, map + HUD → window.
+///
+/// The two hooks are the phases of the shared session step (SDL/UI Stage C1):
+/// [`max_app::net::FrameSink::poll_input`] and
+/// [`max_app::net::FrameSink::render`], run by `net::run_game_loop` around the one
+/// tick. Input is handled by [`handle_session_input`]: a click on an own unit —
+/// selection (a repeated click opens its menu), LMB on a cell — a move order
+/// (packet 38), a click on an enemy — attack (08), RMB — select/inspect or cancel
+/// the order modes, the buttons End Turn/Menu. The session channel decides what
+/// happens to the orders (SDL/UI Stage C2): the network loop collects them itself
+/// (`net::flush_hud_orders`) — no `online` flag is passed.
+///
+/// The window shows the game frame itself: there is no in-window menu bar, and
+/// the `Setup` dialog's video rows belong to the menu client, so a session only
+/// forwards input to the HUD.
+#[cfg(feature = "sdl")]
+pub(crate) struct UiSessionSink<'a> {
+    /// Window and HD layers; presentation only.
+    pub(crate) presentation: &'a mut WindowPresentation,
+    pub(crate) screen: Screen,
+    pub(crate) buffer: max_render::buffer::RgbaBuffer,
+    pub(crate) status: String,
+    pub(crate) game_id: String,
+    /// QA layer 2.5: the same event stream that goes to the HUD.
+    pub(crate) recorder: Option<&'a mut Recorder>,
+    /// `Transition::LeaveSession` is waiting for the panel cover halves to close
+    /// (`MenuLandingSequence::ClosePanel`, `menulandingsequence.cpp:141`).
+    pub(crate) leaving: bool,
+    /// The match's first frame: `GameManager_LandingSequence.OpenPanel()`
+    /// (`game_manager.cpp:1953`) runs once, on the frame that starts the session.
+    pub(crate) started: bool,
+}
+
+#[cfg(feature = "sdl")]
+impl max_app::net::FrameSink for UiSessionSink<'_> {
+    fn poll_input(&mut self, app: &mut App<NetworkDispatcher>) -> bool {
+        app.update_visual_units(1.0 / 60.0);
+
+        if !self.started {
+            self.started = true;
+            // The panel covers of a started match slide apart (`OpenPanel`,
+            // `menulandingsequence.cpp:112`).
+            app.open_panel();
+        }
+
+        // The panel opening/closing animation (`MenuLandingSequence`) on the fixed
+        // 1/60 s frame clock of the network session.
+        app.advance_panel_animation(1.0 / 60.0);
+
+        // 1. This frame's input → HUD (selection, orders, buttons).
+        if let Some(recorder) = self.recorder.as_deref_mut() {
+            recorder.begin_frame();
+        }
+
+        let (running, events) = self.presentation.window.poll_input();
+        // Auto mode: a resize/fullscreen transition re-picks `S` before the
+        // frame of this loop iteration is built (`adaptive-scale.md`).
+        self.presentation.sync_auto_scale(app.assets());
+
+        for event in events {
+            let input = input_event(event);
+
+            if let Some(recorder) = self.recorder.as_deref_mut() {
+                recorder.record(
+                    input,
+                    RecordContext {
+                        in_session: true,
+                        text_open: app.hud().chat.is_active(),
+                    },
+                );
+            }
+
+            match handle_session_input(app, input) {
+                Transition::None => {}
+                Transition::LeaveSession => {
+                    // `GameManager_GameLoopCleanup` (`game_manager.cpp:2013`):
+                    // the panel covers go back over the interface (with `ICLOS0`)
+                    // before the session window is left. A repeated request while the
+                    // animation runs is the same leave, not a new one.
+                    if !self.leaving && !app.close_panel() {
+                        self.leaving = true;
+                    }
+                }
+                Transition::Quit => self.leaving = true,
+                Transition::ApplyPreferences(preferences) => {
+                    app.set_preferences(*preferences);
+                    app.persist_preferences();
+                }
+                // The video rows belong to the `Setup` dialog of the main menu;
+                // an in-session `Preferences` window has no room for them.
+                Transition::SetVideo(_) => {}
+                // The GPU adapter row is likewise a main-menu `Setup` row.
+                Transition::SetGpuAdapter(_) => {}
+                Transition::StartSession(_)
+                | Transition::StartLocal(_)
+                | Transition::StartMission(_)
+                | Transition::StoryFinished => {}
+            }
+        }
+
+        if !running || (self.leaving && !app.panel_closing()) {
+            return false;
+        }
+
+        // Preferences active in any match (including network):
+        // edge scrolling (`click_scroll`/`quick_scroll`) and the camera following
+        // the selection (`follow_unit`). Auto-selection (`auto_select`) is enabled
+        // in `App::tick`, which the session step runs.
+        app.update_scroll(1.0 / 60.0);
+        app.follow_selected_unit();
+
+        true
+    }
+
+    fn render(&mut self, app: &mut App<NetworkDispatcher>) -> bool {
+        // 2. Frame: map + HUD over it.
+        self.status = format!(
+            "IN SESSION · {} · tick={} turn={} · LMB select/move · RMB select/cancel · Esc cancel",
+            self.game_id,
+            app.ticks(),
+            app.state_ref().turn_counter()
+        );
+
+        let view = ScreenView {
+            width: self.buffer.width(),
+            height: self.buffer.height(),
+            status: &self.status,
+            mouse: None,
+            focus: 0,
+            app: Some(app),
+            missions: None,
+        };
+        // The 1:1 frame is always built: `Screen::render` steps the
+        // button-press pulse (its only side effect), which the HD path keeps.
+        self.screen.render(&mut self.buffer, view);
+
+        // HD presentation: `640·S × 480·S` from the remaster layers, else the
+        // nearest `×S` upscale of the 1:1 frame for the non-session screens.
+        self.presentation
+            .render_hd(&self.screen, view, &self.buffer);
+
+        // 1.4.2 alt-tab gate: while the window is minimized/occluded the frame
+        // is not uploaded, but the network loop keeps ticking — barrier
+        // timeouts and turn timers are not affected by focus.
+        if self.presentation.window.should_present() {
+            let bloom_regions = bloom_regions_for(&self.screen, app);
+            if let Err(error) = self.presentation.present(&self.buffer, bloom_regions) {
+                eprintln!("SDL: {error}");
+                return false;
+            }
+        }
+
+        // One Tracy frame per drawn loop iteration of a session: in `--ui` this
+        // loop replaces the menu loop above while the match runs
+        // (no-op without `profile-tracy`).
+        tracy_frame!();
+
+        true
+    }
+
+    /// The "session is warming up… attempt N" line over the window: while
+    /// `SessionHandle::start` is repeated, there are no match frames yet.
+    fn join_status(&mut self, message: &str) -> bool {
+        self.status = message.to_string();
+        // No match yet — the menu application type (default dispatcher).
+        let view: ScreenView<'_> = ScreenView {
+            width: self.buffer.width(),
+            height: self.buffer.height(),
+            status: &self.status,
+            mouse: None,
+            focus: 0,
+            app: None,
+            missions: None,
+        };
+        self.presentation.begin_ui_capture();
+        self.screen.render(&mut self.buffer, view);
+        self.presentation.end_ui_capture();
+        self.presentation
+            .render_hd(&self.screen, view, &self.buffer);
+
+        if self.presentation.window.should_present() {
+            if let Err(error) = self
+                .presentation
+                .present(&self.buffer, max_render::BloomRegions::none())
+            {
+                eprintln!("SDL: {error}");
+                return false;
+            }
+        }
+
+        true
+    }
+}

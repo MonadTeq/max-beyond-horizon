@@ -1,0 +1,182 @@
+//! Frame barriers and the lockstep position of the network game loop.
+//!
+//! Split from `net` under HR-2.2; behaviour-neutral.
+
+use super::*;
+
+impl App<NetworkDispatcher> {
+    /// 00: `++Remote_FrameSyncCounter[own]` through the facade, then the packet.
+    pub(crate) fn barrier_begin(&mut self) -> Vec<Packet> {
+        let team = self.universe.dispatcher().local_team();
+        let counter = self.universe.step_begin_turn_barrier(team);
+        self.universe.dispatcher_mut().record_begin(counter)
+    }
+    /// 53: the owner's complex totals for the 1-based `GameManager_TurnCounter`.
+    pub(crate) fn barrier_complex(&mut self) -> Vec<Packet> {
+        let team = self.universe.dispatcher().local_team();
+        // `GameManager_TurnCounter` is 1-based, `GameState::turn_counter` starts at 0.
+        let turn = self.universe.snapshot().turn_counter() + 1;
+        self.universe.dispatcher_mut().record_complex(turn);
+        // Read-only projection after the record — the payload of the legacy `complex`.
+        vec![complex_summary_for(self.universe.snapshot(), team, turn)]
+    }
+    /// 52: `++Remote_TurnIndices[own]` through the facade, then the packet.
+    pub(crate) fn barrier_end(&mut self) -> Vec<Packet> {
+        let team = self.universe.dispatcher().local_team();
+        let counter = self.universe.step_end_turn_barrier(team);
+        self.universe.dispatcher_mut().record_end(counter)
+    }
+    /// 54: `++Remote_StateSyncIndex` and the owner's authoritative team state.
+    pub(crate) fn barrier_sync(&mut self) -> Vec<Packet> {
+        let team = self.universe.dispatcher().local_team();
+        let index = self.universe.dispatcher_mut().record_sync();
+        state_sync_for(self.universe.snapshot(), team, index)
+            .into_iter()
+            .map(Packet::StateSync)
+            .collect()
+    }
+    /// 45: `++Remote_NextTurnIndices[own]` and the own CRC of the 45 round.
+    pub(crate) fn barrier_crc(&mut self) -> Vec<Packet> {
+        let team = self.universe.dispatcher().local_team();
+        let index = self.universe.step_crc_barrier(team);
+        let checksum = self.universe.snapshot().state_checksum();
+        self.universe.dispatcher_mut().record_crc(index, checksum)
+    }
+    /// H4: read-only lockstep position of the local client at `phase`.
+    ///
+    /// The values are the same counters the barrier FSM exchanged
+    /// (`Remote_FrameSyncCounter`/`Remote_TurnIndices`/`Remote_StateSyncIndex`/
+    /// `Remote_NextTurnIndices` of the own team), which is exactly what a
+    /// takeover must compare before letting the survivors resume.
+    pub(crate) fn lockstep_position(&self, phase: BarrierPhase) -> p2p::LockstepPosition {
+        let local = self.universe.dispatcher().local_team().0 as usize;
+        let state = self.universe.snapshot();
+        p2p::LockstepPosition {
+            turn_counter: state.turn_counter(),
+            phase: p2p::phase_tag(phase),
+            begin: state.frame_sync_counter()[local],
+            end: state.turn_indices()[local],
+            sync: self.universe.dispatcher().sync_index(),
+            crc: state.next_turn_indices()[local],
+        }
+    }
+    /// Whether the current barrier phase is complete (all peers reported).
+    pub(crate) fn barrier_reached(&self) -> bool {
+        self.universe.dispatcher().reached(&self.universe)
+    }
+    /// Whether all peers' CRC matches the own one (after the 45 barrier).
+    pub(crate) fn crc_matches(&self) -> bool {
+        self.universe.dispatcher().crc_matches(&self.universe)
+    }
+    /// Peer teams whose barriers must be awaited (`TEAM_TYPE_REMOTE`).
+    pub(crate) fn peer_count(&self) -> usize {
+        self.universe
+            .dispatcher()
+            .remote_teams(&self.universe)
+            .count()
+    }
+    /// Sends barrier packets without registering in the transport tracker (the retries
+    /// are done by [`BarrierPending`], so there is no double tracking).
+    pub(crate) async fn send_barrier<I: HostIo>(io: &mut I, packets: &[Packet]) -> Result<()> {
+        for packet in packets {
+            io.send_packet_untracked(packet.clone())
+                .await
+                .context("отправка барьера")?;
+        }
+        Ok(())
+    }
+    /// Per-frame barrier 01 (real-time pacing, §8.6) — A5: immediate, untracked.
+    pub(crate) async fn send_frame_barrier<I: HostIo>(
+        &mut self,
+        io: &mut I,
+        frame_counter: &mut u8,
+    ) -> Result<()> {
+        *frame_counter = frame_counter.wrapping_add(1) & 0x3F;
+        let team = self.universe.dispatcher().local_team();
+        let command = Command::FrameBarrier(Packet01FrameBarrier {
+            team,
+            counter: *frame_counter,
+        });
+        self.apply_immediate(command.clone());
+        io.send_packet_untracked(Packet::Command(command))
+            .await
+            .context("отправка барьера 01")
+    }
+    /// Waits until all peers send the values of the current barrier.
+    ///
+    /// While waiting: drains events (applying commands/54), repeats the barrier
+    /// packets via [`HostIo::send_packet_untracked`] every 3 s, sends 01 and after
+    /// 30 s logs the timeout (but keeps waiting, like the Rust client in
+    /// `docs/barrier-flow.md` §3).
+    pub(crate) async fn wait_barrier<I: HostIo>(
+        &mut self,
+        io: &mut I,
+        stats: &mut GameLoopStats,
+        frame_counter: &mut u8,
+        options: &NetworkOptions,
+        phase: BarrierPhase,
+        packets: Vec<Packet>,
+        last_closed: &mut Vec<Packet>,
+    ) -> Result<WaitOutcome> {
+        let mut pending = BarrierPending::new(packets, Instant::now());
+        // H4: publish the lockstep position before waiting, so a takeover
+        // proposal is validated against the barrier the client is really at.
+        let position = self.lockstep_position(phase);
+        io.note_lockstep(position);
+
+        loop {
+            match self.pump_events(io, stats, options).await? {
+                PumpOutcome::Stop => return Ok(WaitOutcome::Stopped),
+                PumpOutcome::ResendBarrier => {
+                    // H5: a peer (re)connected. Peers that are at or ahead of this
+                    // barrier already hold these values (re-applying them is
+                    // idempotent), while a peer that is one phase behind gets the
+                    // packet it missed — no 3 s retransmit wait.
+                    let mut replay = last_closed.clone();
+                    replay.extend(pending.packets.iter().cloned());
+                    if !replay.is_empty() {
+                        tracing::warn!(
+                            "барьер {}: пир переподключён — повтор закрытого и текущего \
+                             барьера ({} пакет(ов))",
+                            phase.name(),
+                            replay.len()
+                        );
+                        Self::send_barrier(io, &replay).await?;
+                    }
+                }
+                PumpOutcome::Continue => {}
+            }
+            // H4 quorum gate: the barrier is closed only when the authority can
+            // still reach a quorum (`reachable_peers + 1 >= quorum`). The FSM
+            // itself is untouched — the gate is a transport predicate.
+            if self.barrier_reached() && io.quorum_allows_barrier() {
+                *last_closed = pending.packets.clone();
+                return Ok(WaitOutcome::Reached);
+            }
+
+            match pending.poll(Instant::now()) {
+                Some(BarrierPoll::Retransmit) => {
+                    tracing::debug!(
+                        "барьер {}: повтор #{} ({} пакет(ов))",
+                        phase.name(),
+                        pending.attempts,
+                        pending.packets.len()
+                    );
+                    Self::send_barrier(io, &pending.packets).await?;
+                }
+                Some(BarrierPoll::TimedOut) => {
+                    stats.barrier_timeouts = stats.barrier_timeouts.saturating_add(1);
+                    tracing::warn!(
+                        "барьер {} не дождался пиров за {:?}; продолжаем ждать",
+                        phase.name(),
+                        BARRIER_TIMEOUT
+                    );
+                }
+                None => {}
+            }
+
+            self.send_frame_barrier(io, frame_counter).await?;
+            tokio::time::sleep(options.event_wait).await;
+        }
+    }
+}

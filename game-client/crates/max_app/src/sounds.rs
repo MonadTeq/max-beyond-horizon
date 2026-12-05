@@ -1,0 +1,277 @@
+//! Presentation audio: effects, music events and unit loops.
+//!
+//! Split from `lib` under HR-2.2; behaviour-neutral.
+
+use super::*;
+
+impl<D: Dispatcher> App<D> {
+    /// Puts a sound into the frame queue (played by `main.rs` via `AudioPlayer`).
+    pub fn play_sfx(&mut self, sfx: sfx::Sfx) {
+        self.sounds.push(sfx);
+    }
+    /// Sounds accumulated since the previous call.
+    pub fn take_sounds(&mut self) -> Vec<sfx::Sfx> {
+        std::mem::take(&mut self.sounds)
+    }
+    /// Current sound queue (for tests/QA).
+    pub fn sounds(&self) -> &[sfx::Sfx] {
+        &self.sounds
+    }
+    /// Takes combat events from the simulation and turns them into frame sounds.
+    ///
+    /// Called right after `GameState::tick` (in [`App::tick`] and
+    /// `App::local_update`): the simulation accumulates `max_core::UnitSound`
+    /// (`PrepareFire`/`StartExplosion`), while the resource and volume are chosen by the
+    /// `SC_UNITS` table ([`sfx::combat_sound`]). The queue is played once per frame by
+    /// [`App::present_combat_audio`] (`main.rs`), which is what keeps a shot's sound
+    /// in the frame of its flash; a mock player is used in tests.
+    pub fn collect_combat_sounds(&mut self) -> usize {
+        // The frame queue: `main.rs` takes it every frame. QA/headless runs
+        // do not play sound, so old events are trimmed so that the queue
+        // does not grow over tens of thousands of soak frames.
+        const MAX_QUEUED: usize = 64;
+
+        let events = self.universe.take_unit_sounds();
+        let camera = sfx::CameraAttenuation::for_viewport(&self.map_viewport());
+        let mut added = 0;
+
+        for event in events {
+            if let Some(sound) = sfx::combat_sound(event) {
+                // `PlaySfx` multiplies the table volume by the positional factors
+                // (`sound_manager.cpp:483-484`) at the event's cell (`:465-466`).
+                self.unit_sounds.push(camera.apply(sound, event.grid));
+                added += 1;
+            }
+        }
+
+        if self.unit_sounds.len() > MAX_QUEUED {
+            let excess = self.unit_sounds.len() - MAX_QUEUED;
+            self.unit_sounds.drain(0..excess);
+        }
+
+        added
+    }
+    /// Takes the combat sounds of the facade event stream ([`App::tick`], stage A).
+    ///
+    /// The facade publishes `GameEvent::Sound` from `GameState::unit_sounds`, so the
+    /// frame queue stays exactly the same as with [`App::collect_combat_sounds`].
+    ///
+    /// It also consumes [`GameEvent::EnemySpotted`] — the radar ping of
+    /// `UnitInfo::SpotByTeam` (`unitinfo.cpp:2833-2834`): the `MESSAGE_BOX_NOTICE`
+    /// «Enemy %s in radar range.» (`GameManager_NotifyEvent`,
+    /// `game_manager.cpp:3458`) and the log line. The other events are ignored in
+    /// stage A: the local match still reads its UI reports from the state
+    /// (`local.rs`, the `local_update` tick path).
+    pub(crate) fn collect_facade_sounds(&mut self) -> usize {
+        const MAX_QUEUED: usize = 64;
+
+        // Separate field borrows: the cursor and the facade are disjoint fields.
+        let events = self.universe_events.drain(&mut self.universe);
+        let camera = sfx::CameraAttenuation::for_viewport(&self.map_viewport());
+        let mut added = 0;
+
+        for event in events {
+            match event {
+                GameEvent::Sound(event) => {
+                    if let Some(sound) = sfx::combat_sound(event) {
+                        self.unit_sounds.push(camera.apply(sound, event.grid));
+                        added += 1;
+                    }
+                }
+                GameEvent::EnemySpotted { unit } => {
+                    // `UnitInfo::SpotByTeam` → `RadarPing`
+                    // (`unitinfo.cpp:2833-2834/3711-3717`) →
+                    // `GameManager_NotifyEvent(this, 0)` (`game_manager.cpp:3458`):
+                    // the `MESSAGE_BOX_NOTICE` «Enemy %s in radar range.» at the top
+                    // of the map, and the same line in the log. `enemy_halt` is what
+                    // stopped the moving unit (`access.cpp:827-868`).
+                    if let Some(spotted) = self.state_ref().unit(unit) {
+                        let message = panels::enemy_spotted_message(spotted.unit_type);
+                        // `GameManager_NotifyEvent` records the unit *and* its
+                        // position for F1 (`GameManager_UnknownUnit3` /
+                        // `GameManager_SpottedEnemyPosition`, `:3453-3456`).
+                        self.hud.spotted = Some(crate::hud::SpottedTarget {
+                            unit: Some(unit),
+                            grid: spotted.grid,
+                        });
+                        self.hud.push_log(message.clone());
+                        self.hud
+                            .set_hint_styled(message, panels::MessageBoxStyle::Notice);
+                    }
+                }
+                GameEvent::Sabotage(report) => self.report_sabotage(report),
+                _ => {}
+            }
+        }
+
+        if self.unit_sounds.len() > MAX_QUEUED {
+            let excess = self.unit_sounds.len() - MAX_QUEUED;
+            self.unit_sounds.drain(0..excess);
+        }
+
+        added
+    }
+    /// The notification of a successful capture/disable — the two sides of
+    /// `GameManager_NotifyEvent` (`game_manager.cpp:3445-3527`).
+    ///
+    /// * the attacker's client: «%s has been captured!» (`_(3206)`, `V_M243`) /
+    ///   «%s has been disabled!» (`_(20c3)`, `V_M249`);
+    /// * the victim's client: «Enemy unit captured.» (`_(8c00)`, `V_M239`) /
+    ///   «Enemy unit disabled for %i turns.» (`_(ea13)`/`_(836d)`, `V_M244`,
+    ///   `units_manager.cpp:4418-4433`).
+    ///
+    /// `PlayVoice(id1, id2)` picks one of the male/female variants at random in C++;
+    /// the port always plays the first id of the range (audio is presentation only).
+    pub(crate) fn report_sabotage(&mut self, report: max_core::game::SabotageReport) {
+        let player = self.state_ref().player_team();
+        let name = crate::buildmenu::unit_name(report.unit_type);
+
+        let (message, voice) = if report.attacker == player {
+            if report.captured {
+                (
+                    format!("{name} has been captured!"),
+                    sfx::Sfx::CaptureAttacker,
+                )
+            } else {
+                (
+                    format!("{name} has been disabled!"),
+                    sfx::Sfx::DisableAttacker,
+                )
+            }
+        } else if report.team == player {
+            if report.captured {
+                ("Enemy unit captured.".to_string(), sfx::Sfx::CaptureVictim)
+            } else if report.turns <= 1 {
+                (
+                    "Enemy unit disabled for 1 turn.".to_string(),
+                    sfx::Sfx::DisableVictim,
+                )
+            } else {
+                (
+                    format!("Enemy unit disabled for {} turns.", report.turns),
+                    sfx::Sfx::DisableVictim,
+                )
+            }
+        } else {
+            // Neither the saboteur's nor the victim's player: the oracle draws no
+            // message (`GameManager_PlayerTeam` gates both branches).
+            return;
+        };
+
+        self.hud.push_log(message.clone());
+        self.hud
+            .set_hint_styled(message, panels::MessageBoxStyle::Notice);
+        self.play_sfx(voice);
+    }
+    /// Takes the facade events for the presentation music layer (D2).
+    ///
+    /// The music director reads [`GameEvent`]s only — it never gets a [`StateRef`] or the
+    /// universe itself, so it cannot mutate the simulation. The cursor is a dedicated
+    /// position in the facade event buffer (owner decision 6): draining it here does not
+    /// steal the combat sounds or the turn notices, and the buffer is not part of
+    /// `snapshot_bytes`/CRC.
+    pub fn take_music_events(&mut self) -> Vec<GameEvent> {
+        // Disjoint field borrows: the music cursor and the facade.
+        self.music_events.drain(&mut self.universe)
+    }
+    /// Takes the combat sounds accumulated since the previous call.
+    ///
+    /// The frame loop must drain the queue once per **frame** through
+    /// [`Self::present_combat_audio`]: draining it from an input-event loop (as
+    /// the UI once did) defers every shot to the next mouse/key event.
+    pub fn take_unit_sounds(&mut self) -> Vec<sfx::CombatSfx> {
+        std::mem::take(&mut self.unit_sounds)
+    }
+    /// Queues the engine/building/turret sounds of the selected unit for this tick.
+    ///
+    /// Oracle: `SoundManager::PlaySfx(unit, SfxType)` is called for
+    /// `GameManager_SelectedUnit` only — `UnitInfo::Move` (`unitinfo.cpp:1749-1758`),
+    /// `UnitsManager_ProcessOrderBuild` (`units_manager.cpp:2856-2872`) and
+    /// `ORDER_STATE_ATTACK_BEGINNING` (`:2817-2822`). The tags and volumes come from
+    /// `SC_UNITS` ([`sfx::unit_sound`]); the state machine is
+    /// [`unitsfx::SelectedUnitSounds`]. Presentation only.
+    pub fn collect_selected_unit_sounds(&mut self) -> usize {
+        const MAX_QUEUED: usize = 64;
+
+        let selected = self.hud.selected;
+        let camera = sfx::CameraAttenuation::for_viewport(&self.map_viewport());
+        let update = self
+            .unit_sfx
+            .update(self.universe.snapshot(), selected, Some(camera));
+        let added = update.plays.len();
+
+        self.unit_loop = update.looping;
+        self.unit_loop_restart = update.restart;
+        self.unit_sounds.extend(update.plays);
+
+        if self.unit_sounds.len() > MAX_QUEUED {
+            let excess = self.unit_sounds.len() - MAX_QUEUED;
+            self.unit_sounds.drain(0..excess);
+        }
+
+        added
+    }
+    /// Current combat sound queue (for tests/QA).
+    pub fn unit_sounds(&self) -> &[sfx::CombatSfx] {
+        &self.unit_sounds
+    }
+    /// The persistent loop of the selected unit that must keep sounding
+    /// (`idle`/`drive`/`building`), with the camera-attenuated gain of the frame.
+    pub fn unit_loop(&self) -> Option<sfx::CombatSfx> {
+        self.unit_loop
+    }
+    /// Plays the combat sounds of the frame that has just been simulated.
+    ///
+    /// Oracle: `UnitInfo::PrepareFire` (`unitinfo.cpp:4725`) calls
+    /// `PlaySfx(this, Unit::SFX_TYPE_FIRE)` **synchronously**, a few lines before it
+    /// draws the firing frame (`DrawSpriteFrame(unit_angle + firing_image_base)`,
+    /// `unitinfo.cpp:4730-4745`), so the gunshot and the flash belong to one frame.
+    /// `PlaySfx` only queues a `SoundJob`, which the background process starts on
+    /// the same frame's message pump (`process_bk`, `input.cpp:326`/`gnw.c:909` →
+    /// `SoundManager::ProcessJobs`, `sound_manager.cpp:646/680`) and never on a
+    /// game input event.
+    ///
+    /// The port keeps the simulation free of the audio device (DESIGN §6.1): the
+    /// tick accumulates [`max_core::game::UnitSound`]s, and the driver hands them
+    /// to the device here — once per frame, after the fixed-step ticks of the frame
+    /// and before that frame is drawn, so the shot is heard with its flash.
+    /// Returns the number of clips submitted to the device.
+    pub fn present_combat_audio(&mut self, audio: &mut crate::audio::AudioPlayer) -> usize {
+        let enabled = self.sound_enabled();
+        let mut submitted = 0;
+
+        for sound in self.take_unit_sounds() {
+            if enabled && audio.play_gain(sound.tag, crate::audio::PlayMode::Once, sound.gain) {
+                submitted += 1;
+            }
+        }
+
+        // The persistent unit loop — `SoundManager::m_sfx` (`sound_manager.cpp:783-789`):
+        // `PlaySfx` starts it only on a kind change (`:431`), and
+        // `UpdateSfxPosition` (`:496-539`) re-applies its positional volume every
+        // camera move, so an unchanged loop only gets a new gain.
+        match (enabled, self.unit_loop) {
+            (true, Some(unit_loop)) => {
+                let restart =
+                    self.unit_loop_restart || audio.unit_loop_name() != Some(unit_loop.tag);
+
+                if restart {
+                    if audio.play_unit_loop(unit_loop.tag, unit_loop.gain) {
+                        submitted += 1;
+                    }
+                } else {
+                    audio.set_unit_loop_gain(unit_loop.gain);
+                }
+            }
+            _ => {
+                if audio.unit_loop_name().is_some() {
+                    audio.stop_unit_loop();
+                }
+            }
+        }
+
+        self.unit_loop_restart = false;
+
+        submitted
+    }
+}
