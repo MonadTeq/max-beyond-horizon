@@ -1,190 +1,191 @@
-# GameUniverse — фасад ядра над `max_core`
+# GameUniverse — the core facade over `max_core`
 
-> Статус: **УТВЕРЖДЕНО владельцем 2026-11-23** (решения §7 приняты в полном
-> объёме; пункт 4 — в скорректированной формулировке §2, взамен исходной, которая
-> смешивала `turn_counter` и барьерные счётчики). Проект архитектурного решения;
-> реализация — этапами (A)→(B), см. §6.
+> Status: **APPROVED by the owner on 2026-11-23** (the decisions of §7 are accepted in
+> full; item 4 — in the corrected wording of §2, replacing the original one, which
+> mixed `turn_counter` and the barrier counters). An architectural decision draft;
+> implementation — in stages (A)→(B), see §6.
 >
-> Источники: `max-brh/crates/max_core/src/{game,events,crc,lib}.rs`,
+> Sources: `max-brh/crates/max_core/src/{game,events,crc,lib}.rs`,
 > `max-brh/crates/max_types/src/{input,unit,lib}.rs`,
 > `max-brh/crates/max_net/src/wire/command.rs`,
 > `max-brh/crates/max_app/src/{lib,local,net}.rs`.
-> Границы слоёв — `max_types::lib.rs:1-33`, `max_core::lib.rs:1-104`,
-> `../README.md` (схема слоёв).
+> Layer boundaries — `max_types::lib.rs:1-33`, `max_core::lib.rs:1-104`,
+> `../README.md` (the layer diagram).
 
-## 0. Суть решения
+## 0. The essence of the decision
 
-`GameUniverse` — **тонкая владеющая обёртка** над `GameState`, которая:
+`GameUniverse` is a **thin owning wrapper** over `GameState` that:
 
-- скрывает всё мутирующее (`submit`/`tick`/`submit_remote`) и весь ввод-вывод
-  состояния/событий за pull-интерфейсом;
-- **не знает** рендеринг и сеть: рендеринг читает `snapshot()`, транспорт
-  общается DTO `NetworkCommand`/`RemoteCommand`;
-- держит `seq` (версию состояния) и `EventBus` (push-буфер, вычитываемый по запросу);
-- делегирует «что на другой стороне submit» и «барьерную FSM» через trait `Dispatcher`.
+- hides everything mutating (`submit`/`tick`/`submit_remote`) and all state/event I/O
+  behind a pull interface;
+- **knows nothing** about rendering and the network: rendering reads `snapshot()`,
+  the transport exchanges the DTOs `NetworkCommand`/`RemoteCommand`;
+- holds `seq` (the state version) and `EventBus` (a push buffer read out on demand);
+- delegates «what is on the other side of submit» and «the barrier FSM» through the
+  `Dispatcher` trait.
 
-Философия: минимализм, инверсия зависимостей, тестируемость, детерминизм внутри.
-Четыре столпа + транспорт:
+Philosophy: minimalism, dependency inversion, testability, determinism inside.
+Four pillars + transport:
 
-1. `submit(cmd: Command)` — единственная точка изменений;
-2. `tick()` — единственная точка продвижения времени (шаг, не цикл);
-3. `snapshot() -> StateRef` + `delta_since(seq) -> Option<StateDelta>` — pull-выход состояния;
-4. `subscribe() -> EventStream` — pull-выход событий (push-канал, забирается по запросу);
+1. `submit(cmd: Command)` — the single point of change;
+2. `tick()` — the single point of time advancement (a step, not a loop);
+3. `snapshot() -> StateRef` + `delta_since(seq) -> Option<StateDelta>` — the pull output of the state;
+4. `subscribe() -> EventStream` — the pull output of events (a push channel taken on demand);
 5. `drain_outgoing() -> Vec<NetworkCommand>` + `submit_remote(cmd: RemoteCommand)` —
-   единственный контакт с транспортом (DTO, не протокол).
+   the only contact with the transport (a DTO, not the protocol).
 
 ---
 
-## 1. Структура `GameUniverse` и точные сигнатуры
+## 1. The structure of `GameUniverse` and the exact signatures
 
 ```rust
-// Новый модуль max_core::universe (Application; НЕ зависит от max_net/max_app).
+// New module max_core::universe (Application; does NOT depend on max_net/max_app).
 
 pub struct GameUniverse<D: Dispatcher = LocalDispatcher> {
-    state: GameState,               // владение, однопоточный lockstep (Q20)
-    dispatcher: D,                  // инверсия: локально / сеть
-    seq: u64,                       // монотонная версия состояния (для delta_since)
-    outgoing: Vec<NetworkCommand>,  // буфер, наполняется в tick, отдаётся drain_outgoing (Q24)
-    bus: EventBus,                  // push-сторона событий (Q4)
+    state: GameState,               // ownership, single-threaded lockstep (Q20)
+    dispatcher: D,                  // inversion: local / network
+    seq: u64,                       // monotonic state version (for delta_since)
+    outgoing: Vec<NetworkCommand>,  // buffer filled in tick, returned by drain_outgoing (Q24)
+    bus: EventBus,                  // the push side of events (Q4)
 }
 
 impl<D: Dispatcher> GameUniverse<D> {
-    // — единственная точка изменений —
+    // — the single point of change —
     pub fn submit(&mut self, cmd: Command) -> SubmitOutcome;
 
-    // — единственная точка продвижения времени (шаг, не цикл; Q23) —
+    // — the single point of time advancement (a step, not a loop; Q23) —
     pub fn tick(&mut self);
 
-    // — pull-выход состояния —
-    pub fn snapshot(&self) -> StateRef<'_>;                  // Q20: &State, без Arc
+    // — the pull output of the state —
+    pub fn snapshot(&self) -> StateRef<'_>;                  // Q20: &State, no Arc
     pub fn delta_since(&self, seq: u64) -> Option<StateDelta<'_>>;
     pub fn seq(&self) -> u64;
 
-    // — pull-выход событий —
-    pub fn subscribe(&self) -> EventStream;                  // push-канал, забирается по запросу
+    // — the pull output of events —
+    pub fn subscribe(&self) -> EventStream;                  // a push channel taken on demand
 
-    // — единственный контакт с транспортом (DTO, не протокол) —
-    pub fn drain_outgoing(&mut self) -> Vec<NetworkCommand>; // Q24: синхронный Vec в конце tick
+    // — the only contact with the transport (a DTO, not the protocol) —
+    pub fn drain_outgoing(&mut self) -> Vec<NetworkCommand>; // Q24: a synchronous Vec at the end of tick
     pub fn submit_remote(&mut self, cmd: RemoteCommand);
 
-    // — конструкторы / загрузка (мутация состояния вне tick, тоже учитывается в seq) —
+    // — constructors / loading (state mutation outside tick, also counted in seq) —
     pub fn from_save(save: &crate::save::SaveFile) -> Self;
-    pub fn into_state(self) -> GameState;                    // только этап (A), для миграции
+    pub fn into_state(self) -> GameState;                    // stage (A) only, for migration
 }
 
 impl GameUniverse<LocalDispatcher> {
-    // — локальное завершение хода (только LocalDispatcher, этап A) —
+    // — local turn completion (LocalDispatcher only, stage A) —
     pub fn end_local_turn(&mut self, team: TeamId);
-    // 06 немедленно + enter_end_turn() + машина хода до Human/Computer/GameOver (§4)
+    // 06 immediately + enter_end_turn() + the turn machine up to Human/Computer/GameOver (§4)
 
-    // — вход в раунд (старт партии; только LocalDispatcher, этап A) —
+    // — round entry (match start; LocalDispatcher only, stage A) —
     pub fn begin_local_round(&mut self);
-    // begin_round() + машина хода до первого действующего Human/Computer/GameOver (§4)
+    // begin_round() + the turn machine up to the first active Human/Computer/GameOver (§4)
 
-    // — резюме раунда после загрузки V70 (только LocalDispatcher, этап A) —
+    // — round resume after a V70 load (LocalDispatcher only, stage A) —
     pub fn resume_local_round(&mut self) -> bool;
-    // resume_round(): курсор на active_turn_team, БЕЗ manage_economy (GAME_STATE_10_LOAD_GAME);
-    // одна атомарная операция — один TurnNotice, seq += 1; false если играющих слотов нет
+    // resume_round(): the cursor on active_turn_team, WITHOUT manage_economy (GAME_STATE_10_LOAD_GAME);
+    // one atomic operation — one TurnNotice, seq += 1; false if there are no playing slots
 }
 ```
 
-Ключевые семантические решения:
+Key semantic decisions:
 
-1. **`submit` ≠ `apply_command`.** `submit` — *приём и упорядочивание*
-   (маршрутизация `Dispatcher`'ом → `state.commands.push`). Реальная мутация
-   происходит в `tick` через `events::apply_pending` → `apply_command`, строго
-   в порядке поступления (`events.rs:8-14`, `game.rs:2695`). Это сохраняет
-   существующий контракт «команды применяются в начале тика».
-2. **`submit` — только очередь; `StateSync` (пакет 54) — немедленно** (решение владельца).
-   `RemoteCommand::StateSync` применяется сразу (`events::apply_state_sync`,
-   `events.rs:787`), потому что это авторитетное состояние, а не «намерение».
-   Сдвиг пакета `06`/лобби-команд на один тик — принятая цена за единый путь
-   (гейт — §6, риск 3).
-3. **`seq` — фасадная, не симуляционная величина.** Её **нельзя** добавлять в
-   `snapshot_bytes()`/CRC (`game.rs:2750`), иначе сломается детерминизм /
-   `crc::state_digest`. `seq` инкрементируется на каждое наблюдаемое изменение
-   состояния — то есть в каждой мутирующей операции фасада вне `tick()`:
+1. **`submit` ≠ `apply_command`.** `submit` is *intake and ordering*
+   (routing by the `Dispatcher` → `state.commands.push`). The real mutation
+   happens in `tick` through `events::apply_pending` → `apply_command`, strictly
+   in arrival order (`events.rs:8-14`, `game.rs:2695`). This preserves the
+   existing contract «commands are applied at the start of a tick».
+2. **`submit` is queue only; `StateSync` (packet 54) is immediate** (owner decision).
+   `RemoteCommand::StateSync` is applied at once (`events::apply_state_sync`,
+   `events.rs:787`), because it is authoritative state rather than an «intent».
+   Shifting packet `06`/lobby commands by one tick is the accepted price for a
+   single path (gate — §6, risk 3).
+3. **`seq` is a facade, not a simulation, quantity.** It **must not** be added to
+   `snapshot_bytes()`/the CRC (`game.rs:2750`), otherwise determinism /
+   `crc::state_digest` breaks. `seq` is incremented on every observable state
+   change — that is, in every mutating facade operation outside `tick()`:
    `tick`, `submit_remote(RemoteCommand::StateSync)`, `from_save`,
-   `end_local_turn(team)`, `begin_local_round()`, `resume_local_round()`. Операции, которые только ставят
-   команду в очередь (`submit`, `submit_remote(RemoteCommand::Command)`), `seq`
-   не меняют — мутация происходит в следующем `tick`.
-4. **`snapshot() -> StateRef`** — заимствование, привязанное к `&self`;
-   заимствование заканчивается до следующего `submit`/`tick` (borrow-checker это
-   гарантирует). Никакого клона, `Arc`, буфера (Q20).
-5. **Машина хода — фасадная операция, гейтированная политикой, а не фаза `tick()`.**
-   `next_team()` вызывается только фасадом и только когда `dispatcher.advances_turns()`
-   (Local = `true`, Network = `false`). Триггеры — `end_local_turn(team)` (немедленный `06` +
-   `enter_end_turn()` + прогон `next_team()` до `Human`/`Computer`/`GameOver`),
-   `begin_local_round()` (вход в раунд, старт партии) и `resume_local_round()`
-   (резюме после загрузки V70: курсор на `active_turn_team`, без `manage_economy`), а не каждый
-   тик: сетевой матч продвигает ход барьерной FSM (`net.rs:2020-2024`), а не `next_team()`,
-   и одновременный режим требует синхронного `finished_turn` (`are_teams_finished_turn`,
-   `game.rs:2277`). Подробно — §2, §3 (`TurnNotice`), §4, §7.1.
-6. **Вход в раунд — `begin_local_round()` / `resume_local_round()`.** Старт
-   партии (`start_local_game`) входит в раунд через `begin_local_round()`, а
-   загрузка сейва (`start_local_game_from_save`) — через `resume_local_round()`
-   (резюме: курсор на `active_turn_team`, без `manage_economy`), а не через прямой
-   `state.begin_round()`/`state.next_team()` из приложения: сброс/восстановление
-   курсора раунда и первый шаг машины неразделимы, а `next_team()` — только фасад (§4).
-   `GameState::begin_round` остаётся `pub` для конфигурационных сценариев.
-   **ИСПРАВЛЕНО (2026-11-23):** резюме хода после загрузки больше НЕ повторяет
-   `manage_economy`. Реализован resume-путь загрузки V70: `GameState::resume_round()`
-   ставит курсор на `active_turn_team` без `manage_economy`, фасадный
-   `GameUniverse<LocalDispatcher>::resume_local_round() -> bool` — одна атомарная
-   операция (один `TurnNotice`, `seq += 1`, `false` если играющих слотов нет),
-   `start_local_game_from_save` входит в раунд через resume. Семантика
-   `GAME_STATE_10_LOAD_GAME` воспроизведена: C++ возобновляет с
-   `GameManager_ActiveTurnTeam` и пропускает `GameManager_ManageEconomy` /
+   `end_local_turn(team)`, `begin_local_round()`, `resume_local_round()`. Operations that only
+   queue a command (`submit`, `submit_remote(RemoteCommand::Command)`) do not change
+   `seq` — the mutation happens in the next `tick`.
+4. **`snapshot() -> StateRef`** is a borrow tied to `&self`;
+   the borrow ends before the next `submit`/`tick` (the borrow checker
+   guarantees this). No clone, no `Arc`, no buffer (Q20).
+5. **The turn machine is a facade operation gated by policy, not a phase of `tick()`.**
+   `next_team()` is called only by the facade and only when `dispatcher.advances_turns()`
+   (Local = `true`, Network = `false`). The triggers are `end_local_turn(team)` (immediate `06` +
+   `enter_end_turn()` + a run of `next_team()` up to `Human`/`Computer`/`GameOver`),
+   `begin_local_round()` (round entry, match start) and `resume_local_round()`
+   (resume after a V70 load: the cursor on `active_turn_team`, without `manage_economy`), and not every
+   tick: a network match advances the turn through the barrier FSM (`net.rs:2020-2024`), not through `next_team()`,
+   and the simultaneous mode requires a synchronous `finished_turn` (`are_teams_finished_turn`,
+   `game.rs:2277`). In detail — §2, §3 (`TurnNotice`), §4, §7.1.
+6. **Round entry — `begin_local_round()` / `resume_local_round()`.** The match
+   start (`start_local_game`) enters the round through `begin_local_round()`, and
+   the save load (`start_local_game_from_save`) — through `resume_local_round()`
+   (resume: the cursor on `active_turn_team`, without `manage_economy`), and not through a direct
+   `state.begin_round()`/`state.next_team()` from the application: the reset/restoration of the
+   round cursor and the first step of the machine are inseparable, and `next_team()` is facade-only (§4).
+   `GameState::begin_round` remains `pub` for configuration scenarios.
+   **FIXED (2026-11-23):** the turn resume after a load no longer repeats
+   `manage_economy`. The resume path of the V70 load is implemented: `GameState::resume_round()`
+   puts the cursor on `active_turn_team` without `manage_economy`, the facade
+   `GameUniverse<LocalDispatcher>::resume_local_round() -> bool` is one atomic
+   operation (one `TurnNotice`, `seq += 1`, `false` if there are no playing slots),
+   `start_local_game_from_save` enters the round through resume. The semantics of
+   `GAME_STATE_10_LOAD_GAME` is reproduced: C++ resumes from
+   `GameManager_ActiveTurnTeam` and skips `GameManager_ManageEconomy` /
    `GameManager_ProgressBuildState` (`game_manager.cpp:458-480`, `:2450/2468/2484`).
-   Автосейв пишется в момент `GameManager_UpdateGui(enable_autosave=true)` — уже после
-   `manage_economy` первой команды (`game_manager.cpp:2500`, `local_finish_round`) —
-   и совпадает с C++.
+   The autosave is written at the moment of `GameManager_UpdateGui(enable_autosave=true)` — already after
+   `manage_economy` of the first command (`game_manager.cpp:2500`, `local_finish_round`) —
+   and matches C++.
 
 ---
 
 ## 2. `Dispatcher` trait + `LocalDispatcher` / `NetworkDispatcher`
 
-### Принцип: `Dispatcher` — чистая политика, не трогает `GameState`
+### Principle: `Dispatcher` is pure policy and does not touch `GameState`
 
-Фасад делает **всю** мутацию; `Dispatcher` только *классифицирует* команды и
-*планирует* барьерный поток. Так `max_core` остаётся транспортно-агностичным.
+The facade performs **all** the mutation; `Dispatcher` only *classifies* commands and
+*plans* the barrier flow. That is how `max_core` stays transport-agnostic.
 
 ```rust
 pub trait Dispatcher {
-    /// Маршрут для локально поданной команды.
+    /// The route for a locally submitted command.
     fn route(&mut self, cmd: Command) -> RoutedCommand;
 
-    /// Что делать с командой, пришедшей от пира.
+    /// What to do with a command that came from a peer.
     fn receive(&mut self, cmd: RemoteCommand) -> RemoteHandling;
 
-    /// Барьерный план после тика — какие DTO отправить.
-    /// `facts` — read-only срез барьерных счётчиков (фасад строит из GameState).
+    /// The barrier plan after a tick — which DTOs to send.
+    /// `facts` — a read-only slice of the barrier counters (the facade builds it from GameState).
     fn plan(&mut self, facts: &BarrierFacts) -> Vec<NetworkCommand>;
 
-    /// Владеет ли фасад последовательной машиной хода (`next_team`).
+    /// Whether the facade owns the sequential turn machine (`next_team`).
     ///
-    /// `LocalDispatcher` → `true` (фасад продвигает ход сам);
-    /// `NetworkDispatcher` → `false` (ход продвигает барьерная FSM, `net.rs:2020-2024`).
-    /// Default `false` (fail-closed): диспетчер, не объявивший машину, её не запускает.
+    /// `LocalDispatcher` → `true` (the facade advances the turn itself);
+    /// `NetworkDispatcher` → `false` (the turn is advanced by the barrier FSM, `net.rs:2020-2024`).
+    /// Default `false` (fail-closed): a dispatcher that has not declared the machine does not run it.
     fn advances_turns(&mut self) -> bool {
         false
     }
 }
 
 pub enum RoutedCommand {
-    Local(Command),      // применить только себе (барьер 00/52/45, одиночная игра)
-    Broadcast(Command),  // применить себе и разослать пирам (08/38/41/50/06/11/53/18/43…)
-    Drop,                // отбросить (запрещённый порядок неактивной команды и т.п.)
+    Local(Command),      // apply to itself only (barrier 00/52/45, single-player game)
+    Broadcast(Command),  // apply to itself and broadcast to peers (08/38/41/50/06/11/53/18/43…)
+    Drop,                // drop (a forbidden order of an inactive command, etc.)
 }
 
 pub enum RemoteHandling {
-    Replay(Command),                 // очередь, в порядке поступления (симуляционные команды)
-    ApplyBarrier(Command),           // немедленное барьерное согласие (00/52/45) — счётчики
-    ApplyStateSync(StateSyncPacket), // авторитетное состояние сразу (пакет 54)
+    Replay(Command),                 // queue, in arrival order (simulation commands)
+    ApplyBarrier(Command),           // immediate barrier consent (00/52/45) — counters
+    ApplyStateSync(StateSyncPacket), // authoritative state at once (packet 54)
     Ignore,
 }
 
-/// Read-only срез барьерных счётчиков (значения — из GameState, CRC-релевантны).
+/// A read-only slice of the barrier counters (values from GameState, CRC-relevant).
 pub struct BarrierFacts {
     pub begin_turn: Option<u8>,   // GameState::begin_turn_barrier (game.rs:2432)
     pub end_turn:   Option<u8>,   // GameState::end_turn_barrier   (game.rs:2423)
@@ -195,190 +196,190 @@ pub struct BarrierFacts {
 }
 ```
 
-### `LocalDispatcher` (в `max_core`)
+### `LocalDispatcher` (in `max_core`)
 
-Zero-sized, детерминированный. `route` → всегда `Local` (сети нет); `receive` →
-`Ignore`; `plan` → `vec![]`; `advances_turns` → `true` (фасад сам владеет машиной хода).
+Zero-sized, deterministic. `route` → always `Local` (there is no network); `receive` →
+`Ignore`; `plan` → `vec![]`; `advances_turns` → `true` (the facade owns the turn machine itself).
 
-> **Барьерные степперы — только сетевой путь (уточнение к пункту 4 владельца).**
+> **Barrier steppers — the network path only (a clarification to the owner's item 4).**
 > `step_begin_turn_barrier`/`step_end_turn_barrier`/`step_crc_barrier`
-> (`game.rs:2463/2474/2485`) **не вызываются в `tick()`** — их единственные
-> вызовы в проде — `max_app/net.rs:1434/1474/1524` (FSM `TurnBarrierFsm`); в
-> `local.rs` их нет. В одиночной игре (`network_game = false`) барьерные
-> счётчики остаются `0`, и это правильно: `Remote_IsNetworkGame = false` в C++
-> пропускает барьерный путь. `finish_turn` (`game.rs:2570`) гейтится фазой
-> `game_state == EndTurn`, а `manage_economy` (`game.rs:1865`) вызывается из
-> `next_team` (`game.rs:2373`) — ни то, ни другое **не зависит** от барьерных
-> счётчиков. Отсюда:
+> (`game.rs:2463/2474/2485`) **are not called in `tick()`** — their only
+> calls in production are `max_app/net.rs:1434/1474/1524` (the `TurnBarrierFsm` state machine); in
+> `local.rs` they are absent. In a single-player game (`network_game = false`) the
+> barrier counters remain `0`, and that is correct: `Remote_IsNetworkGame = false` in
+> C++ skips the barrier path. `finish_turn` (`game.rs:2570`) is gated by the phase
+> `game_state == EndTurn`, and `manage_economy` (`game.rs:1865`) is called from
+> `next_team` (`game.rs:2373`) — neither **depends** on the barrier
+> counters. Hence:
 >
-> * `LocalDispatcher::plan()` пуст и степперы **не** шагает — верно;
-> * фасадный `tick()` **не** шагает барьеры (повторяет `GameState::tick`,
->   `game.rs:2659`), иначе `snapshot_bytes` одиночной игры разойдётся с текущим;
-> * степперы остаются за `NetworkDispatcher` (этап B), как сейчас в `net.rs`
->   (гейт 5 — перенос без изменения поведения).
+> * `LocalDispatcher::plan()` is empty and does **not** step the steppers — correct;
+> * the facade `tick()` does **not** step the barriers (it repeats `GameState::tick`,
+>   `game.rs:2659`), otherwise the single-player `snapshot_bytes` would diverge from the current one;
+> * the steppers stay with `NetworkDispatcher` (stage B), as now in `net.rs`
+>   (gate 5 — a move without a behavior change).
 >
-> **Гейт пункта 4 (обязательный, этап A):** тест, что одиночная игра
-> (`LocalDispatcher`) проходит полный цикл `submit → tick → finish_turn →
-> turn_counter+1` **без** вызова `step_*_barrier`, и её `snapshot_bytes` идентичен
-> сетевому прогону с выключенными барьерами.
+> **Gate of item 4 (mandatory, stage A):** a test that a single-player game
+> (`LocalDispatcher`) passes the full cycle `submit → tick → finish_turn →
+> turn_counter+1` **without** calling `step_*_barrier`, and that its `snapshot_bytes` is identical
+> to a network run with the barriers disabled.
 
-### `NetworkDispatcher` (в `max_app`)
+### `NetworkDispatcher` (in `max_app`)
 
-Реализует trait **на стороне приложения** (владеет `SessionHandle` и переносит
-нынешнюю `TurnBarrierFsm` из `net.rs`).
+Implements the trait **on the application side** (owns `SessionHandle` and moves
+the current `TurnBarrierFsm` out of `net.rs`).
 
-`route` (исчерпывающе по `Command`): барьеры/локальные настройки
-`00`/`01`/`52`/`45`/`53` → `Local`; `13 Seed` → `Drop` (re-seed RNG в середине
-партии запрещён); всё прочее → `Broadcast`. `14 Deploy`/`12 MissionSupply` —
-init-only, финальная классификация за аналитиком (рекомендация: 14 → `Drop`,
-12 → `Broadcast`). `54` в `route` не участвует (это `StateSync`, не `Command`).
+`route` (exhaustively over `Command`): barriers/local settings
+`00`/`01`/`52`/`45`/`53` → `Local`; `13 Seed` → `Drop` (re-seeding the RNG in the middle of
+a match is forbidden); everything else → `Broadcast`. `14 Deploy`/`12 MissionSupply` are
+init-only, the final classification is up to the analyst (recommendation: 14 → `Drop`,
+12 → `Broadcast`). `54` does not take part in `route` (it is `StateSync`, not `Command`).
 
-`receive`: `RemoteCommand::Command` с барьером согласия (`00`/`52`/`45`) →
-`ApplyBarrier` (немедленно); прочие `RemoteCommand::Command` → `Replay`
-(в порядке поступления); `RemoteCommand::StateSync` → `ApplyStateSync`. `plan`:
-пре-инкремент барьерных счётчиков и генерация
+`receive`: `RemoteCommand::Command` with a consent barrier (`00`/`52`/`45`) →
+`ApplyBarrier` (immediately); other `RemoteCommand::Command` → `Replay`
+(in arrival order); `RemoteCommand::StateSync` → `ApplyStateSync`. `plan`:
+a pre-increment of the barrier counters and the generation of
 `NetworkCommand::Command(TurnBarrier/EndTurnBarrier/CrcBarrier)` + resume-54.
 
-> `advances_turns()` → `false`: сетевой матч продвигает ход через `TurnBarrierFsm`
-> (`net.rs:2020-2024`), а **не** через `next_team()`. Фасадный `tick()` не трогает
-> машину хода при любом сетевом матче.
+> `advances_turns()` → `false`: a network match advances the turn through `TurnBarrierFsm`
+> (`net.rs:2020-2024`) and **not** through `next_team()`. The facade `tick()` does not touch
+> the turn machine in any network match.
 
-### Где живёт барьерная логика (точное разделение)
+### Where the barrier logic lives (the exact separation)
 
-| Слой | Что живёт | Где сейчас |
+| Layer | What lives there | Where it is now |
 |---|---|---|
-| **Счётчики** (CRC-состояние) | `turn_indices`, `next_turn_indices`, `frame_sync_counter`, `frame_sync_counter2`, `team_data_crc16`, `state_sync_*` | остаются в `GameState` (`game.rs:300-317`) |
-| **Степперы** (пре-инкремент) | `step_begin_turn_barrier`/`step_end_turn_barrier`/`step_crc_barrier` | остаются в `GameState` (`game.rs:2463/2474/2485`) |
-| **Предикаты согласия** | `*_barrier()` / `*_barrier_reached()` | остаются в `GameState` (`game.rs:2423-2511`) |
-| **FSM ожидания/повтора/таймаута** | `TurnBarrierFsm` (retransmit 3 с, timeout 30 с, resume) | переносится в `NetworkDispatcher` (`max_app::net`, header 16-30) |
-| **`seq`** (версия для delta) | `u64` | новый, в `GameUniverse` |
+| **Counters** (CRC state) | `turn_indices`, `next_turn_indices`, `frame_sync_counter`, `frame_sync_counter2`, `team_data_crc16`, `state_sync_*` | stay in `GameState` (`game.rs:300-317`) |
+| **Steppers** (pre-increment) | `step_begin_turn_barrier`/`step_end_turn_barrier`/`step_crc_barrier` | stay in `GameState` (`game.rs:2463/2474/2485`) |
+| **Consent predicates** | `*_barrier()` / `*_barrier_reached()` | stay in `GameState` (`game.rs:2423-2511`) |
+| **The wait/retry/timeout FSM** | `TurnBarrierFsm` (retransmit 3 s, timeout 30 s, resume) | moves to `NetworkDispatcher` (`max_app::net`, header 16-30) |
+| **`seq`** (the version for the delta) | `u64` | new, in `GameUniverse` |
 
-Степперы остаются `pub` (этап A) и вызываются фасадом/`NetworkDispatcher`; на
-этапе B — `pub(crate)` и доступны только фасаду.
+The steppers remain `pub` (stage A) and are called by the facade/`NetworkDispatcher`; at
+stage B — `pub(crate)` and available to the facade only.
 
 ---
 
-## 3. Типы `StateRef` / `StateDelta` / `EventStream` / `NetworkCommand` / `RemoteCommand`
+## 3. The types `StateRef` / `StateDelta` / `EventStream` / `NetworkCommand` / `RemoteCommand`
 
-### `StateRef<'a>` — заимствованный снапшот (Q20, Q22)
+### `StateRef<'a>` — a borrowed snapshot (Q20, Q22)
 
 ```rust
 pub struct StateRef<'a> { state: &'a GameState }
 
 impl<'a> StateRef<'a> {
-    // Q22: UnitPresentation — ЧАСТЬ снапшота.
+    // Q22: UnitPresentation is PART of the snapshot.
     pub fn presentation(&self, id: UnitId) -> Option<&UnitPresentation>; // game.rs:807
-    // + пас-сквозь к read-only методам GameState:
+    // + pass-through to the read-only methods of GameState:
     // unit(id), unit_list(kind), units_at(grid), turn_counter, active_turn_team,
     // game_state, play_mode, teams, map, state_checksum(), state_digest(), …
 }
 ```
 
-#### Что входит в `StateRef`, что нет
+#### What is included in `StateRef` and what is not
 
-| Входит (читается рендером/QA/сетью) | Не входит (фасадная/UI-не-состояние) |
+| Included (read by the renderer/QA/network) | Not included (facade/UI non-state) |
 |---|---|
-| `map`, `teams`, `team_units`, `rng` | `seq` (версия, не в `snapshot_bytes`) |
-| юниты `UnitInfo` (5 списков, `game.rs:790`) | `EventBus` / курсоры событий |
-| **`UnitPresentation`** (Q22, `game.rs:807`) | `outgoing` (транспортный буфер) |
+| `map`, `teams`, `team_units`, `rng` | `seq` (a version, not in `snapshot_bytes`) |
+| the `UnitInfo` units (5 lists, `game.rs:790`) | `EventBus` / event cursors |
+| **`UnitPresentation`** (Q22, `game.rs:807`) | `outgoing` (the transport buffer) |
 | `turn_counter`, `game_state`, `active_turn_team`, `play_mode`, `player_team` | `save_meta` (V70-only, `game.rs:359-364`) |
-| барьерные счётчики (CRC-состояние, `game.rs:300-317`) | `production_events`/`research_events`/`industry_message`/`unit_sounds` (UI-отчёты) |
+| barrier counters (CRC state, `game.rs:300-317`) | `production_events`/`research_events`/`industry_message`/`unit_sounds` (UI reports) |
 | `state_checksum()`/`state_digest()` (`crc.rs:179/205`) | — |
 
-`UnitPresentation` не входит в `snapshot_bytes`/CRC (`max_types::unit.rs:135-143`,
-`game.rs:212-214`), но входит в снапшот фасада по Q22 — рендерер читает его через
-`StateRef::presentation`. Клонирования нет.
+`UnitPresentation` is not part of `snapshot_bytes`/the CRC (`max_types::unit.rs:135-143`,
+`game.rs:212-214`), but it is part of the facade snapshot per Q22 — the renderer reads it through
+`StateRef::presentation`. There is no cloning.
 
-### `StateDelta<'a>` — конверт изменений (грубая дельта)
+### `StateDelta<'a>` — the change envelope (a coarse delta)
 
-С учётом Q20 (запрет буферизации старых снапшотов) честная минимальная дельта —
-*грубая*:
+Given Q20 (old snapshots must not be buffered), the honest minimal delta is
+*coarse*:
 
 ```rust
 pub struct StateDelta<'a> {
-    pub from_seq: u64,           // от какой версии (исключающая базовая)
-    pub seq: u64,                // до какой версии
-    pub checksum: u16,           // crc::state_digest на seq (crc.rs:205)
-    pub state: StateRef<'a>,     // полный текущий снапшот (заимствованный, не клон)
+    pub from_seq: u64,           // from which version (the exclusive base)
+    pub seq: u64,                // up to which version
+    pub checksum: u16,           // crc::state_digest at seq (crc.rs:205)
+    pub state: StateRef<'a>,     // the full current snapshot (borrowed, not a clone)
 }
 
-// delta_since(seq) -> None ⇔ seq >= self.seq  (вызывающий уже актуален)
+// delta_since(seq) -> None ⇔ seq >= self.seq  (the caller is already up to date)
 ```
 
-> **Фасадные, не в CRC (уточнение владельца, пункт 2):** `from_seq`/`seq`/
-> `checksum` — это **фасадные** величины. Они не входят в `snapshot_bytes()` и
-> ни в какой CRC. `checksum` — это `crc::state_digest(&state)` (`crc.rs:205`),
-> то есть CRC16 состояния **без учёта `seq`**. Никто не должен добавлять `seq`
-> в дайджест «для порядка» — это сломает парность с `crc.rs` и C++-генератором.
+> **Facade values, not in the CRC (the owner's clarification, item 2):** `from_seq`/`seq`/
+> `checksum` are **facade** quantities. They are not part of `snapshot_bytes()` nor
+> of any CRC. `checksum` is `crc::state_digest(&state)` (`crc.rs:205`),
+> that is, the CRC16 of the state **without `seq`**. Nobody must add `seq`
+> to the digest «for good order» — that would break the parity with `crc.rs` and the C++ generator.
 
-`state` внутри дельты позволяет за один вызов получить и версию, и свежее
-состояние (без второго `snapshot()`). Поле-уровневый diff юнитов
-(`DirtySet<UnitId>` через `write_unit`/`spawn_unit`/`destroy_unit`,
-`game.rs:859/1290/1541`) — **только этап B** и только если профилирование
-покажет, что передача полного `State` по сети дорога. **Не делать сразу**
-(решение владельца).
+The `state` inside the delta allows obtaining both the version and a fresh
+state in one call (without a second `snapshot()`). A field-level diff of units
+(`DirtySet<UnitId>` through `write_unit`/`spawn_unit`/`destroy_unit`,
+`game.rs:859/1290/1541`) is **stage B only** and only if profiling
+shows that transferring the full `State` over the network is expensive. **Do not do it right away**
+(owner decision).
 
-### `EventStream` — pull-канал событий (Q4)
+### `EventStream` — the pull channel of events (Q4)
 
 ```rust
-pub struct EventStream { cursor: u64 }      // монотонный курсор
+pub struct EventStream { cursor: u64 }      // a monotonic cursor
 
 impl GameUniverse {
-    pub fn subscribe(&self) -> EventStream; // свежий курсор с текущей позиции
+    pub fn subscribe(&self) -> EventStream; // a fresh cursor from the current position
 }
 impl EventStream {
     pub fn drain(&mut self, universe: &mut GameUniverse) -> Vec<GameEvent>;
-    pub fn try_drain(&mut self, universe: &GameUniverse) -> &[GameEvent]; // без мутации (опц.)
+    pub fn try_drain(&mut self, universe: &GameUniverse) -> &[GameEvent]; // without mutation (optional)
 }
 
 pub enum GameEvent {
-    Turn(TurnNotice),                   // машина хода: TurnEvent + peek-данные до перехода
+    Turn(TurnNotice),                   // the turn machine: TurnEvent + peek data before the transition
     Production(ProductionEvent),        // spawn/interrupt (game.rs:281)
-    Research(ResearchEvent),            // уровни тем (game.rs:284)
-    Sound(UnitSound),                   // боевые звуки (game.rs:153)
-    Industry(String),                   // сообщение комплекса (game.rs:292)
-    Chat(TeamId, String),               // чат (game.rs:319)
-    CommandRejected {                   // диагностика: НЕ терять контекст (решение владельца)
-        cmd: Command,                   // какая команда
-        outcome: ApplyOutcome,          // полный enum (events.rs:161), не только kind
-        tick: u64,                      // на каком тике отклонена
+    Research(ResearchEvent),            // topic levels (game.rs:284)
+    Sound(UnitSound),                   // combat sounds (game.rs:153)
+    Industry(String),                   // complex message (game.rs:292)
+    Chat(TeamId, String),               // chat (game.rs:319)
+    CommandRejected {                   // diagnostics: do NOT lose context (owner decision)
+        cmd: Command,                   // which command
+        outcome: ApplyOutcome,          // the full enum (events.rs:161), not just kind
+        tick: u64,                      // at which tick it was rejected
         source: RejectSource,           // DroppedByRoute | RejectedBySimulation
     },
 }
 
 pub enum RejectSource { DroppedByRoute, RejectedBySimulation }
 
-/// Отчёт машины хода: ядровой [`TurnEvent`] + значения, которые приложение берёт
-/// ДО перехода (peek, `local.rs:790-804`).
+/// The turn machine report: the core [`TurnEvent`] + the values the application takes
+/// BEFORE the transition (peek, `local.rs:790-804`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TurnNotice {
-    /// Сам переход ядра (`Human`/`Computer`/`RoundClosed`/`GameOver`, `game.rs:176`).
+    /// The core transition itself (`Human`/`Computer`/`RoundClosed`/`GameOver`, `game.rs:176`).
     pub event: TurnEvent,
-    /// `GameManager_PlayerTeam` ДО смены (`next_team` переключает его для Human) —
-    /// для hot-seat окна «Begin turn» (`previous_player_team != team`).
+    /// `GameManager_PlayerTeam` BEFORE the change (`next_team` switches it for Human) —
+    /// for the hot-seat «Begin turn» window (`previous_player_team != team`).
     pub previous_player_team: TeamId,
-    /// `WinLoss_EvaluateStatus` ДО `finish_turn` — только на закрывающем шаге
-    /// (`upcoming_team().is_none()`); `None` для Human/Computer/RoundClosed.
+    /// `WinLoss_EvaluateStatus` BEFORE `finish_turn` — on the closing step only
+    /// (`upcoming_team().is_none()`); `None` for Human/Computer/RoundClosed.
     pub status: Option<WinLossStatus>,
 }
 ```
 
-**Буфер и курсоры (решение владельца, пункт 6):** `EventBus` (private) хранит
-**один** append-only буфер с монотонными номерами; `subscribe()` возвращает
-**независимый** курсор. Рендер, QA/реплей и логирование вычитывают свои
-диапазоны, не конкурируя за один курсор. Мультикаст не нужен. Обрезка — по
-**минимальному** активному курсору (или по K тиков, как `unit_sounds`,
-`game.rs:2663-2667`). События — UI/QA-отчёт, не состояние, поэтому обрезка не
-влияет на детерминизм.
+**The buffer and cursors (owner decision, item 6):** `EventBus` (private) holds
+**one** append-only buffer with monotonic numbers; `subscribe()` returns an
+**independent** cursor. Rendering, QA/replay and logging drain their own
+ranges without competing for a single cursor. Multicast is not needed. Trimming is by the
+**minimum** active cursor (or by K ticks, like `unit_sounds`,
+`game.rs:2663-2667`). Events are a UI/QA report, not state, so trimming does not
+affect determinism.
 
-`TurnNotice` (с `TurnEvent` внутри) попадает в поток при продвижении машины хода (см. §4).
+`TurnNotice` (with `TurnEvent` inside) enters the stream when the turn machine advances (see §4).
 
-### `NetworkCommand` / `RemoteCommand` — транспортные DTO (не протокол)
+### `NetworkCommand` / `RemoteCommand` — transport DTOs (not the protocol)
 
 ```rust
 pub enum NetworkCommand {
     Command(Command),                 // 00/52/45/08/38/41/50/06/11/53/18/43/…
-    StateSync(StateSyncPacket),       // пакет 54 (max_types::events, реэкспорт events.rs:694)
+    StateSync(StateSyncPacket),       // packet 54 (max_types::events, a re-export of events.rs:694)
 }
 
 pub enum RemoteCommand {
@@ -387,214 +388,214 @@ pub enum RemoteCommand {
 }
 ```
 
-Связь с существующим: `Command` уже чистый DTO (`max_types::input::Command`,
-`input.rs:541`), `StateSyncPacket` — уже чистый DTO (`max_types::events`,
-`events.rs:694`). `max_net` уже умеет `Command ⇄ wire`
-(`max_net/wire/command.rs:677/702`) и `state_sync_for`. То есть **новых
-дублирующих структур не нужно** — только тонкие обёртки над ними на границе
-фасада. «DTO, не протокол»: фасад отдаёт типизированные DTO, `max_net` кодирует
-их в байты; протокольные форматы в фасад не протекают.
+Relation to what exists: `Command` is already a pure DTO (`max_types::input::Command`,
+`input.rs:541`), `StateSyncPacket` is already a pure DTO (`max_types::events`,
+`events.rs:694`). `max_net` already knows `Command ⇄ wire`
+(`max_net/wire/command.rs:677/702`) and `state_sync_for`. That is, **no new
+duplicate structures are needed** — only thin wrappers over them at the facade
+boundary. «DTO, not the protocol»: the facade yields typed DTOs, `max_net` encodes
+them into bytes; protocol formats do not leak into the facade.
 
 ---
 
-## 4. Маппинг: существующий модуль/функция → роль в фасаде
+## 4. Mapping: an existing module/function → its role in the facade
 
-| Существующее | Роль в фасаде |
+| Existing | Role in the facade |
 |---|---|
-| `max_types::input::Command` (`input.rs:541`) | вход `submit`; выход `NetworkCommand::Command` |
-| `events::CommandQueue` (`events.rs:111`) | внутренняя очередь; `submit` → `push`, tick → `pop_front` |
-| `events::apply_pending` (`events.rs:182`) | фаза `apply` внутри tick |
-| `events::apply_command` (`events.rs:194`) | **внутренняя** мутация одного пакета (не публичная точка входа) |
-| `events::apply_unit_state`/`apply_state_sync` (`events.rs:700/787`) | `submit_remote(RemoteCommand::StateSync)` — немедленно |
-| `events::UnitEvent`/`process_unit_event` (`events.rs:68/86`) | **не** событие наружу; обрабатывается в tick (`game.rs:1791`) |
-| `GameState::tick` (`game.rs:2659`) | тело фазы `tick` фасада |
-| `GameState::process_orders` (`game.rs:1759`) | фаза «правила» (машина приказов, 5 списков) |
-| `GameState::manage_economy` (`game.rs:1865`) | фаза «правила/счётчики», триггерится **машиной хода** (`next_team`, `game.rs:2373`), а не каждым тиком |
-| `production::progress_build_state` + `advance_research` (`game.rs:2043/2608`) | фазы `finish_turn` → события `Production`/`Research` |
-| AI: `ai_begin_turn`/`ai_check_reactions`/`ai_check_end_turn`/`dispatch_path_jobs` (`game.rs:2682-2690`, `next_team:2392`) | фазы внутри tick + машины хода |
-| `TurnEvent`/`begin_round`/`next_team`/`end_round`/`finish_turn` (`game.rs:176/2311/2345/2407/2570`) | машина хода → эмитит `GameEvent::Turn` в поток |
-| `step_*_barrier` + `*_barrier(_reached)` (`game.rs:2423-2511`) | барьерная логика: степперы в `GameState`, FSM в `NetworkDispatcher` |
-| `crc::state_checksum`/`state_digest`/`replay_digest_bytes` (`crc.rs:179/205/242`) | фаза «hash/CRC»; `state_digest` — поле `StateDelta::checksum` |
-| `GameState::snapshot_bytes` (`game.rs:2750`) | основа `StateRef`/контроля детерминизма (не `seq`!) |
+| `max_types::input::Command` (`input.rs:541`) | the `submit` input; the `NetworkCommand::Command` output |
+| `events::CommandQueue` (`events.rs:111`) | the internal queue; `submit` → `push`, tick → `pop_front` |
+| `events::apply_pending` (`events.rs:182`) | the `apply` phase inside tick |
+| `events::apply_command` (`events.rs:194`) | the **internal** mutation of one packet (not a public entry point) |
+| `events::apply_unit_state`/`apply_state_sync` (`events.rs:700/787`) | `submit_remote(RemoteCommand::StateSync)` — immediately |
+| `events::UnitEvent`/`process_unit_event` (`events.rs:68/86`) | **not** an outward event; processed in tick (`game.rs:1791`) |
+| `GameState::tick` (`game.rs:2659`) | the body of the facade `tick` phase |
+| `GameState::process_orders` (`game.rs:1759`) | the «rules» phase (the order machine, 5 lists) |
+| `GameState::manage_economy` (`game.rs:1865`) | the «rules/counters» phase, triggered by the **turn machine** (`next_team`, `game.rs:2373`), not by every tick |
+| `production::progress_build_state` + `advance_research` (`game.rs:2043/2608`) | the phases of `finish_turn` → the `Production`/`Research` events |
+| AI: `ai_begin_turn`/`ai_check_reactions`/`ai_check_end_turn`/`dispatch_path_jobs` (`game.rs:2682-2690`, `next_team:2392`) | phases inside tick + the turn machine |
+| `TurnEvent`/`begin_round`/`next_team`/`end_round`/`finish_turn` (`game.rs:176/2311/2345/2407/2570`) | the turn machine → emits `GameEvent::Turn` into the stream |
+| `step_*_barrier` + `*_barrier(_reached)` (`game.rs:2423-2511`) | barrier logic: the steppers in `GameState`, the FSM in `NetworkDispatcher` |
+| `crc::state_checksum`/`state_digest`/`replay_digest_bytes` (`crc.rs:179/205/242`) | the «hash/CRC» phase; `state_digest` is the `StateDelta::checksum` field |
+| `GameState::snapshot_bytes` (`game.rs:2750`) | the basis of `StateRef`/the determinism control (not `seq`!) |
 | `GameState::presentation` (`game.rs:807`) | `StateRef::presentation` (Q22) |
-| `take_production_events`/`take_research_events`/`take_unit_sounds`/`take_industry_message` (`game.rs:2616/2054/2062/2642`) | заменяются: push в `EventBus` → `EventStream::drain` |
-| `max_net/wire/command.rs:677/702` | кодирование/декодирование `NetworkCommand`/`RemoteCommand` (тонкая надстройка) |
-| `max_app::App::apply`/`enqueue`/`state_mut` (`lib.rs:3430/3441/857`) | заменяются на `submit`/`snapshot` (два пути → один) |
-| `max_app::local.rs`/`net.rs` (TurnEvent-потребители) | мигрируют на `EventStream` + `drain_outgoing`/`submit_remote` |
+| `take_production_events`/`take_research_events`/`take_unit_sounds`/`take_industry_message` (`game.rs:2616/2054/2062/2642`) | replaced: a push into `EventBus` → `EventStream::drain` |
+| `max_net/wire/command.rs:677/702` | encoding/decoding of `NetworkCommand`/`RemoteCommand` (a thin add-on) |
+| `max_app::App::apply`/`enqueue`/`state_mut` (`lib.rs:3430/3441/857`) | replaced by `submit`/`snapshot` (two paths → one) |
+| `max_app::local.rs`/`net.rs` (the TurnEvent consumers) | migrate to `EventStream` + `drain_outgoing`/`submit_remote` |
 
-**Особо: машина хода — внутри фасада, гейтированная политикой (уточнение решения 1).**
-`next_team()` и эмиссия события вызываются **только** фасадом, но через операции
-`end_local_turn(team)` (закрытие хода) и `begin_local_round()` (вход в раунд), а не
-безусловно внутри `tick()`. Логика из `local.rs:790-804`
-(peek: `previous_player_team` до смены, `evaluate_status` до `finish_turn`) переносится
-в ядро фасада и упаковывается в `TurnNotice`. Прогон идёт до `Human`/`Computer`/`GameOver`
-(по `RoundClosed` — продолжение цикла, как `local.rs:789-826`). `manage_economy` остаётся
-фазой внутри `next_team` (`game.rs:2373`). `begin_round`/`end_round` на этапе A допустимо
-оставить `pub` для конфигурационных сценариев; `next_team` — только внутри фасада.
+**In particular: the turn machine is inside the facade, gated by policy (a clarification of decision 1).**
+`next_team()` and the event emission are called **only** by the facade, but through the operations
+`end_local_turn(team)` (turn completion) and `begin_local_round()` (round entry), and not
+unconditionally inside `tick()`. The logic from `local.rs:790-804`
+(peek: `previous_player_team` before the switch, `evaluate_status` before `finish_turn`) moves
+into the facade core and is packed into `TurnNotice`. The run continues up to `Human`/`Computer`/`GameOver`
+(on `RoundClosed` — the loop continues, like `local.rs:789-826`). `manage_economy` remains
+a phase inside `next_team` (`game.rs:2373`). At stage A it is permissible
+to leave `begin_round`/`end_round` `pub` for configuration scenarios; `next_team` — inside the facade only.
 
 ---
 
-## 5. Порядок фаз внутри `tick()` (фиксированный)
+## 5. The order of phases inside `tick()` (fixed)
 
-Концептуальные фазы владельца → конкретные вызовы:
+The owner's conceptual phases → the concrete calls:
 
-| # | Фаза владельца | Конкретно в фасаде |
+| # | The owner's phase | Concretely in the facade |
 |---|---|---|
-| 1 | **команды** | `state.poll_path_results()` (P5, `game.rs:2670`) + приём `submit` уже в очереди |
-| 2 | **apply** | `state.apply_pending_commands()` → `events::apply_command` в порядке поступления (`game.rs:2673`) |
-| 3 | **правила/счётчики** | `state.process_orders()` (если фаза ≠ `TurnActive`, `game.rs:2676`); затем AI: `check_reactions`/`dispatch_path_jobs`/`check_reactions`/`check_end_turn` (если `!orders_pending`, `game.rs:2681-2690`) |
-| 4 | **hash/CRC** | `seq += 1`; `checksum = crc::state_digest(&state)` (`crc.rs:205`) — **после** мутаций |
-| 5 | **события** | push `GameEvent::{Production,Research,Sound,Industry,Chat,Turn,CommandRejected}` в `EventBus` |
-| 6 | **outgoing** | `self.outgoing.extend(self.dispatcher.plan(&facts))`: вещаемые команды, накопленные `submit` (`Broadcast`), **плюс** барьерный план `plan()`. `drain_outgoing()` отдаёт всё с последнего слива (один раз за итерацию сетевого цикла). `=`-перезапись запрещена (теряет `Broadcast`-пакеты) |
+| 1 | **commands** | `state.poll_path_results()` (P5, `game.rs:2670`) + the `submit` intake already in the queue |
+| 2 | **apply** | `state.apply_pending_commands()` → `events::apply_command` in arrival order (`game.rs:2673`) |
+| 3 | **rules/counters** | `state.process_orders()` (if the phase ≠ `TurnActive`, `game.rs:2676`); then the AI: `check_reactions`/`dispatch_path_jobs`/`check_reactions`/`check_end_turn` (if `!orders_pending`, `game.rs:2681-2690`) |
+| 4 | **hash/CRC** | `seq += 1`; `checksum = crc::state_digest(&state)` (`crc.rs:205`) — **after** the mutations |
+| 5 | **events** | push `GameEvent::{Production,Research,Sound,Industry,Chat,Turn,CommandRejected}` into `EventBus` |
+| 6 | **outgoing** | `self.outgoing.extend(self.dispatcher.plan(&facts))`: the broadcast commands accumulated by `submit` (`Broadcast`), **plus** the barrier plan of `plan()`. `drain_outgoing()` returns everything since the last drain (once per network loop iteration). An `=` overwrite is forbidden (it loses `Broadcast` packets) |
 
-Порядок фаз 1–3 **бит-в-бит** повторяет существующий `GameState::tick`
-(`game.rs:2659-2692`) — фасад лишь добавляет 4–6 (версию, события, outgoing)
-*после* симуляции, не трогая детерминизм. `seq`/`bus`/`outgoing` в `snapshot_bytes`
-не входят.
+The order of phases 1–3 repeats the existing `GameState::tick` **bit-for-bit**
+(`game.rs:2659-2692`) — the facade merely adds 4–6 (the version, the events, outgoing)
+*after* the simulation, without touching determinism. `seq`/`bus`/`outgoing` are not
+part of `snapshot_bytes`.
 
-> **Машина хода НЕ входит в `tick()` (уточнение решения 1).** Фазы 1–3 — симуляционный
-> шаг; `next_team()`/`manage_economy`/`finish_turn` — отдельная фасадная операция
-> `end_local_turn` (§1), гейтированная `Dispatcher::advances_turns()` (§2). Безусловный
-> прогон в `tick()` продвинул бы сетевой ход до барьеров 52/45 (`net.rs:2020-2024`) и
-> сломал бы одновременный режим (синхронный `finished_turn` для
-> `are_teams_finished_turn`, `game.rs:2277`). `finish_turn` внутри машины наполняет
-> `production_events`/`research_events`, которые фасад затем забирает в фазе 5; порядок
-> их доставки в `EventBus` относительно `TurnNotice` — обязательный гейт ТЗ (§6, риск 4).
+> **The turn machine is NOT part of `tick()` (a clarification of decision 1).** Phases 1–3 are the simulation
+> step; `next_team()`/`manage_economy`/`finish_turn` are a separate facade operation
+> `end_local_turn` (§1), gated by `Dispatcher::advances_turns()` (§2). An unconditional
+> run inside `tick()` would advance the network turn up to barriers 52/45 (`net.rs:2020-2024`) and
+> would break the simultaneous mode (a synchronous `finished_turn` for
+> `are_teams_finished_turn`, `game.rs:2277`). `finish_turn` inside the machine fills
+> `production_events`/`research_events`, which the facade then takes in phase 5; the order
+> of their delivery into `EventBus` relative to `TurnNotice` is a mandatory gate of the technical specification (§6, risk 4).
 
-> **Момент построения `BarrierFacts` (уточнение владельца, пункт 3):**
-> `BarrierFacts` строится **после фазы 3, до фазы 4**. Тогда `dispatcher.plan()`
-> видит **свежие** барьерные счётчики (степперы уже шагнули, `game.rs:2463-2485`),
-> а `checksum` ещё не посчитан — что корректно: `plan()` не нуждается в CRC
-> состояния, он оперирует только счётчиками. Порядок «правила → барьеры →
-> checksum → события → outgoing» фиксируется.
+> **When `BarrierFacts` is built (the owner's clarification, item 3):**
+> `BarrierFacts` is built **after phase 3 and before phase 4**. Then `dispatcher.plan()`
+> sees the **fresh** barrier counters (the steppers have already stepped, `game.rs:2463-2485`),
+> while `checksum` has not been computed yet — which is correct: `plan()` does not need the state
+> CRC, it operates on the counters only. The order «rules → barriers →
+> checksum → events → outgoing» is fixed.
 
 ---
 
-## 6. План миграции (A)→(B)
+## 6. The migration plan (A)→(B)
 
-### Этап A — фасад ПОВЕРХ `GameState`
+### Stage A — the facade ON TOP OF `GameState`
 
-1. Новый модуль `max_core::universe` (или файл `universe.rs`), типы §1–§3,
+1. A new module `max_core::universe` (or the file `universe.rs`), the types of §1–§3,
    `LocalDispatcher`.
-2. `GameState` остаётся `pub` со всеми `pub` полями/методами; `max_core::lib.rs`
-   продолжает реэкспортировать как сейчас.
-3. Добавить `GameUniverse<LocalDispatcher>` как **дополнительную** точку входа;
-   `App` начинает пользоваться `submit`/`tick`/`snapshot` параллельно со старым
-   `state()`/`state_mut()`/`apply()`/`enqueue()` (два пути сосуществуют,
-   детерминизм сохраняется — фасад вызывает те же методы `GameState`).
-4. **Заимствование (риск 7):** на этапе A ввести `snapshot()` **рядом** со старым
-   `state()` (`lib.rs:852`), перевести рендер на `snapshot()`, но **не удалять**
-   `state()` до этапа B. Тогда borrow-checker-рефактор `update_visual_units`/`hud`
-   делается постепенно, а не одним куском.
-5. Тесты фаз 1–5 **не трогаются** — они зовут `GameState` напрямую и продолжают
-   проходить; фасад покрывается новым набором тестов (`submit`→`tick`→`snapshot`
-   идентичен `enqueue`→`tick`→`snapshot_bytes`).
-6. В `App` вводится `GameUniverse`; рендерер переводится на `snapshot()`/`StateRef`
-   (Q21 pull), но `state_mut()` временно остаётся.
+2. `GameState` remains `pub` with all its `pub` fields/methods; `max_core::lib.rs`
+   keeps re-exporting as now.
+3. Add `GameUniverse<LocalDispatcher>` as an **additional** entry point;
+   `App` starts using `submit`/`tick`/`snapshot` in parallel with the old
+   `state()`/`state_mut()`/`apply()`/`enqueue()` (the two paths coexist,
+   determinism is preserved — the facade calls the same `GameState` methods).
+4. **Borrowing (risk 7):** at stage A introduce `snapshot()` **next to** the old
+   `state()` (`lib.rs:852`), move the renderer to `snapshot()`, but **do not remove**
+   `state()` until stage B. Then the borrow-checker refactor of `update_visual_units`/`hud`
+   is done gradually rather than in one piece.
+5. The tests of phases 1–5 are **not touched** — they call `GameState` directly and keep
+   passing; the facade is covered by a new test suite (`submit`→`tick`→`snapshot`
+   identical to `enqueue`→`tick`→`snapshot_bytes`).
+6. `GameUniverse` is introduced into `App`; the renderer moves to `snapshot()`/`StateRef`
+   (the Q21 pull), but `state_mut()` temporarily remains.
 
-### Этап B — полная инкапсуляция
+### Stage B — full encapsulation
 
-1. `GameState` → **`pub(crate)` struct** (не `pub`, а не «private в модуле universe»);
-   мутирующие методы → `pub(crate)`; **все** свободные функции доменных модулей с
-   `&GameState` → `pub(crate)`; реэкспорт `&GameState`-функций из `lib.rs` убран;
-   наружу — фасад + `StateRef`.
-2. Перенос владения машиной хода и барьерной FSM (§4): `local.rs`/`net.rs`
-   становятся чистыми потребителями `EventStream`/`drain_outgoing`/`submit_remote`.
-3. `NetworkDispatcher` в `max_app` реализует `Dispatcher` (перенос `TurnBarrierFsm`),
-   `max_net` добавляет `encode/decode` для `NetworkCommand`/`RemoteCommand`.
-4. Тесты фаз 1–5 переписываются на фасад: `spawn_unit`/`set_order`/`write_unit`/
-   `tick`/`snapshot_bytes` → `submit`/`tick`/`snapshot`; внутренние `mod tests`
-   остаются (видят `pub(crate)`), интеграционные (`tests/*.rs`) переезжают на
-   публичный API фасада.
-5. Удаление `state_mut()` из `App`; `into_state` убирается.
+1. `GameState` → a **`pub(crate)` struct** (not `pub`, and not «private in the universe module»);
+   the mutating methods → `pub(crate)`; **all** free functions of the domain modules taking
+   `&GameState` → `pub(crate)`; the re-export of `&GameState` functions from `lib.rs` is removed;
+   outward — the facade + `StateRef`.
+2. Moving the ownership of the turn machine and the barrier FSM (§4): `local.rs`/`net.rs`
+   become pure consumers of `EventStream`/`drain_outgoing`/`submit_remote`.
+3. `NetworkDispatcher` in `max_app` implements `Dispatcher` (moving `TurnBarrierFsm`),
+   `max_net` adds `encode/decode` for `NetworkCommand`/`RemoteCommand`.
+4. The tests of phases 1–5 are rewritten onto the facade: `spawn_unit`/`set_order`/`write_unit`/
+   `tick`/`snapshot_bytes` → `submit`/`tick`/`snapshot`; the internal `mod tests`
+   remain (they see `pub(crate)`), the integration ones (`tests/*.rs`) move to
+   the public API of the facade.
+5. Removing `state_mut()` from `App`; `into_state` is removed.
 
-### Риски и обязательные гейты
+### Risks and mandatory gates
 
-1. **~460 тестов фаз 1–5** (интеграционные `tests/*.rs`) завязаны на прямые методы
-   `GameState` (`spawn_unit`, `set_order`, `write_unit`, `tick`, `enqueue`,
-   `snapshot_bytes`). Переезд — самый объёмный шаг этапа B; тесты фаз 1–5
-   переносятся механически, сохранив золотые `snapshot_bytes`.
-2. **`max_app` прямые мутации** через `state_mut()` (`start_local_game`
+1. **~460 tests of phases 1–5** (the integration `tests/*.rs`) depend on the direct
+   `GameState` methods (`spawn_unit`, `set_order`, `write_unit`, `tick`, `enqueue`,
+   `snapshot_bytes`). The move is the bulkiest step of stage B; the tests of phases 1–5
+   are migrated mechanically, keeping the golden `snapshot_bytes`.
+2. **`max_app` direct mutations** through `state_mut()` (`start_local_game`
    `local.rs:615`, `initialize_game` `net.rs:1184`, `local_end_turn` `local.rs:1032`,
-   и десятки других) — каждая становится `submit`/конфигурационным методом фасада;
-   риск потери одного из «настроечных» полей (`network_game`, `enemy_halt`,
+   and dozens of others) — each becomes a `submit`/configuration method of the facade;
+   the risk of losing one of the «setup» fields (`network_game`, `enemy_halt`,
    `victory_*`, `mission_*`).
-3. **Сдвиг на один тик — самый опасный (обязательный гейт).** Два пути команд
-   (немедленный `apply` vs `enqueue`) унифицируются в один (`submit` → очередь).
-   **Гейт:** прогнать **все** сценарии `06`/lobby/hot-seat в двух режимах
-   (старый `enqueue`+`tick` vs новый `submit`+`tick`) и сравнить `snapshot_bytes`
-   **с компенсацией сдвига** (прогон N+1 тиков вместо N). Если хоть один сценарий
-   не сходится — это не «приемлемый сдвиг», а баг в классификации команд
-   (`RoutedCommand::Local` vs `Broadcast`), либо `local_end_turn` содержит неявную
-   немедленную мутацию, которую надо вынести в отдельный конфигурационный метод
-   фасада. Это отдельный шаг ТЗ, а не «проверить в конце».
-4. **Машина хода** переезжает из `local.rs`/`net.rs` внутрь фасада — регрессия в
-   hot-seat («Begin turn»-окно), AI-тиках, `finish_turn`/`evaluate_status`
-   (peek до перехода, `local.rs:790-804`).
-5. **Барьеры (обязательный гейт).** `TurnBarrierFsm` в `net.rs` (header 16-30)
-   переносится **дословно**, с теми же таймаутами (retransmit 3 с, timeout 30 с)
-   и тем же resume-54. Любое «улучшение» при переносе — регрессия 45/54. Требование
-   ТЗ: «перенос без изменения поведения; покрыть тестами на таймауты и resume **до**
-   удаления старого кода».
-6. **`delta_since`**: запрет буферизации (Q20) ⇒ грубая дельта; полевой diff требует
-   change-tracking (риск для 460 тестов, если делать сразу).
-7. **Заимствование `StateRef`**: компилятор поймает, но рефактор
-   `update_visual_units`/`hud` в `App` может оказаться объёмнее, чем кажется —
-   см. этап A, пункт 4 (не удалять `state()` до этапа B).
-8. **Детерминизм**: `seq`, `EventBus`, `outgoing` не должны попасть в
-   `snapshot_bytes`/CRC; любая перестановка фаз должна давать байт-в-байт тот же
-   снапшот.
+3. **The one-tick shift is the most dangerous (a mandatory gate).** Two command paths
+   (an immediate `apply` vs `enqueue`) are unified into one (`submit` → queue).
+   **Gate:** run **all** the `06`/lobby/hot-seat scenarios in two modes
+   (the old `enqueue`+`tick` vs the new `submit`+`tick`) and compare `snapshot_bytes`
+   **with shift compensation** (a run of N+1 ticks instead of N). If even one scenario
+   does not converge, it is not an «acceptable shift» but a bug in the command
+   classification (`RoutedCommand::Local` vs `Broadcast`), or `local_end_turn` contains an implicit
+   immediate mutation that must be moved into a separate configuration method of the
+   facade. This is a separate step of the technical specification, not «check at the end».
+4. **The turn machine** moves from `local.rs`/`net.rs` into the facade — a regression in
+   hot-seat (the «Begin turn» window), in AI ticks, in `finish_turn`/`evaluate_status`
+   (peek before the transition, `local.rs:790-804`).
+5. **Barriers (a mandatory gate).** `TurnBarrierFsm` in `net.rs` (header 16-30)
+   moves **verbatim**, with the same timeouts (retransmit 3 s, timeout 30 s)
+   and the same resume-54. Any «improvement» during the move is a regression of 45/54. The requirement of
+   the technical specification: «a move without a behavior change; cover with tests for the timeouts and resume **before**
+   removing the old code».
+6. **`delta_since`**: the no-buffering rule (Q20) ⇒ a coarse delta; a field-level diff requires
+   change-tracking (a risk for the 460 tests if done right away).
+7. **Borrowing of `StateRef`**: the compiler will catch it, but the refactor of
+   `update_visual_units`/`hud` in `App` may turn out bulkier than it seems —
+   see stage A, item 4 (do not remove `state()` until stage B).
+8. **Determinism**: `seq`, `EventBus`, `outgoing` must not get into
+   `snapshot_bytes`/the CRC; any reordering of the phases must yield the same snapshot
+   byte for byte.
 
 ---
 
-## 7. Решения владельца (зафиксировано)
+## 7. The owner's decisions (recorded)
 
-1. **Машина хода — внутри фасада, гейтированная политикой (уточнено 2026-11-23,
-   взамен исходной формулировки «внутри `tick()`»).** Машина хода принадлежит фасаду
-   и только фасаду (`next_team()` не зовут ни `local.rs`, ни `net.rs`), но это
-   **фасадная операция, гейтированная `Dispatcher::advances_turns()`**
-   (`LocalDispatcher` → `true`, `NetworkDispatcher` → `false`), а **не фаза каждого
-   `tick()`**. Триггеры — `GameUniverse<LocalDispatcher>::end_local_turn(team)` (закрытие хода)
-    и `begin_local_round()` (вход в раунд, старт партии) и `resume_local_round()` (резюме после загрузки V70, `false` если играющих слотов нет):
-   немедленный `06` + `enter_end_turn()` + прогон `next_team()` до
-   `Human`/`Computer`/`GameOver`, с эмиссией `GameEvent::Turn(TurnNotice)` (peek-данные
-   `previous_player_team`/`status` считаются **до** перехода). `NetworkDispatcher`
-   (этап B) возвращает `false` и продвигает ход барьерной FSM, как сейчас
-   (`net.rs:2020-2024`). `begin_round`/`end_round` на этапе A допустимо оставить
-   публичными для конфигурационных сценариев.
-2. **`submit` — только очередь; `StateSync` (54) и барьерное согласие
-   (`00`/`52`/`45`) — немедленно.** Барьерное согласие — канал FSM, а не
-   lockstep-команда: `wait_barrier` не тикает, поэтому отложенный `Replay`
-   барьеров даёт 30-сек дедлок и сдвиг CRC-счётчиков на тик. Механизм —
-   «немедленные барьерные факты» (`RemoteHandling::ApplyBarrier`, §2/§6), гейтируется
-   §6 шаг 5.
-3. **`StateDelta` — грубая сейчас, полевой diff — этап B.** Не делать сразу.
-4. **`Dispatcher` — generic `GameUniverse<D = LocalDispatcher>`.** Мономорфизация,
-   zero-cost; смена типа — создание нового `GameUniverse`, а не подмена `Box`.
-5. **`NetworkDispatcher` — в `max_app`; `max_core` — только trait + `LocalDispatcher`.**
-   `TurnBarrierFsm` живёт в `max_app::net`.
-6. **`EventStream` — один буфер, N курсоров; обрезка по `min(cursor)` или по K тиков.**
-   Мультикаст не нужен.
-7. **`submit -> SubmitOutcome`; `ApplyOutcome` — в `GameEvent::CommandRejected`.**
-   `CommandRejected` несёт полный контекст: `cmd`, `outcome` (enum целиком),
+1. **The turn machine is inside the facade, gated by policy (clarified on 2026-11-23,
+   replacing the original wording «inside `tick()`»).** The turn machine belongs to the facade
+   and to the facade only (`next_team()` is called by neither `local.rs` nor `net.rs`), but it is a
+   **facade operation gated by `Dispatcher::advances_turns()`**
+   (`LocalDispatcher` → `true`, `NetworkDispatcher` → `false`), and **not a phase of every
+   `tick()`**. The triggers are `GameUniverse<LocalDispatcher>::end_local_turn(team)` (turn completion),
+   `begin_local_round()` (round entry, match start) and `resume_local_round()` (resume after a V70 load, `false` if there are no playing slots):
+   an immediate `06` + `enter_end_turn()` + a run of `next_team()` up to
+   `Human`/`Computer`/`GameOver`, with the emission of `GameEvent::Turn(TurnNotice)` (the peek data
+   `previous_player_team`/`status` is read **before** the transition). `NetworkDispatcher`
+   (stage B) returns `false` and advances the turn through the barrier FSM, as now
+   (`net.rs:2020-2024`). At stage A it is permissible to leave `begin_round`/`end_round`
+   public for configuration scenarios.
+2. **`submit` is queue only; `StateSync` (54) and barrier consent
+   (`00`/`52`/`45`) are immediate.** Barrier consent is an FSM channel, not a
+   lockstep command: `wait_barrier` does not tick, so a deferred `Replay`
+   of barriers yields a 30-second deadlock and a one-tick shift of the CRC counters. The mechanism is
+   «immediate barrier facts» (`RemoteHandling::ApplyBarrier`, §2/§6), gated by
+   §6 step 5.
+3. **`StateDelta` is coarse now, the field-level diff is stage B.** Do not do it right away.
+4. **`Dispatcher` is generic: `GameUniverse<D = LocalDispatcher>`.** Monomorphization,
+   zero-cost; changing the type means creating a new `GameUniverse`, not swapping a `Box`.
+5. **`NetworkDispatcher` is in `max_app`; `max_core` has the trait + `LocalDispatcher` only.**
+   `TurnBarrierFsm` lives in `max_app::net`.
+6. **`EventStream` has one buffer and N cursors; trimming is by `min(cursor)` or by K ticks.**
+   Multicast is not needed.
+7. **`submit -> SubmitOutcome`; `ApplyOutcome` goes into `GameEvent::CommandRejected`.**
+   `CommandRejected` carries the full context: `cmd`, `outcome` (the whole enum),
    `tick`, `source` (DroppedByRoute / RejectedBySimulation).
-8. **Владение диспетчером в `App`.** `App` становится `App<D: Dispatcher = LocalDispatcher>`
-   (продолжение решения 4); поле `universe: GameUniverse<D>` (публично — фасад и есть
-   документированный конфиг/тестовый слой, ADR §3/А3; внутренние поля `GameUniverse`
-   приватны); локальная поверхность — `impl App<LocalDispatcher>`, сетевая —
-   `impl App<NetworkDispatcher>`; переключение режима = создание нового `App<D>`.
-   **Выполняется отдельным этапом сетевой интеграции, не входит в этап B.**
+8. **Dispatcher ownership in `App`.** `App` becomes `App<D: Dispatcher = LocalDispatcher>`
+   (a continuation of decision 4); the field `universe: GameUniverse<D>` (public — the facade is the
+   documented configuration/test layer, ADR §3/A3; the internal fields of `GameUniverse`
+   are private); the local surface is `impl App<LocalDispatcher>`, the network one is
+   `impl App<NetworkDispatcher>`; switching the mode means creating a new `App<D>`.
+   **It is carried out as a separate stage of the network integration and is not part of stage B.**
 
 ---
 
-## 8. Передача в реализацию
+## 8. Handover to implementation
 
-После фиксации этого документа — пошаговое ТЗ Разработчику на **этап A**, с
-обязательными гейтами:
+After this document is fixed — a step-by-step technical specification to the Developer for **stage A**, with
+mandatory gates:
 
-- риск 3 (сдвиг на один тик) — как отдельный шаг с сравнением `snapshot_bytes` в
-  двух режимах;
-- риск 5 (перенос `TurnBarrierFsm` без изменения поведения) — тесты на таймауты и
-  resume до удаления старого кода.
+- risk 3 (the one-tick shift) — as a separate step with a comparison of `snapshot_bytes` in
+  two modes;
+- risk 5 (moving `TurnBarrierFsm` without a behavior change) — tests for the timeouts and
+  resume before removing the old code.
 
-Этап B начинается только после зелёного этапа A.
+Stage B starts only after stage A is green.
