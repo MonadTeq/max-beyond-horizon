@@ -200,7 +200,8 @@ A violation blocks the change (commit, PR, approval) until it is fixed.
 - **The review condition:** when a grandfathered file is touched (any
   change to its non-test code), it must be split below the limit in the
   same change, behavior-neutral (CRC/golden zero diff). Batch splitting is
-  forbidden — the same policy as the B2 and CLIPPY debt items.
+  forbidden — the same policy as the B2 and CLIPPY debt items — except by
+  an explicit owner decision (batch 1: `max_core`, `PLAN.md` `HARD-DEBT-1`).
 - **Measurement:** non-test line counts measured 2026-12-06 by skipping
   `#[cfg(test)]` regions and side files (`*_tests.rs`). Counts drift as the
   code changes; the grandfathered status is per file, and the split

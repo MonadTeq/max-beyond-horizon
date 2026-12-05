@@ -221,7 +221,21 @@ Norms (new, summary):
   owner decision. The existing files over the 800-line limit are
   **grandfathered** (`hard-requirements.md` §8, ticket `HARD-DEBT-1` in
   `PLAN.md` §8): they are split **on touch** (when their non-test code
-  changes), never as a batch, behavior-neutral (CRC/golden zero diff).
+  changes), never as a batch — except by an explicit owner decision (batch 1
+  — `max_core`, `PLAN.md` `HARD-DEBT-1`) — behavior-neutral (CRC/golden zero
+  diff).
+
+### 2.7 Module map (`FILES.md`)
+
+- [N] Every crate under `game-client/crates/*` has a `FILES.md` — the module
+  map of its `src/` tree: per `.rs` module, the file path, the module path and
+  one line of purpose; the test modules (`*_tests.rs`, `tests/`) get a short
+  note instead of a row each. The map is the first reference when a module or
+  its responsibility is unclear.
+- [N] A new module or file enters `FILES.md` in the same commit that adds it;
+  a module whose responsibility changes updates its line. A file split under
+  HR-2.2 updates the map in the same change: the map is part of the file
+  structure, not optional documentation.
 
 ### 2.7 Module map (`FILES.md`)
 
