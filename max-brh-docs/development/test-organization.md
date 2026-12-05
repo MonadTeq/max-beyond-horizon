@@ -1,135 +1,152 @@
-# Организация тестирования (правила по ролям)
+# Test organization (role rules)
 
-Канонические правила размещения и приёмки тестов. Инструментарий: `cargo test` +
-`cargo-nextest` + `rstest` + (опционально) `insta`. Версия 0.1 · 2026-11-25.
+Canonical rules of test placement and acceptance. Tooling: `cargo test` +
+`cargo-nextest` + `rstest` + (optionally) `insta`. Version 0.1 · 2026-11-25.
 
-## Ключевой принцип
+## Key principle
 
-**Тесты не живут в файлах бизнес-логики, кроме unit-тестов.** Разделение
-ответственности: unit-тесты — рядом с приватной логикой, интеграционные — через
-публичный API в `tests/`, golden/CRC — в `max-brh-qa/`. Тест в файле логики означает
-тестовый код в продакшн-крейте и маскировку регрессий при рефакторинге.
+**Tests do not live in business-logic files, except unit tests.** Separation
+of responsibility: unit tests — next to the private logic, integration tests —
+through the public API in `tests/`, golden/CRC — in `max-brh-qa/`. A test in a
+logic file means test code in a production crate and masked regressions during
+refactoring.
 
-## Где живут тесты (по типу)
+## Where tests live (by type)
 
-| Тип | Расположение | Что проверяет |
+| Type | Location | What it checks |
 |---|---|---|
-| unit | `#[cfg(test)] #[path = "foo_tests.rs"] mod tests;` в `src/foo.rs`, тело — `src/foo_tests.rs` | приватные функции/инварианты, недоступные через публичный API |
-| интеграционный | `tests/*.rs` крейта, **не** в `src/` | публичный API, сценарий (`GameUniverse`, сеть, save/load) |
-| golden/CRC | `max-brh-qa/` или `tests/golden/`, **не** в `src/` | визуал 1:1, дайджесты |
-| property-based | `tests/` или `#[cfg(test)]` с пометкой «свойство» | инварианты (round-trip, детерминизм, эквивалентность каналов) |
+| unit | `#[cfg(test)] #[path = "foo_tests.rs"] mod tests;` in `src/foo.rs`, the body — `src/foo_tests.rs` | private functions/invariants unreachable through the public API |
+| integration | the crate's `tests/*.rs`, **not** in `src/` | the public API, a scenario (`GameUniverse`, network, save/load) |
+| golden/CRC | `max-brh-qa/` or `tests/golden/`, **not** in `src/` | 1:1 visuals, digests |
+| property-based | `tests/` or `#[cfg(test)]` with the "property" mark | invariants (round-trip, determinism, channel equivalence) |
 
-## Почему тесты в двух местах (принцип размещения)
+## Why tests live in two places (the placement principle)
 
-Есть **два разных вида тестов**, и они компилируются по-разному:
+There are **two different kinds of tests**, and they compile differently:
 
-1. **Unit-тесты** компилируются **внутри** крейта как часть его модульного дерева
-   (`#[cfg(test)]`). Поэтому они видят **приватное**: приватные функции, `pub(crate)`-типы,
-   приватные поля. Они живут в `src/` — иначе потеряли бы доступ к приватному.
-   `#[path = "foo_tests.rs"] mod tests;` даёт **физическое** разделение (тест в отдельном
-   файле, «каши» в `foo.rs` нет), но **логически** модуль остаётся внутри крейта — доступ
-   к приватному сохранён, ничего не открывается `pub`.
+1. **Unit tests** compile **inside** the crate as part of its module tree
+   (`#[cfg(test)]`). Therefore they see **the private**: private functions,
+   `pub(crate)` types, private fields. They live in `src/` — otherwise they
+   would lose private access. `#[path = "foo_tests.rs"] mod tests;` gives
+   **physical** separation (the test in a separate file, no "porridge" in
+   `foo.rs`), but **logically** the module stays inside the crate — private
+   access is kept, nothing is opened `pub`.
 
-2. **Интеграционные тесты** компилируются как **отдельные бинарники**, линкующиеся к
-   крейту и видящие **только публичный API** (как внешний потребитель). Они живут в
-   `tests/`, потому что проверяют публичный контракт целиком.
+2. **Integration tests** compile as **separate binaries** linked to the crate
+   and seeing **only the public API** (like an external consumer). They live
+   in `tests/` because they check the whole public contract.
 
-**Следствие:** нельзя «собрать всё в `tests/`» — приватные элементы невидимы извне,
-и пришлось бы открывать их `pub` (ослабление инкапсуляции). Поэтому два места — это
-не дублирование, а **два слоя проверки**: `src/` — внутренности, `tests/` — публичный
-контракт.
+**Corollary:** "collect everything in `tests/`" is impossible — private items
+are invisible from outside, and they would have to be opened `pub` (weakening
+encapsulation). So two places is not duplication but **two verification
+layers**: `src/` — the internals, `tests/` — the public contract.
 
-**Размещение конкретного теста:**
-- тест дотрагивается до **приватного** (функция/поле/`pub(crate)`) → unit, `src/foo_tests.rs`;
-- тест идёт **только через публичный API** (как внешний код) → интеграционный, `tests/`;
-- сомневаешься → интеграционный, а если не хватает публичного API — это сигнал
-  Архитектору (Ar2), не повод открывать `pub` ради теста.
+**Placing a concrete test:**
+- the test touches **the private** (a function/field/`pub(crate)`) → unit,
+  `src/foo_tests.rs`;
+- the test goes **only through the public API** (like external code) →
+  integration, `tests/`;
+- in doubt → integration, and if the public API is insufficient — that is a
+  signal to the Architect (Ar2), not a reason to open `pub` for a test.
 
-## Требования по ролям
+## Role requirements
 
-### Аналитик
-- **A1.** В ТЗ для каждого блока указать: unit-тесты (и в каком модуле), интеграционные
-  (и в каком `tests/*.rs`), golden/CRC (и нужно ли обновлять эталоны — с обоснованием),
-  property-based (какие инварианты).
-- **A2.** Формулирует **свойство**, не инструмент: «старт из реестра эквивалентен прямому
-  по `snapshot_bytes`», «save/load round-trip байт-в-байт». Инструмент — за Разработчиком.
-- **A3.** Для каждого теста — критерий приёмки: «тест X доказывает свойство Y; при
-  регрессе падает с сообщением Z».
-- **A4.** Флакающие (тайминг/сеть) — отдельная категория: «требует `--retries`/`GATE_LOCK`».
-- **A5.** Запрет на «тесты ради покрытия»: нет свойства — нет теста.
+### Analyst
+- **A1.** The specification for each block states: unit tests (and in which
+  module), integration tests (and in which `tests/*.rs`), golden/CRC (and
+  whether the references need updating — with justification), property-based
+  (which invariants).
+- **A2.** States a **property**, not a tool: "starting from the registry is
+  equivalent to starting directly by `snapshot_bytes`", "save/load round-trip
+  byte-for-byte". The tool — the Developer's.
+- **A3.** For each test — an acceptance criterion: "test X proves property Y;
+  on regression it fails with message Z".
+- **A4.** Flaky (timing/network) — a separate category: "needs
+  `--retries`/`GATE_LOCK`".
+- **A5.** No "tests for coverage's sake": no property — no test.
 
-### Архитектор
-- **Ar1.** Утверждает структуру: unit в `src/`, интеграционные в `tests/`, golden в `qa/`.
-- **Ar2.** Публичный API — единственная точка входа интеграционных тестов; запрос
-  `universe_mut()` — сигнал нехватки API, а не повод добавить `pub` (регрессия C3).
-- **Ar3.** `cargo-nextest` — стандарт CI (с `--retries`), не `cargo test`.
-- **Ar4.** `rstest` — только для табличных случаев/общих фикстур.
-- **Ar5.** `insta` — опционально, только для новых снапшотов без golden-инфраструктуры,
-  с пометкой «почему не golden».
-- **Ar6.** Запрет на интеграционные тесты в `src/` (GameUniverse/сеть/save-load).
+### Architect
+- **Ar1.** Approves the structure: unit in `src/`, integration in `tests/`,
+  golden in `qa/`.
+- **Ar2.** The public API is the only entry point of integration tests; a
+  `universe_mut()` request is a signal of a missing API, not a reason to add
+  `pub` (regression C3).
+- **Ar3.** `cargo-nextest` — the CI standard (with `--retries`), not
+  `cargo test`.
+- **Ar4.** `rstest` — only for tabular cases/shared fixtures.
+- **Ar5.** `insta` — optional, only for new snapshots without golden
+  infrastructure, marked "why not golden".
+- **Ar6.** Integration tests in `src/` are forbidden
+  (GameUniverse/network/save-load).
 
 ### QA
-- **Q1.** Приёмка теста по критерию, не по «зелёному»: тест падает при регрессе?
-- **Q2.** Аудит разделения grep'ом: `src/` — только `#[cfg(test)]` unit; `tests/` —
-  интеграционные; `max-brh-qa/` — golden.
-- **Q3.** Флаки — триаж как golden-triage; изолированно проходит → `--retries`/`GATE_LOCK`.
-- **Q4.** CI на nextest? `--retries` настроен? JUnit XML генерируется?
-- **Q5.** Golden/CRC — эталоны обновляются только с записью в `golden-triage.md`.
-- **Q6.** На ревью: тест проверяет свойство или «вызвать и не упасть»?
+- **Q1.** Acceptance of a test by the criterion, not by "green": does the test
+  fail on regression?
+- **Q2.** Separation audit by grep: `src/` — only `#[cfg(test)]` unit;
+  `tests/` — integration; `max-brh-qa/` — golden.
+- **Q3.** Flakes — triage like golden-triage; passes in isolation →
+  `--retries`/`GATE_LOCK`.
+- **Q4.** CI on nextest? `--retries` configured? JUnit XML generated?
+- **Q5.** Golden/CRC — references are updated only with an entry in
+  `golden-triage.md`.
+- **Q6.** On review: does the test check a property or "call and not crash"?
 
-### Разработчик
-- **D1.** Тест в правильном месте по типу (таблица выше).
-- **D2.** `#[test]` в `src/foo.rs` — только внутри `#[cfg(test)] mod tests`.
-- **D3.** `cargo nextest run` локально и в CI; `cargo test` — для doctest.
-- **D4.** `rstest` — только `#[case]`/`#[fixture]`.
-- **D5.** `insta` — только с одобрения Архитектора, `cargo insta review`.
-- **D6.** Флаки не замазывать: без `#[ignore]` без записи в backlog; без «таймаут до
-  бесконечности»; формулировать «тайминг-чувствителен → retries/GATE_LOCK или переписать».
-- **D7.** Compile-time assert для констант-«замков» (`const { assert!(!X) }`) — регрессия
-  ловится на сборке.
-- **D8.** Сообщение падения объясняет свойство: `assert_eq!(a, b, "registry start must
-  equal direct start by snapshot_bytes; see ADR-...")`.
-- **D9.** Без `#[cfg(test)]`-веток в продакшн-путях.
-- **D10.** Ревью-чеклист перед коммитом: место? свойство? падает при регрессе? флакает?
-  сообщение объясняет?
+### Developer
+- **D1.** The test in the right place by type (the table above).
+- **D2.** `#[test]` in `src/foo.rs` — only inside `#[cfg(test)] mod tests`.
+- **D3.** `cargo nextest run` locally and in CI; `cargo test` — for doctests.
+- **D4.** `rstest` — only `#[case]`/`#[fixture]`.
+- **D5.** `insta` — only with the Architect's approval, `cargo insta review`.
+- **D6.** Do not paper over flakes: no `#[ignore]` without a backlog entry; no
+  "timeout to infinity"; state "timing-sensitive → retries/GATE_LOCK or
+  rewrite".
+- **D7.** A compile-time assert for constant "locks" (`const { assert!(!X) }`)
+  — the regression is caught at build time.
+- **D8.** The failure message explains the property: `assert_eq!(a, b,
+  "registry start must equal direct start by snapshot_bytes; see ADR-...")`.
+- **D9.** No `#[cfg(test)]` branches in production paths.
+- **D10.** The review checklist before commit: place? property? fails on
+  regression? flaky? does the message explain?
 
-## Каналы прогона: CI-fast и nightly
+## Run channels: CI-fast and nightly
 
-Набор разделён на два канала (аудит и обоснование —
-`max-brh-qa/plans/test-optimization.md` §5–§6). Конфигурация —
+The suite is split into two channels (the audit and rationale —
+`max-brh-qa/plans/test-optimization.md` §5–§6). Configuration —
 `max-brh/.config/nextest.toml`.
 
-| Канал | Что гоняется | Команда (из `max-brh/`) |
+| Channel | What runs | Command (from `max-brh/`) |
 |---|---|---|
-| **CI-fast** (PR) | все регрессионные гейты, 30 фокусных тестов решений AI и по одному представителю каждой сетки: `bt_training::the_cycle_grid_path_plays_one_cell`, `qa_driver::sp_full_script_passes_through_the_real_input_path`, HD fallback/identity/один terrain | `cargo nextest run --profile ci` |
-| **Nightly** (глубина) | тяжёлые сетки `bt_training` (`#[ignore]` с причиной), полный банк `.qa`-сценариев, HD-банк/VRAM/soak, манифест `asset_inventory` | `cargo nextest run --profile nightly --run-ignored all -E 'not binary(soak)'` |
+| **CI-fast** (PR) | all regression gates, 30 focused AI-decision tests and one representative of each grid: `bt_training::the_cycle_grid_path_plays_one_cell`, `qa_driver::sp_full_script_passes_through_the_real_input_path`, HD fallback/identity/one terrain | `cargo nextest run --profile ci` |
+| **Nightly** (depth) | the heavy `bt_training` grids (`#[ignore]` with a reason), the full `.qa` scenario bank, the HD bank/VRAM/soak, the `asset_inventory` manifest | `cargo nextest run --profile nightly --run-ignored all -E 'not binary(soak)'` |
 
-Ночной канал целиком (max-brh + doctest + `art-bank`/
-`remaster-encode`) запускается одной командой
-`bash max-brh-cicd/scripts/nightly.sh`; в GitHub Actions —
-`.github/workflows/nightly.yml` (03:00 UTC и ручной запуск; лицензионные данные
-`max-original/` восстанавливаются из Actions-кэша, пустой кэш — явный провал
-preflight).
+The whole nightly channel (max-brh + doctests + `art-bank`/`remaster-encode`)
+runs with a single command `bash max-brh-cicd/scripts/nightly.sh`; in GitHub
+Actions — `.github/workflows/nightly.yml` (03:00 UTC and a manual trigger; the
+licensed `max-original/` data is restored from the Actions cache, an empty
+cache is an explicit preflight failure).
 
-Правила:
-- тяжёлый/матричный тест помечается `#[ignore = "nightly lane only: …"]` —
-  причина видна в JUnit (`report-skipped = "ignored"`), тест остаётся
-  воспроизводимым;
-- полные сценарии `.qa`/HD **не** помечаются `#[ignore]` (у них уже есть
-  data-gate `cfg_attr(not(has_original_data), ignore = …)`): из CI-fast их
-  выводит `default-filter` профиля `ci` по точным именам;
-- тяжёлые сетки входят в `test-groups.heavy` (`max-threads = 1`): каждая уже
-  поднимает свой пул матчей, параллельный запуск переподписывает ядра, а не
-  ускоряет прогон;
-- soak-репро-тесты `max_app::soak` закарантинены под `QA-SOAK-CLOSE-HANG`
-  (`max-brh-qa/plans/qa-backlog.md`) и в nightly не входят до фикса; релизный
-  soak-гейт — стадия 4/4 `max-brh-cicd/ci.sh`.
+Rules:
+- a heavy/matrix test is marked `#[ignore = "nightly lane only: …"]` — the
+  reason is visible in JUnit (`report-skipped = "ignored"`), the test stays
+  reproducible;
+- the full `.qa`/HD scenarios are **not** marked `#[ignore]` (they already
+  have the data gate `cfg_attr(not(has_original_data), ignore = …)`): the
+  CI-fast run excludes them via the `default-filter` of the `ci` profile by
+  exact names;
+- the heavy grids go into `test-groups.heavy` (`max-threads = 1`): each
+  already brings up its own match pool; a parallel run oversubscribes the
+  cores instead of speeding the run up;
+- the `max_app::soak` soak repro tests are quarantined under
+  `QA-SOAK-CLOSE-HANG` (`max-brh-qa/plans/qa-backlog.md`) and do not enter
+  nightly until the fix; the release soak gate — stage 4/4 of
+  `max-brh-cicd/ci.sh`.
 
-Добавляя тяжёлый тест: `#[ignore]` с причиной + имя в `default-filter` профиля
-`ci` (если нужен явный вывод из PR-канала) + при необходимости в
-`test-groups.heavy`; см. D6.
+When adding a heavy test: `#[ignore]` with a reason + the name in the
+`default-filter` of the `ci` profile (if an explicit exclusion from the PR
+channel is needed) + in `test-groups.heavy` where required; see D6.
 
-## Процессное правило (владелец)
+## The process rule (owner)
 
-Правило зафиксировано здесь и в `AGENTS.md`. **Аудит накопленных тестов** (перенос
-интеграционных из `src/` в `tests/`) — в backlog, приоритет «при касании модулей».
+The rule is fixed here and in `AGENTS.md`. **The audit of accumulated tests**
+(moving integration tests from `src/` to `tests/`) — in the backlog, priority
+"on touch of the modules".

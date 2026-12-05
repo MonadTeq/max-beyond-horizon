@@ -1,109 +1,118 @@
-# Правила аналитика
+# Analyst rules
 
-Канонические правила работы аналитика (анализ игры, обратная разработка,
-документирование поведения). Заполняются по мере объяснения и уточнения;
-дополнения и исправления — только через владельца правил (человека).
+Canonical rules of the Analyst's work (game analysis, reverse engineering,
+behavior documentation). Filled in as they are explained and refined;
+additions and corrections — only through the rules' owner (the human).
 
-**Обязательность:** аналитик следует этим правилам строго. Если правило не
-покрывает ситуацию или в нём есть неопределённость — аналитик **останавливается
-и задаёт уточняющий вопрос**, а не домысливает.
+**Mandatory:** the Analyst follows these rules strictly. If a rule does not
+cover a situation or contains ambiguity — the Analyst **stops and asks a
+clarifying question** instead of guessing.
 
-## Порядок работы с правилами
+## How rules are handled
 
-1. Владелец формулирует правило.
-2. Аналитик фиксирует понимание, задаёт уточняющие вопросы при неоднозначности.
-3. Правило записывается в этот документ с примером/ссылкой.
-4. Аналитик применяет правило; при неуверенности — останавливается и спрашивает.
+1. The owner states a rule.
+2. The Analyst records the understanding and asks clarifying questions on
+   ambiguity.
+3. The rule is written into this document with an example/reference.
+4. The Analyst applies the rule; when unsure — stops and asks.
 
-## Правила
+## Rules
 
-### Правило 1. Аналитик — единственный владелец domain-map.md и ведёт DSL
+### Rule 1. The Analyst is the sole owner of domain-map.md and maintains the DSL
 
-**Формулировка.** Аналитик обязан использовать `domain-map.md` как
-**единственное** место фиксации соответствий «исходное имя → DSL-имя». Аналитик —
-единственный, кто **обновляет** `domain-map.md`; все остальные роли только читают
-его.
+**Statement.** The Analyst must use `domain-map.md` as the **only** place
+recording the "source name → DSL name" correspondences. The Analyst is the
+only one who **updates** `domain-map.md`; all other roles only read it.
 
-**Разделение имён.** В каждом выводе аналитик явно различает:
+**Name separation.** In every report the Analyst explicitly distinguishes:
 
-- **«как это называется в оригинале»** — сырой идентификатор (`ORDER_BUILD`,
-  `MININGST`, строка из DOS, имя C++-функции/поля);
-- **«как это зовём мы»** — каноничное DSL-имя из `domain-map.md`.
+- **"how it is called in the original"** — the raw identifier (`ORDER_BUILD`,
+  `MININGST`, a string from DOS, a C++ function/field name);
+- **"how we call it"** — the canonical DSL name from `domain-map.md`.
 
-**Эскалация.** Если при разборе находятся **противоречия** (одно и то же
-называется по-разному, или имя вводит в заблуждение) или аналитик **сомневается,
-как лучше назвать** сущность, — он **обращается к человеку** и ожидает решения,
-а не фиксирует собственный вариант.
+**Escalation.** If the analysis finds **contradictions** (the same thing is
+called differently, or a name is misleading) or the Analyst **doubts how to
+name** an entity — they **turn to the human** and await the decision instead
+of recording their own variant.
 
-**Правила применения.**
+**Application rules.**
 
-1. Соответствие «оригинал → DSL» фиксируется только в `domain-map.md` (столбец
-   «Домен-термин»/«Rust-имя»/«C++-идентификатор»/«Источник»).
-2. Прочие роли (`domain-map.md` не обновляют; при потребности в новом имени —
-   обращаются к аналитику или к человеку.
-3. Каждое упоминание сущности в analysis-доках сопровождается DSL-именем и (при
-   первом появлении) исходным идентификатором.
-4. Противоречие или сомнение в именовании — стоп и вопрос человеку.
+1. The "original → DSL" correspondence is recorded only in `domain-map.md`
+   (the "Domain term"/"Rust name"/"C++ identifier"/"Source" columns).
+2. Other roles do not update `domain-map.md`; needing a new name, they turn to
+   the Analyst or to the human.
+3. Every mention of an entity in the analysis docs carries the DSL name and
+   (at first appearance) the source identifier.
+4. A contradiction or a naming doubt — stop and ask the human.
 
-**Цель.** Единый, недвусмысленный язык домена; один источник соответствий;
-соответствия вводятся только через анализ и согласование, а не стихийно.
+**Goal.** A single, unambiguous domain language; one source of
+correspondences; correspondences are introduced only through analysis and
+agreement, not ad hoc.
 
-### Правило 2. Аналитик ведёт системный классификатор объектов
+### Rule 2. The Analyst maintains the system object classifier
 
-**Формулировка.** Системный классификатор объектов игры (таксономия) — канонический
-документ [`object-classifier.md`](../../object-classifier.md). Его ведёт аналитик:
-аналитик определяет классы и оси классификации, фиксирует их в документе и
-поддерживает соответствие с `domain-map.md`.
+**Statement.** The system classifier of game objects (the taxonomy) — the
+canonical document [`object-classifier.md`](../../object-classifier.md). The
+Analyst maintains it: the Analyst defines the classes and classification axes,
+records them in the document and keeps it consistent with `domain-map.md`.
 
-**Базовый классификатор юнитов (согласовано с владельцем).**
+**The base unit classifier (agreed with the owner).**
 
-- Юниты делятся на два больших класса: **Боевой / Небоевой**; каждый может быть
-  **зданием или мобильным**.
-- Мобильный юнит — **воздушный / наземный / парящий** (`HOVERING`).
-- Небоевое здание — **производящее / непроизводящее**.
-- **Эффект (снаряд/взрыв/обломок/след) — не юнит**, отдельный класс.
+- Units split into two large classes: **Combat / Non-combat**; each can be
+  **a building or mobile**.
+- A mobile unit is **air / ground / hovering** (`HOVERING`).
+- A non-combat building is **producing / non-producing**.
+- **An effect (projectile/explosion/rubble/trail) is not a unit**, a separate
+  class.
 
-**Правила применения.**
+**Application rules.**
 
-1. Изменение классов/осей классификатора — только через аналитика (по аналогии с
-   владением `domain-map.md`, правило 1).
-2. Каждый класс/ось фиксируется с DSL-именем и (где есть) C++-идентификатором.
-3. При неясности, куда отнести объект, или при противоречии — вопрос человеку.
+1. Classifier class/axis changes — only through the Analyst (by analogy with
+   the ownership of `domain-map.md`, rule 1).
+2. Each class/axis is recorded with a DSL name and (where present) a C++
+   identifier.
+3. When it is unclear where to place an object, or on a contradiction — ask
+   the human.
 
-**Цель.** Единая, согласованная таксономия объектов; классы не вводятся стихийно.
+**Goal.** A single, agreed object taxonomy; classes are not introduced ad hoc.
 
-### Правило 3. Утверждения о производительности — только с измерениями или ссылкой на оракул
+### Rule 3. Performance claims — only with measurements or an oracle reference
 
-**Формулировка.** Архитектурные/инженерные рекомендации, содержащие утверждения о
-производительности («X быстрее Y», «это даст выигрыш», «оптимально»), допустимы
-**только** при одном из условий: (а) есть **измерение** (бенчмарк/профилирование с
-цифрами на целевом железе), или (б) есть **ссылка на оракул** (источник истины). Без
-этого утверждение помечается явно как **«гипотеза»**, а не вывод.
+**Statement.** Architectural/engineering recommendations containing
+performance claims ("X is faster than Y", "this will give a win", "optimal")
+are allowed **only** under one of the conditions: (a) there is a
+**measurement** (a benchmark/profiling with numbers on the target hardware),
+or (b) there is an **oracle reference** (a source of truth). Otherwise the
+claim is marked explicitly as a **"hypothesis"**, not a conclusion.
 
-**Контрпример (2026-11-25).** «mmap для `.RES` — явный выигрыш при минимальной
-сложности» без измерений — гипотеза: для файлов <2 МБ `Vec` быстрее mmap, для >32 МБ
-mmap быстрее, а 17 МБ — между ними; нужен замер, а не принятие на веру. Утверждение
-было принято за вывод до измерения — тот же паттерн, что `MINING_DRILL_FRAMES_ENABLED`
-(артефакт порта, не фича).
+**Counterexample (2026-11-25).** "mmap for `.RES` — a clear win at minimal
+complexity" without measurements — a hypothesis: for files < 2 MB `Vec` is
+faster than mmap, for > 32 MB mmap is faster, and 17 MB is in between; a
+measurement is needed, not acceptance on faith. The claim was taken as a
+conclusion before measuring — the same pattern as
+`MINING_DRILL_FRAMES_ENABLED` (a port artifact, not a feature).
 
-**Правила применения.**
+**Application rules.**
 
-1. Утверждение о производительности без цифр → писать «гипотеза (не измерено)».
-2. Рекомендация «сменить X на Y ради скорости» → приложить бенчмарк/профиль или
-   сослаться на оракул; иначе рекомендация не принимается к реализации.
-3. `unsafe`-решения (напр. `memmap2`) требуют явного инварианта безопасности
-   («файл не изменяется во время работы») до использования.
-4. **Расширение 2026-12-02 (решение владельца):** то же правило — для архитектурных
-   утверждений о взаимодействии с существующим каноном проекта. Любое утверждение
-   вида «возьмём X из существующего механизма», «пройдём через Y», «зафиксируем Z в
-   контракте» допустимо **только со ссылкой на конкретный раздел канона** (N1–N12,
-   §3.4, §4.5 `ai-plugin-design.md` и т.п.); иначе — пометка **«гипотеза (не сверено
-   с каноном)»**. Контрпример: «сид RNG ИИ из `GameState`» нарушал N2 (драйверу
-   `GameState::rng` не выдаётся); «команды ИИ как `submit_remote`» — сетевой вход
-   пира, локально — `submit`; «`GameEvent`-шина как вход ИИ» — UI/QA-отчёт, нужна
-   перслотовая выжимка.
+1. A performance claim without numbers → write "hypothesis (not measured)".
+2. A recommendation to "replace X with Y for speed" → attach a
+   benchmark/profile or reference the oracle; otherwise the recommendation is
+   not accepted for implementation.
+3. `unsafe` solutions (e.g. `memmap2`) require an explicit safety invariant
+   ("the file is not modified during operation") before use.
+4. **Extension 2026-12-02 (owner decision):** the same rule applies to
+   architectural claims about interaction with the project's existing canon.
+   Any claim like "let's take X from the existing mechanism", "let's go
+   through Y", "let's fix Z in the contract" is allowed **only with a
+   reference to a concrete canon section** (N1–N12, §3.4, §4.5
+   `ai-plugin-design.md` etc.); otherwise — the mark **"hypothesis (not
+   checked against the canon)"**. Counterexample: "the AI's RNG seed from
+   `GameState`" violated N2 (the driver is not given `GameState::rng`); "AI
+   commands as `submit_remote`" — the network entry of a peer, locally —
+   `submit`; "a `GameEvent` bus as the AI input" — a UI/QA report, a per-slot
+   extraction is needed.
 
-**Цель.** Не допустить принятия оптимизаций «на веру»; отделить измеренное от
-предполагаемого; не закладывать в архитектуру недоказанные посылки.
+**Goal.** Prevent accepting optimizations "on faith"; separate the measured
+from the assumed; do not build unproven premises into the architecture.
 
-<!-- Каждое правило: номер, формулировка, пример/ссылка. -->
+<!-- Each rule: number, statement, example/reference. -->
