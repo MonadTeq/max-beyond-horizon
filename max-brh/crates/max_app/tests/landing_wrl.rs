@@ -152,7 +152,10 @@ fn landing_without_wrl_falls_back_to_flat_map() {
         Some(data) => max_assets::ResArchive::open(data.join("MAX.RES")).ok(),
         None => None,
     };
-    let menu = archive.as_ref().and_then(MenuAssets::load).expect(concat!("test fixture is missing: ", stringify!(archive.as_ref().and_then(MenuAssets::load))));
+    let menu = archive.as_ref().and_then(MenuAssets::load).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(archive.as_ref().and_then(MenuAssets::load))
+    ));
     let mut frame = RgbaBuffer::filled(640, 480, Rgba::BLACK);
 
     assert!(landing.draw(&mut frame, &menu, None, None, "", None) > 0);

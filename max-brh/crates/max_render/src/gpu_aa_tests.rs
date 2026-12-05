@@ -227,7 +227,15 @@ fn smaa_params_carry_the_render_target_metrics() {
         let (width, height) = scale.render_size();
         let params = SmaaParams::for_size(width, height);
 
-        assert_eq!(params.metrics, [1.0 / width as f32, 1.0 / height as f32, width as f32, height as f32]);
+        assert_eq!(
+            params.metrics,
+            [
+                1.0 / width as f32,
+                1.0 / height as f32,
+                width as f32,
+                height as f32
+            ]
+        );
         assert!((params.metrics[0] * params.metrics[2] - 1.0).abs() < 1e-6);
         assert!((params.metrics[1] * params.metrics[3] - 1.0).abs() < 1e-6);
     }

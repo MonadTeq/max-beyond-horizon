@@ -30,6 +30,7 @@ use crate::crc;
 use crate::enums::unit_flags::{MOBILE_LAND_UNIT, SELECTABLE};
 use crate::enums::{PlayMode, TeamClan, UnitType, VictoryType};
 use crate::events::{apply_command, command_finished_turn};
+use crate::game::GameState;
 use crate::geo::Point;
 use crate::input::Command;
 use crate::team::{TeamId, TeamKind, TeamUnits};
@@ -38,7 +39,6 @@ use crate::universe::{
     NetworkCommand, RemoteCommand, RemoteHandling, RoutedCommand, SubmitOutcome, TurnNotice,
 };
 use crate::victory::{self, WinLossStatus};
-use crate::game::GameState;
 use crate::{TurnEvent, TEAM_SLOTS};
 
 // ---------------------------------------------------------------------------

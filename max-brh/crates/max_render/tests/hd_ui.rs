@@ -18,8 +18,7 @@ use max_render::render_scale::RenderScale;
 use max_render::ui::Rect;
 
 fn fixture_root() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../max_assets/tests/data/remaster")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../max_assets/tests/data/remaster")
 }
 
 fn palette() -> [[u8; 3]; 256] {
@@ -62,7 +61,9 @@ fn the_client_resolves_a_ui_tag_and_substitutes_it_per_asset() {
     ))
     .expect("manifest");
     let cache = RemasterCache::with_manifest(&root, manifest);
-    let hd = cache.resolve(&tag).expect("the R1 loader resolves the UI tag");
+    let hd = cache
+        .resolve(&tag)
+        .expect("the R1 loader resolves the UI tag");
     let texture = HdImage::from_texture(&hd).expect("HD image");
 
     let mut bank = HdUiBank::new(cache, RenderScale::Hd2, Arc::clone(&registry));
@@ -81,7 +82,14 @@ fn the_client_resolves_a_ui_tag_and_substitutes_it_per_asset() {
     layer.set(101, 50, label);
 
     capture_begin(&registry);
-    record_simple(&bitmap, 100, 50, false, &palette(), Rect::new(0, 0, 640, 480));
+    record_simple(
+        &bitmap,
+        100,
+        50,
+        false,
+        &palette(),
+        Rect::new(0, 0, 640, 480),
+    );
     let capture = capture_end().expect("capture");
 
     let mut frame = RgbaBuffer::filled(1280, 960, Rgba::rgb(5, 6, 7));

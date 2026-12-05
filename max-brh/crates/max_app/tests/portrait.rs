@@ -405,7 +405,10 @@ fn a_click_on_the_portrait_toggles_the_animation() {
     // Press + release, like a real click (`InputEvent::MouseClick` then `MouseRelease`).
     max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseClick(x, y));
     max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseRelease(x, y));
-    assert!(app.portrait_playing(), "клик по портрету запускает вращение");
+    assert!(
+        app.portrait_playing(),
+        "клик по портрету запускает вращение"
+    );
 
     app.update_portrait(1.0 / 15.0);
     assert_eq!(app.portrait().unwrap().frame_index(), 1);
@@ -425,7 +428,10 @@ fn a_click_on_the_portrait_toggles_the_animation() {
         app.unit_rename().is_some(),
         "клик по полоске имени открывает переименование"
     );
-    assert!(!app.portrait_playing(), "переименование не запускает анимацию");
+    assert!(
+        !app.portrait_playing(),
+        "переименование не запускает анимацию"
+    );
 }
 
 /// `Play`/`Pause` panel buttons are the C++ `1007`/`1008`

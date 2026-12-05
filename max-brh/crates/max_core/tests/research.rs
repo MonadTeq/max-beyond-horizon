@@ -308,12 +308,12 @@ fn research_state_is_deterministic() {
         let mut state = GameUniverse::default();
         state.teams_mut()[TeamId::RED.0 as usize].team_type = TeamKind::Player;
         state.team_units_table_mut()[TeamId::RED.0 as usize] = team_units();
-        state.teams_mut()[TeamId::RED.0 as usize].research_topics
-            [ResearchTopic::Attack as usize] = ResearchTopicInfo {
-            research_level: 0,
-            turns_to_complete: 2,
-            allocation: 1,
-        };
+        state.teams_mut()[TeamId::RED.0 as usize].research_topics[ResearchTopic::Attack as usize] =
+            ResearchTopicInfo {
+                research_level: 0,
+                turns_to_complete: 2,
+                allocation: 1,
+            };
         state.advance_research(TeamId::RED);
         state.advance_research(TeamId::RED);
         state.snapshot().snapshot_bytes()
@@ -326,10 +326,9 @@ fn research_state_is_deterministic() {
 fn allocation_is_stored_in_team_info() {
     let mut state = GameUniverse::default();
     state.teams_mut()[TeamId::RED.0 as usize].team_type = TeamKind::Player;
-    state
-        .update_research_progress(TeamId::RED, ResearchTopic::Range, 1);
-    let info =
-        &state.snapshot().teams()[TeamId::RED.0 as usize].research_topics[ResearchTopic::Range as usize];
+    state.update_research_progress(TeamId::RED, ResearchTopic::Range, 1);
+    let info = &state.snapshot().teams()[TeamId::RED.0 as usize].research_topics
+        [ResearchTopic::Range as usize];
     assert_eq!(info.allocation, 1);
     assert!(info.turns_to_complete > 0, "прогресс инициализирован");
     assert_eq!(state.snapshot().research_allocation(TeamId::RED)[2], 1);
@@ -355,15 +354,13 @@ fn research_center_allocation_reassigns_and_powers_off() {
     unit.state = max_core::enums::UnitOrderState::ExecutingOrder;
     unit.research_topic = ResearchTopic::Range;
     state.write_unit(id, unit);
-    state
-        .update_research_progress(TeamId::RED, ResearchTopic::Range, 1);
+    state.update_research_progress(TeamId::RED, ResearchTopic::Range, 1);
     assert_eq!(state.snapshot().research_allocation(TeamId::RED)[2], 1);
 
     // Move the center to Attack: Range allocation -1, Attack +1.
     let mut target = [0u32; 8];
     target[ResearchTopic::Attack as usize] = 1;
-    state
-        .set_research_allocation(TeamId::RED, target);
+    state.set_research_allocation(TeamId::RED, target);
 
     let unit = state.snapshot().unit(id).unwrap();
     assert_eq!(unit.research_topic, ResearchTopic::Attack);
@@ -371,8 +368,7 @@ fn research_center_allocation_reassigns_and_powers_off() {
     assert_eq!(state.snapshot().research_allocation(TeamId::RED)[0], 1);
 
     // A target without slots — the center is turned off.
-    state
-        .set_research_allocation(TeamId::RED, [0u32; 8]);
+    state.set_research_allocation(TeamId::RED, [0u32; 8]);
     assert_eq!(
         state.snapshot().unit(id).unwrap().orders,
         UnitOrder::PowerOff

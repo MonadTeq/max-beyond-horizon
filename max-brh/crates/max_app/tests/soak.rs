@@ -49,7 +49,13 @@ fn short_headless_soak_completes_and_is_deterministic() {
     }
     let _guard = soak_lock();
 
-    assert!(repo_root().join("max-original/MAX.RES").is_file(), concat!("required test fixture is missing: ", stringify!(!repo_root().join("max-original/MAX.RES").is_file())));
+    assert!(
+        repo_root().join("max-original/MAX.RES").is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!repo_root().join("max-original/MAX.RES").is_file())
+        )
+    );
 
     let options = SoakOptions {
         turns: 6,
@@ -67,7 +73,8 @@ fn short_headless_soak_completes_and_is_deterministic() {
     let right_digest = right.digest();
 
     assert_eq!(
-        left_report.turns_played, options.turns,
+        left_report.turns_played,
+        options.turns,
         "партия должна дойти до запрошенного хода: {}",
         left_report.log()
     );
@@ -117,7 +124,13 @@ fn soak_budget_helper_reports_a_fraction_of_the_frame() {
     }
     let _guard = soak_lock();
 
-    assert!(repo_root().join("max-original/MAX.RES").is_file(), concat!("required test fixture is missing: ", stringify!(!repo_root().join("max-original/MAX.RES").is_file())));
+    assert!(
+        repo_root().join("max-original/MAX.RES").is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!repo_root().join("max-original/MAX.RES").is_file())
+        )
+    );
 
     let options = SoakOptions {
         turns: 2,

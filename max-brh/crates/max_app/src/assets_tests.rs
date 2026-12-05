@@ -49,7 +49,11 @@ fn system_palette_world_slots_use_the_same_index() {
             "slot {index} must keep its own index"
         );
     }
-    assert_eq!(&bytes[63 * 3..63 * 3 + 3], &[0, 0, 0], "slot 63 is untouched");
+    assert_eq!(
+        &bytes[63 * 3..63 * 3 + 3],
+        &[0, 0, 0],
+        "slot 63 is untouched"
+    );
     assert_eq!(
         &bytes[160 * 3..160 * 3 + 3],
         &[0, 0, 0],
@@ -98,7 +102,13 @@ fn alien_derelict_sprites_are_loaded() {
     let color_pal = root.join("max-original/COLOR.PAL");
     let patches = root.join("tests/fixtures/assets/PATCHES.RES");
 
-    assert!(max_res.is_file() && color_pal.is_file() && patches.is_file(), concat!("required test fixture is missing: ", stringify!(!max_res.is_file() || !color_pal.is_file() || !patches.is_file())));
+    assert!(
+        max_res.is_file() && color_pal.is_file() && patches.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!max_res.is_file() || !color_pal.is_file() || !patches.is_file())
+        )
+    );
 
     let config = AppConfig {
         max_res,
@@ -154,7 +164,13 @@ fn planet_pictures_cover_all_four_groups() {
     let color_pal = root.join("max-original/COLOR.PAL");
     let patches = root.join("tests/fixtures/assets/PATCHES.RES");
 
-    assert!(max_res.is_file() && color_pal.is_file() && patches.is_file(), concat!("required test fixture is missing: ", stringify!(!max_res.is_file() || !color_pal.is_file() || !patches.is_file())));
+    assert!(
+        max_res.is_file() && color_pal.is_file() && patches.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!max_res.is_file() || !color_pal.is_file() || !patches.is_file())
+        )
+    );
 
     let assets = Assets::load(&AppConfig {
         max_res,
@@ -219,12 +235,12 @@ fn unit_sprite_table_mirrors_sc_units() {
         assert_eq!(
             Some(sprite),
             crate::cargo_unit_data::unit_sprite(expected),
-                "{expected:?}: спрайт не совпал с SC_UNITS"
+            "{expected:?}: спрайт не совпал с SC_UNITS"
         );
         assert_eq!(
             shadow,
             crate::cargo_unit_data::unit_shadow(expected),
-                "{expected:?}: тень не совпала с SC_UNITS"
+            "{expected:?}: тень не совпала с SC_UNITS"
         );
     }
 
@@ -232,12 +248,12 @@ fn unit_sprite_table_mirrors_sc_units() {
     assert_eq!(
         UNIT_TYPES_WITHOUT_SPRITE_DATA,
         [UnitType::MasterBuilder],
-            "SC_UNITS ссылается на MASTER, но ресурса нет в архивах"
+        "SC_UNITS ссылается на MASTER, но ресурса нет в архивах"
     );
     assert_eq!(
         UNIT_TYPES_WITHOUT_SHADOW_DATA,
         [UnitType::Submarine],
-            "SC_UNITS ссылается на S_SUBMAR, но ресурса нет в архивах"
+        "SC_UNITS ссылается на S_SUBMAR, но ресурса нет в архивах"
     );
 }
 
@@ -252,7 +268,10 @@ fn every_unit_type_loads_its_body_and_shadow() {
     if original_data::original_data_missing() {
         return;
     }
-    let assets = real_assets().expect(concat!("test fixture is missing: ", stringify!(real_assets())));
+    let assets = real_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(real_assets())
+    ));
 
     let mut loaded = 0usize;
     let mut shadows = 0usize;
@@ -261,14 +280,14 @@ fn every_unit_type_loads_its_body_and_shadow() {
         if UNIT_TYPES_WITHOUT_SPRITE_DATA.contains(&unit_type) {
             assert!(
                 assets.sprite(unit_type).is_none(),
-                    "{unit_type:?}: ресурс {sprite_name} появился — обновите таблицу"
+                "{unit_type:?}: ресурс {sprite_name} появился — обновите таблицу"
             );
             assert!(
                 assets
                     .warnings()
                     .iter()
                     .any(|warning| warning.contains(sprite_name)),
-                    "{unit_type:?}: ожидалось предупреждение о {sprite_name}: {:?}",
+                "{unit_type:?}: ожидалось предупреждение о {sprite_name}: {:?}",
                 assets.warnings()
             );
             continue;
@@ -282,7 +301,7 @@ fn every_unit_type_loads_its_body_and_shadow() {
         for angle in 0..8u8 {
             assert!(
                 sprite.frame_for(0, angle).is_some(),
-                    "{unit_type:?}: нет кадра корпуса для угла {angle}"
+                "{unit_type:?}: нет кадра корпуса для угла {angle}"
             );
         }
 
@@ -290,26 +309,26 @@ fn every_unit_type_loads_its_body_and_shadow() {
             Some(name) if UNIT_TYPES_WITHOUT_SHADOW_DATA.contains(&unit_type) => {
                 assert!(
                     sprite.shadow.is_none(),
-                        "{unit_type:?}: тень {name} вдруг загрузилась"
+                    "{unit_type:?}: тень {name} вдруг загрузилась"
                 );
                 assert!(
                     assets
                         .warnings()
                         .iter()
                         .any(|warning| warning.contains(name)),
-                        "{unit_type:?}: ожидалось предупреждение о тени {name}: {:?}",
+                    "{unit_type:?}: ожидалось предупреждение о тени {name}: {:?}",
                     assets.warnings()
                 );
             }
             Some(name) => {
                 assert!(
                     sprite.shadow.is_some(),
-                        "{unit_type:?}: не загрузилась тень {name}"
+                    "{unit_type:?}: не загрузилась тень {name}"
                 );
                 for angle in 0..8u8 {
                     assert!(
                         sprite.shadow_for(0, angle).is_some(),
-                            "{unit_type:?}: нет кадра тени для угла {angle}"
+                        "{unit_type:?}: нет кадра тени для угла {angle}"
                     );
                 }
 
@@ -317,7 +336,7 @@ fn every_unit_type_loads_its_body_and_shadow() {
             }
             None => assert!(
                 sprite.shadow.is_none(),
-                    "{unit_type:?}: в SC_UNITS тени нет, а она загрузилась"
+                "{unit_type:?}: в SC_UNITS тени нет, а она загрузилась"
             ),
         }
 
@@ -331,7 +350,7 @@ fn every_unit_type_loads_its_body_and_shadow() {
     assert_eq!(loaded, 92, "ожидались спрайты 92 типов из 93");
     assert_eq!(
         shadows, 75,
-            "SC_UNITS объявляет 77 теней, S_MASTER/S_SUBMAR в архивах отсутствуют"
+        "SC_UNITS объявляет 77 теней, S_MASTER/S_SUBMAR в архивах отсутствуют"
     );
 }
 
@@ -347,7 +366,10 @@ fn turret_frames_cover_every_flagged_type() {
     if original_data::original_data_missing() {
         return;
     }
-    let assets = real_assets().expect(concat!("test fixture is missing: ", stringify!(real_assets())));
+    let assets = real_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(real_assets())
+    ));
 
     let mut flagged = Vec::new();
 
@@ -363,7 +385,7 @@ fn turret_frames_cover_every_flagged_type() {
         if !needs_turret {
             assert!(
                 sprite.turret_frame(0).is_none() || sprite.frame_info.is_none(),
-                    "{unit_type:?}: башня без флага TURRET_SPRITE"
+                "{unit_type:?}: башня без флага TURRET_SPRITE"
             );
             continue;
         }
@@ -373,18 +395,18 @@ fn turret_frames_cover_every_flagged_type() {
             .unwrap_or_else(|| panic!("{unit_type:?}: нет D_* для башни"));
         assert!(
             info.turret_image_count > 0,
-                "{unit_type:?}: turret_image_count = 0"
+            "{unit_type:?}: turret_image_count = 0"
         );
 
         for angle in 0..8u8 {
             assert!(
                 sprite.turret_frame(angle).is_some(),
-                    "{unit_type:?}: нет кадра башни для угла {angle}"
+                "{unit_type:?}: нет кадра башни для угла {angle}"
             );
             assert_eq!(
                 sprite.turret_offset(angle),
                 info.turret_offset(angle),
-                    "{unit_type:?}: сдвиг башни для угла {angle}"
+                "{unit_type:?}: сдвиг башни для угла {angle}"
             );
         }
 
@@ -394,7 +416,7 @@ fn turret_frames_cover_every_flagged_type() {
     assert_eq!(
         flagged.len(),
         11,
-            "TURRET_SPRITE/SPINNING_TURRET: {flagged:?}"
+        "TURRET_SPRITE/SPINNING_TURRET: {flagged:?}"
     );
     for required in [
         UnitType::GunTurret,
@@ -421,7 +443,7 @@ fn access_flags_for_tests(unit_type: UnitType) -> u32 {
 /// Unique temporary directory of the test.
 fn temp_dir(tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!(
-            "max_app_assets_{tag}_{}_{}",
+        "max_app_assets_{tag}_{}_{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -480,11 +502,11 @@ fn missing_patches_res_falls_back_to_the_server_template() {
     assert_eq!(path, fallback, "шаблон headless-сервера — первый fallback");
     assert!(
         warning.as_deref().unwrap_or("").contains("fallback"),
-            "о подмене нужно предупредить: {warning:?}"
+        "о подмене нужно предупредить: {warning:?}"
     );
     assert_eq!(
         config.patches_res, missing,
-            "config не меняется (хэш отдельно)"
+        "config не меняется (хэш отдельно)"
     );
 
     std::fs::remove_dir_all(dir).ok();
@@ -576,7 +598,7 @@ fn exe_dir_resolves_game_data_when_cwd_is_elsewhere() {
     assert_eq!(path, max_res, "MAX.RES от каталога exe");
     assert!(
         warning.as_deref().unwrap_or("").contains("MAX.RES"),
-            "предупреждение о подмене: {warning:?}"
+        "предупреждение о подмене: {warning:?}"
     );
 
     let (path, warning) = resolve_color_pal_at(&config, &roots);
@@ -610,7 +632,7 @@ fn exe_ancestors_are_searched_up_to_the_data_root() {
     assert_eq!(roots.first(), Some(&bin), "первый корень — сам каталог exe");
     assert!(
         roots.iter().any(|candidate| *candidate == root),
-            "корень с max-original должен войти в поиск: {roots:?}"
+        "корень с max-original должен войти в поиск: {roots:?}"
     );
 
     let config = AppConfig {
@@ -762,7 +784,13 @@ fn assets_load_from_fallback_when_configured_patches_res_is_missing() {
     let max_res = repo_path("max-original/MAX.RES");
     let color_pal = repo_path("max-original/COLOR.PAL");
 
-    assert!(max_res.is_file() && color_pal.is_file(), concat!("required test fixture is missing: ", stringify!(!max_res.is_file() || !color_pal.is_file())));
+    assert!(
+        max_res.is_file() && color_pal.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!max_res.is_file() || !color_pal.is_file())
+        )
+    );
 
     let missing = repo_path("build/does-not-exist/PATCHES.RES");
     let config = AppConfig {
@@ -777,18 +805,18 @@ fn assets_load_from_fallback_when_configured_patches_res_is_missing() {
 
     assert!(
         report.patches_res_entries > 0,
-            "PATCHES.RES должен загрузиться из fallback"
+        "PATCHES.RES должен загрузиться из fallback"
     );
     assert_eq!(
         config.patches_res, missing,
-            "путь хэндшейка не подменяется fallback'ом"
+        "путь хэндшейка не подменяется fallback'ом"
     );
     assert!(
         report
             .warnings
             .iter()
             .any(|warning| warning.contains("fallback")),
-            "предупреждение о fallback должно попасть в отчёт: {:?}",
+        "предупреждение о fallback должно попасть в отчёт: {:?}",
         report.warnings
     );
     assert!(
@@ -796,7 +824,7 @@ fn assets_load_from_fallback_when_configured_patches_res_is_missing() {
             .warnings
             .iter()
             .any(|warning| warning.contains("COLOR.PAL")),
-            "палитра тоже должна резолвиться рядом с MAX.RES: {:?}",
+        "палитра тоже должна резолвиться рядом с MAX.RES: {:?}",
         report.warnings
     );
 }

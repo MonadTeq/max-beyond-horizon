@@ -123,7 +123,11 @@ fn decode_rgba8_ktx2(
 
     let level = KTX2_HEADER_BYTES;
     let index_end = level
-        .checked_add(usize::try_from(level_count).unwrap_or(usize::MAX).saturating_mul(24))
+        .checked_add(
+            usize::try_from(level_count)
+                .unwrap_or(usize::MAX)
+                .saturating_mul(24),
+        )
         .ok_or_else(|| RemasterError::Transcode("RGBA8 KTX2 level index overflows".to_string()))?;
 
     if index_end > bytes.len() {
@@ -373,19 +377,16 @@ fn default_version() -> u32 {
 impl RemasterManifest {
     /// Parse a manifest from JSON text.
     pub fn parse(json: &str) -> Result<Self, RemasterError> {
-        serde_json::from_str(json).map_err(|error| {
-            RemasterError::InvalidManifest(error.to_string())
-        })
+        serde_json::from_str(json)
+            .map_err(|error| RemasterError::InvalidManifest(error.to_string()))
     }
 
     /// Read and parse a manifest file.
     pub fn load(path: impl AsRef<Path>) -> Result<Self, RemasterError> {
         let path = path.as_ref();
-        let bytes = std::fs::read(path)
-            .map_err(|error| RemasterError::Io(error.to_string()))?;
-        let text = String::from_utf8(bytes).map_err(|error| {
-            RemasterError::InvalidManifest(error.to_string())
-        })?;
+        let bytes = std::fs::read(path).map_err(|error| RemasterError::Io(error.to_string()))?;
+        let text = String::from_utf8(bytes)
+            .map_err(|error| RemasterError::InvalidManifest(error.to_string()))?;
 
         Self::parse(&text)
     }
@@ -451,12 +452,11 @@ impl RemasterCache {
     /// manifest yields an empty cache, so every [`Self::resolve`] returns `None`.
     pub fn open(root: impl AsRef<Path>) -> Self {
         let root = root.as_ref().to_path_buf();
-        let manifest = RemasterManifest::load(root.join(MANIFEST_FILE)).unwrap_or_else(|_| {
-            RemasterManifest {
+        let manifest =
+            RemasterManifest::load(root.join(MANIFEST_FILE)).unwrap_or_else(|_| RemasterManifest {
                 version: MANIFEST_VERSION,
                 assets: BTreeMap::new(),
-            }
-        });
+            });
 
         Self { root, manifest }
     }
@@ -510,8 +510,8 @@ fn decode_ktx2(bytes: &[u8], entry: &RemasterEntry) -> Result<RemasterTexture, R
 
     // `basisu::Error` has no `std::error::Error` impl, so it is stringified
     // (its `Debug` is stable) instead of chained.
-    let transcoder = Transcoder::new(bytes)
-        .map_err(|error| RemasterError::Transcode(format!("{error:?}")))?;
+    let transcoder =
+        Transcoder::new(bytes).map_err(|error| RemasterError::Transcode(format!("{error:?}")))?;
     let (width, height) = transcoder.base_dimensions();
     let rgba = transcoder
         .transcode(0, TargetFormat::Rgba32, DecodeFlags::NONE)

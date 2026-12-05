@@ -95,12 +95,13 @@ fn deploy_team_builds_base_and_loadout() {
                 .filter(|&&unit_type| unit_type == expected)
                 .count(),
             1,
-                "нет юнита {expected:?} в {types:?}"
+            "нет юнита {expected:?} в {types:?}"
         );
     }
 
     assert_eq!(
-        state.team_units[TeamId::RED.0 as usize].gold, 0,
+        state.team_units[TeamId::RED.0 as usize].gold,
+        0,
         "the starting deposit is burned at landing: the treasury starts at zero"
     );
 
@@ -161,22 +162,22 @@ fn power_generator_starts_next_to_the_mining_station_but_not_on_it() {
     assert_eq!(
         power_generator,
         Point::new(mining_station.x - 1, mining_station.y + 1),
-            "C++ GetStartingPositionPowerGenerator: point.x -= 1; point.y += 2; \
+        "C++ GetStartingPositionPowerGenerator: point.x -= 1; point.y += 2; \
              первый шаг на север"
     );
     assert_ne!(
         power_generator, mining_station,
-            "генератор не должен занимать клетку шахты"
+        "генератор не должен занимать клетку шахты"
     );
     assert_eq!(
         small_slab, power_generator,
-            "SMLSLAB ставится в клетку генератора (как C++ DeployUnit)"
+        "SMLSLAB ставится в клетку генератора (как C++ DeployUnit)"
     );
 
     // The cells do not coincide even by the 2×2 footprint of the `BUILDING` (mine).
     assert!(
         power_generator.x < mining_station.x && power_generator.y > mining_station.y,
-            "генератор слева-снизу от шахты: {power_generator:?} vs {mining_station:?}"
+        "генератор слева-снизу от шахты: {power_generator:?} vs {mining_station:?}"
     );
 }
 
@@ -254,7 +255,7 @@ fn deployment_keeps_the_game_alive_after_turns() {
 
         assert!(
             !state.finish_turn(),
-                "партия не должна завершаться на ходу {turn}"
+            "партия не должна завершаться на ходу {turn}"
         );
         assert_eq!(state.turn_counter, turn + 1);
     }
@@ -473,7 +474,7 @@ fn spawned_mining_station_is_powered_and_pre_allocated() {
             unit.total_mining
         ),
         (14, 2, 0, 16),
-            "connecting to the complex keeps the default split"
+        "connecting to the complex keeps the default split"
     );
 }
 

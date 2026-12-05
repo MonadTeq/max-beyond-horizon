@@ -64,14 +64,14 @@ fn eight_byte_and_nul_padded_tags_decode_as_c_strings() {
 
     assert_eq!(
         ResArchive::parse(&bytes).unwrap().read("ABCDEFGH").unwrap(),
-            b"x"
+        b"x"
     );
     assert_eq!(
         ResArchive::parse(&with_garbage)
             .unwrap()
             .read("ILOGO")
             .unwrap(),
-            b"y"
+        b"y"
     );
 }
 
@@ -150,7 +150,7 @@ fn file_references_are_ascii_names_without_paths() {
     assert_eq!(
         archive.file_reference("NO_NUL"),
         Some("menu38.spw"),
-            "NUL в конце не обязателен"
+        "NUL в конце не обязателен"
     );
     assert_eq!(archive.file_reference("BINARY"), None);
     assert_eq!(archive.file_reference("TRAVERSAL"), None);
@@ -159,7 +159,7 @@ fn file_references_are_ascii_names_without_paths() {
     assert_eq!(
         archive.file_reference("MISSING"),
         None,
-            "нет тега — нет ссылки"
+        "нет тега — нет ссылки"
     );
 
     assert_eq!(parse_file_ref(b"tank1.spw\0"), Some("tank1.spw"));
@@ -183,7 +183,13 @@ fn real_max_res_exposes_ascii_file_references() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
 
-    assert!(path.is_file(), concat!("required test fixture is missing: ", stringify!(!path.is_file())));
+    assert!(
+        path.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!path.is_file())
+        )
+    );
 
     let archive = ResArchive::open(&path).expect("MAX.RES");
     assert_eq!(archive.file_reference("TANK1"), Some("tank1.spw"));
@@ -191,7 +197,7 @@ fn real_max_res_exposes_ascii_file_references() {
     assert_eq!(
         archive.file_reference("TANK"),
         None,
-            "спрайт TANK — не ссылка на файл"
+        "спрайт TANK — не ссылка на файл"
     );
 
     let mut spw = 0usize;
@@ -214,6 +220,6 @@ fn real_max_res_exposes_ascii_file_references() {
     assert!(spw >= 600, "ожидались сотни ссылок .spw, найдено {spw}");
     assert!(
         other >= 20,
-            "ссылки .wrl/.flc/.msc/.mve тоже читаются: {other}"
+        "ссылки .wrl/.flc/.msc/.mve тоже читаются: {other}"
     );
 }

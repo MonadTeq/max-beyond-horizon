@@ -493,7 +493,11 @@ fn grid_covers_the_whole_playable_viewport() {
     assert_eq!(lines.xs.first(), Some(&0), "left edge of the map window");
     assert_eq!(lines.xs.last(), Some(&(width - 1)), "right edge is closed");
     assert_eq!(lines.ys.first(), Some(&0), "top edge of the map window");
-    assert_eq!(lines.ys.last(), Some(&(height - 1)), "bottom edge is closed");
+    assert_eq!(
+        lines.ys.last(),
+        Some(&(height - 1)),
+        "bottom edge is closed"
+    );
     assert_eq!(lines.xs.len(), 8, "7 cell boundaries + the closing border");
     assert_eq!(lines.ys.len(), 8);
 

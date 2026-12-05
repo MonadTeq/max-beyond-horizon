@@ -66,7 +66,7 @@ fn cpp_sampling_matches_gfx_decode_map_tile() {
     assert_eq!(
         cpp_tile_sample_offsets(64),
         (0..64).collect::<Vec<_>>(),
-            "зум 1:1 — тождественная выборка"
+        "зум 1:1 — тождественная выборка"
     );
     assert_eq!(cpp_tile_sample_offsets(1), vec![0]);
 }
@@ -205,7 +205,11 @@ fn the_static_path_uses_the_wrl_palette() {
     let mut frame = RgbaBuffer::new(1, 1);
 
     assert_eq!(
-        atlas.render_tile_into(&mut frame, (0, 0), crate::buffer::PixelRect::new(0, 0, 1, 1)),
+        atlas.render_tile_into(
+            &mut frame,
+            (0, 0),
+            crate::buffer::PixelRect::new(0, 0, 1, 1)
+        ),
         1
     );
     assert_eq!(frame.get(0, 0), Some(Rgba::rgb(200, 10, 10)));

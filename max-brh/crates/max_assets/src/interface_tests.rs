@@ -141,7 +141,10 @@ fn a_duplicated_tag_is_one_picture() {
 
     assert_eq!(images.len(), 2, "the archive repeats one interface tag");
     assert_eq!(
-        images.iter().filter(|image| image.name == "PRFDNE_D").count(),
+        images
+            .iter()
+            .filter(|image| image.name == "PRFDNE_D")
+            .count(),
         1
     );
 }
@@ -155,7 +158,11 @@ fn the_palette_is_part_of_a_big_image_key() {
     let images = ui_images(&archive);
     let keys: Vec<u64> = images
         .iter()
-        .map(|image| decode_ui_image(&archive, image).expect("decodes").content_key())
+        .map(|image| {
+            decode_ui_image(&archive, image)
+                .expect("decodes")
+                .content_key()
+        })
         .collect();
 
     assert_ne!(keys[0], keys[1], "the same indices, a different palette");
@@ -163,8 +170,8 @@ fn the_palette_is_part_of_a_big_image_key() {
 
 #[test]
 fn the_real_archive_has_536_interface_pictures() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../max-original/MAX.RES");
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
 
     if !path.is_file() {
         eprintln!("skipped: max-original/MAX.RES is absent");
@@ -175,7 +182,11 @@ fn the_real_archive_has_536_interface_pictures() {
     let archive = ResArchive::open(&path).expect("MAX.RES opens");
     let images = ui_images(&archive);
 
-    assert_eq!(images.len(), 536, "the report's `ui` category, one tag each");
+    assert_eq!(
+        images.len(),
+        536,
+        "the report's `ui` category, one tag each"
+    );
     assert_eq!(
         images
             .iter()

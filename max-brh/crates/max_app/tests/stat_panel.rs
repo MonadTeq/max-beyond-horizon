@@ -259,7 +259,10 @@ fn factory_panel_frame_shows_raw_usage_only_while_producing() {
         "выключенный завод: USAGE не отображается: {off_rows:?}"
     );
     assert!(off_rows[2] > baseline[2], "Total (рабочие): {off_rows:?}");
-    assert_eq!(off_rows[3], baseline[3], "Shots у завода пуст: {off_rows:?}");
+    assert_eq!(
+        off_rows[3], baseline[3],
+        "Shots у завода пуст: {off_rows:?}"
+    );
 
     // The same factory while producing: the USAGE row appears (raw per turn).
     {

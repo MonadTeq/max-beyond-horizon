@@ -34,13 +34,13 @@ fn the_presenter_applies_a_captured_ui_layer_through_the_lazy_bank() {
     use std::sync::Arc;
 
     use max_assets::image::SimpleImage;
-    use max_assets::remaster::{RemasterManifest, chrome_image_tag};
+    use max_assets::remaster::{chrome_image_tag, RemasterManifest};
     use max_render::buffer::RgbaBuffer;
     use max_render::hd_ui::{capture_begin, capture_end, record_simple, HdUiBank, HdUiRegistry};
     use max_render::ui::Rect;
 
-    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../max_assets/tests/data/remaster");
+    let fixture =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../max_assets/tests/data/remaster");
 
     if !fixture.join("terrain_tile_ETC1S.ktx2").is_file() {
         eprintln!("skipped: the KTX2 fixture is absent");
@@ -82,7 +82,10 @@ fn the_presenter_applies_a_captured_ui_layer_through_the_lazy_bank() {
 
     let mut frame = RgbaBuffer::filled(1280, 960, max_render::buffer::Rgba::rgb(1, 2, 3));
 
-    assert_eq!(presenter.apply_ui_capture(&mut frame, &layer, &capture, 2), 1);
+    assert_eq!(
+        presenter.apply_ui_capture(&mut frame, &layer, &capture, 2),
+        1
+    );
     assert_eq!(presenter.stats().hd_ui, 1);
     assert!(presenter.stats().ui_bytes > 0);
     assert!(presenter.stats().total_bytes() <= crate::hd::vram_quota(RenderScale::Hd2));
@@ -116,10 +119,7 @@ fn temp_dir(tag: &str) -> PathBuf {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!(
-        "max_brh_hd_{tag}_{}_{stamp}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("max_brh_hd_{tag}_{}_{stamp}", std::process::id()));
 
     std::fs::create_dir_all(&dir).expect("temp dir");
     dir
@@ -195,5 +195,8 @@ fn caller_supplied_layers_are_never_re_resolved() {
 
     assert_eq!(presenter.terrain_world(), "");
     assert!(presenter.root().as_os_str().is_empty());
-    assert_eq!(presenter.terrain().map(|terrain| terrain.tile_count()), None);
+    assert_eq!(
+        presenter.terrain().map(|terrain| terrain.tile_count()),
+        None
+    );
 }

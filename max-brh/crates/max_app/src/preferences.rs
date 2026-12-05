@@ -596,11 +596,7 @@ pub fn video_aa_option_rect(index: usize) -> PixelRect {
 
 /// Local rectangle of `Glow:` option `index` (`Off` / `On`).
 pub fn video_bloom_option_rect(index: usize) -> PixelRect {
-    video_cell_rect(
-        VideoRow::Bloom,
-        &video_row_captions(VideoRow::Bloom),
-        index,
-    )
+    video_cell_rect(VideoRow::Bloom, &video_row_captions(VideoRow::Bloom), index)
 }
 
 /// Local rectangle of `Glow intensity:` option `index` (`25%` … `100%`).
@@ -2196,9 +2192,7 @@ impl PreferencesDialog {
             return Some(1002);
         }
 
-        self.rows
-            .iter()
-            .position(|row| row.rect.contains(lx, ly))
+        self.rows.iter().position(|row| row.rect.contains(lx, ly))
     }
 
     fn click(&mut self, x: i32, y: i32) -> PreferencesAction {
@@ -2834,8 +2828,14 @@ impl PreferencesDialog {
                     local.height,
                 );
 
-                painted +=
-                    draw_label_box(frame, palette, rect, &row.option_caption(index), color, false);
+                painted += draw_label_box(
+                    frame,
+                    palette,
+                    rect,
+                    &row.option_caption(index),
+                    color,
+                    false,
+                );
 
                 if enabled && index == selected {
                     painted += draw_option_box(frame, palette, rect);

@@ -18,15 +18,19 @@
 
 mod support;
 
-use support::{game, spawn};
 use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
 use max_core::team::TeamId;
 use max_core::universe::GameUniverse;
+use support::{game, spawn};
 
 /// The complex's cached stock (`Complex::raw`, `Access_UpdateResourcesTotal`).
 fn complex_raw(state: &GameUniverse, team: TeamId) -> i32 {
-    let units = state.snapshot().team_units().get(team.0 as usize).expect("team");
+    let units = state
+        .snapshot()
+        .team_units()
+        .get(team.0 as usize)
+        .expect("team");
     let complex = units.complexes().first().expect("complex").complex_id();
     i32::from(
         state
@@ -73,7 +77,12 @@ fn ending_the_turn_credits_the_mining_income() {
     let mine = producing_mine(&mut state, TeamId::RED, Point::new(10, 10));
     // Keep the match alive (`menu_check_end_game_conditions`).
     spawn(&mut state, UnitType::Tank, TeamId::RED, Point::new(20, 20));
-    spawn(&mut state, UnitType::Tank, TeamId::GREEN, Point::new(40, 40));
+    spawn(
+        &mut state,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(40, 40),
+    );
 
     // Enter the round (`GameManager_TeamTurnTurnBased`): RED's turn starts.
     state.begin_local_round();
@@ -114,10 +123,25 @@ fn ending_the_turn_credits_the_mining_income() {
 fn factory_pays_at_the_team_turn_start_after_the_income_is_credited() {
     let mut state = game();
     // Factory complex: Training Hall + ADUMP (empty) + mine (4 raw/turn) + power.
-    let factory = spawn(&mut state, UnitType::TrainingHall, TeamId::RED, Point::new(10, 10));
-    let dump = spawn(&mut state, UnitType::MaterialStorage, TeamId::RED, Point::new(12, 10));
+    let factory = spawn(
+        &mut state,
+        UnitType::TrainingHall,
+        TeamId::RED,
+        Point::new(10, 10),
+    );
+    let dump = spawn(
+        &mut state,
+        UnitType::MaterialStorage,
+        TeamId::RED,
+        Point::new(12, 10),
+    );
     let mine = producing_mine(&mut state, TeamId::RED, Point::new(14, 10));
-    spawn(&mut state, UnitType::Connector, TeamId::RED, Point::new(13, 10));
+    spawn(
+        &mut state,
+        UnitType::Connector,
+        TeamId::RED,
+        Point::new(13, 10),
+    );
     let generator = spawn(
         &mut state,
         UnitType::PowerGenerator,
@@ -132,8 +156,18 @@ fn factory_pays_at_the_team_turn_start_after_the_income_is_credited() {
         TeamId::RED,
         Point::new(7, 10),
     );
-    let fuel = spawn(&mut state, UnitType::FuelStorage, TeamId::RED, Point::new(8, 10));
-    let habitat = spawn(&mut state, UnitType::Habitat, TeamId::RED, Point::new(12, 11));
+    let fuel = spawn(
+        &mut state,
+        UnitType::FuelStorage,
+        TeamId::RED,
+        Point::new(8, 10),
+    );
+    let habitat = spawn(
+        &mut state,
+        UnitType::Habitat,
+        TeamId::RED,
+        Point::new(12, 11),
+    );
     state.unit_mut(fuel).expect("fuel").storage = 50;
     state.unit_mut(dump).expect("dump").storage = 0;
 
@@ -148,7 +182,12 @@ fn factory_pays_at_the_team_turn_start_after_the_income_is_credited() {
 
     // Keep the match alive (`menu_check_end_game_conditions`).
     spawn(&mut state, UnitType::Tank, TeamId::RED, Point::new(20, 20));
-    spawn(&mut state, UnitType::Tank, TeamId::GREEN, Point::new(40, 40));
+    spawn(
+        &mut state,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(40, 40),
+    );
 
     // Enter the round: RED's turn starts (its economy credits/distributes once).
     state.begin_local_round();

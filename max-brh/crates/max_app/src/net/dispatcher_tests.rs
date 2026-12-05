@@ -75,10 +75,7 @@ fn begin<D: Dispatcher>(
     fsm.record_begin(counter)
 }
 
-fn complex<D: Dispatcher>(
-    fsm: &mut NetworkDispatcher,
-    universe: &GameUniverse<D>,
-) -> Vec<Packet> {
+fn complex<D: Dispatcher>(fsm: &mut NetworkDispatcher, universe: &GameUniverse<D>) -> Vec<Packet> {
     let turn = universe.snapshot().turn_counter() + 1;
     fsm.record_complex(turn);
     vec![complex_summary_for(
@@ -88,10 +85,7 @@ fn complex<D: Dispatcher>(
     )]
 }
 
-fn end<D: Dispatcher>(
-    fsm: &mut NetworkDispatcher,
-    universe: &mut GameUniverse<D>,
-) -> Vec<Packet> {
+fn end<D: Dispatcher>(fsm: &mut NetworkDispatcher, universe: &mut GameUniverse<D>) -> Vec<Packet> {
     let counter = universe.step_end_turn_barrier(fsm.local_team());
     fsm.record_end(counter)
 }
@@ -104,10 +98,7 @@ fn sync<D: Dispatcher>(fsm: &mut NetworkDispatcher, universe: &GameUniverse<D>) 
         .collect()
 }
 
-fn crc<D: Dispatcher>(
-    fsm: &mut NetworkDispatcher,
-    universe: &mut GameUniverse<D>,
-) -> Vec<Packet> {
+fn crc<D: Dispatcher>(fsm: &mut NetworkDispatcher, universe: &mut GameUniverse<D>) -> Vec<Packet> {
     let index = universe.step_crc_barrier(fsm.local_team());
     let checksum = universe.snapshot().state_checksum();
     fsm.record_crc(index, checksum)
@@ -170,7 +161,7 @@ fn counters_start_at_one_and_are_pre_incremented_per_team() {
     assert!(fsm.crc_reached(&universe));
     assert!(
         !fsm.crc_matches(&universe),
-            "the peer CRCs are not here yet"
+        "the peer CRCs are not here yet"
     );
     universe.set_team_data_crc16(TeamId::GREEN, own_crc);
     universe.set_team_data_crc16(TeamId::BLUE, own_crc);
@@ -354,12 +345,12 @@ fn barrier_timings_are_the_cpp_constants() {
     assert_eq!(
         BARRIER_RETRY,
         Duration::from_secs(3),
-            "REMOTE_PING_TIME_PERIOD must stay 3 s"
+        "REMOTE_PING_TIME_PERIOD must stay 3 s"
     );
     assert_eq!(
         BARRIER_TIMEOUT,
         Duration::from_secs(30),
-            "REMOTE_RESPONSE_TIMEOUT must stay 30 s"
+        "REMOTE_RESPONSE_TIMEOUT must stay 30 s"
     );
     assert_eq!(BARRIER_RETRY, DEFAULT_BARRIER_REPEAT);
     assert_eq!(BARRIER_TIMEOUT, DEFAULT_BARRIER_TIMEOUT);
@@ -408,8 +399,7 @@ fn three_team_state() -> (GameUniverse<LocalDispatcher>, [UnitId; 3]) {
     let mut ids: [UnitId; 3] = [UnitId::NO_ID; 3];
 
     for (index, team) in teams.iter().copied().enumerate() {
-        *state.team_units_mut(team).expect("team economy") =
-            TeamUnits::with_clan(TeamClan::Random);
+        *state.team_units_mut(team).expect("team economy") = TeamUnits::with_clan(TeamClan::Random);
         ids[index] = state
             .spawn_unit(
                 UnitType::Tank,
@@ -485,7 +475,7 @@ fn dispatcher_routes_simulation_broadcast_barriers_local_and_seed_drop() {
     assert_eq!(
         dispatcher.route(chat.clone()),
         RoutedCommand::Broadcast(chat),
-            "18 is a broadcast command (ADR §2)"
+        "18 is a broadcast command (ADR §2)"
     );
 
     // Packet 09 must travel the broadcast channel: the team economy is part of
@@ -502,7 +492,7 @@ fn dispatcher_routes_simulation_broadcast_barriers_local_and_seed_drop() {
     assert_eq!(
         dispatcher.route(team_state.clone()),
         RoutedCommand::Broadcast(team_state),
-            "09 is a broadcast command (remote.cpp:2085 REMOTE_MULTICAST)"
+        "09 is a broadcast command (remote.cpp:2085 REMOTE_MULTICAST)"
     );
 
     for barrier in [
@@ -528,14 +518,14 @@ fn dispatcher_routes_simulation_broadcast_barriers_local_and_seed_drop() {
         assert_eq!(
             dispatcher.route(barrier.clone()),
             RoutedCommand::Local(barrier),
-                "a barrier stays local"
+            "a barrier stays local"
         );
     }
 
     assert_eq!(
         dispatcher.route(Command::Seed(Packet13Seed { seed: 7 })),
         RoutedCommand::Drop,
-            "a mid-match 13 is forbidden"
+        "a mid-match 13 is forbidden"
     );
 }
 
@@ -582,7 +572,7 @@ fn dispatcher_receive_applies_consent_barriers_immediately() {
         assert_eq!(
             dispatcher.receive(RemoteCommand::Command(barrier.clone())),
             RemoteHandling::ApplyBarrier(barrier),
-                "a consent barrier is immediate (A4)"
+            "a consent barrier is immediate (A4)"
         );
     }
 
@@ -631,6 +621,6 @@ fn facade_universe_with_network_dispatcher_broadcasts_and_drops() {
     );
     assert!(
         universe.drain_outgoing().is_empty(),
-            "a dropped command never reaches the transport"
+        "a dropped command never reaches the transport"
     );
 }

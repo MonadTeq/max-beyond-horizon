@@ -208,13 +208,7 @@ fn ammo_snapshot(app: &App, team: TeamId) -> Vec<(u16, u8)> {
 }
 
 /// Records the ammo drops/increases since `ammo` at `tick`, then refreshes `ammo`.
-fn sample_ammo(
-    app: &App,
-    team: TeamId,
-    tick: usize,
-    ammo: &mut [(u16, u8)],
-    report: &mut AiFire,
-) {
+fn sample_ammo(app: &App, team: TeamId, tick: usize, ammo: &mut [(u16, u8)], report: &mut AiFire) {
     let _ = team;
 
     for (id, before) in ammo.iter_mut() {
@@ -295,7 +289,10 @@ fn real_time_ai_turn_runs_for_the_endturn_setting() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     app.start_local_game(&setup_vs_one_ai(45, PlayMode::SimultaneousMoves))
         .expect("real-time local match");
@@ -331,7 +328,10 @@ fn endturn_minimum_is_fifteen_seconds() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     // A value below the oracle floor (the dialog offers 15, this is the clamp).
     app.start_local_game(&setup_vs_one_ai(5, PlayMode::SimultaneousMoves))
@@ -366,7 +366,10 @@ fn the_next_ai_turn_reads_the_live_preferences() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     app.start_local_game(&setup_vs_one_ai(15, PlayMode::SimultaneousMoves))
         .expect("real-time local match");
@@ -399,8 +402,14 @@ fn endturn_15_and_45_spend_the_same_shots_and_ammo() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut short = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
-    let mut long = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut short = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
+    let mut long = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     short
         .start_local_game(&setup_vs_one_ai(15, PlayMode::SimultaneousMoves))
@@ -411,12 +420,8 @@ fn endturn_15_and_45_spend_the_same_shots_and_ammo() {
     let mut short_ammo = ammo_snapshot(&short, TeamId::GREEN);
     let mut short_fire = AiFire::default();
     short.local_end_turn();
-    let short_close = settle_turn_close_recording(
-        &mut short,
-        TeamId::GREEN,
-        &mut short_ammo,
-        &mut short_fire,
-    );
+    let short_close =
+        settle_turn_close_recording(&mut short, TeamId::GREEN, &mut short_ammo, &mut short_fire);
     run_ai_turn_recording(
         &mut short,
         TeamId::GREEN,
@@ -432,12 +437,8 @@ fn endturn_15_and_45_spend_the_same_shots_and_ammo() {
     let mut long_ammo = ammo_snapshot(&long, TeamId::GREEN);
     let mut long_fire = AiFire::default();
     long.local_end_turn();
-    let long_close = settle_turn_close_recording(
-        &mut long,
-        TeamId::GREEN,
-        &mut long_ammo,
-        &mut long_fire,
-    );
+    let long_close =
+        settle_turn_close_recording(&mut long, TeamId::GREEN, &mut long_ammo, &mut long_fire);
     let mut activity_at_121 = None;
     {
         while long_fire.ticks < 45 * TICKS_PER_SECOND + 10
@@ -551,7 +552,10 @@ fn turn_based_keeps_the_oracle_counter_trigger() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     app.start_local_game(&setup_vs_one_ai(45, PlayMode::TurnBased))
         .expect("turn based match");
@@ -592,7 +596,10 @@ fn missing_setting_falls_back_to_the_counter() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     app.start_local_game(&setup_vs_one_ai(0, PlayMode::SimultaneousMoves))
         .expect("real-time match without the end-turn setting");

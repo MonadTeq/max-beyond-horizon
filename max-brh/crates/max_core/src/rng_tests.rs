@@ -68,19 +68,19 @@ fn matches_cpp_reference_vectors() {
     while tokens.has_next() {
         let kind = tokens.next();
         match kind {
-                "state" => {
+            "state" => {
                 let seed = tokens.next_u32();
                 let expected: Vec<u64> = tokens.take_values(4);
                 let rng = Randomizer::new(seed);
                 assert_eq!(
                     expected,
                     rng.state().iter().map(|v| *v as u64).collect::<Vec<_>>(),
-                        "initial state mismatch for seed {seed}"
+                    "initial state mismatch for seed {seed}"
                 );
                 sections += 1;
                 values_checked += 4;
             }
-                "next" => {
+            "next" => {
                 let seed = tokens.next_u32();
                 let count = tokens.next_u64() as usize;
                 assert_eq!(count, SEQ_LEN);
@@ -94,7 +94,7 @@ fn matches_cpp_reference_vectors() {
                 sections += 1;
                 values_checked += count;
             }
-                "gen_u16" => {
+            "gen_u16" => {
                 let seed = tokens.next_u32();
                 let range = tokens.next_u32();
                 let count = tokens.next_u64() as usize;
@@ -108,7 +108,7 @@ fn matches_cpp_reference_vectors() {
                 sections += 1;
                 values_checked += count;
             }
-                "gen_i32" => {
+            "gen_i32" => {
                 let seed = tokens.next_u32();
                 let range = tokens.next_i64() as i32;
                 let count = tokens.next_u64() as usize;
@@ -122,7 +122,7 @@ fn matches_cpp_reference_vectors() {
                 sections += 1;
                 values_checked += count;
             }
-                "gen_u64" => {
+            "gen_u64" => {
                 let seed = tokens.next_u32();
                 let range = tokens.next_u64();
                 let count = tokens.next_u64() as usize;
@@ -136,7 +136,7 @@ fn matches_cpp_reference_vectors() {
                 sections += 1;
                 values_checked += count;
             }
-                "reseed" => {
+            "reseed" => {
                 let seed = tokens.next_u32();
                 let count = tokens.next_u64() as usize;
                 assert_eq!(count, RESEED_LEN * 2);
@@ -144,7 +144,7 @@ fn matches_cpp_reference_vectors() {
                 let second = tokens.take_values(RESEED_LEN);
                 assert_eq!(
                     first, second,
-                        "reseed is not idempotent in C++ vectors for seed {seed}"
+                    "reseed is not idempotent in C++ vectors for seed {seed}"
                 );
 
                 let mut rng = Randomizer::new(seed);
@@ -165,11 +165,14 @@ fn matches_cpp_reference_vectors() {
         }
     }
 
-    assert_eq!(seeds_seen, SEED_COUNT, "expected {SEED_COUNT} seed sequences");
+    assert_eq!(
+        seeds_seen, SEED_COUNT,
+        "expected {SEED_COUNT} seed sequences"
+    );
     assert_eq!(
         sections,
         SEED_COUNT * 6,
-            "expected {SEED_COUNT} x (state + 4 sequences + reseed)"
+        "expected {SEED_COUNT} x (state + 4 sequences + reseed)"
     );
     // 4 sequences of 1000 + 2 reseed blocks of 32 + 4 state words.
     assert_eq!(
@@ -324,7 +327,10 @@ fn generate_boundaries_for_every_type() {
             expected_i64 as i32
         );
         let expected_u64 = ((next as u64) * u64::from(u32::MAX)) >> 32;
-        assert_eq!(Randomizer::new(seed).generate_u64(u64::from(u32::MAX)), expected_u64);
+        assert_eq!(
+            Randomizer::new(seed).generate_u64(u64::from(u32::MAX)),
+            expected_u64
+        );
 
         // `bool`: C++ multiplies by `static_cast<int>(value)` (0/1) and shifts
         // by 32, so `true` always yields 0 — a documented C++ quirk.

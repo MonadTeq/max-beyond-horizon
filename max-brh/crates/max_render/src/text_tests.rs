@@ -72,7 +72,7 @@ fn glyph_bits_are_lsb_first() {
     assert_eq!(
         buffer.get(3, 0),
         Some(Rgba::WHITE),
-            "'t': бит 3 → колонка 3"
+        "'t': бит 3 → колонка 3"
     );
     assert_ne!(buffer.get(4, 0), Some(Rgba::WHITE), "зеркальный 't' → 'ʇ'");
 }
@@ -88,7 +88,7 @@ fn drawing_clips_without_panicking() {
 
     assert!(
         painted_pixels(&buffer) > 0,
-            "частично видимый текст рисуется"
+        "частично видимый текст рисуется"
     );
     assert!(painted_pixels(&buffer) <= buffer.len());
 }

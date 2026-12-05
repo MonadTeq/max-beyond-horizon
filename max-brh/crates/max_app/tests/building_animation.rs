@@ -83,7 +83,10 @@ fn mining_station_body_is_static_and_only_the_palette_cycles_with_dt() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let mut app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
 
     let mine = app
         .universe_mut()
@@ -203,7 +206,10 @@ fn factory_with_a_queue_holds_its_on_frame_and_blinks_only_via_the_palette() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let mut app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
 
     let factory = app
         .universe_mut()
@@ -314,7 +320,10 @@ fn radar_sentry_animation_advances_with_real_dt() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let mut app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
 
     let radar = app
         .universe_mut()
@@ -367,7 +376,10 @@ fn animation_clock_does_not_change_the_snapshot() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let mut app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
 
     let mine = app
         .universe_mut()
@@ -409,7 +421,10 @@ fn animation_clock_does_not_change_the_snapshot() {
         "у работающего завода нет кадровых часов — только палитра"
     );
     assert!(
-        app.color_cycles().step_counts().iter().any(|&steps| steps > 0),
+        app.color_cycles()
+            .step_counts()
+            .iter()
+            .any(|&steps| steps > 0),
         "часы палитровых циклов идут, но в снапшот не входят"
     );
     assert!(app.animated_palette().is_some(), "палитра кадра повёрнута");
@@ -431,7 +446,10 @@ fn adjacent_buildings_get_connector_frames_and_isolated_ones_do_not() {
     }
     use max_app::render::{connector_frame_indices, connector_mask_for};
 
-    let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let mut app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
 
     let mine = app
         .universe_mut()
@@ -494,10 +512,8 @@ fn adjacent_buildings_get_connector_frames_and_isolated_ones_do_not() {
     // The frames are from a real sprite (`D_*`): the last step, after all
     // state borrowings.
     let assets = app.assets().expect("ассеты");
-    let mine_frames = connector_frame_indices(
-        assets.sprite(UnitType::MiningStation).unwrap(),
-        mine_mask,
-    );
+    let mine_frames =
+        connector_frame_indices(assets.sprite(UnitType::MiningStation).unwrap(), mine_mask);
     assert_eq!(mine_frames, vec![17], "D_MINING: EAST_TOP = база 16 + 1");
     let frames = connector_frame_indices(assets.sprite(UnitType::PowerGenerator).unwrap(), full);
     assert_eq!(frames, vec![2, 4, 3, 5], "D_SMLBLD: порядок C++ N,S,E,W");

@@ -111,7 +111,7 @@ fn main() -> ExitCode {
         }
     }
 
-        options.dt = dt_ms / 1000.0;
+    options.dt = dt_ms / 1000.0;
 
     if let Err(error) = std::fs::create_dir_all(&out_dir) {
         eprintln!("soak_headless: каталог {}: {error}", out_dir.display());

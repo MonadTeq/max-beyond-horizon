@@ -1071,10 +1071,9 @@ fn in_session_interface_stays_the_exact_nearest_upscale() {
         return;
     }
 
-    let bitmap = max_assets::SimpleImage::decode(
-        assets.max_res.read("ENDTRN_U").expect("ENDTRN_U"),
-    )
-    .expect("ENDTRN_U decodes");
+    let bitmap =
+        max_assets::SimpleImage::decode(assets.max_res.read("ENDTRN_U").expect("ENDTRN_U"))
+            .expect("ENDTRN_U decodes");
 
     let mut window = [[0_u8; 3]; 256];
 
@@ -1099,14 +1098,10 @@ fn in_session_interface_stays_the_exact_nearest_upscale() {
         chrome.panel_top.clone(),
         chrome.panel_bottom.clone(),
     );
-    let mut presenter = HdPresenter::with_layers(
-        scale,
-        None,
-        HdChrome::empty(scale),
-        HdFonts::empty(scale),
-    )
-    .with_chrome_source(source)
-    .with_ui_bank(bank);
+    let mut presenter =
+        HdPresenter::with_layers(scale, None, HdChrome::empty(scale), HdFonts::empty(scale))
+            .with_chrome_source(source)
+            .with_ui_bank(bank);
 
     let pp = app.render_frame();
     let hd = app.render_frame_hd(&mut presenter);
@@ -1163,12 +1158,7 @@ fn the_water_palette_animates_on_the_game_clock() {
         return;
     };
 
-    let base = app
-        .assets()
-        .expect("assets")
-        .terrain
-        .palette()
-        .clone();
+    let base = app.assets().expect("assets").terrain.palette().clone();
 
     assert!(
         app.terrain_palette().is_none(),
@@ -1183,9 +1173,7 @@ fn the_water_palette_animates_on_the_game_clock() {
         }
     }
 
-    let animated = app
-        .terrain_palette()
-        .expect("the cycle clock has stepped");
+    let animated = app.terrain_palette().expect("the cycle clock has stepped");
 
     assert!(
         (96..=127).any(|index| animated[index] != base[index]),
@@ -1258,9 +1246,7 @@ fn the_hd_water_tiles_keep_their_palette_indices() {
     let mut moved = RgbaBuffer::new(64, 64);
 
     assert!(hd.render_tile_into(&mut still, (grid_x, grid_y), rect) > 0);
-    assert!(
-        hd.render_tile_into_with_palette(&mut moved, (grid_x, grid_y), rect, &palette) > 0
-    );
+    assert!(hd.render_tile_into_with_palette(&mut moved, (grid_x, grid_y), rect, &palette) > 0);
 
     assert_ne!(
         still.pixels(),
@@ -1415,8 +1401,7 @@ fn assert_terrain_matches_the_map(hd: &HdTerrainAtlas, source: &TerrainAtlas, co
                  the map would silently fall back per tile"
             )
         });
-        let distance =
-            picture_distance(&hd_picture(tile), &one_to_one_picture(source, *tile_id));
+        let distance = picture_distance(&hd_picture(tile), &one_to_one_picture(source, *tile_id));
 
         assert!(
             distance <= SAME_TILE_MAX_DISTANCE,

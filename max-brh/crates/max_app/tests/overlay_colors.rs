@@ -61,7 +61,8 @@ fn app_with_assets() -> Option<App> {
     app.init_assets().expect("ассеты игры");
     for index in 0..4 {
         app.universe_mut().teams_mut()[index].team_type = TeamKind::Player;
-        app.universe_mut().team_units_table_mut()[index] = max_core::TeamUnits::with_clan(TeamClan::Random);
+        app.universe_mut().team_units_table_mut()[index] =
+            max_core::TeamUnits::with_clan(TeamClan::Random);
     }
     for index in 4..app.state_ref().teams().len() {
         app.universe_mut().teams_mut()[index].team_type = TeamKind::None;
@@ -89,7 +90,10 @@ fn colors_frame_uses_the_team_color() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let mut app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
 
     let teams = [TeamId::RED, TeamId::GREEN, TeamId::BLUE, TeamId::GRAY];
     let expected = [COLOR_RED, COLOR_GREEN, COLOR_BLUE, COLOR_GRAY];
@@ -190,7 +194,10 @@ fn alien_units_fall_back_to_derelict_and_stationary_is_skipped() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let mut app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
 
     let alien = app
         .universe_mut()
@@ -213,7 +220,12 @@ fn alien_units_fall_back_to_derelict_and_stationary_is_skipped() {
 
     // C++ draws COLORS only for **non**-stationary (`!(flags & STATIONARY)`).
     app.universe_mut()
-        .spawn_unit(UnitType::LightVehiclePlant, TeamId::RED, Point::new(60, 60), 0)
+        .spawn_unit(
+            UnitType::LightVehiclePlant,
+            TeamId::RED,
+            Point::new(60, 60),
+            0,
+        )
         .expect("factory");
     app.hud_mut().panels.colors = false;
     let without = app.render_frame();

@@ -19,8 +19,8 @@ use max_app::mobilize::{Mobilization, STATS};
 use max_app::AppConfig;
 use max_core::enums::{TeamClan, UnitType};
 use max_core::geo::Point;
-use max_core::universe::StateRef;
 use max_core::team::{TeamId, TeamKind, TeamUnits};
+use max_core::universe::StateRef;
 use max_render::buffer::{PixelRect, RgbaBuffer};
 
 fn root() -> PathBuf {
@@ -60,8 +60,9 @@ fn build_state() -> (
         .team_type = TeamKind::Player;
     // Attributes from `SC_ATTRI` (as in a real match): without them `ATTRIB_TURNS`
     // = 0, and the characteristics table/turns are empty.
-    *state.team_units_mut(max_core::TeamId::RED).expect("RED economy") =
-        TeamUnits::with_clan(TeamClan::Random);
+    *state
+        .team_units_mut(max_core::TeamId::RED)
+        .expect("RED economy") = TeamUnits::with_clan(TeamClan::Random);
     let flags = max_core::access::unit_type_flags(UnitType::Constructor);
     let builder = state
         .spawn_unit(
@@ -328,7 +329,10 @@ fn stats_table_shows_the_building_characteristics_with_icons() {
     // in CargoMenu (pips `I_HITS`, `I_ARMOR`), but the `Cost` row is `I_RAW`:
     // production is paid in raw materials, not in credits.
     let diff = changed(&background, &frame, STATS);
-    assert!(diff > 1_000, "таблица характеристик нарисована (diff={diff})");
+    assert!(
+        diff > 1_000,
+        "таблица характеристик нарисована (diff={diff})"
+    );
 
     let team_units = &StateRef::from(&state).team_units()[0];
     let rows = Mobilization::stats_rows_for(

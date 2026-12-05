@@ -83,7 +83,7 @@ struct CountingBackend {
 
 impl crate::audio::AudioBackend for CountingBackend {
     fn name(&self) -> &'static str {
-            "counting"
+        "counting"
     }
 
     fn play(
@@ -97,10 +97,7 @@ impl crate::audio::AudioBackend for CountingBackend {
     }
 }
 
-fn context(
-    games: Vec<GameInfo>,
-    created: Option<GameInfo>,
-) -> (UiContext, Rc<RefCell<MockLog>>) {
+fn context(games: Vec<GameInfo>, created: Option<GameInfo>) -> (UiContext, Rc<RefCell<MockLog>>) {
     let (client, log) = MockClient::new(games, created);
     (UiContext::new(Box::new(client), 512, 384), log)
 }
@@ -239,7 +236,13 @@ fn create_form_paints_planet_pictures_from_max_res() {
     let color_pal = root.join("max-original/COLOR.PAL");
     let patches = root.join("tests/fixtures/assets/PATCHES.RES");
 
-    assert!(max_res.is_file() && color_pal.is_file() && patches.is_file(), concat!("required test fixture is missing: ", stringify!(!max_res.is_file() || !color_pal.is_file() || !patches.is_file())));
+    assert!(
+        max_res.is_file() && color_pal.is_file() && patches.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!max_res.is_file() || !color_pal.is_file() || !patches.is_file())
+        )
+    );
 
     let config = AppConfig {
         max_res,
@@ -280,7 +283,7 @@ fn create_form_paints_planet_pictures_from_max_res() {
 
     assert!(
         colors.len() > 8,
-            "картинка планеты должна давать больше 8 цветов, а не заливку: {colors:?}"
+        "картинка планеты должна давать больше 8 цветов, а не заливку: {colors:?}"
     );
 }
 
@@ -330,11 +333,11 @@ fn create_form_creates_a_game_and_enters_the_session_with_mock_client() {
     assert_eq!(log.create_calls, 1);
     assert_eq!(
         log.list_calls, 1,
-            "Create не возвращается в список: единственный ListGames — вход в список"
+        "Create не возвращается в список: единственный ListGames — вход в список"
     );
     assert!(
         ctx.status.contains("Created \"Duel\""),
-            "статус подтверждает создание: {}",
+        "статус подтверждает создание: {}",
         ctx.status
     );
     let params = log.last_params.as_ref().expect("параметры CreateGame");
@@ -480,7 +483,13 @@ fn native_frame_menus_are_drawn_from_max_res() {
     let color_pal = root.join("max-original/COLOR.PAL");
     let patches = root.join("tests/fixtures/assets/PATCHES.RES");
 
-    assert!(max_res.is_file() && color_pal.is_file() && patches.is_file(), concat!("required test fixture is missing: ", stringify!(!max_res.is_file() || !color_pal.is_file() || !patches.is_file())));
+    assert!(
+        max_res.is_file() && color_pal.is_file() && patches.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!max_res.is_file() || !color_pal.is_file() || !patches.is_file())
+        )
+    );
 
     let mut app = crate::App::new(AppConfig {
         max_res,
@@ -510,7 +519,7 @@ fn native_frame_menus_are_drawn_from_max_res() {
     assert_eq!(
         buffer.get(0, 0),
         menu.mainpic.rgb(0, 0).map(Rgba::from_rgb),
-            "фон главного меню — MAINPIC"
+        "фон главного меню — MAINPIC"
     );
 
     // Creation form: background — PLANETSE, MNUBTN buttons at the bottom.
@@ -519,7 +528,7 @@ fn native_frame_menus_are_drawn_from_max_res() {
     assert_eq!(
         buffer.get(600, 300),
         menu.planet_background().rgb(600, 300).map(Rgba::from_rgb),
-            "фон формы — PLANETSE"
+        "фон формы — PLANETSE"
     );
 
     // Game list: background — MULTGAME.
@@ -532,7 +541,7 @@ fn native_frame_menus_are_drawn_from_max_res() {
     assert_eq!(
         buffer.get(10, 10),
         menu.join_background().rgb(10, 10).map(Rgba::from_rgb),
-            "фон списка игр — MULTGAME"
+        "фон списка игр — MULTGAME"
     );
 }
 
@@ -557,7 +566,7 @@ fn main_menu_clicks_use_the_cpp_button_rectangles() {
     assert_eq!(
         screen,
         Screen::NewGameMenu { tips: None },
-            "New Game открывает подменю New Game Menu"
+        "New Game открывает подменю New Game Menu"
     );
 
     // The `Custom Game` button of the submenu opens the local match setup.
@@ -565,7 +574,7 @@ fn main_menu_clicks_use_the_cpp_button_rectangles() {
     click(&mut screen, &mut ctx, custom.ulx + 4, custom.uly + 4);
     assert!(
         matches!(screen, Screen::LocalSetup(_)),
-            "Custom Game открывает настройку локальной партии"
+        "Custom Game открывает настройку локальной партии"
     );
 
     let mut screen = Screen::MainMenu;
@@ -629,9 +638,7 @@ fn setup_help_button_opens_and_closes_the_help_window() {
     // The `?` button (465,438 48×40) on the Options screen.
     let transition = screen.handle_input(&mut ctx, InputEvent::MouseClick(489, 458));
     let transition = match transition {
-        Transition::None => {
-            screen.handle_input(&mut ctx, InputEvent::MouseRelease(489, 458))
-        }
+        Transition::None => screen.handle_input(&mut ctx, InputEvent::MouseRelease(489, 458)),
         other => other,
     };
     assert_eq!(transition, Transition::None);
@@ -688,7 +695,7 @@ fn setup_help_button_opens_and_closes_the_help_window() {
     screen.handle_input(&mut ctx, InputEvent::Key(Key::Escape));
     assert!(
         matches!(&screen, Screen::Help { help: None, .. }),
-            "Esc закрывает окно, режим остаётся"
+        "Esc закрывает окно, режим остаётся"
     );
 
     // A second `Esc` disables the mode and returns the Options screen.
@@ -834,7 +841,7 @@ fn all_screens_render_without_panics() {
         assert_eq!(buffer.get(0, 0).map(|pixel| pixel.a), Some(255));
         assert!(
             buffer.pixels().chunks_exact(4).any(|pixel| pixel[3] != 0),
-                "экран {screen:?} не нарисовал ни одного пикселя"
+            "экран {screen:?} не нарисовал ни одного пикселя"
         );
     }
 
@@ -917,7 +924,7 @@ fn menu_button_click_triggers_menu_sound() {
     assert_eq!(
         screen,
         Screen::NewGameMenu { tips: None },
-            "клик по New Game открывает подменю"
+        "клик по New Game открывает подменю"
     );
     assert_eq!(*calls.lock().expect("lock"), 1, "клик должен озвучиваться");
     assert_eq!(ctx.audio.plays(), 1);

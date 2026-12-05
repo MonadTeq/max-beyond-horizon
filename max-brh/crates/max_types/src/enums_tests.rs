@@ -112,14 +112,17 @@ fn unit_type_tags_match_resources() {
         let tag = unit_type.tag();
         assert!(
             (4..=8).contains(&tag.len()),
-                "{unit_type:?}: токен «{tag}» не в формате ресурса (4–8 символов)"
+            "{unit_type:?}: токен «{tag}» не в формате ресурса (4–8 символов)"
         );
         assert!(
             tag.chars()
                 .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'),
-                "{unit_type:?}: токен «{tag}» не в формате ресурса (A-Z, 0-9, _)"
+            "{unit_type:?}: токен «{tag}» не в формате ресурса (A-Z, 0-9, _)"
         );
-        assert!(seen.insert(tag), "повторяющийся токен «{tag}» ({unit_type:?})");
+        assert!(
+            seen.insert(tag),
+            "повторяющийся токен «{tag}» ({unit_type:?})"
+        );
     }
     assert_eq!(seen.len(), UnitType::COUNT);
 }

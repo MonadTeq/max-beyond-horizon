@@ -144,10 +144,9 @@ fn missing_manifest_resolves_to_none() {
 fn corrupt_ktx2_resolves_to_none() {
     // Point a manifest entry at an existing non-Basis file (PATCHES.RES): the
     // transcode fails and `resolve` falls back instead of panicking.
-    let manifest = RemasterManifest::parse(
-        r#"{"assets":{"corrupt":{"path":"PATCHES.RES","scale":2}}}"#,
-    )
-    .unwrap();
+    let manifest =
+        RemasterManifest::parse(r#"{"assets":{"corrupt":{"path":"PATCHES.RES","scale":2}}}"#)
+            .unwrap();
     let cache = RemasterCache::with_manifest(data_path("."), manifest);
 
     assert_eq!(cache.resolve("corrupt"), None);

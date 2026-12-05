@@ -107,7 +107,9 @@ fn raw_transfer_round_trip_changes_both_sides() {
     assert_eq!(state.snapshot().unit(dump).expect("dump").storage, 15);
     assert_eq!(field(&state, complex, CargoType::Raw), 15);
     assert_eq!(
-        state.snapshot().complex_stored(TeamId::RED, complex, CargoType::Raw),
+        state
+            .snapshot()
+            .complex_stored(TeamId::RED, complex, CargoType::Raw),
         15
     );
 }
@@ -149,7 +151,9 @@ fn fuel_and_gold_transfers_use_their_own_cargo_type() {
 
     // The transfer menu shows the building's own stock when the complexes match.
     assert_eq!(
-        state.snapshot().transfer_menu_cargo_info(gold, gold, CargoType::Gold),
+        state
+            .snapshot()
+            .transfer_menu_cargo_info(gold, gold, CargoType::Gold),
         (3, 50)
     );
 }
@@ -185,7 +189,9 @@ fn transfer_overflow_is_distributed_over_member_storage_in_order() {
         "overflow"
     );
     assert_eq!(
-        state.snapshot().complex_stored(TeamId::RED, complex, CargoType::Raw),
+        state
+            .snapshot()
+            .complex_stored(TeamId::RED, complex, CargoType::Raw),
         70
     );
     // C++ `TransferRaw` adds the amount to the complex field, subtracts the
@@ -220,7 +226,10 @@ fn draining_more_than_the_complex_holds_never_drives_storage_negative() {
     // negative value disappears and nothing is lost or created.
     state.update_resources_total(TeamId::RED, complex);
     assert_eq!(field(&state, complex, CargoType::Raw), 0);
-    assert_eq!(state.snapshot().get_cargo_info(TeamId::RED, complex).0.raw, 0);
+    assert_eq!(
+        state.snapshot().get_cargo_info(TeamId::RED, complex).0.raw,
+        0
+    );
 }
 
 #[test]

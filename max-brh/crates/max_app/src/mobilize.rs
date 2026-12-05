@@ -102,23 +102,22 @@ use max_assets::sprite::{decode_sprite, SpriteFrame};
 use max_core::access::unit_type_flags;
 // Explicit import of the classification extension type (`UnitTypeClassify` — sealed in
 // max_core); no glob re-exports (phase 5.2).
-use max_core::UnitTypeClassify;
 use max_core::deploy::{TeamSupply, DEFAULT_MISSION_LOADOUT};
 use max_core::enums::{unit_flags, TeamClan, UnitType, UNIT_END};
 use max_core::production::builder_type;
 use max_core::research::UpgradeQuote;
 use max_core::team::TeamId;
-use max_core::unit_values::{
-    team_base_values, UnitValues, ATTRIB_AMMO, ATTRIB_ARMOR, ATTRIB_ATTACK,
-    ATTRIB_HITS, ATTRIB_RANGE, ATTRIB_ROUNDS, ATTRIB_SCAN, ATTRIB_SPEED, ATTRIB_STORAGE,
-    ATTRIB_TURNS,
-};
 #[cfg(test)]
 use max_core::unit_values::base_unit_values;
+use max_core::unit_values::{
+    team_base_values, UnitValues, ATTRIB_AMMO, ATTRIB_ARMOR, ATTRIB_ATTACK, ATTRIB_HITS,
+    ATTRIB_RANGE, ATTRIB_ROUNDS, ATTRIB_SCAN, ATTRIB_SPEED, ATTRIB_STORAGE, ATTRIB_TURNS,
+};
 use max_core::victory::{
     cargo_fuel_consumption_rate, cargo_gold_consumption_rate, cargo_life_consumption_rate,
     cargo_power_consumption_rate, cargo_raw_consumption_rate,
 };
+use max_core::UnitTypeClassify;
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
 use max_render::text::{draw_text_gnw, draw_text_gnw_centered, GnwFont, GnwFontId};
 use max_render::{ColorLut, TeamColors};
@@ -3213,11 +3212,7 @@ pub(crate) fn draw_icon(
     // with the `angle_offsets[2] >> divisor` shift.
     if unit_type_flags(unit) & (unit_flags::TURRET_SPRITE | unit_flags::SPINNING_TURRET) != 0 {
         if let Some(turret) = icon.turret.as_ref() {
-            let divisor = if !unit.is_mobile() {
-                2
-            } else {
-                1
-            };
+            let divisor = if !unit.is_mobile() { 2 } else { 1 };
             let offset = (
                 icon.turret_offset.0 >> divisor,
                 icon.turret_offset.1 >> divisor,

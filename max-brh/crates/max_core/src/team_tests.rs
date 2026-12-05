@@ -185,11 +185,11 @@ fn complex_lookup_and_remove_semantics() {
     let mut units = TeamUnits::new();
     let id = units.create_complex();
     assert!(units.get_complex(id).is_some());
-    units
-        .get_complex_mut(id)
-        .expect("complex")
-        .buildings = 3;
-    assert_eq!(units.get_complex(id).map(|complex| complex.buildings), Some(3));
+    units.get_complex_mut(id).expect("complex").buildings = 3;
+    assert_eq!(
+        units.get_complex(id).map(|complex| complex.buildings),
+        Some(3)
+    );
     assert!(units.remove_complex(id));
     assert!(!units.remove_complex(id));
     assert!(units.get_complex(id).is_none());

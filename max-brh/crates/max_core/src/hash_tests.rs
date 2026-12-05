@@ -10,7 +10,10 @@ fn unit_hash_buckets_and_order() {
     hash.push_back(second);
     // Bucket key is `id % hash_size`; both teams give 5 (`GREEN << 13` is a multiple of 8192),
     // so both units sit in the same bucket in insertion order.
-    assert_eq!(hash.bucket((first.0 % 8192) as u16).unwrap(), &vec![first, second]);
+    assert_eq!(
+        hash.bucket((first.0 % 8192) as u16).unwrap(),
+        &vec![first, second]
+    );
     assert_eq!(hash.get(first), Some(first));
     assert_eq!(hash.get(second), Some(second));
     assert!(hash.remove(first));
@@ -28,10 +31,7 @@ fn map_hash_sizing_matches_cpp() {
     // 2048 > 128 -> shifts: 1024, 512, 256, 128 => x_shift = 4.
     assert_eq!(hash.x_shift(), 4);
     assert_eq!(hash.bucket_index(0, 0), 0);
-    assert_eq!(
-        hash.bucket_index(3, 7),
-        ((7u16 ^ (3 << 4)) % hash.size())
-    );
+    assert_eq!(hash.bucket_index(3, 7), ((7u16 ^ (3 << 4)) % hash.size()));
     let big = MapHash::<UnitId>::set_map_size(Point::new(1000, 1000));
     assert_eq!(big.size(), HASH_MAP_HASH_SIZE_MAX);
     // The size from the V70 file (512) gives shift 2 — as in a real save.
@@ -140,8 +140,14 @@ fn x_shift_boundaries() {
 #[test]
 fn set_map_size_boundary_cells() {
     // 64×64 = 4096 = 512*8: the `<` keeps 512; one more cell doubles it.
-    assert_eq!(MapHash::<UnitId>::set_map_size(Point::new(64, 64)).size(), 512);
-    assert_eq!(MapHash::<UnitId>::set_map_size(Point::new(65, 65)).size(), 1024);
+    assert_eq!(
+        MapHash::<UnitId>::set_map_size(Point::new(64, 64)).size(),
+        512
+    );
+    assert_eq!(
+        MapHash::<UnitId>::set_map_size(Point::new(65, 65)).size(),
+        1024
+    );
     // The maximum size is reached and not exceeded.
     let huge = MapHash::<UnitId>::set_map_size(Point::new(i16::MAX, i16::MAX));
     assert_eq!(huge.size(), HASH_MAP_HASH_SIZE_MAX);

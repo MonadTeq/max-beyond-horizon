@@ -51,9 +51,7 @@ use max_core::save_write::SaveMeta;
 use max_core::team::TeamKind;
 use max_core::victory::MissionCategory;
 use max_render::buffer::{PixelRect, RgbaBuffer};
-use max_render::text::{
-    draw_text_gnw, draw_text_gnw_centered, draw_text_gnw_shadowed, GnwFontId,
-};
+use max_render::text::{draw_text_gnw, draw_text_gnw_centered, draw_text_gnw_shadowed, GnwFontId};
 
 use crate::assets::Assets;
 use crate::local::SessionChannel;
@@ -118,7 +116,12 @@ pub const STATUS: PixelRect = PixelRect::new(16, 422, 600, 14);
 /// Slot rectangle on the page (`i` = 0..9).
 pub fn slot_rect(index: usize) -> PixelRect {
     let i = index as i32;
-    PixelRect::new(402 * (i / 5) + 16, 76 * (i % 5) + 44, SLOT_WIDTH, SLOT_HEIGHT)
+    PixelRect::new(
+        402 * (i / 5) + 16,
+        76 * (i % 5) + 44,
+        SLOT_WIDTH,
+        SLOT_HEIGHT,
+    )
 }
 
 /// Window mode: save or load.
@@ -969,7 +972,8 @@ fn draw_slot_number(
         palette.rgba(colors.0),
         palette.rgba(colors.1),
         palette.rgba(colors.2),
-    )    .max(0) as u32
+    )
+    .max(0) as u32
 }
 
 /// Text over a `FNAME_*`/`FTYPE_*` plate — `SaveLoadMenu_DrawSaveSlotResource`
@@ -987,15 +991,7 @@ fn draw_plate_text(
     let offset = if offset > 5 { offset } else { 5 };
     let y = slot.uly + plate.uly + (plate.height - font.height()) / 2;
 
-    draw_text_gnw(
-        frame,
-        slot.ulx + plate.ulx + offset,
-        y,
-        font,
-        text,
-        color,
-    )
-    .max(0) as u32
+    draw_text_gnw(frame, slot.ulx + plate.ulx + offset, y, font, text, color).max(0) as u32
 }
 
 /// Button: the C++ picture or an honest frame with a label (like `buildmenu`).
@@ -1025,7 +1021,13 @@ fn draw_button(
     frame.fill_rect(rect, palette.rgba(crate::setup::TEXT));
     let mut painted = 1;
     if !label.is_empty() {
-        draw_text_gnw_centered(frame, rect, GnwFontId::Font1.font(), label, palette.rgba(crate::setup::GREEN));
+        draw_text_gnw_centered(
+            frame,
+            rect,
+            GnwFontId::Font1.font(),
+            label,
+            palette.rgba(crate::setup::GREEN),
+        );
         painted += 1;
     }
     painted
@@ -1405,8 +1407,7 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
     /// In the network loading is forbidden in the original too (`saveloadmenu.cpp:461`).
     pub fn open_load_menu(&mut self, channel: SessionChannel) -> bool {
         if channel.is_lockstep() {
-            self.hud
-                .push_log("Load is not available in a network game");
+            self.hud.push_log("Load is not available in a network game");
             return false;
         }
         if !self.local_active() {
@@ -1518,12 +1519,7 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
             .map(|local| {
                 (0..4)
                     .filter(|team| local.setup.team_types[*team] != TeamKind::None)
-                    .map(|team| {
-                        (
-                            team,
-                            local.display_name(max_core::TeamId(team as u8)),
-                        )
-                    })
+                    .map(|team| (team, local.display_name(max_core::TeamId(team as u8))))
                     .collect()
             })
             .unwrap_or_default();
@@ -1585,8 +1581,7 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
             self.hud.push_log(format!("Autosave failed: {error}"));
             return None;
         }
-        self.hud
-            .push_log(format!("Autosave: {}", path.display()));
+        self.hud.push_log(format!("Autosave: {}", path.display()));
         Some(path)
     }
 
@@ -1816,7 +1811,10 @@ pub fn save_meta_for_local_game_with(
         if setup.team_types[team] == TeamKind::None {
             continue;
         }
-        SaveMeta::set_name(&mut meta.team_names[team], &setup.display_name(max_core::TeamId(team as u8)));
+        SaveMeta::set_name(
+            &mut meta.team_names[team],
+            &setup.display_name(max_core::TeamId(team as u8)),
+        );
     }
     // Our AI always keeps 112×112 maps (`AiPlayer::new`), so they get into the save —
     // unlike the V70 saves of the DOS original.

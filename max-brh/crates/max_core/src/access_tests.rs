@@ -518,7 +518,7 @@ fn team_unit_by_environments_is_bit_equivalent_to_raw_mobile_masks() {
             assert_eq!(
                 get_team_unit_by_environments(&state, grid, TeamId::RED, environments),
                 get_team_unit(&state, grid, TeamId::RED, mask),
-                    "{environments:?} / {mask:#05X} / ({}, {})",
+                "{environments:?} / {mask:#05X} / ({}, {})",
                 grid.x,
                 grid.y
             );
@@ -561,7 +561,10 @@ fn distance_helpers_boundaries() {
     assert_eq!(approximate_distance(-3, -4), 11);
     assert_eq!(approximate_distance(-5, 2), 12);
     assert_eq!(approximate_distance(2, -5), 12);
-    assert_eq!(approximate_distance_points(Point::new(10, 10), Point::new(10, 10)), 0);
+    assert_eq!(
+        approximate_distance_points(Point::new(10, 10), Point::new(10, 10)),
+        0
+    );
     assert_eq!(
         approximate_distance_points(Point::new(10, 10), Point::new(13, 14)),
         11
@@ -593,12 +596,27 @@ fn attack_range_boundaries() {
     let unit = state.unit(tank).expect("tank").clone();
     // The exact edge is inside (`distance > attack_range` rejects).
     assert!(is_within_attack_range(&state, &unit, Point::new(13, 10), 3));
-    assert!(!is_within_attack_range(&state, &unit, Point::new(14, 10), 3));
+    assert!(!is_within_attack_range(
+        &state,
+        &unit,
+        Point::new(14, 10),
+        3
+    ));
     assert!(is_within_attack_range(&state, &unit, Point::new(12, 12), 3));
-    assert!(!is_within_attack_range(&state, &unit, Point::new(12, 12), 2));
+    assert!(!is_within_attack_range(
+        &state,
+        &unit,
+        Point::new(12, 12),
+        2
+    ));
     // Range 0 — only the own cell.
     assert!(is_within_attack_range(&state, &unit, Point::new(10, 10), 0));
-    assert!(!is_within_attack_range(&state, &unit, Point::new(11, 10), 0));
+    assert!(!is_within_attack_range(
+        &state,
+        &unit,
+        Point::new(11, 10),
+        0
+    ));
 
     // A submarine may not fire across land; the same cell distance is fine
     // over water.
@@ -612,7 +630,7 @@ fn attack_range_boundaries() {
     let submarine = state.unit(submarine).expect("submarine").clone();
     assert!(
         !is_within_attack_range(&state, &submarine, Point::new(23, 20), 3),
-            "a land cell blocks the line of fire"
+        "a land cell blocks the line of fire"
     );
     for y in 18..=22 {
         for x in 18..=22 {
@@ -621,18 +639,22 @@ fn attack_range_boundaries() {
     }
     assert!(
         is_within_attack_range(&state, &submarine, Point::new(23, 20), 3),
-            "over water the line of fire is clear"
+        "over water the line of fire is clear"
     );
     // A coast cell is allowed as well (`SURFACE_TYPE_COAST`).
     state.map.surface.set(21, 20, Surface::COAST);
-    assert!(is_within_attack_range(&state, &submarine, Point::new(23, 20), 3));
+    assert!(is_within_attack_range(
+        &state,
+        &submarine,
+        Point::new(23, 20),
+        3
+    ));
 }
 
 /// `UnitsManager_DisableUnit` — the saboteur formula boundaries.
 #[test]
 fn disable_turns_boundaries() {
-    let mut infiltrator =
-        UnitInfo::new(UnitType::Infiltrator, TeamId::RED, UnitId::NO_ID);
+    let mut infiltrator = UnitInfo::new(UnitType::Infiltrator, TeamId::RED, UnitId::NO_ID);
     infiltrator.experience = 0;
 
     // `ATTRIB_TURNS == 0` is unreachable for game types; C++ would divide by
@@ -654,7 +676,10 @@ fn disable_turns_boundaries() {
     // More experience never shortens the disable below one turn.
     for experience in [0i16, 1, 4, 8, 16, 100, 1000] {
         infiltrator.experience = experience;
-        assert!(disable_turns(&infiltrator, &target) >= 1, "experience {experience}");
+        assert!(
+            disable_turns(&infiltrator, &target) >= 1,
+            "experience {experience}"
+        );
     }
 }
 
@@ -668,7 +693,11 @@ fn modified_surface_without_overlay() {
         (Point::new(1, 0), Surface::LAND, SURFACE_TYPE_LAND),
         (Point::new(2, 0), Surface::WATER, SURFACE_TYPE_WATER),
         (Point::new(3, 0), Surface::COAST, SURFACE_TYPE_COAST),
-        (Point::new(4, 0), Surface::AIR, crate::access::SURFACE_TYPE_AIR),
+        (
+            Point::new(4, 0),
+            Surface::AIR,
+            crate::access::SURFACE_TYPE_AIR,
+        ),
     ] {
         state.map.surface.set(grid.x, grid.y, value);
         assert_eq!(surface_type(&state, grid), expected);
@@ -700,7 +729,7 @@ fn invariant_c3_submarine_target_class_is_sea_stealth_until_spotted() {
     assert_eq!(
         target_class(&state, state.unit(submarine).unwrap()),
         TARGET_CLASS_SEA_STEALTH,
-            "C3: an unseen submarine must be classified as sea stealth"
+        "C3: an unseen submarine must be classified as sea stealth"
     );
 
     crate::combat::spot_unit(&mut state, submarine, TeamId::RED);
@@ -708,7 +737,7 @@ fn invariant_c3_submarine_target_class_is_sea_stealth_until_spotted() {
     assert_eq!(
         target_class(&state, state.unit(submarine).unwrap()),
         TARGET_CLASS_WATER,
-            "C3: a spotted submarine must become an ordinary water target"
+        "C3: a spotted submarine must become an ordinary water target"
     );
 }
 
@@ -792,7 +821,11 @@ fn multi_select_frames_own_mobile_units_and_snapshots_the_formation() {
         assert!(unit.path.is_none(), "the path is dropped");
     }
     assert_eq!(state.group_members(enemy), None, "an enemy is never framed");
-    assert_eq!(state.group_members(disabled), None, "a disabled unit is skipped");
+    assert_eq!(
+        state.group_members(disabled),
+        None,
+        "a disabled unit is skipped"
+    );
 }
 
 #[test]
@@ -848,7 +881,11 @@ fn multi_select_rejects_an_anchor_outside_the_frame() {
         "the first framed unit becomes the leader (`if (!parent) …`)"
     );
     assert_eq!(state.group_members(first), Some(vec![first, second]));
-    assert_eq!(state.group_members(anchor), None, "the outside anchor stays alone");
+    assert_eq!(
+        state.group_members(anchor),
+        None,
+        "the outside anchor stays alone"
+    );
 }
 
 #[test]
@@ -1160,9 +1197,7 @@ fn a_member_without_a_path_leaves_the_group() {
 
 #[test]
 fn a_boarding_order_breaks_the_group() {
-    use crate::input::{
-        Command, OrderPayload, Packet08Order, PayloadP1, PayloadP2, PayloadP3,
-    };
+    use crate::input::{Command, OrderPayload, Packet08Order, PayloadP1, PayloadP2, PayloadP3};
 
     let mut state = state();
     let leader = spawn_ready(&mut state, TeamId::RED, Point::new(5, 5));
@@ -1225,7 +1260,6 @@ fn group_selection_leader_is_reported_for_the_hud() {
     );
     assert_eq!(state.take_group_selection(), None, "the report is one-shot");
 }
-
 
 /// Amphibious units pay the water surcharge (`Access_IsAccessible`,
 /// `access.cpp:119-121`): `4 + 8` for every `MOBILE_LAND_UNIT` on water, and only
@@ -1415,7 +1449,11 @@ fn a_destroyed_transport_counts_its_held_units() {
         unit_type_flags(UnitType::Artillery),
     );
 
-    for (id, parent) in [(first, transport), (nested_transport, transport), (nested, nested_transport)] {
+    for (id, parent) in [
+        (first, transport),
+        (nested_transport, transport),
+        (nested, nested_transport),
+    ] {
         let mut unit = state.unit(id).cloned().expect("held unit");
         unit.parent_unit = Some(parent);
         unit.orders = UnitOrder::Idle;

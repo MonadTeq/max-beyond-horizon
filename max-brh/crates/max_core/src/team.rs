@@ -323,7 +323,9 @@ impl TeamUnits {
 
     /// `TeamUnits::GetComplex` (mut).
     pub fn get_complex_mut(&mut self, complex_id: ComplexId) -> Option<&mut Complex> {
-        self.complexes.iter_mut().find(|item| item.id == complex_id.0)
+        self.complexes
+            .iter_mut()
+            .find(|item| item.id == complex_id.0)
     }
 
     /// `TeamUnits::GetComplexes`.

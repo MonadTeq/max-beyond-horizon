@@ -827,7 +827,8 @@ fn eliminating_the_ai_wins_and_the_game_over_screen_renders() {
     let ok = max_app::winloss::OK_RECT;
     let mut screen = Screen::GameOver;
     let _ = screen.handle_input(&mut ctx, InputEvent::MouseClick(ok.ulx + 4, ok.uly + 4));
-    let transition = screen.handle_input(&mut ctx, InputEvent::MouseRelease(ok.ulx + 4, ok.uly + 4));
+    let transition =
+        screen.handle_input(&mut ctx, InputEvent::MouseRelease(ok.ulx + 4, ok.uly + 4));
     assert_eq!(transition, Transition::LeaveSession);
 }
 

@@ -92,7 +92,7 @@ fn untracked_repeat_keeps_a_single_tracker_entry() {
 
     assert!(
         !records_barrier(false, &packet),
-            "SendUntracked не должен трекать повтор"
+        "SendUntracked не должен трекать повтор"
     );
 
     // Exactly what `SessionCommand::SendUntracked` does: send only.
@@ -110,10 +110,7 @@ fn complex_summary_for_matches_team_complexes() {
     use max_types::enums::TeamClan;
 
     let mut state = max_core::universe::GameUniverse::default();
-    state
-        .team_mut(TeamId::RED)
-        .expect("RED slot")
-        .team_type = max_types::team::TeamKind::Player;
+    state.team_mut(TeamId::RED).expect("RED slot").team_type = max_types::team::TeamKind::Player;
     *state.team_units_mut(TeamId::RED).expect("RED economy") =
         TeamUnits::with_clan(TeamClan::Random);
     let id = state
@@ -137,7 +134,7 @@ fn complex_summary_for_matches_team_complexes() {
             assert_eq!(summary.team, TeamId::RED);
             assert_eq!(
                 summary.turn, 1,
-                    "turn — C++ GameManager_TurnCounter (1-based)"
+                "turn — C++ GameManager_TurnCounter (1-based)"
             );
             assert_eq!(summary.complexes.len(), 1);
             assert_eq!(summary.complexes[0].complex_id, 1);

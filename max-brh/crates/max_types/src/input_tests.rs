@@ -49,10 +49,18 @@ fn processor_levels_match_cpp_init_table() {
         LayMine,
         HaltBuilding2,
     ] {
-        assert_eq!(PayloadLevel::for_order(order), PayloadLevel::P1, "{order:?}");
+        assert_eq!(
+            PayloadLevel::for_order(order),
+            PayloadLevel::P1,
+            "{order:?}"
+        );
     }
     for order in [Transform, Build, Clear, Disable] {
-        assert_eq!(PayloadLevel::for_order(order), PayloadLevel::P4, "{order:?}");
+        assert_eq!(
+            PayloadLevel::for_order(order),
+            PayloadLevel::P4,
+            "{order:?}"
+        );
     }
     for order in [
         Await,
@@ -65,14 +73,19 @@ fn processor_levels_match_cpp_init_table() {
         MoveToUnit,
         MoveToAttack,
     ] {
-        assert_eq!(PayloadLevel::for_order(order), PayloadLevel::P3, "{order:?}");
+        assert_eq!(
+            PayloadLevel::for_order(order),
+            PayloadLevel::P3,
+            "{order:?}"
+        );
     }
-    assert_eq!(
-        PayloadLevel::for_order(NewAllocate),
-        PayloadLevel::P5
-    );
+    assert_eq!(PayloadLevel::for_order(NewAllocate), PayloadLevel::P5);
     for order in [Unload, Repair, Reload, Upgrade] {
-        assert_eq!(PayloadLevel::for_order(order), PayloadLevel::P2, "{order:?}");
+        assert_eq!(
+            PayloadLevel::for_order(order),
+            PayloadLevel::P2,
+            "{order:?}"
+        );
     }
     // All 32 orders are distributed (no forgotten variants).
     for order in UnitOrder::ALL {

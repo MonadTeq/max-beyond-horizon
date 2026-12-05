@@ -27,18 +27,16 @@ use crate::enums::{GameStateType, PlayMode, TeamClan, UnitOrder, UnitOrderState,
 use crate::events::{
     command_end_turn_barrier, command_finished_turn, command_move_linear, payload_p1_for,
 };
+use crate::game::GameState;
 use crate::geo::Point;
-use crate::input::{
-    Command, OrderPayload, Packet13Seed, Packet50StopUnit, PayloadP2, PayloadP3,
-};
+use crate::input::{Command, OrderPayload, Packet13Seed, Packet50StopUnit, PayloadP2, PayloadP3};
+use crate::map::Map;
 use crate::team::{TeamId, TeamKind, TeamUnits};
 use crate::unit::UnitId;
 use crate::universe::{
     BarrierFacts, Dispatcher, EventStream, GameEvent, GameUniverse, LocalDispatcher,
     NetworkCommand, RejectSource, RemoteCommand, RemoteHandling, RoutedCommand, SubmitOutcome,
 };
-use crate::game::GameState;
-use crate::map::Map;
 
 // ---------------------------------------------------------------------------
 // Scenario helpers

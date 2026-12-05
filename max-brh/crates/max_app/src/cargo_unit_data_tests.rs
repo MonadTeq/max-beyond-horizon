@@ -56,7 +56,10 @@ fn armory_portraits_match_sc_units() {
     assert_eq!(unit_armory_portrait(UnitType::Tank), Some("A_TANK"));
     assert_eq!(unit_armory_portrait(UnitType::Infantry), Some("A_INFANT"));
     assert_eq!(unit_armory_portrait(UnitType::Fighter), Some("A_FIGHTR"));
-    assert_eq!(unit_armory_portrait(UnitType::AirTransport), Some("A_AIRTRN"));
+    assert_eq!(
+        unit_armory_portrait(UnitType::AirTransport),
+        Some("A_AIRTRN")
+    );
 
     // Every holdable mobile unit has a portrait to put into a slot.
     for unit in [
@@ -97,7 +100,7 @@ fn descriptions_cover_every_cargo_menu_unit() {
         .starts_with("High speed scouting vehicle for exploration and spotting enemy units."));
     assert_eq!(
         unit_description(UnitType::Road),
-            "Units move twice as fast over road squares."
+        "Units move twice as fast over road squares."
     );
 
     // 24 types without a description — debris/explosions/projectiles/`HARVSTER`/`WALDO`;

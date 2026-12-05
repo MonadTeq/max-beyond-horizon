@@ -104,7 +104,7 @@ async fn wait_guest_packet(client: &mut SessionHandle, timeout: Duration) -> Pac
         let remaining = deadline.saturating_duration_since(Instant::now());
         assert!(
             !remaining.is_zero(),
-                "guest packet did not arrive within {timeout:?}"
+            "guest packet did not arrive within {timeout:?}"
         );
         match client
             .next_event_timeout(remaining)
@@ -266,7 +266,7 @@ async fn host_accepts_three_guests_and_rejects_a_mismatched_tp00() {
                 assert_eq!(
                     Some(event.peer),
                     rejected_id,
-                        "Disconnected before Connected"
+                    "Disconnected before Connected"
                 );
                 break;
             }
@@ -331,7 +331,7 @@ async fn relay_reaches_every_verified_guest_except_the_source() {
         assert_eq!(
             wait_guest_packet(guest, Duration::from_secs(5)).await,
             frame,
-                "relayed copy is unchanged"
+            "relayed copy is unchanged"
         );
     }
     assert_no_guest_packet(&mut guests[0], Duration::from_millis(300)).await;
@@ -449,7 +449,7 @@ async fn appl_from_unverified_peer_is_dropped() {
     assert_eq!(
         wait_guest_packet(&mut witness, Duration::from_secs(5)).await,
         early,
-            "a verified frame is relayed to the other guests"
+        "a verified frame is relayed to the other guests"
     );
 
     witness.shutdown().await;
@@ -527,7 +527,7 @@ async fn incoming_tp03_drops_the_peer() {
     assert_eq!(event.peer, id);
     assert!(
         matches!(event.kind, HostEventKind::Disconnected),
-            "a TP 03 removes the peer: {:?}",
+        "a TP 03 removes the peer: {:?}",
         event.kind
     );
 
@@ -583,7 +583,7 @@ fn heartbeat_frame_is_packet_55_and_round_trips() {
 
     assert!(
         HostHeartbeat::decode(&frame[..frame.len() - 1]).is_err(),
-            "truncated body"
+        "truncated body"
     );
 
     let mut trailing = frame.clone();
@@ -613,7 +613,7 @@ fn host_timeout_is_validated_and_separate_from_the_heartbeat() {
     ] {
         assert!(
             matches!(validate_host_timeout(invalid), Err(HostError::Config(_))),
-                "{invalid:?} must be rejected"
+            "{invalid:?} must be rejected"
         );
     }
 
@@ -727,7 +727,7 @@ async fn published_heartbeat_reaches_guests_and_repeats() {
         let remaining = deadline.saturating_duration_since(Instant::now());
         assert!(
             !remaining.is_zero(),
-                "heartbeat was not repeated on the configured period"
+            "heartbeat was not repeated on the configured period"
         );
         match guest
             .next_event_timeout(remaining)

@@ -142,7 +142,11 @@ fn hot_seat_round_closes_after_both_humans_finish() {
         !state.snapshot().are_teams_finished_turn(),
         "the green human has not finished yet"
     );
-    assert_eq!(state.snapshot().turn_counter(), 0, "the round is still open");
+    assert_eq!(
+        state.snapshot().turn_counter(),
+        0,
+        "the round is still open"
+    );
     assert_eq!(state.snapshot().active_turn_team(), TeamId::RED);
     assert_eq!(
         state.snapshot().round_team(),
@@ -169,7 +173,11 @@ fn hot_seat_round_closes_after_both_humans_finish() {
     assert!(!state.end_round(), "the game is not over");
     assert_eq!(state.snapshot().turn_counter(), 1);
     assert_eq!(state.snapshot().game_state(), GameStateType::InGame);
-    assert_eq!(state.snapshot().round_team(), 0, "the next round starts at RED");
+    assert_eq!(
+        state.snapshot().round_team(),
+        0,
+        "the next round starts at RED"
+    );
     for team in 0..PLAYER_TEAM_COUNT {
         assert!(!state.snapshot().teams()[team].finished_turn, "team {team}");
     }
@@ -215,7 +223,11 @@ fn turn_machine_visits_only_playing_teams() {
     assert_eq!(state.snapshot().upcoming_team(), None);
     assert_eq!(state.next_team(), TurnEvent::RoundClosed);
     assert_eq!(state.snapshot().turn_counter(), 1);
-    assert_eq!(state.snapshot().round_team(), 0, "the next round starts at RED");
+    assert_eq!(
+        state.snapshot().round_team(),
+        0,
+        "the next round starts at RED"
+    );
 }
 
 /// Two identical hot-seat rounds are bit-identical: snapshot, packet-45 CRC,
@@ -398,7 +410,10 @@ fn barrier_steppers_advance_the_own_team_counters() {
     // 00 — `Remote_WaitBeginTurnAcknowledge`.
     assert_eq!(state.step_begin_turn_barrier(TeamId::RED), 1);
     assert_eq!(state.step_begin_turn_barrier(TeamId::RED), 2);
-    assert_eq!(state.snapshot().frame_sync_counter()[TeamId::RED.0 as usize], 2);
+    assert_eq!(
+        state.snapshot().frame_sync_counter()[TeamId::RED.0 as usize],
+        2
+    );
     assert!(
         !state.snapshot().begin_turn_barrier_reached(2),
         "green and blue have not reported the 00 counter yet"
@@ -424,7 +439,10 @@ fn barrier_steppers_advance_the_own_team_counters() {
 
     // 45 — `Remote_CheckDesync`.
     assert_eq!(state.step_crc_barrier(TeamId::RED), 1);
-    assert_eq!(state.snapshot().next_turn_indices()[TeamId::RED.0 as usize], 1);
+    assert_eq!(
+        state.snapshot().next_turn_indices()[TeamId::RED.0 as usize],
+        1
+    );
     assert!(!state.snapshot().crc_barrier_reached(1));
     state.next_turn_indices_mut()[TeamId::GREEN.0 as usize] = 1;
     state.next_turn_indices_mut()[TeamId::BLUE.0 as usize] = 1;
@@ -464,7 +482,11 @@ fn end_round_reports_the_end_of_the_match() {
         0,
         "the counter is not advanced when the match is over"
     );
-    assert_ne!(state.snapshot().round_team(), 0, "the next round is not entered");
+    assert_ne!(
+        state.snapshot().round_team(),
+        0,
+        "the next round is not entered"
+    );
 }
 
 /// `finish_turn` is guarded by the phase: a live duel in `InGame` (or any other

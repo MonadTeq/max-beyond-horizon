@@ -258,7 +258,10 @@ fn the_driver_choice_is_visible_on_the_players_screen() {
 
     let builtin_before = color_pixels(&buffer, rect, builtin);
     let plugin_before = color_pixels(&buffer, rect, plugin);
-    assert!(builtin_before > 20, "the `builtin` badge: {builtin_before} px");
+    assert!(
+        builtin_before > 20,
+        "the `builtin` badge: {builtin_before} px"
+    );
     assert_eq!(plugin_before, 0, "no plugin badge before the right click");
 
     assert_eq!(right_click(&mut screen, &mut ctx, 1), Transition::None);

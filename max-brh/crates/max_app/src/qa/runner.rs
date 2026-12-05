@@ -543,7 +543,10 @@ impl QaRunner {
             .ok_or_else(|| format!("spawn {name}: нет свободной клетки рядом с {anchor:?}"))?;
 
         let flags = max_core::access::unit_type_flags(unit_type);
-        let id = self.app.universe.spawn_unit(unit_type, team, cell, flags)
+        let id = self
+            .app
+            .universe
+            .spawn_unit(unit_type, team, cell, flags)
             .ok_or_else(|| format!("spawn {name}: не удалось поставить юнита"))?;
 
         if let Some(unit) = self.app.universe.unit_mut(id) {
@@ -632,7 +635,10 @@ impl QaRunner {
         }
 
         let flags = max_core::access::unit_type_flags(unit_type);
-        let id = self.app.universe.spawn_unit(unit_type, team, cell, flags)
+        let id = self
+            .app
+            .universe
+            .spawn_unit(unit_type, team, cell, flags)
             .ok_or_else(|| format!("spawn at: не удалось поставить юнита {name}"))?;
 
         if let Some(unit) = self.app.universe.unit_mut(id) {
@@ -776,13 +782,9 @@ impl QaRunner {
             gold.map_or_else(|| i32::from(target.gold).to_string(), |v| v.to_string()),
         );
 
-        self.app.universe.complex_transfer(
-            team,
-            complex,
-            delta_raw,
-            delta_fuel,
-            delta_gold,
-        );
+        self.app
+            .universe
+            .complex_transfer(team, complex, delta_raw, delta_fuel, delta_gold);
 
         self.detail = Some(detail);
 
@@ -2474,10 +2476,7 @@ impl QaRunner {
         if let InputEvent::MouseClick(x, y) = event {
             self.app.release_button_press();
 
-            if matches!(
-                self.send_inner(InputEvent::MouseRelease(x, y))?,
-                Flow::Exit
-            ) {
+            if matches!(self.send_inner(InputEvent::MouseRelease(x, y))?, Flow::Exit) {
                 return Ok(Flow::Exit);
             }
         }
@@ -3548,15 +3547,16 @@ impl QaRunner {
 
         let target = match action {
             LaunchCommand::Grid(x, y) => Point::new(x, y),
-            LaunchCommand::Near => {
-                self.app.state_ref().factory_exit_cell(&container, &client)
-                    .ok_or_else(|| {
-                        format!(
-                            "launch near: рядом с {:?} в ({}, {}) нет проходимой клетки",
-                            container.unit_type, container.grid.x, container.grid.y
-                        )
-                    })?
-            }
+            LaunchCommand::Near => self
+                .app
+                .state_ref()
+                .factory_exit_cell(&container, &client)
+                .ok_or_else(|| {
+                    format!(
+                        "launch near: рядом с {:?} в ({}, {}) нет проходимой клетки",
+                        container.unit_type, container.grid.x, container.grid.y
+                    )
+                })?,
         };
 
         self.app
@@ -4364,8 +4364,10 @@ impl QaRunner {
                 )
             }
             Assertion::ResearchAlloc(topic, cmp, expected) => {
-                let actual =
-                    self.app.state_ref().research_allocation(self.app.player_team())[topic as usize];
+                let actual = self
+                    .app
+                    .state_ref()
+                    .research_allocation(self.app.player_team())[topic as usize];
 
                 self.expect(
                     cmp.test(i64::from(actual), i64::from(expected)),
@@ -4637,15 +4639,20 @@ impl QaRunner {
                 )
             }
             Assertion::Trail(expected) => {
-                let actual = self.app.state_ref().unit_ids_in_order().into_iter().any(|id| {
-                    self.app.state_ref().unit(id).is_some_and(|unit| {
-                        matches!(
-                            unit.unit_type,
-                            max_core::enums::UnitType::RocketSmoke
-                                | max_core::enums::UnitType::TorpedoBubble
-                        )
-                    })
-                });
+                let actual = self
+                    .app
+                    .state_ref()
+                    .unit_ids_in_order()
+                    .into_iter()
+                    .any(|id| {
+                        self.app.state_ref().unit(id).is_some_and(|unit| {
+                            matches!(
+                                unit.unit_type,
+                                max_core::enums::UnitType::RocketSmoke
+                                    | max_core::enums::UnitType::TorpedoBubble
+                            )
+                        })
+                    });
 
                 self.expect(
                     actual == expected,
@@ -4656,14 +4663,21 @@ impl QaRunner {
             Assertion::UnitType(name) => {
                 let team = self.app.player_team();
                 let wanted = name.trim().to_ascii_lowercase();
-                let found = self.app.state_ref().unit_ids_in_order().into_iter().any(|id| {
-                    self.app.state_ref().unit(id).is_some_and(|unit| {
-                        unit.team == team
-                            && (crate::buildmenu::unit_name(unit.unit_type).to_ascii_lowercase()
-                                == wanted
-                                || format!("{:?}", unit.unit_type).to_ascii_lowercase() == wanted)
-                    })
-                });
+                let found = self
+                    .app
+                    .state_ref()
+                    .unit_ids_in_order()
+                    .into_iter()
+                    .any(|id| {
+                        self.app.state_ref().unit(id).is_some_and(|unit| {
+                            unit.team == team
+                                && (crate::buildmenu::unit_name(unit.unit_type)
+                                    .to_ascii_lowercase()
+                                    == wanted
+                                    || format!("{:?}", unit.unit_type).to_ascii_lowercase()
+                                        == wanted)
+                        })
+                    });
 
                 self.expect(
                     found,
@@ -5102,7 +5116,10 @@ impl QaRunner {
                 // averaged away by the global 1 % drift threshold.
                 let state_name = |value: bool| if value { "down" } else { "up" };
                 let label = format!("caption={button:?}:{}", state_name(down));
-                let Some(palette) = self.app.assets().and_then(crate::panels::UiPalette::from_assets)
+                let Some(palette) = self
+                    .app
+                    .assets()
+                    .and_then(crate::panels::UiPalette::from_assets)
                 else {
                     return self.expect(false, label, "нет палитры FRAMEPIC".to_string());
                 };

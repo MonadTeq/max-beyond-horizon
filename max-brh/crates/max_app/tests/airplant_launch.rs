@@ -18,22 +18,16 @@
 
 use max_core::enums::{unit_flags, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
-use max_core::universe::{GameUniverse, LocalDispatcher, StateRef};
 use max_core::team::{TeamId, TeamKind, TeamUnits};
+use max_core::universe::{GameUniverse, LocalDispatcher, StateRef};
 
 use max_app::hud;
 use max_app::{App, AppConfig};
 
 fn state() -> GameUniverse<LocalDispatcher> {
     let mut state = GameUniverse::default();
-    state
-        .team_mut(TeamId::RED)
-        .expect("RED slot")
-        .team_type = TeamKind::Player;
-    state
-        .team_mut(TeamId::GREEN)
-        .expect("GREEN slot")
-        .team_type = TeamKind::Computer;
+    state.team_mut(TeamId::RED).expect("RED slot").team_type = TeamKind::Player;
+    state.team_mut(TeamId::GREEN).expect("GREEN slot").team_type = TeamKind::Computer;
     *state.team_units_mut(TeamId::RED).expect("RED economy") =
         TeamUnits::with_clan(max_core::TeamClan::Random);
     *state.team_units_mut(TeamId::GREEN).expect("GREEN economy") =
@@ -45,7 +39,9 @@ fn state() -> GameUniverse<LocalDispatcher> {
 
 /// AIRPLT at `(10,10)` with a ready fighter "inside" — the state after
 /// `UnitInfo::SpawnNewUnit`.
-fn plant_with_fighter(state: &mut GameUniverse<LocalDispatcher>) -> (max_core::UnitId, max_core::UnitId) {
+fn plant_with_fighter(
+    state: &mut GameUniverse<LocalDispatcher>,
+) -> (max_core::UnitId, max_core::UnitId) {
     let plant = state
         .spawn_unit(UnitType::AirUnitsPlant, TeamId::RED, Point::new(10, 10), 0)
         .expect("air plant");
@@ -140,8 +136,8 @@ fn air_move_order_is_a_packet_08_move_with_init_state() {
         )
         .expect("fighter");
 
-    let command =
-        hud::build_air_move_order(StateRef::from(&state), fighter, Point::new(13, 14)).expect("air move");
+    let command = hud::build_air_move_order(StateRef::from(&state), fighter, Point::new(13, 14))
+        .expect("air move");
     match command {
         max_core::input::Command::Order(packet) => {
             assert_eq!(packet.unit, fighter);

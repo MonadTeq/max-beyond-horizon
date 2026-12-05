@@ -267,7 +267,7 @@ fn high_level_commands_are_parsed() {
 #[test]
 fn upgrade_and_research_commands_parse() {
     let steps = parse_script(
-            "upgrade open\n\
+        "upgrade open\n\
              upgrade select 3\n\
              upgrade row 0 up\n\
              upgrade row 1 down\n\
@@ -319,7 +319,7 @@ fn upgrade_and_research_commands_parse() {
 #[test]
 fn cargo_menu_commands_and_assertions_parse() {
     let steps = parse_script(
-            "mobilize mode upgrade\n\
+        "mobilize mode upgrade\n\
              mobilize mode buy\n\
              mobilize filter ground\n\
              mobilize filter combat\n\
@@ -455,46 +455,46 @@ fn errors_name_the_line() {
 #[test]
 fn out_of_frame_and_bad_arguments_are_rejected() {
     for source in [
-            "click 640 10",
-            "click -1 10",
-            "click 10 480",
-            "click 10",
-            "click 10 20 30",
-            "key",
-            "key F13",
-            "type hello world",
-            "type \"unterminated",
-            "wait",
-            "mem 1",
-            "shot a/b",
-            "shot ..",
-            "save ../x.mxs",
-            "load dir/SAVE.CAM",
-            "assert",
-            "assert turn",
-            "assert turn=abc",
-            "assert units>=-2",
-            "assert team=9",
-            "assert screen=Nope",
-            "assert phase=Nope",
-            "assert digest=zzz",
-            "assert nope=1",
-            "menu nope",
-            "setup nope",
-            "players 9 human",
-            "players 0 alien",
-            "players 0",
-            "select 900 10",
-            "select unit",
-            "move grid 112 0",
-            "move grid 1",
-            "move near extra",
-            "end_turn now",
-            "exit now",
+        "click 640 10",
+        "click -1 10",
+        "click 10 480",
+        "click 10",
+        "click 10 20 30",
+        "key",
+        "key F13",
+        "type hello world",
+        "type \"unterminated",
+        "wait",
+        "mem 1",
+        "shot a/b",
+        "shot ..",
+        "save ../x.mxs",
+        "load dir/SAVE.CAM",
+        "assert",
+        "assert turn",
+        "assert turn=abc",
+        "assert units>=-2",
+        "assert team=9",
+        "assert screen=Nope",
+        "assert phase=Nope",
+        "assert digest=zzz",
+        "assert nope=1",
+        "menu nope",
+        "setup nope",
+        "players 9 human",
+        "players 0 alien",
+        "players 0",
+        "select 900 10",
+        "select unit",
+        "move grid 112 0",
+        "move grid 1",
+        "move near extra",
+        "end_turn now",
+        "exit now",
     ] {
         assert!(
             parse_script(&format!("{source}\n")).is_err(),
-                "должно быть отклонено: {source}"
+            "должно быть отклонено: {source}"
         );
     }
 }
@@ -572,16 +572,16 @@ fn research_menu_and_help_commands_parse() {
 
     // Typos fail with a line number instead of "silently".
     for source in [
-            "research nope",
-            "research row 0 sideways",
-            "help nope",
-            "help page sideways",
-            "assert help-section=nope",
-            "assert research-alloc nope=1",
+        "research nope",
+        "research row 0 sideways",
+        "help nope",
+        "help page sideways",
+        "assert help-section=nope",
+        "assert research-alloc nope=1",
     ] {
         assert!(
             parse_script(&format!("{source}\n")).is_err(),
-                "должно быть отклонено: {source}"
+            "должно быть отклонено: {source}"
         );
     }
 }
@@ -673,17 +673,17 @@ fn allocate_commands_parse() {
     assert!(parse_script("credits -1\n").is_err(), "credits is unsigned");
 
     for source in [
-            "allocate nope",
-            "allocate select nope",
-            "allocate set",
-            "allocate set raw nope",
-            "allocate row sideways",
-            "assert alloc=nope",
-            "assert alloc-raw=nope",
+        "allocate nope",
+        "allocate select nope",
+        "allocate set",
+        "allocate set raw nope",
+        "allocate row sideways",
+        "assert alloc=nope",
+        "assert alloc-raw=nope",
     ] {
         assert!(
             parse_script(&format!("{source}\n")).is_err(),
-                "должно быть отклонено: {source}"
+            "должно быть отклонено: {source}"
         );
     }
 }
@@ -731,7 +731,7 @@ fn prefs_commands_are_parsed() {
         one("assert prefs-text player_name=Commander"),
         Command::Assert(Assertion::PrefsText(
             crate::preferences::PrefKey::PlayerName,
-                "Commander".to_string()
+            "Commander".to_string()
         ))
     );
     assert_eq!(one("prefs done"), Command::Prefs(PrefsCommand::Done));
@@ -739,18 +739,18 @@ fn prefs_commands_are_parsed() {
     assert_eq!(one("prefs help"), Command::Prefs(PrefsCommand::Help));
 
     for source in [
-            "prefs",
-            "prefs nope",
-            "prefs toggle",
-            "prefs toggle bogus",
-            "prefs toggle quick_scroll", // slider, not a checkbox
-            "prefs set effects 1",       // checkbox, not a slider
-            "prefs set quick_scroll nope",
-            "prefs set quick_scroll",
+        "prefs",
+        "prefs nope",
+        "prefs toggle",
+        "prefs toggle bogus",
+        "prefs toggle quick_scroll", // slider, not a checkbox
+        "prefs set effects 1",       // checkbox, not a slider
+        "prefs set quick_scroll nope",
+        "prefs set quick_scroll",
     ] {
         assert!(
             parse_script(&format!("{source}\n")).is_err(),
-                "должно быть отклонено: {source}"
+            "должно быть отклонено: {source}"
         );
     }
 }

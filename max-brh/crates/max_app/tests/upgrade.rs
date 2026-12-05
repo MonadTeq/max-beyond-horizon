@@ -1,26 +1,20 @@
 //! P6: purchasable upgrades screen — the chain UI → `TeamUnits` → new units.
 
+use max_app::upgrademenu::{UpgradeFilter, UpgradeMenu};
+use max_app::{App, AppConfig};
 use max_core::enums::{TeamClan, UnitType};
 use max_core::geo::Point;
 use max_core::team::{TeamId, TeamKind, TeamUnits};
-use max_app::upgrademenu::{UpgradeFilter, UpgradeMenu};
-use max_app::{App, AppConfig};
 
 fn app_with_team() -> App {
     let mut app = App::new(AppConfig::default());
     let mut state = max_core::universe::GameUniverse::default();
     state.set_player_team(TeamId::RED);
     state.set_active_turn_team(TeamId::RED);
-    state
-        .team_mut(TeamId::RED)
-        .expect("RED slot")
-        .team_type = TeamKind::Player;
+    state.team_mut(TeamId::RED).expect("RED slot").team_type = TeamKind::Player;
     *state.team_units_mut(TeamId::RED).expect("RED economy") =
         TeamUnits::with_clan(TeamClan::Random);
-    state
-        .team_units_mut(TeamId::RED)
-        .expect("RED economy")
-        .gold = 500;
+    state.team_units_mut(TeamId::RED).expect("RED economy").gold = 500;
     app.adopt_universe(state);
     app
 }
@@ -28,12 +22,7 @@ fn app_with_team() -> App {
 fn select_constructor(app: &mut App) -> max_core::unit::UnitId {
     let id = app
         .universe_mut()
-        .spawn_unit(
-            UnitType::Constructor,
-            TeamId::RED,
-            Point::new(10, 10),
-            0,
-        )
+        .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)
         .expect("constructor");
     app.hud_mut().select(Some(id));
     id
@@ -42,7 +31,10 @@ fn select_constructor(app: &mut App) -> max_core::unit::UnitId {
 #[test]
 fn upgrade_menu_opens_for_selected_own_unit() {
     let mut app = app_with_team();
-    assert!(!app.open_upgrade_menu(), "без выделения меню не открывается");
+    assert!(
+        !app.open_upgrade_menu(),
+        "без выделения меню не открывается"
+    );
     select_constructor(&mut app);
     assert!(app.open_upgrade_menu());
     assert!(app.upgrade_menu().is_some());
@@ -69,15 +61,14 @@ fn upgrade_changes_current_values_and_deducts_gold_on_commit() {
         .expect("Infantry в списке апгрейдов");
     assert!(app.upgrade_menu_select(infantry_index));
 
-    let attack_before = app
-        .state_ref()
-        .team_units()[TeamId::RED.0 as usize]
-        .current_values[UnitType::Infantry as usize]
+    let attack_before = app.state_ref().team_units()[TeamId::RED.0 as usize].current_values
+        [UnitType::Infantry as usize]
         .attack;
     let gold_before = app.state_ref().team_units()[TeamId::RED.0 as usize].gold;
 
     assert!(app.upgrade_menu_adjust(0, true), "атака покупается");
-    app.commit_upgrade_menu(max_app::SessionChannel::Local).expect("commit");
+    app.commit_upgrade_menu(max_app::SessionChannel::Local)
+        .expect("commit");
 
     let attack_after = app.state_ref().team_units()[TeamId::RED.0 as usize].current_values
         [UnitType::Infantry as usize]
@@ -121,7 +112,10 @@ fn cancel_rolls_back_gold_and_values() {
 
     assert!(app.upgrade_menu_adjust(0, true));
     // The menu changes only its own copy of gold.
-    assert_eq!(app.state_ref().team_units()[TeamId::RED.0 as usize].gold, gold);
+    assert_eq!(
+        app.state_ref().team_units()[TeamId::RED.0 as usize].gold,
+        gold
+    );
     app.close_upgrade_menu();
 
     assert_eq!(
@@ -129,7 +123,10 @@ fn cancel_rolls_back_gold_and_values() {
             [UnitType::Infantry as usize],
         before
     );
-    assert_eq!(app.state_ref().team_units()[TeamId::RED.0 as usize].gold, gold);
+    assert_eq!(
+        app.state_ref().team_units()[TeamId::RED.0 as usize].gold,
+        gold
+    );
 }
 
 #[test]
@@ -146,7 +143,8 @@ fn filters_keep_only_the_matching_unit_class() {
     menu.rebuild_list(app.state_ref(), None);
     assert!(!menu.unit_types.is_empty());
     assert!(menu.unit_types.iter().all(|unit_type| {
-        max_core::access::unit_type_flags(*unit_type) & max_core::enums::unit_flags::MOBILE_LAND_UNIT
+        max_core::access::unit_type_flags(*unit_type)
+            & max_core::enums::unit_flags::MOBILE_LAND_UNIT
             != 0
     }));
 

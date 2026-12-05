@@ -213,5 +213,8 @@ fn the_turn_announcement_is_voiced_for_long_build_units() {
 
     // The pauses are not part of the announcement (`unit_counters` only).
     let paused = [event(long, ProductionEventKind::PausedNoMaterials)];
-    assert_eq!(turn_announcement_voice(app.state_ref(), team, &paused), None);
+    assert_eq!(
+        turn_announcement_voice(app.state_ref(), team, &paused),
+        None
+    );
 }

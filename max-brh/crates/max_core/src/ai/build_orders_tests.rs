@@ -1,8 +1,8 @@
 use super::*;
 use crate::enums::{Surface, TeamClan};
+use crate::game::GameState;
 use crate::map::Map;
 use crate::team::TeamKind;
-use crate::game::GameState;
 
 fn land_map() -> Map {
     let mut map = Map::new();
@@ -212,7 +212,7 @@ fn strategic_orders_follow_the_strategy_and_mode() {
     assert!(initial.contains(&BuildOrder::new(ATTRIB_ATTACK, UnitType::Tank)));
     assert!(
         !initial.contains(&BuildOrder::new(ATTRIB_RANGE, UnitType::Tank)),
-            "mode=true omits the low-priority extras"
+        "mode=true omits the low-priority extras"
     );
 
     // Defensive strategy: the first two orders are the anti-missile ones.

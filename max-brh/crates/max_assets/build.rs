@@ -22,9 +22,8 @@ fn main() {
         || repo.join("max-original/CRATER_3.WRL").is_file();
     let patches_fixture = crate_dir.join("tests/data/PATCHES.RES").is_file();
     let shared = repo.join("max-cpp-port/assets");
-    let inventory = max_res
-        && shared.join("PATCHES.RES").is_file()
-        && shared.join("maxint.json").is_file();
+    let inventory =
+        max_res && shared.join("PATCHES.RES").is_file() && shared.join("maxint.json").is_file();
 
     for flag in [
         "has_max_res",

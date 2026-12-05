@@ -550,7 +550,12 @@ pub(crate) fn is_accessible_ignoring(
 
 /// Accessibility for a concrete unit (type and team are taken from it).
 #[inline]
-pub(crate) fn is_accessible_unit(state: &GameState, unit: &UnitInfo, grid: Point, flags: u32) -> u32 {
+pub(crate) fn is_accessible_unit(
+    state: &GameState,
+    unit: &UnitInfo,
+    grid: Point,
+    flags: u32,
+) -> u32 {
     is_accessible(state, unit.unit_type, unit.team, grid, flags)
 }
 
@@ -635,7 +640,12 @@ pub fn approximate_distance_points(first: Point, second: Point) -> i32 {
 ///
 /// For submarines and corvettes it is additionally checked that the line of fire does not
 /// cross land: C++ walks the pixel line and checks `Access_GetSurfaceType`.
-pub(crate) fn is_within_attack_range(state: &GameState, unit: &UnitInfo, grid: Point, range: i32) -> bool {
+pub(crate) fn is_within_attack_range(
+    state: &GameState,
+    unit: &UnitInfo,
+    grid: Point,
+    range: i32,
+) -> bool {
     let attack_range = (range * 64) * (range * 64);
     let mut distance_x = (i32::from(grid.x) - i32::from(unit.grid.x)) * 64;
     let mut distance_y = (i32::from(grid.y) - i32::from(unit.grid.y)) * 64;
@@ -780,7 +790,11 @@ pub(crate) fn is_valid_attack_target_point(
 
 /// `Access_IsValidAttackTarget(attacker, target)` (`access.cpp:1995`).
 #[inline]
-pub(crate) fn is_valid_attack_target(state: &GameState, attacker: &UnitInfo, target: &UnitInfo) -> bool {
+pub(crate) fn is_valid_attack_target(
+    state: &GameState,
+    attacker: &UnitInfo,
+    target: &UnitInfo,
+) -> bool {
     is_valid_attack_target_point(state, attacker, target, target.grid)
 }
 
@@ -860,7 +874,11 @@ pub(crate) fn get_attack_target(
 
 /// `Access_GetAttackTarget2` (`access.cpp:2077`) — a target not yet visible
 /// to the attacker (spotting on fire).
-pub(crate) fn get_attack_target2(state: &GameState, unit: &UnitInfo, grid: Point) -> Option<UnitId> {
+pub(crate) fn get_attack_target2(
+    state: &GameState,
+    unit: &UnitInfo,
+    grid: Point,
+) -> Option<UnitId> {
     if grid.x < 0
         || grid.y < 0
         || grid.x >= crate::geo::MAP_WIDTH
@@ -886,7 +904,12 @@ pub(crate) fn get_attack_target2(state: &GameState, unit: &UnitInfo, grid: Point
 }
 
 /// `Access_GetTeamUnit` (`access.cpp:1804`).
-pub(crate) fn get_team_unit(state: &GameState, grid: Point, team: TeamId, flags: u32) -> Option<UnitId> {
+pub(crate) fn get_team_unit(
+    state: &GameState,
+    grid: Point,
+    team: TeamId,
+    flags: u32,
+) -> Option<UnitId> {
     get_team_unit_matching(state, grid, team, |other| other.flags & flags != 0)
 }
 
@@ -982,7 +1005,11 @@ fn get_team_unit_matching(
 }
 
 /// `Access_GetActiveUnitWithFlags` (`access.cpp:1492`).
-pub(crate) fn get_active_unit_with_flags(state: &GameState, grid: Point, flags: u32) -> Option<UnitId> {
+pub(crate) fn get_active_unit_with_flags(
+    state: &GameState,
+    grid: Point,
+    flags: u32,
+) -> Option<UnitId> {
     if grid.x < 0
         || grid.y < 0
         || grid.x >= crate::geo::MAP_WIDTH
@@ -1018,19 +1045,19 @@ pub(crate) fn get_bridge(state: &GameState, grid: Point) -> Option<UnitId> {
         return None;
     }
 
-    state
-        .units_at(grid)
-        .iter()
-        .copied()
-        .find(|id| {
-            state
-                .unit(*id)
-                .is_some_and(|unit| unit.unit_type == UnitType::Bridge)
-        })
+    state.units_at(grid).iter().copied().find(|id| {
+        state
+            .unit(*id)
+            .is_some_and(|unit| unit.unit_type == UnitType::Bridge)
+    })
 }
 
 /// `Access_GetEnemyMineOnSentry` (`access.cpp:2050`).
-pub(crate) fn get_enemy_mine_on_sentry(state: &GameState, team: TeamId, grid: Point) -> Option<UnitId> {
+pub(crate) fn get_enemy_mine_on_sentry(
+    state: &GameState,
+    team: TeamId,
+    grid: Point,
+) -> Option<UnitId> {
     for id in state.units_at(grid).iter().copied() {
         let Some(unit) = state.unit(id) else { continue };
         if (unit.unit_type == UnitType::LandMine || unit.unit_type == UnitType::SeaMine)
@@ -1211,7 +1238,11 @@ pub(crate) fn is_engaged(state: &GameState, unit: &UnitInfo) -> bool {
 }
 
 /// `UnitsManager_GetAttackPosition` (`units_manager.cpp:4847`).
-pub(crate) fn get_attack_position(state: &GameState, attacker: &UnitInfo, target: &UnitInfo) -> Point {
+pub(crate) fn get_attack_position(
+    state: &GameState,
+    attacker: &UnitInfo,
+    target: &UnitInfo,
+) -> Point {
     if target.unit_type == UnitType::Constructor && target.orders == UnitOrder::Build {
         // `Access_GetConstructionUtility` — a P5 simplification: the build site itself.
     }
@@ -1250,7 +1281,12 @@ pub(crate) fn get_attack_position(state: &GameState, attacker: &UnitInfo, target
 /// `Paths_IsOccupied` (`paths.cpp:439`): a stealthy unit (submarine/saboteur/
 /// transport) on a path cell tries to step aside; otherwise it is revealed and
 /// blocks movement. Returns `true` if the cell is considered occupied.
-pub(crate) fn paths_is_occupied(state: &mut GameState, grid: Point, angle: i32, team: TeamId) -> bool {
+pub(crate) fn paths_is_occupied(
+    state: &mut GameState,
+    grid: Point,
+    angle: i32,
+    team: TeamId,
+) -> bool {
     let Some(ids) = state.units_at_opt(grid).map(|units| units.to_vec()) else {
         return false;
     };
@@ -1601,8 +1637,12 @@ pub(crate) fn multi_select(
 
     'scan: for y in selection.uly..=selection.lry {
         for x in selection.ulx..=selection.lrx {
-            let Some(id) = get_team_unit(state, Point::new(x as i16, y as i16), team, MOBILE_UNIT_MASK)
-            else {
+            let Some(id) = get_team_unit(
+                state,
+                Point::new(x as i16, y as i16),
+                team,
+                MOBILE_UNIT_MASK,
+            ) else {
                 continue;
             };
             let Some(unit) = state.unit(id) else { continue };
@@ -1704,7 +1744,8 @@ pub(crate) fn toggle_group_member(
     let (Some(unit1), Some(unit2)) = (unit1, unit2) else {
         return;
     };
-    let (Some(first), Some(second)) = (state.unit(unit1).cloned(), state.unit(unit2).cloned()) else {
+    let (Some(first), Some(second)) = (state.unit(unit1).cloned(), state.unit(unit2).cloned())
+    else {
         return;
     };
 
@@ -1757,7 +1798,9 @@ pub(crate) fn update_group_speed(state: &mut GameState, leader: UnitId) -> bool 
     let mut max_speed = i32::MAX - 1;
 
     for id in &members {
-        let Some(unit) = state.unit(*id) else { continue };
+        let Some(unit) = state.unit(*id) else {
+            continue;
+        };
         if matches!(unit.orders, UnitOrder::Move | UnitOrder::MoveToAttack)
             && matches!(
                 unit.state,
@@ -2183,7 +2226,11 @@ pub(crate) fn is_within_movement_range(state: &GameState, unit: &UnitInfo) -> bo
 }
 
 /// `Access_GetRepairShopClientCount` (`access.cpp:1300`) — for P3 repair.
-pub(crate) fn get_repair_shop_client_count(state: &GameState, team: TeamId, unit_type: UnitType) -> i32 {
+pub(crate) fn get_repair_shop_client_count(
+    state: &GameState,
+    team: TeamId,
+    unit_type: UnitType,
+) -> i32 {
     use crate::enums::unit_flags::ELECTRONIC_UNIT;
     let (list, flags) = match unit_type {
         UnitType::Depot => (
@@ -2282,7 +2329,8 @@ pub(crate) fn count_destroyed_casualties(state: &mut GameState, unit_id: UnitId)
         return;
     };
 
-    if unit.flags & (crate::enums::unit_flags::EXPLODING | crate::enums::unit_flags::MISSILE_UNIT) != 0
+    if unit.flags & (crate::enums::unit_flags::EXPLODING | crate::enums::unit_flags::MISSILE_UNIT)
+        != 0
         || unit.flags & SELECTABLE == 0
     {
         return;
@@ -2319,7 +2367,9 @@ pub(crate) fn count_destroyed_casualties(state: &mut GameState, unit_id: UnitId)
             // A transport inside the transport: one nested level, as C++.
             if matches!(
                 held.unit_type,
-                UnitType::SeaTransport | UnitType::AirTransport | UnitType::ArmouredPersonnelCarrier
+                UnitType::SeaTransport
+                    | UnitType::AirTransport
+                    | UnitType::ArmouredPersonnelCarrier
             ) {
                 for nested_id in held_by(state, held_id) {
                     let Some(nested) = state.unit(nested_id).cloned() else {
@@ -2385,7 +2435,8 @@ pub(crate) fn build_clearing(
     if mode
         && !is_mine
         && !matches!(unit.unit_type, UnitType::Infiltrator | UnitType::Infantry)
-        && flags & (crate::enums::unit_flags::CONNECTOR_UNIT | crate::enums::unit_flags::HOVERING) == 0
+        && flags & (crate::enums::unit_flags::CONNECTOR_UNIT | crate::enums::unit_flags::HOVERING)
+            == 0
         && is_fully_land_covered(state, grid, flags)
     {
         rubble_type = Some(if unit.is_quad() {

@@ -15,17 +15,19 @@ use std::path::{Path, PathBuf};
 use max_app::audio::{AudioPlayer, NoopBackend};
 use max_app::local::LocalSetup;
 use max_app::preferences::{
-    Preferences, PreferencesAction, PreferencesInfo, PreferencesVariant, PrefKey,
+    PrefKey, Preferences, PreferencesAction, PreferencesInfo, PreferencesVariant,
     DEBUG_SECTION_BUILT,
 };
 use max_app::qa::runner::repo_root;
-use max_app::ui::{handle_session_input, InputEvent, Key, MenuClient, Screen, Transition, UiContext};
+use max_app::ui::{
+    handle_session_input, InputEvent, Key, MenuClient, Screen, Transition, UiContext,
+};
 use max_app::{App, AppConfig, AppMode};
+use max_assets::WavClip;
 use max_core::enums::{PlayMode as GamePlayMode, UnitOrder, UnitOrderState, UnitType, VictoryType};
 use max_core::save::SaveFile;
 use max_core::team::{TeamId, TeamKind};
 use max_net::{CreateGameParams, GameInfo};
-use max_assets::WavClip;
 
 fn repo_path(relative: &str) -> PathBuf {
     repo_root().join(relative)
@@ -60,7 +62,8 @@ fn app_with_assets(save_dir: &Path) -> Option<App> {
     let mut app = App::new(config);
     app.init_assets().ok()?;
     app.universe_mut().teams_mut()[0].team_type = TeamKind::Player;
-    app.universe_mut().team_units_table_mut()[0] = max_core::TeamUnits::with_clan(max_core::TeamClan::Random);
+    app.universe_mut().team_units_table_mut()[0] =
+        max_core::TeamUnits::with_clan(max_core::TeamClan::Random);
     app.viewport_mut().set_zoom(64);
 
     Some(app)
@@ -116,20 +119,32 @@ fn in_game_panel_button_opens_preferences_and_done_saves_effects() {
         return;
     }
     let dir = temp_dir("panel");
-    let mut app = app_with_assets(&dir).expect(concat!("test fixture is missing: ", stringify!(app_with_assets(&dir))));
+    let mut app = app_with_assets(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets(&dir))
+    ));
 
     let button = max_app::panels::PanelButton::Preferences.rect();
     let transition = max_app::ui::handle_session_input(
         &mut app,
-        InputEvent::MouseClick(button.ulx + button.width / 2, button.uly + button.height / 2)
+        InputEvent::MouseClick(
+            button.ulx + button.width / 2,
+            button.uly + button.height / 2,
+        ),
     );
     assert_eq!(transition, Transition::None);
     // GNW: the panel button acts on the release over the pressed button.
     max_app::ui::handle_session_input(
         &mut app,
-        InputEvent::MouseRelease(button.ulx + button.width / 2, button.uly + button.height / 2),
+        InputEvent::MouseRelease(
+            button.ulx + button.width / 2,
+            button.uly + button.height / 2,
+        ),
     );
-    assert!(app.preferences_dialog().is_some(), "диалог Preferences открыт");
+    assert!(
+        app.preferences_dialog().is_some(),
+        "диалог Preferences открыт"
+    );
 
     // While the dialog is open, the panel/map receive no input: a click on the map selects
     // nothing (modality of `OptionsMenu::Run`).
@@ -186,11 +201,19 @@ fn effects_off_freezes_building_animation_frames() {
         return;
     }
     let dir = temp_dir("effects");
-    let mut app = app_with_assets(&dir).expect(concat!("test fixture is missing: ", stringify!(app_with_assets(&dir))));
+    let mut app = app_with_assets(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets(&dir))
+    ));
 
     let radar = app
         .universe_mut()
-        .spawn_unit(UnitType::Radar, TeamId::RED, max_core::geo::Point::new(40, 40), 0)
+        .spawn_unit(
+            UnitType::Radar,
+            TeamId::RED,
+            max_core::geo::Point::new(40, 40),
+            0,
+        )
         .expect("radar");
     app.viewport_mut().center_on_grid(40, 40);
     {
@@ -271,7 +294,10 @@ fn sound_flag_reaches_the_audio_layer() {
         return;
     }
     let dir = temp_dir("sound");
-    let mut app = app_with_assets(&dir).expect(concat!("test fixture is missing: ", stringify!(app_with_assets(&dir))));
+    let mut app = app_with_assets(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets(&dir))
+    ));
 
     let mut audio = AudioPlayer::with_backend(Box::new(NoopBackend));
     audio.preload(
@@ -323,7 +349,10 @@ fn preferences_are_written_to_and_read_from_v70_ini_preferences() {
         return;
     }
     let dir = temp_dir("v70");
-    let mut app = app_with_assets(&dir).expect(concat!("test fixture is missing: ", stringify!(app_with_assets(&dir))));
+    let mut app = app_with_assets(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets(&dir))
+    ));
     app.start_local_game(&setup_vs_one_ai())
         .expect("локальная партия");
 
@@ -588,7 +617,8 @@ fn in_game_preferences_slider_drags_with_the_held_button() {
 /// `Esc`/`Cancel` returns `Cancel`, and the caller rolls back the snapshot
 /// (`last_rest_state` in C++).
 #[test]
-fn cancel_reverts_the_draft() {    let mut dialog = max_app::preferences::PreferencesDialog::new(
+fn cancel_reverts_the_draft() {
+    let mut dialog = max_app::preferences::PreferencesDialog::new(
         PreferencesVariant::InGame,
         Preferences::default(),
         max_app::preferences::PreferencesInfo::default(),
@@ -629,7 +659,6 @@ fn plain_app(save_dir: &Path) -> App {
 #[cfg(debug_assertions)]
 #[test]
 fn debug_switches_install_through_the_facade_when_the_dialog_closes() {
-
     let dir = temp_dir("debug-install");
     let mut app = plain_app(&dir);
     app.set_preferences(Preferences {
@@ -686,7 +715,6 @@ fn debug_switches_install_through_the_facade_when_the_dialog_closes() {
 #[cfg(debug_assertions)]
 #[test]
 fn debug_team_field_installs_the_team_control_slot() {
-
     let dir = temp_dir("debug-team");
     let mut app = plain_app(&dir);
     app.set_preferences(Preferences {
@@ -755,14 +783,16 @@ fn debug_team_field_installs_the_team_control_slot() {
 #[cfg(debug_assertions)]
 #[test]
 fn debug_gate_keeps_the_snapshot_and_the_installed_switch_moves_it() {
-
     let dir = temp_dir("debug-digest");
     let mut app = plain_app(&dir);
     let before = app.state_ref().snapshot_bytes();
 
     // Gate off: open and close the dialog — the canonical bytes do not move.
     assert!(app.open_preferences());
-    assert!(!app.preferences_dialog().expect("dialog").has_debug_section());
+    assert!(!app
+        .preferences_dialog()
+        .expect("dialog")
+        .has_debug_section());
     assert_eq!(
         app.preferences_input(InputEvent::Key(Key::Enter)),
         Some(PreferencesAction::Done)
@@ -810,7 +840,6 @@ fn debug_gate_keeps_the_snapshot_and_the_installed_switch_moves_it() {
 #[cfg(debug_assertions)]
 #[test]
 fn debug_cancel_restores_the_installed_values() {
-
     let dir = temp_dir("debug-cancel");
     let mut app = plain_app(&dir);
     app.set_preferences(Preferences {
@@ -883,7 +912,10 @@ fn debug_section_is_painted_above_the_dialog_buttons() {
     }
 
     let dir = temp_dir("debug-draw");
-    let app = app_with_assets(&dir).expect(concat!("test fixture is missing: ", stringify!(app_with_assets(&dir))));
+    let app = app_with_assets(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets(&dir))
+    ));
     let assets = app.assets().expect("assets");
     let info = PreferencesInfo::default();
     let off = max_app::preferences::PreferencesDialog::new(

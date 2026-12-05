@@ -322,7 +322,11 @@ fn assign_ground_path(unit: &mut UnitInfo, steps: &[PathStep], destination: Poin
 
 /// Builds the entry-cost map for a unit — a port of `AccessMap::Init`
 /// (`accessmap.cpp:372`). `0` — impassable.
-pub(crate) fn build_access_costs(state: &GameState, unit: &UnitInfo, flags: u32) -> [u8; MAP_TILES] {
+pub(crate) fn build_access_costs(
+    state: &GameState,
+    unit: &UnitInfo,
+    flags: u32,
+) -> [u8; MAP_TILES] {
     let mut costs = [0u8; MAP_TILES];
     let is_air = unit.is_air();
 
@@ -1055,7 +1059,11 @@ pub use crate::unit_order::paths_calculate_step;
 /// `BuilderPath::Execute` (`builderpath.cpp`) — the builder's path: movement to
 /// the target along one axis (direction `(1,1)` by default). Returns the step to
 /// the target if it is passable.
-pub(crate) fn builder_path_step(state: &GameState, unit: &UnitInfo, target: Point) -> Option<PathStep> {
+pub(crate) fn builder_path_step(
+    state: &GameState,
+    unit: &UnitInfo,
+    target: Point,
+) -> Option<PathStep> {
     let dx = i32::from(target.x) - i32::from(unit.grid.x);
     let dy = i32::from(target.y) - i32::from(unit.grid.y);
 

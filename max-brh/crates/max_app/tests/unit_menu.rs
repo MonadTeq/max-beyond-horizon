@@ -94,11 +94,7 @@ fn free_grid(app: &App) -> Point {
                 let grid = Point::new(22 + dx, 22 + dy);
 
                 if app.state_ref().units_at(grid).is_empty()
-                    && app
-                        .state_ref()
-                        .map()
-                        .surface_at(grid.x, grid.y)
-                        .bits()
+                    && app.state_ref().map().surface_at(grid.x, grid.y).bits()
                         & max_core::enums::Surface::LAND.bits()
                         != 0
                 {
@@ -138,9 +134,8 @@ fn spawn_with_free_2x2(app: &mut App, unit_type: UnitType) -> UnitId {
         for dy in -radius..=radius {
             for dx in -radius..=radius {
                 let grid = Point::new(22 + dx, 22 + dy);
-                let clear = (0..2).all(|y| {
-                    (0..2).all(|x| free(app, Point::new(grid.x + x, grid.y + y)))
-                });
+                let clear =
+                    (0..2).all(|y| (0..2).all(|x| free(app, Point::new(grid.x + x, grid.y + y))));
 
                 if clear {
                     spot = grid;
@@ -293,7 +288,11 @@ fn escape_closes_menu_and_does_not_leave_session() {
     open_menu(&mut app, tank);
 
     let transition = key(&mut app, Key::Escape);
-    assert_eq!(transition, Transition::None, "первый Esc закрывает только меню");
+    assert_eq!(
+        transition,
+        Transition::None,
+        "первый Esc закрывает только меню"
+    );
     assert!(app.unit_menu().is_none());
     assert_eq!(app.hud().selected, Some(tank), "выделение сохраняется");
 
@@ -352,7 +351,10 @@ fn hotkey_and_click_activate_sentry() {
     let rect = app.unit_menu().expect("меню").button_rect(index);
 
     // A click on the item button — like a real mouse.
-    let _ = click(&mut app, (rect.ulx + rect.width / 2, rect.uly + rect.height / 2));
+    let _ = click(
+        &mut app,
+        (rect.ulx + rect.width / 2, rect.uly + rect.height / 2),
+    );
 
     assert!(app.unit_menu().is_none(), "пункт закрывает меню");
     let unit = app.state_ref().unit(tank).expect("танк");
@@ -501,7 +503,10 @@ fn builder_stop_cancels_the_build_and_build_returns() {
     let _ = click(&mut app, (rect.ulx + 1, rect.uly + 1));
     assert!(app.build_menu().is_some(), "BuildMenu открылся");
 
-    let ordered = app.build_menu_select(0) && app.commit_build_menu(max_app::SessionChannel::Local).is_some();
+    let ordered = app.build_menu_select(0)
+        && app
+            .commit_build_menu(max_app::SessionChannel::Local)
+            .is_some();
     assert!(ordered, "заказ постройки применён");
     // A building for a mobile builder (`MobileBuildMenu::Build`): `Done` freezes
     // the builder with `ORDER_BUILD`/`ORDER_STATE_SELECT_SITE` and opens the site
@@ -511,7 +516,8 @@ fn builder_stop_cancels_the_build_and_build_returns() {
         "после Done открыт режим выбора места"
     );
     assert!(
-        app.confirm_build_site(max_app::SessionChannel::Local).is_some(),
+        app.confirm_build_site(max_app::SessionChannel::Local)
+            .is_some(),
         "клетка строителя подтверждена"
     );
     app.flush_orders();
@@ -623,10 +629,7 @@ fn unit_menu_actions_are_orders_on_the_wire() {
         PayloadLevel::P2,
         "repair — P2 (родитель = цель)"
     );
-    assert_eq!(
-        PayloadLevel::for_order(UnitOrder::Reload),
-        PayloadLevel::P2
-    );
+    assert_eq!(PayloadLevel::for_order(UnitOrder::Reload), PayloadLevel::P2);
     assert_eq!(
         PayloadLevel::for_order(UnitOrder::MoveToUnit),
         PayloadLevel::P3,
@@ -727,7 +730,10 @@ fn enter_mode_moves_to_unit() {
     let unit = app.state_ref().unit(tank).expect("танк");
     assert_eq!(unit.orders, UnitOrder::MoveToUnit);
     assert_eq!(app.state_ref().order_data(tank).move_to, transport_grid);
-    assert!(!app.hud().enter_mode, "C++ сбрасывает enter_mode после клика");
+    assert!(
+        !app.hud().enter_mode,
+        "C++ сбрасывает enter_mode после клика"
+    );
 }
 
 #[cfg_attr(

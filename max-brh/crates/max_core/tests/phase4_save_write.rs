@@ -89,10 +89,7 @@ fn rich_state() -> GameUniverse {
     state.save_meta_mut().endturn_time = 30;
     state.save_meta_mut().alien_team_type = TeamKind::Computer;
     state.save_meta_mut().alien_team_clan = TeamClan::TheChosen;
-    SaveMeta::set_name(
-        &mut state.save_meta_mut().save_name,
-        "Phase 4 all sections",
-    );
+    SaveMeta::set_name(&mut state.save_meta_mut().save_name, "Phase 4 all sections");
     for team in 0..4 {
         SaveMeta::set_name(
             &mut state.save_meta_mut().team_names[team],
@@ -142,12 +139,9 @@ fn rich_state() -> GameUniverse {
     state.unit_mut(rocket).expect("rocket").flags |= max_core::enums::unit_flags::EXPLODING;
 
     // Message logs for two teams, with and without a unit reference.
-    state
-        .push_message(0, "Ready", Point::new(6, 5), Some(tank));
-    state
-        .push_message(0, "Second", Point::new(1, 2), None);
-    state
-        .push_message(1, "Green here", Point::new(20, 5), Some(fighter));
+    state.push_message(0, "Ready", Point::new(6, 5), Some(tank));
+    state.push_message(0, "Second", Point::new(1, 2), None);
+    state.push_message(1, "Green here", Point::new(20, 5), Some(fighter));
 
     // AI spotted units for the computer team.
     let spotted = SpottedUnit::new(state.snapshot().unit(tank).expect("tank"), TeamId::GREEN);
@@ -615,12 +609,10 @@ fn message_logs_preserve_raw_bytes_and_clamp_the_team() {
 
     // UTF-8 text, an empty message and a long message; out-of-range team index
     // is clamped to the last log (C++ `PlayerTeamCount`).
-    state
-        .push_message(0, "Привет, мир", Point::new(1, 2), None);
+    state.push_message(0, "Привет, мир", Point::new(1, 2), None);
     state.push_message(0, "", Point::ZERO, None);
     let long = "x".repeat(1000);
-    state
-        .push_message(9, &long, Point::new(3, 4), None);
+    state.push_message(9, &long, Point::new(3, 4), None);
 
     let save = SaveFile::parse(&state.snapshot().to_save_bytes().expect("writes")).expect("parses");
     assert_eq!(save.message_logs[0].len(), 2);
@@ -668,12 +660,10 @@ fn surface_and_resource_maps_cover_all_tiles() {
     }
     state
         .map_mut()
-        
         .surface
         .set(0, 1, max_core::enums::Surface::WATER);
     state
         .map_mut()
-        
         .surface
         .set(1, 1, max_core::enums::Surface::COAST);
 

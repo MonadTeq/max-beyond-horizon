@@ -3,10 +3,7 @@ use max_assets::mission::{TextBlock, DEFAULT_LANGUAGE};
 
 fn text_block(text: &str) -> TextBlock {
     TextBlock {
-        text: std::collections::BTreeMap::from([(
-            DEFAULT_LANGUAGE.to_string(),
-            text.to_string(),
-        )]),
+        text: std::collections::BTreeMap::from([(DEFAULT_LANGUAGE.to_string(), text.to_string())]),
     }
 }
 
@@ -77,10 +74,8 @@ fn an_empty_story_is_not_a_screen() {
 fn missing_media_is_a_visible_diagnostic() {
     let mut story = block("The Council has received secret survey reports.");
     story.background = Some(media_ids("ENDGAME1"));
-    story.video = std::collections::BTreeMap::from([(
-        DEFAULT_LANGUAGE.to_string(),
-        media_ids("DEMO2FLC"),
-    )]);
+    story.video =
+        std::collections::BTreeMap::from([(DEFAULT_LANGUAGE.to_string(), media_ids("DEMO2FLC"))]);
     story.music = Some(media_ids("WINR_MSC"));
 
     let screen = StoryScreen::from_block(
@@ -101,7 +96,7 @@ fn missing_media_is_a_visible_diagnostic() {
             .diagnostics()
             .iter()
             .any(|line| line.contains("MAX.RES")),
-            "{:?}",
+        "{:?}",
         screen.diagnostics()
     );
 
@@ -139,7 +134,7 @@ fn a_missing_story_file_does_not_block_the_screen() {
             .diagnostics()
             .iter()
             .any(|line| line.contains("no-such-movie.mve")),
-            "{:?}",
+        "{:?}",
         screen.diagnostics()
     );
     assert_eq!(

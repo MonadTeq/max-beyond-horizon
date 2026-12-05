@@ -69,9 +69,13 @@ fn run(out: &Path) -> Result<(), String> {
     app.init_assets()
         .map_err(|error| format!("ассеты игры: {error}"))?;
 
-    app.universe_mut().team_mut(TeamId::RED).expect("RED slot").team_type = TeamKind::Player;
-    *app.universe_mut().team_units_mut(TeamId::RED).expect("RED economy") =
-        TeamUnits::with_clan(TeamClan::Random);
+    app.universe_mut()
+        .team_mut(TeamId::RED)
+        .expect("RED slot")
+        .team_type = TeamKind::Player;
+    *app.universe_mut()
+        .team_units_mut(TeamId::RED)
+        .expect("RED economy") = TeamUnits::with_clan(TeamClan::Random);
     let id = app
         .universe_mut()
         .spawn_unit(

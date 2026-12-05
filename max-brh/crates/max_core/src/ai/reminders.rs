@@ -152,8 +152,8 @@ impl Reminder {
                 let Some(unit_info) = world.unit(*unit) else {
                     return;
                 };
-                let team_computer =
-                    world.teams[unit_info.team.0 as usize].team_type == crate::team::TeamKind::Computer;
+                let team_computer = world.teams[unit_info.team.0 as usize].team_type
+                    == crate::team::TeamKind::Computer;
 
                 if unit_info.hits > 0 && unit_info.shots > 0 && team_computer {
                     super::attack::evaluate_attack(manager, world, *unit, true);

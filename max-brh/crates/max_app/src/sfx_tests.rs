@@ -29,7 +29,7 @@ fn unit_sfx_table_covers_all_types_in_cpp_order() {
     assert_eq!(
         unit_sfx_count(),
         UNIT_END as usize,
-            "таблица должна покрывать все {} типов SC_UNITS",
+        "таблица должна покрывать все {} типов SC_UNITS",
         UNIT_END
     );
     assert_eq!(unit_sfx_token(UnitType::GoldRefinery), "COMMTWR");
@@ -60,7 +60,7 @@ fn unit_fire_hit_explosion_come_from_the_unit_tables() {
         unit_sound(UnitType::Infantry, UnitSoundKind::Fire)
             .expect("infantry fire")
             .tag,
-            "INFAN14"
+        "INFAN14"
     );
 
     // `FIGHTER` — `FIGHT14/15/16` (aircraft).
@@ -68,7 +68,7 @@ fn unit_fire_hit_explosion_come_from_the_unit_tables() {
         unit_sound(UnitType::Fighter, UnitSoundKind::Explode)
             .expect("fighter expload")
             .tag,
-            "FIGHT16"
+        "FIGHT16"
     );
 }
 
@@ -95,7 +95,7 @@ fn units_without_own_sound_fall_back_to_default_table() {
         unit_sound(UnitType::Rocket, UnitSoundKind::Fire)
             .expect("rocket fire")
             .tag,
-            "GEN_FIRE"
+        "GEN_FIRE"
     );
 }
 
@@ -130,7 +130,11 @@ fn combat_sound_maps_events_to_tags_and_volume() {
 /// `stop` is persistent but plays once, and the combat sounds are transient.
 #[test]
 fn movement_and_work_sounds_carry_the_sc_units_loop_flags() {
-    for kind in [UnitSoundKind::Idle, UnitSoundKind::Drive, UnitSoundKind::Building] {
+    for kind in [
+        UnitSoundKind::Idle,
+        UnitSoundKind::Drive,
+        UnitSoundKind::Building,
+    ] {
         let info = unit_sound(UnitType::Tank, kind)
             .unwrap_or_else(|| panic!("{kind:?} must resolve for the tank"));
         assert!(info.persistent, "{kind:?}: persistent");
@@ -218,11 +222,8 @@ fn unit_status_voice_follows_cpp_order() {
     assert_eq!(unit_status_voice(&unit).1, Some("V_M142"));
 
     // Scout — `V_M191`, if everything is fine.
-    let mut surveyor = max_core::unit::UnitInfo::new(
-        UnitType::Surveyor,
-        TeamId::RED,
-        max_core::unit::UnitId(2),
-    );
+    let mut surveyor =
+        max_core::unit::UnitInfo::new(UnitType::Surveyor, TeamId::RED, max_core::unit::UnitId(2));
     surveyor.grid = Point::new(6, 6);
     surveyor.flags = max_core::access::unit_type_flags(UnitType::Surveyor);
     surveyor.base_values = max_core::unit_values::base_unit_values(UnitType::Surveyor);

@@ -21,10 +21,7 @@
 #[path = "support/original_data.rs"]
 mod original_data;
 
-use max_core::crc::{
-    self, get_crc16_word,
-    CRC16_INITIAL, CRC16_POLYNOMIAL, REPLAY_DIGEST_MAGIC,
-};
+use max_core::crc::{self, get_crc16_word, CRC16_INITIAL, CRC16_POLYNOMIAL, REPLAY_DIGEST_MAGIC};
 use max_core::enums::{PlayMode, UnitType};
 use max_core::geo::Point;
 use max_core::save::SaveFile;
@@ -598,8 +595,14 @@ fn digests_are_independent_of_clone_and_load_order() {
             state.snapshot().replay_digest_bytes(),
             first.snapshot().replay_digest_bytes()
         );
-        assert_eq!(state.snapshot().state_checksum(), first.snapshot().state_checksum());
-        assert_eq!(state.snapshot().state_digest(), first.snapshot().state_digest());
+        assert_eq!(
+            state.snapshot().state_checksum(),
+            first.snapshot().state_checksum()
+        );
+        assert_eq!(
+            state.snapshot().state_digest(),
+            first.snapshot().state_digest()
+        );
         assert_eq!(
             state.snapshot().snapshot_bytes(),
             first.snapshot().snapshot_bytes()

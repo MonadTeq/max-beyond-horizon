@@ -47,7 +47,9 @@ fn state_with_mine() -> (GameState, UnitId, ComplexId) {
     state.write_unit(id, unit);
 
     let complex = ComplexId(1);
-    state.team_units[0].complexes.push(crate::team::Complex::new(1));
+    state.team_units[0]
+        .complexes
+        .push(crate::team::Complex::new(1));
     state.unit_mut(id).expect("unit").complex = Some(complex);
 
     (state, id, complex)
@@ -119,7 +121,8 @@ fn mining_never_exceeds_sixteen_units() {
     }
 
     let unit = state.unit(id).unwrap();
-    let total = i32::from(unit.raw_mining) + i32::from(unit.fuel_mining) + i32::from(unit.gold_mining);
+    let total =
+        i32::from(unit.raw_mining) + i32::from(unit.fuel_mining) + i32::from(unit.gold_mining);
     assert_eq!(total, MINING_CAPACITY, "16 — потолок шахты");
     assert_eq!(i32::from(unit.total_mining), total);
     assert_eq!(i32::from(unit.raw_mining), 16, "первым забрал сырьё");
@@ -156,7 +159,9 @@ fn update_resources_total_puts_mining_into_the_complex() {
 
     update_resources_total(&mut state, TeamId::RED, complex);
 
-    let stored = state.complex(TeamId::RED, complex.0 as u16).expect("комплекс");
+    let stored = state
+        .complex(TeamId::RED, complex.0 as u16)
+        .expect("комплекс");
     assert!(stored.raw >= 4, "добыча сырья в комплексе: {}", stored.raw);
 }
 
@@ -179,7 +184,9 @@ fn allocation_changes_the_complex_income() {
     state.unit_mut(id).unwrap().gold_mining = 0;
     state.unit_mut(id).unwrap().raw_mining = 5;
     update_resources_total(&mut state, TeamId::RED, complex);
-    let after = state.complex(TeamId::RED, complex.0 as u16).expect("комплекс");
+    let after = state
+        .complex(TeamId::RED, complex.0 as u16)
+        .expect("комплекс");
     assert!(after.raw >= 5);
     assert_eq!(after.gold, 0, "доля золота 0 — добычи золота нет");
 }
@@ -224,7 +231,10 @@ fn mining_kind_parses_every_cargo_spelling() {
 fn optimize_with_zero_or_negative_material_does_nothing() {
     let (mut state, id, complex) = state_with_mine();
 
-    assert_eq!(optimize(&mut state, TeamId::RED, complex, MiningKind::Raw, 0), 0);
+    assert_eq!(
+        optimize(&mut state, TeamId::RED, complex, MiningKind::Raw, 0),
+        0
+    );
     assert_eq!(state.unit(id).unwrap().raw_mining, 0);
     assert_eq!(state.unit(id).unwrap().total_mining, 0);
 }
@@ -238,7 +248,7 @@ fn optimize_skips_mines_that_are_not_active() {
         assert_eq!(
             optimize(&mut state, TeamId::RED, complex, MiningKind::Raw, 4),
             0,
-                "{order:?} mines are not counted (allocmenu.cpp:454)"
+            "{order:?} mines are not counted (allocmenu.cpp:454)"
         );
         assert_eq!(state.unit(id).unwrap().raw_mining, 0);
     }
@@ -297,9 +307,18 @@ fn cargo_mining_reports_free_capacity_and_cell_maxima() {
     assert_eq!(capacity.gold, 8);
     assert_eq!(capacity.fuel, 8);
 
-    assert_eq!(total_mining(&state, TeamId::RED, complex, MiningKind::Raw), 4);
-    assert_eq!(total_mining(&state, TeamId::RED, complex, MiningKind::Fuel), 3);
-    assert_eq!(total_mining(&state, TeamId::RED, complex, MiningKind::Gold), 2);
+    assert_eq!(
+        total_mining(&state, TeamId::RED, complex, MiningKind::Raw),
+        4
+    );
+    assert_eq!(
+        total_mining(&state, TeamId::RED, complex, MiningKind::Fuel),
+        3
+    );
+    assert_eq!(
+        total_mining(&state, TeamId::RED, complex, MiningKind::Gold),
+        2
+    );
 }
 
 #[test]
@@ -315,7 +334,8 @@ fn inventory_and_capacity_helpers_follow_the_cargo_type() {
     let capacity = cargo_get_cargo_capacity(&unit);
     assert_eq!(
         capacity.fuel,
-        unit.base_values.get_attribute(crate::unit_values::ATTRIB_STORAGE)
+        unit.base_values
+            .get_attribute(crate::unit_values::ATTRIB_STORAGE)
     );
 
     // A type without cargo has no capacity and no inventory.
@@ -368,7 +388,7 @@ fn cpp_conversion_of_other_resources_is_ported() {
     assert_eq!(unit.fuel_mining, 0);
     assert_eq!(
         unit.total_mining, 16,
-            "the swap keeps the mine's total at 16"
+        "the swap keeps the mine's total at 16"
     );
 
     // The converted fuel production moved to the other mine of the complex.

@@ -224,7 +224,12 @@ fn a_foreign_missile_sentry_does_not_hold_the_turn_close() {
     );
 
     // A GREEN attacker that has arrived and is in range of a RED building.
-    let attacker = spawn(&mut universe, UnitType::Tank, TeamId::GREEN, Point::new(10, 10));
+    let attacker = spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(10, 10),
+    );
     let target = spawn(
         &mut universe,
         UnitType::GoldRefinery,
@@ -276,17 +281,27 @@ fn a_foreign_missile_sentry_does_not_hold_the_turn_close() {
                 .snapshot()
                 .unit_list(UnitListKind::Particle)
                 .iter()
-                .filter_map(|id| universe
-                    .snapshot()
-                    .unit(*id)
-                    .map(|unit| (unit.unit_type, unit.team, unit.orders, unit.state, unit.grid)))
+                .filter_map(|id| universe.snapshot().unit(*id).map(|unit| (
+                    unit.unit_type,
+                    unit.team,
+                    unit.orders,
+                    unit.state,
+                    unit.grid
+                )))
                 .collect::<Vec<_>>()
         );
     }
 
-    let attacker = universe.snapshot().unit(attacker).expect("attacker").clone();
+    let attacker = universe
+        .snapshot()
+        .unit(attacker)
+        .expect("attacker")
+        .clone();
     let target = universe.snapshot().unit(target).expect("target").clone();
-    let mover_hits_after = universe.snapshot().unit(mover).map(|unit| i32::from(unit.hits));
+    let mover_hits_after = universe
+        .snapshot()
+        .unit(mover)
+        .map(|unit| i32::from(unit.hits));
     assert_eq!(
         i32::from(ammo_before) - i32::from(attacker.ammo),
         rounds,

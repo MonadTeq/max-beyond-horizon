@@ -12,10 +12,16 @@ fn real_max_res_has_all_resource_markers() {
     if original_data::max_res_missing() {
         return;
     }
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../max-original/MAX.RES");
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
 
-    assert!(path.is_file(), concat!("required test fixture is missing: ", stringify!(!path.is_file())));
+    assert!(
+        path.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!path.is_file())
+        )
+    );
 
     let archive = ResArchive::open(&path).expect("MAX.RES");
     let markers = ResourceMarkers::load(&archive);
@@ -23,7 +29,7 @@ fn real_max_res_has_all_resource_markers() {
     assert_eq!(
         markers.loaded(),
         3 * BIG_MARKER_COUNT + 3 * SMALL_MARKER_COUNT,
-            "17 больших и 16 малых маркеров на каждый тип"
+        "17 больших и 16 малых маркеров на каждый тип"
     );
 
     for kind in [ResourceKind::Raw, ResourceKind::Fuel, ResourceKind::Gold] {
@@ -33,7 +39,7 @@ fn real_max_res_has_all_resource_markers() {
         assert_eq!(
             Some(big.transparent),
             big.pixel(0, 0),
-                "прозрачный индекс — первый пиксель картинки"
+            "прозрачный индекс — первый пиксель картинки"
         );
 
         let empty = markers.big(kind, 0).expect("*MK0");

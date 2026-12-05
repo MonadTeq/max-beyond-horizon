@@ -95,7 +95,10 @@ fn every_unit_type_draws_a_non_empty_frame_and_turret_where_flagged() {
     if original_data::original_data_missing() {
         return;
     }
-    let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
 
     let mut drawn = 0usize;
     let mut markers = Vec::new();
@@ -149,10 +152,7 @@ fn every_unit_type_draws_a_non_empty_frame_and_turret_where_flagged() {
 
             // On an empty frame at least one opaque pixel must appear —
             // otherwise it is an "empty" sprite instead of a marker.
-            let painted = frame
-                .pixels()
-                .chunks_exact(4)
-                .any(|pixel| pixel[3] != 0);
+            let painted = frame.pixels().chunks_exact(4).any(|pixel| pixel[3] != 0);
             assert!(
                 painted || stats.is_none(),
                 "{unit_type:?} (zoom {zoom}): кадр пуст"
@@ -205,7 +205,10 @@ fn firing_frames_come_from_the_d_star_firing_block() {
         firing_body_frame_index, firing_frame_active, firing_turret_frame_index,
     };
 
-    let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
 
     // Tank: the body does not change, the turret — `firing_image_base + turret_angle`.
     let sprite = assets.sprite(UnitType::Tank).expect("TANK");
@@ -331,7 +334,13 @@ fn map_render_loop_covers_all_93_unit_types() {
     let color_pal = repo_path("max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
-    assert!(max_res.is_file() && color_pal.is_file() && patches.is_file(), concat!("required test fixture is missing: ", stringify!(!max_res.is_file() || !color_pal.is_file() || !patches.is_file())));
+    assert!(
+        max_res.is_file() && color_pal.is_file() && patches.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!max_res.is_file() || !color_pal.is_file() || !patches.is_file())
+        )
+    );
 
     let config = AppConfig::default()
         .with_data_dir(&repo_path("max-original"))
@@ -399,7 +408,10 @@ fn surfaced_submarine_uses_the_second_sprite_block() {
     if original_data::original_data_missing() {
         return;
     }
-    let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
 
     for unit_type in [UnitType::Submarine, UnitType::ArmouredPersonnelCarrier] {
         let mut unit = unit_of(unit_type, 0);
@@ -408,15 +420,8 @@ fn surfaced_submarine_uses_the_second_sprite_block() {
         unit.angle = 0;
 
         let mut frame = RgbaBuffer::new(256, 256);
-        let stats = draw_unit_sprites(
-            &assets,
-            &unit,
-            &presentation(),
-            &mut frame,
-            (128, 128),
-            64,
-        )
-        .unwrap_or_else(|| panic!("{unit_type:?}: surfaced sprite must exist"));
+        let stats = draw_unit_sprites(&assets, &unit, &presentation(), &mut frame, (128, 128), 64)
+            .unwrap_or_else(|| panic!("{unit_type:?}: surfaced sprite must exist"));
 
         assert!(stats.unit > 0, "{unit_type:?}: the surfaced frame is empty");
     }
@@ -435,7 +440,10 @@ fn hud_portrait_draws_every_unit_type() {
     if original_data::original_data_missing() {
         return;
     }
-    let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
 
     for index in 0..UNIT_END as usize {
         let unit_type = UnitType::try_from(index as u16).expect("тип");
@@ -472,7 +480,10 @@ fn explicit_body_angle_selects_the_corresponding_sprite_frame() {
     if original_data::original_data_missing() {
         return;
     }
-    let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
 
     // Scout — without a turret: only the body frame is compared.
     let mut unit = unit_of(UnitType::Scout, 0);
@@ -543,7 +554,10 @@ fn frame_info_table_matches_game_data() {
     if original_data::original_data_missing() {
         return;
     }
-    let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
 
     for index in 0..UNIT_END {
         let unit_type = UnitType::try_from(index).expect("UnitType 0..92");
@@ -582,4 +596,3 @@ fn frame_info_table_matches_game_data() {
         );
     }
 }
-

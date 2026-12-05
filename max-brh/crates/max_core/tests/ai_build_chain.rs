@@ -72,10 +72,20 @@ fn powered_base(strategy: AiStrategy, opponent: Opponent) -> GameUniverse {
     put_ore(&mut state, Point::new(8, 8), 40);
     put_ore(&mut state, Point::new(9, 8), 40);
 
-    let station = spawn(&mut state, UnitType::PowerStation, TeamId::RED, Point::new(8, 4));
+    let station = spawn(
+        &mut state,
+        UnitType::PowerStation,
+        TeamId::RED,
+        Point::new(8, 4),
+    );
     state.unit_mut(station).expect("station").orders = UnitOrder::PowerOn;
 
-    let fuel = spawn(&mut state, UnitType::FuelStorage, TeamId::RED, Point::new(8, 6));
+    let fuel = spawn(
+        &mut state,
+        UnitType::FuelStorage,
+        TeamId::RED,
+        Point::new(8, 6),
+    );
     state.unit_mut(fuel).expect("fuel dump").storage = 120;
 
     let mine = spawn(
@@ -250,9 +260,13 @@ fn ai_never_plans_two_buildings_on_the_same_cells() {
         .iter()
         .filter(|task| task.team == TeamId::RED)
         .filter_map(|task| match &task.kind {
-            TaskKind::CreateBuilding { unit_type, site, .. } => {
-                Some((*unit_type, *site, max_core::production::footprint(*unit_type)))
-            }
+            TaskKind::CreateBuilding {
+                unit_type, site, ..
+            } => Some((
+                *unit_type,
+                *site,
+                max_core::production::footprint(*unit_type),
+            )),
             _ => None,
         })
         .collect();

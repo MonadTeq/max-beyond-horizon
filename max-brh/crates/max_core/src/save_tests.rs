@@ -74,7 +74,7 @@ fn base_values_match_real_v70_save() {
                         && got.get_attribute(attribute) == 1)
                 {
                     mismatches.push(format!(
-                            "team {team_index} unit {unit_index} attr {attribute}: save={} table={}",
+                        "team {team_index} unit {unit_index} attr {attribute}: save={} table={}",
                         got.get_attribute(attribute),
                         want.get_attribute(attribute)
                     ));
@@ -159,7 +159,7 @@ fn unit_references_resolve() {
                     .complexes
                     .iter()
                     .any(|slot| slot.complex.id == complex.0)),
-                    "complex {complex:?}"
+                "complex {complex:?}"
             );
         }
     }
@@ -212,7 +212,7 @@ fn map_hash_saved_x_shift_is_informational() {
     assert_eq!(
         hash.x_shift(),
         MapHash::<u16>::new(size).x_shift(),
-            "the live shift comes from the saved size, not from the header"
+        "the live shift comes from the saved size, not from the header"
     );
     assert_eq!(hash.x_shift(), 2);
     assert_eq!(hash.iter_objects().count(), 0);
@@ -353,13 +353,7 @@ fn heat_map_clamp_boundaries() {
         stealth_sea: [0; MAP_TILES],
         stealth_land: [0; MAP_TILES],
     };
-    for (value, expected) in [
-        (i8::MIN, 0u8),
-        (-1, 0),
-        (0, 0),
-        (1, 1),
-        (127, 127),
-    ] {
+    for (value, expected) in [(i8::MIN, 0u8), (-1, 0), (0, 0), (1, 1), (127, 127)] {
         heat_map.complete[0] = value;
         assert_eq!(heat_map.complete_clamped(0), expected, "value {value}");
     }

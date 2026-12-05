@@ -189,7 +189,7 @@ fn grid_lines_close_the_playable_area() {
     assert_eq!(
         &lines.xs[..lines.xs.len() - 1],
         &[0, 64, 128, 192, 256, 320, 384],
-            "7 cell boundaries of the 7×7 map window"
+        "7 cell boundaries of the 7×7 map window"
     );
     assert_eq!(
         &lines.ys[..lines.ys.len() - 1],
@@ -199,7 +199,7 @@ fn grid_lines_close_the_playable_area() {
     assert_eq!(lines.ys.len(), 8);
     assert!(
         (447 - lines.xs[lines.xs.len() - 2]).abs() < 64,
-            "the closing edge belongs to the last cell"
+        "the closing edge belongs to the last cell"
     );
 }
 
@@ -211,36 +211,35 @@ fn grid_lines_follow_the_viewport_edges_at_every_zoom() {
         (448, 448, 32),
         (512, 384, 48),
     ] {
-        let viewport =
-            Viewport::with_center(width as u32, height as u32, (3584, 3584), zoom);
+        let viewport = Viewport::with_center(width as u32, height as u32, (3584, 3584), zoom);
         let lines = viewport.grid_lines(width, height);
 
         assert_eq!(
             lines.xs.first(),
             Some(&0),
-                "zoom {zoom}: left edge is closed"
+            "zoom {zoom}: left edge is closed"
         );
         assert_eq!(
             lines.ys.first(),
             Some(&0),
-                "zoom {zoom}: top edge is closed"
+            "zoom {zoom}: top edge is closed"
         );
         assert!(
             lines.xs.last() == Some(&(width - 1)),
-                "zoom {zoom}: right edge is closed"
+            "zoom {zoom}: right edge is closed"
         );
         assert!(
             lines.ys.last() == Some(&(height - 1)),
-                "zoom {zoom}: bottom edge is closed"
+            "zoom {zoom}: bottom edge is closed"
         );
         assert!(
             lines.xs.iter().all(|x| (0..width).contains(x)),
-                "zoom {zoom}: columns stay inside the buffer: {:?}",
+            "zoom {zoom}: columns stay inside the buffer: {:?}",
             lines.xs
         );
         assert!(
             lines.ys.iter().all(|y| (0..height).contains(y)),
-                "zoom {zoom}: rows stay inside the buffer: {:?}",
+            "zoom {zoom}: rows stay inside the buffer: {:?}",
             lines.ys
         );
         assert!(lines.xs.windows(2).all(|pair| pair[0] < pair[1]));
@@ -267,13 +266,13 @@ fn grid_lines_close_all_four_edges_for_a_non_aligned_camera() {
     assert_eq!(
         &lines.xs[1..4],
         &[12, 76, 140],
-            "interior cell boundaries are preserved after the closing edge"
+        "interior cell boundaries are preserved after the closing edge"
     );
     assert_eq!(&lines.ys[1..4], &[12, 76, 140]);
     assert_eq!(
         lines.xs.len(),
         9,
-            "closing edge + 7 boundaries + closing edge"
+        "closing edge + 7 boundaries + closing edge"
     );
 }
 
@@ -295,7 +294,11 @@ fn scaled_viewport_keeps_the_world_view_at_s_times_the_pixels() {
 
         assert_eq!(hd.screen(), (448 * factor, 448 * factor));
         assert_eq!(hd.zoom(), 64 * factor);
-        assert_eq!(hd.center(), viewport.center(), "the camera center is unchanged");
+        assert_eq!(
+            hd.center(),
+            viewport.center(),
+            "the camera center is unchanged"
+        );
 
         // A cell corner maps to exactly `factor` times the logical pixel.
         let logical = viewport.grid_to_screen(52, 53);

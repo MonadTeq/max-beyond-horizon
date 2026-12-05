@@ -52,8 +52,8 @@
 use max_core::enums::{UnitOrder, UnitOrderState};
 use max_core::game::UnitSoundKind;
 use max_core::geo::Point;
-use max_core::universe::StateRef;
 use max_core::unit::{UnitId, UnitInfo, UnitPath};
+use max_core::universe::StateRef;
 
 use crate::sfx::{CameraAttenuation, CombatSfx};
 
@@ -62,10 +62,7 @@ use crate::sfx::{CameraAttenuation, CombatSfx};
 const fn is_persistent(kind: UnitSoundKind) -> bool {
     matches!(
         kind,
-        UnitSoundKind::Idle
-            | UnitSoundKind::Drive
-            | UnitSoundKind::Stop
-            | UnitSoundKind::Building
+        UnitSoundKind::Idle | UnitSoundKind::Drive | UnitSoundKind::Stop | UnitSoundKind::Building
     )
 }
 

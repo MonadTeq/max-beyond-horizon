@@ -40,8 +40,7 @@ pub const SMAA_AREA_TEX_WIDTH: u32 = 160;
 /// Height of the SMAA area LUT.
 pub const SMAA_AREA_TEX_HEIGHT: u32 = 560;
 /// Bytes of the area LUT: two 8-bit channels per texel.
-pub const SMAA_AREA_TEX_BYTES: usize =
-    (SMAA_AREA_TEX_WIDTH * SMAA_AREA_TEX_HEIGHT * 2) as usize;
+pub const SMAA_AREA_TEX_BYTES: usize = (SMAA_AREA_TEX_WIDTH * SMAA_AREA_TEX_HEIGHT * 2) as usize;
 /// Width of the SMAA search LUT (`SearchTex`, `R8_UNORM`).
 pub const SMAA_SEARCH_TEX_WIDTH: u32 = 64;
 /// Height of the SMAA search LUT.

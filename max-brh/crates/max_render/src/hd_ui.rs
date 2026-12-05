@@ -194,9 +194,9 @@ pub fn capture_begin(registry: &Arc<HdUiRegistry>) {
 /// Ends the capture and returns its draws; `None` when no capture was active.
 pub fn capture_end() -> Option<HdUiCapture> {
     CAPTURE.with(|cell| {
-        cell.borrow_mut().take().map(|state| HdUiCapture {
-            draws: state.draws,
-        })
+        cell.borrow_mut()
+            .take()
+            .map(|state| HdUiCapture { draws: state.draws })
     })
 }
 

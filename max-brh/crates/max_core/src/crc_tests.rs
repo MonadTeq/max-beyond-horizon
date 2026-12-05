@@ -14,8 +14,7 @@ fn hex_to_bytes(text: &str) -> Vec<u8> {
 
     (0..bytes.len() / 2)
         .map(|index| {
-            let pair =
-                std::str::from_utf8(&bytes[index * 2..index * 2 + 2]).expect("ascii hex");
+            let pair = std::str::from_utf8(&bytes[index * 2..index * 2 + 2]).expect("ascii hex");
             u8::from_str_radix(pair, 16).expect("valid hex byte")
         })
         .collect()
@@ -51,7 +50,7 @@ fn word_step_matches_two_byte_steps() {
             assert_eq!(
                 get_crc16_word(data, state),
                 bytes,
-                    "state {state:#06x} data {data:#06x}"
+                "state {state:#06x} data {data:#06x}"
             );
         }
     }
@@ -72,16 +71,15 @@ fn crc16_matches_cpp_vectors() {
         let mut parts = line.split_whitespace();
 
         match parts.next().expect("record key") {
-                "crc_bytes" => {
+            "crc_bytes" => {
                 let payload = hex_to_bytes(parts.next().expect("payload"));
                 let expected =
                     u16::from_str_radix(parts.next().expect("crc"), 16).expect("hex crc");
                 assert_eq!(crc16(&payload), expected, "crc_bytes {line}");
                 checked_bytes += 1;
             }
-                "crc_word" => {
-                let data =
-                    u16::from_str_radix(parts.next().expect("data"), 16).expect("hex data");
+            "crc_word" => {
+                let data = u16::from_str_radix(parts.next().expect("data"), 16).expect("hex data");
                 let state =
                     u16::from_str_radix(parts.next().expect("state"), 16).expect("hex state");
                 let expected =

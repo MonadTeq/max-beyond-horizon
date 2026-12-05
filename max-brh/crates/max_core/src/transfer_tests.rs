@@ -456,7 +456,7 @@ fn transfer_menu_cargo_info_uses_the_right_cargo_type() {
     assert_eq!(
         transfer_menu_cargo_info(&state, raw, truck, CargoType::Raw),
         (12, 50),
-            "only ADUMP holds raw materials"
+        "only ADUMP holds raw materials"
     );
     assert_eq!(
         transfer_menu_cargo_info(&state, raw, truck, CargoType::Fuel),
@@ -508,7 +508,7 @@ fn complex_free_capacity_and_income_helpers() {
     assert_eq!(
         complex_free_capacity(&state, TeamId::RED, complex, CargoType::Raw),
         75 - 10,
-            "capacity 25 (mine) + 50 (ADUMP) minus 10 stored"
+        "capacity 25 (mine) + 50 (ADUMP) minus 10 stored"
     );
     assert_eq!(
         complex_income(&state, TeamId::RED, complex, CargoType::Raw),

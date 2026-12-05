@@ -58,7 +58,12 @@ fn match_state() -> GameUniverse {
         .spawn_unit(UnitType::Tank, TeamId::RED, Point::new(10, 10), TANK_FLAGS)
         .expect("red tank");
     state
-        .spawn_unit(UnitType::Tank, TeamId::GREEN, Point::new(60, 60), TANK_FLAGS)
+        .spawn_unit(
+            UnitType::Tank,
+            TeamId::GREEN,
+            Point::new(60, 60),
+            TANK_FLAGS,
+        )
         .expect("green tank");
 
     state
@@ -183,9 +188,7 @@ fn the_round_visits_the_slots_in_oracle_order_for_twelve_turns() {
 
     assert_eq!(
         visited,
-        [
-            0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3
-        ],
+        [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3],
         "the oracle loop visits READ -> GREEN -> BLUE -> GRAY and opens every round with RED"
     );
 }
@@ -203,7 +206,11 @@ fn a_foreign_move_order_is_frozen_during_the_active_turn() {
         state
             .unit_ids_in_order()
             .into_iter()
-            .find(|id| state.unit(*id).is_some_and(|unit| unit.team == TeamId::GREEN))
+            .find(|id| {
+                state
+                    .unit(*id)
+                    .is_some_and(|unit| unit.team == TeamId::GREEN)
+            })
             .expect("green tank")
     };
     let start = universe.snapshot().unit(green).expect("green").grid;

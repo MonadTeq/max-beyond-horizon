@@ -74,12 +74,12 @@ fn assert_build_intact(state: &max_core::universe::GameUniverse, builder: UnitId
         vec![UnitType::TrainingHall],
         "очередь стройки не тронута"
     );
+    assert!(unit.build_time > 0, "прогресс стройки сохранён");
     assert!(
-        unit.build_time > 0,
-        "прогресс стройки сохранён"
-    );
-    assert!(
-        state.snapshot().construction_utility(TeamId::RED, site).is_some(),
+        state
+            .snapshot()
+            .construction_utility(TeamId::RED, site)
+            .is_some(),
         "лента площадки на месте"
     );
 }
@@ -88,17 +88,17 @@ fn assert_build_intact(state: &max_core::universe::GameUniverse, builder: UnitId
 fn assert_build_cancelled(state: &max_core::universe::GameUniverse, builder: UnitId, site: Point) {
     let unit = state.snapshot().unit(builder).expect("builder alive");
 
-    assert!(
-        unit.build_list.is_empty(),
-        "очередь стройки очищена"
-    );
+    assert!(unit.build_list.is_empty(), "очередь стройки очищена");
     assert_eq!(unit.build_time, 0, "прогресс сброшен");
     assert!(
         unit.path.is_none(),
         "путь к площадке снят (`path = nullptr`)"
     );
     assert!(
-        state.snapshot().construction_utility(TeamId::RED, site).is_none(),
+        state
+            .snapshot()
+            .construction_utility(TeamId::RED, site)
+            .is_none(),
         "лента площадки снята с карты"
     );
     for id in state.snapshot().units_at(site).iter().copied() {
@@ -211,10 +211,7 @@ fn leaving_a_finished_site_keeps_the_foundation() {
         (unit.orders, unit.state),
         (UnitOrder::Build, UnitOrderState::UnitReady)
     );
-    assert!(
-        unit.build_list.is_empty(),
-        "очередь очищена достройкой"
-    );
+    assert!(unit.build_list.is_empty(), "очередь очищена достройкой");
 
     let slab_at_site = |state: &max_core::universe::GameUniverse| {
         state.snapshot().units_at(site).iter().any(|id| {
@@ -223,10 +220,7 @@ fn leaving_a_finished_site_keeps_the_foundation() {
             })
         })
     };
-    assert!(
-        slab_at_site(&state),
-        "плита под зданием стоит"
-    );
+    assert!(slab_at_site(&state), "плита под зданием стоит");
 
     // Exit order: `ORDER_ACTIVATE`/`IN_TRANSITION` → `PositionInTape` LEAVE.
     state.set_order(builder, UnitOrder::Activate, UnitOrderState::InTransition);

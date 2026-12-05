@@ -112,10 +112,7 @@ impl Rect {
     /// The point is inside the rectangle (the edges are not included).
     #[inline]
     pub const fn contains(self, point: Point) -> bool {
-        point.x >= self.x
-            && point.y >= self.y
-            && point.x < self.right()
-            && point.y < self.bottom()
+        point.x >= self.x && point.y >= self.y && point.x < self.right() && point.y < self.bottom()
     }
 
     /// Center of the rectangle.

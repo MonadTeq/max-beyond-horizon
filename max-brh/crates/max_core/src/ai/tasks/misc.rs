@@ -309,12 +309,7 @@ fn get_materials_end_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: Ta
 /// a mobile one from its own `storage`; the amount is capped by the requestor's
 /// free `ATTRIB_STORAGE`. The transfer itself is the regular `ORDER_TRANSFER`
 /// order of the source with the requestor as its parent.
-fn do_transfer(
-    ctx: &mut TaskCtx<'_>,
-    source: UnitId,
-    requestor: UnitId,
-    materials_needed: i32,
-) {
+fn do_transfer(ctx: &mut TaskCtx<'_>, source: UnitId, requestor: UnitId, materials_needed: i32) {
     let Some(source_info) = ctx.unit(source) else {
         return;
     };

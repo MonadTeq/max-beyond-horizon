@@ -27,17 +27,17 @@ fn adjacent_buildings_share_one_complex_and_capacity() {
     assert_eq!(
         state.unit(dump).unwrap().complex,
         mine_complex,
-            "соседние здания должны слиться в один комплекс"
+        "соседние здания должны слиться в один комплекс"
     );
     assert_eq!(
         state.unit(mine).unwrap().connectors & CONNECTOR_EAST_TOP,
         CONNECTOR_EAST_TOP,
-            "у шахты — восточный верхний бит (C++ UpdateConnectors)"
+        "у шахты — восточный верхний бит (C++ UpdateConnectors)"
     );
     assert_eq!(
         state.unit(dump).unwrap().connectors & CONNECTOR_WEST_TOP,
         CONNECTOR_WEST_TOP,
-            "у ADUMP — западный верхний бит"
+        "у ADUMP — западный верхний бит"
     );
     assert_eq!(
         state.team_units[0]
@@ -62,7 +62,7 @@ fn connector_units_merge_two_complexes() {
     assert_ne!(
         state.unit(mine).unwrap().complex,
         state.unit(dump).unwrap().complex,
-            "до коннекторов комплексы разные"
+        "до коннекторов комплексы разные"
     );
 
     spawn(&mut state, UnitType::Connector, Point::new(12, 10));
@@ -72,7 +72,7 @@ fn connector_units_merge_two_complexes() {
     assert_eq!(
         state.unit(dump).unwrap().complex,
         state.unit(mine).unwrap().complex,
-            "цепочка коннекторов сливает комплексы"
+        "цепочка коннекторов сливает комплексы"
     );
     assert_eq!(
         state.team_units[0]
@@ -106,7 +106,7 @@ fn destroying_a_connector_splits_the_complex() {
             .unwrap()
             .buildings,
         1,
-            "шахта осталась одна"
+        "шахта осталась одна"
     );
     assert_eq!(
         state.team_units[0]
@@ -114,7 +114,7 @@ fn destroying_a_connector_splits_the_complex() {
             .unwrap()
             .buildings,
         3,
-            "ADUMP + два оставшихся коннектора"
+        "ADUMP + два оставшихся коннектора"
     );
 
     // The neighboring connector must not remember the destroyed one.
@@ -126,12 +126,12 @@ fn destroying_a_connector_splits_the_complex() {
     assert_eq!(
         state.unit(neighbor).unwrap().connectors & CONNECTOR_EAST_TOP,
         CONNECTOR_EAST_TOP,
-            "у (13,10) связь с (14,10) осталась"
+        "у (13,10) связь с (14,10) осталась"
     );
     assert_eq!(
         state.unit(neighbor).unwrap().connectors & CONNECTOR_WEST_TOP,
         0,
-            "но связи с уничтоженным (12,10) уже нет"
+        "но связи с уничтоженным (12,10) уже нет"
     );
 }
 
@@ -224,7 +224,7 @@ fn connector_order_matches_the_cpp_traversal() {
     for (index, bit) in CONNECTOR_ORDER.iter().enumerate() {
         assert!(
             !CONNECTOR_ORDER[index + 1..].contains(bit),
-                "duplicate connector bit {bit:#x}"
+            "duplicate connector bit {bit:#x}"
         );
     }
 }
@@ -256,7 +256,7 @@ fn connected_building_offsets_match_cpp_for_a_quad() {
         assert_eq!(
             connected_building(&state, &unit, connector),
             Some(id),
-                "connector {connector:#x}"
+            "connector {connector:#x}"
         );
     }
 
@@ -271,23 +271,30 @@ fn attach_complex_merges_and_deletes_the_empty_source() {
     let second = spawn(&mut state, UnitType::MaterialStorage, Point::new(30, 30));
 
     let first_complex = state.unit(first).expect("first").complex.expect("complex");
-    let second_complex = state.unit(second).expect("second").complex.expect("complex");
+    let second_complex = state
+        .unit(second)
+        .expect("second")
+        .complex
+        .expect("complex");
     assert_ne!(first_complex, second_complex);
 
     attach_complex(&mut state, second, first_complex);
 
-    assert_eq!(state.unit(second).expect("second").complex, Some(first_complex));
+    assert_eq!(
+        state.unit(second).expect("second").complex,
+        Some(first_complex)
+    );
     assert_eq!(
         state.team_units[0]
             .get_complex(first_complex)
             .expect("target")
             .buildings,
         2,
-            "Complex::Grow on the target"
+        "Complex::Grow on the target"
     );
     assert!(
         state.team_units[0].get_complex(second_complex).is_none(),
-            "Complex::Shrink removes a complex with zero buildings"
+        "Complex::Shrink removes a complex with zero buildings"
     );
 }
 
@@ -314,7 +321,7 @@ fn first_untested_connection_skips_marked_buildings() {
     assert_eq!(
         first_untested_connection(&state, &mine_unit),
         Some(dump),
-            "the east neighbor is untested"
+        "the east neighbor is untested"
     );
 
     // `TestConnections` marks the whole subgraph as BEING_TESTED; the same

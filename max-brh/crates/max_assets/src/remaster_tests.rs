@@ -45,7 +45,10 @@ fn manifest_round_trips_through_serde() {
 fn manifest_defaults_version_scale_and_optional_fields() {
     let parsed = manifest(r#"{"assets":{"t":{"path":"a.ktx2"}}}"#);
 
-    assert_eq!(parsed.version, 1, "missing `version` defaults to MANIFEST_VERSION");
+    assert_eq!(
+        parsed.version, 1,
+        "missing `version` defaults to MANIFEST_VERSION"
+    );
     let entry = parsed.get("t").unwrap();
     assert_eq!(entry.scale, 1, "missing `scale` defaults to 1");
     assert_eq!(entry.palette, None);
@@ -60,7 +63,8 @@ fn manifest_defaults_version_scale_and_optional_fields() {
 #[test]
 fn manifest_ignores_unknown_fields_for_forward_compatibility() {
     // R2–R4 may add fields; an older loader must not reject them.
-    let parsed = manifest(r#"{"version":1,"future":"x","assets":{"t":{"path":"a.ktx2","mipmap":true}}}"#);
+    let parsed =
+        manifest(r#"{"version":1,"future":"x","assets":{"t":{"path":"a.ktx2","mipmap":true}}}"#);
 
     assert!(parsed.get("t").is_some());
 }
@@ -94,7 +98,11 @@ fn decode_ktx2_rejects_garbage_without_panicking() {
         hash: None,
     };
 
-    for bytes in [&[][..], b"not a basis container", b"\xAB\xBA\xB1\x1C KTX 20"] {
+    for bytes in [
+        &[][..],
+        b"not a basis container",
+        b"\xAB\xBA\xB1\x1C KTX 20",
+    ] {
         assert!(
             matches!(decode_ktx2(bytes, &entry), Err(RemasterError::Transcode(_))),
             "garbage input must be a Transcode error, not a panic"
@@ -154,10 +162,8 @@ fn terrain_tile_tag_is_usable_as_a_manifest_key_and_file_stem() {
 #[test]
 fn resolve_missing_entry_and_missing_file_are_none() {
     let root = std::path::Path::new("__no_such_remaster_root__");
-    let manifest = RemasterManifest::parse(
-        r#"{"assets":{"ghost":{"path":"ghost.ktx2","scale":2}}}"#,
-    )
-    .unwrap();
+    let manifest =
+        RemasterManifest::parse(r#"{"assets":{"ghost":{"path":"ghost.ktx2","scale":2}}}"#).unwrap();
 
     // Unknown tag → None.
     let cache = RemasterCache::with_manifest(root, manifest.clone());

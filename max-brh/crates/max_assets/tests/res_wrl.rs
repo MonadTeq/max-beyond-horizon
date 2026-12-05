@@ -50,8 +50,7 @@ fn read_surface_reference() -> Vec<u8> {
 
         for token in line.split_whitespace() {
             flat.push(
-                u8::from_str_radix(token, 16)
-                    .unwrap_or_else(|_| panic!("не hex-байт: {token:?}")),
+                u8::from_str_radix(token, 16).unwrap_or_else(|_| panic!("не hex-байт: {token:?}")),
             );
         }
     }
@@ -151,10 +150,13 @@ fn patches_res_read_matches_python_parser_dumps() {
     let font = archive.read("FONT_1").unwrap();
 
     assert_eq!(font.len(), 31_896);
-    assert_eq!(&font[..16], &[
-        0x00, 0x01, 0x00, 0x00, 0x00, 0x0E, 0x00, 0x80, 0x00, 0x03, 0x00, 0x60, 0x46, 0x46, 0x54,
-        0x4D,
-    ]);
+    assert_eq!(
+        &font[..16],
+        &[
+            0x00, 0x01, 0x00, 0x00, 0x00, 0x0E, 0x00, 0x80, 0x00, 0x03, 0x00, 0x60, 0x46, 0x46,
+            0x54, 0x4D,
+        ]
+    );
 
     assert!(matches!(
         archive.read("NOPE"),
@@ -449,10 +451,7 @@ fn wrl_accepts_dmo_signature_and_rejects_broken_files() {
     let map = WrlMap::parse(&dmo).unwrap();
 
     assert_eq!(map.signature(), *b"DMO");
-    assert!(map
-        .warnings()
-        .iter()
-        .any(|warning| warning.contains("DMO")));
+    assert!(map.warnings().iter().any(|warning| warning.contains("DMO")));
     assert_eq!(
         map.surface_map().to_bytes(),
         WrlMap::parse(&bytes).unwrap().surface_map().to_bytes()

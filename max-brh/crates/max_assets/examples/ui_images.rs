@@ -14,7 +14,9 @@ use max_assets::ResArchive;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = env::args().skip(1);
-    let res_path = args.next().unwrap_or_else(|| "../../max-original/MAX.RES".to_string());
+    let res_path = args
+        .next()
+        .unwrap_or_else(|| "../../max-original/MAX.RES".to_string());
     let out_prefix = args.next().unwrap_or_else(|| "ui".to_string());
 
     let archive = ResArchive::open(&res_path)?;

@@ -125,9 +125,16 @@ fn attack_task_targets_the_enemy_team() {
                         state.tick();
 
                         if let Some(task) =
-                            state.snapshot().ai().task_manager.tasks().iter().find(|task| {
-                                task.team == TeamId::RED && matches!(task.kind, TaskKind::Attack(_))
-                            })
+                            state
+                                .snapshot()
+                                .ai()
+                                .task_manager
+                                .tasks()
+                                .iter()
+                                .find(|task| {
+                                    task.team == TeamId::RED
+                                        && matches!(task.kind, TaskKind::Attack(_))
+                                })
                         {
                             if let TaskKind::Attack(attack) = &task.kind {
                                 target_team = Some(attack.target_team);

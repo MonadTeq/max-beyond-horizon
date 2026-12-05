@@ -76,17 +76,16 @@ fn ignore_surface_class_skips_water_and_occupancy_checks() {
     state.map_mut().surface.set(3, 3, Surface::WATER);
     // A tank cannot enter water (land_type = LAND) ...
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(3, 3),
-            0
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(3, 3), 0),
         0
     );
     // ... and pays 12 without the modifier only for a passable surface; on water
     // the `land_type` mask wins first.
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
+        state.snapshot().is_accessible(
+            UnitType::Tank,
             TeamId::RED,
             Point::new(3, 3),
             ACCESS_MODIFIER_IGNORE_SURFACE_CLASS
@@ -105,15 +104,14 @@ fn ignore_surface_class_skips_water_and_occupancy_checks() {
         MOBILE_LAND_UNIT | SELECTABLE,
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(4, 4),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(4, 4), SAME),
         0
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
+        state.snapshot().is_accessible(
+            UnitType::Tank,
             TeamId::RED,
             Point::new(4, 4),
             SAME | ACCESS_MODIFIER_IGNORE_SURFACE_CLASS
@@ -149,16 +147,15 @@ fn same_class_and_enemy_same_class_blocking() {
 
     // Not idle: the own unit blocks every land path with SameClassBlocks.
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(5, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(5, 5), SAME),
         0
     );
     // The enemy blocks with EnemySameClassBlocks, the own unit does not.
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
+        state.snapshot().is_accessible(
+            UnitType::Tank,
             TeamId::RED,
             Point::new(6, 5),
             ACCESS_MODIFIER_ENEMY_SAME_CLASS_BLOCKS
@@ -166,7 +163,8 @@ fn same_class_and_enemy_same_class_blocking() {
         0
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
+        state.snapshot().is_accessible(
+            UnitType::Tank,
             TeamId::RED,
             Point::new(5, 5),
             ACCESS_MODIFIER_ENEMY_SAME_CLASS_BLOCKS
@@ -175,21 +173,17 @@ fn same_class_and_enemy_same_class_blocking() {
     );
     // Without any modifier a mobile unit does not block (`AccessModifier_None`).
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(5, 5),
-            0
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(5, 5), 0),
         4
     );
     // An idle unit does not block (`GetOrder() != ORDER_IDLE` in C++).
     state.unit_mut(own).expect("unit").orders = UnitOrder::Idle;
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(5, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(5, 5), SAME),
         4
     );
 }
@@ -207,11 +201,9 @@ fn visibility_and_detection_gate_blocking() {
     );
     // Invisible + not detected: the mine does not participate in the check.
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(7, 7),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(7, 7), SAME),
         4,
         "an unknown mine must not block the path planner"
     );
@@ -221,20 +213,16 @@ fn visibility_and_detection_gate_blocking() {
         .expect("mine")
         .spot_by_team(TeamId::RED);
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(7, 7),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(7, 7), SAME),
         0
     );
     // The mine's owner is not blocked by its own mine.
     assert_ne!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::GREEN,
-            Point::new(7, 7),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::GREEN, Point::new(7, 7), SAME),
         0
     );
 
@@ -252,16 +240,15 @@ fn visibility_and_detection_gate_blocking() {
         .expect("unit")
         .is_visible_to_team(TeamId::RED));
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(8, 7),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(8, 7), SAME),
         4,
         "a hidden unit must not block"
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
+        state.snapshot().is_accessible(
+            UnitType::Tank,
             TeamId::RED,
             Point::new(8, 7),
             SAME | ACCESS_MODIFIER_IGNORE_VISIBILITY
@@ -292,29 +279,23 @@ fn air_units_block_only_air_and_landed_aircraft_block_ground() {
 
     // An air unit blocks an air path with SameClassBlocks.
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Fighter,
-            TeamId::RED,
-            Point::new(8, 8),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Fighter, TeamId::RED, Point::new(8, 8), SAME),
         0
     );
     // A landed aircraft (no HOVERING) blocks a ground path ...
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(8, 8),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(8, 8), SAME),
         0
     );
     // ... a hovering one does not.
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(9, 8),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(9, 8), SAME),
         4
     );
     // An air path over a ground unit is not blocked by class.
@@ -326,11 +307,9 @@ fn air_units_block_only_air_and_landed_aircraft_block_ground() {
         MOBILE_LAND_UNIT | SELECTABLE,
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Fighter,
-            TeamId::RED,
-            Point::new(10, 8),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Fighter, TeamId::RED, Point::new(10, 8), SAME),
         4
     );
     let _ = (fighter, hovering, ground);
@@ -351,19 +330,15 @@ fn stationary_objects_semantics() {
         STATIONARY | GROUND_COVER,
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(11, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(11, 5), SAME),
         2
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Road,
-            TeamId::RED,
-            Point::new(11, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Road, TeamId::RED, Point::new(11, 5), SAME),
         0
     );
 
@@ -376,19 +351,15 @@ fn stationary_objects_semantics() {
         STATIONARY | GROUND_COVER,
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(12, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(12, 5), SAME),
         2
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Road,
-            TeamId::RED,
-            Point::new(12, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Road, TeamId::RED, Point::new(12, 5), SAME),
         0
     );
 
@@ -403,20 +374,16 @@ fn stationary_objects_semantics() {
         STATIONARY | GROUND_COVER,
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(20, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(20, 5), SAME),
         12,
         "rubble over water keeps the pre-loop water surcharge"
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Corvette,
-            TeamId::RED,
-            Point::new(20, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Corvette, TeamId::RED, Point::new(20, 5), SAME),
         0,
         "rubble over water is not sea"
     );
@@ -431,11 +398,9 @@ fn stationary_objects_semantics() {
         STATIONARY | GROUND_COVER,
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(21, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(21, 5), SAME),
         4
     );
 
@@ -448,20 +413,16 @@ fn stationary_objects_semantics() {
         STATIONARY | max_core::enums::unit_flags::BUILDING,
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(13, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(13, 5), SAME),
         0
     );
     // An air path ignores the building (the C++ air branch has no default arm).
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Fighter,
-            TeamId::RED,
-            Point::new(13, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Fighter, TeamId::RED, Point::new(13, 5), SAME),
         4
     );
 
@@ -474,11 +435,9 @@ fn stationary_objects_semantics() {
         STATIONARY | GROUND_COVER,
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(16, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(16, 5), SAME),
         4
     );
 
@@ -492,28 +451,22 @@ fn stationary_objects_semantics() {
         STATIONARY | max_core::enums::unit_flags::CONNECTOR_UNIT,
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Connector,
-            TeamId::RED,
-            Point::new(15, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Connector, TeamId::RED, Point::new(15, 5), SAME),
         0
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Radar,
-            TeamId::RED,
-            Point::new(15, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Radar, TeamId::RED, Point::new(15, 5), SAME),
         0,
         "a foreign connector blocks a stationary structure"
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(15, 5),
-            0
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(15, 5), 0),
         4,
         "a connector does not block ground movement without class blocking"
     );
@@ -528,15 +481,21 @@ fn modified_surface_for_bridges_and_platforms() {
 
     // No overlay: the raw surface is returned, including coast.
     assert_eq!(
-        state.snapshot().modified_surface_type(Point::new(30, 5), false),
+        state
+            .snapshot()
+            .modified_surface_type(Point::new(30, 5), false),
         SURFACE_TYPE_WATER
     );
     assert_eq!(
-        state.snapshot().modified_surface_type(Point::new(31, 5), true),
+        state
+            .snapshot()
+            .modified_surface_type(Point::new(31, 5), true),
         SURFACE_TYPE_COAST
     );
     assert_eq!(
-        state.snapshot().modified_surface_type(Point::new(32, 5), false),
+        state
+            .snapshot()
+            .modified_surface_type(Point::new(32, 5), false),
         SURFACE_TYPE_LAND
     );
 
@@ -553,36 +512,37 @@ fn modified_surface_for_bridges_and_platforms() {
         state.snapshot().unit(bridge).expect("bridge")
     ));
     assert_eq!(
-        state.snapshot().modified_surface_type(Point::new(30, 5), false),
+        state
+            .snapshot()
+            .modified_surface_type(Point::new(30, 5), false),
         SURFACE_TYPE_LAND
     );
     assert_eq!(
-        state.snapshot().modified_surface_type(Point::new(30, 5), true),
+        state
+            .snapshot()
+            .modified_surface_type(Point::new(30, 5), true),
         SURFACE_TYPE_WATER
     );
 
     // The cost view follows: a tank crosses the bridge for 2, a ship sees water
     // (cost 4) ...
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(30, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(30, 5), SAME),
         2
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Corvette,
-            TeamId::RED,
-            Point::new(30, 5),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Corvette, TeamId::RED, Point::new(30, 5), SAME),
         4
     );
     // ... except with `MovesUnderBridge`: on a flat bridge C++ makes the cell
     // land for such a unit (`access.cpp:182-186`), so it is blocked.
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Corvette,
+        state.snapshot().is_accessible(
+            UnitType::Corvette,
             TeamId::RED,
             Point::new(30, 5),
             SAME | ACCESS_MODIFIER_MOVES_UNDER_BRIDGE
@@ -602,7 +562,8 @@ fn modified_surface_for_bridges_and_platforms() {
     ));
     for flags in [SAME, SAME | ACCESS_MODIFIER_MOVES_UNDER_BRIDGE] {
         assert_eq!(
-            state.snapshot().is_accessible(UnitType::Corvette,
+            state.snapshot().is_accessible(
+                UnitType::Corvette,
                 TeamId::RED,
                 Point::new(30, 5),
                 flags
@@ -622,11 +583,15 @@ fn modified_surface_for_bridges_and_platforms() {
         STATIONARY | GROUND_COVER,
     );
     assert_eq!(
-        state.snapshot().modified_surface_type(Point::new(33, 5), false),
+        state
+            .snapshot()
+            .modified_surface_type(Point::new(33, 5), false),
         SURFACE_TYPE_LAND
     );
     assert_eq!(
-        state.snapshot().modified_surface_type(Point::new(33, 5), true),
+        state
+            .snapshot()
+            .modified_surface_type(Point::new(33, 5), true),
         SURFACE_TYPE_LAND,
         "the C++ `mode` branch only keeps water for a BRIDGE"
     );
@@ -644,17 +609,16 @@ fn ignoring_units_matches_the_build_placement_trick() {
         MOBILE_LAND_UNIT | SELECTABLE,
     );
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(40, 40),
-            SAME
-        ),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(40, 40), SAME),
         0
     );
     // `UnitsManager_IssueBuildOrder` removes the builder from the hash before
     // the site check; the ignoring variant reproduces that without mutating.
     assert_eq!(
-        state.snapshot().is_accessible_ignoring(UnitType::Tank,
+        state.snapshot().is_accessible_ignoring(
+            UnitType::Tank,
             TeamId::RED,
             Point::new(40, 40),
             SAME,
@@ -664,7 +628,8 @@ fn ignoring_units_matches_the_build_placement_trick() {
     );
     // Ignoring an unrelated id changes nothing.
     assert_eq!(
-        state.snapshot().is_accessible_ignoring(UnitType::Tank,
+        state.snapshot().is_accessible_ignoring(
+            UnitType::Tank,
             TeamId::RED,
             Point::new(40, 40),
             SAME,
@@ -686,7 +651,9 @@ fn map_boundaries() {
         Point::new(-1, -1),
     ] {
         assert_eq!(
-            state.snapshot().is_accessible(UnitType::Tank, TeamId::RED, grid, flags),
+            state
+                .snapshot()
+                .is_accessible(UnitType::Tank, TeamId::RED, grid, flags),
             0,
             "off-map cell {grid:?}"
         );
@@ -700,7 +667,9 @@ fn map_boundaries() {
     let last = Point::new(MAP_WIDTH as i16 - 1, MAP_HEIGHT as i16 - 1);
     assert_eq!(state.snapshot().surface_type(last), SURFACE_TYPE_LAND);
     assert_eq!(
-        state.snapshot().is_accessible(UnitType::Tank, TeamId::RED, last, flags),
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, last, flags),
         4
     );
 }
@@ -710,7 +679,8 @@ fn costs_crc(state: &GameUniverse, unit_type: UnitType, flags: u32) -> u16 {
     let mut bytes = Vec::with_capacity((MAP_WIDTH * MAP_HEIGHT) as usize);
     for y in 0..MAP_HEIGHT {
         for x in 0..MAP_WIDTH {
-            let cost = state.snapshot().is_accessible(unit_type,
+            let cost = state.snapshot().is_accessible(
+                unit_type,
                 TeamId::RED,
                 Point::new(x as i16, y as i16),
                 flags,
@@ -775,10 +745,9 @@ fn fresh_state_surface_defaults_to_land() {
         assert_eq!(state.snapshot().map().surface_at(x, y), Surface::LAND);
     }
     assert!(
-        state.snapshot().is_accessible(UnitType::Tank,
-            TeamId::RED,
-            Point::new(50, 50),
-            SAME
-        ) > 0
+        state
+            .snapshot()
+            .is_accessible(UnitType::Tank, TeamId::RED, Point::new(50, 50), SAME)
+            > 0
     );
 }

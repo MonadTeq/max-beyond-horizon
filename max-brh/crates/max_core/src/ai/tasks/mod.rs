@@ -1289,7 +1289,12 @@ pub(crate) fn task_end_turn(manager: &mut TaskManager, world: &mut GameState, ta
 }
 
 /// `RemindMoveFinished` handler (a wrapper for `reminders.rs`).
-pub(crate) fn task_execute(manager: &mut TaskManager, world: &mut GameState, task_id: u32, unit: UnitId) {
+pub(crate) fn task_execute(
+    manager: &mut TaskManager,
+    world: &mut GameState,
+    task_id: u32,
+    unit: UnitId,
+) {
     manager.task_execute(world, task_id, unit);
 }
 
@@ -1403,9 +1408,12 @@ impl TaskKind {
                     .and_then(|unit_id| world.unit(unit_id));
 
                 match target {
-                    Some(target) => task.base_priority.wrapping_add(
-                        super::attack::get_target_flags(world, None, target, task.team) as u16,
-                    ),
+                    Some(target) => {
+                        task.base_priority
+                            .wrapping_add(super::attack::get_target_flags(
+                                world, None, target, task.team,
+                            ) as u16)
+                    }
                     None => task
                         .base_priority
                         .wrapping_add(super::task::TASK_PRIORITY_TOLERANCE),
@@ -1523,7 +1531,12 @@ impl TaskKind {
     }
 
     /// `Task::IsUnitUsable(unit)` — `false` by default.
-    pub(crate) fn is_unit_usable(&self, world: &GameState, header: TaskHeader, unit: UnitId) -> bool {
+    pub(crate) fn is_unit_usable(
+        &self,
+        world: &GameState,
+        header: TaskHeader,
+        unit: UnitId,
+    ) -> bool {
         match self {
             Self::Attack(state) => combat::attack_is_unit_usable(world, header, state, unit),
             Self::KillUnit(state) => combat::kill_unit_is_unit_usable(world, header, state, unit),
@@ -1554,7 +1567,12 @@ impl TaskKind {
     }
 
     /// `Task::IsUnitTransferable(unit)` — `true` by default, considering the parent.
-    pub(crate) fn is_unit_transferable(&self, world: &GameState, task: &Task, unit: &UnitInfo) -> bool {
+    pub(crate) fn is_unit_transferable(
+        &self,
+        world: &GameState,
+        task: &Task,
+        unit: &UnitInfo,
+    ) -> bool {
         match self {
             Self::Attack(_)
             | Self::KillUnit(_)

@@ -361,7 +361,9 @@ impl<'a> SpriteRenderer<'a> {
                     continue;
                 }
 
-                if dst.modify(ulx + x, uly + y, |color| color.darken(SHADOW_BRIGHTNESS_LEVEL)) {
+                if dst.modify(ulx + x, uly + y, |color| {
+                    color.darken(SHADOW_BRIGHTNESS_LEVEL)
+                }) {
                     stats.drawn += 1;
                 } else {
                     stats.clipped += 1;

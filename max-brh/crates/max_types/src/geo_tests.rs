@@ -119,8 +119,14 @@ fn step_and_direction_to() {
     );
     assert_eq!(origin.direction_to(origin), None);
     // Not a neighbor — the direction is undefined.
-    assert_eq!(origin.direction_to(Point::new(12, 10)), Some(Direction::East));
-    assert_eq!(origin.direction_to(Point::new(11, 10)), Some(Direction::East));
+    assert_eq!(
+        origin.direction_to(Point::new(12, 10)),
+        Some(Direction::East)
+    );
+    assert_eq!(
+        origin.direction_to(Point::new(11, 10)),
+        Some(Direction::East)
+    );
 }
 
 #[test]

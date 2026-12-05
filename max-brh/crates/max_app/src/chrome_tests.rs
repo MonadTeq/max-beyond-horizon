@@ -58,7 +58,7 @@ fn blit_map_lands_at_main_map_rect() {
     assert_ne!(
         frame.get(layout::MAIN_MAP.ulx - 1, layout::MAIN_MAP.uly),
         Some(Rgba::rgb(9, 9, 9)),
-            "за границей области карты буфер не тронут"
+        "за границей области карты буфер не тронут"
     );
 }
 

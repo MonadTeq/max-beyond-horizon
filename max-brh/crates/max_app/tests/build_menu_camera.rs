@@ -66,7 +66,10 @@ fn esc_returns_the_camera_to_the_mobile_builder() {
     assert_eq!(builder, app.hud().selected.expect("selected"));
 
     park_camera(&mut app);
-    assert!(app.open_build_menu(), "the constructor has something to build");
+    assert!(
+        app.open_build_menu(),
+        "the constructor has something to build"
+    );
 
     // Opening the screen does not move the camera (no oracle path does).
     assert_eq!(app.viewport().center(), cell_center(Point::new(40, 40)));
@@ -126,7 +129,10 @@ fn esc_returns_the_camera_to_the_production_building() {
     ] {
         let mut app = app_with_team();
         spawn(&mut app, unit_type, grid);
-        assert!(app.open_build_menu(), "{unit_type:?} opens its factory screen");
+        assert!(
+            app.open_build_menu(),
+            "{unit_type:?} opens its factory screen"
+        );
         assert!(
             app.build_menu().expect("menu").factory,
             "{unit_type:?} is the stationary (factory) mode"
@@ -135,7 +141,10 @@ fn esc_returns_the_camera_to_the_production_building() {
         app.viewport_mut().center_on_grid(2, 2);
         handle_session_input(&mut app, InputEvent::Key(Key::Escape));
 
-        assert!(app.build_menu().is_none(), "{unit_type:?}: Esc closes the screen");
+        assert!(
+            app.build_menu().is_none(),
+            "{unit_type:?}: Esc closes the screen"
+        );
         assert_eq!(
             app.viewport().center(),
             cell_center(grid),
@@ -159,7 +168,10 @@ fn a_factory_order_returns_the_camera_to_the_factory() {
         .commit_build_menu(SessionChannel::Local)
         .expect("the order is reported");
 
-    assert!(app.build_menu().is_none(), "the order closes the screen ({line})");
+    assert!(
+        app.build_menu().is_none(),
+        "the order closes the screen ({line})"
+    );
     assert_eq!(
         app.viewport().center(),
         cell_center(Point::new(30, 30)),
@@ -186,7 +198,10 @@ fn a_mobile_build_order_returns_the_camera_to_the_builder() {
         app.build_menu().is_none(),
         "a 1×1 order closes the screen immediately ({line})"
     );
-    assert!(app.build_site().is_none(), "no site selection for a 1×1 build");
+    assert!(
+        app.build_site().is_none(),
+        "no site selection for a 1×1 build"
+    );
     assert_eq!(
         app.viewport().center(),
         cell_center(Point::new(10, 10)),

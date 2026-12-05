@@ -121,7 +121,12 @@ pub(crate) fn transfer_cargo(
 }
 
 /// The complex field changed by a resource (`Complex::{raw,fuel,gold}`).
-fn complex_field(state: &mut GameState, team: TeamId, complex: ComplexId, cargo: CargoType) -> Option<&mut i16> {
+fn complex_field(
+    state: &mut GameState,
+    team: TeamId,
+    complex: ComplexId,
+    cargo: CargoType,
+) -> Option<&mut i16> {
     let target = state.complex_mut(team, complex.0 as u16)?;
 
     Some(match cargo {
@@ -229,7 +234,13 @@ pub(crate) fn transfer_cargo_kind(
     }
 }
 
-fn add_complex_field(state: &mut GameState, team: TeamId, complex: ComplexId, cargo: CargoType, delta: i32) {
+fn add_complex_field(
+    state: &mut GameState,
+    team: TeamId,
+    complex: ComplexId,
+    cargo: CargoType,
+    delta: i32,
+) {
     if let Some(field) = complex_field(state, team, complex, cargo) {
         *field = field.wrapping_add(delta as i16);
     }
@@ -330,8 +341,7 @@ pub(crate) fn transfer_menu_cargo_info(
     destination: UnitId,
     cargo: CargoType,
 ) -> (i32, i32) {
-    let (Some(source_unit), Some(destination_unit)) =
-        (state.unit(source), state.unit(destination))
+    let (Some(source_unit), Some(destination_unit)) = (state.unit(source), state.unit(destination))
     else {
         return (0, 0);
     };
@@ -360,7 +370,12 @@ pub(crate) fn transfer_menu_cargo_info(
 }
 
 /// Complex stock by cargo type — for QA/debug checks.
-pub(crate) fn complex_stored(state: &GameState, team: TeamId, complex: ComplexId, cargo: CargoType) -> i32 {
+pub(crate) fn complex_stored(
+    state: &GameState,
+    team: TeamId,
+    complex: ComplexId,
+    cargo: CargoType,
+) -> i32 {
     let (materials, _) = get_cargo_info(state, team, complex);
 
     match cargo {
@@ -394,7 +409,12 @@ pub(crate) fn complex_free_capacity(
 /// Total complex production per turn by cargo type (for QA of storage
 /// limits): `Complex::GetCargoMining` → `materials`.
 #[cfg(test)]
-pub(crate) fn complex_income(state: &GameState, team: TeamId, complex: ComplexId, cargo: CargoType) -> i32 {
+pub(crate) fn complex_income(
+    state: &GameState,
+    team: TeamId,
+    complex: ComplexId,
+    cargo: CargoType,
+) -> i32 {
     let (materials, _) = crate::alloc::get_cargo_mining(state, team, complex);
 
     match cargo {

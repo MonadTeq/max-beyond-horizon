@@ -20,8 +20,7 @@ fn commit(
     let command = max_core::input::Command::TeamState(max_core::input::Packet09TeamState {
         team,
         gold: snapshot.team_units()[team.0 as usize].gold,
-        gold_spent_on_upgrades: snapshot.teams()[team.0 as usize]
-            .stats_gold_spent_on_upgrades,
+        gold_spent_on_upgrades: snapshot.teams()[team.0 as usize].stats_gold_spent_on_upgrades,
         research,
         name: "RED".to_string(),
     });
@@ -29,7 +28,7 @@ fn commit(
     assert_eq!(
         universe.apply_now(command),
         max_core::events::ApplyOutcome::Applied,
-            "packet 09 applies"
+        "packet 09 applies"
     );
 
     let actual = universe.snapshot().research_allocation(team);
@@ -170,7 +169,10 @@ fn slider_drags_with_the_held_button() {
 
     let left = x_of(0);
     let middle = x_of(SLIDER_BG.width / 2);
-    assert!(ResearchMenu::slider_row_at(left, row_y), "the point is the slider");
+    assert!(
+        ResearchMenu::slider_row_at(left, row_y),
+        "the point is the slider"
+    );
 
     // The press releases the center...
     crate::press::arm(left, row_y);
@@ -242,7 +244,7 @@ fn done_with_released_centers_powers_them_off() {
     assert_eq!(
         actual.iter().sum::<u32>(),
         1,
-            "центр ещё числится до Power Off"
+        "центр ещё числится до Power Off"
     );
     let unit = state
         .snapshot()
@@ -256,7 +258,14 @@ fn done_with_released_centers_powers_them_off() {
     // On the next tick `process_order_power_off` writes off the allocation
     // (`ResearchMenu_UpdateResearchProgress(-1)`), as in C++.
     state.tick();
-    assert_eq!(state.snapshot().research_allocation(team).iter().sum::<u32>(), 0);
+    assert_eq!(
+        state
+            .snapshot()
+            .research_allocation(team)
+            .iter()
+            .sum::<u32>(),
+        0
+    );
 }
 
 #[test]
@@ -382,5 +391,8 @@ fn determinism_of_two_identical_menus() {
     let (a, actual_a) = commit(&mut menu_a, a);
     let (b, actual_b) = commit(&mut menu_b, b);
     assert_eq!(actual_a, actual_b);
-    assert_eq!(a.snapshot().research_allocation(team), b.snapshot().research_allocation(team));
+    assert_eq!(
+        a.snapshot().research_allocation(team),
+        b.snapshot().research_allocation(team)
+    );
 }

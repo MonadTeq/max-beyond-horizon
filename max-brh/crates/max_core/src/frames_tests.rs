@@ -71,7 +71,7 @@ fn turret_frame_rows_match_the_resource_data() {
         assert_eq!(
             (info.turret_image_base, info.turret_image_count),
             (1, 8),
-                "{turret:?}"
+            "{turret:?}"
         );
     }
     assert_eq!(frame_info(UnitType::Scanner).turret_image_count, 16);
@@ -89,7 +89,7 @@ fn image_index_max_covers_all_hull_angles_and_exceptions() {
             assert_eq!(
                 image_index_max(unit_type, angle),
                 info.image_count + info.image_base + i16::from(angle) - 1,
-                    "{unit_type:?} angle {angle}"
+                "{unit_type:?} angle {angle}"
             );
         }
         // The first frame is `image_base` and the last one at angle 0 is

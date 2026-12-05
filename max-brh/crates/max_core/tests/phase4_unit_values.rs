@@ -401,10 +401,7 @@ fn upgrades_change_spawned_units_and_survive_a_save() {
     state.teams_mut()[0].team_clan = clan;
     state.team_units_table_mut()[0] = TeamUnits::with_clan(clan);
     state.save_meta_mut().save_name = [0; 30];
-    max_core::save_write::SaveMeta::set_name(
-        &mut state.save_meta_mut().save_name,
-        "Upgrades",
-    );
+    max_core::save_write::SaveMeta::set_name(&mut state.save_meta_mut().save_name, "Upgrades");
 
     // Before research: the unit copies the clan table.
     let before = state

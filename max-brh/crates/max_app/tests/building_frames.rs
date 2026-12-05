@@ -107,7 +107,10 @@ fn powered_generator_uses_the_on_frame_and_power_off_uses_the_off_frame() {
     if original_data::original_data_missing() {
         return;
     }
-    let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
 
     let on = unit_of(UnitType::PowerGenerator, UnitOrder::PowerOn, 0);
     let off = unit_of(UnitType::PowerGenerator, UnitOrder::PowerOff, 0);
@@ -161,7 +164,10 @@ fn powered_mining_station_uses_its_clan_variant_and_on_frame() {
     if original_data::original_data_missing() {
         return;
     }
-    let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
 
     let mut unit = unit_of(UnitType::MiningStation, UnitOrder::PowerOn, 0);
     // Clan 7 (SevenKnights): C++ `image_base = (7 - 1) * 2 = 12`.
@@ -224,7 +230,10 @@ fn mining_station_body_frames_are_eight_clan_pairs_not_a_drill_cycle() {
     use max_app::render::MINING_DRILL_FRAMES_ENABLED;
     use max_assets::sprite::SpriteFrame;
 
-    let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
     let sprite = assets.sprite(UnitType::MiningStation).expect("MININGST");
     assert_eq!(sprite.sheet.len(), 24, "16 body frames + 8 connectors");
     // Compile-time lock: flipping the switch to `true` must not build (see the
@@ -344,15 +353,7 @@ fn mining_station_body_is_static_and_connectors_are_mask_driven() {
     // The body frame does not depend on time: a building has no frame clock.
     for _ in 0..16 {
         assert_eq!(
-            unit_frame_index_with_animation(
-                &mine,
-                0,
-                24,
-                16,
-                0,
-                FrameAnimation::default(),
-                true
-            ),
+            unit_frame_index_with_animation(&mine, 0, 24, 16, 0, FrameAnimation::default(), true),
             1,
             "корпус включённой шахты статичен"
         );
@@ -374,7 +375,10 @@ fn mining_station_body_is_static_and_connectors_are_mask_driven() {
     );
 
     // Connectors: all eight bits — frames 16..23 in C++ order.
-    let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
     let sprite = assets.sprite(UnitType::MiningStation).expect("MININGST");
     let full = max_core::enums::CONNECTOR_NORTH_LEFT
         | max_core::enums::CONNECTOR_NORTH_RIGHT
@@ -414,7 +418,10 @@ fn power_generator_body_is_static_and_its_four_frames_are_pipes() {
     }
     use max_app::render::connector_frame_indices;
 
-    let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
     let sprite = assets.sprite(UnitType::PowerGenerator).expect("POWGEN");
     let base = image_base_for(
         &unit_of(UnitType::PowerGenerator, UnitOrder::PowerOn, 0),
@@ -423,12 +430,20 @@ fn power_generator_body_is_static_and_its_four_frames_are_pipes() {
 
     assert_eq!(base, 0);
     assert_eq!(
-        unit_frame_index(&unit_of(UnitType::PowerGenerator, UnitOrder::PowerOn, 0), base, 6),
+        unit_frame_index(
+            &unit_of(UnitType::PowerGenerator, UnitOrder::PowerOn, 0),
+            base,
+            6
+        ),
         1,
         "включённый POWGEN — кадр 1"
     );
     assert_eq!(
-        unit_frame_index(&unit_of(UnitType::PowerGenerator, UnitOrder::PowerOff, 0), base, 6),
+        unit_frame_index(
+            &unit_of(UnitType::PowerGenerator, UnitOrder::PowerOff, 0),
+            base,
+            6
+        ),
         0,
         "выключенный POWGEN — кадр 0"
     );
@@ -461,7 +476,10 @@ fn working_factory_holds_the_on_frame_and_an_idle_factory_is_off() {
     if original_data::original_data_missing() {
         return;
     }
-    let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
 
     let mut factory = unit_of(UnitType::TrainingHall, UnitOrder::Build, 0);
     factory.state = UnitOrderState::BuildInProgress;
@@ -472,15 +490,7 @@ fn working_factory_holds_the_on_frame_and_an_idle_factory_is_off() {
 
     assert!(factory_on_frame_active(&factory));
     assert_eq!(
-        unit_frame_index_with_animation(
-            &factory,
-            0,
-            10,
-            2,
-            0,
-            FrameAnimation::default(),
-            true
-        ),
+        unit_frame_index_with_animation(&factory, 0, 10, 2, 0, FrameAnimation::default(), true),
         1,
         "C++ StartBuilding: DrawSpriteFrame(image_base + 1)"
     );
@@ -488,15 +498,7 @@ fn working_factory_holds_the_on_frame_and_an_idle_factory_is_off() {
     // No advancing at all: the frame is the same at any number of "ticks".
     for _ in 0..30 {
         assert_eq!(
-            unit_frame_index_with_animation(
-                &factory,
-                0,
-                10,
-                2,
-                0,
-                FrameAnimation::default(),
-                true
-            ),
+            unit_frame_index_with_animation(&factory, 0, 10, 2, 0, FrameAnimation::default(), true),
             1,
             "работающий завод статичен (мигает только палитра)"
         );
@@ -506,15 +508,7 @@ fn working_factory_holds_the_on_frame_and_an_idle_factory_is_off() {
     factory.state = UnitOrderState::UnitReady;
     assert!(!factory_on_frame_active(&factory));
     assert_eq!(
-        unit_frame_index_with_animation(
-            &factory,
-            0,
-            10,
-            2,
-            0,
-            FrameAnimation::default(),
-            true
-        ),
+        unit_frame_index_with_animation(&factory, 0, 10, 2, 0, FrameAnimation::default(), true),
         0,
         "SpawnNewUnit: DrawSpriteFrame(image_base)"
     );
@@ -523,26 +517,22 @@ fn working_factory_holds_the_on_frame_and_an_idle_factory_is_off() {
     factory.orders = UnitOrder::HaltBuilding;
     factory.state = UnitOrderState::ExecutingOrder;
     assert_eq!(
-        unit_frame_index_with_animation(
-            &factory,
-            0,
-            10,
-            2,
-            0,
-            FrameAnimation::default(),
-            true
-        ),
+        unit_frame_index_with_animation(&factory, 0, 10, 2, 0, FrameAnimation::default(), true),
         0,
         "CancelBuilding: DrawSpriteFrame(image_base)"
     );
 
     // The `+1` and `0` frames really differ (two state frames).
-    let on = render(&assets, &{
-        let mut unit = factory.clone();
-        unit.orders = UnitOrder::Build;
-        unit.state = UnitOrderState::BuildInProgress;
-        unit
-    }, 0);
+    let on = render(
+        &assets,
+        &{
+            let mut unit = factory.clone();
+            unit.orders = UnitOrder::Build;
+            unit.state = UnitOrderState::BuildInProgress;
+            unit
+        },
+        0,
+    );
     let off = render(&assets, &factory, 0);
     assert!(painted(&on) > 0 && painted(&off) > 0);
     assert!(
@@ -682,7 +672,10 @@ fn working_builder_uses_the_plus_sixteen_frame() {
     if original_data::original_data_missing() {
         return;
     }
-    let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
 
     for (unit_type, expected_frames) in [
         (UnitType::Engineer, 32usize),
@@ -711,7 +704,10 @@ fn working_builder_uses_the_plus_sixteen_frame() {
         );
         let idle_frame = render(&assets, &unit, base);
 
-        assert!(painted(&work_frame) > 0, "{unit_type:?}: рабочая поза не нарисована");
+        assert!(
+            painted(&work_frame) > 0,
+            "{unit_type:?}: рабочая поза не нарисована"
+        );
         assert!(
             work_frame.pixels() != idle_frame.pixels(),
             "{unit_type:?}: рабочая поза обязана отличаться от обычной"
@@ -731,7 +727,10 @@ fn construction_site_decals_have_sprites() {
     if original_data::original_data_missing() {
         return;
     }
-    let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
 
     for unit_type in [
         UnitType::LargeTape,

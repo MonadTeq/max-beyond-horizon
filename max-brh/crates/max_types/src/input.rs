@@ -78,8 +78,8 @@ impl PayloadLevel {
             // P4 (contains P3)
             Transform | Build | Clear | Disable => Self::P4,
             // P3
-            Await | Move | Fire | Activate | Transfer | AwaitStealUnit | AwaitDisableUnit | MoveToUnit
-            | MoveToAttack => Self::P3,
+            Await | Move | Fire | Activate | Transfer | AwaitStealUnit | AwaitDisableUnit
+            | MoveToUnit | MoveToAttack => Self::P3,
             // P5 (contains P3)
             NewAllocate => Self::P5,
             // P2

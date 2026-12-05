@@ -7,10 +7,7 @@ use max_types::UNIT_COUNT;
 
 fn state_with_green_units(count: usize) -> (GameUniverse, Vec<UnitId>) {
     let mut state = GameUniverse::default();
-    state
-        .team_mut(TeamId::GREEN)
-        .expect("GREEN slot")
-        .team_type = TeamKind::Remote;
+    state.team_mut(TeamId::GREEN).expect("GREEN slot").team_type = TeamKind::Remote;
     *state.team_units_mut(TeamId::GREEN).expect("GREEN economy") =
         max_core::team::TeamUnits::with_clan(TeamClan::Random);
 
@@ -102,10 +99,7 @@ fn state_sync_chunks_fit_transport_and_put_the_tail_last() {
 #[test]
 fn state_sync_for_an_empty_team_is_one_last_chunk() {
     let mut state = GameUniverse::default();
-    state
-        .team_mut(TeamId::BLUE)
-        .expect("BLUE slot")
-        .team_type = TeamKind::Remote;
+    state.team_mut(TeamId::BLUE).expect("BLUE slot").team_type = TeamKind::Remote;
 
     let packets = state_sync_for(state.snapshot(), TeamId::BLUE, 1);
     assert_eq!(packets.len(), 1);
@@ -136,7 +130,7 @@ fn state_sync_packets_fit_the_transport_limit() {
             .expect("каждый 54 обязан влезать в MAX_PACKET_SIZE");
         assert!(
             frame.len() <= super::super::MAX_PACKET_SIZE,
-                "54 длиной {} > {}",
+            "54 длиной {} > {}",
             frame.len(),
             super::super::MAX_PACKET_SIZE
         );

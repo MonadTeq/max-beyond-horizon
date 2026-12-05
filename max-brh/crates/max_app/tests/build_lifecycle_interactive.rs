@@ -156,8 +156,7 @@ fn has_slab(app: &App, team: max_core::TeamId) -> bool {
         .into_iter()
         .filter_map(|id| app.state_ref().unit(id))
         .any(|unit| {
-            unit.team == team
-                && matches!(unit.unit_type, UnitType::LargeSlab | UnitType::SmallSlab)
+            unit.team == team && matches!(unit.unit_type, UnitType::LargeSlab | UnitType::SmallSlab)
         })
 }
 
@@ -165,7 +164,10 @@ fn has_slab(app: &App, team: max_core::TeamId) -> bool {
 /// (C++ `CURSOR_UNIT_GO`, `game_manager.cpp:5832/6879`; the left button is the
 /// order button, see `game_manager.cpp:6685-6745`).
 fn run_build_cycle() {
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     app.start_local_game(&setup_vs_one_ai())
         .expect("локальная партия");
@@ -191,13 +193,10 @@ fn run_build_cycle() {
 
     // A building order exactly as in the UI: the 2×2 ghost is bound to the builder
     // (`GameManager_GetBuilderUnitCursor`), the order — packet 08/P4.
-    let anchor = app.state_ref().initial_build_site(
-        team,
-        UnitType::TrainingHall,
-        builder_grid,
-        &[builder],
-    )
-    .expect("свободный якорь 2×2");
+    let anchor = app
+        .state_ref()
+        .initial_build_site(team, UnitType::TrainingHall, builder_grid, &[builder])
+        .expect("свободный якорь 2×2");
     let command = max_app::buildmenu::build_order_command(
         app.state_ref(),
         builder,
@@ -228,7 +227,10 @@ fn run_build_cycle() {
     );
 
     // Accelerate progress directly through the state: one turn left.
-    app.universe_mut().unit_mut(builder).expect("builder").build_time = 1;
+    app.universe_mut()
+        .unit_mut(builder)
+        .expect("builder")
+        .build_time = 1;
 
     // The turn closes interactively: `finish_turn` → `progress_build_state`
     // (`SpawnNewUnit`) at the round boundary, then the AI turn and the human turn again.
@@ -276,7 +278,8 @@ fn run_build_cycle() {
     // --- (1) Highlight/message about the finished building ------------------------
     // The player clicks the DRAWN builder — it is in the tape center, the sprite
     // stands at the corner of four cells, not in its `grid`.
-    let (click_x, click_y) = builder_sprite_screen(&app, UnitType::TrainingHall, building_unit.grid);
+    let (click_x, click_y) =
+        builder_sprite_screen(&app, UnitType::TrainingHall, building_unit.grid);
     lmb(&mut app, click_x, click_y);
 
     assert_eq!(
@@ -384,7 +387,10 @@ fn left_click_while_building_is_no_go_and_keeps_the_site() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     app.start_local_game(&setup_vs_one_ai())
         .expect("локальная партия");
@@ -408,13 +414,10 @@ fn left_click_while_building_is_no_go_and_keeps_the_site() {
         .expect("у RED есть конструктор");
     let builder_grid = app.state_ref().unit(builder).expect("builder").grid;
 
-    let anchor = app.state_ref().initial_build_site(
-        team,
-        UnitType::TrainingHall,
-        builder_grid,
-        &[builder],
-    )
-    .expect("свободный якорь 2×2");
+    let anchor = app
+        .state_ref()
+        .initial_build_site(team, UnitType::TrainingHall, builder_grid, &[builder])
+        .expect("свободный якорь 2×2");
     let command = max_app::buildmenu::build_order_command(
         app.state_ref(),
         builder,
@@ -447,9 +450,9 @@ fn left_click_while_building_is_no_go_and_keeps_the_site() {
     );
     let slab_at_site = |app: &App| {
         app.state_ref().units_at(anchor).iter().any(|id| {
-            app.state_ref()
-                .unit(*id)
-                .is_some_and(|unit| matches!(unit.unit_type, UnitType::LargeSlab | UnitType::SmallSlab))
+            app.state_ref().unit(*id).is_some_and(|unit| {
+                matches!(unit.unit_type, UnitType::LargeSlab | UnitType::SmallSlab)
+            })
         })
     };
     assert!(slab_at_site(&app), "плита стоит на площадке");
@@ -480,7 +483,11 @@ fn left_click_while_building_is_no_go_and_keeps_the_site() {
 
     lmb(&mut app, click_x, click_y);
 
-    let unit = app.state_ref().unit(builder).expect("builder alive").clone();
+    let unit = app
+        .state_ref()
+        .unit(builder)
+        .expect("builder alive")
+        .clone();
     assert_eq!(
         (unit.orders, unit.state),
         (UnitOrder::Build, UnitOrderState::BuildInProgress),
@@ -541,9 +548,10 @@ fn clicking_the_site_decal_returns_the_builder() {
         .spawn_unit(UnitType::TrainingHall, team, site, 0)
         .expect("training hall");
 
-    let site_units =
-        app.universe_mut().deploy_construction_site( builder, UnitType::TrainingHall, site)
-            .expect("стройплощадка");
+    let site_units = app
+        .universe_mut()
+        .deploy_construction_site(builder, UnitType::TrainingHall, site)
+        .expect("стройплощадка");
 
     {
         let mut unit = app.state_ref().unit(builder).expect("builder").clone();
@@ -583,7 +591,10 @@ fn clicking_the_site_decal_returns_the_builder() {
         let cell = unit.grid;
         let (x, y) = cell_screen(&app, cell);
         // Screen point of the decal cell center in a 512×384 frame (without chrome).
-        let (x, y) = (x - max_render::layout::MAIN_MAP.ulx, y - max_render::layout::MAIN_MAP.uly);
+        let (x, y) = (
+            x - max_render::layout::MAIN_MAP.ulx,
+            y - max_render::layout::MAIN_MAP.uly,
+        );
         let picked = max_app::hud::unit_at_screen(app.state_ref(), app.viewport(), team, x, y);
 
         assert_eq!(
@@ -597,7 +608,10 @@ fn clicking_the_site_decal_returns_the_builder() {
     // The ring around the site is empty (the player clicks there to take the
     // builder away: `CURSOR_UNIT_GO`, `IsUnitNextToPosition`).
     let (x, y) = cell_screen(&app, Point::new(38, 40));
-    let (x, y) = (x - max_render::layout::MAIN_MAP.ulx, y - max_render::layout::MAIN_MAP.uly);
+    let (x, y) = (
+        x - max_render::layout::MAIN_MAP.ulx,
+        y - max_render::layout::MAIN_MAP.uly,
+    );
     assert_eq!(
         max_app::hud::unit_at_screen(app.state_ref(), app.viewport(), team, x, y),
         None,

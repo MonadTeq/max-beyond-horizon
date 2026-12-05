@@ -3,8 +3,8 @@ use crate::enums::unit_flags::{MOBILE_LAND_UNIT, SELECTABLE};
 use crate::enums::TeamClan;
 use crate::input::ComplexSummaryEntry;
 use crate::input::{
-    Packet00TurnBarrier, Packet01FrameBarrier, Packet13Seed, Packet18Chat,
-    Packet41MoveFinished, Packet45CrcBarrier, Packet50StopUnit, Packet52EndTurnBarrier,
+    Packet00TurnBarrier, Packet01FrameBarrier, Packet13Seed, Packet18Chat, Packet41MoveFinished,
+    Packet45CrcBarrier, Packet50StopUnit, Packet52EndTurnBarrier,
 };
 use crate::team::{ResearchTopicInfo, TeamKind};
 use crate::unit_values::ATTRIB_HITS;
@@ -201,13 +201,13 @@ fn packet_50_creates_emergency_stop_event_processed_by_cycle() {
     assert_eq!(state.unit_events.len(), 1);
     assert!(
         state.unit(id).unwrap().path.is_some(),
-            "событие ещё не обработано"
+        "событие ещё не обработано"
     );
 
     state.tick();
     assert!(
         state.unit_events.is_empty(),
-            "очередь событий очищается за тик"
+        "очередь событий очищается за тик"
     );
     assert!(state.unit(id).unwrap().path.is_none());
 }
@@ -507,7 +507,7 @@ fn packet_54_applies_state_and_removes_extra_units() {
     // An extra mobile unit is removed, a building is not (`Remote_RemoveExtraUnits`).
     assert!(
         !state.has_unit(scout),
-            "scout отсутствует у владельца — удалён"
+        "scout отсутствует у владельца — удалён"
     );
     assert!(state.has_unit(tower), "здание не удаляется");
 
@@ -540,7 +540,7 @@ fn packet_54_chunks_only_complete_on_last() {
     assert_eq!(
         state.state_sync_index(TeamId::GREEN),
         0,
-            "не последний чанк"
+        "не последний чанк"
     );
 
     let last = StateSyncPacket {
@@ -627,7 +627,7 @@ fn clear_keeps_the_applied_counter() {
     assert_eq!(
         state.commands.applied(),
         1,
-            "the applied counter is not reset by clear"
+        "the applied counter is not reset by clear"
     );
 }
 
@@ -661,14 +661,14 @@ fn unknown_unit_is_rejected_without_changing_the_state() {
         assert_eq!(
             apply_command(&mut state, command),
             ApplyOutcome::UnknownUnit,
-                "{command:?}"
+            "{command:?}"
         );
     }
 
     assert_eq!(
         state.snapshot_bytes(),
         before,
-            "a rejected command must not change the state"
+        "a rejected command must not change the state"
     );
     assert!(state.unit_events.is_empty());
 }
@@ -708,7 +708,7 @@ fn barrier_packets_reject_non_playing_team_slots() {
             assert_eq!(
                 apply_command(&mut state, command),
                 ApplyOutcome::Ignored,
-                    "team {alien:?}: {command:?}"
+                "team {alien:?}: {command:?}"
             );
         }
     }
@@ -733,7 +733,7 @@ fn finished_turn_is_phase_dependent_on_the_play_mode() {
     assert_eq!(turn_based.game_state, crate::enums::GameStateType::EndTurn);
     assert!(
         !turn_based.are_teams_finished_turn(),
-            "the remote team has not finished yet"
+        "the remote team has not finished yet"
     );
 
     let mut simultaneous = GameState::new();
@@ -748,7 +748,7 @@ fn finished_turn_is_phase_dependent_on_the_play_mode() {
     assert_eq!(
         simultaneous.game_state,
         crate::enums::GameStateType::InGame,
-            "simultaneous mode keeps playing"
+        "simultaneous mode keeps playing"
     );
 }
 

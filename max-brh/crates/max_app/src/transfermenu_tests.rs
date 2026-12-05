@@ -11,10 +11,7 @@ fn state_with_transfer() -> (
     UnitId,
 ) {
     let mut state = max_core::universe::GameUniverse::default();
-    state
-        .team_mut(TeamId::RED)
-        .expect("RED slot")
-        .team_type = max_core::team::TeamKind::Player;
+    state.team_mut(TeamId::RED).expect("RED slot").team_type = max_core::team::TeamKind::Player;
     *state.team_units_mut(TeamId::RED).expect("RED economy") =
         TeamUnits::with_clan(TeamClan::Random);
 
@@ -26,7 +23,12 @@ fn state_with_transfer() -> (
             unit_flags::STATIONARY | unit_flags::BUILDING,
         )
         .expect("mine");
-    let complex = state.snapshot().unit(mine).expect("mine").complex.expect("complex");
+    let complex = state
+        .snapshot()
+        .unit(mine)
+        .expect("mine")
+        .complex
+        .expect("complex");
     let dump = state
         .spawn_unit(
             UnitType::MaterialStorage,
@@ -142,7 +144,10 @@ fn click_buttons_map_to_actions() {
     menu.click(x, y);
     assert_eq!(menu.amount, before - 1);
     // A click outside the buttons — nothing.
-    assert_eq!(menu.click(window.ulx + 2, window.uly + 2), TransferAction::None);
+    assert_eq!(
+        menu.click(window.ulx + 2, window.uly + 2),
+        TransferAction::None
+    );
 }
 
 #[test]
@@ -220,7 +225,10 @@ fn resolve_target_swaps_to_a_storage_building() {
                 .is_some_and(|unit| unit.unit_type == UnitType::MiningStation)
         })
         .expect("mine");
-    assert_eq!(resolve_target(StateRef::from(&state), truck, mine), Ok(Some(mine)));
+    assert_eq!(
+        resolve_target(StateRef::from(&state), truck, mine),
+        Ok(Some(mine))
+    );
 
     // A truck with fuel to a complex with ADUMP: C++ replaces the target with
     // the building with fuel — there is none, so `None` (no transfer).
@@ -239,7 +247,7 @@ fn resolve_target_swaps_to_a_storage_building() {
     assert_eq!(
         resolve_target(StateRef::from(&cargo_state), fuel_truck, dump),
         Ok(Some(dump)),
-            "тип груза совпадает (RAW)"
+        "тип груза совпадает (RAW)"
     );
 }
 

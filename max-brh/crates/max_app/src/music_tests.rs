@@ -20,9 +20,9 @@ struct MusicBackend {
 impl AudioBackend for MusicBackend {
     fn name(&self) -> &'static str {
         if self.audible {
-                "recording"
+            "recording"
         } else {
-                "noop"
+            "noop"
         }
     }
 
@@ -160,7 +160,7 @@ fn menu_music_is_requested_once_per_scene() {
     assert_eq!(
         director.plays(),
         1,
-            "the same scene does not restart the track"
+        "the same scene does not restart the track"
     );
 }
 
@@ -322,7 +322,7 @@ fn a_story_cue_suspends_and_then_restores_the_scene_track() {
     assert_eq!(director.current(), Some(TRACK_MENU));
 
     audio.preload_music(
-            "STORY_MSC",
+        "STORY_MSC",
         WavClip {
             sample_rate: 22_050,
             channels: 2,
@@ -355,6 +355,6 @@ fn a_story_cue_suspends_and_then_restores_the_scene_track() {
     assert_eq!(
         director.current(),
         Some(TRACK_MENU),
-            "the scene cue resumes"
+        "the scene cue resumes"
     );
 }

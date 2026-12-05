@@ -133,9 +133,7 @@ impl ScrollZone {
 /// match wins, so the corner windows overlap the sides exactly
 /// as in C++ (`UpRight` before `RightUp`, etc.).
 pub fn zone_at(x: i32, y: i32) -> Option<ScrollZone> {
-    ScrollZone::ALL
-        .into_iter()
-        .find(|zone| zone.contains(x, y))
+    ScrollZone::ALL.into_iter().find(|zone| zone.contains(x, y))
 }
 
 /// Scroll state: pointer, "held" LMB and the step accumulator.
@@ -210,12 +208,7 @@ impl ScrollState {
     /// "Scroll Speed" (4…128). The step accumulates like
     /// `GameManager_ScrollMainMapView`: the fractional part is carried over to the next
     /// frame, so the speed does not depend on the frame rate.
-    pub fn step(
-        &mut self,
-        dt: f32,
-        click_scroll: bool,
-        quick_scroll: i32,
-    ) -> Option<(i32, i32)> {
+    pub fn step(&mut self, dt: f32, click_scroll: bool, quick_scroll: i32) -> Option<(i32, i32)> {
         let (x, y) = self.pointer?;
         let Some(zone) = active_zone_at(x, y) else {
             self.rate = 0.0;

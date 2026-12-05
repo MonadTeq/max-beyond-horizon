@@ -128,7 +128,10 @@ fn awac_radar_turns_through_thirty_frames_and_wraps() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let mut app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
 
     let awac = app
         .universe_mut()
@@ -269,7 +272,10 @@ fn mobile_scanner_radar_turns_through_sixteen_frames() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let mut app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
 
     let scanner = app
         .universe_mut()
@@ -325,7 +331,10 @@ fn turret_clock_is_frame_only_and_follows_the_order_tick() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let mut app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
 
     let awac = app
         .universe_mut()

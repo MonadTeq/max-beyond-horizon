@@ -153,11 +153,7 @@ fn an_animated_hd_tile_follows_the_palette_snapshot() {
     assert!(tile.is_animated());
     assert_eq!(tile.index_bytes(), 4);
 
-    let atlas = HdTerrainAtlas::with_tiles(
-        source,
-        RenderScale::Hd2,
-        vec![Some(tile)],
-    );
+    let atlas = HdTerrainAtlas::with_tiles(source, RenderScale::Hd2, vec![Some(tile)]);
     assert_eq!(atlas.index_bytes(), 4);
 
     let mut animated = palette;

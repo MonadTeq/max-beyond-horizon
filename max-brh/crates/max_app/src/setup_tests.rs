@@ -48,8 +48,16 @@ fn player_driver_badge_reports_the_slot_driver() {
             external: false,
         })
     );
-    assert_eq!(form.driver_badge(0), None, "a human slot has no driver choice");
-    assert_eq!(form.driver_badge(2), None, "an empty slot has no driver choice");
+    assert_eq!(
+        form.driver_badge(0),
+        None,
+        "a human slot has no driver choice"
+    );
+    assert_eq!(
+        form.driver_badge(2),
+        None,
+        "an empty slot has no driver choice"
+    );
 
     form.cycle_team_driver(1);
     assert_eq!(
@@ -248,7 +256,7 @@ fn single_player_human_selection_moves_the_flag() {
     assert_eq!(
         form.setup.team_types[0],
         TeamKind::Computer,
-            "прежний человек получает тип нового слота"
+        "прежний человек получает тип нового слота"
     );
     assert_eq!(form.setup.human_team(), Some(TeamId(1)));
 }
@@ -280,7 +288,7 @@ fn clan_selection_screen_applies_to_team() {
     assert_eq!(
         form.clan_selection,
         max_core::enums::TeamClan::Musashi,
-            "карточка 5 — Musashi"
+        "карточка 5 — Musashi"
     );
 
     let done = CLAN_BUTTONS[3].0;
@@ -294,17 +302,17 @@ fn clan_selection_screen_applies_to_team() {
     assert_eq!(
         form.setup.team_clans[1],
         max_core::enums::TeamClan::Musashi,
-            "клан применён к команде GREEN"
+        "клан применён к команде GREEN"
     );
     assert_eq!(
         form.setup.team_clans[0],
         max_core::enums::TeamClan::Random,
-            "другие команды не тронуты"
+        "другие команды не тронуты"
     );
     assert_eq!(
         form.setup.new_game_config().clans[1],
         max_core::enums::TeamClan::Musashi,
-            "кланы уходят в NewGameConfig"
+        "кланы уходят в NewGameConfig"
     );
 }
 
@@ -342,7 +350,7 @@ fn clan_cancel_and_random_are_mechanics() {
     assert_eq!(
         form.setup.team_clans[0],
         max_core::enums::TeamClan::TheChosen,
-            "Cancel не меняет клан"
+        "Cancel не меняет клан"
     );
 
     let banner = player_banner_rect(0);
@@ -366,7 +374,7 @@ fn clan_cancel_and_random_are_mechanics() {
     assert_eq!(
         form.setup.team_clans[0],
         max_core::enums::TeamClan::Random,
-            "Random сбрасывает клан"
+        "Random сбрасывает клан"
     );
 }
 
@@ -380,7 +388,10 @@ fn clan_bonuses_are_the_sc_clans_tradeoffs_in_oracle_order() {
 
     assert_eq!(clan_description(TeamClan::TheChosen), "Better Air Units:");
     assert_eq!(clan_description(TeamClan::CrimsonPath), "Better Sea Units:");
-    assert_eq!(clan_description(TeamClan::VonGriffin), "Improved Espionage:");
+    assert_eq!(
+        clan_description(TeamClan::VonGriffin),
+        "Improved Espionage:"
+    );
     assert_eq!(
         clan_description(TeamClan::AyersHand),
         "Better Missile Units:"
@@ -389,7 +400,10 @@ fn clan_bonuses_are_the_sc_clans_tradeoffs_in_oracle_order() {
         clan_description(TeamClan::Musashi),
         "Better Armored Vehicles:"
     );
-    assert_eq!(clan_description(TeamClan::SacredEight), "Better Fast Units:");
+    assert_eq!(
+        clan_description(TeamClan::SacredEight),
+        "Better Fast Units:"
+    );
     assert_eq!(clan_description(TeamClan::SevenKnights), "Better Defense:");
     assert_eq!(
         clan_description(TeamClan::AxisInc),
@@ -439,4 +453,3 @@ fn clan_bonuses_are_the_sc_clans_tradeoffs_in_oracle_order() {
         "no empty wrap lines: {lines:?}"
     );
 }
-

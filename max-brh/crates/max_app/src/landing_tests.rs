@@ -88,7 +88,7 @@ fn default_cursor_is_a_valid_site() {
 
     assert!(
         landing.cursor_valid(),
-            "find_valid_starting_position обязан дать валидную точку"
+        "find_valid_starting_position обязан дать валидную точку"
     );
 }
 
@@ -106,20 +106,20 @@ fn cursor_id_matches_the_cpp_validity_check() {
     assert_eq!(
         cursor_for_screen_point(&landing, x, y),
         Some(crate::cursor::CursorId::UnitGo),
-            "CURSOR_UNIT_GO над валидной клеткой"
+        "CURSOR_UNIT_GO над валидной клеткой"
     );
 
     let (x, y) = center(Point::new(51, 22));
     assert_eq!(
         cursor_for_screen_point(&landing, x, y),
         Some(crate::cursor::CursorId::UnitNoGo),
-            "CURSOR_UNIT_NO_GO над невалидной клеткой"
+        "CURSOR_UNIT_NO_GO над невалидной клеткой"
     );
 
     assert_eq!(
         cursor_for_screen_point(&landing, 0, 0),
         None,
-            "вне карты — HANDPTR (SDL-слой)"
+        "вне карты — HANDPTR (SDL-слой)"
     );
 }
 
@@ -146,11 +146,11 @@ fn message_box_is_one_line_and_darkens_the_map() {
     assert_ne!(
         frame.get(rect.ulx, rect.uly),
         Some(water),
-            "фон окна затемнён по палитре"
+        "фон окна затемнён по палитре"
     );
     assert_eq!(
         frame.get(rect.ulx - 1, rect.uly),
         Some(water),
-            "за окном карта не тронута"
+        "за окном карта не тронута"
     );
 }

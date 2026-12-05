@@ -1,8 +1,8 @@
 use super::*;
 use max_core::enums::{TeamClan, UnitType};
 use max_core::input::{
-    Packet00TurnBarrier, Packet01FrameBarrier, Packet06FinishedTurn, Packet13Seed,
-    Packet18Chat, Packet45CrcBarrier, Packet52EndTurnBarrier, Packet53ComplexSummary,
+    Packet00TurnBarrier, Packet01FrameBarrier, Packet06FinishedTurn, Packet13Seed, Packet18Chat,
+    Packet45CrcBarrier, Packet52EndTurnBarrier, Packet53ComplexSummary,
 };
 use max_core::team::TeamUnits;
 use max_core::universe::{NetworkCommand, SubmitOutcome};
@@ -21,8 +21,7 @@ fn synthetic_universe_with<D: max_core::universe::Dispatcher>(
             .expect("team slot")
             .team_type = TeamKind::None;
     }
-    *state.team_units_table_mut() =
-        std::array::from_fn(|_| TeamUnits::with_clan(TeamClan::Random));
+    *state.team_units_table_mut() = std::array::from_fn(|_| TeamUnits::with_clan(TeamClan::Random));
     state.team_mut(local).expect("local slot").team_type = TeamKind::Player;
     for team in remotes {
         state.team_mut(*team).expect("remote slot").team_type = TeamKind::Remote;
@@ -90,7 +89,7 @@ fn planet_comes_from_ini_world_index_or_world_name() {
     assert_eq!(
         planet_from_settings(&settings),
         None,
-            "неизвестное имя → None"
+        "неизвестное имя → None"
     );
 }
 
@@ -170,7 +169,7 @@ fn shared_digest_drops_the_per_client_view_fields() {
     assert!(shared.to_line().contains("crc45=0x"));
     assert!(
         !shared.to_line().contains("state_digest"),
-            "the per-view snapshot CRC is not a cross-client value"
+        "the per-view snapshot CRC is not a cross-client value"
     );
 }
 
@@ -216,7 +215,7 @@ fn lobby_collects_12_and_ignores_13() {
     assert_eq!(
         info.mission_supplies[TeamId::RED.0 as usize],
         None,
-            "a supply is stored for its own team only"
+        "a supply is stored for its own team only"
     );
 
     // 13 is ignored: the world is generated from `LobbyGameSettings::rng_seed`.
@@ -253,7 +252,7 @@ fn relayed_00_from_the_server_counts_for_the_payload_team() {
     assert_eq!(
         app.state_ref().frame_sync_counter()[TeamId::GREEN.0 as usize],
         1,
-            "team берётся из payload, а не из ENet-отправителя (сервер)"
+        "team берётся из payload, а не из ENet-отправителя (сервер)"
     );
     assert!(app.barrier_reached(), "00-барьер проходит по team=1");
 }
@@ -278,12 +277,12 @@ fn incoming_18_chat_is_queued_and_reaches_the_simulation_on_the_tick() {
     assert_eq!(
         app.hud().log.lines().last().map(String::as_str),
         Some("GREEN: hello"),
-            "the HUD line is the C++ `Remote_ReceiveNetPacket_18` format"
+        "the HUD line is the C++ `Remote_ReceiveNetPacket_18` format"
     );
     assert_eq!(
         app.state_ref().commands().len(),
         1,
-            "A6: the peer command waits in the receive-order queue"
+        "A6: the peer command waits in the receive-order queue"
     );
     assert!(app.state_ref().chat_log().is_empty());
 
@@ -423,8 +422,7 @@ fn three_team_state<D: max_core::universe::Dispatcher>(
     let mut ids: [max_core::UnitId; 3] = [max_core::UnitId::NO_ID; 3];
 
     for (index, team) in teams.iter().copied().enumerate() {
-        *state.team_units_mut(team).expect("team economy") =
-            TeamUnits::with_clan(TeamClan::Random);
+        *state.team_units_mut(team).expect("team economy") = TeamUnits::with_clan(TeamClan::Random);
         ids[index] = state
             .spawn_unit(
                 UnitType::Tank,
@@ -535,7 +533,7 @@ fn three_clients_survive_disconnect_and_converge_via_state_sync() {
     });
     assert!(
         clients.iter().all(|client| client.app.barrier_reached()),
-            "00 с 3 участниками"
+        "00 с 3 участниками"
     );
 
     // 53: all three.
@@ -544,7 +542,7 @@ fn three_clients_survive_disconnect_and_converge_via_state_sync() {
     });
     assert!(
         clients.iter().all(|client| client.app.barrier_reached()),
-            "53 с 3 участниками"
+        "53 с 3 участниками"
     );
 
     // 06: local end of the turn, relay to the others.
@@ -554,11 +552,7 @@ fn three_clients_survive_disconnect_and_converge_via_state_sync() {
             team: client.app.universe.dispatcher().local_team(),
         });
         client.app.apply_immediate(finish.clone());
-        client
-            .app
-            .universe
-            .dispatcher_mut()
-            .mark_local_finished();
+        client.app.universe.dispatcher_mut().mark_local_finished();
         finish_packets.push(vec![Packet::Command(finish)]);
     }
     let senders: Vec<usize> = (0..clients.len()).collect();
@@ -610,10 +604,10 @@ fn three_clients_survive_disconnect_and_converge_via_state_sync() {
         .dispatcher()
         .resume_state_sync(&clients[1].app.universe);
     assert!(
-        resume.iter().any(
-            |packet| matches!(packet, Packet::StateSync(sync) if sync.team == TeamId::GREEN)
-        ),
-            "resume-54 отправляет состояние B"
+        resume
+            .iter()
+            .any(|packet| matches!(packet, Packet::StateSync(sync) if sync.team == TeamId::GREEN)),
+        "resume-54 отправляет состояние B"
     );
     let mut resume_packets = vec![Vec::new(); clients.len()];
     resume_packets[1] = resume;
@@ -627,7 +621,7 @@ fn three_clients_survive_disconnect_and_converge_via_state_sync() {
                 .expect("tank B")
                 .hits,
             b_tank_hits,
-                "54 владельца восстановил копию танка B"
+            "54 владельца восстановил копию танка B"
         );
     }
 
@@ -638,7 +632,7 @@ fn three_clients_survive_disconnect_and_converge_via_state_sync() {
     relay(&end_packets, &[1], &mut clients, &mut stats);
     assert!(
         clients.iter().all(|client| client.app.barrier_reached()),
-            "52 после возврата B: {:?}",
+        "52 после возврата B: {:?}",
         clients
             .iter()
             .map(|client| (
@@ -653,7 +647,7 @@ fn three_clients_survive_disconnect_and_converge_via_state_sync() {
     send_all(&mut clients, &mut stats, |client| client.app.barrier_sync());
     assert!(
         clients.iter().all(|client| client.app.barrier_reached()),
-            "54 с 3 участниками"
+        "54 с 3 участниками"
     );
     assert_eq!(
         clients[1]
@@ -663,14 +657,14 @@ fn three_clients_survive_disconnect_and_converge_via_state_sync() {
             .expect("tank A")
             .hits,
         a_tank_hits,
-            "54 A исправил устаревшую копию танка A у B"
+        "54 A исправил устаревшую копию танка A у B"
     );
 
     // 45: each client's CRC matches everyone's.
     send_all(&mut clients, &mut stats, |client| client.app.barrier_crc());
     assert!(
         clients.iter().all(|client| client.app.barrier_reached()),
-            "45 с 3 участниками"
+        "45 с 3 участниками"
     );
     for client in &clients {
         assert!(client.app.crc_matches(), "CRC 45");
@@ -718,11 +712,11 @@ fn two_peers_pass_the_relayed_begin_barrier() {
 
     assert!(
         apps[0].barrier_reached(),
-            "RED ждал FrameSyncCounter[GREEN] == 1"
+        "RED ждал FrameSyncCounter[GREEN] == 1"
     );
     assert!(
         apps[1].barrier_reached(),
-            "GREEN ждал FrameSyncCounter[RED] == 1"
+        "GREEN ждал FrameSyncCounter[RED] == 1"
     );
     assert_eq!(
         apps[0].state_ref().frame_sync_counter()[TeamId::GREEN.0 as usize],
@@ -799,7 +793,7 @@ async fn disconnect_retry_reconnects_on_the_second_attempt() {
                 attempts: 2
             }
         ),
-            "успех на второй попытке"
+        "успех на второй попытке"
     );
     assert_eq!(calls, 2);
     assert_eq!(tracker.attempts(), 2);
@@ -874,7 +868,7 @@ async fn reconnect_attempt_timeout_is_reported() {
     ));
     assert!(
         tracker.last_error().unwrap_or_default().contains("таймаут"),
-            "last_error: {:?}",
+        "last_error: {:?}",
         tracker.last_error()
     );
 }
@@ -933,7 +927,7 @@ fn join_backoff_is_one_two_three_five_eight_eleven() {
     assert_eq!(
         JoinRetryPolicy::backoff_after(9),
         Duration::from_secs(11),
-            "после таблицы задержка не растёт"
+        "после таблицы задержка не растёт"
     );
     assert_eq!(
         JoinRetryPolicy {
@@ -942,7 +936,7 @@ fn join_backoff_is_one_two_three_five_eight_eleven() {
         }
         .total_attempts(),
         1,
-            "0 попыток = одна попытка без ретраев"
+        "0 попыток = одна попытка без ретраев"
     );
 }
 
@@ -977,13 +971,13 @@ async fn join_retry_succeeds_on_the_second_attempt_after_backoff() {
                 attempts: 2
             }
         ),
-            "успех на второй попытке"
+        "успех на второй попытке"
     );
     assert_eq!(calls, 2);
     assert_eq!(
         started.elapsed(),
         Duration::from_secs(1),
-            "мок отвечает мгновенно; 1 с — backoff после первой неудачи"
+        "мок отвечает мгновенно; 1 с — backoff после первой неудачи"
     );
 }
 
@@ -1051,7 +1045,7 @@ async fn game_data_reject_falls_back_to_the_max_only_hash() {
     assert_eq!(tried[0][..64], tried[1][..], "MAX.RES-часть та же");
     assert!(
         base.data_hash.patches_res.is_some(),
-            "базовый конфиг не мутируется"
+        "базовый конфиг не мутируется"
     );
 }
 
@@ -1083,7 +1077,7 @@ async fn version_reject_is_neither_retried_nor_fallen_back() {
 #[test]
 fn handshake_hashes_try_full_then_max_only_by_default() {
     let dir = std::env::temp_dir().join(format!(
-            "max_app_join_hashes_{}_{}",
+        "max_app_join_hashes_{}_{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1136,7 +1130,7 @@ fn join_progress_status_names_the_attempt_and_the_fallback() {
             total: 6
         }
         .status_text(),
-            "Session warming up — attempt 2/6"
+        "Session warming up — attempt 2/6"
     );
     let fallback = JoinProgress::FallbackDataHash { hash: 2, hashes: 2 }.status_text();
     assert!(fallback.contains("MAX.RES-only"));
@@ -1212,7 +1206,7 @@ impl HostIo for ScriptedIo {
 
 fn temp_audit_dir(name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!(
-            "max-brh-audit-{name}-{}-{}",
+        "max-brh-audit-{name}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1265,7 +1259,7 @@ async fn desync_audit_host_sends_23_per_unit_aggregates_24_and_writes_a_report()
             unit: units[0],
             team: TeamId::GREEN
         }],
-            "only the first unit differs on GREEN"
+        "only the first unit differs on GREEN"
     );
     assert_eq!(report.missing_acks, 0);
     assert!(!report.aborted);
@@ -1278,7 +1272,7 @@ async fn desync_audit_host_sends_23_per_unit_aggregates_24_and_writes_a_report()
     assert_eq!(audit_packets, 3, "one 23 per unit");
     assert!(
         matches!(io.sent.last(), Some(Packet::AuditDone { param: 1, .. })),
-            "49 closes the round: {:?}",
+        "49 closes the round: {:?}",
         io.sent.last()
     );
 
@@ -1292,7 +1286,7 @@ async fn desync_audit_host_sends_23_per_unit_aggregates_24_and_writes_a_report()
     assert!(text.contains("units audited: 3"), "{text}");
     assert!(
         report.to_line().contains("mismatches=1"),
-            "{}",
+        "{}",
         report.to_line()
     );
     std::fs::remove_dir_all(&dir).ok();

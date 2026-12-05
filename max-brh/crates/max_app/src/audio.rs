@@ -536,13 +536,7 @@ impl AudioPlayer {
     /// `movie_level`) — the effects flag does not mute the movie (`movie_run` uses its
     /// own `MVE_sndVolume`). `false` — no chunk was queued (empty) or the backend refused
     /// (the reason goes to [`Self::errors`]).
-    pub fn play_pcm(
-        &mut self,
-        samples: &[i16],
-        channels: u8,
-        sample_rate: u32,
-        gain: f32,
-    ) -> bool {
+    pub fn play_pcm(&mut self, samples: &[i16], channels: u8, sample_rate: u32, gain: f32) -> bool {
         if samples.is_empty() || channels == 0 || sample_rate == 0 {
             return false;
         }
@@ -1005,9 +999,7 @@ mod rodio_backend {
         }
 
         fn music_playing(&self) -> bool {
-            self.music_sink
-                .as_ref()
-                .is_some_and(|sink| !sink.empty())
+            self.music_sink.as_ref().is_some_and(|sink| !sink.empty())
         }
     }
 }

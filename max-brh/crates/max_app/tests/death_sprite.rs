@@ -116,7 +116,10 @@ fn explosion_of(app: &App) -> Option<UnitId> {
 }
 
 /// Counts the pixels two frames differ in.
-fn changed_pixels(left: &max_render::buffer::RgbaBuffer, right: &max_render::buffer::RgbaBuffer) -> usize {
+fn changed_pixels(
+    left: &max_render::buffer::RgbaBuffer,
+    right: &max_render::buffer::RgbaBuffer,
+) -> usize {
     left.pixels()
         .chunks_exact(4)
         .zip(right.pixels().chunks_exact(4))
@@ -159,7 +162,11 @@ fn the_hull_of_a_dying_unit_is_not_drawn_during_its_death_animation() {
     }
     let explosion = explosion.expect("the death effect must be spawned");
 
-    let dead = app.state_ref().unit(tank).cloned().expect("the corpse stays");
+    let dead = app
+        .state_ref()
+        .unit(tank)
+        .cloned()
+        .expect("the corpse stays");
     assert_eq!(dead.hits, 0);
     assert_eq!(
         dead.state,
@@ -178,7 +185,10 @@ fn the_hull_of_a_dying_unit_is_not_drawn_during_its_death_animation() {
         "only the death animation is drawn (units_drawn={}, units_skipped={})",
         stats.units_drawn, stats.units_skipped
     );
-    assert_eq!(stats.units_skipped, 1, "the hull of the dead tank is skipped");
+    assert_eq!(
+        stats.units_skipped, 1,
+        "the hull of the dead tank is skipped"
+    );
 
     // The blast sits on the death pixel and is visible.
     let death_pixel = (i32::from(dead.x), i32::from(dead.y));

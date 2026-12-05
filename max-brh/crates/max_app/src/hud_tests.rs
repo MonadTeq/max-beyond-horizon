@@ -254,7 +254,7 @@ fn ground_cover_slab_under_a_building_does_not_steal_the_click() {
     assert_eq!(
         picked,
         Some(building),
-            "клик должен выбрать здание, не плиту"
+        "клик должен выбрать здание, не плиту"
     );
     assert_ne!(picked, Some(slab));
 }
@@ -280,7 +280,7 @@ fn hud_renders_on_empty_state_without_panics() {
         assert_eq!(buffer.width(), width);
         assert!(
             buffer.pixels().chunks_exact(4).any(|pixel| pixel[3] == 255),
-                "HUD не нарисовал ни одного пикселя на {width}x{height}"
+            "HUD не нарисовал ни одного пикселя на {width}x{height}"
         );
     }
 }
@@ -319,7 +319,7 @@ fn minimap_draws_surface_colors_and_own_units() {
 
     assert!(
         team_pixels >= 9,
-            "точка выделенного юнита должна быть видна на миникарте (найдено {team_pixels})"
+        "точка выделенного юнита должна быть видна на миникарте (найдено {team_pixels})"
     );
 }
 
@@ -400,7 +400,10 @@ fn right_click_selects_a_unit_and_shows_stats_without_a_menu() {
     handle_session_input(&mut app, InputEvent::RightClick(x, y));
 
     assert_eq!(app.hud().selected, Some(tank));
-    assert!(app.unit_menu().is_none(), "RMB must not open the command menu");
+    assert!(
+        app.unit_menu().is_none(),
+        "RMB must not open the command menu"
+    );
     assert!(app
         .hud()
         .log
@@ -426,7 +429,10 @@ fn right_click_selects_a_unit_and_shows_stats_without_a_menu() {
 
     // `Esc` closes the window (`UnitStatsMenu::Run`) and returns to the game.
     handle_session_input(&mut app, InputEvent::Key(Key::Escape));
-    assert!(app.unit_stats().is_none(), "Esc closes the statistics window");
+    assert!(
+        app.unit_stats().is_none(),
+        "Esc closes the statistics window"
+    );
     assert_eq!(app.hud().selected, Some(tank));
 }
 
@@ -629,7 +635,7 @@ fn left_click_on_a_free_cell_queues_a_move_in_a_lockstep_session() {
     assert_eq!(
         app.hud().pending.len(),
         1,
-            "the lockstep session queues the order for the session driver"
+        "the lockstep session queues the order for the session driver"
     );
     assert!(matches!(&app.hud().pending[0], Command::Move(_)));
     assert_eq!(
@@ -709,7 +715,10 @@ fn repeated_left_click_opens_the_menu_and_ground_cover_is_clicked_through() {
     let (ux, uy) = screen_of(&app, Point::new(10, 10));
     click(&mut app, ux, uy);
 
-    assert!(app.unit_menu().is_some(), "the repeated LMB opens the popup");
+    assert!(
+        app.unit_menu().is_some(),
+        "the repeated LMB opens the popup"
+    );
 }
 
 /// Oracle `GameManager_GetAirUnitCursor` (`game_manager.cpp:5943-5960`): with an
@@ -752,11 +761,23 @@ fn aircraft_left_click_on_a_landing_pad_orders_a_landing() {
     let (lx, ly) = screen_of(&app, Point::new(10, 10));
     click(&mut app, lx, ly);
 
-    assert_eq!(app.hud().selected, Some(plane), "the pad must not be selected");
+    assert_eq!(
+        app.hud().selected,
+        Some(plane),
+        "the pad must not be selected"
+    );
 
     let unit = app.state_ref().unit(plane).expect("aircraft");
-    assert_eq!(unit.orders, UnitOrder::Move, "the click is an air move order");
-    assert_eq!(unit.target_grid, Point::new(10, 10), "destination is the pad");
+    assert_eq!(
+        unit.orders,
+        UnitOrder::Move,
+        "the click is an air move order"
+    );
+    assert_eq!(
+        unit.target_grid,
+        Point::new(10, 10),
+        "destination is the pad"
+    );
     assert!(app.state_ref().unit(pad).is_some());
 }
 
@@ -792,7 +813,7 @@ fn end_turn_closes_the_turn_through_the_local_machine() {
     assert_eq!(app.state_ref().turn_counter(), before);
     assert!(
         !app.state_ref().teams()[TeamId::RED.0 as usize].finished_turn,
-            "the machine resets `finished_turn` when it starts the team"
+        "the machine resets `finished_turn` when it starts the team"
     );
 }
 
@@ -831,7 +852,7 @@ fn unit_panel_lines_never_show_speed() {
             lines
                 .iter()
                 .all(|line| !line.contains("SPEED") && !line.contains("Speed")),
-                "{what}: {lines:?}"
+            "{what}: {lines:?}"
         );
     }
 }
@@ -910,7 +931,7 @@ fn chat_overlay_draws_the_prompt_above_the_hud_bar() {
     assert!(rect.uly >= 0 && rect.lry() <= 384, "{rect:?}");
     assert!(
         rect.uly <= layout.bar.uly,
-            "строка ввода выше нижней панели"
+        "строка ввода выше нижней панели"
     );
 
     let view = HudView {
@@ -977,7 +998,7 @@ fn typing_a_chat_message_logs_and_applies_it_in_demo_mode() {
             .lines()
             .iter()
             .any(|line| line == "RED: Hello"),
-            "журнал содержит отправленное: {:?}",
+        "журнал содержит отправленное: {:?}",
         app.hud().log.lines()
     );
     assert_eq!(app.applied_commands(), 1);
@@ -999,7 +1020,7 @@ fn lockstep_chat_is_queued_as_packet_18_for_the_session() {
 
     assert!(
         app.state_ref().chat_log().is_empty(),
-            "the lockstep session leaves the packet to net::flush_hud_orders"
+        "the lockstep session leaves the packet to net::flush_hud_orders"
     );
 
     let outgoing = app.take_outgoing_orders();
@@ -1032,7 +1053,7 @@ fn escape_cancels_chat_without_leaving_the_session() {
     assert_eq!(
         handle_session_input(&mut app, InputEvent::Key(crate::ui::Key::Escape)),
         Transition::None,
-            "Esc в чате не выходит из сессии"
+        "Esc в чате не выходит из сессии"
     );
     assert!(!app.hud().chat.is_active());
     assert!(app.state_ref().chat_log().is_empty());

@@ -53,14 +53,12 @@ pub use cursor::{
     CursorDescriptor, CursorError, CursorSet, CURSOR_COUNT, CURSOR_HEADER, CURSOR_RESOURCES,
 };
 pub use flic::{
-    Flic, FlicError, FlicFrame, FlicHeader, FlicPalette, FlicPlayer, FrameError,
-    FLIC_CHUNK_HEADER_SIZE, FLIC_FRAME_HEADER_SIZE, FLIC_HEADER_SIZE, FLIC_PALETTE_SIZE, FLC_MAGIC,
-    FLI_MAGIC, FRAME_MAGIC,
+    Flic, FlicError, FlicFrame, FlicHeader, FlicPalette, FlicPlayer, FrameError, FLC_MAGIC,
+    FLIC_CHUNK_HEADER_SIZE, FLIC_FRAME_HEADER_SIZE, FLIC_HEADER_SIZE, FLIC_PALETTE_SIZE, FLI_MAGIC,
+    FRAME_MAGIC,
 };
 pub use image::{BigImage, ImageError, SimpleImage, BIG_HEADER, SIMPLE_HEADER};
-pub use interface::{
-    decode_ui_image, is_misc_name, ui_images, UiImage, UiImageData, UiImageKind,
-};
+pub use interface::{decode_ui_image, is_misc_name, ui_images, UiImage, UiImageData, UiImageKind};
 pub use inventory::{
     build as build_inventory, AssetClass, ClassCount, DataInventory, InventoryError, InventoryFile,
     InventorySources, InventoryTotals, MissingFile, INVENTORY_FILE, INVENTORY_SCHEMA,
@@ -73,8 +71,8 @@ pub use mission::{
 pub use mve::{
     Mve, MveAudioChunk, MveAudioFormat, MveDecoder, MveError, MveInfo, AUDIO_HEADER_SIZE,
     AUDIO_TRACKS, DEFAULT_AUDIO_FORMAT, DEFAULT_FRAME_DELAY_US, FILE_HEADER_SIZE,
-    MAX_PENDING_AUDIO_CHUNKS, MVE_SIGNATURE, OPCODE_HEADER_SIZE,
-    PALETTE_SIZE as MVE_PALETTE_SIZE, VIDEO_HEADER_SIZE,
+    MAX_PENDING_AUDIO_CHUNKS, MVE_SIGNATURE, OPCODE_HEADER_SIZE, PALETTE_SIZE as MVE_PALETTE_SIZE,
+    VIDEO_HEADER_SIZE,
 };
 pub use remaster::{
     chrome_image_tag, sprite_frame_tag, sprite_shadow_tag, terrain_tile_tag, ui_skin_tag,

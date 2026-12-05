@@ -95,7 +95,10 @@ fn ai_without_gold_buys_nothing() {
     assert!(!over);
 
     assert_eq!(state.snapshot().team_units()[index].current_values, before);
-    assert_eq!(state.snapshot().teams()[index].stats_gold_spent_on_upgrades, 0);
+    assert_eq!(
+        state.snapshot().teams()[index].stats_gold_spent_on_upgrades,
+        0
+    );
     assert_eq!(state.snapshot().team_units()[index].gold, 0);
 }
 
@@ -124,11 +127,9 @@ fn ai_moves_the_research_centre_to_the_fastest_topic() {
         state.teams_mut()[TeamId::RED.0 as usize].research_topics[topic as usize]
             .turns_to_complete = 12;
     }
-    state.teams_mut()[TeamId::RED.0 as usize].research_topics
-        [ResearchTopic::Range as usize]
+    state.teams_mut()[TeamId::RED.0 as usize].research_topics[ResearchTopic::Range as usize]
         .turns_to_complete = 2;
-    state.teams_mut()[TeamId::RED.0 as usize].research_topics
-        [ResearchTopic::Shots as usize]
+    state.teams_mut()[TeamId::RED.0 as usize].research_topics[ResearchTopic::Shots as usize]
         .turns_to_complete = 40;
 
     let (_, over) = play_rounds(&mut state, 1, ROUND_TICKS);
@@ -174,8 +175,7 @@ fn an_unpowered_research_centre_keeps_its_topic() {
         unit.research_topic = ResearchTopic::Speed;
     }
 
-    state.teams_mut()[TeamId::RED.0 as usize].research_topics
-        [ResearchTopic::Range as usize]
+    state.teams_mut()[TeamId::RED.0 as usize].research_topics[ResearchTopic::Range as usize]
         .turns_to_complete = 2;
 
     let (_, over) = play_rounds(&mut state, 1, ROUND_TICKS);

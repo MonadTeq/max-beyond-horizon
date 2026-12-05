@@ -115,7 +115,13 @@ fn resource_markers_are_drawn_from_max_res() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
 
-    assert!(path.is_file(), concat!("required test fixture is missing: ", stringify!(!path.is_file())));
+    assert!(
+        path.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!path.is_file())
+        )
+    );
 
     let archive = max_assets::ResArchive::open(&path).expect("MAX.RES");
     let markers = max_assets::ResourceMarkers::load(&archive);
@@ -145,15 +151,13 @@ fn resource_markers_are_drawn_from_max_res() {
     assert_eq!(
         render_resource_icons_into(&mut buffer, &map, &viewport, &markers, &palette, 1, false),
         (0, 0),
-            "клетка не разведана другой командой"
+        "клетка не разведана другой командой"
     );
     // `GameManager_MaxSurvey` — the cheat draws the marker on **every** land
     // cell of the view (`Survey_RenderMarkers`: `mask = 0xFFFF`).
     assert!(
-        render_resource_icons_into(&mut buffer, &map, &viewport, &markers, &palette, 1, true)
-            .1
-            > 1,
-            "чит MAXSURVEY (max_survey) показывает маркеры всех клеток"
+        render_resource_icons_into(&mut buffer, &map, &viewport, &markers, &palette, 1, true).1 > 1,
+        "чит MAXSURVEY (max_survey) показывает маркеры всех клеток"
     );
 }
 
@@ -172,7 +176,13 @@ fn a_surveyed_empty_cell_gets_the_circle_marker() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
 
-    assert!(path.is_file(), concat!("required test fixture is missing: ", stringify!(!path.is_file())));
+    assert!(
+        path.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!path.is_file())
+        )
+    );
 
     let archive = max_assets::ResArchive::open(&path).expect("MAX.RES");
     let markers = max_assets::ResourceMarkers::load(&archive);
@@ -198,7 +208,7 @@ fn a_surveyed_empty_cell_gets_the_circle_marker() {
     assert_eq!(
         render_resource_icons_into(&mut buffer, &map, &viewport, &markers, &palette, 1, false),
         (0, 0),
-            "чужая разведка кружок не рисует"
+        "чужая разведка кружок не рисует"
     );
 
     // Zoom 16: C++ returns early for `resource_value == 0` (`survey.cpp:62-64`).
@@ -206,7 +216,7 @@ fn a_surveyed_empty_cell_gets_the_circle_marker() {
     assert_eq!(
         render_resource_icons_into(&mut buffer, &map, &small, &markers, &palette, 0, false),
         (0, 0),
-            "на малом масштабе пустая клетка маркера не получает"
+        "на малом масштабе пустая клетка маркера не получает"
     );
 }
 

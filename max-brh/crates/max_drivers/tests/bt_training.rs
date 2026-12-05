@@ -2111,7 +2111,8 @@ fn run_match(
         run.battle.sample(&universe, round);
         let orders = run.orders_by_round.get(&round).copied().unwrap_or(0);
         let polls = run.polls_by_round.get(&round).copied().unwrap_or(0);
-        run.soak.push(soak_sample(&view, round, orders, polls, &run.battle));
+        run.soak
+            .push(soak_sample(&view, round, orders, polls, &run.battle));
     }
 
     let end = mode.view(&universe, TeamId::RED);
@@ -6394,13 +6395,15 @@ fn cycle4_report() {
     .run();
 
     assert_eq!(
-        replay.decisions, first.fog_runs[0].decisions,
+        replay.decisions,
+        first.fog_runs[0].decisions,
         "{} / {}: the same seed must produce the same decisions",
         first.scenario.name(),
         first.profile.name()
     );
     assert_eq!(
-        replay.checksums, first.fog_runs[0].checksums,
+        replay.checksums,
+        first.fog_runs[0].checksums,
         "{} / {}: the same seed must produce the same state checksums",
         first.scenario.name(),
         first.profile.name()
@@ -8007,9 +8010,7 @@ fn render_cycle6_report(data: &Cycle6Data) -> String {
     let runs = &data.after;
     let mut report = String::new();
 
-    report.push_str(
-        "# Scripted AI training — cycle 6 (long soak: 120 turns, 3 seeds)\n\n",
-    );
+    report.push_str("# Scripted AI training — cycle 6 (long soak: 120 turns, 3 seeds)\n\n");
     report.push_str(
         "Harness: `max_drivers/tests/bt_training.rs::cycle6_long_soak_report` \
          (`max-brh-docs/development/scripted-ai-training.md` §4.2, §4.3).\n\n",
@@ -8064,13 +8065,15 @@ fn render_cycle6_report(data: &Cycle6Data) -> String {
         ));
     }
 
-    report.push_str("\n**Reading the table.** Every seed plays the turn machine for the full \
+    report.push_str(
+        "\n**Reading the table.** Every seed plays the turn machine for the full \
                      window; the ownership filter accepts every packet and the fallback \
                      ladder never fires. A few turns are *long* — the upgrade/production \
                      spree keeps issuing orders past the 24-tick harness window and the \
                      harness closes them — but none of them is empty, so the tree is moving, \
                      not hung. The order peak stays far below the manifest budget: the tree \
-                     issues a handful of packets per tick, not the 256 the manifest allows.\n\n");
+                     issues a handful of packets per tick, not the 256 the manifest allows.\n\n",
+    );
 
     report.push_str("## 2. Per-turn metrics — economy, army, battle\n\n");
     report.push_str(
@@ -8170,9 +8173,12 @@ fn render_cycle6_report(data: &Cycle6Data) -> String {
         let orders_last = soak_mean(run, last.start, last.end, |sample| sample.orders as f64);
         let armed_first = soak_mean(run, first.start, first.end, |sample| sample.armed as f64);
         let armed_last = soak_mean(run, last.start, last.end, |sample| sample.armed as f64);
-        let value_first =
-            soak_mean(run, first.start, first.end, |sample| sample.military_value as f64);
-        let value_last = soak_mean(run, last.start, last.end, |sample| sample.military_value as f64);
+        let value_first = soak_mean(run, first.start, first.end, |sample| {
+            sample.military_value as f64
+        });
+        let value_last = soak_mean(run, last.start, last.end, |sample| {
+            sample.military_value as f64
+        });
         let gold_first = soak_mean(run, first.start, first.end, |sample| sample.gold as f64);
         let gold_last = soak_mean(run, last.start, last.end, |sample| sample.gold as f64);
         let damage_first = soak_damage(run, first.start, first.end, true) as f64 / 30.0;
@@ -8213,11 +8219,7 @@ fn render_cycle6_report(data: &Cycle6Data) -> String {
          (credits and refinery spend rise to the last round) and no armed unit is left idle \
          or a factory free. The remaining late-game quiet is the fog-search coverage of the \
          map, not a parked AI: the cycle-6 fix below removed the actual parking.\n\n",
-        if degraded.is_empty() {
-            "no"
-        } else {
-            "a"
-        },
+        if degraded.is_empty() { "no" } else { "a" },
         runs.len(),
     ));
     if !degraded.is_empty() {
@@ -8245,25 +8247,31 @@ fn render_cycle6_report(data: &Cycle6Data) -> String {
          |---|---|---|---|---|---|---|---|---|---|---|---|---|\n",
     );
 
-    for ((seed, before), after) in CYCLE6_SEEDS
-        .iter()
-        .zip(&data.before)
-        .zip(&data.after)
-    {
-        let before_orders =
-            soak_mean(before, before.rounds_played.saturating_sub(30), before.rounds_played, |sample| {
-                sample.orders as f64
-            });
-        let after_orders = soak_mean(after, after.rounds_played.saturating_sub(30), after.rounds_played, |sample| {
-            sample.orders as f64
-        });
-        let before_armed =
-            soak_mean(before, before.rounds_played.saturating_sub(30), before.rounds_played, |sample| {
-                sample.armed as f64
-            });
-        let after_armed = soak_mean(after, after.rounds_played.saturating_sub(30), after.rounds_played, |sample| {
-            sample.armed as f64
-        });
+    for ((seed, before), after) in CYCLE6_SEEDS.iter().zip(&data.before).zip(&data.after) {
+        let before_orders = soak_mean(
+            before,
+            before.rounds_played.saturating_sub(30),
+            before.rounds_played,
+            |sample| sample.orders as f64,
+        );
+        let after_orders = soak_mean(
+            after,
+            after.rounds_played.saturating_sub(30),
+            after.rounds_played,
+            |sample| sample.orders as f64,
+        );
+        let before_armed = soak_mean(
+            before,
+            before.rounds_played.saturating_sub(30),
+            before.rounds_played,
+            |sample| sample.armed as f64,
+        );
+        let after_armed = soak_mean(
+            after,
+            after.rounds_played.saturating_sub(30),
+            after.rounds_played,
+            |sample| sample.armed as f64,
+        );
 
         report.push_str(&format!(
             "| `{seed}` | {} | {} | {} | {} | {} | {} | {before_orders:.1} | {after_orders:.1} | \

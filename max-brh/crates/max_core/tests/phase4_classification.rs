@@ -20,8 +20,8 @@
 //! `access.cpp` (`Access_IsAccessible`), `object-classifier.md`.
 
 use max_core::access::{
-    unit_type_flags, unit_type_land_type, ACCESS_MODIFIER_SAME_CLASS_BLOCKS,
-    SURFACE_TYPE_COAST, SURFACE_TYPE_LAND, SURFACE_TYPE_WATER,
+    unit_type_flags, unit_type_land_type, ACCESS_MODIFIER_SAME_CLASS_BLOCKS, SURFACE_TYPE_COAST,
+    SURFACE_TYPE_LAND, SURFACE_TYPE_WATER,
 };
 use max_core::classification::{
     CargoKind, CombatRole, Environment, Footprint, Mobility, ObjectKind, UnitTypeClassify,
@@ -194,7 +194,9 @@ fn passability_over_land_water_and_coast_follows_classification() {
             (Point::new(1, 0), SURFACE_TYPE_WATER),
             (Point::new(2, 0), SURFACE_TYPE_COAST),
         ] {
-            let actual = state.snapshot().is_accessible(unit_type, TeamId::RED, grid, flags);
+            let actual = state
+                .snapshot()
+                .is_accessible(unit_type, TeamId::RED, grid, flags);
             assert_eq!(
                 actual,
                 expected_access_cost(unit_type, surface),
@@ -322,12 +324,18 @@ fn digest_of_one_unit_of_every_type_is_stable() {
         first.snapshot().replay_digest_crc(),
         second.snapshot().replay_digest_crc()
     );
-    assert_eq!(first.snapshot().state_digest(), second.snapshot().state_digest());
+    assert_eq!(
+        first.snapshot().state_digest(),
+        second.snapshot().state_digest()
+    );
 
     // Pinned digest of the "all types" state: a change in spawn bookkeeping,
     // classification-driven defaults or attribute tables moves it.
     assert_eq!(first.snapshot().state_digest(), ALL_TYPES_STATE_DIGEST);
-    assert_eq!(first.snapshot().replay_digest_crc(), ALL_TYPES_REPLAY_DIGEST);
+    assert_eq!(
+        first.snapshot().replay_digest_crc(),
+        ALL_TYPES_REPLAY_DIGEST
+    );
 
     // A single classification fact (a building's footprint) is part of the
     // digest: clearing `BUILDING`-derived cells by hand is visible.

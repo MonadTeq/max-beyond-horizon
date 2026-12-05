@@ -109,7 +109,8 @@ fn all_eight_topics_complete_a_level_and_apply_the_delta() {
 fn three_levels_accumulate_the_attack_bonus() {
     let mut state = state();
     let tank = UnitType::Tank as usize;
-    let base_attack = state.snapshot().team_units()[TeamId::RED.0 as usize].base_values[tank].attack;
+    let base_attack =
+        state.snapshot().team_units()[TeamId::RED.0 as usize].base_values[tank].attack;
 
     set_topic(
         &mut state,
@@ -125,8 +126,7 @@ fn three_levels_accumulate_the_attack_bonus() {
         // `ManageEconomy` re-initializes the timer for the next level.
         state.manage_economy(TeamId::RED);
         // Fast-forward: one research turn completes the level.
-        state.teams_mut()[TeamId::RED.0 as usize].research_topics
-            [ResearchTopic::Attack as usize]
+        state.teams_mut()[TeamId::RED.0 as usize].research_topics[ResearchTopic::Attack as usize]
             .turns_to_complete = 1;
         let events = state.advance_research(TeamId::RED);
         assert_eq!(events.len(), 1);
@@ -279,8 +279,7 @@ fn research_digests_are_reproducible() {
     // the unit lists (`GetUnitListChecksum`) and does not include team research,
     // which is C++ behavior.
     let mut changed = first.clone();
-    changed.teams_mut()[TeamId::RED.0 as usize].research_topics
-        [ResearchTopic::Attack as usize]
+    changed.teams_mut()[TeamId::RED.0 as usize].research_topics[ResearchTopic::Attack as usize]
         .research_level += 1;
     assert_ne!(
         changed.snapshot().state_digest(),

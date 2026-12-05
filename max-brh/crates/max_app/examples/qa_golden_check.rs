@@ -171,7 +171,13 @@ fn update_golden(shots: &Path, golden: &Path) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn compare_dirs(shots: &Path, golden: &Path, diff_dir: &Path, threshold: u8, ratio: f64) -> ExitCode {
+fn compare_dirs(
+    shots: &Path,
+    golden: &Path,
+    diff_dir: &Path,
+    threshold: u8,
+    ratio: f64,
+) -> ExitCode {
     let expected = match png_files(golden) {
         Ok(names) => names,
         Err(error) => {
@@ -234,7 +240,9 @@ fn compare_dirs(shots: &Path, golden: &Path, diff_dir: &Path, threshold: u8, rat
         };
 
         compared += 1;
-        total_bytes += std::fs::metadata(&golden_path).map(|meta| meta.len()).unwrap_or(0);
+        total_bytes += std::fs::metadata(&golden_path)
+            .map(|meta| meta.len())
+            .unwrap_or(0);
 
         if diff.changed_ratio() > ratio {
             if let Err(error) = std::fs::create_dir_all(diff_dir) {

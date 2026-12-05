@@ -71,7 +71,10 @@ fn construction_site_is_drawn_on_the_map_until_the_building_is_ready() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let mut app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
 
     app.universe_mut().teams_mut()[0].team_type = TeamKind::Player;
     app.universe_mut().team_units_table_mut()[0] = max_core::TeamUnits::with_clan(TeamClan::Random);
@@ -86,7 +89,9 @@ fn construction_site_is_drawn_on_the_map_until_the_building_is_ready() {
         .expect("constructor")
         .storage = 40;
 
-    let site = app.state_ref().find_build_site( TeamId::RED, UnitType::TrainingHall, Point::new(40, 40))
+    let site = app
+        .state_ref()
+        .find_build_site(TeamId::RED, UnitType::TrainingHall, Point::new(40, 40))
         .expect("site");
 
     app.viewport_mut().set_zoom(64);
@@ -177,7 +182,7 @@ fn construction_site_is_drawn_on_the_map_until_the_building_is_ready() {
     // `ORDER_IDLE`/`ORDER_STATE_BUILDING_READY`, so it is **not visible**
     // (`IsRelevant`), while the tape/cones and the builder are in place.
     for _ in 0..report.turns {
-        app.universe_mut().progress_build_state( TeamId::RED);
+        app.universe_mut().progress_build_state(TeamId::RED);
     }
 
     let (waiting, waiting_stats) = app.render_frame_with_stats();
@@ -223,7 +228,11 @@ fn construction_site_is_drawn_on_the_map_until_the_building_is_ready() {
     }
 
     let (after, after_stats) = app.render_frame_with_stats();
-    assert_eq!(tapes(&app), 0, "лента/конусы снимаются после ухода строителя");
+    assert_eq!(
+        tapes(&app),
+        0,
+        "лента/конусы снимаются после ухода строителя"
+    );
     assert_eq!(
         after_stats.units_drawn,
         site_stats.units_drawn - 1,

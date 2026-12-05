@@ -82,7 +82,7 @@ fn path_goes_around_water_wall() {
         assert_eq!(
             state.map.surface_at(point.x, point.y),
             Surface::LAND,
-                "путь зашёл в воду: {point:?}"
+            "путь зашёл в воду: {point:?}"
         );
     }
     assert_eq!(
@@ -155,8 +155,7 @@ fn board_transport_path_reaches_receiver_cell() {
             UnitType::SeaTransport,
             TeamId::RED,
             Point::new(9, 6),
-            crate::enums::unit_flags::MOBILE_SEA_UNIT
-                | crate::enums::unit_flags::MOBILE_LAND_UNIT,
+            crate::enums::unit_flags::MOBILE_SEA_UNIT | crate::enums::unit_flags::MOBILE_LAND_UNIT,
         )
         .unwrap();
     state.unit_mut(transport).unwrap().orders = UnitOrder::Sentry;
@@ -350,7 +349,7 @@ fn out_of_bounds_destination_is_rejected() {
     ] {
         assert!(
             find_ground_path(&state, &unit, destination, 0, 0).is_none(),
-                "{destination:?}"
+            "{destination:?}"
         );
     }
 
@@ -365,7 +364,7 @@ fn out_of_bounds_destination_is_rejected() {
         state.set_order(tank, UnitOrder::Move, UnitOrderState::Init);
         assert!(
             !request_path(&mut state, tank, access::ACCESS_MODIFIER_NONE),
-                "{destination:?}"
+            "{destination:?}"
         );
         assert!(state.path_requests.is_empty());
         let unit = state.unit(tank).unwrap();

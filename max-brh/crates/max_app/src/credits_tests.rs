@@ -41,13 +41,13 @@ fn one_second_scrolls_one_hundred_steps_at_default_speed() {
     // 10 ms per step: 99-100 steps per second (microsecond rounding).
     assert!(
         matches!(screen.steps(), 99 | 100),
-            "шагов: {}",
+        "шагов: {}",
         screen.steps()
     );
     // In 100 steps 6 lines appear (step 20) = line_index 6.
     assert!(
         matches!(screen.line_index(), 5 | 6),
-            "{}",
+        "{}",
         screen.line_index()
     );
 }
@@ -115,7 +115,7 @@ fn screen_finishes_after_the_last_line_leaves_the_top() {
     assert!(screen.height_offset() <= CREDITS_ULY);
     assert!(
         screen.steps() >= total,
-            "шагов {} < {total}",
+        "шагов {} < {total}",
         screen.steps()
     );
     // After closing, no steps run.
@@ -148,7 +148,7 @@ fn speed_changes_by_nine_like_the_keypad_controls() {
     // `if (scroll_speed >= scroll_rate) scroll_speed -= scroll_rate`).
     assert!(
         screen.scroll_speed() < SPEED_RATE,
-            "{}",
+        "{}",
         screen.scroll_speed()
     );
     assert!(screen.scroll_speed() > 0);
@@ -174,7 +174,10 @@ fn draw_paints_background_and_text_only_inside_the_region() {
 
     let menu = menu.expect(concat!("test fixture is missing: ", stringify!(menu)));
 
-    let background = menu.credits.as_ref().expect(concat!("test fixture is missing: ", stringify!(menu.credits.as_ref())));
+    let background = menu.credits.as_ref().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(menu.credits.as_ref())
+    ));
 
     let mut screen = CreditsScreen::new();
     let mut frame = RgbaBuffer::new(640, 480);
@@ -217,7 +220,7 @@ fn draw_paints_background_and_text_only_inside_the_region() {
                 assert_eq!(
                     frame.get(x, y),
                     with_text.get(x, y),
-                        "пиксель вне области ({x},{y}) изменился"
+                    "пиксель вне области ({x},{y}) изменился"
                 );
             }
         }

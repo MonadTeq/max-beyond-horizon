@@ -81,7 +81,10 @@ fn a_main_menu_button_draws_its_pressed_picture() {
     menu::draw_main_menu(&mut rest, menu, "", None);
 
     let button = menu::MAIN_MENU_BUTTONS[0].rect;
-    press::arm(button.ulx + button.width / 2, button.uly + button.height / 2);
+    press::arm(
+        button.ulx + button.width / 2,
+        button.uly + button.height / 2,
+    );
 
     let mut pressed = RgbaBuffer::new(640, 480);
     menu::draw_main_menu(&mut pressed, menu, "", None);
@@ -153,5 +156,9 @@ fn the_end_turn_panel_button_draws_its_pressed_picture() {
 
     drain_press();
     let released = app.render_frame();
-    assert_eq!(changed(&rest, &released, rect), 0, "release restores the rest picture");
+    assert_eq!(
+        changed(&rest, &released, rect),
+        0,
+        "release restores the rest picture"
+    );
 }

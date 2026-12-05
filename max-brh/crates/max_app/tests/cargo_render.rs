@@ -213,7 +213,10 @@ fn turret_is_painted_over_the_tank_icon_in_the_list() {
     // `CargoMenu::unit_types1`: Tank — the 6th row (index 5).
     let tank_row = PixelRect::new(482, 80 + 5 * 32, 32, 32);
     let turret_pixels = changed(&without, &with, tank_row);
-    assert!(turret_pixels > 20, "башня танка в списке: {turret_pixels} px");
+    assert!(
+        turret_pixels > 20,
+        "башня танка в списке: {turret_pixels} px"
+    );
 
     // The neighboring row does not change — only the second icon is drawn.
     let constructor_row = PixelRect::new(482, 80, 32, 32);

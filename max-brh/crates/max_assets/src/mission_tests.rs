@@ -4,14 +4,14 @@ use super::*;
 #[test]
 fn categories_match_cpp_enum_order() {
     let names = [
-            "Custom",
-            "Training",
-            "Campaign",
-            "Hot-seat",
-            "Multiplayer",
-            "Demo",
-            "Single Player Scenario",
-            "Multiplayer Scenario",
+        "Custom",
+        "Training",
+        "Campaign",
+        "Hot-seat",
+        "Multiplayer",
+        "Demo",
+        "Single Player Scenario",
+        "Multiplayer Scenario",
     ];
 
     for (index, name) in names.iter().enumerate() {

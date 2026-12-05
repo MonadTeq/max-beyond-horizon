@@ -58,11 +58,7 @@ impl Image {
             rgb.extend_from_slice(&pixel[..3]);
         }
 
-        Self {
-            width,
-            height,
-            rgb,
-        }
+        Self { width, height, rgb }
     }
 
     /// Number of pixels.
@@ -561,12 +557,10 @@ fn inflate(zlib: &[u8]) -> Result<Vec<u8>, String> {
                     other => return Err(format!("deflate: символ {other} вне алфавита")),
                 }
             },
-            2 => {
-                return Err(
-                    "png: динамический Huffman не поддерживается — перегенерируйте кадр через qa_run"
-                        .to_string(),
-                )
-            }
+            2 => return Err(
+                "png: динамический Huffman не поддерживается — перегенерируйте кадр через qa_run"
+                    .to_string(),
+            ),
             _ => return Err("deflate: недопустимый тип блока (11)".to_string()),
         }
 
@@ -740,9 +734,15 @@ pub fn decode(bytes: &[u8]) -> Result<Image, String> {
     let mut palette: Vec<[u8; 3]> = Vec::new();
 
     while pos + 8 <= bytes.len() {
-        let length = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]])
-            as usize;
-        let kind: [u8; 4] = [bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]];
+        let length =
+            u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]])
+                as usize;
+        let kind: [u8; 4] = [
+            bytes[pos + 4],
+            bytes[pos + 5],
+            bytes[pos + 6],
+            bytes[pos + 7],
+        ];
 
         if pos + 12 + length > bytes.len() {
             return Err("png: чанк выходит за пределы файла".to_string());
@@ -786,9 +786,7 @@ pub fn decode(bytes: &[u8]) -> Result<Image, String> {
                     2 => 3,
                     3 => 1,
                     6 => 4,
-                    other => {
-                        return Err(format!("png: тип цвета {other} (поддержка — 2, 3 и 6)"))
-                    }
+                    other => return Err(format!("png: тип цвета {other} (поддержка — 2, 3 и 6)")),
                 };
                 if interlace != 0 {
                     return Err("png: interlace не поддерживается".to_string());
@@ -886,11 +884,7 @@ pub fn decode(bytes: &[u8]) -> Result<Image, String> {
         previous = current;
     }
 
-    Ok(Image {
-        width,
-        height,
-        rgb,
-    })
+    Ok(Image { width, height, rgb })
 }
 
 // ---------------------------------------------------------------------------
@@ -902,8 +896,7 @@ pub fn write(path: impl AsRef<std::path::Path>, image: &Image) -> Result<(), Str
     let path = path.as_ref();
     let bytes = encode(image);
 
-    std::fs::write(path, &bytes)
-        .map_err(|error| format!("png: запись {}: {error}", path.display()))
+    std::fs::write(path, &bytes).map_err(|error| format!("png: запись {}: {error}", path.display()))
 }
 
 /// Reads a PNG file.

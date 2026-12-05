@@ -31,8 +31,8 @@ fn main() {
         },
     ]);
 
-    let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR must be set"))
-        .join("test-data");
+    let out_dir =
+        PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR must be set")).join("test-data");
     let complete = ["save1_v70.cam", "save2_v70.cam"].iter().all(|name| {
         fs::metadata(out_dir.join(name))
             .map(|metadata| metadata.len() > 0)

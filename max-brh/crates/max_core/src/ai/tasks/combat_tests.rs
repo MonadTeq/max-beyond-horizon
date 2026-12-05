@@ -1,9 +1,9 @@
 use super::*;
 use crate::enums::{PlayMode, TeamClan};
+use crate::game::GameState;
 use crate::geo::Point;
 use crate::team::{TeamId, TeamKind, TeamUnits};
 use crate::unit_values::{ATTRIB_ATTACK, ATTRIB_RANGE, ATTRIB_ROUNDS, ATTRIB_SPEED};
-use crate::game::GameState;
 
 fn state() -> GameState {
     let mut state = GameState::new();
@@ -36,12 +36,13 @@ fn projected_damage_uses_attack_potential_and_rounds() {
     let mut target = UnitInfo::new(UnitType::Tank, TeamId::GREEN, UnitId(2));
     target.hits = 7;
 
-    let rounds = attacker
-        .base_values
-        .get_attribute(ATTRIB_ROUNDS);
+    let rounds = attacker.base_values.get_attribute(ATTRIB_ROUNDS);
     let damage = crate::combat::get_attack_damage(&attacker, &target, 0);
 
-    assert_eq!(get_projected_damage(&world, &attacker, &target), damage * rounds);
+    assert_eq!(
+        get_projected_damage(&world, &attacker, &target),
+        damage * rounds
+    );
 
     // An immobile target outranged by the attacker additionally yields hits - 1.
     target.base_values.set_attribute(ATTRIB_SPEED, 0);
@@ -87,7 +88,12 @@ fn target_flags_without_attacker_match_cpp_bits() {
 fn attack_reserve_pools_then_hands_a_unit_to_a_kill_task() {
     let mut world = state();
     let tank = spawn(&mut world, UnitType::Tank, TeamId::RED, Point::new(5, 5));
-    let target = spawn(&mut world, UnitType::Tank, TeamId::GREEN, Point::new(10, 10));
+    let target = spawn(
+        &mut world,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(10, 10),
+    );
     spot(&mut world, target, TeamId::RED);
 
     world.with_task_manager(|tm, world| {
@@ -168,12 +174,7 @@ fn attack_readiness_advances_from_wait_to_attack() {
         Point::new(8, 5),
     );
 
-    let target = spawn(
-        &mut world,
-        UnitType::Tank,
-        TeamId::GREEN,
-        Point::new(7, 5),
-    );
+    let target = spawn(&mut world, UnitType::Tank, TeamId::GREEN, Point::new(7, 5));
     {
         let mut info = world.unit(target).expect("target").clone();
         info.hits = 1;
@@ -216,12 +217,12 @@ fn attack_readiness_advances_from_wait_to_attack() {
 
         assert!(
             op_state >= attack_state::GATHER_FORCES,
-                "readiness must leave WAIT, got {op_state}"
+            "readiness must leave WAIT, got {op_state}"
         );
         assert_eq!(
             op_state,
             attack_state::ATTACK,
-                "with a visible target in range the attack must reach ATTACK"
+            "with a visible target in range the attack must reach ATTACK"
         );
     });
 }

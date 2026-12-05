@@ -184,7 +184,11 @@ fn three_unit_cell_walks_down_the_stack_and_wraps() {
     //    (`Access_GetSelectableUnit`).
     click(&mut app, point);
     assert!(app.unit_menu().is_none(), "меню закрыто повторным кликом");
-    assert_eq!(app.hud().selected, Some(bomber), "фокус шагнул вниз по стеку");
+    assert_eq!(
+        app.hud().selected,
+        Some(bomber),
+        "фокус шагнул вниз по стеку"
+    );
 
     open_menu(&mut app, point, bomber);
     click(&mut app, point);
@@ -235,7 +239,11 @@ fn aircraft_above_a_ground_unit_swaps_the_focus() {
 
     open_menu(&mut app, point, tank);
     click(&mut app, point);
-    assert_eq!(app.hud().selected, Some(fighter), "и возвращается на самолёт");
+    assert_eq!(
+        app.hud().selected,
+        Some(fighter),
+        "и возвращается на самолёт"
+    );
 }
 
 #[cfg_attr(
@@ -306,8 +314,8 @@ fn a_lone_unit_keeps_the_focus_when_the_menu_closes() {
 fn next_stacked_unit_follows_the_cell_list_cyclically() {
     let mut universe = max_core::universe::GameUniverse::default();
     let cell = Point::new(10, 10);
-    let flags = max_core::enums::unit_flags::MOBILE_LAND_UNIT
-        | max_core::enums::unit_flags::SELECTABLE;
+    let flags =
+        max_core::enums::unit_flags::MOBILE_LAND_UNIT | max_core::enums::unit_flags::SELECTABLE;
 
     let first = universe
         .spawn_unit(UnitType::Tank, TeamId::RED, cell, flags)

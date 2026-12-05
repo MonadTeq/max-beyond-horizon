@@ -189,12 +189,18 @@ fn a_ground_unit_is_drawn_smoothly_and_stops_on_the_cell_center() {
         }
     }
 
-    assert!(frames > 80, "ten cells take ten budget windows: {frames} frames");
+    assert!(
+        frames > 80,
+        "ten cells take ten budget windows: {frames} frames"
+    );
     assert!(
         saw_off_center,
         "the sprite must pass through pixels between the cell centers"
     );
-    assert!(max_step >= 4, "the sprite must move (max step {max_step} px)");
+    assert!(
+        max_step >= 4,
+        "the sprite must move (max step {max_step} px)"
+    );
 
     let unit = app.state_ref().unit(mover).cloned().expect("mover");
     assert_eq!(

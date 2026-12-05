@@ -103,7 +103,10 @@ fn batch_is_applied_in_receive_order() {
     assert_eq!(state.snapshot().chat_log().len(), 1);
     assert_eq!(state.snapshot().chat_log()[0].0, TeamId::GREEN);
     assert_eq!(state.snapshot().chat_log()[0].1, "ready");
-    assert_eq!(*state.snapshot().rng(), max_core::Randomizer::new(0x0BAD_F00D));
+    assert_eq!(
+        *state.snapshot().rng(),
+        max_core::Randomizer::new(0x0BAD_F00D)
+    );
 
     // The reverse order of the two order commands yields the other final order.
     let mut reversed = dispatcher_state();
@@ -183,10 +186,7 @@ fn unknown_unit_does_not_block_the_rest_of_the_batch() {
     let missing = max_core::UnitId(0x7FFE);
 
     let unknown = order_command(missing, UnitOrder::Sentry);
-    assert_eq!(
-        state.apply_now(unknown.clone()),
-        ApplyOutcome::UnknownUnit
-    );
+    assert_eq!(state.apply_now(unknown.clone()), ApplyOutcome::UnknownUnit);
 
     state.submit(unknown);
     state.submit(Command::Chat(Packet18Chat {

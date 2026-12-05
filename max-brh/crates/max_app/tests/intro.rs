@@ -206,8 +206,7 @@ fn intro_draws_the_caption_of_the_current_frame() {
     let track = SubtitleTrack::parse_json(&json, "en-US").expect("subtitle track");
 
     let plain = IntroScreen::new(assets.intro_mve.clone());
-    let with_captions =
-        IntroScreen::with_media(assets.intro_mve.clone(), Some(track.clone()));
+    let with_captions = IntroScreen::with_media(assets.intro_mve.clone(), Some(track.clone()));
     let mut without_frame = RgbaBuffer::new(640, 480);
     let mut with_frame = RgbaBuffer::new(640, 480);
 

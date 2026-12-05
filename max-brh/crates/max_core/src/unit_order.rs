@@ -452,8 +452,16 @@ fn settle_air_path(unit: &mut UnitInfo, path: &mut AirPath) -> bool {
     // The cell the aircraft is heading to: forward of the half-cell border when
     // moving in the positive direction, the current cell backwards
     // (`m_end_x = (x + 32) / 64` / `x / 64`, `airpath.cpp:123-135`).
-    let end_x = if path.delta_x > 0 { (x + 32) / 64 } else { x / 64 };
-    let end_y = if path.delta_y > 0 { (y + 32) / 64 } else { y / 64 };
+    let end_x = if path.delta_x > 0 {
+        (x + 32) / 64
+    } else {
+        x / 64
+    };
+    let end_y = if path.delta_y > 0 {
+        (y + 32) / 64
+    } else {
+        y / 64
+    };
 
     unit.x = (end_x * 64 + 32) as u16;
     unit.y = (end_y * 64 + 32) as u16;
@@ -1874,8 +1882,8 @@ fn air_path_execute(ctx: &mut OrderContext<'_>, path: &AirPath) -> bool {
         } else {
             ctx.unit.state = UnitOrderState::ExecutingOrder;
             let target = Point::new(path.end_x, path.end_y);
-            ctx.unit.path =
-                pathfinding::paths_get_air_path(ctx.world, &mut ctx.unit, target).map(UnitPath::Air);
+            ctx.unit.path = pathfinding::paths_get_air_path(ctx.world, &mut ctx.unit, target)
+                .map(UnitPath::Air);
             ctx.move_finished(true);
         }
     } else if stepped {
@@ -2250,13 +2258,8 @@ fn unit_move(ctx: &mut OrderContext<'_>) {
     // The entered cell is the step destination (`target`), never the raw pixel cell:
     // on a diagonal the pixel cell is a side cell (see above). The crossing itself is
     // detected on the pixel, as before — the hull changes cells at the border.
-    let crossed =
-        x >> 6 != i32::from(ctx.unit.grid.x) || y >> 6 != i32::from(ctx.unit.grid.y);
-    let entered = if crossed {
-        target
-    } else {
-        ctx.unit.grid
-    };
+    let crossed = x >> 6 != i32::from(ctx.unit.grid.x) || y >> 6 != i32::from(ctx.unit.grid.y);
+    let entered = if crossed { target } else { ctx.unit.grid };
 
     if entered != ctx.unit.grid
         && access::is_accessible_unit(
@@ -2682,8 +2685,11 @@ fn pursue_enemy(ctx: &mut OrderContext<'_>) -> bool {
         .unit
         .base_values
         .get_attribute(crate::unit_values::ATTRIB_RANGE);
-    let unit_has_no_speed =
-        ctx.unit.base_values.get_attribute(crate::unit_values::ATTRIB_SPEED) == 0;
+    let unit_has_no_speed = ctx
+        .unit
+        .base_values
+        .get_attribute(crate::unit_values::ATTRIB_SPEED)
+        == 0;
 
     // The target the order is aimed at; `None` - `GetEnemy() == nullptr`.
     let mut enemy = ctx.unit.enemy_unit.and_then(|enemy| ctx.other(enemy));
@@ -3689,8 +3695,8 @@ fn start_explosion(ctx: &mut OrderContext<'_>) {
     // `BLDEXPLD` keeps the cell anchor, as C++ skips the offset for it.
     if let Some(explosion_id) = explosion {
         let visible = ctx.unit.visible_to_team;
-        let explosion_pixel = (explosion_type != UnitType::BuildingExplosion)
-            .then_some((ctx.unit.x, ctx.unit.y));
+        let explosion_pixel =
+            (explosion_type != UnitType::BuildingExplosion).then_some((ctx.unit.x, ctx.unit.y));
 
         if let Some(mut effect) = ctx.world.unit(explosion_id).cloned() {
             // The explosion is a unit of the dead unit's team, but those who saw

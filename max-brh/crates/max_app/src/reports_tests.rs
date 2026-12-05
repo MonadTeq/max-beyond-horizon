@@ -15,7 +15,12 @@ fn universe() -> GameUniverse<LocalDispatcher> {
     universe
 }
 
-fn spawn(universe: &mut GameUniverse<LocalDispatcher>, unit_type: UnitType, x: i16, y: i16) -> UnitId {
+fn spawn(
+    universe: &mut GameUniverse<LocalDispatcher>,
+    unit_type: UnitType,
+    x: i16,
+    y: i16,
+) -> UnitId {
     let flags = max_core::access::unit_type_flags(unit_type);
 
     universe
@@ -50,7 +55,11 @@ fn production_and_combat_filters_are_mutually_exclusive() {
 
     assert_eq!(menu.unit_rows.len(), 1);
     assert_eq!(
-        universe.snapshot().unit(menu.unit_rows[0]).expect("unit").unit_type,
+        universe
+            .snapshot()
+            .unit(menu.unit_rows[0])
+            .expect("unit")
+            .unit_type,
         UnitType::Constructor
     );
 
@@ -71,7 +80,11 @@ fn casualty_types_are_listed_only_with_a_loss() {
 
     assert!(menu.casualty_types.contains(&UnitType::Tank));
     assert_eq!(
-        universe.snapshot().team(TeamId::RED).expect("team").casualties_for(UnitType::Tank as u16),
+        universe
+            .snapshot()
+            .team(TeamId::RED)
+            .expect("team")
+            .casualties_for(UnitType::Tank as u16),
         3
     );
 }
@@ -163,7 +176,10 @@ fn a_tab_switches_on_release_over_the_pressed_button_only() {
     let universe = universe();
     let mut menu = ReportsMenu::new(universe.snapshot(), TeamId::RED);
     let button = ReportTab::Casualties.rect();
-    let center = (button.ulx + button.width / 2, button.uly + button.height / 2);
+    let center = (
+        button.ulx + button.width / 2,
+        button.uly + button.height / 2,
+    );
 
     press::arm(center.0, center.1);
     assert_eq!(
@@ -174,7 +190,11 @@ fn a_tab_switches_on_release_over_the_pressed_button_only() {
         ),
         ReportAction::None
     );
-    assert_eq!(menu.tab, ReportTab::Units, "the press must not switch the tab");
+    assert_eq!(
+        menu.tab,
+        ReportTab::Units,
+        "the press must not switch the tab"
+    );
 
     // Drag off the button: the picture goes up and the release is ignored.
     press::track(CONTENT.ulx + 3, CONTENT.uly + 3);

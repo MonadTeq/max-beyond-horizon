@@ -233,8 +233,7 @@ fn an_ordered_route_survives_the_turn_end_and_is_walked() {
 
     // LMB on the destination — a `ORDER_MOVE` order (packet 38) with a route.
     let point = screen_point(&app, target);
-    let _ =
-        lmb(&mut app, point.0, point.1);
+    let _ = lmb(&mut app, point.0, point.1);
 
     // The arrows appear for the queued path (`GameManager_RenderScanRangeIndicators`).
     let mut arrows = 0;
@@ -339,7 +338,10 @@ fn end_turn_walks_the_remaining_route_of_the_closing_team() {
     while app.turn_close_pending() {
         app.local_update(1.0 / 60.0);
         frames += 1;
-        assert!(frames < 400, "the turn close did not finish: {frames} frames");
+        assert!(
+            frames < 400,
+            "the turn close did not finish: {frames} frames"
+        );
     }
 
     let unit = app.state_ref().unit(id).cloned().expect("unit");
@@ -350,10 +352,7 @@ fn end_turn_walks_the_remaining_route_of_the_closing_team() {
     );
     assert_eq!(unit.speed, 0, "the remaining speed is spent");
     assert!(unit.path.is_some(), "the rest of the route is kept");
-    assert_eq!(
-        unit.path.as_ref().map(UnitPath::remaining_steps),
-        Some(2)
-    );
+    assert_eq!(unit.path.as_ref().map(UnitPath::remaining_steps), Some(2));
 }
 
 // ---------------------------------------------------------------------------
@@ -435,8 +434,7 @@ fn zooming_closes_the_unit_menu() {
     // → `GameManager_UpdateMainMapView(MAP_VIEW_ZOOM, …)`.
     let plus = max_render::layout::ZOOM_PLUS;
     let point = (plus.ulx + plus.width / 2, plus.uly + plus.height / 2);
-    let _ =
-        lmb(&mut app, point.0, point.1);
+    let _ = lmb(&mut app, point.0, point.1);
 
     assert!(
         app.unit_menu().is_none(),
@@ -817,7 +815,6 @@ fn shift_click_plots_the_route_of_an_aircraft() {
         unit.path
     );
 }
-
 
 /// Without Shift the same click is the ordinary move order (`CURSOR_UNIT_GO` ->
 /// `ORDER_STATE_INIT`, `game_manager.cpp:6893-6898`) and the unit starts walking.

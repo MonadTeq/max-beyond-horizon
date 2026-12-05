@@ -13,8 +13,7 @@ fn hex_to_bytes(text: &str) -> Vec<u8> {
 
     (0..bytes.len() / 2)
         .map(|index| {
-            let pair =
-                std::str::from_utf8(&bytes[index * 2..index * 2 + 2]).expect("ascii hex");
+            let pair = std::str::from_utf8(&bytes[index * 2..index * 2 + 2]).expect("ascii hex");
             u8::from_str_radix(pair, 16).expect("valid hex byte")
         })
         .collect()
@@ -81,50 +80,49 @@ fn parse_cases(text: &str) -> Vec<VectorCase> {
         let case = cases.last_mut().expect("vector record before `case`");
 
         match key {
-                "planet" => {
+            "planet" => {
                 case.planet = parts.next().expect("planet").parse().expect("planet id");
             }
-                "levels" => {
+            "levels" => {
                 for (slot, value) in case.levels.iter_mut().zip(parts) {
                     *slot = value.parse().expect("resource level");
                 }
             }
-                "seed" => {
+            "seed" => {
                 case.seed = parts.next().expect("seed").parse().expect("seed value");
             }
-                "start" => {
+            "start" => {
                 let team: u8 = parts.next().expect("team").parse().expect("team id");
                 let x: i16 = parts.next().expect("x").parse().expect("start x");
                 let y: i16 = parts.next().expect("y").parse().expect("start y");
 
                 case.starts.push((team, x, y));
             }
-                "pass_table" => {
+            "pass_table" => {
                 case.pass_table = hex_to_bytes(parts.next().expect("pass table"));
             }
-                "tile_ids" => {
+            "tile_ids" => {
                 case.tile_ids = hex_to_u16(parts.next().expect("tile ids"));
             }
-                "surface" => {
+            "surface" => {
                 case.surface = hex_to_bytes(parts.next().expect("surface"));
             }
-                "alien_costs" => {
+            "alien_costs" => {
                 for (slot, value) in case.alien_costs.iter_mut().zip(parts) {
                     *slot = value.parse().expect("alien cost");
                 }
             }
-                "resources" => {
+            "resources" => {
                 case.resources = hex_to_u16(parts.next().expect("resources"));
             }
-                "placement" => {
-                let unit_type: u16 =
-                    parts.next().expect("unit type").parse().expect("unit type");
+            "placement" => {
+                let unit_type: u16 = parts.next().expect("unit type").parse().expect("unit type");
                 let x: i16 = parts.next().expect("x").parse().expect("placement x");
                 let y: i16 = parts.next().expect("y").parse().expect("placement y");
 
                 case.placements.push((unit_type, x, y));
             }
-                "rng_state" => {
+            "rng_state" => {
                 for (slot, value) in case.rng_state.iter_mut().zip(parts) {
                     *slot = value.parse::<u32>().expect("rng state word (decimal)");
                 }
@@ -169,7 +167,7 @@ fn assert_surface_matches(case: &str, got: &[u8], want: &[u8]) {
     assert_eq!(
         got.len(),
         want.len(),
-            "surface size mismatch in case {case}"
+        "surface size mismatch in case {case}"
     );
 
     for (index, (got, want)) in got.iter().zip(want.iter()).enumerate() {
@@ -191,7 +189,7 @@ fn matches_cpp_reference_vectors() {
 
     assert!(
         cases.len() >= 6,
-            "expected at least 6 vector cases, got {}",
+        "expected at least 6 vector cases, got {}",
         cases.len()
     );
 
@@ -202,13 +200,13 @@ fn matches_cpp_reference_vectors() {
         assert_eq!(
             case.surface.len(),
             MAP_CELLS,
-                "surface size, case {}",
+            "surface size, case {}",
             case.name
         );
         assert_eq!(
             case.resources.len(),
             MAP_CELLS,
-                "resource map size, case {}",
+            "resource map size, case {}",
             case.name
         );
 
@@ -236,7 +234,7 @@ fn matches_cpp_reference_vectors() {
             assert_eq!(
                 got,
                 *want,
-                    "resource map mismatch in case {} at index {} (x={}, y={})",
+                "resource map mismatch in case {} at index {} (x={}, y={})",
                 case.name,
                 index,
                 index % MAP_WIDTH as usize,
@@ -250,16 +248,15 @@ fn matches_cpp_reference_vectors() {
         assert_eq!(
             output.aliens.len(),
             case.placements.len(),
-                "alien placement count mismatch in case {}",
+            "alien placement count mismatch in case {}",
             case.name
         );
 
-        for (index, (got, want)) in output.aliens.iter().zip(case.placements.iter()).enumerate()
-        {
+        for (index, (got, want)) in output.aliens.iter().zip(case.placements.iter()).enumerate() {
             assert_eq!(
                 (got.unit_type as u16, got.position.x, got.position.y),
                 *want,
-                    "alien placement {index} mismatch in case {}",
+                "alien placement {index} mismatch in case {}",
                 case.name
             );
         }
@@ -270,7 +267,7 @@ fn matches_cpp_reference_vectors() {
         assert_eq!(
             rng.state(),
             case.rng_state,
-                "rng state mismatch in case {}",
+            "rng state mismatch in case {}",
             case.name
         );
     }
@@ -322,23 +319,23 @@ fn generated_resources_stay_within_bitfield() {
             assert_eq!(
                 bits & !(0x3FFFu16),
                 0,
-                    "unexpected bits outside amount/type/visibility in case {}: 0x{bits:04X}",
+                "unexpected bits outside amount/type/visibility in case {}: 0x{bits:04X}",
                 case.name
             );
             assert!(
                 entry.amount() <= 0x1F,
-                    "amount out of mask in case {}",
+                "amount out of mask in case {}",
                 case.name
             );
             assert!(
                 !(entry.bits() & 0x0F != 0) || entry.resource_type().is_some(),
-                    "amount without type in case {}",
+                "amount without type in case {}",
                 case.name
             );
             assert_eq!(
                 entry.visibility(),
                 0,
-                    "generation must not set team visibility (case {})",
+                "generation must not set team visibility (case {})",
                 case.name
             );
         }
@@ -350,7 +347,7 @@ fn generated_resources_stay_within_bitfield() {
         assert!(counts.gold_tiles > 0, "no gold in case {}", case.name);
         assert!(
             counts.raw_amount <= 0x1F * counts.raw_tiles,
-                "material amounts out of range in case {}",
+            "material amounts out of range in case {}",
             case.name
         );
     }
@@ -394,7 +391,7 @@ fn derive_surface_map_follows_pass_data_order() {
     assert_eq!(
         surface.get(1, 0),
         Surface::NONE,
-            "tile id outside pass table is NONE (C++ reads out of bounds)"
+        "tile id outside pass table is NONE (C++ reads out of bounds)"
     );
     assert_eq!(surface.get(5, 0), Surface::LAND, "tile id 0 stays LAND");
 }
@@ -480,7 +477,11 @@ fn ai_starting_position_is_land_and_away_from_taken() {
     let mut rng = Randomizer::new(0);
 
     let first = ai_choose_starting_position(&surface, &mut rng, &[]);
-    assert!(is_valid_starting_position(&surface, i32::from(first.x), i32::from(first.y)));
+    assert!(is_valid_starting_position(
+        &surface,
+        i32::from(first.x),
+        i32::from(first.y)
+    ));
 
     let taken = [Point::new(56, 56)];
     let second = ai_choose_starting_position(&surface, &mut rng, &taken);
@@ -489,7 +490,7 @@ fn ai_starting_position_is_land_and_away_from_taken() {
 
     assert!(
         dx * dx + dy * dy >= crate::ai::AI_SAFE_ENEMY_DISTANCE,
-            "{second:?} слишком близко к (56,56)"
+        "{second:?} слишком близко к (56,56)"
     );
     // The same seed and the same `taken` — the same point (determinism).
     let mut rng_a = Randomizer::new(5);
@@ -521,7 +522,7 @@ fn starting_position_requires_pure_land() {
     surface.set(2, 2, Surface::LAND | Surface::COAST);
     assert!(
         !is_valid_starting_position(&surface, 1, 1),
-            "coast is not land for starting positions"
+        "coast is not land for starting positions"
     );
 }
 
@@ -595,7 +596,7 @@ fn resource_bits_are_written_like_cpp() {
     assert_eq!(
         untouched,
         ResourceMapEntry::NONE,
-            "parity class (even x, odd y) stays empty"
+        "parity class (even x, odd y) stays empty"
     );
     assert_eq!(CARGO_GOLD_BITS, 0x40);
     assert_eq!(ResourceMapEntry::from_bits(0).bits(), 0);
@@ -645,20 +646,19 @@ fn menu_levels_are_ordered_across_the_whole_grid() {
         for &fuel in &levels {
             for &gold in &levels {
                 for &derelicts in &levels {
-                    let settings =
-                        GenerationSettings::from_menu_levels(raw, fuel, gold, derelicts);
+                    let settings = GenerationSettings::from_menu_levels(raw, fuel, gold, derelicts);
 
                     assert!(
                         settings.min_resources > 0,
-                            "min_resources must stay positive: {raw:?}/{fuel:?}/{gold:?}/{derelicts:?}"
+                        "min_resources must stay positive: {raw:?}/{fuel:?}/{gold:?}/{derelicts:?}"
                     );
                     assert!(
                         settings.max_resources > settings.min_resources,
-                            "max must exceed min: {raw:?}/{fuel:?}/{gold:?}/{derelicts:?}"
+                        "max must exceed min: {raw:?}/{fuel:?}/{gold:?}/{derelicts:?}"
                     );
                     assert!(
                         (33..=49).contains(&settings.mixed_resource_seperation),
-                            "mixed separation out of range: {}",
+                        "mixed separation out of range: {}",
                         settings.mixed_resource_seperation
                     );
 
@@ -668,11 +668,11 @@ fn menu_levels_are_ordered_across_the_whole_grid() {
                         assert!(values.normal_high >= values.normal_low, "{kind:?}");
                         assert!(
                             values.concentrate_high >= values.concentrate_low,
-                                "{kind:?}"
+                            "{kind:?}"
                         );
                         assert!(
                             values.concentrate_seperation > values.concentrate_diffusion,
-                                "{kind:?}"
+                            "{kind:?}"
                         );
                         assert!(values.concentrate_diffusion > 0, "{kind:?}");
                     }
@@ -686,7 +686,7 @@ fn menu_levels_are_ordered_across_the_whole_grid() {
                     assert_eq!(
                         (settings.alien_seperation, settings.alien_unit_value),
                         expected_alien,
-                            "derelict level {derelicts:?}"
+                        "derelict level {derelicts:?}"
                     );
                 }
             }
@@ -712,7 +712,7 @@ fn derive_surface_map_defaults_missing_cells_and_ignores_extras() {
     assert_eq!(
         surface.get(3, 0),
         Surface::NONE,
-            "cells beyond the input stay NONE"
+        "cells beyond the input stay NONE"
     );
 
     // More tile ids than map cells: the surplus is ignored, no panic.
@@ -749,7 +749,7 @@ fn approximate_distance_matches_the_cpp_formula() {
             assert_eq!(
                 approximate_distance(distance_x, distance_y),
                 approximate_distance(distance_y, distance_x),
-                    "({distance_x}, {distance_y})"
+                "({distance_x}, {distance_y})"
             );
         }
     }
@@ -796,7 +796,7 @@ fn map_generation_without_teams_is_seed_deterministic() {
     assert_eq!(
         first.map.surface.tiles(),
         surface.tiles(),
-            "generation keeps the input surface"
+        "generation keeps the input surface"
     );
 
     let mut other_setup = setup();
@@ -806,7 +806,7 @@ fn map_generation_without_teams_is_seed_deterministic() {
     assert_ne!(
         first.map.resources.tiles(),
         other.map.resources.tiles(),
-            "another seed must change the resource map"
+        "another seed must change the resource map"
     );
     assert_ne!(first_rng.state(), other_rng.state());
 }

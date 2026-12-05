@@ -15,7 +15,12 @@ fn spawn(
 ) -> UnitId {
     let flags = max_core::access::unit_type_flags(unit_type);
     let id = state
-        .spawn_unit(unit_type, max_core::team::TeamId::RED, Point::new(22, 22), flags)
+        .spawn_unit(
+            unit_type,
+            max_core::team::TeamId::RED,
+            Point::new(22, 22),
+            flags,
+        )
         .expect("юнит");
     id
 }
@@ -36,7 +41,7 @@ fn tank_menu_matches_cpp_order_and_contents() {
     assert_eq!(items[0].id, ItemId::Attack);
     assert!(
         items[0].enabled,
-            "attack — тумблер targeting_mode (UnitsManager_Popup_OnClick_TargetingMode)"
+        "attack — тумблер targeting_mode (UnitsManager_Popup_OnClick_TargetingMode)"
     );
     assert_eq!(items[1].id, ItemId::Enter);
     assert!(items[1].enabled);
@@ -104,12 +109,14 @@ fn stop_appears_only_with_path() {
         .iter()
         .any(|item| item.id == ItemId::Stop));
 
-    unit.path = Some(max_core::unit::UnitPath::Ground(max_core::unit::GroundPath {
-        end_x: 24,
-        end_y: 22,
-        step_index: 0,
-        steps: Vec::new(),
-    }));
+    unit.path = Some(max_core::unit::UnitPath::Ground(
+        max_core::unit::GroundPath {
+            end_x: 24,
+            end_y: 22,
+            step_index: 0,
+            steps: Vec::new(),
+        },
+    ));
 
     assert!(items_for(StateRef::from(&state), &unit)
         .iter()
@@ -133,7 +140,7 @@ fn builder_mid_build_offers_enabled_stop_instead_of_build() {
     let items = items_for(StateRef::from(&state), &unit);
     assert!(
         !items.iter().any(|item| item.id == ItemId::Build),
-            "во время стройки `Build` заменяется на `stop` (как C++)"
+        "во время стройки `Build` заменяется на `stop` (как C++)"
     );
     let stop = items
         .iter()
@@ -141,7 +148,7 @@ fn builder_mid_build_offers_enabled_stop_instead_of_build() {
         .expect("stop во время стройки");
     assert!(
         stop.enabled,
-            "stop отменяет стройку (GameManager_SelectBuildSite) — не серый"
+        "stop отменяет стройку (GameManager_SelectBuildSite) — не серый"
     );
     assert!(stop.note.is_empty());
     assert_eq!(stop.hotkey, '7');
@@ -164,7 +171,7 @@ fn halted_factory_offers_enabled_start() {
         .expect("start у остановленного завода");
     assert!(
         start.enabled,
-            "start продолжает стройку (UnitInfo::BuildOrder) — не серый"
+        "start продолжает стройку (UnitInfo::BuildOrder) — не серый"
     );
     assert!(start.note.is_empty());
 }
@@ -183,7 +190,7 @@ fn transport_lists_load_and_activate() {
 
     assert!(
         load.enabled,
-            "load — тумблер курсорного режима 7 (UnitsManager_Popup_OnClick_Load)"
+        "load — тумблер курсорного режима 7 (UnitsManager_Popup_OnClick_Load)"
     );
     assert!(load.note.is_empty());
 
@@ -290,7 +297,10 @@ fn stationary_building_offers_enabled_remove_and_upgrade_all() {
         .iter()
         .find(|item| item.id == ItemId::RemoveStationary)
         .expect("remove у здания");
-    assert!(remove.enabled, "remove открывает UnitsManager_SelfDestructMenu");
+    assert!(
+        remove.enabled,
+        "remove открывает UnitsManager_SelfDestructMenu"
+    );
 
     let upgrade_all = items
         .iter()
@@ -320,19 +330,23 @@ fn sentry_pressed_when_order_is_sentry() {
     let id = spawn(&mut state, UnitType::Tank);
     let mut unit = state.snapshot().unit(id).expect("танк").clone();
 
-    assert!(!items_for(StateRef::from(&state), &unit)
-        .iter()
-        .find(|item| item.id == ItemId::Sentry)
-        .expect("sentry")
-        .pressed);
+    assert!(
+        !items_for(StateRef::from(&state), &unit)
+            .iter()
+            .find(|item| item.id == ItemId::Sentry)
+            .expect("sentry")
+            .pressed
+    );
 
     unit.orders = UnitOrder::Sentry;
 
-    assert!(items_for(StateRef::from(&state), &unit)
-        .iter()
-        .find(|item| item.id == ItemId::Sentry)
-        .expect("sentry")
-        .pressed);
+    assert!(
+        items_for(StateRef::from(&state), &unit)
+            .iter()
+            .find(|item| item.id == ItemId::Sentry)
+            .expect("sentry")
+            .pressed
+    );
 }
 
 /// The `sentry` item follows the **`SENTRY_UNIT` flag of `SC_UNITS`**, not the
@@ -480,7 +494,11 @@ fn hotkey_uses_position_then_first_letter() {
     assert_eq!(menu.key(Key::Char('d')), Some(MenuKey::Item(3)));
     assert_eq!(menu.key(Key::Escape), Some(MenuKey::Close));
     assert_eq!(menu.key(Key::Enter), None, "Enter в C++ попапе не работает");
-    assert_eq!(menu.key(Key::Down), None, "стрелки в C++ попапе не работают");
+    assert_eq!(
+        menu.key(Key::Down),
+        None,
+        "стрелки в C++ попапе не работают"
+    );
 }
 
 #[test]
@@ -504,7 +522,7 @@ fn disabled_item_is_not_activated_by_click_or_key() {
     assert_eq!(
         menu_event(&menu, crate::ui::InputEvent::MouseClick(centre.0, centre.1)),
         MenuEvent::None,
-            "отключённый пункт не срабатывает"
+        "отключённый пункт не срабатывает"
     );
     assert_eq!(
         menu_event(&menu, crate::ui::InputEvent::Key(Key::Char('1'))),
@@ -530,8 +548,13 @@ fn disabled_item_is_not_activated_by_click_or_key() {
 fn sentry_click_produces_p1_order() {
     let mut state = test_state();
     let id = spawn(&mut state, UnitType::Tank);
-    let command = p1_order(StateRef::from(&state), id, UnitOrder::Sentry, UnitOrderState::ExecutingOrder)
-        .expect("приказ");
+    let command = p1_order(
+        StateRef::from(&state),
+        id,
+        UnitOrder::Sentry,
+        UnitOrderState::ExecutingOrder,
+    )
+    .expect("приказ");
 
     match command {
         max_core::input::Command::Order(packet) => {
@@ -550,10 +573,18 @@ fn sentry_click_produces_p1_order() {
     // Application: the order reaches the unit (`events::apply_command`).
     let mut state = test_state();
     let id = spawn(&mut state, UnitType::Tank);
-    let command = p1_order(StateRef::from(&state), id, UnitOrder::Sentry, UnitOrderState::ExecutingOrder)
-        .expect("приказ");
+    let command = p1_order(
+        StateRef::from(&state),
+        id,
+        UnitOrder::Sentry,
+        UnitOrderState::ExecutingOrder,
+    )
+    .expect("приказ");
     state.apply_now(command.clone());
-    assert_eq!(state.snapshot().unit(id).expect("танк").orders, UnitOrder::Sentry);
+    assert_eq!(
+        state.snapshot().unit(id).expect("танк").orders,
+        UnitOrder::Sentry
+    );
     assert_eq!(
         state.snapshot().unit(id).expect("танк").state,
         UnitOrderState::ExecutingOrder
@@ -584,7 +615,10 @@ fn reaction_fire_order_matches_the_processor_of_the_new_order() {
             max_core::input::OrderPayload::P1(p1) => {
                 assert_eq!(p1.order, UnitOrder::Sentry);
                 assert_eq!(p1.state, UnitOrderState::ExecutingOrder);
-                assert!(!p1.disabled_reaction_fire, "sentry-клик сбрасывает Manual-флаг");
+                assert!(
+                    !p1.disabled_reaction_fire,
+                    "sentry-клик сбрасывает Manual-флаг"
+                );
             }
             other => panic!("ожидался P1, получен {other:?}"),
         },
@@ -628,7 +662,13 @@ fn reaction_fire_order_matches_the_processor_of_the_new_order() {
         state.snapshot().unit(id).expect("танк").orders,
         UnitOrder::Await
     );
-    assert!(state.snapshot().unit(id).expect("танк").disabled_reaction_fire);
+    assert!(
+        state
+            .snapshot()
+            .unit(id)
+            .expect("танк")
+            .disabled_reaction_fire
+    );
 }
 
 #[test]
@@ -639,7 +679,8 @@ fn repair_mode_click_needs_cargo_and_sets_parent() {
 
     state.unit_mut(repair).expect("repair").storage = 0;
 
-    let error = cursor_mode_click(StateRef::from(&state), repair, tank, CURSOR_REPAIR).expect_err("нет груза");
+    let error = cursor_mode_click(StateRef::from(&state), repair, tank, CURSOR_REPAIR)
+        .expect_err("нет груза");
     assert!(error.contains("storage"), "сообщение об отсутствии груза");
 
     state.unit_mut(repair).expect("repair").storage = 3;
@@ -678,7 +719,7 @@ fn enter_mode_click_orders_move_to_unit() {
     assert_eq!(
         state.snapshot().order_data(tank).move_to,
         Point::new(25, 22),
-            "цель — клетка транспорта"
+        "цель — клетка транспорта"
     );
 }
 

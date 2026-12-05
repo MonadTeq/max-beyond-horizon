@@ -1153,8 +1153,8 @@ impl SdlWindow {
             return Ok(adapters.clone());
         }
 
-        let adapters =
-            GpuPresenter::probe_adapters().map_err(|error| WindowError::new("gpu_adapters", error))?;
+        let adapters = GpuPresenter::probe_adapters()
+            .map_err(|error| WindowError::new("gpu_adapters", error))?;
         self.gpu_adapters = Some(adapters.clone());
 
         Ok(adapters)

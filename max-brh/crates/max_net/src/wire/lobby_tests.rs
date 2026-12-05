@@ -15,7 +15,7 @@ const PACKET_35_HEX: &str = "730a000b00020106000000527573742332";
 const PACKET_37_HEX: &str = "750a000700000002000000400000006161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616140000000303132333435363738396162636465663031323334353637383961626364656630313233343536373839616263646566303132333435363738396162636465665343454e4152494f000000000000000000000000000000000000000000000000000001000000030000000000000001000000c80000000100000001000000010000000000000000000000000000000101524544000000000000000000000000000000000000000000000000000000475245454e00000000000000000000000000000000000000000000000000424c5545000000000000000000000000000000000000000000000000000047524159000000000000000000000000000000000000000000000000000007000000";
 const PACKET_44_HEX: &str = "7c0a000008000004000000486f7374";
 const PACKET_47_HEX: &str =
-        "7f0a000b007f00000121cbcdcd52757374000000000000000000000000000000000000000000000000000000";
+    "7f0a000b007f00000121cbcdcd52757374000000000000000000000000000000000000000000000000000000";
 
 const LOBBY_VECTORS: &str = include_str!("../../../../tools/lobby_vectors/vectors.txt");
 
@@ -45,7 +45,7 @@ fn decode_reference(number: u8, literal: &str) -> (Vec<u8>, LobbyPacket) {
     assert_eq!(
         literal,
         generated_vector(number),
-            "inline literal drifted from the C++ vector file"
+        "inline literal drifted from the C++ vector file"
     );
     let frame = hex_bytes(literal);
     let packet = match Packet::decode(&frame).expect("reference frame decodes") {
@@ -215,8 +215,8 @@ fn packet_37_scenario_settings_match_cpp_bytes() {
     assert_eq!(
         settings.mission_hashes,
         vec![
-                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
-                "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_string(),
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_string(),
         ]
     );
     assert_eq!(settings.world_name.as_str(), "SCENARIO");
@@ -227,10 +227,10 @@ fn packet_37_scenario_settings_match_cpp_bytes() {
             .default_team_names
             .map(|name| name.as_str().into_owned()),
         [
-                "RED".to_string(),
-                "GREEN".to_string(),
-                "BLUE".to_string(),
-                "GRAY".to_string()
+            "RED".to_string(),
+            "GREEN".to_string(),
+            "BLUE".to_string(),
+            "GRAY".to_string()
         ]
     );
     assert_eq!(settings.rng_seed, 7);

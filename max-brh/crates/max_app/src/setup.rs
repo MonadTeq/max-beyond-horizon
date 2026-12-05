@@ -462,8 +462,7 @@ pub const CLAN_BONUS_LINES: usize = 3;
 
 /// `_(7f53)` (`language.json`, en-US) — `ClanSelectMenu::SelectMenuItems` for
 /// `TEAM_CLAN_RANDOM`: no clan chosen, the computer picks one at random.
-pub const MSG_NO_CLAN_CHOSEN: &str =
-    "No clan chosen - computer will choose a clan at random.";
+pub const MSG_NO_CLAN_CHOSEN: &str = "No clan chosen - computer will choose a clan at random.";
 
 /// `Clans::AttributeID` → displayed attribute, in `DrawClanUpgrades` order
 /// (`clanselectmenu.cpp:166-169`): the C++ array index maps to the unit
@@ -940,7 +939,9 @@ impl GameSetupForm {
             | Key::Right
             | Key::PageUp
             | Key::PageDown
-            | Key::Alt(_) | Key::Other | Key::F1 => SetupTransition::None,
+            | Key::Alt(_)
+            | Key::Other
+            | Key::F1 => SetupTransition::None,
         }
     }
 
@@ -1327,8 +1328,7 @@ impl GameSetupForm {
         // A slot that is no longer a computer slot has no driver: the choice belongs
         // to the computer role (`LocalSetup::validate` refuses anything else).
         if kind != TeamKind::Computer {
-            self.setup
-                .set_team_driver(TeamId(row as u8), None);
+            self.setup.set_team_driver(TeamId(row as u8), None);
         }
 
         self.setup.team_types[row] = kind;
@@ -1503,7 +1503,11 @@ impl GameSetupForm {
         let mut parts = Vec::new();
 
         for row in 0..LOCAL_TEAM_COUNT {
-            let Some(driver) = self.setup.team_drivers.get(row).and_then(|driver| driver.as_ref())
+            let Some(driver) = self
+                .setup
+                .team_drivers
+                .get(row)
+                .and_then(|driver| driver.as_ref())
             else {
                 continue;
             };

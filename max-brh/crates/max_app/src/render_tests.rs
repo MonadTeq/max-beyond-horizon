@@ -13,7 +13,7 @@ fn the_air_shadow_is_drawn_below_and_right_of_the_hull() {
     assert_eq!(
         shadow_render_offset(&presentation),
         (0, 0),
-            "shadow under the hull"
+        "shadow under the hull"
     );
 
     // `UnitInfo::Redraw` for `MOBILE_AIR_UNIT | HOVERING`.
@@ -21,7 +21,7 @@ fn the_air_shadow_is_drawn_below_and_right_of_the_hull() {
     assert_eq!(
         shadow_render_offset(&presentation),
         (64, 64),
-            "a flying aircraft's shadow is one cell down-right (airborne look)"
+        "a flying aircraft's shadow is one cell down-right (airborne look)"
     );
 
     // A takeoff step of `Take()`: `shadow_offset -= 16` → a smaller shift.
@@ -59,18 +59,18 @@ fn the_flight_bob_follows_shake_air() {
     assert_eq!(
         bobbed_shadow_offset(&presentation, (0, -2)),
         Point::new(-64, -60),
-            "shadow_offset -= 2 * offset"
+        "shadow_offset -= 2 * offset"
     );
     let bobbing = bobbed_shadow_offset(&presentation, (0, -2));
     assert_eq!(
         (-bobbing.x, -bobbing.y),
         (64, 60),
-            "the shadow moves 3 × 2 px north of its base"
+        "the shadow moves 3 × 2 px north of its base"
     );
     assert_eq!(
         bobbed_shadow_offset(&presentation, (0, 0)),
         presentation.shadow_offset,
-            "no bob — the stored shadow offset is unchanged"
+        "no bob — the stored shadow offset is unchanged"
     );
 }
 
@@ -182,7 +182,10 @@ fn the_hull_of_a_dying_unit_is_not_drawn() {
     // `UnitsManager_StartExplosion` (`units_manager.cpp:3995-3997`).
     tank.hits = 0;
     tank.state = UnitOrderState::Destroy;
-    assert!(!hull_sprite_drawn(&tank), "the hull of a dying unit is gone");
+    assert!(
+        !hull_sprite_drawn(&tank),
+        "the hull of a dying unit is gone"
+    );
     assert!(!dead_unit_sprite_drawn(&tank));
 
     // `LNDEXPLD`/`HITEXPLD` have `hits == 0` for their whole life by `SC_ATTRI`
@@ -272,7 +275,7 @@ fn frame_index_uses_the_given_body_angle_and_power_on_offset() {
         assert_eq!(
             unit_frame_index_for_angle(&unit, 10, 100, angle),
             10 + usize::from(angle),
-                "кадр корпуса = image_base + angle"
+            "кадр корпуса = image_base + angle"
         );
     }
     assert_eq!(unit_frame_index(&unit, 10, 100), 17);
@@ -352,7 +355,7 @@ fn builder_work_cycle_matches_the_cpp_plus_eight_minus_sixteen_loop() {
         assert_eq!(
             unit_frame_index_for_animation(&engineer, 0, 32, 3, step),
             19,
-                "ENGINEER держит DrawSpriteFrame(image_index + 16)"
+            "ENGINEER держит DrawSpriteFrame(image_index + 16)"
         );
     }
 
@@ -404,7 +407,7 @@ fn spinning_turret_walks_through_its_d_resource_frames() {
     assert_eq!(
         frame(&awac_info, &awac, 30),
         Some(8),
-            "wrap to turret_image_base"
+        "wrap to turret_image_base"
     );
     assert_eq!(frame(&awac_info, &awac, 31), Some(9));
 
@@ -433,7 +436,7 @@ fn spinning_turret_walks_through_its_d_resource_frames() {
     let tank = UnitInfo::new(UnitType::Tank, TeamId::RED, UnitId(3));
     assert!(
         !spinning_turret_animation_active(&tank),
-            "TANK has TURRET_SPRITE, not SPINNING_TURRET"
+        "TANK has TURRET_SPRITE, not SPINNING_TURRET"
     );
     assert_eq!(frame(&info(8, 0), &scanner, 5), None);
 }
@@ -490,7 +493,7 @@ fn enemy_units_are_rendered_only_when_visible() {
             .unit(enemy)
             .unwrap()
             .is_visible_to_team(TeamId::RED),
-            "чужой юнит вне FOV не виден"
+        "чужой юнит вне FOV не виден"
     );
 
     // Without assets units are drawn with markers: own — one.
@@ -503,7 +506,7 @@ fn enemy_units_are_rendered_only_when_visible() {
             55 * 64 + 32 - app.viewport().origin().1
         ),
         Some(MARKER_COLORS[0]),
-            "свой маркер на карте"
+        "свой маркер на карте"
     );
 
     // Appeared in the FOV (survey/radar) — a foreign one is drawn too.

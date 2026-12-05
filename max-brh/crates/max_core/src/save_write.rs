@@ -50,9 +50,9 @@ use crate::game::GameState;
 use crate::geo::{Point, MAP_TILES};
 use crate::hash::{MapHash, MapHashObject, UnitHash};
 use crate::save::{
-    AiPlayerState, GameManagerState, HeatMap, IniOptions, IniPreferences, MessageLogEntry, SaveFile,
-    SaveFormatHeader, SaveTeamUnits, SaveUnit, SavedComplex, SavedUnitValues, SpottedUnit,
-    SAVE_TEAM_COUNT,
+    AiPlayerState, GameManagerState, HeatMap, IniOptions, IniPreferences, MessageLogEntry,
+    SaveFile, SaveFormatHeader, SaveTeamUnits, SaveUnit, SavedComplex, SavedUnitValues,
+    SpottedUnit, SAVE_TEAM_COUNT,
 };
 use crate::team::{Complex, TeamInfoUi, TeamKind};
 use crate::unit::{UnitId, UnitInfo, UnitListKind};
@@ -384,18 +384,16 @@ pub(crate) fn build_save_file(state: &GameState) -> SaveFile {
 
     for team in 0..SAVE_TEAM_COUNT {
         let units = &state.team_units[team];
-        let mut base_values: [SavedUnitValues; UNIT_COUNT] = std::array::from_fn(|_| {
-            SavedUnitValues {
+        let mut base_values: [SavedUnitValues; UNIT_COUNT] =
+            std::array::from_fn(|_| SavedUnitValues {
                 object_index: 0,
                 values: UnitValues::new(),
-            }
-        });
-        let mut current_values: [SavedUnitValues; UNIT_COUNT] = std::array::from_fn(|_| {
-            SavedUnitValues {
+            });
+        let mut current_values: [SavedUnitValues; UNIT_COUNT] =
+            std::array::from_fn(|_| SavedUnitValues {
                 object_index: 0,
                 values: UnitValues::new(),
-            }
-        });
+            });
 
         // C++ `TeamUnits::FileSave` writes **all base** values first, then
         // all current ones — object numbers are assigned in this same order.
@@ -535,7 +533,9 @@ pub(crate) fn build_save_file(state: &GameState) -> SaveFile {
         });
     }
     for ((x, y), units) in current_cells {
-        map_hash.bucket_mut(x, y).push(MapHashObject { x, y, units });
+        map_hash
+            .bucket_mut(x, y)
+            .push(MapHashObject { x, y, units });
     }
 
     // --- heat maps × 4 (playing teams only) ---
@@ -806,11 +806,15 @@ fn walk_unit(
     };
 
     let parent_object_index = match info.parent_unit {
-        Some(parent) if parent != id => walk_unit(state, parent, layout, units, depth + 1).unwrap_or(0),
+        Some(parent) if parent != id => {
+            walk_unit(state, parent, layout, units, depth + 1).unwrap_or(0)
+        }
         _ => 0,
     };
     let enemy_object_index = match info.enemy_unit {
-        Some(enemy) if enemy != id => walk_unit(state, enemy, layout, units, depth + 1).unwrap_or(0),
+        Some(enemy) if enemy != id => {
+            walk_unit(state, enemy, layout, units, depth + 1).unwrap_or(0)
+        }
         _ => 0,
     };
 

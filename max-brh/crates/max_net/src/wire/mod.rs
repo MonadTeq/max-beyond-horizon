@@ -33,9 +33,9 @@ pub use network::{
 };
 pub use reader::{Reader, WireError, WireName, WireResult, Writer};
 pub use state::{
-    decode_audit, decode_game_options, decode_save_request, decode_state_sync,
-    encode_audit, encode_game_options, encode_save_request, encode_state_sync, encode_team_param,
-    state_sync_for, GameOptions, ResearchTopicWire, SaveRequest, StateSync, StateSyncTail, UnitState,
+    decode_audit, decode_game_options, decode_save_request, decode_state_sync, encode_audit,
+    encode_game_options, encode_save_request, encode_state_sync, encode_team_param, state_sync_for,
+    GameOptions, ResearchTopicWire, SaveRequest, StateSync, StateSyncTail, UnitState,
     STATE_SYNC_UNITS_PER_PACKET, UNIT_END,
 };
 

@@ -128,7 +128,11 @@ fn arm_saboteur(app: &mut App, saboteur: UnitId, target: UnitId, steal: bool) {
 }
 
 fn log_has(app: &App, needle: &str) -> bool {
-    app.hud().log.lines().iter().any(|line| line.contains(needle))
+    app.hud()
+        .log
+        .lines()
+        .iter()
+        .any(|line| line.contains(needle))
 }
 
 /// The saboteur's side: «%s has been disabled!» + `V_M249`
@@ -150,12 +154,7 @@ fn disabling_an_enemy_unit_is_announced_to_the_saboteur() {
         let target_grid = free_point(&app, center);
         let target = spawn(&mut app, UnitType::Tank, TeamId(1), target_grid);
         let saboteur_grid = free_point(&app, Point::new(target_grid.x + 1, target_grid.y));
-        let saboteur = spawn(
-            &mut app,
-            UnitType::Infiltrator,
-            TeamId::RED,
-            saboteur_grid,
-        );
+        let saboteur = spawn(&mut app, UnitType::Infiltrator, TeamId::RED, saboteur_grid);
         arm_saboteur(&mut app, saboteur, target, false);
         app.take_sounds();
 
@@ -202,12 +201,7 @@ fn a_disabled_own_unit_is_reported_to_its_owner() {
         let own_grid = free_point(&app, center);
         let own = spawn(&mut app, UnitType::Tank, TeamId::RED, own_grid);
         let saboteur_grid = free_point(&app, Point::new(own_grid.x + 1, own_grid.y));
-        let saboteur = spawn(
-            &mut app,
-            UnitType::Infiltrator,
-            TeamId(1),
-            saboteur_grid,
-        );
+        let saboteur = spawn(&mut app, UnitType::Infiltrator, TeamId(1), saboteur_grid);
         arm_saboteur(&mut app, saboteur, own, false);
         app.take_sounds();
 
@@ -253,12 +247,7 @@ fn capturing_an_enemy_unit_is_announced() {
         let target_grid = free_point(&app, center);
         let target = spawn(&mut app, UnitType::Tank, TeamId(1), target_grid);
         let saboteur_grid = free_point(&app, Point::new(target_grid.x + 1, target_grid.y));
-        let saboteur = spawn(
-            &mut app,
-            UnitType::Infiltrator,
-            TeamId::RED,
-            saboteur_grid,
-        );
+        let saboteur = spawn(&mut app, UnitType::Infiltrator, TeamId::RED, saboteur_grid);
         arm_saboteur(&mut app, saboteur, target, true);
         app.take_sounds();
 
@@ -300,12 +289,7 @@ fn the_notification_is_not_part_of_the_snapshot() {
         let target_grid = free_point(&app, center);
         let target = spawn(&mut app, UnitType::Tank, TeamId(1), target_grid);
         let saboteur_grid = free_point(&app, Point::new(target_grid.x + 1, target_grid.y));
-        let saboteur = spawn(
-            &mut app,
-            UnitType::Infiltrator,
-            TeamId::RED,
-            saboteur_grid,
-        );
+        let saboteur = spawn(&mut app, UnitType::Infiltrator, TeamId::RED, saboteur_grid);
 
         arm_saboteur(&mut app, saboteur, target, false);
         let before = app.state_ref().snapshot_bytes();
@@ -321,10 +305,9 @@ fn the_notification_is_not_part_of_the_snapshot() {
             after,
             "reading the report does not mutate the state"
         );
-        assert!(
-            app.state_ref()
-                .unit(target)
-                .is_some_and(|unit| unit.orders == UnitOrder::Disable)
-        );
+        assert!(app
+            .state_ref()
+            .unit(target)
+            .is_some_and(|unit| unit.orders == UnitOrder::Disable));
     });
 }

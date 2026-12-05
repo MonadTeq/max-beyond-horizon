@@ -58,7 +58,10 @@ const POW_SCALE: u128 = 1 << 48;
 /// `UpgradeControl_Factors[id]`; `0` for an unknown id.
 #[inline]
 pub fn upgrade_control_factor(id: u8) -> i32 {
-    UPGRADE_CONTROL_FACTORS.get(id as usize).copied().unwrap_or(0)
+    UPGRADE_CONTROL_FACTORS
+        .get(id as usize)
+        .copied()
+        .unwrap_or(0)
 }
 
 /// `TeamUnits_UpgradeOffsetFactor` (`teamunits.cpp:271`) — attribute step:
@@ -340,17 +343,23 @@ pub fn research_new_turn(
 
         if info.research_topics[index].turns_to_complete == 0 {
             let factor = RESEARCH_TOPIC_FACTORS[index];
-            let turns = research_turns_to_complete(info.research_topics[index].research_level, factor);
+            let turns =
+                research_turns_to_complete(info.research_topics[index].research_level, factor);
             info.research_topics[index].turns_to_complete = turns.max(0) as u32;
         }
 
         let allocation = info.research_topics[index].allocation;
-        info.research_topics[index].turns_to_complete =
-            info.research_topics[index].turns_to_complete.saturating_sub(allocation);
+        info.research_topics[index].turns_to_complete = info.research_topics[index]
+            .turns_to_complete
+            .saturating_sub(allocation);
 
         if info.research_topics[index].turns_to_complete == 0 {
             info.research_topics[index].research_level += 1;
-            apply_research_upgrades(team_units, topic, info.research_topics[index].research_level);
+            apply_research_upgrades(
+                team_units,
+                topic,
+                info.research_topics[index].research_level,
+            );
             events.push(ResearchEvent {
                 team,
                 topic,
@@ -384,13 +393,7 @@ pub fn update_research_progress(topic: &mut ResearchTopicInfo, factor: i32, allo
 /// Unlike [`upgrade_cost_step_with`] (UI control), there is no check of
 /// `current > amount` here: C++ `TeamUnits_GetUpgradeCost` subtracts the step unconditionally
 /// (`teamunits.cpp:237`), and the `uint16_t` formula parameter truncates the value.
-pub fn team_upgrade_cost_step(
-    id: u8,
-    current: u16,
-    factor: u16,
-    base: u16,
-    offset: u16,
-) -> i32 {
+pub fn team_upgrade_cost_step(id: u8, current: u16, factor: u16, base: u16, offset: u16) -> i32 {
     let first = upgrade_control_cost(id, current, factor, base);
     let next = if id == ATTRIB_TURNS {
         i32::from(current) - i32::from(offset)
@@ -541,7 +544,8 @@ impl UpgradeQuote {
             return false;
         }
         let cost = self.cost();
-        if cost < 0 || cost >= UPGRADE_COST_LIMIT || u32::try_from(cost).unwrap_or(u32::MAX) > gold {
+        if cost < 0 || cost >= UPGRADE_COST_LIMIT || u32::try_from(cost).unwrap_or(u32::MAX) > gold
+        {
             return false;
         }
         if (self.attribute == ATTRIB_HITS || self.attribute == ATTRIB_SPEED)

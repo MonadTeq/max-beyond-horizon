@@ -109,17 +109,23 @@ fn transfer_menu_info_matches_get_cargo_info_for_own_complex() {
     let truck = spawn_truck(&mut state, UnitType::SupplyTruck, Point::new(21, 21));
 
     assert_eq!(
-        state.snapshot().transfer_menu_cargo_info(mine, truck, CargoType::Raw),
+        state
+            .snapshot()
+            .transfer_menu_cargo_info(mine, truck, CargoType::Raw),
         (15, 75),
         "mine 25 + ADUMP 50"
     );
     assert_eq!(
-        state.snapshot().transfer_menu_cargo_info(truck, mine, CargoType::Raw),
+        state
+            .snapshot()
+            .transfer_menu_cargo_info(truck, mine, CargoType::Raw),
         (0, 50),
         "у грузовика нет комплекса — только storage/ATTRIB_STORAGE"
     );
     assert_eq!(
-        state.snapshot().complex_free_capacity(TeamId::RED, complex, CargoType::Raw),
+        state
+            .snapshot()
+            .complex_free_capacity(TeamId::RED, complex, CargoType::Raw),
         60
     );
 }
@@ -161,7 +167,9 @@ fn xfer_takes_materials_from_the_whole_connected_complex() {
     // `TransferMenu_GetUnitCargoInfo`: the source has a complex different from
     // the target's (the truck has none) — the whole pool is shown.
     assert_eq!(
-        state.snapshot().transfer_menu_cargo_info(dump, truck, CargoType::Raw),
+        state
+            .snapshot()
+            .transfer_menu_cargo_info(dump, truck, CargoType::Raw),
         (20, 75),
         "запас комплекса 20, ёмкость 25 (шахта) + 50 (ADUMP)"
     );
@@ -187,7 +195,9 @@ fn xfer_takes_materials_from_the_whole_connected_complex() {
         "остаток взят из шахты того же комплекса"
     );
     assert_eq!(
-        state.snapshot().get_cargo_info(TeamId::RED, mine_complex)
+        state
+            .snapshot()
+            .get_cargo_info(TeamId::RED, mine_complex)
             .0
             .raw,
         8,
@@ -332,14 +342,20 @@ fn find_unit_with_cargo_type_follows_stationary_order() {
     );
 
     // The stationary list — by y; equal y inserts the new building earlier.
-    let found = state.snapshot().find_unit_with_cargo_type(TeamId::RED, complex, CargoType::Raw);
+    let found = state
+        .snapshot()
+        .find_unit_with_cargo_type(TeamId::RED, complex, CargoType::Raw);
     assert!(found == Some(first) || found == Some(second));
     assert_eq!(
-        state.snapshot().find_unit_with_cargo_type(TeamId::RED, complex, CargoType::Fuel),
+        state
+            .snapshot()
+            .find_unit_with_cargo_type(TeamId::RED, complex, CargoType::Fuel),
         None
     );
     assert_eq!(
-        state.snapshot().find_unit_with_cargo_type(TeamId::RED, complex, CargoType::Raw)
+        state
+            .snapshot()
+            .find_unit_with_cargo_type(TeamId::RED, complex, CargoType::Raw)
             .and_then(|id| state.snapshot().unit(id))
             .map(|unit| unit.unit_type),
         Some(UnitType::MaterialStorage)
@@ -365,7 +381,12 @@ fn dump_capacities_match_cpp_attribute_storage() {
     // `MINING_STATION`, column `Strg` = 25 (Klei `SC_ATTRI`
     // `MININGST.Storage capacity` = 25). `Cargo_GetCargoCapacity`
     // (`cargo.cpp:50`) returns it for the mine's `CARGO_TYPE_RAW`.
-    let mine = spawn_in_complex(&mut state, UnitType::MiningStation, Point::new(28, 20), None);
+    let mine = spawn_in_complex(
+        &mut state,
+        UnitType::MiningStation,
+        Point::new(28, 20),
+        None,
+    );
 
     for (id, expected) in [(adump, 50), (fdump, 50), (goldsm, 50), (mine, 25)] {
         let unit = state.snapshot().unit(id).expect("dump");

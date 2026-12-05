@@ -118,7 +118,8 @@ impl HdTile {
                 continue;
             }
 
-            let key = (u32::from(texel[0]) << 16) | (u32::from(texel[1]) << 8) | u32::from(texel[2]);
+            let key =
+                (u32::from(texel[0]) << 16) | (u32::from(texel[1]) << 8) | u32::from(texel[2]);
             let index = *cache.entry(key).or_insert_with(|| {
                 let mut best = colors[0].0;
                 let mut best_distance = i32::MAX;
@@ -312,11 +313,7 @@ impl HdTerrainAtlas {
     /// Static tiles contribute 0; the water/cycle tiles keep one index byte per
     /// HD texel in addition to the RGBA pixels (`HdStats::tiles_bytes`).
     pub fn index_bytes(&self) -> usize {
-        self.tiles
-            .iter()
-            .flatten()
-            .map(HdTile::index_bytes)
-            .sum()
+        self.tiles.iter().flatten().map(HdTile::index_bytes).sum()
     }
 
     /// `true` when there is nothing to draw at all.
@@ -422,10 +419,9 @@ impl HdTerrainAtlas {
         match self.hd_tile(tile_id) {
             Some(tile) => render_hd_tile_into(dst, tile, rect, palette),
             None => match palette {
-                Some(palette) => {
-                    self.source
-                        .render_tile_into_with_palette(dst, grid, rect, palette)
-                }
+                Some(palette) => self
+                    .source
+                    .render_tile_into_with_palette(dst, grid, rect, palette),
                 None => self.source.render_tile_into(dst, grid, rect),
             },
         }
@@ -480,10 +476,9 @@ impl HdTerrainAtlas {
         match self.hd_tile(tile_id) {
             Some(tile) => render_hd_tile_cpp_into(dst, tile, rect, palette),
             None => match palette {
-                Some(palette) => {
-                    self.source
-                        .render_tile_cpp_into_with_palette(dst, grid, rect, palette)
-                }
+                Some(palette) => self
+                    .source
+                    .render_tile_cpp_into_with_palette(dst, grid, rect, palette),
                 None => self.source.render_tile_cpp_into(dst, grid, rect),
             },
         }
@@ -515,11 +510,7 @@ fn render_hd_tile_into(
             let color = hd_tile_color(tile, offset, palette);
 
             if let Some(color) = color {
-                if dst.set(
-                    rect.ulx + local_x as i32,
-                    rect.uly + local_y as i32,
-                    color,
-                ) {
+                if dst.set(rect.ulx + local_x as i32, rect.uly + local_y as i32, color) {
                     painted += 1;
                 }
             }
@@ -551,11 +542,7 @@ fn render_hd_tile_cpp_into(
             let color = hd_tile_color(tile, offset, palette);
 
             if let Some(color) = color {
-                if dst.set(
-                    rect.ulx + local_x as i32,
-                    rect.uly + local_y as i32,
-                    color,
-                ) {
+                if dst.set(rect.ulx + local_x as i32, rect.uly + local_y as i32, color) {
                     painted += 1;
                 }
             }

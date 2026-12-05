@@ -438,7 +438,10 @@ fn the_frame_is_drawn_while_the_pointer_moves() {
             .flat_map(|y| (0..frame.width() as i32).map(move |x| (x, y)))
             .filter(|(x, y)| frame.get(*x, *y) == Some(yellow))
             .count();
-        assert!(yellow_pixels >= 3, "the frame is drawn in the overlay color");
+        assert!(
+            yellow_pixels >= 3,
+            "the frame is drawn in the overlay color"
+        );
         assert_eq!(
             frame.get(ulx, uly),
             Some(yellow),

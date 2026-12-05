@@ -99,7 +99,11 @@ fn click(app: &mut App, x: i32, y: i32) {
 }
 
 fn log_has(app: &App, needle: &str) -> bool {
-    app.hud().log.lines().iter().any(|line| line.contains(needle))
+    app.hud()
+        .log
+        .lines()
+        .iter()
+        .any(|line| line.contains(needle))
 }
 
 /// An adjacent, reachable, empty cell of the unit — a valid move target.
@@ -165,7 +169,11 @@ fn the_press_does_not_move_the_focused_unit_but_the_release_does() {
         // The release in the press cell: the click action — a move order.
         handle_session_input(&mut app, InputEvent::MouseRelease(dx, dy));
 
-        let preview = app.hud().preview.as_ref().expect("the release builds a route");
+        let preview = app
+            .hud()
+            .preview
+            .as_ref()
+            .expect("the release builds a route");
         assert_eq!(preview.to, destination);
         assert!(
             log_has(&app, "Move:"),
@@ -260,7 +268,10 @@ fn a_press_and_release_in_different_cells_without_a_drag_issues_no_order() {
         let press_cell = viewport.screen_to_grid(press.0 - MAIN_MAP.ulx, press.1 - MAIN_MAP.uly);
         let release_cell =
             viewport.screen_to_grid(release.0 - MAIN_MAP.ulx, release.1 - MAIN_MAP.uly);
-        assert_ne!(press_cell, release_cell, "the fixture must cross a cell border");
+        assert_ne!(
+            press_cell, release_cell,
+            "the fixture must cross a cell border"
+        );
 
         handle_session_input(&mut app, InputEvent::MouseClick(press.0, press.1));
         handle_session_input(&mut app, InputEvent::MouseRelease(release.0, release.1));

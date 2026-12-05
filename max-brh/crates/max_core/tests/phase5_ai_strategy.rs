@@ -134,8 +134,7 @@ fn strategy_selection_is_seeded_and_reproducible() {
 
     let mut other_seed = ai_state(land_map(40), TeamClan::Musashi, Opponent::Average);
     *other_seed.rng_mut() = Randomizer::new(1);
-    assert!(other_seed.ai_setup_strategy(TeamId::RED
-    ));
+    assert!(other_seed.ai_setup_strategy(TeamId::RED));
     assert_ne!(
         other_seed.snapshot().rng().state(),
         after,
@@ -263,7 +262,9 @@ fn filtered_weight_table_drops_stationary_types() {
     state.ai_begin_turn(TeamId::RED);
 
     let player = &state.snapshot().ai().players[TeamId::RED.0 as usize];
-    let filtered = state.snapshot().get_filtered_weight_table(player, None, 0x01);
+    let filtered = state
+        .snapshot()
+        .get_filtered_weight_table(player, None, 0x01);
 
     let mut live = 0;
     for entry in filtered.entries() {

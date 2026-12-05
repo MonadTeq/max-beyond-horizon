@@ -49,7 +49,10 @@ fn main() -> anyhow::Result<()> {
         "assets: MAX.RES={} маркеры={} курсоры={}/{} картинки планет={}",
         report.max_res_entries,
         assets.resource_markers.loaded(),
-        assets.cursors.as_ref().map_or(0, |cursors| cursors.loaded()),
+        assets
+            .cursors
+            .as_ref()
+            .map_or(0, |cursors| cursors.loaded()),
         max_assets::CURSOR_COUNT,
         assets.planet_pictures.len()
     );
@@ -72,7 +75,11 @@ fn main() -> anyhow::Result<()> {
         }
     }
     let team_index = usize::from(app.player_team().0);
-    app.universe_mut().ai_mut().heat_maps[team_index].load_v70(&complete, &[0; MAP_TILES], &[0; MAP_TILES]);
+    app.universe_mut().ai_mut().heat_maps[team_index].load_v70(
+        &complete,
+        &[0; MAP_TILES],
+        &[0; MAP_TILES],
+    );
 
     // Select a unit and center the camera on the resource cell: this way both the
     // markers and the unit dots on the minimap get into the frame.

@@ -290,7 +290,7 @@ fn every_command_variant_round_trips_as_network_command() {
             Packet::Command(command.clone())
                 .encode()
                 .expect("Packet encode"),
-                "network codec drifted from the packet envelope"
+            "network codec drifted from the packet envelope"
         );
     }
 }

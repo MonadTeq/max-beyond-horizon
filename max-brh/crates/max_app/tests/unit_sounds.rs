@@ -71,14 +71,8 @@ fn duel_state(
     max_core::UnitId,
 ) {
     let mut state = max_core::universe::GameUniverse::default();
-    state
-        .team_mut(TeamId::RED)
-        .expect("RED slot")
-        .team_type = TeamKind::Player;
-    state
-        .team_mut(TeamId::GREEN)
-        .expect("GREEN slot")
-        .team_type = TeamKind::Computer;
+    state.team_mut(TeamId::RED).expect("RED slot").team_type = TeamKind::Player;
+    state.team_mut(TeamId::GREEN).expect("GREEN slot").team_type = TeamKind::Computer;
     *state.team_units_mut(TeamId::RED).expect("RED economy") =
         TeamUnits::with_clan(max_core::TeamClan::Random);
     *state.team_units_mut(TeamId::GREEN).expect("GREEN economy") =

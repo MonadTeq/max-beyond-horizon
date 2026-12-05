@@ -489,7 +489,11 @@ pub fn task_unit_list_kind(unit_type: UnitType) -> crate::unit::UnitListKind {
 }
 
 /// `Task_GetReadyUnitsCount` (`task.cpp:557`).
-pub(crate) fn task_get_ready_units_count(world: &GameState, team: TeamId, unit_type: UnitType) -> i32 {
+pub(crate) fn task_get_ready_units_count(
+    world: &GameState,
+    team: TeamId,
+    unit_type: UnitType,
+) -> i32 {
     let mut count = 0;
 
     for id in world.unit_list(task_unit_list_kind(unit_type)) {

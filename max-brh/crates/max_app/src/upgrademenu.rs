@@ -42,9 +42,7 @@ use max_assets::image::{BigImage, SimpleImage};
 use max_core::access::unit_type_flags;
 // Explicit import of the classification extension type (`UnitTypeClassify` — sealed in
 // max_core); no glob re-exports (phase 5.2).
-use max_core::UnitTypeClassify;
 use max_core::enums::{unit_flags, ResearchTopic, UnitType, UNIT_END};
-use max_core::universe::StateRef;
 use max_core::production::BUILDABLE;
 use max_core::research::{
     upgrade_packet_values, UpgradeQuote, RESEARCH_TOPIC_FACTORS, UPGRADE_COST_LIMIT,
@@ -55,10 +53,12 @@ use max_core::unit_values::{
     ATTRIB_ATTACK_RADIUS, ATTRIB_FUEL, ATTRIB_HITS, ATTRIB_RANGE, ATTRIB_ROUNDS, ATTRIB_SCAN,
     ATTRIB_SPEED, ATTRIB_STORAGE, ATTRIB_TURNS, BASE_UNIT_VALUES,
 };
+use max_core::universe::StateRef;
 use max_core::victory::{
     cargo_fuel_consumption_rate, cargo_life_consumption_rate, cargo_power_consumption_rate,
     cargo_raw_consumption_rate,
 };
+use max_core::UnitTypeClassify;
 use max_render::buffer::{PixelRect, RgbaBuffer};
 use max_render::text::{draw_text_gnw, draw_text_gnw_centered, GnwFontId};
 
@@ -399,7 +399,8 @@ impl UpgradeMenu {
         } else {
             match ResearchTopic::try_from(attribute).ok() {
                 Some(topic) => {
-                    state.teams()[self.team.0 as usize].research_topics[topic as usize].research_level
+                    state.teams()[self.team.0 as usize].research_topics[topic as usize]
+                        .research_level
                 }
                 None => 0,
             }

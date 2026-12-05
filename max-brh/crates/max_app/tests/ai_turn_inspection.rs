@@ -136,7 +136,10 @@ fn the_player_can_inspect_units_and_buildings_during_the_ai_turn() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = ai_turn_app().expect(concat!("test fixture is missing: ", stringify!(ai_turn_app())));
+    let mut app = ai_turn_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(ai_turn_app())
+    ));
     let team = app.player_team();
 
     let surveyor = find_unit(&app, team, UnitType::Surveyor).expect("Surveyor");
@@ -222,7 +225,10 @@ fn a_spotted_enemy_is_inspected_during_the_ai_turn() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = ai_turn_app().expect(concat!("test fixture is missing: ", stringify!(ai_turn_app())));
+    let mut app = ai_turn_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(ai_turn_app())
+    ));
 
     // Make the whole map visible (`AiPlayer::all_visible`) and place an enemy tank
     // two cells from the RED Surveyor.

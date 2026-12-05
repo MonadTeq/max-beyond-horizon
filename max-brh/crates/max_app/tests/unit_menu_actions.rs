@@ -17,9 +17,9 @@ use max_app::{App, AppConfig, LocalSetup};
 use max_core::enums::{PlayMode, UnitOrder, UnitOrderState, UnitType};
 use max_core::events::ApplyOutcome;
 use max_core::geo::{PathStep, Point};
-use max_core::universe::StateRef;
 use max_core::team::TeamId;
 use max_core::unit::{GroundPath, UnitId, UnitPath};
+use max_core::universe::StateRef;
 
 fn local_app() -> (App, TeamId) {
     let mut app = App::new(AppConfig::default());
@@ -88,13 +88,22 @@ fn attack_item_toggles_targeting_mode() {
     }
     let (mut app, team) = local_app();
 
-    assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
+    assert!(
+        app.local_active(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!app.local_active())
+        )
+    );
 
     let center = Point::new(
         app.state_ref().map().size.width / 2,
         app.state_ref().map().size.height / 2,
     );
-    let tank = spawn(&mut app, UnitType::Tank, team, center).expect(concat!("test fixture is missing: ", stringify!(spawn(&mut app, UnitType::Tank, team, center))));
+    let tank = spawn(&mut app, UnitType::Tank, team, center).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(spawn(&mut app, UnitType::Tank, team, center))
+    ));
 
     app.hud_mut().select(Some(tank));
     assert!(app.open_unit_menu(), "меню танка открывается");
@@ -127,14 +136,43 @@ fn load_mode_orders_move_to_unit_and_lands_on_arrival() {
     }
     let (mut app, team) = local_app();
 
-    assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
+    assert!(
+        app.local_active(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!app.local_active())
+        )
+    );
 
     let center = Point::new(
         app.state_ref().map().size.width / 2,
         app.state_ref().map().size.height / 2,
     );
-    let carrier = spawn(&mut app, UnitType::ArmouredPersonnelCarrier, team, center).expect(concat!("test fixture is missing: ", stringify!(spawn(&mut app, UnitType::ArmouredPersonnelCarrier, team, center))));
-    let infantry = spawn( &mut app, UnitType::Infantry, team, Point::new(center.x + 4, center.y), ).expect(concat!("test fixture is missing: ", stringify!(spawn( &mut app, UnitType::Infantry, team, Point::new(center.x + 4, center.y), ))));
+    let carrier =
+        spawn(&mut app, UnitType::ArmouredPersonnelCarrier, team, center).expect(concat!(
+            "test fixture is missing: ",
+            stringify!(spawn(
+                &mut app,
+                UnitType::ArmouredPersonnelCarrier,
+                team,
+                center
+            ))
+        ));
+    let infantry = spawn(
+        &mut app,
+        UnitType::Infantry,
+        team,
+        Point::new(center.x + 4, center.y),
+    )
+    .expect(concat!(
+        "test fixture is missing: ",
+        stringify!(spawn(
+            &mut app,
+            UnitType::Infantry,
+            team,
+            Point::new(center.x + 4, center.y),
+        ))
+    ));
 
     app.hud_mut().select(Some(carrier));
     assert!(app.open_unit_menu());
@@ -163,7 +201,10 @@ fn load_mode_orders_move_to_unit_and_lands_on_arrival() {
             match &packet.payload {
                 max_core::input::OrderPayload::P3(p3) => {
                     assert_eq!(p3.p2.p1.order, UnitOrder::MoveToUnit);
-                    assert_eq!(p3.move_to, state.snapshot().unit(carrier).expect("транспорт").grid);
+                    assert_eq!(
+                        p3.move_to,
+                        state.snapshot().unit(carrier).expect("транспорт").grid
+                    );
                 }
                 other => panic!("ожидался P3, получен {other:?}"),
             }
@@ -240,10 +281,19 @@ fn infiltrator_orders_steal_and_disable_with_parent() {
     }
     let (mut app, team) = local_app();
 
-    assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
+    assert!(
+        app.local_active(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!app.local_active())
+        )
+    );
 
     let mut state = app.universe_mut().clone();
-    let center = Point::new(state.snapshot().map().size.width / 2, state.snapshot().map().size.height / 2);
+    let center = Point::new(
+        state.snapshot().map().size.width / 2,
+        state.snapshot().map().size.height / 2,
+    );
     let point = free_point(&app, center);
     let commando = state
         .spawn_unit(
@@ -281,9 +331,15 @@ fn infiltrator_orders_steal_and_disable_with_parent() {
             UnitOrder::AwaitDisableUnit,
         ),
     ] {
-        let command = max_app::unitmenu::stealth_mode_click(StateRef::from(&state), commando, target, cursor, 42)
-            .expect("stealth click")
-            .expect("приказ");
+        let command = max_app::unitmenu::stealth_mode_click(
+            StateRef::from(&state),
+            commando,
+            target,
+            cursor,
+            42,
+        )
+        .expect("stealth click")
+        .expect("приказ");
 
         match &command {
             max_core::input::Command::Order(packet) => {
@@ -331,13 +387,22 @@ fn bulldozer_remove_orders_clear_with_parent_and_build_time() {
     }
     let (mut app, team) = local_app();
 
-    assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
+    assert!(
+        app.local_active(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!app.local_active())
+        )
+    );
 
     let center = Point::new(
         app.state_ref().map().size.width / 2,
         app.state_ref().map().size.height / 2,
     );
-    let _bulldozer = spawn(&mut app, UnitType::Bulldozer, team, center).expect(concat!("test fixture is missing: ", stringify!(spawn(&mut app, UnitType::Bulldozer, team, center))));
+    let _bulldozer = spawn(&mut app, UnitType::Bulldozer, team, center).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(spawn(&mut app, UnitType::Bulldozer, team, center))
+    ));
     // Small rubble — in the bulldozer cell (C++ takes it from `Hash_MapHash`).
     let bulldozer = app
         .hud()
@@ -375,11 +440,17 @@ fn bulldozer_remove_orders_clear_with_parent_and_build_time() {
     app.activate_unit_menu_item(index);
 
     assert_eq!(
-        app.state_ref().unit(bulldozer).expect("бульдозер").build_time,
+        app.state_ref()
+            .unit(bulldozer)
+            .expect("бульдозер")
+            .build_time,
         1
     );
     assert_eq!(
-        app.state_ref().unit(bulldozer).expect("бульдозер").parent_unit,
+        app.state_ref()
+            .unit(bulldozer)
+            .expect("бульдозер")
+            .parent_unit,
         Some(rubble)
     );
 
@@ -429,17 +500,31 @@ fn build_and_clear_menu_items_queue_the_p4_processor() {
 
     // --- start: a halted factory resumes `ORDER_BUILD`/`ORDER_STATE_INIT` -----
     let factory = spawn(&mut app, UnitType::LightVehiclePlant, team, center).expect("завод");
-    stage_build(&mut app, factory, UnitOrder::HaltBuilding, UnitOrderState::ExecutingOrder);
+    stage_build(
+        &mut app,
+        factory,
+        UnitOrder::HaltBuilding,
+        UnitOrderState::ExecutingOrder,
+    );
 
     let start = activate_item(&mut app, factory, max_app::unitmenu::ItemId::StartBuild);
     let p4 = p4_of(&start);
     assert_eq!(p4.p3.p2.p1.order, UnitOrder::Build);
     assert_eq!(p4.p3.p2.p1.state, UnitOrderState::Init);
-    assert_eq!(p4.build_list, vec![UnitType::Tank], "start продолжает очередь");
+    assert_eq!(
+        p4.build_list,
+        vec![UnitType::Tank],
+        "start продолжает очередь"
+    );
     assert_wire_and_apply(&mut app, &start);
 
     // --- stop: `ORDER_BUILD`/`BUILD_CANCEL` keeps the queue for `start` -------
-    stage_build(&mut app, factory, UnitOrder::Build, UnitOrderState::BuildInProgress);
+    stage_build(
+        &mut app,
+        factory,
+        UnitOrder::Build,
+        UnitOrderState::BuildInProgress,
+    );
 
     let factory_grid = app.state_ref().unit(factory).expect("завод").grid;
     // A stale destination (the cell a builder was heading to) must be replaced by
@@ -455,7 +540,11 @@ fn build_and_clear_menu_items_queue_the_p4_processor() {
     let p4 = p4_of(&stop);
     assert_eq!(p4.p3.p2.p1.order, UnitOrder::Build);
     assert_eq!(p4.p3.p2.p1.state, UnitOrderState::BuildCancel);
-    assert_eq!(p4.build_list, vec![UnitType::Tank], "stop сохраняет очередь");
+    assert_eq!(
+        p4.build_list,
+        vec![UnitType::Tank],
+        "stop сохраняет очередь"
+    );
     // `GameManager_SelectBuildSite` (`game_manager.cpp:3548-3552`): `move_to` is
     // staged to the unit's own cell **before** the order, so the P4 tail
     // (`Remote_OrderProcessor3_Write`, `remote.cpp:446-447`) carries it.
@@ -607,16 +696,29 @@ fn upgrade_all_spends_complex_materials_and_sends_orders() {
     }
     let (mut app, team) = local_app();
 
-    assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
+    assert!(
+        app.local_active(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!app.local_active())
+        )
+    );
 
     let center = Point::new(
         app.state_ref().map().size.width / 2,
         app.state_ref().map().size.height / 2,
     );
-    let station = spawn(&mut app, UnitType::PowerStation, team, center).expect(concat!("test fixture is missing: ", stringify!(spawn(&mut app, UnitType::PowerStation, team, center))));
+    let station = spawn(&mut app, UnitType::PowerStation, team, center).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(spawn(&mut app, UnitType::PowerStation, team, center))
+    ));
 
     // The upgrade is available: the current values are above the base.
-    if let Some(team_units) = app.universe_mut().team_units_table_mut().get_mut(team.0 as usize) {
+    if let Some(team_units) = app
+        .universe_mut()
+        .team_units_table_mut()
+        .get_mut(team.0 as usize)
+    {
         let values = team_units.current_unit_values_mut(UnitType::PowerStation as u16);
         let hits = values.get_attribute(max_core::unit_values::ATTRIB_HITS);
         values.set_attribute(max_core::unit_values::ATTRIB_HITS, hits + 10);
@@ -659,13 +761,22 @@ fn self_destruct_dialog_arms_and_orders_explode() {
     }
     let (mut app, team) = local_app();
 
-    assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
+    assert!(
+        app.local_active(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!app.local_active())
+        )
+    );
 
     let center = Point::new(
         app.state_ref().map().size.width / 2,
         app.state_ref().map().size.height / 2,
     );
-    let station = spawn(&mut app, UnitType::PowerStation, team, center).expect(concat!("test fixture is missing: ", stringify!(spawn(&mut app, UnitType::PowerStation, team, center))));
+    let station = spawn(&mut app, UnitType::PowerStation, team, center).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(spawn(&mut app, UnitType::PowerStation, team, center))
+    ));
 
     app.hud_mut().select(Some(station));
     assert!(app.open_unit_menu());
@@ -723,7 +834,13 @@ fn alt_p_opens_pause_dialog_and_resumes() {
     }
     let (mut app, _team) = local_app();
 
-    assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
+    assert!(
+        app.local_active(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!app.local_active())
+        )
+    );
 
     assert!(matches!(
         handle_session_input(&mut app, InputEvent::Key(Key::Alt('P'))),
@@ -737,14 +854,8 @@ fn alt_p_opens_pause_dialog_and_resumes() {
 
     // A click on `OK` closes it and returns the game.
     let ok = app.pause_dialog().expect("диалог").ok_rect();
-    handle_session_input(
-        &mut app,
-        InputEvent::MouseClick(ok.ulx + 2, ok.uly + 2),
-    );
-    handle_session_input(
-        &mut app,
-        InputEvent::MouseRelease(ok.ulx + 2, ok.uly + 2),
-    );
+    handle_session_input(&mut app, InputEvent::MouseClick(ok.ulx + 2, ok.uly + 2));
+    handle_session_input(&mut app, InputEvent::MouseRelease(ok.ulx + 2, ok.uly + 2));
     assert!(app.pause_dialog().is_none());
     assert!(!app.local().map(|local| local.paused).unwrap_or(true));
 }
@@ -762,7 +873,13 @@ fn ui_events_queue_cpp_sounds() {
     }
     let (mut app, team) = local_app();
 
-    assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
+    assert!(
+        app.local_active(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!app.local_active())
+        )
+    );
 
     let center = Point::new(
         app.state_ref().map().size.width / 2,
@@ -794,10 +911,7 @@ fn ui_events_queue_cpp_sounds() {
     assert_eq!(app.take_sounds(), vec![Sfx::Button]);
 
     let zoom = max_render::layout::ZOOM_PLUS;
-    let _ = handle_session_input(
-        &mut app,
-        InputEvent::MouseClick(zoom.ulx + 2, zoom.uly + 2),
-    );
+    let _ = handle_session_input(&mut app, InputEvent::MouseClick(zoom.ulx + 2, zoom.uly + 2));
     assert!(app.take_sounds().is_empty(), "зум не играет MBUTT0");
     let _ = handle_session_input(
         &mut app,
@@ -855,13 +969,22 @@ fn auto_item_enables_auto_survey_and_leaves_sentry() {
     }
     let (mut app, team) = local_app();
 
-    assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
+    assert!(
+        app.local_active(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!app.local_active())
+        )
+    );
 
     let center = Point::new(
         app.state_ref().map().size.width / 2,
         app.state_ref().map().size.height / 2,
     );
-    let surveyor = spawn(&mut app, UnitType::Surveyor, team, center).expect(concat!("test fixture is missing: ", stringify!(spawn(&mut app, UnitType::Surveyor, team, center))));
+    let surveyor = spawn(&mut app, UnitType::Surveyor, team, center).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(spawn(&mut app, UnitType::Surveyor, team, center))
+    ));
 
     // The C++ stance: a surveyor parked in `ORDER_SENTRY`.
     app.universe_mut()
@@ -954,7 +1077,10 @@ fn auto_item_enables_auto_survey_and_leaves_sentry() {
     app.activate_unit_menu_item(index);
 
     assert!(
-        !app.state_ref().unit(surveyor).expect("surveyor").auto_survey,
+        !app.state_ref()
+            .unit(surveyor)
+            .expect("surveyor")
+            .auto_survey,
         "повторный пункт выключает Auto"
     );
     assert!(
@@ -985,13 +1111,22 @@ fn manual_item_leaves_sentry_for_await_and_toggles_the_flag() {
     }
     let (mut app, team) = simultaneous_moves_app();
 
-    assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
+    assert!(
+        app.local_active(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!app.local_active())
+        )
+    );
 
     let center = Point::new(
         app.state_ref().map().size.width / 2,
         app.state_ref().map().size.height / 2,
     );
-    let tank = spawn(&mut app, UnitType::Tank, team, center).expect(concat!("test fixture is missing: ", stringify!(spawn(&mut app, UnitType::Tank, team, center))));
+    let tank = spawn(&mut app, UnitType::Tank, team, center).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(spawn(&mut app, UnitType::Tank, team, center))
+    ));
 
     // The C++ stance: an armed unit parked in `ORDER_SENTRY`.
     app.universe_mut()
@@ -1078,13 +1213,22 @@ fn sentry_item_clears_the_manual_flag_auto_survey_and_the_route() {
     }
     let (mut app, team) = simultaneous_moves_app();
 
-    assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
+    assert!(
+        app.local_active(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!app.local_active())
+        )
+    );
 
     let center = Point::new(
         app.state_ref().map().size.width / 2,
         app.state_ref().map().size.height / 2,
     );
-    let tank = spawn(&mut app, UnitType::Tank, team, center).expect(concat!("test fixture is missing: ", stringify!(spawn(&mut app, UnitType::Tank, team, center))));
+    let tank = spawn(&mut app, UnitType::Tank, team, center).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(spawn(&mut app, UnitType::Tank, team, center))
+    ));
 
     let click = |app: &mut App| {
         app.hud_mut().select(Some(tank));
@@ -1174,7 +1318,13 @@ fn air_transport_activate_unloads_the_cargo() {
     }
     let (mut app, team) = local_app();
 
-    assert!(app.local_active(), concat!("required test fixture is missing: ", stringify!(!app.local_active())));
+    assert!(
+        app.local_active(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!app.local_active())
+        )
+    );
 
     let center = Point::new(
         app.state_ref().map().size.width / 2,
@@ -1185,10 +1335,11 @@ fn air_transport_activate_unloads_the_cargo() {
     // `Access_IsAccessible(cargo type, ...)` and a ground unit cannot be dropped
     // on water.
     let carrier_point = free_point(&app, center);
-    app.universe_mut()
-        .map_mut()
-        .surface
-        .set(carrier_point.x, carrier_point.y, max_core::Surface::LAND);
+    app.universe_mut().map_mut().surface.set(
+        carrier_point.x,
+        carrier_point.y,
+        max_core::Surface::LAND,
+    );
 
     let transport = app
         .universe_mut()
@@ -1199,7 +1350,21 @@ fn air_transport_activate_unloads_the_cargo() {
             max_core::access::unit_type_flags(UnitType::AirTransport),
         )
         .expect("air transport");
-    let tank = spawn(&mut app, UnitType::Tank, team, Point::new(center.x + 4, center.y)).expect(concat!("test fixture is missing: ", stringify!(spawn(&mut app, UnitType::Tank, team, Point::new(center.x + 4, center.y)))));
+    let tank = spawn(
+        &mut app,
+        UnitType::Tank,
+        team,
+        Point::new(center.x + 4, center.y),
+    )
+    .expect(concat!(
+        "test fixture is missing: ",
+        stringify!(spawn(
+            &mut app,
+            UnitType::Tank,
+            team,
+            Point::new(center.x + 4, center.y)
+        ))
+    ));
 
     // The hold state left by `ProcessLoading`: one bay used, the passenger in
     // `ORDER_IDLE` with the transport as its parent. A loaded air transport is

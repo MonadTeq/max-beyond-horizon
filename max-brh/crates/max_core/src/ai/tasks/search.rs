@@ -663,7 +663,11 @@ fn issue_survey_move(ctx: &mut TaskCtx<'_>, unit: UnitId, destination: Point) {
         ctx.write_unit(unit, info);
     }
 
-    ctx.set_new_order(unit, crate::enums::UnitOrder::Move, crate::enums::UnitOrderState::Init);
+    ctx.set_new_order(
+        unit,
+        crate::enums::UnitOrder::Move,
+        crate::enums::UnitOrderState::Init,
+    );
 }
 
 /// `TaskAutoSurvey::Execute` (`taskautosurvey.cpp:68-238`).
@@ -770,8 +774,10 @@ fn auto_survey_execute(
                             // An unsurveyed neighbour that is not open air — the
                             // deposit can still hide something (`:198-199`).
                             if inner.is_visible_to(info.team.0)
-                                || surface_type(ctx.world, Point::new(index_x as i16, index_y as i16))
-                                    == crate::access::SURFACE_TYPE_AIR
+                                || surface_type(
+                                    ctx.world,
+                                    Point::new(index_x as i16, index_y as i16),
+                                ) == crate::access::SURFACE_TYPE_AIR
                             {
                                 continue;
                             }
@@ -849,7 +855,10 @@ fn auto_survey_spiral(
 
     loop {
         let step = DIRECTION_OFFSETS[usize::from(*direction) & 0x7];
-        *position = Point::new(position.x.saturating_add(step.x), position.y.saturating_add(step.y));
+        *position = Point::new(
+            position.x.saturating_add(step.x),
+            position.y.saturating_add(step.y),
+        );
         *current_radius = current_radius.saturating_add(1);
 
         if *current_radius >= (*radius).saturating_mul(2) {
@@ -868,10 +877,8 @@ fn auto_survey_spiral(
                     *direction = 0;
                     *continue_search = false;
                     *radius = radius.saturating_add(1);
-                    *position = Point::new(
-                        position.x.saturating_sub(1),
-                        position.y.saturating_add(1),
-                    );
+                    *position =
+                        Point::new(position.x.saturating_sub(1), position.y.saturating_add(1));
                 } else {
                     // Nothing left to survey: Auto off + `RemoveTasks()` (`:115-122`).
                     if let Some(mut info) = ctx.unit(unit) {
@@ -997,7 +1004,9 @@ pub fn init(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader) -> b
             true
         }
         TaskKind::Survey { .. } | TaskKind::FindMines { .. } => true,
-        TaskKind::AutoSurvey { unit: Some(unit), .. } => {
+        TaskKind::AutoSurvey {
+            unit: Some(unit), ..
+        } => {
             // `TaskAutoSurvey::Init` (`taskautosurvey.cpp:66`): `unit->AddTask(this)` —
             // the surveyor owns the task, which is what
             // `UnitsManager_PerformAutoSurvey` re-enters through the

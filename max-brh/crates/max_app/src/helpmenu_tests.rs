@@ -58,7 +58,7 @@ fn help_shows_one_entry_per_click_not_the_whole_section() {
         assert_eq!(
             screen.lines(),
             wrap_gnw_text(&entry.text, TEXT_RECT.width),
-                "{section:?}: окно должно показывать только первую запись"
+            "{section:?}: окно должно показывать только первую запись"
         );
     }
 }
@@ -75,7 +75,7 @@ fn entry_is_selected_by_point_like_cpp_get_entry() {
         assert_eq!(
             entry_at(HelpSection::Options, x, y),
             Some(index),
-                "{:?}: центр записи должен выбирать её",
+            "{:?}: центр записи должен выбирать её",
             entry.name
         );
     }
@@ -139,8 +139,7 @@ fn entries_show_their_own_text_and_scroll_only_when_longer_than_a_page() {
     ] {
         for index in 0..section_entries(section).len() {
             let screen = HelpScreen::for_entry(section, HelpPlacement::Menu, index);
-            let expected =
-                wrap_gnw_text(entry_text(section, index), TEXT_RECT.width).len();
+            let expected = wrap_gnw_text(entry_text(section, index), TEXT_RECT.width).len();
 
             assert_eq!(screen.line_count(), expected);
             assert_eq!(screen.is_scrollable(), expected > ROWS_PER_PAGE);

@@ -445,9 +445,8 @@ fn draw_subtitles(
     let render_height = text_height * lines + SUBTITLE_OUTLINE_PADDING * 2;
 
     let mut dst_x = video.ulx + (video.width - render_width) / 2;
-    let mut dst_y = video.uly
-        + (video.height as f32 * SUBTITLE_VERTICAL_POSITION) as i32
-        - render_height / 2;
+    let mut dst_y =
+        video.uly + (video.height as f32 * SUBTITLE_VERTICAL_POSITION) as i32 - render_height / 2;
 
     if dst_y + render_height > video.uly + video.height - SUBTITLE_BOTTOM_PADDING {
         dst_y = video.uly + video.height - SUBTITLE_BOTTOM_PADDING - render_height;
@@ -474,7 +473,9 @@ fn draw_subtitles(
     }
 
     for (index, (line, width)) in lines_to_draw.iter().enumerate() {
-        let x = dst_x + SUBTITLE_OUTLINE_PADDING + (render_width - 2 * SUBTITLE_OUTLINE_PADDING - width) / 2;
+        let x = dst_x
+            + SUBTITLE_OUTLINE_PADDING
+            + (render_width - 2 * SUBTITLE_OUTLINE_PADDING - width) / 2;
         let y = dst_y + SUBTITLE_OUTLINE_PADDING + index as i32 * text_height;
 
         // Eight neighbours first — `cv2.offset`-style outline of `moviesubtitle.cpp`.

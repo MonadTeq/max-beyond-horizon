@@ -176,7 +176,10 @@ fn mission_load_keeps_the_ai_complexes_and_clan() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = mission_app().expect(concat!("test fixture is missing: ", stringify!(mission_app())));
+    let mut app = mission_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(mission_app())
+    ));
     let save = SaveFile::parse(SAVE2).expect("save2 parses as V70");
 
     start_mission(&mut app);
@@ -259,7 +262,10 @@ fn mission_load_ai_turn_rebuilds_tasks_and_moves_units() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = mission_app().expect(concat!("test fixture is missing: ", stringify!(mission_app())));
+    let mut app = mission_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(mission_app())
+    ));
 
     start_mission(&mut app);
     assert_mission_started(&app);
@@ -326,7 +332,10 @@ fn mission_load_ai_produces_units_after_load() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = mission_app().expect(concat!("test fixture is missing: ", stringify!(mission_app())));
+    let mut app = mission_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(mission_app())
+    ));
 
     start_mission(&mut app);
     assert_mission_started(&app);

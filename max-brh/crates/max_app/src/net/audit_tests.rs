@@ -127,7 +127,7 @@ fn report_is_written_as_desync_turn_txt() {
         team: TeamId(1),
     });
     let dir = std::env::temp_dir().join(format!(
-            "max-brh-audit-test-{}-{}",
+        "max-brh-audit-test-{}-{}",
         std::process::id(),
         audit.turn
     ));

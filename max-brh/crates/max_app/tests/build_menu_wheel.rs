@@ -54,6 +54,9 @@ fn the_wheel_scrolls_the_build_menu_list_through_the_session_input() {
         handle_session_input(&mut app, InputEvent::MouseWheel(1)),
         Transition::None
     );
-    assert_eq!(handle_session_input(&mut app, InputEvent::MouseWheel(1)), Transition::None);
+    assert_eq!(
+        handle_session_input(&mut app, InputEvent::MouseWheel(1)),
+        Transition::None
+    );
     assert_eq!(app.build_menu().expect("menu").selected, 0);
 }

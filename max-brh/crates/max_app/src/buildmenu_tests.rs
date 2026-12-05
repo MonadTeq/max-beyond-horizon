@@ -3,10 +3,7 @@ use max_core::TeamUnits;
 
 fn state() -> max_core::universe::GameUniverse<max_core::universe::LocalDispatcher> {
     let mut state = max_core::universe::GameUniverse::default();
-    state
-        .team_mut(TeamId::RED)
-        .expect("RED slot")
-        .team_type = max_core::TeamKind::Player;
+    state.team_mut(TeamId::RED).expect("RED slot").team_type = max_core::TeamKind::Player;
     let team_units = state.team_units_mut(TeamId::RED).expect("RED economy");
     *team_units = TeamUnits::with_clan(max_core::TeamClan::Random);
     team_units.set_gold(150);
@@ -24,7 +21,7 @@ fn unit_name_is_the_user_friendly_name() {
         assert_eq!(
             unit_name(*unit_type),
             crate::unit_names::unit_user_friendly_name(*unit_type),
-                "{unit_type:?}: UI-строка должна совпадать с UFN-таблицей"
+            "{unit_type:?}: UI-строка должна совпадать с UFN-таблицей"
         );
     }
 
@@ -39,7 +36,7 @@ fn unit_name_is_the_user_friendly_name() {
         (UnitType::MobileAntiAir, "Mobile Anti-Air"),
         (
             UnitType::ArmouredPersonnelCarrier,
-                "Armoured Personnel Carrier",
+            "Armoured Personnel Carrier",
         ),
         (UnitType::MonopoleMine, "Monopole Mine"),
         (UnitType::SupportPlant, "Support Plant"),
@@ -106,7 +103,7 @@ fn factory_menu_builds_a_queue_and_repeats() {
     assert_eq!(
         menu.queue,
         vec![UnitType::Infantry, UnitType::Infiltrator],
-            "порядок очереди — порядок добавления"
+        "порядок очереди — порядок добавления"
     );
 
     assert!(menu.toggle_repeat());
@@ -141,7 +138,9 @@ fn cancel_closes_without_a_command() {
     // Cancel alone does not change the selection: the order exists only after
     // `Done` (C++ `event_click_cancel` does not call `Build()`).
     assert!(menu.queue.is_empty());
-    let command = menu.command(StateRef::from(&state)).expect("выбранный тип — это заказ");
+    let command = menu
+        .command(StateRef::from(&state))
+        .expect("выбранный тип — это заказ");
     let Command::Order(packet) = command else {
         panic!("expected order");
     };
@@ -293,7 +292,10 @@ fn factory_rate_numbers_follow_the_active_selection_not_the_queue_head() {
     menu.queue.push(UnitType::Tank);
     menu.select(launcher);
     let turns = menu.turns_for(StateRef::from(&state), UnitType::RocketLauncher);
-    assert_eq!(menu.rate_numbers(StateRef::from(&state), 1), (turns, turns * 3));
+    assert_eq!(
+        menu.rate_numbers(StateRef::from(&state), 1),
+        (turns, turns * 3)
+    );
 
     menu.queue_selected = 0;
     menu.queue_active = true;
@@ -316,8 +318,8 @@ fn stats_rows_for_a_building_carry_icons_and_the_cpp_cost() {
         &team_units.base_values,
         &team_units.current_values,
         UnitType::TrainingHall,
-            "I_RAW",
-            "I_RAWE",
+        "I_RAW",
+        "I_RAWE",
     );
     let labels: Vec<&str> = rows.iter().map(|row| row.label).collect();
 

@@ -77,17 +77,19 @@
 
 use max_assets::image::{BigImage, SimpleImage};
 use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
-use max_core::universe::StateRef;
 use max_core::geo::Point;
+use max_core::universe::StateRef;
 // Explicit import of the classification extension type (`UnitTypeClassify` — sealed in
 // max_core); no glob re-exports (phase 5.2).
-use max_core::UnitTypeClassify;
-use max_core::input::{Command, OrderPayload, Packet08Order, PayloadP1, PayloadP2, PayloadP3, PayloadP4};
+use max_core::input::{
+    Command, OrderPayload, Packet08Order, PayloadP1, PayloadP2, PayloadP3, PayloadP4,
+};
 use max_core::production::{
     buildable_units, can_build, cost_per_turn, is_factory, max_possible_build_rate, BuildError,
 };
 use max_core::team::TeamId;
 use max_core::unit::UnitId;
+use max_core::UnitTypeClassify;
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
 use max_render::text::{draw_text_gnw, draw_text_gnw_centered, GnwFontId};
 
@@ -281,7 +283,7 @@ pub fn build_order_command(
 ) -> Option<Command> {
     let unit = state.unit(unit_id)?;
     let head = build_list.first().copied()?;
-    let turns = state.turns_to_build( unit.team, head).max(1);
+    let turns = state.turns_to_build(unit.team, head).max(1);
     let build_rate = build_rate.max(1);
 
     Some(Command::Order(Packet08Order {
@@ -444,7 +446,7 @@ impl BuildMenu {
 
     /// Turns for the selected type (the number in the list).
     pub fn turns_for(&self, state: StateRef<'_>, unit_type: UnitType) -> i32 {
-        state.turns_to_build( self.team, unit_type).max(0)
+        state.turns_to_build(self.team, unit_type).max(0)
     }
 
     /// Maximum speed for the queue head (or the selected type).
@@ -462,7 +464,7 @@ impl BuildMenu {
         }
 
         let head = self.active_type().unwrap_or(unit.unit_type);
-        let turns = state.turns_to_build( self.team, head).max(1);
+        let turns = state.turns_to_build(self.team, head).max(1);
         let storage = if self.factory {
             i32::from(i16::MAX)
         } else {
@@ -496,7 +498,7 @@ impl BuildMenu {
             return (0, 0);
         };
 
-        state.turns_and_consumption( unit, unit_type, i32::from(rate.max(1)))
+        state.turns_and_consumption(unit, unit_type, i32::from(rate.max(1)))
     }
 
     /// `AddSelection` — add the selected type to the queue (factory).
@@ -833,7 +835,8 @@ impl BuildMenu {
             | Key::Right
             | Key::PageUp
             | Key::PageDown
-            | Key::Alt(_) | Key::Other
+            | Key::Alt(_)
+            | Key::Other
             | Key::F1
             | Key::Char(_) => BuildMenuAction::None,
         }
@@ -878,7 +881,7 @@ impl BuildMenu {
             match site {
                 Some(site) => site,
                 None if max_core::production::footprint(head) == 1 => unit.grid,
-                None => match state.find_build_site( self.team, head, unit.grid) {
+                None => match state.find_build_site(self.team, head, unit.grid) {
                     Some(site) => site,
                     None => {
                         self.status = BuildError::NoSite.message().to_string();
@@ -1237,11 +1240,8 @@ impl BuildMenu {
         let rate_pairs = [&menu.build, &menu.build2x, &menu.build4x];
         let rate_labels = ["1x", "2x", "4x"];
 
-        for (index, ((pair, rect), label)) in rate_pairs
-            .iter()
-            .zip(rates)
-            .zip(rate_labels)
-            .enumerate()
+        for (index, ((pair, rect), label)) in
+            rate_pairs.iter().zip(rates).zip(rate_labels).enumerate()
         {
             painted += draw_button(
                 frame,
@@ -1255,11 +1255,35 @@ impl BuildMenu {
         }
 
         painted += draw_button(frame, &palette, menu.up.as_ref(), LIST_UP, "", mouse, false);
-        painted += draw_button(frame, &palette, menu.down.as_ref(), LIST_DOWN, "", mouse, false);
+        painted += draw_button(
+            frame,
+            &palette,
+            menu.down.as_ref(),
+            LIST_DOWN,
+            "",
+            mouse,
+            false,
+        );
 
         if self.factory {
-            painted += draw_button(frame, &palette, menu.up.as_ref(), QUEUE_UP, "", mouse, false);
-            painted += draw_button(frame, &palette, menu.down.as_ref(), QUEUE_DOWN, "", mouse, false);
+            painted += draw_button(
+                frame,
+                &palette,
+                menu.up.as_ref(),
+                QUEUE_UP,
+                "",
+                mouse,
+                false,
+            );
+            painted += draw_button(
+                frame,
+                &palette,
+                menu.down.as_ref(),
+                QUEUE_DOWN,
+                "",
+                mouse,
+                false,
+            );
             painted += draw_button(
                 frame,
                 &palette,
@@ -1298,7 +1322,15 @@ impl BuildMenu {
             mouse,
             self.show_description,
         );
-        painted += draw_button(frame, &palette, menu.done.as_ref(), DONE, "Done", mouse, false);
+        painted += draw_button(
+            frame,
+            &palette,
+            menu.done.as_ref(),
+            DONE,
+            "Done",
+            mouse,
+            false,
+        );
         painted += draw_button(
             frame,
             &palette,
@@ -1412,10 +1444,7 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
     ///
     /// `None` — the screen is not open (input goes to the HUD). While the screen is open, the map and
     /// the order panels do not receive input: `GameManager_DisableMainMenu`.
-    pub fn build_menu_input(
-        &mut self,
-        event: crate::ui::InputEvent,
-    ) -> Option<BuildMenuAction> {
+    pub fn build_menu_input(&mut self, event: crate::ui::InputEvent) -> Option<BuildMenuAction> {
         let mut menu = self.build_menu.take()?;
 
         let action = match event {
@@ -1460,13 +1489,18 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
     }
 
     /// The common path `MobileBuildMenu::Build`/`AbstractBuildMenu::Build`.
-    pub fn commit_build_menu_with(&mut self, channel: SessionChannel, force_path: bool) -> Option<String> {
+    pub fn commit_build_menu_with(
+        &mut self,
+        channel: SessionChannel,
+        force_path: bool,
+    ) -> Option<String> {
         let mut menu = self.build_menu.take()?;
 
         // `UnitsManager_IssueBuildOrder`: there must be a passable 2×2
         // anchor next to the builder, otherwise `BuildMenu` stays open with
         // the message "Invalid square" (`_(1031)`).
-        if let Some((unit_type, build_rate)) = menu.site_selection_target(self.state_ref(), force_path)
+        if let Some((unit_type, build_rate)) =
+            menu.site_selection_target(self.state_ref(), force_path)
         {
             self.build_menu = Some(menu);
 
@@ -1483,7 +1517,11 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
             let Some(menu) = self.build_menu.as_mut() else {
                 return Some(BuildError::NoSite.message().to_string());
             };
-            menu.status = format!("{} ({} — no free 2x2 site)", BuildError::NoSite.message(), unit_name(unit_type));
+            menu.status = format!(
+                "{} ({} — no free 2x2 site)",
+                BuildError::NoSite.message(),
+                unit_name(unit_type)
+            );
 
             return Some(menu.status.clone());
         }

@@ -53,18 +53,16 @@
 
 use max_assets::image::{BigImage, SimpleImage};
 use max_core::enums::{UnitOrder, UnitOrderState};
-use max_core::universe::StateRef;
 use max_core::team::TeamId;
+use max_core::universe::StateRef;
 // Explicit import of the classification extension type (`UnitTypeClassify` — sealed in
 // max_core); no glob re-exports (phase 5.2).
-use max_core::UnitTypeClassify;
 use max_core::unit::UnitId;
 use max_core::victory::{cargo_type_of, CargoType};
+use max_core::UnitTypeClassify;
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
 use max_render::layout::MAIN_MAP;
-use max_render::text::{
-    button_caption_position, draw_text_gnw, draw_text_gnw_shadowed, GnwFontId,
-};
+use max_render::text::{button_caption_position, draw_text_gnw, draw_text_gnw_shadowed, GnwFontId};
 
 use crate::menu::{blit_simple, draw_big_image_at, MenuButtonPair};
 use crate::panels::UiPalette;
@@ -257,9 +255,9 @@ impl TransferMenu {
 
         let team = source_unit.team;
         let (source_materials, source_capacity) =
-            state.transfer_menu_cargo_info( source, target, cargo);
+            state.transfer_menu_cargo_info(source, target, cargo);
         let (target_materials, target_capacity) =
-            state.transfer_menu_cargo_info( target, source, cargo);
+            state.transfer_menu_cargo_info(target, source, cargo);
 
         let mut give_max = target_capacity - target_materials;
         give_max = give_max.min(source_materials);
@@ -475,8 +473,7 @@ impl TransferMenu {
             return 0;
         }
 
-        ((self.amount - zero_offset) * SLIDER_RECT.width / denominator)
-            .clamp(0, SLIDER_RECT.width)
+        ((self.amount - zero_offset) * SLIDER_RECT.width / denominator).clamp(0, SLIDER_RECT.width)
     }
 
     /// Which way the direction arrow points: `true` — right (from source to
@@ -624,10 +621,21 @@ impl TransferMenu {
             let Some(pair) = pair.as_ref() else {
                 continue;
             };
-            let frame_rect =
-                PixelRect::new(window.ulx + rect.ulx, window.uly + rect.uly, rect.width, rect.height);
+            let frame_rect = PixelRect::new(
+                window.ulx + rect.ulx,
+                window.uly + rect.uly,
+                rect.width,
+                rect.height,
+            );
 
-            painted += blit_simple(frame, &palette, pair.image(false), frame_rect.ulx, frame_rect.uly, true);
+            painted += blit_simple(
+                frame,
+                &palette,
+                pair.image(false),
+                frame_rect.ulx,
+                frame_rect.uly,
+                true,
+            );
 
             if !caption.is_empty() {
                 painted += draw_caption(
@@ -642,7 +650,10 @@ impl TransferMenu {
             }
         }
 
-        for (pair, rect) in [(&menu_assets.left, LEFT_RECT), (&menu_assets.right, RIGHT_RECT)] {
+        for (pair, rect) in [
+            (&menu_assets.left, LEFT_RECT),
+            (&menu_assets.right, RIGHT_RECT),
+        ] {
             let Some(pair) = pair.as_ref() else {
                 continue;
             };
@@ -800,9 +811,7 @@ pub fn resolve_target(
 
     if let Some(complex) = target_unit.complex {
         if !target_unit.is_mobile() {
-            if let Some(id) =
-                state.find_unit_with_cargo_type( target_unit.team, complex, cargo)
-            {
+            if let Some(id) = state.find_unit_with_cargo_type(target_unit.team, complex, cargo) {
                 return Ok(Some(id));
             }
         }
@@ -857,11 +866,7 @@ pub fn amount_to_transfer(menu: &TransferMenu) -> i16 {
 }
 
 /// QA check: the target is valid for x-fer (for tests/log).
-pub fn can_transfer_between(
-    state: StateRef<'_>,
-    source: UnitId,
-    target: UnitId,
-) -> bool {
+pub fn can_transfer_between(state: StateRef<'_>, source: UnitId, target: UnitId) -> bool {
     resolve_target(state, source, target)
         .ok()
         .flatten()
@@ -870,7 +875,9 @@ pub fn can_transfer_between(
 
 /// Unit cargo by type (for QA/log).
 pub fn unit_storage_of(state: StateRef<'_>, unit_id: UnitId) -> i32 {
-    state.unit(unit_id).map_or(0, |unit| i32::from(unit.storage))
+    state
+        .unit(unit_id)
+        .map_or(0, |unit| i32::from(unit.storage))
 }
 
 /// Cargo units in the complex by type — a wrapper for QA lines.
@@ -880,7 +887,7 @@ pub fn stored_in_complex(
     complex: max_core::team::ComplexId,
     cargo: CargoType,
 ) -> i32 {
-    state.complex_stored( team, complex, cargo)
+    state.complex_stored(team, complex, cargo)
 }
 
 // For tests and the future bar "dragging": the icon resource type.

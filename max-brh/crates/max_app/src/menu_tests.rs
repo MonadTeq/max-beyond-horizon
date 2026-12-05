@@ -62,7 +62,10 @@ fn clan_logos_are_drawn_at_their_anchor() {
         return;
     }
     // `WindowManager_DecodeSimpleImage`: `ulx -= image->ulx`, `uly -= image->uly`.
-    let (_archive, menu) = test_assets().expect(concat!("test fixture is missing: ", stringify!(test_assets())));
+    let (_archive, menu) = test_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(test_assets())
+    ));
 
     let logo = menu.clan_logos[1].as_ref().expect("CLN1LOGO");
     // CLN1LOGO: 74×57, ulx=37, uly=28 — the anchor inside the picture.
@@ -90,7 +93,7 @@ fn clan_logos_are_drawn_at_their_anchor() {
     assert!(ys.iter().min().copied().unwrap() >= 12);
     assert!(
         xs.iter().max().copied().unwrap() <= 4 + 74 - 1,
-            "логотип не должен выходить за 74 px от левого края картинки"
+        "логотип не должен выходить за 74 px от левого края картинки"
     );
     assert!(ys.iter().max().copied().unwrap() <= 12 + 57 - 1);
 }
@@ -112,7 +115,7 @@ fn quest_caption_is_centered_like_cpp() {
         &mut frame,
         PixelRect::new(465, 438, 48, 40),
         font,
-            "?",
+        "?",
         Rgba::WHITE,
     );
 
@@ -144,7 +147,10 @@ fn menu_assets_load_all_button_images_from_max_res() {
     if original_data::original_data_missing() {
         return;
     }
-    let (_archive, menu) = test_assets().expect(concat!("test fixture is missing: ", stringify!(test_assets())));
+    let (_archive, menu) = test_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(test_assets())
+    ));
 
     assert_eq!(menu.blank.size(), (200, 29));
     assert_eq!(menu.small_blank.size(), (100, 30));
@@ -158,12 +164,12 @@ fn menu_assets_load_all_button_images_from_max_res() {
     assert_eq!(
         (menu.mainpic.width, menu.mainpic.height),
         (640, 480),
-            "MAINPIC — фон главного меню"
+        "MAINPIC — фон главного меню"
     );
     assert_eq!(
         menu.planet_background().width,
         640,
-            "PLANETSE или fallback 640×480"
+        "PLANETSE или fallback 640×480"
     );
     assert_eq!(menu.join_background().width, 640);
     assert!(menu.portrait.is_some(), "P_* портрет 300×240");
@@ -181,7 +187,10 @@ fn main_menu_draws_mainpic_title_and_gold_captions() {
     if original_data::original_data_missing() {
         return;
     }
-    let (_archive, menu) = test_assets().expect(concat!("test fixture is missing: ", stringify!(test_assets())));
+    let (_archive, menu) = test_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(test_assets())
+    ));
     let mut frame = RgbaBuffer::new(640, 480);
 
     draw_main_menu(&mut frame, &menu, "", Some((390, 180)));
@@ -190,7 +199,7 @@ fn main_menu_draws_mainpic_title_and_gold_captions() {
     assert_eq!(
         frame.get(0, 0),
         menu.mainpic.rgb(0, 0).map(Rgba::from_rgb),
-            "фон главного меню — MAINPIC"
+        "фон главного меню — MAINPIC"
     );
 
     let gold = menu.palette.rgba(165);
@@ -206,7 +215,7 @@ fn main_menu_draws_mainpic_title_and_gold_captions() {
 
     assert!(
         gold_pixels > 50,
-            "подписи кнопок — Fonts_GoldColor: {gold_pixels}"
+        "подписи кнопок — Fonts_GoldColor: {gold_pixels}"
     );
 
     // Mouse hover does not press the button: the frame with the cursor is bitwise equal to
@@ -216,7 +225,7 @@ fn main_menu_draws_mainpic_title_and_gold_captions() {
     assert_eq!(
         frame.pixels(),
         idle.pixels(),
-            "наведение не должно рисовать нажатую кнопку *D"
+        "наведение не должно рисовать нажатую кнопку *D"
     );
 }
 
@@ -229,7 +238,10 @@ fn create_form_draws_planetse_grid_and_mnubtn_buttons() {
     if original_data::original_data_missing() {
         return;
     }
-    let (_archive, menu) = test_assets().expect(concat!("test fixture is missing: ", stringify!(test_assets())));
+    let (_archive, menu) = test_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(test_assets())
+    ));
     let mut frame = RgbaBuffer::new(640, 480);
     let form = CreateForm {
         world: 12,
@@ -243,7 +255,7 @@ fn create_form_draws_planetse_grid_and_mnubtn_buttons() {
         assert_eq!(
             frame.get(600, 300),
             planetse.rgb(600, 300).map(Rgba::from_rgb),
-                "фон формы — PLANETSE"
+            "фон формы — PLANETSE"
         );
     }
 
@@ -273,7 +285,10 @@ fn join_list_draws_multgame_frame_rows_and_buttons() {
     if original_data::original_data_missing() {
         return;
     }
-    let (_archive, menu) = test_assets().expect(concat!("test fixture is missing: ", stringify!(test_assets())));
+    let (_archive, menu) = test_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(test_assets())
+    ));
     let games = vec![
         max_net::GameInfo {
             id: "g1".to_string(),
@@ -304,7 +319,7 @@ fn join_list_draws_multgame_frame_rows_and_buttons() {
         assert_eq!(
             frame.get(10, 10),
             multgame.rgb(10, 10).map(Rgba::from_rgb),
-                "фон списка — MULTGAME"
+            "фон списка — MULTGAME"
         );
     }
 
@@ -320,7 +335,7 @@ fn join_list_draws_multgame_frame_rows_and_buttons() {
     }
     assert!(
         green_pixels > 100,
-            "строки/разделители списка: {green_pixels}"
+        "строки/разделители списка: {green_pixels}"
     );
 
     // Ready button — MNUBTN6U (frame at (2,2), the first pixel is transparent).

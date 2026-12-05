@@ -53,7 +53,10 @@ fn load_reseeds_the_generator_from_the_header() {
         state2.snapshot().rng().state(),
         Randomizer::new(0x329B_8D8E).state()
     );
-    assert_ne!(state1.snapshot().rng().state(), state2.snapshot().rng().state());
+    assert_ne!(
+        state1.snapshot().rng().state(),
+        state2.snapshot().rng().state()
+    );
 }
 
 #[cfg_attr(
@@ -72,7 +75,10 @@ fn save_metadata_keeps_the_header_seed() {
     let bytes = state.snapshot().to_save_bytes().expect("writes");
     let reloaded = GameUniverse::from_save(&SaveFile::parse(&bytes).expect("parses"));
     assert_eq!(reloaded.snapshot().save_meta().rng_seed, 0x32A6_1291);
-    assert_eq!(reloaded.snapshot().rng().state(), state.snapshot().rng().state());
+    assert_eq!(
+        reloaded.snapshot().rng().state(),
+        state.snapshot().rng().state()
+    );
 }
 
 #[cfg_attr(
@@ -148,10 +154,7 @@ fn seed_drives_the_replay_digest() {
     );
 
     // Restoring the exact state restores the digest.
-    state
-        .rng_mut()
-        
-        .set_state(reseeded.snapshot().rng().state());
+    state.rng_mut().set_state(reseeded.snapshot().rng().state());
     assert_ne!(state.snapshot().replay_digest_bytes(), reference);
     state.rng_mut().set_seed(0x32A6_1291);
     assert_eq!(state.snapshot().replay_digest_bytes(), reference);
@@ -172,7 +175,10 @@ fn ticks_are_deterministic_with_the_loaded_seed() {
     for _ in 0..20 {
         first.tick();
         second.tick();
-        assert_eq!(first.snapshot().rng().state(), second.snapshot().rng().state());
+        assert_eq!(
+            first.snapshot().rng().state(),
+            second.snapshot().rng().state()
+        );
     }
 
     assert_eq!(
@@ -183,7 +189,10 @@ fn ticks_are_deterministic_with_the_loaded_seed() {
         first.snapshot().replay_digest_bytes(),
         second.snapshot().replay_digest_bytes()
     );
-    assert_eq!(first.snapshot().state_digest(), second.snapshot().state_digest());
+    assert_eq!(
+        first.snapshot().state_digest(),
+        second.snapshot().state_digest()
+    );
 }
 
 #[test]

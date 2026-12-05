@@ -35,9 +35,9 @@ fn test_guest(nodes: [u16; PLAYER_TEAM_COUNT], local: u16, port: u16) -> P2pTran
     P2pTransport::with_link(
         None,
         SessionConfig::new(
-                "127.0.0.1",
+            "127.0.0.1",
             port,
-                "",
+            "",
             DataHash::from_bytes(b"max", b"patches"),
         ),
         DirectEndpoint {
@@ -260,7 +260,7 @@ fn elimination_ticks_do_not_depend_on_heartbeat_drift() {
     assert_eq!(
         deterministic_eliminations(&catch_up, policy(4), TeamId(0)),
         early,
-            "a late heartbeat must not shift the tick"
+        "a late heartbeat must not shift the tick"
     );
 
     // The guest view reports it exactly once with the same tick — even on
@@ -272,7 +272,7 @@ fn elimination_ticks_do_not_depend_on_heartbeat_drift() {
     assert_eq!(
         late_view.apply(&catch_up),
         early,
-            "a client that missed the decision heartbeat records the same tick"
+        "a client that missed the decision heartbeat records the same tick"
     );
 }
 
@@ -333,7 +333,7 @@ fn elimination_requires_quorum() {
             team: TeamId(2),
             tick: 3
         }],
-            "3 players: host + team 1 still reach the quorum 2"
+        "3 players: host + team 1 still reach the quorum 2"
     );
 
     let two = roster([10, 11, 0, 0], 10, 10);
@@ -347,7 +347,7 @@ fn elimination_requires_quorum() {
     for _ in 0..10 {
         assert!(
             clock.advance().is_empty(),
-                "2 players: quorum 2 is not reached without the silent guest"
+            "2 players: quorum 2 is not reached without the silent guest"
         );
     }
     assert!(!clock.eliminated[1]);
@@ -394,7 +394,7 @@ fn guest_view_applies_eliminations_once_and_rejects_a_bad_quorum() {
     bad_quorum.eliminated = 1 << 2;
     assert!(
         view.apply(&bad_quorum).is_empty(),
-            "a quorum above the roster is not trusted"
+        "a quorum above the roster is not trusted"
     );
 }
 
@@ -728,7 +728,7 @@ fn gate_h5_guest_standalone_reconnect_resumes_with_resume54() {
         assert_eq!(guest.0.desyncs, 0, "H5 reconnect: no desyncs (guest)");
         assert_eq!(
             guest.0.reconnects, 1,
-                "the guest restored its own link (resume-54 path)"
+            "the guest restored its own link (resume-54 path)"
         );
         assert_eq!(host.0.migrations, 0, "the authority never changed");
         assert_eq!(guest.0.migrations, 0, "a live host must not be taken over");
@@ -810,19 +810,19 @@ fn gate_v_killed_host_successor_plays_to_ten_turns() {
         assert_eq!(guest2.0.desyncs, 0, "gate (в): no desyncs");
         assert_eq!(
             guest1.0.migrations, 1,
-                "guest 11 (min player_node) took over the session"
+            "guest 11 (min player_node) took over the session"
         );
         assert_eq!(
             guest2.0.migrations, 1,
-                "guest 12 migrated to the new authority"
+            "guest 12 migrated to the new authority"
         );
         assert!(
             guest1.0.eliminations >= 1 && guest2.0.eliminations >= 1,
-                "the departed host team is eliminated with quorum"
+            "the departed host team is eliminated with quorum"
         );
         assert_eq!(
             guest1.1, guest2.1,
-                "gate (в): survivors share the final state"
+            "gate (в): survivors share the final state"
         );
     });
 }
@@ -844,7 +844,7 @@ fn gate_d_three_players_eliminate_the_silent_guest_with_quorum() {
 
         assert_eq!(
             host.0.turns_finished, 6,
-                "the host continues without guest 12"
+            "the host continues without guest 12"
         );
         assert_eq!(guest1.0.turns_finished, 6, "guest 11 continues");
         assert_eq!(host.0.eliminations, 1, "TeamEliminated on the host");
@@ -853,7 +853,7 @@ fn gate_d_three_players_eliminate_the_silent_guest_with_quorum() {
         assert_eq!(guest1.0.desyncs, 0);
         assert_eq!(
             host.1, guest1.1,
-                "gate (d): quorum survivors share the final state"
+            "gate (d): quorum survivors share the final state"
         );
     });
 }
@@ -905,7 +905,7 @@ fn gate_d_two_players_pause_without_elimination() {
         assert_eq!(guest.0.turns_finished, 2, "the guest played two turns");
         assert!(
             host_outcome.is_err(),
-                "2 players (quorum 2): the host pauses instead of continuing"
+            "2 players (quorum 2): the host pauses instead of continuing"
         );
     });
 }
@@ -991,7 +991,7 @@ fn gate_g_split_brain_pauses_both_sides_and_resumes_after_merge() {
         assert_eq!(guest1.1, guest2.1, "gate (г): survivors agree");
         assert_eq!(
             guest1.0.migrations, 0,
-                "a healed relay must not create a second authority"
+            "a healed relay must not create a second authority"
         );
         assert_eq!(host.0.migrations, 0, "the old host stays the authority");
     });

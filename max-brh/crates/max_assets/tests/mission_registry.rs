@@ -76,9 +76,7 @@ fn temp_data_dir(name: &str) -> PathBuf {
     ignore = "original game data is not present: place it into max-original/; test skipped"
 )]
 #[rstest]
-fn campaign_has_nine_missions_starting_with_islands_in_the_sun(
-    registry: Option<MissionRegistry>,
-) {
+fn campaign_has_nine_missions_starting_with_islands_in_the_sun(registry: Option<MissionRegistry>) {
     if original_data::patches_fixture_missing() {
         return;
     }

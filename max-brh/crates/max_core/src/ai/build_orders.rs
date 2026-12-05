@@ -824,7 +824,10 @@ impl AiPlayer {
     }
 
     /// `AiPlayer::ChooseGenericBuildOrders` (`aiplayer.cpp:1969`).
-    pub(crate) fn choose_generic_build_orders(&self, world: &crate::game::GameState) -> Vec<BuildOrder> {
+    pub(crate) fn choose_generic_build_orders(
+        &self,
+        world: &crate::game::GameState,
+    ) -> Vec<BuildOrder> {
         choose_generic_build_orders(self, world)
     }
 }

@@ -78,13 +78,13 @@ fn combat_role_matches_attack_for_all_93_types() {
         assert_eq!(
             CombatRole::classify(unit_type),
             expected,
-                "{unit_type:?}: attack = {attack}"
+            "{unit_type:?}: attack = {attack}"
         );
         assert_eq!(unit_type.combat_role(), expected, "{unit_type:?}");
         assert_eq!(
             CombatRole::from_attack(attack),
             expected,
-                "{unit_type:?}: from_attack"
+            "{unit_type:?}: from_attack"
         );
         assert_eq!(expected.is_combat(), attack > 0, "{unit_type:?}");
 
@@ -107,7 +107,7 @@ fn mobility_matches_shape_rules_for_all_93_types() {
         assert_eq!(
             Mobility::classify(unit_type),
             expected,
-                "{unit_type:?}: flags = {:#010X}",
+            "{unit_type:?}: flags = {:#010X}",
             unit_type_flags(unit_type)
         );
         assert_eq!(unit_type.mobility(), expected, "{unit_type:?}");
@@ -116,7 +116,7 @@ fn mobility_matches_shape_rules_for_all_93_types() {
         if has_flag(unit_type, BUILDING) {
             assert!(
                 has_flag(unit_type, STATIONARY),
-                    "{unit_type:?}: BUILDING без STATIONARY"
+                "{unit_type:?}: BUILDING без STATIONARY"
             );
         }
 
@@ -150,7 +150,7 @@ fn footprint_matches_building_bit_for_all_93_types() {
         assert_eq!(
             Footprint::classify(unit_type),
             expected,
-                "{unit_type:?}: flags = {:#010X}",
+            "{unit_type:?}: flags = {:#010X}",
             unit_type_flags(unit_type)
         );
         assert_eq!(unit_type.footprint(), expected, "{unit_type:?}");
@@ -158,7 +158,7 @@ fn footprint_matches_building_bit_for_all_93_types() {
         assert_eq!(
             Footprint::classify_flags(unit_type, unit_type_flags(unit_type)),
             expected,
-                "{unit_type:?}"
+            "{unit_type:?}"
         );
 
         if expected.is_quad() {
@@ -183,7 +183,7 @@ fn footprint_quad_implies_mobility_building_for_all_93_types() {
             assert_eq!(
                 Mobility::classify(unit_type),
                 Mobility::Building,
-                    "{unit_type:?}: Footprint::Quad без Mobility::Building"
+                "{unit_type:?}: Footprint::Quad без Mobility::Building"
             );
         }
     }
@@ -198,13 +198,13 @@ fn turrets_are_single_footprint_but_building_mobility() {
         assert_eq!(
             turret.footprint(),
             Footprint::Single,
-                "{turret:?}: турель занимает 1×1"
+            "{turret:?}: турель занимает 1×1"
         );
         assert!(!turret.is_quad(), "{turret:?}");
         assert_eq!(
             Mobility::classify(turret),
             Mobility::Building,
-                "{turret:?}: турель — здание семантически"
+            "{turret:?}: турель — здание семантически"
         );
         assert!(!has_flag(turret, BUILDING), "{turret:?}");
     }
@@ -222,7 +222,7 @@ fn footprint_control_cases_for_decorations() {
         assert_eq!(
             decoration.footprint(),
             Footprint::Quad,
-                "{decoration:?}: {:#010X}",
+            "{decoration:?}: {:#010X}",
             unit_type_flags(decoration)
         );
         assert!(decoration.is_quad(), "{decoration:?}");
@@ -238,7 +238,7 @@ fn footprint_control_cases_for_decorations() {
         assert_eq!(
             decoration.footprint(),
             Footprint::Single,
-                "{decoration:?}: {:#010X}",
+            "{decoration:?}: {:#010X}",
             unit_type_flags(decoration)
         );
         assert!(decoration.footprint().is_single(), "{decoration:?}");
@@ -263,7 +263,7 @@ fn environment_matches_mobile_flags_for_all_93_types() {
         assert_eq!(
             Environment::classify(unit_type),
             expected,
-                "{unit_type:?}: flags = {:#010X}",
+            "{unit_type:?}: flags = {:#010X}",
             unit_type_flags(unit_type)
         );
         assert_eq!(unit_type.environment(), expected, "{unit_type:?}");
@@ -274,7 +274,7 @@ fn environment_matches_mobile_flags_for_all_93_types() {
             // the `Air` priority would hide an amphibian.
             assert!(
                 !has_flag(unit_type, MOBILE_SEA_UNIT | MOBILE_LAND_UNIT),
-                    "{unit_type:?}: MOBILE_AIR_UNIT вместе с SEA/LAND"
+                "{unit_type:?}: MOBILE_AIR_UNIT вместе с SEA/LAND"
             );
         }
 
@@ -283,7 +283,7 @@ fn environment_matches_mobile_flags_for_all_93_types() {
             assert_eq!(
                 Mobility::classify(unit_type),
                 Mobility::Mobile,
-                    "{unit_type:?}: среда у немобильного типа"
+                "{unit_type:?}: среда у немобильного типа"
             );
         }
 
@@ -341,7 +341,7 @@ fn producing_matches_cargo_get_net_production_for_all_93_types() {
         assert_eq!(
             PRODUCING_UNIT_TYPES.contains(&unit_type),
             is_producing,
-                "{unit_type:?}: PRODUCING_UNIT_TYPES"
+            "{unit_type:?}: PRODUCING_UNIT_TYPES"
         );
 
         if is_producing {
@@ -350,7 +350,7 @@ fn producing_matches_cargo_get_net_production_for_all_93_types() {
             assert_eq!(
                 CombatRole::classify(unit_type),
                 CombatRole::NonCombat,
-                    "{unit_type:?}"
+                "{unit_type:?}"
             );
         }
     }
@@ -406,7 +406,7 @@ fn cargo_kind_matches_cargo_type_for_all_93_types() {
         assert_eq!(
             CargoKind::classify(unit_type),
             expected,
-                "{unit_type:?}: cargo_type = {:?}",
+            "{unit_type:?}: cargo_type = {:?}",
             cargo_type_of(unit_type)
         );
         assert_eq!(unit_type.cargo_kind(), expected, "{unit_type:?}");
@@ -427,14 +427,14 @@ fn cargo_kind_matches_cargo_type_for_all_93_types() {
         assert_eq!(
             CargoKind::from_cargo_type(cargo_type),
             CargoKind::Resource,
-                "{cargo_type:?}"
+            "{cargo_type:?}"
         );
     }
     for cargo_type in [CargoType::Land, CargoType::Sea, CargoType::Air] {
         assert_eq!(
             CargoKind::from_cargo_type(cargo_type),
             CargoKind::Unit,
-                "{cargo_type:?}"
+            "{cargo_type:?}"
         );
     }
 }
@@ -569,7 +569,7 @@ fn ergonomic_helpers_agree_with_axes_for_all_93_types() {
         ];
         assert!(
             flags.iter().filter(|set| **set).count() <= 1,
-                "{unit_type:?}"
+            "{unit_type:?}"
         );
 
         if let Some(environment) = environment {
@@ -596,7 +596,7 @@ fn ergonomic_helpers_agree_with_axes_for_all_93_types() {
         assert_eq!(
             !unit_type.is_mobile(),
             has_flag(unit_type, STATIONARY),
-                "{unit_type:?}"
+            "{unit_type:?}"
         );
     }
 
@@ -638,13 +638,13 @@ fn instance_helpers_follow_instance_flags() {
 
 /// Effect tokens — verbatim from `object-classifier.md`, "Non-units".
 const EFFECT_TOKENS: [&str; 14] = [
-        "ROCKET", "TORPEDO", "ALNMISSL", "ALNTBALL", "ALNABALL", "LNDEXPLD", "AIREXPLD",
-        "SEAEXPLD", "BLDEXPLD", "HITEXPLD", "LRGRUBLE", "SMLRUBLE", "RKTSMOKE", "TRPBUBLE",
+    "ROCKET", "TORPEDO", "ALNMISSL", "ALNTBALL", "ALNABALL", "LNDEXPLD", "AIREXPLD", "SEAEXPLD",
+    "BLDEXPLD", "HITEXPLD", "LRGRUBLE", "SMLRUBLE", "RKTSMOKE", "TRPBUBLE",
 ];
 
 /// Decoration tokens — verbatim from `object-classifier.md`, "Non-units".
 const DECORATION_TOKENS: [&str; 6] = [
-        "LRGTAPE", "SMLTAPE", "LRGSLAB", "SMLSLAB", "LRGCONES", "SMLCONES",
+    "LRGTAPE", "SMLTAPE", "LRGSLAB", "SMLSLAB", "LRGCONES", "SMLCONES",
 ];
 
 /// Plot decoration tokens — verbatim from `object-classifier.md`.
@@ -676,7 +676,7 @@ fn object_kind_is_total_bijection_over_93_types() {
         assert_eq!(
             actual,
             expected,
-                "{:?}: tag = {}, flags = {:#010X}",
+            "{:?}: tag = {}, flags = {:#010X}",
             unit_type,
             unit_type.tag(),
             unit_type_flags(unit_type)
@@ -706,11 +706,11 @@ fn object_kind_is_total_bijection_over_93_types() {
             assert_eq!(
                 list.iter().filter(|other| *other == unit_type).count(),
                 1,
-                    "{name}: дубль {unit_type:?} (позиция {index})"
+                "{name}: дубль {unit_type:?} (позиция {index})"
             );
             assert!(
                 UnitType::ALL.contains(unit_type),
-                    "{name}: {unit_type:?} вне `UnitType::ALL`"
+                "{name}: {unit_type:?} вне `UnitType::ALL`"
             );
         }
     }
@@ -751,27 +751,27 @@ fn object_kind_variants_are_mutually_exclusive() {
         assert_eq!(
             fired.iter().filter(|set| **set).count(),
             1,
-                "{unit_type:?}: {fired:?}"
+            "{unit_type:?}: {fired:?}"
         );
         assert_eq!(
             unit_type.is_unit(),
             kind == ObjectKind::Unit,
-                "{unit_type:?}"
+            "{unit_type:?}"
         );
         assert_eq!(
             unit_type.is_effect(),
             kind == ObjectKind::Effect,
-                "{unit_type:?}"
+            "{unit_type:?}"
         );
         assert_eq!(
             unit_type.is_decoration(),
             kind == ObjectKind::Decoration,
-                "{unit_type:?}"
+            "{unit_type:?}"
         );
         assert_eq!(
             unit_type.is_plot_prop(),
             kind == ObjectKind::PlotProp,
-                "{unit_type:?}"
+            "{unit_type:?}"
         );
         assert_eq!(kind.is_unit(), kind == ObjectKind::Unit, "{unit_type:?}");
     }
@@ -788,7 +788,7 @@ fn object_kind_control_cases() {
         assert_eq!(
             unit_type.object_kind(),
             ObjectKind::Unit,
-                "{unit_type:?}: {}",
+            "{unit_type:?}: {}",
             unit_type.tag()
         );
         assert!(unit_type.is_unit(), "{unit_type:?}");
@@ -803,7 +803,7 @@ fn object_kind_control_cases() {
         assert_eq!(
             effect.object_kind(),
             ObjectKind::Effect,
-                "{effect:?}: {}",
+            "{effect:?}: {}",
             effect.tag()
         );
         assert!(effect.is_effect(), "{effect:?}");
@@ -824,7 +824,7 @@ fn object_kind_control_cases() {
         assert_eq!(
             plot_prop.object_kind(),
             ObjectKind::PlotProp,
-                "{plot_prop:?}: {}",
+            "{plot_prop:?}: {}",
             plot_prop.tag()
         );
         assert!(plot_prop.is_plot_prop(), "{plot_prop:?}");

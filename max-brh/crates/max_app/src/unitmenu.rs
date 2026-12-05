@@ -107,13 +107,13 @@
 
 use max_assets::image::SimpleImage;
 use max_core::enums::{unit_flags, PlayMode, UnitOrder, UnitOrderState, UnitType};
-use max_core::universe::StateRef;
 use max_core::geo::Point;
 use max_core::unit::{UnitId, UnitInfo};
 use max_core::unit_values::{
-    ATTRIB_AMMO, ATTRIB_ARMOR, ATTRIB_ATTACK, ATTRIB_HITS, ATTRIB_RANGE, ATTRIB_ROUNDS, ATTRIB_SCAN,
-    ATTRIB_SPEED, ATTRIB_STORAGE, ATTRIB_TURNS,
+    ATTRIB_AMMO, ATTRIB_ARMOR, ATTRIB_ATTACK, ATTRIB_HITS, ATTRIB_RANGE, ATTRIB_ROUNDS,
+    ATTRIB_SCAN, ATTRIB_SPEED, ATTRIB_STORAGE, ATTRIB_TURNS,
 };
+use max_core::universe::StateRef;
 use max_core::victory::{cargo_type_of, CargoType};
 use max_render::buffer::{PixelRect, RgbaBuffer};
 use max_render::text::{button_caption_position, draw_text_gnw_shadowed, GnwFontId};
@@ -501,10 +501,7 @@ fn init_commons(state: StateRef<'_>, unit: &UnitInfo, items: &mut Vec<UnitMenuIt
     }
 
     // `enter`: for mobile ones, except `CLEAR`/`BUILD`.
-    if unit.environment().is_some()
-        && order != UnitOrder::Clear
-        && order != UnitOrder::Build
-    {
+    if unit.environment().is_some() && order != UnitOrder::Clear && order != UnitOrder::Build {
         items.push(UnitMenuItem::new(ItemId::Enter, "enter", '5', false));
     }
 
@@ -516,25 +513,24 @@ fn init_commons(state: StateRef<'_>, unit: &UnitInfo, items: &mut Vec<UnitMenuIt
     // `upgrade`/`Upg. All`.
     if is_upgrade_available(state, unit) {
         items.push(UnitMenuItem::new(ItemId::Upgrade, "upgrade", '5', false));
-        items.push(UnitMenuItem::new(ItemId::UpgradeAll, "Upg. All", '6', false));
+        items.push(UnitMenuItem::new(
+            ItemId::UpgradeAll,
+            "Upg. All",
+            '6',
+            false,
+        ));
     }
 
     // `sentry` + `Done`.
     if unit.flags & unit_flags::SENTRY_UNIT != 0 {
         if unit.unit_type != UnitType::Infiltrator {
             match order {
-                UnitOrder::Sentry => items.push(UnitMenuItem::new(
-                    ItemId::Sentry,
-                    "sentry",
-                    '8',
-                    true,
-                )),
-                UnitOrder::Await => items.push(UnitMenuItem::new(
-                    ItemId::Sentry,
-                    "sentry",
-                    '8',
-                    false,
-                )),
+                UnitOrder::Sentry => {
+                    items.push(UnitMenuItem::new(ItemId::Sentry, "sentry", '8', true))
+                }
+                UnitOrder::Await => {
+                    items.push(UnitMenuItem::new(ItemId::Sentry, "sentry", '8', false))
+                }
                 _ => {}
             }
         }
@@ -544,7 +540,12 @@ fn init_commons(state: StateRef<'_>, unit: &UnitInfo, items: &mut Vec<UnitMenuIt
 
     // `remove` — building self-destruct (`UnitsManager_SelfDestructMenu`).
     if !unit.is_mobile() {
-        items.push(UnitMenuItem::new(ItemId::RemoveStationary, "remove", '0', false));
+        items.push(UnitMenuItem::new(
+            ItemId::RemoveStationary,
+            "remove",
+            '0',
+            false,
+        ));
     }
 }
 
@@ -564,7 +565,12 @@ fn init_for_kind(kind: InitKind, unit: &UnitInfo, items: &mut Vec<UnitMenuItem>)
     match kind {
         InitKind::Commons => {}
         InitKind::Surveyor => {
-            items.push(UnitMenuItem::new(ItemId::Auto, "Auto", '1', unit.auto_survey));
+            items.push(UnitMenuItem::new(
+                ItemId::Auto,
+                "Auto",
+                '1',
+                unit.auto_survey,
+            ));
         }
         InitKind::Military => {
             // `UnitsManager_Popup_OnClick_TargetingMode` (`units_manager.cpp:617`).
@@ -573,12 +579,7 @@ fn init_for_kind(kind: InitKind, unit: &UnitInfo, items: &mut Vec<UnitMenuItem>)
         InitKind::Infiltrator => {
             // `UnitsManager_Popup_InitInfiltrator` (`units_manager.cpp:932`):
             // `disable`/`steal` — cursor modes 9/8, `attack` — targeting.
-            items.push(UnitMenuItem::new(
-                ItemId::Disable,
-                "disable",
-                '1',
-                false,
-            ));
+            items.push(UnitMenuItem::new(ItemId::Disable, "disable", '1', false));
             items.push(UnitMenuItem::new(ItemId::Steal, "steal", '2', false));
             items.push(UnitMenuItem::new(ItemId::Attack, "attack", '3', false));
         }
@@ -726,8 +727,7 @@ pub fn items_for(state: StateRef<'_>, unit: &UnitInfo) -> Vec<UnitMenuItem> {
 /// Opening condition — C++ `GameManager_InitPopupButtons` (`game_manager.cpp:3576`).
 pub fn can_open(unit: &UnitInfo) -> bool {
     unit.orders != UnitOrder::Disable
-        && (!(unit.is_ground() || unit.is_amphibious())
-            || unit.state != UnitOrderState::UnitReady)
+        && (!(unit.is_ground() || unit.is_amphibious()) || unit.state != UnitOrderState::UnitReady)
 }
 
 /// Whether a command key may act on the unit — the guards of
@@ -927,8 +927,7 @@ impl UnitMenu {
             // (`Button::Run`: `*D` while the pointer is held, `button.c:479-531`).
             let held = crate::press::pressed(rect);
             let image = if item.pressed || held { down } else { up };
-            painted +=
-                crate::menu::blit_simple(frame, palette, image, rect.ulx, rect.uly, true);
+            painted += crate::menu::blit_simple(frame, palette, image, rect.ulx, rect.uly, true);
 
             // `SetCaption(caption, -1, 2)` keeps the default colours: gold on the up
             // picture, dark orange on the down one (`button.cpp:419-449`). The offsets
@@ -1027,8 +1026,6 @@ pub fn menu_event(menu: &UnitMenu, event: crate::ui::InputEvent) -> MenuEvent {
 pub use max_core::order_build::{
     order_for_unit, order_with_reaction_fire, p1_order, p2_order, p3_order,
 };
-
-
 
 /// Cursor click on an own unit with an active `cursor` mode (C++ `CURSOR_*`
 /// branches of `GameManager_ProcessMouse`).
@@ -1136,7 +1133,7 @@ pub fn is_valid_stealth_target(
         || target_order == UnitOrder::Explode
         || target.state == UnitOrderState::Destroy
         || !max_core::access::is_adjacent_to_grid(target, unit.grid)
-        || !state.is_valid_attack_target( unit, target)
+        || !state.is_valid_attack_target(unit, target)
     {
         return false;
     }
@@ -1148,7 +1145,8 @@ pub fn is_valid_stealth_target(
         ) && target.storage != 0;
 
         target.is_mobile() && !transport_with_cargo
-    } else {        target_order != UnitOrder::Disable
+    } else {
+        target_order != UnitOrder::Disable
     }
 }
 
@@ -1191,9 +1189,7 @@ pub fn stealth_mode_click(
     };
     let target_id = if is_valid_stealth_target(state, unit, target_unit, order) {
         target
-    } else if let Some(other) =
-        state.get_attack_target( unit, target_unit.grid, false)
-    {
+    } else if let Some(other) = state.get_attack_target(unit, target_unit.grid, false) {
         let Some(other_unit) = state.unit(other) else {
             return Ok(None);
         };
@@ -1330,8 +1326,8 @@ pub fn load_mode_click(
         )));
     }
 
-    let same_cell = unit.grid == target_unit.grid
-        && target_unit.state == UnitOrderState::ExecutingOrder;
+    let same_cell =
+        unit.grid == target_unit.grid && target_unit.state == UnitOrderState::ExecutingOrder;
 
     if same_cell {
         // `ORDER_LAND` is processor 1 (`Remote_Init`, `remote.cpp:661-724`), so the
@@ -1363,7 +1359,11 @@ pub fn load_mode_click(
 /// the bulldozer can remove. `LRGRUBLE` requires the other three cells of the 2×2
 /// to be passable for `BULLDOZR` (`Access_IsAccessible` with
 /// `AccessModifier_SameClassBlocks`).
-pub fn removable_rubble(state: StateRef<'_>, team: max_core::team::TeamId, grid: Point) -> Option<UnitId> {
+pub fn removable_rubble(
+    state: StateRef<'_>,
+    team: max_core::team::TeamId,
+    grid: Point,
+) -> Option<UnitId> {
     for id in state.units_at(grid).iter().copied() {
         let Some(unit) = state.unit(id) else {
             continue;
@@ -1537,10 +1537,7 @@ pub fn upgrade_all_orders(state: StateRef<'_>, unit_id: UnitId) -> Option<Upgrad
 
 /// Building self-destruct order — `UnitsManager_SetNewOrder(unit,
 /// ORDER_EXPLODE, ORDER_STATE_EXPLODE)` (`units_manager.cpp:506-511`).
-pub fn explode_order(
-    state: StateRef<'_>,
-    unit_id: UnitId,
-) -> Option<max_core::input::Command> {
+pub fn explode_order(state: StateRef<'_>, unit_id: UnitId) -> Option<max_core::input::Command> {
     p1_order(state, unit_id, UnitOrder::Explode, UnitOrderState::Explode)
 }
 
@@ -1556,7 +1553,8 @@ pub fn activation_line(item: &UnitMenuItem) -> String {
 
 /// Check "the item exists and is enabled" (QA `assert unit-menu-enabled`).
 pub fn item_enabled(menu: &UnitMenu, text: &str) -> Option<bool> {
-    menu.index_by_text(text).map(|index| menu.items[index].enabled)
+    menu.index_by_text(text)
+        .map(|index| menu.items[index].enabled)
 }
 
 #[cfg(test)]

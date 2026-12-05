@@ -499,7 +499,12 @@ fn a_pending_move_order_is_executed_at_the_turn_end() {
     universe.begin_local_round();
     // Keep GREEN in play: a unit of it makes the scenario about the order, not about
     // the victory check of a round close.
-    support::spawn(&mut universe, UnitType::Tank, TeamId::GREEN, Point::new(60, 60));
+    support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(60, 60),
+    );
 
     let id = support::spawn(
         &mut universe,
@@ -530,7 +535,10 @@ fn a_pending_move_order_is_executed_at_the_turn_end() {
         Point::new(14, 10),
         "four cells east at the turn end: the route costs one point per cell"
     );
-    assert_eq!(unit.speed, 2, "the tank speed is 6 and four cells were walked");
+    assert_eq!(
+        unit.speed, 2,
+        "the tank speed is 6 and four cells were walked"
+    );
     assert_eq!(
         unit.orders,
         UnitOrder::Await,
@@ -552,7 +560,12 @@ fn a_pending_move_order_is_executed_at_the_turn_end() {
 fn a_pending_move_order_without_speed_does_not_advance() {
     let mut universe = support::game();
     universe.begin_local_round();
-    support::spawn(&mut universe, UnitType::Tank, TeamId::GREEN, Point::new(60, 60));
+    support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(60, 60),
+    );
 
     let id = support::spawn(
         &mut universe,
@@ -566,7 +579,11 @@ fn a_pending_move_order_without_speed_does_not_advance() {
     support::close_turn(&mut universe, TeamId::RED);
 
     let unit = universe.snapshot().unit(id).cloned().expect("unit");
-    assert_eq!(unit.grid, Point::new(10, 10), "no speed — no cell is entered");
+    assert_eq!(
+        unit.grid,
+        Point::new(10, 10),
+        "no speed — no cell is entered"
+    );
     assert_eq!(unit.speed, 0, "the speed is not refilled by the drain");
     assert_eq!(unit.orders, UnitOrder::Move, "the move order is kept");
     assert_eq!(
@@ -589,7 +606,12 @@ fn a_pending_move_order_without_speed_does_not_advance() {
 fn a_pending_move_order_is_not_executed_during_the_next_team_turn() {
     let mut universe = support::game();
     universe.begin_local_round();
-    support::spawn(&mut universe, UnitType::Tank, TeamId::GREEN, Point::new(60, 60));
+    support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(60, 60),
+    );
 
     let id = support::spawn(
         &mut universe,
@@ -639,7 +661,12 @@ fn a_pending_move_order_of_a_combined_turn_is_executed_at_the_turn_end() {
     let mut universe = support::game();
     universe.set_play_mode(PlayMode::SimultaneousMoves);
     universe.begin_local_round();
-    support::spawn(&mut universe, UnitType::Tank, TeamId::GREEN, Point::new(60, 60));
+    support::spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(60, 60),
+    );
 
     let id = support::spawn(
         &mut universe,
@@ -792,7 +819,11 @@ fn a_blocked_route_cell_of_a_timed_out_close_drops_the_route() {
         unit.speed, 3,
         "the clock is zero: the order stops instead of re-routing"
     );
-    assert_eq!(unit.orders, UnitOrder::Await, "`BlockedOnPathRequest` order");
+    assert_eq!(
+        unit.orders,
+        UnitOrder::Await,
+        "`BlockedOnPathRequest` order"
+    );
     assert!(
         unit.path.is_none(),
         "`BlockedOnPathRequest` drops the route (`unitinfo.cpp:3628`)"

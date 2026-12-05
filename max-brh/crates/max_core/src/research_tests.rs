@@ -98,7 +98,7 @@ fn upgrade_packet_values_follow_the_cpp_field_order() {
         assert_eq!(
             i32::from(packet[index]),
             values.get_attribute(*attribute),
-                "packet field {index}"
+            "packet field {index}"
         );
     }
 
@@ -117,7 +117,11 @@ fn quote_rejects_zero_base_and_costs_over_the_limit() {
 
     // `current / base = 2.2` → ~1476 > `UPGRADECONTROL_UPGRADE_COST_LIMIT` (800).
     let expensive = UpgradeQuote::new(ATTRIB_ATTACK, 10, 32, 0);
-    assert!(expensive.cost() >= UPGRADE_COST_LIMIT, "{}", expensive.cost());
+    assert!(
+        expensive.cost() >= UPGRADE_COST_LIMIT,
+        "{}",
+        expensive.cost()
+    );
     assert!(!expensive.can_increase(u32::MAX));
 
     // An i32 overflow in `upgrade_control_cost` is reported as `i32::MIN`
@@ -125,7 +129,7 @@ fn quote_rejects_zero_base_and_costs_over_the_limit() {
     assert_eq!(
         upgrade_control_cost(ATTRIB_ATTACK, 200, 0, 1),
         i32::MIN,
-            "value above i32 is truncated like C++"
+        "value above i32 is truncated like C++"
     );
     let overflow = UpgradeQuote::new(ATTRIB_ATTACK, 1, 200, 0);
     assert_eq!(overflow.cost(), 1, "minimum step cost");
@@ -144,10 +148,34 @@ fn team_upgrade_cost_applies_the_computer_difficulty_multipliers() {
     let mut info = TeamInfo::new();
     info.team_type = TeamKind::Computer;
 
-    let average = team_upgrade_cost(&units, &info, UnitType::Tank, ATTRIB_ATTACK, Opponent::Average as u8);
-    let clueless = team_upgrade_cost(&units, &info, UnitType::Tank, ATTRIB_ATTACK, Opponent::Clueless as u8);
-    let master = team_upgrade_cost(&units, &info, UnitType::Tank, ATTRIB_ATTACK, Opponent::Master as u8);
-    let god = team_upgrade_cost(&units, &info, UnitType::Tank, ATTRIB_ATTACK, Opponent::God as u8);
+    let average = team_upgrade_cost(
+        &units,
+        &info,
+        UnitType::Tank,
+        ATTRIB_ATTACK,
+        Opponent::Average as u8,
+    );
+    let clueless = team_upgrade_cost(
+        &units,
+        &info,
+        UnitType::Tank,
+        ATTRIB_ATTACK,
+        Opponent::Clueless as u8,
+    );
+    let master = team_upgrade_cost(
+        &units,
+        &info,
+        UnitType::Tank,
+        ATTRIB_ATTACK,
+        Opponent::Master as u8,
+    );
+    let god = team_upgrade_cost(
+        &units,
+        &info,
+        UnitType::Tank,
+        ATTRIB_ATTACK,
+        Opponent::God as u8,
+    );
 
     assert_eq!(clueless, (average * 5) / 4);
     assert_eq!(master, (average * 4) / 5);
@@ -156,8 +184,20 @@ fn team_upgrade_cost_applies_the_computer_difficulty_multipliers() {
     // Human teams never get a difficulty discount.
     info.team_type = TeamKind::Player;
     assert_eq!(
-        team_upgrade_cost(&units, &info, UnitType::Tank, ATTRIB_ATTACK, Opponent::God as u8),
-        team_upgrade_cost(&units, &info, UnitType::Tank, ATTRIB_ATTACK, Opponent::Average as u8)
+        team_upgrade_cost(
+            &units,
+            &info,
+            UnitType::Tank,
+            ATTRIB_ATTACK,
+            Opponent::God as u8
+        ),
+        team_upgrade_cost(
+            &units,
+            &info,
+            UnitType::Tank,
+            ATTRIB_ATTACK,
+            Opponent::Average as u8
+        )
     );
 }
 
@@ -170,7 +210,10 @@ fn applied_upgrades_only_touch_current_values() {
 
     apply_research_upgrades(&mut units, ResearchTopic::Attack, 1);
 
-    assert_eq!(units.base_values[tank].attack, base_attack, "base is immutable");
+    assert_eq!(
+        units.base_values[tank].attack, base_attack,
+        "base is immutable"
+    );
     assert!(units.current_values[tank].attack >= current_before);
     assert_eq!(
         units.current_values[tank].attack,

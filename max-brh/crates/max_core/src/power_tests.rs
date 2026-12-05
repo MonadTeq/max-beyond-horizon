@@ -27,7 +27,7 @@ fn totals_include_inventory_and_net_production() {
     assert_eq!(
         state.unit(dump).unwrap().complex,
         Some(complex),
-            "ADUMP вплотную к шахте — один комплекс"
+        "ADUMP вплотную к шахте — один комплекс"
     );
 
     let totals = complex_totals(&state, TeamId::RED, complex);
@@ -63,7 +63,7 @@ fn surplus_turns_extra_generators_off_and_deficit_turns_them_on() {
             .filter(|id| state.unit(**id).unwrap().orders == UnitOrder::PowerOn)
             .count(),
         1,
-            "на спрос 1 энергии достаточно одного генератора"
+        "на спрос 1 энергии достаточно одного генератора"
     );
 
     // Added a factory under construction: demand 2 — both turn on.
@@ -80,7 +80,7 @@ fn surplus_turns_extra_generators_off_and_deficit_turns_them_on() {
     let outcome = optimize_complex(&mut state, TeamId::RED, complex, None, None, false);
     assert!(
         outcome.paused.is_empty(),
-            "генераторов хватает: {outcome:?}"
+        "генераторов хватает: {outcome:?}"
     );
     assert_eq!(
         [gen1, gen2]
@@ -88,7 +88,7 @@ fn surplus_turns_extra_generators_off_and_deficit_turns_them_on() {
             .filter(|id| state.unit(**id).unwrap().orders == UnitOrder::PowerOn)
             .count(),
         2,
-            "на спрос 2 нужны оба генератора"
+        "на спрос 2 нужны оба генератора"
     );
 }
 
@@ -183,7 +183,7 @@ fn power_tables_match_cargo_cpp() {
     // Message names (`ResourceManager_GetUnit(type).GetSingularName()`).
     assert_eq!(
         industry_unit_name(UnitType::ResearchCentre),
-            "Research Center"
+        "Research Center"
     );
     assert_eq!(industry_unit_name(UnitType::EcoSphere), "Greenhouse");
     assert_eq!(industry_unit_name(UnitType::GoldRefinery), "Comm Tower");
@@ -207,7 +207,7 @@ fn a_producer_is_not_started_without_fuel() {
     assert_eq!(
         state.unit(generator).unwrap().orders,
         UnitOrder::PowerOff,
-            "POWGEN with 1 fuel cannot cover its rate"
+        "POWGEN with 1 fuel cannot cover its rate"
     );
     assert!(
         outcome.message.as_deref().is_some_and(
@@ -248,7 +248,7 @@ fn a_running_power_station_keeps_working_from_the_fuel_reserve() {
     assert_eq!(
         state.unit(station).unwrap().orders,
         UnitOrder::PowerOn,
-            "the fuel reserve (40) covers the station rate (6): {outcome:?}"
+        "the fuel reserve (40) covers the station rate (6): {outcome:?}"
     );
     assert_eq!(state.unit(mine).unwrap().orders, UnitOrder::PowerOn);
     assert!(outcome.powered_off.is_empty(), "{outcome:?}");
@@ -256,7 +256,7 @@ fn a_running_power_station_keeps_working_from_the_fuel_reserve() {
     assert!(!outcome.unresolved, "{outcome:?}");
     assert_eq!(
         outcome.totals.fuel, 34,
-            "the storage reserve paid the station rate (40 - 6)"
+        "the storage reserve paid the station rate (40 - 6)"
     );
 }
 
@@ -280,7 +280,7 @@ fn a_switched_off_power_station_starts_from_the_fuel_reserve() {
     assert_eq!(
         state.unit(station).unwrap().orders,
         UnitOrder::PowerOn,
-            "the station is the only producer and the reserve pays for it: {outcome:?}"
+        "the station is the only producer and the reserve pays for it: {outcome:?}"
     );
     assert!(outcome.powered_on.contains(&station), "{outcome:?}");
     assert_eq!(state.unit(mine).unwrap().orders, UnitOrder::PowerOn);
@@ -309,12 +309,12 @@ fn a_power_station_runs_on_the_current_fuel_production() {
     assert_eq!(
         state.unit(station).unwrap().orders,
         UnitOrder::PowerOn,
-            "the per-turn fuel production covers the station: {outcome:?}"
+        "the per-turn fuel production covers the station: {outcome:?}"
     );
     assert!(!outcome.unresolved, "{outcome:?}");
     assert_eq!(
         outcome.totals.fuel, 2,
-            "8 fuel mined this turn minus the station rate 6"
+        "8 fuel mined this turn minus the station rate 6"
     );
 }
 
@@ -342,7 +342,7 @@ fn a_selected_producer_turned_on_names_the_demand() {
     assert_eq!(
         outcome.message.as_deref(),
         Some("Cannot turn Power Station off, other buildings need power."),
-            "{outcome:?}"
+        "{outcome:?}"
     );
 }
 
@@ -375,9 +375,12 @@ fn a_selected_habitat_turned_on_names_the_workers() {
 
     assert!(outcome.powered_on.contains(&habitat), "{outcome:?}");
     assert!(
-        outcome.message.as_deref().is_some_and(|message| message
-            .contains("Cannot turn Habitat off, other buildings need workers.")),
-            "{outcome:?}"
+        outcome
+            .message
+            .as_deref()
+            .is_some_and(|message| message
+                .contains("Cannot turn Habitat off, other buildings need workers.")),
+        "{outcome:?}"
     );
 }
 
@@ -454,7 +457,7 @@ fn worker_shortage_turns_a_habitat_on() {
     assert!(outcome.paused.is_empty(), "workers supplied: {outcome:?}");
     assert!(
         outcome.powered_on.contains(&habitat),
-            "HABITAT turned on: {outcome:?}"
+        "HABITAT turned on: {outcome:?}"
     );
     assert!(outcome.totals.life >= 0);
 }

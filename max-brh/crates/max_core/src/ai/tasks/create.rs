@@ -85,7 +85,11 @@ pub fn builder_type_for(unit_type: UnitType) -> UnitType {
 ///
 /// P2: a single formula with `BuildMenu` (`max_core::production::turns_to_build`,
 /// including the computer difficulty multiplier).
-pub(crate) fn turns_to_build(world: &crate::game::GameState, team: TeamId, unit_type: UnitType) -> i32 {
+pub(crate) fn turns_to_build(
+    world: &crate::game::GameState,
+    team: TeamId,
+    unit_type: UnitType,
+) -> i32 {
     crate::production::turns_to_build(world, team, unit_type)
 }
 
@@ -374,7 +378,10 @@ pub(crate) fn find_build_site_for_task(
         while x <= origin.x + RADIUS {
             let site = Point::new(x, y);
 
-            if x >= 0 && y >= 0 && is_valid_building_site(world, team, unit_type, site) && site_is_free(site)
+            if x >= 0
+                && y >= 0
+                && is_valid_building_site(world, team, unit_type, site)
+                && site_is_free(site)
             {
                 let score = if unit_type == UnitType::MiningStation {
                     let mut ore = 0;
@@ -432,7 +439,10 @@ pub(crate) fn planned_build_footprints(
             continue;
         }
 
-        if let TaskKind::CreateBuilding { unit_type, site, .. } = &task.kind {
+        if let TaskKind::CreateBuilding {
+            unit_type, site, ..
+        } = &task.kind
+        {
             planned.push((*site, crate::production::footprint(*unit_type)));
         }
     }
@@ -1556,8 +1566,8 @@ fn create_building_request_materials(
         return;
     };
 
-    let demand =
-        turns_to_build(ctx.world, header.team, unit_type) * cargo_raw_consumption_rate(builder_info.unit_type, 1);
+    let demand = turns_to_build(ctx.world, header.team, unit_type)
+        * cargo_raw_consumption_rate(builder_info.unit_type, 1);
     let missing = demand - i32::from(builder_info.storage);
 
     if missing <= 0 {

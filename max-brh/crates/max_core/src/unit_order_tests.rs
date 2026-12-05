@@ -1624,7 +1624,11 @@ fn an_emergency_stop_settles_an_aircraft_on_a_cell_centre() {
 
     stop_movement(&mut west, false);
     assert!(west.path.is_none());
-    assert_eq!((west.x, west.y), (1 * 64 + 32, 1 * 64 + 32), "west: the current cell");
+    assert_eq!(
+        (west.x, west.y),
+        (1 * 64 + 32, 1 * 64 + 32),
+        "west: the current cell"
+    );
     assert_eq!(west.grid, Point::new(1, 1));
 
     // The aircraft is still turning (`angle != path.angle`): C++ drops the path and
@@ -1704,9 +1708,7 @@ fn an_aircraft_stopped_in_flight_finishes_on_a_single_cell() {
     for _ in 0..600 {
         state.tick();
         let unit = state.unit(id).expect("awac");
-        if unit.path.is_some()
-            && (i32::from(unit.x) % 64 != 32 || i32::from(unit.y) % 64 != 32)
-        {
+        if unit.path.is_some() && (i32::from(unit.x) % 64 != 32 || i32::from(unit.y) % 64 != 32) {
             // The player's Stop button: packet 50 → `EmergencyStop` → the same
             // `StopMovement` path as the intercept.
             crate::events::apply_command(
@@ -1844,7 +1846,9 @@ fn a_dying_builder_keeps_the_build_order_after_start_explosion() {
 
     state.tick();
 
-    let unit = state.unit(id).expect("the dead builder stays until BuildClearing");
+    let unit = state
+        .unit(id)
+        .expect("the dead builder stays until BuildClearing");
     assert_eq!(unit.state, UnitOrderState::Destroy);
     assert_eq!(
         unit.orders,

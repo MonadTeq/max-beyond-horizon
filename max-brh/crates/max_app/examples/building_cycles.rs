@@ -61,9 +61,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_screen(640, 480);
     let mut app = max_app::App::new(config);
     app.init_assets()?;
-    app.universe_mut().team_mut(TeamId::RED).expect("RED slot").team_type = TeamKind::Player;
-    *app.universe_mut().team_units_mut(TeamId::RED).expect("RED economy") =
-        max_core::TeamUnits::with_clan(TeamClan::Random);
+    app.universe_mut()
+        .team_mut(TeamId::RED)
+        .expect("RED slot")
+        .team_type = TeamKind::Player;
+    *app.universe_mut()
+        .team_units_mut(TeamId::RED)
+        .expect("RED economy") = max_core::TeamUnits::with_clan(TeamClan::Random);
 
     // Mine 2×2 at (30,22) and POWGEN 1×1 at (32,22): the mine has east
     // connectors, the generator has the west pipe (`D_SMLBLD` frame 5).

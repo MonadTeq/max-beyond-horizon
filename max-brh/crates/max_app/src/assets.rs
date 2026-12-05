@@ -1012,8 +1012,7 @@ impl Assets {
 
         if !reports.is_ready() {
             warnings.push(
-                "Reports: REP_FRME/DPTMNU* не загрузились — экран отчётов не рисуется"
-                    .to_string(),
+                "Reports: REP_FRME/DPTMNU* не загрузились — экран отчётов не рисуется".to_string(),
             );
         }
         // Mobilization screen (`CARGOPIC` + `CRG*` + bars + `I_*` icons).
@@ -1054,8 +1053,7 @@ impl Assets {
 
         if !unit_menu.is_ready() {
             warnings.push(
-                "UnitMenu: UNTBTN_U/UNTBTN_D не загрузились — меню команд не рисуется"
-                    .to_string(),
+                "UnitMenu: UNTBTN_U/UNTBTN_D не загрузились — меню команд не рисуется".to_string(),
             );
         }
 

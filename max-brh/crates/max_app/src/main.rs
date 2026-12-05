@@ -4014,9 +4014,9 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
             .render_hd(&self.screen, view, &self.buffer);
 
         if self.presentation.window.should_present() {
-            if let Err(error) =
-                self.presentation
-                    .present(&self.buffer, max_render::BloomRegions::none())
+            if let Err(error) = self
+                .presentation
+                .present(&self.buffer, max_render::BloomRegions::none())
             {
                 eprintln!("SDL: {error}");
                 return false;

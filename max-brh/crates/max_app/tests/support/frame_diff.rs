@@ -133,8 +133,7 @@ fn animated_terrain(app: &App, before: &Frame, after: &Frame) -> Vec<bool> {
                 continue;
             };
 
-            if shows_terrain(left_frame, left_terrain)
-                && shows_terrain(right_frame, right_terrain)
+            if shows_terrain(left_frame, left_terrain) && shows_terrain(right_frame, right_terrain)
             {
                 mask[y as usize * width as usize + x as usize] = true;
             }

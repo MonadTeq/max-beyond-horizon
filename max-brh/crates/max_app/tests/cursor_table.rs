@@ -19,9 +19,7 @@
 use max_app::cursor::{window_cursor, CursorId};
 use max_app::{App, AppConfig};
 use max_core::access;
-use max_core::enums::{
-    GameStateType, PlayMode, Surface, UnitOrder, UnitOrderState, UnitType,
-};
+use max_core::enums::{GameStateType, PlayMode, Surface, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
 use max_core::team::{TeamId, TeamKind, TeamUnits};
 use max_core::{TeamClan, UnitId};
@@ -201,8 +199,13 @@ fn xfer_mode_over_matching_cargo_is_transfer() {
 #[test]
 fn xfer_mode_over_other_cargo_is_friend() {
     let mut app = app();
-    let constructor =
-        spawn(&mut app, UnitType::Constructor, TeamId::RED, Point::new(40, 40)).expect("ctor");
+    let constructor = spawn(
+        &mut app,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(40, 40),
+    )
+    .expect("ctor");
     let tank = spawn(&mut app, UnitType::Tank, TeamId::RED, Point::new(41, 40)).expect("tank");
     ready(&mut app, constructor);
     ready(&mut app, tank);
@@ -219,8 +222,13 @@ fn xfer_mode_over_other_cargo_is_friend() {
 #[test]
 fn repair_mode_over_damaged_unit_is_repair() {
     let mut app = app();
-    let engineer =
-        spawn(&mut app, UnitType::Engineer, TeamId::RED, Point::new(40, 40)).expect("engineer");
+    let engineer = spawn(
+        &mut app,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(40, 40),
+    )
+    .expect("engineer");
     let tank = spawn(&mut app, UnitType::Tank, TeamId::RED, Point::new(41, 40)).expect("tank");
     ready(&mut app, engineer);
     ready(&mut app, tank);
@@ -287,8 +295,13 @@ fn load_mode_over_passenger_is_load() {
         Point::new(40, 40),
     )
     .expect("carrier");
-    let infantry =
-        spawn(&mut app, UnitType::Infantry, TeamId::RED, Point::new(41, 40)).expect("infantry");
+    let infantry = spawn(
+        &mut app,
+        UnitType::Infantry,
+        TeamId::RED,
+        Point::new(41, 40),
+    )
+    .expect("infantry");
     ready(&mut app, carrier);
     ready(&mut app, infantry);
     app.hud_mut().select(Some(carrier));
@@ -499,8 +512,13 @@ fn air_cursor_over_a_foreign_enemy_is_an_attack_for_an_armed_aircraft() {
 #[test]
 fn builder_in_build_progress_is_unit_no_go() {
     let mut app = app();
-    let constructor =
-        spawn(&mut app, UnitType::Constructor, TeamId::RED, Point::new(40, 40)).expect("ctor");
+    let constructor = spawn(
+        &mut app,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(40, 40),
+    )
+    .expect("ctor");
 
     {
         let mut unit = app.state_ref().unit(constructor).expect("ctor").clone();

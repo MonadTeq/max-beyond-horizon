@@ -26,12 +26,7 @@ fn clicks_are_written_in_frame_pixels_and_waits_count_frames() {
 
     assert_eq!(
         recorder.commands(),
-        [
-                "click 10 20",
-                "wait 2",
-                "click 30 40",
-                "rclick 0 0"
-        ]
+        ["click 10 20", "wait 2", "click 30 40", "rclick 0 0"]
     );
     // The first event — without wait: pauses are written only between events.
     assert_eq!(recorder.events(), 3);
@@ -76,16 +71,16 @@ fn named_keys_and_printable_chars_become_key_commands() {
     assert_eq!(
         recorder.commands(),
         [
-                "key ENTER",
-                "key ESC",
-                "key TAB",
-                "key BACKSPACE",
-                "key UP",
-                "key DOWN",
-                "key LEFT",
-                "key RIGHT",
-                "key a",
-                "key T"
+            "key ENTER",
+            "key ESC",
+            "key TAB",
+            "key BACKSPACE",
+            "key UP",
+            "key DOWN",
+            "key LEFT",
+            "key RIGHT",
+            "key a",
+            "key T"
         ]
     );
 }
@@ -137,12 +132,7 @@ fn text_is_flushed_before_escape_and_backspace_splits_type() {
 
     assert_eq!(
         recorder.commands(),
-        [
-                "type \"abc\"",
-                "key BACKSPACE",
-                "type \"d\"",
-                "key ESC"
-        ]
+        ["type \"abc\"", "key BACKSPACE", "type \"d\"", "key ESC"]
     );
 }
 
@@ -186,10 +176,7 @@ fn long_pauses_are_capped() {
     }
     click(&mut recorder, 5, 6);
 
-    assert_eq!(
-        recorder.commands(),
-        ["click 1 2", "wait 120", "click 5 6"]
-    );
+    assert_eq!(recorder.commands(), ["click 1 2", "wait 120", "click 5 6"]);
 }
 
 #[test]
@@ -267,23 +254,23 @@ fn typical_session_reads_like_a_qa_script() {
     assert_eq!(
         recorder.commands(),
         [
-                "click 485 189",
-                "wait 2",
-                "click 240 110",
-                "click 500 100",
-                "click 516 440",
-                "wait 2",
-                "click 516 440",
-                "wait 2",
-                "click 202 102",
-                "click 312 194",
-                "click 516 440",
-                "wait 2",
-                "click 404 242",
-                "wait 3",
-                "rclick 468 306",
-                "wait 2",
-                "click 426 12"
+            "click 485 189",
+            "wait 2",
+            "click 240 110",
+            "click 500 100",
+            "click 516 440",
+            "wait 2",
+            "click 516 440",
+            "wait 2",
+            "click 202 102",
+            "click 312 194",
+            "click 516 440",
+            "wait 2",
+            "click 404 242",
+            "wait 3",
+            "rclick 468 306",
+            "wait 2",
+            "click 426 12"
         ]
     );
 }
@@ -291,7 +278,7 @@ fn typical_session_reads_like_a_qa_script() {
 #[test]
 fn existing_file_is_not_overwritten() {
     let dir = std::env::temp_dir().join(format!(
-            "max_qa_record_{}_{}",
+        "max_qa_record_{}_{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -333,10 +320,7 @@ fn header_mentions_manual_recording_and_build() {
     assert!(header.contains("записан вручную"), "{header}");
     assert!(header.contains("дата:"), "{header}");
     assert!(header.contains("билд:"), "{header}");
-    assert!(
-        header.lines().all(|line| line.starts_with('#')),
-            "{header}"
-    );
+    assert!(header.lines().all(|line| line.starts_with('#')), "{header}");
 }
 
 #[test]

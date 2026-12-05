@@ -182,7 +182,7 @@ fn upgrade_offset_factor_boundaries() {
         assert_eq!(
             upgrade_offset_factor(&values, ATTRIB_HITS),
             expected,
-                "base {base}"
+            "base {base}"
         );
     }
 }
@@ -221,7 +221,7 @@ fn base_values_by_index_boundaries() {
         assert_eq!(
             base_unit_values_by_index(index as u16),
             Some(base_unit_values(unit_type)),
-                "{unit_type:?}"
+            "{unit_type:?}"
         );
     }
 }

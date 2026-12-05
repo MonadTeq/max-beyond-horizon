@@ -590,7 +590,9 @@ fn is_moving(unit: &ViewUnit) -> bool {
 /// order then sat on the unit for the rest of the match (the long soak's parked army).
 /// `max_range` caps the reach with the engagement bound of the profile.
 fn within_weapon_reach(unit: &ViewUnit, cell: Point, max_range: i16, euclidean: bool) -> bool {
-    let reach = heuristics::reach(unit.unit_type).max(1).min(max_range.max(1));
+    let reach = heuristics::reach(unit.unit_type)
+        .max(1)
+        .min(max_range.max(1));
 
     if !euclidean {
         // The cycle-5 test: Chebyshev (the cycle-6 before cut).
@@ -1437,8 +1439,7 @@ fn pick_advance(
     let candidates: Vec<ViewUnit> = armed_units(blackboard)
         .into_iter()
         .filter(|unit| {
-            heuristics::can_be_ordered(unit)
-                || (release && attack_order_is_stale(blackboard, unit))
+            heuristics::can_be_ordered(unit) || (release && attack_order_is_stale(blackboard, unit))
         })
         .filter(|unit| unit.ammo > 0)
         .filter(|unit| !blackboard.threat_map().is_lethal_for(unit))
@@ -2100,7 +2101,11 @@ fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType) -> BtStatu
     let builder_id = UnitId(builder.id);
     let threat = blackboard.threat_map();
     let mines: Vec<ViewUnit> = blackboard.own_mines().into_iter().cloned().collect();
-    let keep_cell = |cell: &Point| !mines.iter().any(|mine| heuristics::mine_covers(mine, *cell));
+    let keep_cell = |cell: &Point| {
+        !mines
+            .iter()
+            .any(|mine| heuristics::mine_covers(mine, *cell))
+    };
 
     // A site that covers the builder can start at once (no walk): the player's
     // `GameManager_PathBuild` confirmation is exactly such an anchor. It is taken only
@@ -2110,8 +2115,7 @@ fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType) -> BtStatu
         .into_iter()
         .filter(|site| heuristics::site_still_usable(view, unit_type, *site, Some(builder_id)))
         .filter(|site| {
-            unit_type == UnitType::MiningStation
-                || heuristics::near_own_building(view, *site)
+            unit_type == UnitType::MiningStation || heuristics::near_own_building(view, *site)
         })
         .filter(|site| unit_type != UnitType::MiningStation || keep_cell(site))
         .max_by_key(|site| match unit_type {
@@ -2336,7 +2340,8 @@ fn engage_priority_target(
     demand_quarters: i32,
     euclidean: bool,
 ) -> BtStatus {
-    let Some(engagement) = pick_engagement(blackboard, max_range, demand_quarters, euclidean) else {
+    let Some(engagement) = pick_engagement(blackboard, max_range, demand_quarters, euclidean)
+    else {
         return BtStatus::Failure;
     };
 

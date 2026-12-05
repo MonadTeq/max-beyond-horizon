@@ -85,10 +85,16 @@ fn real_max_res_cursors_match_the_cpp_descriptors() {
     if original_data::max_res_missing() {
         return;
     }
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../max-original/MAX.RES");
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
 
-    assert!(path.is_file(), concat!("required test fixture is missing: ", stringify!(!path.is_file())));
+    assert!(
+        path.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!path.is_file())
+        )
+    );
 
     let archive = ResArchive::open(&path).expect("MAX.RES");
     let cursors = CursorSet::load(&archive);
@@ -126,7 +132,7 @@ fn real_max_res_cursors_match_the_cpp_descriptors() {
             assert_eq!(
                 cursor.frame(frame).map(<[u8]>::len),
                 Some(cursor.frame_pixels()),
-                    "{} кадр {frame}",
+                "{} кадр {frame}",
                 CURSOR_RESOURCES[index]
             );
         }

@@ -72,7 +72,13 @@ fn init_video(width_blocks: u16, height_blocks: u16) -> Vec<u8> {
 }
 
 /// A video-data opcode with the 14-byte frame header.
-fn video_frame(opcode_id: u8, width_blocks: u16, height_blocks: u16, flags: u16, data: &[u8]) -> Vec<u8> {
+fn video_frame(
+    opcode_id: u8,
+    width_blocks: u16,
+    height_blocks: u16,
+    flags: u16,
+    data: &[u8],
+) -> Vec<u8> {
     let mut body = Vec::new();
 
     for _ in 0..2 {
@@ -94,13 +100,14 @@ fn decodes_raw_video_data_06() {
     let mut data = vec![0x11u8; 64];
     data.extend_from_slice(&[0x22u8; 64]);
 
-    let file = container(&[
-        chunk(
-            CHUNK_INIT_VIDEO,
-            &[init_video(2, 1), video_frame(OP_VIDEO_DATA_06, 2, 1, 0, &data)]
-                .concat(),
-        ),
-    ]);
+    let file = container(&[chunk(
+        CHUNK_INIT_VIDEO,
+        &[
+            init_video(2, 1),
+            video_frame(OP_VIDEO_DATA_06, 2, 1, 0, &data),
+        ]
+        .concat(),
+    )]);
 
     let mve = Mve::parse(file).expect("0x06 container");
     let info = mve.info();
@@ -133,7 +140,11 @@ fn decodes_change_map_video_data_10() {
     let frame0 = video_frame(OP_VIDEO_DATA_11, 2, 1, 0, &[0x11, 0x22]);
     let frame1 = video_frame(OP_VIDEO_DATA_10, 2, 1, 0x01, &[0x44]);
 
-    let file = container(&[chunk(CHUNK_INIT_VIDEO, &[init].concat()), chunk(CHUNK_VIDEO, &[frame0].concat()), chunk(CHUNK_VIDEO, &[frame1].concat())]);
+    let file = container(&[
+        chunk(CHUNK_INIT_VIDEO, &[init].concat()),
+        chunk(CHUNK_VIDEO, &[frame0].concat()),
+        chunk(CHUNK_VIDEO, &[frame1].concat()),
+    ]);
 
     let mve = Mve::parse(file).expect("0x10 container");
     let info = mve.info();
@@ -271,7 +282,11 @@ fn decodes_compressed_stereo_audio_and_the_track_mask() {
     );
     let video = chunk(
         CHUNK_VIDEO,
-        &[init_video(1, 1), video_frame(OP_VIDEO_DATA_06, 1, 1, 0, &[0u8; 64])].concat(),
+        &[
+            init_video(1, 1),
+            video_frame(OP_VIDEO_DATA_06, 1, 1, 0, &[0u8; 64]),
+        ]
+        .concat(),
     );
     let file = container(&[audio, video]);
     let mve = Mve::parse(file).expect("audio container");
@@ -316,7 +331,11 @@ fn audio_frame_before_the_format_is_skipped_without_a_panic() {
     let audio = chunk(CHUNK_AUDIO_ONLY, &audio_frame(1, 4, &[1, 2, 3, 4]));
     let video = chunk(
         CHUNK_VIDEO,
-        &[init_video(1, 1), video_frame(OP_VIDEO_DATA_06, 1, 1, 0, &[0u8; 64])].concat(),
+        &[
+            init_video(1, 1),
+            video_frame(OP_VIDEO_DATA_06, 1, 1, 0, &[0u8; 64]),
+        ]
+        .concat(),
     );
     let mve = Mve::parse(container(&[audio, video])).expect("container");
     let mut decoder = mve.decoder();
@@ -331,15 +350,13 @@ fn audio_frame_before_the_format_is_skipped_without_a_panic() {
 fn real_maxint_audio_track_matches_the_oracle_decoder() {
     let path = real_mve_path();
 
-    assert!(
-        path.is_file(),
-        "MAXINT.MVE is missing: {}",
-        path.display()
-    );
+    assert!(path.is_file(), "MAXINT.MVE is missing: {}", path.display());
 
     let mve = Mve::open(&path).expect("MAXINT.MVE");
     let info = mve.info();
-    let format = info.audio.expect("ALLOC_AUDIO_BUFFERS: the intro has a track");
+    let format = info
+        .audio
+        .expect("ALLOC_AUDIO_BUFFERS: the intro has a track");
 
     assert_eq!(format.channels, 2);
     assert_eq!(format.sample_rate, 22_050);
@@ -391,7 +408,7 @@ fn real_maxint_audio_track_matches_the_oracle_decoder() {
     assert_eq!(chunks_total, 64);
     assert!(
         (63 * 1469..=65 * 1490).contains(&total_frames),
-            "audio frames {total_frames}"
+        "audio frames {total_frames}"
     );
     assert_eq!(decoder.dropped_audio_chunks(), 0);
 }
@@ -421,11 +438,7 @@ fn rejects_bad_header() {
 fn real_maxint_metadata_and_reference_frames() {
     let path = real_mve_path();
 
-    assert!(
-        path.is_file(),
-        "MAXINT.MVE is missing: {}",
-        path.display()
-    );
+    assert!(path.is_file(), "MAXINT.MVE is missing: {}", path.display());
 
     let mve = Mve::open(&path).expect("MAXINT.MVE");
     let info = mve.info();
@@ -462,7 +475,7 @@ fn real_maxint_metadata_and_reference_frames() {
     assert_eq!(
         hashes,
         vec![(0, 0x74CD_BDC5), (50, 0x22EB_1E36), (100, 0x158D_8E0D)],
-            "кадры 0/50/100 должны совпасть с эталоном nfPkDecomp"
+        "кадры 0/50/100 должны совпасть с эталоном nfPkDecomp"
     );
 
     // The first palette (`SET_PALETTE` in the init record): index 4 — (4,0,4);
@@ -479,11 +492,7 @@ fn real_maxint_metadata_and_reference_frames() {
 fn real_maxint_reaches_the_end() {
     let path = real_mve_path();
 
-    assert!(
-        path.is_file(),
-        "MAXINT.MVE is missing: {}",
-        path.display()
-    );
+    assert!(path.is_file(), "MAXINT.MVE is missing: {}", path.display());
 
     // A full pass over 4391 frames — a quick check of indexing/finale
     // (without checking the pixels of each frame): the decoder does not crash and yields

@@ -260,7 +260,7 @@ fn session_policy_parses_the_cli_values() {
     assert_eq!(SessionPolicy::default().to_string(), "pause");
     assert_eq!(
         SessionPolicy::EliminateAfter { ticks: 1 }.to_string(),
-            "eliminate"
+        "eliminate"
     );
 }
 
@@ -320,7 +320,7 @@ async fn host_io_adapter_is_idle_and_ignores_a_lost_guest() {
                 .expect("host event"),
             IoEvent::Idle
         ),
-            "an empty server has no game event"
+        "an empty server has no game event"
     );
     host.clear_barriers().await.expect("clear barriers");
     // The host is not a peer: broadcasting with an empty roster is a no-op.
@@ -333,7 +333,7 @@ async fn host_io_adapter_is_idle_and_ignores_a_lost_guest() {
     assert_eq!(
         host.on_disconnect().await.expect("disconnect outcome"),
         DisconnectOutcome::Ignored,
-            "H3 keeps waiting for a lost guest; H4 owns the session policy"
+        "H3 keeps waiting for a lost guest; H4 owns the session policy"
     );
 
     host.shutdown().await;

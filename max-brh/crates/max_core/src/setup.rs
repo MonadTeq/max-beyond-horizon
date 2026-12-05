@@ -901,7 +901,11 @@ pub fn ai_choose_starting_position(
 ///
 /// `taken` — the points of already landed teams (C++ counts only teams
 /// with `units.GetCount() > 0`, i.e. those that passed point selection).
-pub fn ai_is_safe_starting_position(surface: &SurfaceMap, position: Point, taken: &[Point]) -> bool {
+pub fn ai_is_safe_starting_position(
+    surface: &SurfaceMap,
+    position: Point,
+    taken: &[Point],
+) -> bool {
     let grid_x = i32::from(position.x);
     let grid_y = i32::from(position.y);
 

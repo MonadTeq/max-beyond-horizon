@@ -49,6 +49,7 @@ use crate::crc;
 use crate::enums::unit_flags::{MOBILE_LAND_UNIT, SELECTABLE};
 use crate::enums::{GameStateType, PlayMode, TeamClan, UnitOrder, UnitOrderState, UnitType};
 use crate::events::{apply_command, command_finished_turn, command_move_linear, payload_p1_for};
+use crate::game::GameState;
 use crate::game::OrderData;
 use crate::geo::{PathStep, Point};
 use crate::input::{
@@ -61,7 +62,6 @@ use crate::team::{TeamId, TeamKind, TeamUnits};
 use crate::unit::{GroundPath, UnitId, UnitPath};
 use crate::unit_values::ATTRIB_TURNS;
 use crate::universe::{GameUniverse, LocalDispatcher, SubmitOutcome};
-use crate::game::GameState;
 
 /// A compact description of a snapshot for readable failure messages.
 struct Snap(Vec<u8>);

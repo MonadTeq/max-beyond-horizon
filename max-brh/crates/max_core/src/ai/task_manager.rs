@@ -287,7 +287,12 @@ impl TaskManager {
     /// list in max_core (only the `OrderContext` layer sets them via
     /// [`Self::remind_move_finished`]), so the second half is ported:
     /// the "movement finished" reminder to the unit's top task.
-    pub(crate) fn schedule_delayed_tasks(&mut self, world: &mut GameState, unit: UnitId, priority: bool) {
+    pub(crate) fn schedule_delayed_tasks(
+        &mut self,
+        world: &mut GameState,
+        unit: UnitId,
+        priority: bool,
+    ) {
         let enabled = world
             .unit(unit)
             .map(|info| info.tasks_enabled)
@@ -303,7 +308,12 @@ impl TaskManager {
     }
 
     /// `Task_RemindMoveFinished` (`task.cpp:99`).
-    pub(crate) fn remind_move_finished(&mut self, world: &mut GameState, unit: UnitId, priority: bool) {
+    pub(crate) fn remind_move_finished(
+        &mut self,
+        world: &mut GameState,
+        unit: UnitId,
+        priority: bool,
+    ) {
         let already = world
             .unit(unit)
             .map(|info| info.ai_state_bits & crate::enums::AI_STATE_MOVE_FINISHED_REMINDER != 0)
@@ -392,7 +402,12 @@ impl TaskManager {
     // -----------------------------------------------------------------------
 
     /// `TaskManager::AppendReminder` (`task_manager.cpp:266`).
-    pub(crate) fn append_reminder(&mut self, world: &mut GameState, reminder: Reminder, priority: bool) {
+    pub(crate) fn append_reminder(
+        &mut self,
+        world: &mut GameState,
+        reminder: Reminder,
+        priority: bool,
+    ) {
         reminder.on_append(self, world);
 
         if priority {
@@ -1159,7 +1174,12 @@ impl TaskManager {
     }
 
     /// `Task::Execute(unit)` — returns `true` if the task did something.
-    pub(crate) fn task_execute(&mut self, world: &mut GameState, task_id: u32, unit: UnitId) -> bool {
+    pub(crate) fn task_execute(
+        &mut self,
+        world: &mut GameState,
+        task_id: u32,
+        unit: UnitId,
+    ) -> bool {
         self.with_task_kind(world, task_id, |kind, ctx, header| {
             kind.execute(ctx, header, unit)
         })
@@ -1230,7 +1250,12 @@ impl TaskManager {
     }
 
     /// `Task::EventUnitDestroyed`.
-    pub(crate) fn task_event_unit_destroyed(&mut self, world: &mut GameState, task_id: u32, unit: UnitId) {
+    pub(crate) fn task_event_unit_destroyed(
+        &mut self,
+        world: &mut GameState,
+        task_id: u32,
+        unit: UnitId,
+    ) {
         self.with_task_kind(world, task_id, |kind, ctx, header| {
             kind.event_unit_destroyed(ctx, header, unit)
         });
@@ -1250,7 +1275,12 @@ impl TaskManager {
 
     /// `Task::EventCargoTransfer`.
     #[allow(dead_code)] // Oracle trace: C++ parity, no gameplay caller yet.
-    pub(crate) fn task_event_cargo_transfer(&mut self, world: &mut GameState, task_id: u32, unit: UnitId) {
+    pub(crate) fn task_event_cargo_transfer(
+        &mut self,
+        world: &mut GameState,
+        task_id: u32,
+        unit: UnitId,
+    ) {
         self.with_task_kind(world, task_id, |kind, ctx, header| {
             kind.event_cargo_transfer(ctx, header, unit)
         });
@@ -1285,7 +1315,12 @@ impl TaskManager {
     }
 
     /// `Task::IsUnitUsable`.
-    pub(crate) fn task_is_unit_usable(&self, world: &GameState, task_id: u32, unit: UnitId) -> bool {
+    pub(crate) fn task_is_unit_usable(
+        &self,
+        world: &GameState,
+        task_id: u32,
+        unit: UnitId,
+    ) -> bool {
         match self.task(task_id) {
             Some(task) => {
                 let header = task.header();

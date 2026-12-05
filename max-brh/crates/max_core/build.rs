@@ -15,16 +15,22 @@ fn main() {
     stage(&[
         TestFixture {
             name: "save1_v70.cam",
-            sources: &["tests/data/save1_v70.cam", "../../../max-original/SAVE1.CAM"],
+            sources: &[
+                "tests/data/save1_v70.cam",
+                "../../../max-original/SAVE1.CAM",
+            ],
         },
         TestFixture {
             name: "save2_v70.cam",
-            sources: &["tests/data/save2_v70.cam", "../../../max-original/SAVE2.CAM"],
+            sources: &[
+                "tests/data/save2_v70.cam",
+                "../../../max-original/SAVE2.CAM",
+            ],
         },
     ]);
 
-    let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR must be set"))
-        .join("test-data");
+    let out_dir =
+        PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR must be set")).join("test-data");
     let complete = ["save1_v70.cam", "save2_v70.cam"].iter().all(|name| {
         fs::metadata(out_dir.join(name))
             .map(|metadata| metadata.len() > 0)

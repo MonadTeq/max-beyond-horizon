@@ -69,7 +69,8 @@ fn new_game() -> GameUniverse {
     state.set_mission_category(victory::MissionCategory::Custom);
     state.set_mission_index(0);
 
-    state.deploy_starting_units(DEFAULT_START_GOLD,
+    state.deploy_starting_units(
+        DEFAULT_START_GOLD,
         setup.settings.max_resources,
         &setup.teams,
     );

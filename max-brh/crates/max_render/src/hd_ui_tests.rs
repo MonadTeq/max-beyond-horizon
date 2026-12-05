@@ -32,7 +32,11 @@ fn registry(image: &SimpleImage) -> Arc<HdUiRegistry> {
 #[test]
 fn a_content_collision_is_ambiguous_and_never_substituted() {
     let mut registry = HdUiRegistry::new(
-        [(7, "A".to_string()), (7, "B".to_string()), (8, "C".to_string())],
+        [
+            (7, "A".to_string()),
+            (7, "B".to_string()),
+            (8, "C".to_string()),
+        ],
         palette(),
     );
 
@@ -63,7 +67,11 @@ fn a_simple_draw_is_captured_as_its_1to1_picture() {
 
     assert_eq!(draw.name, "ENDTRN_U");
     assert_eq!(draw.rect, Rect::new(10, 20, 2, 2));
-    assert_eq!(&draw.picture[..4], &[0, 0, 0, 0], "transparent index cut out");
+    assert_eq!(
+        &draw.picture[..4],
+        &[0, 0, 0, 0],
+        "transparent index cut out"
+    );
     assert_eq!(&draw.picture[4..8], &[40, 50, 60, 255]);
     assert_eq!(&draw.picture[8..12], &[70, 80, 90, 255]);
 }
@@ -114,8 +122,8 @@ fn a_big_picture_is_captured_with_its_own_palette() {
 fn the_lazy_bank_applies_the_hd_texture_and_restores_the_overlay() {
     let image = simple(2, 2, vec![1, 1, 1, 1]);
     let registry = registry(&image);
-    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../max_assets/tests/data/remaster");
+    let fixture =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../max_assets/tests/data/remaster");
 
     if !fixture.join("terrain_tile_ETC1S.ktx2").is_file() {
         eprintln!("skipped: the KTX2 fixture is absent");
@@ -129,7 +137,9 @@ fn the_lazy_bank_applies_the_hd_texture_and_restores_the_overlay() {
     .expect("manifest");
     let cache = RemasterCache::with_manifest(&fixture, manifest);
     let mut bank = HdUiBank::new(cache.clone(), RenderScale::Hd2, Arc::clone(&registry));
-    let hd = cache.resolve("chrome_ENDTRN_U_x2").expect("fixture decodes");
+    let hd = cache
+        .resolve("chrome_ENDTRN_U_x2")
+        .expect("fixture decodes");
 
     let mut layer = RgbaBuffer::new(640, 480);
     let intended = Rgba::rgb(40, 50, 60);

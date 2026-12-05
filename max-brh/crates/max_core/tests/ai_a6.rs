@@ -113,8 +113,7 @@ fn explore_requests_reconnaissance_and_moves_the_scout() {
 
     // `IsUnitUsable` takes the scout (SCOUT is the first requested type).
     assert!(
-        state
-            .snapshot().task_is_unit_usable(explore, scout),
+        state.snapshot().task_is_unit_usable(explore, scout),
         "TaskExplore must accept the idle scout"
     );
 
@@ -193,8 +192,7 @@ fn ai_ferries_a_tank_across_the_channel() {
 
     for _ in 0..16 {
         state.manage_economy(TeamId::RED);
-        state
-            .ai_task_begin_turn(TeamId::RED);
+        state.ai_task_begin_turn(TeamId::RED);
         state.ai_remind_move_finished(tank, true);
         state.ai_remind_move_finished(ferry, true);
         state.execute_reminders();
@@ -204,8 +202,7 @@ fn ai_ferries_a_tank_across_the_channel() {
             state.execute_reminders();
         }
 
-        state
-            .ai_task_end_turn(TeamId::RED);
+        state.ai_task_end_turn(TeamId::RED);
         state.execute_reminders();
 
         state.set_game_state(GameStateType::EndTurn);

@@ -245,7 +245,11 @@ fn a_foreign_projectile_in_flight_does_not_stop_the_active_teams_volley() {
     )));
 
     let mut ticks = 0;
-    while state.snapshot().unit_list(UnitListKind::Particle).is_empty() {
+    while state
+        .snapshot()
+        .unit_list(UnitListKind::Particle)
+        .is_empty()
+    {
         state.tick();
         ticks += 1;
         assert!(
@@ -264,7 +268,12 @@ fn a_foreign_projectile_in_flight_does_not_stop_the_active_teams_volley() {
 
     // GREEN's attacker, already in range of a RED building — the packet
     // `AiAttack_ProcessAttack` gives (`aiattack.cpp:330-453`).
-    let attacker = spawn(&mut state, UnitType::Tank, TeamId::GREEN, Point::new(10, 10));
+    let attacker = spawn(
+        &mut state,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(10, 10),
+    );
     let target = spawn(
         &mut state,
         UnitType::GoldRefinery,

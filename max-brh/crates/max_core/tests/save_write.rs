@@ -405,15 +405,9 @@ fn save_of_a_fresh_game_parses_and_reloads() {
     state.set_play_mode(max_core::PlayMode::TurnBased);
     state.set_turn_counter(3);
     state.save_meta_mut().save_name = [0; 30];
-    max_core::save_write::SaveMeta::set_name(
-        &mut state.save_meta_mut().save_name,
-        "Test Save",
-    );
+    max_core::save_write::SaveMeta::set_name(&mut state.save_meta_mut().save_name, "Test Save");
     state.save_meta_mut().team_names[0] = [0; 30];
-    max_core::save_write::SaveMeta::set_name(
-        &mut state.save_meta_mut().team_names[0],
-        "Player 1",
-    );
+    max_core::save_write::SaveMeta::set_name(&mut state.save_meta_mut().team_names[0], "Player 1");
 
     let tank = state
         .spawn_unit(UnitType::Tank, TeamId::RED, Point::new(10, 10), 0)
@@ -423,8 +417,7 @@ fn save_of_a_fresh_game_parses_and_reloads() {
         .expect("harvester spawns");
     state.add_to_draw_list(harvester);
     state.add_to_draw_list(tank);
-    state
-        .push_message(0, "Hello", Point::new(10, 10), Some(tank));
+    state.push_message(0, "Hello", Point::new(10, 10), Some(tank));
 
     let bytes = state.snapshot().to_save_bytes().expect("our save writes");
     let save = SaveFile::parse(&bytes).expect("our save parses");

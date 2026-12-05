@@ -168,18 +168,6 @@ pub use game::{
     TEAM_SLOTS,
 };
 pub use hash::{MapHash, MapHashObject, UnitHash};
-pub use observer::{
-    filter_for_ai, full_visibility_available, ticks_for_millis, AiEventFilterReport, AiEventStream,
-    AiVisibleEvent, AiVisibleEventKind, DroppedAiEvent, ObserveError, OrderRejectReason,
-    PlayerView, ViewAttackHistory, ViewEconomy, ViewEnemyUnit, ViewHistory, ViewMap, ViewPhase,
-    ViewPhaseKind, ViewResource, ViewResourceHistory, ViewUnit, Visibility,
-    AI_EVENT_SCHEMA_VERSION, DEFAULT_HISTORY_WINDOW_TICKS, DEFAULT_WATCHDOG_MILLIS,
-    DEV_UNFAIR_OBSERVER_FEATURE, PLAYER_VIEW_VERSION,
-};
-pub use order_build::{
-    move_order, move_order_from_source, order_for_unit, order_from_source, order_with_reaction_fire,
-    p1_order, p1_order_from_source, p2_order, p3_order, OrderSource, MAX_PATH_STEPS,
-};
 pub use max_types::geo::{
     Direction, PathStep, Point, DIRECTION_OFFSETS, MAP_HEIGHT, MAP_SIZE, MAP_TILES, MAP_WIDTH,
 };
@@ -193,7 +181,20 @@ pub use max_types::input::{
     PayloadP5, UPGRADE_VALUE_COUNT,
 };
 pub use max_types::map::{Map, MapSize, ResourceKind, ResourceMap, ResourceMapEntry, SurfaceMap};
+pub use observer::{
+    filter_for_ai, full_visibility_available, ticks_for_millis, AiEventFilterReport, AiEventStream,
+    AiVisibleEvent, AiVisibleEventKind, DroppedAiEvent, ObserveError, OrderRejectReason,
+    PlayerView, ViewAttackHistory, ViewEconomy, ViewEnemyUnit, ViewHistory, ViewMap, ViewPhase,
+    ViewPhaseKind, ViewResource, ViewResourceHistory, ViewUnit, Visibility,
+    AI_EVENT_SCHEMA_VERSION, DEFAULT_HISTORY_WINDOW_TICKS, DEFAULT_WATCHDOG_MILLIS,
+    DEV_UNFAIR_OBSERVER_FEATURE, PLAYER_VIEW_VERSION,
+};
 pub use order::Order;
+pub use order_build::{
+    move_order, move_order_from_source, order_for_unit, order_from_source,
+    order_with_reaction_fire, p1_order, p1_order_from_source, p2_order, p3_order, OrderSource,
+    MAX_PATH_STEPS,
+};
 pub use pathfinding::{get_missile_path, PathRequest};
 pub use power::{
     industry_unit_name, is_power_producer, is_switchable_consumer, shortage_build_error,

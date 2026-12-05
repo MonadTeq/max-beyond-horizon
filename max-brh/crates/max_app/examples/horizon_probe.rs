@@ -16,9 +16,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let port: u16 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(8082);
     let player = args.get(3).cloned().unwrap_or_else(|| "probe".to_string());
     let _player = player; // the player name is set via create_game/join_game when needed
-    // We leave `min_players` at the server default (2). The third client needs a
-    // slot: without `--min-players 3` the session starts after the second player, and
-    // the third one no longer manages to take BLUE before packet 34.
+                          // We leave `min_players` at the server default (2). The third client needs a
+                          // slot: without `--min-players 3` the session starts after the second player, and
+                          // the third one no longer manages to take BLUE before packet 34.
     let min_players = args.get(4).and_then(|value| value.parse::<u32>().ok());
 
     let mut client = HorizonClient::connect(&host, port).await?;

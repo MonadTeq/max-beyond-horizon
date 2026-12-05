@@ -96,7 +96,10 @@ fn snapshot_bytes_do_not_depend_on_the_loaded_content() {
     if original_data::original_data_missing() {
         return;
     }
-    let config = real_config().expect(concat!("test fixture is missing: ", stringify!(real_config())));
+    let config = real_config().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(real_config())
+    ));
     let mut with_content = app(config.clone());
     let mut without_content = app(config);
 

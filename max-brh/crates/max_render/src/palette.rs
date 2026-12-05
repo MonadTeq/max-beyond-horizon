@@ -471,7 +471,11 @@ pub fn single_slot_value(steps: u64) -> u8 {
     let mut value = SINGLE_SLOT_START;
 
     for _ in 0..(steps % 4) {
-        value = if value <= 7 { SINGLE_SLOT_START } else { value / 2 };
+        value = if value <= 7 {
+            SINGLE_SLOT_START
+        } else {
+            value / 2
+        };
     }
 
     value

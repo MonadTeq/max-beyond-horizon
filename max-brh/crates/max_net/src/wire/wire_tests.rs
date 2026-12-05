@@ -56,7 +56,7 @@ fn decode_barrier_reference(number: u8, literal: &str) -> (Vec<u8>, Packet) {
     assert_eq!(
         literal,
         barrier_vector(number),
-            "inline literal drifted from the C++ barrier vector file"
+        "inline literal drifted from the C++ barrier vector file"
     );
     let frame = barrier_hex_bytes(literal);
     let packet = Packet::decode(&frame).expect("reference frame decodes");
@@ -666,16 +666,14 @@ fn packet_57_group_select_round_trips_in_every_mode() {
     }
 
     // A frame without units (`unit`/`member` = 0 on the wire).
-    round_trip(Packet::Command(Command::GroupSelect(
-        Packet57GroupSelect {
-            team: TeamId::RED,
-            mode: GroupSelectMode::Box,
-            unit: None,
-            member: None,
-            upper: Point::ZERO,
-            lower: Point::ZERO,
-        },
-    )));
+    round_trip(Packet::Command(Command::GroupSelect(Packet57GroupSelect {
+        team: TeamId::RED,
+        mode: GroupSelectMode::Box,
+        unit: None,
+        member: None,
+        upper: Point::ZERO,
+        lower: Point::ZERO,
+    })));
 
     // An unknown mode byte is rejected, not silently coerced.
     let mut body = vec![0x89];

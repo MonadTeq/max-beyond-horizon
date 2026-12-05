@@ -13,10 +13,7 @@
 //! The mine stands on a 2×2 surveyed square: raw 16 (clamped from 24), fuel 16,
 //! gold 16 — every resource reaches the cell maximum.
 
-use max_core::alloc::{
-    MiningKind,
-    MINING_CAPACITY, MINING_SURVEY_LIMIT,
-};
+use max_core::alloc::{MiningKind, MINING_CAPACITY, MINING_SURVEY_LIMIT};
 use max_core::enums::{TeamClan, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
 use max_core::map::{ResourceKind, ResourceMapEntry};
@@ -40,7 +37,6 @@ fn spawn(state: &mut GameUniverse, unit_type: UnitType, grid: Point) -> UnitId {
 fn set_resource(state: &mut GameUniverse, x: i16, y: i16, amount: u8, kind: ResourceKind) {
     state
         .map_mut()
-        
         .resources
         .set(x, y, ResourceMapEntry::new(amount, Some(kind), 0));
 }
@@ -151,11 +147,15 @@ fn optimize_stops_at_the_sixteen_unit_cap_across_resources() {
     );
     // The cell still holds fuel/gold, but the mine is saturated.
     assert_eq!(
-        state.snapshot().total_mining(TeamId::RED, complex, MiningKind::Fuel),
+        state
+            .snapshot()
+            .total_mining(TeamId::RED, complex, MiningKind::Fuel),
         0
     );
     assert_eq!(
-        state.snapshot().total_mining(TeamId::RED, complex, MiningKind::Gold),
+        state
+            .snapshot()
+            .total_mining(TeamId::RED, complex, MiningKind::Gold),
         0
     );
 
@@ -362,7 +362,9 @@ fn allocation_and_balance_span_the_whole_complex() {
         "the rest of the request lands on the second mine"
     );
     assert_eq!(
-        state.snapshot().total_mining(TeamId::RED, complex, MiningKind::Raw),
+        state
+            .snapshot()
+            .total_mining(TeamId::RED, complex, MiningKind::Raw),
         20
     );
 }

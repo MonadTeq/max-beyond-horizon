@@ -92,9 +92,9 @@ fn mining_station(app: &App) -> UnitId {
         .unit_ids_in_order()
         .into_iter()
         .find(|id| {
-            app.state_ref()
-                .unit(*id)
-                .is_some_and(|unit| unit.team == TeamId::RED && unit.unit_type == UnitType::MiningStation)
+            app.state_ref().unit(*id).is_some_and(|unit| {
+                unit.team == TeamId::RED && unit.unit_type == UnitType::MiningStation
+            })
         })
         .expect("на старте есть шахта RED")
 }
@@ -228,7 +228,8 @@ fn values_change_and_survive_closing_the_dialog() {
 
     app.alloc_menu_set(MiningKind::Raw, 3);
     assert_eq!(
-        app.alloc_menu().map(|menu| menu.production_of(MiningKind::Raw)),
+        app.alloc_menu()
+            .map(|menu| menu.production_of(MiningKind::Raw)),
         Some(3)
     );
     assert_eq!(app.state_ref().unit(id).expect("шахта").raw_mining, 3);
@@ -244,7 +245,10 @@ fn values_change_and_survive_closing_the_dialog() {
         })
         .unwrap_or(MiningKind::Fuel);
     app.alloc_menu_set(other, 1);
-    assert_eq!(app.alloc_menu().map(|menu| menu.production_of(other)), Some(1));
+    assert_eq!(
+        app.alloc_menu().map(|menu| menu.production_of(other)),
+        Some(1)
+    );
 
     // `Done`: close + `ORDER_NEW_ALLOCATE` (08/P5).
     let _ = key(&mut app, Key::Enter);
@@ -265,7 +269,8 @@ fn values_change_and_survive_closing_the_dialog() {
     app.hud_mut().select(None);
     open_alloc(&mut app);
     assert_eq!(
-        app.alloc_menu().map(|menu| menu.production_of(MiningKind::Raw)),
+        app.alloc_menu()
+            .map(|menu| menu.production_of(MiningKind::Raw)),
         Some(3)
     );
 }
@@ -323,7 +328,10 @@ fn dialog_is_modal_for_the_map() {
     // A click on the map outside the dialog: no order, the dialog is open.
     let _ = click(&mut app, (500, 300));
 
-    assert!(app.alloc_menu().is_some(), "клик по карте не закрывает диалог");
+    assert!(
+        app.alloc_menu().is_some(),
+        "клик по карте не закрывает диалог"
+    );
     assert_eq!(app.hud().pending.len(), pending, "приказов не появилось");
 }
 
@@ -435,9 +443,11 @@ fn two_identical_dialogs_stay_deterministic() {
             b.digest().state_checksum,
             "CRC пакета 45 совпадает: добыча входит в снапшот полями юнита"
         );
-        assert_eq!(a.state_ref().snapshot_bytes(), b.state_ref().snapshot_bytes());
+        assert_eq!(
+            a.state_ref().snapshot_bytes(),
+            b.state_ref().snapshot_bytes()
+        );
         assert_eq!(a.digest().state_digest, b.digest().state_digest);
-
     });
 }
 

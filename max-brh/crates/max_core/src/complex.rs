@@ -92,7 +92,11 @@ pub(crate) fn team_building_at(state: &GameState, team: TeamId, grid: Point) -> 
 ///
 /// Offsets — exactly the C++ switch: for a building (`grid_size = 2`) the south-east
 /// pairs are shifted by 2 cells.
-pub(crate) fn connected_building(state: &GameState, unit: &UnitInfo, connector: u16) -> Option<UnitId> {
+pub(crate) fn connected_building(
+    state: &GameState,
+    unit: &UnitInfo,
+    connector: u16,
+) -> Option<UnitId> {
     let size = unit_size(unit.footprint());
     let x = unit.grid.x;
     let y = unit.grid.y;

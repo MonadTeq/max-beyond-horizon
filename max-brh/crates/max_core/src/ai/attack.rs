@@ -100,7 +100,11 @@ pub fn get_reach(unit: &UnitInfo) -> i32 {
 }
 
 /// `AiAttack_IsWithinReach` (`aiattack.cpp:279`) — whether there is an own building nearby.
-pub(crate) fn is_within_reach(world: &GameState, unit: &UnitInfo, team: crate::team::TeamId) -> bool {
+pub(crate) fn is_within_reach(
+    world: &GameState,
+    unit: &UnitInfo,
+    team: crate::team::TeamId,
+) -> bool {
     if unit.team == crate::team::TeamId::ALIEN {
         return false;
     }
@@ -124,7 +128,11 @@ pub(crate) fn is_within_reach(world: &GameState, unit: &UnitInfo, team: crate::t
 }
 
 /// `AiAttack_IsValidSabotageTarget` (`aiattack.cpp:314`).
-pub(crate) fn is_valid_sabotage_target(world: &GameState, unit: &UnitInfo, target: &UnitInfo) -> bool {
+pub(crate) fn is_valid_sabotage_target(
+    world: &GameState,
+    unit: &UnitInfo,
+    target: &UnitInfo,
+) -> bool {
     unit.unit_type == UnitType::Infiltrator
         && target.flags & crate::enums::unit_flags::ELECTRONIC_UNIT != 0
         && target.flags & crate::enums::unit_flags::HOVERING == 0
@@ -161,7 +169,11 @@ pub(crate) fn can_attack(world: &GameState, attacker: &UnitInfo, target: &UnitIn
 }
 
 /// `AiAttack_GetAttackPotential` (`aiattack.cpp:683`).
-pub(crate) fn get_attack_potential(world: &GameState, attacker: &UnitInfo, target: &UnitInfo) -> i32 {
+pub(crate) fn get_attack_potential(
+    world: &GameState,
+    attacker: &UnitInfo,
+    target: &UnitInfo,
+) -> i32 {
     if is_valid_sabotage_target(world, attacker, target) {
         let chance = crate::combat::get_stealth_chance_percentage(
             world,
@@ -266,7 +278,11 @@ pub(crate) fn is_attack_profitable(
 }
 
 /// `AiAttack_DecideDesperationAttack` (`aiattack.cpp:68`).
-pub(crate) fn decide_desperation_attack(world: &mut GameState, attacker: UnitId, target: UnitId) -> bool {
+pub(crate) fn decide_desperation_attack(
+    world: &mut GameState,
+    attacker: UnitId,
+    target: UnitId,
+) -> bool {
     let Some(target_info) = world.unit(target).cloned() else {
         return false;
     };
@@ -346,7 +362,11 @@ pub(crate) fn get_target_worth(world: &GameState, attacker: &UnitInfo, target: &
 }
 
 /// `AiAttack_IsPriorityTarget` (`aiattack.cpp:1323`).
-pub(crate) fn is_priority_target(world: &GameState, target: &UnitInfo, team: crate::team::TeamId) -> bool {
+pub(crate) fn is_priority_target(
+    world: &GameState,
+    target: &UnitInfo,
+    team: crate::team::TeamId,
+) -> bool {
     (target.unit_type == UnitType::EcoSphere || target.unit_type == UnitType::MiningStation)
         && world.teams[target.team.0 as usize].team_points
             > world.teams[team.0 as usize].team_points

@@ -457,17 +457,11 @@ fn slots_draw_the_armory_portrait_of_the_stored_unit() {
         .center_on_grid(carrier_grid.x, carrier_grid.y);
     open_slot_list(&mut app, carrier);
 
-    let rect = app
-        .repair_shop()
-        .expect("список слотов")
-        .slot_image_rect(0);
+    let rect = app.repair_shop().expect("список слотов").slot_image_rect(0);
 
     let frame = app.render_frame();
     let assets = app.assets().expect("assets games");
-    let bytes = assets
-        .max_res
-        .read("A_INFANT")
-        .expect("A_INFANT в MAX.RES");
+    let bytes = assets.max_res.read("A_INFANT").expect("A_INFANT в MAX.RES");
     let portrait = BigImage::decode(bytes).expect("A_INFANT декодируется");
     assert_eq!((portrait.width, portrait.height), (128, 128));
 

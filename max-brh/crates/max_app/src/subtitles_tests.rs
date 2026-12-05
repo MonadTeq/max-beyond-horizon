@@ -52,7 +52,7 @@ fn rejects_documents_without_a_usable_language() {
     ));
 
     let other_language =
-            r#"{ "subtitle": { "fr-FR": [ { "start": 1, "end": 2, "caption": "x" } ] } }"#;
+        r#"{ "subtitle": { "fr-FR": [ { "start": 1, "end": 2, "caption": "x" } ] } }"#;
     assert!(matches!(
         SubtitleTrack::parse_json(other_language, "en-US"),
         Err(SubtitleError::NoLanguage { .. })
@@ -82,7 +82,7 @@ fn missing_file_is_reported_and_does_not_panic() {
 #[test]
 fn loads_a_sidecar_json_file() {
     let dir = std::env::temp_dir().join(format!(
-            "max_app_subtitles_{}_{}",
+        "max_app_subtitles_{}_{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -115,7 +115,13 @@ fn real_max_res_without_intro_sub_reports_the_fallback() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original");
     let max_res = dir.join("MAX.RES");
 
-    assert!(max_res.is_file(), concat!("required test fixture is missing: ", stringify!(!max_res.is_file())));
+    assert!(
+        max_res.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!max_res.is_file())
+        )
+    );
 
     let res = ResArchive::open(&max_res).expect("MAX.RES");
 
@@ -130,7 +136,7 @@ fn real_max_res_without_intro_sub_reports_the_fallback() {
                     | SubtitleError::NoReference
                     | SubtitleError::NoFile { .. }
             ),
-                "{error}"
+            "{error}"
         ),
     }
 }

@@ -120,10 +120,7 @@ fn ai_constructor_builds_mining_station() {
     // (`turns_to_build * Cargo_GetRawConsumptionRate(CONSTRCT, 1)`): a constructor
     // without raw material waits in `GETTING_MATERIALS` for a team storage, so the
     // fixture gives it the load a mission's starting base carries.
-    state
-        .unit_mut(constructor)
-        .expect("constructor")
-        .storage = 60;
+    state.unit_mut(constructor).expect("constructor").storage = 60;
 
     // `Ai_SetupStrategy` — strategy only (without map regeneration).
     assert!(
@@ -294,8 +291,9 @@ fn ai_builder_leaves_the_finished_site_and_the_building_appears() {
         .expect("training hall");
 
     // The site: tape/cones/slab — as after `StartBuilding`.
-    state.deploy_construction_site(builder, UnitType::TrainingHall, site)
-    .expect("construction site");
+    state
+        .deploy_construction_site(builder, UnitType::TrainingHall, site)
+        .expect("construction site");
 
     // `UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3520-3592`): mutual parents,
     // the building `ORDER_IDLE`/`BUILDING_READY`, the builder `ORDER_BUILD`/`UNIT_READY`.
@@ -334,8 +332,7 @@ fn ai_builder_leaves_the_finished_site_and_the_building_appears() {
             tasks: Vec::new(),
         },
     );
-    state
-        .ai_attach_task_to_unit(builder, task);
+    state.ai_attach_task_to_unit(builder, task);
 
     // `TaskCreateBuilding::EndTurn` on the team turn: `Activate()` → `TaskActivate`.
     state.manage_economy(TeamId::RED);
@@ -382,7 +379,10 @@ fn ai_builder_leaves_the_finished_site_and_the_building_appears() {
         "здание обязано раскрыться после ухода строителя (соло-ИИ не зависает)"
     );
     assert!(
-        state.snapshot().construction_utility(TeamId::RED, site).is_none(),
+        state
+            .snapshot()
+            .construction_utility(TeamId::RED, site)
+            .is_none(),
         "лента и конусы снимаются `UnitsManager_BuildingReady`"
     );
     assert!(
@@ -557,24 +557,33 @@ fn alien_units_stay_outside_team_heat_maps_and_victory() {
                 0
             );
             assert_eq!(
-                state
-                    .snapshot()
-                    .ai_heat_map_stealth_sea(team, i32::from(cell.x), i32::from(cell.y)),
+                state.snapshot().ai_heat_map_stealth_sea(
+                    team,
+                    i32::from(cell.x),
+                    i32::from(cell.y)
+                ),
                 0
             );
             assert_eq!(
-                state
-                    .snapshot()
-                    .ai_heat_map_stealth_land(team, i32::from(cell.x), i32::from(cell.y)),
+                state.snapshot().ai_heat_map_stealth_land(
+                    team,
+                    i32::from(cell.x),
+                    i32::from(cell.y)
+                ),
                 0
             );
         }
     }
 
     // There is no map for `ALIEN`: the C++ checks `heat_map && …` give 0/false.
-    assert_eq!(state.snapshot().ai_heat_map_complete(TeamId::ALIEN, 12, 12), 0);
     assert_eq!(
-        state.snapshot().ai_heat_map_stealth_sea(TeamId::ALIEN, 12, 12),
+        state.snapshot().ai_heat_map_complete(TeamId::ALIEN, 12, 12),
+        0
+    );
+    assert_eq!(
+        state
+            .snapshot()
+            .ai_heat_map_stealth_sea(TeamId::ALIEN, 12, 12),
         0
     );
     assert_eq!(

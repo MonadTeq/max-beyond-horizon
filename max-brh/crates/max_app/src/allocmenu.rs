@@ -64,9 +64,9 @@
 
 use max_assets::image::{BigImage, SimpleImage};
 use max_core::alloc::{MiningKind, MINING_CAPACITY};
-use max_core::universe::{Dispatcher, GameUniverse, StateRef};
 use max_core::team::{Cargo, ComplexId, TeamId};
 use max_core::unit::{UnitId, UnitInfo};
+use max_core::universe::{Dispatcher, GameUniverse, StateRef};
 use max_core::victory::CargoType;
 use max_render::buffer::{PixelRect, RgbaBuffer};
 use max_render::text::{draw_text_gnw, draw_text_gnw_centered, GnwFontId};
@@ -83,15 +83,15 @@ pub const WINDOW_RECT: PixelRect = PixelRect::new(0, 0, 640, 480);
 pub const TITLE_RECT: PixelRect = PixelRect::new(230, 6, 180, 20);
 /// Section and row labels (`MENU_TITLE_ITEM_DEF(42, uly, 120, lry)`), 78×19.
 pub const LABEL_RECTS: [PixelRect; 10] = [
-    PixelRect::new(42, 74, 78, 19),   // Raw (8481)
-    PixelRect::new(42, 111, 78, 19),  // Usage (1e19)
-    PixelRect::new(42, 148, 78, 19),  // Reserve (5ae6)
-    PixelRect::new(42, 194, 78, 19),  // Fuel (a80f)
-    PixelRect::new(42, 231, 78, 19),  // Usage (5432)
-    PixelRect::new(42, 268, 78, 19),  // Reserve (04dd)
-    PixelRect::new(42, 315, 78, 18),  // Gold (dff1)
-    PixelRect::new(42, 353, 78, 17),  // Usage (e187)
-    PixelRect::new(42, 389, 78, 18),  // Reserve (89a3)
+    PixelRect::new(42, 74, 78, 19),  // Raw (8481)
+    PixelRect::new(42, 111, 78, 19), // Usage (1e19)
+    PixelRect::new(42, 148, 78, 19), // Reserve (5ae6)
+    PixelRect::new(42, 194, 78, 19), // Fuel (a80f)
+    PixelRect::new(42, 231, 78, 19), // Usage (5432)
+    PixelRect::new(42, 268, 78, 19), // Reserve (04dd)
+    PixelRect::new(42, 315, 78, 18), // Gold (dff1)
+    PixelRect::new(42, 353, 78, 17), // Usage (e187)
+    PixelRect::new(42, 389, 78, 18), // Reserve (89a3)
     // C++ declares 10 labels (`ALLOCATION_MENU_TITLE_COUNT = 10`), the tenth is
     // the empty tail of the table (used only for alignment): we keep an
     // empty rectangle so that the indices match C++.
@@ -215,9 +215,9 @@ impl AllocMenu {
 
         let complex = unit.complex?;
         let team = unit.team;
-        let (production, capacity) = state.snapshot().cargo_mining( team, complex);
-        let usage = state.snapshot().cargo_minable( team, complex);
-        let (complex_materials, complex_capacity) = state.snapshot().cargo_info( team, complex);
+        let (production, capacity) = state.snapshot().cargo_mining(team, complex);
+        let usage = state.snapshot().cargo_minable(team, complex);
+        let (complex_materials, complex_capacity) = state.snapshot().cargo_info(team, complex);
 
         let mut menu = Self {
             unit: unit_id,
@@ -268,7 +268,12 @@ impl AllocMenu {
     }
 
     /// `AllocMenu::UpdateRawAllocation`/`UpdateFuelAllocation`/`UpdateGoldAllocation`.
-    fn update<D: Dispatcher>(&mut self, state: &mut GameUniverse<D>, kind: MiningKind, material: i32) {
+    fn update<D: Dispatcher>(
+        &mut self,
+        state: &mut GameUniverse<D>,
+        kind: MiningKind,
+        material: i32,
+    ) {
         match kind {
             MiningKind::Raw => {
                 self.production.raw += material;
@@ -297,7 +302,11 @@ impl AllocMenu {
     }
 
     /// `+1` resource unit — C++ `case 1001/1004/1007`.
-    pub fn increase<D: Dispatcher>(&mut self, state: &mut GameUniverse<D>, kind: MiningKind) -> bool {
+    pub fn increase<D: Dispatcher>(
+        &mut self,
+        state: &mut GameUniverse<D>,
+        kind: MiningKind,
+    ) -> bool {
         let balanced = match kind {
             MiningKind::Raw => self.balance.raw,
             MiningKind::Fuel => self.balance.fuel,
@@ -319,7 +328,11 @@ impl AllocMenu {
     }
 
     /// `−1` resource unit — C++ `case 1002/1005/1008`.
-    pub fn decrease<D: Dispatcher>(&mut self, state: &mut GameUniverse<D>, kind: MiningKind) -> bool {
+    pub fn decrease<D: Dispatcher>(
+        &mut self,
+        state: &mut GameUniverse<D>,
+        kind: MiningKind,
+    ) -> bool {
         let production = match kind {
             MiningKind::Raw => self.production.raw,
             MiningKind::Fuel => self.production.fuel,
@@ -337,7 +350,12 @@ impl AllocMenu {
 
     /// `AllocMenu::OnClickRawBar`/`Fuel`/`Gold` with an **absolute** level
     /// (in C++ the level comes from the cursor position).
-    pub fn set_level<D: Dispatcher>(&mut self, state: &mut GameUniverse<D>, kind: MiningKind, target: i32) {
+    pub fn set_level<D: Dispatcher>(
+        &mut self,
+        state: &mut GameUniverse<D>,
+        kind: MiningKind,
+        target: i32,
+    ) {
         let production = match kind {
             MiningKind::Raw => self.production.raw,
             MiningKind::Fuel => self.production.fuel,
@@ -435,7 +453,12 @@ impl AllocMenu {
     }
 
     /// Click in the 640×480 frame.
-    pub fn click<D: Dispatcher>(&mut self, state: &mut GameUniverse<D>, x: i32, y: i32) -> AllocAction {
+    pub fn click<D: Dispatcher>(
+        &mut self,
+        state: &mut GameUniverse<D>,
+        x: i32,
+        y: i32,
+    ) -> AllocAction {
         if HELP_RECT.contains(x, y) {
             return AllocAction::Help;
         }
@@ -514,14 +537,16 @@ impl AllocMenu {
                 self.increase(state, self.selected);
                 AllocAction::None
             }
-            Key::Backspace | Key::Char(_) | Key::Alt(_) | Key::Other | Key::F1 => {
-                AllocAction::None
-            }
+            Key::Backspace | Key::Char(_) | Key::Alt(_) | Key::Other | Key::F1 => AllocAction::None,
         }
     }
 
     /// Input event.
-    pub fn input<D: Dispatcher>(&mut self, state: &mut GameUniverse<D>, event: crate::ui::InputEvent) -> AllocAction {
+    pub fn input<D: Dispatcher>(
+        &mut self,
+        state: &mut GameUniverse<D>,
+        event: crate::ui::InputEvent,
+    ) -> AllocAction {
         match event {
             crate::ui::InputEvent::MouseClick(x, y) => self.click(state, x, y),
             crate::ui::InputEvent::Key(key) => self.key(state, key),

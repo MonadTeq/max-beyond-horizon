@@ -39,9 +39,9 @@ fn reference_render() -> Vec<(&'static str, String, usize, Vec<&'static str>)> {
 
 fn font_by_label(label: &str) -> &'static GnwFont {
     match label {
-            "font1" => GnwFontId::Font1.font(),
-            "font2" => GnwFontId::Font2.font(),
-            "font5" => GnwFontId::Font5.font(),
+        "font1" => GnwFontId::Font1.font(),
+        "font2" => GnwFontId::Font2.font(),
+        "font5" => GnwFontId::Font5.font(),
         other => panic!("неизвестный шрифт эталона: {other}"),
     }
 }
@@ -122,7 +122,7 @@ fn rendering_matches_the_cpp_reference_bitmaps() {
                 assert_eq!(
                     ink,
                     expected == '#',
-                        "{label} {string:?} ({x},{y}): эталон {expected:?}"
+                    "{label} {string:?} ({x},{y}): эталон {expected:?}"
                 );
             }
         }
@@ -154,7 +154,7 @@ fn embedded_fonts_match_the_original_files() {
             assert_eq!(
                 decoded.glyph_bitmap(ch),
                 embedded.glyph_bitmap(ch),
-                    "{}: глиф {ch:?}",
+                "{}: глиф {ch:?}",
                 id.file_name()
             );
         }
@@ -198,7 +198,7 @@ fn drawing_clips_without_panicking() {
         -2,
         8,
         font,
-            "End Turn",
+        "End Turn",
         Rgba::WHITE,
         Rgba::rgb(1, 2, 3),
         Rgba::rgb(4, 5, 6),

@@ -73,7 +73,10 @@ fn builder_sprite_cycles_through_work_frames_with_real_dt() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let mut app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
 
     let builder = app
         .universe_mut()
@@ -135,7 +138,10 @@ fn scaling_unit_grows_to_full_size_over_real_time() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let mut app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
 
     app.viewport_mut().center_on_grid(40, 40);
     let background = frame_diff::capture(&app);
@@ -191,7 +197,10 @@ fn unit_without_scaler_is_never_scaled() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let mut app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
 
     let unit: UnitId = app
         .universe_mut()
@@ -235,7 +244,10 @@ fn growth_lasts_four_order_ticks() {
         max_app::GROWTH_ANIM_SECONDS
     );
 
-    let mut app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let mut app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
 
     app.viewport_mut().center_on_grid(40, 40);
     let background = frame_diff::capture(&app);

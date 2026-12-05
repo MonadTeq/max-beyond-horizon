@@ -294,7 +294,13 @@ impl Recorder {
                 self.push_timed("key ESC".to_string());
                 self.events += 1;
             }
-            Key::Tab | Key::Up | Key::Down | Key::Left | Key::Right | Key::PageUp | Key::PageDown
+            Key::Tab
+            | Key::Up
+            | Key::Down
+            | Key::Left
+            | Key::Right
+            | Key::PageUp
+            | Key::PageDown
             | Key::F1 => {
                 if let Some(line) = key_line(key) {
                     self.flush_text();

@@ -110,8 +110,16 @@ fn appimage_writes_beside_the_file_and_reads_the_mounted_data() {
     )
     .expect("catalog");
 
-    assert_eq!(catalog.data_dir(), appdir.join("data"), "data stays in the mount");
-    assert_eq!(catalog.root(), dir, "the writable root is the .AppImage directory");
+    assert_eq!(
+        catalog.data_dir(),
+        appdir.join("data"),
+        "data stays in the mount"
+    );
+    assert_eq!(
+        catalog.root(),
+        dir,
+        "the writable root is the .AppImage directory"
+    );
     assert_eq!(catalog.marker(), Some("data"));
     assert_eq!(catalog.saves_dir(), dir.join("saves"));
     assert_eq!(catalog.preferences_path(), dir.join("preferences.ini"));
@@ -134,8 +142,8 @@ fn without_an_appimage_the_appdir_is_the_catalog_root() {
     std::fs::create_dir_all(appdir.join("data")).expect("data dir");
     std::fs::write(appdir.join("data/MAX.RES"), b"RES0").expect("write MAX.RES");
 
-    let catalog = detect_with_appimage(&AppConfig::default(), Some(&exe), Some(&dir), None)
-        .expect("catalog");
+    let catalog =
+        detect_with_appimage(&AppConfig::default(), Some(&exe), Some(&dir), None).expect("catalog");
 
     assert_eq!(catalog.root(), appdir);
     assert_eq!(catalog.data_dir(), appdir.join("data"));

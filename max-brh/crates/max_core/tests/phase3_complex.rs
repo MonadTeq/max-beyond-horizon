@@ -166,8 +166,10 @@ fn splitting_a_connector_chain_splits_the_stock_and_capacity() {
         "connector #1 stays with the mine"
     );
 
-    let (mine_materials, mine_capacity) = state.snapshot().get_cargo_info(TeamId::RED, mine_complex);
-    let (dump_materials, dump_capacity) = state.snapshot().get_cargo_info(TeamId::RED, dump_complex);
+    let (mine_materials, mine_capacity) =
+        state.snapshot().get_cargo_info(TeamId::RED, mine_complex);
+    let (dump_materials, dump_capacity) =
+        state.snapshot().get_cargo_info(TeamId::RED, dump_complex);
     assert_eq!(mine_materials.raw, 10);
     assert_eq!(mine_capacity.raw, 25, "only the mine");
     assert_eq!(dump_materials.raw, 20);
@@ -219,7 +221,10 @@ fn power_off_keeps_the_graph_but_stops_the_mining_income() {
         0,
         "an off mine adds no production"
     );
-    assert_eq!(state.snapshot().complex_totals(TeamId::RED, complex).power, 0);
+    assert_eq!(
+        state.snapshot().complex_totals(TeamId::RED, complex).power,
+        0
+    );
 
     // Powered on again — the same graph, 6 raw of income, −1 power.
     let _ = state.set_order(mine, UnitOrder::PowerOn, UnitOrderState::ExecutingOrder);

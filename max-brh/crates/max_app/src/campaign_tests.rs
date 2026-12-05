@@ -50,12 +50,12 @@ fn victory_advance_moves_to_the_next_mission_and_keeps_the_high_water_mark() {
     assert_eq!(replay.game_file_number, 2);
     assert_eq!(
         replay.last_campaign, 5,
-            "the high-water mark does not shrink"
+        "the high-water mark does not shrink"
     );
 
     assert!(
         victory_advance(8, 9, &prefs).is_none(),
-            "the last mission has no successor: the settings stay untouched"
+        "the last mission has no successor: the settings stay untouched"
     );
     assert!(victory_advance(0, 1, &prefs).is_none());
 }

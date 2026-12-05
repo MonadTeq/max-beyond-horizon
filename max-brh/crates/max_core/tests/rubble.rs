@@ -420,8 +420,9 @@ fn dying_engineer_clears_the_small_construction_site() {
     let (tape_type, cones_type) =
         max_core::production::construction_utility_types(UnitType::PowerGenerator);
     let slab_type = max_core::production::construction_slab_type(UnitType::PowerGenerator);
-    let needs_slab =
-        max_core::access::unit_type_flags(UnitType::PowerGenerator) & unit_flags::REQUIRES_SLAB != 0;
+    let needs_slab = max_core::access::unit_type_flags(UnitType::PowerGenerator)
+        & unit_flags::REQUIRES_SLAB
+        != 0;
 
     assert_eq!(units_of(&state, tape_type).len(), 1);
     assert_eq!(units_of(&state, cones_type).len(), 1);

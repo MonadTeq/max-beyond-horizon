@@ -65,8 +65,8 @@ use max_assets::image::{BigImage, SimpleImage};
 use max_core::enums::{unit_flags, UnitOrder, UnitOrderState, UnitType, VictoryType};
 use max_core::team::{TeamId, TeamKind};
 use max_core::unit::{UnitId, UnitInfo};
-use max_core::universe::StateRef;
 use max_core::unit_values::{ATTRIB_ATTACK, ATTRIB_HITS};
+use max_core::universe::StateRef;
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
 use max_render::text::{draw_text_gnw, draw_text_gnw_centered, GnwFontId};
 
@@ -765,8 +765,14 @@ impl ReportsMenu {
                 self.page_down();
                 ReportAction::None
             }
-            Key::Tab | Key::Left | Key::Right | Key::Backspace | Key::Char(_) | Key::Alt(_)
-            | Key::Other | Key::F1 => ReportAction::None,
+            Key::Tab
+            | Key::Left
+            | Key::Right
+            | Key::Backspace
+            | Key::Char(_)
+            | Key::Alt(_)
+            | Key::Other
+            | Key::F1 => ReportAction::None,
         }
     }
 
@@ -799,9 +805,9 @@ impl ReportsMenu {
                 }
                 _ => ReportAction::None,
             },
-            InputEvent::MouseMove(..)
-            | InputEvent::RightClick(..)
-            | InputEvent::MouseWheel(..) => ReportAction::None,
+            InputEvent::MouseMove(..) | InputEvent::RightClick(..) | InputEvent::MouseWheel(..) => {
+                ReportAction::None
+            }
         }
     }
 
@@ -1140,12 +1146,7 @@ impl ReportsMenu {
 
     /// `ReportMenu::DrawScores` (`reportmenu.cpp:787-980`): the team lines at the
     /// top and the 50-turn graph below.
-    fn draw_scores(
-        &self,
-        frame: &mut RgbaBuffer,
-        state: StateRef<'_>,
-        palette: &UiPalette,
-    ) -> u32 {
+    fn draw_scores(&self, frame: &mut RgbaBuffer, state: StateRef<'_>, palette: &UiPalette) -> u32 {
         let font = GnwFontId::Font5.font();
         let mut painted = 0;
         let turn = state.turn_counter();
@@ -1157,7 +1158,8 @@ impl ReportsMenu {
         let x2 = CONTENT.ulx + CONTENT.width;
         let y2 = CONTENT.uly + CONTENT.height - 22;
 
-        let ecospheres: [i32; 5] = std::array::from_fn(|team| ecosphere_count(state, TeamId(team as u8)));
+        let ecospheres: [i32; 5] =
+            std::array::from_fn(|team| ecosphere_count(state, TeamId(team as u8)));
         let mut max_score: i64 = 0;
         let mut active_teams = Vec::new();
 
@@ -1191,7 +1193,11 @@ impl ReportsMenu {
         for team in &active_teams {
             let info = state.team(*team).expect("the team was just read");
             let eco = ecospheres[team.0 as usize];
-            let unit_name = if eco == 1 { "Eco-sphere" } else { "Eco-spheres" };
+            let unit_name = if eco == 1 {
+                "Eco-sphere"
+            } else {
+                "Eco-spheres"
+            };
             let line = format!(
                 "{}: {} points, {} {}",
                 team_name(*team),
@@ -1223,15 +1229,8 @@ impl ReportsMenu {
             let text = report_number(value);
             let text_width = font.text_width(&text);
 
-            painted += draw_text_gnw(
-                frame,
-                x1 - 4 - text_width,
-                value_y,
-                font,
-                &text,
-                yellow,
-            )
-            .max(0) as u32;
+            painted += draw_text_gnw(frame, x1 - 4 - text_width, value_y, font, &text, yellow)
+                .max(0) as u32;
         }
 
         // X labels (`:873-893`): every 10 turns of the 60-column window.
@@ -1244,8 +1243,8 @@ impl ReportsMenu {
             let text_width = font.text_width(&text);
             let x = ((index - y_min) * width) / 60 + x1;
 
-            painted += draw_text_gnw(frame, x - text_width, y2 + 4, font, &text, yellow)
-                .max(0) as u32;
+            painted +=
+                draw_text_gnw(frame, x - text_width, y2 + 4, font, &text, yellow).max(0) as u32;
             index += 10;
         }
 
@@ -1263,8 +1262,7 @@ impl ReportsMenu {
 
             for team in &active_teams {
                 let info = state.team(*team).expect("active team");
-                let planned = i64::from(ecospheres[team.0 as usize])
-                    * i64::from(limit - turn)
+                let planned = i64::from(ecospheres[team.0 as usize]) * i64::from(limit - turn)
                     + i64::from(info.team_points);
                 value = value.max(planned);
             }
@@ -1325,12 +1323,7 @@ impl ReportsMenu {
                     + offset,
             );
 
-            painted += report_line(
-                frame,
-                (previous.0, previous.1),
-                (future.0, future.1),
-                color,
-            );
+            painted += report_line(frame, (previous.0, previous.1), (future.0, future.1), color);
         }
 
         painted
@@ -1496,12 +1489,7 @@ fn draw_report_button(
 }
 
 /// One Bresenham segment with a pixel counter (`ReportStats`/score graph lines).
-fn report_line(
-    frame: &mut RgbaBuffer,
-    from: (i32, i32),
-    to: (i32, i32),
-    color: Rgba,
-) -> u32 {
+fn report_line(frame: &mut RgbaBuffer, from: (i32, i32), to: (i32, i32), color: Rgba) -> u32 {
     crate::hud::draw_line(frame, from, to, color);
     1
 }

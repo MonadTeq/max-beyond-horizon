@@ -88,7 +88,10 @@ fn the_reference_driver_installs_through_the_local_host() {
     let report = install_local_drivers(&mut universe, &mut host, &setup);
 
     assert_eq!(report.len(), 1);
-    assert!(report[0].1.is_ok(), "the reference driver installs: {report:?}");
+    assert!(
+        report[0].1.is_ok(),
+        "the reference driver installs: {report:?}"
+    );
     assert!(host.has_driver(TeamId::GREEN));
     assert_eq!(
         universe.snapshot().slot_driver(TeamId::GREEN),

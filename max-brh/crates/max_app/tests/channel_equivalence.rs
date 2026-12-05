@@ -36,8 +36,8 @@
 
 use std::collections::BTreeSet;
 
-use max_app::{App, SessionChannel};
 use max_app::AppConfig;
+use max_app::{App, SessionChannel};
 use max_core::enums::{ResearchTopic, TeamClan, UnitOrder, UnitOrderState, UnitType};
 use max_core::events::{command_move_linear, command_order_p1, payload_p1_for, ApplyOutcome};
 use max_core::game::TurnEvent;
@@ -333,19 +333,17 @@ fn the_gate_covers_every_ui_command_kind() {
     let (fixture, red, green) = duel();
     let commands = ui_commands(&fixture, red, green);
 
-    let covered: BTreeSet<PacketKind> = commands
-        .iter()
-        .map(|(_, command)| command.kind())
-        .collect();
+    let covered: BTreeSet<PacketKind> =
+        commands.iter().map(|(_, command)| command.kind()).collect();
 
     let expected: BTreeSet<PacketKind> = [
-        PacketKind::OrderUnit,      // 08/P1–P5
-        PacketKind::MoveWithPath,   // 38
-        PacketKind::MoveFinished,   // 41
-        PacketKind::StopUnit,       // 50
-        PacketKind::Chat,           // 18
-        PacketKind::ComplexOrder,   // 11
-        PacketKind::TeamState,      // 09
+        PacketKind::OrderUnit,       // 08/P1–P5
+        PacketKind::MoveWithPath,    // 38
+        PacketKind::MoveFinished,    // 41
+        PacketKind::StopUnit,        // 50
+        PacketKind::Chat,            // 18
+        PacketKind::ComplexOrder,    // 11
+        PacketKind::TeamState,       // 09
         PacketKind::UpgradeUnitType, // 10
     ]
     .into_iter()
@@ -401,7 +399,10 @@ fn packet_11_totals_reach_the_complex_through_both_channels() {
         max_core::universe::SubmitOutcome::Accepted
     );
     queued.tick();
-    let complex = queued.snapshot().complex(TeamId::RED, 1).expect("RED complex");
+    let complex = queued
+        .snapshot()
+        .complex(TeamId::RED, 1)
+        .expect("RED complex");
     assert_eq!(
         (
             complex.raw,
@@ -672,7 +673,10 @@ fn commit_upgrade_ui(app: &mut App, channel: SessionChannel) -> Vec<Command> {
         .expect("Infantry is listed");
     assert!(app.upgrade_menu_select(index));
     assert!(app.upgrade_menu_adjust(0, true), "attack upgrade is bought");
-    assert!(app.commit_upgrade_menu(channel).is_some(), "commit closes the screen");
+    assert!(
+        app.commit_upgrade_menu(channel).is_some(),
+        "commit closes the screen"
+    );
 
     app.take_outgoing_orders()
 }
@@ -686,7 +690,10 @@ fn commit_upgrade_ui(app: &mut App, channel: SessionChannel) -> Vec<Command> {
 fn upgrade_menu_commit_matches_the_broadcast_apply_on_a_peer() {
     // Single player: the UI commit flushes the packet immediately.
     let mut single = economy_app();
-    assert!(commit_upgrade_ui(&mut single, SessionChannel::Local).is_empty(), "flush empties the queue");
+    assert!(
+        commit_upgrade_ui(&mut single, SessionChannel::Local).is_empty(),
+        "flush empties the queue"
+    );
     for _ in 0..TICKS {
         single.tick();
     }
@@ -737,12 +744,7 @@ fn research_app() -> App {
     app.adopt_universe(duel().0);
     let id = app
         .universe_mut()
-        .spawn_unit(
-            UnitType::ResearchCentre,
-            TeamId::RED,
-            Point::new(20, 20),
-            0,
-        )
+        .spawn_unit(UnitType::ResearchCentre, TeamId::RED, Point::new(20, 20), 0)
         .expect("research center");
     let mut unit = app.state_ref().unit(id).cloned().expect("unit");
     unit.orders = UnitOrder::PowerOn;
@@ -767,7 +769,10 @@ fn commit_research_ui(app: &mut App, channel: SessionChannel) -> Vec<Command> {
         app.research_menu_adjust(ResearchTopic::Shots as usize, true),
         "Shots takes the center"
     );
-    assert!(app.commit_research_menu(channel).is_some(), "Done closes the screen");
+    assert!(
+        app.commit_research_menu(channel).is_some(),
+        "Done closes the screen"
+    );
 
     app.take_outgoing_orders()
 }

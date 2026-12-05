@@ -30,7 +30,7 @@ impl HorizonService for MockHorizon {
         let request = request.into_inner();
         if request.protocol_version != u32::from(PROTOCOL_VERSION) {
             return Err(Status::failed_precondition(
-                    "protocol version not supported",
+                "protocol version not supported",
             ));
         }
         Ok(TonicResponse::new(proto::HelloAck {
@@ -57,7 +57,7 @@ impl HorizonService for MockHorizon {
         let request = request.into_inner();
         if request.min_players == Some(1) {
             return Err(Status::invalid_argument(
-                    "a network game needs at least 2 players",
+                "a network game needs at least 2 players",
             ));
         }
         Ok(TonicResponse::new(proto::CreateGameResponse {
@@ -171,10 +171,9 @@ async fn start_mock() -> (u16, tokio::task::JoinHandle<()>) {
 #[tokio::test]
 async fn hello_list_create_join_ping_round_trip() {
     let (port, handle) = start_mock().await;
-    let mut client =
-        HorizonClient::connect_with_timeout("127.0.0.1", port, Duration::from_secs(5))
-            .await
-            .expect("connect mock Horizon");
+    let mut client = HorizonClient::connect_with_timeout("127.0.0.1", port, Duration::from_secs(5))
+        .await
+        .expect("connect mock Horizon");
 
     let ack = client
         .hello(PROTOCOL_VERSION, CLIENT_NAME)
@@ -222,10 +221,9 @@ async fn hello_list_create_join_ping_round_trip() {
 #[tokio::test]
 async fn statuses_are_mapped_to_typed_errors() {
     let (port, handle) = start_mock().await;
-    let mut client =
-        HorizonClient::connect_with_timeout("127.0.0.1", port, Duration::from_secs(5))
-            .await
-            .expect("connect mock Horizon");
+    let mut client = HorizonClient::connect_with_timeout("127.0.0.1", port, Duration::from_secs(5))
+        .await
+        .expect("connect mock Horizon");
 
     let error = client.join_game("missing", None).await.unwrap_err();
     assert_eq!(error.code(), Some(tonic::Code::NotFound));
@@ -253,10 +251,9 @@ async fn statuses_are_mapped_to_typed_errors() {
 #[tokio::test]
 async fn per_call_timeout_is_enforced() {
     let (port, handle) = start_mock().await;
-    let mut client =
-        HorizonClient::connect_with_timeout("127.0.0.1", port, Duration::from_secs(5))
-            .await
-            .expect("connect mock Horizon");
+    let mut client = HorizonClient::connect_with_timeout("127.0.0.1", port, Duration::from_secs(5))
+        .await
+        .expect("connect mock Horizon");
     client.set_timeout(Duration::from_millis(10));
 
     let error = client.ping(Some(b"slow".to_vec())).await.unwrap_err();

@@ -105,8 +105,7 @@ pub(crate) fn get_projected_damage(
         .base_values
         .get_attribute(crate::unit_values::ATTRIB_ROUNDS);
 
-    let mut damage_potential =
-        attack::get_attack_potential(world, attacker, target) * rounds;
+    let mut damage_potential = attack::get_attack_potential(world, attacker, target) * rounds;
 
     if target
         .base_values
@@ -124,10 +123,7 @@ pub(crate) fn get_projected_damage(
             .get_attribute(crate::unit_values::ATTRIB_RANGE);
 
         if (target_speed == 0 && attacker_range > target_range)
-            || !crate::access::is_valid_attack_target_type(
-                target.unit_type,
-                attacker.unit_type,
-            )
+            || !crate::access::is_valid_attack_target_type(target.unit_type, attacker.unit_type)
         {
             damage_potential += i32::from(target.hits) - 1;
         }
@@ -211,8 +207,7 @@ fn is_attack_share_left(ctx: &TaskCtx<'_>, team: TeamId, header: TaskHeader) -> 
         return true;
     };
 
-    let Some(TaskKind::Attack(attack_state)) = ctx.tm.task(parent_id).map(|task| &task.kind)
-    else {
+    let Some(TaskKind::Attack(attack_state)) = ctx.tm.task(parent_id).map(|task| &task.kind) else {
         return true;
     };
 
@@ -240,8 +235,7 @@ fn attack_get_defenders_fire(
     let turn = ctx.world.turn_counter;
 
     let needs_update = {
-        let Some(TaskKind::Attack(attack_state)) =
-            ctx.tm.task(parent_id).map(|task| &task.kind)
+        let Some(TaskKind::Attack(attack_state)) = ctx.tm.task(parent_id).map(|task| &task.kind)
         else {
             return 0;
         };
@@ -265,17 +259,12 @@ fn attack_get_defenders_fire(
                 continue;
             };
 
-            if unit.hits == 0
-                || unit.ammo == 0
-                || !player.is_enemy_team(ctx.world, unit.team)
-            {
+            if unit.hits == 0 || unit.ammo == 0 || !player.is_enemy_team(ctx.world, unit.team) {
                 continue;
             }
 
             let range = crate::combat::get_attack_range(unit);
-            if range > 0
-                && crate::access::squared_distance(unit.grid, position) <= range * range
-            {
+            if range > 0 && crate::access::squared_distance(unit.grid, position) <= range * range {
                 defenders_fire += unit
                     .base_values
                     .get_attribute(crate::unit_values::ATTRIB_ATTACK)
@@ -313,7 +302,6 @@ fn kill_unit_update_demand(
     header: TaskHeader,
     state: &mut super::KillUnitState,
 ) {
-
     let Some((target_id, target)) = kill_unit_target(ctx, header.team, state) else {
         state.required_damage = 1;
         state.hits = 0;
@@ -324,12 +312,11 @@ fn kill_unit_update_demand(
         .base_values
         .get_attribute(crate::unit_values::ATTRIB_AMMO);
 
-    let (required_damage, wanted) =
-        if target_ammo > 0 && target.team != TeamId::ALIEN {
-            (target.hits, 2 * i32::from(target.hits))
-        } else {
-            (1, i32::from(target.hits))
-        };
+    let (required_damage, wanted) = if target_ammo > 0 && target.team != TeamId::ALIEN {
+        (target.hits, 2 * i32::from(target.hits))
+    } else {
+        (1, i32::from(target.hits))
+    };
 
     // The defenders fire once per attack; only the attack's current target
     // recruits for it.
@@ -429,11 +416,7 @@ fn kill_unit_begin_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: Task
 
 /// `TaskKillUnit::MoveUnits` (`taskkillunit.cpp:832`) — members that can still
 /// move report back to the task.
-fn kill_unit_move_units(
-    ctx: &mut TaskCtx<'_>,
-    header: TaskHeader,
-    state: &super::KillUnitState,
-) {
+fn kill_unit_move_units(ctx: &mut TaskCtx<'_>, header: TaskHeader, state: &super::KillUnitState) {
     for unit in state.units.clone() {
         let moves = ctx.unit(unit).map(|info| info.speed > 0).unwrap_or(false);
 
@@ -513,12 +496,12 @@ fn kill_unit_get_new_units(
                     continue;
                 };
 
-                let distance = crate::access::squared_distance(
-                    info.grid,
-                    state.target_position,
-                );
+                let distance = crate::access::squared_distance(info.grid, state.target_position);
 
-                if best.map(|(best_distance, _)| distance < best_distance).unwrap_or(true) {
+                if best
+                    .map(|(best_distance, _)| distance < best_distance)
+                    .unwrap_or(true)
+                {
                     best = Some((distance, unit_id));
                 }
             }
@@ -553,8 +536,9 @@ fn kill_unit_get_new_units(
         return;
     };
 
-    let Some((_, target_position, _)) =
-        state.spotted_unit.and_then(|index| spotted_target(ctx, header.team, index))
+    let Some((_, target_position, _)) = state
+        .spotted_unit
+        .and_then(|index| spotted_target(ctx, header.team, index))
     else {
         return;
     };
@@ -572,9 +556,7 @@ fn kill_unit_get_new_units(
             .current_unit_values(unit_type as u16)
             .get_attribute(crate::unit_values::ATTRIB_TURNS)
             > turns_till_mission_end
-            || crate::access::unit_type_flags(unit_type)
-                & unit_flags::REGENERATING_UNIT
-                != 0
+            || crate::access::unit_type_flags(unit_type) & unit_flags::REGENERATING_UNIT != 0
         {
             entry.weight = 0;
         }
@@ -683,8 +665,7 @@ fn kill_unit_execute(
 
     if site != attacker.grid {
         let priority = ctx.priority_of(header.id);
-        let move_kind =
-            TaskKind::move_to(unit, site, 0, CautionLevel::AvoidNextTurnsFire);
+        let move_kind = TaskKind::move_to(unit, site, 0, CautionLevel::AvoidNextTurnsFire);
         ctx.append_task(attacker.team, Some(header.id), priority, move_kind);
     }
 
@@ -1184,8 +1165,7 @@ fn attack_is_any_target_in_range(
                     continue;
                 };
 
-                if let Some((_, target)) = kill_unit_target_from_world(world, team, other_kill)
-                {
+                if let Some((_, target)) = kill_unit_target_from_world(world, team, other_kill) {
                     if crate::access::squared_distance(unit.grid, target.grid) <= unit_range {
                         return true;
                     }
@@ -1285,9 +1265,7 @@ fn attack_is_attack_under_control(
 
         if *task_id == kill_id {
             required_damage += i32::from(other.required_damage);
-        } else if let Some((_, other_target)) =
-            kill_unit_target_from_world(world, team, other)
-        {
+        } else if let Some((_, other_target)) = kill_unit_target_from_world(world, team, other) {
             if attack_is_within_attack_range(&other_target, target_position) {
                 required_damage += i32::from(other.required_damage);
             }
@@ -1359,10 +1337,7 @@ fn attack_is_viable_leader(
     };
 
     if target.is_visible_to_team(team) {
-        if matches!(
-            unit.unit_type,
-            UnitType::Infiltrator | UnitType::Submarine
-        ) {
+        if matches!(unit.unit_type, UnitType::Infiltrator | UnitType::Submarine) {
             let scan = unit
                 .base_values
                 .get_attribute(crate::unit_values::ATTRIB_SCAN);
@@ -1412,9 +1387,7 @@ fn attack_determine_leader(
     }
 
     for task_id in &state.secondary_targets {
-        let Some(TaskKind::KillUnit(kill)) =
-            ctx.tm.task(*task_id).map(|task| &task.kind)
-        else {
+        let Some(TaskKind::KillUnit(kill)) = ctx.tm.task(*task_id).map(|task| &task.kind) else {
             continue;
         };
 
@@ -1436,8 +1409,7 @@ fn attack_determine_leader(
 
     if leader.is_none() {
         for task_id in &state.secondary_targets {
-            let Some(TaskKind::KillUnit(kill)) =
-                ctx.tm.task(*task_id).map(|task| &task.kind)
+            let Some(TaskKind::KillUnit(kill)) = ctx.tm.task(*task_id).map(|task| &task.kind)
             else {
                 continue;
             };
@@ -1470,13 +1442,14 @@ fn attack_move_units(ctx: &mut TaskCtx<'_>, team: TeamId, state: &mut super::Att
     }
 
     for task_id in state.secondary_targets.clone() {
-        if let Some(TaskKind::KillUnit(kill)) =
-            ctx.tm.task(task_id).map(|task| &task.kind)
-        {
+        if let Some(TaskKind::KillUnit(kill)) = ctx.tm.task(task_id).map(|task| &task.kind) {
             for unit_id in kill.units.clone() {
-                let moves = ctx.unit(unit_id).map(|info| info.speed > 0).unwrap_or(false);
-                let ready = ctx.ready_to_take_orders(unit_id)
-                    && ctx.tm.unit_task(unit_id) == Some(task_id);
+                let moves = ctx
+                    .unit(unit_id)
+                    .map(|info| info.speed > 0)
+                    .unwrap_or(false);
+                let ready =
+                    ctx.ready_to_take_orders(unit_id) && ctx.tm.unit_task(unit_id) == Some(task_id);
 
                 if moves && ready {
                     ctx.remind_move_finished(unit_id, false);
@@ -1510,9 +1483,7 @@ fn attack_evaluate_readiness(
     };
     let target_visible = target.is_visible_to_team(header.team);
 
-    if !target_visible
-        && !attack_is_recon_unit_available(ctx.tm, ctx.world, header.team, state)
-    {
+    if !target_visible && !attack_is_recon_unit_available(ctx.tm, ctx.world, header.team, state) {
         state.op_state = attack_state::WAIT;
         return;
     }
@@ -1522,9 +1493,7 @@ fn attack_evaluate_readiness(
     let mut projected_damage = 0;
 
     for task_id in state.secondary_targets.clone() {
-        let Some(TaskKind::KillUnit(kill)) =
-            ctx.tm.task(task_id).map(|task| &task.kind)
-        else {
+        let Some(TaskKind::KillUnit(kill)) = ctx.tm.task(task_id).map(|task| &task.kind) else {
             continue;
         };
 
@@ -1554,8 +1523,7 @@ fn attack_evaluate_readiness(
         state.op_state = attack_state::ADVANCE;
     }
 
-    if state.op_state >= attack_state::GATHER_FORCES
-        && state.op_state < attack_state::NORMAL_SEARCH
+    if state.op_state >= attack_state::GATHER_FORCES && state.op_state < attack_state::NORMAL_SEARCH
     {
         // C++ learns `attack_zone_reached` from `TaskAttack::MoveUnit`; the
         // reduced attack has no group march, so "the leader is close enough to
@@ -1593,8 +1561,7 @@ fn attack_evaluate_readiness(
         let mut in_assault_range = false;
 
         for task_id in &state.secondary_targets {
-            let Some(TaskKind::KillUnit(kill)) =
-                ctx.tm.task(*task_id).map(|task| &task.kind)
+            let Some(TaskKind::KillUnit(kill)) = ctx.tm.task(*task_id).map(|task| &task.kind)
             else {
                 continue;
             };
@@ -1626,8 +1593,7 @@ fn attack_evaluate_readiness(
         }
     }
 
-    if state.op_state == attack_state::NORMAL_SEARCH
-        || state.op_state == attack_state::BOLD_SEARCH
+    if state.op_state == attack_state::NORMAL_SEARCH || state.op_state == attack_state::BOLD_SEARCH
     {
         let visible = attack_current_target(ctx, header.team, state)
             .map(|(_, target)| target.is_visible_to_team(header.team))
@@ -1665,9 +1631,7 @@ fn attack_assess_enemy_units(
 ) {
     // Reset the target links first; relevant ones are re-established below.
     for task_id in &state.secondary_targets {
-        let Some(TaskKind::KillUnit(kill)) =
-            ctx.tm.task(*task_id).map(|task| &task.kind)
-        else {
+        let Some(TaskKind::KillUnit(kill)) = ctx.tm.task(*task_id).map(|task| &task.kind) else {
             continue;
         };
 
@@ -1685,9 +1649,7 @@ fn attack_assess_enemy_units(
     let mut remove = Vec::new();
 
     for task_id in state.primary_targets.clone() {
-        let Some(TaskKind::KillUnit(kill)) =
-            ctx.tm.task(task_id).map(|task| &task.kind)
-        else {
+        let Some(TaskKind::KillUnit(kill)) = ctx.tm.task(task_id).map(|task| &task.kind) else {
             remove.push(task_id);
             continue;
         };
@@ -1740,9 +1702,7 @@ fn attack_assess_enemy_units(
     let mut remove = Vec::new();
 
     for task_id in state.secondary_targets.clone() {
-        let Some(TaskKind::KillUnit(kill)) =
-            ctx.tm.task(task_id).map(|task| &task.kind)
-        else {
+        let Some(TaskKind::KillUnit(kill)) = ctx.tm.task(task_id).map(|task| &task.kind) else {
             remove.push(task_id);
             continue;
         };
@@ -1876,9 +1836,7 @@ fn attack_is_defender_dangerous(
     let range = range * range;
 
     for task_id in &state.primary_targets {
-        let Some(TaskKind::KillUnit(kill)) =
-            ctx.tm.task(*task_id).map(|task| &task.kind)
-        else {
+        let Some(TaskKind::KillUnit(kill)) = ctx.tm.task(*task_id).map(|task| &task.kind) else {
             continue;
         };
 
@@ -1900,8 +1858,7 @@ fn attack_remove_kill_task(
     state: &mut super::AttackState,
     task_id: u32,
 ) {
-    let units = if let Some(TaskKind::KillUnit(kill)) =
-        ctx.tm.task(task_id).map(|task| &task.kind)
+    let units = if let Some(TaskKind::KillUnit(kill)) = ctx.tm.task(task_id).map(|task| &task.kind)
     {
         if let Some(index) = kill.spotted_unit {
             if let Some(spot) = ctx.world.ai.players[header.team.0 as usize]
@@ -2150,9 +2107,7 @@ fn attack_find_recon_unit(
         return false;
     }
 
-    let list_kind = if crate::access::unit_type_flags(unit_type)
-        & unit_flags::MOBILE_AIR_UNIT
-        != 0
+    let list_kind = if crate::access::unit_type_flags(unit_type) & unit_flags::MOBILE_AIR_UNIT != 0
     {
         UnitListKind::MobileAir
     } else {
@@ -2485,13 +2440,10 @@ pub(crate) fn attack_reserve_end_turn(
             .get_attribute(crate::unit_values::ATTRIB_HITS);
 
         if i32::from(info.ammo) < rounds
-            || (info.flags & unit_flags::STATIONARY != 0
-                && i32::from(info.ammo) < base_ammo / 2)
+            || (info.flags & unit_flags::STATIONARY != 0 && i32::from(info.ammo) < base_ammo / 2)
         {
             scheduled.push(TaskKind::reload(unit_id));
-        } else if i32::from(info.hits) < base_hits / 2
-            && opponent >= Opponent::Apprentice as u8
-        {
+        } else if i32::from(info.hits) < base_hits / 2 && opponent >= Opponent::Apprentice as u8 {
             scheduled.push(TaskKind::repair(unit_id));
         } else if info.flags
             & (unit_flags::MOBILE_AIR_UNIT
@@ -2500,8 +2452,7 @@ pub(crate) fn attack_reserve_end_turn(
             != 0
             && info.flags & unit_flags::REGENERATING_UNIT == 0
             && opponent >= Opponent::Expert as u8
-            && ctx.world.ai.players[header.team.0 as usize]
-                .should_upgrade_unit(ctx.world, &info)
+            && ctx.world.ai.players[header.team.0 as usize].should_upgrade_unit(ctx.world, &info)
         {
             scheduled.push(TaskKind::upgrade(unit_id));
         }
@@ -2512,8 +2463,12 @@ pub(crate) fn attack_reserve_end_turn(
     }
 
     for unit_id in units.clone() {
-        let moves = ctx.unit(unit_id).map(|info| info.speed > 0).unwrap_or(false);
-        let ready = ctx.ready_to_take_orders(unit_id) && ctx.tm.unit_task(unit_id) == Some(header.id);
+        let moves = ctx
+            .unit(unit_id)
+            .map(|info| info.speed > 0)
+            .unwrap_or(false);
+        let ready =
+            ctx.ready_to_take_orders(unit_id) && ctx.tm.unit_task(unit_id) == Some(header.id);
 
         if moves && ready {
             ctx.remind_move_finished(unit_id, false);
@@ -2565,11 +2520,7 @@ fn attack_task_of(ctx: &TaskCtx<'_>, unit: UnitId) -> Option<u32> {
 
 /// `AiAttack_FollowAttacker` (`aiattack.cpp:1113`) — the reserve follows the
 /// closest attacking unit; without an attack it goes home.
-fn attack_reserve_chase_attacker(
-    ctx: &mut TaskCtx<'_>,
-    header: TaskHeader,
-    unit: UnitId,
-) -> bool {
+fn attack_reserve_chase_attacker(ctx: &mut TaskCtx<'_>, header: TaskHeader, unit: UnitId) -> bool {
     let Some(unit_info) = ctx.unit(unit) else {
         return false;
     };

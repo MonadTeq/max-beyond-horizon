@@ -368,8 +368,7 @@ fn slider_drag_follows_the_pointer_while_the_button_is_held() {
         "the released slider does not follow the pointer"
     );
     assert_eq!(
-        dialog.draft.music_level,
-        max,
+        dialog.draft.music_level, max,
         "the value stays where the release left it"
     );
 
@@ -1025,7 +1024,11 @@ fn the_in_game_dialog_has_no_video_rows() {
 
 /// Clicks a cell of one of the multi-cell video rows through the real dialog hit
 /// test (local -> screen).
-fn click_video_cell(dialog: &mut PreferencesDialog, row: VideoRow, index: usize) -> PreferencesAction {
+fn click_video_cell(
+    dialog: &mut PreferencesDialog,
+    row: VideoRow,
+    index: usize,
+) -> PreferencesAction {
     let rect = dialog
         .video_option_screen_rect(row, index)
         .expect("the Setup dialog has video rows");
@@ -1234,11 +1237,15 @@ fn the_glow_rows_report_and_change_the_running_settings() {
         .expect("HD");
     assert_eq!(VideoRow::BloomIntensity.selected(odd), None);
     assert_eq!(
-        VideoRow::BloomIntensity.cycle(odd, 1).map(|c| c.bloom.intensity_percent),
+        VideoRow::BloomIntensity
+            .cycle(odd, 1)
+            .map(|c| c.bloom.intensity_percent),
         Some(25)
     );
     assert_eq!(
-        VideoRow::BloomIntensity.cycle(odd, -1).map(|c| c.bloom.intensity_percent),
+        VideoRow::BloomIntensity
+            .cycle(odd, -1)
+            .map(|c| c.bloom.intensity_percent),
         Some(100)
     );
 }

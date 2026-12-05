@@ -658,10 +658,7 @@ fn the_uniform_blocks_have_the_std140_sizes() {
         bright.fuel[0],
         normalized_rect(crate::layout::ALLOC_FUEL_BARS[0])
     );
-    assert_eq!(
-        bright.fuel[3],
-        normalized_rect(crate::layout::CARGO_BAR)
-    );
+    assert_eq!(bright.fuel[3], normalized_rect(crate::layout::CARGO_BAR));
     assert_eq!(
         bright.fuel[BLOOM_FUEL_REGIONS - 1],
         normalized_rect(crate::layout::XFER_FUEL_BAR)

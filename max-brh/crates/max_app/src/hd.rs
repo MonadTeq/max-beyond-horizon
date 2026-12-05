@@ -597,12 +597,10 @@ fn ui_registry(assets: &Assets) -> Option<Arc<HdUiRegistry>> {
         *slot = frame.color(index as u8);
     }
 
-    let entries = ui_images(&assets.max_res)
-        .into_iter()
-        .filter_map(|image| {
-            decode_ui_image(&assets.max_res, &image)
-                .map(|decoded| (decoded.content_key(), image.name.clone()))
-        });
+    let entries = ui_images(&assets.max_res).into_iter().filter_map(|image| {
+        decode_ui_image(&assets.max_res, &image)
+            .map(|decoded| (decoded.content_key(), image.name.clone()))
+    });
 
     Some(Arc::new(HdUiRegistry::new(entries, window)))
 }

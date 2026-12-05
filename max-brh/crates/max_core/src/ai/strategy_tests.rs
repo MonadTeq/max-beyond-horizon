@@ -58,7 +58,7 @@ fn land_continents_connect_diagonally() {
     assert_eq!(
         continents.list.len(),
         1,
-            "diagonally touching land must be a single continent"
+        "diagonally touching land must be a single continent"
     );
     assert_eq!(continents.list[0].size, 32);
     assert_eq!(continents.list[0].bounds, (10, 10, 18, 18));
@@ -132,31 +132,10 @@ fn viable_site_rejects_enemy_landing_proximity() {
     assert_eq!(continents.list.len(), 1);
     let filler = continents.list[0].filler;
 
-    assert!(!continents.is_viable_site(
-        &state,
-        filler,
-        true,
-        TeamId::RED,
-        Point::new(20, 20),
-        14
-    ));
-    assert!(continents.is_viable_site(
-        &state,
-        filler,
-        true,
-        TeamId::RED,
-        Point::new(40, 40),
-        14
-    ));
+    assert!(!continents.is_viable_site(&state, filler, true, TeamId::RED, Point::new(20, 20), 14));
+    assert!(continents.is_viable_site(&state, filler, true, TeamId::RED, Point::new(40, 40), 14));
     // Without the proximity test the flat-site criterion still accepts the site.
-    assert!(continents.is_viable_site(
-        &state,
-        filler,
-        false,
-        TeamId::RED,
-        Point::new(20, 20),
-        14
-    ));
+    assert!(continents.is_viable_site(&state, filler, false, TeamId::RED, Point::new(20, 20), 14));
 }
 
 /// `analysis/glow-clan-landing.md` §3.1/§3.4: the ban is the **Chebyshev square**
@@ -254,7 +233,7 @@ fn select_strategy_honors_forced_strategy_and_selects_a_landing_site() {
             assert_eq!(
                 state.map.surface_at(landing.x + dx, landing.y + dy),
                 Surface::LAND,
-                    "the landing site must be a flat 4×4 land area"
+                "the landing site must be a flat 4×4 land area"
             );
         }
     }
@@ -349,6 +328,6 @@ fn begin_turn_creates_an_attack_for_a_spotted_key_facility() {
             .tasks()
             .iter()
             .any(|task| matches!(task.kind, TaskKind::Attack(_))),
-            "DetermineAttack must create a TaskAttack for a spotted key facility"
+        "DetermineAttack must create a TaskAttack for a spotted key facility"
     );
 }

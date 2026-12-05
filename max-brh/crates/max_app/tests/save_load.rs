@@ -128,10 +128,14 @@ fn played_game_saves_as_v70_and_loads_in_a_fresh_app() {
         return;
     }
     let dir = temp_dir("roundtrip");
-    let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
+    let mut app = local_app(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app(&dir))
+    ));
 
     let setup = setup_vs_one_ai();
-    app.start_local_game(&setup).expect("локальная партия стартует");
+    app.start_local_game(&setup)
+        .expect("локальная партия стартует");
     // A couple of turn frames: the state is not empty (units move/tick).
     for _ in 0..3 {
         app.local_update(0.0);
@@ -168,7 +172,9 @@ fn played_game_saves_as_v70_and_loads_in_a_fresh_app() {
 
     // A repeated save of the loaded match is stable in the key fields.
     let path2 = dir.join("turn1-again.dta");
-    fresh.save_v70_to(&path2, "QA turn 1").expect("повторный сейв");
+    fresh
+        .save_v70_to(&path2, "QA turn 1")
+        .expect("повторный сейв");
     let reparsed = SaveFile::parse(&std::fs::read(&path2).expect("файл")).expect("парсится");
     assert_eq!(reparsed.game.turn_counter, before.turn);
     assert_eq!(reparsed.units.len(), before.units.len());
@@ -186,7 +192,10 @@ fn autosave_is_written_at_the_end_of_a_round() {
         return;
     }
     let dir = temp_dir("autosave");
-    let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
+    let mut app = local_app(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app(&dir))
+    ));
 
     app.start_local_game(&setup_vs_one_ai())
         .expect("локальная партия стартует");
@@ -218,7 +227,10 @@ fn autosave_is_written_at_the_end_of_a_round() {
         "имя автосейва как в C++: {:?}",
         save.header.save_name()
     );
-    assert!(save.message_logs.iter().any(|log| !log.is_empty()), "журнал UI попал в сейв");
+    assert!(
+        save.message_logs.iter().any(|log| !log.is_empty()),
+        "журнал UI попал в сейв"
+    );
 
     std::fs::remove_dir_all(dir).ok();
 }
@@ -233,12 +245,16 @@ fn save_menu_lists_slots_with_preview_and_edits_the_name() {
         return;
     }
     let dir = temp_dir("menu");
-    let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
+    let mut app = local_app(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app(&dir))
+    ));
 
     app.start_local_game(&setup_vs_one_ai())
         .expect("локальная партия стартует");
     // Slot 1: empty custom category → `save1.dta`.
-    app.save_game_to_slot(1, "First save").expect("сейв в слот 1");
+    app.save_game_to_slot(1, "First save")
+        .expect("сейв в слот 1");
 
     let mut menu = SaveLoadMenu::new(SaveLoadMode::Save, MissionCategory::Custom, &dir);
     assert_eq!(menu.slots.len(), 10, "страница — 10 слотов");
@@ -301,11 +317,18 @@ fn save_menu_lists_slots_with_preview_and_edits_the_name() {
     // Load mode: the same slot is visible and loads.
     let mut load = SaveLoadMenu::new(SaveLoadMode::Load, MissionCategory::Custom, &dir);
     assert!(load.slots[0].in_use);
-    assert!(load.name.is_empty(), "в режиме загрузки имя не редактируется");
+    assert!(
+        load.name.is_empty(),
+        "в режиме загрузки имя не редактируется"
+    );
     load.select(0);
     assert_eq!(load.load_action(), SaveLoadAction::Load { slot: 1 });
     load.select(1);
-    assert_eq!(load.load_action(), SaveLoadAction::None, "пустой слот не грузится");
+    assert_eq!(
+        load.load_action(),
+        SaveLoadAction::None,
+        "пустой слот не грузится"
+    );
 
     std::fs::remove_dir_all(dir).ok();
 }
@@ -320,21 +343,34 @@ fn save_hotkey_opens_and_closes_the_menu_in_a_local_game() {
         return;
     }
     let dir = temp_dir("hotkey");
-    let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
+    let mut app = local_app(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app(&dir))
+    ));
 
     app.start_local_game(&setup_vs_one_ai())
         .expect("локальная партия стартует");
     run_until_player_turn(&mut app, 2_000);
 
-    assert!(!app.open_save_menu(max_app::SessionChannel::Lockstep), "в сети сохранение недоступно");
-    assert!(app.open_save_menu(max_app::SessionChannel::Local), "в локальной партии — доступно");
+    assert!(
+        !app.open_save_menu(max_app::SessionChannel::Lockstep),
+        "в сети сохранение недоступно"
+    );
+    assert!(
+        app.open_save_menu(max_app::SessionChannel::Local),
+        "в локальной партии — доступно"
+    );
     assert!(app.save_load().is_some());
 
     // Input goes to the window: Esc closes it, the match state does not change.
     let turn = app.state_ref().turn_counter();
     max_app::ui::handle_session_input(&mut app, InputEvent::Key(Key::Escape));
     assert!(app.save_load().is_none(), "Esc закрывает окно");
-    assert_eq!(app.state_ref().turn_counter(), turn, "Esc не двигает партию");
+    assert_eq!(
+        app.state_ref().turn_counter(),
+        turn,
+        "Esc не двигает партию"
+    );
 
     assert!(app.open_load_menu(max_app::SessionChannel::Local));
     assert_eq!(
@@ -363,7 +399,10 @@ fn local_load_resumes_without_replaying_the_turn_economy() {
         return;
     }
     let dir = temp_dir("local_resume");
-    let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
+    let mut app = local_app(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app(&dir))
+    ));
 
     let setup = setup_vs_one_ai();
     app.start_local_game(&setup)
@@ -474,7 +513,10 @@ fn save_seed_is_byte_exact_and_reseeds_the_generator() {
         return;
     }
     let dir = temp_dir("seed");
-    let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
+    let mut app = local_app(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app(&dir))
+    ));
     app.start_local_game(&setup_vs_one_ai())
         .expect("локальная партия стартует");
     for _ in 0..3 {
@@ -539,7 +581,10 @@ fn save_seed_is_deterministic_across_saves() {
         return;
     }
     let dir = temp_dir("seed_repeat");
-    let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
+    let mut app = local_app(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app(&dir))
+    ));
     app.start_local_game(&setup_vs_one_ai())
         .expect("локальная партия стартует");
 
@@ -574,7 +619,10 @@ fn overwritten_autosave_keeps_the_previous_slot_as_bak() {
         return;
     }
     let dir = temp_dir("backup");
-    let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
+    let mut app = local_app(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app(&dir))
+    ));
     app.start_local_game(&setup_vs_one_ai())
         .expect("локальная партия стартует");
 
@@ -618,7 +666,10 @@ fn regular_save_does_not_create_a_backup() {
         return;
     }
     let dir = temp_dir("no_backup");
-    let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
+    let mut app = local_app(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app(&dir))
+    ));
     app.start_local_game(&setup_vs_one_ai())
         .expect("локальная партия стартует");
 
@@ -649,7 +700,10 @@ fn quick_save_writes_the_last_slot_in_the_window_format() {
         return;
     }
     let dir = temp_dir("quick_save");
-    let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
+    let mut app = local_app(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app(&dir))
+    ));
     app.start_local_game(&setup_vs_one_ai())
         .expect("локальная партия стартует");
 
@@ -705,7 +759,10 @@ fn quick_save_opens_the_window_for_an_empty_last_slot() {
         return;
     }
     let dir = temp_dir("quick_empty");
-    let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
+    let mut app = local_app(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app(&dir))
+    ));
     app.start_local_game(&setup_vs_one_ai())
         .expect("локальная партия стартует");
     app.set_last_save_slot(7);
@@ -731,7 +788,10 @@ fn quick_load_loads_the_last_slot() {
         return;
     }
     let dir = temp_dir("quick_load");
-    let mut app = local_app(&dir).expect(concat!("test fixture is missing: ", stringify!(local_app(&dir))));
+    let mut app = local_app(&dir).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app(&dir))
+    ));
     app.start_local_game(&setup_vs_one_ai())
         .expect("локальная партия стартует");
     app.save_game_to_slot(4, "Quick load").expect("сейв");
@@ -771,7 +831,10 @@ fn save_directory_follows_the_mission_category() {
     }
     let pref = temp_dir("split_pref");
     let data = temp_dir("split_data");
-    let mut app = local_app_split(&pref, Some(&data)).expect(concat!("test fixture is missing: ", stringify!(local_app_split(&pref, Some(&data)))));
+    let mut app = local_app_split(&pref, Some(&data)).expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app_split(&pref, Some(&data)))
+    ));
     app.start_local_game(&setup_vs_one_ai())
         .expect("локальная партия стартует");
 

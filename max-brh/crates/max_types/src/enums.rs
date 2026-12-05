@@ -140,20 +140,9 @@ macro_rules! enum_u16 {
 
 // `TeamKind` is declared in `team.rs` (the skeleton keeps the name); here only
 // the C++ value conversions and the idiomatic alias `TeamType` are added.
-impl_all!(
-    TeamKind,
-    [None, Player, Computer, Remote, Eliminated]
-);
-impl_conversions!(
-    TeamKind,
-    u8,
-    [None, Player, Computer, Remote, Eliminated]
-);
-impl_conversions!(
-    TeamKind,
-    u16,
-    [None, Player, Computer, Remote, Eliminated]
-);
+impl_all!(TeamKind, [None, Player, Computer, Remote, Eliminated]);
+impl_conversions!(TeamKind, u8, [None, Player, Computer, Remote, Eliminated]);
+impl_conversions!(TeamKind, u16, [None, Player, Computer, Remote, Eliminated]);
 
 /// Alias of the C++/save.md `TeamType` / `PlayerType`.
 ///

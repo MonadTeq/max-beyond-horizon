@@ -89,9 +89,9 @@ fn unit_of_type(app: &App, unit_type: UnitType) -> UnitId {
         .unit_ids_in_order()
         .into_iter()
         .find(|id| {
-            app.state_ref().unit(*id).is_some_and(|unit| {
-                unit.team == TeamId::RED && unit.unit_type == unit_type
-            })
+            app.state_ref()
+                .unit(*id)
+                .is_some_and(|unit| unit.team == TeamId::RED && unit.unit_type == unit_type)
         })
         .unwrap_or_else(|| panic!("на старте есть {unit_type:?} RED"))
 }
@@ -173,7 +173,10 @@ fn open_transfer(app: &mut App, source: UnitId, target: UnitId) -> UnitId {
     let point = frame_point(app, target);
     let _ = click(app, point);
 
-    assert!(app.transfer_menu().is_some(), "клик по цели открывает X-FER");
+    assert!(
+        app.transfer_menu().is_some(),
+        "клик по цели открывает X-FER"
+    );
     assert_eq!(app.transfer_menu().expect("меню").unit, source);
     assert_eq!(app.transfer_menu().expect("меню").target, target);
 
@@ -254,7 +257,10 @@ fn xfer_opens_on_target_click_and_moves_cargo_on_done() {
         "шахта отдала 6"
     );
     assert_eq!(
-        app.state_ref().unit(constructor).expect("constructor").storage,
+        app.state_ref()
+            .unit(constructor)
+            .expect("constructor")
+            .storage,
         46,
         "конструктор принял 6"
     );
@@ -299,7 +305,10 @@ fn xfer_cancel_and_zero_amount_do_not_change_storage() {
 
     assert_eq!(app.state_ref().unit(mine).expect("mine").storage, 10);
     assert_eq!(
-        app.state_ref().unit(constructor).expect("constructor").storage,
+        app.state_ref()
+            .unit(constructor)
+            .expect("constructor")
+            .storage,
         40
     );
     assert_eq!(
@@ -341,10 +350,8 @@ fn xfer_help_opens_transfer_setup() {
     );
 
     // A click on the `TRANSFERER` element (335..371, 177..213) opens the entry.
-    let _ = max_app::ui::handle_session_input(
-        &mut app,
-        max_app::ui::InputEvent::MouseClick(353, 195)
-    );
+    let _ =
+        max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseClick(353, 195));
     assert_eq!(
         app.help_screen().and_then(|help| help.entry_name()),
         Some("TRANSFERER")

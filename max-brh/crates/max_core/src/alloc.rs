@@ -195,7 +195,8 @@ fn stationary_ids(state: &GameState) -> Vec<UnitId> {
 ///
 /// Returns `(raw, gold, fuel)` — the C++ output-parameter order.
 pub(crate) fn mining_survey(state: &GameState, grid: Point) -> (i32, i32, i32) {
-    let (raw, gold, fuel) = crate::deploy::survey_resources_in_area(state, grid, MINING_SURVEY_RADIUS);
+    let (raw, gold, fuel) =
+        crate::deploy::survey_resources_in_area(state, grid, MINING_SURVEY_RADIUS);
 
     (
         raw.min(MINING_SURVEY_LIMIT),
@@ -243,7 +244,9 @@ pub fn cargo_get_cargo_capacity(unit: &UnitInfo) -> Cargo {
         return cargo;
     }
 
-    let storage = unit.base_values.get_attribute(crate::unit_values::ATTRIB_STORAGE);
+    let storage = unit
+        .base_values
+        .get_attribute(crate::unit_values::ATTRIB_STORAGE);
 
     match cargo_type_of(unit.unit_type) {
         CargoType::Raw => cargo.raw = storage,
@@ -579,7 +582,11 @@ pub(crate) fn balance(
 ///
 /// `materials` — the sum of `raw/fuel/gold_mining` (+ `free_capacity` free
 /// mining units), `capacity` — the sum of cell maximums.
-pub(crate) fn get_cargo_mining(state: &GameState, team: TeamId, complex: ComplexId) -> (Cargo, Cargo) {
+pub(crate) fn get_cargo_mining(
+    state: &GameState,
+    team: TeamId,
+    complex: ComplexId,
+) -> (Cargo, Cargo) {
     let mut materials = Cargo::init();
     let mut capacity = Cargo::init();
 
@@ -595,8 +602,10 @@ pub(crate) fn get_cargo_mining(state: &GameState, team: TeamId, complex: Complex
         materials.gold += i32::from(unit.gold_mining);
         materials.raw += i32::from(unit.raw_mining);
         materials.fuel += i32::from(unit.fuel_mining);
-        materials.free_capacity +=
-            MINING_CAPACITY - (i32::from(unit.gold_mining) + i32::from(unit.raw_mining) + i32::from(unit.fuel_mining));
+        materials.free_capacity += MINING_CAPACITY
+            - (i32::from(unit.gold_mining)
+                + i32::from(unit.raw_mining)
+                + i32::from(unit.fuel_mining));
 
         let (raw, gold, fuel) = mining_survey(state, unit.grid);
 
@@ -654,7 +663,11 @@ pub(crate) fn get_cargo_minable(state: &GameState, team: TeamId, complex: Comple
 /// complex reserve exactly like an `ADUMP` contributes 50. The port previously
 /// narrowed the aggregation to the storage buildings — the mine's buffer was
 /// missing from the reserve (defect 1 of the manual run 1.2).
-pub(crate) fn get_cargo_info(state: &GameState, team: TeamId, complex: ComplexId) -> (Cargo, Cargo) {
+pub(crate) fn get_cargo_info(
+    state: &GameState,
+    team: TeamId,
+    complex: ComplexId,
+) -> (Cargo, Cargo) {
     let mut materials = Cargo::init();
     let mut capacity = Cargo::init();
 
@@ -699,7 +712,11 @@ pub(crate) fn get_cargo_info(state: &GameState, team: TeamId, complex: ComplexId
 /// stocks and charges the rate in [`crate::production`] with a pause. Therefore for
 /// the complex cache [`cargo_get_net_production_for_total`] is used — the same
 /// formula without the factory's `raw` consumption (see its documentation).
-pub(crate) fn update_resources_total(state: &mut GameState, team: crate::team::TeamId, complex: ComplexId) {
+pub(crate) fn update_resources_total(
+    state: &mut GameState,
+    team: crate::team::TeamId,
+    complex: ComplexId,
+) {
     let mut material = 0i32;
     let mut fuel = 0i32;
     let mut gold = 0i32;
@@ -736,7 +753,12 @@ pub(crate) fn update_resources_total(state: &mut GameState, team: crate::team::T
 
 /// Total complex mining by resource — what the dialog shows
 /// (`production.raw` in `AllocMenu`).
-pub(crate) fn total_mining(state: &GameState, team: TeamId, complex: ComplexId, kind: MiningKind) -> i32 {
+pub(crate) fn total_mining(
+    state: &GameState,
+    team: TeamId,
+    complex: ComplexId,
+    kind: MiningKind,
+) -> i32 {
     let mut total = 0i32;
 
     for id in stationary_ids(state) {

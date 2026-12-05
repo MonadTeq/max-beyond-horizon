@@ -16,11 +16,7 @@ fn test_palette() -> UiPalette {
 }
 
 /// "Ink" bounds of the color `color` inside the rectangle (inclusive).
-fn ink_bounds(
-    frame: &RgbaBuffer,
-    rect: PixelRect,
-    color: Rgba,
-) -> Option<(i32, i32, i32, i32)> {
+fn ink_bounds(frame: &RgbaBuffer, rect: PixelRect, color: Rgba) -> Option<(i32, i32, i32, i32)> {
     let mut bounds: Option<(i32, i32, i32, i32)> = None;
 
     for y in rect.uly..rect.lry() {
@@ -90,7 +86,7 @@ fn timer_text_geometry_matches_the_dos_frame() {
     assert_eq!(
         bounds,
         (551, 9, 575, 15),
-            "таймер «01:41» обязан стоять как в оригинале"
+        "таймер «01:41» обязан стоять как в оригинале"
     );
 }
 
@@ -153,12 +149,12 @@ fn captions_are_centered_inside_the_inset_button_rect() {
 
         assert!(
             x >= rect.ulx && x + text_width <= rect.lrx(),
-                "{button:?}: подпись «{caption}» вылезает за кнопку"
+            "{button:?}: подпись «{caption}» вылезает за кнопку"
         );
         assert_eq!(
             y,
             rect.uly + (rect.height - offset_y - font.height()) / 2,
-                "{button:?}: вертикальная центровка 1:1 button.cpp:433"
+            "{button:?}: вертикальная центровка 1:1 button.cpp:433"
         );
 
         let expected_x = rect.ulx + ((rect.width - offset_x - text_width) / 2).max(0);
@@ -197,12 +193,12 @@ fn panel_hit_testing_covers_each_button_and_ignores_the_map() {
         assert_eq!(
             panel_button_at(rect.ulx, rect.uly),
             Some(button),
-                "{button:?}: левый верх"
+            "{button:?}: левый верх"
         );
         assert_eq!(
             panel_button_at(rect.lrx() - 1, rect.lry() - 1),
             Some(button),
-                "{button:?}: правый низ"
+            "{button:?}: правый низ"
         );
     }
 
@@ -266,7 +262,7 @@ fn minimap_unit_dots_respect_fov() {
     assert_eq!(
         layer[10 * 112 + 10],
         minimap_unit_color(TeamId::RED),
-            "свой юнит виден"
+        "свой юнит виден"
     );
     assert_eq!(layer[20 * 112 + 20], 0, "чужой вне FOV не рисуется");
 
@@ -289,7 +285,7 @@ fn minimap_unit_dots_respect_fov() {
     assert_eq!(
         layer[20 * 112 + 20],
         minimap_unit_color(TeamId::GREEN),
-            "видимый чужой юнит появляется на миникарте"
+        "видимый чужой юнит появляется на миникарте"
     );
     assert_eq!(layer[10 * 112 + 10], minimap_unit_color(TeamId::RED));
     let _ = own;
@@ -325,12 +321,12 @@ fn minimap_unit_dots_use_the_no_fow_debug_mode() {
     assert_eq!(
         layer[10 * 112 + 10],
         minimap_unit_color(TeamId::RED),
-            "own unit is drawn"
+        "own unit is drawn"
     );
     assert_eq!(
         layer[20 * 112 + 20],
         minimap_unit_color(TeamId::GREEN),
-            "the debug mode draws the enemy without the fog of war"
+        "the debug mode draws the enemy without the fog of war"
     );
 }
 
@@ -392,11 +388,18 @@ fn a_checked_toggle_paints_the_pressed_label_colours() {
     let mut released = RgbaBuffer::new(640, 480);
     draw_panel_caption(&mut released, &palette, PanelButton::Names, false);
     assert!(count(&released, SHADOW) > 0, "released: shadow 0xE6");
-    assert_eq!(count(&released, CAPTION_SHADOW_DOWN), 0, "released: no 0x24");
+    assert_eq!(
+        count(&released, CAPTION_SHADOW_DOWN),
+        0,
+        "released: no 0x24"
+    );
 
     let mut pressed = RgbaBuffer::new(640, 480);
     draw_panel_caption(&mut pressed, &palette, PanelButton::Names, true);
-    assert!(count(&pressed, CAPTION_SHADOW_DOWN) > 0, "pressed: shadow 0x24");
+    assert!(
+        count(&pressed, CAPTION_SHADOW_DOWN) > 0,
+        "pressed: shadow 0x24"
+    );
     assert_eq!(count(&pressed, SHADOW), 0, "pressed: no 0xE6");
     assert!(
         count(&released, SHADOW) + count(&pressed, CAPTION_OUTLINE_DOWN) > 0,
@@ -427,8 +430,14 @@ fn caption_pixels_count_only_the_glyph_mask() {
     let mut checked = RgbaBuffer::filled(640, 480, Rgba::from_rgb(colors[usize::from(SHADOW)]));
     draw_panel_caption(&mut checked, &palette, PanelButton::Names, true);
 
-    let counts = caption_pixels(&checked, &palette, PanelButton::Names, checked_colors, SHADOW)
-        .expect("the button has a caption");
+    let counts = caption_pixels(
+        &checked,
+        &palette,
+        PanelButton::Names,
+        checked_colors,
+        SHADOW,
+    )
+    .expect("the button has a caption");
 
     assert!(counts.shadow > 0, "checked: label shadow is 0x24");
     assert_eq!(counts.wrong_shadow, 0, "checked: no 0xE6 shadow");
@@ -463,8 +472,14 @@ fn caption_pixels_count_only_the_glyph_mask() {
 
     // The regression this check exists for: the checked button still draws the
     // released `FontColor`, i.e. the `0xE6` shadow. The point check must see it.
-    let counts = caption_pixels(&released, &palette, PanelButton::Names, checked_colors, SHADOW)
-        .expect("the button has a caption");
+    let counts = caption_pixels(
+        &released,
+        &palette,
+        PanelButton::Names,
+        checked_colors,
+        SHADOW,
+    )
+    .expect("the button has a caption");
 
     assert_eq!(counts.shadow, 0, "no 0x24 glyph shadow");
     assert!(
@@ -484,7 +499,7 @@ fn zoom_slider_maps_to_viewport_zoom() {
     assert_eq!(zoom_from_slider_x(149), 8, "правый край — мелкий");
     assert!(
         zoom_from_slider_x(20 + 14 + 51) < 64,
-            "середина — между краями"
+        "середина — между краями"
     );
 
     for zoom in [8u32, 16, 32, 48, 64] {
@@ -493,7 +508,7 @@ fn zoom_slider_maps_to_viewport_zoom() {
 
         assert!(
             roundtrip.abs_diff(zoom) <= 2,
-                "zoom {zoom} -> x {x} -> {roundtrip}"
+            "zoom {zoom} -> x {x} -> {roundtrip}"
         );
     }
 }
@@ -539,7 +554,11 @@ fn zoom_pointer_hot_spot_lands_on_the_slider_position() {
         layout::ZOOM_SLIDER.ulx + zoom_slider_offset(64),
         "the knob's hot spot is the slider position used by `zoom_from_slider_x`"
     );
-    assert_eq!(zoom_from_slider_x(left + 12), 64, "leftmost position is 1:1");
+    assert_eq!(
+        zoom_from_slider_x(left + 12),
+        64,
+        "leftmost position is 1:1"
+    );
 
     // The whole knob stays inside the 130-px slider window at both ends.
     for zoom in [8u32, 32, 64] {
@@ -555,7 +574,6 @@ fn zoom_pointer_hot_spot_lands_on_the_slider_position() {
         assert_eq!(top + 14, layout::ZOOM_SLIDER.uly + 15);
     }
 }
-
 
 #[test]
 fn captions_and_fonts_match_game_manager() {
@@ -737,7 +755,13 @@ fn panels_load_and_paint_every_region() {
     let color_pal = root.join("max-original/COLOR.PAL");
     let patches = root.join("tests/fixtures/assets/PATCHES.RES");
 
-    assert!(max_res.is_file() && color_pal.is_file() && patches.is_file(), concat!("required test fixture is missing: ", stringify!(!max_res.is_file() || !color_pal.is_file() || !patches.is_file())));
+    assert!(
+        max_res.is_file() && color_pal.is_file() && patches.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!max_res.is_file() || !color_pal.is_file() || !patches.is_file())
+        )
+    );
 
     let config = crate::AppConfig {
         max_res: max_res.clone(),
@@ -749,7 +773,7 @@ fn panels_load_and_paint_every_region() {
     app.init_assets().expect("ассеты игры загружаются");
     assert!(
         app.assets().is_some_and(|assets| assets.panels.is_some()),
-            "Panels::load из MAX.RES"
+        "Panels::load из MAX.RES"
     );
 
     let panels = app
@@ -774,10 +798,9 @@ fn panels_load_and_paint_every_region() {
         layout::MINIMAP,
     ] {
         assert!(
-            (0..rect.height).any(|y| (0..rect.width).any(|x| {
-                frame.get(rect.ulx + x, rect.uly + y) != Some(Rgba::rgb(1, 2, 3))
-            })),
-                "зона {rect:?} не закрашена"
+            (0..rect.height).any(|y| (0..rect.width)
+                .any(|x| { frame.get(rect.ulx + x, rect.uly + y) != Some(Rgba::rgb(1, 2, 3)) })),
+            "зона {rect:?} не закрашена"
         );
     }
 }
@@ -836,13 +859,13 @@ fn mining_station_panel_shows_hits_cargo_total_without_speed() {
     assert_eq!(
         labels(&rows),
         [Some("Hits"), Some("Cargo"), Some("Total"), None],
-            "C++: Hits, Cargo (ATTRIB_STORAGE 25), запас комплекса (d28b); Speed 0 — пропущен"
+        "C++: Hits, Cargo (ATTRIB_STORAGE 25), запас комплекса (d28b); Speed 0 — пропущен"
     );
     assert!(
         rows.iter()
             .flatten()
             .all(|row| row.label != StatLabel::Speed),
-            "у шахты не должно быть Speed: {rows:?}"
+        "у шахты не должно быть Speed: {rows:?}"
     );
     // `MiningStation`: 56 hits, storage 25, cargo type RAW.
     assert_eq!(rows[0].expect("Hits").text(), "56/56");
@@ -872,12 +895,12 @@ fn complex_total_row_takes_the_cargo_icon_family() {
     assert_eq!(
         rows[2].expect("Total").icon,
         StatIcon::Raw,
-            "_(d28b) шахты — SI_RAW (ReportStats_CargoIcons[RAW * 2])"
+        "_(d28b) шахты — SI_RAW (ReportStats_CargoIcons[RAW * 2])"
     );
     assert_eq!(
         rows[1].expect("Cargo").icon,
         StatIcon::Raw,
-            "_(1274) шахты — SI_RAW"
+        "_(1274) шахты — SI_RAW"
     );
 
     let mut state = stats_state();
@@ -887,7 +910,7 @@ fn complex_total_row_takes_the_cargo_icon_family() {
     assert_eq!(
         rows[2].expect("Total").icon,
         StatIcon::Fuel,
-            "_(d28b) топливного склада — SI_FUEL"
+        "_(d28b) топливного склада — SI_FUEL"
     );
 }
 
@@ -921,7 +944,7 @@ fn personnel_carrier_cargo_row_uses_the_land_icon() {
     assert_eq!(
         rows[1].expect("Cargo").icon,
         StatIcon::Land,
-            "CLNTRANS — CARGO_TYPE_LAND → SI_LAND"
+        "CLNTRANS — CARGO_TYPE_LAND → SI_LAND"
     );
 }
 
@@ -980,7 +1003,7 @@ fn a_spent_row_draws_the_empty_pips_and_a_full_one_the_filled_pips() {
     assert_eq!(count(&filled, empty), 0, "пустых иконок быть не должно");
     assert!(
         count(&filled, full) > 0,
-            "полная строка — заполненные иконки"
+        "полная строка — заполненные иконки"
     );
 
     // Half: both families are present.
@@ -1045,7 +1068,7 @@ fn surveyor_panel_skips_empty_attribute_rows() {
     assert_eq!(
         labels(&rows),
         [Some("Hits"), None, Some("Speed"), None],
-            "C++: ATTRIB_STORAGE 0 → Cargo нет, ATTACK 0 → Ammo нет"
+        "C++: ATTRIB_STORAGE 0 → Cargo нет, ATTACK 0 → Ammo нет"
     );
     assert_eq!(rows[0].expect("Hits").text(), "16/16");
     assert_eq!(rows[2].expect("Speed").text(), "7/7");
@@ -1068,7 +1091,7 @@ fn factory_panel_shows_raw_usage_only_while_producing() {
     assert_eq!(
         labels(&rows),
         [Some("Hits"), None, Some("Total"), None],
-            "выключенный завод: USAGE не отображается"
+        "выключенный завод: USAGE не отображается"
     );
     assert!(rows
         .iter()
@@ -1116,7 +1139,7 @@ fn power_station_panel_shows_power_and_total() {
     assert_eq!(
         labels(&rows),
         [Some("Hits"), Some("Power"), Some("Total"), None],
-            "POWERSTN: `Cargo_GetPowerConsumptionRate = -6`, приказ POWER_OFF"
+        "POWERSTN: `Cargo_GetPowerConsumptionRate = -6`, приказ POWER_OFF"
     );
     assert_eq!(rows[1].expect("Power").text(), "0/6");
     assert_eq!(rows[2].expect("Total").text(), "0/6");
@@ -1189,7 +1212,7 @@ fn message_box_styles_follow_the_cpp_colour_tables() {
     let warning = palette.message_box_color(MessageBoxStyle::Warning, false, gray);
     assert!(
         warning.r > warning.g && warning.g == warning.b,
-            "{warning:?}"
+        "{warning:?}"
     );
 
     // `GenerateIntensityTable2`: neutral grey on green/desert/crater.
@@ -1229,7 +1252,7 @@ fn warning_message_box_paints_a_red_tint_behind_white_text() {
         &mut frame,
         PixelRect::new(0, 0, 160, 60),
         &palette,
-            "HX",
+        "HX",
         MessageBoxStyle::Warning,
         false,
     );
@@ -1273,7 +1296,7 @@ fn stat_row_colors_follow_the_cpp_thresholds() {
     // `%i/%i` and `std::min(current, base)` as in C++.
     assert_eq!(
         make_row(StatLabel::Hits, 99, 56, 4).expect("строка").text(),
-            "56/56"
+        "56/56"
     );
     assert_eq!(make_row(StatLabel::Hits, 0, 0, 4), None);
     assert_eq!(make_row(StatLabel::Cargo, 0, 25, 0), None);
@@ -1309,7 +1332,7 @@ fn complex_total_includes_the_mine_capacity() {
     assert_eq!(
         snapshot.unit(mine).expect("mine").complex,
         snapshot.unit(dump).expect("storage").complex,
-            "the mine and the storage must merge into one complex"
+        "the mine and the storage must merge into one complex"
     );
 
     let unit = snapshot.unit(mine).expect("mine").clone();
@@ -1318,8 +1341,8 @@ fn complex_total_includes_the_mine_capacity() {
     assert_eq!(rows[1].expect("Cargo").text(), "0/25", "mine Cargo");
     assert_eq!(
         rows[2].expect("Total").text(),
-            "0/75",
-            "MININGST 25 + ADUMP 50 in the complex capacity"
+        "0/75",
+        "MININGST 25 + ADUMP 50 in the complex capacity"
     );
 }
 
@@ -1358,7 +1381,7 @@ fn complex_total_ignores_a_foreign_complex_with_the_same_id() {
     assert_eq!(
         snapshot.unit(own_mine).expect("mine").complex,
         snapshot.unit(enemy_mine).expect("mine").complex,
-            "the fixture reproduces the numeric id collision"
+        "the fixture reproduces the numeric id collision"
     );
 
     let unit = snapshot.unit(own_mine).expect("mine").clone();
@@ -1367,8 +1390,8 @@ fn complex_total_ignores_a_foreign_complex_with_the_same_id() {
     assert_eq!(rows[1].expect("Cargo").text(), "12/25");
     assert_eq!(
         rows[2].expect("Total").text(),
-            "12/25",
-            "the enemy complex with the same id must not count"
+        "12/25",
+        "the enemy complex with the same id must not count"
     );
 }
 
@@ -1403,7 +1426,7 @@ fn power_total_ignores_a_foreign_complex_with_the_same_id() {
     assert_eq!(
         snapshot.unit(own).expect("own").complex,
         snapshot.unit(enemy).expect("enemy").complex,
-            "the fixture reproduces the numeric id collision"
+        "the fixture reproduces the numeric id collision"
     );
 
     let unit = snapshot.unit(own).expect("own").clone();
@@ -1412,8 +1435,8 @@ fn power_total_ignores_a_foreign_complex_with_the_same_id() {
 
     assert_eq!(
         total.text(),
-            "0/1",
-            "only the own generator gives its 1 power"
+        "0/1",
+        "only the own generator gives its 1 power"
     );
 }
 

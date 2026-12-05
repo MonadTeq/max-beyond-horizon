@@ -344,9 +344,9 @@ pub fn scale_cursor(section: HelpSection, x: i32, y: i32) -> (i32, i32) {
 pub fn entry_at(section: HelpSection, x: i32, y: i32) -> Option<usize> {
     let (x, y) = scale_cursor(section, x, y);
 
-    section_entries(section).iter().position(|entry| {
-        x >= entry.ux && x <= entry.lx && y >= entry.uy && y <= entry.ly
-    })
+    section_entries(section)
+        .iter()
+        .position(|entry| x >= entry.ux && x <= entry.lx && y >= entry.uy && y <= entry.ly)
 }
 
 /// Help mode — C++ `HelpMenu_Menu` (`helpmenu.cpp:315`): the cursor `CURSOR_HELP`,

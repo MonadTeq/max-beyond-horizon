@@ -395,7 +395,10 @@ fn campaign_1_real_save_evaluates_like_the_script() {
     assert_eq!(save.header.mission_index, 1);
 
     let mut state = GameUniverse::from_save(&save);
-    assert_eq!(state.snapshot().mission_category(), MissionCategory::Campaign);
+    assert_eq!(
+        state.snapshot().mission_category(),
+        MissionCategory::Campaign
+    );
     assert_eq!(state.snapshot().mission_index(), 1);
     assert_eq!(state.snapshot().player_team(), TeamId::RED);
     assert_eq!(
@@ -441,7 +444,10 @@ fn mission_18_real_save_wins_when_green_research_centers_are_gone() {
     assert_eq!(save.header.mission_index, 18);
 
     let mut state = GameUniverse::from_save(&save);
-    assert_eq!(state.snapshot().mission_category(), MissionCategory::Scenario);
+    assert_eq!(
+        state.snapshot().mission_category(),
+        MissionCategory::Scenario
+    );
     assert_eq!(state.snapshot().mission_index(), 18);
 
     // While green has research centers — the mission continues.
@@ -600,7 +606,10 @@ fn loaded_lists_and_team_units_match_the_file() {
 
     let team_units = save.team_units();
     for team in 0..4 {
-        assert_eq!(state.snapshot().team_units()[team].gold, team_units[team].gold);
+        assert_eq!(
+            state.snapshot().team_units()[team].gold,
+            team_units[team].gold
+        );
         assert_eq!(
             state.snapshot().team_units()[team].complexes().len(),
             team_units[team].complexes().len()

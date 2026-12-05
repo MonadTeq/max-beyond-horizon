@@ -103,12 +103,7 @@ fn tape_cells(state: &GameUniverse) -> Vec<Point> {
         .unit_ids_in_order()
         .into_iter()
         .filter_map(|id| state.snapshot().unit(id))
-        .filter(|unit| {
-            matches!(
-                unit.unit_type,
-                UnitType::LargeTape | UnitType::SmallTape
-            )
-        })
+        .filter(|unit| matches!(unit.unit_type, UnitType::LargeTape | UnitType::SmallTape))
         .map(|unit| unit.grid)
         .collect()
 }
@@ -121,12 +116,7 @@ fn a_build_order_away_from_the_builder_is_refused() {
     let builder = constructor_at(&mut state, TeamId::RED, Point::new(40, 40));
     let far = Point::new(48, 48);
 
-    state.apply_now(build_packet(
-        &state,
-        builder,
-        far,
-        UnitType::TrainingHall,
-    ));
+    state.apply_now(build_packet(&state, builder, far, UnitType::TrainingHall));
 
     let unit = state.snapshot().unit(builder).expect("builder alive");
     assert_eq!(

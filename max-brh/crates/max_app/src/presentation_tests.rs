@@ -32,7 +32,7 @@ fn one_second_of_any_refresh_rate_is_sixty_steps() {
 
         assert!(
             (59..=61).contains(&steps),
-                "{hz} Hz: {steps} steps in one second"
+            "{hz} Hz: {steps} steps in one second"
         );
     }
 }
@@ -93,7 +93,7 @@ fn assert_near(left: Duration, right: Duration) {
 
     assert!(
         difference.abs() < 1e-6,
-            "duration mismatch: {left:?} vs {right:?}"
+        "duration mismatch: {left:?} vs {right:?}"
     );
 }
 

@@ -931,8 +931,7 @@ fn marker_save() -> (Vec<u8>, [u8; 11]) {
             0,
         )
         .expect("tank");
-    state
-        .push_message(0, "PHASE4MARK", Point::new(10, 10), Some(tank));
+    state.push_message(0, "PHASE4MARK", Point::new(10, 10), Some(tank));
     let bytes = state.snapshot().to_save_bytes().expect("writes");
     (bytes, *b"PHASE4MARK\0")
 }

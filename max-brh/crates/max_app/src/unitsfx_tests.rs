@@ -165,7 +165,12 @@ fn a_default_drive_sound_is_not_played() {
 
     let unit = app
         .universe
-        .spawn_unit(default_type, max_core::team::TeamId::RED, Point::new(12, 10), 0)
+        .spawn_unit(
+            default_type,
+            max_core::team::TeamId::RED,
+            Point::new(12, 10),
+            0,
+        )
         .expect("unit");
     set_route(&mut app, unit, 3);
 
@@ -230,10 +235,10 @@ fn the_building_sound_starts_once_per_build() {
 #[test]
 fn the_turret_sound_plays_at_attack_beginning() {
     let (mut app, tank) = tank_app();
-    let idle = crate::sfx::unit_sound(UnitType::Tank, UnitSoundKind::Idle)
-        .expect("the tank idle sound");
-    let expected = crate::sfx::unit_sound(UnitType::Tank, UnitSoundKind::Turret)
-        .expect("the turret sound");
+    let idle =
+        crate::sfx::unit_sound(UnitType::Tank, UnitSoundKind::Idle).expect("the tank idle sound");
+    let expected =
+        crate::sfx::unit_sound(UnitType::Tank, UnitSoundKind::Turret).expect("the turret sound");
 
     let mut sounds = SelectedUnitSounds::default();
 
@@ -241,8 +246,11 @@ fn the_turret_sound_plays_at_attack_beginning() {
         .set_order(tank, UnitOrder::MoveToAttack, UnitOrderState::InProgress);
     assert_eq!(tags(&step(&mut sounds, &app, tank)), vec![idle.tag]);
 
-    app.universe
-        .set_order(tank, UnitOrder::MoveToAttack, UnitOrderState::AttackBeginning);
+    app.universe.set_order(
+        tank,
+        UnitOrder::MoveToAttack,
+        UnitOrderState::AttackBeginning,
+    );
     let aimed = step(&mut sounds, &app, tank);
     // The idle loop keeps sounding and the transient turret clip is queued on top
     // (the loop is not restarted: `SFX_TYPE_TURRET` is not a persistent kind).
@@ -283,8 +291,8 @@ fn an_aircraft_drives_until_the_last_cell() {
     app.universe.write_unit(plane, info);
 
     let mut sounds = SelectedUnitSounds::default();
-    let drive = crate::sfx::unit_sound(UnitType::Fighter, UnitSoundKind::Drive)
-        .expect("fighter drive");
+    let drive =
+        crate::sfx::unit_sound(UnitType::Fighter, UnitSoundKind::Drive).expect("fighter drive");
 
     assert_eq!(
         tags(&step(&mut sounds, &app, plane)),
@@ -297,8 +305,8 @@ fn an_aircraft_drives_until_the_last_cell() {
     info.grid = Point::new(20, 14);
     app.universe.write_unit(plane, info);
 
-    let stop = crate::sfx::unit_sound(UnitType::Fighter, UnitSoundKind::Stop)
-        .expect("fighter stop");
+    let stop =
+        crate::sfx::unit_sound(UnitType::Fighter, UnitSoundKind::Stop).expect("fighter stop");
     assert_eq!(tags(&step(&mut sounds, &app, plane)), vec![stop.tag]);
 }
 
@@ -310,7 +318,12 @@ fn a_selection_change_restarts_the_engine_state() {
     let (mut app, tank) = tank_app();
     let other = app
         .universe
-        .spawn_unit(UnitType::Tank, max_core::team::TeamId::RED, Point::new(12, 10), 0)
+        .spawn_unit(
+            UnitType::Tank,
+            max_core::team::TeamId::RED,
+            Point::new(12, 10),
+            0,
+        )
         .expect("second tank");
 
     set_route(&mut app, tank, 3);
@@ -372,7 +385,10 @@ fn the_sound_state_does_not_touch_the_simulation() {
     let _ = step(&mut sounds, &app, tank);
     let after = app.state_ref().snapshot_bytes();
 
-    assert_eq!(before, after, "the frame sound state never writes the state");
+    assert_eq!(
+        before, after,
+        "the frame sound state never writes the state"
+    );
 }
 
 /// `StateRef` is used through [`App::state_ref`] in these tests; keep the import used.

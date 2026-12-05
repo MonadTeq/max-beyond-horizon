@@ -137,7 +137,10 @@ fn first_turn_end_turn_with_a_missile_in_flight_returns_to_the_player() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     app.start_local_game(&setup_vs_one_ai())
         .expect("локальная партия Turn Based");
@@ -248,7 +251,9 @@ fn first_turn_end_turn_with_a_missile_in_flight_returns_to_the_player() {
     assert!(saw_missile, "снаряд ROCKET должен был появиться");
     assert!(saw_explosion, "взрыв попадания должен был появиться");
     assert!(
-        app.state_ref().unit(target).is_none_or(|unit| unit.hits < 24),
+        app.state_ref()
+            .unit(target)
+            .is_none_or(|unit| unit.hits < 24),
         "ракета должна была попасть в цель"
     );
 
@@ -276,7 +281,10 @@ fn hot_seat_turn_based_covers_humans_and_the_computer() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     let mut setup = setup_vs_one_ai();
     setup.hot_seat = true;
@@ -355,9 +363,13 @@ fn a_player_attack_volley_spends_every_round_in_one_turn() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
-    app.start_local_game(&setup_vs_one_ai()).expect("партия Turn Based");
+    app.start_local_game(&setup_vs_one_ai())
+        .expect("партия Turn Based");
     app.universe_mut().ai_mut().all_visible = true;
 
     let base = app
@@ -444,7 +456,10 @@ fn the_live_loop_visits_every_slot_in_oracle_order_for_eight_rounds() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     let mut setup = setup_vs_one_ai();
     setup.team_types = [
@@ -453,7 +468,8 @@ fn the_live_loop_visits_every_slot_in_oracle_order_for_eight_rounds() {
         TeamKind::Computer,
         TeamKind::Computer,
     ];
-    app.start_local_game(&setup).expect("партия на четыре команды");
+    app.start_local_game(&setup)
+        .expect("партия на четыре команды");
 
     let mut visited: Vec<u8> = Vec::new();
     let mut last: Option<TeamId> = None;
@@ -469,13 +485,17 @@ fn the_live_loop_visits_every_slot_in_oracle_order_for_eight_rounds() {
             break;
         }
 
-        if app.local().is_none_or(|local| local.phase == LocalPhase::Finished) {
+        if app
+            .local()
+            .is_none_or(|local| local.phase == LocalPhase::Finished)
+        {
             break;
         }
 
-        if app.local().is_some_and(|local| {
-            local.phase == LocalPhase::PlayerTurn && local.notice.is_none()
-        }) {
+        if app
+            .local()
+            .is_some_and(|local| local.phase == LocalPhase::PlayerTurn && local.notice.is_none())
+        {
             app.local_end_turn();
         }
 
@@ -490,8 +510,8 @@ fn the_live_loop_visits_every_slot_in_oracle_order_for_eight_rounds() {
     assert_eq!(
         &visited[..32],
         &[
-            0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3,
-            0, 1, 2, 3
+            0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0,
+            1, 2, 3
         ],
         "after RED always GREEN, then BLUE, then GRAY, then RED again"
     );
@@ -511,7 +531,10 @@ fn the_human_slot_zero_opens_every_round() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     app.start_local_game(&setup_vs_one_ai()).expect("партия");
 
@@ -557,7 +580,10 @@ fn several_turn_based_rounds_close_without_hanging() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     app.start_local_game(&setup_vs_one_ai()).expect("партия");
 

@@ -182,7 +182,8 @@ fn exact_simple(bytes: &[u8]) -> Option<SimpleImage> {
     }
 
     let image = SimpleImage::decode(bytes).ok()?;
-    let expected = SIMPLE_HEADER + usize::from(image.width as u16) * usize::from(image.height as u16);
+    let expected =
+        SIMPLE_HEADER + usize::from(image.width as u16) * usize::from(image.height as u16);
 
     (bytes.len() == expected).then_some(image)
 }

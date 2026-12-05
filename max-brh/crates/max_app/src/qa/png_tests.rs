@@ -47,12 +47,12 @@ fn palette_png_is_used_for_few_colors_and_roundtrips() {
     assert_eq!(bytes[25], 3, "color type 3 (индексированный)");
     assert!(
         bytes.windows(4).any(|window| window == b"PLTE"),
-            "есть палитра"
+        "есть палитра"
     );
     assert_eq!(decode(&bytes).expect("разбирается"), image);
     assert!(
         bytes.len() < 2_000,
-            "четырёхцветный кадр 64×48: {} байт",
+        "четырёхцветный кадр 64×48: {} байт",
         bytes.len()
     );
 }
@@ -75,7 +75,7 @@ fn flat_frame_compresses_well() {
 
     assert!(
         bytes.len() < 8_000,
-            "однотонный кадр 640×480: {} байт",
+        "однотонный кадр 640×480: {} байт",
         bytes.len()
     );
     assert_eq!(decode(&bytes).expect("разбирается"), image);

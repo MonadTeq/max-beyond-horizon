@@ -109,7 +109,12 @@ fn engineer_builds_the_whole_path_while_material_lasts() {
     // engineer's own cell (`UnitsManager_StartBuild` resets `move_to` for ENGINEER).
     state.tick();
     assert!(
-        state.snapshot().unit(engineer).expect("engineer").build_list == vec![UnitType::Road],
+        state
+            .snapshot()
+            .unit(engineer)
+            .expect("engineer")
+            .build_list
+            == vec![UnitType::Road],
         "the queue head is kept by the path order"
     );
     assert!(
@@ -169,7 +174,10 @@ fn path_build_stops_when_material_runs_out() {
     let unit = state.snapshot().unit(engineer).expect("engineer");
     assert_eq!(unit.storage, 1, "no debt: the unpaid turn charged nothing");
     assert!(unit.path.is_none(), "the path is cleared on the shortage");
-    assert!(unit.build_list.is_empty(), "the queue is cleared on the shortage");
+    assert!(
+        unit.build_list.is_empty(),
+        "the queue is cleared on the shortage"
+    );
 }
 
 #[test]
@@ -187,7 +195,10 @@ fn build_next_clears_the_queue_when_the_route_end_is_reached() {
     turn(&mut state, 6);
 
     let unit = state.snapshot().unit(engineer).expect("engineer");
-    assert!(unit.path.is_none(), "path end reached — the route is cleared");
+    assert!(
+        unit.path.is_none(),
+        "path end reached — the route is cleared"
+    );
     assert!(unit.build_list.is_empty(), "no repeated construction");
     assert_eq!(count_roads(&state), 1);
 }

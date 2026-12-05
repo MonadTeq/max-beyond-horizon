@@ -144,9 +144,7 @@ impl CursorDescriptor {
             frame_height = height / i32::from(frame_count);
         }
 
-        let pixels_len = width as usize
-            * frame_height as usize
-            * usize::from(frame_count);
+        let pixels_len = width as usize * frame_height as usize * usize::from(frame_count);
         let needed = CURSOR_HEADER + pixels_len;
 
         if bytes.len() < needed {
@@ -192,7 +190,9 @@ impl CursorDescriptor {
 
         let frame = self.frame(frame)?;
 
-        frame.get(y as usize * self.width as usize + x as usize).copied()
+        frame
+            .get(y as usize * self.width as usize + x as usize)
+            .copied()
     }
 
     /// All pixels (frames in sequence, row-major).

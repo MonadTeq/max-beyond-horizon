@@ -365,8 +365,7 @@ fn every_mission_index_has_a_rule_and_returns_a_status() {
     ] {
         for mission_index in 0..=25u16 {
             for team in 0..TEAM_SLOTS {
-                let status =
-                    mission_win_loss(&state, category, mission_index, TeamId(team as u8));
+                let status = mission_win_loss(&state, category, mission_index, TeamId(team as u8));
                 assert!(status.is_some(), "{category:?}/{mission_index}/{team}");
             }
         }
@@ -658,7 +657,7 @@ fn local_human_loss_marks_the_team_eliminated() {
     );
     assert!(
         !check_end_game_conditions(&mut local),
-            "two teams are still in play"
+        "two teams are still in play"
     );
     assert_eq!(
         local.teams[TeamId::GREEN.0 as usize].team_type,
@@ -672,6 +671,6 @@ fn local_human_loss_marks_the_team_eliminated() {
     assert_eq!(
         network.teams[TeamId::GREEN.0 as usize].team_type,
         TeamKind::Player,
-            "the network branch does not mutate the team"
+        "the network branch does not mutate the team"
     );
 }

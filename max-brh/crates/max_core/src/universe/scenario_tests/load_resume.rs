@@ -37,11 +37,11 @@ use crate::enums::{
     GameStateType, PlayMode, TeamClan, UnitOrder, UnitOrderState, UnitType,
 };
 use crate::events::{apply_command, command_finished_turn};
+use crate::game::GameState;
 use crate::geo::Point;
 use crate::save::SaveFile;
 use crate::team::{TeamId, TeamKind, TeamUnits};
 use crate::universe::{EventStream, GameEvent, GameUniverse, LocalDispatcher, TurnNotice};
-use crate::game::GameState;
 use crate::{crc, TurnEvent};
 
 /// Raw storage of a freshly created builder before any economy pass.

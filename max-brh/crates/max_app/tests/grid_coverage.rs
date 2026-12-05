@@ -74,7 +74,10 @@ fn grid_covers_all_four_edges_of_the_map_window() {
     if original_data::original_data_missing() {
         return;
     }
-    let app = app_with_assets().expect(concat!("test fixture is missing: ", stringify!(app_with_assets())));
+    let app = app_with_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(app_with_assets())
+    ));
     let assets = app.assets().expect("ассеты");
     let palette = UiPalette::from_assets(assets).expect("палитра окна");
     let land = grid_color(&palette, max_core::enums::Surface::LAND);

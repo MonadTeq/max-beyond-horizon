@@ -1,8 +1,8 @@
 use super::*;
 use crate::enums::{Surface, TeamClan};
+use crate::game::GameState;
 use crate::map::Map;
 use crate::team::TeamKind;
-use crate::game::GameState;
 
 fn land_map() -> Map {
     let mut map = Map::new();
@@ -154,12 +154,12 @@ fn plan_unit_production_rolls_a_factory_type_from_the_weight_table() {
     assert_eq!(
         crate::production::builder_type(requested),
         Some(UnitType::LightVehiclePlant),
-            "the rolled type must be buildable by the idle factory"
+        "the rolled type must be buildable by the idle factory"
     );
     assert_eq!(
         crate::access::unit_type_flags(requested) & crate::enums::unit_flags::STATIONARY,
         0,
-            "stationary types are filtered out (flags = 3)"
+        "stationary types are filtered out (flags = 3)"
     );
 }
 
@@ -231,6 +231,6 @@ fn plan_unit_production_needs_materials_and_fuel() {
             .tasks()
             .iter()
             .any(|task| matches!(task.kind, TaskKind::ObtainUnits { .. })),
-            "the C++ threshold is material > 10 and fuel > 10"
+        "the C++ threshold is material > 10 and fuel > 10"
     );
 }

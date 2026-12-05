@@ -51,8 +51,8 @@ use max_render::text::{
     button_caption_position, draw_text_gnw, draw_text_gnw_outlined, draw_text_gnw_shadowed,
     GnwFont, GnwFontId,
 };
-use max_render::viewport::Viewport;
 use max_render::ui::Rect;
+use max_render::viewport::Viewport;
 
 use crate::assets::Assets;
 

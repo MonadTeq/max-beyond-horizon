@@ -41,13 +41,8 @@ fn empty_land_state() -> GameUniverse {
         }
     }
 
-    state
-        .team_mut(TeamId::RED)
-        .expect("RED slot")
-        .team_type = max_core::team::TeamKind::Player;
-    let team_units = state
-        .team_units_mut(TeamId::RED)
-        .expect("RED economy");
+    state.team_mut(TeamId::RED).expect("RED slot").team_type = max_core::team::TeamKind::Player;
+    let team_units = state.team_units_mut(TeamId::RED).expect("RED economy");
     *team_units = max_core::TeamUnits::with_clan(max_core::TeamClan::Random);
     team_units.set_gold(2000);
     state
@@ -121,7 +116,10 @@ fn a_surveyed_cell_without_a_resource_shows_the_circle() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = assets_app_with_land().expect(concat!("test fixture is missing: ", stringify!(assets_app_with_land())));
+    let mut app = assets_app_with_land().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(assets_app_with_land())
+    ));
 
     // RED has explored two empty cells; `unknown` was never visited.
     let surveyed_a = Point::new(40, 41);
@@ -135,7 +133,10 @@ fn a_surveyed_cell_without_a_resource_shows_the_circle() {
             .resources
             .get(cell.x, cell.y)
             .with_team_visible(0);
-        app.universe_mut().map_mut().resources.set(cell.x, cell.y, entry);
+        app.universe_mut()
+            .map_mut()
+            .resources
+            .set(cell.x, cell.y, entry);
     }
 
     // No SURVEY button, no scout — the overlay is off and the cells are plain tiles.
@@ -179,7 +180,10 @@ fn at_small_zoom_only_known_deposits_get_markers() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = assets_app_with_land().expect(concat!("test fixture is missing: ", stringify!(assets_app_with_land())));
+    let mut app = assets_app_with_land().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(assets_app_with_land())
+    ));
 
     let empty = Point::new(40, 41);
     let deposit = Point::new(41, 40);
@@ -191,7 +195,10 @@ fn at_small_zoom_only_known_deposits_get_markers() {
             .resources
             .get(cell.x, cell.y)
             .with_team_visible(0);
-        app.universe_mut().map_mut().resources.set(cell.x, cell.y, entry);
+        app.universe_mut()
+            .map_mut()
+            .resources
+            .set(cell.x, cell.y, entry);
     }
 
     // A surveyed gold deposit next to the surveyed empty cell.

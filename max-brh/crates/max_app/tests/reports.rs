@@ -88,9 +88,18 @@ fn the_reports_button_opens_the_reports_screen_on_release() {
     );
 
     // Dragging the pointer off the held button and releasing there gives no action.
-    handle_session_input(&mut app, InputEvent::MouseMove(layout::MAIN_MAP.ulx + 10, layout::MAIN_MAP.uly + 10));
-    handle_session_input(&mut app, InputEvent::MouseRelease(layout::MAIN_MAP.ulx + 10, layout::MAIN_MAP.uly + 10));
-    assert!(app.reports().is_none(), "a release off the button does nothing");
+    handle_session_input(
+        &mut app,
+        InputEvent::MouseMove(layout::MAIN_MAP.ulx + 10, layout::MAIN_MAP.uly + 10),
+    );
+    handle_session_input(
+        &mut app,
+        InputEvent::MouseRelease(layout::MAIN_MAP.ulx + 10, layout::MAIN_MAP.uly + 10),
+    );
+    assert!(
+        app.reports().is_none(),
+        "a release off the button does nothing"
+    );
 
     handle_session_input(&mut app, InputEvent::MouseClick(x, y));
     handle_session_input(&mut app, InputEvent::MouseRelease(x, y));
@@ -110,7 +119,10 @@ fn the_reports_button_opens_the_reports_screen_on_release() {
 
     for y in content.uly..content.lry() {
         for x in content.ulx..content.lrx() {
-            if frame.get(x, y).is_some_and(|pixel| pixel.r != 0 || pixel.g != 0 || pixel.b != 0) {
+            if frame
+                .get(x, y)
+                .is_some_and(|pixel| pixel.r != 0 || pixel.g != 0 || pixel.b != 0)
+            {
                 filled += 1;
             }
         }
@@ -185,7 +197,10 @@ fn reports_keyboard_and_help() {
     // closes the reports window.
     handle_session_input(&mut app, InputEvent::Key(max_app::ui::Key::Escape));
     assert!(app.help_mode().is_none());
-    assert!(app.reports().is_some(), "the reports window stays under the help");
+    assert!(
+        app.reports().is_some(),
+        "the reports window stays under the help"
+    );
 
     handle_session_input(&mut app, InputEvent::Key(max_app::ui::Key::Escape));
     assert!(app.reports().is_none(), "Esc closes the reports screen");
@@ -207,8 +222,7 @@ fn a_units_row_selects_on_the_press() {
     click(&mut app, layout::REPORTS_BUTTON);
 
     // The first own mobile unit in the report, in the first row slot.
-    let top = max_app::reports::CONTENT.uly
-        + (max_app::reports::UNIT_ROW_HEIGHT - 50) / 2;
+    let top = max_app::reports::CONTENT.uly + (max_app::reports::UNIT_ROW_HEIGHT - 50) / 2;
     let x = max_app::reports::CONTENT.ulx + 60;
     let y = top + 20;
     let row = app
@@ -224,7 +238,10 @@ fn a_units_row_selects_on_the_press() {
 
     // A repeated click on the same (already selected) row closes the window.
     handle_session_input(&mut app, InputEvent::MouseClick(x, y));
-    assert!(app.reports().is_none(), "SelectUnit exits on the selected unit");
+    assert!(
+        app.reports().is_none(),
+        "SelectUnit exits on the selected unit"
+    );
 }
 
 /// The `Casualties` tab lists the losses by type of every team — the
@@ -369,7 +386,10 @@ fn spawn_own(app: &mut App, unit_type: max_core::enums::UnitType) -> max_core::u
 /// `Cargo_GetNetProduction` (`cargo.cpp:70-95`) charges it (`state == Init` would
 /// read `prior_orders` instead).
 fn switch_on(app: &mut App, id: max_core::unit::UnitId, order: UnitOrder) {
-    let unit = app.universe_mut().unit_mut(id).expect("the unit was spawned");
+    let unit = app
+        .universe_mut()
+        .unit_mut(id)
+        .expect("the unit was spawned");
 
     unit.orders = order;
     unit.prior_orders = order;

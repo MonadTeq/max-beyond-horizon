@@ -63,8 +63,11 @@ fn object_numbers_follow_writer_order() {
     if original_data::original_data_missing() {
         return;
     }
-    let save = crate::save::SaveFile::parse(include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam")))
-        .expect("эталон разбирается");
+    let save = crate::save::SaveFile::parse(include_bytes!(concat!(
+        env!("OUT_DIR"),
+        "/test-data/save1_v70.cam"
+    )))
+    .expect("эталон разбирается");
     let built = GameState::from_save(&save).to_save();
 
     let mut next = 1u16;
@@ -72,7 +75,7 @@ fn object_numbers_follow_writer_order() {
         for (index, slot) in units.base_values.iter().enumerate() {
             assert_eq!(
                 slot.object_index, next,
-                    "team {team}: базовое значение {index} должно идти подряд"
+                "team {team}: базовое значение {index} должно идти подряд"
             );
             next += 1;
         }
@@ -80,7 +83,7 @@ fn object_numbers_follow_writer_order() {
             if slot.object_index >= next {
                 assert_eq!(
                     slot.object_index, next,
-                        "team {team}: текущее значение {index} должно идти подряд"
+                    "team {team}: текущее значение {index} должно идти подряд"
                 );
                 next += 1;
             }
@@ -88,7 +91,7 @@ fn object_numbers_follow_writer_order() {
         for (index, slot) in units.complexes.iter().enumerate() {
             assert_eq!(
                 slot.object_index, next,
-                    "team {team}: комплекс {index} должен идти подряд"
+                "team {team}: комплекс {index} должен идти подряд"
             );
             next += 1;
         }
@@ -121,7 +124,7 @@ fn object_numbers_follow_writer_order() {
     assert_eq!(
         indices,
         (1..=indices.len() as u16).collect::<Vec<_>>(),
-            "объектные номера должны быть непрерывны"
+        "объектные номера должны быть непрерывны"
     );
 }
 
@@ -167,15 +170,11 @@ fn layout_numbers_saturate_at_u16_max() {
     // wraps around to 1).
     assert_eq!(layout.object(ObjectKey::Unit { id: 0 }), 1);
     assert_eq!(
-        layout.object(ObjectKey::Unit {
-            id: u16::MAX - 1
-        }),
+        layout.object(ObjectKey::Unit { id: u16::MAX - 1 }),
         u16::MAX
     );
     assert_eq!(
-        layout.object(ObjectKey::Unit {
-            id: u16::MAX - 2
-        }),
+        layout.object(ObjectKey::Unit { id: u16::MAX - 2 }),
         u16::MAX - 1
     );
 }

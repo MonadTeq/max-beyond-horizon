@@ -57,7 +57,7 @@ fn fifteen_fps_advances_one_frame_per_sixty_seventh_of_a_second() {
 
     assert!(
         (portrait.elapsed() - 1.0).abs() < 1e-6,
-            "{}",
+        "{}",
         portrait.elapsed()
     );
     assert_eq!(portrait.frame_index(), 15);

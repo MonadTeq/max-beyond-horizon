@@ -63,7 +63,10 @@ fn purchase_list_matches_cpp_vectors() {
     assert_eq!(purchase.len(), 15, "CargoMenu::unit_types1");
     assert_eq!(
         purchase.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
-        PURCHASE_UNITS.iter().map(|unit| *unit as u32).collect::<Vec<_>>()
+        PURCHASE_UNITS
+            .iter()
+            .map(|unit| *unit as u32)
+            .collect::<Vec<_>>()
     );
 
     let mobilization = Mobilization::new(TeamId::RED, max_core::enums::TeamClan::Random, 150);
@@ -174,7 +177,8 @@ fn upgrade_rows_and_costs_match_cpp_vectors() {
             expected.push((attribute, cost));
         }
 
-        let mut mobilization = Mobilization::new(TeamId::RED, max_core::enums::TeamClan::Random, 150);
+        let mut mobilization =
+            Mobilization::new(TeamId::RED, max_core::enums::TeamClan::Random, 150);
         mobilization.info = Some(unit(id));
         mobilization.rebuild_controls();
 
@@ -183,10 +187,12 @@ fn upgrade_rows_and_costs_match_cpp_vectors() {
             .iter()
             .map(|(attribute, _)| *attribute)
             .collect();
-        let expected_attributes: Vec<u8> = expected.iter().map(|(attribute, _)| *attribute).collect();
+        let expected_attributes: Vec<u8> =
+            expected.iter().map(|(attribute, _)| *attribute).collect();
 
         assert_eq!(
-            actual_attributes, expected_attributes,
+            actual_attributes,
+            expected_attributes,
             "{:?}: состав строк",
             unit(id)
         );

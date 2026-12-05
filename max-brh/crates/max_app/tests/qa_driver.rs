@@ -141,8 +141,9 @@ exit
         .any(|step| step.command == Command::Assert(Assertion::Screen(ScreenName::InGame))));
     assert!(parsed.iter().any(|step| step.command == Command::MoveNear));
     assert!(parsed.iter().any(|step| step.command == Command::EndTurn));
-    assert!(parsed.iter().any(|step| step.command
-        == Command::UnitMenu(max_app::qa::script::UnitMenuCommand::Open)));
+    assert!(parsed
+        .iter()
+        .any(|step| step.command == Command::UnitMenu(max_app::qa::script::UnitMenuCommand::Open)));
     assert!(parsed.iter().any(|step| step.command
         == Command::UnitMenu(max_app::qa::script::UnitMenuCommand::Item(
             "sentry".to_string()
@@ -173,7 +174,13 @@ fn sp_full_script_passes_through_the_real_input_path() {
     if original_data::original_data_missing() {
         return;
     }
-    assert!(has_game_data(), concat!("required test fixture is missing: ", stringify!(!has_game_data())));
+    assert!(
+        has_game_data(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!has_game_data())
+        )
+    );
 
     let dir = temp_dir("sp_full");
     let mut runner = runner(&dir);
@@ -233,7 +240,13 @@ fn cargo_full_script_passes_through_the_real_input_path() {
     if original_data::original_data_missing() {
         return;
     }
-    assert!(has_game_data(), concat!("required test fixture is missing: ", stringify!(!has_game_data())));
+    assert!(
+        has_game_data(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!has_game_data())
+        )
+    );
 
     let dir = temp_dir("cargo_full");
     let mut runner = runner(&dir);
@@ -279,7 +292,13 @@ fn move_input_script_passes_through_the_real_input_path() {
     if original_data::original_data_missing() {
         return;
     }
-    assert!(has_game_data(), concat!("required test fixture is missing: ", stringify!(!has_game_data())));
+    assert!(
+        has_game_data(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!has_game_data())
+        )
+    );
 
     let dir = temp_dir("move_input");
     let mut runner = runner(&dir);
@@ -344,7 +363,13 @@ fn dt_zero_frames_are_byte_identical_across_runs() {
     if original_data::original_data_missing() {
         return;
     }
-    assert!(has_game_data(), concat!("required test fixture is missing: ", stringify!(!has_game_data())));
+    assert!(
+        has_game_data(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!has_game_data())
+        )
+    );
 
     // Menu → match with a selected Surveyor (its `SURVEYOR.FLC` portrait is the
     // animated corner frame), then 60 game frames at `dt = 0`.
@@ -426,7 +451,13 @@ fn research_help_script_passes_through_the_real_input_path() {
     if original_data::original_data_missing() {
         return;
     }
-    assert!(has_game_data(), concat!("required test fixture is missing: ", stringify!(!has_game_data())));
+    assert!(
+        has_game_data(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!has_game_data())
+        )
+    );
 
     let dir = temp_dir("research_help");
     let mut runner = runner(&dir);
@@ -547,7 +578,13 @@ fn v70_save_is_loaded_by_the_script_command() {
     if original_data::original_data_missing() {
         return;
     }
-    assert!(repo_root().join("max-original/SAVE1.CAM").is_file(), concat!("required test fixture is missing: ", stringify!(!repo_root().join("max-original/SAVE1.CAM").is_file())));
+    assert!(
+        repo_root().join("max-original/SAVE1.CAM").is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!repo_root().join("max-original/SAVE1.CAM").is_file())
+        )
+    );
 
     let dir = temp_dir("load_v70");
     let mut runner = runner(&dir);
@@ -851,7 +888,13 @@ fn recorded_manual_session_round_trips_through_qa_run() {
     if original_data::original_data_missing() {
         return;
     }
-    assert!(has_game_data(), concat!("required test fixture is missing: ", stringify!(!has_game_data())));
+    assert!(
+        has_game_data(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!has_game_data())
+        )
+    );
 
     let dir = temp_dir("record_roundtrip");
     let mut play = ManualPlay::new(&dir);
@@ -1066,7 +1109,13 @@ fn edge_cases_script_passes_click_spam_and_unicode() {
     if original_data::original_data_missing() {
         return;
     }
-    assert!(has_game_data(), concat!("required test fixture is missing: ", stringify!(!has_game_data())));
+    assert!(
+        has_game_data(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!has_game_data())
+        )
+    );
 
     let dir = temp_dir("edge_cases");
     let mut runner = runner(&dir);

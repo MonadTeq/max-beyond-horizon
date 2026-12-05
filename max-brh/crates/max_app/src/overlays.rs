@@ -1174,13 +1174,7 @@ fn draw_radii(
 
         if radius > 0 {
             // `if (color == COLOR_YELLOW) ++scaled_radius;`
-            painted += draw_circle(
-                frame,
-                cx,
-                cy,
-                radius * zoom + 1,
-                palette.rgba(COLOR_YELLOW),
-            );
+            painted += draw_circle(frame, cx, cy, radius * zoom + 1, palette.rgba(COLOR_YELLOW));
         }
     }
 

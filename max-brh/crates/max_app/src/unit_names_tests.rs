@@ -34,53 +34,53 @@ fn table_matches_canon() {
     assert_eq!(UnitType::GoldRefinery.tag(), "COMMTWR");
     assert_eq!(
         unit_user_friendly_name(UnitType::GoldRefinery),
-            "Gold Refinery"
+        "Gold Refinery"
     );
     assert_eq!(
         unit_user_friendly_name(UnitType::MaterialStorage),
-            "Material Storage"
+        "Material Storage"
     );
     assert_eq!(
         unit_user_friendly_name(UnitType::FuelStorage),
-            "Fuel Storage"
+        "Fuel Storage"
     );
     assert_eq!(unit_user_friendly_name(UnitType::GoldVault), "Gold Vault");
     assert_eq!(
         unit_user_friendly_name(UnitType::ResearchCentre),
-            "Research Centre"
+        "Research Centre"
     );
     assert_eq!(unit_user_friendly_name(UnitType::EcoSphere), "Eco-Sphere");
     assert_eq!(
         unit_user_friendly_name(UnitType::MissileLauncher),
-            "Missile Launcher"
+        "Missile Launcher"
     );
     assert_eq!(unit_user_friendly_name(UnitType::Artillery), "Artillery");
     assert_eq!(
         unit_user_friendly_name(UnitType::ConcreteBlock),
-            "Concrete Block"
+        "Concrete Block"
     );
     assert_eq!(
         unit_user_friendly_name(UnitType::ArmouredPersonnelCarrier),
-            "Armoured Personnel Carrier"
+        "Armoured Personnel Carrier"
     );
     assert_eq!(
         unit_user_friendly_name(UnitType::Infiltrator),
-            "Infiltrator"
+        "Infiltrator"
     );
     assert_eq!(unit_user_friendly_name(UnitType::Escort), "Escort");
     assert_eq!(unit_user_friendly_name(UnitType::Gunboat), "Gunboat");
     assert_eq!(
         unit_user_friendly_name(UnitType::MissileCruiser),
-            "Missile Cruiser"
+        "Missile Cruiser"
     );
     assert_eq!(
         unit_user_friendly_name(UnitType::Bomber),
-            "Ground Attack Plane"
+        "Ground Attack Plane"
     );
     assert_eq!(unit_user_friendly_name(UnitType::Awac), "AWAC");
     assert_eq!(
         unit_user_friendly_name(UnitType::SeaTransport),
-            "Sea Transport"
+        "Sea Transport"
     );
     assert_eq!(unit_user_friendly_name(UnitType::CargoShip), "Cargo Ship");
 }
@@ -94,8 +94,10 @@ fn table_covers_70_units_and_23_non_units() {
     // Every key is a token of an existing type (no "dangling" records).
     for token in table.units.keys() {
         assert!(
-            UnitType::ALL.iter().any(|unit_type| unit_type.tag() == token),
-                "ключ «{token}» не соответствует ни одному UnitType::tag()"
+            UnitType::ALL
+                .iter()
+                .any(|unit_type| unit_type.tag() == token),
+            "ключ «{token}» не соответствует ни одному UnitType::tag()"
         );
     }
 
@@ -107,7 +109,7 @@ fn table_covers_70_units_and_23_non_units() {
         }
         assert!(
             table.units.contains_key(unit_type.tag()),
-                "{unit_type:?}: нет записи UFN (токен {})",
+            "{unit_type:?}: нет записи UFN (токен {})",
             unit_type.tag()
         );
         let name = unit_user_friendly_name(*unit_type);
@@ -118,7 +120,7 @@ fn table_covers_70_units_and_23_non_units() {
     for unit_type in NON_UNITS {
         assert!(
             !table.units.contains_key(unit_type.tag()),
-                "{unit_type:?}: у эффекта/декорации не должно быть UFN"
+            "{unit_type:?}: у эффекта/декорации не должно быть UFN"
         );
         assert_eq!(unit_user_friendly_name(unit_type), unit_type.tag());
     }
@@ -196,4 +198,3 @@ fn display_name_is_mark_plus_name() {
     unit.set_name("Oddball");
     assert_eq!(unit_display_name(&unit), "Mk IV Oddball");
 }
-

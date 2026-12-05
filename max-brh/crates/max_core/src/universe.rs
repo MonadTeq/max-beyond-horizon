@@ -1316,7 +1316,6 @@ impl<D: Dispatcher> GameUniverse<D> {
         self.state.begin_builtin_fallback(team)
     }
 
-
     // — lockstep channel (A3): submit → tick → drain_outgoing, plus submit_remote —
     //
     // The command channel of any match, local or networked: `submit` queues, `tick`
@@ -2523,7 +2522,9 @@ impl<D: Dispatcher> GameUniverse<D> {
             }));
 
             match event {
-                TurnEvent::Human(_) | TurnEvent::Computer(_) | TurnEvent::Driver(_) => return false,
+                TurnEvent::Human(_) | TurnEvent::Computer(_) | TurnEvent::Driver(_) => {
+                    return false
+                }
                 TurnEvent::GameOver => return true,
                 TurnEvent::RoundClosed => {}
             }

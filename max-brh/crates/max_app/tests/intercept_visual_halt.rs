@@ -213,10 +213,7 @@ fn a_surviving_unit_steps_to_the_halt_cell_with_its_simulation_cell() {
         };
         let now = app.visual_position(mover).expect("mover position");
         // The simulation **pixel** in cells — what the frame draws.
-        let sim = (
-            f32::from(unit.x) / 64.0,
-            f32::from(unit.y) / 64.0,
-        );
+        let sim = (f32::from(unit.x) / 64.0, f32::from(unit.y) / 64.0);
         let step = (now.0 - previous.0).abs().max((now.1 - previous.1).abs());
 
         // The sprite is already on the simulation pixel when the turn closes: the
@@ -327,12 +324,10 @@ fn a_unit_killed_on_the_halt_cell_is_drawn_there() {
         frames += 1;
 
         let now = app.visual_position(mover);
-        let simulation = app.state_ref().unit(mover).map(|unit| {
-            (
-                f32::from(unit.x) / 64.0,
-                f32::from(unit.y) / 64.0,
-            )
-        });
+        let simulation = app
+            .state_ref()
+            .unit(mover)
+            .map(|unit| (f32::from(unit.x) / 64.0, f32::from(unit.y) / 64.0));
 
         if let (Some(previous), Some(now)) = (previous, now) {
             if closing && !resynced {

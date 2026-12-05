@@ -114,7 +114,10 @@ fn a_single_human_keeps_the_camera_across_the_ai_turn() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
     app.start_local_game(&setup(
         [
             TeamKind::Player,
@@ -159,9 +162,17 @@ fn hot_seat_restores_each_players_own_camera() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
     app.start_local_game(&setup(
-        [TeamKind::Player, TeamKind::Player, TeamKind::None, TeamKind::None],
+        [
+            TeamKind::Player,
+            TeamKind::Player,
+            TeamKind::None,
+            TeamKind::None,
+        ],
         true,
     ))
     .expect("hot-seat match");
@@ -212,7 +223,10 @@ fn a_human_view_survives_an_ai_turn_in_between() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
     app.start_local_game(&setup(
         [
             TeamKind::Player,

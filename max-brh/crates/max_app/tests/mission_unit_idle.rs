@@ -165,7 +165,10 @@ fn loaded_mission_unit_renders_the_idle_frame_and_still_flashes_when_firing() {
     if original_data::original_data_missing() {
         return;
     }
-    let assets = game_assets().expect(concat!("test fixture is missing: ", stringify!(game_assets())));
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
 
     let app = load_mission();
     let units = stale_firing_units(&app);

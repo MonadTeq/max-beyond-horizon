@@ -19,8 +19,7 @@
 use max_core::enums::{TeamClan, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
 use max_core::production::{
-    cost_per_turn, total_cost, BuildError, ProductionEventKind, BUILDABLE,
-    FACTORIES,
+    cost_per_turn, total_cost, BuildError, ProductionEventKind, BUILDABLE, FACTORIES,
 };
 use max_core::team::{ComplexId, TeamId, TeamKind, TeamUnits};
 use max_core::unit::{UnitId, UnitListKind};
@@ -97,9 +96,7 @@ fn count_type(state: &GameUniverse, unit_type: UnitType) -> usize {
 }
 
 fn raw_storage(state: &GameUniverse, complex: ComplexId) -> i32 {
-    state.snapshot().get_cargo_info(TeamId::RED, complex)
-        .0
-        .raw
+    state.snapshot().get_cargo_info(TeamId::RED, complex).0.raw
 }
 
 // ---------------------------------------------------------------------------
@@ -166,16 +163,22 @@ fn committing_a_non_builder_or_a_foreign_type_is_refused() {
     let tank = spawn(&mut state, UnitType::Tank, Point::new(30, 30));
 
     assert_eq!(
-        state.production_manager(TeamId::RED).enqueue(tank, UnitType::Scout),
+        state
+            .production_manager(TeamId::RED)
+            .enqueue(tank, UnitType::Scout),
         Err(BuildError::NotABuilder)
     );
     assert_eq!(
-        state.production_manager(TeamId::RED).enqueue(tank, UnitType::Tank),
+        state
+            .production_manager(TeamId::RED)
+            .enqueue(tank, UnitType::Tank),
         Err(BuildError::NotABuilder),
         "a tank has no build queue"
     );
     assert_eq!(
-        state.production_manager(TeamId::RED).enqueue(factory, UnitType::Tank),
+        state
+            .production_manager(TeamId::RED)
+            .enqueue(factory, UnitType::Tank),
         Err(BuildError::NotBuildable),
         "the Training Hall only builds infantry types"
     );

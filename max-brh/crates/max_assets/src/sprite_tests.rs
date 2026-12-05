@@ -312,6 +312,11 @@ fn frame_info_without_offsets_is_valid() {
     assert_eq!(info.angle_offsets, [(0, 0); 8]);
     assert_eq!(info.turret_offset(2), (0, 0));
     // Infantry: `image_count` = 200 (0xC8), C++ reads int8 → -56.
-    assert_eq!(FrameInfo::decode(&[0, 200, 0, 0, 0, 0, 0, 0]).unwrap().image_count, 200);
+    assert_eq!(
+        FrameInfo::decode(&[0, 200, 0, 0, 0, 0, 0, 0])
+            .unwrap()
+            .image_count,
+        200
+    );
     assert_eq!(FrameInfo::decode(&[0, 1, 2]), None, "короче заголовка");
 }

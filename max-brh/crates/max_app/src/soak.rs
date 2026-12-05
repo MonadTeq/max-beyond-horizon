@@ -173,10 +173,7 @@ impl SoakReport {
             options.sample_every,
             options.frame_limit_per_turn
         ));
-        text.push_str(&format!(
-            "# mem start: {}\n",
-            memory_text(self.mem_start)
-        ));
+        text.push_str(&format!("# mem start: {}\n", memory_text(self.mem_start)));
 
         for turn in &self.turns {
             let memory = match turn.rss_kb {
@@ -193,10 +190,7 @@ impl SoakReport {
             ));
         }
 
-        text.push_str(&format!(
-            "# mem end: {}\n",
-            memory_text(self.mem_end)
-        ));
+        text.push_str(&format!("# mem end: {}\n", memory_text(self.mem_end)));
         text.push_str(&format!(
             "# MEMORY: growth={:+} KiB stable={} (threshold 65536 KiB)\n",
             self.memory_growth_kb(),
@@ -285,10 +279,7 @@ pub fn run_soak(app: &mut App, options: &SoakOptions) -> Result<SoakReport, Stri
             Some(LocalPhase::PlayerTurn) => {
                 // The turn-transition window is not opened in a single game, but
                 // close it just in case — otherwise the loop would stall.
-                if app
-                    .local()
-                    .is_some_and(|local| local.notice.is_some())
-                {
+                if app.local().is_some_and(|local| local.notice.is_some()) {
                     app.local_acknowledge_turn();
                 }
 

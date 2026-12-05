@@ -150,7 +150,10 @@ fn app_order_command_travels_through_the_facade() {
         UnitOrderState::InProgress,
     );
     assert_eq!(app.submit(order), SubmitOutcome::Accepted);
-    assert!(!app.state_ref().commands().is_empty(), "the order is queued");
+    assert!(
+        !app.state_ref().commands().is_empty(),
+        "the order is queued"
+    );
 
     app.tick();
     assert!(

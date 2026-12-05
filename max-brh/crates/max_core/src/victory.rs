@@ -367,7 +367,11 @@ pub(crate) fn get_total_units_being_constructed(
 
 /// `GetTotalPowerConsumption()` (`scripter.cpp:547`) — the number of stationary units
 /// of the type in state `POWER_ON`/`BUILD`.
-pub(crate) fn get_total_power_consumption(state: &GameState, team: TeamId, unit_type: UnitType) -> i32 {
+pub(crate) fn get_total_power_consumption(
+    state: &GameState,
+    team: TeamId,
+    unit_type: UnitType,
+) -> i32 {
     let mut result = 0i32;
 
     for &id in state.unit_list(UnitListKind::Stationary) {

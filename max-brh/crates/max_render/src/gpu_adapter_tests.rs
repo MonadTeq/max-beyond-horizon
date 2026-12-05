@@ -59,9 +59,18 @@ fn two_adapters_are_listed_by_name_in_dialog_order() {
 fn the_adapter_class_controls_sdls_prefer_low_power_property() {
     assert!(!GpuAdapterClass::HighPerformance.prefer_low_power());
     assert!(GpuAdapterClass::LowPower.prefer_low_power());
-    assert_eq!(GpuAdapterClass::parse("LOW-POWER"), Some(GpuAdapterClass::LowPower));
-    assert_eq!(GpuAdapterClass::parse("discrete"), Some(GpuAdapterClass::HighPerformance));
-    assert_eq!(GpuAdapterClass::parse("integrated"), Some(GpuAdapterClass::LowPower));
+    assert_eq!(
+        GpuAdapterClass::parse("LOW-POWER"),
+        Some(GpuAdapterClass::LowPower)
+    );
+    assert_eq!(
+        GpuAdapterClass::parse("discrete"),
+        Some(GpuAdapterClass::HighPerformance)
+    );
+    assert_eq!(
+        GpuAdapterClass::parse("integrated"),
+        Some(GpuAdapterClass::LowPower)
+    );
     assert_eq!(GpuAdapterClass::parse("nonsense"), None);
 }
 
@@ -115,7 +124,10 @@ fn an_unknown_adapter_falls_back_to_high_performance_visibly() {
     // No probe at all (Vulkan unavailable): the request cannot be honoured
     // either, and `Auto` itself is not a fallback.
     let none = GpuAdapters::default();
-    assert_eq!(none.resolve(Some("low-power")).class, GpuAdapterClass::HighPerformance);
+    assert_eq!(
+        none.resolve(Some("low-power")).class,
+        GpuAdapterClass::HighPerformance
+    );
     assert!(none.resolve(Some("low-power")).fell_back);
     assert!(!none.resolve(None).fell_back);
 }

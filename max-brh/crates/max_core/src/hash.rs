@@ -262,7 +262,10 @@ impl MapHash<UnitId> {
     /// branch), which is also the oracle branch for tapes.
     pub fn add_ex(&mut self, id: UnitId, grid_x: u16, grid_y: u16, mode: bool) {
         let bucket = self.bucket_mut(grid_x, grid_y);
-        let position = match bucket.iter().position(|object| object.matches(grid_x, grid_y)) {
+        let position = match bucket
+            .iter()
+            .position(|object| object.matches(grid_x, grid_y))
+        {
             Some(position) => position,
             None => {
                 // C++ `PushFront` of a new cell object.
@@ -291,7 +294,10 @@ impl MapHash<UnitId> {
     /// `MapHash::RemoveEx`: removes the unit from the cell, deleting an empty object.
     pub fn remove_ex(&mut self, id: UnitId, grid_x: u16, grid_y: u16) {
         let bucket = self.bucket_mut(grid_x, grid_y);
-        if let Some(position) = bucket.iter().position(|object| object.matches(grid_x, grid_y)) {
+        if let Some(position) = bucket
+            .iter()
+            .position(|object| object.matches(grid_x, grid_y))
+        {
             bucket[position].units.retain(|item| *item != id);
             if bucket[position].units.is_empty() {
                 bucket.remove(position);

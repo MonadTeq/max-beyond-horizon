@@ -46,7 +46,7 @@ fn purchase_prices_are_three_times_turns() {
             mobilization.price(unit),
             LANDPLT_RAW_CONSUMPTION
                 * base_unit_values(unit).get_attribute(ATTRIB_TURNS).max(0) as u32,
-                "{unit:?}"
+            "{unit:?}"
         );
     }
 }
@@ -64,7 +64,7 @@ fn list_prices_follow_unit_flags() {
     assert_eq!(
         mobilization.list_price(UnitType::PowerGenerator),
         8,
-            "4 хода * 2"
+        "4 хода * 2"
     );
     assert_eq!(mobilization.list_price(UnitType::GoldRefinery), 24);
 }
@@ -93,7 +93,7 @@ fn upgrade_list_is_the_full_filtered_set() {
     assert_eq!(upgrade.mode, CargoMode::Upgrade);
     assert!(
         upgrade.types.len() > PURCHASE_UNITS.len(),
-            "список модернизации шире списка покупки: {}",
+        "список модернизации шире списка покупки: {}",
         upgrade.types.len()
     );
     // Built by the team and upgradeable.
@@ -180,7 +180,7 @@ fn buying_and_selling_conserves_credits() {
     assert_eq!(
         mobilization.loadout().len(),
         DEFAULT_MISSION_LOADOUT.len(),
-            "бесплатная загрузка остаётся"
+        "бесплатная загрузка остаётся"
     );
 }
 
@@ -206,7 +206,7 @@ fn free_loadout_cannot_be_sold_or_unloaded() {
     assert_eq!(
         mobilization.cargo(0),
         40,
-            "xfer_take_max не даёт снять бесплатный cargo"
+        "xfer_take_max не даёт снять бесплатный cargo"
     );
 }
 
@@ -221,7 +221,7 @@ fn gold_truck_has_no_cargo_slider() {
     assert_eq!(
         mobilization.cargo_capacity(),
         0,
-            "GOLDTRCK: free_capacity 0"
+        "GOLDTRCK: free_capacity 0"
     );
     mobilization.set_cargo_value(8);
     assert_eq!(mobilization.cargo(mobilization.loadout_selected), 0);
@@ -234,7 +234,7 @@ fn cargo_slider_material_depends_on_type() {
     assert_eq!(
         mobilization.cargo_bar_kind(),
         CargoBarKind::Raw,
-            "Constructor"
+        "Constructor"
     );
     mobilization.select_loadout(1);
     assert_eq!(mobilization.cargo_bar_kind(), CargoBarKind::Raw, "Engineer");
@@ -298,7 +298,7 @@ fn upgrades_change_all_units_of_the_type() {
     assert_eq!(
         mobilization.actual[UnitType::Constructor as usize].armor,
         armor_base + 1,
-            "шаг 1 при базе < 10"
+        "шаг 1 при базе < 10"
     );
 
     // Refund — the inverse change.
@@ -384,7 +384,7 @@ fn stats_rows_follow_the_cpp_blocks() {
     assert_eq!(
         labels,
         vec!["Cargo", "Uses", "Armor", "Hits", "Scan", "Speed", "Cost"],
-            "UnitStats_DrawStats: cargo, usage, common, speed, cost"
+        "UnitStats_DrawStats: cargo, usage, common, speed, cost"
     );
     // The step is the same as the upgrades column (`UnitStats_DrawText` — 19 px).
     for (index, row) in rows.iter().enumerate() {
@@ -500,7 +500,7 @@ fn cargo_menu_buildings_never_show_speed() {
 
         assert!(
             rows.iter().all(|row| row.label != "Speed"),
-                "{unit_type:?}: {:?}",
+            "{unit_type:?}: {:?}",
             rows.iter().map(|row| row.label).collect::<Vec<_>>()
         );
     }
@@ -511,7 +511,7 @@ fn cargo_menu_buildings_never_show_speed() {
             .stats_rows()
             .iter()
             .any(|row| row.label == "Speed"),
-            "у танка Speed должен остаться"
+        "у танка Speed должен остаться"
     );
 }
 
@@ -577,11 +577,11 @@ fn description_and_portrait_come_from_the_generated_resource() {
     for unit in all {
         assert!(
             !cargo_unit_data::unit_description(unit).is_empty(),
-                "{unit:?}: описание в `language.json`"
+            "{unit:?}: описание в `language.json`"
         );
         assert!(
             cargo_unit_data::unit_portrait(unit).is_some(),
-                "{unit:?}: `P_*` портрет"
+            "{unit:?}: `P_*` портрет"
         );
     }
 }
@@ -600,12 +600,12 @@ fn only_unreachable_types_have_no_description() {
             // be opened, so `assert cargo-description` always sees text.
             assert!(
                 !reachable.contains(&unit),
-                    "{unit:?}: без описания, но достижим в CargoMenu"
+                "{unit:?}: без описания, но достижим в CargoMenu"
             );
         } else {
             assert!(
                 cargo_unit_data::unit_portrait(unit).is_some(),
-                    "{unit:?}: описание есть, портрета нет"
+                "{unit:?}: описание есть, портрета нет"
             );
         }
     }
@@ -615,8 +615,8 @@ fn only_unreachable_types_have_no_description() {
 fn stat_icon_resource_names_match_unitstats_resources() {
     // `UnitStats_DrawStats`: exactly the `I_*` that C++ reads.
     for name in [
-            "I_HRDATK", "I_SHOTS", "I_RANGE", "I_AMMO", "I_RAW", "I_FUEL", "I_GOLD", "I_POWER",
-            "I_LIFE", "I_ARMOR", "I_HITS", "I_SCAN", "I_SPEED",
+        "I_HRDATK", "I_SHOTS", "I_RANGE", "I_AMMO", "I_RAW", "I_FUEL", "I_GOLD", "I_POWER",
+        "I_LIFE", "I_ARMOR", "I_HITS", "I_SCAN", "I_SPEED",
     ] {
         assert!(STAT_ICONS.contains(&name), "{name}");
     }
@@ -635,7 +635,7 @@ fn stat_icon_resource_names_match_unitstats_resources() {
                 assert!(STAT_ICONS.contains(&icon.resource), "{}", icon.resource);
                 assert!(
                     STAT_ICONS.contains(&icon.empty_resource),
-                        "{}",
+                    "{}",
                     icon.empty_resource
                 );
             }

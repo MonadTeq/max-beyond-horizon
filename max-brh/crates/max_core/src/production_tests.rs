@@ -17,12 +17,12 @@ fn turret_layout_is_one_by_one() {
         assert_eq!(
             construction_utility_types(turret),
             (UnitType::SmallTape, UnitType::SmallCones),
-                "{turret:?}"
+            "{turret:?}"
         );
         assert_eq!(
             construction_slab_type(turret),
             UnitType::SmallSlab,
-                "{turret:?}"
+            "{turret:?}"
         );
     }
 
@@ -68,7 +68,7 @@ fn builder_tables_are_consistent() {
             assert_eq!(
                 builder_type(*unit_type),
                 Some(builder),
-                    "{unit_type:?} builder"
+                "{unit_type:?} builder"
             );
         }
     }
@@ -78,7 +78,10 @@ fn builder_tables_are_consistent() {
     assert!(!is_builder(UnitType::Tank));
     assert!(!is_mobile_builder(UnitType::Tank));
     assert!(!can_build(UnitType::Tank, UnitType::Scout));
-    assert_eq!(builder_type(UnitType::Tank), Some(UnitType::HeavyVehiclePlant));
+    assert_eq!(
+        builder_type(UnitType::Tank),
+        Some(UnitType::HeavyVehiclePlant)
+    );
 
     // The factory list is exactly the stationary producers.
     for factory in FACTORIES {
@@ -130,7 +133,11 @@ fn cost_helpers_follow_the_cpp_rates() {
     assert_eq!(cost_per_turn(UnitType::Shipyard, 1), 3);
     assert_eq!(cost_per_turn(UnitType::TrainingHall, 2), 4);
     assert_eq!(cost_per_turn(UnitType::TrainingHall, 4), 12);
-    assert_eq!(cost_per_turn(UnitType::Tank, 1), 0, "a unit is not a builder");
+    assert_eq!(
+        cost_per_turn(UnitType::Tank, 1),
+        0,
+        "a unit is not a builder"
+    );
 
     assert_eq!(total_cost(UnitType::Constructor, 10), 20);
     assert_eq!(total_cost(UnitType::TrainingHall, 3), 3);
@@ -157,11 +164,26 @@ fn max_possible_build_rate_boundaries() {
 fn pause_event_kind_covers_every_shortage() {
     use crate::power::Shortage;
 
-    assert_eq!(pause_event_kind(Shortage::Raw), ProductionEventKind::PausedNoMaterials);
-    assert_eq!(pause_event_kind(Shortage::Power), ProductionEventKind::PausedNoPower);
-    assert_eq!(pause_event_kind(Shortage::Workers), ProductionEventKind::PausedNoWorkers);
-    assert_eq!(pause_event_kind(Shortage::Fuel), ProductionEventKind::PausedNoFuel);
-    assert_eq!(pause_event_kind(Shortage::Gold), ProductionEventKind::PausedNoGold);
+    assert_eq!(
+        pause_event_kind(Shortage::Raw),
+        ProductionEventKind::PausedNoMaterials
+    );
+    assert_eq!(
+        pause_event_kind(Shortage::Power),
+        ProductionEventKind::PausedNoPower
+    );
+    assert_eq!(
+        pause_event_kind(Shortage::Workers),
+        ProductionEventKind::PausedNoWorkers
+    );
+    assert_eq!(
+        pause_event_kind(Shortage::Fuel),
+        ProductionEventKind::PausedNoFuel
+    );
+    assert_eq!(
+        pause_event_kind(Shortage::Gold),
+        ProductionEventKind::PausedNoGold
+    );
 }
 
 #[test]
@@ -175,8 +197,10 @@ fn turns_and_consumption_terminates_on_degenerate_inputs() {
     empty.build_time = 0;
     empty.build_list.clear();
     let state = crate::game::GameState::new();
-    let (turns, consumption) =
-        turns_and_consumption(&state, &empty, UnitType::TrainingHall, 1);
-    assert_eq!(turns, 0, "the team table has no ATTRIB_TURNS for a new state");
+    let (turns, consumption) = turns_and_consumption(&state, &empty, UnitType::TrainingHall, 1);
+    assert_eq!(
+        turns, 0,
+        "the team table has no ATTRIB_TURNS for a new state"
+    );
     assert_eq!(consumption, 0);
 }

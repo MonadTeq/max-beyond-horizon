@@ -23,12 +23,12 @@ fn simple_image_header_and_pixels() {
     assert_eq!(image.pixel(3, 1), None);
     assert_eq!(
         image.transparent, 1,
-            "прозрачный индекс — первый пиксель (C++ читает его с offset 8)"
+        "прозрачный индекс — первый пиксель (C++ читает его с offset 8)"
     );
     assert_eq!(
         bytes.len(),
         SIMPLE_HEADER + 6,
-            "8-байтный заголовок + пиксели"
+        "8-байтный заголовок + пиксели"
     );
 }
 
@@ -105,7 +105,7 @@ fn big_image_allows_chunk_crossing_row_boundary() {
     assert_eq!(
         image.pixel(0, 1),
         Some(2),
-            "хвост перекрыт началом строки 1"
+        "хвост перекрыт началом строки 1"
     );
     assert_eq!(image.pixel(1, 1), Some(2));
 }
@@ -140,7 +140,13 @@ fn snow_pic_decodes_all_rows() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let path = root.join("max-original/MAX.RES");
 
-    assert!(path.is_file(), concat!("required test fixture is missing: ", stringify!(!path.is_file())));
+    assert!(
+        path.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!path.is_file())
+        )
+    );
 
     let archive = crate::res::ResArchive::open(&path).expect("MAX.RES");
     let bytes = archive.read("SNOW_PIC").expect("SNOW_PIC");
@@ -152,10 +158,10 @@ fn snow_pic_decodes_all_rows() {
 
     assert!(
         nonzero > 10_000,
-            "SNOW_PIC почти пустая: {nonzero} ненулевых"
+        "SNOW_PIC почти пустая: {nonzero} ненулевых"
     );
     assert!(
         (0..128).any(|x| image.pixel(x, 100) != Some(0)),
-            "нижние строки планеты должны декодироваться"
+        "нижние строки планеты должны декодироваться"
     );
 }

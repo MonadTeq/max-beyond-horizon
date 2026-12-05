@@ -72,7 +72,13 @@ fn cursor_image_converts_palette_indices_and_hotspot() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
 
-    assert!(path.is_file(), concat!("required test fixture is missing: ", stringify!(!path.is_file())));
+    assert!(
+        path.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!path.is_file())
+        )
+    );
 
     let archive = max_assets::ResArchive::open(&path).expect("MAX.RES");
     let cursors = CursorSet::load(&archive);
@@ -148,7 +154,13 @@ fn the_enemy_cursor_carries_the_damage_bar() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
 
-    assert!(path.is_file(), concat!("required test fixture is missing: ", stringify!(!path.is_file())));
+    assert!(
+        path.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!path.is_file())
+        )
+    );
 
     let archive = max_assets::ResArchive::open(&path).expect("MAX.RES");
     let cursors = CursorSet::load(&archive);
@@ -194,7 +206,11 @@ fn the_enemy_cursor_carries_the_damage_bar() {
     // edge of the 37×33 cursor, exactly like `draw_box(data, width, 0, 0, 36, 4)`.
     let (left, top) = (0u32, 28u32);
 
-    assert_eq!(pixel(&with_bar, left, top), expected(0), "black frame, top-left");
+    assert_eq!(
+        pixel(&with_bar, left, top),
+        expected(0),
+        "black frame, top-left"
+    );
     assert_eq!(
         pixel(&with_bar, left + 36, top + 4),
         expected(0),
@@ -222,7 +238,10 @@ fn the_enemy_cursor_carries_the_damage_bar() {
     // The rest of the cursor art is untouched: no bar — no change.
     assert_eq!(pixel(&with_bar, 0, 0), pixel(&plain, 0, 0));
     assert_eq!(pixel(&with_bar, 36, 0), pixel(&plain, 36, 0));
-    assert_eq!(cursor_image_with_attack_power(&cursors, &palette, CursorId::Enemy, 0, None), Some(plain));
+    assert_eq!(
+        cursor_image_with_attack_power(&cursors, &palette, CursorId::Enemy, 0, None),
+        Some(plain)
+    );
 }
 
 /// `Cursor_DrawAttackPowerCursor` for a real unit pair: the bar shows

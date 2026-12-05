@@ -16,9 +16,7 @@
 
 use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
-use max_core::production::{
-    self, max_possible_build_rate, BuildError, ProductionEventKind,
-};
+use max_core::production::{self, max_possible_build_rate, BuildError, ProductionEventKind};
 use max_core::team::{TeamId, TeamKind};
 use max_core::universe::GameUniverse;
 use max_core::{TeamClan, TeamUnits};
@@ -330,7 +328,11 @@ fn factory_pays_the_connected_complex_materials_and_never_goes_negative() {
         state.snapshot().unit(factory).expect("factory").build_time,
         1
     );
-    assert_eq!(state.snapshot().team_units()[0].gold(), 0, "золото не тратится");
+    assert_eq!(
+        state.snapshot().team_units()[0].gold(),
+        0,
+        "золото не тратится"
+    );
 
     // Second turn: nothing to pay with — pause, the order is intact.
     let events = production_turn(&mut state);
@@ -533,14 +535,20 @@ fn an_off_or_paused_factory_spends_no_raw_and_does_not_advance() {
         1,
         "выключенный завод не продвигает стройку"
     );
-    assert_eq!(count_type(&state, UnitType::Infantry), 0, "юнит не появился");
+    assert_eq!(
+        count_type(&state, UnitType::Infantry),
+        0,
+        "юнит не появился"
+    );
     assert_eq!(
         state.production_manager(TeamId::RED).queue(factory),
         vec![UnitType::Infantry],
         "очередь сохранена"
     );
     assert!(
-        events.iter().all(|event| event.kind != ProductionEventKind::Spawned),
+        events
+            .iter()
+            .all(|event| event.kind != ProductionEventKind::Spawned),
         "выключенный завод ничего не выпускает: {events:?}"
     );
 
@@ -573,7 +581,9 @@ fn an_off_or_paused_factory_spends_no_raw_and_does_not_advance() {
     );
     assert_eq!(count_type(&state, UnitType::Infantry), 0);
     assert!(
-        events.iter().all(|event| event.kind != ProductionEventKind::Spawned),
+        events
+            .iter()
+            .all(|event| event.kind != ProductionEventKind::Spawned),
         "завод на паузе ничего не выпускает: {events:?}"
     );
 

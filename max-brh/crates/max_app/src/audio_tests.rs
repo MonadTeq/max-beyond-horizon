@@ -14,7 +14,7 @@ struct RecordingBackend {
 
 impl AudioBackend for RecordingBackend {
     fn name(&self) -> &'static str {
-            "recording"
+        "recording"
     }
 
     fn play(&mut self, _clip: Arc<WavClip>, mode: PlayMode) -> Result<(), String> {
@@ -57,7 +57,7 @@ fn clip() -> WavClip {
 
 fn temp_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
-            "max_app_audio_{tag}_{}_{}",
+        "max_app_audio_{tag}_{}_{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -202,7 +202,13 @@ fn real_game_data_resolves_menu_click_and_unit_sounds() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original");
     let max_res = dir.join("MAX.RES");
 
-    assert!(max_res.is_file(), concat!("required test fixture is missing: ", stringify!(!max_res.is_file())));
+    assert!(
+        max_res.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!max_res.is_file())
+        )
+    );
 
     let res = ResArchive::open(&max_res).expect("MAX.RES");
     let mut player = AudioPlayer::new();

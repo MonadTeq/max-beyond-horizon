@@ -415,12 +415,7 @@ fn apply_packet_08(state: &mut GameState, packet: &Packet08Order) -> ApplyOutcom
         {
             if let Some(head) = unit.build_list.first().copied() {
                 let site = unit.target_grid;
-                let _ = crate::production::deploy_construction_site(
-                    state,
-                    packet.unit,
-                    head,
-                    site,
-                );
+                let _ = crate::production::deploy_construction_site(state, packet.unit, head, site);
             }
         }
     }
@@ -1112,7 +1107,13 @@ fn apply_packet_57(
 
     match packet.mode {
         GroupSelectMode::Box => {
-            crate::access::multi_select(state, packet.team, packet.unit, packet.upper, packet.lower);
+            crate::access::multi_select(
+                state,
+                packet.team,
+                packet.unit,
+                packet.upper,
+                packet.lower,
+            );
         }
         GroupSelectMode::Toggle => {
             crate::access::toggle_group_member(state, packet.team, packet.unit, packet.member);

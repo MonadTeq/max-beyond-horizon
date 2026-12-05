@@ -201,7 +201,13 @@ fn real_max_res_references_the_music_tracks() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original");
     let max_res = dir.join("MAX.RES");
 
-    assert!(max_res.is_file(), concat!("required test fixture is missing: ", stringify!(!max_res.is_file())));
+    assert!(
+        max_res.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!max_res.is_file())
+        )
+    );
 
     let res = ResArchive::open(&max_res).expect("MAX.RES");
     let mut audio = AudioPlayer::new();
@@ -277,7 +283,13 @@ fn real_msc_tracks_are_stereo_pcm16_wav() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original");
     let path: PathBuf = dir.join("MAIN_MSC.MSC");
 
-    assert!(path.is_file(), concat!("required test fixture is missing: ", stringify!(!path.is_file())));
+    assert!(
+        path.is_file(),
+        concat!(
+            "required test fixture is missing: ",
+            stringify!(!path.is_file())
+        )
+    );
 
     let clip = WavClip::open(&path).expect("MAIN_MSC.MSC");
 

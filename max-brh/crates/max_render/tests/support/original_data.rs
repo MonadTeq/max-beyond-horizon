@@ -30,7 +30,9 @@ pub fn max_res_missing() -> bool {
 pub fn crater3_missing() -> bool {
     let root = repo_root();
 
-    if root.join("max-brh/crates/max_assets/tests/data/CRATER_3.WRL").is_file()
+    if root
+        .join("max-brh/crates/max_assets/tests/data/CRATER_3.WRL")
+        .is_file()
         || root.join("max-original/CRATER_3.WRL").is_file()
     {
         return false;

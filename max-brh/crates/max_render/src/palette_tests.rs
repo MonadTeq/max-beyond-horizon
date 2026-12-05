@@ -114,7 +114,7 @@ fn map_color_finds_exact_and_skips_reserved_ranges() {
 
         assert!(
             !((9..=31).contains(&found) || (96..=127).contains(&found)),
-                "map_color вернул зарезервированный индекс {found}"
+            "map_color вернул зарезервированный индекс {found}"
         );
         // With full_scan the exact match is found.
         assert_eq!(
@@ -133,7 +133,7 @@ fn brightness_levels_are_monotonic_and_level_seven_is_identity() {
         assert_eq!(
             brightness.map(FULL_BRIGHTNESS_LEVEL, index as u8),
             index as u8,
-                "уровень 7 — identity"
+            "уровень 7 — identity"
         );
     }
 
@@ -173,7 +173,7 @@ fn brightness_levels_are_monotonic_and_level_seven_is_identity() {
             assert_eq!(
                 brightness.map(level as u8, index as u8),
                 expected,
-                    "уровень {level}, индекс {index}"
+                "уровень {level}, индекс {index}"
             );
         }
     }
@@ -282,7 +282,14 @@ fn beacon_range_rotates_one_slot_per_sixth_of_a_second() {
     assert_eq!(once.raw(8), palette.raw(8));
     assert_eq!(once.raw(32), palette.raw(32));
     // 8-bit components are recomputed as raw * 4.
-    assert_eq!(once.rgb(13), [once.raw(13)[0] * 4, once.raw(13)[1] * 4, once.raw(13)[2] * 4]);
+    assert_eq!(
+        once.rgb(13),
+        [
+            once.raw(13)[0] * 4,
+            once.raw(13)[1] * 4,
+            once.raw(13)[2] * 4
+        ]
+    );
 
     // A full cycle (4 steps of 1/6 s) returns slots 13..16 to their place
     // (the other ranges live at their own rate and move as well).
@@ -357,7 +364,11 @@ fn single_slot_31_walks_the_green_component() {
     let rotated = rotate_palette(&palette, &cycles);
 
     assert_eq!(rotated.raw(31)[1], 31, "зелёный канал 63 -> 31");
-    assert_eq!(rotated.raw(31)[0], palette.raw(31)[0], "красный не меняется");
+    assert_eq!(
+        rotated.raw(31)[0],
+        palette.raw(31)[0],
+        "красный не меняется"
+    );
     assert_eq!(rotated.raw(31)[2], palette.raw(31)[2], "синий не меняется");
 }
 
@@ -403,15 +414,29 @@ fn the_eight_bit_rotation_moves_wrl_slots_verbatim() {
     let rotated = rotate_palette_rgba(&before, &ColorCycles::from_step_counts(&steps));
 
     // Right rotation: the last slot moves to the start, the rest shift by one.
-    assert_eq!(rotated[usize::from(water.start_index)], before[usize::from(water.end_index)]);
-    assert_eq!(rotated[usize::from(water.end_index)], before[usize::from(water.end_index) - 1]);
+    assert_eq!(
+        rotated[usize::from(water.start_index)],
+        before[usize::from(water.end_index)]
+    );
+    assert_eq!(
+        rotated[usize::from(water.end_index)],
+        before[usize::from(water.end_index) - 1]
+    );
 
     for offset in 0..water.len() - 1 {
         let slot = usize::from(water.start_index) + offset;
-        assert_eq!(rotated[slot + 1], before[slot], "slot {slot} keeps its 8-bit colour");
+        assert_eq!(
+            rotated[slot + 1],
+            before[slot],
+            "slot {slot} keeps its 8-bit colour"
+        );
     }
 
-    assert_eq!(rotated[96][0], 213 - (water.len() as u8 - 1) * 7, "no 6-bit truncation");
+    assert_eq!(
+        rotated[96][0],
+        213 - (water.len() as u8 - 1) * 7,
+        "no 6-bit truncation"
+    );
     assert_eq!(rotated[64], before[64], "land slots are untouched");
     assert_eq!(rotated[103], before[103], "the cycle ends at 102");
     assert_eq!(rotated[0], before[0], "the identity outside the cycles");
@@ -429,5 +454,8 @@ fn cycled_indices_cover_exactly_the_rotate_ranges() {
     assert!(!is_cycled_index(32), "32..=95 is not in any cycle");
     assert!(!is_cycled_index(95));
     assert!(!is_cycled_index(128));
-    assert!(is_cycled_index(127), "the last water slot belongs to 123..=127");
+    assert!(
+        is_cycled_index(127),
+        "the last water slot belongs to 123..=127"
+    );
 }

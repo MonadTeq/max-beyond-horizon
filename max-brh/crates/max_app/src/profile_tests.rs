@@ -50,7 +50,10 @@ fn enabled_scope_records_counters_and_summary() {
     assert_eq!(measured.local_update.count, 3);
     assert_eq!(measured.finish_turn.count, 2);
     assert_eq!(measured.last_finish_turn, 101);
-    assert_eq!(measured.max_finish_turn, 100, "максимум — у медленного хода");
+    assert_eq!(
+        measured.max_finish_turn, 100,
+        "максимум — у медленного хода"
+    );
     assert!(measured.finish_turn.max_ns >= 50_000_000, "{measured:?}");
 
     let text = summary();

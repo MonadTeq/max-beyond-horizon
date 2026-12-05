@@ -103,11 +103,7 @@ pub fn phase_plan(setup: &LocalSetup) -> Vec<PreGameStep> {
 impl PreGameFlow {
     /// Creates the phase queue: humans in slot descending order (as in C++), for
     /// each — mobilization (if there are credits), then the landing point.
-    pub fn start(
-        form: GameSetupForm,
-        setup: LocalSetup,
-        world_dir: &Path,
-    ) -> Self {
+    pub fn start(form: GameSetupForm, setup: LocalSetup, world_dir: &Path) -> Self {
         let parts = LandingScreen::load_parts(setup.world, world_dir);
         let surface = parts.as_ref().map(|(surface, _)| surface.clone());
         let terrain = parts.map(|(_, terrain)| terrain);

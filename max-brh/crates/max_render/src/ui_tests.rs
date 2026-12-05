@@ -37,7 +37,10 @@ fn vertical_layout_respects_gap_and_area() {
     assert_eq!(rects[2], Rect::new(5, 65, 100, 10));
 
     let uniform = layout_uniform(Rect::new(0, 0, 80, 100), 2, 25, 5);
-    assert_eq!(uniform, vec![Rect::new(0, 0, 80, 25), Rect::new(0, 30, 80, 25)]);
+    assert_eq!(
+        uniform,
+        vec![Rect::new(0, 0, 80, 25), Rect::new(0, 30, 80, 25)]
+    );
 }
 
 #[test]
@@ -49,7 +52,11 @@ fn hit_test_skips_disabled_and_labels() {
         Widget::TextBox(TextBox::new("name", Rect::new(0, 50, 100, 20))),
     ]);
 
-    assert_eq!(hit_test(&ui, Point::new(5, 5)), None, "метка не кликабельна");
+    assert_eq!(
+        hit_test(&ui, Point::new(5, 5)),
+        None,
+        "метка не кликабельна"
+    );
     assert_eq!(hit_test(&ui, Point::new(5, 15)), None, "выключенная кнопка");
     assert_eq!(hit_test(&ui, Point::new(5, 35)), Some(2));
     assert_eq!(hit_test(&ui, Point::new(5, 55)), Some(3));
@@ -65,7 +72,7 @@ fn render_button_uses_theme_and_text() {
     let mut buffer = RgbaBuffer::filled(80, 30, Rgba::BLACK);
     let theme = UiTheme::default();
     let mut ui = UiState::new(vec![Widget::Button(Button::new(
-            "OK",
+        "OK",
         Rect::new(10, 5, 60, 20),
     ))]);
     ui.theme = theme;
@@ -76,12 +83,12 @@ fn render_button_uses_theme_and_text() {
     assert_eq!(
         buffer.get(11, 6),
         Some(theme.button_hover),
-            "фон кнопки в фокусе"
+        "фон кнопки в фокусе"
     );
     assert_eq!(buffer.get(10, 5), Some(theme.accent), "рамка фокуса");
     assert!(
         count_color(&buffer, theme.text) > 0,
-            "подпись кнопки рисуется цветом темы"
+        "подпись кнопки рисуется цветом темы"
     );
 }
 
@@ -127,7 +134,7 @@ fn listbox_selection_scroll_and_rows() {
     assert_eq!(
         buffer.get(5, 28),
         Some(theme.selection),
-            "выбранная (последняя) строка подсвечена"
+        "выбранная (последняя) строка подсвечена"
     );
 }
 

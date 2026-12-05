@@ -10,8 +10,8 @@ fn sha256_vectors_are_the_known_ones() {
     assert_eq!(
         data_hash().to_hex(),
         concat!(
-                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         )
     );
     assert_eq!(DataHash::from_hex(&hash.to_hex()).unwrap(), hash);
@@ -26,7 +26,7 @@ fn data_hash_parses_and_rejects_bad_hex() {
 #[test]
 fn data_hash_from_files_and_dir() {
     let dir = std::env::temp_dir().join(format!(
-            "max_net_data_hash_{}_{}",
+        "max_net_data_hash_{}_{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -58,8 +58,7 @@ fn tp00_layout_is_exact() {
             0x12, 0x03, 0x01, 0x00, // enet_version 1.3.18
             0x04, 0x00, // protocol_version
             0x06, 0x00, 0x00, 0x00, b'a', b'b', b'c', b'1', b'2', b'3', // ticket
-            0x08, 0x00, 0x00, 0x00, b'd', b'e', b'a', b'd', b'b', b'e', b'e',
-            b'f', // hash
+            0x08, 0x00, 0x00, 0x00, b'd', b'e', b'a', b'd', b'b', b'e', b'e', b'f', // hash
         ]
     );
     assert_eq!(Handshake::decode(&bytes).unwrap(), handshake);

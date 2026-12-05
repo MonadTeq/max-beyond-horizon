@@ -8,10 +8,7 @@
 //! Scenario shape: menu setup → `generate_map` → `GameUniverse` → landing →
 //! turns/ticks → expected units, economy and determinism (D).
 
-use max_core::deploy::{
-    DEFAULT_MISSION_LOADOUT, DEFAULT_START_GOLD,
-    SURVEY_RESOURCE_LIMIT,
-};
+use max_core::deploy::{DEFAULT_MISSION_LOADOUT, DEFAULT_START_GOLD, SURVEY_RESOURCE_LIMIT};
 use max_core::enums::{GameStateType, Surface, TeamClan, UnitOrder, UnitOrderState, UnitType};
 use max_core::events;
 use max_core::game::PLAYER_TEAM_COUNT;
@@ -76,7 +73,8 @@ fn new_game() -> GameUniverse {
     // `GameManager_InitGame`: the first turn is number 1.
     state.set_turn_counter(1);
 
-    let deployed = state.deploy_starting_units(DEFAULT_START_GOLD,
+    let deployed = state.deploy_starting_units(
+        DEFAULT_START_GOLD,
         setup.settings.max_resources,
         &setup.teams,
     );
@@ -169,7 +167,8 @@ fn deployed_base_keeps_both_teams_alive_after_a_turn() {
     // Straight after landing (`GameManager_ProcessTeamMissionSupplyUnits`).
     for team in [TeamId::RED, TeamId::GREEN] {
         assert_eq!(
-            state.snapshot().team_units()[team.0 as usize].gold, 0,
+            state.snapshot().team_units()[team.0 as usize].gold,
+            0,
             "team {team:?}: the deposit is not match gold"
         );
 
@@ -200,7 +199,8 @@ fn deployed_base_keeps_both_teams_alive_after_a_turn() {
             "team {team:?}"
         );
         assert_eq!(
-            state.snapshot().team_units()[team.0 as usize].gold, 0,
+            state.snapshot().team_units()[team.0 as usize].gold,
+            0,
             "team {team:?}: no gold income without a COMMTWR, the deposit is gone"
         );
     }
@@ -266,11 +266,7 @@ fn survey_clamps_each_resource_type_independently() {
         for y in 0..MAP_HEIGHT {
             for x in 0..MAP_WIDTH {
                 state.map_mut().surface.set(x, y, Surface::LAND);
-                state
-                    .map_mut()
-                    
-                    .resources
-                    .set(x, y, ResourceMapEntry::NONE);
+                state.map_mut().resources.set(x, y, ResourceMapEntry::NONE);
             }
         }
 
@@ -285,11 +281,10 @@ fn survey_clamps_each_resource_type_independently() {
                     None
                 };
                 if let Some(kind) = kind {
-                    state.map_mut().resources.set(
-                        x,
-                        y,
-                        ResourceMapEntry::new(16, Some(kind), 0),
-                    );
+                    state
+                        .map_mut()
+                        .resources
+                        .set(x, y, ResourceMapEntry::new(16, Some(kind), 0));
                 }
                 index += 1;
             }
@@ -304,7 +299,9 @@ fn survey_clamps_each_resource_type_independently() {
     // 18 raw + 18 fuel cells at 16 each: both sums are 288 > 255.
     let both_over = state_with_area(18, 18);
     assert_eq!(
-        both_over.snapshot().survey_resources_in_area( center, radius),
+        both_over
+            .snapshot()
+            .survey_resources_in_area(center, radius),
         (SURVEY_RESOURCE_LIMIT, 0, SURVEY_RESOURCE_LIMIT),
         "raw and fuel must each reach the cap, not share one budget"
     );
@@ -313,7 +310,9 @@ fn survey_clamps_each_resource_type_independently() {
     // clamp does not consume the fuel allowance.
     let raw_over_only = state_with_area(18, 8);
     assert_eq!(
-        raw_over_only.snapshot().survey_resources_in_area( center, radius),
+        raw_over_only
+            .snapshot()
+            .survey_resources_in_area(center, radius),
         (SURVEY_RESOURCE_LIMIT, 0, 128),
         "a saturated raw counter must leave fuel below the cap untouched"
     );

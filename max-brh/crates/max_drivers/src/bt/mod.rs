@@ -82,8 +82,5 @@ pub fn fair_training_driver() -> ReferenceDriver {
 
 /// A fresh **fair** training driver of one strategy profile (cycle 6).
 pub fn fair_training_driver_for(profile: StrategyProfile) -> ReferenceDriver {
-    crate::event::EventDriverHost::new(
-        BtDriver::training_with(profile),
-        fair_training_manifest(),
-    )
+    crate::event::EventDriverHost::new(BtDriver::training_with(profile), fair_training_manifest())
 }

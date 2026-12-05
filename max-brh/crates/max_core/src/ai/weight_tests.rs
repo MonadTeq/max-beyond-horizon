@@ -11,7 +11,10 @@ fn roll_respects_weights_and_rng_order() {
     let mut rng2 = Randomizer::new(0);
     let second = table.roll_unit_type(&mut rng2);
     assert_eq!(first, second);
-    assert!(matches!(first, Some(UnitType::Tank) | Some(UnitType::Scout)));
+    assert!(matches!(
+        first,
+        Some(UnitType::Tank) | Some(UnitType::Scout)
+    ));
 }
 
 #[test]

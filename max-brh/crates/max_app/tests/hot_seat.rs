@@ -233,7 +233,10 @@ fn two_humans_alternate_with_the_begin_turn_dialog() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     app.start_local_game(&hot_seat_setup([
         TeamKind::Player,
@@ -277,7 +280,11 @@ fn two_humans_alternate_with_the_begin_turn_dialog() {
         app.local_notice().map(|notice| notice.team),
         Some(TeamId::GREEN)
     );
-    assert_eq!(app.state_ref().player_team(), TeamId::GREEN, "управление у GREEN");
+    assert_eq!(
+        app.state_ref().player_team(),
+        TeamId::GREEN,
+        "управление у GREEN"
+    );
     assert_eq!(
         app.local().map(|local| local.active_team),
         Some(TeamId::GREEN)
@@ -312,7 +319,11 @@ fn two_humans_alternate_with_the_begin_turn_dialog() {
         }
 
         assert!(!app.local().is_some_and(|local| local.finished()));
-        assert_eq!(app.state_ref().turn_counter(), round + 1, "раунд {round} закрыт");
+        assert_eq!(
+            app.state_ref().turn_counter(),
+            round + 1,
+            "раунд {round} закрыт"
+        );
     }
 }
 
@@ -325,7 +336,10 @@ fn four_humans_all_play_in_team_order() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     app.start_local_game(&hot_seat_setup([
         TeamKind::Player,
@@ -344,7 +358,11 @@ fn four_humans_all_play_in_team_order() {
         let active = app.local().map(|local| local.active_team).expect("партия");
 
         assert_eq!(notice, active, "окно принадлежит активной команде");
-        assert_eq!(app.state_ref().player_team(), active, "управление у {active:?}");
+        assert_eq!(
+            app.state_ref().player_team(),
+            active,
+            "управление у {active:?}"
+        );
 
         order.push(active);
         app.local_end_turn();
@@ -366,7 +384,10 @@ fn ai_plays_between_two_humans() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     // RED — human, GREEN — computer, BLUE — human.
     app.start_local_game(&hot_seat_setup([
@@ -428,7 +449,10 @@ fn notice_freezes_the_turn_timer_until_acknowledged() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     let mut setup = hot_seat_setup([
         TeamKind::Player,
@@ -478,7 +502,10 @@ fn only_the_active_human_controls_their_units() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     app.start_local_game(&hot_seat_setup([
         TeamKind::Player,
@@ -616,7 +643,10 @@ fn input_is_ignored_during_the_ai_turn() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     app.start_local_game(&hot_seat_setup([
         TeamKind::Player,
@@ -681,7 +711,10 @@ fn orders_are_blocked_while_the_transition_notice_is_open() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     app.start_local_game(&hot_seat_setup([
         TeamKind::Player,
@@ -740,7 +773,10 @@ fn begin_turn_dialog_renders_over_the_game_frame() {
     if original_data::original_data_missing() {
         return;
     }
-    let mut app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     app.start_local_game(&hot_seat_setup([
         TeamKind::Player,
@@ -815,7 +851,10 @@ fn screens_and_setup_render_with_hot_seat_forms() {
     if original_data::original_data_missing() {
         return;
     }
-    let app = local_app().expect(concat!("test fixture is missing: ", stringify!(local_app())));
+    let app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
 
     let ctx = UiContext::new(Box::new(NoNetwork), 640, 480);
     let mut buffer = RgbaBuffer::new(640, 480);

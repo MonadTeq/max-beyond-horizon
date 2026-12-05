@@ -71,7 +71,7 @@ fn resource_entry_bit_ranges() {
                 2 => 0x0800,
                 _ => 0x0400,
             },
-                "бит команды {team} — HASH_TEAM_* из enums.hpp:40-43"
+            "бит команды {team} — HASH_TEAM_* из enums.hpp:40-43"
         );
     }
 
@@ -84,7 +84,7 @@ fn resource_entry_bit_ranges() {
     assert_eq!(
         entry.with_team_visible(0),
         entry,
-            "повторная отметка идемпотентна"
+        "повторная отметка идемпотентна"
     );
     assert!(entry.with_team_visible(1).is_visible_to(1));
 
@@ -120,7 +120,7 @@ fn surface_map_indexing_roundtrip() {
     assert_eq!(
         surface.get(111, 111),
         Surface::LAND | Surface::COAST,
-            "tile bytes are a bitmask, not an exclusive enum"
+        "tile bytes are a bitmask, not an exclusive enum"
     );
     assert_eq!(SurfaceMap::index(111, 111), Some(MAP_TILES - 1));
     assert_eq!(SurfaceMap::index(112, 0), None);
