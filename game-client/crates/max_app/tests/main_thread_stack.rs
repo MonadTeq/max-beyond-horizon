@@ -50,12 +50,12 @@ fn pe_stack_reserve(path: &Path) -> Option<u64> {
     ))
 }
 
-/// The client binary next to the test executable (`target/<profile>/max-brh.exe`).
+/// The client binary next to the test executable (`target/<profile>/maxgame.exe`).
 fn client_binary() -> Option<PathBuf> {
     let test_exe = std::env::current_exe().ok()?;
     let profile_dir = test_exe.parent()?.parent()?;
 
-    ["max-brh.exe", "max_brh.exe"]
+    ["maxgame.exe"]
         .into_iter()
         .map(|name| profile_dir.join(name))
         .find(|path| path.is_file())

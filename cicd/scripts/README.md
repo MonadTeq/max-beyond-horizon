@@ -141,7 +141,7 @@ through `cl.exe` from vcvars.
 Artifacts (`-Out` = `bin\release` by default):
 
 ```
-bin/release/max_app-<ver>-windows-x86_64/            max-brh.exe, README.txt,
+bin/release/max_app-<ver>-windows-x86_64/            maxgame.exe, README.txt,
                                                  LICENSE, CHANGELOG.md, SHA256SUMS
 bin/release/max_app-<ver>-windows-x86_64.zip         the directory archive
 bin/release/max_app-<ver>-windows-x86_64.zip.sha256  the archive's sha256
@@ -156,8 +156,8 @@ Checks inside the script (all — **natively** on the host, no wine):
 - imports (`dumpbin /dependents`, log `build\msvc-console\imports.txt`):
   system DLLs + `VCRUNTIME140.dll`; there must be no mingw runtime
   (`libgcc_s_*`/`libwinpthread-1.dll`);
-- `max-brh.exe --help` prints the help (it searches for `ИСПОЛЬЗОВАНИЕ` (quoted log/UI, RU), rc=0);
-- `max-brh.exe --demo origins\max-original\SAVE1.CAM --turns 1` gives `ticks=1` and
+- `maxgame.exe --help` prints the help (it searches for `ИСПОЛЬЗОВАНИЕ` (quoted log/UI, RU), rc=0);
+- `maxgame.exe --demo origins\max-original\SAVE1.CAM --turns 1` gives `ticks=1` and
   `state_digest=0x…`; the run log — `build\smoke-logs\windows-msvc-console-smoke.log`.
 
 The exe output is captured through `cmd` with redirection to a file and read as
@@ -202,16 +202,16 @@ cargo build --release --locked -p max_app --no-default-features --features sdl-v
 would be added on top of `sdl-vcpkg`.
 
 It puts `SDL3.dll` next to the exe, checks the PE header (`pe-subsystem.ps1`,
-Subsystem=2 = GUI) and `max-brh.exe --help`, then packages
+Subsystem=2 = GUI) and `maxgame.exe --help`, then packages
 `bin/release/max_app-<ver>-windows-x86_64-ui/` (exe + SDL3.dll + README.txt +
 LICENSE + CHANGELOG.md + SHA256SUMS) and the `.zip` + `.zip.sha256`.
 
 The help is checked through `cmd` with redirection into
-`bin/target/max-brh-help.txt`: the UI build has no console, so
-`& max-brh.exe --help | Out-String` in PowerShell does not wait for the process
+`bin/target/maxgame-help.txt`: the UI build has no console, so
+`& maxgame.exe --help | Out-String` in PowerShell does not wait for the process
 and returns nothing, while `cmd` waits for the exit code, and the redirected
 stdout is read from the file. The same trick works for manual runs:
-`max-brh.exe --help > help.txt`.
+`maxgame.exe --help > help.txt`.
 
 Toolchain setup (Windows, no admin — except for VS itself):
 
@@ -247,8 +247,8 @@ PE subsystem check without `dumpbin`/`vcvars` (PowerShell 5.1):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File cicd\scripts\pe-subsystem.ps1 `
-    -Path bin\release\max_app-1.0.0-windows-x86_64-ui\max-brh.exe -Expected 2
-# PE: ...\max-brh.exe — PE32+ x64, Subsystem=2 (Windows GUI)
+    -Path bin\release\max_app-1.0.0-windows-x86_64-ui\maxgame.exe -Expected 2
+# PE: ...\maxgame.exe — PE32+ x64, Subsystem=2 (Windows GUI)
 ```
 
 `Subsystem` lies in the Optional Header at offset `0x44` for both PE32 and

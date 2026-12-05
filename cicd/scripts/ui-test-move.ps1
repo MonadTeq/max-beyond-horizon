@@ -31,7 +31,7 @@ if (-not $Exe) {
     $bundle = Get-ChildItem (Join-Path $root "release") -Directory -Filter "max_app-*-windows-x86_64-ui" |
         Sort-Object Name -Descending | Select-Object -First 1
     if (-not $bundle) { Write-Host "ui-test-move: нет bin/release/max_app-*-windows-x86_64-ui"; exit 1 }
-    $Exe = Join-Path $bundle.FullName "max-brh.exe"
+    $Exe = Join-Path $bundle.FullName "maxgame.exe"
 }
 if (-not (Test-Path $Exe)) { Write-Host "ui-test-move: нет $Exe"; exit 1 }
 
@@ -72,7 +72,7 @@ function RightClick-Client([IntPtr]$hwnd, [int]$cx, [int]$cy) {
 }
 
 function Get-Window([string]$title) {
-    $proc = Get-Process max-brh -ErrorAction SilentlyContinue |
+    $proc = Get-Process maxgame -ErrorAction SilentlyContinue |
         Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
     if (-not $proc) { return $null }
     [Win32.Mouse]::ShowWindow($proc.MainWindowHandle, 9) | Out-Null
@@ -82,7 +82,7 @@ function Get-Window([string]$title) {
 }
 
 function Shot([string]$name) {
-    $proc = Get-Window 'max-brh'
+    $proc = Get-Window 'maxgame'
     if (-not $proc) { Write-Host "shot ${name}: нет окна"; return $null }
     $r = New-Object Win32.Mouse+RECT
     [Win32.Mouse]::GetClientRect($proc.MainWindowHandle, [ref]$r) | Out-Null
@@ -129,12 +129,12 @@ function Count-Preview([string]$path) {
     return $count
 }
 
-Get-Process max-brh -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process maxgame -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 1
 
 Start-Process -FilePath $Exe -ArgumentList '--scale','1','--data-dir',"$root\origins/max-original",'--assets-dir',"$root\assets" -WorkingDirectory $root
 Start-Sleep -Seconds 6
-$proc = Get-Window 'max-brh'
+$proc = Get-Window 'maxgame'
 if (-not $proc) { Write-Host 'ui-test-move: окно не появилось'; exit 1 }
 $hwnd = $proc.MainWindowHandle
 

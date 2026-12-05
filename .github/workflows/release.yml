@@ -15,7 +15,7 @@ name: Release
 #                  installer/data-inventory.json, two byte-identical runs,
 #                  oracles untouched. Also the G5.2 tag/tree/version check.
 #   windows    G3  native MSVC + vcpkg SDL3 (build-windows-ui.ps1) -> portable
-#                  staging (stage.ps1) -> makensis -> MAX-BRH-<ver>-setup.exe ->
+#                  staging (stage.ps1) -> makensis -> MAXGAME-<ver>-setup.exe ->
 #                  silent install/uninstall/upgrade smoke (test-g3.ps1).
 #   linux      G4  Docker (Ubuntu 22.04 + Rust 1.94.0) -> tar.xz + AppImage
 #                  (build-distro.sh) -> unpack/run/AppImage smoke (gate-g4.sh).
@@ -317,7 +317,7 @@ jobs:
         shell: pwsh
         run: choco install nsis --no-progress -y
 
-      - name: Build MAX-BRH-<version>-setup.exe (makensis)
+      - name: Build MAXGAME-<version>-setup.exe (makensis)
         shell: pwsh
         run: |
           & powershell -ExecutionPolicy Bypass -File installer\scripts\build-installer.ps1 -SkipStage
@@ -326,8 +326,8 @@ jobs:
       - name: 'Gate G3: silent install, upgrade, uninstall, oracles'
         shell: pwsh
         run: |
-          $setup = Get-ChildItem 'installer\dist\MAX-BRH-*-setup.exe' | Select-Object -First 1
-          if (-not $setup) { throw 'the NSIS build produced no MAX-BRH-*-setup.exe' }
+          $setup = Get-ChildItem 'installer\dist\MAXGAME-*-setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'the NSIS build produced no MAXGAME-*-setup.exe' }
           & powershell -ExecutionPolicy Bypass -File installer\scripts\test-g3.ps1 -Setup $setup.FullName
           if ($LASTEXITCODE -ne 0) { throw "test-g3.ps1 failed ($LASTEXITCODE)" }
 
@@ -335,7 +335,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force release-assets | Out-Null
-          Copy-Item 'installer\dist\MAX-BRH-*-setup.exe' release-assets\
+          Copy-Item 'installer\dist\MAXGAME-*-setup.exe' release-assets\
           Copy-Item 'installer\dist\build-info.json' release-assets\
           Copy-Item 'bin\release\max_app-*-windows-x86_64-ui.zip' release-assets\
           Copy-Item '.tmp\g3\g3-result.json' release-assets\
@@ -356,7 +356,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
-      IMAGE: max-brh-linux-dist:release
+      IMAGE: maxgame-linux-dist:release
     steps:
       - name: Checkout the release tag (SDL3 + Klei oracle submodules)
         uses: actions/checkout@v4
@@ -437,8 +437,8 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/linux-dist"
           mkdir -p release-assets
-          archive="$(find "$work/out" -maxdepth 1 -type f \( -name 'max-brh-*-linux.tar.xz' -o -name 'max-brh-*-linux.tar.gz' \) -print -quit)"
-          appimage="$(find "$work/out" -maxdepth 1 -type f -name 'MAX-BRH-*-x86_64.AppImage' -print -quit)"
+          archive="$(find "$work/out" -maxdepth 1 -type f \( -name 'maxgame-*-linux.tar.xz' -o -name 'maxgame-*-linux.tar.gz' \) -print -quit)"
+          appimage="$(find "$work/out" -maxdepth 1 -type f -name 'MAXGAME-*-x86_64.AppImage' -print -quit)"
           if [ -z "$archive" ] || [ -z "$appimage" ]; then
             echo "::error::the Linux build produced no tar archive or no AppImage"
             exit 1
@@ -511,16 +511,16 @@ jobs:
           count() {
             find . -maxdepth 1 -type f -name "$1" | wc -l
           }
-          for pattern in 'MAX-BRH-*-setup.exe' 'max_app-*-windows-x86_64-ui.zip' 'MAX-BRH-*-x86_64.AppImage'; do
+          for pattern in 'MAXGAME-*-setup.exe' 'max_app-*-windows-x86_64-ui.zip' 'MAXGAME-*-x86_64.AppImage'; do
             n="$(count "$pattern")"
             if [ "$n" -ne 1 ]; then
               echo "::error::G5.1: expected exactly one $pattern, found $n"
               exit 1
             fi
           done
-          archives="$(count 'max-brh-*-linux.tar.xz')"
+          archives="$(count 'maxgame-*-linux.tar.xz')"
           if [ "$archives" -eq 0 ]; then
-            archives="$(count 'max-brh-*-linux.tar.gz')"
+            archives="$(count 'maxgame-*-linux.tar.gz')"
           fi
           if [ "$archives" -ne 1 ]; then
             echo "::error::G5.1: expected exactly one Linux tar archive, found $archives"
@@ -528,11 +528,11 @@ jobs:
           fi
 
           mapfile -t files < <(find . -maxdepth 1 -type f \( \
-            -name 'MAX-BRH-*-setup.exe' -o \
+            -name 'MAXGAME-*-setup.exe' -o \
             -name 'max_app-*-windows-x86_64-ui.zip' -o \
-            -name 'max-brh-*-linux.tar.xz' -o \
-            -name 'max-brh-*-linux.tar.gz' -o \
-            -name 'MAX-BRH-*-x86_64.AppImage' \) -printf '%f\n' | sort)
+            -name 'maxgame-*-linux.tar.xz' -o \
+            -name 'maxgame-*-linux.tar.gz' -o \
+            -name 'MAXGAME-*-x86_64.AppImage' \) -printf '%f\n' | sort)
           printf '%s\n' "${files[@]}"
           if [ "${#files[@]}" -ne 4 ]; then
             echo "::error::G5.1: expected 4 distributables, got ${#files[@]}"
@@ -558,10 +558,10 @@ jobs:
             exit 1
           fi
 
-          setup="$(find release-assets -maxdepth 1 -type f -name 'MAX-BRH-*-setup.exe' -printf '%f\n' -quit)"
+          setup="$(find release-assets -maxdepth 1 -type f -name 'MAXGAME-*-setup.exe' -printf '%f\n' -quit)"
           zip="$(find release-assets -maxdepth 1 -type f -name 'max_app-*-windows-x86_64-ui.zip' -printf '%f\n' -quit)"
-          archive="$(find release-assets -maxdepth 1 -type f \( -name 'max-brh-*-linux.tar.xz' -o -name 'max-brh-*-linux.tar.gz' \) -printf '%f\n' -quit)"
-          appimage="$(find release-assets -maxdepth 1 -type f -name 'MAX-BRH-*-x86_64.AppImage' -printf '%f\n' -quit)"
+          archive="$(find release-assets -maxdepth 1 -type f \( -name 'maxgame-*-linux.tar.xz' -o -name 'maxgame-*-linux.tar.gz' \) -printf '%f\n' -quit)"
+          appimage="$(find release-assets -maxdepth 1 -type f -name 'MAXGAME-*-x86_64.AppImage' -printf '%f\n' -quit)"
 
           {
             echo "M.A.X.: Beyond Rust Horizon ${version} — Windows x86_64 + Linux x86_64"
@@ -577,7 +577,7 @@ jobs:
             echo "|---|---|---|"
             echo "| \`${setup}\` | Windows x86_64 | NSIS-мастер (RU/EN): \`game.exe\` + SDL3 + data + remaster; тихая установка \`/S /D=<каталог>\` |"
             echo "| \`${zip}\` | Windows x86_64 | каталог клиента без установщика (MSVC + vcpkg SDL3, звук) |"
-            echo "| \`${archive}\` | Linux x86_64 | распаковал → \`./run.sh\` (или \`./max-brh\`); сейвы внутри каталога |"
+            echo "| \`${archive}\` | Linux x86_64 | распаковал → \`./run.sh\` (или \`./maxgame\`); сейвы внутри каталога |"
             echo "| \`${appimage}\` | Linux x86_64 | один файл; \`saves/\`/\`missions/\` — рядом с образом |"
             echo
             echo "## Контрольные суммы"
@@ -620,11 +620,11 @@ jobs:
           # smaller one), so one of the two patterns never matches.
           fail_on_unmatched_files: false
           files: |
-            release-assets/MAX-BRH-*-setup.exe
+            release-assets/MAXGAME-*-setup.exe
             release-assets/max_app-*-windows-x86_64-ui.zip
-            release-assets/max-brh-*-linux.tar.xz
-            release-assets/max-brh-*-linux.tar.gz
-            release-assets/MAX-BRH-*-x86_64.AppImage
+            release-assets/maxgame-*-linux.tar.xz
+            release-assets/maxgame-*-linux.tar.gz
+            release-assets/MAXGAME-*-x86_64.AppImage
             release-assets/SHA256SUMS
             release-assets/build-info.json
             release-assets/linux-staging-report.json
@@ -655,8 +655,8 @@ jobs:
             linux-staging-report.json \
             g4-summary.json \
             g3-result.json \
-            "MAX-BRH-${version}-setup.exe" \
-            "MAX-BRH-${version}-x86_64.AppImage"; do
+            "MAXGAME-${version}-setup.exe" \
+            "MAXGAME-${version}-x86_64.AppImage"; do
             if ! grep -qxF "$required" <<< "$names"; then
               echo "::error::G5.1: release asset is missing: $required"
               exit 1
@@ -666,7 +666,7 @@ jobs:
             echo "::error::G5.1: the Windows client zip is missing"
             exit 1
           fi
-          archive_count="$(jq -r '[.assets[].name | select(test("^max-brh-.*-linux\\.tar\\.(gz|xz)$"))] | length' release-view.json)"
+          archive_count="$(jq -r '[.assets[].name | select(test("^maxgame-.*-linux\\.tar\\.(gz|xz)$"))] | length' release-view.json)"
           if [ "$archive_count" -ne 1 ]; then
             echo "::error::G5.1: expected exactly one published Linux archive, found $archive_count"
             exit 1

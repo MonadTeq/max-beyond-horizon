@@ -118,15 +118,15 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 Get-ChildItem $Out -Filter '*.png' -ErrorAction SilentlyContinue | Remove-Item -Force
 
 $exeCandidates = @(
-    (Join-Path $root 'build\win-msvc-target\release\max-brh.exe'),
-    (Join-Path $root 'release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe')
+    (Join-Path $root 'build\win-msvc-target\release\maxgame.exe'),
+    (Join-Path $root 'release\max_app-0.1.28-alpha-windows-x86_64-ui\maxgame.exe')
 )
 $exe = $exeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $exe) { throw 'ui-test-prefs: нет собранного max-brh.exe (build-windows-ui.ps1 -NoPackage)' }
+if (-not $exe) { throw 'ui-test-prefs: нет собранного maxgame.exe (build-windows-ui.ps1 -NoPackage)' }
 
 $env:MAX_DEBUG_INPUT = '1'
 $script:trace = Join-Path $Out 'trace.log'
-Get-Process max-brh -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process maxgame -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 1
 
 $process = Start-Process -FilePath $exe `
@@ -300,6 +300,6 @@ try {
     Write-Host 'PASS: Preferences/Setup в живом окне (открытие из меню и из игры, Cancel/Done, effects/sound)'
 } finally {
     if (-not $KeepProcess) {
-        Get-Process max-brh -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Get-Process maxgame -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     }
 }

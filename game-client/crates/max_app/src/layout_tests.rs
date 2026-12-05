@@ -5,10 +5,10 @@ use super::*;
 /// `<install-dir>/data` → the catalog is its parent.
 #[test]
 fn catalog_root_is_the_parent_of_a_marker_directory() {
-    let catalog = Catalog::new(Path::new("D:/Games/MAX-BRH/data"));
+    let catalog = Catalog::new(Path::new("D:/Games/MAXGAME/data"));
 
-    assert_eq!(catalog.root(), Path::new("D:/Games/MAX-BRH"));
-    assert_eq!(catalog.data_dir(), Path::new("D:/Games/MAX-BRH/data"));
+    assert_eq!(catalog.root(), Path::new("D:/Games/MAXGAME"));
+    assert_eq!(catalog.data_dir(), Path::new("D:/Games/MAXGAME/data"));
     assert_eq!(catalog.marker(), Some("data"));
 }
 
@@ -24,33 +24,33 @@ fn development_marker_keeps_the_repository_as_the_catalog() {
 /// A flat layout (`MAX.RES` directly in the game directory) is its own catalog.
 #[test]
 fn a_flat_data_directory_is_its_own_catalog() {
-    let catalog = Catalog::new(Path::new("D:/Games/MAX-BRH"));
+    let catalog = Catalog::new(Path::new("D:/Games/MAXGAME"));
 
-    assert_eq!(catalog.root(), Path::new("D:/Games/MAX-BRH"));
+    assert_eq!(catalog.root(), Path::new("D:/Games/MAXGAME"));
     assert_eq!(catalog.marker(), None);
 }
 
 /// Every writable default is inside the catalog (`distro-installers.md` §B).
 #[test]
 fn writable_defaults_live_inside_the_catalog() {
-    let catalog = Catalog::new(Path::new("D:/Games/MAX-BRH/data"));
+    let catalog = Catalog::new(Path::new("D:/Games/MAXGAME/data"));
 
-    assert_eq!(catalog.saves_dir(), Path::new("D:/Games/MAX-BRH/saves"));
+    assert_eq!(catalog.saves_dir(), Path::new("D:/Games/MAXGAME/saves"));
     assert_eq!(
         catalog.missions_dir(),
-        Path::new("D:/Games/MAX-BRH/missions")
+        Path::new("D:/Games/MAXGAME/missions")
     );
     assert_eq!(
         catalog.preferences_path(),
-        Path::new("D:/Games/MAX-BRH/preferences.ini")
+        Path::new("D:/Games/MAXGAME/preferences.ini")
     );
     assert_eq!(
         catalog.settings_path(),
-        Path::new("D:/Games/MAX-BRH/settings.jsonc")
+        Path::new("D:/Games/MAXGAME/settings.jsonc")
     );
     assert_eq!(
         catalog.remaster_dir(),
-        Path::new("D:/Games/MAX-BRH/remaster")
+        Path::new("D:/Games/MAXGAME/remaster")
     );
 
     for path in [
@@ -90,14 +90,14 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
 #[test]
 fn appimage_writes_beside_the_file_and_reads_the_mounted_data() {
     let dir = temp_dir("appimage");
-    // The mounted AppDir: `usr/bin/max-brh` + `data/MAX.RES`.
+    // The mounted AppDir: `usr/bin/maxgame` + `data/MAX.RES`.
     let appdir = dir.join("AppDir");
-    let exe = appdir.join("usr/bin/max-brh");
+    let exe = appdir.join("usr/bin/maxgame");
     std::fs::create_dir_all(exe.parent().expect("exe dir")).expect("exe dir");
     std::fs::create_dir_all(appdir.join("data")).expect("data dir");
     std::fs::write(appdir.join("data/MAX.RES"), b"RES0").expect("write MAX.RES");
     // The player's directory: the `.AppImage` file and a foreign CWD.
-    let appimage = dir.join("MAX-BRH-0.1.28a-x86_64.AppImage");
+    let appimage = dir.join("MAXGAME-0.1.28a-x86_64.AppImage");
     std::fs::write(&appimage, b"").expect("write AppImage");
     let cwd = dir.join("foreign-cwd");
     std::fs::create_dir_all(&cwd).expect("cwd");
@@ -137,7 +137,7 @@ fn appimage_writes_beside_the_file_and_reads_the_mounted_data() {
 fn without_an_appimage_the_appdir_is_the_catalog_root() {
     let dir = temp_dir("plain");
     let appdir = dir.join("AppDir");
-    let exe = appdir.join("usr/bin/max-brh");
+    let exe = appdir.join("usr/bin/maxgame");
     std::fs::create_dir_all(exe.parent().expect("exe dir")).expect("exe dir");
     std::fs::create_dir_all(appdir.join("data")).expect("data dir");
     std::fs::write(appdir.join("data/MAX.RES"), b"RES0").expect("write MAX.RES");

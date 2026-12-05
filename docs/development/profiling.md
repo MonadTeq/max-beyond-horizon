@@ -76,19 +76,19 @@ Build specifics:
   `flush-on-exit` is **not** (it would wait for the server indefinitely on exit),
   nor `crash-handler` (game crashes are not intercepted), nor the system tracing
   (ETW/context-switch — not needed and heavier).
-- The same `max-brh.exe` binary; there is no separate «profiling» name.
+- The same `maxgame.exe` binary; there is no separate «profiling» name.
 
 ### Running
 
 ```sh
 # Tracy.exe 0.15.0 started in advance — recording begins when the server connects
-max-brh.exe --tracy
+maxgame.exe --tracy
 
 # the same via the environment (convenient for --demo/--new-game and the examples)
-MAXBRH_TRACY=1 max-brh.exe --demo origins/max-original/SAVE1.CAM --turns 5
+MAXBRH_TRACY=1 maxgame.exe --demo origins/max-original/SAVE1.CAM --turns 5
 
 # HD frame (the CPU-heavy remaster path) + GPU antialiasing
-max-brh.exe --hd --aa fxaa --tracy
+maxgame.exe --hd --aa fxaa --tracy
 ```
 
 - `--tracy` is accepted by **any** build: without the feature the line
@@ -109,7 +109,7 @@ max-brh.exe --hd --aa fxaa --tracy
 1. Download Tracy 0.15.0 (protocol 83) and start `Tracy.exe` **before** the game if
    recording from the first frame is needed: `ondemand` starts collecting data from
    the moment the server connects, earlier frames are not stored.
-2. The local process (`max-brh.exe`) appears in the Tracy client list, press
+2. The local process (`maxgame.exe`) appears in the Tracy client list, press
    **Connect**. The client announces itself only on loopback (`only-localhost`),
    port **8086/TCP** (the server connects to the client).
 3. If the list is empty — **Connect to client** → `127.0.0.1` (port `8086`).
@@ -292,7 +292,7 @@ The main loop (`max_app::presentation`) contains two independent waits:
 5 ms, regardless of the loop path. The limiter does not touch the simulation: the
 steps come from `FixedStepClock`, so `snapshot`/CRC do not depend on the ceiling.
 
-Measurement: `max-brh.exe --ui --hd --aa smaa --fps` prints once per 60 frames
+Measurement: `maxgame.exe --ui --hd --aa smaa --fps` prints once per 60 frames
 
 ```text
 UI: PRESENT: frames=420 avg=17.56ms max=399.41ms over_16.67ms=195 fps=60.1 max_fps=81.2 over_200fps=0 …
@@ -438,7 +438,7 @@ cargo run -p max_render --features sdl-from-source --release --example gpu_aa --
 typeperf "\GPU Engine(pid_<PID>*)\Utilization Percentage" -sc 8 -si 1 -o gpu.csv -y
 
 # 3. Tracy: the frame composition and the share of skipped uploads (`canvas.skip` count)
-max-brh.exe --ui --fps --tracy
+maxgame.exe --ui --fps --tracy
 ```
 
 ## RenderDoc: per-frame analysis of the presentation
@@ -463,7 +463,7 @@ no device/shader, the line
 ### How to capture a frame
 
 1. Build the GUI (`cargo build -p max_app`, release for an honest frame).
-2. In RenderDoc: **Launch Application** → Executable `max-brh.exe`, Working
+2. In RenderDoc: **Launch Application** → Executable `maxgame.exe`, Working
    Directory — the repository root/`game-client` (so that `origins/max-original` and
    `settings.jsonc` are found), Command line:
    `--ui --hd --aa fxaa` (the Vulkan path) or `--ui --aa off` (the Canvas path).
@@ -563,8 +563,8 @@ cargo nextest run -p max_core -p max_app --no-default-features
 
 # smoke: the client starts without a server and does not crash; the digest is the
 # same as without --tracy (both commands — on the profiling build)
-max-brh.exe --demo origins/max-original/SAVE1.CAM --turns 2 --tracy
-max-brh.exe --demo origins/max-original/SAVE1.CAM --turns 2
+maxgame.exe --demo origins/max-original/SAVE1.CAM --turns 2 --tracy
+maxgame.exe --demo origins/max-original/SAVE1.CAM --turns 2
 ```
 
 Wrapper gates: unit — `game-client/crates/max_core/src/tracy_tests.rs` (without the

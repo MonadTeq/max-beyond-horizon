@@ -4,7 +4,7 @@ The main menu, the Multiplayer screen, start/exit, the window, sound.
 
 | ID | Title | Steps | Expected | Automation |
 |---|---|---|---|---|
-| TC-0101 | Start with data | run `max-brh.exe` (no flags — GUI) from the repository root | a 640×480 window (or scaled), the main menu with MAINPIC and 6 buttons | ✅ WINDOW ui-test-sp.ps1 (shot 01) |
+| TC-0101 | Start with data | run `maxgame.exe` (no flags — GUI) from the repository root | a 640×480 window (or scaled), the main menu with MAINPIC and 6 buttons | ✅ WINDOW ui-test-sp.ps1 (shot 01) |
 | TC-0102 | Start without data | run from a foreign directory without `--data-dir` | the window opens, the menu in the fallback mode (procedural), a data warning, no panic | ✅ UNIT (assets fallback tests); the search from the exe directory — TC-1109 |
 | TC-0103 | Main menu — 1:1 layout | compare the frame with the C++ benchmark (`build/frame-ef-main.png`) | MAINPIC, the title (236,145), the 6 BLANK_UP buttons 200×29 x=385 y=175…350, Exit (435,420) | ✅ golden `main.png` |
 | TC-0104 | Mouse menu navigation | hover over buttons, click | highlight (BLANK_DN) on hover, a transition on click | ✅ QA visual-screens.qa; UNIT (menu tests) |

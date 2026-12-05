@@ -24,10 +24,10 @@
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File cicd\scripts\pe-subsystem.ps1 `
-      -Path release\max_app-1.0.0-windows-x86_64-ui\max-brh.exe -Expected 2
+      -Path release\max_app-1.0.0-windows-x86_64-ui\maxgame.exe -Expected 2
 
 .EXAMPLE
-  . .\cicd\scripts\pe-subsystem.ps1 -Path .\max-brh.exe -Expected 3
+  . .\cicd\scripts\pe-subsystem.ps1 -Path .\maxgame.exe -Expected 3
 #>
 param(
     [Parameter(Mandatory = $true, Position = 0)][string[]]$Path,

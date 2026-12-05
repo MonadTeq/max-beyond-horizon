@@ -2,7 +2,7 @@
 
 ## Terms (build and artifacts)
 
-The canonical glossary (including the repository layout: the `game-client/` directory and the `max-brh` binary) is in
+The canonical glossary (including the repository layout: the `game-client/` directory and the `maxgame` binary) is in
 [`docs/glossary.md`](../glossary.md); a brief summary follows here.
 The documentation uses a single set of terms; `headless`, `UI` and `Console` are not translated.
 
@@ -12,7 +12,7 @@ The documentation uses a single set of terms; `headless`, `UI` and `Console` are
 | **game build** | the artifact `max_app-<ver>-windows-x86_64-ui` (+ `.zip`, `.zip.sha256`): the client with an SDL3 window and sound (`sdl-vcpkg,sound` features), PE **Subsystem=2** (Windows GUI) |
 | **native MSVC build** | the build on a Windows host with the MSVC toolchain (`vswhere` → `vcvars64`), target `x86_64-pc-windows-msvc`; Docker, mingw-w64 and wine are not involved |
 | **cross build** | a build for a foreign platform; not used in the current instructions — only in historical records (`x86_64-pc-windows-gnu`, mingw) and for Linux/Docker builds |
-| **binary** | the `max-brh.exe` file (`max-brh` on Linux); a directory and an archive — "build"/"artifact", the process — "build" |
+| **binary** | the `maxgame.exe` file (`maxgame` on Linux); a directory and an archive — "build"/"artifact", the process — "build" |
 | **GUI mode** | the client's default behavior (`default = ["sdl-from-source"]`): an SDL3 window; not to be confused with a "UI build" — that is an artifact for Windows with `SDL3.dll` |
 | **Subsystem=3 / 2** | the PE `Subsystem` field: 3 = Console (stdout to the terminal), 2 = Windows GUI (no console, `--help` is visible only when redirected) |
 
@@ -67,13 +67,13 @@ cargo build --release -p max_app --no-default-features       # headless
 ### Windows game build (standard scenario)
 ```powershell
 powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1
-# artifact: bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe (+SDL3.dll)
+# artifact: bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\maxgame.exe (+SDL3.dll)
 ```
 
 ### Windows console client build (MSVC, natively)
 ```powershell
 powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-console.ps1
-# artifact: bin\release\max_app-0.1.28-alpha-windows-x86_64\max-brh.exe
+# artifact: bin\release\max_app-0.1.28-alpha-windows-x86_64\maxgame.exe
 ```
 A native MSVC build (`x86_64-pc-windows-msvc`), without Docker and mingw. The script
 sets up `vcvars64`, runs
@@ -133,7 +133,7 @@ cargo run -p max_app
 ```powershell
 # a ready Windows artifact (SDL3 from vcpkg, sound), see build-windows-ui.ps1:
 cd D:\dev\max-port-debug
-bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe
+bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\maxgame.exe
 ```
 By default (without flags) the client opens the GUI; `--ui` is a compatible alias.
 In the menu: **New Game** (single player: Options → Planet → Players, «Human/Computer» →
@@ -168,7 +168,7 @@ A local match is written as a **real V70 save** (`GameState::to_save_bytes`,
 > clients via `--host`/`--connect`) — `cicd/scripts/host-smoke.sh`.
 ```sh
 # clients (in the menu: Multiplayer Game → Host/Join Network Game):
-bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe
+bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\maxgame.exe
 ```
 
 ### Headless modes (no window)
@@ -180,7 +180,7 @@ cargo run -p max_app --no-default-features -- --demo ../origins/max-original/SAV
 cargo run -p max_app --no-default-features -- --new-game --world 12 --seed 42 --out frame.ppm
 cargo run -p max_app --no-default-features -- --connect 127.0.0.1:8082 --join <GAME_ID> --turns 10
 ```
-A ready console client build (Windows, MSVC): `bin\release\max_app-0.1.28-alpha-windows-x86_64\max-brh.exe`
+A ready console client build (Windows, MSVC): `bin\release\max_app-0.1.28-alpha-windows-x86_64\maxgame.exe`
 (`--demo`, `--new-game`, `--connect`; it has no window).
 
 In a debug build on Windows the main thread gets an 8 MiB stack via

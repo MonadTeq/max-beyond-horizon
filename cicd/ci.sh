@@ -140,7 +140,7 @@ docker run --rm \
      cp target/nextest/ci/junit.xml /src/build/ci-artifacts/junit-sound.xml && \
      cargo test --doc --features sound && \
      cargo check --no-default-features --all-targets && \
-     cargo nextest run --profile ci --no-default-features -E 'binary(max-brh) | binary(main_thread_stack)' && \
+     cargo nextest run --profile ci --no-default-features -E 'binary(maxgame) | binary(main_thread_stack)' && \
      cp target/nextest/ci/junit.xml /src/build/ci-artifacts/junit-headless.xml && \
      cargo test --doc --no-default-features"
 

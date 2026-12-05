@@ -20,8 +20,8 @@ Version 0.2 (Architect) · 2026-11-28. Stage 5 — the release pipeline (`.githu
 
 ```
 <install-dir>/                        ← the chosen directory, written into
-  game.exe, SDL3.dll                 (Windows; the binary is renamed from max-brh.exe)
-  max-brh, lib/libSDL3.so*           (Linux)
+  game.exe, SDL3.dll                 (Windows; the binary is renamed from maxgame.exe)
+  maxgame, lib/libSDL3.so*           (Linux)
   data/   MAX.RES, PATCHES.RES, COLOR.PAL, *.WRL, *.SPW, *.FLC, *.MSC, *.MVE,
           missions, maxint.json
   remaster/  *.ktx2 + remaster-manifest.json   ← MANDATORY part (the key point of the project)
@@ -48,7 +48,7 @@ Version 0.2 (Architect) · 2026-11-28. Stage 5 — the release pipeline (`.githu
 Baseline (recorded earlier): NSIS 3.x; portability (everything inside the chosen directory, without the ARP registry/system directories); `game.exe`; the remaster is mandatory; `uninstall.exe` inside the directory; the silent mode `/S /D=<install-dir>`; version `0.1.28a`; the project root — `installer/`.
 
 - **Windows — NSIS 3.x (MUI2 + a custom skin)**: the wizard "choose a directory → disclaimer → install"; EVERYTHING inside the directory; **without** writing to the ARP registry; **the Start menu shortcut is an optional checkbox**; uninstall.exe inside the directory; the silent mode `/S /D=<install-dir>`. The binary in the package is **game.exe**.
-- **Linux — a portable tar.gz** (the whole directory: `max-brh` + `lib/libSDL3.so.0` with the rpath `$ORIGIN/lib` + `data/` (509 files, sha256 verified) + the mandatory `remaster/` + empty `saves/`/`missions/` + `settings.jsonc` + `LICENSE`/`THIRD_PARTY_LICENSES.txt`/`README.txt`/`CHANGELOG.md` + `SHA256SUMS`) **+ AppImage (needed in v1)**: a single file, inside it `AppRun` + `data/` + `remaster/` + `usr/bin/max-brh` (rpath `$ORIGIN/../lib`). The AppImage image is read-only, therefore **the game directory is the directory of the `.AppImage` itself**: `layout::detect` takes the `APPIMAGE` variable into account and sets `game_root` there, `AppRun` creates `saves/`/`missions/` next to it, lays down a `settings.jsonc` template and passes `--remaster-dir` into the image. Implementation: `installer/linux/` (`Dockerfile`, `build-distro.sh`, `gate-g4.sh`, `AppRun`, `max-brh.desktop`), the launch — `installer/scripts/build-linux-distro.ps1`; the artifacts — `installer/dist/linux/` (outside git).
+- **Linux — a portable tar.gz** (the whole directory: `maxgame` + `lib/libSDL3.so.0` with the rpath `$ORIGIN/lib` + `data/` (509 files, sha256 verified) + the mandatory `remaster/` + empty `saves/`/`missions/` + `settings.jsonc` + `LICENSE`/`THIRD_PARTY_LICENSES.txt`/`README.txt`/`CHANGELOG.md` + `SHA256SUMS`) **+ AppImage (needed in v1)**: a single file, inside it `AppRun` + `data/` + `remaster/` + `usr/bin/maxgame` (rpath `$ORIGIN/../lib`). The AppImage image is read-only, therefore **the game directory is the directory of the `.AppImage` itself**: `layout::detect` takes the `APPIMAGE` variable into account and sets `game_root` there, `AppRun` creates `saves/`/`missions/` next to it, lays down a `settings.jsonc` template and passes `--remaster-dir` into the image. Implementation: `installer/linux/` (`Dockerfile`, `build-distro.sh`, `gate-g4.sh`, `AppRun`, `maxgame.desktop`), the launch — `installer/scripts/build-linux-distro.ps1`; the artifacts — `installer/dist/linux/` (outside git).
 - **The remaster is a mandatory part of both packages** (not a separate optional package).
 
 ## Part E. Licenses/distribution — owner decisions (2026-11-28)
@@ -73,8 +73,8 @@ Stage 5 is implemented: **`.github/workflows/release.yml`** — the only release
 | Job | What it does | Gate |
 |---|---|---|
 | `inventory` | `asset_inventory` over the union of the oracles (`origins/max-original/` + `origins/max-cpp-port/assets/`) twice → `data-inventory.json`; a check of the tag/tree/version | G1: 0 discrepancies with `installer/data-inventory.json`, two byte-for-byte runs, the oracles are clean; G5.2 |
-| `windows` | the native MSVC + vcpkg SDL3 (`build-windows-ui.ps1`) → `stage.ps1` → `makensis` (`build-installer.ps1`) → `MAX-BRH-0.1.28a-setup.exe` | G3: `test-g3.ps1` (silent install/uninstall, upgrade, the oracles) |
-| `linux` | Docker (`linux/Dockerfile`, `build-distro.sh`) → `max-brh-0.1.28a-linux.tar.xz` + `MAX-BRH-0.1.28a-x86_64.AppImage` | G4: `gate-g4.sh` (unpacking, a launch from a foreign CWD, the AppImage under Xvfb) |
+| `windows` | the native MSVC + vcpkg SDL3 (`build-windows-ui.ps1`) → `stage.ps1` → `makensis` (`build-installer.ps1`) → `MAXGAME-0.1.28a-setup.exe` | G3: `test-g3.ps1` (silent install/uninstall, upgrade, the oracles) |
+| `linux` | Docker (`linux/Dockerfile`, `build-distro.sh`) → `maxgame-0.1.28a-linux.tar.xz` + `MAXGAME-0.1.28a-x86_64.AppImage` | G4: `gate-g4.sh` (unpacking, a launch from a foreign CWD, the AppImage under Xvfb) |
 | `publish` | a single `SHA256SUMS` over all the artifacts, the release notes from `CHANGELOG [0.1.28a]`, the GitHub Release, a check of the published assets | G5.1: `sha256sum -c` matches, all the artifacts are published |
 
 The mandatory HD remaster (`target/remaster`) is not stored in git, so both platform jobs build it with the `qa/tools/remaster-encode` encoder (`sample` + `encode --verify`); the packages do not depend on the developer's local `target/`.

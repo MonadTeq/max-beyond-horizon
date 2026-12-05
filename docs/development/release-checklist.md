@@ -38,8 +38,8 @@ this release.
 | Job | What it does | Gate |
 |---|---|---|
 | `inventory` | `asset_inventory` over the oracle union twice → `data-inventory.json`; the tag/tree/version checks | G1 + G5.2 |
-| `windows` | MSVC + vcpkg SDL3 (`build-windows-ui.ps1`) → `stage.ps1` → `makensis` (`build-installer.ps1`) → `MAX-BRH-0.1.28a-setup.exe` | G3 (`test-g3.ps1`) |
-| `linux` | Docker (`linux/Dockerfile`, `build-distro.sh`) → `max-brh-0.1.28a-linux.tar.xz` + `MAX-BRH-0.1.28a-x86_64.AppImage` | G4 (`gate-g4.sh`) |
+| `windows` | MSVC + vcpkg SDL3 (`build-windows-ui.ps1`) → `stage.ps1` → `makensis` (`build-installer.ps1`) → `MAXGAME-0.1.28a-setup.exe` | G3 (`test-g3.ps1`) |
+| `linux` | Docker (`linux/Dockerfile`, `build-distro.sh`) → `maxgame-0.1.28a-linux.tar.xz` + `MAXGAME-0.1.28a-x86_64.AppImage` | G4 (`gate-g4.sh`) |
 | `publish` | a single `SHA256SUMS`, release notes from `CHANGELOG [0.1.28a]`, the GitHub Release, the published-asset checks | G5.1 |
 
 The mandatory remaster (`target/remaster`) is not stored in git — both
@@ -71,9 +71,9 @@ platform jobs build it: `qa/tools/remaster-encode` (`sample` + `encode
       `publish` (G5.1).
 - [ ] The release is published and verified:
       `gh release view v0.1.28a --json tagName,isPrerelease,assets`;
-      `isPrerelease: true`, the assets include `MAX-BRH-0.1.28a-setup.exe`,
-      `max_app-*-windows-x86_64-ui.zip`, `max-brh-0.1.28a-linux.tar.xz`,
-      `MAX-BRH-0.1.28a-x86_64.AppImage`, `SHA256SUMS` and the gate reports.
+      `isPrerelease: true`, the assets include `MAXGAME-0.1.28a-setup.exe`,
+      `max_app-*-windows-x86_64-ui.zip`, `maxgame-0.1.28a-linux.tar.xz`,
+      `MAXGAME-0.1.28a-x86_64.AppImage`, `SHA256SUMS` and the gate reports.
 - [ ] The signature is **not** enabled — a TODO stub (owner decision D4,
       `development/distro-installers.md` §E).
 
@@ -113,10 +113,10 @@ i.e. G1/G3/G4 are already green. Then:
 
 | File | Source | Gate |
 |---|---|---|
-| `MAX-BRH-0.1.28a-setup.exe` | `build-installer.ps1` (NSIS 3.x, the MUI2 skin) | G3 |
+| `MAXGAME-0.1.28a-setup.exe` | `build-installer.ps1` (NSIS 3.x, the MUI2 skin) | G3 |
 | `max_app-0.1.28-alpha-windows-x86_64-ui.zip` | `build-windows-ui.ps1` (the name — Cargo semver; the installer — the display version) | — |
-| `max-brh-0.1.28a-linux.tar.xz` | `build-distro.sh` (the smaller of tar.gz/tar.xz) | G4 |
-| `MAX-BRH-0.1.28a-x86_64.AppImage` | `build-distro.sh` (appimagetool 1.9.1) | G4 |
+| `maxgame-0.1.28a-linux.tar.xz` | `build-distro.sh` (the smaller of tar.gz/tar.xz) | G4 |
+| `MAXGAME-0.1.28a-x86_64.AppImage` | `build-distro.sh` (appimagetool 1.9.1) | G4 |
 | `SHA256SUMS` | `publish` (all four files) | G5.1 |
 
 ### Stage 5 limitations
@@ -557,13 +557,13 @@ bash release.sh --tag         # the build + the annotated tag v1.0.0
       file list and the `release/…` path.
 - [ ] `bash release.sh` exits 0; `release/` contains the directory and the
       `.tar.gz`.
-- [ ] In the directory: `max-brh`, `run.sh`, `README.txt`, `CHANGELOG.md`,
+- [ ] In the directory: `maxgame`, `run.sh`, `README.txt`, `CHANGELOG.md`,
       `LICENSE`, `SHA256SUMS` and `lib/` (if SDL3 is not static).
-- [ ] `ldd release/…/max-brh` with `LD_LIBRARY_PATH=release/…/lib` contains
+- [ ] `ldd release/…/maxgame` with `LD_LIBRARY_PATH=release/…/lib` contains
       no `not found`; `libSDL3.so.0` is in `lib/` (or linked statically).
-- [ ] `release/…/max-brh --help` via `run.sh` runs on a clean Linux host (or
+- [ ] `release/…/maxgame --help` via `run.sh` runs on a clean Linux host (or
       in `ubuntu:24.04` with `libasound2`) and prints the help: the raw
-      `max-brh` requires `LD_LIBRARY_PATH=…/lib`, which `run.sh` sets.
+      `maxgame` requires `LD_LIBRARY_PATH=…/lib`, which `run.sh` sets.
 - [ ] `release/…/run.sh --demo origins/max-original/SAVE1.CAM --turns 1` prints the
       digest (`ticks=1 … units=312`), exit 0 — the real binary's headless
       path.
@@ -625,7 +625,7 @@ cargo build --release --locked -p max_app --no-default-features
 Artifacts:
 
 ```
-bin/release/max_app-<ver>-windows-x86_64/            max-brh.exe, README.txt (the native
+bin/release/max_app-<ver>-windows-x86_64/            maxgame.exe, README.txt (the native
                                                  MSVC build, dependencies), LICENSE,
                                                  CHANGELOG.md, SHA256SUMS
 bin/release/max_app-<ver>-windows-x86_64.zip         the directory archive
@@ -1021,16 +1021,16 @@ golden reference; the QA driver sets `S=1` explicitly.
 
 ```sh
 # The HD layer: client flags (GUI)
-max-brh.exe --ui                     # HD ×2 (S=2, 1280x960) — the default mode
-max-brh.exe --ui --hd-scale 1        # pixel-perfect S=1 (the 1:1 reference)
-max-brh.exe --ui --hd --hd-scale 4    # S=4 (the CPU renderer: ~12 fps in R0)
-max-brh.exe --ui --hd --remaster-dir D:\hd   # a custom asset/manifest directory
+maxgame.exe --ui                     # HD ×2 (S=2, 1280x960) — the default mode
+maxgame.exe --ui --hd-scale 1        # pixel-perfect S=1 (the 1:1 reference)
+maxgame.exe --ui --hd --hd-scale 4    # S=4 (the CPU renderer: ~12 fps in R0)
+maxgame.exe --ui --hd --remaster-dir D:\hd   # a custom asset/manifest directory
 # by default remaster-dir = game-client/target/remaster; without assets — per-asset fallback
 ```
 
 | Gate | Command | Result (what should be) | Reference |
 |---|---|---|---|
-| Live launch | `max-brh.exe --ui --hd` | the `1280×960` window of points/pixels, the log `UI: HD-режим hd-2x (кадр 1280x960 …), remaster=… — тайлы=… VRAM … MiB`, the client lives in the loop; without assets — tiles/sprites/chrome/fonts = 0 and VRAM 0 MiB | `build/hd-live-smoke.log` |
+| Live launch | `maxgame.exe --ui --hd` | the `1280×960` window of points/pixels, the log `UI: HD-режим hd-2x (кадр 1280x960 …), remaster=… — тайлы=… VRAM … MiB`, the client lives in the loop; without assets — tiles/sprites/chrome/fonts = 0 and VRAM 0 MiB | `build/hd-live-smoke.log` |
 | `PixelPerfect` byte-for-byte | `cargo nextest run -p max_app --no-default-features --test presentation_gate` | 10/10; the HD profile (`Hd2`/`Hd4`) gives the same `snapshot_bytes`/`state_digest` as 1:1 | — |
 | HD golden "from sources" | `cargo nextest run -p max_app --no-default-features --test hd_presentation` | 6/6: without assets the HD frame = the nearest-`×S` 1:1 frame; asset upscales — the same byte-for-byte frame; HD sprites = `×S` of the 1:1 sprite; the frame is deterministic and independent of the window | — |
 | The 1:1 golden is untouched | `qa_run` + `qa_golden_check` (`build/run_qa.ps1`) | all scenarios exit 0, the references within the regular threshold | `build/qa-*.log`, `build/golden-*.log` |

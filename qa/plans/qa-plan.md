@@ -14,7 +14,7 @@ manual/semi-automatic (Windows). The evidence and commands:
 |---|---|---|---|---|
 | 1. Unit/integration (780+ tests) | the core/net/render/assets logic + the QA parser/driver | cargo test | every commit | **done** |
 | 2. **The scripted UI driver (in-process)** | the full player path: menu → setup → a game → orders → turns → victory, state asserts | `qa_run` without SDL | every commit | **done** (`max_app/src/qa/`, 18 scenarios) |
-| 2.5. **The manual-game recording (recorder)** | a window → a `.qa` scenario for layer 2 (`click/rclick/key/type/wait`) | `max-brh --record` | on a manual run | **done** (`max_app/src/qa/recorder.rs`) |
+| 2.5. **The manual-game recording (recorder)** | a window → a `.qa` scenario for layer 2 (`click/rclick/key/type/wait`) | `maxgame --record` | on a manual run | **done** (`max_app/src/qa/recorder.rs`) |
 | 3. **Golden screen frames** | the 1:1 visuals (pixel drift) | a qa script + diff | every commit | **done** (`qa_golden_check`, 87 benchmarks: visual 15 + production 27 + upgrade 3 + research 2 + cargo 5 + move-input 6 + research-help 9 + unit-menu 4 + allocate 5 + preferences 4 + xfer 4 + ai-turn 3) |
 | 4. A live network smoke | 2 clients × 10 turns CRC (and 3 clients) | live-smoke.sh / live-smoke-3.sh | a release gate | **done** (P5: 2×10, 3×10 PASS) |
 | 5. A real windowed mouse run (Windows) | SDL/input/sound on the live binary | ui-test-sp.ps1 and the like | a release gate, manually/semi-auto | per the plan |

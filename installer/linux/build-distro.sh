@@ -4,20 +4,20 @@
 #
 # Runs INSIDE installer/linux/Dockerfile (Ubuntu 22.04 + Rust 1.94.0):
 #
-#   docker run --rm -v <repo>:/src -v <work>:/work max-brh-linux-dist:0.1.28a \
+#   docker run --rm -v <repo>:/src -v <work>:/work maxgame-linux-dist:0.1.28a \
 #       bash /src/installer/linux/build-distro.sh
 #
 # Inputs (environment):
 #   FEATURES      max_app features (default: sdl-from-source,sound)
 #   VERSION       shown product version (default: max_app::version::DISPLAY_VERSION)
-#   SKIP_BUILD=1  package an existing $CARGO_TARGET_DIR/release/max-brh
+#   SKIP_BUILD=1  package an existing $CARGO_TARGET_DIR/release/maxgame
 #   JOBS          cargo -j (default: nproc)
 #   KEEP_TAR=1    keep the uncompressed .tar next to the archive
 #
 # Outputs under /work/out (bind-mounted, outside git):
-#   max-brh-<version>-linux/                      the portable catalog
-#   max-brh-<version>-linux.tar.gz (or .tar.xz)   archive, the smaller of the two
-#   MAX-BRH-<version>-x86_64.AppImage             single-file AppImage
+#   maxgame-<version>-linux/                      the portable catalog
+#   maxgame-<version>-linux.tar.gz (or .tar.xz)   archive, the smaller of the two
+#   MAXGAME-<version>-x86_64.AppImage             single-file AppImage
 #   SHA256SUMS                                    artifact hashes
 #   staging-report.json                           what was packaged and how it was verified
 #
@@ -56,19 +56,19 @@ fi
 printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+[a-z]?$' \
     || die "cannot determine the product version (got '$VERSION')"
 
-NAME="max-brh-${VERSION}-linux"
+NAME="maxgame-${VERSION}-linux"
 STAGE="$OUT/$NAME"
-RELEASE_NAME="MAX-BRH-${VERSION}-x86_64"
+RELEASE_NAME="MAXGAME-${VERSION}-x86_64"
 APPIMAGE="$OUT/$RELEASE_NAME.AppImage"
 TARGET_DIR="$WORK/target/linux"
-BIN="$TARGET_DIR/release/max-brh"
+BIN="$TARGET_DIR/release/maxgame"
 export CARGO_TARGET_DIR="$TARGET_DIR"
 export CARGO_HOME="${CARGO_HOME:-/work/cargo-home}"
 export CARGO_NET_RETRY=5
 export CARGO_HTTP_TIMEOUT=120
 mkdir -p "$CARGO_HOME"
 
-say "MAX-BRH $VERSION — Linux x86_64 portable distribution"
+say "MAXGAME $VERSION — Linux x86_64 portable distribution"
 echo "  features: $FEATURES"
 echo "  staging:  $STAGE"
 echo "  out:      $OUT"
@@ -106,16 +106,16 @@ say "2/7 stage the catalog: $NAME"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/lib" "$STAGE/data" "$STAGE/remaster" "$STAGE/saves" "$STAGE/missions"
 
-install -m 755 "$BIN" "$STAGE/max-brh"
+install -m 755 "$BIN" "$STAGE/maxgame"
 for lib in "${SDL_LIBS[@]}"; do
     cp -a "$lib" "$STAGE/lib/"
 done
 # The package must run from any location: resolve libSDL3.so.0 by rpath, not by
 # the caller's LD_LIBRARY_PATH (run.sh keeps the explicit path as well).
-patchelf --set-rpath '$ORIGIN/lib' "$STAGE/max-brh"
-NOT_FOUND="$(ldd "$STAGE/max-brh" | grep -c 'not found' || true)"
+patchelf --set-rpath '$ORIGIN/lib' "$STAGE/maxgame"
+NOT_FOUND="$(ldd "$STAGE/maxgame" | grep -c 'not found' || true)"
 [ "$NOT_FOUND" = "0" ] || {
-    ldd "$STAGE/max-brh" | grep 'not found' >&2
+    ldd "$STAGE/maxgame" | grep 'not found' >&2
     die "$NOT_FOUND unresolved libraries after staging"
 }
 
@@ -232,7 +232,7 @@ cat > "$STAGE/run.sh" <<'EOF'
 set -euo pipefail
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 export LD_LIBRARY_PATH="$HERE/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-exec "$HERE/max-brh" "$@"
+exec "$HERE/maxgame" "$@"
 EOF
 chmod 755 "$STAGE/run.sh"
 
@@ -245,10 +245,10 @@ M.A.X.: Beyond Rust Horizon ${VERSION} — Linux x86_64, переносимая 
 
 Запуск
 ------
-  ./run.sh                                  # или сразу ./max-brh
-  ./max-brh --help                          # режимы и флаги
-  ./max-brh                                 # GUI: меню + партия (нужен дисплей)
-  ./max-brh --demo saves/SAVE1.CAM --turns 5   # без дисплея
+  ./run.sh                                  # или сразу ./maxgame
+  ./maxgame --help                          # режимы и флаги
+  ./maxgame                                 # GUI: меню + партия (нужен дисплей)
+  ./maxgame --demo saves/SAVE1.CAM --turns 5   # без дисплея
 
 Сейвы, миссии и настройки — ВНУТРИ каталога игры
 ------------------------------------------------
@@ -265,7 +265,7 @@ M.A.X.: Beyond Rust Horizon ${VERSION} — Linux x86_64, переносимая 
 
 Состав
 ------
-  max-brh                   клиент (features: ${FEATURES})
+  maxgame                   клиент (features: ${FEATURES})
   lib/libSDL3.so*           SDL3 в комплекте (rpath \$ORIGIN/lib)
   data/                     ресурсы M.A.X.: ${COPIED_FILES} файлов, оригинальные байты
   remaster/                 HD-ремастер, обязательная часть
@@ -288,7 +288,7 @@ EOF
 # executable README.txt. Only the launcher scripts stay executable.
 find "$STAGE" -type d -exec chmod 755 {} +
 find "$STAGE" -type f -exec chmod 644 {} +
-chmod 755 "$STAGE/max-brh" "$STAGE/run.sh"
+chmod 755 "$STAGE/maxgame" "$STAGE/run.sh"
 find "$STAGE" -exec touch -h -d "$STAMP" {} +
 
 say "6/7 archive + AppImage"
@@ -333,26 +333,26 @@ fi
 # --- 8. AppDir + AppImage ---------------------------------------------------------
 rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/lib"
-install -m 755 "$STAGE/max-brh" "$APPDIR/usr/bin/max-brh"
+install -m 755 "$STAGE/maxgame" "$APPDIR/usr/bin/maxgame"
 # Inside the AppImage the same SDL3 lives one directory up: usr/bin -> usr/lib.
-patchelf --set-rpath '$ORIGIN/../lib' "$APPDIR/usr/bin/max-brh"
+patchelf --set-rpath '$ORIGIN/../lib' "$APPDIR/usr/bin/maxgame"
 cp -a "$STAGE/lib/." "$APPDIR/usr/lib/"
 cp -a "$STAGE/data" "$APPDIR/data"
 cp -a "$STAGE/remaster" "$APPDIR/remaster"
 cp "$STAGE/LICENSE" "$STAGE/THIRD_PARTY_LICENSES.txt" "$STAGE/README.txt" \
     "$STAGE/CHANGELOG.md" "$STAGE/settings.jsonc" "$APPDIR/"
 install -m 755 "$SRC/installer/linux/AppRun" "$APPDIR/AppRun"
-install -m 644 "$SRC/installer/linux/max-brh.desktop" "$APPDIR/max-brh.desktop"
-convert "$SRC/game-assets/game-icon.png" -resize 512x512 -strip "$APPDIR/max-brh.png"
-( cd "$APPDIR" && ln -sf max-brh.png .DirIcon )
+install -m 644 "$SRC/installer/linux/maxgame.desktop" "$APPDIR/maxgame.desktop"
+convert "$SRC/game-assets/game-icon.png" -resize 512x512 -strip "$APPDIR/maxgame.png"
+( cd "$APPDIR" && ln -sf maxgame.png .DirIcon )
 find "$APPDIR" -type d -exec chmod 755 {} +
 find "$APPDIR" -type f -exec chmod 644 {} +
-chmod 755 "$APPDIR/AppRun" "$APPDIR/usr/bin/max-brh"
+chmod 755 "$APPDIR/AppRun" "$APPDIR/usr/bin/maxgame"
 find "$APPDIR" -exec touch -h -d "$STAMP" {} +
 
-NOT_FOUND="$(ldd "$APPDIR/usr/bin/max-brh" | grep -c 'not found' || true)"
+NOT_FOUND="$(ldd "$APPDIR/usr/bin/maxgame" | grep -c 'not found' || true)"
 [ "$NOT_FOUND" = "0" ] || {
-    ldd "$APPDIR/usr/bin/max-brh" | grep 'not found' >&2
+    ldd "$APPDIR/usr/bin/maxgame" | grep 'not found' >&2
     die "$NOT_FOUND unresolved libraries in the AppDir"
 }
 
@@ -373,7 +373,7 @@ rm -f "$OUT/SHA256SUMS"
 )
 
 DATA_CLASSES="$(jq -c '[.classes[] | {class: .class, files: .files, bytes: .bytes}]' "$INVENTORY")"
-BINARY_SHA="$(sha256sum "$STAGE/max-brh" | cut -d' ' -f1)"
+BINARY_SHA="$(sha256sum "$STAGE/maxgame" | cut -d' ' -f1)"
 ARCHIVE_SHA="$(sha256sum "$ARCHIVE" | cut -d' ' -f1)"
 APPIMAGE_SHA="$(sha256sum "$APPIMAGE" | cut -d' ' -f1)"
 APPIMAGE_BYTES="$(stat -c %s "$APPIMAGE")"
@@ -395,7 +395,7 @@ jq -n \
     --argjson data_classes "$DATA_CLASSES" \
     --argjson remaster_files "$REMASTER_FILES" \
     --argjson remaster_bytes "$REMASTER_BYTES" \
-    --argjson binary_bytes "$(stat -c %s "$STAGE/max-brh")" \
+    --argjson binary_bytes "$(stat -c %s "$STAGE/maxgame")" \
     --arg binary_sha "$BINARY_SHA" \
     --arg archive_name "$(basename "$ARCHIVE")" \
     --argjson archive_bytes "$ARCHIVE_BYTES" \
@@ -419,7 +419,7 @@ jq -n \
         built_at_utc: $built_at,
         data: { files: $data_files, bytes: $data_bytes, hash_verified: true, classes: $data_classes },
         remaster: { files: $remaster_files, bytes: $remaster_bytes, mandatory: true },
-        binary: { path: "max-brh", bytes: $binary_bytes, sha256: $binary_sha },
+        binary: { path: "maxgame", bytes: $binary_bytes, sha256: $binary_sha },
         packages: {
             archive: { name: $archive_name, bytes: $archive_bytes, sha256: $archive_sha,
                        tar_gz_bytes: $tar_gz_bytes, tar_xz_bytes: $tar_xz_bytes },

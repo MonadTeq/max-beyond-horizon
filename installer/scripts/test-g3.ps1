@@ -6,7 +6,7 @@
 # kept, uninstall with /SAVES, and oracle cleanliness.
 param(
     [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
-    [string]$Setup = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..')).Path 'dist\MAX-BRH-0.1.28a-setup.exe'),
+    [string]$Setup = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..')).Path 'dist\MAXGAME-0.1.28a-setup.exe'),
     [string]$WorkRoot = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path '.tmp\g3'),
     [switch]$KeepWork
 )
@@ -90,7 +90,7 @@ function Get-ArpMatches {
         if (-not (Test-Path $root)) { continue }
         foreach ($key in (Get-ChildItem $root -ErrorAction SilentlyContinue)) {
             $name = (Get-ItemProperty $key.PSPath -ErrorAction SilentlyContinue).DisplayName
-            if ($name -and ($name -match 'Beyond Rust Horizon|MAX-BRH')) {
+            if ($name -and ($name -match 'Beyond Rust Horizon|MAXGAME')) {
                 $matches += "$($key.PSPath) = $name"
             }
         }

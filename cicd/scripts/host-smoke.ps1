@@ -1,6 +1,6 @@
 # Native P2P host smoke - `PLAN-host-mode.md` section 5 H5, gate (e). Windows edition.
 #
-# Spawns native headless `max-brh.exe` processes on 127.0.0.1 - one `--host` and
+# Spawns native headless `maxgame.exe` processes on 127.0.0.1 - one `--host` and
 # `Clients - 1` direct `--connect` guests - and plays `Turns` turns of the P2P
 # host mode. The gate asserts:
 #   * every client finished the requested number of turns;
@@ -17,7 +17,7 @@
 #   powershell -ExecutionPolicy Bypass -File cicd\scripts\host-smoke.ps1 [-Clients 2|3|all] [-Turns 10]
 #
 # Environment:
-#   HOST_SMOKE_BIN      reuse an already built `max-brh.exe`
+#   HOST_SMOKE_BIN      reuse an already built `maxgame.exe`
 #   HOST_SMOKE_PROFILE  debug (default) | release
 #   HOST_SMOKE_PORT     base UDP port (default: a random 32000..34999)
 #   HOST_SMOKE_TIMEOUT  seconds to wait for the match (default 240)
@@ -84,7 +84,7 @@ else {
         Fail "build failed (see $buildLog and $buildLog.err)"
     }
     $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $Root "game-client\target" }
-    $Bin = Join-Path $targetDir "$Profile\max-brh.exe"
+    $Bin = Join-Path $targetDir "$Profile\maxgame.exe"
     if (-not (Test-Path $Bin)) { Fail "built binary not found: $Bin" }
 }
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# AppRun of MAX-BRH-<version>-x86_64.AppImage (distro-installers.md §D).
+# AppRun of MAXGAME-<version>-x86_64.AppImage (distro-installers.md §D).
 #
 # The AppImage runtime mounts the AppDir read-only, so the writable game root is
 # the directory that holds the .AppImage file itself: saves/, missions/,
@@ -30,4 +30,4 @@ if [ ! -e "$GAME_ROOT/settings.jsonc" ] && [ -f "$HERE/settings.jsonc" ]; then
     cp -- "$HERE/settings.jsonc" "$GAME_ROOT/settings.jsonc" 2>/dev/null || true
 fi
 
-exec "$HERE/usr/bin/max-brh" --remaster-dir "$HERE/remaster" "$@"
+exec "$HERE/usr/bin/maxgame" --remaster-dir "$HERE/remaster" "$@"

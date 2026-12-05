@@ -15,13 +15,14 @@ M.A.X. (Mechanized Assault & Exploration, Interplay 1996).
 
 Abbreviation: **BRH** = *Beyond Rust Horizon*.
 
-## 2. Naming convention (the `game-client/` directory, the `max-brh` binary)
+## 2. Naming convention (the `game-client/` directory, the `maxgame` binary)
 
-The client workspace directory is `game-client/`. The client binary keeps the `max-brh`
-name (`max-brh(.exe)`): the binary and the release artifacts are the product's identity,
+The client workspace directory is `game-client/`. The client binary is named `maxgame`
+(`maxgame(.exe)`): the binary and the release artifacts (`maxgame-<ver>-linux.*`,
+`MAXGAME-<ver>-x86_64.AppImage`, `MAXGAME-<ver>-setup.exe`) are the product's identity,
 while `game-client` names the repository directory. The `max-brh-*` spelling survives
-only in the binary name and in historical names (the suspended `max-brh-server`, the
-former `max-brh-assets/`, now `game-assets/`).
+only in historical names (the suspended `max-brh-server`, the former `max-brh-assets/`,
+now `game-assets/`) and in historical records.
 
 | Name | Purpose |
 |---|---|
@@ -36,7 +37,7 @@ former `max-brh-assets/`, now `game-assets/`).
 | `wiki/` | the project Wiki (a git submodule) |
 | `vendor/` | vendored SDL3: the forks and the `vendor/SDL` submodule |
 | `origins/` | the read-only oracles: `max-cpp-port/`, `max-cpp-port-docs/`, `max-original/`, `max-original-dasm/` |
-| `max-brh.exe` | the client binary (game and console builds) |
+| `maxgame.exe` | the client binary (game and console builds) |
 
 Outside the client workspace (third-party/original artifacts, not our code):
 `origins/max-cpp-port/` (an oracle), `origins/max-cpp-port-docs/`, `origins/max-original/`,
@@ -49,7 +50,7 @@ Outside the client workspace (third-party/original artifacts, not our code):
 | **game build** | the client artifact with a window: `max_app-<ver>-windows-x86_64-ui` (SDL3+sound, PE Subsystem=2). The only "product" client artifact. |
 | **console client build** | the windowless client (`--no-default-features`), `max_app-<ver>-windows-x86_64` (PE Subsystem=3): `--demo`/`--new-game`/`--connect`. A test/smoke artifact, not a release. |
 | **native MSVC build** | the Windows build method: MSVC on the host (`vswhere`→`vcvars64`), `x86_64-pc-windows-msvc`; no Docker/mingw/wine. |
-| **binary** | only the `max-brh(.exe)` file; a directory/archive — "build"/"artifact". |
+| **binary** | only the `maxgame(.exe)` file; a directory/archive — "build"/"artifact". |
 | **headless** | **server context only** (no UI by definition): `max-brh-server`, the C++ arbiter `max-port --server`. Does not apply to the game client. |
 
 ## 4. Server-side terms

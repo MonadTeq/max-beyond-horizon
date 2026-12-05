@@ -83,7 +83,7 @@ else
     exit 1
   fi
   TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/game-client/target}"
-  BIN="$TARGET_DIR/$PROFILE/max-brh"
+  BIN="$TARGET_DIR/$PROFILE/maxgame"
   [ -x "$BIN" ] || BIN="$BIN.exe"
   if [ ! -x "$BIN" ]; then
     echo "host-smoke: собранный бинарь не найден: $BIN" >&2

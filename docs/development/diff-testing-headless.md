@@ -9,7 +9,7 @@ BuildID `38b44c3086000c210e6d46a9e1fc8168a3f9867f`, with debug information
 
 Reconnaissance environment: Docker Desktop 29.4.1, images `ubuntu:24.04` and
 `max-port-build:latest`, WSL Ubuntu 22.04, the native console client build of Rust
-`bin/target-headless/release/max-brh.exe`.
+`bin/target-headless/release/maxgame.exe`.
 
 The task is reconnaissance only: no scenario corpus was built, no code files or oracles were
 modified.
@@ -164,7 +164,7 @@ difficulty, `rng_seed`. Rust reads **only V70** (`game-client/crates/max_core/sr
 this is already recorded in `save-load.md` §"Important". Practical check (quoted log line, RU):
 
 ```text
-max-brh.exe --demo build\headless-probe\det\same-s2.mlt --turns 0
+maxgame.exe --demo build\headless-probe\det\same-s2.mlt --turns 0
   → demo: ... не удалось разобрать сейв: unsupported save version 71
 ```
 
@@ -258,7 +258,7 @@ the seed is the system time.**
 
 ### 3.1. What Rust emits
 
-`max-brh.exe --demo <save> --turns N` (`game-client/crates/max_app/src/main.rs:576-608`)
+`maxgame.exe --demo <save> --turns N` (`game-client/crates/max_app/src/main.rs:576-608`)
 prints the digest line. Examples (the native console client build, `origins/max-original`):
 
 | Run | units | `state_digest` | `state_checksum` | `replay_crc` |
@@ -462,13 +462,13 @@ docker run --rm \
   ubuntu:24.04 bash /src/build/headless-probe/probe7-seed.sh
 
 # 4. Rust digest on the saves
-bin\target-headless\release\max-brh.exe --demo origins\max-original\SAVE1.CAM --turns 50
+bin\target-headless\release\maxgame.exe --demo origins\max-original\SAVE1.CAM --turns 50
 
 # 5. Live mixed session (Rust×2 + C++ arbiter)
 bash cicd/scripts/live-smoke-mixed.sh 50
 
 # 6. Attempt to load the C++ autosave into Rust (V71 expected)
-bin\target-headless\release\max-brh.exe --demo build\headless-probe\det\same-s2.mlt --turns 0
+bin\target-headless\release\maxgame.exe --demo build\headless-probe\det\same-s2.mlt --turns 0
 ```
 
 ## Appendix B. Run artifacts

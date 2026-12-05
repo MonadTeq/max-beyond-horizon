@@ -28,12 +28,12 @@
       must be a console one, otherwise --help/--demo print nothing to the terminal/CI;
     * imported DLL list (dumpbin /dependents): system ones + vcruntime140,
       no mingw runtime of any kind (libgcc_s_*/libwinpthread-1);
-    * max-brh.exe --help prints the help (the "ИСПОЛЬЗОВАНИЕ" banner is searched for);
-    * max-brh.exe --demo origins\max-original\SAVE1.CAM --turns 1 runs through:
+    * maxgame.exe --help prints the help (the "ИСПОЛЬЗОВАНИЕ" banner is searched for);
+    * maxgame.exe --demo origins\max-original\SAVE1.CAM --turns 1 runs through:
       the output contains ticks=1 and state_digest=0x….
 
   Packaging (the same as the previous build-windows.sh):
-    bin\release\max_app-<ver>-windows-x86_64\            max-brh.exe, README.txt,
+    bin\release\max_app-<ver>-windows-x86_64\            maxgame.exe, README.txt,
                                                          LICENSE, CHANGELOG.md,
                                                          SHA256SUMS
     bin\release\max_app-<ver>-windows-x86_64.zip          the directory archive
@@ -156,7 +156,7 @@ if (-not (Test-Path $cargo)) {
 }
 $cargoBin = Split-Path -Parent $cargo
 
-$exePath = Join-Path $TargetDir "release\max-brh.exe"
+$exePath = Join-Path $TargetDir "release\maxgame.exe"
 $workDir = Join-Path $root "build\msvc-console"
 $buildLog = Join-Path $workDir "build.log"
 $importsFile = Join-Path $workDir "imports.txt"
@@ -275,7 +275,7 @@ if ($SkipSmoke) {
     $helpRc = Invoke-Native { & cmd.exe /c "`"$exePath`" --help > `"$helpFile`" 2>&1" }
     $help = if (Test-Path $helpFile) { Get-Content $helpFile -Raw -Encoding UTF8 } else { "" }
     if ($helpRc -ne 0 -or $help -notmatch "ИСПОЛЬЗОВАНИЕ") {
-        Fail "max-brh.exe --help не отработал (rc=$helpRc):`n$help"
+        Fail "maxgame.exe --help не отработал (rc=$helpRc):`n$help"
     }
     $helpOk = $true
     Write-Host ("--help: OK (rc=0, {0} строк, «ИСПОЛЬЗОВАНИЕ» найдено)" -f ($help -split "`r?`n").Count)
@@ -292,7 +292,7 @@ if ($SkipSmoke) {
     }
     $demoOut = if (Test-Path $demoLog) { Get-Content $demoLog -Raw -Encoding UTF8 } else { "" }
     $demoLine = (($demoOut -split "`r?`n") | Where-Object { $_ -match '^ticks=' } | Select-Object -First 1)
-    if ($demoRc -ne 0) { Fail "max-brh.exe --demo завершился с кодом ${demoRc}:`n$demoOut" }
+    if ($demoRc -ne 0) { Fail "maxgame.exe --demo завершился с кодом ${demoRc}:`n$demoOut" }
     if (-not ($demoOut -match '(?m)^ticks=1\s')) { Fail "--demo не напечатал ticks=1:`n$demoOut" }
     if (-not ($demoOut -match 'state_digest=0x[0-9A-Fa-f]{2,4}')) { Fail "--demo без state_digest:`n$demoOut" }
     $demoOk = $true
@@ -306,11 +306,11 @@ if ($SkipSmoke) {
         "sha256: $exeHash",
         "target: x86_64-pc-windows-msvc (native, без wine/mingw)",
         "",
-        "== 1/2: max-brh.exe --help ==",
+        "== 1/2: maxgame.exe --help ==",
         $help.TrimEnd(),
         "EXIT_HELP=$helpRc",
         "",
-        "== 2/2: max-brh.exe --demo origins\max-original\SAVE1.CAM --turns 1 ==",
+        "== 2/2: maxgame.exe --demo origins\max-original\SAVE1.CAM --turns 1 ==",
         $demoOut.TrimEnd(),
         "EXIT_DEMO=$demoRc",
         "",
@@ -332,7 +332,7 @@ Write-Host "== упаковка $bundleName =="
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 if (Test-Path $bundle) { Remove-Item $bundle -Recurse -Force }
 New-Item -ItemType Directory -Path $bundle | Out-Null
-Copy-Item $exePath (Join-Path $bundle "max-brh.exe")
+Copy-Item $exePath (Join-Path $bundle "maxgame.exe")
 Copy-Item (Join-Path $root "LICENSE") $bundle
 Copy-Item (Join-Path $root "CHANGELOG.md") $bundle
 
@@ -350,10 +350,10 @@ target: x86_64-pc-windows-msvc
 
 Запуск (консольная сборка)
 -----------------
-  max-brh.exe --help
-  max-brh.exe --demo SAVE1.CAM --turns 5          # прогон сейва → digest
-  max-brh.exe --new-game --world 12 --seed 42 --out frame.ppm
-  max-brh.exe --connect HOST:8082 --join GAME_ID  # Horizon gRPC + ENet, без окна
+  maxgame.exe --help
+  maxgame.exe --demo SAVE1.CAM --turns 5          # прогон сейва → digest
+  maxgame.exe --new-game --world 12 --seed 42 --out frame.ppm
+  maxgame.exe --connect HOST:8082 --join GAME_ID  # Horizon gRPC + ENet, без окна
 
 Запуск без флагов (GUI) в этой консольной сборке недоступен: клиент скажет,
 что нужна сборка с feature sdl (она входит в default-features max_app), и
@@ -396,7 +396,7 @@ Set-Content -Path (Join-Path $bundle "README.txt") -Value $readme -Encoding UTF8
 
 Push-Location $bundle
 try {
-    $files = @("max-brh.exe", "README.txt", "LICENSE", "CHANGELOG.md")
+    $files = @("maxgame.exe", "README.txt", "LICENSE", "CHANGELOG.md")
     $sums = foreach ($file in $files) {
         $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLower()
         "$hash  $file"
@@ -414,7 +414,7 @@ Set-Content -Path "$zip.sha256" -Value "$zipHash  $bundleName.zip" -Encoding ASC
 Write-Host ""
 Write-Host "Готово:"
 Write-Host "  $bundle\"
-Write-Host ("    max-brh.exe  {0:N0} байт, sha256 {1}" -f $exeSize, $exeHash)
+Write-Host ("    maxgame.exe  {0:N0} байт, sha256 {1}" -f $exeSize, $exeHash)
 Write-Host "    README.txt, LICENSE, CHANGELOG.md, SHA256SUMS"
 Write-Host "  $zip"
 Write-Host ("    {0:N0} байт, sha256 {1}" -f (Get-Item $zip).Length, $zipHash)

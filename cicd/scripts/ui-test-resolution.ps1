@@ -93,15 +93,15 @@ Get-ChildItem $Out -Filter '*.png' -ErrorAction SilentlyContinue | Remove-Item -
 
 if (-not $Exe) {
     $candidates = @(
-        (Join-Path $root 'build\win-msvc-target\release\max-brh.exe'),
-        (Join-Path $root 'bin\target\release\max-brh.exe'),
-        (Join-Path $root 'release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe'),
-        (Join-Path $root 'bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe')
+        (Join-Path $root 'build\win-msvc-target\release\maxgame.exe'),
+        (Join-Path $root 'bin\target\release\maxgame.exe'),
+        (Join-Path $root 'release\max_app-0.1.28-alpha-windows-x86_64-ui\maxgame.exe'),
+        (Join-Path $root 'bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\maxgame.exe')
     )
     $Exe = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 }
 if (-not $Exe -or -not (Test-Path $Exe)) {
-    throw 'ui-test-resolution: no built max-brh.exe (run build-windows-ui.ps1 -NoPackage)'
+    throw 'ui-test-resolution: no built maxgame.exe (run build-windows-ui.ps1 -NoPackage)'
 }
 
 # The `Setup` dialog is drawn by `max_app::preferences` at (120,29) (400x422);
@@ -118,7 +118,7 @@ $SETUP_MAIN_MENU = @(485, 294)
 
 $script:stdout = Join-Path $Out 'stdout.log'
 $script:stderr = Join-Path $Out 'stderr.log'
-Get-Process max-brh -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process maxgame -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 1
 
 $env:MAX_DEBUG_INPUT = '1'

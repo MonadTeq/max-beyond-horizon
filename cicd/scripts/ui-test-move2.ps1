@@ -28,11 +28,11 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 Get-ChildItem $Out -Filter '*.png' -ErrorAction SilentlyContinue | Remove-Item -Force
 
 $exeCandidates = @(
-    (Join-Path $root 'build\win-msvc-target\release\max-brh.exe'),
-    (Join-Path $root 'release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe')
+    (Join-Path $root 'build\win-msvc-target\release\maxgame.exe'),
+    (Join-Path $root 'release\max_app-0.1.28-alpha-windows-x86_64-ui\maxgame.exe')
 )
 $exe = $exeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $exe) { throw "ui-test-move2: нет собранного max-brh.exe (build-windows-ui.ps1 -NoPackage)" }
+if (-not $exe) { throw "ui-test-move2: нет собранного maxgame.exe (build-windows-ui.ps1 -NoPackage)" }
 
 $srcTime = (Get-ChildItem (Join-Path $root 'game-client\crates\max_app\src') -Recurse -File |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime
@@ -136,7 +136,7 @@ public static class MaxUi {
 # --- process environment ----------------------------------------------------
 $env:MAX_DEBUG_INPUT = '1'
 $script:trace = Join-Path $Out 'trace.log'
-Get-Process max-brh -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process maxgame -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 1
 
 $process = Start-Process -FilePath $exe `
@@ -497,6 +497,6 @@ finally {
         if ($process -and -not $process.HasExited) {
             Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
         }
-        Get-Process max-brh -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Get-Process maxgame -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     }
 }

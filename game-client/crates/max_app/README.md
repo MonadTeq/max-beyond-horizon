@@ -138,10 +138,10 @@ through `max_render::SdlWindow`.
 The GUI builds (`sdl` — the same as default `sdl-from-source`, `sdl-vcpkg`; all include
 `sdl`) are built with
 `#![cfg_attr(feature = "sdl", windows_subsystem = "windows")]` in `src/main.rs`:
-`max-brh.exe` has the **windows** subsystem (PE Subsystem=2), so a double click
+`maxgame.exe` has the **windows** subsystem (PE Subsystem=2), so a double click
 opens only the SDL3 window — no cmd window appears. The flip side: this
 build has no stdout in a terminal, `--help`/`--demo` print only with
-redirection (`max-brh.exe --help > help.txt`).
+redirection (`maxgame.exe --help > help.txt`).
 
 The console client build (`--no-default-features`, **without** `sdl`) stays **console**
 (Subsystem=3): `--demo`, `--new-game`, `--connect` print to the terminal and CI
@@ -179,8 +179,8 @@ the right mode for headless and live-smoke, but in a window a turn lasts one fra
 (~16 ms) and the player has no time to act. For interactive play:
 
 ```sh
-max-brh --turn-wait 60          # the turn waits for End Turn or 60 seconds
-max-brh --turn-wait 0           # the previous behavior (default)
+maxgame --turn-wait 60          # the turn waits for End Turn or 60 seconds
+maxgame --turn-wait 0           # the previous behavior (default)
 ```
 
 In the PLAY phase with a window and `--turn-wait N > 0` the loop spins ticks and frames, clicks

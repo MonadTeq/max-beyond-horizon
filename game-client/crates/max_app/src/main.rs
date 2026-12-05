@@ -18,7 +18,7 @@
 //! parsing and the SDL glue. Examples — in the crate's `README.md`.
 
 // Windows: GUI builds (`--features sdl*`) — the `windows` subsystem, so
-// double-clicking `max-brh.exe` does not open a console. A console build of the client without
+// double-clicking `maxgame.exe` does not open a console. A console build of the client without
 // `sdl` remains console: `--demo`/`--new-game`/`--connect` print to the terminal's
 // stdout and CI. `sdl-vcpkg` and `sdl-from-source` enable `sdl` (see
 // Cargo.toml), so one cfg is enough for all windowed features.
@@ -938,7 +938,7 @@ fn log_level() -> tracing_subscriber::filter::LevelFilter {
 fn main() -> ExitCode {
     tracing_subscriber::fmt().with_max_level(log_level()).init();
     println!(
-        "max-brh {} — клиент M.A.X. (M4.2 HUD)",
+        "maxgame {} — клиент M.A.X. (M4.2 HUD)",
         max_app::version::DISPLAY_VERSION
     );
 
@@ -952,7 +952,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("max-brh: {error:#}");
+            eprintln!("maxgame: {error:#}");
             ExitCode::FAILURE
         }
     }
@@ -3144,7 +3144,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
                             app.open_panel();
                         }
                         Err(error) => {
-                            eprintln!("max-brh: local game: {error}");
+                            eprintln!("maxgame: local game: {error}");
                             ctx.status = format!("Local game: {error}");
                             // The start failed (e.g., no planet data for the
                             // phases) — we return to the menu instead of staying on the
@@ -3247,7 +3247,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
                         Err(error) => {
                             // The list stays on screen with the reason (condition 5):
                             // a missing file is visible, not a silent menu reset.
-                            eprintln!("max-brh: mission: {error}");
+                            eprintln!("maxgame: mission: {error}");
                             ctx.status = format!("Mission: {error}");
                         }
                     }
@@ -3600,7 +3600,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
                     )
                 }
                 Err(error) => {
-                    eprintln!("max-brh: UI session: {error:#}");
+                    eprintln!("maxgame: UI session: {error:#}");
                     format!("Session failed: {error:#}")
                 }
             };
@@ -4114,15 +4114,15 @@ fn repository_root() -> Option<PathBuf> {
 fn print_help() {
     println!(
         "\
-max-brh — клиент M.A.X. (core + net + assets + render)
+maxgame — клиент M.A.X. (core + net + assets + render)
 
 ИСПОЛЬЗОВАНИЕ:
-    max-brh.exe [ОПЦИИ]                     # по умолчанию — GUI (окно SDL3)
-    max-brh.exe --demo <save> [--turns N] [ОПЦИИ]
-    max-brh.exe --new-game [ОПЦИИ]
-    max-brh.exe --host [--listen <ip>] [--host-port <port>] [--min-players N] [--host-policy pause|eliminate] [--turns N] [ОПЦИИ]
-    max-brh.exe --connect <host:port>                   # прямой гость P2P-хоста (режим хоста)
-    max-brh.exe --connect <host[:port]> --join <game_id> [--sdl] [ОПЦИИ]
+    maxgame.exe [ОПЦИИ]                     # по умолчанию — GUI (окно SDL3)
+    maxgame.exe --demo <save> [--turns N] [ОПЦИИ]
+    maxgame.exe --new-game [ОПЦИИ]
+    maxgame.exe --host [--listen <ip>] [--host-port <port>] [--min-players N] [--host-policy pause|eliminate] [--turns N] [ОПЦИИ]
+    maxgame.exe --connect <host:port>                   # прямой гость P2P-хоста (режим хоста)
+    maxgame.exe --connect <host[:port]> --join <game_id> [--sdl] [ОПЦИИ]
 
 РЕЖИМЫ:
     (без флагов)         интерактивное меню: создать/выбрать игру и играть
@@ -4274,10 +4274,10 @@ max-brh — клиент M.A.X. (core + net + assets + render)
                          оригинала); окно = кадр × --scale
 
 ПРИМЕРЫ:
-    max-brh.exe                                     # GUI: меню + партия
-    max-brh.exe --demo origins\\max-original\\SAVE1.CAM --turns 5
-    max-brh.exe --new-game --world 12 --seed 42 --out frame.ppm
-    max-brh.exe --connect 127.0.0.1:8082 --join demo --sdl
+    maxgame.exe                                     # GUI: меню + партия
+    maxgame.exe --demo origins\\max-original\\SAVE1.CAM --turns 5
+    maxgame.exe --new-game --world 12 --seed 42 --out frame.ppm
+    maxgame.exe --connect 127.0.0.1:8082 --join demo --sdl
     cargo run -p max_app                             # из game-client/: GUI (default)
     cargo run -p max_app --features sound            # GUI + звук
     cargo run -p max_app --no-default-features -- --demo ...   # headless

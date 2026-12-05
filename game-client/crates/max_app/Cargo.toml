@@ -6,9 +6,9 @@ license.workspace = true
 description = "M.A.X. Rust client: core + net + assets + render in one headless-capable application loop"
 
 # The crate stays `max_app` (the library is used by the qa_run/qa_golden_check examples),
-# while the client executable is named `game-client` (max-brh.exe on Windows).
+# while the client executable is named `maxgame` (maxgame.exe on Windows).
 [[bin]]
-name = "game-client"
+name = "maxgame"
 path = "src/main.rs"
 
 [dependencies]

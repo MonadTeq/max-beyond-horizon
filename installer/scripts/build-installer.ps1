@@ -1,4 +1,4 @@
-# Builds MAX-BRH-0.1.28a-setup.exe: UI bitmaps -> staging -> makensis.
+# Builds MAXGAME-0.1.28a-setup.exe: UI bitmaps -> staging -> makensis.
 #
 # Staging and generated UI assets live under .tmp/ (outside git). The installer
 # artifact is written to installer/dist/.
@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Stop'
 
 $RepoRoot = (Resolve-Path $RepoRoot).Path
 $Version = '0.1.28a'
-$SetupName = "MAX-BRH-$Version-setup.exe"
+$SetupName = "MAXGAME-$Version-setup.exe"
 $Nsi = Join-Path $RepoRoot 'installer\installer.nsi'
 
 if (-not $Makensis) {

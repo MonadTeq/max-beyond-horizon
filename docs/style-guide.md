@@ -7,7 +7,7 @@ README files of crates/tools).
 ## Principles
 
 1. **Professional terminology.** Use the terms fixed in [glossary.md](glossary.md)
-   (BRH, `game-client/` (the client directory), `max-brh` (the client binary),
+   (BRH, `game-client/` (the client directory), `maxgame` (the client binary),
    "game build", "console client build", "native MSVC
    build", "headless" — server context only). Do not introduce synonyms.
 2. **No slang or colloquialisms.** Exclude: "under the hood", "don't sweat
@@ -28,7 +28,7 @@ README files of crates/tools).
 - Verbs in the infinitive or the indicative: "to check", "builds".
 - Headings — nouns: "Windows build", "Artifact checks".
 - Uniform spelling: `M.A.X. : Beyond Rust Horizon`, `game-client/` (the directory),
-  `max-brh` (the binary), `M.A.X. Port`,
+  `maxgame` (the binary), `M.A.X. Port`,
   `Horizon`, `ENet`, `gRPC`, `lockstep`, `golden`.
 
 ## What not to touch

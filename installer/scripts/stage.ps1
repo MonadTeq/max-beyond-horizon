@@ -39,7 +39,7 @@ if (-not $RemasterDir) { $RemasterDir = Join-Path $RepoRoot 'target\remaster' }
 $ReleaseDir = Resolve-Required $ReleaseDir 'release binary directory'
 $RemasterDir = Resolve-Required $RemasterDir 'remaster directory'
 
-$gameBinary = Resolve-Required (Join-Path $ReleaseDir 'max-brh.exe') 'release binary (max-brh.exe)'
+$gameBinary = Resolve-Required (Join-Path $ReleaseDir 'maxgame.exe') 'release binary (maxgame.exe)'
 $sdlDll = Resolve-Required (Join-Path $ReleaseDir 'SDL3.dll') 'SDL3 runtime (SDL3.dll)'
 $remasterManifest = Resolve-Required (Join-Path $RemasterDir 'remaster-manifest.json') 'remaster manifest'
 $remasterAssets = @(Get-ChildItem $RemasterDir -File -Filter '*.ktx2')
@@ -135,7 +135,7 @@ foreach ($asset in (Get-ChildItem $RemasterDir -File)) {
     }
 }
 
-# Binaries: the package ships game.exe, not max-brh.exe.
+# Binaries: the package ships game.exe, not maxgame.exe.
 $gameDestination = Join-Path $OutDir 'game.exe'
 Copy-Item -LiteralPath $gameBinary -Destination $gameDestination -Force
 Copy-Item -LiteralPath $sdlDll -Destination (Join-Path $OutDir 'SDL3.dll') -Force

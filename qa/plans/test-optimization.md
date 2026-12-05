@@ -332,7 +332,7 @@ way to remove the re-run; otherwise it is two processes with two grids.
    spin up 156 threads.
 3. **CI: do not run the full set three times.** default — the full fast set;
    `--features sound` — only the sound binaries; `--no-default-features` —
-   only `binary(max-brh)` + `main_thread_stack`; the rest — `cargo check`.
+   only `binary(maxgame)` + `main_thread_stack`; the rest — `cargo check`.
 4. **A wall-clock fuse in `run_soak`**: if the run's total time
    exceeds, say, 120 s — `Err` with a clear message (now the frame
    fuse allows up to 50 min).

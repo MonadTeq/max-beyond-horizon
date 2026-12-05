@@ -41,7 +41,7 @@ function RightClick-Client([IntPtr]$hwnd, [int]$cx, [int]$cy) {
 }
 
 function Shot([string]$name) {
-    $proc = Get-Process max-brh -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+    $proc = Get-Process maxgame -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
     if (-not $proc) { Write-Host "shot ${name}: no window"; return }
     # The screenshot is taken from the screen: the window must be on top, otherwise the frame
     # catches the browser/terminal and the clicks go outside the game.
@@ -61,12 +61,12 @@ function Shot([string]$name) {
     Write-Host "shot $name ($w x $h)"
 }
 
-Get-Process max-brh -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process maxgame -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 1
 # Without --ui: the client opens the GUI (SDL3 window) by default.
-Start-Process -FilePath "$root\release\max_app-1.0.0-windows-x86_64-ui\max-brh.exe" -ArgumentList '--scale','1','--data-dir',"$root\origins/max-original",'--assets-dir',"$root\assets" -WorkingDirectory $root
+Start-Process -FilePath "$root\release\max_app-1.0.0-windows-x86_64-ui\maxgame.exe" -ArgumentList '--scale','1','--data-dir',"$root\origins/max-original",'--assets-dir',"$root\assets" -WorkingDirectory $root
 Start-Sleep -Seconds 6
-$proc = Get-Process max-brh | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+$proc = Get-Process maxgame | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
 if (-not $proc) { Write-Host 'window not found'; exit 1 }
 $hwnd = $proc.MainWindowHandle
 [Win32.Mouse]::ShowWindow($hwnd, 9) | Out-Null

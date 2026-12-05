@@ -127,12 +127,12 @@ jobs:
       - name: Headless lane (all-targets check + CLI/main-thread-stack binaries)
         # Headless (`--no-default-features`) changes only the entry point (no SDL,
         # no sound). Compile every test target headless and run the binaries whose
-        # cfg branches actually differ: the CLI flag tests (`game-client`) and the
+        # cfg branches actually differ: the CLI flag tests (`maxgame`) and the
         # main-thread stack reservation (test-optimization.md §6.1).
         working-directory: game-client
         run: |
           cargo check --no-default-features --all-targets
-          cargo nextest run --profile ci --no-default-features -E 'binary(max-brh) | binary(main_thread_stack)'
+          cargo nextest run --profile ci --no-default-features -E 'binary(maxgame) | binary(main_thread_stack)'
           cp target/nextest/ci/junit.xml target/nextest/junit-headless.xml
           cargo test --doc --no-default-features
 

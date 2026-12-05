@@ -3,13 +3,13 @@
 #
 #   powershell -ExecutionPolicy Bypass -File installer\scripts\build-linux-distro.ps1
 #   ... -SkipBuild      # reuse the cargo cache / an already built Linux binary
-#   ... -RebuildImage   # rebuild the Docker image (max-brh-linux-dist:<version>)
+#   ... -RebuildImage   # rebuild the Docker image (maxgame-linux-dist:<version>)
 #   ... -GateOnly       # only the G4 gate over the artifacts already in .tmp/linux-dist/out
 #   ... -KeepStaging    # keep the staging tree and the extracted AppDir under .tmp
 #
 # Artifacts (gitignored, outside git):
-#   installer/dist/linux/max-brh-<version>-linux.tar.gz  (or .tar.xz: the smaller)
-#   installer/dist/linux/MAX-BRH-<version>-x86_64.AppImage
+#   installer/dist/linux/maxgame-<version>-linux.tar.gz  (or .tar.xz: the smaller)
+#   installer/dist/linux/MAXGAME-<version>-x86_64.AppImage
 #   installer/dist/linux/SHA256SUMS
 #   installer/dist/linux/staging-report.json
 #   installer/dist/linux/g4-summary.json, g4.log
@@ -21,7 +21,7 @@ param(
     [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
     [string]$WorkDir = '',
     [string]$DistDir = '',
-    [string]$Image = 'max-brh-linux-dist:0.1.28a',
+    [string]$Image = 'maxgame-linux-dist:0.1.28a',
     [string]$Dockerfile = '',
     [string]$Features = 'sdl-from-source,sound',
     [int]$Jobs = 0,
@@ -94,9 +94,9 @@ if (-not $GateOnly -or (Test-Path $OutDir)) {
 # Only the deliverables are copied: the staging catalog stays in .tmp.
 if (Test-Path $OutDir) {
     Get-ChildItem $DistDir -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -match '^(max-brh-.*-linux\.tar\.(gz|xz)|MAX-BRH-.*\.AppImage|SHA256SUMS|staging-report\.json|g4-.*)$' } |
+        Where-Object { $_.Name -match '^(maxgame-.*-linux\.tar\.(gz|xz)|MAXGAME-.*\.AppImage|SHA256SUMS|staging-report\.json|g4-.*)$' } |
         Remove-Item -Force
-    foreach ($pattern in @('max-brh-*-linux.tar.gz', 'max-brh-*-linux.tar.xz', 'MAX-BRH-*-x86_64.AppImage', 'SHA256SUMS', 'staging-report.json')) {
+    foreach ($pattern in @('maxgame-*-linux.tar.gz', 'maxgame-*-linux.tar.xz', 'MAXGAME-*-x86_64.AppImage', 'SHA256SUMS', 'staging-report.json')) {
         Get-ChildItem (Join-Path $OutDir $pattern) -File -ErrorAction SilentlyContinue |
             Copy-Item -Destination $DistDir -Force
     }

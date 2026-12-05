@@ -31,7 +31,7 @@ powershell -ExecutionPolicy Bypass -File installer\scripts\build-installer.ps1
 powershell -ExecutionPolicy Bypass -File installer\scripts\build-installer.ps1 -SkipStage
 ```
 
-The result: `installer/dist/MAX-BRH-0.1.28a-setup.exe` (+ `build-info.json`).
+The result: `installer/dist/MAXGAME-0.1.28a-setup.exe` (+ `build-info.json`).
 
 The intermediate artifacts are outside git: `.tmp/installer/{stage,ui}`.
 NSIS 3.x is required (`C:\Program Files (x86)\NSIS\makensis.exe`), PowerShell 5.1+.
@@ -70,7 +70,7 @@ the save-removal options → the removal → finished.
 
 ## The behavior
 
-* A silent install: `MAX-BRH-0.1.28a-setup.exe /S /D=<directory>`.
+* A silent install: `MAXGAME-0.1.28a-setup.exe /S /D=<directory>`.
 * The auto-advance: the progress screen does not wait for a press — as soon as all the files
   are copied, the uninstaller is written and the shortcut (if chosen) is created, the bar reaches
   100% and the wizard opens the "Finished" screen itself.
@@ -101,12 +101,12 @@ an upgrade with the saves/settings kept, a removal with the saves kept,
 Both deliveries are portable: no system install, the data, the mandatory
 remaster and the player data live in one directory.
 
-**The archive** (`max-brh-0.1.28a-linux.tar.xz`, ~247 MiB) unpacks into the game
+**The archive** (`maxgame-0.1.28a-linux.tar.xz`, ~247 MiB) unpacks into the game
 directory:
 
 ```
-max-brh-0.1.28a-linux/
-  max-brh                    the client (rpath $ORIGIN/lib)
+maxgame-0.1.28a-linux/
+  maxgame                    the client (rpath $ORIGIN/lib)
   lib/libSDL3.so.0           SDL3 bundled
   run.sh                     a launch with LD_LIBRARY_PATH (an equivalent)
   data/                      509 files, the sha256 checked against data-inventory.json
@@ -117,14 +117,14 @@ max-brh-0.1.28a-linux/
   SHA256SUMS                 the hashes of all 526 package files
 ```
 
-**The AppImage** (`MAX-BRH-0.1.28a-x86_64.AppImage`, ~291 MiB) — one file, a
+**The AppImage** (`MAXGAME-0.1.28a-x86_64.AppImage`, ~291 MiB) — one file, a
 double click:
 
 ```
 AppDir/
-  AppRun, max-brh.desktop, max-brh.png (+ .DirIcon)
+  AppRun, maxgame.desktop, maxgame.png (+ .DirIcon)
   data/, remaster/           the same data and remaster inside the image
-  usr/bin/max-brh            rpath $ORIGIN/../lib
+  usr/bin/maxgame            rpath $ORIGIN/../lib
   usr/lib/libSDL3.so.0
   LICENSE, THIRD_PARTY_LICENSES.txt, README.txt, CHANGELOG.md, settings.jsonc
 ```
@@ -152,7 +152,7 @@ The artifacts — `installer/dist/linux/` (outside git): the archive, the AppIma
 `SHA256SUMS`, `staging-report.json`, `g4-summary.json`, `g4.log`. The intermediate
 files — `.tmp/linux-dist/`. Inside the container run `linux/build-distro.sh`
 (the build + packaging) and `linux/gate-g4.sh` (the gate), the sources `linux/AppRun` and
-`linux/max-brh.desktop`; `linux/Dockerfile` — the image.
+`linux/maxgame.desktop`; `linux/Dockerfile` — the image.
 
 ### The G4 gate
 

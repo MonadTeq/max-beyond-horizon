@@ -24,7 +24,7 @@ Unicode true
   !define UIDIR "ui"
 !endif
 !ifndef OUTFILE
-  !define OUTFILE "dist\MAX-BRH-0.1.28a-setup.exe"
+  !define OUTFILE "dist\MAXGAME-0.1.28a-setup.exe"
 !endif
 
 ; Geometry of the install-page console art (resources/install_in_progress_ui.png,
@@ -62,7 +62,7 @@ Name "${PRODUCT} ${VERSION}"
 Caption "${PRODUCT} ${VERSION}"
 UninstallCaption "Uninstall ${PRODUCT} ${VERSION}"
 OutFile "${OUTFILE}"
-InstallDir "$LOCALAPPDATA\MAX-BRH"
+InstallDir "$LOCALAPPDATA\MAXGAME"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 SetCompressorDictSize 64

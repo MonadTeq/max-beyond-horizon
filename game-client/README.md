@@ -105,7 +105,7 @@ Menu clicks (`ui.rs`) are voiced; unit/shot sounds are still only decoded.
   (a VS with the "Desktop development with C++" workload: MSVC + the Windows SDK are found through
   `vswhere` → `vcvars64`; Docker and mingw are no longer needed for Windows):
   `cargo build --release --locked -p max_app --no-default-features` under the default
-  target `x86_64-pc-windows-msvc` → PE32+ x86-64, **Subsystem=3 (Console)** (`max-brh.exe` +
+  target `x86_64-pc-windows-msvc` → PE32+ x86-64, **Subsystem=3 (Console)** (`maxgame.exe` +
   `bin/release/max_app-<ver>-windows-x86_64.zip`). The script checks
   Subsystem=3 and runs `--help`/`--demo SAVE1.CAM --turns 1` **natively**
   (no wine; the log — `build/smoke-logs/windows-msvc-console-smoke.log`): without the
@@ -114,10 +114,10 @@ Menu clicks (`ui.rs`) are voiced; unit/shot sounds are still only decoded.
 - Windows x64, the game build (an SDL3 window + sound): a native MSVC build on a
   Windows host through `powershell -File cicd\scripts\build-windows-ui.ps1`
   (`--no-default-features --features sdl-vcpkg,sound`, SDL3 from vcpkg) →
-  `bin/release/max_app-<ver>-windows-x86_64-ui.zip` (`max-brh.exe` + `SDL3.dll`).
+  `bin/release/max_app-<ver>-windows-x86_64-ui.zip` (`maxgame.exe` + `SDL3.dll`).
   The subsystem is **windows** (Subsystem=2): a double click opens an SDL3 window without
   a console; this build's `--help`/`--demo` are visible only with redirection
-  (`max-brh.exe --help > help.txt`). Verified on MSVC 14.51 + SDL3 3.4.20:
+  (`maxgame.exe --help > help.txt`). Verified on MSVC 14.51 + SDL3 3.4.20:
   the window `M.A.X. — Rust client (M4.2 HUD) v0.1.28a` opens, the sound is `rodio/cpal`
   (WASAPI, no separate DLLs). The toolchain requirements —
   `../docs/development/release-checklist.md` §6.1, the pitfalls walkthrough —

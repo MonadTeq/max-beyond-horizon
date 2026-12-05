@@ -127,7 +127,7 @@ BUNDLE_NAME="max_app-${VERSION}-linux-x86_64"
 BUNDLE="$OUT/$BUNDLE_NAME"
 TARBALL="$OUT/$BUNDLE_NAME.tar.gz"
 TARBALL_HASH="$TARBALL.sha256"
-BINARY="$ROOT/game-client/target/release/max-brh"
+BINARY="$ROOT/game-client/target/release/maxgame"
 CARGO_HOME_DIR="$ROOT/build/cargo-home"
 
 for required in "$ROOT/LICENSE" "$ROOT/CHANGELOG.md" "$ROOT/docs/development/release-checklist.md"; do
@@ -168,7 +168,7 @@ if [ "$DRY_RUN" = "1" ]; then
     printf '  mkdir -p %q\n' "$OUT_HOST/$BUNDLE_NAME/lib"
     printf '  docker run --rm -v %q -v %q -e CARGO_HOME=/cargo-home -w /src/game-client %q bash -c %q\n' \
         "$ROOT:/src" "$CARGO_HOME_DIR:/cargo-home" "$RUST_IMAGE" "$INNER"
-    printf '  cp %q %q\n' "$BINARY" "$BUNDLE/max-brh"
+    printf '  cp %q %q\n' "$BINARY" "$BUNDLE/maxgame"
     printf '  cp -a game-client/target/release/libSDL3.so* %q\n' "$BUNDLE/lib/"
     printf '  tar -C %q -czf %q %q\n' "$OUT_HOST" "$OUT_HOST/$BUNDLE_NAME.tar.gz" "$BUNDLE_NAME"
     if [ "$MAKE_TAG" = "1" ]; then
@@ -206,8 +206,8 @@ echo
 echo "== 2/3: упаковка $BUNDLE_NAME =="
 rm -rf "$BUNDLE"
 mkdir -p "$BUNDLE/lib"
-cp "$BINARY" "$BUNDLE/max-brh"
-chmod +x "$BUNDLE/max-brh"
+cp "$BINARY" "$BUNDLE/maxgame"
+chmod +x "$BUNDLE/maxgame"
 cp "$ROOT/LICENSE" "$BUNDLE/LICENSE"
 cp "$ROOT/CHANGELOG.md" "$BUNDLE/CHANGELOG.md"
 
@@ -227,7 +227,7 @@ cat > "$BUNDLE/run.sh" <<'EOF'
 set -euo pipefail
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 export LD_LIBRARY_PATH="$HERE/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-exec "$HERE/max-brh" "$@"
+exec "$HERE/maxgame" "$@"
 EOF
 chmod +x "$BUNDLE/run.sh"
 

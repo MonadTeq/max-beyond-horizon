@@ -11,8 +11,8 @@ and serve for cross-checking the game mechanics:
 - the **M.A.X. Port** port (klei1984) — the canonical C++ code of the logic and the visuals.
 
 **The project is called "M.A.X. : Beyond Rust Horizon"** (abbreviated **BRH** — from
-*Beyond Rust Horizon*). The client workspace lives in `game-client/`; the client binary keeps
-the `max-brh` name (`max-brh(.exe)`) — the repository directory and the deliverable are named
+*Beyond Rust Horizon*). The client workspace lives in `game-client/`; the client binary is
+named `maxgame` (`maxgame(.exe)`) — the repository directory and the deliverable are named
 separately. The full glossary of terms and abbreviations —
 [docs/glossary.md](docs/glossary.md).
 
@@ -95,7 +95,7 @@ Python 3; stack: tonic/prost, vendored ENet 1.3.18, SDL3, rodio).
 
 ```powershell
 # single-player / hot-seat (a window; without flags — GUI, --ui — a compatible alias):
-bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe
+bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\maxgame.exe
 #   New Game — single-player against the AI; Multiplayer Game → Hot Seat Game — 2–4 players.
 #   After the Players screen: mobilization (buying units, cargo, upgrades —
 #   the Buy Units/Upgrades toggle) → picking the landing point.
@@ -109,9 +109,9 @@ bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe
 # networked: first docker compose up -d --build, then Host/Join Network Game in the menu.
 ```
 
-The game build (`bin\release\max_app-*-windows-x86_64-ui\max-brh.exe`) — the Windows
+The game build (`bin\release\max_app-*-windows-x86_64-ui\maxgame.exe`) — the Windows
 (GUI) subsystem: a double click opens a window without a console; the `--help`/`--demo`
-parameters are shown only when the output is redirected (`max-brh.exe --help > help.txt`).
+parameters are shown only when the output is redirected (`maxgame.exe --help > help.txt`).
 Terminal and CI output is provided by the console client build
 `bin\release\max_app-*-windows-x86_64.zip` (the Console subsystem).
 

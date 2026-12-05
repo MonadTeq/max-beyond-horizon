@@ -6,7 +6,7 @@
 # Runs INSIDE installer/linux/Dockerfile, on the artifacts that
 # build-distro.sh wrote to /work/out:
 #
-#   docker run --rm -v <repo>:/src -v <work>:/work max-brh-linux-dist:0.1.28a \
+#   docker run --rm -v <repo>:/src -v <work>:/work maxgame-linux-dist:0.1.28a \
 #       bash /src/installer/linux/gate-g4.sh
 #
 # Checks:
@@ -96,8 +96,8 @@ EXPECTED_BYTES="$(jq -r '.totals.bytes' "$INV")"
 
 # --- 1. Artifacts ------------------------------------------------------------------
 section "1/8 artifacts"
-ARCHIVE="$(find "$OUT" -maxdepth 1 \( -name 'max-brh-*-linux.tar.gz' -o -name 'max-brh-*-linux.tar.xz' \) | sort | head -n 1)"
-APPIMAGE="$(find "$OUT" -maxdepth 1 -name 'MAX-BRH-*-x86_64.AppImage' | sort | head -n 1)"
+ARCHIVE="$(find "$OUT" -maxdepth 1 \( -name 'maxgame-*-linux.tar.gz' -o -name 'maxgame-*-linux.tar.xz' \) | sort | head -n 1)"
+APPIMAGE="$(find "$OUT" -maxdepth 1 -name 'MAXGAME-*-x86_64.AppImage' | sort | head -n 1)"
 if [ -n "$ARCHIVE" ]; then
     ok "archive: $(basename "$ARCHIVE") ($(stat -c %s "$ARCHIVE") bytes)"
 else
@@ -121,7 +121,7 @@ fi
     printf '\ngate-g4: no artifacts to test\n'
     exit 1
 }
-VERSION="$(basename "$ARCHIVE" | sed -E 's/^max-brh-(.*)-linux\.tar\.(gz|xz)$/\1/')"
+VERSION="$(basename "$ARCHIVE" | sed -E 's/^maxgame-(.*)-linux\.tar\.(gz|xz)$/\1/')"
 
 # --- 2. tar.gz: unpack and layout --------------------------------------------------
 section "2/8 archive: unpack + portable layout"
@@ -132,10 +132,10 @@ case "$ARCHIVE" in
     *.tar.xz) tar -xJf "$ARCHIVE" -C "$G4/tar" ;;
 esac
 CATALOG="$(find "$G4/tar" -maxdepth 1 -mindepth 1 -type d | sort | head -n 1)"
-if [ -n "$CATALOG" ] && [ "$(basename "$CATALOG")" = "max-brh-$VERSION-linux" ]; then
+if [ -n "$CATALOG" ] && [ "$(basename "$CATALOG")" = "maxgame-$VERSION-linux" ]; then
     ok "unpacked: $(basename "$CATALOG")/"
 else
-    bad "unpacked catalog is $(basename "${CATALOG:-<none>}")/, expected max-brh-$VERSION-linux/"
+    bad "unpacked catalog is $(basename "${CATALOG:-<none>}")/, expected maxgame-$VERSION-linux/"
 fi
 
 DATA_FILES="$(find "$CATALOG/data" -type f 2>/dev/null | wc -l)"
@@ -185,28 +185,28 @@ if [ -z "$MISSING_DOCS" ]; then
 else
     bad "missing package files:$MISSING_DOCS"
 fi
-if [ -x "$CATALOG/max-brh" ] && head -c 4 "$CATALOG/max-brh" | od -An -tx1 | tr -d ' \n' | grep -q '7f454c46'; then
-    ok "max-brh is an executable ELF"
+if [ -x "$CATALOG/maxgame" ] && head -c 4 "$CATALOG/maxgame" | od -An -tx1 | tr -d ' \n' | grep -q '7f454c46'; then
+    ok "maxgame is an executable ELF"
 else
-    bad "max-brh is missing or not executable"
+    bad "maxgame is missing or not executable"
 fi
 
 # --- 3. ldd ------------------------------------------------------------------------
 section "3/8 ldd: no missing libraries, SDL3 from the package"
-NOT_FOUND="$(env -u LD_LIBRARY_PATH ldd "$CATALOG/max-brh" 2>/dev/null | grep -c 'not found' || true)"
+NOT_FOUND="$(env -u LD_LIBRARY_PATH ldd "$CATALOG/maxgame" 2>/dev/null | grep -c 'not found' || true)"
 if [ "$NOT_FOUND" = "0" ]; then
     ok "ldd: every library resolved"
 else
-    env -u LD_LIBRARY_PATH ldd "$CATALOG/max-brh" | grep 'not found' | sed 's/^/        /'
+    env -u LD_LIBRARY_PATH ldd "$CATALOG/maxgame" | grep 'not found' | sed 's/^/        /'
     bad "ldd: $NOT_FOUND unresolved libraries"
 fi
-SDL_PATH="$(env -u LD_LIBRARY_PATH ldd "$CATALOG/max-brh" 2>/dev/null | awk '$1 ~ /^libSDL3/ { print $3 }')"
+SDL_PATH="$(env -u LD_LIBRARY_PATH ldd "$CATALOG/maxgame" 2>/dev/null | awk '$1 ~ /^libSDL3/ { print $3 }')"
 case "$SDL_PATH" in
     "$CATALOG"/lib/*) ok "libSDL3 resolved from the package: ${SDL_PATH#"$CATALOG"/}" ;;
     "") bad "libSDL3 is not a dynamic dependency of the binary" ;;
     *) bad "libSDL3 resolved outside the package: $SDL_PATH" ;;
 esac
-if readelf -d "$CATALOG/max-brh" | grep -Eq '(RUNPATH|RPATH).*\$ORIGIN/lib'; then
+if readelf -d "$CATALOG/maxgame" | grep -Eq '(RUNPATH|RPATH).*\$ORIGIN/lib'; then
     ok "RPATH \$ORIGIN/lib (the catalog runs from any directory)"
 else
     bad "the binary has no \$ORIGIN/lib rpath"
@@ -218,7 +218,7 @@ mkdir -p "$G4/smoke" "$G4/frames"
 cp "$SRC/origins/max-original/SAVE1.CAM" "$CATALOG/saves/SAVE1.CAM"
 
 DEMO_RC=0
-( cd "$G4/smoke" && "$CATALOG/max-brh" --demo "$CATALOG/saves/SAVE1.CAM" --turns 3 > "$G4/demo.log" 2>&1 ) || DEMO_RC=$?
+( cd "$G4/smoke" && "$CATALOG/maxgame" --demo "$CATALOG/saves/SAVE1.CAM" --turns 3 > "$G4/demo.log" 2>&1 ) || DEMO_RC=$?
 if [ "$DEMO_RC" = "0" ] \
     && grep -qE 'demo: save=.*turns=3 units=[0-9]+' "$G4/demo.log" \
     && grep -q 'state_digest=0x' "$G4/demo.log" \
@@ -229,7 +229,7 @@ else
 fi
 
 NG_RC=0
-( cd "$G4/smoke" && "$CATALOG/max-brh" --new-game --out "$G4/frames/frame.ppm" > "$G4/newgame.log" 2>&1 ) || NG_RC=$?
+( cd "$G4/smoke" && "$CATALOG/maxgame" --new-game --out "$G4/frames/frame.ppm" > "$G4/newgame.log" 2>&1 ) || NG_RC=$?
 if [ "$NG_RC" = "0" ] && [ -s "$G4/frames/frame.ppm" ] && [ "$(stat -c %s "$G4/frames/frame.ppm")" -gt 100000 ]; then
     ok "--new-game renders a frame from the packaged data ($(stat -c %s "$G4/frames/frame.ppm") bytes PPM)"
 else
@@ -269,7 +269,7 @@ Xvfb :91 -screen 0 1280x1024x24 -nolisten tcp > "$G4/xvfb-catalog.log" 2>&1 &
 XVFB_PID=$!
 sleep 1
 
-( cd "$G4/smoke" && exec env DISPLAY=:91 SDL_AUDIODRIVER=dummy "$CATALOG/max-brh" --ui --scale 1 ) \
+( cd "$G4/smoke" && exec env DISPLAY=:91 SDL_AUDIODRIVER=dummy "$CATALOG/maxgame" --ui --scale 1 ) \
     > "$G4/ui-catalog.log" 2>&1 &
 UI_PID=$!
 if wait_for "настройки загружены из" "$G4/ui-catalog.log" 300; then
@@ -311,8 +311,8 @@ chmod 755 "$APPFILE"
 ( cd "$APP_PLAYER/extract" && "$APPFILE" --appimage-extract > "$G4/appimage-extract.log" 2>&1 )
 EXTRACT_RC=$?
 ROOT="$APP_PLAYER/extract/squashfs-root"
-if [ "$EXTRACT_RC" = "0" ] && [ -x "$ROOT/usr/bin/max-brh" ]; then
-    ok "--appimage-extract: squashfs-root/usr/bin/max-brh"
+if [ "$EXTRACT_RC" = "0" ] && [ -x "$ROOT/usr/bin/maxgame" ]; then
+    ok "--appimage-extract: squashfs-root/usr/bin/maxgame"
 else
     bad "--appimage-extract failed (exit $EXTRACT_RC): $(tail -n 3 "$G4/appimage-extract.log" | tr '\n' ' ')"
 fi
@@ -323,8 +323,8 @@ else
     bad "AppDir data/: $APP_DATA_FILES files, expected $EXPECTED_FILES"
 fi
 if [ -f "$ROOT/remaster/remaster-manifest.json" ] && [ -x "$ROOT/AppRun" ] \
-    && [ -f "$ROOT/max-brh.desktop" ] && [ -e "$ROOT/.DirIcon" ]; then
-    ok "AppDir: AppRun, max-brh.desktop, .DirIcon/icon, remaster/ inside"
+    && [ -f "$ROOT/maxgame.desktop" ] && [ -e "$ROOT/.DirIcon" ]; then
+    ok "AppDir: AppRun, maxgame.desktop, .DirIcon/icon, remaster/ inside"
 else
     bad "AppDir is missing AppRun/.desktop/.DirIcon/remaster"
 fi
@@ -337,14 +337,14 @@ for name in MAX.RES PATCHES.RES COLOR.PAL; do
         bad "AppDir data/$name sha256 mismatch (want ${want:-?}, got ${got:-missing})"
     fi
 done
-APP_NOT_FOUND="$(env -u LD_LIBRARY_PATH ldd "$ROOT/usr/bin/max-brh" 2>/dev/null | grep -c 'not found' || true)"
+APP_NOT_FOUND="$(env -u LD_LIBRARY_PATH ldd "$ROOT/usr/bin/maxgame" 2>/dev/null | grep -c 'not found' || true)"
 if [ "$APP_NOT_FOUND" = "0" ]; then
     ok "AppDir ldd: every library resolved (usr/lib)"
 else
-    env -u LD_LIBRARY_PATH ldd "$ROOT/usr/bin/max-brh" | grep 'not found' | sed 's/^/        /'
+    env -u LD_LIBRARY_PATH ldd "$ROOT/usr/bin/maxgame" | grep 'not found' | sed 's/^/        /'
     bad "AppDir ldd: $APP_NOT_FOUND unresolved libraries"
 fi
-if readelf -d "$ROOT/usr/bin/max-brh" | grep -Eq '(RUNPATH|RPATH).*\$ORIGIN/\.\./lib'; then
+if readelf -d "$ROOT/usr/bin/maxgame" | grep -Eq '(RUNPATH|RPATH).*\$ORIGIN/\.\./lib'; then
     ok "AppDir RPATH \$ORIGIN/../lib"
 else
     bad "the AppImage binary has no \$ORIGIN/../lib rpath"
