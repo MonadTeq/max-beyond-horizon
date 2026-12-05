@@ -1,391 +1,395 @@
-# Площадка при гибели строителя, дым заводов и кадр работающего завода
+# The site when the builder dies, the factory smoke and the working factory frame
 
-Дата: 2026-12-05. Автор: Аналитик (DeepSeek v4 Pro). Адресат: Разработчик (Rust-порт,
-`max-brh/crates`; регенерация арт-банка — с Графическим программистом, если
-потребуется).
+Date: 2026-12-05. Author: Analyst (DeepSeek v4 Pro). Addressee: Developer (the Rust port,
+`max-brh/crates`; the art bank regeneration — with the Graphics Programmer, if
+needed).
 
-Источники истины (в порядке приоритета по правилам проекта): **Оракул Interplay**
-(данные оригинальной игры: `max-original/MAX.RES`, эмпирическая DOS-съёмка и
-разобранные форматы в `max-original-dasm/`), затем **Оракул Klei**
-(`max-cpp-port/` — «файл:строка»). Оракулы не изменялись. Порт — `max-brh/crates`
-(`max_core`, `max_app`, `max_render`) и арт-банк `max-brh-qa-tools/art-bank`.
+Sources of truth (in the project's priority order): **Interplay Oracle** (the original
+game's data: `max-original/MAX.RES`, the empirical DOS footage and the parsed formats
+in `max-original-dasm/`), then **Klei Oracle** (`max-cpp-port/` — "file:line"). The
+oracles were not modified. The port — `max-brh/crates` (`max_core`, `max_app`,
+`max_render`) and the art bank `max-brh-qa-tools/art-bank`.
 
-Терминология — по `object-classifier.md` и принятой в проекте: площадка =
-лента `LRGTAPE`/`SMLTAPE` + конусы `LRGCONES`/`SMLCONES` + плита
-`LRGSLAB`/`SMLSLAB`; «конструктор» — `CONSTRCT`, «инженер» — `ENGINEER`;
-«заводы» — производящие здания `LIGHTPLT`/`LANDPLT`/`AIRPLT`/`SHIPYARD`/`TRAINHAL`;
-«электростанция» — `POWERSTN`, «генератор» — `POWGEN`.
+Terminology — per `object-classifier.md` and the project's accepted one: the site =
+the `LRGTAPE`/`SMLTAPE` tape + the `LRGCONES`/`SMLCONES` cones + the
+`LRGSLAB`/`SMLSLAB` slab; "constructor" — `CONSTRCT`, "engineer" — `ENGINEER`;
+"plants" — the producing buildings `LIGHTPLT`/`LANDPLT`/`AIRPLT`/`SHIPYARD`/`TRAINHAL`;
+"power station" — `POWERSTN`, "generator" — `POWGEN`.
 
 ---
 
-## 0. Резюме
+## 0. Summary
 
-| № | Симптом | Правило оракула (файл:строка) | Корень в порте | Правка |
+| # | Symptom | Oracle rule (file:line) | Root in the port | Fix |
 |---|---|---|---|---|
-| 1 | Площадка остаётся при гибели строящего конструктора | `units_manager.cpp:3646-3805` (BuildClearing: `:3759-3778` + `access.cpp:1583-1627`) | двойное восстановление приказов в `start_explosion` (`max_core/src/unit_order.rs:3712-3714`): погибший строитель приходит в очистку с приказом `AWAIT`, а не `BUILD`, условие `access.rs:2423` ложно | один вызов `restore_orders()` вместо ручного присваивания и второго восстановления; привести условие очистки к C++ |
-| 2 | Дым заводов стал ярко-синим свечением | дым — пиксели кадра `image_base + 1` в циклических слотах 17–30 (`world.cpp:542-557`, замер по `MAX.RES`); цвета — серые 25–30 | HD-банк спрайтов квантован по **COLOR.PAL**, где слоты 9–31 — плейсхолдерная маджента; все дымовые индексы «слиплись» и тай-брейк свёл их к индексу 9 (рантайм — светло-синий) | превью-палитра квантователя — реальная системная палитра игры; перегенерировать банк |
-| 3 | Завод без сырья выглядит работающим | кадр `image_base + 1` только у реально строящего завода: `unitinfo.cpp:2768` (StartBuilding), `:3517` (SpawnNewUnit), `:4262` (CancelBuilding), `production_manager.cpp:702` (ValidateIndustry → BUILD_ABORT) | `factory_on_frame_active` (`max_app/src/render.rs:311-318`) не учитывает паузу `build_paused` — порт держит паузу в `ORDER_BUILD` (`production.rs:1781-1804`) | использовать готовый предикат `production::is_construction_running` (`production.rs:311-317`) |
+| 1 | The site stays when the building constructor dies | `units_manager.cpp:3646-3805` (BuildClearing: `:3759-3778` + `access.cpp:1583-1627`) | a double order restoration in `start_explosion` (`max_core/src/unit_order.rs:3712-3714`): the dead builder arrives at the clearing with the `AWAIT` order, not `BUILD`, the `access.rs:2423` condition is false | one `restore_orders()` call instead of the manual assignment and the second restoration; align the clearing condition with C++ |
+| 2 | The factory smoke became a bright-blue glow | the smoke — the pixels of the `image_base + 1` frame in the cyclic slots 17–30 (`world.cpp:542-557`, measured from `MAX.RES`); the colors — the gray 25–30 | the HD sprite bank is quantized by **COLOR.PAL**, where slots 9–31 are the placeholder magenta; all smoke indices "stuck" and the tie-break reduced them to index 9 (runtime — light blue) | the quantizer's preview palette — the game's real system palette; regenerate the bank |
+| 3 | A factory without raw looks working | the `image_base + 1` frame only on a really building factory: `unitinfo.cpp:2768` (StartBuilding), `:3517` (SpawnNewUnit), `:4262` (CancelBuilding), `production_manager.cpp:702` (ValidateIndustry → BUILD_ABORT) | `factory_on_frame_active` (`max_app/src/render.rs:311-318`) does not account for the `build_paused` pause — the port keeps the pause in `ORDER_BUILD` (`production.rs:1781-1804`) | use the ready predicate `production::is_construction_running` (`production.rs:311-317`) |
 
 ---
 
-## 1. Баг 1. «При уничтожении строящего конструктора площадка остаётся»
+## 1. Bug 1. "When the building constructor is destroyed, the site stays"
 
-### 1.1 Правило оракула
+### 1.1 The oracle rule
 
-**Что такое площадка и TempTape.** Призрак выбора места — временная лента
-`GameManager_TempTape` с родителем-строителем (спавн — `buildmenu.cpp:924`).
-Поставленная площадка — настоящие юниты мира: `DeployConstructionSiteUtilities`
-ставит ленту и конусы, и лента получает **родителем строителя**
-(`unitinfo.cpp:3802-3827`, `SetParent(this)` на `:3826`); плиту добавляет
-`PrepareConstructionSite` (`unitinfo.cpp:4122-4145`).
+**What the site and TempTape are.** The site-selection ghost is a temporary tape
+`GameManager_TempTape` with the builder parent (spawn — `buildmenu.cpp:924`). A
+placed site is real world units: `DeployConstructionSiteUtilities` places the tape
+and the cones, and the tape gets **the builder as its parent** (`unitinfo.cpp:3802-3827`,
+`SetParent(this)` at `:3826`); the slab is added by `PrepareConstructionSite`
+(`unitinfo.cpp:4122-4145`).
 
-**Очистка TempTape при гибели.** `UnitsManager_DestroyUnit` удаляет призрак
-выбора, чей родитель — погибающий юнит:
-`units_manager.cpp:2289-2293` (`GameManager_TempTape->GetParent() == unit` →
-уничтожение ленты и `TempTape = nullptr`). При отмене выбора призрак снимает
+**TempTape clearing on death.** `UnitsManager_DestroyUnit` removes the selection
+ghost whose parent is the dying unit: `units_manager.cpp:2289-2293`
+(`GameManager_TempTape->GetParent() == unit` → the tape is destroyed and
+`TempTape = nullptr`). On selection cancel the ghost is removed by
 `GameManager_SelectBuildSite` (`game_manager.cpp:3539-3542`).
 
-**Очистка поставленной площадки при гибели строителя.** Гибель идёт через взрыв:
+**Clearing a placed site when the builder dies.** The death goes through the
+explosion:
 
-1. Получение смертельного урона (`UnitInfo::AttackUnit`,
-   `unitinfo.cpp:1612-1616`): после `CheckIfDestroyed()` юнит переводится в
-   `ORDER_EXPLODE`/`ORDER_STATE_INIT`.
-2. `UnitsManager_StartExplosion` (`units_manager.cpp:3915-4004`) ставит эффект
-   взрыва и вызывает `unit->RestoreOrders()` (`:3993`). Здесь важный нюанс:
-   перед взрывом `prior_orders` строителя уже `ORDER_BUILD` (записано
-   `SetNewOrderInt` при переводе в `EXPLODE`), а `orders` — `EXPLODE`, поэтому
-   особый случай `prior == orders` в `RestoreOrders` (`unitinfo.cpp:3783-3794`)
-   **не срабатывает** — погибший строитель возвращается в `ORDER_BUILD`/
-   `BUILD_IN_PROGRESS` с ненулевым `build_time`. Это и есть флаг, который читает
-   очистка.
-3. `UnitsManager_ProgressExplosion` (`units_manager.cpp:4006-4032`) в середине
-   анимации взрыва отпускает родителя и, если он погиб, вызывает
+1. Receiving lethal damage (`UnitInfo::AttackUnit`, `unitinfo.cpp:1612-1616`): after
+   `CheckIfDestroyed()` the unit moves to `ORDER_EXPLODE`/`ORDER_STATE_INIT`.
+2. `UnitsManager_StartExplosion` (`units_manager.cpp:3915-4004`) places the
+   explosion effect and calls `unit->RestoreOrders()` (`:3993`). An important
+   nuance: before the explosion the builder's `prior_orders` is already
+   `ORDER_BUILD` (written by `SetNewOrderInt` at the `EXPLODE` transition), and
+   `orders` is `EXPLODE`, so the special case `prior == orders` in `RestoreOrders`
+   (`unitinfo.cpp:3783-3794`) **does not fire** — the dead builder returns to
+   `ORDER_BUILD`/`BUILD_IN_PROGRESS` with a non-zero `build_time`. That is exactly
+   the flag the clearing reads.
+3. `UnitsManager_ProgressExplosion` (`units_manager.cpp:4006-4032`) in the middle of
+   the explosion animation releases the parent and, if it died, calls
    `UnitsManager_BuildClearing(parent, true)` (`:4015-4023`).
 4. `UnitsManager_BuildClearing` (`units_manager.cpp:3646-3805`):
    - `is_build_unfinished = unit->build_time != 0` (`:3656`);
    - `UnitsManager_DestroyUnit(unit, mode)` (`:3753`);
-   - **правило очистки площадки** (`:3759-3778`): если у юнита флаги
-     `BUILDING|STANDALONE`, либо `orders == ORDER_BUILD` и стройка не закончена,
-     либо `orders == ORDER_CLEAR`, то `Access_DestroyUtilities(клетка,
-     remove_slabs = true, remove_rubble = …, false, false)` (`:3777`) — то есть
-     **лента и конусы удаляются всегда, плита — по `remove_slabs`**;
-   - для конструктора (`CONSTRCT` + `ORDER_BUILD` + малые обломки `SMLRUBLE`)
-     клетка предварительно переносится на якорь площадки
-     (`Access_GetConstructionUtility`, `:3761-3774`) — конструктор может стоять в
-     углу 2×2-площадки.
+   - **the site clearing rule** (`:3759-3778`): if the unit has the
+     `BUILDING|STANDALONE` flags, or `orders == ORDER_BUILD` and the construction is
+     unfinished, or `orders == ORDER_CLEAR`, then `Access_DestroyUtilities(cell,
+     remove_slabs = true, remove_rubble = …, false, false)` (`:3777`) — i.e. **the
+     tape and the cones are always removed, the slab — by `remove_slabs`**;
+   - for a constructor (`CONSTRCT` + `ORDER_BUILD` + the small rubble `SMLRUBLE`)
+     the cell is first moved to the site's anchor
+     (`Access_GetConstructionUtility`, `:3761-3774`) — a constructor can stand in a
+     corner of a 2×2 site.
 5. `Access_DestroyUtilities` (`access.cpp:1583-1627`): `SMLTAPE`/`LRGTAPE`/
-   `SMLCONES`/`LRGCONES` — всегда (`:1591-1596`), плиты — при `remove_slabs`
+   `SMLCONES`/`LRGCONES` — always (`:1591-1596`), the slabs — at `remove_slabs`
    (`:1604-1609`).
 
-**Итог оракула:** при гибели строителя во время стройки площадка (лента, конусы
-и плита) **снимается с карты**, на клетке остаются обломки (`SMLRUBLE`/
-`LRGRUBLE`) по обычным правилам. Призрак выбора (TempTape) снимается отдельно —
-в `DestroyUnit` по родителю.
+**The oracle result:** when the builder dies during construction, the site (tape,
+cones and slab) is **removed from the map**, the rubble (`SMLRUBLE`/`LRGRUBLE`)
+stays on the cell per the usual rules. The selection ghost (TempTape) is removed
+separately — in `DestroyUnit` by the parent.
 
-**Оговорка по Оракулу Interplay.** Прямого дизассембла DOS-функции аналога
-`BuildClearing` в `max-original-dasm/` на момент среза нет; правило выше — по
-Оракулу Klei, который является построчным портом оригинала и по правилам
-проекта служит референсом по структуре/именам. Если владельцу нужна
-Interplay-степень доказательства, точка сверки — RE-стенд
-(`max-original-dasm/`, DOSBox-X), см. `README.md` и `findings-order-state-cargo.md`
-(методика: `maxrun.flat` + LE-фиксапы).
+**A reservation on the Interplay Oracle.** There is no direct disassembly of the
+DOS `BuildClearing` analog in `max-original-dasm/` at the snapshot moment; the rule
+above is per the Klei Oracle, which is a line-by-line port of the original and per
+the project rules serves as the structure/name reference. If the owner needs an
+Interplay-grade proof, the cross-check point is the RE bench (`max-original-dasm/`,
+DOSBox-X), see `README.md` and `findings-order-state-cargo.md` (the methodology:
+`maxrun.flat` + LE fixups).
 
-### 1.2 Вероятный корень в порте
+### 1.2 The probable root in the port
 
-Порт имеет полный аналог очистки — `access::build_clearing`
-(`max-brh/crates/max_core/src/access.rs:2368-2441`) — и вызывает его из
-`unit_order::progress_explosion` (`unit_order.rs:3746-3779`). Но условие очистки
-утилит в `access.rs:2418-2426` требует `unit.orders == Build` (либо квадратный/
-`STANDALONE`), а погибший строитель приходит туда с приказом **`AWAIT`** из-за
-двойного восстановления в `start_explosion`:
+The port has the full clearing analog — `access::build_clearing`
+(`max-brh/crates/max_core/src/access.rs:2368-2441`) — and calls it from
+`unit_order::progress_explosion` (`unit_order.rs:3746-3779`). But the utility
+clearing condition in `access.rs:2418-2426` requires `unit.orders == Build` (or
+quad/`STANDALONE`), and the dead builder arrives there with the **`AWAIT`** order
+due to the double restoration in `start_explosion`:
 
-- `max-brh/crates/max_core/src/unit_order.rs:3712-3714`: сначала ручное
-  `orders = prior_orders; state = prior_state` (→ `BUILD`/`BUILD_IN_PROGRESS`),
-  затем `restore_orders(...)` (`unit_order.rs:205-220` — полный порт
-  `UnitInfo::RestoreOrders`). Второй вызов видит `prior == orders == Build` и для
-  `CONSTRCT` (которого нет в списке исключений `unitinfo.cpp:3784-3785`)
-  переводит и приказ, и prior в `AWAIT`/`EXECUTING_ORDER`.
-- Далее `state` затирается на `Destroy` (`unit_order.rs:3723`), а приказ
-  остаётся `AWAIT`. В C++ в этот момент приказ — `ORDER_BUILD` (одно
-  восстановление, `units_manager.cpp:3993`).
-- Поэтому в `access.rs:2423` условие `unit.orders == UnitOrder::Build` ложно,
-  `destroy_utilities` не вызывается — **лента, конусы и плита остаются на карте**
-  с «родителем» — погибшим строителем.
+- `max-brh/crates/max_core/src/unit_order.rs:3712-3714`: first the manual
+  `orders = prior_orders; state = prior_state` (→ `BUILD`/`BUILD_IN_PROGRESS`), then
+  `restore_orders(...)` (`unit_order.rs:205-220` — the full port of
+  `UnitInfo::RestoreOrders`). The second call sees `prior == orders == Build` and
+  for `CONSTRCT` (which is not in the exception list `unitinfo.cpp:3784-3785`)
+  moves both the order and the prior to `AWAIT`/`EXECUTING_ORDER`.
+- Then `state` is overwritten with `Destroy` (`unit_order.rs:3723`), and the order
+  stays `AWAIT`. In C++ at this moment the order is `ORDER_BUILD` (one restoration,
+  `units_manager.cpp:3993`).
+- So in `access.rs:2423` the condition `unit.orders == UnitOrder::Build` is false,
+  `destroy_utilities` is not called — **the tape, the cones and the slab stay on
+  the map** with the dead builder as the "parent".
 
-Вторичные расхождения той же функции (закрыть вместе с правкой):
+Secondary divergences of the same function (close together with the fix):
 
-- нет ветки `ORDER_CLEAR` (бульдозер: C++ снимает утилиты и **не** трогает
-  обломки — `skip_rubble_removal`, `units_manager.cpp:3741-3745, 3759-3778`);
-- нет переноса клетки на якорь площадки для `CONSTRCT` (`:3761-3774`);
-- условие без уточнения `build_time != 0` (C++ чистит только незавершённую
-  стройку).
+- no `ORDER_CLEAR` branch (the bulldozer: C++ removes the utilities and does **not**
+  touch the rubble — `skip_rubble_removal`, `units_manager.cpp:3741-3745, 3759-3778`);
+- no cell move to the site's anchor for `CONSTRCT` (`:3761-3774`);
+- the condition without the `build_time != 0` refinement (C++ clears only the
+  unfinished construction).
 
-Призрак выбора в порте — чистая презентация (`max_app/src/buildsite.rs`), юнита
-мира нет, поэтому очистки `DestroyUnit` для него не требуется; при гибели
-строителя в режиме `SELECT_SITE` призрак должен сниматься UI (проверить, что
-сброс выделения/приказа убирает его).
+The selection ghost in the port is pure presentation (`max_app/src/buildsite.rs`),
+there is no world unit, so the `DestroyUnit` clearing is not needed for it; when
+the builder dies in the `SELECT_SITE` mode the ghost must be removed by the UI
+(check that the selection/order reset removes it).
 
-### 1.3 Что менять Разработчику
+### 1.3 What the Developer must change
 
-1. В `start_explosion` (`max_core/src/unit_order.rs:3712-3714`) убрать ручное
-   присваивание `orders/state` — оставить **один** вызов `restore_orders()`
-   (он уже содержит особый случай C++ `RestoreOrders`). Инвариант после правки:
-   у погибшего конструктора `orders == prior_orders == Build`, как в C++.
-2. Условие очистки в `access::build_clearing` (`access.rs:2418-2426`) привести к
-   C++ `:3759-3778`: `BUILDING|STANDALONE` (уже есть как `is_quad()|STANDALONE`),
-   `Build && build_time != 0`, `Clear`; для `CONSTRCT` + `Build` + `SMLRUBLE` —
-   перенести клетку на якорь площадки (`construction_utility`) перед
-   `destroy_utilities`; для бульдозера в `Clear` — не удалять обломки.
-3. Проверить снятие UI-призрака площадки при гибели строителя в `SELECT_SITE`.
+1. In `start_explosion` (`max_core/src/unit_order.rs:3712-3714`) remove the manual
+   `orders/state` assignment — keep **one** `restore_orders()` call (it already
+   contains the C++ `RestoreOrders` special case). The post-fix invariant: the dead
+   constructor has `orders == prior_orders == Build`, as in C++.
+2. Align the clearing condition in `access::build_clearing` (`access.rs:2418-2426`)
+   with the C++ `:3759-3778`: `BUILDING|STANDALONE` (already there as
+   `is_quad()|STANDALONE`), `Build && build_time != 0`, `Clear`; for `CONSTRCT` +
+   `Build` + `SMLRUBLE` — move the cell to the site's anchor
+   (`construction_utility`) before `destroy_utilities`; for the bulldozer in
+   `Clear` — do not remove the rubble.
+3. Check the removal of the UI site ghost when the builder dies in `SELECT_SITE`.
 
-### 1.4 Регресс-тест
+### 1.4 Regression test
 
-- **Unit** (`max_core/src/unit_order_tests.rs`): после `start_explosion` у
-  конструктора в `ORDER_BUILD` с `build_time > 0` приказ и prior остаются
-  `Build` (одно восстановление, особый случай не срабатывает) — прямой тест
-  двойного восстановления.
-- **Интеграционный** (`max_core/tests/*.rs`): площадка стоит, конструктор
-  строит (`build_time > 0`) → убить его (атака/`hits = 0` → `ORDER_EXPLODE`) →
-  прогнать тики до конца анимации взрыва → на карте **нет** `LRGTAPE`/
-  `LRGCONES`/`LRGSLAB`, есть `SMLRUBLE` (на суше), строитель удалён. Вариант
-  `ENGINEER` (1×1, `SMLTAPE`/`SMLCONES`/`SMLSLAB`) — то же.
-- **QA** (опционально, `max-brh-qa/scripts/`): сценарий «конструктор строит →
-  враг убивает → кадр: площадки нет, обломки на месте».
+- **Unit** (`max_core/src/unit_order_tests.rs`): after `start_explosion` a
+  constructor in `ORDER_BUILD` with `build_time > 0` keeps the order and the prior
+  as `Build` (one restoration, the special case does not fire) — a direct test of
+  the double restoration.
+- **Integration** (`max_core/tests/*.rs`): the site stands, the constructor builds
+  (`build_time > 0`) → kill it (an attack/`hits = 0` → `ORDER_EXPLODE`) → run the
+  ticks to the explosion animation end → the map has **no** `LRGTAPE`/`LRGCONES`/
+  `LRGSLAB`, there is `SMLRUBLE` (on land), the builder is removed. The `ENGINEER`
+  variant (1×1, `SMLTAPE`/`SMLCONES`/`SMLSLAB`) — the same.
+- **QA** (optional, `max-brh-qa/scripts/`): the "constructor builds → the enemy
+  kills → frame: no site, the rubble in place" scenario.
 
 ---
 
-## 2. Баг 2. «Дым заводов стал ярко-синим свечением»
+## 2. Bug 2. "The factory smoke became a bright-blue glow"
 
-### 2.1 Правило оракула: как оригинал анимирует завод
+### 2.1 The oracle rule: how the original animates a plant
 
-**Кадрового цикла и FLC нет.** Заводы в `MAX.RES` — мультикадровые спрайты
-(`ImageMultiHeader`/SPW) ровно из 10 кадров: **2 кадра корпуса** (0 —
-выключен/пустой, 1 — включён, в нём нарисован дым) + **8 кадров-коннекторов**
-(`D_*`, `connector_image_base = 2`). Покадровой анимации по времени у корпуса
-нет: DOS-съёмка (`max-original-dasm/formats/unit-animation.md` §7.2) показывает
-статичный корпус; «рабочий» вид — это удержание кадра `image_base + 1`, а не
-листание (закрыто по оракулу в `visual-1to1-status.md` §44, C1/C2). `UnitInfo::
-Animate` (`unitinfo.cpp:5056`) листает кадры только у `ANIMATED`-типов (радар,
-взрывы, дым ракет) и покачивает остальных — к заводам отношения не имеет.
+**There is no frame cycle and no FLC.** The plants in `MAX.RES` are multi-frame
+sprites (`ImageMultiHeader`/SPW) of exactly 10 frames: **2 body frames** (0 —
+off/empty, 1 — on, the smoke is drawn in it) + **8 connector frames** (`D_*`,
+`connector_image_base = 2`). The body has no per-frame time animation: the DOS
+footage (`max-original-dasm/formats/unit-animation.md` §7.2) shows a static body;
+the "working" look is holding the `image_base + 1` frame, not flipping (closed per
+the oracle in `visual-1to1-status.md` §44, C1/C2). `UnitInfo::Animate`
+(`unitinfo.cpp:5056`) flips frames only for `ANIMATED` types (radar, explosions,
+missile smoke) and sways the rest — it has nothing to do with the plants.
 
-**Дым — палитровые слоты, а не отдельные спрайты.** Пиксели дыма нарисованы в
-кадре 1 индексами из циклических диапазонов системной палитры. Замер по
-`MAX.RES` (декодер `max-original-dasm/tools/spw_parser.py`, кадр 1 заводов):
+**The smoke is palette slots, not separate sprites.** The smoke pixels are drawn in
+frame 1 with the indices of the system palette's cyclic ranges. Measured from
+`MAX.RES` (the decoder `max-original-dasm/tools/spw_parser.py`, frame 1 of the
+plants):
 
-| Спрайт | Кадры | Дымовых пикселей в 17–30 | из них 25–30 (серые) | 17–20 | 21–24 |
+| Sprite | Frames | Smoke pixels in 17–30 | of which 25–30 (gray) | 17–20 | 21–24 |
 |---|---:|---:|---:|---:|---:|
 | `LIGHTPLT` (84×124) | 10 | 1073 | 696 | 196 | 181 |
 | `LANDPLT` (71×123) | 10 | 898 | 698 | 58 | 142 |
 | `AIRPLT` (117×96) | 10 | 740 | 614 | 71 | 81 |
 | `POWERSTN` (117×124) | 10 | 614 | 0 | 606 | 8 |
 
-Кадр 0 всех заводов циклических индексов не содержит вовсе — дым появляется
-только в кадре «включён». Помимо дымовых слотов кадр 1 содержит по 5–22
-пикселя в диапазонах 9–12/13–16 (свечение/маяк на корпусе) — это важно для
-бага 2: индекс 9 входит в множество индексов кадра.
+The frame 0 of all plants contains no cyclic indices at all — the smoke appears
+only in the "on" frame. Besides the smoke slots, frame 1 contains 5–22 pixels in
+the 9–12/13–16 ranges (the glow/beacon on the body) — this matters for bug 2:
+index 9 belongs to the frame's index set.
 
-**Цвета слотов.** Системная палитра игры = собственная палитра `FRAMEPIC` для
-слотов 0–63/160–255 + палитра мира `.WRL` для 64–159
-(`world.cpp:329-334` — `ApplyPaletteAndTints`; порт — `max_app/src/assets.rs:946-976`,
-наложение `system_palette_bytes` `assets.rs:721-729`). Цвета слотов дыма (замер
-по палитре `FRAMEPIC`):
+**The slot colors.** The game's system palette = the `FRAMEPIC` own palette for
+slots 0–63/160–255 + the `.WRL` world palette for 64–159 (`world.cpp:329-334` —
+`ApplyPaletteAndTints`; the port — `max_app/src/assets.rs:946-976`, the
+`system_palette_bytes` overlay `assets.rs:721-729`). The smoke slot colors
+(measured from the `FRAMEPIC` palette):
 
-| Слоты | Цвет (R,G,B) | Что это |
+| Slots | Color (R,G,B) | What it is |
 |---|---|---|
-| 9–12 | (203,203,255)/(171,171,227)/(99,91,223)… | светло-синее «свечение» |
-| 13–16 | (255,255,159)/(243,171,103)/(235,51,51)… | маяк (жёлтый/оранжевый/красный) |
-| 17–20 | (23,99,135)/(43,63,75)/(15,15,15)… | тёмно-бирюзовый |
-| 21–24 | (183,103,0)/(75,59,39)/(15,15,15)… | коричневый |
-| **25–30** | **(15,15,15)…(87,83,83)** | **серые — основной цвет дыма** |
-| 96–127 (в системной палитре — `.WRL`) | у `SNOW_1` 96–116 и 123–127 — (79,127,163)…(99,139,163) | вода (голубые); 117–122 тоже циклические, но цвета местности (на `SNOW_1` смешанные) |
+| 9–12 | (203,203,255)/(171,171,227)/(99,91,223)… | the light-blue "glow" |
+| 13–16 | (255,255,159)/(243,171,103)/(235,51,51)… | the beacon (yellow/orange/red) |
+| 17–20 | (23,99,135)/(43,63,75)/(15,15,15)… | dark turquoise |
+| 21–24 | (183,103,0)/(75,59,39)/(15,15,15)… | brown |
+| **25–30** | **(15,15,15)…(87,83,83)** | **gray — the main smoke color** |
+| 96–127 (in the system palette — `.WRL`) | for `SNOW_1` 96–116 and 123–127 — (79,127,163)…(99,139,163) | water (blues); 117–122 are also cyclic, but terrain colors (mixed on `SNOW_1`) |
 
-**Циклы.** `World::InitColorCycles` (`world.cpp:542-557`) — 11 диапазонов,
-вращение DAC-слотов в `UpdateColorAnimations` (`world.cpp:190-240`):
-9–12 @9 fps, 13–16 @6 fps, 17–20 @9 fps, 21–24 @6 fps, **25–30 @2 fps**, 31 @6 fps,
-96–102/103–109 @8 fps, 110–116 @10 fps, 117–122/123–127 @6 fps. Дым «плывёт»
-именно вращением слотов 17–20/21–24/25–30, цвет при этом остаётся серо-бурым.
+**The cycles.** `World::InitColorCycles` (`world.cpp:542-557`) — 11 ranges, the DAC
+slot rotation in `UpdateColorAnimations` (`world.cpp:190-240`): 9–12 @9 fps,
+13–16 @6 fps, 17–20 @9 fps, 21–24 @6 fps, **25–30 @2 fps**, 31 @6 fps,
+96–102/103–109 @8 fps, 110–116 @10 fps, 117–122/123–127 @6 fps. The smoke "flows"
+exactly by the rotation of slots 17–20/21–24/25–30, the color stays gray-brown.
 
-**Итог оракула:** дым завода — серые (серо-бурые с тёмно-бирюзовыми/коричневыми
-вкраплениями) пиксели кадра `image_base + 1`, оживлённые палитровыми циклами;
-никакого синего свечения в данных нет.
+**The oracle result:** the factory smoke — gray (gray-brown with dark turquoise/
+brown inclusions) pixels of the `image_base + 1` frame, animated by the palette
+cycles; there is no blue glow in the data.
 
-### 2.2 Вероятный корень в порте: чужая палитра квантователя HD-индекс-карт
+### 2.2 The probable root in the port: a foreign palette of the HD index-map quantizer
 
-HD-спрайты — индекс-карты (один индекс палитры на тексель), которые рантайм
-перекрашивает системной палитрой (`max_render/src/hd_sprites.rs`; контракт R4).
-Банк Фазы 4 собирается так (`max-brh-qa-tools/art-bank/README.md` §«Индекс-домен»,
-строки 165–187): кадр разворачивается в превью через палитру → xBRZ 1.8 →
-**квантование в множество индексов исходного кадра по RGB-расстоянию в
-превью-палитре**, тай-брейк — меньший индекс (`art-bank/src/scale.rs:215-252`).
+The HD sprites are index maps (one palette index per texel) that the runtime
+recolors with the system palette (`max_render/src/hd_sprites.rs`; the R4 contract).
+The Phase-4 bank is built like this (`max-brh-qa-tools/art-bank/README.md`
+§"Index domain", lines 165–187): the frame is expanded into a preview through the
+palette → xBRZ 1.8 → **quantization into the source frame's index set by the RGB
+distance in the preview palette**, the tie-break — the smaller index
+(`art-bank/src/scale.rs:215-252`).
 
-Превью-палитра квантователя — **COLOR.PAL** (`art-bank/src/data.rs:182-195`,
-`preview_palette`), а не системная палитра игры. В `COLOR.PAL` слоты 9–31 и
-64–127 — плейсхолдерная маджента (замер: (53,1,63)·4 = (212,4,252) для **всех**
-этих слотов), тогда как рантайм красит те же индексы реальными цветами
-`FRAMEPIC`/`.WRL`. В превью все дымовые индексы 17–30 имеют **одинаковый** цвет,
-поэтому поиск ближайшего индекса для каждого дымового текселя даёт ничью, и
-тай-брейк «меньший индекс» сводит весь дым к младшему «маджента-индексу»
-множества кадра: **9** у заводов, в кадре которых есть слоты 9–12
-(`LIGHTPLT`/`LANDPLT`/`AIRPLT`), **15** у `POWERSTN`, 13–16 у `SHIPYARD`/
+The quantizer's preview palette is **COLOR.PAL** (`art-bank/src/data.rs:182-195`,
+`preview_palette`), not the game's system palette. In `COLOR.PAL` slots 9–31 and
+64–127 are the placeholder magenta (measured: (53,1,63)·4 = (212,4,252) for **all**
+these slots), while the runtime colors the same indices with the real
+`FRAMEPIC`/`.WRL` colors. In the preview all the smoke indices 17–30 have **the
+same** color, so the nearest-index search for every smoke texel ties, and the
+"smaller index" tie-break reduces all the smoke to the frame set's smallest
+"magenta index": **9** for the plants whose frame contains slots 9–12
+(`LIGHTPLT`/`LANDPLT`/`AIRPLT`), **15** for `POWERSTN`, 13–16 for `SHIPYARD`/
 `TRAINHAL`.
 
-В рантайме индекс 9 — светло-синий (203,203,255), индекс 15 — красный
-(235,51,51), 13 — жёлтый маячный. Отсюда «дым стал ярко-синим свечением» у
-заводов и «иначе анимируется» у электростанции (пар покраснел).
+At runtime index 9 is light blue (203,203,255), index 15 is red (235,51,51), 13 is
+the yellow beacon one. Hence "the smoke became a bright-blue glow" for the plants
+and "animates differently" for the power station (the steam turned red).
 
-Замер закоммиченного банка (`max-brh-assets/hd/sources_x2/unit_sprite_*_001_x2.png`,
-полезная нагрузка — канал R):
+Measurement of the committed bank
+(`max-brh-assets/hd/sources_x2/unit_sprite_*_001_x2.png`, the payload — the R
+channel):
 
-| Спрайт | В оригинале текселей в 17–30 | В банке: индекс 9 (9–12) | В банке: 13–16 | В банке: 17–30 |
+| Sprite | In the original, texels in 17–30 | In the bank: index 9 (9–12) | In the bank: 13–16 | In the bank: 17–30 |
 |---|---:|---:|---:|---:|
 | `LIGHTPLT` | 1073 | **4122** | 0 | 0 |
 | `LANDPLT` | 898 | **3532** | 0 | 0 |
 | `AIRPLT` | 740 | **3036** | 0 | 0 |
 | `POWERSTN` | 614 | 0 | **2372 (=15)** | 0 |
-| `SHIPYARD` | 212 (в 21–24) | 0 | **916** | 0 |
+| `SHIPYARD` | 212 (in 21–24) | 0 | **916** | 0 |
 
-**Связь с недавними правками.** Двойной поворот палитры в HD-пути спрайтов
-(«огни генераторов не мигали») был исправлен коммитом `6f0aa0ae` — HD-рендерер
-теперь получает статичную системную палитру и кадр циклов
-(`max_app/src/render.rs:1462-1473, 1522-1528`). Синий дым — **другой** дефект
-той же зоны: не двойной поворот, а **чужая палитра на этапе сборки банка**
-(индексы кадра записаны по `COLOR.PAL`, а красятся системной палитрой). Правка
-воды/индекс-карт тайлов (`a3241769`) его не вызывает — она затрагивает
-`HdTile`-тайлы, а не спрайты. Дефект проявляется только в HD-режиме (с
-`c578b6e0` HD S=2 — режим по умолчанию); в 1:1 дым серый, так как рисуются
-оригинальные кадры и системная палитра.
+**The link to the recent fixes.** The double palette rotation in the sprite HD
+path ("the generator lights did not blink") was fixed by commit `6f0aa0ae` — the HD
+renderer now receives the static system palette and the cycle frame
+(`max_app/src/render.rs:1462-1473, 1522-1528`). The blue smoke is **another** defect
+of the same zone: not the double rotation, but a **foreign palette at the bank
+build stage** (the frame indices were written by `COLOR.PAL`, but are colored with
+the system palette). The water/tile index-map fix (`a3241769`) does not cause it —
+it touches the `HdTile` tiles, not the sprites. The defect shows only in the HD
+mode (since `c578b6e0` HD S=2 is the default mode); in 1:1 the smoke is gray,
+because the original frames and the system palette are drawn.
 
-### 2.3 Что менять Разработчику
+### 2.3 What the Developer must change
 
-1. `art-bank/src/data.rs:189-195` (`preview_palette`): строить превью-палитру из
-   **реальной системной палитры игры** — собственной палитры `FRAMEPIC` из
-   `MAX.RES` (в `art-bank/src/chrome.rs:345-356` уже есть «палитра окна как
-   таблица квантователя» — переиспользовать), а не из `COLOR.PAL`. Для слотов
-   64–159 (в рантайме — `.WRL`, своя у каждой планеты) решение за Графическим
-   программистом: либо каноническая планета для расстояний квантователя, либо
-   явное правило «не квантовать циклические слоты при ничьей»; **минимум** для
-   этого дефекта — слоты 0–63/160–255 из `FRAMEPIC`, чтобы 9–31 получили
-   реальные цвета маяков/дыма.
-2. Перегенерировать банк: `extract` (режим спрайтов из `meta/recipe.json`) →
-   `freeze` → `encode` → `check` (гейты Г0/Г1/Г2/Г2′/Г3/Г5); осознанно
-   перезаморозить `max-brh-assets/hd/meta/sources.sha256` (байты спрайтов
-   изменятся).
-3. (Рекомендуется) Расширить гейт `check`: распределение текселей банка по
-   циклическим диапазонам кадра обязано совпадать по диапазонам с исходным
-   кадром (дым 17–30 не может уезжать в 9–16), а не только «индексы ⊆ исходник»
-   (Г2).
+1. `art-bank/src/data.rs:189-195` (`preview_palette`): build the preview palette
+   from the **game's real system palette** — the `FRAMEPIC` own palette from
+   `MAX.RES` (in `art-bank/src/chrome.rs:345-356` there is already "the window
+   palette as the quantizer table" — reuse it), not from `COLOR.PAL`. For slots
+   64–159 (at runtime — `.WRL`, its own per planet) the decision is the Graphics
+   Programmer's: either a canonical planet for the quantizer distances, or the
+   explicit rule "do not quantize the cyclic slots at a tie"; the **minimum** for
+   this defect — slots 0–63/160–255 from `FRAMEPIC`, so that 9–31 get the real
+   beacon/smoke colors.
+2. Regenerate the bank: `extract` (the sprite mode from `meta/recipe.json`) →
+   `freeze` → `encode` → `check` (gates Г0/Г1/Г2/Г2′/Г3/Г5); deliberately re-freeze
+   `max-brh-assets/hd/meta/sources.sha256` (the sprite bytes will change).
+3. (Recommended) Extend the `check` gate: the bank texel distribution over the
+   frame's cyclic ranges must match the source frame by the ranges (the smoke
+   17–30 cannot move into 9–16), not just "the indices ⊆ the source" (Г2).
 
-### 2.4 Регресс-тест
+### 2.4 Regression test
 
-- **art-bank** (тест или гейт `check`): для кадров 1 `LIGHTPLT`/`LANDPLT`/
-  `AIRPLT` в банке **ноль** текселей в диапазонах 9–16, а тексели 17–30
-  присутствуют в количестве, сопоставимом с исходным кадром; для `POWERSTN` —
-  ноль в 13–16 и сохранение 17–20. Тот же критерий — в `check.rs` по всем
-  заводским спрайтам.
-- **max_app** (`max_app/tests/hd_presentation.rs`): кадр работающего завода в
-  HD при `dt > 0` — пиксели области дыма серые (не (203,203,255) и не красные);
-  при `dt = 0` — статично серые.
-- **Визуально** (Пользователь/владелец): A/B кадр HD-завода против оригинала —
-  дым серый, колышется.
+- **art-bank** (a test or the `check` gate): for the frames 1 of `LIGHTPLT`/
+  `LANDPLT`/`AIRPLT` the bank has **zero** texels in the 9–16 ranges, and the 17–30
+  texels are present in a count comparable with the source frame; for `POWERSTN` —
+  zero in 13–16 and the 17–20 preservation. The same criterion — in `check.rs` for
+  all the plant sprites.
+- **max_app** (`max_app/tests/hd_presentation.rs`): the working plant's HD frame at
+  `dt > 0` — the smoke area pixels are gray (not (203,203,255) and not red); at
+  `dt = 0` — statically gray.
+- **Visual** (User/owner): an A/B of the HD plant frame against the original — the
+  smoke is gray, undulating.
 
 ---
 
-## 3. Баг 3. «Завод без сырья показывается работающим»
+## 3. Bug 3. "A factory without raw is shown as working"
 
-### 3.1 Правило оракула: по какому состоянию выбирается кадр завода
+### 3.1 The oracle rule: which state selects the plant frame
 
-Кадр корпуса завода меняется **только по приказу**, не по времени:
+The plant's body frame changes **only by the order**, not by time:
 
-- **включился** — `UnitInfo::StartBuilding` (`unitinfo.cpp:2751`), стационарная
-  ветка: завод списывает сырьё/энергию/рабочих, ставит
-  `ORDER_STATE_EXECUTING_ORDER` и рисует `DrawSpriteFrame(image_base + 1)`
+- **started** — `UnitInfo::StartBuilding` (`unitinfo.cpp:2751`), the stationary
+  branch: the plant spends the raw/energy/workers, sets
+  `ORDER_STATE_EXECUTING_ORDER` and draws `DrawSpriteFrame(image_base + 1)`
   (`:2757-2768`);
-- **выпустил юнит** — `UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3488-3518`):
+- **spawned a unit** — `UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3488-3518`):
   `orders = ORDER_BUILD`, `state = ORDER_STATE_UNIT_READY`,
-  `DrawSpriteFrame(image_base)` (`:3513-3517`) — дым гаснет, пока игрок не
-  выведет юнит/не продолжится очередь;
-- **остановка/отмена** — `UnitInfo::CancelBuilding` (`unitinfo.cpp:4231-4262`):
-  стационарная ветка переводит завод в `ORDER_HALT_BUILDING(_2)` и рисует
+  `DrawSpriteFrame(image_base)` (`:3513-3517`) — the smoke goes out until the
+  player moves the unit out/the queue continues;
+- **stop/cancel** — `UnitInfo::CancelBuilding` (`unitinfo.cpp:4231-4262`): the
+  stationary branch moves the plant to `ORDER_HALT_BUILDING(_2)` and draws
   `DrawSpriteFrame(image_base)` (`:4235-4241, :4262`);
-- **выключение питания** — `PowerDown` рисует `image_base` (`unitinfo.cpp:5132`),
-  включение — `image_base + 1` (`units_manager.cpp:2945-2962`, `:2954`).
+- **power off** — `PowerDown` draws `image_base` (`unitinfo.cpp:5132`), power on —
+  `image_base + 1` (`units_manager.cpp:2945-2962`, `:2954`).
 
-**Нехватка сырья гасит кадр через BUILD_ABORT.** `ProductionManager::
-ValidateIndustry` (`production_manager.cpp:677-711`): если комплекс завода не
-покрывает спрос (сырьё/энергия/рабочие), заводу ставится `ORDER_BUILD`/
+**A raw shortage extinguishes the frame through BUILD_ABORT.** `ProductionManager::
+ValidateIndustry` (`production_manager.cpp:677-711`): if the plant's complex does
+not cover the demand (raw/energy/workers), the plant gets `ORDER_BUILD`/
 `ORDER_STATE_BUILD_ABORT` (`:702`). `UnitsManager_ProcessOrderBuild`
-(`units_manager.cpp:2900-2904`) обрабатывает `BUILD_ABORT` вызовом
-`CancelBuilding` — то есть **завод без сырья переходит в `HALT_BUILDING_2` и
-рисует кадр `image_base` (без дыма)**, очередь и `build_time` при этом
-сохраняются. Когда ресурсы появляются, `ProductionManager_UpdateIndustryOrders`
-(`production_manager.cpp:806-828`) находит заводы в `HALT_BUILDING_2` с
-`storage == 0`, оплачивает и вызывает `BuildOrder()` (`:819`) →
-`StartBuilding` → кадр снова `+1`.
+(`units_manager.cpp:2900-2904`) handles `BUILD_ABORT` by calling `CancelBuilding` —
+i.e. **a factory without raw moves to `HALT_BUILDING_2` and draws the `image_base`
+frame (no smoke)**, the queue and `build_time` are kept. When the resources appear,
+`ProductionManager_UpdateIndustryOrders` (`production_manager.cpp:806-828`) finds
+the plants in `HALT_BUILDING_2` with `storage == 0`, pays and calls `BuildOrder()`
+(`:819`) → `StartBuilding` → the frame is `+1` again.
 
-**Итог оракула:** дым (`image_base + 1`) виден ровно тогда, когда завод
-**реально строит в этом ходу**: `ORDER_BUILD`, не `UNIT_READY`, оплата прошла
-(не было `BUILD_ABORT`/`HALT_BUILDING*`), `build_time > 0`, очередь не пуста.
-Это та же предиката, которой панель показывает строку `Usage` (в порте она уже
-единая: `max_core/src/production.rs:308-310` и `max_app/src/panels.rs:2662`).
+**The oracle result:** the smoke (`image_base + 1`) is visible exactly when the
+plant **really builds this turn**: `ORDER_BUILD`, not `UNIT_READY`, the payment
+went through (no `BUILD_ABORT`/`HALT_BUILDING*`), `build_time > 0`, the queue is
+not empty. This is the same predicate by which the panel shows the `Usage` line
+(in the port it is already shared: `max_core/src/production.rs:308-310` and
+`max_app/src/panels.rs:2662`).
 
-### 3.2 Вероятный корень в порте
+### 3.2 The probable root in the port
 
-Порт моделирует паузу не через `BUILD_ABORT`/`HALT_BUILDING`, а флагом
-`build_paused` **не покидая `ORDER_BUILD`** (`max_core/src/production.rs:1781-1804`,
-`power.rs:953-967`). А предикат кадра `factory_on_frame_active`
-(`max_app/src/render.rs:311-318`) проверяет только `orders == Build` и
-исключает состояния `UnitReady`/`BuildCancel`/`BuildAbort` — он **не смотрит**
-на `build_paused`, очередь и `build_time`. Поэтому приостановленный завод
-(без сырья в комплексе, событие `PausedNoMaterials`) продолжает рисовать кадр
-`image_base + 1` с дымом — «завод без сырья выглядит работающим». Внутренняя
-несогласованность порта: панель уже говорит `Usage 0/…` (тот же
-`is_construction_running`, `panels.rs:2662`), а спрайт «работает».
+The port models the pause not through `BUILD_ABORT`/`HALT_BUILDING`, but with the
+`build_paused` flag **without leaving `ORDER_BUILD`**
+(`max_core/src/production.rs:1781-1804`, `power.rs:953-967`). And the frame
+predicate `factory_on_frame_active` (`max_app/src/render.rs:311-318`) checks only
+`orders == Build` and excludes the `UnitReady`/`BuildCancel`/`BuildAbort` states —
+it does **not look** at `build_paused`, the queue and `build_time`. So a paused
+plant (no raw in the complex, the `PausedNoMaterials` event) keeps drawing the
+`image_base + 1` frame with the smoke — "a factory without raw looks working". An
+internal port inconsistency: the panel already says `Usage 0/…` (the same
+`is_construction_running`, `panels.rs:2662`), while the sprite "works".
 
-### 3.3 Что менять Разработчику
+### 3.3 What the Developer must change
 
-1. `factory_on_frame_active` (`max_app/src/render.rs:311-318`) заменить на
-   связку `production::is_factory(unit_type) &&
-   production::is_construction_running(unit)` — готовый предикат
-   `max_core/src/production.rs:311-317` (`Build`, не `UnitReady`,
-   `!build_paused`, `build_time > 0`, очередь не пуста). Проверка на
-   `BuildCancel`/`BuildAbort` из старого предиката при этом не теряется:
-   отмена в порте сразу переводит приказ в `HaltBuilding(_2)`
-   (`production.rs:1618-1623`), а состояние `BuildAbort` порт не использует.
-2. Убедиться, что после фикса бага 2 (серый дым в HD) и фикса бага 3
-   (пауза → кадр 0) поведение 1:1 и HD совпадает: паузовый завод — без дыма,
-   строящий — серый дым.
+1. Replace `factory_on_frame_active` (`max_app/src/render.rs:311-318`) with the
+   pair `production::is_factory(unit_type) &&
+   production::is_construction_running(unit)` — the ready predicate
+   `max_core/src/production.rs:311-317` (`Build`, not `UnitReady`, `!build_paused`,
+   `build_time > 0`, the queue not empty). The `BuildCancel`/`BuildAbort` check of
+   the old predicate is not lost: a cancel in the port immediately moves the order
+   to `HaltBuilding(_2)` (`production.rs:1618-1623`), and the `BuildAbort` state is
+   not used by the port.
+2. Make sure that after the bug 2 fix (gray smoke in HD) and the bug 3 fix (pause →
+   frame 0) the 1:1 and HD behavior matches: a paused plant — no smoke, a building
+   one — gray smoke.
 
-### 3.4 Регресс-тест
+### 3.4 Regression test
 
-- **Unit** (`max_app/tests/building_frames.rs`): завод с `build_paused = true`
-  рисует `image_base` (выключен); завод с очередью и `build_time > 0` —
-  `image_base + 1`; пустая очередь — `image_base`; `UNIT_READY` — `image_base`.
-- **Интеграционный** (`max_core/tests/*.rs` + `max_app`): завод в комплексе без
-  шахты/склада → ход: событие `PausedNoMaterials`, кадр выключенного завода;
-  подключить `ADUMP` → следующий ход — кадр включённого. Строка `Usage` панели
-  согласована с кадром (один предикат).
-- **QA** (опционально): сценарий «завод без сырья» — кадр без дыма, `Usage 0/…`.
+- **Unit** (`max_app/tests/building_frames.rs`): a plant with `build_paused = true`
+  draws `image_base` (off); a plant with a queue and `build_time > 0` —
+  `image_base + 1`; an empty queue — `image_base`; `UNIT_READY` — `image_base`.
+- **Integration** (`max_core/tests/*.rs` + `max_app`): a plant in a complex without
+  a mine/warehouse → a turn: the `PausedNoMaterials` event, the off-plant frame;
+  connect an `ADUMP` → the next turn — the on frame. The panel's `Usage` line is
+  consistent with the frame (one predicate).
+- **QA** (optional): the "factory without raw" scenario — the frame without the
+  smoke, `Usage 0/…`.
 
 ---
 
-## 4. Сводная таблица источников
+## 4. The source summary table
 
-| Дефект | Правило оракула | Корень в порте | Правка | Регресс |
+| Defect | Oracle rule | Root in the port | Fix | Regression |
 |---|---|---|---|---|
-| 1. Площадка при гибели строителя | `units_manager.cpp:3759-3778` (+ `:3646-3805`), `access.cpp:1583-1627`, TempTape — `units_manager.cpp:2289-2293` | двойной `restore_orders` — `max_core/src/unit_order.rs:3712-3714`; условие `access.rs:2423` не срабатывает | один `restore_orders()`; условие очистки по C++ `:3759-3778` (+ветка `CLEAR`, перенос клетки к якорю) | unit: приказ после взрыва = `Build`; интеграция: площадки нет, обломки есть |
-| 2. Синий дым | дым = слоты 17–30 кадра `image_base+1`, циклы `world.cpp:542-557`, цвета `FRAMEPIC` (25–30 — серые) | превью-палитра квантователя = `COLOR.PAL` (`art-bank/src/data.rs:189-195`), маджента-тай → индекс 9/15 (`scale.rs:215-252`) | превью-палитра из реальной системной палитры; перегенерировать банк (`extract`→`freeze`→`encode`→`check`) | гейт: 0 текселей 9–16 в дыме заводов; HD-кадр — серый дым |
-| 3. Завод без сырья «работает» | `unitinfo.cpp:2768`/`:3517`/`:4262`; пауза — `production_manager.cpp:702` + `units_manager.cpp:2900-2904`; возврат — `production_manager.cpp:806-828` | `factory_on_frame_active` (`max_app/src/render.rs:311-318`) не видит `build_paused` (`production.rs:1781-1804`) | предикат = `is_factory && is_construction_running` (`production.rs:311-317`) | unit: пауза/пустая очередь/`UNIT_READY` → кадр 0; интеграция: `ADUMP` подключён/отключён |
+| 1. The site when the builder dies | `units_manager.cpp:3759-3778` (+ `:3646-3805`), `access.cpp:1583-1627`, TempTape — `units_manager.cpp:2289-2293` | the double `restore_orders` — `max_core/src/unit_order.rs:3712-3714`; the `access.rs:2423` condition does not fire | one `restore_orders()`; the clearing condition per C++ `:3759-3778` (+ the `CLEAR` branch, the cell move to the anchor) | unit: the order after the explosion = `Build`; integration: no site, the rubble present |
+| 2. The blue smoke | the smoke = the 17–30 slots of the `image_base+1` frame, the cycles `world.cpp:542-557`, the `FRAMEPIC` colors (25–30 — gray) | the quantizer's preview palette = `COLOR.PAL` (`art-bank/src/data.rs:189-195`), the magenta tie → index 9/15 (`scale.rs:215-252`) | the preview palette from the real system palette; regenerate the bank (`extract`→`freeze`→`encode`→`check`) | gate: 0 texels 9–16 in the plant smoke; the HD frame — gray smoke |
+| 3. A factory without raw "works" | `unitinfo.cpp:2768`/`:3517`/`:4262`; the pause — `production_manager.cpp:702` + `units_manager.cpp:2900-2904`; the return — `production_manager.cpp:806-828` | `factory_on_frame_active` (`max_app/src/render.rs:311-318`) does not see `build_paused` (`production.rs:1781-1804`) | the predicate = `is_factory && is_construction_running` (`production.rs:311-317`) | unit: pause/empty queue/`UNIT_READY` → frame 0; integration: `ADUMP` connected/disconnected |
 
-## 5. Методика замеров (воспроизводимость)
+## 5. The measurement methodology (reproducibility)
 
-- Индексы кадров спрайтов: `python max-original-dasm/tools/spw_parser.py
-  max-original/MAX.RES:<TAG>` (`frame(index)` → пиксели-индексы);
-  палитра `FRAMEPIC` — первые 768 байт ресурса (смещение 8 байт заголовка),
-  палитра `.WRL` — `max-original-dasm/tools/wrl_parser.py`, палитра `COLOR.PAL` —
-  первые 768 байт ×4 (6-битная).
-- Полезная нагрузка банка: PNG `max-brh-assets/hd/sources_x2/
-  unit_sprite_<TAG>_<FRAME>_x2.png`, канал R = индекс палитры, A = покрытие.
-- Ключевые ссылки: `max-original-dasm/formats/unit-animation.md` (§2, §7.2, §7.3 —
-  эмпирическая DOS-съёмка), `max-brh-docs/analysis/visual-1to1-status.md` §44
-  (C1/C2 по оракулу), `max-brh-qa-tools/art-bank/README.md` (пайплайн
-  индекс-домена и гейты).
+- The sprite frame indices: `python max-original-dasm/tools/spw_parser.py
+  max-original/MAX.RES:<TAG>` (`frame(index)` → the pixel indices); the `FRAMEPIC`
+  palette — the first 768 bytes of the resource (an 8-byte header offset), the
+  `.WRL` palette — `max-original-dasm/tools/wrl_parser.py`, the `COLOR.PAL` palette
+  — the first 768 bytes ×4 (6-bit).
+- The bank payload: PNG `max-brh-assets/hd/sources_x2/
+  unit_sprite_<TAG>_<FRAME>_x2.png`, the R channel = the palette index, A = the
+  coverage.
+- The key references: `max-original-dasm/formats/unit-animation.md` (§2, §7.2,
+  §7.3 — the empirical DOS footage), `max-brh-docs/analysis/visual-1to1-status.md`
+  §44 (C1/C2 per the oracle), `max-brh-qa-tools/art-bank/README.md` (the
+  index-domain pipeline and the gates).

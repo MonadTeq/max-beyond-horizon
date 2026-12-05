@@ -1,333 +1,342 @@
-# Разбор двух дефектов владельца: «на 24-м ходу ходы перестали передаваться» и «ATTACKING без выстрела»
+# Breakdown of two owner defects: "on turn 24 the turns stopped being handed over" and "ATTACKING without a shot"
 
-Дата: 2026-12-05. Автор: Аналитик (DeepSeek v4 Pro). Источники: Оракул Interplay
-(первичный) — `max-cpp-port` (Klei), порт — `max-brh` (коммиты `41935852`,
-`44b7d8e5`, `1a17d71d`, `68427f6e`), диссасемблер не привлекался: поведение
-полностью покрывается C++-оракулом. Все ссылки — файл:строка; код не приводится.
+Date: 2026-12-05. Author: Analyst (DeepSeek v4 Pro). Sources: Interplay Oracle
+(primary) — `max-cpp-port` (Klei), the port — `max-brh` (commits `41935852`,
+`44b7d8e5`, `1a17d71d`, `68427f6e`), the disassembler was not used: the behavior
+is fully covered by the C++ oracle. All references are file:line; no code is
+quoted.
 
-Связанные документы: `ai-port-status.md` (разделы «2026-12-04 (вечер)» и
-«(вечер, 2)» — история тех же правок), `golden-triage.md`; открытый блокер
-**QA-SOAK-CLOSE-HANG** (карантин soak, коммит `ad41a609`).
+Related documents: `ai-port-status.md` (the "2026-12-04 (evening)" and
+"(evening, 2)" sections — the history of the same fixes), `golden-triage.md`;
+the open blocker **QA-SOAK-CLOSE-HANG** (soak quarantine, commit `ad41a609`).
 
 ---
 
-## 0. Правки порта под подозрением
+## 0. Port fixes under suspicion
 
-| Правка | Что меняла | Точки регрессии |
+| Fix | What it changed | Regression points |
 |---|---|---|
-| `1a17d71d` | `task_events_pending` стал держать закрытие хода для `Fire`/`Explode` и для `MoveToAttack`/`ExecutingOrder`, который «выстрелит на следующем проходе» (`game.rs:2950-2952`, `3034-3064`) | Клауза «выстрелит» — портовое дополнение; оракульный предикат такой клаузы не имеет (`access.cpp:2273-2280`) |
-| `44b7d8e5` | Заморозка чужих команд (`order_pass_frozen`, `game.rs:3014-3023`), per-team дренаж закрытия, `pursue_enemy` 1:1, `renew_attack_orders`, два фикса зависаний закрытия | Исключения заморозки (`Fire`/`Explode`/`Destroy`) порождают **замороженные чужие частицы** |
-| `41935852` | speed-per-shot: выстрел списывает долю скорости (`combat.rs:515-534` = оракул `unitinfo.cpp:4195-4211`), после залпа `speed == 0` | Взаимодействие с `renew_attack_orders` (порог `speed > 0`) |
-| `68427f6e` | (контекст) предикат был сделан оракульно-глобальным, затем `44b7d8e5` вернул per-team по решению владельца 2026-12-04 | Отменён; фиксы стройки остались |
+| `1a17d71d` | `task_events_pending` started holding the turn close for `Fire`/`Explode` and for a `MoveToAttack`/`ExecutingOrder` that "will fire on the next pass" (`game.rs:2950-2952`, `3034-3064`) | The "will fire" clause is a port addition; the oracle predicate has no such clause (`access.cpp:2273-2280`) |
+| `44b7d8e5` | Freezing foreign teams (`order_pass_frozen`, `game.rs:3014-3023`), per-team close drain, `pursue_enemy` 1:1, `renew_attack_orders`, two fixes of close hangs | The freeze exceptions (`Fire`/`Explode`/`Destroy`) produce **frozen foreign particles** |
+| `41935852` | speed-per-shot: a shot consumes a share of the speed (`combat.rs:515-534` = oracle `unitinfo.cpp:4195-4211`), after the salvo `speed == 0` | Interaction with `renew_attack_orders` (the `speed > 0` threshold) |
+| `68427f6e` | (context) the predicate was made oracle-global, then `44b7d8e5` returned the per-team one per the owner decision 2026-12-04 | Reverted; the build fixes stayed |
 
 ---
 
-## 1. БАГ 1. «На 24-м ходу ходы перестали передаваться»
+## 1. BUG 1. "On turn 24 the turns stopped being handed over"
 
-### 1.1 Оракул: что держит передачу хода
+### 1.1 The oracle: what holds the turn handover
 
-Передача хода — это цикл дренажа закрытия: Turn Based —
+The turn handover is the close-drain loop: Turn Based —
 `while (Access_AreTaskEventsPending()) GameManager_ProgressTurn();`
-(`game_manager.cpp:488-490`), concurrent-раунд — `:549-558`. Страховки в оракуле
-нет: цикл крутится, пока предикат истинен; каждый `ProgressTurn` — один полный
-`ProcessTick(false)` (`game_manager.cpp:2586`).
+(`game_manager.cpp:488-490`), a concurrent round — `:549-558`. The oracle has no
+safety net: the loop spins while the predicate is true; every `ProgressTurn` is
+one full `ProcessTick(false)` (`game_manager.cpp:2586`).
 
-Предикат `Access_AreTaskEventsPending` (`access.cpp:2270-2319`) обходит все пять
-списков **всех команд** и возвращает истину, если есть:
+The predicate `Access_AreTaskEventsPending` (`access.cpp:2270-2319`) walks all
+five lists of **all teams** and returns true if there is:
 
-* приказ `FIRE`/`EXPLODE`/`ACTIVATE`/`AWAIT_TAPE_POSITIONING`/`AWAIT_DISABLE_UNIT`/
-  `AWAIT_STEAL_UNIT`/`AWAIT_SCALING` в любом состоянии, состояние `DESTROY`
+* an order `FIRE`/`EXPLODE`/`ACTIVATE`/`AWAIT_TAPE_POSITIONING`/`AWAIT_DISABLE_UNIT`/
+  `AWAIT_STEAL_UNIT`/`AWAIT_SCALING` in any state, the state `DESTROY`
   (`:2273-2276`);
-* движение не в `EXECUTING_ORDER`: `MOVE`/`MOVE_TO_UNIT`/`MOVE_TO_ATTACK`
-  (`:2277-2279`), плюс generic-клауза `ORDER_STATE_INIT` (`:2280`);
-* специальная обработка `NEW_ORDER` (`:2281-2300`): команда игрока без запроса
-  пути и без пути повторно запрашивает путь либо переводится в `ISSUING_PATH`,
-  группа — через `Access_ProcessNewGroupOrder`; воздушный юнит — через
-  `Access_ProcessGroupAirPath`; иначе — `Paths_RequestPath`;
-* непустой `UnitsManager_DelayedAttackTargets[команда]` для **любой** команды
+* movement not in `EXECUTING_ORDER`: `MOVE`/`MOVE_TO_UNIT`/`MOVE_TO_ATTACK`
+  (`:2277-2279`), plus the generic `ORDER_STATE_INIT` clause (`:2280`);
+* the special `NEW_ORDER` handling (`:2281-2300`): a player's team unit without a
+  path request and without a path re-requests the path or is moved to
+  `ISSUING_PATH`, a group — through `Access_ProcessNewGroupOrder`; an air unit —
+  through `Access_ProcessGroupAirPath`; otherwise — `Paths_RequestPath`;
+* a non-empty `UnitsManager_DelayedAttackTargets[team]` for **any** team
   (`:2308-2312`).
 
-«Зависшая задача» = юнит в состоянии, из которого машина порядка не выходит:
-предикат тогда истинен вечно, а цикл `:488-490` не завершается — именно это
-наблюдается как «ходы перестали передаваться». Оракул опирается на то, что
-каждое состояние за конечное число проходов переходит в следующее (наведение —
-ограниченное число шагов угла, отдача — счётчик кадров, рост/усадка — счётчик
-`scaler_adjust`, лента — счётчик `moved`, путь — трата `speed` до нуля).
+A "hung task" = a unit in a state the order machine never leaves: the predicate
+is then true forever, and the `:488-490` loop never ends — this is exactly what
+is observed as "the turns stopped being handed over". The oracle relies on every
+state transitioning to the next within a finite number of passes (aiming — a
+bounded number of angle steps, recoil — a frame counter, growth/shrink — the
+`scaler_adjust` counter, the tape — the `moved` counter, the route — spending
+`speed` down to zero).
 
-### 1.2 Порт: та же конструкция
+### 1.2 The port: the same construction
 
-* дренаж открывается в `end_local_turn_with_timer` (`universe.rs:2434-2467`):
-  пакет `06` (`refresh_orders`), фаза `END_TURN`, `begin_end_turn_movement`;
-* приложение тикает, пока `turn_close_pending()` (`local.rs:2000-2011`,
-  `universe.rs:1399-1403`, `2475-2477`) — без лимита проходов;
-* предикат — `task_events_pending` (`game.rs:2920-2983`), **только юниты
-  закрывающейся команды** (решение владельца 2026-12-04, `game.rs:2925-2929`);
-  клаузы: приказы `:2933-2946` (оракульные), «выстрелит на следующем проходе»
-  `:2950-2952`, маршрут строителя `:2954-2960` (портовое дополнение),
+* the drain opens in `end_local_turn_with_timer` (`universe.rs:2434-2467`):
+  packet `06` (`refresh_orders`), the `END_TURN` phase, `begin_end_turn_movement`;
+* the app ticks while `turn_close_pending()` (`local.rs:2000-2011`,
+  `universe.rs:1399-1403`, `2475-2477`) — with no pass limit;
+* the predicate is `task_events_pending` (`game.rs:2920-2983`), **only the units
+  of the closing team** (owner decision 2026-12-04, `game.rs:2925-2929`); the
+  clauses: the orders `:2933-2946` (oracle ones), "will fire on the next pass"
+  `:2950-2952`, the builder's route `:2954-2960` (a port addition),
   `delayed_attack_targets[team]` `:2966-2972`, `units_active[team]` `:2974-2980`;
-* счётчик проходов дренажа — `closing_turn_passes` (`game.rs:2803-2808`,
-  `universe.rs:2489-2491`) — готовая трасса для диагностики;
-* маркер в логе приложения — «End Turn: waiting for units to finish moving»
+* the drain pass counter — `closing_turn_passes` (`game.rs:2803-2808`,
+  `universe.rs:2489-2491`) — a ready-made trace for diagnostics;
+* the app log marker — "End Turn: waiting for units to finish moving"
   (`hud.rs:2069-2075`).
 
-### 1.3 Кандидаты «вечно держит ход» в порте (СПИСОК)
+### 1.3 Candidates "holding the turn forever" in the port (THE LIST)
 
-| # | Состояние/клауза | Сходится? | Статус и ссылки |
+| # | State/clause | Converges? | Status and references |
 |---|---|---|---|
-| 1 | `Fire` без цели / любое состояние `Fire` | Да | `process_order_fire` (`unit_order.rs:2887-2933`) = `units_manager.cpp:2781-2825`; наведение сходится за ≤7 проходов (`combat.rs:674-719` = `unitinfo.cpp:5207`), отдача — счётчик (`combat.rs:544-557`), `restore_orders` возвращает приказ (`unit_order.rs:205-220` = `unitinfo.cpp:3783-3801`); `PendingAttacks` разбирается при отсутствии `OrdersPending` (`game.rs:2516-2518` = `units_manager.cpp:1884-1929`); юниты-частицы ставят `OrdersPending` (`unit_order.rs:4431-4434` = `units_manager.cpp:3268-3271`) — ограничено временем полёта |
-| 2 | Движение в `NEW_ORDER` без пути / с устаревшим путём | Да (после `44b7d8e5`) | Повторный запрос пути и групп-барьер (`unit_order.rs:2608-2629`); провал поиска → `blocked_on_path_request` (`pathfinding.rs:240-255`, `unit_order.rs:358-372` = `unitinfo.cpp:3628-3652`); `MOVE_TO_ATTACK` в радиусе без пути → `ExecutingOrder` (`pathfinding.rs:240-252`) |
-| 3 | `AwaitScaling` / рост здания | Да (после `44b7d8e5`) | Фикс вырожденного `prior == IDLE/BUILDING_READY` (`building_ready`, `unit_order.rs:3403-3497`) и парковки `AwaitScaling`-сам-в-себя (`unit_order.rs:4164-4204`); счётчик `scaler_adjust` ограничен |
-| 4 | `AwaitTapePositioning` | Да (после `68427f6e`) | Лента ограничена (`position_in_tape`, `unit_order.rs:849-928`); строитель вне ленты больше не застревает (`site_covers_builder` + отказ в `apply_packet_08`) |
-| 5 | `AwaitDisableUnit`/`AwaitStealUnit` | Да | Тряска 16 шагов → `ExecutingOrder` → попытка → `Await` (`unit_order.rs:4214-4261`) |
-| 6 | `delayed_attack_targets` / `units_active` (baton) | Да | `assess_attacks` round-robin по всем командам (`combat.rs:968-1016` = `units_manager.cpp:4490-4611`) → `clear_delayed_reactions` (`game.rs:2465-2487` = `units_manager.cpp:3456-3466`); baton очищается в начале каждого прохода (`game.rs:2503-2504` = `units_manager.cpp:1867-1869`) |
-| 7 | `Sentry` | Не входит в предикат | Generic-клауза `INIT` оракула сознательно не портирована — драйвер шлёт `Sentry`/`INIT` (`game.rs:2912-2919`); sentry не меняет состояние (`unit_order.rs:3901-3911` = `units_manager.cpp:3029-3041`) |
-| 8 | **«Выстрелит на следующем проходе» + замороженная чужая частица** | **НЕТ** | Главный кандидат, разбор ниже |
-| 9 | Маршрут строителя + pin чужой ракеты | **НЕТ** (частный случай №8) | Разбор ниже |
+| 1 | `Fire` without a target / any `Fire` state | Yes | `process_order_fire` (`unit_order.rs:2887-2933`) = `units_manager.cpp:2781-2825`; aiming converges within ≤7 passes (`combat.rs:674-719` = `unitinfo.cpp:5207`), recoil — a counter (`combat.rs:544-557`), `restore_orders` returns the order (`unit_order.rs:205-220` = `unitinfo.cpp:3783-3801`); `PendingAttacks` is drained when `OrdersPending` is absent (`game.rs:2516-2518` = `units_manager.cpp:1884-1929`); particle units set `OrdersPending` (`unit_order.rs:4431-4434` = `units_manager.cpp:3268-3271`) — bounded by the flight time |
+| 2 | Movement in `NEW_ORDER` without a path / with a stale path | Yes (after `44b7d8e5`) | The path re-request and the group barrier (`unit_order.rs:2608-2629`); a search failure → `blocked_on_path_request` (`pathfinding.rs:240-255`, `unit_order.rs:358-372` = `unitinfo.cpp:3628-3652`); `MOVE_TO_ATTACK` in range without a path → `ExecutingOrder` (`pathfinding.rs:240-252`) |
+| 3 | `AwaitScaling` / building growth | Yes (after `44b7d8e5`) | The fix of the degenerate `prior == IDLE/BUILDING_READY` (`building_ready`, `unit_order.rs:3403-3497`) and of the `AwaitScaling`-into-itself parking (`unit_order.rs:4164-4204`); the `scaler_adjust` counter is bounded |
+| 4 | `AwaitTapePositioning` | Yes (after `68427f6e`) | The tape is bounded (`position_in_tape`, `unit_order.rs:849-928`); the builder outside the tape no longer sticks (`site_covers_builder` + the refusal in `apply_packet_08`) |
+| 5 | `AwaitDisableUnit`/`AwaitStealUnit` | Yes | A 16-step shake → `ExecutingOrder` → attempt → `Await` (`unit_order.rs:4214-4261`) |
+| 6 | `delayed_attack_targets` / `units_active` (baton) | Yes | `assess_attacks` round-robin over all teams (`combat.rs:968-1016` = `units_manager.cpp:4490-4611`) → `clear_delayed_reactions` (`game.rs:2465-2487` = `units_manager.cpp:3456-3466`); the baton is cleared at the start of every pass (`game.rs:2503-2504` = `units_manager.cpp:1867-1869`) |
+| 7 | `Sentry` | Not in the predicate | The oracle's generic `INIT` clause is deliberately not ported — the driver sends `Sentry`/`INIT` (`game.rs:2912-2919`); sentry does not change the state (`unit_order.rs:3901-3911` = `units_manager.cpp:3029-3041`) |
+| 8 | **"Will fire on the next pass" + a frozen foreign particle** | **NO** | The main candidate, breakdown below |
+| 9 | The builder's route + a foreign missile pin | **NO** (a special case of #8) | Breakdown below |
 
-#### Кандидат №8 (главный): залп закрывающейся команды + замороженная чужая ракета
+#### Candidate #8 (main): the closing team's salvo + a frozen foreign missile
 
-Цепочка:
+The chain:
 
-1. `44b7d8e5` заморозил чужие приказы (`order_pass_frozen`, `game.rs:3014-3023`),
-   но **исключил** движковые боевые состояния: чужой `Fire` (реакция часового),
-   `Explode`/`Destroy`. Это намеренно — часовой обязан отвечать на движение
-   (`ai-port-status.md`, «вечер, 2», п.1).
-2. Реакция чужого часового выдаёт `Fire` (`check_reaction`,
-   `combat.rs:801-828` = `units_manager.cpp:4709-4747`) в активном ходу другой
-   команды — в том числе **прямо в дренаже закрытия**: `assess_attacks` обходит
-   все команды (`combat.rs:912-945`).
-3. Если часовой вооружён ракетами, `prepare_fire` порождает юнит-частицу
-   **команды чужака** с приказом `Move` (`combat.rs:570-628` =
+1. `44b7d8e5` froze foreign orders (`order_pass_frozen`, `game.rs:3014-3023`),
+   but **excluded** the engine combat states: a foreign `Fire` (sentry reaction),
+   `Explode`/`Destroy`. This is deliberate — a sentry must respond to movement
+   (`ai-port-status.md`, "evening, 2", item 1).
+2. A foreign sentry's reaction issues `Fire` (`check_reaction`,
+   `combat.rs:801-828` = `units_manager.cpp:4709-4747`) during another team's
+   active turn — including **directly in the close drain**: `assess_attacks`
+   walks all teams (`combat.rs:912-945`).
+3. If the sentry is armed with missiles, `prepare_fire` spawns a particle unit
+   **of the foreign team** with the `Move` order (`combat.rs:570-628` =
    `unitinfo.cpp:4788-4803`).
-4. Частица — не `Fire`/`Explode`, поэтому `order_pass_frozen` её **замораживает**
-   (`game.rs:3019-3022`): весь активный ход и весь дренаж она висит в воздухе, её
-   проход пропускается (`game.rs:2553-2555`), бюджет движения ей не выдаётся
-   (`game.rs:2819-2823`). Разморозится она только в ходу своей команды — который
-   не наступит, пока не закрыт текущий.
-5. Ветка выстрела `pursue_enemy` заблокирована **глобально**: список частиц
-   непуст — выстрела нет ни у кого (`unit_order.rs:2746-2756`, ворот `:2749`;
-   оракул — `units_manager.cpp:3566-3569`, так же без различия команд).
-6. Предикат при этом считает атакующего закрывающейся команды «готовым
-   выстрелить»: клауза `unit_attack_ready_to_fire` (`game.rs:2950-2952`,
-   `3034-3064`, правка `1a17d71d`) зеркалит условия ветки выстрела
-   `PursueEnemy`, но **без ворота частиц**. Предикат истинен, выстрел невозможен —
-   дренаж не завершается никогда (`universe.rs:1399-1403` продолжает тикать,
-   лимита нет).
+4. The particle is not `Fire`/`Explode`, so `order_pass_frozen` **freezes** it
+   (`game.rs:3019-3022`): the whole active turn and the whole drain it hangs in
+   the air, its pass is skipped (`game.rs:2553-2555`), no movement budget is
+   issued to it (`game.rs:2819-2823`). It unfreezes only on its own team's turn —
+   which will not come until the current one closes.
+5. The `pursue_enemy` fire branch is blocked **globally**: the particle list is
+   non-empty — nobody fires (`unit_order.rs:2746-2756`, the gate `:2749`; the
+   oracle — `units_manager.cpp:3566-3569`, likewise without a team distinction).
+6. The predicate meanwhile counts the closing team's attacker as "ready to
+   fire": the `unit_attack_ready_to_fire` clause (`game.rs:2950-2952`,
+   `3034-3064`, fix `1a17d71d`) mirrors the conditions of the `PursueEnemy` fire
+   branch, but **without the particle gate**. The predicate is true, the shot is
+   impossible — the drain never ends (`universe.rs:1399-1403` keeps ticking,
+   there is no limit).
 
-Почему оракул в той же позиции не висит: (а) в оракуле заморозки нет —
-`ProcessTick` обрабатывает все списки, чужая ракета **долетает** в дренаже,
-ворот открывается, залп доигрывается; (б) оракульный предикат вообще не имеет
-клаузы `MoveToAttack`/`ExecutingOrder` (`access.cpp:2273-2280`) — даже при
-застрявшей частице оракул закрыл бы ход, а залп доигрался бы позже.
+Why the oracle does not hang in the same position: (a) the oracle has no freeze —
+`ProcessTick` processes all lists, the foreign missile **flies to the end** in
+the drain, the gate opens, the salvo plays out; (b) the oracle predicate has no
+`MoveToAttack`/`ExecutingOrder` clause at all (`access.cpp:2273-2280`) — even
+with a stuck particle the oracle would close the turn and the salvo would play
+out later.
 
-Типичная картина «24-го хода»: середина партии, ракетные юниты у ИИ, часовой
-ответил на движение чужой команды — ракета повисла, залп активной команды
-встал, закрытие хода не завершается. До 24-го хода дефект не проявляется, потому
-что нужна комбинация «ракетная реакция чужого часового + атакующий в радиусе с
-остатком выстрелов у закрывающейся команды».
+The typical "turn 24" picture: mid-match, the AI has missile units, a sentry
+responded to another team's movement — the missile hung, the active team's salvo
+stalled, the turn close never ends. Before turn 24 the defect does not show,
+because it needs the combination "a foreign sentry's missile reaction + an
+attacker in range with remaining shots on the closing team".
 
-Сигнатура для трассы: `closing_turn_passes` растёт без ограничения; список
-частиц непуст и содержит юнит чужой команды (ракета/шлейф) с `parent_unit` —
-чужим часовым; у закрывающейся команды есть `MoveToAttack`/`ExecutingOrder` с
-`shots > 0` в радиусе цели; лог приложения бесконечно пишет «End Turn: waiting
-for units to finish moving» (`hud.rs:2071-2072`).
+The trace signature: `closing_turn_passes` grows without a bound; the particle
+list is non-empty and contains a foreign team's unit (missile/trail) with
+`parent_unit` — a foreign sentry; the closing team has a
+`MoveToAttack`/`ExecutingOrder` with `shots > 0` in the target's range; the app
+log endlessly prints "End Turn: waiting for units to finish moving"
+(`hud.rs:2071-2072`).
 
-#### Кандидат №9: маршрут строителя + pin чужой ракеты (тот же корень)
+#### Candidate #9: the builder's route + a foreign missile pin (the same root)
 
-`route_pending` (`game.rs:2954-2960`) — портовое дополнение (в оракульном
-предикате клаузы для `ORDER_BUILD` нет, `access.cpp:2273-2280`). Исполнение пути
-блокируется, пока юнит «зажат» (`is_engaged` — pin атаки или удержание
-диверсантом: `unit_order.rs:1471-1473` = `unitinfo.cpp:1638-1639`; порт
-`access.rs:1209-1211` = `units_manager.cpp:1422-1426`). Pin держит **летящая
-ракета**, нацеленная на юнит. Если эта ракета — замороженная чужая частица
-(кандидат №8), строитель закрывающейся команды остаётся в `InProgress` с путём —
-`route_pending` истинен вечно. В оракуле ракета долетает, pin снимается, а
-предикат строителя и не считал бы.
+`route_pending` (`game.rs:2954-2960`) — a port addition (the oracle predicate has
+no clause for `ORDER_BUILD`, `access.cpp:2273-2280`). Path execution is blocked
+while the unit is "engaged" (`is_engaged` — an attack pin or an infiltrator's
+hold: `unit_order.rs:1471-1473` = `unitinfo.cpp:1638-1639`; the port
+`access.rs:1209-1211` = `units_manager.cpp:1422-1426`). The pin is held by a
+**flying missile** aimed at the unit. If this missile is a frozen foreign
+particle (candidate #8), the closing team's builder stays in `InProgress` with a
+path — `route_pending` is true forever. In the oracle the missile flies to the
+end, the pin lifts, and the oracle would not count the builder in the predicate
+anyway.
 
-### 1.4 Как локализовать (трасса закрытия хода на 24-м ходу)
+### 1.4 How to localize (the turn-close trace on turn 24)
 
-1. Воспроизвести партию до 24-го хода (автопрогон/реплей); на зависшем закрытии
-   зафиксировать `closing_turn_passes` (`universe.rs:2489-2491`) — если растёт
-   без остановки, дренаж не сходится.
-2. Дамп по каждой клаузе `task_events_pending` (`game.rs:2920-2983`): какая
-   именно возвращает истину (приказ/состояние, «выстрелит», маршрут, отложенные
-   цели, baton).
-3. Дамп списка частиц **с командой каждой частицы** и её `parent_unit`; дамп
-   юнитов закрывающейся команды (`orders`/`state`/`shots`/`speed`/`enemy_unit`);
-   дамп `delayed_attack_targets` и `units_active` всех команд.
-4. Ожидаемая картина кандидата №8: чужая частица в списке + атакующий в радиусе
-   с `shots > 0`; кандидата №9: строитель с путём и pin'ом от чужой ракеты.
-5. Сверка с оракулом: та же позиция в Klei (тот же порядок команд, те же юниты) —
-   ракета долетает в дренаже, залп доигрывается, ход передаётся.
-6. Если картина иная (например, `AwaitScaling`/`NEW_ORDER`) — вернуться к
-   таблице §1.3: строки 2–7 имеют готовые фиксы и тесты, строки 8–9 — нет.
+1. Reproduce the match up to turn 24 (an auto-run/replay); at the hung close
+   record `closing_turn_passes` (`universe.rs:2489-2491`) — if it grows without
+   stopping, the drain does not converge.
+2. Dump each clause of `task_events_pending` (`game.rs:2920-2983`): which one
+   exactly returns true (order/state, "will fire", route, delayed targets,
+   baton).
+3. Dump the particle list **with each particle's team** and its `parent_unit`;
+   dump the closing team's units (`orders`/`state`/`shots`/`speed`/`enemy_unit`);
+   dump the `delayed_attack_targets` and `units_active` of all teams.
+4. The expected candidate #8 picture: a foreign particle in the list + an
+   attacker in range with `shots > 0`; candidate #9: a builder with a path and a
+   pin from a foreign missile.
+5. Cross-check with the oracle: the same position in Klei (the same team order,
+   the same units) — the missile flies to the end in the drain, the salvo plays
+   out, the turn is handed over.
+6. If the picture is different (e.g. `AwaitScaling`/`NEW_ORDER`) — return to the
+   §1.3 table: rows 2–7 have ready fixes and tests, rows 8–9 do not.
 
 ---
 
-## 2. БАГ 2. «ATTACKING без выстрела»
+## 2. BUG 2. "ATTACKING without a shot"
 
-### 2.1 Машина атаки в оракуле
+### 2.1 The attack machine in the oracle
 
 `ORDER_MOVE_TO_ATTACK` → `UnitsManager_PursueEnemy` (`units_manager.cpp:3516-3603`)
-→ в радиусе с `shots > 0` — baton `UnitsManager_Units[team]` + флаг отложенных
-реакций (`:3570-3574`) → `UnitsManager_CheckDelayedReactions` (`:4888-4921`)
-переводит юнит в `ORDER_FIRE`/`INIT` (`:4910`) → `UnitsManager_ProcessOrderFire`
-(`:2781-2825`): `INIT` → очередь `PendingAttacks`/`ATTACK_PENDING`, затем
+→ in range with `shots > 0` — the `UnitsManager_Units[team]` baton + the delayed
+reaction flag (`:3570-3574`) → `UnitsManager_CheckDelayedReactions` (`:4888-4921`)
+moves the unit to `ORDER_FIRE`/`INIT` (`:4910`) → `UnitsManager_ProcessOrderFire`
+(`:2781-2825`): `INIT` → the `PendingAttacks`/`ATTACK_PENDING` queue, then
 `ATTACK_BEGINNING` → `AimAtTarget` (`unitinfo.cpp:5207`) → `PrepareFire`
-(`unitinfo.cpp:4709-4822`: списание патрона и выстрела — `:4805-4818`, для
-ракетных юнитов — порождение частицы `:4788-4803`) → `FIRE_IN_PROGRESS` →
-`ProgressFire` (`:4824-4865`: по окончании отдачи — `Attack` + `RestoreOrders`
-`:4849`) → возврат в `MOVE_TO_ATTACK`/`EXECUTING_ORDER` → следующий проход
-`PursueEnemy` — так залп `ATTRIB_ROUNDS` выстрелов идёт в одном ходу.
+(`unitinfo.cpp:4709-4822`: ammo and shot consumption — `:4805-4818`, for missile
+units — particle spawning `:4788-4803`) → `FIRE_IN_PROGRESS` → `ProgressFire`
+(`:4824-4865`: at the recoil end — `Attack` + `RestoreOrders` `:4849`) → back to
+`MOVE_TO_ATTACK`/`EXECUTING_ORDER` → the next `PursueEnemy` pass — this is how a
+salvo of `ATTRIB_ROUNDS` shots goes in one turn.
 
-### 2.2 Условия «юнит ДОЕХАЛ до места выстрела и НЕ стреляет» (оракул)
+### 2.2 The conditions "the unit REACHED the firing spot and does NOT fire" (oracle)
 
-| Условие | Поведение | Ссылка |
+| Condition | Behavior | Reference |
 |---|---|---|
-| Не в ветке `PursueEnemy`: приказ/состояние не те, `delayed_reaction` != 0 (ждёт свою ракету), baton занят другим юнитом своей команды | Выстрел откладывается | `units_manager.cpp:3519-3520` |
-| Цель невалидна: `hits == 0`, у атакующего `ammo == 0`, цель своей команды, цель в `IDLE`, цель невидима **и** подвижна | Приказ **сбрасывается** в `AWAIT`/`CLEAR_PATH` — «стоит без выстрела» объясняется и этим | `:3528-3530`, `:3582-3593` |
-| Атакующий — компьютер или неподвижный юнит вне радиуса; команда eliminated | Без преследования | `:3531-3538` |
-| Вне радиуса, но подход в этом проходе не выполняется (цель движется и не встала) | Приказ сохраняется, повтор на следующем проходе | `:3546-3562` |
-| `shots == 0` — бюджет выстрелов хода исчерпан | Приказ сохраняется до следующего хода (`UpdateProduction` восстанавливает) | `:3565`, `:3577-3579`; `unitinfo.cpp:2939-2954` |
-| **В полёте есть хотя бы одна частица (любой команды)** | Выстрел откладывается глобально | `units_manager.cpp:3566-3569` |
-| `OrdersPending` (анимация выстрела, летящая частица) | Очередь `PendingAttacks` и `AssessAttacks` ждут | `units_manager.cpp:1884-1929`, `:3268-3271` |
+| Not in the `PursueEnemy` branch: the order/state are wrong, `delayed_reaction` != 0 (waiting for its own missile), the baton is held by another unit of its team | The shot is postponed | `units_manager.cpp:3519-3520` |
+| Invalid target: `hits == 0`, the attacker's `ammo == 0`, a same-team target, an `IDLE` target, a target invisible **and** moving | The order is **reset** to `AWAIT`/`CLEAR_PATH` — "standing without a shot" is also explained by this | `:3528-3530`, `:3582-3593` |
+| The attacker is a computer or a stationary unit out of range; the team is eliminated | No pursuit | `:3531-3538` |
+| Out of range, but the approach is not performed on this pass (the target is moving and did not stop) | The order is kept, a retry on the next pass | `:3546-3562` |
+| `shots == 0` — the turn's shot budget is spent | The order is kept until the next turn (`UpdateProduction` restores) | `:3565`, `:3577-3579`; `unitinfo.cpp:2939-2954` |
+| **At least one particle is in flight (of any team)** | The shot is postponed globally | `units_manager.cpp:3566-3569` |
+| `OrdersPending` (a shot animation, a flying particle) | The `PendingAttacks` queue and `AssessAttacks` wait | `units_manager.cpp:1884-1929`, `:3268-3271` |
 
-### 2.3 Связь с новыми правками порта
+### 2.3 The link to the new port fixes
 
-**Заморозка неактивных команд (`order_pass_frozen`, `44b7d8e5`).** Главный
-подозреваемый. Реакция чужого ракетного часового в активном ходу порождает
-частицу чужой команды; частица замораживается (см. §1.3, кандидат №8) и висит
-весь ход. Ворот частиц в `pursue_enemy` не различает команды
-(`unit_order.rs:2746-2756`; оракул — так же, `units_manager.cpp:3566-3569`),
-поэтому **все** атакующие активной команды, доехавшие до места выстрела, не
-стреляют весь ход. В оракуле заморозки нет — ракета долетает в том же ходу и
-ворот открывается. Итог: «ATTACKING без выстрела» — тот же корень, что и баг 1,
-но в фазе активного хода, где предикат ещё не участвует. Существующий тест
-реакции часового в TB использует танк без ракет
+**Freezing inactive teams (`order_pass_frozen`, `44b7d8e5`).** The main suspect.
+A foreign missile sentry's reaction during the active turn spawns a foreign
+team's particle; the particle freezes (see §1.3, candidate #8) and hangs the
+whole turn. The particle gate in `pursue_enemy` does not distinguish teams
+(`unit_order.rs:2746-2756`; the oracle — the same, `units_manager.cpp:3566-3569`),
+so **all** the active team's attackers that reached the firing spot do not fire
+for the whole turn. The oracle has no freeze — the missile flies to the end in
+the same turn and the gate opens. Result: "ATTACKING without a shot" — the same
+root as bug 1, but in the active-turn phase where the predicate is not yet
+involved. The existing TB sentry reaction test uses a tank without missiles
 (`turn_based_combat.rs::a_turn_based_sentry_fires_all_of_its_rounds_at_a_moving_target`)
-и дефект не ловит.
+and does not catch the defect.
 
-**Speed-per-shot (`41935852`).** `update_info_display` (`combat.rs:515-534`) —
-точный порт `unitinfo.cpp:4195-4211`, вызов из `prepare_fire` для
-не-`MOVE_AND_FIRE` в пошаговом режиме (`combat.rs:636-641` =
-`unitinfo.cpp:4812-4818`). После последнего выстрела залпа `speed == 0`.
-`renew_attack_orders` требует `speed > 0` (`access.cpp:1186-1189`; порт
-`game.rs:3160-3167`) — подход не продлевается в дренаже. Это **1:1 с оракулом**,
-не регресс; возобновление происходит после восстановления `speed`/`shots` в
-начале следующего хода (`game.rs:3531-3548` = `unitinfo.cpp:2939-2954`).
-Проверить надо именно восстановление: если оно не выполняется для какого-то
-юнита, «выстрел уже потрачен» становится вечным и юнит стоит без выстрела
-каждый ход.
+**Speed-per-shot (`41935852`).** `update_info_display` (`combat.rs:515-534`) is an
+exact port of `unitinfo.cpp:4195-4211`, called from `prepare_fire` for
+non-`MOVE_AND_FIRE` in turn-based mode (`combat.rs:636-641` =
+`unitinfo.cpp:4812-4818`). After the salvo's last shot `speed == 0`.
+`renew_attack_orders` requires `speed > 0` (`access.cpp:1186-1189`; the port
+`game.rs:3160-3167`) — the approach is not renewed in the drain. This is **1:1
+with the oracle**, not a regression; the resumption happens after the
+`speed`/`shots` restoration at the next turn's start (`game.rs:3531-3548` =
+`unitinfo.cpp:2939-2954`). It is exactly the restoration that must be checked:
+if it does not run for some unit, "the shot is already spent" becomes eternal
+and the unit stands without a shot every turn.
 
-**`RenewAttackOrders` / INIT-перевод (`44b7d8e5`).** Остановленный приказ
-движения/атаки (`ExecutingOrder`, `speed > 0`, `engine == 2`) в `refresh_orders`
-(пакет `06`, `events.rs:686`; оракул `game_manager.cpp:865-866`) переводится в
-`INIT`, и дренаж закрытия доигрывает подход и остаток залпа в своём ходу
-(`game.rs:3110-3119`, `3140-3170`). Риски: (а) юнит, остановившийся со
-`speed == 0` и остатком пути, продлевается только на следующем ходу — проверить,
-что `move_to` обновляется и путь перезапрашивается, а не «висит» на устаревшей
-точке (`pathfinding.rs:97-111`, `240-252`); (б) продлённый `INIT`-приказ держит
-дренаж через movement-клаузу (`state != ExecutingOrder`) — вместе с кандидатом
-№8 это расширяет поверхность зависания.
+**`RenewAttackOrders` / INIT transition (`44b7d8e5`).** A stopped movement/attack
+order (`ExecutingOrder`, `speed > 0`, `engine == 2`) in `refresh_orders` (packet
+`06`, `events.rs:686`; oracle `game_manager.cpp:865-866`) transitions to `INIT`,
+and the close drain plays out the approach and the salvo remainder on its own
+turn (`game.rs:3110-3119`, `3140-3170`). Risks: (a) a unit stopped with
+`speed == 0` and a route remainder is renewed only on the next turn — check that
+`move_to` is updated and the path is re-requested, not "hanging" on a stale
+point (`pathfinding.rs:97-111`, `240-252`); (b) the renewed `INIT` order holds
+the drain through the movement clause (`state != ExecutingOrder`) — together
+with candidate #8 this widens the hang surface.
 
 ---
 
-## 3. Выводы
+## 3. Conclusions
 
-### 3.1 Баг 1: вероятный корень
+### 3.1 Bug 1: the probable root
 
-**Связка двух правок**: клауза «выстрелит на следующем проходе»
-(`1a17d71d`, `game.rs:2950-2952`, `3034-3064`) + заморозка чужих команд с
-исключением для `Fire` (`44b7d8e5`, `game.rs:3014-3023`). Исключение позволяет
-чужому ракетному часовому выпустить ракету в чужой ход; ракета (приказ `Move`)
-замораживается и висит весь ход; глобальный ворот частиц в ветке выстрела
-`pursue_enemy` (`unit_order.rs:2749`) делает выстрел невозможным, а предикат
-этого ворота не учитывает — дренаж закрытия не завершается. Вторичное
-проявление того же корня — `route_pending` строителя + pin чужой ракеты
-(§1.3, кандидат №9). Оракул в обеих позициях не висит: частицы всегда летят
-(нет заморозки), а клаузы «выстрелит» и `ORDER_BUILD`-маршрута в его предикате
-отсутствуют (`access.cpp:2273-2280`).
+**A coupling of two fixes**: the "will fire on the next pass" clause
+(`1a17d71d`, `game.rs:2950-2952`, `3034-3064`) + freezing foreign teams with the
+`Fire` exception (`44b7d8e5`, `game.rs:3014-3023`). The exception lets a foreign
+missile sentry launch a missile on a foreign turn; the missile (the `Move`
+order) freezes and hangs the whole turn; the global particle gate in the
+`pursue_enemy` fire branch (`unit_order.rs:2749`) makes the shot impossible, and
+the predicate does not account for this gate — the close drain never ends. A
+secondary manifestation of the same root — the builder's `route_pending` + a
+foreign missile pin (§1.3, candidate #9). The oracle does not hang in either
+position: particles always fly (no freeze), and the "will fire" and
+`ORDER_BUILD`-route clauses are absent from its predicate (`access.cpp:2273-2280`).
 
-**Что проверять Разработчику:**
+**What the Developer must check:**
 
-1. На репро 24-го хода — трассу §1.4: какая клауза `task_events_pending`
-   истинна, команда каждой частицы, `parent_unit` частицы, `closing_turn_passes`.
-2. `unit_attack_ready_to_fire` (`game.rs:3034-3064`) против ветки выстрела
-   `pursue_enemy` (`unit_order.rs:2746-2756`): ворота должны совпадать — сейчас
-   отсутствует ворот частиц (`unit_order.rs:2749`).
-3. `order_pass_frozen` (`game.rs:3014-3023`): судьба юнитов-частиц чужой команды
-   (замораживаются на весь ход — в оракуле летают всегда).
-4. `route_pending` (`game.rs:2954-2960`) + `is_engaged`/pin: закрытие не должно
-   ждать строителя, «зажатого» чужой замороженной ракетой.
+1. On the turn-24 repro — the §1.4 trace: which `task_events_pending` clause is
+   true, each particle's team, the particle's `parent_unit`, `closing_turn_passes`.
+2. `unit_attack_ready_to_fire` (`game.rs:3034-3064`) vs the `pursue_enemy` fire
+   branch (`unit_order.rs:2746-2756`): the gates must match — the particle gate
+   (`unit_order.rs:2749`) is missing now.
+3. `order_pass_frozen` (`game.rs:3014-3023`): the fate of a foreign team's
+   particle units (they freeze for the whole turn — in the oracle they always
+   fly).
+4. `route_pending` (`game.rs:2954-2960`) + `is_engaged`/pin: the close must not
+   wait for a builder "held" by a foreign frozen missile.
 
-**Регресс-тесты:**
+**Regression tests:**
 
-1. Интеграционный (`tests/turn_based_combat.rs`): ракетный часовой RED отвечает
-   на движение GREEN; у GREEN в радиусе атакующий с `rounds > 1`; закрытие хода
-   GREEN — утверждать, что дренаж завершается за ограниченное число проходов
-   (`closing_turn_passes`), ракета долетает, оба залпа отстреляны. Сейчас — репро
-   зависания.
-2. Юнит: `unit_attack_ready_to_fire` возвращает ложь при непустом списке частиц
-   (зеркало `unit_order.rs:2749`).
-3. Интеграционный: после закрытия хода список частиц не содержит чужих ракет
-   (частица не должна переживать весь активный ход).
-4. Интеграционный: строитель закрывающейся команды, зажатый pin'ом чужой ракеты
-   в полёте, — закрытие не зависает.
-5. QA: вернуть soak из карантина (тикет QA-SOAK-CLOSE-HANG, `ad41a609`) с
-   ракетными юнитами в армиях ИИ; маркер — бесконечный лог
-   «End Turn: waiting for units to finish moving» (`hud.rs:2071-2072`).
+1. Integration (`tests/turn_based_combat.rs`): a RED missile sentry responds to
+   GREEN's movement; GREEN has an attacker in range with `rounds > 1`; the GREEN
+   turn close — assert the drain ends within a bounded number of passes
+   (`closing_turn_passes`), the missile flies to the end, both salvos are fired.
+   Currently — the hang repro.
+2. Unit: `unit_attack_ready_to_fire` returns false with a non-empty particle
+   list (the mirror of `unit_order.rs:2749`).
+3. Integration: after the turn close the particle list contains no foreign
+   missiles (a particle must not survive the whole active turn).
+4. Integration: a closing team's builder held by a flying foreign missile's pin —
+   the close does not hang.
+5. QA: return the soak from the quarantine (ticket QA-SOAK-CLOSE-HANG,
+   `ad41a609`) with missile units in the AI armies; the marker — the endless log
+   "End Turn: waiting for units to finish moving" (`hud.rs:2071-2072`).
 
-### 3.2 Баг 2: вероятный корень
+### 3.2 Bug 2: the probable root
 
-**Тот же замороженный чужой снаряд**, но в фазе активного хода: ворот частиц в
-ветке выстрела глобален, чужая ракета реакции висит весь ход → атакующие
-активной команды, доехавшие до места выстрела, не стреляют
-(`order_pass_frozen`, `44b7d8e5` + `unit_order.rs:2749`; оракул —
-`units_manager.cpp:3566-3569` без заморозки). Прочие оракульные причины
-(«выстрел уже потрачен», цель невидима/в `IDLE`/погибла → приказ сброшен,
-baton занят, собственная ракета в полёте — §2.2) должны быть **отличены
-трассировкой**, а не приниматься за регресс: это штатное поведение оракула.
-`41935852` (speed-per-shot) и `renew_attack_orders` — сверены 1:1 с оракулом;
-проверить только восстановление `speed`/`shots` в начале хода
-(`game.rs:3531-3548`) и перезапрос пути продлённым приказом.
+**The same frozen foreign projectile**, but in the active-turn phase: the
+particle gate in the fire branch is global, the foreign reaction missile hangs
+the whole turn → the active team's attackers that reached the firing spot do not
+fire (`order_pass_frozen`, `44b7d8e5` + `unit_order.rs:2749`; the oracle —
+`units_manager.cpp:3566-3569` without the freeze). The other oracle causes ("the
+shot is already spent", the target invisible/`IDLE`/dead → the order reset, the
+baton held, the own missile in flight — §2.2) must be **distinguished by
+tracing**, not taken for a regression: that is the oracle's regular behavior.
+`41935852` (speed-per-shot) and `renew_attack_orders` — checked 1:1 with the
+oracle; only the `speed`/`shots` restoration at the turn start
+(`game.rs:3531-3548`) and the path re-request by the renewed order must be
+checked.
 
-**Что проверять Разработчику:**
+**What the Developer must check:**
 
-1. Трасса `pursue_enemy` на репро: какой именно ворот отклонил выстрел
-   (частицы / baton / `shots` / невалидная цель / радиус) — по веткам
+1. The `pursue_enemy` trace on the repro: which gate exactly rejected the shot
+   (particles / baton / `shots` / invalid target / range) — by the branches of
    `unit_order.rs:2667-2761`.
-2. Команда каждой частицы в списке в момент «ATTACKING без выстрела» — ожидается
-   чужая ракета реакции с `parent_unit` — чужим часовым.
-3. Восстановление `speed`/`shots` для **всех** юнитов команды на 24-м ходу
+2. Each particle's team in the list at the "ATTACKING without a shot" moment —
+   a foreign reaction missile with `parent_unit` — a foreign sentry is expected.
+3. The `speed`/`shots` restoration for **all** the team's units on turn 24
    (`game.rs:3228-3243`, `3531-3548`).
-4. Сверка позиции выстрела и радиуса с оракулом для 2×2-целей
+4. The shot position and range cross-check with the oracle for 2×2 targets
    (`access.rs:638-674` = `access.cpp:409+`; `access.rs:1214-1248` =
    `units_manager.cpp:4847-4886`).
 
-**Регресс-тесты:**
+**Regression tests:**
 
-1. Продление существующего sentry-теста ракетным типом часового: чужая реакция
-   в TB должна отстрелять залп и **долетать** в том же ходу.
-2. Атакующий активной команды в радиусе + чужая ракета в полёте: после её
-   падения залп атакующего доигрывается в том же ходу (сейчас — стоит).
-3. Залп + speed-per-shot: `speed == 0` после последнего выстрела,
-   `renew_attack_orders` не продлевает, восстановление в начале хода, повторный
-   залп в следующем ходу.
-4. Невалидная цель (невидимая и подвижная / `IDLE` / погибшая): приказ
-   сбрасывается в `AWAIT`/`CLEAR_PATH` — фиксирует оракульное поведение против
-   ложного «ATTACKING без выстрела».
+1. Extend the existing sentry test with a missile sentry type: a foreign
+   reaction in TB must fire its salvo and **fly to the end** in the same turn.
+2. An active team's attacker in range + a foreign missile in flight: after its
+   fall the attacker's salvo plays out in the same turn (currently — it stands).
+3. A salvo + speed-per-shot: `speed == 0` after the last shot,
+   `renew_attack_orders` does not renew, the restoration at the turn start, a
+   repeated salvo on the next turn.
+4. An invalid target (invisible and moving / `IDLE` / dead): the order resets to
+   `AWAIT`/`CLEAR_PATH` — locks the oracle behavior against a false "ATTACKING
+   without a shot".
 
-### 3.3 Развилки для владельца (по кандидату №8)
+### 3.3 Owner forks (on candidate #8)
 
-1. **Не замораживать чужие частицы** (ракета/шлейф — движковый боевой объект,
-   как `Fire`/`Explode`, а не приказ игрока): оракульное поведение (снаряд всегда
-   летит), оба бага закрываются одним исключением.
-2. **Зеркалить ворот частиц в предикате** (`unit_attack_ready_to_fire` +
-   `route_pending`): залп/стройка доигрываются в следующем ходу — отклонение от
-   решения «залп в одном ходу» (`1a17d71d`), требует пере-подтверждения.
-3. **Ограничить реакции в дренаже закрытия** своей командой (`assess_attacks`
-   только для закрывающейся команды): не лечит реакцию в активном ходу, баг 2
-   остаётся.
+1. **Do not freeze foreign particles** (a missile/trail is an engine combat
+   object, like `Fire`/`Explode`, not a player order): the oracle behavior (the
+   projectile always flies), both bugs close with one exception.
+2. **Mirror the particle gate in the predicate** (`unit_attack_ready_to_fire` +
+   `route_pending`): the salvo/build play out on the next turn — a deviation
+   from the "salvo in one turn" decision (`1a17d71d`), needs re-confirmation.
+3. **Restrict the reactions in the close drain to the own team** (`assess_attacks`
+   only for the closing team): does not cure the active-turn reaction, bug 2
+   remains.
 
-Рекомендация Аналитика: вариант 1 (возврат к оракулу), с регресс-тестами §3.1
-(пп.1–3) и §3.2 (пп.1–2).
+The Analyst's recommendation: option 1 (return to the oracle), with the §3.1
+(items 1–3) and §3.2 (items 1–2) regression tests.
