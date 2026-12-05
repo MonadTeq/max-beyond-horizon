@@ -22,7 +22,6 @@ Write-Host ("== workspace: {0:N1} GB ==" -f ($before / 1GB))
 
 # --- cargo builds -----------------------------------------------------------
 Remove-Target 'max-brh\target'
-Remove-Target 'max-brh-server\target'
 Remove-Target 'max-brh-qa-tools\max-resources-viewer\target'
 # Windows builds with native MSVC: UI (build-windows-ui.ps1) and headless
 # (build-windows-console.ps1) keep their target separate from max-brh\target so that

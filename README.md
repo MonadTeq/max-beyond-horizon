@@ -58,7 +58,7 @@ M.A.X. COPYRIGHT (C) 1996 INTERPLAY PRODUCTIONS. ALL RIGHTS RESERVED.
 | Каталог | Назначение |
 |---|---|
 | `max-brh/` | Rust-клиент (workspace: core/net/assets/render/app) |
-| `max-brh-server/` | выделенный игровой сервер (gRPC+WS) |
+| ~~`max-brh-server/`~~ | выделенный сервер **приостановлен** (решение владельца 2026-12-05: фокус на клиенте; gRPC-схемы — `max-brh/proto/`, доки — `max-brh-docs/architecture/server/`) |
 | `max-brh-docs/` | проектная документация: `architecture/`, `analysis/`, `qa/`, `development/` |
 | `max-brh-qa/` | QA: Test-Suite, сценарии, golden, драйверы |
 | `max-brh-qa-tools/` | QA-утилиты: `max-resources-viewer`, `max-resources-exporter` |

@@ -22,7 +22,7 @@ M.A.X. (Mechanized Assault & Exploration, Interplay 1996).
 | Имя | Назначение |
 |---|---|
 | `max-brh/` | игровой клиент (Rust-workspace: `max_core`/`max_net`/`max_assets`/`max_render`/`max_app`) |
-| `max-brh-server/` | выделенный игровой сервер (Horizon) — отдельный проект |
+| ~~`max-brh-server/`~~ | выделенный сервер (Horizon) — **приостановлен** (решение владельца 2026-12-05); gRPC-схемы — `max-brh/proto/` |
 | `max-brh-docs/` | проектная документация |
 | `max-brh-qa/` | тестовый сьют (сценарии, golden, suite, планы) |
 | `max-brh-qa-tools/` | QA-утилиты (`max-resources-viewer`, `max-resources-exporter`) |

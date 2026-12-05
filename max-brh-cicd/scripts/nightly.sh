@@ -33,10 +33,10 @@ step "1/4 max-brh: nextest --profile nightly --run-ignored all (heavy AI grids)"
 step "2/4 max-brh: doctests (nextest does not run them)"
 (cd "$ROOT/max-brh" && cargo test --doc)
 
-step "3/4 max-brh-server: nextest --workspace"
-(cd "$ROOT/max-brh-server" && cargo nextest run --workspace --retries 2)
+# The dedicated server workspace (max-brh-server) is suspended by the owner
+# (2026-12-05); its stage is removed from the nightly lane.
 
-step "4/4 QA tools: art-bank + remaster-encode (release)"
+step "3/4 QA tools: art-bank + remaster-encode (release)"
 (cd "$ROOT/max-brh-qa-tools/art-bank" && cargo test --release)
 (cd "$ROOT/max-brh-qa-tools/remaster-encode" && cargo test --release)
 

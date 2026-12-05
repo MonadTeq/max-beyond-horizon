@@ -169,15 +169,8 @@ docker run --rm \
      cp target/nextest/ci/junit.xml /src/build/ci-artifacts/junit-headless.xml && \
      cargo test --doc --no-default-features"
 
-step "2/4 max-brh-server: cargo nextest run --workspace"
-# Same runner for the server workspace (no nextest config there: retries come from
-# the CLI). `cargo test --doc --workspace` covers doctests, which nextest skips.
-docker run --rm \
-    -v "$ROOT/max-brh-server:/src/max-brh-server" \
-    -v "$ROOT/max-brh-cicd:/src/max-brh-cicd:ro" \
-    -w /src/max-brh-server \
-    "$RUST_IMAGE" bash -c \
-    'apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config libssl-dev >/dev/null && bash /src/max-brh-cicd/scripts/install-nextest.sh && cargo nextest run --workspace --retries 2 && cargo test --doc --workspace'
+# The dedicated server workspace (max-brh-server) is suspended by the owner
+# (2026-12-05) — removed from the pipeline; its proto schemas live in max-brh/proto.
 
 # QA layers 2–3 (max-brh-qa/plans/qa-plan.md): a scripted UI driver without SDL + golden frames.
 # The output directory is recreated so that stale frames do not mask a regression.

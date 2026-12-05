@@ -23,7 +23,6 @@ if (-not (Test-Path $cargo)) { $cargo = 'cargo' }
 
 $workspaces = @(
     'max-brh\Cargo.toml',
-    'max-brh-server\Cargo.toml',
     'max-brh-qa-tools\max-resources-exporter\Cargo.toml',
     'max-brh-qa-tools\max-resources-viewer\Cargo.toml',
     'max-brh-qa-tools\r0-measure\Cargo.toml',
