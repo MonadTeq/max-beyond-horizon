@@ -1,9 +1,9 @@
 [submodule "max-cpp-port"]
-	path = max-cpp-port
+	path = origins/max-cpp-port
 	url = https://github.com/klei1984/max.git
 [submodule "max-brh-vendor/SDL"]
-	path = max-brh-vendor/SDL
+	path = vendor/SDL
 	url = https://github.com/MonadTeq/mtq-sdl.git
 [submodule "max-brh-wiki"]
-	path = max-brh-wiki
+	path = wiki
 	url = https://github.com/MonadTeq/max-beyond-horizon.wiki.git

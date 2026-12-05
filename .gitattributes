@@ -6,7 +6,7 @@
 # QA scripts (layer 2) — always LF, so they read the same on Windows and in CI.
 *.qa text eol=lf
 # Shell scripts — always LF. With core.autocrlf=true (Windows host) a checkout
-# yields CRLF, and `bash ci.sh` / `release.sh` / `max-brh-cicd/scripts/*.sh` fail on `\r`
+# yields CRLF, and `bash ci.sh` / `release.sh` / `cicd/scripts/*.sh` fail on `\r`
 # in the shebang and at the end of lines.
 *.sh text eol=lf
 # insta snapshots — always LF: the snapshot body is compared as text, and a CI
