@@ -1,91 +1,93 @@
-# Свойства юнитов (производственные)
+# Unit properties (producing)
 
-Подробное описание свойств производственных юнитов: потребление, производство
-и режимы. Ведётся аналитиком; данные — из оракулов (Оракул Klei: `cargo.cpp`,
-`Cargo_GetNetProduction`, `Cargo_ApplyUnitConsumption`, ставки `Cargo_Get*Rate`;
-сверка с Оракулом Interplay).
+A detailed description of producing-unit properties: consumption, production
+and modes. Maintained by the Analyst; data — from the oracles (Klei Oracle:
+`cargo.cpp`, `Cargo_GetNetProduction`, `Cargo_ApplyUnitConsumption`, the
+`Cargo_Get*Rate` rates; cross-checked with the Interplay Oracle).
 
-## Модель производственного юнита
+## The producing unit model
 
-Производственный юнит имеет:
+A producing unit has:
 
-- **Потребление** — что нужно для работы (энергия, сырьё, топливо, золото, рабочие);
-- **Производство** — что выдаёт (сырьё, топливо, золото, рабочие, юниты, кредиты);
-- **Режимы** — как он работает:
-  1. **Power On/Off** — базовый режим (включён/выключен);
-  2. **Аллокация шахты** — перераспределение добычи (сырьё/топливо/золото) в комплекс;
-  3. **Скорость завода** — множитель: ускорение производства за счёт увеличения
-     потребления сырья за ход.
+- **Consumption** — what it needs to operate (power, raw, fuel, gold,
+  workers);
+- **Production** — what it yields (raw, fuel, gold, workers, units, credits);
+- **Modes** — how it operates:
+  1. **Power On/Off** — the basic mode (on/off);
+  2. **Mine allocation** — redistributing the mined output (raw/fuel/gold)
+     into the complex;
+  3. **Plant speed** — a multiplier: faster production at the cost of higher
+     raw consumption per turn.
 
-## Ставки потребления (C++ `cargo.cpp`)
+## Consumption rates (C++ `cargo.cpp`)
 
-### Энергия — `Cargo_GetPowerConsumptionRate`
+### Power — `Cargo_GetPowerConsumptionRate`
 
-| Юнит | Ставка |
+| Unit | Rate |
 |---|---|
-| `SHIPYARD`, `LANDPLT`, `AIRPLT`, `LIGHTPLT`, `TRAINHAL`, `GREENHSE`, `RESEARCH`, `COMMTWR`, `MININGST` | +1 (потребитель) |
-| `POWERSTN` | −6 (производитель) |
-| `POWGEN` | −1 (производитель) |
-| остальные | 0 |
+| `SHIPYARD`, `LANDPLT`, `AIRPLT`, `LIGHTPLT`, `TRAINHAL`, `GREENHSE`, `RESEARCH`, `COMMTWR`, `MININGST` | +1 (consumer) |
+| `POWERSTN` | −6 (producer) |
+| `POWGEN` | −1 (producer) |
+| others | 0 |
 
-### Топливо — `Cargo_GetFuelConsumptionRate`
+### Fuel — `Cargo_GetFuelConsumptionRate`
 
-| Юнит | Ставка |
+| Unit | Rate |
 |---|---|
 | `POWERSTN` | 6 |
 | `POWGEN` | 2 |
-| остальные | 0 |
+| others | 0 |
 
-### Рабочие — `Cargo_GetLifeConsumptionRate`
+### Workers — `Cargo_GetLifeConsumptionRate`
 
-| Юнит | Ставка |
+| Unit | Rate |
 |---|---|
-| `HABITAT` | −3 (производит 3 рабочих) |
-| `TRAINHAL`, `GREENHSE`, `RESEARCH` | +1 (потребляет 1 рабочего) |
-| остальные | 0 |
+| `HABITAT` | −3 (produces 3 workers) |
+| `TRAINHAL`, `GREENHSE`, `RESEARCH` | +1 (consumes 1 worker) |
+| others | 0 |
 
-### Золото — `Cargo_GetGoldConsumptionRate`
+### Gold — `Cargo_GetGoldConsumptionRate`
 
-| Юнит | Ставка |
+| Unit | Rate |
 |---|---|
-| `COMMTWR` | 5 (потребляет золотую руду) |
-| остальные | 0 |
+| `COMMTWR` | 5 (consumes gold ore) |
+| others | 0 |
 
-### Сырьё — `Cargo_GetRawConsumptionRate` (× множитель скорости)
+### Raw — `Cargo_GetRawConsumptionRate` (× the speed multiplier)
 
-| Юнит | Ставка |
+| Unit | Rate |
 |---|---|
-| `TRAINHAL` | 1 × множитель |
-| `ENGINEER`, `CONSTRCT` | 2 × множитель |
-| `SHIPYARD`, `LANDPLT`, `AIRPLT`, `LIGHTPLT` | 3 × множитель |
-| остальные | 0 |
+| `TRAINHAL` | 1 × multiplier |
+| `ENGINEER`, `CONSTRCT` | 2 × multiplier |
+| `SHIPYARD`, `LANDPLT`, `AIRPLT`, `LIGHTPLT` | 3 × multiplier |
+| others | 0 |
 
-Множитель скорости: 1 → 1, 2 → 4, 4 → 12.
+The speed multiplier: 1 → 1, 2 → 4, 4 → 12.
 
-## Сводка по производственным юнитам
+## Producing unit summary
 
-| Юнит | Потребляет | Производит | Режимы |
+| Unit | Consumes | Produces | Modes |
 |---|---|---|---|
-| `POWERSTN` (Power Station) | 6 топлива | 6 энергии | Power On/Off |
-| `POWGEN` (Power Generator) | 2 топлива | 1 энергию | Power On/Off |
-| `MININGST` (Mining Station) | 1 энергию | сырьё / топливо / золото (по аллокации) | Power On/Off + Allocate |
-| `COMMTWR` (Gold Refinery) | 1 энергию + 5 золотой руды | очищенное золото (кредиты) | Power On/Off |
-| `HABITAT` (Habitat) | — | 3 рабочих | Power On/Off |
-| `GREENHSE` (Greenhouse) | 1 энергию + 1 рабочего | 1 колонист/ход | Power On/Off |
-| `RESEARCH` (Research Center) | 1 энергию + 1 рабочего | исследования | Power On/Off |
-| `TRAINHAL` (Training Hall) | 1 энергию + сырьё (1×) | юниты (пехота) | Power On/Off + Speed |
-| `SHIPYARD`/`LANDPLT`/`AIRPLT`/`LIGHTPLT` | 1 энергию + сырьё (3×) | юниты | Power On/Off + Speed |
-| `BARRACKS`/`SUPRTPLT` | сырьё (отдельный путь, без энергии в ставках) | юниты | Power On/Off |
+| `POWERSTN` (Power Station) | 6 fuel | 6 power | Power On/Off |
+| `POWGEN` (Power Generator) | 2 fuel | 1 power | Power On/Off |
+| `MININGST` (Mining Station) | 1 power | raw / fuel / gold (per allocation) | Power On/Off + Allocate |
+| `COMMTWR` (Gold Refinery) | 1 power + 5 gold ore | refined gold (credits) | Power On/Off |
+| `HABITAT` (Habitat) | — | 3 workers | Power On/Off |
+| `GREENHSE` (Greenhouse) | 1 power + 1 worker | 1 colonist/turn | Power On/Off |
+| `RESEARCH` (Research Center) | 1 power + 1 worker | research | Power On/Off |
+| `TRAINHAL` (Training Hall) | 1 power + raw (1×) | units (infantry) | Power On/Off + Speed |
+| `SHIPYARD`/`LANDPLT`/`AIRPLT`/`LIGHTPLT` | 1 power + raw (3×) | units | Power On/Off + Speed |
+| `BARRACKS`/`SUPRTPLT` | raw (a separate path, no power in the rates) | units | Power On/Off |
 
-## Примечания
+## Notes
 
-- Аллокация шахты (`MININGST`) — перераспределение добычи между сырьём, топливом
-  и золотом; сумма добычи ограничена (`raw + fuel + gold ≤ 16`).
-- Скорость завода — множитель производства: больше сырья за ход → быстрее
-  постройка юнита (ставка сырья умножается на 1/4/12).
-- **Расхождение мануал ↔ C++:** мануал указывает для Power Station «8 топлива»;
-  C++-оракул (`Cargo_GetFuelConsumptionRate`) — **6 топлива → 6 энергии**, и это
-  верно (генератор — 2 топлива → 1 энергию; отсюда выгода Power Station).
-  Принимается значение оракула (6).
-- Точные значения по каждому юниту и связь с комплексом — в `domain-map.md` и
-  `architecture/client/game-mechanics.md`.
+- Mine allocation (`MININGST`) — redistributing the output between raw, fuel
+  and gold; the total is capped (`raw + fuel + gold ≤ 16`).
+- Plant speed — a production multiplier: more raw per turn → a faster unit
+  build (the raw rate is multiplied by 1/4/12).
+- **Manual ↔ C++ discrepancy:** the manual states "8 fuel" for the Power
+  Station; the C++ oracle (`Cargo_GetFuelConsumptionRate`) — **6 fuel → 6
+  power**, and this is correct (the generator — 2 fuel → 1 power; hence the
+  Power Station's advantage). The oracle's value (6) is accepted.
+- Exact values per unit and the relation to the complex — in `domain-map.md`
+  and `architecture/client/game-mechanics.md`.

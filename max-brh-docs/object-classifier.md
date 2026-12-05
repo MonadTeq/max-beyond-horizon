@@ -1,145 +1,152 @@
-# Системный классификатор объектов игры
+# System classifier of game objects
 
-Каноническая таксономия игровых объектов (DSL). Ведётся аналитиком; соответствует
-`domain-map.md` (таблица «домен-термин → Rust-имя → C++-идентификатор»).
+The canonical taxonomy of game objects (DSL). Maintained by the Analyst;
+consistent with `domain-map.md` (the "domain term → Rust name → C++
+identifier" table).
 
-## Ключевые критерии (по данным)
+## Key criteria (data-driven)
 
-- **Боевой/небоевой** — атрибут **`attack`** (`ATTRIB_ATTACK`): `attack > 0` —
-  боевой; `attack = 0` — небоевой (таблица `BASE_UNIT_VALUES`, C++ `SC_ATTRI`).
-- **Мобильный/стационарный** — флаг **`STATIONARY` (0x200)**: установлен —
-  неподвижный (`speed = 0`), снят — мобильный (`speed > 0`). Атрибут `speed` —
-  следствие, а не маркер.
-- **Здание/стационарный-прочий** — флаг **`BUILDING` (0x10)** = «2×2-структура»:
-  `Building = STATIONARY ∧ BUILDING`; `Stationary = STATIONARY ∧ ¬BUILDING`
-  (`BUILDING ⟹ STATIONARY`). Семантическое исключение (решение владельца):
-  турели (`GUNTURRT`/`ARTYTRRT`/`ANTIAIR`/`ANTIMSSL`) — **здания** по смыслу,
-  хотя по флагу это 1×1 `STATIONARY` без `BUILDING`; мины — **стационарные
-  юниты** (не здания).
-- **Среда мобильного** — флаги `MOBILE_AIR_UNIT` (0x40) / `MOBILE_SEA_UNIT`
-  (0x80) / `MOBILE_LAND_UNIT` (0x100). **`HOVERING` (0x10000) — не среда**, а
-  runtime-состояние полёта воздуха (`UnitInfo::Take`/`Land`), в `SC_UNITS` не
-  встречается.
+- **Combat/non-combat** — the **`attack`** attribute (`ATTRIB_ATTACK`):
+  `attack > 0` — combat; `attack = 0` — non-combat (the `BASE_UNIT_VALUES`
+  table, C++ `SC_ATTRI`).
+- **Mobile/stationary** — the **`STATIONARY` (0x200)** flag: set — immobile
+  (`speed = 0`), cleared — mobile (`speed > 0`). The `speed` attribute is a
+  consequence, not the marker.
+- **Building/other-stationary** — the **`BUILDING` (0x10)** flag = "a 2×2
+  structure": `Building = STATIONARY ∧ BUILDING`;
+  `Stationary = STATIONARY ∧ ¬BUILDING` (`BUILDING ⟹ STATIONARY`). Semantic
+  exception (owner decision): turrets (`GUNTURRT`/`ARTYTRRT`/`ANTIAIR`/
+  `ANTIMSSL`) are **buildings** semantically, although by flags they are 1×1
+  `STATIONARY` without `BUILDING`; mines are **stationary units** (not
+  buildings).
+- **Mobile environment** — the `MOBILE_AIR_UNIT` (0x40) / `MOBILE_SEA_UNIT`
+  (0x80) / `MOBILE_LAND_UNIT` (0x100) flags. **`HOVERING` (0x10000) is not an
+  environment** but a runtime flight state of air units (`UnitInfo::Take`/
+  `Land`); it does not occur in `SC_UNITS`.
 
-Атрибуты — из `BASE_UNIT_VALUES` (C++ `SC_ATTRI`); флаги — из `SC_UNITS`
+Attributes — from `BASE_UNIT_VALUES` (C++ `SC_ATTRI`); flags — from `SC_UNITS`
 (`UNIT_TYPE_PROPERTIES`, `access.rs`).
 
-## Юниты
+## Units
 
 ```
-Юнит (Unit)
-├── Боевой (Combat) — attack > 0
-│   ├── Боевое здание (стационарные пушки)
-│   │   └── GUNTURRT (пушка), ARTYTRRT (артиллерийская), ANTIAIR (зенитка), ANTIMSSL (ракетомёт)
-│   ├── Боевой стационарный (мины — неподвижные юниты)
-│   │   └── LANDMINE (наземная), SEAMINE (морская)
-│   └── Боевой мобильный
-│       ├── Наземный: TANK, ARTILLRY, ROCKTLCH, MISSLLCH, SP_FLAK
-│       ├── Амфибийный (наземно-морской): SCOUT
-│       ├── Воздушный: FIGHTER, BOMBER
-│       ├── Морской: CORVETTE, FASTBOAT, BATTLSHP, SUBMARNE, MSSLBOAT
-│       ├── Пехота: INFANTRY, COMMANDO
-│       └── Alien (боевые): JUGGRNT (морской), ALNTANK/ALNASGUN (наземные), ALNPLANE (воздушный)
-└── Небоевой (Non-combat) — attack = 0
-    ├── Небоевое здание
-    │   ├── Производящее (заводы юнитов): TRAINHAL, LIGHTPLT, LANDPLT, AIRPLT, SHIPYARD
-    │   ├── Производящее ресурсы/рабочих: POWERSTN, POWGEN, COMMTWR, HABITAT,
+Unit
+├── Combat — attack > 0
+│   ├── Combat building (stationary guns)
+│   │   └── GUNTURRT (gun), ARTYTRRT (artillery), ANTIAIR (anti-air), ANTIMSSL (missile launcher)
+│   ├── Combat stationary (mines — immobile units)
+│   │   └── LANDMINE (land), SEAMINE (sea)
+│   └── Combat mobile
+│       ├── Ground: TANK, ARTILLRY, ROCKTLCH, MISSLLCH, SP_FLAK
+│       ├── Amphibious (ground-sea): SCOUT
+│       ├── Air: FIGHTER, BOMBER
+│       ├── Sea: CORVETTE, FASTBOAT, BATTLSHP, SUBMARNE, MSSLBOAT
+│       ├── Infantry: INFANTRY, COMMANDO
+│       └── Alien (combat): JUGGRNT (sea), ALNTANK/ALNASGUN (ground), ALNPLANE (air)
+└── Non-combat — attack = 0
+    ├── Non-combat building
+    │   ├── Producing (unit plants): TRAINHAL, LIGHTPLT, LANDPLT, AIRPLT, SHIPYARD
+    │   ├── Producing resources/workers: POWERSTN, POWGEN, COMMTWR, HABITAT,
     │   │                                GREENHSE, RESEARCH, MININGST
-    │   ├── Непроизводящее: RADAR, ADUMP, FDUMP, GOLDSM, DEPOT, HANGAR,
+    │   ├── Non-producing: RADAR, ADUMP, FDUMP, GOLDSM, DEPOT, HANGAR,
     │   │                   DOCK, BARRACKS, LANDPAD, WTRPLTFM,
     │   │                   ROAD, BRIDGE, BLOCK
-    │   └── Коннектор (инфраструктура комплекса): CNCT_4W
-    └── Alien derelict (рудименты Interplay, не строятся игроком)
-        └── SHIELDGN (Monopole Mine), SUPRTPLT (Support Plant), RECCENTR (Recreation Center)
-    └── Небоевой мобильный
-        ├── Строитель: CONSTRCT, ENGINEER (амфибийные), BULLDOZR, MINELAYR (наземные), SEAMNLYR (морской)
-        ├── Разведчик/наблюдение: SURVEYOR (амфибийный), SCANNER (наземный), AWAC (воздушный)
-        ├── Снабжение (наземный): SPLYTRCK, FUELTRCK, GOLDTRCK, REPAIR
-        └── Транспорт: AIRTRANS (воздушный), CLNTRANS (амфибийный), SEATRANS, CARGOSHP (морской)
+    │   └── Connector (complex infrastructure): CNCT_4W
+    ├── Alien derelict (Interplay leftovers, not buildable by the player)
+    │   └── SHIELDGN (Monopole Mine), SUPRTPLT (Support Plant), RECCENTR (Recreation Center)
+    └── Non-combat mobile
+        ├── Builder: CONSTRCT, ENGINEER (amphibious), BULLDOZR, MINELAYR (ground), SEAMNLYR (sea)
+        ├── Reconnaissance/observation: SURVEYOR (amphibious), SCANNER (ground), AWAC (air)
+        ├── Supply (ground): SPLYTRCK, FUELTRCK, GOLDTRCK, REPAIR
+        └── Transport: AIRTRANS (air), CLNTRANS (amphibious), SEATRANS, CARGOSHP (sea)
 ```
 
-### Оси классификации юнитов
+### Unit classification axes
 
-Классификацию несёт `enum` (единственный источник истины); поведение — поведенческие
-типажи (решение владельца, вариант C).
+The classification is carried by `enum` (the single source of truth); behavior —
+by behavioral traits (owner decision, variant C).
 
-| Ось | Значения | Rust (enum) | C++ |
+| Axis | Values | Rust (enum) | C++ |
 |---|---|---|---|
-| Боевая роль | Боевой / Небоевой | `CombatRole::{Combat, NonCombat}` | `attack > 0` / `attack = 0` |
-| Форма | Здание / Мобильный / Стационарный-прочий | `Mobility::{Building, Mobile, Stationary}` | `BUILDING(0x10)`† / `¬STATIONARY` / `STATIONARY(0x200)∧¬BUILDING` |
-| Футпринт (размер на карте) | 1×1 / 2×2 | `Footprint::{Single, Quad}` | `BUILDING(0x10)` |
-| Среда мобильного | Воздушный / Амфибийный / Наземный / Морской | `Environment::{Air, Amphibious, Ground, Sea}` | `MOBILE_AIR_UNIT` / `SEA\|LAND` / `MOBILE_LAND_UNIT` / `MOBILE_SEA_UNIT` |
-| Производственный | Производственный / Непроизводственный | `is_producing()` | `Cargo_GetNetProduction` (12 типов) |
-| Cargo (тип) | Без / Ресурсный / Юнитный | `CargoKind::{None, Resource, Unit}` | `cargo_type` (`CARGO_TYPE_*`) |
+| Combat role | Combat / Non-combat | `CombatRole::{Combat, NonCombat}` | `attack > 0` / `attack = 0` |
+| Form | Building / Mobile / Other-stationary | `Mobility::{Building, Mobile, Stationary}` | `BUILDING(0x10)`† / `¬STATIONARY` / `STATIONARY(0x200)∧¬BUILDING` |
+| Footprint (map size) | 1×1 / 2×2 | `Footprint::{Single, Quad}` | `BUILDING(0x10)` |
+| Mobile environment | Air / Amphibious / Ground / Sea | `Environment::{Air, Amphibious, Ground, Sea}` | `MOBILE_AIR_UNIT` / `SEA\|LAND` / `MOBILE_LAND_UNIT` / `MOBILE_SEA_UNIT` |
+| Producing | Producing / Non-producing | `is_producing()` | `Cargo_GetNetProduction` (12 types) |
+| Cargo (type) | None / Resource / Unit | `CargoKind::{None, Resource, Unit}` | `cargo_type` (`CARGO_TYPE_*`) |
 
-† Турели — семантически здания (`Mobility::Building`), но `Footprint::Single`
-(флаг `BUILDING` не установлен). Инвариант: `Footprint::Quad ⟹ Mobility::Building`
-(обратное неверно). `Footprint` — лайаут, `Mobility::Building` — семантика.
+† Turrets are semantically buildings (`Mobility::Building`) but
+`Footprint::Single` (the `BUILDING` flag is not set). Invariant:
+`Footprint::Quad ⟹ Mobility::Building` (the converse is false). `Footprint` is
+layout, `Mobility::Building` is semantics.
 
-Стабильные теги сериализации `Footprint` (не полагаться на порядок вариантов):
+Stable `Footprint` serialization tags (do not rely on the variant order):
 `Single = 0`, `Quad = 1`.
 
-## Производственные юниты
+## Producing units
 
-Производственный юнит — юнит с **потреблением** и **производством** (ресурсы,
-рабочие, юниты, кредиты). Отдельной оси «энергия» нет: энергия — один из видов
-потребления. Источник — `Cargo_GetNetProduction` (ровно 12 типов): 5 заводов
-юнитов + 6 ресурсных зданий + шахта. Свойства производственного юнита:
+A producing unit is a unit with **consumption** and **production** (resources,
+workers, units, credits). There is no separate "power" axis: power is one of
+the consumption kinds. Source — `Cargo_GetNetProduction` (exactly 12 types):
+5 unit plants + 6 resource buildings + the mine. Properties of a producing
+unit:
 
-- **Потребление** — что нужно для работы: энергия, сырьё, топливо, золото, рабочие.
-- **Производство** — что выдаёт: сырьё, топливо, золото, рабочие, юниты, кредиты.
-- **Режимы** (несколько):
-  1. **Power On/Off** — базовый режим (включён/выключен);
-  2. **Аллокация шахты** — перераспределение добычи (сырьё/топливо/золото) в комплекс;
-  3. **Скорость завода** — множитель: ускорение производства за счёт увеличения
-     потребления сырья за ход.
+- **Consumption** — what it needs to operate: power, raw, fuel, gold, workers.
+- **Production** — what it yields: raw, fuel, gold, workers, units, credits.
+- **Modes** (several):
+  1. **Power On/Off** — the basic mode (on/off);
+  2. **Mine allocation** — redistributing the mined output (raw/fuel/gold)
+     into the complex;
+  3. **Plant speed** — a multiplier: faster production at the cost of higher
+     raw consumption per turn.
 
-Примеры:
+Examples:
 
-| Юнит | Потребляет | Производит |
+| Unit | Consumes | Produces |
 |---|---|---|
-| Шахта (`MININGST`) | энергия | сырьё / топливо / золото (по аллокации) |
-| Очиститель золота (`COMMTWR`) | энергия + золотая руда | очищенное золото (кредиты) |
-| Дом (`HABITAT`) | — (без энергии) | 3 рабочих |
-| Экосфера (`GREENHSE`) | 1 рабочий + 1 энергия | 1 колонист/ход |
+| Mine (`MININGST`) | power | raw / fuel / gold (per allocation) |
+| Gold Refinery (`COMMTWR`) | power + gold ore | refined gold (credits) |
+| Habitat (`HABITAT`) | — (no power) | 3 workers |
+| Eco-Sphere (`GREENHSE`) | 1 worker + 1 power | 1 colonist/turn |
 
-Подробные свойства по каждому юниту — [`unit-properties.md`](unit-properties.md).
+Detailed properties per unit — [`unit-properties.md`](unit-properties.md).
 
-## Не-юниты
+## Non-units
 
 ```
-Не-юнит
-├── Эффект (Effect)
-│   ├── Снаряд (Projectile): ROCKET, TORPEDO, ALNMISSL, ALNTBALL, ALNABALL
-│   ├── Взрыв (Explosion): LNDEXPLD, AIREXPLD, SEAEXPLD, BLDEXPLD, HITEXPLD
-│   ├── Обломок (Rubble): LRGRUBLE, SMLRUBLE
-│   └── След (Trail): RKTSMOKE, TRPBUBLE
-├── Декорация/стройплощадка (Decoration): LRGTAPE, SMLTAPE, LRGSLAB, SMLSLAB, LRGCONES, SMLCONES
-└── Сюжетная декорация (удалённые/скрытые): MASTER, HARVSTER, WALDO
+Non-unit
+├── Effect
+│   ├── Projectile: ROCKET, TORPEDO, ALNMISSL, ALNTBALL, ALNABALL
+│   ├── Explosion: LNDEXPLD, AIREXPLD, SEAEXPLD, BLDEXPLD, HITEXPLD
+│   ├── Rubble: LRGRUBLE, SMLRUBLE
+│   └── Trail: RKTSMOKE, TRPBUBLE
+├── Decoration/construction site (Decoration): LRGTAPE, SMLTAPE, LRGSLAB, SMLSLAB, LRGCONES, SMLCONES
+└── Story decoration (removed/hidden): MASTER, HARVSTER, WALDO
 ```
 
-## Примечания
+## Notes
 
-- **`HOVERING` (0x10000) — runtime-состояние, а не класс типа.** Отсутствует в
-  `SC_UNITS`; выставляется `UnitInfo::Take()` и снимается `UnitInfo::Land()`
-  только у воздушных юнитов (`MOBILE_AIR_UNIT`). Не используется для
-  классификации.
-- **Амфибийные юниты** (`MOBILE_SEA_UNIT | MOBILE_LAND_UNIT`): `SCOUT`, `CONSTRCT`,
-  `ENGINEER`, `SURVEYOR`, `CLNTRANS` — ходят по суше и воде
+- **`HOVERING` (0x10000) is a runtime state, not a type class.** Absent from
+  `SC_UNITS`; set by `UnitInfo::Take()` and cleared by `UnitInfo::Land()` only
+  for air units (`MOBILE_AIR_UNIT`). Not used for classification.
+- **Amphibious units** (`MOBILE_SEA_UNIT | MOBILE_LAND_UNIT`): `SCOUT`,
+  `CONSTRCT`, `ENGINEER`, `SURVEYOR`, `CLNTRANS` — they move on land and water
   (`land_type = LAND|WATER|COAST`).
-- **`BUILDING` (0x10) = 2×2-структура**, а не «любое здание»: турели, мины,
-  `POWGEN`, `RADAR`, хранилища, коннектор — 1×1 `STATIONARY` без `BUILDING`.
-  Семантически турели — здания, мины — стационарные юниты (решение владельца).
-- **Cargo имеет тип, и он взаимоисключающий:** определяется `cargo_type`
-  (`RAW`/`FUEL`/`GOLD` — ресурсный; `LAND`/`SEA`/`AIR` — юнитный), а не только
-  `storage`. Оба типа у одного вместилища не встречаются.
-- **Миноукладчики** (`MINELAYR`, `SEAMNLYR`) — по природе строители: строят мины
-  за материал из своего хранилища (ресурсный cargo).
-- **`BARRACKS` и `SUPRTPLT` — не производящие** (`Cargo_GetNetProduction` их не
-  содержит): `BARRACKS` — ремонт/апгрейд пехоты, `SUPRTPLT` — alien-здание.
-- Эффекты и декорации логически не входят в классификатор юнитов (смешение —
-  нарушение слоёв). Текущее совмещение их с `UnitType` (93 типа) — технический
-  долг, устраняется по правилу 2 программиста.
-- Сюжетные декорации (`MASTER`, `HARVSTER`, `WALDO`) в игровой классификатор не
-  входят; фиксируются как специальные объекты сюжетных миссий.
-- Конкретное соответствие «тип → класс/ось» ведётся в `domain-map.md`.
+- **`BUILDING` (0x10) = a 2×2 structure**, not "any building": turrets, mines,
+  `POWGEN`, `RADAR`, storages, the connector are 1×1 `STATIONARY` without
+  `BUILDING`. Semantically turrets are buildings, mines are stationary units
+  (owner decision).
+- **Cargo has a type, and it is exclusive:** determined by `cargo_type`
+  (`RAW`/`FUEL`/`GOLD` — resource; `LAND`/`SEA`/`AIR` — unit), not just by
+  `storage`. Both kinds never occur on one carrier.
+- **Mine layers** (`MINELAYR`, `SEAMNLYR`) are builders by nature: they build
+  mines from the material in their hold (resource cargo).
+- **`BARRACKS` and `SUPRTPLT` are not producing** (`Cargo_GetNetProduction`
+  does not contain them): `BARRACKS` — infantry repair/upgrade, `SUPRTPLT` —
+  an alien building.
+- Effects and decorations logically do not belong to the unit classifier
+  (mixing them is a layer violation). Their current coexistence with
+  `UnitType` (93 types) is technical debt, removed per programmer rule 2.
+- Story decorations (`MASTER`, `HARVSTER`, `WALDO`) are not part of the game
+  classifier; they are recorded as special objects of story missions.
+- The concrete "type → class/axis" mapping is maintained in `domain-map.md`.
