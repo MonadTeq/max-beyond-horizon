@@ -1,0 +1,653 @@
+//! The UI context: input events, screens, forms and the menu client.
+//!
+//! Split from `ui` under HR-2.2; behaviour-neutral.
+
+use super::*;
+
+/// UI key (the SDL layer translates `WindowKey` into it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    /// Esc.
+    Escape,
+    /// Enter.
+    Enter,
+    /// Tab.
+    Tab,
+    /// Backspace.
+    Backspace,
+    /// Up arrow.
+    Up,
+    /// Down arrow.
+    Down,
+    /// Left arrow.
+    Left,
+    /// Right arrow.
+    Right,
+    /// Page Up (list pages, like `GNW_KB_KEY_PAGEUP`).
+    PageUp,
+    /// Page Down (`GNW_KB_KEY_PAGEDOWN`).
+    PageDown,
+    /// F1 (`GNW_KB_KEY_F1`): centre on the last spotted enemy
+    /// (`GameManager_ProcessKey`, `game_manager.cpp:5574-5590`).
+    F1,
+    /// Printable character.
+    Char(char),
+    /// Printable character with Alt held (`Alt+P` — pause, `GNW_KB_KEY_LALT_P`).
+    Alt(char),
+    /// Other key (ignored).
+    Other,
+}
+
+/// UI input event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputEvent {
+    /// Key.
+    Key(Key),
+    /// Left click in window pixels.
+    MouseClick(i32, i32),
+    /// Left button release in window pixels — ends the visual press feedback
+    /// (`GNW` `MOUSE_RELEASE`, `button.c`).
+    MouseRelease(i32, i32),
+    /// Right click in window pixels (RMB — select/inspect/cancel the order modes).
+    RightClick(i32, i32),
+    /// Mouse move in window pixels.
+    MouseMove(i32, i32),
+    /// Mouse wheel in whole notches, positive = wheel up.
+    ///
+    /// `WindowInput::MouseWheel` already quantizes the SDL float delta into
+    /// notches (the remainder is kept, `mouse_quantize_wheel_axis`, `mouse.c:302`).
+    /// The oracle reads `mouse_get_wheel_delta` once per frame (`mouse.c:323`) and
+    /// multiplies the notches by `mouse_wheel_sensitivity` (3,
+    /// `settings.cpp:109`).
+    MouseWheel(i32),
+}
+
+/// Network session entry parameters — the result of the menu choice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionRequest {
+    /// `game_id` from Horizon.
+    pub game_id: String,
+    /// Game password, if it was set/known.
+    pub password: Option<String>,
+}
+
+/// The transition the application must execute.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Transition {
+    /// The screen changed/the status updated — just redraw.
+    None,
+    /// Enter the game: `main.rs` launches the existing `run_network`.
+    StartSession(SessionRequest),
+    /// Start a local match (M-SP) with these settings.
+    StartLocal(Box<LocalSetup>),
+    /// Start a mission of a category through the stage-1 flow
+    /// (`App::start_mission_from_registry`): the menu only chose the mission.
+    StartMission(Box<MissionStartRequest>),
+    /// Exit the session (Esc in the SDL loop).
+    LeaveSession,
+    /// The campaign story screen (intro/victory/defeat) was closed: the driver
+    /// resumes the action it kept aside (enter the already started match, or leave
+    /// the session after the game-over screen).
+    StoryFinished,
+    /// Apply the settings from the `Preferences`/`Setup` dialog (main menu).
+    ApplyPreferences(Box<Preferences>),
+    /// The `Setup` dialog chose a video setting (`RenderScale`/`AaMode`): the
+    /// driver applies it to the running presentation at once (window rebuild /
+    /// output-layer anti-aliasing). Presentation only — the simulation, the
+    /// session and the screen machine are untouched.
+    SetVideo(crate::settings::VideoChoice),
+    /// The `Setup` dialog chose a GPU adapter (the Vulkan adapter name, or
+    /// `None` for `Auto`): the driver recreates the AA device on it and writes
+    /// `display.gpu_adapter` to `settings.jsonc`. Presentation only.
+    SetGpuAdapter(Option<String>),
+    /// Close the application.
+    Quit,
+}
+
+/// Game creation form field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CreateField {
+    /// Game name.
+    Name,
+    /// Planet (`0..=23`).
+    World,
+    /// Seconds per turn.
+    Timer,
+    /// Seconds to finish the turn.
+    EndTurn,
+    /// Number of opponents (`1..=3`).
+    Opponent,
+    /// Password (empty — open game).
+    Password,
+}
+
+impl CreateField {
+    /// All fields in Tab order.
+    pub const ALL: [Self; 6] = [
+        Self::Name,
+        Self::World,
+        Self::Timer,
+        Self::EndTurn,
+        Self::Opponent,
+        Self::Password,
+    ];
+
+    /// Field index in [`CreateField::ALL`].
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Name => 0,
+            Self::World => 1,
+            Self::Timer => 2,
+            Self::EndTurn => 3,
+            Self::Opponent => 4,
+            Self::Password => 5,
+        }
+    }
+
+    /// Next field (cyclic).
+    pub const fn next(self) -> Self {
+        Self::ALL[(self.index() + 1) % Self::ALL.len()]
+    }
+
+    /// Previous field (cyclic).
+    pub const fn prev(self) -> Self {
+        Self::ALL[(self.index() + Self::ALL.len() - 1) % Self::ALL.len()]
+    }
+
+    /// Field label.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Name => "Name",
+            Self::World => "World",
+            Self::Timer => "Turn timer",
+            Self::EndTurn => "End turn",
+            Self::Opponent => "Opponents",
+            Self::Password => "Password",
+        }
+    }
+
+    /// The field is numeric (edited with digits and arrows).
+    pub const fn is_numeric(self) -> bool {
+        matches!(
+            self,
+            Self::World | Self::Timer | Self::EndTurn | Self::Opponent
+        )
+    }
+}
+
+/// Game creation form state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreateForm {
+    /// Game name.
+    pub name: String,
+    /// Planet.
+    pub world: i64,
+    /// Seconds per turn.
+    pub timer: i64,
+    /// Seconds to finish the turn.
+    pub endturn: i64,
+    /// Number of opponents.
+    pub opponent: i64,
+    /// Password.
+    pub password: String,
+    /// Focused field.
+    pub focus: CreateField,
+}
+
+impl Default for CreateForm {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            world: 0,
+            timer: 60,
+            endturn: 30,
+            opponent: 1,
+            password: String::new(),
+            focus: CreateField::Name,
+        }
+    }
+}
+
+impl CreateForm {
+    /// Current field value as a string (for drawing).
+    pub fn value(&self, field: CreateField) -> String {
+        match field {
+            CreateField::Name => self.name.clone(),
+            CreateField::World => self.world.to_string(),
+            CreateField::Timer => self.timer.to_string(),
+            CreateField::EndTurn => self.endturn.to_string(),
+            CreateField::Opponent => self.opponent.to_string(),
+            CreateField::Password => self.password.clone(),
+        }
+    }
+
+    /// Enters a character into the focused field.
+    pub fn push_char(&mut self, ch: char) {
+        match self.focus {
+            CreateField::Name => {
+                if self.name.chars().count() < 24 && (ch.is_ascii_graphic() || ch == ' ') {
+                    self.name.push(ch);
+                }
+            }
+            CreateField::Password => {
+                if self.password.chars().count() < 16 && (ch.is_ascii_graphic() || ch == ' ') {
+                    self.password.push(ch);
+                }
+            }
+            field => {
+                if let Some(digit) = ch.to_digit(10) {
+                    let value = self
+                        .numeric(field)
+                        .saturating_mul(10)
+                        .saturating_add(i64::from(digit));
+                    self.set_numeric(field, value);
+                }
+            }
+        }
+    }
+
+    /// Backspace in the current field.
+    pub fn backspace(&mut self) {
+        match self.focus {
+            CreateField::Name => {
+                self.name.pop();
+            }
+            CreateField::Password => {
+                self.password.pop();
+            }
+            field => {
+                let value = self.numeric(field) / 10;
+                self.set_numeric(field, value);
+            }
+        }
+    }
+
+    /// Changes the numeric field by `delta` (Left/Right arrows).
+    pub fn adjust(&mut self, delta: i64) {
+        if self.focus.is_numeric() {
+            let value = self.numeric(self.focus).saturating_add(delta);
+            self.set_numeric(self.focus, value);
+        }
+    }
+
+    /// `CreateGame` parameters.
+    pub fn create_params(&self) -> CreateGameParams {
+        let name = self.name.trim();
+
+        CreateGameParams {
+            name: Some(if name.is_empty() {
+                DEFAULT_GAME_NAME.to_string()
+            } else {
+                name.to_string()
+            }),
+            world: Some(self.world.clamp(0, MAX_WORLD)),
+            timer: Some(self.timer.clamp(0, 3600)),
+            endturn: Some(self.endturn.clamp(0, 600)),
+            play_mode: None,
+            start_gold: None,
+            victory_type: None,
+            victory_limit: None,
+            min_players: Some((self.opponent.clamp(1, 3) + 1) as u32),
+            password: if self.password.is_empty() {
+                None
+            } else {
+                Some(self.password.clone())
+            },
+        }
+    }
+
+    /// Password for `JoinGame`, if the game is protected.
+    pub fn password_value(&self) -> Option<String> {
+        (!self.password.is_empty()).then(|| self.password.clone())
+    }
+
+    fn numeric(&self, field: CreateField) -> i64 {
+        match field {
+            CreateField::World => self.world,
+            CreateField::Timer => self.timer,
+            CreateField::EndTurn => self.endturn,
+            CreateField::Opponent => self.opponent,
+            _ => 0,
+        }
+    }
+
+    fn set_numeric(&mut self, field: CreateField, value: i64) {
+        match field {
+            CreateField::World => self.world = value.clamp(0, MAX_WORLD),
+            CreateField::Timer => self.timer = value.clamp(0, 3600),
+            CreateField::EndTurn => self.endturn = value.clamp(0, 600),
+            CreateField::Opponent => self.opponent = value.clamp(1, 3),
+            _ => {}
+        }
+    }
+}
+
+/// Client screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Screen {
+    /// Main menu.
+    MainMenu,
+    /// Game list from `list_games`.
+    JoinList {
+        /// Lobby games.
+        games: Vec<GameInfo>,
+        /// Selected game.
+        selected: usize,
+    },
+    /// Game creation form.
+    CreateForm(CreateForm),
+    /// `New Game` submenu (`menu_new_game_menu_loop`, `menu.cpp:2171`):
+    /// Training/Scenario/Custom/Multiplayer Scenario/Campaign/Tips/Cancel.
+    ///
+    /// `tips` — the tips window state (`menu_draw_tips`), toggled by the `Tips`
+    /// button.
+    NewGameMenu {
+        /// Open tips window; `None` — closed.
+        tips: Option<TipsWindow>,
+    },
+    /// `GameSetupMenu` — the mission list of one category (`gamesetupmenu.cpp`).
+    MissionSelect(MissionSelectForm),
+    /// `Multiplayer Menu` (`menu_multiplayer_menu_loop`): host/join/hot-seat.
+    MultiplayerMenu,
+    /// `Introduction` (`Movie_PlayIntro`): MVE video `INTROFLC` (`maxint.mve`).
+    Introduction(intro::IntroScreen),
+    /// `Credits` (`menu_credits_menu_loop`): credits scrolling over `CREDITS`.
+    Credits(credits::CreditsScreen),
+    /// Local match setup (M-SP/M-HS): Options → Planet → Players.
+    LocalSetup(GameSetupForm),
+    /// `Preferences`/`Setup` dialog (`OptionsMenu`, `PREFSPIC`/`SETUPPIC`).
+    ///
+    /// Modal, like `OptionsMenu::Run` in C++: while open, the other screens
+    /// receive no input. Closing (`Done`/`Cancel`) returns to the main menu.
+    Preferences(Box<PreferencesDialog>),
+    /// Start phases after `Players`: mobilization (`CargoMenu`) and landing point
+    /// selection (`GameManager_SelectSite`).
+    PreGame(PreGameFlow),
+    /// Victory/defeat screen of the local match.
+    GameOver,
+    /// Campaign story screen (intro/victory/defeat), `menu.cpp:766-864`.
+    ///
+    /// Presentation only: the screen sequence of an already resolved mission. The
+    /// driver keeps the action to resume (enter the session / leave to the menu) and
+    /// executes it on [`Transition::StoryFinished`]; see [`crate::story`].
+    MissionStory(Box<story::StoryScreen>),
+    /// Modal help window over the previous screen (`HelpMenu`).
+    ///
+    /// In C++ `HelpMenu` is modal too: it is drawn over the menu/`CargoMenu`, and
+    /// after closing control returns to the previous screen. The nested
+    /// `screen` stores exactly it.
+    Help {
+        /// The screen under the help window.
+        screen: Box<Screen>,
+        /// Open help window; `None` — the element selection mode is active
+        /// (`HelpMenu_Menu`, `helpmenu.cpp:315`).
+        help: Option<helpmenu::HelpScreen>,
+        /// Help mode section.
+        mode: helpmenu::HelpMode,
+    },
+    /// The game is running: map + status; the network loop is launched by `main.rs`.
+    InSession {
+        /// Where to connect.
+        request: SessionRequest,
+    },
+}
+
+/// Minimal Horizon client the menu needs.
+///
+/// Synchronous, so that [`Screen::handle_input`] remains a pure function without
+/// `async`: the network is called only on an explicit action (Join/Refresh/Create).
+pub trait MenuClient {
+    /// `ListGames` of the lobby.
+    fn list_games(&mut self) -> Result<Vec<GameInfo>, String>;
+    /// `CreateGame`; returns the created game.
+    fn create_game(&mut self, params: CreateGameParams) -> Result<GameInfo, String>;
+}
+
+/// Real Horizon client: a synchronous wrapper over `max_net::HorizonClient`.
+///
+/// Each call brings up a short-lived `tokio` runtime and closes the gRPC
+/// channel after the response — that is enough for menu operations (list/create),
+/// while the long session goes through [`crate::run_network`].
+#[derive(Debug, Clone)]
+pub struct HorizonMenuClient {
+    host: String,
+    port: u16,
+}
+
+impl HorizonMenuClient {
+    /// Client for Horizon `host:port`.
+    pub fn new(host: impl Into<String>, port: u16) -> Self {
+        Self {
+            host: host.into(),
+            port,
+        }
+    }
+
+    fn runtime() -> Result<tokio::runtime::Runtime, String> {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|error| format!("tokio runtime: {error}"))
+    }
+
+    async fn connect(host: &str, port: u16) -> Result<HorizonClient, String> {
+        let mut client = HorizonClient::connect(host, port)
+            .await
+            .map_err(|error| format!("Horizon {host}:{port}: {error}"))?;
+
+        client
+            .hello(HORIZON_PROTOCOL_VERSION, CLIENT_NAME)
+            .await
+            .map_err(|error| format!("Horizon Hello: {error}"))?;
+
+        Ok(client)
+    }
+}
+
+impl MenuClient for HorizonMenuClient {
+    fn list_games(&mut self) -> Result<Vec<GameInfo>, String> {
+        let runtime = Self::runtime()?;
+
+        runtime.block_on(async {
+            let mut client = Self::connect(&self.host, self.port).await?;
+            client
+                .list_games()
+                .await
+                .map_err(|error| format!("Horizon ListGames: {error}"))
+        })
+    }
+
+    fn create_game(&mut self, params: CreateGameParams) -> Result<GameInfo, String> {
+        let runtime = Self::runtime()?;
+
+        runtime.block_on(async {
+            let mut client = Self::connect(&self.host, self.port).await?;
+            let created = client
+                .create_game(params)
+                .await
+                .map_err(|error| format!("Horizon CreateGame: {error}"))?;
+            Ok(created.game)
+        })
+    }
+}
+
+/// UI context: screen sizes, mouse, status and the Horizon client.
+pub struct UiContext {
+    /// Lobby client (a mock in tests).
+    pub client: Box<dyn MenuClient>,
+    /// Frame width.
+    pub width: u32,
+    /// Frame height.
+    pub height: u32,
+    /// Status/error line under the button row.
+    pub status: String,
+    /// Mouse position (for hover).
+    pub mouse: Option<Point>,
+    /// Main menu focus (`0..=2`).
+    pub focus: usize,
+    /// Default player name (`--player`) for M-SP setup.
+    pub player_name: String,
+    /// `.WRL` map directory for the planet screen minimaps.
+    pub world_dir: std::path::PathBuf,
+    /// Sound (M6.2): menu clicks. Without the `sound` feature — a silent no-op.
+    pub audio: AudioPlayer,
+    /// Intro video path (`INTROFLC` → `maxint.mve`); `None` — placeholder.
+    pub intro_mve_path: Option<std::path::PathBuf>,
+    /// Intro subtitles (`INTROSUB` → JSON next to `MAX.RES`); `None` — no captions.
+    pub intro_subtitles: Option<crate::subtitles::SubtitleTrack>,
+    /// Current user settings (for the `Setup` dialog).
+    pub preferences: Preferences,
+    /// The running presentation (`RenderScale` + `AaMode`) the `Setup` dialog's
+    /// video rows show; the driver keeps it in sync with the SDL window.
+    pub video: crate::settings::VideoChoice,
+    /// Vulkan adapters the presentation device can be created on, by name
+    /// (`display.gpu_adapter`); the driver fills it from the SDL probe.
+    pub gpu_adapters: Vec<String>,
+    /// The adapter the AA device really runs on (`None` — `Auto`).
+    pub gpu_adapter: Option<String>,
+    /// Mission registry for the `GameSetupMenu` (`GameSetupMenu_Menu` reads
+    /// `MissionManager::GetMissions`); built once from `PATCHES.RES` + the game
+    /// data directory. `None` — the menu shows the visible fallback.
+    pub missions: Option<Arc<MissionRegistry>>,
+    /// Campaign clamp reported by the campaign list (`GameSetupMenu_Menu`,
+    /// `menu.cpp:1972-1977`): the persistent `last_campaign` was above the mission
+    /// count, so the oracle writes the clamped value back and saves the settings.
+    ///
+    /// The menu layer never writes the application (rule C3); the driver executes
+    /// this through [`crate::App::apply_campaign_clamp`] and clears the field.
+    pub campaign_clamp: Option<i32>,
+    /// The `llm` section of `settings.jsonc` (`ai-plugin-design.md` §6.3, N11):
+    /// the setup form offers its models after the scripted demo and the training tree.
+    pub llm_providers: Option<max_ai_llm::SlotProviders>,
+    /// Cycle 6: the `drivers.bt_tree` settings (`settings.jsonc`). The setup form
+    /// shows the slot's profile — explicit or derived from its clan — on the
+    /// `bt-tree` badge, and the match start plays it.
+    pub bt_tree: crate::settings::BtTreeSettings,
+}
+
+impl UiContext {
+    /// Window size context with an empty status.
+    pub fn new(client: Box<dyn MenuClient>, width: u32, height: u32) -> Self {
+        Self {
+            client,
+            width,
+            height,
+            status: String::new(),
+            mouse: None,
+            focus: 0,
+            player_name: "Player".to_string(),
+            world_dir: std::path::PathBuf::from("origins/max-original"),
+            audio: AudioPlayer::new(),
+            intro_mve_path: None,
+            intro_subtitles: None,
+            preferences: Preferences::default(),
+            video: crate::settings::VideoChoice::default(),
+            gpu_adapters: Vec::new(),
+            gpu_adapter: None,
+            missions: None,
+            campaign_clamp: None,
+            llm_providers: None,
+            bt_tree: crate::settings::BtTreeSettings::default(),
+        }
+    }
+
+    /// Context with a ready status.
+    pub fn with_status(
+        client: Box<dyn MenuClient>,
+        width: u32,
+        height: u32,
+        status: impl Into<String>,
+    ) -> Self {
+        Self {
+            status: status.into(),
+            ..Self::new(client, width, height)
+        }
+    }
+
+    /// Drawing parameters (without borrowing the client).
+    pub fn view<'a>(&'a self, app: Option<&'a App>) -> ScreenView<'a> {
+        ScreenView {
+            width: self.width,
+            height: self.height,
+            status: &self.status,
+            mouse: self.mouse,
+            focus: self.focus,
+            app,
+            missions: self.missions.as_deref(),
+        }
+    }
+
+    /// Menu click sound (`KBUY0` → `kbuy0.spw`).
+    ///
+    /// Called on button/row activation in the menu. An error/missing file do not
+    /// change the UI state: sound is not a blocker (M6.2).
+    pub fn click(&mut self) {
+        let _ = self.audio.play_once(MENU_CLICK);
+    }
+}
+
+impl fmt::Debug for UiContext {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UiContext")
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("status", &self.status)
+            .field("mouse", &self.mouse)
+            .field("focus", &self.focus)
+            .field("audio", &self.audio)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Everything [`Screen::render`] needs besides the screen itself.
+///
+/// `D` is the dispatcher of the session application (stage C §4.2): menus use the
+/// `LocalDispatcher` default, the network sink renders `App<NetworkDispatcher>`.
+pub struct ScreenView<'a, D: Dispatcher = LocalDispatcher> {
+    /// Frame width.
+    pub width: u32,
+    /// Frame height.
+    pub height: u32,
+    /// Status line.
+    pub status: &'a str,
+    /// Mouse position.
+    pub mouse: Option<Point>,
+    /// Main menu focus.
+    pub focus: usize,
+    /// Match state for [`Screen::InSession`] — the dispatcher of the match.
+    pub app: Option<&'a App<D>>,
+    /// Mission registry of the `GameSetupMenu` (`PATCHES.RES` descriptors).
+    ///
+    /// `None` — the archive is unavailable: the mission screen shows a visible
+    /// "registry unavailable" fallback and refuses to start anything.
+    pub missions: Option<&'a MissionRegistry>,
+}
+
+// `Copy`/`Clone` are structural here; the derived bounds would wrongly require
+// `D: Copy` (a dispatcher holds an FSM and is not `Copy`).
+impl<D: Dispatcher> Clone for ScreenView<'_, D> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<D: Dispatcher> Copy for ScreenView<'_, D> {}
+
+/// Input action on the start phase screens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PreGameInput {
+    /// Nothing.
+    None,
+    /// Cancel the whole chain (back to `Players`).
+    Cancel,
+    /// Click on the mobilization screen (`CargoMenu`).
+    MobilizeClick(i32, i32),
+    /// Key on the mobilization screen.
+    MobilizeKey(Key),
+    /// Confirm the landing point.
+    LandingConfirm,
+    /// Move the landing cursor.
+    LandingStep(i32, i32),
+    /// Click on the landing screen.
+    LandingClick(i32, i32),
+}

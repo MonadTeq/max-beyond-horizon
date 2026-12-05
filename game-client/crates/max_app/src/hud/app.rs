@@ -1,0 +1,154 @@
+//! The HUD bridges into the application session (`App<D>`).
+//!
+//! Split from `hud` under HR-2.2; behaviour-neutral.
+
+use super::*;
+
+// Selection, orders and End Turn read/mutate only the facade and the UI state,
+// never the transport policy — so they live in the dispatcher-agnostic `App<D>`
+// surface (`game-universe-stage-c.md` §2). The generic `App::select_next_unit`
+// calls `select_unit`, and the network driver sends the same queued orders.
+impl<D: Dispatcher> App<D> {
+    /// HUD state (selection, log, preview).
+    pub fn hud(&self) -> &HudState {
+        &self.hud
+    }
+
+    /// Editable HUD state.
+    pub fn hud_mut(&mut self) -> &mut HudState {
+        &mut self.hud
+    }
+
+    /// Whether `Shift` is pressed — C++ `GameManager_IsShiftKeyPressed` (cursor
+    /// `CURSOR_WAY`, route by points).
+    pub fn shift_pressed(&self) -> bool {
+        self.hud.shift_pressed
+    }
+
+    /// Sets the `Shift` state (SDL modifier layer/QA).
+    pub fn set_shift_pressed(&mut self, pressed: bool) {
+        self.hud.shift_pressed = pressed;
+    }
+
+    /// Local player team (`player_team` of the match).
+    pub fn player_team(&self) -> TeamId {
+        self.state_ref().player_team()
+    }
+
+    /// The selected unit, if it still exists.
+    pub fn selected_unit(&self) -> Option<&UnitInfo> {
+        self.hud.selected.and_then(|id| self.state_ref().unit(id))
+    }
+
+    /// Selects a unit (a stale id is ignored on read).
+    pub fn select_unit(&mut self, id: Option<UnitId>) {
+        self.hud.select(id);
+        // `WINDOW_CORNER_FLIC` portrait: the new unit immediately gets frame 0 of its FLC
+        // (`GameManager_MenuUnitSelect` → `MenuCreateFlic`).
+        self.refresh_portrait();
+    }
+
+    /// Takes the accumulated HUD orders for sending to the session.
+    pub fn take_outgoing_orders(&mut self) -> Vec<Command> {
+        std::mem::take(&mut self.hud.pending)
+    }
+
+    /// Flushes the HUD command queue locally (demo mode without the network).
+    ///
+    /// This is the **command channel** with immediate application: every command
+    /// already sits in [`hud::HudState::pending`] (built by the HUD, the menus or
+    /// the build site), and the demo has no session driver to `submit` it, so it
+    /// goes through the facade's immediate entry
+    /// ([`GameUniverse::apply_now`]) — exactly like a packet from the network.
+    /// Returns the number of applied commands.
+    ///
+    /// SDL/UI Stage B (B3): the immediate application is byte-equivalent to
+    /// `submit` + the next `tick` for every command kind the UI puts here
+    /// (`tests/channel_equivalence.rs`); `06` is not flushed through this method —
+    /// the turn close uses `end_local_turn` (B1).
+    pub fn flush_orders(&mut self) -> usize {
+        let pending = std::mem::take(&mut self.hud.pending);
+        let mut applied = 0;
+
+        for command in pending {
+            if self.apply_immediate(command) == max_core::events::ApplyOutcome::Applied {
+                applied += 1;
+            }
+        }
+
+        applied
+    }
+
+    /// End Turn of a demo (non-local, non-network) match.
+    ///
+    /// SDL/UI Stage B, B1 (owner decision 1): the demo path closes the turn through
+    /// the facade's local-machine entry [`GameUniverse::end_local_turn`] — the same
+    /// atomic operation a local match uses (immediate `06`, `enter_end_turn`, one
+    /// run of the team-turn machine). It is **not** `submit(06)`: a queued `06` is
+    /// applied inside the next `tick` and enters `EndTurn` again, which would shift
+    /// the snapshot by a tick and close the wrong phase (stage-B §5 gate).
+    ///
+    /// The dispatcher gate inside the facade keeps a network match out of the
+    /// machine (`Dispatcher::advances_turns`); a network match closes its turn
+    /// through the barrier FSM, not through this method.
+    ///
+    /// `true` — the machine finished the match (`check_end_game_conditions` inside
+    /// `finish_turn`); the log line reports it.
+    ///
+    /// The turn close waits for walking units (`max_core::ClosingTurn`): the
+    /// movement budget paces them on every tick, and the machine runs on the tick that
+    /// ends the walk, so the log line says that the turn is waiting for them.
+    pub fn end_turn(&mut self) -> bool {
+        let team = self.state_ref().player_team();
+
+        // `GameManager_TurnTimerValue == 0`: this demo entry has no local turn clock
+        // (no `LocalGame`), so the value is zero, as in a match with the turn limit
+        // off (`settings["timer"] == 0`). The simulation reads it only at a blocked
+        // route cell (`GroundPath::Execute`, `groundpath.cpp:415-423`).
+        let timer_zero = self
+            .local()
+            .is_none_or(|local| local.setup.timer == 0 || local.timer_left <= 0.0);
+
+        let over = if timer_zero {
+            self.universe.end_local_turn_timed_out(team)
+        } else {
+            self.universe.end_local_turn(team)
+        };
+        let line = if over {
+            "End Turn: game over".to_string()
+        } else if self.universe.turn_close_pending() {
+            "End Turn: waiting for units to finish moving".to_string()
+        } else {
+            format!("End Turn: turn {} begins", self.state_ref().turn_counter())
+        };
+
+        self.hud.push_log(line);
+        over
+    }
+}
+
+// The turn timer value is read by the panel for every application type; the local
+// match is the only one that counts it (`App::local`, dispatcher-agnostic field).
+impl<D: Dispatcher> App<D> {
+    /// Remaining turn timer in seconds — `GameManager_TurnTimerValue`.
+    ///
+    /// C++ stores it as an integer number of seconds and decreases it by 1 per second
+    /// (`GameManager_SyncTurnTimer`, `game_manager.cpp:5033`); the panel shows
+    /// `"%2.2i:%2.2i"` of this value (`GameManager_DrawTurnTimer`). In the port
+    /// the local match counts `f32` seconds ([`crate::local::LocalGame`]),
+    /// so `ceil` is taken here — exactly the number C++ would show in
+    /// the current second (`180.0 → «03:00»`, `179.4 → «03:00»`, `178.9 → «02:59»`).
+    ///
+    /// Network matches do not model the turn timer (in C++ it lives in
+    /// `Remote_UpdatePauseTimer`): there the panel value remains, by default 0 —
+    /// `GameManager_DrawTurnTimer(0)` → «00:00» in `COLOR_RED`.
+    pub fn turn_timer_seconds(&self) -> u32 {
+        if let Some(local) = self.local() {
+            let seconds = local.timer_left.ceil();
+
+            return seconds.clamp(0.0, 3599.0) as u32;
+        }
+
+        self.hud().panels.timer_seconds
+    }
+}

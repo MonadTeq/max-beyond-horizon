@@ -68,6 +68,25 @@ use crate::menu::{blit_simple, draw_big_image_at, MenuButtonPair};
 use crate::panels::UiPalette;
 use crate::ui::Key;
 
+// The `transfermenu` body is split by concern into private child
+// modules (HR-2.2); their items are re-exported below, so the
+// `crate::transfermenu::*` paths are unchanged.
+mod assets;
+mod draw;
+mod orders;
+
+// Re-exports of the moved items keep the crate paths unchanged.
+pub use self::assets::TransferMenuAssets;
+pub(crate) use self::draw::draw_caption;
+pub(crate) use self::draw::draw_horizontal_bar;
+pub(crate) use self::draw::draw_text_hcentered;
+pub use self::orders::amount_to_transfer;
+pub use self::orders::can_transfer_between;
+pub use self::orders::resolve_target;
+pub use self::orders::stored_in_complex;
+pub use self::orders::transfer_order;
+pub use self::orders::unit_storage_of;
+
 /// `XFERPIC` window size (layout-owned for the fuel glow).
 pub const WINDOW_SIZE: (i32, i32) = max_render::layout::XFER_WINDOW_SIZE;
 
@@ -107,90 +126,6 @@ pub const DONE_RECT: PixelRect = PixelRect::new(174, 125, 57, 24);
 
 /// `Fonts_GoldColor` — `Cancel`/`Done` labels (palette indices).
 pub const GOLD: (u8, u8, u8) = (165, 175, 199);
-
-/// X-FER window resources from `MAX.RES` (`TransferMenu`).
-#[derive(Debug, Clone)]
-pub struct TransferMenuAssets {
-    /// `XFERPIC` background 308×162 (big image; drawn with the window system palette,
-    /// because `Window` is created with `palette_from_image = false`).
-    pub background: Option<BigImage>,
-    /// `Cancel` (`XFRCAN_U/D`, 64×24).
-    pub cancel: Option<MenuButtonPair>,
-    /// `?` (`XFRHLP_U/D`, 26×24) — the picture already has the question mark.
-    pub help: Option<MenuButtonPair>,
-    /// `Done` (`XFRDNE_U/D`, 57×24).
-    pub done: Option<MenuButtonPair>,
-    /// `−` (`XFRLFT_U/D`, 18×17).
-    pub left: Option<MenuButtonPair>,
-    /// `+` (`XFRRGT_U/D`, 18×17).
-    pub right: Option<MenuButtonPair>,
-    /// `XFRLFARO` 31×16 — the **left** arrow, `total < 0` (`button_arrow`
-    /// released: `rest_state = total >= 0` = `false`, the `up` frame is drawn).
-    pub arrow_left: Option<SimpleImage>,
-    /// `XFRRTARO` 31×16 — the **right** arrow, `total >= 0` (pressed
-    /// `rest_state`: `win_set_button_rest_state` draws the `down` frame of the button,
-    /// and `down` of `Button(XFRLFARO, XFRRTARO, …)` is `XFRRTARO`).
-    pub arrow_right: Option<SimpleImage>,
-    /// `SMBRRAW` 285×16 — the raw bar.
-    pub bar_raw: Option<SimpleImage>,
-    /// `SMBRFUEL` 342×17 — the fuel bar.
-    pub bar_fuel: Option<SimpleImage>,
-    /// `SMBRGOLD` 342×17 — the gold bar.
-    pub bar_gold: Option<SimpleImage>,
-}
-
-impl TransferMenuAssets {
-    /// Loads resources; a missing part is not an error (the window is not drawn).
-    pub fn load(archive: &max_assets::res::ResArchive) -> Self {
-        let simple = |name: &str| -> Option<SimpleImage> {
-            archive
-                .read(name)
-                .ok()
-                .and_then(|bytes| SimpleImage::decode(bytes).ok())
-        };
-        let big = |name: &str| -> Option<BigImage> {
-            archive
-                .read(name)
-                .ok()
-                .and_then(|bytes| BigImage::decode(bytes).ok())
-        };
-        let pair = |up: &str, down: &str| -> Option<MenuButtonPair> {
-            Some(MenuButtonPair::new(simple(up)?, simple(down)?))
-        };
-
-        Self {
-            background: big("XFERPIC"),
-            cancel: pair("XFRCAN_U", "XFRCAN_D"),
-            help: pair("XFRHLP_U", "XFRHLP_D"),
-            done: pair("XFRDNE_U", "XFRDNE_D"),
-            left: pair("XFRLFT_U", "XFRLFT_D"),
-            right: pair("XFRRGT_U", "XFRRGT_D"),
-            arrow_left: simple("XFRLFARO"),
-            arrow_right: simple("XFRRTARO"),
-            bar_raw: simple("SMBRRAW"),
-            bar_fuel: simple("SMBRFUEL"),
-            bar_gold: simple("SMBRGOLD"),
-        }
-    }
-
-    /// The background and the main buttons are in place.
-    pub fn is_ready(&self) -> bool {
-        self.background.is_some()
-            && self.cancel.is_some()
-            && self.done.is_some()
-            && self.bar_raw.is_some()
-    }
-
-    /// The bar by cargo type (`material_id` from `TransferMenu`).
-    pub fn bar(&self, cargo: CargoType) -> Option<&SimpleImage> {
-        match cargo {
-            CargoType::Raw => self.bar_raw.as_ref(),
-            CargoType::Fuel => self.bar_fuel.as_ref(),
-            CargoType::Gold => self.bar_gold.as_ref(),
-            _ => None,
-        }
-    }
-}
 
 /// What to do after input in the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -691,201 +626,6 @@ impl TransferMenu {
 
         painted
     }
-}
-
-/// `Text_TextBox(..., horizontal_align = true)` without vertical centering:
-/// the line at `y`, centered within `width`.
-fn draw_text_hcentered(
-    frame: &mut RgbaBuffer,
-    x: i32,
-    y: i32,
-    width: i32,
-    font: &max_render::text::GnwFont,
-    text: &str,
-    color: Rgba,
-) -> u32 {
-    let text_width = font.text_width(text) + 1;
-    let spacing = (width - text_width).max(0) / 2;
-
-    draw_text_gnw(frame, x + spacing, y, font, text, color).max(0) as u32
-}
-
-/// `Button::SetCaption(caption, 1, 2)`: rectangle `{0,0,w-1,h-2}` with
-/// `Fonts_GoldColor` (palette indices 165/175/199).
-///
-/// The offsets only **shrink** the centering area (`button.cpp:412-450`,
-/// `text.cpp:772-783`): the label is centered in `w - 1` × `h - 2`, not shifted
-/// by `(1, 2)` — the former implementation applied both as a shift.
-fn draw_caption(
-    frame: &mut RgbaBuffer,
-    rect: PixelRect,
-    font: &max_render::text::GnwFont,
-    caption: &str,
-    base: Rgba,
-    outline: Rgba,
-    shadow: Rgba,
-) -> u32 {
-    let (x, y) = button_caption_position(rect, 1, 2, font, caption);
-
-    if x < frame.width() as i32 && y < frame.height() as i32 {
-        draw_text_gnw_shadowed(frame, x, y, font, caption, base, outline, shadow).max(0) as u32
-    } else {
-        0
-    }
-}
-
-/// `LoadHorizontalBar` (`scrollbar.cpp:36`): `height` rows, each — the right
-/// `fill` pixels of the texture (`src_x = width - fill + column`), transparent
-/// pixels are skipped.
-fn draw_horizontal_bar(
-    frame: &mut RgbaBuffer,
-    palette: &UiPalette,
-    bar: &SimpleImage,
-    x: i32,
-    y: i32,
-    fill: i32,
-    height: i32,
-) -> u32 {
-    let width = i32::from(bar.width);
-    let fill = fill.clamp(0, width);
-    let mut painted = 0;
-
-    for row in 0..height {
-        for column in 0..fill {
-            let src_x = (width - fill + column) as u32;
-            let src_y = row as u32;
-
-            let Some(index) = bar.pixel(src_x, src_y) else {
-                continue;
-            };
-            if index == bar.transparent {
-                continue;
-            }
-
-            if frame.set(x + column, y + row, palette.rgba(index)) {
-                painted += 1;
-            }
-        }
-    }
-
-    painted
-}
-
-/// `GameManager_TransferCargo` (`game_manager.cpp:4634`) as far as target selection goes.
-///
-/// * the target is in `ORDER_DISABLE` — `Err` (C++ shows `NCANC0` and a message);
-/// * the cargo type matches — the target as is;
-/// * the target is a stationary complex building that has a building with the
-///   needed cargo — the target is replaced with that building (`GetUnitWithCargoType`);
-/// * otherwise `Ok(None)` — C++ silently does nothing.
-pub fn resolve_target(
-    state: StateRef<'_>,
-    source: UnitId,
-    clicked: UnitId,
-) -> Result<Option<UnitId>, String> {
-    let Some(source_unit) = state.unit(source) else {
-        return Ok(None);
-    };
-    let Some(target_unit) = state.unit(clicked) else {
-        return Ok(None);
-    };
-
-    if source == clicked || target_unit.team != source_unit.team {
-        return Ok(None);
-    }
-
-    if target_unit.orders == UnitOrder::Disable {
-        return Err("x-fer: цель отключена".to_string());
-    }
-
-    let cargo = cargo_type_of(source_unit.unit_type);
-    if !matches!(cargo, CargoType::Raw | CargoType::Fuel | CargoType::Gold) {
-        return Ok(None);
-    }
-
-    if cargo_type_of(target_unit.unit_type) == cargo {
-        return Ok(Some(clicked));
-    }
-
-    if let Some(complex) = target_unit.complex {
-        if !target_unit.is_mobile() {
-            if let Some(id) = state.find_unit_with_cargo_type(target_unit.team, complex, cargo) {
-                return Ok(Some(id));
-            }
-        }
-    }
-
-    Ok(None)
-}
-
-/// `GameManager_TransferCargo` → `unit1->transfer_cargo = cargo_transferred;
-/// UnitsManager_SetNewOrder(unit1, ORDER_TRANSFER, ORDER_STATE_INIT)`.
-///
-/// Packet **08/P3** (`docs/architecture/client/protocol.md` §8.4): `parent_unit` —
-/// the target, `transfer_cargo` — a signed amount. `prior_order`/`prior_state`
-/// are taken from the unit, like `Remote_SendNetPacket_08` after `SetNewOrder`.
-pub fn transfer_order(
-    state: StateRef<'_>,
-    unit_id: UnitId,
-    target: UnitId,
-    amount: i16,
-) -> Option<max_core::input::Command> {
-    let unit = state.unit(unit_id)?;
-    let data = state.order_data(unit_id);
-
-    Some(max_core::input::Command::Order(
-        max_core::input::Packet08Order {
-            unit: unit_id,
-            payload: max_core::input::OrderPayload::P3(max_core::input::PayloadP3 {
-                p2: max_core::input::PayloadP2 {
-                    p1: max_core::input::PayloadP1 {
-                        order: UnitOrder::Transfer,
-                        state: UnitOrderState::Init,
-                        prior_order: unit.orders,
-                        prior_state: unit.state,
-                        disabled_reaction_fire: unit.disabled_reaction_fire,
-                    },
-                    parent_unit: Some(target),
-                    experience: unit.experience,
-                },
-                move_to: data.move_to,
-                fire_on: data.fire_on,
-                enemy_unit: None,
-                transfer_cargo: amount,
-                stealth_dice_roll: unit.stealth_dice_roll,
-            }),
-        },
-    ))
-}
-
-/// `UTILITY`: the signed transfer amount from the window state.
-pub fn amount_to_transfer(menu: &TransferMenu) -> i16 {
-    menu.amount.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
-}
-
-/// QA check: the target is valid for x-fer (for tests/log).
-pub fn can_transfer_between(state: StateRef<'_>, source: UnitId, target: UnitId) -> bool {
-    resolve_target(state, source, target)
-        .ok()
-        .flatten()
-        .is_some()
-}
-
-/// Unit cargo by type (for QA/log).
-pub fn unit_storage_of(state: StateRef<'_>, unit_id: UnitId) -> i32 {
-    state
-        .unit(unit_id)
-        .map_or(0, |unit| i32::from(unit.storage))
-}
-
-/// Cargo units in the complex by type — a wrapper for QA lines.
-pub fn stored_in_complex(
-    state: StateRef<'_>,
-    team: TeamId,
-    complex: max_core::team::ComplexId,
-    cargo: CargoType,
-) -> i32 {
-    state.complex_stored(team, complex, cargo)
 }
 
 // For tests and the future bar "dragging": the icon resource type.

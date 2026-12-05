@@ -1,0 +1,581 @@
+//! Pre-game screens: splash, credits, local setup and the join list.
+//!
+//! Split from `ui` under HR-2.2; behaviour-neutral.
+
+use super::*;
+
+/// Startup screen for `main.rs` and the startup tests (see [`Screen::startup`]).
+pub fn startup_screen(intro: Option<PathBuf>, subtitles: Option<SubtitleTrack>) -> Screen {
+    Screen::startup(intro, subtitles)
+}
+
+impl Screen {
+    /// Startup screen: the intro movie when it is readable, otherwise the main menu.
+    ///
+    /// Oracle `main.cpp:39-46` — `Movie_PlayIntro()` runs before the main menu loop;
+    /// a missing/unreadable `INTROFLC` (`maxint.mve`) is skipped silently and the
+    /// client opens on the menu. The startup path never shows the `Introduction`
+    /// placeholder (`IntroScreen` with no data), so `Screen::MainMenu` is returned
+    /// for both `None` and a non-existent path.
+    pub fn startup(intro: Option<PathBuf>, subtitles: Option<SubtitleTrack>) -> Self {
+        let Some(path) = intro else {
+            return Self::MainMenu;
+        };
+
+        if !path.is_file() {
+            return Self::MainMenu;
+        }
+
+        let screen = intro::IntroScreen::with_media(Some(path), subtitles);
+        if screen.is_loaded() {
+            Self::Introduction(screen)
+        } else {
+            Self::MainMenu
+        }
+    }
+    /// Input on the credits screen: `KP-`/`KP+` change the speed (in the client — `-`/`+`),
+    /// any other key or click closes the screen (`menu_credits_menu_loop`).
+    ///
+    /// A left-button **release** is the tail of the click that opened the screen: the
+    /// oracle loop reads `get_input()` (`menu.cpp:1637-1652`), and a release without a
+    /// registered button produces no input there; closing on it made the credits
+    /// disappear immediately.
+    pub(crate) fn handle_credits(&mut self, ctx: &mut UiContext, event: InputEvent) -> Transition {
+        let Self::Credits(screen) = self else {
+            return Transition::None;
+        };
+        let mut close = false;
+
+        match event {
+            InputEvent::MouseMove(..) | InputEvent::MouseRelease(..) => {}
+            InputEvent::Key(Key::Char('+')) | InputEvent::Key(Key::Char('=')) => screen.faster(),
+            InputEvent::Key(Key::Char('-')) | InputEvent::Key(Key::Char('_')) => screen.slower(),
+            _ => close = true,
+        }
+
+        if close {
+            // Return to the main menu (in C++ the credits loop simply ends).
+            ctx.status = "Credits closed".to_string();
+            *self = Self::MainMenu;
+        }
+
+        Transition::None
+    }
+    /// Input on the M-SP setup screen (`Options` → `Planet` → `Players`).
+    pub(crate) fn handle_local_setup(
+        &mut self,
+        ctx: &mut UiContext,
+        event: InputEvent,
+    ) -> Transition {
+        let Self::LocalSetup(form) = self else {
+            return Transition::None;
+        };
+
+        let transition = form.handle_input(event, ctx.width, ctx.height);
+        let hot_seat = form.hot_seat;
+
+        match transition {
+            SetupTransition::None => Transition::None,
+            SetupTransition::Back => {
+                // Esc/Cancel returns where it came from: to `Multiplayer
+                // Menu` for hot-seat (`menu_custom_game_menu`), otherwise to the
+                // `New Game` submenu — the custom game is opened from there
+                // (`menu_new_game_menu_loop` continues after a cancelled custom game).
+                let back = if hot_seat {
+                    Self::MultiplayerMenu
+                } else {
+                    Self::NewGameMenu { tips: None }
+                };
+                *self = back;
+                ctx.status = "New game cancelled".to_string();
+                Transition::None
+            }
+            SetupTransition::Start(setup) => {
+                // Start phases: mobilization and landing point selection — before the match,
+                // like `GameManager_PlayerMissionSetup` in C++.
+                let flow = PreGameFlow::start(form.clone(), *setup, &ctx.world_dir);
+                let finished = flow.finished();
+                let ready = flow.setup.clone();
+
+                *self = Self::PreGame(flow);
+                ctx.status.clear();
+
+                if finished {
+                    Transition::StartLocal(Box::new(ready))
+                } else {
+                    Transition::None
+                }
+            }
+            SetupTransition::Help(section) => {
+                // The setup menu `?` button: the `HELPFRAM` window over the screen
+                // (`HelpMenu_Menu`); the position — the center of the 640×480 window.
+                let inner = std::mem::replace(self, Self::MainMenu);
+                *self = Self::Help {
+                    screen: Box::new(inner),
+                    help: None,
+                    mode: helpmenu::HelpMode::new(section, HelpPlacement::Menu),
+                };
+                ctx.click();
+                Transition::None
+            }
+        }
+    }
+    /// Input on the start phase screens (`CargoMenu` and landing point selection).
+    pub(crate) fn handle_pregame(&mut self, ctx: &mut UiContext, event: InputEvent) -> Transition {
+        let Self::PreGame(flow) = self else {
+            return Transition::None;
+        };
+
+        // The action is computed from the current screen, applied already without borrow.
+        // GNW: the press arms the picture, the action runs on the release over the
+        // pressed button (`button.c:670-760`); direct callers without a tracked press
+        // keep the complete-click behavior.
+        let armed = crate::press::origin().is_some();
+        let action = match &mut flow.stage {
+            PreGameStage::Mobilize(_) => match event {
+                InputEvent::MouseMove(..)
+                | InputEvent::RightClick(..)
+                | InputEvent::MouseWheel(..) => PreGameInput::None,
+                InputEvent::MouseClick(x, y) if !armed => PreGameInput::MobilizeClick(x, y),
+                InputEvent::MouseRelease(x, y) if armed => PreGameInput::MobilizeClick(x, y),
+                InputEvent::MouseClick(..) | InputEvent::MouseRelease(..) => PreGameInput::None,
+                InputEvent::Key(key) => PreGameInput::MobilizeKey(key),
+            },
+            PreGameStage::Landing(_) => match event {
+                InputEvent::MouseMove(..)
+                | InputEvent::RightClick(..)
+                | InputEvent::MouseWheel(..) => PreGameInput::None,
+                InputEvent::Key(Key::Escape) => PreGameInput::Cancel,
+                InputEvent::Key(Key::Enter) => PreGameInput::LandingConfirm,
+                InputEvent::Key(Key::Left) => PreGameInput::LandingStep(-1, 0),
+                InputEvent::Key(Key::Right) => PreGameInput::LandingStep(1, 0),
+                InputEvent::Key(Key::Up) => PreGameInput::LandingStep(0, -1),
+                InputEvent::Key(Key::Down) => PreGameInput::LandingStep(0, 1),
+                InputEvent::Key(_) => PreGameInput::None,
+                InputEvent::MouseClick(x, y) if !armed => PreGameInput::LandingClick(x, y),
+                InputEvent::MouseRelease(x, y) if armed => PreGameInput::LandingClick(x, y),
+                InputEvent::MouseClick(..) | InputEvent::MouseRelease(..) => PreGameInput::None,
+            },
+            PreGameStage::Finished => PreGameInput::None,
+        };
+
+        let mut back_to_form = false;
+        let mut confirmed = false;
+        let mut open_help = false;
+
+        match action {
+            PreGameInput::None => {}
+            PreGameInput::Cancel => back_to_form = true,
+            PreGameInput::MobilizeClick(x, y) => {
+                if let PreGameStage::Mobilize(mobilization) = &mut flow.stage {
+                    match mobilization.handle_click(x, y) {
+                        CargoAction::None => {}
+                        CargoAction::Cancel => back_to_form = true,
+                        CargoAction::Done => {
+                            flow.commit_mobilization();
+                            confirmed = true;
+                        }
+                        CargoAction::Help => open_help = true,
+                    }
+                }
+            }
+            PreGameInput::MobilizeKey(key) => {
+                if let PreGameStage::Mobilize(mobilization) = &mut flow.stage {
+                    match mobilization.handle_key(key) {
+                        CargoAction::None => {}
+                        CargoAction::Cancel => back_to_form = true,
+                        CargoAction::Done => {
+                            flow.commit_mobilization();
+                            confirmed = true;
+                        }
+                        CargoAction::Help => open_help = true,
+                    }
+                }
+            }
+            PreGameInput::LandingConfirm => {
+                let ok = if let PreGameStage::Landing(landing) = &mut flow.stage {
+                    landing.confirm() == LandingAction::Confirm
+                } else {
+                    false
+                };
+
+                if ok {
+                    flow.commit_landing();
+                    confirmed = true;
+                }
+            }
+            PreGameInput::LandingStep(dx, dy) => {
+                if let PreGameStage::Landing(landing) = &mut flow.stage {
+                    landing.step(dx, dy);
+                }
+            }
+            PreGameInput::LandingClick(x, y) => {
+                let result = if let PreGameStage::Landing(landing) = &mut flow.stage {
+                    landing.click(x, y)
+                } else {
+                    LandingAction::None
+                };
+
+                match result {
+                    LandingAction::Confirm => {
+                        flow.commit_landing();
+                        confirmed = true;
+                    }
+                    LandingAction::Cancel => back_to_form = true,
+                    LandingAction::None => {}
+                }
+            }
+        }
+
+        if back_to_form {
+            *self = Self::LocalSetup(flow.form.clone());
+            ctx.status = "Start cancelled".to_string();
+
+            return Transition::None;
+        }
+
+        if confirmed && flow.finished() {
+            return Transition::StartLocal(Box::new(flow.setup.clone()));
+        }
+
+        if open_help {
+            // `CargoMenu` of the start phase — state `GAME_STATE_6_GAME_SETUP`:
+            // `GameManager_GetDialogWindowCenterMode()` gives `WINDOW_MAIN_MAP`,
+            // so the window stands at (253,126), like `HelpMenu` in game.
+            let inner = std::mem::replace(self, Self::MainMenu);
+            *self = Self::Help {
+                screen: Box::new(inner),
+                help: None,
+                mode: helpmenu::HelpMode::new(HelpSection::Cargo, HelpPlacement::Game),
+            };
+            ctx.click();
+        }
+
+        Transition::None
+    }
+    /// `Multiplayer Menu` input (`menu_multiplayer_menu_loop`).
+    ///
+    /// Working: `Join Network Game` (Horizon game list), `Hot Seat Game`
+    /// (M-HS — the same three setup screens, but `is_single_player = false`) and
+    /// `Cancel`. `Host Network Game`, `Hot Seat Scenarios` and
+    /// `Load Hot Seat Game` are not ported yet — they write a status line.
+    pub(crate) fn handle_multiplayer_menu(
+        &mut self,
+        ctx: &mut UiContext,
+        event: InputEvent,
+    ) -> Transition {
+        let mut action = None;
+
+        match event {
+            InputEvent::MouseMove(..) => {}
+            InputEvent::RightClick(..) => {}
+            InputEvent::MouseClick(x, y) => {
+                action = menu::multiplayer_button_at(x, y);
+            }
+            InputEvent::Key(Key::Escape) => action = Some(menu::MultiplayerAction::Cancel),
+            // Original hotkeys (`menu_multiplayer_menu_loop`):
+            // Shift+H/J/O/T/L/C — host, join, hot seat, scenarios, load, cancel.
+            InputEvent::Key(Key::Char('h' | 'H')) => action = Some(menu::MultiplayerAction::Host),
+            InputEvent::Key(Key::Char('j' | 'J')) => action = Some(menu::MultiplayerAction::Join),
+            InputEvent::Key(Key::Char('o' | 'O')) => {
+                action = Some(menu::MultiplayerAction::HotSeat)
+            }
+            InputEvent::Key(Key::Char('t' | 'T')) => {
+                action = Some(menu::MultiplayerAction::HotSeatScenarios)
+            }
+            InputEvent::Key(Key::Char('l' | 'L')) => {
+                action = Some(menu::MultiplayerAction::LoadHotSeat)
+            }
+            InputEvent::Key(Key::Char('c' | 'C')) => action = Some(menu::MultiplayerAction::Cancel),
+            _ => {}
+        }
+
+        if action.is_some() {
+            ctx.click();
+        }
+
+        match action {
+            Some(menu::MultiplayerAction::Host) => {
+                // Game creation in Horizon (in the original — `Host Network Game`
+                // via `Remote_Lobby`).
+                *self = Self::CreateForm(CreateForm::default());
+                ctx.status = "Create a network game (Enter creates, Esc back)".to_string();
+                Transition::None
+            }
+            Some(menu::MultiplayerAction::Join) => {
+                self.refresh_games(ctx);
+                Transition::None
+            }
+            Some(menu::MultiplayerAction::HotSeat) => {
+                let mut form = GameSetupForm::hot_seat();
+                // C++ `menu_choose_player_menu_loop`: the human name is taken from
+                // `settings["player_name"]` (`menu.cpp:1944`), not from the CLI.
+                form.setup.player_name = ctx.preferences.player_name.clone();
+                form.world_dir = ctx.world_dir.clone();
+                form.offer_bt_tree_settings(ctx.bt_tree);
+                if let Some(providers) = &ctx.llm_providers {
+                    form.offer_llm_models(providers);
+                }
+                *self = Self::LocalSetup(form);
+                ctx.status = "Hot seat: 2-4 humans, Options -> Planet -> Players".to_string();
+                Transition::None
+            }
+            Some(menu::MultiplayerAction::HotSeatScenarios) => {
+                ctx.status = "Hot Seat Scenarios: screen is not ported yet".to_string();
+                Transition::None
+            }
+            Some(menu::MultiplayerAction::LoadHotSeat) => {
+                ctx.status = "Load Hot Seat Game: screen is not ported yet".to_string();
+                Transition::None
+            }
+            Some(menu::MultiplayerAction::Cancel) => {
+                *self = Self::MainMenu;
+                ctx.status.clear();
+                Transition::None
+            }
+            _ => Transition::None,
+        }
+    }
+    /// `New Game` submenu input (`menu_new_game_menu_loop`, `menu.cpp:2171`).
+    ///
+    /// The seven buttons of the oracle plus the original hotkeys
+    /// (`Shift+T/S/U/M/A/I/C`). `Tips` toggles the tips window
+    /// (`menu_draw_tips`), `Cancel` returns to the main menu; the mission
+    /// categories only open [`Self::MissionSelect`] — no match is touched here.
+    pub(crate) fn handle_new_game_menu(
+        &mut self,
+        ctx: &mut UiContext,
+        event: InputEvent,
+    ) -> Transition {
+        let mut action = None;
+        let mut scroll = None;
+
+        if let Self::NewGameMenu { tips } = self {
+            match event {
+                InputEvent::MouseMove(..)
+                | InputEvent::RightClick(..)
+                | InputEvent::MouseRelease(..)
+                | InputEvent::MouseWheel(..) => {}
+                InputEvent::MouseClick(x, y) => {
+                    if tips.is_some() {
+                        scroll = newgame::tips_scroll_at(x, y);
+                    }
+
+                    if scroll.is_none() {
+                        action = newgame::new_game_button_at(x, y);
+                    }
+                }
+                InputEvent::Key(Key::Escape) => action = Some(NewGameAction::Cancel),
+                InputEvent::Key(Key::Char(character)) => {
+                    action = match character.to_ascii_lowercase() {
+                        't' => Some(NewGameAction::Training),
+                        's' => Some(NewGameAction::Scenario),
+                        'u' => Some(NewGameAction::Custom),
+                        'm' => Some(NewGameAction::MultiplayerScenario),
+                        'a' => Some(NewGameAction::Campaign),
+                        'i' => Some(NewGameAction::Tips),
+                        'c' => Some(NewGameAction::Cancel),
+                        _ => None,
+                    };
+                }
+                InputEvent::Key(_) => {}
+            }
+        }
+
+        if let Some(down) = scroll {
+            if let Self::NewGameMenu {
+                tips: Some(window), ..
+            } = self
+            {
+                window.scroll(down);
+            }
+            ctx.click();
+
+            return Transition::None;
+        }
+
+        if action.is_some() {
+            ctx.click();
+        }
+
+        match action {
+            Some(NewGameAction::Training) => {
+                *self = Self::MissionSelect(MissionSelectForm::new(MissionCategory::Training));
+                ctx.status = "Training Missions: choose a mission, Enter starts".to_string();
+                Transition::None
+            }
+            Some(NewGameAction::Scenario) => {
+                *self = Self::MissionSelect(MissionSelectForm::new(MissionCategory::Scenario));
+                ctx.status = "Stand Alone Missions: choose a mission, Enter starts".to_string();
+                Transition::None
+            }
+            Some(NewGameAction::MultiplayerScenario) => {
+                *self = Self::MissionSelect(MissionSelectForm::new(
+                    MissionCategory::MultiPlayerScenario,
+                ));
+                ctx.status = "Custom Scenarios: choose a mission, Enter starts".to_string();
+                Transition::None
+            }
+            Some(NewGameAction::Campaign) => {
+                // `GameSetupMenu_Menu` (`menu.cpp:1968-1983`): the campaign list
+                // opens on the persistent `last_campaign`, clamped to the mission
+                // count. The clamp is only *reported* here — the driver writes it
+                // back through `App::apply_campaign_clamp` (rule C3).
+                let mut form = MissionSelectForm::new(MissionCategory::Campaign);
+
+                if let Some(open) =
+                    form.open_campaign(ctx.preferences.last_campaign, ctx.missions.as_deref())
+                {
+                    // `settings["game_file_number"] = last_campaign` (`menu.cpp:1979`).
+                    ctx.preferences.game_file_number = open.last_campaign;
+
+                    if open.clamped {
+                        ctx.preferences.last_campaign = open.last_campaign;
+                        ctx.campaign_clamp = Some(open.last_campaign);
+                    }
+                }
+
+                *self = Self::MissionSelect(form);
+                ctx.status = "Campaign Game: choose a mission, Enter starts".to_string();
+                Transition::None
+            }
+            Some(NewGameAction::Custom) => {
+                // `menu_custom_game_menu(true)` (`menu.cpp:2115`): the planet and
+                // player setup screens, unchanged.
+                let mut form = GameSetupForm::default();
+                form.setup.player_name = ctx.preferences.player_name.clone();
+                form.world_dir = ctx.world_dir.clone();
+                form.offer_bt_tree_settings(ctx.bt_tree);
+                if let Some(providers) = &ctx.llm_providers {
+                    form.offer_llm_models(providers);
+                }
+                *self = Self::LocalSetup(form);
+                ctx.status = "Custom game: options, Enter — next screen, Esc — back".to_string();
+                Transition::None
+            }
+            Some(NewGameAction::Tips) => {
+                let mut opened = false;
+
+                if let Self::NewGameMenu { tips } = self {
+                    if tips.is_some() {
+                        *tips = None;
+                    } else {
+                        *tips = Some(TipsWindow::new());
+                        opened = true;
+                    }
+                }
+
+                ctx.status = if opened {
+                    "Tips: page arrows, Tips closes the window".to_string()
+                } else {
+                    "New game: choose a mission category".to_string()
+                };
+                Transition::None
+            }
+            Some(NewGameAction::Cancel) => {
+                *self = Self::MainMenu;
+                ctx.status.clear();
+                Transition::None
+            }
+            None => Transition::None,
+        }
+    }
+    /// `GameSetupMenu` input (`gamesetupmenu.cpp`).
+    ///
+    /// Rows select a mission; a second click on the selected row (or `Start`/Enter)
+    /// emits [`Transition::StartMission`]. `Start` on a mission whose file is missing
+    /// stays on the screen and explains why — the visible fallback of owner
+    /// condition 5 — instead of starting an empty world.
+    pub(crate) fn handle_mission_select(
+        &mut self,
+        ctx: &mut UiContext,
+        event: InputEvent,
+    ) -> Transition {
+        let native_frame =
+            ctx.width == menu::MENU_WIDTH as u32 && ctx.height == menu::MENU_HEIGHT as u32;
+        let mut action = MissionSelectAction::None;
+
+        {
+            let Self::MissionSelect(form) = self else {
+                return Transition::None;
+            };
+            let registry = ctx.missions.as_deref();
+
+            match event {
+                InputEvent::MouseMove(..)
+                | InputEvent::RightClick(..)
+                | InputEvent::MouseRelease(..)
+                | InputEvent::MouseWheel(..) => {}
+                InputEvent::MouseClick(x, y) if native_frame => {
+                    action = gamesetupmenu::mission_select_at(x, y);
+
+                    if let MissionSelectAction::Select(row) = action {
+                        if form.select_row(registry, row) {
+                            // `EventSelectItem`: a click on the selected row starts.
+                            action = MissionSelectAction::Start;
+                        }
+                    }
+                }
+                InputEvent::Key(Key::Up) => form.step(registry, -1),
+                InputEvent::Key(Key::Down) => form.step(registry, 1),
+                InputEvent::Key(Key::PageUp) => action = MissionSelectAction::PageUp,
+                InputEvent::Key(Key::PageDown) => action = MissionSelectAction::PageDown,
+                InputEvent::Key(Key::Enter) => action = MissionSelectAction::Start,
+                InputEvent::Key(Key::Escape) => action = MissionSelectAction::Cancel,
+                InputEvent::Key(Key::Char('?')) => action = MissionSelectAction::Help,
+                InputEvent::Key(_) => {}
+                InputEvent::MouseClick(..) => {}
+            }
+
+            match action {
+                MissionSelectAction::PageUp => form.scroll_page(registry, -1),
+                MissionSelectAction::PageDown => form.scroll_page(registry, 1),
+                MissionSelectAction::BriefUp => form.scroll_briefing(registry, -1),
+                MissionSelectAction::BriefDown => form.scroll_briefing(registry, 1),
+                _ => {}
+            }
+        }
+
+        if action != MissionSelectAction::None {
+            ctx.click();
+        }
+        match action {
+            MissionSelectAction::Cancel => {
+                *self = Self::NewGameMenu { tips: None };
+                ctx.status = "New game: choose a mission category".to_string();
+                Transition::None
+            }
+            MissionSelectAction::Help => {
+                let section = match self {
+                    Self::MissionSelect(form) => form.help_section(),
+                    _ => HelpSection::NewGame,
+                };
+                let inner = std::mem::replace(self, Self::MainMenu);
+                *self = Self::Help {
+                    screen: Box::new(inner),
+                    help: None,
+                    mode: helpmenu::HelpMode::new(section, HelpPlacement::Menu),
+                };
+                Transition::None
+            }
+            MissionSelectAction::Start => {
+                let Self::MissionSelect(form) = self else {
+                    return Transition::None;
+                };
+                let registry = ctx.missions.as_deref();
+
+                if !form.can_start(registry) {
+                    ctx.status = form.start_error(registry);
+                    return Transition::None;
+                }
+
+                ctx.status = String::new();
+                Transition::StartMission(Box::new(MissionStartRequest {
+                    category: form.category,
+                    index: form.selected,
+                }))
+            }
+            _ => Transition::None,
+        }
+    }
+}

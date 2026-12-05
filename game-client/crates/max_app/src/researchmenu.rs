@@ -69,6 +69,17 @@ use crate::menu::{blit_simple, draw_big_image_at, draw_image_button, MenuButtonP
 use crate::panels::UiPalette;
 use crate::ui::{InputEvent, Key};
 
+// The `researchmenu` body is split by concern into private child
+// modules (HR-2.2); their items are re-exported below, so the
+// `crate::researchmenu::*` paths are unchanged.
+mod assets;
+mod draw;
+
+// Re-exports of the moved items keep the crate paths unchanged.
+pub use self::assets::ResearchMenuAssets;
+pub(crate) use self::draw::draw_arrow;
+pub(crate) use self::draw::frame_rect;
+
 /// `RSRCHPIC` 360×331.
 pub const WINDOW_SIZE: (i32, i32) = (360, 331);
 /// Window in the frame: center of `WINDOW_MAIN_MAP` (180,18,448,448).
@@ -726,97 +737,6 @@ impl ResearchMenu {
         }
 
         painted
-    }
-}
-
-/// Button rectangle in frame coordinates.
-fn frame_rect(rect: PixelRect) -> PixelRect {
-    PixelRect::new(
-        WINDOW_RECT.ulx + rect.ulx,
-        WINDOW_RECT.uly + rect.uly,
-        rect.width,
-        rect.height,
-    )
-}
-
-/// Arrow with a disabled variant (`UPGLFT_X`/`UPGRGT_X` 16×16).
-fn draw_arrow(
-    frame: &mut RgbaBuffer,
-    palette: &UiPalette,
-    image: Option<&MenuButtonPair>,
-    disabled: Option<&SimpleImage>,
-    rect: PixelRect,
-    enabled: bool,
-) -> u32 {
-    let chosen = if enabled {
-        image.map(|pair| pair.image(false))
-    } else {
-        disabled.or_else(|| image.map(|pair| pair.image(false)))
-    };
-
-    match chosen {
-        Some(chosen) => blit_simple(frame, palette, chosen, rect.ulx, rect.uly, true),
-        None => 0,
-    }
-}
-
-/// Research screen assets.
-#[derive(Debug, Clone)]
-pub struct ResearchMenuAssets {
-    /// `RSRCHPIC` background 360×331.
-    pub background: Option<BigImage>,
-    /// `I_HRDATK`/`I_SHOTS`/`I_RANGE`/`I_ARMOR`/`I_HITS`/`I_SPEED`/
-    /// `I_SCAN`/`I_GOLD`.
-    pub icons: [Option<SimpleImage>; RESEARCH_TOPIC_COUNT],
-    /// `UPGLFT_U/D` 18×17.
-    pub left: Option<MenuButtonPair>,
-    /// `UPGLFT_X` 16×16.
-    pub left_disabled: Option<SimpleImage>,
-    /// `UPGRGT_U/D` 18×17.
-    pub right: Option<MenuButtonPair>,
-    /// `UPGRGT_X` 16×16.
-    pub right_disabled: Option<SimpleImage>,
-    /// `PRFSLIDE` 14×17.
-    pub slider: Option<SimpleImage>,
-    /// `DPTBAYUP/DN` 75×25 (Cancel/Done).
-    pub cancel: Option<MenuButtonPair>,
-    /// `DPTBAYUP/DN` 75×25 (Done; the same resource in C++).
-    pub done: Option<MenuButtonPair>,
-    /// `DPTHP_UP/DN` 31×26.
-    pub help: Option<MenuButtonPair>,
-}
-
-impl ResearchMenuAssets {
-    /// Loads the resources; a missing part is a warning, not an error.
-    pub fn load(archive: &max_assets::res::ResArchive) -> Self {
-        let simple = |name: &str| -> Option<SimpleImage> {
-            let bytes = archive.read(name).ok()?;
-            SimpleImage::decode(bytes).ok()
-        };
-        let pair = |up: &str, down: &str| -> Option<MenuButtonPair> {
-            Some(MenuButtonPair::new(simple(up)?, simple(down)?))
-        };
-
-        Self {
-            background: archive
-                .read("RSRCHPIC")
-                .ok()
-                .and_then(|bytes| BigImage::decode(bytes).ok()),
-            icons: TOPIC_ICONS.map(simple),
-            left: pair("UPGLFT_U", "UPGLFT_D"),
-            left_disabled: simple("UPGLFT_X"),
-            right: pair("UPGRGT_U", "UPGRGT_D"),
-            right_disabled: simple("UPGRGT_X"),
-            slider: simple("PRFSLIDE"),
-            cancel: pair("DPTBAYUP", "DPTBAYDN"),
-            done: pair("DPTBAYUP", "DPTBAYDN"),
-            help: pair("DPTHP_UP", "DPTHP_DN"),
-        }
-    }
-
-    /// Whether the background and the key buttons are present.
-    pub fn is_ready(&self) -> bool {
-        self.background.is_some() && self.done.is_some() && self.slider.is_some()
     }
 }
 

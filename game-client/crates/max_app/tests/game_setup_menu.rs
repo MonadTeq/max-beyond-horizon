@@ -728,15 +728,13 @@ fn new_ui_code_never_mutates_the_application_directly() {
         }
     }
 
-    // The two screen handlers live in `ui.rs`; their block ends at the render method.
-    let ui = std::fs::read_to_string(src.join("ui.rs")).expect("ui.rs");
-    let start = ui
-        .find("    fn handle_new_game_menu(")
-        .expect("handle_new_game_menu");
-    let end = ui
-        .find("    /// Draws the screen into the frame.")
-        .expect("the render method follows the menu handlers");
-    let handlers = &ui[start..end];
+    // The new-game screen handlers live in `ui/pre_game.rs` (HR-2.2 split of
+    // `ui.rs`); the file is data-only like the menu modules above.
+    let handlers = std::fs::read_to_string(src.join("ui/pre_game.rs")).expect("ui/pre_game.rs");
+    assert!(
+        handlers.contains("fn handle_new_game_menu("),
+        "handle_new_game_menu moved out of ui/pre_game.rs"
+    );
 
     for forbidden in ["universe_mut", "_mut(", "set_"] {
         assert!(
