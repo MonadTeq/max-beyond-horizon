@@ -230,7 +230,7 @@ pub struct Totals {
 pub fn export(data: &GameData, output: &Path) -> Result<PortraitSummary> {
     let frame = data.big_image(crate::chrome::CHROME_FRAME)?;
     let window = window_palette(&frame);
-    let flic_dir = data.root().join("max-original");
+    let flic_dir = data.root().join("origins/max-original");
     let flc_files = flc_index(&flic_dir)?;
 
     remove_stale_pngs(output)?;

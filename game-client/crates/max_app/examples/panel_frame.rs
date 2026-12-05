@@ -27,8 +27,8 @@ fn main() -> anyhow::Result<()> {
         .unwrap_or_else(|| PathBuf::from("frame-panels.ppm"));
 
     let config = AppConfig {
-        max_res: repo_path("max-original/MAX.RES"),
-        color_pal: repo_path("max-original/COLOR.PAL"),
+        max_res: repo_path("origins/max-original/MAX.RES"),
+        color_pal: repo_path("origins/max-original/COLOR.PAL"),
         patches_res: repo_path("assets/PATCHES.RES"),
         ..Default::default()
     };

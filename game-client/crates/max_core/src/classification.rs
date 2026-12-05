@@ -10,7 +10,7 @@
 //!   may differ from the type table (`HOVERING`, `EXPLODING`, cleared
 //!   `STATIONARY`), so the instance has its own classification.
 //!
-//! The taxonomy source is `max-brh-docs/object-classifier.md` ("Key
+//! The taxonomy source is `docs/object-classifier.md` ("Key
 //! criteria", "Unit classification axes", "Non-units").
 //!
 //! # Separation of non-units (F4)

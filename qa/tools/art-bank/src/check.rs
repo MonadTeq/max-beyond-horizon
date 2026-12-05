@@ -344,7 +344,7 @@ pub fn run(bank: &ArtBank, scales: &[u32], strict: bool) -> Result<CheckSummary>
     summary.declared_gaps = declared_gaps;
 
     // The reproducibility gate of the ×4 bank: a fresh nearest extract has to
-    // reproduce the frozen bytes exactly. It needs `max-original/`, which CI does
+    // reproduce the frozen bytes exactly. It needs `origins/max-original/`, which CI does
     // not have; locally (and in any job with the licensed data) it runs every time.
     let reproduce = extract::reproduce(bank, 4)?;
 

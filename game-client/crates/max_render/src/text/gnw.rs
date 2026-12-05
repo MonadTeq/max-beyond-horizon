@@ -67,7 +67,7 @@ pub const GNW_BITMAP_BASE: usize = GNW_HEADER + GNW_GLYPHS * GNW_RECORD;
 /// Width of the glyph that replaces a missing character.
 pub const GNW_FALLBACK: char = '?';
 
-/// The original `.FON` compiled into `max_render` (from `max-original/`).
+/// The original `.FON` compiled into `max_render` (from `origins/max-original/`).
 const FONT_1_BYTES: &[u8] = include_bytes!("../../data/gnw_font_1.fnt");
 /// The original `.FON` `FONT2.FON` (9 px, uppercase only).
 const FONT_2_BYTES: &[u8] = include_bytes!("../../data/gnw_font_2.fnt");

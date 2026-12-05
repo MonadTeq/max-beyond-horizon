@@ -1,4 +1,4 @@
-//! Game protocol on ENet channel 1 (`APPL`) — `max-brh-docs/protocol.md` §8.
+//! Game protocol on ENet channel 1 (`APPL`) — `docs/protocol.md` §8.
 //!
 //! Every APPL packet is a single ENet frame whose first byte is
 //! `TRANSPORT_APPL_PACKET_ID + number` (`0x50 + n`, so packet 54 → `0x86`).
@@ -14,7 +14,7 @@
 //!
 //! The dependency on max_core is intentional (read-only projection of the
 //! simulation onto the wire, packets 23/45/53/54) — see
-//! max-brh-docs/development/PLAN-refactor.md §5.3 /
+//! docs/development/PLAN-refactor.md §5.3 /
 //! architect-rules.md. Do NOT add new max_core calls without revisiting the
 //! decision. Calling apply_* or mutating GameState from max_net voids it.
 

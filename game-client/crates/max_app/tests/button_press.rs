@@ -26,7 +26,7 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn assets() -> Option<Assets> {
-    let root = repo_path("max-original");
+    let root = repo_path("origins/max-original");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !root.join("MAX.RES").is_file() || !root.join("COLOR.PAL").is_file() || !patches.is_file() {
@@ -67,7 +67,7 @@ fn changed(before: &RgbaBuffer, after: &RgbaBuffer, rect: PixelRect) -> usize {
 /// returns to `BLANK_UP` after the release.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_main_menu_button_draws_its_pressed_picture() {
@@ -114,7 +114,7 @@ fn a_main_menu_button_draws_its_pressed_picture() {
 /// The in-game panel button (`End Turn`) also shows its pressed picture.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_end_turn_panel_button_draws_its_pressed_picture() {
@@ -123,7 +123,7 @@ fn the_end_turn_panel_button_draws_its_pressed_picture() {
     }
     let app = {
         let config = AppConfig::default()
-            .with_data_dir(repo_path("max-original"))
+            .with_data_dir(repo_path("origins/max-original"))
             .with_assets_dir(repo_path("tests/fixtures/assets"))
             .with_mode(max_app::AppMode::Ui);
         let mut app = App::new(config);

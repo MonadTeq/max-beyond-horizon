@@ -1,6 +1,6 @@
 //! Shared guard for the real-data tests of `max_core`.
 //!
-//! The V70 save fixtures are copies of the licensed `max-original/SAVE1.CAM`/
+//! The V70 save fixtures are copies of the licensed `origins/max-original/SAVE1.CAM`/
 //! `SAVE2.CAM` and are not in git. A clean checkout has no data, so every test
 //! that parses a real save prints the standard skip note and returns instead of
 //! failing on an empty fixture.
@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-/// Repository root of the checkout (`max-brh/..`).
+/// Repository root of the checkout (`game-client/..`).
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
@@ -19,7 +19,7 @@ fn fixture_present(name: &str, original: &str) -> bool {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
 
     crate_dir.join("tests/data").join(name).is_file()
-        || repo_root().join("max-original").join(original).is_file()
+        || repo_root().join("origins/max-original").join(original).is_file()
 }
 
 /// `true` when the real V70 saves are absent; prints the skip note.
@@ -30,6 +30,6 @@ pub fn original_data_missing() -> bool {
         return false;
     }
 
-    eprintln!("original game data is not present: place it into max-original/; test skipped");
+    eprintln!("original game data is not present: place it into origins/max-original/; test skipped");
     true
 }

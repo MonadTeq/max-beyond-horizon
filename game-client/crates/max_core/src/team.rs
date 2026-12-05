@@ -1,11 +1,11 @@
 //! Teams: types, team state (`TeamInfo`), economy and technologies
 //! (`TeamUnits`), complexes (`Complex`).
 //!
-//! Oracle: `max-cpp-port/src/ctinfo.hpp` (`CTInfo`, `ResearchTopic`),
+//! Oracle: `origins/max-cpp-port/src/ctinfo.hpp` (`CTInfo`, `ResearchTopic`),
 //! `teamunits.hpp/.cpp` (`TeamUnits`), `complex.hpp/.cpp` (`Complex`),
 //! `cargo.hpp/.cpp` (`Cargo`), `enums.hpp` (`PlayerTeamType`, `TeamClanType`).
 //!
-//! `S`/`UI` projection — per `max-brh-docs/state-model.md` §3.4/§3.6/§3.7 and §6.3: UI
+//! `S`/`UI` projection — per `docs/state-model.md` §3.4/§3.6/§3.7 and §6.3: UI
 //! fields of `TeamInfo` (camera, zoom, display toggles, markers) do not
 //! enter the simulation; they are collected in [`TeamInfoUi`] and are needed only by the save layer (V70).
 

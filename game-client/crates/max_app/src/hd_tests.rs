@@ -126,7 +126,7 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 /// The portable catalog keeps the HD package next to the game; a development
-/// checkout keeps the R2 artifact location under `max-brh/target/`.
+/// checkout keeps the R2 artifact location under `game-client/target/`.
 #[test]
 fn default_remaster_root_follows_the_game_catalog_layout() {
     let root = temp_dir("portable");
@@ -139,13 +139,13 @@ fn default_remaster_root_follows_the_game_catalog_layout() {
     );
 
     // A development checkout has no catalog `remaster/`, but carries the
-    // `max-brh/` workspace: the historical artifact path is kept.
+    // `game-client/` workspace: the historical artifact path is kept.
     let dev = temp_dir("dev");
-    std::fs::create_dir_all(dev.join("max-brh")).expect("workspace dir");
+    std::fs::create_dir_all(dev.join("game-client")).expect("workspace dir");
 
     assert_eq!(
         default_remaster_root(Some(&dev)),
-        dev.join("max-brh/target/remaster")
+        dev.join("game-client/target/remaster")
     );
 
     // Without a game root the path stays relative: `RemasterCache::open` then

@@ -54,7 +54,7 @@ fn local_app(save_dir: &Path) -> Option<App> {
 
 /// The same, with an explicit `FilePathGameData` save directory (S1.4).
 fn local_app_split(pref_dir: &Path, data_save_dir: Option<&Path>) -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
         return None;
@@ -120,7 +120,7 @@ fn run_until_player_turn(app: &mut App, limit: usize) {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn played_game_saves_as_v70_and_loads_in_a_fresh_app() {
@@ -184,7 +184,7 @@ fn played_game_saves_as_v70_and_loads_in_a_fresh_app() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn autosave_is_written_at_the_end_of_a_round() {
@@ -237,7 +237,7 @@ fn autosave_is_written_at_the_end_of_a_round() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn save_menu_lists_slots_with_preview_and_edits_the_name() {
@@ -335,7 +335,7 @@ fn save_menu_lists_slots_with_preview_and_edits_the_name() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn save_hotkey_opens_and_closes_the_menu_in_a_local_game() {
@@ -391,7 +391,7 @@ fn save_hotkey_opens_and_closes_the_menu_in_a_local_game() {
 /// (`UnitInfo::UpdateProduction`), so a second pass is visible as `40 → 38`.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn local_load_resumes_without_replaying_the_turn_economy() {
@@ -505,7 +505,7 @@ fn snapshot(app: &App) -> Snapshot {
 /// on load; it reaches the snapshot/CRC through the `Randomizer` state.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn save_seed_is_byte_exact_and_reseeds_the_generator() {
@@ -573,7 +573,7 @@ fn save_seed_is_byte_exact_and_reseeds_the_generator() {
 /// different slot file name changes it (the C++ file-name addition).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn save_seed_is_deterministic_across_saves() {
@@ -611,7 +611,7 @@ fn save_seed_is_deterministic_across_saves() {
 /// rotation to `.ba1` (owner decision S1.2).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn overwritten_autosave_keeps_the_previous_slot_as_bak() {
@@ -658,7 +658,7 @@ fn overwritten_autosave_keeps_the_previous_slot_as_bak() {
 /// `.bak` — only the autosave does.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn regular_save_does_not_create_a_backup() {
@@ -692,7 +692,7 @@ fn regular_save_does_not_create_a_backup() {
 /// writes the very same bytes as the window save.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn quick_save_writes_the_last_slot_in_the_window_format() {
@@ -751,7 +751,7 @@ fn quick_save_writes_the_last_slot_in_the_window_format() {
 /// (C++ `GameManager_MenuClickFileButton`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn quick_save_opens_the_window_for_an_empty_last_slot() {
@@ -780,7 +780,7 @@ fn quick_save_opens_the_window_for_an_empty_last_slot() {
 /// `Alt+L` quick loads the last slot after the confirmation.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn quick_load_loads_the_last_slot() {
@@ -822,7 +822,7 @@ fn quick_load_loads_the_last_slot() {
 /// game data directory (`SaveLoad_GetFilePath`, `saveload.cpp:72-78`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn save_directory_follows_the_mission_category() {

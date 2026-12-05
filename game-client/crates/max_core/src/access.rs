@@ -1,6 +1,6 @@
 //! Passability, cell occupancy and group orders.
 //!
-//! Oracle: `max-cpp-port/src/access.cpp` (`Access_IsAccessible`,
+//! Oracle: `origins/max-cpp-port/src/access.cpp` (`Access_IsAccessible`,
 //! `Access_GetModifiedSurfaceType`, `Access_GetAttackTarget`,
 //! `Access_GetAttackTarget2`, `Access_GetTeamUnit`,
 //! `Access_GetActiveUnitWithFlags`, `Access_GetReceiverUnit`, `Access_GetUnit2`,

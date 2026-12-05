@@ -29,7 +29,7 @@ the binary is called `glslang`, the flags are the same). The SMAA wrappers use
 is passed through `-I`.
 
 ```sh
-cd max-brh/crates/max_render/shaders
+cd game-client/crates/max_render/shaders
 
 glslangValidator -V --target-env vulkan1.0 -o fxaa.vert.spv fxaa.vert
 glslangValidator -V --target-env vulkan1.0 -o fxaa.frag.spv fxaa.frag
@@ -98,6 +98,6 @@ cargo run -p max_render --features sdl-from-source --example gpu_aa -- --aa smaa
 cargo run -p max_render --features sdl-from-source --release --example gpu_aa -- --bench
 ```
 
-The gates and numbers are pinned in `max-brh-docs/development/gpu-aa-design.md`,
-`max-brh-docs/development/bloom-design.md` and
-`max-brh-docs/development/profiling.md`.
+The gates and numbers are pinned in `docs/development/gpu-aa-design.md`,
+`docs/development/bloom-design.md` and
+`docs/development/profiling.md`.

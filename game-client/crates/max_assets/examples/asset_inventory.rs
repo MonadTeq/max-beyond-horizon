@@ -1,17 +1,17 @@
 //! Builds the exact distribution file manifest `data-inventory.json`.
 //!
-//! Stage 1 of the installer plan (`max-brh-docs/development/distro-installers.md`
+//! Stage 1 of the installer plan (`docs/development/distro-installers.md`
 //! §F): every file the standalone build must ship, with its SHA-256 digest and
 //! its distribution class. The tool reads the data directory the same way the
 //! game does — `MAX.RES`/`PATCHES.RES` references, the mission registry, the
 //! music playlists — so the manifest cannot drift from the loaders.
 //!
 //! ```sh
-//! cargo run -p max_assets --example asset_inventory -- ../max-original
+//! cargo run -p max_assets --example asset_inventory -- ../origins/max-original
 //! # -> ./data-inventory.json
 //!
-//! cargo run -p max_assets --example asset_inventory -- ../max-original \
-//!     --out ../max-brh-installer/data-inventory.json
+//! cargo run -p max_assets --example asset_inventory -- ../origins/max-original \
+//!     --out ../installer/data-inventory.json
 //! ```
 //!
 //! The run is deterministic: two runs over the same data directory produce

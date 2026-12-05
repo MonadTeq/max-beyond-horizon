@@ -1,5 +1,5 @@
 //! Unit tests of the `MenuLandingSequence` clock
-//! (`max-cpp-port/src/menulandingsequence.cpp`).
+//! (`origins/max-cpp-port/src/menulandingsequence.cpp`).
 //!
 //! The subject is the step math of the oracle: 12 frames, `239 / 12 = 19` px per
 //! frame, `TIMER_FPS_TO_MS(24)` = 42 ms per frame, `OpenPanel` counting up and

@@ -30,9 +30,9 @@ use max_core::team::{
 use max_core::unit_values::{team_base_values, BASE_UNIT_VALUES, UNIT_COUNT};
 use max_core::universe::GameUniverse;
 
-/// `max-original/SAVE1.CAM` — two playing teams.
+/// `origins/max-original/SAVE1.CAM` — two playing teams.
 const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
-/// `max-original/SAVE2.CAM` — three playing teams.
+/// `origins/max-original/SAVE2.CAM` — three playing teams.
 const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 /// All clan values except `Random` (a `Random` clan is resolved to one of these
@@ -189,7 +189,7 @@ fn team_info_reset_restores_every_field() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn real_save_team_sections_are_consistent() {

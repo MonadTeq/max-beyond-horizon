@@ -47,8 +47,8 @@ fn single_human() -> LocalSetup {
 }
 
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -57,7 +57,7 @@ fn app_with_assets() -> Option<App> {
     }
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"));
     let mut app = App::new(config);
     app.init_assets().expect("ассеты игры");
@@ -67,7 +67,7 @@ fn app_with_assets() -> Option<App> {
 
 /// A match through the real start phases: mobilization → landing → `InGame`.
 fn game_app() -> Option<App> {
-    let world_dir = repo_path("max-original");
+    let world_dir = repo_path("origins/max-original");
 
     if !world_dir.join("SNOW_1.WRL").is_file() {
         eprintln!("unit_stack: нет данных — нет SNOW_1.WRL");
@@ -147,7 +147,7 @@ fn open_menu(app: &mut App, point: (i32, i32), unit: UnitId) {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn three_unit_cell_walks_down_the_stack_and_wraps() {
@@ -210,7 +210,7 @@ fn three_unit_cell_walks_down_the_stack_and_wraps() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn aircraft_above_a_ground_unit_swaps_the_focus() {
@@ -248,7 +248,7 @@ fn aircraft_above_a_ground_unit_swaps_the_focus() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn ground_cover_unit_is_skipped_by_the_walk() {
@@ -281,7 +281,7 @@ fn ground_cover_unit_is_skipped_by_the_walk() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_lone_unit_keeps_the_focus_when_the_menu_closes() {
@@ -308,7 +308,7 @@ fn a_lone_unit_keeps_the_focus_when_the_menu_closes() {
 /// The walk itself, without the UI: the cyclic ring of the cell list.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn next_stacked_unit_follows_the_cell_list_cyclically() {

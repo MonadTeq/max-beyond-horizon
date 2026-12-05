@@ -1,6 +1,6 @@
 //! max_core — a pure deterministic M.A.X. model without I/O.
 //!
-//! The crate reproduces the C++ port (`max-cpp-port/src`) bit for bit: types and
+//! The crate reproduces the C++ port (`origins/max-cpp-port/src`) bit for bit: types and
 //! original constants (P0), deterministic RNG (P1), map and generation
 //! (P2), then units, teams, complexes, economy (P3), orders, combat and AI
 //! (DESIGN.md §7).
@@ -78,7 +78,7 @@
 //! * [`tracy`] — optional Tracy profiler zones (feature `profile-tracy`): the
 //!   wrappers and the `tracy_zone!`/`tracy_frame!` macros are a compile-time
 //!   no-op without the feature, and the client starts only on `--tracy`
-//!   (`max-brh-docs/development/profiling.md`).
+//!   (`docs/development/profiling.md`).
 //!
 //! Forbidden (DESIGN.md §1.4, §6.4): file I/O, network, time, threads,
 //! `f32`/`f64` in simulation, iteration over `HashMap`.

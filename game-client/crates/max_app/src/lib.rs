@@ -111,7 +111,7 @@ pub mod winloss;
 /// most of the hot paths, and one client/one feature flag serves both layers
 /// (this crate's `profile-tracy` forwards to `max_core/profile-tracy`). Every
 /// wrapper is a compile-time no-op without the feature; see
-/// `max-brh-docs/development/profiling.md`.
+/// `docs/development/profiling.md`.
 pub use max_core::tracy;
 
 use std::fmt;
@@ -246,7 +246,7 @@ impl fmt::Display for AppMode {
 
 /// Application configuration: game data paths, network, player name, mode.
 ///
-/// Default paths — from the repository root (`max-original/MAX.RES`, etc.);
+/// Default paths — from the repository root (`origins/max-original/MAX.RES`, etc.);
 /// the CLI overrides them with flags, and tests — [`AppConfig::with_save`] and
 /// [`App::new_game_on_surface`] (without game files).
 #[derive(Debug, Clone)]
@@ -262,7 +262,7 @@ pub struct AppConfig {
     /// `PATCHES.RES` (its hash part is empty), while the client must keep
     /// full assets: then `--patches` points to the real archive,
     /// and `--handshake-patches` — to a nonexistent file, repeating the server
-    /// semantics (`max-brh-docs/protocol.md` §7).
+    /// semantics (`docs/protocol.md` §7).
     pub handshake_patches: Option<PathBuf>,
     /// `COLOR.PAL` (256 × RGB).
     pub color_pal: PathBuf,
@@ -272,7 +272,7 @@ pub struct AppConfig {
     pub save: Option<PathBuf>,
     /// Horizon gRPC address (`--connect`).
     pub horizon_host: String,
-    /// Horizon gRPC port (`max-brh-docs/protocol-grpc.md` §4.4: default 8082).
+    /// Horizon gRPC port (`docs/protocol-grpc.md` §4.4: default 8082).
     pub horizon_port: u16,
     /// Player name in the lobby (packet 36).
     pub player_name: String,
@@ -313,10 +313,10 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
-            max_res: PathBuf::from("max-original/MAX.RES"),
+            max_res: PathBuf::from("origins/max-original/MAX.RES"),
             patches_res: PathBuf::from("assets/PATCHES.RES"),
             handshake_patches: None,
-            color_pal: PathBuf::from("max-original/COLOR.PAL"),
+            color_pal: PathBuf::from("origins/max-original/COLOR.PAL"),
             world_dir: None,
             save: None,
             horizon_host: "127.0.0.1".to_string(),
@@ -350,7 +350,7 @@ impl AppConfig {
         self
     }
 
-    /// Game data directory (`MAX.RES`, `COLOR.PAL`) — `max-original/`.
+    /// Game data directory (`MAX.RES`, `COLOR.PAL`) — `origins/max-original/`.
     pub fn with_data_dir(mut self, dir: impl AsRef<Path>) -> Self {
         let dir = dir.as_ref();
         self.max_res = dir.join("MAX.RES");
@@ -374,13 +374,13 @@ impl AppConfig {
     ///
     /// Assets continue to load from [`Self::patches_res`] (or its
     /// fallback), so the path may not exist — like a server whose
-    /// `game_data` does not contain `PATCHES.RES` (`max-brh-docs/protocol.md` §7).
+    /// `game_data` does not contain `PATCHES.RES` (`docs/protocol.md` §7).
     pub fn with_handshake_patches(mut self, path: impl Into<PathBuf>) -> Self {
         self.handshake_patches = Some(path.into());
         self
     }
 
-    /// `PATCHES.RES` path for `data_hash` (`max-brh-docs/protocol.md` §7).
+    /// `PATCHES.RES` path for `data_hash` (`docs/protocol.md` §7).
     ///
     /// `handshake_patches == None` → the assets path [`Self::patches_res`]
     /// (behavior before the paths were separated).
@@ -453,7 +453,7 @@ impl AppConfig {
 /// New local match parameters.
 ///
 /// [`Self::p2_reference`] — exactly the input of the P2 reference vector
-/// `p00_l111_d0_s0` (`max-brh/tools/map_vectors/vectors.txt`): planet 0,
+/// `p00_l111_d0_s0` (`game-client/tools/map_vectors/vectors.txt`): planet 0,
 /// levels 1/1/1/0, seed 0, starts `(RED, 20, 20)` and `(BLUE, 70, 70)`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewGameConfig {
@@ -906,7 +906,7 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// `World::UpdateColorAnimations`): 11 DAC slot ranges that
     /// rotate at 2/6/8/9/10 fps. It is they that make the building beacons blink
     /// and the drill indicator — the sprite frames are not advanced
-    /// (`max-original-dasm/formats/unit-animation.md` §7.3). They are not part of the
+    /// (`origins/max-original-dasm/formats/unit-animation.md` §7.3). They are not part of the
     /// snapshot/CRC; `dt = 0` (QA/headless) leaves the palette original.
     color_cycles: max_render::palette::ColorCycles,
     /// Snapshot of the system palette with rotated ranges (frame cache).
@@ -1125,7 +1125,7 @@ pub const SPINNING_TURRET_ANIM_FRAME_SECONDS: f32 = ORDER_TICK_SECONDS;
 
 /// Whether the mine drill frames `1..15` are advanced.
 ///
-/// The DOS capture (`max-original-dasm/formats/unit-animation.md` §7.2) showed
+/// The DOS capture (`origins/max-original-dasm/formats/unit-animation.md` §7.2) showed
 /// that when idle the mine body is static; the 16 body frames are **eight clan
 /// variants × two state frames** (`UnitInfo::UnitInfo`, `unitinfo.cpp:281-283`),
 /// not a drill animation. Frames `16..23` are complex connectors. The visible

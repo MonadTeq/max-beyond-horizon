@@ -1,6 +1,6 @@
 //! Unit portrait in `WINDOW_CORNER_FLIC` — an FLC animation (`GameManager_Flic`).
 //!
-//! Oracle (`max-cpp-port/src/game_manager.cpp`):
+//! Oracle (`origins/max-cpp-port/src/game_manager.cpp`):
 //!
 //! * `GameManager_MenuUnitSelect` → `GameManager_MenuCreateFlic(unit_type, …)`:
 //!   the `WINDOW_CORNER_FLIC` 128×128 window, the animation is taken from

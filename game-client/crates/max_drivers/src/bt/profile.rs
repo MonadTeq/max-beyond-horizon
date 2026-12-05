@@ -1,7 +1,7 @@
 //! The strategies of the original as **data** (`scripted-ai-training.md` §2.1).
 //!
 //! The training tree is parameterised by a [`StrategyProfile`] — one value per
-//! `AiStrategy` of the oracle (`max-cpp-port/src/aiplayer.cpp`). A profile carries the
+//! `AiStrategy` of the oracle (`origins/max-cpp-port/src/aiplayer.cpp`). A profile carries the
 //! §2.1 data of the strategy:
 //!
 //! * the **clan** the original picks (`select_team_clan`, `strategy.rs:1183-1241`);
@@ -780,7 +780,7 @@ impl StrategyProfile {
     /// explicit strategy plays the clan it was given. `The Chosen` (an air clan)
     /// therefore gets the `Air` tables — `AIRPLT` and avionics weights — instead of
     /// the `CombinedArms` default and its tanks
-    /// (`max-brh-docs/analysis/glow-clan-landing.md` §2).
+    /// (`docs/analysis/glow-clan-landing.md` §2).
     ///
     /// The `clan` field is the **actual** clan of the slot, not the strategy's
     /// canonical clan: the tree reports it in its records and a clan-derived

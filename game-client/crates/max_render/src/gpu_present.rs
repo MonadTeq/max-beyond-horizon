@@ -1,6 +1,6 @@
 //! GPU presentation: the SDL3 GPU anti-aliasing and factory-light glow passes
-//! (`max-brh-docs/development/gpu-aa-design.md`,
-//! `max-brh-docs/development/bloom-design.md`).
+//! (`docs/development/gpu-aa-design.md`,
+//! `docs/development/bloom-design.md`).
 //!
 //! This is the output layer of the remaster: it takes the finished
 //! `640·S × 480·S` RGBA8 render frame, smooths it with an anti-aliasing chain
@@ -81,7 +81,7 @@ use crate::gpu_adapter::{GpuAdapterClass, GpuAdapters};
 use crate::presentation::ScreenGeometry;
 use crate::render_scale::{AaMode, RenderScale};
 
-// Presentation zones (`max-brh-docs/development/profiling.md`): one zone per
+// Presentation zones (`docs/development/profiling.md`): one zone per
 // recorded stage of the frame. A no-op in a build without `profile-tracy`.
 //
 // SDL3 GPU exposes **no GPU timestamp queries** (there is no `SDL_GPUQuery` in
@@ -572,7 +572,7 @@ impl GpuPresenter {
     /// content rectangle.
     ///
     /// The blit into the swapchain is [`Filter::Nearest`] at `k >= 1` (owner
-    /// decision of 2026-11-28, `max-brh-docs/development/scaling-quality.md`):
+    /// decision of 2026-11-28, `docs/development/scaling-quality.md`):
     /// anti-aliasing already smoothed the frame at render resolution, so any
     /// filtering on the way to the window would only soften the result twice. A
     /// downscaled render frame (`k < 1`, the adaptive presentation) is the

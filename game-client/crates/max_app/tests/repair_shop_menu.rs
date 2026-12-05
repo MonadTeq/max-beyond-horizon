@@ -49,7 +49,7 @@ fn single_human() -> LocalSetup {
 
 /// A match through the real start phases: mobilization → landing → `InGame`.
 fn game_app() -> Option<App> {
-    let world_dir = repo_path("max-original");
+    let world_dir = repo_path("origins/max-original");
 
     if !world_dir.join("SNOW_1.WRL").is_file() || !world_dir.join("MAX.RES").is_file() {
         eprintln!("repair_shop_menu: нет данных — нет данных игры рядом с репозиторием");
@@ -72,7 +72,7 @@ fn game_app() -> Option<App> {
 
     let mut app = App::new(
         AppConfig::default()
-            .with_data_dir(repo_path("max-original"))
+            .with_data_dir(repo_path("origins/max-original"))
             .with_assets_dir(repo_path("tests/fixtures/assets")),
     );
     if app.init_assets().is_err() {
@@ -215,7 +215,7 @@ fn open_slot_list(app: &mut App, container: UnitId) {
 /// not "the first one" blindly.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_slot_button_releases_the_chosen_stored_unit() {
@@ -326,7 +326,7 @@ fn the_slot_button_releases_the_chosen_stored_unit() {
 /// closes it and keeps the container selected (`GameManager_EnableMainMenu`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_slot_list_is_modal_and_done_keeps_the_selection() {
@@ -376,7 +376,7 @@ fn the_slot_list_is_modal_and_done_keeps_the_selection() {
 /// (`UnitsManager_Popup_InitRepairShops`), and a `HANGAR` has four slots.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hangar_lists_its_stored_aircraft_in_four_slots() {
@@ -435,7 +435,7 @@ fn hangar_lists_its_stored_aircraft_in_four_slots() {
 /// pixels below the name text must be exactly the decoded `A_*` picture.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn slots_draw_the_armory_portrait_of_the_stored_unit() {

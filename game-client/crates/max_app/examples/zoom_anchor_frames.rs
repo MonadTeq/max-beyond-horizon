@@ -110,8 +110,8 @@ fn main() -> anyhow::Result<()> {
     std::fs::create_dir_all(&out)?;
 
     let config = AppConfig {
-        max_res: repo_path("max-original/MAX.RES"),
-        color_pal: repo_path("max-original/COLOR.PAL"),
+        max_res: repo_path("origins/max-original/MAX.RES"),
+        color_pal: repo_path("origins/max-original/COLOR.PAL"),
         patches_res: repo_path("tests/fixtures/assets/PATCHES.RES"),
         ..Default::default()
     };

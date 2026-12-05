@@ -3,7 +3,7 @@
 //! Used to cross-check the C harness over the oracle's `nfPkDecomp`:
 //!
 //! ```sh
-//! cargo run -p max_assets --example mve_hashes -- ../max-original/MAXINT.MVE 300
+//! cargo run -p max_assets --example mve_hashes -- ../origins/max-original/MAXINT.MVE 300
 //! ```
 
 use max_assets::mve::Mve;
@@ -21,7 +21,7 @@ fn main() {
     let path = std::env::args().nth(1).unwrap_or_else(|| {
         concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../../max-original/MAXINT.MVE"
+            "/../../../origins/max-original/MAXINT.MVE"
         )
         .to_string()
     });

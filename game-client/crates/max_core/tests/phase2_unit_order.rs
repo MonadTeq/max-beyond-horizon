@@ -1,6 +1,6 @@
 //! Phase 2 integration: `unit_order.rs` — order → effect → next state.
 //!
-//! Oracle: `max-cpp-port/src/units_manager.cpp` (`UnitsManager_ProcessOrder*`)
+//! Oracle: `origins/max-cpp-port/src/units_manager.cpp` (`UnitsManager_ProcessOrder*`)
 //! and `unitinfo.cpp` (`RestoreOrders`, `Land`, `Take`, `StopMovement`).
 //!
 //! Each case is "given order/state → one tick → expected order/state"; the

@@ -41,7 +41,7 @@ use max_core::team::TeamId;
 use max_core::victory::MissionCategory;
 use max_render::buffer::PixelRect;
 
-/// `max-original/SAVE1.CAM` — campaign 1 (`SC_C0001`).
+/// `origins/max-original/SAVE1.CAM` — campaign 1 (`SC_C0001`).
 const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 const OFF_FILE_TYPE: usize = 2;
@@ -346,7 +346,7 @@ fn execute_start(
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn campaign_one_victory_advances_the_persistent_progression() {
@@ -422,7 +422,7 @@ fn campaign_one_victory_advances_the_persistent_progression() {
 /// A defeat never advances the progression (`menu.cpp:518`: `if (is_winner)`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn campaign_defeat_keeps_the_progression() {
@@ -456,7 +456,7 @@ fn campaign_defeat_keeps_the_progression() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn campaign_menu_unlocks_only_the_missions_below_last_campaign() {
@@ -564,7 +564,7 @@ fn campaign_menu_unlocks_only_the_missions_below_last_campaign() {
 /// mission and reports the clamp the driver writes back (`menu.cpp:1970-1982`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn campaign_menu_clamps_last_campaign_and_the_driver_writes_it_back() {
@@ -632,7 +632,7 @@ fn campaign_menu_without_registry_keeps_the_progression() {
 /// are not part of `snapshot_bytes`/CRC (they are user settings).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn campaign_settings_do_not_change_the_snapshot() {

@@ -1,5 +1,5 @@
 //! Pure geometry/parameters of the GPU anti-aliasing layer
-//! (`max-brh-docs/development/gpu-aa-design.md`).
+//! (`docs/development/gpu-aa-design.md`).
 //!
 //! The SDL3 GPU presentation (`crate::gpu_present`, feature `sdl`) needs two
 //! values that are plain integer/`f32` arithmetic and must be correct without a

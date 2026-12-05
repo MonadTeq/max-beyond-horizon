@@ -4,7 +4,7 @@
 //! states must be bit-identical: `snapshot_bytes` (the full simulation + AI
 //! state), packet 45 `state_checksum`, `replay_digest_crc` and `state_digest`.
 //! Each scenario also pins its three digests — the regression lock documented in
-//! `max-brh-docs/analysis/ai-port-status.md` ("AI CRC сценариев"): a change in
+//! `docs/analysis/ai-port-status.md` ("AI CRC сценариев"): a change in
 //! the AI port (tasks, decisions, RNG path) or in the digest layout fails here.
 //!
 //! A single seed must be bit-for-bit (`engine-coverage-plan.md` §1 level D); a

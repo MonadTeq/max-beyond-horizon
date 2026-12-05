@@ -40,8 +40,8 @@ fn single_human() -> LocalSetup {
 }
 
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -50,7 +50,7 @@ fn app_with_assets() -> Option<App> {
     }
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"));
     let mut app = App::new(config);
     app.init_assets().expect("ассеты игры");
@@ -60,7 +60,7 @@ fn app_with_assets() -> Option<App> {
 
 /// A match through the real start phases: mobilization → landing → `InGame`.
 fn game_app() -> Option<App> {
-    let world_dir = repo_path("max-original");
+    let world_dir = repo_path("origins/max-original");
 
     if !world_dir.join("SNOW_1.WRL").is_file() {
         eprintln!("transfer: нет данных — нет SNOW_1.WRL");
@@ -185,7 +185,7 @@ fn open_transfer(app: &mut App, source: UnitId, target: UnitId) -> UnitId {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn xfer_item_is_enabled_for_a_mining_station() {
@@ -210,7 +210,7 @@ fn xfer_item_is_enabled_for_a_mining_station() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn xfer_opens_on_target_click_and_moves_cargo_on_done() {
@@ -286,7 +286,7 @@ fn xfer_opens_on_target_click_and_moves_cargo_on_done() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn xfer_cancel_and_zero_amount_do_not_change_storage() {
@@ -327,7 +327,7 @@ fn xfer_cancel_and_zero_amount_do_not_change_storage() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn xfer_help_opens_transfer_setup() {
@@ -372,7 +372,7 @@ fn xfer_help_opens_transfer_setup() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn xfer_frame_draws_the_window_over_the_map() {

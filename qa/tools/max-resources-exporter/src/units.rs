@@ -1,8 +1,8 @@
 //! The "unit type → resources" mapping: `cargo_unit_data.json` plus a check against
 //! `SC_UNITS` from `PATCHES.RES`.
 //!
-//! `max-brh/crates/max_app/data/cargo_unit_data.json` is a generated
-//! (`max-brh/tools/gen_cargo_unit_data.py`) snapshot of `SC_UNITS`: 93 records in
+//! `game-client/crates/max_app/data/cargo_unit_data.json` is a generated
+//! (`game-client/tools/gen_cargo_unit_data.py`) snapshot of `SC_UNITS`: 93 records in
 //! [`max_core::enums::UnitType`] order, with the fields `sprite`/`shadow`/`portrait`/
 //! `data`/`flics`, where `INVALID_ID` → `null`. The export reads the ready JSON (the same
 //! mapping the port's `CargoMenu` uses), and [`verify_sc_units`]
@@ -211,13 +211,13 @@ mod tests {
 
     fn repo_root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
+            .join("../../..")
             .canonicalize()
             .unwrap_or_else(|_| PathBuf::from("../.."))
     }
 
     fn unit_json_path() -> PathBuf {
-        repo_root().join("max-brh/crates/max_app/data/cargo_unit_data.json")
+        repo_root().join("game-client/crates/max_app/data/cargo_unit_data.json")
     }
 
     fn patches_path() -> PathBuf {

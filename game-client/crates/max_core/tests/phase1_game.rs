@@ -1,10 +1,10 @@
 //! Phase 1 integration: the match state machine (`game.rs`).
 //!
-//! Oracles: `max-cpp-port/src/game_manager.cpp`
+//! Oracles: `origins/max-cpp-port/src/game_manager.cpp`
 //! (`GameManager_TeamTurnTurnBased`, `GameManager_TeamTurnConcurrent`,
 //! `GameManager_TeamTurnFinish`, `GameManager_AreTeamsFinishedTurn`),
 //! `remote.cpp` (`Remote_WaitBeginTurnAcknowledge`, `Remote_ServerWaitBarrier`)
-//! and `max-brh-docs/state-model.md` §3.
+//! and `docs/state-model.md` §3.
 //!
 //! Scenario shape: given a `GameUniverse` → the team-turn machine
 //! ([`GameUniverse::begin_round`]/[`GameUniverse::next_team`]/[`GameUniverse::end_round`])

@@ -18,7 +18,7 @@
 //!
 //! The version is pinned to the same 1.3.18 sources the C++ port builds
 //! (`dependencies/enet-1.3.18.tar.gz`, `ENET_VERSION = 0x010312`); the
-//! handshake compares this value byte-for-byte (`max-brh-docs/protocol.md` §7).
+//! handshake compares this value byte-for-byte (`docs/protocol.md` §7).
 
 // This is the only module of the crate allowed to use `unsafe`: the crate root
 // denies it (`lib.rs`) and re-enables it here only, where the invariants above

@@ -1,7 +1,7 @@
 """Extract encrypted JSON resources (SC_ATTRI = unit attributes, SC_CLANS = clans)
 from the original game's MAX.RES archive.  Development aid, not part of the build.
 
-RES layout (see max-cpp-port/src/resource_manager.cpp: res_header / res_index):
+RES layout (see origins/max-cpp-port/src/resource_manager.cpp: res_header / res_index):
     header { char id[4] == "RES0"; int32 offset; int32 size; }
     at `offset`: size/16 entries of { char tag[8]; int32 data_offset; int32 data_size; }
 The game encrypts selected resources with a repeating 32-byte XOR table.

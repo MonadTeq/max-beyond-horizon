@@ -712,7 +712,7 @@ fn modified_surface_without_overlay() {
 /// `TARGET_CLASS_SEA_STEALTH` until a team actually sees it; only then does
 /// it become an ordinary water target.
 ///
-/// Oracle: `max-cpp-port/src/access.cpp:724-760` (`Access_GetTargetClass`).
+/// Oracle: `origins/max-cpp-port/src/access.cpp:724-760` (`Access_GetTargetClass`).
 #[test]
 fn invariant_c3_submarine_target_class_is_sea_stealth_until_spotted() {
     use crate::enums::unit_flags::{MOBILE_SEA_UNIT, SELECTABLE};

@@ -1,5 +1,5 @@
 //! Terrain-tile scaling, map-palette quantization, context sheets and the seam
-//! metric (Phase 2 of `max-brh-docs/development/hd-art-production.md`).
+//! metric (Phase 2 of `docs/development/hd-art-production.md`).
 //!
 //! A terrain tile is **not** an index map: the `.WRL` map palette is already
 //! baked into RGBA pixels (`max_render::terrain::palette_from_wrl`), and the

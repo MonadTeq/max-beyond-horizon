@@ -1,7 +1,7 @@
 //! Multi-frame sprites of M.A.X. — bodies of RES resources with tags `COMMTWR`…`WALDO`
 //! and `S_*` (shadows).
 //!
-//! The format is described in `max-original-dasm/formats/spw.md` (important: the `*.SPW` files in
+//! The format is described in `origins/max-original-dasm/formats/spw.md` (important: the `*.SPW` files in
 //! the game directory are RIFF/WAVE sounds, not sprites, §1):
 //!
 //! ```text
@@ -408,7 +408,7 @@ impl SpriteSheet {
 }
 
 /// Unit frame header — the `D_*` resource (`Unit::GetFrameInfo`,
-/// `max-cpp-port/src/unit.cpp:51-76`).
+/// `origins/max-cpp-port/src/unit.cpp:51-76`).
 ///
 /// This is **not** a sprite but an 8-byte (or 24-byte for turrets) block of
 /// metadata: bases and counts of hull, turret, firing and connector frames.

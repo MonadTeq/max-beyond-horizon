@@ -30,8 +30,8 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -40,7 +40,7 @@ fn app_with_assets() -> Option<App> {
     }
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"));
     let mut app = App::new(config);
     app.init_assets().expect("game assets");
@@ -143,7 +143,7 @@ fn collect(app: &mut App, events: &mut Vec<&'static str>, loop_tag: &mut Option<
 /// (`App::unit_loop`), `stop` is a one-shot of the frame queue.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_selected_unit_drives_and_stops_with_its_sc_units_sound() {
@@ -227,7 +227,7 @@ fn the_selected_unit_drives_and_stops_with_its_sc_units_sound() {
 /// only (`unitinfo.cpp:1749`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn an_unselected_moving_unit_is_silent() {

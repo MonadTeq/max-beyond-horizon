@@ -137,7 +137,7 @@ fn plural_names_follow_the_canon_names() {
 /// several; without such a unit the oracle stays silent.
 fn app_with_teams() -> Option<max_app::App> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let data = root.join("max-original");
+    let data = root.join("origins/max-original");
     let assets = root.join("tests/fixtures/assets");
 
     if !data.join("MAX.RES").is_file() || !assets.join("PATCHES.RES").is_file() {
@@ -166,7 +166,7 @@ fn app_with_teams() -> Option<max_app::App> {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_turn_announcement_is_voiced_for_long_build_units() {

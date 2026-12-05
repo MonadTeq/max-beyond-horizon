@@ -1,7 +1,7 @@
 //! Proof frames for M-SP and M-HS: setup, game with AI, victory, hot-seat.
 //!
 //! ```sh
-//! cargo run -p max_app --example sp_frames -- ../max-original ../build
+//! cargo run -p max_app --example sp_frames -- ../origins/max-original ../build
 //! ```
 //!
 //! Writes PPM (P6) into the output directory:
@@ -31,7 +31,7 @@ use max_render::buffer::RgbaBuffer;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
-    let data_dir = PathBuf::from(args.next().unwrap_or_else(|| "../max-original".to_string()));
+    let data_dir = PathBuf::from(args.next().unwrap_or_else(|| "../origins/max-original".to_string()));
     let out_dir = PathBuf::from(args.next().unwrap_or_else(|| "../build".to_string()));
 
     std::fs::create_dir_all(&out_dir)?;

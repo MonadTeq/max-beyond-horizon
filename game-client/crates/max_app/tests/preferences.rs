@@ -1,9 +1,9 @@
 //! `Preferences`/`Setup`: the dialog from the menu and from the game, real effects and sound,
 //! saving to `IniPreferences` (V70) and `preferences.ini`.
 //!
-//! Oracle — `max-cpp-port/src/optionsmenu.cpp`, `menu.cpp:2325/2331`,
+//! Oracle — `origins/max-cpp-port/src/optionsmenu.cpp`, `menu.cpp:2325/2331`,
 //! `settings.cpp`, `saveload.cpp:920-934`. Tests that need game data are
-//! require `max-original/MAX.RES` and fail without it.
+//! require `origins/max-original/MAX.RES` and fail without it.
 
 #[path = "support/frame_diff.rs"]
 mod frame_diff;
@@ -47,10 +47,10 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 fn app_with_assets(save_dir: &Path) -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
-        eprintln!("preferences: нет max-original/MAX.RES — тест пропущен");
+        eprintln!("preferences: нет origins/max-original/MAX.RES — тест пропущен");
         return None;
     }
 
@@ -111,7 +111,7 @@ fn changed_pixels(
 /// → `OptionsMenu(PREFSPIC)`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn in_game_panel_button_opens_preferences_and_done_saves_effects() {
@@ -193,7 +193,7 @@ fn in_game_panel_button_opens_preferences_and_done_saves_effects() {
 /// does not advance frames, the frame is static (`settings["effects"]` in C++).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn effects_off_freezes_building_animation_frames() {
@@ -286,7 +286,7 @@ fn effects_off_freezes_building_animation_frames() {
 /// `AudioPlayer::set_enabled` and `play` no longer queues the clip.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn sound_flag_reaches_the_audio_layer() {
@@ -341,7 +341,7 @@ fn sound_flag_reaches_the_audio_layer() {
 /// `saveload.cpp:547`) and read back (as `SaveLoad_Load` applies them).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn preferences_are_written_to_and_read_from_v70_ini_preferences() {
@@ -552,7 +552,7 @@ fn menu_preferences_slider_press_and_drag_reach_the_dialog() {
 /// nothing until the release.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn in_game_preferences_slider_drags_with_the_held_button() {
@@ -903,7 +903,7 @@ fn debug_cancel_restores_the_installed_values() {
 #[cfg(debug_assertions)]
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn debug_section_is_painted_above_the_dialog_buttons() {

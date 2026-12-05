@@ -28,7 +28,7 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn fixture_app() -> Option<App> {
-    let root = repo_path("max-original");
+    let root = repo_path("origins/max-original");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !root.join("MAX.RES").is_file() || !root.join("COLOR.PAL").is_file() || !patches.is_file() {
@@ -66,12 +66,12 @@ fn center(rect: max_render::buffer::PixelRect) -> (i32, i32) {
 /// the press itself changes nothing.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_zoom_pair_steps_by_ten_on_the_release() {
     let Some(mut app) = fixture_app() else {
-        eprintln!("test fixture is missing: max-original/MAX.RES");
+        eprintln!("test fixture is missing: origins/max-original/MAX.RES");
 
         return;
     };
@@ -114,12 +114,12 @@ fn the_zoom_pair_steps_by_ten_on_the_release() {
 /// clickable point (window x + 14) is the 1:1 end of the original 60-step scale.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_zoom_slider_reacts_to_the_press() {
     let Some(mut app) = fixture_app() else {
-        eprintln!("test fixture is missing: max-original/MAX.RES");
+        eprintln!("test fixture is missing: origins/max-original/MAX.RES");
 
         return;
     };
@@ -146,12 +146,12 @@ fn the_zoom_slider_reacts_to_the_press() {
 /// is held; the release stops the drag.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_zoom_slider_follows_the_pointer_while_the_button_is_held() {
     let Some(mut app) = fixture_app() else {
-        eprintln!("test fixture is missing: max-original/MAX.RES");
+        eprintln!("test fixture is missing: origins/max-original/MAX.RES");
 
         return;
     };

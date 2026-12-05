@@ -42,8 +42,8 @@ fn single_human() -> LocalSetup {
 }
 
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -52,7 +52,7 @@ fn app_with_assets() -> Option<App> {
     }
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"));
     let mut app = App::new(config);
     app.init_assets().expect("ассеты игры");
@@ -62,7 +62,7 @@ fn app_with_assets() -> Option<App> {
 
 /// A match through the real start phases: mobilization → landing → `InGame`.
 fn game_app() -> Option<App> {
-    let world_dir = repo_path("max-original");
+    let world_dir = repo_path("origins/max-original");
 
     if !world_dir.join("SNOW_1.WRL").is_file() {
         eprintln!("alloc_menu: нет данных — нет SNOW_1.WRL");
@@ -160,7 +160,7 @@ fn with_big_stack(body: impl FnOnce() + Send + 'static) {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn allocation_item_is_enabled_for_a_mining_station() {
@@ -184,7 +184,7 @@ fn allocation_item_is_enabled_for_a_mining_station() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn allocate_opens_the_dialog_and_matches_the_cpp_layout() {
@@ -210,7 +210,7 @@ fn allocate_opens_the_dialog_and_matches_the_cpp_layout() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn values_change_and_survive_closing_the_dialog() {
@@ -277,7 +277,7 @@ fn values_change_and_survive_closing_the_dialog() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn arrows_bump_one_unit_like_the_cpp_buttons() {
@@ -313,7 +313,7 @@ fn arrows_bump_one_unit_like_the_cpp_buttons() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn dialog_is_modal_for_the_map() {
@@ -337,7 +337,7 @@ fn dialog_is_modal_for_the_map() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn allocation_changes_the_complex_income_next_turn() {
@@ -419,7 +419,7 @@ fn allocation_changes_the_complex_income_next_turn() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn two_identical_dialogs_stay_deterministic() {
@@ -453,7 +453,7 @@ fn two_identical_dialogs_stay_deterministic() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn frame_shows_the_full_screen_dialog() {

@@ -4,7 +4,7 @@ Schemas of the Horizon lobby/admin protocol (PLAN v6.0): `.proto` is the single
 source of truth of the contract, from which the server (Rust) and the clients
 (C++/any language) are generated. The design decisions and the mapping to the
 old WebSocket JSON protocol are described in
-[`max-brh-docs/protocol-grpc.md`](../../max-brh-docs/protocol-grpc.md).
+[`docs/protocol-grpc.md`](../../docs/protocol-grpc.md).
 
 ## Files
 
@@ -100,7 +100,7 @@ buf generate     # generation per buf.gen.yaml (remote/protoc-gen-prost,
   `horizon.v2` package + a parallel service; the old one stays for the
   transition period.
 - Field names repeat the JSON keys of the WS protocol (see the mapping table in
-  `max-brh-docs/protocol-grpc.md`); field numbers are fixed forever.
+  `docs/protocol-grpc.md`); field numbers are fixed forever.
 - JSON `u16` → `uint32` (protobuf has no 16-bit integers), `i64` → `int64`,
   UUID → `string` (lowercase, with hyphens).
 - Errors: standard gRPC statuses + `horizon.v1.Error` only where the WS

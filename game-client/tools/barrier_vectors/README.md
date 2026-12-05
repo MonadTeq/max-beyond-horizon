@@ -1,11 +1,11 @@
 # Barrier wire reference vectors
 
 Generator of the reference barrier-packet bytes for
-`max-brh/crates/max_net/src/wire` (53/54/45).
+`game-client/crates/max_net/src/wire` (53/54/45).
 
 ## Why
 
-The canon is the C++ `max-cpp-port/src/remote.cpp`:
+The canon is the C++ `origins/max-cpp-port/src/remote.cpp`:
 
 * **53** — `Remote_SendNetPacket_53` (`remote.cpp:4243`): `type, team u16,
   turn i32, count u16, count × {complex_id u16, 6×i16}`; the six values are
@@ -29,7 +29,7 @@ is not built and not modified.
 
 ```bash
 docker run --rm -v "D:/dev/max-port-debug:/src" \
-  -w /src/max-brh/tools/barrier_vectors rust:1.94.0-bookworm \
+  -w /src/game-client/tools/barrier_vectors rust:1.94.0-bookworm \
   bash -c "g++ -O2 -std=c++17 -Wall -Wextra -Werror main.cpp -o gen && ./gen > vectors.txt"
 ```
 

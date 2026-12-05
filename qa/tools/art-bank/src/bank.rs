@@ -1,5 +1,5 @@
 //! The art bank: directory layout, asset classes and manifest tags
-//! (`max-brh-docs/development/hd-art-production.md`).
+//! (`docs/development/hd-art-production.md`).
 //!
 //! The bank is a directory of lossless PNG sources next to the game, one file per
 //! remaster manifest tag:
@@ -393,16 +393,16 @@ impl ArtBank {
         self.root.join(REPRODUCE_DIR)
     }
 
-    /// Data directory of the original game (`max-original`).
+    /// Data directory of the original game (`origins/max-original`).
     pub fn data_dir(&self) -> PathBuf {
-        self.root.join("max-original")
+        self.root.join("origins/max-original")
     }
 }
 
 /// Repository root: `--root`, next to the crate, or upwards from the CWD.
 ///
 /// The same rule as `remaster-encode`: the first ancestor that carries
-/// `max-original/MAX.RES` is the root, so the tool works from anywhere in the
+/// `origins/max-original/MAX.RES` is the root, so the tool works from anywhere in the
 /// checkout.
 pub fn find_root(arguments: &[String]) -> Result<PathBuf> {
     if let Some(index) = arguments.iter().position(|argument| argument == "--root") {
@@ -421,13 +421,13 @@ pub fn find_root(arguments: &[String]) -> Result<PathBuf> {
 
     for start in candidates {
         for ancestor in start.ancestors() {
-            if ancestor.join("max-original").join("MAX.RES").is_file() {
+            if ancestor.join("origins/max-original").join("MAX.RES").is_file() {
                 return Ok(ancestor.to_path_buf());
             }
         }
     }
 
-    anyhow::bail!("cannot find the repository root (max-original/MAX.RES); pass --root")
+    anyhow::bail!("cannot find the repository root (origins/max-original/MAX.RES); pass --root")
 }
 
 #[cfg(test)]

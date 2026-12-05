@@ -7,7 +7,7 @@
 //! cell under the pointer, covering the share `k = (z' - z) / (64 - z)` of the
 //! remaining zoom path, so the step that reaches 1:1 lands exactly on that
 //! centre (the cursor-anchor section of
-//! `max-brh-docs/development/window-resolutions.md`).
+//! `docs/development/window-resolutions.md`).
 //!
 //! These gates drive the real session input ([`handle_session_input`]) with the
 //! real game data, so the pointer, the 1:1 chrome map window and the camera are
@@ -48,8 +48,8 @@ fn fixture_app() -> Option<App> {
     }
 
     let config = AppConfig {
-        max_res: repo_path("max-original/MAX.RES"),
-        color_pal: repo_path("max-original/COLOR.PAL"),
+        max_res: repo_path("origins/max-original/MAX.RES"),
+        color_pal: repo_path("origins/max-original/COLOR.PAL"),
         patches_res: repo_path("tests/fixtures/assets/PATCHES.RES"),
         ..Default::default()
     };
@@ -118,7 +118,7 @@ fn wheel_notch_towards(app: &mut App, target: (i32, i32)) -> i32 {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_wheel_zoom_in_series_ends_on_the_centre_of_the_pointer_cell() {
@@ -194,7 +194,7 @@ fn a_wheel_zoom_in_series_ends_on_the_centre_of_the_pointer_cell() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn moving_the_pointer_starts_a_new_series_at_the_new_cell() {
@@ -241,7 +241,7 @@ fn moving_the_pointer_starts_a_new_series_at_the_new_cell() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_wheel_zoom_in_over_a_panel_keeps_the_standard_center_zoom() {
@@ -267,7 +267,7 @@ fn a_wheel_zoom_in_over_a_panel_keeps_the_standard_center_zoom() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_zoom_slider_zooms_in_without_panning_the_camera() {
@@ -299,7 +299,7 @@ fn the_zoom_slider_zooms_in_without_panning_the_camera() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_wheel_zoom_out_over_the_map_keeps_the_standard_center_zoom() {
@@ -322,7 +322,7 @@ fn a_wheel_zoom_out_over_the_map_keeps_the_standard_center_zoom() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_anchored_camera_renders_the_same_hd_frame() {

@@ -3,7 +3,7 @@
 //!
 //! # Oracle
 //!
-//! `UnitsManager_StartExplosion` (`max-cpp-port/src/units_manager.cpp:3915-4004`):
+//! `UnitsManager_StartExplosion` (`origins/max-cpp-port/src/units_manager.cpp:3915-4004`):
 //! a unit with `hits == 0` gets its death effect deployed on its **pixel**
 //! (`OffsetDrawZones(unit->x - explosion->x, unit->y - explosion->y)`, `:3991`)
 //! and enters `ORDER_STATE_DESTROY`. `UnitsManager_ProgressExplosion`
@@ -35,7 +35,7 @@ use max_core::team::{TeamId, TeamKind};
 use max_core::unit::UnitId;
 use max_core::universe::GameUniverse;
 
-/// Path inside the repository (`max-brh/crates/max_app/../../..`).
+/// Path inside the repository (`game-client/crates/max_app/../../..`).
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
@@ -45,8 +45,8 @@ fn repo_path(relative: &str) -> PathBuf {
 /// The game data is required by the frame test: skip it when the data is not
 /// next to the repository.
 fn game_data_present() -> bool {
-    repo_path("max-original/MAX.RES").is_file()
-        && repo_path("max-original/COLOR.PAL").is_file()
+    repo_path("origins/max-original/MAX.RES").is_file()
+        && repo_path("origins/max-original/COLOR.PAL").is_file()
         && repo_path("tests/fixtures/assets/PATCHES.RES").is_file()
 }
 
@@ -67,7 +67,7 @@ fn clean_app() -> Box<App> {
     universe.set_player_team(TeamId::RED);
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"))
         .with_screen(448, 448);
     let mut app = Box::new(App::new(config));
@@ -129,7 +129,7 @@ fn changed_pixels(
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_hull_of_a_dying_unit_is_not_drawn_during_its_death_animation() {

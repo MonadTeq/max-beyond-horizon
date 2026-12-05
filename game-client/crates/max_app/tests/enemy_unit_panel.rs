@@ -1,7 +1,7 @@
 //! DEFECT 2: inspection of a **visible enemy** unit — portrait and the four
 //! statistics rows.
 //!
-//! Oracle — `max-cpp-port/src`:
+//! Oracle — `origins/max-cpp-port/src`:
 //!
 //! * `GameManager_UpdateSelection` (`game_manager.cpp:6292-6298`): an enemy under
 //!   the cursor is handled by `GameManager_UnitSelectOther` (`:6229-6244`) when
@@ -45,8 +45,8 @@ fn repo_path(relative: &str) -> PathBuf {
 
 /// 640×480 `App` with the game assets and the chrome (panel) renderer.
 fn app() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     // `PATCHES.RES` lives either in the delivery `assets/` directory or in the
     // C++ port's shared one (`PATCHES_RES_FALLBACKS` in `assets.rs`).
     let patches = [
@@ -69,7 +69,7 @@ fn app() -> Option<App> {
 
     let mut app = App::new(
         AppConfig::default()
-            .with_data_dir(repo_path("max-original"))
+            .with_data_dir(repo_path("origins/max-original"))
             .with_assets_dir(patches.parent().expect("каталог PATCHES.RES")),
     );
 
@@ -174,7 +174,7 @@ fn world(app: &mut App) -> (UnitId, UnitId) {
 /// panel + portrait show the enemy.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn clicking_a_visible_enemy_selects_it_instead_of_ordering_an_attack() {
@@ -292,7 +292,7 @@ fn clicking_a_visible_enemy_selects_it_instead_of_ordering_an_attack() {
 /// re-checks it (`game_manager.cpp:6238`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn clicking_an_invisible_enemy_does_not_select_or_order() {
@@ -350,7 +350,7 @@ fn clicking_an_invisible_enemy_does_not_select_or_order() {
 /// must not swallow combat clicks.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn an_attackable_enemy_still_receives_the_attack_order() {

@@ -1,6 +1,6 @@
 //! World map: surface (passability) and resources/visibility per tile.
 //!
-//! Port of the oracle structures `max-cpp-port/src`:
+//! Port of the oracle structures `origins/max-cpp-port/src`:
 //! * `SurfaceMap` — `uint8_t[112*112]` from `World::LoadTilesAndMetadata()`
 //!   (`world.cpp`, "Load pass table and build surface map"): one byte per cell,
 //!   the value is the [`Surface`] bit mask (`SURFACE_TYPE_*`, `enums.hpp`);

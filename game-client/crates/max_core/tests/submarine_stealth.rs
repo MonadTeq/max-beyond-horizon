@@ -2,7 +2,7 @@
 //!
 //! # Oracle
 //!
-//! * `UnitInfo::InitStealthStatus` (`max-cpp-port/src/unitinfo.cpp:2796`) — mines,
+//! * `UnitInfo::InitStealthStatus` (`origins/max-cpp-port/src/unitinfo.cpp:2796`) — mines,
 //!   `COMMANDO` and `SUBMARNE` start invisible to every team;
 //! * `UnitsManager_IsUnitUnderWater` (`units_manager.cpp:1994`) — a `SUBMARNE` is
 //!   always submerged, `CLNTRANS` only on a water cell;

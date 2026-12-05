@@ -1,5 +1,5 @@
 //! Ordered hash tables: `UnitHash` (id → unit) and `MapHash`
-//! (cell → units), as in `max-cpp-port/src/hash.cpp` / `hash.hpp`.
+//! (cell → units), as in `origins/max-cpp-port/src/hash.cpp` / `hash.hpp`.
 //!
 //! Determinism matters more than speed: buckets are `Vec`s (insertion order), iteration
 //! is always by ascending bucket index, and within a bucket by insertion order

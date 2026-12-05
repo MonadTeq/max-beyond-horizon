@@ -7,7 +7,7 @@
 //! resource (`assets/PATCHES.RES`, `Units::LoadResource`) and the
 //! `assets/language.json` catalog (`Language::GetEntry`; `0xffff` → empty string).
 //!
-//! The generator `max-brh/tools/gen_cargo_unit_data.py` decodes
+//! The generator `game-client/tools/gen_cargo_unit_data.py` decodes
 //! `SC_UNITS` (the XOR table `ResourceManager_GenericTable`) and puts
 //! 93 records into [`CARGO_UNIT_DATA_JSON`] (the file
 //! `crates/max_app/data/cargo_unit_data.json`, committed). The table goes in

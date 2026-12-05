@@ -5,8 +5,8 @@ edition = "2021"
 license = "GPL-3.0-or-later"
 description = "M.A.X. per-unit asset exporter: sprites, turrets, shadows, connectors, portraits and FLC animations"
 
-# A separate Cargo project (its own Cargo.lock), not part of the max-brh workspace —
-# like max-brh-qa-tools/max-resources-viewer. Dependencies are port crates only (path).
+# A separate Cargo project (its own Cargo.lock), not part of the game-client workspace —
+# like qa/tools/max-resources-viewer. Dependencies are port crates only (path).
 [workspace]
 
 [dependencies]
@@ -16,9 +16,9 @@ serde = { version = "1", features = ["derive"] }
 # JSON keys go alphabetically — that is deterministic, which is exactly what
 # an idempotent export needs.
 serde_json = "1"
-max_assets = { path = "../../max-brh/crates/max_assets" }
-max_core = { path = "../../max-brh/crates/max_core" }
-max_render = { path = "../../max-brh/crates/max_render" }
+max_assets = { path = "../../../game-client/crates/max_assets" }
+max_core = { path = "../../../game-client/crates/max_core" }
+max_render = { path = "../../../game-client/crates/max_render" }
 
 [[bin]]
 name = "max-resources-exporter"

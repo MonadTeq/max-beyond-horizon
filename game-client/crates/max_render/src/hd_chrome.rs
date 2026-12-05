@@ -1,4 +1,4 @@
-//! HD window chrome and UI box skins (`max-brh-docs/development/remaster-hd.md`
+//! HD window chrome and UI box skins (`docs/development/remaster-hd.md`
 //! §R5).
 //!
 //! The 1:1 window chrome and the client's menus are drawn from `MAX.RES`
@@ -162,7 +162,7 @@ pub fn scaled_rect(rect: Rect, scale: RenderScale) -> PixelRect {
 /// [`scaled_rect`] by a raw render factor.
 ///
 /// The SSAA pass renders the frame at `S·aa`
-/// (`max-brh-docs/development/ssaa-design.md`), so the logical rectangle is
+/// (`docs/development/ssaa-design.md`), so the logical rectangle is
 /// multiplied by the render factor, not by `S` alone: the HD assets of the
 /// `×S` layers are then placed by their equal-block mapping, which expands every
 /// texel to an `aa × aa` block (the nearest `×aa` of the HD picture).

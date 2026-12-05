@@ -1,4 +1,4 @@
-//! Game window layout, 1:1 with the original (`max-cpp-port/src/window_manager.cpp`).
+//! Game window layout, 1:1 with the original (`origins/max-cpp-port/src/window_manager.cpp`).
 //!
 //! The original draws a 640×480 window: the background is the `FRAMEPIC` image (the
 //! panels and buttons are drawn in it too), the match map is the [`MAIN_MAP`] rectangle (7×7 cells of

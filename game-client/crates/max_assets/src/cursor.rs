@@ -1,6 +1,6 @@
 //! M.A.X. mouse cursors — `Cursor_Descriptor` from `MAX.RES`.
 //!
-//! The oracle is `max-cpp-port/src/cursor.cpp` (`Cursor_Init`). In C++ the cursor
+//! The oracle is `origins/max-cpp-port/src/cursor.cpp` (`Cursor_Init`). In C++ the cursor
 //! is loaded as a **simple image** (`ImageSimpleHeader`) and used as follows:
 //!
 //! ```cpp

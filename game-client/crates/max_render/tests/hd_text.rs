@@ -1,5 +1,5 @@
 //! Integration tests of the R6 HD raster fonts through the public API
-//! (`max-brh-docs/development/test-organization.md`: unit → `src/`,
+//! (`docs/development/test-organization.md`: unit → `src/`,
 //! integration → `tests/`).
 //!
 //! The R1 path is exercised twice:

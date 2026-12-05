@@ -50,9 +50,9 @@ pub struct GameData {
 }
 
 impl GameData {
-    /// Opens `MAX.RES` of the data directory (`<root>/max-original`).
+    /// Opens `MAX.RES` of the data directory (`<root>/origins/max-original`).
     pub fn open(root: &Path) -> Result<Self> {
-        let data = root.join("max-original");
+        let data = root.join("origins/max-original");
         let max_res = data.join("MAX.RES");
         let archive = ResArchive::open(&max_res)
             .with_context(|| format!("cannot open {}", max_res.display()))?;
@@ -85,7 +85,7 @@ impl GameData {
     /// (`snow_1.wrl\0`, the client checks the file first for the same reason). The
     /// archive is therefore the fallback, for a build that packs the map into it.
     pub fn wrl(&self, world: &str) -> Result<WrlMap> {
-        let loose = self.root.join("max-original").join(format!("{world}.WRL"));
+        let loose = self.root.join("origins/max-original").join(format!("{world}.WRL"));
 
         if loose.is_file() {
             return WrlMap::open(&loose)

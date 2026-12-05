@@ -1,7 +1,7 @@
 //! Building animation: the unit frame clock (`dt`) and palette cycles.
 //!
 //! Oracle — C++ + DOS capture
-//! (`max-original-dasm/formats/unit-animation.md` §7):
+//! (`origins/max-original-dasm/formats/unit-animation.md` §7):
 //!
 //! * `UnitsManager_ProcessOrderSentry` (`units_manager.cpp:3029-3041`) — for
 //!   units with the `ANIMATED` flag (of buildings that is `RADAR`) every tick
@@ -26,7 +26,7 @@
 //! cycles and the visual clock of `ANIMATED`/the builder; `dt = 0` gives the static
 //! C++ frame, so golden frames do not drift.
 //!
-//! The test requires the game data (`max-original/`); a missing data set fails the test.
+//! The test requires the game data (`origins/max-original/`); a missing data set fails the test.
 
 #[path = "support/frame_diff.rs"]
 mod frame_diff;
@@ -48,8 +48,8 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -58,7 +58,7 @@ fn app_with_assets() -> Option<App> {
     }
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"))
         .with_screen(640, 640);
     let mut app = App::new(config);
@@ -76,7 +76,7 @@ fn app_with_assets() -> Option<App> {
 /// (§7.3): 4 phases of 166.7 ms (6 fps), a full cycle of 666.7 ms.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn mining_station_body_is_static_and_only_the_palette_cycles_with_dt() {
@@ -199,7 +199,7 @@ fn mining_station_body_is_static_and_only_the_palette_cycles_with_dt() {
 /// 25–30 (2) — exactly those ranges that `ColorCycles` rotates.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn factory_with_a_queue_holds_its_on_frame_and_blinks_only_via_the_palette() {
@@ -313,7 +313,7 @@ fn factory_with_a_queue_holds_its_on_frame_and_blinks_only_via_the_palette() {
 /// `ProcessOrderSentry` (16 frames from `D_RADAR`, not 20 sprite frames).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn radar_sentry_animation_advances_with_real_dt() {
@@ -369,7 +369,7 @@ fn radar_sentry_animation_advances_with_real_dt() {
 /// beacons) and a working factory (`image_base + 1`, palette blinking).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn animation_clock_does_not_change_the_snapshot() {
@@ -437,7 +437,7 @@ fn animation_clock_does_not_change_the_snapshot() {
 /// four "smoke puffs", actually N/E/S/W pipes.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn adjacent_buildings_get_connector_frames_and_isolated_ones_do_not() {

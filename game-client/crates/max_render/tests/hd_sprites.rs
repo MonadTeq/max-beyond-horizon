@@ -1,5 +1,5 @@
 //! Integration tests of the R4 HD unit sprites through the public API
-//! (`max-brh-docs/development/test-organization.md`: unit → `src/`,
+//! (`docs/development/test-organization.md`: unit → `src/`,
 //! integration → `tests/`).
 //!
 //! The sprite bodies come from the real `TANK`/`S_TANK` fixtures of

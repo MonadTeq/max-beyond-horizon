@@ -43,7 +43,7 @@ pub const LARGE_MIN_AREA_PX2: u32 = 6400;
 /// Default directory of the accepted AI-quantized ×4 interface pictures.
 ///
 /// Not committed: it is the owner's external-AI artifact (`quantize-ui` output),
-/// and it is an **input** of the hybrid bank exactly like `max-original/`.
+/// and it is an **input** of the hybrid bank exactly like `origins/max-original/`.
 pub const AI_DIR: &str = "target/ai-ui/quantized/sources_x4";
 
 /// Model that produced the accepted AI artifact (recorded in `meta/recipe.json`).

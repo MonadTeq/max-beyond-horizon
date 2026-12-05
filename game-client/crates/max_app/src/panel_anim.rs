@@ -1,5 +1,5 @@
 //! Opening and closing of the left panel — `MenuLandingSequence`
-//! (`max-cpp-port/src/menulandingsequence.cpp`).
+//! (`origins/max-cpp-port/src/menulandingsequence.cpp`).
 //!
 //! # What the original does
 //!

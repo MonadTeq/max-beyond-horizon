@@ -8,7 +8,7 @@
 //!   tracks go through [`max_assets::WavSource`] and are decoded at the first
 //!   playback, not at open;
 //! * [`AudioPlayer`] caches clips, resolves names through the reference resources
-//!   `MAX.RES` (`TANK1` → `"tank1.spw"`, `max-original-dasm/formats/spw.md` §1)
+//!   `MAX.RES` (`TANK1` → `"tank1.spw"`, `origins/max-original-dasm/formats/spw.md` §1)
 //!   and hands them to the backend;
 //! * [`AudioBackend`] — the output connection point. There is always a silent
 //!   [`NoopBackend`]; behind the `sound` feature — [`RodioBackend`] (rodio/cpal).

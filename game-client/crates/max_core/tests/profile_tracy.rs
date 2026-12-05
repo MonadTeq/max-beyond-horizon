@@ -1,5 +1,5 @@
 //! Integration gate of the `profile-tracy` feature: profiling does not change the
-//! simulation (`max-brh-docs/development/profiling.md`).
+//! simulation (`docs/development/profiling.md`).
 //!
 //! Property (test-organization.md, D8): the zones are **observation only**. The
 //! same deterministic scenario produces the identical `state_digest` and

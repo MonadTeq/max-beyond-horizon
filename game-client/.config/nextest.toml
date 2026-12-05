@@ -1,6 +1,6 @@
-# cargo-nextest configuration for the `max-brh` workspace.
+# cargo-nextest configuration for the `game-client` workspace.
 #
-# CI and local runs use `cargo nextest run` (max-brh-docs/development/
+# CI and local runs use `cargo nextest run` (docs/development/
 # test-organization.md, Ar3/Q4/D3); `cargo test` is only the doctest fallback.
 # nextest runs the test binaries of all crates concurrently, so the socket-based
 # P2P gates see a much higher load than under `cargo test` (which runs the
@@ -8,7 +8,7 @@
 # isolation, so they get extra retries while the rest of the suite keeps a
 # single retry for rare scheduler noise.
 #
-# Two lanes (max-brh-qa/plans/test-optimization.md §6):
+# Two lanes (qa/plans/test-optimization.md §6):
 #
 # * `ci` — the PR-fast lane. It keeps every regression gate, the focused AI
 #   decision tests and one representative of each grid path, and leaves the
@@ -72,7 +72,7 @@ slow-timeout = { period = "120s", terminate-after = 3 }
 filter = 'binary(bt_training) & (test(=cycle3_scenario_matrix) | test(=baseline_vs_builtin) | test(=strategy_matrix_vs_builtin) | test(=cycle4_report) | test(=cycle5_report) | test(=cycle6_long_soak_report))'
 test-group = "heavy"
 
-# Nightly depth lane (max-brh-cicd/scripts/nightly.sh, .github/workflows/
+# Nightly depth lane (cicd/scripts/nightly.sh, .github/workflows/
 # nightly.yml): run it with
 #
 #   cargo nextest run --profile nightly --run-ignored all -E 'not binary(soak)'

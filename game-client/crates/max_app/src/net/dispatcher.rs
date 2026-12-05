@@ -1,8 +1,8 @@
 //! Network transport policy + the barrier FSM (stage B, step 1).
 //!
-//! Source of truth: `max-brh-docs/development/game-universe-stage-b.md` §2
+//! Source of truth: `docs/development/game-universe-stage-b.md` §2
 //! (`NetworkDispatcher` + the **verbatim** `TurnBarrierFsm` transfer) and ADR §2
-//! (`max-brh-docs/architecture/client/game-universe-facade.md`).
+//! (`docs/architecture/client/game-universe-facade.md`).
 //!
 //! The wait/retransmit FSM (`net.rs:1393-1583` before the move) is transferred
 //! unchanged: the phases, the separate pre-incremented counters (00/52/54/45),
@@ -50,7 +50,7 @@ pub(crate) const BARRIER_RETRY: Duration = DEFAULT_BARRIER_REPEAT;
 /// Peer wait timeout (`REMOTE_RESPONSE_TIMEOUT`).
 pub(crate) const BARRIER_TIMEOUT: Duration = DEFAULT_BARRIER_TIMEOUT;
 
-/// Barrier FSM phase of the current turn (`max-brh-docs/barrier-flow.md` §3).
+/// Barrier FSM phase of the current turn (`docs/barrier-flow.md` §3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BarrierPhase {
     /// 00 — entering the round.
@@ -215,7 +215,7 @@ impl TurnBarrierFsm {
 
     /// Own team state for restoration after a reconnect.
     ///
-    /// Packet 54 is the only "snapshot" in the protocol (`max-brh-docs/protocol.md` §8.5,
+    /// Packet 54 is the only "snapshot" in the protocol (`docs/protocol.md` §8.5,
     /// §9): it carries the units, gold, research and id counters of one
     /// team. After a disconnect the client re-publishes **its own** state with
     /// the last completed `sync_index`: the server and peers apply it as
@@ -302,7 +302,7 @@ pub(crate) enum WaitOutcome {
 ///
 /// Unlike [`max_net::BarrierTracker`], the record does **not** disappear after
 /// the timeout: C++ keeps pinging the lagging team, Rust logs and waits
-/// (`max-brh-docs/barrier-flow.md` §3).
+/// (`docs/barrier-flow.md` §3).
 pub(crate) struct BarrierPending {
     pub(crate) packets: Vec<Packet>,
     first_sent: Instant,

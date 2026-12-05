@@ -38,9 +38,9 @@ use max_core::team::{TeamId, TeamKind, TeamUnits};
 use max_core::universe::GameUniverse;
 use max_core::UnitId;
 
-/// `max-original/SAVE1.CAM`.
+/// `origins/max-original/SAVE1.CAM`.
 const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
-/// `max-original/SAVE2.CAM`.
+/// `origins/max-original/SAVE2.CAM`.
 const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 const SAME: u32 = ACCESS_MODIFIER_SAME_CLASS_BLOCKS;
@@ -694,7 +694,7 @@ fn costs_crc(state: &GameUniverse, unit_type: UnitType, flags: u32) -> u16 {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn cost_field_of_reference_maps_is_pinned() {

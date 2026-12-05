@@ -2176,7 +2176,7 @@ fn paths_take_step_charges_air_movement() {
 /// Invariant C5 (concrete scenario): an air unit spends one `speed` per path
 /// step; the step is free only under the real-time debug setting.
 ///
-/// Oracle: `max-cpp-port/src/airpath.cpp:458-484` (`Paths_TakeStep`, the
+/// Oracle: `origins/max-cpp-port/src/airpath.cpp:458-484` (`Paths_TakeStep`, the
 /// `unit->speed -= cost` at `:463` and the `shots` recalculation).
 #[test]
 fn invariant_c5_air_step_spends_speed() {

@@ -1,4 +1,4 @@
-//! G2 staging smoke (`max-brh-docs/development/distro-installers.md` §F).
+//! G2 staging smoke (`docs/development/distro-installers.md` §F).
 //!
 //! The installer layout is a single catalog the player selects:
 //!
@@ -27,7 +27,7 @@ use max_app::{App, AppConfig};
 use max_core::MissionCategory;
 use max_render::RenderScale;
 
-/// Path inside the repository (`max-brh/crates/max_app/../../..`).
+/// Path inside the repository (`game-client/crates/max_app/../../..`).
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
@@ -83,9 +83,9 @@ fn staging(tag: &str) -> Staging {
     // The package payload: `MAX.RES`/`COLOR.PAL` from the Interplay oracle
     // (read-only source, copied into the catalog), `PATCHES.RES` from the
     // repository test fixture — exactly the files §B lists under `data/`.
-    link_or_copy(&repo_path("max-original/MAX.RES"), &data.join("MAX.RES"));
+    link_or_copy(&repo_path("origins/max-original/MAX.RES"), &data.join("MAX.RES"));
     link_or_copy(
-        &repo_path("max-original/COLOR.PAL"),
+        &repo_path("origins/max-original/COLOR.PAL"),
         &data.join("COLOR.PAL"),
     );
     link_or_copy(
@@ -95,7 +95,7 @@ fn staging(tag: &str) -> Staging {
     // `*.WRL` maps are part of the package (§B): Snowcrab is the default planet,
     // Islandia is the planet of the V70 save fixture below.
     for map in ["SNOW_1.WRL", "GREEN_5.WRL"] {
-        link_or_copy(&repo_path(&format!("max-original/{map}")), &data.join(map));
+        link_or_copy(&repo_path(&format!("origins/max-original/{map}")), &data.join(map));
     }
 
     let exe = root.join("game.exe");
@@ -114,7 +114,7 @@ fn staging(tag: &str) -> Staging {
 /// reads `settings.jsonc` from the catalog and writes the player files inside it.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn staging_catalog_reads_data_and_writes_player_files_inside() {
@@ -130,7 +130,7 @@ fn staging_catalog_reads_data_and_writes_player_files_inside() {
     .expect("settings.jsonc");
 
     // Launch resolution (the same calls `main.rs` makes: the default config has
-    // CWD-relative `max-original/` paths that do not exist here).
+    // CWD-relative `origins/max-original/` paths that do not exist here).
     let config = AppConfig::default();
     let catalog = max_app::layout::detect(&config, Some(&staging.exe), Some(&cwd))
         .expect("the data marker must be found from the executable");
@@ -159,7 +159,7 @@ fn staging_catalog_reads_data_and_writes_player_files_inside() {
     assert!(app.assets().is_some(), "ассеты загружены из каталога");
 
     // Saves: a real V70 state is written into `<catalog>/saves/`.
-    app.load_v70_path(repo_path("max-brh/crates/max_app/tests/data/save1_v70.cam"))
+    app.load_v70_path(repo_path("game-client/crates/max_app/tests/data/save1_v70.cam"))
         .expect("V70 fixture loads");
     app.universe_mut()
         .set_mission_category(MissionCategory::Custom);
@@ -236,7 +236,7 @@ fn staging_catalog_reads_data_and_writes_player_files_inside() {
 /// directory** must not pick the foreign data or the foreign `settings.jsonc`.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn installed_launch_ignores_a_foreign_working_directory() {
@@ -252,8 +252,8 @@ fn installed_launch_ignores_a_foreign_working_directory() {
 
     let cwd = temp_dir("foreign-cwd");
     // A decoy checkout in the working directory: the exe location must win.
-    std::fs::create_dir_all(cwd.join("max-original")).expect("decoy data");
-    std::fs::write(cwd.join("max-original/MAX.RES"), b"RES0decoy").expect("decoy MAX.RES");
+    std::fs::create_dir_all(cwd.join("origins/max-original")).expect("decoy data");
+    std::fs::write(cwd.join("origins/max-original/MAX.RES"), b"RES0decoy").expect("decoy MAX.RES");
     std::fs::write(
         cwd.join("settings.jsonc"),
         r#"{ "display": { "scale": 4 } }"#,

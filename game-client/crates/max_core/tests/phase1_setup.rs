@@ -1,6 +1,6 @@
 //! Phase 1 integration: match setup (`setup.rs`).
 //!
-//! Oracle: `max-cpp-port/src/game_manager.cpp` (`GameManager_InitGame`,
+//! Oracle: `origins/max-cpp-port/src/game_manager.cpp` (`GameManager_InitGame`,
 //! `GameManager_PopulateMapWithResources`), `resource_allocator.cpp`,
 //! `menu.cpp` (`menu_update_resource_levels`) and `world.cpp` (pass table).
 //!

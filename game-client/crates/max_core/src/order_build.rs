@@ -1,6 +1,6 @@
 //! `Command` constructors — the single source of packet-08/38 payload assembly.
 //!
-//! Design: `max-brh-docs/architecture/ai-plugin-design.md` §3.4, §4.4, §5.2 and the
+//! Design: `docs/architecture/ai-plugin-design.md` §3.4, §4.4, §5.2 and the
 //! owner decision on the hybrid (§9.5, variant **(c) light**): the menu
 //! (`max_app::unitmenu`, `max_app::hud`), the port's own AI path and **external
 //! drivers** (`max_drivers`) build their orders with the **same constructors** —

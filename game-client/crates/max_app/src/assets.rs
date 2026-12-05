@@ -55,25 +55,25 @@ pub fn world_asset_name(planet: Planet) -> &'static str {
 /// The paths are relative: to the repository root, the current directory and the
 /// [`AppConfig::max_res`] directory. The first — the headless server template the live
 /// smoke is launched from; the second — the repository's usual `assets/`; the third —
-/// the C++ port's shared directory (`max-cpp-port/assets/`), where `PATCHES.RES`
+/// the C++ port's shared directory (`origins/max-cpp-port/assets/`), where `PATCHES.RES`
 /// lies in this checkout.
 pub const PATCHES_RES_FALLBACKS: [&str; 3] = [
     "bin/linux-server-template/PATCHES.RES",
     "assets/PATCHES.RES",
-    "max-cpp-port/assets/PATCHES.RES",
+    "origins/max-cpp-port/assets/PATCHES.RES",
 ];
 
 /// Data directory names at the delivery root, in priority order.
 ///
-/// * `max-original` — the development checkout (the Interplay oracle directory);
+/// * `origins/max-original` — the development checkout (the Interplay oracle directory);
 /// * `data` — the portable install layout (`<install-dir>/data/MAX.RES`, …,
 ///   `distro-installers.md` §B).
 ///
 /// The first marker found next to the executable wins, so a development
 /// checkout keeps its layout while an installed game is found by `data/`.
-pub const DATA_DIR_NAMES: [&str; 2] = ["max-original", "data"];
+pub const DATA_DIR_NAMES: [&str; 2] = ["origins/max-original", "data"];
 /// Development-checkout data directory name (`DATA_DIR_NAMES[0]`).
-pub const DATA_DIR_NAME: &str = "max-original";
+pub const DATA_DIR_NAME: &str = "origins/max-original";
 /// Main data archive name.
 pub const MAX_RES_NAME: &str = "MAX.RES";
 /// Mission rules archive name (lives in the data directory of a portable build).
@@ -87,7 +87,7 @@ pub const COLOR_PAL_NAME: &str = "COLOR.PAL";
 /// 1. the [`AppConfig::max_res`] directory and its parent (data next to the config);
 /// 2. the directory of the running **exe** ([`std::env::current_exe`]) and up the tree
 ///    to the nearest directory with a data marker ([`DATA_DIR_NAMES`]) inclusive;
-/// 3. the current directory and its parent (historical behavior, launch from `max-brh/`).
+/// 3. the current directory and its parent (historical behavior, launch from `game-client/`).
 ///
 /// The exe roots come before the CWD: an installed game must find its own catalog
 /// even if the process was started inside another directory that happens to look
@@ -174,7 +174,7 @@ pub(crate) fn data_marker_in(dir: &std::path::Path) -> Option<&'static str> {
 
 /// Finds `MAX.RES` for **asset loading** if the config path is missing.
 ///
-/// TC-1109 defect: the relative `max-original/MAX.RES` did not resolve when
+/// TC-1109 defect: the relative `origins/max-original/MAX.RES` did not resolve when
 /// launched from another directory, although the data lies next to the exe. Returns
 /// the chosen path and a warning (the config path itself is not changed).
 pub fn resolve_max_res(config: &AppConfig) -> (PathBuf, Option<String>) {
@@ -298,7 +298,7 @@ fn resolve_patches_res_at(config: &AppConfig, roots: &[PathBuf]) -> (PathBuf, Op
 ///
 /// The palette is part of the same data as `MAX.RES`; `--max-res` without
 /// `--data-dir`/`--palette` (as in the live smoke) left the relative path
-/// `max-original/COLOR.PAL` unresolved, and the world was not generated. The handshake
+/// `origins/max-original/COLOR.PAL` unresolved, and the world was not generated. The handshake
 /// does not use `COLOR.PAL`, so the substitution is safe.
 pub fn resolve_color_pal(config: &AppConfig) -> (PathBuf, Option<String>) {
     resolve_color_pal_at(config, &data_search_roots(config))
@@ -591,7 +591,7 @@ impl LoadedSprite {
 
     /// Frame for a unit: `image_base + angle` wrapped in `frame(0)`.
     ///
-    /// The original layout — "phase × 8 + angle" (`max-brh-docs/formats/spw.md` §5.3), and
+    /// The original layout — "phase × 8 + angle" (`docs/formats/spw.md` §5.3), and
     /// in a V70 save `image_base`/`angle` are already stored per unit. The index
     /// is clamped by the frame count because buildings/vehicles have a different number of
     /// phases.

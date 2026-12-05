@@ -3,9 +3,9 @@
 //! ```sh
 //! # 120 turns, RED (human) does nothing, GREEN+BLUE are computers
 //! cargo run -q -p max_app --no-default-features --example soak_headless -- \
-//!     --turns 120 --out ../max-brh-qa/out/soak-headless
+//!     --turns 120 --out ../qa/out/soak-headless
 //!
-//! # the tick profile and memory go both to stdout and to ../max-brh-qa/out/soak-headless/soak.txt
+//! # the tick profile and memory go both to stdout and to ../qa/out/soak-headless/soak.txt
 //! ```
 //!
 //! What it does: brings up `App` with the real game data, plays a local
@@ -26,8 +26,8 @@ const USAGE: &str = "\
 Использование: soak_headless [опции]
 
   --turns N        сколько ходов играть (по умолчанию 120)
-  --out DIR        каталог для soak.txt (по умолчанию ../max-brh-qa/out/soak-headless)
-  --data-dir DIR   каталог MAX.RES/COLOR.PAL (по умолчанию <repo>/max-original)
+  --out DIR        каталог для soak.txt (по умолчанию ../qa/out/soak-headless)
+  --data-dir DIR   каталог MAX.RES/COLOR.PAL (по умолчанию <repo>/origins/max-original)
   --assets-dir DIR каталог PATCHES.RES (по умолчанию <repo>/assets)
   --ai N           компьютеров в партии, 1..=3 (по умолчанию 2)
   --world N        планета 0..=23 (по умолчанию 0)
@@ -47,8 +47,8 @@ fn repo_root() -> PathBuf {
 
 fn main() -> ExitCode {
     let mut options = SoakOptions::default();
-    let mut out_dir = PathBuf::from("../max-brh-qa/out/soak-headless");
-    let mut data_dir = repo_root().join("max-original");
+    let mut out_dir = PathBuf::from("../qa/out/soak-headless");
+    let mut data_dir = repo_root().join("origins/max-original");
     let mut assets_dir = repo_root().join("assets");
     let mut quiet = false;
     let mut dt_ms: f32 = options.dt * 1000.0;

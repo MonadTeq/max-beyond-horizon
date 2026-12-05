@@ -1,5 +1,5 @@
 //! Phase 0/1/2 of the HD art production plan
-//! (`max-brh-docs/development/hd-art-production.md`): the art-bank tool.
+//! (`docs/development/hd-art-production.md`): the art-bank tool.
 //!
 //! The tool owns the **bank** — one lossless source per remaster tag — and the
 //! steps around it:
@@ -65,8 +65,8 @@
 //! | `font_*` | coverage atlas: `A` = ink | UASTC |
 //!
 //! The bank is a *separate Cargo project* (its own `Cargo.lock`), like
-//! `remaster-encode`: it never enters the `max-brh` workspace and contains no game
-//! code. It reads `max-original/` through the client's decoders
+//! `remaster-encode`: it never enters the `game-client` workspace and contains no game
+//! code. It reads `origins/max-original/` through the client's decoders
 //! (`max_assets`/`max_render`/`max_app`) and writes only into
 //! `max-brh-assets/hd/` (committed) and `target/` (ignored).
 

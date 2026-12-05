@@ -1,10 +1,10 @@
 //! Cargo transfer: `TransferMenu` and `UnitInfo::ProcessTransfer`/`TransferRaw`.
 //!
-//! Oracle: `max-cpp-port/src/transfermenu.cpp`,
-//! `max-cpp-port/src/unitinfo.cpp` (`TransferRaw`/`TransferFuel`/`TransferGold`,
-//! `ProcessTransfer`), `max-cpp-port/src/complex.cpp`
+//! Oracle: `origins/max-cpp-port/src/transfermenu.cpp`,
+//! `origins/max-cpp-port/src/unitinfo.cpp` (`TransferRaw`/`TransferFuel`/`TransferGold`,
+//! `ProcessTransfer`), `origins/max-cpp-port/src/complex.cpp`
 //! (`Complex::Transfer`/`TransferCargo`/`GetCargoInfo`),
-//! `max-cpp-port/src/game_manager.cpp` (`GameManager_TransferCargo`,
+//! `origins/max-cpp-port/src/game_manager.cpp` (`GameManager_TransferCargo`,
 //! `GameManager_GetUnitWithCargoType`).
 //!
 //! # Model

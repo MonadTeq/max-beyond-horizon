@@ -1,16 +1,16 @@
 # RNG reference vectors (P1)
 
-Generator of the reference vectors for `max_core::rng` (`max-brh/crates/max_core/src/rng.rs`).
+Generator of the reference vectors for `max_core::rng` (`game-client/crates/max_core/src/rng.rs`).
 
 `main.cpp` contains a **self-contained copy** of the oracle algorithm:
 
 - `SplitMix64` — from `XoshiroCpp.hpp` (`SplitMix64::operator()`);
 - `Xoshiro128**` — from `XoshiroCpp.hpp`
   (`Xoshiro128StarStar(uint64_t seed)` and `operator()`);
-- `Randomizer_Generate<T>` — from `max-cpp-port/src/randomizer.hpp`
+- `Randomizer_Generate<T>` — from `origins/max-cpp-port/src/randomizer.hpp`
   (`static_cast<T>((static_cast<int64_t>(next) * value) >> 32)`).
 
-`max-cpp-port` itself is **not modified** and not built: the copy is
+`origins/max-cpp-port` itself is **not modified** and not built: the copy is
 intentional, so that the generator depends only on `g++`.
 
 ## Build and run
@@ -19,7 +19,7 @@ The recommended way is Ubuntu 24.04 (as in the task description):
 
 ```bash
 docker run --rm -v "D:/dev/max-port-debug:/src" \
-  -w /src/max-brh/tools/rng_vectors ubuntu:24.04 \
+  -w /src/game-client/tools/rng_vectors ubuntu:24.04 \
   bash -c "apt-get update -qq && apt-get install -y -qq g++ >/dev/null && \
            g++ -O2 -std=c++17 -Wall -Wextra main.cpp -o gen && ./gen > vectors.txt"
 ```

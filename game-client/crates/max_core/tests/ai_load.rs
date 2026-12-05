@@ -28,7 +28,7 @@ use max_core::save::SaveFile;
 use max_core::team::{TeamId, TeamKind};
 use max_core::universe::GameUniverse;
 
-/// `max-original/SAVE2.CAM`.
+/// `origins/max-original/SAVE2.CAM`.
 const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 fn parse() -> SaveFile {
@@ -53,7 +53,7 @@ fn computer_teams(save: &SaveFile) -> Vec<TeamId> {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn v70_load_leaves_the_ai_tasks_for_the_first_begin_turn() {
@@ -121,7 +121,7 @@ fn v70_load_leaves_the_ai_tasks_for_the_first_begin_turn() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn v70_load_keeps_the_saved_team_complexes_and_clans() {

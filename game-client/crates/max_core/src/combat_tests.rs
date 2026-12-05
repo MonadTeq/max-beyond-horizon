@@ -1166,7 +1166,7 @@ fn experience_is_skipped_for_remote_and_eliminated_attacker_teams() {
 /// (`shots > 0`) and a target inside `ATTRIB_RANGE`; without either the
 /// sentry stays in `ORDER_SENTRY`.
 ///
-/// Oracle: `max-cpp-port/src/units_manager.cpp:4709-4735`
+/// Oracle: `origins/max-cpp-port/src/units_manager.cpp:4709-4735`
 /// (`UnitsManager_CheckReaction`).
 #[test]
 fn invariant_c1_reaction_needs_shots_and_range() {
@@ -1227,7 +1227,7 @@ fn invariant_c1_reaction_needs_shots_and_range() {
 /// not visible to the attacker's team; after `SpotByTeam` the same geometry
 /// reacts.
 ///
-/// Oracle: `max-cpp-port/src/units_manager.cpp:4623-4700`
+/// Oracle: `origins/max-cpp-port/src/units_manager.cpp:4623-4700`
 /// (`UnitsManager_ShouldAttack`, the `IsVisibleToTeam` branch).
 #[test]
 fn invariant_c2_reaction_needs_target_visibility() {
@@ -1275,7 +1275,7 @@ fn invariant_c2_reaction_needs_target_visibility() {
 /// debug setting, one `shots`; in real-time `shots` is capped by the
 /// remaining `ammo`.
 ///
-/// Oracle: `max-cpp-port/src/unitinfo.cpp:4805` (`--ammo`) and `:4813`
+/// Oracle: `origins/max-cpp-port/src/unitinfo.cpp:4805` (`--ammo`) and `:4813`
 /// (`--shots` / the real-time `shots = ammo` branch).
 #[test]
 fn invariant_c4_prepare_fire_spends_ammo_and_shots() {
@@ -1324,7 +1324,7 @@ fn invariant_c4_prepare_fire_spends_ammo_and_shots() {
 /// Invariant C7: damage is clamped by the remaining `hits`; `hits` never goes
 /// below zero and a unit that reaches zero enters `ORDER_EXPLODE`.
 ///
-/// Oracle: `max-cpp-port/src/unitinfo.cpp:1566-1570` (clamp and
+/// Oracle: `origins/max-cpp-port/src/unitinfo.cpp:1566-1570` (clamp and
 /// `std::max(0, ...)`) and `:1614-1616` (`SetNewOrderInt(ORDER_EXPLODE)`).
 #[test]
 fn invariant_c7_hits_never_go_negative_and_zero_explodes() {

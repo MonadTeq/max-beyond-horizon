@@ -1,7 +1,7 @@
 //! Helpers for the simulation-invariant suites
 //! (`tests/invariants_economy_property.rs`, `tests/invariants_combat_property.rs`).
 //!
-//! The catalog (`max-brh-docs/development/simulation-invariants.md`) asks for
+//! The catalog (`docs/development/simulation-invariants.md`) asks for
 //! generated states as well as boundary values. `proptest` is not a dependency of
 //! `max_core`; the suites use the small deterministic LCG below instead, so every
 //! run explores the same cases and a regression has a reproducible seed.

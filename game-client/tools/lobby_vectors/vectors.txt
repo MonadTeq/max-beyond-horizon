@@ -1,4 +1,4 @@
-# lobby wire vectors generated from max-cpp-port (remote.cpp)
+# lobby wire vectors generated from origins/max-cpp-port (remote.cpp)
 # sizeof(NetAddress)=8 (host u32 + port u16 + 2 padding bytes)
 # sizeof(NetNode)=44 (not written as a whole; fields are written one by one)
 # Remote_WriteNetNode writes NetAddress as an aggregate, so the padding is on the wire.

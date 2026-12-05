@@ -191,14 +191,14 @@ fn disable_music_is_kept_by_the_director() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn real_max_res_references_the_music_tracks() {
     if original_data::original_data_missing() {
         return;
     }
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original");
     let max_res = dir.join("MAX.RES");
 
     assert!(
@@ -236,14 +236,14 @@ fn real_max_res_references_the_music_tracks() {
 /// decoded at the first playback, then handed to the backend once.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn real_music_plays_through_the_lazy_wav_source() {
     if original_data::original_data_missing() {
         return;
     }
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original");
     let max_res = dir.join("MAX.RES");
 
     assert!(
@@ -273,14 +273,14 @@ fn real_music_plays_through_the_lazy_wav_source() {
 /// miniaudio as files): 22050 Hz, 2 channels.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn real_msc_tracks_are_stereo_pcm16_wav() {
     if original_data::original_data_missing() {
         return;
     }
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original");
     let path: PathBuf = dir.join("MAIN_MSC.MSC");
 
     assert!(

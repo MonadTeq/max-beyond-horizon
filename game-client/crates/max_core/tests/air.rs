@@ -1,6 +1,6 @@
 //! Air units: the `HOVERING` flight state and its presentation.
 //!
-//! Oracle `max-cpp-port`:
+//! Oracle `origins/max-cpp-port`:
 //!
 //! * `UnitInfo::Take` (`unitinfo.cpp:3862-3889`) — five animation steps, every
 //!   step shifts the shadow by `-16` (`:3879-3880`), the fifth sets `HOVERING`;

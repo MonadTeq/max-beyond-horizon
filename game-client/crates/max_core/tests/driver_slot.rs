@@ -1,6 +1,6 @@
 //! The engine seam of the modular AI: `SlotDriver` + `TurnEvent::Driver`.
 //!
-//! `max-brh-docs/architecture/ai-plugin-design.md` §3.3. The gates:
+//! `docs/architecture/ai-plugin-design.md` §3.3. The gates:
 //!
 //! * **G1** — the default is `Builtin` for every slot: a match that never touches
 //!   the map is the match of the previous port bit for bit, and the map itself is

@@ -1,7 +1,7 @@
 #version 450
 
 // Glow pass B1 — emissive mask + quarter-resolution downsample
-// (`max-brh-docs/development/bloom-design.md` §2.3, §2.5, §3.2).
+// (`docs/development/bloom-design.md` §2.3, §2.5, §3.2).
 //
 // The pass runs twice per frame, once per mask chain; the uniform `mode`
 // selects the chain:

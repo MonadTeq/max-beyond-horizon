@@ -19,7 +19,7 @@
 //!    passenger down on that cell, gives one cargo bay back and returns the
 //!    carrier to `ORDER_AWAIT`.
 //!
-//! Oracle: `max-cpp-port` (`units_manager.cpp`, `repairshopmenu.cpp`,
+//! Oracle: `origins/max-cpp-port` (`units_manager.cpp`, `repairshopmenu.cpp`,
 //! `game_manager.cpp`).
 
 #[path = "support/original_data.rs"]
@@ -59,7 +59,7 @@ fn single_human() -> LocalSetup {
 
 /// A match through the real start phases: mobilization → landing → `InGame`.
 fn game_app() -> Option<App> {
-    let world_dir = repo_path("max-original");
+    let world_dir = repo_path("origins/max-original");
 
     if !world_dir.join("SNOW_1.WRL").is_file() || !world_dir.join("MAX.RES").is_file() {
         eprintln!("transport_unload: нет данных — нет данных игры рядом с репозиторием");
@@ -78,7 +78,7 @@ fn game_app() -> Option<App> {
 
     let mut app = App::new(
         AppConfig::default()
-            .with_data_dir(repo_path("max-original"))
+            .with_data_dir(repo_path("origins/max-original"))
             .with_assets_dir(repo_path("tests/fixtures/assets")),
     );
     if app.init_assets().is_err() {
@@ -199,7 +199,7 @@ fn press_activate(app: &mut App, carrier: UnitId) {
 /// the released unit on that cell.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn personnel_carrier_activate_drops_the_unit_on_the_clicked_cell() {
@@ -312,7 +312,7 @@ fn personnel_carrier_activate_drops_the_unit_on_the_clicked_cell() {
 /// while the carrier stays in the water; a water cell is refused (no order).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn sea_transport_activate_sets_the_unit_down_on_the_shore() {

@@ -1,5 +1,5 @@
 //! Status line of the corner portrait — `GameManager_GetUnitStatusMessage`
-//! (`max-cpp-port/src/game_manager.cpp:7610-7649`), drawn by
+//! (`origins/max-cpp-port/src/game_manager.cpp:7610-7649`), drawn by
 //! `GameManager_UpdateInfoDisplay` (`:7677-7678`) into `WINDOW_CORNER_FLIC`
 //! (128×128 at (10,29)) one text line under the unit's display name.
 //!
@@ -144,7 +144,7 @@ fn player_overrides_follow_the_oracle_priority() {
     assert_eq!(unit_status_message(&moving, TeamId::RED), "Surveying");
 }
 
-/// Repository root of the checkout (`max-brh/..`).
+/// Repository root of the checkout (`game-client/..`).
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
@@ -154,8 +154,8 @@ fn repo_path(relative: &str) -> PathBuf {
 /// A 640×480 `App` with the game assets and the 1:1 chrome (the corner panel is
 /// drawn by `panels::draw_portrait`).
 fn app() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -164,7 +164,7 @@ fn app() -> Option<App> {
 
     let mut app = App::new(
         AppConfig::default()
-            .with_data_dir(repo_path("max-original"))
+            .with_data_dir(repo_path("origins/max-original"))
             .with_assets_dir(patches.parent().expect("PATCHES.RES directory")),
     );
 
@@ -223,7 +223,7 @@ fn changed_pixels(before: &RgbaBuffer, after: &RgbaBuffer, rect: PixelRect) -> u
 /// "Awaiting" (the old behavior) keeps both frames identical in that line.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_corner_portrait_draws_the_current_order_status() {

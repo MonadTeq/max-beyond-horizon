@@ -1,6 +1,6 @@
 //! Command queue, unit events and application of packets to [`GameState`].
 //!
-//! Oracle: `max-cpp-port/src/remote.cpp` (`Remote_ProcessNetPackets` and
+//! Oracle: `origins/max-cpp-port/src/remote.cpp` (`Remote_ProcessNetPackets` and
 //! the `Remote_ReceiveNetPacket_*` handlers, order processors
 //! `Remote_OrderProcessor{0..5}_Read`), `unitevents.cpp`
 //! (`UnitEventEmergencyStop`), DESIGN.md §5.1 (step 1) and §6.2.
@@ -990,7 +990,7 @@ fn remove_extra_units(state: &mut GameState, team: TeamId) {
 // 10 / 20 / 43 / 12 — upgrades, name, supplies
 // ---------------------------------------------------------------------------
 
-/// Order of the 13 attributes of packets 10/20 (`max-brh-docs/protocol.md` §8.4).
+/// Order of the 13 attributes of packets 10/20 (`docs/protocol.md` §8.4).
 ///
 /// Matches the assignment order in `Remote_ReceiveNetPacket_10/20`.
 pub const UPGRADE_ATTRIBUTE_ORDER: [u8; UPGRADE_VALUE_COUNT] = [

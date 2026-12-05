@@ -1,6 +1,6 @@
 //! max_assets — reading the resources of the original game.
 //!
-//! Formats (documented in `max-original-dasm/formats/`):
+//! Formats (documented in `origins/max-original-dasm/formats/`):
 //! - RES/PATCHES — game data archives (header, index, records) —
 //!   module [`res`];
 //! - WRL — planet maps (minimap, tile-id, tiles, palette, pass table) —

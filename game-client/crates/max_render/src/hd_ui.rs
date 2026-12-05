@@ -1,5 +1,5 @@
 //! Substitution of the **interface pictures** of `MAX.RES` in the HD frame
-//! (`max-brh-docs/development/remaster-hd.md` §R5).
+//! (`docs/development/remaster-hd.md` §R5).
 //!
 //! # Where it applies
 //!

@@ -1,5 +1,5 @@
 //! Build-time `.ktx2` encoder for the HD remaster (R2 of
-//! `max-brh-docs/development/remaster-hd.md`).
+//! `docs/development/remaster-hd.md`).
 //!
 //! The pipeline is `lossless source -> ktx-rs (KTX-Software port) -> .ktx2 + remaster-manifest.json`,
 //! both written into the remaster root (`target/remaster/`, outside git). Two codecs
@@ -18,7 +18,7 @@
 //!   two runs can be compared without trusting the tool's own bookkeeping.
 //!
 //! Nothing here touches the game's production code: the crate is a separate Cargo
-//! project that only reads `max-original/` through `max_assets`/`max_render` (the same
+//! project that only reads `origins/max-original/` through `max_assets`/`max_render` (the same
 //! decoders the client uses) and writes into `target/`.
 
 pub mod encode;

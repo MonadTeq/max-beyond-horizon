@@ -5,7 +5,7 @@ use super::*;
 use crate::enums::{UnitOrder, UnitOrderState, UnitType};
 use crate::unit_values::{base_unit_values, ATTRIB_ATTACK};
 
-/// A real V70 save from `max-original/SAVE1.CAM` (a copy is in `tests/data/`).
+/// A real V70 save from `origins/max-original/SAVE1.CAM` (a copy is in `tests/data/`).
 const SAVE_FIXTURE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 /// The parser resolves the object indices of the real V70 save: the first unit
@@ -14,7 +14,7 @@ const SAVE_FIXTURE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/
 /// sections, round-trip) is pinned in `tests/v70_save.rs`.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn parses_real_v70_save_unit_objects() {
@@ -37,7 +37,7 @@ fn parses_real_v70_save_unit_objects() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn base_values_match_real_v70_save() {
@@ -100,7 +100,7 @@ fn base_values_match_real_v70_save() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn team_units_domain_model_is_consistent() {
@@ -137,7 +137,7 @@ fn team_units_domain_model_is_consistent() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn unit_references_resolve() {
@@ -170,7 +170,7 @@ fn unit_references_resolve() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn resource_and_surface_views() {
@@ -220,7 +220,7 @@ fn map_hash_saved_x_shift_is_informational() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn rejects_other_versions_and_trailing_bytes() {
@@ -238,7 +238,7 @@ fn rejects_other_versions_and_trailing_bytes() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn empty_parser_state_round_trips() {
@@ -255,7 +255,7 @@ fn empty_parser_state_round_trips() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn modified_state_is_written_and_reparsed() {
@@ -285,7 +285,7 @@ fn modified_state_is_written_and_reparsed() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn unit_values_attribute_from_save() {

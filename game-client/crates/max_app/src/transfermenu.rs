@@ -1,4 +1,4 @@
-//! X-FER screen — C++ `TransferMenu` (`max-cpp-port/src/transfermenu.cpp`).
+//! X-FER screen — C++ `TransferMenu` (`origins/max-cpp-port/src/transfermenu.cpp`).
 //!
 //! # What this is
 //!
@@ -823,7 +823,7 @@ pub fn resolve_target(
 /// `GameManager_TransferCargo` → `unit1->transfer_cargo = cargo_transferred;
 /// UnitsManager_SetNewOrder(unit1, ORDER_TRANSFER, ORDER_STATE_INIT)`.
 ///
-/// Packet **08/P3** (`max-brh-docs/architecture/client/protocol.md` §8.4): `parent_unit` —
+/// Packet **08/P3** (`docs/architecture/client/protocol.md` §8.4): `parent_unit` —
 /// the target, `transfer_cargo` — a signed amount. `prior_order`/`prior_state`
 /// are taken from the unit, like `Remote_SendNetPacket_08` after `SetNewOrder`.
 pub fn transfer_order(

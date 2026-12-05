@@ -1,6 +1,6 @@
 //! WRL (World) — planet maps of M.A.X.
 //!
-//! The format is described in `max-original-dasm/formats/wrl.md`:
+//! The format is described in `origins/max-original-dasm/formats/wrl.md`:
 //!
 //! ```text
 //! +0x0000  u8[3]                signature "WRL" (for SNOW_1.WRL — "DMO")

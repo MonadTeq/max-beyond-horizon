@@ -18,9 +18,9 @@ use max_core::team::{TeamId, TeamKind};
 use max_core::unit::UnitId;
 use max_core::universe::GameUniverse;
 
-/// `max-original/SAVE1.CAM` — the training campaign "Islands in the Sun".
+/// `origins/max-original/SAVE1.CAM` — the training campaign "Islands in the Sun".
 const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
-/// `max-original/SAVE2.CAM` — the "Heart of the Matter" campaign.
+/// `origins/max-original/SAVE2.CAM` — the "Heart of the Matter" campaign.
 const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 /// The first difference between two buffers with context.
@@ -71,7 +71,7 @@ fn round_trip(source: &[u8], tag: &str) -> Vec<u8> {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn save1_load_to_save_is_byte_identical() {
@@ -89,7 +89,7 @@ fn save1_load_to_save_is_byte_identical() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn save2_load_to_save_is_byte_identical() {
@@ -108,7 +108,7 @@ fn save2_load_to_save_is_byte_identical() {
 /// Key fields survive the `SaveFile -> GameUniverse -> SaveFile` cycle.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn round_trip_preserves_key_fields() {
@@ -463,7 +463,7 @@ fn save_of_a_fresh_game_parses_and_reloads() {
 /// loading the reference, the state has exactly the same cells and buckets.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hashes_of_loaded_state_match_the_file() {
@@ -483,7 +483,7 @@ fn hashes_of_loaded_state_match_the_file() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn all_units_are_reachable_through_lists_and_hash() {

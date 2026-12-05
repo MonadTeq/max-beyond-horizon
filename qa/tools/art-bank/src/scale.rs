@@ -1,5 +1,5 @@
 //! Index-domain scaling and quantization (Phase 1 of
-//! `max-brh-docs/development/hd-art-production.md`).
+//! `docs/development/hd-art-production.md`).
 //!
 //! A unit sprite is not a picture: `R` is a palette index and `A` is coverage.
 //! Upscaling it therefore cannot be a plain image resize:

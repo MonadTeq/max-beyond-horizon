@@ -1,9 +1,9 @@
 //! Phase 1 integration: victory, defeat and the end of the match (`victory.rs`).
 //!
-//! Oracle: `max-cpp-port/src/winloss.cpp` (`WinLoss_EvaluateStatus`),
+//! Oracle: `origins/max-cpp-port/src/winloss.cpp` (`WinLoss_EvaluateStatus`),
 //! `menu.cpp` (`menu_check_end_game_conditions`), `assets/PATCHES.RES`
 //! (`SC_L0002` — the generic custom-game script) and
-//! `max-brh-docs/save.md` (*Victory and Loss Conditions*).
+//! `docs/save.md` (*Victory and Loss Conditions*).
 //!
 //! Scenario shape: created game → rounds (packets 06 + `finish_turn`) → the
 //! `Duration`/`Score`/elimination condition → expected result and unaffected

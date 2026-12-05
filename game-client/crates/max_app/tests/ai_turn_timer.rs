@@ -7,7 +7,7 @@
 //! where the oracle itself closes the AI turn.
 //!
 //! Oracle sources:
-//! * `GameManager_HandleTurnTimer` (`max-cpp-port/src/game_manager.cpp:893-916`) —
+//! * `GameManager_HandleTurnTimer` (`origins/max-cpp-port/src/game_manager.cpp:893-916`) —
 //!   real time: `settings["endturn"]`, floored to 15 s while a computer team has
 //!   not finished its turn;
 //! * `GameManager_UpdateGui` (`game_manager.cpp:2470-2474`) — Turn Based:
@@ -59,7 +59,7 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn local_app() -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
     if !data.join("MAX.RES").is_file() {
         return None;
     }
@@ -282,7 +282,7 @@ fn run_ai_turn_recording(
 /// Real time, `endturn = 45` (the default): the AI turn lasts exactly 45 s.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn real_time_ai_turn_runs_for_the_endturn_setting() {
@@ -321,7 +321,7 @@ fn real_time_ai_turn_runs_for_the_endturn_setting() {
 /// `GameManager_HandleTurnTimer`: below 15 the window is raised to 15 s.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn endturn_minimum_is_fifteen_seconds() {
@@ -359,7 +359,7 @@ fn endturn_minimum_is_fifteen_seconds() {
 /// The live settings are the oracle source: the next AI turn reads the new value.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_next_ai_turn_reads_the_live_preferences() {
@@ -395,7 +395,7 @@ fn the_next_ai_turn_reads_the_live_preferences() {
 /// window, and the AI keeps acting after the old 121-tick counter window.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn endturn_15_and_45_spend_the_same_shots_and_ammo() {
@@ -545,7 +545,7 @@ fn ai_activity(app: &App) -> (Vec<(u16, i16, i16, u8)>, usize) {
 /// `end_turn_retry_counter > 120` (`aiplayer.cpp:2838-2848`), timer `max(endturn, 45)`.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn turn_based_keeps_the_oracle_counter_trigger() {
@@ -589,7 +589,7 @@ fn turn_based_keeps_the_oracle_counter_trigger() {
 /// `End Turn: None` (no setting) — the counter is the documented fallback.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn missing_setting_falls_back_to_the_counter() {

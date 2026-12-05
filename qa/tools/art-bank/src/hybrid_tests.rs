@@ -223,12 +223,12 @@ fn the_hybrid_asset_is_the_ai_picture_at_x4_and_its_decimation_at_x2() {
 #[test]
 fn the_interface_split_of_the_original_archive_is_81_large_and_455_small() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
+        .join("../../..")
         .canonicalize()
         .unwrap();
 
-    if !root.join("max-original/MAX.RES").is_file() {
-        eprintln!("skipped: max-original/MAX.RES отсутствует");
+    if !root.join("origins/max-original/MAX.RES").is_file() {
+        eprintln!("skipped: origins/max-original/MAX.RES отсутствует");
 
         return;
     }
@@ -261,12 +261,12 @@ fn the_interface_split_of_the_original_archive_is_81_large_and_455_small() {
 #[test]
 fn every_large_picture_has_a_validated_ai_x4_source() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
+        .join("../../..")
         .canonicalize()
         .unwrap();
 
-    if !root.join("max-original/MAX.RES").is_file() {
-        eprintln!("skipped: max-original/MAX.RES отсутствует");
+    if !root.join("origins/max-original/MAX.RES").is_file() {
+        eprintln!("skipped: origins/max-original/MAX.RES отсутствует");
 
         return;
     }

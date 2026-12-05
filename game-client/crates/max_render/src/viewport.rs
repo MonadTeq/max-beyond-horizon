@@ -486,7 +486,7 @@ impl Viewport {
     /// partly covered by the game UI (panels, End Turn), and a unit that reached
     /// the edge of the map visually slid out of the grid. The port closes the
     /// grid at the last buffer row/column, so the lines cover the whole playable
-    /// viewport (`max-brh-qa/plans/defects-manual-1.2.md`, defect 7).
+    /// viewport (`qa/plans/defects-manual-1.2.md`, defect 7).
     ///
     /// The closing is needed on **all four** sides, not only the right/bottom one:
     /// the camera origin is not cell-aligned in general (`scroll_by_screen` /
@@ -603,7 +603,7 @@ pub fn draw_order(units: &[(i16, i16)]) -> Vec<usize> {
 /// The key is `(layer, y, x)`: a unit of a higher layer is drawn after **all**
 /// units of the lower ones, then the "ground" (`y`) and `x` order of
 /// [`draw_order`] applies inside a layer. This mirrors
-/// `UnitInfoGroup::RenderGroups` (`max-cpp-port/src/unitinfogroup.cpp:181-237`),
+/// `UnitInfoGroup::RenderGroups` (`origins/max-cpp-port/src/unitinfogroup.cpp:181-237`),
 /// which draws whole groups in a fixed order instead of sorting every sprite by
 /// its cell alone — in particular the aircraft groups are drawn after the
 /// ground/sea/stationary ones, so an aircraft is always over the sprite of its

@@ -10,7 +10,7 @@
 //!   circle of an explored cell **without** a deposit. At `Gfx_ZoomLevel <= 16` the
 //!   small `SM*MK` set is used and `resource_value == 0` returns early.
 //!
-//! The tests require the game data (`max-original/MAX.RES`): without it they skip
+//! The tests require the game data (`origins/max-original/MAX.RES`): without it they skip
 //! themselves, like the other asset-backed `max_app` frame tests.
 
 #[path = "support/original_data.rs"]
@@ -50,8 +50,8 @@ fn empty_land_state() -> GameUniverse {
 
 /// `App` with real game assets, viewing the empty land around `(40, 40)`.
 fn assets_app_with_land() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     let mut config = AppConfig {
@@ -109,7 +109,7 @@ fn changed_pixels_in_cell(
 /// there, even though there is nothing to extract. An unsurveyed cell stays clean.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_surveyed_cell_without_a_resource_shows_the_circle() {
@@ -173,7 +173,7 @@ fn a_surveyed_cell_without_a_resource_shows_the_circle() {
 /// a known deposit still does.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn at_small_zoom_only_known_deposits_get_markers() {

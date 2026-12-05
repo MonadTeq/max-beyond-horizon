@@ -5,9 +5,9 @@
 //! application (`apply_unit_state`, `apply_state_sync`) stays in
 //! `max_core::events`, because it works with `GameState`.
 //!
-//! Oracle: `max-cpp-port/src/remote.cpp` (`Remote_SendUnitStates`,
+//! Oracle: `origins/max-cpp-port/src/remote.cpp` (`Remote_SendUnitStates`,
 //! `Remote_ReceiveNetPacket_54`, `Remote_ApplyUnitState`),
-//! `max-brh-docs/protocol.md` §8.5.
+//! `docs/protocol.md` §8.5.
 
 use crate::enums::RESEARCH_TOPIC_COUNT;
 use crate::team::{ResearchTopicInfo, TeamId};
@@ -18,7 +18,7 @@ use crate::UNIT_COUNT;
 // 54 — authoritative team state (P23 record + economy tail)
 // ---------------------------------------------------------------------------
 
-/// Canonical unit state — `struct Packet23Data` (`max-brh-docs/protocol.md`
+/// Canonical unit state — `struct Packet23Data` (`docs/protocol.md`
 /// §8.5); used by packets 23 and 54.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct UnitStatePacket {

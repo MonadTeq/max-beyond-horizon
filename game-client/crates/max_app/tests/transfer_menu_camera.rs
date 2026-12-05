@@ -2,7 +2,7 @@
 //! (owner decision 2026-12-01).
 //!
 //! Oracle: the C++ port does **not** move the camera when `TransferMenu` closes.
-//! `TransferMenu::Run` (`max-cpp-port/src/transfermenu.cpp:289-303`) only ends the
+//! `TransferMenu::Run` (`origins/max-cpp-port/src/transfermenu.cpp:289-303`) only ends the
 //! modal loop, and `~TransferMenu` calls `GameManager_EnableMainMenu(SelectedUnit)`
 //! → `GameManager_MenuUnitSelect` (`game_manager.cpp:5242-5277`, `:7141`), which
 //! re-enables the buttons and resets `cursor`/`enter_mode`; neither touches

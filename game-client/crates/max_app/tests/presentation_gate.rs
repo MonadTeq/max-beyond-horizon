@@ -19,7 +19,7 @@
 //!    of it (the golden at 100% DPI stays the reference; other scales are not
 //!    re-goldened).
 //!
-//! The local match needs the original game data (`max-original/MAX.RES`); the
+//! The local match needs the original game data (`origins/max-original/MAX.RES`); the
 //! render/clock/session checks do not and always run.
 
 #[path = "support/original_data.rs"]
@@ -137,7 +137,7 @@ fn assert_same_snapshot(left: &[u8], right: &[u8], context: &str) {
 /// Application with the original game data, or `None` when the data is absent
 /// (the gates that need a match skip themselves, the rest still run).
 fn local_app() -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
         return None;
@@ -222,7 +222,7 @@ fn started_app() -> Option<App> {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn snapshot_bytes_and_digest_do_not_depend_on_the_presentation_profile() {
@@ -317,7 +317,7 @@ fn snapshot_gate_body() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn alt_tab_does_not_reset_or_unpause_the_match() {
@@ -425,7 +425,7 @@ impl<D: Dispatcher> SessionFrame<D> for FocusFrame {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn session_step_is_not_gated_on_focus() {
@@ -641,7 +641,7 @@ fn menu_frame_bytes_do_not_depend_on_the_window_geometry() {
 /// The per-frame drawing itself is covered by `hd_presentation.rs`.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hd_presentation_does_not_change_the_snapshot_or_digest() {
@@ -762,7 +762,7 @@ fn hd_geometry_keeps_the_logical_frame_and_the_mouse_transform() {
 /// `hd_presentation.rs`, the GPU pass by the `gpu_aa` example.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn antialiasing_does_not_change_the_snapshot_or_digest() {
@@ -850,7 +850,7 @@ fn antialiasing_gate_body() {
 /// bytes at the launch scale (`S = 2`) and the state at both.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn bloom_does_not_change_the_snapshot_or_digest() {

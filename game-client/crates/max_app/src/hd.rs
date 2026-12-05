@@ -1,4 +1,4 @@
-//! HD presentation pipeline (`max-brh-docs/development/remaster-hd.md` §R7).
+//! HD presentation pipeline (`docs/development/remaster-hd.md` §R7).
 //!
 //! R3–R6 delivered the presentation adapters of the remaster in `max_render`
 //! ([`HdTerrainAtlas`], [`HdSpriteBank`], [`HdChrome`], [`HdFonts`]). This
@@ -79,8 +79,8 @@ pub const fn vram_quota(scale: RenderScale) -> usize {
 ///
 /// The HD package is part of the distribution (`distro-installers.md` §B), so the
 /// layers are expected next to the executable. A development checkout keeps R2's
-/// artifact location `<workspace>/max-brh/target/remaster`: it is used when the
-/// game root has no `remaster/` but carries the `max-brh/` workspace directory.
+/// artifact location `<workspace>/game-client/target/remaster`: it is used when the
+/// game root has no `remaster/` but carries the `game-client/` workspace directory.
 /// Without a game root the path stays relative to the working directory, which
 /// never blocks the launch — a missing manifest simply means "no HD assets" and
 /// every layer falls back.
@@ -103,7 +103,7 @@ pub fn default_remaster_root(game_root: Option<&Path>) -> PathBuf {
         return repo_target;
     }
 
-    let workspace = root.join("max-brh");
+    let workspace = root.join("game-client");
 
     if workspace.is_dir() {
         return workspace.join("target").join(REMASTER_DIR);
@@ -461,7 +461,7 @@ impl HdPresenter {
     /// pass): the `×S` chrome picture is stretched over the whole frame, so each
     /// texel becomes an `aa × aa` block and the box resolve returns the exact
     /// `×S` picture — the raster interface chrome stays crisp
-    /// (`max-brh-docs/development/ssaa-design.md`).
+    /// (`docs/development/ssaa-design.md`).
     pub fn draw_chrome_frame_at(&self, frame: &mut RgbaBuffer, factor: u32) -> bool {
         if !self.is_hd() {
             return false;

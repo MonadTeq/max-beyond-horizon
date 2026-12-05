@@ -3,7 +3,7 @@
 //! transcoder benchmark.
 //!
 //! See `README.md` for the exact commands and the report they feed
-//! (`max-brh-docs/development/r0-measurements.md`).
+//! (`docs/development/r0-measurements.md`).
 
 mod alloc;
 mod inventory;
@@ -53,7 +53,7 @@ fn usage() {
          \x20 vram       render memory of the current 640×480 mode (heap-measured)\n\
          \x20 transcode  KTX2 → RGBA8: basisu vs ktx-rs on real game art\n\
          \n\
-         --root        repository root with max-original/ (default: search upwards from the CWD)\n\
+         --root        repository root with origins/max-original/ (default: search upwards from the CWD)\n\
          --csv FILE    write the inventory as CSV\n\
          --dump DIR    keep the generated `.ktx2` test files (for the C reference measurement)\n\
          --iterations  decode repetitions per file (default: from the pixel count)"
@@ -83,11 +83,11 @@ fn find_root(arguments: &[String]) -> Result<PathBuf> {
 
     for start in candidates {
         for ancestor in start.ancestors() {
-            if ancestor.join("max-original").join("MAX.RES").is_file() {
+            if ancestor.join("origins/max-original").join("MAX.RES").is_file() {
                 return Ok(ancestor.to_path_buf());
             }
         }
     }
 
-    anyhow::bail!("cannot find the repository root (max-original/MAX.RES); pass --root")
+    anyhow::bail!("cannot find the repository root (origins/max-original/MAX.RES); pass --root")
 }

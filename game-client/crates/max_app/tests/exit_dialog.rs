@@ -1,6 +1,6 @@
 //! Match-exit confirmation on `Esc` — owner specification (2026-12-01).
 //!
-//! Oracle: `max-cpp-port/src/game_manager.cpp:5455-5480` — the
+//! Oracle: `origins/max-cpp-port/src/game_manager.cpp:5455-5480` — the
 //! `GNW_KB_KEY_ESCAPE` handler closes the site selection, the command popup and
 //! the message box first, then asks `OKCancelMenu_Menu(_(d2f1))`; only a **true**
 //! result leaves the match (`GameManager_GameState = GAME_STATE_3_MAIN_MENU`).
@@ -36,8 +36,8 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -46,7 +46,7 @@ fn app_with_assets() -> Option<App> {
     }
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"));
     let mut app = App::new(config);
     app.init_assets().expect("ассеты игры");
@@ -102,7 +102,7 @@ fn press_escape(app: &mut App) -> Transition {
 /// pauses the match.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn escape_opens_the_exit_confirmation_and_pauses_the_match() {
@@ -177,7 +177,7 @@ fn escape_opens_the_exit_confirmation_and_pauses_the_match() {
 /// continues (the same state, the same turn).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn enter_cancels_and_returns_to_the_match() {
@@ -228,7 +228,7 @@ fn enter_cancels_and_returns_to_the_match() {
 /// `Esc` and a click on `Cancel` both return to the match.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn escape_and_the_cancel_button_close_the_window() {
@@ -271,7 +271,7 @@ fn escape_and_the_cancel_button_close_the_window() {
 /// `Ok` leaves the match: the transition asks the driver for the main menu.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn ok_leaves_the_match_to_the_main_menu() {
@@ -306,7 +306,7 @@ fn ok_leaves_the_match_to_the_main_menu() {
 /// match stays paused (a modal GNW window swallows the click).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_click_outside_the_buttons_keeps_the_window_open() {

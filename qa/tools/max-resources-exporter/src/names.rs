@@ -1,6 +1,6 @@
 //! English unit names by `UnitType` index (0..93).
 //!
-//! Source — the `unit_name` table from `max-brh/crates/max_app/src/buildmenu.rs`
+//! Source — the `unit_name` table from `game-client/crates/max_app/src/buildmenu.rs`
 //! (in C++ it is `ResourceManager_GetUnit(...).GetSingularName()`). In the port the names
 //! exist only for the 61 "real" types; for the service ones (effects, rockets, debris,
 //! alien hardware) it is `None` — the manifest and `unit.json` use the

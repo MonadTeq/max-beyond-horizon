@@ -39,7 +39,7 @@
 //! * `1`/`2`/`3` — 1×/2×/4× speeds (`1101..1103`).
 //!
 //! The order goes **the same way** as in the network: `Command::Order` with `PayloadP4`
-//! (`max-brh-docs/architecture/client/protocol.md` §8: `repeat_build`, `build_time`,
+//! (`docs/architecture/client/protocol.md` §8: `repeat_build`, `build_time`,
 //! `build_rate`, `build_count × unit_type`) — locally applied by
 //! `apply_command`, in the network sent as packet 08.
 //!
@@ -255,7 +255,7 @@ impl BuildMenuAssets {
 /// [`BuildMenu`], `CargoMenu`, `AbstractUpgradeMenu`, `TransferMenu`, the portrait and
 /// HUD hints, the log. Values — [`crate::unit_names::unit_user_friendly_name`]
 /// (the `data/unit_names.json` table; the canon —
-/// max-brh-docs/unit-name-review.md, column «User-Friendly Name»).
+/// docs/unit-name-review.md, column «User-Friendly Name»).
 ///
 /// C++: `ResourceManager_GetUnit(...).GetSingularName()`.
 pub fn unit_name(unit_type: UnitType) -> &'static str {

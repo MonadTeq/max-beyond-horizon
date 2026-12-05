@@ -1,13 +1,13 @@
 //! Cell occupancy of naval units: two ships never share a cell, while a bridge a
 //! ship passes under and a mine it runs onto stay enterable.
 //!
-//! Oracle: `Access_IsAccessible` (`max-cpp-port/src/access.cpp:107-257`) with
+//! Oracle: `Access_IsAccessible` (`origins/max-cpp-port/src/access.cpp:107-257`) with
 //! `AccessModifier_SameClassBlocks` — a visible mobile sea/land unit in the cell
 //! returns `0` (`:139-148`); the exception is the runtime state, not the class:
 //! a bridge leaves the cell enterable (`:169-192`), `LANDMINE`/`SEAMINE` block only
 //! for an enemy that has detected them (`:194-199`), and `ROAD`/slabs are ground
 //! cover (`:160-167`, `:206-214`). `UnitInfo::Move`
-//! (`max-cpp-port/src/unitinfo.cpp:1730-1852`) commits the entered cell only when
+//! (`origins/max-cpp-port/src/unitinfo.cpp:1730-1852`) commits the entered cell only when
 //! the hull crosses the middle of the transition, so the occupancy check has to
 //! follow the crossing, not only the step start — otherwise two ships ordered into
 //! one cell in the same tick both pass and end up stacked.

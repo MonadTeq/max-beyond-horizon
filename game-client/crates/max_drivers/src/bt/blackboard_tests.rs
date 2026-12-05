@@ -1,6 +1,6 @@
 //! Unit tests of the driver blackboard (`ai-plugin-design.md` §4.6.8 `W`).
 //!
-//! Test placement: `max-brh-docs/development/test-organization.md` — unit-level
+//! Test placement: `docs/development/test-organization.md` — unit-level
 //! invariants stay in `src/`, next to the type they pin.
 
 use max_core::enums::{GameStateType, PlayMode, Surface, UnitType};

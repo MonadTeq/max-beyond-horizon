@@ -38,9 +38,9 @@ use max_core::unit_values::{
 };
 use max_core::universe::GameUniverse;
 
-/// `max-original/SAVE1.CAM` — clans VonGriffin and SevenKnights.
+/// `origins/max-original/SAVE1.CAM` — clans VonGriffin and SevenKnights.
 const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
-/// `max-original/SAVE2.CAM` — clans Musashi, AxisInc, AyersHand, CrimsonPath.
+/// `origins/max-original/SAVE2.CAM` — clans Musashi, AxisInc, AyersHand, CrimsonPath.
 const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 /// The committed C++ upgrade vectors (read at run time: the file is 2.8 MB).
@@ -210,7 +210,7 @@ const TURNS_DIVERGENCE: &[(&str, usize, u16, i32, i32)] = &[
 /// The six clans that occur in the reference saves.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn real_saves_match_the_clan_tables() {
@@ -299,7 +299,7 @@ fn real_saves_match_the_clan_tables() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn reference_saves_have_no_completed_research() {
@@ -337,7 +337,7 @@ fn reference_saves_have_no_completed_research() {
 /// speed +1, ammo +6 with steps 1 and 2).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn purchased_upgrades_follow_the_offset_step() {

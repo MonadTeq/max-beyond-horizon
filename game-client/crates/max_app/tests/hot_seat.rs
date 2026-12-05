@@ -52,7 +52,7 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn local_app() -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
         return None;
@@ -226,7 +226,7 @@ fn hot_seat_forces_turn_based_mode() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn two_humans_alternate_with_the_begin_turn_dialog() {
@@ -329,7 +329,7 @@ fn two_humans_alternate_with_the_begin_turn_dialog() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn four_humans_all_play_in_team_order() {
@@ -377,7 +377,7 @@ fn four_humans_all_play_in_team_order() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn ai_plays_between_two_humans() {
@@ -442,7 +442,7 @@ fn ai_plays_between_two_humans() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn notice_freezes_the_turn_timer_until_acknowledged() {
@@ -495,7 +495,7 @@ fn notice_freezes_the_turn_timer_until_acknowledged() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn only_the_active_human_controls_their_units() {
@@ -636,7 +636,7 @@ fn only_the_active_human_controls_their_units() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn input_is_ignored_during_the_ai_turn() {
@@ -704,7 +704,7 @@ fn input_is_ignored_during_the_ai_turn() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn orders_are_blocked_while_the_transition_notice_is_open() {
@@ -766,7 +766,7 @@ fn orders_are_blocked_while_the_transition_notice_is_open() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn begin_turn_dialog_renders_over_the_game_frame() {
@@ -844,7 +844,7 @@ fn begin_turn_dialog_renders_over_the_game_frame() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn screens_and_setup_render_with_hot_seat_forms() {

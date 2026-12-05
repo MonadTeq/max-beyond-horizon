@@ -1,7 +1,7 @@
 //! `Players` screen (`CHOSPLYR`): the LLM models of `settings.jsonc` are offered
 //! after the scripted plugin and the badge names the model.
 //!
-//! `max-brh-docs/architecture/ai-plugin-design.md` §6.3, N11: the provider/model
+//! `docs/architecture/ai-plugin-design.md` §6.3, N11: the provider/model
 //! configuration is the `llm` section of `settings.jsonc` (`SlotProviders`); the
 //! right click on a `Computer` slot cycles `builtin` → `plugin` → `llm.<model>` for
 //! every configured model → `builtin`, the choice is written into
@@ -216,7 +216,7 @@ fn the_llm_choice_is_a_computer_slot_choice() {
 /// Application with real assets: the badge is drawn from the font, so the frame needs
 /// the palette and the menu assets.
 fn local_app() -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
         return None;
@@ -245,7 +245,7 @@ fn color_pixels(buffer: &RgbaBuffer, rect: PixelRect, color: max_render::buffer:
 /// the `builtin` badge disappears: the owner sees the model name without logs.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_llm_badge_is_visible_on_the_players_screen() {

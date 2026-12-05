@@ -1,7 +1,7 @@
 #version 450
 
 // Glow passes B2/B3 — separable Gaussian blur of the emissive mask
-// (`max-brh-docs/development/bloom-design.md` §3.2).
+// (`docs/development/bloom-design.md` §3.2).
 //
 // One shader runs both directions: the host records it twice, once with
 // `direction = (1, 0)` (maskA -> maskB) and once with `(0, 1)` (maskB -> maskA).

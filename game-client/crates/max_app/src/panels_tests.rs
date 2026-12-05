@@ -743,7 +743,7 @@ fn unit_dot_colors_follow_the_cpp_hash_teams() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn panels_load_and_paint_every_region() {
@@ -751,8 +751,8 @@ fn panels_load_and_paint_every_region() {
         return;
     }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let max_res = root.join("max-original/MAX.RES");
-    let color_pal = root.join("max-original/COLOR.PAL");
+    let max_res = root.join("origins/max-original/MAX.RES");
+    let color_pal = root.join("origins/max-original/COLOR.PAL");
     let patches = root.join("tests/fixtures/assets/PATCHES.RES");
 
     assert!(

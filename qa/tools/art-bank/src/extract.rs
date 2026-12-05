@@ -302,7 +302,7 @@ fn extract_scale(
 ///
 /// The replay is the reproducibility gate of the ×4 bank: a fresh nearest extract
 /// of the original data has to produce the exact bytes `meta/sources.sha256`
-/// recorded. It needs `max-original/` (which CI does not have), so it runs locally
+/// recorded. It needs `origins/max-original/` (which CI does not have), so it runs locally
 /// and in any job that mounts the licensed copy.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReproduceSummary {
@@ -629,7 +629,7 @@ fn write_recipe(
              pictures keep the deterministic xBRZ pipeline. Terrain tiles, unit sprites, \
              shadows, fonts and the procedural ui_* prototypes are unchanged from Phase 4. \
              The accepted AI artifact is an INPUT of the reproduction, exactly like \
-             max-original: `extract --ui-mode hybrid` re-assembles the bank from both, and \
+             origins/max-original: `extract --ui-mode hybrid` re-assembles the bank from both, and \
              check/reproduce x4 replay the same assembly."
         } else {
             "Phase 4: owner decision — unit body frames are xBRZ 1.8 (preview, then \

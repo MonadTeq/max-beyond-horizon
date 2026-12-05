@@ -1,4 +1,4 @@
-//! HD remaster asset loader (`max-brh-docs/development/remaster-hd.md` §R1).
+//! HD remaster asset loader (`docs/development/remaster-hd.md` §R1).
 //!
 //! The remaster is presentation-only: it never imports or mutates `max_core`
 //! (and `max_assets` itself has no `max_core` dependency, phase 5.2). The

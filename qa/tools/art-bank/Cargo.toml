@@ -5,7 +5,7 @@ edition = "2021"
 license = "GPL-3.0-or-later"
 description = "HD art production (Phases 0-5): extract the xBRZ/hybrid bank, map-palette tile quantization, context sheets, seam control, encode with remaster-encode, check the gates"
 
-# A separate Cargo project (its own Cargo.lock), not part of the max-brh workspace,
+# A separate Cargo project (its own Cargo.lock), not part of the game-client workspace,
 # exactly like remaster-encode.
 [workspace]
 
@@ -13,10 +13,10 @@ description = "HD art production (Phases 0-5): extract the xBRZ/hybrid bank, map
 anyhow = "1"
 # The client's own tables (`UNIT_SPRITES`, `WORLD_ASSETS`) and its VRAM accounting
 # (`HdStats`) are reused, so the bank cannot drift from what the game loads.
-max_app = { path = "../../max-brh/crates/max_app", default-features = false }
-max_assets = { path = "../../max-brh/crates/max_assets" }
-max_core = { path = "../../max-brh/crates/max_core" }
-max_render = { path = "../../max-brh/crates/max_render" }
+max_app = { path = "../../../game-client/crates/max_app", default-features = false }
+max_assets = { path = "../../../game-client/crates/max_assets" }
+max_core = { path = "../../../game-client/crates/max_core" }
+max_render = { path = "../../../game-client/crates/max_render" }
 # The R2 encoder (its `encode_rgba`/`run_with` and manifest types) does the actual
 # `.ktx2` work: the bank tool only decides what to feed it and which codec is primary.
 remaster-encode = { path = "../remaster-encode" }

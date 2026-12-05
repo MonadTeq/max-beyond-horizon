@@ -1,6 +1,6 @@
 // Reference-vector generator for the FLC decoder (`max_assets::flic`).
 //
-// The canon is the C++ port: `max-cpp-port/src/flicsmgr.cpp`. This program is a
+// The canon is the C++ port: `origins/max-cpp-port/src/flicsmgr.cpp`. This program is a
 // self-contained copy of the frame loader and of the chunk decoders used by
 // `flicsmgr_read` / `flicsmgr_decode_frame`, without SDL and without the game:
 //
@@ -16,7 +16,7 @@
 //
 // Build & run (Debian bookworm; the rust:1.94.0-bookworm image has g++):
 //   g++ -O2 -std=c++17 -Wall -Wextra -Werror main.cpp -o gen
-//   ./gen ../../../max-original > vectors.txt
+//   ./gen ../../../origins/max-original > vectors.txt
 //
 // Output format v1 ('#' lines are comments):
 //   vector <file> <frame> <width> <height> <hex pixels, width*height*2 chars>
@@ -448,7 +448,7 @@ int main(int argc, char** argv) {
     }
 
     std::fprintf(stdout,
-                 "# flic_vectors v1 — C++ эталон (max-cpp-port/src/flicsmgr.cpp).\n"
+                 "# flic_vectors v1 — C++ эталон (origins/max-cpp-port/src/flicsmgr.cpp).\n"
                  "# vector <file> <frame> <width> <height> <hex pixels>\n"
                  "# digests <file> <frames> <fnv1a-32 каждого кадра>\n"
                  "# files <count> <frames>\n");

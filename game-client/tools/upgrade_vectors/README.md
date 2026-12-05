@@ -1,6 +1,6 @@
 # `upgrade_vectors` — reference research/upgrade costs
 
-Vector generator for P6 (`max-brh-docs/development/PLAN-production.md`). It
+Vector generator for P6 (`docs/development/PLAN-production.md`). It
 re-runs the **float formulas of the C++ port** (`std::pow(..., 7.5)`) and
 prints the exact values the Rust simulation must reproduce **without `f64`**
 (DESIGN §6.4: `#![deny(clippy::float_arithmetic)]`).
@@ -9,23 +9,23 @@ The oracle (unchanged):
 
 | File | What is taken |
 |---|---|
-| `max-cpp-port/src/upgradecontrol.cpp` | `UpgradeControl_CalculateCost` (`upgradecontrol.cpp:214`), `UpgradeControl_Factors` (`:29`), the `UpgradeControl::Init` step (`:113`) |
-| `max-cpp-port/src/researchmenu.cpp` | `ResearchMenu_UpdateResearchProgress` (`:109`), `ResearchMenu_ApplyUpgrades` (`:137/196`), `ResearchMenu_CalculateFactor` (`:258`) |
-| `max-cpp-port/src/teamunits.cpp` | `TeamUnits_UpgradeOffsetFactor` (`:271`), `TeamUnits_GetUpgradeCost` (`:189`) |
-| `max-cpp-port/src/settings.cpp` | the `*_factor` defaults (`:70-77`: 16/16/8/32/32/16/8/8) |
+| `origins/max-cpp-port/src/upgradecontrol.cpp` | `UpgradeControl_CalculateCost` (`upgradecontrol.cpp:214`), `UpgradeControl_Factors` (`:29`), the `UpgradeControl::Init` step (`:113`) |
+| `origins/max-cpp-port/src/researchmenu.cpp` | `ResearchMenu_UpdateResearchProgress` (`:109`), `ResearchMenu_ApplyUpgrades` (`:137/196`), `ResearchMenu_CalculateFactor` (`:258`) |
+| `origins/max-cpp-port/src/teamunits.cpp` | `TeamUnits_UpgradeOffsetFactor` (`:271`), `TeamUnits_GetUpgradeCost` (`:189`) |
+| `origins/max-cpp-port/src/settings.cpp` | the `*_factor` defaults (`:70-77`: 16/16/8/32/32/16/8/8) |
 
 ## Run
 
 ```sh
 docker run --rm -v "D:/dev/max-port-debug:/src" \
-    -w /src/max-brh/tools/upgrade_vectors max-port-build:latest \
+    -w /src/game-client/tools/upgrade_vectors max-port-build:latest \
     bash -c 'g++ -O2 -std=c++17 main.cpp -o /tmp/upgrade_vectors && \
-             /tmp/upgrade_vectors > /src/max-brh/tools/upgrade_vectors/vectors.txt'
+             /tmp/upgrade_vectors > /src/game-client/tools/upgrade_vectors/vectors.txt'
 ```
 
 `vectors.txt` is committed; the test copy is
-`max-brh/crates/max_core/tests/data/upgrade_vectors.txt` (2.8 MB, 135 452
-lines). Tests: `max-brh/crates/max_core/tests/research.rs`.
+`game-client/crates/max_core/tests/data/upgrade_vectors.txt` (2.8 MB, 135 452
+lines). Tests: `game-client/crates/max_core/tests/research.rs`.
 
 ## Format
 

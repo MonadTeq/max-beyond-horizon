@@ -1,4 +1,4 @@
-//! Presentation scale `S` (`max-brh-docs/development/remaster-hd.md` §2.2, R3).
+//! Presentation scale `S` (`docs/development/remaster-hd.md` §2.2, R3).
 //!
 //! The simulation, the camera and every UI coordinate stay in the original
 //! 640×480 space for every `S`. The scale only changes the *render target*:
@@ -28,7 +28,7 @@
 //! downscaled to the drawable (`k < 1`, the adaptive presentation): shrinking a
 //! super-sampled frame point-sampled aliases badly, so that path is filtered —
 //! which is a different thing from the upscale-linear excluded on 2026-11-28
-//! (`max-brh-docs/development/scaling-quality.md`, owner decision of
+//! (`docs/development/scaling-quality.md`, owner decision of
 //! 2026-11-30). At `k >= 1` the mode policy is unchanged, so the 1:1 golden and
 //! the HD upscale stay byte-for-byte / crisp. The pure tile sampler is not
 //! affected — it keeps the exact `Gfx_DecodeMapTile` coordinate mapping; the
@@ -37,7 +37,7 @@
 //! # Anti-aliasing (`AaMode`)
 //!
 //! [`AaMode`] is an **output-layer** parameter, not a render factor of `S`
-//! (`max-brh-docs/development/gpu-aa-design.md`, owner decision of 2026-11-27):
+//! (`docs/development/gpu-aa-design.md`, owner decision of 2026-11-27):
 //! the frame is always rendered at `640·S × 480·S`, and the presenter — the
 //! SDL3 GPU FXAA pass ([`crate::gpu_present`]) or the Canvas fallback — decides
 //! what happens on the way to the window. [`AaMode::Off`] is the exact
@@ -60,7 +60,7 @@ pub const HD_SCALES: [u32; 2] = [HD_SCALE_X2, HD_SCALE_X4];
 /// Anti-aliasing of the presentation (owner decision of 2026-11-27).
 ///
 /// Anti-aliasing moved out of the render factor into the **output layer**
-/// (`max-brh-docs/development/gpu-aa-design.md`): `render_frame_hd` always draws
+/// (`docs/development/gpu-aa-design.md`): `render_frame_hd` always draws
 /// `640·S × 480·S` — `S` is the only render scale — and the window decides how
 /// that frame reaches the screen:
 ///

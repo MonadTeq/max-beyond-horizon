@@ -32,9 +32,9 @@ use max_core::enums::{FileType, GameStateType, WinLossState};
 use max_core::team::TeamId;
 use max_core::victory::MissionCategory;
 
-/// `max-original/SAVE1.CAM` — campaign 1, the registry's `SC_C0001`.
+/// `origins/max-original/SAVE1.CAM` — campaign 1, the registry's `SC_C0001`.
 const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
-/// `max-original/SAVE18.SCE` — scenario 18, the registry's `SC_S0018`.
+/// `origins/max-original/SAVE18.SCE` — scenario 18, the registry's `SC_S0018`.
 const SAVE18_SCENARIO: &[u8] = include_bytes!("../../max_core/tests/data/save18_v70.sce");
 
 /// V70 header layout (`max_core/tests/phase4_save.rs`).
@@ -136,7 +136,7 @@ const MISSIONS: [(MissionCategory, usize, &str, u16); 4] = [
 /// of the same bytes — the stage-1 equivalence gate.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn registry_start_equals_a_direct_save_load_for_all_mission_categories() {
@@ -258,7 +258,7 @@ fn registry_start_equals_a_direct_save_load_for_all_mission_categories() {
 /// campaign branch instead of `Default`.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn campaign_mission_runs_its_own_win_loss_rule() {
@@ -307,7 +307,7 @@ fn campaign_mission_runs_its_own_win_loss_rule() {
 /// "mission_index is not overwritten with 0").
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn mission_index_is_taken_from_the_save_header() {
@@ -351,7 +351,7 @@ fn mission_index_is_taken_from_the_save_header() {
 /// reported instead of silently starting something else.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn mission_start_reports_invalid_selections() {

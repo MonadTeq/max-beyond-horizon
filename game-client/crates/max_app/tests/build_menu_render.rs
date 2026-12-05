@@ -29,8 +29,8 @@ fn root() -> PathBuf {
 
 fn assets() -> Option<Assets> {
     let root = root();
-    let max_res = root.join("max-original/MAX.RES");
-    let color_pal = root.join("max-original/COLOR.PAL");
+    let max_res = root.join("origins/max-original/MAX.RES");
+    let color_pal = root.join("origins/max-original/COLOR.PAL");
     let patches = root.join("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -41,7 +41,7 @@ fn assets() -> Option<Assets> {
         max_res,
         color_pal,
         patches_res: patches,
-        world_dir: Some(root.join("max-original")),
+        world_dir: Some(root.join("origins/max-original")),
         ..Default::default()
     };
 
@@ -109,7 +109,7 @@ fn changed(before: &RgbaBuffer, after: &RgbaBuffer, rect: PixelRect) -> usize {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn list_rows_draw_the_i_star_icons_of_every_visible_building() {
@@ -154,7 +154,7 @@ fn list_rows_draw_the_i_star_icons_of_every_visible_building() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn list_icons_are_recolored_for_the_team_like_cargo_menu() {
@@ -188,7 +188,7 @@ fn list_icons_are_recolored_for_the_team_like_cargo_menu() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn portrait_is_the_selected_buildings_p_star_big_image() {
@@ -259,7 +259,7 @@ fn portrait_is_the_selected_buildings_p_star_big_image() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn portrait_follows_the_selected_row_and_the_queue_selection() {
@@ -303,7 +303,7 @@ fn portrait_follows_the_selected_row_and_the_queue_selection() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn stats_table_shows_the_building_characteristics_with_icons() {

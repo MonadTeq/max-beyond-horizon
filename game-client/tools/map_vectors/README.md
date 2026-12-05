@@ -1,16 +1,16 @@
 # MAP reference vectors (P2)
 
 Generator of the reference vectors for `max_core::map` / `max_core::setup`
-(`max-brh/crates/max_core/src/map.rs`, `.../src/setup.rs`).
+(`game-client/crates/max_core/src/map.rs`, `.../src/setup.rs`).
 
-`main.cpp` is a **self-contained copy** of the oracle paths (`max-cpp-port/src`)
-that really execute during game creation. `max-cpp-port` itself is neither
+`main.cpp` is a **self-contained copy** of the oracle paths (`origins/max-cpp-port/src`)
+that really execute during game creation. `origins/max-cpp-port` itself is neither
 modified nor built: the copy is intentional, so that the generator depends only
 on `g++` (no SDL, no assets).
 
 ## What is copied from the oracle
 
-| Code in `main.cpp` | Source in `max-cpp-port/src` |
+| Code in `main.cpp` | Source in `origins/max-cpp-port/src` |
 |---|---|
 | `splitmix64_next`, `Randomizer_GetNext`, `Randomizer_Generate<T>` | `randomizer.cpp` / `randomizer.hpp` + `XoshiroCpp.hpp` |
 | `menu_update_resource_levels()` | `menu.cpp:866` (levels `raw/fuel/gold/derelicts` 0–2 → numeric settings) |
@@ -49,7 +49,7 @@ Ubuntu 24.04 with `g++` (as in the task description):
 
 ```bash
 docker run --rm -v "D:/dev/max-port-debug:/src" \
-  -w /src/max-brh/tools/map_vectors ubuntu:24.04 \
+  -w /src/game-client/tools/map_vectors ubuntu:24.04 \
   bash -c "apt-get update -qq && apt-get install -y -qq g++ >/dev/null && \
            g++ -O2 -std=c++17 -Wall -Wextra main.cpp -o gen && ./gen > vectors.txt"
 ```

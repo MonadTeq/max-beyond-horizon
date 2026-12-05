@@ -2,7 +2,7 @@
 
 The tool cross-checks the two text-rendering paths of M.A.X.:
 
-1. **C++ port** (`max-cpp-port/src/text.cpp`): FreeType loads the TTF resources
+1. **C++ port** (`origins/max-cpp-port/src/text.cpp`): FreeType loads the TTF resources
    `FONT_1`/`FONT_2`/`FONT_5` from `PATCHES.RES` (`Text_LoadFontTTF`), renders
    with `FT_LOAD_DEFAULT | FT_LOAD_NO_BITMAP` + `FT_RENDER_MODE_MONO` and lays
    glyphs out as `Text_BlitTTF` (`ascender`, `ulx`, `uly`, `advance`).
@@ -19,7 +19,7 @@ and `render.txt` serves as the reference for the test
 
 ```sh
 docker run --rm -v "D:/dev/max-port-debug:/src" \
-    -w /src/max-brh/tools/font_vectors rust:1.94.0-bookworm bash run.sh
+    -w /src/game-client/tools/font_vectors rust:1.94.0-bookworm bash run.sh
 ```
 
 Results are written to `build/font-vectors/` (not committed):
@@ -58,4 +58,4 @@ outline go right-down from every «ink» pixel.
 Character 0 is empty (width 0, takes the first `height` bytes of the bitmap
 area), so the first `offset` equals `height`. The decoder is
 `max_render::text::gnw::GnwFont::decode`; the font files live in
-`max-brh/crates/max_render/data/`.
+`game-client/crates/max_render/data/`.

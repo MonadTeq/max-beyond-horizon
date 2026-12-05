@@ -1,6 +1,6 @@
 //! Integration tests on the real `MAX.RES`/`PATCHES.RES`.
 //!
-//! The game files live in the repository (`max-original/`, `assets/`); if they are absent,
+//! The game files live in the repository (`origins/max-original/`, `assets/`); if they are absent,
 //! the tests are skipped with a message instead of failing — as in `max_assets`.
 
 use std::collections::BTreeMap;
@@ -13,11 +13,11 @@ use max_resources_viewer::model::{classify_archive, Category, Kind, NonImageKind
 use max_resources_viewer::render::strip_dimensions;
 
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 
 fn max_res() -> PathBuf {
-    root().join("max-original/MAX.RES")
+    root().join("origins/max-original/MAX.RES")
 }
 
 fn patches_res() -> PathBuf {
@@ -25,7 +25,7 @@ fn patches_res() -> PathBuf {
 }
 
 fn color_pal() -> PathBuf {
-    root().join("max-original/COLOR.PAL")
+    root().join("origins/max-original/COLOR.PAL")
 }
 
 fn classify(path: &Path) -> Option<Vec<ResourceInfo>> {

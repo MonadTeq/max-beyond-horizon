@@ -8,7 +8,7 @@ fn original_data_missing(path: &Path) -> bool {
         return false;
     }
 
-    eprintln!("original game data is not present: place it into max-original/; test skipped");
+    eprintln!("original game data is not present: place it into origins/max-original/; test skipped");
     true
 }
 
@@ -166,16 +166,16 @@ fn rejects_malformed_files() {
     ));
 }
 
-/// A real game sound: the `max-original/KBUY0.SPW` fixture (2 604 bytes).
+/// A real game sound: the `origins/max-original/KBUY0.SPW` fixture (2 604 bytes).
 ///
 /// Reads at run time: the file is not in git, so a clean checkout skips.
 #[cfg_attr(
     not(has_max_res),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn parses_real_kbuy0_spw() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/KBUY0.SPW");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/KBUY0.SPW");
 
     if original_data_missing(&path) {
         return;
@@ -198,17 +198,17 @@ fn parses_real_kbuy0_spw() {
 /// so the test skips with an explicit note.
 #[cfg_attr(
     not(has_max_res),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn all_real_spw_files_are_pcm16_22050_mono() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original");
 
     if original_data_missing(&dir) {
         return;
     }
 
-    let entries = fs::read_dir(&dir).expect("max-original directory with the SPW files");
+    let entries = fs::read_dir(&dir).expect("origins/max-original directory with the SPW files");
     let mut checked = 0usize;
 
     for entry in entries.flatten() {
@@ -372,11 +372,11 @@ fn lazy_source_rejects_malformed_files_at_open() {
 /// The real music track: the lazy path decodes exactly what the eager parser does.
 #[cfg_attr(
     not(has_max_res),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn lazy_source_decodes_real_main_msc_like_the_eager_parser() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAIN_MSC.MSC");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAIN_MSC.MSC");
 
     if original_data_missing(&path) {
         return;

@@ -3,15 +3,15 @@
 //! Two independent jobs:
 //!
 //! 1. **Horizon gRPC codegen** — compile `../../proto`
-//!    (relative to `CARGO_MANIFEST_DIR`, i.e. `max-brh/crates/max_net` →
-//!    `max-brh/proto`) with `tonic-prost-build`.
+//!    (relative to `CARGO_MANIFEST_DIR`, i.e. `game-client/crates/max_net` →
+//!    `game-client/proto`) with `tonic-prost-build`.
 //!    `protoc` comes from the `protoc-bin-vendored` crate, so Docker images
 //!    do not need `apt-get install protobuf-compiler`.
 //! 2. **Vendored ENet 1.3.18** — compile `vendor/enet/*.c` with `cc` into a
 //!    static library linked into the crate. No system ENet, no apt package.
 //!
 //! The proto path is fixed and asserted: the schemas are the single source of
-//! truth of the Horizon contract (`max-brh-docs/protocol-grpc.md` §2), and silently
+//! truth of the Horizon contract (`docs/protocol-grpc.md` §2), and silently
 //! skipping generation would produce a confusing `include_proto!` failure.
 
 use std::path::{Path, PathBuf};
@@ -23,8 +23,8 @@ fn main() {
 
 /// Generates `horizon.v1` client + server stubs into `OUT_DIR`.
 fn compile_horizon_proto() {
-    // `CARGO_MANIFEST_DIR` is `<repo>/max-brh/crates/max_net`.
-    // `../../proto` resolves to `<repo>/max-brh/proto`.
+    // `CARGO_MANIFEST_DIR` is `<repo>/game-client/crates/max_net`.
+    // `../../proto` resolves to `<repo>/game-client/proto`.
     const PROTO_REL: &str = "../../proto";
     let manifest_dir =
         PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
@@ -35,7 +35,7 @@ fn compile_horizon_proto() {
     assert!(
         horizon.is_file() && types.is_file(),
         "max_net: Horizon proto files not found under {} (looked for horizon.proto and types.proto); \
-         the repository layout must keep max-brh-server/proto next to max-brh/",
+         the repository layout must keep max-brh-server/proto next to game-client/",
         proto_dir.display()
     );
 

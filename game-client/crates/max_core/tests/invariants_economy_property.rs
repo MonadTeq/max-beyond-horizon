@@ -1,11 +1,11 @@
 //! Property tests for the economic simulation invariants E1-E7.
 //!
-//! The catalog (`max-brh-docs/development/simulation-invariants.md`) defines each
+//! The catalog (`docs/development/simulation-invariants.md`) defines each
 //! property as an unconditional oracle guarantee; this suite generates orders,
 //! states, reserves and mining splits (including the 0 and 16 boundaries) and
 //! checks the guarantee, instead of replaying one fixed scenario.
 //!
-//! Oracles are in `max-cpp-port/src` and are cited next to each test.
+//! Oracles are in `origins/max-cpp-port/src` and are cited next to each test.
 //! These tests only observe production code: a failing case means the invariant
 //! is violated, not that the catalog is wrong.
 
@@ -66,7 +66,7 @@ const BUILD_STATES: [UnitOrderState; 3] = [
 
 /// Invariant E1: a factory spends `raw` only for `ORDER_BUILD` outside
 /// `ORDER_STATE_UNIT_READY`; every other order/ready state spends 0.
-/// Oracle: `max-cpp-port/src/cargo.cpp:88-95` (`Cargo_GetNetProduction`, factory case).
+/// Oracle: `origins/max-cpp-port/src/cargo.cpp:88-95` (`Cargo_GetNetProduction`, factory case).
 #[test]
 fn e1_factory_raw_consumption_requires_build_and_not_unit_ready() {
     let mut state = game();
@@ -113,7 +113,7 @@ fn e1_factory_raw_consumption_requires_build_and_not_unit_ready() {
 /// Invariant E2: `COMMTWR/POWERSTN/POWGEN/HABITAT/RESEARCH/GREENHSE` consume
 /// fuel/power/life/gold only under `ORDER_POWER_ON`; any other order yields a
 /// zero net-production contribution.
-/// Oracle: `max-cpp-port/src/cargo.cpp:99-105` (`Cargo_GetNetProduction`,
+/// Oracle: `origins/max-cpp-port/src/cargo.cpp:99-105` (`Cargo_GetNetProduction`,
 /// building case) and `cargo.cpp:183-271` (the per-type rates).
 #[test]
 fn e2_power_buildings_consume_only_when_powered_on() {
@@ -170,7 +170,7 @@ fn e2_power_buildings_consume_only_when_powered_on() {
 /// Invariant E3: `MININGST` yields `(rate * difficulty) / 4` only for
 /// `ORDER_POWER_ON`/`ORDER_NEW_ALLOCATE`, with difficulty 4 for a human team and
 /// 5/6 for a computer on Master/God.
-/// Oracle: `max-cpp-port/src/cargo.cpp:106-124` (`Cargo_GetNetProduction`,
+/// Oracle: `origins/max-cpp-port/src/cargo.cpp:106-124` (`Cargo_GetNetProduction`,
 /// `MININGST` case).
 #[test]
 fn e3_mining_output_follows_order_and_difficulty() {
@@ -258,8 +258,8 @@ fn e3_mining_output_follows_order_and_difficulty() {
 
 /// Invariant E4: the free capacity of one mine is exactly `16 - total_mining`;
 /// the total never exceeds 16, including the saturated boundary 16.
-/// Oracle: `max-cpp-port/src/cargo.cpp:122` (`cargo.free_capacity += 16 - total_mining`)
-/// and `max-cpp-port/src/allocmenu.cpp:485-500` (the 16-unit allocation cap).
+/// Oracle: `origins/max-cpp-port/src/cargo.cpp:122` (`cargo.free_capacity += 16 - total_mining`)
+/// and `origins/max-cpp-port/src/allocmenu.cpp:485-500` (the 16-unit allocation cap).
 #[test]
 fn e4_free_capacity_is_sixteen_minus_total_mining() {
     for total in 0..=16u8 {
@@ -299,7 +299,7 @@ fn e4_free_capacity_is_sixteen_minus_total_mining() {
 
 /// Invariant E4 (cap enforcement): an allocation request larger than the mine's
 /// free capacity saturates at 16 and never overflows it.
-/// Oracle: `max-cpp-port/src/allocmenu.cpp:485-500` (`AllocMenu_Optimize`).
+/// Oracle: `origins/max-cpp-port/src/allocmenu.cpp:485-500` (`AllocMenu_Optimize`).
 #[test]
 fn e4_allocation_saturates_at_sixteen() {
     let mut state = game();
@@ -345,7 +345,7 @@ fn e4_allocation_saturates_at_sixteen() {
 /// Invariant E5: complex stocks aggregate `inventory + net_production` strictly
 /// over the members of that complex; a building of another complex contributes
 /// nothing.
-/// Oracle: `max-cpp-port/src/access.cpp:912-934` (`Access_UpdateResourcesTotal`).
+/// Oracle: `origins/max-cpp-port/src/access.cpp:912-934` (`Access_UpdateResourcesTotal`).
 #[test]
 fn e5_complex_balance_is_isolated_by_complex_membership() {
     let mut rng = Lcg::new(0xE5_0005);
@@ -436,7 +436,7 @@ fn e5_complex_balance_is_isolated_by_complex_membership() {
 /// Invariant E6: a `POWGEN`/`POWERSTN` is not powered on while the fuel reserve
 /// is below its consumption rate (2/6); the exact reserve is the boundary where
 /// it may run.
-/// Oracle: `max-cpp-port/src/production_manager.cpp:332-352`
+/// Oracle: `origins/max-cpp-port/src/production_manager.cpp:332-352`
 /// (`ProductionManager::PowerOn`) and `cargo.cpp:183-197` (the fuel rates).
 #[test]
 fn e6_power_plant_requires_its_fuel_reserve() {
@@ -505,7 +505,7 @@ fn e6_power_plant_requires_its_fuel_reserve() {
 /// Invariant E7: after `ProductionManager_OptimizeProduction` a complex balance
 /// is non-negative (or the optimizer reports the unresolved deficit); the exact
 /// zero balance and the exact-cost boundary are both covered.
-/// Oracle: `max-cpp-port/src/production_manager.cpp:830-901`
+/// Oracle: `origins/max-cpp-port/src/production_manager.cpp:830-901`
 /// (`ProductionManager_OptimizeProduction`, the main deficit loop and early exit).
 #[test]
 fn e7_optimization_leaves_no_negative_balance() {

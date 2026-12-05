@@ -1,4 +1,4 @@
-//! Reports screen — C++ `ReportMenu` (`max-cpp-port/src/reportmenu.cpp`).
+//! Reports screen — C++ `ReportMenu` (`origins/max-cpp-port/src/reportmenu.cpp`).
 //!
 //! # Why it exists
 //!

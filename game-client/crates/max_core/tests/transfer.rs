@@ -1,6 +1,6 @@
 //! End-to-end tests of cargo transfer and complex stock accounting.
 //!
-//! Oracle: `max-cpp-port/src/unitinfo.cpp` (`ProcessTransfer`,
+//! Oracle: `origins/max-cpp-port/src/unitinfo.cpp` (`ProcessTransfer`,
 //! `TransferRaw/Fuel/Gold`, `UpdateProduction`, `Resupply`),
 //! `complex.cpp` (`Transfer`, `TransferCargo`, `GetCargoInfo`),
 //! `access.cpp` (`Access_UpdateResourcesTotal`),

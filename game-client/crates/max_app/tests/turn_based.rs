@@ -31,7 +31,7 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn local_app() -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
     if !data.join("MAX.RES").is_file() {
         return None;
     }
@@ -130,7 +130,7 @@ fn sample_effects(app: &App, saw_missile: &mut bool, saw_explosion: &mut bool) {
 /// hold the AI turn. Both projectiles and explosions are checked (they do not remain on the map).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn first_turn_end_turn_with_a_missile_in_flight_returns_to_the_player() {
@@ -274,7 +274,7 @@ fn first_turn_end_turn_with_a_missile_in_flight_returns_to_the_player() {
 /// Hot-seat in Turn Based: two humans + a computer, turn-transition windows.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hot_seat_turn_based_covers_humans_and_the_computer() {
@@ -356,7 +356,7 @@ fn hot_seat_turn_based_covers_humans_and_the_computer() {
 /// shots in the human's turn, not one.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_player_attack_volley_spends_every_round_in_one_turn() {
@@ -449,7 +449,7 @@ fn a_player_attack_volley_spends_every_round_in_one_turn() {
 /// the core unit test — is pinned.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_live_loop_visits_every_slot_in_oracle_order_for_eight_rounds() {
@@ -524,7 +524,7 @@ fn the_live_loop_visits_every_slot_in_oracle_order_for_eight_rounds() {
 /// RED": the first turn must never go to the second slot.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_human_slot_zero_opens_every_round() {
@@ -573,7 +573,7 @@ fn the_human_slot_zero_opens_every_round() {
 /// SP in Turn Based: several rounds in a row, the AI turn closes normally.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn several_turn_based_rounds_close_without_hanging() {

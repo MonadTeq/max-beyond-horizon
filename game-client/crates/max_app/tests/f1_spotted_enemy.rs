@@ -1,6 +1,6 @@
 //! `F1` — focus the last spotted enemy (owner decision 2026-12-05).
 //!
-//! Oracle: `GameManager_ProcessKey` (`max-cpp-port/src/game_manager.cpp:5574-5590`):
+//! Oracle: `GameManager_ProcessKey` (`origins/max-cpp-port/src/game_manager.cpp:5574-5590`):
 //! with a non-empty `GameManager_SpottedEnemyPosition` F1 centres the map on it,
 //! then — if `GameManager_UnknownUnit3` is still visible to the player team —
 //! clears the message and selects it, otherwise shows `_(10eb)` "Tagged unit out
@@ -85,7 +85,7 @@ fn press_f1(app: &mut App) {
 /// the notice is cleared (`MessageManager_ClearMessageBox`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn f1_centres_and_selects_the_visible_spotted_enemy() {
@@ -113,7 +113,7 @@ fn f1_centres_and_selects_the_visible_spotted_enemy() {
 /// `_(10eb)` "Tagged unit out of range." when the enemy is no longer visible.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn f1_reports_a_tagged_unit_that_is_no_longer_visible() {

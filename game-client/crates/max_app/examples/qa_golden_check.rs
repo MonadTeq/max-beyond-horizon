@@ -2,13 +2,13 @@
 //!
 //! ```sh
 //! # comparison after running visual-screens.qa
-//! cargo run -p max_app --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
+//! cargo run -p max_app --example qa_golden_check -- ../qa/out/visual-screens ../qa/golden
 //!
 //! # regeneration of the goldens after a deliberate visual change
-//! cargo run -p max_app --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden --update
+//! cargo run -p max_app --example qa_golden_check -- ../qa/out/visual-screens ../qa/golden --update
 //! ```
 //!
-//! Drift criterion (the same as in `max-brh-qa/plans/qa-plan.md` and `ci.sh`): a frame counts as
+//! Drift criterion (the same as in `qa/plans/qa-plan.md` and `ci.sh`): a frame counts as
 //! changed if more than **1 %** of the pixels differ in at least one channel
 //! by more than **30**. For each such frame `diff-<name>.png` is written
 //! (white background, red — the diverged pixels), and the exit code is 1.
@@ -313,7 +313,7 @@ fn compare_dirs(
         }
 
         eprintln!(
-            "qa_golden_check: ВИЗУАЛЬНЫЙ РЕГРЕСС — см. diff-*.png и max-brh-qa/scripts/README.md"
+            "qa_golden_check: ВИЗУАЛЬНЫЙ РЕГРЕСС — см. diff-*.png и qa/scripts/README.md"
         );
 
         ExitCode::FAILURE

@@ -169,12 +169,12 @@ fn a_chrome_source_picture_has_the_tag_convention_of_r5() {
 #[test]
 fn every_interface_picture_of_the_original_archive_is_banked() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
+        .join("../../..")
         .canonicalize()
         .unwrap();
 
-    if !root.join("max-original/MAX.RES").is_file() {
-        eprintln!("skipped: max-original/MAX.RES отсутствует");
+    if !root.join("origins/max-original/MAX.RES").is_file() {
+        eprintln!("skipped: origins/max-original/MAX.RES отсутствует");
 
         return;
     }

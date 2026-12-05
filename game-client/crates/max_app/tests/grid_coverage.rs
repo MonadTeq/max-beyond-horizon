@@ -8,7 +8,7 @@
 //! every side, and the border strip of the outer cells otherwise looked cut off.
 //!
 //! The test draws through the real `max_app::overlays::draw_grid` path;
-//! it fails when the game data (`max-original/`) is not available.
+//! it fails when the game data (`origins/max-original/`) is not available.
 
 #[path = "support/original_data.rs"]
 mod original_data;
@@ -29,8 +29,8 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     // The checkout keeps `PATCHES.RES` in the C++ oracle's shared assets
     // directory; the app's fallback finds it from the repository root too.
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
@@ -41,7 +41,7 @@ fn app_with_assets() -> Option<App> {
     }
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"))
         .with_screen(640, 640);
     let mut app = App::new(config);
@@ -67,7 +67,7 @@ fn painted_row(frame: &RgbaBuffer, y: i32, color: Rgba) -> usize {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn grid_covers_all_four_edges_of_the_map_window() {

@@ -1,12 +1,12 @@
 //! Game state and the tick loop — C++ `GameManager_*` / `UnitsManager_*`.
 //!
-//! Oracle: `max-cpp-port/src/units_manager.cpp` (`UnitsManager_ProcessOrders`,
+//! Oracle: `origins/max-cpp-port/src/units_manager.cpp` (`UnitsManager_ProcessOrders`,
 //! `UnitsManager_DeployUnit`, `UnitsManager_RemoveUnitFromUnitLists`,
 //! `UnitsManager_EndAttack`), `game_manager.cpp` (`GameManager_ProcessTick`,
 //! `GameManager_ManageEconomy`, `GameManager_UpdateScoreGraph`,
 //! `GameManager_TeamTurnFinish`, `GameManager_AreTeamsFinishedTurn`),
 //! `unitinfo.cpp` (`UnitInfo::AddToDrawList`, `UpdateProduction`).
-//! Phase order — DESIGN.md §5.1-§5.3, `max-brh-docs/state-model.md` §3.
+//! Phase order — DESIGN.md §5.1-§5.3, `docs/state-model.md` §3.
 //!
 //! # What is here and what is not
 //!
@@ -3869,7 +3869,7 @@ impl GameState {
 
     /// The common end-of-turn barrier counter (packet 52) if **all** playing
     /// teams sent the same value — `Remote_ServerWaitBarrier`
-    /// (`max-brh-docs/protocol.md` §8.6: "waits until all remote teams send
+    /// (`docs/protocol.md` §8.6: "waits until all remote teams send
     /// the same counter value").
     ///
     /// `None` — the barrier is not assembled yet (or the teams diverged).

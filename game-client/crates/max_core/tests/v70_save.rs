@@ -1,9 +1,9 @@
 //! V70 integration tests on **real** saves of the original game.
 //!
-//! Fixtures — copies of files from `max-original/` (not generated):
+//! Fixtures — copies of files from `origins/max-original/` (not generated):
 //!
-//! * `tests/data/save1_v70.cam` — a copy of `max-original/SAVE1.CAM` (183,047 bytes);
-//! * `tests/data/save2_v70.cam` — a copy of `max-original/SAVE2.CAM` (216,410 bytes).
+//! * `tests/data/save1_v70.cam` — a copy of `origins/max-original/SAVE1.CAM` (183,047 bytes);
+//! * `tests/data/save2_v70.cam` — a copy of `origins/max-original/SAVE2.CAM` (216,410 bytes).
 //!
 //! The tests check that the parser reads the file to the last byte (all sections:
 //! header, `IniOptions`/`IniPreferences`, maps, `TeamInfo`×4, game
@@ -19,14 +19,14 @@ use max_core::geo::Point;
 use max_core::save::{SaveError, SaveFile};
 use max_core::team::{TeamId, TeamKind};
 
-/// `max-original/SAVE1.CAM`: the training campaign "Islands in the Sun".
+/// `origins/max-original/SAVE1.CAM`: the training campaign "Islands in the Sun".
 const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
-/// `max-original/SAVE2.CAM`: the "Heart of the Matter" campaign.
+/// `origins/max-original/SAVE2.CAM`: the "Heart of the Matter" campaign.
 const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn save1_header_matches_original_file() {
@@ -104,7 +104,7 @@ fn save1_header_matches_original_file() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn save1_all_sections_are_present() {
@@ -178,7 +178,7 @@ fn save1_all_sections_are_present() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn save1_round_trip_is_byte_identical() {
@@ -193,7 +193,7 @@ fn save1_round_trip_is_byte_identical() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn save2_header_matches_original_file() {
@@ -243,7 +243,7 @@ fn save2_header_matches_original_file() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn save2_sections_logs_and_two_ai_players() {
@@ -292,7 +292,7 @@ fn save2_sections_logs_and_two_ai_players() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn save2_round_trip_is_byte_identical() {
@@ -306,7 +306,7 @@ fn save2_round_trip_is_byte_identical() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn truncated_files_are_rejected() {

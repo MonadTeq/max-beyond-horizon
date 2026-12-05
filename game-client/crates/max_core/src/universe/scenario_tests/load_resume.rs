@@ -2,7 +2,7 @@
 //! `save → load → resume` must not apply `manage_economy` / `progress_build_state`
 //! of the saved active team a second time.
 //!
-//! Oracle (`max-cpp-port/src/game_manager.cpp`):
+//! Oracle (`origins/max-cpp-port/src/game_manager.cpp`):
 //!
 //! * `GameManager_TeamTurnTurnBased` starts its loop at
 //!   `GameManager_ActiveTurnTeam` when the phase is `GAME_STATE_10_LOAD_GAME`

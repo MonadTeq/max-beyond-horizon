@@ -1,6 +1,6 @@
 //! `Introduction` main menu screen — a real MVE video (`INTROFLC`).
 //!
-//! What the original does (`max-cpp-port/src/menu.cpp:2666` →
+//! What the original does (`origins/max-cpp-port/src/menu.cpp:2666` →
 //! `Movie_PlayIntro`, `movie.cpp`):
 //!
 //! * `Movie_PlayIntro()` reads the `intro_movie` setting (0 — off) and

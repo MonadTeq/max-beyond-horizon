@@ -12,7 +12,7 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn test_assets() -> Option<(max_assets::ResArchive, MenuAssets)> {
-    let max_res = repo_path("max-original/MAX.RES");
+    let max_res = repo_path("origins/max-original/MAX.RES");
 
     if !max_res.is_file() {
         return None;
@@ -54,7 +54,7 @@ fn main_menu_layout_matches_the_cpp_oracle() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn clan_logos_are_drawn_at_their_anchor() {
@@ -140,7 +140,7 @@ fn quest_caption_is_centered_like_cpp() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn menu_assets_load_all_button_images_from_max_res() {
@@ -180,7 +180,7 @@ fn menu_assets_load_all_button_images_from_max_res() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn main_menu_draws_mainpic_title_and_gold_captions() {
@@ -231,7 +231,7 @@ fn main_menu_draws_mainpic_title_and_gold_captions() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn create_form_draws_planetse_grid_and_mnubtn_buttons() {
@@ -278,7 +278,7 @@ fn create_form_draws_planetse_grid_and_mnubtn_buttons() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn join_list_draws_multgame_frame_rows_and_buttons() {

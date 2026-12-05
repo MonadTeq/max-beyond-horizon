@@ -1,7 +1,7 @@
 //! Resource markers on the map — `RAWMSK*`/`FUELMK*`/`GOLDMK*` and the small
 //! `SMRWMK*`/`SMFLMK*`/`SMGDMK*` from `MAX.RES`.
 //!
-//! Oracle — `max-cpp-port/src/survey.cpp` (`Survey_RenderMarker`):
+//! Oracle — `origins/max-cpp-port/src/survey.cpp` (`Survey_RenderMarker`):
 //!
 //! ```cpp
 //! resource_value = min(material_type & CARGO_MASK, 16);

@@ -1,5 +1,5 @@
 //! Behavioral tests of the `Preferences` settings that previously were only
-//! saved (item B4 of the `max-brh-docs/analysis/visual-1to1-plan.md` plan).
+//! saved (item B4 of the `docs/analysis/visual-1to1-plan.md` plan).
 //!
 //! Each setting is checked "on/off changes behavior":
 //!
@@ -42,7 +42,7 @@ fn temp_save_dir(name: &str) -> PathBuf {
 
 /// Application with real assets (the match needs a planet map).
 fn local_app(save_dir: &Path) -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
         return None;
@@ -208,7 +208,7 @@ fn quick_scroll_sets_the_camera_step(#[case] speed: i32, #[case] expected: i32) 
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn fast_movement_doubles_the_visual_unit_speed() {
@@ -339,7 +339,7 @@ fn fast_movement_doubles_the_visual_unit_speed() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn follow_unit_centers_the_camera_on_the_selected_unit() {
@@ -399,7 +399,7 @@ fn follow_unit_centers_the_camera_on_the_selected_unit() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn auto_select_picks_the_next_unit_after_a_move() {
@@ -528,7 +528,7 @@ fn run_until_idle(app: &mut App, id: max_core::unit::UnitId) {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn enemy_halt_reaches_the_simulation() {
@@ -568,7 +568,7 @@ fn enemy_halt_reaches_the_simulation() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn turn_timers_from_preferences_apply_to_the_local_game() {
@@ -625,7 +625,7 @@ fn turn_timers_from_preferences_apply_to_the_local_game() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn player_name_applies_to_the_game_and_the_v70_save() {

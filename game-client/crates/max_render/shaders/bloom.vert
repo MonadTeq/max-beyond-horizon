@@ -1,7 +1,7 @@
 #version 450
 
 // Fullscreen triangle shared by the four passes of the factory-light glow
-// (`max-brh-docs/development/bloom-design.md` §3.2).
+// (`docs/development/bloom-design.md` §3.2).
 //
 // Identical in geometry to `fxaa.vert`/`smaa.vert`: the triangle comes from
 // `gl_VertexIndex` alone, so no vertex buffer is bound and every glow pass is

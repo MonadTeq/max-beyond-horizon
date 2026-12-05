@@ -1,6 +1,6 @@
 //! Phase 2 integration: `unit.rs` — unit state over the tick loop.
 //!
-//! Oracle: `max-cpp-port/src/unitinfo.cpp` (`UnitInfo::UnitInfo`, `ExecuteMove`,
+//! Oracle: `origins/max-cpp-port/src/unitinfo.cpp` (`UnitInfo::UnitInfo`, `ExecuteMove`,
 //! `Move`, `PrepareFire`, `Reload`), `units_manager.cpp`
 //! (`UnitsManager_ProcessOrderReload`, `UnitsManager_DeployUnit`).
 //!

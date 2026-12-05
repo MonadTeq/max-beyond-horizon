@@ -14,7 +14,7 @@
 //!   `D_MINING.connector_image_base = 16 / count = 8`, `D_SMLBLD` (POWGEN)
 //!   `base = 2 / count = 4`; they are drawn by the `UnitInfo::connectors` mask
 //!   (the DOS capture took them for "8 particles"/"4 smoke puffs",
-//!   `max-original-dasm/formats/unit-animation.md` §7.1/§7.3);
+//!   `origins/max-original-dasm/formats/unit-animation.md` §7.1/§7.3);
 //! * C++ has no time-based frame animation for buildings: `UnitInfo::Animate`
 //!   only adds draw bounds; an idle mine is static (DOS §7.2).
 //!
@@ -23,7 +23,7 @@
 //! `SpawnNewUnit`/`CancelBuilding` — `image_base`; the blinking of a powered-on factory
 //! comes from palette cycles (`max_render::palette::ColorCycles`).
 //!
-//! The test requires the game data (`max-original/`); a missing data set fails the test.
+//! The test requires the game data (`origins/max-original/`); a missing data set fails the test.
 
 #[path = "support/original_data.rs"]
 mod original_data;
@@ -49,8 +49,8 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn game_assets() -> Option<Assets> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -100,7 +100,7 @@ fn painted(frame: &RgbaBuffer) -> u32 {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn powered_generator_uses_the_on_frame_and_power_off_uses_the_off_frame() {
@@ -157,7 +157,7 @@ fn powered_generator_uses_the_on_frame_and_power_off_uses_the_off_frame() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn powered_mining_station_uses_its_clan_variant_and_on_frame() {
@@ -220,7 +220,7 @@ fn random_clan_falls_back_to_clan_one_frame_pair() {
 /// a `0 → 1 → … → 15` transition.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn mining_station_body_frames_are_eight_clan_pairs_not_a_drill_cycle() {
@@ -326,7 +326,7 @@ fn mining_station_body_frames_are_eight_clan_pairs_not_a_drill_cycle() {
 }
 
 /// An idle mine **does not advance frames** — DOS capture §7.2
-/// (`max-original-dasm/formats/unit-animation.md`): a powered-on one stands on
+/// (`origins/max-original-dasm/formats/unit-animation.md`): a powered-on one stands on
 /// `image_base + 1`, a powered-off one — on `image_base`. The eight frames `16..23` —
 /// not "drilling particles" but connectors
 /// (`D_MINING.connector_image_base = 16`, `connector_image_count = 8`):
@@ -334,7 +334,7 @@ fn mining_station_body_frames_are_eight_clan_pairs_not_a_drill_cycle() {
 /// (this is what the DOS capture recorded, §7.1).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn mining_station_body_is_static_and_connectors_are_mask_driven() {
@@ -409,7 +409,7 @@ fn mining_station_body_is_static_and_connectors_are_mask_driven() {
 /// the DOS capture (§7.3), actually N/E/S/W pipes; the body is static (0/1).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn power_generator_body_is_static_and_its_four_frames_are_pipes() {
@@ -469,7 +469,7 @@ fn power_generator_body_is_static_and_its_four_frames_are_pipes() {
 /// `unit_frame_index` call at any dt gives the same frame.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn working_factory_holds_the_on_frame_and_an_idle_factory_is_off() {
@@ -665,7 +665,7 @@ fn radar_sentry_animation_cycles_its_cpp_frame_block() {
 /// `DrawSpriteFrame(image_index - 16)`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn working_builder_uses_the_plus_sixteen_frame() {
@@ -720,7 +720,7 @@ fn working_builder_uses_the_plus_sixteen_frame() {
 /// a marker. `SMLTAPE`/`SMLCONES`/`SMLSLAB` — the small 1×1 versions.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn construction_site_decals_have_sprites() {

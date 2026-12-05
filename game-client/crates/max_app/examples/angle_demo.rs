@@ -15,7 +15,7 @@
 //! equals the direction of movement; after stopping `visual_angle == unit.angle`.
 //!
 //! ```sh
-//! cargo run -p max_app --no-default-features --example angle_demo -- ../max-brh-qa/out/angle
+//! cargo run -p max_app --no-default-features --example angle_demo -- ../qa/out/angle
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -48,7 +48,7 @@ fn main() -> ExitCode {
     let out = std::env::args()
         .nth(1)
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("../max-brh-qa/out/angle"));
+        .unwrap_or_else(|| PathBuf::from("../qa/out/angle"));
 
     if let Err(error) = run(&out) {
         eprintln!("angle_demo: {error}");
@@ -62,7 +62,7 @@ fn run(out: &Path) -> Result<(), String> {
     std::fs::create_dir_all(out).map_err(|error| format!("каталог {}: {error}", out.display()))?;
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("assets"))
         .with_screen(640, 480);
     let mut app = App::new(config);

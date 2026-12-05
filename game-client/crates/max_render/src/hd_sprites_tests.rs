@@ -2,7 +2,7 @@
 //! palette LUT identity with [`SpriteRenderer::color_for`], the transport
 //! convention and the cache bookkeeping. The gate (HD `×S` equals the
 //! `SpriteRenderer` path) lives in `tests/hd_sprites.rs` (public API), per
-//! `max-brh-docs/development/test-organization.md`.
+//! `docs/development/test-organization.md`.
 
 use super::*;
 use crate::palette::{ColorCycle, RotateDirection, PALETTE_BYTES};

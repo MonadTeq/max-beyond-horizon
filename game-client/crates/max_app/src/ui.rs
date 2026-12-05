@@ -662,7 +662,7 @@ impl UiContext {
             mouse: None,
             focus: 0,
             player_name: "Player".to_string(),
-            world_dir: std::path::PathBuf::from("max-original"),
+            world_dir: std::path::PathBuf::from("origins/max-original"),
             audio: AudioPlayer::new(),
             intro_mve_path: None,
             intro_subtitles: None,
@@ -4603,7 +4603,7 @@ fn clicks_through_unit_to_move(
 /// grid_y)` and move the focus to the next selectable unit of the cell stack,
 /// cyclically (`:6283-6288`, [`hud::next_stacked_unit`]). The port's menu opens by
 /// the same repeated click instead of `GameManager_UnitSelect` (a deliberate
-/// divergence, `max-brh-docs/analysis/visual-1to1-status.md` §18.1), so for a unit
+/// divergence, `docs/analysis/visual-1to1-status.md` §18.1), so for a unit
 /// with a popup the first repeated click opens the menu exactly like C++, and the
 /// next one closes it (`GameManager_DeinitPopupButtons(false)`, `:6274-6276`) and
 /// cycles the stack; a unit without popup items cycles immediately (the `:6279`

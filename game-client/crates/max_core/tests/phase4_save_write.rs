@@ -38,9 +38,9 @@ use max_core::unit::UnitListKind;
 use max_core::unit_values::UNIT_COUNT;
 use max_core::universe::GameUniverse;
 
-/// `max-original/SAVE1.CAM`.
+/// `origins/max-original/SAVE1.CAM`.
 const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
-/// `max-original/SAVE2.CAM`.
+/// `origins/max-original/SAVE2.CAM`.
 const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 /// A game with every save section populated.
@@ -293,7 +293,7 @@ const RICH_STATE_CRC: u16 = 0x7E34;
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn reference_saves_write_read_write_identically() {
@@ -322,7 +322,7 @@ fn reference_saves_write_read_write_identically() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn modified_game_state_save_is_stable() {
@@ -562,7 +562,7 @@ fn empty_state_has_empty_sections() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn save_meta_and_names_round_trip() {

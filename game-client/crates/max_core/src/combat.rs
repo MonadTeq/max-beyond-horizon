@@ -1,6 +1,6 @@
 //! Combat: damage, shots, area attack, reaction fire, stealth.
 //!
-//! Oracle: `max-cpp-port/src/` — `unitinfo.cpp` (`UnitInfo::AttackUnit`,
+//! Oracle: `origins/max-cpp-port/src/` — `unitinfo.cpp` (`UnitInfo::AttackUnit`,
 //! `Attack`, `GetAreaAttackTargets`, `AttackAreaTargets`, `GetAttackRange`,
 //! `PrepareFire`, `ProgressFire`, `AimAtTarget`, `InitStealthStatus`,
 //! `SpotByTeam`, `GainExperience`), `units_manager.cpp`

@@ -1,4 +1,4 @@
-//! Headless soak run (P4, `max-brh-docs/development/PLAN-production.md`).
+//! Headless soak run (P4, `docs/development/PLAN-production.md`).
 //!
 //! Idea: one local match "human (RED, does nothing) + N
 //! computers", where each round is closed by the human's `local_end_turn`, and AI

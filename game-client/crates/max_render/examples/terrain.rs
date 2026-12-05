@@ -1,7 +1,7 @@
 //! Renders real surface tiles from `.WRL` (no SDL).
 //!
 //! ```sh
-//! cargo run -p max_render --example terrain -- ../max-original/SNOW_1.WRL /tmp/out
+//! cargo run -p max_render --example terrain -- ../origins/max-original/SNOW_1.WRL /tmp/out
 //! ```
 //!
 //! Writes two BMPs: an overview of the whole map (zoom 8 → 8 px per cell) and a detailed
@@ -23,7 +23,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = env::args().skip(1);
     let wrl_path = args
         .next()
-        .unwrap_or_else(|| "../../max-original/SNOW_1.WRL".to_string());
+        .unwrap_or_else(|| "../../origins/max-original/SNOW_1.WRL".to_string());
     let out_prefix = args.next().unwrap_or_else(|| "terrain".to_string());
 
     let wrl = WrlMap::open(&wrl_path)?;

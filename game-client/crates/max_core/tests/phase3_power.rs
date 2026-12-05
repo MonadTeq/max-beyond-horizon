@@ -1,6 +1,6 @@
 //! Phase 3 (economy): complex power — surplus, deficit and the shutdown order.
 //!
-//! Oracle (`max-cpp-port/src`):
+//! Oracle (`origins/max-cpp-port/src`):
 //! * `cargo.cpp:183-233` — `Cargo_GetFuelConsumptionRate` (POWERSTN 6, POWGEN 2)
 //!   and `Cargo_GetPowerConsumptionRate` (POWERSTN −6, POWGEN −1, consumers 1);
 //! * `production_manager.cpp:481-562` — `OptimizePowerProduction`/

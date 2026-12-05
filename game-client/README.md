@@ -1,4 +1,4 @@
-# max-brh — the M.A.X. client in Rust for Horizon
+# game-client — the M.A.X. client in Rust for Horizon
 
 The client of the original M.A.X., rewritten from scratch in Rust. **Not a 1:1 port**: the
 architecture is designed around client-server, where the game authority is a headless C++
@@ -29,7 +29,7 @@ server under Horizon.
 | `max_net`    | The wire protocol: WS Horizon events + UDP session packets (join/state/orders), tickets. |
 | `max_assets` | Reading the original game's resources: RES/PATCHES, maps (WRL/SCE/MPS), sprites (RES tags), sounds (`*.SPW`, RIFF/WAVE PCM16), FLC/FON — planned. |
 | `max_render` | The window and drawing (SDL3), the UI layer over core events.              |
-| `max_app`    | The client library + the `max-brh` binary: initialization, net+render startup, the game loop. |
+| `max_app`    | The client library + the `game-client` binary: initialization, net+render startup, the game loop. |
 
 ## Status
 
@@ -44,12 +44,12 @@ server under Horizon.
   (`Build`, `sentry`, `stop`, `enter`, `repair`, `reload`, power, `buy upg`,
   `resrch`, `x-fer`, mines, `Done`…). The entries whose mechanics are not ported
   (`attack`, `load`, `activate`, …) are visible but disabled —
-  see `../max-brh-docs/analysis/visual-1to1-status.md` §18.
+  see `../docs/analysis/visual-1to1-status.md` §18.
 - **GUI is the default mode**: `default = ["sdl-from-source"]` in `max_app` —
   `cargo run -p max_app` opens the game (SDL3 3.4.20 is built from source
   through CMake), no flags needed; headless builds use `--no-default-features`.
 - The release checklist (gates, 2×10 live-smoke, the M4 human scenario,
-  Linux/Windows builds, the tag) — `../max-brh-docs/development/release-checklist.md`; the history —
+  Linux/Windows builds, the tag) — `../docs/development/release-checklist.md`; the history —
   `../CHANGELOG.md`.
 - The full detailed plan: `../PLAN.md` (v4.0, phases R2–R4 and milestones M3–M6).
 
@@ -62,7 +62,7 @@ The decoder always works and pulls in no external dependencies:
 ```rust
 use max_assets::wav::WavClip;
 
-let clip = WavClip::open("max-original/KBUY0.SPW")?; // samples: Vec<i16>
+let clip = WavClip::open("origins/max-original/KBUY0.SPW")?; // samples: Vec<i16>
 println!("{} Hz, {} channels, {} frames", clip.sample_rate, clip.channels, clip.frames());
 ```
 
@@ -80,7 +80,7 @@ cargo run -p max_app
 cargo run -p max_app --no-default-features --features sdl-from-source
 
 # headless: SDL is not pulled in at all
-cargo run -p max_app --no-default-features -- --demo ../max-original/SAVE1.CAM --turns 5
+cargo run -p max_app --no-default-features -- --demo ../origins/max-original/SAVE1.CAM --turns 5
 ```
 
 `AudioPlayer::play_once("KBUY0")`/`play_loop("TANK1")` accepts a tag or a file
@@ -90,18 +90,18 @@ Menu clicks (`ui.rs`) are voiced; unit/shot sounds are still only decoded.
 ## CI and deployment
 
 - Local CI (M6.3): `bash ci.sh` from the repository root — `cargo check` +
-  `cargo test` of the whole `max-brh` (default = GUI: SDL3 from source through CMake;
+  `cargo test` of the whole `game-client` (default = GUI: SDL3 from source through CMake;
   installs X11/Wayland/ALSA/GL dev headers, `cargo test` — with
   `LD_LIBRARY_PATH=target/debug`), `--features sound`, `--no-default-features`
   (headless) and `cargo test --workspace` of Horizon in `rust:1.94.0-bookworm`;
-  `bash ci.sh --smoke` adds the live `max-brh-cicd/scripts/live-smoke.sh`
+  `bash ci.sh --smoke` adds the live `cicd/scripts/live-smoke.sh`
   (2 clients × N turns). The GitHub equivalent — `../.github/workflows/ci.yml`.
 - Release (M6.4): `bash ../release.sh` builds the Linux build with
   `--no-default-features --features sdl-from-source,sound`, packages
   `release/` and prepares the `v0.1.28-alpha` tag; the full procedure —
-  `../max-brh-docs/development/release-checklist.md`.
+  `../docs/development/release-checklist.md`.
 - Windows x64, the console client build (M6.4): a native MSVC build —
-  `powershell -ExecutionPolicy Bypass -File ..\max-brh-cicd\scripts\build-windows-console.ps1`
+  `powershell -ExecutionPolicy Bypass -File ..\cicd\scripts\build-windows-console.ps1`
   (a VS with the "Desktop development with C++" workload: MSVC + the Windows SDK are found through
   `vswhere` → `vcvars64`; Docker and mingw are no longer needed for Windows):
   `cargo build --release --locked -p max_app --no-default-features` under the default
@@ -112,7 +112,7 @@ Menu clicks (`ui.rs`) are voiced; unit/shot sounds are still only decoded.
   `sdl` feature the subsystem stays 3, the `--demo`/`--new-game`/`--connect` output
   is visible in the terminal/CI.
 - Windows x64, the game build (an SDL3 window + sound): a native MSVC build on a
-  Windows host through `powershell -File max-brh-cicd\scripts\build-windows-ui.ps1`
+  Windows host through `powershell -File cicd\scripts\build-windows-ui.ps1`
   (`--no-default-features --features sdl-vcpkg,sound`, SDL3 from vcpkg) →
   `bin/release/max_app-<ver>-windows-x86_64-ui.zip` (`max-brh.exe` + `SDL3.dll`).
   The subsystem is **windows** (Subsystem=2): a double click opens an SDL3 window without
@@ -120,13 +120,13 @@ Menu clicks (`ui.rs`) are voiced; unit/shot sounds are still only decoded.
   (`max-brh.exe --help > help.txt`). Verified on MSVC 14.51 + SDL3 3.4.20:
   the window `M.A.X. — Rust client (M4.2 HUD) v0.1.28a` opens, the sound is `rodio/cpal`
   (WASAPI, no separate DLLs). The toolchain requirements —
-  `../max-brh-docs/development/release-checklist.md` §6.1, the pitfalls walkthrough —
-  `../max-brh-cicd/scripts/README.md`.
+  `../docs/development/release-checklist.md` §6.1, the pitfalls walkthrough —
+  `../cicd/scripts/README.md`.
 - Horizon + the C++ headless in Docker (M5.3): `docker compose up --build` from the root;
   details — `../max-brh-server/README.Docker.md`.
 - Reconnect (an M6.1 scaffold): `--reconnect-attempts`/`--reconnect-timeout`,
   recovery of the ENet+`TP 00` transport only; full game recovery —
-  the M6.1 final, see `crates/max_app/README.md` and `max-brh-docs/architecture/client/protocol.md` §9.
+  the M6.1 final, see `crates/max_app/README.md` and `docs/architecture/client/protocol.md` §9.
 
 ## 1:1 visuals with the original (in progress)
 
@@ -143,7 +143,7 @@ Done:
   are stretched to 8 bit. The procedural "checkerboard" `TileStyle` remains only
   as a fallback without data.
   A single-file check: `cargo run -p max_render --example terrain --
-  ../max-original/SNOW_1.WRL out` → `out-map.bmp` (the whole map, 8 px/cell) and
+  ../origins/max-original/SNOW_1.WRL out` → `out-map.bmp` (the whole map, 8 px/cell) and
   `out-detail.bmp` (a 1:1 fragment, 64 px/cell). For SNOW_1 that is 337 tiles,
   12 544 cells; the snapshots — `build/wrl-snow-map.png`, `build/wrl-snow-detail.png`.
   The game's map comes from the same `WRL` (`App::new_game` →
@@ -229,7 +229,7 @@ cursor modes + `ORDER_REPAIR/RELOAD`, `x-fer` → `TransferMenu` +
 `ORDER_TRANSFER` (08/P3), power, `buy upg`, `resrch`, mines,
 `Done`); the unported ones (`attack`, `load`, `activate`,
 self-destruction, `Upg. All`) are shown grayed with a reason. Details
-and the "implemented/disabled" table — `../max-brh-docs/analysis/visual-1to1-status.md` §18
+and the "implemented/disabled" table — `../docs/analysis/visual-1to1-status.md` §18
 and §29 (X-FER), §30 (storage).
 
 The main-menu screens: `Introduction` — an **MVE video** (`INTROFLC` →

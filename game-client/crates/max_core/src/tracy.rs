@@ -1,6 +1,6 @@
 //! Optional Tracy profiler instrumentation (feature `profile-tracy`).
 //!
-//! The owner's tooling decision (`max-brh-docs/development/profiling.md`):
+//! The owner's tooling decision (`docs/development/profiling.md`):
 //! profiling is instrumentation only. A hot path calls [`crate::tracy_zone!`] or
 //! [`crate::tracy_frame!`] instead of `tracy-client` directly, so that
 //!
@@ -13,7 +13,7 @@
 //!
 //! Zones are observation only: they read no simulation field and write none.
 //! `snapshot_bytes`, the packet CRC and the golden frames cannot see them
-//! (`max-brh-docs/development/profiling.md`, "the profile does not change
+//! (`docs/development/profiling.md`, "the profile does not change
 //! behavior").
 //!
 //! # Which path gets a zone
@@ -32,7 +32,7 @@
 //! anti-aliasing path. Those time the CPU side of each pass (recording and
 //! submission); SDL3 exposes no GPU timestamp queries, so the GPU time of the
 //! passes is measured by `gpu_aa --bench` and outside counters — see
-//! `max-brh-docs/development/profiling.md`, "GPU load of the presentation".
+//! `docs/development/profiling.md`, "GPU load of the presentation".
 //!
 //! # Usage
 //!

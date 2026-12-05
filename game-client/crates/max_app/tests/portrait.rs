@@ -1,7 +1,7 @@
 //! Portrait `WINDOW_CORNER_FLIC`: type → FLC mapping, frame 0, 15 FPS animation,
 //! stopping at `dt = 0` and falling back to the sprite.
 //!
-//! Oracle — `max-cpp-port/src/game_manager.cpp`:
+//! Oracle — `origins/max-cpp-port/src/game_manager.cpp`:
 //!
 //! * `GameManager_MenuUnitSelect` → `GameManager_MenuCreateFlic(unit_type)`:
 //!   FLC from `Unit::GetFlicsAnimation()` (`F_*` resource of MAX.RES → `*.FLC`);
@@ -13,7 +13,7 @@
 //!   while playing and `settings["effects"]` is on (`:7042`);
 //! * clearing the selection — `GameManager_MenuDeleteFlic` + a black window.
 //!
-//! The test requires the game data (`max-original/`); a missing data set fails the test. (like `unit_sprites.rs`).
+//! The test requires the game data (`origins/max-original/`); a missing data set fails the test. (like `unit_sprites.rs`).
 
 #[path = "support/original_data.rs"]
 mod original_data;
@@ -36,8 +36,8 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn config() -> Option<AppConfig> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -47,7 +47,7 @@ fn config() -> Option<AppConfig> {
 
     Some(
         AppConfig::default()
-            .with_data_dir(repo_path("max-original"))
+            .with_data_dir(repo_path("origins/max-original"))
             .with_assets_dir(repo_path("tests/fixtures/assets")),
     )
 }
@@ -106,7 +106,7 @@ fn render(app: &App) -> RgbaBuffer {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn every_unit_type_with_flics_maps_to_a_loaded_128x128_animation() {
@@ -171,7 +171,7 @@ fn every_unit_type_with_flics_maps_to_a_loaded_128x128_animation() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn portrait_draws_the_flc_first_frame_and_dt_zero_keeps_it_still() {
@@ -233,7 +233,7 @@ fn portrait_draws_the_flc_first_frame_and_dt_zero_keeps_it_still() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn portrait_advances_at_fifteen_fps_and_loops() {
@@ -269,7 +269,7 @@ fn portrait_advances_at_fifteen_fps_and_loops() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn clearing_the_selection_paints_the_portrait_black() {
@@ -294,7 +294,7 @@ fn clearing_the_selection_paints_the_portrait_black() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn type_without_flic_falls_back_to_the_sprite() {
@@ -322,7 +322,7 @@ fn type_without_flic_falls_back_to_the_sprite() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn switching_units_rebuilds_the_animation_from_frame_zero() {
@@ -355,7 +355,7 @@ fn switching_units_rebuilds_the_animation_from_frame_zero() {
 /// selection shows frame 0 and **does not advance** even when frames run.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn portrait_is_stopped_by_default() {
@@ -384,7 +384,7 @@ fn portrait_is_stopped_by_default() {
 /// (`Gamemanager_FlicButton`, `:4088-4092`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_click_on_the_portrait_toggles_the_animation() {
@@ -438,7 +438,7 @@ fn a_click_on_the_portrait_toggles_the_animation() {
 /// (`GameManager_MenuClickPlayFlicButton`/`PauseFlicButton`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn play_and_pause_panel_buttons_control_the_portrait() {

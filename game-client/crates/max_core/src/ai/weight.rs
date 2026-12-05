@@ -1,6 +1,6 @@
 //! `WeightTable` — weighted AI unit-type selection.
 //!
-//! Oracle: `max-cpp-port/src/weighttable.cpp/.hpp`. A 1:1 port: the same order
+//! Oracle: `origins/max-cpp-port/src/weighttable.cpp/.hpp`. A 1:1 port: the same order
 //! of entries (insertion order), the same `RollUnitType` with one
 //! `Randomizer_Generate(total_weight)` call, the same `Disable` (swap-and-pop) and
 //! `Compact` (removal of zero weights while preserving the order of the rest).

@@ -1,7 +1,7 @@
 #version 450
 
 // Fullscreen triangle shared by the three SMAA passes (phase 2 of
-// `max-brh-docs/development/gpu-aa-design.md`).
+// `docs/development/gpu-aa-design.md`).
 //
 // Identical in geometry to `fxaa.vert`: the triangle is derived from
 // `gl_VertexIndex` only, so no vertex buffer is bound and every SMAA pass is one

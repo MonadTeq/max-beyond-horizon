@@ -24,7 +24,7 @@ use max_core::enums::unit_flags;
 use max_core::geo::Point;
 use max_core::unit::{UnitId, UnitInfo};
 
-/// Campaign 1 mission — byte-identical to `max-original/SAVE1.CAM`.
+/// Campaign 1 mission — byte-identical to `origins/max-original/SAVE1.CAM`.
 const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 /// Frame step of the visual clock (`App::update_visual_units`).
@@ -66,7 +66,7 @@ fn player_unit(app: &App, what: &str, predicate: impl Fn(&UnitInfo) -> bool) -> 
 /// and the pixel of an aircraft.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_position_change_without_a_walked_route_snaps() {

@@ -5,7 +5,7 @@
 //! # Oracle
 //!
 //! * `GameManager_TeamTurnTurnBased` / `GameManager_TeamTurnConcurrent`
-//!   (`max-cpp-port/src/game_manager.cpp:488-490`, `:556`) close a team turn with
+//!   (`origins/max-cpp-port/src/game_manager.cpp:488-490`, `:556`) close a team turn with
 //!   `while (Access_AreTaskEventsPending()) GameManager_ProgressTurn();`;
 //!   `GameManager_ProgressTurn` (`:2586`) is one `GameManager_ProcessTick(false)`,
 //!   so every pass runs `UnitsManager_ProcessOrders` — movement **and**

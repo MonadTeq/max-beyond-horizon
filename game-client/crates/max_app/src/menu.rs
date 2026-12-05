@@ -1,4 +1,4 @@
-//! Menu on the original `MAX.RES` resources (item E of `max-brh-docs/visual-1to1-status.md`).
+//! Menu on the original `MAX.RES` resources (item E of `docs/visual-1to1-status.md`).
 //!
 //! The C++ port draws the menu not procedurally but with ready-made pictures and the raster
 //! GNW font:

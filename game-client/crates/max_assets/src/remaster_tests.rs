@@ -1,6 +1,6 @@
 //! Unit tests of the remaster module (private invariants and fallback
 //! semantics). The real `.ktx2` decode golden lives in `tests/remaster.rs`
-//! (public API), per `max-brh-docs/development/test-organization.md`.
+//! (public API), per `docs/development/test-organization.md`.
 
 use super::*;
 

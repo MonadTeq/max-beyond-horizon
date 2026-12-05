@@ -1,5 +1,5 @@
 //! Integration tests of the R5 HD chrome and UI skins through the public API
-//! (`max-brh-docs/development/test-organization.md`: unit → `src/`,
+//! (`docs/development/test-organization.md`: unit → `src/`,
 //! integration → `tests/`).
 //!
 //! The HD payload is the real R1/R3 `.ktx2` fixture
@@ -460,7 +460,7 @@ fn repo_root() -> PathBuf {
 /// The original palette chrome of the real `MAX.RES` (`FRAMEPIC`, the panel
 /// halves and one button), the reference the fallback must reproduce.
 fn original_chrome() -> ChromeSource {
-    let path = repo_root().join("max-original").join("MAX.RES");
+    let path = repo_root().join("origins/max-original").join("MAX.RES");
     assert!(
         path.is_file(),
         "required test fixture is missing: {}",
@@ -532,7 +532,7 @@ fn palette_image(source: &ChromeSource, image: &SimpleImage) -> (RgbaBuffer, u32
 
 #[cfg_attr(
     not(has_max_res),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_palette_fallback_of_the_frame_is_the_exact_1to1_picture() {
@@ -559,7 +559,7 @@ fn the_palette_fallback_of_the_frame_is_the_exact_1to1_picture() {
 
 #[cfg_attr(
     not(has_max_res),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_identity_frame_drawer_is_the_nearest_s_upscale() {
@@ -589,7 +589,7 @@ fn the_identity_frame_drawer_is_the_nearest_s_upscale() {
 
 #[cfg_attr(
     not(has_max_res),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_palette_fallback_at_hd_is_the_nearest_s_upscale() {
@@ -619,7 +619,7 @@ fn the_palette_fallback_at_hd_is_the_nearest_s_upscale() {
 
 #[cfg_attr(
     not(has_max_res),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_hd_frame_wins_over_the_palette_fallback_at_hd() {
@@ -663,7 +663,7 @@ fn the_hd_frame_wins_over_the_palette_fallback_at_hd() {
 
 #[cfg_attr(
     not(has_max_res),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_palette_panel_fallback_uses_the_window_palette_and_skips_transparency() {
@@ -693,7 +693,7 @@ fn the_palette_panel_fallback_uses_the_window_palette_and_skips_transparency() {
 
 #[cfg_attr(
     not(has_max_res),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_palette_button_fallback_and_its_hd_substitution() {

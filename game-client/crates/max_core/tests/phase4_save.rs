@@ -36,9 +36,9 @@ use max_core::unit::{UnitId, UnitListKind, UnitPath};
 use max_core::unit_values::{ATTRIB_COUNT, UNIT_COUNT};
 use max_core::universe::GameUniverse;
 
-/// `max-original/SAVE1.CAM` — the training campaign "Islands in the Sun".
+/// `origins/max-original/SAVE1.CAM` — the training campaign "Islands in the Sun".
 const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
-/// `max-original/SAVE2.CAM` — the "Heart of the Matter" campaign.
+/// `origins/max-original/SAVE2.CAM` — the "Heart of the Matter" campaign.
 const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 // --- V70 layout offsets of the header/options block -------------------------
@@ -84,7 +84,7 @@ fn patched(source: &[u8], offset: usize, bytes: &[u8]) -> Vec<u8> {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn v70_layout_offsets_are_exact() {
@@ -199,7 +199,7 @@ fn v70_layout_offsets_are_exact() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn header_fields_are_read_from_their_offsets() {
@@ -318,7 +318,7 @@ fn header_fields_are_read_from_their_offsets() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn every_header_and_option_field_survives_a_write_cycle() {
@@ -397,7 +397,7 @@ fn every_header_and_option_field_survives_a_write_cycle() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn every_team_and_ui_field_survives_a_write_cycle() {
@@ -473,7 +473,7 @@ fn every_team_and_ui_field_survives_a_write_cycle() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn every_unit_field_survives_a_write_cycle() {
@@ -758,7 +758,7 @@ fn every_format_version_is_classified() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn truncation_is_always_reported_with_its_offset() {
@@ -793,7 +793,7 @@ fn truncation_is_always_reported_with_its_offset() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn garbage_input_never_panics_and_is_rejected() {
@@ -840,7 +840,7 @@ fn garbage_input_never_panics_and_is_rejected() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn invalid_enum_values_are_rejected() {
@@ -993,7 +993,7 @@ fn wrong_object_references_are_rejected() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn trailing_bytes_are_rejected_at_every_short_append() {
@@ -1013,7 +1013,7 @@ fn trailing_bytes_are_rejected_at_every_short_append() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn all_sections_are_cross_consistent() {
@@ -1165,7 +1165,7 @@ fn all_sections_are_cross_consistent() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn unit_and_team_units_lookup_edges() {
@@ -1226,7 +1226,7 @@ fn unit_and_team_units_lookup_edges() {
 /// restarting at `counter & 0x1FFF` (which collided with V70 id `1`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn spawn_after_v70_load_does_not_collide_with_loaded_ids() {

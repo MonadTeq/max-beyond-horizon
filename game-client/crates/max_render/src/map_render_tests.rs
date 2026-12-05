@@ -105,7 +105,7 @@ fn different_surfaces_give_different_tiles() {
 
 #[cfg_attr(
     not(has_max_res),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn resource_markers_are_drawn_from_max_res() {
@@ -113,7 +113,7 @@ fn resource_markers_are_drawn_from_max_res() {
         return;
     }
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAX.RES");
 
     assert!(
         path.is_file(),
@@ -166,7 +166,7 @@ fn resource_markers_are_drawn_from_max_res() {
 /// explored" circle) at `zoom > 16`, and nothing at `zoom <= 16`.
 #[cfg_attr(
     not(has_max_res),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_surveyed_empty_cell_gets_the_circle_marker() {
@@ -174,7 +174,7 @@ fn a_surveyed_empty_cell_gets_the_circle_marker() {
         return;
     }
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAX.RES");
 
     assert!(
         path.is_file(),

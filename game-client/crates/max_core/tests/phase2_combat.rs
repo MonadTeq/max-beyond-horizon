@@ -1,7 +1,7 @@
 //! Phase 2 integration: `combat.rs` — all weapon classes, missiles, area fire,
 //! reaction fire and fog, through the tick loop.
 //!
-//! Oracle: `max-cpp-port/src/unitinfo.cpp` (`Attack`, `AttackUnit`,
+//! Oracle: `origins/max-cpp-port/src/unitinfo.cpp` (`Attack`, `AttackUnit`,
 //! `PrepareFire`, `ProgressFire`, `GetAreaAttackTargets`), `units_manager.cpp`
 //! (`GetAttackDamage`, `CheckReaction`, `AssessAttacks`).
 //!

@@ -31,7 +31,7 @@
 //!   pass) and the event queue. Without the feature the modules do not build
 //!   and the `sdl3` dependency is not pulled in.
 //!
-//! Correspondence with the original (`max-original-dasm/formats/spw.md`):
+//! Correspondence with the original (`origins/max-original-dasm/formats/spw.md`):
 //!
 //! * the `COLOR.PAL` palette — 256 × RGB at 6 bits, scaled to 8 bits by multiplying by 4 (§6.1);
 //! * team slots 32–39 and 48–63 are recolored by the team LUT (§6.2);
@@ -50,7 +50,7 @@
 //! ```
 //!
 //! The `examples/window.rs` example draws a map and a sprite from `COLOR.PAL`/`TANK`
-//! (if `max-original/MAX.RES` is next to the working directory).
+//! (if `origins/max-original/MAX.RES` is next to the working directory).
 
 #![forbid(unsafe_code)]
 

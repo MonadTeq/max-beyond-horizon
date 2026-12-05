@@ -8,7 +8,7 @@
 //! to the private combat functions (see `src/combat.rs`, `src/access.rs`,
 //! `src/unit_order.rs`).
 //!
-//! Oracles are in `max-cpp-port/src` and are cited next to each test.
+//! Oracles are in `origins/max-cpp-port/src` and are cited next to each test.
 
 mod support;
 
@@ -23,7 +23,7 @@ use support::{fog_game, game, spawn};
 /// Invariant C1: reaction fire needs `shots > 0`, the target inside
 /// `ATTRIB_RANGE`, a valid attack target and `ShouldAttack`; any missing
 /// condition suppresses the reaction.
-/// Oracle: `max-cpp-port/src/units_manager.cpp:4709-4735`
+/// Oracle: `origins/max-cpp-port/src/units_manager.cpp:4709-4735`
 /// (`UnitsManager_CheckReaction`) and `:4623-4707` (`UnitsManager_ShouldAttack`).
 #[test]
 fn c1_reaction_requires_shots_range_and_a_valid_target() {
@@ -91,7 +91,7 @@ fn c1_reaction_requires_shots_range_and_a_valid_target() {
 
 /// Invariant C2: `ShouldAttack` rejects a target that is not visible to the
 /// attacker's team, so an invisible enemy never triggers reaction fire.
-/// Oracle: `max-cpp-port/src/units_manager.cpp:4643-4644`
+/// Oracle: `origins/max-cpp-port/src/units_manager.cpp:4643-4644`
 /// (`unit2->IsVisibleToTeam(unit1->team)`).
 #[test]
 fn c2_invisible_target_does_not_trigger_reaction() {
@@ -146,7 +146,7 @@ fn c2_invisible_target_does_not_trigger_reaction() {
 
 /// Invariant C3: a `SUBMARNE` (always submerged) is invisible to an ordinary
 /// scan; only sea-stealth coverage (`CORVETTE`) reveals it.
-/// Oracle: `max-cpp-port/src/unitinfo.cpp:2872-2884` (`UnitInfo::DrawStealth`),
+/// Oracle: `origins/max-cpp-port/src/unitinfo.cpp:2872-2884` (`UnitInfo::DrawStealth`),
 /// `access.cpp:691-724` (`Access_DrawUnit`, the sea-stealth branch) and
 /// `units_manager.cpp:1994-1998` (`IsUnitUnderWater`).
 #[test]
@@ -204,7 +204,7 @@ fn c3_submarine_is_hidden_from_an_ordinary_scan() {
 /// Invariant C3 (sea-stealth layer): `CORVETTE` is the only source of
 /// `GetStealthSea` coverage; its presence reveals the same submarine that the
 /// ordinary scan failed to reveal.
-/// Oracle: `max-cpp-port/src/access.cpp:609-621` (`Access_DrawUnit`) and
+/// Oracle: `origins/max-cpp-port/src/access.cpp:609-621` (`Access_DrawUnit`) and
 /// `unitinfo.cpp:2877-2880` (`DrawStealth`).
 #[test]
 fn c3_corvette_sea_stealth_reveals_the_submarine() {
@@ -260,7 +260,7 @@ fn c3_corvette_sea_stealth_reveals_the_submarine() {
 
 /// Invariant C6: `damage = max(1, attack - armor)` (with the oracle's area and
 /// submarine modifiers); armor can lower damage to one but never to zero.
-/// Oracle: `max-cpp-port/src/units_manager.cpp:4958-4985`
+/// Oracle: `origins/max-cpp-port/src/units_manager.cpp:4958-4985`
 /// (`UnitsManager_GetAttackDamage`).
 #[test]
 fn c6_damage_is_never_below_one() {

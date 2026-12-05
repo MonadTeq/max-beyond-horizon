@@ -1,4 +1,4 @@
-//! Portable game catalog layout (`max-brh-docs/development/distro-installers.md` §B).
+//! Portable game catalog layout (`docs/development/distro-installers.md` §B).
 //!
 //! A distributed build is one directory the player selects. The installer writes
 //! the executable, `data/` and `remaster/`; the game itself creates and owns
@@ -6,7 +6,7 @@
 //! written to `%APPDATA%`, `$XDG_CONFIG_HOME` or any other system directory.
 //!
 //! The catalog is resolved once per launch from the executable directory and the
-//! data marker (`max-original/` in a development checkout, `data/` in an installed
+//! data marker (`origins/max-original/` in a development checkout, `data/` in an installed
 //! build) — see [`detect`]. [`AppConfig::with_catalog`] then fixes the data paths
 //! and [`AppConfig::game_root`], which the save/load and preferences layers use as
 //! the default writable root.
@@ -77,7 +77,7 @@ impl Catalog {
         &self.data_dir
     }
 
-    /// Which marker directory was found (`max-original`/`data`), if any.
+    /// Which marker directory was found (`origins/max-original`/`data`), if any.
     pub fn marker(&self) -> Option<&'static str> {
         self.marker
     }
@@ -111,7 +111,7 @@ impl Catalog {
 /// Detects the catalog for a launch from `exe` with the given working directory.
 ///
 /// The executable location is authoritative: the portable install is found by its
-/// `data/` marker, the development checkout by `max-original/`, even when the
+/// `data/` marker, the development checkout by `origins/max-original/`, even when the
 /// process was started from a directory that happens to contain a game data set.
 /// Only when nothing is found next to the executable does the configured path /
 /// working directory decide (a library-style launch), which keeps the historical

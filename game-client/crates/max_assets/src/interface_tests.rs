@@ -171,10 +171,10 @@ fn the_palette_is_part_of_a_big_image_key() {
 #[test]
 fn the_real_archive_has_536_interface_pictures() {
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAX.RES");
 
     if !path.is_file() {
-        eprintln!("skipped: max-original/MAX.RES is absent");
+        eprintln!("skipped: origins/max-original/MAX.RES is absent");
 
         return;
     }

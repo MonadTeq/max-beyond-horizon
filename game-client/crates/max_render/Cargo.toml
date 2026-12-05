@@ -28,7 +28,7 @@ default = []
 sdl = ["dep:sdl3"]
 # Tracy profiler zones of the presentation (`sdl_window`/`gpu_present`), forwarded
 # to `max_core/profile-tracy`: one client, one flag for the whole workspace
-# (`max-brh-docs/development/profiling.md`).
+# (`docs/development/profiling.md`).
 profile-tracy = ["max_core/profile-tracy"]
 # The same, but SDL3 is built from source (cmake needed) — the path for CI/docker and
 # default `max_app`. Self-contained: `sdl3-sys` builds vendored SDL3 3.4.20

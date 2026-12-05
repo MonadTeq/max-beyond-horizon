@@ -3,7 +3,7 @@
 //! Checked:
 //!
 //! 1. the `.qa` parser understands **all** language commands (and rejects typos);
-//! 2. the `max-brh-qa/scripts/sp-full.qa` script passes entirely through the same
+//! 2. the `qa/scripts/sp-full.qa` script passes entirely through the same
 //!    handlers as the mouse/keyboard (setup screens → match → AI turns →
 //!    saving);
 //! 3. a failed `assert` gives `passed = false` and a text with the line number —
@@ -37,7 +37,7 @@ fn repo_root() -> PathBuf {
 }
 
 fn has_game_data() -> bool {
-    repo_root().join("max-original/MAX.RES").is_file()
+    repo_root().join("origins/max-original/MAX.RES").is_file()
 }
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -167,7 +167,7 @@ fn parser_reports_the_line_of_a_typo() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn sp_full_script_passes_through_the_real_input_path() {
@@ -184,7 +184,7 @@ fn sp_full_script_passes_through_the_real_input_path() {
 
     let dir = temp_dir("sp_full");
     let mut runner = runner(&dir);
-    let report = runner.run_file(repo_root().join("max-brh-qa/scripts/sp-full.qa"));
+    let report = runner.run_file(repo_root().join("qa/scripts/sp-full.qa"));
 
     assert!(
         report.passed,
@@ -233,7 +233,7 @@ fn sp_full_script_passes_through_the_real_input_path() {
 /// list, the cargo slider, the upgrade mode, filters, an upgrade, `Done`.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn cargo_full_script_passes_through_the_real_input_path() {
@@ -250,7 +250,7 @@ fn cargo_full_script_passes_through_the_real_input_path() {
 
     let dir = temp_dir("cargo_full");
     let mut runner = runner(&dir);
-    let report = runner.run_file(repo_root().join("max-brh-qa/scripts/cargo-full.qa"));
+    let report = runner.run_file(repo_root().join("qa/scripts/cargo-full.qa"));
 
     assert!(
         report.passed,
@@ -285,7 +285,7 @@ fn cargo_full_script_passes_through_the_real_input_path() {
 /// and the actual movement of the unit to a new cell.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn move_input_script_passes_through_the_real_input_path() {
@@ -302,7 +302,7 @@ fn move_input_script_passes_through_the_real_input_path() {
 
     let dir = temp_dir("move_input");
     let mut runner = runner(&dir);
-    let report = runner.run_file(repo_root().join("max-brh-qa/scripts/move-input.qa"));
+    let report = runner.run_file(repo_root().join("qa/scripts/move-input.qa"));
 
     assert!(
         report.passed,
@@ -356,7 +356,7 @@ fn move_input_script_passes_through_the_real_input_path() {
 ///   does not depend on how many frames were drawn before it.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn dt_zero_frames_are_byte_identical_across_runs() {
@@ -444,7 +444,7 @@ shot after-60
 /// the allocation and the topic speed on the tick.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn research_help_script_passes_through_the_real_input_path() {
@@ -461,7 +461,7 @@ fn research_help_script_passes_through_the_real_input_path() {
 
     let dir = temp_dir("research_help");
     let mut runner = runner(&dir);
-    let report = runner.run_file(repo_root().join("max-brh-qa/scripts/research-help.qa"));
+    let report = runner.run_file(repo_root().join("qa/scripts/research-help.qa"));
 
     assert!(
         report.passed,
@@ -503,7 +503,7 @@ fn research_help_script_passes_through_the_real_input_path() {
 // ---------------------------------------------------------------------------
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn failing_assert_fails_the_run_and_names_the_line() {
@@ -540,7 +540,7 @@ fn failing_assert_fails_the_run_and_names_the_line() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn unknown_command_is_a_script_error_not_a_panic() {
@@ -571,7 +571,7 @@ fn unknown_command_is_a_script_error_not_a_panic() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn v70_save_is_loaded_by_the_script_command() {
@@ -579,10 +579,10 @@ fn v70_save_is_loaded_by_the_script_command() {
         return;
     }
     assert!(
-        repo_root().join("max-original/SAVE1.CAM").is_file(),
+        repo_root().join("origins/max-original/SAVE1.CAM").is_file(),
         concat!(
             "required test fixture is missing: ",
-            stringify!(!repo_root().join("max-original/SAVE1.CAM").is_file())
+            stringify!(!repo_root().join("origins/max-original/SAVE1.CAM").is_file())
         )
     );
 
@@ -608,7 +608,7 @@ fn v70_save_is_loaded_by_the_script_command() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn golden_pngs_roundtrip_and_compare_without_drift() {
@@ -662,7 +662,7 @@ struct ManualPlay {
 impl ManualPlay {
     fn new(out_dir: &Path) -> Self {
         let config = AppConfig::default()
-            .with_data_dir(repo_root().join("max-original"))
+            .with_data_dir(repo_root().join("origins/max-original"))
             .with_assets_dir(repo_root().join("tests/fixtures/assets"))
             .with_mode(AppMode::Ui);
         let mut app = App::new(config);
@@ -671,7 +671,7 @@ impl ManualPlay {
         let mut ctx = UiContext::new(Box::new(QaMenuClient), 640, 480);
         ctx.player_name = "Commander".to_string();
         ctx.preferences.player_name = "Commander".to_string();
-        ctx.world_dir = repo_root().join("max-original");
+        ctx.world_dir = repo_root().join("origins/max-original");
 
         let recorder = Recorder::new(out_dir.join("recorded.qa"))
             .expect("файл записи")
@@ -881,7 +881,7 @@ fn visible_neighbor(app: &App, grid: Point) -> Option<(i32, i32)> {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn recorded_manual_session_round_trips_through_qa_run() {
@@ -1045,7 +1045,7 @@ fn recorded_manual_session_round_trips_through_qa_run() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn mem_command_writes_rss_to_the_log() {
@@ -1067,7 +1067,7 @@ fn mem_command_writes_rss_to_the_log() {
 
 #[test]
 fn soak_script_is_100_turns_with_periodic_checks() {
-    let text = std::fs::read_to_string(repo_root().join("max-brh-qa/scripts/soak-100.qa"))
+    let text = std::fs::read_to_string(repo_root().join("qa/scripts/soak-100.qa"))
         .expect("soak-100.qa читается");
     let parsed = parse_script(&text).expect("soak-100.qa разбирается");
 
@@ -1102,7 +1102,7 @@ fn soak_script_is_100_turns_with_periodic_checks() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn edge_cases_script_passes_click_spam_and_unicode() {
@@ -1119,7 +1119,7 @@ fn edge_cases_script_passes_click_spam_and_unicode() {
 
     let dir = temp_dir("edge_cases");
     let mut runner = runner(&dir);
-    let report = runner.run_file(repo_root().join("max-brh-qa/scripts/edge-cases.qa"));
+    let report = runner.run_file(repo_root().join("qa/scripts/edge-cases.qa"));
 
     assert!(
         report.passed,

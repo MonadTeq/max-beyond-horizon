@@ -1,6 +1,6 @@
 //! Phase 3 (economy): cargo transfer — all three resources, directions and limits.
 //!
-//! Oracle (`max-cpp-port/src`):
+//! Oracle (`origins/max-cpp-port/src`):
 //! * `transfermenu.cpp:37` — `TransferMenu_GetUnitCargoInfo`;
 //! * `unitinfo.cpp:990/1056/1124` — `TransferRaw`/`TransferFuel`/`TransferGold`;
 //! * `unitinfo.cpp:5294` — `ProcessTransfer` (`ORDER_TRANSFER`: the sign is the

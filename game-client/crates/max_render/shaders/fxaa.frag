@@ -1,7 +1,7 @@
 #version 450
 
 // FXAA (single pass) for the M.A.X. remaster GPU anti-aliasing
-// (`max-brh-docs/development/gpu-aa-design.md`).
+// (`docs/development/gpu-aa-design.md`).
 //
 // The pass runs at the resolution of the render frame (`640·S × 480·S`), so the
 // blit that follows scales the *anti-aliased* frame to the window — anti-aliasing

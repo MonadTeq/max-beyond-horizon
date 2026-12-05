@@ -2,7 +2,7 @@
 //!
 //! # What exactly is ported (and from where)
 //!
-//! The `max-cpp-port/src` oracle has **no** `setup.cpp` file: map generation
+//! The `origins/max-cpp-port/src` oracle has **no** `setup.cpp` file: map generation
 //! is spread across three places, and this is stated explicitly here.
 //!
 //! | `GameManager_InitGame()` step | Oracle file | What it does | Port |

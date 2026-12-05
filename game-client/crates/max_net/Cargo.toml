@@ -11,14 +11,14 @@ max_core = { path = "../max_core" }
 # a deliberate read-only projection of the simulation onto the wire (phase 5.3, option 2): only
 # `game`, `crc`, `unit::UnitInfo`, `team::TeamUnits`. `apply_*` and mutations
 # of GameState from max_net are forbidden; the CI lock is
-# max-brh-cicd/scripts/check_maxnet_boundary.sh.
+# cicd/scripts/check_maxnet_boundary.sh.
 max_types = { path = "../max_types" }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-# Horizon gRPC (max-brh-docs/protocol-grpc.md): tonic 0.14 + prost 0.14.
+# Horizon gRPC (docs/protocol-grpc.md): tonic 0.14 + prost 0.14.
 #
 # Features are pinned explicitly instead of relying on tonic's `default`:
 # the Horizon endpoint is plaintext `http://host:port` (horizon.rs), so no
@@ -46,7 +46,7 @@ thiserror = "2"
 tonic-prost-build = "0.14"
 protoc-bin-vendored = "3"
 # Vendored ENet 1.3.18 (vendor/enet) is compiled as a static C library.
-# Native Windows builds compile it with MSVC `cl.exe` (max-brh-cicd/scripts/
+# Native Windows builds compile it with MSVC `cl.exe` (cicd/scripts/
 # build-windows-console.ps1); under `--target x86_64-pc-windows-gnu` `cc`
 # would pick `x86_64-w64-mingw32-gcc` instead.
 cc = "1"

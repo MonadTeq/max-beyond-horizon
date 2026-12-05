@@ -1,5 +1,5 @@
 //! Left panel opening/closing animation — `MenuLandingSequence`
-//! (`max-cpp-port/src/menulandingsequence.cpp`).
+//! (`origins/max-cpp-port/src/menulandingsequence.cpp`).
 //!
 //! The oracle covers the left panel with two metal plates (`PANELTOP`/`PANELBTM`)
 //! and unveils the interface in 12 frames of 42 ms: the top plate slides **up**,
@@ -33,7 +33,7 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn fixture_app() -> Option<App> {
-    let root = repo_path("max-original");
+    let root = repo_path("origins/max-original");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !root.join("MAX.RES").is_file() || !root.join("COLOR.PAL").is_file() || !patches.is_file() {
@@ -145,12 +145,12 @@ fn outside_the_panel_is_equal(before: &RgbaBuffer, after: &RgbaBuffer) -> bool {
 /// The uncovered start state: no plates, so the frame is the historical one.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_match_frame_is_uncovered_until_the_animation_starts() {
     let Some(app) = fixture_app() else {
-        eprintln!("test fixture is missing: max-original/MAX.RES");
+        eprintln!("test fixture is missing: origins/max-original/MAX.RES");
 
         return;
     };
@@ -175,7 +175,7 @@ fn a_match_frame_is_uncovered_until_the_animation_starts() {
 /// plate down, and the panel uncovered at the end.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn open_panel_slides_the_cover_apart_and_plays_iopen0() {
@@ -275,7 +275,7 @@ fn open_panel_slides_the_cover_apart_and_plays_iopen0() {
 /// `ClosePanel`: `ICLOS0`, the same 12 frames in reverse, and the panel covered.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn close_panel_puts_the_cover_back_and_plays_iclos0() {
@@ -347,7 +347,7 @@ fn close_panel_puts_the_cover_back_and_plays_iclos0() {
 /// The animation is presentation only: it cannot move the snapshot/CRC.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_animation_does_not_touch_the_snapshot() {
@@ -387,7 +387,7 @@ fn the_animation_does_not_touch_the_snapshot() {
 /// `dt = 0` — the QA/golden frame: the animation never advances by itself.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_static_frame_never_advances_the_animation() {

@@ -1,6 +1,6 @@
 //! Phase 2 integration: `frames.rs` — animation frame cycles and timings.
 //!
-//! Oracle: `max-cpp-port/src/frames` data (`D_*` in `PATCHES.RES`),
+//! Oracle: `origins/max-cpp-port/src/frames` data (`D_*` in `PATCHES.RES`),
 //! `units_manager.cpp` (`UnitsManager_ProgressExplosion`,
 //! `UnitsManager_ProcessOrderSentry`), `unitinfo.cpp` (`UnitInfo::UnitInfo`,
 //! `UnitsManager_DeployUnit` turret frames).

@@ -1,7 +1,7 @@
 //! Phase 2 integration: `pathfinding.rs` — A* routes, obstacles, water and
 //! unreachable goals over the tick loop.
 //!
-//! Oracle: `max-cpp-port/src/paths.cpp` (`Paths_RequestPath`, cost map),
+//! Oracle: `origins/max-cpp-port/src/paths.cpp` (`Paths_RequestPath`, cost map),
 //! `groundpath.cpp` (`GroundPath::Execute`), `pathrequest.cpp`
 //! (`AssignGroundPath`).
 

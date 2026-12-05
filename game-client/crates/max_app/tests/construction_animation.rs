@@ -14,7 +14,7 @@
 //! the simulation tick: `dt = 0` (QA/headless) must give a deterministic frame —
 //! the working pose `+16` and the full building size.
 //!
-//! The test requires the game data (`max-original/`); a missing data set fails the test.
+//! The test requires the game data (`origins/max-original/`); a missing data set fails the test.
 
 #[path = "support/frame_diff.rs"]
 mod frame_diff;
@@ -38,8 +38,8 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -48,7 +48,7 @@ fn app_with_assets() -> Option<App> {
     }
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"))
         // 640×640 — the full-screen fallback without `FRAMEPIC`; the map is entirely ours.
         .with_screen(640, 640);
@@ -66,7 +66,7 @@ fn app_with_assets() -> Option<App> {
 /// the working pose `+16` — a deterministic frame.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn builder_sprite_cycles_through_work_frames_with_real_dt() {
@@ -131,7 +131,7 @@ fn builder_sprite_cycles_through_work_frames_with_real_dt() {
 /// size; `dt = 0` immediately gives the full one.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn scaling_unit_grows_to_full_size_over_real_time() {
@@ -190,7 +190,7 @@ fn scaling_unit_grows_to_full_size_over_real_time() {
 /// depend on `dt`.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn unit_without_scaler_is_never_scaled() {
@@ -226,7 +226,7 @@ fn unit_without_scaler_is_never_scaled() {
 /// comes at `4 × 42 ms = 168 ms` — not at the earlier 1 s (≈ 6× too slow).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn growth_lasts_four_order_ticks() {

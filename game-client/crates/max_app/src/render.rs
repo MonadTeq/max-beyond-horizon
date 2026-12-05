@@ -187,7 +187,7 @@ pub const BUILDER_WORK_FRAME_STEPS: u8 = 3;
 /// `+1` — on). All 16 frames have an identical alpha mask; only the palette indices
 /// change (the emblem recolour and the on-state beacon/indicator slots). Frames
 /// `16..23` are complex connectors (`D_MINING.connector_image_base = 16`), not
-/// drilling particles. The DOS capture (`max-original-dasm/formats/unit-animation.md`
+/// drilling particles. The DOS capture (`origins/max-original-dasm/formats/unit-animation.md`
 /// §7.2) saw no `0 → 1 → … → 15` transition in ~118 s; the visible activity of a
 /// working mine is the palette cycle of the drill indicator (slots 21–24,
 /// `World::InitColorCycles`, §7.3). Advancing this block would repaint the mine
@@ -307,7 +307,7 @@ pub fn spinning_turret_frame_index(
 /// `image_base` ↔ `image_base + 1` follows the order: `StartBuilding` draws
 /// `+1`, `SpawnNewUnit`/`CancelBuilding`/`PowerDown` — the base frame. The visible
 /// "blinking" comes from palette cycles (`World::InitColorCycles`), not from frames
-/// (`max-original-dasm/formats/unit-animation.md` §7).
+/// (`origins/max-original-dasm/formats/unit-animation.md` §7).
 /// The oracle's frame decision is "the factory is actually building **this turn**",
 /// not merely "the order is `ORDER_BUILD`": a factory without raw material in its
 /// complex switches to `ORDER_BUILD`/`ORDER_STATE_BUILD_ABORT`
@@ -508,7 +508,7 @@ pub fn image_base_for(unit: &max_core::unit::UnitInfo, team_clan: Option<TeamCla
 }
 
 /// Z-layer of a unit in the sprite pass — the group order of
-/// `UnitInfoGroup::RenderGroups` (`max-cpp-port/src/unitinfogroup.cpp:181-237`).
+/// `UnitInfoGroup::RenderGroups` (`origins/max-cpp-port/src/unitinfogroup.cpp:181-237`).
 ///
 /// The oracle does not sort every sprite by its cell: it draws whole groups in a
 /// fixed order. The layers keep the important part of that order:
@@ -922,7 +922,7 @@ pub fn unit_frame_index_for_animation(
 /// `effects = false` disables item 3, like `settings["effects"]` in C++.
 ///
 /// **Building frames are not advanced by time** (DOS capture §7.2,
-/// `max-original-dasm/formats/unit-animation.md`): factories have two state
+/// `origins/max-original-dasm/formats/unit-animation.md`): factories have two state
 /// frames, the visible blinking of a powered-on factory — palette cycles
 /// (`World::InitColorCycles`), not the sprite. Therefore there is no factory frame
 /// counter here: `dt = 0` and `dt > 0` give the same body frame, and only
@@ -1451,7 +1451,7 @@ pub fn draw_unit_sprites_with_animation(
 }
 
 /// The HD counterpart of [`draw_unit_sprites_with_animation`]
-/// (`max-brh-docs/development/remaster-hd.md` §R4/§R7).
+/// (`docs/development/remaster-hd.md` §R4/§R7).
 ///
 /// The frame indices, the team colour, the brightness level and the palette
 /// cycle frame are resolved exactly like the 1:1 path ([`unit_frame_index_with_animation`],
@@ -1781,7 +1781,7 @@ pub(crate) fn composite_upscaled(frame: &mut RgbaBuffer, layer: &RgbaBuffer, fac
 
 impl<D: Dispatcher> App<D> {
     /// Draws a frame at the HD presentation scale of `hd`
-    /// (`max-brh-docs/development/remaster-hd.md` §R7).
+    /// (`docs/development/remaster-hd.md` §R7).
     ///
     /// Presentation only: the camera, the simulation and every UI coordinate
     /// stay in 640×480. The frame is `640·S × 480·S`:
@@ -1809,7 +1809,7 @@ impl<D: Dispatcher> App<D> {
     /// [`App::render_frame_with_stats`].
     ///
     /// Anti-aliasing is **not** part of the render frame
-    /// (`max-brh-docs/development/gpu-aa-design.md`): `S` is the only render
+    /// (`docs/development/gpu-aa-design.md`): `S` is the only render
     /// scale, and `aa` is applied by the output layer
     /// ([`max_render::GpuPresenter`]) after this frame is finished. Two frames
     /// of the same scene are therefore byte-identical whatever `aa` is — the

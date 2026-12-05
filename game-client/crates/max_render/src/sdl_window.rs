@@ -5,7 +5,7 @@
 //! There is no game logic and no drawing as such here: the layer takes a ready
 //! [`RgbaBuffer`], uploads it into a streaming texture and hands it to the window.
 //!
-//! Why SDL3 and not SDL2: the C++ port (`max-cpp-port`) and the original game
+//! Why SDL3 and not SDL2: the C++ port (`origins/max-cpp-port`) and the original game
 //! use SDL3, so the window and input match the reference by API. The
 //! `sdl3` crate (crates.io) requires either a system SDL3 (`libsdl3-dev`, vcpkg) or
 //! a build from source:
@@ -63,7 +63,7 @@ use crate::presentation::{PresentationState, ScreenGeometry};
 use crate::render_scale::{AaMode, FilterMode, RenderScale};
 use crate::window_resolution::TargetResolution;
 
-// Presentation zones (`max-brh-docs/development/profiling.md`). The macro is a
+// Presentation zones (`docs/development/profiling.md`). The macro is a
 // compile-time no-op in a build without `profile-tracy`, so the call sites are
 // unconditional: the default build pays nothing.
 use max_core::tracy_zone;
@@ -141,7 +141,7 @@ pub enum WindowInput {
     /// Vertical mouse wheel in whole notches (positive = wheel up).
     ///
     /// The SDL float delta is quantized with a remainder, exactly as the oracle
-    /// does (`mouse_quantize_wheel_axis`, `max-cpp-port/src/mouse.c:302`), so
+    /// does (`mouse_quantize_wheel_axis`, `origins/max-cpp-port/src/mouse.c:302`), so
     /// high-resolution wheels accumulate into notches instead of losing sub-notch
     /// deltas.
     MouseWheel {
@@ -192,7 +192,7 @@ fn window_key_mod(code: Keycode, modifiers: Mod) -> WindowKey {
     }
 }
 
-/// `mouse_quantize_wheel_axis` (`max-cpp-port/src/mouse.c:302`) — keeps the
+/// `mouse_quantize_wheel_axis` (`origins/max-cpp-port/src/mouse.c:302`) — keeps the
 /// sub-notch part of a wheel delta across events and returns whole notches.
 ///
 /// SDL reports wheel deltas as floats; the oracle accumulates them and truncates
@@ -298,7 +298,7 @@ impl FrameUpload {
 /// Creating the texture on every present and uploading the whole frame 60 times
 /// a second — the behavior up to 2026-11-30 — cost the GPU engine ~1,6 ms per
 /// frame at `S = 2` (10,9 % of the 3D engine); see
-/// `max-brh-docs/development/profiling.md`, "GPU load of the presentation".
+/// `docs/development/profiling.md`, "GPU load of the presentation".
 pub struct SdlWindow {
     /// The backend that currently presents the window.
     output: WindowOutput,
@@ -600,7 +600,7 @@ impl SdlWindow {
     }
 
     /// Creates a window for the logical `width × height` frame presented at
-    /// `render_scale` (`max-brh-docs/development/remaster-hd.md` §R7).
+    /// `render_scale` (`docs/development/remaster-hd.md` §R7).
     ///
     /// `width`/`height` are the **logical** frame size (640×480 in the client),
     /// never the render frame: the window opens at the render frame —
@@ -960,7 +960,7 @@ impl SdlWindow {
         self.base_size
     }
 
-    /// Presentation scale of the render frame (`max-brh-docs/development/remaster-hd.md` §2.2).
+    /// Presentation scale of the render frame (`docs/development/remaster-hd.md` §2.2).
     pub fn render_scale(&self) -> RenderScale {
         self.render_scale
     }
@@ -1022,7 +1022,7 @@ impl SdlWindow {
     }
 
     /// Requests the anti-aliasing mode of the presentation
-    /// (`max-brh-docs/development/gpu-aa-design.md`).
+    /// (`docs/development/gpu-aa-design.md`).
     ///
     /// Presentation only: the frame, the simulation and the snapshot/CRC are
     /// untouched. [`AaMode::Off`] drops the GPU device when the glow is off too
@@ -1070,7 +1070,7 @@ impl SdlWindow {
     }
 
     /// Requests the factory-light glow of the presentation
-    /// (`max-brh-docs/development/bloom-design.md`).
+    /// (`docs/development/bloom-design.md`).
     ///
     /// Presentation only: the frame bytes, the simulation and the
     /// snapshot/CRC are untouched. The glow is an **output-layer** pass like the
@@ -1929,7 +1929,7 @@ impl SdlWindow {
                         .unwrap_or((-1, -1));
                     inputs.push(WindowInput::MouseRelease { x, y });
                 }
-                // Mouse wheel — `mouse_add_wheel_event` (`max-cpp-port/src/mouse.c:312`):
+                // Mouse wheel — `mouse_add_wheel_event` (`origins/max-cpp-port/src/mouse.c:312`):
                 // a float delta is quantized into notches with a remainder, so a
                 // high-resolution wheel accumulates sub-notch deltas.
                 sdl3::event::Event::MouseWheel { y, .. } => {

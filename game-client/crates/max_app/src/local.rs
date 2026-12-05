@@ -3,7 +3,7 @@
 //! # What this is a port of
 //!
 //! The loop repeats `GameManager_GameLoop` + `GameManager_TeamTurnTurnBased`
-//! (`max-cpp-port/src/game_manager.cpp:463`):
+//! (`origins/max-cpp-port/src/game_manager.cpp:463`):
 //!
 //! 1. a round goes over the teams `RED → GREEN → BLUE → GRAY`; `None` and
 //!    `Eliminated` teams are skipped;
@@ -122,7 +122,7 @@ pub const START_POSITIONS: [Point; LOCAL_TEAM_COUNT] = [
 /// [`PlayMode::TurnBased`], while the `Setup` dialog keeps both radio items, so
 /// `Simultaneous Moves` remains selectable. The C++ settings default is `1`
 /// (`play_mode`, `settings.cpp:120` — simultaneous); the port deliberately starts
-/// turn-based (see `max-brh-docs/architecture/client/plan-modes.md`).
+/// turn-based (see `docs/architecture/client/plan-modes.md`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalSetup {
     /// Human name (the player team).
@@ -154,7 +154,7 @@ pub struct LocalSetup {
     /// Who controls whom: 4 slots (`menu_team_player_setting`).
     pub team_types: [TeamKind; LOCAL_TEAM_COUNT],
     /// M-AI (F1): which **driver** leads a `Computer` slot
-    /// (`max-brh-docs/architecture/ai-plugin-design.md` §6.3).
+    /// (`docs/architecture/ai-plugin-design.md` §6.3).
     ///
     /// `None` (the default) — the port's own AI, exactly as before the modular-AI
     /// layer existed (gate G1). `Some(id)` — an external order source from
@@ -2118,7 +2118,7 @@ pub const LOCAL_SAVE_FILE: &str = "max-local.mxs";
 /// does not have in that form. The `MXLS` container stores `GameState::snapshot_bytes()`
 /// (the canonical digest of the whole simulation) and the match metadata; it checks
 /// the save integrity (snapshot CRC), but restoring the simulation from it
-/// requires a state deserializer — an open item (`max-brh-docs/plan-modes.md`).
+/// requires a state deserializer — an open item (`docs/plan-modes.md`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalSave {
     /// Match settings.

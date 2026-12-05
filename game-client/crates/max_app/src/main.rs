@@ -1,4 +1,4 @@
-//! `max-brh` — M.A.X. client CLI (the crate/library is `max_app`).
+//! `game-client` — M.A.X. client CLI (the crate/library is `max_app`).
 //!
 //! Modes:
 //!
@@ -78,7 +78,7 @@ use max_render::render_scale::AaMode;
 use max_render::sdl_window::{WindowInput, WindowKey};
 use max_render::window_resolution::TargetResolution;
 
-const DEFAULT_SAVE: &str = "max-original/SAVE1.CAM";
+const DEFAULT_SAVE: &str = "origins/max-original/SAVE1.CAM";
 const DEFAULT_GRPC_PORT: u16 = 8082;
 
 /// What to run.
@@ -181,7 +181,7 @@ struct Cli {
     /// `--bloom-fuel-intensity N` (percent, `0..=100`): fuel-strip halo.
     bloom_fuel_intensity: Option<u8>,
     /// `--remaster-dir DIR`: HD asset root (default `<catalog>/remaster` in the
-    /// portable layout, `<workspace>/max-brh/target/remaster` in a checkout).
+    /// portable layout, `<workspace>/game-client/target/remaster` in a checkout).
     remaster_dir: Option<PathBuf>,
     /// `--settings PATH`: the `settings.jsonc` file (default: next to the
     /// executable/game root, otherwise the working directory or the repository
@@ -190,7 +190,7 @@ struct Cli {
     /// Where to write the `.qa` manual game script (`--ui --record`).
     record: Option<PathBuf>,
     /// `--tracy` (or `MAXBRH_TRACY=1`): start the Tracy client for this run
-    /// (`max-brh-docs/development/profiling.md`). The flag only means something
+    /// (`docs/development/profiling.md`). The flag only means something
     /// in a `profile-tracy` build; without the feature the run reports it and
     /// continues. Observation only — never part of the simulation.
     tracy: bool,
@@ -248,7 +248,7 @@ impl Cli {
     }
 
     /// Starts the Tracy client when this run asked for a profile: `--tracy` or
-    /// `MAXBRH_TRACY=1` (`max-brh-docs/development/profiling.md`).
+    /// `MAXBRH_TRACY=1` (`docs/development/profiling.md`).
     ///
     /// Called once from [`main`], before the first frame, so the zones of the
     /// startup and of the first frame are already recorded. A build without the
@@ -827,10 +827,10 @@ impl Cli {
         cli.config.demo_turns = cli.turns.unwrap_or(5);
 
         // Default directories — from the repository root; if not set explicitly and
-        // the relative path does not exist, try running from `max-brh/`.
+        // the relative path does not exist, try running from `game-client/`.
         if !data_dir_set && !cli.config.max_res.exists() {
             if let Some(root) = repository_root() {
-                cli.config = cli.config.with_data_dir(root.join("max-original"));
+                cli.config = cli.config.with_data_dir(root.join("origins/max-original"));
             }
         }
         // An explicit --patches disables the fallback: the client may deliberately point
@@ -843,7 +843,7 @@ impl Cli {
         }
 
         // Portable catalog (`distro-installers.md` §B): the data marker (`data/`
-        // in an installed build, `max-original/` in a checkout) is searched from
+        // in an installed build, `origins/max-original/` in a checkout) is searched from
         // the executable directory, so the game reads and writes inside its own
         // catalog even when the working directory is foreign. Explicitly named
         // data paths (`--data-dir`/`--max-res`/`--palette`) keep priority.
@@ -938,7 +938,7 @@ fn log_level() -> tracing_subscriber::filter::LevelFilter {
 fn main() -> ExitCode {
     tracing_subscriber::fmt().with_max_level(log_level()).init();
     println!(
-        "max-brh {} — клиент M.A.X. (M4.2 HUD)",
+        "game-client {} — клиент M.A.X. (M4.2 HUD)",
         max_app::version::DISPLAY_VERSION
     );
 
@@ -952,7 +952,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("max-brh: {error:#}");
+            eprintln!("game-client: {error:#}");
             ExitCode::FAILURE
         }
     }
@@ -1494,7 +1494,7 @@ fn panel_map_overlay(panels: max_app::PanelState) -> bool {
 /// `Screen::render` produced, in HD it is the `640·S × 480·S` HD frame.
 ///
 /// `aa` is the **output-layer** anti-aliasing mode of the window
-/// (`max-brh-docs/development/gpu-aa-design.md`), not a render factor: the HD
+/// (`docs/development/gpu-aa-design.md`), not a render factor: the HD
 /// frame is always built at `R = S` ([`Self::hd_buffer`]), and
 /// [`max_render::SdlWindow`] applies FXAA (or the Canvas fallback) on the way to
 /// the screen.
@@ -2931,7 +2931,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
                     _ => "Other",
                 };
                 // Match modal windows: by these fields the live UI test
-                // (`max-brh-cicd/scripts/ui-test-allocate.ps1`) understands that the extraction
+                // (`cicd/scripts/ui-test-allocate.ps1`) understands that the extraction
                 // allocation dialog opened/closed.
                 let alloc = if app.alloc_menu().is_some() {
                     "alloc=open"
@@ -2945,7 +2945,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
                     "xfer=closed"
                 };
                 // `BuildMenu` (`buildmenu`): the live construction test uses it
-                // (`max-brh-cicd/scripts/ui-probe-build.ps1`) to see that the screen opened.
+                // (`cicd/scripts/ui-probe-build.ps1`) to see that the screen opened.
                 let build = if app.build_menu().is_some() {
                     "build=open"
                 } else {
@@ -2966,7 +2966,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
                     None => "site=closed".to_string(),
                 };
                 // `Preferences`/`Setup` (`OptionsMenu`): the live test
-                // (`max-brh-cicd/scripts/ui-test-prefs.ps1`) checks opening/closing.
+                // (`cicd/scripts/ui-test-prefs.ps1`) checks opening/closing.
                 let preferences = if app.preferences_dialog().is_some()
                     || matches!(screen, Screen::Preferences(_))
                 {
@@ -3144,7 +3144,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
                             app.open_panel();
                         }
                         Err(error) => {
-                            eprintln!("max-brh: local game: {error}");
+                            eprintln!("game-client: local game: {error}");
                             ctx.status = format!("Local game: {error}");
                             // The start failed (e.g., no planet data for the
                             // phases) — we return to the menu instead of staying on the
@@ -3247,7 +3247,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
                         Err(error) => {
                             // The list stays on screen with the reason (condition 5):
                             // a missing file is visible, not a silent menu reset.
-                            eprintln!("max-brh: mission: {error}");
+                            eprintln!("game-client: mission: {error}");
                             ctx.status = format!("Mission: {error}");
                         }
                     }
@@ -3600,7 +3600,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
                     )
                 }
                 Err(error) => {
-                    eprintln!("max-brh: UI session: {error:#}");
+                    eprintln!("game-client: UI session: {error:#}");
                     format!("Session failed: {error:#}")
                 }
             };
@@ -4096,13 +4096,13 @@ fn parse_level(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<u8
     Ok(value)
 }
 
-/// Repository root, if `cargo run` is launched from `max-brh/` or the root.
+/// Repository root, if `cargo run` is launched from `game-client/` or the root.
 fn repository_root() -> Option<PathBuf> {
     let cwd = std::env::current_dir().ok()?;
 
     for candidate in [cwd.clone(), cwd.join("..")] {
         let candidate = candidate.canonicalize().unwrap_or(candidate);
-        if candidate.join("max-brh").is_dir() && candidate.join("max-original").is_dir() {
+        if candidate.join("game-client").is_dir() && candidate.join("origins/max-original").is_dir() {
             return Some(candidate);
         }
     }
@@ -4113,7 +4113,7 @@ fn repository_root() -> Option<PathBuf> {
 fn print_help() {
     println!(
         "\
-max-brh — клиент M.A.X. (core + net + assets + render)
+game-client — клиент M.A.X. (core + net + assets + render)
 
 ИСПОЛЬЗОВАНИЕ:
     max-brh.exe [ОПЦИИ]                     # по умолчанию — GUI (окно SDL3)
@@ -4231,7 +4231,7 @@ max-brh — клиент M.A.X. (core + net + assets + render)
                          сила зелёного ореола полоски топлива, 0..=100 % (по
                          умолчанию 30 — умеренная)
     --remaster-dir DIR   каталог HD-ассетов и remaster-manifest.json
-                         (по умолчанию max-brh/target/remaster)
+                         (по умолчанию game-client/target/remaster)
     --settings PATH      settings.jsonc с разрешением/сглаживанием/GPU-адаптером/
                          масштабом/полным экраном (приоритет CLI > settings.jsonc >
                          дефолт; по умолчанию settings.jsonc рядом с exe
@@ -4261,7 +4261,7 @@ max-brh — клиент M.A.X. (core + net + assets + render)
     --out <frame.ppm>    записать кадр --new-game в PPM
 
 ДАННЫЕ:
-    --data-dir <dir>     каталог MAX.RES/COLOR.PAL (по умолчанию max-original)
+    --data-dir <dir>     каталог MAX.RES/COLOR.PAL (по умолчанию origins/max-original)
     --assets-dir <dir>   каталог PATCHES.RES (по умолчанию assets)
     --world-dir <dir>    каталог .WRL-карт (по умолчанию рядом с MAX.RES)
     --max-res/--patches/--palette <path>   отдельные пути
@@ -4274,10 +4274,10 @@ max-brh — клиент M.A.X. (core + net + assets + render)
 
 ПРИМЕРЫ:
     max-brh.exe                                     # GUI: меню + партия
-    max-brh.exe --demo max-original\\SAVE1.CAM --turns 5
+    max-brh.exe --demo origins\\max-original\\SAVE1.CAM --turns 5
     max-brh.exe --new-game --world 12 --seed 42 --out frame.ppm
     max-brh.exe --connect 127.0.0.1:8082 --join demo --sdl
-    cargo run -p max_app                             # из max-brh/: GUI (default)
+    cargo run -p max_app                             # из game-client/: GUI (default)
     cargo run -p max_app --features sound            # GUI + звук
     cargo run -p max_app --no-default-features -- --demo ...   # headless
 

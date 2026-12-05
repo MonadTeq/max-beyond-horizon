@@ -15,7 +15,7 @@ fn qa_menu_client_lists_two_deterministic_games() {
 fn default_config_points_at_the_repository_data() {
     let config = QaConfig::new("qa-out");
 
-    assert!(config.data_dir.ends_with("max-original"));
+    assert!(config.data_dir.ends_with("origins/max-original"));
     assert!(config.assets_dir.ends_with("assets"));
     assert_eq!(config.out_dir, PathBuf::from("qa-out"));
     assert_eq!(config.frame_limit, 40_000);

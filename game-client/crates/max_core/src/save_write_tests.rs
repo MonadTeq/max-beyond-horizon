@@ -56,7 +56,7 @@ fn heat_values_are_clamped_to_int8() {
 /// `SaveFile::to_bytes` fail with `ForwardReference`.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn object_numbers_follow_writer_order() {

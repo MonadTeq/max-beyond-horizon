@@ -33,7 +33,7 @@ fn p1_rng_is_deterministic() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn p3_types_are_visible_from_crate_root() {

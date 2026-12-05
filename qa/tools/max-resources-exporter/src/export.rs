@@ -75,10 +75,10 @@ impl ExportOptions {
         let root = repo_root.as_ref();
 
         Self {
-            max_res: root.join("max-original/MAX.RES"),
-            color_pal: root.join("max-original/COLOR.PAL"),
-            flc_dir: root.join("max-original"),
-            units_json: root.join("max-brh/crates/max_app/data/cargo_unit_data.json"),
+            max_res: root.join("origins/max-original/MAX.RES"),
+            color_pal: root.join("origins/max-original/COLOR.PAL"),
+            flc_dir: root.join("origins/max-original"),
+            units_json: root.join("game-client/crates/max_app/data/cargo_unit_data.json"),
             out_root: root.join("max-brh-assets/units"),
             patches: default_patches(root),
             only: None,
@@ -87,12 +87,12 @@ impl ExportOptions {
 }
 
 /// Default `PATCHES.RES`: the historical `assets/` (if still present) or
-/// the shared C++ port directory `max-cpp-port/assets/` (a fallback in
+/// the shared C++ port directory `origins/max-cpp-port/assets/` (a fallback in
 /// `max_app::assets`). `None` — there is nothing to check against `SC_UNITS`.
 fn default_patches(root: &Path) -> Option<PathBuf> {
     [
         root.join("assets/PATCHES.RES"),
-        root.join("max-cpp-port/assets/PATCHES.RES"),
+        root.join("origins/max-cpp-port/assets/PATCHES.RES"),
     ]
     .into_iter()
     .find(|path| path.is_file())
@@ -1167,25 +1167,25 @@ fn write_readme(path: &Path, report: &ExportReport) -> Result<()> {
     out.push_str("## Как перегенерировать\n\n");
     out.push_str("Из корня репозитория:\n\n");
     out.push_str("```sh\n");
-    out.push_str("cd max-brh-qa-tools/max-resources-exporter\n");
+    out.push_str("cd qa/tools/max-resources-exporter\n");
     out.push_str("cargo run --release\n");
     out.push_str("```\n\n");
     out.push_str(
         "Пути по умолчанию — относительно корня репозитория\n\
-(`../../max-original/MAX.RES`, `../../max-original/COLOR.PAL`,\n\
-`../../max-original/*.FLC`,\n\
-`../../max-brh/crates/max_app/data/cargo_unit_data.json`,\n\
-`../../max-cpp-port/assets/PATCHES.RES` для сверки `SC_UNITS`, вывод —\n\
-`../../max-brh-assets/units`). Любой путь переопределяется флагом:\n\n",
+(`../../../origins/max-original/MAX.RES`, `../../../origins/max-original/COLOR.PAL`,\n\
+`../../../origins/max-original/*.FLC`,\n\
+`../../../game-client/crates/max_app/data/cargo_unit_data.json`,\n\
+`../../../origins/max-cpp-port/assets/PATCHES.RES` для сверки `SC_UNITS`, вывод —\n\
+`../../../max-brh-assets/units`). Любой путь переопределяется флагом:\n\n",
     );
     out.push_str("```sh\n");
     out.push_str("cargo run --release -- \\\n");
-    out.push_str("  --res ../../max-original/MAX.RES \\\n");
-    out.push_str("  --pal ../../max-original/COLOR.PAL \\\n");
-    out.push_str("  --flc-dir ../../max-original \\\n");
-    out.push_str("  --units ../../max-brh/crates/max_app/data/cargo_unit_data.json \\\n");
-    out.push_str("  --patches ../../max-cpp-port/assets/PATCHES.RES \\\n");
-    out.push_str("  --out ../../max-brh-assets/units \\\n");
+    out.push_str("  --res ../../../origins/max-original/MAX.RES \\\n");
+    out.push_str("  --pal ../../../origins/max-original/COLOR.PAL \\\n");
+    out.push_str("  --flc-dir ../../../origins/max-original \\\n");
+    out.push_str("  --units ../../../game-client/crates/max_app/data/cargo_unit_data.json \\\n");
+    out.push_str("  --patches ../../../origins/max-cpp-port/assets/PATCHES.RES \\\n");
+    out.push_str("  --out ../../../max-brh-assets/units \\\n");
     out.push_str("  --only TANK,MININGST\n");
     out.push_str("```\n\n");
     out.push_str(
@@ -1307,7 +1307,7 @@ fn write_readme(path: &Path, report: &ExportReport) -> Result<()> {
     ));
 
     out.push_str("## Проверки\n\n");
-    out.push_str("`cargo test` в `max-brh-qa-tools/max-resources-exporter` (числа — см. таблицу\n«Статистика последнего экспорта» выше):\n\n");
+    out.push_str("`cargo test` в `qa/tools/max-resources-exporter` (числа — см. таблицу\n«Статистика последнего экспорта» выше):\n\n");
     out.push_str(concat!(
         "* счётчики: 93 каталога (все `UnitType`), число портретов `P_*`,\n",
         "  fallback-портретов и типов с FLC сверяется с реальными данными;\n",

@@ -1,4 +1,4 @@
-//! Standard window resolutions (`max-brh-docs/development/window-resolutions.md`).
+//! Standard window resolutions (`docs/development/window-resolutions.md`).
 //!
 //! A [`TargetResolution`] is the size of the **window** in screen points — not
 //! the render frame. The logical frame stays 640×480 forever, the render frame

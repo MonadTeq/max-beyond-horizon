@@ -162,7 +162,7 @@ fn speed_changes_by_nine_like_the_keypad_controls() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn draw_paints_background_and_text_only_inside_the_region() {
@@ -230,6 +230,6 @@ fn draw_paints_background_and_text_only_inside_the_region() {
 fn repo_max_res() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
-        .join("max-original")
+        .join("origins/max-original")
         .join("MAX.RES")
 }

@@ -1,4 +1,4 @@
-//! HD raster fonts (`max-brh-docs/development/remaster-hd.md` §R6).
+//! HD raster fonts (`docs/development/remaster-hd.md` §R6).
 //!
 //! The game text is drawn with the **raster** GNW fonts `FONT1.FON`/`FONT2.FON`/
 //! `FONT5.FON` ([`crate::text::gnw`]), not with a TTF: the per-glyph advance, the
@@ -501,7 +501,7 @@ pub fn draw_text_hd(
 /// [`draw_text_hd`] with every atlas texel expanded to an `aa × aa` block.
 ///
 /// This is the SSAA pass
-/// (`max-brh-docs/development/ssaa-design.md`): the frame is rendered at
+/// (`docs/development/ssaa-design.md`): the frame is rendered at
 /// `S·aa`, the font atlas is still the `×S` one, so the text is the nearest
 /// `×aa` upscale of the `×S` line. After the box resolve
 /// ([`crate::frame_scale::downscale_box`]) the glyph is byte-identical to the

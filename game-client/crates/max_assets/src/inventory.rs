@@ -1,6 +1,6 @@
 //! Distribution file inventory — the exact `data-inventory.json` manifest.
 //!
-//! Stage 1 of `max-brh-docs/development/distro-installers.md` §F. [`build`]
+//! Stage 1 of `docs/development/distro-installers.md` §F. [`build`]
 //! walks one game data directory and produces the file manifest of the
 //! standalone distribution: every shipped file with its SHA-256 digest and its
 //! distribution class ([`AssetClass`]). The manifest is deterministic: entries
@@ -13,7 +13,7 @@
 //!
 //! * the required core files `MAX.RES`, `PATCHES.RES`, `COLOR.PAL`;
 //! * every file reference of `MAX.RES` and `PATCHES.RES`: such a record's body
-//!   is an ASCIIZ file name (`max-original-dasm/formats/res.md` §5). The retail
+//!   is an ASCIIZ file name (`origins/max-original-dasm/formats/res.md` §5). The retail
 //!   `MAX.RES` has 721 references to 567 distinct files: 607 `*.spw`,
 //!   71 `*.flc`, 24 `*.wrl`, 16 `*.msc`, 3 `*.mve`; `PATCHES.RES` has one
 //!   (`INTROSUB` → `maxint.json`);
@@ -53,7 +53,7 @@
 //! # Oracle
 //!
 //! The reference and mission counts above are the documented ones
-//! (`max-original-dasm/formats/spw.md` §1, `max-brh-docs/development/
+//! (`origins/max-original-dasm/formats/spw.md` §1, `docs/development/
 //! campaign-missions.md`); `tests/asset_inventory.rs` pins them against the
 //! real data set.
 
@@ -87,7 +87,7 @@ const CAMPAIGN_EPILOGUE_FILE: &str = "WIN9.CAM";
 /// Longest body accepted as an ASCIIZ file reference.
 ///
 /// A reference record stores a bare file name (`"tank1.spw\0"`, 10 bytes;
-/// `max-original-dasm/formats/res.md` §5); `spw.md` §1 counts the references
+/// `origins/max-original-dasm/formats/res.md` §5); `spw.md` §1 counts the references
 /// the same way. Anything longer is a payload, not a name.
 const MAX_REFERENCE_BYTES: u32 = 64;
 
@@ -115,7 +115,7 @@ pub const ALLOWLISTED_MISSING_MUSIC: [&str; 3] = ["BKG7_MSC", "BKG8_MSC", "BKG9_
 
 /// Demo mission files referenced by `SC_D0002`/`SC_D0003` but not shipped by
 /// the retail data set (only `SAVE1.DMO` exists; see
-/// `max-brh-docs/development/campaign-missions.md`).
+/// `docs/development/campaign-missions.md`).
 pub const ALLOWLISTED_MISSING_MISSIONS: [&str; 2] = ["SAVE2.DMO", "SAVE3.DMO"];
 
 /// Categories whose briefings are stored as `DESCR<slot>.<extension>` text

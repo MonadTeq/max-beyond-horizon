@@ -1,7 +1,7 @@
 //! RIFF/WAVE sounds of M.A.X. (`*.SPW` in the game directory).
 //!
-//! All 272 `*.SPW` files from `max-original/` are ordinary WAV files: PCM,
-//! 22050 Hz, mono, 16 bits (`max-original-dasm/formats/spw.md` §1, §8.5).
+//! All 272 `*.SPW` files from `origins/max-original/` are ordinary WAV files: PCM,
+//! 22050 Hz, mono, 16 bits (`origins/max-original-dasm/formats/spw.md` §1, §8.5).
 //! The `.SPW` extension is a trace of the WAV renaming in later print runs; the format has no
 //! structure of its own, so the parser is an ordinary RIFF chunk
 //! walk.

@@ -1,5 +1,5 @@
 //! HD unit sprites: index-domain textures recolored by a CPU palette LUT
-//! (`max-brh-docs/development/remaster-hd.md` §R4, fork 1).
+//! (`docs/development/remaster-hd.md` §R4, fork 1).
 //!
 //! # Why index-domain
 //!

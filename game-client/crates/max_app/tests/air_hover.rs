@@ -1,5 +1,5 @@
 //! Flight animation of hovering aircraft — the port of `UnitInfo::ShakeAir`
-//! (`max-cpp-port/src/unitinfo.cpp:4636-4678`).
+//! (`origins/max-cpp-port/src/unitinfo.cpp:4636-4678`).
 //!
 //! The oracle calls `ShakeAir` from `UnitInfo::Animate` once per order tick for
 //! units with `HOVERING`: every second tick the sprite moves one pixel along

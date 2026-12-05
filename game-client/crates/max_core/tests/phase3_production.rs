@@ -1,6 +1,6 @@
 //! Phase 3 (economy): production — every factory, cost and build time, full cycle.
 //!
-//! Oracle (`max-cpp-port/src`):
+//! Oracle (`origins/max-cpp-port/src`):
 //! * `cargo.cpp:140` — `Cargo_GetRawConsumptionRate` (TRAINHAL 1, LVP/HVP/AIRPLT/
 //!   SHIPYARD 3 per 1× turn; 2× → 4, 4× → 12);
 //! * `buildmenu.cpp:688` — `BuildMenu_GetTurnsToBuild` (`ATTRIB_TURNS` of the type);

@@ -1,6 +1,6 @@
 //! A diagonal step must not be cancelled by a unit standing on the cell corner.
 //!
-//! Oracle: `UnitInfo::Move` (`max-cpp-port/src/unitinfo.cpp:1730-1892`) detects the
+//! Oracle: `UnitInfo::Move` (`origins/max-cpp-port/src/unitinfo.cpp:1730-1892`) detects the
 //! cell change on the last pixel of the step biased one pixel back along the
 //! direction of travel (`(x + distance_x - step_x) / GFX_MAP_TILE_SIZE - grid_x`) and
 //! then sets `grid_x = x / GFX_MAP_TILE_SIZE`; the step destination is validated by

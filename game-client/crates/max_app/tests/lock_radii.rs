@@ -25,7 +25,7 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn fixture_app() -> Option<App> {
-    let root = repo_path("max-original");
+    let root = repo_path("origins/max-original");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !root.join("MAX.RES").is_file() || !root.join("COLOR.PAL").is_file() || !patches.is_file() {
@@ -91,12 +91,12 @@ fn free_cell(app: &App, near: Point) -> Point {
 /// the latch is released.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_lock_pins_the_enemy_scan_and_range_radii() {
     let Some(mut app) = fixture_app() else {
-        eprintln!("test fixture is missing: max-original/MAX.RES");
+        eprintln!("test fixture is missing: origins/max-original/MAX.RES");
 
         return;
     };
@@ -193,7 +193,7 @@ fn the_lock_pins_the_enemy_scan_and_range_radii() {
 /// the GNW rule (`button.c:478-503`, `:670-760`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_release_off_the_lock_button_leaves_the_latch_alone() {

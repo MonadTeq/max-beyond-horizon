@@ -1,6 +1,6 @@
 //! Phase 2 integration: `order.rs` — the client order DSL as a wire payload.
 //!
-//! Oracle: `max-cpp-port/src/` has no counterpart for this payload — the engine
+//! Oracle: `origins/max-cpp-port/src/` has no counterpart for this payload — the engine
 //! takes orders as packet 08 (`Packet08Order`/`OrderPayload`). `order::Order` is
 //! the client-side proposal type ("the server decides legality"), so this file
 //! checks the wire contract (JSON round-trip), the value boundaries and the

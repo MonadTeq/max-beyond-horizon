@@ -1,7 +1,7 @@
 //! Headless mission start: mission registry → descriptor → V70 mission file →
 //! local match.
 //!
-//! Stage 1 of the campaign plan (`max-brh-docs/development/campaign-missions.md`,
+//! Stage 1 of the campaign plan (`docs/development/campaign-missions.md`,
 //! M4). Oracle: `menu.cpp:2052-2098` — `LoadMission(category, game_file_number - 1)`,
 //! `SetNumericValue("game_file_number", …)` and `GameManager_GameLoop(GAME_STATE_10_LOAD_GAME)`;
 //! `game_manager.cpp:1929-1961` — the load branch: `mission->GetCategory()`,

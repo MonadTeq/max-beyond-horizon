@@ -1,8 +1,8 @@
 //! Phase 1 integration: command/event dispatch (`events.rs`).
 //!
-//! Oracle: `max-cpp-port/src/remote.cpp` (`Remote_ProcessNetPackets` and the
+//! Oracle: `origins/max-cpp-port/src/remote.cpp` (`Remote_ProcessNetPackets` and the
 //! `Remote_ReceiveNetPacket_*` handlers), `unitevents.cpp`
-//! (`UnitEventEmergencyStop::Process`) and `max-brh-docs/protocol.md` §8.
+//! (`UnitEventEmergencyStop::Process`) and `docs/protocol.md` §8.
 //!
 //! Scenario shape: commands enqueued in receive order → one tick (delivery at
 //! the start of the loop) → effects on units/barrers → the same batch twice is

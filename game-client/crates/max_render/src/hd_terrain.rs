@@ -1,4 +1,4 @@
-//! HD map tiles (`max-brh-docs/development/remaster-hd.md` §R3).
+//! HD map tiles (`docs/development/remaster-hd.md` §R3).
 //!
 //! `.WRL` terrain tiles carry **no** team colours, no brightness levels and no
 //! palette cycles: the map palette is baked into the pixels, so an HD remaster

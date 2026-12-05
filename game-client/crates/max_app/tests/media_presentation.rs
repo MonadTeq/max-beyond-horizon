@@ -5,7 +5,7 @@
 //! * the music director reads the facade `EventStream` and mutates nothing;
 //! * every missing layer is a visible diagnostic (log/status), never a panic.
 //!
-//! The real-data parts require `max-original/`; a missing data set fails the test.
+//! The real-data parts require `origins/max-original/`; a missing data set fails the test.
 
 #[path = "support/original_data.rs"]
 mod original_data;
@@ -29,8 +29,8 @@ fn root() -> PathBuf {
 
 fn real_config() -> Option<AppConfig> {
     let root = root();
-    let max_res = root.join("max-original/MAX.RES");
-    let color_pal = root.join("max-original/COLOR.PAL");
+    let max_res = root.join("origins/max-original/MAX.RES");
+    let color_pal = root.join("origins/max-original/COLOR.PAL");
     let patches = root.join("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -41,7 +41,7 @@ fn real_config() -> Option<AppConfig> {
         max_res,
         color_pal,
         patches_res: patches,
-        world_dir: Some(root.join("max-original")),
+        world_dir: Some(root.join("origins/max-original")),
         ..Default::default()
     })
 }
@@ -89,7 +89,7 @@ impl AudioBackend for SilentBackend {
 /// Loading the real game data must not change the canonical state bytes.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn snapshot_bytes_do_not_depend_on_the_loaded_content() {
@@ -142,7 +142,7 @@ fn running_the_media_layers_never_changes_the_state() {
     control.universe_mut().begin_local_round();
 
     // The real movie if present, otherwise the placeholder path: both must be inert.
-    let candidate = root().join("max-original/MAXINT.MVE");
+    let candidate = root().join("origins/max-original/MAXINT.MVE");
     let mve = candidate.is_file().then_some(candidate);
     let caption = SubtitleTrack::parse_json(
         r#"{ "subtitle": { "en-US": [ { "start": 0, "end": 100000, "caption": "media" } ] } }"#,

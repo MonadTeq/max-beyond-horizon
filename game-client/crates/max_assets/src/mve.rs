@@ -19,7 +19,7 @@
 //! (5), `SET_PALETTE` (12), `SET_DECODING_MAP` (15), `VIDEO_DATA_11` (17). Video is 8-bit
 //! indexed frames sliced into 8×8 blocks; the decoding map of `VIDEO_DATA_11` is one nibble
 //! per block (the low nibble is the left block, the high one the right). The block codec is an
-//! exact port of `nfPkDecomp` from `max-cpp-port/src/mvelib32.c` (0x0 — copy of the previous
+//! exact port of `nfPkDecomp` from `origins/max-cpp-port/src/mvelib32.c` (0x0 — copy of the previous
 //! frame, 0x1 — of the one before, 0x2/0x3 — motion vectors, 0x4/0x5 — copy with a small
 //! shift, 0x7…0xF — patterns of 2/4/16/64 colors, 0x6 does not occur in M.A.X.
 //! resources and is left a no-op, as in FFmpeg). The frame's `flags & 1` flag
@@ -36,7 +36,7 @@
 //!   change mask (one bit per 8×8 block), decoding map 2 (`0x0F`) holds the block codes;
 //!   blocks with a clear change bit are kept from the previous frame.
 //!
-//! The oracle (`max-cpp-port/src/mvelib32.c`) dispatches all three opcodes but leaves
+//! The oracle (`origins/max-cpp-port/src/mvelib32.c`) dispatches all three opcodes but leaves
 //! `nfDecomp`/`nfDecompChg` as `\todo` stubs, and no M.A.X. resource exercises 0x06/0x10, so
 //! the reconstruction follows the documented Interplay/FFmpeg contract of those two opcodes
 //! (see [`MveInfo::video_formats`] and the `mve` tests with synthetic containers).

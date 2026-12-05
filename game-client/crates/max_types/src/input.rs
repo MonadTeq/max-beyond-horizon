@@ -1,7 +1,7 @@
 //! Command input model — protocol packets as pure data.
 //!
-//! Oracle: `max-cpp-port/src/remote.cpp` (handlers `Remote_ReceiveNetPacket_*`
-//! and order processors `Remote_OrderProcessor{0..5}_Read`), `max-brh-docs/protocol.md`
+//! Oracle: `origins/max-cpp-port/src/remote.cpp` (handlers `Remote_ReceiveNetPacket_*`
+//! and order processors `Remote_OrderProcessor{0..5}_Read`), `docs/protocol.md`
 //! §8.4 (wire field formats) and DESIGN.md §2.4.
 //!
 //! Network encoding (ENet, little-endian, `NetPacket`) is **not here**: that is
@@ -22,12 +22,12 @@
 //! ## Divergences from the C++ port (recorded deliberately)
 //!
 //! * Packet **41** in the C++ port carries only `unit_id` and `mode` (see
-//!   `Remote_SendNetPacket_41`), while `max-brh-docs/protocol.md` §8.4 also describes
+//!   `Remote_SendNetPacket_41`), while `docs/protocol.md` §8.4 also describes
 //!   `grid_x/grid_y/speed/group_speed/shots/move_fraction`. In
 //!   [`Packet41MoveFinished`] these fields exist (the protocol is a contract with max_net), but
 //!   they are applied only if they differ from the already known state; see
 //!   `max_core::events::apply_command`.
-//! * Packet **38** in the C++ port does not carry `grid_x/grid_y`, while `max-brh-docs/protocol.md`
+//! * Packet **38** in the C++ port does not carry `grid_x/grid_y`, while `docs/protocol.md`
 //!   §8.4 describes them; the field is kept in the structure for compatibility and
 //!   is applied as "the current cell of the owner" (C++: `Remote_RelocateUnit`).
 //! * Packet **53** (complex totals) is not implemented in the C++ port at all; in Rust there are
@@ -43,7 +43,7 @@ use crate::team::{ResearchTopicInfo, TeamId};
 pub const MAX_TEAM_COUNT: usize = 4;
 
 /// Number of attributes carried by upgrade packets 10/20 (13 `u16`
-/// values in a fixed order, `max-brh-docs/protocol.md` §8.4).
+/// values in a fixed order, `docs/protocol.md` §8.4).
 pub const UPGRADE_VALUE_COUNT: usize = 13;
 
 /// Processor level of the packet 08 payload (`Remote_OrderProcessor{0..5}`).
@@ -275,7 +275,7 @@ pub struct Packet38Move {
 /// Packet **41** — movement finished (`BlockedOnPathRequest` at the receiver).
 ///
 /// In the C++ port only `unit_id` + `mode` are transmitted; the other fields are from
-/// `max-brh-docs/protocol.md` §8.4 (see the module header). They are `Option` so that the sender
+/// `docs/protocol.md` §8.4 (see the module header). They are `Option` so that the sender
 /// can build the "port" (short) form of the packet: `None` = the field is not transmitted and
 /// is not applied.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -418,7 +418,7 @@ pub struct Packet53ComplexSummary {
 /// Packet **09** — team state: gold, upgrade spending, research allocation, name.
 ///
 /// Oracle: `Remote_SendNetPacket_09` / `Remote_ReceiveNetPacket_09`
-/// (`max-cpp-port/src/remote.cpp:2067/2088`). Wire layout (little endian, byte for
+/// (`origins/max-cpp-port/src/remote.cpp:2067/2088`). Wire layout (little endian, byte for
 /// byte):
 ///
 /// | Field | Type |
@@ -614,7 +614,7 @@ pub struct Packet12MissionSupply {
     pub proximity_alert_ack: u8,
 }
 
-/// Packet type identifier (`max-brh-docs/protocol.md` §8.4, numbers after
+/// Packet type identifier (`docs/protocol.md` §8.4, numbers after
 /// `TRANSPORT_APPL_PACKET_ID`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[repr(u8)]

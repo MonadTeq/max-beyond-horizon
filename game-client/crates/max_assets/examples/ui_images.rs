@@ -1,7 +1,7 @@
 //! Parses UI images from `MAX.RES` (FRAMEPIC/PANELTOP/PANELBTM) and dumps them to BMP.
 //!
 //! ```sh
-//! cargo run -p max_assets --example ui_images -- ../max-original/MAX.RES /tmp/ui
+//! cargo run -p max_assets --example ui_images -- ../origins/max-original/MAX.RES /tmp/ui
 //! ```
 
 use std::env;
@@ -16,7 +16,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = env::args().skip(1);
     let res_path = args
         .next()
-        .unwrap_or_else(|| "../../max-original/MAX.RES".to_string());
+        .unwrap_or_else(|| "../../origins/max-original/MAX.RES".to_string());
     let out_prefix = args.next().unwrap_or_else(|| "ui".to_string());
 
     let archive = ResArchive::open(&res_path)?;

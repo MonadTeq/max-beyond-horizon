@@ -1,22 +1,22 @@
 //! Unit tests of the game-data access layer (`art-bank::data`).
 //!
-//! The tests need the licensed `max-original/` data and skip with a message when it
+//! The tests need the licensed `origins/max-original/` data and skip with a message when it
 //! is absent (a clean checkout), exactly like the client's real-data tests.
 
 use super::*;
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
+        .join("../../..")
         .canonicalize()
-        .expect("the crate lives in <repo>/max-brh-qa-tools/art-bank")
+        .expect("the crate lives in <repo>/qa/tools/art-bank")
 }
 
 fn data() -> Option<GameData> {
     let root = repo_root();
 
-    if !root.join("max-original/MAX.RES").is_file() {
-        eprintln!("skipped: max-original/MAX.RES отсутствует");
+    if !root.join("origins/max-original/MAX.RES").is_file() {
+        eprintln!("skipped: origins/max-original/MAX.RES отсутствует");
 
         return None;
     }

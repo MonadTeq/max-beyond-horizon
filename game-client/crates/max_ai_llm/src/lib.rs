@@ -1,6 +1,6 @@
 //! `max_ai_llm` — the LLM player driver of M.A.X. BRH.
 //!
-//! Design: `max-brh-docs/architecture/ai-plugin-design.md` §5 (the LLM path) and the
+//! Design: `docs/architecture/ai-plugin-design.md` §5 (the LLM path) and the
 //! owner decisions of §9.0: an **OpenAI-compatible** HTTP interface with a swappable
 //! provider, the provider/model/key configured **per slot** (N11), the LLM allowed to
 //! chat, and `BuiltinForTurn` as the default fallback. Phase F2 (`ai-plugin-design.md`

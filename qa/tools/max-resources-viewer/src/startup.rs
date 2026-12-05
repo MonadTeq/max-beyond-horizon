@@ -4,7 +4,7 @@
 //!
 //! 1. the path from the command line argument (`--res PATH` or a positional one);
 //! 2. the default paths: next to the `.exe`, in `CWD`, up the directory tree
-//!    (`max-original/MAX.RES` — that is how the repository root is found);
+//!    (`origins/max-original/MAX.RES` — that is how the repository root is found);
 //! 3. the native `Укажите файл MAX.RES` dialog (SDL3) if nothing was found.
 //!
 //! The module deliberately does not depend on SDL: the dialog is passed in as a closure
@@ -25,7 +25,7 @@ pub const RES_FILE_NAME: &str = "MAX.RES";
 /// The system palette name.
 pub const PAL_FILE_NAME: &str = "COLOR.PAL";
 /// The directory with the original assets in the repository.
-pub const ORIGINAL_DIR: &str = "max-original";
+pub const ORIGINAL_DIR: &str = "origins/max-original";
 
 /// The result of the native file dialog.
 ///
@@ -289,11 +289,11 @@ mod tests {
         );
         assert_eq!(
             candidates[1],
-            path("/repo/tools/editor/target/release/max-original/MAX.RES")
+            path("/repo/tools/editor/target/release/origins/max-original/MAX.RES")
         );
         assert_eq!(
             candidates[2],
-            path("/repo/tools/editor/target/max-original/MAX.RES"),
+            path("/repo/tools/editor/target/origins/max-original/MAX.RES"),
             "сразу за exe идёт поиск вверх по дереву от каталога exe"
         );
         assert!(
@@ -301,8 +301,8 @@ mod tests {
             "CWD/MAX.RES должен быть кандидатом: {candidates:?}"
         );
         assert!(
-            candidates.contains(&path("/repo/tools/editor/max-original/MAX.RES")),
-            "CWD/max-original/MAX.RES должен быть кандидатом: {candidates:?}"
+            candidates.contains(&path("/repo/tools/editor/origins/max-original/MAX.RES")),
+            "CWD/origins/max-original/MAX.RES должен быть кандидатом: {candidates:?}"
         );
     }
 
@@ -312,13 +312,13 @@ mod tests {
         let cwd = Path::new("/repo/tools/editor");
         let candidates = default_candidates_for(Some(exe), Some(cwd));
 
-        let repo_root = path("/repo/max-original/MAX.RES");
+        let repo_root = path("/repo/origins/max-original/MAX.RES");
         assert!(
             candidates.contains(&repo_root),
             "вверх по дереву должен находиться корень репозитория: {candidates:?}"
         );
         assert!(
-            candidates.contains(&path("/max-original/MAX.RES")),
+            candidates.contains(&path("/origins/max-original/MAX.RES")),
             "поиск идёт до корня файловой системы: {candidates:?}"
         );
     }
@@ -338,10 +338,10 @@ mod tests {
     fn resolve_max_res_skips_missing_candidates_in_order() {
         let candidates = vec![
             path("/exe/MAX.RES"),
-            path("/work/max-original/MAX.RES"),
+            path("/work/origins/max-original/MAX.RES"),
             path("/work/MAX.RES"),
         ];
-        let present = path("/work/max-original/MAX.RES");
+        let present = path("/work/origins/max-original/MAX.RES");
 
         assert_eq!(
             resolve_max_res(&candidates, |candidate| candidate == present),
@@ -355,7 +355,7 @@ mod tests {
         let exe = Path::new("/repo/tools/editor/target/release/max-resources-viewer.exe");
         let cwd = Path::new("/repo/tools/editor");
         let candidates = default_candidates_for(Some(exe), Some(cwd));
-        let repo_res = path("/repo/max-original/MAX.RES");
+        let repo_res = path("/repo/origins/max-original/MAX.RES");
 
         let resolved = resolve_startup_res(
             None,
@@ -392,10 +392,10 @@ mod tests {
     fn first_existing_default_is_selected_in_order() {
         let candidates = vec![
             path("/exe/MAX.RES"),
-            path("/repo/max-original/MAX.RES"),
-            path("/work/max-original/MAX.RES"),
+            path("/repo/origins/max-original/MAX.RES"),
+            path("/work/origins/max-original/MAX.RES"),
         ];
-        let present = path("/work/max-original/MAX.RES");
+        let present = path("/work/origins/max-original/MAX.RES");
 
         let resolved = resolve_startup_res(
             None,
@@ -475,8 +475,8 @@ mod tests {
 
     #[test]
     fn palette_is_looked_up_next_to_res() {
-        let res = Path::new("/repo/max-original/MAX.RES");
-        let expected = path("/repo/max-original/COLOR.PAL");
+        let res = Path::new("/repo/origins/max-original/MAX.RES");
+        let expected = path("/repo/origins/max-original/COLOR.PAL");
         let stub = stub_palette();
         let mut loaded_from = None;
 
@@ -493,7 +493,7 @@ mod tests {
 
     #[test]
     fn explicit_palette_has_priority() {
-        let res = Path::new("/repo/max-original/MAX.RES");
+        let res = Path::new("/repo/origins/max-original/MAX.RES");
         let explicit = Path::new("/opt/palettes/COLOR.PAL");
         let stub = stub_palette();
         let mut attempts = Vec::new();
@@ -514,9 +514,9 @@ mod tests {
 
     #[test]
     fn broken_explicit_palette_falls_back_to_adjacent() {
-        let res = Path::new("/repo/max-original/MAX.RES");
+        let res = Path::new("/repo/origins/max-original/MAX.RES");
         let explicit = Path::new("/opt/palettes/COLOR.PAL");
-        let adjacent = path("/repo/max-original/COLOR.PAL");
+        let adjacent = path("/repo/origins/max-original/COLOR.PAL");
         let stub = stub_palette();
 
         let load = load_palette_with(Some(explicit), res, |candidate| {
@@ -535,7 +535,7 @@ mod tests {
 
     #[test]
     fn missing_palette_warns_but_editor_gets_a_stub() {
-        let res = Path::new("/repo/max-original/MAX.RES");
+        let res = Path::new("/repo/origins/max-original/MAX.RES");
         let load = load_palette_with(None, res, |_| Err("No such file".to_string()));
 
         assert_eq!(load.path, None);

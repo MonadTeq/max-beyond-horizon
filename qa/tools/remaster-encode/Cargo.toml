@@ -5,17 +5,17 @@ edition = "2021"
 license = "GPL-3.0-or-later"
 description = "R2 (HD remaster) build-time KTX2 encoder: lossless sources -> ETC1S/UASTC .ktx2 + remaster-manifest.json"
 
-# A separate Cargo project (its own Cargo.lock), not part of the max-brh workspace.
+# A separate Cargo project (its own Cargo.lock), not part of the game-client workspace.
 [workspace]
 
 [dependencies]
 anyhow = "1"
 # The R1 loader's own manifest types (`max_assets::remaster`) are used in the tests,
 # so the emitted JSON cannot drift from what the game reads.
-max_assets = { path = "../../max-brh/crates/max_assets" }
+max_assets = { path = "../../../game-client/crates/max_assets" }
 # Real game art for the sample sources: the same decoders the client uses (WRL tile,
 # FRAMEPIC chrome, TANK sprite frame).
-max_render = { path = "../../max-brh/crates/max_render" }
+max_render = { path = "../../../game-client/crates/max_render" }
 
 # The encoder selected in R0: a pure-Rust port of Khronos KTX-Software (libktx).
 # Pinned exactly; `Cargo.lock` is committed, which is part of the determinism contract.

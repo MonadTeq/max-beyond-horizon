@@ -1,7 +1,7 @@
 //! Unit tests of the HD font adapter: the canonical atlas layout, the coverage
 //! transport, per-font fallback and clipping. The public contract (metrics ×S,
 //! the exact `×S` upscale of the 1:1 relief, the R1 tag path) is covered by
-//! `tests/hd_text.rs`, per `max-brh-docs/development/test-organization.md`.
+//! `tests/hd_text.rs`, per `docs/development/test-organization.md`.
 
 use super::*;
 

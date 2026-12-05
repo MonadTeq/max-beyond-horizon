@@ -672,7 +672,7 @@ impl Default for GameSetupForm {
             victory_text: String::new(),
             status: String::new(),
             minimaps: (0..24).map(|_| None).collect(),
-            world_dir: PathBuf::from("max-original"),
+            world_dir: PathBuf::from("origins/max-original"),
             clan_team: 0,
             clan_selection: max_core::enums::TeamClan::Random,
             llm_models: Vec::new(),

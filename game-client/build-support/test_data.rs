@@ -1,6 +1,6 @@
 // Shared build-script support for the licensed original game data.
 //
-// The Interplay data (`max-original/`, `max-cpp-port/assets/`) and the five
+// The Interplay data (`origins/max-original/`, `origins/max-cpp-port/assets/`) and the five
 // real-data fixtures derived from it are **not** in git (owner decision: only a
 // licensed copy may be used). A clean checkout therefore has neither the
 // originals nor the fixture copies, while a developer machine usually has both.

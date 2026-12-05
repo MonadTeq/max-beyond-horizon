@@ -1,16 +1,16 @@
 # remaster-encode — the build-time KTX2 encoder (R2, HD remaster)
 
-The tool of the **R2** gate of the `max-brh-docs/development/remaster-hd.md`
+The tool of the **R2** gate of the `docs/development/remaster-hd.md`
 track: lossless sources → `.ktx2` (ETC1S + UASTC) + `remaster-manifest.json` in
 `target/remaster/` (outside git). A standalone Cargo project with its own
-`Cargo.lock`, **not part** of the `max-brh` workspace and does not change the
-game's prod code: it reads `max-original/` through `max_assets`/`max_render`
+`Cargo.lock`, **not part** of the `game-client` workspace and does not change the
+game's prod code: it reads `origins/max-original/` through `max_assets`/`max_render`
 (the same decoders as the client) and writes only into `target/`.
 
 ## Commands
 
 ```sh
-cd max-brh-qa-tools/remaster-encode
+cd qa/tools/remaster-encode
 
 # 1. Lossless sources from real data: the GREEN_1.WRL tile (64×64 and ×4 256×256),
 #    FRAMEPIC 640×480, a TANK frame → target/remaster-sources/*.png
@@ -23,11 +23,11 @@ cargo run --release -- encode
 cargo run --release -- encode --verify
 
 # 4. The «two runs byte-for-byte» gate: two directories and diff
-cargo run --release -- encode --out ../../target/remaster-run1
-cargo run --release -- encode --out ../../target/remaster-run2
+cargo run --release -- encode --out ../../../target/remaster-run1
+cargo run --release -- encode --out ../../../target/remaster-run2
 ```
 
-`--root` — the repository root (the directory with `max-original/MAX.RES`);
+`--root` — the repository root (the directory with `origins/max-original/MAX.RES`);
 without it, the search goes up from the current directory. `--sources`/`--out`
 override the directories, `--primary etc1s|uastc` — the codec `assets[].path`
 points to.
@@ -36,7 +36,7 @@ points to.
 
 `encode::run_with(sources, out, &primary_for, verify)` — the same run, but
 `assets[].path` is chosen **by tag** (`encode::run` is the special case with a
-constant codec). The art bank needs this (`max-brh-qa-tools/art-bank`,
+constant codec). The art bank needs this (`qa/tools/art-bank`,
 `hd-art-production.md`): sprite index maps, shadow masks and font atlases are
 encoded as UASTC, pictures (tiles/chrome/UI) — as ETC1S, all in one manifest.
 Both codecs are still written for every tag; the manifest then has

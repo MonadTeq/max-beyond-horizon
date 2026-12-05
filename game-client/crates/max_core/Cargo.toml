@@ -9,7 +9,7 @@ max_types = { path = "../max_types" }
 serde.workspace = true
 
 # Tracy profiler instrumentation (feature `profile-tracy`), see
-# `max-brh-docs/development/profiling.md`. Optional on purpose: the default
+# `docs/development/profiling.md`. Optional on purpose: the default
 # build links no profiler, and the client is still started only when the run
 # asks for it (`--tracy` / `MAXBRH_TRACY`). `enable` compiles TRACY_ENABLE;
 # `ondemand` collects nothing until a Tracy server connects; `broadcast` +

@@ -175,7 +175,7 @@ fn usage() {
          \x20          accounting and the VRAM quota gate\n\
          \n\
          options:\n\
-         \x20 --root DIR      repository root with max-original/MAX.RES\n\
+         \x20 --root DIR      repository root with origins/max-original/MAX.RES\n\
          \x20                 (default: searched upwards from the CWD)\n\
          \x20 --scales LIST   presentation scales, comma separated (default 2,4)\n\
          \x20 --tile-mode M   extract: identity | xbrz | xbrz-locked | sheet | sheet-locked\n\

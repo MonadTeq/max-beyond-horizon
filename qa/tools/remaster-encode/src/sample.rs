@@ -40,9 +40,9 @@ pub struct Generated {
     pub rgba: Vec<u8>,
 }
 
-/// Builds the sample images from `root` (`max-original/`).
+/// Builds the sample images from `root` (`origins/max-original/`).
 pub fn build(root: &Path) -> Result<Vec<Generated>> {
-    let data_dir = root.join("max-original");
+    let data_dir = root.join("origins/max-original");
     let mut images = Vec::new();
 
     // 1. A real terrain tile (64x64) and its x4 HD variant (256x256).

@@ -1,7 +1,7 @@
 //! Complex power: factory start only with a sufficient balance,
 //! automatic shutdown of buildings on a deficit and the message above the map.
 //!
-//! Oracle — `max-cpp-port`:
+//! Oracle — `origins/max-cpp-port`:
 //! * `cargo.cpp:70-138` — `Cargo_GetNetProduction`/`Cargo_ApplyUnitConsumption`
 //!   (factory construction spends raw+power+life from the complex pool);
 //! * `production_manager.cpp:481-562` — `OptimizePowerProduction`/

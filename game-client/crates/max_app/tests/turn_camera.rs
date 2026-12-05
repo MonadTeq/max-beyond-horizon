@@ -1,7 +1,7 @@
 //! Camera across turn changes (manual-run defect 1): the view must **not** be
 //! re-centred when a new turn starts.
 //!
-//! Oracle: `GameManager_UpdateGui` (`max-cpp-port/src/game_manager.cpp:2407-2492`)
+//! Oracle: `GameManager_UpdateGui` (`origins/max-cpp-port/src/game_manager.cpp:2407-2492`)
 //! does not touch the camera on a normal turn start — it calls
 //! `GameManager_UpdatePanelButtons` only for `GAME_STATE_10_LOAD_GAME` (`:2415-2419`).
 //! For a human team change the camera comes from the team record
@@ -28,7 +28,7 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn local_app() -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
         return None;
@@ -107,7 +107,7 @@ fn run_until_human_turn(app: &mut App, team: TeamId) {
 /// the AI turn and the return of control.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_single_human_keeps_the_camera_across_the_ai_turn() {
@@ -155,7 +155,7 @@ fn a_single_human_keeps_the_camera_across_the_ai_turn() {
 /// stored by `GameManager_GuiSwitchTeam` and restored on the next turn.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hot_seat_restores_each_players_own_camera() {
@@ -216,7 +216,7 @@ fn hot_seat_restores_each_players_own_camera() {
 /// turn over (before the AI acts), not after the AI window.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_human_view_survives_an_ai_turn_in_between() {

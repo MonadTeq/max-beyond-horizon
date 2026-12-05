@@ -1,5 +1,5 @@
 //! Campaign mission 1 map: the V70 surface/cargo data and the planet terrain
-//! must match the Interplay oracle (`max-original/SAVE1.CAM` + `GREEN_5.WRL`).
+//! must match the Interplay oracle (`origins/max-original/SAVE1.CAM` + `GREEN_5.WRL`).
 //!
 //! Defect (fixed here): a mission loaded from V70 (`GAME_STATE_10_LOAD_GAME`,
 //! `game_manager.cpp:1929-1961`) kept the planet of the menu / `--world` assets.
@@ -40,7 +40,7 @@ use max_core::geo::{MAP_HEIGHT, MAP_TILES, MAP_WIDTH};
 use max_core::victory::MissionCategory;
 use max_render::terrain::palette_from_wrl;
 
-/// `max-original/SAVE1.CAM` — campaign 1, "Islands in the Sun" (a copy).
+/// `origins/max-original/SAVE1.CAM` — campaign 1, "Islands in the Sun" (a copy).
 const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 /// V70 layout (`save.md`, `phase4_save.rs`):
@@ -111,7 +111,7 @@ fn assert_state_map_is_the_oracle_save(app: &App, context: &str) {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn v70_load_installs_the_map_and_planet_of_the_header() {
@@ -142,7 +142,7 @@ fn v70_load_installs_the_map_and_planet_of_the_header() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn mission_start_installs_the_planet_of_the_v70_header() {
@@ -190,14 +190,14 @@ fn mission_start_installs_the_planet_of_the_v70_header() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn mission_one_terrain_matches_the_interplay_planet_map() {
     if original_data::original_data_missing() {
         return;
     }
-    let data_dir = repo_path("max-original");
+    let data_dir = repo_path("origins/max-original");
     let oracle_path = data_dir.join(ORACLE_WRL);
 
     assert!(

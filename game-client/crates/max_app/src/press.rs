@@ -1,6 +1,6 @@
 //! GNW button press/release state machine — the `*D` picture and activation.
 //!
-//! Oracle: `max-cpp-port/src/button.c` (`GNW_check_buttons`, `:398-795`) and
+//! Oracle: `origins/max-cpp-port/src/button.c` (`GNW_check_buttons`, `:398-795`) and
 //! `button.cpp` (`Button::SetCaption`, `:412-449`; the released label is
 //! `Fonts_GoldColor (165,175,199)`, the pressed one `Fonts_DarkOrageColor
 //! (5,56,199)`).

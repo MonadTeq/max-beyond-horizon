@@ -1,6 +1,6 @@
 //! Rasterization of resources into RGBA: palettes, transparency, frame strips.
 //!
-//! The conventions are the same as in `max-brh-assets` (`max-brh-qa-tools/max-resources-viewer`), so
+//! The conventions are the same as in `max-brh-assets` (`qa/tools/max-resources-viewer`), so
 //! the unit export stays compatible with the existing one:
 //!
 //! * sprites (`COMMTWR`…`WALDO`) are indexed by `COLOR.PAL`, whose

@@ -42,8 +42,8 @@ fn single_human() -> LocalSetup {
 }
 
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -52,7 +52,7 @@ fn app_with_assets() -> Option<App> {
     }
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"));
     let mut app = App::new(config);
     app.init_assets().expect("ассеты игры");
@@ -62,7 +62,7 @@ fn app_with_assets() -> Option<App> {
 
 /// A match through the real start phases: mobilization → landing → `InGame`.
 fn game_app() -> Option<App> {
-    let world_dir = repo_path("max-original");
+    let world_dir = repo_path("origins/max-original");
 
     if !world_dir.join("SNOW_1.WRL").is_file() {
         eprintln!("unit_menu: нет данных — нет SNOW_1.WRL");
@@ -193,7 +193,7 @@ fn open_menu(app: &mut App, id: UnitId) {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn repeat_click_on_selected_unit_opens_menu() {
@@ -220,7 +220,7 @@ fn repeat_click_on_selected_unit_opens_menu() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn menu_items_follow_unit_type() {
@@ -275,7 +275,7 @@ fn menu_items_follow_unit_type() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn escape_closes_menu_and_does_not_leave_session() {
@@ -303,7 +303,7 @@ fn escape_closes_menu_and_does_not_leave_session() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn menu_is_modal_for_the_map() {
@@ -332,7 +332,7 @@ fn menu_is_modal_for_the_map() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hotkey_and_click_activate_sentry() {
@@ -377,7 +377,7 @@ fn hotkey_and_click_activate_sentry() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn build_item_opens_build_menu() {
@@ -402,7 +402,7 @@ fn build_item_opens_build_menu() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn disabled_item_does_not_act() {
@@ -444,7 +444,7 @@ fn disabled_item_does_not_act() {
 /// list (the oracle opens `RepairShopMenu` regardless of the slot count).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn depot_activate_opens_the_repair_shop_list() {
@@ -482,7 +482,7 @@ fn depot_activate_opens_the_repair_shop_list() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn builder_stop_cancels_the_build_and_build_returns() {
@@ -571,7 +571,7 @@ fn builder_stop_cancels_the_build_and_build_returns() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn frame_shows_menu_over_map() {
@@ -649,7 +649,7 @@ fn unit_menu_actions_are_orders_on_the_wire() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn cursor_mode_repairs_own_unit() {
@@ -701,7 +701,7 @@ fn cursor_mode_repairs_own_unit() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn enter_mode_moves_to_unit() {
@@ -738,7 +738,7 @@ fn enter_mode_moves_to_unit() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn done_item_deselects_and_keeps_game_running() {

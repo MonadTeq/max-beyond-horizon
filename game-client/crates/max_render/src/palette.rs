@@ -1,7 +1,7 @@
 //! The M.A.X. palette and recolor tables.
 //!
-//! Sources (`max-original-dasm/formats/spw.md` §6, the oracle
-//! `max-cpp-port/src/{color.cpp,resource_manager.cpp,world.cpp}`):
+//! Sources (`origins/max-original-dasm/formats/spw.md` §6, the oracle
+//! `origins/max-cpp-port/src/{color.cpp,resource_manager.cpp,world.cpp}`):
 //!
 //! * `COLOR.PAL` — 33 536 bytes: first 256 × RGB at **6 bits** per component,
 //!   then the `RGB555 -> ColorIndex` table (32 768 bytes), which the renderer does not
@@ -20,7 +20,7 @@
 //!   `World::UpdateColorAnimations` (`world.cpp:190`): 11 slot ranges
 //!   that rotate at 2/6/8/9/10 fps. This is the "blinking" of the beacons
 //!   of buildings and of the drill indicator in the original
-//!   (`max-original-dasm/formats/unit-animation.md` §7.3): the sprite frames are not
+//!   (`origins/max-original-dasm/formats/unit-animation.md` §7.3): the sprite frames are not
 //!   flipped, only the colors of the DAC slots change. The implementation is [`ColorCycles`]
 //!   (the clock) + [`rotate_palette`] (the palette snapshot for a frame), see [`COLOR_CYCLES`].
 //!   `dt = 0` does not move the clock, so the palette stays the initial one (the goldens do not
@@ -324,7 +324,7 @@ impl ColorCycle {
 }
 
 /// The original's cycles — a row-by-row port of `World::InitColorCycles`
-/// (`max-cpp-port/src/world.cpp:542-557`).
+/// (`origins/max-cpp-port/src/world.cpp:542-557`).
 ///
 /// `TIMER_FPS_TO_MS(fps) = 1000 / fps`: 9 fps → 111 ms, 6 fps → 166 ms,
 /// 2 fps → 500 ms, 8 fps → 125 ms, 10 fps → 100 ms. The mine beacons use

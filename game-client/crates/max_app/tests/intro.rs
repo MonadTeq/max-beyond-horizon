@@ -23,14 +23,14 @@ fn root() -> PathBuf {
 
 fn assets() -> Option<Assets> {
     let root = root();
-    let max_res = root.join("max-original/MAX.RES");
-    let color_pal = root.join("max-original/COLOR.PAL");
+    let max_res = root.join("origins/max-original/MAX.RES");
+    let color_pal = root.join("origins/max-original/COLOR.PAL");
     let patches = root.join("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
         return None;
     }
-    if !root.join("max-original/MAXINT.MVE").is_file() {
+    if !root.join("origins/max-original/MAXINT.MVE").is_file() {
         return None;
     }
 
@@ -38,7 +38,7 @@ fn assets() -> Option<Assets> {
         max_res,
         color_pal,
         patches_res: patches,
-        world_dir: Some(root.join("max-original")),
+        world_dir: Some(root.join("origins/max-original")),
         ..Default::default()
     };
 
@@ -47,7 +47,7 @@ fn assets() -> Option<Assets> {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn intro_asset_points_to_maxint_mve() {
@@ -69,7 +69,7 @@ fn intro_asset_points_to_maxint_mve() {
 /// data next to `MAX.RES` is readable, not on the main menu.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn startup_screen_starts_with_the_intro_movie() {
@@ -90,7 +90,7 @@ fn startup_screen_starts_with_the_intro_movie() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn intro_decodes_frame_zero_and_scales_to_letterbox() {
@@ -121,7 +121,7 @@ fn intro_decodes_frame_zero_and_scales_to_letterbox() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn intro_advances_by_real_time_and_esc_closes() {
@@ -153,7 +153,7 @@ fn intro_advances_by_real_time_and_esc_closes() {
 /// C3: the real track (stereo 22050 Hz 16-bit delta) is decoded with the frames.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn intro_audio_track_is_decoded_into_chunks() {
@@ -190,7 +190,7 @@ fn intro_audio_track_is_decoded_into_chunks() {
 /// C3: captions are drawn over the video area for the frame that is shown.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn intro_draws_the_caption_of_the_current_frame() {
@@ -263,7 +263,7 @@ fn intro_draws_the_caption_of_the_current_frame() {
 /// Fallback: no movie and no captions — the placeholder is drawn, nothing panics.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_missing_intro_and_missing_subtitles_are_a_placeholder() {

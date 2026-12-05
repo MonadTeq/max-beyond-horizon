@@ -5,7 +5,7 @@ the packet-45 CRC16, the canonical state digest and a mini replay.
 
 `main.cpp` — a standalone `g++` program that executes the **oracle code**:
 
-| What | Source in `max-cpp-port/src` |
+| What | Source in `origins/max-cpp-port/src` |
 |---|---|
 | `crc16()` | `crc16.c:24` (verbatim copy) |
 | `get_crc16_word()` | `game_manager.cpp:2315` (`GameManager_GetCrc16`) |
@@ -84,7 +84,7 @@ Ubuntu 24.04 (as in the task):
 
 ```bash
 docker run --rm -v "D:/dev/max-port-debug:/src" \
-  -w /src/max-brh/tools/sim_vectors ubuntu:24.04 \
+  -w /src/game-client/tools/sim_vectors ubuntu:24.04 \
   bash -c "apt-get update -qq && apt-get install -y -qq g++ >/dev/null && \
            g++ -O2 -std=c++17 -Wall -Wextra main.cpp -o gen && ./gen > vectors.txt"
 ```

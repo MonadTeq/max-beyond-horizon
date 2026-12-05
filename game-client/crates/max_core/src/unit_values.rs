@@ -1,6 +1,6 @@
 //! Unit-type attributes (`UnitValues`) and base-value tables for 93 types.
 //!
-//! Oracle: `max-cpp-port/src/unitvalues.hpp` / `unitvalues.cpp` (the
+//! Oracle: `origins/max-cpp-port/src/unitvalues.hpp` / `unitvalues.cpp` (the
 //! `UnitValues` class, `ATTRIB_*` indices), `teamunits.cpp` (`TeamUnits::Init` —
 //! population from attributes), `attributes.cpp` (the `SC_ATTRI` table),
 //! `clans.cpp` + `resource_manager.cpp` (`ResourceManager_InitClanUnitValues` —
@@ -13,7 +13,7 @@
 //!
 //! The C++ port does not keep the table in code: values are read from the `SC_ATTRI`
 //! resource (JSON, `assets/PATCHES.RES`, `Attributes::LoadResource`). The generator
-//! `max-brh/tools/gen_unit_values.py` extracts and decodes this resource
+//! `game-client/tools/gen_unit_values.py` extracts and decodes this resource
 //! (XOR table `ResourceManager_GenericTable`) and prints
 //! `src/unit_values_tables.in`, which is included here via [`include!`].
 //! Clan modifiers (`CLAN_TRADEOFFS`) come from the `SC_CLANS` resource

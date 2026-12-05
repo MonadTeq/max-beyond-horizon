@@ -28,7 +28,7 @@
 //! the original (not the whole section text). Scrolling, the `BLDUP__/BLDDWN` buttons,
 //! `Done`/`Keys` — 1:1; `Esc` closes the window and returns to the mode, a repeated
 //! `Esc`/RMB/`?` disables the mode. Details — §33
-//! `max-brh-docs/analysis/visual-1to1-status.md`.
+//! `docs/analysis/visual-1to1-status.md`.
 //!
 //! The window palette is the `HELPFRAM` own palette (like the other big images
 //! of the Rust client); the C++ port draws `HELPFRAM` with the system palette, but the indices
@@ -50,7 +50,7 @@ use crate::menu::{
 use crate::panels::UiPalette;
 use crate::ui::{InputEvent, Key};
 
-/// JSON with the help texts (generator `max-brh/tools/gen_help_data.py`).
+/// JSON with the help texts (generator `game-client/tools/gen_help_data.py`).
 pub const HELP_JSON: &str = include_str!("../data/help.json");
 
 /// `HELPFRAM` 301×231 (`Window(HELPFRAM, …)`).

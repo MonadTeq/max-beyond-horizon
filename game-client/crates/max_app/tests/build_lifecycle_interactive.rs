@@ -43,7 +43,7 @@ fn repo_path(relative: &str) -> PathBuf {
 
 /// Application with real assets (`BLDMRK1..5` sprites are needed).
 fn local_app() -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
         return None;
@@ -380,7 +380,7 @@ fn run_build_cycle() {
 /// cancel construction on an attempted move and does not waste the order.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn left_click_while_building_is_no_go_and_keeps_the_site() {
@@ -514,7 +514,7 @@ fn left_click_while_building_is_no_go_and_keeps_the_site() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn interactive_build_cycle_with_real_dt_marks_and_reveals_on_left_click() {

@@ -1,7 +1,7 @@
 //! PNG codec: no external dependencies (std only).
 #![allow(dead_code)]
 //!
-//! Copied from `max-brh/crates/max_app/src/qa/png.rs` (the same format and
+//! Copied from `game-client/crates/max_app/src/qa/png.rs` (the same format and
 //! deflate) and extended with [`RgbaImage`] / [`encode_rgba`] for exporting sprites,
 //! cursors and shadows with real alpha (color type 6). RGB [`Image`] frames
 //! are still written as an indexed (PLTE) or truecolor PNG.

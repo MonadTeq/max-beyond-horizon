@@ -1,13 +1,13 @@
 //! V70 save format: `&[u8]` ⇄ [`SaveFile`].
 //!
-//! Oracle: `max-cpp-port/src/saveload.cpp` (`SaveLoad_LoadFormatV70`,
+//! Oracle: `origins/max-cpp-port/src/saveload.cpp` (`SaveLoad_LoadFormatV70`,
 //! `SaveLoad_Save`), `smartfile.cpp/.hpp` (class serializer: u16 object
 //! indices, `ReadObject`/`WriteObject`/`ReadObjectCount`),
 //! `unitinfo.cpp` (`UnitInfo::FileLoad`/`FileSave`, the `V70` branch),
 //! `unitvalues.cpp`, `complex.cpp`, `groundpath.cpp`, `airpath.cpp`,
 //! `builderpath.cpp`, `hash.cpp`, `heatmap.cpp` (`LoadV70`),
 //! `message_manager.cpp` (logs), `aiplayer.cpp` (`AiPlayer::FileLoad`),
-//! plus `max-brh-docs/state-model.md` §3 and `max-cpp-port-max-brh-docs/save.md`.
+//! plus `docs/state-model.md` §3 and `origins/max-cpp-port-docs/save.md`.
 //!
 //! ## File object model
 //!

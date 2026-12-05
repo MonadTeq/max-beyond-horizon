@@ -1,4 +1,4 @@
-# flic_vectors v1 — C++ эталон (max-cpp-port/src/flicsmgr.cpp).
+# flic_vectors v1 — C++ эталон (origins/max-cpp-port/src/flicsmgr.cpp).
 # vector <file> <frame> <width> <height> <hex pixels>
 # digests <file> <frames> <fnv1a-32 каждого кадра>
 # files <count> <frames>

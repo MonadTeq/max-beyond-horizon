@@ -1,7 +1,7 @@
 //! Presentation clock and focus policy of the SDL client (task 1.4.2).
 //!
 //! Rendering is presentation: it observes the simulation and never drives it
-//! (guardrail A2, `max-brh-cicd/scripts/check_render_readonly.py`). This module
+//! (guardrail A2, `cicd/scripts/check_render_readonly.py`). This module
 //! keeps that split true for **time** as well:
 //!
 //! * the simulation advances in fixed [`SIMULATION_DT`] steps at

@@ -1,6 +1,6 @@
 //! M-AI (F1): a local match whose computer slot is led by an external driver.
 //!
-//! `max-brh-docs/architecture/ai-plugin-design.md` §6.3 and §7 (phase F1). What is
+//! `docs/architecture/ai-plugin-design.md` §6.3 and §7 (phase F1). What is
 //! checked end to end, through the real application:
 //!
 //! 1. the setup form offers the driver choice on a `Computer` slot and writes it into
@@ -32,7 +32,7 @@ fn repo_path(relative: &str) -> PathBuf {
 
 /// Application with real assets (the map cannot be generated without them).
 fn local_app() -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
         return None;
@@ -164,7 +164,7 @@ fn the_setup_form_cycles_the_driver_of_a_computer_slot() {
 /// The match starts with the driver installed on GREEN only.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_driver_slot_is_installed_and_reported() {
@@ -200,7 +200,7 @@ fn the_driver_slot_is_installed_and_reported() {
 /// for the driver's slot.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_driver_plays_its_turn_and_the_match_advances() {
@@ -290,7 +290,7 @@ fn setup_vs_bt_tree() -> LocalSetup {
 /// AI creates no task for it).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_bt_tree_slot_plays_the_training_tree() {
@@ -380,7 +380,7 @@ fn the_bt_tree_slot_plays_the_training_tree() {
 /// port's own AI leads the computer slot (the control of the test above).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_match_without_a_driver_keeps_the_builtin_ai() {

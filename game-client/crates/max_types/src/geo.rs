@@ -1,6 +1,6 @@
 //! Integer geometry: points, directions, map dimensions.
 //!
-//! Port of `max-cpp-port/src/point.hpp` and `path.hpp`:
+//! Port of `origins/max-cpp-port/src/point.hpp` and `path.hpp`:
 //! * [`Point`] — `int16_t x, y` (arithmetic via `int` with narrowing, as in C++);
 //! * [`PathStep`] — `int8_t x, y` (path step);
 //! * [`Direction`] — 8 directions clockwise from north;

@@ -910,13 +910,13 @@ mod tests {
 
     fn workspace_path(relative: &str) -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
+            .join("../../..")
             .join(relative)
     }
 
     fn state() -> Option<EditorState> {
-        let max_res = workspace_path("max-original/MAX.RES");
-        let pal = workspace_path("max-original/COLOR.PAL");
+        let max_res = workspace_path("origins/max-original/MAX.RES");
+        let pal = workspace_path("origins/max-original/COLOR.PAL");
         if !max_res.is_file() || !pal.is_file() {
             return None;
         }

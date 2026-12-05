@@ -7,11 +7,11 @@
 //! `assets/PATCHES.RES`). No `SAVE*.CAM` files are committed, so mission-file
 //! resolution is exercised with a temporary data directory.
 //!
-//! Tooling (max-brh-docs/development/test-organization.md): the per-category
+//! Tooling (docs/development/test-organization.md): the per-category
 //! expectations are `#[rstest]` cases, the loader is an rstest `#[fixture]`.
 //! The descriptor inventory is pinned with `insta` snapshots
 //! (`conventions.md` §3.4). Why not golden: the golden infrastructure
-//! (`max-brh-qa/golden/`) holds rendered QA frames and CRC references and does
+//! (`qa/golden/`) holds rendered QA frames and CRC references and does
 //! not cover `PATCHES.RES` descriptors, so a snapshot here is new coverage
 //! rather than a duplicate of a golden file (Ar5: insta is only for snapshots
 //! that have no golden infrastructure). The snapshot text is portable on
@@ -75,7 +75,7 @@ fn temp_data_dir(name: &str) -> PathBuf {
 /// `[0].mission` ends with `SAVE1.CAM`.
 #[cfg_attr(
     not(has_patches_fixture),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[rstest]
 fn campaign_has_nine_missions_starting_with_islands_in_the_sun(registry: Option<MissionRegistry>) {
@@ -105,7 +105,7 @@ fn campaign_has_nine_missions_starting_with_islands_in_the_sun(registry: Option<
 /// Category sizes and C++ resource-id ordering inside each category.
 #[cfg_attr(
     not(has_patches_fixture),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn categories_have_cpp_sizes_and_mission_index_order() {
@@ -186,7 +186,7 @@ fn categories_have_cpp_sizes_and_mission_index_order() {
 /// Registry descriptor equals the independently decoded `SC_C0001`.
 #[cfg_attr(
     not(has_patches_fixture),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn campaign_first_descriptor_matches_sc_c0001_decode() {
@@ -233,7 +233,7 @@ fn campaign_first_descriptor_matches_sc_c0001_decode() {
 /// media `id` accepts a plain string as well as an array (`SC_C0001` video).
 #[cfg_attr(
     not(has_patches_fixture),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[rstest]
 fn story_blocks_and_scripts_are_decoded(registry: Option<MissionRegistry>) {
@@ -289,7 +289,7 @@ fn story_blocks_and_scripts_are_decoded(registry: Option<MissionRegistry>) {
 /// `MissionRegistry::GetMission(category, hash)` finds a descriptor by hash.
 #[cfg_attr(
     not(has_patches_fixture),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[rstest]
 fn mission_is_found_by_declared_hash(registry: Option<MissionRegistry>) {
@@ -317,7 +317,7 @@ fn mission_is_found_by_declared_hash(registry: Option<MissionRegistry>) {
 /// (`mission.cpp:277-291`).
 #[cfg_attr(
     not(has_patches_fixture),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[rstest]
 #[case(MissionCategory::Custom)]
@@ -404,12 +404,12 @@ fn descriptor_inventory(registry: &MissionRegistry) -> String {
 /// Stage 0 inventory of all 66 `SC_*` descriptors: category buckets, resource
 /// order, mission file names, titles and story-block presence.
 ///
-/// Why insta and not golden: `max-brh-qa/golden/` pins rendered QA frames for
+/// Why insta and not golden: `qa/golden/` pins rendered QA frames for
 /// `.qa` scenarios; it holds nothing for the `PATCHES.RES` descriptor set, so
 /// this snapshot adds coverage instead of duplicating a golden file.
 #[cfg_attr(
     not(has_patches_fixture),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn descriptor_inventory_matches_the_snapshot() {
@@ -428,7 +428,7 @@ fn descriptor_inventory_matches_the_snapshot() {
 /// rendered frames, so there is no golden to update.
 #[cfg_attr(
     not(has_patches_fixture),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn campaign_first_story_references_match_the_snapshot() {
@@ -484,7 +484,7 @@ fn campaign_first_story_references_match_the_snapshot() {
 /// missing file leaves the descriptor in place and is a warning.
 #[cfg_attr(
     not(has_patches_fixture),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn mission_files_are_resolved_case_insensitively() {

@@ -1,4 +1,4 @@
-//! Deterministic core RNG — an exact port of `max-cpp-port/src/randomizer.cpp`.
+//! Deterministic core RNG — an exact port of `origins/max-cpp-port/src/randomizer.cpp`.
 //!
 //! Algorithm (DESIGN.md §4.1):
 //! * seeding — **SplitMix64**: `state += 0x9E3779B97F4A7C15`, then

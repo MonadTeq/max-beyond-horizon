@@ -6,7 +6,7 @@
 //! `art-bank extract --scales 4`. This test is the gate of that promise: a fresh
 //! nearest extract has to reproduce every frozen SHA-256 byte for byte.
 //!
-//! It needs `max-original/` (the licensed Interplay data, which CI does not have)
+//! It needs `origins/max-original/` (the licensed Interplay data, which CI does not have)
 //! and the frozen bank, so it skips itself when either is absent. Because the
 //! extract is a deterministic nearest upscale — no model, no upscaler — the replay
 //! is meaningful wherever the original data is present, including a developer
@@ -21,17 +21,17 @@ use art_bank::extract;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
+        .join("../../..")
         .canonicalize()
-        .expect("the crate lives in <repo>/max-brh-qa-tools/art-bank")
+        .expect("the crate lives in <repo>/qa/tools/art-bank")
 }
 
 #[test]
 fn the_x4_bank_reproduces_from_the_frozen_originals() {
     let root = repo_root();
 
-    if !root.join("max-original/MAX.RES").is_file() {
-        eprintln!("skipped: max-original/MAX.RES отсутствует (CI не может гонять гейт)");
+    if !root.join("origins/max-original/MAX.RES").is_file() {
+        eprintln!("skipped: origins/max-original/MAX.RES отсутствует (CI не может гонять гейт)");
 
         return;
     }

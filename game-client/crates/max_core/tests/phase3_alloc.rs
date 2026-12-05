@@ -1,7 +1,7 @@
 //! Phase 3 (economy): mining allocation — raw/fuel/gold shares, the 16-unit cap,
 //! conversion priorities and the per-turn income.
 //!
-//! Oracle (`max-cpp-port/src`):
+//! Oracle (`origins/max-cpp-port/src`):
 //! * `allocmenu.cpp:413-582` — `Allocator::Optimize`, `AllocMenu_Optimize`,
 //!   `AllocMenu_ReduceProduction`, `AllocMenu::Balance` (limit `16 - total_mining`);
 //! * `allocmenu.cpp:457` — `Survey_GetResourcesInArea(..., 1, 16, ...)`;

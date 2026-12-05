@@ -1,5 +1,5 @@
 //! Manual gate of the GPU anti-aliasing and factory-light glow passes and the
-//! performance bench (`max-brh-docs/development/gpu-aa-design.md`,
+//! performance bench (`docs/development/gpu-aa-design.md`,
 //! `bloom-design.md`, `profiling.md`).
 //!
 //! `nextest` runs headless and without a device, so the shader passes themselves
@@ -45,7 +45,7 @@
 //! `PresentMode::Immediate`, so the measured frame time is the real GPU + submit
 //! cost, not the display refresh. A pass cost is the frame time difference to the
 //! same cell without it; the numbers are fixed in
-//! `max-brh-docs/development/profiling.md` (the glow gate is ≤ 0.5 ms at `S = 4`).
+//! `docs/development/profiling.md` (the glow gate is ≤ 0.5 ms at `S = 4`).
 //!
 //! ```sh
 //! cargo run -p max_render --features sdl-from-source --example gpu_aa -- --frames 90

@@ -1,6 +1,6 @@
 //! Frame tests of the `WINDOW_STAT_WINDOW` statistics panel (10,173) 153×48.
 //!
-//! Oracle — `max-cpp-port/src/game_manager.cpp`: `GameManager_UpdateInfoDisplay`
+//! Oracle — `origins/max-cpp-port/src/game_manager.cpp`: `GameManager_UpdateInfoDisplay`
 //! + `GameManager_DrawInfoDisplayRow` (`if (base_value && factor)`). Rows with
 //! a zero base are not drawn by C++, so for a mine (no `SPEED`, `SHOTS`) only
 //! `Hits`, `Cargo` and the complex stock (`Total`) are visible, and for a tank — all four
@@ -31,8 +31,8 @@ fn repo_path(relative: &str) -> PathBuf {
 
 /// `App` with loaded assets and the RED team values from `SC_ATTRI`.
 fn app() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -42,7 +42,7 @@ fn app() -> Option<App> {
 
     let mut app = App::new(
         AppConfig::default()
-            .with_data_dir(repo_path("max-original"))
+            .with_data_dir(repo_path("origins/max-original"))
             .with_assets_dir(repo_path("tests/fixtures/assets")),
     );
 
@@ -101,7 +101,7 @@ fn row_counts(frame: &RgbaBuffer, palette: &UiPalette) -> [usize; 4] {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn mine_panel_frame_skips_speed_and_empty_rows_tank_keeps_them() {
@@ -183,7 +183,7 @@ fn changed_pixels(before: &RgbaBuffer, after: &RgbaBuffer, rect: PixelRect) -> u
 /// and the label — the icon strip stayed the window background.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn stat_rows_draw_the_pip_icons() {
@@ -235,7 +235,7 @@ fn stat_rows_draw_the_pip_icons() {
 /// raw per turn while it builds, and is absent while the factory is off.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn factory_panel_frame_shows_raw_usage_only_while_producing() {

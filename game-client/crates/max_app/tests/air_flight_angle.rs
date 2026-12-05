@@ -2,7 +2,7 @@
 //!
 //! # Oracle
 //!
-//! * `AirPath::AirPath` (`max-cpp-port/src/airpath.cpp:46-62`): an air unit gets
+//! * `AirPath::AirPath` (`origins/max-cpp-port/src/airpath.cpp:46-62`): an air unit gets
 //!   `m_angle = UnitsManager_GetTargetAngle(distance_x, distance_y)`
 //!   (`units_manager.cpp:1711`) — the **octant** direction of the whole straight
 //!   segment (0..7). `AirPath::Execute` turns the aircraft to `m_angle` once

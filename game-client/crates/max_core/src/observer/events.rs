@@ -1,6 +1,6 @@
 //! `AiVisibleEvent` — the per-slot **event delta** of the observation.
 //!
-//! Design: `max-brh-docs/architecture/ai-plugin-design.md` §4.6.2–§4.6.4 and the
+//! Design: `docs/architecture/ai-plugin-design.md` §4.6.2–§4.6.4 and the
 //! owner decisions of 2026-12-02 (§9.6): the AI accepts a snapshot (`PlayerView`,
 //! §4.2) **and** a stream of discrete facts "what changed since the previous tick".
 //! The blackboard of a driver is "the last accepted [`PlayerView`] + the journal of

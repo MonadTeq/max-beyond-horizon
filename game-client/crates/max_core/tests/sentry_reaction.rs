@@ -3,7 +3,7 @@
 //!
 //! # Oracle
 //!
-//! * `UnitsManager_CheckReaction` (`max-cpp-port/src/units_manager.cpp:4709`) —
+//! * `UnitsManager_CheckReaction` (`origins/max-cpp-port/src/units_manager.cpp:4709`) —
 //!   `shots > 0`, no delayed reaction, `Access_IsWithinAttackRange`,
 //!   `Access_IsValidAttackTarget`, `UnitsManager_ShouldAttack` → `ORDER_FIRE`;
 //! * `UnitsManager_ShouldAttack` (`units_manager.cpp:4623`) — the sentry branch
@@ -171,7 +171,7 @@ fn sentry_does_not_fire_at_an_enemy_inside_range_but_unseen() {
 }
 
 /// Reaction fire must **spend** `shots`: `UnitInfo::PrepareFire`
-/// (`max-cpp-port/src/unitinfo.cpp:4805-4818`) takes one `ammo` and one `shots`
+/// (`origins/max-cpp-port/src/unitinfo.cpp:4805-4818`) takes one `ammo` and one `shots`
 /// per shot outside the real-time debug setting, and `UnitsManager_CheckReaction`
 /// (`units_manager.cpp:4712`) refuses a shooter with `shots == 0`. A `TANK` has
 /// `ATTRIB_ROUNDS = 2`, so a sentry fires exactly twice per turn: two shots, then

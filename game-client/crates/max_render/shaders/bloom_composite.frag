@@ -1,7 +1,7 @@
 #version 450
 
 // Glow pass B4 — additive composite at the frame resolution
-// (`max-brh-docs/development/bloom-design.md` §3.2).
+// (`docs/development/bloom-design.md` §3.2).
 //
 // Reads the **anti-aliased** frame (`aa = Fxaa`/`Smaa` output, or the uploaded
 // source at `aa = Off`) and the two blurred quarter-resolution masks, and

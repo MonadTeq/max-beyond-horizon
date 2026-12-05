@@ -7,7 +7,7 @@
 //! `App::draw_units` draws them in the common sprite loop (they are `ORDER_AWAIT`, not
 //! `ORDER_IDLE`), so the frame must change before the first turn.
 //!
-//! The test requires the game data (`max-original/`); a missing data set fails the test.
+//! The test requires the game data (`origins/max-original/`); a missing data set fails the test.
 
 #[path = "support/original_data.rs"]
 mod original_data;
@@ -27,8 +27,8 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -37,7 +37,7 @@ fn app_with_assets() -> Option<App> {
     }
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"))
         // 640×640 — the full-screen fallback without `FRAMEPIC`; the map is entirely ours.
         .with_screen(640, 640);
@@ -64,7 +64,7 @@ fn changed_pixels(
 /// the tape/cones, leaving the slab and the finished building.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn construction_site_is_drawn_on_the_map_until_the_building_is_ready() {

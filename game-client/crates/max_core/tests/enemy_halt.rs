@@ -1,6 +1,6 @@
 //! `enemy_halt` — «Halt movement when enemy is detected» (Preferences).
 //!
-//! Oracle: `Access_UpdateMapStatus` (`max-cpp-port/src/access.cpp:762-868`):
+//! Oracle: `Access_UpdateMapStatus` (`origins/max-cpp-port/src/access.cpp:762-868`):
 //! when scan coverage is added, the unit checks whether a cell with an enemy
 //! it (or its group) can attack has been revealed; if so and the unit
 //! has an active order (`order != ORDER_AWAIT`), `UnitEventEmergencyStop` is queued,

@@ -1,4 +1,4 @@
-//! Repair shop screen — C++ `RepairShopMenu` (`max-cpp-port/src/repairshopmenu.cpp`).
+//! Repair shop screen — C++ `RepairShopMenu` (`origins/max-cpp-port/src/repairshopmenu.cpp`).
 //!
 //! # Why it exists
 //!

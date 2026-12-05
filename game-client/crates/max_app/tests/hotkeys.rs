@@ -44,7 +44,7 @@ fn single_human() -> LocalSetup {
 
 /// A real local match with assets, advanced to the player's turn.
 fn game_app() -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
         return None;
@@ -116,7 +116,7 @@ fn unit(app: &App, id: UnitId) -> max_core::unit::UnitInfo {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn s_is_sentry_and_toggles_back() {
@@ -141,7 +141,7 @@ fn s_is_sentry_and_toggles_back() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_is_attack_and_3_is_the_same_position_key() {
@@ -166,7 +166,7 @@ fn a_is_attack_and_3_is_the_same_position_key() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn position_digits_cover_all_unit_commands() {
@@ -208,7 +208,7 @@ fn position_digits_cover_all_unit_commands() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn letters_cover_enter_load_reload_and_build() {
@@ -252,7 +252,7 @@ fn letters_cover_enter_load_reload_and_build() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn remove_hotkey_opens_the_self_destruct_dialog() {
@@ -273,7 +273,7 @@ fn remove_hotkey_opens_the_self_destruct_dialog() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn command_hotkeys_ignore_foreign_units_and_wrong_order_states() {
@@ -312,7 +312,7 @@ fn command_hotkeys_ignore_foreign_units_and_wrong_order_states() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn enter_ends_the_turn_and_t_opens_the_chat() {
@@ -347,7 +347,7 @@ fn enter_ends_the_turn_and_t_opens_the_chat() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn g_toggles_the_grid_and_f_centres_the_selected_unit() {
@@ -380,7 +380,7 @@ fn g_toggles_the_grid_and_f_centres_the_selected_unit() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn alt_f_opens_the_file_menu_and_s_is_not_save() {
@@ -404,7 +404,7 @@ fn alt_f_opens_the_file_menu_and_s_is_not_save() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn alt_x_opens_the_exit_confirmation() {

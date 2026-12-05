@@ -61,12 +61,12 @@ const DRAWABLES: [(u32, u32, &str); 5] = [
 
 /// Runs the render-memory measurement.
 pub fn run(root: &Path) -> Result<()> {
-    let data_dir = root.join("max-original");
+    let data_dir = root.join("origins/max-original");
     let config = AppConfig {
         max_res: data_dir.join("MAX.RES"),
         color_pal: data_dir.join("COLOR.PAL"),
         patches_res: root
-            .join("max-brh/crates/max_assets/tests/data")
+            .join("game-client/crates/max_assets/tests/data")
             .join("PATCHES.RES"),
         world_dir: Some(data_dir),
         ..AppConfig::default()

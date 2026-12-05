@@ -12,13 +12,13 @@ fn catalog_root_is_the_parent_of_a_marker_directory() {
     assert_eq!(catalog.marker(), Some("data"));
 }
 
-/// A development checkout keeps `max-original/` as the marker.
+/// A development checkout keeps `origins/max-original/` as the marker.
 #[test]
 fn development_marker_keeps_the_repository_as_the_catalog() {
-    let catalog = Catalog::new(Path::new("D:/dev/max-port-debug/max-original"));
+    let catalog = Catalog::new(Path::new("D:/dev/max-port-debug/origins/max-original"));
 
     assert_eq!(catalog.root(), Path::new("D:/dev/max-port-debug"));
-    assert_eq!(catalog.marker(), Some("max-original"));
+    assert_eq!(catalog.marker(), Some("origins/max-original"));
 }
 
 /// A flat layout (`MAX.RES` directly in the game directory) is its own catalog.

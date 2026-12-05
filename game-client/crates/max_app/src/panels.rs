@@ -1,4 +1,4 @@
-//! Filling the 1:1 game window panels (item A of `max-brh-docs/visual-1to1-status.md`).
+//! Filling the 1:1 game window panels (item A of `docs/visual-1to1-status.md`).
 //!
 //! Over `FRAMEPIC` the original (`game_manager.cpp`) draws the pictures of the
 //! buttons/panels from `MAX.RES` and text with the GNW fonts. Here this is collected in

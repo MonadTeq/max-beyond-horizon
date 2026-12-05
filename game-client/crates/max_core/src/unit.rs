@@ -1,11 +1,11 @@
 //! Units: identifiers, paths, `UnitInfo` (simulation fields).
 //!
-//! Oracle: `max-cpp-port/src/unitinfo.hpp` / `unitinfo.cpp` (`class UnitInfo`,
+//! Oracle: `origins/max-cpp-port/src/unitinfo.hpp` / `unitinfo.cpp` (`class UnitInfo`,
 //! `FileLoad`/`FileSave`), `unitpath.hpp`, `groundpath.hpp`, `airpath.hpp`,
 //! `builderpath.hpp` (path data), `point.hpp` (`PathStep`), `unit.hpp`
 //! (flags/`SfxType`).
 //!
-//! Field projection — `max-brh-docs/state-model.md` §3.9/§6.4. `UnitInfo`
+//! Field projection — `docs/state-model.md` §3.9/§6.4. `UnitInfo`
 //! keeps the simulation fields (including the frame state of orders and pixel
 //! `x`/`y`). The presentation fields of C++ `UnitInfo` (shadow, sprite bounds,
 //! brightness, sound, turret offsets/frames, cursor, bobbing) are moved to

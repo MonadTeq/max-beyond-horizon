@@ -1,6 +1,6 @@
 //! DEFECT 1: the rotating radar of the `AWAC` and the mobile `SCANNER`.
 //!
-//! Oracle — `max-cpp-port/src`:
+//! Oracle — `origins/max-cpp-port/src`:
 //!
 //! * `UnitsManager_ProcessOrder` (`units_manager.cpp:3263-3266`) calls
 //!   `UnitInfo::SpinningTurretAdvanceAnimation` for every `SPINNING_TURRET` unit
@@ -19,7 +19,7 @@
 //! presentation clock [`max_app::render::FrameAnimation::turret_step`] rotates the
 //! drawn frame, so the snapshot/CRC do not change.
 //!
-//! The test requires the game data (`max-original/`); a missing data set fails the test.
+//! The test requires the game data (`origins/max-original/`); a missing data set fails the test.
 
 #[path = "support/original_data.rs"]
 mod original_data;
@@ -41,8 +41,8 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     // `PATCHES.RES` lives either in the delivery `assets/` directory or in the
     // C++ port's shared one (`PATCHES_RES_FALLBACKS` in `assets.rs`).
     let patches = [
@@ -64,7 +64,7 @@ fn app_with_assets() -> Option<App> {
     };
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(patches.parent().expect("каталог PATCHES.RES"))
         .with_screen(640, 640);
     let mut app = App::new(config);
@@ -121,7 +121,7 @@ fn render_unit(app: &App, id: max_core::unit::UnitId, animation: FrameAnimation)
 /// `turret_image_index + 1 > image_index_max → turret_image_base`.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn awac_radar_turns_through_thirty_frames_and_wraps() {
@@ -265,7 +265,7 @@ fn awac_radar_turns_through_thirty_frames_and_wraps() {
 /// `SCANNER` — the mobile scanner's radar: `D_SCANNER` declares 16 turret frames.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn mobile_scanner_radar_turns_through_sixteen_frames() {
@@ -324,7 +324,7 @@ fn mobile_scanner_radar_turns_through_sixteen_frames() {
 /// the simulation (`turret_image_index`/snapshot bytes) is untouched.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn turret_clock_is_frame_only_and_follows_the_order_tick() {

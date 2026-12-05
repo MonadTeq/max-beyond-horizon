@@ -1,6 +1,6 @@
 //! Phase 3 (economy): research — all topics, cost, progress distribution, levels.
 //!
-//! Oracle (`max-cpp-port/src`):
+//! Oracle (`origins/max-cpp-port/src`):
 //! * `researchmenu.cpp:109` — `ResearchMenu_UpdateResearchProgress`
 //!   (`turns = (pow(base + 0.1, 7.5) - pow(base, 7.5)) * 256 / factor`);
 //! * `settings.cpp:70-77` — the topic factors (`attack` 16, `shots` 16, `range` 8,

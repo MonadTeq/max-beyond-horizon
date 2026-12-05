@@ -1,6 +1,6 @@
 //! Phase 1 integration: landing the starting armies (`deploy.rs`).
 //!
-//! Oracle: `max-cpp-port/src/game_manager.cpp`
+//! Oracle: `origins/max-cpp-port/src/game_manager.cpp`
 //! (`GameManager_ProcessTeamMissionSupplyUnits`, `GameManager_InitGame`),
 //! `units_manager.cpp` (`UnitsManager_SetInitialMining`,
 //! `UnitsManager_DeployUnit`) and `assets/PATCHES.RES` (`SC_L0001`).

@@ -1,12 +1,12 @@
 # r0-measure — R0 measurements (HD remaster)
 
-The tool for the **R0** gate of the `max-brh-docs/development/remaster-hd.md`
+The tool for the **R0** gate of the `docs/development/remaster-hd.md`
 track: it measures the render memory of the current 640×480, the asset
 inventory with the HD volume (×2/×4) and the KTX2 → RGBA8 transcoder speed. The
-report with the numbers — `max-brh-docs/development/r0-measurements.md`.
+report with the numbers — `docs/development/r0-measurements.md`.
 
 A standalone Cargo project (its own `Cargo.lock`), **not part** of the
-`max-brh` workspace and does not change prod code: it only reads
+`game-client` workspace and does not change prod code: it only reads
 `MAX.RES`/`COLOR.PAL`/`*.WRL` through `max_assets`/`max_render` and loads the
 working set through `max_app::assets::Assets::load` (headless, no SDL, no
 sound).
@@ -14,19 +14,19 @@ sound).
 ## Commands
 
 ```sh
-cd max-brh-qa-tools/r0-measure
+cd qa/tools/r0-measure
 
 # 1. Render memory of the current mode (heap measurements + frame cost at S=1/2/4)
-cargo run --release -- vram --root ../..
+cargo run --release -- vram --root ../../..
 
 # 2. Asset inventory and HD volume (×1/×2/×4), with CSV
-cargo run --release -- inventory --root ../.. --csv ../../build/r0-inventory.csv
+cargo run --release -- inventory --root ../../.. --csv ../../../build/r0-inventory.csv
 
 # 3. Transcoder: basisu (pure Rust) vs ktx-rs (the libktx port) on real graphics
-cargo run --release -- transcode --root ../.. --iterations 30 --dump ../../build/r0-ktx2
+cargo run --release -- transcode --root ../../.. --iterations 30 --dump ../../../build/r0-ktx2
 ```
 
-`--root` — the repository root (the directory with `max-original/MAX.RES`);
+`--root` — the repository root (the directory with `origins/max-original/MAX.RES`);
 without it, the search goes up from the current directory.
 
 ## What and how is measured
@@ -83,7 +83,7 @@ noisy).
 
 ## Reproducibility
 
-- All numbers come from the same `max-original/MAX.RES` (1828 entries) and the
+- All numbers come from the same `origins/max-original/MAX.RES` (1828 entries) and the
   24 `*.WRL`; the crate versions are pinned in `Cargo.lock`.
 - Heap measurements do not depend on struct layout: actual allocations are
   counted.

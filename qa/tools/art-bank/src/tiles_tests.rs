@@ -22,12 +22,12 @@ fn the_tile_palette_is_expanded_with_full_alpha() {
 #[test]
 fn the_bank_maps_every_planet_tile_to_its_tag() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
+        .join("../../..")
         .canonicalize()
         .unwrap();
 
-    if !root.join("max-original/MAX.RES").is_file() {
-        eprintln!("skipped: max-original/MAX.RES отсутствует");
+    if !root.join("origins/max-original/MAX.RES").is_file() {
+        eprintln!("skipped: origins/max-original/MAX.RES отсутствует");
 
         return;
     }

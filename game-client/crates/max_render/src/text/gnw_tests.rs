@@ -135,7 +135,7 @@ fn rendering_matches_the_cpp_reference_bitmaps() {
 fn embedded_fonts_match_the_original_files() {
     for id in GnwFontId::ALL {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../max-original")
+            .join("../../../origins/max-original")
             .join(id.file_name());
 
         if !path.is_file() {

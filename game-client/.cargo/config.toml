@@ -1,4 +1,4 @@
-# Build configuration for the `max-brh` workspace.
+# Build configuration for the `game-client` workspace.
 #
 # Windows: the main thread has a default PE stack of 1 MiB, and the debug build of the
 # headless modes (`--demo`, `--new-game`: save → GameState → ticks) does not fit into it —

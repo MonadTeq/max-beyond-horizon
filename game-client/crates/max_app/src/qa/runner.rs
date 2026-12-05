@@ -61,7 +61,7 @@ pub fn repo_root() -> PathBuf {
 /// QA script run settings.
 #[derive(Debug, Clone)]
 pub struct QaConfig {
-    /// `max-original` directory (`MAX.RES`, `COLOR.PAL`, `.WRL`).
+    /// `origins/max-original` directory (`MAX.RES`, `COLOR.PAL`, `.WRL`).
     pub data_dir: PathBuf,
     /// `assets` directory (`PATCHES.RES`).
     pub assets_dir: PathBuf,
@@ -77,7 +77,7 @@ impl QaConfig {
         let root = repo_root();
 
         Self {
-            data_dir: root.join("max-original"),
+            data_dir: root.join("origins/max-original"),
             assets_dir: root.join("assets"),
             out_dir: out_dir.into(),
             frame_limit: 40_000,
@@ -220,7 +220,7 @@ impl QaRunner {
             .with_assets_dir(&config.assets_dir)
             .with_mode(AppMode::Ui)
             // P3: saves (including autosave) go to the QA output directory, not to
-            // `max-original`: the run leaves no garbage in the game data.
+            // `origins/max-original`: the run leaves no garbage in the game data.
             .with_save_dir(&config.out_dir)
             // S1.4: mission-category saves (`FilePathGameData`) go there too.
             .with_save_data_dir(&config.out_dir);

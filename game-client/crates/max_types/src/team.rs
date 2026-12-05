@@ -5,7 +5,7 @@
 //! (`TeamUnits`) and the attribute table (`UnitValues`) stay in
 //! `max_core::team` — they depend on simulation data.
 //!
-//! Oracle: `max-cpp-port/src/enums.hpp` (`PlayerTeamType`, `TeamClanType`),
+//! Oracle: `origins/max-cpp-port/src/enums.hpp` (`PlayerTeamType`, `TeamClanType`),
 //! `ctinfo.hpp` (`CTInfo`), `teamunits.hpp` (`TeamUnits`, `Complex`, `Cargo`).
 
 use serde::{Deserialize, Serialize};

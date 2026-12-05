@@ -15,7 +15,7 @@
 //! counter, so [`max_app::render::firing_frame_active`] must apply the same gate;
 //! otherwise the whole mission roster is painted firing on its first frame.
 //!
-//! Fixture: `tests/data/save1_v70.cam` — `max-original/SAVE1.CAM`, campaign 1.
+//! Fixture: `tests/data/save1_v70.cam` — `origins/max-original/SAVE1.CAM`, campaign 1.
 
 #[path = "support/original_data.rs"]
 mod original_data;
@@ -32,7 +32,7 @@ use max_core::enums::{unit_flags, UnitOrder, UnitOrderState};
 use max_core::unit::{UnitId, UnitInfo, UnitPresentation};
 use max_render::buffer::RgbaBuffer;
 
-/// `max-original/SAVE1.CAM` (campaign 1, 312 units).
+/// `origins/max-original/SAVE1.CAM` (campaign 1, 312 units).
 const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 fn repo_path(relative: &str) -> PathBuf {
@@ -82,7 +82,7 @@ fn stale_firing_units(app: &App) -> Vec<(UnitId, UnitInfo)> {
 /// The presentation gate: the V70 `recoil_delay` byte is not a shot.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn loaded_mission_units_with_stale_recoil_do_not_show_the_firing_frame() {
@@ -126,9 +126,9 @@ fn loaded_mission_units_with_stale_recoil_do_not_show_the_firing_frame() {
 }
 
 /// Game assets, resolved like `Assets::load` does for the real client: the data
-/// directory plus the `PATCHES.RES` fallbacks (`assets/`, `max-cpp-port/assets/`).
+/// directory plus the `PATCHES.RES` fallbacks (`assets/`, `origins/max-cpp-port/assets/`).
 fn game_assets() -> Option<Assets> {
-    let data_dir = repo_path("max-original");
+    let data_dir = repo_path("origins/max-original");
 
     if !data_dir.join("MAX.RES").is_file() {
         eprintln!("mission_unit_idle: skipped — no game data next to the repository");
@@ -158,7 +158,7 @@ fn render(assets: &Assets, unit: &UnitInfo, presentation: &UnitPresentation) -> 
 /// same unit inside the fire sequence still draws the flash.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn loaded_mission_unit_renders_the_idle_frame_and_still_flashes_when_firing() {

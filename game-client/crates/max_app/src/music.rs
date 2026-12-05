@@ -1,6 +1,6 @@
 //! Background music (D2) — `SoundManager::PlayMusic` / `UpdateMusic`.
 //!
-//! What the oracle plays (`max-cpp-port/src/sound_manager.cpp`):
+//! What the oracle plays (`origins/max-cpp-port/src/sound_manager.cpp`):
 //!
 //! * main menu — `PlayMusic(MAIN_MSC, false)` (`main.cpp:43`, `menu.cpp:2558`);
 //! * a match — `PlayMusic(world / 6 + SNOW_MSC, true)` (`game_manager.cpp:1967/3422`):

@@ -32,8 +32,8 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -42,7 +42,7 @@ fn app_with_assets() -> Option<App> {
     }
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"));
     let mut app = App::new(config);
     app.init_assets().expect("game assets");
@@ -139,7 +139,7 @@ fn log_has(app: &App, needle: &str) -> bool {
 /// (`game_manager.cpp:3496-3501`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn disabling_an_enemy_unit_is_announced_to_the_saboteur() {
@@ -186,7 +186,7 @@ fn disabling_an_enemy_unit_is_announced_to_the_saboteur() {
 /// (`units_manager.cpp:4418-4433`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_disabled_own_unit_is_reported_to_its_owner() {
@@ -232,7 +232,7 @@ fn a_disabled_own_unit_is_reported_to_its_owner() {
 /// (`game_manager.cpp:3489-3494`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn capturing_an_enemy_unit_is_announced() {
@@ -274,7 +274,7 @@ fn capturing_an_enemy_unit_is_announced() {
 /// `snapshot_bytes`/CRC. Re-draining the report twice yields nothing.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_notification_is_not_part_of_the_snapshot() {

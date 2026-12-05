@@ -1,6 +1,6 @@
 //! Frame-side vision (scan) that follows the **visible** sprite.
 //!
-//! Oracle: `Access_UpdateMapStatus` (`max-cpp-port/src/access.cpp:762`) is called
+//! Oracle: `Access_UpdateMapStatus` (`origins/max-cpp-port/src/access.cpp:762`) is called
 //! from `UnitInfo::Move` exactly when the sprite crosses into the next cell
 //! (`unitinfo.cpp:1787-1816`: `grid_x = x / GFX_MAP_TILE_SIZE` and then
 //! `Access_UpdateMapStatus(this, true)` / `(old copy, false)`), so in the original

@@ -206,7 +206,7 @@ fn font_pixels() -> ClassStats {
 
 /// Runs the inventory and prints it as markdown (and optionally CSV).
 pub fn run(root: &Path, csv: Option<&Path>) -> Result<()> {
-    let max_res_path = root.join("max-original").join("MAX.RES");
+    let max_res_path = root.join("origins/max-original").join("MAX.RES");
     let archive = ResArchive::open(&max_res_path)
         .with_context(|| format!("cannot open {}", max_res_path.display()))?;
     let infos = classify_archive(&archive);
@@ -224,7 +224,7 @@ pub fn run(root: &Path, csv: Option<&Path>) -> Result<()> {
         stats.encoded += u64::from(info.size);
     }
 
-    let (tiles_stats, per_map) = terrain_tiles(&root.join("max-original"))?;
+    let (tiles_stats, per_map) = terrain_tiles(&root.join("origins/max-original"))?;
     classes.insert(CLASS_NAMES[0], tiles_stats.clone());
     classes.insert(CLASS_NAMES[9], font_pixels());
 

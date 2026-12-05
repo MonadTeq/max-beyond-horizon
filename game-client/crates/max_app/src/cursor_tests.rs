@@ -62,7 +62,7 @@ fn session_cursor_switches_between_panel_and_map() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn cursor_image_converts_palette_indices_and_hotspot() {
@@ -70,7 +70,7 @@ fn cursor_image_converts_palette_indices_and_hotspot() {
         return;
     }
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAX.RES");
 
     assert!(
         path.is_file(),
@@ -144,7 +144,7 @@ fn the_attack_power_segments_follow_the_cpp_math() {
 /// indices (2 — remaining hits, 1 — damage, the cursor's transparent index — rest).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_enemy_cursor_carries_the_damage_bar() {
@@ -152,7 +152,7 @@ fn the_enemy_cursor_carries_the_damage_bar() {
         return;
     }
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAX.RES");
 
     assert!(
         path.is_file(),

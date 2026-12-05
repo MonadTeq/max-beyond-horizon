@@ -1,6 +1,6 @@
 //! Phase 3 (economy): the complex/connector graph — mine ↔ factories ↔ power.
 //!
-//! Oracle (`max-cpp-port/src`):
+//! Oracle (`origins/max-cpp-port/src`):
 //! * `units_manager.cpp:2051-2225` — `UnitsManager_UpdateConnectors`;
 //! * `unitinfo.cpp:1978-2313` — `AttachComplex`/`AttachToPrimaryComplex`/
 //!   `TestConnections`/`DetachComplex`;

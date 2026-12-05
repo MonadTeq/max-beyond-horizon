@@ -367,7 +367,7 @@ fn decode_ktx_rs(bytes: &[u8], iterations: usize) -> Result<DecodeStats> {
 
 /// Builds the RGBA test images from the original game data.
 fn test_images(root: &Path) -> Result<Vec<TestImage>> {
-    let data_dir = root.join("max-original");
+    let data_dir = root.join("origins/max-original");
     let mut images = Vec::new();
 
     // 1. A real terrain tile (64×64) and its ×4 HD variant (256×256),

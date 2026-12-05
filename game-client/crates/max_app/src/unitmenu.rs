@@ -1,6 +1,6 @@
 //! Command menu of the selected unit (popup `UNTBTN_U/D`) — 1:1 with the C++ port.
 //!
-//! Oracle: `max-cpp-port/src/game_manager.cpp`
+//! Oracle: `origins/max-cpp-port/src/game_manager.cpp`
 //!
 //! * `GameManager_InitPopupButtons` (`game_manager.cpp:3568`) —
 //!   opening conditions, layout, button pictures/labels;
@@ -84,7 +84,7 @@
 //! stored unit to release, exactly like `RepairShopMenu::Activate`
 //! (`repairshopmenu.cpp:661-690`). The master builder does not register the item
 //! (`FindValidPowerGeneratorPosition`). The list of reasons and
-//! references — `max-brh-docs/analysis/visual-1to1-status.md` §33.
+//! references — `docs/analysis/visual-1to1-status.md` §33.
 //!
 //! # Deliberate divergences
 //!

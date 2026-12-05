@@ -1,11 +1,11 @@
 # max_core — design of the deterministic M.A.X. simulation crate (PLAN v6.0)
 
 > Status: **the design for rewriting the core in Rust**.
-> Behavior oracle: `max-cpp-port/src/` (immutable, C++).
-> State specification: `max-brh-docs/state-model.md` (15 enums, 11 structs, V70).
-> Network contract: `max-brh-docs/protocol.md` (lockstep, packets 00–54).
-> RE catalog of the original: `max-original-dasm/functions-named.csv` (the original game's source-file names: `task*.cpp`, `paths_manager.cpp`, `winloss.cpp`, …).
-> Refactoring scaffold: `max-brh/crates/max_core/src/` (`lib.rs`, `map.rs`, `team.rs`, `unit.rs`, `order.rs`).
+> Behavior oracle: `origins/max-cpp-port/src/` (immutable, C++).
+> State specification: `docs/state-model.md` (15 enums, 11 structs, V70).
+> Network contract: `docs/protocol.md` (lockstep, packets 00–54).
+> RE catalog of the original: `origins/max-original-dasm/functions-named.csv` (the original game's source-file names: `task*.cpp`, `paths_manager.cpp`, `winloss.cpp`, …).
+> Refactoring scaffold: `game-client/crates/max_core/src/` (`lib.rs`, `map.rs`, `team.rs`, `unit.rs`, `order.rs`).
 
 ---
 
@@ -66,7 +66,7 @@ output: the game state (GameState) + events for UI/network + CRC digests for des
 
 ## 2. Module tree
 
-Proposed structure of `max-brh/crates/max_core/src/` (flat modules for the core, `ai/tasks/` — nested):
+Proposed structure of `game-client/crates/max_core/src/` (flat modules for the core, `ai/tasks/` — nested):
 
 ```
 lib.rs            — root: modules, re-exports, documentation
@@ -169,7 +169,7 @@ One file per class (all names match the original — proven by
 | `task_path_request.rs` | `taskpathrequest.cpp` | `task_update_terrain.rs` | `taskupdateterrain.cpp` |
 | `task_debugger.rs` | `taskdebugger.cpp` | | |
 
-The full list is verified against `glob(max-cpp-port/src/task*.cpp)` at
+The full list is verified against `glob(origins/max-cpp-port/src/task*.cpp)` at
 implementation time (51 files: the 49 table classes + the `task.cpp` base +
 the `task_manager.cpp` manager).
 
@@ -331,7 +331,7 @@ between ticks are applied in arrival order from the queue (`events.rs`).
 
 ### 4.1 Generating functions (1:1 port)
 
-`max-cpp-port/src/randomizer.cpp` uses **Xoshiro128\*\*** from `XoshiroCpp.hpp`
+`origins/max-cpp-port/src/randomizer.cpp` uses **Xoshiro128\*\*** from `XoshiroCpp.hpp`
 with **SplitMix64** seeding:
 
 ```
@@ -368,7 +368,7 @@ C++: `static_cast<T>((static_cast<int64_t>(next) * value) >> 32)`.
 
 ### 4.3 RNG call sites in the simulation (full audit — phase P1/P6)
 
-From `grep Randomizer_*` over `max-cpp-port/src` (sim-relevant sites; menus/sound/rendering excluded):
+From `grep Randomizer_*` over `origins/max-cpp-port/src` (sim-relevant sites; menus/sound/rendering excluded):
 
 | File | Sites | What is randomized |
 |---|---|---|
@@ -525,8 +525,8 @@ target.
 | Step | Contents |
 |---|---|
 | 1 | `rng.rs` — SplitMix64 + Xoshiro128** + `generate_i64/generate_u64` |
-| 2 | **The reference generator** `max-cpp-port/test/rng_vector_generator.cpp`: compiles only `randomizer.cpp` + `XoshiroCpp.hpp` (no dependencies), prints CSV: for seeds {0, 1, 2, 0xDEADBEEF, 1234567890, 3 random ones} — 100k `next()` and `Generate(x)` for `x ∈ {1,2,5,7,21,24,100,101,31991, size_t(8)}` |
-| 3 | CSV fixtures in `max-brh/crates/max_core/testdata/rng/` + the cross-check test; the generator target in `test/CMakeLists.txt` |
+| 2 | **The reference generator** `origins/max-cpp-port/test/rng_vector_generator.cpp`: compiles only `randomizer.cpp` + `XoshiroCpp.hpp` (no dependencies), prints CSV: for seeds {0, 1, 2, 0xDEADBEEF, 1234567890, 3 random ones} — 100k `next()` and `Generate(x)` for `x ∈ {1,2,5,7,21,24,100,101,31991, size_t(8)}` |
+| 3 | CSV fixtures in `game-client/crates/max_core/testdata/rng/` + the cross-check test; the generator target in `test/CMakeLists.txt` |
 | 4 | The RNG call-site table (§4.3) with the «ported/not» marks — a living audit in DESIGN/the issue tracker |
 
 **Criteria**: all vectors match; the «call counter» test is ready for use by the next phases.
@@ -608,16 +608,16 @@ target.
 
 1. **RNG vectors** (P1) — CSV from `test/rng_vector_generator.cpp` (§7, P1).
 2. **Map** (P2) — the same target with `--dump-map <seed>`: a raw dump of `SurfaceMap`+`ResourceMap`+continents.
-3. **Script replay** (P4+) — the new target `test/reference_runner` in `max-cpp-port/test/`:
+3. **Script replay** (P4+) — the new target `test/reference_runner` in `origins/max-cpp-port/test/`:
    - input: a `.dta` fixture or a clean game (seed/rules) + a text command script (`deploy`, `order 08 <unit> <payload>`, `path 38 …`, `end_turn`, `tick N`);
    - operation: a headless run (the port's `--server` flags, no rendering), line-by-line output: tick/turn number, state CRC16, RNG call counter, the `(unit_id, Packet23Data)` list of changed units, `TeamInfo`, `WinLoss_Status`;
-   - the Rust side: the same script through `max_core` → an identical text dump → `diff`. Scripts and reference dumps are committed to `max-brh/crates/max_core/testdata/replay/`.
+   - the Rust side: the same script through `max_core` → an identical text dump → `diff`. Scripts and reference dumps are committed to `game-client/crates/max_core/testdata/replay/`.
 4. **Order-log** — the port already has `order_log.cpp` (the orders/transitions log): add a canonical-log dump mode → compare with the max_core log (a debug `order_log` module in Rust, `#[cfg(feature)]`).
 5. **Save parity** (P7) — load `.dta`, N turns, dump: byte comparison with the reference C++ save (within the fields the port really writes).
 
 ### 8.3 Fixtures from `.dta` saves
 
-- format V70 (state-model.md + `max-cpp-port-max-brh-docs/save.md`); `save.rs` — a pure `&[u8]` parser/writer;
+- format V70 (state-model.md + `origins/max-cpp-port-docs/save.md`); `save.rs` — a pure `&[u8]` parser/writer;
 - fixtures: real saves (from the game resources) + synthetic ones (generated by the headless port at the N-th scripted turn);
 - directory: `testdata/saves/{name}.dta` + metadata `{name}.json` (seed, rules, scenario description);
 - committing saves obtained nondeterministically is forbidden.
@@ -673,7 +673,7 @@ target.
 
 ## 10. Final key decisions (summary)
 
-1. **Oracle = max-cpp-port** (not the original binary): where the port diverged from V70 (`hits/speed u16`, `gold u32`, `recoil → a field pair`), the sim canon is the port; V70 is only the `save.rs` layer.
+1. **Oracle = origins/max-cpp-port** (not the original binary): where the port diverged from V70 (`hits/speed u16`, `gold u32`, `recoil → a field pair`), the sim canon is the port; V70 is only the `save.rs` layer.
 2. **RNG**: Xoshiro128** + SplitMix64, state `[u32;4]`, 1:1 port; `Generate` with two branches (i64 / u64 for `sizeof` sites); the seed only from the network.
 3. **Collections**: a `SmartList` equivalent (insertion order) — the only iterated collection of units/tasks; `HashMap` — lookup only; the unit hash tables — ordered buckets as in `hash.cpp`.
 4. **No float at runtime**: the `std::pow` research/upgrade formulas — build-time tables generated from C++ (risk 1).

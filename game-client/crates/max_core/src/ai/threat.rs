@@ -1,6 +1,6 @@
 //! Scanning heat maps, threat maps and zone walking.
 //!
-//! Oracle: `max-cpp-port/src/heatmap.cpp/.hpp` (`class HeatMap`,
+//! Oracle: `origins/max-cpp-port/src/heatmap.cpp/.hpp` (`class HeatMap`,
 //! `HeatMapCell`, `Add`/`Remove`/`GetComplete`/`GetStealthSea`/
 //! `GetStealthLand`/`IsVisible`/`Clear`), `threatmap.cpp/.hpp`
 //! (`class ThreatMap`, `GetRiskLevel`, `Update`), `zonewalker.cpp/.hpp`

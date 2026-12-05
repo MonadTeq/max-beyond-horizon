@@ -2,9 +2,9 @@
 //!
 //! # Oracle
 //!
-//! * `max-cpp-port/src/crc16.c` — byte-wise CRC16 (polynomial `0x1021`, MSB
+//! * `origins/max-cpp-port/src/crc16.c` — byte-wise CRC16 (polynomial `0x1021`, MSB
 //!   first, no reflection, initial value chosen by the caller);
-//! * `max-cpp-port/src/game_manager.cpp:2315` — `GameManager_GetCrc16`, a word-wise
+//! * `origins/max-cpp-port/src/game_manager.cpp:2315` — `GameManager_GetCrc16`, a word-wise
 //!   CRC step over a **16-bit** value (equivalent to two byte-wise steps with
 //!   the high byte first — see [`get_crc16_word`]);
 //! * `game_manager.cpp:2327` — `GameManager_GetUnitListChecksum` (which unit
@@ -16,7 +16,7 @@
 //!   (`Remote_ReceiveNetPacket_45`) — only the **transport** of packet 45
 //!   (turn counter + `uint16_t crc_checksum`); the CRC itself is computed by
 //!   `GameManager_CheckDesync` via `crc16()`/`GameManager_GetCrc16`;
-//! * `max-brh-docs/protocol.md` §8.6 — packet 45 as the end-of-turn barrier.
+//! * `docs/protocol.md` §8.6 — packet 45 as the end-of-turn barrier.
 //!
 //! # Two digests
 //!
@@ -28,7 +28,7 @@
 //!   lists and CRC16 of the whole digest. The fields are the simulation subset of
 //!   [`crate::game::GameState::snapshot_bytes`] (without P6 AI tasks/reminders);
 //!   the C++ generator prints exactly the same fields
-//!   `max-brh/tools/sim_vectors/main.cpp`, so the comparison is bit for bit.
+//!   `game-client/tools/sim_vectors/main.cpp`, so the comparison is bit for bit.
 //! * [`state_digest`] — CRC16 "as in packet 45" over the full
 //!   [`crate::game::GameState::snapshot_bytes`] (a desync detector for tests).
 //!
@@ -217,7 +217,7 @@ pub const REPLAY_DIGEST_MAGIC: &[u8; 8] = b"MAXRPL1\0";
 ///
 /// The format is an explicit little-endian writer (DESIGN §6.4: no `serde`, no
 /// `HashMap` iteration). Field order is fixed and matches
-/// `max-brh/tools/sim_vectors/main.cpp` (`write_state_digest`):
+/// `game-client/tools/sim_vectors/main.cpp` (`write_state_digest`):
 ///
 /// | Field | Type |
 /// |---|---|

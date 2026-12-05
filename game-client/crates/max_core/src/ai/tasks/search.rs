@@ -23,7 +23,7 @@
 //! damage-potential map, and the found cell is extended in the direction away from
 //! the task point. The ring scan replaces the C++ spiral cursors (the candidate
 //! set and the nearest-radius order are identical), see the deviation note in
-//! `max-brh-docs/analysis/ai-port-status.md`.
+//! `docs/analysis/ai-port-status.md`.
 //!
 //! Subclasses:
 //!

@@ -1,6 +1,6 @@
 //! Unit menu items B1, sounds D1 and pause D3 — integration checks.
 //!
-//! Oracle — `max-cpp-port`: `units_manager.cpp` (`Popup_OnClick_*`),
+//! Oracle — `origins/max-cpp-port`: `units_manager.cpp` (`Popup_OnClick_*`),
 //! `game_manager.cpp` (`ProcessMouse`, `SetUnitOrder`, `StealUnit`,
 //! `DisableUnit`, `PlayUnitStatusVoice`), `repairshopmenu.cpp` (activate),
 //! `menu.cpp`/`dialogmenu.cpp` (pause).
@@ -26,7 +26,7 @@ fn local_app() -> (App, TeamId) {
     let setup = LocalSetup::default();
 
     if app.start_local_game(&setup).is_err() {
-        panic!("local match cannot be set up without the map data (max-original/)");
+        panic!("local match cannot be set up without the map data (origins/max-original/)");
     }
 
     let team = app.player_team();
@@ -42,7 +42,7 @@ fn simultaneous_moves_app() -> (App, TeamId) {
     setup.play_mode = PlayMode::SimultaneousMoves;
 
     if app.start_local_game(&setup).is_err() {
-        panic!("local match cannot be set up without the map data (max-original/)");
+        panic!("local match cannot be set up without the map data (origins/max-original/)");
     }
 
     let team = app.player_team();
@@ -79,7 +79,7 @@ fn spawn(app: &mut App, unit_type: UnitType, team: TeamId, near: Point) -> Optio
 /// `attack` — the `targeting_mode` toggle (`UnitsManager_Popup_OnClick_TargetingMode`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn attack_item_toggles_targeting_mode() {
@@ -127,7 +127,7 @@ fn attack_item_toggles_targeting_mode() {
 /// (`GameManager_ProcessMouse`, CURSOR_LOAD).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn load_mode_orders_move_to_unit_and_lands_on_arrival() {
@@ -272,7 +272,7 @@ fn load_mode_orders_move_to_unit_and_lands_on_arrival() {
 /// (`GameManager_StealUnit`/`DisableUnit`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn infiltrator_orders_steal_and_disable_with_parent() {
@@ -378,7 +378,7 @@ fn infiltrator_orders_steal_and_disable_with_parent() {
 /// (`UnitsManager_Popup_OnClick_StopRemove`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn bulldozer_remove_orders_clear_with_parent_and_build_time() {
@@ -484,7 +484,7 @@ fn bulldozer_remove_orders_clear_with_parent_and_build_time() {
 /// (the bulldozer `stop`) and the rubble `clear` order.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn build_and_clear_menu_items_queue_the_p4_processor() {
@@ -687,7 +687,7 @@ fn assert_wire_and_apply(app: &mut App, command: &max_core::input::Command) {
 /// (`UnitsManager_Popup_OnClick_UpgradeAll`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn upgrade_all_spends_complex_materials_and_sends_orders() {
@@ -752,7 +752,7 @@ fn upgrade_all_spends_complex_materials_and_sends_orders() {
 /// `ORDER_EXPLODE`/`EXPLODE`.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn self_destruct_dialog_arms_and_orders_explode() {
@@ -825,7 +825,7 @@ fn self_destruct_dialog_arms_and_orders_explode() {
 /// `Alt+P` — `PauseMenu_Menu`: the "Game Paused" dialog and the tick pause.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn alt_p_opens_pause_dialog_and_resumes() {
@@ -864,7 +864,7 @@ fn alt_p_opens_pause_dialog_and_resumes() {
 /// `disable_voice` are taken into account.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn ui_events_queue_cpp_sounds() {
@@ -960,7 +960,7 @@ fn unit_status_voice_matches_cpp_chain() {
 /// sentry would never survey — defect 2 of the manual 1.2 run).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn auto_item_enables_auto_survey_and_leaves_sentry() {
@@ -1102,7 +1102,7 @@ fn auto_item_enables_auto_survey_and_leaves_sentry() {
 /// toggle inert (discrepancy 1 of `analysis/sentry-manual.md` §D).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn manual_item_leaves_sentry_for_await_and_toggles_the_flag() {
@@ -1204,7 +1204,7 @@ fn arm_manual_auto_and_route(app: &mut App, unit_id: UnitId) {
 /// order (discrepancy 2 of `analysis/sentry-manual.md` §D).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn sentry_item_clears_the_manual_flag_auto_survey_and_the_route() {
@@ -1309,7 +1309,7 @@ fn sentry_item_clears_the_manual_flag_auto_survey_and_the_route() {
 /// `ORDER_UNLOAD/INIT` with the chosen passenger as its parent.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn air_transport_activate_unloads_the_cargo() {

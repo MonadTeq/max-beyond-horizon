@@ -1,4 +1,4 @@
-//! Tick profiling (P4, `max-brh-docs/development/PLAN-production.md`).
+//! Tick profiling (P4, `docs/development/PLAN-production.md`).
 //!
 //! Why: at 60 Hz a frame must fit into a budget of ~16.7 ms, and `finish_turn`
 //! (`GameManager_TeamTurnFinish`) is the heaviest point of a turn (victory/defeat,

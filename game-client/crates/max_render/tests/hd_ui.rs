@@ -1,5 +1,5 @@
 //! Integration test of the R5 interface-picture substitution through the public
-//! API (`max-brh-docs/development/test-organization.md`).
+//! API (`docs/development/test-organization.md`).
 //!
 //! The HD payload is the real R1 `.ktx2` fixture; the registry and the capture are
 //! driven exactly like the client does it (`HdUiBank`/`capture_begin`/

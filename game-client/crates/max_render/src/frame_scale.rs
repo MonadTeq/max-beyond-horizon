@@ -1,5 +1,5 @@
 //! Scaling of the fixed 640×480 frame to a window of any size
-//! (item F of `max-brh-docs/visual-1to1-status.md`).
+//! (item F of `docs/visual-1to1-status.md`).
 //!
 //! Plan variant 1: the application always draws a frame of [`crate::layout::WINDOW_WIDTH`]×
 //! [`crate::layout::WINDOW_HEIGHT`] (640×480), and it is output to the window with an
@@ -18,7 +18,7 @@
 //!
 //! The C++ port does it differently — `WindowManager_GetScale` and per-element
 //! scaling (`WindowManager_ScaleWindow`, `WindowManager_RescaleSimpleImage`)
-//! in `max-cpp-port/src/window_manager.cpp`. Our variant was chosen because it gives
+//! in `origins/max-cpp-port/src/window_manager.cpp`. Our variant was chosen because it gives
 //! a strict "pixel-for-pixel" criterion: the source frame is not interpolated, and all
 //! UI coordinates stay 640×480 constants.
 
@@ -180,7 +180,7 @@ impl FrameScale {
 }
 
 /// **Fractional** fit of the frame into a window, in exact integer arithmetic
-/// (`max-brh-docs/development/window-resolutions.md`, owner decision of
+/// (`docs/development/window-resolutions.md`, owner decision of
 /// 2026-11-28).
 ///
 /// [`FrameScale`] is the historical pixel-perfect layout: an integer `N×N`

@@ -3,11 +3,11 @@
 //! Fixtures (`tests/data/`):
 //! * `PATCHES.RES` — a copy of `assets/PATCHES.RES` (84 records, §6 `formats/res.md`);
 //! * `INTROSUB.bin`, `SC_D0002.bin` — resources dumped by the reference
-//!   `max-original-dasm/tools/res_parser.py`;
-//! * `CRATER_3.WRL` — the smallest map from `max-original/*.WRL`
+//!   `origins/max-original-dasm/tools/res_parser.py`;
+//! * `CRATER_3.WRL` — the smallest map from `origins/max-original/*.WRL`
 //!   (669 349 bytes, `tile_count = 154`);
 //! * `crater_3_surface.txt` — the `surface_map` of this map, dumped by
-//!   `max-original-dasm/tools/wrl_parser.py dump-surface` (bit-for-bit reference).
+//!   `origins/max-original-dasm/tools/wrl_parser.py dump-surface` (bit-for-bit reference).
 
 #[path = "support/original_data.rs"]
 mod original_data;
@@ -66,7 +66,7 @@ fn read_surface_reference() -> Vec<u8> {
 
 #[cfg_attr(
     not(has_patches_fixture),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn patches_res_lists_84_entries_with_documented_offsets() {
@@ -127,7 +127,7 @@ fn patches_res_lists_84_entries_with_documented_offsets() {
 
 #[cfg_attr(
     not(has_patches_fixture),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn patches_res_read_matches_python_parser_dumps() {
@@ -170,7 +170,7 @@ fn patches_res_read_matches_python_parser_dumps() {
 
 #[cfg_attr(
     not(has_patches_fixture),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn patches_res_extract_all_returns_every_resource() {
@@ -203,7 +203,7 @@ fn patches_res_extract_all_returns_every_resource() {
 
 #[cfg_attr(
     not(all(has_patches_fixture, has_crater3)),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn res_rejects_bad_signature_and_truncated_files() {
@@ -249,7 +249,7 @@ fn res_rejects_bad_signature_and_truncated_files() {
 
 #[cfg_attr(
     not(has_crater3),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn crater3_header_sections_and_raw_data() {
@@ -346,7 +346,7 @@ fn crater3_header_sections_and_raw_data() {
 
 #[cfg_attr(
     not(has_crater3),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn crater3_surface_map_matches_python_reference_bit_for_bit() {
@@ -412,7 +412,7 @@ fn crater3_surface_map_matches_python_reference_bit_for_bit() {
 
 #[cfg_attr(
     not(all(has_patches_fixture, has_crater3)),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn wrl_open_and_parse_are_identical() {
@@ -435,7 +435,7 @@ fn wrl_open_and_parse_are_identical() {
 
 #[cfg_attr(
     not(all(has_patches_fixture, has_crater3)),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn wrl_accepts_dmo_signature_and_rejects_broken_files() {
@@ -494,7 +494,7 @@ fn wrl_accepts_dmo_signature_and_rejects_broken_files() {
 
 #[cfg_attr(
     not(all(has_patches_fixture, has_crater3)),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn wrl_never_panics_on_truncated_prefixes() {

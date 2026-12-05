@@ -1,6 +1,6 @@
 //! Build script: publish whether the licensed original data is available.
 //!
-//! None of it is in git (`max-original/`, the `CRATER_3.WRL`/`PATCHES.RES`
+//! None of it is in git (`origins/max-original/`, the `CRATER_3.WRL`/`PATCHES.RES`
 //! fixtures). The integration and unit tests that compare against it are marked
 //! `#[ignore = "original game data is not present..."]` on a clean checkout, so
 //! they show up as a visible skip in the JUnit report instead of silently
@@ -17,11 +17,11 @@ fn main() {
     );
     let repo = crate_dir.join("../../..");
 
-    let max_res = repo.join("max-original/MAX.RES").is_file();
+    let max_res = repo.join("origins/max-original/MAX.RES").is_file();
     let crater3 = crate_dir.join("tests/data/CRATER_3.WRL").is_file()
-        || repo.join("max-original/CRATER_3.WRL").is_file();
+        || repo.join("origins/max-original/CRATER_3.WRL").is_file();
     let patches_fixture = crate_dir.join("tests/data/PATCHES.RES").is_file();
-    let shared = repo.join("max-cpp-port/assets");
+    let shared = repo.join("origins/max-cpp-port/assets");
     let inventory =
         max_res && shared.join("PATCHES.RES").is_file() && shared.join("maxint.json").is_file();
 
@@ -37,8 +37,8 @@ fn main() {
     // Watch the data a present checkout has; a missing directory cannot be
     // watched, and a later addition needs the documented build-script rerun.
     for path in [
-        repo.join("max-original/MAX.RES"),
-        repo.join("max-original/CRATER_3.WRL"),
+        repo.join("origins/max-original/MAX.RES"),
+        repo.join("origins/max-original/CRATER_3.WRL"),
         crate_dir.join("tests/data/CRATER_3.WRL"),
         crate_dir.join("tests/data/PATCHES.RES"),
         shared.join("PATCHES.RES"),

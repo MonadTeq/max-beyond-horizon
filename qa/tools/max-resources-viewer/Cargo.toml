@@ -5,13 +5,13 @@ edition = "2021"
 license = "GPL-3.0-or-later"
 description = "M.A.X. MAX.RES viewer/classifier and PNG batch exporter"
 
-# A separate Cargo project (its own Cargo.lock), not part of the max-brh workspace.
+# A separate Cargo project (its own Cargo.lock), not part of the game-client workspace.
 [workspace]
 
 [dependencies]
 anyhow = "1"
-max_assets = { path = "../../max-brh/crates/max_assets" }
-max_render = { path = "../../max-brh/crates/max_render" }
+max_assets = { path = "../../../game-client/crates/max_assets" }
+max_render = { path = "../../../game-client/crates/max_render" }
 sdl3 = { version = "0.22", optional = true, default-features = false }
 
 [features]

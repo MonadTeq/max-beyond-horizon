@@ -14,7 +14,7 @@ fn state() -> max_core::universe::GameUniverse<max_core::universe::LocalDispatch
 ///
 /// 9 renamed and 3 previously missing types (`MonopoleMine`,
 /// `SupportPlant`, `RecreationCenter` were returned as "Unit") verified against
-/// `data/unit_names.json` (`max-brh-docs/unit-name-review.md`).
+/// `data/unit_names.json` (`docs/unit-name-review.md`).
 #[test]
 fn unit_name_is_the_user_friendly_name() {
     for unit_type in UnitType::ALL {

@@ -29,7 +29,7 @@ use max_assets::{MissionRegistry, ResArchive};
 use max_core::victory::MissionCategory;
 use max_render::buffer::RgbaBuffer;
 
-/// `max-original/SAVE1.CAM` — campaign 1 (`SC_C0001`).
+/// `origins/max-original/SAVE1.CAM` — campaign 1 (`SC_C0001`).
 const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 fn root() -> PathBuf {
@@ -42,7 +42,7 @@ fn patches_res() -> PathBuf {
 
 /// `MAX.RES` (backgrounds, video references); `None` without the game data.
 fn max_res() -> Option<ResArchive> {
-    let path = root().join("max-original/MAX.RES");
+    let path = root().join("origins/max-original/MAX.RES");
 
     path.is_file()
         .then(|| ResArchive::open(path).ok())
@@ -50,7 +50,7 @@ fn max_res() -> Option<ResArchive> {
 }
 
 fn game_data_dir() -> PathBuf {
-    root().join("max-original")
+    root().join("origins/max-original")
 }
 
 /// Temporary mission directory with `SAVE1.CAM` (campaign 1).
@@ -111,7 +111,7 @@ fn campaign_descriptor(registry: &MissionRegistry, index: usize) -> max_assets::
 /// after five ticks (owner gate).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn showing_the_story_screen_does_not_change_the_mission_snapshot() {
@@ -189,7 +189,7 @@ fn showing_the_story_screen_does_not_change_the_mission_snapshot() {
 /// screen names it in its visible diagnostics and closes straight into the match.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_missing_story_file_is_visible_and_does_not_block_the_mission() {
@@ -258,7 +258,7 @@ fn a_missing_story_file_is_visible_and_does_not_block_the_mission() {
 /// oracle's list instead of advancing the simulation RNG.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_campaign_intro_uses_the_real_story_block() {
@@ -302,7 +302,7 @@ fn the_campaign_intro_uses_the_real_story_block() {
 /// `SC_C0009` victory: text, background and the `WINR_MSC` music cue.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_last_campaign_mission_has_a_victory_story_with_music() {
@@ -338,7 +338,7 @@ fn the_last_campaign_mission_has_a_victory_story_with_music() {
 /// `HasIntroInfo`/`HasVictoryInfo` guards (`menu.cpp:499/506/2065`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_mission_without_a_story_block_has_no_screen() {
@@ -369,7 +369,7 @@ fn a_mission_without_a_story_block_has_no_screen() {
 /// only when the player advances, and any key then finishes the single movie.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_story_frame_is_deterministic_and_the_video_sequence_finishes() {
@@ -430,7 +430,7 @@ fn the_story_frame_is_deterministic_and_the_video_sequence_finishes() {
 /// of the same file (`menu.cpp:2065-2098`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_qa_driver_shows_the_intro_story_and_starts_the_same_mission() {

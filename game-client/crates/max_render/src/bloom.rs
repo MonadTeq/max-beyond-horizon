@@ -1,4 +1,4 @@
-//! Pure part of the presentation glow (`max-brh-docs/development/bloom-design.md`).
+//! Pure part of the presentation glow (`docs/development/bloom-design.md`).
 //!
 //! The glow is a **presentation** effect of the output layer: the
 //! `640·S × 480·S` frame is already finished when the chain starts, so nothing

@@ -1,5 +1,5 @@
 {
- "$comment": "User-Friendly Name (UFN) типов юнитов — слой представления (решение владельца Ф0 п.4, PLAN-refactor.md §3). Канон: max-brh-docs/unit-name-review.md, колонка «User-Friendly Name». Ключ — ресурсный токен max_core::enums::UnitType::tag() (правило 6.4 rust-programming-rules.md: токены — данные). В max_core UFN-строк нет.",
+ "$comment": "User-Friendly Name (UFN) типов юнитов — слой представления (решение владельца Ф0 п.4, PLAN-refactor.md §3). Канон: docs/unit-name-review.md, колонка «User-Friendly Name». Ключ — ресурсный токен max_core::enums::UnitType::tag() (правило 6.4 rust-programming-rules.md: токены — данные). В max_core UFN-строк нет.",
  "$nonUnits": "23 не-юнита (эффекты, снаряды, следы, обломки, декорации, MASTER_BUILDER, HARVSTER, WALDO) в таблицу не входят: в интерфейсе игры они не отображаются, unit_user_friendly_name() для них возвращает tag().",
  "units": {
   "COMMTWR": "Gold Refinery",

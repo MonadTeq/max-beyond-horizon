@@ -1,6 +1,6 @@
 //! Gate of the window resolution switch: **CLI**, **`settings.jsonc`** and the
 //! game's **`Setup` dialog** (`SETUPPIC`, `max_app::preferences`) must select the
-//! same standard window target (`max-brh-docs/development/window-resolutions.md`);
+//! same standard window target (`docs/development/window-resolutions.md`);
 //! a dialog choice is presentation only and must not touch the simulation.
 //!
 //! The 1:1 golden path is not modified by any of this: the window shows the game

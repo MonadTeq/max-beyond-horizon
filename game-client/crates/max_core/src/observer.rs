@@ -1,7 +1,7 @@
 //! Observation: the `PlayerView` projection a driver (or any external order
 //! source) is allowed to see.
 //!
-//! Oracle/design: `max-brh-docs/architecture/ai-plugin-design.md` §4.2 (decision
+//! Oracle/design: `docs/architecture/ai-plugin-design.md` §4.2 (decision
 //! D4, owner decisions 2026-12-01 in §9.0). [`PlayerView`] is a **pure projection**
 //! of [`StateRef`]: serializable (serde), read-only, and limited to what the player
 //! of one slot can see in the game itself.

@@ -4,7 +4,7 @@
 //!
 //! | What | Where |
 //! |---|---|
-//! | `WinLoss_GetWorthOfAssets`, `WinLoss_GetTotalWorthOfAssets`, `WinLoss_EvaluateStatus` | `max-cpp-port/src/winloss.cpp` |
+//! | `WinLoss_GetWorthOfAssets`, `WinLoss_GetTotalWorthOfAssets`, `WinLoss_EvaluateStatus` | `origins/max-cpp-port/src/winloss.cpp` |
 //! | common condition test (`TestWinLossConditions` → Lua) | `winlosshandler.cpp` |
 //! | `max_*` primitive predicates | `scripter.cpp:159-1149` |
 //! | `Cargo_*` (consumption/mining/production) | `cargo.cpp:30-271` |
@@ -12,7 +12,7 @@
 //! | `MAX_REGISTRY.*` values | `maxregistryhandler.cpp:33-163` |
 //! | mission victory/defeat conditions (Lua) | `assets/PATCHES.RES` → `SC_L0002`, `SC_T0001..15`, `SC_S0001..24`, `SC_C0001..09` |
 //! | generic end-game (`menu_check_end_game_conditions`) | `menu.cpp:548` |
-//! | rule description | `max-cpp-port-max-brh-docs/save.md` → *Victory and Loss Conditions* |
+//! | rule description | `origins/max-cpp-port-docs/save.md` → *Victory and Loss Conditions* |
 //!
 //! # Model
 //!

@@ -1,7 +1,7 @@
 //! The Windows client must reserve a main-thread stack large enough to create a match.
 //!
 //! Oracle of the failure: a release build made from the repository root
-//! (`cargo build --release --manifest-path max-brh/Cargo.toml`) linked the PE default
+//! (`cargo build --release --manifest-path game-client/Cargo.toml`) linked the PE default
 //! of 1 MiB, because the workspace `.cargo/config.toml` with `/STACK:8388608` is read
 //! from the invocation directory only. Confirming the landing site runs the match
 //! creation (`GameManager_InitGame`: map generation, resources, deployment of the

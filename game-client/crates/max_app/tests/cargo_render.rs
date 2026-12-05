@@ -31,8 +31,8 @@ fn root() -> PathBuf {
 
 fn assets() -> Option<Assets> {
     let root = root();
-    let max_res = root.join("max-original/MAX.RES");
-    let color_pal = root.join("max-original/COLOR.PAL");
+    let max_res = root.join("origins/max-original/MAX.RES");
+    let color_pal = root.join("origins/max-original/COLOR.PAL");
     let patches = root.join("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -43,7 +43,7 @@ fn assets() -> Option<Assets> {
         max_res,
         color_pal,
         patches_res: patches,
-        world_dir: Some(root.join("max-original")),
+        world_dir: Some(root.join("origins/max-original")),
         ..Default::default()
     };
 
@@ -84,7 +84,7 @@ fn draw(mobilization: &Mobilization, assets: &Assets) -> (RgbaBuffer, RgbaBuffer
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn cargo_assets_carry_icons_for_every_purchase_type() {
@@ -116,7 +116,7 @@ fn cargo_assets_carry_icons_for_every_purchase_type() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn turret_icons_carry_the_second_frame_and_d2_offset() {
@@ -186,7 +186,7 @@ fn turret_icons_carry_the_second_frame_and_d2_offset() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn turret_is_painted_over_the_tank_icon_in_the_list() {
@@ -225,7 +225,7 @@ fn turret_is_painted_over_the_tank_icon_in_the_list() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn sprite_renderer_draws_the_tank_turret_as_a_separate_frame() {
@@ -269,7 +269,7 @@ fn sprite_renderer_draws_the_tank_turret_as_a_separate_frame() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn purchase_screen_draws_icons_bars_and_buttons() {
@@ -327,7 +327,7 @@ fn purchase_screen_draws_icons_bars_and_buttons() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn upgrade_screen_shows_more_of_the_frame() {
@@ -363,7 +363,7 @@ fn upgrade_screen_shows_more_of_the_frame() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn upgrade_costs_are_shown_within_the_limit() {
@@ -398,7 +398,7 @@ fn upgrade_costs_are_shown_within_the_limit() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn full_purchase_list_fits_nine_rows_with_scroll() {
@@ -433,7 +433,7 @@ fn full_purchase_list_fits_nine_rows_with_scroll() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn portrait_is_the_p_star_big_image_for_every_selectable_type() {
@@ -467,7 +467,7 @@ fn portrait_is_the_p_star_big_image_for_every_selectable_type() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn purchase_screen_draws_portrait_description_and_stat_pips() {
@@ -529,7 +529,7 @@ fn purchase_screen_draws_portrait_description_and_stat_pips() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn stat_rows_change_with_the_selected_unit() {

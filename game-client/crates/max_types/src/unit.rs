@@ -9,7 +9,7 @@
 //! The unit itself (`UnitInfo`), its paths (`GroundPath`/`AirPath`/`BuilderPath`)
 //! stay in `max_core::unit`: they depend on attributes and frame data.
 //!
-//! Oracle: `max-cpp-port/src/unitinfo.hpp` (`UnitInfo::hash_id`),
+//! Oracle: `origins/max-cpp-port/src/unitinfo.hpp` (`UnitInfo::hash_id`),
 //! `units_manager.cpp` (five unit lists).
 
 use serde::{Deserialize, Serialize};

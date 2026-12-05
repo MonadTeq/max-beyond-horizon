@@ -35,9 +35,9 @@ use max_core::enums::FileType;
 use max_core::victory::MissionCategory;
 use max_render::buffer::PixelRect;
 
-/// `max-original/SAVE1.CAM` — campaign 1 (`SC_C0001`).
+/// `origins/max-original/SAVE1.CAM` — campaign 1 (`SC_C0001`).
 const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
-/// `max-original/SAVE18.SCE` — scenario 18 (`SC_S0018`).
+/// `origins/max-original/SAVE18.SCE` — scenario 18 (`SC_S0018`).
 const SAVE18_SCENARIO: &[u8] = include_bytes!("../../max_core/tests/data/save18_v70.sce");
 
 const OFF_FILE_TYPE: usize = 2;
@@ -219,7 +219,7 @@ fn new_game_menu_has_the_seven_oracle_buttons() {
 /// the result is byte-identical to a direct `start_local_game_from_save`.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn every_category_button_starts_the_same_bytes_as_a_direct_load() {
@@ -318,7 +318,7 @@ fn button_category(action: NewGameAction) -> MissionCategory {
 /// setup screens, not a mission list.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn custom_game_button_opens_the_planet_setup_and_cancels_back() {
@@ -345,7 +345,7 @@ fn custom_game_button_opens_the_planet_setup_and_cancels_back() {
 /// `Cancel` returns to the main menu; the `Tips` button toggles the tips window.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn cancel_goes_back_and_tips_toggle_the_window() {
@@ -391,7 +391,7 @@ fn cancel_goes_back_and_tips_toggle_the_window() {
 /// `Shift+T/S/U/M/A/I/C` of the oracle (`menu.cpp:2213-2286`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn new_game_hotkeys_match_the_oracle() {
@@ -537,7 +537,7 @@ fn mission_category_titles_and_help_sections_match_the_oracle() {
 /// identical to a direct load (and to each other).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn menu_navigation_does_not_change_the_snapshot_bytes() {
@@ -591,7 +591,7 @@ fn menu_navigation_does_not_change_the_snapshot_bytes() {
 /// refuses with a visible status — no empty world, no panic.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn missing_mission_file_is_visible_and_never_starts() {
@@ -749,7 +749,7 @@ fn new_ui_code_never_mutates_the_application_directly() {
 /// The mission choice is a pure DTO: category + index, no match state.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn mission_start_request_carries_only_the_choice() {

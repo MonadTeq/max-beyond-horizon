@@ -7,8 +7,8 @@ use max_core::enums::{unit_flags, Planet, UnitType, UNIT_END};
 /// Game assets from the repository; `None` if the data is not nearby.
 fn real_assets() -> Option<Assets> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let max_res = root.join("max-original/MAX.RES");
-    let color_pal = root.join("max-original/COLOR.PAL");
+    let max_res = root.join("origins/max-original/MAX.RES");
+    let color_pal = root.join("origins/max-original/COLOR.PAL");
     let patches = root.join("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -88,7 +88,7 @@ fn system_palette_world_slots_use_the_same_index() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn alien_derelict_sprites_are_loaded() {
@@ -98,8 +98,8 @@ fn alien_derelict_sprites_are_loaded() {
     use max_core::enums::UnitType;
 
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let max_res = root.join("max-original/MAX.RES");
-    let color_pal = root.join("max-original/COLOR.PAL");
+    let max_res = root.join("origins/max-original/MAX.RES");
+    let color_pal = root.join("origins/max-original/COLOR.PAL");
     let patches = root.join("tests/fixtures/assets/PATCHES.RES");
 
     assert!(
@@ -152,7 +152,7 @@ fn alien_derelict_sprites_are_loaded() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn planet_pictures_cover_all_four_groups() {
@@ -160,8 +160,8 @@ fn planet_pictures_cover_all_four_groups() {
         return;
     }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let max_res = root.join("max-original/MAX.RES");
-    let color_pal = root.join("max-original/COLOR.PAL");
+    let max_res = root.join("origins/max-original/MAX.RES");
+    let color_pal = root.join("origins/max-original/COLOR.PAL");
     let patches = root.join("tests/fixtures/assets/PATCHES.RES");
 
     assert!(
@@ -261,7 +261,7 @@ fn unit_sprite_table_mirrors_sc_units() {
 /// `SC_UNITS`), and `MASTER` — the only marker.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn every_unit_type_loads_its_body_and_shadow() {
@@ -359,7 +359,7 @@ fn every_unit_type_loads_its_body_and_shadow() {
 /// matches `angle_offsets`.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn turret_frames_cover_every_flagged_type() {
@@ -454,7 +454,7 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
     dir
 }
 
-/// Path inside the repository (`max-brh/crates/max_app/../../..`).
+/// Path inside the repository (`game-client/crates/max_app/../../..`).
 fn repo_path(relative: &str) -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
@@ -482,7 +482,7 @@ fn configured_patches_res_wins_over_any_fallback() {
 #[test]
 fn missing_patches_res_falls_back_to_the_server_template() {
     let dir = temp_dir("template");
-    let data = dir.join("max-original");
+    let data = dir.join("origins/max-original");
     std::fs::create_dir_all(&data).expect("data dir");
     let max_res = data.join("MAX.RES");
     std::fs::write(&max_res, b"RES0").expect("write MAX.RES");
@@ -515,7 +515,7 @@ fn missing_patches_res_falls_back_to_the_server_template() {
 #[test]
 fn missing_patches_res_falls_back_to_the_repository_assets_dir() {
     let dir = temp_dir("assets");
-    let data = dir.join("max-original");
+    let data = dir.join("origins/max-original");
     std::fs::create_dir_all(&data).expect("data dir");
     let max_res = data.join("MAX.RES");
     std::fs::write(&max_res, b"RES0").expect("write MAX.RES");
@@ -586,8 +586,8 @@ fn exe_dir_resolves_game_data_when_cwd_is_elsewhere() {
     std::fs::write(&patches, b"RES0").expect("write PATCHES.RES");
 
     let config = AppConfig {
-        max_res: cwd.join("max-original/MAX.RES"),
-        color_pal: cwd.join("max-original/COLOR.PAL"),
+        max_res: cwd.join("origins/max-original/MAX.RES"),
+        color_pal: cwd.join("origins/max-original/COLOR.PAL"),
         patches_res: cwd.join("assets/PATCHES.RES"),
         ..Default::default()
     };
@@ -610,13 +610,13 @@ fn exe_dir_resolves_game_data_when_cwd_is_elsewhere() {
     assert!(warning.is_some());
 
     // The config is not mutated: the handshake computes the path from `config`.
-    assert_eq!(config.max_res, cwd.join("max-original/MAX.RES"));
+    assert_eq!(config.max_res, cwd.join("origins/max-original/MAX.RES"));
 
     std::fs::remove_dir_all(root).ok();
 }
 
 /// TC-1109: if the exe lies deeper (`bin/`), the data is searched upward to the root
-/// with `max-original/` — but not above it (without a find we do not go up).
+/// with `origins/max-original/` — but not above it (without a find we do not go up).
 #[test]
 fn exe_ancestors_are_searched_up_to_the_data_root() {
     let root = temp_dir("exe-up");
@@ -632,11 +632,11 @@ fn exe_ancestors_are_searched_up_to_the_data_root() {
     assert_eq!(roots.first(), Some(&bin), "первый корень — сам каталог exe");
     assert!(
         roots.iter().any(|candidate| *candidate == root),
-        "корень с max-original должен войти в поиск: {roots:?}"
+        "корень с origins/max-original должен войти в поиск: {roots:?}"
     );
 
     let config = AppConfig {
-        max_res: bin.join("max-original/MAX.RES"),
+        max_res: bin.join("origins/max-original/MAX.RES"),
         ..Default::default()
     };
     let (path, _) = resolve_max_res_at(&config, &roots);
@@ -707,7 +707,7 @@ fn development_marker_has_priority_over_the_portable_one() {
     assert_eq!(
         path,
         dev.join(MAX_RES_NAME),
-        "max-original имеет приоритет над data"
+        "origins/max-original имеет приоритет над data"
     );
 
     std::fs::remove_dir_all(root).ok();
@@ -747,7 +747,7 @@ fn exe_ancestors_are_searched_up_to_the_portable_data_root() {
 #[test]
 fn missing_color_pal_falls_back_next_to_max_res() {
     let dir = temp_dir("palette");
-    let data = dir.join("max-original");
+    let data = dir.join("origins/max-original");
     std::fs::create_dir_all(&data).expect("data dir");
     let max_res = data.join("MAX.RES");
     std::fs::write(&max_res, b"RES0").expect("write MAX.RES");
@@ -774,15 +774,15 @@ fn missing_color_pal_falls_back_next_to_max_res() {
 /// `assets_integration_smoke` in `tests/app.rs`); a missing data set fails the test.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn assets_load_from_fallback_when_configured_patches_res_is_missing() {
     if original_data::original_data_missing() {
         return;
     }
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
 
     assert!(
         max_res.is_file() && color_pal.is_file(),
@@ -795,7 +795,7 @@ fn assets_load_from_fallback_when_configured_patches_res_is_missing() {
     let missing = repo_path("build/does-not-exist/PATCHES.RES");
     let config = AppConfig {
         max_res,
-        color_pal: repo_path("max-original/does-not-exist.COLOR.PAL"),
+        color_pal: repo_path("origins/max-original/does-not-exist.COLOR.PAL"),
         patches_res: missing.clone(),
         ..Default::default()
     };

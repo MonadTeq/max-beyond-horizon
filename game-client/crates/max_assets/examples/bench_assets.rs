@@ -1,4 +1,4 @@
-//! Phase 0 asset-loading benchmark (`max-brh-docs/development/asset-storage.md`).
+//! Phase 0 asset-loading benchmark (`docs/development/asset-storage.md`).
 //!
 //! Measures wall time and peak heap usage of the current (unoptimised) loading paths:
 //!
@@ -17,7 +17,7 @@
 //! Usage (run a release build: debug timings are not representative):
 //!
 //! ```sh
-//! cd max-brh
+//! cd game-client
 //! cargo run --release -p max_assets --example bench_assets -- --mode res
 //! cargo run --release -p max_assets --example bench_assets -- --mode sprite
 //! cargo run --release -p max_assets --example bench_assets -- --mode palette
@@ -27,7 +27,7 @@
 //! cargo run --release -p max_assets --example bench_assets -- --mode all
 //! ```
 //!
-//! `--data-dir PATH` overrides the default `<repo>/max-original`.
+//! `--data-dir PATH` overrides the default `<repo>/origins/max-original`.
 
 use max_assets::image::BigImage;
 use max_assets::mve::Mve;
@@ -630,7 +630,7 @@ fn main() {
     let data_dir = data_dir.unwrap_or_else(|| {
         PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../../max-original"
+            "/../../../origins/max-original"
         ))
     });
 

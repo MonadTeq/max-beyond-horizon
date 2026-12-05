@@ -1,7 +1,7 @@
 //! Proof frames for items E/F: the menu on original resources and the
 //! integer upscale of the frame (item F).
 //!
-//! Run from `max-brh/`:
+//! Run from `game-client/`:
 //!
 //! ```text
 //! cargo run -p max_app --example visual_ef -- ../build/frame-ef
@@ -42,10 +42,10 @@ fn main() {
     let prefix = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "../build/frame-ef".to_string());
-    // Game data — from the repository root (the example runs from `max-brh/`).
+    // Game data — from the repository root (the example runs from `game-client/`).
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let config = AppConfig::default()
-        .with_data_dir(root.join("max-original"))
+        .with_data_dir(root.join("origins/max-original"))
         .with_assets_dir(root.join("assets"));
     let mut app = App::new(config);
 

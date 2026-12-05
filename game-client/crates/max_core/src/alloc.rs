@@ -16,7 +16,7 @@
 //! | `raw_mining_max`/`fuel_mining_max`/`gold_mining_max` | how much exists in the cell at all (`Survey_GetTotalResourcesInArea`) |
 //!
 //! The same fields travel over the network in packet **08** with the `P5` processor
-//! (`max-brh-docs/architecture/client/protocol.md` §"payload P5"), enter the snapshot/CRC
+//! (`docs/architecture/client/protocol.md` §"payload P5"), enter the snapshot/CRC
 //! ([`crate::crc`]) and the V70 save — there is no separate `TeamUnits` field.
 //!
 //! # What the dialog does (`allocmenu.cpp`)

@@ -1,4 +1,4 @@
-//! The scripted-AI training harness (`max-brh-docs/development/scripted-ai-training.md`):
+//! The scripted-AI training harness (`docs/development/scripted-ai-training.md`):
 //! the baseline behavior tree, the strategy profiles and the battle scenarios that check
 //! its decisions against the basic practices of the game.
 //!
@@ -6,13 +6,13 @@
 //!
 //! * **Cycle 1** — the baseline tree and the map-hack harness: the focused practice tests
 //!   below, and the match against the built-in AI over `ROUNDS` of the cycle-1 world
-//!   ([`baseline_vs_builtin`], `max-brh-qa/out/scripted-ai-cycle1/`).
+//!   ([`baseline_vs_builtin`], `qa/out/scripted-ai-cycle1/`).
 //! * **Cycle 2** — the ten strategies of the original as [`StrategyProfile`] data, the
 //!   ten-strategy matrix ([`strategy_matrix_vs_builtin`],
-//!   `max-brh-qa/out/scripted-ai-cycle2/`).
+//!   `qa/out/scripted-ai-cycle2/`).
 //! * **Cycle 3** — the battle scenarios `CLOSE`/`LONG`/`WATER`/`MASTER` with the combat
 //!   ledger, the three-seed grid and the measured iterations
-//!   ([`cycle3_scenario_matrix`], `max-brh-qa/out/scripted-ai-cycle3/`).
+//!   ([`cycle3_scenario_matrix`], `qa/out/scripted-ai-cycle3/`).
 //!
 //! # What is pinned here
 //!
@@ -33,7 +33,7 @@
 //! observation** (`Visibility::Full`, `dev-unfair-observer`, §4.1) plays `ROUNDS` rounds
 //! against the built-in AI of `max_core`, the harness records every decision, checks the
 //! practice invariants over the whole match and writes the quality metrics M1–M5 of §4.3
-//! to `max-brh-qa/out/scripted-ai-cycle1/`.
+//! to `qa/out/scripted-ai-cycle1/`.
 //!
 //! # Gates
 //!
@@ -45,7 +45,7 @@
 //! * Fair Play: the focused tests use the dev `Visibility::Full` only; the driver itself
 //!   never reads anything but `PlayerView` (the blackboard has no other input).
 //!
-//! Test placement: `max-brh-docs/development/test-organization.md` — an integration test
+//! Test placement: `docs/development/test-organization.md` — an integration test
 //! through the public API belongs to `tests/`, not to `src/`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -2456,11 +2456,11 @@ fn baseline_vs_builtin() {
     );
 }
 
-/// `max-brh-qa/out/scripted-ai-cycle1/report.md` — the QA working directory
+/// `qa/out/scripted-ai-cycle1/report.md` — the QA working directory
 /// (`out/` is gitignored: run results are evidence, not source).
 fn report_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../max-brh-qa/out/scripted-ai-cycle1/report.md")
+        .join("../../../qa/out/scripted-ai-cycle1/report.md")
 }
 
 /// Renders the run as the markdown report the deliverable asks for.
@@ -2499,7 +2499,7 @@ fn render_report(run: &Run) -> String {
     report.push_str("# Scripted AI training — cycle 1 (baseline tree vs builtin)\n\n");
     report.push_str(
         "Harness: `max_drivers/tests/bt_training.rs::baseline_vs_builtin` \
-         (`max-brh-docs/development/scripted-ai-training.md` §4).\n\n",
+         (`docs/development/scripted-ai-training.md` §4).\n\n",
     );
     report.push_str(&format!(
         "* observer: `Visibility::Full` (`dev-unfair-observer`), RED = `{RED_DRIVER_ID}` \
@@ -2829,10 +2829,10 @@ fn the_factory_queues_the_type_its_strategy_prefers() {
     );
 }
 
-/// `max-brh-qa/out/scripted-ai-cycle2/report.md` — the cycle-2 QA evidence.
+/// `qa/out/scripted-ai-cycle2/report.md` — the cycle-2 QA evidence.
 fn cycle2_report_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../max-brh-qa/out/scripted-ai-cycle2/report.md")
+        .join("../../../qa/out/scripted-ai-cycle2/report.md")
 }
 
 /// The `ATTRIB_*` name of an upgrade order (`ATTRIB_NAMES` of `max_core`).
@@ -2959,7 +2959,7 @@ fn render_cycle2_report(rows: &[(StrategyProfile, Run)], before: &[(AiStrategy, 
     report.push_str("# Scripted AI training — cycle 2 (ten strategies vs builtin)\n\n");
     report.push_str(
         "Harness: `max_drivers/tests/bt_training.rs::strategy_matrix_vs_builtin` \
-         (`max-brh-docs/development/scripted-ai-training.md` §2.1, §4).\n\n",
+         (`docs/development/scripted-ai-training.md` §2.1, §4).\n\n",
     );
     report.push_str(&format!(
         "* observer: `Visibility::Full` (`dev-unfair-observer`); RED = `{RED_DRIVER_ID}` with the \
@@ -4457,11 +4457,11 @@ fn cycle3_fixes(grid: &[GridCell]) -> Vec<Fix> {
 // Cycle 3: the QA report of the battle grid
 // ---------------------------------------------------------------------------
 
-/// `max-brh-qa/out/scripted-ai-cycle3/report.md` — the cycle-3 QA evidence (`out/` is
+/// `qa/out/scripted-ai-cycle3/report.md` — the cycle-3 QA evidence (`out/` is
 /// gitignored: the numbers are evidence, not source).
 fn cycle3_report_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../max-brh-qa/out/scripted-ai-cycle3/report.md")
+        .join("../../../qa/out/scripted-ai-cycle3/report.md")
 }
 
 /// "12.3", or "—" when the metric has no value (no contact, no runs).
@@ -4605,7 +4605,7 @@ fn render_cycle3_report(grid: &[GridCell], fixes: &[Fix]) -> String {
     report.push_str("# Scripted AI training — cycle 3 (battle scenarios vs builtin)\n\n");
     report.push_str(
         "Harness: `max_drivers/tests/bt_training.rs::cycle3_scenario_matrix` \
-         (`max-brh-docs/development/scripted-ai-training.md` §4.2/§4.3/§4.4).\n\n",
+         (`docs/development/scripted-ai-training.md` §4.2/§4.3/§4.4).\n\n",
     );
     report.push_str(&format!(
         "* observer: `Visibility::Full` (`dev-unfair-observer`); RED = `{RED_DRIVER_ID}` \
@@ -4792,7 +4792,7 @@ fn render_cycle3_report(grid: &[GridCell], fixes: &[Fix]) -> String {
 // Cycle 3: the focused battle tests and the report gate
 // ---------------------------------------------------------------------------
 
-/// Runs the whole cycle-3 battle grid, writes `max-brh-qa/out/scripted-ai-cycle3/report.md`
+/// Runs the whole cycle-3 battle grid, writes `qa/out/scripted-ai-cycle3/report.md`
 /// and asserts the gates the report claims.
 ///
 /// The run is the evidence the deliverable asks for: the numbers are reported, not
@@ -5667,7 +5667,7 @@ fn cycle4_fixes() -> Vec<Cycle4Fix> {
 /// The cycle-4 QA report path (`out/` is gitignored: the numbers are evidence).
 fn cycle4_report_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../max-brh-qa/out/scripted-ai-cycle4/report.md")
+        .join("../../../qa/out/scripted-ai-cycle4/report.md")
 }
 
 /// A `before → after` pair of one decimal metric.
@@ -5907,7 +5907,7 @@ fn render_cycle4_report(fow: &[FowCell], seeds: &[SeedRow], fixes: &[Cycle4Fix])
     );
     report.push_str(
         "Harness: `max_drivers/tests/bt_training.rs::cycle4_report` \
-         (`max-brh-docs/development/scripted-ai-training.md` §4.1–§4.4).\n\n",
+         (`docs/development/scripted-ai-training.md` §4.1–§4.4).\n\n",
     );
     report.push_str(&format!(
         "* tree: `{RED_DRIVER_ID}` (training tree, strategy profile selected from \
@@ -6231,7 +6231,7 @@ fn the_fair_training_manifest_is_fair() {
     assert!(max_drivers::bt::fair_training_manifest().check().is_ok());
 }
 
-/// Runs the whole cycle-4 grid, writes `max-brh-qa/out/scripted-ai-cycle4/report.md` and
+/// Runs the whole cycle-4 grid, writes `qa/out/scripted-ai-cycle4/report.md` and
 /// asserts the gates the report claims.
 ///
 /// The numbers are reported, not thresholded (owner data, §5); the gates pin that the
@@ -7071,7 +7071,7 @@ fn count_delta(before: usize, after: usize) -> String {
 /// The cycle-5 report path (`out/` is gitignored: the numbers are evidence).
 fn cycle5_report_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../max-brh-qa/out/scripted-ai-cycle5/report.md")
+        .join("../../../qa/out/scripted-ai-cycle5/report.md")
 }
 
 /// Renders the cycle-5 report.
@@ -7102,7 +7102,7 @@ fn render_cycle5_report(data: &Cycle5Data) -> String {
     );
     report.push_str(
         "Harness: `max_drivers/tests/bt_training.rs::cycle5_report` \
-         (`max-brh-docs/development/scripted-ai-training.md` §1.7, §4.3).\n\n",
+         (`docs/development/scripted-ai-training.md` §1.7, §4.3).\n\n",
     );
     report.push_str(&format!(
         "* tree: `{RED_DRIVER_ID}` (training tree, `CombinedArms` by default); built-in AI untouched\n\
@@ -7579,7 +7579,7 @@ fn the_tree_spends_earned_gold_on_upgrades_in_a_match() {
     );
 }
 
-/// Cycle 5: runs the whole grid, writes `max-brh-qa/out/scripted-ai-cycle5/report.md`
+/// Cycle 5: runs the whole grid, writes `qa/out/scripted-ai-cycle5/report.md`
 /// and asserts the gates the report claims.
 ///
 /// The tournament determinism gate is folded in: the report replays the seed-0 match it
@@ -8002,7 +8002,7 @@ fn parked_armed(run: &Run) -> usize {
 
 fn cycle6_report_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../max-brh-qa/out/scripted-ai-cycle6/report.md")
+        .join("../../../qa/out/scripted-ai-cycle6/report.md")
 }
 
 /// Renders the cycle-6 report: the **after** soak and the paired cycle-5 before cut.
@@ -8013,7 +8013,7 @@ fn render_cycle6_report(data: &Cycle6Data) -> String {
     report.push_str("# Scripted AI training — cycle 6 (long soak: 120 turns, 3 seeds)\n\n");
     report.push_str(
         "Harness: `max_drivers/tests/bt_training.rs::cycle6_long_soak_report` \
-         (`max-brh-docs/development/scripted-ai-training.md` §4.2, §4.3).\n\n",
+         (`docs/development/scripted-ai-training.md` §4.2, §4.3).\n\n",
     );
     report.push_str(&format!(
         "* tree: `plugin.bt-tree` training tree, `CombinedArms` profile (the owner default), \
@@ -8360,7 +8360,7 @@ fn render_cycle6_report(data: &Cycle6Data) -> String {
     report
 }
 
-/// Cycle 6: the long soak and its report (`max-brh-qa/out/scripted-ai-cycle6/`).
+/// Cycle 6: the long soak and its report (`qa/out/scripted-ai-cycle6/`).
 ///
 /// The determinism gate is folded in: the report replays the seed-0 soak it already
 /// played instead of a separate two-run test (test-optimization.md §6.3, pair

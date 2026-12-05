@@ -16,14 +16,14 @@ members = [
     "crates/max_app",
 ]
 
-# SDL3 vendoring: a local fork of `sdl3-src` (SOURCE_DIR -> max-brh-vendor/SDL),
+# SDL3 vendoring: a local fork of `sdl3-src` (SOURCE_DIR -> vendor/SDL),
 # so that `sdl-from-source` builds SDL from the git submodule, not from the downloaded crate.
 # `sdl3` itself is forked too: 0.22.1 has no `ScaleMode::PixelArt`, which the HD
 # presentation needs (owner decision 2026-11-28, scaling-quality.md).
-# See max-brh-vendor/README.md, max-brh-vendor/sdl3-fork/FORK.md.
+# See vendor/README.md, vendor/sdl3-fork/FORK.md.
 [patch.crates-io]
-sdl3 = { path = "../max-brh-vendor/sdl3-fork" }
-sdl3-src = { path = "../max-brh-vendor/sdl3-src-fork" }
+sdl3 = { path = "../vendor/sdl3-fork" }
+sdl3-src = { path = "../vendor/sdl3-src-fork" }
 
 [workspace.package]
 # Pre-alpha: the owner resets the product version to `0.1.28a` and keeps it below
@@ -43,7 +43,7 @@ tracing-subscriber = "0.3"
 # Driver event channel (`ai-plugin-design.md` §4.6.4): bounded, lock-free
 # `try_send`/`try_recv` — the host never blocks on a driver.
 crossbeam-channel = "0.5"
-# Test tooling (max-brh-docs/development/test-organization.md): `rstest` for
+# Test tooling (docs/development/test-organization.md): `rstest` for
 # table-driven tests/fixtures (Ar4/D4), `insta` for snapshots that have no
 # golden-frame infrastructure (Ar5/D5). Both are dev-dependencies only.
 rstest = "0.29"

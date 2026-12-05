@@ -1,7 +1,7 @@
 # max_net
 
 The network part of the Rust M.A.X. client: **Horizon over gRPC** and **the game session over
-UDP/ENet 1.3.18**. Contracts — `max-brh-docs/protocol-grpc.md`, `max-brh-docs/protocol.md`,
+UDP/ENet 1.3.18**. Contracts — `docs/protocol-grpc.md`, `docs/protocol.md`,
 schemas — `max-brh-server/proto/`.
 
 ## Modules
@@ -9,7 +9,7 @@ schemas — `max-brh-server/proto/`.
 | Module | Purpose |
 |---|---|
 | `horizon` | A typed async Horizon client: `connect`, `hello`, `list_games`, `create_game`, `join_game` (→ `GameJoined` with a `ticket`), `ping`. Timeouts on connect and on every call. Errors — standard gRPC statuses (`HorizonError::Status { code, message }`). |
-| `wire` | The byte (de)serializers of the game protocol (`max-brh-docs/protocol.md` §8): the `0x50 + n` envelope, commands 00/01/06/08/10/11/12/13/14/18/20/38/41/43/45/50/52/53, lobby 05/26/28/29/30/31/32/33/34/35/36/37/44/47, state 09/16/17, audit/sync 23/24/49/51/54, control 07/39/40/42/46/48. Packets ≤ 1440 bytes. |
+| `wire` | The byte (de)serializers of the game protocol (`docs/protocol.md` §8): the `0x50 + n` envelope, commands 00/01/06/08/10/11/12/13/14/18/20/38/41/43/45/50/52/53, lobby 05/26/28/29/30/31/32/33/34/35/36/37/44/47, state 09/16/17, audit/sync 23/24/49/51/54, control 07/39/40/42/46/48. Packets ≤ 1440 bytes. |
 | `handshake` | `TP 00` / `TP 03` (channel 0), `data_hash = SHA256(MAX.RES)‖SHA256(PATCHES.RES)` (128 hex), version/ticket/data checks. |
 | `session` | The ENet connection, the `TP 00` exchange, the async "commands → events" loop, the 00/45/52 barriers (retry 3 s, timeout 30 s). |
 | `host` | The ENet **server** of the host mode (`PLAN-host-mode.md` §5 H1): the accept loop, per-peer `TP 00`/`TP 03`, multicast-except-source relay (copy-forward, receive order), heartbeat with packet 55 (`HostHeartbeat`). Pure transport: no `GameState`/`Dispatcher`; a guest is an ordinary `session`. |
@@ -31,7 +31,7 @@ Command packets are **not duplicated**: `wire::command` writes/reads
 
 `build.rs` invokes `tonic-prost-build` for
 `../../../max-brh-server/proto` relative to `CARGO_MANIFEST_DIR`
-(from `max-brh/crates/max_net` that is `<repo>/max-brh-server/proto`). The path
+(from `game-client/crates/max_net` that is `<repo>/max-brh-server/proto`). The path
 is fixed and checked by an assert; `protoc` comes from the `protoc-bin-vendored`
 crate, so `apt-get install protobuf-compiler` is not needed.
 
@@ -80,14 +80,14 @@ under `#ifndef _WIN32` → an empty object) and linking failed on
 the rule matters for any cross target.
 
 Build: `powershell -ExecutionPolicy Bypass -File
-max-brh-cicd\scripts\build-windows-console.ps1` (native MSVC, headless:
-`--no-default-features`, no `sdl*`/`sound`), see `max-brh-cicd/scripts/README.md`.
+cicd\scripts\build-windows-console.ps1` (native MSVC, headless:
+`--no-default-features`, no `sdl*`/`sound`), see `cicd/scripts/README.md`.
 
 ## Verification
 
 ```sh
 # from the repository root; gcc/g++/cmake are needed for cc/vendor enet
-docker run --rm -v "$PWD:/src" -w /src/max-brh rust:1.94.0-bookworm bash -c \
+docker run --rm -v "$PWD:/src" -w /src/game-client rust:1.94.0-bookworm bash -c \
   "apt-get update -qq && apt-get install -y -qq gcc g++ cmake >/dev/null && cargo check && cargo test"
 ```
 
@@ -113,7 +113,7 @@ The tests need no network:
 1. Build and start Horizon + headless per
    `max-brh-server/README.Docker.md` / `Dockerfile`, setting in
    `config.toml` the `[max]` section (the headless binary, `template_dir`, the UDP
-   port range) and a gRPC listener (`max-brh-docs/protocol-grpc.md` §4.4, port 8082).
+   port range) and a gRPC listener (`docs/protocol-grpc.md` §4.4, port 8082).
 2. Make sure the lobby has a game (`ListGames`), or create one with
    `CreateGame`.
 3. `JoinGame` → `GameJoined { host, port, ticket }`.
@@ -129,6 +129,6 @@ The tests need no network:
    `Main game loop`, the absence of `Desync check failed` / `desync-*.txt`.
 
 Limitations fixed in the contract: no in-game reconnect/SNAP
-(`max-brh-docs/protocol.md` §9), the "server → the other clients" retransmission in the current
+(`docs/protocol.md` §9), the "server → the other clients" retransmission in the current
 snapshot is not confirmed (§12.1), `host` in `JoinGameResponse` is still
 `127.0.0.1` (§12.2) — for a remote server substitute the address from the config.

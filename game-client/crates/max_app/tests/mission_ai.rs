@@ -40,7 +40,7 @@ use max_core::save::SaveFile;
 use max_core::team::{TeamId, TeamKind};
 use max_core::unit::UnitId;
 
-/// `max-original/SAVE2.CAM`.
+/// `origins/max-original/SAVE2.CAM`.
 const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 /// Computer teams of the fixture (`save.header.team_type`).
@@ -95,10 +95,10 @@ fn mission_setup() -> LocalSetup {
 /// `local_sp`/`mission_start` suites do). `None` — the assets are not checked
 /// out (the loader returns `None` and the test fails with a clear message).
 fn mission_app() -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
-        eprintln!("skipping: max-original/MAX.RES is not available");
+        eprintln!("skipping: origins/max-original/MAX.RES is not available");
         return None;
     }
 
@@ -169,7 +169,7 @@ fn ai_unit_count(app: &App) -> usize {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn mission_load_keeps_the_ai_complexes_and_clan() {
@@ -255,7 +255,7 @@ fn mission_load_keeps_the_ai_complexes_and_clan() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn mission_load_ai_turn_rebuilds_tasks_and_moves_units() {
@@ -325,7 +325,7 @@ fn mission_load_ai_turn_rebuilds_tasks_and_moves_units() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn mission_load_ai_produces_units_after_load() {

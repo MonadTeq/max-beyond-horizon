@@ -1,7 +1,7 @@
 //! Inspection during the computer turn (manual-run defect 2).
 //!
 //! Oracle: the active team gates **orders**, not information.
-//! `GameManager_UpdateSelection` (`max-cpp-port/src/game_manager.cpp:6292-6348`)
+//! `GameManager_UpdateSelection` (`origins/max-cpp-port/src/game_manager.cpp:6292-6348`)
 //! resolves a foreign unit through `GameManager_UnitSelectOther` (`:6295-6298`)
 //! before the `TEAM_TYPE_PLAYER` check (`:6300-6302`), and an own unit still goes
 //! through `GameManager_UnitSelect` (`:6339-6342`) — no command menu opens while the
@@ -31,7 +31,7 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn local_app() -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
         return None;
@@ -129,7 +129,7 @@ fn find_unit(app: &App, team: TeamId, unit_type: UnitType) -> Option<UnitId> {
 /// inspecting a spotted enemy — while no order is issued.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_player_can_inspect_units_and_buildings_during_the_ai_turn() {
@@ -218,7 +218,7 @@ fn the_player_can_inspect_units_and_buildings_during_the_ai_turn() {
 /// given to it (a selected enemy is an inspection target, not an order source).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_spotted_enemy_is_inspected_during_the_ai_turn() {

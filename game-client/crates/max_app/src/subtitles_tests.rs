@@ -105,14 +105,14 @@ fn loads_a_sidecar_json_file() {
 /// game data), so the loader must report the absence instead of failing the movie.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn real_max_res_without_intro_sub_reports_the_fallback() {
     if original_data::original_data_missing() {
         return;
     }
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original");
     let max_res = dir.join("MAX.RES");
 
     assert!(

@@ -1,11 +1,11 @@
 //! User-Friendly Name (UFN) of unit types — the presentation layer.
 //!
-//! Owner decision, phase 0 item 4 (`max-brh-docs/development/PLAN-refactor.md` §3):
+//! Owner decision, phase 0 item 4 (`docs/development/PLAN-refactor.md` §3):
 //! UFN strings are **not** part of `max_core` — only the resource token lives there
 //! ([`UnitType::tag`]). The UFN table is application data:
 //! [`UNIT_NAMES_JSON`] (`crates/max_app/data/unit_names.json`), the key is the token.
 //!
-//! The canon of values is `max-brh-docs/unit-name-review.md`, column
+//! The canon of values is `docs/unit-name-review.md`, column
 //! «User-Friendly Name» (an English string, as in the original manual/game).
 //! 70 units/buildings/alien types are covered; 23 non-units (effects, projectiles, trails,
 //! debris, decorations, `MASTER_BUILDER`, `HARVSTER`, `WALDO`) are not shown in the game

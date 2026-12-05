@@ -30,8 +30,8 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -40,7 +40,7 @@ fn app_with_assets() -> Option<App> {
     }
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"));
     let mut app = App::new(config);
     app.init_assets().expect("ассеты игры");
@@ -62,7 +62,7 @@ fn single_human() -> LocalSetup {
 
 /// A match through the real start phases (mobilization → landing → `InGame`).
 fn game_app() -> Option<App> {
-    let world_dir = repo_path("max-original");
+    let world_dir = repo_path("origins/max-original");
 
     if !world_dir.join("SNOW_1.WRL").is_file() {
         eprintln!("build_site: нет данных — нет SNOW_1.WRL");
@@ -286,7 +286,7 @@ fn with_big_stack(body: impl FnOnce() + Send + 'static) {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn ghost_cursor_moves_with_the_mouse_and_marks_validity() {
@@ -338,7 +338,7 @@ fn ghost_cursor_moves_with_the_mouse_and_marks_validity() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn ghost_is_drawn_in_the_frame_and_esc_cancels_without_an_order() {
@@ -383,7 +383,7 @@ fn ghost_is_drawn_in_the_frame_and_esc_cancels_without_an_order() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn lmb_places_the_site_in_the_chosen_cell_and_the_builder_works_at_its_center() {
@@ -400,7 +400,7 @@ fn lmb_places_the_site_in_the_chosen_cell_and_the_builder_works_at_its_center() 
 /// `Build` item (`unitmenu`), not the `B` key.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn popup_build_places_the_site_and_centers_the_builder() {
@@ -417,7 +417,7 @@ fn popup_build_places_the_site_and_centers_the_builder() {
 /// opening path (the `B` key or the unit popup).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn ghost_is_drawn_after_both_build_menu_paths() {
@@ -586,7 +586,7 @@ fn builder_pixel_center(app: &mut App, builder: UnitId) -> (i32, i32) {
 /// not "straight". "Before/after" frames: the angle and bbox of the sprite on each tick.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn builder_turns_to_the_tape_and_slides_diagonally_by_eight_pixels_per_tick() {
@@ -713,7 +713,7 @@ fn changed_bounds(
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn lmb_on_an_invalid_cell_cancels_the_selection() {
@@ -766,7 +766,7 @@ fn lmb_on_an_invalid_cell_cancels_the_selection() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn same_input_gives_the_same_site_and_digest() {
@@ -813,7 +813,7 @@ fn same_input_gives_the_same_site_and_digest() {
 /// (`UnitsManager_BuildNext`, `units_manager.cpp:3807`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn engineer_path_attaches_the_route_and_builds_at_its_own_cell() {

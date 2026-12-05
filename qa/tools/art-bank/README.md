@@ -1,6 +1,6 @@
 # art-bank — the remaster art bank (Phases 0–5)
 
-The tool of the `max-brh-docs/development/hd-art-production.md` track: **a bank
+The tool of the `docs/development/hd-art-production.md` track: **a bank
 of HD-art sources** + a run through the encoder + gates.
 
 Phase 0 assembled the identity bank of all classes (exact nearest `×S`) and
@@ -30,7 +30,7 @@ directory, a manual remaster) and the **interface AI experiment**
 (`preview-ui`/`quantize-ui`, see below) — its artifact is the Phase-5 input.
 
 A standalone Cargo project (its own `Cargo.lock`), like `remaster-encode`: not
-part of the `max-brh` workspace, contains no game code, reads `max-original/`
+part of the `game-client` workspace, contains no game code, reads `origins/max-original/`
 through the client decoders (`max_assets`/`max_render`) and the client tables
 (`max_app::assets::{UNIT_SPRITES, WORLD_ASSETS}`), and does the VRAM accounting
 with the `max_app::hd::HdStats` types — the same ones as `HdPresenter::stats`.
@@ -38,7 +38,7 @@ with the `max_app::hd::HdStats` types — the same ones as `HdPresenter::stats`.
 ## Commands
 
 ```sh
-cd max-brh-qa-tools/art-bank
+cd qa/tools/art-bank
 
 # 1. Bank: max-brh-assets/hd/sources_x2|sources_x4/*.png + meta/
 #    (tiles — xBRZ + map palette + seam lock; interface pictures — hybrid:
@@ -54,8 +54,8 @@ cargo run --release -- extract --tile-mode identity   # comparison: exact neares
 # 2. Sheets for the external AI (tiles, see the section below)
 cargo run --release -- preview-tiles           # <repo>/target/ai-tiles/{singles,sheets,manifest.json}
 cargo run --release -- preview-tiles --world GREEN_1 --grid 3
-cargo run --release -- quantize-tiles --in ../../target/ai-tiles-upscaled \
-    --manifest ../../target/ai-tiles/manifest.json --scales 2
+cargo run --release -- quantize-tiles --in ../../../target/ai-tiles-upscaled \
+    --manifest ../../../target/ai-tiles/manifest.json --scales 2
 
 # 3. Seams: a report over all neighboring pairs of the 24 maps (the bank or a mode)
 cargo run --release -- seams                   # the bank on disk
@@ -79,11 +79,11 @@ cargo run --release -- freeze                  # accept the PNGs on disk into th
 
 # 4b. Preview of the bank's index maps: R=index, A=coverage → RGBA (the identity palette,
 #     full brightness) to eyeball the extract/quantize result
-cargo run --release -- render --out ../../build/review/bank
-cargo run --release -- render --in ../../target/art-bank-quantized \
-    --out ../../build/review/quantized --only unit_sprite_BOMBER --scales 4
-cargo run --release -- render --in ../../target/art-bank-quantized --background MAGENTA \
-    --out ../../build/review/quantized-magenta --only BOMBER --scales 4
+cargo run --release -- render --out ../../../build/review/bank
+cargo run --release -- render --in ../../../target/art-bank-quantized \
+    --out ../../../build/review/quantized --only unit_sprite_BOMBER --scales 4
+cargo run --release -- render --in ../../../target/art-bank-quantized --background MAGENTA \
+    --out ../../../build/review/quantized-magenta --only BOMBER --scales 4
 
 # 4c. External AI (interface): identity source-size preview on magenta → AI ×4 →
 #     quantization into the picture's own palette with the original's mask
@@ -94,7 +94,7 @@ cargo run --release -- quantize-ui --in target/ai-ui/ai-x4
 # 5. Encoding: target/remaster/*.ktx2 + remaster-manifest.json
 cargo run --release -- encode                  # per-tag transport, see below
 cargo run --release -- encode --verify         # + the determinism self-check
-cargo run --release -- encode --out ../../target/remaster-run2
+cargo run --release -- encode --out ../../../target/remaster-run2
 
 # 6. Gates: cross-check the PNGs and the decoded .ktx2 against the source, check the
 #    lossless transport, the tile palette, the seams and reproduce ×4
@@ -102,7 +102,7 @@ cargo run --release -- check                   # fail on G0/G1/G2/G2'''/G2'/G2''
 cargo run --release -- check --strict          # + the picture-class gate
 ```
 
-`--root DIR` — the repository root (the directory with `max-original/MAX.RES`);
+`--root DIR` — the repository root (the directory with `origins/max-original/MAX.RES`);
 without it, the search goes up from the current directory.
 
 ## Bank layout
@@ -181,7 +181,7 @@ in three steps (`art-bank::scale`):
    placeholder magenta `(53, 1, 63) · 4`, so all shades of smoke and lights got
    the same RGB, and the «smaller index» tie-break collapsed factory smoke to
    slot 9 (light blue) or 15 (red) — the «blue smoke»/«red steam» defects
-   (`max-brh-docs/analysis/tape-factory-anims.md` §2). Slots `64..160` in the
+   (`docs/analysis/tape-factory-anims.md` §2). Slots `64..160` in the
    file are magenta too (the original replaces them with the planet's `.WRL`
    palette when loading the map); choosing the canonical planet for the
    quantizer distances is the Graphics Programmer's decision, smoke lives in
@@ -223,7 +223,7 @@ cargo run --release -- extract --ui-mode hybrid
 The recipe pins `ui_mode`, `ui_large_ai: true`, `ui_large_min_area_px2: 6400`,
 the `ui_split` counters and the `ui_hybrid.large_names` list. The AI artifact
 (`target/ai-ui/quantized/sources_x4`, outside git) is a reproduction **input**
-on par with `max-original/`: `extract` refuses to build hybrid without it, and
+on par with `origins/max-original/`: `extract` refuses to build hybrid without it, and
 every file is checked for the «canonical» form (`AiSource::x4`: the size exactly
 ×4, the colors ⊆ the picture palette, the alpha = the exact nearest of the
 source — re-quantizing the artifact must be an identity). `check` additionally
@@ -474,7 +474,7 @@ loader.
 
 ### ×4 reproducibility (the CI gate)
 
-`sources_x4` is not committed, so CI without `max-original/` cannot rebuild it:
+`sources_x4` is not committed, so CI without `origins/max-original/` cannot rebuild it:
 `extract` is deterministic (xBRZ + quantization into the map palette + seam
 lock for tiles, xBRZ for the small interface pictures, xBRZ + index
 quantization for bodies (the mode from `meta/recipe.json`), nearest for the
@@ -484,7 +484,7 @@ reproduction **input** becomes the accepted AI artifact
 of its files (`AiSource::x4`) and assembles the large pictures from it, so the
 replay matches byte-for-byte when both inputs are present. The gate is
 implemented in `check` and in the integration test `tests/reproduce.rs`; both
-skip themselves without `max-original/MAX.RES` and fail on any mismatch:
+skip themselves without `origins/max-original/MAX.RES` and fail on any mismatch:
 
 - `check` (when the data is present) puts a fresh ×4 extract into
   `target/art-bank-reproduce/sources_x4` and compares the SHA-256 of every file
@@ -519,7 +519,7 @@ The fixed pipeline (the example — BOMBER, ×4):
 
    ```sh
    cargo run --release -- preview --scales 4 --only BOMBER \
-       --out ../../build/ai-experiment/bomber-bg/preview
+       --out ../../../build/ai-experiment/bomber-bg/preview
    # → <out>/sources_x4/unit_sprite_BOMBER_000_x4.png … 016  (source-size, opaque)
    ```
 
@@ -538,14 +538,14 @@ The fixed pipeline (the example — BOMBER, ×4):
    the original):
 
    ```sh
-   cargo run --release -- quantize --in ../../build/ai-experiment/bomber-bg/ai-x4 \
-       --out ../../build/ai-experiment/bomber-bg/quantized --scales 4
+   cargo run --release -- quantize --in ../../../build/ai-experiment/bomber-bg/ai-x4 \
+       --out ../../../build/ai-experiment/bomber-bg/quantized --scales 4
    ```
 
 4. **The per-frame stability gate** (flickering):
 
    ```sh
-   cargo run --release -- stability --in ../../build/ai-experiment/bomber-bg/quantized \
+   cargo run --release -- stability --in ../../../build/ai-experiment/bomber-bg/quantized \
        --scales 4 --only BOMBER
    # tolerance: factor × max(identity pair drift, identity average) + floor; 2.0 / 0.01
    ```
@@ -570,8 +570,8 @@ date).
 The goal — to test the anime branch of Real-ESRGAN on the tiles **per map and
 without ripping the seams**. The tool stays deterministic: the AI touches only
 the sheets, while quantization/lock/acceptance are ours. The section's commands
-run from `max-brh-qa-tools/art-bank`; the AI directories lie in `<repo>/target`,
-i.e. are written as `../../target/...`. The full cycle:
+run from `qa/tools/art-bank`; the AI directories lie in `<repo>/target`,
+i.e. are written as `../../../target/...`. The full cycle:
 
 1. **Sheet export** (the center — the target tile, around it 8 real map neighbors):
 
@@ -596,16 +596,16 @@ i.e. are written as `../../target/...`. The full cycle:
    * PNG, RGBA/RGB; the alpha does not matter.
 
    ```sh
-   realesrgan-ncnn-vulkan -i ../../target/ai-tiles/sheets \
-       -o ../../target/ai-tiles-upscaled/sheets -n realesr-animevideov3 -s 4 -f png
+   realesrgan-ncnn-vulkan -i ../../../target/ai-tiles/sheets \
+       -o ../../../target/ai-tiles-upscaled/sheets -n realesr-animevideov3 -s 4 -f png
    ```
 
 3. **Cutting the center + quantization into the map palette + seam lock:**
 
    ```sh
-   cargo run --release -- quantize-tiles --in ../../target/ai-tiles-upscaled \
-       --manifest ../../target/ai-tiles/manifest.json \
-       --out ../../target/art-bank-quantized-tiles --scales 4
+   cargo run --release -- quantize-tiles --in ../../../target/ai-tiles-upscaled \
+       --manifest ../../../target/ai-tiles/manifest.json \
+       --out ../../../target/art-bank-quantized-tiles --scales 4
    # → <repo>/target/art-bank-quantized-tiles/sources_x4/<tag>_x4.png
    ```
 
@@ -629,8 +629,8 @@ i.e. are written as `../../target/...`. The full cycle:
 5. **Acceptance into the bank** (after the visual OK; one map at a time is fine):
 
    ```sh
-   cp ../../target/art-bank-quantized-tiles/sources_x4/terrain_tile_GREEN_1_000_x4.png \
-      ../../max-brh-assets/hd/sources_x4/
+   cp ../../../target/art-bank-quantized-tiles/sources_x4/terrain_tile_GREEN_1_000_x4.png \
+      ../../../max-brh-assets/hd/sources_x4/
    # record in meta/recipe.json: model, weights_sha256, parameters, acceptance date
    cargo run --release -- freeze --scales 4
    cargo run --release -- encode --scales 4
@@ -683,7 +683,7 @@ cargo run --release -- portraits --out DIR  # another directory
 The directory is a scaffold: for the replacement to work, the tags must be
 added to `max_assets::remaster` and the menu/HUD loader, and the files — to
 `encode`; the tag contract does not change (see `portraits/README.md`,
-`max-brh-docs/development/remaster-hd.md`, the R5 extension).
+`docs/development/remaster-hd.md`, the R5 extension).
 
 ## The owner's AI experiment (interface)
 
@@ -904,7 +904,7 @@ split list, the 2:1-nearest-reduction exactness (silhouette and cutout), the
 hybrid ×4/×2 asset, and on the real data — the **536 = 81 + 455** split (39 big
 + 42 simple) with a check of all 81 AI-artifact files. In release `cargo test`
 — **137 tests** (129 unit + 1 full_bank + 1 reproduce hybrid ×4 + 6 transport),
-0 failed. Some tests need the real data (`max-original/`); without it they
+0 failed. Some tests need the real data (`origins/max-original/`); without it they
 print «skipped» and do not fail.
 
 ## The xBRZ dependency license

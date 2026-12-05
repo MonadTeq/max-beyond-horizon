@@ -38,7 +38,7 @@
 //! In the original saving in the network is **allowed**: `SaveLoadMenu_Save` broadcasts
 //! packet 16 (`Remote_SendNetPacket_16`) and writes the file, while loading is forbidden
 //! («Save/Load is not available in a network game», `saveloadmenu.cpp:461`).
-//! In our protocol there is no packet 16 (`max-brh-docs/architecture/client/protocol.md`), so
+//! In our protocol there is no packet 16 (`docs/architecture/client/protocol.md`), so
 //! the menu **does not open** in a network session and writes to the log that network
 //! saving is not supported — otherwise the clients would diverge (see [`crate::App::open_save_menu`]).
 

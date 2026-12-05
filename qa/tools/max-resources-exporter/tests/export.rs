@@ -2,7 +2,7 @@
 //! the counters, PNG sizes, the `sprite.json` ↔ `D_*` (`FrameInfo`) correspondence,
 //! GIF validity and the idempotency of a repeated run.
 //!
-//! If the game data (`max-original/MAX.RES`) is not nearby, the tests are skipped:
+//! If the game data (`origins/max-original/MAX.RES`) is not nearby, the tests are skipped:
 //! `cargo test` must pass in a checkout without the resources too.
 
 use std::collections::BTreeMap;

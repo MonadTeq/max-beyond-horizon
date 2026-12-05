@@ -25,7 +25,7 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn fixture_app() -> Option<App> {
-    let root = repo_path("max-original");
+    let root = repo_path("origins/max-original");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !root.join("MAX.RES").is_file() || !root.join("COLOR.PAL").is_file() || !patches.is_file() {
@@ -68,12 +68,12 @@ fn click(app: &mut App, rect: max_render::buffer::PixelRect) {
 /// A press over the button must not act; the release over it opens the screen.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_reports_button_opens_the_reports_screen_on_release() {
     let Some(mut app) = fixture_app() else {
-        eprintln!("test fixture is missing: max-original/MAX.RES");
+        eprintln!("test fixture is missing: origins/max-original/MAX.RES");
 
         return;
     };
@@ -134,7 +134,7 @@ fn the_reports_button_opens_the_reports_screen_on_release() {
 /// Tabs/filters/`Done` are GNW buttons: the action runs on the release.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn report_tabs_and_done_act_on_the_release() {
@@ -173,7 +173,7 @@ fn report_tabs_and_done_act_on_the_release() {
 /// `HelpMenu_Menu("REPORTS_SETUP")` (`:446-448`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn reports_keyboard_and_help() {
@@ -211,7 +211,7 @@ fn reports_keyboard_and_help() {
 /// (`SelectUnit`, `:1150-1152`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_units_row_selects_on_the_press() {
@@ -248,7 +248,7 @@ fn a_units_row_selects_on_the_press() {
 /// `ReportMenu::DrawCasualties` data (`team.casualties`, `reportmenu.cpp:764-781`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn casualties_come_from_the_team_loss_counters() {
@@ -277,7 +277,7 @@ fn casualties_come_from_the_team_loss_counters() {
 /// drawn frame (`ReportMenu::DrawCasualties`, `reportmenu.cpp:732-785`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_destroyed_unit_fills_the_casualties_report() {
@@ -449,7 +449,7 @@ fn the_units_row_statistics_block_matches_the_oracle_bounds() {
 /// complex stock row of a mine/storage (`:564-610`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_units_report_rows_carry_the_category_statistics() {
@@ -513,7 +513,7 @@ fn the_units_report_rows_carry_the_category_statistics() {
 /// (`_(c394)`) and the team total against the victory limit (`_(a4e4)`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_units_report_rows_of_a_charged_greenhouse_are_the_points_rows() {
@@ -539,7 +539,7 @@ fn the_units_report_rows_of_a_charged_greenhouse_are_the_points_rows() {
 /// `Hits`, `Ammo`, `Speed`, `Shots` — and no category rows.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_units_report_rows_of_a_tank_are_the_four_base_rows() {

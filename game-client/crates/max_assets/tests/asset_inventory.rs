@@ -1,15 +1,15 @@
 //! Distribution inventory on the real game data (`asset_inventory` stage 1).
 //!
-//! Gate G1 of `max-brh-docs/development/distro-installers.md` §F: the manifest
+//! Gate G1 of `docs/development/distro-installers.md` §F: the manifest
 //! must be exact, deterministic and complete for the retail data set. The
 //! integration test stages the oracle directory next to the real `PATCHES.RES`
-//! and `maxint.json` from the C++ port's shared assets (`max-cpp-port/assets/`)
+//! and `maxint.json` from the C++ port's shared assets (`origins/max-cpp-port/assets/`)
 //! — the same files the game resolves at runtime through `PATCHES_RES_FALLBACKS`
 //! (`max_app/src/assets.rs`) — builds the manifest and pins the documented
 //! counts:
 //!
 //! * 1828 `MAX.RES` records, 721 file references to 567 distinct files
-//!   (`max-original-dasm/formats/spw.md` §1);
+//!   (`origins/max-original-dasm/formats/spw.md` §1);
 //! * 71 `*.FLC`, 272 `*.SPW`, 24 `*.WRL`, 3 `*.MVE`, 13 `*.MSC`;
 //! * 66 mission descriptors, 61 mission files (2 allowlisted demo gaps) and
 //!   61 briefings (`DESCR*` + `WIN9.CAM`);
@@ -38,7 +38,7 @@ use sha2::{Digest, Sha256};
 
 /// Oracle game data directory (read-only).
 fn real_data_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original")
 }
 
 /// C++ port's shared assets directory (read-only).
@@ -46,10 +46,10 @@ fn real_data_dir() -> PathBuf {
 /// It holds the real `PATCHES.RES` and `maxint.json` a runtime build loads:
 /// `PATCHES_RES_FALLBACKS` in `max_app/src/assets.rs` ends with this directory.
 fn shared_assets_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-cpp-port/assets")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-cpp-port/assets")
 }
 
-/// SHA-256 of the real `max-cpp-port/assets/PATCHES.RES` (798,150 bytes).
+/// SHA-256 of the real `origins/max-cpp-port/assets/PATCHES.RES` (798,150 bytes).
 ///
 /// Pinned so the gate can never silently fall back to the 797,951-byte
 /// `tests/data/PATCHES.RES` copy (the two differ in the `SC_SCHES` record).
@@ -166,10 +166,10 @@ fn find<'a>(inventory: &'a DataInventory, path: &str) -> &'a max_assets::Invento
 
 /// `MAX.RES` has 1828 records and 721 file references to 567 distinct files:
 /// 607 `*.spw`, 71 `*.flc`, 24 `*.wrl`, 16 `*.msc`, 3 `*.mve`
-/// (`max-original-dasm/formats/spw.md` §1).
+/// (`origins/max-original-dasm/formats/spw.md` §1).
 #[cfg_attr(
     not(has_inventory_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn real_max_res_has_the_documented_reference_set() {
@@ -253,7 +253,7 @@ fn real_max_res_has_the_documented_reference_set() {
 /// determinism of the complete distribution manifest.
 #[cfg_attr(
     not(has_inventory_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn real_distribution_manifest_matches_the_stage_one_gate() {

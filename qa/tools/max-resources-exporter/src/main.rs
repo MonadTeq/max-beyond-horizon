@@ -1,11 +1,11 @@
 //! CLI for exporting resources per unit.
 //!
-//! Run from `max-brh-qa-tools/max-resources-exporter` (the default paths are relative to the repository
+//! Run from `qa/tools/max-resources-exporter` (the default paths are relative to the repository
 //! root):
 //!
 //! ```sh
 //! cargo run --release
-//! cargo run --release -- --out ../../max-brh-assets/units --only TANK,MININGST
+//! cargo run --release -- --out ../../../max-brh-assets/units --only TANK,MININGST
 //! ```
 //!
 //! Flags: `--res`, `--pal`, `--flc-dir`, `--units`, `--out`, `--patches`,
@@ -102,7 +102,7 @@ fn parse_args() -> Result<Option<ExportOptions>> {
     Ok(Some(options))
 }
 
-/// Repository root: `max-brh-qa-tools/max-resources-exporter` → `max-brh-qa-tools` → root.
+/// Repository root: `qa/tools/max-resources-exporter` → `qa/tools` → root.
 fn repo_root() -> PathBuf {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
 

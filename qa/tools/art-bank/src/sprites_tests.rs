@@ -125,12 +125,12 @@ fn an_algorithmic_mode_keeps_the_tag_and_the_block_size() {
 #[test]
 fn the_bank_uses_the_body_resource_in_the_sprite_and_shadow_tags() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
+        .join("../../..")
         .canonicalize()
         .unwrap();
 
-    if !root.join("max-original/MAX.RES").is_file() {
-        eprintln!("skipped: max-original/MAX.RES отсутствует");
+    if !root.join("origins/max-original/MAX.RES").is_file() {
+        eprintln!("skipped: origins/max-original/MAX.RES отсутствует");
 
         return;
     }
@@ -183,12 +183,12 @@ fn the_unit_table_of_the_client_is_92_sprites_without_duplicates() {
     // The number is part of the Phase 0 contract: 93 `UNIT_SPRITES` entries minus
     // `MASTER` (no body resource in the game data).
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
+        .join("../../..")
         .canonicalize()
         .unwrap();
 
-    if !root.join("max-original/MAX.RES").is_file() {
-        eprintln!("skipped: max-original/MAX.RES отсутствует");
+    if !root.join("origins/max-original/MAX.RES").is_file() {
+        eprintln!("skipped: origins/max-original/MAX.RES отсутствует");
 
         return;
     }
@@ -219,12 +219,12 @@ fn the_unit_table_of_the_client_is_92_sprites_without_duplicates() {
 #[test]
 fn the_resource_table_pairs_bodies_with_their_shadow() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
+        .join("../../..")
         .canonicalize()
         .unwrap();
 
-    if !root.join("max-original/MAX.RES").is_file() {
-        eprintln!("skipped: max-original/MAX.RES отсутствует");
+    if !root.join("origins/max-original/MAX.RES").is_file() {
+        eprintln!("skipped: origins/max-original/MAX.RES отсутствует");
 
         return;
     }

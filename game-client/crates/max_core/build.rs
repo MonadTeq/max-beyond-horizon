@@ -1,7 +1,7 @@
 //! Build script: stage the real V70 save fixtures for the tests.
 //!
 //! `tests/data/save1_v70.cam`/`save2_v70.cam` are copies of the licensed
-//! `max-original/SAVE1.CAM`/`SAVE2.CAM` and are not in git; an empty placeholder
+//! `origins/max-original/SAVE1.CAM`/`SAVE2.CAM` and are not in git; an empty placeholder
 //! keeps a clean checkout compiling, and the tests skip with an explicit message.
 //! See `build-support/test_data.rs`.
 //!
@@ -17,14 +17,14 @@ fn main() {
             name: "save1_v70.cam",
             sources: &[
                 "tests/data/save1_v70.cam",
-                "../../../max-original/SAVE1.CAM",
+                "../../../origins/max-original/SAVE1.CAM",
             ],
         },
         TestFixture {
             name: "save2_v70.cam",
             sources: &[
                 "tests/data/save2_v70.cam",
-                "../../../max-original/SAVE2.CAM",
+                "../../../origins/max-original/SAVE2.CAM",
             ],
         },
     ]);

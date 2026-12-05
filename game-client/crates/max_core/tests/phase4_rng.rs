@@ -23,9 +23,9 @@ use max_core::rng::{Randomizer, DEFAULT_SEED};
 use max_core::save::SaveFile;
 use max_core::universe::GameUniverse;
 
-/// `max-original/SAVE1.CAM` — header `rng_seed = 0x32A61291`.
+/// `origins/max-original/SAVE1.CAM` — header `rng_seed = 0x32A61291`.
 const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
-/// `max-original/SAVE2.CAM` — header `rng_seed = 0x329B8D8E`.
+/// `origins/max-original/SAVE2.CAM` — header `rng_seed = 0x329B8D8E`.
 const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 fn loaded_state(source: &[u8]) -> GameUniverse {
@@ -34,7 +34,7 @@ fn loaded_state(source: &[u8]) -> GameUniverse {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn load_reseeds_the_generator_from_the_header() {
@@ -61,7 +61,7 @@ fn load_reseeds_the_generator_from_the_header() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn save_metadata_keeps_the_header_seed() {
@@ -83,7 +83,7 @@ fn save_metadata_keeps_the_header_seed() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn two_loads_produce_the_same_stream() {
@@ -104,7 +104,7 @@ fn two_loads_produce_the_same_stream() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn v70_does_not_store_the_generator_state() {
@@ -132,7 +132,7 @@ fn v70_does_not_store_the_generator_state() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn seed_drives_the_replay_digest() {
@@ -162,7 +162,7 @@ fn seed_drives_the_replay_digest() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn ticks_are_deterministic_with_the_loaded_seed() {
@@ -230,7 +230,7 @@ fn simulation_ranges_are_fully_covered() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn generator_state_round_trip_in_a_loaded_game() {

@@ -1,5 +1,5 @@
 //! Ship rock on water — the port of `UnitInfo::ShakeWater`
-//! (`max-cpp-port/src/unitinfo.cpp:4592-4634`).
+//! (`origins/max-cpp-port/src/unitinfo.cpp:4592-4634`).
 //!
 //! # Oracle
 //!
@@ -33,7 +33,7 @@ use max_render::buffer::{Rgba, RgbaBuffer};
 use max_render::palette::{ColorLut, TeamColors, FULL_BRIGHTNESS_LEVEL};
 use max_render::sprite_atlas::SpriteRenderer;
 
-/// Path inside the repository (`max-brh/crates/max_app/../../..`).
+/// Path inside the repository (`game-client/crates/max_app/../../..`).
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
@@ -43,8 +43,8 @@ fn repo_path(relative: &str) -> PathBuf {
 /// The game data is needed by the frame test (the rock is only visible on a real
 /// sprite): skip it when the data is not next to the repository.
 fn game_data_present() -> bool {
-    repo_path("max-original/MAX.RES").is_file()
-        && repo_path("max-original/COLOR.PAL").is_file()
+    repo_path("origins/max-original/MAX.RES").is_file()
+        && repo_path("origins/max-original/COLOR.PAL").is_file()
         && repo_path("tests/fixtures/assets/PATCHES.RES").is_file()
 }
 
@@ -61,7 +61,7 @@ fn plain_app() -> Box<App> {
 /// The application with the game assets and a 448×448 full-screen frame.
 fn app_with_assets() -> Box<App> {
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"))
         .with_screen(448, 448);
     let mut app = Box::new(App::new(config));
@@ -257,7 +257,7 @@ fn body_mask(app: &App, id: UnitId, anchor: (i32, i32)) -> RgbaBuffer {
 /// shadow is drawn **under** the body, `SpriteRenderer::draw_unit_scaled`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_ship_sprite_is_drawn_at_the_rock_offset() {

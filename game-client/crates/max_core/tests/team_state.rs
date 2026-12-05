@@ -1,7 +1,7 @@
 //! Packet **09** — team state (`gold`, `gold_spent_on_upgrades`, research
 //! allocation) through the command channel.
 //!
-//! Oracle: `Remote_ReceiveNetPacket_09` (`max-cpp-port/src/remote.cpp:2088-2107`)
+//! Oracle: `Remote_ReceiveNetPacket_09` (`origins/max-cpp-port/src/remote.cpp:2088-2107`)
 //! assigns the absolute gold, the absolute cumulative upgrade spending and the
 //! research topics; the allocation field is what `ResearchMenu_OnClick_Done`
 //! (`researchmenu.cpp:518-556`) computes before it sends 09. In the port the menu

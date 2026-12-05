@@ -1,7 +1,7 @@
 //! Commando (Infiltrator) cursor and default action — `GameManager_GetMilitaryCursor`
 //! and `GameManager_ProcessPlayerInput` for the saboteur.
 //!
-//! Oracle (`max-cpp-port/src/game_manager.cpp`):
+//! Oracle (`origins/max-cpp-port/src/game_manager.cpp`):
 //!
 //! * `GameManager_GetWindowCursor` (`:4366-4382`) reaches
 //!   `GameManager_GetMilitaryCursor` (`:6150-6227`) for a valid attack target;
@@ -37,7 +37,7 @@ use max_core::unit::UnitId;
 use max_core::unit_values::{ATTRIB_AMMO, ATTRIB_HITS, ATTRIB_RANGE, ATTRIB_ROUNDS};
 use max_render::layout::MAIN_MAP;
 
-/// Repository root of the checkout (`max-brh/..`).
+/// Repository root of the checkout (`game-client/..`).
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
@@ -47,8 +47,8 @@ fn repo_path(relative: &str) -> PathBuf {
 /// A 640×480 `App` with the game assets and the 1:1 chrome (panel renderer), in a
 /// Turn Based RED/GREEN match with both team-value tables initialized.
 fn app() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -57,7 +57,7 @@ fn app() -> Option<App> {
 
     let mut app = App::new(
         AppConfig::default()
-            .with_data_dir(repo_path("max-original"))
+            .with_data_dir(repo_path("origins/max-original"))
             .with_assets_dir(patches.parent().expect("PATCHES.RES directory")),
     );
 
@@ -163,7 +163,7 @@ fn set_target_state(app: &mut App, target: UnitId, order: UnitOrder) {
 /// through `GameManager_GetWindowCursor` (`:4366-4382`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hovering_an_adjacent_enemy_is_the_disable_cursor() {
@@ -196,7 +196,7 @@ fn hovering_an_adjacent_enemy_is_the_disable_cursor() {
 /// `CURSOR_STEAL` (`:6180-6185`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hovering_an_already_disabled_mobile_enemy_is_the_steal_cursor() {
@@ -223,7 +223,7 @@ fn hovering_an_already_disabled_mobile_enemy_is_the_steal_cursor() {
 /// `:6956`; `GameManager_DisableUnit`, `:4696-4709`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn clicking_an_adjacent_enemy_issues_disable() {
@@ -263,7 +263,7 @@ fn clicking_an_adjacent_enemy_issues_disable() {
 /// cursor promised (`GameManager_StealUnit`, `:4680-4693`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn clicking_an_already_disabled_mobile_enemy_issues_steal() {
@@ -290,7 +290,7 @@ fn clicking_an_already_disabled_mobile_enemy_issues_steal() {
 /// attack cursor/order path, so no disable/steal action may be issued.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn targeting_mode_turns_the_stealth_default_off() {
@@ -330,7 +330,7 @@ fn targeting_mode_turns_the_stealth_default_off() {
 /// (`CURSOR_UNIT_NO_GO` → `GameManager_UnitSelectOther`, `:6903-6930`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_disabled_stationary_enemy_is_not_a_steal_target() {

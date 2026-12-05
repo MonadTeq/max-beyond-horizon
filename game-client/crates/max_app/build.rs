@@ -1,7 +1,7 @@
 //! Build script: stage the real V70 save fixtures for the integration tests.
 //!
 //! `max_app` reads the campaign saves from `tests/data` (its own copy or the
-//! `max_core` fixture) or straight from the licensed `max-original/`; none of
+//! `max_core` fixture) or straight from the licensed `origins/max-original/`; none of
 //! them is in git. An empty placeholder keeps a clean checkout compiling, and
 //! the tests skip with an explicit message. See `build-support/test_data.rs`.
 //!
@@ -18,7 +18,7 @@ fn main() {
             sources: &[
                 "tests/data/save1_v70.cam",
                 "../max_core/tests/data/save1_v70.cam",
-                "../../../max-original/SAVE1.CAM",
+                "../../../origins/max-original/SAVE1.CAM",
             ],
         },
         TestFixture {
@@ -26,7 +26,7 @@ fn main() {
             sources: &[
                 "tests/data/save2_v70.cam",
                 "../max_core/tests/data/save2_v70.cam",
-                "../../../max-original/SAVE2.CAM",
+                "../../../origins/max-original/SAVE2.CAM",
             ],
         },
     ]);
@@ -55,7 +55,7 @@ fn main() {
 /// needs more than that in a release build. The workspace `.cargo/config.toml`
 /// already carries `/STACK:8388608`, but Cargo reads that file from the
 /// **invocation directory**: a build started at the repository root
-/// (`cargo build --release --manifest-path max-brh/Cargo.toml …`) silently linked
+/// (`cargo build --release --manifest-path game-client/Cargo.toml …`) silently linked
 /// the 1 MiB default, and the client died with `STATUS_STACK_OVERFLOW`
 /// (0xC00000FD, `__chkstk`) exactly when the player confirmed the landing site,
 /// i.e. when `start_local_game` generated the match.

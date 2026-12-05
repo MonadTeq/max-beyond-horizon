@@ -1,5 +1,5 @@
 //! R7 presentation benchmark: how long one HD frame takes and how much VRAM the
-//! remaster layers hold (`max-brh-docs/development/remaster-hd.md` §R7).
+//! remaster layers hold (`docs/development/remaster-hd.md` §R7).
 //!
 //! Headless and presentation-only: the match is started exactly like the QA
 //! driver / `soak_headless`, the frames are rendered through
@@ -50,8 +50,8 @@ const USAGE: &str = "\
   --scale 2|4          кратность HD (по умолчанию 2)
   --frames N           измеряемых кадров (по умолчанию 30)
   --steps N            тиков симуляции перед первым кадром (по умолчанию 120)
-  --data-dir DIR       каталог MAX.RES/COLOR.PAL/.WRL (по умолчанию <repo>/max-original)
-  --remaster-dir DIR   каталог HD-ассетов (по умолчанию <repo>/max-brh/target/remaster)
+  --data-dir DIR       каталог MAX.RES/COLOR.PAL/.WRL (по умолчанию <repo>/origins/max-original)
+  --remaster-dir DIR   каталог HD-ассетов (по умолчанию <repo>/game-client/target/remaster)
   -h, --help           эта справка
 
 Переменные окружения:
@@ -72,8 +72,8 @@ impl Default for Options {
         let root = repository_root();
         let data_dir = root
             .as_ref()
-            .map(|root| root.join("max-original"))
-            .unwrap_or_else(|| PathBuf::from("max-original"));
+            .map(|root| root.join("origins/max-original"))
+            .unwrap_or_else(|| PathBuf::from("origins/max-original"));
 
         Self {
             scale: RenderScale::Hd2,
@@ -90,7 +90,7 @@ fn repository_root() -> Option<PathBuf> {
 
     for candidate in [cwd.clone(), cwd.join("..")] {
         let candidate = candidate.canonicalize().unwrap_or(candidate);
-        if candidate.join("max-brh").is_dir() && candidate.join("max-original").is_dir() {
+        if candidate.join("game-client").is_dir() && candidate.join("origins/max-original").is_dir() {
             return Some(candidate);
         }
     }
@@ -185,7 +185,7 @@ fn setup() -> LocalSetup {
 fn started_app(data_dir: &Path) -> Result<App, String> {
     if !data_dir.join("MAX.RES").is_file() {
         return Err(format!(
-            "нет данных игры: {}\\MAX.RES (нужен max-original)",
+            "нет данных игры: {}\\MAX.RES (нужен origins/max-original)",
             data_dir.display()
         ));
     }
@@ -218,7 +218,7 @@ fn started_app(data_dir: &Path) -> Result<App, String> {
 /// Starts the Tracy client when the environment asks for it (`MAXBRH_TRACY=1`,
 /// the same switch as the client's `--tracy`): a `profile-tracy` build then
 /// records `render_frame_hd` zones and one frame mark per measured frame
-/// (`max-brh-docs/development/profiling.md`, "the bench and the profile").
+/// (`docs/development/profiling.md`, "the bench and the profile").
 ///
 /// A build without the feature, or a run without the variable, is unchanged:
 /// the benchmark stays the CPU frame timer of R7.

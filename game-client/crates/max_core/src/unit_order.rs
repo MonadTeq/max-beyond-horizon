@@ -1,6 +1,6 @@
 //! Order machine: `UnitOrder` (32) × `UnitOrderState` (47).
 //!
-//! Oracle: `max-cpp-port/src/units_manager.cpp` (`UnitsManager_SetNewOrderInt`,
+//! Oracle: `origins/max-cpp-port/src/units_manager.cpp` (`UnitsManager_SetNewOrderInt`,
 //! `UnitsManager_SetNewOrder`, `UnitsManager_ProcessOrder`,
 //! `UnitsManager_ProcessUnitOrders`, 32 `UnitsManager_ProcessOrder*` functions,
 //! `UnitsManager_EndAttack`, `UnitsManager_PinAttackTargets`,

@@ -4,7 +4,7 @@
 //!
 //! # Oracle
 //!
-//! * `UnitsManager_StartExplosion` (`max-cpp-port/src/units_manager.cpp:3915-3994`)
+//! * `UnitsManager_StartExplosion` (`origins/max-cpp-port/src/units_manager.cpp:3915-3994`)
 //!   deploys the effect at `unit->grid_x, unit->grid_y` — the cell the dead unit
 //!   occupies — and then aligns it with the unit's pixel position
 //!   (`explosion->OffsetDrawZones(unit->x - explosion->x, unit->y - explosion->y)`,
@@ -55,8 +55,8 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn game_app() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -65,7 +65,7 @@ fn game_app() -> Option<App> {
     }
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"));
     let mut app = App::new(config);
     app.init_assets().expect("game assets");

@@ -1,8 +1,8 @@
 //! `GameUniverse` — the facade over [`GameState`] (stage A).
 //!
-//! Architecture: `max-brh-docs/architecture/client/game-universe-facade.md`
+//! Architecture: `docs/architecture/client/game-universe-facade.md`
 //! (approved 2026-11-23); step-by-step tasks:
-//! `max-brh-docs/development/game-universe-stage-a.md`.
+//! `docs/development/game-universe-stage-a.md`.
 //!
 //! Stage A is a **thin owning wrapper**: [`GameState`] stays `pub` with all its
 //! `pub` fields and methods (guardrail 1), the facade only adds the five pillars:
@@ -31,7 +31,7 @@
 //! # Channels and consumers (SDL/UI Stage A, A3)
 //!
 //! Canonical contract of the facade, mirroring §3 A3 of the plan
-//! (`max-brh-docs/development/sdl-ui-integration.md`).
+//! (`docs/development/sdl-ui-integration.md`).
 //!
 //! `GameState` is **not** re-exported: it stays `pub(crate)` in [`crate::game`],
 //! and the only public entry into the simulation is this facade plus the read-only
@@ -91,7 +91,7 @@
 //!   stays the same.
 //! * There is **no third path**: anything that changes the simulation belongs to
 //!   exactly one of the two channels, and the render layer is kept read-only by
-//!   `max-brh-cicd/scripts/check_render_readonly.py` (Stage A2).
+//!   `cicd/scripts/check_render_readonly.py` (Stage A2).
 //!
 //! # Determinism
 //!

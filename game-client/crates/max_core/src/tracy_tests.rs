@@ -1,6 +1,6 @@
 //! Unit tests of the Tracy wrappers: the no-op contract of `profile-tracy`.
 //!
-//! The property under test (`max-brh-docs/development/test-organization.md`,
+//! The property under test (`docs/development/test-organization.md`,
 //! D1/D8): a profiling wrapper is observation only. Without the feature it must
 //! compile to nothing (no clock, no socket, no state), and with the feature the
 //! client must stay idle until the run asks for it — a unit test never starts

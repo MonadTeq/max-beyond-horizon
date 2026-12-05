@@ -1,5 +1,5 @@
 //! Integration tests of the R3 HD map tiles through the public API
-//! (`max-brh-docs/development/test-organization.md`: unit → `src/`,
+//! (`docs/development/test-organization.md`: unit → `src/`,
 //! integration → `tests/`).
 //!
 //! The terrain bank comes from a real `.WRL` fixture (`max_assets/tests/data`),
@@ -141,7 +141,7 @@ fn atlas_with(source: TerrainAtlas, scale: RenderScale, tile: (u16, HdTile)) -> 
 
 #[cfg_attr(
     not(has_crater3),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn fallback_without_hd_assets_is_byte_identical_at_every_zoom() {
@@ -191,7 +191,7 @@ fn fallback_without_hd_assets_is_byte_identical_at_every_zoom() {
 
 #[cfg_attr(
     not(has_crater3),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hd_sampling_matches_the_reference_at_every_zoom() {
@@ -238,7 +238,7 @@ fn hd_sampling_matches_the_reference_at_every_zoom() {
 
 #[cfg_attr(
     not(has_crater3),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn one_to_one_hd_sampling_is_the_identity() {
@@ -272,7 +272,7 @@ fn one_to_one_hd_sampling_is_the_identity() {
 
 #[cfg_attr(
     not(has_crater3),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn substitution_is_per_asset() {
@@ -312,7 +312,7 @@ fn substitution_is_per_asset() {
 
 #[cfg_attr(
     not(has_crater3),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn render_into_draws_the_visible_map_at_hd_resolution() {
@@ -370,7 +370,7 @@ fn cache_for(tiles: &[(u16, &str)]) -> RemasterCache {
 
 #[cfg_attr(
     not(has_crater3),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn load_resolves_r1_assets_and_falls_back_per_asset() {
@@ -411,7 +411,7 @@ fn load_resolves_r1_assets_and_falls_back_per_asset() {
 
 #[cfg_attr(
     not(has_crater3),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn load_without_a_manifest_is_a_full_fallback() {

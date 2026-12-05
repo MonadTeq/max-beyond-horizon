@@ -16,7 +16,7 @@
 //!
 //! At UI startup the path to `MAX.RES` is searched in this order: an argument (`--res` or a
 //! positional one) → next to the `.exe` → `CWD` → up the directory tree
-//! (`max-original/MAX.RES`). If nothing is found, the native
+//! (`origins/max-original/MAX.RES`). If nothing is found, the native
 //! `Укажите файл MAX.RES` dialog is shown; cancel — a message and exit code 1.
 //! `COLOR.PAL` is searched next to the selected `MAX.RES`; its absence is only a
 //! warning (the preview is drawn with a stub palette).

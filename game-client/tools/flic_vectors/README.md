@@ -1,10 +1,10 @@
 # FLC reference vectors (C++ reference of the decoder)
 
-Generator of reference pixels and frame hashes for `max-brh/crates/max_assets/src/flic.rs`.
+Generator of reference pixels and frame hashes for `game-client/crates/max_assets/src/flic.rs`.
 
 ## Why
 
-The canon is the C++ port `max-cpp-port/src/flicsmgr.cpp` (frame loading
+The canon is the C++ port `origins/max-cpp-port/src/flicsmgr.cpp` (frame loading
 `Flicsmgr_load_frame`, dispatcher `flicsmgr_decode_frame`, decoders
 `flicsmgr_decode_{color,byte_run,delta_flc}`) and `game_manager.cpp`
 (`GameManager_MenuCreateFlic` creates the 128×128 buffer `GameManager_Flic.sw`
@@ -20,13 +20,13 @@ port.
 
 ```bash
 docker run --rm -v "D:/dev/max-port-debug:/src" \
-  -w /src/max-brh/tools/flic_vectors rust:1.94.0-bookworm \
+  -w /src/game-client/tools/flic_vectors rust:1.94.0-bookworm \
   bash -c "g++ -O2 -std=c++17 -Wall -Wextra -Werror main.cpp -o gen && \
-           ./gen /src/max-original > vectors.txt"
+           ./gen /src/origins/max-original > vectors.txt"
 ```
 
 Without arguments after the directory, all `*.FLC` in it are decoded; you can
-pass specific names (`./gen ../../../max-original AGT.FLC`).
+pass specific names (`./gen ../../../origins/max-original AGT.FLC`).
 
 ## `vectors.txt` format (v1)
 
@@ -46,7 +46,7 @@ files <number of files> <total frames>
 
 ## Checking in Rust
 
-`max-brh/crates/max_assets/tests/flic_vectors.rs`:
+`game-client/crates/max_assets/tests/flic_vectors.rs`:
 
 * `vectors_match_cpp_flicsmgr_for_every_frame` — the pixels of the selected
   frames bit-for-bit and the FNV-1a of every frame of every file (through
@@ -56,7 +56,7 @@ files <number of files> <total frames>
   the reference matches the 71 `flc-ref` entries of `MAX.RES`.
 
 ```bash
-cd max-brh
+cd game-client
 cargo test -p max_assets --test flic_vectors
 ```
 

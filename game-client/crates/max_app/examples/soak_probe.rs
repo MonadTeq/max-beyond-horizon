@@ -16,7 +16,7 @@ fn main() {
         .unwrap_or(2);
 
     let config = AppConfig::default()
-        .with_data_dir(repo_root().join("max-original"))
+        .with_data_dir(repo_root().join("origins/max-original"))
         .with_assets_dir(repo_root().join("tests/fixtures/assets"))
         .with_autosave(false);
 

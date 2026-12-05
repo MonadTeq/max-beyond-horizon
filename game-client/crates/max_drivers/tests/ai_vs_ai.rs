@@ -54,7 +54,7 @@
 //!    never by wall-clock arrival: a run with driver delays submits the same commands
 //!    in the same order as a run without them.
 //!
-//! Test placement: `max-brh-docs/development/test-organization.md` — integration tests
+//! Test placement: `docs/development/test-organization.md` — integration tests
 //! through the public API live in `tests/`, unit-level invariants stay in `src/`.
 
 use std::collections::BTreeSet;

@@ -5,7 +5,7 @@ use super::*;
 
 #[cfg_attr(
     not(has_max_res),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn real_max_res_has_all_resource_markers() {
@@ -13,7 +13,7 @@ fn real_max_res_has_all_resource_markers() {
         return;
     }
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-original/MAX.RES");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAX.RES");
 
     assert!(
         path.is_file(),

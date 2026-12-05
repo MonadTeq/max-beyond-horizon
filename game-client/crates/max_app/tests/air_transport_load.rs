@@ -12,7 +12,7 @@
 //! 4. after boarding, the transport resumes `ORDER_AWAIT` and its `storage` counts the
 //!    passenger.
 //!
-//! Oracle: `max-cpp-port` (`game_manager.cpp`, `airpath.cpp`, `units_manager.cpp`,
+//! Oracle: `origins/max-cpp-port` (`game_manager.cpp`, `airpath.cpp`, `units_manager.cpp`,
 //! `unitinfo.cpp`).
 
 #[path = "support/original_data.rs"]
@@ -55,7 +55,7 @@ fn single_human() -> LocalSetup {
 /// `PATCHES.RES` may come from the repository fallbacks (`assets::PATCHES_RES_FALLBACKS`),
 /// so only a completely missing game data set skips the check.
 fn game_app() -> Option<App> {
-    let world_dir = repo_path("max-original");
+    let world_dir = repo_path("origins/max-original");
 
     if !world_dir.join("SNOW_1.WRL").is_file() || !world_dir.join("MAX.RES").is_file() {
         eprintln!("air_transport_load: нет данных — нет данных игры рядом с репозиторием");
@@ -74,7 +74,7 @@ fn game_app() -> Option<App> {
 
     let mut app = App::new(
         AppConfig::default()
-            .with_data_dir(repo_path("max-original"))
+            .with_data_dir(repo_path("origins/max-original"))
             .with_assets_dir(repo_path("tests/fixtures/assets")),
     );
     if app.init_assets().is_err() {
@@ -153,7 +153,7 @@ fn open_menu(app: &mut App, id: UnitId) {
 /// aboard (`airpath.cpp:430-443` + `units_manager.cpp:3092`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn air_transport_load_click_takes_the_passenger_aboard() {

@@ -1,6 +1,6 @@
 //! The local host of player drivers — the modular-AI injection layer in a match.
 //!
-//! Design: `max-brh-docs/architecture/ai-plugin-design.md` §3.2 (the layers),
+//! Design: `docs/architecture/ai-plugin-design.md` §3.2 (the layers),
 //! §4.3–4.5 (turn shape, timeouts, fallback) and §6.3 (`LocalSetup::team_drivers`).
 //!
 //! What lives here and what does not:

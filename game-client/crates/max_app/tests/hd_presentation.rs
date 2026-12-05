@@ -1,4 +1,4 @@
-//! R7 gates: the HD presentation pipeline (`max-brh-docs/development/remaster-hd.md`
+//! R7 gates: the HD presentation pipeline (`docs/development/remaster-hd.md`
 //! §R7).
 //!
 //! The remaster is presentation only, so the gates are byte-level agreements
@@ -22,7 +22,7 @@
 //!    the recolor cache is bounded, and a run of HD frames does not touch the
 //!    simulation state (`snapshot_bytes` is the pixel-perfect one).
 //!
-//! The tests need the original game data (`max-original/MAX.RES`); they skip
+//! The tests need the original game data (`origins/max-original/MAX.RES`); they skip
 //! themselves (and say so) when it is absent.
 
 #[path = "support/original_data.rs"]
@@ -62,10 +62,10 @@ fn repo_path(relative: &str) -> PathBuf {
 
 /// The application with the original data, or `None` when the data is absent.
 fn local_app() -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
-        eprintln!("hd_presentation: max-original/MAX.RES отсутствует — тест пропущен");
+        eprintln!("hd_presentation: origins/max-original/MAX.RES отсутствует — тест пропущен");
         return None;
     }
 
@@ -146,7 +146,7 @@ fn started_app() -> Option<App> {
 /// The root does not exist on purpose — this is exactly what a checkout without
 /// `target/remaster` looks like.
 fn fallback_presenter(app: &App, scale: RenderScale) -> HdPresenter {
-    let root = repo_path("max-brh/target/remaster-does-not-exist");
+    let root = repo_path("game-client/target/remaster-does-not-exist");
 
     match app.assets() {
         Some(assets) => HdPresenter::load(assets, scale, &root),
@@ -289,7 +289,7 @@ fn upscaled_font(scale: RenderScale) -> HdFontAtlas {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hd_fallback_frame_is_the_nearest_upscale_of_the_1to1_frame() {
@@ -326,7 +326,7 @@ fn hd_fallback_frame_is_the_nearest_upscale_of_the_1to1_frame() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn exact_upscale_hd_assets_reproduce_the_pixel_perfect_frame() {
@@ -381,7 +381,7 @@ fn exact_upscale_hd_assets_reproduce_the_pixel_perfect_frame() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hd_frame_is_a_function_of_the_sources_not_of_the_window() {
@@ -498,7 +498,7 @@ fn upscaled_shadow_frame(shadow: &max_assets::sprite::ShadowFrame, scale: u32) -
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hd_unit_sprites_equal_the_upscaled_1to1_drawing() {
@@ -621,7 +621,7 @@ fn hd_unit_sprites_equal_the_upscaled_1to1_drawing() {
 /// **Regression gate: the palette-cycle animation of a building in HD.**
 ///
 /// Oracle: `World::InitColorCycles`/`UpdateColorAnimations`
-/// (`max-cpp-port/src/world.cpp:190-239/542-557`) rotates the DAC slots; the
+/// (`origins/max-cpp-port/src/world.cpp:190-239/542-557`) rotates the DAC slots; the
 /// power generator has no frame-by-frame animation — its powered-on body
 /// (`D_SMLBLD` frame 1) has its lights on the range `21..=24`, which the cycle
 /// rotates. In HD the sprite is an index map recolored through
@@ -640,7 +640,7 @@ fn hd_unit_sprites_equal_the_upscaled_1to1_drawing() {
 /// the pixels really change between two cycle frames.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hd_power_generator_lights_follow_the_palette_cycles() {
@@ -781,7 +781,7 @@ fn hd_power_generator_lights_follow_the_palette_cycles() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hd_vram_stays_inside_the_r0_quota() {
@@ -830,7 +830,7 @@ fn hd_vram_stays_inside_the_r0_quota() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hd_soak_renders_frames_without_touching_the_state() {
@@ -885,7 +885,7 @@ fn hd_soak_renders_frames_without_touching_the_state() {
 /// like `(320 + x/2, 240 + y/2)`, outside every button).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hd_window_shows_the_whole_interface_and_hit_tests_logical_buttons() {
@@ -994,7 +994,7 @@ fn exact_upscale_bank(
 /// "aa does not touch the frame" side of the DoD.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_hd_frame_is_the_current_hd_frame() {
@@ -1063,7 +1063,7 @@ fn in_session_interface_stays_the_exact_nearest_upscale() {
         return;
     };
 
-    let fixture = repo_path("max-brh/crates/max_assets/tests/data/remaster");
+    let fixture = repo_path("game-client/crates/max_assets/tests/data/remaster");
 
     if !fixture.join("terrain_tile_ETC1S.ktx2").is_file() {
         eprintln!("hd_presentation: KTX2 fixture is absent — skipped");
@@ -1192,7 +1192,7 @@ fn the_hd_water_tiles_keep_their_palette_indices() {
     let Some(mut app) = started_app() else {
         return;
     };
-    let remaster = repo_path("max-brh/target/remaster");
+    let remaster = repo_path("game-client/target/remaster");
 
     if !remaster.join("remaster-manifest.json").is_file() {
         eprintln!("hd_presentation: target/remaster отсутствует — тест пропущен");
@@ -1260,7 +1260,7 @@ fn the_hd_water_tiles_keep_their_palette_indices() {
 // (campaign 1, `SAVE1.CAM` — world 16, `GREEN_5`)
 // ---------------------------------------------------------------------------
 
-/// Campaign 1 "Islands in the Sun" — `max-original/SAVE1.CAM` (V70, world 16).
+/// Campaign 1 "Islands in the Sun" — `origins/max-original/SAVE1.CAM` (V70, world 16).
 ///
 /// Staged into `OUT_DIR` by `build.rs`; an empty placeholder on a clean
 /// checkout, where these tests skip themselves.
@@ -1483,7 +1483,7 @@ fn campaign_with_launch_presenter() -> Option<(Box<App>, HdPresenter, String)> {
 /// 1:1 frame was correct. The HD layer must follow the map.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_hd_terrain_follows_the_mission_map() {
@@ -1544,7 +1544,7 @@ fn the_hd_terrain_follows_the_mission_map() {
 /// terrain for the new map — other worlds keep their own tiles.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_hd_terrain_follows_a_planet_switch() {
@@ -1588,7 +1588,7 @@ fn the_hd_terrain_follows_a_planet_switch() {
 /// otherwise the animation tints land and buildings.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_animated_palette_recolors_only_the_water_tiles_of_the_mission() {

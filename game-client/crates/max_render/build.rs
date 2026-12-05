@@ -8,7 +8,7 @@
 //! The shaders themselves are precompiled and committed: no GLSL compiler is
 //! needed to build the client (`shaders/README.md` documents the regeneration).
 //!
-//! The real-data tests need `max-original/MAX.RES` and the `CRATER_3.WRL` fixture,
+//! The real-data tests need `origins/max-original/MAX.RES` and the `CRATER_3.WRL` fixture,
 //! none of which is in git. `cfg(has_max_res)`/`cfg(has_crater3)` let them be
 //! marked `#[ignore = "original game data is not present..."]` on a clean
 //! checkout (a visible skip) and run when the data is there. Adding the data
@@ -47,19 +47,19 @@ fn main() {
     );
     let repo = crate_dir.join("../../..");
 
-    let max_res = repo.join("max-original/MAX.RES").is_file();
+    let max_res = repo.join("origins/max-original/MAX.RES").is_file();
     let crater3 = repo
-        .join("max-brh/crates/max_assets/tests/data/CRATER_3.WRL")
+        .join("game-client/crates/max_assets/tests/data/CRATER_3.WRL")
         .is_file()
-        || repo.join("max-original/CRATER_3.WRL").is_file();
+        || repo.join("origins/max-original/CRATER_3.WRL").is_file();
 
     println!("cargo:rustc-check-cfg=cfg(has_max_res)");
     println!("cargo:rustc-check-cfg=cfg(has_crater3)");
 
     for path in [
-        repo.join("max-original/MAX.RES"),
-        repo.join("max-original/CRATER_3.WRL"),
-        repo.join("max-brh/crates/max_assets/tests/data/CRATER_3.WRL"),
+        repo.join("origins/max-original/MAX.RES"),
+        repo.join("origins/max-original/CRATER_3.WRL"),
+        repo.join("game-client/crates/max_assets/tests/data/CRATER_3.WRL"),
     ] {
         if path.is_file() {
             println!("cargo:rerun-if-changed={}", path.display());

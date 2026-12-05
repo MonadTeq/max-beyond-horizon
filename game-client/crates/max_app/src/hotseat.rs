@@ -1,6 +1,6 @@
 //! M-HS: hot-seat (2–4 humans on one PC) — the turn-transition screen and texts.
 //!
-//! # What the original does (`max-cpp-port/src/game_manager.cpp`)
+//! # What the original does (`origins/max-cpp-port/src/game_manager.cpp`)
 //!
 //! Hot-seat in C++ is not a separate simulation mode but a consequence of there being
 //! more than one «human» team:

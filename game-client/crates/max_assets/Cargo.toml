@@ -13,7 +13,7 @@ sha2 = "0.10"
 # layer; max_assets no longer has a dependency on `max_core` (Application) (phase 5.2).
 max_types = { path = "../max_types" }
 # HD remaster (R0): the pure-Rust KTX2 → RGBA8 transcoder, pinned exactly per
-# `max-brh-docs/development/r0-measurements.md` §3.4. Presentation-only; it
+# `docs/development/r0-measurements.md` §3.4. Presentation-only; it
 # never touches `max_core`.
 basisu = "=0.1.0"
 # The lossless RGBA8 transport (`variant b` of the art plan): a KTX2 with

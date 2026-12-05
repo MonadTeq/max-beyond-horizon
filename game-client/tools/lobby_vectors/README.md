@@ -1,10 +1,10 @@
 # Lobby wire reference vectors
 
-Generator of the reference lobby-packet bytes for `max-brh/crates/max_net/src/wire/lobby.rs`.
+Generator of the reference lobby-packet bytes for `game-client/crates/max_net/src/wire/lobby.rs`.
 
 ## Why
 
-`Remote_WriteNetNode` (`max-cpp-port/src/remote.cpp:772`) serializes `NetNode`
+`Remote_WriteNetNode` (`origins/max-cpp-port/src/remote.cpp:772`) serializes `NetNode`
 not as a whole, but field by field — yet the address is written as an
 **aggregate**:
 
@@ -15,7 +15,7 @@ packet.Write(node.name, sizeof(node.name));
 packet << node.is_host;
 ```
 
-`NetAddress` is declared in `max-cpp-port/src/net_address.hpp` as
+`NetAddress` is declared in `origins/max-cpp-port/src/net_address.hpp` as
 `{ uint32_t host; uint16_t port; }`, so on the game ABI
 `sizeof(NetAddress) == 8`: after `port` come **two bytes of struct padding**.
 `operator<<` copies `sizeof(T)` bytes, i.e. the padding reaches the packet too.
@@ -31,11 +31,11 @@ very `invalid MissionCategory value 262396` from the live smoke.
 
 ```bash
 docker run --rm -v "D:/dev/max-port-debug:/src" \
-  -w /src/max-brh/tools/lobby_vectors rust:1.94.0-bookworm \
+  -w /src/game-client/tools/lobby_vectors rust:1.94.0-bookworm \
   bash -c "g++ -O2 -std=c++17 -Wall -Wextra main.cpp -o gen && ./gen > vectors.txt"
 ```
 
-`main.cpp` includes the **real** `net_address.hpp` from `max-cpp-port/src`
+`main.cpp` includes the **real** `net_address.hpp` from `origins/max-cpp-port/src`
 (only it, no SDL dependencies) and contains self-contained copies of
 `Remote_WriteNetNode` / `Remote_WriteGameSettings` /
 `Remote_SendNetPacket_30/35/37/44/47`. The port itself is not built and not

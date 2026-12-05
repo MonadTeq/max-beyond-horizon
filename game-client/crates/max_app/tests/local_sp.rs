@@ -52,7 +52,7 @@ fn repo_path(relative: &str) -> PathBuf {
 
 /// Application with real assets (otherwise the map cannot be generated).
 fn local_app() -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
         return None;
@@ -145,7 +145,7 @@ fn setup_vs_one_ai() -> LocalSetup {
 /// cell by cell (frame positions differ), not teleport.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn local_update_with_real_dt_animates_move_orders() {
@@ -240,7 +240,7 @@ fn local_update_with_real_dt_animates_move_orders() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn clan_choice_changes_starting_team_values() {
@@ -290,7 +290,7 @@ fn clan_choice_changes_starting_team_values() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn local_save_roundtrips_clans() {
@@ -497,7 +497,7 @@ fn players_screen_rejects_a_game_without_opponent() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn five_turns_against_the_ai_alternate_and_the_ai_acts() {
@@ -598,7 +598,7 @@ fn five_turns_against_the_ai_alternate_and_the_ai_acts() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn simultaneous_moves_mode_also_plays_turns() {
@@ -626,7 +626,7 @@ fn simultaneous_moves_mode_also_plays_turns() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn turn_timer_expires_and_closes_the_turn() {
@@ -658,7 +658,7 @@ fn turn_timer_expires_and_closes_the_turn() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn pause_stops_ticks_and_timer() {
@@ -690,7 +690,7 @@ fn pause_stops_ticks_and_timer() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn human_on_a_later_slot_starts_with_the_ai_turns() {
@@ -744,7 +744,7 @@ fn human_on_a_later_slot_starts_with_the_ai_turns() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn eliminating_the_ai_wins_and_the_game_over_screen_renders() {
@@ -838,7 +838,7 @@ fn eliminating_the_ai_wins_and_the_game_over_screen_renders() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn local_save_roundtrips_after_a_turn() {
@@ -899,7 +899,7 @@ fn local_save_roundtrips_after_a_turn() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn v70_save_loads_into_the_local_game() {
@@ -912,7 +912,7 @@ fn v70_save_loads_into_the_local_game() {
     ));
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"));
     app.config_mut().max_res = config.max_res;
     app.config_mut().patches_res = config.patches_res;

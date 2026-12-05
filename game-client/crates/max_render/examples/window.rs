@@ -8,7 +8,7 @@
 //! ```
 //!
 //! The demo needs no game data: the map is built procedurally, and the tank sprite
-//! is picked up from `max-original/MAX.RES` (+ `COLOR.PAL`) if the files are
+//! is picked up from `origins/max-original/MAX.RES` (+ `COLOR.PAL`) if the files are
 //! next to the working directory. Otherwise a colored unit marker is drawn.
 //!
 //! Controls: Esc or closing the window — exit.
@@ -98,9 +98,9 @@ struct GameAssets {
 
 impl GameAssets {
     fn load() -> Result<Self, Box<dyn std::error::Error>> {
-        let palette = Palette::load(Path::new("max-original/COLOR.PAL"))?;
+        let palette = Palette::load(Path::new("origins/max-original/COLOR.PAL"))?;
         let brightness = BrightnessLut::build(&palette);
-        let archive = ResArchive::open(Path::new("max-original/MAX.RES"))?;
+        let archive = ResArchive::open(Path::new("origins/max-original/MAX.RES"))?;
         let sprite = archive
             .read("TANK")
             .ok()

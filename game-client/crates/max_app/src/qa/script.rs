@@ -1,6 +1,6 @@
 //! `.qa` script parser (QA layer 2): lines → [`Command`].
 //!
-//! The format is described in `max-brh-qa/scripts/README.md` and `max-brh-qa/plans/qa-plan.md`. A line —
+//! The format is described in `qa/scripts/README.md` and `qa/plans/qa-plan.md`. A line —
 //! one command; `#` starts a comment (inside `"…"` it does not);
 //! empty lines are ignored. Coordinates are in **640×480** frame pixels
 //! (the original window), so the same point means the same thing on
@@ -1064,7 +1064,7 @@ fn parse_command(source: &str) -> Result<Command, String> {
             }
         }
         other => Err(format!(
-            "неизвестная команда «{other}» (см. max-brh-qa/scripts/README.md)"
+            "неизвестная команда «{other}» (см. qa/scripts/README.md)"
         )),
     }
 }

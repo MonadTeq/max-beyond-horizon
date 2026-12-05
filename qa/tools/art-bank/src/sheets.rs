@@ -1,5 +1,5 @@
 //! Context sheets for an external AI upscaler (Phase 2 of
-//! `max-brh-docs/development/hd-art-production.md`).
+//! `docs/development/hd-art-production.md`).
 //!
 //! A terrain tile cannot be upscaled in isolation: xBRZ (and an AI model even
 //! more so) has no way to know what continues beyond a tile edge, so the outer

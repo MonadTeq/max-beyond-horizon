@@ -1,6 +1,6 @@
 //! FLC/FLI — Autodesk FLIC animations (`*.FLC` next to `MAX.RES`).
 //!
-//! Oracle — `max-cpp-port/src/flicsmgr.cpp` (decoder `flicsmgr_*`) and
+//! Oracle — `origins/max-cpp-port/src/flicsmgr.cpp` (decoder `flicsmgr_*`) and
 //! `game_manager.cpp::GameManager_MenuCreateFlic`/`AdvanceFlic` (the
 //! `WINDOW_CORNER_FLIC` portrait). The format is described in the public Autodesk
 //! FLIC specification (`flic.htm`): a 128-byte header, then frames with a 16-byte

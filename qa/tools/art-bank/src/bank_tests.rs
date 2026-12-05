@@ -144,7 +144,7 @@ fn the_bank_directories_are_fixed_relative_to_the_root() {
         bank.reproduce_dir(),
         Path::new("repo").join("target").join("art-bank-reproduce")
     );
-    assert_eq!(bank.data_dir(), Path::new("repo").join("max-original"));
+    assert_eq!(bank.data_dir(), Path::new("repo").join("origins/max-original"));
 }
 
 #[test]

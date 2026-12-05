@@ -1,6 +1,6 @@
 //! RES / PATCHES.RES — M.A.X. resource archives.
 //!
-//! The format is described in `max-original-dasm/formats/res.md`:
+//! The format is described in `origins/max-original-dasm/formats/res.md`:
 //!
 //! ```text
 //! +0x00  "RES0"                  — signature (4 bytes, no NUL)
@@ -364,7 +364,7 @@ impl ResArchive {
 
     /// File name from the body of a reference resource (`TANK1` → `"tank1.spw"`).
     ///
-    /// MAX.RES contains 721 such references (`max-original-dasm/formats/spw.md`
+    /// MAX.RES contains 721 such references (`origins/max-original-dasm/formats/spw.md`
     /// §1): the resource body is the ASCIIZ name of a file next to `MAX.RES`. For ordinary
     /// resources (sprites, maps) [`None`] is returned.
     pub fn file_reference(&self, name: &str) -> Option<&str> {

@@ -2,7 +2,7 @@
 
 Viewing and classifying the `MAX.RES` (M.A.X.) resources + batch image export
 to PNG. A standalone Cargo project (its own `Cargo.lock`), with path
-dependencies on `max_assets` and `max_render`; not part of the `max-brh`
+dependencies on `max_assets` and `max_render`; not part of the `game-client`
 workspace.
 
 ![Editor: MAX.RES, the resource list, the frame-strip preview and metadata](screenshot.png)
@@ -24,7 +24,7 @@ workspace.
   up the tree, then a native dialog with the `*.RES` filter; `COLOR.PAL` —
   next to the archive or a stub palette with a warning.
 * **Export of 1069 PNGs** from the real `MAX.RES` ≈ 10.1 MB (see
-  [`max-brh-assets/README.md`](../../max-brh-assets/README.md)).
+  [`max-brh-assets/README.md`](../../../max-brh-assets/README.md)).
 * **No console window**: the `.exe` always builds with the Windows (GUI)
   subsystem, a double click opens only the editor window. Headless modes
   duplicate the output into files — see «Headless-mode logs».
@@ -35,10 +35,10 @@ workspace.
 ### Headless (without SDL) — always
 
 ```sh
-cd max-brh-qa-tools/max-resources-viewer
+cd qa/tools/max-resources-viewer
 cargo build --release
 cargo run --release -- --export \
-  ../../max-original/MAX.RES ../../max-original/COLOR.PAL ../../max-brh-assets
+  ../../../origins/max-original/MAX.RES ../../../origins/max-original/COLOR.PAL ../../max-brh-assets
 ```
 
 ### Windows + SDL3 via vcpkg (like `max_app`)
@@ -53,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 `SDL3.dll` must be next to the `.exe` or in `PATH`. After the build `build.ps1`
 checks the PE header: Subsystem=2 (GUI), otherwise a double click would open a
-console (`max-brh-cicd/scripts/pe-subsystem.ps1`).
+console (`cicd/scripts/pe-subsystem.ps1`).
 
 ### Windows + a ready SDL3 (the no-vcpkg variant)
 
@@ -85,11 +85,11 @@ At UI startup `MAX.RES` is searched in this order:
 
 1. the command-line argument — `--res PATH` or the positional `max-resources-viewer PATH`;
 2. default paths:
-   * next to the `.exe` — `<exe_dir>/MAX.RES`, `<exe_dir>/max-original/MAX.RES`;
-   * up the tree from the `.exe` directory — `<ancestor>/max-original/MAX.RES`
+   * next to the `.exe` — `<exe_dir>/MAX.RES`, `<exe_dir>/origins/max-original/MAX.RES`;
+   * up the tree from the `.exe` directory — `<ancestor>/origins/max-original/MAX.RES`
      (so a run from `target/release` finds the repository root);
-   * in the current directory — `./MAX.RES`, `./max-original/MAX.RES`;
-   * up the tree from the current directory — `<ancestor>/max-original/MAX.RES`;
+   * in the current directory — `./MAX.RES`, `./origins/max-original/MAX.RES`;
+   * up the tree from the current directory — `<ancestor>/origins/max-original/MAX.RES`;
 3. if nothing is found — the native dialog **«Укажите файл MAX.RES»** (quoted UI, RU)
    with the `*.RES` filter (SDL3). The editor window opens only after the
    choice: the application waits for the user's decision.
@@ -111,20 +111,20 @@ allows opening a single `MAX.RES` from any directory without copying the
 palette.
 
 ```sh
-# UI from the repository root: MAX.RES is found at ./max-original/MAX.RES
-./max-brh-qa-tools/max-resources-viewer/target/release/max-resources-viewer
+# UI from the repository root: MAX.RES is found at ./origins/max-original/MAX.RES
+./qa/tools/max-resources-viewer/target/release/max-resources-viewer
 
 # explicit paths + the initial selection
-cargo run --release --features sdl -- --res ../../max-original/MAX.RES \
-                    --pal ../../max-original/COLOR.PAL \
+cargo run --release --features sdl -- --res ../../../origins/max-original/MAX.RES \
+                    --pal ../../../origins/max-original/COLOR.PAL \
                     --select TANK
 
 # the same with the positional argument
-cargo run --release --features sdl -- ../../max-original/MAX.RES --select TANK
+cargo run --release --features sdl -- ../../../origins/max-original/MAX.RES --select TANK
 
 # save a UI frame and exit (a headless render check)
-cargo run --features sdl -- --res ../../max-original/MAX.RES \
-  --pal ../../max-original/COLOR.PAL --shot out.png --select FRAMEPIC
+cargo run --features sdl -- --res ../../../origins/max-original/MAX.RES \
+  --pal ../../../origins/max-original/COLOR.PAL --shot out.png --select FRAMEPIC
 ```
 
 The headless commands (`--export`, `--report`) work as before: no dialog, paths
@@ -155,7 +155,7 @@ before.
 ```powershell
 # the help and the report result are available via a file/redirection:
 max-resources-viewer.exe --help > help.txt
-max-resources-viewer.exe --report ../../max-original/MAX.RES
+max-resources-viewer.exe --report ../../../origins/max-original/MAX.RES
 Get-Content .\report.txt
 ```
 
@@ -166,7 +166,7 @@ are checked automatically; the native dialog itself is convenient to check by
 hand:
 
 1. copy `max-resources-viewer.exe` and `SDL3.dll` into an empty directory
-   (without `MAX.RES`/`max-original`, and outside the repository);
+   (without `MAX.RES`/`origins/max-original`, and outside the repository);
 2. run the `.exe` without arguments from that directory;
 3. make sure a dialog with the title «Укажите файл MAX.RES» (quoted UI, RU) and the
    `*.RES` filter opened, and the editor window did not;

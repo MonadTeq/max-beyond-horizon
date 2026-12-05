@@ -1,6 +1,6 @@
 //! End-of-turn auto-movement along an assigned route.
 //!
-//! Oracle: `max-cpp-port/src/game_manager.cpp` — `GameManager_TeamTurnTurnBased`
+//! Oracle: `origins/max-cpp-port/src/game_manager.cpp` — `GameManager_TeamTurnTurnBased`
 //! and `GameManager_TeamTurnConcurrent` close a team turn with
 //!
 //! ```c

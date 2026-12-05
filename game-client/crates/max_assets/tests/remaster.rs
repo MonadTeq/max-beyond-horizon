@@ -1,11 +1,11 @@
 //! Integration tests of the HD remaster loader through the public API
-//! (`max-brh-docs/development/test-organization.md`: unit → `src/`, integration
+//! (`docs/development/test-organization.md`: unit → `src/`, integration
 //! → `tests/`).
 //!
 //! The sample `.ktx2` files in `tests/data/remaster/` are the R0 fixtures
 //! (`build/r0-ktx2/`), and their decoded RGBA8 must match the C reference
 //! byte-for-byte: the FNV-1a 64 goldens below come from
-//! `max-brh-docs/development/r0-measurements.md` §3.3.
+//! `docs/development/r0-measurements.md` §3.3.
 
 use std::path::{Path, PathBuf};
 

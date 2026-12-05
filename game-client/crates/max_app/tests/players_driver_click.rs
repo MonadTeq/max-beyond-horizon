@@ -2,7 +2,7 @@
 //! real right click on the slot's `Computer` type button, and the choice is visible
 //! on the screen itself.
 //!
-//! `max-brh-docs/architecture/ai-plugin-design.md` §6.3: the setup screen keeps the
+//! `docs/architecture/ai-plugin-design.md` §6.3: the setup screen keeps the
 //! three original type buttons for the left click; the driver (`builtin` ⇄
 //! `plugin`) is a port-only role on top of "Computer", chosen with the right button
 //! and shown by the badge under the slot's `Computer` button. These tests drive the
@@ -203,7 +203,7 @@ fn left_click_keeps_the_original_type_selection_and_clears_the_driver() {
 
 /// Application with real assets (the `Players` frame cannot be drawn without them).
 fn local_app() -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
         return None;
@@ -234,7 +234,7 @@ fn color_pixels(buffer: &RgbaBuffer, rect: PixelRect, color: max_render::buffer:
 /// owner sees the choice without `--debug-text` and without logs.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_driver_choice_is_visible_on_the_players_screen() {

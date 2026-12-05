@@ -1,9 +1,9 @@
 //! Enumerations, bit masks and key constants of the M.A.X. model.
 //!
 //! Value sources:
-//! * oracle `max-cpp-port/src/enums.hpp`, `resourcetable.hpp`, `planetselectmenu.hpp`;
-//! * `max-cpp-port-max-brh-docs/save.md` (V70) — names and values of the saved enumerations;
-//! * `max-brh-docs/state-model.md` §2 — the proposed Rust names.
+//! * oracle `origins/max-cpp-port/src/enums.hpp`, `resourcetable.hpp`, `planetselectmenu.hpp`;
+//! * `origins/max-cpp-port-docs/save.md` (V70) — names and values of the saved enumerations;
+//! * `docs/state-model.md` §2 — the proposed Rust names.
 //!
 //! Module rules (DESIGN.md §3.2):
 //! * every enumeration is `#[repr(uN)]` with exact C++ values;

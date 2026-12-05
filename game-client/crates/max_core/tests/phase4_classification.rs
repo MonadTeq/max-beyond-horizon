@@ -16,7 +16,7 @@
 //! * the digest of a state with one unit of every type is stable and pinned
 //!   (D layer: a change in spawn/classification bookkeeping changes it).
 //!
-//! Oracles: `max-cpp-port/src/units.cpp`/`sc_units` (`UNIT_TYPE_PROPERTIES`),
+//! Oracles: `origins/max-cpp-port/src/units.cpp`/`sc_units` (`UNIT_TYPE_PROPERTIES`),
 //! `access.cpp` (`Access_IsAccessible`), `object-classifier.md`.
 
 use max_core::access::{

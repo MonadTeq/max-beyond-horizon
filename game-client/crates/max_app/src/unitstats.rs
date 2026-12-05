@@ -1,6 +1,6 @@
 //! Unit statistics window — a port of `UnitStats_Menu` (`unitstats.cpp`).
 //!
-//! Oracle: `max-cpp-port/src/unitstats.cpp:460-590`, opened from
+//! Oracle: `origins/max-cpp-port/src/unitstats.cpp:460-590`, opened from
 //! `GameManager_ProcessPlayerInput` on a **right** click on the selected unit
 //! (`game_manager.cpp:6747-6753`):
 //!

@@ -6,7 +6,7 @@
 //! units of all 93 types does not panic and leaves no markers except
 //! the documented `MASTER`.
 //!
-//! The test requires the game data (`max-original/`); a missing data set fails the test. Like
+//! The test requires the game data (`origins/max-original/`); a missing data set fails the test. Like
 //! `assets_integration_smoke` in `tests/app.rs`.
 
 #[path = "support/original_data.rs"]
@@ -23,7 +23,7 @@ use max_core::team::TeamId;
 use max_core::unit::{UnitId, UnitInfo, UnitPresentation};
 use max_render::buffer::RgbaBuffer;
 
-/// Path inside the repository (`max-brh/crates/max_app/../../..`).
+/// Path inside the repository (`game-client/crates/max_app/../../..`).
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
@@ -32,8 +32,8 @@ fn repo_path(relative: &str) -> PathBuf {
 
 /// Game assets; `None` if there is no data nearby.
 fn game_assets() -> Option<Assets> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -88,7 +88,7 @@ fn has_turret(unit_type: UnitType) -> bool {
 /// turret is drawn exactly where `SC_UNITS` declares it.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn every_unit_type_draws_a_non_empty_frame_and_turret_where_flagged() {
@@ -194,7 +194,7 @@ fn every_unit_type_draws_a_non_empty_frame_and_turret_where_flagged() {
 /// (`:4824-4833`); infantry — `104 + angle`, then `+8` per tick.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn firing_frames_come_from_the_d_star_firing_block() {
@@ -323,15 +323,15 @@ fn firing_frames_come_from_the_d_star_firing_block() {
 /// (`MASTER`), without panics on any type.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn map_render_loop_covers_all_93_unit_types() {
     if original_data::original_data_missing() {
         return;
     }
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     assert!(
@@ -343,7 +343,7 @@ fn map_render_loop_covers_all_93_unit_types() {
     );
 
     let config = AppConfig::default()
-        .with_data_dir(&repo_path("max-original"))
+        .with_data_dir(&repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"))
         // 10×10 cells at zoom 64 — exactly under 93 units in one frame.
         .with_screen(640, 640);
@@ -401,7 +401,7 @@ fn map_render_loop_covers_all_93_unit_types() {
 /// 16..23, so the surfaced unit disappeared from the frame.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn surfaced_submarine_uses_the_second_sprite_block() {
@@ -433,7 +433,7 @@ fn surfaced_submarine_uses_the_second_sprite_block() {
 /// `draw_unit_sprites`.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn hud_portrait_draws_every_unit_type() {
@@ -473,7 +473,7 @@ fn hud_portrait_draws_every_unit_type() {
 /// frames. This is the contract `App::visual_angle` → `draw_unit_sprites_with_angle`.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn explicit_body_angle_selects_the_corresponding_sprite_frame() {
@@ -547,7 +547,7 @@ fn explicit_body_angle_selects_the_corresponding_sprite_frame() {
 /// fixed in `frames.rs`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn frame_info_table_matches_game_data() {

@@ -1,7 +1,7 @@
 //! Coast (`SURFACE_TYPE_COAST`) — end-to-end movement through the `ORDER_MOVE`
 //! pipeline over a map with coastal cells.
 //!
-//! Oracle: `max-cpp-port/src/access.cpp:107-257` (`Access_IsAccessible` — the
+//! Oracle: `origins/max-cpp-port/src/access.cpp:107-257` (`Access_IsAccessible` — the
 //! final filter is `land_type & surface_type`), `access.cpp:950-984`
 //! (`Access_GetModifiedSurfaceType`), `accessmap.cpp:152-166` (the AI cost map:
 //! land 4, coast 4, water 8/12), `groundpath.cpp:486-492` (the movement budget),

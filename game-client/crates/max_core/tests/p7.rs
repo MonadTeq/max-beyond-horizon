@@ -1,12 +1,12 @@
 //! P7 end-to-end tests: CRC16, a mini C++ ⇄ Rust replay, victory/defeat on
 //! real V70 saves and loading `GameUniverse` from V70.
 //!
-//! Oracles: `max-cpp-port/src/{crc16.c,game_manager.cpp,winloss.cpp}`,
+//! Oracles: `origins/max-cpp-port/src/{crc16.c,game_manager.cpp,winloss.cpp}`,
 //! `assets/PATCHES.RES` (`SC_T*`/`SC_S*`/`SC_C*` — mission scripts),
 //! `assets/PATCHES.RES` (`SC_L0002` — the generic script).
 //!
-//! Vectors: `max-brh/tools/sim_vectors/vectors.txt` (C++ generator, ubuntu:24.04)
-//! and `max-brh/tools/map_vectors/vectors.txt` (P2: `.wrl` input + map parameters).
+//! Vectors: `game-client/tools/sim_vectors/vectors.txt` (C++ generator, ubuntu:24.04)
+//! and `game-client/tools/map_vectors/vectors.txt` (P2: `.wrl` input + map parameters).
 
 #[path = "support/original_data.rs"]
 mod original_data;
@@ -383,7 +383,7 @@ fn destroy_all(state: &mut GameUniverse, unit_type: UnitType) {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn campaign_1_real_save_evaluates_like_the_script() {
@@ -474,7 +474,7 @@ fn mission_18_real_save_wins_when_green_research_centers_are_gone() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn real_save_loads_normalized_and_ticks_deterministically() {
@@ -539,7 +539,7 @@ fn real_save_loads_normalized_and_ticks_deterministically() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn loaded_units_resolve_parent_and_enemy_references() {
@@ -581,7 +581,7 @@ fn loaded_units_resolve_parent_and_enemy_references() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn loaded_lists_and_team_units_match_the_file() {

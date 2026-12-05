@@ -2,14 +2,14 @@
 //!
 //! * `MAX.RES` contains 71 reference records (`flc-ref` in `max-brh-assets/images/manifest.csv`):
 //!   the record body is the ASCIIZ name of a `*.FLC` file next to the archive (like the `*.SPW` references,
-//!   `max-original-dasm/formats/spw.md` §1);
+//!   `origins/max-original-dasm/formats/spw.md` §1);
 //! * `manifest.csv` fixes the `index/offset/size/ref` of these records — the test
 //!   checks that the archive parsing has not diverged from the manifest;
 //! * every file is parsed by [`Flic::parse`] and decoded entirely
 //!   ([`Flic::decode_all`]): dimensions, frame count, determinism, absence of
 //!   panics on real data.
 //!
-//! The test requires `max-original/` and fails without it.
+//! The test requires `origins/max-original/` and fails without it.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -26,7 +26,7 @@ fn repo_root() -> PathBuf {
 }
 
 fn data_dir() -> PathBuf {
-    repo_root().join("max-original")
+    repo_root().join("origins/max-original")
 }
 
 /// Names of the directory files in lowercase → the real path.

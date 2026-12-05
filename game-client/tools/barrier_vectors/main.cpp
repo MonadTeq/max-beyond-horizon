@@ -1,7 +1,7 @@
 // Reference-vector generator for the barrier wire format
 // (max_net::wire state/command codecs: packets 53/54/45).
 //
-// The C++ headless (max-cpp-port/src/remote.cpp) is the canon. This program is a
+// The C++ headless (origins/max-cpp-port/src/remote.cpp) is the canon. This program is a
 // self-contained copy of the serializers used by
 // `Remote_SendNetPacket_53` (remote.cpp:4243), `Remote_SendUnitStates`
 // (remote.cpp:4333) and `Remote_SendNetPacket_45` (remote.cpp:3556), with the
@@ -45,7 +45,7 @@ public:
     const std::vector<std::uint8_t>& bytes() const { return buffer; }
 };
 
-// `struct Packet23Data` (max-brh-docs/protocol.md §8.5). Field order is the wire order
+// `struct Packet23Data` (docs/protocol.md §8.5). Field order is the wire order
 // of `Remote_ReadPacket23Data`; these fields are packed by the game's ABI
 // (uint8_t/bool/int16_t/uint16_t only), so `sizeof` is 45.
 struct Packet23Data {
@@ -307,7 +307,7 @@ void print_packet(const char* label, const std::vector<std::uint8_t>& bytes) {
 }  // namespace
 
 int main() {
-    std::printf("# barrier wire vectors generated from max-cpp-port (remote.cpp)\n");
+    std::printf("# barrier wire vectors generated from origins/max-cpp-port (remote.cpp)\n");
     std::printf("# sizeof(Packet23Data)=%zu, sizeof(ResearchTopic)=%zu\n", sizeof(Packet23Data),
                 sizeof(ResearchTopic));
 

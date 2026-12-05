@@ -1,7 +1,7 @@
 //! Facade transport DTOs (stage B): the only types `GameUniverse` exchanges with
 //! the transport.
 //!
-//! Architecture: `max-brh-docs/architecture/client/game-universe-facade.md`
+//! Architecture: `docs/architecture/client/game-universe-facade.md`
 //! (ADR §3); the facade itself and its `Dispatcher` policy stay in
 //! `max_core::universe`, because they touch `GameState`.
 //!

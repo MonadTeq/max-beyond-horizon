@@ -1,9 +1,9 @@
 //! Integration tests of the pure part of `max_render` on reference data.
 //!
 //! Fixtures:
-//! * `tests/data/COLOR.PAL` — a copy of `max-original/COLOR.PAL`;
+//! * `tests/data/COLOR.PAL` — a copy of `origins/max-original/COLOR.PAL`;
 //! * `tests/data/palette_ref.txt` — the reference from
-//!   `max-brh/tools/gen_sprite_reference.py`: 8-bit palette values and the LUT of
+//!   `game-client/tools/gen_sprite_reference.py`: 8-bit palette values and the LUT of
 //!   five teams (per `Color_SetSystemPaletteEntry` and
 //!   `ResourceManager_BuildColorTables`);
 //! * the `TANK`/`S_TANK` sprites — RES bodies from `max_assets/tests/data`, whose
@@ -429,7 +429,7 @@ fn tile_rendering_clips_and_reports_area() {
 
 #[cfg_attr(
     not(has_crater3),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn wrl_map_renders_through_the_same_pipeline() {

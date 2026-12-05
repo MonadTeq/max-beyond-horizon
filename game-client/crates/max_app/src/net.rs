@@ -1,9 +1,9 @@
 //! Network mode: Horizon (gRPC) → ENet session → in-game lobby → game.
 //!
-//! The sequence matches `max-brh-docs/protocol.md` §2/§7/§8:
+//! The sequence matches `docs/protocol.md` §2/§7/§8:
 //!
 //! 1. [`connect_horizon`] — `Hello` + `JoinGame`; the [`GameJoined`] response carries
-//!    the `host`/`port`/`ticket` of the UDP session (`max-brh-docs/protocol-grpc.md` §4).
+//!    the `host`/`port`/`ticket` of the UDP session (`docs/protocol-grpc.md` §4).
 //!    In the P2P host mode (`--connect <host:port>` without `--join`) this step is
 //!    skipped: [`DirectEndpoint`] gives the address of the host's ENet server and
 //!    [`SessionConfig::new`] builds the session without a ticket.
@@ -14,7 +14,7 @@
 //! 4. Game loop ([`run_network_with_sink`]): world/seed/team types from
 //!    `LobbyGameSettings` (packet 30), then the turn FSM
 //!    `00 → 53 → ticks → 06 → 52 → 54 → 45 → finish_turn`
-//!    (`max-brh-docs/barrier-flow.md` §3) → [`max_core::game::GameState::finish_turn`].
+//!    (`docs/barrier-flow.md` §3) → [`max_core::game::GameState::finish_turn`].
 //!
 //! # Stage C: the network application
 //!
@@ -68,7 +68,7 @@
 //!   a 30 s timeout; after passing, the counters/tracker are cleared;
 //! * retries go through [`SessionHandle::send_untracked`] so that the session
 //!   tracker does not get a second record for each retransmission
-//!   (`max-brh-docs/barrier-flow.md` §6.8);
+//!   (`docs/barrier-flow.md` §6.8);
 //! * a peer packet enters the facade as `GameUniverse::submit_remote`
 //!   (A6: `Replay`/`ApplyBarrier`/`ApplyStateSync`), after the 45 barrier the
 //!   team CRCs are compared with its own (`Remote_TeamDataCrc16`).
@@ -91,7 +91,7 @@
 //! the peers' 54 correct the remote teams, then 52/54/45 and `finish_turn`
 //! are replayed; `reconnect_pending_state=false`.
 //!
-//! Limits (`max-brh-docs/protocol.md` §9): there is no SNAP packet, 54 covers only
+//! Limits (`docs/protocol.md` §9): there is no SNAP packet, 54 covers only
 //! one team's units/economy, missed orders of other teams are not
 //! replayed, C++ peers exclude the team after 30 s. Lobby reconnect is not
 //! supported (the server is already not in `Remote_GameState=1`).
@@ -253,7 +253,7 @@ pub const DEFAULT_RECONNECT_BACKOFF: Duration = Duration::from_secs(1);
 /// `attempts = 0` disables automatic reconnect. The transport is
 /// restored via an ENet connect + `TP 00`; the game state
 /// continues from the local lockstep point and catches up via resume-54
-/// (`max-brh-docs/protocol.md` §9). There is still no SNAP/full snapshot.
+/// (`docs/protocol.md` §9). There is still no SNAP/full snapshot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReconnectPolicy {
     /// Maximum number of attempts (`0` — do not reconnect).
@@ -940,7 +940,7 @@ where
 ///
 /// On success it replaces `handle` with a new session. The game state is not reset;
 /// [`pump_events`] after returning publishes resume-54 and continues the barriers
-/// (`max-brh-docs/protocol.md` §9).
+/// (`docs/protocol.md` §9).
 async fn reconnect_session(
     handle: &mut SessionHandle,
     config: &SessionConfig,
@@ -1351,7 +1351,7 @@ async fn run_lobby(
                     ReconnectOutcome::Restored { attempts, .. } => bail!(
                         "reconnect: транспорт восстановлен (ENet+TP00, попыток {attempts}), \
                          но повторный вход в лобби невозможен: сервер уже не в Remote_GameState=1 \
-                         (max-brh-docs/protocol.md §9)"
+                         (docs/protocol.md §9)"
                     ),
                     ReconnectOutcome::Exhausted { attempts } => bail!(
                         "reconnect: не удалось переподключиться за {attempts} попыт(ок) в лобби"
@@ -1779,7 +1779,7 @@ pub(crate) enum DisconnectOutcome {
 ///
 /// In the star topology the host is a player **and** the relay-arbiter: the host
 /// and its guests run the **same** game loop (the barrier FSM of
-/// `max-brh-docs/barrier-flow.md` §3); only the transport differs:
+/// `docs/barrier-flow.md` §3); only the transport differs:
 ///
 /// * [`SessionIo`] — a guest: one ENet link to the host, with the session
 ///   barrier tracker and the reconnect policy;
@@ -1799,7 +1799,7 @@ pub(crate) trait HostIo {
     ///
     /// The driver retries barriers itself ([`BarrierPending`]), so a retry must
     /// not add a second entry to a session tracker
-    /// (`max-brh-docs/barrier-flow.md` §6.8).
+    /// (`docs/barrier-flow.md` §6.8).
     async fn send_packet_untracked(&mut self, packet: Packet) -> Result<()>;
 
     /// Stops the transport barrier retransmission of the current turn.
@@ -2299,7 +2299,7 @@ impl App<NetworkDispatcher> {
     /// While waiting: drains events (applying commands/54), repeats the barrier
     /// packets via [`HostIo::send_packet_untracked`] every 3 s, sends 01 and after
     /// 30 s logs the timeout (but keeps waiting, like the Rust client in
-    /// `max-brh-docs/barrier-flow.md` §3).
+    /// `docs/barrier-flow.md` §3).
     async fn wait_barrier<I: HostIo>(
         &mut self,
         io: &mut I,
@@ -2372,7 +2372,7 @@ impl App<NetworkDispatcher> {
         }
     }
 
-    /// Game loop of a lockstep client per the FSM `max-brh-docs/barrier-flow.md` §3.
+    /// Game loop of a lockstep client per the FSM `docs/barrier-flow.md` §3.
     ///
     /// Generic over the transport (`PLAN-host-mode.md` §5 H3): a guest runs it
     /// over [`SessionIo`], the host (a player **and** the relay-arbiter of the
@@ -3107,7 +3107,7 @@ impl App<NetworkDispatcher> {
                 }
                 // 00 — the team is ALWAYS taken from the payload `team` field, not from the
                 // ENet sender: the relay copy comes from the server, which has
-                // no team of its own (`max-brh-docs/barrier-flow.md` §1, `remote.cpp:2313`).
+                // no team of its own (`docs/barrier-flow.md` §1, `remote.cpp:2313`).
                 if let Command::TurnBarrier(barrier) = &command {
                     tracing::debug!(
                         "00: команда {} счётчик {} (team из payload)",

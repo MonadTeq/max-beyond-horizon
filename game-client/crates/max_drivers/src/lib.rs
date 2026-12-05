@@ -1,6 +1,6 @@
 //! `max_drivers` — swappable order sources ("player drivers") for M.A.X. BRH.
 //!
-//! Design: `max-brh-docs/architecture/ai-plugin-design.md` §4 (contract) and §7
+//! Design: `docs/architecture/ai-plugin-design.md` §4 (contract) and §7
 //! (phase F1). The crate is the **injection layer** between a match and an order
 //! source: the port's own AI (`builtin`) stays inside `max_core`, while a script,
 //! a WASM plugin or an LLM agent is a [`PlayerDriver`] here.

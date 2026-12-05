@@ -43,7 +43,7 @@ const USAGE: &str = "\
   --turns N        сколько ходов играть (по умолчанию 3)
   --model NAME     модель из секции llm (по умолчанию первая в списке)
   --settings PATH  settings.jsonc (по умолчанию <repo>/settings.jsonc)
-  --data-dir DIR   каталог MAX.RES/COLOR.PAL (по умолчанию <repo>/max-original)
+  --data-dir DIR   каталог MAX.RES/COLOR.PAL (по умолчанию <repo>/origins/max-original)
   --assets-dir DIR каталог PATCHES.RES (по умолчанию <repo>/tests/fixtures/assets)
   --out DIR        каталог llm-smoke.log (по умолчанию <repo>/build/llm-smoke)
   --world N        планета 0..=23 (по умолчанию 5)
@@ -69,7 +69,7 @@ fn main() -> ExitCode {
     let mut turns = 3u32;
     let mut model = None::<String>;
     let mut settings_path = repo_root().join("settings.jsonc");
-    let mut data_dir = repo_root().join("max-original");
+    let mut data_dir = repo_root().join("origins/max-original");
     let mut assets_dir = repo_root().join("tests/fixtures/assets");
     let mut out_dir = repo_root().join("build/llm-smoke");
     let mut world = 5i64;
@@ -174,7 +174,7 @@ fn main() -> ExitCode {
     if slot_settings.requires_tls() && !max_ai_llm::config::tls_available() {
         eprintln!(
             "llm_smoke: base_url — https://, а сборка без фичи tls; соберите пример с \
-             --features tls (скрипт max-brh/tools/llm-smoke.ps1 делает это сам)."
+             --features tls (скрипт game-client/tools/llm-smoke.ps1 делает это сам)."
         );
         return ExitCode::from(2);
     }

@@ -1,5 +1,5 @@
 //! `Credits` main menu screen — a line-by-line port of `menu_credits_menu_loop`
-//! (`max-cpp-port/src/menu.cpp:1332`).
+//! (`origins/max-cpp-port/src/menu.cpp:1332`).
 //!
 //! What the original does:
 //!
@@ -20,7 +20,7 @@
 //! 5. when `height_offset <= 125` (the top of the area) — the screen closes.
 //!
 //! The line table is `data/credits.json` (the generator
-//! `max-brh/tools/gen_credits_data.py`): 171 lines, color `0xFF` for the headers
+//! `game-client/tools/gen_credits_data.py`): 171 lines, color `0xFF` for the headers
 //! and `0x04` for the names; `CREDITS_SEPARATOR` is an empty line, it draws nothing.
 //!
 //! # Determinism

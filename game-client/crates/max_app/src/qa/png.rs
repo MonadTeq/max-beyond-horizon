@@ -13,7 +13,7 @@
 //! * [`compare`] — per-pixel comparison of two frames with a per-channel threshold;
 //! * [`write`] / [`read`] — file wrappers.
 //!
-//! Limitations (deliberate, described in `max-brh-qa/scripts/README.md`):
+//! Limitations (deliberate, described in `qa/scripts/README.md`):
 //! the decoder understands **stored** and **fixed Huffman** deflate blocks — exactly those
 //! that [`encode`] writes. Dynamic Huffman (the typical output of `libpng`,
 //! `optipng`, etc.) is rejected with a clear error, so golden frames are

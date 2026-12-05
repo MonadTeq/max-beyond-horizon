@@ -1,6 +1,6 @@
 //! Attack decisions — a port of `aiattack.cpp`.
 //!
-//! Oracle: `max-cpp-port/src/aiattack.cpp/.hpp`:
+//! Oracle: `origins/max-cpp-port/src/aiattack.cpp/.hpp`:
 //! `AiAttack_GetTargetValue`, `AiAttack_GetReach`, `AiAttack_IsWithinReach`,
 //! `AiAttack_IsValidSabotageTarget`, `AiAttack_ProcessAttack`,
 //! `AiAttack_CanAttack`, `AiAttack_GetAttackPotential`,

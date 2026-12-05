@@ -324,7 +324,7 @@ fn the_ai_lands_outside_the_human_chebyshev_square() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn landing_surface_is_loaded_from_wrl_only_when_present() {
@@ -337,7 +337,7 @@ fn landing_surface_is_loaded_from_wrl_only_when_present() {
     assert!(missing.is_none(), "в текущем каталоге нет SNOW_1.WRL");
 
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let data = root.join("max-original");
+    let data = root.join("origins/max-original");
 
     assert!(
         data.join("SNOW_1.WRL").is_file(),

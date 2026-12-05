@@ -8,11 +8,11 @@ Rust client must reproduce bit-for-bit.
 
 | File | What is taken |
 |---|---|
-| `max-cpp-port/src/cargo.cpp` | `Cargo_GetRawConsumptionRate` (`:140`) — rate 1/2/3 |
-| `max-cpp-port/src/cargomenu.cpp` | `CargoMenu::unit_types1` (`:176`), `BuyUnit` (`:546`) — `3 · ATTRIB_TURNS` |
-| `max-cpp-port/src/purchasetypeselector.cpp` | list-row price (`:40`): `STATIONARY` → `CONSTRCT`, `COMMANDO`/`INFANTRY` → `TRAINHAL`, otherwise `LANDPLT` |
-| `max-cpp-port/src/abstractupgrademenu.cpp` | `IsBuildable` (`:681`), `IsUnitFiltered` (`:699`), `IsBetterUnit` (`:727`), `AddUpgradeMilitary/Generic/Mobile` (`:224/296/320`) |
-| `max-cpp-port/src/upgradecontrol.cpp` | `Init` (step 1/2/5/10, `:102`), `CalculateCost` (`:58`), `UpgradeControl_CalculateCost` (`:214`, `std::pow`) |
+| `origins/max-cpp-port/src/cargo.cpp` | `Cargo_GetRawConsumptionRate` (`:140`) — rate 1/2/3 |
+| `origins/max-cpp-port/src/cargomenu.cpp` | `CargoMenu::unit_types1` (`:176`), `BuyUnit` (`:546`) — `3 · ATTRIB_TURNS` |
+| `origins/max-cpp-port/src/purchasetypeselector.cpp` | list-row price (`:40`): `STATIONARY` → `CONSTRCT`, `COMMANDO`/`INFANTRY` → `TRAINHAL`, otherwise `LANDPLT` |
+| `origins/max-cpp-port/src/abstractupgrademenu.cpp` | `IsBuildable` (`:681`), `IsUnitFiltered` (`:699`), `IsBetterUnit` (`:727`), `AddUpgradeMilitary/Generic/Mobile` (`:224/296/320`) |
+| `origins/max-cpp-port/src/upgradecontrol.cpp` | `Init` (step 1/2/5/10, `:102`), `CalculateCost` (`:58`), `UpgradeControl_CalculateCost` (`:214`, `std::pow`) |
 | `assets/PATCHES.RES` | `SC_UNITS` (flags, `Units::LoadResource`), `SC_ATTRI` (base attributes) |
 | `default.game_rules.lua` | `max_builder_capability_list` — which builder builds what (the same table as `max_core::production::BUILDABLE`) |
 
@@ -23,16 +23,16 @@ speed/range/rounds/scan/storage/ammo) and the «builder → unit» table. Genera
 from `assets/PATCHES.RES` (XOR key `ResourceManager_GenericTable`):
 
 ```sh
-python max-brh/tools/gen_cargo_data.py
+python game-client/tools/gen_cargo_data.py
 ```
 
 ## Run
 
 ```sh
 docker run --rm -v "D:/dev/max-port-debug:/src" \
-    -w /src/max-brh/tools/cargo_vectors max-port-build:latest \
+    -w /src/game-client/tools/cargo_vectors max-port-build:latest \
     bash -c 'g++ -O2 -std=c++17 main.cpp -o /tmp/cargo_vectors && \
-             /tmp/cargo_vectors > /src/max-brh/tools/cargo_vectors/vectors.txt'
+             /tmp/cargo_vectors > /src/game-client/tools/cargo_vectors/vectors.txt'
 ```
 
 `vectors.txt` is committed; `max_app/tests/cargo_vectors.rs` reads it directly.

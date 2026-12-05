@@ -42,7 +42,7 @@
 //! under construction consume 1 each (`cargo_power_consumption_rate`). Workers are also
 //! a balance: `HABITAT` gives +3, `TRAINHAL`/`GREENHSE`/`RESEARCH` consume 1 each.
 //!
-//! The port follows the contract of `max-brh-docs/architecture/client/game-mechanics.md` §3/§5:
+//! The port follows the contract of `docs/architecture/client/game-mechanics.md` §3/§5:
 //! * a factory order **does not start** if the complex cannot pay for the first turn
 //!   (raw, power, life) — [`crate::production::BuildError`];
 //! * an already running construction **pauses** on shortage (`build_paused`, the queue

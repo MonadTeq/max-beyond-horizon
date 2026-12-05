@@ -1,12 +1,12 @@
 //! `max_app` integration tests: demo run, local match, commands.
 //!
 //! The fixture `tests/data/save1_v70.cam` — a copy of
-//! `max-brh/crates/max_core/tests/data/save1_v70.cam` (campaign 1, 312 units).
+//! `game-client/crates/max_core/tests/data/save1_v70.cam` (campaign 1, 312 units).
 //!
 //! The tests require no network and no SDL: demo mode and `apply` work on pure
 //! `max_core`, a new frame — on the pure parts of `max_render`. The only
 //! "live" test (`assets_integration_smoke`) skips itself if there is no game data
-//! (`max-original/MAX.RES`) next to the repository.
+//! (`origins/max-original/MAX.RES`) next to the repository.
 
 #[path = "support/original_data.rs"]
 mod original_data;
@@ -78,7 +78,7 @@ fn repo_path(relative: &str) -> PathBuf {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn demo_save1_five_ticks_matches_reference_digest() {
@@ -120,7 +120,7 @@ fn demo_save1_five_ticks_matches_reference_digest() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn demo_is_bit_identical_across_two_runs() {
@@ -409,7 +409,7 @@ fn new_game_with_p2_parameters_is_deterministic_and_renders() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn visual_units_smoothly_catch_up_and_snap_without_dt() {
@@ -587,7 +587,7 @@ fn visual_angle_stays_on_the_segment_being_animated() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn movement_is_visible_between_frames_and_finishes_on_the_target_cell() {
@@ -707,7 +707,7 @@ fn movement_is_visible_between_frames_and_finishes_on_the_target_cell() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn move_command_replays_through_app() {
@@ -762,14 +762,14 @@ fn move_command_replays_through_app() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn assets_integration_smoke() {
     if original_data::original_data_missing() {
         return;
     }
-    let data_dir = repo_path("max-original");
+    let data_dir = repo_path("origins/max-original");
     let max_res = data_dir.join("MAX.RES");
     let color_pal = data_dir.join("COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
@@ -877,8 +877,8 @@ fn assets_integration_smoke() {
 
 /// Loads the application with game assets; `None` if there is no data nearby.
 fn chrome_app() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -901,7 +901,7 @@ fn chrome_app() -> Option<App> {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn chrome_click_on_the_map_centre_selects_the_unit_under_it() {
@@ -957,7 +957,7 @@ fn chrome_click_on_the_map_centre_selects_the_unit_under_it() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn chrome_end_turn_click_is_a_button_not_a_map_click() {
@@ -1042,7 +1042,7 @@ const END_TURN_RECT: max_render::buffer::PixelRect =
 /// color `COLOR_RED` at `<= 20` and `0xA2` otherwise (`GameManager_DrawTurnTimer`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn chrome_timer_shows_the_turn_timer_value_with_the_cpp_colors() {
@@ -1098,7 +1098,7 @@ fn chrome_timer_shows_the_turn_timer_value_with_the_cpp_colors() {
 /// (`GameManager_UpdateGui` → `MenuClickEndTurnButton`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn chrome_end_turn_is_pressed_with_the_team_color_on_an_ai_turn() {
@@ -1180,7 +1180,7 @@ fn chrome_end_turn_is_pressed_with_the_team_color_on_an_ai_turn() {
 /// the builder waits for a player order (`DrawMap_RenderBuildMarker`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn chrome_build_markers_are_drawn_around_the_finished_site() {
@@ -1253,7 +1253,7 @@ fn chrome_build_markers_are_drawn_around_the_finished_site() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn chrome_toggle_and_zoom_clicks_work_on_the_panels() {
@@ -1320,7 +1320,7 @@ fn chrome_toggle_and_zoom_clicks_work_on_the_panels() {
 /// an open descriptor would give a write error in the second round.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn app_can_be_created_twice_and_start_exit_twice() {
@@ -1328,8 +1328,8 @@ fn app_can_be_created_twice_and_start_exit_twice() {
         return;
     }
     let config = || AppConfig {
-        max_res: repo_path("max-original/MAX.RES"),
-        color_pal: repo_path("max-original/COLOR.PAL"),
+        max_res: repo_path("origins/max-original/MAX.RES"),
+        color_pal: repo_path("origins/max-original/COLOR.PAL"),
         patches_res: repo_path("tests/fixtures/assets/PATCHES.RES"),
         ..Default::default()
     };
@@ -1402,8 +1402,8 @@ fn frame_for_player_name(name: &str) -> Option<Vec<u8>> {
     max_app::debug_text::set_enabled(true);
 
     let config = AppConfig {
-        max_res: repo_path("max-original/MAX.RES"),
-        color_pal: repo_path("max-original/COLOR.PAL"),
+        max_res: repo_path("origins/max-original/MAX.RES"),
+        color_pal: repo_path("origins/max-original/COLOR.PAL"),
         patches_res: repo_path("tests/fixtures/assets/PATCHES.RES"),
         ..Default::default()
     };
@@ -1436,7 +1436,7 @@ fn frame_for_player_name(name: &str) -> Option<Vec<u8>> {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn non_ascii_player_name_renders_with_the_fallback_glyph() {
@@ -1496,8 +1496,8 @@ fn empty_land_state() -> max_core::universe::GameUniverse<max_core::universe::Lo
 
 /// `App` with game assets and empty land (without `new_game`).
 fn assets_app_with_land() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -1655,7 +1655,7 @@ fn the_builder_stays_in_the_tape_centre_after_completion() {
 /// (`drawmap.cpp:304-337`): 12 cells around a 2×2 site, **not** its cells.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn build_marker_cells_are_the_cpp_ring_around_a_two_by_two_site() {
@@ -1751,7 +1751,7 @@ fn build_marker_cells_are_the_cpp_ring_around_a_two_by_two_site() {
 /// SURVEY/a selected scout and **over** buildings.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn resource_icons_are_survey_knowledge_only_and_above_buildings() {
@@ -1923,7 +1923,7 @@ fn the_selected_unit_gets_the_cpp_corner_selector_and_it_blinks() {
 /// and the `ANIMATED` cycle did not start — "radar animation broken".
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_built_radar_keeps_rotating_its_sixteen_frames() {

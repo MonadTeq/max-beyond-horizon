@@ -29,9 +29,9 @@ use max_core::team::TeamId;
 use max_core::UnitId;
 use rstest::rstest;
 
-/// `max-original/SAVE1.CAM` — `UnitHash`/`MapHash` with 512 buckets.
+/// `origins/max-original/SAVE1.CAM` — `UnitHash`/`MapHash` with 512 buckets.
 const SAVE1: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
-/// `max-original/SAVE2.CAM` — the same table sizes, a different unit set.
+/// `origins/max-original/SAVE2.CAM` — the same table sizes, a different unit set.
 const SAVE2: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save2_v70.cam"));
 
 /// `MapHash::Init` (`hash.cpp:126`): `x_shift` grows while the size exceeds 128.
@@ -310,7 +310,7 @@ fn map_hash_adds_a_building_to_four_cells_and_wraps_at_the_edge() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn real_save_tables_are_consistent_with_their_keys() {
@@ -386,7 +386,7 @@ fn real_save_tables_are_consistent_with_their_keys() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn standard_map_hash_places_every_unit_in_its_cell_object() {

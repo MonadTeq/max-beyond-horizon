@@ -1,7 +1,7 @@
 //! Window geometry: the map camera is the 448×448 `WINDOW_MAIN_MAP` area, not the
 //! whole 640×480 frame.
 //!
-//! Oracle: `WindowManager_ScaleWindows` (`max-cpp-port/src/window_manager.cpp:202-225`)
+//! Oracle: `WindowManager_ScaleWindows` (`origins/max-cpp-port/src/window_manager.cpp:202-225`)
 //! computes `WindowManager_MapWidth/MapHeight` as the size of `WINDOW_MAIN_MAP`
 //! inside the screen (448×448 at (180,18) in the 640×480 window), and
 //! `GameManager_CenterMainMapView`/`GameManager_UpdateMapDrawBounds`
@@ -29,7 +29,7 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn app_with_chrome() -> App {
-    let data_dir = repo_path("max-original");
+    let data_dir = repo_path("origins/max-original");
     let config = AppConfig::default()
         .with_data_dir(&data_dir)
         .with_assets_dir(repo_path("tests/fixtures/assets"));
@@ -44,7 +44,7 @@ fn app_with_chrome() -> App {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_first_cell_is_visible_at_the_left_top_edge_of_the_map_window() {
@@ -92,7 +92,7 @@ fn the_first_cell_is_visible_at_the_left_top_edge_of_the_map_window() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_last_cell_ends_flush_with_the_map_window() {

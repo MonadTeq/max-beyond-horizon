@@ -31,8 +31,8 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -41,7 +41,7 @@ fn app_with_assets() -> Option<App> {
     }
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"));
     let mut app = App::new(config);
     app.init_assets().expect("game assets");
@@ -133,7 +133,7 @@ fn free_neighbour(app: &App, unit: max_core::unit::UnitId, from: Point) -> Optio
 /// is the move order (`:6894-6902`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_press_does_not_move_the_focused_unit_but_the_release_does() {
@@ -187,7 +187,7 @@ fn the_press_does_not_move_the_focused_unit_but_the_release_does() {
 /// gives **no** move order — neither to the box corner nor anywhere else.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_drag_from_a_free_cell_selects_a_box_without_moving_the_focus() {
@@ -242,7 +242,7 @@ fn a_drag_from_a_free_cell_selects_a_box_without_moving_the_focus() {
 /// neither a click nor a box: no order, no selection change.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_press_and_release_in_different_cells_without_a_drag_issues_no_order() {
@@ -299,7 +299,7 @@ fn a_press_and_release_in_different_cells_without_a_drag_issues_no_order() {
 /// when the left button is up (`game_manager.cpp:6706`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_press_on_an_own_unit_alone_does_not_select_it() {

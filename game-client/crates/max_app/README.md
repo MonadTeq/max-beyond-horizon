@@ -22,7 +22,7 @@ max_app (bin)  ── CLI + an SDL3 window (the `sdl` feature, in default — `s
 ```rust
 use max_app::{App, AppConfig, AppMode, NewGameConfig};
 
-let mut app = App::new(AppConfig::default().with_save("max-original/SAVE1.CAM"));
+let mut app = App::new(AppConfig::default().with_save("origins/max-original/SAVE1.CAM"));
 app.init_assets()?;            // MAX.RES, PATCHES.RES, COLOR.PAL, SNOW_1.WRL, sprites
 app.load_game()?;              // V70 → GameState (the SaveLoad_LoadFormatV70 normalizations)
 for _ in 0..5 { app.tick(); }  // GameManager_ProcessTick
@@ -60,14 +60,14 @@ explicitly instead of "silently" changing the digest.
 ## CLI
 
 ```sh
-# from max-brh/; the default paths are relative to the repository root
+# from game-client/; the default paths are relative to the repository root
 # without flags (or with --ui) — GUI: menus, create/pick a game, a game session.
 # SDL3 is in default (the sdl-from-source feature) — it is built from source
 # through CMake, no system SDL3/vcpkg is needed.
 cargo run -p max_app
 
 # headless: a V70 save → N ticks → digest (SDL is not pulled in at all)
-cargo run -p max_app --no-default-features -- --demo ../max-original/SAVE1.CAM --turns 5
+cargo run -p max_app --no-default-features -- --demo ../origins/max-original/SAVE1.CAM --turns 5
 
 # a local game: the planet map + resource/derelict generation + a frame into PPM
 cargo run -p max_app --no-default-features -- --new-game --world 12 --seed 42 --out frame.ppm
@@ -92,9 +92,9 @@ Modes:
 | `--turn-wait N` | the input window inside a session turn, seconds: `0`/none — headless, the turn closes right after the tick (that is how live-smoke/tests run); `N > 0` in GUI/with `--sdl` — the turn stays open until **End Turn** or `N` seconds, so the player can issue orders |
 | `--data-dir`, `--assets-dir`, `--world-dir`, `--max-res`, `--patches`, `--palette` | where to look for the game data |
 
-By default `MAX.RES`/`COLOR.PAL` come from `max-original/`, `PATCHES.RES` —
-from `assets/`; when launched from `max-brh/`, the CLI finds the repository
-root itself (the directory containing `max-brh/` and `max-original/`).
+By default `MAX.RES`/`COLOR.PAL` come from `origins/max-original/`, `PATCHES.RES` —
+from `assets/`; when launched from `game-client/`, the CLI finds the repository
+root itself (the directory containing `game-client/` and `origins/max-original/`).
 
 ### The SDL3 window
 
@@ -113,7 +113,7 @@ cargo run -p max_app
 cargo run -p max_app --features sound
 
 # headless: the SDL features are needed neither at build time nor at runtime
-cargo run -p max_app --no-default-features -- --demo ../max-original/SAVE1.CAM --turns 5
+cargo run -p max_app --no-default-features -- --demo ../origins/max-original/SAVE1.CAM --turns 5
 ```
 
 Other ways to get SDL3 (explicit features = `--no-default-features`, otherwise
@@ -145,7 +145,7 @@ redirection (`max-brh.exe --help > help.txt`).
 
 The console client build (`--no-default-features`, **without** `sdl`) stays **console**
 (Subsystem=3): `--demo`, `--new-game`, `--connect` print to the terminal and CI
-as before. That is how `max-brh-cicd/scripts/build-windows-console.ps1`
+as before. That is how `cicd/scripts/build-windows-console.ps1`
 (native MSVC), CI and the QA runs are built.
 The examples (`qa_run`, `qa_golden_check`) are separate console binaries and are not
 affected by the client's subsystem; in CI they run with `--no-default-features`.
@@ -209,12 +209,12 @@ The network works **without workaround flags** (M-NET refinements):
 ### Recording a QA scenario: `--record`
 
 `--record <file.qa>` records a manual game into a layer-2 script (see
-`max-brh-qa/drivers/README.md`, the "Recording scenarios manually" section):
+`qa/drivers/README.md`, the "Recording scenarios manually" section):
 
 ```sh
-# from max-brh/; GUI (default): SDL3 from source or system SDL3
+# from game-client/; GUI (default): SDL3 from source or system SDL3
 cargo run -p max_app -- \
-  --record ../max-brh-qa/scripts/my-run.qa
+  --record ../qa/scripts/my-run.qa
 ```
 
 The recording starts at the main menu and is flushed on exit. The file gets
@@ -275,7 +275,7 @@ CRC) is kept for fast QA snapshots.
 Witness frames:
 
 ```sh
-cargo run -p max_app --no-default-features --example sp_frames -- ../max-original ../build
+cargo run -p max_app --no-default-features --example sp_frames -- ../origins/max-original ../build
 # → build/sp-{options,planets,players,game,victory,defeat}.ppm
 ```
 
@@ -389,7 +389,7 @@ WARN ... reconnect: транспорт восстановлен ..., но вос
 
 What the scaffold does **not** do (that is the M6.1 final): entering a running game and
 state recovery. The protocol has no SNAP/session re-entry
-(`max-brh-docs/protocol.md` §9); packet **54** is the state sync of *one's own team*
+(`docs/protocol.md` §9); packet **54** is the state sync of *one's own team*
 on a CRC check, not a snapshot request. So after a successful transport
 reconnect the run ends, and the `NetworkReport` carries
 `reconnects`/`reconnect_attempts`/`reconnect_pending_state = true` (they are printed by
@@ -405,10 +405,10 @@ run with a mock connector (`net::tests::disconnect_retry_*`,
 ## Tests
 
 ```sh
-# from max-brh/; default = GUI (SDL3 from source through CMake) — for Docker
-# the X11/Wayland/ALSA/GL dev headers are needed, see max-brh-docs/development/release-checklist.md §2.3;
+# from game-client/; default = GUI (SDL3 from source through CMake) — for Docker
+# the X11/Wayland/ALSA/GL dev headers are needed, see docs/development/release-checklist.md §2.3;
 # libSDL3.so.0 is placed into target/debug, the tests need LD_LIBRARY_PATH.
-docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/max-brh \
+docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/game-client \
   rust:1.94.0-bookworm bash -c \
   "apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config \
    libasound2-dev libx11-dev libxext-dev libxrender-dev libxcursor-dev libxi-dev \
@@ -416,7 +416,7 @@ docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/max-brh \
    libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev wayland-protocols \
    libdecor-0-dev libegl-dev libgles-dev libgl-dev libgbm-dev libdrm-dev \
    libdbus-1-dev libudev-dev >/dev/null && \
-   export LD_LIBRARY_PATH=/src/max-brh/target/debug && \
+   export LD_LIBRARY_PATH=/src/game-client/target/debug && \
    cargo check && cargo test"
 
 # only the app; the console client build (without SDL) — --no-default-features
@@ -440,7 +440,7 @@ cargo check -p max_app --no-default-features
 4. **`move_command_replays_through_app`** — a move command from the `max_core` tests
    (`command_move_linear`, packet 38) is applied through `App::apply`, sets
    the path, and three ticks give the same digest in two runs.
-5. **`assets_integration_smoke`** — if `max-original/MAX.RES` is nearby,
+5. **`assets_integration_smoke`** — if `origins/max-original/MAX.RES` is nearby,
    it loads the real `MAX.RES`/`PATCHES.RES`/`COLOR.PAL`/`SNOW_1.WRL`, draws
    a frame with a real sprite; without game data the test prints a "skip" and
    finishes successfully.
@@ -457,14 +457,14 @@ configuration unit tests.
 ## Live smoke with Horizon + headless (optional)
 
 A full run is **not required** for R2.4 and was not performed here; the steps come from
-`max-brh-docs/dedicated-server-plan.md` (§9) and `max_net/README.md`:
+`docs/dedicated-server-plan.md` (§9) and `max_net/README.md`:
 
 1. Build the headless server of the original port (`MAX_HEADLESS`, `--server`) per
    `build/make-server-run.ps1` / `build/docker-build-linux-server.sh`; it is
    the arbiter and does not play a team itself.
 2. Start Horizon (`max-brh-server`) with the `[max]` section in `config.toml`
    (the path to the headless binary, `template_dir`, the UDP port range) and a gRPC
-   listener (default `0.0.0.0:8082`, `max-brh-docs/protocol-grpc.md` §4.4).
+   listener (default `0.0.0.0:8082`, `docs/protocol-grpc.md` §4.4).
 3. Make sure the session is visible in the lobby (`ListGames`), or create it
    (`CreateGame`); get the `game_id`.
 4. Check that the client's `MAX.RES`/`PATCHES.RES` match the server's

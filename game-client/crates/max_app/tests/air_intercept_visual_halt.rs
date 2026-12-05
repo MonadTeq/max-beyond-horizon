@@ -5,7 +5,7 @@
 //! # Scenario under test (the owner's)
 //!
 //! Campaign 1, "Islands in the Sun" (`SAVE1.CAM`; the committed fixture is the
-//! byte-identical copy of `max-original/SAVE1.CAM`). The mission has a real
+//! byte-identical copy of `origins/max-original/SAVE1.CAM`). The mission has a real
 //! anti-aircraft battery next to the playtest cell 046-043: `ANTIAIR` at 045-042
 //! (with `ANTIAIR` 043-042 and a radar 044-042 beside it). The player's bomber is
 //! put on the playtest start cell 068-039, made airborne (`HOVERING`) and ordered
@@ -64,7 +64,7 @@
 //! cargo test -p max_app --test air_intercept_visual_halt -- --nocapture
 //! ```
 //!
-//! The tests write every captured frame to `max-brh-qa/out/air-intercept-teleport/`
+//! The tests write every captured frame to `qa/out/air-intercept-teleport/`
 //! (`frames-turn-close.csv`, `frames-natural.csv`, `frames-death.csv`,
 //! `frames-active-death.csv`, `frames-ground-turn-close.csv`).
 
@@ -81,7 +81,7 @@ use max_core::geo::Point;
 use max_core::team::TeamId;
 use max_core::unit::{GroundPath, UnitId, UnitPath};
 
-/// Campaign 1 mission — byte-identical to `max-original/SAVE1.CAM`.
+/// Campaign 1 mission — byte-identical to `origins/max-original/SAVE1.CAM`.
 const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
 
 /// Playtest start cell of the bomber (068-039).
@@ -98,9 +98,9 @@ const FRAME_SECONDS: f32 = 1.0 / 60.0;
 /// map at one cell per budget window still fits with room to spare).
 const DRAIN_FRAME_LIMIT: usize = 20_000;
 
-/// `max-brh-qa/out` — the QA drop directory of the workspace.
+/// `qa/out` — the QA drop directory of the workspace.
 fn qa_out_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-brh-qa/out")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../qa/out")
 }
 
 /// The campaign mission started headless (no game assets needed: the map comes
@@ -306,10 +306,10 @@ impl Frame {
     }
 }
 
-/// Dumps the frames to `max-brh-qa/out/air-intercept-teleport/<name>.csv`.
+/// Dumps the frames to `qa/out/air-intercept-teleport/<name>.csv`.
 fn write_frames(name: &str, frames: &[Frame]) {
     let dir = qa_out_dir().join("air-intercept-teleport");
-    std::fs::create_dir_all(&dir).expect("max-brh-qa/out dir");
+    std::fs::create_dir_all(&dir).expect("qa/out dir");
     let mut csv = String::from(
         "frame,phase,closing,visual_x,visual_y,step,grid_x,grid_y,pixel_x,pixel_y,orders,state,\
          hits,path,blast_x,blast_y,blast_px,blast_py,drawn,turn,team\n",
@@ -601,7 +601,7 @@ fn run_without_turn_close() -> (Vec<Frame>, f32) {
 /// intercept happens.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn an_intercepted_aircraft_follows_the_simulation_at_the_turn_close() {
@@ -701,7 +701,7 @@ fn an_intercepted_aircraft_follows_the_simulation_at_the_turn_close() {
 /// after a few battery turns.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn an_intercepted_aircraft_dies_on_the_cell_of_the_first_attack() {
@@ -829,7 +829,7 @@ fn an_intercepted_aircraft_dies_on_the_cell_of_the_first_attack() {
 /// the scenario itself is sound.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn an_intercepted_aircraft_walks_without_the_turn_close() {
@@ -885,7 +885,7 @@ fn an_intercepted_aircraft_walks_without_the_turn_close() {
 /// is drawn on — there is no "shooting ahead of the sprite" even without End Turn.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn an_intercepted_aircraft_dies_on_the_cell_it_was_drawn_on_in_the_active_turn() {
@@ -1105,7 +1105,7 @@ fn run_long_ground_route() -> (Vec<Frame>, f32) {
 /// sprite, and it stops on the halt cell.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_long_ground_route_follows_the_simulation_at_the_turn_close() {

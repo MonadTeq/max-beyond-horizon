@@ -2,7 +2,7 @@
 //! production building (owner decision 2026-12-01).
 //!
 //! Oracle: the C++ port does **not** move the camera when `BuildMenu` closes.
-//! `AbstractBuildMenu::Run` (`max-cpp-port/src/buildmenu.cpp:796-819`) ends the
+//! `AbstractBuildMenu::Run` (`origins/max-cpp-port/src/buildmenu.cpp:796-819`) ends the
 //! modal loop and calls `GameManager_EnableMainMenu(unit)`, which re-enables the
 //! buttons and selects the unit (`game_manager.cpp:5242-5277`, `:7141`); neither
 //! touches `GameManager_MapViewCenter`. C++ centres the map view only on explicit

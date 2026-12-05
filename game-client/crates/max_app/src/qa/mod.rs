@@ -1,4 +1,4 @@
-//! Layers 2–4 of the QA strategy (`max-brh-qa/plans/qa-plan.md`): the scripted
+//! Layers 2–4 of the QA strategy (`qa/plans/qa-plan.md`): the scripted
 //! UI driver, manual game recording and golden frames — without SDL, a window or the network.
 //!
 //! | Module | What it does |
@@ -12,13 +12,13 @@
 //!
 //! ```sh
 //! # layer 2: run a scenario, get log.txt + PNG (SDL not needed)
-//! cargo run -p max_app --no-default-features --example qa_run -- max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full
+//! cargo run -p max_app --no-default-features --example qa_run -- qa/scripts/sp-full.qa ../qa/out/sp-full
 //!
 //! # layer 3: compare frames with the references (threshold 1% of pixels, Δ > 30)
-//! cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens max-brh-qa/golden
+//! cargo run -p max_app --no-default-features --example qa_golden_check -- ../qa/out/visual-screens qa/golden
 //!
-//! # layer 2.5: record a manual game into .qa (from max-brh/; GUI — default)
-//! cargo run -p max_app -- --ui --record ../max-brh-qa/scripts/my.qa
+//! # layer 2.5: record a manual game into .qa (from game-client/; GUI — default)
+//! cargo run -p max_app -- --ui --record ../qa/scripts/my.qa
 //! ```
 //!
 //! Why this is possible without a window: the screens and the `max_app` game loop are pure

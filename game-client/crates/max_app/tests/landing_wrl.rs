@@ -25,7 +25,7 @@ fn repo_path(relative: &str) -> PathBuf {
 }
 
 fn data_dir() -> Option<PathBuf> {
-    let dir = repo_path("max-original");
+    let dir = repo_path("origins/max-original");
 
     if dir.join("SNOW_1.WRL").is_file() && dir.join("MAX.RES").is_file() {
         Some(dir)
@@ -36,7 +36,7 @@ fn data_dir() -> Option<PathBuf> {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn landing_frame_contains_real_wrl_tiles() {
@@ -135,7 +135,7 @@ fn landing_frame_contains_real_wrl_tiles() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn landing_without_wrl_falls_back_to_flat_map() {

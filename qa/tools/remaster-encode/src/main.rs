@@ -4,7 +4,7 @@
 //! directory into `.ktx2` files plus `remaster-manifest.json` under `target/remaster/`
 //! (outside git). Both codecs, ETC1S and UASTC, are produced for every source.
 //!
-//! See `README.md` for the gate commands and `max-brh-docs/development/remaster-hd.md`
+//! See `README.md` for the gate commands and `docs/development/remaster-hd.md`
 //! for the R2 step itself.
 
 use std::path::{Path, PathBuf};
@@ -45,7 +45,7 @@ fn usage() {
          \x20          plus remaster-manifest.json\n\
          \n\
          options:\n\
-         \x20 --root DIR      repository root with max-original/ (default: search upwards from the CWD)\n\
+         \x20 --root DIR      repository root with origins/max-original/ (default: search upwards from the CWD)\n\
          \x20 --out DIR       sample: PNG directory (default <root>/target/remaster-sources)\n\
          \x20                 encode: .ktx2 + manifest directory (default <root>/target/remaster)\n\
          \x20 --sources DIR   encode: source directory (default <root>/target/remaster-sources)\n\
@@ -184,11 +184,11 @@ fn find_root(arguments: &[String]) -> Result<PathBuf> {
 
     for start in candidates {
         for ancestor in start.ancestors() {
-            if ancestor.join("max-original").join("MAX.RES").is_file() {
+            if ancestor.join("origins/max-original").join("MAX.RES").is_file() {
                 return Ok(ancestor.to_path_buf());
             }
         }
     }
 
-    anyhow::bail!("cannot find the repository root (max-original/MAX.RES); pass --root")
+    anyhow::bail!("cannot find the repository root (origins/max-original/MAX.RES); pass --root")
 }

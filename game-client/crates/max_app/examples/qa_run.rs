@@ -2,8 +2,8 @@
 //!
 //! ```sh
 //! cargo run -p max_app --example qa_run -- <script.qa> <out_dir>
-//! cargo run -p max_app --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full \
-//!     --data-dir ../max-original --assets-dir ../assets
+//! cargo run -p max_app --example qa_run -- ../qa/scripts/sp-full.qa ../qa/out/sp-full \
+//!     --data-dir ../origins/max-original --assets-dir ../assets
 //! ```
 //!
 //! Writes into `<out_dir>`:
@@ -15,9 +15,9 @@
 //! Exit code: `0` — all steps ran, `1` — an `assert`/command failed (the text
 //! is printed to stderr and lands in `log.txt`), `2` — invalid arguments.
 //!
-//! The default data paths come from the repository root (`max-original/`,
+//! The default data paths come from the repository root (`origins/max-original/`,
 //! `assets/`), so the example works both from any directory and in Docker
-//! (`-w /src/max-brh`).
+//! (`-w /src/game-client`).
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -27,7 +27,7 @@ use max_app::qa::{QaConfig, QaRunner};
 const USAGE: &str = "\
 Использование: qa_run <script.qa> <out_dir> [опции]
 
-  --data-dir DIR     каталог MAX.RES/COLOR.PAL/.WRL (по умолчанию <repo>/max-original)
+  --data-dir DIR     каталог MAX.RES/COLOR.PAL/.WRL (по умолчанию <repo>/origins/max-original)
   --assets-dir DIR   каталог PATCHES.RES (по умолчанию <repo>/assets)
   --frame-limit N    предел кадров на wait/end_turn (по умолчанию 40000)
   -h, --help         эта справка

@@ -13,7 +13,7 @@
 //! The DTOs come from the lower layer (`max_types::universe`): they are pure data
 //! (`Command` or a packet-54 DTO), so this module needs no `max_core` import at
 //! all — the `max_net → max_core` boundary lock in
-//! `max-brh-cicd/scripts/check_maxnet_boundary.sh` stays reduced to the five
+//! `cicd/scripts/check_maxnet_boundary.sh` stays reduced to the five
 //! read-only projections.
 
 use max_types::universe::{NetworkCommand, RemoteCommand};

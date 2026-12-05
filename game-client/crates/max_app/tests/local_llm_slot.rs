@@ -1,7 +1,7 @@
 //! A local match with an LLM-led slot, driven through the real application and a mock
 //! provider.
 //!
-//! `max-brh-docs/architecture/ai-plugin-design.md` §6.3/§7 (phase F2): the setup
+//! `docs/architecture/ai-plugin-design.md` §6.3/§7 (phase F2): the setup
 //! screen's `llm.<model>` choice is resolved against the `SlotProviders` document at
 //! match start, the adapter gets that slot, and the rest of the match keeps the port's
 //! built-in AI. The mock transport stands in for the provider: no network, no key.
@@ -38,7 +38,7 @@ fn repo_path(relative: &str) -> PathBuf {
 
 /// Application with real assets (the map cannot be generated without them).
 fn local_app() -> Option<App> {
-    let data = repo_path("max-original");
+    let data = repo_path("origins/max-original");
 
     if !data.join("MAX.RES").is_file() {
         return None;
@@ -175,7 +175,7 @@ fn run_until_player_turn(app: &mut App, limit: usize) -> bool {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn the_llm_slot_plays_a_turn_and_the_match_advances() {
@@ -314,7 +314,7 @@ fn the_llm_slot_plays_a_turn_and_the_match_advances() {
 /// keeps the built-in AI instead of guessing a provider (the visible fallback, §6.2).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn an_llm_slot_without_a_document_falls_back_to_builtin() {

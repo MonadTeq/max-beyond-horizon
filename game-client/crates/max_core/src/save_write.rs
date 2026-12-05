@@ -1,6 +1,6 @@
 //! Writing V70 from live state — `GameState -> SaveFile` (P3).
 //!
-//! Oracle: `max-cpp-port/src/saveload.cpp` (`SaveLoad_Save`), `teamunits.cpp`
+//! Oracle: `origins/max-cpp-port/src/saveload.cpp` (`SaveLoad_Save`), `teamunits.cpp`
 //! (`TeamUnits::FileSave`), `unitinfo.cpp` (`UnitInfo::FileSave`),
 //! `aiplayer.cpp` (`AiPlayer::FileSave`), `hash.cpp`/`heatmap.cpp`
 //! (`FileSave`), plus the [`crate::save`] parser — it reads exactly these fields.

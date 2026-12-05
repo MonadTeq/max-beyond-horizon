@@ -3,7 +3,7 @@
 //!
 //! # Oracle
 //!
-//! `UnitInfoGroup::RenderGroups` (`max-cpp-port/src/unitinfogroup.cpp:181-237`)
+//! `UnitInfoGroup::RenderGroups` (`origins/max-cpp-port/src/unitinfogroup.cpp:181-237`)
 //! does not sort every sprite by its cell: it draws whole groups in a fixed
 //! order — ground covers and mobile land/sea units, then stationary buildings,
 //! then `air_units_on_ground`, then rockets, then `air_units_in_air`, then the
@@ -46,7 +46,7 @@ use max_render::buffer::{Rgba, RgbaBuffer};
 use max_render::palette::{ColorLut, TeamColors, FULL_BRIGHTNESS_LEVEL};
 use max_render::sprite_atlas::SpriteRenderer;
 
-/// Path inside the repository (`max-brh/crates/max_app/../../..`).
+/// Path inside the repository (`game-client/crates/max_app/../../..`).
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
@@ -56,8 +56,8 @@ fn repo_path(relative: &str) -> PathBuf {
 /// The game data is required by the frame tests (sprite z-order is only visible
 /// with real sprites): skip when it is not next to the repository.
 fn game_data_present() -> bool {
-    repo_path("max-original/MAX.RES").is_file()
-        && repo_path("max-original/COLOR.PAL").is_file()
+    repo_path("origins/max-original/MAX.RES").is_file()
+        && repo_path("origins/max-original/COLOR.PAL").is_file()
         && repo_path("tests/fixtures/assets/PATCHES.RES").is_file()
 }
 
@@ -79,7 +79,7 @@ fn clean_app() -> Box<App> {
     universe.set_player_team(TeamId::RED);
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"))
         .with_screen(448, 448);
     let mut app = Box::new(App::new(config));
@@ -236,7 +236,7 @@ fn assert_aircraft_on_top(
 /// (the regression: the plain cell sort drew the tank last).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn an_aircraft_is_drawn_over_a_ground_unit() {
@@ -275,7 +275,7 @@ fn an_aircraft_is_drawn_over_a_ground_unit() {
 /// the conservative guard of the same rule.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_resting_aircraft_is_drawn_over_the_unit_of_its_cell() {
@@ -314,7 +314,7 @@ fn a_resting_aircraft_is_drawn_over_the_unit_of_its_cell() {
 /// hovering over its upper half.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn an_aircraft_is_drawn_over_a_building() {

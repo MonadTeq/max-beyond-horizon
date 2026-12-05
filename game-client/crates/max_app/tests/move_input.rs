@@ -26,7 +26,7 @@ use max_core::unit::UnitListKind;
 use max_net::{CreateGameParams, GameInfo};
 use max_render::layout::MAIN_MAP;
 
-/// Path inside the repository (`max-brh/crates/max_app/../../..`).
+/// Path inside the repository (`game-client/crates/max_app/../../..`).
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
@@ -51,8 +51,8 @@ fn single_human() -> LocalSetup {
 }
 
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
-    let color_pal = repo_path("max-original/COLOR.PAL");
+    let max_res = repo_path("origins/max-original/MAX.RES");
+    let color_pal = repo_path("origins/max-original/COLOR.PAL");
     let patches = repo_path("tests/fixtures/assets/PATCHES.RES");
 
     if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
@@ -61,7 +61,7 @@ fn app_with_assets() -> Option<App> {
     }
 
     let config = AppConfig::default()
-        .with_data_dir(repo_path("max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"));
     let mut app = App::new(config);
     app.init_assets().expect("ассеты игры");
@@ -72,7 +72,7 @@ fn app_with_assets() -> Option<App> {
 /// A match through the real start phases (`PreGameFlow`): mobilization → landing
 /// (Enter confirms the default point) → `new_game_on_surface`.
 fn phased_app() -> Option<(App, max_core::unit::UnitId)> {
-    let world_dir = repo_path("max-original");
+    let world_dir = repo_path("origins/max-original");
 
     if !world_dir.join("SNOW_1.WRL").is_file() {
         eprintln!("move_input: нет данных — нет SNOW_1.WRL");
@@ -139,7 +139,7 @@ fn with_big_stack(body: impl FnOnce() + Send + 'static) {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn generator_and_mining_station_are_on_different_cells_without_sprite_overlap() {
@@ -333,7 +333,7 @@ fn enter_confirms_the_landing_site_and_starts_the_game() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn start_units_are_drawn_after_landing() {
@@ -372,7 +372,7 @@ fn start_units_are_drawn_after_landing() {
 /// stationary mine stands there, RMB answers «Unit cannot move», and the turn moves nothing.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn base_is_centred_and_the_qa_click_lands_on_the_surveyor() {
@@ -426,7 +426,7 @@ fn base_is_centred_and_the_qa_click_lands_on_the_surveyor() {
 /// cell (packet 38 executes `process_order_move`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn move_order_moves_the_unit_on_following_ticks() {
@@ -467,7 +467,7 @@ fn move_order_moves_the_unit_on_following_ticks() {
 
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn click_selects_own_unit_and_left_click_orders_the_move() {
@@ -665,7 +665,7 @@ fn interactive_landing_keeps_the_generator_off_the_mining_station_cell() {
 /// and does not roll back the position.
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn left_click_then_end_turn_moves_the_unit_through_the_path_in_the_local_loop() {
@@ -879,7 +879,7 @@ fn lmb(app: &mut App, x: i32, y: i32) {
 /// (`cursor.cpp`, `GetUnitActionCursor` → `is_accessible`).
 #[cfg_attr(
     not(has_original_data),
-    ignore = "original game data is not present: place it into max-original/; test skipped"
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
 fn a_tank_cannot_be_clicked_onto_coast_but_an_amphibian_can() {

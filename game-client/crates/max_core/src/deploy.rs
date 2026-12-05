@@ -12,7 +12,7 @@
 //!
 //! Order and composition — verbatim `GameManager_ProcessTeamMissionSupplyUnits`
 //! (`game_manager.cpp:5137` in the fork with a dedicated server; in the oracle
-//! `max-cpp-port/src/game_manager.cpp:4967`):
+//! `origins/max-cpp-port/src/game_manager.cpp:4967`):
 //!
 //! 1. the team treasury starts at **zero** — the unspent starting deposit is burned
 //!    at landing (see `deploy_team_supplies`); `stats_units_built += units.GetCount()`;
@@ -65,7 +65,7 @@
 //! consulted. When the training tree (or an LLM adapter) grows a pre-deployment
 //! hook, the roll moves behind `DriverPhase::Deploy`/`SiteSelect`; until then the
 //! builtin purchase is the documented behaviour for every computer slot
-//! (`max-brh-docs/architecture/ai-plugin-design.md` §4.1).
+//! (`docs/architecture/ai-plugin-design.md` §4.1).
 //!
 //! # Intentional limitations
 //!

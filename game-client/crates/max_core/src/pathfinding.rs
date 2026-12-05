@@ -1,6 +1,6 @@
 //! Pathfinding: ground/air/builder paths, the request queue, PathFill.
 //!
-//! Oracle: `max-cpp-port/src/` — `paths.cpp` (`Paths_RequestPath`,
+//! Oracle: `origins/max-cpp-port/src/` — `paths.cpp` (`Paths_RequestPath`,
 //! `Paths_GetAirPath`, `Paths_GetAngle`, `Paths_UpdateAngle`,
 //! `Paths_CalculateStep`, `Paths_IsOccupied`, `Paths_IsAccessible` semantics),
 //! `groundpath.cpp` (`GroundPath::Execute`, `AppendLinearSteps`,
