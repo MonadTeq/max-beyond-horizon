@@ -1,271 +1,282 @@
-# Правила программирования на Rust
+# Rust programming rules
 
-Канонические правила реализации игры на Rust. Заполняются по мере объяснения и
-уточнения; дополнения и исправления — только через владельца правил (человека).
+Canonical rules of the game's Rust implementation. Filled in as they are
+explained and refined; additions and corrections — only through the rules'
+owner (the human).
 
-**Обязательность:** агент-программист следует этим правилам строго. Если правило
-не покрывает ситуацию или в нём есть неопределённость — агент **останавливается
-и задаёт уточняющий вопрос**, а не домысливает.
+**Mandatory:** the programmer agent follows these rules strictly. If a rule
+does not cover a situation or contains ambiguity — the agent **stops and asks
+a clarifying question** instead of guessing.
 
-## Порядок работы с правилами
+## How rules are handled
 
-1. Владелец формулирует правило.
-2. Агент фиксирует понимание, задаёт уточняющие вопросы при неоднозначности.
-3. Правило записывается в этот документ с примером/ссылкой на код.
-4. Программист применяет правило; при неуверенности — останавливается и спрашивает.
+1. The owner states a rule.
+2. The agent records the understanding and asks clarifying questions on
+   ambiguity.
+3. The rule is written into this document with an example/code reference.
+4. The programmer applies the rule; when unsure — stops and asks.
 
-## Правила
+## Rules
 
-### Правило 1. Чистая Rust-архитектура: enum для классификации, поведенческие traits для поведения
+### Rule 1. Clean Rust architecture: enum for classification, behavioral traits for behavior
 
-**Формулировка.** Архитектура и код следуют стандартам сообщества Rust. Наследование
-«is-a» (как в C#/Java) **не используется**; вместо него — композиция данных
-(«has-a») и поведенческие типажи («can-do»). Классификация — через **`enum`**;
-поведение — через **поведенческие `trait` с методами** (`CanMove`, `CanAttack`,
+**Statement.** The architecture and code follow the Rust community standards.
+"Is-a" inheritance (as in C#/Java) is **not used**; instead — data composition
+("has-a") and behavioral traits ("can-do"). Classification — via **`enum`**;
+behavior — via **behavioral `trait`s with methods** (`CanMove`, `CanAttack`,
 `CanBuild`).
 
-**Маркерные типажи без реализаций НЕ используются** (решение владельца, вариант C):
-для закрытого множества `enum` (93 варианта `UnitType`) классификацию несёт
-`enum` (единственный источник истины), а не маркерные типажи — `impl Combat for
-UnitType` означал бы «боевой» у всех 93 и был бы мёртвым кодом. Проверка
-категории — через `match`/`matches!` по значению enum (`CombatRole::classify`).
+**Marker traits without implementations are NOT used** (owner decision,
+variant C): for a closed `enum` set (the 93 `UnitType` variants) the
+classification is carried by the `enum` (the single source of truth), not by
+marker traits — `impl Combat for UnitType` would mean "combat" for all 93 and
+would be dead code. A category check — via `match`/`matches!` over the enum
+value (`CombatRole::classify`).
 
-**Согласование с бит-в-бит паритетом (уточнено владельцем).** Битовые флаги,
-совместимые с C++ (`MOBILE_AIR_UNIT`, `MOBILE_LAND_UNIT`, `STATIONARY`,
-`GROUND_COVER`, `CONNECTOR_UNIT`, `HOVERING` и т.д.), остаются **только** в
-сериализуемом состоянии (снапшот/CRC) ради бит-в-бит паритета с оракулом.
-Поверх них строится **типобезопасный слой**: классифицирующие `enum`
-(`CombatRole`, `Mobility`, `Environment`, `CargoKind`) как «вид» на эти флаги.
-Логика и поведение пишутся через `enum`-методы и поведенческие типажи, а **не**
-через прямые проверки битов.
+**Coordination with bit-for-bit parity (refined by the owner).** Bit flags
+compatible with C++ (`MOBILE_AIR_UNIT`, `MOBILE_LAND_UNIT`, `STATIONARY`,
+`GROUND_COVER`, `CONNECTOR_UNIT`, `HOVERING` etc.) stay **only** in the
+serializable state (snapshot/CRC) for the bit-for-bit parity with the oracle.
+Above them a **type-safe layer** is built: the classifying `enum`s
+(`CombatRole`, `Mobility`, `Environment`, `CargoKind`) as a "view" on these
+flags. Logic and behavior are written via enum methods and behavioral traits,
+and **not** via direct bit checks.
 
-**Правила применения.**
+**Application rules.**
 
-1. Сущность классифицируется `enum` (например `UnitType`, `Order`,
-   `OrderState`), а не флагами-строками и не иерархией классов.
-2. Поведение — поведенческие `trait` с методами (`CanMove`, `CanAttack`,
-   `CanBuild`); ограничения обобщённого кода используют эти типажи
-   (`fn f<T: CanMove>(…)`), а не маркеры категорий.
-3. Принадлежность категории проверяется через `match`/`matches!` по значению
-   enum, а не через ограничение типажа.
-4. Состояние, влияющее на детерминизм (флаги C++), хранится как данные и
-   сериализуется бит-в-бит; типобезопасный вид — отдельный слой над ним.
-5. Проверки поведения в логике — через типажи/методы, а не через `if
-   flags & MOBILE_AIR_UNIT != 0`.
+1. An entity is classified by `enum` (e.g. `UnitType`, `Order`, `OrderState`),
+   not by string flags and not by a class hierarchy.
+2. Behavior — behavioral `trait`s with methods (`CanMove`, `CanAttack`,
+   `CanBuild`); generic code constraints use these traits
+   (`fn f<T: CanMove>(…)`), not category markers.
+3. Category membership is checked via `match`/`matches!` over the enum value,
+   not via a trait bound.
+4. State affecting determinism (the C++ flags) is stored as data and
+   serialized bit-for-bit; the type-safe view is a separate layer above it.
+5. Behavior checks in logic — via traits/methods, not via
+   `if flags & MOBILE_AIR_UNIT != 0`.
 
-**Цель.** Лёгкий, читаемый, поддерживаемый и, главное, тестируемый код: `enum`
-закрывает классификацию, поведенческие типажи — обобщения; без мёртвого кода и
-без лишних обёрток.
+**Goal.** Light, readable, maintainable and, most importantly, testable code:
+`enum` closes the classification, behavioral traits close the generalizations;
+no dead code and no unnecessary wrappers.
 
-### Правило 2. Чистое решение вместо копирования нечистого кода оракула
+### Rule 2. A clean solution instead of copying the oracle's unclean code
 
-**Формулировка.** Если прямое решение задачи (в лоб) заставляет переносить из
-оракулов (Оракула Klei или Оракула Interplay) нечистый или ошибочный код, задача
-решается заново — **в чистом коде и нашей архитектуре**. Копирование нечистого
-кода вместе с его багами не допускается. Компромиссы по качеству кода не
-принимаются; спешка не
-допускается.
+**Statement.** If the direct (head-on) solution of a task forces porting
+unclean or buggy code from the oracles (the Klei Oracle or the Interplay
+Oracle), the task is solved anew — **in clean code and our architecture**.
+Copying unclean code together with its bugs is not allowed. Code quality
+compromises are not accepted; haste is not allowed.
 
-**Граница (уточнена владельцем).**
+**The boundary (refined by the owner).**
 
-- Чистое решение **сохраняет наблюдаемое поведение 1:1** с Оракулом Interplay
-  (оригинальная игра): игровые механики, визуал и детерминизм (снапшот/CRC)
-  совместимы с оригиналом. «Отсебятина» Оракула Klei (отклонения от оригинала)
-  **не переносится**.
-- Меняется **только внутренняя структура**: как задача реализована в коде, а не
-  то, что она делает.
-- Известные **поведенческие ошибки Interplay** исправляются **отдельно**, в
-  рамках цели 3.1 («Исправление известных ошибок оригинала»), с явной пометкой
-  расхождения и обновлением эталонов CRC/sim-векторов. Чистый рефакторинг
-  поведение менять не должен.
+- A clean solution **preserves the observable behavior 1:1** with the
+  Interplay Oracle (the original game): game mechanics, visuals and
+  determinism (snapshot/CRC) are compatible with the original. The Klei
+  Oracle's "own inventions" (deviations from the original) are **not ported**.
+- Only the **internal structure** changes: how the task is implemented in
+  code, not what it does.
+- Known **Interplay behavior bugs** are fixed **separately**, within goal 3.1
+  ("Fixing the original's known bugs"), with an explicit mark of the
+  divergence and updated CRC/sim-vector references. A clean refactor must not
+  change behavior.
 
-**Применение.**
+**Application.**
 
-1. Сначала изучить, как задача решена в Оракуле Klei (структура/имена/логика),
-   затем сверить фактическое поведение с Оракулом Interplay.
-2. Если перенос «в лоб» воспроизводит нечистую структуру или баги — спроектировать
-   чистое решение в нашей архитектуре (enum + traits, композиция, без битовых
-   ветвлений в логике — правило 1).
-3. Сверить наблюдаемое поведение и детерминизм с оракулом; расхождение поведения
-   без решения владельца не допускается.
-4. Поведенческую ошибку оригинала — не исправлять «по пути»; оформить отдельной
-   задачей по цели 3.1.
+1. First study how the task is solved in the Klei Oracle
+   (structure/names/logic), then cross-check the actual behavior with the
+   Interplay Oracle.
+2. If the head-on port reproduces an unclean structure or bugs — design a
+   clean solution in our architecture (enum + traits, composition, no bit
+   branching in logic — rule 1).
+3. Cross-check the observable behavior and determinism with the oracle; a
+   behavior divergence without an owner decision is not allowed.
+4. Do not fix an original behavior bug "in passing"; file it as a separate
+   task under goal 3.1.
 
-**Цель.** Не переносить в проект чужой нечистый код и его дефекты; при этом
-паритет с оригиналом сохраняется как внешнее, наблюдаемое свойство.
+**Goal.** Do not port someone else's unclean code and its defects into the
+project; at the same time, parity with the original is preserved as an
+external, observable property.
 
-### Правило 3. Приоритет оракулов и порядок разрешения нестыковок
+### Rule 3. Oracle priority and the mismatch resolution order
 
-**Формулировка.** Истина о поведении игры — **Оракул Interplay** (оригинальная
-M.A.X. + дизассемблер: `max-original/` + `max-original-dasm/`). **Оракул Klei**
-(C++-порт M.A.X. Port: `max-cpp-port/`) — вторичный референс по структуре,
-именам и логике, но часто содержит «отсебятину» — отклонения от оригинала.
-Нестыковка между ними разрешается в пользу Оракула Interplay.
+**Statement.** The truth about the game's behavior — the **Interplay Oracle**
+(the original M.A.X. + the disassembler: `max-original/` +
+`max-original-dasm/`). The **Klei Oracle** (the M.A.X. Port C++ port:
+`max-cpp-port/`) is a secondary reference for structure, names and logic, but
+often contains "own inventions" — deviations from the original. A mismatch
+between them is resolved in favor of the Interplay Oracle.
 
-**Порядок приоритетов.** Оракул Interplay → Оракул Klei → человек.
+**Priority order.** Interplay Oracle → Klei Oracle → human.
 
-**Порядок действий при нестыковке.**
+**The procedure on mismatch.**
 
-1. Зафиксировать нестыковку «Оракул Klei ↔ Оракул Interplay».
-2. Верифицировать фактическое поведение по Оракулу Interplay (оригинал +
-   дизассемблер, RE).
-3. Interplay однозначен → истина = Interplay; отклонение Klei помечается как
-   «отсебятина Klei» и **не переносится** (даже если оно «удобнее»).
-4. Interplay неоднозначен или данных мало → **вопрос человеку**, ожидание
-   решения; самостоятельно выбирать трактовку не допускается.
+1. Record the mismatch "Klei Oracle ↔ Interplay Oracle".
+2. Verify the actual behavior against the Interplay Oracle (the original +
+   disassembler, RE).
+3. Interplay is unambiguous → truth = Interplay; the Klei deviation is marked
+   "a Klei own invention" and is **not ported** (even if it is "more
+   convenient").
+4. Interplay is ambiguous or the data is scarce → **ask the human**, await the
+   decision; choosing an interpretation single-handedly is not allowed.
 
-**Применение.** Не домысливать неоднозначное поведение; остановиться и следовать
-порядку. Решение человека фиксируется в документации (правило или замечание к
-задаче), чтобы не переспрашивать повторно.
+**Application.** Do not guess ambiguous behavior; stop and follow the
+procedure. The human's decision is recorded in the documentation (a rule or a
+task note) so it is not asked again.
 
-### Правило 4. Разделение слоёв представления и прикладной логики
+### Rule 4. Separation of the presentation and application layers
 
-**Формулировка.** Слой представления (presentation) и слой прикладной логики
-(application) разделяются строго. **Прикладной слой никогда не зависит от слоя
-представления.** Это строжайшее правило; его нарушение не допускается ни при
-каких условиях.
+**Statement.** The presentation layer and the application-logic layer are
+separated strictly. **The application layer never depends on the presentation
+layer.** This is the strictest rule; violating it is not allowed under any
+conditions.
 
-**Соответствие крейтам.**
+**The crate mapping.**
 
-- Прикладной слой (не зависит от представления): `max_core` (детерминированная
-  симуляция, чистые функции без I/O), `max_net` (протоколы), `max_assets`
-  (форматы ресурсов).
-- Слой представления (зависит от прикладного, но не наоборот): `max_render`
-  (отрисовка), `max_app` (UI/цикл/оркестрация).
+- The application layer (does not depend on presentation): `max_core` (the
+  deterministic simulation, pure functions without I/O), `max_net`
+  (protocols), `max_assets` (resource formats).
+- The presentation layer (depends on the application layer, never the
+  reverse): `max_render` (drawing), `max_app` (UI/loop/orchestration).
 
-**Правила применения.**
+**Application rules.**
 
-1. Зависимости направлены в одну сторону: представление → прикладной слой;
-   обратная зависимость запрещена.
-2. Прикладной слой не содержит ссылок на `max_render`/`max_app`, не импортирует
-   типы/код представления.
-3. Данные, нужные представлению, прикладной слой предоставляет через чистые
-   данные/события, а не через вызовы вверх.
-4. Любое изменение, вводящее зависимость прикладного слоя от представления, —
-   ошибка, исправляется немедленно.
+1. Dependencies point one way: presentation → application layer; the reverse
+   dependency is forbidden.
+2. The application layer contains no references to `max_render`/`max_app`,
+   imports no presentation types/code.
+3. The data the presentation needs is provided by the application layer
+   through pure data/events, not through upward calls.
+4. Any change introducing an application-layer dependency on presentation is a
+   bug and is fixed immediately.
 
-**Цель.** Прикладная логика остаётся независимой, детерминированной и
-тестируемой без GUI/отрисовки; представление можно заменять, не затрагивая
-логику.
+**Goal.** The application logic stays independent, deterministic and testable
+without GUI/drawing; the presentation can be replaced without touching the
+logic.
 
-### Правило 5. Строгая слоёная логика: UI → Application → Infrastructure
+### Rule 5. Strict layering: UI → Application → Infrastructure
 
-**Формулировка.** Разработка следует строгой слоёной структуре из трёх слоёв, с
-зависимостями **только вниз**:
+**Statement.** Development follows a strict three-layer structure with
+dependencies **only downward**:
 
 ```
 UI  →  Application  →  Infrastructure
 ```
 
-Слой выше зависит от слоёв ниже; обратная зависимость запрещена.
+A higher layer depends on the lower layers; the reverse dependency is
+forbidden.
 
-**Соответствие крейтам.**
+**The crate mapping.**
 
-- **UI (представление):** `max_app` (цикл/UI/оркестрация), `max_render` (отрисовка).
-- **Application (прикладная логика):** `max_core` (детерминированная симуляция).
-- **Infrastructure (фундамент):** `max_net` (сетевой транспорт/протокол),
-  `max_assets` (форматы ресурсов).
+- **UI (presentation):** `max_app` (loop/UI/orchestration), `max_render`
+  (drawing).
+- **Application (application logic):** `max_core` (the deterministic
+  simulation).
+- **Infrastructure (foundation):** `max_net` (network transport/protocol),
+  `max_assets` (resource formats).
 
-**Правила применения.**
+**Application rules.**
 
-1. `max_app`/`max_render` зависят от `max_core`, `max_net`, `max_assets`; не наоборот.
-2. `max_core` зависит от Infrastructure (`max_assets`/`max_net`), если требуется,
-   и **никогда** от UI (правило 4).
-3. `max_net`/`max_assets` не зависят от слоёв выше (UI/Application) и между собой
-   без необходимости.
-4. Новый код помещается в тот слой, которому он принадлежит; зависимость через
-   границу вверх — ошибка, исправляется немедленно.
+1. `max_app`/`max_render` depend on `max_core`, `max_net`, `max_assets`; never
+   the reverse.
+2. `max_core` depends on Infrastructure (`max_assets`/`max_net`) if required,
+   and **never** on UI (rule 4).
+3. `max_net`/`max_assets` do not depend on the higher layers (UI/Application)
+   and on each other without necessity.
+4. New code goes into the layer it belongs to; a dependency across a boundary
+   upward is a bug and is fixed immediately.
 
-**Цель.** Один направленный граф зависимостей: каждый слой тестируется и
-заменяется независимо; UI можно менять, не затрагивая Application и
+**Goal.** One directed dependency graph: each layer is tested and replaced
+independently; the UI can change without touching Application and
 Infrastructure.
 
-### Правило 6. Доменный язык (DSL) и трассировка к оракулу
+### Rule 6. The domain language (DSL) and tracing to the oracle
 
-**Формулировка.** Имена объектов кода образуют единый доменный язык (DSL),
-используемый аналитиками, дизайнерами, программистами и архитекторами.
-Публичные имена — идиоматичные и доменно-чистые. Трассировка к оракулам
-выполняется **системно, но не через имя**:
+**Statement.** The names of code objects form a single domain language (DSL)
+used by analysts, designers, programmers and architects. Public names are
+idiomatic and domain-pure. Tracing to the oracles is done **systematically,
+but not through the name**:
 
-1. **Технический комментарий в коде** — doc-комментарий у каждой сущности,
-   портированной из C++: `/// C++: <наша сущность> ↔ <C++-идентификатор>,
-   <файл>:<строка>.` (например `Order::Build ↔ ORDER_BUILD,
-   units_manager.cpp:2875`).
-2. **Каноническая таблица `domain-map.md`** — соответствие
-   «домен-термин → Rust-имя → C++-идентификатор → источник → примечание».
+1. **A technical comment in code** — a doc comment on each entity ported from
+   C++: `/// C++: <our entity> ↔ <C++ identifier>, <file>:<line>.` (e.g.
+   `Order::Build ↔ ORDER_BUILD, units_manager.cpp:2875`).
+2. **The canonical `domain-map.md` table** — the "domain term → Rust name →
+   C++ identifier → source → note" correspondence.
 
-**Приоритет трассировки — средний (решение владельца):** имя остаётся чистым
-(правила 1–2), трассировка обязательна и проверяема, но размещается в
-комментарии и таблице, а не в имени.
+**Tracing priority — medium (owner decision):** the name stays clean (rules
+1–2); tracing is mandatory and verifiable, but it lives in the comment and the
+table, not in the name.
 
-**Правила применения.**
+**Application rules.**
 
-1. Публичный DSL использует идиоматичные доменные имена (не C++-аббревиатуры и
-   не имена `UnitInfo`/`ORDER_BUILD` в качестве Rust-имён).
-2. Каждая сущность, соответствующая C++, несёт doc-комментарий с C++-ссылкой;
-   отсутствие ссылки — недочёт.
-3. `domain-map.md` пополняется при введении каждой новой сущности; таблица —
-   источник для сверки и для всех ролей.
-4. Теги/строки из ресурсов игры (`MININGST`, `POWGEN`, …) — это данные
-   (совместимость с файлами), а не имена типов; в коде они значения enum
-   (`UnitType::MiningStation` с `fn tag()` → `"MININGST"`).
+1. The public DSL uses idiomatic domain names (not C++ abbreviations and not
+   `UnitInfo`/`ORDER_BUILD` names as Rust names).
+2. Each entity corresponding to C++ carries a doc comment with the C++
+   reference; a missing reference is a flaw.
+3. `domain-map.md` is extended whenever a new entity is introduced; the table
+   is the source for cross-checks and for all roles.
+4. Tags/strings from the game resources (`MININGST`, `POWGEN`, …) are data
+   (file compatibility), not type names; in code they are enum values
+   (`UnitType::MiningStation` with `fn tag()` → `"MININGST"`).
 
-**Цель.** Один язык домена для всех ролей; чистота кода (правила 1–2);
-трассировка к оракулу не теряется.
+**Goal.** One domain language for all roles; code cleanliness (rules 1–2); the
+trace to the oracle is not lost.
 
-### Правило 7. Имена — максимально по стандартам Rust
+### Rule 7. Names — per the Rust standards to the maximum
 
-**Формулировка.** Имена объектов кода следуют официальным соглашениям Rust
-(RFC 0430, rustfmt, clippy) максимально, без собственных стилей.
+**Statement.** Code object names follow the official Rust conventions (RFC
+0430, rustfmt, clippy) to the maximum, without custom styles.
 
-**Соглашения.**
+**Conventions.**
 
-- Типы, перечисления, типажи, варианты перечислений — `UpperCamelCase`
-  (`Unit`, `UnitType::MiningStation`, `Order::Build`, `AirUnit`).
-- Функции, методы, переменные, поля, модули — `snake_case`
+- Types, enums, traits, enum variants — `UpperCamelCase` (`Unit`,
+  `UnitType::MiningStation`, `Order::Build`, `AirUnit`).
+- Functions, methods, variables, fields, modules — `snake_case`
   (`build_time`, `grid_x`, `process_order_build`).
-- Константы и статики — `SCREAMING_SNAKE_CASE` (`MAX_PORT_RANGE`,
+- Constants and statics — `SCREAMING_SNAKE_CASE` (`MAX_PORT_RANGE`,
   `AI_SAFE_ENEMY_DISTANCE`).
-- Маркерные типажи — существительное/прилагательное без префиксов `Is`/`Has`
-  (`AirUnit`, `Stationary`, `Hovering`), по образцу `Copy`/`Send`/`Sync`;
-  поведенческие типажи — по образцу std (`Display`, `Iterator`, `IntoIterator`)
-  либо глагольная способность без систематического префикса.
+- Marker traits — a noun/adjective without `Is`/`Has` prefixes (`AirUnit`,
+  `Stationary`, `Hovering`), modeled on `Copy`/`Send`/`Sync`; behavioral
+  traits — modeled on std (`Display`, `Iterator`, `IntoIterator`) or a verbal
+  ability without a systematic prefix.
 
-**Инструменты.** Код обязан проходить:
+**Tooling.** The code must pass:
 
-- `cargo fmt --check` — без изменений форматирования;
-- `cargo clippy` — без предупреждений (дефолтный набор линтов).
+- `cargo fmt --check` — no formatting changes;
+- `cargo clippy` — no warnings (the default lint set).
 
-**Применение.** Имена в публичном DSL и в `domain-map.md` — те же, что в коде
-(одна форма для всех ролей); C++-имена фиксируются только в столбце «C++» и в
-doc-комментариях (правило 6).
+**Application.** The names in the public DSL and in `domain-map.md` are the
+same as in code (one form for all roles); C++ names are fixed only in the
+"C++" column and in doc comments (rule 6).
 
-**Комментарии (правило для всех агентов).** Комментарии в коде и скриптах —
-**строго на английском языке**: `//`, `///`, `/* */`, doc-комментарии, а также
-комментарии в `.sh`/`.ps1`/`.bat`/`.py` и конфигурационных файлах. Проектная
-документация (`*.md`) — на русском. См. `AGENTS.md` (общее правило 6).
+**Comments (a rule for all agents).** Comments in code and scripts are
+**strictly in English**: `//`, `///`, `/* */`, doc comments, and also comments
+in `.sh`/`.ps1`/`.bat`/`.py` and configuration files. Project documentation
+(`*.md`) — English, strictly UTF-8 without BOM (owner decision 2026-12-05).
+See `AGENTS.md` (general rule 6).
 
-### Правило 8. Разработчик консультируется с аналитиком и архитектором
+### Rule 8. The developer consults the Analyst and the Architect
 
-**Формулировка.** При написании кода, когда есть **серьёзные сомнения**,
-разработчик консультируется с соответствующими ролями:
+**Statement.** When writing code, on **serious doubts** the developer consults
+the matching roles:
 
-- **с аналитиком** — по доменному языку, именам и соответствиям «оригинал → DSL»
-  (аналитик владеет `domain-map.md`, правило аналитика 1);
-- **с архитектором** — по слоям, границам и контекстам (правило архитектора 1).
+- **the Analyst** — on the domain language, names and the "original → DSL"
+  correspondences (the Analyst owns `domain-map.md`, analyst rule 1);
+- **the Architect** — on layers, boundaries and contexts (architect rule 1).
 
-Если после консультации сомнение остаётся — эскалация к человеку (правило 3 для
-спорных моментов оракула; правило архитектора 2 — по аналогии для кода).
+If the doubt remains after the consultation — escalation to the human (rule 3
+for oracle disputes; architect rule 2 — by analogy for code).
 
-**Правила применения.**
+**Application rules.**
 
-1. Сомнение в **имени/домене** → к аналитику; сомнение в **слое/границе** → к
-   архитектору.
-2. Неуверенность не «замалчивается» и не решается молчаливым выбором.
-3. Результат консультации фиксируется (в коде doc-комментарием, в
-   `domain-map.md` или в документации), чтобы не переспрашивать повторно.
+1. A doubt about a **name/domain** → the Analyst; a doubt about a
+   **layer/boundary** → the Architect.
+2. Uncertainty is not "silenced" and not resolved by a silent choice.
+3. The consultation result is recorded (in code as a doc comment, in
+   `domain-map.md` or in the documentation) so it is not asked again.
 
-**Цель.** Вопросы кода решаются в правильном контексте: домен — с аналитиком,
-архитектура — с архитектором; без единоличных неуверенных решений.
+**Goal.** Code questions are resolved in the right context: the domain — with
+the Analyst, the architecture — with the Architect; no single-handed unsure
+decisions.
 
-<!-- Каждое правило: номер, формулировка, пример/ссылка. -->
+<!-- Each rule: number, statement, example/reference. -->

@@ -1,122 +1,129 @@
-# Руководство агента-программиста
+# The programmer agent's guide
 
-Правила и порядок работы над кодом проекта **M.A.X. : Beyond Rust Horizon**
-(BRH). Обязательно к соблюдению при любых изменениях кода.
+Rules and the working order for the code of **M.A.X. : Beyond Rust Horizon**
+(BRH). Mandatory for any code changes.
 
-## 1. Проект и структура
+## 1. The project and its structure
 
-Полное название — **M.A.X. : Beyond Rust Horizon** (сокращённо **BRH**,
-префикс `max-brh`). Ремейк на базе двух неизменяемых референсов — оригинальной
-игры M.A.X. и порта M.A.X. Port.
+The full name — **M.A.X. : Beyond Rust Horizon** (abbreviated **BRH**, prefix
+`max-brh`). A remake on the basis of two immutable references — the original
+M.A.X. game and the M.A.X. Port port.
 
-| Каталог | Назначение |
+| Directory | Purpose |
 |---|---|
-| `max-brh/` | игровой клиент (Rust-workspace: `max_core`/`max_net`/`max_assets`/`max_render`/`max_app`) |
-| `max-brh-server/` | выделенный игровой сервер — **приостановлен** (решение владельца 2026-12-05); код удалён из дерева, история в git, gRPC-схемы — `max-brh/proto/` |
-| `max-brh-docs/` | документация (architecture, analysis, development, qa, glossary, style-guide) |
-| `max-brh-qa/` | тестовый сьют; `max-brh-qa-tools/` — утилиты QA |
+| `max-brh/` | the game client (the Rust workspace: `max_core`/`max_net`/`max_assets`/`max_render`/`max_app`) |
+| `max-brh-server/` | the dedicated game server — **suspended** (owner decision 2026-12-05); the code is removed from the tree, history in git, gRPC schemas — `max-brh/proto/` |
+| `max-brh-docs/` | documentation (architecture, analysis, development, qa, glossary, style-guide) |
+| `max-brh-qa/` | the test suite; `max-brh-qa-tools/` — QA tools |
 | `max-brh-cicd/` | CI/CD: `ci.sh` + `scripts/` |
-| `max-brh-assets/` | референс/ремастер (выгрузка ресурсов) |
-| `max-cpp-port/`, `max-original/`, `max-original-dasm/` | референсы (не изменяются) |
+| `max-brh-assets/` | reference/remaster (resource export) |
+| `max-cpp-port/`, `max-original/`, `max-original-dasm/` | the references (not modified) |
 
-Термины — [`glossary.md`](../glossary.md); стиль — [`style-guide.md`](../style-guide.md).
+Terms — [`glossary.md`](../glossary.md); style — [`style-guide.md`](../style-guide.md).
 
-## 2. Референсы-оракулы
+## 2. The reference oracles
 
-- **Оракул Klei** — `max-cpp-port/`: C++-код M.A.X. Port (klei1984, git-субмодуль).
-  Вторичный референс по структуре/именам/логике; содержит «отсебятину» —
-  отклонения от оригинала.
-- **Оракул Interplay** — `max-original/` (оригинальная игра) + `max-original-dasm/`
-  (артефакты обратной разработки). **Первоисточник истины** о поведении игры.
+- **Klei Oracle** — `max-cpp-port/`: the C++ code of M.A.X. Port (klei1984, a
+  git submodule). A secondary reference for structure/names/logic; contains
+  "own inventions" — deviations from the original.
+- **Interplay Oracle** — `max-original/` (the original game) +
+  `max-original-dasm/` (reverse-engineering artifacts). **The primary source
+  of truth** about the game's behavior.
 
-Эти каталоги **не изменяются** ни при каких условиях. Приоритет при нестыковках:
-**Оракул Interplay → Оракул Klei → человек** (правило 3 в
-[`rust-programming-rules.md`](rust-programming-rules.md)); не домысливать поведение.
+These directories are **not modified** under any conditions. Priority on
+mismatch: **Interplay Oracle → Klei Oracle → human** (rule 3 in
+[`rust-programming-rules.md`](rust-programming-rules.md)); do not guess the
+behavior.
 
-## 3. Принципы разработки
+## 3. Development principles
 
-1. **Оракул Interplay — первый источник истины.** Реализация сверяется с
-   оригиналом (`max-original/` + `max-original-dasm/`); структуру/имена берём из
-   Оракула Klei (`max-cpp-port/`), отклонения Klei от оригинала не переносим.
-   В документации фиксируются ссылки на функции/строки.
-2. **Детерминизм.** Симуляция (`max_core`) бит-в-бит совпадает с C++ (RNG,
-   снапшот, CRC). Изменения, влияющие на состояние, отражаются в снапшоте/CRC
-   и сверяются с C++-векторами (`max-brh/tools/*_vectors`).
-3. **Визуальный паритет 1:1.** Каждый экран — по ресурсам и раскладке C++-порта.
-4. **Не ломать контракт механик.** Игровые правила зафиксированы в
-   [`game-mechanics.md`](../architecture/client/game-mechanics.md); перед правкой
-   экономики/производства/боя — сверка с этим документом.
+1. **The Interplay Oracle is the first source of truth.** The implementation
+   is cross-checked with the original (`max-original/` + `max-original-dasm/`);
+   structure/names are taken from the Klei Oracle (`max-cpp-port/`), Klei's
+   deviations from the original are not ported. The documentation records
+   references to functions/lines.
+2. **Determinism.** The simulation (`max_core`) matches C++ bit-for-bit (RNG,
+   snapshot, CRC). Changes affecting the state are reflected in the
+   snapshot/CRC and cross-checked with the C++ vectors
+   (`max-brh/tools/*_vectors`).
+3. **1:1 visual parity.** Every screen — per the resources and layout of the
+   C++ port.
+4. **Do not break the mechanics contract.** The game rules are fixed in
+   [`game-mechanics.md`](../architecture/client/game-mechanics.md); before
+   editing economy/production/combat — cross-check with this document.
 
-## 4. Валидация изменений
+## 4. Validating changes
 
-**Правило тулчейна (Windows-хост).** Рабочая машина — Windows с нативным
-`rustup`/MSVC. Девелоперские проверки выполняются **нативно** (MSVC), без Docker:
+**The toolchain rule (Windows host).** The working machine is Windows with
+native `rustup`/MSVC. Developer checks run **natively** (MSVC), without
+Docker:
 
 ```powershell
-# Быстрая проверка логики (headless, без SDL3):
+# Quick logic check (headless, without SDL3):
 cargo check --no-default-features
 cargo test --no-default-features
 ```
 
-**Docker используется только** для полного CI-гейта (`ci.sh`, Linux + SDL/X11-
-зависимости) и Linux-сборок (`release.sh`), а также когда нужна эталонная
-«зелёная» сверка default-фич (SDL3 из исходников). Быстрые dev-прогоны в Docker
-гонять не требуется.
+**Docker is used only** for the full CI gate (`ci.sh`, Linux + SDL/X11
+dependencies) and Linux builds (`release.sh`), and when a reference "green"
+check of the default features (SDL3 from source) is needed. Quick dev runs in
+Docker are not required.
 
-Полный гейт, который делает изменение «готовым»:
+The full gate that makes a change "ready":
 
 ```sh
 bash ci.sh   # cargo check/test (default/sound/headless), QA, golden, soak
 ```
 
-Обязательные проверки:
+Mandatory checks:
 
-- `cargo check`/`cargo test` в трёх конфигурациях (default, `--features sound`,
-  `--no-default-features`) — финально через `ci.sh`;
-- QA-сценарии `max-brh-qa/scripts/*.qa` (падение любого assert — ошибка);
-- golden-сверка (`qa_golden_check`) — дрейф 0 (порог 1 %);
-- soak (100/120 ходов);
-- сборка Windows: игровая (`build-windows-ui.ps1`) и консольная
-  (`build-windows-console.ps1`) — нативный MSVC.
+- `cargo check`/`cargo test` in the three configurations (default,
+  `--features sound`, `--no-default-features`) — finally via `ci.sh`;
+- the QA scenarios `max-brh-qa/scripts/*.qa` (any assert failure is a bug);
+- the golden check (`qa_golden_check`) — drift 0 (threshold 1 %);
+- soak (100/120 turns);
+- the Windows builds: the game build (`build-windows-ui.ps1`) and the console
+  build (`build-windows-console.ps1`) — native MSVC.
 
-Golden-кадры переснимаются только осознанно, с объяснением в коммите.
+Golden frames are re-captured only deliberately, with an explanation in the
+commit.
 
-## 5. Работа с git
+## 5. Working with git
 
-- Коммит — после каждого завершённого этапа; сообщение описывает суть и
-  подтверждающие тесты.
-- **Не трогать оракулы** — «Оракул Klei» (`max-cpp-port/`) и «Оракул Interplay»
-  (`max-original/`, `max-original-dasm/`).
-- Побочные файлы тестов (`max-original/save10.*`) восстанавливать
-  (`git checkout`) перед коммитом.
-- Один коммит — одна логическая задача; документация и код — вместе.
+- A commit — after each finished stage; the message describes the essence and
+  the confirming tests.
+- **Do not touch the oracles** — the "Klei Oracle" (`max-cpp-port/`) and the
+  "Interplay Oracle" (`max-original/`, `max-original-dasm/`).
+- Restore test side files (`max-original/save10.*`) with `git checkout` before
+  committing.
+- One commit — one logical task; documentation and code — together.
 
-## 6. Процесс QA и закрытие целей
+## 6. The QA process and closing goals
 
-- **Цели не закрываются без явного подтверждения человека.** Статус «выполнено»
-  ставится только после того, как человек подтвердил, что найденные ошибки
-  исправлены и цель можно закрыть. Автоматические прогоны — необходимое, но не
-  достаточное условие (см. [`qa/README.md`](../qa/README.md)).
-- Ошибки из ручного тестирования фиксируются и остаются открытыми до
-  подтверждения.
+- **Goals are not closed without the human's explicit confirmation.** The
+  "done" status is set only after the human confirms the found bugs are fixed
+  and the goal can be closed. Automatic runs are a necessary but not
+  sufficient condition (see [`qa/README.md`](../qa/README.md)).
+- Bugs from manual testing are recorded and stay open until confirmation.
 
-## 7. Документация
+## 7. Documentation
 
-После каждого изменения обновлять:
+Update after each change:
 
-- [`CHANGELOG.md`](../../CHANGELOG.md) — запись в `[Unreleased]`;
-- [`visual-1to1-status.md`](../analysis/visual-1to1-status.md) — при изменении
-  визуала/механик;
-- план/статус целей ([`architecture/client/README.md`](../architecture/client/README.md)) —
-  только фактическое состояние, без преждевременного «выполнено».
+- [`CHANGELOG.md`](../../CHANGELOG.md) — an entry in `[Unreleased]`;
+- [`visual-1to1-status.md`](../analysis/visual-1to1-status.md) — on
+  visuals/mechanics changes;
+- the plan/goal status ([`architecture/client/README.md`](../architecture/client/README.md)) —
+  only the actual state, without a premature "done".
 
-Документация ведётся по [`style-guide.md`](../style-guide.md): профессиональный
-стиль, терминология из [`glossary.md`](../glossary.md), без сленга и эмодзи.
+Documentation follows [`style-guide.md`](../style-guide.md): professional
+style, terminology from [`glossary.md`](../glossary.md), no slang and no
+emoji.
 
-## 8. Сборка и артефакты
+## 8. Builds and artifacts
 
-- Артефакты — в `bin/` (`bin/release/` — основные сборки, `bin/target/` —
-  промежуточная cargo-сборка); каталог легко удалить целиком.
-- Windows-сборки — нативный MSVC (без Docker/mingw); Docker — только для
-  Linux-сборок и CI-гейта.
-- Термины сборки — [`glossary.md`](../glossary.md) §3.
+- Artifacts — in `bin/` (`bin/release/` — the main builds, `bin/target/` —
+  the intermediate cargo build); the directory can be removed entirely.
+- Windows builds — native MSVC (without Docker/mingw); Docker — only for
+  Linux builds and the CI gate.
+- Build terms — [`glossary.md`](../glossary.md) §3.
