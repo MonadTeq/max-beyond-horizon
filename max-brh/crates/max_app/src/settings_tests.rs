@@ -775,6 +775,258 @@ fn antialiasing_never_changes_the_render_scale() {
 }
 
 // ---------------------------------------------------------------------------
+// display.bloom — factory-light glow (bloom-design.md)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn the_settings_file_carries_bloom_off_on_intensity_and_radius() {
+    use max_render::bloom::{BloomSettings, DEFAULT_BLOOM_INTENSITY, DEFAULT_BLOOM_RADIUS};
+
+    // Absent: the built-in default is off with the documented 50 % / 2 px.
+    for text in ["{}", r#"{ "display": {} }"#] {
+        let resolved = resolve(CliPresentation::default(), &Settings::parse(text).unwrap())
+            .expect("resolve");
+
+        assert!(
+            resolved.bloom.is_off(),
+            "the launch default of the glow is off (byte-for-byte gates)"
+        );
+        assert_eq!(resolved.bloom.intensity_percent, DEFAULT_BLOOM_INTENSITY);
+        assert_eq!(resolved.bloom.radius, DEFAULT_BLOOM_RADIUS);
+        assert_eq!(resolved.bloom, BloomSettings::off());
+    }
+
+    // The documented token, the strength and the radius reach the presentation.
+    let file = parse(
+        r#"{ "display": { "scale": 2, "bloom": "on", "bloom_intensity": 75,
+             "bloom_radius": 4 } }"#,
+    );
+    let resolved = resolve(CliPresentation::default(), &file).expect("resolve");
+
+    assert_eq!(resolved.render_scale, RenderScale::Hd2);
+    assert!(resolved.bloom.enabled);
+    assert_eq!(resolved.bloom.intensity_percent, 75);
+    assert_eq!(resolved.bloom.radius, 4);
+    assert!(resolved.bloom.is_on());
+    // Radius 4 at S = 2 is the 13-tap worst case of §3.2's table.
+    assert_eq!(resolved.bloom.taps(2), 13);
+
+    // `"off"` is accepted and parses as the disabled switch.
+    let resolved = resolve(
+        CliPresentation::default(),
+        &parse(r#"{ "display": { "scale": 2, "bloom": "off" } }"#),
+    )
+    .expect("resolve");
+    assert!(!resolved.bloom.enabled);
+    assert!(resolved.bloom.is_off());
+}
+
+#[test]
+fn unsupported_display_bloom_values_are_rejected() {
+    // Unknown tokens, booleans and numbers are launch errors, never a silent
+    // default (`bloom-design.md` §4.1 — the same rule as `display.aa`).
+    for text in [
+        r#"{ "display": { "bloom": "1" } }"#,
+        r#"{ "display": { "bloom": "true" } }"#,
+        r#"{ "display": { "bloom": "glow" } }"#,
+        r#"{ "display": { "bloom": 1 } }"#,
+        r#"{ "display": { "bloom": true } }"#,
+    ] {
+        let error = Settings::parse(text).expect_err("an unsupported glow value is an error");
+
+        assert!(
+            matches!(&error, SettingsError::UnsupportedBloom { .. }),
+            "{text}: {error}"
+        );
+        assert!(error.to_string().contains("\"off\""), "{error}");
+        assert!(error.to_string().contains("\"on\""), "{error}");
+    }
+
+    // The ranges are checked with an explicit message, not by the integer type.
+    for (text, expected) in [
+        (r#"{ "display": { "bloom_intensity": 101 } }"#, 101i64),
+        (r#"{ "display": { "bloom_intensity": 150 } }"#, 150i64),
+        (r#"{ "display": { "bloom_intensity": -1 } }"#, -1i64),
+    ] {
+        let error = Settings::parse(text).expect_err("intensity out of range");
+
+        assert!(
+            matches!(&error, SettingsError::BloomIntensity { value } if *value == expected),
+            "{text}: {error}"
+        );
+        assert!(error.to_string().contains("0..=100"), "{error}");
+    }
+
+    for (text, expected) in [
+        (r#"{ "display": { "bloom_radius": 0 } }"#, 0i64),
+        (r#"{ "display": { "bloom_radius": 5 } }"#, 5i64),
+        (r#"{ "display": { "bloom_radius": -2 } }"#, -2i64),
+    ] {
+        let error = Settings::parse(text).expect_err("radius out of range");
+
+        assert!(
+            matches!(&error, SettingsError::BloomRadius { value } if *value == expected),
+            "{text}: {error}"
+        );
+        assert!(error.to_string().contains("1..=4"), "{error}");
+    }
+
+    // The edges of both ranges are accepted.
+    for text in [
+        r#"{ "display": { "bloom_intensity": 0 } }"#,
+        r#"{ "display": { "bloom_intensity": 100 } }"#,
+        r#"{ "display": { "bloom_radius": 1 } }"#,
+        r#"{ "display": { "bloom_radius": 4 } }"#,
+    ] {
+        Settings::parse(text).expect("an edge of the documented range is legal");
+    }
+}
+
+#[test]
+fn the_glow_follows_cli_then_the_file() {
+    use max_render::bloom::BloomSettings;
+
+    let file = parse(
+        r#"{ "display": { "scale": 2, "bloom": "on", "bloom_intensity": 25,
+             "bloom_radius": 1 } }"#,
+    );
+
+    // The file alone.
+    let resolved = resolve(CliPresentation::default(), &file).expect("resolve");
+    assert_eq!(
+        resolved.bloom,
+        BloomSettings::on(25, 1).expect("in range")
+    );
+
+    // `--bloom off` wins over the file switch and keeps its strength/radius.
+    let resolved = resolve(
+        CliPresentation {
+            bloom: Some(false),
+            ..CliPresentation::default()
+        },
+        &file,
+    )
+    .expect("resolve");
+    assert!(!resolved.bloom.enabled);
+    assert_eq!(resolved.bloom.intensity_percent, 25);
+    assert_eq!(resolved.bloom.radius, 1);
+
+    // `--bloom-intensity`/`--bloom-radius` win one value at a time.
+    let resolved = resolve(
+        CliPresentation {
+            bloom_intensity: Some(100),
+            bloom_radius: Some(3),
+            ..CliPresentation::default()
+        },
+        &file,
+    )
+    .expect("resolve");
+    assert_eq!(
+        resolved.bloom,
+        BloomSettings::on(100, 3).expect("in range")
+    );
+
+    // A file without the glow keys but with a CLI switch.
+    let resolved = resolve(
+        CliPresentation {
+            bloom: Some(true),
+            ..CliPresentation::default()
+        },
+        &parse(r#"{ "display": { "scale": 4 } }"#),
+    )
+    .expect("resolve");
+    assert_eq!(resolved.render_scale, RenderScale::Hd4);
+    assert!(resolved.bloom.enabled);
+    assert_eq!(
+        (resolved.bloom.intensity_percent, resolved.bloom.radius),
+        (50, 2),
+        "the strength and the radius keep their documented defaults"
+    );
+}
+
+/// The glow follows the `S = 1` rule of the anti-aliasing mode: the
+/// pixel-perfect frame and its golden stay byte-for-byte.
+#[test]
+fn pixel_perfect_forces_bloom_off() {
+    use max_render::bloom::BloomSettings;
+
+    // File at S = 1 with the glow on.
+    let file = parse(r#"{ "display": { "scale": 1, "bloom": "on" } }"#);
+    let resolved = resolve(CliPresentation::default(), &file).expect("resolve");
+
+    assert_eq!(resolved.render_scale, RenderScale::PixelPerfect);
+    assert_eq!(resolved.aa, AaMode::Off);
+    assert_eq!(
+        resolved.bloom,
+        BloomSettings::off(),
+        "S=1 must ignore display.bloom"
+    );
+    assert_eq!(resolved.bloom.intensity_percent, 50);
+    assert_eq!(resolved.bloom.radius, 2);
+
+    // A CLI switch cannot turn it on either.
+    let resolved = resolve(
+        CliPresentation {
+            bloom: Some(true),
+            bloom_intensity: Some(100),
+            ..CliPresentation::default()
+        },
+        &parse(r#"{ "display": { "scale": 1 } }"#),
+    )
+    .expect("resolve");
+    assert_eq!(resolved.bloom, BloomSettings::off());
+
+    // A pixel-perfect window target (`640x480`) behaves the same.
+    let resolved = resolve(
+        CliPresentation {
+            resolution: Some(TargetResolution::R640x480),
+            bloom: Some(true),
+            aa: Some(AaMode::Fxaa),
+            ..CliPresentation::default()
+        },
+        &Settings::default(),
+    )
+    .expect("resolve");
+    assert_eq!(resolved.render_scale, RenderScale::PixelPerfect);
+    assert_eq!(resolved.aa, AaMode::Off);
+    assert_eq!(resolved.bloom, BloomSettings::off());
+
+    // The glow never changes the render scale (it is a post pass).
+    for bloom in [false, true] {
+        let resolved = resolve(
+            CliPresentation {
+                hd: true,
+                bloom: Some(bloom),
+                ..CliPresentation::default()
+            },
+            &Settings::default(),
+        )
+        .expect("resolve");
+
+        assert_eq!(resolved.render_scale.render_size(), (1280, 960));
+    }
+}
+
+/// The glow keys survive the `display.gpu_adapter` rewrite of the `Setup` dialog:
+/// the dialog writes one value back into the hand-maintained file.
+#[test]
+fn the_bloom_keys_survive_the_gpu_adapter_rewrite() {
+    let source = "// settings.jsonc\n{\n  \"display\": {\n    \"scale\": 2,\n    \
+                  \"bloom\": \"on\",\n    \"bloom_intensity\": 75,\n    \
+                  \"bloom_radius\": 3,\n    \"gpu_adapter\": \"old name\"\n  }\n}\n";
+
+    let updated = with_gpu_adapter(source, Some("new name"));
+    let settings = Settings::parse(&updated).expect("parse");
+
+    assert_eq!(settings.display.bloom, Some(true));
+    assert_eq!(settings.display.bloom_intensity, Some(75));
+    assert_eq!(settings.display.bloom_radius, Some(3));
+    assert_eq!(settings.display.gpu_adapter.as_deref(), Some("new name"));
+    assert!(updated.contains("\"bloom\": \"on\""), "{updated}");
+    assert!(updated.contains("// settings.jsonc"), "{updated}");
+}
+
+// ---------------------------------------------------------------------------
 // Auto mode: the adaptive render scale (`adaptive-scale.md`)
 // ---------------------------------------------------------------------------
 

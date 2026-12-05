@@ -167,6 +167,13 @@ struct Cli {
     /// `--aa off|fxaa|smaa`: GPU anti-aliasing of the output layer
     /// (`gpu-aa-design.md`).
     aa: Option<AaMode>,
+    /// `--bloom off|on`: the factory-light glow of the output layer
+    /// (`bloom-design.md`).
+    bloom: Option<bool>,
+    /// `--bloom-intensity N` (percent, `0..=100`).
+    bloom_intensity: Option<u8>,
+    /// `--bloom-radius N` (logical `640×480` pixels, `1..=4`).
+    bloom_radius: Option<u8>,
     /// `--remaster-dir DIR`: HD asset root (default `<catalog>/remaster` in the
     /// portable layout, `<workspace>/max-brh/target/remaster` in a checkout).
     remaster_dir: Option<PathBuf>,
@@ -214,6 +221,9 @@ impl Cli {
                 hd_scale: self.hd_scale,
                 resolution: self.resolution,
                 aa: self.aa,
+                bloom: self.bloom,
+                bloom_intensity: self.bloom_intensity,
+                bloom_radius: self.bloom_radius,
                 window_scale: self.window_scale,
                 fullscreen: self.fullscreen,
             },
@@ -293,6 +303,9 @@ impl Cli {
             hd_scale: None,
             resolution: None,
             aa: None,
+            bloom: None,
+            bloom_intensity: None,
+            bloom_radius: None,
             remaster_dir: None,
             settings: None,
             record: None,
@@ -463,6 +476,52 @@ impl Cli {
                              числа 2/4 из прежнего SSAA не поддерживаются), получено {value}"
                         )
                     })?);
+                }
+                // Factory-light glow of the output layer (`bloom-design.md`):
+                // `off`/`on`, the strength in percent and the radius in logical
+                // 640x480 pixels. Out-of-range values are launch errors, not
+                // silent clamps (the same rule as `--aa`).
+                "--bloom" => {
+                    let value = args.next().context("--bloom требует значение")?;
+                    cli.bloom = Some(
+                        max_render::BloomSettings::parse_flag(&value).map_err(|_| {
+                            anyhow!(
+                                "--bloom: ожидалось off или on (мягкое свечение огней работающих \
+                                 заводов), получено {value}"
+                            )
+                        })?,
+                    );
+                }
+                "--bloom-intensity" => {
+                    let value = args.next().context("--bloom-intensity требует значение")?;
+                    let percent = value.parse::<u8>().map_err(|_| {
+                        anyhow!("--bloom-intensity: ожидалось целое 0..=100, получено {value}")
+                    })?;
+
+                    if percent > max_render::BLOOM_INTENSITY_MAX {
+                        bail!(
+                            "--bloom-intensity: ожидалось 0..=100 (процент), получено {percent}"
+                        );
+                    }
+
+                    cli.bloom_intensity = Some(percent);
+                }
+                "--bloom-radius" => {
+                    let value = args.next().context("--bloom-radius требует значение")?;
+                    let radius = value.parse::<u8>().map_err(|_| {
+                        anyhow!("--bloom-radius: ожидалось целое 1..=4, получено {value}")
+                    })?;
+
+                    if !(max_render::BLOOM_RADIUS_MIN..=max_render::BLOOM_RADIUS_MAX)
+                        .contains(&radius)
+                    {
+                        bail!(
+                            "--bloom-radius: ожидалось 1..=4 (логические пиксели 640x480), \
+                             получено {radius}"
+                        );
+                    }
+
+                    cli.bloom_radius = Some(radius);
                 }
                 "--remaster-dir" => {
                     cli.remaster_dir = Some(PathBuf::from(
@@ -638,6 +697,16 @@ impl Cli {
             bail!(
                 "--aa работает только в GUI (без флагов или --ui): остальные режимы headless, \
                  а прямой --connect --sdl рисует 1:1-окно"
+            );
+        }
+        // The glow is the same kind of output-layer switch as `--aa`: it changes
+        // what the GUI window presents, so a headless mode would ignore it.
+        if (cli.bloom.is_some() || cli.bloom_intensity.is_some() || cli.bloom_radius.is_some())
+            && cli.mode != Mode::Ui
+        {
+            bail!(
+                "--bloom/--bloom-intensity/--bloom-radius работают только в GUI (без флагов или \
+                 --ui): остальные режимы headless, а прямой --connect --sdl рисует 1:1-окно"
             );
         }
         // `--resolution` is the same kind of GUI-window switch as `--hd`: a
@@ -1308,6 +1377,9 @@ struct WindowPresentation {
     /// Requested output-layer anti-aliasing mode (`Off` at `S = 1`); kept so a
     /// temporary `S = 1` from the adaptive rule can restore it in HD.
     aa: AaMode,
+    /// Requested factory-light glow (`bloom-design.md`); kept so a temporary
+    /// `S = 1` from the adaptive rule can restore it in HD.
+    bloom: max_render::BloomSettings,
     /// HD layers of the current scale; `None` in pixel-perfect (nothing loaded).
     hd: Option<max_app::HdPresenter>,
     /// `640·S × 480·S` game frame built for the HD presentation.
@@ -1345,6 +1417,7 @@ impl WindowPresentation {
         resolution: Option<TargetResolution>,
         render_scale: max_render::RenderScale,
         aa: AaMode,
+        bloom: max_render::BloomSettings,
         gpu_adapter: Option<String>,
         window_scale: Option<u32>,
         fullscreen: bool,
@@ -1384,14 +1457,17 @@ impl WindowPresentation {
         }
 
         // `S = 1` has no HD geometry to anti-alias: the mode is forced off so
-        // the pixel-perfect frame stays byte-for-byte.
+        // the pixel-perfect frame stays byte-for-byte. The glow follows the same
+        // rule (`bloom-design.md` §4.3).
         let aa = if render_scale.is_hd() {
             aa
         } else {
             AaMode::Off
         };
+        let bloom = bloom.for_scale(render_scale);
 
         window.set_aa(aa);
+        window.set_bloom(bloom);
 
         // GPU adapter (`display.gpu_adapter`, `gpu-aa-design.md`): the AA device
         // is a Vulkan device, and SDL 3.5 lets the application choose only the
@@ -1460,12 +1536,14 @@ impl WindowPresentation {
         let hd = load_hd_presenter(assets, render_scale, &remaster_root);
         log_hd_mode(render_scale, &window, &remaster_root, hd.as_ref());
         log_aa_mode(render_scale, aa);
+        log_bloom_mode(render_scale, bloom);
 
         let mut presentation = Self {
             window,
             render_scale,
             auto_scale,
             aa,
+            bloom,
             hd,
             hd_buffer: max_render::buffer::RgbaBuffer::new(1, 1),
             base_size,
@@ -1513,7 +1591,40 @@ impl WindowPresentation {
         }
         .unwrap_or(TargetResolution::R640x480);
 
-        max_app::settings::VideoChoice::new_target(target, self.window.aa())
+        let mut choice = max_app::settings::VideoChoice::new_target(target, self.window.aa());
+        // The glow is part of the video rows (`Glow*`), so the dialog shows the
+        // one the window really runs (off at `S = 1` by construction).
+        choice.bloom = self.window.bloom();
+
+        choice
+    }
+
+    /// Requests the factory-light glow of the presentation
+    /// (`Setup → Glow*`, `display.bloom`), without reopening the window.
+    ///
+    /// Presentation only: the [`App`]/session/screen state, the frame bytes and
+    /// the snapshot/CRC are untouched — the glow is an output-layer pass of
+    /// [`max_render::SdlWindow`], so it only changes what the window shows. At
+    /// `S = 1` the effect is forced off (`bloom-design.md` §4.3): the
+    /// pixel-perfect frame and its golden stay byte-for-byte.
+    fn set_bloom(&mut self, requested: max_render::BloomSettings) {
+        if !self.is_hd() {
+            if requested.is_on() {
+                println!(
+                    "UI: свечение недоступно при разрешении 1:1 (S=1) — остаётся off \
+                     (golden 1:1 байт-в-байт)"
+                );
+            }
+
+            self.bloom = max_render::BloomSettings::off();
+            self.window.set_bloom(self.bloom);
+
+            return;
+        }
+
+        self.bloom = requested;
+        self.window.set_bloom(requested);
+        log_bloom_mode(self.render_scale, self.window.bloom());
     }
 
     /// Switches the anti-aliasing mode without reopening the window
@@ -1662,9 +1773,11 @@ impl WindowPresentation {
         self.window.set_render_scale(chosen);
         self.render_scale = chosen;
         // `S = 1` has no HD geometry to smooth; the requested mode comes back
-        // with the HD frame.
+        // with the HD frame. The glow follows the same rule (`bloom-design.md`
+        // §4.3) — its requested strength and radius survive the detour.
         self.window
             .set_aa(if chosen.is_hd() { self.aa } else { AaMode::Off });
+        self.window.set_bloom(self.bloom.for_scale(chosen));
         self.hd = load_hd_presenter(assets, chosen, &self.remaster_root);
         self.ui_capture = None;
         self.resize_buffers();
@@ -1685,6 +1798,7 @@ impl WindowPresentation {
         );
         log_hd_mode(chosen, &self.window, &self.remaster_root, self.hd.as_ref());
         log_aa_mode(chosen, self.window.aa());
+        log_bloom_mode(chosen, self.window.bloom());
 
         true
     }
@@ -1818,10 +1932,12 @@ impl WindowPresentation {
             .map_err(|error| anyhow!("{error}"))?;
 
         self.render_scale = scale;
-        // `S = 1` has no HD geometry to smooth: the pixel-perfect frame stays
-        // byte-for-byte, so the mode is dropped with the HD layers.
+        // `S = 1` has no HD geometry to smooth and no HD frame to glow: the
+        // pixel-perfect frame stays byte-for-byte, so both are dropped with the
+        // HD layers (`bloom-design.md` §4.3).
         if !scale.is_hd() {
             self.window.set_aa(AaMode::Off);
+            self.window.set_bloom(max_render::BloomSettings::off());
         }
         self.hd = load_hd_presenter(assets, scale, &self.remaster_root);
         self.ui_capture = None;
@@ -1838,6 +1954,7 @@ impl WindowPresentation {
         );
         log_hd_mode(scale, &self.window, &self.remaster_root, self.hd.as_ref());
         log_aa_mode(scale, self.window.aa());
+        log_bloom_mode(scale, self.window.bloom());
 
         Ok(())
     }
@@ -1949,6 +2066,34 @@ fn log_aa_mode(scale: max_render::RenderScale, aa: AaMode) {
             "UI: сглаживание smaa — три прохода SMAA (края → веса → смешивание) на кадре \
              {width}x{height}, затем blit в окно (GPU, Vulkan/SPIR-V)"
         ),
+    }
+}
+
+/// One line with the resolved factory-light glow of the output layer
+/// (diagnostics, `bloom-design.md`).
+#[cfg(feature = "sdl")]
+fn log_bloom_mode(scale: max_render::RenderScale, bloom: max_render::BloomSettings) {
+    if !scale.is_hd() {
+        return;
+    }
+
+    let (width, height) = scale.render_size();
+
+    if bloom.is_on() {
+        println!(
+            "UI: свечение огней заводов on — маска {w}x{h} (¼ кадра {width}x{height}), радиус {} \
+             лог. px ({} тапов), интенсивность {}% (GPU, Vulkan/SPIR-V; bloom-design.md)",
+            bloom.radius,
+            bloom.taps(scale.scale()),
+            bloom.intensity_percent,
+            w = width / max_render::BLOOM_DOWNSCALE,
+            h = height / max_render::BLOOM_DOWNSCALE,
+        );
+    } else {
+        println!(
+            "UI: свечение огней заводов off — кадр {width}x{height} без пост-прохода блума \
+             (гейт байт-в-байт)"
+        );
     }
 }
 
@@ -2294,6 +2439,17 @@ fn run_ui(cli: &Cli) -> Result<()> {
         );
     }
 
+    // The glow follows the same rule (`bloom-design.md` §4.3): it is off at
+    // `S = 1`, whatever the CLI or the file asked for.
+    if render_scale == max_render::RenderScale::PixelPerfect
+        && (cli.bloom == Some(true) || settings.display.bloom == Some(true))
+    {
+        println!(
+            "UI: свечение off — при разрешении 1:1 (S=1) свечение огней заводов принудительно \
+             отключено (golden 1:1 байт-в-байт)"
+        );
+    }
+
     // Presentation switch (`remaster-hd.md` §R7). The window is sized on the
     // **render frame**: at HD the frame is `640·S × 480·S`, so the window opens
     // at least at the render frame size in points and the logical 640×480 frame
@@ -2312,6 +2468,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
         resolved.resolution,
         render_scale,
         resolved.aa,
+        resolved.bloom,
         resolved.gpu_adapter.clone(),
         resolved.window_scale,
         resolved.fullscreen,
@@ -2801,6 +2958,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
                         eprintln!("UI: смена разрешения: {error:#}");
                     }
                     presentation.set_aa(video.aa);
+                    presentation.set_bloom(video.bloom);
                     // The dialog keeps showing what the window really runs: a
                     // refused reopen must not leave a lie on screen.
                     ctx.video = presentation.video_choice();
@@ -3900,6 +4058,16 @@ max-brh — клиент M.A.X. (core + net + assets + render)
                          smaa — три прохода (края → веса → смешивание, LUT
                          AreaTex/SearchTex); только GUI и только при S>1;
                          snapshot/CRC и golden 1:1 не меняются
+    --bloom off|on       мягкое свечение огней работающих заводов
+                         (bloom-design.md): маска эмиссива из кадра до AA,
+                         сепарабельный blur ¼-разрешения, аддитивный композит
+                         после AA; 4 прохода GPU, ~0.02-0.1 мс при S=4
+                         (гейт ≤0.5 мс). Только GUI и только при S>1;
+                         дефолт off — кадр байт-в-байт, snapshot/CRC и golden
+                         1:1 не меняются
+    --bloom-intensity N  сила ореола, 0..=100 % (по умолчанию 50)
+    --bloom-radius N     размер ореола в логических пикселях 640x480, 1..=4
+                         (по умолчанию 2; одинаков на S=2 и S=4)
     --remaster-dir DIR   каталог HD-ассетов и remaster-manifest.json
                          (по умолчанию max-brh/target/remaster)
     --settings PATH      settings.jsonc с разрешением/сглаживанием/GPU-адаптером/

@@ -22,6 +22,9 @@
 //!   per-font fallback to the original GNW bitmap (nearest `×S`).
 //!   [`gpu_aa`] is the pure part of the GPU anti-aliasing layer: the swapchain
 //!   blit regions and the FXAA pass parameters (`gpu-aa-design.md`).
+//!   [`bloom`] is the pure part of the factory-light glow: the emissive set of
+//!   the palette cycles, the settings of `display.bloom*` and the Gaussian /
+//!   composite parameters of the output-layer post pass (`bloom-design.md`).
 //! * **SDL layer** — [`sdl_window`] and [`gpu_present`] behind the `sdl` feature:
 //!   window, output of [`RgbaBuffer`] to the screen (Canvas, or the GPU FXAA
 //!   pass) and the event queue. Without the feature the modules do not build
@@ -51,6 +54,7 @@
 #![forbid(unsafe_code)]
 
 pub mod adaptive_scale;
+pub mod bloom;
 pub mod buffer;
 pub mod frame_scale;
 pub mod gpu_aa;
@@ -80,6 +84,13 @@ pub mod sdl_window;
 
 pub use adaptive_scale::{
     adaptive_scale, adaptive_scale_for_window, ADAPTIVE_MAX_SCALE, ADAPTIVE_SCALES,
+};
+pub use bloom::{
+    BloomCompositeParams, BloomFlagError, BloomSettings, BlurParams, BLOOM_COMPOSITE_PARAMS_BYTES,
+    BLOOM_DOWNSCALE, BLOOM_EPS, BLOOM_EPS_BYTES, BLOOM_FIRE_RGB, BLOOM_INTENSITY_CHOICES,
+    BLOOM_INTENSITY_MAX, BLOOM_INTENSITY_MIN, BLOOM_MAX_TAPS, BLOOM_OFF, BLOOM_ON, BLOOM_PASSES,
+    BLOOM_RADIUS_CHOICES, BLOOM_RADIUS_MAX, BLOOM_RADIUS_MIN, BLOOM_TEAL_RGB, BLUR_PARAMS_BYTES,
+    DEFAULT_BLOOM_INTENSITY, DEFAULT_BLOOM_RADIUS,
 };
 pub use buffer::{PixelRect, Rgba, RgbaBuffer, BYTES_PER_PIXEL};
 pub use frame_scale::{

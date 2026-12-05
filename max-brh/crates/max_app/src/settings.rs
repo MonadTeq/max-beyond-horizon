@@ -24,6 +24,11 @@
 //!   multiplier, the frame stays `640·S`; `"off"` is the default, and any other
 //!   value (including the retired SSAA numbers `2`/`4`) is an error. At `S = 1`
 //!   the mode is forced to `Off` — the pixel-perfect frame stays byte-for-byte.
+//!   `bloom` (`"off"`/`"on"`), `bloom_intensity` (`0..=100` percent) and
+//!   `bloom_radius` (`1..=4` logical `640×480` pixels) select the factory-light
+//!   glow of `bloom-design.md` — a second output-layer pass, `off` by default so
+//!   the byte-for-byte gates are unchanged, validated the same way and forced
+//!   off at `S = 1`.
 //!   `gpu_adapter` (`"auto"`, an adapter name or a `high-performance`/`low-power`
 //!   token, `max_render::gpu_adapter`) picks the Vulkan adapter the AA device is
 //!   created on; `"auto"` (or an absent key) keeps SDL's default, and the value
@@ -50,7 +55,8 @@
 //! # Priority
 //!
 //! **CLI > `settings.jsonc` > default** ([`resolve`]). A CLI presentation flag
-//! (`--hd`/`--hd-scale`, `--resolution`, `--aa`, `--scale`, `--fullscreen`)
+//! (`--hd`/`--hd-scale`, `--resolution`, `--aa`, `--bloom`/`--bloom-intensity`/
+//! `--bloom-radius`, `--scale`, `--fullscreen`)
 //! replaces the value of the same parameter from the file; a parameter absent
 //! from the file keeps the built-in default ([`DEFAULT_RENDER_SCALE`] — HD ×2,
 //! `AaMode::Off`, auto window scale, windowed). When **no** render scale or
@@ -77,6 +83,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use max_ai_llm::SlotProviders;
+use max_render::bloom::{
+    BloomSettings, BLOOM_INTENSITY_MAX, BLOOM_RADIUS_MAX, BLOOM_RADIUS_MIN, DEFAULT_BLOOM_INTENSITY,
+    DEFAULT_BLOOM_RADIUS,
+};
 use max_render::frame_scale::MAX_SCALE;
 use max_render::gpu_adapter::AUTO_ADAPTER;
 use max_render::render_scale::{AaMode, PresentationMode, PresentationModeError, RenderScale};
@@ -115,6 +125,9 @@ pub struct VideoChoice {
     /// The output-layer anti-aliasing mode; always [`AaMode::Off`] at `S = 1`
     /// (the pixel-perfect frame has no HD geometry to smooth).
     pub aa: AaMode,
+    /// The factory-light glow; always [`BloomSettings::off`] at `S = 1` (the
+    /// pixel-perfect frame and its golden stay byte-for-byte).
+    pub bloom: BloomSettings,
 }
 
 impl Default for VideoChoice {
@@ -129,7 +142,8 @@ impl Default for VideoChoice {
 
 impl VideoChoice {
     /// A choice of the `resolution` target with the `S = 1` rule applied:
-    /// anti-aliasing is forced off unless the target's render scale is HD.
+    /// anti-aliasing and the glow are forced off unless the target's render
+    /// scale is HD.
     pub const fn new_target(resolution: TargetResolution, aa: AaMode) -> Self {
         Self {
             resolution,
@@ -138,6 +152,7 @@ impl VideoChoice {
             } else {
                 AaMode::Off
             },
+            bloom: BloomSettings::off(),
         }
     }
 
@@ -153,10 +168,16 @@ impl VideoChoice {
         self.resolution.render_scale()
     }
 
-    /// The same choice with another window target; the anti-aliasing mode is
-    /// kept only if the new target can carry it (`S > 1`).
+    /// The same choice with another window target; the anti-aliasing mode and
+    /// the glow are kept only if the new target can carry them (`S > 1`).
     pub const fn with_target(self, resolution: TargetResolution) -> Self {
-        Self::new_target(resolution, self.aa)
+        let mut choice = Self::new_target(resolution, self.aa);
+
+        if resolution.render_scale().is_hd() {
+            choice.bloom = self.bloom;
+        }
+
+        choice
     }
 
     /// The same choice with another anti-aliasing mode; `None` at `S = 1`, where
@@ -166,6 +187,21 @@ impl VideoChoice {
             Some(Self {
                 resolution: self.resolution,
                 aa,
+                bloom: self.bloom,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// The same choice with another glow; `None` at `S = 1`, where the effect is
+    /// forced off (`bloom-design.md` §4.3).
+    pub const fn with_bloom(self, bloom: BloomSettings) -> Option<Self> {
+        if self.render_scale().is_hd() {
+            Some(Self {
+                resolution: self.resolution,
+                aa: self.aa,
+                bloom,
             })
         } else {
             None
@@ -179,8 +215,8 @@ impl VideoChoice {
 
     /// The [`PresentationSettings`] of this choice, with the window defaults; the
     /// driver keeps its own window scale/fullscreen and only reads the mode, the
-    /// target and `aa`. A dialog choice is explicit, so it never asks for the
-    /// adaptive render scale.
+    /// target, `aa` and the glow. A dialog choice is explicit, so it never asks
+    /// for the adaptive render scale.
     pub fn presentation(self) -> PresentationSettings {
         PresentationSettings {
             mode: if self.render_scale().is_hd() {
@@ -191,8 +227,9 @@ impl VideoChoice {
             render_scale: self.render_scale(),
             resolution: Some(self.resolution),
             aa: self.aa,
-            // A video choice changes the target and the AA mode, never the
-            // adapter: the driver keeps the running adapter.
+            bloom: self.bloom.for_scale(self.render_scale()),
+            // A video choice changes the target, the AA mode and the glow, never
+            // the adapter: the driver keeps the running adapter.
             gpu_adapter: None,
             window_scale: None,
             fullscreen: false,
@@ -281,6 +318,16 @@ pub struct DisplaySettings {
     pub resolution: Option<TargetResolution>,
     /// `display.aa` — the GPU anti-aliasing mode (`off`/`fxaa`/`smaa`).
     pub aa: Option<AaMode>,
+    /// `display.bloom` — the factory-light glow switch (`off`/`on`,
+    /// `bloom-design.md`); absent — the built-in default `off`, so the
+    /// byte-for-byte gates are unchanged.
+    pub bloom: Option<bool>,
+    /// `display.bloom_intensity` — halo strength, percent (`0..=100`); absent —
+    /// [`DEFAULT_BLOOM_INTENSITY`].
+    pub bloom_intensity: Option<u8>,
+    /// `display.bloom_radius` — halo size in logical `640×480` pixels
+    /// (`1..=4`); absent — [`DEFAULT_BLOOM_RADIUS`].
+    pub bloom_radius: Option<u8>,
     /// `display.gpu_adapter` — the Vulkan adapter of the AA device: an adapter
     /// name as SDL reports it ("NVIDIA GeForce RTX 3080 Ti"), a class token
     /// (`high-performance`/`low-power`), or the [`AUTO_ADAPTER`] token / an
@@ -811,6 +858,12 @@ pub struct CliPresentation {
     pub resolution: Option<TargetResolution>,
     /// `--aa off|fxaa|smaa`.
     pub aa: Option<AaMode>,
+    /// `--bloom off|on`: the factory-light glow (`bloom-design.md`).
+    pub bloom: Option<bool>,
+    /// `--bloom-intensity N` (percent, `0..=100`).
+    pub bloom_intensity: Option<u8>,
+    /// `--bloom-radius N` (logical pixels, `1..=4`).
+    pub bloom_radius: Option<u8>,
     /// `--scale N` (`0` — fit the desktop). `N > 0` is the **legacy window
     /// path**: it keeps the pixel-perfect `S = 1` frame (`640·N × 480·N`
     /// points) unless HD is named explicitly ([`CliPresentation::hd`] or
@@ -832,6 +885,9 @@ pub struct PresentationSettings {
     pub resolution: Option<TargetResolution>,
     /// The GPU anti-aliasing mode of the output layer (`Off` at `S = 1`).
     pub aa: AaMode,
+    /// The factory-light glow of the output layer ([`BloomSettings::off`] at
+    /// `S = 1` and while neither the CLI nor the file names it).
+    pub bloom: BloomSettings,
     /// `display.gpu_adapter`: the requested Vulkan adapter (`None` — auto).
     pub gpu_adapter: Option<String>,
     /// Window scale; `None` — fit the desktop or the exact `resolution` target.
@@ -948,6 +1004,33 @@ pub fn resolve(
     } else {
         AaMode::Off
     };
+
+    // The factory-light glow follows the same priority (`CLI > file > default`)
+    // and the same `S = 1` rule (`bloom-design.md` §4.1/§4.3): the pixel-perfect
+    // frame and its golden stay byte-for-byte. The strength and the radius are
+    // resolved even when the effect is off, so a `Setup` toggle starts from the
+    // configured values.
+    let bloom_enabled = cli
+        .bloom
+        .or(settings.display.bloom)
+        .unwrap_or(false);
+    let bloom_intensity = cli
+        .bloom_intensity
+        .or(settings.display.bloom_intensity)
+        .unwrap_or(DEFAULT_BLOOM_INTENSITY);
+    let bloom_radius = cli
+        .bloom_radius
+        .or(settings.display.bloom_radius)
+        .unwrap_or(DEFAULT_BLOOM_RADIUS);
+    let bloom = if render_scale.is_hd() {
+        BloomSettings {
+            enabled: bloom_enabled,
+            intensity_percent: bloom_intensity,
+            radius: bloom_radius,
+        }
+    } else {
+        BloomSettings::off()
+    };
     let window_scale = if resolution.is_some() {
         None
     } else {
@@ -978,6 +1061,7 @@ pub fn resolve(
         render_scale,
         resolution,
         aa,
+        bloom,
         gpu_adapter: settings.display.gpu_adapter.clone(),
         window_scale,
         fullscreen,
@@ -1020,8 +1104,39 @@ struct DisplayFile {
     resolution: Option<String>,
     #[serde(default)]
     aa: Option<AaFileValue>,
+    /// `display.bloom`: `"off"`/`"on"` (a number is reported as an error, not
+    /// silently understood).
+    #[serde(default)]
+    bloom: Option<BloomFileValue>,
+    /// `display.bloom_intensity`: kept as `i64` so a value outside `0..=100` is a
+    /// visible range error instead of a `serde` type error.
+    #[serde(default)]
+    bloom_intensity: Option<i64>,
+    /// `display.bloom_radius`: kept as `i64` for the same reason (`1..=4`).
+    #[serde(default)]
+    bloom_radius: Option<i64>,
     #[serde(default)]
     gpu_adapter: Option<String>,
+}
+
+/// `display.bloom` as written in the file: a token, a boolean or a number (the
+/// last two are reported as errors, not accepted).
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(untagged)]
+enum BloomFileValue {
+    Name(String),
+    Bool(bool),
+    Number(i64),
+}
+
+impl std::fmt::Display for BloomFileValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Name(value) => write!(f, "{value}"),
+            Self::Bool(value) => write!(f, "{value}"),
+            Self::Number(value) => write!(f, "{value}"),
+        }
+    }
 }
 
 /// `display.aa` as written in the file: a mode name, or a number from the
@@ -1093,6 +1208,40 @@ impl SettingsFile {
                 })
             })
             .transpose()?;
+        let bloom = self
+            .display
+            .bloom
+            .map(|value| {
+                BloomSettings::parse_flag(&value.to_string()).map_err(|_| {
+                    SettingsError::UnsupportedBloom {
+                        value: value.to_string(),
+                    }
+                })
+            })
+            .transpose()?;
+        // The ranges are checked here, not by the `u8` type: a file with `150`
+        // must say "0..=100" instead of a `serde` type error (`bloom-design.md`
+        // §4.1 — a visible launch error, never a silent default).
+        let bloom_intensity = self
+            .display
+            .bloom_intensity
+            .map(|value| {
+                u8::try_from(value)
+                    .ok()
+                    .filter(|value| *value <= BLOOM_INTENSITY_MAX)
+                    .ok_or(SettingsError::BloomIntensity { value })
+            })
+            .transpose()?;
+        let bloom_radius = self
+            .display
+            .bloom_radius
+            .map(|value| {
+                u8::try_from(value)
+                    .ok()
+                    .filter(|value| (BLOOM_RADIUS_MIN..=BLOOM_RADIUS_MAX).contains(value))
+                    .ok_or(SettingsError::BloomRadius { value })
+            })
+            .transpose()?;
 
         // `display.scale` and `display.resolution` may name the same target's
         // render scale; naming two different scales is an error (a visible
@@ -1159,6 +1308,9 @@ impl SettingsFile {
                 scale,
                 resolution,
                 aa,
+                bloom,
+                bloom_intensity,
+                bloom_radius,
                 gpu_adapter,
             },
             window: WindowSettings {
@@ -1291,6 +1443,27 @@ pub enum SettingsError {
     UnsupportedAa {
         /// The rejected value.
         value: String,
+    },
+    /// `display.bloom` is neither `"off"` nor `"on"`.
+    #[error(
+        "display.bloom: unsupported value {value}; supported values are \"off\" and \"on\" \
+         (a boolean or a number is not a glow switch)"
+    )]
+    UnsupportedBloom {
+        /// The rejected value.
+        value: String,
+    },
+    /// `display.bloom_intensity` is outside `0..=100`.
+    #[error("display.bloom_intensity: expected 0..=100 (percent), got {value}")]
+    BloomIntensity {
+        /// The rejected value.
+        value: i64,
+    },
+    /// `display.bloom_radius` is outside `1..=4`.
+    #[error("display.bloom_radius: expected 1..=4 (logical 640x480 pixels), got {value}")]
+    BloomRadius {
+        /// The rejected value.
+        value: i64,
     },
     /// `window.scale` is outside `0..=MAX_SCALE`.
     #[error("window.scale: expected 1..={max} (or 0 to fit the desktop), got {value}")]

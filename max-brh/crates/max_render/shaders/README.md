@@ -1,4 +1,4 @@
-# Шейдеры презентации (FXAA/SMAA)
+# Шейдеры презентации (FXAA/SMAA/блум)
 
 Исходники и **прекомпилированные** `.spv`, которые вкомпилированы в
 `max_render::gpu_present` через `include_bytes!`. Сборке клиента GLSL-компилятор
@@ -16,12 +16,17 @@
 | `SMAA_LICENSE.txt` | лицензия эталонного SMAA (MIT-подобная, с атрибуцией) |
 | `luts/area_tex.bin` | `AreaTex` 160×560, RG8 (179 200 Б) |
 | `luts/search_tex.bin` | `SearchTex` 64×16, R8 (1 024 Б) |
+| `bloom.vert` | общий fullscreen-треугольник четырёх проходов блума |
+| `bloom_bright.frag` | блум B1 — эмиссив-маска + даунскейл до ¼ (`BLOOM_FIRE`/`BLOOM_TEAL`/`BLOOM_EPS`) |
+| `bloom_blur.frag` | блум B2/B3 — сепарабельный Gaussian, направление в uniform `BlurParams` |
+| `bloom_composite.frag` | блум B4 — аддитивный композит кадра и размытой маски (`BloomCompositeParams`) |
 
 ## Перегенерация SPIR-V
 
-Нужен `glslangValidator` (Vulkan SDK или release Khronos glslang). SMAA-обёртки
-используют `#include "smaa.hlsl"` (`GL_GOOGLE_include_directive`), поэтому
-каталог шейдеров передаётся через `-I`.
+Нужен `glslangValidator` (Vulkan SDK или release Khronos glslang; начиная с 16.x
+бинарник называется `glslang`, флаги те же). SMAA-обёртки используют
+`#include "smaa.hlsl"` (`GL_GOOGLE_include_directive`), поэтому каталог шейдеров
+передаётся через `-I`.
 
 ```sh
 cd max-brh/crates/max_render/shaders
@@ -33,10 +38,24 @@ glslangValidator -V --target-env vulkan1.0 -I. -o smaa.vert.spv smaa.vert
 glslangValidator -V --target-env vulkan1.0 -I. -o smaa_edge.frag.spv smaa_edge.frag
 glslangValidator -V --target-env vulkan1.0 -I. -o smaa_blend.frag.spv smaa_blend.frag
 glslangValidator -V --target-env vulkan1.0 -I. -o smaa_neighbor.frag.spv smaa_neighbor.frag
+
+# Блум огней заводов (bloom-design.md §8)
+glslangValidator -V --target-env vulkan1.0 -o bloom.vert.spv bloom.vert
+glslangValidator -V --target-env vulkan1.0 -o bloom_bright.frag.spv bloom_bright.frag
+glslangValidator -V --target-env vulkan1.0 -o bloom_blur.frag.spv bloom_blur.frag
+glslangValidator -V --target-env vulkan1.0 -o bloom_composite.frag.spv bloom_composite.frag
 ```
 
 SPIR-V 1.0 (`--target-env vulkan1.0`) — минимум для Vulkan 1.0; флаг `-V`
 обязателен (SPIR-V, а не OpenGL SPIR-V).
+
+Порядок ресурсов у всех проходов один (конвенция SDL3 GPU): `set 2` —
+фрагментные сэмплеры (FXAA/SMAA edge — 1, SMAA blend — 3, блум B1/B2/B3 — 1,
+блум B4 — 2), `set 3` — uniform-блок (`BlurParams` 32 Б std140,
+`BloomCompositeParams` 16 Б; у B1 блока нет). Константы эмиссива блума
+(`BLOOM_FIRE` = (180,100,0), `BLOOM_TEAL` = (20,96,132), `BLOOM_EPS` = 3/255)
+продублированы в `max_render::bloom` — это тест-замок `bloom_tests`, менять их
+можно только парой.
 
 ## LUT SMAA
 
@@ -67,9 +86,12 @@ pathlib.Path("search_tex.bin").write_bytes(parse("SearchTex.h", "searchTexBytes"
 ```sh
 # ручной гейт: Off/FXAA/SMAA + дамп AA-таргета для попиксельного сравнения
 cargo run -p max_render --features sdl-from-source --example gpu_aa -- --aa smaa --dump smaa.ppm
-# стоимость проходов при S=2/S=4
+# блум: A/B-дамп композитного таргета (off vs on) и стоимость цепочки
+cargo run -p max_render --features sdl-from-source --example gpu_aa -- --aa smaa --bloom on --dump bloom.ppm
+# стоимость проходов при S=2/S=4 (AA и блум; гейт блума ≤ 0.5 мс при S=4)
 cargo run -p max_render --features sdl-from-source --release --example gpu_aa -- --bench
 ```
 
-Гейты и числа зафиксированы в `max-brh-docs/development/gpu-aa-design.md` и
+Гейты и числа зафиксированы в `max-brh-docs/development/gpu-aa-design.md`,
+`max-brh-docs/development/bloom-design.md` и
 `max-brh-docs/development/profiling.md`.

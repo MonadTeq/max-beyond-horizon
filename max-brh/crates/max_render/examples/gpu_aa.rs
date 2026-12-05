@@ -1,43 +1,60 @@
-//! Manual gate of the GPU anti-aliasing passes and the AA performance bench
-//! (`max-brh-docs/development/gpu-aa-design.md`, `profiling.md`).
+//! Manual gate of the GPU anti-aliasing and factory-light glow passes and the
+//! performance bench (`max-brh-docs/development/gpu-aa-design.md`,
+//! `bloom-design.md`, `profiling.md`).
 //!
 //! `nextest` runs headless and without a device, so the shader passes themselves
 //! cannot be part of the automated suite: this example is the **synthetic test**
 //! of the gate. It draws hard-edged geometry at the render resolution of `S = 2`
-//! (1-pixel stripes, a 45° line, a circle, flat colour blocks), presents it
-//! through [`max_render::SdlWindow`] and toggles the mode with `F`:
+//! (1-pixel stripes, a 45° line, a circle, flat colour blocks) and a synthetic
+//! factory (2×2/4×4 light blocks of the two emissive colours, smoke-grey blocks
+//! and a large warm block of the body-duplicate colour), presents it through
+//! [`max_render::SdlWindow`] and toggles the modes with `F`/`G`:
 //!
-//! * `off` — the frame is uploaded by the Canvas path, every edge is a hard
-//!   black/white step and every flat block keeps its exact colour;
+//! * `off` — the frame is uploaded by the Canvas path when the glow is off too,
+//!   every edge is a hard black/white step and every flat block keeps its exact
+//!   colour;
 //! * `fxaa` — one GPU pass: the edges get intermediate grey levels, the flat
 //!   blocks and the 1-pixel stripe pattern stay as they are;
 //! * `smaa` — three GPU passes (edge detection, blending weights, neighborhood
-//!   blending) with the reference `AreaTex`/`SearchTex` LUTs.
+//!   blending) with the reference `AreaTex`/`SearchTex` LUTs;
+//! * `bloom` (`G`) — four extra GPU passes around the AA chain: the emissive
+//!   mask at a quarter of the frame, the two Gaussian blurs and the additive
+//!   composite. Only the light blocks gain a halo: the smoke blocks, the flat
+//!   areas and the background must stay untouched. `I`/`R` cycle the strength
+//!   and the radius of `bloom-design.md` §4.
 //!
 //! Exit codes: `0` when every requested frame was presented (the whole GPU path
 //! ran), `1` when the device, the shaders or the swapchain could not be used.
 //!
 //! # Performance bench
 //!
-//! `--bench` measures the AA cost of the three output paths at `S = 2` and
-//! `S = 4`: the GPU reference (upload + blit, no AA pass), FXAA (one pass) and
-//! SMAA (three passes). Every frame is submitted with a fence and the CPU waits
-//! for it, and the swapchain runs with `PresentMode::Immediate`, so the measured
-//! frame time is the real GPU + submit cost, not the display refresh. The AA
-//! pass cost of a mode is its frame time minus the reference frame time; the
-//! numbers are fixed in `max-brh-docs/development/profiling.md`.
+//! `--bench` measures the output paths at `S = 2` and `S = 4`: the GPU reference
+//! (upload + blit, no pass), FXAA (one pass), SMAA (three passes) and the glow
+//! chain (four passes) — alone, on top of FXAA and on top of SMAA. Every frame is
+//! submitted with a fence and the CPU waits for it, and the swapchain runs with
+//! `PresentMode::Immediate`, so the measured frame time is the real GPU + submit
+//! cost, not the display refresh. A pass cost is the frame time difference to the
+//! same cell without it; the numbers are fixed in
+//! `max-brh-docs/development/profiling.md` (the glow gate is ≤ 0.5 ms at `S = 4`).
 //!
 //! ```sh
 //! cargo run -p max_render --features sdl-from-source --example gpu_aa -- --frames 90
-//! cargo run -p max_render --features sdl-from-source --example gpu_aa -- --aa smaa
+//! cargo run -p max_render --features sdl-from-source --example gpu_aa -- --aa smaa --bloom on
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_aa -- --bench
+//! # A/B of the glow: the same frame with and without it
+//! cargo run -p max_render --features sdl-from-source --example gpu_aa -- --aa smaa --dump aa.ppm
+//! cargo run -p max_render --features sdl-from-source --example gpu_aa -- --aa smaa --bloom on --dump bloom.ppm
 //! # the same frame through the historical Canvas path, for the visual diff:
 //! cargo run -p max_render --features sdl-from-source --example gpu_aa -- --aa off
-//! # interactive: omit --frames, `F` toggles FXAA, Esc closes the window
+//! # interactive: omit --frames, `F` toggles AA, `G` the glow, `I`/`R` its strength/radius
 //! ```
 
 use std::time::Instant;
 
+use max_render::bloom::{
+    BloomSettings, BLOOM_INTENSITY_CHOICES, BLOOM_RADIUS_CHOICES, BLOOM_RADIUS_MAX,
+    BLOOM_RADIUS_MIN, DEFAULT_BLOOM_INTENSITY, DEFAULT_BLOOM_RADIUS,
+};
 use max_render::buffer::RgbaBuffer;
 use max_render::gpu_adapter::{GpuAdapterClass, GpuAdapters};
 use max_render::render_scale::{AaMode, RenderScale};
@@ -64,6 +81,9 @@ fn main() {
     let mut bench = false;
     let mut scale = u32::from(SCALE.scale());
     let mut dump: Option<String> = None;
+    // The factory-light glow of `bloom-design.md`: off by default (the launch
+    // default of the game), `--bloom on` exercises the chain.
+    let mut bloom = BloomSettings::off();
     let mut args = std::env::args().skip(1);
 
     while let Some(arg) = args.next() {
@@ -91,6 +111,48 @@ fn main() {
                         std::process::exit(2);
                     }
                 };
+            }
+            "--bloom" => {
+                let value = args.next().unwrap_or_else(|| "on".to_string());
+
+                match BloomSettings::parse_flag(&value) {
+                    Ok(enabled) => bloom = bloom.with_enabled(enabled),
+                    Err(error) => {
+                        eprintln!("gpu_aa: {error}");
+
+                        std::process::exit(2);
+                    }
+                }
+            }
+            "--bloom-intensity" => {
+                let value = args.next().unwrap_or_default();
+
+                match value.parse::<u8>().ok().and_then(|percent| {
+                    BloomSettings::on(percent, bloom.radius)
+                }) {
+                    Some(settings) => bloom = settings,
+                    None => {
+                        eprintln!(
+                            "gpu_aa: --bloom-intensity expects 0..=100, got {value}"
+                        );
+
+                        std::process::exit(2);
+                    }
+                }
+            }
+            "--bloom-radius" => {
+                let value = args.next().unwrap_or_default();
+
+                match value.parse::<u8>().ok().and_then(|radius| {
+                    BloomSettings::on(bloom.intensity_percent, radius)
+                }) {
+                    Some(settings) => bloom = settings,
+                    None => {
+                        eprintln!("gpu_aa: --bloom-radius expects 1..=4, got {value}");
+
+                        std::process::exit(2);
+                    }
+                }
             }
             "--scale" => {
                 let value = args.next().unwrap_or_default();
@@ -128,9 +190,9 @@ fn main() {
     let result = if bench {
         run_bench()
     } else if let Some(path) = dump {
-        run_dump(&path, aa, adapter, scale)
+        run_dump(&path, aa, bloom, adapter, scale)
     } else {
-        run(frames, aa, adapter, scale)
+        run(frames, aa, bloom, adapter, scale)
     };
 
     if let Err(error) = result {
@@ -143,12 +205,13 @@ fn main() {
 fn run(
     frames: u32,
     start: AaMode,
+    bloom_start: BloomSettings,
     adapter: GpuAdapterClass,
     scale: u32,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let render_scale = RenderScale::from_scale(scale).ok_or("unsupported scale")?;
     let mut window = SdlWindow::new_with_render_scale(
-        "M.A.X. GPU AA probe (F — AA on/off)",
+        "M.A.X. GPU probe (F — AA, G — glow, I/R — strength/radius)",
         FRAME_WIDTH,
         FRAME_HEIGHT,
         render_scale,
@@ -158,17 +221,21 @@ fn run(
 
     window.set_gpu_adapter(adapter);
     let mut aa = if render_scale.is_hd() { start } else { AaMode::Off };
+    let mut bloom = bloom_start.for_scale(render_scale);
 
     window.set_aa(aa);
+    window.set_bloom(bloom);
 
     let frame = synthetic_frame(FRAME_WIDTH * scale, FRAME_HEIGHT * scale);
     let mut presented = 0u32;
 
     println!(
-        "gpu_aa: кадр {}x{}, сглаживание {} (F — переключить, Esc — выход)",
+        "gpu_aa: кадр {}x{}, сглаживание {}, свечение {} (F — AA, G — свечение, \
+         I — сила, R — радиус, Esc — выход)",
         frame.width(),
         frame.height(),
-        aa.label()
+        aa.label(),
+        bloom.label()
     );
 
     match window.probe_gpu_adapters() {
@@ -195,6 +262,24 @@ fn run(
                     window.set_aa(aa);
                     println!("gpu_aa: сглаживание {}", window.aa().label());
                 }
+                WindowInput::Key(WindowKey::Char('g')) | WindowInput::Key(WindowKey::Char('G')) => {
+                    bloom = bloom.with_enabled(!bloom.enabled);
+                    window.set_bloom(bloom);
+                    println!("gpu_aa: свечение {}", window.bloom().label());
+                }
+                WindowInput::Key(WindowKey::Char('i')) | WindowInput::Key(WindowKey::Char('I')) => {
+                    bloom = cycle_intensity(bloom, 1);
+                    window.set_bloom(bloom);
+                    println!(
+                        "gpu_aa: сила свечения {}%",
+                        window.bloom().intensity_percent
+                    );
+                }
+                WindowInput::Key(WindowKey::Char('r')) | WindowInput::Key(WindowKey::Char('R')) => {
+                    bloom = cycle_radius(bloom, 1);
+                    window.set_bloom(bloom);
+                    println!("gpu_aa: радиус свечения {}", window.bloom().radius);
+                }
                 _ => {}
             }
         }
@@ -208,9 +293,11 @@ fn run(
     }
 
     println!(
-        "gpu_aa: OK, presented {presented} frames with {} (effective {})",
+        "gpu_aa: OK, presented {presented} frames with {} / glow {} (effective {} / {})",
         aa.label(),
-        window.aa().label()
+        bloom.label(),
+        window.aa().label(),
+        window.bloom().label()
     );
 
     if let Some(name) = window.gpu_adapter_name() {
@@ -220,21 +307,65 @@ fn run(
     Ok(())
 }
 
-/// Presents one synthetic frame in `aa` mode and dumps the AA target as a PPM.
+/// The next strength of the dialog cells (`25/50/75/100 %`), wrapping around; a
+/// value between the cells advances to the next cell above it.
+fn cycle_intensity(bloom: BloomSettings, delta: i32) -> BloomSettings {
+    let current = bloom.intensity_percent;
+    let count = BLOOM_INTENSITY_CHOICES.len() as i32;
+    let position = BLOOM_INTENSITY_CHOICES
+        .iter()
+        .position(|percent| *percent == current);
+    let index = match position {
+        Some(index) => (index as i32 + delta).rem_euclid(count) as usize,
+        None if delta > 0 => BLOOM_INTENSITY_CHOICES
+            .iter()
+            .position(|percent| *percent > current)
+            .unwrap_or(0),
+        None => BLOOM_INTENSITY_CHOICES
+            .iter()
+            .rposition(|percent| *percent < current)
+            .unwrap_or(BLOOM_INTENSITY_CHOICES.len() - 1),
+    };
+
+    BloomSettings {
+        intensity_percent: BLOOM_INTENSITY_CHOICES[index],
+        ..bloom
+    }
+}
+
+/// The next radius of the dialog cells (`1..4`), wrapping around.
+fn cycle_radius(bloom: BloomSettings, delta: i32) -> BloomSettings {
+    let count = BLOOM_RADIUS_CHOICES.len() as i32;
+    let index = BLOOM_RADIUS_CHOICES
+        .iter()
+        .position(|radius| *radius == bloom.radius)
+        .unwrap_or(usize::from(DEFAULT_BLOOM_RADIUS - BLOOM_RADIUS_MIN));
+    let next = (index as i32 + delta).rem_euclid(count) as usize;
+
+    BloomSettings {
+        radius: BLOOM_RADIUS_CHOICES[next].clamp(BLOOM_RADIUS_MIN, BLOOM_RADIUS_MAX),
+        ..bloom
+    }
+}
+
+/// Presents one synthetic frame in `aa`/`bloom` mode and dumps the final target
+/// as a PPM.
 ///
 /// The manual pixel gate: `--aa off` dumps the GPU **reference** frame (upload +
-/// blit, no pass), `--aa fxaa`/`--aa smaa` the smoothed one. Comparing the files
-/// shows what the pass changed: flat blocks must stay byte-identical, edges must
-/// gain intermediate levels.
+/// blit, no pass), `--aa fxaa`/`--aa smaa` the smoothed one, and `--bloom on`
+/// the composite (the halo included). Comparing the files shows what the passes
+/// changed: flat blocks must stay byte-identical, edges must gain intermediate
+/// levels, and only the synthetic factory lights may gain a halo.
 fn run_dump(
     path: &str,
     aa: AaMode,
+    bloom: BloomSettings,
     adapter: GpuAdapterClass,
     scale: u32,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let render_scale = RenderScale::from_scale(scale).ok_or("unsupported scale")?;
     let mut window = SdlWindow::new_with_render_scale(
-        "M.A.X. GPU AA probe (dump)",
+        "M.A.X. GPU probe (dump)",
         FRAME_WIDTH,
         FRAME_HEIGHT,
         render_scale,
@@ -244,10 +375,12 @@ fn run_dump(
 
     window.set_gpu_adapter(adapter);
 
-    let reference = aa.is_off();
-    // The reference dump also runs through the GPU device; only the pass is
+    let reference = aa.is_off() && bloom.is_off();
+    let bloom = bloom.for_scale(render_scale);
+    // The reference dump also runs through the GPU device; only the passes are
     // skipped (`present_reference`).
     window.set_aa(if reference { AaMode::Fxaa } else { aa });
+    window.set_bloom(bloom);
 
     let frame = synthetic_frame(FRAME_WIDTH * scale, FRAME_HEIGHT * scale);
 
@@ -269,10 +402,11 @@ fn run_dump(
     write_ppm(path, &dumped)?;
 
     println!(
-        "gpu_aa: dumped {}x{} ({}) to {path}",
+        "gpu_aa: dumped {}x{} ({}, glow {}) to {path}",
         dumped.width(),
         dumped.height(),
-        aa.label()
+        aa.label(),
+        bloom.label()
     );
 
     Ok(())
@@ -311,28 +445,32 @@ fn print_adapters(adapters: &GpuAdapters, selected: GpuAdapterClass) {
     }
 }
 
-/// The measured cell of the bench: median frame time.
+/// The measured cell of the AA table: median frame time.
 #[derive(Debug, Clone, Copy, Default)]
 struct Cell {
     median_ms: f64,
 }
 
-/// Measures one AA chain at one render scale, offscreen and fence-waited.
+/// Measures one output path at one render scale, offscreen and fence-waited.
 ///
 /// The window is only used to claim the GPU device: a presented frame is
 /// throttled by the desktop compositor to the display refresh rate, which would
-/// hide the pass cost. `reference` skips the pass (upload + submit only), so the
-/// difference is the AA cost.
+/// hide the pass cost. `reference` skips every pass (upload + submit only), so
+/// the difference is the cost of the chain of that cell. This is the method of
+/// the AA table of `profiling.md` (§ "Бенч AA") and it is kept unchanged, so the
+/// documented numbers stay reproducible; the glow table uses [`bench_chain`],
+/// which excludes the upload of the frame and is stable against GPU clock drift.
 fn bench_cell(
     scale: RenderScale,
     aa: AaMode,
+    bloom: BloomSettings,
     reference: bool,
     adapter: GpuAdapterClass,
 ) -> Result<Cell, Box<dyn std::error::Error>> {
     let repeats = if reference { 1 } else { BENCH_REPEATS };
 
     let mut window = SdlWindow::new_with_render_scale(
-        "M.A.X. GPU AA bench",
+        "M.A.X. GPU bench",
         FRAME_WIDTH,
         FRAME_HEIGHT,
         scale,
@@ -341,9 +479,14 @@ fn bench_cell(
     .map_err(|error| error.to_string())?;
 
     window.set_gpu_adapter(adapter);
-    // The reference cell also runs through the GPU device; only the pass is
+    // The reference cell also runs through the GPU device; only the passes are
     // skipped (`present_offscreen` with `reference = true`).
     window.set_aa(if reference { AaMode::Fxaa } else { aa });
+    window.set_bloom(if reference {
+        BloomSettings::off()
+    } else {
+        bloom.for_scale(scale)
+    });
     window.set_bench_mode(true);
 
     let frame = synthetic_frame(FRAME_WIDTH * scale.scale(), FRAME_HEIGHT * scale.scale());
@@ -364,26 +507,129 @@ fn bench_cell(
         times.push(started.elapsed());
     }
 
-    let mut sorted = times.clone();
+    Ok(Cell {
+        median_ms: median_ms(&times),
+    })
+}
+
+/// The AA cells of one scale: the FXAA pass and the three-pass SMAA chain.
+fn aa_cells() -> [(&'static str, AaMode); 2] {
+    [("fxaa", AaMode::Fxaa), ("smaa", AaMode::Smaa)]
+}
+
+/// The median of a set of frame times, in milliseconds.
+fn median_ms(times: &[std::time::Duration]) -> f64 {
+    let mut sorted = times.to_vec();
     sorted.sort();
 
-    let median = sorted[sorted.len() / 2].as_secs_f64();
+    sorted[sorted.len() / 2].as_secs_f64() * 1000.0
+}
 
-    Ok(Cell {
-        median_ms: median * 1000.0,
-    })
+/// One complete pass chain (AA and/or glow) per presented frame, in milliseconds.
+///
+/// The chain is recorded `BENCH_REPEATS` times inside a single `present_offscreen`
+/// call, so the upload of the frame — the expensive, chain-independent part — is
+/// the same term in both measurements and cancels in the difference:
+///
+/// ```text
+/// chain_ms = (t(repeats = 64) - t(repeats = 1)) / (64 - 1)
+/// ```
+///
+/// Both timings are taken back to back inside the same device and window, so the
+/// GPU clock drift of a long bench (which dominates a plain difference of two
+/// separate cells, upload included) cannot reach the number. `(Off, off)` runs no
+/// pass at all — that cell is the Canvas path — and is reported as `0`.
+fn bench_chain(
+    scale: RenderScale,
+    aa: AaMode,
+    bloom: BloomSettings,
+    adapter: GpuAdapterClass,
+) -> Result<f64, Box<dyn std::error::Error>> {
+    let bloom = bloom.for_scale(scale);
+
+    if aa.is_off() && bloom.is_off() {
+        return Ok(0.0);
+    }
+
+    let mut window = SdlWindow::new_with_render_scale(
+        "M.A.X. GPU bench",
+        FRAME_WIDTH,
+        FRAME_HEIGHT,
+        scale,
+        Some(1),
+    )
+    .map_err(|error| error.to_string())?;
+
+    window.set_gpu_adapter(adapter);
+    window.set_aa(aa);
+    window.set_bloom(bloom);
+    window.set_bench_mode(true);
+
+    let frame = synthetic_frame(FRAME_WIDTH * scale.scale(), FRAME_HEIGHT * scale.scale());
+
+    for _ in 0..BENCH_WARMUP {
+        window
+            .present_offscreen(&frame, false, 1)
+            .map_err(|error| error.to_string())?;
+        window
+            .present_offscreen(&frame, false, BENCH_REPEATS)
+            .map_err(|error| error.to_string())?;
+    }
+
+    let mut single = Vec::with_capacity(BENCH_FRAMES as usize);
+    let mut repeated = Vec::with_capacity(BENCH_FRAMES as usize);
+
+    for _ in 0..BENCH_FRAMES {
+        let started = Instant::now();
+        window
+            .present_offscreen(&frame, false, 1)
+            .map_err(|error| error.to_string())?;
+        single.push(started.elapsed());
+
+        let started = Instant::now();
+        window
+            .present_offscreen(&frame, false, BENCH_REPEATS)
+            .map_err(|error| error.to_string())?;
+        repeated.push(started.elapsed());
+    }
+
+    let chains = f64::from(BENCH_REPEATS - 1);
+
+    Ok(((median_ms(&repeated) - median_ms(&single)) / chains).max(0.0))
+}
+
+/// The glow cells of one scale, each anchored on another AA mode: the glow cost
+/// is the difference between a cell and the same mode without it, so the AA
+/// chain and the glow chain do not have to be attributed to each other.
+fn bloom_cells() -> [(&'static str, AaMode, BloomSettings); 4] {
+    let documented = BloomSettings::on(DEFAULT_BLOOM_INTENSITY, DEFAULT_BLOOM_RADIUS)
+        .expect("the documented defaults are in range");
+    let widest = BloomSettings::on(100, BLOOM_RADIUS_MAX).expect("in range");
+
+    [
+        ("off + bloom", AaMode::Off, documented),
+        ("fxaa + bloom", AaMode::Fxaa, documented),
+        ("smaa + bloom", AaMode::Smaa, documented),
+        (
+            "smaa + bloom (worst case)",
+            AaMode::Smaa,
+            widest,
+        ),
+    ]
 }
 
 fn run_bench() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "gpu_aa bench: synthetic {FRAME_WIDTH}x{FRAME_HEIGHT} frame, {BENCH_FRAMES} frames/cell, \
-         {BENCH_REPEATS} AA chains per frame, offscreen + fence wait"
+         {BENCH_REPEATS} chains per frame, offscreen + fence wait"
     );
 
     if let Ok(adapters) = max_render::GpuPresenter::probe_adapters() {
         print_adapters(&adapters, GpuAdapterClass::HighPerformance);
     }
 
+    // The AA table of `profiling.md` § "Бенч AA": unchanged method, so the
+    // documented numbers stay reproducible.
     println!("| S | mode | frame ms | AA chain ms | AA % | frame fps | pass ms |");
     println!("|---|---|---|---|---|---|---|");
 
@@ -391,6 +637,7 @@ fn run_bench() -> Result<(), Box<dyn std::error::Error>> {
         let reference = match bench_cell(
             scale,
             AaMode::Off,
+            BloomSettings::off(),
             true,
             GpuAdapterClass::HighPerformance,
         ) {
@@ -402,8 +649,14 @@ fn run_bench() -> Result<(), Box<dyn std::error::Error>> {
             }
         };
 
-        for (label, aa) in [("fxaa", AaMode::Fxaa), ("smaa", AaMode::Smaa)] {
-            match bench_cell(scale, aa, false, GpuAdapterClass::HighPerformance) {
+        for (label, aa) in aa_cells() {
+            match bench_cell(
+                scale,
+                aa,
+                BloomSettings::off(),
+                false,
+                GpuAdapterClass::HighPerformance,
+            ) {
                 Ok(cell) => {
                     // One measured frame = upload + BENCH_REPEATS chains; the
                     // reference frame is the same upload without a chain.
@@ -440,6 +693,51 @@ fn run_bench() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "note: `frame ms` = upload + one AA chain (the output path of the game), `AA chain ms` = \
          the whole chain, `pass ms` = one pass of it"
+    );
+
+    // The glow, measured against the same AA mode without it (`bloom-design.md`
+    // §5.1: the chain must stay within 0.5 ms at S = 4). [`bench_chain`] keeps
+    // the upload of the frame out of the number, so the small chain does not drown
+    // in the drift of a multi-second bench.
+    println!();
+    println!(
+        "| S | cell | radius | intensity | glow chain ms | per pass ms | budget, % of 0.5 ms |"
+    );
+    println!("|---|---|---|---|---|---|---|");
+
+    for scale in [RenderScale::Hd2, RenderScale::Hd4] {
+        for (label, aa, bloom) in bloom_cells() {
+            let with = bench_chain(scale, aa, bloom, GpuAdapterClass::HighPerformance);
+            let without = bench_chain(
+                scale,
+                aa,
+                BloomSettings::off(),
+                GpuAdapterClass::HighPerformance,
+            );
+
+            match (with, without) {
+                (Ok(with), Ok(without)) => {
+                    let glow_ms = (with - without).max(0.0);
+
+                    println!(
+                        "| {} | {label} | {} | {}% | {glow_ms:.4} | {:.4} | {:.1}% |",
+                        scale.scale(),
+                        bloom.radius,
+                        bloom.intensity_percent,
+                        glow_ms / f64::from(max_render::BLOOM_PASSES),
+                        glow_ms / 0.5 * 100.0
+                    );
+                }
+                (Err(error), _) | (_, Err(error)) => {
+                    println!("| {} | {label} | FAILED: {error} | | | | |", scale.scale());
+                }
+            }
+        }
+    }
+
+    println!(
+        "note: the glow cells are the same AA mode with the effect on and off; the gate is a glow \
+         chain <= 0.5 ms at S = 4 (radius 2 and the radius-4 / 100% worst case)"
     );
 
     Ok(())
@@ -511,5 +809,95 @@ fn synthetic_frame(width: u32, height: u32) -> RgbaBuffer {
         accent,
     );
 
+    draw_synthetic_factory(&mut frame, scale);
+
     frame
+}
+
+/// The synthetic factory of the glow gate (`bloom-design.md` §6, manual gate).
+///
+/// One logical pixel of a factory light is a `2×2` (`S = 2`) or `4×4` (`S = 4`)
+/// block of render pixels, so the blocks are drawn at exactly that size:
+///
+/// * a row of orange lights (180,100,0) and teal windows (20,96,132) — the two
+///   emissive colours of the palette cycles 21-24 / 17-20;
+/// * a row of smoke-grey blocks (the 25-30 range) that must **not** glow;
+/// * one large warm block of the body-duplicate colour (180,100,0 = slot 249):
+///   the known false positive of `bloom-design.md` §2.4, drawn on purpose so the
+///   A/B of the manual gate shows its scale.
+fn draw_synthetic_factory(frame: &mut RgbaBuffer, scale: u32) {
+    let scale = scale.max(1);
+    let light = |rgb: [u8; 3]| Rgba::rgb(rgb[0], rgb[1], rgb[2]);
+    let fire = light(max_render::BLOOM_FIRE_RGB);
+    let teal = light(max_render::BLOOM_TEAL_RGB);
+    let wall = Rgba::rgb(64, 64, 64);
+
+    // The wall the lights are mounted on: a flat grey area that the mask must
+    // leave alone.
+    frame.fill_rect(
+        max_render::PixelRect::new(
+            (32 * scale) as i32,
+            (300 * scale) as i32,
+            (400 * scale) as i32,
+            (24 * scale) as i32,
+        ),
+        wall,
+    );
+
+    // Lights at the size of one logical pixel each (`2×2`/`4×4` render pixels),
+    // spaced two logical pixels apart.
+    for index in 0..8 {
+        let x = (40 + index * 8) * scale;
+        let color = if index % 2 == 0 { fire } else { teal };
+
+        frame.fill_rect(
+            max_render::PixelRect::new(
+                x as i32,
+                (306 * scale) as i32,
+                scale as i32,
+                scale as i32,
+            ),
+            color,
+        );
+    }
+
+    // The smoke range of the palette (cycles 25-30): grey, never emissive.
+    for (index, shade) in [48u8, 60, 72, 84].iter().enumerate() {
+        let color = light([*shade, *shade, *shade]);
+
+        frame.fill_rect(
+            max_render::PixelRect::new(
+                ((200 + index as u32 * 12) * scale) as i32,
+                (306 * scale) as i32,
+                scale as i32,
+                scale as i32,
+            ),
+            color,
+        );
+    }
+
+    // The body duplicate: a large block of exactly the lamp colour. The colour
+    // mask cannot tell it from a light, so it glows statically — the known
+    // `bloom-design.md` §2.4 case, kept visible for the A/B gate.
+    frame.fill_rect(
+        max_render::PixelRect::new(
+            (300 * scale) as i32,
+            (330 * scale) as i32,
+            (60 * scale) as i32,
+            (30 * scale) as i32,
+        ),
+        fire,
+    );
+
+    // A second wall strip below the duplicate, so its halo has flat ground to
+    // show against.
+    frame.fill_rect(
+        max_render::PixelRect::new(
+            (300 * scale) as i32,
+            (360 * scale) as i32,
+            (60 * scale) as i32,
+            (10 * scale) as i32,
+        ),
+        wall,
+    );
 }

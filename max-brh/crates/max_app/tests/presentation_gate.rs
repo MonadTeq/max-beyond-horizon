@@ -838,9 +838,124 @@ fn antialiasing_gate_body() {
 }
 
 // ---------------------------------------------------------------------------
-// Clock contract
+// Factory-light glow (`bloom-design.md`)
 // ---------------------------------------------------------------------------
 
+/// The glow is an output-layer post pass (`bloom-design.md` §1): turning it on
+/// changes neither the simulation (`snapshot_bytes`/`state_digest`) nor the
+/// `640·S × 480·S` frame the renderer produces — the halo is added by the
+/// presenter **after** the frame, and `bloom = off` runs no pass at all.
+///
+/// A frame at `S = 4` costs seconds in a debug build, so the gate compares the
+/// bytes at the launch scale (`S = 2`) and the state at both.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into max-original/; test skipped"
+)]
+#[test]
+fn bloom_does_not_change_the_snapshot_or_digest() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(bloom_gate_body)
+        .expect("test thread")
+        .join()
+        .unwrap_or_else(|payload| std::panic::resume_unwind(payload));
+}
+
+fn bloom_gate_body() {
+    use max_render::bloom::BloomSettings;
+
+    let (expected_bytes, expected_digest, expected_frame) = {
+        let mut reference = started_app().expect(concat!(
+            "test fixture is missing: ",
+            stringify!(started_app())
+        ));
+
+        for _ in 0..STEP_BUDGET {
+            reference.local_update(SIMULATION_DT);
+        }
+
+        let mut hd = HdPresenter::empty(RenderScale::Hd2);
+        let frame = reference.render_frame_hd(&mut hd);
+
+        (
+            reference.state_ref().snapshot_bytes(),
+            reference.digest(),
+            frame,
+        )
+    };
+
+    // Off, the documented pair and the worst case of the settings: the frame and
+    // the state stay byte-for-byte, and the frame size stays `640·S × 480·S`.
+    let settings = [
+        BloomSettings::off(),
+        BloomSettings::on(50, 2).expect("the documented defaults are in range"),
+        BloomSettings::on(100, 4).expect("the strongest/widest glow is in range"),
+    ];
+
+    for bloom in settings {
+        for scale in [RenderScale::Hd2, RenderScale::Hd4] {
+            let mut app = started_app().expect(concat!(
+                "test fixture is missing: ",
+                stringify!(started_app())
+            ));
+            let mut hd = HdPresenter::empty(scale);
+
+            for _ in 0..STEP_BUDGET {
+                app.local_update(SIMULATION_DT);
+            }
+
+            let frame = app.render_frame_hd(&mut hd);
+            let factor = scale.scale();
+
+            assert_eq!(
+                (frame.width(), frame.height()),
+                (FRAME_WIDTH * factor, FRAME_HEIGHT * factor),
+                "[{} {}] the glow is not a render factor",
+                scale.label(),
+                bloom.label()
+            );
+
+            if scale == RenderScale::Hd2 {
+                assert_eq!(
+                    frame.pixels(),
+                    expected_frame.pixels(),
+                    "[{} {}] the glow changed the rendered frame; it must be added by the \
+                     presenter, after `render_frame_hd`",
+                    scale.label(),
+                    bloom.label()
+                );
+            }
+
+            assert_same_snapshot(
+                &app.state_ref().snapshot_bytes(),
+                &expected_bytes,
+                &format!(
+                    "[{} {}] {STEP_BUDGET} steps with HD rendering and bloom {} ({}%, {} px)",
+                    scale.label(),
+                    bloom.label(),
+                    bloom.label(),
+                    bloom.intensity_percent,
+                    bloom.radius
+                ),
+            );
+            assert_eq!(
+                app.digest(),
+                expected_digest,
+                "[{} {}] state_digest changed with the glow; bloom is presentation only",
+                scale.label(),
+                bloom.label()
+            );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Clock contract
+// ---------------------------------------------------------------------------
 #[test]
 fn the_presentation_clock_keeps_the_simulation_at_sixty_hertz() {
     assert_eq!(SIMULATION_HZ, 60);

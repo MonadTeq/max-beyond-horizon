@@ -439,6 +439,88 @@ fn aa_flag_rejects_retired_multipliers_and_headless_modes() {
     assert!(parse(&["--connect", "127.0.0.1:8082", "--join", "g", "--aa", "fxaa"]).is_err());
 }
 
+/// Factory-light glow switch (`bloom-design.md`): `--bloom off|on`,
+/// `--bloom-intensity N`, `--bloom-radius N`; presentation-only and GUI-only,
+/// like `--aa`.
+#[test]
+fn bloom_flags_accept_off_on_and_the_documented_ranges() {
+    use max_render::bloom::BloomSettings;
+    use max_render::render_scale::{AaMode, RenderScale};
+
+    let cli = parse(&[]).expect("пустой список аргументов разбирается");
+    assert_eq!(cli.bloom, None);
+    assert_eq!(cli.bloom_intensity, None);
+    assert_eq!(cli.bloom_radius, None);
+
+    for (value, expected) in [("off", false), ("OFF", false), ("on", true), ("On", true)] {
+        let cli = parse(&["--bloom", value]).expect("--bloom разбирается");
+
+        assert_eq!(cli.bloom, Some(expected), "--bloom {value}");
+        assert_eq!(cli.mode, Mode::Ui, "the flag keeps the interactive mode");
+    }
+
+    // The ranges of `bloom-design.md` §4.1: 0..=100 % and 1..=4 px.
+    for percent in [0u8, 1, 25, 50, 75, 100] {
+        let cli = parse(&["--bloom-intensity", &percent.to_string()]).expect("in range");
+        assert_eq!(cli.bloom_intensity, Some(percent));
+    }
+    for radius in [1u8, 2, 3, 4] {
+        let cli = parse(&["--bloom-radius", &radius.to_string()]).expect("in range");
+        assert_eq!(cli.bloom_radius, Some(radius));
+    }
+
+    // The CLI wins over the file one value at a time.
+    let file = max_app::settings::Settings::parse(
+        r#"{ "display": { "scale": 2, "bloom": "on", "bloom_intensity": 25,
+             "bloom_radius": 1 } }"#,
+    )
+    .expect("settings parse");
+    let cli = parse(&["--bloom", "off", "--bloom-intensity", "75", "--bloom-radius", "3"])
+        .expect("flags parse");
+    let resolved = cli.presentation_settings(&file).expect("resolves");
+
+    assert_eq!(resolved.bloom, BloomSettings::on(75, 3).expect("in range").with_enabled(false));
+    assert_eq!(resolved.aa, AaMode::Off);
+    assert_eq!(
+        resolved.render_scale,
+        RenderScale::Hd2,
+        "the glow is not a render factor"
+    );
+}
+
+#[test]
+fn bloom_flags_reject_out_of_range_values_and_headless_modes() {
+    for value in ["1", "0", "true", "yes", "glow", ""] {
+        let error = parse(&["--bloom", value]).expect_err("неподдерживаемое значение");
+
+        assert!(error.to_string().contains("--bloom"), "{error:#}");
+    }
+
+    for value in ["101", "150", "-1", "x"] {
+        let error = parse(&["--bloom-intensity", value]).expect_err("вне диапазона");
+
+        assert!(error.to_string().contains("--bloom-intensity"), "{error:#}");
+    }
+
+    for value in ["0", "5", "-2", "x"] {
+        let error = parse(&["--bloom-radius", value]).expect_err("вне диапазона");
+
+        assert!(error.to_string().contains("--bloom-radius"), "{error:#}");
+    }
+
+    assert!(parse(&["--bloom"]).is_err(), "--bloom без значения");
+    assert!(parse(&["--bloom-intensity"]).is_err());
+    assert!(parse(&["--bloom-radius"]).is_err());
+
+    // Like `--aa`, the switches belong to the GUI window: a headless mode or the
+    // direct `--connect --sdl` window would silently ignore them.
+    assert!(parse(&["--demo", "save.cam", "--bloom", "on"]).is_err());
+    assert!(parse(&["--new-game", "--bloom", "on"]).is_err());
+    assert!(parse(&["--host", "--bloom-radius", "2"]).is_err());
+    assert!(parse(&["--connect", "127.0.0.1:8082", "--join", "g", "--bloom-intensity", "25"])
+        .is_err());
+}
+
 #[test]
 fn record_is_rejected_in_headless_modes() {
     let error = parse(&["--demo", "save.cam", "--record", "run.qa"])

@@ -274,17 +274,24 @@ const NAME_H: i32 = 17;
 //
 // The oracle's `SETUPPIC` ends at the `preferences` section marker, so the panel
 // has an empty block below `Player Name` (row y = 213, 20 px tall) and above the
-// `Done`/`Cancel`/`?` row (y = 383). The port puts the two presentation settings
+// `Done`/`Cancel`/`?` row (y = 383). The port puts the presentation settings
 // there — the same values the removed SDL window menu used to switch — in the
 // dialog's own row idiom: a gold caption on the left, the alternatives on the
 // right, the chosen one boxed. This is a documented port-only addition to the
 // oracle layout (like the player-name field of the match setup screen); the
 // in-game `PREFSPIC` fills that block with its own rows and keeps no video rows.
+//
+// Six rows (`Resolution`, `Antialiasing`, the three `Glow*` rows of
+// `bloom-design.md` §4.2 and `GPU adapter`) at the original 26 px step would be
+// 156 px, more than the 150 px block; the step is therefore 22 px
+// (`250 + 5·22 + 14 = 374 < 383`) and the two hint lines of the first video rows
+// are gone — their content lives in the comments of `settings.jsonc`.
 
 /// Top of the first video row (the free block of `SETUPPIC`).
 pub const VIDEO_TOP: i32 = 250;
-/// Vertical step between the two video rows.
-pub const VIDEO_ROW_STEP: i32 = 26;
+/// Vertical step between the video rows (`bloom-design.md` §4.2: six rows fit
+/// the 150 px block at 22 px, the last box ending at y = 374).
+pub const VIDEO_ROW_STEP: i32 = 22;
 /// Height of one video row (the `FONT5` cell plus padding).
 pub const VIDEO_ROW_HEIGHT: i32 = 14;
 /// Left edge of a video caption (`ulx == 25`, like the C++ rows).
@@ -295,10 +302,6 @@ pub const VIDEO_OPTIONS_X: i32 = 130;
 pub const VIDEO_OPTION_GAP: i32 = 8;
 /// Inner padding of an option cell around its caption.
 pub const VIDEO_CELL_PADDING: i32 = 3;
-/// Top of the hint lines under the rows.
-pub const VIDEO_HINT_TOP: i32 = VIDEO_TOP + VideoRow::ALL.len() as i32 * VIDEO_ROW_STEP + 4;
-/// Height of one hint line.
-pub const VIDEO_HINT_HEIGHT: i32 = 12;
 
 /// The nine standard window targets, in dialog order (`window-resolutions.md`).
 ///
@@ -309,6 +312,14 @@ pub const VIDEO_HINT_HEIGHT: i32 = 12;
 pub const VIDEO_RESOLUTIONS: [TargetResolution; 9] = TargetResolution::ALL;
 /// The three anti-aliasing modes, in dialog order (`gpu-aa-design.md`).
 pub const VIDEO_AA_MODES: [AaMode; 3] = AaMode::ALL;
+/// The `Glow:` cells, in dialog order (`bloom-design.md` §4.2).
+pub const VIDEO_BLOOM_LABELS: [&str; 2] = ["Off", "On"];
+/// The `Glow intensity:` cells: the percentages of
+/// [`max_render::BLOOM_INTENSITY_CHOICES`], in dialog order.
+pub const VIDEO_BLOOM_INTENSITY: [u8; 4] = max_render::BLOOM_INTENSITY_CHOICES;
+/// The `Glow radius:` cells: the radii of [`max_render::BLOOM_RADIUS_CHOICES`],
+/// in dialog order.
+pub const VIDEO_BLOOM_RADIUS: [u8; 4] = max_render::BLOOM_RADIUS_CHOICES;
 
 /// One row of the video block of the `Setup` dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -318,6 +329,13 @@ pub enum VideoRow {
     Resolution,
     /// `Antialiasing`: `Off` / `FXAA` / `SMAA`.
     AntiAliasing,
+    /// `Glow`: `Off` / `On` — the factory-light glow switch
+    /// (`bloom-design.md` §4.2).
+    Bloom,
+    /// `Glow intensity`: `25%` / `50%` / `75%` / `100%`.
+    BloomIntensity,
+    /// `Glow radius`: `1` / `2` / `3` / `4` logical pixels.
+    BloomRadius,
     /// `GPU adapter`: one **cyclic** cell over `Auto` and the Vulkan adapters
     /// SDL reported (click/Space/Left/Right advances it). The adapter is not a
     /// [`VideoChoice`] field — the names are runtime data of the device probe —
@@ -327,15 +345,25 @@ pub enum VideoRow {
 }
 
 impl VideoRow {
-    /// The three rows, top to bottom.
-    pub const ALL: [Self; 3] = [Self::Resolution, Self::AntiAliasing, Self::GpuAdapter];
+    /// The six rows, top to bottom.
+    pub const ALL: [Self; 6] = [
+        Self::Resolution,
+        Self::AntiAliasing,
+        Self::Bloom,
+        Self::BloomIntensity,
+        Self::BloomRadius,
+        Self::GpuAdapter,
+    ];
 
     /// Row position in [`Self::ALL`] (the `y` step of the block).
     pub const fn index(self) -> usize {
         match self {
             Self::Resolution => 0,
             Self::AntiAliasing => 1,
-            Self::GpuAdapter => 2,
+            Self::Bloom => 2,
+            Self::BloomIntensity => 3,
+            Self::BloomRadius => 4,
+            Self::GpuAdapter => 5,
         }
     }
 
@@ -344,11 +372,14 @@ impl VideoRow {
         match self {
             Self::Resolution => "Resolution:",
             Self::AntiAliasing => "Antialiasing:",
+            Self::Bloom => "Glow:",
+            Self::BloomIntensity => "Glow intensity:",
+            Self::BloomRadius => "Glow radius:",
             Self::GpuAdapter => "GPU adapter:",
         }
     }
 
-    /// Number of options in the row (the cyclic positions / the AA cells).
+    /// Number of options in the row (the cyclic positions / the option cells).
     ///
     /// The `GPU adapter` row is a single cyclic cell like `Resolution`, so it
     /// reports `1`; [`PreferencesDialog::adapter_caption`] and
@@ -357,6 +388,9 @@ impl VideoRow {
         match self {
             Self::Resolution => TargetResolution::COUNT,
             Self::AntiAliasing => VIDEO_AA_MODES.len(),
+            Self::Bloom => VIDEO_BLOOM_LABELS.len(),
+            Self::BloomIntensity => VIDEO_BLOOM_INTENSITY.len(),
+            Self::BloomRadius => VIDEO_BLOOM_RADIUS.len(),
             Self::GpuAdapter => 1,
         }
     }
@@ -368,6 +402,9 @@ impl VideoRow {
         match self {
             Self::Resolution => VIDEO_RESOLUTIONS[index].label().to_string(),
             Self::AntiAliasing => VIDEO_AA_MODES[index].menu_label().to_string(),
+            Self::Bloom => VIDEO_BLOOM_LABELS[index].to_string(),
+            Self::BloomIntensity => format!("{}%", VIDEO_BLOOM_INTENSITY[index]),
+            Self::BloomRadius => VIDEO_BLOOM_RADIUS[index].to_string(),
             Self::GpuAdapter => VIDEO_ADAPTER_AUTO.to_string(),
         }
     }
@@ -382,31 +419,56 @@ impl VideoRow {
         match self {
             Self::Resolution => current.resolution.label().to_string(),
             Self::AntiAliasing => current.aa.menu_label().to_string(),
+            Self::Bloom => VIDEO_BLOOM_LABELS[usize::from(current.bloom.enabled)].to_string(),
+            Self::BloomIntensity => format!("{}%", current.bloom.intensity_percent),
+            Self::BloomRadius => current.bloom.radius.to_string(),
             Self::GpuAdapter => VIDEO_ADAPTER_AUTO.to_string(),
         }
     }
 
     /// Position of the running option in the row; `None` when the running value
-    /// is not one of the cells (the legacy `2560x1920` target).
+    /// is not one of the cells (the legacy `2560x1920` target, a glow strength or
+    /// radius outside the four cells, which only the CLI/file can name).
     pub fn selected(self, current: VideoChoice) -> Option<usize> {
         match self {
             Self::Resolution => VIDEO_RESOLUTIONS
                 .iter()
                 .position(|target| *target == current.resolution),
             Self::AntiAliasing => VIDEO_AA_MODES.iter().position(|aa| *aa == current.aa),
+            Self::Bloom => Some(usize::from(current.bloom.enabled)),
+            Self::BloomIntensity => VIDEO_BLOOM_INTENSITY
+                .iter()
+                .position(|percent| *percent == current.bloom.intensity_percent),
+            Self::BloomRadius => VIDEO_BLOOM_RADIUS
+                .iter()
+                .position(|radius| *radius == current.bloom.radius),
             Self::GpuAdapter => Some(0),
         }
     }
 
     /// The choice option `index` selects, or `None` when the row cannot change
-    /// the running presentation: anti-aliasing needs HD geometry, so its options
-    /// are inert at `S = 1`; the GPU adapter is not part of [`VideoChoice`].
+    /// the running presentation: anti-aliasing and the glow need HD geometry, so
+    /// their options are inert at `S = 1`; the GPU adapter is not part of
+    /// [`VideoChoice`].
     pub fn apply(self, current: VideoChoice, index: usize) -> Option<VideoChoice> {
         let index = index.min(self.option_count() - 1);
 
         match self {
             Self::Resolution => Some(current.with_target(VIDEO_RESOLUTIONS[index])),
             Self::AntiAliasing => current.with_aa(VIDEO_AA_MODES[index]),
+            Self::Bloom => current.with_bloom(
+                current
+                    .bloom
+                    .with_enabled(VIDEO_BLOOM_LABELS[index].eq_ignore_ascii_case("on")),
+            ),
+            Self::BloomIntensity => current.with_bloom(max_render::BloomSettings {
+                intensity_percent: VIDEO_BLOOM_INTENSITY[index],
+                ..current.bloom
+            }),
+            Self::BloomRadius => current.with_bloom(max_render::BloomSettings {
+                radius: VIDEO_BLOOM_RADIUS[index],
+                ..current.bloom
+            }),
             Self::GpuAdapter => None,
         }
     }
@@ -416,8 +478,9 @@ impl VideoRow {
     ///
     /// A legacy target that is not a cell position starts the cycle before the
     /// first cell, so a click on it selects `640x480` and Left selects the last
-    /// target (`1920x1440`). `None` when the row is inert (anti-aliasing at
-    /// `S = 1`).
+    /// target (`1920x1440`). A glow strength or radius the CLI/file named outside
+    /// the four cells starts the same way. `None` when the row is inert
+    /// (anti-aliasing and the glow at `S = 1`).
     pub fn cycle(self, current: VideoChoice, delta: i32) -> Option<VideoChoice> {
         if !self.is_enabled(current) {
             return None;
@@ -437,7 +500,11 @@ impl VideoRow {
     pub fn is_enabled(self, current: VideoChoice) -> bool {
         match self {
             Self::Resolution => true,
-            Self::AntiAliasing => current.is_hd(),
+            // `S = 1` has no HD frame to smooth and nothing to glow: both groups
+            // are drawn but inert (`bloom-design.md` §4.2).
+            Self::AntiAliasing | Self::Bloom | Self::BloomIntensity | Self::BloomRadius => {
+                current.is_hd()
+            }
             // The adapter exists whenever a GPU device does; `Auto` is always a
             // valid choice, so the row stays usable even with no probe.
             Self::GpuAdapter => true,
@@ -487,15 +554,19 @@ pub fn video_adapter_rect(adapters: &[String]) -> PixelRect {
     PixelRect::new(VIDEO_OPTIONS_X, y, width, VIDEO_ROW_HEIGHT)
 }
 
-/// Local rectangle of anti-aliasing option `index` (three cells side by side).
-pub fn video_aa_option_rect(index: usize) -> PixelRect {
+/// Local rectangle of option `index` of a multi-cell row (the cells follow each
+/// other from [`VIDEO_OPTIONS_X`] with [`VIDEO_OPTION_GAP`] between them).
+///
+/// Shared by the `Antialiasing` and the three `Glow*` rows: every one of them
+/// offers its alternatives side by side, and the chosen one is boxed.
+fn video_cell_rect(row: VideoRow, captions: &[String], index: usize) -> PixelRect {
     let font = LABEL_FONT.font();
-    let index = index.min(VIDEO_AA_MODES.len() - 1);
-    let y = VIDEO_TOP + VideoRow::AntiAliasing.index() as i32 * VIDEO_ROW_STEP;
+    let index = index.min(captions.len().saturating_sub(1));
+    let y = VIDEO_TOP + row.index() as i32 * VIDEO_ROW_STEP;
     let mut x = VIDEO_OPTIONS_X;
 
-    for position in 0..VIDEO_AA_MODES.len() {
-        let width = font.text_width(VIDEO_AA_MODES[position].menu_label()) + VIDEO_CELL_PADDING * 2;
+    for (position, caption) in captions.iter().enumerate() {
+        let width = font.text_width(caption) + VIDEO_CELL_PADDING * 2;
 
         if position == index {
             return PixelRect::new(x, y, width, VIDEO_ROW_HEIGHT);
@@ -507,35 +578,64 @@ pub fn video_aa_option_rect(index: usize) -> PixelRect {
     PixelRect::new(VIDEO_OPTIONS_X, y, 1, VIDEO_ROW_HEIGHT)
 }
 
+/// The captions of a row's option cells, in dialog order.
+fn video_row_captions(row: VideoRow) -> Vec<String> {
+    (0..row.option_count())
+        .map(|index| row.option_caption(index))
+        .collect()
+}
+
+/// Local rectangle of anti-aliasing option `index` (three cells side by side).
+pub fn video_aa_option_rect(index: usize) -> PixelRect {
+    video_cell_rect(
+        VideoRow::AntiAliasing,
+        &video_row_captions(VideoRow::AntiAliasing),
+        index,
+    )
+}
+
+/// Local rectangle of `Glow:` option `index` (`Off` / `On`).
+pub fn video_bloom_option_rect(index: usize) -> PixelRect {
+    video_cell_rect(
+        VideoRow::Bloom,
+        &video_row_captions(VideoRow::Bloom),
+        index,
+    )
+}
+
+/// Local rectangle of `Glow intensity:` option `index` (`25%` … `100%`).
+pub fn video_bloom_intensity_rect(index: usize) -> PixelRect {
+    video_cell_rect(
+        VideoRow::BloomIntensity,
+        &video_row_captions(VideoRow::BloomIntensity),
+        index,
+    )
+}
+
+/// Local rectangle of `Glow radius:` option `index` (`1` … `4`).
+pub fn video_bloom_radius_rect(index: usize) -> PixelRect {
+    video_cell_rect(
+        VideoRow::BloomRadius,
+        &video_row_captions(VideoRow::BloomRadius),
+        index,
+    )
+}
+
 /// Local rectangle of a video option cell.
 ///
 /// The `Resolution` and `GPU adapter` rows are single cyclic cells, so `index`
-/// is ignored there; the `Antialiasing` row keeps one cell per mode. The adapter
-/// cell is laid out for the `Auto` caption only — the dialog's own copy (with
-/// the probe names) is [`video_adapter_rect`].
+/// is ignored there; the `Antialiasing` and `Glow*` rows keep one cell per
+/// option. The adapter cell is laid out for the `Auto` caption only — the
+/// dialog's own copy (with the probe names) is [`video_adapter_rect`].
 pub fn video_option_rect(row: VideoRow, index: usize) -> PixelRect {
     match row {
         VideoRow::Resolution => video_resolution_rect(),
         VideoRow::AntiAliasing => video_aa_option_rect(index),
+        VideoRow::Bloom => video_bloom_option_rect(index),
+        VideoRow::BloomIntensity => video_bloom_intensity_rect(index),
+        VideoRow::BloomRadius => video_bloom_radius_rect(index),
         VideoRow::GpuAdapter => video_adapter_rect(&[]),
     }
-}
-
-/// Two hint lines under the video rows: the letterbox rule of the selected
-/// target and the `S = 1` anti-aliasing rule.
-pub fn video_hints(video: VideoChoice) -> [String; 2] {
-    let letterbox = if video.resolution.is_wide() {
-        "16:9: side bars (letterbox)"
-    } else {
-        "4:3: fills the window"
-    };
-    let antialiasing = if video.render_scale().is_hd() {
-        "S=2/4: FXAA/SMAA available"
-    } else {
-        "S=1: antialiasing off"
-    };
-
-    [letterbox.to_string(), antialiasing.to_string()]
 }
 
 /// Local rectangle of a video caption.
@@ -1836,13 +1936,22 @@ impl PreferencesDialog {
             return VideoRow::Resolution.cycle(self.video, 1);
         }
 
+        // The `Antialiasing` and `Glow*` rows are inert at `S = 1`: a click on
+        // them reports no choice, the options stay drawn but greyed out.
         if !VideoRow::AntiAliasing.is_enabled(self.video) {
             return None;
         }
 
-        for index in 0..VideoRow::AntiAliasing.option_count() {
-            if video_aa_option_rect(index).contains(lx, ly) {
-                return VideoRow::AntiAliasing.apply(self.video, index);
+        for row in [
+            VideoRow::AntiAliasing,
+            VideoRow::Bloom,
+            VideoRow::BloomIntensity,
+            VideoRow::BloomRadius,
+        ] {
+            for index in 0..row.option_count() {
+                if video_option_rect(row, index).contains(lx, ly) {
+                    return row.apply(self.video, index);
+                }
             }
         }
 
@@ -2651,15 +2760,16 @@ impl PreferencesDialog {
         painted
     }
 
-    /// Draws the video rows and their hints (`SETUPPIC` only).
+    /// Draws the video rows (`SETUPPIC` only).
     ///
     /// The idiom is the dialog's own: a `GOLD` caption, the alternatives in
     /// `BRIGHT_YELLOW`, the running one inside a one-pixel box (the selector
     /// idiom of `GameConfigMenu::DrawSelector`). The `Resolution` row is one
     /// **cyclic** cell showing the running target (click/Space/Left/Right
-    /// advances it); the anti-aliasing row keeps three cells and is drawn dim
-    /// while the running scale is `S = 1` — there is no HD geometry to smooth
-    /// then. Two hints state the letterbox rule and the `S = 1` AA rule.
+    /// advances it); the anti-aliasing row keeps three cells and the three
+    /// `Glow*` rows of `bloom-design.md` §4.2 keep their own cells — all of them
+    /// are drawn dim while the running scale is `S = 1`, where there is no HD
+    /// frame to smooth and nothing to glow.
     fn draw_video_rows(&self, frame: &mut RgbaBuffer, palette: &UiPalette) -> u32 {
         let mut painted = 0;
 
@@ -2694,40 +2804,42 @@ impl PreferencesDialog {
         );
         painted += draw_option_box(frame, palette, rect);
 
-        // `Antialiasing`: three cells, inert at `S = 1`.
-        let enabled = VideoRow::AntiAliasing.is_enabled(self.video);
-        let selected = VideoRow::AntiAliasing.selected(self.video).unwrap_or(0);
-
-        for index in 0..VideoRow::AntiAliasing.option_count() {
-            let local = video_aa_option_rect(index);
-            let rect = PixelRect::new(
-                WINDOW_ULX + local.ulx,
-                WINDOW_ULY + local.uly,
-                local.width,
-                local.height,
-            );
+        // `Antialiasing` and the three `Glow*` rows: one cell per option, inert
+        // at `S = 1`.
+        for row in [
+            VideoRow::AntiAliasing,
+            VideoRow::Bloom,
+            VideoRow::BloomIntensity,
+            VideoRow::BloomRadius,
+        ] {
+            let enabled = row.is_enabled(self.video);
+            let selected = row.selected(self.video).unwrap_or(0);
             // The oracle's match-setup screen draws every alternative in one
             // color and marks the chosen one with a box (`DrawSelector`); a
             // green fill with a green outline would merge the glyphs.
             let color = if enabled {
                 BRIGHT_YELLOW
             } else {
-                // Inert row: `S = 1` keeps `aa = Off`, so the options are
+                // Inert row: `S = 1` keeps the effect off, so the options are
                 // shown, but greyed out in the field text color.
                 (EDIT_TEXT, EDIT_TEXT, EDIT_TEXT)
             };
 
-            painted += draw_label_box(
-                frame,
-                palette,
-                rect,
-                &VideoRow::AntiAliasing.option_caption(index),
-                color,
-                false,
-            );
+            for index in 0..row.option_count() {
+                let local = video_option_rect(row, index);
+                let rect = PixelRect::new(
+                    WINDOW_ULX + local.ulx,
+                    WINDOW_ULY + local.uly,
+                    local.width,
+                    local.height,
+                );
 
-            if enabled && index == selected {
-                painted += draw_option_box(frame, palette, rect);
+                painted +=
+                    draw_label_box(frame, palette, rect, &row.option_caption(index), color, false);
+
+                if enabled && index == selected {
+                    painted += draw_option_box(frame, palette, rect);
+                }
             }
         }
 
@@ -2748,17 +2860,6 @@ impl PreferencesDialog {
             false,
         );
         painted += draw_option_box(frame, palette, rect);
-
-        for (index, hint) in video_hints(self.video).iter().enumerate() {
-            let rect = PixelRect::new(
-                WINDOW_ULX + VIDEO_LABEL_X,
-                WINDOW_ULY + VIDEO_HINT_TOP + index as i32 * VIDEO_HINT_HEIGHT,
-                WINDOW_WIDTH - VIDEO_LABEL_X - 25,
-                VIDEO_HINT_HEIGHT,
-            );
-
-            painted += draw_label_box(frame, palette, rect, hint, GOLD, false);
-        }
 
         painted
     }

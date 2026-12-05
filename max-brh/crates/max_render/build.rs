@@ -33,6 +33,14 @@ fn main() {
     }
     println!("cargo:rerun-if-changed=shaders/luts/area_tex.bin");
     println!("cargo:rerun-if-changed=shaders/luts/search_tex.bin");
+    // Factory-light glow (`bloom-design.md`): the shared vertex shader and the
+    // four passes (bright mask, separable blur, composite).
+    println!("cargo:rerun-if-changed=shaders/bloom.vert");
+    println!("cargo:rerun-if-changed=shaders/bloom.vert.spv");
+    for pass in ["bloom_bright", "bloom_blur", "bloom_composite"] {
+        println!("cargo:rerun-if-changed=shaders/{pass}.frag");
+        println!("cargo:rerun-if-changed=shaders/{pass}.frag.spv");
+    }
 
     let crate_dir = PathBuf::from(
         std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR must be set"),

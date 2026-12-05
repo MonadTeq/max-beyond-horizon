@@ -1,5 +1,6 @@
-//! GPU anti-aliasing presentation: the SDL3 GPU FXAA and SMAA passes
-//! (`max-brh-docs/development/gpu-aa-design.md`).
+//! GPU presentation: the SDL3 GPU anti-aliasing and factory-light glow passes
+//! (`max-brh-docs/development/gpu-aa-design.md`,
+//! `max-brh-docs/development/bloom-design.md`).
 //!
 //! This is the output layer of the remaster: it takes the finished
 //! `640·S × 480·S` RGBA8 render frame, smooths it with an anti-aliasing chain
@@ -20,21 +21,32 @@
 //! RgbaBuffer ──upload──▶ source ──smaa_edge.frag──▶ edges
 //!                                 ──smaa_blend.frag──▶ weights (area/search LUTs)
 //!                                 ──smaa_neighbor.frag──▶ AA texture ──blit──▶ swapchain
+//!
+//! Glow (BloomSettings::is_on), four render passes around the AA chain:
+//! source ──bloom_bright.frag──▶ maskA (frame/4, emissive test + downsample)
+//!        ──bloom_blur.frag (1,0)──▶ maskB ──bloom_blur.frag (0,1)──▶ maskA
+//! (AA output) + maskA ──bloom_composite.frag──▶ composite ──blit──▶ swapchain
 //! ```
 //!
-//! `aa = Off` never reaches this module: [`crate::SdlWindow`] uploads the frame
-//! straight through the SDL renderer (Canvas), which is the byte-for-byte
-//! historical path and the fallback when no GPU device or shader is available.
-//! [`GpuPresenter::present_reference`] is the **performance baseline** of the
-//! bench: the same upload and blit without any AA pass (nothing else uses it).
+//! The glow reads its mask from the **pre-anti-aliasing** `source` (the exact
+//! palette colours) but is composited **after** the AA passes, so the halo is
+//! smooth and the mask stays exact (`bloom-design.md` §3.1). It is an
+//! independent post pass: `aa = Off` + `bloom = on` is a legal pair and selects
+//! the GPU path, while `aa = Off` + `bloom = off` is the historical Canvas path.
+//!
+//! `aa = Off` **and** `bloom = off` never reaches this module: [`crate::SdlWindow`]
+//! uploads the frame straight through the SDL renderer (Canvas), which is the
+//! byte-for-byte historical path and the fallback when no GPU device or shader is
+//! available. [`GpuPresenter::present_reference`] is the **performance baseline**
+//! of the bench: the same upload and blit without any pass (nothing else uses it).
 //!
 //! # Shaders
 //!
-//! `shaders/fxaa.vert`, `shaders/smaa.vert` and the `*.frag` sources are kept in
-//! the repository; the compiled SPIR-V next to them is what this module embeds
-//! (`include_bytes!`), because the build must not require a GLSL compiler.
-//! `shaders/README.md` has the exact regeneration commands. SMAA is the
-//! reference implementation (`shaders/smaa.hlsl`, SMAA 1x, preset HIGH,
+//! `shaders/fxaa.vert`, `shaders/smaa.vert`, `shaders/bloom.vert` and the `*.frag`
+//! sources are kept in the repository; the compiled SPIR-V next to them is what
+//! this module embeds (`include_bytes!`), because the build must not require a
+//! GLSL compiler. `shaders/README.md` has the exact regeneration commands. SMAA
+//! is the reference implementation (`shaders/smaa.hlsl`, SMAA 1x, preset HIGH,
 //! `SMAA_LICENSE.txt`) compiled through its GLSL 4 branch; its two LUT textures
 //! (`AreaTex` 160×560 RG8, `SearchTex` 64×16 R8) are embedded as raw bytes.
 //!
@@ -57,6 +69,7 @@ use sdl3::gpu::{
 use sdl3::pixels::Color;
 use sdl3::video::Window;
 
+use crate::bloom::{BloomSettings, BlurParams};
 use crate::buffer::RgbaBuffer;
 use crate::gpu_aa::{
     blit_regions, FxaaParams, SmaaParams, SMAA_AREA_TEX_BYTES, SMAA_AREA_TEX_HEIGHT,
@@ -64,7 +77,7 @@ use crate::gpu_aa::{
 };
 use crate::gpu_adapter::{GpuAdapterClass, GpuAdapters};
 use crate::presentation::ScreenGeometry;
-use crate::render_scale::AaMode;
+use crate::render_scale::{AaMode, RenderScale};
 
 // Presentation zones (`max-brh-docs/development/profiling.md`): one zone per
 // recorded stage of the frame. A no-op in a build without `profile-tracy`.
@@ -95,6 +108,28 @@ const SMAA_NEIGHBOR_SPIRV: &[u8] = include_bytes!("../shaders/smaa_neighbor.frag
 const SMAA_AREA_TEX: &[u8] = include_bytes!("../shaders/luts/area_tex.bin");
 /// SMAA search LUT (`SearchTex`: 64×16, one 8-bit channel per texel).
 const SMAA_SEARCH_TEX: &[u8] = include_bytes!("../shaders/luts/search_tex.bin");
+
+/// Vertex shader of the four factory-light glow passes (compiled from
+/// `bloom.vert`).
+const BLOOM_VERTEX_SPIRV: &[u8] = include_bytes!("../shaders/bloom.vert.spv");
+/// Glow pass B1 of 4 — emissive mask + quarter-resolution downsample
+/// (compiled from `bloom_bright.frag`).
+const BLOOM_BRIGHT_SPIRV: &[u8] = include_bytes!("../shaders/bloom_bright.frag.spv");
+/// Glow passes B2/B3 of 4 — separable Gaussian, direction from the uniform
+/// (compiled from `bloom_blur.frag`).
+const BLOOM_BLUR_SPIRV: &[u8] = include_bytes!("../shaders/bloom_blur.frag.spv");
+/// Glow pass B4 of 4 — additive composite at the frame resolution
+/// (compiled from `bloom_composite.frag`).
+const BLOOM_COMPOSITE_SPIRV: &[u8] = include_bytes!("../shaders/bloom_composite.frag.spv");
+
+// Compile-time lock (test-organization D7): a truncated or missing SPIR-V blob
+// must fail the build, not the first bloom frame.
+const _: () = assert!(
+    !BLOOM_VERTEX_SPIRV.is_empty()
+        && !BLOOM_BRIGHT_SPIRV.is_empty()
+        && !BLOOM_BLUR_SPIRV.is_empty()
+        && !BLOOM_COMPOSITE_SPIRV.is_empty()
+);
 
 // Compile-time lock (test-organization D7): a regenerated or truncated LUT blob
 // must fail the build, not shift every search length at run time.
@@ -203,11 +238,27 @@ struct SmaaChain {
     search: FrameTexture,
 }
 
-/// The SDL3 GPU presentation of a window: the AA chain + swapchain blit.
+/// The four factory-light glow passes, built on the first bloom frame.
+///
+/// Kept apart from the AA pipelines for the same reason [`SmaaChain`] is: an
+/// `aa = Fxaa`-only run never builds the glow shaders, and `bloom = off` never
+/// creates the three transient targets of [`Self`] at all
+/// (`bloom-design.md` §3.4).
+struct BloomChain {
+    /// B1: emissive test + quarter-resolution downsample.
+    bright: GraphicsPipeline,
+    /// B2/B3: separable Gaussian, the axis comes from [`BlurParams::direction`].
+    blur: GraphicsPipeline,
+    /// B4: additive composite of the AA output and the blurred mask.
+    composite: GraphicsPipeline,
+}
+
+/// The SDL3 GPU presentation of a window: the AA chain + glow chain + blit.
 ///
 /// Owned by [`crate::SdlWindow`] and created lazily on the first frame with
-/// anti-aliasing on, so `aa = Off` (and the whole pixel-perfect path) never
-/// creates a device. Dropping it releases the device and the claimed window.
+/// anti-aliasing or the glow on, so `aa = Off` and `bloom = off` (and the whole
+/// pixel-perfect path) never creates a device. Dropping it releases the device
+/// and the claimed window.
 pub struct GpuPresenter {
     device: Device,
     /// The chain this presenter runs; [`AaMode::Off`] never creates one.
@@ -234,6 +285,21 @@ pub struct GpuPresenter {
     edges: Option<FrameTexture>,
     /// SMAA blending-weight texture (`COLOR_TARGET | SAMPLER`).
     weights: Option<FrameTexture>,
+    /// The factory-light glow of the presentation; [`BloomSettings::off`] by
+    /// default, so nothing of the chain exists until the effect is on.
+    bloom: BloomSettings,
+    /// Render scale `S` the glow was requested at: the radius is a logical-pixel
+    /// length, so the Gaussian sigma needs `S` (`bloom-design.md` §3.2). Set
+    /// together with [`Self::bloom`] by [`Self::set_bloom`].
+    bloom_scale: RenderScale,
+    /// The four glow passes; `None` until the first bloom frame.
+    bloom_chain: Option<BloomChain>,
+    /// The two quarter-resolution masks (`maskA`, `maskB`), ping-ponged by the
+    /// two blur passes.
+    bloom_masks: Option<[FrameTexture; 2]>,
+    /// The full-size composite target: the blit always reads one final target,
+    /// whatever the AA mode (`bloom-design.md` §3.4).
+    bloom_composite: Option<FrameTexture>,
     /// Submit with a fence and wait for the GPU (performance bench only).
     wait_for_gpu: bool,
     /// The bytes currently in `source` (and in the AA target): an identical
@@ -315,6 +381,11 @@ impl GpuPresenter {
             target: None,
             edges: None,
             weights: None,
+            bloom: BloomSettings::off(),
+            bloom_scale: RenderScale::Hd2,
+            bloom_chain: None,
+            bloom_masks: None,
+            bloom_composite: None,
             wait_for_gpu: false,
             last_upload: None,
             last_reference: false,
@@ -341,6 +412,36 @@ impl GpuPresenter {
     /// The anti-aliasing chain this presenter runs.
     pub fn aa(&self) -> AaMode {
         self.aa
+    }
+
+    /// The factory-light glow this presenter runs, as it is applied: `S = 1`
+    /// forces it off, exactly like the anti-aliasing mode
+    /// (`bloom-design.md` §4.3).
+    pub fn bloom(&self) -> BloomSettings {
+        self.bloom.for_scale(self.bloom_scale)
+    }
+
+    /// Requests the factory-light glow of the presentation.
+    ///
+    /// `render_scale` is the scale the frame is presented at: the glow radius is
+    /// a logical `640×480` length, so the Gaussian sigma is derived from `S`
+    /// here and the halo keeps one visual size at `S = 2` and `S = 4`. The
+    /// textures and the pipelines are created lazily on the first frame with the
+    /// effect on ([`Self::ensure_bloom`]); `bloom = off` never creates them, so
+    /// the frame and the path stay byte-for-byte the current ones.
+    ///
+    /// A **changed** setting drops the frame cache: the composite is a function
+    /// of the frame *and* of the glow, so a new strength or radius must show on
+    /// a static frame too (the `Setup` dialog changes it while the game sits on
+    /// one screen). That costs one re-upload — a settings change, not a frame.
+    pub fn set_bloom(&mut self, bloom: BloomSettings, render_scale: RenderScale) {
+        if self.bloom == bloom && self.bloom_scale == render_scale {
+            return;
+        }
+
+        self.bloom = bloom;
+        self.bloom_scale = render_scale;
+        self.last_upload = None;
     }
 
     /// The adapter class SDL was asked for.
@@ -468,11 +569,12 @@ impl GpuPresenter {
         }
 
         let mode = self.aa;
+        let bloom = self.bloom();
 
-        if mode.is_off() {
+        if mode.is_off() && bloom.is_off() {
             return Err(GpuPresentError::new(
                 "aa",
-                "aa = Off is the Canvas path and never reaches the GPU presenter",
+                "aa = Off and bloom = off is the Canvas path and never reaches the GPU presenter",
             ));
         }
 
@@ -480,14 +582,16 @@ impl GpuPresenter {
             self.ensure_smaa()?;
         }
 
-        self.present_frame(window, buffer, geometry, mode)
+        self.present_frame(window, buffer, geometry, mode, bloom)
     }
 
-    /// The GPU **reference** frame: the same upload and blit, no AA pass.
+    /// The GPU **reference** frame: the same upload and blit, no AA and no glow
+    /// pass.
     ///
     /// This is the baseline of the performance bench (`gpu_aa --bench`): the AA
-    /// cost is the difference between a mode and this path. Production routing
-    /// never calls it — `aa = Off` is the historical Canvas path.
+    /// or glow cost is the difference between a mode and this path. Production
+    /// routing never calls it — `aa = Off` + `bloom = off` is the historical
+    /// Canvas path.
     pub fn present_reference(
         &mut self,
         window: &Window,
@@ -498,18 +602,25 @@ impl GpuPresenter {
             return Ok(());
         }
 
-        self.present_frame(window, buffer, geometry, AaMode::Off)
+        self.present_frame(
+            window,
+            buffer,
+            geometry,
+            AaMode::Off,
+            BloomSettings::off(),
+        )
     }
 
-    /// Runs the frame through the AA chain **without a swapchain** and waits for
-    /// the GPU: upload → AA passes → submit.
+    /// Runs the frame through the AA and glow chains **without a swapchain** and
+    /// waits for the GPU: upload → passes → submit.
     ///
     /// Performance bench only (`gpu_aa --bench`). A window present is throttled
     /// by the Windows compositor to the display refresh rate, which would hide
     /// the pass cost; this path measures the GPU work itself (with
     /// [`Self::set_wait_for_gpu`] the fence wait makes the timing the real frame
-    /// cost). `reference` skips the AA pass, giving the baseline of the
-    /// difference.
+    /// cost). `reference` skips the AA and the glow passes, giving the baseline
+    /// of the difference; a bloom cell is the same AA mode with the effect on
+    /// and off, so the difference is the glow chain alone.
     pub fn present_offscreen(
         &mut self,
         buffer: &RgbaBuffer,
@@ -522,11 +633,16 @@ impl GpuPresenter {
 
         let (width, height) = (buffer.width(), buffer.height());
         let mode = if reference { AaMode::Off } else { self.aa };
+        let bloom = if reference {
+            BloomSettings::off()
+        } else {
+            self.bloom()
+        };
 
-        if mode.is_off() && !reference {
+        if mode.is_off() && bloom.is_off() && !reference {
             return Err(GpuPresentError::new(
                 "aa",
-                "aa = Off is the Canvas path and never reaches the GPU presenter",
+                "aa = Off and bloom = off is the Canvas path and never reaches the GPU presenter",
             ));
         }
 
@@ -535,6 +651,9 @@ impl GpuPresenter {
         }
 
         self.ensure_textures(width, height, self.smaa.is_some())?;
+        if bloom.is_on() {
+            self.ensure_bloom(width, height)?;
+        }
 
         let mut command_buffer = self
             .device
@@ -558,10 +677,21 @@ impl GpuPresenter {
         let params = SmaaParams::for_size(width, height);
 
         for _ in 0..repeats.max(1) {
+            if bloom.is_on() {
+                self.bloom_mask_passes(&command_buffer, bloom, (width, height))?;
+            }
+
             match mode {
-                AaMode::Off => break,
+                AaMode::Off => {}
                 AaMode::Fxaa => self.fxaa_pass(&command_buffer, source, target)?,
                 AaMode::Smaa => self.smaa_passes(&command_buffer, source, target, params)?,
+            }
+
+            if bloom.is_on() {
+                // The composite reads the AA output: `target` is written by the
+                // AA passes, at `aa = Off` the uploaded frame is the output.
+                let aa_out = if mode.is_off() { source } else { target };
+                self.bloom_composite_pass(&command_buffer, bloom, aa_out)?;
             }
         }
 
@@ -572,18 +702,23 @@ impl GpuPresenter {
         Ok(())
     }
 
-    /// Shared frame: upload → (AA passes) → blit → submit.
+    /// Shared frame: upload → (glow mask) → (AA passes) → (glow composite) →
+    /// blit → submit.
     fn present_frame(
         &mut self,
         window: &Window,
         buffer: &RgbaBuffer,
         geometry: ScreenGeometry,
         mode: AaMode,
+        bloom: BloomSettings,
     ) -> Result<(), GpuPresentError> {
         tracy_zone!("gpu.frame");
         let (width, height) = (buffer.width(), buffer.height());
 
         self.ensure_textures(width, height, self.smaa.is_some())?;
+        if bloom.is_on() {
+            self.ensure_bloom(width, height)?;
+        }
 
         let mut command_buffer = self
             .device
@@ -627,6 +762,13 @@ impl GpuPresenter {
 
             let params = SmaaParams::for_size(width, height);
 
+            // The glow mask reads the pre-AA `source` (the exact palette
+            // colours), so the bright and the two blur passes run before the
+            // anti-aliasing chain; the composite runs after it.
+            if bloom.is_on() {
+                self.bloom_mask_passes(&command_buffer, bloom, (width, height))?;
+            }
+
             match mode {
                 AaMode::Off => {}
                 AaMode::Fxaa => self.fxaa_pass(&command_buffer, source, target)?,
@@ -637,8 +779,28 @@ impl GpuPresenter {
         }
 
         // The reference path writes no AA target: it blits the uploaded frame
-        // itself (the AA passes are what write `target`).
-        let blit_source = if mode.is_off() { source } else { target };
+        // itself (the AA passes are what write `target`). The glow writes its own
+        // full-size composite, which becomes the single final target the blit
+        // reads — whatever the AA mode (`bloom-design.md` §3.4).
+        let aa_out = if mode.is_off() { source } else { target };
+        let blit_source = if bloom.is_on() {
+            if !same {
+                self.bloom_composite_pass(&command_buffer, bloom, aa_out)?;
+            }
+
+            let Some(composite) = self.bloom_composite.as_ref() else {
+                command_buffer.cancel();
+
+                return Err(GpuPresentError::new(
+                    "texture",
+                    "the bloom composite target was not allocated",
+                ));
+            };
+
+            composite
+        } else {
+            aa_out
+        };
         self.blit(&command_buffer, blit_source, geometry, &swapchain)?;
         self.submit(command_buffer)?;
         self.last_reference = mode.is_off();
@@ -647,15 +809,20 @@ impl GpuPresenter {
         Ok(())
     }
 
-    /// Reads the last anti-aliased frame back to the CPU (manual gate only).
+    /// Reads the last presented frame back to the CPU (manual gate only).
     ///
-    /// The `gpu_aa` example dumps the AA target of each mode and compares the
+    /// The `gpu_aa` example dumps the final target of each mode and compares the
     /// passes pixel by pixel; production presentation never downloads a frame.
     /// The copy is submitted with a fence and waited for, so the returned pixels
-    /// are the ones the blit just showed.
+    /// are the ones the blit just showed. With the glow on that target is the
+    /// composite (the halo included), which is what the window shows; without it
+    /// the AA target, or the uploaded frame for the reference path.
     pub fn download_target(&self) -> Result<RgbaBuffer, GpuPresentError> {
-        // The reference frame is the uploaded source (no pass wrote `target`).
-        let texture = if self.last_reference {
+        // The reference frame is the uploaded source (no pass wrote `target`);
+        // with the glow on the last written target is the composite.
+        let texture = if self.bloom().is_on() {
+            self.bloom_composite.as_ref()
+        } else if self.last_reference {
             self.source.as_ref()
         } else {
             self.target.as_ref()
@@ -932,6 +1099,215 @@ impl GpuPresenter {
         Ok(())
     }
 
+    /// Glow passes B1–B3: emissive mask at a quarter of the frame, then the
+    /// separable Gaussian (horizontal into `maskB`, vertical back into `maskA`).
+    ///
+    /// The mask is read from the uploaded `source`, i.e. from the frame
+    /// **before** anti-aliasing: FXAA/SMAA blend the `2×2`/`4×4` block of a
+    /// factory light with its background and would push it out of the exact
+    /// colour test the mask is built on (`bloom-design.md` §3.1).
+    fn bloom_mask_passes(
+        &self,
+        command_buffer: &CommandBuffer,
+        bloom: BloomSettings,
+        frame: (u32, u32),
+    ) -> Result<(), GpuPresentError> {
+        let (Some(chain), Some(masks), Some(source)) =
+            (&self.bloom_chain, &self.bloom_masks, &self.source)
+        else {
+            return Err(GpuPresentError::new(
+                "bloom",
+                "the glow chain was not built",
+            ));
+        };
+        let (mask_a, mask_b) = (&masks[0], &masks[1]);
+
+        // B1: the emissive test and the ¼ downsample in one pass. POINT taps:
+        // the mask compares exact palette colours, so a filtered tap would mix
+        // the light with its background and fall out of the tolerance.
+        {
+            tracy_zone!("gpu.bloom.bright");
+            let targets = [ColorTargetInfo::default()
+                .with_texture(&mask_a.texture)
+                .with_load_op(LoadOp::CLEAR)
+                .with_store_op(StoreOp::STORE)
+                .with_clear_color(Color::RGB(0, 0, 0))];
+            let render_pass = self
+                .device
+                .begin_render_pass(command_buffer, &targets, None)
+                .map_err(|error| GpuPresentError::new("render_pass", error))?;
+            render_pass.bind_graphics_pipeline(&chain.bright);
+            render_pass.bind_fragment_samplers(
+                0,
+                &[TextureSamplerBinding::new()
+                    .with_texture(&source.texture)
+                    .with_sampler(&self.point_sampler)],
+            );
+            render_pass.draw_primitives(3, 1, 0, 0);
+            self.device.end_render_pass(render_pass);
+        }
+
+        // B2/B3: one shader, one axis each. LINEAR taps: the taps are fractional
+        // quarter-texel offsets and the halo is meant to be soft.
+        let horizontal = bloom.blur_params(frame, self.bloom_scale.scale(), [1.0, 0.0]);
+        let vertical = bloom.blur_params(frame, self.bloom_scale.scale(), [0.0, 1.0]);
+
+        {
+            tracy_zone!("gpu.bloom.blur_h");
+            self.bloom_blur_pass(command_buffer, chain, mask_a, mask_b, &horizontal)?;
+        }
+        {
+            tracy_zone!("gpu.bloom.blur_v");
+            self.bloom_blur_pass(command_buffer, chain, mask_b, mask_a, &vertical)?;
+        }
+
+        Ok(())
+    }
+
+    /// One direction of the separable Gaussian: `from` → `to` at quarter
+    /// resolution, the axis coming from [`BlurParams::direction`].
+    fn bloom_blur_pass(
+        &self,
+        command_buffer: &CommandBuffer,
+        chain: &BloomChain,
+        from: &FrameTexture,
+        to: &FrameTexture,
+        params: &BlurParams,
+    ) -> Result<(), GpuPresentError> {
+        let targets = [ColorTargetInfo::default()
+            .with_texture(&to.texture)
+            .with_load_op(LoadOp::CLEAR)
+            .with_store_op(StoreOp::STORE)
+            .with_clear_color(Color::RGB(0, 0, 0))];
+        let render_pass = self
+            .device
+            .begin_render_pass(command_buffer, &targets, None)
+            .map_err(|error| GpuPresentError::new("render_pass", error))?;
+        render_pass.bind_graphics_pipeline(&chain.blur);
+        render_pass.bind_fragment_samplers(
+            0,
+            &[TextureSamplerBinding::new()
+                .with_texture(&from.texture)
+                .with_sampler(&self.linear_sampler)],
+        );
+        command_buffer.push_fragment_uniform_data(0, params);
+        render_pass.draw_primitives(3, 1, 0, 0);
+        self.device.end_render_pass(render_pass);
+
+        Ok(())
+    }
+
+    /// Glow pass B4: additive composite of the AA output and the blurred mask
+    /// into the full-size target the blit reads.
+    ///
+    /// The frame keeps a POINT sampler (the pixel art must not soften, guardrail
+    /// 5 of `remaster-hd.md`) and the mask a LINEAR one — that tap is also the
+    /// quarter-resolution → full-resolution upscale, so the chain needs no
+    /// separate upsample pass (`bloom-design.md` §3.2).
+    fn bloom_composite_pass(
+        &self,
+        command_buffer: &CommandBuffer,
+        bloom: BloomSettings,
+        aa_output: &FrameTexture,
+    ) -> Result<(), GpuPresentError> {
+        tracy_zone!("gpu.bloom.composite");
+        let (Some(chain), Some(masks), Some(composite)) = (
+            &self.bloom_chain,
+            &self.bloom_masks,
+            &self.bloom_composite,
+        ) else {
+            return Err(GpuPresentError::new(
+                "bloom",
+                "the glow chain was not built",
+            ));
+        };
+
+        let targets = [ColorTargetInfo::default()
+            .with_texture(&composite.texture)
+            .with_load_op(LoadOp::CLEAR)
+            .with_store_op(StoreOp::STORE)
+            .with_clear_color(Color::RGB(0, 0, 0))];
+        let render_pass = self
+            .device
+            .begin_render_pass(command_buffer, &targets, None)
+            .map_err(|error| GpuPresentError::new("render_pass", error))?;
+        render_pass.bind_graphics_pipeline(&chain.composite);
+        render_pass.bind_fragment_samplers(
+            0,
+            &[
+                TextureSamplerBinding::new()
+                    .with_texture(&aa_output.texture)
+                    .with_sampler(&self.point_sampler),
+                TextureSamplerBinding::new()
+                    .with_texture(&masks[0].texture)
+                    .with_sampler(&self.linear_sampler),
+            ],
+        );
+        command_buffer.push_fragment_uniform_data(0, &bloom.composite_params());
+        render_pass.draw_primitives(3, 1, 0, 0);
+        self.device.end_render_pass(render_pass);
+
+        Ok(())
+    }
+
+    /// Builds the glow pipelines and the three transient targets on the first
+    /// frame with the effect on, and re-creates them when the frame size changes.
+    ///
+    /// `bloom = off` never reaches this method: the chain and its VRAM exist only
+    /// while the effect is on (`bloom-design.md` §3.4). The targets are outside
+    /// the `HdStats` quota by convention (the AA targets already are), so the
+    /// size is reported as one log line instead.
+    fn ensure_bloom(
+        &mut self,
+        width: u32,
+        height: u32,
+    ) -> Result<(), GpuPresentError> {
+        if self.bloom_chain.is_none() {
+            self.bloom_chain = Some(BloomChain {
+                bright: bloom_pipeline(&self.device, BLOOM_BRIGHT_SPIRV, 1, 0)?,
+                blur: bloom_pipeline(&self.device, BLOOM_BLUR_SPIRV, 1, 1)?,
+                composite: bloom_pipeline(&self.device, BLOOM_COMPOSITE_SPIRV, 2, 1)?,
+            });
+        }
+
+        let mask = BloomSettings::mask_size((width, height));
+        let stale = match (&self.bloom_masks, &self.bloom_composite) {
+            (Some(masks), Some(composite)) => {
+                !masks[0].matches(mask.0, mask.1)
+                    || !masks[1].matches(mask.0, mask.1)
+                    || !composite.matches(width, height)
+            }
+            _ => true,
+        };
+
+        if stale {
+            // The targets are read back by a sampler and written as a render
+            // target, so they need both usages (the blit source of `target` has
+            // the same requirement).
+            let usage = TextureUsage::COLOR_TARGET | TextureUsage::SAMPLER;
+
+            self.bloom_masks = Some([
+                FrameTexture::new(usage, FRAME_FORMAT, mask.0, mask.1, &self.device)?,
+                FrameTexture::new(usage, FRAME_FORMAT, mask.0, mask.1, &self.device)?,
+            ]);
+            self.bloom_composite =
+                Some(FrameTexture::new(usage, FRAME_FORMAT, width, height, &self.device)?);
+            // Fresh targets hold no halo yet: the next present must run the chain.
+            self.last_upload = None;
+
+            println!(
+                "SDL: bloom: таргеты {}x{} (маска) + {}x{} (композит), {} транзитных",
+                mask.0,
+                mask.1,
+                width,
+                height,
+                format_bytes(BloomSettings::target_bytes((width, height)))
+            );
+        }
+
+        Ok(())
+    }
+
     /// Blits the AA target into the swapchain content rectangle.
     fn blit(
         &self,
@@ -1164,9 +1540,42 @@ fn pass_pipeline(
     fragment_spirv: &[u8],
     samplers: u32,
 ) -> Result<GraphicsPipeline, GpuPresentError> {
+    fullscreen_pipeline(device, SMAA_VERTEX_SPIRV, fragment_spirv, samplers, 1)
+}
+
+/// One glow pass pipeline (the shared `bloom.vert` fullscreen triangle).
+///
+/// `samplers` and `uniform_buffers` are the counts of the fragment stage the
+/// pass declares: the bright pass has one sampler and no uniform block, the blur
+/// one and one, the composite two and one — declaring them explicitly keeps SDL
+/// from reserving slots the SPIR-V does not use.
+fn bloom_pipeline(
+    device: &Device,
+    fragment_spirv: &[u8],
+    samplers: u32,
+    uniform_buffers: u32,
+) -> Result<GraphicsPipeline, GpuPresentError> {
+    fullscreen_pipeline(
+        device,
+        BLOOM_VERTEX_SPIRV,
+        fragment_spirv,
+        samplers,
+        uniform_buffers,
+    )
+}
+
+/// A pipeline of the shared fullscreen-triangle pattern: one vertex shader, one
+/// fragment shader, optional fragment samplers and uniform blocks.
+fn fullscreen_pipeline(
+    device: &Device,
+    vertex_spirv: &[u8],
+    fragment_spirv: &[u8],
+    samplers: u32,
+    uniform_buffers: u32,
+) -> Result<GraphicsPipeline, GpuPresentError> {
     let vertex = device
         .create_shader()
-        .with_code(ShaderFormat::SPIRV, SMAA_VERTEX_SPIRV, ShaderStage::Vertex)
+        .with_code(ShaderFormat::SPIRV, vertex_spirv, ShaderStage::Vertex)
         .with_entrypoint(c"main")
         .build()
         .map_err(|error| GpuPresentError::new("vertex_shader", error))?;
@@ -1174,7 +1583,7 @@ fn pass_pipeline(
         .create_shader()
         .with_code(ShaderFormat::SPIRV, fragment_spirv, ShaderStage::Fragment)
         .with_samplers(samplers)
-        .with_uniform_buffers(1)
+        .with_uniform_buffers(uniform_buffers)
         .with_entrypoint(c"main")
         .build()
         .map_err(|error| GpuPresentError::new("fragment_shader", error))?;
@@ -1184,6 +1593,22 @@ fn pass_pipeline(
     drop(fragment);
 
     Ok(pipeline)
+}
+
+/// A texture size in the unit the log line of [`GpuPresenter::ensure_bloom`]
+/// uses (MiB above one megabyte, KiB above one kilobyte).
+fn format_bytes(bytes: usize) -> String {
+    const KIB: f64 = 1024.0;
+    const MIB: f64 = KIB * 1024.0;
+    let value = bytes as f64;
+
+    if value >= MIB {
+        format!("{:.2} МиБ", value / MIB)
+    } else if value >= KIB {
+        format!("{:.0} КиБ", value / KIB)
+    } else {
+        format!("{bytes} Б")
+    }
 }
 
 /// The shared graphics pipeline state: fullscreen triangle, one RGBA8 target.

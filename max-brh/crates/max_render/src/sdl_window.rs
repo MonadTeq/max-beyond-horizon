@@ -54,6 +54,7 @@ use sdl3::surface::Surface;
 use sdl3::video::{Window, WindowContext};
 use sdl3::EventPump;
 
+use crate::bloom::BloomSettings;
 use crate::buffer::RgbaBuffer;
 use crate::frame_scale::FrameScale;
 use crate::gpu_adapter::{GpuAdapterClass, GpuAdapters};
@@ -249,7 +250,8 @@ impl std::error::Error for WindowError {}
 enum WindowOutput {
     /// The historical Canvas path (`aa = Off`): renderer + its texture creator.
     Canvas(Canvas<Window>),
-    /// The GPU FXAA path (`aa != Off`): the window is claimed by the device.
+    /// The GPU path (`aa != Off`, or the factory-light glow on): the window is
+    /// claimed by the device.
     ///
     /// The presenter is declared first so that the device (and with it the
     /// claimed window) is released **before** the window is destroyed.
@@ -327,6 +329,10 @@ pub struct SdlWindow {
     presentation: PresentationState,
     /// Anti-aliasing of the presentation (effective: `Off` after a GPU fallback).
     aa: AaMode,
+    /// Factory-light glow of the presentation (effective: `off` after a GPU
+    /// fallback and at `S = 1`, `bloom-design.md`). Its own pass selects the GPU
+    /// path even at `aa = Off`.
+    bloom: BloomSettings,
     /// Adapter class the GPU device is created on (`display.gpu_adapter`, the
     /// `Setup` dialog). SDL 3.5 selects the adapter itself and exposes only this
     /// power class; see [`crate::gpu_adapter`].
@@ -706,6 +712,7 @@ impl SdlWindow {
             ),
             presentation: PresentationState::new(),
             aa: AaMode::Off,
+            bloom: BloomSettings::off(),
             gpu_adapter: GpuAdapterClass::default(),
             gpu_adapters: None,
             bench: false,
@@ -1010,9 +1017,11 @@ impl SdlWindow {
     /// (`max-brh-docs/development/gpu-aa-design.md`).
     ///
     /// Presentation only: the frame, the simulation and the snapshot/CRC are
-    /// untouched. [`AaMode::Off`] drops the GPU device (the frame goes through
-    /// the Canvas path and stays byte-for-byte); an active mode creates the
-    /// device lazily on the next [`Self::present`].
+    /// untouched. [`AaMode::Off`] drops the GPU device when the glow is off too
+    /// (the frame goes through the Canvas path and stays byte-for-byte); any
+    /// active mode creates the device lazily on the next [`Self::present`].
+    /// With the glow on, `Off` only skips the AA passes: the GPU path stays, the
+    /// composite is what reaches the window (`bloom-design.md` §3.1).
     ///
     /// [`AaMode::Smaa`] is accepted and currently presented as FXAA (phase 2 of
     /// the plan): the mode is kept as requested, so the log and the menu name
@@ -1022,13 +1031,17 @@ impl SdlWindow {
             return;
         }
 
+        let canvas_before = !self.bloom().forces_gpu_path(self.aa);
         self.aa = aa;
+        let canvas_after = !self.bloom().forces_gpu_path(self.aa);
 
         // SDL keeps one swapchain per window: the backend of the other mode is
         // released now, and the next frame builds the one this mode needs. `Off`
         // is the Canvas path (its renderer is rebuilt on the next present), any
-        // other mode is the GPU path.
-        self.release_backend();
+        // other mode is the GPU path — and so is the glow on its own.
+        if canvas_before != canvas_after {
+            self.release_backend();
+        }
     }
 
     /// The adapter class the GPU device is created on (`display.gpu_adapter`).
@@ -1037,6 +1050,42 @@ impl SdlWindow {
     /// class; [`Self::probe_gpu_adapters`] names the adapter behind each class.
     pub fn gpu_adapter(&self) -> GpuAdapterClass {
         self.gpu_adapter
+    }
+
+    /// The factory-light glow of the presentation, as actually applied.
+    ///
+    /// `S = 1` forces it off (the pixel-perfect frame stays byte-for-byte) and a
+    /// GPU failure downgrades it to `off` together with the anti-aliasing mode;
+    /// the `Setup` dialog reports what the window really runs.
+    pub fn bloom(&self) -> BloomSettings {
+        self.bloom.for_scale(self.render_scale)
+    }
+
+    /// Requests the factory-light glow of the presentation
+    /// (`max-brh-docs/development/bloom-design.md`).
+    ///
+    /// Presentation only: the frame bytes, the simulation and the
+    /// snapshot/CRC are untouched. The glow is an **output-layer** pass like the
+    /// anti-aliasing mode, so it selects the GPU backend on its own: `aa = Off`
+    /// plus `bloom = on` is a legal pair, while the Canvas path stays the
+    /// byte-for-byte path of `aa = Off` **and** `bloom = off`. Switching the
+    /// backend in either direction releases the old one now, and the next
+    /// [`Self::present`] builds the one the settings need.
+    pub fn set_bloom(&mut self, bloom: BloomSettings) {
+        if bloom == self.bloom {
+            return;
+        }
+
+        let canvas_before = !self.bloom().forces_gpu_path(self.aa);
+        self.bloom = bloom;
+        let canvas_after = !self.bloom().forces_gpu_path(self.aa);
+
+        // Only a change of the *backend* drops the swapchain: a glow setting on
+        // an already-GPU path (another intensity, another radius) is applied by
+        // the next frame without recreating the device.
+        if canvas_before != canvas_after {
+            self.release_backend();
+        }
     }
 
     /// Requests another adapter class for the GPU device.
@@ -1346,6 +1395,14 @@ impl SdlWindow {
     /// [`AaMode::Off`] **with a log line** and the frame is presented through
     /// the Canvas path, so a window always shows something
     /// (`gpu-aa-design.md`, the fallback gate).
+    ///
+    /// # Factory-light glow
+    ///
+    /// The glow ([`Self::set_bloom`]) is an independent output-layer pass, so it
+    /// selects the GPU path by itself: `aa = Off` + `bloom = on` presents through
+    /// the GPU (the AA passes are simply skipped) and `aa = Off` + `bloom = off`
+    /// is the Canvas path (`bloom-design.md` §3.1). A GPU failure takes both down
+    /// together, in one log line.
     pub fn present(&mut self, buffer: &RgbaBuffer) -> Result<(), WindowError> {
         if buffer.is_empty() {
             return Ok(());
@@ -1372,7 +1429,9 @@ impl SdlWindow {
             return Ok(());
         }
 
-        if self.aa.is_off() {
+        // The effective glow of this scale: `S = 1` forces it off, so a
+        // pixel-perfect window never leaves the byte-for-byte Canvas path.
+        if !self.bloom().forces_gpu_path(self.aa) {
             return self.present_canvas(buffer);
         }
 
@@ -1380,10 +1439,11 @@ impl SdlWindow {
             Ok(()) => Ok(()),
             Err(error) => {
                 eprintln!(
-                    "SDL: GPU-сглаживание недоступно ({error}) — сглаживание переключено на off, \
-                     кадр выводится через Canvas"
+                    "SDL: GPU-путь презентации недоступен ({error}) — сглаживание/свечение \
+                     переключено на off, кадр выводится через Canvas"
                 );
                 self.aa = AaMode::Off;
+                self.bloom = BloomSettings::off();
                 // Drops the device: a command buffer a mid-frame failure left
                 // unsubmitted is destroyed with it, and the GPU path is never
                 // used again for this window.
@@ -1399,12 +1459,14 @@ impl SdlWindow {
         self.present_gpu_frame(buffer, false)
     }
 
-    /// Presents `buffer` through the GPU path; `reference` skips the AA pass.
+    /// Presents `buffer` through the GPU path; `reference` skips every pass.
     ///
     /// The GPU backend is created here on the first frame (it is the only place
     /// that can claim the window for the device), so the bench configuration —
     /// fence wait and `PresentMode::Immediate` — is applied to it right after
-    /// creation.
+    /// creation, and so is the glow of the running presentation: the device is
+    /// built before the AA mode is known to be on, and the glow is an
+    /// independent pass (`aa = Off` + `bloom = on`).
     fn present_gpu_frame(
         &mut self,
         buffer: &RgbaBuffer,
@@ -1412,6 +1474,8 @@ impl SdlWindow {
     ) -> Result<(), GpuPresentError> {
         let geometry = self.geometry;
         let aa = self.aa;
+        let bloom = self.bloom();
+        let render_scale = self.render_scale;
         let adapter = self.gpu_adapter;
         let bench = self.bench;
 
@@ -1428,6 +1492,11 @@ impl SdlWindow {
                         presenter.adapter_name(),
                         presenter.adapter().label()
                     );
+
+                    // The glow is a separate output-layer pass: it is on even
+                    // when `aa = Off`, and its radius is measured in logical
+                    // 640×480 pixels, so it needs the running scale.
+                    presenter.set_bloom(bloom, render_scale);
 
                     if bench {
                         presenter.set_wait_for_gpu(true);
@@ -1455,6 +1524,11 @@ impl SdlWindow {
 
         match &mut self.output {
             WindowOutput::Gpu { presenter, window } => {
+                // A device that outlived a setting change (another intensity or
+                // radius, another `S`) picks the new glow up here; the passes and
+                // the targets are rebuilt by the presenter when they are needed.
+                presenter.set_bloom(bloom, render_scale);
+
                 if reference {
                     presenter.present_reference(window, buffer, geometry)
                 } else {
