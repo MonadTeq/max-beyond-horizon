@@ -1,567 +1,588 @@
-# Профилирование: Tracy и RenderDoc
+# Profiling: Tracy and RenderDoc
 
-Версия 1.0 · 2026-11-28. Решение владельца: инструментация — **Tracy**
-(зоны в горячих путях, фрейм-граф) и **RenderDoc** (покадровый разбор GPU-пути
-презентации). Документ описывает фичу `profile-tracy`, включение, чтение
-фрейм-графа, снятие кадра RenderDoc, связь с `hd_frame_bench` и правило
-«профиль не меняет поведение».
+Version 1.0 · 2026-11-28. Owner decision: the instrumentation is **Tracy**
+(zones in the hot paths, frame graph) and **RenderDoc** (per-frame analysis of the
+presentation GPU path). The document describes the `profile-tracy` feature,
+enabling it, reading the frame graph, capturing a RenderDoc frame, the relation to
+`hd_frame_bench` and the rule «the profile does not change behavior».
 
-## Резюме
+## Summary
 
-| Вопрос | Решение |
+| Question | Decision |
 |---|---|
-| Клиент | `tracy-client` 0.19 (крейт `tracy-client-sys` 0.31, клиент Tracy **0.15.0**, протокол 83) |
-| Фича | `profile-tracy` в `max_core`, `max_render` и `max_app` (`max_app` форвардит в оба) |
-| Обёртки | `max_core::tracy` + макросы `tracy_zone!` / `tracy_frame!`; без фичи — пустое раскрытие |
-| Включение | флаг `--tracy` **или** `MAXBRH_TRACY=1`; без них клиент не стартует |
-| Сбор | `cargo build -p max_app --features profile-tracy` (GUI), `--no-default-features` (headless) |
-| Сервер | Tracy.exe 0.15.0, `localhost:8086` (broadcast только loopback, on-demand) |
-| GPU-путь | SDL3 GPU → Vulkan/SPIR-V при `--aa fxaa|smaa`; `--aa off` — Canvas |
-| Бенч | `hd_frame_bench` меряет **CPU-кадр** `S` и VRAM; `gpu_aa --bench` — GPU-цепочку AA (Off/FXAA/SMAA) при `S=2/4` |
-| GPU-зоны | `canvas.*` / `gpu.*` — CPU-сторона пассов; GPU-таймстемпов SDL3 не даёт (см. «GPU-нагрузка презентации») |
-| GPU-нагрузка | измерена внешне (`GPU Engine` per-pid): upload кадра — источник; исправлено пропуском одинаковых кадров |
+| Client | `tracy-client` 0.19 (crate `tracy-client-sys` 0.31, Tracy client **0.15.0**, protocol 83) |
+| Feature | `profile-tracy` in `max_core`, `max_render` and `max_app` (`max_app` forwards to both) |
+| Wrappers | `max_core::tracy` + the macros `tracy_zone!` / `tracy_frame!`; without the feature — an empty expansion |
+| Enabling | the `--tracy` flag **or** `MAXBRH_TRACY=1`; without them the client does not start |
+| Build | `cargo build -p max_app --features profile-tracy` (GUI), `--no-default-features` (headless) |
+| Server | Tracy.exe 0.15.0, `localhost:8086` (broadcast loopback only, on-demand) |
+| GPU path | SDL3 GPU → Vulkan/SPIR-V at `--aa fxaa|smaa`; `--aa off` — Canvas |
+| Bench | `hd_frame_bench` measures the **CPU frame** `S` and VRAM; `gpu_aa --bench` — the GPU AA chain (Off/FXAA/SMAA) at `S=2/4` |
+| GPU zones | `canvas.*` / `gpu.*` — the CPU side of the passes; SDL3 gives no GPU timestamps (see «GPU load of the presentation») |
+| GPU load | measured externally (`GPU Engine` per pid): the frame upload is the source; fixed by skipping identical frames |
 
-## Правило: профиль не меняет поведение
+## Rule: the profile does not change behavior
 
-Инструментация — **наблюдение**. Она не читает и не пишет поля симуляции, не
-вводит зависимости от времени и не меняет порядок вызовов:
+The instrumentation is **observation**. It does not read or write simulation
+fields, does not introduce time dependencies and does not change the order of
+calls:
 
-1. **Без фичи — ноль.** `tracy-client` — optional-зависимость, в обычную
-   сборку не входит. Макрос `tracy_zone!` в сборке без фичи раскрывается в
-   пустоту (аргумент — литерал, ничего не вычисляется): нет ни чтения часов, ни
-   ветки, ни сокета. Поведение и детерминизм прежние.
-2. **С фичей — клиент только по флагу.** Зоны скомпилированы, но клиент не
-   запущен, пока не передан `--tracy` (или `MAXBRH_TRACY=1`): каждая зона стоит
-   одного атомарного чтения (`Client::running()` → `None`).
-3. **On-demand.** Даже запущенный клиент ничего не собирает, пока не подключится
-   Tracy.exe (`ondemand`): накладные расходы вне сессии профилирования
-   минимальны.
-4. **Ничего из состояния.** `snapshot_bytes`, `state_digest` и CRC пакета 45 не
-   знают о зонах: зоны — это `RAII`-обёртки вокруг вызовов, а не данные
-   симуляции. Гейты детерминизма (`phase5_ai_determinism`, `presentation_gate`,
-   golden 1:1) остаются зелёными без фичи и с фичей.
-5. **Проверка «до/после».** Один и тот же прогон с `--tracy` и без печатает
-   одинаковый `state_digest`/`replay_crc` (см. «Проверки» ниже).
+1. **Without the feature — zero.** `tracy-client` is an optional dependency and is
+   not part of the normal build. The `tracy_zone!` macro in a build without the
+   feature expands to nothing (the argument is a literal, nothing is evaluated):
+   there is no clock read, no branch, no socket. The behavior and the determinism
+   are as before.
+2. **With the feature — the client only by flag.** The zones are compiled in, but
+   the client is not started until `--tracy` is passed (or `MAXBRH_TRACY=1`): each
+   zone costs one atomic read (`Client::running()` → `None`).
+3. **On-demand.** Even a running client collects nothing until Tracy.exe connects
+   (`ondemand`): the overhead outside a profiling session is minimal.
+4. **Nothing from the state.** `snapshot_bytes`, `state_digest` and the packet 45
+   CRC know nothing about the zones: the zones are `RAII` wrappers around calls,
+   not simulation data. The determinism gates (`phase5_ai_determinism`,
+   `presentation_gate`, golden 1:1) stay green without the feature and with it.
+5. **The «before/after» check.** The same run with `--tracy` and without prints the
+   same `state_digest`/`replay_crc` (see «Checks» below).
 
-Отсюда правило для агентов: **профилировочные обёртки нельзя использовать для
-ветвлений, счётчиков поведения или изменения данных**. Зона — только граница
-времени.
+Hence the rule for the agents: **profiling wrappers must not be used for branching,
+behavior counters or data modification**. A zone is only a time boundary.
 
-## Tracy: сборка и запуск
+## Tracy: building and running
 
-### Сборка
+### Build
 
 ```sh
-# GUI-клиент с зонами (default features: sdl-from-source + sound)
+# GUI client with the zones (default features: sdl-from-source + sound)
 cargo build -p max_app --features profile-tracy
 
-# headless (CI/сервер/--demo) с зонами
+# headless (CI/server/--demo) with the zones
 cargo build -p max_app --no-default-features --features profile-tracy
 
-# только проверка типов
+# type check only
 cargo check -p max_core -p max_app --features profile-tracy
 ```
 
-`profile-tracy = ["dep:tracy-client"]` в `max_core`;
-`profile-tracy = ["max_core/profile-tracy"]` в `max_app` — одна фича
-инструментирует оба слоя и один клиент на процесс.
+`profile-tracy = ["dep:tracy-client"]` in `max_core`;
+`profile-tracy = ["max_core/profile-tracy"]` in `max_app` — one feature
+instruments both layers and one client per process.
 
-Особенности сборки:
+Build specifics:
 
-- `tracy-client-sys` компилирует C++-клиент Tracy, поэтому нужен C++-компилятор:
-  MSVC (`cl.exe` из Visual Studio Build Tools — он же нужен и для линковки
-  Rust-сборки `*-pc-windows-msvc`) на Windows, `gcc`/`clang` на Linux. Это цена
-  **только** профилировочной сборки.
-- Включены фичи `enable`, `ondemand`, `broadcast`, `only-localhost`;
-  **не** включены `flush-on-exit` (он ждал бы сервер до бесконечности при
-  выходе), `crash-handler` (не перехватываем падения игры) и системный
-  трейсинг (ETW/context-switch — не нужен и тяжелее).
-- Тот же бинарник `max-brh.exe`; отдельного «профилировочного» имени нет.
+- `tracy-client-sys` compiles the Tracy C++ client, so a C++ compiler is needed:
+  MSVC (`cl.exe` from Visual Studio Build Tools — it is also needed to link the
+  Rust build `*-pc-windows-msvc`) on Windows, `gcc`/`clang` on Linux. This is the
+  price of the profiling build **only**.
+- The features `enable`, `ondemand`, `broadcast`, `only-localhost` are enabled;
+  `flush-on-exit` is **not** (it would wait for the server indefinitely on exit),
+  nor `crash-handler` (game crashes are not intercepted), nor the system tracing
+  (ETW/context-switch — not needed and heavier).
+- The same `max-brh.exe` binary; there is no separate «profiling» name.
 
-### Запуск
+### Running
 
 ```sh
-# Tracy.exe 0.15.0 запущен заранее — запись начнётся с подключения сервера
+# Tracy.exe 0.15.0 started in advance — recording begins when the server connects
 max-brh.exe --tracy
 
-# то же через окружение (удобно для --demo/--new-game и примеров)
+# the same via the environment (convenient for --demo/--new-game and the examples)
 MAXBRH_TRACY=1 max-brh.exe --demo max-original/SAVE1.CAM --turns 5
 
-# HD-кадр (CPU-тяжёлый путь ремастера) + GPU-сглаживание
+# HD frame (the CPU-heavy remaster path) + GPU antialiasing
 max-brh.exe --hd --aa fxaa --tracy
 ```
 
-- `--tracy` принимается **любой** сборкой: без фичи печатается
-  `TRACY: сборка без feature profile-tracy — профилирование недоступно` и
-  прогон продолжается (это не ошибка запуска).
-- `MAXBRH_TRACY` понимает `1`/`true`/`yes`/`on` (регистр не важен), как
-  `MAX_TICK_PROFILE` у `max_app::profile`.
-- Флаг работает во всех режимах (`--ui`, `--demo`, `--new-game`, `--connect`,
-  `--host`): клиент стартует в `main` до первого кадра. Фрейм-маркеры ставят
-  GUI-цикл (`run_ui`) и циклы сессии (`UiSessionSink`/`WindowSink` для
-  `--connect --sdl`); в полностью headless-режимах (`--demo`, `--new-game`,
-  `--host` без окна) кадров нет, Tracy покажет только зоны.
+- `--tracy` is accepted by **any** build: without the feature the line
+  `TRACY: сборка без feature profile-tracy — профилирование недоступно`
+  (quoted log, RU) is printed and the run continues (this is not a startup
+  error).
+- `MAXBRH_TRACY` understands `1`/`true`/`yes`/`on` (case-insensitive), like
+  `MAX_TICK_PROFILE` of `max_app::profile`.
+- The flag works in all modes (`--ui`, `--demo`, `--new-game`, `--connect`,
+  `--host`): the client starts in `main` before the first frame. Frame markers are
+  placed by the GUI loop (`run_ui`) and the session loops
+  (`UiSessionSink`/`WindowSink` for `--connect --sdl`); in fully headless modes
+  (`--demo`, `--new-game`, `--host` without a window) there are no frames, Tracy
+  shows only the zones.
 
-### Tracy.exe: подключение
+### Tracy.exe: connecting
 
-1. Скачать Tracy 0.15.0 (протокол 83) и запустить `Tracy.exe` **до** игры, если
-   нужна запись с первого кадра: `ondemand` начинает собирать данные с момента
-   подключения сервера, более ранние кадры не сохраняются.
-2. В списке клиентов Tracy появится локальный процесс (`max-brh.exe`), нажать
-   **Connect**. Клиент анонсируется только на loopback (`only-localhost`), порт
-   **8086/TCP** (сервер подключается к клиенту).
-3. Если список пуст — **Connect to client** → `127.0.0.1` (порт `8086`).
-   Пустой список обычно означает: игра запущена без `--tracy`, сборка без фичи,
-   либо брандмауэр режет loopback-UDP анонс (ручное подключение работает).
-4. Трасса читается **онлайн**. `flush-on-exit` выключен: остаток буфера при
-   выходе процесса может не дойти до сервера, поэтому запись нужно вести до
-   завершения игры.
+1. Download Tracy 0.15.0 (protocol 83) and start `Tracy.exe` **before** the game if
+   recording from the first frame is needed: `ondemand` starts collecting data from
+   the moment the server connects, earlier frames are not stored.
+2. The local process (`max-brh.exe`) appears in the Tracy client list, press
+   **Connect**. The client announces itself only on loopback (`only-localhost`),
+   port **8086/TCP** (the server connects to the client).
+3. If the list is empty — **Connect to client** → `127.0.0.1` (port `8086`).
+   An empty list usually means: the game was started without `--tracy`, the build
+   is without the feature, or a firewall blocks the loopback UDP announcement
+   (manual connection works).
+4. The trace is read **online**. `flush-on-exit` is off: the rest of the buffer on
+   process exit may not reach the server, so recording must run until the game
+   ends.
 
-### Как читать фрейм-граф
+### Reading the frame graph
 
-- **Frame graph** («Frames») — по одному кадру на `tracy_frame!()`. Маркер
-  ставится в конце нарисованной итерации главного цикла (после `present`), то есть
-  кадр включает и `pacer.wait()` (сон до 60 Гц). Поэтому «время кадра» в графе
-  ≈ 16.7 мс на 60 Гц — это **стенные** часы, а не стоимость работы. Стоимость
-  смотреть по зонам внутри кадра, а не по высоте кадра; всплески кадра = кадр, не
-  уложившийся в бюджет.
-- **Timeline** — вложенность зон. Один кадр GUI-пути:
+- **Frame graph** («Frames») — one frame per `tracy_frame!()`. The marker is placed
+  at the end of the drawn iteration of the main loop (after `present`), i.e. the
+  frame includes `pacer.wait()` (the sleep up to 60 Hz) as well. Therefore the
+  «frame time» in the graph ≈ 16.7 ms at 60 Hz is the **wall** clock, not the cost
+  of the work. Look at the cost by the zones inside the frame, not by the frame
+  height; frame spikes = a frame that did not fit the budget.
+- **Timeline** — the nesting of the zones. One GUI-path frame:
   `App::tick` → (`GameUniverse::tick` → `GameState::tick` → `process_orders`,
-  `check_reactions`, зоны `TaskManager::*`) и рядом
+  `check_reactions`, the `TaskManager::*` zones) and next to it
   `update_visual_units`, `render_frame_1_1`/`render_frame_hd`, `present`.
-- **Statistics** — агрегат по зонам (total/avg/count): удобно, чтобы найти
-  доминирующую зону за десятки кадров, не разглядывая таймлайн.
-- **Потоки.** Симуляция однопоточная (`max_core` запрещает потоки), рабочие
-  зоны — на `main`; служебный поток клиента Tracy данных игры не содержит.
-- **Сеть.** Зоны `barrier_45_crc`/`barrier_52_end_turn` видны только в сетевой
-  партии; в локальной их нет. Ожидание барьеров — это пустое время между
-  кадрами, а не «дорогая зона».
+- **Statistics** — an aggregate by zone (total/avg/count): convenient to find the
+  dominant zone over dozens of frames without studying the timeline.
+- **Threads.** The simulation is single-threaded (`max_core` forbids threads), the
+  working zones are on `main`; the service thread of the Tracy client carries no
+  game data.
+- **Network.** The `barrier_45_crc`/`barrier_52_end_turn` zones are visible only in
+  a networked game; a local one has none. Waiting for the barriers is idle time
+  between frames, not an «expensive zone».
 
-### Зоны
+### Zones
 
-| Зона | Где | Что измеряет |
+| Zone | Where | What it measures |
 |---|---|---|
-| `GameUniverse::tick` | `max_core::universe` | весь шаг фасада: правила, барьер-факты, события шага, transport plan |
-| `GameState::tick` | `max_core::game` | тик правил: path results, команды, orders, реакции/конец хода |
-| `process_orders` | `max_core::game` | обход пяти списков юнитов (`UnitsManager_ProcessOrders`) |
-| `check_reactions` | `max_core::game` | `Ai_CheckReactions` (реакции ИИ) |
-| `TaskManager::execute_reminders` | `max_core::ai::task_manager` | очередь `priority`/`normal`/`deferred` напоминаний |
-| `TaskManager::check_computer_reactions` | `max_core::ai::task_manager` | проверка реакций задач компьютера |
-| `TaskManager::find_task_for_unit` | `max_core::ai::task_manager` | подбор задачи юниту (`FindTaskForUnit`) |
-| `TaskManager::begin_turn` / `end_turn` | `max_core::ai::task_manager` | планирование начала/конца хода команды |
-| `barrier_45_crc` | `max_core::universe` | степпер `step_crc_barrier` (пакет 45) |
-| `barrier_52_end_turn` | `max_core::universe` | степпер `step_end_turn_barrier` (пакет 52) |
-| `App::tick` | `max_app` | тик приложения: фасад + звуки + автоселект |
-| `update_visual_units` | `max_app` | презентационное состояние кадра (позиции, анимации) |
-| `render_frame_1_1` | `max_app::render` | кадр 640×480 (pixel-perfect) |
-| `render_frame_hd` | `max_app::render` | кадр 640·S×480·S (ремастер) |
-| `present` | `max_app` (bin) | выбор кадра (`hd_buffer`/1:1) + `SdlWindow::present`: Canvas-upload или GPU-FXAA + blit |
-| `canvas.frame` | `max_render::sdl_window` | весь Canvas-путь `aa = Off`: upload + clear/copy + present |
-| `canvas.upload` | `max_render::sdl_window` | `SDL_UpdateTexture` кадра в streaming-текстуру (дорогая часть, см. «GPU-нагрузка презентации») |
-| `canvas.skip` | `max_render::sdl_window` | кадр байт-в-байт равен уже загруженному — upload пропущен (счётчик зоны против `canvas.upload` = доля одинаковых кадров) |
-| `canvas.blit` | `max_render::sdl_window` | `clear` окна + `SDL_RenderCopy` кадра в content-rect |
-| `canvas.present` | `max_render::sdl_window` | `SDL_RenderPresent` (swapchain-презент Canvas-пути) |
-| `gpu.frame` | `max_render::gpu_present` | весь GPU-кадр `aa != Off`: swapchain + upload + AA + blit + submit |
-| `gpu.swapchain` | `max_render::gpu_present` | `wait_and_acquire_swapchain_texture` (точка ожидания композитора) |
-| `gpu.upload` | `max_render::gpu_present` | copy pass `RgbaBuffer` → source-текстура (через transfer buffer) |
-| `gpu.fxaa` | `max_render::gpu_present` | render pass FXAA (fullscreen triangle) |
-| `gpu.smaa.edge` / `.blend` / `.neighbor` | `max_render::gpu_present` | три прохода SMAA по отдельности |
-| `gpu.blit` | `max_render::gpu_present` | blit AA-таргета в swapchain content-rect (с очисткой полей) |
-| `gpu.submit` | `max_render::gpu_present` | submit command buffer (+ fence wait в bench-режиме) |
+| `GameUniverse::tick` | `max_core::universe` | the whole facade step: rules, barrier facts, step events, transport plan |
+| `GameState::tick` | `max_core::game` | the rules tick: path results, commands, orders, reactions/end of turn |
+| `process_orders` | `max_core::game` | the traversal of the five unit lists (`UnitsManager_ProcessOrders`) |
+| `check_reactions` | `max_core::game` | `Ai_CheckReactions` (AI reactions) |
+| `TaskManager::execute_reminders` | `max_core::ai::task_manager` | the queue of `priority`/`normal`/`deferred` reminders |
+| `TaskManager::check_computer_reactions` | `max_core::ai::task_manager` | the check of the computer task reactions |
+| `TaskManager::find_task_for_unit` | `max_core::ai::task_manager` | selecting a task for a unit (`FindTaskForUnit`) |
+| `TaskManager::begin_turn` / `end_turn` | `max_core::ai::task_manager` | planning the start/end of a team's turn |
+| `barrier_45_crc` | `max_core::universe` | the `step_crc_barrier` stepper (packet 45) |
+| `barrier_52_end_turn` | `max_core::universe` | the `step_end_turn_barrier` stepper (packet 52) |
+| `App::tick` | `max_app` | the application tick: facade + sounds + auto-select |
+| `update_visual_units` | `max_app` | the presentation state of the frame (positions, animations) |
+| `render_frame_1_1` | `max_app::render` | the 640×480 frame (pixel-perfect) |
+| `render_frame_hd` | `max_app::render` | the 640·S×480·S frame (remaster) |
+| `present` | `max_app` (bin) | frame selection (`hd_buffer`/1:1) + `SdlWindow::present`: Canvas upload or GPU FXAA + blit |
+| `canvas.frame` | `max_render::sdl_window` | the whole Canvas path `aa = Off`: upload + clear/copy + present |
+| `canvas.upload` | `max_render::sdl_window` | `SDL_UpdateTexture` of the frame into a streaming texture (the expensive part, see «GPU load of the presentation») |
+| `canvas.skip` | `max_render::sdl_window` | the frame is byte-for-byte equal to the uploaded one — the upload is skipped (the zone counter against `canvas.upload` = the share of identical frames) |
+| `canvas.blit` | `max_render::sdl_window` | `clear` of the window + `SDL_RenderCopy` of the frame into the content rect |
+| `canvas.present` | `max_render::sdl_window` | `SDL_RenderPresent` (the swapchain present of the Canvas path) |
+| `gpu.frame` | `max_render::gpu_present` | the whole GPU frame `aa != Off`: swapchain + upload + AA + blit + submit |
+| `gpu.swapchain` | `max_render::gpu_present` | `wait_and_acquire_swapchain_texture` (the compositor wait point) |
+| `gpu.upload` | `max_render::gpu_present` | the copy pass `RgbaBuffer` → source texture (through a transfer buffer) |
+| `gpu.fxaa` | `max_render::gpu_present` | the FXAA render pass (fullscreen triangle) |
+| `gpu.smaa.edge` / `.blend` / `.neighbor` | `max_render::gpu_present` | the three SMAA passes separately |
+| `gpu.blit` | `max_render::gpu_present` | blit of the AA target into the swapchain content rect (with the bars cleared) |
+| `gpu.submit` | `max_render::gpu_present` | submit of the command buffer (+ fence wait in bench mode) |
 
-Пример для CLI-утилит и примеров: `hd_frame_bench` с `MAXBRH_TRACY=1` даёт
-кадры и зону `render_frame_hd` на каждый измеряемый кадр.
+An example for the CLI utilities and the examples: `hd_frame_bench` with
+`MAXBRH_TRACY=1` gives frames and a `render_frame_hd` zone for every measured
+frame.
 
-## Производительность AA и бенч `gpu_aa --bench`
+## AA performance and the `gpu_aa --bench` bench
 
-`hd_frame_bench` меряет **CPU-кадр** и от `aa` не зависит (`gpu-aa-design.md`), а
-`present` в окне троттлится композитором Windows до частоты дисплея — поэтому
-стоимость AA-прохода измеряется отдельным инструментом:
+`hd_frame_bench` measures the **CPU frame** and does not depend on `aa`
+(`gpu-aa-design.md`), while `present` in a window is throttled by the Windows
+compositor to the display rate — so the cost of the AA pass is measured by a
+separate tool:
 
 ```sh
 cargo run -p max_render --features sdl-from-source --release --example gpu_aa -- --bench
 ```
 
-Как устроен замер (`examples/gpu_aa.rs`, bench-режим `SdlWindow`):
+How the measurement works (`examples/gpu_aa.rs`, the bench mode of `SdlWindow`):
 
-- кадр `640·S × 480·S` (синтетическая геометрия гейта) загружается в текстуру и
-  прогоняется через AA-цепочку **offscreen** (без swapchain): композитор не
-  участвует, поэтому видна реальная стоимость;
-- каждая запись **ждёт fence** (`SDL_SubmitGPUCommandBufferAndAcquireFence` +
-  `SDL_WaitForGPUFences`), т.е. время кадра — это GPU-работа, а не submit;
-- цепочка повторяется `BENCH_REPEATS = 64` раза в одном command buffer, и
-  стоимость цепочки считается как `(mode − reference) / 64`: загрузка кадра
-  (она одинакова у всех режимов) не размывает разницу;
-- `reference` — тот же upload + submit без AA-прохода (GPU-эталон; в игре
-  `aa = Off` идёт через Canvas, но для выделения стоимости прохода нужен
-  одинаковый путь).
+- the `640·S × 480·S` frame (the synthetic geometry of the gate) is uploaded into
+  a texture and run through the AA chain **offscreen** (without a swapchain): the
+  compositor does not take part, so the real cost is visible;
+- every submission **waits for the fence**
+  (`SDL_SubmitGPUCommandBufferAndAcquireFence` + `SDL_WaitForGPUFences`), i.e. the
+  frame time is the GPU work, not the submit;
+- the chain is repeated `BENCH_REPEATS = 64` times in one command buffer, and the
+  cost of the chain is computed as `(mode − reference) / 64`: the frame upload (it
+  is the same in all modes) does not blur the difference;
+- `reference` — the same upload + submit without an AA pass (the GPU reference; in
+  the game `aa = Off` goes through Canvas, but isolating the cost of the pass needs
+  the same path).
 
-Замер на референс-машине (RTX 3080 Ti + Intel UHD 630, release, 20 кадров/ячейка,
-3–5 прогонов). Разброс — шум замера: у FXAA один проход близок к полу
-разрешения таймера, поэтому его `S=4`-значение гуляет до ~0,08 мс; у SMAA
-три прохода, и цепочка стабильна в пределах ±10 %:
+Measurement on the reference machine (RTX 3080 Ti + Intel UHD 630, release,
+20 frames/cell, 3–5 runs). The spread is measurement noise: with FXAA one pass is
+close to the timer resolution floor, so its `S=4` value wanders up to ~0.08 ms;
+SMAA has three passes, and the chain is stable within ±10 %:
 
-| S | режим | кадр (upload+AA), мс | AA-цепочка, мс | доля | кадров/с (только output-путь) | один проход, мс |
+| S | mode | frame (upload+AA), ms | AA chain, ms | share | frames/s (output path only) | one pass, ms |
 |---|---|---|---|---|---|---|
-| 2 | off (GPU reference) | 1,57–1,69 | 0 | — | — | — |
-| 2 | FXAA (1 проход) | 1,57–1,77 | 0,031–0,035 | 1,6–2,3 % | 565–663 | 0,031–0,035 |
-| 2 | SMAA (3 прохода) | 1,61–1,87 | 0,134–0,140 | 7,2–8,7 % | 534–620 | 0,045–0,047 |
-| 4 | FXAA | 5,32–5,99 | 0,032–0,082 | 0,6–1,5 % | 163–188 | 0,032–0,082 |
-| 4 | SMAA | 5,40–6,13 | 0,158–0,166 | 2,6–2,9 % | 163–185 | 0,053–0,055 |
+| 2 | off (GPU reference) | 1.57–1.69 | 0 | — | — | — |
+| 2 | FXAA (1 pass) | 1.57–1.77 | 0.031–0.035 | 1.6–2.3 % | 565–663 | 0.031–0.035 |
+| 2 | SMAA (3 passes) | 1.61–1.87 | 0.134–0.140 | 7.2–8.7 % | 534–620 | 0.045–0.047 |
+| 4 | FXAA | 5.32–5.99 | 0.032–0.082 | 0.6–1.5 % | 163–188 | 0.032–0.082 |
+| 4 | SMAA | 5.40–6.13 | 0.158–0.166 | 2.6–2.9 % | 163–185 | 0.053–0.055 |
 
-Выводы для гейта:
+Conclusions for the gate:
 
-- **AA-проход не роняет fps ниже разумного порога.** При `S=2` цепочка SMAA —
-  **0,14 мс** (0,8 % бюджета 16,67 мс), FXAA — 0,03 мс. CPU-кадр `S=2` по
-  `hd_frame_bench` — **18,95 мс (52,8 fps)**; вклад SMAA переводит расчётный
-  темп в **≈52,4 fps**, т.е. порог **≥ 50 fps** выполнен с запасом. При `S=4`
-  CPU-кадр 66,38 мс (15,1 fps) — узкое место CPU, AA добавляет 0,16 мс
-  (≈15,0 fps), то есть режим остаётся CPU-ограниченным, как и записано в R0.
-- `frame ms` в таблице — это **output-путь** (upload + AA + submit), а не
-  игровой кадр: `frame fps` — потолок самого пути вывода, а не игры.
-- Попиксельная проверка пасса (края сглажены, плоские участки байт-в-байт):
-  `gpu_aa --aa off|fxaa|smaa --dump <файл.ppm>` выгружает AA-таргет; сравнение
-  дампов на `S=2` даёт 0,10 % изменённых пикселей у FXAA и 1,10 % у SMAA,
-  плоские блоки — **байт-в-байт**, смещения кадра нет (лучшее совмещение —
-  `(0,0)`).
+- **The AA pass does not drop fps below a reasonable threshold.** At `S=2` the
+  SMAA chain is **0.14 ms** (0.8 % of the 16.67 ms budget), FXAA — 0.03 ms. The
+  `S=2` CPU frame per `hd_frame_bench` is **18.95 ms (52.8 fps)**; the SMAA
+  contribution moves the computed rate to **≈52.4 fps**, i.e. the **≥ 50 fps**
+  threshold is met with a margin. At `S=4` the CPU frame is 66.38 ms (15.1 fps) —
+  the CPU is the bottleneck, AA adds 0.16 ms (≈15.0 fps), so the mode stays
+  CPU-bound, as recorded in R0.
+- `frame ms` in the table is the **output path** (upload + AA + submit), not the
+  game frame: `frame fps` is the ceiling of the output path itself, not of the
+  game.
+- The pixel-by-pixel check of the pass (the edges are smoothed, the flat areas
+  byte-for-byte): `gpu_aa --aa off|fxaa|smaa --dump <file.ppm>` dumps the AA
+  target; comparing the dumps at `S=2` gives 0.10 % changed pixels with FXAA and
+  1.10 % with SMAA, the flat blocks — **byte-for-byte**, no frame offset (the best
+  alignment is `(0,0)`).
 
-### Бенч блума (замер 2026-12-05, расширенные маски)
+### Bloom bench (measurement 2026-12-05, extended masks)
 
-Свечение (`bloom-design.md`) — семь дополнительных проходов: две цепочки масок
-(огонь+бирюза+топливо и вспышки), четыре blur и композит
-(`gpu_aa --bench`, второй раздел таблицы). Ячейки: `off + bloom`,
-`fxaa + bloom`, `smaa + bloom`, худший случай базы (`radius 4`,
-`intensity 100 %`) и худший случай вспышки/топлива (`flash radius 4`,
-`flash intensity 100 %`, `fuel 100 %`). Метод замера отличается от AA-таблицы:
-цепочка повторяется 64 раза в одном `present_offscreen`, а стоимость одной
-цепочки — `(t₆₄ − t₁)/63`, поэтому дорогая загрузка кадра (одинаковая у обоих
-замеров) сокращается, а дрейф частот GPU между ячейками не попадает в число (в
-AA-таблице разница двух ячеек с загрузкой на этом масштабе времени тонет в
-шуме: разброс между прогонами достигал 1,8×).
+The bloom (`bloom-design.md`) — seven additional passes: two mask chains
+(fire+teal+fuel and the flashes), four blurs and the composite
+(`gpu_aa --bench`, the second section of the table). Cells: `off + bloom`,
+`fxaa + bloom`, `smaa + bloom`, the worst case of the base (`radius 4`,
+`intensity 100 %`) and the worst case of flash/fuel (`flash radius 4`,
+`flash intensity 100 %`, `fuel 100 %`). The measurement method differs from the
+AA table: the chain is repeated 64 times in one `present_offscreen`, and the cost
+of one chain is `(t₆₄ − t₁)/63`, so the expensive frame upload (the same in both
+measurements) cancels out, and the GPU frequency drift between cells does not
+enter the number (in the AA table the difference of two cells with the upload at
+this time scale drowns in noise: the spread between runs reached 1.8×).
 
-Замер на референс-машине (RTX 3080 Ti, release, 20 кадров/ячейка):
+Measurement on the reference machine (RTX 3080 Ti, release, 20 frames/cell):
 
-| S | ячейка | база радиус/сила | вспышка радиус/сила | топливо, % | цепочка блума, мс | один проход, мс | от бюджета 0,5 мс |
+| S | cell | base radius/strength | flash radius/strength | fuel, % | bloom chain, ms | one pass, ms | of the 0.5 ms budget |
 |---|---|---|---|---|---|---|---|
-| 2 | off + bloom | 2 / 50 % | 3 / 80 % | 30 % | 0,0606 | 0,0087 | 12,1 % |
-| 2 | fxaa + bloom | 2 / 50 % | 3 / 80 % | 30 % | 0,0629 | 0,0090 | 12,6 % |
-| 2 | smaa + bloom | 2 / 50 % | 3 / 80 % | 30 % | 0,0648 | 0,0093 | 13,0 % |
-| 2 | smaa + bloom (база, худший случай) | 4 / 100 % | 3 / 80 % | 30 % | 0,0636 | 0,0091 | 12,7 % |
-| 2 | smaa + bloom (вспышка/топливо, худший случай) | 2 / 50 % | 4 / 100 % | 100 % | 0,0647 | 0,0092 | 12,9 % |
-| 4 | off + bloom | 2 / 50 % | 3 / 80 % | 30 % | 0,1770 | 0,0253 | 35,4 % |
-| 4 | fxaa + bloom | 2 / 50 % | 3 / 80 % | 30 % | 0,1754 | 0,0251 | 35,1 % |
-| 4 | smaa + bloom | 2 / 50 % | 3 / 80 % | 30 % | 0,1756 | 0,0251 | 35,1 % |
-| 4 | smaa + bloom (база, худший случай) | 4 / 100 % | 3 / 80 % | 30 % | **0,1893** | 0,0270 | **37,9 %** |
-| 4 | smaa + bloom (вспышка/топливо, худший случай) | 2 / 50 % | 4 / 100 % | 100 % | 0,1820 | 0,0260 | 36,4 % |
+| 2 | off + bloom | 2 / 50 % | 3 / 80 % | 30 % | 0.0606 | 0.0087 | 12.1 % |
+| 2 | fxaa + bloom | 2 / 50 % | 3 / 80 % | 30 % | 0.0629 | 0.0090 | 12.6 % |
+| 2 | smaa + bloom | 2 / 50 % | 3 / 80 % | 30 % | 0.0648 | 0.0093 | 13.0 % |
+| 2 | smaa + bloom (base, worst case) | 4 / 100 % | 3 / 80 % | 30 % | 0.0636 | 0.0091 | 12.7 % |
+| 2 | smaa + bloom (flash/fuel, worst case) | 2 / 50 % | 4 / 100 % | 100 % | 0.0647 | 0.0092 | 12.9 % |
+| 4 | off + bloom | 2 / 50 % | 3 / 80 % | 30 % | 0.1770 | 0.0253 | 35.4 % |
+| 4 | fxaa + bloom | 2 / 50 % | 3 / 80 % | 30 % | 0.1754 | 0.0251 | 35.1 % |
+| 4 | smaa + bloom | 2 / 50 % | 3 / 80 % | 30 % | 0.1756 | 0.0251 | 35.1 % |
+| 4 | smaa + bloom (base, worst case) | 4 / 100 % | 3 / 80 % | 30 % | **0.1893** | 0.0270 | **37.9 %** |
+| 4 | smaa + bloom (flash/fuel, worst case) | 2 / 50 % | 4 / 100 % | 100 % | 0.1820 | 0.0260 | 36.4 % |
 
-Выводы:
+Conclusions:
 
-- **Гейт ≤ 0,5 мс при `S = 4` выполнен с запасом 2,6×** (худший случай —
-  0,189 мс; дефолты — 0,175 мс). При 200 fps лимитер даёт
-  200 × 0,189 мс = 3,8 % секунды GPU на `S = 4` и 1,3 % на `S = 2` —
-  CPU-бюджет кадра и `hd_frame_bench` не меняются (блум — только GPU-проходы).
-- Две цепочки стоят ~1,7× одной: к четырём старым проходам добавились bright
-  вспышки и её пара blur; композит подорожал на один сэмплер маски.
-- Стоимость почти не зависит от AA-режима и от силы (50 % против 100 %,
-  30 % против 100 %): число тапов 7→25 компенсируется ¼-разрешением —
-  стоимость определяется проходами, а не настройками пользователя. VRAM —
-  +5,86 МиБ (`S = 2`) / +23,44 МиБ (`S = 4`) транзитных таргетов (строка лога
+- **The gate ≤ 0.5 ms at `S = 4` is met with a 2.6× margin** (the worst case —
+  0.189 ms; the defaults — 0.175 ms). At 200 fps the limiter gives
+  200 × 0.189 ms = 3.8 % of a second of GPU at `S = 4` and 1.3 % at `S = 2` — the
+  CPU frame budget and `hd_frame_bench` do not change (bloom is GPU passes only).
+- Two chains cost ~1.7× one: the bright pass of the flashes and its pair of blurs
+  were added to the four old passes; the composite got more expensive by one mask
+  sampler.
+- The cost depends little on the AA mode and on the strength (50 % versus 100 %,
+  30 % versus 100 %): the number of taps 7→25 is compensated by the ¼ resolution —
+  the cost is determined by the passes, not by user settings. VRAM — +5.86 MiB
+  (`S = 2`) / +23.44 MiB (`S = 4`) of transient targets (the log line
   `SDL: bloom: targets …`).
-- Попиксельная проверка (`--dump`, `S = 2`, `aa = off`): свечение добавляет
-  мягкий ореол только у эмиссивных блоков (база/вспышка/топливо), серые блоки
-  дыма, плоские участки, фон и внутренность фигур — **байт-в-байт**; ни один
-  пиксель не темнеет (аддитивный композит). Ореол одного огня занимает ~1 %
-  кадра, у `S = 2` и `S = 4` совпадает по размеру и по пику (+13/255 при 50 %).
+- The pixel-by-pixel check (`--dump`, `S = 2`, `aa = off`): the bloom adds a soft
+  halo only to the emissive blocks (base/flash/fuel), the grey smoke blocks, the
+  flat areas, the background and the interior of the shapes — **byte-for-byte**;
+  not a single pixel darkens (an additive composite). The halo of one fire
+  occupies ~1 % of the frame and is the same in size and in peak at `S = 2` and
+  `S = 4` (+13/255 at 50 %).
 
-### Лимит 200 fps
+### The 200 fps limit
 
-Главный цикл (`max_app::presentation`) содержит два независимых ожидания:
-`FramePacer::at_60hz()` (каденс отрисовки) и `FrameLimiter::at_max_fps()`
-(`MAX_RENDER_FPS = 200`) — жёсткий потолок: два нарисованных кадра не могут быть
-ближе 5 мс, независимо от пути цикла. Лимитер не трогает симуляцию: шаги даёт
-`FixedStepClock`, поэтому `snapshot`/CRC не зависят от потолка.
+The main loop (`max_app::presentation`) contains two independent waits:
+`FramePacer::at_60hz()` (the drawing cadence) and `FrameLimiter::at_max_fps()`
+(`MAX_RENDER_FPS = 200`) — a hard ceiling: two drawn frames cannot be closer than
+5 ms, regardless of the loop path. The limiter does not touch the simulation: the
+steps come from `FixedStepClock`, so `snapshot`/CRC do not depend on the ceiling.
 
-Замер: `max-brh.exe --ui --hd --aa smaa --fps` печатает раз в 60 кадров
+Measurement: `max-brh.exe --ui --hd --aa smaa --fps` prints once per 60 frames
 
 ```text
 UI: PRESENT: frames=420 avg=17.56ms max=399.41ms over_16.67ms=195 fps=60.1 max_fps=81.2 over_200fps=0 …
 ```
 
-`fps` — измеренный темп (среднее по интервалам), `max_fps` — самый быстрый
-интервал, `over_200fps` — число кадров выше потолка (гейт: **0**). Первый кадр
-прогона и первый кадр после возврата фокуса в статистику не входят: у них нет
-реального интервала (там `last_frame` сбрасывается).
+`fps` is the measured rate (the average over the intervals), `max_fps` is the
+fastest interval, `over_200fps` is the number of frames above the ceiling (the
+gate: **0**). The first frame of a run and the first frame after the focus returns
+are not included in the statistics: they have no real interval (`last_frame` is
+reset there).
 
-## GPU-нагрузка презентации (замер 2026-11-30)
+## GPU load of the presentation (measurement 2026-11-30)
 
-Владелец сообщил о **чрезмерной нагрузке на GPU** (RTX 3080 Ti) при `aa = Off`
-(путь по умолчанию). Замер ниже — ответ на «откуда», исправление и числа
-до/после.
+The owner reported an **excessive GPU load** (RTX 3080 Ti) at `aa = Off` (the
+default path). The measurement below is the answer to «where from», the fix and
+before/after numbers.
 
-### Что можно и нельзя зазонить (ограничение API)
+### What can and cannot be zoned (API limitation)
 
-- **SDL3 GPU не имеет timestamp-запросов.** В `SDL_gpu.h` нет ни `SDL_GPUQuery`,
-  ни `SDL_GetGPUTimestamp` (есть только `SDL_GPUFence`), а Vulkan-устройство и
-  его очередь создаёт и держит SDL (`SDL_ClaimWindowForGPUDevice`); приложение
-  их не видит. Поэтому `TracyVkCtxScope`/`new_gpu_context` с настоящими
-  GPU-таймстемпами записать **нечем**: `tracy-client` (0.19, `src/gpu.rs`)
-  принимает только готовые значения `gpu_timestamp` из API. Фиктивные
-  CPU-таймстемпы в GPU-контекст Tracy не отправляются — это была бы подделка
-  измерения.
-- **Canvas-путь (SDL_Renderer → D3D11 на Windows) не даёт ни пассов, ни
-  запросов** — его GPU-стоимость измеряется только суммарно, снаружи.
-- Поэтому зоны в Tracy на презентации (`canvas.*`, `gpu.*` в таблице «Зоны») —
-  это **CPU-сторона** записи и сабмита каждого прохода (сколько стоит записать
-  пасс и submit, где кадр ждёт композитор), а **GPU-время** измерено двумя
-  независимыми способами:
-  1. **`gpu_aa --bench`** — submit + fence wait, offscreen: время кадра и
-     цепочки AA (методика раздела выше; `pass ms` = один проход);
-  2. **внешние счётчики Windows `GPU Engine(pid_…engtype_3D)\Utilization
-     Percentage`** (1 Гц) на живом клиенте + `nvidia-smi` (utilization,
-     power): доля времени, которую 3D-движок занят работой процесса. Оба метода
-     дают согласованные числа (upload 4,9 МБ ≈ 1,5–1,7 мс в обоих).
+- **SDL3 GPU has no timestamp queries.** `SDL_gpu.h` has neither `SDL_GPUQuery`
+  nor `SDL_GetGPUTimestamp` (only `SDL_GPUFence`), and the Vulkan device and its
+  queue are created and held by SDL (`SDL_ClaimWindowForGPUDevice`); the
+  application does not see them. Therefore `TracyVkCtxScope`/`new_gpu_context`
+  with real GPU timestamps **cannot** be recorded at all: `tracy-client` (0.19,
+  `src/gpu.rs`) accepts only ready `gpu_timestamp` values from the API. Fake CPU
+  timestamps are not sent into the Tracy GPU context — that would be a
+  falsification of the measurement.
+- **The Canvas path (SDL_Renderer → D3D11 on Windows) gives neither passes nor
+  queries** — its GPU cost is measured only in total, from outside.
+- Therefore the Tracy zones in the presentation (`canvas.*`, `gpu.*` in the
+  «Zones» table) are the **CPU side** of recording and submitting each pass (what
+  it costs to record a pass and submit, where the frame waits for the compositor),
+  while the **GPU time** is measured in two independent ways:
+  1. **`gpu_aa --bench`** — submit + fence wait, offscreen: the time of the frame
+     and of the AA chain (the method of the section above; `pass ms` = one pass);
+  2. the **external Windows counters
+     `GPU Engine(pid_…engtype_3D)\Utilization
+     Percentage`** (1 Hz) on a live client + `nvidia-smi` (utilization, power):
+     the share of time the 3D engine is busy with the process's work. Both
+     methods give consistent numbers (upload 4.9 MB ≈ 1.5–1.7 ms in both).
 
-### GPU-время проходов (release, RTX 3080 Ti, fence-waited)
+### GPU time of the passes (release, RTX 3080 Ti, fence-waited)
 
-| проход | `S=2` (1280×960) | `S=4` (2560×1920) |
+| pass | `S=2` (1280×960) | `S=4` (2560×1920) |
 |---|---|---|
-| upload кадра (4,9 / 19,7 MiB) + submit | **1,47–1,66 мс** | **5,06–5,81 мс** |
-| FXAA (1 проход) | 0,015–0,018 мс | 0,032–0,039 мс |
-| SMAA (цепочка 3 прохода) | 0,069–0,073 мс (0,023–0,024/проход) | 0,162–0,166 мс (0,054–0,055/проход) |
-| blit + swapchain-презент, Canvas 2560×1440 (PixelArt) | ~0,18 мс (1,08 % движка) | — |
-| blit FXAA/SMAA-таргета в swapchain 2560×1440 | входит в 6,3–6,7 % ниже | — |
+| frame upload (4.9 / 19.7 MiB) + submit | **1.47–1.66 ms** | **5.06–5.81 ms** |
+| FXAA (1 pass) | 0.015–0.018 ms | 0.032–0.039 ms |
+| SMAA (chain of 3 passes) | 0.069–0.073 ms (0.023–0.024/pass) | 0.162–0.166 ms (0.054–0.055/pass) |
+| blit + swapchain present, Canvas 2560×1440 (PixelArt) | ~0.18 ms (1.08 % of the engine) | — |
+| blit of the FXAA/SMAA target into the swapchain 2560×1440 | part of the 6.3–6.7 % below | — |
 
-Вывод: **~90 % GPU-времени презентации — это upload кадра**, а не AA-проходы и
-не blit.
+Conclusion: **~90 % of the presentation GPU time is the frame upload**, not the AA
+passes and not the blit.
 
-### Найденный источник
+### The source found
 
-Абляция (временно отключённый upload, всё остальное на месте), Canvas, 60 fps,
-среднее за 8 с по счётчику 3D-движка:
+Ablation (the upload temporarily disabled, everything else in place), Canvas,
+60 fps, the average over 8 s by the 3D engine counter:
 
-| конфигурация | 3D-движок |
+| configuration | 3D engine |
 |---|---|
-| `1280×960`, upload каждый кадр (как было) | **10,90 %** (~1,8 мс/кадр) |
-| `1280×960`, upload отключён | **1,13 %** (~0,19 мс/кадр) |
-| `2560×1440` fullscreen, upload каждый кадр | 11,67 % |
-| `1280×960`, окно 1920×1440 (blit в 2,25× больше пикселей) | 10,52 % |
+| `1280×960`, upload every frame (as it was) | **10.90 %** (~1.8 ms/frame) |
+| `1280×960`, upload disabled | **1.13 %** (~0.19 ms/frame) |
+| `2560×1440` fullscreen, upload every frame | 11.67 % |
+| `1280×960`, window 1920×1440 (blit into 2.25× more pixels) | 10.52 % |
 
-Числа не зависят от размера окна/blit и падают в 9,6× при отключении upload —
-источник именно upload. Причина в бэкенде: `SDL_UpdateTexture` D3D11-рендерера
-**всегда** создаёт промежуточную staging-текстуру размером с кадр, пишет в неё и
-делает `CopySubresourceRegion` всей текстуры
-(`max-brh-vendor/SDL/src/render/direct3d11/SDL_render_d3d11.c:1517`,
-`D3D11_UpdateTextureInternal`); на каждый кадр это staging-аллокация + полная
-GPU-копия кадра. Текстура кадра при этом пересоздавалась в каждом `present`
-(`create_texture_streaming`), то есть кадр загружался целиком 60 раз в секунду.
+The numbers do not depend on the window/blit size and drop 9.6× when the upload is
+disabled — the source is exactly the upload. The reason is in the backend: the
+D3D11 renderer's `SDL_UpdateTexture` **always** creates an intermediate staging
+texture the size of the frame, writes into it and does `CopySubresourceRegion` of
+the whole texture (`max-brh-vendor/SDL/src/render/direct3d11/SDL_render_d3d11.c:1517`,
+`D3D11_UpdateTextureInternal`); per frame this is a staging allocation + a full GPU
+copy of the frame. The frame texture was also recreated in every `present`
+(`create_texture_streaming`), i.e. the frame was uploaded in full 60 times per
+second.
 
-Что **не** является источником (проверено):
+What is **not** the source (verified):
 
-- **blit/масштаб**: окно 1280×960 и 1920×1440 при одном кадре — 10,90 % против
-  10,52 %; fullscreen 2560×1440 — 11,67 %;
-- **vsync/режим презента**: Canvas создаётся с `SDL_RENDERER_VSYNC_DISABLED`
-  (SDL3 дефолт), клиент идёт ровно 60 fps, `over_200fps=0` — троттлинга нет;
-- **частота кадров**: 60 fps (пейсер), потолок 200 fps не достигается;
-- **AA не на том разрешении**: AA идёт в разрешении кадра (`S`), а не окна;
-  проходы стоят 0,02–0,07 мс (см. таблицу выше);
-- **переиспользование текстуры само по себе**: вариант «одна текстура,
-  `UpdateTexture` каждый кадр» оказался **хуже** — 18,54 % против 10,90 %:
-  запись в текстуру, которую ещё читает blit предыдущего кадра, — WAR-конфликт
-  на discard, драйвер ждёт. Пересоздание текстуры конфликта не создаёт.
+- **blit/scale**: the 1280×960 and 1920×1440 windows with one and the same frame —
+  10.90 % versus 10.52 %; fullscreen 2560×1440 — 11.67 %;
+- **vsync/present mode**: the Canvas is created with `SDL_RENDERER_VSYNC_DISABLED`
+  (the SDL3 default), the client runs exactly 60 fps, `over_200fps=0` — there is
+  no throttling;
+- **frame rate**: 60 fps (the pacer), the 200 fps ceiling is not reached;
+- **AA at the wrong resolution**: AA runs at the frame resolution (`S`), not the
+  window's; the passes cost 0.02–0.07 ms (see the table above);
+- **texture reuse by itself**: the «one texture, `UpdateTexture` every frame»
+  variant turned out **worse** — 18.54 % versus 10.90 %: writing into a texture
+  that the previous frame's blit still reads is a WAR hazard on discard, the
+  driver waits. Recreating the texture creates no hazard.
 
-### Исправление
+### The fix
 
-В обоих путях презентации пропускается **повторная загрузка байт-в-байт
-одинакового кадра** — ранее загруженные пиксели уже дают ровно ту же картинку:
+In both presentation paths the **re-upload of a byte-for-byte identical frame** is
+skipped — the previously uploaded pixels already give exactly the same picture:
 
-- `SdlWindow::present_canvas` (aa = Off): две постоянные frame-текстуры
-  (ping-pong, чтобы upload не попадал в текстуру, которую читает blit
-  предыдущего кадра) + сравнение кадра с уже загруженным
-  (`uploaded_frame`). `clear` + `copy` + `present` выполняются **каждый** кадр,
-  так что swapchain, letterbox, восстановление/перекрытие окна ведут себя как
-  раньше; пропадает только лишний upload. Смена размера кадра пересоздаёт
-  Canvas-бэкенд, поэтому пара текстур не копится по разрешениям (`S=4` — 19,7
-  МиБ каждая). Требует фичи `unsafe_textures` у `sdl3` (в вендор-форке): она
-  убирает лайфтайм `Texture<'creator>`, чтобы текстуру можно было хранить рядом
-  с её создателем; SDL уничтожает её вместе с рендерером, `Texture::destroy`
-  не вызывается (в крейте запрещён `unsafe`).
-- `GpuPresenter::present_frame` (aa = FXAA/SMAA): то же сравнение до
-  upload + AA-проходов; AA-таргет уже содержит результат для тех же пикселей,
-  поэтому blit + submit повторяются без изменений картинки.
+- `SdlWindow::present_canvas` (aa = Off): two persistent frame textures (ping-pong,
+  so that the upload does not land in the texture the previous frame's blit reads)
+  + a comparison of the frame with the already uploaded one (`uploaded_frame`).
+  `clear` + `copy` + `present` run **every** frame, so the swapchain, the
+  letterbox, window restore/overlap behave as before; only the redundant upload
+  disappears. A frame size change recreates the Canvas backend, so the texture pair
+  does not accumulate per resolution (`S=4` — 19.7 MiB each). This requires the
+  `unsafe_textures` feature of `sdl3` (in the vendor fork): it removes the
+  `Texture<'creator>` lifetime so that a texture can be stored next to its
+  creator; SDL destroys it together with the renderer, `Texture::destroy` is not
+  called (`unsafe` is forbidden in the crate).
+- `GpuPresenter::present_frame` (aa = FXAA/SMAA): the same comparison before the
+  upload + AA passes; the AA target already holds the result for the same pixels,
+  so the blit + submit are repeated without a change of the picture.
 
-### Числа до/после (один и тот же прогон: `--ui`, intro, 60 fps, 8 с, среднее)
+### Before/after numbers (one and the same run: `--ui`, intro, 60 fps, 8 s, average)
 
-| конфигурация | было, 3D-движок | стало | Δ |
+| configuration | before, 3D engine | after | Δ |
 |---|---|---|---|
-| `1280×960`, `aa off` (Canvas) | 10,90 % (~1,82 мс/кадр) | **5,0–5,5 %** (~0,83–0,91 мс/кадр) | −50…−54 % |
-| `2560×1440` fullscreen, `aa off` | 11,67 % (~1,95 мс/кадр) | **6,9–7,1 %** (~1,14–1,18 мс/кадр) | −39…−41 % |
-| `2560×1440` fullscreen, `aa fxaa` | 8,02 % | **6,30 %** | −21 % |
-| `2560×1440` fullscreen, `aa smaa` | 8,99 % | **6,69 %** | −26 % |
-| статичный экран (меню), `1280×960` | — | **0,76 %** | — |
-| статичный экран (меню), `2560×1440` | — | **1,08 %** | — |
+| `1280×960`, `aa off` (Canvas) | 10.90 % (~1.82 ms/frame) | **5.0–5.5 %** (~0.83–0.91 ms/frame) | −50…−54 % |
+| `2560×1440` fullscreen, `aa off` | 11.67 % (~1.95 ms/frame) | **6.9–7.1 %** (~1.14–1.18 ms/frame) | −39…−41 % |
+| `2560×1440` fullscreen, `aa fxaa` | 8.02 % | **6.30 %** | −21 % |
+| `2560×1440` fullscreen, `aa smaa` | 8.99 % | **6.69 %** | −26 % |
+| static screen (menu), `1280×960` | — | **0.76 %** | — |
+| static screen (menu), `2560×1440` | — | **1.08 %** | — |
 
-Доля одинаковых кадров (счётчик `canvas.skip` против `canvas.upload`) зависит от
-экрана: 80 % в интро, 98–100 % в статичном меню; в этой доле и лежит выигрыш.
-Проверка «путь изменившегося кадра не стал медленнее»: при принудительном upload
-каждого кадра ping-pong даёт **10,62 %** против 10,90 % у старого
-create-per-frame — регрессии нет, а пересоздание текстуры (лишние ~120 МиБ
-отложенных аллокаций VRAM) убрано.
+The share of identical frames (the `canvas.skip` counter against `canvas.upload`)
+depends on the screen: 80 % in the intro, 98–100 % in a static menu; the gain lies
+in this share. The check «the changed-frame path has not become slower»: with a
+forced upload of every frame the ping-pong gives **10.62 %** versus 10.90 % for the
+old create-per-frame — there is no regression, and the texture recreation (an
+extra ~120 MiB of deferred VRAM allocations) is gone.
 
-Картинка не меняется по построению: пропускается только загрузка тех же самых
-байт, пиксели в текстуре и blit те же (проверено скриншотом окна и golden 1:1,
-который вообще не касается презентации).
+The picture does not change by construction: only the upload of the very same bytes
+is skipped, the pixels in the texture and the blit are the same (verified by a
+window screenshot and by the golden 1:1, which does not touch the presentation at
+all).
 
-### Как повторить
+### How to reproduce
 
 ```sh
-# 1. per-pass GPU-время (upload / FXAA / SMAA): offscreen, fence wait
+# 1. per-pass GPU time (upload / FXAA / SMAA): offscreen, fence wait
 cargo run -p max_render --features sdl-from-source --release --example gpu_aa -- --bench
 
-# 2. живой клиент: занять окно и снять нагрузку с процесса (PowerShell, 1 Гц)
-#    счётчик Windows GPU Engine по pid клиента; было/стало считается по этому CSV
+# 2. live client: occupy the window and sample the process load (PowerShell, 1 Hz)
+#    the Windows GPU Engine counter by the client pid; before/after from this CSV
 typeperf "\GPU Engine(pid_<PID>*)\Utilization Percentage" -sc 8 -si 1 -o gpu.csv -y
 
-# 3. Tracy: состав кадра и доля пропущенных upload (count `canvas.skip`)
+# 3. Tracy: the frame composition and the share of skipped uploads (`canvas.skip` count)
 max-brh.exe --ui --fps --tracy
 ```
 
-## RenderDoc: покадровый разбор презентации
+## RenderDoc: per-frame analysis of the presentation
 
-RenderDoc нужен там, где Tracy показывает только стенное время `present`:
-форматы, draw call'ы, пассы, letterbox и реальную GPU-работу.
+RenderDoc is needed where Tracy shows only the wall-clock time of `present`:
+formats, draw calls, passes, the letterbox and the real GPU work.
 
-### Два пути вывода (`max_render::sdl_window`)
+### The two output paths (`max_render::sdl_window`)
 
-| Режим | Бэкенд | Что в кадре |
+| Mode | Backend | What is in the frame |
 |---|---|---|
-| `--aa off` (и всегда при `S=1`) | SDL3 **Canvas** (`SDL_Renderer`) | upload кадра в streaming-текстуру + `copy` в окно с nearest; API выбирает SDL (на Windows обычно D3D11) |
-| `--aa fxaa` / `smaa` (только `S>1`) | SDL3 **GPU API**, устройство создано под SPIR-V → **Vulkan** | copy pass (upload), render pass FXAA (fullscreen triangle), blit в swapchain `content_rect` с очисткой полей, submit |
+| `--aa off` (and always at `S=1`) | SDL3 **Canvas** (`SDL_Renderer`) | upload of the frame into a streaming texture + `copy` into the window with nearest; the API is chosen by SDL (usually D3D11 on Windows) |
+| `--aa fxaa` / `smaa` (only `S>1`) | SDL3 **GPU API**, the device created for SPIR-V → **Vulkan** | copy pass (upload), FXAA render pass (fullscreen triangle), blit into the swapchain `content_rect` with the bars cleared, submit |
 
-`aa` — параметр слоя вывода, не рендера: кадр `640·S × 480·S` один и тот же,
-различается только последний проход. При `S=1` режим принудительно `off`
-(`settings::resolve`), поэтому 1:1-путь в GPU не заходит. Если устройства/шейдера
-нет, печатается `SDL: GPU-сглаживание недоступно (…) — сглаживание переключено
-на off` и кадр идёт через Canvas.
+`aa` is a parameter of the output layer, not of rendering: the `640·S × 480·S`
+frame is one and the same, only the last pass differs. At `S=1` the mode is forced
+to `off` (`settings::resolve`), so the 1:1 path does not enter the GPU. If there is
+no device/shader, the line
+`SDL: GPU-сглаживание недоступно (…) — сглаживание переключено
+на off` (quoted log, RU) is printed and the frame goes through Canvas.
 
-### Как снять кадр
+### How to capture a frame
 
-1. Собрать GUI (`cargo build -p max_app`, release для честного кадра).
-2. В RenderDoc: **Launch Application** → Executable `max-brh.exe`, Working
-   Directory — корень репозитория/`max-brh` (чтобы нашлись `max-original` и
-   `settings.jsonc`), Command line:
-   `--ui --hd --aa fxaa` (Vulkan-путь) или `--ui --aa off` (Canvas-путь).
-   Запускать **из RenderDoc**: SDL грузит `vulkan-1.dll`/`d3d11.dll` динамически,
-   инъекция работает при старте процесса, attach к уже запущенному окну для
-   Vulkan ненадёжен.
-3. Дать игре дойти до кадра партии, нажать **F12** (или *Capture Frame(s)
-   Immediately*). Для конкретного кадра — *Capture Frame N* / задержка захвата.
-4. Открыть захват: **Event Browser** → найти `vkQueuePresentKHR` (Vulkan) или
-   present Canvas-бэкенда, раскрыть command buffer.
+1. Build the GUI (`cargo build -p max_app`, release for an honest frame).
+2. In RenderDoc: **Launch Application** → Executable `max-brh.exe`, Working
+   Directory — the repository root/`max-brh` (so that `max-original` and
+   `settings.jsonc` are found), Command line:
+   `--ui --hd --aa fxaa` (the Vulkan path) or `--ui --aa off` (the Canvas path).
+   Launch **from RenderDoc**: SDL loads `vulkan-1.dll`/`d3d11.dll` dynamically,
+   injection works at process start, attaching to an already running window is
+   unreliable for Vulkan.
+3. Let the game reach a game frame, press **F12** (or *Capture Frame(s)
+   Immediately*). For a specific frame — *Capture Frame N* / a capture delay.
+4. Open the capture: **Event Browser** → find `vkQueuePresentKHR` (Vulkan) or the
+   present of the Canvas backend, expand the command buffer.
 
-### Что смотреть (Vulkan / SDL_gpu)
+### What to look at (Vulkan / SDL_gpu)
 
-- **Пассы.** В одном command buffer `GpuPresenter::present`: copy pass
-  (upload `RgbaBuffer` → source texture `R8G8B8A8_UNORM`), render pass с
-  `fxaa.frag` (один fullscreen-triangle draw), blit в swapchain по `content_rect`
-  (`B8g8r8a8Unorm`) с очисткой полей (letterbox). Пасса FXAA **не должно быть**
-  при `aa=off`.
-- **Текстуры.** Source/aa-текстура — кадр `640·S × 480·S`; swapchain-образ —
-  тот же кадр в `content_rect` и чёрные поля по краям. Смотреть Texture Viewer:
-  цвет, отсутствие вертикального флипа, целочисленный nearest-апскейл.
-- **Пайплайн.** SPIR-V шейдеры (`fxaa.vert/frag`), раскладка ресурсов SDL3 GPU
-  для SPIR-V (`set 2` — сэмплеры, `set 3` — uniform-блок), 16-байтный
-  uniform (`FXAA_LUMA_THRESHOLD = 1/32`). Тексельный шаг шейдер берёт из
-  `textureSize()`, а не из uniform.
-- **Ориентация.** Viewport SDL3 GPU флипнут (`y=+1` — верх, `gpu-aa-design.md`);
-  если Texture Viewer показывает кадр вверх ногами — это состояние viewport, а не
-  баг кадра.
-- **Чего в захвате нет.** HD-слои (тайлы/спрайты/шрифты) декодируются на CPU в
-  `max_assets`/`max_app::hd`; в VRAM лежат только кадровые текстуры и swapchain.
-  Искать «загрузку HD-ассетов» в GPU-захвате бессмысленно — это CPU-путь.
+- **Passes.** In one command buffer `GpuPresenter::present`: copy pass (upload
+  `RgbaBuffer` → source texture `R8G8B8A8_UNORM`), a render pass with `fxaa.frag`
+  (one fullscreen-triangle draw), blit into the swapchain by `content_rect`
+  (`B8g8r8a8Unorm`) with the bars cleared (letterbox). The FXAA pass **must not**
+  be there at `aa=off`.
+- **Textures.** The source/aa texture is the `640·S × 480·S` frame; the swapchain
+  image is the same frame in `content_rect` and black bars at the edges. Look at
+  the Texture Viewer: the colour, the absence of a vertical flip, the integer
+  nearest upscale.
+- **Pipeline.** The SPIR-V shaders (`fxaa.vert/frag`), the SDL3 GPU resource layout
+  for SPIR-V (`set 2` — samplers, `set 3` — the uniform block), the 16-byte uniform
+  (`FXAA_LUMA_THRESHOLD = 1/32`). The shader takes the texel step from
+  `textureSize()`, not from the uniform.
+- **Orientation.** The SDL3 GPU viewport is flipped (`y=+1` is the top,
+  `gpu-aa-design.md`); if the Texture Viewer shows the frame upside down, that is
+  the viewport state, not a frame bug.
+- **What the capture does not contain.** The HD layers (tiles/sprites/fonts) are
+  decoded on the CPU in `max_assets`/`max_app::hd`; only the frame textures and the
+  swapchain lie in VRAM. Looking for «HD asset loading» in a GPU capture is
+  pointless — it is a CPU path.
 
-### Что смотреть (Canvas)
+### What to look at (Canvas)
 
-- Бэкенд SDL_Renderer: один upload кадра и `copy` в окно, без FXAA-пасса;
-  кадр побайтово равен выходу `App::render_frame` (или `hd_buffer` в HD).
-- Полезно как эталон: `aa=off` в HD и `S=1` — исторический путь; любые
-  отличия от него в GPU-пути при `aa=off` — регрессия (гейт
+- The SDL_Renderer backend: one frame upload and a `copy` into the window, without
+  an FXAA pass; the frame is byte-for-byte equal to the output of
+  `App::render_frame` (or `hd_buffer` in HD).
+- Useful as a reference: `aa=off` in HD and `S=1` is the historical path; any
+  divergence from it in the GPU path at `aa=off` is a regression (the gate
   `the_hd_frame_is_the_current_hd_frame`).
 
-## Связь с `hd_frame_bench.rs`
+## Relation to `hd_frame_bench.rs`
 
-`hd_frame_bench` (`crates/max_app/examples/hd_frame_bench.rs`) — headless-замер
-**CPU-кадра** ремастера: `App::render_frame_hd` в цикле, median/mean/fps/бюджет
-60 Гц и VRAM-квота `HdStats` (`HD-BENCH …`). Он **не** вызывает `present`, не
-создаёт окно и не зависит от `aa` — поэтому GPU-проход и блит в нём не видны
-(это зафиксировано в `remaster-hd.md` §R7 и `gpu-aa-design.md`).
+`hd_frame_bench` (`crates/max_app/examples/hd_frame_bench.rs`) is a headless
+measurement of the remaster **CPU frame**: `App::render_frame_hd` in a loop,
+median/mean/fps/the 60 Hz budget and the `HdStats` VRAM quota (`HD-BENCH …`). It
+does **not** call `present`, does not create a window and does not depend on `aa` —
+so the GPU pass and the blit are not visible in it (this is recorded in
+`remaster-hd.md` §R7 and `gpu-aa-design.md`).
 
-| Инструмент | Отвечает на вопрос |
+| Tool | Answers the question |
 |---|---|
-| `hd_frame_bench` | сколько стоит CPU-кадр `S` (медиана/среднее/fps/бюджет) и влезает ли VRAM в квоту |
-| `gpu_aa --bench` | сколько стоит GPU-цепочка AA (`Off`/FXAA/SMAA) при `S=2/4` и какой fps даёт output-путь |
-| Tracy | из чего состоит кадр: доли `render_frame_hd`/`render_frame_1_1`, `update_visual_units`, `App::tick`, `GameState::tick` |
-| RenderDoc | что делает GPU в `present`: пассы, форматы, draw call'ы, letterbox |
+| `hd_frame_bench` | what the CPU frame `S` costs (median/average/fps/budget) and whether the VRAM fits the quota |
+| `gpu_aa --bench` | what the GPU AA chain (`Off`/FXAA/SMAA) costs at `S=2/4` and what fps the output path gives |
+| Tracy | what the frame consists of: the shares of `render_frame_hd`/`render_frame_1_1`, `update_visual_units`, `App::tick`, `GameState::tick` |
+| RenderDoc | what the GPU does in `present`: passes, formats, draw calls, letterbox |
 
-Команды (один и тот же кадр, четыре ответа):
+The commands (one and the same frame, four answers):
 
 ```sh
-# число: CPU-кадр S=2, без окна
+# the number: the CPU frame S=2, without a window
 cargo run -p max_app --no-default-features --release --example hd_frame_bench -- \
     --scale 2 --frames 30
 
-# стоимость AA: FPU-цепочки Off/FXAA/SMAA при S=2 и S=4 (нужен GPU)
+# the AA cost: the FPU chain Off/FXAA/SMAA at S=2 and S=4 (a GPU is needed)
 cargo run -p max_render --features sdl-from-source --release --example gpu_aa -- --bench
 
-# атрибуция: те же кадры как зоны `render_frame_hd` + фрейм-маркеры
+# the attribution: the same frames as `render_frame_hd` zones + frame markers
 MAXBRH_TRACY=1 cargo run -p max_app --no-default-features --release \
     --features profile-tracy --example hd_frame_bench -- --scale 2 --frames 30
 
-# GPU: живой клиент, `aa=fxaa`, кадр из RenderDoc
+# GPU: live client, `aa=fxaa`, a frame from RenderDoc
 cargo run -p max_app --release -- --ui --hd --aa fxaa --tracy
 ```
 
-Порядок разбора типичной проблемы: сначала `hd_frame_bench` (укладывается ли
-CPU-кадр в бюджет), затем Tracy (какая зона съедает время), затем RenderDoc
-(если виноват GPU-проход `present`, а не CPU-кадр). Debug-сборка бенча на
-порядок медленнее — числа R0 (`~21 мс` при `S=2`, `~83 мс` при `S=4` в CPU-пути)
-получены release-сборкой.
+The order of analysing a typical problem: first `hd_frame_bench` (whether the CPU
+frame fits the budget), then Tracy (which zone eats the time), then RenderDoc (if
+the GPU pass of `present` is to blame, not the CPU frame). A debug build of the
+bench is an order of magnitude slower — the R0 numbers (`~21 ms` at `S=2`,
+`~83 ms` at `S=4` in the CPU path) were obtained with a release build.
 
-## Проверки
+## Checks
 
 ```sh
-# обычная сборка: без фичи, поведение прежнее
+# the normal build: without the feature, the behavior as before
 cargo check --workspace
 
-# профилировочная сборка
+# the profiling build
 cargo check -p max_core -p max_app --features profile-tracy
-# то же для крейта презентации (зоны canvas.*/gpu.*)
+# the same for the presentation crate (the canvas.*/gpu.* zones)
 cargo check -p max_render --features sdl-from-source,profile-tracy
 
-# детерминизм/golden без фичи (обязательный гейт)
+# determinism/golden without the feature (a mandatory gate)
 cargo nextest run -p max_core -p max_app --no-default-features
 
-# smoke: клиент стартует без сервера и не падает; digest тот же, что без --tracy
-# (обе команды — на профилировочной сборке)
+# smoke: the client starts without a server and does not crash; the digest is the
+# same as without --tracy (both commands — on the profiling build)
 max-brh.exe --demo max-original/SAVE1.CAM --turns 2 --tracy
 max-brh.exe --demo max-original/SAVE1.CAM --turns 2
 ```
 
-Гейты обёрток: unit — `max-brh/crates/max_core/src/tracy_tests.rs` (без фичи
-`is_compiled() == false`, зона не меняет обёрнутый код, включая ранний `return`,
-клиент не запущен до `start()`); интеграционный —
-`max-brh/crates/max_core/tests/profile_tracy.rs` (тот же сценарий до и после
-`start()` даёт одинаковые `state_digest` и `snapshot_bytes`).
+Wrapper gates: unit — `max-brh/crates/max_core/src/tracy_tests.rs` (without the
+feature `is_compiled() == false`, the zone does not change the wrapped code,
+including an early `return`, the client is not started before `start()`);
+integration — `max-brh/crates/max_core/tests/profile_tracy.rs` (the same scenario
+before and after `start()` gives the same `state_digest` and `snapshot_bytes`).
 
-## Ссылки
+## References
 
-- `max-brh/crates/max_core/src/tracy.rs` — обёртки и макросы; `Cargo.toml` —
-  optional-зависимость и фича.
-- `max-brh/crates/max_app/src/main.rs` — `--tracy`/`MAXBRH_TRACY`, зона
-  `present`, фрейм-маркер главного цикла.
+- `max-brh/crates/max_core/src/tracy.rs` — the wrappers and macros; `Cargo.toml` —
+  the optional dependency and the feature.
+- `max-brh/crates/max_app/src/main.rs` — `--tracy`/`MAXBRH_TRACY`, the `present`
+  zone, the main-loop frame marker.
 - `max-brh/crates/max_app/src/render.rs`, `max-brh/crates/max_app/src/lib.rs` —
-  зоны кадра и кадра приложения.
-- `max-brh/crates/max_render/src/{sdl_window,gpu_present}.rs` — Canvas/GPU-пути
-  презентации; `shaders/fxaa.*`.
-- `development/remaster-hd.md` §R7, `development/gpu-aa-design.md` —
-  HD-пайплайн и GPU-AA; `development/r0-measurements.md` — числа R0.
-- `crates/max_app/examples/hd_frame_bench.rs` — CPU-бенч.
+  the frame and application-frame zones.
+- `max-brh/crates/max_render/src/{sdl_window,gpu_present}.rs` — the Canvas/GPU
+  presentation paths; `shaders/fxaa.*`.
+- `development/remaster-hd.md` §R7, `development/gpu-aa-design.md` — the HD
+  pipeline and GPU AA; `development/r0-measurements.md` — the R0 numbers.
+- `crates/max_app/examples/hd_frame_bench.rs` — the CPU bench.

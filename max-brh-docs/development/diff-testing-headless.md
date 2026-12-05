@@ -1,42 +1,45 @@
-# Дифференциальное тестирование C++-headless: разведка
+# Differential testing of the C++-headless: reconnaissance
 
-**Версия 0.1 (Разработчик) · 2026-11-25.**
+**Version 0.1 (Developer) · 2026-11-25.**
 
-Объект: `bin/linux-server-template/max-port` — C++-headless (Linux x64 ELF, MAX_HEADLESS),
-57 994 768 Б, sha256 `31ad63198585e635ff9f987705d1f63c82640e1dffeeffaa91b7c16a0c4bb3ec0`,
-BuildID `38b44c3086000c210e6d46a9e1fc8168a3f9867f`, с отладочной информацией
-(путь сборки — `/src/src/server.cpp`).
+Subject: `bin/linux-server-template/max-port` — C++-headless (Linux x64 ELF, MAX_HEADLESS),
+57 994 768 B, sha256 `31ad63198585e635ff9f987705d1f63c82640e1dffeeffaa91b7c16a0c4bb3ec0`,
+BuildID `38b44c3086000c210e6d46a9e1fc8168a3f9867f`, with debug information
+(build path — `/src/src/server.cpp`).
 
-Окружение разведки: Docker Desktop 29.4.1, образы `ubuntu:24.04` и `max-port-build:latest`,
-WSL Ubuntu 22.04, нативная консольная сборка Rust `bin/target-headless/release/max-brh.exe`.
+Reconnaissance environment: Docker Desktop 29.4.1, images `ubuntu:24.04` and
+`max-port-build:latest`, WSL Ubuntu 22.04, the native console client build of Rust
+`bin/target-headless/release/max-brh.exe`.
 
-Задача — только разведка: корпус сценариев не строился, файлы кода и оракулы не изменялись.
+The task is reconnaissance only: no scenario corpus was built, no code files or oracles were
+modified.
 
-> **Ограничение источника.** Исходники форка с `--server` в текущем checkout отсутствуют:
-> каталог `src/` удалён коммитом `4a25dc8 Cleanup`; `max-cpp-port/` — чистый Оракул Klei
-> (`711b3de`). Тот же `src/` восстановим из истории (`4478caa`, `23d8fce`) и совпадает с
-> бинарём по строкам и символам; DWARF ссылается на `/src/src/server.cpp`. Поэтому интерфейс
-> исследован по бинарю (символы `Server_Main`, дизассемблер `main`, строки) и по исходникам
-> из истории; ссылки на «src/… (4478caa)» означают файл из этого коммита.
+> **Source limitation.** The sources of the fork with `--server` are absent from the current
+> checkout: the `src/` directory was deleted by commit `4a25dc8 Cleanup`; `max-cpp-port/` is
+> the pure Klei Oracle (`711b3de`). The same `src/` is recoverable from history (`4478caa`,
+> `23d8fce`) and matches the binary in strings and symbols; DWARF references
+> `/src/src/server.cpp`. Therefore the interface was studied from the binary (symbols
+> `Server_Main`, the disassembler of `main`, strings) and from the sources in history;
+> references to "src/… (4478caa)" mean the file from that commit.
 
-## Краткие ответы
+## Quick answers
 
-| № | Вопрос | Ответ | Ключевое доказательство |
+| No. | Question | Answer | Key evidence |
 |---|---|---|---|
-| 1 | Принимает ли headless `load <save> + N ticks`? | **Нет.** Единственный распознаваемый аргумент — `--server`; сейв и число тиков не принимаются, конфигурация — `settings.json` | `main()` (4478caa) перебирает `argv` и сравнивает только с `--server`; лишние аргументы игнорируются (прогоны ниже) |
-| 2 | Детерминирован ли (два прогона → одинаковый digest)? | **В такой постановке — нет.** Ни загрузки сейва, ни счётчика тиков, ни дампа digest; сид = `time(nullptr)` хоста (пакет 13), поэтому два независимых запуска — разные партии. При одинаковом сиде генерация карты воспроизводится бит-в-бит | `networkmenu.cpp` (4478caa):197-201 и `game_manager.cpp`:3098-3103; `randomizer.cpp`:34-54; опыты с `faketime`: RNG-чекпоинты совпали у трёх прогонов с одним временем и разошлись с другим |
-| 3 | Совпадает ли digest C++ с Rust на развёрнутом сценарии? | **Digest — нет:** C++-headless не выдаёт `state_digest`/`replay_digest` (`hex_digest` в бинаре — SHA256 игровых данных). **CRC — да:** пакет 45 (`GameManager_GetUnitListChecksum` = Rust `state_checksum`) арбитр сверяет каждый ход; на живом сценарии 2×Rust + C++ CRC совпал за 5 и 50 ходов, desync нет | `game_manager.cpp` (4478caa):2442–2530; `crc.rs`:174–198; прогоны `live-smoke-mixed.sh` 5/50 |
-| 4 | Если не совпадает — в чём расхождение, локализуется? | Локализация есть по номеру хода и снимку юнитов (`desync-turn{N}.txt`, все поля CRC + `order`/`order_state`) и по RNG-чекпоинтам фаз генерации карты. Экономика и внутреннее состояние ИИ в CRC не входят — только косвенно, через состояние юнитов | `game_manager.cpp` (4478caa):2387–2440; `randomizer.cpp`:52–58; `remote.cpp` (4478caa):2207–2231 |
+| 1 | Does the headless accept `load <save> + N ticks`? | **No.** The only recognized argument is `--server`; neither a save nor a tick count is accepted, the configuration is `settings.json` | `main()` (4478caa) iterates over `argv` and compares only against `--server`; extra arguments are ignored (runs below) |
+| 2 | Is it deterministic (two runs → the same digest)? | **In that formulation — no.** There is no save loading, no tick counter, no digest dump; the seed = the host's `time(nullptr)` (packet 13), so two independent launches are different matches. With the same seed, map generation is reproduced bit-for-bit | `networkmenu.cpp` (4478caa):197-201 and `game_manager.cpp`:3098-3103; `randomizer.cpp`:34-54; experiments with `faketime`: RNG checkpoints matched in three runs with the same time and diverged with another |
+| 3 | Does the C++ digest match Rust on a deployed scenario? | **Digest — no:** the C++-headless does not emit `state_digest`/`replay_digest` (`hex_digest` in the binary is the SHA256 of the game data). **CRC — yes:** packet 45 (`GameManager_GetUnitListChecksum` = Rust `state_checksum`) is verified by the arbiter every turn; on a live scenario 2×Rust + C++ CRC matched over 5 and 50 turns, no desync | `game_manager.cpp` (4478caa):2442–2530; `crc.rs`:174–198; runs of `live-smoke-mixed.sh` 5/50 |
+| 4 | If it does not match — what is the divergence, is it localized? | Localization exists by turn number and unit snapshot (`desync-turn{N}.txt`, all CRC fields + `order`/`order_state`) and by RNG checkpoints of the map generation phases. The economy and the AI's internal state are not part of the CRC — only indirectly, through the unit state | `game_manager.cpp` (4478caa):2387–2440; `randomizer.cpp`:52–58; `remote.cpp` (4478caa):2207–2231 |
 
-## 1. Вопрос 1 — интерфейс headless
+## 1. Question 1 — the headless interface
 
-### 1.1. Как объект запускается в проекте
+### 1.1. How the object is launched in the project
 
-`max-brh-cicd/scripts/live-smoke.sh` сам `max-port` не запускает: он поднимает Horizon с
-`max-brh-server/smoke_config.toml`, а в секции `[max]` этого конфига указаны
+`max-brh-cicd/scripts/live-smoke.sh` does not launch `max-port` itself: it brings up Horizon
+with `max-brh-server/smoke_config.toml`, and in the `[max]` section of this config it specifies
 `executable = "/src/bin/linux-server-template/max-port"`, `template_dir`, `session_root`,
-`game_data` и диапазон UDP-портов. Horizon через крейт `max_session` создаёт на каждую игру
-отдельный каталог-сессию и запускает процесс так
+`game_data` and the UDP port range. Horizon, via the `max_session` crate, creates a separate
+session directory for each game and launches the process as follows
 (`max-brh-server/crates/max_session/src/manager.rs:273-301`):
 
 ```text
@@ -46,73 +49,74 @@ Command::new(<session_dir>/max-port)
     .env("LD_LIBRARY_PATH", <session_dir>)
 ```
 
-То есть **единственный аргумент — `--server`**, а вся конфигурация лежит в
-`settings.json` каталога сессии. Прямые запуски в репозитории:
-`max-brh-cicd/scripts/verify-linux-template.sh` и
-`max-brh-cicd/scripts/run-linux-server-with-data.sh` — оба выполняют
+That is, **the only argument is `--server`**, and the whole configuration lives in
+`settings.json` of the session directory. Direct launches in the repository:
+`max-brh-cicd/scripts/verify-linux-template.sh` and
+`max-brh-cicd/scripts/run-linux-server-with-data.sh` — both execute
 `timeout ... env LD_LIBRARY_PATH=. ./max-port --server`.
 
-### 1.2. Разбор аргументов командной строки
+### 1.2. Command-line argument parsing
 
-`main()` форка (4478caa) устроен так: перебор `argv[1..]`, `strcmp` с `--server`, при
-совпадении — `Server_Main()`, иначе — обычный GUI-путь. Справки нет, других ключей нет.
-Дизассемблер бинаря подтверждает: единственная строка-аргумент в бинаре — `--server`,
-`Server_Main()` — отдельный символ по адресу `0x38b89b`.
+`main()` of the fork (4478caa) works as follows: it iterates over `argv[1..]`, does `strcmp`
+against `--server`, on a match — `Server_Main()`, otherwise — the regular GUI path. There is no
+help, there are no other keys. The binary disassembly confirms: the only argument string in the
+binary is `--server`, `Server_Main()` is a separate symbol at address `0x38b89b`.
 
-Проверено прогонами (Docker, `ubuntu:24.04`, данные `max-original`):
+Verified by runs (Docker, `ubuntu:24.04`, `max-original` data):
 
-| Команда | Результат |
+| Command | Result |
 |---|---|
-| `./max-port` | GUI-путь; в контейнере без дисплея — exit 1, создаётся `crashes/` |
-| `./max-port --help` | то же (GUI); текст справки не выводится |
-| `./max-port --load /src/max-original/SAVE1.CAM --turns 5` | то же (GUI), аргументы не распознаны |
-| `./max-port --server --load /src/max-original/SAVE1.CAM --turns 5` | сервер; вывод идентичен `--server` без лишних аргументов |
-| `./max-port --server` | `SERVER: entry`, `SERVER: initializing resources`, `SERVER: resources ready`, далее ожидание |
+| `./max-port` | the GUI path; in a container without a display — exit 1, `crashes/` is created |
+| `./max-port --help` | the same (GUI); no help text is printed |
+| `./max-port --load /src/max-original/SAVE1.CAM --turns 5` | the same (GUI), the arguments are not recognized |
+| `./max-port --server --load /src/max-original/SAVE1.CAM --turns 5` | the server; the output is identical to `--server` without extra arguments |
+| `./max-port --server` | `SERVER: entry`, `SERVER: initializing resources`, `SERVER: resources ready`, then waiting |
 
-Проверенная команда «load + ticks» (лишние ключи не распознаны):
+The verified "load + ticks" command (the extra keys are not recognized):
 
 ```bash
 cd /tmp/max-server && LD_LIBRARY_PATH=. ./max-port --server \
   --load /src/max-original/SAVE1.CAM --turns 50
-# вывод идентичен `./max-port --server`; ни сейв, ни 50 тиков не применяются
+# the output is identical to `./max-port --server`; neither the save nor the 50 ticks are applied
 ```
 
-`Server_Main()` (4478caa:39-92): выставляет `SDL_VIDEODRIVER=dummy` и
-`SDL_AUDIODRIVER=dummy`, инициализирует ресурсы, транспорт, вызывает
-`Remote_Lobby(true)`, затем `GameManager_GameLoop()`. Консоль (stdin) не читается:
-никакого командного интерфейса у сервера нет.
+`Server_Main()` (4478caa:39-92): sets `SDL_VIDEODRIVER=dummy` and
+`SDL_AUDIODRIVER=dummy`, initializes resources, the transport, calls
+`Remote_Lobby(true)`, then `GameManager_GameLoop()`. The console (stdin) is not read:
+the server has no command interface at all.
 
-**Ответ: нет, `load <save> + N ticks` headless не принимает.** Ни `--load`, ни позиционного
-аргумента сейва, ни `--turns`; лишние аргументы молча игнорируются.
+**Answer: no, the headless does not accept `load <save> + N ticks`.** Neither `--load`, nor a
+positional save argument, nor `--turns`; extra arguments are silently ignored.
 
-### 1.3. Конфигурация вместо аргументов
+### 1.3. Configuration instead of arguments
 
-`settings.json` (в каталоге сессии; шаблон — `bin/linux-server-template/settings.json`):
+`settings.json` (in the session directory; the template is
+`bin/linux-server-template/settings.json`):
 
-| Секция | Ключ | Смысл |
+| Section | Key | Meaning |
 |---|---|---|
-| `SETUP` | `game_data` | каталог `MAX.RES` |
-| `OPTIONS` | `world` | планета 0..23 |
-| | `timer`, `endturn` | таймеры хода/конца хода, с |
-| | `play_mode` | пошаговый/реальный режим |
-| | `start_gold`, `victory_type`, `victory_limit` | экономика и условие победы |
-| | `raw_resource`, `fuel_resource`, `gold_resource`, `alien_derelicts` | уровни ресурсов |
-| `TEAMS` | `*_team_player` | тип команды: 0 NONE, 1 PLAYER, 2 COMPUTER, 3 REMOTE |
-| `NETWORK_SETTINGS` | `host_address`, `host_port`, `server_session_ticket` | ENet-адрес и тикет сессии |
-| `DEBUG` | `server_mode` | включает серверный режим (`remote.cpp`:794) |
-| | `server_min_players` | сколько слотов ждать до старта (по умолчанию 2, `settings.cpp`:46) |
-| | `server_desync_test` | тест-хук искусственного десинка (по умолчанию 0, `settings.cpp`:47) |
-| | `auto_save` | автосейв слота 10 на каждом командном ходе |
+| `SETUP` | `game_data` | the `MAX.RES` directory |
+| `OPTIONS` | `world` | planet 0..23 |
+| | `timer`, `endturn` | turn/end-turn timers, s |
+| | `play_mode` | turn-based/real-time mode |
+| | `start_gold`, `victory_type`, `victory_limit` | economy and victory condition |
+| | `raw_resource`, `fuel_resource`, `gold_resource`, `alien_derelicts` | resource levels |
+| `TEAMS` | `*_team_player` | team type: 0 NONE, 1 PLAYER, 2 COMPUTER, 3 REMOTE |
+| `NETWORK_SETTINGS` | `host_address`, `host_port`, `server_session_ticket` | ENet address and session ticket |
+| `DEBUG` | `server_mode` | enables server mode (`remote.cpp`:794) |
+| | `server_min_players` | how many slots to wait for before the start (default 2, `settings.cpp`:46) |
+| | `server_desync_test` | artificial desync test hook (default 0, `settings.cpp`:47) |
+| | `auto_save` | autosave of slot 10 on every team turn |
 
-`max_session` перезаписывает `settings.json` под конкретную сессию
-(`max-brh-server/crates/max_session/src/settings.rs`): первые `min_players` слотов —
-открытые (`team_player=0`, после входа клиента становятся `REMOTE=3`), остальные —
+`max_session` rewrites `settings.json` for the specific session
+(`max-brh-server/crates/max_session/src/settings.rs`): the first `min_players` slots are
+open (`team_player=0`, after a client joins they become `REMOTE=3`), the rest are
 `COMPUTER=2`.
 
-### 1.4. Точные команды запуска
+### 1.4. Exact launch commands
 
-Прямой запуск с данными игры (рекомендуемый способ разведки; шаблон копируется в
-`/tmp`, `game_data` патчится на `max-original`):
+Direct launch with the game data (the recommended reconnaissance method; the template is
+copied to `/tmp`, `game_data` is patched to `max-original`):
 
 ```bash
 docker run --rm \
@@ -121,14 +125,14 @@ docker run --rm \
   ubuntu:24.04 bash /src/max-brh-cicd/scripts/run-linux-server-with-data.sh /srv
 ```
 
-Минимальный эквивалент внутри контейнера (после копирования шаблона в рабочий каталог и
-правки `SETUP.game_data`):
+Minimal equivalent inside the container (after copying the template to the working directory
+and editing `SETUP.game_data`):
 
 ```bash
 cd /tmp/max-server && LD_LIBRARY_PATH=. ./max-port --server
 ```
 
-Через Horizon (боевой путь сессии; так запускает live-smoke):
+Via Horizon (the production session path; this is how live-smoke launches):
 
 ```bash
 docker run -d --name horizon-live -v "D:/dev/max-port-debug:/src" -w /src/max-brh-server \
@@ -137,349 +141,356 @@ docker run -d --name horizon-live -v "D:/dev/max-port-debug:/src" -w /src/max-br
    ./target/release/horizon --config smoke_config.toml"
 ```
 
-Дальше `max_session` сам запускает `max-port --server` в каталоге
+After that, `max_session` itself launches `max-port --server` in the directory
 `/tmp/horizon-sessions/<game_id>/`.
 
-### 1.5. Что сервер умеет без клиентов
+### 1.5. What the server can do without clients
 
-Если в `settings.json` поставить `server_min_players: 0` и все команды сделать
-`COMPUTER` (`*_team_player: 2`), сервер стартует партию **сам**, без единого клиента:
-идут ходы ИИ, пишется `ai_log.txt` и на каждом командном ходе — автосейв слота 10
-(`game_manager.cpp` (4478caa):522-546). Проверено: в каталоге появляются
-`ai_log.txt` (сотни КБ трассы ИИ) и `save10.mlt` (около 790 КБ). Остановить такую
-партию извне можно только сигналом или условием победы `victory_limit`
-(`menu.cpp`:582, Оракул Klei); счётчика тиков нет. Кампанийные миссии и произвольные
-сейвы в этом режиме недоступны: сервер всегда создаёт новую партию по `settings.json`
-и лобби, поэтому «миссия 1 + 50 тиков» на нём не запускается.
+If `server_min_players: 0` is set in `settings.json` and all teams are made
+`COMPUTER` (`*_team_player: 2`), the server starts a match **by itself**, without a single
+client: AI turns run, `ai_log.txt` is written, and on every team turn — an autosave of slot 10
+(`game_manager.cpp` (4478caa):522-546). Verified: `ai_log.txt` (hundreds of KB of the AI trace)
+and `save10.mlt` (about 790 KB) appear in the directory. Stopping such a match externally is
+possible only by a signal or the `victory_limit` victory condition
+(`menu.cpp`:582, Klei Oracle); there is no tick counter. Campaign missions and arbitrary saves
+are unavailable in this mode: the server always creates a new match from `settings.json` and
+the lobby, so "mission 1 + 50 ticks" does not run on it.
 
-### 1.6. Сейвы: что пишет и что читает C++
+### 1.6. Saves: what C++ writes and what it reads
 
-Форк пишет **V71**: `saveload.cpp:371-500` — `uint32 version = LATEST (71)`, затем
-категория, сжатый скрипт миссии, строки названия/мира/команд, типы, кланы, сложность,
-`rng_seed`. Rust читает **только V70** (`max-brh/crates/max_core/src/save.rs:1534-1560`);
-это уже зафиксировано в `save-load.md` §«Важно». Практическая проверка:
+The fork writes **V71**: `saveload.cpp:371-500` — `uint32 version = LATEST (71)`, then
+the category, the compressed mission script, the name/world/team strings, the types, clans,
+difficulty, `rng_seed`. Rust reads **only V70** (`max-brh/crates/max_core/src/save.rs:1534-1560`);
+this is already recorded in `save-load.md` §"Important". Practical check (quoted log line, RU):
 
 ```text
 max-brh.exe --demo build\headless-probe\det\same-s2.mlt --turns 0
   → demo: ... не удалось разобрать сейв: unsupported save version 71
 ```
 
-Следствие: автосейв C++-headless нельзя загрузить в Rust для сравнения digest'ов, а
-C++-сервер не имеет интерфейса загрузки сейва (единственная автоматическая загрузка —
-рестарт с автосейва слота 10 при десинке, `game_manager.cpp` (4478caa):2498-2509).
+Consequence: the C++-headless autosave cannot be loaded into Rust to compare digests, and
+the C++ server has no save loading interface (the only automatic loading is
+a restart from the slot 10 autosave on a desync, `game_manager.cpp` (4478caa):2498-2509).
 
-## 2. Вопрос 2 — детерминизм
+## 2. Question 2 — determinism
 
-### 2.1. Постановка «тот же сейв + N тиков → одинаковый digest» не поддерживается
+### 2.1. The formulation "the same save + N ticks → the same digest" is not supported
 
-Ни один из элементов этой постановки у C++-headless не существует:
+None of the elements of this formulation exists in the C++-headless:
 
-- нет аргумента/команды загрузки сейва (см. §1);
-- нет счётчика тиков/ходов (остановка — только `victory_limit`, сигнал или конец партии);
-- нет вывода `state_digest`/`replay_digest` (см. §3): единственный «digest» в бинаре —
-  `hex_digest` — это SHA256 файлов данных (`resource_manager.cpp`:1594-1620, `world.cpp`:846),
-  а не состояния.
+- there is no save loading argument/command (see §1);
+- there is no tick/turn counter (stopping — only `victory_limit`, a signal or the end of the match);
+- there is no output of `state_digest`/`replay_digest` (see §3): the only "digest" in the binary —
+  `hex_digest` — is the SHA256 of the data files (`resource_manager.cpp`:1594-1620, `world.cpp`:846),
+  not of the state.
 
-### 2.2. Сид — системное время хоста, распространяемое через лобби
+### 2.2. The seed is the host's system time, propagated through the lobby
 
-Источник сида — системное время, но в сетевой игре он передаётся пирам через лобби:
+The seed source is the system time, but in a network game it is passed to the peers through the
+lobby:
 
-- `randomizer.cpp` (4478caa):34-54 — `Randomizer_Init()` сеет
+- `randomizer.cpp` (4478caa):34-54 — `Randomizer_Init()` seeds
   `Xoshiro128** (SplitMix64(time(nullptr))())`; `Randomizer_SetSeed(seed)`
-  переинициализирует генератор, сбрасывает счётчик/хеш отрисовок и печатает `DBG rng cp`.
-- `networkmenu.cpp` (4478caa):197-201 — после выхода из лобби хост (`is_host_mode`,
-  в том числе `--server`) выполняет `Remote_RngSeed = time(nullptr)` и рассылает
-  пакет 13; клиент принимает значение в `remote.cpp`:2769 (`packet >> Remote_RngSeed`).
-- `game_manager.cpp` (4478caa):3098-3103 — если игра сетевая или `Remote_RngSeed != 0`,
-  сид = `Remote_RngSeed`; иначе (локальная партия) `Remote_RngSeed = time(nullptr)`.
-- `game_manager.cpp` (4478caa):3199-3203 — генерация карты и стартовых армий сеет
-  тем же `Remote_RngSeed`, поэтому у всех пиров карта одна.
+  reinitializes the generator, resets the draw counter/hash and prints `DBG rng cp`.
+- `networkmenu.cpp` (4478caa):197-201 — after leaving the lobby the host (`is_host_mode`,
+  including `--server`) does `Remote_RngSeed = time(nullptr)` and broadcasts
+  packet 13; the client accepts the value in `remote.cpp`:2769 (`packet >> Remote_RngSeed`).
+- `game_manager.cpp` (4478caa):3098-3103 — if the game is networked or `Remote_RngSeed != 0`,
+  the seed = `Remote_RngSeed`; otherwise (a local match) `Remote_RngSeed = time(nullptr)`.
+- `game_manager.cpp` (4478caa):3199-3203 — the generation of the map and the start armies seeds
+  with the same `Remote_RngSeed`, so all peers have the same map.
 
-Параметра «сид» нет ни в CLI, ни в `settings.json`. Два независимых запуска в разные
-секунды получают разные сиды и, следовательно, разные партии; в одной живой сессии
-все пиры получают один сид через пакет 13, поэтому сверка CRC между ними корректна.
+There is no "seed" parameter either in the CLI or in `settings.json`. Two independent launches
+in different seconds get different seeds and, consequently, different matches; in one live
+session all peers get one seed through packet 13, so the CRC comparison between them is correct.
 
-### 2.3. Опыт: одинаковый сид → одинаковые RNG-чекпоинты
+### 2.3. Experiment: the same seed → the same RNG checkpoints
 
-Форк печатает в stdout/stderr через `SDL_Log` RNG-чекпоинты (`randomizer.cpp`:52-58):
-`DBG rng cp <фаза> draws=<N> hash=<16 hex>`. Печать не закрыта `NDEBUG` — это
-диагностика форка, попадающая и в релизную сборку. В опыте время фиксировалось утилитой
-`faketime` (пакет `faketime` из Ubuntu, подмена через `LD_PRELOAD`; монотонное время
-не подменялось, чтобы таймеры ходов шли):
+The fork prints RNG checkpoints to stdout/stderr via `SDL_Log` (`randomizer.cpp`:52-58):
+`DBG rng cp <phase> draws=<N> hash=<16 hex>`. The printing is not disabled by `NDEBUG` — this is
+fork diagnostics that also lands in the release build. In the experiment the time was fixed with
+the `faketime` utility (the `faketime` package from Ubuntu, substitution via `LD_PRELOAD`; the
+monotonic time was not substituted so that the turn timers would run):
 
 ```bash
 FAKETIME_DONT_FAKE_MONOTONIC=1 timeout -k 5 20 \
   faketime '2026-01-01 00:00:00' env LD_LIBRARY_PATH=. ./max-port --server
 ```
 
-Результаты (4 прогона, одинаковые `settings.json`; r1/r2/r4 — одно и то же фейковое время,
-r3 — другое):
+Results (4 runs, identical `settings.json`; r1/r2/r4 — the same fake time,
+r3 — another one):
 
-| Прогон | Фейковое время | `after-strategies` | `after-supplies` |
+| Run | Fake time | `after-strategies` | `after-supplies` |
 |---|---|---|---|
 | r1 | 2026-01-01 | `draws=61 hash=2C0C50C84E432D8C` | `draws=19253 hash=A7356ACCA2B2AA21` |
 | r2 | 2026-01-01 | `draws=61 hash=2C0C50C84E432D8C` | `draws=19253 hash=A7356ACCA2B2AA21` |
 | r4 | 2026-01-01 | `draws=61 hash=2C0C50C84E432D8C` | `draws=19253 hash=A7356ACCA2B2AA21` |
 | r3 | 2027-01-01 | `draws=52 hash=4AF5C8CF081C608C` | `draws=19232 hash=40B1DAD137094B09` |
 
-r1 = r2 = r4 побайтово, r1 ≠ r3. Значит, **при одинаковом сиде конвейер генерации карты
-детерминирован**; различие между обычными запусками даёт именно `time(nullptr)`.
+r1 = r2 = r4 byte-for-byte, r1 ≠ r3. Hence, **with the same seed the map generation pipeline is
+deterministic**; the difference between ordinary launches is produced precisely by `time(nullptr)`.
 
-### 2.4. Что это значит для дифференциального теста
+### 2.4. What this means for differential testing
 
-- Повторить «сейв + N тиков» у C++-headless нельзя: нет входа (сейв) и нет выхода (digest).
-- Сравнение состояния возможно только в живой сессии: арбитр каждый ход считает CRC
-  пакета 45 и сверяет с CRC клиентов; при равенстве состояние юнитов совпадает
-  (в пределах полей CRC, §4).
-- Живой прогон `live-smoke-mixed.sh` (2 Rust-клиента + C++-сервер-арбитр, планета 0,
-  `min_players=2`, 2 AI-команды) прошёл 5 и 50 ходов: `barrier_timeouts=0`,
-  `desyncs=0`, в `ai_log.txt` сервера нет `Desync check failed`; CRC 45 у обоих
-  клиентов одинаков (`0x7035`) на всех ходах.
-- Автосейв форка пишется на каждом командном ходе и привязан к моменту реального
-  времени; внешнего «номера тика» у него нет, поэтому использовать его как эталон
-  «после N тиков» без доработок нельзя. Дополнительный опыт (`victory_limit=2`, тот же
-  фейковый сид, 300 с): RNG-чекпоинты у двух прогонов идентичны, но автосейвы разные
-  (782 831 и 784 343 Б) — за одинаковое реальное время прогоны оказались на разных
-  командных ходах. Это не доказывает недетерминизм, но показывает, что автосейв нельзя
-  использовать как срез «после N тиков» без номера хода.
+- Repeating "save + N ticks" on the C++-headless is impossible: there is no input (save) and no
+  output (digest).
+- State comparison is possible only in a live session: the arbiter computes the packet 45 CRC
+  every turn and compares it with the clients' CRC; when they are equal, the unit state matches
+  (within the CRC fields, §4).
+- The live run of `live-smoke-mixed.sh` (2 Rust clients + a C++ arbiter server, planet 0,
+  `min_players=2`, 2 AI teams) passed 5 and 50 turns: `barrier_timeouts=0`,
+  `desyncs=0`, there is no `Desync check failed` in the server's `ai_log.txt`; CRC 45 is the
+  same for both clients (`0x7035`) on all turns.
+- The fork's autosave is written on every team turn and is bound to a real-time moment; it has
+  no external "tick number", so it cannot be used as a reference "after N ticks" without
+  modifications. An additional experiment (`victory_limit=2`, the same fake seed, 300 s): the RNG
+  checkpoints of the two runs are identical, but the autosaves are different
+  (782 831 and 784 343 B) — in the same real time the runs ended up on different team turns.
+  This does not prove non-determinism, but it shows that the autosave cannot be used as an
+  "after N ticks" slice without a turn number.
 
-**Ответ: в постановке «load save + N ticks → одинаковый digest» — проверить нельзя,
-интерфейса нет. Детерминизм симуляции при фиксированном сиде подтверждается косвенно
-(RNG-чекпоинты и CRC-барьер), но два запуска по умолчанию не воспроизводимы, так как
-сид — системное время.**
+**Answer: in the formulation "load save + N ticks → the same digest" — it cannot be verified,
+there is no interface. Simulation determinism with a fixed seed is confirmed indirectly
+(RNG checkpoints and the CRC barrier), but two default launches are not reproducible, since
+the seed is the system time.**
 
-## 3. Вопрос 3 — digest C++ против Rust
+## 3. Question 3 — the C++ digest versus Rust
 
-### 3.1. Что выдаёт Rust
+### 3.1. What Rust emits
 
 `max-brh.exe --demo <save> --turns N` (`max-brh/crates/max_app/src/main.rs:576-608`)
-печатает строку digest'а. Примеры (нативная консольная сборка, `max-original`):
+prints the digest line. Examples (the native console client build, `max-original`):
 
-| Прогон | units | `state_digest` | `state_checksum` | `replay_crc` |
+| Run | units | `state_digest` | `state_checksum` | `replay_crc` |
 |---|---|---|---|---|
 | `SAVE1.CAM --turns 5` | 312 | `0xDBD0` | `0x408A` | `0x5561` |
 | `SAVE1.CAM --turns 50` | 312 | `0x3797` | `0x408A` | `0x5561` |
 | `SAVE3.CAM --turns 50` | 75 | `0xB681` | `0x6A23` | `0x50DC` |
 | `SAVE5.CAM --turns 50` | 362 | `0xF7E2` | `0xE3EE` | `0x3D32` |
 
-Формат строки:
+Line format:
 
 ```text
 ticks=50 turn=1 state=InGame units=312 state_digest=0x3797 \
   state_checksum=0x408A replay_crc=0x5561 snapshot=788740B
 ```
 
-`state_digest` — CRC16 канонического снапшота, `replay_crc` — CRC канонического
-реплей-дайджеста, `state_checksum` — CRC пакета 45 (`max-brh/crates/max_core/src/crc.rs:174-242`).
+`state_digest` — CRC16 of the canonical snapshot, `replay_crc` — CRC of the canonical
+replay digest, `state_checksum` — CRC of packet 45 (`max-brh/crates/max_core/src/crc.rs:174-242`).
 
-### 3.2. Что выдаёт C++-headless
+### 3.2. What the C++-headless emits
 
-Ничего из перечисленного. В форке нет ни снапшот-дайджеста, ни реплей-дайджеста, ни
-дампа состояния: поиск по `src/` (4478caa) и по строкам бинаря даёт только
-`hex_digest` — SHA256 `MAX.RES`/`PATCHES.RES` (`resource_manager.cpp`:1594-1620) для
-хендшейка. Единственная величина состояния — CRC пакета 45, и она **не логируется на
-успехе**: сервер считает её, ждёт CRC всех REMOTE-команд и сравнивает
-(`remote.cpp` (4478caa):2207-2231). Своё значение арбитр печатает только при
-расхождении:
+Nothing of the above. The fork has neither a snapshot digest, nor a replay digest, nor a
+state dump: a search over `src/` (4478caa) and over the binary strings yields only
+`hex_digest` — the SHA256 of `MAX.RES`/`PATCHES.RES` (`resource_manager.cpp`:1594-1620) for
+the handshake. The only state quantity is the packet 45 CRC, and it is **not logged on
+success**: the server computes it, waits for the CRC of all REMOTE teams and compares
+(`remote.cpp` (4478caa):2207-2231). The arbiter prints its own value only on a
+mismatch:
 
 ```text
 Desync check failed on the server, local <CRC>, peers: team <i> <CRC>, ...
 ```
 
-### 3.3. Что сопоставимо
+### 3.3. What is comparable
 
-| Величина | C++-headless | Rust | Сопоставимо напрямую |
+| Quantity | C++-headless | Rust | Directly comparable |
 |---|---|---|---|
-| `state_digest` (CRC снапшота) | нет | да | нет |
-| `replay_digest_crc` | нет | да | нет |
-| CRC пакета 45 | `GameManager_GetUnitListChecksum` | `crc::state_checksum` | **да** — тот же алгоритм, поля и порядок |
+| `state_digest` (snapshot CRC) | no | yes | no |
+| `replay_digest_crc` | no | yes | no |
+| packet 45 CRC | `GameManager_GetUnitListChecksum` | `crc::state_checksum` | **yes** — the same algorithm, fields and order |
 
-CRC пакета 45 покрывает юниты четырёх списков (ground cover, mobile land/sea, stationary,
-mobile air) всех команд: `team, unit_type, unit_id, grid_x, grid_y, hits, [speed если не
-stationary], shots, [storage при типе груза], ammo` (`game_manager.cpp` (4478caa):2358-2385;
-`crc.rs`:130-198). Стартовое значение `0xFFFF`.
+The packet 45 CRC covers the units of four lists (ground cover, mobile land/sea, stationary,
+mobile air) of all teams: `team, unit_type, unit_id, grid_x, grid_y, hits, [speed if not
+stationary], shots, [storage with cargo type], ammo` (`game_manager.cpp` (4478caa):2358-2385;
+`crc.rs`:130-198). The starting value is `0xFFFF`.
 
-### 3.4. Живое сравнение на развёрнутом сценарии
+### 3.4. Live comparison on a deployed scenario
 
-Сценарий: новая сетевая партия (планета 0), 2 Rust-клиента (`--turns 5` и `--turns 50`)
-и C++-сервер-арбитр, который симулирует те же 2 AI-команды. Команда:
+Scenario: a new network match (planet 0), 2 Rust clients (`--turns 5` and `--turns 50`)
+and a C++ arbiter server that simulates the same 2 AI teams. Command:
 
 ```bash
 bash max-brh-cicd/scripts/live-smoke-mixed.sh 50
 ```
 
-Результаты (логи `build/smoke-logs/mixed-a.log`, `mixed-b.log`, `mixed-ai_log.txt`):
+Results (logs `build/smoke-logs/mixed-a.log`, `mixed-b.log`, `mixed-ai_log.txt`):
 
-| Прогон | ходов | CRC 45 (оба клиента) | `state_digest` клиента A / B | desync |
+| Run | turns | CRC 45 (both clients) | client A / B `state_digest` | desync |
 |---|---|---|---|---|
-| 5 ходов | 5 | `0x7035` | `0x49D1` / `0xD78E` | нет |
-| 50 ходов | 50 | `0x7035` | `0x3998` / `0x1707` | нет |
+| 5 turns | 5 | `0x7035` | `0x49D1` / `0xD78E` | no |
+| 50 turns | 50 | `0x7035` | `0x3998` / `0x1707` | no |
 
-Сервер за 50 ходов не записал ни одного `Desync check failed` и не создал
-`desync-turn*.txt`; у обоих клиентов `barrier_timeouts=0`, `desyncs=0`. То есть
-**CRC-эквивалентность C++ и Rust на этом сценарии подтверждена**, а «digest»-эквивалентность
-проверить нечем.
+Over 50 turns the server did not record a single `Desync check failed` and did not create
+`desync-turn*.txt`; both clients have `barrier_timeouts=0`, `desyncs=0`. That is,
+**the CRC equivalence of C++ and Rust on this scenario is confirmed**, while there is no means
+to verify the "digest" equivalence.
 
-Замечание: `state_digest` двух клиентов одной партии **различается** (`0x49D1` против
-`0xD78E`), хотя CRC 45 и размер снапшота совпадают. Снапшот включает локальные поля
-(как минимум `player_team`), поэтому `state_digest` — величина на клиента, а не
-межклиентская/межреализационная метрика; для сверки C++↔Rust пригоден только CRC 45.
+Note: the `state_digest` of two clients of the same match **differs** (`0x49D1` versus
+`0xD78E`), although CRC 45 and the snapshot size match. The snapshot includes local fields
+(at least `player_team`), so `state_digest` is a per-client quantity, not an
+inter-client/inter-implementation metric; only CRC 45 is suitable for the C++↔Rust comparison.
 
-Слабое место сценария: 14 юнитов, CRC 45 не менялся за 50 ходов (юниты двух «человеческих»
-команд простаивают, AI-команды в этом сценарии не меняют отслеживаемые поля). Это проверка
-транспорта/барьеров/CRC-конвейера, но не боевого и не экономического расхождения. Для
-насыщенного сценария нужны приказы от клиентов (QA-сценарий) или загрузка сейва с боем —
-последнее упирается в отсутствие интерфейса (§1) и формат V71 (§1.6).
+The weak point of the scenario: 14 units, CRC 45 did not change over 50 turns (the units of the
+two "human" teams idle, the AI teams in this scenario do not change the tracked fields). This is
+a check of the transport/barriers/CRC pipeline, but not of a combat or economic divergence. For a
+saturated scenario, orders from the clients (a QA scenario) or loading a save with combat are
+needed — the latter runs into the absence of an interface (§1) and the V71 format (§1.6).
 
-**Ответ: digest C++ против Rust сравнить нельзя — у C++-headless его нет. Сравнивать можно
-CRC пакета 45; на живом сценарии он совпал за 5 и 50 ходов.**
+**Answer: the C++ digest cannot be compared with Rust — the C++-headless does not have one.
+What can be compared is the packet 45 CRC; on the live scenario it matched over 5 and 50 turns.**
 
-## 4. Вопрос 4 — расхождение и его локализация
+## 4. Question 4 — the divergence and its localization
 
-### 4.1. Гранулярность CRC
+### 4.1. CRC granularity
 
-CRC 45 считается на барьере конца хода по всем командам и четырём спискам юнитов, в
-фиксированном порядке (сначала по спискам, внутри — по командам red..alien). Не входят:
+CRC 45 is computed at the end-of-turn barrier over all teams and four unit lists, in a
+fixed order (first by lists, within — by teams red..alien). Not included:
 
-- золото/экономика команды, исследования, счётчики производства;
-- внутреннее состояние ИИ (задачи, цели, веса);
-- порядок приказов за пределами полей `order`/`order_state` (в CRC их нет);
-- частицы/ракеты (список `ParticleUnits`);
-- туман войны и локальные представления (поэтому CRC одинаков у клиентов, а digest — нет).
+- the team's gold/economy, research, production counters;
+- the AI's internal state (tasks, goals, weights);
+- the order of orders beyond the `order`/`order_state` fields (they are not in the CRC);
+- particles/missiles (the `ParticleUnits` list);
+- fog of war and local views (that is why the CRC is the same for the clients, while the digest
+  is not).
 
-### 4.2. Что пишется при расхождении
+### 4.2. What is written on a divergence
 
-1. **Лог сервера:** `Desync check failed on the server, local <CRC>, peers: team <i> <CRC>, ...`
-   (`remote.cpp` (4478caa):2227) — локализует ход и то, какая команда-клиент разошлась;
-   на клиенте — `Desync check failed, unit checksums: ...` (там же:2296).
-2. **Снимок юнитов** `desync-turn<N>.txt` (`game_manager.cpp` (4478caa):2387-2440):
-   каждый пир пишет его на одном и том же барьере; сравнение снимков разных игроков
-   показывает, какие юниты разошлись. Формат:
+1. **Server log:** `Desync check failed on the server, local <CRC>, peers: team <i> <CRC>, ...`
+   (`remote.cpp` (4478caa):2227) — localizes the turn and which client team diverged;
+   on the client — `Desync check failed, unit checksums: ...` (same place:2296).
+2. **Unit snapshot** `desync-turn<N>.txt` (`game_manager.cpp` (4478caa):2387-2440):
+   every peer writes it at the same barrier; comparing snapshots of different players
+   shows which units diverged. Format:
 
 ```text
 turn <N>, player team <T>, checksum <XXXX>
 
-[<список>]
+[<list>]
 team type unit_id id grid_x grid_y hits speed shots storage ammo order order_state
 ...
 ```
 
-   Списки: `ground cover`, `mobile land and sea`, `stationary`, `mobile air`; поля — те же,
-   что в CRC, плюс `order`/`order_state` для контекста.
-3. **`save.dbg`** — отладочный сейв, который пишется по завершении desync-аудита
+   The lists: `ground cover`, `mobile land and sea`, `stationary`, `mobile air`; the fields are the same
+   as in the CRC, plus `order`/`order_state` for context.
+3. **`save.dbg`** — a debug save that is written at the completion of the desync audit
    (`remote.cpp` (4478caa):1717).
-4. **Политика арбитра:** пакет 51 «рестарт» и загрузка автосейва слота 10
-   (`game_manager.cpp` (4478caa):2498-2509) — партия продолжается с последнего
-   командного хода, а не с сейва, из которого её начали.
+4. **The arbiter's policy:** packet 51 "restart" and loading the slot 10 autosave
+   (`game_manager.cpp` (4478caa):2498-2509) — the match continues from the last
+   team turn, not from the save it was started from.
 
-### 4.3. Искусственный десинк как проверка локализации
+### 4.3. Artificial desync as a localization check
 
-В форке есть тест-хук: при `DEBUG.server_desync_test = 1` арбитр один раз портит `hits`
-первого мобильного юнита и печатает
+The fork has a test hook: with `DEBUG.server_desync_test = 1` the arbiter once corrupts the `hits`
+of the first mobile unit and prints
 `Desync test hook: corrupted unit state on the arbiter (turn <N>)`
-(`game_manager.cpp` (4478caa):2454-2472). Это единственный способ увидеть в логе
-**собственное CRC арбитра** (`local`) рядом с CRC клиентов и получить
-`desync-turn<N>.txt` на живом сценарии. В разведке хук не запускался (требует правки
-`settings.json` шаблона сессии); путь проверен по исходнику. `max_session` этот ключ
-сейчас не выставляет — его можно задать только в шаблоне `settings.json`.
+(`game_manager.cpp` (4478caa):2454-2472). This is the only way to see in the log
+**the arbiter's own CRC** (`local`) next to the clients' CRC and to get
+`desync-turn<N>.txt` on a live scenario. In the reconnaissance the hook was not run (it requires
+editing the session template's `settings.json`); the path was verified against the source.
+`max_session` does not currently expose this key — it can be set only in the `settings.json`
+template.
 
-### 4.4. RNG-чекпоинты — локализация генерации карты
+### 4.4. RNG checkpoints — localization of map generation
 
-`DBG rng cp <фаза> draws=<N> hash=<16 hex>` печатается на фазах: `seed`,
+`DBG rng cp <phase> draws=<N> hash=<16 hex>` is printed at the phases: `seed`,
 `before-strategies`, `after-strategies`, `after-cargomaps`, `after-optimize`,
 `after-resources`, `supplies-t0..t3`, `after-supplies` (`randomizer.cpp`:52-58;
-вызовы — `game_manager.cpp` (4478caa):3243-3285, 4911-4922). Совпадение хешей до
-первой расходящейся фазы локализует расхождение генерации карты/ресурсов, а разное
-количество `draws` показывает, на каком шаге ветвление разошлось. Пример из §2.3:
-одинаковый сид — `after-supplies draws=19253 hash=A7356ACCA2B2AA21`, другой сид —
+the calls — `game_manager.cpp` (4478caa):3243-3285, 4911-4922). The matching of the hashes up
+to the first diverging phase localizes the divergence of map/resource generation, while a
+different number of `draws` shows at which step the branching diverged. Example from §2.3:
+the same seed — `after-supplies draws=19253 hash=A7356ACCA2B2AA21`, another seed —
 `draws=19232 hash=40B1DAD137094B09`.
 
-### 4.5. Что не локализуется
+### 4.5. What is not localized
 
-- Экономическое расхождение (доход/золото/производство), если оно ещё не изменило
-  поля юнитов из CRC: обнаружится позже, когда проявится в `hits`/позиции/патронах;
-  в самом CRC экономики нет.
-- Расхождение ИИ, не приведшее к изменению отслеживаемых полей юнитов, — невидимо.
-- Поле-в-поле diff состояния без снимков `desync-turn` невозможен: дампа состояния нет.
-- Порядок приказов/очередей проверяется только косвенно (через `order`/`order_state`
-  в снимке и через последующее состояние).
+- An economic divergence (income/gold/production), if it has not yet changed
+  the unit fields from the CRC: it will be discovered later, when it manifests in
+  `hits`/position/ammo; there is no economy in the CRC itself.
+- An AI divergence that did not lead to a change in the tracked unit fields — invisible.
+- A field-by-field state diff without `desync-turn` snapshots is impossible: there is no state
+  dump.
+- The order of orders/queues is checked only indirectly (through `order`/`order_state`
+  in the snapshot and through the subsequent state).
 
-**Ответ: при расхождении локализация есть на уровне «ход + команда + юнит и его поля»
-(CRC-барьер + `desync-turn{N}.txt`), а также «фаза генерации карты» (RNG-чекпоинты).
-Экономика и внутреннее состояние ИИ напрямую не локализуются — только через вызванные
-ими изменения юнитов.**
+**Answer: on a divergence, localization exists at the level of "turn + team + unit and its fields"
+(CRC barrier + `desync-turn{N}.txt`), as well as "map generation phase" (RNG checkpoints).
+The economy and the AI's internal state are not localized directly — only through the unit
+changes they cause.**
 
-## 5. Выводы и рекомендации
+## 5. Conclusions and recommendations
 
-1. **Дифференциальный тест C++↔Rust возможен только как живая сессия** (C++-сервер-арбитр
-   + Rust-клиенты) и только по CRC пакета 45; «сейв + N тиков → digest» у C++-headless
-   отсутствует. Для регулярного прогона пригоден `live-smoke-mixed.sh` (5/50 ходов
-   проходят, CRC совпадает, desync нет).
-2. **Сценарий нужно усилить приказами** (движение/бой/строительство от Rust-клиентов):
-   текущий прогон на 14 юнитах не меняет CRC и не проверяет боевые/экономические ветки.
-3. **Минимальная диагностическая доработка** (в разведке не выполнялась): в форк
-   добавить вывод CRC 45 на каждом барьере и/или канонического digest'а состояния в
-   stdout/файл (одна функция + ключ `settings.json`). Это даст прямой diff C++↔Rust и
-   снимет зависимость от `server_desync_test`. Исходники форка для патча берутся из
-   `4478caa` (`src/`), в текущем дереве их нет.
-4. **Для файлового diff'а** нужен либо приём V71 в Rust (`save.rs`), либо запись V70
-   из headless (сейчас пишется `LATEST = 71`). До этого автосейвы C++ не читаются Rust,
-   а C++-сервер не грузит сейв по интерфейсу.
-5. **`server_desync_test=1`** — готовый способ проверить ветку локализации
-   (`desync-turn{N}.txt`, `local/peers` CRC, `save.dbg`, рестарт с автосейва); ключ
-   стоит прокинуть через `max_session`, чтобы включать его без правки шаблона.
+1. **A differential C++↔Rust test is possible only as a live session** (a C++ arbiter server
+   + Rust clients) and only by the packet 45 CRC; "save + N ticks → digest" does not exist
+   in the C++-headless. For a regular run, `live-smoke-mixed.sh` is suitable (5/50 turns
+   pass, the CRC matches, there is no desync).
+2. **The scenario needs to be strengthened with orders** (movement/combat/construction from
+   Rust clients): the current run on 14 units does not change the CRC and does not exercise
+   the combat/economic branches.
+3. **A minimal diagnostic improvement** (not performed in the reconnaissance): in the fork
+   add the output of CRC 45 at every barrier and/or of the canonical state digest to
+   stdout/a file (one function + a `settings.json` key). This will give a direct C++↔Rust diff
+   and remove the dependence on `server_desync_test`. The fork sources for the patch are taken
+   from `4478caa` (`src/`); they are not in the current tree.
+4. **For a file diff** either the V71 acceptance in Rust (`save.rs`) or writing V70
+   from the headless is needed (currently `LATEST = 71` is written). Until then, the C++
+   autosaves are not read by Rust, and the C++ server does not load a save through the interface.
+5. **`server_desync_test=1`** — a ready way to check the localization branch
+   (`desync-turn{N}.txt`, `local/peers` CRC, `save.dbg`, a restart from the autosave); the key
+   should be passed through `max_session` so that it can be enabled without editing the template.
 
-## Приложение A. Команды разведки
+## Appendix A. Reconnaissance commands
 
 ```bash
-# 1. Прямой запуск headless с данными игры (25 с, затем SIGKILL)
+# 1. Direct launch of the headless with the game data (25 s, then SIGKILL)
 docker run --rm \
   -v "D:/dev/max-port-debug:/src:ro" \
   -v "D:/dev/max-port-debug/bin/linux-server-template:/srv:ro" \
   ubuntu:24.04 bash /src/max-brh-cicd/scripts/run-linux-server-with-data.sh /srv
 
-# 2. Проверка аргументов (GUI/сервер, лишние ключи)
+# 2. Argument check (GUI/server, extra keys)
 docker run --rm \
   -v "D:/dev/max-port-debug:/src:ro" \
   -v "D:/dev/max-port-debug/bin/linux-server-template:/srv:ro" \
   ubuntu:24.04 bash /src/build/headless-probe/probe.sh
 
-# 3. Одинаковый сид: RNG-чекпоинты
+# 3. The same seed: RNG checkpoints
 docker run --rm \
   -v "D:/dev/max-port-debug:/src:ro" \
   -v "D:/dev/max-port-debug/bin/linux-server-template:/srv:ro" \
   -v "D:/dev/max-port-debug/build/headless-probe/det:/out" \
   ubuntu:24.04 bash /src/build/headless-probe/probe7-seed.sh
 
-# 4. Rust-digest на сейвах
+# 4. Rust digest on the saves
 bin\target-headless\release\max-brh.exe --demo max-original\SAVE1.CAM --turns 50
 
-# 5. Живая смешанная сессия (Rust×2 + C++-арбитр)
+# 5. Live mixed session (Rust×2 + C++ arbiter)
 bash max-brh-cicd/scripts/live-smoke-mixed.sh 50
 
-# 6. Попытка загрузить автосейв C++ в Rust (ожидаемо V71)
+# 6. Attempt to load the C++ autosave into Rust (V71 expected)
 bin\target-headless\release\max-brh.exe --demo build\headless-probe\det\same-s2.mlt --turns 0
 ```
 
-## Приложение B. Артефакты прогонов
+## Appendix B. Run artifacts
 
-| Путь | Содержимое |
+| Path | Contents |
 |---|---|
-| `build/smoke-logs/mixed-a.log`, `mixed-b.log` | Rust-клиенты: `network: ... turns=50 ... desyncs=0`, `digest: ... state_digest=... state_checksum=0x7035` |
-| `build/smoke-logs/mixed-ai_log.txt` | `ai_log.txt` C++-сессии (сеть, пакеты 45/54, без `Desync check failed`) |
+| `build/smoke-logs/mixed-a.log`, `mixed-b.log` | Rust clients: `network: ... turns=50 ... desyncs=0`, `digest: ... state_digest=... state_checksum=0x7035` |
+| `build/smoke-logs/mixed-ai_log.txt` | `ai_log.txt` of the C++ session (network, packets 45/54, without `Desync check failed`) |
 | `build/smoke-logs/mixed-horizon.log` | Horizon: `session process started session=<uuid>` |
-| `build/headless-probe/det/same-s2.mlt` | автосейв C++ (V71), не читается Rust |
-| `build/headless-probe/det/seed-r*.txt` | RNG-чекпоинты четырёх прогонов (`DBG rng cp`) |
-| `build/headless-probe/det/stdout-*.txt` | stdout сервера (маркеры, RNG-чекпоинты) |
-| `build/headless-probe/probe11.log` | опыт `victory_limit=2`: RNG-чекпоинты и автосейвы двух прогонов |
+| `build/headless-probe/det/same-s2.mlt` | C++ autosave (V71), not readable by Rust |
+| `build/headless-probe/det/seed-r*.txt` | RNG checkpoints of four runs (`DBG rng cp`) |
+| `build/headless-probe/det/stdout-*.txt` | the server's stdout (markers, RNG checkpoints) |
+| `build/headless-probe/probe11.log` | experiment `victory_limit=2`: RNG checkpoints and autosaves of two runs |
 
-Временные диагностические скрипты разведки лежат в `build/headless-probe/` (вне
-отслеживаемого дерева); в коммит не входят.
+The temporary diagnostic reconnaissance scripts are in `build/headless-probe/` (outside
+the tracked tree); they are not included in the commit.
 
-## Вывод (решение владельца 2026-11-25)
+## Conclusion (owner decision 2026-11-25)
 
-Diff-корпус через headless «load save + N ticks + dump» НЕВОЗМОЖЕН: headless — сервер
-(--server), сейв не загружает, digest'а нет. Альтернатива и текущий релизный слой —
-**CRC-45 (state_checksum) в живых multi-client прогонах** (Horizon-smoke, 0 desync);
-локализация — desync-turn<N>.txt + RNG-чекпоинты. Расширение покрытия — через живые
-прогоны с экономикой/боем, НЕ через headless load+ticks.
+A diff corpus through the headless "load save + N ticks + dump" is IMPOSSIBLE: the headless is
+a server (--server), it does not load a save, there is no digest. The alternative and the current
+release layer is **CRC-45 (state_checksum) in live multi-client runs** (Horizon-smoke,
+0 desync); localization — desync-turn<N>.txt + RNG checkpoints. Coverage expansion — through
+live runs with economy/combat, NOT through the headless load+ticks.
+

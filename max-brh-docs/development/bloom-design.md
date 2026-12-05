@@ -1,443 +1,465 @@
-# Мягкое свечение огней работающих заводов (bloom) — дизайн
+# Soft glow of the lights of running factories (bloom) — design
 
-Версия 0.1 (дизайн Графического программиста · реализация Разработчика) ·
-2026-12-05. Продолжает `gpu-aa-design.md` (тот же слой вывода, то же устройство
-SDL3 GPU) и `remaster-hd.md` §R7 (презентация only). Это **ТЗ Разработчику**:
-реализация — по этому документу, развилки — в §7.
+Version 0.1 (design by the Graphics Programmer · implementation by the
+Developer) · 2026-12-05. Continues `gpu-aa-design.md` (the same output layer,
+the same SDL3 GPU device) and `remaster-hd.md` §R7 (presentation only). This is
+the **specification for the Developer**: the implementation follows this
+document, the forks are in §7.
 
-## Резюме
+## Summary
 
-| Вопрос | Решение |
+| Question | Decision |
 |---|---|
-| Эффект | Мягкий ореол у огней/окон **включённых** заводов, у **вспышек взрывов/выстрелов** и у **зелёной полоски топлива**. |
-| Маска | **Две цепочки.** База: цветовая маска циклов 17–24 (огонь + бирюза), в альфе — покрытие полоски топлива. Вспышки: точные замеренные цвета взрывов/выстрелов. Тёмные фазы, дым 25–30 и белое ядро взрыва — никогда (§2.3). Цветовая маска дополнительно ограничена **регионами** (§2.5): огонь и вспышки — только мап-контент-рект, топливо — только полоски топлива; и **классами на кадр** (§2.6): карта — только без UI-оверлея, топливо — только в диалогах. |
-| Откуда маска | Из **до-AA кадра** (точные палитровые цвета), свечение добавляется **после AA**, до блита (§3.1). |
-| Пайплайн | 2× brightpass ¼-res → 2 сепарабельных Gaussian (по паре проходов на цепочку) → аддитивный композит с тремя силами → штатный blit; всего 7 проходов. |
-| Форматы | 4 четверть-резных RGBA8-маски (две цепочки, ping-pong) + полноразмерный композит RGBA8 (§3.6). |
-| Настройки | `display.bloom` (`"off"/"on"`), `bloom_intensity` (0–100 %), `bloom_radius` (1–4), `bloom_flash_intensity` (0–100 %), `bloom_flash_radius` (1–4), `bloom_fuel_intensity` (0–100 %) + CLI + строки `Setup` (базовые) (§4). |
-| Режимы | HD только (`S = 2/4`); `S = 1` принудительно off (golden 1:1 байт-в-байт). Блум работает и при `aa = Off` (сам включает GPU-путь). |
-| Дефолт | **on** (решение владельца 2026-12-05): база 50 %/2 px, вспышки 80 %/3 px, топливо 30 %; `S = 1` — off. |
-| Бюджет | цепочка ≤ **0,5 мс** при `S = 4`: замер 0,175 мс на дефолтах, 0,189 мс в худшем случае (запас 2,6×); замер — `gpu_aa --bench`, `profiling.md` §«Бенч блума». |
-| VRAM | +5,9 МиБ (`S = 2`) / +23,4 МиБ (`S = 4`) транзитных GPU-таргетов вне квоты `HdStats` (конвенция AA-текстур, §3.6). |
+| Effect | A soft halo around the lights/windows of **switched-on** factories, around **explosion/shot flashes** and around the **green fuel bar**. |
+| Mask | **Two chains.** Base: the color mask of cycles 17–24 (fire + teal), with the fuel bar coverage in alpha. Flashes: the exact measured colors of explosions/shots. Dark phases, smoke 25–30 and the white explosion core — never (§2.3). The color mask is additionally restricted by **regions** (§2.5): fire and flashes — the map content rect only, fuel — the fuel bars only; and by **per-frame classes** (§2.6): the map — only without a UI overlay, fuel — only in dialogs. |
+| Mask source | From the **pre-AA frame** (exact palette colors); the glow is added **after AA**, before the blit (§3.1). |
+| Pipeline | 2× brightpass at ¼ res → 2 separable Gaussians (a pair of passes per chain) → an additive composite with three intensities → the stock blit; 7 passes in total. |
+| Formats | 4 quarter-res RGBA8 masks (two chains, ping-pong) + a full-size RGBA8 composite (§3.6). |
+| Settings | `display.bloom` (`"off"/"on"`), `bloom_intensity` (0–100 %), `bloom_radius` (1–4), `bloom_flash_intensity` (0–100 %), `bloom_flash_radius` (1–4), `bloom_fuel_intensity` (0–100 %) + CLI + the `Setup` rows (base ones) (§4). |
+| Modes | HD only (`S = 2/4`); `S = 1` forces off (golden 1:1 byte-for-byte). The bloom works with `aa = Off` too (it enables the GPU path itself). |
+| Default | **on** (owner decision 2026-12-05): base 50 %/2 px, flashes 80 %/3 px, fuel 30 %; `S = 1` — off. |
+| Budget | the chain ≤ **0.5 ms** at `S = 4`: measured 0.175 ms on the defaults, 0.189 ms in the worst case (a 2.6× margin); the measurement — `gpu_aa --bench`, `profiling.md` §"Bloom bench". |
+| VRAM | +5.9 MiB (`S = 2`) / +23.4 MiB (`S = 4`) of transient GPU targets outside the `HdStats` quota (the AA texture convention, §3.6). |
 
-## 1. Цель и границы
+## 1. Goal and boundaries
 
-**Цель.** В оригинале включённый завод (кадр `image_base + 1`) мигает точечными
-огнями/окнами — пикселями циклических слотов системной палитры
-(`units_manager.cpp:2945-2962`, `world.cpp:542-557`; разбор —
-`max-brh-docs/analysis/glow-clan-landing.md` §1.1). В HD (`S = 2/4`) эти огни —
-крошечные блоки `2×2`/`4×4` рендер-пикселей; эффект добавляет им **мягкое
-свечение** в духе ремастера: ореол того же цвета, что и огонь, мигающий вместе
-с фазой палитрового цикла. Решением владельца 2026-12-05 к нему добавлены
-**вспышки взрывов/выстрелов** (интенсивный ореол большого радиуса) и **зелёная
-полоска топлива** в аллокации шахты и у бензовозов (умеренный ореол); эффект
-включён по умолчанию.
+**Goal.** In the original a switched-on factory (the frame `image_base + 1`)
+blinks with point lights/windows — pixels of the cyclic slots of the system
+palette (`units_manager.cpp:2945-2962`, `world.cpp:542-557`; the analysis is in
+`max-brh-docs/analysis/glow-clan-landing.md` §1.1). In HD (`S = 2/4`) these
+lights are tiny blocks of `2×2`/`4×4` render pixels; the effect adds a **soft
+glow** to them in the spirit of the remaster: a halo of the same color as the
+light, blinking together with the phase of the palette cycle. By the owner
+decision of 2026-12-05 **explosion/shot flashes** (an intense halo of a large
+radius) and the **green fuel bar** in the mine allocation and at the fuel
+trucks (a moderate halo) were added to it; the effect is on by default.
 
-**Границы (всё — как у GPU-AA, `gpu-aa-design.md` §«Ключевые решения»):**
+**Boundaries (all — as with GPU AA, `gpu-aa-design.md` §"Key decisions"):**
 
-1. **Презентация only.** Bloom — цепочка проходов **слоя вывода**
-   (`GpuPresenter`), на входе — готовый RGBA8-кадр `640·S × 480·S`. Симуляция
-   (`max_core`), `snapshot_bytes`/`state_digest`/CRC и golden-наборы 1:1 не
-   меняются ни на байт: bloom не входит в `render_frame`/`render_frame_hd`.
-2. **Только HD-путь.** `RenderScale::Hd2/Hd4`; при `S = 1` (PixelPerfect)
-   `settings::resolve` принудительно выключает bloom (ровно как AA) — кадр
-   `640×480` и golden 1:1 байт-в-байт. Кадр HD при `bloom = off` и `aa = Off`
-   остаётся байт-в-байт текущим (гейт `the_hd_frame_is_the_current_hd_frame`
-   продолжает проходить).
-3. **Бюджет GPU.** Стоимость цепочки — проходы на GPU, не на CPU (CPU-кадр
-   `S` — узкое место ремастера, `hd_frame_bench` не меняется). Гейты: цепочка
-   ≤ 0,5 мс (fence-замер `gpu_aa --bench`), лимит 200 fps главного цикла
-   (`FrameLimiter`) стоит после `present` и bloom не затрагивает (§5.1).
-4. **Не решается здесь:** сырой GPU-бэкенд после R7, покадровый HD-UI,
-   «честный» эмиссив-слой из индексов (развилка B, §7.4).
+1. **Presentation only.** The bloom is a chain of passes of the **output
+   layer** (`GpuPresenter`), with a ready RGBA8 frame `640·S × 480·S` as the
+   input. The simulation (`max_core`), `snapshot_bytes`/`state_digest`/CRC and
+   the 1:1 golden sets do not change by a byte: the bloom is not part of
+   `render_frame`/`render_frame_hd`.
+2. **The HD path only.** `RenderScale::Hd2/Hd4`; at `S = 1` (PixelPerfect)
+   `settings::resolve` forcibly switches the bloom off (exactly like the AA) —
+   the frame `640×480` and the golden 1:1 byte-for-byte. The HD frame with
+   `bloom = off` and `aa = Off` stays byte-for-byte the current one (the gate
+   `the_hd_frame_is_the_current_hd_frame` keeps passing).
+3. **GPU budget.** The cost of the chain is passes on the GPU, not on the CPU
+   (the CPU frame `S` is the bottleneck of the remaster, `hd_frame_bench` does
+   not change). The gates: the chain ≤ 0.5 ms (the fence measurement of
+   `gpu_aa --bench`), the 200 fps limit of the main loop (`FrameLimiter`) sits
+   after `present` and does not touch the bloom (§5.1).
+4. **Not decided here:** the raw GPU backend after R7, the per-frame HD UI,
+   the «honest» emissive layer from indices (fork B, §7.4).
 
-## 2. Маска эмиссива
+## 2. The emissive mask
 
-### 2.1 Палитровая семантика (факты из оракула)
+### 2.1 Palette semantics (facts from the oracle)
 
-`World::InitColorCycles` (`world.cpp:542-557`, порт — `max_render::palette::
-COLOR_CYCLES`) вращает 11 диапазонов; к огням зданий относятся:
+`World::InitColorCycles` (`world.cpp:542-557`, the port is
+`max_render::palette::
+COLOR_CYCLES`) rotates 11 ranges; the following belong to the lights of
+buildings:
 
-| Слоты | Частота | Цвета на экране `(канал/4)·4` | Роль |
+| Slots | Rate | On-screen colors `(channel/4)·4` | Role |
 |---|---|---|---|
-| 17–20 | 9 fps | (20,96,132) / (40,60,72) / (12,12,12) / (40,60,72) | тёмная бирюза/сланец/чёрный — «свет» электростанции |
-| 21–24 | 6 fps | (180,100,0) / (72,56,36) / (12,12,12) / (72,56,36) | оранжево-коричневые **огни** |
-| 25–30 | 2 fps | (12,12,12)…(84,80,80) — серые | **дым** |
-| 31 | 6 fps | (0, 4·step, 0), `step ∈ {63,31,15,7}` → 252/124/60/28 | вспышка выстрелов (в кадрах зданий отсутствует) |
+| 17–20 | 9 fps | (20,96,132) / (40,60,72) / (12,12,12) / (40,60,72) | dark teal/slate/black — the «light» of the power station |
+| 21–24 | 6 fps | (180,100,0) / (72,56,36) / (12,12,12) / (72,56,36) | orange-brown **lights** |
+| 25–30 | 2 fps | (12,12,12)…(84,80,80) — gray | **smoke** |
+| 31 | 6 fps | (0, 4·step, 0), `step ∈ {63,31,15,7}` → 252/124/60/28 | shot flash (absent in the building frames) |
 
-Факты (замер `glow-clan-landing.md` §1.1): кадр `image_base` (выключено) не
-содержит ни одного пикселя этих диапазонов; кадр `+1` (включено) содержит их
-точечно (у `POWERSTN` — 606 пикселей в 17–20, у `LIGHTPLT` — 181 в 21–24 и
-696 в 25–30). Слот 31 в кадрах зданий **не встречается** (таблица там же:
-везде 0). Маяки шахты (13–16) и голубое свечение (9–12) — **не огни заводов** и
-в маску не входят.
+The facts (the measurement in `glow-clan-landing.md` §1.1): the frame
+`image_base` (off) contains not a single pixel of these ranges; the frame `+1`
+(on) contains them as points (at `POWERSTN` — 606 pixels in 17–20, at
+`LIGHTPLT` — 181 in 21–24 and 696 in 25–30). Slot 31 **does not occur** in the
+building frames (the table is there too: 0 everywhere). The mine beacons (13–16)
+and the light-blue glow (9–12) are **not factory lights** and do not enter the
+mask.
 
-### 2.2 Варианты маски — выбор
+### 2.2 Mask options — the choice
 
-| Вариант | Плюсы | Минусы |
+| Option | Pros | Cons |
 |---|---|---|
-| (a) порог яркости (общий блум) | тривиально | светятся вода, светлые части UI, белое ядро взрыва — нарушает требование «осмысленный эмиссив» |
-| (b) цветовая маска диапазона (точное совпадение с цветами 17–31) | точна по требованию | без порога светятся тёмные фазы огней и (если допуск широкий) дубли цветов в корпусных слотах |
-| (в) **комбинация: точные цвета + порог внутри класса** | светится только яркая фаза огня/окна, замеренные вспышки и яркие полоски топлива; дым и тёмные фазы исключены | несколько классов логики на 2 маски |
+| (a) a brightness threshold (general bloom) | trivial | water, the light parts of the UI and the white explosion core glow — violates the requirement of a «meaningful emissive» |
+| (b) a range color mask (an exact match with colors 17–31) | exact per the requirement | without a threshold the dark phases of the lights glow and (if the tolerance is wide) so do the duplicates of colors in the hull slots |
+| (c) **a combination: exact colors + a threshold inside the class** | only the bright phase of a light/window, the measured flashes and the bright fuel bars glow; smoke and the dark phases are excluded | several classes of logic for 2 masks |
 
-**Выбрано (в).** Порог «внутри диапазона» реализуется как **принадлежность
-точному цвету яркой фазы**: у огней (21–24) светится только (180,100,0),
-тёмные фазы (72,56,36)/(12,12,12) — нет; серые дыма (25–30) не совпадают ни с
-одним эмиссив-цветом **по построению**; у бирюзы (17–20) светится только
-(20,96,132) (окна электростанции), сланец (40,60,72) — нет. Свечение мигает
-вместе с циклом — ровно семантика оригинала («мигающие огни»).
+**Chosen: (c).** The «inside the range» threshold is implemented as **membership
+in the exact bright-phase color**: of the lights (21–24) only (180,100,0) glows,
+the dark phases (72,56,36)/(12,12,12) — not; the smoke grays (25–30) do not match
+a single emissive color **by construction**; of the teals (17–20) only
+(20,96,132) glows (the windows of the power station), the slate (40,60,72) — not.
+The glow blinks together with the cycle — exactly the semantics of the original
+(«blinking lights»).
 
-Почему не правило-по-соотношениям каналов («тёплый/холодный/зелёный»), а
-**точное совпадение цвета**: маска читается из до-AA кадра (§3.1), где цвета —
-ровно палитровые значения (6-бит ×4, детерминированно). Точное сравнение с
-допуском ±3/255 исключает случайные совпадения: вода `GREEN_1` (136,84,40),
-вода `SNOW_1` (76,124,160), зелень террейна, бевелы UI — ни одно не попадает в
-набор (замеры `.WRL`-палитр: `GREEN_1` 117/122 = (136,84,40), `SNOW_1` 96–116 —
-синие; §5.3). Для полоски топлива та же логика сузила набор до трёх самых
-ярких зелёных: тёмные оттенки полоски совпадают с корпусом зелёной команды.
+Why not a rule based on channel ratios («warm/cold/green»), but an **exact color
+match**: the mask is read from the pre-AA frame (§3.1), where the colors are
+exactly the palette values (6-bit ×4, deterministically). An exact comparison
+with a tolerance of ±3/255 rules out accidental matches: the `GREEN_1` water
+(136,84,40), the `SNOW_1` water (76,124,160), the terrain greenery, the UI
+bevels — none of them falls into the set (the measurements of the `.WRL`
+palettes: `GREEN_1` 117/122 = (136,84,40), `SNOW_1` 96–116 — blue; §5.3). For
+the fuel bar the same logic narrowed the set down to the three brightest greens:
+the dark shades of the bar coincide with the hull of the green team.
 
-### 2.3 Эмиссивные наборы (константы шейдера и зеркала на Rust)
+### 2.3 Emissive sets (shader constants and the Rust mirrors)
 
-База (заводские огни):
+Base (factory lights):
 
-| Класс | Экранный цвет | luma | В маске |
+| Class | On-screen color | luma | In the mask |
 |---|---|---|---|
-| огонь, яркая фаза 21–24 | **(180,100,0)** | 112 | **да** |
-| огонь, тёмная фаза | (72,56,36) | 58 | нет |
-| чёрная пауза 19/23/25 | (12,12,12) | 12 | нет |
-| бирюза, яркая фаза 17 | **(20,96,132)** | 77 | **да** |
-| сланец 18/20 | (40,60,72) | 55 | нет |
-| дым 25–30 | (12,12,12)…(84,80,80) | 12–84 | **нет (весь диапазон)** |
-| слот 31 (вспышка) | (0,252,0)/(0,124,0) | 148/73 | **нет** — в кадрах заводов не используется |
+| fire, bright phase 21–24 | **(180,100,0)** | 112 | **yes** |
+| fire, dark phase | (72,56,36) | 58 | no |
+| black pause 19/23/25 | (12,12,12) | 12 | no |
+| teal, bright phase 17 | **(20,96,132)** | 77 | **yes** |
+| slate 18/20 | (40,60,72) | 55 | no |
+| smoke 25–30 | (12,12,12)…(84,80,80) | 12–84 | **no (the whole range)** |
+| slot 31 (flash) | (0,252,0)/(0,124,0) | 148/73 | **no** — not used in the factory frames |
 
-Вспышки (замер по кадрам порта и спрайтам):
+Flashes (a measurement over the port's frames and sprites):
 
-| Экранный цвет | Где замерено | В маске |
+| On-screen color | Measured where | In the mask |
 |---|---|---|
-| **(252,252,144)** бледно-жёлтый | ядро взрыва `combat-tb-explosion*.png` (81 px), кадры выстрела танка/артиллерии (1 522 / 2 335 px) | **да** |
-| **(252,252,0)** жёлтый | кадры выстрела артиллерии (1 204 px) | **да** |
-| **(252,168,0)** оранжевый | кадры выстрела танка (763 px), `HITEXPLD` (64 px) | **да** |
-| **(252,68,0)** красно-оранжевый | кадры выстрела танка (345 px) | **да** |
-| (252,252,252)/(240,220,208) белое/кремовое ядро | ядро взрыва | **нет** — это же цвет текста/UI; ореол от жёлтой каймы всё равно накрывает ядро |
-| маяки 13–16, свечение 9–12 | (252,252,156)/(232,48,48)… | нет (не вспышки; 156 ≠ 144 вне допуска) |
+| **(252,252,144)** pale yellow | the explosion core `combat-tb-explosion*.png` (81 px), the tank/artillery shot frames (1 522 / 2 335 px) | **yes** |
+| **(252,252,0)** yellow | the artillery shot frames (1 204 px) | **yes** |
+| **(252,168,0)** orange | the tank shot frames (763 px), `HITEXPLD` (64 px) | **yes** |
+| **(252,68,0)** red-orange | the tank shot frames (345 px) | **yes** |
+| (252,252,252)/(240,220,208) white/cream core | the explosion core | **no** — this is the same color as text/UI; the halo from the yellow rim covers the core anyway |
+| beacons 13–16, glow 9–12 | (252,252,156)/(232,48,48)… | no (not flashes; 156 ≠ 144 is outside the tolerance) |
 
-Топливо (замер по `BARFUEL`/`VERTFUEL`):
+Fuel (a measurement over `BARFUEL`/`VERTFUEL`):
 
-| Экранный цвет | Где замерено | В маске |
+| On-screen color | Measured where | In the mask |
 |---|---|---|
-| **(108,168,12)** яркий зелёный | `BARFUEL`/`VERTFUEL` (815 / 292 px) | **да** (и цвет ореола `BLOOM_FUEL`) |
-| **(92,156,8)** зелёный | те же полоски (505 / 203 px) | **да** |
-| **(128,184,24)** светло-зелёный блик | те же полоски (104 / 43 px) | **да** |
-| (76,144,4)/(64,116,4)/(84,144,56) | те же полоски, но совпадают с корпусом зелёной команды/панелями | нет |
-| (56,80,32)/(40,64,24) | тёмная штриховка полоски | нет |
+| **(108,168,12)** bright green | `BARFUEL`/`VERTFUEL` (815 / 292 px) | **yes** (and the halo color `BLOOM_FUEL`) |
+| **(92,156,8)** green | the same bars (505 / 203 px) | **yes** |
+| **(128,184,24)** light-green highlight | the same bars (104 / 43 px) | **yes** |
+| (76,144,4)/(64,116,4)/(84,144,56) | the same bars, but they coincide with the hull of the green team/the panels | no |
+| (56,80,32)/(40,64,24) | the dark hatching of the bar | no |
 
-Итого эмиссив-тесты (brightpass, до даунскейла):
+The resulting emissive tests (brightpass, before the downscale):
 
 ```text
-цепочка 0 (база+топливо): c ∈ {(180,100,0), (20,96,132)}  → RGB += c
-                          c ∈ {(108,168,12), (92,156,8), (128,184,24)} → A += 1 (покрытие топлива)
-цепочка 1 (вспышки):      c ∈ {(252,252,144), (252,252,0), (252,168,0), (252,68,0)} → RGB += c
-допуск ±3 на канал
+chain 0 (base+fuel):      c ∈ {(180,100,0), (20,96,132)}  → RGB += c
+                          c ∈ {(108,168,12), (92,156,8), (128,184,24)} → A += 1 (fuel coverage)
+chain 1 (flashes):        c ∈ {(252,252,144), (252,252,0), (252,168,0), (252,68,0)} → RGB += c
+±3 tolerance per channel
 ```
 
-Константы — в шейдере (`BLOOM_FIRE`, `BLOOM_TEAL`, `BLOOM_FLASH[]`,
-`BLOOM_FUEL[]`, `BLOOM_EPS = 3.0/255.0`) и зеркально в чистом модуле
-`max_render::bloom` (unit-тесты, §6). Две цепочки, а не одна: у вспышки свой
-радиус (она крупнее точечного огня), а база и топливо делят один Gaussian —
-топливу нужна только своя сила, поэтому его покрытие едет в альфе базовой
-маски, а композит тонирует его `BLOOM_FUEL` (§3.2). Белое ядро взрыва и тёмные
-оттенки полоски исключены осознанно; если владелец захочет «только огонь, без
-бирюзы» — удалить `BLOOM_TEAL` (§7.2).
+The constants — in the shader (`BLOOM_FIRE`, `BLOOM_TEAL`, `BLOOM_FLASH[]`,
+`BLOOM_FUEL[]`, `BLOOM_EPS = 3.0/255.0`) and mirrored in the pure module
+`max_render::bloom` (unit tests, §6). Two chains, not one: a flash has its own
+radius (it is larger than a point light), while the base and the fuel share one
+Gaussian — the fuel needs only its own intensity, so its coverage travels in the
+alpha of the base mask, and the composite tints it with `BLOOM_FUEL` (§3.2). The
+white explosion core and the dark shades of the bar are excluded deliberately; if
+the owner wants «lights only, without the teal» — remove `BLOOM_TEAL` (§7.2).
 
-### 2.4 Известные ложные срабатывания (не блокеры, фиксируются визуально)
+### 2.4 Known false positives (not blockers, recorded visually)
 
-1. **Дубли корпусных слотов.** В палитре `FRAMEPIC` у циклических цветов есть
-   точные дубли среди корпусных: (180,100,0) = слот 249
-   (`glow-clan-landing.md` §1.1). Корпусной тексель именно этого цвета будет
-   светиться **статично** (не мигая). Правка тай-брейка арт-банка
-   (`glow-clan-landing.md` §1.3) держит индексы корпуса в своих слотах, но
-   экранный цвет дубля неотличим от огня — цветовая маска принципиально не
-   может их разделить. Замер при реализации: сколько текселей корпуса
-   `LIGHTPLT`/`LANDPLT`/`AIRPLT`/`POWERSTN` имеют ровно (180,100,0)/(20,96,132);
-   если свечение корпуса заметно — решение владельца (§7.4: развилка B или
-   сужение маски).
-2. **Белое ядро взрыва.** Не входит в набор (это же цвет текста/UI), поэтому
-   светится только жёлто-оранжевая кайма, а сам ореол размывается по ядру.
-   Визуально приемлемо: белое ядро и так максимально яркое.
-3. **Зелёная команда и панели.** Три ярких зелёных полоски топлива не
-   совпадают с корпусными зелёными (проверено unit-тестом); одиночные тексели
-   (92,156,8)/(128,184,24) встречаются на корпусе зелёной команды и в портрете,
-   но после §2.5 маска топлива ограничена полосками `BARFUEL`/`VERTFUEL` —
-   корпус и портрет больше не светятся (замер: 108 px портрета, 0 seed).
-4. **Затемнение юнитов.** Огонь повреждённого завода затемняется
-   (`BrightnessLut`) и перестаёт совпадать с эмиссив-цветом — свечения нет.
-   Семантически верно (тусклый огонь), фиксируется как поведение.
-5. **Фазы анимации.** Маска вспышки совпадает только на яркой фазе кадра
-   взрыва; в тёмных/дымовых фазах ореха нет — так и задумано (взрыв «вспыхивает»).
-   `EXPLOSION_FRAME_STEPS` (§frames) на маску не влияет: она читает цвета кадра.
+1. **Duplicates of the hull slots.** In the `FRAMEPIC` palette the cyclic colors
+   have exact duplicates among the hull ones: (180,100,0) = slot 249
+   (`glow-clan-landing.md` §1.1). A hull texel of exactly this color will glow
+   **statically** (without blinking). The art-bank tie-break fix
+   (`glow-clan-landing.md` §1.3) keeps the hull indices in their slots, but the
+   on-screen color of a duplicate is indistinguishable from fire — a color mask
+   fundamentally cannot separate them. A measurement at implementation time: how
+   many hull texels of `LIGHTPLT`/`LANDPLT`/`AIRPLT`/`POWERSTN` are exactly
+   (180,100,0)/(20,96,132); if the glow of the hull is noticeable — an owner
+   decision (§7.4: fork B or a narrowing of the mask).
+2. **The white explosion core.** It is not in the set (it is the same color as
+   text/UI), so only the yellow-orange rim glows, while the halo itself spreads
+   over the core. Visually acceptable: the white core is as bright as possible
+   anyway.
+3. **The green team and the panels.** The three bright greens of the fuel bar do
+   not coincide with the hull greens (verified by a unit test); single texels
+   (92,156,8)/(128,184,24) occur on the hull of the green team and in the
+   portrait, but after §2.5 the fuel mask is restricted to the bars
+   `BARFUEL`/`VERTFUEL` — the hull and the portrait no longer glow
+   (measurement: 108 px of the portrait, 0 seed).
+4. **Unit darkening.** The fire of a damaged factory is darkened
+   (`BrightnessLut`) and stops matching the emissive color — there is no glow.
+   Semantically correct (a dim fire), recorded as behavior.
+5. **Animation phases.** The flash mask matches only on the bright phase of the
+   explosion frame; in the dark/smoke phases there is no halo — that is intended
+   (the explosion «flares up»). `EXPLOSION_FRAME_STEPS` (§frames) does not
+   affect the mask: it reads the colors of the frame.
 
-### 2.5 Регионы маски — почему цветовых наборов недостаточно (решение 2026-12-05)
+### 2.5 Mask regions — why the color sets are not enough (decision 2026-12-05)
 
-**Замер на реальном кадре** (`build/cap-ingame-real-s2.png`, S = 2, живая сессия;
-повторён на S = 1 `cap-ingame-real-s1.png`). Рантайм раскрывает 6-битную
-компоненту палитры не одним способом: спрайты юнитов — `c·4` (каноническое
-значение), HD-хром и FLC-портреты — `c·4 + 3`, террейн `.WRL` — `c·255/63`.
-Варианты одного палитрового значения расходятся до 3 — ровно `BLOOM_EPS` —
-поэтому UI-ассет, нарисованный эмиссивным слотом, попадает в цветовой набор при
-любом допуске:
+**A measurement on a real frame** (`build/cap-ingame-real-s2.png`, S = 2, a live
+session; repeated at S = 1 `cap-ingame-real-s1.png`). The runtime expands the
+6-bit palette component in more than one way: unit sprites — `c·4` (the canonical
+value), the HD chrome and the FLC portraits — `c·4 + 3`, the `.WRL` terrain —
+`c·255/63`. The variants of one palette value diverge by up to 3 — exactly
+`BLOOM_EPS` — therefore a UI asset drawn with an emissive slot falls into the
+color set at any tolerance:
 
-| Класс | Цвет UI на кадре | Где | Пикселей (S=2 / S=1) |
+| Class | UI color on the frame | Where | Pixels (S=2 / S=1) |
 |---|---|---|---|
-| вспышка | (255,255,147) = (252,252,144) + 3 | блик рамки карты x 630..634 и ручка зум-слайдера y 285 | 1 336 / 334 |
-| топливо | (131,187,27) = (128,184,24) + 3 | зелёные блики портрета юнита (`CORNER_FLIC`) | 108 / 27 |
-| огонь/бирюза | (23,99,135) = (20,96,132) + 3 | тот же портрет | 8 / 2 |
+| flash | (255,255,147) = (252,252,144) + 3 | the highlight of the map frame x 630..634 and the zoom slider handle y 285 | 1 336 / 334 |
+| fuel | (131,187,27) = (128,184,24) + 3 | the green highlights of the unit portrait (`CORNER_FLIC`) | 108 / 27 |
+| fire/teal | (23,99,135) = (20,96,132) + 3 | the same portrait | 8 / 2 |
 
-Итого **1 452 px UI** на реальном кадре S = 2 попали в маски по цвету — это и
-есть «светящийся текст/элементы UI». Исключить эти цвета из наборов нельзя:
-это те же палитровые слоты, что и цели (вспышка 252,252,144 — тот же цвет;
-топливо 128,184,24 — тот же цвет), отличие только в `+3` раскрытия, а сужение
-`BLOOM_EPS` до 2 сломает цель на другом пути раскрытия и не покрывает
-`c·255/63`.
+In total **1 452 px of UI** on the real frame S = 2 fell into the masks by color —
+this is exactly the «glowing text/UI elements». It is impossible to exclude these
+colors from the sets: they are the same palette slots as the targets (the flash
+252,252,144 — the same color; the fuel 128,184,24 — the same color), the
+difference is only the `+3` of the expansion, while narrowing `BLOOM_EPS` to 2
+would break the target on another expansion path and does not cover `c·255/63`.
 
-**Решение — регионы** (`rect`-списки в `BrightParams`, нормализованные к кадру,
-так что одинаковые при S = 2/4):
+**The solution — regions** (`rect` lists in `BrightParams`, normalized to the
+frame, so they are the same at S = 2/4):
 
-| Класс | Регион | Константа |
+| Class | Region | Constant |
 |---|---|---|
-| огонь + бирюза | мап-контент-рект `(180,18,448,448)` | `layout::MAIN_MAP` |
-| вспышка | тот же рект | `layout::MAIN_MAP` |
-| топливо | 3 полосы `BARFUEL` (174, 190/227/264, 240×30) + `VERTFUEL` карго (421,301,20×115) + `SMBRFUEL` X-FER (293,249,223×16) | `layout::ALLOC_FUEL_BARS`, `layout::CARGO_BAR`, `layout::XFER_FUEL_BAR` |
+| fire + teal | the map content rect `(180,18,448,448)` | `layout::MAIN_MAP` |
+| flash | the same rect | `layout::MAIN_MAP` |
+| fuel | 3 `BARFUEL` bars (174, 190/227/264, 240×30) + the cargo `VERTFUEL` (421,301,20×115) + the `SMBRFUEL` X-FER (293,249,223×16) | `layout::ALLOC_FUEL_BARS`, `layout::CARGO_BAR`, `layout::XFER_FUEL_BAR` |
 
-Тест тапа: цвет ∈ набор **и** UV тапа внутри соответствующего региона
-(`bloom_bright.frag`, `BloomSettings::is_mask_hit`). Огонь тоже ограничен
-картой (хотя §2.4 говорил «как есть»): живой огонь завода рисуется только в
-карте, а найденный замером бирюзовый пиксель — портрет, т.е. UI. Границы
-полуоткрытые `[x0,x1)`, поэтому последний пиксель региона проходит, следующий —
-нет. Регион топлива — ровно места полосок; ореол вокруг них (следствие blur)
-остаётся видимым, это и есть требуемое свечение полосок. Соответствие
-«UI-цвет → регион» закреплено тестом `bloom_tests::the_mask_regions_keep_the_ui_out_and_the_targets_in`
-на измеренных координатах и цветах.
+The tap test: the color ∈ the set **and** the UV of the tap inside the
+corresponding region (`bloom_bright.frag`, `BloomSettings::is_mask_hit`). Fire is
+restricted to the map as well (although §2.4 said «as is»): the live fire of a
+factory is drawn only in the map, while the teal pixel found by the measurement
+is the portrait, i.e. UI. The bounds are half-open `[x0,x1)`, so the last pixel
+of a region passes and the next one does not. The fuel region is exactly the
+places of the bars; the halo around them (a consequence of the blur) remains
+visible — this is the required glow of the bars. The correspondence «UI color →
+region» is pinned by the test
+`bloom_tests::the_mask_regions_keep_the_ui_out_and_the_targets_in` on the
+measured coordinates and colors.
 
-**Синтетический гейт** (`gpu_aa`) дополнен UI-приманками тех же цветов вне
-регионов: блик хрома (632,300), зелёный и бирюзовый блики портрета (60,360/380)
-— ореола у них быть не должно.
+**The synthetic gate** (`gpu_aa`) is extended with UI decoys of the same colors
+outside the regions: a chrome highlight (632,300), the green and teal highlights
+of the portrait (60,360/380) — they must have no halo.
 
-### 2.6 Классы по кадру: карта без UI-оверлея, топливо только в диалогах
+### 2.6 Per-frame classes: the map without a UI overlay, fuel only in dialogs
 
-Регион `MAIN_MAP` сам по себе недостаточен: модальные окна и информационные
-оверлеи рисуются **поверх** карты и попадают внутрь ректа. Скан 201 эталонного
-кадра (`max-brh-qa/golden` + `sp-full`) по той же маске показал UI-цвета внутри
-`MAIN_MAP`:
+The `MAIN_MAP` region alone is insufficient: modal windows and information
+overlays are drawn **over** the map and fall inside the rect. A scan of 201
+golden frames (`max-brh-qa/golden` + `sp-full`) with the same mask showed UI
+colors inside `MAIN_MAP`:
 
-| Кадр | Цвет/класс | px | Что это |
+| Frame | Color/class | px | What it is |
 |---|---|---|---|
-| `options`/`prefs` | (255,255,147) вспышка | 719 / 526 | жёлтый текст/рамки диалога |
-| `mobilize` | (255,171,0)/(255,255,0) вспышка | 1 828 | золотые подписи `CargoMenu` |
-| `allocate` | (180,100,0) огонь + вспышка | 901 + 819 | золотые строки `AllocMenu` |
-| `sp-tb-turn1` | (255,255,0) вспышка | 1 611 | жёлтые кружки-числа над юнитами |
-| `panel-names`/`panel-scan`/`panel-survey` | (255,255,0) вспышка | 1 133 / 409 / 626 | имена/сетка/обследование поверх карты |
-| `clan` | (180,100,0) огонь + (255,71,0) вспышка | 447 + 220 | портрет клана |
+| `options`/`prefs` | (255,255,147) flash | 719 / 526 | yellow text/borders of the dialog |
+| `mobilize` | (255,171,0)/(255,255,0) flash | 1 828 | golden captions of `CargoMenu` |
+| `allocate` | (180,100,0) fire + flash | 901 + 819 | golden rows of `AllocMenu` |
+| `sp-tb-turn1` | (255,255,0) flash | 1 611 | yellow number circles above the units |
+| `panel-names`/`panel-scan`/`panel-survey` | (255,255,0) flash | 1 133 / 409 / 626 | names/grid/survey over the map |
+| `clan` | (180,100,0) fire + (255,71,0) flash | 447 + 220 | the clan portrait |
 
-Поэтому маска дополнительно гейтится **по классам на кадр** (§2.6, решение
-2026-12-05): приложение перед каждым `present` сообщает, какие классы вообще
-могут светиться. Цветовой тест и регион остаются, но при выключенном классе
-регион пуст, и ни один пиксель UI не становится seed.
+Therefore the mask is additionally gated **by per-frame classes** (§2.6, decision
+2026-12-05): before every `present` the application reports which classes may
+glow at all. The color test and the region remain, but with the class switched
+off the region is empty, and not a single UI pixel becomes a seed.
 
-| Состояние UI | огонь+бирюза (карта) | вспышка (карта) | топливо |
+| UI state | fire+teal (map) | flash (map) | fuel |
 |---|---|---|---|
-| чистая сессия (нет оверлеев) | **вкл** | **вкл** | выкл |
-| `AllocMenu` / `TransferMenu` | выкл | выкл | **вкл** |
-| `CargoMenu` (PreGame Mobilize) | выкл | выкл | **вкл** |
-| `UnitMenu`, `Reports`, чат, любой информационный оверлей панели (`SURVEY`/`STATUS`/`COLORS`/`HITS`/`AMMO`/`RANGE`/`SCAN`/`GRID`/`NAMES`/`LOCK`), `Help` | выкл | выкл | выкл |
-| прочие экраны (меню, Setup, посадка, story, credits, game over) | выкл | выкл | выкл |
+| a clean session (no overlays) | **on** | **on** | off |
+| `AllocMenu` / `TransferMenu` | off | off | **on** |
+| `CargoMenu` (PreGame Mobilize) | off | off | **on** |
+| `UnitMenu`, `Reports`, the chat, any information overlay of a panel (`SURVEY`/`STATUS`/`COLORS`/`HITS`/`AMMO`/`RANGE`/`SCAN`/`GRID`/`NAMES`/`LOCK`), `Help` | off | off | off |
+| the other screens (menus, Setup, landing, story, credits, game over) | off | off | off |
 
-Реализация — presentation only: `BloomRegions::for_frame(map, fuel)` (пустой
-регион выключенного класса), `SdlWindow::set_bloom_regions`, политика
-`main.rs::bloom_regions_for` (состояние `Screen`/`App`/`Panels`) вызывается
-перед каждым `present`, устройство не пересоздаётся. Компромисс осознан:
-пока на карте включён информационный оверлей, свечение приостанавливается —
-эффект никогда не сеет из UI. Живой кадр сессии с блумом
-(`build/cap-ingame-bloom-on-s2.png`, S = 2) против до-блумового
-(`build/cap-ingame-real-s2.png`): вне карты — **0 изменённых пикселей** (рамка,
-зум-слайдер, портрет, HUD), в карте — только анимация/маршрут. Ручной гейт —
-A/B на реальном кадре (§6): `colour hits outside regions: 1452`,
-`seeds: 0/0/0`, `changed: 0`.
+The implementation is presentation only: `BloomRegions::for_frame(map, fuel)` (an
+empty region of a switched-off class), `SdlWindow::set_bloom_regions`, the policy
+`main.rs::bloom_regions_for` (the `Screen`/`App`/`Panels` state) is called before
+every `present`, the device is not recreated. The compromise is deliberate: while
+an information overlay is on in the map, the glow is suspended — the effect never
+seeds from the UI. A live session frame with the bloom
+(`build/cap-ingame-bloom-on-s2.png`, S = 2) against the pre-bloom one
+(`build/cap-ingame-real-s2.png`): outside the map — **0 changed pixels** (the
+frame, the zoom slider, the portrait, the HUD), in the map — only the
+animation/route. The manual gate — an A/B on the real frame (§6):
+`colour hits outside regions: 1452`, `seeds: 0/0/0`, `changed: 0`.
 
-## 3. Пайплайн
+## 3. Pipeline
 
-### 3.1 Место в `GpuPresenter` — маска до AA, свечение после AA
+### 3.1 The place in `GpuPresenter` — the mask before AA, the glow after AA
 
-Требование владельца «после SMAA, до блита» выполняется для **видимого
-свечения**; сама маска при этом читается из **до-AA кадра** — это ключевое
-уточнение дизайна. Причина: огни — блоки `2×2` (`S = 2`) / `4×4` (`S = 4`)
-рендер-пикселей; FXAA/SMAA смешивают все их тексели с фоном, и точные
-палитровые цвета (единственный надёжный признак, §2.2) размываются ниже
-порога. Кадр до AA — это загруженный `source`, цвета в нём ровно палитровые,
-поэтому точное сравнение работает с допуском ±3.
+The owner's requirement «after SMAA, before the blit» holds for the **visible
+glow**; the mask itself is read from the **pre-AA frame** — this is the key
+refinement of the design. The reason: the lights are blocks of `2×2` (`S = 2`) /
+`4×4` (`S = 4`) render pixels; FXAA/SMAA blend all their texels with the
+background, and the exact palette colors (the only reliable sign, §2.2) are
+blurred below the threshold. The pre-AA frame is the uploaded `source`, the
+colors in it are exactly the palette ones, so the exact comparison works with a
+tolerance of ±3.
 
-**Блум — отдельный пост-проход и при `aa = Off` (решение).** Свечение
-композитится **после** AA и не зависит от режима: `aa = Off` + `bloom = on` —
-легальная пара, она включает GPU-путь (`SdlWindow::present` маршрутизирует в
-`GpuPresenter`), а AA-проход просто не исполняется. Обоснование: bloom —
-осветительный эффект поверх сглаживания, а не часть AA-цепочки; двойная
-фильтрация исключена (blur уже мягкий, AA его не касается); при `aa = Off`
-пользователь получает свечение без сглаживания, как и просил настройками.
+**The bloom is a separate post-pass with `aa = Off` too (the decision).** The
+glow is composited **after** the AA and does not depend on the mode:
+`aa = Off` + `bloom = on` is a legal pair, it enables the GPU path
+(`SdlWindow::present` routes to `GpuPresenter`), and the AA pass simply does
+not run. The rationale: the bloom is a lighting effect on top of the
+antialiasing, not part of the AA chain; double filtering is ruled out (the blur
+is already soft, the AA does not touch it); with `aa = Off` the user gets the
+glow without antialiasing, exactly as requested by the settings.
 
-Порядок проходов в одном command buffer (расширение схемы
-`gpu-aa-design.md` §«Реализация»):
+The order of passes in one command buffer (an extension of the scheme in
+`gpu-aa-design.md` §"Implementation (how it works)"):
 
 ```text
 wait_and_acquire_swapchain_texture
   copy pass:  upload RgbaBuffer → source (R8G8B8A8_UNORM, SAMPLER)
-  bloom on:   render: bright base   source ──4 точечных сэмпла (огонь+бирюза, альфа=топливо)──▶ baseA   (¼-res)
-              render: bright flash  source ──4 точечных сэмпла (вспышки)──▶ flashA                    (¼-res)
+  bloom on:   render: bright base   source ──4 point samples (fire+teal, alpha=fuel)──▶ baseA           (¼-res)
+              render: bright flash  source ──4 point samples (flashes)──▶ flashA                      (¼-res)
               render: blur H        baseA  ──Gaussian, dir=(1,0)──▶ baseB                              (¼-res)
-              render: blur V        baseB  ──Gaussian, dir=(0,1)──▶ baseA                              (¼-res, перезапись)
+              render: blur V        baseB  ──Gaussian, dir=(0,1)──▶ baseA                              (¼-res, overwrite)
               render: blur H        flashA ──Gaussian, dir=(1,0)──▶ flashB                             (¼-res)
-              render: blur V        flashB ──Gaussian, dir=(0,1)──▶ flashA                             (¼-res, перезапись)
+              render: blur V        flashB ──Gaussian, dir=(0,1)──▶ flashA                             (¼-res, overwrite)
   aa = Fxaa:  render: FXAA      source ──▶ target
   aa = Smaa:  render ×3: SMAA   source ──▶ edges ──▶ weights ──▶ target
-  aa = Off:   (AA-выходом остаётся source)
-  bloom on:   render: composite (aa-выход) + baseA·база + BLOOM_FUEL·baseA.a·топливо + flashA·вспышка
-              ──▶ composite                                                                     (полный размер)
-  blit:        composite | aa-выход → swapchain, content_rect, CLEAR, фильтр S
+  aa = Off:   (the AA output stays source)
+  bloom on:   render: composite (aa output) + baseA·base + BLOOM_FUEL·baseA.a·fuel + flashA·flash
+              ──▶ composite                                                                     (full size)
+  blit:        composite | aa output → swapchain, content_rect, CLEAR, filter S
   submit
 ```
 
-`bloom = off` (или все три силы = 0) **не исполняет ни один из этих проходов**
-и не создаёт текстур — кадр и путь байт-в-байт текущие. Кэш «тот же кадр»
-(`last_upload`, `gpu_present.rs:620-637`) распространяется на всю цепочку:
-детерминированная функция кадра, при совпадении пропускается upload, AA, bloom
-и блитится последний финальный таргет.
+`bloom = off` (or all three intensities = 0) **does not execute any of these
+passes** and creates no textures — the frame and the path are byte-for-byte the
+current ones. The «same frame» cache (`last_upload`, `gpu_present.rs:620-637`)
+extends to the whole chain: it is a deterministic function of the frame, and on a
+match the upload, the AA and the bloom are skipped and the last final target is
+blitted.
 
-### 3.2 Проходы и шейдеры
+### 3.2 Passes and shaders
 
-| # | Проход | Вход → Выход | Разрешение | Формат | Сэмплеры | Uniform |
+| # | Pass | Input → Output | Resolution | Format | Samplers | Uniform |
 |---|---|---|---|---|---|---|
-| B1 | bright base | `source` → `baseA` | кадра/4 | RGBA8 | point, 4 тапа | `BrightParams { mode = 0 }` |
-| B1f | bright flash | `source` → `flashA` | кадра/4 | RGBA8 | point, 4 тапа | `BrightParams { mode = 1 }` |
-| B2 | blur base (H) | `baseA` → `baseB` | кадра/4 | RGBA8 | linear | `BlurParams` (радиус базы) |
-| B3 | blur base (V) | `baseB` → `baseA` | кадра/4 | RGBA8 | linear | `BlurParams` (радиус базы) |
-| B2f | blur flash (H) | `flashA` → `flashB` | кадра/4 | RGBA8 | linear | `BlurParams` (радиус вспышки) |
-| B3f | blur flash (V) | `flashB` → `flashA` | кадра/4 | RGBA8 | linear | `BlurParams` (радиус вспышки) |
-| B4 | composite | aa-выход + `baseA` + `flashA` → `composite` | кадра | RGBA8 | point (кадр) + 2×linear (маски) | `BloomCompositeParams` |
+| B1 | bright base | `source` → `baseA` | frame/4 | RGBA8 | point, 4 taps | `BrightParams { mode = 0 }` |
+| B1f | bright flash | `source` → `flashA` | frame/4 | RGBA8 | point, 4 taps | `BrightParams { mode = 1 }` |
+| B2 | blur base (H) | `baseA` → `baseB` | frame/4 | RGBA8 | linear | `BlurParams` (base radius) |
+| B3 | blur base (V) | `baseB` → `baseA` | frame/4 | RGBA8 | linear | `BlurParams` (base radius) |
+| B2f | blur flash (H) | `flashA` → `flashB` | frame/4 | RGBA8 | linear | `BlurParams` (flash radius) |
+| B3f | blur flash (V) | `flashB` → `flashA` | frame/4 | RGBA8 | linear | `BlurParams` (flash radius) |
+| B4 | composite | the AA output + `baseA` + `flashA` → `composite` | frame | RGBA8 | point (frame) + 2×linear (masks) | `BloomCompositeParams` |
 
-Общий вершинный шейдер — fullscreen-треугольник `gl_VertexIndex` (тот же
-паттерн, что `smaa.vert`). Файлы: `shaders/bloom.vert`,
-`bloom_bright.frag`, `bloom_blur.frag`, `bloom_composite.frag` (+ `*.spv`,
-`include_bytes!`; `build.rs` уже следит за `shaders/*`).
+The common vertex shader — a fullscreen triangle `gl_VertexIndex` (the same
+pattern as `smaa.vert`). Files: `shaders/bloom.vert`, `bloom_bright.frag`,
+`bloom_blur.frag`, `bloom_composite.frag` (+ `*.spv`, `include_bytes!`;
+`build.rs` already watches `shaders/*`).
 
-- **B1/B1f (bright).** ¼-разрешение = по 4 точечных тапа источника на выходной
-  тексель (смещение на полтекселя не нужно — точечные тапы по сетке 2×2).
-  Каждый тап проходит эмиссив-тест своей цепочки (§2.3) **и** тест региона
-  (§2.5): огонь/бирюза и вспышки — только внутри `MAIN_MAP`, топливо — только
-  внутри полосок `BARFUEL`/`VERTFUEL`/`SMBRFUEL`. Выход — **сумма цветов прошедших тапов / 4**
-  (премноженное покрытие) и альфа: у базы — `топливо_тапов / 4` (класс без
-  своего цвета, композит тонирует его `BLOOM_FUEL`), у вспышки — `тапов / 4`
-  (диагностика). Сумма, а не среднее по числу попаданий: покрытие уже входит в
-  RGB, и Gaussian ослабляет ореол ровно один раз; при этом смешанный тексель
-  (огонь + топливо) даёт независимые вклады RGB и альфы.
-- **B2/B2f (blur).** Один шейдер на все четыре прохода, направление — uniform.
-  Gaussian, веса считаются в шейдере: `w[i] = exp(−i²/(2σ²))`, нормализация на
-  месте. `σ_quarter = max(0.5, radius·S/4)`, `taps = 2·ceil(3σ)+1` (clamp 25).
-  Радиус в **логических пикселях 640×480** — ореол одного визуального размера
-  при `S = 2` и `S = 4` (при `S = 2`, base radius 2 → σ = 1, 7 тапов; при
-  `S = 4`, radius 2 → σ = 2, 13 тапов). У вспышки свой радиус: default 3 →
-  σ = 1,5/11 тапов при `S = 2`, σ = 3/19 при `S = 4`. Линейный сэмплер по RGB и
-  по A (вес размывается тем же ядром; композит берёт `rgb·intensity` и
-  `BLOOM_FUEL·a·fuel_intensity` — двойного учёта нет, анпремюльт не нужен).
-- **B4 (composite).** Полноразмерный fullscreen-треугольник:
+- **B1/B1f (bright).** ¼ resolution = 4 point taps of the source per output
+  texel (a half-texel offset is not needed — point taps on a 2×2 grid).
+  Every tap passes the emissive test of its chain (§2.3) **and** the region test
+  (§2.5): fire/teal and flashes — only inside `MAIN_MAP`, fuel — only
+  inside the bars `BARFUEL`/`VERTFUEL`/`SMBRFUEL`. The output — **the sum of
+  the colors of the passed taps / 4** (premultiplied coverage) and alpha: for the
+  base — `fuel_taps / 4` (a class without its own color, the composite tints
+  it with `BLOOM_FUEL`), for the flash — `taps / 4` (diagnostics). The sum, not
+  an average over the number of hits: the coverage is already in the RGB, and the
+  Gaussian weakens the halo exactly once; at the same time a mixed texel
+  (fire + fuel) gives independent RGB and alpha contributions.
+- **B2/B2f (blur).** One shader for all four passes, the direction is a uniform.
+  Gaussian, the weights are computed in the shader: `w[i] = exp(−i²/(2σ²))`,
+  normalized in place. `σ_quarter = max(0.5, radius·S/4)`,
+  `taps = 2·ceil(3σ)+1` (clamp 25).
+  The radius in **logical pixels of 640×480** — a halo of the same visual size
+  at `S = 2` and `S = 4` (at `S = 2`, base radius 2 → σ = 1, 7 taps; at
+  `S = 4`, radius 2 → σ = 2, 13 taps). The flash has its own radius: default 3 →
+  σ = 1.5/11 taps at `S = 2`, σ = 3/19 at `S = 4`. A linear sampler over RGB and
+  over A (the weight is blurred by the same kernel; the composite takes
+  `rgb·intensity` and `BLOOM_FUEL·a·fuel_intensity` — there is no double
+  counting, un-premultiplication is not needed).
+- **B4 (composite).** A full-size fullscreen triangle:
   ```text
   out.rgb = clamp(frame.rgb
                   + base.rgb  · base_intensity
                   + BLOOM_FUEL · base.a · fuel_intensity
                   + flash.rgb · flash_intensity, 0, 1)
   ```
-  Кадр — точечный сэмплер (пиксель-арт не смягчается, guardrail 5
-  `remaster-hd.md`), маски — линейные (апсемпл ¼→1 встроен в сэмплинг,
-  отдельного апсемпл-прохода нет). Апсемпл билинейный по уже размытой маске —
-  гладкий ореол без алиасинга.
+  The frame — a point sampler (the pixel art is not softened, guardrail 5 of
+  `remaster-hd.md`), the masks — linear (the ¼→1 upscale is built into the
+  sampling, there is no separate upscale pass). The upscale is bilinear over the
+  already blurred mask — a smooth halo without aliasing.
 
-Форматы: `FRAME_FORMAT`-конвенция (`gpu_present.rs:111`) — всё RGBA8, работа в
-том же 8-битном нелинейном пространстве, в котором нарисован кадр (как и AA;
-линеаризации нет — стилизованное свечение ретро-эффекта).
+Formats: the `FRAME_FORMAT` convention (`gpu_present.rs:111`) — everything is
+RGBA8, the work happens in the same 8-bit non-linear space in which the frame is
+drawn (as with the AA; there is no linearization — a stylized glow of a retro
+effect).
 
-Uniform-блоки (std140): `BlurParams { vec2 texel; vec2 direction; float sigma;
-int taps; }` — 32 Б; `BrightParams { int mode; int map_count; int fuel_count;
-int pad; vec4 map[1]; vec4 fuel[5]; }` — **112 Б** (регионы §2.5,
-`[x0,y0,x1,y1]` нормализованы к кадру, поэтому одинаковы при `S = 2/4`);
+Uniform blocks (std140): `BlurParams { vec2 texel; vec2 direction; float sigma;
+int taps; }` — 32 B; `BrightParams { int mode; int map_count; int fuel_count;
+int pad; vec4 map[1]; vec4 fuel[5]; }` — **112 B** (the regions of §2.5,
+`[x0,y0,x1,y1]` are normalized to the frame, hence the same at `S = 2/4`);
 `BloomCompositeParams { float intensity; float flash_intensity;
-float fuel_intensity; }` — 16 Б. Хост считает `texel = 4/w, 4/h` (шаг ¼-res
-текстуры), `sigma`/`taps` — из радиуса и `S`; силы — `процент/100 · BLOOM_HALO_GAIN`.
-Эмиссив-константы B1 — в исходнике GLSL и зеркально в `max_render::bloom`
-(тест-замок, что шейдер и Rust не разъехались, §6); регионы — `BloomRegions`
-в том же модуле (зеркало `rect`-списков шейдера).
+float fuel_intensity; }` — 16 B. The host computes `texel = 4/w, 4/h` (the step
+of a ¼-res texture), `sigma`/`taps` — from the radius and `S`; the intensities —
+`percent/100 · BLOOM_HALO_GAIN`. The emissive constants of B1 — in the GLSL
+source and mirrored in `max_render::bloom` (a test lock that the shader and Rust
+have not drifted apart, §6); the regions — `BloomRegions` in the same module (a
+mirror of the shader's `rect` lists).
 
-### 3.3 Почему даунскейл ровно ¼
+### 3.3 Why the downscale is exactly ¼
 
-Диапазон владельца ½–¼: выбрано **¼** фиксированно. Огонь — 1 логический
-пиксель: при `S = 2` это блок `2×2` = ½ текселя ¼-res, при `S = 4` — `4×4` =
-1 тексель. ¼-сетка + покрытие по 4 тапам сохраняют такой источник без
-выпадения; blur работает на 320×240 (`S = 2`) / 640×480 (`S = 4`) текселях —
-стоимость пренебрежима, а размер ореола управляется радиусом одинаково на
-обоих масштабах (§3.2). ½ дала бы вдвое дороже blur без выигрыша в качестве
-(эмиссив и так точечный).
+The owner's range ½–¼: **¼** is chosen, fixed. A light is 1 logical pixel:
+at `S = 2` that is a `2×2` block = ½ of a ¼-res texel, at `S = 4` — `4×4` =
+1 texel. The ¼ grid + the coverage over 4 taps keep such a source without
+dropouts; the blur runs on 320×240 (`S = 2`) / 640×480 (`S = 4`) texels —
+the cost is negligible, and the halo size is controlled by the radius in the same
+way at both scales (§3.2). ½ would give a twice as expensive blur with no gain in
+quality (the emissive is point-like anyway).
 
-### 3.4 Текстуры, таргеты, VRAM
+### 3.4 Textures, targets, VRAM
 
-| Текстура | Размер | Формат/usage | Байты `S=2` | Байты `S=4` |
+| Texture | Size | Format/usage | Bytes `S=2` | Bytes `S=4` |
 |---|---|---|---|---|
-| `baseA`, `baseB` | 320×240 / 640×480 | RGBA8, `COLOR_TARGET\|SAMPLER` | 2×307 КиБ | 2×1,23 МиБ |
-| `flashA`, `flashB` | то же | RGBA8, `COLOR_TARGET\|SAMPLER` | 2×307 КиБ | 2×1,23 МиБ |
-| `composite` | 1280×960 / 2560×1920 | RGBA8, `COLOR_TARGET\|SAMPLER` | 4,92 МиБ | 19,66 МиБ |
-| **итого** | | | **5,86 МиБ** | **23,44 МиБ** |
+| `baseA`, `baseB` | 320×240 / 640×480 | RGBA8, `COLOR_TARGET\|SAMPLER` | 2×307 KiB | 2×1.23 MiB |
+| `flashA`, `flashB` | the same | RGBA8, `COLOR_TARGET\|SAMPLER` | 2×307 KiB | 2×1.23 MiB |
+| `composite` | 1280×960 / 2560×1920 | RGBA8, `COLOR_TARGET\|SAMPLER` | 4.92 MiB | 19.66 MiB |
+| **total** | | | **5.86 MiB** | **23.44 MiB** |
 
-- Все таргеты создаются **лениво на первом bloom-кадре** (как SMAA-цепочка,
-  `ensure_smaa`) и пересоздаются при смене размера кадра
-  (`ensure_textures`-паттерн). `bloom = off` не создаёт ни одного.
-- Пара `baseB`/`flashB` переиспользует назначение `baseA`/`flashA` в B3
-  (пинг-понг) — двух дополнительных четверть-рез таргетов не нужно.
-- Квота `HdStats` (`max_app::hd`, 105/420 МиБ) считает **только HD-ассеты**;
-  AA-таргеты в неё уже не входят (`gpu-aa-design.md` §«VRAM»), bloom следует
-  той же конвенции и в квоту не добавляется. Для диагностики — строка лога с
-  суммой bloom-таргетов при создании (по образцу `hd_frame_bench`).
-- Композитный таргет отдельный намеренно: писать композит в `source`/`target`
-  значило бы разный таргет-источник блита по режимам AA и усложняло кэш
-  «того же кадра»; 4,9/19,7 МиБ — приемлемая плата за инвариант «blit читает
-  один финальный таргет» (§7.4 — оптимизация переиспользования, если VRAM
-  станет узким местом).
+- All targets are created **lazily on the first bloom frame** (like the SMAA
+  chain, `ensure_smaa`) and recreated when the frame size changes (the
+  `ensure_textures` pattern). `bloom = off` creates none of them.
+- The pair `baseB`/`flashB` reuses the destination of `baseA`/`flashA` in B3
+  (ping-pong) — two extra quarter-res targets are not needed.
+- The `HdStats` quota (`max_app::hd`, 105/420 MiB) counts **HD assets only**;
+  the AA targets are already not in it (`gpu-aa-design.md` §"VRAM"), the bloom
+  follows the same convention and is not added to the quota. For diagnostics — a
+  log line with the sum of the bloom targets at creation (following the pattern
+  of `hd_frame_bench`).
+- The composite target is separate deliberately: writing the composite into
+  `source`/`target` would mean a different blit source target per AA mode and
+  would complicate the «same frame» cache; 4.9/19.7 MiB — an acceptable price for
+  the invariant «the blit reads one final target» (§7.4 — a reuse optimization,
+  if VRAM becomes the bottleneck).
 
-### 3.5 Слои кода (таблица для Разработчика)
+### 3.5 Code layers (a table for the Developer)
 
-| Слой | Модуль | Что делает |
+| Layer | Module | What it does |
 |---|---|---|
-| чистый | `max_render::bloom` | `BloomSettings { enabled, intensity_percent, radius, flash_intensity_percent, flash_radius, fuel_intensity_percent }`, разбор `"off"/"on"` и диапазонов, эмиссив-константы огня/бирюзы/вспышек/топлива и `EPS=3`, `BrightParams`/`BlurParams`/`BloomCompositeParams` (std140), `sigma`/`taps`/`flash_sigma`/`flash_taps` — всё unit-тестируемо без GPU |
-| чистый | `max_render::render_scale` | `AaMode` не трогается; bloom не входит в `RenderScale` (параметр вывода, как `aa`) |
-| SDL | `max_render::gpu_present` | `GpuPresenter` хранит `BloomSettings`; `BloomChain { bright, blur, composite }` + 4 маски и композит §3.4; `present_frame` — схема §3.1; `aa = Off` больше не ошибка, если bloom включён (ошибка «Off is the Canvas path» переезжает в маршрутизацию) |
-| SDL | `max_render::sdl_window` | `bloom`-поле + `set_bloom` (release_backend при смене); `present()`: Canvas только при `aa == Off && bloom == off`, иначе GPU; fallback-строка лога расширяется «…сглаживание/свечение переключено на off» |
-| приложение | `max_app::main::WindowPresentation` | `set_bloom`, прокидывание `video.bloom` в окно (рядом с `set_aa`, `main.rs:1394`) |
-| приложение | `max_app::settings` | ключи `display.bloom`/`bloom_intensity`/`bloom_radius`/`bloom_flash_intensity`/`bloom_flash_radius`/`bloom_fuel_intensity`, ошибки `UnsupportedBloom`/`BloomIntensity`/`BloomRadius`/`BloomFlash*`/`BloomFuelIntensity`, `resolve()`: CLI > jsonc > дефолт (`on` с 2026-12-05), `S = 1` → `enabled = false` принудительно |
-| приложение | `max_app::preferences` | `VideoChoice::bloom: BloomSettings` (Eq-безопасно: проценты целые), строки `Glow:`/`Glow intensity:`/`Glow radius:` (базовые; вспышка/топливо — только файл/CLI), инертны при `S = 1` (§4.3) |
+| pure | `max_render::bloom` | `BloomSettings { enabled, intensity_percent, radius, flash_intensity_percent, flash_radius, fuel_intensity_percent }`, the parsing of `"off"/"on"` and of the ranges, the emissive constants of fire/teal/flashes/fuel and `EPS=3`, `BrightParams`/`BlurParams`/`BloomCompositeParams` (std140), `sigma`/`taps`/`flash_sigma`/`flash_taps` — all unit-testable without a GPU |
+| pure | `max_render::render_scale` | `AaMode` is not touched; the bloom is not part of `RenderScale` (an output parameter, like `aa`) |
+| SDL | `max_render::gpu_present` | `GpuPresenter` stores `BloomSettings`; `BloomChain { bright, blur, composite }` + the 4 masks and the composite of §3.4; `present_frame` — the scheme of §3.1; `aa = Off` is no longer an error if the bloom is on (the error «Off is the Canvas path» moves into the routing) |
+| SDL | `max_render::sdl_window` | the `bloom` field + `set_bloom` (release_backend on a change); `present()`: Canvas only with `aa == Off && bloom == off`, otherwise GPU; the fallback log line is extended with a quoted log line (RU) «…сглаживание/свечение переключено на off» |
+| application | `max_app::main::WindowPresentation` | `set_bloom`, passing `video.bloom` into the window (next to `set_aa`, `main.rs:1394`) |
+| application | `max_app::settings` | the keys `display.bloom`/`bloom_intensity`/`bloom_radius`/`bloom_flash_intensity`/`bloom_flash_radius`/`bloom_fuel_intensity`, the errors `UnsupportedBloom`/`BloomIntensity`/`BloomRadius`/`BloomFlash*`/`BloomFuelIntensity`, `resolve()`: CLI > jsonc > default (`on` since 2026-12-05), `S = 1` → `enabled = false` forcibly |
+| application | `max_app::preferences` | `VideoChoice::bloom: BloomSettings` (Eq-safe: the percentages are integers), the rows `Glow:`/`Glow intensity:`/`Glow radius:` (the base ones; the flash/fuel — file/CLI only), inert at `S = 1` (§4.3) |
 
-## 4. Настройки
+## 4. Settings
 
-### 4.1 `settings.jsonc` (секция `display`, стиль существующих ключей)
+### 4.1 `settings.jsonc` (the `display` section, the style of the existing keys)
 
 ```jsonc
-// Мягкое свечение (bloom-design.md):
-//   "bloom": "off" | "on" — сам эффект (по умолчанию "on", решение владельца
-//     2026-12-05; "off" — кадр байт-в-байт);
-//   "bloom_intensity": 0..100 (%) — сила базового ореола (по умолчанию 50);
-//   "bloom_radius": 1..4 — размер базового ореола в логических пикселях
-//     640x480 (по умолчанию 2);
-//   "bloom_flash_intensity": 0..100 (%) — сила ореола взрывов/выстрелов
-//     (по умолчанию 80 — интенсивнее базового);
-//   "bloom_flash_radius": 1..4 — размер ореола взрывов/выстрелов
-//     (по умолчанию 3 — больше базового);
-//   "bloom_fuel_intensity": 0..100 (%) — сила зелёного ореола полоски
-//     топлива (по умолчанию 30 — умеренная).
-// Презентация only: симуляция, snapshot/CRC и golden 1:1 не зависят.
-// При S = 1 принудительно выключен (golden 1:1 байт-в-байт).
+// Soft glow (bloom-design.md):
+//   "bloom": "off" | "on" — the effect itself (default "on", owner decision
+//     2026-12-05; "off" — the frame is byte-for-byte);
+//   "bloom_intensity": 0..100 (%) — the base halo intensity (default 50);
+//   "bloom_radius": 1..4 — the base halo size in logical pixels of
+//     640x480 (default 2);
+//   "bloom_flash_intensity": 0..100 (%) — the explosion/shot halo intensity
+//     (default 80 — more intense than the base);
+//   "bloom_flash_radius": 1..4 — the explosion/shot halo size
+//     (default 3 — larger than the base);
+//   "bloom_fuel_intensity": 0..100 (%) — the intensity of the green halo of
+//     the fuel bar (default 30 — moderate).
+// Presentation only: the simulation, snapshot/CRC and the 1:1 golden do not depend.
+// At S = 1 forcibly off (golden 1:1 byte-for-byte).
 "bloom": "on",
 "bloom_intensity": 50,
 "bloom_radius": 2,
@@ -446,197 +468,201 @@ float fuel_intensity; }` — 16 Б. Хост считает `texel = 4/w, 4/h` (
 "bloom_fuel_intensity": 30,
 ```
 
-Правила разбора — как у `display.aa`: неизвестное значение/выход из диапазона
-(интенсивность вне 0–100, радиус вне 1–4) — **видимая ошибка запуска**, не
-тихий дефолт. Приоритет **CLI > jsonc > дефолт**: `--bloom off|on`,
+The parsing rules — as with `display.aa`: an unknown value/out of range
+(intensity outside 0–100, radius outside 1–4) — a **visible startup error**, not
+a silent default. The priority **CLI > jsonc > default**: `--bloom off|on`,
 `--bloom-intensity N` (0–100), `--bloom-radius N` (1–4),
 `--bloom-flash-intensity N`, `--bloom-flash-radius N`,
 `--bloom-fuel-intensity N`.
 
-### 4.2 `Setup → графика` (строки диалога главного меню)
+### 4.2 `Setup → Graphics` (the rows of the main menu dialog)
 
-После `Antialiasing`, перед `GPU adapter` добавляются три строки
-(`VideoRow::ALL` становится шестью):
+After `Antialiasing`, before `GPU adapter` three rows are added
+(`VideoRow::ALL` becomes six):
 
-| Строка | Ячейки | Действие |
+| Row | Cells | Action |
 |---|---|---|
-| `Glow:` | `Off` / `On` (2 ячейки) | `VideoChoice::with_bloom(...)` |
-| `Glow intensity:` | `25%` / `50%` / `75%` / `100%` (4 ячейки) | интенсивность базы, процентами |
-| `Glow radius:` | `1` / `2` / `3` / `4` (4 ячейки) | радиус базы |
+| `Glow:` | `Off` / `On` (2 cells) | `VideoChoice::with_bloom(...)` |
+| `Glow intensity:` | `25%` / `50%` / `75%` / `100%` (4 cells) | the base intensity, in percent |
+| `Glow radius:` | `1` / `2` / `3` / `4` (4 cells) | the base radius |
 
-- Диалог правит **базовые** значения; силы/радиус вспышки и сила топлива
-  доступны через `settings.jsonc`/CLI (три дополнительные строки не
-  помещаются в блок `SETUPPIC` даже при шаге 22 px).
+- The dialog edits the **base** values; the flash intensities/radius and the
+  fuel intensity are available via `settings.jsonc`/CLI (three extra rows do
+  not fit into the `SETUPPIC` block even at a step of 22 px).
 
-- Как и `Antialiasing`, строки **инертны при `S = 1`** (`apply` → `None`,
-  выбранная цель — pixel-perfect, bloom принудительно off).
-- Выбор действует до выхода и файл не перезаписывает (конвенция AA; файл
-  перезаписывает только строка `GPU adapter`).
-- **Раскладка.** Свободный блок `SETUPPIC` — от `Player Name` (низ 233) до
-  ряда `Done/Cancel/?` (y = 383), т.е. 150 px. Шесть строк с шагом 26 не
-  помещаются (156 px). ТЗ: `VIDEO_ROW_STEP` 26 → **22** (низ последней строки
-  `250 + 5·22 + 14 = 374 < 383`), блок подсказок (две строки) убирается —
-  содержимое подсказок уже есть в комментариях `settings.jsonc`. Обновить
-  `preferences_tests` (позиции прямоугольников строк) и проверить визуально
-  (Пользователь, кадр диалога Setup).
+- Like `Antialiasing`, the rows are **inert at `S = 1`** (`apply` → `None`,
+  the selected target is pixel-perfect, the bloom is forcibly off).
+- The choice lasts until exit and does not rewrite the file (the AA
+  convention; only the `GPU adapter` row rewrites the file).
+- **Layout.** The free `SETUPPIC` block — from `Player Name` (bottom 233) to
+  the `Done/Cancel/?` row (y = 383), i.e. 150 px. Six rows with a step of 26 do
+  not fit (156 px). The spec: `VIDEO_ROW_STEP` 26 → **22** (the bottom of the last
+  row `250 + 5·22 + 14 = 374 < 383`), the hint block (two rows) is removed —
+  the content of the hints is already in the comments of `settings.jsonc`. Update
+  `preferences_tests` (the positions of the row rectangles) and check visually
+  (the User, a frame of the Setup dialog).
 
-### 4.3 Разрешение конфликтов и S = 1
+### 4.3 Conflict resolution and S = 1
 
-`settings::resolve` расширяется симметрично AA: каждое значение — `cli.or(file)`,
-дефолт `on` с базой 50/2, вспышкой 80/3 и топливом 30; если итоговый `S = 1` —
-`BloomSettings::off()`. `VideoChoice::new_target` гасит bloom у пиксель-точных
-целей; `VideoChoice::with_aa`/`with_bloom` возвращают `None` при `S = 1`. Гейт
-`settings_tests::pixel_perfect_forces_antialiasing_off` получает аналог
+`settings::resolve` is extended symmetrically to the AA: every value —
+`cli.or(file)`, the default `on` with base 50/2, flash 80/3 and fuel 30; if the
+resulting `S = 1` — `BloomSettings::off()`. `VideoChoice::new_target` turns the
+bloom off for pixel-perfect targets; `VideoChoice::with_aa`/`with_bloom` return
+`None` at `S = 1`. The gate
+`settings_tests::pixel_perfect_forces_antialiasing_off` gets an analogue
 `pixel_perfect_forces_bloom_off`.
 
-## 5. Риски и замеры
+## 5. Risks and measurements
 
-### 5.1 Стоимость по S и бюджет
+### 5.1 Cost by S and the budget
 
-Оценка по числам AA-бенча (`gpu-aa-design.md` §«Производительность», RTX
-3080 Ti: полноразмерный проход 0,045 мс `S=2` / 0,054 мс `S=4`) — итоговые
-числа даст замер (§6, гейт ≤ 0,5 мс):
+An estimate by the numbers of the AA bench (`gpu-aa-design.md` §"Performance",
+RTX 3080 Ti: a full-size pass 0.045 ms `S=2` / 0.054 ms `S=4`) — the final
+numbers will come from a measurement (§6, the gate ≤ 0.5 ms):
 
-Замер (`gpu_aa --bench`, RTX 3080 Ti, release, 20 кадров/ячейка; таблица
-целиком — `profiling.md` §«Бенч блума»):
+The measurement (`gpu_aa --bench`, RTX 3080 Ti, release, 20 frames/cell; the
+full table — `profiling.md` §"Bloom bench"):
 
-| Ячейка (`S = 4`) | Цепочка, мс | От бюджета 0,5 мс |
+| Cell (`S = 4`) | Chain, ms | Of the 0.5 ms budget |
 |---|---|---|
-| дефолты (база 2/50 %, вспышка 3/80 %, топливо 30 %) | 0,175 | 35,1 % |
-| база, худший случай (4/100 %) | **0,189** | **37,9 %** |
-| вспышка/топливо, худший случай (4/100 %, 100 %) | 0,182 | 36,4 % |
-| дефолты, `S = 2` | 0,061 | 12,1 % |
+| the defaults (base 2/50 %, flash 3/80 %, fuel 30 %) | 0.175 | 35.1 % |
+| base, the worst case (4/100 %) | **0.189** | **37.9 %** |
+| flash/fuel, the worst case (4/100 %, 100 %) | 0.182 | 36.4 % |
+| the defaults, `S = 2` | 0.061 | 12.1 % |
 
-- **Гейт: ≤ 0,5 мс при `S = 4`** выполнен с запасом **2,6×** (худший случай
-  0,189 мс; дефолты — 0,175 мс). Замер — fence-дифференциал bloom on/off,
-  `gpu_aa --bench`, `profiling.md` §«Бенч блума». Регионы маски (§2.5)
-  добавили 64 Б uniform-блока (`BrightParams` 16 → 112 Б): +0,015 мс к
-  прежним 0,160 мс, бюджет не затронут.
-- **200 fps**: лимитер (`FrameLimiter`) стоит после `present` и bloom не
-  трогает; при лимите 200 fps GPU исполняет 200 цепочек/с — `S = 4`:
-  0,189 мс × 200 = 3,8 % секунды на GPU. CPU-бюджет кадра не меняется
-  (`hd_frame_bench` от bloom не зависит, bloom — только GPU-проходы).
-- B4 исполняется только при реальном включении эффекта; при `bloom = off` —
-  ноль проходов и ноль аллокаций (гейт байт-в-байт, §6).
+- **The gate: ≤ 0.5 ms at `S = 4`** is met with a margin of **2.6×** (the worst
+  case 0.189 ms; the defaults — 0.175 ms). The measurement — a fence differential
+  of bloom on/off, `gpu_aa --bench`, `profiling.md` §"Bloom bench". The mask
+  regions (§2.5) added 64 B of the uniform block (`BrightParams` 16 → 112 B):
+  +0.015 ms to the previous 0.160 ms, the budget is not affected.
+- **200 fps**: the limiter (`FrameLimiter`) sits after `present` and does not
+  touch the bloom; at the 200 fps limit the GPU executes 200 chains/s — `S = 4`:
+  0.189 ms × 200 = 3.8 % of a second on the GPU. The CPU budget of the frame does
+  not change (`hd_frame_bench` does not depend on the bloom, the bloom is GPU
+  passes only).
+- B4 executes only when the effect is really on; with `bloom = off` — zero passes
+  and zero allocations (the byte-for-byte gate, §6).
 
 ### 5.2 VRAM
 
-+5,86 МиБ (`S = 2`) / +23,44 МиБ (`S = 4`) транзитных таргетов на устройстве
-(таблица §3.4), вне квоты `HdStats` (конвенция AA-текстур; квота 105/420 МиБ
-не пересматривается). CPU-память: только uniform-блоки и одна строка лога —
-кадровых копий bloom не делает. Композитный таргет (4,9/19,7 МиБ) —
-основная статья; при необходимости переиспользование `source`/`target` —
-развилка D (§7.4).
++5.86 MiB (`S = 2`) / +23.44 MiB (`S = 4`) of transient targets on the device
+(the table in §3.4), outside the `HdStats` quota (the AA texture convention; the
+105/420 MiB quota is not revised). CPU memory: only the uniform blocks and one
+log line — the bloom makes no frame copies. The composite target (4.9/19.7 MiB)
+— the main item; if needed, the reuse of `source`/`target` — fork D (§7.4).
 
-### 5.3 Артефакты и ложные срабатывания
+### 5.3 Artifacts and false positives
 
-| Риск | Оценка | Мера |
+| Risk | Assessment | Measure |
 |---|---|---|
-| Ореолы на тексте/UI | замер на реальном кадре: 1 452 px UI (блик рамки `(255,255,147)`, блики портрета `(131,187,27)`/`(23,99,135)`) попадали в цветовые наборы — это те же палитровые слоты при `+3` раскрытии рантайма (§2.5) | **регионы** (§2.5): UI вне цели не даёт ни одного seed; A/B-гейт `gpu_aa --ab` — 0 изменённых px вне зон |
-| Свечение воды | палитры воды `GREEN_1` (136,84,40), `SNOW_1` (76,124,160)… не совпадают с набором (точное сравнение, не классы-правила) | гейт визуальный: вода без свечения |
-| Свечение дыма | серые 25–30 не совпадают ни с одним эмиссив-цветом по построению | unit-тесты маски (§6) |
-| Статичное свечение дублей корпуса (180,100,0 = слот 249) | §2.4; масштаб — замер при реализации | A/B + решение владельца (§7.4) |
-| Взрыв/превью ровно (180,100,0) | маловероятно; ореол мигающего взрыва визуально приемлем | A/B-кадр со взрывом |
-| Белое ядро взрыва | не в наборе (цвет текста/UI); светится жёлто-оранжевая кайма, ореол размывается по ядру | A/B-кадр со взрывом |
-| Зелёный корпус команды / портрет | единичные (92,156,8)/(128,184,24) вне полосок больше не светятся: регион топлива — только `BARFUEL`/`VERTFUEL`/`SMBRFUEL` (§2.5) | unit-тест регионов; замер портрета — 0 seed |
-| Мигание между фазами цикла | намеренно: светится только яркая фаза (огонь мигает в оригинале) | визуальный гейт: две фазы 6-fps цикла дают разный ореол |
-| Тёмные фазы взрыва | маска вспышки совпадает только на яркой фазе кадра; в дыму/тёмных кадрах ореха нет | намеренно (взрыв вспыхивает), §2.4 п.5 |
-| `k < 1` (адаптивный даунскейл) | композит в разрешении кадра, blit-даунскейл линейный — ореол усредняется корректно | регресс существующего пути отсутствует (blit не меняется) |
-| Деградация fallback | нет устройства/шейдера → Canvas, `aa→Off` и `bloom→Off` одной строкой лога (конвенция AA) | fallback-гейт AA распространяется на bloom |
+| Halos on text/UI | a measurement on the real frame: 1 452 px of UI (the frame highlight `(255,255,147)`, the portrait highlights `(131,187,27)`/`(23,99,135)`) fell into the color sets — these are the same palette slots at the `+3` runtime expansion (§2.5) | **the regions** (§2.5): UI outside the target gives not a single seed; the A/B gate `gpu_aa --ab` — 0 changed px outside the zones |
+| Water glow | the water palettes `GREEN_1` (136,84,40), `SNOW_1` (76,124,160)… do not match the set (an exact comparison, not class rules) | a visual gate: water without glow |
+| Smoke glow | the grays 25–30 match no emissive color by construction | the mask unit tests (§6) |
+| Static glow of the hull duplicates (180,100,0 = slot 249) | §2.4; the scale — a measurement at implementation | A/B + an owner decision (§7.4) |
+| An explosion/preview of exactly (180,100,0) | unlikely; the halo of a blinking explosion is visually acceptable | an A/B frame with an explosion |
+| The white explosion core | not in the set (the color of text/UI); the yellow-orange rim glows, the halo spreads over the core | an A/B frame with an explosion |
+| The green team hull / the portrait | single (92,156,8)/(128,184,24) outside the bars no longer glow: the fuel region — `BARFUEL`/`VERTFUEL`/`SMBRFUEL` only (§2.5) | a region unit test; the portrait measurement — 0 seed |
+| Blinking between the cycle phases | deliberately: only the bright phase glows (the fire blinks in the original) | a visual gate: two phases of the 6-fps cycle give a different halo |
+| The dark phases of the explosion | the flash mask matches only on the bright phase of the frame; in smoke/dark frames there is no halo | deliberately (the explosion flares up), §2.4 item 5 |
+| `k < 1` (the adaptive downscale) | the composite at the frame resolution, the blit downscale is linear — the halo is averaged correctly | there is no regression of the existing path (the blit does not change) |
+| Fallback degradation | no device/shader → Canvas, `aa→Off` and `bloom→Off` in one log line (the AA convention) | the AA fallback gate extends to the bloom |
 
-## 6. Гейты (DoD)
+## 6. Gates (DoD)
 
-Автоматические (`cargo nextest run -p max_render -p max_app
---no-default-features`, без GPU/окна):
+The automatic ones (`cargo nextest run -p max_render -p max_app
+--no-default-features`, without a GPU/window):
 
-| Гейт | Где |
+| Gate | Where |
 |---|---|
-| `S = 1` принудительно выключает bloom | `settings_tests::pixel_perfect_forces_bloom_off` |
-| `bloom = off` / `aa = Off` — байт-в-байт текущий HD-кадр (GPU-путь не входит) | существующий `hd_presentation::the_hd_frame_is_the_current_hd_frame` не регрессирует |
-| snapshot/CRC не зависят от bloom | `presentation_gate::bloom_does_not_change_the_snapshot_or_digest` (по образцу AA-гейта) |
-| разбор: `"off"/"on"`, интенсивности 0–100, радиусы 1–4; чужие значения — ошибка | `settings_tests::the_settings_file_carries_bloom_*`, `settings_tests::unsupported_display_bloom_values_are_rejected`, `main_tests::bloom_flags_*` |
-| round-trip файла (все bloom-ключи переживают перезапись `gpu_adapter`) | `settings_tests::the_bloom_keys_survive_the_gpu_adapter_rewrite` |
-| строки `Glow*` в `Setup` (цикл, клик, inert при `S = 1`) | `preferences_tests::the_bloom_rows_*` |
-| эмиссив-тесты: огонь/бирюза — да; вспышки (4 цвета) — да, белое ядро/UI — нет; топливо (3 зелёных) — да, корпус зелёной команды/тёмная штриховка — нет; дым (все 6 серых), тёмные фазы, маяки 9–16, вода `GREEN_1`/`SNOW_1`, зелёный 31 — нет | `bloom_tests::the_factory_set_*`, `the_flash_set_*`, `the_fuel_set_*`, `the_emissive_constants_*` |
-| регионы: измеренные UI-цвета вне зон (блик хрома `(255,255,147)`, портрет `(131,187,27)`/`(23,99,135)`) — **нет**; цели внутри зон (огонь/бирюза/вспышки в `MAIN_MAP`, 3 полосы `BARFUEL` + `VERTFUEL` + `SMBRFUEL`) — **да**; границы полуоткрытые; `BloomRegions::none()` — пустая маска | `bloom_tests::the_mask_regions_keep_the_ui_out_and_the_targets_in` |
-| классы на кадр: `for_frame(true,true)` = документированные регионы, `(false,false)` = пустая маска, `(true,false)` — только карта, `(false,true)` — только топливо | `bloom_tests::the_per_frame_class_gate_empties_only_its_group` |
-| `BlurParams` = 32 Б, `BrightParams` = 112 Б (4 int + 6 vec4), `BloomCompositeParams` = 16 Б; `sigma/taps` (база и вспышка) по таблице §3.2; нормализованные регионы = layout-константы | `bloom_tests::the_uniform_blocks_*`, `the_gaussian_*`, `the_composite_carries_the_three_intensities`, `layout_tests::fuel_strip_rects_*` |
-| `*.spv` вкомпилированы и не пусты | const-assert по образцу LUT (`gpu_present.rs:101`) |
-| выбор переживает границу хода (один человек и hot-seat) | `max_app/tests/turn_selection.rs` |
-| `F1` центрирует/выделяет замеченного врага и сообщает `Tagged unit out of range.` | `max_app/tests/f1_spotted_enemy.rs` |
+| `S = 1` forcibly switches the bloom off | `settings_tests::pixel_perfect_forces_bloom_off` |
+| `bloom = off` / `aa = Off` — the current HD frame byte-for-byte (the GPU path does not enter) | the existing `hd_presentation::the_hd_frame_is_the_current_hd_frame` does not regress |
+| snapshot/CRC do not depend on the bloom | `presentation_gate::bloom_does_not_change_the_snapshot_or_digest` (following the AA gate) |
+| parsing: `"off"/"on"`, intensities 0–100, radii 1–4; foreign values — an error | `settings_tests::the_settings_file_carries_bloom_*`, `settings_tests::unsupported_display_bloom_values_are_rejected`, `main_tests::bloom_flags_*` |
+| the file round-trip (all the bloom keys survive the `gpu_adapter` rewrite) | `settings_tests::the_bloom_keys_survive_the_gpu_adapter_rewrite` |
+| the `Glow*` rows in `Setup` (cycle, click, inert at `S = 1`) | `preferences_tests::the_bloom_rows_*` |
+| the emissive tests: fire/teal — yes; flashes (4 colors) — yes, the white core/UI — no; fuel (3 greens) — yes, the green team hull/the dark hatching — no; smoke (all 6 grays), the dark phases, the beacons 9–16, the water `GREEN_1`/`SNOW_1`, the green 31 — no | `bloom_tests::the_factory_set_*`, `the_flash_set_*`, `the_fuel_set_*`, `the_emissive_constants_*` |
+| the regions: the measured UI colors outside the zones (the chrome highlight `(255,255,147)`, the portrait `(131,187,27)`/`(23,99,135)`) — **no**; the targets inside the zones (fire/teal/flashes in `MAIN_MAP`, the 3 bars `BARFUEL` + `VERTFUEL` + `SMBRFUEL`) — **yes**; the bounds are half-open; `BloomRegions::none()` — an empty mask | `bloom_tests::the_mask_regions_keep_the_ui_out_and_the_targets_in` |
+| the per-frame classes: `for_frame(true,true)` = the documented regions, `(false,false)` = an empty mask, `(true,false)` — the map only, `(false,true)` — the fuel only | `bloom_tests::the_per_frame_class_gate_empties_only_its_group` |
+| `BlurParams` = 32 B, `BrightParams` = 112 B (4 int + 6 vec4), `BloomCompositeParams` = 16 B; `sigma/taps` (the base and the flash) per the table of §3.2; the normalized regions = the layout constants | `bloom_tests::the_uniform_blocks_*`, `the_gaussian_*`, `the_composite_carries_the_three_intensities`, `layout_tests::fuel_strip_rects_*` |
+| the `*.spv` are compiled in and not empty | a const assert following the LUT pattern (`gpu_present.rs:101`) |
+| the choice survives the turn boundary (a single human and hot-seat) | `max_app/tests/turn_selection.rs` |
+| `F1` centers/selects a spotted enemy and reports `Tagged unit out of range.` | `max_app/tests/f1_spotted_enemy.rs` |
 
-Ручной (нужен GPU; `nextest` headless не запускает) — расширение
-`crates/max_render/examples/gpu_aa.rs`:
+The manual ones (a GPU is needed; `nextest` does not run them headless) — an
+extension of `crates/max_render/examples/gpu_aa.rs`:
 
 ```sh
-# интерактивно: F — Off/FXAA/SMAA, G — bloom on/off, I/R — intensity/radius
+# interactively: F — Off/FXAA/SMAA, G — bloom on/off, I/R — intensity/radius
 cargo run -p max_render --features sdl-from-source --example gpu_aa -- --frames 90
-# дамп композитного таргета (попиксельно Off vs bloom)
+# a dump of the composite target (per-pixel Off vs bloom)
 cargo run -p max_render --features sdl-from-source --release --example gpu_aa -- \
     --aa smaa --bloom on --dump bloom.ppm
-# стоимость цепочки при S=2 и S=4 (fence-дифференциал bloom on/off) — гейт ≤0.5 мс
+# the chain cost at S=2 and S=4 (a fence differential of bloom on/off) — the gate ≤0.5 ms
 cargo run -p max_render --features sdl-from-source --release --example gpu_aa -- \
     --bench --bloom on
-# A/B маски на синтетическом кадре (цели светятся, UI-приманки — нет)
+# an A/B of the mask on a synthetic frame (the targets glow, the UI decoys — not)
 cargo run -p max_render --features sdl-from-source --release --example gpu_aa -- --ab --scale 2
-# A/B на РЕАЛЬНОМ игровом кадре (PNG → P6 PPM); 0 изменённых px вне зон
+# an A/B on a REAL game frame (PNG → P6 PPM); 0 changed px outside the zones
 cargo run -p max_render --features sdl-from-source --release --example gpu_aa -- \
     --ab --scale 2 --frame .tmp/cap-ingame-real-s2.ppm
 ```
 
-`--ab` — новый ручной гейт: считает `mask seeds` по классам, число
-цветовых попаданий вне регионов (это UI, который раньше сеял цепочку), затем
-презентует кадр с `bloom = off` и `bloom = on`, скачивает оба таргета и требует
-**0** изменённых пикселей вне целевых зон, расширенных на поддержку Gaussian
-(`ceil(3σ)` + билинейный апсемпл), и **0** потемневших пикселей. Замер
-2026-12-05, S = 2, RTX 3080 Ti: реальный кадр — `colour hits outside regions:
-1452`, `seeds: 0/0/0`, `changed: 0`, `outside: 0`, `darker: 0` → PASS;
-синтетический — `seeds: 7232/8/12`, `changed: 16347`, `outside: 0` → PASS.
+`--ab` — the new manual gate: it counts `mask seeds` by class, the number of
+color hits outside the regions (that is the UI that used to seed the chain), then
+presents the frame with `bloom = off` and `bloom = on`, downloads both targets
+and requires **0** changed pixels outside the target zones extended to support
+the Gaussian (`ceil(3σ)` + a bilinear upscale), and **0** darkened pixels. The
+measurement of 2026-12-05, S = 2, RTX 3080 Ti: the real frame — `colour hits
+outside regions: 1452`, `seeds: 0/0/0`, `changed: 0`, `outside: 0`, `darker: 0`
+→ PASS; the synthetic one — `seeds: 7232/8/12`, `changed: 16347`, `outside: 0`
+→ PASS.
 
-Синтетический кадр примера дополняется «заводом» **внутри** `MAIN_MAP`: блоки
-`2×2`/`4×4` ровно (180,100,0) и (20,96,132) на сером фоне, блоки вспышек
-(252,252,144) и (252,168,0), блоки полоски топлива (108,168,12)/(92,156,8)/
-(128,184,24) — два в `CARGO_BAR`, один в `XFER_FUEL_BAR`, серые блоки (дым) и
-крупный тёплый блок (корпус-дубль) — проверяется: ореол только у эмиссива в
-своих зонах, плоские участки байт-в-байт с `off`, дым/корпус без ореола.
-UI-приманки тех же цветов вне зон (блик хрома и блики портрета) ореола не
-получают.
+The synthetic frame of the example is extended with a «factory» **inside**
+`MAIN_MAP`: blocks of `2×2`/`4×4` exactly (180,100,0) and (20,96,132) on a gray
+background, flash blocks (252,252,144) and (252,168,0), fuel bar blocks
+(108,168,12)/(92,156,8)/(128,184,24) — two in `CARGO_BAR`, one in
+`XFER_FUEL_BAR`, gray blocks (smoke) and a large warm block (a hull duplicate) —
+it is checked: a halo only at the emissive in its zones, flat areas byte-for-byte
+with `off`, smoke/hull without a halo. The UI decoys of the same colors outside
+the zones (the chrome highlight and the portrait highlights) get no halo.
 
-**Визуальный гейт (Пользователь/владелец, реальный игровой UI** — правило
-AGENTS.md №8): A/B-кадры в сессии с включёнными `LIGHTPLT`/`AIRPLT`/`POWERSTN`:
-(a) ореол у огней/окон, мигает с циклом (две фазы 6-fps); (b) выключенный
-завод, дым, вода, текст, панели — без свечения; (c) интенсивность 25/50/100 и
-радиус 1/4 читаются; (d) `S = 2` и `S = 4` одинаковы по размеру ореола;
-(e) взрыв/выстрел даёт интенсивный ореол большого радиуса на яркой фазе;
-(f) полоска топлива в аллокации шахты и у бензовозов светится зелёным умеренно.
-Приёмка — решение владельца.
+**The visual gate (the User/the owner, the real in-game UI** — rule No. 8 of
+AGENTS.md): A/B frames in a session with `LIGHTPLT`/`AIRPLT`/`POWERSTN` switched
+on: (a) a halo at the lights/windows, blinking with the cycle (two phases of
+6 fps); (b) a switched-off factory, smoke, water, text, panels — without glow;
+(c) the intensity 25/50/100 and the radius 1/4 are readable; (d) `S = 2` and
+`S = 4` are the same in halo size; (e) an explosion/shot gives an intense halo of
+a large radius on the bright phase; (f) the fuel bar in the mine allocation and
+at the fuel trucks glows green moderately. The acceptance — an owner decision.
 
-## 7. Развилки владельца (решения фиксируются здесь)
+## 7. Owner forks (the decisions are recorded here)
 
-1. **Дефолт `bloom = on`** — решение владельца 2026-12-05. Гейты байт-в-байт не
-   затронуты: `S = 1` принудительно off, а HD-гейт сравнивает кадр при явном
-   `bloom = off`.
-2. **Состав эмиссив-набора**: огонь (180,100,0) + бирюза (20,96,132) + вспышки
-   (4 цвета) + топливо (3 зелёных) — решение владельца 2026-12-05. «Только
-   огонь, без бирюзы» — удалить `BLOOM_TEAL`; «только яркий зелёный» —
-   оставить один `BLOOM_FUEL_RGB` в наборе.
-3. **Интенсивность/радиус в диалоге Setup**: базовые три строки — решение
-   владельца; для вспышки/топлива — файл/CLI (в блок `SETUPPIC` не помещаются).
-4. **Развилка B (не в этой фазе).** Если визуальная приёмка найдёт статичное
-   свечение корпусных дублей неприемлемым: честный эмиссив-слой — пометка
-   огней **по индексам** на этапе реколора спрайтов (CPU знает индекс текселя
-   и повёрнутую палитру), с разреженным списком прямоугольников огней на кадр
-   (GPU-квады в маску). Дороже по CPU и инвазивнее (render → presentation);
-   цветовая маска остаётся нулевой стоимостью. Также сюда откладывается
-   оптимизация переиспользования `source`/`target` вместо композитного таргета,
-   если VRAM-лимиты зажмут.
-5. **Фокус выбора в конце хода** — решение владельца 2026-12-05: выделение
-   переживает границу хода (`GameManager_GuiSwitchTeam`/`UpdatePanelButtons`,
-   `turn_selection.rs`). **F1** — решение владельца 2026-12-05: центрирует
-   камеру на последнем замеченном враге и выделяет его, пока он видим
-   (`f1_spotted_enemy.rs`, `Hotkeys.md` §5.2).
+1. **The default `bloom = on`** — the owner decision of 2026-12-05. The
+   byte-for-byte gates are not affected: `S = 1` forcibly off, and the HD gate
+   compares the frame with an explicit `bloom = off`.
+2. **The composition of the emissive set**: fire (180,100,0) + teal (20,96,132) +
+   flashes (4 colors) + fuel (3 greens) — the owner decision of 2026-12-05.
+   «Lights only, without the teal» — remove `BLOOM_TEAL`; «the bright green
+   only» — keep one `BLOOM_FUEL_RGB` in the set.
+3. **The intensity/radius in the Setup dialog**: the base three rows — the
+   owner's decision; for the flash/fuel — file/CLI (they do not fit into the
+   `SETUPPIC` block).
+4. **Fork B (not in this phase).** If the visual acceptance finds the static
+   glow of the hull duplicates unacceptable: an honest emissive layer — marking
+   the lights **by indices** at the sprite recolor stage (the CPU knows the texel
+   index and the rotated palette), with a sparse list of light rectangles per
+   frame (GPU quads into the mask). More expensive on the CPU and more invasive
+   (render → presentation); the color mask remains at zero cost. The
+   optimization of reusing `source`/`target` instead of the composite target is
+   also deferred here, if the VRAM limits tighten.
+5. **The selection focus at the end of the turn** — the owner decision of
+   2026-12-05: the selection survives the turn boundary
+   (`GameManager_GuiSwitchTeam`/`UpdatePanelButtons`, `turn_selection.rs`).
+   **F1** — the owner decision of 2026-12-05: centers the camera on the last
+   spotted enemy and selects it while it is visible (`f1_spotted_enemy.rs`,
+   `Hotkeys.md` §5.2).
 
-## 8. Перегенерация шейдеров
+## 8. Shader regeneration
 
 ```sh
 glslangValidator -V --target-env vulkan1.0 -o bloom.vert.spv bloom.vert
@@ -645,20 +671,21 @@ glslangValidator -V --target-env vulkan1.0 -o bloom_blur.frag.spv bloom_blur.fra
 glslangValidator -V --target-env vulkan1.0 -o bloom_composite.frag.spv bloom_composite.frag
 ```
 
-`.spv` коммитятся (GLSL-компилятор сборке не нужен); SPIR-V 1.0
-(`words[1] == 0x00010000`), порядок ресурсов — конвенция SDL3 GPU: `set 2` —
-фрагментные сэмплеры (B1/B1f и B2/B2f — 1, B4 — 3), `set 3` — uniform-блок
-(B1/B1f — `BrightParams`, B2/B2f — `BlurParams`, B4 — `BloomCompositeParams`).
-Список шейдеров и константы эмиссива — в `shaders/README.md` (обновить вместе с
-реализацией).
+The `.spv` are committed (the build does not need a GLSL compiler); SPIR-V 1.0
+(`words[1] == 0x00010000`), the resource order — the SDL3 GPU convention:
+`set 2` — fragment samplers (B1/B1f and B2/B2f — 1, B4 — 3), `set 3` — the
+uniform block (B1/B1f — `BrightParams`, B2/B2f — `BlurParams`, B4 —
+`BloomCompositeParams`). The list of shaders and the emissive constants — in
+`shaders/README.md` (update together with the implementation).
 
-## 9. Сводка ссылок
+## 9. Reference summary
 
 `max_render/src/{gpu_present,gpu_aa,render_scale,sdl_window}.rs`;
-`max_app/src/{settings,preferences,hd,main,local,hud,ui}.rs`; тесты
+`max_app/src/{settings,preferences,hd,main,local,hud,ui}.rs`; the tests
 `max_app/tests/{presentation_gate,hd_presentation,turn_selection,f1_spotted_enemy}.rs`,
-`max_render/src/{gpu_aa_tests,bloom_tests}.rs`; оракул
-`max-cpp-port/src/{world,units_manager,unitinfo,gfx,game_manager}.cpp`; фактура —
+`max_render/src/{gpu_aa_tests,bloom_tests}.rs`; the oracle
+`max-cpp-port/src/{world,units_manager,unitinfo,gfx,game_manager}.cpp`; the
+factual material —
 `max-brh-docs/development/{remaster-hd,gpu-aa-design,profiling,adaptive-scale,
 scaling-quality}.md`, `max-brh-docs/analysis/glow-clan-landing.md` §1,
 `max-brh-docs/analysis/tape-factory-anims.md`.
