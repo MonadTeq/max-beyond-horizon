@@ -193,59 +193,24 @@ A violation blocks the change (commit, PR, approval) until it is fixed.
 
 ## 8. Grandfathered files (over the 800-line limit)
 
-- The 64 files listed below exceed HR-2.2 today and are **grandfathered**:
+- The 32 files listed below exceed HR-2.2 today and are **grandfathered**:
   they are not split now. Ticket — `HARD-DEBT-1` (`PLAN.md` §8).
-  Batch 1 (`max_core`, 29 files) was split below the limit and its
-  rows are removed from this list (December 2026).
+  Batch 1 (`max_core`, 29 files) and batch 2 (`max_app`, 32 files) were
+  split below the limit and their rows are removed from this list
+  (December 2026).
 - **The review condition:** when a grandfathered file is touched (any
   change to its non-test code), it must be split below the limit in the
   same change, behavior-neutral (CRC/golden zero diff). Batch splitting is
   forbidden — the same policy as the B2 and CLIPPY debt items — except by
-  an explicit owner decision (batch 1: `max_core`, `PLAN.md` `HARD-DEBT-1`).
+  an explicit owner decision (batch 1: `max_core`, batch 2: `max_app`,
+  `PLAN.md` `HARD-DEBT-1`).
 - **Measurement:** non-test line counts measured 2026-12-06 by skipping
   `#[cfg(test)]` regions and side files (`*_tests.rs`). Counts drift as the
   code changes; the grandfathered status is per file, and the split
   criterion is the live count at touch time. Test-only files (`tests/`,
   `*_tests.rs`, `scenario_tests/`) are exempt from HR-2.2.
 
-### 8.1 `max_app` (32 files)
-
-| File | Non-test lines |
-|---|---|
-| `src/ui.rs` | 7295 |
-| `src/lib.rs` | 6405 |
-| `src/qa/runner.rs` | 5523 |
-| `src/main.rs` | 4287 |
-| `src/panels.rs` | 3675 |
-| `src/preferences.rs` | 3528 |
-| `src/render.rs` | 3348 |
-| `src/mobilize.rs` | 3285 |
-| `src/net.rs` | 3163 |
-| `src/local.rs` | 2789 |
-| `src/qa/script.rs` | 2687 |
-| `src/hud.rs` | 2591 |
-| `src/setup.rs` | 2450 |
-| `src/saveload.rs` | 1825 |
-| `src/net/p2p.rs` | 1759 |
-| `src/settings.rs` | 1694 |
-| `src/buildmenu.rs` | 1674 |
-| `src/reports.rs` | 1625 |
-| `src/unitmenu.rs` | 1559 |
-| `src/menu.rs` | 1532 |
-| `src/cursor.rs` | 1449 |
-| `src/assets.rs` | 1345 |
-| `src/overlays.rs` | 1307 |
-| `src/host.rs` | 1259 |
-| `src/upgrademenu.rs` | 1147 |
-| `src/allocmenu.rs` | 1079 |
-| `src/story.rs` | 1073 |
-| `src/audio.rs` | 1009 |
-| `src/qa/png.rs` | 978 |
-| `src/transfermenu.rs` | 892 |
-| `src/helpmenu.rs` | 846 |
-| `src/researchmenu.rs` | 822 |
-
-### 8.2 `max_render` (7 files)
+### 8.1 `max_render` (7 files)
 
 | File | Non-test lines |
 |---|---|
@@ -257,7 +222,7 @@ A violation blocks the change (commit, PR, approval) until it is fixed.
 | `src/ui.rs` | 932 |
 | `src/palette.rs` | 872 |
 
-### 8.3 `max_assets` (4 files)
+### 8.2 `max_assets` (4 files)
 
 | File | Non-test lines |
 |---|---|
@@ -266,7 +231,7 @@ A violation blocks the change (commit, PR, approval) until it is fixed.
 | `src/inventory.rs` | 1073 |
 | `src/sprite.rs` | 940 |
 
-### 8.4 `max_net` (3 files)
+### 8.3 `max_net` (3 files)
 
 | File | Non-test lines |
 |---|---|
@@ -274,7 +239,7 @@ A violation blocks the change (commit, PR, approval) until it is fixed.
 | `src/session.rs` | 939 |
 | `src/wire/command.rs` | 874 |
 
-### 8.5 `max_drivers` (3 files)
+### 8.4 `max_drivers` (3 files)
 
 | File | Non-test lines |
 |---|---|
@@ -282,7 +247,7 @@ A violation blocks the change (commit, PR, approval) until it is fixed.
 | `src/bt/profile.rs` | 1320 |
 | `src/bt/heuristics.rs` | 828 |
 
-### 8.6 `max_ai_llm` (4 files)
+### 8.5 `max_ai_llm` (4 files)
 
 | File | Non-test lines |
 |---|---|
@@ -291,13 +256,13 @@ A violation blocks the change (commit, PR, approval) until it is fixed.
 | `src/client.rs` | 883 |
 | `src/reply.rs` | 814 |
 
-### 8.7 `max_types` (1 file)
+### 8.6 `max_types` (1 file)
 
 | File | Non-test lines |
 |---|---|
 | `src/enums.rs` | 1075 |
 
-### 8.8 `qa/tools` (10 files)
+### 8.7 `qa/tools` (10 files)
 
 | File | Non-test lines |
 |---|---|

@@ -307,9 +307,15 @@ far from alpha. Goals are closed only after the owner's explicit confirmation
     `universe`, `save`, `setup`, `access`, `production`, `victory`,
     `combat`, `ai/strategy`, `ai/task_manager`, `ai/threat`, `ai/tasks/*` —
     see `crates/max_core/FILES.md` for the module map.
-  - **Remaining: 64 files** in `max_app`, `max_render`, `max_assets`,
-    `max_net`, `max_drivers`, `max_ai_llm`, `max_types` and `qa/tools` —
-    their rows in `hard-requirements.md` §8 stay grandfathered and are
-    split on touch. Test-only files (`tests/`, `*_tests.rs`,
-    `scenario_tests/`) are exempt from the limit; the `src/`
-    integration-test clusters stay on their own track (§8 "Test audit").
+  - **Batch 2 — `max_app` (done, 2026-12-06, owner decision).** All 32
+    grandfathered files of `crates/max_app` are split below the limit,
+    behaviour-neutral (CRC/golden zero diff): the UI screens and the
+    session input, the launcher and the app loop, the network/local
+    session, the QA runner and script parser, and the window menus —
+    see `crates/max_app/FILES.md` for the module map.
+  - **Remaining: 32 files** in `max_render`, `max_assets`, `max_net`,
+    `max_drivers`, `max_ai_llm`, `max_types` and `qa/tools` — their rows
+    in `hard-requirements.md` §8 stay grandfathered and are split on
+    touch. Test-only files (`tests/`, `*_tests.rs`, `scenario_tests/`) are
+    exempt from the limit; the `src/` integration-test clusters stay on
+    their own track (§8 "Test audit").
