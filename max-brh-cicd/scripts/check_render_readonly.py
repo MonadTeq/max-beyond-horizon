@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Guardrail: the render/UI layer reads the world, it never mutates it (Stage A, A2).
 
 The invariant is fixed by `max-brh-docs/development/sdl-ui-integration.md` section 3

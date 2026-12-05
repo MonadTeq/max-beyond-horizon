@@ -1,14 +1,16 @@
 name: CI
 
-# Builds only the game client (max-brh): cargo check + the PR-fast nextest lane
-# (profile `ci`, default configuration) + `cargo test --doc`, plus two cheap
-# feature lanes: `sound` (all-targets check + the audio-bearing binaries) and
-# headless (all-targets check + the CLI/main-thread-stack binaries). The heavy
+# Builds the game client (max-brh) and runs the repository locks: `cargo fmt
+# --check`, the English-comment lock, the UTF-8/BOM lock and the test-placement
+# grep (no build needed), then `cargo check` + the PR-fast nextest lane (profile
+# `ci`, default configuration) + `cargo test --doc`, plus two cheap feature
+# lanes: `sound` (all-targets check + the audio-bearing binaries) and headless
+# (all-targets check + the CLI/main-thread-stack binaries). `cargo clippy` runs
+# as a non-blocking report until the accumulated lint debt is paid. The heavy
 # AI grids, the full `.qa` scenario bank and the soak reproducers belong to the
 # nightly lane (.github/workflows/nightly.yml, max-brh-cicd/scripts/nightly.sh;
-# max-brh-qa/plans/test-optimization.md §5.2/§6.1). The dedicated server
-# (max-brh-server), QA golden and soak stages live in ./max-brh-cicd/ci.sh
-# (run locally/Docker), not in this workflow.
+# max-brh-qa/plans/test-optimization.md §5.2/§6.1). QA golden and soak stages
+# live in ./max-brh-cicd/ci.sh (run locally/Docker), not in this workflow.
 
 on:
   push:
@@ -33,6 +35,21 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.94.0
+          components: rustfmt, clippy
+
+      - name: Repo gates (fmt, comments, UTF-8/BOM, test placement)
+        # "CI is the only judge" (conventions §0.3): the locks that need no
+        # build. `cargo fmt --check` is Rust rule 7; the comment lock is the
+        # same script as ci.sh stage 0/4 (AGENTS.md item 6, decision 3); the
+        # encoding lock rejects non-UTF-8/BOM text (decision 2); the placement
+        # grep keeps new integration tests out of `src/` against the PLAN.md §8
+        # baseline (decision 9).
+        run: |
+          cd max-brh && cargo fmt --check
+          cd "$GITHUB_WORKSPACE"
+          python3 max-brh-cicd/scripts/check_comments_language.py
+          python3 max-brh-cicd/scripts/check_utf8_bom.py
+          python3 max-brh-cicd/scripts/check_test_placement.py
 
       - name: Install build deps (gcc/cmake for vendored SDL3/ENet, X11/Wayland/ALSA/GL for GUI default)
         # default max_app = ["sdl-from-source"]: SDL3 3.4.20 is built from
@@ -52,6 +69,16 @@ jobs:
       - name: cargo check
         working-directory: max-brh
         run: cargo check
+
+      - name: cargo clippy (report only)
+        # Convention §2.3 requires clippy with no warnings, but the workspace
+        # still carries pre-existing lints (5 deny-level hits and 177 warnings
+        # at 2026-12-05, mostly `max_core`). Paying that debt is its own track
+        # (restructuring-plan.md §1.8 "triage needed"), so the step reports
+        # without blocking; it flips to `-D warnings` when the debt is zero.
+        continue-on-error: true
+        working-directory: max-brh
+        run: cargo clippy --workspace --all-targets
 
       # The standard runner is nextest (max-brh-docs/development/test-organization.md,
       # Ar3/Q4/D3). Retries and the timing-sensitive P2P gate overrides live in

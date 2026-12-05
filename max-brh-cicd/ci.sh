@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # M6.3: local CI (the same as .github/workflows/ci.yml) in Docker.
 #
-#   bash ci.sh                 # cargo check + nextest max-brh + nextest --workspace Horizon
+#   bash ci.sh                 # cargo check + nextest max-brh (PR-fast lane)
 #                              # + QA: qa_run (sp-full/…/soak-100/edge-cases) and golden
 #                              # + SOAK: soak_headless 120 turns
 #   bash ci.sh --smoke         # plus a real live-smoke (2 clients × N turns)
@@ -9,8 +9,9 @@
 #   bash ci.sh --smoke-mixed   # plus live-smoke-mixed (Rust×2 + C++ desync oracle)
 #   bash ci.sh --smoke --turns 10
 #
-# Requirements: Docker with Linux containers; for --smoke — built
-# max-brh-server/target/release/horizon and bin/linux-server-template/max-port.
+# Requirements: Docker with Linux containers; for --smoke — built client
+# binaries (see max-brh-cicd/README.md). The dedicated server is suspended
+# (owner decision 2026-12-05).
 # Run it from any shell: bash/ Git Bash/ WSL/ Linux.
 set -euo pipefail
 
@@ -105,7 +106,7 @@ started=$(date +%s)
 # SDL/UI Stage A (A2): the render layer is read-only — the drawing modules must not hold
 # `&mut App`/`&mut GameUniverse` and a drawing function must not move the simulation
 # (`max-brh-docs/development/sdl-ui-integration.md` §3, A2).
-step "0/4 locks: max_net boundary + English code comments + read-only render layer"
+step "0/4 locks: max_net boundary + English code comments + read-only render layer + UTF-8/BOM + test placement"
 bash "$ROOT/max-brh-cicd/scripts/check_maxnet_boundary.sh"
 PYTHON=""
 if command -v python3 >/dev/null 2>&1; then
@@ -116,8 +117,10 @@ fi
 if [ -n "$PYTHON" ]; then
     "$PYTHON" "$ROOT/max-brh-cicd/scripts/check_comments_language.py"
     "$PYTHON" "$ROOT/max-brh-cicd/scripts/check_render_readonly.py"
+    "$PYTHON" "$ROOT/max-brh-cicd/scripts/check_utf8_bom.py"
+    "$PYTHON" "$ROOT/max-brh-cicd/scripts/check_test_placement.py"
 else
-    echo "WARN: python not found — check_comments_language.py and check_render_readonly.py skipped"
+    echo "WARN: python not found — the Python locks (comments, render, UTF-8/BOM, test placement) skipped"
 fi
 
 step "1/4 max-brh: cargo check + nextest (PR-fast lane; sound/headless feature lanes)"
@@ -156,6 +159,7 @@ docker run --rm \
     "apt-get update -qq && apt-get install -y -qq $SDL_DEPS >/dev/null && \
      export LD_LIBRARY_PATH=/src/max-brh/target/debug\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH} && \
      bash /src/max-brh-cicd/scripts/install-nextest.sh && \
+     cargo fmt --check && \
      mkdir -p /src/build/ci-artifacts && \
      cargo check && cargo nextest run --profile ci && \
      cp target/nextest/ci/junit.xml /src/build/ci-artifacts/junit-default.xml && \
