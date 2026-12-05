@@ -15,7 +15,7 @@
 #    drawn in the window frame, and that after End Turn the unit's `grid` = the target while
 #    the visual position `vX.Y` walked the route.
 #
-# Run: powershell -NoProfile -ExecutionPolicy Bypass -File max-brh-cicd\scripts\ui-test-move2.ps1
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\ui-test-move2.ps1
 param(
     [string]$Out = "",
     [switch]$KeepProcess
@@ -34,7 +34,7 @@ $exeCandidates = @(
 $exe = $exeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $exe) { throw "ui-test-move2: нет собранного max-brh.exe (build-windows-ui.ps1 -NoPackage)" }
 
-$srcTime = (Get-ChildItem (Join-Path $root 'max-brh\crates\max_app\src') -Recurse -File |
+$srcTime = (Get-ChildItem (Join-Path $root 'game-client\crates\max_app\src') -Recurse -File |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime
 $exeTime = (Get-Item $exe).LastWriteTime
 if ($exeTime -lt $srcTime) {
@@ -140,7 +140,7 @@ Get-Process max-brh -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAc
 Start-Sleep -Seconds 1
 
 $process = Start-Process -FilePath $exe `
-    -ArgumentList '--scale', '1', '--data-dir', (Join-Path $root 'max-original'), `
+    -ArgumentList '--scale', '1', '--data-dir', (Join-Path $root 'origins/max-original'), `
         '--assets-dir', (Join-Path $root 'assets') `
     -WorkingDirectory $root -RedirectStandardError $script:trace -PassThru
 

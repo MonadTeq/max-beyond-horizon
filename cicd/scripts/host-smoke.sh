@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Native P2P host smoke — `PLAN-host-mode.md` §5 H5, gate (e).
 #
-# Spawns native headless `max-brh` processes on 127.0.0.1 — one `--host` and
+# Spawns native headless `game-client` processes on 127.0.0.1 — one `--host` and
 # `clients - 1` direct `--connect` guests — and plays `--turns` turns of the P2P
 # host mode. The gate asserts:
 #   * every client finished the requested number of turns;
@@ -14,19 +14,19 @@
 # Rust native star topology (host + direct guests).
 #
 # Usage:
-#   bash max-brh-cicd/scripts/host-smoke.sh [clients] [turns]
-#   bash max-brh-cicd/scripts/host-smoke.sh all [turns]    # 2 and 3 clients
+#   bash cicd/scripts/host-smoke.sh [clients] [turns]
+#   bash cicd/scripts/host-smoke.sh all [turns]    # 2 and 3 clients
 #
 #   clients  2 (default) or 3
 #   turns    number of turns, default 10
 #
 # Environment:
-#   HOST_SMOKE_BIN      reuse an already built `max-brh` binary
+#   HOST_SMOKE_BIN      reuse an already built `game-client` binary
 #   HOST_SMOKE_PROFILE  debug (default) | release
 #   HOST_SMOKE_PORT     base UDP port (default: a random 32000..34999)
 #   HOST_SMOKE_TIMEOUT  seconds to wait for the match (default 240)
 #   HOST_SMOKE_LOGS     log directory (default <repo>/build/host-smoke)
-#   HOST_SMOKE_DATA     game data directory (default <repo>/max-original)
+#   HOST_SMOKE_DATA     game data directory (default <repo>/origins/max-original)
 #   HOST_SMOKE_WORLD    planet index (default 12 — GREEN_1)
 #   HOST_SMOKE_SEED     RNG seed of the lobby settings (default 4242)
 #   CARGO_TARGET_DIR    respected by the build
@@ -38,7 +38,7 @@ if command -v cygpath >/dev/null 2>&1; then
   ROOT="$(cygpath -m "$ROOT")"
 fi
 
-DATA_DIR="${HOST_SMOKE_DATA:-$ROOT/max-original}"
+DATA_DIR="${HOST_SMOKE_DATA:-$ROOT/origins/max-original}"
 LOGS="${HOST_SMOKE_LOGS:-$ROOT/build/host-smoke}"
 TIMEOUT="${HOST_SMOKE_TIMEOUT:-240}"
 PROFILE="${HOST_SMOKE_PROFILE:-debug}"
@@ -72,17 +72,17 @@ else
     PROFILE_FLAG="--release"
   fi
   echo "host-smoke: cargo build --no-default-features -p max_app $PROFILE_FLAG"
-  # Build from the workspace directory: `max-brh/.cargo/config.toml` raises the
+  # Build from the workspace directory: `game-client/.cargo/config.toml` raises the
   # Windows main-thread stack to 8 MiB (the headless debug build overflows the
   # default 1 MiB), and cargo only reads `.cargo/config.toml` from the current
   # directory ancestry.
-  if ! ( cd "$ROOT/max-brh" && cargo build --no-default-features -p max_app $PROFILE_FLAG ) \
+  if ! ( cd "$ROOT/game-client" && cargo build --no-default-features -p max_app $PROFILE_FLAG ) \
       >"$LOGS/build.log" 2>&1; then
     echo "host-smoke: сборка не удалась (см. $LOGS/build.log)" >&2
     tail -20 "$LOGS/build.log" >&2 || true
     exit 1
   fi
-  TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/max-brh/target}"
+  TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/game-client/target}"
   BIN="$TARGET_DIR/$PROFILE/max-brh"
   [ -x "$BIN" ] || BIN="$BIN.exe"
   if [ ! -x "$BIN" ]; then

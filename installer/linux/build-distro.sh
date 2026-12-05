@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Builds and packages the portable Linux distribution (stage 4 of
-# max-brh-docs/development/distro-installers.md, §D/§F).
+# docs/development/distro-installers.md, §D/§F).
 #
-# Runs INSIDE max-brh-installer/linux/Dockerfile (Ubuntu 22.04 + Rust 1.94.0):
+# Runs INSIDE installer/linux/Dockerfile (Ubuntu 22.04 + Rust 1.94.0):
 #
 #   docker run --rm -v <repo>:/src -v <work>:/work max-brh-linux-dist:0.1.28a \
-#       bash /src/max-brh-installer/linux/build-distro.sh
+#       bash /src/installer/linux/build-distro.sh
 #
 # Inputs (environment):
 #   FEATURES      max_app features (default: sdl-from-source,sound)
@@ -21,8 +21,8 @@
 #   SHA256SUMS                                    artifact hashes
 #   staging-report.json                           what was packaged and how it was verified
 #
-# The data files are copied from the read-only oracles (max-original/,
-# max-cpp-port/assets/) and every file is checked against data-inventory.json
+# The data files are copied from the read-only oracles (origins/max-original/,
+# origins/max-cpp-port/assets/) and every file is checked against data-inventory.json
 # (size + sha256) — the package data stays byte-for-byte the oracle's.
 set -euo pipefail
 
@@ -41,9 +41,9 @@ STAMP="2026-11-28 00:00:00 UTC"
 say() { printf '\n== %s ==\n' "$*"; }
 die() { printf 'build-distro: %s\n' "$*" >&2; exit 1; }
 
-[ -f "$SRC/max-brh/Cargo.toml" ] || die "source tree not mounted at $SRC (docker run -v <repo>:/src)"
-[ -f "$SRC/max-brh-installer/data-inventory.json" ] || die "missing data-inventory.json"
-[ -d "$SRC/max-brh-vendor/SDL" ] || die "missing max-brh-vendor/SDL (sdl-from-source submodule)"
+[ -f "$SRC/game-client/Cargo.toml" ] || die "source tree not mounted at $SRC (docker run -v <repo>:/src)"
+[ -f "$SRC/installer/data-inventory.json" ] || die "missing data-inventory.json"
+[ -d "$SRC/vendor/SDL" ] || die "missing vendor/SDL (sdl-from-source submodule)"
 [ -d "$SRC/target/remaster" ] || die "missing target/remaster (the HD remaster is mandatory)"
 mkdir -p "$WORK" "$OUT"
 git config --global --add safe.directory "$SRC" 2>/dev/null || true
@@ -51,7 +51,7 @@ git config --global --add safe.directory "$SRC" 2>/dev/null || true
 # --- 1. Version -------------------------------------------------------------------
 if [ -z "${VERSION:-}" ]; then
     VERSION="$(sed -n 's/^pub const DISPLAY_VERSION: &str = "\(.*\)";$/\1/p' \
-        "$SRC/max-brh/crates/max_app/src/version.rs" | head -n 1)"
+        "$SRC/game-client/crates/max_app/src/version.rs" | head -n 1)"
 fi
 printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+[a-z]?$' \
     || die "cannot determine the product version (got '$VERSION')"
@@ -80,7 +80,7 @@ if [ "$SKIP_BUILD" = "1" ]; then
 else
     say "1/7 build: cargo build --release ($FEATURES)"
     (
-        cd "$SRC/max-brh"
+        cd "$SRC/game-client"
         cargo build --release -p max_app --no-default-features --features "$FEATURES" -j "$JOBS"
     )
     [ -x "$BIN" ] || die "no binary after the build: $BIN"
@@ -121,7 +121,7 @@ NOT_FOUND="$(ldd "$STAGE/max-brh" | grep -c 'not found' || true)"
 
 # --- 4. Data: 509 files, byte-for-byte the inventory -------------------------------
 say "3/7 data: 509 verified files from data-inventory.json"
-INVENTORY="$SRC/max-brh-installer/data-inventory.json"
+INVENTORY="$SRC/installer/data-inventory.json"
 EXPECTED_FILES="$(jq -r '.totals.files' "$INVENTORY")"
 EXPECTED_BYTES="$(jq -r '.totals.bytes' "$INVENTORY")"
 LIST="$(mktemp)"
@@ -131,13 +131,13 @@ ACTUAL_FILES="$(wc -l < "$LIST")"
 
 # The oracles/asset directories are case-sensitive on Linux while the inventory
 # was produced on Windows: index every source file by its lower-case name. The
-# inventory itself holds flat file names; max-original/ wins over the C++ asset
+# inventory itself holds flat file names; origins/max-original/ wins over the C++ asset
 # directory when both carry the same name (the stage.ps1 root order).
 declare -A SOURCE_BY_LOWER=()
 while IFS= read -r file; do
     base="${file##*/}"
     [ -n "${SOURCE_BY_LOWER[${base,,}]:-}" ] || SOURCE_BY_LOWER["${base,,}"]="$file"
-done < <(find "$SRC/max-original" "$SRC/max-cpp-port/assets" -type f 2>/dev/null)
+done < <(find "$SRC/origins/max-original" "$SRC/origins/max-cpp-port/assets" -type f 2>/dev/null)
 
 COPIED_FILES=0
 COPIED_BYTES=0
@@ -182,8 +182,8 @@ cp "$SRC/LICENSE" "$STAGE/LICENSE"
 cp "$SRC/CHANGELOG.md" "$STAGE/CHANGELOG.md"
 cp "$SRC/settings.jsonc" "$STAGE/settings.jsonc"
 
-SDL_LICENSE="$SRC/max-brh-vendor/SDL/LICENSE.txt"
-ENET_LICENSE="$SRC/max-brh/crates/max_net/vendor/enet/LICENSE"
+SDL_LICENSE="$SRC/vendor/SDL/LICENSE.txt"
+ENET_LICENSE="$SRC/game-client/crates/max_net/vendor/enet/LICENSE"
 [ -f "$SDL_LICENSE" ] || die "missing $SDL_LICENSE"
 [ -f "$ENET_LICENSE" ] || die "missing $ENET_LICENSE"
 {
@@ -341,8 +341,8 @@ cp -a "$STAGE/data" "$APPDIR/data"
 cp -a "$STAGE/remaster" "$APPDIR/remaster"
 cp "$STAGE/LICENSE" "$STAGE/THIRD_PARTY_LICENSES.txt" "$STAGE/README.txt" \
     "$STAGE/CHANGELOG.md" "$STAGE/settings.jsonc" "$APPDIR/"
-install -m 755 "$SRC/max-brh-installer/linux/AppRun" "$APPDIR/AppRun"
-install -m 644 "$SRC/max-brh-installer/linux/max-brh.desktop" "$APPDIR/max-brh.desktop"
+install -m 755 "$SRC/installer/linux/AppRun" "$APPDIR/AppRun"
+install -m 644 "$SRC/installer/linux/max-brh.desktop" "$APPDIR/max-brh.desktop"
 convert "$SRC/max-brh-assets/game-icon.png" -resize 512x512 -strip "$APPDIR/max-brh.png"
 ( cd "$APPDIR" && ln -sf max-brh.png .DirIcon )
 find "$APPDIR" -type d -exec chmod 755 {} +
@@ -380,7 +380,7 @@ APPIMAGE_BYTES="$(stat -c %s "$APPIMAGE")"
 ARCHIVE_BYTES="$(stat -c %s "$ARCHIVE")"
 APPDIR_FILES="$(find "$APPDIR" -type f | wc -l)"
 GIT_HEAD="$(git -C "$SRC" rev-parse HEAD 2>/dev/null || echo unknown)"
-ORACLE_STATUS="$(git -C "$SRC" status --porcelain -- max-original max-cpp-port max-original-dasm 2>/dev/null || true)"
+ORACLE_STATUS="$(git -C "$SRC" status --porcelain -- origins/max-original origins/max-cpp-port origins/max-original-dasm 2>/dev/null || true)"
 [ -z "$ORACLE_STATUS" ] && ORACLE_CLEAN=true || ORACLE_CLEAN=false
 
 jq -n \

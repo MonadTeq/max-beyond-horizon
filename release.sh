@@ -22,13 +22,13 @@
 #   bin/release/max_app-<version>-linux-x86_64.tar.gz.sha256
 #
 # The tag is created only with --tag and only on a clean working tree; pushing the tag is
-# a separate deliberate action (see max-brh-docs/development/release-checklist.md §8).
+# a separate deliberate action (see docs/development/release-checklist.md §8).
 set -euo pipefail
 
-# Git Bash (MSYS2) rewrites POSIX paths in arguments (`-w /src/max-brh` →
-# `C:/Program Files/Git/src/max-brh`) — we disable the conversion.
+# Git Bash (MSYS2) rewrites POSIX paths in arguments (`-w /src/game-client` →
+# `C:/Program Files/Git/src/game-client`) — we disable the conversion.
 # This script does not build the Windows binary: headless is native on MSVC
-# (max-brh-cicd/scripts/build-windows-console.ps1), UI — build-windows-ui.ps1.
+# (cicd/scripts/build-windows-console.ps1), UI — build-windows-ui.ps1.
 if [ -n "${MSYSTEM:-}" ] || command -v cygpath >/dev/null 2>&1; then
     export MSYS_NO_PATHCONV=1
     export MSYS2_ARG_CONV_EXCL='*'
@@ -111,7 +111,7 @@ else
     OUT_HOST="$OUT"
 fi
 
-MANIFEST="$ROOT/max-brh/Cargo.toml"
+MANIFEST="$ROOT/game-client/Cargo.toml"
 [ -f "$MANIFEST" ] || {
     echo "release.sh: нет $MANIFEST" >&2
     exit 1
@@ -127,10 +127,10 @@ BUNDLE_NAME="max_app-${VERSION}-linux-x86_64"
 BUNDLE="$OUT/$BUNDLE_NAME"
 TARBALL="$OUT/$BUNDLE_NAME.tar.gz"
 TARBALL_HASH="$TARBALL.sha256"
-BINARY="$ROOT/max-brh/target/release/max-brh"
+BINARY="$ROOT/game-client/target/release/max-brh"
 CARGO_HOME_DIR="$ROOT/build/cargo-home"
 
-for required in "$ROOT/LICENSE" "$ROOT/CHANGELOG.md" "$ROOT/max-brh-docs/development/release-checklist.md"; do
+for required in "$ROOT/LICENSE" "$ROOT/CHANGELOG.md" "$ROOT/docs/development/release-checklist.md"; do
     [ -f "$required" ] || {
         echo "release.sh: отсутствует обязательный файл $required" >&2
         exit 1
@@ -151,7 +151,7 @@ DOCKER_RUN=(docker run --rm
     -v "$ROOT:/src"
     -v "$CARGO_HOME_DIR:/cargo-home"
     -e "CARGO_HOME=/cargo-home"
-    -w /src/max-brh
+    -w /src/game-client
     "$RUST_IMAGE"
     bash -c "$INNER")
 
@@ -166,10 +166,10 @@ if [ "$DRY_RUN" = "1" ]; then
     echo
     echo "release.sh: dry-run — команды, которые были бы выполнены:"
     printf '  mkdir -p %q\n' "$OUT_HOST/$BUNDLE_NAME/lib"
-    printf '  docker run --rm -v %q -v %q -e CARGO_HOME=/cargo-home -w /src/max-brh %q bash -c %q\n' \
+    printf '  docker run --rm -v %q -v %q -e CARGO_HOME=/cargo-home -w /src/game-client %q bash -c %q\n' \
         "$ROOT:/src" "$CARGO_HOME_DIR:/cargo-home" "$RUST_IMAGE" "$INNER"
     printf '  cp %q %q\n' "$BINARY" "$BUNDLE/max-brh"
-    printf '  cp -a max-brh/target/release/libSDL3.so* %q\n' "$BUNDLE/lib/"
+    printf '  cp -a game-client/target/release/libSDL3.so* %q\n' "$BUNDLE/lib/"
     printf '  tar -C %q -czf %q %q\n' "$OUT_HOST" "$OUT_HOST/$BUNDLE_NAME.tar.gz" "$BUNDLE_NAME"
     if [ "$MAKE_TAG" = "1" ]; then
         echo "  git tag -a v$VERSION -m \"M.A.X. Rust client $VERSION\"  # только на чистом дереве"
@@ -215,7 +215,7 @@ cp "$ROOT/CHANGELOG.md" "$BUNDLE/CHANGELOG.md"
 # so that the artifact does not depend on the system SDL3. If the build is static,
 # the lib directory stays empty (this is fine).
 shopt -s nullglob
-SDL_LIBS=("$ROOT"/max-brh/target/release/libSDL3.so*)
+SDL_LIBS=("$ROOT"/game-client/target/release/libSDL3.so*)
 shopt -u nullglob
 if [ "${#SDL_LIBS[@]}" -gt 0 ]; then
     cp -a "${SDL_LIBS[@]}" "$BUNDLE/lib/"
@@ -262,7 +262,7 @@ M.A.X. Rust client ${VERSION} — Linux x86_64
 Документация
 ------------
   README.txt (этот файл), CHANGELOG.md, LICENSE.
-  Полный чек-лист релиза — max-brh-docs/development/release-checklist.md в репозитории.
+  Полный чек-лист релиза — docs/development/release-checklist.md в репозитории.
 
 Лицензия
 --------
@@ -271,7 +271,7 @@ M.A.X. Rust client ${VERSION} — Linux x86_64
 EOF
 
 echo "== 3/3: sha256 + архив =="
-FILES=(max-brh run.sh README.txt CHANGELOG.md LICENSE)
+FILES=(game-client run.sh README.txt CHANGELOG.md LICENSE)
 shopt -s nullglob
 for lib in "$BUNDLE"/lib/*; do
     FILES+=("lib/$(basename "$lib")")

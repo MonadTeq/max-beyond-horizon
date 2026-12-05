@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Lock: `insta` snapshots only under the Ar5 policy.
 
-Ar5 (`max-brh-docs/development/test-organization.md`): `insta` is optional and
+Ar5 (`docs/development/test-organization.md`): `insta` is optional and
 only for snapshots that have no golden infrastructure, marked "why not
 golden"; D5: only with the Architect's approval. The resulting policy is
-recorded in `max-brh-docs/conventions.md` §3.4; this script is its CI side
+recorded in `docs/conventions.md` §3.4; this script is its CI side
 ("CI is the only judge", conventions.md §0.3).
 
 Checks:
@@ -12,9 +12,9 @@ Checks:
      are gitignored review files and must be deleted after the review, never
      committed;
   2. allowlist — `insta` is declared only in the workspace manifest
-     (`max-brh/Cargo.toml`) and in the approved consumer crate;
+     (`game-client/Cargo.toml`) and in the approved consumer crate;
   3. placement — every committed `*.snap` lives in
-     `max-brh/crates/<crate>/tests/snapshots/`, and the crate is on the
+     `game-client/crates/<crate>/tests/snapshots/`, and the crate is on the
      snapshot allowlist;
   4. the mark — every test file that pins a snapshot states "why not golden"
      in its header (Ar5).
@@ -32,13 +32,13 @@ from pathlib import Path
 # Approved insta consumers (`conventions.md` §3.4). A new entry needs the
 # Architect's approval (Ar5/D5), not just a green build.
 DECLARATION_ALLOWLIST = {
-    "max-brh/Cargo.toml",  # [workspace.dependencies], dev-only
-    "max-brh/crates/max_assets/Cargo.toml",  # the approved consumer
+    "game-client/Cargo.toml",  # [workspace.dependencies], dev-only
+    "game-client/crates/max_assets/Cargo.toml",  # the approved consumer
 }
 
 # Crates allowed to keep committed snapshots, and where they live.
 SNAPSHOT_CRATES = {"max_assets"}
-SNAPSHOT_DIR = re.compile(r"^max-brh/crates/(?P<crate>[^/]+)/tests/snapshots/.+\.snap$")
+SNAPSHOT_DIR = re.compile(r"^game-client/crates/(?P<crate>[^/]+)/tests/snapshots/.+\.snap$")
 
 REVIEW_ARTIFACT_SUFFIXES = (".snap.new", ".snap.pending")
 
@@ -96,7 +96,7 @@ def main(argv):
         if not match:
             violations.append(
                 f"{rel}: snapshot must live in "
-                "max-brh/crates/<crate>/tests/snapshots/"
+                "game-client/crates/<crate>/tests/snapshots/"
             )
         elif match.group("crate") not in SNAPSHOT_CRATES:
             violations.append(
@@ -106,7 +106,7 @@ def main(argv):
 
     # 4. Ar5: a snapshot test marks why the golden infrastructure does not fit.
     snapshot_tests = 0
-    for path, rel in walk(root, "max-brh/crates/*/**/*.rs"):
+    for path, rel in walk(root, "game-client/crates/*/**/*.rs"):
         text = path.read_text(encoding="utf-8", errors="replace")
         if not ASSERT_SNAPSHOT.search(text):
             continue
@@ -123,8 +123,8 @@ def main(argv):
             print("  " + violation)
         print(
             f"Total: {len(violations)} violation(s); see "
-            "max-brh-docs/conventions.md §3.4 and "
-            "max-brh-docs/development/test-organization.md Ar5/D5."
+            "docs/conventions.md §3.4 and "
+            "docs/development/test-organization.md Ar5/D5."
         )
         return 1
 

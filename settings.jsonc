@@ -143,7 +143,7 @@
   },
 
   // ── llm section: LLM slot drivers (M-AI, F2) ───────────────────────────
-  // SlotProviders document (`max-brh-docs/architecture/ai-plugin-design.md`
+  // SlotProviders document (`docs/architecture/ai-plugin-design.md`
   // §5–6.3, N11): a default provider + per-slot overrides.
   //   • The list of available models is the DIFFERENT provider.model values in
   //     "default" and in all "slots": that is exactly what the RMB on the
@@ -244,7 +244,7 @@
   // ── drivers section: scripted AI drivers (cycle 6) ─────────────────────
   // The training tree (`plugin.bt-tree`) is the second external driver of the
   // "Computer" slot after `plugin` in the Players screen cycle. The strategy
-  // profile is tree data (`max-brh-docs/development/scripted-ai-training.md`
+  // profile is tree data (`docs/development/scripted-ai-training.md`
   // §2.1); it is shown on the slot badge (`bt-tree combined_arms`) and plays
   // in the match.
   // Accepted tokens: random, defensive, missiles, air, sea, scout_horde,

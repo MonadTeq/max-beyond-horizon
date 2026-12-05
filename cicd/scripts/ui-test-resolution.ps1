@@ -27,7 +27,7 @@
 #    (byte equality of the 1:1 frame itself is covered by the golden suite; this
 #    test proves that the window switch is really applied).
 #
-# Run: powershell -NoProfile -ExecutionPolicy Bypass -File max-brh-cicd\scripts\ui-test-resolution.ps1
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\ui-test-resolution.ps1
 # Requires a built UI client (build-windows-ui.ps1 -NoPackage, or
 # cargo build --release -p max_app --no-default-features --features sdl-vcpkg,sound)
 # and an interactive Windows desktop (the screenshots use CopyFromScreen).
@@ -123,7 +123,7 @@ Start-Sleep -Seconds 1
 
 $env:MAX_DEBUG_INPUT = '1'
 $script:process = Start-Process -FilePath $Exe `
-    -ArgumentList '--ui', '--scale', '1', '--data-dir', (Join-Path $root 'max-original') `
+    -ArgumentList '--ui', '--scale', '1', '--data-dir', (Join-Path $root 'origins/max-original') `
     -WorkingDirectory $root -RedirectStandardOutput $script:stdout -RedirectStandardError $script:stderr -PassThru
 Remove-Item Env:\MAX_DEBUG_INPUT
 

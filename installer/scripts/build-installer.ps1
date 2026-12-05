@@ -1,11 +1,11 @@
 # Builds MAX-BRH-0.1.28a-setup.exe: UI bitmaps -> staging -> makensis.
 #
 # Staging and generated UI assets live under .tmp/ (outside git). The installer
-# artifact is written to max-brh-installer/dist/.
+# artifact is written to installer/dist/.
 param(
     [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
-    [string]$StageDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path '.tmp\max-brh-installer\stage\game'),
-    [string]$UIDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path '.tmp\max-brh-installer\ui'),
+    [string]$StageDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path '.tmp\installer\stage\game'),
+    [string]$UIDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path '.tmp\installer\ui'),
     [string]$OutputDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..')).Path 'dist'),
     [string]$Makensis = '',
     [switch]$SkipStage,
@@ -18,7 +18,7 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot = (Resolve-Path $RepoRoot).Path
 $Version = '0.1.28a'
 $SetupName = "MAX-BRH-$Version-setup.exe"
-$Nsi = Join-Path $RepoRoot 'max-brh-installer\installer.nsi'
+$Nsi = Join-Path $RepoRoot 'installer\installer.nsi'
 
 if (-not $Makensis) {
     $candidates = @(

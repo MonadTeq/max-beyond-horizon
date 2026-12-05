@@ -1,8 +1,8 @@
 name: Release
 
 # Release pipeline for a version tag — stage 5 of
-# max-brh-docs/development/distro-installers.md §F (runbook:
-# max-brh-docs/development/release-checklist.md §0.1.28a).
+# docs/development/distro-installers.md §F (runbook:
+# docs/development/release-checklist.md §0.1.28a).
 #
 #   git status --short                  # must be empty (G5.2)
 #   git tag -a v0.1.28a -m "M.A.X.: Beyond Rust Horizon 0.1.28a"
@@ -12,7 +12,7 @@ name: Release
 #
 # Jobs and gates:
 #   inventory  G1  asset_inventory -> data-inventory.json: 0 differences against
-#                  max-brh-installer/data-inventory.json, two byte-identical runs,
+#                  installer/data-inventory.json, two byte-identical runs,
 #                  oracles untouched. Also the G5.2 tag/tree/version check.
 #   windows    G3  native MSVC + vcpkg SDL3 (build-windows-ui.ps1) -> portable
 #                  staging (stage.ps1) -> makensis -> MAX-BRH-<ver>-setup.exe ->
@@ -23,16 +23,16 @@ name: Release
 #                  with the CHANGELOG [<ver>] section -> published assets checked.
 #
 # The mandatory HD remaster (target/remaster, outside git) is rebuilt in both
-# platform jobs by max-brh-qa-tools/remaster-encode, so the packages never depend
+# platform jobs by qa/tools/remaster-encode, so the packages never depend
 # on a developer's local target/ directory.
 #
-# The licensed original game data (`max-original/`) is not in git either (owner
+# The licensed original game data (`origins/max-original/`) is not in git either (owner
 # decision: only the owner's licensed copy may be used). Every job below restores
 # it from the Actions cache keyed by `MAX_ORIGINAL_DATA_CACHE_KEY` and then runs a
 # preflight: an empty cache is a hard, explicit failure ("add the licensed
 # original as a secret/cache"), never a silent staging step with missing data.
-# Seed the cache from a self-hosted runner that holds `max-original/` — see
-# max-original/README.md, section "CI / релиз".
+# Seed the cache from a self-hosted runner that holds `origins/max-original/` — see
+# origins/max-original/README.md, section "CI / релиз".
 #
 # Artifacts are NOT signed: signing/secrets are the owner decision D4
 # (distro-installers.md §E) and remain a documented placeholder in `publish`.
@@ -61,9 +61,9 @@ env:
   # `github.event.inputs` is empty on a tag push; the ref name is the tag there.
   RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
   RUST_TOOLCHAIN: '1.94.0'
-  # Key of the Actions cache holding the licensed `max-original/` tree. The
+  # Key of the Actions cache holding the licensed `origins/max-original/` tree. The
   # default is stable; a repo variable can point at a reseeded cache.
-  MAX_ORIGINAL_DATA_CACHE_KEY: ${{ vars.MAX_ORIGINAL_DATA_CACHE_KEY || 'max-original-v1' }}
+  MAX_ORIGINAL_DATA_CACHE_KEY: ${{ vars.MAX_ORIGINAL_DATA_CACHE_KEY || 'origins/max-original-v1' }}
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -84,27 +84,27 @@ jobs:
       - name: Restore the licensed original game data (not in git)
         uses: actions/cache/restore@v4
         with:
-          path: max-original
+          path: origins/max-original
           key: ${{ env.MAX_ORIGINAL_DATA_CACHE_KEY }}
           fail-on-cache-miss: false
 
-      - name: Keep the tracked max-original/README.md (the cache carries a copy)
-        run: git checkout -- max-original/README.md
+      - name: Keep the tracked origins/max-original/README.md (the cache carries a copy)
+        run: git checkout -- origins/max-original/README.md
 
       - name: 'Preflight: the licensed original game data is present'
         run: |
           set -euo pipefail
           missing=()
-          for path in max-original/MAX.RES max-cpp-port/assets/PATCHES.RES max-cpp-port/assets/maxint.json; do
+          for path in origins/max-original/MAX.RES origins/max-cpp-port/assets/PATCHES.RES origins/max-cpp-port/assets/maxint.json; do
             [ -f "$path" ] || missing+=("$path")
           done
           if [ "${#missing[@]}" -ne 0 ]; then
             echo "::error::G1: the licensed original game data is missing: ${missing[*]}"
-            echo "::error::add the licensed original as a secret/cache: max-original/ is not in git."
-            echo "::error::Seed the Actions cache key '${MAX_ORIGINAL_DATA_CACHE_KEY}' from a self-hosted runner that has the owner's copy (max-original/README.md, section 'CI / релиз')."
+            echo "::error::add the licensed original as a secret/cache: origins/max-original/ is not in git."
+            echo "::error::Seed the Actions cache key '${MAX_ORIGINAL_DATA_CACHE_KEY}' from a self-hosted runner that has the owner's copy (origins/max-original/README.md, section 'CI / релиз')."
             exit 1
           fi
-          echo "G1 preflight OK: max-original/MAX.RES + max-cpp-port/assets/{PATCHES.RES,maxint.json}"
+          echo "G1 preflight OK: origins/max-original/MAX.RES + origins/max-cpp-port/assets/{PATCHES.RES,maxint.json}"
 
       - name: Install Rust ${{ env.RUST_TOOLCHAIN }}
         uses: dtolnay/rust-toolchain@master
@@ -124,12 +124,12 @@ jobs:
             git status --short
             exit 1
           fi
-          version="$(sed -n 's/^pub const DISPLAY_VERSION: &str = "\(.*\)";$/\1/p' max-brh/crates/max_app/src/version.rs | head -n 1)"
+          version="$(sed -n 's/^pub const DISPLAY_VERSION: &str = "\(.*\)";$/\1/p' game-client/crates/max_app/src/version.rs | head -n 1)"
           if [ -z "$version" ] || [ "$RELEASE_TAG" != "v$version" ]; then
             echo "::error::G5.2: tag ${RELEASE_TAG} does not match DISPLAY_VERSION '${version:-<none>}'"
             exit 1
           fi
-          if ! grep -qF "\$Version = '${version}'" max-brh-installer/scripts/build-installer.ps1; then
+          if ! grep -qF "\$Version = '${version}'" installer/scripts/build-installer.ps1; then
             echo "::error::G5.2: build-installer.ps1 does not produce version ${version}"
             exit 1
           fi
@@ -138,7 +138,7 @@ jobs:
       - name: 'Gate G1: rebuild the manifest from the oracles twice'
         run: |
           set -euo pipefail
-          inventory=max-brh-installer/data-inventory.json
+          inventory=installer/data-inventory.json
           # Hard links keep the 368 MiB of game data out of the runner's disk
           # copy. Symlinks would not work: asset_inventory scans the directory with
           # DirEntry::file_type(), which does not follow links, so every symlinked
@@ -149,18 +149,18 @@ jobs:
 
           # The manifest is built over the union of the two read-only oracles —
           # the same source roots stage.ps1 and build-distro.sh read.
-          # max-original wins over max-cpp-port/assets on a name clash.
+          # origins/max-original wins over origins/max-cpp-port/assets on a name clash.
           while IFS= read -r rel; do
             src=""
-            for root in "$PWD/max-original" "$PWD/max-cpp-port/assets"; do
+            for root in "$PWD/origins/max-original" "$PWD/origins/max-cpp-port/assets"; do
               if [ -f "$root/$rel" ]; then
                 src="$root/$rel"
                 break
               fi
             done
             if [ -z "$src" ]; then
-              echo "::error::G1: no oracle source for $rel (max-original/ and max-cpp-port/assets/ are both missing it)"
-              echo "::error::the licensed original data was not restored; add the licensed original as a secret/cache (max-original/README.md)"
+              echo "::error::G1: no oracle source for $rel (origins/max-original/ and origins/max-cpp-port/assets/ are both missing it)"
+              echo "::error::the licensed original data was not restored; add the licensed original as a secret/cache (origins/max-original/README.md)"
               exit 1
             fi
             ln "$src" "$data_dir/$rel"
@@ -171,7 +171,7 @@ jobs:
           echo "G1: $linked hard-linked oracle files (the manifest lists $expected)"
           test "$linked" = "$expected"
 
-          cd max-brh
+          cd game-client
           cargo run --quiet --locked -p max_assets --example asset_inventory -- \
             "$data_dir" --out "$RUNNER_TEMP/inventory-run1.json"
           cargo run --quiet --locked -p max_assets --example asset_inventory -- \
@@ -180,22 +180,22 @@ jobs:
           cmp "$RUNNER_TEMP/inventory-run1.json" "$RUNNER_TEMP/inventory-run2.json"
           echo "G1: two runs are byte-identical (deterministic manifest)"
 
-          if ! diff -u ../max-brh-installer/data-inventory.json "$RUNNER_TEMP/inventory-run1.json"; then
+          if ! diff -u ../installer/data-inventory.json "$RUNNER_TEMP/inventory-run1.json"; then
             echo "::error::G1: data-inventory.json drifted from the oracle data (0 differences required)"
             exit 1
           fi
-          echo "G1: manifest matches max-brh-installer/data-inventory.json (0 differences)"
+          echo "G1: manifest matches installer/data-inventory.json (0 differences)"
 
       - name: 'Gate G1: oracles untouched'
         run: |
           set -euo pipefail
-          dirty="$(git status --porcelain -- max-original max-cpp-port max-original-dasm)"
+          dirty="$(git status --porcelain -- origins/max-original origins/max-cpp-port origins/max-original-dasm)"
           if [ -n "$dirty" ]; then
             echo "::error::G1: the oracles are modified"
             echo "$dirty"
             exit 1
           fi
-          echo "G1 OK: max-original/, max-cpp-port/, max-original-dasm/ are clean"
+          echo "G1 OK: origins/max-original/, origins/max-cpp-port/, origins/max-original-dasm/ are clean"
 
       - name: Write the G1 evidence report
         run: |
@@ -205,12 +205,12 @@ jobs:
             --arg gate G1 \
             --arg tag "$RELEASE_TAG" \
             --arg commit "$GITHUB_SHA" \
-            --arg manifest_sha256 "$(sha256sum max-brh-installer/data-inventory.json | cut -d' ' -f1)" \
+            --arg manifest_sha256 "$(sha256sum installer/data-inventory.json | cut -d' ' -f1)" \
             --arg generated_sha256 "$(sha256sum "$RUNNER_TEMP/inventory-run1.json" | cut -d' ' -f1)" \
-            --argjson files "$(jq '.totals.files' max-brh-installer/data-inventory.json)" \
-            --argjson bytes "$(jq '.totals.bytes' max-brh-installer/data-inventory.json)" \
+            --argjson files "$(jq '.totals.files' installer/data-inventory.json)" \
+            --argjson bytes "$(jq '.totals.bytes' installer/data-inventory.json)" \
             '{schema: 1, gate: $gate, tag: $tag, commit: $commit,
-              manifest: "max-brh-installer/data-inventory.json",
+              manifest: "installer/data-inventory.json",
               manifest_sha256: $manifest_sha256,
               generated_sha256: $generated_sha256,
               deterministic: true, differences: 0,
@@ -243,7 +243,7 @@ jobs:
       - name: Restore the licensed original game data (not in git)
         uses: actions/cache/restore@v4
         with:
-          path: max-original
+          path: origins/max-original
           key: ${{ env.MAX_ORIGINAL_DATA_CACHE_KEY }}
           fail-on-cache-miss: false
 
@@ -251,17 +251,17 @@ jobs:
         shell: pwsh
         run: |
           $missing = @(
-            'max-original\MAX.RES',
-            'max-cpp-port\assets\PATCHES.RES',
-            'max-cpp-port\assets\maxint.json'
+            'origins\max-original\MAX.RES',
+            'origins\max-cpp-port\assets\PATCHES.RES',
+            'origins\max-cpp-port\assets\maxint.json'
           ) | Where-Object { -not (Test-Path -LiteralPath $_) }
           if ($missing) {
             Write-Host "::error::the licensed original game data is missing: $($missing -join ', ')"
-            Write-Host "::error::add the licensed original as a secret/cache: max-original/ is not in git."
-            Write-Host "::error::Seed the Actions cache key '$env:MAX_ORIGINAL_DATA_CACHE_KEY' from a self-hosted runner that has the owner's copy (max-original/README.md, section 'CI / релиз')."
+            Write-Host "::error::add the licensed original as a secret/cache: origins/max-original/ is not in git."
+            Write-Host "::error::Seed the Actions cache key '$env:MAX_ORIGINAL_DATA_CACHE_KEY' from a self-hosted runner that has the owner's copy (origins/max-original/README.md, section 'CI / релиз')."
             exit 1
           }
-          Write-Host "preflight OK: max-original/MAX.RES + max-cpp-port/assets/{PATCHES.RES,maxint.json}"
+          Write-Host "preflight OK: origins/max-original/MAX.RES + origins/max-cpp-port/assets/{PATCHES.RES,maxint.json}"
 
       - name: Install Rust ${{ env.RUST_TOOLCHAIN }} (MSVC)
         uses: dtolnay/rust-toolchain@master
@@ -294,23 +294,23 @@ jobs:
       - name: Build the mandatory HD remaster (R2 encoder, target/remaster)
         shell: pwsh
         run: |
-          cargo run --release --locked --manifest-path max-brh-qa-tools\remaster-encode\Cargo.toml -- sample --root .
+          cargo run --release --locked --manifest-path qa\tools\remaster-encode\Cargo.toml -- sample --root .
           if ($LASTEXITCODE -ne 0) { throw "remaster-encode sample failed ($LASTEXITCODE)" }
-          cargo run --release --locked --manifest-path max-brh-qa-tools\remaster-encode\Cargo.toml -- encode --root . --verify
+          cargo run --release --locked --manifest-path qa\tools\remaster-encode\Cargo.toml -- encode --root . --verify
           if ($LASTEXITCODE -ne 0) { throw "remaster-encode encode failed ($LASTEXITCODE)" }
           Get-ChildItem target\remaster | Select-Object Name, Length
 
       - name: Build the Windows UI client (MSVC + vcpkg SDL3 + sound)
         shell: pwsh
         run: |
-          & powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-ui.ps1 -VcpkgRoot $env:VCPKG_ROOT
+          & powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -VcpkgRoot $env:VCPKG_ROOT
           if ($LASTEXITCODE -ne 0) { throw "build-windows-ui.ps1 failed ($LASTEXITCODE)" }
 
       - name: Stage the portable catalog (data + remaster, sha256 verified)
         shell: pwsh
         run: |
           $release = Join-Path $PWD 'bin\target\release'
-          & powershell -ExecutionPolicy Bypass -File max-brh-installer\scripts\stage.ps1 -ReleaseDir $release
+          & powershell -ExecutionPolicy Bypass -File installer\scripts\stage.ps1 -ReleaseDir $release
           if ($LASTEXITCODE -ne 0) { throw "stage.ps1 failed ($LASTEXITCODE)" }
 
       - name: Install NSIS 3.x
@@ -320,23 +320,23 @@ jobs:
       - name: Build MAX-BRH-<version>-setup.exe (makensis)
         shell: pwsh
         run: |
-          & powershell -ExecutionPolicy Bypass -File max-brh-installer\scripts\build-installer.ps1 -SkipStage
+          & powershell -ExecutionPolicy Bypass -File installer\scripts\build-installer.ps1 -SkipStage
           if ($LASTEXITCODE -ne 0) { throw "build-installer.ps1 failed ($LASTEXITCODE)" }
 
       - name: 'Gate G3: silent install, upgrade, uninstall, oracles'
         shell: pwsh
         run: |
-          $setup = Get-ChildItem 'max-brh-installer\dist\MAX-BRH-*-setup.exe' | Select-Object -First 1
+          $setup = Get-ChildItem 'installer\dist\MAX-BRH-*-setup.exe' | Select-Object -First 1
           if (-not $setup) { throw 'the NSIS build produced no MAX-BRH-*-setup.exe' }
-          & powershell -ExecutionPolicy Bypass -File max-brh-installer\scripts\test-g3.ps1 -Setup $setup.FullName
+          & powershell -ExecutionPolicy Bypass -File installer\scripts\test-g3.ps1 -Setup $setup.FullName
           if ($LASTEXITCODE -ne 0) { throw "test-g3.ps1 failed ($LASTEXITCODE)" }
 
       - name: Collect the release assets
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force release-assets | Out-Null
-          Copy-Item 'max-brh-installer\dist\MAX-BRH-*-setup.exe' release-assets\
-          Copy-Item 'max-brh-installer\dist\build-info.json' release-assets\
+          Copy-Item 'installer\dist\MAX-BRH-*-setup.exe' release-assets\
+          Copy-Item 'installer\dist\build-info.json' release-assets\
           Copy-Item 'bin\release\max_app-*-windows-x86_64-ui.zip' release-assets\
           Copy-Item '.tmp\g3\g3-result.json' release-assets\
           Get-ChildItem release-assets | Select-Object Name, Length
@@ -368,7 +368,7 @@ jobs:
       - name: Restore the licensed original game data (not in git)
         uses: actions/cache/restore@v4
         with:
-          path: max-original
+          path: origins/max-original
           key: ${{ env.MAX_ORIGINAL_DATA_CACHE_KEY }}
           fail-on-cache-miss: false
 
@@ -376,16 +376,16 @@ jobs:
         run: |
           set -euo pipefail
           missing=()
-          for path in max-original/MAX.RES max-cpp-port/assets/PATCHES.RES max-cpp-port/assets/maxint.json; do
+          for path in origins/max-original/MAX.RES origins/max-cpp-port/assets/PATCHES.RES origins/max-cpp-port/assets/maxint.json; do
             [ -f "$path" ] || missing+=("$path")
           done
           if [ "${#missing[@]}" -ne 0 ]; then
             echo "::error::the licensed original game data is missing: ${missing[*]}"
-            echo "::error::add the licensed original as a secret/cache: max-original/ is not in git."
-            echo "::error::Seed the Actions cache key '${MAX_ORIGINAL_DATA_CACHE_KEY}' from a self-hosted runner that has the owner's copy (max-original/README.md, section 'CI / релиз')."
+            echo "::error::add the licensed original as a secret/cache: origins/max-original/ is not in git."
+            echo "::error::Seed the Actions cache key '${MAX_ORIGINAL_DATA_CACHE_KEY}' from a self-hosted runner that has the owner's copy (origins/max-original/README.md, section 'CI / релиз')."
             exit 1
           fi
-          echo "preflight OK: max-original/MAX.RES + max-cpp-port/assets/{PATCHES.RES,maxint.json}"
+          echo "preflight OK: origins/max-original/MAX.RES + origins/max-cpp-port/assets/{PATCHES.RES,maxint.json}"
 
       - name: Free disk space (Docker image, cargo target, 368 MiB of data)
         run: |
@@ -399,8 +399,8 @@ jobs:
           set -euo pipefail
           docker build --progress=plain \
             -t "$IMAGE" \
-            -f max-brh-installer/linux/Dockerfile \
-            max-brh-installer/linux
+            -f installer/linux/Dockerfile \
+            installer/linux
 
       - name: Build the HD remaster + the Linux distribution (Docker)
         run: |
@@ -414,12 +414,12 @@ jobs:
             -e FEATURES=sdl-from-source,sound \
             -e CARGO_HOME=/work/cargo-home \
             -e CARGO_TARGET_DIR=/work/target/remaster-encode \
-            -w /src/max-brh-qa-tools/remaster-encode \
+            -w /src/qa/tools/remaster-encode \
             "$IMAGE" bash -c '
               set -euo pipefail
               cargo run --release --locked -- sample --root /src --out /work/remaster-sources
               cargo run --release --locked -- encode --root /src --sources /work/remaster-sources --out /src/target/remaster --verify
-              bash /src/max-brh-installer/linux/build-distro.sh
+              bash /src/installer/linux/build-distro.sh
             '
 
       - name: 'Gate G4: unpack, run headless, AppImage under Xvfb'
@@ -427,7 +427,7 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/linux-dist"
           docker run --rm -v "$PWD:/src" -v "$work:/work" "$IMAGE" \
-            bash /src/max-brh-installer/linux/gate-g4.sh
+            bash /src/installer/linux/gate-g4.sh
           jq -e '.failed == 0' "$work/g4/g4-summary.json" >/dev/null
           jq -r '"G4: \(.passed) passed, \(.failed) failed — \(.archive.name) + \(.appimage.name)"' \
             "$work/g4/g4-summary.json"
@@ -487,7 +487,7 @@ jobs:
             git status --short
             exit 1
           fi
-          version="$(sed -n 's/^pub const DISPLAY_VERSION: &str = "\(.*\)";$/\1/p' max-brh/crates/max_app/src/version.rs | head -n 1)"
+          version="$(sed -n 's/^pub const DISPLAY_VERSION: &str = "\(.*\)";$/\1/p' game-client/crates/max_app/src/version.rs | head -n 1)"
           if [ -z "$version" ] || [ "$RELEASE_TAG" != "v$version" ]; then
             echo "::error::G5.2: tag ${RELEASE_TAG} does not match DISPLAY_VERSION '${version:-<none>}'"
             exit 1
@@ -547,7 +547,7 @@ jobs:
       - name: Build the release notes from CHANGELOG [<version>]
         run: |
           set -euo pipefail
-          version="$(sed -n 's/^pub const DISPLAY_VERSION: &str = "\(.*\)";$/\1/p' max-brh/crates/max_app/src/version.rs | head -n 1)"
+          version="$(sed -n 's/^pub const DISPLAY_VERSION: &str = "\(.*\)";$/\1/p' game-client/crates/max_app/src/version.rs | head -n 1)"
           awk -v header="## [${version}]" '
             index($0, header) == 1 { inside = 1 }
             inside && /^## \[/ && index($0, header) != 1 { exit }
@@ -606,7 +606,7 @@ jobs:
       # The size of this step is deliberately zero today: the release is unsigned.
       - name: Signing placeholder (owner decision D4 — not enabled)
         run: |
-          echo "::notice title=Unsigned release::Artifact signing is not enabled: owner decision D4 is still open (max-brh-docs/development/distro-installers.md §E). The release ships unsigned with SHA256SUMS only."
+          echo "::notice title=Unsigned release::Artifact signing is not enabled: owner decision D4 is still open (docs/development/distro-installers.md §E). The release ships unsigned with SHA256SUMS only."
 
       - name: Publish the GitHub Release (prerelease)
         uses: softprops/action-gh-release@v2
@@ -646,7 +646,7 @@ jobs:
           jq -e --arg tag "$RELEASE_TAG" '.tagName == $tag' release-view.json >/dev/null
           jq -e '.isPrerelease == true' release-view.json >/dev/null
 
-          version="$(sed -n 's/^pub const DISPLAY_VERSION: &str = "\(.*\)";$/\1/p' max-brh/crates/max_app/src/version.rs | head -n 1)"
+          version="$(sed -n 's/^pub const DISPLAY_VERSION: &str = "\(.*\)";$/\1/p' game-client/crates/max_app/src/version.rs | head -n 1)"
           names="$(jq -r '.assets[].name' release-view.json | sort)"
           for required in \
             SHA256SUMS \

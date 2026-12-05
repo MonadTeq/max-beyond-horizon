@@ -294,7 +294,7 @@ Get-Process max-rust -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorA
 Start-Sleep -Seconds 1
 
 $script:process = Start-Process -FilePath $exe `
-    -ArgumentList '--scale', '1', '--data-dir', (Join-Path $root 'max-original'), `
+    -ArgumentList '--scale', '1', '--data-dir', (Join-Path $root 'origins/max-original'), `
         '--assets-dir', (Join-Path $root 'assets') `
     -WorkingDirectory $root -RedirectStandardError $script:trace -PassThru
 

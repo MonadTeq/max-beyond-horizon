@@ -98,9 +98,9 @@ function Get-ArpMatches {
     return $matches
 }
 
-$inventory = Get-Content (Join-Path $RepoRoot 'max-brh-installer\data-inventory.json') -Raw | ConvertFrom-Json
+$inventory = Get-Content (Join-Path $RepoRoot 'installer\data-inventory.json') -Raw | ConvertFrom-Json
 $maxResEntry = $inventory.files | Where-Object { $_.path -eq 'MAX.RES' } | Select-Object -First 1
-$oracleBefore = (& git -C $RepoRoot status --porcelain -- max-original max-cpp-port max-original-dasm) -join "`n"
+$oracleBefore = (& git -C $RepoRoot status --porcelain -- origins/max-original origins/max-cpp-port origins/max-original-dasm) -join "`n"
 $arpBefore = @(Get-ArpMatches)
 
 $install1 = Join-Path $WorkRoot 'install-default'
@@ -145,7 +145,7 @@ Check 'no ARP uninstall entry is written' { (@(Get-ArpMatches)).Count -eq 0 }
 
 New-Item -ItemType Directory -Force (Join-Path $install1 'saves') | Out-Null
 foreach ($save in @('SAVE1.CAM', 'SAVE1.TRA', 'SAVE1.SCE', 'SAVE1.MPS')) {
-    $source = Join-Path $RepoRoot "max-original\$save"
+    $source = Join-Path $RepoRoot "origins\max-original\$save"
     if (Test-Path $source) {
         Copy-Item $source (Join-Path $install1 'saves') -Force
     }
@@ -242,7 +242,7 @@ Check 'uninstall /SAVES removes the empty install folder' { WaitUntil { -not (Te
 
 # --- 7. Oracles and registry -------------------------------------------------------
 
-$oracleAfter = (& git -C $RepoRoot status --porcelain -- max-original max-cpp-port max-original-dasm) -join "`n"
+$oracleAfter = (& git -C $RepoRoot status --porcelain -- origins/max-original origins/max-cpp-port origins/max-original-dasm) -join "`n"
 Check 'oracles unchanged by the installer tests' { $oracleBefore -eq $oracleAfter }
 Check 'no ARP uninstall entry after all tests' { (@(Get-ArpMatches)).Count -eq 0 }
 Check 'start menu folder is gone' { -not (Test-Path $shortcutFolder) }

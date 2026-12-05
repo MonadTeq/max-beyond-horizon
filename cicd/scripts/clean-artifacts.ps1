@@ -2,7 +2,7 @@
 #
 # Usage:
 #   .\clean-artifacts.ps1              # cargo clean + temp dirs, keeps dist/
-#   .\clean-artifacts.ps1 -IncludeDist # also removes max-brh-installer/dist/
+#   .\clean-artifacts.ps1 -IncludeDist # also removes installer/dist/
 #   .\clean-artifacts.ps1 -WhatIf      # report sizes only, delete nothing
 #
 # Run from the repository root (D:\dev\max-port-debug). The game must be
@@ -22,15 +22,15 @@ $cargo = Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe'
 if (-not (Test-Path $cargo)) { $cargo = 'cargo' }
 
 $workspaces = @(
-    'max-brh\Cargo.toml',
-    'max-brh-qa-tools\max-resources-exporter\Cargo.toml',
-    'max-brh-qa-tools\max-resources-viewer\Cargo.toml',
-    'max-brh-qa-tools\r0-measure\Cargo.toml',
-    'max-brh-qa-tools\remaster-encode\Cargo.toml'
+    'game-client\Cargo.toml',
+    'qa\tools\max-resources-exporter\Cargo.toml',
+    'qa\tools\max-resources-viewer\Cargo.toml',
+    'qa\tools\r0-measure\Cargo.toml',
+    'qa\tools\remaster-encode\Cargo.toml'
 )
 
-$tempDirs = @('.tmp', 'max-brh-qa\out')
-if ($IncludeDist) { $tempDirs += 'max-brh-installer\dist' }
+$tempDirs = @('.tmp', 'qa\out')
+if ($IncludeDist) { $tempDirs += 'installer\dist' }
 
 function Get-SizeMiB([string]$path) {
     if (-not (Test-Path $path)) { return 0 }
@@ -67,7 +67,7 @@ foreach ($dir in $tempDirs) {
     }
 }
 
-# build/ holds scratch artifacts only (release-ui.bat moved to max-brh-cicd/scripts/).
+# build/ holds scratch artifacts only (release-ui.bat moved to cicd/scripts/).
 if (Test-Path 'build') {
     Get-ChildItem 'build' -File | Where-Object { $_.Extension -ne '.bat' } |
         Remove-Item -Force -ErrorAction SilentlyContinue
@@ -75,4 +75,4 @@ if (Test-Path 'build') {
     Write-Host 'removed build artifacts (scripts kept)'
 }
 
-Write-Host 'Done. Rebuild with max-brh-cicd\scripts\release-ui.bat (Windows) or the Linux recipes.'
+Write-Host 'Done. Rebuild with cicd\scripts\release-ui.bat (Windows) or the Linux recipes.'

@@ -1,18 +1,18 @@
-# Builds the NSIS bitmap skin from the owner's PNG art in max-brh-installer/resources.
+# Builds the NSIS bitmap skin from the owner's PNG art in installer/resources.
 #
 # The installer script (installer.nsi) needs uncompressed BMPs: MUI/nsDialogs load
 # bitmaps from files, and static controls cannot use PNG. This script generates a
 # reproducible set of 24-bit BMPs and leaves the source PNGs untouched.
 #
-# Output (default): <repo>/.tmp/max-brh-installer/ui, outside git.
+# Output (default): <repo>/.tmp/installer/ui, outside git.
 param(
     [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
-    [string]$OutDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path '.tmp\max-brh-installer\ui')
+    [string]$OutDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path '.tmp\installer\ui')
 )
 
 $ErrorActionPreference = 'Stop'
 
-$resourceDir = Join-Path $RepoRoot 'max-brh-installer\resources'
+$resourceDir = Join-Path $RepoRoot 'installer\resources'
 $framePng = Join-Path $resourceDir 'installer_ui_main_frame.png'
 $bannerPng = Join-Path $resourceDir 'installer_ui_banner.png'
 $progressPng = Join-Path $resourceDir 'installer_ui_progress_bar.png'

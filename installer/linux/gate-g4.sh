@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # G4 gate: the packaged Linux distribution, end to end, in clean directories
-# (max-brh-docs/development/distro-installers.md §F: "распаковал → запустил →
+# (docs/development/distro-installers.md §F: "распаковал → запустил →
 # сейвы в каталоге игры; AppImage запускается").
 #
-# Runs INSIDE max-brh-installer/linux/Dockerfile, on the artifacts that
+# Runs INSIDE installer/linux/Dockerfile, on the artifacts that
 # build-distro.sh wrote to /work/out:
 #
 #   docker run --rm -v <repo>:/src -v <work>:/work max-brh-linux-dist:0.1.28a \
-#       bash /src/max-brh-installer/linux/gate-g4.sh
+#       bash /src/installer/linux/gate-g4.sh
 #
 # Checks:
 #   1. artifact hashes (SHA256SUMS) and the archive/AppImage presence;
@@ -32,7 +32,7 @@ WORK="${WORK:-/work}"
 OUT="$WORK/out"
 G4="$WORK/g4"
 LOG="$G4/g4.log"
-INV="$SRC/max-brh-installer/data-inventory.json"
+INV="$SRC/installer/data-inventory.json"
 
 rm -rf "$G4"
 mkdir -p "$G4"
@@ -215,7 +215,7 @@ fi
 # --- 4. headless run from a foreign CWD --------------------------------------------
 section "4/8 headless run from a foreign CWD"
 mkdir -p "$G4/smoke" "$G4/frames"
-cp "$SRC/max-original/SAVE1.CAM" "$CATALOG/saves/SAVE1.CAM"
+cp "$SRC/origins/max-original/SAVE1.CAM" "$CATALOG/saves/SAVE1.CAM"
 
 DEMO_RC=0
 ( cd "$G4/smoke" && "$CATALOG/max-brh" --demo "$CATALOG/saves/SAVE1.CAM" --turns 3 > "$G4/demo.log" 2>&1 ) || DEMO_RC=$?
@@ -398,13 +398,13 @@ wait "$XVFB2_PID" 2>/dev/null
 
 # --- 8. Oracles untouched ----------------------------------------------------------
 section "8/8 oracles and reproducibility"
-ORACLE_DIRTY="$(git -C "$SRC" status --porcelain -- max-original max-cpp-port max-original-dasm 2>/dev/null)"
+ORACLE_DIRTY="$(git -C "$SRC" status --porcelain -- origins/max-original origins/max-cpp-port origins/max-original-dasm 2>/dev/null)"
 if [ -z "$ORACLE_DIRTY" ]; then
-    ok "git status clean for max-original/, max-cpp-port/, max-original-dasm/"
+    ok "git status clean for origins/max-original/, origins/max-cpp-port/, origins/max-original-dasm/"
 else
     bad "the oracles are modified: $ORACLE_DIRTY"
 fi
-if ( cd "$CATALOG" && cmp -s "data/MAX.RES" "$SRC/max-original/MAX.RES" ); then
+if ( cd "$CATALOG" && cmp -s "data/MAX.RES" "$SRC/origins/max-original/MAX.RES" ); then
     ok "data/MAX.RES is byte-identical to the oracle file"
 else
     bad "data/MAX.RES differs from the oracle file"

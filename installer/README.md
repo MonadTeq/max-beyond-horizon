@@ -1,8 +1,8 @@
-# max-brh-installer — the installers and distributions
+# installer — the installers and distributions
 
 The portable deliveries of **M.A.X.: Beyond Rust Horizon 0.1.28a**: the Windows installer
 (NSIS, stage 3) and the Linux distributions (tar.gz + AppImage, stage 4).
-The requirements: `max-brh-docs/development/distro-installers.md` §D.
+The requirements: `docs/development/distro-installers.md` §D.
 
 ## What is installed
 
@@ -11,7 +11,7 @@ Everything — into the chosen directory; the ARP registry and the system direct
 ```
 <install-dir>/
   game.exe, SDL3.dll
-  data/                 509 files from max-original + max-cpp-port/assets
+  data/                 509 files from origins/max-original + origins/max-cpp-port/assets
                         (MAX.RES, PATCHES.RES, COLOR.PAL, maps, sounds,
                          portraits, music, videos, maxint.json)
   remaster/             the mandatory HD remaster (*.ktx2 + the manifest)
@@ -25,15 +25,15 @@ Everything — into the chosen directory; the ARP registry and the system direct
 
 ```powershell
 # everything: UI-BMP -> staging (the sha256 check) -> makensis
-powershell -ExecutionPolicy Bypass -File max-brh-installer\scripts\build-installer.ps1
+powershell -ExecutionPolicy Bypass -File installer\scripts\build-installer.ps1
 
 # a re-build without rebuilding the staging
-powershell -ExecutionPolicy Bypass -File max-brh-installer\scripts\build-installer.ps1 -SkipStage
+powershell -ExecutionPolicy Bypass -File installer\scripts\build-installer.ps1 -SkipStage
 ```
 
-The result: `max-brh-installer/dist/MAX-BRH-0.1.28a-setup.exe` (+ `build-info.json`).
+The result: `installer/dist/MAX-BRH-0.1.28a-setup.exe` (+ `build-info.json`).
 
-The intermediate artifacts are outside git: `.tmp/max-brh-installer/{stage,ui}`.
+The intermediate artifacts are outside git: `.tmp/installer/{stage,ui}`.
 NSIS 3.x is required (`C:\Program Files (x86)\NSIS\makensis.exe`), PowerShell 5.1+.
 
 ## The skin
@@ -87,7 +87,7 @@ the save-removal options → the removal → finished.
 ## The G3 tests
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File max-brh-installer\scripts\test-g3.ps1
+powershell -ExecutionPolicy Bypass -File installer\scripts\test-g3.ps1
 ```
 
 Checked: a silent install into the chosen directory, the 509 data files per
@@ -139,7 +139,7 @@ The saves, the missions, `preferences.ini` and `settings.jsonc` do not leave the
 
 ```powershell
 # the Docker image (Ubuntu 22.04 + Rust 1.94.0 + appimagetool 1.9.1) + the packaging + the gate:
-powershell -ExecutionPolicy Bypass -File max-brh-installer\scripts\build-linux-distro.ps1
+powershell -ExecutionPolicy Bypass -File installer\scripts\build-linux-distro.ps1
 
 # reuse the built Linux binary (.tmp/linux-dist/target)
 powershell ... -SkipBuild
@@ -148,7 +148,7 @@ powershell ... -SkipBuild
 powershell ... -GateOnly
 ```
 
-The artifacts — `max-brh-installer/dist/linux/` (outside git): the archive, the AppImage,
+The artifacts — `installer/dist/linux/` (outside git): the archive, the AppImage,
 `SHA256SUMS`, `staging-report.json`, `g4-summary.json`, `g4.log`. The intermediate
 files — `.tmp/linux-dist/`. Inside the container run `linux/build-distro.sh`
 (the build + packaging) and `linux/gate-g4.sh` (the gate), the sources `linux/AppRun` and

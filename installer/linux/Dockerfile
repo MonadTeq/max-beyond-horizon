@@ -1,6 +1,6 @@
 # Build, package and gate image for the portable Linux distribution.
 #
-# Plan: max-brh-docs/development/distro-installers.md §D/§F, stage 4.
+# Plan: docs/development/distro-installers.md §D/§F, stage 4.
 # Pattern: release.sh builds the Linux client in a throwaway container with the
 # same Rust toolchain as the Windows release; this image only adds the packaging
 # and gate tooling (squashfs-tools/appimagetool, Xvfb for the GUI smoke).

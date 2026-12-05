@@ -10,12 +10,12 @@
 #   <OutDir>/settings.jsonc    template (the installer keeps an existing file)
 #   <OutDir>/LICENSE, THIRD_PARTY_LICENSES.txt, README.txt, CHANGELOG.md
 #
-# The script only reads the oracles (max-original/, max-cpp-port/). Staging lives
+# The script only reads the oracles (origins/max-original/, origins/max-cpp-port/). Staging lives
 # outside git by default (.tmp/) and every copied data file is checked against the
 # inventory size and sha256.
 param(
     [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
-    [string]$OutDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path '.tmp\max-brh-installer\stage\game'),
+    [string]$OutDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path '.tmp\installer\stage\game'),
     [string]$Inventory = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..')).Path 'data-inventory.json'),
     [string]$ReleaseDir = '',
     [string]$RemasterDir = '',
@@ -34,7 +34,7 @@ function Resolve-Required([string]$Path, [string]$What) {
 
 $RepoRoot = Resolve-Required $RepoRoot 'repository root'
 $Inventory = Resolve-Required $Inventory 'data inventory'
-if (-not $ReleaseDir) { $ReleaseDir = Join-Path $RepoRoot 'max-brh\target\release' }
+if (-not $ReleaseDir) { $ReleaseDir = Join-Path $RepoRoot 'game-client\target\release' }
 if (-not $RemasterDir) { $RemasterDir = Join-Path $RepoRoot 'target\remaster' }
 $ReleaseDir = Resolve-Required $ReleaseDir 'release binary directory'
 $RemasterDir = Resolve-Required $RemasterDir 'remaster directory'
@@ -57,10 +57,10 @@ if ($files.Count -ne $expectedCount) {
 }
 
 # Source roots, in priority order. PATCHES.RES and maxint.json live in the C++
-# port assets; the original game files live in max-original (the Interplay oracle).
+# port assets; the original game files live in origins/max-original (the Interplay oracle).
 $sourceRoots = @(
-    (Join-Path $RepoRoot 'max-original'),
-    (Join-Path $RepoRoot 'max-cpp-port\assets'),
+    (Join-Path $RepoRoot 'origins/max-original'),
+    (Join-Path $RepoRoot 'origins\max-cpp-port\assets'),
     (Join-Path $RepoRoot 'assets'),
     (Join-Path $RepoRoot 'bin\linux-server-template')
 ) | Where-Object { Test-Path $_ }
@@ -145,8 +145,8 @@ Copy-Item -LiteralPath (Resolve-Required (Join-Path $RepoRoot 'LICENSE') 'LICENS
 Copy-Item -LiteralPath (Resolve-Required (Join-Path $RepoRoot 'CHANGELOG.md') 'CHANGELOG.md') -Destination (Join-Path $OutDir 'CHANGELOG.md') -Force
 Copy-Item -LiteralPath (Resolve-Required (Join-Path $RepoRoot 'README.md') 'README.md') -Destination (Join-Path $OutDir 'README.txt') -Force
 
-$sdlLicense = Resolve-Required (Join-Path $RepoRoot 'max-brh-vendor\SDL\LICENSE.txt') 'SDL3 license'
-$enetLicense = Resolve-Required (Join-Path $RepoRoot 'max-brh\crates\max_net\vendor\enet\LICENSE') 'ENet license'
+$sdlLicense = Resolve-Required (Join-Path $RepoRoot 'vendor\SDL\LICENSE.txt') 'SDL3 license'
+$enetLicense = Resolve-Required (Join-Path $RepoRoot 'game-client\crates\max_net\vendor\enet\LICENSE') 'ENet license'
 $thirdParty = @"
 M.A.X.: Beyond Rust Horizon 0.1.28a - third-party licenses
 ===============================================================================

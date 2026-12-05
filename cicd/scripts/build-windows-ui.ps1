@@ -19,7 +19,7 @@
        D:\dev\toolchain\vcpkg\bootstrap-vcpkg.bat;
        D:\dev\toolchain\vcpkg\vcpkg.exe install sdl3:x64-windows).
 
-  The build does not pollute max-brh/target (where the Linux/Docker artifacts live):
+  The build does not pollute game-client/target (where the Linux/Docker artifacts live):
   it uses CARGO_TARGET_DIR=<repo>\bin\target.
 
 .PARAMETER VcpkgRoot
@@ -39,10 +39,10 @@
   Only build (and check --help), do not package.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-ui.ps1
+  powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-ui.ps1 -NoPackage
+  powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -NoPackage
 #>
 param(
     [string]$VcpkgRoot = "",
@@ -58,12 +58,12 @@ function Fail([string]$message) {
     exit 1
 }
 
-# <repo>\max-brh-cicd\scripts -> <repo>
+# <repo>\cicd\scripts -> <repo>
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $Out) { $Out = Join-Path $root "bin\release" }
 
 # --- workspace version ------------------------------------------------------
-$manifest = Join-Path $root "max-brh\Cargo.toml"
+$manifest = Join-Path $root "game-client\Cargo.toml"
 if (-not (Test-Path $manifest)) { Fail "нет $manifest" }
 $version = (Select-String -Path $manifest -Pattern '^version = "([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)"').Matches.Groups[1].Value
 if (-not $version) { Fail "не удалось прочитать версию из $manifest" }
@@ -134,7 +134,7 @@ $batLines = @(
     "set `"VCPKG_ROOT=$vcpkg`"",
     "set `"LIB=%LIB%;$sdlLib`"",
     "set `"CARGO_TARGET_DIR=$targetDir`"",
-    "cd /d `"$root\max-brh`"",
+    "cd /d `"$root\game-client`"",
     "`"$cargo`" build --release --locked -p max_app --no-default-features --features $Features",
     "exit /b %ERRORLEVEL%"
 )
@@ -227,7 +227,7 @@ max_app-$version-windows-x86_64.zip; при необходимости выво�
   --data-dir <каталог>     MAX.RES, COLOR.PAL, *.WRL, *.SPW, сейвы
   --assets-dir <каталог>   PATCHES.RES
   --save / --demo <файл>   конкретный сейв (*.CAM)
-Если рядом с exe есть каталоги max-original\ и assets\, клиент поднимется до
+Если рядом с exe есть каталоги origins\max-original\ и assets\, клиент поднимется до
 них сам (как в дереве репозитория).
 
 Сервер

@@ -1,10 +1,10 @@
 # Synthetic test fixtures
 
-The directory contains the **minimal** data the `max-brh` tests lack. The full
+The directory contains the **minimal** data the `game-client` tests lack. The full
 game resources are deliberately not stored here: the real `MAX.RES`,
 `COLOR.PAL`, `*.WRL`, `*.FLC`, `*.SPW`, `MAXINT.MVE` and the saves live only in
-the local `max-original/` directory (they are not in git — see
-`max-original/README.md`).
+the local `origins/max-original/` directory (they are not in git — see
+`origins/max-original/README.md`).
 
 ## `assets/PATCHES.RES`
 
@@ -17,11 +17,11 @@ A minimal synthetic `PATCHES.RES` archive (496 bytes, 2 entries):
 There is nothing else in the archive. This is enough for
 `max_assets::ResArchive`, `MissionRegistry` and the `max_app` asset loader to
 open the archive as a real `PATCHES.RES`, without feeding the tests the full
-798-KiB file from `max-cpp-port/assets/` (the `max-cpp-port` submodule is not
+798-KiB file from `origins/max-cpp-port/assets/` (the `origins/max-cpp-port` submodule is not
 checked out in GitHub CI).
 
 The tests that need **real** campaign descriptors (`SC_C0001`/`SC_C0009`) take
-the copy `max-brh/crates/max_assets/tests/data/PATCHES.RES` from the local
+the copy `game-client/crates/max_assets/tests/data/PATCHES.RES` from the local
 directory with the licensed data (it is not in git; see `mission_story.rs`,
 `mission_map.rs`).
 
@@ -37,7 +37,7 @@ binary is not supported — change the script and regenerate the file.
 
 ## Why not the full `PATCHES.RES`
 
-The owner's rule (P0, the audit `max-brh-qa/plans/test-quality-audit.md`): do
+The owner's rule (P0, the audit `qa/plans/test-quality-audit.md`): do
 not add the full `PATCHES.RES` to git. Assets-as-a-test-subject are checked on
 a minimal fixture; the real content (the MVE/FLC corpus) stays in `#[ignore]`
 tests with an explicit reason and synthetic alternative coverage.
@@ -49,9 +49,9 @@ The fixtures are split into two classes:
 - **Synthetic, tracked by git** (`assets/PATCHES.RES`, `*.bin`,
   `crater_3_surface.txt`, …). Their absence is a **failure**, not a «green»
   test: such a file must be in the checkout.
-- **Real data that is not in git** (`max-original/` and the derived copies:
+- **Real data that is not in git** (`origins/max-original/` and the derived copies:
   `save1_v70.cam`, `save2_v70.cam`, `CRATER_3.WRL`, `PATCHES.RES` in
-  `max-brh/crates/*/tests/data/`). On a clean checkout such a test is marked
+  `game-client/crates/*/tests/data/`). On a clean checkout such a test is marked
   `#[cfg_attr(not(has_*), ignore = "...")]` and shows as `skipped` in JUnit;
   on a machine with the licensed copy it really runs. There is no silent
   «green» pass without the data.

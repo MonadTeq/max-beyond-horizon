@@ -12,7 +12,7 @@ set -u
 
 SRC="${1:-/srv}"
 BINARY="${2:-}"
-GAMEDATA="${MAX_GAME_DATA:-/src/max-original}"
+GAMEDATA="${MAX_GAME_DATA:-/src/origins/max-original}"
 BASE=$(mktemp -d /tmp/max-server.XXXXXX)
 
 cp -a "$SRC"/. "$BASE"/

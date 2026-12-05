@@ -1,4 +1,4 @@
-# max-brh-cicd/scripts — release and verification scripts
+# cicd/scripts — release and verification scripts
 
 Windows builds are **native MSVC builds** done by PowerShell scripts on a
 Windows host (no Docker, no mingw): `build-windows-console.ps1` (the console
@@ -10,35 +10,35 @@ paths into Docker correctly.
 
 | Script | What it does | Requirements |
 |---|---|---|
-| `build-windows-console.ps1` | **native MSVC build** of `max-brh` — the console client build (`--no-default-features`, no SDL3/sound) + packaging of `bin/release/max_app-<ver>-windows-x86_64.zip` + a native `--help`/`--demo` run | Windows, VS with the «Desktop development with C++» workload (MSVC + Windows SDK), Rust 1.94.0 (`x86_64-pc-windows-msvc`), the game data for `--demo` |
-| `build-windows-ui.ps1` | **native MSVC build** of `max-brh` — the game build (SDL3 window + sound) + packaging of `bin/release/max_app-<ver>-windows-x86_64-ui.zip` | Windows, VS with the «Desktop development with C++» workload (MSVC, Windows SDK, CMake), Rust 1.94.0, vcpkg with `sdl3:x64-windows` |
+| `build-windows-console.ps1` | **native MSVC build** of `game-client` — the console client build (`--no-default-features`, no SDL3/sound) + packaging of `bin/release/max_app-<ver>-windows-x86_64.zip` + a native `--help`/`--demo` run | Windows, VS with the «Desktop development with C++» workload (MSVC + Windows SDK), Rust 1.94.0 (`x86_64-pc-windows-msvc`), the game data for `--demo` |
+| `build-windows-ui.ps1` | **native MSVC build** of `game-client` — the game build (SDL3 window + sound) + packaging of `bin/release/max_app-<ver>-windows-x86_64-ui.zip` | Windows, VS with the «Desktop development with C++» workload (MSVC, Windows SDK, CMake), Rust 1.94.0, vcpkg with `sdl3:x64-windows` |
 | `ui-test-prefs.ps1` | a live run of the Preferences/Setup dialog: `Setup` in the menu (`SETUPPIC`), `Cancel`, the `Preferences` panel button (`PREFSPIC`), `Animate Effects`/`FX Disabled` → `effects=0`/`sound=0` in the `MAX_DEBUG_INPUT` trace, `Done`; frames in `build/ui-test-prefs/` | Windows with an **interactive desktop** (screenshot via `CopyFromScreen`) and a built game build |
 | `ui-test-resolution.ps1` | a live run of the resolution switch from the `Setup` dialog: `Resolution → 1280x960` recreates the window (the HWND changes, the client is `1280x960` — a frame without the menu bar), `Antialiasing → FXAA` does not reopen the window, then `640x480` returns the window to `640x480`; the `hd-2x`/`pixel-perfect`/`fxaa` log lines, the `Setup` title and the main menu on the frames in `build/ui-test-resolution/` are checked | Windows with an **interactive desktop** (screenshot via `CopyFromScreen`) and a built game build |
 | `pe-subsystem.ps1` | reads `Subsystem` from the PE header (2=GUI, 3=Console) without `dumpbin`; used by the build scripts as a check | Windows PowerShell 5.1 |
 | ~~`live-smoke.sh`~~ | live smoke of the Horizon circuit + C++ headless; **removed together with the server** (owner decision 2026-12-05) | — |
 | ~~`live-smoke-3.sh`~~ | P5 smoke of 3 clients; **removed together with the server** (2026-12-05) | — |
 | ~~`live-smoke-mixed.sh`~~ | P5 Rust×2 + C++ server; **removed together with the server** (2026-12-05) | — |
-| `host-smoke.sh` | **native host-mode smoke** (`PLAN-host-mode.md` §5 H5): spawns N headless `max-brh` on 127.0.0.1 (1 `--host` + N−1 `--connect`), `--turns`, checks `desyncs=0`, `barrier_timeouts=0`, equal `shared:` digests at all clients, absence of `desync-turn*.txt`; no Horizon/Docker/live-smoke | Git Bash/Linux, a built `max-brh` (`--no-default-features`), the game data in `max-original/` |
+| `host-smoke.sh` | **native host-mode smoke** (`PLAN-host-mode.md` §5 H5): spawns N headless `game-client` on 127.0.0.1 (1 `--host` + N−1 `--connect`), `--turns`, checks `desyncs=0`, `barrier_timeouts=0`, equal `shared:` digests at all clients, absence of `desync-turn*.txt`; no Horizon/Docker/live-smoke | Git Bash/Linux, a built `game-client` (`--no-default-features`), the game data in `origins/max-original/` |
 | `host-smoke.ps1` | the same on Windows (PowerShell 5.1, `Start-Process`); the same cases and asserts | Windows, Rust 1.94.0, game data |
-| `nightly.sh` | **the nightly depth channel**: `nextest --profile nightly --run-ignored all` (heavy AI grids), doctests, `art-bank` and `remaster-encode`; soak repros are excluded until the `QA-SOAK-CLOSE-HANG` fix | Rust 1.94.0, cargo-nextest; the `max-original/` and `max-cpp-port` data for the data gates (without them — a visible skip, the run stays green) |
+| `nightly.sh` | **the nightly depth channel**: `nextest --profile nightly --run-ignored all` (heavy AI grids), doctests, `art-bank` and `remaster-encode`; soak repros are excluded until the `QA-SOAK-CLOSE-HANG` fix | Rust 1.94.0, cargo-nextest; the `origins/max-original/` and `origins/max-cpp-port` data for the data gates (without them — a visible skip, the run stays green) |
 
 ## Nightly channel
 
 PR-CI runs only the CI-fast set (`.github/workflows/ci.yml`, the `ci` profile);
 the heavy AI grids, the full `.qa` scenario bank, the HD bank/VRAM/soak and the
-external projects — the nightly channel (`max-brh-qa/plans/test-optimization.md`
+external projects — the nightly channel (`qa/plans/test-optimization.md`
 §5.2/§6.2):
 
 ```sh
-bash max-brh-cicd/scripts/nightly.sh
-# the same in parts, from max-brh/:
-cd max-brh
+bash cicd/scripts/nightly.sh
+# the same in parts, from game-client/:
+cd game-client
 cargo nextest run --profile nightly --run-ignored all -E 'not binary(soak)'
 cargo test --doc
 ```
 
 In GitHub Actions — `.github/workflows/nightly.yml` (a 03:00 UTC schedule and
-manual `workflow_dispatch`); the licensed `max-original/` data is restored from
+manual `workflow_dispatch`); the licensed `origins/max-original/` data is restored from
 the Actions cache, an empty cache is an explicit preflight failure. The
 `max_app::soak` soak-repro tests are quarantined (`QA-SOAK-CLOSE-HANG`) and are
 not part of the nightly channel; the release soak gate is stage 4/4 of `ci.sh`.
@@ -51,11 +51,11 @@ not part of the nightly channel; the release soak gate is stage 4/4 of `ci.sh`.
 
 ```sh
 # historical (files removed): require the Horizon circuit and C++ headless
-# bash max-brh-cicd/scripts/live-smoke-3.sh 5
-# bash max-brh-cicd/scripts/live-smoke-mixed.sh 5
+# bash cicd/scripts/live-smoke-3.sh 5
+# bash cicd/scripts/live-smoke-mixed.sh 5
 ```
 
-`live-smoke-3.sh` builds `max-brh` and `horizon_probe` itself
+`live-smoke-3.sh` builds `game-client` and `horizon_probe` itself
 (`--no-default-features`) and launches clients from `target/debug` — three
 parallel `cargo run`s do not compete for the lock. No ports are published
 outward: the probe and the clients live in the Horizon container's network
@@ -73,7 +73,7 @@ and the relay; `tracing-subscriber` here is without `env-filter`, so a bare
   (`src/main.cpp`: `MAX_HEADLESS` → `Server_Main`), there is no
   `--client`/`--connect` branch; the GUI client requires X11 and manual menu
   traversal. A full mixed session requires changing `src/` (a headless client
-  mode) or Xvfb+automation — see `max-brh-docs/architecture/client/protocol.md`
+  mode) or Xvfb+automation — see `docs/architecture/client/protocol.md`
   §9/§12.
 
 Logs and exit codes: `build/smoke-logs/live3-*.log`, `live3-ai_log.txt`,
@@ -83,25 +83,25 @@ whole `session_root` — a 58-MB `max-port` lies there).
 ## host-smoke.sh / host-smoke.ps1: native host-mode smoke (H5)
 
 Gate (e) of `PLAN-host-mode.md` §5 H5 **without Horizon and Docker**: one
-native star of headless `max-brh` on 127.0.0.1 (`--host` + direct `--connect`
+native star of headless `game-client` on 127.0.0.1 (`--host` + direct `--connect`
 guests), a `--turns` game. The script checks at **all** clients `desyncs=0`,
 `barrier_timeouts=0`, the equal `shared:` digest and the absence of the desync
 audit report (`desync-turn*.txt`) and the audit line.
 
 ```sh
 # 2 and 3 clients × 10 turns (default; can be explicit)
-bash max-brh-cicd/scripts/host-smoke.sh all 10
-bash max-brh-cicd/scripts/host-smoke.sh 2 10
-bash max-brh-cicd/scripts/host-smoke.sh 3 10
+bash cicd/scripts/host-smoke.sh all 10
+bash cicd/scripts/host-smoke.sh 2 10
+bash cicd/scripts/host-smoke.sh 3 10
 
 # Windows, the same cases
-powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\host-smoke.ps1 -Clients all -Turns 10
+powershell -ExecutionPolicy Bypass -File cicd\scripts\host-smoke.ps1 -Clients all -Turns 10
 ```
 
-The script builds `max-brh` itself (`--no-default-features`, the `debug`
-profile; `HOST_SMOKE_PROFILE=release` — release) **from the `max-brh/`
-directory**, so that `max-brh/.cargo/config.toml` with the 8-MB main-thread
-stack on Windows applies. The game data comes from `max-original/`
+The script builds `game-client` itself (`--no-default-features`, the `debug`
+profile; `HOST_SMOKE_PROFILE=release` — release) **from the `game-client/`
+directory**, so that `game-client/.cargo/config.toml` with the 8-MB main-thread
+stack on Windows applies. The game data comes from `origins/max-original/`
 (`HOST_SMOKE_DATA`), the logs and `desync-turn*.txt` — into
 `build/host-smoke/<N>c-<T>turns/<client>/` (`HOST_SMOKE_LOGS`). A ready binary
 can be passed via `HOST_SMOKE_BIN`. The default port is random; if it is busy,
@@ -115,11 +115,11 @@ former cross-build `build-windows.sh` (Docker + mingw-w64, target
 runtime instead of mingw, without Docker and wine.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-console.ps1
+powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-console.ps1
 # build and check only, no packaging:
-powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-console.ps1 -NoPackage
+powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-console.ps1 -NoPackage
 # don't run the exe (--help/--demo) — on a host without game data:
-powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-console.ps1 -SkipSmoke
+powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-console.ps1 -SkipSmoke
 ```
 
 What it does: finds VS via `vswhere`
@@ -157,7 +157,7 @@ Checks inside the script (all — **natively** on the host, no wine):
   system DLLs + `VCRUNTIME140.dll`; there must be no mingw runtime
   (`libgcc_s_*`/`libwinpthread-1.dll`);
 - `max-brh.exe --help` prints the help (it searches for `ИСПОЛЬЗОВАНИЕ` (quoted log/UI, RU), rc=0);
-- `max-brh.exe --demo max-original\SAVE1.CAM --turns 1` gives `ticks=1` and
+- `max-brh.exe --demo origins\max-original\SAVE1.CAM --turns 1` gives `ticks=1` and
   `state_digest=0x…`; the run log — `build\smoke-logs\windows-msvc-console-smoke.log`.
 
 The exe output is captured through `cmd` with redirection to a file and read as
@@ -183,8 +183,8 @@ UTF-8: so the help check does not depend on the PowerShell console encoding.
 Native MSVC build of the **UI** variant (SDL3 window + WASAPI sound).
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-ui.ps1
-powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-ui.ps1 -NoPackage   # build only
+powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1
+powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -NoPackage   # build only
 ```
 
 What it does: finds VS via `vswhere` (`-requires
@@ -238,7 +238,7 @@ Rakes the script avoids (verified on this host):
   it is copied both into `bin/target/release/` and into the archive.
 - **PowerShell 5.1 reads a .ps1 as ANSI** if there is no BOM: the file is saved
   in UTF-8 **with BOM**, otherwise Cyrillic strings break the parser.
-- The build goes into `bin/target/`, not `max-brh/target/`, so as not to mix
+- The build goes into `bin/target/`, not `game-client/target/`, so as not to mix
   MSVC artifacts with Linux/Docker builds.
 
 ## pe-subsystem.ps1
@@ -246,7 +246,7 @@ Rakes the script avoids (verified on this host):
 PE subsystem check without `dumpbin`/`vcvars` (PowerShell 5.1):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\pe-subsystem.ps1 `
+powershell -ExecutionPolicy Bypass -File cicd\scripts\pe-subsystem.ps1 `
     -Path bin\release\max_app-1.0.0-windows-x86_64-ui\max-brh.exe -Expected 2
 # PE: ...\max-brh.exe — PE32+ x64, Subsystem=2 (Windows GUI)
 ```
@@ -256,12 +256,12 @@ PE32+ (PE32+ has no `BaseOfData`, but `ImageBase` is wider — the offset does
 not change); the absolute offset is `e_lfanew + 4 + 20 + 0x44 = e_lfanew + 0x5C`.
 The script checks `MZ` and the `PE\0\0` signature, prints the machine and
 `PE32(+)`, and with `-Expected 2|3` exits 1 on a mismatch. It is called by
-`build-windows-ui.ps1` and `max-brh-qa-tools/max-resources-viewer/build.ps1`
+`build-windows-ui.ps1` and `qa/tools/max-resources-viewer/build.ps1`
 (expects 2 — GUI without a console).
 
 ## live-smoke.sh
 
-See the script header; run details — `max-brh-docs/development/release-checklist.md` §3.
+See the script header; run details — `docs/development/release-checklist.md` §3.
 The script does not pass `--handshake-patches`: the client itself switches to
 the hash of `MAX.RES` only after `TP 03 GameData`, and the script checks
 `data_hash=<hex>(64)` in the logs. On Git Bash run with `MSYS_NO_PATHCONV=1`

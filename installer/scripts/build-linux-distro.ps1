@@ -1,22 +1,22 @@
 # Builds the portable Linux distribution (stage 4, distro-installers.md §D/§F)
-# in the max-brh-installer/linux Docker image and runs the G4 gate over it.
+# in the installer/linux Docker image and runs the G4 gate over it.
 #
-#   powershell -ExecutionPolicy Bypass -File max-brh-installer\scripts\build-linux-distro.ps1
+#   powershell -ExecutionPolicy Bypass -File installer\scripts\build-linux-distro.ps1
 #   ... -SkipBuild      # reuse the cargo cache / an already built Linux binary
 #   ... -RebuildImage   # rebuild the Docker image (max-brh-linux-dist:<version>)
 #   ... -GateOnly       # only the G4 gate over the artifacts already in .tmp/linux-dist/out
 #   ... -KeepStaging    # keep the staging tree and the extracted AppDir under .tmp
 #
 # Artifacts (gitignored, outside git):
-#   max-brh-installer/dist/linux/max-brh-<version>-linux.tar.gz  (or .tar.xz: the smaller)
-#   max-brh-installer/dist/linux/MAX-BRH-<version>-x86_64.AppImage
-#   max-brh-installer/dist/linux/SHA256SUMS
-#   max-brh-installer/dist/linux/staging-report.json
-#   max-brh-installer/dist/linux/g4-summary.json, g4.log
+#   installer/dist/linux/max-brh-<version>-linux.tar.gz  (or .tar.xz: the smaller)
+#   installer/dist/linux/MAX-BRH-<version>-x86_64.AppImage
+#   installer/dist/linux/SHA256SUMS
+#   installer/dist/linux/staging-report.json
+#   installer/dist/linux/g4-summary.json, g4.log
 #
 # Requirements: Docker Desktop with Linux containers; network on the first run
 # (apt/rustup/crates.io/appimagetool). The image is built once from
-# max-brh-installer/linux/Dockerfile; the build itself runs from /src inside it.
+# installer/linux/Dockerfile; the build itself runs from /src inside it.
 param(
     [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
     [string]$WorkDir = '',
@@ -44,8 +44,8 @@ function Invoke-Step([string]$What, [scriptblock]$Body) {
 
 $RepoRoot = (Resolve-Path $RepoRoot).Path
 if (-not $WorkDir) { $WorkDir = Join-Path $RepoRoot '.tmp\linux-dist' }
-if (-not $DistDir) { $DistDir = Join-Path $RepoRoot 'max-brh-installer\dist\linux' }
-if (-not $Dockerfile) { $Dockerfile = Join-Path $RepoRoot 'max-brh-installer\linux\Dockerfile' }
+if (-not $DistDir) { $DistDir = Join-Path $RepoRoot 'installer\dist\linux' }
+if (-not $Dockerfile) { $Dockerfile = Join-Path $RepoRoot 'installer\linux\Dockerfile' }
 $notFoundError = 'docker: command not found'
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw $notFoundError }
 
@@ -53,9 +53,9 @@ New-Item -ItemType Directory -Force $WorkDir, $DistDir | Out-Null
 $OutDir = Join-Path $WorkDir 'out'
 
 $inner = if ($GateOnly) {
-    @('bash', '/src/max-brh-installer/linux/gate-g4.sh')
+    @('bash', '/src/installer/linux/gate-g4.sh')
 } else {
-    @('bash', '/src/max-brh-installer/linux/build-distro.sh')
+    @('bash', '/src/installer/linux/build-distro.sh')
 }
 
 # The image carries the Rust toolchain, the packaging tools and Xvfb.
@@ -86,7 +86,7 @@ if (-not $GateOnly) {
 if (-not $GateOnly -or (Test-Path $OutDir)) {
     Invoke-Step "G4 gate (Docker: $Image)" {
         docker run --rm -v "${RepoRoot}:/src" -v "${WorkDir}:/work" $Image `
-            bash /src/max-brh-installer/linux/gate-g4.sh
+            bash /src/installer/linux/gate-g4.sh
     }
 }
 

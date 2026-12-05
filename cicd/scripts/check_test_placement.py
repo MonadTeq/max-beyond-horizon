@@ -48,14 +48,14 @@ def main(argv):
         pass
 
     root = Path(argv[0]).resolve() if argv else Path(__file__).resolve().parents[2]
-    crates = root / "max-brh" / "crates"
+    crates = root / "game-client" / "crates"
     if not crates.is_dir():
         print(f"check_test_placement: no crates directory under {root}", file=sys.stderr)
         return 1
 
     violations = []
     for path in sorted(crates.glob("*/src/**/*.rs")):
-        rel = path.relative_to(root / "max-brh")
+        rel = path.relative_to(root / "game-client")
         if any(part in SKIP_DIRS for part in rel.parts):
             continue
         if path.name.endswith("_tests.rs"):
@@ -76,7 +76,7 @@ def main(argv):
             print("  " + violation)
         print(
             "Total: "
-            f"{len(violations)} violation(s); see max-brh-docs/development/"
+            f"{len(violations)} violation(s); see docs/development/"
             "test-organization.md Ar6/Ar1 and PLAN.md §8."
         )
         return 1

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Guardrail: the render/UI layer reads the world, it never mutates it (Stage A, A2).
 
-The invariant is fixed by `max-brh-docs/development/sdl-ui-integration.md` section 3
+The invariant is fixed by `docs/development/sdl-ui-integration.md` section 3
 (Stage A, A2): rendering, panels, overlays, the HUD, the cursor and the build-site
 ghost observe the match through `StateRef` / `&App` only. They never hold
 `&mut App`, `&mut GameUniverse`, `&mut GameState` or a mutable state view: such an
@@ -46,12 +46,12 @@ ROOT = Path(__file__).resolve().parents[2]
 # The render/UI surface of the client (Stage A, A2). Add a module here when a new
 # drawing module appears; the list is the guardrail's whole scope.
 RENDER_MODULES = [
-    "max-brh/crates/max_app/src/render.rs",
-    "max-brh/crates/max_app/src/panels.rs",
-    "max-brh/crates/max_app/src/overlays.rs",
-    "max-brh/crates/max_app/src/hud.rs",
-    "max-brh/crates/max_app/src/cursor.rs",
-    "max-brh/crates/max_app/src/buildsite.rs",
+    "game-client/crates/max_app/src/render.rs",
+    "game-client/crates/max_app/src/panels.rs",
+    "game-client/crates/max_app/src/overlays.rs",
+    "game-client/crates/max_app/src/hud.rs",
+    "game-client/crates/max_app/src/cursor.rs",
+    "game-client/crates/max_app/src/buildsite.rs",
 ]
 
 # R1: a mutable reference to the facade or to a state view. Only the type matters,

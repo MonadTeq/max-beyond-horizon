@@ -1,6 +1,6 @@
 name: CI
 
-# Builds the game client (max-brh) and runs the repository locks: `cargo fmt
+# Builds the game client (game-client) and runs the repository locks: `cargo fmt
 # --check`, the English-comment lock, the UTF-8/BOM lock and the test-placement
 # grep (no build needed), then `cargo check` + the PR-fast nextest lane (profile
 # `ci`, default configuration) + `cargo test --doc`, plus two cheap feature
@@ -8,9 +8,9 @@ name: CI
 # (all-targets check + the CLI/main-thread-stack binaries). `cargo clippy` runs
 # as a non-blocking report until the accumulated lint debt is paid. The heavy
 # AI grids, the full `.qa` scenario bank and the soak reproducers belong to the
-# nightly lane (.github/workflows/nightly.yml, max-brh-cicd/scripts/nightly.sh;
-# max-brh-qa/plans/test-optimization.md §5.2/§6.1). QA golden and soak stages
-# live in ./max-brh-cicd/ci.sh (run locally/Docker), not in this workflow.
+# nightly lane (.github/workflows/nightly.yml, cicd/scripts/nightly.sh;
+# qa/plans/test-optimization.md §5.2/§6.1). QA golden and soak stages
+# live in ./cicd/ci.sh (run locally/Docker), not in this workflow.
 
 on:
   push:
@@ -22,14 +22,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  max-brh:
-    name: max-brh client (check + test)
+  game-client:
+    name: game-client (check + test)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           # Only the SDL3 vendored submodule is needed to build the client.
-          submodules: max-brh-vendor/SDL
+          submodules: vendor/SDL
 
       - name: Install Rust 1.94.0
         uses: dtolnay/rust-toolchain@master
@@ -46,18 +46,18 @@ jobs:
         # baseline (decision 9); the insta lock enforces the Ar5 snapshot
         # policy, including "no *.snap.new in the tree" (conventions.md §3.4).
         run: |
-          cd max-brh && cargo fmt --check
+          cd game-client && cargo fmt --check
           cd "$GITHUB_WORKSPACE"
-          python3 max-brh-cicd/scripts/check_comments_language.py
-          python3 max-brh-cicd/scripts/check_utf8_bom.py
-          python3 max-brh-cicd/scripts/check_test_placement.py
-          python3 max-brh-cicd/scripts/check_insta_policy.py
+          python3 cicd/scripts/check_comments_language.py
+          python3 cicd/scripts/check_utf8_bom.py
+          python3 cicd/scripts/check_test_placement.py
+          python3 cicd/scripts/check_insta_policy.py
 
       - name: Install build deps (gcc/cmake for vendored SDL3/ENet, X11/Wayland/ALSA/GL for GUI default)
         # default max_app = ["sdl-from-source"]: SDL3 3.4.20 is built from
         # source via CMake; the dev headers enable the real drivers
         # (X11, Wayland, KMSDRM, ALSA) — without them SDL3 is built with dummy.
-        # The set matches max-brh-docs/development/release-checklist.md §2.3.
+        # The set matches docs/development/release-checklist.md §2.3.
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -69,7 +69,7 @@ jobs:
             libdbus-1-dev libudev-dev
 
       - name: cargo check
-        working-directory: max-brh
+        working-directory: game-client
         run: cargo check
 
       - name: cargo clippy (report only)
@@ -79,18 +79,18 @@ jobs:
         # (restructuring-plan.md §1.8 "triage needed"), so the step reports
         # without blocking; it flips to `-D warnings` when the debt is zero.
         continue-on-error: true
-        working-directory: max-brh
+        working-directory: game-client
         run: cargo clippy --workspace --all-targets
 
-      # The standard runner is nextest (max-brh-docs/development/test-organization.md,
+      # The standard runner is nextest (docs/development/test-organization.md,
       # Ar3/Q4/D3). Retries and the timing-sensitive P2P gate overrides live in
-      # max-brh/.config/nextest.toml; the `ci` profile also writes JUnit XML
+      # game-client/.config/nextest.toml; the `ci` profile also writes JUnit XML
       # (target/nextest/ci/junit.xml), kept per configuration below.
       - name: Install cargo-nextest
         uses: taiki-e/install-action@nextest
 
       - name: cargo nextest (default features, PR-fast lane)
-        working-directory: max-brh
+        working-directory: game-client
         # libSDL3.so.0 is copied from the CMake directory into target/debug; the test
         # binaries need it in LD_LIBRARY_PATH (in artifacts run.sh does this).
         #
@@ -98,15 +98,15 @@ jobs:
         # grids and the long `.qa`/HD scenario bank (nextest/default-filter); one
         # representative of each grid path still runs (test-optimization.md §6).
         env:
-          LD_LIBRARY_PATH: ${{ github.workspace }}/max-brh/target/debug
+          LD_LIBRARY_PATH: ${{ github.workspace }}/game-client/target/debug
         run: |
           cargo nextest run --profile ci
           cp target/nextest/ci/junit.xml target/nextest/junit-default.xml
 
       - name: cargo test --doc (nextest does not run doctests)
-        working-directory: max-brh
+        working-directory: game-client
         env:
-          LD_LIBRARY_PATH: ${{ github.workspace }}/max-brh/target/debug
+          LD_LIBRARY_PATH: ${{ github.workspace }}/game-client/target/debug
         run: cargo test --doc
 
       - name: Sound lane (all-targets check + audio binaries)
@@ -115,9 +115,9 @@ jobs:
         # the feature is a third full run for no new signal, so compile every
         # target with the feature and run the audio-bearing binaries
         # (test-optimization.md §4.5/§6.1).
-        working-directory: max-brh
+        working-directory: game-client
         env:
-          LD_LIBRARY_PATH: ${{ github.workspace }}/max-brh/target/debug
+          LD_LIBRARY_PATH: ${{ github.workspace }}/game-client/target/debug
         run: |
           cargo check --features sound --all-targets
           cargo nextest run --profile ci --features sound -E '(binary(max_app) & test(audio)) | binary(shot_sound_timing) | binary(unit_move_sounds) | binary(unit_sound_loop) | binary(unit_sounds)'
@@ -127,9 +127,9 @@ jobs:
       - name: Headless lane (all-targets check + CLI/main-thread-stack binaries)
         # Headless (`--no-default-features`) changes only the entry point (no SDL,
         # no sound). Compile every test target headless and run the binaries whose
-        # cfg branches actually differ: the CLI flag tests (`max-brh`) and the
+        # cfg branches actually differ: the CLI flag tests (`game-client`) and the
         # main-thread stack reservation (test-optimization.md §6.1).
-        working-directory: max-brh
+        working-directory: game-client
         run: |
           cargo check --no-default-features --all-targets
           cargo nextest run --profile ci --no-default-features -E 'binary(max-brh) | binary(main_thread_stack)'
@@ -144,6 +144,6 @@ jobs:
           # Per-configuration copies plus the live report of the current (possibly
           # failed) run, which nextest always writes to target/nextest/ci/.
           path: |
-            max-brh/target/nextest/junit-*.xml
-            max-brh/target/nextest/ci/junit.xml
+            game-client/target/nextest/junit-*.xml
+            game-client/target/nextest/ci/junit.xml
           if-no-files-found: warn

@@ -2,7 +2,7 @@
 # CI lock for Phase 5.3 (part A): the max_net → max_core dependency is a deliberate
 # read-only projection of the simulation into the wire (owner decision, option 2).
 #
-# It verifies that `max-brh/crates/max_net/src` has no `max_core::` accesses
+# It verifies that `game-client/crates/max_net/src` has no `max_core::` accesses
 # outside the allowlist:
 #
 #   * five projections: `UnitState::from_unit`, `state_sync_for`,
@@ -23,7 +23,7 @@
 # `max_core::universe` at all.
 #
 # Everything else (especially `max_core::events::apply_*`, `GameState` mutations)
-# voids the decision: see `max-brh-docs/development/PLAN-refactor.md` Phase 5.3 and
+# voids the decision: see `docs/development/PLAN-refactor.md` Phase 5.3 and
 # `architect-rules.md`.
 #
 # How the file is read:
@@ -34,12 +34,12 @@
 #     (`pub fn state_sync_for(\n    state: &max_core::game::GameState, ...)`)
 #     belong to their own function rather than to the previous one.
 #
-# Run: bash max-brh-cicd/scripts/check_maxnet_boundary.sh
+# Run: bash cicd/scripts/check_maxnet_boundary.sh
 # Exit code: 0 — the boundary holds, 1 — forbidden accesses found.
 set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-SRC="$ROOT/max-brh/crates/max_net/src"
+SRC="$ROOT/game-client/crates/max_net/src"
 
 if [ ! -d "$SRC" ]; then
     echo "check_maxnet_boundary: нет каталога $SRC" >&2
@@ -134,8 +134,8 @@ checked=0
 # that build a real `GameUniverse`. Migrated `src/` -> `tests/` "on touch"; the
 # list may only shrink, a new test file is not allowlisted.
 KNOWN_TESTS=(
-    "max-brh/crates/max_net/src/session_tests.rs"
-    "max-brh/crates/max_net/src/wire/state_tests.rs"
+    "game-client/crates/max_net/src/session_tests.rs"
+    "game-client/crates/max_net/src/wire/state_tests.rs"
 )
 
 is_known_test() {
@@ -174,7 +174,7 @@ check_maxnet_boundary: НАРУШЕНИЕ границы max_net → max_core.
 
 Новые вызовы max_core, вызовы apply_* и мутации GameState из max_net
 запрещены без пересмотра решения
-(max-brh-docs/development/PLAN-refactor.md Ф5.3, architect-rules.md).
+(docs/development/PLAN-refactor.md Ф5.3, architect-rules.md).
 EOF
     exit 1
 fi

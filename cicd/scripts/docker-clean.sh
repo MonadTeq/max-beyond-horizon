@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Docker cleanup after CI/build runs.
-#   bash max-brh-cicd/scripts/docker-clean.sh          # safe: garbage only
-#   bash max-brh-cicd/scripts/docker-clean.sh --all    # aggressive: all unused images
+#   bash cicd/scripts/docker-clean.sh          # safe: garbage only
+#   bash cicd/scripts/docker-clean.sh --all    # aggressive: all unused images
 set -e
 
 ALL=0

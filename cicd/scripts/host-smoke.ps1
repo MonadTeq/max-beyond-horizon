@@ -14,7 +14,7 @@
 # `host-smoke.sh` (same cases, same assertions).
 #
 # Usage:
-#   powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\host-smoke.ps1 [-Clients 2|3|all] [-Turns 10]
+#   powershell -ExecutionPolicy Bypass -File cicd\scripts\host-smoke.ps1 [-Clients 2|3|all] [-Turns 10]
 #
 # Environment:
 #   HOST_SMOKE_BIN      reuse an already built `max-brh.exe`
@@ -22,7 +22,7 @@
 #   HOST_SMOKE_PORT     base UDP port (default: a random 32000..34999)
 #   HOST_SMOKE_TIMEOUT  seconds to wait for the match (default 240)
 #   HOST_SMOKE_LOGS     log directory (default <repo>\build\host-smoke)
-#   HOST_SMOKE_DATA     game data directory (default <repo>\max-original)
+#   HOST_SMOKE_DATA     game data directory (default <repo>\origins/max-original)
 #   HOST_SMOKE_WORLD    planet index (default 12 - GREEN_1)
 #   HOST_SMOKE_SEED     RNG seed of the lobby settings (default 4242)
 #   CARGO_TARGET_DIR    respected by the build
@@ -34,7 +34,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$DataDir = if ($env:HOST_SMOKE_DATA) { $env:HOST_SMOKE_DATA } else { Join-Path $Root "max-original" }
+$DataDir = if ($env:HOST_SMOKE_DATA) { $env:HOST_SMOKE_DATA } else { Join-Path $Root "origins/max-original" }
 $Logs = if ($env:HOST_SMOKE_LOGS) { $env:HOST_SMOKE_LOGS } else { Join-Path $Root "build\host-smoke" }
 $TimeoutSec = if ($env:HOST_SMOKE_TIMEOUT) { [int]$env:HOST_SMOKE_TIMEOUT } else { 240 }
 $Profile = if ($env:HOST_SMOKE_PROFILE) { $env:HOST_SMOKE_PROFILE } else { "debug" }
@@ -66,7 +66,7 @@ else {
     }
     $profileFlag = if ($Profile -eq "release") { "--release" } else { "" }
     Write-Host "host-smoke: cargo build --no-default-features -p max_app $profileFlag"
-    # Build from the workspace directory: `max-brh\.cargo\config.toml` raises the
+    # Build from the workspace directory: `game-client\.cargo\config.toml` raises the
     # Windows main-thread stack to 8 MiB (the headless debug build overflows the
     # default 1 MiB), and cargo only reads `.cargo\config.toml` from the current
     # directory ancestry. `Start-Process` merges no streams: cargo writes its
@@ -76,14 +76,14 @@ else {
     $buildArgs = @("build", "--no-default-features", "-p", "max_app")
     if ($profileFlag) { $buildArgs += $profileFlag }
     $build = Start-Process -FilePath $cargo -ArgumentList $buildArgs `
-        -WorkingDirectory (Join-Path $Root "max-brh") `
+        -WorkingDirectory (Join-Path $Root "game-client") `
         -RedirectStandardOutput $buildLog -RedirectStandardError "$buildLog.err" `
         -PassThru -Wait -NoNewWindow
     if ($build.ExitCode -ne 0) {
         Get-Content "$buildLog.err" -Tail 20 -ErrorAction SilentlyContinue
         Fail "build failed (see $buildLog and $buildLog.err)"
     }
-    $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $Root "max-brh\target" }
+    $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $Root "game-client\target" }
     $Bin = Join-Path $targetDir "$Profile\max-brh.exe"
     if (-not (Test-Path $Bin)) { Fail "built binary not found: $Bin" }
 }

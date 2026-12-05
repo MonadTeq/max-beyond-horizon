@@ -1,6 +1,6 @@
 # UI test of unit movement in the LIVE window (SDL3): the "unit does not move" regression.
 #
-#   powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\ui-test-move.ps1
+#   powershell -ExecutionPolicy Bypass -File cicd\scripts\ui-test-move.ps1
 #
 # The same mouse path as the player's: New Game → Options Done → Planet Done →
 # Players (Green = Computer) Done → mobilization Done → landing Enter → in game:
@@ -22,7 +22,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# max-brh-cicd\scripts -> <repo>
+# cicd\scripts -> <repo>
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $Out) { $Out = Join-Path $root "build\ui-test-move" }
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -132,7 +132,7 @@ function Count-Preview([string]$path) {
 Get-Process max-brh -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 1
 
-Start-Process -FilePath $Exe -ArgumentList '--scale','1','--data-dir',"$root\max-original",'--assets-dir',"$root\assets" -WorkingDirectory $root
+Start-Process -FilePath $Exe -ArgumentList '--scale','1','--data-dir',"$root\origins/max-original",'--assets-dir',"$root\assets" -WorkingDirectory $root
 Start-Sleep -Seconds 6
 $proc = Get-Window 'max-brh'
 if (-not $proc) { Write-Host 'ui-test-move: окно не появилось'; exit 1 }

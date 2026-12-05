@@ -10,7 +10,7 @@
 #    (`effects=0` in the `MAX_DEBUG_INPUT` trace), and `Done` saves it;
 #  * `FX Disabled` reaches the sound (`sound=0` in the trace).
 #
-# Run: powershell -NoProfile -ExecutionPolicy Bypass -File max-brh-cicd\scripts\ui-test-prefs.ps1
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\ui-test-prefs.ps1
 # A built client is required (build-windows-ui.ps1; the exe is looked up in
 # build\win-msvc-target\release and release\*-ui).
 param(
@@ -130,7 +130,7 @@ Get-Process max-brh -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAc
 Start-Sleep -Seconds 1
 
 $process = Start-Process -FilePath $exe `
-    -ArgumentList '--scale', '1', '--data-dir', (Join-Path $root 'max-original'), `
+    -ArgumentList '--scale', '1', '--data-dir', (Join-Path $root 'origins/max-original'), `
         '--assets-dir', (Join-Path $root 'assets') `
     -WorkingDirectory $root -RedirectStandardError $script:trace -PassThru
 

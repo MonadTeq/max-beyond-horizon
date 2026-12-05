@@ -5,7 +5,7 @@
   without Docker and without mingw.
 
 .DESCRIPTION
-  Replaces the previous cross-build max-brh-cicd/scripts/build-windows.sh
+  Replaces the previous cross-build cicd/scripts/build-windows.sh
   (Docker + mingw-w64, target x86_64-pc-windows-gnu). Here everything is built on
   the Windows host with the native toolchain:
 
@@ -19,7 +19,7 @@
 
     cargo build --release --locked -p max_app --no-default-features
 
-  The build does not pollute max-brh/target (where the Linux/Docker artifacts live):
+  The build does not pollute game-client/target (where the Linux/Docker artifacts live):
   it uses CARGO_TARGET_DIR=<repo>\bin\target-console (the same as
   build-windows-ui.ps1, which builds into <repo>\bin\target).
 
@@ -29,7 +29,7 @@
     * imported DLL list (dumpbin /dependents): system ones + vcruntime140,
       no mingw runtime of any kind (libgcc_s_*/libwinpthread-1);
     * max-brh.exe --help prints the help (the "ИСПОЛЬЗОВАНИЕ" banner is searched for);
-    * max-brh.exe --demo max-original\SAVE1.CAM --turns 1 runs through:
+    * max-brh.exe --demo origins\max-original\SAVE1.CAM --turns 1 runs through:
       the output contains ticks=1 and state_digest=0x….
 
   Packaging (the same as the previous build-windows.sh):
@@ -53,10 +53,10 @@
   Needed on a host without the original game data.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-console.ps1
+  powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-console.ps1
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-console.ps1 -NoPackage
+  powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-console.ps1 -NoPackage
 #>
 param(
     [string]$Out = "",
@@ -118,7 +118,7 @@ function Get-PeInfo([string]$file) {
     }
 }
 
-# <repo>\max-brh-cicd\scripts -> <repo>
+# <repo>\cicd\scripts -> <repo>
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $Out) { $Out = Join-Path $root "bin\release" }
 elseif (-not [System.IO.Path]::IsPathRooted($Out)) { $Out = Join-Path (Get-Location).Path $Out }
@@ -126,7 +126,7 @@ if (-not $TargetDir) { $TargetDir = Join-Path $root "bin\target-console" }
 elseif (-not [System.IO.Path]::IsPathRooted($TargetDir)) { $TargetDir = Join-Path (Get-Location).Path $TargetDir }
 
 # --- workspace version ------------------------------------------------------
-$manifest = Join-Path $root "max-brh\Cargo.toml"
+$manifest = Join-Path $root "game-client\Cargo.toml"
 if (-not (Test-Path $manifest)) { Fail "нет $manifest" }
 $version = (Select-String -Path $manifest -Pattern '^version = "([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)"').Matches.Groups[1].Value
 if (-not $version) { Fail "не удалось прочитать версию из $manifest" }
@@ -188,7 +188,7 @@ $batLines = @(
     "if errorlevel 1 exit /b 1",
     "set `"PATH=$cargoBin;%PATH%`"",
     "set `"CARGO_TARGET_DIR=$TargetDir`"",
-    "cd /d `"$root\max-brh`"",
+    "cd /d `"$root\game-client`"",
     "`"$cargo`" build --release --locked -p max_app --no-default-features",
     "if errorlevel 1 exit /b 1",
     "rem Импорты PE: dumpbin из состава MSVC (после vcvars он в PATH).",
@@ -263,7 +263,7 @@ if ($dlls.Count -eq 0) {
 $helpOk = $false
 $demoOk = $false
 $demoLine = ""
-$save = Join-Path $root "max-original\SAVE1.CAM"
+$save = Join-Path $root "origins\max-original\SAVE1.CAM"
 
 if ($SkipSmoke) {
     Write-Host ""
@@ -281,12 +281,12 @@ if ($SkipSmoke) {
     Write-Host ("--help: OK (rc=0, {0} строк, «ИСПОЛЬЗОВАНИЕ» найдено)" -f ($help -split "`r?`n").Count)
 
     Write-Host ""
-    Write-Host "== прогон нативно: --demo max-original\SAVE1.CAM --turns 1 =="
+    Write-Host "== прогон нативно: --demo origins\max-original\SAVE1.CAM --turns 1 =="
     if (-not (Test-Path $save)) { Fail "нет $save — нечего прогонять в --demo (нужен -SkipSmoke)" }
     if (Test-Path $demoLog) { Remove-Item $demoLog -Force }
     Push-Location $root
     try {
-        $demoRc = Invoke-Native { & cmd.exe /c "`"$exePath`" --demo max-original\SAVE1.CAM --turns 1 > `"$demoLog`" 2>&1" }
+        $demoRc = Invoke-Native { & cmd.exe /c "`"$exePath`" --demo origins\max-original\SAVE1.CAM --turns 1 > `"$demoLog`" 2>&1" }
     } finally {
         Pop-Location
     }
@@ -310,7 +310,7 @@ if ($SkipSmoke) {
         $help.TrimEnd(),
         "EXIT_HELP=$helpRc",
         "",
-        "== 2/2: max-brh.exe --demo max-original\SAVE1.CAM --turns 1 ==",
+        "== 2/2: max-brh.exe --demo origins\max-original\SAVE1.CAM --turns 1 ==",
         $demoOut.TrimEnd(),
         "EXIT_DEMO=$demoRc",
         "",
@@ -384,7 +384,7 @@ max_app-$version-windows-x86_64-ui.zip (build-windows-ui.ps1, SDL3 + звук).
 Документация
 ------------
   README.txt (этот файл), CHANGELOG.md, LICENSE.
-  Полный чек-лист релиза — max-brh-docs/development/release-checklist.md в
+  Полный чек-лист релиза — docs/development/release-checklist.md в
   репозитории (§6 — Windows x64: консольная сборка нативно на MSVC и игровая сборка).
 
 Лицензия

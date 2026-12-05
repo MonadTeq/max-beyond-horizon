@@ -1,5 +1,5 @@
 # Cleanup of working artifacts (builds/logs/screenshots). Repeatable.
-#   powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\workspace-clean.ps1 [-DryRun]
+#   powershell -ExecutionPolicy Bypass -File cicd\scripts\workspace-clean.ps1 [-DryRun]
 param([switch]$DryRun)
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -21,10 +21,10 @@ $before = (Get-ChildItem $root -Recurse -File -ErrorAction SilentlyContinue | Me
 Write-Host ("== workspace: {0:N1} GB ==" -f ($before / 1GB))
 
 # --- cargo builds -----------------------------------------------------------
-Remove-Target 'max-brh\target'
-Remove-Target 'max-brh-qa-tools\max-resources-viewer\target'
+Remove-Target 'game-client\target'
+Remove-Target 'qa\tools\max-resources-viewer\target'
 # Windows builds with native MSVC: UI (build-windows-ui.ps1) and headless
-# (build-windows-console.ps1) keep their target separate from max-brh\target so that
+# (build-windows-console.ps1) keep their target separate from game-client\target so that
 # MSVC artifacts do not mix with the Linux/Docker builds.
 Remove-Target 'bin\target'
 Remove-Target 'bin\target-console'
@@ -56,7 +56,7 @@ Remove-Target 'build\anim-dos\game'
 if (Test-Path 'build\anim-dos\dosextract') { Remove-Target 'build\anim-dos\dosextract' }
 
 # --- ad-hoc logs/screenshots/one-off scripts in the build\ root -----------
-# Reusable scripts were moved to max-brh-cicd/scripts/ (git-tracked); artifacts go
+# Reusable scripts were moved to cicd/scripts/ (git-tracked); artifacts go
 # to bin/ (bin/linux-server-template, bin/sdl3-3.4.20, bin/release, bin/target).
 # Only transient logs/caches remain in the build/ root.
 Get-ChildItem 'build' -File -ErrorAction SilentlyContinue | ForEach-Object {

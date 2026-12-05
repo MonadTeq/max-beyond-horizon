@@ -3,8 +3,8 @@
 
 Enforces AGENTS.md common rule 6: comments in code and scripts must be in
 English. Only comment text is scanned; string literals and data are ignored.
-Project documentation (*.md) and the oracles (max-cpp-port, max-original,
-max-original-dasm) are not scanned. Vendored third-party C/C++ (for example
+Project documentation (*.md) and the oracles (origins/max-cpp-port, origins/max-original,
+origins/max-original-dasm) are not scanned. Vendored third-party C/C++ (for example
 the ENet sources in `max_net/vendor/`) is not ours and is skipped as well.
 
 Approach: strip string literals from each line, then detect comment markers in
@@ -30,9 +30,9 @@ SKIP_DIRS = {
     "max-cpp-port",
     "max-original",
     "max-original-dasm",
-    "max-brh-docs",
+    "docs",
     "max-brh-assets",
-    "max-brh-vendor",
+    "vendor",
     ".git",
     "target",
     "node_modules",

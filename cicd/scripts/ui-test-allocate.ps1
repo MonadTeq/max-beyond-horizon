@@ -11,10 +11,10 @@
 #    and returns to the game;
 #  * frames `00-menu` … `06-alloc-done` go to `build/ui-test-allocate/`.
 #
-# Run: powershell -NoProfile -ExecutionPolicy Bypass -File max-brh-cicd\scripts\ui-test-allocate.ps1
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\ui-test-allocate.ps1
 #
 # A built client is required:
-#   powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-ui.ps1 -NoPackage
+#   powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -NoPackage
 param(
     [string]$Out = "",
     [switch]$KeepProcess
@@ -146,7 +146,7 @@ Get-Process max-brh -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAc
 Start-Sleep -Seconds 1
 
 $process = Start-Process -FilePath $exe `
-    -ArgumentList '--scale', '1', '--data-dir', (Join-Path $root 'max-original'), `
+    -ArgumentList '--scale', '1', '--data-dir', (Join-Path $root 'origins/max-original'), `
         '--assets-dir', (Join-Path $root 'assets') `
     -WorkingDirectory $root -RedirectStandardError $script:trace -PassThru
 
