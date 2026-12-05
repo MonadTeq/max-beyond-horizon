@@ -219,6 +219,13 @@ Norms (new, summary):
   only the documented `GameUniverse`/`TeamUnits` fixtures there, while a NEW
   test file or any new `max_core::` access is red
   (`check_maxnet_boundary.sh`).
+- [C] **Status of the PLAN.md §8 clusters (2026-12-05, step 3.1):** five
+  clusters, 31 test modules in `src/` (14805 lines, 398 tests), of which 26
+  modules (12521 lines, 331 tests) are the audited integration-style set and
+  5 are plain unit tests; **no cluster was moved** — the "on touch" policy
+  stands. The table "cluster | files | volume | touch when | lock" —
+  `development/test-organization.md`, "Integration tests in `src/` — cluster
+  status".
 - [C] Property-based testing — for invariants (round-trip, determinism,
   equivalence); tools: `rstest` only with `#[case]`/`#[fixture]`,
   `insta` — optional and only with Architect approval (Ar4/Ar5/D5).

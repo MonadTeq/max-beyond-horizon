@@ -18,6 +18,16 @@
 
 ### Changed
 
+- **Restructuring, phase 3.1 (status only, no move):** the audit of the
+  integration tests in `src/` is recorded as a cluster table — cluster /
+  files / volume / touch when / lock
+  (`max-brh-docs/development/test-organization.md`, "Integration tests in
+  `src/` — cluster status"; `conventions.md` §3.1): 5 clusters, 31 test
+  modules, 14805 lines, 398 tests, of which 26 modules (12521 lines, 331
+  tests) are the audited integration-style set. **No cluster was moved** —
+  the "on touch" policy (owner decision 9) stands, and both grandfathered
+  locks (`check_test_placement.py`, `check_maxnet_boundary.sh`) are unchanged.
+
 - **Restructuring, phase 1** (`max-brh-docs/restructuring-plan.md`; the owner's
   2026-12-05 decisions, `conventions.md`). Mechanical edits without behavior
   changes: all code/script comments — in English (544 violations in 60 files,
