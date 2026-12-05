@@ -16,9 +16,9 @@ Counting: the script masks every `#[cfg(test)]` item (its attribute lines and
 the item body), then counts the remaining lines. Test-side modules included by
 `#[cfg(test)] #[path = "..."] mod tests;` are skipped with the module.
 
-The §8 table lists 64 files after batch 1 (the `max_core` crate, 29 files,
-was split below the limit on 2026-12-06 and removed from the list here and in
-the document).
+The §8 table lists 32 files after batch 2 (the `max_core` crate, 29 files,
+and the `max_app` crate, 32 files, were split below the limit on 2026-12-06
+and removed from the list here and in the document).
 
 Usage:
     python check_file_sizes.py [ROOT]
@@ -51,39 +51,6 @@ TEST_DIRS = {"tests", "scenario_tests"}
 # ticket HARD-DEBT-1 (`PLAN.md` §8). The list may only shrink: remove a path
 # when the file is split below the limit. Do not add a path for a new file.
 GRANDFATHERED = frozenset({
-    # 8.1 max_app (32 files)
-    "game-client/crates/max_app/src/ui.rs",
-    "game-client/crates/max_app/src/lib.rs",
-    "game-client/crates/max_app/src/qa/runner.rs",
-    "game-client/crates/max_app/src/main.rs",
-    "game-client/crates/max_app/src/panels.rs",
-    "game-client/crates/max_app/src/preferences.rs",
-    "game-client/crates/max_app/src/render.rs",
-    "game-client/crates/max_app/src/mobilize.rs",
-    "game-client/crates/max_app/src/net.rs",
-    "game-client/crates/max_app/src/local.rs",
-    "game-client/crates/max_app/src/qa/script.rs",
-    "game-client/crates/max_app/src/hud.rs",
-    "game-client/crates/max_app/src/setup.rs",
-    "game-client/crates/max_app/src/saveload.rs",
-    "game-client/crates/max_app/src/net/p2p.rs",
-    "game-client/crates/max_app/src/settings.rs",
-    "game-client/crates/max_app/src/buildmenu.rs",
-    "game-client/crates/max_app/src/reports.rs",
-    "game-client/crates/max_app/src/unitmenu.rs",
-    "game-client/crates/max_app/src/menu.rs",
-    "game-client/crates/max_app/src/cursor.rs",
-    "game-client/crates/max_app/src/assets.rs",
-    "game-client/crates/max_app/src/overlays.rs",
-    "game-client/crates/max_app/src/host.rs",
-    "game-client/crates/max_app/src/upgrademenu.rs",
-    "game-client/crates/max_app/src/allocmenu.rs",
-    "game-client/crates/max_app/src/story.rs",
-    "game-client/crates/max_app/src/audio.rs",
-    "game-client/crates/max_app/src/qa/png.rs",
-    "game-client/crates/max_app/src/transfermenu.rs",
-    "game-client/crates/max_app/src/helpmenu.rs",
-    "game-client/crates/max_app/src/researchmenu.rs",
     # 8.2 max_render (7 files)
     "game-client/crates/max_render/src/sdl_window.rs",
     "game-client/crates/max_render/src/gpu_present.rs",
