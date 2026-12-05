@@ -1,94 +1,96 @@
-# UI-лобби выделенного сервера
+# UI lobby of the dedicated server
 
-Отдельный контур интерфейса, который обслуживает **выделенный сервер**
-(`max-brh-server`, протокол Horizon). Это **не игра** и не часть игрового
-клиента `max-brh`: лобби управляет сессиями (список/создание/вход/админ),
-а сама игра идёт в игровом клиенте через ENet-сессию. Смешивать эти два слоя
-нельзя — у них разные циклы жизни, разный транспорт и разные пользователи.
+A separate interface surface that serves the **dedicated server**
+(`max-brh-server`, the Horizon protocol). This is **not a game** and not part of
+the game client `max-brh`: the lobby manages sessions (list/create/join/admin),
+while the game itself runs in the game client over an ENet session. The two
+layers must not be mixed — they have different lifecycles, different transports
+and different users.
 
-## 1. Границы
+## 1. Boundaries
 
 ```
-UI-лобби (отдельная поверхность)          Игра (max-brh + max-brh-server-арбитр)
-───────────────────────────────────       ───────────────────────────────────
-- список игр, создать/войти/выйти         - lockstep-симуляция, кадр, ввод
-- админ: статус/стоп/рестарт/старт        - тикеты сессий, релей пакетов
-- работает до входа в партию               - работает внутри партии
-- транспорт: gRPC horizon.v1 (WS-паритет) - транспорт: ENet/UDP + gRPC-тикет
+UI lobby (separate surface)               Game (max-brh + max-brh-server arbiter)
+───────────────────────────────────────── ───────────────────────────────────────
+- list games, create/join/leave           - lockstep simulation, frame, input
+- admin: status/stop/restart/start        - session tickets, packet relay
+- runs until joining a match              - runs inside a match
+- transport: gRPC horizon.v1 (WS parity)  - transport: ENet/UDP + gRPC ticket
 ```
 
-Лобби **не знает** игрового состояния и не изменяет его; оно лишь оркестрирует
-жизненный цикл сессии. Всё, что относится к ходу партии, принадлежит игре.
+The lobby **does not know** the game state and does not modify it; it only
+orchestrates the session lifecycle. Everything related to the progress of a
+match belongs to the game.
 
-## 2. Два контура лобби
+## 2. Two lobby surfaces
 
-### 2.1 Игровой лобби (игрок)
+### 2.1 Game lobby (player)
 
-Для игрока, который ищет/создаёт партию:
+For the player who is looking for/creating a match:
 
-- `ListGames` — список открытых партий (заголовок, карта, команды, слоты);
-- `CreateGame` — создать партию с настройками (world, teams, режим, таймеры);
-- `JoinGame` — войти в слот; сервер возвращает **тикет** (ENet host/port +
-  сессионный ключ), с которым игровой клиент поднимает UDP-сессию.
+- `ListGames` — a list of open matches (title, map, teams, slots);
+- `CreateGame` — create a match with settings (world, teams, mode, timers);
+- `JoinGame` — join a slot; the server returns a **ticket** (ENet host/port +
+  session key), with which the game client brings up a UDP session.
 
-После `JoinGame` лобби передаёт управление игровому клиенту; само лобби до
-конца партии больше не участвует.
+After `JoinGame` the lobby hands control over to the game client; the lobby
+itself no longer takes part until the end of the match.
 
-### 2.2 Админ-консоль (оператор)
+### 2.2 Admin console (operator)
 
-Для владельца/администратора сервера:
+For the owner/administrator of the server:
 
-- `AdminListSessions` / `AdminSessionStatus` — активные сессии и их состояние;
-- `AdminSessionStart` / `AdminSessionRestart` — поднять/перезапустить сессию;
-- `AdminSessionStop` — снять сессию.
+- `AdminListSessions` / `AdminSessionStatus` — active sessions and their state;
+- `AdminSessionStart` / `AdminSessionRestart` — bring up/restart a session;
+- `AdminSessionStop` — take down a session.
 
-Админ-консоль — это отдельная поверхность от игрового лобби (другой набор
-методов, другой допуск через `admin`-секрет). Её нельзя смешивать ни с лобби
-игрока, ни с игрой.
+The admin console is a separate surface from the game lobby (a different set of
+methods, a different admission through the `admin` secret). It must not be mixed
+with the player's lobby or with the game.
 
 ## 3. API
 
-RPC-схема — `max-brh-server/proto/horizon.proto`, сервис `horizon.v1.Horizon`:
+The RPC schema — `max-brh-server/proto/horizon.proto`, the service `horizon.v1.Horizon`:
 
-| Метод | Контур | Назначение |
+| Method | Surface | Purpose |
 |---|---|---|
-| `Hello` | общий | handshake, возможности сервера |
-| `ListGames` | игровой | список открытых партий |
-| `CreateGame` | игровой | создать партию |
-| `JoinGame` | игровой | войти в слот → тикет ENet |
-| `AdminListSessions` | админ | список активных сессий |
-| `AdminSessionStatus` | админ | состояние одной сессии |
-| `AdminSessionStop` | админ | остановить сессию |
-| `AdminSessionRestart` | админ | перезапустить сессию |
-| `AdminSessionStart` | админ | запустить сессию |
-| `Ping` | общий | keep-alive |
+| `Hello` | common | handshake, server capabilities |
+| `ListGames` | game | list of open matches |
+| `CreateGame` | game | create a match |
+| `JoinGame` | game | join a slot → ENet ticket |
+| `AdminListSessions` | admin | list of active sessions |
+| `AdminSessionStatus` | admin | state of one session |
+| `AdminSessionStop` | admin | stop a session |
+| `AdminSessionRestart` | admin | restart a session |
+| `AdminSessionStart` | admin | start a session |
+| `Ping` | common | keep-alive |
 
-gRPC-контракт дублирует WebSocket-JSON-протокол Horizon (одна RPC на пару
-запрос/ответ, ключи JSON повторяют поля proto). Подробности — в
-[protocol-grpc.md](protocol-grpc.md) и [protocol.md](../client/protocol.md).
+The gRPC contract mirrors the Horizon WebSocket-JSON protocol (one RPC per
+request/response pair, the JSON keys repeat the proto fields). Details — in
+[protocol-grpc.md](protocol-grpc.md) and [protocol.md](../client/protocol.md).
 
-## 4. Поток «лобби → игра»
+## 4. The «lobby → game» flow
 
-1. Игрок открывает **лобби**, получает список партий (`ListGames`).
-2. Выбирает слот / создаёт партию (`CreateGame`, затем `JoinGame`).
-3. `JoinGame` отдаёт **тикет**: `host:port` ENet + сессионный ключ/токен.
-4. Игровой клиент (`max-brh`) подключается по UDP (ENet) и входит в
-   lockstep-сессию; барьеры и CRC — внутри игры (см.
+1. The player opens the **lobby** and gets a list of matches (`ListGames`).
+2. Selects a slot / creates a match (`CreateGame`, then `JoinGame`).
+3. `JoinGame` issues a **ticket**: `host:port` ENet + session key/token.
+4. The game client (`max-brh`) connects over UDP (ENet) and enters the
+   lockstep session; the barriers and CRC — inside the game (see
    [barrier-flow.md](../client/barrier-flow.md)).
-5. По окончании партии клиент возвращается в лобби.
+5. When the match ends, the client returns to the lobby.
 
-## 5. Текущее состояние и план
+## 5. Current state and plan
 
-- **Реализовано (сервер):** весь RPC-контур лобби и админа в `max-brh-server`
-  (gRPC + WS-паритет), тикеты и спавн C++-headless арбитра —
-  [dedicated-server-plan.md](dedicated-server-plan.md).
-- **Реализовано (клиент):** игровое меню **Multiplayer** в `max-brh`
-  обращается к `ListGames`/`JoinGame` — это промежуточный «лобби-клиент»,
-  встроенный в игру.
-- **Цель (отдельная поверхность):** выделить UI-лобби в самостоятельный
-  артефакт/клиент (игровой лобби + админ-консоль), не связанный с игровым
-  окном, чтобы жизненный цикл «до партии / вне партии» не смешивался с
-  игровым циклом.
+- **Implemented (server):** the entire RPC surface of the lobby and of the admin in
+  `max-brh-server` (gRPC + WS parity), the tickets and the spawning of the
+  C++ headless arbiter — [dedicated-server-plan.md](dedicated-server-plan.md).
+- **Implemented (client):** the **Multiplayer** game menu in `max-brh`
+  calls `ListGames`/`JoinGame` — this is an intermediate «lobby client»
+  embedded in the game.
+- **Goal (a separate surface):** extract the UI lobby into a standalone
+  artifact/client (the game lobby + the admin console), not tied to the game
+  window, so that the «before the match / outside the match» lifecycle is not
+  mixed with the game loop.
 
-Порядок: сначала зафиксировать контракт лобби (proto уже есть), затем админ-
-консоль как отдельный UI, затем при необходимости отдельный игровой лобби.
+Order: first fix the lobby contract (the proto already exists), then the admin
+console as a separate UI, then, if needed, a separate game lobby.

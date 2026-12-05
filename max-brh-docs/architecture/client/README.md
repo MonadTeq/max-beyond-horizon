@@ -1,62 +1,66 @@
-# Архитектура клиента — план и статус
+# Client architecture — plan and status
 
-Цели и текущее состояние клиентской части проекта **M.A.X. : Beyond Rust
-Horizon** (`max-brh`). Детализация — по документам каталога.
+The goals and the current state of the client part of the **M.A.X. : Beyond
+Rust Horizon** project (`max-brh`). Details — via the documents of the
+directory.
 
-## Цели
+## Goals
 
-1. **Играбельная версия игры на Rust** с сохранением оригинальных игровых механик.
-   1.1. Человек против ИИ (в том числе нескольких ИИ).
-   1.2. Человек против человека на одном компьютере (hot-seat) с участием ИИ.
-2. **Сетевая игра в режиме хоста** (возможность, имевшаяся в оригинале).
-   2.1. Подключение к чужой сетевой игре.
-3. **Абсолютное сохранение визуала и игровых механик оригинала.**
-   3.1. Исправление известных ошибок оригинала.
+1. **A playable Rust version of the game** with the original game mechanics
+   preserved.
+   1.1. Human versus AI (including several AIs).
+   1.2. Human versus human on one computer (hot-seat) with AI participation.
+2. **Network play in host mode** (a capability the original had).
+   2.1. Connecting to someone else's network game.
+3. **Absolute preservation of the original's visuals and game mechanics.**
+   3.1. Fixing the original's known bugs.
 
-## Статус по целям
+## Status by goal
 
-> **Состояние проекта: пре-альфа.** Режимы и механики реализованы в коде и
-> покрыты тестами, но по результатам ручного тестирования игра ещё сырая и
-> далека от альфа-версии. Статус «в разработке» означает: функциональность
-> присутствует, однако до завершения цели требуются ручные прогоны, устранение
-> дефектов и доработки.
+> **Project state: pre-alpha.** The modes and mechanics are implemented in
+> code and covered by tests, but by the results of manual testing the game is
+> still rough and far from an alpha version. The status "in progress" means:
+> the functionality is present, however finishing the goal requires manual
+> runs, defect fixing and refinements.
 >
-> **Правило закрытия целей:** статус «выполнено» устанавливается только после
-> явного подтверждения человека, что найденные ошибки исправлены и цель можно
-> закрыть (см. `../../qa/README.md`). Автоматические прогоны — необходимое, но
-> не достаточное условие.
+> **Goal-closing rule:** the status "done" is set only after the human's
+> explicit confirmation that the found bugs are fixed and the goal can be
+> closed (see `../../qa/README.md`). Automatic runs are a necessary but not a
+> sufficient condition.
 
-| Цель | Статус | Документация |
+| Goal | Status | Documentation |
 |---|---|---|
-| 1. Играбельная версия на Rust | в разработке | `plan-modes.md` |
-| 1.1. Человек против ИИ (1–3 ИИ) | в разработке | `plan-modes.md` — M-SP |
-| 1.2. Hot-seat (2–4 человека) + ИИ | в разработке | `plan-modes.md` — M-HS |
-| 2. Сетевая игра в режиме хоста | не реализовано | — |
-| 2.1. Подключение к чужой сетевой игре | не реализовано | — |
-| 3. Сохранение визуала и механик 1:1 | в разработке | `game-mechanics.md`, `analysis/visual-1to1-status.md` |
-| 3.1. Исправление известных ошибок оригинала | в разработке | `analysis/visual-1to1-status.md` (осознанные расхождения) |
+| 1. A playable Rust version | in progress | `plan-modes.md` |
+| 1.1. Human versus AI (1–3 AIs) | in progress | `plan-modes.md` — M-SP |
+| 1.2. Hot-seat (2–4 humans) + AI | in progress | `plan-modes.md` — M-HS |
+| 2. Network play in host mode | not implemented | — |
+| 2.1. Connecting to someone else's network game | not implemented | — |
+| 3. Preservation of the visuals and mechanics 1:1 | in progress | `game-mechanics.md`, `analysis/visual-1to1-status.md` |
+| 3.1. Fixing the original's known bugs | in progress | `analysis/visual-1to1-status.md` (deliberate divergences) |
 
-## Текущее состояние сети
+## Current state of the network
 
-Сетевая игра на данный момент реализована через **выделенный сервер**
-(Horizon + C++-headless арбитр) — см. `../server/`. Режим **хоста** из
-оригинала (один из игроков является хостом, остальные подключаются напрямую
-по TCP/IP, Peer-to-Peer) **не перенесён** — цель 2 и 2.1.
+Network play is currently implemented through the **dedicated server**
+(Horizon + the C++ headless arbiter) — see `../server/`. The original's
+**host** mode (one of the players is the host, the rest connect directly over
+TCP/IP, Peer-to-Peer) **has not been ported** — goals 2 and 2.1.
 
-Порядок закрытия цели 2 (детальный план — `../../development/PLAN-host-mode.md`):
+The order of closing goal 2 (the detailed plan —
+`../../development/PLAN-host-mode.md`):
 
-1. локальный хост-режим: одна из команд клиента принимает роль сервера сессии
-   (как `ENet server role` первого пира в оригинале);
-2. подключение к чужой игре: клиент-гость вводит адрес хоста и подключается;
-3. согласование с существующим lockstep-стеком (`barrier-flow.md`) без участия
-   выделенного сервера.
+1. local host mode: one of the client's teams takes the role of the session
+   server (like the `ENet server role` of the first peer in the original);
+2. connecting to someone else's game: the guest client enters the host's
+   address and connects;
+3. reconciliation with the existing lockstep stack (`barrier-flow.md`) without
+   the dedicated server's participation.
 
-## Структура документации клиента
+## Client documentation structure
 
-| Документ | Содержимое |
+| Document | Content |
 |---|---|
-| [plan-modes.md](plan-modes.md) | Режимы игры (одиночная, hot-seat, сеть) и фазы старта |
-| [game-mechanics.md](game-mechanics.md) | Игровые механики — контракт для сверки с оригиналом |
-| [state-model.md](state-model.md) | Модель состояния партии |
-| [barrier-flow.md](barrier-flow.md) | Lockstep-барьеры и релей |
-| [protocol.md](protocol.md) | Сетевой протокол сессии (ENet + WS к Horizon) |
+| [plan-modes.md](plan-modes.md) | Game modes (single-player, hot-seat, network) and the start phases |
+| [game-mechanics.md](game-mechanics.md) | Game mechanics — the contract for cross-checking against the original |
+| [state-model.md](state-model.md) | The state model of a game session |
+| [barrier-flow.md](barrier-flow.md) | Lockstep barriers and the relay |
+| [protocol.md](protocol.md) | The session network protocol (ENet + WS to Horizon) |

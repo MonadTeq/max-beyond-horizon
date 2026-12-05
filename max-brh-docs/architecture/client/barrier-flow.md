@@ -1,268 +1,274 @@
-# Barrier Flow: 00 / 45 / 52 (и 01 / 53 / 54 / 06 / 51) в топологии «звезда»
+# Barrier Flow: 00 / 45 / 52 (and 01 / 53 / 54 / 06 / 51) in the «star» topology
 
-> Статус: ЗАПОЛНЕНО из кода `src/remote.cpp`, `src/transport_udp_default.cpp`,
-> `src/game_manager.cpp`, канона `max-cpp-port/src/remote.cpp` и Rust-стороны
+> Status: FILLED IN from the code `src/remote.cpp`, `src/transport_udp_default.cpp`,
+> `src/game_manager.cpp`, the canon `max-cpp-port/src/remote.cpp` and the Rust side
 > (`max-brh/crates/max_net/src/session.rs`, `max-brh/crates/max_app/src/net.rs`,
-> `max-brh/crates/max_core/src/{events,game,crc}.rs`). Сопутствующие раскладки —
+> `max-brh/crates/max_core/src/{events,game,crc}.rs`). Related layouts —
 > `max-brh-docs/protocol.md` §7–8.
 >
-> **P5-статус:** реле сервера, приём/отправка 53/54/45 и применение 54 в Rust
-> реализованы; §6 содержит исторический снимок отклонений на момент
-> диагностики. Актуальные пределы реконнекта — `max-brh-docs/protocol.md` §9.
+> **P5 status:** the server relay, the receiving/sending of 53/54/45 and the
+> application of 54 in Rust are implemented; §6 contains a historical snapshot of
+> the deviations at the time of the diagnostics. The current reconnect limits —
+> `max-brh-docs/protocol.md` §9.
 
-## 1. Роли в звезде
+## 1. Roles in the star
 
 ```
 Rust client A ──┐                                   ┌── Rust client B
- (команда RED)   │  ENet APPL (канал 1)              │   (команда GREEN)
+ (team RED)      │  ENet APPL (channel 1)            │   (team GREEN)
                  ▼                                   ▼
            headless max-port (C++ fork src/)
-           · полная детерминированная симуляция, своей команды НЕТ
-           · арбитр барьеров: ждёт согласия всех команд (Remote_ServerWaitBarrier)
-           · реле: должен пересылать APPL-пакеты клиента A клиенту B и наоборот
+           · full deterministic simulation, has NO team of its own
+           · barrier arbiter: waits for the consent of all teams (Remote_ServerWaitBarrier)
+           · relay: must forward APPL packets of client A to client B and vice versa
 ```
 
-- Клиент в звезде соединён **только** с сервером. В транспорте клиента любой
-  исходящий APPL-пакет превращается в broadcast на его единственного пира —
-  сервер: `src/transport_udp_default.cpp:867-872` (`local.ClearAddressTable()`).
-- Сервер шлёт свои пакеты (13 seed, 17 настройки, 32/34/44/47/30/51) клиентам
-  напрямую: `Remote_TransmitPacket(..., REMOTE_MULTICAST)` адресует их всем
-  нодам `Remote_Nodes` (`src/remote.cpp:993-1013`).
-- Пакеты клиента A, адресованные «всем», доставляются **только серверу**;
-  дальше их релеит сервер (`TransportUdpDefault_RelayApplPacket`,
-  `transport_udp_default.cpp`): копия уходит всем верифицированным пирам,
-  кроме отправителя; лобби-пакеты не релеятся. Проверено `live-smoke-3.sh`.
-- Адресация по содержанию: `Remote_GetSenderTeam()` определяет отправителя по
-  адресу источника (`remote.cpp:1237-1249`), но **барьерные обработчики 00/01/45/52
-  источник не проверяют вовсе** — команда читается из поля `team u16` внутри
-  пакета. Поэтому реле сервера корректно для барьеров даже при том, что на
-  приёме «отправителем» будет значиться сервер (у него нет команды → -1).
+- In the star topology the client is connected **only** to the server. In the
+  client's transport, any outgoing APPL packet becomes a broadcast to its only
+  peer — the server: `src/transport_udp_default.cpp:867-872`
+  (`local.ClearAddressTable()`).
+- The server sends its own packets (13 seed, 17 settings, 32/34/44/47/30/51) to
+  the clients directly: `Remote_TransmitPacket(..., REMOTE_MULTICAST)` addresses
+  them to all `Remote_Nodes` nodes (`src/remote.cpp:993-1013`).
+- Packets of client A addressed to «all» are delivered **only to the server**;
+  after that the server relays them (`TransportUdpDefault_RelayApplPacket`,
+  `transport_udp_default.cpp`): a copy goes to all verified peers except the
+  sender; lobby packets are not relayed. Verified by `live-smoke-3.sh`.
+- Addressing by content: `Remote_GetSenderTeam()` determines the sender by the
+  source address (`remote.cpp:1237-1249`), but **the barrier handlers 00/01/45/52
+  do not check the source at all** — the team is read from the `team u16` field
+  inside the packet. That is why the server relay is correct for barriers even
+  though on receive the «sender» is recorded as the server (it has no team → -1).
 
-## 2. Сводка пакетов и их семантика
+## 2. Summary of packets and their semantics
 
-| Пакет | Кто шлёт | Кто принимает | Поля | Смысл |
+| Packet | Who sends | Who receives | Fields | Meaning |
 |---|---|---|---|---|
-| **00** | клиент | все (реле) | `team u16, counter u8` | барьер **начала хода**: «команда вошла в раунд counter» |
-| **01** | клиент | все (реле) | `team u16, counter u8 (6 бит)` | покадровый sync (real-time pacing) |
-| **06** | клиент | все (реле) | `team u16` | «команда завершила ход» (`finished_turn = 1`, в пошаговом — `GameState = END_TURN`) |
-| **52** | клиент | все (реле) | `team u16, counter u8` | барьер **конца хода**: «команда дошла до барьера раунда counter» |
-| **53** | владелец команды | все (реле) | `team u16, turn i32, count u16, count×{complex_id u16, 6×i16}` | итоги баз на начало хода (экономика) |
-| **54** | владелец команды | все (реле) | `team u16, sync_index u8, is_last bool, count u16, …` | авторитетное состояние юнитов команды (аналог снапшота) |
-| **45** | клиент | все (реле) | `team u16, next_turn_index u8, crc16 u16` | барьер **CRC**: «CRC мира команды после хода = crc16» |
-| **51** | **сервер** | все клиенты | `team u16, param u8` | «десинк» → клиенты пишут desync-отчёт / рестарт с автосейва |
+| **00** | client | all (relay) | `team u16, counter u8` | **turn start** barrier: «the team has entered round counter» |
+| **01** | client | all (relay) | `team u16, counter u8 (6 bits)` | per-frame sync (real-time pacing) |
+| **06** | client | all (relay) | `team u16` | «the team has finished the turn» (`finished_turn = 1`, in turn-based mode — `GameState = END_TURN`) |
+| **52** | client | all (relay) | `team u16, counter u8` | **turn end** barrier: «the team has reached the barrier of round counter» |
+| **53** | team owner | all (relay) | `team u16, turn i32, count u16, count×{complex_id u16, 6×i16}` | base totals at the start of the turn (economy) |
+| **54** | team owner | all (relay) | `team u16, sync_index u8, is_last bool, count u16, …` | authoritative state of the team's units (a snapshot analogue) |
+| **45** | client | all (relay) | `team u16, next_turn_index u8, crc16 u16` | **CRC** barrier: «the team's world CRC after the turn = crc16» |
+| **51** | **server** | all clients | `team u16, param u8` | «desync» → clients write a desync report / restart from the autosave |
 
-**Ни один барьер не имеет «ответа» в смысле ack:** барьер считается
-пройденным, когда пир получил значение счётчика **от каждой удалённой
-команды**, равное его собственному. Сервер-арбитр ничего не эхо-шлёт и сам
-барьерных пакетов не генерирует (у него нет команды) — он только наблюдает и
-сравнивает (`Remote_ServerWaitBarrier`).
+**No barrier has a «reply» in the ack sense:** a barrier is considered passed
+when a peer has received a counter value **from every remote team** equal to its
+own. The server-arbiter sends no echo and generates no barrier packets itself
+(it has no team) — it only observes and compares (`Remote_ServerWaitBarrier`).
 
-### 2.1 Кто и когда (клиентская сторона, из `src/remote.cpp`)
+### 2.1 Who and when (client side, from `src/remote.cpp`)
 
 - **00** — `Remote_WaitBeginTurnAcknowledge()` (`remote.cpp:1876-1933`):
-  `++Remote_FrameSyncCounter[своя команда]` → отправить 00 → ждать, пока у
-  **всех** удалённых команд `Remote_FrameSyncCounter[team] == своё значение`;
-  повтор каждые 3 с (`REMOTE_PING_TIME_PERIOD`, строка 63), таймаут 30 с
-  (`REMOTE_RESPONSE_TIMEOUT`, строка 61) на отстающую команду →
-  `Remote_ResponseTimeout(team, true)` (элиминация). Вызовы: загрузка партии
-  (`game_manager.cpp:3560`), начало каждого хода в одновременном режиме
+  `++Remote_FrameSyncCounter[own team]` → send 00 → wait until **all** remote
+  teams have `Remote_FrameSyncCounter[team] == own value`; repeat every 3 s
+  (`REMOTE_PING_TIME_PERIOD`, line 63), a 30 s timeout
+  (`REMOTE_RESPONSE_TIMEOUT`, line 61) for a lagging team →
+  `Remote_ResponseTimeout(team, true)` (elimination). Calls: game load
+  (`game_manager.cpp:3560`), the start of every turn in simultaneous mode
   (`game_manager.cpp:496`, `GameManager_TeamTurnConcurrent`).
-- **01** — `Remote_Synchronize()` (`remote.cpp:1794-1874`): клиент раз в ~2 мс
-  шлёт 01 со счётчиком `Remote_FrameSyncCounter2` (6 бит) и ждёт, пока у каждой
-  удалённой команды `FrameSyncCounter2values[team] == (свой − 1) & 0x3F`.
-  Сервер-арбитр 01 не шлёт и кадровых позиций пиров не ждёт
-  (`remote.cpp:1804-1815`).
-- **06** — `GameManager_EndTurn`-путь: `game_manager.cpp:898-900`
-  (`Remote_SendNetPacket_Signal(REMOTE_PACKET_06, team, 0)`), когда команда
-  нажала «конец хода» (пошаговый режим переводит всех в `GAME_STATE_9_END_TURN`).
-- **52** — `Remote_WaitEndTurnAcknowledge()` (`remote.cpp:1935-1991`): та же
-  схема, что 00, но со счётчиком `Remote_TurnIndices[team]`; вызывается из
-  `Access_AreTaskEventsPending` (`access.cpp:2312-2314`), когда весь локальный
-  ввод/движение этого хода обработаны.
-- **53** — владелец шлёт свои итоги баз в начале экономики
-  (`GameManager_ManageEconomy`, `game_manager.cpp:2083-2089`); каждый пир ждёт
-  53 **каждой удалённой команды** за текущий `GameManager_TurnCounter`
+- **01** — `Remote_Synchronize()` (`remote.cpp:1794-1874`): the client sends 01
+  every ~2 ms with the counter `Remote_FrameSyncCounter2` (6 bits) and waits
+  until each remote team has `FrameSyncCounter2values[team] == (own − 1) & 0x3F`.
+  The server-arbiter does not send 01 and does not wait for the peers' frame
+  positions (`remote.cpp:1804-1815`).
+- **06** — the `GameManager_EndTurn` path: `game_manager.cpp:898-900`
+  (`Remote_SendNetPacket_Signal(REMOTE_PACKET_06, team, 0)`), when the team
+  pressed «end turn» (in turn-based mode it puts everyone into
+  `GAME_STATE_9_END_TURN`).
+- **52** — `Remote_WaitEndTurnAcknowledge()` (`remote.cpp:1935-1991`): the same
+  scheme as 00, but with the counter `Remote_TurnIndices[team]`; called from
+  `Access_AreTaskEventsPending` (`access.cpp:2312-2314`) when all local
+  input/movement of this turn has been processed.
+- **53** — the owner sends its base totals at the start of the economy
+  (`GameManager_ManageEconomy`, `game_manager.cpp:2083-2089`); every peer waits
+  for 53 **of every remote team** for the current `GameManager_TurnCounter`
   (`Remote_WaitComplexTotals`, `remote.cpp:4286-4331`).
 - **54** — `Remote_SynchronizeUnitStates()` (`remote.cpp:4654-4708`):
-  `++Remote_StateSyncIndex` → владелец шлёт состояние **своей** команды
-  (`Remote_SendUnitStates`, `remote.cpp:4333-4381`) → ждать, пока у всех
-  удалённых команд `StateSyncIndices[team] == своё значение`.
-- **45** — `Remote_CheckDesync(team, crc)` (`remote.cpp:2207-2300`): после 54
-  считается CRC мира (`GameManager_CheckDesync`, `game_manager.cpp:2442-2492`,
-  начальное `0xFFFF`, списки GroundCover→MobileLandSea→Stationary→MobileAir,
-  команды RED..ALIEN) → `++Remote_NextTurnIndices[team]` → отправить 45 →
-  ждать, пока у всех удалённых команд `NextTurnIndices == своё` → сравнить
-  `Remote_TeamDataCrc16[team] == свой CRC`. Расхождение → сервер шлёт 51.
+  `++Remote_StateSyncIndex` → the owner sends the state of **its own** team
+  (`Remote_SendUnitStates`, `remote.cpp:4333-4381`) → wait until all remote
+  teams have `StateSyncIndices[team] == own value`.
+- **45** — `Remote_CheckDesync(team, crc)` (`remote.cpp:2207-2300`): after 54
+  the world CRC is computed (`GameManager_CheckDesync`,
+  `game_manager.cpp:2442-2492`, initial `0xFFFF`, lists
+  GroundCover→MobileLandSea→Stationary→MobileAir, teams RED..ALIEN) →
+  `++Remote_NextTurnIndices[team]` → send 45 → wait until all remote teams have
+  `NextTurnIndices == own` → compare `Remote_TeamDataCrc16[team] == own CRC`.
+  A mismatch → the server sends 51.
 
-Порядок за ход (пошаговый и одновременный отличаются лишь местом 00-барьера):
-
-```
-[загрузка: 00(1)] → [00 каждый ход — только SimultaneousMoves]
-→ 53 (экономика) → тики/приказы (08/38/41/50…) → 06
-→ 52 → 54 → 45 → следующий ход
-```
-
-### 2.2 Сервер-арбитр (`Remote_ServerWaitBarrier`, `remote.cpp:607-670`)
-
-- Барьер завершён, когда `min == max` по всем удалённым командам **и**
-  `max > *last_value || *last_value != 0`; после завершения `*last_value = max`.
-- Счётчики на проводе обязаны быть **≥ 1 в первом раунде** (C++ клиент всегда
-  шлёт `++counter` от нуля → 1): условие `max > last` при `last == 0` не может
-  отличить «пиры согласились на 0» от «данные ещё не пришли» — при нулевых
-  счётчиках арбитр не завершает барьер.
-- Арбитр сам никого не элиминирует: при расхождении логирует отстающую команду
-  раз в 30 с и продолжает ждать (`remote.cpp:643-656`).
-- Серверные ветки барьеров: 00 — `remote.cpp:1877-1881`, 52 — `1936-1940`,
-  45 — `2208-2231`, 54 — `4655-4660` (после 45-согласия сервер сравнивает
-  `Remote_TeamDataCrc16[i]` со своей симуляцией и шлёт 51 при расхождении).
-
-## 3. Точный конечный автомат барьеров КЛИЕНТА
-
-Обозначения: `R` — множество удалённых команд (`TEAM_TYPE_REMOTE`),
-`own` — своя команда. Повтор и таймаут едины для всех барьеров:
-**повтор каждые 3 с, таймаут 30 с** (после таймаута C++ элиминирует
-отстающую команду; Rust — логирует и ждёт, арбитр сам не исключает).
+The order within a turn (turn-based and simultaneous differ only in the place of
+the 00 barrier):
 
 ```
-СОСТОЯНИЕ BEGIN (00):
-  counter = prev + 1                 # C++: ++Remote_FrameSyncCounter[own]; первый раунд = 1
-  отправить 00(own, counter)
+[game load: 00(1)] → [00 every turn — SimultaneousMoves only]
+→ 53 (economy) → ticks/orders (08/38/41/50…) → 06
+→ 52 → 54 → 45 → next turn
+```
+
+### 2.2 Server-arbiter (`Remote_ServerWaitBarrier`, `remote.cpp:607-670`)
+
+- The barrier is complete when `min == max` over all remote teams **and**
+  `max > *last_value || *last_value != 0`; after completion `*last_value = max`.
+- Counters on the wire must be **≥ 1 in the first round** (the C++ client always
+  sends `++counter` from zero → 1): the condition `max > last` with `last == 0`
+  cannot distinguish «the peers agreed on 0» from «the data has not arrived
+  yet» — with zero counters the arbiter does not complete the barrier.
+- The arbiter eliminates no one itself: on a mismatch it logs the lagging team
+  once every 30 s and keeps waiting (`remote.cpp:643-656`).
+- Server barrier branches: 00 — `remote.cpp:1877-1881`, 52 — `1936-1940`,
+  45 — `2208-2231`, 54 — `4655-4660` (after the 45 agreement the server compares
+  `Remote_TeamDataCrc16[i]` with its own simulation and sends 51 on a mismatch).
+
+## 3. The exact finite-state machine of the CLIENT barriers
+
+Designations: `R` — the set of remote teams (`TEAM_TYPE_REMOTE`), `own` — the own
+team. The repeat and the timeout are the same for all barriers: **repeat every
+3 s, timeout 30 s** (after the timeout C++ eliminates the lagging team; Rust
+logs and waits, the arbiter does not exclude anyone itself).
+
+```
+STATE BEGIN (00):
+  counter = prev + 1                 # C++: ++Remote_FrameSyncCounter[own]; first round = 1
+  send 00(own, counter)
   while ∃ team ∈ R: FrameSyncCounter[team] != counter:
-      pump пакетов; слать 01 (кадровый); повтор 00 через 3 с; таймаут 30 с
+      pump packets; send 01 (frame sync); repeat 00 every 3 s; timeout 30 s
   → PLAY
 
-СОСТОЯНИЕ PLAY (экономика + ввод):
-  отправить 53(own, turn=GameManager_TurnCounter, комплексы)
-  while ∃ team ∈ R: не получен 53(team) за текущий turn:
-      pump; повтор 53 через 3 с; таймаут 30 с        # Remote_WaitComplexTotals
-  применять 08/38/41/50/11/… по мере прихода; слать 01 каждый кадр
-  локальный ввод обработан → отправить 06(own)
-  когда локальная очередь хода пуста → END
+STATE PLAY (economy + input):
+  send 53(own, turn=GameManager_TurnCounter, complexes)
+  while ∃ team ∈ R: 53(team) not received for the current turn:
+      pump; repeat 53 every 3 s; timeout 30 s        # Remote_WaitComplexTotals
+  apply 08/38/41/50/11/… as they arrive; send 01 every frame
+  local input processed → send 06(own)
+  when the local turn queue is empty → END
 
-СОСТОЯНИЕ END (52):
-  counter = prev + 1                 # C++: ++Remote_TurnIndices[own]; первый раунд = 1
-  отправить 52(own, counter)
+STATE END (52):
+  counter = prev + 1                 # C++: ++Remote_TurnIndices[own]; first round = 1
+  send 52(own, counter)
   while ∃ team ∈ R: TurnIndices[team] != counter:
-      pump (применять приходящие 08/06/52); слать 01; повтор 52 через 3 с; таймаут 30 с
+      pump (apply incoming 08/06/52); send 01; repeat 52 every 3 s; timeout 30 s
   → SYNC
 
-СОСТОЯНИЕ SYNC (54):
+STATE SYNC (54):
   index = prev + 1                   # ++Remote_StateSyncIndex
-  отправить 54(own, index, юниты своей команды, [tail если last])
+  send 54(own, index, units of the own team, [tail if last])
   while ∃ team ∈ R: StateSyncIndices[team] != index:
-      pump; применять входящие 54; повтор 54 через 3 с; таймаут 30 с
+      pump; apply incoming 54; repeat 54 every 3 s; timeout 30 s
   → CRC
 
-СОСТОЯНИЕ CRC (45):
-  crc = CRC16(0xFFFF, списки юнитов)  # max_core::crc::state_checksum
-  index = prev + 1                   # ++Remote_NextTurnIndices[own]; первый раунд = 1
-  отправить 45(own, index, crc)
+STATE CRC (45):
+  crc = CRC16(0xFFFF, unit lists)    # max_core::crc::state_checksum
+  index = prev + 1                   # ++Remote_NextTurnIndices[own]; first round = 1
+  send 45(own, index, crc)
   while ∃ team ∈ R: NextTurnIndices[team] != index:
-      pump; повтор 45 через 3 с; таймаут 30 с
+      pump; repeat 45 every 3 s; timeout 30 s
   if ∃ team ∈ R: TeamDataCrc16[team] != crc:
-      # десинк: сервер пришлёт 51; писать отчёт, рестарт с автосейва
+      # desync: the server will send 51; write a report, restart from the autosave
   → finish_turn() → BEGIN
 ```
 
-Связь с `GameState`/концом хода: 06 ставит `finished_turn = true`
-(`remote.cpp:2359-2398`, в пошаговом — `GAME_STATE_9_END_TURN`); 52 закрывает
-барьер, после чего все пиры одновременно выполняют `GameManager_TeamTurnFinish`
-(сброс `finished_turn`, `++GameManager_TurnCounter`, проверка победы,
-`game_manager.cpp:583-630`); 45/54 идут ДО перехода на следующий ход и
-удостоверяют, что миры совпали.
+Relation to `GameState`/the end of the turn: 06 sets `finished_turn = true`
+(`remote.cpp:2359-2398`, in turn-based mode — `GAME_STATE_9_END_TURN`); 52
+closes the barrier, after which all peers simultaneously execute
+`GameManager_TeamTurnFinish` (reset of `finished_turn`,
+`++GameManager_TurnCounter`, victory check, `game_manager.cpp:583-630`); 45/54
+come BEFORE the transition to the next turn and certify that the worlds match.
 
-## 4. Диаграмма обмена (звезда, 2 клиента)
+## 4. Exchange diagram (star, 2 clients)
 
 ```
-A (RED)                headless (арбитр+реле)             B (GREEN)
+A (RED)                headless (arbiter+relay)           B (GREEN)
    │  00(0x50, RED, c=1) ────────►│                              │
-   │                              ├─── 00(RED, c=1) ───────────► │   (реле)
+   │                              ├─── 00(RED, c=1) ───────────► │   (relay)
    │ ◄────────────────── 00(GREEN, c=1) ─────────────────────────┤
-   │  00-барьер пройден: FrameSyncCounter обоих == 1             │
+   │  00 barrier passed: FrameSyncCounter of both == 1           │
    │  53(RED, turn, …) ──────────►│                              │
    │                              ├─── 53(RED, …) ─────────────► │
    │ ◄────────────────── 53(GREEN, …) ───────────────────────────┤
-   │  01, 01, … (кадровые, каждые ~2 мс)  ◄═ реле ═►             │
+   │  01, 01, … (frame sync, every ~2 ms)    ◄═ relay ═►         │
    │  06(RED) ───────────────────►│                              │
    │                              ├─── 06(RED) ────────────────► │
    │  52(0x84, RED, c=1) ────────►│                              │
    │                              ├─── 52(RED, c=1) ───────────► │
    │ ◄────────────────── 52(GREEN, c=1) ─────────────────────────┤
-   │  52-барьер пройден: TurnIndices обоих == 1                  │
+   │  52 barrier passed: TurnIndices of both == 1                │
    │  54(0x86, RED, i=1, units) ─►│                              │
    │                              ├─── 54(RED, i=1, …) ────────► │
    │ ◄────────────────── 54(GREEN, i=1, …) ──────────────────────┤
    │  45(0x7D, RED, i=1, crc) ───►│                              │
    │                              ├─── 45(RED, i=1, crc) ──────► │
    │ ◄────────────────── 45(GREEN, i=1, crc) ────────────────────┤
-   │  арбитр: crc_RED == crc_GREEN == серверная симуляция?        │
-   │        если нет → 51(0x83, team, 0) всем клиентам           │
-   │  клиенты: свои CRC совпали со всеми R → finish_turn         │
-   └────────────────────── следующий ход ────────────────────────┘
+   │  arbiter: crc_RED == crc_GREEN == server simulation?        │
+   │        if not → 51(0x83, team, 0) to all clients            │
+   │  clients: their CRC matched all R → finish_turn             │
+   └─────────────────────── next turn ───────────────────────────┘
 ```
 
-Без реле правая половина стрелок отсутствует: A никогда не видит 00/53/52/54/45
-команды GREEN → ожидание его барьеров длится до 30-секундного таймаута.
+Without the relay the right half of the arrows is absent: A never sees
+00/53/52/54/45 of team GREEN → its barriers wait until the 30-second timeout.
 
-## 5. Таблица «пакет → кто → кому → ответ → таймаут»
+## 5. Table «packet → who → to whom → reply → timeout»
 
-| Пакет | Инициатор | Куда (звезда) | Ответ/условие завершения | Повтор | Таймаут |
+| Packet | Initiator | Where (star) | Reply/completion condition | Repeat | Timeout |
 |---|---|---|---|---|---|
-| 00 (0x50) | клиент (вход в ход) | → сервер → реле всем остальным клиентам | нет ответа; ждать `FrameSyncCounter[все R] == свой` | 3 с | 30 с → элиминация отставшего |
-| 01 (0x51) | клиент (каждый кадр ~2 мс) | → сервер → реле всем | нет ответа; ждать `FrameSyncCounter2values[все R] == (свой−1)&0x3F` (арбитр не ждёт) | — (каждый кадр) | 30 с |
-| 06 (0x56) | клиент (конец локального хода) | → сервер → реле всем | нет ответа; применяется (`finished_turn`) | — (шлётся один раз) | — |
-| 52 (0x84) | клиент (всё обработано) | → сервер → реле всем | нет ответа; ждать `TurnIndices[все R] == свой` | 3 с | 30 с |
-| 53 (0x85) | владелец команды (экономика) | → сервер → реле всем | нет ответа; ждать 53 каждой R за текущий `turn` | — (C++ шлёт один раз; повтор безопасен) | 30 с |
-| 54 (0x86) | владелец команды (после 52) | → сервер → реле всем | нет ответа; ждать `StateSyncIndices[все R] == свой` (применять чужое состояние) | 3 с | 30 с |
-| 45 (0x7D) | клиент (после 54) | → сервер → реле всем | нет ответа; ждать `NextTurnIndices[все R] == свой`, затем сравнить CRC всех R со своим | 3 с | 30 с |
-| 51 (0x83) | **сервер** (CRC не сошлись) | → все клиенты напрямую | рестарт с автосейва / desync-отчёт | — | — |
-| 13/17/32/34/44/47/30 | сервер | → клиент(ы) напрямую (реле не нужно) | по протоколу лобби/старта | — | — |
+| 00 (0x50) | client (turn entry) | → server → relay to all other clients | no reply; wait for `FrameSyncCounter[all R] == own` | 3 s | 30 s → elimination of the lagging one |
+| 01 (0x51) | client (every frame ~2 ms) | → server → relay to all | no reply; wait for `FrameSyncCounter2values[all R] == (own−1)&0x3F` (the arbiter does not wait) | — (every frame) | 30 s |
+| 06 (0x56) | client (end of the local turn) | → server → relay to all | no reply; applied (`finished_turn`) | — (sent once) | — |
+| 52 (0x84) | client (everything processed) | → server → relay to all | no reply; wait for `TurnIndices[all R] == own` | 3 s | 30 s |
+| 53 (0x85) | team owner (economy) | → server → relay to all | no reply; wait for 53 of every R for the current `turn` | — (C++ sends once; a repeat is safe) | 30 s |
+| 54 (0x86) | team owner (after 52) | → server → relay to all | no reply; wait for `StateSyncIndices[all R] == own` (apply the foreign state) | 3 s | 30 s |
+| 45 (0x7D) | client (after 54) | → server → relay to all | no reply; wait for `NextTurnIndices[all R] == own`, then compare the CRC of all R with own | 3 s | 30 s |
+| 51 (0x83) | **server** (the CRCs did not match) | → all clients directly | restart from the autosave / desync report | — | — |
+| 13/17/32/34/44/47/30 | server | → client(s) directly (no relay needed) | per the lobby/start protocol | — | — |
 
-## 6. Сравнение с реализацией Rust (отклонения)
+## 6. Comparison with the Rust implementation (deviations)
 
-Канон: `max_app` шлёт только **00, 01, 52** (`max-brh/crates/max_app/src/net.rs`,
-`run_game_loop`, строки 380–503); сессия ретранслирует 00/45/52
-(`session.rs:637-644`). Отклонения:
+Canon: `max_app` sends only **00, 01, 52** (`max-brh/crates/max_app/src/net.rs`,
+`run_game_loop`, lines 380–503); the session relays 00/45/52
+(`session.rs:637-644`). Deviations:
 
-| # | Место | Проблема | Что должно быть |
+| # | Location | Problem | What it should be |
 |---|---|---|---|
-| 1 | `net.rs:375-384` | первый **00 имеет counter = 0** (C++ шлёт `++counter` → 1). Арбитр с `last_value==0` не завершит раунд 0 (`remote.cpp:639`); C++-пиры ждут 1 | счётчики 00/52/45 начинаются с **1** (pre-increment), отдельные счётчики 00 и 52 (C++: `Remote_FrameSyncCounter` и `Remote_TurnIndices` — разные массивы) |
-| 2 | `net.rs:391-428` | клиент **не ожидает 00-барьер**: после отправки 00 сразу запускает симуляцию | ждать, пока `frame_sync_counter[все играющие] == свой` (нужен helper `GameState::begin_turn_barrier()`, аналогичный `end_turn_barrier()`, `game.rs:1645`) |
-| 3 | `net.rs` (нет) | **53 не шлётся** → сервер в `Remote_WaitComplexTotals` ожидает на первой же экономике (`game_manager.cpp:2088`) | после 00: `Command::ComplexSummary` с `turn = текущий GameManager_TurnCounter` (C++ стартует с 1; Rust `turn_counter` стартует с 0 — `game.rs:287`) |
-| 4 | `net.rs` (нет) | **54 не шлётся** → серверный `Remote_SynchronizeUnitStates` (54-барьер) не завершается | после 52: `encode_state_sync` (`max_net/wire/state.rs`) своей команды с `sync_index` начиная с 1 |
-| 5 | `net.rs` (нет), `session.rs:651` не используется | **45 не шлётся** → серверный `Remote_CheckDesync` ожидает; CRC никто не сверяет | после 54: `session::crc_barrier_for(team, index, state)` + ждать `crc_barrier() == Some(index)` (`game.rs:1651`) + сравнить `team_data_crc16` |
-| 6 | `net.rs:552-554` | входящая **54 игнорируется** (только лог) | применять `StateSync` к `GameState` (порт `Remote_ApplyUnitState`/`Remote_RemoveExtraUnits`, `remote.cpp:4383-4545`) — иначе миры расходятся и CRC-барьер корректно зафиксирует десинк |
-| 7 | `net.rs:331,579-589` | типы команд не выставлены: `App::new` (`lib.rs:389`) оставляет все команды `TeamKind::None` → `common_barrier()` (`game.rs:1658-1675`) не видит ни одной команды → `end_turn_barrier()` всегда `None` → 52 никогда «не согласован»; `are_teams_finished_turn()` сразу true → 52 отправляется немедленно, 06 — никогда | выставить `team_type` из `Welcome.team_nodes[team] > 4`: свой `player_node` → `Player`, чужой → `Remote` (как `Remote_SetupPlayers`, `remote.cpp:703-729`); мир/seed из `Welcome.settings` (`rng_seed` из пакета 30, либо 13 после 34) |
-| 8 | `session.rs:511-515` + `net.rs:509-513` | **двойной трекинг/повтор 52**: ретрансмит app-трекера идёт через `SessionCommand::Send` → `send_packet` → `track()` заново → каждый повтор добавляет новую запись в трекер сессии, и число параллельных ретрансмитов неограниченно растёт | ретрансмиты слать отдельной командой (`SendUntracked`), или оставить только трекер сессии и вести логику по `BarrierDue`/`BarrierTimeout` |
-| 9 | `net.rs:391-428` | `ready = are_teams_finished_turn()` при всех-None мгновенно true (см. #7); 06 отправляется только для `TeamKind::Player` — после исправления #7 — допустимо, но 06 должен идти **один раз**, когда локальная команда закончила (C++: конец локального хода), а не при первом `ready` | привязать 06 к локальному `finished_turn`, 52 — к опустошению очереди хода |
-| 10 | `net.rs:417-427` | 01 шлётся раз в тик (20 мс), C++ — раз в ~2 мс; Rust-пиры не ждут чужих 01 | для Rust-only и headless-арбитра достаточно; если в сессии будут C++-клиенты — поднять каденс до ~2 мс и ждать `frame_sync_counter2[все R] == (свой−1)&0x3F` |
-| 11 | `session.rs:267-271` | комментарий «сервер не эхо-шлёт барьеры» верен, но из него сделан неверный вывод: барьер завершается не эхом сервера, а **пакетами других клиентов через реле** | ждать значений пиров (см. FSM §3); свой пакет применять локально (уже делается, `net.rs:454`) |
+| 1 | `net.rs:375-384` | the first **00 has counter = 0** (C++ sends `++counter` → 1). An arbiter with `last_value==0` will not complete round 0 (`remote.cpp:639`); C++ peers wait for 1 | the counters of 00/52/45 start at **1** (pre-increment), separate counters for 00 and 52 (C++: `Remote_FrameSyncCounter` and `Remote_TurnIndices` are different arrays) |
+| 2 | `net.rs:391-428` | the client **does not wait for the 00 barrier**: after sending 00 it starts the simulation at once | wait until `frame_sync_counter[all playing] == own` (a helper `GameState::begin_turn_barrier()` is needed, analogous to `end_turn_barrier()`, `game.rs:1645`) |
+| 3 | `net.rs` (none) | **53 is not sent** → the server in `Remote_WaitComplexTotals` waits already at the first economy (`game_manager.cpp:2088`) | after 00: `Command::ComplexSummary` with `turn = current GameManager_TurnCounter` (C++ starts at 1; Rust `turn_counter` starts at 0 — `game.rs:287`) |
+| 4 | `net.rs` (none) | **54 is not sent** → the server `Remote_SynchronizeUnitStates` (the 54 barrier) does not complete | after 52: `encode_state_sync` (`max_net/wire/state.rs`) of the own team with `sync_index` starting at 1 |
+| 5 | `net.rs` (none), `session.rs:651` unused | **45 is not sent** → the server `Remote_CheckDesync` waits; no one compares the CRC | after 54: `session::crc_barrier_for(team, index, state)` + wait for `crc_barrier() == Some(index)` (`game.rs:1651`) + compare `team_data_crc16` |
+| 6 | `net.rs:552-554` | the incoming **54 is ignored** (log only) | apply `StateSync` to `GameState` (a port of `Remote_ApplyUnitState`/`Remote_RemoveExtraUnits`, `remote.cpp:4383-4545`) — otherwise the worlds diverge and the CRC barrier correctly records a desync |
+| 7 | `net.rs:331,579-589` | the team types are not set: `App::new` (`lib.rs:389`) leaves all teams `TeamKind::None` → `common_barrier()` (`game.rs:1658-1675`) sees no team at all → `end_turn_barrier()` is always `None` → 52 is never «agreed»; `are_teams_finished_turn()` is immediately true → 52 is sent at once, 06 — never | set `team_type` from `Welcome.team_nodes[team] > 4`: the own `player_node` → `Player`, a foreign one → `Remote` (like `Remote_SetupPlayers`, `remote.cpp:703-729`); the world/seed from `Welcome.settings` (`rng_seed` from packet 30, or 13 after 34) |
+| 8 | `session.rs:511-515` + `net.rs:509-513` | **double tracking/repeat of 52**: the retransmit of the app tracker goes through `SessionCommand::Send` → `send_packet` → `track()` again → every repeat adds a new entry to the session tracker, and the number of parallel retransmits grows without bound | send retransmits with a separate command (`SendUntracked`), or keep only the session tracker and drive the logic by `BarrierDue`/`BarrierTimeout` |
+| 9 | `net.rs:391-428` | `ready = are_teams_finished_turn()` with all-None is instantly true (see #7); 06 is sent only for `TeamKind::Player` — after fixing #7 this is acceptable, but 06 must go **once**, when the local team has finished (C++: the end of the local turn), and not at the first `ready` | tie 06 to the local `finished_turn`, 52 — to the emptying of the turn queue |
+| 10 | `net.rs:417-427` | 01 is sent once per tick (20 ms), C++ — once per ~2 ms; Rust peers do not wait for foreign 01 | for Rust-only and the headless arbiter this is enough; if C++ clients join the session — raise the cadence to ~2 ms and wait for `frame_sync_counter2[all R] == (own−1)&0x3F` |
+| 11 | `session.rs:267-271` | the comment «the server does not echo barriers» is true, but a wrong conclusion was drawn from it: the barrier is completed not by the server's echo, but by **packets of other clients through the relay** | wait for the peers' values (see FSM §3); apply the own packet locally (already done, `net.rs:454`) |
 
-## 7. Диагноз live-smoke
+## 7. live-smoke diagnosis
 
-1. **Реле отсутствует.** `TransportUdpDefault_ProcessApplPacket`
-   (`transport_udp_default.cpp:778-817`) на сервере только кладёт пакет в
-   `RxPackets`; пересылки другим клиентам нет. Клиент A не видит ни одного
-   пакета клиента B (и наоборот) → все клиентские барьеры
-   (00/52/45 и ожидания 53/54) не завершаются до таймаута.
-2. **Арбитр не завершает первый же 00.** Оба Rust-клиента шлют 00 с
-   `counter = 0`; `Remote_ServerWaitBarrier`: `min == max == 0`, `last == 0` →
-   условие `(0 > 0 || 0 != 0)` ложно → `done = false`, и раунд не завершается (сервер
-   логирует «team N is lagging» раз в 30 с, но не выходит). «Main game loop
-   start.» — последнее, что выводит сервер.
-3. Даже после исправлений 1–2 сервер остановится на **53** (Rust не шлёт), затем на
-   **54**, затем на **45** — цепочка в §6.
-4. Клиентская сторона: `BarrierTimeout` по 00/52 (трекер сессии + трекер
-   max_app), пакет 45 не отправляется, 54 входящие не применяются.
+1. **The relay is absent.** `TransportUdpDefault_ProcessApplPacket`
+   (`transport_udp_default.cpp:778-817`) on the server only puts the packet into
+   `RxPackets`; there is no forwarding to other clients. Client A sees none of
+   client B's packets (and vice versa) → all client barriers (00/52/45 and the
+   waits for 53/54) do not complete until the timeout.
+2. **The arbiter does not complete the very first 00.** Both Rust clients send
+   00 with `counter = 0`; `Remote_ServerWaitBarrier`: `min == max == 0`,
+   `last == 0` → the condition `(0 > 0 || 0 != 0)` is false → `done = false`,
+   and the round does not complete (the server logs «team N is lagging» every
+   30 s, but does not exit). «Main game loop start.» is the last thing the
+   server outputs.
+3. Even after fixes 1–2 the server will stop at **53** (Rust does not send it),
+   then at **54**, then at **45** — the chain in §6.
+4. The client side: `BarrierTimeout` on 00/52 (the session tracker + the max_app
+   tracker), packet 45 is not sent, incoming 54 is not applied.
 
-## 8. Что исправить
+## 8. What to fix
 
 ### 8.1 Headless (C++ `src/`)
 
-1. **Реле на сервере** — `src/transport_udp_default.cpp`,
-   `TransportUdpDefault_ProcessApplPacket`: после постановки в `RxPackets`
-   (роль `TRANSPORT_SERVER`) положить копию payload в `TxPackets` с адресной
-   таблицей из всех **остальных** верифицированных пиров (без отправителя):
+1. **Relay on the server** — `src/transport_udp_default.cpp`,
+   `TransportUdpDefault_ProcessApplPacket`: after putting the packet into
+   `RxPackets` (the `TRANSPORT_SERVER` role), put a copy of the payload into
+   `TxPackets` with an address table of all **remaining** verified peers
+   (without the sender):
 
    ```cpp
    if (context->NetRole == TRANSPORT_SERVER) {
@@ -278,64 +284,67 @@ A (RED)                headless (арбитр+реле)             B (GREEN)
        }
        if (relay.GetAddressCount() > 0) {
            TransportUdpDefault_LockQueue(context);
-           context->TxPackets.push_back(std::move(relay)); /* с лимитом очереди */
+           context->TxPackets.push_back(std::move(relay)); /* with a queue limit */
            TransportUdpDefault_UnlockQueue(context);
        }
    }
    ```
 
-   Последствия, которые требуется принять и задокументировать: на C++-клиенте
-   источник реле-пакета — сервер (`Remote_GetSenderTeam` → -1). Для барьеров
-   00/45/52 это неважно (команда в поле `team`); проверка владельца в
-   `Remote_ReceiveNetPacket_54` при `sender_team == -1` пропускается — это также допустимо;
-   P53-holding у C++-клиентов станет инертным (порядок 08 после 53 больше не
-   гарантируется для relayed-пакетов) — принять на текущем этапе.
-2. **Устойчивость арбитра (опционально)** — `src/remote.cpp`,
-   `Remote_ServerWaitBarrier`: добавить per-round флаг «значение получено»
-   (выставлять в `Remote_ReceiveNetPacket_00/45/52/54`), чтобы первый раунд
-   завершался и при нулевых счётчиках; основная гарантия — инвариант
-   «первый отчёт ≥ 1» (п. 8.2.1).
-3. Оставить политику «арбитр не элиминирует» без изменений.
+   Consequences that must be accepted and documented: on a C++ client the source
+   of a relay packet is the server (`Remote_GetSenderTeam` → -1). For barriers
+   00/45/52 this does not matter (the team is in the `team` field); the owner
+   check in `Remote_ReceiveNetPacket_54` with `sender_team == -1` is skipped —
+   this is also acceptable; P53-holding on C++ clients will become inert (the
+   order of 08 after 53 is no longer guaranteed for relayed packets) — accept it
+   at the current stage.
+2. **Arbiter robustness (optional)** — `src/remote.cpp`,
+   `Remote_ServerWaitBarrier`: add a per-round «value received» flag (set it in
+   `Remote_ReceiveNetPacket_00/45/52/54`), so that the first round completes even
+   with zero counters; the main guarantee is the invariant «the first report ≥ 1»
+   (item 8.2.1).
+3. Keep the policy «the arbiter does not eliminate» unchanged.
 
-### 8.2 Rust-клиент
+### 8.2 Rust client
 
 1. `max-brh/crates/max_app/src/net.rs::run_game_loop`:
-   - отдельные счётчики `begin_counter` (00) / `end_counter` (52) /
-     `crc_index` (45) / `sync_index` (54), все pre-increment, **первый отчёт = 1**;
-   - выставить `TeamKind` из `LobbyWelcome.team_nodes` (условие `> 4`, как
-     `Remote_SetupPlayers`), запомнить `ini_play_mode`; при `SimultaneousMoves`
-     00-барьер каждый ход, иначе — один раз на старте;
-   - FSM из §3: явные ожидания 00 → 53 → 52 → 54 → 45 с pump'ом событий,
-     применением входящих команд и повторами (повтор делает сессия);
-     `clear_barriers()` после каждого пройденного барьера;
-   - слать 53 (`Command::ComplexSummary`, `turn = GameManager_TurnCounter`),
+   - separate counters `begin_counter` (00) / `end_counter` (52) /
+     `crc_index` (45) / `sync_index` (54), all pre-increment, **the first
+     report = 1**;
+   - set `TeamKind` from `LobbyWelcome.team_nodes` (the condition `> 4`, like
+     `Remote_SetupPlayers`), remember `ini_play_mode`; with `SimultaneousMoves`
+     the 00 barrier every turn, otherwise — once at the start;
+   - the FSM from §3: explicit waits 00 → 53 → 52 → 54 → 45 with pumping of
+     events, applying incoming commands and repeats (the session performs the
+     repeat); `clear_barriers()` after every passed barrier;
+   - send 53 (`Command::ComplexSummary`, `turn = GameManager_TurnCounter`),
      54 (`max_net::wire::state::encode_state_sync`), 45
-     (`max_net::session::crc_barrier_for`, уже написан);
-   - применять входящие `Packet::StateSync` и сравнивать CRC после 45-раунда
-     (`state.team_data_crc16[team] != свой crc` → ждать 51/писать отчёт);
-   - убрать двойной трекинг (п. 6.8).
+     (`max_net::session::crc_barrier_for`, already written);
+   - apply incoming `Packet::StateSync` and compare the CRC after the 45 round
+     (`state.team_data_crc16[team] != own crc` → wait for 51/write a report);
+   - remove the double tracking (item 6.8).
 2. `max-brh/crates/max_net/src/session.rs`:
-   - добавить `SessionCommand::SendUntracked` для ретрансмитов трекера;
-   - `BarrierTracker` оставить, но использовать его события как единственный
-     источник повторов/таймаутов.
+   - add `SessionCommand::SendUntracked` for tracker retransmits;
+   - keep `BarrierTracker`, but use its events as the single source of
+     repeats/timeouts.
 3. `max-brh/crates/max_core/src/game.rs` + `events.rs`:
-   - helper `begin_turn_barrier()` (common_barrier по `frame_sync_counter`);
-   - `apply_packet_54` (минимальный порт `Remote_ApplyUnitState` +
-     `Remote_RemoveExtraUnits` + выравнивание `unit_counters`/gold);
-   - счётчик хода согласовать с C++ (`GameManager_TurnCounter` стартует с 1;
-     Rust — с 0): для пакета 53 использовать серверное значение (turn = C++-ный
-     счётчик хода).
-4. `max-brh/crates/max_app/src/lib.rs`: инициализировать мир/команды/seed из
-   `LobbyGameSettings` (сейчас `App::new` — пустая партия; CRC-барьер сравнит
-   «пустой мир» с серверным и корректно зафиксирует десинк, даже если барьеры сойдутся).
+   - helper `begin_turn_barrier()` (common_barrier over `frame_sync_counter`);
+   - `apply_packet_54` (a minimal port of `Remote_ApplyUnitState` +
+     `Remote_RemoveExtraUnits` + alignment of `unit_counters`/gold);
+   - align the turn counter with C++ (`GameManager_TurnCounter` starts at 1;
+     Rust — at 0): for packet 53 use the server value (turn = the C++ turn
+     counter).
+4. `max-brh/crates/max_app/src/lib.rs`: initialize the world/teams/seed from
+   `LobbyGameSettings` (currently `App::new` is an empty game; the CRC barrier
+   will compare the «empty world» with the server one and correctly record a
+   desync, even if the barriers agree).
 
-### 8.3 Критерии приёмки
+### 8.3 Acceptance criteria
 
-- Сервер после «Main game loop start.» проходит 00→53→52→54→45 за первый ход
-  (лог «server saw end-of-turn» и полная гистограмма 00/45/52/53/54, как в
-  pair-тестах фазы 0).
-- Оба Rust-клиента: 0 `barrier_timeouts` за 3+ хода, `turns_finished` растёт,
-  CRC 45 всех команд совпадают.
-- Регрессия: pair-тест двух C++-клиентов через тот же headless остаётся
-  успешным (реле не отправляет эхо отправителю и не нарушает `Remote_GetSenderTeam`
-  для прямых соединений сервер↔клиент).
+- The server, after «Main game loop start.», passes 00→53→52→54→45 in the first
+  turn (the log «server saw end-of-turn» and the full histogram of
+  00/45/52/53/54, as in the phase 0 pair tests).
+- Both Rust clients: 0 `barrier_timeouts` over 3+ turns, `turns_finished` grows,
+  the 45 CRCs of all teams match.
+- Regression: the pair test of two C++ clients through the same headless stays
+  successful (the relay does not send an echo to the sender and does not break
+  `Remote_GetSenderTeam` for direct server↔client connections).

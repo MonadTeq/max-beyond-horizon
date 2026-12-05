@@ -1,53 +1,54 @@
-# Протокол Horizon: лобби/админ поверх gRPC + protobuf
+# Horizon protocol: lobby/admin over gRPC + protobuf
 
-> Версия: v1 (проект схемы) · Статус: СПРОЕКТИРОВАНО, реализация — следующий этап.
-> Источник истины: [`max-brh-server/proto/`](../max-brh-server/proto/) —
-> `horizon.proto` (сервис) + `types.proto` (общие типы).
-> Базовый контракт (WS JSON): [protocol.md](../client/protocol.md).
+> Version: v1 (schema draft) · Status: DESIGNED, implementation — next stage.
+> Source of truth: [`max-brh-server/proto/`](../max-brh-server/proto/) —
+> `horizon.proto` (service) + `types.proto` (shared types).
+> Base contract (WS JSON): [protocol.md](../client/protocol.md).
 
-## 1. Цель
+## 1. Goal
 
-Сегодня клиенты общаются с Horizon (max-brh-server) по **WebSocket + JSON**
-(`max-brh-docs/protocol.md` §5). По PLAN v6.0 лобби и админка переводятся на
-**gRPC + protobuf**:
+Today clients talk to Horizon (max-brh-server) over **WebSocket + JSON**
+(`max-brh-docs/protocol.md` §5). Per PLAN v6.0 the lobby and the admin console
+move to **gRPC + protobuf**:
 
-- **бинаризация и типизация** — нет ручного парсинга JSON, нет расхождений
-  «код пишет одно, клиент читает другое»;
-- **`.proto` как единый источник истины** — сервер (Rust), клиенты (C++, любой
-  язык), документация и тесты генерируются из одного контракта;
-- **игровая сессия (UDP/ENet) остаётся без изменений** — тикеты, порты и
-  хендшейки `TP 00`/`TP 03` не меняются, `.proto` их только *описывает*
-  (тип `Ticket`), не заменяет.
+- **binary encoding and typing** — no manual JSON parsing, no mismatches
+  "the code writes one thing, the client reads another";
+- **`.proto` as the single source of truth** — the server (Rust), the clients
+  (C++, any language), the documentation and the tests are generated from one
+  contract;
+- **the game session (UDP/ENet) stays unchanged** — tickets, ports and the
+  `TP 00`/`TP 03` handshakes do not change, `.proto` only *describes* them
+  (the `Ticket` type), it does not replace them.
 
-Этот документ фиксирует решения по схеме и её соответствие старому
-WS-контракту.
+This document records the schema decisions and their correspondence to the old
+WS contract.
 
-## 2. Структура схемы
+## 2. Schema structure
 
-Пакет **`horizon.v1`**, два файла:
+The package is **`horizon.v1`**, two files:
 
-| Файл | Содержимое |
+| File | Contents |
 |---|---|
-| [`types.proto`](../max-brh-server/proto/types.proto) | Общие типы: `GameStatus`, `GameInfo`, `AdminSession`, `SessionStatusInfo`, `Ticket`, `TicketKind`, `Error` |
-| [`horizon.proto`](../max-brh-server/proto/horizon.proto) | Сервис `Horizon` + все `*Request`/`*Response` |
+| [`types.proto`](../max-brh-server/proto/types.proto) | Shared types: `GameStatus`, `GameInfo`, `AdminSession`, `SessionStatusInfo`, `Ticket`, `TicketKind`, `Error` |
+| [`horizon.proto`](../max-brh-server/proto/horizon.proto) | The `Horizon` service + all `*Request`/`*Response` |
 
-Разнесение выбрано (а не один файл), потому что `types.proto` переиспользуем
-будущими сервисами Horizon (метрики, чат-мост, события GORC для лобби) без
-копирования, а `horizon.proto` остаётся коротким и читаемым как оглавление
-протокола. Пакет у обоих файлов один — код генерируется в один модуль
-(`horizon::v1` в Rust, `horizon::v1::` в C++).
+The split (rather than one file) was chosen because `types.proto` is reusable by
+future Horizon services (metrics, chat bridge, GORC events for the lobby)
+without copying, while `horizon.proto` stays short and readable as a table of
+contents of the protocol. Both files share one package — the code is generated
+into one module (`horizon::v1` in Rust, `horizon::v1::` in C++).
 
-Зависимостей на `google/protobuf/*.proto` (well-known types) **нет**: схема
-компилируется голым `protoc` без include-путей (см.
+There are **no** dependencies on `google/protobuf/*.proto` (well-known types):
+the schema compiles with a bare `protoc` without include paths (see
 [`proto/README.md`](../max-brh-server/proto/README.md)).
 
-## 3. Сервис и методы
+## 3. Service and methods
 
-Один сервис `Horizon`, десять методов — ровно по одному на каждую
-WS-пару «запрос→ответ». Метод **заменяет** пару `{namespace, event}` и поле
-`event` ответа: имя RPC — это и есть событие.
+One service `Horizon`, ten methods — exactly one for each WS "request→response"
+pair. A method **replaces** the `{namespace, event}` pair and the response's
+`event` field: the RPC name *is* the event.
 
-| # | RPC | WS-эквивалент | Запрос | Ответ |
+| # | RPC | WS equivalent | Request | Response |
 |---|---|---|---|---|
 | 1 | `Hello` | `{"type":"hello"}` | `protocol_version`, `client`, `dictionary_id?` | `protocol_version`, `format`, `compression`, `dictionary_id?` |
 | 2 | `ListGames` | `max_lobby:list_games` | `{}` | `games: GameInfo[]` |
@@ -57,154 +58,160 @@ WS-пару «запрос→ответ». Метод **заменяет** па�
 | 6 | `AdminSessionStatus` | `max_admin:session_status` | `game_id`, `admin_token?` | `game_id`, `status: {state}` |
 | 7 | `AdminSessionStop` | `max_admin:stop_session` | `game_id`, `admin_token?` | `game_id`, `ok`, `error?` |
 | 8 | `AdminSessionRestart` | `max_admin:restart_session` | `game_id`, `admin_token?` | `game_id`, `ok`, `new_game_id?`, `port?`, `error?` |
-| 9 | `AdminSessionStart` | `max_admin:start_session` | `admin_token?`, `port?`, те же опции игры, что в `CreateGameRequest` | `game_id?`, `port?`, `ok`, `error?` |
+| 9 | `AdminSessionStart` | `max_admin:start_session` | `admin_token?`, `port?`, the same game options as in `CreateGameRequest` | `game_id?`, `port?`, `ok`, `error?` |
 | 10 | `Ping` | `system:ping` | `payload?` (bytes) | `timestamp`, `message:"pong"` |
 
-Все методы **unary** — обоснование в §4.1.
+All methods are **unary** — the rationale is in §4.1.
 
-## 4. Ключевые решения
+## 4. Key decisions
 
 ### 4.1. Unary vs streaming
 
-**Решение: в v1 все методы unary.** Список игр отдаётся **снапшотом** в
-`ListGames`, отдельного `ListGamesStream` нет.
+**Decision: in v1 all methods are unary.** The game list is returned as a
+**snapshot** in `ListGames`; there is no separate `ListGamesStream`.
 
-Обоснование:
+Rationale:
 
-1. **Паритет с текущим контрактом.** WS-лобби сегодня — строго
-   запрос/ответ: «Пушей нет: лобби — только запрос/ответ (свежесть —
-   повторный `list_games`)» (`protocol.md` §5.1). Unary-снапшот воспроизводит
-   это 1:1; streaming был бы *изменением семантики*, а не заменой транспорта.
-2. **Масштаб данных.** Реестр лобби — десятки записей, каждая ~150 байт.
-   Снапшот помещается в один фрейм, поллинг раз в 2–5 секунд незначителен по нагрузке.
-   Server-streaming не экономит ничего существенного, но заставляет сервер
-   держать открытый поток и состояние на **каждого** idle-клиента, а в
-   Horizon `max_connections` считается тысячами — это заметная цена.
-3. **Простота клиентов.** Unary — простейший и самый переносимый паттерн
-   gRPC (grpc++, tonic, grpc-web, любой load-balancer). Для C++-клиента
-   проекта это важный фактор.
-4. **Обратимость.** Добавить `rpc ListGamesStream(...) returns (stream
-   GameInfo)` в `horizon.v1` (или v1.1-сервис) можно **без каких-либо
-   изменений** существующих методов — gRPC это явно разрешает. Плюс в
-   Horizon уже есть GORC-подписки (`gorc:*`): если понадобятся живые
-   обновления лобби, их правильнее строить на нём, а не дублировать в
-   лобби-сервисе.
+1. **Parity with the current contract.** The WS lobby today is strictly
+   request/response: "there are no pushes: the lobby is request/response only
+   (freshness — a repeated `list_games`)" (`protocol.md` §5.1). A unary snapshot
+   reproduces this 1:1; streaming would be a *semantic change*, not a transport
+   replacement.
+2. **Data scale.** The lobby registry holds dozens of entries, each ~150 bytes.
+   A snapshot fits into one frame; polling every 2–5 seconds is negligible in
+   load. Server-streaming saves nothing substantial, yet it forces the server to
+   keep an open stream and state for **every** idle client, and in Horizon
+   `max_connections` is counted in thousands — this is a noticeable cost.
+3. **Client simplicity.** Unary is the simplest and most portable gRPC pattern
+   (grpc++, tonic, grpc-web, any load-balancer). For the project's C++ client
+   this is an important factor.
+4. **Reversibility.** Adding `rpc ListGamesStream(...) returns (stream
+   GameInfo)` to `horizon.v1` (or a v1.1 service) is possible **without any
+   changes** to the existing methods — gRPC explicitly allows it. Besides,
+   Horizon already has GORC subscriptions (`gorc:*`): if live lobby updates are
+   needed, they are better built on those rather than duplicated in the lobby
+   service.
 
-### 4.2. Модель ошибок: стандартные gRPC-статусы + инлайн-`Error`
+### 4.2. Error model: standard gRPC statuses + inline `Error`
 
-**Решение — гибрид, повторяющий двуслойность WS-контракта:**
+**The decision is a hybrid that mirrors the two-layer nature of the WS
+contract:**
 
-1. **Основной канал — стандартный gRPC status (code + message).** Все ошибки,
-   которые WS отдавал фреймами `error` / `admin_error`, становятся
-   gRPC-статусами: `status.message` несёт **точный текст** старого поля
-   `error`, `status.code` — машиночитаемую категорию. Клиент получает обе
-   вещи в каждом фрейме, без проверки «а есть ли поле error в ответе».
-2. **`horizon.v1.Error` — только там, где WS отдавал ошибку *инлайн*** внутри
-   нормального ответа: `session_stopped.ok:false.error`,
-   `session_restarted…`, `session_started…`. В этих трёх ответах сохранены
-   поля `ok`/`error` (JSON-ключи дословно), чтобы админ-тулинг, читающий
-   `ok`, работал без изменений. `Error` = `{code: gRPC-код int32,
-   legacy_close_code: 4000–4008 или 0, message: string}`.
+1. **The main channel is the standard gRPC status (code + message).** All errors
+   that WS returned as `error` / `admin_error` frames become gRPC statuses:
+   `status.message` carries the **exact text** of the old `error` field,
+   `status.code` — a machine-readable category. The client gets both in every
+   frame, without checking "whether there is an error field in the response".
+2. **`horizon.v1.Error` — only where WS returned an error *inline*** inside a
+   normal response: `session_stopped.ok:false.error`,
+   `session_restarted…`, `session_started…`. In these three responses the
+   `ok`/`error` fields are preserved (JSON keys verbatim), so that admin tooling
+   that reads `ok` works unchanged. `Error` = `{code: gRPC code int32,
+   legacy_close_code: 4000–4008 or 0, message: string}`.
 
-Почему **не** свой enum вместо gRPC-статусов:
+Why **not** a custom enum instead of gRPC statuses:
 
-- статусы понимает вся экосистема: `grpcurl`, перехватчики, ретраи, health-
-  check'и, grpc-web — кастомный enum в поле ответа они бы не увидели, и
-  клиенту пришлось бы проверять ошибки в двух местах;
-- транспортные ошибки (обрыв, deadline) в gRPC всё равно приходят статусом —
-  один канал ошибок неизбежен, два канала — только усложняют диагностику.
+- the whole ecosystem understands the statuses: `grpcurl`, interceptors,
+  retries, health-checks, grpc-web — they would not see a custom enum in a
+  response field, and the client would have to check errors in two places;
+- transport errors (a connection break, a deadline) still arrive as a status in
+  gRPC — one error channel is inevitable, two channels only complicate
+  diagnostics.
 
-Детальные таблицы маппинга — в §6.
+Detailed mapping tables — in §6.
 
-### 4.3. Версионирование: `horizon.v1`
+### 4.3. Versioning: `horizon.v1`
 
-- Версия контракта зашита в **пакет** (`horizon.v1`), как принято в
-  protobuf-мире. Поле `protocol_version` остаётся только в `Hello` (паритет
-  с WS-хендшейком): сервер сверяет его как раньше и отдаёт
-  `FAILED_PRECONDITION` при несовпадении.
-- Правила совместимости **внутри** v1 (зафиксированы комментарием в
-  `types.proto`):
-  - номера полей и имена сервисов/методов не меняются и не переиспользуются;
-  - новые поля — только добавлением (новый номер, `optional`/значение по
-    умолчанию); неизвестные поля proto3 сохраняет и игнорирует, поэтому
-    старый клиент сохранит совместимость с новым сервером и наоборот;
-  - новые значения enum — только добавлением; новые методы — только
-    добавлением;
-  - **ломающее** изменение ⇒ новый пакет `horizon.v2` и параллельная
-    регистрация сервиса на время перехода (тот же приём, что с WS, §4.4).
+- The contract version is baked into the **package** (`horizon.v1`), as is
+  customary in the protobuf world. The `protocol_version` field remains only in
+  `Hello` (parity with the WS handshake): the server verifies it as before and
+  returns `FAILED_PRECONDITION` on a mismatch.
+- Compatibility rules **inside** v1 (recorded by a comment in `types.proto`):
+  - field numbers and service/method names are not changed and not reused;
+  - new fields — by addition only (a new number, `optional`/default value);
+    proto3 preserves and ignores unknown fields, so an old client stays
+    compatible with a new server and vice versa;
+  - new enum values — by addition only; new methods — by addition only;
+  - a **breaking** change ⇒ a new package `horizon.v2` and parallel registration
+    of the service during the transition (the same technique as with WS, §4.4).
 
-### 4.4. Обратная совместимость: параллельный запуск WS и gRPC
+### 4.4. Backward compatibility: WS and gRPC running in parallel
 
-**Решение: WS (порт 8081, как сегодня) и gRPC (новый порт, по умолчанию
-8082) работают одновременно** весь период перехода; WS выключается флагом
-конфигурации после миграции клиентов (а не в день релиза).
+**The decision: WS (port 8081, as today) and gRPC (a new port, 8082 by default)
+run simultaneously** for the whole transition period; WS is switched off by a
+configuration flag after the clients migrate (rather than on the release day).
 
-- gRPC-сервис — тонкий адаптер **поверх тех же** `max_lobby` / `max_admin` /
-  `max_session` / `max_auth`: бизнес-логика, реестр игр, менеджер сессий и
-  секреты общие, различается только сериализация. Сейчас каждый плагин
-  держит свой `SessionManager`; при реализации gRPC-адаптера стоит вынести
-  состояние плагинов в общий хендл, чтобы WS и gRPC видели один и тот же
-  реестр игр (иначе `ListGames` и WS `list_games` разойдутся). Это
-  рефакторинг реализации, не схемы.
-- Конфигурация (предложение): секция `[server.grpc]` в `config.toml`:
-  `enabled = true`, `bind_address = "0.0.0.0:8082"`, TLS-ключи опционально
-  (как `[server.websocket]`). Старый `[server]`/`[max]` не изменяется.
-- WS-клиенты (max_net текущей версии, `horizon-smoke.py`) не замечают
-  изменений до своего собственного перехода.
+- The gRPC service is a thin adapter **on top of the same** `max_lobby` /
+  `max_admin` / `max_session` / `max_auth`: the business logic, the game
+  registry, the session manager and the secrets are shared, only serialization
+  differs. Today each plugin keeps its own `SessionManager`; when implementing
+  the gRPC adapter, the plugin state should be moved into a shared handle so
+  that WS and gRPC see the same game registry (otherwise `ListGames` and the WS
+  `list_games` will diverge). This is an implementation refactoring, not a
+  schema change.
+- Configuration (proposal): a `[server.grpc]` section in `config.toml`:
+  `enabled = true`, `bind_address = "0.0.0.0:8082"`, TLS keys optional (as in
+  `[server.websocket]`). The old `[server]`/`[max]` does not change.
+- WS clients (the current max_net version, `horizon-smoke.py`) do not notice
+  the changes until their own migration.
 
-### 4.5. Имена полей и типы: паритет с JSON-ключами
+### 4.5. Field names and types: parity with the JSON keys
 
-- **Имена полей .proto = JSON-ключи** везде, где ключ существует:
-  `game_id`, `name`, `world`, `status`, `port`, `players`, `min_players`,
+- **.proto field names = JSON keys** wherever the key exists: `game_id`,
+  `name`, `world`, `status`, `port`, `players`, `min_players`,
   `password_protected`, `state`, `dir`, `ok`, `error`, `new_game_id`,
-  `timestamp`, `message`, `protocol_version`, `client`, `dictionary_id`,
-  `host`, `ticket`, `admin_token`, `password`. Исключения осознанные:
-  - поле `event` ответов — не переносится, его роль играет имя RPC;
-  - оболочка `{namespace, event, data}` запроса — не переносится, `data`
-    становится телом сообщения запроса;
-  - `ticket` — строка → сообщение `Ticket` (`.value` = строка), см. §4.6.
-- **Несовпадение типов JSON/ЯП — задокументировано в схеме:**
-  - `u16` (порты, версия) → `uint32`: в protobuf нет 16-битных целых,
-    сервер валидирует ≤ 65535 (комментарии в .proto);
-  - `i64` (`world`, `timer`, …) → `int64` как в Rust-структурах;
+  `timestamp`, `message`, `protocol_version`, `client`, `dictionary_id`, `host`,
+  `ticket`, `admin_token`, `password`. The exceptions are deliberate:
+  - the `event` field of responses — not carried over, its role is played by the
+    RPC name;
+  - the request envelope `{namespace, event, data}` — not carried over, `data`
+    becomes the body of the request message;
+  - `ticket` — a string → the `Ticket` message (`.value` = the string), see
+    §4.6.
+- **Mismatches between JSON types and programming-language types are documented
+  in the schema:**
+  - `u16` (ports, version) → `uint32`: protobuf has no 16-bit integers, the
+    server validates ≤ 65535 (comments in .proto);
+  - `i64` (`world`, `timer`, …) → `int64` as in the Rust structures;
   - `players` (usize) → `uint32`;
-  - UUID → `string` (нижний регистр, с дефисами). `bytes` (16 байт) было бы
-    компактнее, но поломало бы паритет и читаемость; при желании это
-    отдельная оптимизация v2;
-  - состояния → `enum GameStatus` со значениями `STARTING/RUNNING/EXITED/
-    STOPPED/UNKNOWN` (+ обязательный в proto3 нулевой
-    `GAME_STATUS_UNSPECIFIED`, который сервер не отправляет). «Некорректный» нулевой
-    элемент — следствие требований proto3; для C++/Rust это не проблема, а
-    JSON-гейтвею достаточно маппинга строк.
-- **Осознанно сохранённая асимметрия WS:** лобби называет статус `status`
-  (`GameInfo.status`), админка — `state` (`AdminSession.state`). Поля в
-  .proto повторяют ключи соответствующих WS-фреймов, чтобы маппинг был
-  механическим и пригодным для поиска (`grep`) в обоих кодовых базах.
-- **`hello_ack`**: `format` всегда `"protobuf"`, `compression` — сжатие
-  сообщений, договорённое gRPC (`"none"`, `"gzip"`, `"zstd"`, …);
-  `dictionary_id` всегда unset. Поля оставлены ради паритета ключей; их
-  реальная роль на gRPC-транспорте — индикатор того, что клиент разговаривает
-  по gRPC.
+  - UUID → `string` (lower case, with hyphens). `bytes` (16 bytes) would be more
+    compact, but it would break parity and readability; if desired, this is a
+    separate v2 optimization;
+  - states → `enum GameStatus` with the values `STARTING/RUNNING/EXITED/
+    STOPPED/UNKNOWN` (+ the proto3-mandatory zero value
+    `GAME_STATUS_UNSPECIFIED`, which the server does not send). The "incorrect"
+    zero element is a consequence of proto3 requirements; for C++/Rust it is not
+    a problem, and for the JSON gateway a string mapping is enough.
+- **A deliberately preserved WS asymmetry:** the lobby calls the status `status`
+  (`GameInfo.status`), the admin console calls it `state` (`AdminSession.state`).
+  The fields in .proto repeat the keys of the corresponding WS frames, so that
+  the mapping is mechanical and searchable (`grep`) in both code bases.
+- **`hello_ack`**: `format` is always `"protobuf"`, `compression` is the message
+  compression negotiated by gRPC (`"none"`, `"gzip"`, `"zstd"`, …);
+  `dictionary_id` is always unset. The fields are kept for key parity; their
+  real role on the gRPC transport is an indicator that the client speaks over
+  gRPC.
 
-### 4.6. Тикет и `host`
+### 4.6. Ticket and `host`
 
-- **`Ticket`** (в `types.proto`): `value` — точная строка для ENet-хендшейка
-  `TP 00`; `kind` (`LEGACY`/`SIGNED`); для подписанного тикета дополнительно
-  разобранные `session_id`, `player_id`, `expires_at_unix`. Оба формата из
-  `protocol.md` §6 сохранены дословно: legacy (`""` для открытых игр, пароль
-  для защищённых) и `v1.<session_id>.<player_id>.<unix_expiry>.<hex_hmac>`
-  (TTL 24 ч, constant-time проверка в `max_auth`). Схема ничего не меняет в
-  криптографии — только типизирует то, что уже есть на проводе.
-- **`host` — отдельное поле `JoinGameResponse.host`, значение поправимо без
-  изменения схемы.** Сейчас в коде захардкожен `127.0.0.1` (`protocol.md`
-  §12); поле зафиксировано в контракте именно для того, чтобы позже
-  заполнять его из конфигурации (публикуемый адрес сервера) без нарушения совместимости
-  клиентов.
+- **`Ticket`** (in `types.proto`): `value` — the exact string for the ENet
+  handshake `TP 00`; `kind` (`LEGACY`/`SIGNED`); for a signed ticket,
+  additionally the parsed `session_id`, `player_id`, `expires_at_unix`. Both
+  formats from `protocol.md` §6 are preserved verbatim: legacy (`""` for open
+  games, the password for protected ones) and
+  `v1.<session_id>.<player_id>.<unix_expiry>.<hex_hmac>`
+  (TTL 24 h, constant-time verification in `max_auth`). The schema changes
+  nothing in the cryptography — it only types what is already on the wire.
+- **`host` is a separate `JoinGameResponse.host` field; its value can be
+  corrected without a schema change.** Today the code hard-codes `127.0.0.1`
+  (`protocol.md` §12); the field was fixed in the contract exactly so that it
+  could later be filled from the configuration (the published server address)
+  without breaking client compatibility.
 
-## 5. Таблица соответствия JSON ↔ proto
+## 5. JSON ↔ proto correspondence table
 
-Легенда: `opt` = proto3-`optional` (присутствие отслеживается, как
-`Option<T>` в Rust). «—» = поля в контракте нет.
+Legend: `opt` = proto3 `optional` (presence is tracked, like `Option<T>` in
+Rust). "—" = the field is absent from the contract.
 
 ### 5.1. hello / hello_ack
 
@@ -216,11 +223,11 @@ WS-пару «запрос→ответ». Метод **заменяет** па�
 
 | WS JSON | Proto (`HelloAck`) |
 |---|---|
-| `type: "hello_ack"` | — (имя RPC `Hello`) |
+| `type: "hello_ack"` | — (RPC name `Hello`) |
 | `protocol_version` | `uint32 protocol_version = 1` |
-| `format: "json"` | `string format = 2` = всегда `"protobuf"` |
-| `compression` | `string compression = 3` = сжатие gRPC-канала |
-| `dictionary_id?` | `optional uint32 dictionary_id = 4` (всегда unset) |
+| `format: "json"` | `string format = 2` = always `"protobuf"` |
+| `compression` | `string compression = 3` = gRPC channel compression |
+| `dictionary_id?` | `optional uint32 dictionary_id = 4` (always unset) |
 
 ### 5.2. game_list / game_created.game → `GameInfo`
 
@@ -250,11 +257,11 @@ WS-пару «запрос→ответ». Метод **заменяет** па�
 | `min_players?` (u32) | `opt uint32 min_players = 9` |
 | `password?` | `opt string password = 10` |
 
-| WS ответ | Proto (`CreateGameResponse`) |
+| WS response | Proto (`CreateGameResponse`) |
 |---|---|
-| `event: "game_created"` | — (имя RPC) |
+| `event: "game_created"` | — (RPC name) |
 | `game: {…}` | `GameInfo game = 1` |
-| `ticket: "<…>"` | `Ticket ticket = 2` (строка в `ticket.value`) |
+| `ticket: "<…>"` | `Ticket ticket = 2` (the string in `ticket.value`) |
 
 ### 5.4. join_game → `JoinGameRequest` / `JoinGameResponse`
 
@@ -263,11 +270,11 @@ WS-пару «запрос→ответ». Метод **заменяет** па�
 | `game_id` | `string game_id = 1` |
 | `password?` | `opt string password = 2` |
 
-| WS ответ | Proto (`JoinGameResponse`) |
+| WS response | Proto (`JoinGameResponse`) |
 |---|---|
-| `event: "game_joined"` | — (имя RPC) |
+| `event: "game_joined"` | — (RPC name) |
 | `game_id` | `string game_id = 1` |
-| `host` (сейчас "127.0.0.1") | `string host = 2` |
+| `host` (currently "127.0.0.1") | `string host = 2` |
 | `port` (u16) | `uint32 port = 3` |
 | `ticket: "<…>"` | `Ticket ticket = 4` |
 
@@ -276,78 +283,80 @@ WS-пару «запрос→ответ». Метод **заменяет** па�
 | WS | Proto |
 |---|---|
 | `data: {}` / `admin_token?` | `AdminListSessionsRequest { opt string admin_token = 1; }` |
-| ответ `sessions: [{…}]` | `AdminListSessionsResponse { repeated AdminSession sessions = 1; }` |
-| запись `{game_id, name, port, state, dir}` | `AdminSession { string game_id=1; string name=2; uint32 port=3; GameStatus state=4; string dir=5; }` |
+| response `sessions: [{…}]` | `AdminListSessionsResponse { repeated AdminSession sessions = 1; }` |
+| entry `{game_id, name, port, state, dir}` | `AdminSession { string game_id=1; string name=2; uint32 port=3; GameStatus state=4; string dir=5; }` |
 
 | WS | Proto |
 |---|---|
 | `data: {game_id, admin_token?}` | `AdminSessionStatusRequest/AdminSessionStopRequest/AdminSessionRestartRequest { string game_id=1; opt string admin_token=2; }` |
-| `{game_id, status:{state}}` | `AdminSessionStatusResponse { string game_id=1; SessionStatusInfo status=2; }` (`state` внутри) |
+| `{game_id, status:{state}}` | `AdminSessionStatusResponse { string game_id=1; SessionStatusInfo status=2; }` (`state` inside) |
 | `{game_id, ok, error?}` | `AdminSessionStopResponse { string game_id=1; bool ok=2; opt Error error=3; }` |
 | `{game_id, ok, new_game_id?, port?, error?}` | `AdminSessionRestartResponse { string game_id=1; bool ok=2; opt string new_game_id=3; opt uint32 port=4; opt Error error=5; }` |
 | `data: {admin_token?, port?, name?, world?, …}` | `AdminSessionStartRequest { opt string admin_token=1; opt uint32 port=2; opt string name=3; opt int64 world=4; opt int64 timer=5; opt int64 endturn=6; opt int64 play_mode=7; opt int64 start_gold=8; opt int64 victory_type=9; opt int64 victory_limit=10; opt uint32 min_players=11; }` |
-| успех `{game_id, port}` / фейл `{ok:false, error}` | `AdminSessionStartResponse { opt string game_id=1; opt uint32 port=2; bool ok=3; opt Error error=4; }` — успех ставит `ok=true` явно (в WS успешном фрейме `ok` нет) |
+| success `{game_id, port}` / failure `{ok:false, error}` | `AdminSessionStartResponse { opt string game_id=1; opt uint32 port=2; bool ok=3; opt Error error=4; }` — success sets `ok=true` explicitly (the WS success frame has no `ok`) |
 
 ### 5.6. ping
 
 | WS | Proto |
 |---|---|
-| `data`: любой JSON | `PingRequest { opt bytes payload = 1; }` (сырые байты, не интерпретируются) |
+| `data`: any JSON | `PingRequest { opt bytes payload = 1; }` (raw bytes, not interpreted) |
 | `{timestamp (u64 ms), message:"pong"}` | `PingResponse { uint64 timestamp = 1; string message = 2; }` |
 
-## 6. Модель ошибок: таблицы маппинга
+## 6. Error model: mapping tables
 
-### 6.1. Тексты `error` / `admin_error` → gRPC-код
+### 6.1. `error` / `admin_error` texts → gRPC code
 
-`status.message` = старый текст дословно (инструменты, грепающие логи/ответы
-по тексту, продолжат работать).
+`status.message` = the old text verbatim (tools that grep logs/responses by
+text will keep working).
 
-| Старый текст (WS) | gRPC-код | Комментарий |
+| Old text (WS) | gRPC code | Comment |
 |---|---|---|
-| `max_lobby is not configured` | `UNAVAILABLE` (14) | сервис не поднят (нет `MAX_SERVER_EXE`/`MAX_TEMPLATE_DIR`) |
-| `game not found` (лобби: не UUID / нет в реестре) | `NOT_FOUND` (5) | |
-| `invalid password` | `PERMISSION_DENIED` (7) | пароль защищённой игры не сошёлся |
-| `game is not running (status: …)` / `game is not running` | `FAILED_PRECONDITION` (9) | join только в `Running` |
+| `max_lobby is not configured` | `UNAVAILABLE` (14) | the service is not started (no `MAX_SERVER_EXE`/`MAX_TEMPLATE_DIR`) |
+| `game not found` (lobby: not a UUID / not in the registry) | `NOT_FOUND` (5) | |
+| `invalid password` | `PERMISSION_DENIED` (7) | the password of a protected game did not match |
+| `game is not running (status: …)` / `game is not running` | `FAILED_PRECONDITION` (9) | join only into `Running` |
 | `a network game needs at least 2 players` | `INVALID_ARGUMENT` (3) | |
-| ошибки старта процесса (кроме порта), напр. сбой спавна | `INTERNAL` (13) / `UNAVAILABLE` (14) | по месту возникновения |
+| process start errors (except the port), e.g. a spawn failure | `INTERNAL` (13) / `UNAVAILABLE` (14) | depending on where the error occurs |
 | `no free UDP port left in the configured range` | `RESOURCE_EXHAUSTED` (8) | |
 | `max_admin is not configured` | `UNAVAILABLE` (14) | |
 | `admin authorization is disabled: no admin_secret is configured` | `UNAUTHENTICATED` (16) | fail-closed |
 | `missing admin_token` | `UNAUTHENTICATED` (16) | |
-| `invalid admin_token` | `UNAUTHENTICATED` (16) | неверные креденшалы |
+| `invalid admin_token` | `UNAUTHENTICATED` (16) | wrong credentials |
 | `invalid max_admin:<event> payload: …` | `INVALID_ARGUMENT` (3) | |
-| `invalid game_id …: expected a UUID` (админ) | `INVALID_ARGUMENT` (3) | |
-| `requested port … is outside the configured MAX_PORT_RANGE …` | `INVALID_ARGUMENT` (3) | (в WS это `admin_error`) |
-| `port … is already used by session …` | `ALREADY_EXISTS` (6) / `INVALID_ARGUMENT` (3) | предложение: `ALREADY_EXISTS`; если важно 1:1 со старым фреймом — см. ниже |
+| `invalid game_id …: expected a UUID` (admin) | `INVALID_ARGUMENT` (3) | |
+| `requested port … is outside the configured MAX_PORT_RANGE …` | `INVALID_ARGUMENT` (3) | (in WS this is `admin_error`) |
+| `port … is already used by session …` | `ALREADY_EXISTS` (6) / `INVALID_ARGUMENT` (3) | proposal: `ALREADY_EXISTS`; if 1:1 with the old frame matters — see below |
 
-**Инлайн-ответы сохраняются** только для `ok:false` в
+**Inline responses are preserved** only for `ok:false` in
 `AdminSessionStopResponse` / `AdminSessionRestartResponse` /
-`AdminSessionStartResponse`: там заполняется `Error { code, legacy_close_code=0,
-message }` — это в точности старая пара `{ok:false, error:"…"}` плюс код.
+`AdminSessionStartResponse`: there `Error { code, legacy_close_code=0,
+message }` is filled in — exactly the old `{ok:false, error:"…"}` pair plus a
+code.
 
-### 6.2. WS close-коды 4000–4008 → gRPC
+### 6.2. WS close codes 4000–4008 → gRPC
 
-Это коды уровня **соединения**; у gRPC их аналог — транспорт HTTP/2 (GOAWAY,
-trailers) и статусы. Таблица нужна гейтвеям/адаптерам, чтобы старый
-клиентский код, понимающий 4000–4008, получил то же поведение:
+These are **connection**-level codes; their analogue in gRPC is the HTTP/2
+transport (GOAWAY, trailers) and statuses. The table is needed by
+gateways/adapters so that old client code that understands 4000–4008 gets the
+same behavior:
 
-| WS close | Причина (старая) | gRPC-эквивалент |
+| WS close | Reason (old) | gRPC equivalent |
 |---|---|---|
-| 4000 | protocol version not supported | `FAILED_PRECONDITION` (9) — в ответе `Hello` |
-| 4001 | frames do not match the listener's settings | `INTERNAL` (13) — неверная конфигурация сервера |
-| 4002 | compression dictionary mismatch | `FAILED_PRECONDITION` (9) — в ответе `Hello` |
-| 4003 | too many invalid frames | `ABORTED` (10) — транспорт разрывает соединение |
-| 4004 | message too large | `RESOURCE_EXHAUSTED` (8) — gRPC сам ограничивает размер сообщений |
+| 4000 | protocol version not supported | `FAILED_PRECONDITION` (9) — in the `Hello` response |
+| 4001 | frames do not match the listener's settings | `INTERNAL` (13) — invalid server configuration |
+| 4002 | compression dictionary mismatch | `FAILED_PRECONDITION` (9) — in the `Hello` response |
+| 4003 | too many invalid frames | `ABORTED` (10) — the transport breaks the connection |
+| 4004 | message too large | `RESOURCE_EXHAUSTED` (8) — gRPC itself limits the message size |
 | 4005 | kicked by server | `PERMISSION_DENIED` (7) |
-| 4006 | idle timeout | `DEADLINE_EXCEEDED` (4) — keepalive/таймауты gRPC |
+| 4006 | idle timeout | `DEADLINE_EXCEEDED` (4) — gRPC keepalive/timeouts |
 | 4007 | server full | `RESOURCE_EXHAUSTED` (8) / `UNAVAILABLE` (14) |
-| 4008 | client not reading fast enough | `RESOURCE_EXHAUSTED` (8) — flow-control HTTP/2 |
+| 4008 | client not reading fast enough | `RESOURCE_EXHAUSTED` (8) — HTTP/2 flow control |
 
-Прямого аналога «закрыть соединение с кодом» в gRPC нет; на уровне
-приложения эти условия транслируются в статусы выше, а сам разрыв (если
-нужен) делает транспорт.
+gRPC has no direct analogue of "closing the connection with a code"; at the
+application level these conditions are translated into the statuses above, and
+the break itself (if needed) is made by the transport.
 
-## 7. Примеры: JSON ↔ proto
+## 7. Examples: JSON ↔ proto
 
 ### 7.1. hello
 
@@ -377,12 +386,12 @@ ListGamesResponse {
 }
 ```
 
-### 7.3. create_game (защищённая игра)
+### 7.3. create_game (a protected game)
 
 ```json
-// запрос: {"namespace":"max_lobby","event":"create_game",
+// request: {"namespace":"max_lobby","event":"create_game",
 //          "data":{"name":"2v2","world":3,"password":"sesame"}}
-{"event":"game_created","game":{/* GameInfo, см. 7.2 */},
+{"event":"game_created","game":{/* GameInfo, see 7.2 */},
  "ticket":"sesame"}
 ```
 
@@ -392,7 +401,7 @@ CreateGameResponse { game: GameInfo{...}
                      ticket: Ticket { value: "sesame"  kind: LEGACY } }
 ```
 
-### 7.4. join_game (подписанный тикет, настроен `MAX_SESSION_SECRET`)
+### 7.4. join_game (a signed ticket, `MAX_SESSION_SECRET` is configured)
 
 ```json
 {"event":"game_joined",
@@ -415,17 +424,17 @@ JoinGameResponse {
 }
 ```
 
-### 7.5. Ошибки
+### 7.5. Errors
 
-Лобби-ошибка (WS: `{"event":"error","error":"invalid password"}`):
+A lobby error (WS: `{"event":"error","error":"invalid password"}`):
 
 ```proto
-// не "ответ", а gRPC-статус:
+// not a "response" but a gRPC status:
 //   code    = PERMISSION_DENIED (7)
 //   message = "invalid password"
 ```
 
-Админ-операция упала (WS: `{"event":"session_started","ok":false,
+The admin operation failed (WS: `{"event":"session_started","ok":false,
 "error":"no free UDP port left in the configured range"}`):
 
 ```proto
@@ -437,43 +446,44 @@ AdminSessionStartResponse {
 }
 ```
 
-Админ не авторизован (WS: `{"event":"admin_error","error":"invalid
+The admin is not authorized (WS: `{"event":"admin_error","error":"invalid
 admin_token"}`):
 
 ```proto
-// gRPC-статус: code = UNAUTHENTICATED (16), message = "invalid admin_token"
+// gRPC status: code = UNAUTHENTICATED (16), message = "invalid admin_token"
 ```
 
-## 8. План перехода (обратная совместимость)
+## 8. Transition plan (backward compatibility)
 
-| Фаза | Содержание | Влияние на совместимость |
+| Phase | Content | Compatibility impact |
 |---|---|---|
-| 0 (сделано этим документом) | `.proto` + README + этот документ | ничего |
-| 1 | Сервер: `tonic`-сервис `Horizon` в крейте `horizon` — адаптер над `max_lobby`/`max_admin`/`max_session`/`max_auth`; общий хендл состояния плагинов (WS и gRPC видят один реестр); `[server.grpc]` в `config.toml`, порт 8082; grpc-рефлексия и health-сервис (`grpc.health.v1.Health`) для tooling'а | нет: WS сохраняет прежнее поведение |
-| 2 | Пилот: `horizon-smoke.py`/`grpcurl` проверяют оба транспорта, сверка ответов 1:1 | нет |
-| 3 | Клиенты (max_net и др.) переходят на gRPC; WS остаётся включённым | нет до flag-day |
-| 4 | Flag-day: WS-листенер выключается флагом; при необходимости — удаление | старые WS-клиенты |
+| 0 (done by this document) | `.proto` + README + this document | nothing |
+| 1 | Server: a `tonic` service `Horizon` in the `horizon` crate — an adapter over `max_lobby`/`max_admin`/`max_session`/`max_auth`; a shared plugin state handle (WS and gRPC see one registry); `[server.grpc]` in `config.toml`, port 8082; grpc reflection and a health service (`grpc.health.v1.Health`) for tooling | none: WS keeps its previous behavior |
+| 2 | Pilot: `horizon-smoke.py`/`grpcurl` check both transports, responses compared 1:1 | none |
+| 3 | Clients (max_net and others) move to gRPC; WS stays enabled | none until the flag day |
+| 4 | Flag day: the WS listener is switched off by a flag; removal if necessary | old WS clients |
 
-Замечания:
+Notes:
 
-- тикеты и UDP-часть не изменяются ни на одной фазе — gRPC отдаёт те же
-  `host`/`port`/`ticket.value`, что и WS;
-- grpc-web (браузерные админки) поддержит tonic-web/Envoy-прокси без
-  изменения `.proto`;
-- `Hello` опционален и в gRPC — сервер обязан отвечать на любой метод без
-  предварительного `Hello` (как WS принимает первое событие без hello).
+- tickets and the UDP part do not change at any phase — gRPC returns the same
+  `host`/`port`/`ticket.value` as WS;
+- grpc-web (browser admin consoles) is supported by a tonic-web/Envoy proxy
+  without changing `.proto`;
+- `Hello` is optional in gRPC too — the server must answer any method without a
+  preliminary `Hello` (just as WS accepts the first event without hello).
 
-## 9. Открытые вопросы
+## 9. Open questions
 
-1. **`host`**: публикуемый адрес сервера (конфиг) вместо `127.0.0.1` —
-   решается в фазе 1, схема готова (поле уже есть).
-2. **`AdminSessionStartResponse.ok`**: в WS успешный фрейм `ok` не содержит;
-   в proto он всегда `true` на успехе. Если строгий 1:1 нужен инструментам —
-   обсудить, но менять схему не нужно (это правило кодеков).
-3. **Метаданные vs поле `admin_token`**: схема оставляет токен полем (паритет);
-   переход на gRPC-metadata — аддитивное улучшение позже.
-4. **`ListGamesStream`**: не в v1 (см. §4.1); при появлении динамических обновлений
-   лобби — сначала оценить GORC-подписки, иначе добавить метод в v1 без
-   нарушения совместимости.
-5. **grpc-рефлексия/health**: не часть контракта, но рекомендуется в фазе 1
-   для отладки (`grpcurl list horizon`).
+1. **`host`**: the published server address (config) instead of `127.0.0.1` —
+   decided in phase 1, the schema is ready (the field already exists).
+2. **`AdminSessionStartResponse.ok`**: in WS the success frame does not contain
+   `ok`; in proto it is always `true` on success. If strict 1:1 is needed by
+   tools — discuss, but the schema does not need to change (this is a codec
+   rule).
+3. **Metadata vs the `admin_token` field**: the schema keeps the token as a
+   field (parity); moving to gRPC metadata is an additive improvement later.
+4. **`ListGamesStream`**: not in v1 (see §4.1); if dynamic lobby updates appear —
+   first evaluate GORC subscriptions, otherwise add the method to v1 without
+   breaking compatibility.
+5. **grpc reflection/health**: not part of the contract, but recommended in
+   phase 1 for debugging (`grpcurl list horizon`).

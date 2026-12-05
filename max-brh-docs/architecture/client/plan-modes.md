@@ -1,318 +1,322 @@
-# План: три режима игры с визуальным паритетом 1:1 (v1)
+# Plan: three game modes with 1:1 visual parity (v1)
 
-Версия: 1.3 · 2026-11-15 · Цель: `goal-094b619d`.
+Version: 1.3 · 2026-11-15 · Goal: `goal-094b619d`.
 
-> Статус проекта — **пре-альфа**: режимы реализованы в коде и покрыты тестами,
-> но по результатам ручного тестирования игра ещё сырая и далека от альфы.
-> Пометки «реализовано» ниже означают наличие функциональности, а не
-> завершённость цели.
+> Project status — **pre-alpha**: the modes are implemented in code and covered
+> by tests, but per the results of manual testing the game is still raw and far
+> from alpha. The "implemented" notes below mean that the functionality exists,
+> not that the goal is complete.
 
-## Принцип
+## Principle
 
-Клиент визуально **не отличается от оригинала** (каждый экран — по ресурсам и
-раскладке C++-порта), в основе — Rust-архитектура проекта (max_core — полная
-детерминированная симуляция с ИИ, max_net — сеть, max_app — UI/цикл).
-Оракул: `max-cpp-port/` (не изменяется). Визуальный статус: `max-brh-docs/visual-1to1-status.md`.
+The client is visually **indistinguishable from the original** (every screen — by
+the resources and layout of the C++ port); at the base is the project's Rust
+architecture (max_core — the full deterministic simulation with AI, max_net —
+the network, max_app — UI/loop).
+Oracle: `max-cpp-port/` (not modified). Visual status: `max-brh-docs/visual-1to1-status.md`.
 
-## Режимы
+## Modes
 
-### M-SP — Одиночная игра (против ИИ) — **реализовано (v1.1)**
+### M-SP — Single-player game (against the AI) — **implemented (v1.1)**
 
-Локальная партия: 1 человеческая команда + 1–3 компьютерные, без сети.
+A local match: 1 human team + 1–3 computer teams, no network.
 
-**Настройка 1:1** — три экрана в порядке C++ `menu_custom_game_menu`
-(`menu.cpp:2115`), модуль `max_app/src/setup.rs`:
+**1:1 setup** — three screens in the order of the C++ `menu_custom_game_menu`
+(`menu.cpp:2115`), module `max_app/src/setup.rs`:
 
-| Экран | Оракул | Что есть |
+| Screen | Oracle | Contents |
 |---|---|---|
-| Options (`OPTNFRM`) | `gameconfigmenu.cpp/.hpp` | все 6 панелей: сложность ИИ (6), таймеры хода/конца хода (7+7), режим игры (2), стартовые кредиты (6), уровни ресурсов (4×3), условие победы (2×3 + числовой лимит) |
-| Planet (`PLANETSE`) | `planetselectmenu.cpp/.hpp` | 3×2 мини-карты планет (`.WRL` + палитра/4 + `Color_MapColor(...,true)`), стрелки групп `MNULAROU/MNURAROU`, большая картинка `SNOW_PIC+world/6`, имя и описание 24 планет, Random/Cancel/?/Done |
-| Players (`CHOSPLYR`) | `chooseplayermenu.cpp/.hpp` | 4 слота × Human/Computer/None (`CH_HUM/CH_CMP/CH_NON`), флаги команд `CH_TM1..4` + эмблема выбранного клана `CLN0..8LOGO` в (41,40), Cancel/?/Done |
-| Clan (`CLANSEL`) | `clanselectmenu.cpp/.hpp` | 8 карточек `CH_CN1..8_U/D` 91×86, логотипы `CLN1..8LOGO`, имена, Random/Cancel/?/Done; выбор пишется в `team_clans` |
+| Options (`OPTNFRM`) | `gameconfigmenu.cpp/.hpp` | all 6 panels: AI difficulty (6), turn/turn-end timers (7+7), game mode (2), starting credits (6), resource levels (4×3), victory condition (2×3 + a numeric limit) |
+| Planet (`PLANETSE`) | `planetselectmenu.cpp/.hpp` | 3×2 planet mini-maps (`.WRL` + palette/4 + `Color_MapColor(...,true)`), group arrows `MNULAROU/MNURAROU`, the large picture `SNOW_PIC+world/6`, the name and description of 24 planets, Random/Cancel/?/Done |
+| Players (`CHOSPLYR`) | `chooseplayermenu.cpp/.hpp` | 4 slots × Human/Computer/None (`CH_HUM/CH_CMP/CH_NON`), team flags `CH_TM1..4` + the emblem of the selected clan `CLN0..8LOGO` at (41,40), Cancel/?/Done |
+| Clan (`CLANSEL`) | `clanselectmenu.cpp/.hpp` | 8 cards `CH_CN1..8_U/D` 91×86, logos `CLN1..8LOGO`, names, Random/Cancel/?/Done; the choice is written to `team_clans` |
 
-Единственное дополнение к раскладке: поле **Name** на свободной полосе
-`OPTNFRM` слева от кнопок (в C++ имя задаётся в Preferences, экран ещё не
-портирован).
+The only addition to the layout: the **Name** field on the free strip of
+`OPTNFRM` to the left of the buttons (in C++ the name is set in Preferences, the
+screen is not ported yet).
 
-**Локальный цикл** — `max_app/src/local.rs`, порт
+**The local loop** — `max_app/src/local.rs`, a port of
 `GameManager_GameLoop` + `GameManager_TeamTurnTurnBased`:
 
-* раунд идёт по командам RED → GREEN → BLUE → GRAY, `None`/`Eliminated`
-  пропускаются;
-* начало хода команды — `GameState::manage_economy` (`ManageEconomy`) и
-  `ProgressBuildState` в объёме max_core;
-* компьютер: `Ai_BeginTurn(team)`, ход выполняется тиками, пока
-  `AiPlayer::CheckEndTurn` не дойдёт до `end_turn_retry_counter > 120`
-  (в C++ на этом пороге `GameManager_RefreshOrders` закрывает ход) — затем
-  пакет `06` и следующая команда; страховка — предел тиков;
-* человек: ввод (мышь/HUD как в сети), **End Turn** → пакет `06`, таймер
-  `settings["timer"]` (0 — без лимита) закрывает ход сам;
-* пауза (`P`/кнопка Pause панели) останавливает тики и таймер;
-* конец раунда — `GameState::finish_turn` (`GameManager_TeamTurnFinish`):
-  условия победы, `turn_counter += 1`, сброс `finished_turn`.
+* a round goes through the teams RED → GREEN → BLUE → GRAY, `None`/`Eliminated`
+  are skipped;
+* the start of a team's turn — `GameState::manage_economy` (`ManageEconomy`) and
+  `ProgressBuildState` as far as max_core covers it;
+* computer: `Ai_BeginTurn(team)`, the turn runs in ticks until
+  `AiPlayer::CheckEndTurn` reaches `end_turn_retry_counter > 120`
+  (in C++ at this threshold `GameManager_RefreshOrders` closes the turn) — then
+  packet `06` and the next team; the safety net is a tick limit;
+* human: input (mouse/HUD as in the network), **End Turn** → packet `06`, the
+  timer `settings["timer"]` (0 — no limit) closes the turn by itself;
+* pause (`P`/the panel's Pause button) stops the ticks and the timer;
+* the end of a round — `GameState::finish_turn` (`GameManager_TeamTurnFinish`):
+  the victory conditions, `turn_counter += 1`, a reset of `finished_turn`.
 
-**Экран победы/поражения** — `max_app/src/winloss.rs`, порт
-`menu_draw_game_over_screen` (`menu.cpp:165`): фон `ENDGAME1..9`, заголовок
-`Game Over`, колонки команд (номер, имя), места (`1st place`…`Eliminated`),
-`Points`, `Factories Built`, `Mines Built`, `Buildings Built`, `Lost` (здания),
-`Units Built`, `Lost` (мобильные), `Upgrades` (`N Credits`), `ENDARM` (273,458)
-и `ENDOK` + `OK` (293,458); Enter/Esc/клик по OK — в меню.
+**The victory/defeat screen** — `max_app/src/winloss.rs`, a port of
+`menu_draw_game_over_screen` (`menu.cpp:165`): the background `ENDGAME1..9`, the
+title `Game Over`, the team columns (number, name), the places (`1st place`…
+`Eliminated`), `Points`, `Factories Built`, `Mines Built`, `Buildings Built`,
+`Lost` (buildings), `Units Built`, `Lost` (mobile), `Upgrades` (`N Credits`),
+`ENDARM` (273,458) and `ENDOK` + `OK` (293,458); Enter/Esc/a click on OK — to the
+menu.
 
-**Сохранение**: V70 **читается** в локальную партию
-(`App::start_local_game_from_save` → обычный локальный цикл). Запись
-`GameState → V70` не реализована (в V70 объектное дерево `SaveUnit` +
-`HeatMap` + `AiPlayerState` + хэши, которого в `GameState` нет в таком виде).
-Быстрое сохранение локальной партии — контейнер `MXLS`
-(`LocalSave`: настройки + фаза + `GameState::snapshot_bytes()` + CRC), см.
-`App::local_save_bytes`/`write_local_save`/`read_local_save`.
+**Saving**: V70 is **read** into a local match
+(`App::start_local_game_from_save` → the usual local loop). Writing
+`GameState → V70` is not implemented (V70 holds the object tree `SaveUnit` +
+`HeatMap` + `AiPlayerState` + hashes, which `GameState` does not have in that
+form). The quick save of a local match is the `MXLS` container
+(`LocalSave`: the settings + the phase + `GameState::snapshot_bytes()` + CRC),
+see `App::local_save_bytes`/`write_local_save`/`read_local_save`.
 
-**Тесты**: `max_app/tests/local_sp.rs` (14) — настройка из UI → `team_types`,
-5 ходов против ИИ (чередование, `Ai_BeginTurn`, задачи/приказы ИИ), таймер,
-пауза, победа при элиминации ИИ + отрисовка экрана победы без паник,
-round-trip `MXLS` после хода, загрузка V70 в локальную партию;
-`max_app/tests/start_phases.rs` (10) — мобилизация, выбор точки высадки,
-порядок фаз hot-seat, ИИ-точки, детерминизм.
+**Tests**: `max_app/tests/local_sp.rs` (14) — setup from the UI → `team_types`,
+5 turns against the AI (alternation, `Ai_BeginTurn`, AI tasks/orders), the timer,
+the pause, victory on AI elimination + drawing the victory screen without panics,
+the `MXLS` round-trip after a turn, loading V70 into a local match;
+`max_app/tests/start_phases.rs` (10) — mobilization, the choice of the landing
+site, the order of the hot-seat phases, AI sites, determinism.
 
-**Кадры**: `cargo run -p max_app --no-default-features --example sp_frames -- ../max-original ../build`
+**Frames**: `cargo run -p max_app --no-default-features --example sp_frames -- ../max-original ../build`
 → `build/sp-options.png`, `sp-planets.png`, `sp-players.png`, `sp-game.png`,
 `sp-victory.png`, `sp-defeat.png`.
 
-**Открытые вопросы M-SP**
+**M-SP open questions**
 
-* `GameState → SaveFile` (полная запись V70) — отдельная задача; до неё
-  «сейв» локальной партии — контейнер `MXLS` (снимок без восстановления
-  симуляции) + чтение V70.
-* `PlayMode::SimultaneousMoves` поддержан циклом (ходы команд идут
-  последовательно, а не одновременно); для 1–3 ИИ поведение совпадает, но
-  конкурентный `GameManager_TeamTurnConcurrent` (общий `GameState_9_END_TURN`
-  и барьеры) не перенесён 1:1.
-* Кланы (`ClanSelectMenu`) не портированы; экраны Help (`PLANET_SETUP`,
-  `NEW_GAME_SETUP`, `OPTIONS_SETUP`, `CARGO_SETUP`) и `ResearchMenu` закрыты в
-  P8 (см. `max-brh-docs/analysis/visual-1to1-status.md` §13).
-* Производство (`ProgressBuildState`: `SpawnNewUnits`, `ResearchMenu_NewTurn`)
-  портировано: P2 — очередь `ProductionManager`/спавн, P6 — исследования
-  (`max_core::research`, питание Research Center) и покупные апгрейды
+* `GameState → SaveFile` (the full V70 write) — a separate task; until then the
+  "save" of a local match is the `MXLS` container (a snapshot without the
+  restoration of the simulation) + reading V70.
+* `PlayMode::SimultaneousMoves` is supported by the loop (the teams' turns go
+  sequentially, not simultaneously); for 1–3 AIs the behavior matches, but the
+  concurrent `GameManager_TeamTurnConcurrent` (the shared `GameState_9_END_TURN`
+  and the barriers) is not ported 1:1.
+* The clans (`ClanSelectMenu`) are not ported; the Help screens (`PLANET_SETUP`,
+  `NEW_GAME_SETUP`, `OPTIONS_SETUP`, `CARGO_SETUP`) and `ResearchMenu` are closed
+  in P8 (see `max-brh-docs/analysis/visual-1to1-status.md` §13).
+* Production (`ProgressBuildState`: `SpawnNewUnits`, `ResearchMenu_NewTurn`) is
+  ported: P2 — the `ProductionManager` queue/spawn, P6 — research
+  (`max_core::research`, Research Center power) and purchased upgrades
   (`UpgradeMenu`).
 
-### M-SP+: фазы старта — мобилизация и выбор точки высадки — **реализовано (v1.4, 2026-11-15)**
+### M-SP+: start phases — mobilization and the choice of the landing site — **implemented (v1.4, 2026-11-15)**
 
-В C++ после `ChoosePlayerMenu` партия не начинается сразу:
-`menu_custom_game_menu` (`menu.cpp:2166`) вызывает
-`GameManager_GameLoop(GAME_STATE_6_GAME_SETUP)`, а `GameManager_InitGame`
-(`game_manager.cpp:3056`) для каждой человеческой команды **в порядке убывания
-слота** (`for (i = PLAYER_TEAM_MAX - 1; i >= PLAYER_TEAM_RED; --i)`) делает:
+In C++ the match does not start right after `ChoosePlayerMenu`:
+`menu_custom_game_menu` (`menu.cpp:2166`) calls
+`GameManager_GameLoop(GAME_STATE_6_GAME_SETUP)`, and `GameManager_InitGame`
+(`game_manager.cpp:3056`) for every human team **in descending slot order**
+(`for (i = PLAYER_TEAM_MAX - 1; i >= PLAYER_TEAM_RED; --i)`) does:
 
 1. `GameManager_CargoSelection(team)` → `CargoMenu` (`cargomenu.cpp`) —
-   мобилизация: покупка стартовых юнитов за `start_gold` (только если
-   `team_gold != 0`; `team_gold = start_gold + Clans::GetCredits(clan)`, у всех
-   кланов `SC_CLANS` кредиты = 0);
-2. `GameManager_SelectSite(team)` → `GAME_STATE_7_SITE_SELECT` — карта 112×112
-   на зуме 4 (клетка 4 px), клик выбирает точку, `Enter`/валидный клик —
-   подтвердить, `Esc` — отмена; `GameManager_IsValidStartingPosition` требует
-   4×4 чистой суши;
-3. `GameManager_HandleProximityOverlaps` — проверка близости высадок.
+   mobilization: buying the starting units for `start_gold` (only if
+   `team_gold != 0`; `team_gold = start_gold + Clans::GetCredits(clan)`, for all
+   clans `SC_CLANS` credits = 0);
+2. `GameManager_SelectSite(team)` → `GAME_STATE_7_SITE_SELECT` — the map 112×112
+   at zoom 4 (a cell of 4 px), a click chooses the site, `Enter`/a valid click —
+   confirm, `Esc` — cancel; `GameManager_IsValidStartingPosition` requires
+   4×4 of clean land;
+3. `GameManager_HandleProximityOverlaps` — a check of the proximity of the
+   landings.
 
-Затем компьютерные команды выбирают точки сами (`Ai_SelectStartingPosition`:
-5×5 суши, ≥ `AI_SAFE_ENEMY_DISTANCE` от уже выбравших), и только после этого
-`GameManager_PopulateMapWithResources` генерирует ресурсы, а
-`GameManager_ProcessTeamMissionSupplyUnits` высаживает армии.
+Then the computer teams choose their sites themselves (`Ai_SelectStartingPosition`:
+5×5 of land, ≥ `AI_SAFE_ENEMY_DISTANCE` from those that have already chosen), and
+only after that does `GameManager_PopulateMapWithResources` generate the resources,
+and `GameManager_ProcessTeamMissionSupplyUnits` land the armies.
 
-Порт: `max_app/src/pregame.rs` (очередь фаз), `mobilize.rs` (CargoMenu),
-`landing.rs` (SelectSite); результаты уходят в `LocalSetup::start_positions` /
+The port: `max_app/src/pregame.rs` (the phase queue), `mobilize.rs` (CargoMenu),
+`landing.rs` (SelectSite); the results go to `LocalSetup::start_positions` /
 `team_loadouts` / `team_gold` → `NewGameConfig::deployments` →
-`deploy_starting_units_with`. ИИ-точки — `setup::ai_choose_starting_position`.
-Подробности и упрощения: `max-brh-docs/analysis/visual-1to1-status.md` §11.
+`deploy_starting_units_with`. The AI sites — `setup::ai_choose_starting_position`.
+Details and simplifications: `max-brh-docs/analysis/visual-1to1-status.md` §11.
 
-### M-HS — Hot-seat (2–4 игрока на одном ПК) — **реализовано (v1.2)**
+### M-HS — Hot-seat (2–4 players on one PC) — **implemented (v1.2)**
 
-Локальная партия: 2–4 человеческие команды, ходы по очереди. В C++ это **не
-отдельный режим симуляции**, а следствие того, что людей больше одного:
+A local match: 2–4 human teams, turns in sequence. In C++ this is **not a
+separate simulation mode** but a consequence of there being more than one human:
 
-* `GameManager_UpdateHumanPlayerCount` (`game_manager.cpp:3267`) считает команды
-  `TEAM_TYPE_PLAYER`; при `> 1` принудительно ставит
-  `GameManager_PlayMode = PLAY_MODE_TURN_BASED` (в одиночной игре счётчик
-  обнуляется);
-* `GameManager_TeamTurnTurnBased` (`:451`) идёт по командам RED → GREEN → BLUE →
-  GRAY и на каждую вызывает `GameManager_UpdateGui(team, ...)`;
-* в ветке `TEAM_TYPE_PLAYER` (`:2437`) при смене команды
-  (`GameManager_PlayerTeam != team`) вызывается `GameManager_UpdateGuiControl(team)`
-  (`:2262`), который показывает **модальное сообщение**
+* `GameManager_UpdateHumanPlayerCount` (`game_manager.cpp:3267`) counts the
+  `TEAM_TYPE_PLAYER` teams; with `> 1` it forcibly sets
+  `GameManager_PlayMode = PLAY_MODE_TURN_BASED` (in a single-player game the
+  counter is zeroed);
+* `GameManager_TeamTurnTurnBased` (`:451`) goes through the teams RED → GREEN →
+  BLUE → GRAY and calls `GameManager_UpdateGui(team, ...)` for each;
+* in the `TEAM_TYPE_PLAYER` branch (`:2437`), on a team change
+  (`GameManager_PlayerTeam != team`) `GameManager_UpdateGuiControl(team)` is
+  called (`:2262`), which shows a **modal message**
   `MessageManager_DrawMessage(sprintf(_(c2eb), menu_team_names[team]), INFO, MODAL, true)`,
-  то есть `DialogMenu dialog("Red Team:\nBegin turn.", true); dialog.Run()`.
-  `GameManager_UpdateTurnTimer` включается **после** возврата из диалога (`:2490`),
-  поэтому таймер хода начинает идти только после подтверждения;
-* после подтверждения `GameManager_PlayerTeam = team`,
+  that is, `DialogMenu dialog("Red Team:\nBegin turn.", true); dialog.Run()`.
+  `GameManager_UpdateTurnTimer` is switched on **after** the return from the
+  dialog (`:2490`), therefore the turn timer starts counting only after the
+  confirmation;
+* after the confirmation `GameManager_PlayerTeam = team`,
   `Access_UpdateMinimapFogOfWar(team, …)`, `GameManager_UpdatePanelButtons(team)` —
-  ввод, туман войны и панели переключаются на нового игрока;
-* первым окно видит и RED: `GameManager_InitGame` ставит
-  `GameManager_PlayerTeam = PLAYER_TEAM_ALIEN` (или первую компьютерную команду,
-  `:3076`), поэтому на первом ходу `PlayerTeam != team` тоже;
-* имена команд в hot-seat — `Red Team`/`Green Team`/`Blue Team`/`Gray Team`
-  (`menu.cpp:1941`: `player_name` подставляется только в одиночной игре).
+  the input, the fog of war and the panels switch to the new player;
+* RED sees the window first as well: `GameManager_InitGame` sets
+  `GameManager_PlayerTeam = PLAYER_TEAM_ALIEN` (or the first computer team,
+  `:3076`), so on the first turn `PlayerTeam != team` too;
+* the team names in hot-seat — `Red Team`/`Green Team`/`Blue Team`/`Gray Team`
+  (`menu.cpp:1941`: `player_name` is substituted only in a single-player game).
 
-**Экран перехода — 1:1** (`max_app/src/hotseat.rs`):
+**The transition screen — 1:1** (`max_app/src/hotseat.rs`):
 
-| Элемент | Оракул | Реализация |
+| Element | Oracle | Implementation |
 |---|---|---|
-| фон окна | `Window(HELPFRM, GameManager_GetDialogWindowCenterMode())`, ресурс `HELPFRAM` 301×231, `dialog_center_mode = 0` → центр `WINDOW_MAIN_MAP` (180,18) 448×448 | `DIALOG_RECT = (253,126,301,231)`, `HELPFRAM` палитрой окна (`palette_from_image = false`, как в C++) |
-| текст | `DialogMenu::DrawText`: `GNW_TEXT_FONT_5`, `GNW_TEXT_OUTLINE \| 0xFF`, область `(20,14)` 265×175, строки по центру, блок по центру по вертикали, шаг 10 px | `TEXT_RECT`, `hotseat::turn_message()` = `"<Команда>:\nBegin turn."` (`_(c2eb)` + `_(f394/a8a6/a3ee/319d)`) |
-| кнопка | `Button(HELPOK_U, HELPOK_D, 120, 193)` 65×24, подпись `_(ae0b)` = `OK` (`Fonts_GoldColor`) | `OK_RECT`/`ok_rect_frame()`, `HELPOK_U/D` |
-| закрытие | `ProcessKey`: `GNW_KB_KEY_RETURN`, `GNW_KB_KEY_ESCAPE`, клик по `OK` | Enter/Esc/клик по `OK` (`hotseat::ok_at`) |
+| the window background | `Window(HELPFRM, GameManager_GetDialogWindowCenterMode())`, the resource `HELPFRAM` 301×231, `dialog_center_mode = 0` → the center of `WINDOW_MAIN_MAP` (180,18) 448×448 | `DIALOG_RECT = (253,126,301,231)`, `HELPFRAM` with the window palette (`palette_from_image = false`, as in C++) |
+| the text | `DialogMenu::DrawText`: `GNW_TEXT_FONT_5`, `GNW_TEXT_OUTLINE \| 0xFF`, the area `(20,14)` 265×175, the lines centered, the block centered vertically, the step 10 px | `TEXT_RECT`, `hotseat::turn_message()` = `"<Team>:\nBegin turn."` (`_(c2eb)` + `_(f394/a8a6/a3ee/319d)`) |
+| the button | `Button(HELPOK_U, HELPOK_D, 120, 193)` 65×24, the label `_(ae0b)` = `OK` (`Fonts_GoldColor`) | `OK_RECT`/`ok_rect_frame()`, `HELPOK_U/D` |
+| closing | `ProcessKey`: `GNW_KB_KEY_RETURN`, `GNW_KB_KEY_ESCAPE`, a click on `OK` | Enter/Esc/a click on `OK` (`hotseat::ok_at`) |
 
-Отличие: нет прокрутки `BLDUP`/`BLDDWN` (`row_count > 17`) — сообщение занимает две
-строки.
+A difference: there is no `BLDUP`/`BLDDWN` scrolling (`row_count > 17`) — the message
+occupies two lines.
 
-**Точка входа** — `Multiplayer Menu` (`menu_multiplayer_menu_loop`, `:2361`):
-«Multiplayer Game» главного меню → `Host Network Game` / `Join Network Game` /
+**The entry point** — `Multiplayer Menu` (`menu_multiplayer_menu_loop`, `:2361`):
+"Multiplayer Game" of the main menu → `Host Network Game` / `Join Network Game` /
 **`Hot Seat Game`** / `Hot Seat Scenarios` / `Load Hot Seat Game` / `Cancel`
-(новый экран `Screen::MultiplayerMenu` в `max_app/src/ui.rs`, раскладка
-1:1: `MAINPIC`, заголовок `Multiplayer Menu` в (236,145), кнопки `BLANK_*` 200×29
-в x=385 y=175/210/280/315/350 и `Cancel` `SBLNK_*` 100×30 в (435,420)).
-`Host Network Game` открывает существующую форму создания игры Horizon,
-`Join Network Game` — список игр; сценарии и загрузка hot-seat ещё не
-портированы (кнопки выводят статус).
+(the new screen `Screen::MultiplayerMenu` in `max_app/src/ui.rs`, the layout
+1:1: `MAINPIC`, the title `Multiplayer Menu` at (236,145), the buttons `BLANK_*` 200×29
+at x=385 y=175/210/280/315/350 and `Cancel` `SBLNK_*` 100×30 at (435,420)).
+`Host Network Game` opens the existing Horizon game-creation form,
+`Join Network Game` — the list of games; the scenarios and loading a hot-seat are
+not ported yet (the buttons print the status).
 
-**Настройка** (`max_app/src/setup.rs`) — те же три экрана, но
+**Setup** (`max_app/src/setup.rs`) — the same three screens, but
 `is_single_player = false` (`GameSetupForm::hot_seat()`):
 
-* заголовок экрана команд — `Hot Seat Menu` (`_(55c8)`), а не `Custom Game Menu`;
-* «Human» на другом слоте **не** переносит флаг человека
-  (`ChoosePlayerMenu::EventSelectHuman`, `:79`) — людей можно выбрать 2–4;
-* стартовые значения `menu_choose_player_menu_loop` (`:1883`): RED — человек,
-  GREEN — человек, BLUE/GRAY — пусто;
-* `EventDone` требует двух людей: `There must be at least two human players to
-  begin a hot seat game.` (`_(06ec)`); компьютеры в смеси допустимы.
+* the title of the team screen — `Hot Seat Menu` (`_(55c8)`), rather than `Custom Game Menu`;
+* "Human" on another slot does **not** carry over the human flag
+  (`ChoosePlayerMenu::EventSelectHuman`, `:79`) — 2–4 humans can be chosen;
+* the starting values of `menu_choose_player_menu_loop` (`:1883`): RED — human,
+  GREEN — human, BLUE/GRAY — empty;
+* `EventDone` requires two humans: `There must be at least two human players to
+  begin a hot seat game.` (`_(06ec)`); computers in the mix are admissible.
 
-**Цикл и ввод** (`max_app/src/local.rs`):
+**The loop and the input** (`max_app/src/local.rs`):
 
-* `State.player_team` переключается на активного человека в начале его хода —
-  выделение, приказы, панели, туман и курсор смотрят на него (`GameManager_PlayerTeam`);
-  в начале хода выделение сбрасывается (`hud.clear_interaction`);
-* при смене человеческой команды открывается `LocalGame::notice`
-  (`hotseat::TurnNotice`); пока он открыт, `local_update` **не обновляется и не
-  отсчитывает таймер**, а `handle_session_input` принимает только подтверждение
-  (клик по `OK`/Enter/Esc) — как цикл, стоящий в `DialogMenu::Run()`;
-* ход ИИ (если он есть между людьми) идёт сам, без окна: во время него приказы
-  и выделение заблокированы (`LocalGame::input_blocked`), панели/миникарта
-  остаются только просмотром;
-* `End Turn` и таймер `settings["timer"]` работают **на каждую человеческую
-  команду** отдельно (`timer_left` переинициализируется в начале хода команды);
-* hot-seat всегда turn-based (`LocalSetup::effective_play_mode`), как
+* `State.player_team` switches to the active human at the start of their turn —
+  the selection, the orders, the panels, the fog and the cursor look at them (`GameManager_PlayerTeam`);
+  at the start of the turn the selection is reset (`hud.clear_interaction`);
+* on a change of the human team `LocalGame::notice` opens
+  (`hotseat::TurnNotice`); while it is open, `local_update` **does not update and does
+  not count the timer**, and `handle_session_input` accepts only a confirmation
+  (a click on `OK`/Enter/Esc) — like a loop standing in `DialogMenu::Run()`;
+* the AI turn (if there is one between humans) plays itself, without the window: during it the orders
+  and the selection are blocked (`LocalGame::input_blocked`), the panels/minimap
+  remain view-only;
+* `End Turn` and the timer `settings["timer"]` work **for each human
+  team** separately (`timer_left` is re-initialized at the start of the team's turn);
+* hot-seat is always turn-based (`LocalSetup::effective_play_mode`), like
   `GameManager_UpdateHumanPlayerCount`;
-* `mission_category = MISSION_CATEGORY_HOT_SEAT` (`HotSeat` в max_core),
-  имена команд — `LocalSetup::display_name` (в hot-seat всегда `* Team`);
-* `player_team` на старте партии — `PLAYER_TEAM_ALIEN`, чтобы окно увидела и
-  первая команда; итог партии (`LocalOutcome::team`) — команда, на чьём ходу
-  закрылся раунд, как `GameManager_PlayerTeam` в C++;
-* сохранение `MXLS` — версия **2** (добавлен флаг `hot_seat`), файлы версии 1
-  отклоняются.
+* `mission_category = MISSION_CATEGORY_HOT_SEAT` (`HotSeat` in max_core),
+  the team names — `LocalSetup::display_name` (in hot-seat always `* Team`);
+* `player_team` at the start of a match — `PLAYER_TEAM_ALIEN`, so that the first
+  team sees the window as well; the outcome of the match (`LocalOutcome::team`) — the team on whose turn
+  the round closed, like `GameManager_PlayerTeam` in C++;
+* the `MXLS` save — version **2** (the `hot_seat` flag added), version 1 files
+  are rejected.
 
-**Тесты**: `max_app/tests/hot_seat.rs` (13) — форма hot-seat (флаг человека не
-переезжает, заголовок, `_(06ec)`), принудительный turn-based, окно перехода у
-первого и последующих игроков, чередование RED ↔ GREEN, ходы всех четырёх
-человек по порядку, ИИ между людьми, «окно морозит таймер», «управление только
-своими юнитами» (чужой не выделяется, приказы чужой команды не меняются, при
-смене игрока выделение сброшено), блокировка ввода на ходу ИИ и на окне
-перехода, отрисовка окна (`HELPFRAM` + кнопка `OK` + текст), `Hot Seat Menu` в
-кадре 640×480 и `Multiplayer Menu`.
+**Tests**: `max_app/tests/hot_seat.rs` (13) — the hot-seat form (the human flag does
+not move, the title, `_(06ec)`), the forced turn-based mode, the transition window at
+the first and the subsequent players, the RED ↔ GREEN alternation, the turns of all four
+humans in order, the AI between humans, "the window freezes the timer", "control of one's own
+units only" (another's is not selected, another team's orders do not change, on a
+change of the player the selection is reset), the blocking of the input during the AI turn and on the
+transition window, the drawing of the window (`HELPFRAM` + the `OK` button + the text), `Hot Seat Menu` in
+the 640×480 frame and `Multiplayer Menu`.
 
-**Кадры**: `cargo run -p max_app --no-default-features --example sp_frames -- ../max-original ../build`
-→ `build/hs-players.png` (Hot Seat Menu, 2 человека + ИИ),
-`build/hs-turn.png` (окно «Red Team: Begin turn.»), `build/hs-turn2.png`
-(окно GREEN), `build/hs-game.png` (ход второго человека), `build/hs-ai.png`
-(окно RED после хода компьютера).
+**Frames**: `cargo run -p max_app --no-default-features --example sp_frames -- ../max-original ../build`
+→ `build/hs-players.png` (Hot Seat Menu, 2 humans + an AI),
+`build/hs-turn.png` (the "Red Team: Begin turn." window), `build/hs-turn2.png`
+(the GREEN window), `build/hs-game.png` (the second human's turn), `build/hs-ai.png`
+(the RED window after the computer's turn).
 
-**Открытые вопросы M-HS**
+**M-HS open questions**
 
-* Экран `Hot Seat Scenarios` (`MISSION_CATEGORY_MULTI_PLAYER_SCENARIO`) и
-  `Load Hot Seat Game` (`SaveLoadMenu_MenuLoop(MISSION_CATEGORY_HOT_SEAT)`) не
-  портированы — кнопки выводят статус.
-* Кланы (`ClanSelectMenu`) реализованы: 8 карточек с логотипами, Random/
-  Cancel/?/Done, выбранный клан пишется в `LocalSetup::team_clans` и
-  применяется к стартовым атрибутам юнитов (`NewGameConfig::clans`).
-  Под карточками выводятся описание архетипа (`description.en-US` из
-  `SC_CLANS`, таблица `CLAN_DESCRIPTIONS`) и таблица бонусов по юнитам
-  (`CLAN_TRADEOFFS`, порядок `ClanSelectMenu::DrawClanUpgrades`).
-* Полная запись V70 для hot-seat не появилась (общий пункт M-SP).
+* The `Hot Seat Scenarios` screen (`MISSION_CATEGORY_MULTI_PLAYER_SCENARIO`) and
+  `Load Hot Seat Game` (`SaveLoadMenu_MenuLoop(MISSION_CATEGORY_HOT_SEAT)`) are not
+  ported — the buttons print the status.
+* The clans (`ClanSelectMenu`) are implemented: 8 cards with logos, Random/
+  Cancel/?/Done, the selected clan is written to `LocalSetup::team_clans` and
+  applied to the starting attributes of the units (`NewGameConfig::clans`).
+  Under the cards the description of the archetype is shown (`description.en-US` from
+  `SC_CLANS`, the table `CLAN_DESCRIPTIONS`) and the table of the bonuses per unit
+  (`CLAN_TRADEOFFS`, the order of `ClanSelectMenu::DrawClanUpgrades`).
+* The full V70 write for hot-seat has not appeared (a shared M-SP item).
 
-### M-NET — Сетевая игра (Horizon) — работает; доводки **реализовано (v1.3)**
+### M-NET — Network game (Horizon) — works; the refinements **implemented (v1.3)**
 
-Уже работает: 2 клиента × 10 ходов headless (`live-smoke.sh`) и партия в окне
-(6 ходов, приказы `38`, чат `18`, барьеры `45/52/53/54` без таймаутов).
-Доводки M-NET (v1.3) устранили два обхода UX, без которых Create не достигал
-стадии игры:
+Already working: 2 clients × 10 headless turns (`live-smoke.sh`) and a match in a window
+(6 turns, orders `38`, chat `18`, barriers `45/52/53/54` without timeouts).
+The M-NET refinements (v1.3) removed two UX workarounds without which Create did not reach
+the game stage:
 
-**1. Ретрай первого подключения (`Create game → Join → SessionHandle::start`).**
-Сессия headless запускается 10–15 с, и первый `ENet connect` завершался с
-`connect timed out after 10s`. Теперь `max_app/src/net.rs`:
-`JoinRetryPolicy { attempts, timeout, budget }` и `retry_join` — те же
-принципы, что у `ReconnectPolicy` (транспорт + resume-54, см.
-`protocol.md` §9), но **для первого** подключения:
+**1. A retry of the first connection (`Create game → Join → SessionHandle::start`).**
+A headless session takes 10–15 s to start, and the first `ENet connect` ended with
+`connect timed out after 10s`. Now `max_app/src/net.rs`:
+`JoinRetryPolicy { attempts, timeout, budget }` and `retry_join` — the same
+principles as in `ReconnectPolicy` (transport + resume-54, see
+`protocol.md` §9), but **for the first** connection:
 
-* задержки `1, 2, 3, 5, 8, 11` с (`JOIN_RETRY_BACKOFF`), окно 30 с;
-* таймаут одной попытки — 4 с (ENet connect + `TP 00`), по умолчанию
-  6 попыток; `--join-retry-attempts N` / `--join-retry-timeout S`
-  (только `--connect`/`--ui`; `0` попыток = одна попытка без ретраев);
-* статус в окне: `Session warming up — attempt N/M` через
-  `FrameSink::join_status`; в логе — `join: сессия разогревается — попытка N`;
-* `CreateForm`: `create_game` → сразу `InSession` с ретраем, в список игр не
-  возвращает; `Horizon JoinGame` тоже повторяется, если сервер ещё не
-  зарегистрировал игру (`join_horizon_with_retry`).
+* the delays `1, 2, 3, 5, 8, 11` s (`JOIN_RETRY_BACKOFF`), a window of 30 s;
+* the timeout of one attempt — 4 s (ENet connect + `TP 00`), by default
+  6 attempts; `--join-retry-attempts N` / `--join-retry-timeout S`
+  (only `--connect`/`--ui`; `0` attempts = one attempt without retries);
+* the status in the window: `Session warming up — attempt N/M` via
+  `FrameSink::join_status`; in the log — the line `join: сессия разогревается — попытка N` (quoted log, RU);
+* `CreateForm`: `create_game` → immediately `InSession` with a retry, it does not
+  return to the list of games; `Horizon JoinGame` is repeated too if the server has not
+  registered the game yet (`join_horizon_with_retry`).
 
-**2. `data_hash` по умолчанию (без `--handshake-patches`).**
-Сервер без `PATCHES.RES` в `game_data` считает хэш как
-`SHA256(MAX.RES) + ""` (64 hex). Клиент без явного флага
-(`handshake_data_hashes`) пробует по порядку:
+**2. `data_hash` by default (without `--handshake-patches`).**
+A server without `PATCHES.RES` in `game_data` computes the hash as
+`SHA256(MAX.RES) + ""` (64 hex). A client without the explicit flag
+(`handshake_data_hashes`) tries in order:
 
-1. полный хэш `SHA256(MAX.RES) ‖ SHA256(PATCHES.RES)` (128 hex);
-2. после `TP 03 reason=GameData` — один раз переподключается с хэшем только
-   `MAX.RES` (64 hex), **тикет тот же** (повторного `JoinGame` нет —
+1. the full hash `SHA256(MAX.RES) ‖ SHA256(PATCHES.RES)` (128 hex);
+2. after `TP 03 reason=GameData` — it reconnects once with the hash of `MAX.RES`
+   only (64 hex), **the ticket is the same** (there is no repeated `JoinGame` —
    `start_with_hash_fallback`);
-3. повторный отказ `GameData` или отказ другой причины (`Version`,
-   `SessionTicket`, `Unknown`) — ошибка; для `GameData` с подсказкой
-   `--handshake-patches <PATCHES.RES сервера>`, без fallback.
+3. a repeated `GameData` refusal or a refusal for another reason (`Version`,
+   `SessionTicket`, `Unknown`) — an error; for `GameData` with the hint
+   `--handshake-patches <PATCHES.RES of the server>`, without a fallback.
 
-Явный `--handshake-patches` сохраняет прежнее поведение: ровно один вариант
-хэша, fallback выключен.
+The explicit `--handshake-patches` keeps the previous behavior: exactly one hash
+variant, the fallback switched off.
 
-**Тесты** (`max_app/src/net.rs`, 7 модульных + UI-тест):
+**Tests** (`max_app/src/net.rs`, 7 unit tests + a UI test):
 
-* `join_backoff_is_one_two_three_five_eight_eleven` — расписание и `0`;
-* `join_retry_succeeds_on_the_second_attempt_after_backoff` — мок-коннектор:
-  1-я попытка завершается ошибкой, 2-я проходит; `start_paused` фиксирует ровно 1 с
+* `join_backoff_is_one_two_three_five_eight_eleven` — the schedule and `0`;
+* `join_retry_succeeds_on_the_second_attempt_after_backoff` — a mock connector:
+  the 1st attempt ends with an error, the 2nd passes; `start_paused` records exactly 1 s of
   backoff;
-* `join_retry_attempt_timeout_is_bounded_by_the_policy` — тайм-контроль:
-  2 попытки по 2 с + 1 с backoff = 5 с, без зависания;
-* `game_data_reject_falls_back_to_the_max_only_hash` — мок отвергает полный
-  хэш, принимает MAX-only; сессия стартует, MAX-часть та же;
-* `version_reject_is_neither_retried_nor_fallen_back` — другой `TP 03` не
-  запускает fallback;
-* `handshake_hashes_try_full_then_max_only_by_default` — варианты хэша,
-  явный флаг и отсутствующий локальный `PATCHES.RES`;
-* `join_progress_status_names_the_attempt_and_the_fallback` — строка статуса;
+* `join_retry_attempt_timeout_is_bounded_by_the_policy` — a time control:
+  2 attempts of 2 s + 1 s of backoff = 5 s, without hanging;
+* `game_data_reject_falls_back_to_the_max_only_hash` — the mock rejects the full
+  hash, accepts MAX-only; the session starts, the MAX part is the same;
+* `version_reject_is_neither_retried_nor_fallen_back` — another `TP 03` does not
+  trigger the fallback;
+* `handshake_hashes_try_full_then_max_only_by_default` — the hash variants,
+  the explicit flag and a missing local `PATCHES.RES`;
+* `join_progress_status_names_the_attempt_and_the_fallback` — the status line;
 * UI: `ui::tests::create_form_creates_a_game_and_enters_the_session_with_mock_client`
-  — Create сразу `InSession`, `CreateGame` один раз, `ListGames` не
-  повторяется.
+  — Create immediately `InSession`, `CreateGame` once, `ListGames` not
+  repeated.
 
-**Живой smoke** — `bash max-brh-cicd/scripts/live-smoke.sh 10` **без**
-`--handshake-patches`: оба клиента получают `TP 03 GameData`, переподключаются
-с 64-символьным хэшем и проходят 10 ходов; скрипт проверяет
-`data_hash=<hex>(64)` и отсутствие `Session failed` в `a.log`/`b.log`.
+**A live smoke** — `bash max-brh-cicd/scripts/live-smoke.sh 10` **without**
+`--handshake-patches`: both clients get `TP 03 GameData`, reconnect
+with the 64-character hash and pass 10 turns; the script checks
+`data_hash=<hex>(64)` and the absence of `Session failed` in `a.log`/`b.log`.
 
-Открытые вопросы: spectator (нет `TEAM_TYPE_SPECTATOR`/снапшота) и полный
-SNAP для реконнекта — см. `protocol.md` §9.2/§12. Реконнект в идущую партию
-реализован через ENet+`TP 00`, продолжение lockstep и resume-54 (без SNAP:
-54 покрывает юнитов/экономику своей команды). `--handshake-patches` остаётся
-аварийным переопределением. Три клиента проверены `live-smoke-3.sh`.
+Open questions: the spectator (there is no `TEAM_TYPE_SPECTATOR`/snapshot) and a full
+SNAP for a reconnect — see `protocol.md` §9.2/§12. A reconnect into an ongoing match
+is implemented via ENet+`TP 00`, the continuation of lockstep and resume-54 (without SNAP:
+54 covers the units/economy of one's own team). `--handshake-patches` remains
+an emergency override. Three clients have been checked by `live-smoke-3.sh`.
 
-## Порядок
+## Order
 
-M-SP — реализовано → M-HS — реализовано → M-NET-доводки — реализовано. Каждый этап: коммит + тесты +
-скриншот-свидетельство.
+M-SP — implemented → M-HS — implemented → the M-NET refinements — implemented. Each stage: a commit + tests +
+a screenshot as evidence.
 
-## Общее для всех режимов
+## Common to all modes
 
-- Визуал: все экраны по C++-ресурсам; регресс-сверка кадров с эталонами C++-порта
+- The visuals: all screens follow the C++ resources; the regression comparison of the frames against the goldens of the C++ port
   (`build/run/dbg.png`, `build/smoke-window.png`).
-- Тесты: все тесты workspace max-brh успешны; смоук-скрипты повторяемы.
-- Артефакт: Windows UI + Linux пересобираются после каждого этапа.
+- The tests: all the tests of the max-brh workspace pass; the smoke scripts are repeatable.
+- The artifact: the Windows UI + Linux are rebuilt after each stage.
