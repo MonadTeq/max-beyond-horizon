@@ -1,60 +1,61 @@
-# SENTRY и MANUAL — полный разбор механик оригинала
+# SENTRY and MANUAL — a complete breakdown of the original mechanics
 
-Версия 0.1 (Аналитик) · 2026-11-29. Источники: Klei (код), Interplay (SC_UNITS/SC_ATTRI, строки бинарника, readme).
+Version 0.1 (Analyst) · 2026-11-29. Sources: Klei (code), Interplay (SC_UNITS/SC_ATTRI, binary strings, readme).
 
 ## A. SENTRY
 
-### Что делает приказ сам по себе
-`ORDER_SENTRY` → `ProcessOrderSentry` (units_manager.cpp:3029) — **только анимация**. Ни движения, ни скана, ни выстрела. Отличие от Await: Await каждый кадр вызывает `PerformAutoSurvey` + `Animate` (:2606), sentry — только `Animate` → **на sentry авто-разведка отключена**.
+### What the order does by itself
+`ORDER_SENTRY` → `ProcessOrderSentry` (units_manager.cpp:3029) — **animation only**. No movement, no scan, no shot. The difference from Await: Await calls `PerformAutoSurvey` + `Animate` every frame (:2606), sentry calls only `Animate` → **auto-survey is disabled on sentry**.
 
-### Реакционный огонь — отдельная машина
-`CheckReaction` (units_manager.cpp:4709): гейты — `shots > 0` (первый и главный), не в delayed, враг в range, валидная цель, `ShouldAttack`. `ShouldAttack` (:4623):
-- **TurnBased ИЛИ ORDER_SENTRY** → атаковать (:4653-4654);
-- иначе (SimMoves, не sentry) → только **ответный** огонь: `unit2->shots > 0 && !disabled_reaction_fire` (:4660-4691) — здесь живёт Manual.
+### Reaction fire — a separate machine
+`CheckReaction` (units_manager.cpp:4709): the gates are — `shots > 0` (the first and main one), not in delayed, enemy in range, valid target, `ShouldAttack`. `ShouldAttack` (:4623):
+- **TurnBased OR ORDER_SENTRY** → attack (:4653-4654);
+- otherwise (SimMoves, not sentry) → only **return** fire: `unit2->shots > 0 && !disabled_reaction_fire` (:4660-4691) — Manual lives here.
 
 ### Sentry vs Await vs Idle
 | | Await | Sentry | Idle |
 |---|---|---|---|
-| Покадрово | AutoSurvey+Animate | только Animate | ничего |
-| Авто-огонь SimMoves | нет (только ответный) | **да** (любой видимый в радиусе) | нет |
-| Пошагово | стреляет (как все) | то же | нет |
-| Tab-выбор | да | **пропускается** | пропускается |
+| Per frame | AutoSurvey+Animate | Animate only | nothing |
+| Auto-fire in SimMoves | no (return fire only) | **yes** (any visible unit in range) | no |
+| Turn-based | shoots (like everyone) | the same | no |
+| Tab selection | yes | **skipped** | skipped |
 
-### Кто может (и зачем небоевым)
-Пункт — по флагу `SENTRY_UNIT` (0x04000000) из `SC_UNITS`: есть у **всех мобильных** (включая небоевых), турелей, мин; нет у зданий. Меню оружие НЕ проверяет.
+### Who can have it (and why non-combat units do)
+The item comes from the `SENTRY_UNIT` (0x04000000) flag in `SC_UNITS`: present on **all mobile units** (including non-combat ones), turrets, mines; absent on buildings. The menu does NOT check for weapons.
 
-**Ответ «зачем небоевым»:** это штатное поведение оригинала, не дефект:
-1. Флаг — класс юнита (меню/поведение), не «есть оружие»; Interplay дала его всем мобильным.
-2. Огня не будет никогда: гейт `shots > 0` в `CheckReaction` (:4712); у небоевых shots=0.
-3. Польза для небоевых: «заморозить» юнита без авто-разведки, исключить из Tab, отдать AI-задачам (`Task_IsReadyToTakeOrders`).
-4. У МИН sentry = состояние «взведена» (`Access_GetEnemyMineOnSentry`, access.cpp:2042).
+**The answer to "why non-combat units":** this is the original's regular behavior, not a defect:
+1. The flag is a unit-class flag (menu/behavior), not "has a weapon"; Interplay gave it to all mobile units.
+2. Fire will never happen: the `shots > 0` gate in `CheckReaction` (:4712); for non-combat units shots=0.
+3. The benefit for non-combat units: "freeze" a unit without auto-survey, exclude it from Tab, hand it to AI tasks (`Task_IsReadyToTakeOrders`).
+4. For MINES sentry is the "armed" state (`Access_GetEnemyMineOnSentry`, access.cpp:2042).
 
 ## B. MANUAL
-- Пункт только в SimMoves, `ammo > 0`, не диверсант (units_manager.cpp:544-548).
-- Клик: toggle `disabled_reaction_fire`; **если юнит на sentry — переводит в AWAIT** (:536-538).
-- Единственное боевое чтение: SimMoves-ветка `ShouldAttack` (:4660) — отключает только автОТВЕТНЫЙ огонь. Движение/явные атаки/курсор не затрагиваются.
+- The item exists only in SimMoves, `ammo > 0`, not an infiltrator (units_manager.cpp:544-548).
+- Click: toggles `disabled_reaction_fire`; **if the unit is on sentry — switches it to AWAIT** (:536-538).
+- The only combat read: the SimMoves branch of `ShouldAttack` (:4660) — disables only the auto RETURN fire. Movement/explicit attacks/the cursor are unaffected.
 
-## C. Связь
-Взаимоисключающие режимы по построению UI: Manual снимает sentry; sentry-клик сбрасывает manual (:390), auto_survey (:391), путь (:389).
+## C. Relationship
+Mutually exclusive modes by UI construction: Manual clears sentry; a sentry click resets manual (:390), auto_survey (:391), the route (:389).
 
-## D. Порт: реализовано / расходится
-**Реализовано:** приказ/обработчик, вся реакционная машина, поле+сеть P1, меню обоих пунктов, флаги 93/93.
+## D. Port: implemented / diverges
+**Implemented:** the order/handler, the whole reaction machine, the field + P1 networking, the menu items for both, flags 93/93.
 
-**Расхождения (требуют решения):**
-1. Manual на sentry-юните: C++ снимает sentry→AWAIT; порт сохраняет приказ (флаг инертен — ветка sentry раньше проверки manual).
-2. Sentry-клик не сбрасывает manual/auto_survey/путь (C++ сбрасывает).
-3. Осознанное отклонение владельца (задокументировано): Manual переводит клик вооружённого самолёта в «зависание».
+**Divergences (need a decision):**
+1. Manual on a sentry unit: C++ switches sentry→AWAIT; the port keeps the order (the flag is inert — the sentry branch precedes the manual check).
+2. A sentry click does not reset manual/auto_survey/the route (C++ resets them).
+3. A deliberate owner deviation (documented): Manual turns an armed aircraft's click into a "hover".
 
-**Статус 2026-11-29 (Разработчик): п. 1–2 закрыты, п. 3 — без изменений.**
-`Manual` на sentry-юните теперь переводит приказ в `AWAIT`/`EXECUTING_ORDER`
-одним тогглом флага (`max_app::App::activate_unit_menu_item`); sentry-клик
-сбрасывает `disabled_reaction_fire`, `auto_survey` и путь — `unit.path = nullptr`
-уходит пакетом 38 (как `Remote_SendNetPacket_38`, `units_manager.cpp:394`), флаг и
-приказ — пакетом 08. Пакет 08 собирается процессором **по новому приказу**
-(`Remote_Init`, `remote.cpp:661-724`; `unitmenu::order_with_reaction_fire`):
-P1 для `SENTRY`, P3 для `AWAIT` — иначе ядро отвергает его как malformed
-(`events::apply_packet_08`). Регресс-тесты:
+**Status 2026-11-29 (Developer): items 1–2 closed, item 3 — unchanged.**
+`Manual` on a sentry unit now switches the order to `AWAIT`/`EXECUTING_ORDER`
+with a single flag toggle (`max_app::App::activate_unit_menu_item`); a sentry
+click resets `disabled_reaction_fire`, `auto_survey` and the route —
+`unit.path = nullptr` goes in packet 38 (as `Remote_SendNetPacket_38`,
+`units_manager.cpp:394`), the flag and the order — in packet 08. Packet 08 is
+assembled by the processor **from the new order** (`Remote_Init`,
+`remote.cpp:661-724`; `unitmenu::order_with_reaction_fire`): P1 for `SENTRY`,
+P3 for `AWAIT` — otherwise the core rejects it as malformed
+(`events::apply_packet_08`). Regression tests:
 `max_app/tests/unit_menu_actions.rs::{manual_item_leaves_sentry_for_await_and_toggles_the_flag, sentry_item_clears_the_manual_flag_auto_survey_and_the_route}`,
 unit — `unitmenu::tests::reaction_fire_order_matches_the_processor_of_the_new_order`.
-CRC/дайджесты не изменились (AI-сценарии меню не открывают): 2145 тестов
-зелёные, `unit-menu.qa` + golden PASS.
+CRCs/digests are unchanged (AI scenarios do not open the menu): 2,145 tests
+green, `unit-menu.qa` + golden PASS.

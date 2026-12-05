@@ -1,18 +1,19 @@
-# Анализ
+# Analysis
 
-Материалы анализа: реверс-инжиниринг оригинала, сверка визуала и поведения с C++-портом.
+Analysis materials: reverse engineering of the original, visual and behavior
+verification against the C++ port.
 
-| Документ | Содержимое |
+| Document | Contents |
 |---|---|
-| [visual-1to1-status.md](visual-1to1-status.md) | Статус визуального паритета 1:1: форматы ресурсов (WRL, simple/big image, спрайты, курсоры), раскладка окна, план A–F, риски |
-| [reverse-engineering.md](reverse-engineering.md) | Указатель на RE-артефакты в `max-original-dasm/` |
-| [mechanics-coast-shot-splash.md](mechanics-coast-shot-splash.md) | ТЗ для Разработчика: побережье (`SURFACE_TYPE_COAST`), скорость за выстрел (`UpdateInfoDisplay`), сплэш (`ATTRIB_ATTACK_RADIUS`) — правила оракулов и статус порта |
+| [visual-1to1-status.md](visual-1to1-status.md) | 1:1 visual parity status: resource formats (WRL, simple/big image, sprites, cursors), window layout, plans A–F, risks |
+| [reverse-engineering.md](reverse-engineering.md) | An index of the RE artifacts in `max-original-dasm/` |
+| [mechanics-coast-shot-splash.md](mechanics-coast-shot-splash.md) | A spec for the Developer: coast (`SURFACE_TYPE_COAST`), speed per shot (`UpdateInfoDisplay`), splash (`ATTRIB_ATTACK_RADIUS`) — oracle rules and port status |
 
-## Где лежат RE-материалы
+## Where the RE materials live
 
-Основные артефакты дизассемблирования — в `max-original-dasm/`:
-- `TOOLS.md` — инструменты и процедуры;
-- `tools/dosbox/entry-strategy.md`, `runtime-placement.md` — динамический анализ (вход 0x26C714 и пр.);
-- `functions-named.csv` — каталог функций с именами C++;
-- `formats/*.md` — спецификации форматов (RES, WRL, SPW/спрайты);
-- эталонные Python-парсеры в `tools/`.
+The main disassembly artifacts are in `max-original-dasm/`:
+- `TOOLS.md` — tools and procedures;
+- `tools/dosbox/entry-strategy.md`, `runtime-placement.md` — dynamic analysis (entry 0x26C714 etc.);
+- `functions-named.csv` — a catalog of functions with C++ names;
+- `formats/*.md` — format specifications (RES, WRL, SPW/sprites);
+- reference Python parsers in `tools/`.

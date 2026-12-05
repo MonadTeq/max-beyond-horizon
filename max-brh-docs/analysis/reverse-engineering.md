@@ -1,27 +1,27 @@
-# Анализ: реверс-инжиниринг оригинала (указатель)
+# Analysis: reverse engineering of the original (index)
 
-Реверс-инжиниринг оригинальной `MAXRUN.EXE` (DOS/4GW, Watcom) ведётся в
-каталоге `max-original-dasm/` как вспомогательная линия: основной источник
-истины для порта — C++-код `max-cpp-port/`, RE используется для верификации
-и пробелов.
+Reverse engineering of the original `MAXRUN.EXE` (DOS/4GW, Watcom) is carried
+out in the `max-original-dasm/` directory as a supporting line: the primary
+source of truth for the port is the C++ code in `max-cpp-port/`; RE is used
+for verification and for the gaps.
 
-## Ключевые установленные факты
+## Key established facts
 
-- Формат: MZ + DOS/32A v9.1.2 (bound) + LE; объекты 1-базовые (#1 код 0x10000,
-  #2 ISR COM2, #3 данные 0x150000).
-- Статический вход игры: **0x10C704**; рантайм (под DOSBox-X): obj#1 по базе
-  0x170010, вход **0x26C714** (`runtime = static + 0x160010`), main() = 0x20884E.
-- Сопоставление с C++: 18 372 строки бинаря, 2583 сопоставлены с файлами C++.
-- Каталог функций (radare2 + LE-fixups): 6857 функций, 159 с именами C++.
+- Format: MZ + DOS/32A v9.1.2 (bound) + LE; objects are 1-based (#1 code 0x10000,
+  #2 ISR COM2, #3 data 0x150000).
+- Static game entry: **0x10C704**; runtime (under DOSBox-X): obj#1 at base
+  0x170010, entry **0x26C714** (`runtime = static + 0x160010`), main() = 0x20884E.
+- Mapping to C++: 18,372 lines of the binary, 2,583 mapped to C++ files.
+- Function catalog (radare2 + LE fixups): 6,857 functions, 159 with C++ names.
 
-## Артефакты
+## Artifacts
 
-| Что | Где |
+| What | Where |
 |---|---|
-| Плоский образ, строки, каталог функций | `max-original-dasm/{maxrun.flat,01-strings.txt,string-matches.csv,functions-named.csv}` |
-| Форматы (RES/WRL/спрайты/звук) | `max-original-dasm/formats/*.md` + эталонные парсеры `tools/` |
-| Динамический анализ (DOSBox-X) | `max-original-dasm/tools/dosbox/*.md` |
-| Находки по коду (структуры/перечисления) | `max-original-dasm/findings-order-state-cargo.md` (R2: `UnitInfo.state`=0x3E, состояния 0x0A/0x15 не используются; R4: раскладка `Cargo` 6×int16, `power`/`life` — дельты баланса комплекса) |
-| Инструменты и процедуры | `max-original-dasm/TOOLS.md`, `README.md` |
+| Flat image, strings, function catalog | `max-original-dasm/{maxrun.flat,01-strings.txt,string-matches.csv,functions-named.csv}` |
+| Formats (RES/WRL/sprites/sound) | `max-original-dasm/formats/*.md` + reference parsers in `tools/` |
+| Dynamic analysis (DOSBox-X) | `max-original-dasm/tools/dosbox/*.md` |
+| Code findings (structures/enums) | `max-original-dasm/findings-order-state-cargo.md` (R2: `UnitInfo.state`=0x3E, states 0x0A/0x15 are unused; R4: `Cargo` layout 6×int16, `power`/`life` are the complex balance deltas) |
+| Tools and procedures | `max-original-dasm/TOOLS.md`, `README.md` |
 
-Детали — в указанных файлах; этот документ — только карта.
+Details are in the referenced files; this document is only a map.
