@@ -1,13 +1,14 @@
 name: CI
 
 # Builds the game client (game-client) and runs the repository locks: `cargo fmt
-# --check`, the English-comment lock, the UTF-8/BOM lock and the test-placement
-# grep (no build needed), then `cargo check` + the PR-fast nextest lane (profile
-# `ci`, default configuration) + `cargo test --doc`, plus two cheap feature
-# lanes: `sound` (all-targets check + the audio-bearing binaries) and headless
-# (all-targets check + the CLI/main-thread-stack binaries). `cargo clippy` is a
-# blocking gate (`-D warnings`) with a documented allowlist of conscious
-# exceptions (conventions.md §2.3/§6.3). The heavy
+# --check`, the English-comment lock, the UTF-8/BOM and mojibake lock, the
+# test-placement grep (no build needed), the file-size lock (HR-2.2) and the
+# unsafe-justification lock (HR-3.5), then `cargo check` + the PR-fast nextest
+# lane (profile `ci`, default configuration) + `cargo test --doc`, plus two cheap
+# feature lanes: `sound` (all-targets check + the audio-bearing binaries) and
+# headless (all-targets check + the CLI/main-thread-stack binaries). `cargo
+# clippy` is a blocking gate (`-D warnings`) with a documented allowlist of
+# conscious exceptions (conventions.md §2.3/§6.3). The heavy
 # AI grids, the full `.qa` scenario bank and the soak reproducers belong to the
 # nightly lane (.github/workflows/nightly.yml, cicd/scripts/nightly.sh;
 # qa/plans/test-optimization.md §5.2/§6.1). QA golden and soak stages
@@ -38,14 +39,19 @@ jobs:
           toolchain: 1.94.0
           components: rustfmt, clippy
 
-      - name: Repo gates (fmt, comments, UTF-8/BOM, test placement, insta policy)
+      - name: Repo gates (fmt, comments, UTF-8/BOM/mojibake, test placement, insta policy, file sizes, unsafe)
         # "CI is the only judge" (conventions §0.3): the locks that need no
         # build. `cargo fmt --check` is Rust rule 7; the comment lock is the
         # same script as ci.sh stage 0/4 (AGENTS.md item 6, decision 3); the
-        # encoding lock rejects non-UTF-8/BOM text (decision 2); the placement
-        # grep keeps new integration tests out of `src/` against the PLAN.md §8
-        # baseline (decision 9); the insta lock enforces the Ar5 snapshot
-        # policy, including "no *.snap.new in the tree" (conventions.md §3.4).
+        # encoding lock rejects non-UTF-8/BOM text and the typical CP1251/UTF-8
+        # mojibake sequences in `*.rs`/`*.md` (HR-1.2/HR-1.3, decision 2); the
+        # placement grep keeps new integration tests out of `src/` against the
+        # PLAN.md §8 baseline (decision 9); the insta lock enforces the Ar5
+        # snapshot policy, including "no *.snap.new in the tree"
+        # (conventions.md §3.4); the file-size lock enforces HR-2.2 (800
+        # non-test lines, hard-requirements.md §8 grandfathered, HARD-DEBT-1);
+        # the unsafe lock enforces HR-3.5 (a SAFETY/safe comment per site, the
+        # existing unjustified sites grandfathered, HARD-DEBT-1).
         run: |
           cd game-client && cargo fmt --check
           cd "$GITHUB_WORKSPACE"
@@ -53,6 +59,8 @@ jobs:
           python3 cicd/scripts/check_utf8_bom.py
           python3 cicd/scripts/check_test_placement.py
           python3 cicd/scripts/check_insta_policy.py
+          python3 cicd/scripts/check_file_sizes.py
+          python3 cicd/scripts/check_unsafe_justification.py
 
       - name: Install build deps (gcc/cmake for vendored SDL3/ENet, X11/Wayland/ALSA/GL for GUI default)
         # default max_app = ["sdl-from-source"]: SDL3 3.4.20 is built from

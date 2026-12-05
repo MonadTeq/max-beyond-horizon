@@ -76,7 +76,11 @@ started=$(date +%s)
 # The `insta` policy lock (Ar5, `docs/conventions.md` §3.4): snapshots only in the
 # approved crate and under tests/snapshots/, the "why not golden" mark required, review
 # artifacts (*.snap.new/*.snap.pending) rejected.
-step "0/4 locks: max_net boundary + English code comments + read-only render layer + UTF-8/BOM + test placement + insta policy"
+# The hard-requirement locks (`docs/development/hard-requirements.md`): HR-2.2/HR-7.4 —
+# no new Rust file over 800 non-test lines (the §8 list is grandfathered, HARD-DEBT-1);
+# HR-3.5/HR-7.10 — every `unsafe` block/fn carries a SAFETY comment (existing sites
+# are grandfathered, HARD-DEBT-1).
+step "0/4 locks: max_net boundary + English code comments + read-only render layer + UTF-8/BOM/mojibake + test placement + insta policy + file sizes + unsafe justification"
 bash "$ROOT/cicd/scripts/check_maxnet_boundary.sh"
 PYTHON=""
 if command -v python3 >/dev/null 2>&1; then
@@ -90,8 +94,10 @@ if [ -n "$PYTHON" ]; then
     "$PYTHON" "$ROOT/cicd/scripts/check_utf8_bom.py"
     "$PYTHON" "$ROOT/cicd/scripts/check_test_placement.py"
     "$PYTHON" "$ROOT/cicd/scripts/check_insta_policy.py"
+    "$PYTHON" "$ROOT/cicd/scripts/check_file_sizes.py"
+    "$PYTHON" "$ROOT/cicd/scripts/check_unsafe_justification.py"
 else
-    echo "WARN: python not found — the Python locks (comments, render, UTF-8/BOM, test placement, insta policy) skipped"
+    echo "WARN: python not found — the Python locks (comments, render, UTF-8/BOM/mojibake, test placement, insta policy, file sizes, unsafe justification) skipped"
 fi
 
 step "1/4 game-client: cargo check + nextest (PR-fast lane; sound/headless feature lanes)"
