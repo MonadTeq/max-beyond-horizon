@@ -497,9 +497,7 @@ pub(crate) fn is_valid_candidate(
                 return true;
             };
 
-            if mode {
-                false
-            } else if !task.kind.is_unit_transferable(world, task, unit) {
+            if mode || !task.kind.is_unit_transferable(world, task, unit) {
                 false
             } else {
                 // `task->ComparePriority(GetPriority()) > 0` — the request priority
@@ -1247,15 +1245,14 @@ fn create_building_add_unit(
         return;
     }
 
-    if unit_info.unit_type == builder_type_for(*unit_type) {
-        if builder.is_none() {
-            if *op_state < create_building_state::BUILDING {
-                *op_state = create_building_state::GETTING_MATERIALS;
-                *builder = Some(unit);
-                ctx.attach(header.id, unit);
-                ctx.remind_move_finished(unit, false);
-            }
-        }
+    if unit_info.unit_type == builder_type_for(*unit_type)
+        && builder.is_none()
+        && *op_state < create_building_state::BUILDING
+    {
+        *op_state = create_building_state::GETTING_MATERIALS;
+        *builder = Some(unit);
+        ctx.attach(header.id, unit);
+        ctx.remind_move_finished(unit, false);
     }
 }
 
@@ -2329,7 +2326,7 @@ pub(crate) fn obtain_units_is_unit_usable(
         return false;
     };
 
-    units.iter().any(|unit_type| *unit_type == info.unit_type)
+    units.contains(&info.unit_type)
 }
 
 /// `TaskObtainUnits` for tests/the manager.

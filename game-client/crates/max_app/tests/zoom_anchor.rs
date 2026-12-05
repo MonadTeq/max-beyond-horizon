@@ -177,7 +177,7 @@ fn a_wheel_zoom_in_series_ends_on_the_centre_of_the_pointer_cell() {
     // ±1 cell tolerance of the owner decision is met with no offset at all.
     let map = app.map_viewport();
     assert_eq!(
-        map.screen_to_grid(MAIN_MAP.width as i32 / 2, MAIN_MAP.height as i32 / 2),
+        map.screen_to_grid(MAIN_MAP.width / 2, MAIN_MAP.height / 2),
         ANCHOR_CELL,
         "the pointer cell is at the centre of the map window"
     );
@@ -345,7 +345,7 @@ fn the_anchored_camera_renders_the_same_hd_frame() {
     assert_eq!(hd_map.zoom(), 128);
     assert_eq!(hd_map.center(), app.viewport().center());
     assert_eq!(
-        hd_map.screen_to_grid(MAIN_MAP.width as i32, MAIN_MAP.height as i32),
+        hd_map.screen_to_grid(MAIN_MAP.width, MAIN_MAP.height),
         ANCHOR_CELL,
         "the pointed cell is at the centre of the doubled map window"
     );

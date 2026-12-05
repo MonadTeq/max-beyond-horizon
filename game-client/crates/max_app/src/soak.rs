@@ -389,7 +389,7 @@ fn push_turn(
     options: &SoakOptions,
     played: u32,
 ) {
-    let rss_kb = if options.sample_every > 0 && played % options.sample_every == 0 {
+    let rss_kb = if options.sample_every > 0 && played.is_multiple_of(options.sample_every) {
         process_memory().map(|memory| memory.rss_kb)
     } else {
         None

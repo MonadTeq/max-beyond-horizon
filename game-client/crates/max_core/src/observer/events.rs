@@ -74,7 +74,7 @@ pub const DEFAULT_WATCHDOG_MILLIS: u32 = 250;
 
 /// Simulation ticks (60 Hz) that cover `millis` milliseconds, at least one.
 pub const fn ticks_for_millis(millis: u32) -> u32 {
-    let ticks = (millis as u64 * 60 + 999) / 1000;
+    let ticks = (millis as u64 * 60).div_ceil(1000);
 
     if ticks == 0 {
         1
@@ -837,10 +837,7 @@ impl AiEventStream {
         self.resource_events(view, seq, &mut events);
         self.attack_aggregates(view, seq, &mut events);
 
-        self.history.own_units_disabled = self
-            .history
-            .own_units_disabled
-            .saturating_add(u32::try_from(disabled).unwrap_or(0));
+        self.history.own_units_disabled = self.history.own_units_disabled.saturating_add(disabled);
         self.history.trim(seq);
         self.history.last_seq = seq;
         self.previous = Some(view.clone());

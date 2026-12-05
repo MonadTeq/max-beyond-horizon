@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 
 use max_app::cursor::{window_cursor, CursorId};
 use max_app::hud;
-use max_app::{App, AppConfig, InputEvent};
+use max_app::{App, AppConfig};
 use max_core::access;
 use max_core::enums::{GameStateType, PlayMode, TeamClan, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
@@ -143,7 +143,7 @@ fn world(app: &mut App, target_type: UnitType) -> (UnitId, UnitId) {
 fn click(app: &mut App, grid: Point) {
     let (x, y) = screen_point(app, grid);
 
-    let _ = lmb(app, x, y);
+    lmb(app, x, y);
 }
 
 fn set_target_state(app: &mut App, target: UnitId, order: UnitOrder) {

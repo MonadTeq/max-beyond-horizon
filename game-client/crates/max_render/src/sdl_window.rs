@@ -1349,7 +1349,7 @@ impl SdlWindow {
             return Ok(());
         }
 
-        if !self.cursors.contains_key(&key) {
+        if let std::collections::hash_map::Entry::Vacant(e) = self.cursors.entry(key) {
             if width == 0 || height == 0 {
                 return Err(WindowError::new("cursor", "Р Р…РЎС“Р В»Р ВµР Р†Р С•Р в„– РЎР‚Р В°Р В·Р СР ВµРЎР‚ Р С”РЎС“РЎР‚РЎРѓР С•РЎР‚Р В°"));
             }
@@ -1382,7 +1382,7 @@ impl SdlWindow {
             let cursor = Cursor::from_surface(surface, hot_x, hot_y)
                 .map_err(|error| WindowError::new("cursor_create", error))?;
 
-            self.cursors.insert(key, cursor);
+            e.insert(cursor);
         }
 
         if let Some(cursor) = self.cursors.get(&key) {

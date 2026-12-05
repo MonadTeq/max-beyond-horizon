@@ -350,11 +350,11 @@ fn a_destroyed_unit_fills_the_casualties_report() {
 /// A `RED` unit of `unit_type` on the first free footprint of the map.
 fn spawn_own(app: &mut App, unit_type: max_core::enums::UnitType) -> max_core::unit::UnitId {
     let flags = max_core::access::unit_type_flags(unit_type);
-    let size = i16::from(max_core::production::footprint(unit_type));
+    let size = max_core::production::footprint(unit_type);
     let map = app.state_ref().map().size;
 
-    for y in 2..i16::from(map.height) - size {
-        for x in 2..i16::from(map.width) - size {
+    for y in 2..map.height - size {
+        for x in 2..map.width - size {
             let free = (0..size).all(|dy| {
                 (0..size).all(|dx| {
                     let grid = max_core::geo::Point::new(x + dx, y + dy);

@@ -124,9 +124,7 @@ pub fn release(x: i32, y: i32) {
 
         // A release without a press (the port receives events from several places,
         // e.g. a menu transition) must not fabricate a button press.
-        if state.frames == HELD {
-            state.frames = RELEASE_FRAMES;
-        } else if state.frames > RELEASE_FRAMES {
+        if state.frames == HELD || state.frames > RELEASE_FRAMES {
             state.frames = RELEASE_FRAMES;
         }
 

@@ -171,7 +171,7 @@ fn v70_load_keeps_the_saved_team_complexes_and_clans() {
             view.team_units()[unit.team.0 as usize]
                 .complexes()
                 .iter()
-                .any(|entry| entry.id == complex.0 as i16),
+                .any(|entry| entry.id == complex.0),
             "{id:?} references complex {complex:?} which is missing from team {:?}",
             unit.team
         );

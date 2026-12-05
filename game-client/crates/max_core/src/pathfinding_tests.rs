@@ -273,7 +273,7 @@ fn ground_and_air_path_costs_are_ported() {
         steps: vec![PathStep::new(1, 0), PathStep::new(1, 0)],
     }));
     assert_eq!(ground_path_movement_cost(&state, &unit), 8);
-    assert!(ground_path_is_end_step(&unit) == false);
+    assert!(!ground_path_is_end_step(&unit));
 
     let mut air = state
         .spawn_unit(

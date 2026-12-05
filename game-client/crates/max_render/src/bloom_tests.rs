@@ -452,7 +452,7 @@ fn the_settings_defaults_and_validation() {
     assert_eq!(off.flash_radius, 3);
     assert_eq!(off.fuel_intensity_percent, 30);
     assert_eq!(off.label(), BLOOM_OFF);
-    assert!(DEFAULT_BLOOM_ENABLED, "the launch default is on");
+    const { assert!(DEFAULT_BLOOM_ENABLED, "the launch default is on") };
 
     let on = BloomSettings::on(50, 2).expect("50 %/2 px is the documented pair");
     assert!(on.enabled && on.is_on());
@@ -713,7 +713,7 @@ fn the_composite_carries_the_three_intensities() {
 
     // The gain compensates the normalised Gaussian's attenuation of a point
     // light (measured 0.6/255 without it), so 100 % is not a 1.0 uniform.
-    assert!(super::BLOOM_HALO_GAIN > 1.0);
+    const { assert!(super::BLOOM_HALO_GAIN > 1.0) };
     assert_eq!(
         BloomSettings::on(100, 2).expect("in range").intensity(),
         super::BLOOM_HALO_GAIN

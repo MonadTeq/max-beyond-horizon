@@ -1225,7 +1225,7 @@ fn spawn_alien_derelicts(
             let total = (land_tiles.len() + water_tiles.len()) as u32;
             let deployed;
 
-            if rng.generate(total) + 1 <= water_tiles.len() as u32 {
+            if rng.generate(total) < water_tiles.len() as u32 {
                 debug_assert!(!water_tiles.is_empty());
 
                 let index = rng.generate(water_tiles.len() as u32) as usize;

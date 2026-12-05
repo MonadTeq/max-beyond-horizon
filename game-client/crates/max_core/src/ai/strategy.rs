@@ -1194,7 +1194,9 @@ impl AiPlayer {
 
     /// `AiPlayer::SelectTeamClan` (`aiplayer.cpp:1109`).
     pub(crate) fn select_team_clan(&mut self, world: &mut GameState) -> TeamClan {
-        let clan = match self.strategy {
+        // `menu_team_clan_setting` — an entry setting; in max_core it is stored in
+        // `TeamInfo::team_clan` (P3) and applied by the caller layer.
+        match self.strategy {
             AiStrategy::Defensive => {
                 if world.rng.generate_i32(7) != 0 {
                     TeamClan::SevenKnights
@@ -1246,11 +1248,7 @@ impl AiPlayer {
                 }
             }
             _ => TeamClan::Random,
-        };
-
-        // `menu_team_clan_setting` — an entry setting; in max_core it is stored in
-        // `TeamInfo::team_clan` (P3) and applied by the caller layer.
-        clan
+        }
     }
 
     /// `AiPlayer::RollGreenhouseRatio` (`aiplayer.cpp:1191`).
@@ -1351,16 +1349,14 @@ impl AiPlayer {
 
             if super::attack::is_within_reach(world, &target_unit, self.player_team) {
                 self.determine_attack(world, index as u32, TASK_PRIORITY_ATTACK_MOBILE);
-            } else if self.is_enemy_team(world, target_unit.team)
-                || target_unit.team == TeamId::ALIEN
-            {
-                if (target_unit.unit_type == UnitType::Constructor
+            } else if (self.is_enemy_team(world, target_unit.team)
+                || target_unit.team == TeamId::ALIEN)
+                && ((target_unit.unit_type == UnitType::Constructor
                     && target_unit.orders == UnitOrder::Build)
                     || Self::is_key_facility(target_unit.unit_type)
-                    || (target_unit.team == TeamId::ALIEN && target_unit.environment().is_some())
-                {
-                    self.determine_attack(world, index as u32, TASK_PRIORITY_ATTACK_DEFAULT);
-                }
+                    || (target_unit.team == TeamId::ALIEN && target_unit.environment().is_some()))
+            {
+                self.determine_attack(world, index as u32, TASK_PRIORITY_ATTACK_DEFAULT);
             }
         }
 

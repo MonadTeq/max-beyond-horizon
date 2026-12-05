@@ -1937,7 +1937,7 @@ fn a_built_radar_keeps_rotating_its_sixteen_frames() {
         stringify!(assets_app_with_land())
     ));
 
-    let mut site = Point::new(40, 40);
+    let site;
     let engineer = app
         .universe_mut()
         .spawn_unit(UnitType::Engineer, TeamId::RED, Point::new(30, 30), 0)

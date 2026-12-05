@@ -1294,6 +1294,10 @@ fn state_with_missile_in_flight() -> (GameState, UnitId, UnitId, (i32, i32)) {
 }
 
 /// Perpendicular distance from a point to the line `start → end` (pixels).
+///
+/// The crate-wide `float_arithmetic` deny guards the deterministic simulation;
+/// this test-only measurement of the rendered missile path is a local exception.
+#[allow(clippy::float_arithmetic)]
 fn distance_to_line(point: (i32, i32), start: (i32, i32), end: (i32, i32)) -> f64 {
     let dx = f64::from(end.0 - start.0);
     let dy = f64::from(end.1 - start.1);
@@ -1598,7 +1602,7 @@ fn an_emergency_stop_settles_an_aircraft_on_a_cell_centre() {
     assert!(unit.path.is_none());
     assert_eq!(unit.orders, UnitOrder::Await);
     assert_eq!(unit.state, UnitOrderState::ExecutingOrder);
-    assert_eq!((unit.x, unit.y), (2 * 64 + 32, 1 * 64 + 32));
+    assert_eq!((unit.x, unit.y), (2 * 64 + 32, 64 + 32));
     assert_eq!(unit.grid, Point::new(2, 1));
 
     // Moving west (delta_x < 0) settles on the current cell's centre.
@@ -1626,7 +1630,7 @@ fn an_emergency_stop_settles_an_aircraft_on_a_cell_centre() {
     assert!(west.path.is_none());
     assert_eq!(
         (west.x, west.y),
-        (1 * 64 + 32, 1 * 64 + 32),
+        (64 + 32, 64 + 32),
         "west: the current cell"
     );
     assert_eq!(west.grid, Point::new(1, 1));

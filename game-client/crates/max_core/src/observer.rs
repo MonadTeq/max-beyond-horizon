@@ -86,17 +86,13 @@ pub const fn full_visibility_available() -> bool {
 /// Observation mode (decision D4, `ai-plugin-design.md` §4.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[derive(Default)]
 pub enum Visibility {
     /// Honest projection: exactly what the human player of the slot sees.
+    #[default]
     FogOfWar,
     /// No fog of war — **dev builds only** (unfair AI, debugging, training).
     Full,
-}
-
-impl Default for Visibility {
-    fn default() -> Self {
-        Self::FogOfWar
-    }
 }
 
 /// Why a [`PlayerView`] could not be built.
@@ -529,8 +525,8 @@ impl ViewMap {
         }
 
         Self {
-            width: i16::from(crate::geo::MAP_WIDTH),
-            height: i16::from(crate::geo::MAP_HEIGHT),
+            width: crate::geo::MAP_WIDTH,
+            height: crate::geo::MAP_HEIGHT,
             surface: map.surface.to_bytes().to_vec(),
             resources,
         }

@@ -322,11 +322,9 @@ fn do_transfer(ctx: &mut TaskCtx<'_>, source: UnitId, requestor: UnitId, materia
         return;
     }
 
-    let capacity = i32::from(
-        requestor_info
-            .base_values
-            .get_attribute(crate::unit_values::ATTRIB_STORAGE),
-    );
+    let capacity = requestor_info
+        .base_values
+        .get_attribute(crate::unit_values::ATTRIB_STORAGE);
     let storage = i32::from(requestor_info.storage);
 
     let available = match source_info.complex {
@@ -801,16 +799,19 @@ fn check_assaults_begin_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header:
 
 /// `Init` for misc classes.
 pub fn init(kind: &mut TaskKind, _ctx: &mut TaskCtx<'_>, _header: TaskHeader) -> bool {
-    match kind {
-        TaskKind::GetMaterials { .. } => true,
-        TaskKind::Repair { .. } | TaskKind::Reload { .. } | TaskKind::Upgrade { .. } => true,
-        TaskKind::RemoveRubble(_) | TaskKind::RemoveMines { .. } => true,
-        TaskKind::PlaceMines { .. } => true,
-        TaskKind::Scavenge { .. } => true,
-        TaskKind::ClearZone { .. } => true,
-        TaskKind::CheckAssaults { .. } => true,
-        _ => false,
-    }
+    matches!(
+        kind,
+        TaskKind::GetMaterials { .. }
+            | TaskKind::Repair { .. }
+            | TaskKind::Reload { .. }
+            | TaskKind::Upgrade { .. }
+            | TaskKind::RemoveRubble(_)
+            | TaskKind::RemoveMines { .. }
+            | TaskKind::PlaceMines { .. }
+            | TaskKind::Scavenge { .. }
+            | TaskKind::ClearZone { .. }
+            | TaskKind::CheckAssaults { .. }
+    )
 }
 
 /// `BeginTurn` for misc classes.
@@ -1190,15 +1191,9 @@ pub fn event_cargo_transfer(
     kind: &mut TaskKind,
     _ctx: &mut TaskCtx<'_>,
     _header: TaskHeader,
-    unit: UnitId,
+    _unit: UnitId,
 ) -> bool {
-    match kind {
-        TaskKind::GetMaterials { resource, .. } => {
-            if resource.supplier == Some(unit) || resource.requestor == Some(unit) {}
-            true
-        }
-        _ => false,
-    }
+    matches!(kind, TaskKind::GetMaterials { resource: _, .. })
 }
 
 /// `EventUnitLoaded` — not overridden.

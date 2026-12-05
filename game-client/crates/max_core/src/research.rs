@@ -97,7 +97,7 @@ fn isqrt_u128(n: u128) -> u128 {
     }
     // Initial approximation strictly above the root: 2^(ceil(bits/2)).
     let bits = 128 - n.leading_zeros();
-    let mut x = 1u128 << ((bits + 1) / 2);
+    let mut x = 1u128 << bits.div_ceil(2);
     loop {
         let y = (x + n / x) / 2;
         if y >= x {
@@ -544,7 +544,8 @@ impl UpgradeQuote {
             return false;
         }
         let cost = self.cost();
-        if cost < 0 || cost >= UPGRADE_COST_LIMIT || u32::try_from(cost).unwrap_or(u32::MAX) > gold
+        if !(0..UPGRADE_COST_LIMIT).contains(&cost)
+            || u32::try_from(cost).unwrap_or(u32::MAX) > gold
         {
             return false;
         }

@@ -70,11 +70,12 @@ pub const PANEL_ANIMATION_MS: f32 = PANEL_STEP_COUNT as f32 * PANEL_STEP_MS;
 const STEP_EPSILON_MS: f32 = 0.01;
 
 /// State of the cover plates (`MenuLandingSequence` + its panel images).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PanelPhase {
     /// No animation ever ran: the panel shows the interface and there is nothing
     /// to close. The resting state of a frame — `dt = 0`, every static frame, a
     /// headless run — so nothing changes until a driver starts the animation.
+    #[default]
     Rest,
     /// `OpenPanel` runs: step `0..=11`, offsets `0, 19, … 209`.
     Opening,
@@ -86,14 +87,6 @@ pub enum PanelPhase {
     /// `ClosePanel` finished: the plates are at rest over the interface
     /// (`AnimateStep(0)`, `menulandingsequence.cpp:152`).
     Covered,
-}
-
-impl Default for PanelPhase {
-    fn default() -> Self {
-        // A frame is uncovered until the presentation asks for the animation:
-        // this is what keeps every existing 1:1 frame unchanged.
-        Self::Rest
-    }
 }
 
 /// The `MenuLandingSequence` animation clock and its 12-frame progress.

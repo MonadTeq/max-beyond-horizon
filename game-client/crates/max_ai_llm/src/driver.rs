@@ -505,7 +505,7 @@ impl LlmDriver {
 
         let mut messages = Vec::new();
 
-        while let Some(message) = results.try_recv().ok() {
+        while let Ok(message) = results.try_recv() {
             messages.push(message);
         }
 

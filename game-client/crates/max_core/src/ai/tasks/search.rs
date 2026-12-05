@@ -909,29 +909,29 @@ fn auto_survey_spiral(
                     direction_difference = 8 - direction_difference;
                 }
 
-                if !*location_found || direction_difference > i32::from(*direction2) {
-                    if auto_survey_can_reach(ctx, &info, map.as_ref(), *position) {
-                        *location_found = true;
-                        *destination = *position;
-                        *direction2 = direction_difference as u16;
+                if (!*location_found || direction_difference > i32::from(*direction2))
+                    && auto_survey_can_reach(ctx, &info, map.as_ref(), *position)
+                {
+                    *location_found = true;
+                    *destination = *position;
+                    *direction2 = direction_difference as u16;
 
-                        // `backup_position = position + DIRECTION_OFFSETS[
-                        //  GetTargetAngle(position - central_site)]` (`:151-161`):
-                        // step one cell away from the mining station while that
-                        // cell is still reachable.
-                        let backup_direction = crate::combat::get_target_angle(
-                            i32::from(position.x) - i32::from(central_site.x),
-                            i32::from(position.y) - i32::from(central_site.y),
-                        ) & 0x7;
-                        let offset = DIRECTION_OFFSETS[backup_direction as usize];
-                        let backup = Point::new(
-                            position.x.saturating_add(offset.x),
-                            position.y.saturating_add(offset.y),
-                        );
+                    // `backup_position = position + DIRECTION_OFFSETS[
+                    //  GetTargetAngle(position - central_site)]` (`:151-161`):
+                    // step one cell away from the mining station while that
+                    // cell is still reachable.
+                    let backup_direction = crate::combat::get_target_angle(
+                        i32::from(position.x) - i32::from(central_site.x),
+                        i32::from(position.y) - i32::from(central_site.y),
+                    ) & 0x7;
+                    let offset = DIRECTION_OFFSETS[backup_direction as usize];
+                    let backup = Point::new(
+                        position.x.saturating_add(offset.x),
+                        position.y.saturating_add(offset.y),
+                    );
 
-                        if auto_survey_can_reach(ctx, &info, map.as_ref(), backup) {
-                            *destination = backup;
-                        }
+                    if auto_survey_can_reach(ctx, &info, map.as_ref(), backup) {
+                        *destination = backup;
                     }
                 }
             }

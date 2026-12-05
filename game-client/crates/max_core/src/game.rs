@@ -1029,9 +1029,8 @@ impl GameState {
 
         // --- TeamUnits × 4 from the file; ALIEN — the service derelict team ---
         let saved_team_units = save.team_units();
-        for team in 0..crate::save::SAVE_TEAM_COUNT {
-            self.team_units[team] = saved_team_units[team].clone();
-        }
+        self.team_units[..crate::save::SAVE_TEAM_COUNT]
+            .clone_from_slice(&saved_team_units[..crate::save::SAVE_TEAM_COUNT]);
         // The save has no derelict `TeamUnits`: C++ `GameManager_InitUnitsAndGameState`
         // initializes all five teams (`ResourceManager_InitClanUnitValues`, where
         // `PLAYER_TEAM_ALIEN` is `TEAM_CLAN_THE_CHOSEN`) before the file is loaded.
@@ -1919,10 +1918,10 @@ impl GameState {
             }
         };
         if unit.flags & GROUND_COVER != 0 {
-            if !remove(&mut self.lists[UnitListKind::GroundCover.index()]) {
-                if unit.unit_type == UnitType::Bridge {
-                    remove(&mut self.lists[UnitListKind::Stationary.index()]);
-                }
+            if !remove(&mut self.lists[UnitListKind::GroundCover.index()])
+                && unit.unit_type == UnitType::Bridge
+            {
+                remove(&mut self.lists[UnitListKind::Stationary.index()]);
             }
         } else if unit.is_sea() || unit.is_ground() || unit.is_amphibious() {
             remove(&mut self.lists[UnitListKind::MobileLandSea.index()]);
@@ -3565,31 +3564,30 @@ impl GameState {
             }
         }
 
-        if unit.orders == UnitOrder::Disable
-            || (unit.orders == UnitOrder::Idle && unit.prior_orders == UnitOrder::Disable)
+        if (unit.orders == UnitOrder::Disable
+            || (unit.orders == UnitOrder::Idle && unit.prior_orders == UnitOrder::Disable))
+            && unit.team != TeamId::ALIEN
         {
-            if unit.team != TeamId::ALIEN {
-                // A disable that ended at zero stays zero.
-                if unit.disabled_turns_remaining > 0 {
-                    unit.disabled_turns_remaining -= 1;
-                }
+            // A disable that ended at zero stays zero.
+            if unit.disabled_turns_remaining > 0 {
+                unit.disabled_turns_remaining -= 1;
+            }
 
-                if unit.disabled_turns_remaining == 0 {
-                    if unit.orders == UnitOrder::Idle {
-                        unit.prior_orders = UnitOrder::Await;
+            if unit.disabled_turns_remaining == 0 {
+                if unit.orders == UnitOrder::Idle {
+                    unit.prior_orders = UnitOrder::Await;
+                    unit.prior_state = UnitOrderState::ExecutingOrder;
+                } else {
+                    unit_order::restore_orders(unit);
+
+                    // A hit during disable left DISABLE
+                    // as a deferred order; `RestoreOrders` preserves it
+                    // for powered buildings.
+                    if unit.orders == UnitOrder::Disable {
+                        unit.prior_orders = UnitOrder::PowerOff;
                         unit.prior_state = UnitOrderState::ExecutingOrder;
-                    } else {
+
                         unit_order::restore_orders(unit);
-
-                        // A hit during disable left DISABLE
-                        // as a deferred order; `RestoreOrders` preserves it
-                        // for powered buildings.
-                        if unit.orders == UnitOrder::Disable {
-                            unit.prior_orders = UnitOrder::PowerOff;
-                            unit.prior_state = UnitOrderState::ExecutingOrder;
-
-                            unit_order::restore_orders(unit);
-                        }
                     }
                 }
             }

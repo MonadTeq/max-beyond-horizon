@@ -240,7 +240,7 @@ fn menu_items_follow_unit_type() {
     assert!(ids.contains(&ItemId::Enter));
     assert!(ids.contains(&ItemId::Done));
     assert!(!ids.contains(&ItemId::Build), "танк не строит");
-    assert!(!ids.iter().any(|id| *id == ItemId::Load));
+    assert!(!ids.contains(&ItemId::Load));
 
     let _ = key(&mut app, Key::Escape);
 

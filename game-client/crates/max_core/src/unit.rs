@@ -108,7 +108,7 @@ impl UnitPath {
     pub fn end(&self) -> (i16, i16) {
         match self {
             Self::Air(path) => (path.end_x, path.end_y),
-            Self::Builder(path) => (i16::from(path.direction_x), i16::from(path.direction_y)),
+            Self::Builder(path) => (path.direction_x, path.direction_y),
             Self::Ground(path) => (path.end_x, path.end_y),
         }
     }

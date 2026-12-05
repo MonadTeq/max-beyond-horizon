@@ -1017,7 +1017,7 @@ fn solid_image(color: u8) -> max_assets::SimpleImage {
     let mut bytes = vec![4u8, 0, 4, 0, 0, 0, 0, 0];
     // `pixels[0]` is the transparent index; the rest is the pip colour.
     bytes.push(0);
-    bytes.extend(std::iter::repeat(color).take(15));
+    bytes.extend(std::iter::repeat_n(color, 15));
 
     max_assets::SimpleImage::decode(&bytes).expect("simple image")
 }

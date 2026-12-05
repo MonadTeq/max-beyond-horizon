@@ -378,7 +378,7 @@ pub struct DriverSettings {
 /// `aiplayer.cpp:2249-2275`). `explicit` records whether `strategy` was written in
 /// the file, so the match start can tell "CombinedArms by choice" from "no choice"
 /// (`analysis/glow-clan-landing.md` §2.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct BtTreeSettings {
     /// The strategy of the tree when the settings name one; the owner default
     /// otherwise.
@@ -388,15 +388,6 @@ pub struct BtTreeSettings {
     /// `false` — the tree derives its profile from the clan of the slot (the
     /// oracle's `RANDOM` branch); `true` — the named strategy always wins.
     pub explicit: bool,
-}
-
-impl Default for BtTreeSettings {
-    fn default() -> Self {
-        Self {
-            profile: max_drivers::StrategyProfile::default(),
-            explicit: false,
-        }
-    }
 }
 
 impl BtTreeSettings {

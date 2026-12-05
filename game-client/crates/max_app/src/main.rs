@@ -3378,7 +3378,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
 
             if std::env::var_os("MAX_DEBUG_INPUT").is_some() {
                 let tick = app.ticks();
-                if tick % 10 == 0 || tick <= 60 {
+                if tick.is_multiple_of(10) || tick <= 60 {
                     let player = app.state_ref().player_team();
                     let mut units: Vec<String> = app
                         .state_ref()
@@ -3967,7 +3967,7 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
         };
         // The 1:1 frame is always built: `Screen::render` steps the
         // button-press pulse (its only side effect), which the HD path keeps.
-        self.screen.render(&mut self.buffer, view.clone());
+        self.screen.render(&mut self.buffer, view);
 
         // HD presentation: `640·S × 480·S` from the remaster layers, else the
         // nearest `×S` upscale of the 1:1 frame for the non-session screens.
@@ -4008,7 +4008,7 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
             missions: None,
         };
         self.presentation.begin_ui_capture();
-        self.screen.render(&mut self.buffer, view.clone());
+        self.screen.render(&mut self.buffer, view);
         self.presentation.end_ui_capture();
         self.presentation
             .render_hd(&self.screen, view, &self.buffer);

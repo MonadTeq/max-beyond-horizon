@@ -27,11 +27,7 @@ fn synthetic_universe_with<D: max_core::universe::Dispatcher>(
         state.team_mut(*team).expect("remote slot").team_type = TeamKind::Remote;
     }
     state.set_player_team(local);
-    state.set_play_mode(if remotes.is_empty() {
-        PlayMode::TurnBased
-    } else {
-        PlayMode::TurnBased
-    });
+    state.set_play_mode(PlayMode::TurnBased);
     state
 }
 
@@ -96,7 +92,7 @@ fn planet_comes_from_ini_world_index_or_world_name() {
 #[test]
 fn play_mode_comes_from_the_lobby_settings() {
     let mut settings = test_settings();
-    settings.ini_play_mode = u8::from(true) as i32 * 0; // TurnBased = 0
+    settings.ini_play_mode = 0; // TurnBased = 0
     assert_eq!(play_mode_from_settings(&settings), PlayMode::TurnBased);
 
     settings.ini_play_mode = 1; // SimultaneousMoves = 1

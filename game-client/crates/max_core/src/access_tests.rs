@@ -1248,7 +1248,7 @@ fn a_boarding_order_breaks_the_group() {
 fn group_selection_leader_is_reported_for_the_hud() {
     let mut state = state();
     let leader = spawn_ready(&mut state, TeamId::RED, Point::new(5, 5));
-    let wing = spawn_ready(&mut state, TeamId::RED, Point::new(6, 5));
+    let _wing = spawn_ready(&mut state, TeamId::RED, Point::new(6, 5));
 
     let (upper, lower) = frame(5, 5, 6, 5);
     multi_select(&mut state, TeamId::RED, Some(leader), upper, lower);

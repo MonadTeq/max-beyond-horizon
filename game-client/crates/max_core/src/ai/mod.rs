@@ -837,7 +837,7 @@ pub(crate) fn ai_check_mines(world: &mut GameState, unit: UnitId) {
 
 /// `Ai_AreThereActiveCombatEffects` (`ai.cpp:374`).
 pub(crate) fn ai_are_there_active_combat_effects(world: &GameState) -> bool {
-    world.unit_list(UnitListKind::Particle).is_empty() == false
+    !world.unit_list(UnitListKind::Particle).is_empty()
         || !world.pending_attacks.is_empty()
         || world.combat_effects_active
 }

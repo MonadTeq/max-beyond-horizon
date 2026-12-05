@@ -343,7 +343,7 @@ fn map_render_loop_covers_all_93_unit_types() {
     );
 
     let config = AppConfig::default()
-        .with_data_dir(&repo_path("origins/max-original"))
+        .with_data_dir(repo_path("origins/max-original"))
         .with_assets_dir(repo_path("tests/fixtures/assets"))
         // 10×10 cells at zoom 64 — exactly under 93 units in one frame.
         .with_screen(640, 640);

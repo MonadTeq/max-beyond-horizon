@@ -401,11 +401,7 @@ impl LocalSetup {
             return Err("single player game allows only one human team".to_string());
         }
 
-        if !self
-            .team_types
-            .iter()
-            .any(|kind| *kind == TeamKind::Computer)
-        {
+        if !self.team_types.contains(&TeamKind::Computer) {
             return Err("There must be at least one computer opponent.".to_string());
         }
 
@@ -2248,7 +2244,7 @@ impl LocalSave {
             return Err("not a local session save (bad magic)".to_string());
         }
         let version = reader.u16()?;
-        if version < 2 || version > LOCAL_SAVE_VERSION {
+        if !(2..=LOCAL_SAVE_VERSION).contains(&version) {
             return Err(format!("unsupported local save version {version}"));
         }
 

@@ -376,21 +376,17 @@ fn find_reachable_spot_int(
             && (position.x as i32) < MAP_WIDTH as i32
             && (position.y as i32) < MAP_HEIGHT as i32
         {
-            match mode {
-                0 => {
-                    if access::is_accessible(
-                        state,
-                        unit_type,
-                        team,
-                        *position,
-                        access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS,
-                    ) != 0
-                    {
-                        return true;
-                    }
-                }
-                // Mode 1 (attack-target search) is not used during landing.
-                _ => {}
+            // Mode 1 (attack-target search) is not used during landing.
+            if mode == 0
+                && access::is_accessible(
+                    state,
+                    unit_type,
+                    team,
+                    *position,
+                    access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS,
+                ) != 0
+            {
+                return true;
             }
         }
 

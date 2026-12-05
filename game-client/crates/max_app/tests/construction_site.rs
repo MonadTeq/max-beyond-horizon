@@ -185,7 +185,7 @@ fn construction_site_is_drawn_on_the_map_until_the_building_is_ready() {
         app.universe_mut().progress_build_state(TeamId::RED);
     }
 
-    let (waiting, waiting_stats) = app.render_frame_with_stats();
+    let (_waiting, waiting_stats) = app.render_frame_with_stats();
     let tapes = |app: &App| {
         app.state_ref()
             .unit_ids_in_order()

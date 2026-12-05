@@ -342,13 +342,11 @@ impl TransferMenu {
         let x = window_x - SLIDER_RECT.ulx;
         let zero_offset = -self.target_materials;
 
-        let value = if capacity != 0 {
+        if capacity != 0 {
             (width / 2 + capacity * x) / width + zero_offset
         } else {
             zero_offset
-        };
-
-        value
+        }
     }
 
     /// One bar step (`Scrollbar::ProcessKey` with `1000`/`1001`).

@@ -10,10 +10,7 @@ fn unit_hash_buckets_and_order() {
     hash.push_back(second);
     // Bucket key is `id % hash_size`; both teams give 5 (`GREEN << 13` is a multiple of 8192),
     // so both units sit in the same bucket in insertion order.
-    assert_eq!(
-        hash.bucket((first.0 % 8192) as u16).unwrap(),
-        &vec![first, second]
-    );
+    assert_eq!(hash.bucket(first.0 % 8192).unwrap(), &vec![first, second]);
     assert_eq!(hash.get(first), Some(first));
     assert_eq!(hash.get(second), Some(second));
     assert!(hash.remove(first));

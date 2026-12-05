@@ -549,7 +549,7 @@ fn run_active_turn_death() -> (Vec<Frame>, usize, f32) {
 
         if let Some(index) = death_index {
             // Keep drawing the blast frames of the killed hull.
-            if opened.frames.len() - 1 >= index + 120 {
+            if opened.frames.len() > index + 120 {
                 break;
             }
         } else if opened
@@ -773,7 +773,7 @@ fn an_intercepted_aircraft_dies_on_the_cell_of_the_first_attack() {
     );
 
     // 5. The death pixel lies on the halt cell.
-    let tile = i32::from(max_core::unit_order::GFX_MAP_TILE_SIZE);
+    let tile = max_core::unit_order::GFX_MAP_TILE_SIZE;
     assert_eq!(
         (
             i32::from(death.pixel.0) / tile,

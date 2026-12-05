@@ -236,7 +236,7 @@ fn mission_load_keeps_the_ai_complexes_and_clan() {
             app.state_ref().team_units()[unit.team.0 as usize]
                 .complexes()
                 .iter()
-                .any(|entry| entry.id == complex.0 as i16),
+                .any(|entry| entry.id == complex.0),
             "{id:?} references complex {complex:?} missing from team {:?}",
             unit.team
         );

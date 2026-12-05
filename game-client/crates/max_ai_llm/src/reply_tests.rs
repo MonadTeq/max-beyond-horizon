@@ -338,10 +338,7 @@ fn a_factory_produces_what_its_table_allows() {
     let not_a_factory = resolve_reply(
         TeamId::RED,
         &view,
-        &[call(
-            "produce",
-            &format!(r#"{{"unit":1,"unit_type":"TANK"}}"#),
-        )],
+        &[call("produce", r#"{"unit":1,"unit_type":"TANK"}"#)],
         &settings(),
     );
 

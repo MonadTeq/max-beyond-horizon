@@ -222,7 +222,7 @@ pub(crate) fn manage_create_building(
         .map(|candidate| i64::from(unit_counters[*candidate as usize]))
         .sum();
 
-    if builder_count * 2 + 1 <= unit_count {
+    if builder_count * 2 < unit_count {
         return None;
     }
 
@@ -1736,18 +1736,18 @@ fn update_terrain_begin_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header:
 
 /// `Init` for build classes.
 pub fn init(kind: &mut TaskKind, _ctx: &mut TaskCtx<'_>, _header: TaskHeader) -> bool {
-    match kind {
-        TaskKind::ManageBuildings { .. } => true,
-        TaskKind::PowerAssistant { .. }
-        | TaskKind::HabitatAssistant { .. }
-        | TaskKind::RadarAssistant { .. }
-        | TaskKind::ConnectionAssistant { .. }
-        | TaskKind::DefenseAssistant { .. }
-        | TaskKind::FrontierAssistant { .. }
-        | TaskKind::MineAssistant { .. }
-        | TaskKind::UpdateTerrain { .. } => true,
-        _ => false,
-    }
+    matches!(
+        kind,
+        TaskKind::ManageBuildings { .. }
+            | TaskKind::PowerAssistant { .. }
+            | TaskKind::HabitatAssistant { .. }
+            | TaskKind::RadarAssistant { .. }
+            | TaskKind::ConnectionAssistant { .. }
+            | TaskKind::DefenseAssistant { .. }
+            | TaskKind::FrontierAssistant { .. }
+            | TaskKind::MineAssistant { .. }
+            | TaskKind::UpdateTerrain { .. }
+    )
 }
 
 /// `BeginTurn` for build classes.
@@ -1824,9 +1824,8 @@ pub fn execute(
 
 /// `AddUnit(unit)` for build classes.
 pub fn add_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader, unit: UnitId) {
-    match kind {
-        TaskKind::ManageBuildings { .. } => manage_buildings_add_unit(kind, ctx, header, unit),
-        _ => {}
+    if let TaskKind::ManageBuildings { .. } = kind {
+        manage_buildings_add_unit(kind, ctx, header, unit)
     }
 }
 

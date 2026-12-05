@@ -81,8 +81,12 @@ fn research_attribute_values_clamp_cost_and_hits() {
     assert_eq!(hits, i32::from(u16::MAX));
     let (_, speed) = research_attribute_values(ResearchTopic::Speed, i32::from(u16::MAX), 20);
     assert_eq!(speed, i32::from(u16::MAX));
-    // The conversion truncates to i32 (`(int32_t)` in C++).
-    assert!(research_attribute_values(ResearchTopic::Attack, 10, 3).1 <= i32::MAX);
+    // The conversion truncates to i32 (`(int32_t)` in C++): at level 3 the
+    // Attack value moves from `(3 - 1) * 10 / 10 = 2` to `3 * 10 / 10 = 3`.
+    assert_eq!(
+        research_attribute_values(ResearchTopic::Attack, 10, 3),
+        (2, 3)
+    );
 }
 
 #[test]
@@ -137,7 +141,7 @@ fn quote_rejects_zero_base_and_costs_over_the_limit() {
     // A normal quote is refused with one credit less than the price.
     let normal = UpgradeQuote::new(ATTRIB_ATTACK, 12, 12, 0);
     let cost = normal.cost();
-    assert!(cost >= 1 && cost < UPGRADE_COST_LIMIT);
+    assert!((1..UPGRADE_COST_LIMIT).contains(&cost));
     assert!(!normal.can_increase(cost as u32 - 1));
     assert!(normal.can_increase(cost as u32));
 }

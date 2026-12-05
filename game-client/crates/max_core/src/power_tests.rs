@@ -56,7 +56,7 @@ fn surplus_turns_extra_generators_off_and_deficit_turns_them_on() {
 
     // Demand 1 (mine), one generator suffices: the second must turn off.
     let outcome = optimize_complex(&mut state, TeamId::RED, complex, None, None, false);
-    assert!(outcome.unresolved == false);
+    assert!(!outcome.unresolved);
     assert_eq!(
         [gen1, gen2]
             .iter()

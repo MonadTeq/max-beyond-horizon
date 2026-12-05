@@ -408,25 +408,26 @@ pub fn stop_move(unit: &mut UnitInfo, disable_fire: bool) {
 
 /// `UnitInfo::StopMovement` (`unitinfo.cpp:3222`) — emergency stop.
 pub fn stop_movement(unit: &mut UnitInfo, disable_fire: bool) {
-    if unit.orders == UnitOrder::Move && unit.path.is_some() {
-        if unit.state == UnitOrderState::InProgress || unit.state == UnitOrderState::InTransition {
-            match unit.path.take() {
-                Some(UnitPath::Air(mut path)) => {
-                    // `AirPath::CancelMovement` (`airpath.cpp:118-171`): an aircraft
-                    // never stops between cells. The emergency stop settles it on the
-                    // centre of the cell it is entering (or leaving, depending on the
-                    // direction of travel), so the sprite, `grid` and `x/y` agree on one
-                    // cell. Without this the AWAC hovered on a grid corner over four
-                    // cells (the reported defect).
-                    settle_air_path(unit, &mut path);
-                    blocked_on_path_request(unit, false, disable_fire);
-                }
-                Some(other) => {
-                    unit.path = Some(other);
-                    cancel_movement(unit, disable_fire);
-                }
-                None => {}
+    if unit.orders == UnitOrder::Move
+        && unit.path.is_some()
+        && (unit.state == UnitOrderState::InProgress || unit.state == UnitOrderState::InTransition)
+    {
+        match unit.path.take() {
+            Some(UnitPath::Air(mut path)) => {
+                // `AirPath::CancelMovement` (`airpath.cpp:118-171`): an aircraft
+                // never stops between cells. The emergency stop settles it on the
+                // centre of the cell it is entering (or leaving, depending on the
+                // direction of travel), so the sprite, `grid` and `x/y` agree on one
+                // cell. Without this the AWAC hovered on a grid corner over four
+                // cells (the reported defect).
+                settle_air_path(unit, &mut path);
+                blocked_on_path_request(unit, false, disable_fire);
             }
+            Some(other) => {
+                unit.path = Some(other);
+                cancel_movement(unit, disable_fire);
+            }
+            None => {}
         }
     }
 }
@@ -1124,7 +1125,7 @@ pub(crate) fn path_markers(state: &GameState, unit: &UnitInfo) -> Vec<PathMarker
                     markers.push(PathMarker {
                         x: i32::from(grid.x) * 64 + 32,
                         y: i32::from(grid.y) * 64 + 32,
-                        angle: paths_get_angle(i32::from(step.0), i32::from(step.1)) as u8,
+                        angle: paths_get_angle(step.0, step.1) as u8,
                         this_turn: limited_speed < 0,
                     });
                 }
@@ -2457,12 +2458,12 @@ fn process_order_await(ctx: &mut OrderContext<'_>) {
 
     match ctx.unit.state {
         UnitOrderState::ExecutingOrder => {
-            if ctx.unit.unit_type == UnitType::Bridge && is_bridge_elevated(&ctx.unit) {
-                if access::get_active_unit_with_flags(ctx.world, ctx.unit.grid, MOBILE_SEA_UNIT)
+            if ctx.unit.unit_type == UnitType::Bridge
+                && is_bridge_elevated(&ctx.unit)
+                && access::get_active_unit_with_flags(ctx.world, ctx.unit.grid, MOBILE_SEA_UNIT)
                     .is_none()
-                {
-                    ctx.set_new_order(UnitOrder::Move, UnitOrderState::Lower);
-                }
+            {
+                ctx.set_new_order(UnitOrder::Move, UnitOrderState::Lower);
             }
 
             perform_auto_survey(ctx);
@@ -3913,7 +3914,7 @@ fn process_order_clear(ctx: &mut OrderContext<'_>) {
 /// `UnitsManager_ProcessOrderSentry` (`units_manager.cpp:3029`).
 fn process_order_sentry(ctx: &mut OrderContext<'_>) {
     if ctx.unit.flags & ANIMATED != 0 && ctx.world.settings_effects {
-        if ctx.unit.image_index + 1 <= ctx.unit.image_index_max {
+        if ctx.unit.image_index < ctx.unit.image_index_max {
             ctx.unit.image_index = ctx.unit.image_index.wrapping_add(1);
         } else {
             ctx.unit.image_index = ctx.unit.image_base;

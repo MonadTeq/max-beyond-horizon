@@ -149,7 +149,7 @@ fn filters_keep_only_the_matching_unit_class() {
     }));
 
     menu.toggle_filter(UpgradeFilter::Ground, app.state_ref());
-    assert!(menu.filters[0] == false);
+    assert!(!menu.filters[0]);
 }
 
 #[test]

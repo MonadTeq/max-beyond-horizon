@@ -21,10 +21,10 @@
 //!   2. **consumption** — a fill by `usage`, label `%i (%+i / turn)`
 //!      (`usage`, `production − usage`);
 //!   3. **complex stock** — a fill by `complex_materials`, label `%i`;
-//!   the label — `GNW_TEXT_FONT_1`, color `0xFF`, outline `0x00` (`Text_Blit` with
-//!   `GNW_TEXT_OUTLINE`), the backing is recolored by the table
-//!   `Color_GenerateIntensityTable1(0, 0, 25, 1, 1)`
-//!   (`Color_RecolorPixels`);
+//!      the label — `GNW_TEXT_FONT_1`, color `0xFF`, outline `0x00` (`Text_Blit`
+//!      with `GNW_TEXT_OUTLINE`), the backing is recolored by the table
+//!      `Color_GenerateIntensityTable1(0, 0, 25, 1, 1)`
+//!      (`Color_RecolorPixels`);
 //! * arrows `LFARO_OF`/`RTARO_OF` (28×29) at `(139, y)`/`(421, y)` —
 //!   `−1`/`+1` unit (`cases 1002/1001`, `1005/1004`, `1008/1007`);
 //! * `?` (`MNUBTN5U/D` 48×40 at `465,438`) — help `ALLOCATE_SETUP`;

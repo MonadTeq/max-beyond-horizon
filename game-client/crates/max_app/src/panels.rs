@@ -565,7 +565,7 @@ impl PanelButton {
 }
 
 /// Local panel state (`HudState::panels`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PanelState {
     /// Survey pressed.
     pub survey: bool,
@@ -599,27 +599,6 @@ pub struct PanelState {
     pub cursor_grid: Option<(i16, i16)>,
     /// Remaining turn time in seconds (the timer in the top row).
     pub timer_seconds: u32,
-}
-
-impl Default for PanelState {
-    fn default() -> Self {
-        Self {
-            survey: false,
-            status: false,
-            colors: false,
-            hits: false,
-            ammo: false,
-            range: false,
-            scan: false,
-            grid: false,
-            names: false,
-            lock: false,
-            minimap_2x: false,
-            minimap_tnt: false,
-            cursor_grid: None,
-            timer_seconds: 0,
-        }
-    }
 }
 
 impl PanelState {
@@ -1181,7 +1160,7 @@ impl Panels {
             panel.cursor_grid.and_then(|(x, y)| {
                 state
                     .units_at(max_core::geo::Point::new(x, y))
-                    .into_iter()
+                    .iter()
                     .find_map(|id| state.unit(*id))
                     .map(unit_display_name)
             })
@@ -2056,12 +2035,12 @@ pub fn builder_status_message(state: StateRef<'_>, unit: &UnitInfo) -> Option<St
 
         return Some(if !unit.is_mobile() {
             FINISHED_FACTORY
-                .replace("{building}", &building)
-                .replace("{builder}", &builder)
+                .replace("{building}", building)
+                .replace("{builder}", builder)
         } else {
             FINISHED_CONSTRUCTION
-                .replace("{building}", &building)
-                .replace("{builder}", &builder)
+                .replace("{building}", building)
+                .replace("{builder}", builder)
         });
     }
 

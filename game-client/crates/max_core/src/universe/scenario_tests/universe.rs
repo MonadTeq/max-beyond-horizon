@@ -160,11 +160,11 @@ fn run_script(path: Path) -> Vec<Vec<u8>> {
         match path {
             Path::Legacy => {
                 for command in frame.commands {
-                    (&mut universe.state).enqueue(command);
+                    universe.state.enqueue(command);
                 }
                 for _ in 0..frame.ticks {
-                    (&mut universe.state).tick();
-                    snapshots.push((&universe.state).snapshot_bytes());
+                    universe.state.tick();
+                    snapshots.push(universe.state.snapshot_bytes());
                 }
             }
             Path::Facade => {
@@ -173,17 +173,17 @@ fn run_script(path: Path) -> Vec<Vec<u8>> {
                 }
                 for _ in 0..frame.ticks {
                     universe.tick();
-                    snapshots.push((&universe.state).snapshot_bytes());
+                    snapshots.push(universe.state.snapshot_bytes());
                 }
             }
         }
     }
 
     // The turn close, as the scripted reference does it.
-    let _ = (&mut universe.state).finish_turn();
+    let _ = universe.state.finish_turn();
     for _ in 0..3 {
         universe.tick();
-        snapshots.push((&universe.state).snapshot_bytes());
+        snapshots.push(universe.state.snapshot_bytes());
     }
 
     snapshots
@@ -275,7 +275,7 @@ fn delta_since_reports_the_current_version_once() {
     assert_eq!(delta.checksum, delta.state.state_digest());
     assert_eq!(
         delta.state.snapshot_bytes(),
-        (&universe.state).snapshot_bytes()
+        universe.state.snapshot_bytes()
     );
     assert!(
         universe.delta_since(1).is_none(),
@@ -402,7 +402,7 @@ fn submit_remote_applies_state_sync_immediately_and_queues_commands() {
     let (state, green) = remote_state();
     let mut universe = GameUniverse::new(state, TestNetworkDispatcher);
 
-    let hits_before = (&universe.state).unit(green).expect("unit").hits;
+    let hits_before = universe.state.unit(green).expect("unit").hits;
     let packet = crate::events::StateSyncPacket {
         team: TeamId::GREEN,
         sync_index: 1,
@@ -426,7 +426,7 @@ fn submit_remote_applies_state_sync_immediately_and_queues_commands() {
     universe.submit_remote(RemoteCommand::StateSync(packet));
 
     assert_eq!(
-        (&universe.state).unit(green).expect("unit").hits,
+        universe.state.unit(green).expect("unit").hits,
         hits_before.saturating_sub(1),
         "the authoritative state is applied without a tick"
     );
@@ -435,14 +435,14 @@ fn submit_remote_applies_state_sync_immediately_and_queues_commands() {
     // A command is only queued.
     universe.submit_remote(RemoteCommand::Command(command_finished_turn(TeamId::GREEN)));
     assert!(
-        !(&universe.state).teams[1].finished_turn,
+        !universe.state.teams[1].finished_turn,
         "a remote command must not be applied before the tick"
     );
     assert_eq!(universe.seq(), 1);
 
     universe.tick();
     assert!(
-        (&universe.state).teams[1].finished_turn,
+        universe.state.teams[1].finished_turn,
         "the queued command is applied at the start of the next tick"
     );
     assert_eq!(universe.seq(), 2);
@@ -504,7 +504,7 @@ fn local_dispatcher_is_pure_and_does_not_step_barriers() {
     // takes peer input (ADR §2).
     universe.submit_remote(RemoteCommand::Command(command_finished_turn(TeamId::GREEN)));
     assert!(
-        (&universe.state).commands.is_empty(),
+        universe.state.commands.is_empty(),
         "a local dispatcher ignores remote commands"
     );
 }
@@ -542,7 +542,7 @@ fn submit_reports_dropped_and_accepted_with_full_context() {
     let forbidden = Command::Stop(Packet50StopUnit { unit: green });
     assert_eq!(universe.submit(forbidden.clone()), SubmitOutcome::Dropped);
     assert!(
-        (&universe.state).commands.is_empty(),
+        universe.state.commands.is_empty(),
         "a dropped command never reaches the queue"
     );
 
@@ -572,7 +572,7 @@ fn submit_reports_dropped_and_accepted_with_full_context() {
         universe.submit(command_finished_turn(TeamId::RED)),
         SubmitOutcome::Accepted
     );
-    assert_eq!((&universe.state).commands.len(), 1);
+    assert_eq!(universe.state.commands.len(), 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -593,7 +593,7 @@ fn gate4_state() -> GameState {
 fn single_player_turn_cycle_closes_without_barrier_steppers() {
     // Single player: the facade, `LocalDispatcher`, no barrier steppers.
     let mut universe = GameUniverse::new(gate4_state(), LocalDispatcher);
-    let turn_before = (&universe.state).turn_counter;
+    let turn_before = universe.state.turn_counter;
 
     assert_eq!(
         universe.submit(command_finished_turn(TeamId::RED)),
@@ -601,21 +601,21 @@ fn single_player_turn_cycle_closes_without_barrier_steppers() {
     );
     universe.tick();
     assert_eq!(
-        (&universe.state).game_state,
+        universe.state.game_state,
         GameStateType::EndTurn,
         "packet 06 put the turn-based match into the end-of-turn phase"
     );
-    assert!((&universe.state).teams[0].finished_turn);
+    assert!(universe.state.teams[0].finished_turn);
 
     // The core turn close (`finish_turn`) is called by the turn machine; this gate
     // drives the core close explicitly (the facade cycle through `end_local_turn`
     // is covered by `tests/universe_turn.rs`).
-    let over = (&mut universe.state).finish_turn();
+    let over = universe.state.finish_turn();
     assert!(!over, "the match is not over");
     universe.tick();
 
     assert_eq!(
-        (&universe.state).turn_counter,
+        universe.state.turn_counter,
         turn_before + 1,
         "the turn counter advanced exactly once"
     );

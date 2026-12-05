@@ -204,7 +204,7 @@ fn generator_and_mining_station_are_on_different_cells_without_sprite_overlap() 
         // The mine — `BUILDING` 2×2: the anchor +31 px from the cell center, like `unit.x/y`
         // in `UnitInfo::SetPosition`; the generator — 1×1, the anchor in the cell center.
         assert_ne!(
-            u32::from(mining_station.flags) & max_core::enums::unit_flags::BUILDING,
+            mining_station.flags & max_core::enums::unit_flags::BUILDING,
             0,
             "MININGST должен иметь флаг BUILDING"
         );

@@ -624,7 +624,6 @@ fn render_ladder(
     }
 
     // 3. Then the rings of the map.
-    let mut state = state;
     state.radius = (state.radius / 2).max(options.min_map_window_radius);
     push(&mut states, state);
     state.radius = options.min_map_window_radius;

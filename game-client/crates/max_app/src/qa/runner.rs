@@ -463,7 +463,7 @@ impl QaRunner {
             Command::Research(action) => self.research(*action),
             Command::Help(action) => self.help(action.clone()),
             Command::UnitMenu(action) => self.unit_menu(action.clone()),
-            Command::Allocate(action) => self.allocate(action.clone()),
+            Command::Allocate(action) => self.allocate(*action),
             Command::Transfer(action) => self.transfer(*action),
             Command::Prefs(action) => self.prefs(action.clone()),
             Command::Spawn { enemy, name } => self.spawn(*enemy, name),
@@ -520,7 +520,7 @@ impl QaRunner {
                 )
             });
 
-        let size = i16::from(max_core::production::footprint(unit_type));
+        let size = max_core::production::footprint(unit_type);
         let cell = (0..=8)
             .flat_map(|radius| {
                 let mut cells = Vec::new();
@@ -613,7 +613,7 @@ impl QaRunner {
             player
         };
         let cell = Point::new(x, y);
-        let size = i16::from(max_core::production::footprint(unit_type));
+        let size = max_core::production::footprint(unit_type);
 
         for dy in 0..size {
             for dx in 0..size {
@@ -1277,7 +1277,7 @@ impl QaRunner {
             .state_ref()
             .unit_ids_in_order()
             .into_iter()
-            .filter(|id| {
+            .rfind(|id| {
                 self.app.state_ref().unit(*id).is_some_and(|unit| {
                     unit.team == team
                         && (crate::buildmenu::unit_name(unit.unit_type).to_ascii_lowercase()
@@ -1285,7 +1285,6 @@ impl QaRunner {
                             || format!("{:?}", unit.unit_type).to_ascii_lowercase() == wanted)
                 })
             })
-            .next_back()
             .ok_or_else(|| format!("click unit {name}: у команды {team:?} нет такого юнита"))?;
 
         let grid = self
@@ -3175,13 +3174,12 @@ impl QaRunner {
             .state_ref()
             .unit_ids_in_order()
             .into_iter()
-            .filter(|id| {
+            .rfind(|id| {
                 self.app
                     .state_ref()
                     .unit(*id)
                     .is_some_and(|unit| unit.team == team)
             })
-            .next_back()
             .ok_or_else(|| format!("select last: у команды {team:?} нет юнитов"))?;
 
         let grid = self
@@ -3209,7 +3207,7 @@ impl QaRunner {
             .state_ref()
             .unit_ids_in_order()
             .into_iter()
-            .filter(|id| {
+            .rfind(|id| {
                 self.app.state_ref().unit(*id).is_some_and(|unit| {
                     unit.team == team
                         && (crate::buildmenu::unit_name(unit.unit_type).to_ascii_lowercase()
@@ -3217,7 +3215,6 @@ impl QaRunner {
                             || format!("{:?}", unit.unit_type).to_ascii_lowercase() == wanted)
                 })
             })
-            .next_back()
             .ok_or_else(|| format!("select type {name}: у команды {team:?} нет такого юнита"))?;
 
         let grid = self
@@ -4003,11 +4000,10 @@ impl QaRunner {
                     .unit_ids_in_order()
                     .into_iter()
                     .filter_map(|id| self.app.state_ref().unit(id))
-                    .filter(|unit| {
+                    .rfind(|unit| {
                         unit.team == team
                             && unit.unit_type == max_core::enums::UnitType::Constructor
-                    })
-                    .next_back();
+                    });
                 let Some(builder) = builder else {
                     return self.expect(
                         false,
@@ -4028,10 +4024,8 @@ impl QaRunner {
                     .filter(|unit| unit.team == team && unit.is_quad())
                     .min_by_key(|unit| {
                         let size: i16 = 2;
-                        let dx = (i16::from(unit.grid.x) - i16::from(builder.grid.x)).abs()
-                            - (size - 1).max(0);
-                        let dy = (i16::from(unit.grid.y) - i16::from(builder.grid.y)).abs()
-                            - (size - 1).max(0);
+                        let dx = (unit.grid.x - builder.grid.x).abs() - (size - 1).max(0);
+                        let dy = (unit.grid.y - builder.grid.y).abs() - (size - 1).max(0);
                         (dx.max(0) + dy.max(0), u16::MAX - unit.id.0)
                     });
                 let Some(building) = building else {
@@ -5305,7 +5299,7 @@ impl QaRunner {
         expected: i32,
         value: impl Fn(&crate::allocmenu::AllocMenu) -> i32,
     ) -> Result<Flow, String> {
-        let actual = self.app.alloc_menu().map(|menu| value(menu));
+        let actual = self.app.alloc_menu().map(value);
 
         match actual {
             Some(actual) => self.expect(
@@ -5507,7 +5501,7 @@ impl QaRunner {
 
     fn notice_label(&self) -> String {
         match self.app.local_notice() {
-            Some(notice) => format!("{}", self.team_name(notice.team)),
+            Some(notice) => self.team_name(notice.team).to_string(),
             None => "none".to_string(),
         }
     }

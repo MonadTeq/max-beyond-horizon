@@ -171,7 +171,7 @@ fn turret_icons_carry_the_second_frame_and_d2_offset() {
         // The `angle_offsets[2]` shift is taken from `D_*`, not from the `.SPW` sprite.
         let frame_data = max_app::cargo_unit_data::unit_frame_data(unit)
             .and_then(|data| assets.max_res.read(data).ok())
-            .and_then(|bytes| max_assets::sprite::FrameInfo::decode(&bytes))
+            .and_then(max_assets::sprite::FrameInfo::decode)
             .unwrap_or_else(|| panic!("{unit:?}: D_*"));
         assert_eq!(
             frame_data.turret_offset(2),

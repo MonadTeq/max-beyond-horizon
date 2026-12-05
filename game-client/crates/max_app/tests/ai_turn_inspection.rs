@@ -89,7 +89,7 @@ fn screen_point(app: &App, grid: Point) -> (i32, i32) {
 }
 
 fn click(app: &mut App, point: (i32, i32)) {
-    let _ = lmb(app, point.0, point.1);
+    lmb(app, point.0, point.1);
 }
 
 fn rclick(app: &mut App, point: (i32, i32)) {

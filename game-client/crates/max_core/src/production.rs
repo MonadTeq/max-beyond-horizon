@@ -1082,9 +1082,7 @@ pub(crate) fn deploy_construction_site(
     unit_type: UnitType,
     site: Point,
 ) -> Option<ConstructionSite> {
-    let Some(builder_unit) = state.unit(builder) else {
-        return None;
-    };
+    let builder_unit = state.unit(builder)?;
     let team = builder_unit.team;
 
     if construction_utility(state, team, site).is_some() {

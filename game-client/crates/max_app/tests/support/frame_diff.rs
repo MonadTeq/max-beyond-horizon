@@ -32,11 +32,10 @@ pub struct Frame {
 pub fn capture(app: &App) -> Frame {
     let picture = app.render_frame();
     let palette = app.terrain_palette().unwrap_or_else(|| {
-        app.assets()
+        *app.assets()
             .expect("the frame tests need the loaded game data")
             .terrain
             .palette()
-            .clone()
     });
 
     Frame { picture, palette }

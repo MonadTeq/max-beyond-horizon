@@ -81,7 +81,7 @@ impl GpuAdapterClass {
 /// `None` and the [`AUTO_ADAPTER`] token both mean "let SDL pick" (the
 /// high-performance class, SDL's own default). A named adapter is matched against
 /// the probed list; a class token is also accepted.
-pub fn requested_adapter<'a>(value: Option<&'a str>) -> Option<&'a str> {
+pub fn requested_adapter(value: Option<&str>) -> Option<&str> {
     match value.map(str::trim) {
         None | Some("") => None,
         Some(value) if value.eq_ignore_ascii_case(AUTO_ADAPTER) => None,

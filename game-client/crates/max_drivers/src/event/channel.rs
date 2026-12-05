@@ -25,7 +25,7 @@
 //! sized above the ring, so "channel full" only means the driver thread stopped
 //! consuming — the watchdog's business, not the ring's.
 
-use crossbeam_channel::{bounded, Receiver, Sender, TryRecvError, TrySendError};
+use crossbeam_channel::{bounded, Receiver, Sender, TrySendError};
 use max_core::input::Command;
 use max_core::observer::{AiVisibleEvent, PlayerView};
 
@@ -172,10 +172,7 @@ impl DriverEnd {
 
     /// Non-blocking peek, used to coalesce the queued events before a tick.
     pub fn try_recv(&self) -> Option<DriverInput> {
-        match self.input.try_recv() {
-            Ok(input) => Some(input),
-            Err(TryRecvError::Empty | TryRecvError::Disconnected) => None,
-        }
+        self.input.try_recv().ok()
     }
 
     /// Sends one output **without blocking**; `Err` when the host is not draining.

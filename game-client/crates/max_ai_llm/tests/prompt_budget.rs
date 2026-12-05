@@ -147,9 +147,7 @@ fn the_match_budget_ends_the_llm_after_the_last_paid_call() {
     let run = support::run_turns(&mut world, &mut host, TeamId::RED, 2, 200);
 
     assert!(
-        run.outcomes
-            .iter()
-            .any(|outcome| *outcome == DriverTurnOutcome::FallbackTurn),
+        run.outcomes.contains(&DriverTurnOutcome::FallbackTurn),
         "the second turn exceeds the match budget and falls back: {:?}",
         run.outcomes
     );
@@ -168,7 +166,7 @@ fn the_compactor_reports_its_sections_and_budget() {
     let prompt = compactor.compact(&view, &[]);
 
     assert!(prompt.stats.estimated_tokens > 0);
-    assert_eq!(prompt.stats.over_budget, false);
+    assert!(!prompt.stats.over_budget);
     assert_eq!(
         prompt.stats.map_radius,
         compactor.options().map_window_radius

@@ -826,13 +826,10 @@ fn garbage_input_never_panics_and_is_rejected() {
         for bit in [0x01u8, 0x80] {
             let mut bytes = SAVE1.to_vec();
             bytes[offset] ^= bit;
-            match SaveFile::parse(&bytes) {
-                Ok(save) => {
-                    // If the corruption produced a parseable file, it must be
-                    // writable in the same format.
-                    let _ = save.to_bytes().expect("corrupted header still writes");
-                }
-                Err(_) => {}
+            if let Ok(save) = SaveFile::parse(&bytes) {
+                // If the corruption produced a parseable file, it must be
+                // writable in the same format.
+                let _ = save.to_bytes().expect("corrupted header still writes");
             }
         }
     }

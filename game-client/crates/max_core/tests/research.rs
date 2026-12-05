@@ -247,7 +247,7 @@ fn upgrade_quote_respects_gold_step_and_cost_limit() {
     let mut quote = UpgradeQuote::new(ATTRIB_ATTACK, base, base, 0);
     assert_eq!(quote.amount, 2);
     let cost = quote.cost();
-    assert!(cost >= 1 && cost < 800);
+    assert!((1..800).contains(&cost));
 
     let mut gold = 1000u32;
     assert!(quote.increase(&mut gold));

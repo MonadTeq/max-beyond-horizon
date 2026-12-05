@@ -159,8 +159,8 @@ fn facade_close(universe: &mut GameUniverse<LocalDispatcher>, team: TeamId) {
         SubmitOutcome::Accepted
     );
     universe.tick();
-    (&mut universe.state).enter_end_turn();
-    let _ = (&mut universe.state).next_team();
+    universe.state.enter_end_turn();
+    let _ = universe.state.next_team();
 }
 
 /// Compares one `06` turn close in the requested play mode.
@@ -181,10 +181,7 @@ fn check_06(play_mode: PlayMode, hot_seat: bool) {
         for _ in 0..3 {
             universe.tick();
         }
-        (
-            Snap::capture(&universe.state),
-            (&universe.state).turn_counter,
-        )
+        (Snap::capture(&universe.state), universe.state.turn_counter)
     };
     legacy_same
         .0
@@ -276,10 +273,7 @@ fn packet_06_hot_seat_full_round_after_compensation() {
         facade_close(&mut universe, TeamId::GREEN);
         universe.tick();
         universe.tick();
-        (
-            Snap::capture(&universe.state),
-            (&universe.state).turn_counter,
-        )
+        (Snap::capture(&universe.state), universe.state.turn_counter)
     };
 
     legacy.0.equal(&facade.0, "hot-seat round close");
@@ -329,11 +323,11 @@ fn lobby_packets_13_12_are_equivalent_after_the_queue_flush() {
         for command in lobby_commands() {
             assert_eq!(universe.submit(command), SubmitOutcome::Accepted);
         }
-        let applied = (&mut universe.state).apply_pending_commands();
+        let applied = universe.state.apply_pending_commands();
         assert_eq!(applied, 2, "both lobby packets are applied by the flush");
         (
             Snap::capture(&universe.state),
-            (&universe.state).mission_supplies[0].is_some(),
+            universe.state.mission_supplies[0].is_some(),
         )
     };
 
@@ -354,11 +348,11 @@ fn lobby_packets_13_12_are_equivalent_after_the_queue_flush() {
         let _ = unflushed.submit(command);
     }
     assert!(
-        (&unflushed.state).mission_supplies[0].is_none(),
+        unflushed.state.mission_supplies[0].is_none(),
         "a queued packet 12 is applied only at the next tick / flush"
     );
     assert_eq!(
-        (&unflushed.state).game_state,
+        unflushed.state.game_state,
         GameStateType::InGame,
         "the lobby queue does not change the phase"
     );
@@ -718,7 +712,7 @@ fn run_gate3_scenario(
 
     match path {
         CommandPath::Control => {}
-        CommandPath::LegacyEnqueue => (&mut universe.state).enqueue((scenario.build)(&ids)),
+        CommandPath::LegacyEnqueue => universe.state.enqueue((scenario.build)(&ids)),
         CommandPath::LegacyApply => {
             let _ = apply_command(&mut universe.state, &(scenario.build)(&ids));
         }
@@ -737,7 +731,7 @@ fn run_gate3_scenario(
     }
 
     (
-        (&universe.state).snapshot_bytes(),
+        universe.state.snapshot_bytes(),
         (scenario.observe)(&universe.state, &ids),
     )
 }
@@ -810,7 +804,7 @@ fn check_queueable_scenario(scenario: &Gate3Scenario) {
     // 2. The facade deferral itself: `submit` only queues, the next tick commits.
     let (state, ids) = hot_seat_fixture(scenario.complex);
     let mut universe = GameUniverse::new(state, LocalDispatcher);
-    let before = (&universe.state).snapshot_bytes();
+    let before = universe.state.snapshot_bytes();
     let before_effect = (scenario.observe)(&universe.state, &ids);
 
     assert_eq!(
@@ -820,7 +814,7 @@ fn check_queueable_scenario(scenario: &Gate3Scenario) {
         scenario.name
     );
     assert_eq!(
-        (&universe.state).snapshot_bytes(),
+        universe.state.snapshot_bytes(),
         before,
         "{}: submit must not mutate the state",
         scenario.name
@@ -832,7 +826,7 @@ fn check_queueable_scenario(scenario: &Gate3Scenario) {
         scenario.name
     );
     assert_eq!(
-        (&universe.state).commands.len(),
+        universe.state.commands.len(),
         1,
         "{}: the command is queued",
         scenario.name
@@ -840,7 +834,7 @@ fn check_queueable_scenario(scenario: &Gate3Scenario) {
 
     universe.tick();
     assert!(
-        (&universe.state).commands.is_empty(),
+        universe.state.commands.is_empty(),
         "{}: the next tick drains the queue",
         scenario.name
     );
@@ -930,11 +924,10 @@ fn lobby_packets_13_12_match_through_the_tick() {
             &format!("lobby 13/12 through the tick ({ticks} ticks)"),
         );
         assert_eq!(
-            legacy.mission_supplies,
-            (&universe.state).mission_supplies,
+            legacy.mission_supplies, universe.state.mission_supplies,
             "the lobby supplies must land in the same state"
         );
-        assert!((&universe.state).mission_supplies[0].is_some());
+        assert!(universe.state.mission_supplies[0].is_some());
     }
 }
 
@@ -991,7 +984,7 @@ fn run_order_batch(path: CommandPath, ticks: usize) -> (Vec<u8>, String) {
         CommandPath::Control => {}
         CommandPath::LegacyEnqueue => {
             for command in commands {
-                (&mut universe.state).enqueue(command);
+                universe.state.enqueue(command);
             }
         }
         CommandPath::LegacyApply => {

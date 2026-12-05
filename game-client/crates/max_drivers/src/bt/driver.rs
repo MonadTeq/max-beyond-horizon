@@ -1,9 +1,9 @@
 //! The reference behavior-tree driver (`ai-plugin-design.md` §4.6.8).
 //!
 //! `BtDriver` is the **default strategy** the design recommends as the reference
-//! algorithmic driver: `W` = [`AiBlackboard`] (the last `PlayerView` + the event journal
-//! + the aggregated history + the driver's own threat map), `C` = `Command`, one tick
-//! per host poll, no hidden runtime.
+//! algorithmic driver: `W` = [`AiBlackboard`] (the last `PlayerView` + the
+//! event journal + the aggregated history + the driver's own threat map),
+//! `C` = `Command`, one tick per host poll, no hidden runtime.
 //!
 //! # What the demo strategy does
 //!

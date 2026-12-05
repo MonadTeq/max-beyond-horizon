@@ -209,7 +209,7 @@ fn open_build_menu_via_popup(app: &mut App, builder: UnitId) {
     let (x, y) = screen_point(app, grid);
 
     let _ = handle_session_input(app, InputEvent::MouseMove(x, y));
-    let _ = lmb(app, x, y);
+    lmb(app, x, y);
 
     assert!(app.unit_menu().is_some(), "попап юнита открыт");
 

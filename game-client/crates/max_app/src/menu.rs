@@ -1486,7 +1486,7 @@ fn blit_big_scaled(
         let source_y = crop_top + (y as u32 * source_height / rect.height as u32);
 
         for x in 0..rect.width {
-            let source_x = (x as u32 * image.width as u32 / rect.width as u32) as u32;
+            let source_x = x as u32 * image.width as u32 / rect.width as u32;
             let Some(index) = image.pixel(source_x, source_y) else {
                 continue;
             };

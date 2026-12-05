@@ -2660,7 +2660,7 @@ fn parse_move(rest: &str) -> Result<Command, String> {
             if parts.len() == 2 && parts[1].eq_ignore_ascii_case("refused") {
                 return Ok(Command::MoveNearRefused);
             }
-            return Err(format!("move near: лишние аргументы «{rest}»"));
+            Err(format!("move near: лишние аргументы «{rest}»"))
         }
         Some(word) if word == "grid" => {
             if parts.len() != 3 {

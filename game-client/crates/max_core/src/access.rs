@@ -518,13 +518,12 @@ pub(crate) fn is_accessible_ignoring(
                             result = 2;
                         }
                         UnitType::Connector => {
-                            if unit_type == UnitType::Connector {
-                                return 0;
-                            } else if !unit_type.is_mobile()
-                                && other.team != team
-                                && unit_type != UnitType::WaterPlatform
-                                && unit_type != UnitType::Bridge
-                                && unit_type != UnitType::Road
+                            if unit_type == UnitType::Connector
+                                || (!unit_type.is_mobile()
+                                    && other.team != team
+                                    && unit_type != UnitType::WaterPlatform
+                                    && unit_type != UnitType::Bridge
+                                    && unit_type != UnitType::Road)
                             {
                                 return 0;
                             }
@@ -1117,17 +1116,16 @@ pub(crate) fn get_receiver_unit(state: &GameState, unit: &UnitInfo, grid: Point)
         }
 
         if unit.is_ground() || unit.is_amphibious() {
-            if (other.unit_type == UnitType::Barracks
+            let carry = (other.unit_type == UnitType::Barracks
                 || other.unit_type == UnitType::ArmouredPersonnelCarrier
                 || other.unit_type == UnitType::SeaTransport)
-                && (unit.unit_type == UnitType::Infiltrator || unit.unit_type == UnitType::Infantry)
-            {
-                return Some(id);
-            } else if (other.unit_type == UnitType::Depot
+                && (unit.unit_type == UnitType::Infiltrator
+                    || unit.unit_type == UnitType::Infantry);
+            let depot = (other.unit_type == UnitType::Depot
                 || other.unit_type == UnitType::SeaTransport)
                 && unit.unit_type != UnitType::Infiltrator
-                && unit.unit_type != UnitType::Infantry
-            {
+                && unit.unit_type != UnitType::Infantry;
+            if carry || depot {
                 return Some(id);
             }
         }
@@ -1297,14 +1295,13 @@ pub(crate) fn paths_is_occupied(
             || unit.unit_type == UnitType::Infiltrator
             || unit.unit_type == UnitType::ArmouredPersonnelCarrier)
             && !unit.is_visible_to_team(team)
+            && !attempt_side_step(state, id, grid, angle)
         {
-            if !attempt_side_step(state, id, grid, angle) {
-                if let Some(unit) = state.unit_mut(id) {
-                    unit.spot_by_team(team);
-                    unit.set_visible_to_team(team, true);
-                }
-                return true;
+            if let Some(unit) = state.unit_mut(id) {
+                unit.spot_by_team(team);
+                unit.set_visible_to_team(team, true);
             }
+            return true;
         }
     }
 
@@ -2476,7 +2473,6 @@ pub(crate) fn build_clearing(
     // under a bulldozer's `ORDER_CLEAR`. `STANDALONE` — 1×1 structures with their
     // own site, so the condition does not reduce to the footprint.
     let mut rubble_grid = grid;
-    let mut rubble_type = rubble_type;
 
     if unit.is_quad()
         || flags & crate::enums::unit_flags::STANDALONE != 0

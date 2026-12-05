@@ -631,7 +631,7 @@ fn exe_ancestors_are_searched_up_to_the_data_root() {
 
     assert_eq!(roots.first(), Some(&bin), "первый корень — сам каталог exe");
     assert!(
-        roots.iter().any(|candidate| *candidate == root),
+        roots.contains(&root),
         "корень с origins/max-original должен войти в поиск: {roots:?}"
     );
 

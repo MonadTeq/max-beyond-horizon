@@ -964,11 +964,11 @@ fn units_at(state: &GameUniverse, site: Point) -> Vec<&max_core::unit::UnitInfo>
         .collect()
 }
 
-fn find_at<'a>(
-    state: &'a GameUniverse,
+fn find_at(
+    state: &GameUniverse,
     site: Point,
     unit_type: UnitType,
-) -> Option<&'a max_core::unit::UnitInfo> {
+) -> Option<&max_core::unit::UnitInfo> {
     units_at(state, site)
         .into_iter()
         .find(|unit| unit.unit_type == unit_type)
@@ -1050,7 +1050,7 @@ fn constructor_order_deploys_the_large_construction_site() {
     // Exactly one set: a repeated call (as from start_building/the order
     // machine) does not spawn a second site and does not burn RNG.
     let mut duplicate_state = state.clone();
-    let rng_before = duplicate_state.snapshot().rng().clone();
+    let rng_before = *duplicate_state.snapshot().rng();
     let duplicate =
         duplicate_state.deploy_construction_site(constructor, UnitType::TrainingHall, site);
     assert!(

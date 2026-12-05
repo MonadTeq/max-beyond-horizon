@@ -2625,9 +2625,7 @@ where
     // Mine extraction allocation (C++ `AllocMenu`, window `ALLOCFRM`) —
     // a modal dialog: the map/panels receive no input.
     if app.alloc_menu().is_some() {
-        let Some(event) =
-            gnw_modal_event(event, |x, y| crate::allocmenu::AllocMenu::control_at(x, y))
-        else {
+        let Some(event) = gnw_modal_event(event, crate::allocmenu::AllocMenu::control_at) else {
             return Transition::None;
         };
 
@@ -3106,11 +3104,8 @@ fn session_pause_input<D: Dispatcher>(app: &mut App<D>, event: InputEvent) -> Tr
 where
     App<D>: SessionLocal,
 {
-    match app.pause_dialog_input(event) {
-        Some(crate::dialog::DialogAction::Close) => {
-            app.hud_mut().push_log("Resumed");
-        }
-        _ => {}
+    if let Some(crate::dialog::DialogAction::Close) = app.pause_dialog_input(event) {
+        app.hud_mut().push_log("Resumed");
     }
 
     Transition::None
@@ -3761,7 +3756,7 @@ where
             app.viewport().screen_to_grid(x, y)
         };
 
-        Some(max_core::geo::Point::new(gx as i16, gy as i16))
+        Some(max_core::geo::Point::new(gx, gy))
     };
 
     match event {
@@ -3779,9 +3774,7 @@ where
             None
         }
         InputEvent::MouseClick(x, y) => {
-            let Some(grid) = grid_at(app, x, y) else {
-                return None;
-            };
+            let grid = grid_at(app, x, y)?;
             let valid = match app.build_site.take() {
                 Some(mut site) => {
                     site.update_cursor(app.state_ref(), grid);
@@ -4810,9 +4803,7 @@ fn session_multi_select_release<D: Dispatcher>(
 where
     App<D>: SessionLocal,
 {
-    if app.hud().multi_select.is_none() {
-        return None;
-    }
+    app.hud().multi_select?;
 
     let pointer = if chrome {
         panels::screen_to_map(x, y)
@@ -5006,10 +4997,8 @@ where
                     app.state_ref().is_within_attack_range(
                         unit,
                         cell,
-                        i32::from(
-                            unit.base_values
-                                .get_attribute(max_core::unit_values::ATTRIB_RANGE),
-                        ),
+                        unit.base_values
+                            .get_attribute(max_core::unit_values::ATTRIB_RANGE),
                     )
                 });
 
@@ -5131,10 +5120,8 @@ where
                     app.state_ref().is_within_attack_range(
                         unit,
                         cell,
-                        i32::from(
-                            unit.base_values
-                                .get_attribute(max_core::unit_values::ATTRIB_RANGE),
-                        ),
+                        unit.base_values
+                            .get_attribute(max_core::unit_values::ATTRIB_RANGE),
                     )
                 });
                 let valid_target = match (app.state_ref().unit(selected), app.state_ref().unit(id))
@@ -7162,9 +7149,7 @@ fn build_create_form(
     // «Valentine's Planet» is truncated to 8 characters.
 
     widgets.push(Widget::Label(Label::colored(
-        if native_frame {
-            "Click a planet; Tab/World - number; Enter - create; Esc - back"
-        } else if height_i >= PLANET_GRID_MIN_HEIGHT as i32 {
+        if native_frame || height_i >= PLANET_GRID_MIN_HEIGHT as i32 {
             "Click a planet; Tab/World - number; Enter - create; Esc - back"
         } else {
             "Tab/Up/Down - field; Left/Right - numbers; Enter - create; Esc - back"

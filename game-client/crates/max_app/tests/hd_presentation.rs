@@ -953,6 +953,9 @@ fn hd_window_shows_the_whole_interface_and_hit_tests_logical_buttons() {
 
 /// The `xS` nearest upscale of unit `unit_type`'s whole sprite sheet as an HD
 /// bank: the adapter then has to expand every texel by the SSAA multiplier.
+// Kept as the reference bank builder for the SSAA comparison; no current case
+// exercises it directly.
+#[allow(dead_code)]
 fn exact_upscale_bank(
     app: &App,
     unit_type: max_core::enums::UnitType,
@@ -1158,7 +1161,7 @@ fn the_water_palette_animates_on_the_game_clock() {
         return;
     };
 
-    let base = app.assets().expect("assets").terrain.palette().clone();
+    let base = *app.assets().expect("assets").terrain.palette();
 
     assert!(
         app.terrain_palette().is_none(),

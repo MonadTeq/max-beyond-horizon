@@ -1395,7 +1395,7 @@ fn find_path_run(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader)
         if ctx.tm.has_task(parent) {
             if let Some(unit_id) = *unit {
                 ctx.tm
-                    .task_move_finished(ctx.world, parent, unit_id, TASKMOVE_RESULT_SUCCESS | 0);
+                    .task_move_finished(ctx.world, parent, unit_id, TASKMOVE_RESULT_SUCCESS);
             }
         }
     }
@@ -1573,14 +1573,11 @@ fn search_destination_end_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, heade
         dy += 1;
     }
 
-    match found {
-        Some(site) => {
-            *destination = site;
-            let priority = ctx.priority_of(header.id);
-            let move_kind = TaskKind::move_to(unit_id, site, 0, CautionLevel::AvoidAllDamage);
-            ctx.append_task(info.team, Some(header.id), priority, move_kind);
-        }
-        None => {}
+    if let Some(site) = found {
+        *destination = site;
+        let priority = ctx.priority_of(header.id);
+        let move_kind = TaskKind::move_to(unit_id, site, 0, CautionLevel::AvoidAllDamage);
+        ctx.append_task(info.team, Some(header.id), priority, move_kind);
     }
 
     ctx.remove_self(header.id);

@@ -93,7 +93,7 @@ fn main() {
     let mut aa = AaMode::Fxaa;
     let mut adapter = GpuAdapterClass::HighPerformance;
     let mut bench = false;
-    let mut scale = u32::from(SCALE.scale());
+    let mut scale = SCALE.scale();
     let mut dump: Option<String> = None;
     // Real-frame manual gate: a captured P6 PPM replaces the synthetic frame;
     // `--ab` runs the pixel A/B of the glow against the mask regions.
@@ -609,8 +609,8 @@ fn run_frame_ab(
 
             let in_map = regions.contains_map(lx, ly);
             let in_fuel = regions.contains_fuel(lx, ly);
-            let colour_hit = (BloomSettings::is_emissive(rgb) && !in_map)
-                || (BloomSettings::is_flash(rgb) && !in_map)
+            let colour_hit = ((BloomSettings::is_emissive(rgb) || BloomSettings::is_flash(rgb))
+                && !in_map)
                 || (BloomSettings::is_fuel(rgb) && !in_fuel);
 
             if colour_hit {

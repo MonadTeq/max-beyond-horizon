@@ -807,11 +807,10 @@ impl HudState {
         let dx = (pointer_screen.0 - drag.press_screen.0).abs();
         let dy = (pointer_screen.1 - drag.press_screen.1).abs();
 
-        if drag.current.is_none()
-            && (dx > MultiSelectDrag::THRESHOLD || dy > MultiSelectDrag::THRESHOLD)
+        if drag.current.is_some()
+            || dx > MultiSelectDrag::THRESHOLD
+            || dy > MultiSelectDrag::THRESHOLD
         {
-            drag.current = Some(pointer_map);
-        } else if drag.current.is_some() {
             drag.current = Some(pointer_map);
         }
 
@@ -933,7 +932,7 @@ pub fn hud_layout(width: u32, height: u32) -> HudLayout {
     let log_height = (MESSAGE_LOG_CAPACITY as i32 * GLYPH_HEIGHT + 10)
         .min(log_wanted)
         .max(0);
-    let log_width = (w - margin * 2).min(320).max(0);
+    let log_width = (w - margin * 2).clamp(0, 320);
     let log_panel = PixelRect::new(
         margin,
         HUD_TOP_BAR_HEIGHT.min(h),
@@ -1245,10 +1244,9 @@ pub fn attack_cursor_active(state: StateRef<'_>, id: UnitId, target: UnitId) -> 
         return false;
     }
 
-    let range = i32::from(
-        unit.base_values
-            .get_attribute(max_core::unit_values::ATTRIB_RANGE),
-    );
+    let range = unit
+        .base_values
+        .get_attribute(max_core::unit_values::ATTRIB_RANGE);
 
     if state.is_within_attack_range(unit, enemy.grid, range) {
         return true;

@@ -296,8 +296,8 @@ impl FractionalFrameScale {
     /// `None` for a fractional factor and for a downscale (`k < 1`), where the
     /// content is smaller than the frame.
     pub fn integer_scale(&self) -> Option<u32> {
-        if self.content_width % self.frame_width != 0
-            || self.content_height % self.frame_height != 0
+        if !self.content_width.is_multiple_of(self.frame_width)
+            || !self.content_height.is_multiple_of(self.frame_height)
         {
             return None;
         }

@@ -1791,7 +1791,7 @@ impl CargoMenuAssets {
             // `ReportStats_DrawListItemIcon`: the turret shift — `angle_offsets[2]`.
             let turret_offset = cargo_unit_data::unit_frame_data(unit)
                 .and_then(|data| archive.read(data).ok())
-                .and_then(|bytes| max_assets::sprite::FrameInfo::decode(&bytes))
+                .and_then(max_assets::sprite::FrameInfo::decode)
                 .map(|info| info.turret_offset(2))
                 .unwrap_or((0, 0));
 

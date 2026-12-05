@@ -1073,7 +1073,7 @@ impl UnitRole {
 
             let weight = profile.production_weight(unit_type);
             let count = owned(unit_type);
-            let better = best.map_or(true, |(current_weight, current_count, _)| {
+            let better = best.is_none_or(|(current_weight, current_count, _)| {
                 weight > current_weight || (weight == current_weight && count < current_count)
             });
 
@@ -1367,7 +1367,7 @@ fn pick_engagement(
             heuristics::target_score(anchor, enemy.unit_type, enemy.grid, target_hits, projected)
                 .score;
 
-        if best.as_ref().map_or(true, |(current, _)| score > *current) {
+        if best.as_ref().is_none_or(|(current, _)| score > *current) {
             best = Some((
                 score,
                 Engagement {
@@ -2435,8 +2435,8 @@ fn advance_on_enemy(
     let mut produced = 0;
 
     for unit in advance.units {
-        if !heuristics::can_be_ordered(&unit)
-            && !(release && attack_order_is_stale(blackboard, &unit))
+        if !(heuristics::can_be_ordered(&unit)
+            || (release && attack_order_is_stale(blackboard, &unit)))
         {
             continue;
         }

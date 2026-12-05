@@ -646,8 +646,8 @@ fn map_boundaries() {
     for grid in [
         Point::new(-1, 0),
         Point::new(0, -1),
-        Point::new(MAP_WIDTH as i16, 0),
-        Point::new(0, MAP_HEIGHT as i16),
+        Point::new(MAP_WIDTH, 0),
+        Point::new(0, MAP_HEIGHT),
         Point::new(-1, -1),
     ] {
         assert_eq!(
@@ -664,7 +664,7 @@ fn map_boundaries() {
         );
     }
     // The last valid cell is accessible and has a surface.
-    let last = Point::new(MAP_WIDTH as i16 - 1, MAP_HEIGHT as i16 - 1);
+    let last = Point::new(MAP_WIDTH - 1, MAP_HEIGHT - 1);
     assert_eq!(state.snapshot().surface_type(last), SURFACE_TYPE_LAND);
     assert_eq!(
         state
@@ -679,12 +679,10 @@ fn costs_crc(state: &GameUniverse, unit_type: UnitType, flags: u32) -> u16 {
     let mut bytes = Vec::with_capacity((MAP_WIDTH * MAP_HEIGHT) as usize);
     for y in 0..MAP_HEIGHT {
         for x in 0..MAP_WIDTH {
-            let cost = state.snapshot().is_accessible(
-                unit_type,
-                TeamId::RED,
-                Point::new(x as i16, y as i16),
-                flags,
-            );
+            let cost =
+                state
+                    .snapshot()
+                    .is_accessible(unit_type, TeamId::RED, Point::new(x, y), flags);
             bytes.push(cost as u8);
         }
     }
@@ -737,11 +735,7 @@ fn fresh_state_surface_defaults_to_land() {
     // `GameUniverse::new` fills the map with `LAND` so that unit tests can move;
     // the real map replaces it entirely (`setup::generate_map`).
     let state = game();
-    for (x, y) in [
-        (0, 0),
-        (50, 50),
-        (MAP_WIDTH as i16 - 1, MAP_HEIGHT as i16 - 1),
-    ] {
+    for (x, y) in [(0, 0), (50, 50), (MAP_WIDTH - 1, MAP_HEIGHT - 1)] {
         assert_eq!(state.snapshot().map().surface_at(x, y), Surface::LAND);
     }
     assert!(

@@ -331,11 +331,9 @@ pub fn attack_power(selected: &UnitInfo, target: &UnitInfo) -> Option<AttackPowe
     attack_power_segments(
         i32::from(target.hits),
         max_core::combat::get_attack_damage(selected, target, 0),
-        i32::from(
-            target
-                .base_values
-                .get_attribute(max_core::unit_values::ATTRIB_HITS),
-        ),
+        target
+            .base_values
+            .get_attribute(max_core::unit_values::ATTRIB_HITS),
     )
 }
 
@@ -865,32 +863,33 @@ pub fn military_cursor(
     };
 
     // A commando outside targeting mode: nearby — steal/disable by direction.
-    if selected.unit_type == UnitType::Infiltrator && !targeting_mode {
-        if is_unit_next_to_position(selected, grid) {
-            let disable = cursor == crate::unitmenu::CURSOR_DISABLE || cursor == 0;
-            let steal = cursor == crate::unitmenu::CURSOR_STEAL || cursor == 0;
+    if selected.unit_type == UnitType::Infiltrator
+        && !targeting_mode
+        && is_unit_next_to_position(selected, grid)
+    {
+        let disable = cursor == crate::unitmenu::CURSOR_DISABLE || cursor == 0;
+        let steal = cursor == crate::unitmenu::CURSOR_STEAL || cursor == 0;
 
-            if disable
-                && crate::unitmenu::is_valid_stealth_target(
-                    state,
-                    selected,
-                    target,
-                    UnitOrder::AwaitDisableUnit,
-                )
-            {
-                return CursorId::Disable;
-            }
+        if disable
+            && crate::unitmenu::is_valid_stealth_target(
+                state,
+                selected,
+                target,
+                UnitOrder::AwaitDisableUnit,
+            )
+        {
+            return CursorId::Disable;
+        }
 
-            if steal
-                && crate::unitmenu::is_valid_stealth_target(
-                    state,
-                    selected,
-                    target,
-                    UnitOrder::AwaitStealUnit,
-                )
-            {
-                return CursorId::Steal;
-            }
+        if steal
+            && crate::unitmenu::is_valid_stealth_target(
+                state,
+                selected,
+                target,
+                UnitOrder::AwaitStealUnit,
+            )
+        {
+            return CursorId::Steal;
         }
     }
 
@@ -965,8 +964,8 @@ pub fn window_cursor<D: max_core::universe::Dispatcher>(
 
     if grid.x < 0
         || grid.y < 0
-        || grid.x >= max_core::geo::MAP_WIDTH as i16
-        || grid.y >= max_core::geo::MAP_HEIGHT as i16
+        || grid.x >= max_core::geo::MAP_WIDTH
+        || grid.y >= max_core::geo::MAP_HEIGHT
     {
         return CursorId::Hand;
     }
@@ -1263,7 +1262,7 @@ pub fn window_cursor<D: max_core::universe::Dispatcher>(
                 .and_then(|id| state.unit(id));
 
             if let Some(target) = target {
-                if is_valid_transfer_target(state, &target, selected) {
+                if is_valid_transfer_target(state, target, selected) {
                     match cursor_mode {
                         crate::unitmenu::CURSOR_TRANSFER => {
                             let cargo = max_core::victory::cargo_type_of(selected.unit_type);

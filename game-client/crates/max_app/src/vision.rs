@@ -40,7 +40,7 @@ use max_core::unit::{UnitId, UnitInfo};
 use max_core::universe::StateRef;
 
 /// Number of `u32` words of the [`CellMask`] bit set.
-const MASK_WORDS: usize = (MAP_TILES + 31) / 32;
+const MASK_WORDS: usize = MAP_TILES.div_ceil(32);
 
 /// A bit set over the map cells (`MAP_WIDTH * MAP_HEIGHT`, `y * width + x`).
 #[derive(Debug, Clone, PartialEq, Eq)]

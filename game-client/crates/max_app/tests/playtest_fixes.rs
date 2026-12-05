@@ -233,7 +233,7 @@ fn an_ordered_route_survives_the_turn_end_and_is_walked() {
 
     // LMB on the destination — a `ORDER_MOVE` order (packet 38) with a route.
     let point = screen_point(&app, target);
-    let _ = lmb(&mut app, point.0, point.1);
+    lmb(&mut app, point.0, point.1);
 
     // The arrows appear for the queued path (`GameManager_RenderScanRangeIndicators`).
     let mut arrows = 0;
@@ -434,7 +434,7 @@ fn zooming_closes_the_unit_menu() {
     // → `GameManager_UpdateMainMapView(MAP_VIEW_ZOOM, …)`.
     let plus = max_render::layout::ZOOM_PLUS;
     let point = (plus.ulx + plus.width / 2, plus.uly + plus.height / 2);
-    let _ = lmb(&mut app, point.0, point.1);
+    lmb(&mut app, point.0, point.1);
 
     assert!(
         app.unit_menu().is_none(),

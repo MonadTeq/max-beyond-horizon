@@ -62,7 +62,7 @@ pub const GRID_RGB_WATER: [u8; 3] = [58 / 4, 81 / 4, 173 / 4];
 /// Coast grid (`world.cpp:538`).
 pub const GRID_RGB_COAST: [u8; 3] = [82 / 4, 158 / 4, 20 / 4];
 /// Air grid (`world.cpp:539`).
-pub const GRID_RGB_AIR: [u8; 3] = [206 / 4, 32 / 4, 0 / 4];
+pub const GRID_RGB_AIR: [u8; 3] = [206 / 4, 32 / 4, 0];
 
 /// `World::GetGridOverlayColor(surface_type)` (`world.cpp:1040`).
 pub fn grid_color(palette: &UiPalette, surface: Surface) -> Rgba {
@@ -92,7 +92,7 @@ fn unit_screen_rect(unit: &UnitInfo, visual: (f32, f32), viewport: &Viewport) ->
     let zoom = viewport.zoom() as i32;
     let (ulx, uly) = viewport.world_to_screen(world_x - world_size, world_y - world_size);
     // `unit_size = (unit_size * 2 * DEN) / scaling - 2`.
-    let size = (2 * world_size) * zoom / i32::from(MAP_TILE_PIXELS) - 2;
+    let size = (2 * world_size) * zoom / MAP_TILE_PIXELS - 2;
 
     (PixelRect::new(ulx, uly, size, size), size)
 }

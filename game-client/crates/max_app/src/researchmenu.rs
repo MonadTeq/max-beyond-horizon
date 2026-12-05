@@ -245,8 +245,8 @@ impl ResearchMenu {
         if self.active_centers == 0 {
             return i32::from(self.value(index));
         }
-        let width = i32::from(SLIDER_BG.width);
-        let mouse_x = x - (WINDOW_RECT.ulx + i32::from(SLIDER_BG.ulx));
+        let width = SLIDER_BG.width;
+        let mouse_x = x - (WINDOW_RECT.ulx + SLIDER_BG.ulx);
 
         (mouse_x * i32::from(self.active_centers) + width / 2) / width
     }
@@ -259,7 +259,7 @@ impl ResearchMenu {
 
     /// Position of `PRFSLIDE` inside the slot (`offset = (48−14)·value/active`).
     pub fn slider_offset(&self, index: usize) -> i32 {
-        let range = i32::from(SLIDER_BG.width) - SLIDER_SIZE.0;
+        let range = SLIDER_BG.width - SLIDER_SIZE.0;
 
         if self.active_centers == 0 {
             0
@@ -613,7 +613,7 @@ impl ResearchMenu {
             let width = font.text_width(&centers);
             painted += draw_text_gnw(
                 frame,
-                window.ulx + i32::from(LABS_COUNT_BG.ulx + LABS_COUNT_BG.width) - 1 - width,
+                window.ulx + (LABS_COUNT_BG.ulx + LABS_COUNT_BG.width) - 1 - width,
                 y + LABS_COUNT_BG.uly,
                 font,
                 &centers,
@@ -627,7 +627,7 @@ impl ResearchMenu {
                 let width = font.text_width(&label);
                 painted += draw_text_gnw(
                     frame,
-                    window.ulx + i32::from(TURNS_BG.ulx + TURNS_BG.width) - 1 - width,
+                    window.ulx + (TURNS_BG.ulx + TURNS_BG.width) - 1 - width,
                     y + TURNS_BG.uly,
                     font,
                     &label,

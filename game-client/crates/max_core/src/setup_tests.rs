@@ -328,7 +328,7 @@ fn generated_resources_stay_within_bitfield() {
                 case.name
             );
             assert!(
-                !(entry.bits() & 0x0F != 0) || entry.resource_type().is_some(),
+                (entry.bits() & 0x0F == 0) || entry.resource_type().is_some(),
                 "amount without type in case {}",
                 case.name
             );
@@ -719,10 +719,7 @@ fn derive_surface_map_defaults_missing_cells_and_ignores_extras() {
     let oversized = vec![0u16; MAP_TILES + 32];
     let surface = derive_surface_map(&oversized, &pass_table);
     assert_eq!(surface.get(0, 0), Surface::LAND);
-    assert_eq!(
-        surface.get((MAP_WIDTH - 1) as i16, (MAP_HEIGHT - 1) as i16),
-        Surface::LAND
-    );
+    assert_eq!(surface.get(MAP_WIDTH - 1, MAP_HEIGHT - 1), Surface::LAND);
 
     // An empty pass table makes every lookup fall back to `NONE`.
     let surface = derive_surface_map(&[0u16; MAP_TILES], &[]);

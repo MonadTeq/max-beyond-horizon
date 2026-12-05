@@ -118,34 +118,29 @@ fn attack_task_targets_the_enemy_team() {
     for _ in 0..3 {
         state.begin_round();
 
-        loop {
-            match state.next_team() {
-                TurnEvent::Computer(team) | TurnEvent::Human(team) | TurnEvent::Driver(team) => {
-                    for _ in 0..ROUND_TICKS {
-                        state.tick();
+        while let TurnEvent::Computer(team) | TurnEvent::Human(team) | TurnEvent::Driver(team) =
+            state.next_team()
+        {
+            for _ in 0..ROUND_TICKS {
+                state.tick();
 
-                        if let Some(task) =
-                            state
-                                .snapshot()
-                                .ai()
-                                .task_manager
-                                .tasks()
-                                .iter()
-                                .find(|task| {
-                                    task.team == TeamId::RED
-                                        && matches!(task.kind, TaskKind::Attack(_))
-                                })
-                        {
-                            if let TaskKind::Attack(attack) = &task.kind {
-                                target_team = Some(attack.target_team);
-                            }
-                        }
+                if let Some(task) = state
+                    .snapshot()
+                    .ai()
+                    .task_manager
+                    .tasks()
+                    .iter()
+                    .find(|task| {
+                        task.team == TeamId::RED && matches!(task.kind, TaskKind::Attack(_))
+                    })
+                {
+                    if let TaskKind::Attack(attack) = &task.kind {
+                        target_team = Some(attack.target_team);
                     }
-
-                    support::phase5::close_team_turn(&mut state, team);
                 }
-                TurnEvent::RoundClosed | TurnEvent::GameOver => break,
             }
+
+            support::phase5::close_team_turn(&mut state, team);
         }
 
         if target_team.is_some() {

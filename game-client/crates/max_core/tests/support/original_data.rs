@@ -6,6 +6,9 @@
 //! failing on an empty fixture.
 
 #![allow(dead_code)]
+// The helper is included by several test modules on purpose: each include is a
+// separate module instance.
+#![allow(clippy::duplicate_mod)]
 
 use std::path::{Path, PathBuf};
 

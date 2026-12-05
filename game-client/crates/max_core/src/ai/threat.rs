@@ -447,9 +447,7 @@ impl GameState {
 
         // C++ `Access_UpdateMapStatus` updates layers only for teams
         // `PLAYER_TEAM_RED..GRAY`; `PLAYER_TEAM_ALIEN` has no heat map.
-        if heat_map_index(unit.team).is_none() {
-            return None;
-        }
+        heat_map_index(unit.team)?;
 
         // `GameManager_AllVisible` reveals every unit through `SpotByTeam`
         // instead of the scan coverage.

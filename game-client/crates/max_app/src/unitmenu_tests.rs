@@ -14,15 +14,15 @@ fn spawn(
     unit_type: UnitType,
 ) -> UnitId {
     let flags = max_core::access::unit_type_flags(unit_type);
-    let id = state
+
+    state
         .spawn_unit(
             unit_type,
             max_core::team::TeamId::RED,
             Point::new(22, 22),
             flags,
         )
-        .expect("юнит");
-    id
+        .expect("юнит")
 }
 
 #[test]

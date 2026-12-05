@@ -217,7 +217,7 @@ impl<T> MapHash<T> {
     /// Bucket index for a cell: `(y ^ (x << x_shift)) % size`.
     #[inline]
     pub fn bucket_index(&self, x: u16, y: u16) -> u16 {
-        ((y ^ (x << self.x_shift)) % self.size) as u16
+        (y ^ (x << self.x_shift)) % self.size
     }
 
     /// Bucket of a cell.
@@ -247,7 +247,7 @@ impl<T> MapHash<T> {
 impl MapHash<UnitId> {
     /// `MapHash` for the 112×112 map (`SetMapSize` yields 512 buckets, `x_shift = 2`).
     pub fn for_standard_map() -> Self {
-        Self::set_map_size(crate::geo::MAP_SIZE.as_point())
+        Self::set_map_size(crate::geo::MAP_SIZE.to_point())
     }
 
     /// `MapHash::AddEx` (`hash.cpp:153`): inserts a unit into the cell object
@@ -327,11 +327,11 @@ impl MapHash<UnitId> {
 
 /// `Point` → map-size `Point` (a convenience adapter for `MapHash::set_map_size`).
 trait MapSizeExt {
-    fn as_point(self) -> Point;
+    fn to_point(self) -> Point;
 }
 
 impl MapSizeExt for crate::map::MapSize {
-    fn as_point(self) -> Point {
+    fn to_point(self) -> Point {
         Point::new(self.width, self.height)
     }
 }

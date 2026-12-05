@@ -205,20 +205,6 @@ fn intercept_scenario(app: &mut App) -> Option<(UnitId, Point)> {
     Some((mover, destination))
 }
 
-/// The largest sprite step a frame may take: the visual speed times the frame time.
-///
-/// `fast_movement` ("Double Unit Steps") doubles the visual speed
-/// (`App::update_visual_units`; C++ `UnitInfo::Move` `velocity += 2`).
-fn max_frame_step(app: &App) -> f32 {
-    let scale = if app.preferences().fast_movement {
-        2.0
-    } else {
-        1.0
-    };
-
-    max_app::VISUAL_CELLS_PER_SECOND * scale * (1.0 / 60.0) + 1e-3
-}
-
 #[test]
 fn an_intercepted_unit_is_drawn_and_explodes_where_it_was_killed() {
     let Some(mut app) = game_app() else {

@@ -474,20 +474,20 @@ fn process_mobile_land_sea_units(
         let Some(other) = state.unit(*id) else {
             continue;
         };
-        if other.orders != UnitOrder::Idle && other.is_visible_to_team(team) {
-            if flags & access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS != 0
+        if other.orders != UnitOrder::Idle
+            && other.is_visible_to_team(team)
+            && (flags & access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS != 0
                 || (flags & access::ACCESS_MODIFIER_ENEMY_SAME_CLASS_BLOCKS != 0
-                    && other.team != team)
-            {
-                block_cell(costs, other.grid, 0);
+                    && other.team != team))
+        {
+            block_cell(costs, other.grid, 0);
 
-                if other.path.is_some()
-                    && other.state != UnitOrderState::ExecutingOrder
-                    && other.id != unit.id
-                {
-                    let position = ground_path_position(state, other);
-                    block_cell(costs, position, 0);
-                }
+            if other.path.is_some()
+                && other.state != UnitOrderState::ExecutingOrder
+                && other.id != unit.id
+            {
+                let position = ground_path_position(state, other);
+                block_cell(costs, position, 0);
             }
         }
     }
@@ -508,24 +508,24 @@ fn process_mobile_air_units(
             continue;
         };
 
-        if other.orders != UnitOrder::Idle && other.is_visible_to_team(team) {
-            if flags & access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS != 0
+        if other.orders != UnitOrder::Idle
+            && other.is_visible_to_team(team)
+            && (flags & access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS != 0
                 || (flags & access::ACCESS_MODIFIER_ENEMY_SAME_CLASS_BLOCKS != 0
-                    && other.team != team)
+                    && other.team != team))
+        {
+            if other.is_air() && !is_air_pathfinder && other.flags & HOVERING != 0 {
+                continue;
+            }
+
+            block_cell(costs, other.grid, 0);
+
+            if other.path.is_some()
+                && other.state != UnitOrderState::ExecutingOrder
+                && other.id != unit.id
             {
-                if other.is_air() && !is_air_pathfinder && other.flags & HOVERING != 0 {
-                    continue;
-                }
-
-                block_cell(costs, other.grid, 0);
-
-                if other.path.is_some()
-                    && other.state != UnitOrderState::ExecutingOrder
-                    && other.id != unit.id
-                {
-                    if let Some(UnitPath::Air(path)) = other.path.as_ref() {
-                        block_cell(costs, air_path_position(other, path), 0);
-                    }
+                if let Some(UnitPath::Air(path)) = other.path.as_ref() {
+                    block_cell(costs, air_path_position(other, path), 0);
                 }
             }
         }
@@ -831,7 +831,7 @@ fn isqrt_u64(value: u64) -> u64 {
         return value;
     }
     let mut x = value;
-    let mut y = (x + 1) / 2;
+    let mut y = x.div_ceil(2);
     while y < x {
         x = y;
         y = (x + value / x) / 2;

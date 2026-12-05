@@ -1930,9 +1930,7 @@ impl<D: Dispatcher> App<D> {
 
     /// Input in the open upgrades screen — like `AbstractUpgradeMenu::ProcessKey`.
     pub fn upgrade_menu_input(&mut self, event: InputEvent) -> Option<upgrademenu::UpgradeAction> {
-        let Some(mut menu) = self.upgrade_menu.take() else {
-            return None;
-        };
+        let mut menu = self.upgrade_menu.take()?;
         let action = match event {
             InputEvent::MouseClick(x, y) => menu.click(self.state_ref(), x, y),
             InputEvent::Key(key) => menu.key(self.state_ref(), key),
@@ -2081,9 +2079,7 @@ impl<D: Dispatcher> App<D> {
         &mut self,
         event: InputEvent,
     ) -> Option<researchmenu::ResearchAction> {
-        let Some(mut menu) = self.research_menu.take() else {
-            return None;
-        };
+        let mut menu = self.research_menu.take()?;
         let action = menu.input(event);
         self.research_menu = Some(menu);
         Some(action)
@@ -2232,9 +2228,7 @@ impl<D: Dispatcher> App<D> {
 
     /// Input in the open command menu — [`unitmenu::menu_event`].
     pub fn unit_menu_input(&mut self, event: InputEvent) -> Option<unitmenu::MenuEvent> {
-        let Some(mut menu) = self.unit_menu.take() else {
-            return None;
-        };
+        let mut menu = self.unit_menu.take()?;
         let outcome = unitmenu::menu_event(&menu, event);
         menu.hover = match outcome {
             unitmenu::MenuEvent::Hover(index) => index,
@@ -2590,9 +2584,7 @@ impl<D: Dispatcher> App<D> {
 
     /// Input in the open dialog — [`allocmenu::AllocMenu::input`].
     pub fn alloc_menu_input(&mut self, event: InputEvent) -> Option<allocmenu::AllocAction> {
-        let Some(mut menu) = self.alloc_menu.take() else {
-            return None;
-        };
+        let mut menu = self.alloc_menu.take()?;
         let action = menu.input(&mut self.universe, event);
         self.alloc_menu = Some(menu);
         Some(action)
@@ -3641,9 +3633,7 @@ impl<D: Dispatcher> App<D> {
 
     /// Input in the help window; returns the action (close/no).
     pub fn help_input(&mut self, event: InputEvent) -> Option<helpmenu::HelpAction> {
-        let Some(mut help) = self.help.take() else {
-            return None;
-        };
+        let mut help = self.help.take()?;
         let action = help.input(event);
         self.help = Some(help);
         Some(action)
@@ -4628,10 +4618,9 @@ impl<D: Dispatcher> App<D> {
         }
 
         if unit.shots > 0 {
-            let range = i32::from(
-                unit.base_values
-                    .get_attribute(max_core::unit_values::ATTRIB_RANGE),
-            );
+            let range = unit
+                .base_values
+                .get_attribute(max_core::unit_values::ATTRIB_RANGE);
             let squared = range * range;
 
             for id in self.state_ref().unit_ids_in_order() {

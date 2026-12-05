@@ -16,7 +16,6 @@ use max_app::audio::{AudioPlayer, NoopBackend};
 use max_app::local::LocalSetup;
 use max_app::preferences::{
     PrefKey, Preferences, PreferencesAction, PreferencesInfo, PreferencesVariant,
-    DEBUG_SECTION_BUILT,
 };
 use max_app::qa::runner::repo_root;
 use max_app::ui::{

@@ -66,13 +66,7 @@ pub fn row_rect(row: usize) -> PixelRect {
 
 /// Mission list row under the point.
 pub fn row_at(x: i32, y: i32) -> Option<usize> {
-    for row in 0..MISSIONS_PER_PAGE {
-        if row_rect(row).contains(x, y) {
-            return Some(row);
-        }
-    }
-
-    None
+    (0..MISSIONS_PER_PAGE).find(|&row| row_rect(row).contains(x, y))
 }
 
 /// Description title (`game_setup_menu_titles[0]`, (400,174) … (580,195)).

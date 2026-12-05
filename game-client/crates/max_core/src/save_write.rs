@@ -336,9 +336,7 @@ impl Layout {
         }
 
         let index = self.next;
-        if self.next < u16::MAX {
-            self.next += 1;
-        }
+        self.next = self.next.saturating_add(1);
         self.objects.insert(key, index);
         index
     }

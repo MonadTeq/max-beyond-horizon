@@ -365,7 +365,7 @@ pub fn connector_frame_indices(sprite: &crate::assets::LoadedSprite, mask: u16) 
         return Vec::new();
     }
 
-    let base = usize::try_from(info.connector_image_base.max(0)).unwrap_or(0);
+    let base = usize::from(info.connector_image_base);
     let count = usize::from(info.connector_image_count);
     let mut frames = Vec::new();
 
@@ -1919,7 +1919,7 @@ impl<D: Dispatcher> App<D> {
                 None => assets.terrain.render_into(frame, viewport),
             };
         } else {
-            stats.map_tiles = render_map_into(frame, &self.state_ref().map(), viewport, &style);
+            stats.map_tiles = render_map_into(frame, self.state_ref().map(), viewport, &style);
         }
 
         self.draw_grid_overlay(frame, viewport, stats);
@@ -2123,7 +2123,7 @@ impl<D: Dispatcher> App<D> {
             }
             _ => {
                 stats.map_tiles =
-                    render_map_into(&mut frame, &self.state_ref().map(), self.viewport(), &style);
+                    render_map_into(&mut frame, self.state_ref().map(), self.viewport(), &style);
             }
         }
 
@@ -2237,7 +2237,7 @@ impl<D: Dispatcher> App<D> {
             }
             _ => {
                 stats.map_tiles =
-                    render_map_into(&mut map, &self.state_ref().map(), &viewport, &style);
+                    render_map_into(&mut map, self.state_ref().map(), &viewport, &style);
             }
         }
 
@@ -2466,13 +2466,10 @@ impl<D: Dispatcher> App<D> {
         let Some(confirm) = self.save_confirm() else {
             return;
         };
-        let fallback = self
-            .assets()
-            .and_then(|assets| UiPalette::from_assets(assets))
-            .or_else(|| {
-                self.assets()
-                    .and_then(|assets| assets.menu.as_ref().map(|menu| menu.palette))
-            });
+        let fallback = self.assets().and_then(UiPalette::from_assets).or_else(|| {
+            self.assets()
+                .and_then(|assets| assets.menu.as_ref().map(|menu| menu.palette))
+        });
 
         confirm.draw(
             frame,
@@ -2488,13 +2485,10 @@ impl<D: Dispatcher> App<D> {
         let Some(dialog) = self.exit_dialog() else {
             return;
         };
-        let fallback = self
-            .assets()
-            .and_then(|assets| UiPalette::from_assets(assets))
-            .or_else(|| {
-                self.assets()
-                    .and_then(|assets| assets.menu.as_ref().map(|menu| menu.palette))
-            });
+        let fallback = self.assets().and_then(UiPalette::from_assets).or_else(|| {
+            self.assets()
+                .and_then(|assets| assets.menu.as_ref().map(|menu| menu.palette))
+        });
 
         dialog.draw(
             frame,
@@ -2509,13 +2503,10 @@ impl<D: Dispatcher> App<D> {
         let Some(menu) = self.self_destruct() else {
             return;
         };
-        let fallback = self
-            .assets()
-            .and_then(|assets| UiPalette::from_assets(assets))
-            .or_else(|| {
-                self.assets()
-                    .and_then(|assets| assets.menu.as_ref().map(|menu| menu.palette))
-            });
+        let fallback = self.assets().and_then(UiPalette::from_assets).or_else(|| {
+            self.assets()
+                .and_then(|assets| assets.menu.as_ref().map(|menu| menu.palette))
+        });
 
         menu.draw(
             frame,
@@ -2529,13 +2520,10 @@ impl<D: Dispatcher> App<D> {
         let Some(dialog) = self.pause_dialog() else {
             return;
         };
-        let fallback = self
-            .assets()
-            .and_then(|assets| UiPalette::from_assets(assets))
-            .or_else(|| {
-                self.assets()
-                    .and_then(|assets| assets.menu.as_ref().map(|menu| menu.palette))
-            });
+        let fallback = self.assets().and_then(UiPalette::from_assets).or_else(|| {
+            self.assets()
+                .and_then(|assets| assets.menu.as_ref().map(|menu| menu.palette))
+        });
 
         dialog.draw(frame, self.assets().and_then(|a| a.help.as_ref()), fallback);
     }
@@ -3129,7 +3117,7 @@ impl<D: Dispatcher> App<D> {
         let (pixels, cells) = render_resources(
             frame,
             assets,
-            &self.state_ref().map(),
+            self.state_ref().map(),
             viewport,
             &style,
             self.state_ref().player_team().0,

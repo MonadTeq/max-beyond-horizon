@@ -122,7 +122,7 @@ impl PortraitAnim {
             return 0;
         }
 
-        let step = f64::from(self.elapsed.max(0.0)) * f64::from(PORTRAIT_FPS);
+        let step = self.elapsed.max(0.0) * f64::from(PORTRAIT_FPS);
         let index = step as usize;
 
         index % self.frames.len()

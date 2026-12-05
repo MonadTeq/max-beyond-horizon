@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use max_app::hud;
 use max_app::panels::unit_status_message;
-use max_app::{App, AppConfig, InputEvent};
+use max_app::{App, AppConfig};
 use max_core::enums::{PlayMode, TeamClan, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
 use max_core::team::{TeamId, TeamKind, TeamUnits};
@@ -253,7 +253,7 @@ fn the_corner_portrait_draws_the_current_order_status() {
     app.viewport_mut().center_on_grid(30, 22);
 
     let (x, y) = screen_point(&app, Point::new(30, 22));
-    let _ = lmb(&mut app, x, y);
+    lmb(&mut app, x, y);
     assert_eq!(app.hud().selected, Some(tank), "the tank is selected");
 
     let awaiting = app.render_frame();

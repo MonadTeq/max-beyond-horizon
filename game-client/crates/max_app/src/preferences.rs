@@ -2326,12 +2326,11 @@ impl PreferencesDialog {
                         .get(index)
                         .is_some_and(|row| row.kind == ControlKind::EditInt);
 
-                    if character.is_ascii_graphic() || character == ' ' {
-                        if !numeric || character.is_ascii_digit() {
-                            if self.edit_buffer.chars().count() < 63 {
-                                self.edit_buffer.push(character);
-                            }
-                        }
+                    if (character.is_ascii_graphic() || character == ' ')
+                        && (!numeric || character.is_ascii_digit())
+                        && self.edit_buffer.chars().count() < 63
+                    {
+                        self.edit_buffer.push(character);
                     }
                     PreferencesAction::None
                 }

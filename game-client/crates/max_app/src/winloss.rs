@@ -113,7 +113,7 @@ fn building_casualties(state: StateRef<'_>, team: TeamId) -> u32 {
         };
 
         if unit_type.is_quad() {
-            total += info.casualties_for(index as u16);
+            total += info.casualties_for(index);
         }
     }
 
@@ -132,7 +132,7 @@ fn mobile_casualties(state: StateRef<'_>, team: TeamId) -> u32 {
         };
 
         if unit_type.environment().is_some() {
-            total += info.casualties_for(index as u16);
+            total += info.casualties_for(index);
         }
     }
 

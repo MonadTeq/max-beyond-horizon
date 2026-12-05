@@ -829,7 +829,7 @@ fn begin_turn_dialog_renders_over_the_game_frame() {
     // The text `Begin turn` — light pixels of color 0xFF (`Fonts` palette).
     let palette = app
         .assets()
-        .and_then(|assets| max_app::panels::UiPalette::from_assets(assets))
+        .and_then(max_app::panels::UiPalette::from_assets)
         .expect("палитра окна");
     let text_color = palette.rgba(hotseat::TEXT_COLOR);
     let text_pixels = (0..640)

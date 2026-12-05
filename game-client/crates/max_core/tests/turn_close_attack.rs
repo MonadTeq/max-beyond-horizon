@@ -303,12 +303,12 @@ fn a_foreign_missile_sentry_does_not_hold_the_turn_close() {
         .unit(mover)
         .map(|unit| i32::from(unit.hits));
     assert_eq!(
-        i32::from(ammo_before) - i32::from(attacker.ammo),
+        ammo_before - i32::from(attacker.ammo),
         rounds,
         "the closing team's volley must fire in its own turn, after the projectile lands"
     );
     assert_eq!(
-        i32::from(hits_before) - i32::from(target.hits),
+        hits_before - i32::from(target.hits),
         damage * rounds,
         "every round of the volley must hit the target"
     );

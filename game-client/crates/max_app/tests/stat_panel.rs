@@ -1,10 +1,11 @@
 //! Frame tests of the `WINDOW_STAT_WINDOW` statistics panel (10,173) 153×48.
 //!
-//! Oracle — `origins/max-cpp-port/src/game_manager.cpp`: `GameManager_UpdateInfoDisplay`
-//! + `GameManager_DrawInfoDisplayRow` (`if (base_value && factor)`). Rows with
+//! Oracle — `origins/max-cpp-port/src/game_manager.cpp`:
+//! `GameManager_UpdateInfoDisplay` +
+//! `GameManager_DrawInfoDisplayRow` (`if (base_value && factor)`). Rows with
 //! a zero base are not drawn by C++, so for a mine (no `SPEED`, `SHOTS`) only
-//! `Hits`, `Cargo` and the complex stock (`Total`) are visible, and for a tank — all four
-//! (`Hits/Ammo/Speed/Shots`).
+//! `Hits`, `Cargo` and the complex stock (`Total`) are visible, and for a tank
+//! — all four (`Hits/Ammo/Speed/Shots`).
 //!
 //! The tests use the real `MAX.RES`/`PATCHES.RES` (like `portrait.rs`) and require
 //! the game data next to the repository; a missing data set fails the test.

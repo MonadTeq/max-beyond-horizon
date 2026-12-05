@@ -384,14 +384,14 @@ fn facade_resume_local_round_is_a_single_turn_start() {
         seq_before + 1,
         "one atomic facade operation — one version bump"
     );
-    assert_eq!((&universe.state).active_turn_team, TeamId::RED);
+    assert_eq!(universe.state.active_turn_team, TeamId::RED);
     assert_eq!(
         builder_storage(&universe.state, TeamId::RED),
         BUILDER_STORAGE - BUILDER_RAW_PER_TURN,
         "the facade path does not re-apply the economy either"
     );
     assert_same_bytes(
-        &(&universe.state).snapshot_bytes(),
+        &universe.state.snapshot_bytes(),
         &loaded_snapshot,
         "the facade resume must leave the loaded state untouched",
     );
@@ -411,8 +411,8 @@ fn facade_resume_local_round_is_a_single_turn_start() {
 
     // No round was closed and the machine is not run further: the next turn step
     // would be GREEN (as in C++, which breaks out after the first team).
-    assert_eq!((&universe.state).turn_counter, 1);
-    assert!(!(&universe.state).teams[1].finished_turn);
+    assert_eq!(universe.state.turn_counter, 1);
+    assert!(!universe.state.teams[1].finished_turn);
 }
 
 #[test]
@@ -434,5 +434,5 @@ fn facade_resume_returns_false_when_no_playing_team_is_left() {
         seq_before,
         "nothing changed — no version bump"
     );
-    assert_eq!((&universe.state).active_turn_team, TeamId::GRAY);
+    assert_eq!(universe.state.active_turn_team, TeamId::GRAY);
 }

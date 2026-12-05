@@ -3620,9 +3620,9 @@ fn endgame_overlay(universe: &mut GameUniverse, scenario: Scenario) {
         power_on(universe, id);
     }
 
-    universe
-        .unit_mut(constructor_id)
-        .map(|unit| unit.storage = 60);
+    if let Some(unit) = universe.unit_mut(constructor_id) {
+        unit.storage = 60;
+    }
 
     for cell in red_tanks {
         spawn(universe, UnitType::Tank, TeamId::RED, *cell);
@@ -5574,7 +5574,7 @@ fn cycle4_fixes() -> Vec<Cycle4Fix> {
     // Fix 1 — the fog memory of the approach: the whole CLOSE/LONG strategy space, one
     // cycle-4 seed, in the honest mode.
     let memory = paired_runs(
-        &fix_cells(&[Scenario::Close, Scenario::Long], &AiStrategy::ALL),
+        &fix_cells(&[Scenario::Close, Scenario::Long], AiStrategy::ALL),
         Observing::FogOfWar,
         &CYCLE4_SEEDS[..1],
         false,
@@ -7057,11 +7057,6 @@ fn units_of(run: &Run, unit_type: UnitType) -> usize {
         .get(&(unit_type as u16))
         .copied()
         .unwrap_or(0)
-}
-
-/// `a → b` of two counts.
-fn count_delta(before: usize, after: usize) -> String {
-    format!("{before} → {after}")
 }
 
 /// The cycle-5 report path (`out/` is gitignored: the numbers are evidence).

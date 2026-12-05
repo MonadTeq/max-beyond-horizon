@@ -165,9 +165,9 @@ pub(crate) fn attack_unit(
     // Attacker experience: `enemy->GainExperience(...)` in C++ (`unitinfo.cpp:1622`):
     // `target.TURNS * damage * 5 / (attacker.TURNS * target.HITS)`. The target is
     // `this` in C++, the attacker is `enemy`.
-    let damaged_unit_turns = i32::from(target.base_values.get_attribute(ATTRIB_TURNS));
-    let attacker_turns = i32::from(attacker.base_values.get_attribute(ATTRIB_TURNS));
-    let damaged_unit_max_hits = i32::from(target.base_values.get_attribute(ATTRIB_HITS));
+    let damaged_unit_turns = target.base_values.get_attribute(ATTRIB_TURNS);
+    let attacker_turns = attacker.base_values.get_attribute(ATTRIB_TURNS);
+    let damaged_unit_max_hits = target.base_values.get_attribute(ATTRIB_HITS);
     state.write_unit(target_id, target);
 
     let denominator = attacker_turns * damaged_unit_max_hits;

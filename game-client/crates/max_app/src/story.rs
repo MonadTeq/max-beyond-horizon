@@ -105,7 +105,7 @@ impl StoryKind {
     }
 
     /// The story block of `descriptor` (`Mission::HasIntroInfo` & co).
-    pub fn block<'a>(self, descriptor: &'a MissionDescriptor) -> Option<&'a StoryBlock> {
+    pub fn block(self, descriptor: &MissionDescriptor) -> Option<&StoryBlock> {
         match self {
             Self::Intro => descriptor.intro.as_ref(),
             Self::Victory => descriptor.victory.as_ref(),
@@ -413,16 +413,17 @@ impl StoryScreen {
         // `menu.cpp:816-826`), and `get_input()` only returns keys/button events.
         // The release of the click that started the mission would otherwise complete
         // the whole page on the first frame — the typewriter regression.
-        if self.phase == StoryPhase::Text && self.typing() {
-            if !matches!(
+        if self.phase == StoryPhase::Text
+            && self.typing()
+            && !matches!(
                 event,
                 InputEvent::MouseMove(..) | InputEvent::MouseRelease(..)
-            ) {
-                self.typed = self.page_chars();
-                self.typing_elapsed = 0.0;
+            )
+        {
+            self.typed = self.page_chars();
+            self.typing_elapsed = 0.0;
 
-                return StoryAction::None;
-            }
+            return StoryAction::None;
         }
 
         match event {

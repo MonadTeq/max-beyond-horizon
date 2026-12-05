@@ -78,10 +78,10 @@ fn reference_equal_block(image: &HdImage, width: i32, height: i32) -> RgbaBuffer
     let mut buffer = RgbaBuffer::new(width as u32, height as u32);
 
     for local_y in 0..height {
-        let source_y = (local_y as u32 * image.height() / height as u32) as u32;
+        let source_y = local_y as u32 * image.height() / height as u32;
 
         for local_x in 0..width {
-            let source_x = (local_x as u32 * image.width() / width as u32) as u32;
+            let source_x = local_x as u32 * image.width() / width as u32;
             let color = image.texel(source_x, source_y).expect("source texel");
 
             if !color.is_transparent() {

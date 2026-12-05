@@ -75,7 +75,7 @@ fn fnv1a32(bytes: &[u8]) -> u32 {
 }
 
 fn hex_to_bytes(text: &str) -> Vec<u8> {
-    assert!(text.len() % 2 == 0, "нечётная hex-строка");
+    assert!(text.len().is_multiple_of(2), "нечётная hex-строка");
 
     (0..text.len())
         .step_by(2)

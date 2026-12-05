@@ -219,7 +219,7 @@ fn main() -> anyhow::Result<()> {
     println!(
         "pointed cell at the map-window centre: {:?}",
         app.map_viewport()
-            .screen_to_grid(MAIN_MAP.width as i32 / 2, MAIN_MAP.height as i32 / 2)
+            .screen_to_grid(MAIN_MAP.width / 2, MAIN_MAP.height / 2)
     );
 
     // Off-map case: return to the start, put the pointer over the left panel and

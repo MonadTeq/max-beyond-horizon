@@ -113,7 +113,7 @@ pub(crate) fn data_search_roots_from(
     let mut roots: Vec<PathBuf> = Vec::new();
 
     let push = |path: PathBuf, roots: &mut Vec<PathBuf>| {
-        if !roots.iter().any(|existing| *existing == path) {
+        if !roots.contains(&path) {
             roots.push(path);
         }
     };
@@ -953,7 +953,7 @@ impl Assets {
 
             let frame_info = crate::cargo_unit_data::unit_frame_data(unit_type)
                 .and_then(|name| max_res.read(name).ok())
-                .and_then(|bytes| FrameInfo::decode(&bytes));
+                .and_then(FrameInfo::decode);
 
             sprites.push(LoadedSprite {
                 unit_type,

@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use max_app::local::LocalSetup;
 use max_app::pregame::{PreGameFlow, PreGameStage};
 use max_app::setup::GameSetupForm;
-use max_app::{handle_session_input, App, AppConfig, InputEvent, Transition};
+use max_app::{App, AppConfig, InputEvent, Transition};
 use max_core::enums::{Surface, UnitType};
 use max_core::geo::Point;
 use max_core::team::{TeamId, TeamKind};
@@ -354,12 +354,4 @@ fn next_stacked_unit_follows_the_cell_list_cyclically() {
         max_app::hud::next_stacked_unit(state, lone, Point::new(20, 10)),
         None
     );
-}
-
-/// A complete left click — `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`
-/// and `:6705-6964`): the press only arms the rectangle selection, the release in the
-/// same cell runs the map action (select / attack / move / activate).
-fn lmb(app: &mut App, x: i32, y: i32) {
-    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
-    let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
 }

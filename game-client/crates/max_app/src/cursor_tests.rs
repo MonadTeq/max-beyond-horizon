@@ -267,11 +267,9 @@ fn the_attack_power_comes_from_the_attack_damage() {
         attack_power_segments(
             i32::from(target.hits),
             damage,
-            i32::from(
-                target
-                    .base_values
-                    .get_attribute(max_core::unit_values::ATTRIB_HITS)
-            )
+            target
+                .base_values
+                .get_attribute(max_core::unit_values::ATTRIB_HITS)
         )
         .expect("bar")
     );

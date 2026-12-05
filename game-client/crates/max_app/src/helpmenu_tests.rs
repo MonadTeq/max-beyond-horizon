@@ -1,17 +1,5 @@
 use super::*;
 
-/// The entry with the longest text — for the scrolling check.
-fn longest_entry(section: HelpSection) -> HelpScreen {
-    let index = section_entries(section)
-        .iter()
-        .enumerate()
-        .max_by_key(|(_, entry)| entry.text.len())
-        .map(|(index, _)| index)
-        .unwrap_or(0);
-
-    HelpScreen::for_entry(section, HelpPlacement::Menu, index)
-}
-
 #[test]
 fn four_help_screens_have_text() {
     for section in [

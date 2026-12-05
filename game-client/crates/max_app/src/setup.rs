@@ -925,10 +925,11 @@ impl GameSetupForm {
                     if self.setup.player_name.chars().count() < 24 {
                         self.setup.player_name.push(character);
                     }
-                } else if self.editing_victory.is_some() && character.is_ascii_digit() {
-                    if self.victory_text.len() < 5 {
-                        self.victory_text.push(character);
-                    }
+                } else if self.editing_victory.is_some()
+                    && character.is_ascii_digit()
+                    && self.victory_text.len() < 5
+                {
+                    self.victory_text.push(character);
                 }
                 SetupTransition::None
             }
@@ -979,9 +980,9 @@ impl GameSetupForm {
     ///
     /// The clan is only recorded here: the menu has no `GameState` yet, so there
     /// are no team complexes and no unit values to rebuild. The C++ initialization
-    /// (`ResourceManager_InitClanUnitValues`: `ClearComplexes()` + `TeamUnits::Init()`
-    /// + clan trade-offs) runs at match start (`GameState::with_setup` /
-    /// `App::new_game_on_surface`).
+    /// (`ResourceManager_InitClanUnitValues`: `ClearComplexes()` +
+    /// `TeamUnits::Init()` + clan trade-offs) runs at match start
+    /// (`GameState::with_setup` / `App::new_game_on_surface`).
     fn apply_clan(&mut self) -> SetupTransition {
         let team = self.clan_team.min(LOCAL_TEAM_COUNT - 1);
         self.setup.team_clans[team] = self.clan_selection;

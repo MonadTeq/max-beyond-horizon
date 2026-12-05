@@ -206,12 +206,14 @@ fn fxaa_params_carry_the_flat_threshold() {
 #[test]
 fn fxaa_params_threshold_separates_flat_from_edges() {
     // A flat 8-bit area has no luma step at all; a black/white edge has 1.0.
-    assert!(FXAA_LUMA_THRESHOLD > 0.0);
-    assert!(FXAA_LUMA_THRESHOLD < 1.0);
-    assert!(
-        FXAA_LUMA_THRESHOLD < 0.5,
-        "a mid-grey edge must still be smoothed"
-    );
+    const {
+        assert!(FXAA_LUMA_THRESHOLD > 0.0);
+        assert!(FXAA_LUMA_THRESHOLD < 1.0);
+        assert!(
+            FXAA_LUMA_THRESHOLD < 0.5,
+            "a mid-grey edge must still be smoothed"
+        );
+    }
 }
 
 #[test]

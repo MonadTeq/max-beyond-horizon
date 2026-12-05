@@ -130,7 +130,7 @@ fn increase_and_decrease_move_the_mine_counters() {
     let mut menu = AllocMenu::new(&mut state, id).expect("меню");
 
     assert!(
-        !(menu.capacity_of(MiningKind::Raw) == 0),
+        (menu.capacity_of(MiningKind::Raw) != 0),
         concat!(
             "required test fixture is missing: ",
             stringify!(menu.capacity_of(MiningKind::Raw) == 0)
@@ -156,7 +156,7 @@ fn level_change_is_absolute_like_a_bar_click() {
     let capacity = menu.capacity_of(MiningKind::Raw);
 
     assert!(
-        !(capacity < 3),
+        (capacity >= 3),
         concat!(
             "required test fixture is missing: ",
             stringify!(capacity < 3)
@@ -256,7 +256,7 @@ fn bar_captions_follow_cpp_format() {
     let mut menu = AllocMenu::new(&mut state, id).expect("меню");
 
     assert!(
-        !(menu.capacity_of(MiningKind::Raw) < 2),
+        (menu.capacity_of(MiningKind::Raw) >= 2),
         concat!(
             "required test fixture is missing: ",
             stringify!(menu.capacity_of(MiningKind::Raw) < 2)
@@ -283,7 +283,7 @@ fn bar_geometry_follows_cpp() {
     let capacity = menu.capacity_of(MiningKind::Raw);
 
     assert!(
-        !(capacity < 4),
+        (capacity >= 4),
         concat!(
             "required test fixture is missing: ",
             stringify!(capacity < 4)

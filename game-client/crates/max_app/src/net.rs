@@ -1444,10 +1444,7 @@ pub async fn run_network_with_sink(
         "сессия готова: game={} local_team={} лобби={:?}",
         game_id,
         local_team.0,
-        lobby
-            .settings
-            .as_ref()
-            .map(|settings| settings.world_name.clone())
+        lobby.settings.as_ref().map(|settings| settings.world_name)
     );
 
     // H3/H4: the game loop is transport-agnostic (`I: HostIo`).

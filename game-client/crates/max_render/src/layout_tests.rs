@@ -45,10 +45,12 @@ fn side_panel_is_split_at_239() {
         SIDE_PANEL_TOP_HEIGHT + (WINDOW_HEIGHT - SIDE_PANEL_TOP_HEIGHT),
         WINDOW_HEIGHT
     );
-    assert!(
-        SIDE_PANEL_WIDTH < MAIN_MAP.ulx,
-        "между панелью и картой есть зазор (скроллбар), как в оригинале"
-    );
+    const {
+        assert!(
+            SIDE_PANEL_WIDTH < MAIN_MAP.ulx,
+            "между панелью и картой есть зазор (скроллбар), как в оригинале"
+        );
+    }
 }
 
 /// Intersection of rectangles (for layout checks).

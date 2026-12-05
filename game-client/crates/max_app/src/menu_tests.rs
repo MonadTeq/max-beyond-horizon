@@ -92,10 +92,10 @@ fn clan_logos_are_drawn_at_their_anchor() {
     assert!(xs.iter().min().copied().unwrap() >= 4);
     assert!(ys.iter().min().copied().unwrap() >= 12);
     assert!(
-        xs.iter().max().copied().unwrap() <= 4 + 74 - 1,
+        xs.iter().max().copied().unwrap() < 4 + 74,
         "логотип не должен выходить за 74 px от левого края картинки"
     );
-    assert!(ys.iter().max().copied().unwrap() <= 12 + 57 - 1);
+    assert!(ys.iter().max().copied().unwrap() < 12 + 57);
 }
 
 #[test]

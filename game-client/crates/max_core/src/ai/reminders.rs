@@ -133,7 +133,7 @@ impl Reminder {
                 }
             }
             Self::MoveFinished { unit } => {
-                if matches!(world.unit(*unit), Some(_)) {
+                if world.unit(*unit).is_some() {
                     if let Some(mut unit_info) = world.unit(*unit).cloned() {
                         unit_info.ai_state_bits &= !AI_STATE_MOVE_FINISHED_REMINDER;
                         world.write_unit(*unit, unit_info);

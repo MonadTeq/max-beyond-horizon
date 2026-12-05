@@ -187,7 +187,7 @@ fn sea_unit_on_water_leaves_no_rubble() {
 
     for y in 29..=31 {
         for x in 29..=31 {
-            let index = y * MAP_WIDTH as i16 + x;
+            let index = y * MAP_WIDTH + x;
             state.map_mut().surface.tiles_mut()[index as usize] = Surface::WATER;
         }
     }

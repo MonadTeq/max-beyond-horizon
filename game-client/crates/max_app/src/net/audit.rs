@@ -222,7 +222,7 @@ pub(crate) fn audit_reply(
                         tracing::error!(
                             "десинк-аудит: юнит {} (тип {}) не совпал: {}",
                             unit.0,
-                            actual.unit_type as u16,
+                            { actual.unit_type },
                             fields.join("; ")
                         );
                     }

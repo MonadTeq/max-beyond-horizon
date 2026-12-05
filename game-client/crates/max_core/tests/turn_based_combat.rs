@@ -82,14 +82,12 @@ fn a_combat_unit_fires_all_of_its_rounds_in_the_active_turn() {
     );
     state.update_visibility_status(false);
 
-    let rounds = i32::from(
-        state
-            .snapshot()
-            .unit(attacker)
-            .expect("attacker")
-            .base_values
-            .get_attribute(max_core::unit_values::ATTRIB_ROUNDS),
-    );
+    let rounds = state
+        .snapshot()
+        .unit(attacker)
+        .expect("attacker")
+        .base_values
+        .get_attribute(max_core::unit_values::ATTRIB_ROUNDS);
     {
         let mut info = state.snapshot().unit(attacker).cloned().expect("attacker");
         info.enemy_unit = Some(target);
@@ -151,14 +149,12 @@ fn a_turn_based_sentry_fires_all_of_its_rounds_at_a_moving_target() {
         mover, true,
     )));
 
-    let rounds = i32::from(
-        state
-            .snapshot()
-            .unit(sentry)
-            .expect("sentry")
-            .base_values
-            .get_attribute(max_core::unit_values::ATTRIB_ROUNDS),
-    );
+    let rounds = state
+        .snapshot()
+        .unit(sentry)
+        .expect("sentry")
+        .base_values
+        .get_attribute(max_core::unit_values::ATTRIB_ROUNDS);
     let damage = state
         .snapshot()
         .unit(sentry)
@@ -325,12 +321,12 @@ fn a_foreign_projectile_in_flight_does_not_stop_the_active_teams_volley() {
     let attacker = state.snapshot().unit(attacker).expect("attacker").clone();
     let target = state.snapshot().unit(target).expect("target").clone();
     assert_eq!(
-        i32::from(ammo_before) - i32::from(attacker.ammo),
+        ammo_before - i32::from(attacker.ammo),
         rounds,
         "an arrived attacker must fire its whole volley once the foreign projectile has landed"
     );
     assert_eq!(
-        i32::from(hits_before) - i32::from(target.hits),
+        hits_before - i32::from(target.hits),
         damage * rounds,
         "every round of the volley must hit the target in the same turn"
     );

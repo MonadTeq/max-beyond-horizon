@@ -311,6 +311,9 @@ pub struct ColorCycle {
     pub step_ms: u32,
 }
 
+// A cycle always spans at least one slot (`end >= start`); an `is_empty`
+// accessor would be meaningless, so the paired-len lint is allowed here.
+#[allow(clippy::len_without_is_empty)]
 impl ColorCycle {
     /// How many slots are in the range (`end - start + 1`).
     pub const fn len(self) -> usize {

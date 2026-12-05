@@ -235,10 +235,12 @@ impl TaskManager {
 
         let new_top = self.unit_task(unit);
 
-        if previous_top != new_top && new_top.is_some() && mode {
-            if task_is_ready_to_take_orders(world, unit) {
-                self.remind_move_finished(world, unit, false);
-            }
+        if previous_top != new_top
+            && new_top.is_some()
+            && mode
+            && task_is_ready_to_take_orders(world, unit)
+        {
+            self.remind_move_finished(world, unit, false);
         }
     }
 
@@ -964,7 +966,7 @@ impl TaskManager {
         }
 
         if requested_count >= available_count {
-            if available_count <= 0 {
+            if available_count == 0 {
                 return true;
             }
 

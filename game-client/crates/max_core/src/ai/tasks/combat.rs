@@ -36,8 +36,8 @@ use crate::unit::{UnitId, UnitInfo, UnitListKind};
 use super::super::attack;
 use super::super::task::{
     TaskHeader, TASK_PRIORITY_ATTACK_MOBILE, TASK_PRIORITY_ATTACK_PRIORITY_TARGET,
-    TASK_PRIORITY_EMERGENCY, TASK_PRIORITY_ESCORT, TASK_PRIORITY_FOLLOW_ATTACK,
-    TASK_PRIORITY_FOLLOW_DEFENSE, TASK_PRIORITY_REPAIR, TASK_TYPE_OBTAIN_UNITS,
+    TASK_PRIORITY_ESCORT, TASK_PRIORITY_FOLLOW_ATTACK, TASK_PRIORITY_FOLLOW_DEFENSE,
+    TASK_PRIORITY_REPAIR, TASK_TYPE_OBTAIN_UNITS,
 };
 use super::{attack_state, TaskCtx, TaskKind, UnitDamage};
 
@@ -2956,7 +2956,7 @@ fn retreat_run(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader) {
                     ctx.write_unit(unit_id, info);
                 }
 
-                let priority = ctx.priority_of(header.id).max(TASK_PRIORITY_EMERGENCY);
+                let priority = ctx.priority_of(header.id);
                 let move_kind = TaskKind::move_to(unit_id, site, 0, CautionLevel::AvoidAllDamage);
                 ctx.append_task(info.team, Some(header.id), priority, move_kind);
             }
@@ -3133,7 +3133,6 @@ fn support_attack_begin_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header:
 
     if units.is_empty() {
         ctx.remove_self(header.id);
-        return;
     }
 }
 

@@ -242,7 +242,7 @@ impl ResArchive {
 
         let mut warnings = Vec::new();
 
-        if table_size % ENTRY_SIZE as u32 != 0 {
+        if !table_size.is_multiple_of(ENTRY_SIZE as u32) {
             warnings.push(format!(
                 "размер таблицы {table_size} не кратен {ENTRY_SIZE} — лишние байты отброшены"
             ));
@@ -286,9 +286,7 @@ impl ResArchive {
                 ));
             }
 
-            if !by_name.contains_key(&name) {
-                by_name.insert(name, i);
-            }
+            by_name.entry(name).or_insert(i);
 
             entries.push(entry);
         }

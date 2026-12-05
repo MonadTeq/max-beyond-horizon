@@ -889,7 +889,7 @@ fn ui_events_queue_cpp_sounds() {
 
     app.take_sounds();
     // A click on the map — `KCARG0` (`game_manager.cpp:6711`).
-    let _ = lmb(&mut app, 300, 200);
+    lmb(&mut app, 300, 200);
     assert_eq!(app.take_sounds(), vec![Sfx::Click]);
 
     // A panel button — `MBUTT0`. `ZOOM_PLUS` would not do: the chrome zoom pair is

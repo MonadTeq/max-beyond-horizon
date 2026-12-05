@@ -516,7 +516,7 @@ impl Default for UiTheme {
 /// `hover`/`focus` are indices into [`UiState::widgets`]. [`hit_test`] itself
 /// skips labels and disabled buttons, so hover can be stored
 /// as `mouse.and_then(|point| ui.hit_test(point))`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct UiState {
     /// Widgets in drawing order (the last one is on top for hit-test).
     pub widgets: Vec<Widget>,
@@ -526,17 +526,6 @@ pub struct UiState {
     pub focus: Option<usize>,
     /// Colors.
     pub theme: UiTheme,
-}
-
-impl Default for UiState {
-    fn default() -> Self {
-        Self {
-            widgets: Vec::new(),
-            hover: None,
-            focus: None,
-            theme: UiTheme::default(),
-        }
-    }
 }
 
 impl UiState {

@@ -22,7 +22,6 @@
 //!
 //! * `TransporterMap` (`ChooseSiteForAttacker`, `mode = true`) is not ported:
 //!   reachability is checked by `Access_IsAccessible` (P5) without transports;
-//! transports;
 //! * `AiPlayer_TerrainDistanceField->GetMinimumRange` is replaced by the Euclidean
 //!   distance on the map (P5 `TerrainDistanceField` is not set up in the crate);
 //! * `Ai_FindAttackSupport` iterates units in list order
@@ -973,19 +972,18 @@ pub(crate) fn choose_site_to_sabotage(
                 i32::from(position.y) - i32::from(unit.grid.y),
             );
 
-            if damage < projected_damage || distance < minimum_distance {
-                if crate::access::is_accessible(
+            if (damage < projected_damage || distance < minimum_distance)
+                && crate::access::is_accessible(
                     world,
                     unit.unit_type,
                     unit.team,
                     position,
                     crate::access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS,
                 ) != 0
-                {
-                    projected_damage = damage;
-                    minimum_distance = distance;
-                    best = Some((damage, distance, position));
-                }
+            {
+                projected_damage = damage;
+                minimum_distance = distance;
+                best = Some((damage, distance, position));
             }
         }
     }
