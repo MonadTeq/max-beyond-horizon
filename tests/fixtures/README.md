@@ -1,55 +1,57 @@
-# Синтетические фикстуры тестов
+# Synthetic test fixtures
 
-Каталог содержит **минимальные** данные, которых не хватает тестам `max-brh`.
-Полноценные игровые ресурсы здесь намеренно не хранятся: реальные `MAX.RES`,
-`COLOR.PAL`, `*.WRL`, `*.FLC`, `*.SPW`, `MAXINT.MVE` и сейвы лежат только в
-локальном каталоге `max-original/` (в git их нет — см. `max-original/README.md`).
+The directory contains the **minimal** data the `max-brh` tests lack. The full
+game resources are deliberately not stored here: the real `MAX.RES`,
+`COLOR.PAL`, `*.WRL`, `*.FLC`, `*.SPW`, `MAXINT.MVE` and the saves live only in
+the local `max-original/` directory (they are not in git — see
+`max-original/README.md`).
 
 ## `assets/PATCHES.RES`
 
-Минимальный синтетический архив `PATCHES.RES` (496 байт, 2 записи:
+A minimal synthetic `PATCHES.RES` archive (496 bytes, 2 entries):
 
-- `SC_CUST1` — дескриптор миссии категории `Custom` (XOR-обфусцированный JSON,
-  как в оригинале);
-- `SC_HOTS1` — дескриптор миссии категории `Hot-seat`.
+- `SC_CUST1` — a mission descriptor of the `Custom` category (XOR-obfuscated
+  JSON, as in the original);
+- `SC_HOTS1` — a mission descriptor of the `Hot-seat` category.
 
-Больше в архиве ничего нет. Этого достаточно, чтобы `max_assets::ResArchive`,
-`MissionRegistry` и загрузчик ассетов `max_app` открывали архив как настоящий
-`PATCHES.RES`, не подсовывая тестам полный 798-КиБ файл из
-`max-cpp-port/assets/` (сабмодуль `max-cpp-port` в GitHub CI не чекаутится).
+There is nothing else in the archive. This is enough for
+`max_assets::ResArchive`, `MissionRegistry` and the `max_app` asset loader to
+open the archive as a real `PATCHES.RES`, without feeding the tests the full
+798-KiB file from `max-cpp-port/assets/` (the `max-cpp-port` submodule is not
+checked out in GitHub CI).
 
-Тесты, которым нужны **реальные** дескрипторы кампании (`SC_C0001`/`SC_C0009`),
-берут копию `max-brh/crates/max_assets/tests/data/PATCHES.RES` из локального
-каталога с лицензионными данными (в git её нет; см. `mission_story.rs`,
+The tests that need **real** campaign descriptors (`SC_C0001`/`SC_C0009`) take
+the copy `max-brh/crates/max_assets/tests/data/PATCHES.RES` from the local
+directory with the licensed data (it is not in git; see `mission_story.rs`,
 `mission_map.rs`).
 
-## Генерация
+## Generation
 
 ```text
 python tests/fixtures/generate_patches_res.py
 ```
 
-Скрипт детерминирован: правит и таблицу записей, и XOR-кодирование
-(`GENERIC_TABLE` из `max_assets/src/mission.rs`). Ручная правка бинарника не
-предусмотрена — меняйте скрипт и перегенерируйте файл.
+The script is deterministic: it edits both the entry table and the XOR encoding
+(`GENERIC_TABLE` from `max_assets/src/mission.rs`). Manual editing of the
+binary is not supported — change the script and regenerate the file.
 
-## Почему не полный `PATCHES.RES`
+## Why not the full `PATCHES.RES`
 
-Правило владельца (P0, аудит `max-brh-qa/plans/test-quality-audit.md`): полный
-`PATCHES.RES` в git не добавлять. Ассеты-как-предмет-теста проверяются на
-минимальной фикстуре; реальный контент (MVE/FLC-корпус) остаётся в
-`#[ignore]`-тестах с явной причиной и синтетическим альтернативным покрытием.
+The owner's rule (P0, the audit `max-brh-qa/plans/test-quality-audit.md`): do
+not add the full `PATCHES.RES` to git. Assets-as-a-test-subject are checked on
+a minimal fixture; the real content (the MVE/FLC corpus) stays in `#[ignore]`
+tests with an explicit reason and synthetic alternative coverage.
 
-## Политика тестов
+## Test policy
 
-Фикстуры делятся на два класса:
+The fixtures are split into two classes:
 
-- **Синтетические, отслеживаемые git** (`assets/PATCHES.RES`, `*.bin`,
-  `crater_3_surface.txt`, …). Их пропажа — **падение**, а не «зелёный» тест:
-  такой файл обязан быть в чекауте.
-- **Реальные данные, которых в git нет** (`max-original/` и производные копии:
-  `save1_v70.cam`, `save2_v70.cam`, `CRATER_3.WRL`, `PATCHES.RES` в
-  `max-brh/crates/*/tests/data/`). На чистом чекауте такой тест помечен
-  `#[cfg_attr(not(has_*), ignore = "...")]` и виден как `skipped` в JUnit;
-  на машине с лицензионной копией он реально бежит. Молчаливого «зелёного»
-  прохода без данных нет.
+- **Synthetic, tracked by git** (`assets/PATCHES.RES`, `*.bin`,
+  `crater_3_surface.txt`, …). Their absence is a **failure**, not a «green»
+  test: such a file must be in the checkout.
+- **Real data that is not in git** (`max-original/` and the derived copies:
+  `save1_v70.cam`, `save2_v70.cam`, `CRATER_3.WRL`, `PATCHES.RES` in
+  `max-brh/crates/*/tests/data/`). On a clean checkout such a test is marked
+  `#[cfg_attr(not(has_*), ignore = "...")]` and shows as `skipped` in JUnit;
+  on a machine with the licensed copy it really runs. There is no silent
+  «green» pass without the data.
