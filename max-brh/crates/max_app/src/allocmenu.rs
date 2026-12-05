@@ -514,7 +514,9 @@ impl AllocMenu {
                 self.increase(state, self.selected);
                 AllocAction::None
             }
-            Key::Backspace | Key::Char(_) | Key::Alt(_) | Key::Other => AllocAction::None,
+            Key::Backspace | Key::Char(_) | Key::Alt(_) | Key::Other | Key::F1 => {
+                AllocAction::None
+            }
         }
     }
 

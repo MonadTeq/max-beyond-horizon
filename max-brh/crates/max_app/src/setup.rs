@@ -940,7 +940,7 @@ impl GameSetupForm {
             | Key::Right
             | Key::PageUp
             | Key::PageDown
-            | Key::Alt(_) | Key::Other => SetupTransition::None,
+            | Key::Alt(_) | Key::Other | Key::F1 => SetupTransition::None,
         }
     }
 

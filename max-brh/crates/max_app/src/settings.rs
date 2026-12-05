@@ -25,10 +25,12 @@
 //!   value (including the retired SSAA numbers `2`/`4`) is an error. At `S = 1`
 //!   the mode is forced to `Off` — the pixel-perfect frame stays byte-for-byte.
 //!   `bloom` (`"off"`/`"on"`), `bloom_intensity` (`0..=100` percent) and
-//!   `bloom_radius` (`1..=4` logical `640×480` pixels) select the factory-light
-//!   glow of `bloom-design.md` — a second output-layer pass, `off` by default so
-//!   the byte-for-byte gates are unchanged, validated the same way and forced
-//!   off at `S = 1`.
+//!   `bloom_radius` (`1..=4` logical `640×480` pixels) select the presentation
+//!   glow of `bloom-design.md` — a second output-layer pass, **on** by default
+//!   (owner decision 2026-12-05), validated the same way and forced off at
+//!   `S = 1`. `bloom_flash_intensity`/`bloom_flash_radius` tune the
+//!   explosion/muzzle halo (defaults larger than the base ones) and
+//!   `bloom_fuel_intensity` the modest green halo of the fuel strip.
 //!   `gpu_adapter` (`"auto"`, an adapter name or a `high-performance`/`low-power`
 //!   token, `max_render::gpu_adapter`) picks the Vulkan adapter the AA device is
 //!   created on; `"auto"` (or an absent key) keeps SDL's default, and the value
@@ -56,7 +58,8 @@
 //!
 //! **CLI > `settings.jsonc` > default** ([`resolve`]). A CLI presentation flag
 //! (`--hd`/`--hd-scale`, `--resolution`, `--aa`, `--bloom`/`--bloom-intensity`/
-//! `--bloom-radius`, `--scale`, `--fullscreen`)
+//! `--bloom-radius`/`--bloom-flash-intensity`/`--bloom-flash-radius`/
+//! `--bloom-fuel-intensity`, `--scale`, `--fullscreen`)
 //! replaces the value of the same parameter from the file; a parameter absent
 //! from the file keeps the built-in default ([`DEFAULT_RENDER_SCALE`] — HD ×2,
 //! `AaMode::Off`, auto window scale, windowed). When **no** render scale or
@@ -84,8 +87,9 @@ use std::path::{Path, PathBuf};
 
 use max_ai_llm::SlotProviders;
 use max_render::bloom::{
-    BloomSettings, BLOOM_INTENSITY_MAX, BLOOM_RADIUS_MAX, BLOOM_RADIUS_MIN, DEFAULT_BLOOM_INTENSITY,
-    DEFAULT_BLOOM_RADIUS,
+    BloomSettings, BLOOM_INTENSITY_MAX, BLOOM_RADIUS_MAX, BLOOM_RADIUS_MIN, DEFAULT_BLOOM_ENABLED,
+    DEFAULT_BLOOM_FLASH_INTENSITY, DEFAULT_BLOOM_FLASH_RADIUS, DEFAULT_BLOOM_FUEL_INTENSITY,
+    DEFAULT_BLOOM_INTENSITY, DEFAULT_BLOOM_RADIUS,
 };
 use max_render::frame_scale::MAX_SCALE;
 use max_render::gpu_adapter::AUTO_ADAPTER;
@@ -318,16 +322,25 @@ pub struct DisplaySettings {
     pub resolution: Option<TargetResolution>,
     /// `display.aa` — the GPU anti-aliasing mode (`off`/`fxaa`/`smaa`).
     pub aa: Option<AaMode>,
-    /// `display.bloom` — the factory-light glow switch (`off`/`on`,
-    /// `bloom-design.md`); absent — the built-in default `off`, so the
-    /// byte-for-byte gates are unchanged.
+    /// `display.bloom` — the presentation glow switch (`off`/`on`,
+    /// `bloom-design.md`); absent — the launch default [`DEFAULT_BLOOM_ENABLED`]
+    /// (`on`, owner decision 2026-12-05).
     pub bloom: Option<bool>,
-    /// `display.bloom_intensity` — halo strength, percent (`0..=100`); absent —
-    /// [`DEFAULT_BLOOM_INTENSITY`].
+    /// `display.bloom_intensity` — base halo strength, percent (`0..=100`);
+    /// absent — [`DEFAULT_BLOOM_INTENSITY`].
     pub bloom_intensity: Option<u8>,
-    /// `display.bloom_radius` — halo size in logical `640×480` pixels
+    /// `display.bloom_radius` — base halo size in logical `640×480` pixels
     /// (`1..=4`); absent — [`DEFAULT_BLOOM_RADIUS`].
     pub bloom_radius: Option<u8>,
+    /// `display.bloom_flash_intensity` — explosion/muzzle halo strength,
+    /// percent (`0..=100`); absent — [`DEFAULT_BLOOM_FLASH_INTENSITY`].
+    pub bloom_flash_intensity: Option<u8>,
+    /// `display.bloom_flash_radius` — explosion/muzzle halo size in logical
+    /// pixels (`1..=4`); absent — [`DEFAULT_BLOOM_FLASH_RADIUS`].
+    pub bloom_flash_radius: Option<u8>,
+    /// `display.bloom_fuel_intensity` — fuel-strip halo strength, percent
+    /// (`0..=100`); absent — [`DEFAULT_BLOOM_FUEL_INTENSITY`].
+    pub bloom_fuel_intensity: Option<u8>,
     /// `display.gpu_adapter` — the Vulkan adapter of the AA device: an adapter
     /// name as SDL reports it ("NVIDIA GeForce RTX 3080 Ti"), a class token
     /// (`high-performance`/`low-power`), or the [`AUTO_ADAPTER`] token / an
@@ -564,10 +577,7 @@ pub fn with_gpu_adapter(text: &str, value: Option<&str>) -> String {
 /// A missing file is created with a minimal document; every other I/O or parse
 /// problem is returned to the caller (the dialog logs it, the run continues with
 /// the in-memory choice).
-pub fn save_gpu_adapter(
-    path: impl AsRef<Path>,
-    value: Option<&str>,
-) -> Result<(), SettingsError> {
+pub fn save_gpu_adapter(path: impl AsRef<Path>, value: Option<&str>) -> Result<(), SettingsError> {
     let path = path.as_ref();
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
@@ -598,7 +608,9 @@ fn insert_display_section(text: &str, quoted: &str) -> String {
 
     let mut updated = String::with_capacity(text.len() + quoted.len() + 40);
     updated.push_str(&text[..=root]);
-    updated.push_str(&format!("\n  \"display\": {{ \"gpu_adapter\": {quoted} }},"));
+    updated.push_str(&format!(
+        "\n  \"display\": {{ \"gpu_adapter\": {quoted} }},"
+    ));
     updated.push_str(&text[root + 1..]);
 
     updated
@@ -858,12 +870,18 @@ pub struct CliPresentation {
     pub resolution: Option<TargetResolution>,
     /// `--aa off|fxaa|smaa`.
     pub aa: Option<AaMode>,
-    /// `--bloom off|on`: the factory-light glow (`bloom-design.md`).
+    /// `--bloom off|on`: the presentation glow (`bloom-design.md`).
     pub bloom: Option<bool>,
     /// `--bloom-intensity N` (percent, `0..=100`).
     pub bloom_intensity: Option<u8>,
     /// `--bloom-radius N` (logical pixels, `1..=4`).
     pub bloom_radius: Option<u8>,
+    /// `--bloom-flash-intensity N` (percent, `0..=100`).
+    pub bloom_flash_intensity: Option<u8>,
+    /// `--bloom-flash-radius N` (logical pixels, `1..=4`).
+    pub bloom_flash_radius: Option<u8>,
+    /// `--bloom-fuel-intensity N` (percent, `0..=100`).
+    pub bloom_fuel_intensity: Option<u8>,
     /// `--scale N` (`0` — fit the desktop). `N > 0` is the **legacy window
     /// path**: it keeps the pixel-perfect `S = 1` frame (`640·N × 480·N`
     /// points) unless HD is named explicitly ([`CliPresentation::hd`] or
@@ -1013,7 +1031,7 @@ pub fn resolve(
     let bloom_enabled = cli
         .bloom
         .or(settings.display.bloom)
-        .unwrap_or(false);
+        .unwrap_or(DEFAULT_BLOOM_ENABLED);
     let bloom_intensity = cli
         .bloom_intensity
         .or(settings.display.bloom_intensity)
@@ -1022,11 +1040,26 @@ pub fn resolve(
         .bloom_radius
         .or(settings.display.bloom_radius)
         .unwrap_or(DEFAULT_BLOOM_RADIUS);
+    let bloom_flash_intensity = cli
+        .bloom_flash_intensity
+        .or(settings.display.bloom_flash_intensity)
+        .unwrap_or(DEFAULT_BLOOM_FLASH_INTENSITY);
+    let bloom_flash_radius = cli
+        .bloom_flash_radius
+        .or(settings.display.bloom_flash_radius)
+        .unwrap_or(DEFAULT_BLOOM_FLASH_RADIUS);
+    let bloom_fuel_intensity = cli
+        .bloom_fuel_intensity
+        .or(settings.display.bloom_fuel_intensity)
+        .unwrap_or(DEFAULT_BLOOM_FUEL_INTENSITY);
     let bloom = if render_scale.is_hd() {
         BloomSettings {
             enabled: bloom_enabled,
             intensity_percent: bloom_intensity,
             radius: bloom_radius,
+            flash_intensity_percent: bloom_flash_intensity,
+            flash_radius: bloom_flash_radius,
+            fuel_intensity_percent: bloom_fuel_intensity,
         }
     } else {
         BloomSettings::off()
@@ -1115,6 +1148,15 @@ struct DisplayFile {
     /// `display.bloom_radius`: kept as `i64` for the same reason (`1..=4`).
     #[serde(default)]
     bloom_radius: Option<i64>,
+    /// `display.bloom_flash_intensity`: `0..=100` (percent).
+    #[serde(default)]
+    bloom_flash_intensity: Option<i64>,
+    /// `display.bloom_flash_radius`: `1..=4` (logical pixels).
+    #[serde(default)]
+    bloom_flash_radius: Option<i64>,
+    /// `display.bloom_fuel_intensity`: `0..=100` (percent).
+    #[serde(default)]
+    bloom_fuel_intensity: Option<i64>,
     #[serde(default)]
     gpu_adapter: Option<String>,
 }
@@ -1242,6 +1284,36 @@ impl SettingsFile {
                     .ok_or(SettingsError::BloomRadius { value })
             })
             .transpose()?;
+        let bloom_flash_intensity = self
+            .display
+            .bloom_flash_intensity
+            .map(|value| {
+                u8::try_from(value)
+                    .ok()
+                    .filter(|value| *value <= BLOOM_INTENSITY_MAX)
+                    .ok_or(SettingsError::BloomFlashIntensity { value })
+            })
+            .transpose()?;
+        let bloom_flash_radius = self
+            .display
+            .bloom_flash_radius
+            .map(|value| {
+                u8::try_from(value)
+                    .ok()
+                    .filter(|value| (BLOOM_RADIUS_MIN..=BLOOM_RADIUS_MAX).contains(value))
+                    .ok_or(SettingsError::BloomFlashRadius { value })
+            })
+            .transpose()?;
+        let bloom_fuel_intensity = self
+            .display
+            .bloom_fuel_intensity
+            .map(|value| {
+                u8::try_from(value)
+                    .ok()
+                    .filter(|value| *value <= BLOOM_INTENSITY_MAX)
+                    .ok_or(SettingsError::BloomFuelIntensity { value })
+            })
+            .transpose()?;
 
         // `display.scale` and `display.resolution` may name the same target's
         // render scale; naming two different scales is an error (a visible
@@ -1311,6 +1383,9 @@ impl SettingsFile {
                 bloom,
                 bloom_intensity,
                 bloom_radius,
+                bloom_flash_intensity,
+                bloom_flash_radius,
+                bloom_fuel_intensity,
                 gpu_adapter,
             },
             window: WindowSettings {
@@ -1462,6 +1537,24 @@ pub enum SettingsError {
     /// `display.bloom_radius` is outside `1..=4`.
     #[error("display.bloom_radius: expected 1..=4 (logical 640x480 pixels), got {value}")]
     BloomRadius {
+        /// The rejected value.
+        value: i64,
+    },
+    /// `display.bloom_flash_intensity` is outside `0..=100`.
+    #[error("display.bloom_flash_intensity: expected 0..=100 (percent), got {value}")]
+    BloomFlashIntensity {
+        /// The rejected value.
+        value: i64,
+    },
+    /// `display.bloom_flash_radius` is outside `1..=4`.
+    #[error("display.bloom_flash_radius: expected 1..=4 (logical 640x480 pixels), got {value}")]
+    BloomFlashRadius {
+        /// The rejected value.
+        value: i64,
+    },
+    /// `display.bloom_fuel_intensity` is outside `0..=100`.
+    #[error("display.bloom_fuel_intensity: expected 0..=100 (percent), got {value}")]
+    BloomFuelIntensity {
         /// The rejected value.
         value: i64,
     },

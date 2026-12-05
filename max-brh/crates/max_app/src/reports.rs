@@ -766,7 +766,7 @@ impl ReportsMenu {
                 ReportAction::None
             }
             Key::Tab | Key::Left | Key::Right | Key::Backspace | Key::Char(_) | Key::Alt(_)
-            | Key::Other => ReportAction::None,
+            | Key::Other | Key::F1 => ReportAction::None,
         }
     }
 

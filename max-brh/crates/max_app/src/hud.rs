@@ -483,6 +483,23 @@ impl HudButton {
     }
 }
 
+/// The last enemy noticed by the player team — C++ `GameManager_UnknownUnit3`
+/// and `GameManager_SpottedEnemyPosition` (`game_manager.cpp:160-166`), set by
+/// `GameManager_NotifyEvent` (`:3445-3522`).
+///
+/// `unit` is the last noticed enemy while it is still known (it may have been
+/// destroyed or hidden again — [`crate::ui`] checks the visibility on F1);
+/// `grid` is the position the notice was raised for, which is what F1 centres
+/// on even after the unit is no longer visible. UI state: not part of the
+/// snapshot/CRC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpottedTarget {
+    /// The unit of the last notice; `None` — the position only.
+    pub unit: Option<UnitId>,
+    /// Grid position of the notice (`GameManager_SpottedEnemyPosition`).
+    pub grid: Point,
+}
+
 /// Session UI state: selection, log, preview and outgoing orders.
 ///
 /// Stored in [`App`] but **not part of** `GameState::snapshot_bytes` and
@@ -492,6 +509,9 @@ impl HudButton {
 pub struct HudState {
     /// Selected unit (may become stale — check [`App::selected_unit`]).
     pub selected: Option<UnitId>,
+    /// Last enemy noticed by the radar — the target of F1
+    /// (`GameManager_UnknownUnit3`/`GameManager_SpottedEnemyPosition`).
+    pub spotted: Option<SpottedTarget>,
     /// Route preview (the last LMB move order).
     pub preview: Option<PathPreview>,
     /// Message log (ring buffer).
@@ -587,6 +607,7 @@ impl HudState {
     pub fn new() -> Self {
         Self {
             selected: None,
+            spotted: None,
             preview: None,
             log: MessageLog::new(),
             ai_thinking_seen: std::array::from_fn(|_| None),
@@ -639,7 +660,11 @@ impl HudState {
     /// is not re-created when it is already open (a second click keeps the typed
     /// text).
     pub fn open_rename(&mut self, unit: &max_core::unit::UnitInfo) -> bool {
-        if self.rename.as_ref().is_some_and(|editor| editor.unit == unit.id) {
+        if self
+            .rename
+            .as_ref()
+            .is_some_and(|editor| editor.unit == unit.id)
+        {
             return true;
         }
 
@@ -770,7 +795,11 @@ impl HudState {
     /// the press point, `RenderState` becomes `2` and the frame is drawn.
     ///
     /// Returns `true` when the drag is on.
-    pub fn update_multi_select(&mut self, pointer_screen: (i32, i32), pointer_map: (i32, i32)) -> bool {
+    pub fn update_multi_select(
+        &mut self,
+        pointer_screen: (i32, i32),
+        pointer_map: (i32, i32),
+    ) -> bool {
         let Some(drag) = self.multi_select.as_mut() else {
             return false;
         };
@@ -778,7 +807,9 @@ impl HudState {
         let dx = (pointer_screen.0 - drag.press_screen.0).abs();
         let dy = (pointer_screen.1 - drag.press_screen.1).abs();
 
-        if drag.current.is_none() && (dx > MultiSelectDrag::THRESHOLD || dy > MultiSelectDrag::THRESHOLD) {
+        if drag.current.is_none()
+            && (dx > MultiSelectDrag::THRESHOLD || dy > MultiSelectDrag::THRESHOLD)
+        {
             drag.current = Some(pointer_map);
         } else if drag.current.is_some() {
             drag.current = Some(pointer_map);

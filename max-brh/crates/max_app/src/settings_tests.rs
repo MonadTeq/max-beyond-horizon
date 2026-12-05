@@ -390,15 +390,14 @@ fn the_legacy_scale_window_path_keeps_pixel_perfect() {
             )
             .expect("--scale resolves");
 
-            assert_eq!(resolved.render_scale, RenderScale::PixelPerfect, "--scale {scale}");
+            assert_eq!(
+                resolved.render_scale,
+                RenderScale::PixelPerfect,
+                "--scale {scale}"
+            );
             assert_eq!(resolved.window_scale, Some(scale));
             assert_eq!(
-                max_render::presentation::window_points_for(
-                    640,
-                    480,
-                    resolved.render_scale,
-                    scale
-                ),
+                max_render::presentation::window_points_for(640, 480, resolved.render_scale, scale),
                 (640 * scale, 480 * scale),
                 "--scale {scale} is the historical 640·N window"
             );
@@ -780,26 +779,41 @@ fn antialiasing_never_changes_the_render_scale() {
 
 #[test]
 fn the_settings_file_carries_bloom_off_on_intensity_and_radius() {
-    use max_render::bloom::{BloomSettings, DEFAULT_BLOOM_INTENSITY, DEFAULT_BLOOM_RADIUS};
+    use max_render::bloom::{
+        BloomSettings, DEFAULT_BLOOM_FLASH_INTENSITY, DEFAULT_BLOOM_FLASH_RADIUS,
+        DEFAULT_BLOOM_FUEL_INTENSITY, DEFAULT_BLOOM_INTENSITY, DEFAULT_BLOOM_RADIUS,
+    };
 
-    // Absent: the built-in default is off with the documented 50 % / 2 px.
+    // Absent: the launch default is **on** (owner decision 2026-12-05) with the
+    // documented base/flash/fuel values.
     for text in ["{}", r#"{ "display": {} }"#] {
-        let resolved = resolve(CliPresentation::default(), &Settings::parse(text).unwrap())
-            .expect("resolve");
+        let resolved =
+            resolve(CliPresentation::default(), &Settings::parse(text).unwrap()).expect("resolve");
 
         assert!(
-            resolved.bloom.is_off(),
-            "the launch default of the glow is off (byte-for-byte gates)"
+            resolved.bloom.is_on(),
+            "the launch default of the glow is on (owner decision 2026-12-05)"
         );
         assert_eq!(resolved.bloom.intensity_percent, DEFAULT_BLOOM_INTENSITY);
         assert_eq!(resolved.bloom.radius, DEFAULT_BLOOM_RADIUS);
-        assert_eq!(resolved.bloom, BloomSettings::off());
+        assert_eq!(
+            resolved.bloom.flash_intensity_percent,
+            DEFAULT_BLOOM_FLASH_INTENSITY
+        );
+        assert_eq!(resolved.bloom.flash_radius, DEFAULT_BLOOM_FLASH_RADIUS);
+        assert_eq!(
+            resolved.bloom.fuel_intensity_percent,
+            DEFAULT_BLOOM_FUEL_INTENSITY
+        );
+        assert_eq!(resolved.bloom, BloomSettings::off().with_enabled(true));
     }
 
-    // The documented token, the strength and the radius reach the presentation.
+    // The documented token, the base strength/radius and the per-class values
+    // reach the presentation.
     let file = parse(
         r#"{ "display": { "scale": 2, "bloom": "on", "bloom_intensity": 75,
-             "bloom_radius": 4 } }"#,
+             "bloom_radius": 4, "bloom_flash_intensity": 100,
+             "bloom_flash_radius": 4, "bloom_fuel_intensity": 20 } }"#,
     );
     let resolved = resolve(CliPresentation::default(), &file).expect("resolve");
 
@@ -807,6 +821,9 @@ fn the_settings_file_carries_bloom_off_on_intensity_and_radius() {
     assert!(resolved.bloom.enabled);
     assert_eq!(resolved.bloom.intensity_percent, 75);
     assert_eq!(resolved.bloom.radius, 4);
+    assert_eq!(resolved.bloom.flash_intensity_percent, 100);
+    assert_eq!(resolved.bloom.flash_radius, 4);
+    assert_eq!(resolved.bloom.fuel_intensity_percent, 20);
     assert!(resolved.bloom.is_on());
     // Radius 4 at S = 2 is the 13-tap worst case of §3.2's table.
     assert_eq!(resolved.bloom.taps(2), 13);
@@ -871,12 +888,58 @@ fn unsupported_display_bloom_values_are_rejected() {
         assert!(error.to_string().contains("1..=4"), "{error}");
     }
 
+    // The per-class keys follow the same visible-error rule.
+    for (text, expected) in [
+        (r#"{ "display": { "bloom_flash_intensity": 101 } }"#, 101i64),
+        (r#"{ "display": { "bloom_flash_intensity": -1 } }"#, -1i64),
+    ] {
+        let error = Settings::parse(text).expect_err("flash intensity out of range");
+
+        assert!(
+            matches!(&error, SettingsError::BloomFlashIntensity { value } if *value == expected),
+            "{text}: {error}"
+        );
+        assert!(error.to_string().contains("0..=100"), "{error}");
+    }
+
+    for (text, expected) in [
+        (r#"{ "display": { "bloom_flash_radius": 0 } }"#, 0i64),
+        (r#"{ "display": { "bloom_flash_radius": 5 } }"#, 5i64),
+    ] {
+        let error = Settings::parse(text).expect_err("flash radius out of range");
+
+        assert!(
+            matches!(&error, SettingsError::BloomFlashRadius { value } if *value == expected),
+            "{text}: {error}"
+        );
+        assert!(error.to_string().contains("1..=4"), "{error}");
+    }
+
+    for (text, expected) in [
+        (r#"{ "display": { "bloom_fuel_intensity": 101 } }"#, 101i64),
+        (r#"{ "display": { "bloom_fuel_intensity": -3 } }"#, -3i64),
+    ] {
+        let error = Settings::parse(text).expect_err("fuel intensity out of range");
+
+        assert!(
+            matches!(&error, SettingsError::BloomFuelIntensity { value } if *value == expected),
+            "{text}: {error}"
+        );
+        assert!(error.to_string().contains("0..=100"), "{error}");
+    }
+
     // The edges of both ranges are accepted.
     for text in [
         r#"{ "display": { "bloom_intensity": 0 } }"#,
         r#"{ "display": { "bloom_intensity": 100 } }"#,
         r#"{ "display": { "bloom_radius": 1 } }"#,
         r#"{ "display": { "bloom_radius": 4 } }"#,
+        r#"{ "display": { "bloom_flash_intensity": 0 } }"#,
+        r#"{ "display": { "bloom_flash_intensity": 100 } }"#,
+        r#"{ "display": { "bloom_flash_radius": 1 } }"#,
+        r#"{ "display": { "bloom_flash_radius": 4 } }"#,
+        r#"{ "display": { "bloom_fuel_intensity": 0 } }"#,
+        r#"{ "display": { "bloom_fuel_intensity": 100 } }"#,
     ] {
         Settings::parse(text).expect("an edge of the documented range is legal");
     }
@@ -893,10 +956,7 @@ fn the_glow_follows_cli_then_the_file() {
 
     // The file alone.
     let resolved = resolve(CliPresentation::default(), &file).expect("resolve");
-    assert_eq!(
-        resolved.bloom,
-        BloomSettings::on(25, 1).expect("in range")
-    );
+    assert_eq!(resolved.bloom, BloomSettings::on(25, 1).expect("in range"));
 
     // `--bloom off` wins over the file switch and keeps its strength/radius.
     let resolved = resolve(
@@ -921,9 +981,25 @@ fn the_glow_follows_cli_then_the_file() {
         &file,
     )
     .expect("resolve");
+    assert_eq!(resolved.bloom, BloomSettings::on(100, 3).expect("in range"));
+
+    // The per-class CLI flags win one value at a time.
+    let resolved = resolve(
+        CliPresentation {
+            bloom_flash_intensity: Some(100),
+            bloom_flash_radius: Some(4),
+            bloom_fuel_intensity: Some(10),
+            ..CliPresentation::default()
+        },
+        &file,
+    )
+    .expect("resolve");
     assert_eq!(
         resolved.bloom,
-        BloomSettings::on(100, 3).expect("in range")
+        BloomSettings::on(25, 1)
+            .and_then(|settings| settings.with_flash(100, 4))
+            .and_then(|settings| settings.with_fuel(10))
+            .expect("in range")
     );
 
     // A file without the glow keys but with a CLI switch.
@@ -1013,7 +1089,9 @@ fn pixel_perfect_forces_bloom_off() {
 fn the_bloom_keys_survive_the_gpu_adapter_rewrite() {
     let source = "// settings.jsonc\n{\n  \"display\": {\n    \"scale\": 2,\n    \
                   \"bloom\": \"on\",\n    \"bloom_intensity\": 75,\n    \
-                  \"bloom_radius\": 3,\n    \"gpu_adapter\": \"old name\"\n  }\n}\n";
+                  \"bloom_radius\": 3,\n    \"bloom_flash_intensity\": 100,\n    \
+                  \"bloom_flash_radius\": 4,\n    \"bloom_fuel_intensity\": 20,\n    \
+                  \"gpu_adapter\": \"old name\"\n  }\n}\n";
 
     let updated = with_gpu_adapter(source, Some("new name"));
     let settings = Settings::parse(&updated).expect("parse");
@@ -1021,8 +1099,15 @@ fn the_bloom_keys_survive_the_gpu_adapter_rewrite() {
     assert_eq!(settings.display.bloom, Some(true));
     assert_eq!(settings.display.bloom_intensity, Some(75));
     assert_eq!(settings.display.bloom_radius, Some(3));
+    assert_eq!(settings.display.bloom_flash_intensity, Some(100));
+    assert_eq!(settings.display.bloom_flash_radius, Some(4));
+    assert_eq!(settings.display.bloom_fuel_intensity, Some(20));
     assert_eq!(settings.display.gpu_adapter.as_deref(), Some("new name"));
     assert!(updated.contains("\"bloom\": \"on\""), "{updated}");
+    assert!(
+        updated.contains("\"bloom_flash_intensity\": 100"),
+        "{updated}"
+    );
     assert!(updated.contains("// settings.jsonc"), "{updated}");
 }
 
@@ -1297,7 +1382,10 @@ fn the_gpu_adapter_survives_a_round_trip_through_the_file() {
     // Choosing `Auto` later writes the token, and a missing file is created.
     save_gpu_adapter(&path, None).expect("save auto");
     let settings = Settings::load(&path).expect("load").expect("file");
-    assert_eq!(settings.display.gpu_adapter.as_deref(), Some(GPU_ADAPTER_AUTO));
+    assert_eq!(
+        settings.display.gpu_adapter.as_deref(),
+        Some(GPU_ADAPTER_AUTO)
+    );
 
     let fresh = root.join("fresh.jsonc");
     save_gpu_adapter(&fresh, Some("low-power")).expect("create");
@@ -1315,7 +1403,10 @@ fn writing_the_gpu_adapter_preserves_the_jsonc_layout() {
 
     let updated = with_gpu_adapter(source, Some("new name"));
 
-    assert!(updated.contains("\"gpu_adapter\": \"new name\""), "{updated}");
+    assert!(
+        updated.contains("\"gpu_adapter\": \"new name\""),
+        "{updated}"
+    );
     assert!(updated.contains("// display section"), "{updated}");
     assert!(updated.contains("// aa"), "{updated}");
     assert!(!updated.contains("old name"), "{updated}");
@@ -1330,7 +1421,10 @@ fn writing_the_gpu_adapter_preserves_the_jsonc_layout() {
 #[test]
 fn writing_the_gpu_adapter_handles_a_missing_display_section() {
     // A display object without the key gets one inserted.
-    let updated = with_gpu_adapter("{\n  \"display\": { \"aa\": \"off\" }\n}", Some("low-power"));
+    let updated = with_gpu_adapter(
+        "{\n  \"display\": { \"aa\": \"off\" }\n}",
+        Some("low-power"),
+    );
     assert_eq!(
         Settings::parse(&updated)
             .expect("parse")
@@ -1492,7 +1586,8 @@ fn the_repository_settings_file_parses() {
 }
 
 #[test]
-fn a_broken_llm_section_is_a_visible_launch_error() {    // Empty endpoint: the document parses but is unusable.
+fn a_broken_llm_section_is_a_visible_launch_error() {
+    // Empty endpoint: the document parses but is unusable.
     let error = Settings::parse(
         r#"{ "llm": { "default": { "provider": { "base_url": "", "model": "m" } } } }"#,
     )

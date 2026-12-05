@@ -1,5 +1,4 @@
-//! Pure part of the factory-light glow of the presentation layer
-//! (`max-brh-docs/development/bloom-design.md`).
+//! Pure part of the presentation glow (`max-brh-docs/development/bloom-design.md`).
 //!
 //! The glow is a **presentation** effect of the output layer: the
 //! `640·S × 480·S` frame is already finished when the chain starts, so nothing
@@ -7,22 +6,38 @@
 //! frame. This module holds the parts that must be right without a window, a
 //! device or a driver:
 //!
-//! * [`BloomSettings`] — the effect state (`off`/`on`, intensity in percent,
-//!   radius in logical pixels), its parsing and its `S = 1` rule;
-//! * the **emissive set** ([`BLOOM_FIRE_RGB`], [`BLOOM_TEAL_RGB`]) and the exact
-//!   colour test [`BloomSettings::is_emissive`] — the mirror of the constants in
-//!   `shaders/bloom_bright.frag`, so a shader and Rust cannot drift apart
-//!   silently (`bloom_tests` locks both);
-//! * the uniform blocks [`BlurParams`] / [`BloomCompositeParams`] (std140
-//!   layout) and the Gaussian parameters [`BloomSettings::sigma`] /
-//!   [`BloomSettings::taps`] derived from the radius and `S`.
+//! * [`BloomSettings`] — the effect state (switch, the base intensity/radius,
+//!   the flash intensity/radius and the fuel intensity), its parsing and its
+//!   `S = 1` rule;
+//! * the **emissive sets** of the three classes — the factory lights
+//!   ([`BLOOM_FIRE_RGB`], [`BLOOM_TEAL_RGB`]), the explosion/muzzle flashes
+//!   ([`BLOOM_FLASH_COLORS`]) and the fuel strip ([`BLOOM_FUEL_COLORS`]) — and
+//!   the exact colour tests ([`BloomSettings::is_emissive`],
+//!   [`BloomSettings::is_flash`], [`BloomSettings::is_fuel`]). The constants are
+//!   the mirror of `shaders/bloom_bright.frag`, so a shader and Rust cannot
+//!   drift apart silently (`bloom_tests` locks both);
+//! * the uniform blocks [`BlurParams`] / [`BrightParams`] /
+//!   [`BloomCompositeParams`] (std140 layout) and the Gaussian parameters
+//!   [`BloomSettings::sigma`] / [`BloomSettings::taps`] derived from the radius
+//!   and `S`.
+//!
+//! # Classes and their chains
+//!
+//! Two quarter-resolution mask chains run: the **base** chain carries the
+//! factory lights and, in its alpha channel, the coverage of the fuel strip
+//! (the fuel halo is tinted by [`BLOOM_FUEL_RGB`], so the class needs no own
+//! colour channel); the **flash** chain carries the explosions and the muzzle
+//! flashes and is blurred with its own, larger radius (a flash is a much larger
+//! source than a factory light). The base and fuel classes share one Gaussian
+//! because both are small, static UI/sprite lights, while the flash chain can
+//! be tuned independently.
 //!
 //! The masks live at a quarter of the frame
 //! ([`BloomSettings::mask_size`]): a factory light is one logical pixel, i.e. a
 //! `2×2` (`S = 2`) or `4×4` (`S = 4`) block of render pixels, and one quarter
 //! texel covers `4×4` render pixels, so the quarter grid keeps it.
 //!
-//! # Why only two colours
+//! # Why these colours
 //!
 //! `World::InitColorCycles` (`world.cpp:542-557`) rotates eleven ranges; the
 //! building lights are the palette cycles 17–20 (teal — the power-station
@@ -30,9 +45,24 @@
 //! each range is emissive: the dark phases (`(72,56,36)`, `(40,60,72)`,
 //! `(12,12,12)`) and the six grey smoke shades of 25–30 are excluded by
 //! construction, and so is the shot flash of slot 31 (it does not occur in the
-//! building frames at all). The mask therefore blinks with the palette cycle —
-//! exactly the behaviour of the original lights
-//! (`max-brh-docs/analysis/glow-clan-landing.md` §1.1).
+//! building frames at all).
+//!
+//! The flash and fuel colours were measured on the port's own frames (the
+//! golden captures) and on the original sprite palettes, not guessed:
+//!
+//! | Class | Colour on screen | Where measured |
+//! |---|---|---|
+//! | flash | (252,252,144) pale yellow | the explosion core of `combat-tb-explosion*.png` (81 px) and the tank/artillery firing frames (1 522 px / 2 335 px) |
+//! | flash | (252,252,0) yellow | the artillery firing frames (1 204 px) |
+//! | flash | (252,168,0) orange | the tank firing frames (763 px), `HITEXPLD` (64 px) |
+//! | flash | (252,68,0) red-orange | the tank firing frames (345 px) |
+//! | fuel | (108,168,12) bright green | the `BARFUEL`/`VERTFUEL` strips (815 / 292 px) |
+//! | fuel | (92,156,8) green | the same strips (505 / 203 px) |
+//! | fuel | (128,184,24) light green | the same strips, the highlight stripe (104 / 43 px) |
+//!
+//! The white explosion core (`(252,252,252)`, `(240,220,208)`) is deliberately
+//! **not** in the flash set: white is also the UI/text colour and would glow all
+//! over the screen. The halo of the yellow/orange core still spreads over it.
 
 use crate::render_scale::{AaMode, RenderScale};
 
@@ -41,12 +71,45 @@ pub const BLOOM_FIRE_RGB: [u8; 3] = [180, 100, 0];
 /// Colour of the bright phase of the teal cycles 17–20 (power-station windows).
 pub const BLOOM_TEAL_RGB: [u8; 3] = [20, 96, 132];
 
-/// Per-channel tolerance of the emissive test, in 8-bit steps.
+/// Pale-yellow flash of an explosion or a muzzle (measured, see the module docs).
+pub const BLOOM_FLASH_YELLOW_RGB: [u8; 3] = [252, 252, 144];
+/// Pure-yellow flash of the artillery/missile launcher muzzle.
+pub const BLOOM_FLASH_LEMON_RGB: [u8; 3] = [252, 252, 0];
+/// Orange flash of a muzzle and of the early explosion frames.
+pub const BLOOM_FLASH_ORANGE_RGB: [u8; 3] = [252, 168, 0];
+/// Red-orange rim of a muzzle flash.
+pub const BLOOM_FLASH_RED_RGB: [u8; 3] = [252, 68, 0];
+
+/// The flash emissive set, in the order the shader and the tests list it.
+pub const BLOOM_FLASH_COLORS: [[u8; 3]; 4] = [
+    BLOOM_FLASH_YELLOW_RGB,
+    BLOOM_FLASH_LEMON_RGB,
+    BLOOM_FLASH_ORANGE_RGB,
+    BLOOM_FLASH_RED_RGB,
+];
+
+/// Representative green of the fuel strip — the tint of the fuel halo.
+///
+/// The strip itself is a small gradient of greens (measured above); one halo
+/// colour is enough because the light source is always the same UI asset, and
+/// the alternative — a whole colour channel per fuel shade — would cost
+/// another mask chain for no visible difference.
+pub const BLOOM_FUEL_RGB: [u8; 3] = [108, 168, 12];
+/// Middle green shade of the fuel strip.
+pub const BLOOM_FUEL_MID_RGB: [u8; 3] = [92, 156, 8];
+/// Light-green highlight stripe of the fuel strip.
+pub const BLOOM_FUEL_HIGHLIGHT_RGB: [u8; 3] = [128, 184, 24];
+
+/// The fuel emissive set, in the order the shader and the tests list it.
+pub const BLOOM_FUEL_COLORS: [[u8; 3]; 3] =
+    [BLOOM_FUEL_RGB, BLOOM_FUEL_MID_RGB, BLOOM_FUEL_HIGHLIGHT_RGB];
+
+/// Per-channel tolerance of the emissive tests, in 8-bit steps.
 ///
 /// The mask is read from the **pre-anti-aliasing** frame, where every colour is
 /// exactly the palette value (`6-bit × 4`), so the tolerance only absorbs a
 /// one-step rounding difference; `3` keeps every other palette colour out of
-/// the set (the closest non-emissive pairs are tens of steps away).
+/// the sets (the closest non-emissive pairs are tens of steps away).
 pub const BLOOM_EPS_BYTES: u8 = 3;
 /// [`BLOOM_EPS_BYTES`] in the normalised `0..1` space of the shader.
 pub const BLOOM_EPS: f32 = BLOOM_EPS_BYTES as f32 / 255.0;
@@ -62,12 +125,22 @@ pub const BLOOM_INTENSITY_MIN: u8 = 0;
 pub const BLOOM_INTENSITY_MAX: u8 = 100;
 /// `bloom_intensity` of a launch that names none.
 pub const DEFAULT_BLOOM_INTENSITY: u8 = 50;
+/// Launch default of `display.bloom`: the effect is on (`bloom-design.md` §7.1,
+/// owner decision 2026-12-05).
+pub const DEFAULT_BLOOM_ENABLED: bool = true;
 /// Lowest accepted `bloom_radius`, in logical `640×480` pixels.
 pub const BLOOM_RADIUS_MIN: u8 = 1;
 /// Highest accepted `bloom_radius`, in logical `640×480` pixels.
 pub const BLOOM_RADIUS_MAX: u8 = 4;
 /// `bloom_radius` of a launch that names none.
 pub const DEFAULT_BLOOM_RADIUS: u8 = 2;
+
+/// `bloom_flash_intensity` of a launch that names none — an intensive flash.
+pub const DEFAULT_BLOOM_FLASH_INTENSITY: u8 = 80;
+/// `bloom_flash_radius` of a launch that names none — larger than the base 2.
+pub const DEFAULT_BLOOM_FLASH_RADIUS: u8 = 3;
+/// `bloom_fuel_intensity` of a launch that names none — a moderate glow.
+pub const DEFAULT_BLOOM_FUEL_INTENSITY: u8 = 30;
 
 /// The `Glow intensity` cells of the `Setup` dialog, in dialog order.
 pub const BLOOM_INTENSITY_CHOICES: [u8; 4] = [25, 50, 75, 100];
@@ -81,8 +154,14 @@ pub const BLOOM_DOWNSCALE: u32 = 4;
 /// `radius = 4` at `S = 4` is σ = 4, i.e. exactly 25 taps, so the clamp never
 /// cuts a radius the settings accept, and the shader loop stays bounded.
 pub const BLOOM_MAX_TAPS: u32 = 25;
-/// Render passes of the chain (bright, blur H, blur V, composite).
-pub const BLOOM_PASSES: u32 = 4;
+/// Render passes of the chain: two bright passes, four blur passes (two axes
+/// for each of the two mask chains) and the composite.
+pub const BLOOM_PASSES: u32 = 7;
+
+/// Mask chain selector of `shaders/bloom_bright.frag`: factory lights + fuel.
+pub const BLOOM_MASK_FACTORY: i32 = 0;
+/// Mask chain selector of `shaders/bloom_bright.frag`: explosion/muzzle flash.
+pub const BLOOM_MASK_FLASH: i32 = 1;
 
 /// Brightness gain of the additive halo.
 ///
@@ -100,6 +179,8 @@ pub const BLOOM_HALO_GAIN: f32 = 4.0;
 
 /// Size of [`BlurParams`] in the std140 layout the shader declares.
 pub const BLUR_PARAMS_BYTES: usize = 32;
+/// Size of [`BrightParams`] in the std140 layout.
+pub const BRIGHT_PARAMS_BYTES: usize = 16;
 /// Size of [`BloomCompositeParams`] in the std140 layout.
 pub const BLOOM_COMPOSITE_PARAMS_BYTES: usize = 16;
 
@@ -123,27 +204,40 @@ impl std::fmt::Display for BloomFlagError {
 
 impl std::error::Error for BloomFlagError {}
 
-/// The factory-light glow of the presentation (`bloom-design.md`).
+/// The presentation glow (`bloom-design.md`).
 ///
-/// `enabled` is the switch, `intensity_percent` the strength of the halo
-/// (`0..=100`) and `radius` its size in **logical `640×480` pixels** — the halo
-/// keeps one visual size at `S = 2` and `S = 4`, because the Gaussian sigma is
-/// scaled by `S` before it is expressed in quarter texels
+/// `enabled` is the switch, `intensity_percent`/`radius` the strength and size
+/// of the base halo (factory lights and the fuel strip), and the flash/fuel
+/// fields the per-class overrides:
+///
+/// * `flash_intensity_percent` / `flash_radius` — the explosion/muzzle halo,
+///   which is intensive and larger than a factory light;
+/// * `fuel_intensity_percent` — the modest green halo of the fuel strip, which
+///   shares the base radius.
+///
+/// `radius`/`flash_radius` are lengths in **logical `640×480` pixels** — the
+/// halo keeps one visual size at `S = 2` and `S = 4`, because the Gaussian
+/// sigma is scaled by `S` before it is expressed in quarter texels
 /// ([`Self::sigma`]).
 ///
-/// The default is [`Self::off`] with the documented 50 % / 2 px: the launch
-/// default of the setting is `off`, so the byte-for-byte gates are unchanged
-/// until the owner accepts the effect visually
-/// (`bloom-design.md` §7.1).
+/// The default is [`Self::off`] with the documented values ([`Self::off`]).
+/// The launch default of the game is **on** ([`DEFAULT_BLOOM_ENABLED`]); `off`
+/// is the explicit "byte-for-byte" state and the value at `S = 1`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BloomSettings {
     /// The effect is on (`display.bloom = "on"`).
     pub enabled: bool,
-    /// Halo strength, percent (`display.bloom_intensity`, `0..=100`).
+    /// Base halo strength, percent (`display.bloom_intensity`, `0..=100`).
     pub intensity_percent: u8,
-    /// Halo radius in logical pixels (`display.bloom_radius`, `1..=4`).
+    /// Base halo radius in logical pixels (`display.bloom_radius`, `1..=4`).
     pub radius: u8,
+    /// Flash halo strength, percent (`display.bloom_flash_intensity`, `0..=100`).
+    pub flash_intensity_percent: u8,
+    /// Flash halo radius in logical pixels (`display.bloom_flash_radius`, `1..=4`).
+    pub flash_radius: u8,
+    /// Fuel-strip halo strength, percent (`display.bloom_fuel_intensity`, `0..=100`).
+    pub fuel_intensity_percent: u8,
 }
 
 impl Default for BloomSettings {
@@ -160,12 +254,15 @@ impl BloomSettings {
             enabled: false,
             intensity_percent: DEFAULT_BLOOM_INTENSITY,
             radius: DEFAULT_BLOOM_RADIUS,
+            flash_intensity_percent: DEFAULT_BLOOM_FLASH_INTENSITY,
+            flash_radius: DEFAULT_BLOOM_FLASH_RADIUS,
+            fuel_intensity_percent: DEFAULT_BLOOM_FUEL_INTENSITY,
         }
     }
 
-    /// The effect on with an explicit strength and radius; `None` when either
-    /// value is outside the documented range (a visible launch error, never a
-    /// silent clamp).
+    /// The effect on with an explicit base strength and radius; the per-class
+    /// values are their documented defaults. `None` when a value is outside the
+    /// documented range (a visible launch error, never a silent clamp).
     pub const fn on(intensity_percent: u8, radius: u8) -> Option<Self> {
         if intensity_percent > BLOOM_INTENSITY_MAX
             || radius < BLOOM_RADIUS_MIN
@@ -178,51 +275,108 @@ impl BloomSettings {
             enabled: true,
             intensity_percent,
             radius,
+            flash_intensity_percent: DEFAULT_BLOOM_FLASH_INTENSITY,
+            flash_radius: DEFAULT_BLOOM_FLASH_RADIUS,
+            fuel_intensity_percent: DEFAULT_BLOOM_FUEL_INTENSITY,
         })
     }
 
-    /// The effect is active: at least one pass of the chain runs.
-    pub const fn is_on(self) -> bool {
-        self.enabled && self.intensity_percent > 0
+    /// The same settings with another flash strength/radius; `None` outside the
+    /// documented ranges.
+    pub const fn with_flash(self, intensity_percent: u8, radius: u8) -> Option<Self> {
+        if intensity_percent > BLOOM_INTENSITY_MAX
+            || radius < BLOOM_RADIUS_MIN
+            || radius > BLOOM_RADIUS_MAX
+        {
+            return None;
+        }
+
+        Some(Self {
+            flash_intensity_percent: intensity_percent,
+            flash_radius: radius,
+            ..self
+        })
     }
 
-    /// The effect is off (`bloom = off`, `intensity = 0`, or `S = 1`).
+    /// The same settings with another fuel-strip strength; `None` outside
+    /// `0..=100`.
+    pub const fn with_fuel(self, intensity_percent: u8) -> Option<Self> {
+        if intensity_percent > BLOOM_INTENSITY_MAX {
+            return None;
+        }
+
+        Some(Self {
+            fuel_intensity_percent: intensity_percent,
+            ..self
+        })
+    }
+
+    /// The effect is active: at least one class has a non-zero strength.
+    pub const fn is_on(self) -> bool {
+        self.enabled
+            && (self.intensity_percent > 0
+                || self.flash_intensity_percent > 0
+                || self.fuel_intensity_percent > 0)
+    }
+
+    /// The effect is off (`bloom = off`, every strength zero, or `S = 1`).
     pub const fn is_off(self) -> bool {
         !self.is_on()
     }
 
-    /// Strength of the composite uniform: `percent / 100` × [`BLOOM_HALO_GAIN`].
-    ///
-    /// The percent is the user-facing scale of the effect (`0..=100 %`), the gain
-    /// is the fixed compensation of the Gaussian's attenuation of a point light
-    /// (see [`BLOOM_HALO_GAIN`]) — the mask itself is premultiplied by its
-    /// coverage, so the blur attenuates the halo exactly once.
+    /// Strength of the base composite term: `percent / 100` × [`BLOOM_HALO_GAIN`].
     pub const fn intensity(self) -> f32 {
         self.intensity_percent as f32 / 100.0 * BLOOM_HALO_GAIN
     }
 
-    /// Gaussian sigma of the blur pass, in **quarter texels**.
+    /// Strength of the flash composite term.
+    pub const fn flash_intensity(self) -> f32 {
+        self.flash_intensity_percent as f32 / 100.0 * BLOOM_HALO_GAIN
+    }
+
+    /// Strength of the fuel-strip composite term.
+    pub const fn fuel_intensity(self) -> f32 {
+        self.fuel_intensity_percent as f32 / 100.0 * BLOOM_HALO_GAIN
+    }
+
+    /// Gaussian sigma of a `radius` at `scale`, in **quarter texels**.
     ///
     /// `σ = max(0.5, radius·S/4)`: the radius is a logical-pixel length, `·S`
     /// converts it to render pixels and `/4` to the quarter grid the blur runs
     /// on. A radius of 2 is σ = 1 at `S = 2` and σ = 2 at `S = 4`, i.e. the same
     /// halo in the window (`bloom-design.md` §3.2).
-    pub fn sigma(self, scale: u32) -> f32 {
-        let sigma = f32::from(self.radius) * scale as f32 / BLOOM_DOWNSCALE as f32;
+    pub fn sigma_of(radius: u8, scale: u32) -> f32 {
+        let sigma = f32::from(radius) * scale as f32 / BLOOM_DOWNSCALE as f32;
 
         sigma.max(0.5)
     }
 
-    /// Taps of the separable Gaussian: `2·ceil(3σ)+1`, clamped to
-    /// [`BLOOM_MAX_TAPS`].
-    ///
-    /// Odd by construction, so the centre tap exists and the kernel is
-    /// symmetric: `radius 2` is 7 taps at `S = 2` and 13 at `S = 4`,
-    /// `radius 4` at `S = 4` is the 25-tap worst case.
-    pub fn taps(self, scale: u32) -> u32 {
-        let half = (3.0 * self.sigma(scale)).ceil().max(0.0) as u32;
+    /// Gaussian sigma of the base chain, in quarter texels.
+    pub fn sigma(self, scale: u32) -> f32 {
+        Self::sigma_of(self.radius, scale)
+    }
+
+    /// Gaussian sigma of the flash chain, in quarter texels.
+    pub fn flash_sigma(self, scale: u32) -> f32 {
+        Self::sigma_of(self.flash_radius, scale)
+    }
+
+    /// Taps of a separable Gaussian of `radius` at `scale`:
+    /// `2·ceil(3σ)+1`, clamped to [`BLOOM_MAX_TAPS`].
+    pub fn taps_of(radius: u8, scale: u32) -> u32 {
+        let half = (3.0 * Self::sigma_of(radius, scale)).ceil().max(0.0) as u32;
 
         (half.saturating_mul(2).saturating_add(1)).clamp(1, BLOOM_MAX_TAPS)
+    }
+
+    /// Taps of the base chain.
+    pub fn taps(self, scale: u32) -> u32 {
+        Self::taps_of(self.radius, scale)
+    }
+
+    /// Taps of the flash chain.
+    pub fn flash_taps(self, scale: u32) -> u32 {
+        Self::taps_of(self.flash_radius, scale)
     }
 
     /// Number of source taps of the bright pass per quarter texel: a `2×2` grid
@@ -247,11 +401,30 @@ impl BloomSettings {
         )
     }
 
-    /// Uniform block of the blur pass for a `frame` at `scale`, along `direction`.
+    /// Uniform block of a blur pass for a `frame` at `scale`, along `direction`.
     ///
     /// `direction` is `(1, 0)` for the horizontal pass and `(0, 1)` for the
     /// vertical one; `texel` is the UV step of one quarter texel.
     pub fn blur_params(self, frame: (u32, u32), scale: u32, direction: [f32; 2]) -> BlurParams {
+        Self::blur_params_of(self.radius, frame, scale, direction)
+    }
+
+    /// Uniform block of a flash blur pass.
+    pub fn flash_blur_params(
+        self,
+        frame: (u32, u32),
+        scale: u32,
+        direction: [f32; 2],
+    ) -> BlurParams {
+        Self::blur_params_of(self.flash_radius, frame, scale, direction)
+    }
+
+    fn blur_params_of(
+        radius: u8,
+        frame: (u32, u32),
+        scale: u32,
+        direction: [f32; 2],
+    ) -> BlurParams {
         let texel = [
             BLOOM_DOWNSCALE as f32 / frame.0.max(1) as f32,
             BLOOM_DOWNSCALE as f32 / frame.1.max(1) as f32,
@@ -260,43 +433,64 @@ impl BloomSettings {
         BlurParams {
             texel,
             direction,
-            sigma: self.sigma(scale),
-            taps: self.taps(scale) as i32,
+            sigma: Self::sigma_of(radius, scale),
+            taps: Self::taps_of(radius, scale) as i32,
             // std140 rounds the block up to its `vec4` alignment: the last eight
             // bytes are padding, which keeps the Rust size equal to the shader's.
             padding: [0.0; 2],
         }
     }
 
-    /// Uniform block of the composite pass.
-    pub fn composite_params(self) -> BloomCompositeParams {
+    /// Uniform block of the bright pass for one mask chain.
+    pub const fn bright_params(self, mode: i32) -> BrightParams {
+        BrightParams {
+            mode,
+            padding: [0; 3],
+        }
+    }
+
+    /// Uniform block of the composite pass: one strength per class.
+    pub const fn composite_params(self) -> BloomCompositeParams {
         BloomCompositeParams {
             intensity: self.intensity(),
-            padding: [0.0; 3],
+            flash_intensity: self.flash_intensity(),
+            fuel_intensity: self.fuel_intensity(),
+            padding: 0.0,
         }
     }
 
-    /// The emissive test of the bright pass, on 8-bit channels:
-    /// `c ∈ {(180,100,0), (20,96,132)}` with a ±3 tolerance per channel.
+    /// The factory-light emissive test of the base bright pass, on 8-bit
+    /// channels: `c ∈ {(180,100,0), (20,96,132)}` with a ±3 tolerance.
     ///
-    /// This is the mirror of `shaders/bloom_bright.frag`; `bloom_tests` locks
-    /// both the accepted colours and the rejected ones (dark phases, the six
-    /// smoke shades, the slot-31 flash, the beacons, the water palettes).
+    /// This is the mirror of the factory branch of `shaders/bloom_bright.frag`;
+    /// `bloom_tests` locks both the accepted colours and the rejected ones.
     pub fn is_emissive(rgb: [u8; 3]) -> bool {
-        fn close(a: u8, b: u8) -> bool {
-            a.abs_diff(b) <= BLOOM_EPS_BYTES
-        }
-
-        close(rgb[0], BLOOM_FIRE_RGB[0])
-            && close(rgb[1], BLOOM_FIRE_RGB[1])
-            && close(rgb[2], BLOOM_FIRE_RGB[2])
-            || close(rgb[0], BLOOM_TEAL_RGB[0])
-                && close(rgb[1], BLOOM_TEAL_RGB[1])
-                && close(rgb[2], BLOOM_TEAL_RGB[2])
+        Self::close_to(rgb, BLOOM_FIRE_RGB) || Self::close_to(rgb, BLOOM_TEAL_RGB)
     }
 
-    /// Transient GPU targets of the chain for a `frame`: the two quarter masks
-    /// and the full-size composite.
+    /// The explosion/muzzle flash test of the flash bright pass.
+    pub fn is_flash(rgb: [u8; 3]) -> bool {
+        BLOOM_FLASH_COLORS
+            .iter()
+            .any(|color| Self::close_to(rgb, *color))
+    }
+
+    /// The fuel-strip test of the base bright pass (alpha coverage).
+    pub fn is_fuel(rgb: [u8; 3]) -> bool {
+        BLOOM_FUEL_COLORS
+            .iter()
+            .any(|color| Self::close_to(rgb, *color))
+    }
+
+    /// The per-channel ±[`BLOOM_EPS_BYTES`] comparison shared by the tests.
+    fn close_to(rgb: [u8; 3], color: [u8; 3]) -> bool {
+        rgb[0].abs_diff(color[0]) <= BLOOM_EPS_BYTES
+            && rgb[1].abs_diff(color[1]) <= BLOOM_EPS_BYTES
+            && rgb[2].abs_diff(color[2]) <= BLOOM_EPS_BYTES
+    }
+
+    /// Transient GPU targets of the chain for a `frame`: four quarter masks
+    /// (two chains, ping-ponged) and the full-size composite.
     ///
     /// The AA targets are outside the `HdStats` quota by convention
     /// (`gpu-aa-design.md`), and so is this chain: the number is a diagnostic
@@ -307,7 +501,7 @@ impl BloomSettings {
         let quarter = mask.0 as usize * mask.1 as usize * 4;
         let full = frame.0.max(1) as usize * frame.1.max(1) as usize * 4;
 
-        quarter * 2 + full
+        quarter * 4 + full
     }
 
     /// The value of `display.bloom` / `--bloom`: `off` or `on`
@@ -326,7 +520,7 @@ impl BloomSettings {
         Err(BloomFlagError::InvalidFlag(value.to_string()))
     }
 
-    /// The same settings with another switch; the strength and the radius are
+    /// The same settings with another switch; the strengths and radii are
     /// kept, so the `Setup` dialog can toggle the effect without losing them.
     pub const fn with_enabled(self, enabled: bool) -> Self {
         Self { enabled, ..self }
@@ -359,6 +553,19 @@ impl BloomSettings {
     }
 }
 
+/// Uniform block of `shaders/bloom_bright.frag` (std140: 16 bytes).
+///
+/// `mode` selects the mask chain: [`BLOOM_MASK_FACTORY`] (factory lights in
+/// RGB, fuel coverage in alpha) or [`BLOOM_MASK_FLASH`] (the flash colours).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BrightParams {
+    /// Chain selector ([`BLOOM_MASK_FACTORY`] / [`BLOOM_MASK_FLASH`]).
+    pub mode: i32,
+    /// Padding to the 16-byte std140 block size.
+    pub padding: [i32; 3],
+}
+
 /// Uniform block of `shaders/bloom_blur.frag` (std140: 32 bytes).
 ///
 /// `texel` is the UV step of one quarter texel, `direction` the pass axis,
@@ -382,10 +589,14 @@ pub struct BlurParams {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BloomCompositeParams {
-    /// Strength of the additive halo, `0..=1`.
+    /// Strength of the base halo, `0..=1` after the gain.
     pub intensity: f32,
+    /// Strength of the flash halo.
+    pub flash_intensity: f32,
+    /// Strength of the fuel-strip halo.
+    pub fuel_intensity: f32,
     /// Padding to the 16-byte std140 block size.
-    pub padding: [f32; 3],
+    pub padding: f32,
 }
 
 impl Default for BloomCompositeParams {

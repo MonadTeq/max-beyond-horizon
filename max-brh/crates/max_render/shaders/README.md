@@ -16,10 +16,10 @@
 | `SMAA_LICENSE.txt` | лицензия эталонного SMAA (MIT-подобная, с атрибуцией) |
 | `luts/area_tex.bin` | `AreaTex` 160×560, RG8 (179 200 Б) |
 | `luts/search_tex.bin` | `SearchTex` 64×16, R8 (1 024 Б) |
-| `bloom.vert` | общий fullscreen-треугольник четырёх проходов блума |
-| `bloom_bright.frag` | блум B1 — эмиссив-маска + даунскейл до ¼ (`BLOOM_FIRE`/`BLOOM_TEAL`/`BLOOM_EPS`) |
+| `bloom.vert` | общий fullscreen-треугольник семи проходов блума |
+| `bloom_bright.frag` | блум B1/B1f — эмиссив-маски (огонь+бирюза+топливо / вспышки) + даунскейл до ¼ (`BrightParams.mode`) |
 | `bloom_blur.frag` | блум B2/B3 — сепарабельный Gaussian, направление в uniform `BlurParams` |
-| `bloom_composite.frag` | блум B4 — аддитивный композит кадра и размытой маски (`BloomCompositeParams`) |
+| `bloom_composite.frag` | блум B4 — аддитивный композит кадра и двух размытых масок (`BloomCompositeParams`, `BLOOM_FUEL`) |
 
 ## Перегенерация SPIR-V
 
@@ -50,12 +50,14 @@ SPIR-V 1.0 (`--target-env vulkan1.0`) — минимум для Vulkan 1.0; фл
 обязателен (SPIR-V, а не OpenGL SPIR-V).
 
 Порядок ресурсов у всех проходов один (конвенция SDL3 GPU): `set 2` —
-фрагментные сэмплеры (FXAA/SMAA edge — 1, SMAA blend — 3, блум B1/B2/B3 — 1,
-блум B4 — 2), `set 3` — uniform-блок (`BlurParams` 32 Б std140,
-`BloomCompositeParams` 16 Б; у B1 блока нет). Константы эмиссива блума
-(`BLOOM_FIRE` = (180,100,0), `BLOOM_TEAL` = (20,96,132), `BLOOM_EPS` = 3/255)
-продублированы в `max_render::bloom` — это тест-замок `bloom_tests`, менять их
-можно только парой.
+фрагментные сэмплеры (FXAA/SMAA edge — 1, SMAA blend — 3, блум B1/B1f/B2/B2f —
+1, блум B4 — 3), `set 3` — uniform-блок (`BlurParams` 32 Б std140,
+`BrightParams` 16 Б, `BloomCompositeParams` 16 Б). Константы эмиссива блума
+(огонь `(180,100,0)`, бирюза `(20,96,132)`, вспышки `(252,252,144)`,
+`(252,252,0)`, `(252,168,0)`, `(252,68,0)`, топливо `(108,168,12)`,
+`(92,156,8)`, `(128,184,24)`, `BLOOM_EPS` = 3/255) продублированы в
+`max_render::bloom` — это тест-замок `bloom_tests`, менять их можно только
+парой.
 
 ## LUT SMAA
 

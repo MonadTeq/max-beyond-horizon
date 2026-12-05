@@ -469,17 +469,49 @@ fn bloom_flags_accept_off_on_and_the_documented_ranges() {
         assert_eq!(cli.bloom_radius, Some(radius));
     }
 
+    // The per-class flags: the flash (intensive, larger) and the fuel glow.
+    for percent in [0u8, 50, 100] {
+        let cli = parse(&["--bloom-flash-intensity", &percent.to_string()]).expect("in range");
+        assert_eq!(cli.bloom_flash_intensity, Some(percent));
+        let cli = parse(&["--bloom-fuel-intensity", &percent.to_string()]).expect("in range");
+        assert_eq!(cli.bloom_fuel_intensity, Some(percent));
+    }
+    for radius in [1u8, 3, 4] {
+        let cli = parse(&["--bloom-flash-radius", &radius.to_string()]).expect("in range");
+        assert_eq!(cli.bloom_flash_radius, Some(radius));
+    }
+
     // The CLI wins over the file one value at a time.
     let file = max_app::settings::Settings::parse(
         r#"{ "display": { "scale": 2, "bloom": "on", "bloom_intensity": 25,
              "bloom_radius": 1 } }"#,
     )
     .expect("settings parse");
-    let cli = parse(&["--bloom", "off", "--bloom-intensity", "75", "--bloom-radius", "3"])
-        .expect("flags parse");
+    let cli = parse(&[
+        "--bloom",
+        "off",
+        "--bloom-intensity",
+        "75",
+        "--bloom-radius",
+        "3",
+        "--bloom-flash-intensity",
+        "100",
+        "--bloom-flash-radius",
+        "4",
+        "--bloom-fuel-intensity",
+        "10",
+    ])
+    .expect("flags parse");
     let resolved = cli.presentation_settings(&file).expect("resolves");
 
-    assert_eq!(resolved.bloom, BloomSettings::on(75, 3).expect("in range").with_enabled(false));
+    assert_eq!(
+        resolved.bloom,
+        BloomSettings::on(75, 3)
+            .and_then(|settings| settings.with_flash(100, 4))
+            .and_then(|settings| settings.with_fuel(10))
+            .expect("in range")
+            .with_enabled(false)
+    );
     assert_eq!(resolved.aa, AaMode::Off);
     assert_eq!(
         resolved.render_scale,
@@ -508,17 +540,51 @@ fn bloom_flags_reject_out_of_range_values_and_headless_modes() {
         assert!(error.to_string().contains("--bloom-radius"), "{error:#}");
     }
 
+    for value in ["101", "150", "-1", "x"] {
+        let error = parse(&["--bloom-flash-intensity", value]).expect_err("вне диапазона");
+
+        assert!(
+            error.to_string().contains("--bloom-flash-intensity"),
+            "{error:#}"
+        );
+        let error = parse(&["--bloom-fuel-intensity", value]).expect_err("вне диапазона");
+
+        assert!(
+            error.to_string().contains("--bloom-fuel-intensity"),
+            "{error:#}"
+        );
+    }
+
+    for value in ["0", "5", "-2", "x"] {
+        let error = parse(&["--bloom-flash-radius", value]).expect_err("вне диапазона");
+
+        assert!(
+            error.to_string().contains("--bloom-flash-radius"),
+            "{error:#}"
+        );
+    }
+
     assert!(parse(&["--bloom"]).is_err(), "--bloom без значения");
     assert!(parse(&["--bloom-intensity"]).is_err());
     assert!(parse(&["--bloom-radius"]).is_err());
+    assert!(parse(&["--bloom-flash-intensity"]).is_err());
+    assert!(parse(&["--bloom-flash-radius"]).is_err());
+    assert!(parse(&["--bloom-fuel-intensity"]).is_err());
 
     // Like `--aa`, the switches belong to the GUI window: a headless mode or the
     // direct `--connect --sdl` window would silently ignore them.
     assert!(parse(&["--demo", "save.cam", "--bloom", "on"]).is_err());
     assert!(parse(&["--new-game", "--bloom", "on"]).is_err());
     assert!(parse(&["--host", "--bloom-radius", "2"]).is_err());
-    assert!(parse(&["--connect", "127.0.0.1:8082", "--join", "g", "--bloom-intensity", "25"])
-        .is_err());
+    assert!(parse(&[
+        "--connect",
+        "127.0.0.1:8082",
+        "--join",
+        "g",
+        "--bloom-intensity",
+        "25"
+    ])
+    .is_err());
 }
 
 #[test]

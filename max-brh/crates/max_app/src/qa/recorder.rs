@@ -294,7 +294,8 @@ impl Recorder {
                 self.push_timed("key ESC".to_string());
                 self.events += 1;
             }
-            Key::Tab | Key::Up | Key::Down | Key::Left | Key::Right | Key::PageUp | Key::PageDown => {
+            Key::Tab | Key::Up | Key::Down | Key::Left | Key::Right | Key::PageUp | Key::PageDown
+            | Key::F1 => {
                 if let Some(line) = key_line(key) {
                     self.flush_text();
                     self.push_timed(line);
@@ -423,6 +424,7 @@ fn key_line(key: Key) -> Option<String> {
         Key::Right => "RIGHT",
         Key::PageUp => "PAGEUP",
         Key::PageDown => "PAGEDOWN",
+        Key::F1 => "F1",
         Key::Char(character) if character.is_ascii_graphic() => {
             return Some(format!("key {character}"));
         }

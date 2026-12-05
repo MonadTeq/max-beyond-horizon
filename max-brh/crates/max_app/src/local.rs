@@ -55,6 +55,7 @@ use max_core::game::TurnEvent;
 use max_core::geo::Point;
 use max_core::setup::{ResourceLevel, TeamStart};
 use max_core::team::{TeamId, TeamKind};
+use max_core::unit::UnitId;
 use max_core::universe::GameEvent;
 use max_core::victory::{MissionCategory, WinLossStatus};
 
@@ -580,6 +581,15 @@ pub struct LocalGame {
     /// only per-team presentation state; it is not part of the snapshot/CRC.
     /// A pixel center is kept (the port camera scrolls smoothly, C++ keeps a grid).
     pub camera_positions: [Option<(i32, i32)>; LOCAL_TEAM_COUNT],
+    /// Selection kept for a team that has already played
+    /// (`CTInfo::selected_unit`).
+    ///
+    /// C++ stores the selected unit of the team that is handing the turn over
+    /// (`GameManager_GuiSwitchTeam`, `game_manager.cpp:5225`) and restores it when
+    /// that human takes the turn again (`GameManager_UpdatePanelButtons`,
+    /// `:3752-3753`). A single human keeps the selection across the AI turn. UI
+    /// state: not part of the snapshot/CRC.
+    pub selected_units: [Option<UnitId>; LOCAL_TEAM_COUNT],
 }
 
 impl LocalGame {
@@ -601,6 +611,7 @@ impl LocalGame {
             notice: None,
             team_names: std::array::from_fn(|_| None),
             camera_positions: [None; LOCAL_TEAM_COUNT],
+            selected_units: [None; LOCAL_TEAM_COUNT],
         }
     }
 
@@ -615,6 +626,22 @@ impl LocalGame {
     /// Camera saved for `team`, if that team has already handed a turn over.
     pub fn camera_position(&self, team: TeamId) -> Option<(i32, i32)> {
         self.camera_positions
+            .get(usize::from(team.0))
+            .copied()
+            .flatten()
+    }
+
+    /// Remembers the selected unit of `team` — `GameManager_GuiSwitchTeam`
+    /// (`game_manager.cpp:5225`): `team_info->selected_unit = GameManager_SelectedUnit`.
+    pub fn remember_selection(&mut self, team: TeamId, selected: Option<UnitId>) {
+        if let Some(slot) = self.selected_units.get_mut(usize::from(team.0)) {
+            *slot = selected;
+        }
+    }
+
+    /// Selection saved for `team`, if that team has already handed a turn over.
+    pub fn selection(&self, team: TeamId) -> Option<UnitId> {
+        self.selected_units
             .get(usize::from(team.0))
             .copied()
             .flatten()
@@ -1251,9 +1278,11 @@ impl App {
             .is_some_and(|local| local.human_teams.contains(&team))
         {
             let center = self.viewport.center();
+            let selected = self.hud.selected;
 
             if let Some(local) = self.local.as_mut() {
                 local.remember_camera(team, center);
+                local.remember_selection(team, selected);
             }
         }
 
@@ -1391,8 +1420,8 @@ impl App {
     }
 
     /// Human team turn start (`GameManager_UpdateGui`, `TEAM_TYPE_PLAYER`): the
-    /// timer, the hot-seat «Begin turn» window, the selection reset, the stored
-    /// per-team camera and the HUD log.
+    /// timer, the hot-seat «Begin turn» window, the per-team selection and
+    /// camera restore, and the HUD log.
     fn local_start_human_turn(
         &mut self,
         team: TeamId,
@@ -1428,19 +1457,49 @@ impl App {
             self.local = Some(local);
         }
 
-        // The selection does not move between players: otherwise the new player
-        // would order a foreign unit (`GameManager_UpdateGuiControl`).
-        self.hud.clear_interaction();
-        // The power message (`ProductionManager::DrawResourceMessage`)
-        // is re-established after the turn change: `clear_interaction`
-        // removes `hint` together with the selection.
-        if let Some(message) = self.state_ref().industry_message().map(str::to_owned) {
-            self.hud
-                .set_hint_styled(message, crate::panels::MessageBoxStyle::Notice);
+        // `GameManager_GuiSwitchTeam` stores the selection per human team and
+        // `GameManager_UpdatePanelButtons` restores it when that team plays again
+        // (`game_manager.cpp:5225`, `:3752-3753`). A single human therefore keeps
+        // the selected unit across the AI turn; a hot-seat player returns to
+        // their own selection, never to the previous player's.
+        if previous_player_team != team {
+            self.hud.clear_interaction();
+
+            let restored = self
+                .local
+                .as_ref()
+                .and_then(|local| local.selection(team))
+                .filter(|selected| {
+                    self.state_ref()
+                        .unit(*selected)
+                        .is_some_and(|unit| unit.hits > 0)
+                });
+
+            if let Some(selected) = restored {
+                self.select_unit(Some(selected));
+            }
+
+            // The power message (`ProductionManager::DrawResourceMessage`)
+            // is re-established after the turn change: `clear_interaction`
+            // removes `hint` together with the selection.
+            if let Some(message) = self.state_ref().industry_message().map(str::to_owned) {
+                self.hud
+                    .set_hint_styled(message, crate::panels::MessageBoxStyle::Notice);
+            }
+            // The command popup belongs to the previous selection
+            // (`GameManager_DeinitPopupButtons` on the turn change).
+            self.close_unit_menu();
         }
-        // The command popup belongs to the previous selection
-        // (`GameManager_DeinitPopupButtons` on the turn change).
-        self.close_unit_menu();
+
+        // A unit that did not survive the other teams' turns cannot stay
+        // selected (the oracle's pointer would be null).
+        if self
+            .hud
+            .selected
+            .is_some_and(|selected| self.state_ref().unit(selected).is_none())
+        {
+            self.select_unit(None);
+        }
         // The camera is **not** re-centred on a turn start. C++ calls
         // `GameManager_UpdatePanelButtons` only for `GAME_STATE_10_LOAD_GAME`
         // (`game_manager.cpp:2415-2419`) and, for a human team change, from

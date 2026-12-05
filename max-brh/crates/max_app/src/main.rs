@@ -167,13 +167,19 @@ struct Cli {
     /// `--aa off|fxaa|smaa`: GPU anti-aliasing of the output layer
     /// (`gpu-aa-design.md`).
     aa: Option<AaMode>,
-    /// `--bloom off|on`: the factory-light glow of the output layer
+    /// `--bloom off|on`: the presentation glow of the output layer
     /// (`bloom-design.md`).
     bloom: Option<bool>,
     /// `--bloom-intensity N` (percent, `0..=100`).
     bloom_intensity: Option<u8>,
     /// `--bloom-radius N` (logical `640×480` pixels, `1..=4`).
     bloom_radius: Option<u8>,
+    /// `--bloom-flash-intensity N` (percent, `0..=100`): explosion/muzzle halo.
+    bloom_flash_intensity: Option<u8>,
+    /// `--bloom-flash-radius N` (logical pixels, `1..=4`).
+    bloom_flash_radius: Option<u8>,
+    /// `--bloom-fuel-intensity N` (percent, `0..=100`): fuel-strip halo.
+    bloom_fuel_intensity: Option<u8>,
     /// `--remaster-dir DIR`: HD asset root (default `<catalog>/remaster` in the
     /// portable layout, `<workspace>/max-brh/target/remaster` in a checkout).
     remaster_dir: Option<PathBuf>,
@@ -224,6 +230,9 @@ impl Cli {
                 bloom: self.bloom,
                 bloom_intensity: self.bloom_intensity,
                 bloom_radius: self.bloom_radius,
+                bloom_flash_intensity: self.bloom_flash_intensity,
+                bloom_flash_radius: self.bloom_flash_radius,
+                bloom_fuel_intensity: self.bloom_fuel_intensity,
                 window_scale: self.window_scale,
                 fullscreen: self.fullscreen,
             },
@@ -306,6 +315,9 @@ impl Cli {
             bloom: None,
             bloom_intensity: None,
             bloom_radius: None,
+            bloom_flash_intensity: None,
+            bloom_flash_radius: None,
+            bloom_fuel_intensity: None,
             remaster_dir: None,
             settings: None,
             record: None,
@@ -483,14 +495,13 @@ impl Cli {
                 // silent clamps (the same rule as `--aa`).
                 "--bloom" => {
                     let value = args.next().context("--bloom требует значение")?;
-                    cli.bloom = Some(
-                        max_render::BloomSettings::parse_flag(&value).map_err(|_| {
+                    cli.bloom =
+                        Some(max_render::BloomSettings::parse_flag(&value).map_err(|_| {
                             anyhow!(
                                 "--bloom: ожидалось off или on (мягкое свечение огней работающих \
                                  заводов), получено {value}"
                             )
-                        })?,
-                    );
+                        })?);
                 }
                 "--bloom-intensity" => {
                     let value = args.next().context("--bloom-intensity требует значение")?;
@@ -499,9 +510,7 @@ impl Cli {
                     })?;
 
                     if percent > max_render::BLOOM_INTENSITY_MAX {
-                        bail!(
-                            "--bloom-intensity: ожидалось 0..=100 (процент), получено {percent}"
-                        );
+                        bail!("--bloom-intensity: ожидалось 0..=100 (процент), получено {percent}");
                     }
 
                     cli.bloom_intensity = Some(percent);
@@ -522,6 +531,61 @@ impl Cli {
                     }
 
                     cli.bloom_radius = Some(radius);
+                }
+                "--bloom-flash-intensity" => {
+                    let value = args
+                        .next()
+                        .context("--bloom-flash-intensity требует значение")?;
+                    let percent = value.parse::<u8>().map_err(|_| {
+                        anyhow!(
+                            "--bloom-flash-intensity: ожидалось целое 0..=100, получено {value}"
+                        )
+                    })?;
+
+                    if percent > max_render::BLOOM_INTENSITY_MAX {
+                        bail!(
+                            "--bloom-flash-intensity: ожидалось 0..=100 (процент), получено \
+                             {percent}"
+                        );
+                    }
+
+                    cli.bloom_flash_intensity = Some(percent);
+                }
+                "--bloom-flash-radius" => {
+                    let value = args
+                        .next()
+                        .context("--bloom-flash-radius требует значение")?;
+                    let radius = value.parse::<u8>().map_err(|_| {
+                        anyhow!("--bloom-flash-radius: ожидалось целое 1..=4, получено {value}")
+                    })?;
+
+                    if !(max_render::BLOOM_RADIUS_MIN..=max_render::BLOOM_RADIUS_MAX)
+                        .contains(&radius)
+                    {
+                        bail!(
+                            "--bloom-flash-radius: ожидалось 1..=4 (логические пиксели 640x480), \
+                             получено {radius}"
+                        );
+                    }
+
+                    cli.bloom_flash_radius = Some(radius);
+                }
+                "--bloom-fuel-intensity" => {
+                    let value = args
+                        .next()
+                        .context("--bloom-fuel-intensity требует значение")?;
+                    let percent = value.parse::<u8>().map_err(|_| {
+                        anyhow!("--bloom-fuel-intensity: ожидалось целое 0..=100, получено {value}")
+                    })?;
+
+                    if percent > max_render::BLOOM_INTENSITY_MAX {
+                        bail!(
+                            "--bloom-fuel-intensity: ожидалось 0..=100 (процент), получено \
+                             {percent}"
+                        );
+                    }
+
+                    cli.bloom_fuel_intensity = Some(percent);
                 }
                 "--remaster-dir" => {
                     cli.remaster_dir = Some(PathBuf::from(
@@ -701,12 +765,17 @@ impl Cli {
         }
         // The glow is the same kind of output-layer switch as `--aa`: it changes
         // what the GUI window presents, so a headless mode would ignore it.
-        if (cli.bloom.is_some() || cli.bloom_intensity.is_some() || cli.bloom_radius.is_some())
+        if (cli.bloom.is_some()
+            || cli.bloom_intensity.is_some()
+            || cli.bloom_radius.is_some()
+            || cli.bloom_flash_intensity.is_some()
+            || cli.bloom_flash_radius.is_some()
+            || cli.bloom_fuel_intensity.is_some())
             && cli.mode != Mode::Ui
         {
             bail!(
-                "--bloom/--bloom-intensity/--bloom-radius работают только в GUI (без флагов или \
-                 --ui): остальные режимы headless, а прямой --connect --sdl рисует 1:1-окно"
+                "--bloom* работают только в GUI (без флагов или --ui): остальные режимы \
+                 headless, а прямой --connect --sdl рисует 1:1-окно"
             );
         }
         // `--resolution` is the same kind of GUI-window switch as `--hd`: a
@@ -1235,6 +1304,7 @@ fn input_event(input: WindowInput) -> InputEvent {
         WindowInput::Key(WindowKey::Right) => InputEvent::Key(Key::Right),
         WindowInput::Key(WindowKey::PageUp) => InputEvent::Key(Key::PageUp),
         WindowInput::Key(WindowKey::PageDown) => InputEvent::Key(Key::PageDown),
+        WindowInput::Key(WindowKey::F1) => InputEvent::Key(Key::F1),
         WindowInput::Key(WindowKey::Char(character)) => InputEvent::Key(Key::Char(character)),
         WindowInput::Key(WindowKey::Alt(character)) => InputEvent::Key(Key::Alt(character)),
         WindowInput::Key(WindowKey::Other) => InputEvent::Key(Key::Other),
@@ -1518,9 +1588,7 @@ impl WindowPresentation {
             Some(adapters) => println!(
                 "UI: GPU-адаптер AA-пути: {} ({}; запрошено {}; найдено: high-performance = {}, \
                  low-power = {})",
-                adapters
-                    .name_of(resolution.class)
-                    .unwrap_or("выбор SDL"),
+                adapters.name_of(resolution.class).unwrap_or("выбор SDL"),
                 resolution.class.label(),
                 gpu_adapter.as_deref().unwrap_or("auto"),
                 adapters.high().unwrap_or("-"),
@@ -2081,17 +2149,22 @@ fn log_bloom_mode(scale: max_render::RenderScale, bloom: max_render::BloomSettin
 
     if bloom.is_on() {
         println!(
-            "UI: свечение огней заводов on — маска {w}x{h} (¼ кадра {width}x{height}), радиус {} \
-             лог. px ({} тапов), интенсивность {}% (GPU, Vulkan/SPIR-V; bloom-design.md)",
+            "UI: свечение on — маски {w}x{h} (¼ кадра {width}x{height}), база {} лог. px/{}% и \
+             {} тапов, вспышка {} лог. px/{}% и {} тапов, топливо {}% (GPU, Vulkan/SPIR-V; \
+             bloom-design.md)",
             bloom.radius,
-            bloom.taps(scale.scale()),
             bloom.intensity_percent,
+            bloom.taps(scale.scale()),
+            bloom.flash_radius,
+            bloom.flash_intensity_percent,
+            bloom.flash_taps(scale.scale()),
+            bloom.fuel_intensity_percent,
             w = width / max_render::BLOOM_DOWNSCALE,
             h = height / max_render::BLOOM_DOWNSCALE,
         );
     } else {
         println!(
-            "UI: свечение огней заводов off — кадр {width}x{height} без пост-прохода блума \
+            "UI: свечение off — кадр {width}x{height} без пост-прохода блума \
              (гейт байт-в-байт)"
         );
     }
@@ -3296,8 +3369,11 @@ fn run_ui(cli: &Cli) -> Result<()> {
                     for team in 0..max_core::game::PLAYER_TEAM_COUNT {
                         let team_id = max_core::team::TeamId(team as u8);
                         let mut units: Vec<String> = Vec::new();
-                        let mut site: Option<(max_core::unit::UnitId, max_core::geo::Point, max_core::geo::Point)> =
-                            None;
+                        let mut site: Option<(
+                            max_core::unit::UnitId,
+                            max_core::geo::Point,
+                            max_core::geo::Point,
+                        )> = None;
 
                         for id in app.state_ref().unit_ids_in_order() {
                             let Some(unit) = app.state_ref().unit(id) else {
@@ -4058,16 +4134,26 @@ max-brh — клиент M.A.X. (core + net + assets + render)
                          smaa — три прохода (края → веса → смешивание, LUT
                          AreaTex/SearchTex); только GUI и только при S>1;
                          snapshot/CRC и golden 1:1 не меняются
-    --bloom off|on       мягкое свечение огней работающих заводов
-                         (bloom-design.md): маска эмиссива из кадра до AA,
-                         сепарабельный blur ¼-разрешения, аддитивный композит
-                         после AA; 4 прохода GPU, ~0.02-0.1 мс при S=4
-                         (гейт ≤0.5 мс). Только GUI и только при S>1;
-                         дефолт off — кадр байт-в-байт, snapshot/CRC и golden
-                         1:1 не меняются
-    --bloom-intensity N  сила ореола, 0..=100 % (по умолчанию 50)
-    --bloom-radius N     размер ореола в логических пикселях 640x480, 1..=4
-                         (по умолчанию 2; одинаков на S=2 и S=4)
+    --bloom off|on       мягкое свечение (bloom-design.md): маски эмиссива из
+                         кадра до AA (огни+бирюза заводов, вспышки взрывов/
+                         выстрелов, зелёная полоска топлива), сепарабельный
+                         blur ¼-разрешения, аддитивный композит после AA;
+                         7 проходов GPU. Только GUI и только при S>1;
+                         дефолт on (решение владельца 2026-12-05), при S=1 —
+                         принудительно off (golden 1:1 байт-в-байт);
+                         snapshot/CRC не меняются
+    --bloom-intensity N  сила базового ореола, 0..=100 % (по умолчанию 50)
+    --bloom-radius N     размер базового ореола в логических пикселях
+                         640x480, 1..=4 (по умолчанию 2; одинаков на S=2 и S=4)
+    --bloom-flash-intensity N
+                         сила ореола взрывов/выстрелов, 0..=100 % (по
+                         умолчанию 80 — интенсивнее базового)
+    --bloom-flash-radius N
+                         размер ореола взрывов/выстрелов, 1..=4 (по умолчанию
+                         3 — больше базового радиуса)
+    --bloom-fuel-intensity N
+                         сила зелёного ореола полоски топлива, 0..=100 % (по
+                         умолчанию 30 — умеренная)
     --remaster-dir DIR   каталог HD-ассетов и remaster-manifest.json
                          (по умолчанию max-brh/target/remaster)
     --settings PATH      settings.jsonc с разрешением/сглаживанием/GPU-адаптером/

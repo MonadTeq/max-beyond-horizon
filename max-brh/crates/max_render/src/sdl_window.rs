@@ -91,6 +91,8 @@ pub enum WindowKey {
     PageUp,
     /// Page Down.
     PageDown,
+    /// F1 (`GNW_KB_KEY_F1`): focus the last spotted enemy.
+    F1,
     /// Printable ASCII character (SDL reports the base layout: `a`, `0`, `.`).
     ///
     /// The numpad `+`/`-` also land here: the oracle's `GNW_KB_KEY_KP_PLUS`/
@@ -170,6 +172,7 @@ fn window_key_mod(code: Keycode, modifiers: Mod) -> WindowKey {
         Keycode::Right => WindowKey::Right,
         Keycode::PageUp => WindowKey::PageUp,
         Keycode::PageDown => WindowKey::PageDown,
+        Keycode::F1 => WindowKey::F1,
         // Numpad `+`/`-` — `GNW_KB_KEY_KP_PLUS`/`GNW_KB_KEY_KP_MINUS`
         // (`input.cpp:199-200`). The oracle's codes for the pair are the ASCII
         // characters (`43` = `+`, `45` = `-`): the printable `+`/`-` keys arrive

@@ -412,6 +412,7 @@ impl RepairShopMenu {
             | Key::Char(_)
             | Key::Alt(_)
             | Key::Other
+            | Key::F1
             | Key::Left
             | Key::Right
             | Key::Tab => RepairShopAction::None,

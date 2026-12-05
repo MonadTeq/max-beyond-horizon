@@ -58,9 +58,9 @@
 
 use max_assets::image::{BigImage, SimpleImage};
 use max_core::enums::{UnitOrder, UnitType, RESEARCH_TOPIC_COUNT};
-use max_core::universe::StateRef;
 use max_core::research::{update_research_progress, RESEARCH_TOPIC_FACTORS};
 use max_core::team::TeamId;
+use max_core::universe::StateRef;
 use max_render::buffer::{PixelRect, RgbaBuffer};
 use max_render::text::{draw_text_gnw, draw_text_gnw_centered_shadowed, GnwFontId};
 
@@ -447,7 +447,9 @@ impl ResearchMenu {
                 ResearchAction::None
             }
             Key::Char('h' | 'H' | '?') => ResearchAction::Help,
-            Key::Backspace | Key::Char(_) | Key::Alt(_) | Key::Other => ResearchAction::None,
+            Key::Backspace | Key::Char(_) | Key::Alt(_) | Key::Other | Key::F1 => {
+                ResearchAction::None
+            }
         }
     }
 

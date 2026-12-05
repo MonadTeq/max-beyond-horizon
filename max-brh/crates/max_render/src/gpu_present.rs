@@ -22,10 +22,12 @@
 //!                                 ──smaa_blend.frag──▶ weights (area/search LUTs)
 //!                                 ──smaa_neighbor.frag──▶ AA texture ──blit──▶ swapchain
 //!
-//! Glow (BloomSettings::is_on), four render passes around the AA chain:
-//! source ──bloom_bright.frag──▶ maskA (frame/4, emissive test + downsample)
-//!        ──bloom_blur.frag (1,0)──▶ maskB ──bloom_blur.frag (0,1)──▶ maskA
-//! (AA output) + maskA ──bloom_composite.frag──▶ composite ──blit──▶ swapchain
+//! Glow (BloomSettings::is_on), seven render passes around the AA chain:
+//! source ──bloom_bright.frag (factory+fuel)──▶ baseA (frame/4)
+//!        ──bloom_bright.frag (flash)────────▶ flashA (frame/4)
+//! baseA ──blur (1,0)──▶ baseB ──blur (0,1)──▶ baseA
+//! flashA ──blur (1,0)──▶ flashB ──blur (0,1)──▶ flashA
+//! (AA output) + baseA + flashA ──bloom_composite.frag──▶ composite ──blit──▶ swapchain
 //! ```
 //!
 //! The glow reads its mask from the **pre-anti-aliasing** `source` (the exact
@@ -69,7 +71,7 @@ use sdl3::gpu::{
 use sdl3::pixels::Color;
 use sdl3::video::Window;
 
-use crate::bloom::{BloomSettings, BlurParams};
+use crate::bloom::{BloomSettings, BlurParams, BLOOM_MASK_FACTORY, BLOOM_MASK_FLASH};
 use crate::buffer::RgbaBuffer;
 use crate::gpu_aa::{
     blit_regions, FxaaParams, SmaaParams, SMAA_AREA_TEX_BYTES, SMAA_AREA_TEX_HEIGHT,
@@ -238,18 +240,18 @@ struct SmaaChain {
     search: FrameTexture,
 }
 
-/// The four factory-light glow passes, built on the first bloom frame.
+/// The seven factory-light/glow passes, built on the first bloom frame.
 ///
 /// Kept apart from the AA pipelines for the same reason [`SmaaChain`] is: an
 /// `aa = Fxaa`-only run never builds the glow shaders, and `bloom = off` never
-/// creates the three transient targets of [`Self`] at all
+/// creates the transient targets of [`Self`] at all
 /// (`bloom-design.md` §3.4).
 struct BloomChain {
-    /// B1: emissive test + quarter-resolution downsample.
+    /// B1: the emissive classes + quarter-resolution downsample (both chains).
     bright: GraphicsPipeline,
     /// B2/B3: separable Gaussian, the axis comes from [`BlurParams::direction`].
     blur: GraphicsPipeline,
-    /// B4: additive composite of the AA output and the blurred mask.
+    /// B4: additive composite of the AA output and the two blurred masks.
     composite: GraphicsPipeline,
 }
 
@@ -294,9 +296,11 @@ pub struct GpuPresenter {
     bloom_scale: RenderScale,
     /// The four glow passes; `None` until the first bloom frame.
     bloom_chain: Option<BloomChain>,
-    /// The two quarter-resolution masks (`maskA`, `maskB`), ping-ponged by the
-    /// two blur passes.
-    bloom_masks: Option<[FrameTexture; 2]>,
+    /// The two quarter-resolution masks of the base chain (factory lights in
+    /// RGB, fuel-strip coverage in alpha), ping-ponged by the two blur passes.
+    bloom_base_masks: Option<[FrameTexture; 2]>,
+    /// The two quarter-resolution masks of the flash chain.
+    bloom_flash_masks: Option<[FrameTexture; 2]>,
     /// The full-size composite target: the blit always reads one final target,
     /// whatever the AA mode (`bloom-design.md` §3.4).
     bloom_composite: Option<FrameTexture>,
@@ -384,7 +388,8 @@ impl GpuPresenter {
             bloom: BloomSettings::off(),
             bloom_scale: RenderScale::Hd2,
             bloom_chain: None,
-            bloom_masks: None,
+            bloom_base_masks: None,
+            bloom_flash_masks: None,
             bloom_composite: None,
             wait_for_gpu: false,
             last_upload: None,
@@ -602,13 +607,7 @@ impl GpuPresenter {
             return Ok(());
         }
 
-        self.present_frame(
-            window,
-            buffer,
-            geometry,
-            AaMode::Off,
-            BloomSettings::off(),
-        )
+        self.present_frame(window, buffer, geometry, AaMode::Off, BloomSettings::off())
     }
 
     /// Runs the frame through the AA and glow chains **without a swapchain** and
@@ -885,9 +884,7 @@ impl GpuPresenter {
                 ));
             }
 
-            frame
-                .pixels_mut()
-                .copy_from_slice(&mapped.mem()[..bytes]);
+            frame.pixels_mut().copy_from_slice(&mapped.mem()[..bytes]);
             mapped.unmap();
         }
 
@@ -998,13 +995,12 @@ impl GpuPresenter {
         target: &FrameTexture,
         params: SmaaParams,
     ) -> Result<(), GpuPresentError> {
-        let (Some(chain), Some(edges), Some(weights)) =
-            (self.smaa.as_ref(), self.edges.as_ref(), self.weights.as_ref())
-        else {
-            return Err(GpuPresentError::new(
-                "smaa",
-                "the SMAA chain was not built",
-            ));
+        let (Some(chain), Some(edges), Some(weights)) = (
+            self.smaa.as_ref(),
+            self.edges.as_ref(),
+            self.weights.as_ref(),
+        ) else {
+            return Err(GpuPresentError::new("smaa", "the SMAA chain was not built"));
         };
 
         // Pass 1: luma edge detection. POINT taps compare exact texel lumas; the
@@ -1106,60 +1102,108 @@ impl GpuPresenter {
     /// **before** anti-aliasing: FXAA/SMAA blend the `2×2`/`4×4` block of a
     /// factory light with its background and would push it out of the exact
     /// colour test the mask is built on (`bloom-design.md` §3.1).
+    ///
+    /// Two chains run: the base one (factory lights in RGB, fuel-strip coverage
+    /// in alpha) and the flash one (explosions and muzzle flashes), each with
+    /// its own bright pass and Gaussian radius (`bloom-design.md` §2.3).
     fn bloom_mask_passes(
         &self,
         command_buffer: &CommandBuffer,
         bloom: BloomSettings,
         frame: (u32, u32),
     ) -> Result<(), GpuPresentError> {
-        let (Some(chain), Some(masks), Some(source)) =
-            (&self.bloom_chain, &self.bloom_masks, &self.source)
-        else {
+        let (Some(chain), Some(base), Some(flash), Some(source)) = (
+            &self.bloom_chain,
+            &self.bloom_base_masks,
+            &self.bloom_flash_masks,
+            &self.source,
+        ) else {
             return Err(GpuPresentError::new(
                 "bloom",
                 "the glow chain was not built",
             ));
         };
-        let (mask_a, mask_b) = (&masks[0], &masks[1]);
 
-        // B1: the emissive test and the ¼ downsample in one pass. POINT taps:
-        // the mask compares exact palette colours, so a filtered tap would mix
+        // B1 of both chains: the emissive tests and the ¼ downsample. POINT taps:
+        // the masks compare exact palette colours, so a filtered tap would mix
         // the light with its background and fall out of the tolerance.
-        {
-            tracy_zone!("gpu.bloom.bright");
-            let targets = [ColorTargetInfo::default()
-                .with_texture(&mask_a.texture)
-                .with_load_op(LoadOp::CLEAR)
-                .with_store_op(StoreOp::STORE)
-                .with_clear_color(Color::RGB(0, 0, 0))];
-            let render_pass = self
-                .device
-                .begin_render_pass(command_buffer, &targets, None)
-                .map_err(|error| GpuPresentError::new("render_pass", error))?;
-            render_pass.bind_graphics_pipeline(&chain.bright);
-            render_pass.bind_fragment_samplers(
-                0,
-                &[TextureSamplerBinding::new()
-                    .with_texture(&source.texture)
-                    .with_sampler(&self.point_sampler)],
-            );
-            render_pass.draw_primitives(3, 1, 0, 0);
-            self.device.end_render_pass(render_pass);
-        }
+        self.bloom_bright_pass(
+            command_buffer,
+            chain,
+            source,
+            &base[0],
+            &bloom.bright_params(BLOOM_MASK_FACTORY),
+        )?;
+        self.bloom_bright_pass(
+            command_buffer,
+            chain,
+            source,
+            &flash[0],
+            &bloom.bright_params(BLOOM_MASK_FLASH),
+        )?;
 
         // B2/B3: one shader, one axis each. LINEAR taps: the taps are fractional
         // quarter-texel offsets and the halo is meant to be soft.
         let horizontal = bloom.blur_params(frame, self.bloom_scale.scale(), [1.0, 0.0]);
         let vertical = bloom.blur_params(frame, self.bloom_scale.scale(), [0.0, 1.0]);
+        let flash_horizontal = bloom.flash_blur_params(frame, self.bloom_scale.scale(), [1.0, 0.0]);
+        let flash_vertical = bloom.flash_blur_params(frame, self.bloom_scale.scale(), [0.0, 1.0]);
 
         {
             tracy_zone!("gpu.bloom.blur_h");
-            self.bloom_blur_pass(command_buffer, chain, mask_a, mask_b, &horizontal)?;
+            self.bloom_blur_pass(command_buffer, chain, &base[0], &base[1], &horizontal)?;
         }
         {
             tracy_zone!("gpu.bloom.blur_v");
-            self.bloom_blur_pass(command_buffer, chain, mask_b, mask_a, &vertical)?;
+            self.bloom_blur_pass(command_buffer, chain, &base[1], &base[0], &vertical)?;
         }
+        {
+            tracy_zone!("gpu.bloom.flash_blur_h");
+            self.bloom_blur_pass(
+                command_buffer,
+                chain,
+                &flash[0],
+                &flash[1],
+                &flash_horizontal,
+            )?;
+        }
+        {
+            tracy_zone!("gpu.bloom.flash_blur_v");
+            self.bloom_blur_pass(command_buffer, chain, &flash[1], &flash[0], &flash_vertical)?;
+        }
+
+        Ok(())
+    }
+
+    /// One bright pass of the glow chain: the emissive mask of `mode` and the
+    /// quarter-resolution downsample into `to`.
+    fn bloom_bright_pass(
+        &self,
+        command_buffer: &CommandBuffer,
+        chain: &BloomChain,
+        source: &FrameTexture,
+        to: &FrameTexture,
+        params: &crate::bloom::BrightParams,
+    ) -> Result<(), GpuPresentError> {
+        let targets = [ColorTargetInfo::default()
+            .with_texture(&to.texture)
+            .with_load_op(LoadOp::CLEAR)
+            .with_store_op(StoreOp::STORE)
+            .with_clear_color(Color::RGB(0, 0, 0))];
+        let render_pass = self
+            .device
+            .begin_render_pass(command_buffer, &targets, None)
+            .map_err(|error| GpuPresentError::new("render_pass", error))?;
+        render_pass.bind_graphics_pipeline(&chain.bright);
+        render_pass.bind_fragment_samplers(
+            0,
+            &[TextureSamplerBinding::new()
+                .with_texture(&source.texture)
+                .with_sampler(&self.point_sampler)],
+        );
+        command_buffer.push_fragment_uniform_data(0, params);
+        render_pass.draw_primitives(3, 1, 0, 0);
+        self.device.end_render_pass(render_pass);
 
         Ok(())
     }
@@ -1197,13 +1241,16 @@ impl GpuPresenter {
         Ok(())
     }
 
-    /// Glow pass B4: additive composite of the AA output and the blurred mask
-    /// into the full-size target the blit reads.
+    /// Glow pass B4: additive composite of the AA output and the two blurred
+    /// masks into the full-size target the blit reads.
     ///
     /// The frame keeps a POINT sampler (the pixel art must not soften, guardrail
-    /// 5 of `remaster-hd.md`) and the mask a LINEAR one — that tap is also the
+    /// 5 of `remaster-hd.md`) and the masks LINEAR ones — that tap is also the
     /// quarter-resolution → full-resolution upscale, so the chain needs no
-    /// separate upsample pass (`bloom-design.md` §3.2).
+    /// separate upsample pass (`bloom-design.md` §3.2). The base mask carries
+    /// the fuel coverage in its alpha: the composite adds the fuel halo with the
+    /// measured green tint and the fuel strength, so the class needs no separate
+    /// chain.
     fn bloom_composite_pass(
         &self,
         command_buffer: &CommandBuffer,
@@ -1211,9 +1258,10 @@ impl GpuPresenter {
         aa_output: &FrameTexture,
     ) -> Result<(), GpuPresentError> {
         tracy_zone!("gpu.bloom.composite");
-        let (Some(chain), Some(masks), Some(composite)) = (
+        let (Some(chain), Some(base), Some(flash), Some(composite)) = (
             &self.bloom_chain,
-            &self.bloom_masks,
+            &self.bloom_base_masks,
+            &self.bloom_flash_masks,
             &self.bloom_composite,
         ) else {
             return Err(GpuPresentError::new(
@@ -1239,7 +1287,10 @@ impl GpuPresenter {
                     .with_texture(&aa_output.texture)
                     .with_sampler(&self.point_sampler),
                 TextureSamplerBinding::new()
-                    .with_texture(&masks[0].texture)
+                    .with_texture(&base[0].texture)
+                    .with_sampler(&self.linear_sampler),
+                TextureSamplerBinding::new()
+                    .with_texture(&flash[0].texture)
                     .with_sampler(&self.linear_sampler),
             ],
         );
@@ -1250,31 +1301,34 @@ impl GpuPresenter {
         Ok(())
     }
 
-    /// Builds the glow pipelines and the three transient targets on the first
-    /// frame with the effect on, and re-creates them when the frame size changes.
+    /// Builds the glow pipelines and the four quarter masks + composite on the
+    /// first frame with the effect on, and re-creates them when the frame size
+    /// changes.
     ///
     /// `bloom = off` never reaches this method: the chain and its VRAM exist only
     /// while the effect is on (`bloom-design.md` §3.4). The targets are outside
     /// the `HdStats` quota by convention (the AA targets already are), so the
     /// size is reported as one log line instead.
-    fn ensure_bloom(
-        &mut self,
-        width: u32,
-        height: u32,
-    ) -> Result<(), GpuPresentError> {
+    fn ensure_bloom(&mut self, width: u32, height: u32) -> Result<(), GpuPresentError> {
         if self.bloom_chain.is_none() {
             self.bloom_chain = Some(BloomChain {
-                bright: bloom_pipeline(&self.device, BLOOM_BRIGHT_SPIRV, 1, 0)?,
+                bright: bloom_pipeline(&self.device, BLOOM_BRIGHT_SPIRV, 1, 1)?,
                 blur: bloom_pipeline(&self.device, BLOOM_BLUR_SPIRV, 1, 1)?,
-                composite: bloom_pipeline(&self.device, BLOOM_COMPOSITE_SPIRV, 2, 1)?,
+                composite: bloom_pipeline(&self.device, BLOOM_COMPOSITE_SPIRV, 3, 1)?,
             });
         }
 
         let mask = BloomSettings::mask_size((width, height));
-        let stale = match (&self.bloom_masks, &self.bloom_composite) {
-            (Some(masks), Some(composite)) => {
-                !masks[0].matches(mask.0, mask.1)
-                    || !masks[1].matches(mask.0, mask.1)
+        let stale = match (
+            &self.bloom_base_masks,
+            &self.bloom_flash_masks,
+            &self.bloom_composite,
+        ) {
+            (Some(base), Some(flash), Some(composite)) => {
+                !base[0].matches(mask.0, mask.1)
+                    || !base[1].matches(mask.0, mask.1)
+                    || !flash[0].matches(mask.0, mask.1)
+                    || !flash[1].matches(mask.0, mask.1)
                     || !composite.matches(width, height)
             }
             _ => true,
@@ -1286,17 +1340,26 @@ impl GpuPresenter {
             // the same requirement).
             let usage = TextureUsage::COLOR_TARGET | TextureUsage::SAMPLER;
 
-            self.bloom_masks = Some([
+            self.bloom_base_masks = Some([
                 FrameTexture::new(usage, FRAME_FORMAT, mask.0, mask.1, &self.device)?,
                 FrameTexture::new(usage, FRAME_FORMAT, mask.0, mask.1, &self.device)?,
             ]);
-            self.bloom_composite =
-                Some(FrameTexture::new(usage, FRAME_FORMAT, width, height, &self.device)?);
+            self.bloom_flash_masks = Some([
+                FrameTexture::new(usage, FRAME_FORMAT, mask.0, mask.1, &self.device)?,
+                FrameTexture::new(usage, FRAME_FORMAT, mask.0, mask.1, &self.device)?,
+            ]);
+            self.bloom_composite = Some(FrameTexture::new(
+                usage,
+                FRAME_FORMAT,
+                width,
+                height,
+                &self.device,
+            )?);
             // Fresh targets hold no halo yet: the next present must run the chain.
             self.last_upload = None;
 
             println!(
-                "SDL: bloom: таргеты {}x{} (маска) + {}x{} (композит), {} транзитных",
+                "SDL: bloom: targets {}x{} (two mask chains) + {}x{} (composite), {} transient",
                 mask.0,
                 mask.1,
                 width,
@@ -1520,7 +1583,11 @@ fn fxaa_pipeline(device: &Device) -> Result<GraphicsPipeline, GpuPresentError> {
     // One fragment sampler (set 2) and one uniform block (set 3).
     let fragment = device
         .create_shader()
-        .with_code(ShaderFormat::SPIRV, FXAA_FRAGMENT_SPIRV, ShaderStage::Fragment)
+        .with_code(
+            ShaderFormat::SPIRV,
+            FXAA_FRAGMENT_SPIRV,
+            ShaderStage::Fragment,
+        )
         .with_samplers(1)
         .with_uniform_buffers(1)
         .with_entrypoint(c"main")
@@ -1546,9 +1613,9 @@ fn pass_pipeline(
 /// One glow pass pipeline (the shared `bloom.vert` fullscreen triangle).
 ///
 /// `samplers` and `uniform_buffers` are the counts of the fragment stage the
-/// pass declares: the bright pass has one sampler and no uniform block, the blur
-/// one and one, the composite two and one — declaring them explicitly keeps SDL
-/// from reserving slots the SPIR-V does not use.
+/// pass declares: both bright passes have one sampler and the `BrightParams`
+/// block, the blur one and one, the composite three and one — declaring them
+/// explicitly keeps SDL from reserving slots the SPIR-V does not use.
 fn bloom_pipeline(
     device: &Device,
     fragment_spirv: &[u8],
@@ -1637,4 +1704,3 @@ fn build_pipeline(
         .build()
         .map_err(|error| GpuPresentError::new("pipeline", error))
 }
-

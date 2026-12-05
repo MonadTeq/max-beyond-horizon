@@ -1,15 +1,15 @@
-//! Unit tests of the pure bloom layer (`bloom-design.md` §2.3, §3.2, §6).
+//! Unit tests of the pure bloom layer (`bloom-design.md` §2-§6).
 //!
-//! The emissive test, the Gaussian parameters and the uniform blocks are exactly
-//! the values `shaders/bloom_*.frag` uses, so the tests here are the mirror that
-//! keeps the shader constants and Rust from drifting apart — the same role the
-//! LUT const-asserts play in `gpu_present`.
+//! The emissive tests, the Gaussian parameters and the uniform blocks are
+//! exactly the values `shaders/bloom_*.frag` uses, so the tests here are the
+//! mirror that keeps the shader constants and Rust from drifting apart — the
+//! same role the LUT const-asserts play in `gpu_present`.
 
 use super::*;
 
-/// The emissive set accepts the bright phases and nothing else.
+/// The factory-light set accepts the bright phases and nothing else.
 #[test]
-fn the_emissive_set_accepts_only_the_bright_phases() {
+fn the_factory_set_accepts_only_the_bright_phases() {
     // Bright phases of the factory light cycles (21-24 and 17-20).
     assert!(
         BloomSettings::is_emissive(BLOOM_FIRE_RGB),
@@ -50,10 +50,11 @@ fn the_emissive_set_accepts_only_the_bright_phases() {
     ]));
 }
 
-/// Every colour that must **not** glow: dark phases, the smoke range, the shot
-/// flash, the beacons, the water palettes, the UI and the terrain.
+/// Every colour that must **not** glow as a factory light: dark phases, the
+/// smoke range, the shot flash, the beacons, the water palettes, the UI and the
+/// terrain.
 #[test]
-fn the_emissive_set_rejects_dark_phases_smoke_and_the_other_cycles() {
+fn the_factory_set_rejects_dark_phases_smoke_and_the_other_cycles() {
     let rejected: &[([u8; 3], &str)] = &[
         // Dark phases of the two light cycles.
         ([72, 56, 36], "dark phase of the lamp cycle"),
@@ -86,30 +87,149 @@ fn the_emissive_set_rejects_dark_phases_smoke_and_the_other_cycles() {
         ([180, 100, 4], "almost the lamp colour"),
         ([20, 96, 136], "almost the window colour"),
         ([96, 20, 0], "red-ish, not the lamp"),
+        // The other two classes are not factory lights.
+        (BLOOM_FLASH_YELLOW_RGB, "pale-yellow flash"),
+        (BLOOM_FUEL_RGB, "fuel green"),
     ];
 
     for (rgb, what) in rejected {
         assert!(
             !BloomSettings::is_emissive(*rgb),
-            "{what} {rgb:?} must not be in the emissive set"
+            "{what} {rgb:?} must not be in the factory set"
         );
     }
 }
 
-/// The emissive tolerance is the documented 3/255, and the mask reads the
-/// pre-anti-aliasing frame in the same normalised space.
+/// The flash set accepts exactly the measured explosion/muzzle colours.
 #[test]
-fn the_emissive_tolerance_is_three_8bit_steps() {
+fn the_flash_set_accepts_the_measured_flash_colours() {
+    for color in BLOOM_FLASH_COLORS {
+        assert!(
+            BloomSettings::is_flash(color),
+            "{color:?} is a measured flash colour"
+        );
+
+        for delta in 0..=BLOOM_EPS_BYTES {
+            for channel in 0..3 {
+                let mut shifted = color;
+                shifted[channel] = shifted[channel].saturating_add(delta);
+                assert!(
+                    BloomSettings::is_flash(shifted),
+                    "{color:?} +{delta} on channel {channel} must stay a flash"
+                );
+            }
+        }
+    }
+
+    // One step beyond the tolerance is a different colour.
+    assert!(!BloomSettings::is_flash([
+        BLOOM_FLASH_YELLOW_RGB[0],
+        BLOOM_FLASH_YELLOW_RGB[1],
+        BLOOM_FLASH_YELLOW_RGB[2] + BLOOM_EPS_BYTES + 1
+    ]));
+
+    // The white/cream explosion core is deliberately excluded: white is also
+    // the UI/text colour, so the halo must come from the yellow/orange rim.
+    for rejected in [
+        ([252, 252, 252], "white explosion core"),
+        ([240, 220, 208], "cream explosion core"),
+        ([252, 248, 244], "warm white explosion core"),
+        ([255, 255, 255], "UI white"),
+        (BLOOM_FIRE_RGB, "factory fire"),
+        (BLOOM_TEAL_RGB, "factory teal"),
+        (BLOOM_FUEL_RGB, "fuel green"),
+        ([12, 12, 12], "smoke"),
+        ([0, 0, 0], "black"),
+    ] {
+        assert!(
+            !BloomSettings::is_flash(rejected.0),
+            "{} {:?} must not be in the flash set",
+            rejected.1,
+            rejected.0
+        );
+    }
+}
+
+/// The fuel set accepts the measured bright strip greens and rejects the
+/// shades that also occur elsewhere (darker green-team/panel colours).
+#[test]
+fn the_fuel_set_accepts_the_measured_strip_greens() {
+    for color in BLOOM_FUEL_COLORS {
+        assert!(
+            BloomSettings::is_fuel(color),
+            "{color:?} is a measured fuel-strip colour"
+        );
+
+        for delta in 0..=BLOOM_EPS_BYTES {
+            for channel in 0..3 {
+                let mut shifted = color;
+                shifted[channel] = shifted[channel].saturating_add(delta);
+                assert!(
+                    BloomSettings::is_fuel(shifted),
+                    "{color:?} +{delta} on channel {channel} must stay fuel"
+                );
+            }
+        }
+    }
+
+    for rejected in [
+        ([76, 144, 4], "green-team body"),
+        ([64, 116, 4], "green-team body"),
+        ([84, 144, 56], "darker fuel-bar shade (also a panel green)"),
+        ([56, 80, 32], "dark fuel-bar shading"),
+        ([60, 120, 20], "terrain green"),
+        ([44, 92, 4], "terrain green"),
+        (BLOOM_FIRE_RGB, "factory fire"),
+        (BLOOM_TEAL_RGB, "factory teal"),
+        (BLOOM_FLASH_YELLOW_RGB, "flash yellow"),
+        ([255, 255, 255], "UI white"),
+    ] {
+        assert!(
+            !BloomSettings::is_fuel(rejected.0),
+            "{} {:?} must not be in the fuel set",
+            rejected.1,
+            rejected.0
+        );
+    }
+}
+
+/// The emissive constants are the measured palette values; the sets are
+/// pairwise disjoint by construction.
+#[test]
+fn the_emissive_constants_are_the_measured_ones() {
     assert_eq!(BLOOM_EPS_BYTES, 3);
     assert!((BLOOM_EPS - 3.0 / 255.0).abs() < f32::EPSILON);
     assert_eq!(BLOOM_FIRE_RGB, [180, 100, 0]);
     assert_eq!(BLOOM_TEAL_RGB, [20, 96, 132]);
+
+    assert_eq!(
+        BLOOM_FLASH_COLORS,
+        [[252, 252, 144], [252, 252, 0], [252, 168, 0], [252, 68, 0]]
+    );
+    assert_eq!(
+        BLOOM_FUEL_COLORS,
+        [[108, 168, 12], [92, 156, 8], [128, 184, 24]]
+    );
+    assert_eq!(BLOOM_FUEL_RGB, BLOOM_FUEL_COLORS[0], "the halo tint");
+
+    for factory in [BLOOM_FIRE_RGB, BLOOM_TEAL_RGB] {
+        assert!(!BloomSettings::is_flash(factory));
+        assert!(!BloomSettings::is_fuel(factory));
+    }
+    for flash in BLOOM_FLASH_COLORS {
+        assert!(!BloomSettings::is_emissive(flash));
+        assert!(!BloomSettings::is_fuel(flash));
+    }
+    for fuel in BLOOM_FUEL_COLORS {
+        assert!(!BloomSettings::is_emissive(fuel));
+        assert!(!BloomSettings::is_flash(fuel));
+    }
 }
 
-/// `off` is the default and the documented 50 % / 2 px; `on` validates its
-/// arguments instead of clamping them.
+/// `off` keeps the documented values for all three classes; `on` validates its
+/// base arguments instead of clamping them and fills the class defaults.
 #[test]
-fn the_settings_default_to_off_with_the_documented_strength_and_radius() {
+fn the_settings_defaults_and_validation() {
     let off = BloomSettings::default();
 
     assert_eq!(off, BloomSettings::off());
@@ -118,25 +238,68 @@ fn the_settings_default_to_off_with_the_documented_strength_and_radius() {
     assert!(!off.is_on());
     assert_eq!(off.intensity_percent, 50);
     assert_eq!(off.radius, 2);
+    assert_eq!(off.flash_intensity_percent, 80);
+    assert_eq!(off.flash_radius, 3);
+    assert_eq!(off.fuel_intensity_percent, 30);
     assert_eq!(off.label(), BLOOM_OFF);
+    assert!(DEFAULT_BLOOM_ENABLED, "the launch default is on");
 
     let on = BloomSettings::on(50, 2).expect("50 %/2 px is the documented pair");
     assert!(on.enabled && on.is_on());
+    assert_eq!(on.flash_intensity_percent, DEFAULT_BLOOM_FLASH_INTENSITY);
+    assert_eq!(on.flash_radius, DEFAULT_BLOOM_FLASH_RADIUS);
+    assert_eq!(on.fuel_intensity_percent, DEFAULT_BLOOM_FUEL_INTENSITY);
+    assert!(
+        on.flash_intensity() > on.intensity(),
+        "the flash is the intensive class"
+    );
+    assert!(
+        on.fuel_intensity() < on.intensity(),
+        "the fuel glow is moderate"
+    );
     assert_eq!(on.label(), BLOOM_ON);
 
     // Out of range is `None`: the caller reports a launch error, never a clamp.
     assert_eq!(BloomSettings::on(101, 2), None);
     assert_eq!(BloomSettings::on(50, 0), None);
     assert_eq!(BloomSettings::on(50, 5), None);
+    assert_eq!(on.with_flash(101, 3), None);
+    assert_eq!(on.with_flash(80, 0), None);
+    assert_eq!(on.with_flash(80, 5), None);
+    assert_eq!(on.with_fuel(101), None);
 
     // The accepted edges.
     assert!(BloomSettings::on(0, 1).is_some());
     assert!(BloomSettings::on(100, 4).is_some());
+    assert!(on.with_flash(100, 4).is_some());
+    assert!(on.with_fuel(100).is_some());
 
-    // `intensity = 0` runs no pass even though the switch is on.
+    // `intensity = 0` runs no pass even though the switch is on — unless
+    // another class is still on.
     let zero = BloomSettings::on(0, 2).expect("0 % is a legal intensity");
     assert!(zero.enabled);
-    assert!(zero.is_off(), "0 % is the same work as off");
+    assert!(zero.is_on(), "the flash/fuel defaults keep the chain alive");
+    let all_zero = zero
+        .with_flash(0, 2)
+        .and_then(|settings| settings.with_fuel(0))
+        .expect("in range");
+    assert!(all_zero.enabled);
+    assert!(
+        all_zero.is_off(),
+        "every class at 0 % is the same work as off"
+    );
+
+    // The per-class setters keep the other fields.
+    let tuned = on
+        .with_flash(100, 4)
+        .and_then(|settings| settings.with_fuel(10))
+        .expect("in range");
+    assert_eq!((tuned.intensity_percent, tuned.radius), (50, 2));
+    assert_eq!(
+        (tuned.flash_intensity_percent, tuned.flash_radius),
+        (100, 4)
+    );
+    assert_eq!(tuned.fuel_intensity_percent, 10);
 }
 
 /// `bloom` and `aa` share the rule: `S = 1` forces the effect off.
@@ -151,9 +314,11 @@ fn the_pixel_perfect_scale_forces_the_effect_off() {
     assert_eq!(on.for_scale(RenderScale::Hd2), on);
     assert_eq!(on.for_scale(RenderScale::Hd4), on);
 
-    // A `Setup` toggle keeps the strength and the radius.
+    // A `Setup` toggle keeps the strengths and the radii.
     let off = on.with_enabled(false);
     assert_eq!((off.intensity_percent, off.radius), (75, 3));
+    assert_eq!((off.flash_intensity_percent, off.flash_radius), (80, 3));
+    assert_eq!(off.fuel_intensity_percent, 30);
     assert!(off.is_off());
     assert_eq!(off.with_enabled(true), on);
 }
@@ -176,7 +341,7 @@ fn the_glow_keeps_the_gpu_path_at_aa_off() {
 }
 
 /// The blur parameters follow the documented table: sigma in quarter texels and
-/// `2·ceil(3σ)+1` taps, clamped at 25.
+/// `2·ceil(3σ)+1` taps, clamped at 25 — for the base and the flash chains.
 #[test]
 fn the_gaussian_follows_the_radius_and_the_scale() {
     // σ = radius·S/4, rounded up to the quarter grid floors at 0.5.
@@ -206,6 +371,11 @@ fn the_gaussian_follows_the_radius_and_the_scale() {
         );
         assert_eq!(bloom.taps(*scale) % 2, 1, "the kernel keeps its centre tap");
         assert!(bloom.taps(*scale) <= BLOOM_MAX_TAPS);
+        assert_eq!(
+            bloom.sigma(*scale),
+            BloomSettings::sigma_of(*radius, *scale)
+        );
+        assert_eq!(bloom.taps(*scale), BloomSettings::taps_of(*radius, *scale));
     }
 
     // The documented pairs of §3.2 in words: radius 2 is 7 taps at S = 2 and
@@ -216,21 +386,30 @@ fn the_gaussian_follows_the_radius_and_the_scale() {
     assert_eq!(radius_two.taps(4), 13);
     assert_eq!(BloomSettings::on(50, 4).expect("in range").taps(4), 25);
 
+    // The flash chain has its own, larger default radius (3 > 2).
+    assert_eq!(radius_two.flash_radius, 3);
+    assert_eq!(radius_two.flash_sigma(2), 1.5);
+    assert_eq!(radius_two.flash_taps(2), 11);
+    assert!(radius_two.flash_taps(2) > radius_two.taps(2));
+
     // σ stays above the 0.5 floor at every accepted radius/scale.
     for radius in BLOOM_RADIUS_CHOICES {
         let bloom = BloomSettings::on(50, radius).expect("in range");
         for scale in [2, 4] {
             assert!(bloom.sigma(scale) >= 0.5);
+            assert!(bloom.flash_sigma(scale) >= 0.5);
         }
     }
 }
 
 /// The uniform blocks match the std140 sizes the shaders declare: 32 bytes for
-/// the blur and 16 for the composite.
+/// the blur, 16 for the bright pass and 16 for the composite.
 #[test]
 fn the_uniform_blocks_have_the_std140_sizes() {
     assert_eq!(std::mem::size_of::<BlurParams>(), BLUR_PARAMS_BYTES);
     assert_eq!(BLUR_PARAMS_BYTES, 32);
+    assert_eq!(std::mem::size_of::<BrightParams>(), BRIGHT_PARAMS_BYTES);
+    assert_eq!(BRIGHT_PARAMS_BYTES, 16);
     assert_eq!(
         std::mem::size_of::<BloomCompositeParams>(),
         BLOOM_COMPOSITE_PARAMS_BYTES
@@ -246,22 +425,59 @@ fn the_uniform_blocks_have_the_std140_sizes() {
     assert_eq!(blur.sigma, 1.0);
     assert_eq!(blur.taps, 7);
     assert_eq!(blur.padding, [0.0; 2]);
+
+    // The flash chain gets its own radius in the same block.
+    let flash = BloomSettings::on(50, 2)
+        .expect("in range")
+        .flash_blur_params((1280, 960), 2, [0.0, 1.0]);
+    assert_eq!(flash.sigma, 1.5);
+    assert_eq!(flash.taps, 11);
+
+    // The bright block carries the chain selector: 0 factory+fuel, 1 flash.
+    let bright = BloomSettings::on(50, 2)
+        .expect("in range")
+        .bright_params(BLOOM_MASK_FACTORY);
+    assert_eq!(bright.mode, 0);
+    assert_eq!(bright.padding, [0; 3]);
+    assert_eq!(BLOOM_MASK_FACTORY, 0);
+    assert_eq!(BLOOM_MASK_FLASH, 1);
+    assert_eq!(
+        BloomSettings::on(50, 2)
+            .expect("in range")
+            .bright_params(BLOOM_MASK_FLASH)
+            .mode,
+        1
+    );
 }
 
-/// The composite uniform carries the strength as `percent / 100 × halo gain`.
+/// The composite uniform carries the three strengths as
+/// `percent / 100 × halo gain`.
 #[test]
-fn the_composite_carries_the_intensity_as_a_fraction() {
+fn the_composite_carries_the_three_intensities() {
     for percent in [0u8, 25, 50, 75, 100] {
         let bloom = BloomSettings::on(percent, 2).expect("in range");
         let params = bloom.composite_params();
-        let expected = f32::from(percent) / 100.0 * super::BLOOM_HALO_GAIN;
 
-        assert!(
-            (params.intensity - expected).abs() < 1e-6,
-            "{percent}%: {} != {expected}",
-            params.intensity
-        );
-        assert_eq!(params.padding, [0.0; 3]);
+        for (actual, expected) in [
+            (
+                params.intensity,
+                f32::from(percent) / 100.0 * super::BLOOM_HALO_GAIN,
+            ),
+            (
+                params.flash_intensity,
+                f32::from(DEFAULT_BLOOM_FLASH_INTENSITY) / 100.0 * super::BLOOM_HALO_GAIN,
+            ),
+            (
+                params.fuel_intensity,
+                f32::from(DEFAULT_BLOOM_FUEL_INTENSITY) / 100.0 * super::BLOOM_HALO_GAIN,
+            ),
+        ] {
+            assert!(
+                (actual - expected).abs() < 1e-6,
+                "{percent}%: {actual} != {expected}"
+            );
+        }
+        assert_eq!(params.padding, 0.0);
     }
 
     // The gain compensates the normalised Gaussian's attenuation of a point
@@ -272,15 +488,18 @@ fn the_composite_carries_the_intensity_as_a_fraction() {
         super::BLOOM_HALO_GAIN
     );
 
-    // The default block of a file without the keys is the 50 % of `off()`.
+    // The default block of a file without the keys is the documented trio.
+    let default = BloomCompositeParams::default();
     assert!(
-        (BloomCompositeParams::default().intensity - 0.5 * super::BLOOM_HALO_GAIN).abs() < 1e-6,
+        (default.intensity - 0.5 * super::BLOOM_HALO_GAIN).abs() < 1e-6,
         "the documented default strength is 50 %"
     );
+    assert!((default.flash_intensity - 0.8 * super::BLOOM_HALO_GAIN).abs() < 1e-6);
+    assert!((default.fuel_intensity - 0.3 * super::BLOOM_HALO_GAIN).abs() < 1e-6);
 }
 
-/// The masks are a quarter of the frame, at least one texel, and the transient
-/// VRAM number is the documented one (5.5 MiB at `S = 2`, 22.1 at `S = 4`).
+/// The masks are a quarter of the frame, at least one texel; the transient
+/// VRAM number covers four quarter masks and the composite.
 #[test]
 fn the_masks_are_a_quarter_of_the_frame() {
     assert_eq!(BloomSettings::mask_size((1280, 960)), (320, 240));
@@ -295,13 +514,12 @@ fn the_masks_are_a_quarter_of_the_frame() {
     let hd2 = BloomSettings::target_bytes((1280, 960));
     let hd4 = BloomSettings::target_bytes((2560, 1920));
 
-    assert_eq!(hd2, 320 * 240 * 4 * 2 + 1280 * 960 * 4);
-    assert_eq!(hd4, 640 * 480 * 4 * 2 + 2560 * 1920 * 4);
-    // The design's table, rounded to MiB: +5.5 MiB at S = 2, +22.1 at S = 4.
-    assert_eq!(hd2, 5_529_600);
-    assert!((hd2 as f64 / (1024.0 * 1024.0) - 5.27).abs() < 0.05);
-    assert_eq!(hd4, 22_118_400);
-    assert!((hd4 as f64 / (1024.0 * 1024.0) - 21.09).abs() < 0.1);
+    assert_eq!(hd2, 320 * 240 * 4 * 4 + 1280 * 960 * 4);
+    assert_eq!(hd4, 640 * 480 * 4 * 4 + 2560 * 1920 * 4);
+    assert_eq!(hd2, 6_144_000);
+    assert_eq!(hd4, 24_576_000);
+    assert!((hd2 as f64 / (1024.0 * 1024.0) - 5.86).abs() < 0.02);
+    assert!((hd4 as f64 / (1024.0 * 1024.0) - 23.44).abs() < 0.02);
 }
 
 /// `display.bloom` / `--bloom` accepts only the two documented tokens.
@@ -324,12 +542,18 @@ fn the_flag_parses_off_and_on() {
     }
 }
 
-/// The `Setup` dialog cells are the documented percentages and radii.
+/// The `Setup` dialog cells are the documented percentages and radii; the
+/// chain is two bright + four blur + one composite pass.
 #[test]
-fn the_dialog_choices_are_the_documented_ones() {
+fn the_dialog_choices_and_the_pass_count_are_the_documented_ones() {
     assert_eq!(BLOOM_INTENSITY_CHOICES, [25, 50, 75, 100]);
     assert_eq!(BLOOM_RADIUS_CHOICES, [1, 2, 3, 4]);
     assert!(BLOOM_INTENSITY_CHOICES.contains(&DEFAULT_BLOOM_INTENSITY));
     assert!(BLOOM_RADIUS_CHOICES.contains(&DEFAULT_BLOOM_RADIUS));
-    assert_eq!(BLOOM_PASSES, 4, "bright, blur H, blur V, composite");
+    assert_eq!(
+        BLOOM_PASSES, 7,
+        "two bright, four blur (two axes x two chains), one composite"
+    );
+    assert_eq!(BloomSettings::BRIGHT_TAPS, 4);
+    assert_eq!(BloomSettings::BRIGHT_TAP_STEP, 0.5);
 }

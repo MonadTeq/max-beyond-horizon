@@ -22,8 +22,9 @@
 //!   per-font fallback to the original GNW bitmap (nearest `×S`).
 //!   [`gpu_aa`] is the pure part of the GPU anti-aliasing layer: the swapchain
 //!   blit regions and the FXAA pass parameters (`gpu-aa-design.md`).
-//!   [`bloom`] is the pure part of the factory-light glow: the emissive set of
-//!   the palette cycles, the settings of `display.bloom*` and the Gaussian /
+//!   [`bloom`] is the pure part of the presentation glow: the emissive sets of
+//!   the palette cycles (factory lights), the measured explosion/muzzle flashes
+//!   and the fuel strip, the settings of `display.bloom*` and the Gaussian /
 //!   composite parameters of the output-layer post pass (`bloom-design.md`).
 //! * **SDL layer** — [`sdl_window`] and [`gpu_present`] behind the `sdl` feature:
 //!   window, output of [`RgbaBuffer`] to the screen (Canvas, or the GPU FXAA
@@ -86,11 +87,16 @@ pub use adaptive_scale::{
     adaptive_scale, adaptive_scale_for_window, ADAPTIVE_MAX_SCALE, ADAPTIVE_SCALES,
 };
 pub use bloom::{
-    BloomCompositeParams, BloomFlagError, BloomSettings, BlurParams, BLOOM_COMPOSITE_PARAMS_BYTES,
-    BLOOM_DOWNSCALE, BLOOM_EPS, BLOOM_EPS_BYTES, BLOOM_FIRE_RGB, BLOOM_INTENSITY_CHOICES,
-    BLOOM_INTENSITY_MAX, BLOOM_INTENSITY_MIN, BLOOM_MAX_TAPS, BLOOM_OFF, BLOOM_ON, BLOOM_PASSES,
+    BloomCompositeParams, BloomFlagError, BloomSettings, BlurParams, BrightParams,
+    BLOOM_COMPOSITE_PARAMS_BYTES, BLOOM_DOWNSCALE, BLOOM_EPS, BLOOM_EPS_BYTES, BLOOM_FIRE_RGB,
+    BLOOM_FLASH_COLORS, BLOOM_FLASH_LEMON_RGB, BLOOM_FLASH_ORANGE_RGB, BLOOM_FLASH_RED_RGB,
+    BLOOM_FLASH_YELLOW_RGB, BLOOM_FUEL_COLORS, BLOOM_FUEL_HIGHLIGHT_RGB, BLOOM_FUEL_MID_RGB,
+    BLOOM_FUEL_RGB, BLOOM_INTENSITY_CHOICES, BLOOM_INTENSITY_MAX, BLOOM_INTENSITY_MIN,
+    BLOOM_MASK_FACTORY, BLOOM_MASK_FLASH, BLOOM_MAX_TAPS, BLOOM_OFF, BLOOM_ON, BLOOM_PASSES,
     BLOOM_RADIUS_CHOICES, BLOOM_RADIUS_MAX, BLOOM_RADIUS_MIN, BLOOM_TEAL_RGB, BLUR_PARAMS_BYTES,
-    DEFAULT_BLOOM_INTENSITY, DEFAULT_BLOOM_RADIUS,
+    BRIGHT_PARAMS_BYTES, DEFAULT_BLOOM_ENABLED, DEFAULT_BLOOM_FLASH_INTENSITY,
+    DEFAULT_BLOOM_FLASH_RADIUS, DEFAULT_BLOOM_FUEL_INTENSITY, DEFAULT_BLOOM_INTENSITY,
+    DEFAULT_BLOOM_RADIUS,
 };
 pub use buffer::{PixelRect, Rgba, RgbaBuffer, BYTES_PER_PIXEL};
 pub use frame_scale::{
@@ -109,11 +115,6 @@ pub use hd_chrome::{
     stretch_into_clipped, ChromePanel, ChromeSource, HdChrome, HdImage, HdUiSkin, CHROME_FRAME,
     CHROME_PANEL_BOTTOM, CHROME_PANEL_TOP, PANEL_BOTTOM_RECT, PANEL_TOP_RECT,
 };
-pub use hd_ui::{
-    capture_active, capture_begin, capture_end, record_big, record_simple, ui_cache_budget,
-    HdUiBank, HdUiCapture, HdUiDraw, HdUiRegistry, UI_CACHE_BUDGET_X2_BYTES,
-    UI_CACHE_BUDGET_X4_BYTES,
-};
 pub use hd_sprites::{
     is_silhouette_zoom, scaled_offset, HdIndexFrame, HdIndexMap, HdRecolorState, HdShadowFrame,
     HdSpriteBank, HdSpriteCache, HdSpriteKey, HdSpriteRenderer, HdSpriteTexture, IndexPaletteLut,
@@ -124,6 +125,11 @@ pub use hd_text::{
     draw_text_hd, draw_text_hd_outlined, draw_text_hd_outlined_scaled, draw_text_hd_scaled,
     draw_text_hd_shadowed, draw_text_line_hd, line_width_hd, HdFontAtlas, HdFonts, HdGlyphAtlas,
     FONT_COVERAGE_CHANNEL, GLYPH_COUNT, INK_THRESHOLD,
+};
+pub use hd_ui::{
+    capture_active, capture_begin, capture_end, record_big, record_simple, ui_cache_budget,
+    HdUiBank, HdUiCapture, HdUiDraw, HdUiRegistry, UI_CACHE_BUDGET_X2_BYTES,
+    UI_CACHE_BUDGET_X4_BYTES,
 };
 pub use layout::{
     AMMO_BUTTON, COLORS_BUTTON, CORNER_FLIC, END_TURN_BUTTON, FILES_BUTTON, GRID_BUTTON,

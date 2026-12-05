@@ -17,11 +17,12 @@
 //!   blocks and the 1-pixel stripe pattern stay as they are;
 //! * `smaa` — three GPU passes (edge detection, blending weights, neighborhood
 //!   blending) with the reference `AreaTex`/`SearchTex` LUTs;
-//! * `bloom` (`G`) — four extra GPU passes around the AA chain: the emissive
-//!   mask at a quarter of the frame, the two Gaussian blurs and the additive
-//!   composite. Only the light blocks gain a halo: the smoke blocks, the flat
-//!   areas and the background must stay untouched. `I`/`R` cycle the strength
-//!   and the radius of `bloom-design.md` §4.
+//! * `bloom` (`G`) — seven extra GPU passes around the AA chain: the two
+//!   emissive masks at a quarter of the frame (factory lights + fuel strip, and
+//!   the explosion/muzzle flashes), the two Gaussian blur pairs and the additive
+//!   composite. Only the emissive blocks gain a halo: the smoke blocks, the flat
+//!   areas and the background must stay untouched. `I`/`R` cycle the base
+//!   strength and the base radius of `bloom-design.md` §4.
 //!
 //! Exit codes: `0` when every requested frame was presented (the whole GPU path
 //! ran), `1` when the device, the shaders or the swapchain could not be used.
@@ -30,7 +31,7 @@
 //!
 //! `--bench` measures the output paths at `S = 2` and `S = 4`: the GPU reference
 //! (upload + blit, no pass), FXAA (one pass), SMAA (three passes) and the glow
-//! chain (four passes) — alone, on top of FXAA and on top of SMAA. Every frame is
+//! chain (seven passes) — alone, on top of FXAA and on top of SMAA. Every frame is
 //! submitted with a fence and the CPU waits for it, and the swapchain runs with
 //! `PresentMode::Immediate`, so the measured frame time is the real GPU + submit
 //! cost, not the display refresh. A pass cost is the frame time difference to the
@@ -95,10 +96,7 @@ fn main() {
                     .unwrap_or(0);
             }
             "--dump" => {
-                dump = Some(
-                    args.next()
-                        .unwrap_or_else(|| "gpu_aa.ppm".to_string()),
-                );
+                dump = Some(args.next().unwrap_or_else(|| "gpu_aa.ppm".to_string()));
             }
             "--aa" => {
                 let value = args.next().unwrap_or_else(|| "fxaa".to_string());
@@ -127,14 +125,14 @@ fn main() {
             "--bloom-intensity" => {
                 let value = args.next().unwrap_or_default();
 
-                match value.parse::<u8>().ok().and_then(|percent| {
-                    BloomSettings::on(percent, bloom.radius)
-                }) {
+                match value
+                    .parse::<u8>()
+                    .ok()
+                    .and_then(|percent| BloomSettings::on(percent, bloom.radius))
+                {
                     Some(settings) => bloom = settings,
                     None => {
-                        eprintln!(
-                            "gpu_aa: --bloom-intensity expects 0..=100, got {value}"
-                        );
+                        eprintln!("gpu_aa: --bloom-intensity expects 0..=100, got {value}");
 
                         std::process::exit(2);
                     }
@@ -143,9 +141,11 @@ fn main() {
             "--bloom-radius" => {
                 let value = args.next().unwrap_or_default();
 
-                match value.parse::<u8>().ok().and_then(|radius| {
-                    BloomSettings::on(bloom.intensity_percent, radius)
-                }) {
+                match value
+                    .parse::<u8>()
+                    .ok()
+                    .and_then(|radius| BloomSettings::on(bloom.intensity_percent, radius))
+                {
                     Some(settings) => bloom = settings,
                     None => {
                         eprintln!("gpu_aa: --bloom-radius expects 1..=4, got {value}");
@@ -172,7 +172,9 @@ fn main() {
                 adapter = match GpuAdapterClass::parse(&value) {
                     Some(adapter) => adapter,
                     None => {
-                        eprintln!("gpu_aa: --adapter expects high-performance or low-power, got {value}");
+                        eprintln!(
+                            "gpu_aa: --adapter expects high-performance or low-power, got {value}"
+                        );
 
                         std::process::exit(2);
                     }
@@ -220,7 +222,11 @@ fn run(
     .map_err(|error| error.to_string())?;
 
     window.set_gpu_adapter(adapter);
-    let mut aa = if render_scale.is_hd() { start } else { AaMode::Off };
+    let mut aa = if render_scale.is_hd() {
+        start
+    } else {
+        AaMode::Off
+    };
     let mut bloom = bloom_start.for_scale(render_scale);
 
     window.set_aa(aa);
@@ -438,8 +444,14 @@ fn print_adapters(adapters: &GpuAdapters, selected: GpuAdapterClass) {
     }
 
     for class in GpuAdapterClass::ALL {
-        let name = adapters.name_of(class).unwrap_or("<нет адаптера этого класса>");
-        let marker = if class == selected { " (выбран)" } else { "" };
+        let name = adapters
+            .name_of(class)
+            .unwrap_or("<нет адаптера этого класса>");
+        let marker = if class == selected {
+            " (выбран)"
+        } else {
+            ""
+        };
 
         println!("gpu_aa: адаптер {} = {name}{marker}", class.label());
     }
@@ -601,19 +613,24 @@ fn bench_chain(
 /// The glow cells of one scale, each anchored on another AA mode: the glow cost
 /// is the difference between a cell and the same mode without it, so the AA
 /// chain and the glow chain do not have to be attributed to each other.
-fn bloom_cells() -> [(&'static str, AaMode, BloomSettings); 4] {
+fn bloom_cells() -> [(&'static str, AaMode, BloomSettings); 5] {
     let documented = BloomSettings::on(DEFAULT_BLOOM_INTENSITY, DEFAULT_BLOOM_RADIUS)
         .expect("the documented defaults are in range");
     let widest = BloomSettings::on(100, BLOOM_RADIUS_MAX).expect("in range");
+    let flash_worst = documented
+        .with_flash(100, BLOOM_RADIUS_MAX)
+        .and_then(|settings| settings.with_fuel(100))
+        .expect("in range");
 
     [
         ("off + bloom", AaMode::Off, documented),
         ("fxaa + bloom", AaMode::Fxaa, documented),
         ("smaa + bloom", AaMode::Smaa, documented),
+        ("smaa + bloom (base worst case)", AaMode::Smaa, widest),
         (
-            "smaa + bloom (worst case)",
+            "smaa + bloom (flash/fuel worst case)",
             AaMode::Smaa,
-            widest,
+            flash_worst,
         ),
     ]
 }
@@ -663,11 +680,12 @@ fn run_bench() -> Result<(), Box<dyn std::error::Error>> {
                     let chains_ms = (cell.median_ms - reference.median_ms).max(0.0);
                     let chain_ms = chains_ms / f64::from(BENCH_REPEATS);
                     let frame_ms = reference.median_ms + chain_ms;
-                    let pass_ms = chain_ms / f64::from(if aa == AaMode::Smaa {
-                        max_render::SMAA_PASSES
-                    } else {
-                        1
-                    });
+                    let pass_ms = chain_ms
+                        / f64::from(if aa == AaMode::Smaa {
+                            max_render::SMAA_PASSES
+                        } else {
+                            1
+                        });
 
                     println!(
                         "| {} | {label} | {:.3} | {:.4} | {:.1}% | {:.1} | {:.4} |",
@@ -679,7 +697,11 @@ fn run_bench() -> Result<(), Box<dyn std::error::Error>> {
                         } else {
                             0.0
                         },
-                        if frame_ms > 0.0 { 1000.0 / frame_ms } else { 0.0 },
+                        if frame_ms > 0.0 {
+                            1000.0 / frame_ms
+                        } else {
+                            0.0
+                        },
                         pass_ms
                     );
                 }
@@ -701,9 +723,10 @@ fn run_bench() -> Result<(), Box<dyn std::error::Error>> {
     // in the drift of a multi-second bench.
     println!();
     println!(
-        "| S | cell | radius | intensity | glow chain ms | per pass ms | budget, % of 0.5 ms |"
+        "| S | cell | base radius/intensity | flash radius/intensity | fuel % | glow chain ms | \
+         per pass ms | budget, % of 0.5 ms |"
     );
-    println!("|---|---|---|---|---|---|---|");
+    println!("|---|---|---|---|---|---|---|---|");
 
     for scale in [RenderScale::Hd2, RenderScale::Hd4] {
         for (label, aa, bloom) in bloom_cells() {
@@ -720,16 +743,23 @@ fn run_bench() -> Result<(), Box<dyn std::error::Error>> {
                     let glow_ms = (with - without).max(0.0);
 
                     println!(
-                        "| {} | {label} | {} | {}% | {glow_ms:.4} | {:.4} | {:.1}% |",
+                        "| {} | {label} | {} / {}% | {} / {}% | {}% | {glow_ms:.4} | {:.4} | \
+                         {:.1}% |",
                         scale.scale(),
                         bloom.radius,
                         bloom.intensity_percent,
+                        bloom.flash_radius,
+                        bloom.flash_intensity_percent,
+                        bloom.fuel_intensity_percent,
                         glow_ms / f64::from(max_render::BLOOM_PASSES),
                         glow_ms / 0.5 * 100.0
                     );
                 }
                 (Err(error), _) | (_, Err(error)) => {
-                    println!("| {} | {label} | FAILED: {error} | | | | |", scale.scale());
+                    println!(
+                        "| {} | {label} | FAILED: {error} | | | | | |",
+                        scale.scale()
+                    );
                 }
             }
         }
@@ -737,7 +767,7 @@ fn run_bench() -> Result<(), Box<dyn std::error::Error>> {
 
     println!(
         "note: the glow cells are the same AA mode with the effect on and off; the gate is a glow \
-         chain <= 0.5 ms at S = 4 (radius 2 and the radius-4 / 100% worst case)"
+         chain <= 0.5 ms at S = 4 (the documented defaults and the base/flash worst cases)"
     );
 
     Ok(())
@@ -851,12 +881,7 @@ fn draw_synthetic_factory(frame: &mut RgbaBuffer, scale: u32) {
         let color = if index % 2 == 0 { fire } else { teal };
 
         frame.fill_rect(
-            max_render::PixelRect::new(
-                x as i32,
-                (306 * scale) as i32,
-                scale as i32,
-                scale as i32,
-            ),
+            max_render::PixelRect::new(x as i32, (306 * scale) as i32, scale as i32, scale as i32),
             color,
         );
     }
@@ -873,6 +898,43 @@ fn draw_synthetic_factory(frame: &mut RgbaBuffer, scale: u32) {
                 scale as i32,
             ),
             color,
+        );
+    }
+
+    // The flash class (`bloom-design.md` §2.3): the measured explosion/muzzle
+    // colours get the larger, intensive halo.
+    for (index, rgb) in [
+        max_render::BLOOM_FLASH_YELLOW_RGB,
+        max_render::BLOOM_FLASH_ORANGE_RGB,
+    ]
+    .iter()
+    .enumerate()
+    {
+        frame.fill_rect(
+            max_render::PixelRect::new(
+                ((48 + index as u32 * 160) * scale) as i32,
+                (314 * scale) as i32,
+                scale as i32,
+                scale as i32,
+            ),
+            light(*rgb),
+        );
+    }
+
+    // The fuel class: the measured bright greens of `BARFUEL`/`VERTFUEL` get the
+    // modest green halo (the composite tints them with `BLOOM_FUEL_RGB`).
+    for (index, rgb) in [max_render::BLOOM_FUEL_RGB, max_render::BLOOM_FUEL_MID_RGB]
+        .iter()
+        .enumerate()
+    {
+        frame.fill_rect(
+            max_render::PixelRect::new(
+                ((240 + index as u32 * 16) * scale) as i32,
+                (320 * scale) as i32,
+                scale as i32,
+                scale as i32,
+            ),
+            light(*rgb),
         );
     }
 

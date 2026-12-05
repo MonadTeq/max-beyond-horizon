@@ -3865,6 +3865,13 @@ impl<D: Dispatcher> App<D> {
                     // stopped the moving unit (`access.cpp:827-868`).
                     if let Some(spotted) = self.state_ref().unit(unit) {
                         let message = panels::enemy_spotted_message(spotted.unit_type);
+                        // `GameManager_NotifyEvent` records the unit *and* its
+                        // position for F1 (`GameManager_UnknownUnit3` /
+                        // `GameManager_SpottedEnemyPosition`, `:3453-3456`).
+                        self.hud.spotted = Some(crate::hud::SpottedTarget {
+                            unit: Some(unit),
+                            grid: spotted.grid,
+                        });
                         self.hud.push_log(message.clone());
                         self.hud
                             .set_hint_styled(message, panels::MessageBoxStyle::Notice);

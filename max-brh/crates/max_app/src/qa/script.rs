@@ -1197,6 +1197,8 @@ fn parse_key(rest: &str) -> Result<Key, String> {
         "right" => Key::Right,
         "pageup" | "page_up" | "pgup" => Key::PageUp,
         "pagedown" | "page_down" | "pgdn" => Key::PageDown,
+        // `F1` — focus the last spotted enemy (`GNW_KB_KEY_F1`).
+        "f1" => Key::F1,
         // `Alt+P` — `PauseMenu_Menu` (`GNW_KB_KEY_LALT_P`).
         "alt_p" | "altp" => Key::Alt('p'),
         "alt_f" | "altf" => Key::Alt('f'),

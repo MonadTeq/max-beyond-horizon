@@ -153,6 +153,9 @@ pub enum Key {
     PageUp,
     /// Page Down (`GNW_KB_KEY_PAGEDOWN`).
     PageDown,
+    /// F1 (`GNW_KB_KEY_F1`): centre on the last spotted enemy
+    /// (`GameManager_ProcessKey`, `game_manager.cpp:5574-5590`).
+    F1,
     /// Printable character.
     Char(char),
     /// Printable character with Alt held (`Alt+P` — pause, `GNW_KB_KEY_LALT_P`).
@@ -1855,14 +1858,12 @@ impl Screen {
                 .iter()
                 .position(|button| button.rect.contains(x, y))
                 .map(|index| index as u32),
-            Self::JoinList { .. } => {
-                menu::join_button_at(x, y).map(|_| {
-                    1000 + menu::JOIN_BUTTONS
-                        .iter()
-                        .position(|candidate| candidate.rect.contains(x, y))
-                        .unwrap_or(0) as u32
-                })
-            }
+            Self::JoinList { .. } => menu::join_button_at(x, y).map(|_| {
+                1000 + menu::JOIN_BUTTONS
+                    .iter()
+                    .position(|candidate| candidate.rect.contains(x, y))
+                    .unwrap_or(0) as u32
+            }),
             Self::CreateForm(_) => menu::create_button_at(x, y).map(|button| {
                 1000 + menu::PLANET_BUTTONS
                     .iter()
@@ -2362,7 +2363,7 @@ impl Screen {
                         Key::Left => form.adjust(-1),
                         Key::Right => form.adjust(1),
                         Key::Char(character) => form.push_char(character),
-                        Key::PageUp | Key::PageDown | Key::Alt(_) | Key::Other => {}
+                        Key::PageUp | Key::PageDown | Key::Alt(_) | Key::Other | Key::F1 => {}
                     }
                 }
             }
@@ -2586,7 +2587,8 @@ where
             Some(event)
         } else {
             gnw_modal_event(event, |x, y| {
-                app.preferences_dialog().and_then(|dialog| dialog.control_at(x, y))
+                app.preferences_dialog()
+                    .and_then(|dialog| dialog.control_at(x, y))
             })
         };
 
@@ -2623,9 +2625,9 @@ where
     // Mine extraction allocation (C++ `AllocMenu`, window `ALLOCFRM`) —
     // a modal dialog: the map/panels receive no input.
     if app.alloc_menu().is_some() {
-        let Some(event) = gnw_modal_event(event, |x, y| {
-            crate::allocmenu::AllocMenu::control_at(x, y)
-        }) else {
+        let Some(event) =
+            gnw_modal_event(event, |x, y| crate::allocmenu::AllocMenu::control_at(x, y))
+        else {
             return Transition::None;
         };
 
@@ -2845,8 +2847,7 @@ where
                 // button and is handled on the press.
                 let portrait = max_render::layout::CORNER_FLIC;
 
-                if portrait.contains(x, y)
-                    && y >= portrait.uly + crate::portrait::NAME_STRIP_HEIGHT
+                if portrait.contains(x, y) && y >= portrait.uly + crate::portrait::NAME_STRIP_HEIGHT
                 {
                     let playing = app.toggle_portrait_animation();
                     app.hud_mut().push_log(format!(
@@ -2982,6 +2983,10 @@ where
             session_end_turn(app);
             Transition::None
         }
+        // `F1` — centre on the last spotted enemy and select it while visible
+        // (`GameManager_ProcessKey`, `game_manager.cpp:5574-5590`). The oracle
+        // allows it on a foreign turn too, so there is no `!blocked` gate.
+        InputEvent::Key(Key::F1) => session_focus_spotted_enemy(app),
         InputEvent::Key(Key::Escape) => {
             if app.hud().selected.is_some() || app.hud().preview.is_some() {
                 app.hud_mut().clear_interaction();
@@ -4044,7 +4049,8 @@ where
         | Key::PageUp
         | Key::PageDown
         | Key::Alt(_)
-        | Key::Other => {}
+        | Key::Other
+        | Key::F1 => {}
     }
 
     Transition::None
@@ -4365,10 +4371,7 @@ where
                 .push_log(format!("Lock: {}", if enabled { "on" } else { "off" }));
             return Transition::None;
         }
-        PanelButton::Prev
-        | PanelButton::Done
-        | PanelButton::Next
-        | PanelButton::Chat => {
+        PanelButton::Prev | PanelButton::Done | PanelButton::Next | PanelButton::Chat => {
             // The screens of these buttons are not ported yet (items C/E of the plan).
             app.hud_mut()
                 .push_log(format!("{button:?}: screen is not ported yet"));
@@ -5134,7 +5137,8 @@ where
                         ),
                     )
                 });
-                let valid_target = match (app.state_ref().unit(selected), app.state_ref().unit(id)) {
+                let valid_target = match (app.state_ref().unit(selected), app.state_ref().unit(id))
+                {
                     (Some(attacker), Some(target)) => {
                         app.state_ref().is_valid_attack_target(attacker, target)
                     }
@@ -6026,17 +6030,13 @@ where
         // `CURSOR_WAY`. For ground/sea units the accessibility check already refuses
         // the cell of an own unit (`AccessModifier_SameClassBlocks`), so the extra
         // test is the air-only rule.
-        let own_unit_blocks = app
-            .state_ref()
-            .units_at(destination)
-            .iter()
-            .any(|id| {
-                app.state_ref().unit(*id).is_some_and(|unit| {
-                    unit.team == team
-                        && unit.unit_type != max_core::enums::UnitType::LandingPad
-                        && unit.flags & max_core::enums::unit_flags::GROUND_COVER == 0
-                })
-            });
+        let own_unit_blocks = app.state_ref().units_at(destination).iter().any(|id| {
+            app.state_ref().unit(*id).is_some_and(|unit| {
+                unit.team == team
+                    && unit.unit_type != max_core::enums::UnitType::LandingPad
+                    && unit.flags & max_core::enums::unit_flags::GROUND_COVER == 0
+            })
+        });
 
         let plot = app.state_ref().unit(selected).is_some_and(|unit| {
             unit.hits > 0
@@ -6367,6 +6367,57 @@ where
     Transition::None
 }
 
+/// `F1` — focus the last noticed enemy (`GameManager_ProcessKey`,
+/// `game_manager.cpp:5574-5590`).
+///
+/// The oracle centres the map on `GameManager_SpottedEnemyPosition`, then — if
+/// `GameManager_UnknownUnit3` is still visible to the player team — clears the
+/// message box and selects it (`GameManager_MenuUnitSelect`); otherwise it shows
+/// `_(10eb)` "Tagged unit out of range." (`MESSAGE_BOX_INFO`). The position is
+/// kept after the unit is gone, so F1 still jumps to the last known cell.
+///
+/// `GameManager_ManagePlayerAction` (`:3562-3566`) finalizes a pending
+/// build-site selection first: the port cancels it through the same command the
+/// RMB/Esc path uses.
+fn session_focus_spotted_enemy<D: Dispatcher>(app: &mut App<D>) -> Transition
+where
+    App<D>: SessionLocal,
+{
+    let Some(spotted) = app.hud().spotted else {
+        return Transition::None;
+    };
+
+    if app.build_site().is_some() {
+        if let Some(line) = app.cancel_build_site(app.session_channel()) {
+            app.hud_mut().push_log(line);
+        }
+    }
+
+    app.viewport_mut()
+        .center_on_grid(spotted.grid.x, spotted.grid.y);
+
+    // `GameManager_UnknownUnit3->IsVisibleToTeam(GameManager_PlayerTeam)`.
+    let team = app.player_team();
+    let visible = spotted
+        .unit
+        .and_then(|id| app.state_ref().unit(id))
+        .filter(|unit| unit.is_visible_to_team(team))
+        .map(|unit| (unit.id, unit_label(unit).to_string()));
+
+    match visible {
+        Some((unit, label)) => session_select_enemy(app, unit, &label),
+        None => {
+            // `MessageManager_DrawMessage(_(10eb), MESSAGE_BOX_INFO, MESSAGE_BOX_MODELESS)`.
+            app.hud_mut().clear_hint();
+            app.hud_mut().set_hint_styled(
+                "Tagged unit out of range.",
+                crate::panels::MessageBoxStyle::Info,
+            );
+            Transition::None
+        }
+    }
+}
+
 /// Applies this frame's orders through the session capability (SDL/UI Stage C2).
 ///
 /// A local match applies them now (`apply_now`) and ticks them in the same frame; a
@@ -6447,7 +6498,8 @@ where
         | Key::PageUp
         | Key::PageDown
         | Key::Alt(_)
-        | Key::Other => {}
+        | Key::Other
+        | Key::F1 => {}
     }
 
     Transition::None

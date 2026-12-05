@@ -834,6 +834,7 @@ impl BuildMenu {
             | Key::PageUp
             | Key::PageDown
             | Key::Alt(_) | Key::Other
+            | Key::F1
             | Key::Char(_) => BuildMenuAction::None,
         }
     }
