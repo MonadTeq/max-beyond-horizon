@@ -1,0 +1,417 @@
+//! Site and target scoring of the tree, and its small unit predicates.
+//!
+//! Split from `heuristics` under HR-2.2; behaviour-neutral.
+
+use super::*;
+
+// ---------------------------------------------------------------------------
+// Site scoring (§3.4)
+// ---------------------------------------------------------------------------
+
+/// Weight of the resource window in `E_mine`.
+///
+/// The weights are the tree's data, tuned during the cycle-1 training run: a high
+/// `SITE_WEIGHT_HUB` keeps the expansion next to the base instead of the richer but
+/// distant field (the constructor then walks half the map and never finishes inside a
+/// normal match).
+pub const MINE_WEIGHT_ORE: i32 = 1;
+/// Weight of the distance to the team hub in `E_mine` and `E_build`.
+pub const SITE_WEIGHT_HUB: i32 = 4;
+/// Weight of the threat sum in both site scores.
+pub const SITE_WEIGHT_THREAT: i32 = 2;
+/// Penalty of an unusable (`Flat = 0`) site in `E_mine`.
+pub const MINE_WEIGHT_FLAT: i32 = 24;
+/// Weight of the base connectivity in `E_build`.
+pub const BUILD_WEIGHT_CONNECTIVITY: i32 = 8;
+/// Radius of the ring scan around the resource cells and the hub (§3.4: `≤ 8`).
+pub const SITE_SEARCH_RADIUS: i16 = 8;
+
+/// `E_mine(c)` of §3.4 at a clipped, integral score.
+pub fn mine_site_score(view: &PlayerView, threat: &ThreatMap, corner: Point) -> i32 {
+    mine_site_score_with_ore(ore_window(view, corner), view, threat, corner, None)
+}
+
+/// `E_mine(c)` with an explicit resource value (the caller may count only unmined
+/// resource cells) and an ignored unit (see [`unit_blocks`]).
+pub fn mine_site_score_with_ore(
+    ore: i32,
+    view: &PlayerView,
+    threat: &ThreatMap,
+    corner: Point,
+    ignore: Option<UnitId>,
+) -> i32 {
+    let distance = i32::from(chebyshev(corner, hub(view)));
+    let danger = threat.damage_at(corner);
+    let flat = if flat_site(view, corner, 2, ignore) {
+        1
+    } else {
+        0
+    };
+
+    MINE_WEIGHT_ORE * ore
+        - SITE_WEIGHT_HUB * distance
+        - SITE_WEIGHT_THREAT * danger
+        - MINE_WEIGHT_FLAT * (1 - flat)
+}
+
+/// The best mine corner next to a resource cell, or `None` when every candidate is
+/// unusable.
+///
+/// Candidates are the rings `1..=`[`SITE_SEARCH_RADIUS`] around every resource cell the
+/// slot can see (§3.4); the tie-break is the plain Chebyshev distance to the hub, then
+/// the cell order — never the RNG, so a construction site is reproducible.
+pub fn best_mine_site(view: &PlayerView, threat: &ThreatMap) -> Option<Point> {
+    best_mine_site_for(view, threat, |_| true, None)
+}
+
+/// [`best_mine_site`] restricted to resource cells the predicate accepts.
+///
+/// `ignore` — the builder of the site: his own footprint does not make the anchor
+/// unusable (the site covers him, `UnitInfo::StartBuilding`).
+pub fn best_mine_site_for(
+    view: &PlayerView,
+    threat: &ThreatMap,
+    keep: impl Fn(&Point) -> bool,
+    ignore: Option<UnitId>,
+) -> Option<Point> {
+    let team_hub = hub(view);
+    let mut candidates: Vec<(i32, i32, i16, i16, Point)> = Vec::new();
+
+    for resource in &view.map.resources {
+        if resource.amount == 0 {
+            continue;
+        }
+
+        let cell = Point::new(resource.x, resource.y);
+
+        if !keep(&cell) {
+            continue;
+        }
+
+        for radius in 1..=SITE_SEARCH_RADIUS {
+            for corner in ring(cell, radius) {
+                if !flat_site(view, corner, 2, ignore) {
+                    continue;
+                }
+
+                // A mine that does not stand on a deposit mines nothing (§1.4): the
+                // 4×4 window of the candidate must carry resources the caller still
+                // wants mined. Without this the `−β·d∞` term can pull the site to the
+                // far edge of the search ring, where only an already-mined deposit is
+                // in the window.
+                let ore = kept_ore(view, corner, &keep);
+
+                if ore <= 0 {
+                    continue;
+                }
+
+                let score = mine_site_score_with_ore(ore, view, threat, corner, ignore);
+                let distance = i32::from(chebyshev(corner, team_hub));
+
+                candidates.push((score, distance, corner.x, corner.y, corner));
+            }
+        }
+    }
+
+    candidates
+        .sort_by_key(|(score, distance, x, y, _)| (std::cmp::Reverse(*score), *distance, *x, *y));
+
+    candidates.first().map(|(_, _, _, _, cell)| *cell)
+}
+
+/// `Connectivity(c)` of §3.4 — the share of ring-1 cells occupied by an own building.
+pub fn connectivity(view: &PlayerView, corner: Point) -> i32 {
+    let buildings: Vec<Point> = view
+        .own_units
+        .iter()
+        .filter(|unit| unit.flags & unit_flags::STATIONARY != 0)
+        .flat_map(|unit| {
+            let size = footprint(unit.unit_type);
+
+            footprint_cells(unit.grid, size)
+        })
+        .collect();
+
+    let neighbours = ring(corner, 1);
+
+    if neighbours.is_empty() {
+        return 0;
+    }
+
+    let connected = neighbours
+        .iter()
+        .filter(|cell| buildings.contains(cell))
+        .count();
+
+    i32::try_from(connected * 10 / neighbours.len()).unwrap_or(0)
+}
+
+/// `E_build(c)` of §3.4.
+pub fn build_site_score(view: &PlayerView, threat: &ThreatMap, corner: Point) -> i32 {
+    let link = connectivity(view, corner);
+    let distance = i32::from(chebyshev(corner, hub(view)));
+    let danger = threat.damage_at(corner);
+
+    BUILD_WEIGHT_CONNECTIVITY * link - SITE_WEIGHT_HUB * distance - SITE_WEIGHT_THREAT * danger
+}
+
+/// The best building corner next to the base, or `None`.
+///
+/// The scan walks the rings `1..=`[`SITE_SEARCH_RADIUS`] around every own building —
+/// the "grow the complex" practice of §1.4 — and keeps the corner with the highest
+/// [`build_site_score`]; ties resolve by distance to the hub, then the cell order.
+///
+/// `ignore` — the builder of the site (see [`unit_blocks`]).
+pub fn best_build_site(
+    view: &PlayerView,
+    threat: &ThreatMap,
+    size: i16,
+    ignore: Option<UnitId>,
+) -> Option<Point> {
+    let anchors: Vec<Point> = view
+        .own_units
+        .iter()
+        .filter(|unit| unit.flags & unit_flags::STATIONARY != 0)
+        .map(|unit| unit.grid)
+        .collect();
+
+    if anchors.is_empty() {
+        return None;
+    }
+
+    let team_hub = hub(view);
+    let mut candidates: Vec<(i32, i32, i16, i16, Point)> = Vec::new();
+
+    for anchor in anchors {
+        for radius in 1..=SITE_SEARCH_RADIUS {
+            for corner in ring(anchor, radius) {
+                if !flat_site(view, corner, size, ignore) {
+                    continue;
+                }
+
+                candidates.push((
+                    build_site_score(view, threat, corner),
+                    i32::from(chebyshev(corner, team_hub)),
+                    corner.x,
+                    corner.y,
+                    corner,
+                ));
+            }
+        }
+    }
+
+    candidates
+        .sort_by_key(|(score, distance, x, y, _)| (std::cmp::Reverse(*score), *distance, *x, *y));
+
+    candidates.first().map(|(_, _, _, _, cell)| *cell)
+}
+
+/// The building footprint of a type in cells (`production::footprint`, 1 or 2).
+pub fn unit_footprint(unit_type: UnitType) -> i16 {
+    footprint(unit_type)
+}
+
+/// The site anchors that cover `builder` — the builder stands on the site.
+///
+/// A 1×1 construction anchor is the builder's own cell; a 2×2 building has four
+/// corners that contain it (`PointInFootprint`). `UnitInfo::StartBuilding` deploys the
+/// utilities at `move_to` and the constructor only slides inside the tape
+/// (`unitinfo.cpp:3816-3827`), so an order at one of these anchors starts the site
+/// without a walk (the player's `GameManager_PathBuild` confirmation is such an
+/// anchor). The order is deterministic: `(by-1, bx-1)`, ..., `(by, bx)`.
+pub fn covering_sites(builder: Point, unit_type: UnitType) -> Vec<Point> {
+    if unit_footprint(unit_type) == 1 {
+        return vec![builder];
+    }
+
+    let mut sites = Vec::with_capacity(4);
+
+    for dy in -1..=0 {
+        for dx in -1..=0 {
+            sites.push(Point::new(
+                builder.x.saturating_add(dx),
+                builder.y.saturating_add(dy),
+            ));
+        }
+    }
+
+    sites
+}
+
+/// Whether `site` is within [`SITE_SEARCH_RADIUS`] of an own stationary building — the
+/// anchor set of [`best_build_site`].
+pub fn near_own_building(view: &PlayerView, site: Point) -> bool {
+    view.own_units
+        .iter()
+        .filter(|unit| unit.flags & unit_flags::STATIONARY != 0)
+        .any(|unit| chebyshev(unit.grid, site) <= SITE_SEARCH_RADIUS)
+}
+
+/// Whether a committed construction site is still worth walking to: flat ground for
+/// the footprint, and for a mine an ore window that still carries resources.
+///
+/// Used when the tree keeps its construction intent across turns instead of
+/// re-picking the corner every turn (the site score depends on the moving team hub —
+/// see [`super::blackboard::AiBlackboard::construction_site`]). `ignore` — the builder
+/// himself: he may stand on the anchor (see [`unit_blocks`]).
+pub fn site_still_usable(
+    view: &PlayerView,
+    unit_type: UnitType,
+    site: Point,
+    ignore: Option<UnitId>,
+) -> bool {
+    if !flat_site(view, site, unit_footprint(unit_type), ignore) {
+        return false;
+    }
+
+    if unit_type == UnitType::MiningStation {
+        return ore_window(view, site) > 0;
+    }
+
+    true
+}
+
+/// A 2×2 building (the site search of the tree works on its corner cell).
+pub fn is_quad(unit_type: UnitType) -> bool {
+    unit_footprint(unit_type) == 2
+}
+
+// ---------------------------------------------------------------------------
+// Target scoring (§3.5)
+// ---------------------------------------------------------------------------
+
+/// Constants of the target score `P(t)` (§3.5); tree data, not canon.
+pub const TARGET_WEIGHT_PRIORITY: i32 = 3;
+/// Weight of the oracle's `GetTargetWorth` term.
+pub const TARGET_WEIGHT_WORTH: i32 = 2;
+/// Weight of the normalized Chebyshev distance to the target.
+pub const TARGET_WEIGHT_DISTANCE: i32 = 4;
+/// Weight of the "how much of the target's durability is left" term.
+pub const TARGET_WEIGHT_DAMAGE: i32 = 2;
+
+/// The score of one visible enemy for one attacker (§3.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TargetScore {
+    /// `P(t)` — higher is better.
+    pub score: i32,
+    /// The Chebyshev distance the score was computed at.
+    pub distance: i16,
+}
+
+/// `Worth(t)` of §2.3 as a type-level value (1..=7).
+///
+/// The oracle's formula is `rounds × damage × turns × 7 / (hits × 12)` clamped to
+/// `1..=7`; all three inputs are static type data, so the driver can compute it
+/// without touching the built-in AI's target table.
+pub fn target_worth(unit_type: UnitType) -> i32 {
+    let values = base_unit_values(unit_type);
+    let rounds = values.get_attribute(ATTRIB_ROUNDS).max(1);
+    let damage = values.get_attribute(ATTRIB_ATTACK).max(0) * rounds;
+    let turns = values.get_attribute(ATTRIB_TURNS).max(1);
+    let hits = values.get_attribute(ATTRIB_HITS).max(1);
+
+    ((rounds * damage * turns * 7) / (hits * 12)).clamp(1, 7)
+}
+
+/// The priority part of `P(t)`: the oracle's `0xFF − flags` re-expressed as a bonus.
+///
+/// Armed targets are worth more; a target the group can kill in one exchange and a key
+/// facility (§2.3 `IsKeyFacility`) get the oracle's extra weights.
+pub fn target_priority(unit_type: UnitType, one_shot: bool) -> i32 {
+    let values = base_unit_values(unit_type);
+    let attack = values.get_attribute(ATTRIB_ATTACK).max(0);
+    let mut score = 0;
+
+    if attack > 0 {
+        score += 0x20 + (attack / 8) * 8;
+    }
+
+    if one_shot {
+        score += 0x40;
+    }
+
+    if is_key_facility(unit_type) {
+        score += 0x38;
+    }
+
+    score
+}
+
+/// `AiPlayer::IsKeyFacility` (`strategy.rs:575-590`).
+pub fn is_key_facility(unit_type: UnitType) -> bool {
+    matches!(
+        unit_type,
+        UnitType::MiningStation
+            | UnitType::EcoSphere
+            | UnitType::GoldRefinery
+            | UnitType::ResearchCentre
+            | UnitType::LightVehiclePlant
+            | UnitType::HeavyVehiclePlant
+            | UnitType::Shipyard
+            | UnitType::AirUnitsPlant
+            | UnitType::TrainingHall
+            | UnitType::PowerGenerator
+            | UnitType::PowerStation
+    )
+}
+
+/// `P(t)` for `attacker` against a visible enemy of `target_type` at `target_cell`.
+pub fn target_score(
+    attacker: &ViewUnit,
+    target_type: UnitType,
+    target_cell: Point,
+    target_hits: i32,
+    projected_damage: i32,
+) -> TargetScore {
+    let distance = chebyshev(attacker.grid, target_cell);
+    let reach_radius = reach(attacker.unit_type).max(1);
+    let one_shot = projected_damage >= target_hits;
+    let hits = target_hits.max(1);
+
+    let priority = target_priority(target_type, one_shot);
+    let worth = target_worth(target_type);
+    let distance_term = i32::from(distance) * 16 / i32::from(reach_radius.max(1));
+    let damage_term = (hits - projected_damage).max(0) * 16 / hits;
+
+    TargetScore {
+        score: TARGET_WEIGHT_PRIORITY * priority + TARGET_WEIGHT_WORTH * worth
+            - TARGET_WEIGHT_DISTANCE * distance_term.min(0x200)
+            - TARGET_WEIGHT_DAMAGE * damage_term,
+        distance,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Small predicates used by the tree
+// ---------------------------------------------------------------------------
+
+/// `true` for a mobile construction unit (constructor/engineer/bulldozer).
+pub fn is_builder(unit: &ViewUnit) -> bool {
+    is_mobile_builder(unit.unit_type) && is_mobile(unit)
+}
+
+/// `true` when a builder is already on a site: it must not receive a second
+/// `ORDER_BUILD` (a constructor switches to `ORDER_AWAIT_TAPE_POSITIONING` while it
+/// builds, so the order alone does not tell the site is running).
+pub fn is_building(unit: &ViewUnit) -> bool {
+    !unit.build_list.is_empty()
+        || unit.build_time > 0
+        || matches!(
+            unit.orders,
+            UnitOrder::Build
+                | UnitOrder::AwaitTapePositioning
+                | UnitOrder::Clear
+                | UnitOrder::HaltBuilding
+                | UnitOrder::HaltBuilding2
+        )
+}
+
+/// `true` for a factory (unit producer).
+pub fn is_producer(unit: &ViewUnit) -> bool {
+    is_factory(unit.unit_type)
+}
+
+/// The cheapest observation of "an own mine already covers this resource cell".
+pub fn mine_covers(mine: &ViewUnit, resource: Point) -> bool {
+    window_4x4(mine.grid).contains(&resource)
+}

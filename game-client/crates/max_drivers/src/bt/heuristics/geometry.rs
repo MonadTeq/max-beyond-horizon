@@ -1,0 +1,382 @@
+//! Chebyshev metric, cell sets, static unit data and the map the driver sees.
+//!
+//! Split from `heuristics` under HR-2.2; behaviour-neutral.
+
+use super::*;
+
+// ---------------------------------------------------------------------------
+// The metric and its cells
+// ---------------------------------------------------------------------------
+
+/// `true` when `cell` is inside the map.
+pub fn in_bounds(cell: Point) -> bool {
+    cell.x >= 0 && cell.y >= 0 && cell.x < MAP_WIDTH && cell.y < MAP_HEIGHT
+}
+
+/// The Chebyshev ring `R(p, radius)` clipped by the map border, in a stable order.
+///
+/// The order is `y` ascending then `x` ascending: the same ring is the same vector on
+/// every run, which is what the deterministic tie-breaks rely on.
+pub fn ring(center: Point, radius: i16) -> Vec<Point> {
+    let radius = radius.max(0);
+    let mut cells = Vec::with_capacity(8 * usize::try_from(radius.max(1)).unwrap_or(1));
+
+    for dy in -radius..=radius {
+        for dx in -radius..=radius {
+            if dx.abs().max(dy.abs()) != radius {
+                continue;
+            }
+
+            let cell = Point::new(center.x.saturating_add(dx), center.y.saturating_add(dy));
+
+            if in_bounds(cell) {
+                cells.push(cell);
+            }
+        }
+    }
+
+    cells
+}
+
+/// The Chebyshev disc `D(p, radius)` clipped by the map border, in a stable order.
+pub fn disk(center: Point, radius: i16) -> Vec<Point> {
+    let radius = radius.max(0);
+    let mut cells = Vec::new();
+
+    for dy in -radius..=radius {
+        for dx in -radius..=radius {
+            let cell = Point::new(center.x.saturating_add(dx), center.y.saturating_add(dy));
+
+            if in_bounds(cell) {
+                cells.push(cell);
+            }
+        }
+    }
+
+    cells
+}
+
+/// The 4×4 resource window of the built-in AI: `x−1..=x+2`, `y−1..=y+2`
+/// (`create.rs:379-389`).
+pub fn window_4x4(corner: Point) -> Vec<Point> {
+    let mut cells = Vec::with_capacity(16);
+
+    for dy in -1..=2 {
+        for dx in -1..=2 {
+            let cell = Point::new(corner.x.saturating_add(dx), corner.y.saturating_add(dy));
+
+            if in_bounds(cell) {
+                cells.push(cell);
+            }
+        }
+    }
+
+    cells
+}
+
+/// The footprint of a building — `unit_size(footprint)` cells per side.
+pub fn footprint_cells(corner: Point, size: i16) -> Vec<Point> {
+    let mut cells = Vec::with_capacity(usize::try_from(size.max(1)).unwrap_or(1).pow(2));
+
+    for dy in 0..size.max(1) {
+        for dx in 0..size.max(1) {
+            cells.push(Point::new(
+                corner.x.saturating_add(dx),
+                corner.y.saturating_add(dy),
+            ));
+        }
+    }
+
+    cells
+}
+
+/// `C(a, b)` of §3.2 in **half cells**: `2·d∞ + min(|dx|, |dy|)`.
+///
+/// The oracle charges one per orthogonal step and 1.5 per diagonal one, so the full
+/// march cost is `C = d∞ + ½·min`; the doubled form keeps the arithmetic integral.
+pub fn march_cost_half(from: Point, to: Point) -> i32 {
+    let dx = (i32::from(from.x) - i32::from(to.x)).abs();
+    let dy = (i32::from(from.y) - i32::from(to.y)).abs();
+
+    dx.max(dy) * 2 + dx.min(dy)
+}
+
+// ---------------------------------------------------------------------------
+// Static type data (SC_ATTRI), never the simulation
+// ---------------------------------------------------------------------------
+
+/// `R(t) = ATTRIB_RANGE + ATTRIB_ATTACK_RADIUS` — the threat radius of the built-in AI
+/// (`strategy.rs:2278-2279`).
+pub fn reach(unit_type: UnitType) -> i16 {
+    let values = base_unit_values(unit_type);
+
+    i16::try_from(values.get_attribute(ATTRIB_RANGE) + values.get_attribute(ATTRIB_ATTACK_RADIUS))
+        .unwrap_or(0)
+        .max(0)
+}
+
+/// `attack(t) · shots(t)` — the damage of one shot burst (`strategy.rs:2422`).
+///
+/// `ATTRIB_ROUNDS` is the shot count the oracle multiplies by.
+pub fn damage(unit_type: UnitType) -> i32 {
+    let values = base_unit_values(unit_type);
+
+    values.get_attribute(ATTRIB_ATTACK).max(0) * values.get_attribute(ATTRIB_ROUNDS).max(0)
+}
+
+/// Base `hits` of the type — the durability the threat comparison uses.
+pub fn hits(unit_type: UnitType) -> i32 {
+    base_unit_values(unit_type)
+        .get_attribute(ATTRIB_HITS)
+        .max(1)
+}
+
+/// `turns_to_build` of the type — the cost basis of the metrics and the `build_time`
+/// of a construction order (the team upgrade value is not visible to a driver).
+pub fn turns(unit_type: UnitType) -> i32 {
+    base_unit_values(unit_type)
+        .get_attribute(ATTRIB_TURNS)
+        .max(1)
+}
+
+/// The raw-material value of one unit — `GetNormalRateBuildCost`
+/// (`turns × rate`, `strategy.rs:2563-2572`; naval/complex units pay the heavy
+/// plant's rate of 3, the rest the constructor's 2).
+pub fn unit_value(unit_type: UnitType) -> i32 {
+    let rate = if unit_flags_for(unit_type) & unit_flags::MOBILE_SEA_UNIT != 0 {
+        3
+    } else {
+        2
+    };
+
+    turns(unit_type) * rate
+}
+
+/// Flags of the type from `SC_UNITS` (`max_core::access::unit_type_flags`).
+pub fn unit_flags_for(unit_type: UnitType) -> u32 {
+    max_core::unit_type_flags(unit_type)
+}
+
+/// A mobile unit that can still act.
+pub fn is_mobile(unit: &ViewUnit) -> bool {
+    unit.hits > 0 && unit.flags & unit_flags::STATIONARY == 0
+}
+
+/// A unit that carries a weapon with ammunition left.
+pub fn is_armed(unit: &ViewUnit) -> bool {
+    is_mobile(unit) && unit.ammo > 0 && damage(unit.unit_type) > 0
+}
+
+/// `true` when `unit` can be given a new movement/attack order this turn.
+///
+/// A unit that is already walking keeps its route: a second packet would reset it.
+pub fn can_be_ordered(unit: &ViewUnit) -> bool {
+    is_mobile(unit)
+        && !unit.in_transit
+        && unit.path_end.is_none()
+        && !matches!(
+            unit.orders,
+            UnitOrder::Move | UnitOrder::MoveToUnit | UnitOrder::MoveToAttack
+        )
+}
+
+// ---------------------------------------------------------------------------
+// The map the driver sees
+// ---------------------------------------------------------------------------
+
+/// `true` when the cell is land (`SURFACE_TYPE_LAND`, the bit the map bytes carry).
+pub fn is_land(view: &PlayerView, cell: Point) -> bool {
+    let Some(index) = map_index(view, cell) else {
+        return false;
+    };
+
+    view.map
+        .surface
+        .get(index)
+        .is_some_and(|byte| byte & 0x01 != 0)
+}
+
+/// `true` when the cell is water (`SURFACE_TYPE_WATER`, the bit a hull needs).
+pub fn is_water(view: &PlayerView, cell: Point) -> bool {
+    let Some(index) = map_index(view, cell) else {
+        return false;
+    };
+
+    view.map
+        .surface
+        .get(index)
+        .is_some_and(|byte| byte & 0x02 != 0)
+}
+
+/// The surface a type travels on, from its `SC_UNITS` flags
+/// ([`heuristics::unit_flags_for`]): `0` — land, `1` — sea, `2` — air.
+///
+/// Several `SC_UNITS` types are **amphibious** (`MOBILE_SEA_UNIT | MOBILE_LAND_UNIT`:
+/// `SCOUT`, `CONSTRCT`, `ENGINEER`, `SURVEYOR`, `CLNTRANS`,
+/// `access_tests.rs:1245`); they are land types for this classification — a scout
+/// fights a tank, not a hull.
+pub fn surface_of(unit_type: UnitType) -> u8 {
+    let flags = unit_flags_for(unit_type);
+    let air = flags & unit_flags::MOBILE_AIR_UNIT != 0;
+    let sea = flags & unit_flags::MOBILE_SEA_UNIT != 0;
+    let land = flags & unit_flags::MOBILE_LAND_UNIT != 0;
+
+    if air {
+        2
+    } else if sea && !land {
+        1
+    } else {
+        0
+    }
+}
+
+/// Whether a weapon of `attacker` can reach a target of `target`.
+///
+/// The oracle's `GetExtendedWeightTable` zeroes the types whose weapon does not reach the
+/// surface of the target (`build_orders.rs:198-275`, §2.2 of the training document): a
+/// shore gun does not shoot a submerged hull, a tank does not shoot a ship, a hull does
+/// not shoot a plane. Air reaches everything; sea reaches sea; land reaches land and the
+/// buildings that stand on it. The rule keeps the tree from marching a land group into
+/// the sea after an enemy it could never hit.
+pub fn reaches_surface(attacker: UnitType, target: UnitType) -> bool {
+    match surface_of(attacker) {
+        2 => true,
+        1 => surface_of(target) == 1,
+        _ => surface_of(target) == 0,
+    }
+}
+
+/// The `y * width + x` index of a cell in the view's surface.
+pub fn map_index(view: &PlayerView, cell: Point) -> Option<usize> {
+    if !in_bounds(cell) {
+        return None;
+    }
+
+    Some(
+        usize::try_from(cell.y).ok()? * usize::try_from(view.map.width).ok()?
+            + usize::try_from(cell.x).ok()?,
+    )
+}
+
+/// Any own or visible unit occupying `cell`, footprint aware.
+pub fn unit_on_cell(view: &PlayerView, cell: Point) -> bool {
+    unit_blocks(view, cell, 1, None)
+}
+
+/// `true` when the footprint of a unit overlaps the footprint of `corner`.
+///
+/// A 2×2 building occupies four cells, not only its corner: two buildings that share a
+/// corner cell are an overlap even though their `grid` differs.
+///
+/// `ignore` — a unit that does not block the site. The construction site of a mobile
+/// builder covers the builder himself (`UnitInfo::StartBuilding` deploys the utilities
+/// under the buyer; `PrepareConstructionSite` displaces the other units,
+/// `unitinfo.cpp:4122-4145`), so the builder must not disqualify the only cells he is
+/// allowed to build on.
+pub fn unit_blocks(view: &PlayerView, corner: Point, size: i16, ignore: Option<UnitId>) -> bool {
+    let cells = footprint_cells(corner, size.max(1));
+
+    let own = view.own_units.iter().any(|unit| {
+        if ignore.is_some_and(|id| id.0 == unit.id) {
+            return false;
+        }
+
+        let unit_size = if unit.flags & unit_flags::STATIONARY != 0 {
+            footprint(unit.unit_type)
+        } else {
+            1
+        };
+
+        footprint_cells(unit.grid, unit_size)
+            .iter()
+            .any(|cell| cells.contains(cell))
+    });
+
+    if own {
+        return true;
+    }
+
+    view.visible_units.iter().any(|unit| {
+        let unit_size = if unit_flags_for(unit.unit_type) & unit_flags::STATIONARY != 0 {
+            footprint(unit.unit_type)
+        } else {
+            1
+        };
+
+        footprint_cells(unit.grid, unit_size)
+            .iter()
+            .any(|cell| cells.contains(cell))
+    })
+}
+
+/// The summed resource amount of one kind inside the 4×4 window of `corner`.
+pub fn ore_of_kind(view: &PlayerView, corner: Point, kind: ResourceKind) -> i32 {
+    let window = window_4x4(corner);
+
+    view.map
+        .resources
+        .iter()
+        .filter(|resource| resource.kind == kind)
+        .filter(|resource| window.contains(&Point::new(resource.x, resource.y)))
+        .map(|resource| i32::from(resource.amount))
+        .sum()
+}
+
+/// `Ore(c)` of §3.4 — every resource kind summed over the 4×4 window.
+pub fn ore_window(view: &PlayerView, corner: Point) -> i32 {
+    ore_of_kind(view, corner, ResourceKind::Raw)
+        + ore_of_kind(view, corner, ResourceKind::Fuel)
+        + ore_of_kind(view, corner, ResourceKind::Gold)
+}
+
+/// `Ore(c)` restricted to the resource cells the caller still wants mined.
+pub fn kept_ore(view: &PlayerView, corner: Point, keep: &impl Fn(&Point) -> bool) -> i32 {
+    let window = window_4x4(corner);
+
+    view.map
+        .resources
+        .iter()
+        .filter(|resource| resource.amount > 0)
+        .filter(|resource| {
+            let cell = Point::new(resource.x, resource.y);
+
+            window.contains(&cell) && keep(&cell)
+        })
+        .map(|resource| i32::from(resource.amount))
+        .sum()
+}
+
+/// `Flat(c)` of §3.4 — the building footprint is land and free of units.
+///
+/// `ignore` — a unit that does not block the site (see [`unit_blocks`]): the builder
+/// himself stands on the anchor of his own construction site.
+pub fn flat_site(view: &PlayerView, corner: Point, size: i16, ignore: Option<UnitId>) -> bool {
+    let cells = footprint_cells(corner, size.max(1));
+
+    !cells.is_empty()
+        && cells
+            .iter()
+            .all(|cell| in_bounds(*cell) && is_land(view, *cell))
+        && !unit_blocks(view, corner, size.max(1), ignore)
+}
+
+/// The team's centre of mass (`team_cluster_coordinates`, `strategy.rs:2607-2636`),
+/// rounded towards zero so the value is stable.
+pub fn hub(view: &PlayerView) -> Point {
+    let units: Vec<&ViewUnit> = view.own_units.iter().filter(|unit| unit.hits > 0).collect();
+
+    if units.is_empty() {
+        return Point::new(0, 0);
+    }
+
+    let count = i32::try_from(units.len()).unwrap_or(1);
+    let mut sum_x = 0i32;
+    let mut sum_y = 0i32;
+
+    for unit in units {
+        sum_x += i32::from(unit.grid.x);
+        sum_y += i32::from(unit.grid.y);
+    }
+
+    Point::new((sum_x / count) as i16, (sum_y / count) as i16)
+}

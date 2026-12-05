@@ -1,0 +1,281 @@
+//! Construction branches: building sites, activation exits and releasing finished work.
+//!
+//! Split from `tree` under HR-2.2; behaviour-neutral.
+
+use super::*;
+
+/// A free cell of the surface the released unit travels, inside the activation zone
+/// `grid−1 ..= grid+size` (`builder_exit_zone_contains`, `hud.rs:1321`).
+/// `mover` is the type that leaves the container; with `surface_exit` the picker keeps
+/// only cells of its own surface — a hull leaves onto water
+/// (`unit_flags::MOBILE_SEA_UNIT`), a land unit onto land, an air unit onto either. The
+/// cycle-2 picker was land-only, so a produced ship was released ashore and never sailed.
+fn exit_cell(
+    blackboard: &AiBlackboard,
+    building: &ViewUnit,
+    mover: UnitType,
+    surface_exit: bool,
+) -> Option<Point> {
+    let view = blackboard.view()?;
+    let size = heuristics::unit_footprint(building.unit_type).max(1);
+    let footprint = heuristics::footprint_cells(building.grid, size);
+    let surface = heuristics::surface_of(mover);
+    let sea = surface_exit && surface == 1;
+    let air = surface_exit && surface == 2;
+
+    let mut candidates: Vec<(i16, i16, i16, Point)> = Vec::new();
+
+    for dy in -1..=size {
+        for dx in -1..=size {
+            let cell = Point::new(
+                building.grid.x.saturating_add(dx),
+                building.grid.y.saturating_add(dy),
+            );
+
+            if footprint.contains(&cell) {
+                continue;
+            }
+
+            let fits = if sea {
+                heuristics::is_water(view, cell)
+            } else if air {
+                heuristics::is_land(view, cell) || heuristics::is_water(view, cell)
+            } else {
+                heuristics::is_land(view, cell)
+            };
+
+            if !fits || heuristics::unit_on_cell(view, cell) {
+                continue;
+            }
+
+            candidates.push((
+                blackboard::chebyshev(cell, building.grid),
+                cell.x,
+                cell.y,
+                cell,
+            ));
+        }
+    }
+
+    candidates.sort_by_key(|(distance, x, y, _)| (*distance, *x, *y));
+    candidates.first().map(|(_, _, _, cell)| *cell)
+}
+
+/// [`Action::ReleaseFinishedWork`]: `ORDER_ACTIVATE` for every finished construction.
+pub(super) fn release_finished_work(blackboard: &mut AiBlackboard, surface_exit: bool) -> BtStatus {
+    let work = finished_work(blackboard);
+    let mut produced = 0;
+
+    for unit in work {
+        let is_builder = heuristics::is_builder(&unit);
+
+        // The exit zone belongs to the container: the building site for a mobile
+        // builder, the factory itself for a produced unit.
+        let anchor = match unit.parent_unit {
+            Some(parent) => match blackboard.own_unit(UnitId(parent)) {
+                Some(building) if is_builder => building.clone(),
+                _ => unit.clone(),
+            },
+            None => unit.clone(),
+        };
+
+        // The released unit travels on its own surface: a hull leaves onto water. At a
+        // factory the container holds the ready unit (`parent_unit` is the client,
+        // `activate_unit`), at a site the builder itself leaves.
+        let mover = if is_builder {
+            unit.unit_type
+        } else {
+            unit.parent_unit
+                .and_then(|held| blackboard.own_unit(UnitId(held)))
+                .map_or(unit.unit_type, |held| held.unit_type)
+        };
+
+        let Some(destination) = exit_cell(blackboard, &anchor, mover, surface_exit) else {
+            continue;
+        };
+
+        if already_issued(blackboard, &unit, UnitOrder::Activate, destination) {
+            continue;
+        }
+
+        let mut source = OrderSource::from_view(&unit);
+        source.move_to = destination;
+
+        // The player's two exit paths: a builder leaves with `IN_TRANSITION`
+        // (`hud.rs:1280-1310`), a factory releases the unit with `EXECUTING_ORDER`
+        // (`hud.rs:1375-1435`).
+        let state = if is_builder {
+            UnitOrderState::InTransition
+        } else {
+            UnitOrderState::ExecutingOrder
+        };
+
+        let Some(command) = order_from_source(
+            &source,
+            UnitId(unit.id),
+            UnitOrder::Activate,
+            state,
+            source.disabled_reaction_fire,
+        ) else {
+            continue;
+        };
+
+        blackboard.push_command(command);
+        blackboard.mark_issued(UnitId(unit.id), UnitOrder::Activate, destination);
+        produced += 1;
+    }
+
+    if produced > 0 {
+        BtStatus::Success
+    } else {
+        BtStatus::Failure
+    }
+}
+
+/// [`Action::BuildBuilding`]: `ORDER_BUILD` (`08/P4`) on an idle builder.
+///
+/// The site is the best Chebyshev corner: [`heuristics::best_mine_site_for`] for a
+/// mining station (the `E_mine` score) and [`heuristics::best_build_site`] for the other
+/// buildings (the `E_build` score).
+pub(super) fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType) -> BtStatus {
+    let Some(view) = blackboard.view() else {
+        return BtStatus::Failure;
+    };
+
+    // A builder places only the types its own build menu offers (`BUILDABLE`): a
+    // constructor cannot raise a power generator, an engineer cannot raise a mine. The
+    // filter runs before the pick, so a slot whose only constructor is a lower id still
+    // lets its engineer raise the structure the strategy asks for.
+    let builder = blackboard
+        .own_builders()
+        .into_iter()
+        .filter(|unit| heuristics::can_be_ordered(unit) && !heuristics::is_building(unit))
+        .filter(|unit| max_core::can_build(unit.unit_type, unit_type))
+        .min_by_key(|unit| unit.id)
+        .cloned();
+
+    let Some(builder) = builder else {
+        return BtStatus::Failure;
+    };
+
+    let builder_id = UnitId(builder.id);
+    let threat = blackboard.threat_map();
+    let mines: Vec<ViewUnit> = blackboard.own_mines().into_iter().cloned().collect();
+    let keep_cell = |cell: &Point| {
+        !mines
+            .iter()
+            .any(|mine| heuristics::mine_covers(mine, *cell))
+    };
+
+    // A site that covers the builder can start at once (no walk): the player's
+    // `GameManager_PathBuild` confirmation is exactly such an anchor. It is taken only
+    // when it is also a good site — the building then still stands next to the base
+    // (`near_own_building`) or, for a mine, over the ore (`site_still_usable`).
+    let covering = heuristics::covering_sites(builder.grid, unit_type)
+        .into_iter()
+        .filter(|site| heuristics::site_still_usable(view, unit_type, *site, Some(builder_id)))
+        .filter(|site| {
+            unit_type == UnitType::MiningStation || heuristics::near_own_building(view, *site)
+        })
+        .filter(|site| unit_type != UnitType::MiningStation || keep_cell(site))
+        .max_by_key(|site| match unit_type {
+            UnitType::MiningStation => heuristics::mine_site_score(view, &threat, *site),
+            _ => heuristics::build_site_score(view, &threat, *site),
+        });
+
+    // A builder already walking to a committed site keeps that target. The site
+    // score carries the Chebyshev distance to the team hub (`E_mine`/`E_build`), and
+    // the hub is the centroid of all own units: a walking builder drags it along, so
+    // a fresh pick every turn flips between two adjacent corners and the builder
+    // oscillates instead of arriving. The oracle's `TaskCreateBuilding` owns its
+    // `site` for the whole walk (`taskcreatebuilding.cpp`: a task field until
+    // `Finish`/`Abort`); the blackboard intent is that commitment.
+    let walking = blackboard
+        .construction_site(builder_id)
+        .filter(|site| heuristics::site_still_usable(view, unit_type, *site, Some(builder_id)));
+
+    let mut site = if walking.is_some() {
+        // A committed walk is not abandoned for a covering corner on the way.
+        walking
+    } else {
+        covering
+    };
+
+    if site.is_none() {
+        let picked = if unit_type == UnitType::MiningStation {
+            heuristics::best_mine_site_for(view, &threat, keep_cell, Some(builder_id))
+        } else {
+            heuristics::best_build_site(
+                view,
+                &threat,
+                heuristics::unit_footprint(unit_type),
+                Some(builder_id),
+            )
+        };
+
+        site = picked;
+    }
+
+    let Some(site) = site else {
+        return BtStatus::Failure;
+    };
+
+    if already_issued(blackboard, &builder, UnitOrder::Build, site) {
+        return BtStatus::Failure;
+    }
+
+    let mut source = OrderSource::from_view(&builder);
+    source.build_list = vec![unit_type];
+    source.build_time = heuristics::turns(unit_type).clamp(1, 255) as u8;
+    source.build_rate = 1;
+    source.repeat_build = false;
+    source.move_to = site;
+
+    // A construction site can only be raised under its builder: `UnitInfo::StartBuilding`
+    // deploys the tape at `move_to` and the constructor only slides **inside** it
+    // (`DeployConstructionSiteUtilities`, `unitinfo.cpp:3816-3827`), so an anchor away
+    // from the builder leaves a tape nobody walks to. The oracle's AI therefore walks
+    // the builder to the site first and issues `BuildOrder()` once `grid == site`
+    // (`TaskCreateBuilding::Execute` appends a `TaskMove` to `site`,
+    // `taskcreatebuilding.cpp:735-...`, and `BeginBuilding` sends the order at
+    // `:227-236`). The tree picks the site by the map score, not by the builder's cell,
+    // so a builder that does not stand on (or inside the 2×2 anchor of) the chosen
+    // site walks there first; the build is re-issued on the next turn, when it stands
+    // on the anchor.
+    let size = heuristics::unit_footprint(unit_type);
+    let covers = heuristics::footprint_cells(site, size).contains(&builder.grid);
+
+    if !covers {
+        if already_issued(blackboard, &builder, UnitOrder::Move, site) {
+            return BtStatus::Failure;
+        }
+
+        let Some(command) = move_order_from_source(&source, builder_id, site) else {
+            return BtStatus::Failure;
+        };
+
+        blackboard.push_command(command);
+        blackboard.mark_issued(builder_id, UnitOrder::Move, site);
+        blackboard.remember_construction_site(builder_id, site);
+
+        return BtStatus::Success;
+    }
+
+    // The builder stands on the anchor: the walk is over and the site is started.
+    blackboard.forget_construction_site(builder_id);
+
+    let Some(command) = order_from_source(
+        &source,
+        builder_id,
+        UnitOrder::Build,
+        UnitOrderState::Init,
+        source.disabled_reaction_fire,
+    ) else {
+        return BtStatus::Failure;
+    };
+
+    blackboard.push_command(command);
+    blackboard.mark_issued(builder_id, UnitOrder::Build, site);
+
+    BtStatus::Success
+}
