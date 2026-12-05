@@ -54,7 +54,7 @@ use sdl3::surface::Surface;
 use sdl3::video::{Window, WindowContext};
 use sdl3::EventPump;
 
-use crate::bloom::BloomSettings;
+use crate::bloom::{BloomRegions, BloomSettings};
 use crate::buffer::RgbaBuffer;
 use crate::frame_scale::FrameScale;
 use crate::gpu_adapter::{GpuAdapterClass, GpuAdapters};
@@ -336,6 +336,10 @@ pub struct SdlWindow {
     /// fallback and at `S = 1`, `bloom-design.md`). Its own pass selects the GPU
     /// path even at `aa = Off`.
     bloom: BloomSettings,
+    /// Per-frame classes of the glow (`bloom-design.md` §2.6): the map lights
+    /// and flashes only when the map is visible without a UI overlay, the fuel
+    /// bars only while one of their dialogs is open.
+    bloom_regions: BloomRegions,
     /// Adapter class the GPU device is created on (`display.gpu_adapter`, the
     /// `Setup` dialog). SDL 3.5 selects the adapter itself and exposes only this
     /// power class; see [`crate::gpu_adapter`].
@@ -716,6 +720,7 @@ impl SdlWindow {
             presentation: PresentationState::new(),
             aa: AaMode::Off,
             bloom: BloomSettings::off(),
+            bloom_regions: BloomRegions::default(),
             gpu_adapter: GpuAdapterClass::default(),
             gpu_adapters: None,
             bench: false,
@@ -1088,6 +1093,25 @@ impl SdlWindow {
         // the next frame without recreating the device.
         if canvas_before != canvas_after {
             self.release_backend();
+        }
+    }
+
+    /// Requests another per-frame class gate of the glow mask
+    /// (`bloom-design.md` §2.6).
+    ///
+    /// Presentation only: the app turns the map classes off while a UI overlay
+    /// is drawn over the map and the fuel class on only while a fuel-bar dialog
+    /// is open. A running GPU presenter reads the new value on the next frame;
+    /// no device is recreated.
+    pub fn set_bloom_regions(&mut self, regions: BloomRegions) {
+        if regions == self.bloom_regions {
+            return;
+        }
+
+        self.bloom_regions = regions;
+
+        if let WindowOutput::Gpu { presenter, .. } = &mut self.output {
+            presenter.set_bloom_regions(regions);
         }
     }
 
@@ -1500,6 +1524,7 @@ impl SdlWindow {
                     // when `aa = Off`, and its radius is measured in logical
                     // 640×480 pixels, so it needs the running scale.
                     presenter.set_bloom(bloom, render_scale);
+                    presenter.set_bloom_regions(self.bloom_regions);
 
                     if bench {
                         presenter.set_wait_for_gpu(true);
@@ -1531,6 +1556,7 @@ impl SdlWindow {
                 // radius, another `S`) picks the new glow up here; the passes and
                 // the targets are rebuilt by the presenter when they are needed.
                 presenter.set_bloom(bloom, render_scale);
+                presenter.set_bloom_regions(self.bloom_regions);
 
                 if reference {
                     presenter.present_reference(window, buffer, geometry)

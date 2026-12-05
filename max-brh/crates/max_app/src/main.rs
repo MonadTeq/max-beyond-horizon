@@ -1338,6 +1338,8 @@ impl max_app::net::FrameSink for WindowSink {
         // Presentation only: a hidden window is not drawn, the lockstep loop
         // keeps running (barriers/timers are not tied to focus).
         if self.window.should_present() {
+            self.window
+                .set_bloom_regions(bloom_regions_for_session(app));
             if let Err(error) = self.window.present(&buffer) {
                 eprintln!("SDL: {error}");
                 return false;
@@ -1416,6 +1418,67 @@ fn build_ui_runtime() -> Result<tokio::runtime::Runtime> {
         .enable_all()
         .build()
         .context("tokio runtime (UI)")
+}
+
+/// Which glow classes may seed the frame of `screen` (`bloom-design.md` §2.6).
+///
+/// The map classes (factory lights and flashes) are only trusted while the map
+/// is visible without a UI overlay: modal dialogs, the unit command popup, the
+/// reports window, the chat line and the panel info overlays all draw text or
+/// icons over the map (the measured yellow `(255,255,0)` unit labels/circles are
+/// the pale-yellow flash `+3`), so they turn the map classes off. The fuel bars
+/// are only visible in the allocation, X-FER and cargo dialogs, so the fuel class
+/// is on only there. Any other screen shows no target of the effect.
+#[cfg(feature = "sdl")]
+fn bloom_regions_for<D: Dispatcher>(screen: &Screen, app: &App<D>) -> max_render::BloomRegions {
+    use max_render::BloomRegions;
+
+    match screen {
+        Screen::InSession { .. } => bloom_regions_for_session(app),
+        Screen::PreGame(flow) => match flow.stage {
+            max_app::pregame::PreGameStage::Mobilize(_) => BloomRegions::for_frame(false, true),
+            _ => BloomRegions::none(),
+        },
+        _ => BloomRegions::none(),
+    }
+}
+
+/// The classes of a plain session frame: the map unless a UI overlay is over it,
+/// otherwise a fuel-bar dialog, otherwise nothing.
+#[cfg(feature = "sdl")]
+fn bloom_regions_for_session<D: Dispatcher>(app: &App<D>) -> max_render::BloomRegions {
+    use max_render::BloomRegions;
+
+    if app.alloc_menu().is_some() || app.transfer_menu().is_some() {
+        return BloomRegions::for_frame(false, true);
+    }
+
+    let hud = app.hud();
+
+    if app.unit_menu().is_some()
+        || app.reports().is_some()
+        || hud.chat.is_active()
+        || panel_map_overlay(hud.panels)
+    {
+        return BloomRegions::none();
+    }
+
+    BloomRegions::for_frame(true, false)
+}
+
+/// The info toggles that draw text/icons over the map (`Panels`).
+#[cfg(feature = "sdl")]
+fn panel_map_overlay(panels: max_app::PanelState) -> bool {
+    panels.survey
+        || panels.status
+        || panels.colors
+        || panels.hits
+        || panels.ammo
+        || panels.range
+        || panels.scan
+        || panels.grid
+        || panels.names
+        || panels.lock
 }
 
 /// Presentation resources of the interactive window.
@@ -1942,11 +2005,20 @@ impl WindowPresentation {
     /// so the presented bytes are the bytes the game drew. The anti-aliasing
     /// (`Setup → Antialiasing`) belongs to [`max_render::SdlWindow`] and is
     /// applied to exactly these bytes: `aa = Off` stays the historical upload.
-    fn present(&mut self, frame: &max_render::buffer::RgbaBuffer) -> Result<()> {
+    fn present(
+        &mut self,
+        frame: &max_render::buffer::RgbaBuffer,
+        bloom_regions: max_render::BloomRegions,
+    ) -> Result<()> {
         // The zone covers the whole output step: the HD/1:1 frame choice plus the
         // upload/GPU pass in `max_render::SdlWindow::present` (Canvas upload or
         // the FXAA pass + blit). Presentation only — never part of the simulation.
         tracy_zone!("present");
+
+        // Which glow classes may seed this frame (`bloom-design.md` §2.6): the
+        // map classes are off while a UI overlay covers the map, the fuel class
+        // is on only in its dialogs.
+        self.window.set_bloom_regions(bloom_regions);
 
         // The HD frame is built in `hd_buffer`; in pixel-perfect it is `frame`.
         let game_frame = match self.hd.as_ref() {
@@ -3506,7 +3578,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
             screen.render(&mut buffer, ctx.view(Some(&app)));
             presentation.end_ui_capture();
             presentation.render_hd(&screen, ctx.view(Some(&app)), &buffer);
-            presentation.present(&buffer)?;
+            presentation.present(&buffer, max_render::BloomRegions::none())?;
 
             let status = match run_ui_session(
                 runtime,
@@ -3570,7 +3642,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
         }
 
         presentation.render_hd(&screen, ctx.view(Some(&app)), &buffer);
-        presentation.present(&buffer)?;
+        presentation.present(&buffer, bloom_regions_for(&screen, &app))?;
 
         // Tracy frame graph (`--tracy` in a `profile-tracy` build): one
         // continuous frame per drawn iteration of the main loop. No-op otherwise.
@@ -3906,7 +3978,8 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
         // is not uploaded, but the network loop keeps ticking — barrier
         // timeouts and turn timers are not affected by focus.
         if self.presentation.window.should_present() {
-            if let Err(error) = self.presentation.present(&self.buffer) {
+            let bloom_regions = bloom_regions_for(&self.screen, app);
+            if let Err(error) = self.presentation.present(&self.buffer, bloom_regions) {
                 eprintln!("SDL: {error}");
                 return false;
             }
@@ -3941,7 +4014,10 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
             .render_hd(&self.screen, view, &self.buffer);
 
         if self.presentation.window.should_present() {
-            if let Err(error) = self.presentation.present(&self.buffer) {
+            if let Err(error) =
+                self.presentation
+                    .present(&self.buffer, max_render::BloomRegions::none())
+            {
                 eprintln!("SDL: {error}");
                 return false;
             }

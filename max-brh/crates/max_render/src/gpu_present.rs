@@ -71,7 +71,7 @@ use sdl3::gpu::{
 use sdl3::pixels::Color;
 use sdl3::video::Window;
 
-use crate::bloom::{BloomSettings, BlurParams, BLOOM_MASK_FACTORY, BLOOM_MASK_FLASH};
+use crate::bloom::{BloomRegions, BloomSettings, BlurParams, BLOOM_MASK_FACTORY, BLOOM_MASK_FLASH};
 use crate::buffer::RgbaBuffer;
 use crate::gpu_aa::{
     blit_regions, FxaaParams, SmaaParams, SMAA_AREA_TEX_BYTES, SMAA_AREA_TEX_HEIGHT,
@@ -294,6 +294,9 @@ pub struct GpuPresenter {
     /// length, so the Gaussian sigma needs `S` (`bloom-design.md` §3.2). Set
     /// together with [`Self::bloom`] by [`Self::set_bloom`].
     bloom_scale: RenderScale,
+    /// Geometrical gate of the mask colours (`bloom-design.md` §2.5): factory
+    /// lights and flashes only in the map, the fuel strip only in its bars.
+    bloom_regions: BloomRegions,
     /// The four glow passes; `None` until the first bloom frame.
     bloom_chain: Option<BloomChain>,
     /// The two quarter-resolution masks of the base chain (factory lights in
@@ -387,6 +390,7 @@ impl GpuPresenter {
             weights: None,
             bloom: BloomSettings::off(),
             bloom_scale: RenderScale::Hd2,
+            bloom_regions: BloomRegions::default(),
             bloom_chain: None,
             bloom_base_masks: None,
             bloom_flash_masks: None,
@@ -446,6 +450,20 @@ impl GpuPresenter {
 
         self.bloom = bloom;
         self.bloom_scale = render_scale;
+        self.last_upload = None;
+    }
+
+    /// Requests another geometrical gate of the glow mask.
+    ///
+    /// The default is [`BloomRegions::documented`] (the map content rect and the
+    /// allocation/cargo fuel bars); another region set is only used by the
+    /// manual gate of the `gpu_aa` example (`bloom-design.md` §2.5).
+    pub fn set_bloom_regions(&mut self, regions: BloomRegions) {
+        if self.bloom_regions == regions {
+            return;
+        }
+
+        self.bloom_regions = regions;
         self.last_upload = None;
     }
 
@@ -1132,14 +1150,14 @@ impl GpuPresenter {
             chain,
             source,
             &base[0],
-            &bloom.bright_params(BLOOM_MASK_FACTORY),
+            &bloom.bright_params(BLOOM_MASK_FACTORY, &self.bloom_regions),
         )?;
         self.bloom_bright_pass(
             command_buffer,
             chain,
             source,
             &flash[0],
-            &bloom.bright_params(BLOOM_MASK_FLASH),
+            &bloom.bright_params(BLOOM_MASK_FLASH, &self.bloom_regions),
         )?;
 
         // B2/B3: one shader, one axis each. LINEAR taps: the taps are fractional

@@ -27,6 +27,15 @@
 //! Exit codes: `0` when every requested frame was presented (the whole GPU path
 //! ran), `1` when the device, the shaders or the swapchain could not be used.
 //!
+//! # Frame A/B (mask regions)
+//!
+//! `--ab` runs the pixel gate of `bloom-design.md` §6 on the synthetic frame, or
+//! on a real captured frame with `--frame <P6 PPM>` (the frame must be
+//! `640·S × 480·S`). It checks that no colour-test hit outside its mask region
+//! becomes a seed (the UI that used to glow), then presents the frame with the
+//! glow off and on and requires **0** changed pixels outside the target zones
+//! widened by the Gaussian support of their chain, and **0** darker pixels.
+//!
 //! # Performance bench
 //!
 //! `--bench` measures the output paths at `S = 2` and `S = 4`: the GPU reference
@@ -47,20 +56,24 @@
 //! cargo run -p max_render --features sdl-from-source --example gpu_aa -- --aa smaa --bloom on --dump bloom.ppm
 //! # the same frame through the historical Canvas path, for the visual diff:
 //! cargo run -p max_render --features sdl-from-source --example gpu_aa -- --aa off
+//! # the mask-region A/B on the synthetic frame and on a real captured frame:
+//! cargo run -p max_render --features sdl-from-source --release --example gpu_aa -- --ab --scale 2
+//! cargo run -p max_render --features sdl-from-source --release --example gpu_aa -- --ab --scale 2 --frame real.ppm
 //! # interactive: omit --frames, `F` toggles AA, `G` the glow, `I`/`R` its strength/radius
 //! ```
 
 use std::time::Instant;
 
 use max_render::bloom::{
-    BloomSettings, BLOOM_INTENSITY_CHOICES, BLOOM_RADIUS_CHOICES, BLOOM_RADIUS_MAX,
-    BLOOM_RADIUS_MIN, DEFAULT_BLOOM_INTENSITY, DEFAULT_BLOOM_RADIUS,
+    BloomRegions, BloomSettings, BLOOM_INTENSITY_CHOICES, BLOOM_MASK_FACTORY, BLOOM_MASK_FLASH,
+    BLOOM_RADIUS_CHOICES, BLOOM_RADIUS_MAX, BLOOM_RADIUS_MIN, DEFAULT_BLOOM_INTENSITY,
+    DEFAULT_BLOOM_RADIUS,
 };
 use max_render::buffer::RgbaBuffer;
 use max_render::gpu_adapter::{GpuAdapterClass, GpuAdapters};
 use max_render::render_scale::{AaMode, RenderScale};
 use max_render::sdl_window::{SdlWindow, WindowInput, WindowKey};
-use max_render::Rgba;
+use max_render::{PixelRect, Rgba};
 
 /// Logical frame size of the client (`S = 2` → a 1280×960 render frame).
 const FRAME_WIDTH: u32 = 640;
@@ -82,6 +95,10 @@ fn main() {
     let mut bench = false;
     let mut scale = u32::from(SCALE.scale());
     let mut dump: Option<String> = None;
+    // Real-frame manual gate: a captured P6 PPM replaces the synthetic frame;
+    // `--ab` runs the pixel A/B of the glow against the mask regions.
+    let mut frame_path: Option<String> = None;
+    let mut frame_ab = false;
     // The factory-light glow of `bloom-design.md`: off by default (the launch
     // default of the game), `--bloom on` exercises the chain.
     let mut bloom = BloomSettings::off();
@@ -98,6 +115,10 @@ fn main() {
             "--dump" => {
                 dump = Some(args.next().unwrap_or_else(|| "gpu_aa.ppm".to_string()));
             }
+            "--frame" => {
+                frame_path = Some(args.next().unwrap_or_default());
+            }
+            "--ab" => frame_ab = true,
             "--aa" => {
                 let value = args.next().unwrap_or_else(|| "fxaa".to_string());
 
@@ -189,12 +210,14 @@ fn main() {
         }
     }
 
-    let result = if bench {
+    let result = if frame_ab {
+        run_frame_ab(frame_path.as_deref(), adapter, scale)
+    } else if bench {
         run_bench()
     } else if let Some(path) = dump {
-        run_dump(&path, aa, bloom, adapter, scale)
+        run_dump(&path, aa, bloom, adapter, scale, frame_path.as_deref())
     } else {
-        run(frames, aa, bloom, adapter, scale)
+        run(frames, aa, bloom, adapter, scale, frame_path.as_deref())
     };
 
     if let Err(error) = result {
@@ -210,6 +233,7 @@ fn run(
     bloom_start: BloomSettings,
     adapter: GpuAdapterClass,
     scale: u32,
+    frame_path: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let render_scale = RenderScale::from_scale(scale).ok_or("unsupported scale")?;
     let mut window = SdlWindow::new_with_render_scale(
@@ -232,7 +256,7 @@ fn run(
     window.set_aa(aa);
     window.set_bloom(bloom);
 
-    let frame = synthetic_frame(FRAME_WIDTH * scale, FRAME_HEIGHT * scale);
+    let frame = frame_source(frame_path, scale)?;
     let mut presented = 0u32;
 
     println!(
@@ -368,6 +392,7 @@ fn run_dump(
     bloom: BloomSettings,
     adapter: GpuAdapterClass,
     scale: u32,
+    frame_path: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let render_scale = RenderScale::from_scale(scale).ok_or("unsupported scale")?;
     let mut window = SdlWindow::new_with_render_scale(
@@ -388,7 +413,7 @@ fn run_dump(
     window.set_aa(if reference { AaMode::Fxaa } else { aa });
     window.set_bloom(bloom);
 
-    let frame = synthetic_frame(FRAME_WIDTH * scale, FRAME_HEIGHT * scale);
+    let frame = frame_source(frame_path, scale)?;
 
     // Two frames: the first one claims the window and allocates the textures,
     // the second one is the frame that is read back.
@@ -433,6 +458,276 @@ fn write_ppm(path: &str, frame: &RgbaBuffer) -> Result<(), Box<dyn std::error::E
     file.write_all(&rgb)?;
 
     Ok(())
+}
+
+/// The frame of a gate run: the captured P6 PPM when `path` is given, the
+/// synthetic gate frame otherwise. A real frame must be `640·S × 480·S`.
+fn frame_source(path: Option<&str>, scale: u32) -> Result<RgbaBuffer, Box<dyn std::error::Error>> {
+    match path {
+        None => Ok(synthetic_frame(FRAME_WIDTH * scale, FRAME_HEIGHT * scale)),
+        Some(path) => {
+            let frame = read_ppm(path)?;
+            let expected = (FRAME_WIDTH * scale, FRAME_HEIGHT * scale);
+
+            if (frame.width(), frame.height()) != expected {
+                return Err(format!(
+                    "{path}: {}x{}, expected {}x{} (S = {scale})",
+                    frame.width(),
+                    frame.height(),
+                    expected.0,
+                    expected.1
+                )
+                .into());
+            }
+
+            Ok(frame)
+        }
+    }
+}
+
+/// Reads a binary PPM (`P6`, maxval 255) into an opaque RGBA frame.
+fn read_ppm(path: &str) -> Result<RgbaBuffer, Box<dyn std::error::Error>> {
+    let data = std::fs::read(path)?;
+
+    if data.len() < 2 || &data[..2] != b"P6" {
+        return Err(format!("{path}: not a binary PPM (P6)").into());
+    }
+
+    let mut fields = Vec::new();
+    let mut offset = 2;
+
+    while fields.len() < 3 {
+        while offset < data.len() && data[offset].is_ascii_whitespace() {
+            offset += 1;
+        }
+
+        let start = offset;
+
+        while offset < data.len() && !data[offset].is_ascii_whitespace() {
+            offset += 1;
+        }
+
+        fields.push(
+            std::str::from_utf8(&data[start..offset])
+                .map_err(|_| format!("{path}: bad PPM header"))?
+                .parse::<u32>()
+                .map_err(|_| format!("{path}: bad PPM header"))?,
+        );
+    }
+
+    // One whitespace byte separates the header from the raster.
+    offset += 1;
+
+    let (width, height, max) = (fields[0], fields[1], fields[2]);
+
+    if max != 255 {
+        return Err(format!("{path}: PPM maxval {max}, expected 255").into());
+    }
+
+    let bytes = width as usize * height as usize * 3;
+    let pixels = data
+        .get(offset..offset + bytes)
+        .ok_or_else(|| format!("{path}: truncated PPM"))?;
+    let mut rgba = Vec::with_capacity(bytes / 3 * 4);
+
+    for rgb in pixels.chunks_exact(3) {
+        rgba.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+    }
+
+    RgbaBuffer::from_pixels(width, height, rgba).ok_or_else(|| format!("{path}: bad size").into())
+}
+
+/// Widens a logical rect by `margin` pixels on every side.
+fn expand(rect: PixelRect, margin: i32) -> PixelRect {
+    PixelRect::new(
+        rect.ulx - margin,
+        rect.uly - margin,
+        rect.width + margin * 2,
+        rect.height + margin * 2,
+    )
+}
+
+/// Reach of the Gaussian of `radius` in logical pixels: the quarter-texel tap
+/// support (`ceil(3σ)`), converted back to source and logical pixels, plus one
+/// quarter texel for the bilinear upscale of the composite.
+fn halo_support(radius: u8, scale: u32) -> i32 {
+    let sigma = BloomSettings::sigma_of(radius, scale);
+    let half = (3.0 * sigma).ceil() as i32;
+
+    ((half + 1) * 4 + scale as i32 - 1) / scale as i32
+}
+
+/// Real-frame manual gate (`bloom-design.md` §6.1): the glow must not change a
+/// single pixel outside the target zones of the mask.
+///
+/// With `--frame`, the frame is a **real captured in-game frame** (P6 PPM);
+/// without it the synthetic gate frame is used, which has targets in every
+/// class and UI decoys outside the regions. Two checks run:
+///
+/// 1. the pure mask of [`BloomSettings::is_mask_hit`] over every pixel: no
+///    colour-test hit outside its region may become a mask seed, and the number
+///    of colour hits that the region gate rejects is reported (this is the UI
+///    that used to seed the chain on the real frame);
+/// 2. the real GPU chain: the frame is presented with the glow **off** and
+///    **on**, and a changed pixel may only be inside the target rectangles
+///    widened by the Gaussian support of their chain; no pixel may become
+///    darker (the composite is additive).
+fn run_frame_ab(
+    path: Option<&str>,
+    adapter: GpuAdapterClass,
+    scale: u32,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let render_scale = RenderScale::from_scale(scale).ok_or("unsupported scale")?;
+    let source = frame_source(path, scale)?;
+    let regions = BloomRegions::documented();
+    let bloom = BloomSettings::on(DEFAULT_BLOOM_INTENSITY, DEFAULT_BLOOM_RADIUS)
+        .ok_or("the documented defaults are in range")?
+        .for_scale(render_scale);
+    let step = i32::try_from(scale)?;
+
+    // 1. The pure mask gate and the diagnostic of the old colour-only test.
+    let mut seeds = [0u32; 3]; // factory, flash, fuel
+    let mut colour_hits_outside = 0u32;
+
+    for y in 0..source.height() as i32 {
+        for x in 0..source.width() as i32 {
+            let offset = (y as usize * source.width() as usize + x as usize) * 4;
+            let pixel = &source.pixels()[offset..offset + 3];
+            let rgb = [pixel[0], pixel[1], pixel[2]];
+            let (lx, ly) = (x / step, y / step);
+
+            if BloomSettings::is_mask_hit(BLOOM_MASK_FACTORY, rgb, lx, ly, &regions) {
+                if BloomSettings::is_fuel(rgb) {
+                    seeds[2] += 1;
+                } else {
+                    seeds[0] += 1;
+                }
+            }
+            if BloomSettings::is_mask_hit(BLOOM_MASK_FLASH, rgb, lx, ly, &regions) {
+                seeds[1] += 1;
+            }
+
+            let in_map = regions.contains_map(lx, ly);
+            let in_fuel = regions.contains_fuel(lx, ly);
+            let colour_hit = (BloomSettings::is_emissive(rgb) && !in_map)
+                || (BloomSettings::is_flash(rgb) && !in_map)
+                || (BloomSettings::is_fuel(rgb) && !in_fuel);
+
+            if colour_hit {
+                colour_hits_outside += 1;
+            }
+        }
+    }
+
+    println!(
+        "gpu_aa --ab: {} ({}x{}, S = {scale})",
+        path.unwrap_or("synthetic gate frame"),
+        source.width(),
+        source.height()
+    );
+    println!(
+        "  mask seeds: factory {}, flash {}, fuel {}",
+        seeds[0], seeds[1], seeds[2]
+    );
+    println!(
+        "  colour-test hits outside the regions (the UI the gate keeps out): {colour_hits_outside}"
+    );
+
+    // 2. The real chain: reference (upload + blit) vs the glow composite.
+    let mut window = SdlWindow::new_with_render_scale(
+        "M.A.X. GPU probe (frame A/B)",
+        FRAME_WIDTH,
+        FRAME_HEIGHT,
+        render_scale,
+        Some(1),
+    )
+    .map_err(|error| error.to_string())?;
+
+    window.set_gpu_adapter(adapter);
+    window.set_aa(AaMode::Fxaa);
+    window.set_bloom(BloomSettings::off());
+    window
+        .present_reference(&source)
+        .map_err(|error| error.to_string())?;
+    let reference = window
+        .download_presented()
+        .map_err(|error| error.to_string())?;
+
+    window.set_aa(AaMode::Off);
+    window.set_bloom(bloom);
+    window.present(&source).map_err(|error| error.to_string())?;
+    let glow = window
+        .download_presented()
+        .map_err(|error| error.to_string())?;
+
+    if reference.width() != glow.width() || reference.height() != glow.height() {
+        return Err("the reference and the glow frames have different sizes".into());
+    }
+
+    // A changed pixel is allowed only in a target zone widened by the support
+    // of the chain that fills it: the map takes the larger of the two radii,
+    // the fuel bars only the base one.
+    let map_zone = expand(
+        regions.map,
+        halo_support(bloom.radius, scale).max(halo_support(bloom.flash_radius, scale)),
+    );
+    let fuel_margin = halo_support(bloom.radius, scale);
+    let fuel_zones: Vec<PixelRect> = regions
+        .fuel
+        .iter()
+        .map(|rect| expand(*rect, fuel_margin))
+        .collect();
+
+    let mut changed = 0u32;
+    let mut outside = 0u32;
+    let mut darker = 0u32;
+
+    for y in 0..reference.height() as i32 {
+        for x in 0..reference.width() as i32 {
+            let offset = (y as usize * reference.width() as usize + x as usize) * 4;
+            let before = &reference.pixels()[offset..offset + 4];
+            let after = &glow.pixels()[offset..offset + 4];
+
+            if before == after {
+                continue;
+            }
+
+            changed += 1;
+
+            if (after[0] < before[0]) || (after[1] < before[1]) || (after[2] < before[2]) {
+                darker += 1;
+            }
+
+            let (lx, ly) = (x / step, y / step);
+            let allowed =
+                map_zone.contains(lx, ly) || fuel_zones.iter().any(|rect| rect.contains(lx, ly));
+
+            if !allowed {
+                outside += 1;
+            }
+        }
+    }
+
+    println!(
+        "  changed pixels: {changed}; outside map/fuel (+halo support): {outside}; darker: {darker}"
+    );
+
+    let mut failures = Vec::new();
+
+    if darker > 0 {
+        failures.push(format!("{darker} pixels became darker"));
+    }
+    if outside > 0 {
+        failures.push(format!("{outside} changed pixels outside the target zones"));
+    }
+
+    if failures.is_empty() {
+        println!("RESULT: PASS");
+
+        Ok(())
+    } else {
+        Err(format!("RESULT: FAIL: {}", failures.join("; ")).into())
+    }
 }
 
 /// Prints the probed adapter names of both classes.
@@ -850,11 +1145,15 @@ fn synthetic_frame(width: u32, height: u32) -> RgbaBuffer {
 /// block of render pixels, so the blocks are drawn at exactly that size:
 ///
 /// * a row of orange lights (180,100,0) and teal windows (20,96,132) — the two
-///   emissive colours of the palette cycles 21-24 / 17-20;
+///   emissive colours of the palette cycles 21-24 / 17-20 — inside `MAIN_MAP`;
 /// * a row of smoke-grey blocks (the 25-30 range) that must **not** glow;
 /// * one large warm block of the body-duplicate colour (180,100,0 = slot 249):
 ///   the known false positive of `bloom-design.md` §2.4, drawn on purpose so the
-///   A/B of the manual gate shows its scale.
+///   A/B of the manual gate shows its scale;
+/// * the flash and fuel targets inside their regions, and UI decoys of the
+///   measured runtime colours outside the regions (`bloom-design.md` §2.5):
+///   the chrome highlight (255,255,147), the portrait fuel green (131,187,27)
+///   and the portrait teal (23,99,135) must stay without a halo.
 fn draw_synthetic_factory(frame: &mut RgbaBuffer, scale: u32) {
     let scale = scale.max(1);
     let light = |rgb: [u8; 3]| Rgba::rgb(rgb[0], rgb[1], rgb[2]);
@@ -875,9 +1174,10 @@ fn draw_synthetic_factory(frame: &mut RgbaBuffer, scale: u32) {
     );
 
     // Lights at the size of one logical pixel each (`2×2`/`4×4` render pixels),
-    // spaced two logical pixels apart.
+    // spaced two logical pixels apart. They sit inside `MAIN_MAP`: the region
+    // gate only lets factory lights glow there (`bloom-design.md` §2.5).
     for index in 0..8 {
-        let x = (40 + index * 8) * scale;
+        let x = (200 + index * 8) * scale;
         let color = if index % 2 == 0 { fire } else { teal };
 
         frame.fill_rect(
@@ -892,7 +1192,7 @@ fn draw_synthetic_factory(frame: &mut RgbaBuffer, scale: u32) {
 
         frame.fill_rect(
             max_render::PixelRect::new(
-                ((200 + index as u32 * 12) * scale) as i32,
+                ((320 + index as u32 * 12) * scale) as i32,
                 (306 * scale) as i32,
                 scale as i32,
                 scale as i32,
@@ -912,7 +1212,7 @@ fn draw_synthetic_factory(frame: &mut RgbaBuffer, scale: u32) {
     {
         frame.fill_rect(
             max_render::PixelRect::new(
-                ((48 + index as u32 * 160) * scale) as i32,
+                ((200 + index as u32 * 160) * scale) as i32,
                 (314 * scale) as i32,
                 scale as i32,
                 scale as i32,
@@ -921,20 +1221,45 @@ fn draw_synthetic_factory(frame: &mut RgbaBuffer, scale: u32) {
         );
     }
 
-    // The fuel class: the measured bright greens of `BARFUEL`/`VERTFUEL` get the
-    // modest green halo (the composite tints them with `BLOOM_FUEL_RGB`).
-    for (index, rgb) in [max_render::BLOOM_FUEL_RGB, max_render::BLOOM_FUEL_MID_RGB]
-        .iter()
-        .enumerate()
-    {
+    // The fuel class: the measured bright greens of `BARFUEL`/`VERTFUEL`/
+    // `SMBRFUEL` get the modest green halo (the composite tints them with
+    // `BLOOM_FUEL_RGB`). Two blocks sit in the cargo bar, one in the X-FER bar —
+    // the only places a fuel strip may glow (`bloom-design.md` §2.5), so the
+    // region gate keeps all three as targets.
+    for (rgb, x, y) in [
+        (max_render::BLOOM_FUEL_RGB, 424, 330),
+        (max_render::BLOOM_FUEL_MID_RGB, 432, 330),
+        (max_render::BLOOM_FUEL_HIGHLIGHT_RGB, 450, 255),
+    ] {
         frame.fill_rect(
             max_render::PixelRect::new(
-                ((240 + index as u32 * 16) * scale) as i32,
-                (320 * scale) as i32,
+                x * scale as i32,
+                y * scale as i32,
                 scale as i32,
                 scale as i32,
             ),
-            light(*rgb),
+            light(rgb),
+        );
+    }
+
+    // UI decoys outside the target zones: the measured collisions of the real
+    // frame — the chrome highlight is the pale-yellow flash `+3`, the portrait
+    // specks are the fuel/teal palette slots `+3`. With the regions on they
+    // must stay without a halo (no seed), although the colour test alone would
+    // catch them (`bloom-design.md` §2.5).
+    for (x, y, rgb) in [
+        (632, 300, [255, 255, 147]),
+        (60, 360, [131, 187, 27]),
+        (60, 380, [23, 99, 135]),
+    ] {
+        frame.fill_rect(
+            max_render::PixelRect::new(
+                x * scale as i32,
+                y * scale as i32,
+                scale as i32,
+                scale as i32,
+            ),
+            light(rgb),
         );
     }
 

@@ -193,6 +193,216 @@ fn the_fuel_set_accepts_the_measured_strip_greens() {
     }
 }
 
+/// The region gate of the mask: the UI hits measured on the real session frame
+/// are outside the target zones and never seed the chain, while the targets
+/// inside their zones still do. The colour sets stay unchanged — the region,
+/// not a tighter tolerance, is what keeps the UI out (the UI has the same
+/// palette slots at the runtime's `+3` expansion).
+#[test]
+fn the_mask_regions_keep_the_ui_out_and_the_targets_in() {
+    let regions = BloomRegions::documented();
+
+    assert_eq!(regions.map, crate::layout::MAIN_MAP);
+    assert_eq!(regions.fuel[..3], crate::layout::ALLOC_FUEL_BARS);
+    assert_eq!(regions.fuel[3], crate::layout::CARGO_BAR);
+    assert_eq!(regions.fuel[4], crate::layout::XFER_FUEL_BAR);
+    assert_eq!(regions.fuel.len(), BLOOM_FUEL_REGIONS);
+
+    // The measured UI collisions of `build/cap-ingame-real-s2.png` (logical
+    // pixels): the chrome highlight is the pale-yellow flash `+3`, the portrait
+    // greens are the fuel/flash palette slots `+3`.
+    let ui: &[([u8; 3], i32, i32, i32, &str)] = &[
+        (
+            [255, 255, 147],
+            632,
+            24,
+            BLOOM_MASK_FLASH,
+            "map-frame highlight",
+        ),
+        (
+            [255, 255, 147],
+            120,
+            285,
+            BLOOM_MASK_FLASH,
+            "zoom-slider highlight",
+        ),
+        (
+            [131, 187, 27],
+            99,
+            129,
+            BLOOM_MASK_FACTORY,
+            "portrait fuel green",
+        ),
+        ([23, 99, 135], 30, 123, BLOOM_MASK_FACTORY, "portrait teal"),
+    ];
+
+    for (rgb, x, y, mode, what) in ui {
+        assert!(
+            !BloomSettings::is_mask_hit(*mode, *rgb, *x, *y, &regions),
+            "{what} {rgb:?} at ({x},{y}) must not glow"
+        );
+
+        // The colour itself is still in the set: only the region excludes it.
+        let in_set = if *mode == BLOOM_MASK_FLASH {
+            BloomSettings::is_flash(*rgb)
+        } else {
+            BloomSettings::is_emissive(*rgb) || BloomSettings::is_fuel(*rgb)
+        };
+        assert!(in_set, "{what} {rgb:?} is still an emissive colour");
+    }
+
+    // Factory lights and flashes inside the map content rect.
+    for rgb in [BLOOM_FIRE_RGB, BLOOM_TEAL_RGB] {
+        assert!(BloomSettings::is_mask_hit(
+            BLOOM_MASK_FACTORY,
+            rgb,
+            300,
+            300,
+            &regions
+        ));
+    }
+    for rgb in BLOOM_FLASH_COLORS {
+        assert!(
+            BloomSettings::is_mask_hit(BLOOM_MASK_FLASH, rgb, 300, 300, &regions),
+            "{rgb:?} inside the map must be a flash"
+        );
+    }
+
+    // The map rect is half-open: the last pixel passes its own centre.
+    assert!(BloomSettings::is_mask_hit(
+        BLOOM_MASK_FLASH,
+        BLOOM_FLASH_LEMON_RGB,
+        regions.map.ulx,
+        regions.map.uly,
+        &regions
+    ));
+    assert!(BloomSettings::is_mask_hit(
+        BLOOM_MASK_FLASH,
+        BLOOM_FLASH_LEMON_RGB,
+        regions.map.lrx() - 1,
+        regions.map.lry() - 1,
+        &regions
+    ));
+    for (x, y) in [
+        (regions.map.ulx - 1, regions.map.uly),
+        (regions.map.lrx(), regions.map.lry() - 1),
+        (regions.map.ulx, regions.map.lry()),
+    ] {
+        assert!(
+            !BloomSettings::is_mask_hit(BLOOM_MASK_FLASH, BLOOM_FLASH_LEMON_RGB, x, y, &regions),
+            "({x},{y}) is outside the map content rect"
+        );
+    }
+
+    // Fuel targets: the three `BARFUEL` rows, the `VERTFUEL` cargo bar and the
+    // `SMBRFUEL` X-FER bar.
+    for (rgb, x, y) in [
+        (BLOOM_FUEL_RGB, 200, 200),
+        (BLOOM_FUEL_MID_RGB, 200, 240),
+        (BLOOM_FUEL_HIGHLIGHT_RGB, 200, 280),
+        (BLOOM_FUEL_RGB, 430, 350),
+        (BLOOM_FUEL_RGB, 450, 255),
+    ] {
+        assert!(
+            BloomSettings::is_mask_hit(BLOOM_MASK_FACTORY, rgb, x, y, &regions),
+            "{rgb:?} at the fuel bar ({x},{y}) must glow"
+        );
+    }
+
+    // The X-FER bar is half-open too; x=450 is outside the allocation bars and
+    // the cargo bar, so only the X-FER bar can accept it.
+    for (x, y) in [(450, 249), (450, 264)] {
+        assert!(
+            BloomSettings::is_mask_hit(BLOOM_MASK_FACTORY, BLOOM_FUEL_RGB, x, y, &regions),
+            "({x},{y}) is inside the X-FER fuel bar"
+        );
+    }
+    for (x, y) in [(450, 248), (450, 265), (516, 255)] {
+        assert!(
+            !BloomSettings::is_mask_hit(BLOOM_MASK_FACTORY, BLOOM_FUEL_RGB, x, y, &regions),
+            "({x},{y}) is outside every fuel bar"
+        );
+    }
+
+    // Fuel colours outside the bars: the gaps between the rows, the map, and
+    // the portrait cells measured on the real frame.
+    for (x, y) in [(200, 220), (300, 300), (450, 240), (60, 100), (99, 129)] {
+        assert!(
+            !BloomSettings::is_mask_hit(BLOOM_MASK_FACTORY, BLOOM_FUEL_RGB, x, y, &regions),
+            "fuel colour at ({x},{y}) is outside every bar"
+        );
+    }
+
+    // Even a fuel colour inside the map is not a factory light: the two zones
+    // are exclusive per class.
+    assert!(!BloomSettings::is_mask_hit(
+        BLOOM_MASK_FACTORY,
+        BLOOM_FUEL_RGB,
+        regions.map.ulx + 1,
+        regions.map.uly + 1,
+        &regions
+    ));
+
+    // No region accepts a pixel.
+    let none = BloomRegions::none();
+    for (mode, rgb) in [
+        (BLOOM_MASK_FACTORY, BLOOM_FIRE_RGB),
+        (BLOOM_MASK_FACTORY, BLOOM_FUEL_RGB),
+        (BLOOM_MASK_FLASH, BLOOM_FLASH_YELLOW_RGB),
+    ] {
+        assert!(!BloomSettings::is_mask_hit(mode, rgb, 200, 200, &none));
+        assert!(!BloomSettings::is_mask_hit(mode, rgb, 430, 350, &none));
+    }
+}
+
+/// The per-frame class gate empties only the group it disables: the app turns
+/// the map classes off while a UI overlay is over the map and the fuel class on
+/// only while a fuel-bar dialog is open (`bloom-design.md` §2.6).
+#[test]
+fn the_per_frame_class_gate_empties_only_its_group() {
+    let all = BloomRegions::documented();
+
+    assert_eq!(BloomRegions::for_frame(true, true), all);
+    assert_eq!(BloomRegions::for_frame(false, false), BloomRegions::none());
+
+    let map_only = BloomRegions::for_frame(true, false);
+    assert_eq!(map_only.map, all.map);
+    assert!(map_only.fuel.iter().all(|rect| rect.is_empty()));
+
+    let fuel_only = BloomRegions::for_frame(false, true);
+    assert!(fuel_only.map.is_empty());
+    assert_eq!(fuel_only.fuel, all.fuel);
+
+    assert!(BloomSettings::is_mask_hit(
+        BLOOM_MASK_FLASH,
+        BLOOM_FLASH_YELLOW_RGB,
+        300,
+        300,
+        &map_only
+    ));
+    assert!(!BloomSettings::is_mask_hit(
+        BLOOM_MASK_FACTORY,
+        BLOOM_FUEL_RGB,
+        200,
+        200,
+        &map_only
+    ));
+    assert!(!BloomSettings::is_mask_hit(
+        BLOOM_MASK_FLASH,
+        BLOOM_FLASH_YELLOW_RGB,
+        300,
+        300,
+        &fuel_only
+    ));
+    assert!(BloomSettings::is_mask_hit(
+        BLOOM_MASK_FACTORY,
+        BLOOM_FUEL_RGB,
+        200,
+        200,
+        &fuel_only
+    ));
+}
+
 /// The emissive constants are the measured palette values; the sets are
 /// pairwise disjoint by construction.
 #[test]
@@ -403,13 +613,14 @@ fn the_gaussian_follows_the_radius_and_the_scale() {
 }
 
 /// The uniform blocks match the std140 sizes the shaders declare: 32 bytes for
-/// the blur, 16 for the bright pass and 16 for the composite.
+/// the blur, 112 for the bright pass (4 ints + 6 vec4 rects) and 16 for the
+/// composite.
 #[test]
 fn the_uniform_blocks_have_the_std140_sizes() {
     assert_eq!(std::mem::size_of::<BlurParams>(), BLUR_PARAMS_BYTES);
     assert_eq!(BLUR_PARAMS_BYTES, 32);
     assert_eq!(std::mem::size_of::<BrightParams>(), BRIGHT_PARAMS_BYTES);
-    assert_eq!(BRIGHT_PARAMS_BYTES, 16);
+    assert_eq!(BRIGHT_PARAMS_BYTES, 112);
     assert_eq!(
         std::mem::size_of::<BloomCompositeParams>(),
         BLOOM_COMPOSITE_PARAMS_BYTES
@@ -433,21 +644,44 @@ fn the_uniform_blocks_have_the_std140_sizes() {
     assert_eq!(flash.sigma, 1.5);
     assert_eq!(flash.taps, 11);
 
-    // The bright block carries the chain selector: 0 factory+fuel, 1 flash.
+    // The bright block carries the chain selector and the region lists.
+    let regions = BloomRegions::documented();
     let bright = BloomSettings::on(50, 2)
         .expect("in range")
-        .bright_params(BLOOM_MASK_FACTORY);
+        .bright_params(BLOOM_MASK_FACTORY, &regions);
     assert_eq!(bright.mode, 0);
-    assert_eq!(bright.padding, [0; 3]);
+    assert_eq!(bright.map_rects, 1);
+    assert_eq!(bright.fuel_rects, BLOOM_FUEL_REGIONS as i32);
+    assert_eq!(bright.padding, 0);
+    assert_eq!(bright.map[0], normalized_rect(crate::layout::MAIN_MAP));
+    assert_eq!(
+        bright.fuel[0],
+        normalized_rect(crate::layout::ALLOC_FUEL_BARS[0])
+    );
+    assert_eq!(
+        bright.fuel[3],
+        normalized_rect(crate::layout::CARGO_BAR)
+    );
+    assert_eq!(
+        bright.fuel[BLOOM_FUEL_REGIONS - 1],
+        normalized_rect(crate::layout::XFER_FUEL_BAR)
+    );
     assert_eq!(BLOOM_MASK_FACTORY, 0);
     assert_eq!(BLOOM_MASK_FLASH, 1);
     assert_eq!(
         BloomSettings::on(50, 2)
             .expect("in range")
-            .bright_params(BLOOM_MASK_FLASH)
+            .bright_params(BLOOM_MASK_FLASH, &regions)
             .mode,
         1
     );
+
+    // No region accepts a pixel: the lists are disabled, not just empty.
+    let none = BloomRegions::none();
+    let no_region = BloomSettings::on(50, 2)
+        .expect("in range")
+        .bright_params(BLOOM_MASK_FLASH, &none);
+    assert_eq!(no_region.map_rects, 0);
 }
 
 /// The composite uniform carries the three strengths as

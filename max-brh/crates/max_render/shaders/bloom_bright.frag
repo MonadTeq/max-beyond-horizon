@@ -1,7 +1,7 @@
 #version 450
 
 // Glow pass B1 — emissive mask + quarter-resolution downsample
-// (`max-brh-docs/development/bloom-design.md` §2.3, §3.2).
+// (`max-brh-docs/development/bloom-design.md` §2.3, §2.5, §3.2).
 //
 // The pass runs twice per frame, once per mask chain; the uniform `mode`
 // selects the chain:
@@ -18,6 +18,25 @@
 // (`S = 2`) / 4×4 (`S = 4`) block of a factory light with its background and
 // push it out of any exact-colour test. The glow itself is composited after the
 // anti-aliasing pass, so the visible halo is smooth and the mask stays exact.
+//
+// # Region gate
+//
+// The same palette slot is expanded by the runtime in several ways: unit sprites
+// use `component * 4`, the HD chrome and the FLC portraits `component * 4 + 3`,
+// the `.WRL` terrain `component * 255 / 63`. A UI asset built from an emissive
+// palette slot is therefore inside the ±`BLOOM_EPS` colour test no matter how the
+// tolerance is tuned (measured: the map-frame highlight (255,255,147) matches the
+// pale-yellow flash, the portrait greens match the fuel strip). The colour test
+// is therefore gated by rectangles in the uniform:
+//
+//   the map content rect  — factory lights (mode 0) and flashes (mode 1);
+//   the fuel-strip bars   — the fuel coverage (mode 0): the three `BARFUEL`
+//                           rows, the `VERTFUEL` cargo bar and the `SMBRFUEL`
+//                           X-FER bar.
+//
+// The rectangles are `[x0, y0, x1, y1]` normalised to the frame, so they are the
+// same at `S = 2` and `S = 4`; a tap is inside when its UV is in the rect. The
+// host builds them from `max_render::bloom::BloomRegions`.
 //
 // The pass runs at a quarter of the frame in both axes and writes four values
 // per output texel:
@@ -46,6 +65,15 @@ layout(set = 2, binding = 0) uniform sampler2D u_source;
 layout(set = 3, binding = 0) uniform BrightParams {
     // 0 = factory lights + fuel strip, 1 = explosion/muzzle flash.
     int mode;
+    // Number of valid map rects (0 or 1) and fuel rects (0..5).
+    int map_count;
+    int fuel_count;
+    // Padding to the 16-byte alignment of the first vec4.
+    int pad;
+    // Map content rect in normalised frame UV.
+    vec4 u_map[1];
+    // Fuel-strip bars in normalised frame UV.
+    vec4 u_fuel[5];
 } u_params;
 
 layout(location = 0) in vec2 v_uv;
@@ -78,7 +106,8 @@ const vec3 BLOOM_FUEL[3] = vec3[3](
 );
 
 // 3/255: the mask reads exact palette values, so the tolerance only absorbs
-// one rounding step.
+// one rounding step. The region gate, not a tighter tolerance, keeps the UI out
+// (see the header: the UI has the same palette slots at +3).
 const float BLOOM_EPS = 3.0 / 255.0;
 // Half a source texel: the four taps of the 2×2 grid (see the header).
 const float BLOOM_TAP_STEP = 0.5;
@@ -111,6 +140,30 @@ bool fuel(vec3 rgb) {
     return false;
 }
 
+// Normalised UV inside `[x0, y0, x1, y1]`; `x1`/`y1` are exclusive, so a pixel
+// at the last column of the rect passes its own centre and the next one does
+// not.
+bool in_rect(vec2 uv, vec4 rect) {
+    return all(greaterThanEqual(uv, rect.xy)) && all(lessThan(uv, rect.zw));
+}
+
+bool in_map(vec2 uv) {
+    return u_params.map_count > 0 && in_rect(uv, u_params.u_map[0]);
+}
+
+bool in_fuel(vec2 uv) {
+    for (int i = 0; i < 5; ++i) {
+        if (i >= u_params.fuel_count) {
+            break;
+        }
+        if (in_rect(uv, u_params.u_fuel[i])) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void main() {
     vec2 step_uv = BLOOM_TAP_STEP / vec2(textureSize(u_source, 0));
     vec3 sum = vec3(0.0);
@@ -121,17 +174,18 @@ void main() {
     // 2×2 taps around the quarter-texel centre: (-1,-1), (+1,-1), (-1,+1), (+1,+1).
     for (int i = 0; i < 4; ++i) {
         vec2 dir = vec2(float((i & 1) * 2 - 1), float(((i >> 1) & 1) * 2 - 1));
-        vec3 rgb = texture(u_source, v_uv + dir * step_uv).rgb;
+        vec2 tap_uv = v_uv + dir * step_uv;
+        vec3 rgb = texture(u_source, tap_uv).rgb;
 
         if (flash_chain) {
-            if (flash(rgb)) {
+            if (flash(rgb) && in_map(tap_uv)) {
                 sum += rgb;
                 hits += 1.0;
             }
-        } else if (factory(rgb)) {
+        } else if (factory(rgb) && in_map(tap_uv)) {
             sum += rgb;
             hits += 1.0;
-        } else if (fuel(rgb)) {
+        } else if (fuel(rgb) && in_fuel(tap_uv)) {
             fuel_hits += 1.0;
         }
     }

@@ -63,7 +63,35 @@
 //! The white explosion core (`(252,252,252)`, `(240,220,208)`) is deliberately
 //! **not** in the flash set: white is also the UI/text colour and would glow all
 //! over the screen. The halo of the yellow/orange core still spreads over it.
+//!
+//! # Regions: the colour sets alone are not enough
+//!
+//! The runtime expands a 6-bit palette component in more than one way: unit
+//! sprites use `component * 4` (the canonical palette value), the HD chrome and
+//! the FLC portraits use `component * 4 + 3`, and `.WRL` terrain stretches
+//! `component * 255 / 63`. The variants of one palette value differ by up to 3 —
+//! exactly [`BLOOM_EPS_BYTES`] — so a UI asset that uses an emissive palette
+//! slot lands inside the colour set however the tolerance is tuned. Measured on
+//! the real session frame `build/cap-ingame-real-s2.png`:
+//!
+//! | Class | UI colour (runtime) | Where |
+//! |---|---|---|
+//! | flash | (255,255,147) = (252,252,144) + 3 | map-frame highlight at x 630..634 and the zoom-slider handle |
+//! | fuel | (131,187,27) = (128,184,24) + 3 | green specks of the unit portrait (`CORNER_FLIC`) |
+//! | factory teal | (23,99,135) = (20,96,132) + 3 | the same portrait |
+//!
+//! The colour test is therefore gated by **regions** ([`BloomRegions`], the
+//! mirror of the `rect` lists of `shaders/bloom_bright.frag`): factory lights and
+//! flashes only inside the map content rectangle ([`crate::layout::MAIN_MAP`]),
+//! and the fuel strip only in the three `BARFUEL` rows, the `VERTFUEL` cargo bar
+//! and the `SMBRFUEL` X-FER bar ([`crate::layout::ALLOC_FUEL_BARS`],
+//! [`crate::layout::CARGO_BAR`], [`crate::layout::XFER_FUEL_BAR`]). The factory
+//! lights are gated too (although `bloom-design.md` §2.5 says "fire as is"): a
+//! live building light is only ever drawn in the map, while the portrait hit is
+//! a UI animation.
 
+use crate::buffer::PixelRect;
+use crate::layout;
 use crate::render_scale::{AaMode, RenderScale};
 
 /// Colour of the bright phase of the orange lamp cycles 21–24.
@@ -163,6 +191,114 @@ pub const BLOOM_MASK_FACTORY: i32 = 0;
 /// Mask chain selector of `shaders/bloom_bright.frag`: explosion/muzzle flash.
 pub const BLOOM_MASK_FLASH: i32 = 1;
 
+/// Fuel-strip rectangles the mask may glow in: the three `BARFUEL` rows of the
+/// allocation dialog, the `VERTFUEL` cargo bar and the `SMBRFUEL` X-FER bar
+/// (see [`BloomRegions`]).
+pub const BLOOM_FUEL_REGIONS: usize = 5;
+
+/// Allowed regions of the emissive mask, in logical `640×480` pixels.
+///
+/// The colour sets are gated by these rectangles so that a UI asset which uses
+/// an emissive palette slot outside its target zone never seeds the chain (see
+/// the module docs): factory lights and flashes live only in the map content
+/// rect, the fuel strip only in the allocation/cargo bars.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BloomRegions {
+    /// The map content rectangle ([`crate::layout::MAIN_MAP`]): factory lights
+    /// and explosion/muzzle flashes are only there.
+    pub map: PixelRect,
+    /// The fuel-strip bars, in [`BLOOM_FUEL_REGIONS`] order: the three
+    /// `BARFUEL` rows of the allocation dialog, the cargo `VERTFUEL` bar and
+    /// the X-FER `SMBRFUEL` bar.
+    pub fuel: [PixelRect; BLOOM_FUEL_REGIONS],
+}
+
+impl BloomRegions {
+    /// The documented regions of the game UI (`bloom-design.md` §2.5).
+    pub const fn documented() -> Self {
+        Self {
+            map: layout::MAIN_MAP,
+            fuel: [
+                layout::ALLOC_FUEL_BARS[0],
+                layout::ALLOC_FUEL_BARS[1],
+                layout::ALLOC_FUEL_BARS[2],
+                layout::CARGO_BAR,
+                layout::XFER_FUEL_BAR,
+            ],
+        }
+    }
+
+    /// No region accepts a pixel: every mask is empty (test/inspector grid).
+    pub const fn none() -> Self {
+        Self {
+            map: PixelRect::new(0, 0, 0, 0),
+            fuel: [PixelRect::new(0, 0, 0, 0); BLOOM_FUEL_REGIONS],
+        }
+    }
+
+    /// The documented regions with the two class groups enabled or disabled for
+    /// one frame (`bloom-design.md` §2.6).
+    ///
+    /// The map classes (factory lights and flashes) are only trusted while the
+    /// map content is visible without a UI overlay, and the fuel bars only while
+    /// one of their dialogs is open; `false` empties that group, so its colour
+    /// test can never become a mask seed.
+    pub const fn for_frame(map: bool, fuel: bool) -> Self {
+        let documented = Self::documented();
+
+        Self {
+            map: if map {
+                documented.map
+            } else {
+                PixelRect::new(0, 0, 0, 0)
+            },
+            fuel: if fuel {
+                documented.fuel
+            } else {
+                [PixelRect::new(0, 0, 0, 0); BLOOM_FUEL_REGIONS]
+            },
+        }
+    }
+
+    /// The point is inside the map content rect.
+    pub const fn contains_map(self, x: i32, y: i32) -> bool {
+        self.map.contains(x, y)
+    }
+
+    /// The point is inside one of the fuel-strip bars.
+    pub fn contains_fuel(self, x: i32, y: i32) -> bool {
+        self.fuel.iter().any(|rect| rect.contains(x, y))
+    }
+}
+
+impl Default for BloomRegions {
+    fn default() -> Self {
+        Self::documented()
+    }
+}
+
+/// The normalised `[x0, y0, x1, y1]` rect of the bright-pass uniform: the frame
+/// is always `640·S × 480·S`, so logical `640×480` coordinates divide straight
+/// through and the region is the same at every scale.
+fn normalized_rect(rect: PixelRect) -> [f32; 4] {
+    let width = layout::WINDOW_WIDTH as f32;
+    let height = layout::WINDOW_HEIGHT as f32;
+
+    [
+        rect.ulx as f32 / width,
+        rect.uly as f32 / height,
+        rect.lrx() as f32 / width,
+        rect.lry() as f32 / height,
+    ]
+}
+
+/// Size of [`BlurParams`] in the std140 layout the shader declares.
+pub const BLUR_PARAMS_BYTES: usize = 32;
+/// Size of [`BrightParams`] in the std140 layout: `int × 4` + `vec4 × 6`.
+pub const BRIGHT_PARAMS_BYTES: usize = 112;
+/// Size of [`BloomCompositeParams`] in the std140 layout.
+pub const BLOOM_COMPOSITE_PARAMS_BYTES: usize = 16;
+
 /// Brightness gain of the additive halo.
 ///
 /// A factory light is **one logical pixel** — after the quarter-resolution
@@ -176,13 +312,6 @@ pub const BLOOM_MASK_FLASH: i32 = 1;
 /// of §2.4 — is already at full mask amplitude and saturates: that is the
 /// documented, owner-decided case, not a chain artefact.
 pub const BLOOM_HALO_GAIN: f32 = 4.0;
-
-/// Size of [`BlurParams`] in the std140 layout the shader declares.
-pub const BLUR_PARAMS_BYTES: usize = 32;
-/// Size of [`BrightParams`] in the std140 layout.
-pub const BRIGHT_PARAMS_BYTES: usize = 16;
-/// Size of [`BloomCompositeParams`] in the std140 layout.
-pub const BLOOM_COMPOSITE_PARAMS_BYTES: usize = 16;
 
 /// Why a `--bloom` / `display.bloom` value was rejected
 /// ([`BloomSettings::parse_flag`]).
@@ -442,10 +571,24 @@ impl BloomSettings {
     }
 
     /// Uniform block of the bright pass for one mask chain.
-    pub const fn bright_params(self, mode: i32) -> BrightParams {
+    ///
+    /// `regions` is the geometric gate of the colour test ([`BloomRegions`]);
+    /// the rectangles are normalised to the frame, so the block is the same at
+    /// `S = 2` and `S = 4`.
+    pub fn bright_params(self, mode: i32, regions: &BloomRegions) -> BrightParams {
+        let mut fuel = [[0.0_f32; 4]; BLOOM_FUEL_REGIONS];
+
+        for (slot, rect) in fuel.iter_mut().zip(regions.fuel.iter()) {
+            *slot = normalized_rect(*rect);
+        }
+
         BrightParams {
             mode,
-            padding: [0; 3],
+            map_rects: i32::from(!regions.map.is_empty()),
+            fuel_rects: BLOOM_FUEL_REGIONS as i32,
+            padding: 0,
+            map: [normalized_rect(regions.map)],
+            fuel,
         }
     }
 
@@ -480,6 +623,24 @@ impl BloomSettings {
         BLOOM_FUEL_COLORS
             .iter()
             .any(|color| Self::close_to(rgb, *color))
+    }
+
+    /// The complete mask test of one tap: the colour of `mode` **and** the
+    /// allowed region of that class at the logical frame point `(x, y)`.
+    ///
+    /// This is the mirror of the `main` loop of `shaders/bloom_bright.frag`:
+    /// the shader tests the tap's normalised UV against the same rectangles.
+    /// `mode` is [`BLOOM_MASK_FACTORY`] (factory lights in the map, fuel in the
+    /// bars) or [`BLOOM_MASK_FLASH`] (flashes in the map).
+    pub fn is_mask_hit(mode: i32, rgb: [u8; 3], x: i32, y: i32, regions: &BloomRegions) -> bool {
+        let in_map = regions.contains_map(x, y);
+
+        if mode == BLOOM_MASK_FLASH {
+            in_map && Self::is_flash(rgb)
+        } else {
+            (in_map && Self::is_emissive(rgb))
+                || (regions.contains_fuel(x, y) && Self::is_fuel(rgb))
+        }
     }
 
     /// The per-channel ±[`BLOOM_EPS_BYTES`] comparison shared by the tests.
@@ -553,17 +714,27 @@ impl BloomSettings {
     }
 }
 
-/// Uniform block of `shaders/bloom_bright.frag` (std140: 16 bytes).
+/// Uniform block of `shaders/bloom_bright.frag` (std140: 112 bytes).
 ///
 /// `mode` selects the mask chain: [`BLOOM_MASK_FACTORY`] (factory lights in
 /// RGB, fuel coverage in alpha) or [`BLOOM_MASK_FLASH`] (the flash colours).
+/// The `map`/`fuel` lists are the region gate of the colour test; each rect is
+/// `[x0, y0, x1, y1]` normalised to the frame (see [`BloomRegions`]).
 #[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BrightParams {
     /// Chain selector ([`BLOOM_MASK_FACTORY`] / [`BLOOM_MASK_FLASH`]).
     pub mode: i32,
-    /// Padding to the 16-byte std140 block size.
-    pub padding: [i32; 3],
+    /// Number of valid `map` rectangles (0 or 1).
+    pub map_rects: i32,
+    /// Number of valid `fuel` rectangles (0..=[`BLOOM_FUEL_REGIONS`]).
+    pub fuel_rects: i32,
+    /// Padding to the 16-byte alignment of the first `vec4`.
+    pub padding: i32,
+    /// Map content rect: factory lights and flashes.
+    pub map: [[f32; 4]; 1],
+    /// Fuel-strip bars: the allocation rows, the cargo bar and the X-FER bar.
+    pub fuel: [[f32; 4]; BLOOM_FUEL_REGIONS],
 }
 
 /// Uniform block of `shaders/bloom_blur.frag` (std140: 32 bytes).

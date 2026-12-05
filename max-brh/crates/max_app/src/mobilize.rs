@@ -226,8 +226,8 @@ pub const CONTROL_BUTTONS: PixelRect = PixelRect::new(283, 293, 38, 174);
 pub const CONTROL_ROW: i32 = 19;
 /// Gold bar (`gold_background` 361,276,40,140).
 pub const GOLD_BAR: PixelRect = PixelRect::new(361, 276, 40, 140);
-/// Cargo slider (`Scrollbar` 421,301 — 441,416).
-pub const CARGO_BAR: PixelRect = PixelRect::new(421, 301, 20, 115);
+/// Cargo slider (`Scrollbar` 421,301 — 441,416; layout-owned for the fuel glow).
+pub const CARGO_BAR: PixelRect = max_render::layout::CARGO_BAR;
 /// Cargo counter above the slider (`xfer_amount_bounds` 421,276 — 441,286).
 pub const CARGO_AMOUNT: PixelRect = PixelRect::new(421, 276, 20, 10);
 

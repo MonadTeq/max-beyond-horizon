@@ -18,6 +18,68 @@ pub const WINDOW_HEIGHT: i32 = 480;
 /// Map area in the window: 7×7 cells of 64 px (`WINDOW_MAIN_MAP`).
 pub const MAIN_MAP: PixelRect = PixelRect::new(180, 18, 7 * 64, 7 * 64);
 
+/// Extraction allocation dialog bar (`CargoBarData::Draw`): x 174, 240×30.
+///
+/// The same rectangle is used for the raw/fuel/gold sections; the vertical
+/// offset of a section comes from [`ALLOC_SECTION_TOP`], the rows inside a
+/// section are [`ALLOC_BAR_STEP`] apart. The glow of the fuel strip is allowed
+/// only on the three fuel rows ([`ALLOC_FUEL_BARS`], `bloom-design.md` §2.5).
+pub const ALLOC_BAR: PixelRect = PixelRect::new(174, 0, 240, 30);
+/// Top `y` of the three allocation sections (Raw / Fuel / Gold).
+pub const ALLOC_SECTION_TOP: [i32; 3] = [70, 190, 310];
+/// Step between the three bars of one allocation section.
+pub const ALLOC_BAR_STEP: i32 = 37;
+/// The three `BARFUEL` rows of the allocation dialog (section index 1).
+pub const ALLOC_FUEL_BARS: [PixelRect; 3] =
+    [alloc_fuel_bar(0), alloc_fuel_bar(1), alloc_fuel_bar(2)];
+
+/// One `BARFUEL` row: the bar rectangle of the fuel section, `row` 0..2.
+const fn alloc_fuel_bar(row: i32) -> PixelRect {
+    PixelRect::new(
+        ALLOC_BAR.ulx,
+        ALLOC_SECTION_TOP[1] + row * ALLOC_BAR_STEP,
+        ALLOC_BAR.width,
+        ALLOC_BAR.height,
+    )
+}
+
+/// Cargo/mobilize dialog bar (`VERTFUEL`/`VERTRAW`/`VERTGOLD`): 20×115.
+///
+/// The bar material depends on the cargo kind, so only the fuel truck's
+/// `VERTFUEL` fill is a glow target (`bloom-design.md` §2.5).
+pub const CARGO_BAR: PixelRect = PixelRect::new(421, 301, 20, 115);
+
+/// X-FER transfer dialog size (`Window(ResourceID, WINDOW_MAIN_MAP)`: 308×162).
+pub const XFER_WINDOW_SIZE: (i32, i32) = (308, 162);
+/// X-FER bar inside its window (`Scrollbar` 44,89 — 267,105): 223×16.
+pub const XFER_BAR: PixelRect = PixelRect::new(44, 89, 223, 16);
+/// The `SMBRFUEL` bar of the X-FER dialog in frame coordinates.
+///
+/// The window is centred on [`MAIN_MAP`], so the bar is (293,249,223,16); only
+/// the fuel cargo draws `SMBRFUEL` there, which is the third fuel-strip target
+/// (`bloom-design.md` §2.5).
+pub const XFER_FUEL_BAR: PixelRect = xfer_fuel_bar();
+
+/// The X-FER window rectangle in the frame (`TransferMenu::layout`).
+const fn xfer_window_rect() -> PixelRect {
+    let ulx = MAIN_MAP.ulx + (MAIN_MAP.width - 1 - XFER_WINDOW_SIZE.0) / 2;
+    let uly = MAIN_MAP.uly + (MAIN_MAP.height - 1 - XFER_WINDOW_SIZE.1) / 2;
+
+    PixelRect::new(ulx, uly, XFER_WINDOW_SIZE.0, XFER_WINDOW_SIZE.1)
+}
+
+/// The X-FER fuel bar: the window origin plus the local bar rectangle.
+const fn xfer_fuel_bar() -> PixelRect {
+    let window = xfer_window_rect();
+
+    PixelRect::new(
+        window.ulx + XFER_BAR.ulx,
+        window.uly + XFER_BAR.uly,
+        XFER_BAR.width,
+        XFER_BAR.height,
+    )
+}
+
 /// Minimap in the panel (`WINDOW_MINIMAP`).
 pub const MINIMAP: PixelRect = PixelRect::new(15, 356, 112, 112);
 

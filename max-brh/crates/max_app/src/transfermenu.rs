@@ -70,8 +70,8 @@ use crate::menu::{blit_simple, draw_big_image_at, MenuButtonPair};
 use crate::panels::UiPalette;
 use crate::ui::Key;
 
-/// `XFERPIC` window size.
-pub const WINDOW_SIZE: (i32, i32) = (308, 162);
+/// `XFERPIC` window size (layout-owned for the fuel glow).
+pub const WINDOW_SIZE: (i32, i32) = max_render::layout::XFER_WINDOW_SIZE;
 
 /// Amount rectangle (141,15,29,20).
 pub const AMOUNT_RECT: PixelRect = PixelRect::new(141, 15, 29, 20);
@@ -95,8 +95,8 @@ pub const ARROW_RECT: PixelRect = PixelRect::new(141, 43, 31, 16);
 pub const LEFT_RECT: PixelRect = PixelRect::new(17, 89, 18, 17);
 /// Right button (278,89) 18×17.
 pub const RIGHT_RECT: PixelRect = PixelRect::new(278, 89, 18, 17);
-/// Bar (44,89,267,105) — 223×16.
-pub const SLIDER_RECT: PixelRect = PixelRect::new(44, 89, 223, 16);
+/// Bar (44,89,267,105) — 223×16 (layout-owned for the fuel glow).
+pub const SLIDER_RECT: PixelRect = max_render::layout::XFER_BAR;
 /// Bar button — `Rect(ulx-3, uly, width+6, height)` (`scrollbar.cpp:145`).
 pub const SLIDER_BUTTON_RECT: PixelRect = PixelRect::new(41, 89, 229, 16);
 

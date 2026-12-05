@@ -17,7 +17,7 @@
 | `luts/area_tex.bin` | `AreaTex` 160×560, RG8 (179 200 Б) |
 | `luts/search_tex.bin` | `SearchTex` 64×16, R8 (1 024 Б) |
 | `bloom.vert` | общий fullscreen-треугольник семи проходов блума |
-| `bloom_bright.frag` | блум B1/B1f — эмиссив-маски (огонь+бирюза+топливо / вспышки) + даунскейл до ¼ (`BrightParams.mode`) |
+| `bloom_bright.frag` | блум B1/B1f — эмиссив-маски (огонь+бирюза+топливо / вспышки) + регионы (§2.5) + даунскейл до ¼ (`BrightParams`) |
 | `bloom_blur.frag` | блум B2/B3 — сепарабельный Gaussian, направление в uniform `BlurParams` |
 | `bloom_composite.frag` | блум B4 — аддитивный композит кадра и двух размытых масок (`BloomCompositeParams`, `BLOOM_FUEL`) |
 
@@ -52,12 +52,16 @@ SPIR-V 1.0 (`--target-env vulkan1.0`) — минимум для Vulkan 1.0; фл
 Порядок ресурсов у всех проходов один (конвенция SDL3 GPU): `set 2` —
 фрагментные сэмплеры (FXAA/SMAA edge — 1, SMAA blend — 3, блум B1/B1f/B2/B2f —
 1, блум B4 — 3), `set 3` — uniform-блок (`BlurParams` 32 Б std140,
-`BrightParams` 16 Б, `BloomCompositeParams` 16 Б). Константы эмиссива блума
+`BrightParams` **112 Б** (4 int + `vec4 map[1]` + `vec4 fuel[5]`), `BloomCompositeParams`
+16 Б). Константы эмиссива блума
 (огонь `(180,100,0)`, бирюза `(20,96,132)`, вспышки `(252,252,144)`,
 `(252,252,0)`, `(252,168,0)`, `(252,68,0)`, топливо `(108,168,12)`,
 `(92,156,8)`, `(128,184,24)`, `BLOOM_EPS` = 3/255) продублированы в
 `max_render::bloom` — это тест-замок `bloom_tests`, менять их можно только
-парой.
+парой. Регионы маски (`bloom-design.md` §2.5) — `BloomRegions` в том же модуле:
+мап-контент-рект для огня/бирюзы/вспышек и три полосы `BARFUEL` + `VERTFUEL` +
+`SMBRFUEL` для топлива, нормализованные `[x0,y0,x1,y1]`; цветовой тест тапа
+проходит только внутри региона своего класса.
 
 ## LUT SMAA
 

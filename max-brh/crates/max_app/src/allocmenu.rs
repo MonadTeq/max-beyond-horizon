@@ -110,11 +110,11 @@ pub const RIGHT_ARROW_X: i32 = 421;
 /// Arrow size (`LFARO_OF`/`RTARO_OF` — 28×29).
 pub const ARROW_SIZE: (i32, i32) = (28, 29);
 /// Top Y of the sections (`MENU_CONTROL_DEF(…, 70/190/310, …)`).
-pub const SECTION_TOP: [i32; 3] = [70, 190, 310];
+pub const SECTION_TOP: [i32; 3] = max_render::layout::ALLOC_SECTION_TOP;
 /// Bar: `CargoBarData::Draw` — `rect = (174, uly, 414, uly + 30)`.
-pub const BAR_RECT: PixelRect = PixelRect::new(174, 0, 240, 30);
+pub const BAR_RECT: PixelRect = max_render::layout::ALLOC_BAR;
 /// Step of the bars inside a section (`data.rect.uly += 37`).
-pub const BAR_STEP: i32 = 37;
+pub const BAR_STEP: i32 = max_render::layout::ALLOC_BAR_STEP;
 /// `?` — `MNUBTN5U/D` 48×40 at (465,438).
 pub const HELP_RECT: PixelRect = PixelRect::new(465, 438, 48, 40);
 /// `Done` — `MNUBTN6U/D` 109×40 at (514,438).
