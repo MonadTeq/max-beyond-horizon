@@ -13,6 +13,7 @@ use std::sync::OnceLock;
 use max_assets::sprite::{decode_sprite, FrameInfo};
 use max_assets::ResArchive;
 use serde_json::Value;
+use max_resources_exporter::export::Class;
 use max_resources_exporter::png;
 use max_resources_exporter::{export_all, ExportOptions, ExportReport};
 
@@ -23,6 +24,7 @@ use max_resources_exporter::{export_all, ExportOptions, ExportReport};
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
+        .and_then(Path::parent)
         .and_then(Path::parent)
         .expect("корень репозитория")
         .to_path_buf()
@@ -54,7 +56,7 @@ fn shared() -> &'static Shared {
         let _ = fs::remove_dir_all(&root);
 
         let mut options = ExportOptions::defaults(repo_root());
-        options.out_root = root.clone();
+        options.assets_root = root.clone();
 
         let report = export_all(&options).expect("экспорт всех 93 типов");
 
@@ -62,10 +64,14 @@ fn shared() -> &'static Shared {
     })
 }
 
-/// The export directory: `out_root` *is* the unit directory (`.../units`), and the type
-/// directories sit right in it.
-fn units_dir(root: &Path) -> PathBuf {
-    root.to_path_buf()
+/// The directory of one type in its class root (`units/<TAG>` or `effects/<TAG>`).
+fn unit_dir(root: &Path, token: &str) -> PathBuf {
+    root.join(Class::of(token).dir()).join(token)
+}
+
+/// One class root (`units`/`effects`) under the export root.
+fn class_root(root: &Path, class: Class) -> PathBuf {
+    root.join(class.dir())
 }
 
 fn read_json(path: &Path) -> Value {
@@ -191,20 +197,35 @@ fn exports_all_93_unit_types_with_expected_counts() {
     assert_eq!(report.units.len(), 93, "все UnitType");
     assert_eq!(report.units.len(), max_core::enums::UnitType::COUNT);
 
-    // 93 directories, exactly one per type.
-    let mut dirs: Vec<String> = fs::read_dir(units_dir(&shared.root))
-        .expect("units")
-        .flatten()
-        .filter(|entry| entry.path().is_dir())
-        .map(|entry| entry.file_name().to_string_lossy().to_string())
-        .collect();
-    dirs.sort();
+    // One directory per type, in the class root of that type: 73 units + 20 effects.
+    let list_dirs = |class: Class| -> Vec<String> {
+        let mut dirs: Vec<String> = fs::read_dir(class_root(&shared.root, class))
+            .unwrap_or_else(|error| panic!("{}: {error}", class.dir()))
+            .flatten()
+            .filter(|entry| entry.path().is_dir())
+            .map(|entry| entry.file_name().to_string_lossy().to_string())
+            .collect();
 
-    let mut tokens: Vec<String> = report.units.iter().map(|unit| unit.token.clone()).collect();
-    tokens.sort();
+        dirs.sort();
+        dirs
+    };
+    let tokens_of = |class: Class| -> Vec<String> {
+        let mut tokens: Vec<String> = report
+            .class_units(class)
+            .iter()
+            .map(|unit| unit.token.clone())
+            .collect();
 
-    assert_eq!(dirs, tokens);
-    assert_eq!(dirs.len(), 93);
+        tokens.sort();
+        tokens
+    };
+
+    assert_eq!(list_dirs(Class::Units), tokens_of(Class::Units));
+    assert_eq!(list_dirs(Class::Effects), tokens_of(Class::Effects));
+    assert_eq!(list_dirs(Class::Units).len(), 73, "юнитов");
+    assert_eq!(list_dirs(Class::Effects).len(), 20, "эффектов");
+    assert!(list_dirs(Class::Effects).contains(&"AIREXPLD".to_string()));
+    assert!(list_dirs(Class::Units).contains(&"TANK".to_string()));
 
     // Portraits: 70 `P_*` + 22 fallbacks + MASTER without a resource (P_MASTER is not in MAX.RES,
     // a trimmed type).
@@ -229,20 +250,39 @@ fn exports_all_93_unit_types_with_expected_counts() {
     let buildings = report.units.iter().filter(|unit| unit.building).count();
     assert_eq!(buildings, 22, "зданий по флагу BUILDING");
 
-    // The manifest: header + 93 rows.
-    let manifest = fs::read_to_string(shared.root.join("manifest.csv")).expect("manifest.csv");
-    assert_eq!(manifest.lines().count(), 94);
-    assert!(manifest.starts_with("token,unit_type,name,dir,"));
+    // The manifest: one per class, header + the rows of that class.
+    let units_manifest = fs::read_to_string(class_root(&shared.root, Class::Units).join("manifest.csv"))
+        .expect("units/manifest.csv");
+    assert_eq!(units_manifest.lines().count(), 74);
+    assert!(units_manifest.starts_with("token,unit_type,name,dir,"));
     assert!(
-        manifest.contains("units/TANK"),
+        units_manifest.contains("units/TANK"),
         "manifest: каталог юнита — units/<TAG>"
     );
 
+    let effects_manifest =
+        fs::read_to_string(class_root(&shared.root, Class::Effects).join("manifest.csv"))
+            .expect("effects/manifest.csv");
+    assert_eq!(effects_manifest.lines().count(), 21);
+    assert!(
+        effects_manifest.contains("effects/AIREXPLD"),
+        "manifest: каталог эффекта — effects/<TAG>"
+    );
+    assert!(!effects_manifest.contains("units/TANK"));
+
     // The README with statistics.
-    let readme = fs::read_to_string(shared.root.join("README.md")).expect("README.md");
-    assert!(readme.contains("93"), "README: количество типов");
-    assert!(readme.contains("70"), "README: портреты/анимации");
-    assert!(readme.contains("units/"), "README: структура");
+    let units_readme =
+        fs::read_to_string(class_root(&shared.root, Class::Units).join("README.md"))
+            .expect("units/README.md");
+    assert!(units_readme.contains("73"), "README: количество типов");
+    assert!(units_readme.contains("70"), "README: портреты/анимации");
+    assert!(units_readme.contains("units/"), "README: структура");
+
+    let effects_readme =
+        fs::read_to_string(class_root(&shared.root, Class::Effects).join("README.md"))
+            .expect("effects/README.md");
+    assert!(effects_readme.contains("20"), "README эффектов: количество типов");
+    assert!(effects_readme.contains("effects/"), "README эффектов: структура");
 
     // The mapping check against SC_UNITS was performed.
     let check = report.sc_units.as_ref().expect("сверка SC_UNITS");
@@ -262,7 +302,7 @@ fn tank_has_body_turret_firing_shadow_portrait_and_animation() {
     }
 
     let shared = shared();
-    let dir = units_dir(&shared.root).join("TANK");
+    let dir = unit_dir(&shared.root, "TANK");
 
     let count = |sub: &str| {
         fs::read_dir(dir.join(sub))
@@ -339,7 +379,7 @@ fn sprite_json_matches_frame_info_for_every_unit() {
     let mut checked = 0;
 
     for unit in &shared.report.units {
-        let dir = units_dir(&shared.root).join(&unit.token);
+        let dir = unit_dir(&shared.root, &unit.token);
         let sprite_json_path = dir.join("sprites/sprite.json");
 
         // MASTER has no sprite in MAX.RES — sprite.json is not written.
@@ -478,7 +518,7 @@ fn animation_gif_is_a_valid_gif89a_with_flc_frames() {
     }
 
     let shared = shared();
-    let dir = units_dir(&shared.root).join("TANK");
+    let dir = unit_dir(&shared.root, "TANK");
     let bytes = fs::read(dir.join("animation/animation.gif")).expect("animation.gif");
     let (width, height, frames) = parse_gif(&bytes);
 
@@ -491,7 +531,7 @@ fn animation_gif_is_a_valid_gif89a_with_flc_frames() {
     assert_eq!(png_size(&dir.join("animation/frame_029.png")), (128, 128));
 
     // And for a building: a GIF exists wherever an FLC does.
-    let commtower = units_dir(&shared.root).join("COMMTWR");
+    let commtower = unit_dir(&shared.root, "COMMTWR");
     let bytes = fs::read(commtower.join("animation/animation.gif")).expect("COMMTWR animation.gif");
 
     assert_eq!(parse_gif(&bytes).2, 1, "у COMMTWR FLC из одного кадра");
@@ -506,7 +546,7 @@ fn units_without_resources_are_exported_with_notes() {
     let shared = shared();
 
     // MASTER is cut from the game: the tags exist in SC_UNITS, the resources are not in MAX.RES.
-    let master = units_dir(&shared.root).join("MASTER");
+    let master = unit_dir(&shared.root, "MASTER");
 
     assert!(master.is_dir(), "каталог MASTER всё равно создан");
     assert!(master.join("unit.json").is_file());
@@ -530,7 +570,7 @@ fn units_without_resources_are_exported_with_notes() {
     );
 
     // SUBMARNE: `S_SUBMAR` is missing from MAX.RES — the shadow is skipped with a note.
-    let submarine = units_dir(&shared.root).join("SUBMARNE");
+    let submarine = unit_dir(&shared.root, "SUBMARNE");
 
     assert!(submarine.is_dir());
     assert!(!submarine.join("shadow").exists(), "тени нет");
@@ -555,7 +595,7 @@ fn fallback_portrait_is_a_scaled_sprite_frame() {
     let shared = shared();
 
     // LNDEXPLD — no P_*: an 11×14 frame, a 300×240 fallback.
-    let dir = units_dir(&shared.root).join("LNDEXPLD");
+    let dir = unit_dir(&shared.root, "LNDEXPLD");
     let unit = read_json(&dir.join("unit.json"));
 
     assert_eq!(unit["portrait"]["source"], "fallback");
@@ -595,7 +635,7 @@ fn repeated_export_is_byte_identical_and_leaves_no_junk() {
     let _ = fs::remove_dir_all(&root);
 
     let mut options = ExportOptions::defaults(repo_root());
-    options.out_root = root.clone();
+    options.assets_root = root.clone();
 
     let first = export_all(&options).expect("первый экспорт");
     assert!(first.errors.is_empty());
@@ -603,15 +643,16 @@ fn repeated_export_is_byte_identical_and_leaves_no_junk() {
     let tree_before = collect_tree(&root);
 
     // Garbage that must disappear: an extra frame in a unit directory, a whole
-    // "foreign" type directory and a file in the units root.
+    // "foreign" type directory in both class roots and a file in the units root.
     fs::write(
-        units_dir(&root).join("TANK/sprites/frame_999.png"),
+        class_root(&root, Class::Units).join("TANK/sprites/frame_999.png"),
         b"junk",
     )
     .expect("мусорный кадр");
-    fs::create_dir_all(units_dir(&root).join("ZZZZ")).expect("мусорный каталог");
-    fs::write(units_dir(&root).join("ZZZZ/unit.json"), b"{}").expect("мусорный json");
-    fs::write(units_dir(&root).join("stray.txt"), b"stray").expect("мусорный файл");
+    fs::create_dir_all(class_root(&root, Class::Units).join("ZZZZ")).expect("мусорный каталог");
+    fs::write(class_root(&root, Class::Units).join("ZZZZ/unit.json"), b"{}").expect("мусорный json");
+    fs::write(class_root(&root, Class::Units).join("stray.txt"), b"stray").expect("мусорный файл");
+    fs::create_dir_all(class_root(&root, Class::Effects).join("ZZZZ")).expect("мусорный каталог");
 
     let second = export_all(&options).expect("повторный экспорт");
 
@@ -620,13 +661,17 @@ fn repeated_export_is_byte_identical_and_leaves_no_junk() {
     assert_eq!(second.pngs, first.pngs);
     assert_eq!(second.bytes, first.bytes);
 
-    assert!(!units_dir(&root).join("ZZZZ").exists(), "чужой каталог удалён");
+    assert!(!class_root(&root, Class::Units).join("ZZZZ").exists(), "чужой каталог удалён");
     assert!(
-        !units_dir(&root).join("stray.txt").exists(),
+        !class_root(&root, Class::Effects).join("ZZZZ").exists(),
+        "чужой каталог эффектов удалён"
+    );
+    assert!(
+        !class_root(&root, Class::Units).join("stray.txt").exists(),
         "лишний файл удалён"
     );
     assert!(
-        !units_dir(&root).join("TANK/sprites/frame_999.png").exists(),
+        !class_root(&root, Class::Units).join("TANK/sprites/frame_999.png").exists(),
         "лишний кадр удалён"
     );
 

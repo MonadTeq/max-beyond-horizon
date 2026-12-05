@@ -3,7 +3,7 @@
 //!
 //! * Images come from `MAX.RES` through the shared classifier
 //!   (`max-resources-viewer::model::classify_archive`), so the classes here are
-//!   the same ones the exporter writes to `max-brh-assets/images/`.
+//!   the same ones the exporter writes to the class directories of `game-assets/`.
 //! * Terrain tiles come from the 24 `*.WRL` maps: every map carries its own
 //!   tile bank, and the remaster needs one HD texture per **unique** tile
 //!   (tile banks repeat between the six maps of a planet and across planets),
@@ -98,13 +98,15 @@ fn class_of(info: &ResourceInfo) -> &'static str {
     }
 
     match (info.category, info.kind) {
-        (Category::Units, Kind::Sprite) => CLASS_NAMES[1],
-        (Category::Units, Kind::Shadow) => CLASS_NAMES[2],
-        (Category::Ui, Kind::Big) => CLASS_NAMES[5],
-        (Category::Ui, _) => CLASS_NAMES[4],
-        (Category::Misc, Kind::Sprite) if info.name.starts_with("I_") => CLASS_NAMES[7],
-        (Category::Misc, Kind::Big) => CLASS_NAMES[6],
-        (Category::Misc, _) => CLASS_NAMES[8],
+        (Category::Units | Category::Effects, Kind::Sprite) => CLASS_NAMES[1],
+        (Category::Units | Category::Effects, Kind::Shadow) => CLASS_NAMES[2],
+        (Category::UiPanels | Category::UiControls, Kind::Big) => CLASS_NAMES[5],
+        (Category::UiPanels | Category::UiControls, _) => CLASS_NAMES[4],
+        (Category::Misc | Category::Portraits, Kind::Sprite) if info.name.starts_with("I_") => {
+            CLASS_NAMES[7]
+        }
+        (Category::Misc | Category::Portraits, Kind::Big) => CLASS_NAMES[6],
+        (Category::Misc | Category::Portraits, _) => CLASS_NAMES[8],
         _ => CLASS_NAMES[9],
     }
 }

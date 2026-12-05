@@ -116,7 +116,7 @@ impl Fixture {
     fn with_source(label: &str, tag: &str, source: &[u8]) -> (std::path::PathBuf, String, u32) {
         let scale = crate::bank::scale_of_tag(tag).expect("fixtures carry a scale");
         let root = temp_dir(label);
-        let sources = root.join(format!("max-brh-assets/hd/sources_x{scale}"));
+        let sources = root.join(format!("game-assets/hd/sources_x{scale}"));
         std::fs::create_dir_all(&sources).unwrap();
         std::fs::write(
             sources.join(format!("{tag}.png")),

@@ -9,7 +9,7 @@
 //! preview   unit frames ──identity palette + opaque magenta fill──▶   target/ai-preview
 //! preview-ui  536 interface pictures ──identity RGBA + magenta fill──▶ target/ai-ui
 //! preview-tiles  unique tiles ──singles + 3x3 context sheets──▶       target/ai-tiles
-//! portraits  P_* portraits + FLC frames ──window palette, identity──▶  max-brh-assets/hd/portraits
+//! portraits  P_* portraits + FLC frames ──window palette, identity──▶  game-assets/hd/portraits
 //! quantize  AI picture ──source index set + nearest coverage──▶       target/art-bank-quantized
 //! quantize-ui  AI UI picture ──own palette + original mask──▶          target/art-bank-ui-quantized
 //! quantize-tiles  AI sheet ──centre cut + map palette + seam lock──▶  target/art-bank-quantized-tiles
@@ -68,7 +68,7 @@
 //! `remaster-encode`: it never enters the `game-client` workspace and contains no game
 //! code. It reads `origins/max-original/` through the client's decoders
 //! (`max_assets`/`max_render`/`max_app`) and writes only into
-//! `max-brh-assets/hd/` (committed) and `target/` (ignored).
+//! `game-assets/hd/` (committed) and `target/` (ignored).
 
 pub mod background;
 pub mod bank;

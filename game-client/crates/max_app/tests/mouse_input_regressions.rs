@@ -864,7 +864,7 @@ fn manual_menu_item_turns_reaction_fire_off_and_allows_the_hover_click() {
 /// it.
 ///
 /// The Interplay manual allows aircraft to "fly to any square … park in any
-/// square" (`max-brh-assets/text/manual.txt:3365-3367`), and `Access_IsAccessible`
+/// square" (`game-assets/text/manual.txt:3365-3367`), and `Access_IsAccessible`
 /// blocks an aircraft's destination only with another **air** unit
 /// (`access.cpp:131-137`). C++ `GameManager_GetWindowCursor` ends the click on
 /// `CURSOR_FRIEND` (`game_manager.cpp:4456-4457`) and selects the own unit

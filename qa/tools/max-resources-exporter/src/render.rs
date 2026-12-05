@@ -1,6 +1,6 @@
 //! Rasterization of resources into RGBA: palettes, transparency, frame strips.
 //!
-//! The conventions are the same as in `max-brh-assets` (`qa/tools/max-resources-viewer`), so
+//! The conventions are the same as in `game-assets` (`qa/tools/max-resources-viewer`), so
 //! the unit export stays compatible with the existing one:
 //!
 //! * sprites (`COMMTWR`…`WALDO`) are indexed by `COLOR.PAL`, whose
@@ -10,7 +10,7 @@
 //!   is transparent;
 //! * `sheet.png` — a horizontal frame strip aligned by the hotspot
 //!   (`hotx/hoty`), so the animation does not "jump" (the layout is 1:1 with
-//!   `max-brh-assets/README.md`, the "Frame strip" section);
+//!   `game-assets/README.md`, the "Frame strip" section);
 //! * the `P_*` portrait is a 300×240 big image: its indices are mapped through
 //!   the **window palette** (`FRAMEPIC`), which is what `CargoMenu`/`BuildMenu` do
 //!   (`WindowManager_LoadBigImage(..., palette_from_image = false)`); the frame
@@ -25,7 +25,7 @@ use max_render::palette::Palette;
 
 use crate::png::RgbaImage;
 
-/// Shadow alpha in the export (as in `max-brh-assets`: a `_mask` PNG).
+/// Shadow alpha in the export (as in `game-assets`: a `_mask` PNG).
 pub const SHADOW_ALPHA: u8 = 160;
 
 /// The factor from the 6-bit palette to 8-bit (`Palette::SIX_BIT_SCALE`).
@@ -146,7 +146,7 @@ pub fn big_image_image(image: &BigImage, colors: &[[u8; 3]; 256]) -> RgbaImage {
 }
 
 // ---------------------------------------------------------------------------
-// Frame strip (as in `max-brh-assets/README.md`, the "Frame strip" section)
+// Frame strip (as in `game-assets/README.md`, the "Frame strip" section)
 // ---------------------------------------------------------------------------
 
 /// The strip's common anchor: the maximum of the positive hotspots per axis.

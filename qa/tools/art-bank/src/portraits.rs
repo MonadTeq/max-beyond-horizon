@@ -6,7 +6,7 @@
 //! on it. This module therefore exports the **identity reference** of every
 //! portrait — the palette-expanded RGBA picture at its original resolution, fully
 //! bright, exactly the colours the game draws — into
-//! `max-brh-assets/hd/portraits/<RES>/` and fixes the tag contract a later
+//! `game-assets/hd/portraits/<RES>/` and fixes the tag contract a later
 //! replacement must follow. It never encodes, never freezes and never feeds the
 //! bank: the client has no loader for these tags yet.
 //!
@@ -53,7 +53,7 @@ use crate::data::GameData;
 use crate::png;
 use crate::tile_scale::MapPalette;
 
-/// Directory of the portrait catalog inside the bank (`max-brh-assets/hd/portraits`).
+/// Directory of the portrait catalog inside the bank (`game-assets/hd/portraits`).
 pub const PORTRAITS_DIR: &str = "portraits";
 /// Manifest file name inside the catalog.
 pub const MANIFEST_FILE: &str = "manifest.json";

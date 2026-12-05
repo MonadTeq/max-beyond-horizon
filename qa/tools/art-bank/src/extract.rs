@@ -435,7 +435,7 @@ impl AssetSink for BankSink<'_> {
         self.bytes += bytes.len() as u64;
 
         // The freeze list is relative to the bank root, so it can be verified from
-        // `max-brh-assets/hd` with any sha256 tool.
+        // `game-assets/hd` with any sha256 tool.
         let relative = format!(
             "{}/{}",
             self.directory

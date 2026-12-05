@@ -6,7 +6,7 @@ picture in full color and the fixed tag contract, under which the
 substitution will be laid later.
 
 ```
-max-brh-assets/hd/portraits/
+game-assets/hd/portraits/
 ├── README.md                  this file (the contract)
 ├── manifest.json              RES → the tags, the sizes, SHA-256 (generated)
 ├── TANK/

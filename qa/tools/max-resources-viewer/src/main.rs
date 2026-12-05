@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! max-resources-viewer                      # UI (needs --features sdl)
-//! max-resources-viewer --export MAX.RES COLOR.PAL max-brh-assets
+//! max-resources-viewer --export MAX.RES COLOR.PAL game-assets
 //! max-resources-viewer --report MAX.RES
 //! ```
 //!
@@ -248,8 +248,15 @@ fn report_text(stats: &ClassificationStats) -> String {
 
     out.push_str(&format!("entries: {}\n", stats.entries));
     out.push_str(&format!(
-        "images: {} (ui {}, sprites/units {}, misc {})\n",
-        stats.images, stats.ui, stats.units, stats.misc
+        "images: {} (ui/panels {}, ui/controls {}, units/sprites {}, units/portraits {}, \
+         effects/sprites {}, misc {})\n",
+        stats.images,
+        stats.panels,
+        stats.controls,
+        stats.unit_sprites,
+        stats.portraits,
+        stats.effect_sprites,
+        stats.misc
     ));
     out.push_str(&format!(
         "kinds: simple {}, big {}, sprite {}, shadow {}, cursor {}\n",

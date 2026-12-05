@@ -25,7 +25,7 @@ const SIGNATURE: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
 /// In `max_app/src/qa/png.rs` the limit was 8192 (frames of 640×480); here it is raised:
 /// the body frame strip (`sprites/sheet.png`) for `INFANTRY` and `COMMANDO` is up to
 /// ~25 000 px wide (200 frames, the cell widens by the hotspot,
-/// see `max-brh-assets/README.md`, the "Frame strip" section), and such a PNG is legal. The limit
+/// see `game-assets/README.md`, the "Frame strip" section), and such a PNG is legal. The limit
 /// stays a guard against a corrupt header, not a format restriction.
 pub const MAX_DIMENSION: u32 = 32768;
 

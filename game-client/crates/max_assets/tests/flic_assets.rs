@@ -1,6 +1,6 @@
 //! FLC resources of `MAX.RES` on real data: all 71 `flc-ref` records.
 //!
-//! * `MAX.RES` contains 71 reference records (`flc-ref` in `max-brh-assets/images/manifest.csv`):
+//! * `MAX.RES` contains 71 reference records (`flc-ref` in `game-assets/manifest.csv`):
 //!   the record body is the ASCIIZ name of a `*.FLC` file next to the archive (like the `*.SPW` references,
 //!   `origins/max-original-dasm/formats/spw.md` §1);
 //! * `manifest.csv` fixes the `index/offset/size/ref` of these records — the test
@@ -51,10 +51,7 @@ struct ManifestRow {
 }
 
 fn manifest_flc_rows() -> Option<Vec<ManifestRow>> {
-    let path = repo_root()
-        .join("max-brh-assets")
-        .join("images")
-        .join("manifest.csv");
+    let path = repo_root().join("game-assets").join("manifest.csv");
     let text = fs::read_to_string(&path).ok()?;
     let mut lines = text.lines();
     let header = lines.next()?;
@@ -172,7 +169,7 @@ fn max_res_has_71_flc_reference_records() {
 #[ignore = "requires the real 71 FLC records in MAX.RES; FLC decoding is covered by the synthetic tests in tests/flic_vectors.rs (vectors_match_cpp_flicsmgr_for_every_frame, decodes_byte_run_and_literal_frames, decodes_delta_flc_skip_last_byte_and_runs)"]
 #[test]
 fn max_res_flc_records_match_the_generated_manifest() {
-    let rows = manifest_flc_rows().expect("max-brh-assets/images/manifest.csv");
+    let rows = manifest_flc_rows().expect("game-assets/manifest.csv");
     let max_res = data_dir().join("MAX.RES");
 
     assert!(

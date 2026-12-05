@@ -17,6 +17,8 @@
 //! (`*.spw`/`*.wrl`/`*.flc`/`*.msc`/`*.mve`), a TTF (`FONT_*`), text/a script
 //! (`ATTRIBS`, `CLANATRB`, `TIPS`, …) or binary data (`D_*`).
 
+use std::collections::{BTreeMap, HashSet};
+
 use max_assets::cursor::{CursorDescriptor, CURSOR_RESOURCES};
 use max_assets::image::{BigImage, SimpleImage};
 use max_assets::res::{parse_file_ref, ResArchive, ResEntry};
@@ -58,35 +60,51 @@ impl Kind {
     }
 }
 
-/// Export category.
+/// Export category — the class directory of the reference export.
+///
+/// The classes split the `MAX.RES` images by what they are in the game:
+/// static interface art, interface widgets, unit art, effect art, unit
+/// portraits and the non-interface misc pictures ([`Category::dir`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Category {
-    /// Interface: window background, panels, buttons, fields, counters.
-    Ui,
-    /// Unit/building sprites and their shadows (COMMTWR…WALDO, S_*).
+    /// Static interface art: window chrome, panels, backgrounds, bars, counters.
+    UiPanels,
+    /// Interface widgets: buttons, toggles, arrows, sliders and cursors.
+    UiControls,
+    /// Unit/building sprites and their shadows (COMMTWR…WALDO, `S_*`).
     Units,
-    /// Icons, portraits, markers, logos, cursors, etc.
+    /// Effect sprites: explosions, smoke, rockets/projectiles and debris.
+    Effects,
+    /// Unit portraits: the `P_*`/`A_*` big images (300×240 / 200×128).
+    Portraits,
+    /// Non-interface misc art: icons, markers, planet pictures, logos.
     Misc,
-    /// Not an image (does not go into images/).
+    /// Not an image (does not go into the export tree).
     NonImage,
 }
 
 impl Category {
-    /// The `images/…` subdirectory name (`None` for non-images).
+    /// The class directory relative to the export root (`None` for non-images).
     pub const fn dir(self) -> Option<&'static str> {
         match self {
-            Self::Ui => Some("ui"),
-            Self::Units => Some("sprites/units"),
+            Self::UiPanels => Some("ui/panels"),
+            Self::UiControls => Some("ui/controls"),
+            Self::Units => Some("units/sprites"),
+            Self::Effects => Some("effects/sprites"),
+            Self::Portraits => Some("units/portraits"),
             Self::Misc => Some("misc"),
             Self::NonImage => None,
         }
     }
 
-    /// A caption for the UI/README.
+    /// A caption for the UI, the manifest and the report.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Ui => "ui",
-            Self::Units => "sprites/units",
+            Self::UiPanels => "ui/panels",
+            Self::UiControls => "ui/controls",
+            Self::Units => "units/sprites",
+            Self::Effects => "effects/sprites",
+            Self::Portraits => "units/portraits",
             Self::Misc => "misc",
             Self::NonImage => "non-image",
         }
@@ -226,10 +244,10 @@ impl ResourceInfo {
         name
     }
 
-    /// Path relative to the export root (`images/ui/...`).
+    /// Path relative to the export root (`ui/panels/...`).
     pub fn relative_path(&self) -> Option<String> {
         let dir = self.category.dir()?;
-        Some(format!("images/{dir}/{}", self.file_name()))
+        Some(format!("{dir}/{}", self.file_name()))
     }
 
     /// A caption for the UI list.
@@ -312,6 +330,21 @@ pub const UNIT_SPRITES: [&str; 92] = [
     "SEAMINE", "HARVSTER", "WALDO",
 ];
 
+/// Effect `UnitType`s (`effects`): explosions, smoke, rockets/projectiles and debris.
+///
+/// They are ordinary `UnitType`s in the original data (the simulation spawns them),
+/// but they are effect art rather than units: no `SC_UNITS` portrait, no FLC.
+pub const EFFECT_TYPES: [&str; 20] = [
+    "LNDEXPLD", "HITEXPLD", "BLDEXPLD", "AIREXPLD", "SEAEXPLD", "RKTSMOKE", "ROCKET", "TORPEDO",
+    "ALNMISSL", "ALNTBALL", "ALNABALL", "LRGRUBLE", "SMLRUBLE", "LRGTAPE", "SMLTAPE", "LRGSLAB",
+    "SMLSLAB", "LRGCONES", "SMLCONES", "TRPBUBLE",
+];
+
+/// Shadows of the effect types. The `S_*` tags are 8 characters, so the effect
+/// token is truncated (`S_LRGRBL` for `LRGRUBLE`); the list is explicit.
+pub const EFFECT_SHADOWS: [&str; 6] =
+    ["S_LRGRBL", "S_SMLRBL", "S_LRGSLA", "S_SMLSLA", "S_LRGCON", "S_SMLCON"];
+
 /// Resource/deposit marker tags (`misc`).
 const MARKER_PREFIXES: [&str; 6] = ["RAWMSK", "FUELMK", "GOLDMK", "SMRWMK", "SMFLMK", "SMGDMK"];
 
@@ -319,16 +352,34 @@ const MARKER_PREFIXES: [&str; 6] = ["RAWMSK", "FUELMK", "GOLDMK", "SMRWMK", "SMF
 const PLANET_PICTURES: [&str; 5] = ["SNOW_PIC", "CRTR_PIC", "GREN_PIC", "DSRT_PIC", "STAR_PIC"];
 
 /// Classifies all archive records (in file order, with duplicates).
+///
+/// Two passes: the interface tags are first grouped into widgets (the tags that
+/// come in a state pair — down/up, on/off, disabled), because a widget is only
+/// recognisable by its sibling state; then every record is classified.
 pub fn classify_archive(archive: &ResArchive) -> Vec<ResourceInfo> {
-    archive
-        .list()
+    let entries = archive.list();
+    let controls = control_tags(entries.iter().map(|entry| entry.name.as_str()));
+
+    entries
         .iter()
-        .map(|entry| classify_entry(archive, entry))
+        .map(|entry| classify_entry_with(archive, entry, &controls))
         .collect()
 }
 
-/// Classifies a single record.
+/// Classifies a single record without the archive-wide widget context.
+///
+/// A widget whose state sibling lives in the same archive is classified as a
+/// static panel here; [`classify_archive`] is the context-aware entry point.
 pub fn classify_entry(archive: &ResArchive, entry: &ResEntry) -> ResourceInfo {
+    classify_entry_with(archive, entry, &HashSet::new())
+}
+
+/// Classifies a single record with the archive-wide widget set.
+fn classify_entry_with(
+    archive: &ResArchive,
+    entry: &ResEntry,
+    controls: &HashSet<String>,
+) -> ResourceInfo {
     let bytes = entry_bytes(archive, entry);
     let name = entry.name.as_str();
     let mut info = ResourceInfo {
@@ -471,7 +522,7 @@ pub fn classify_entry(archive: &ResArchive, entry: &ResEntry) -> ResourceInfo {
     }
 
     if info.kind.is_image() {
-        info.category = image_category(name, info.kind);
+        info.category = image_category(name, info.kind, controls);
     } else {
         let (non_image, file_ref) = classify_non_image(name, bytes);
         info.non_image = Some(non_image);
@@ -565,25 +616,137 @@ fn decode_cursor_any(bytes: &[u8]) -> Option<CursorDescriptor> {
     (bytes.len() == expected).then_some(cursor)
 }
 
-/// The image category by tag/format.
-pub fn image_category(name: &str, kind: Kind) -> Category {
+/// The image category by tag/format and the archive-wide widget set.
+pub fn image_category(name: &str, kind: Kind, controls: &HashSet<String>) -> Category {
     if kind == Kind::NonImage {
         return Category::NonImage;
     }
     if kind == Kind::Shadow {
-        return Category::Units;
+        return if EFFECT_SHADOWS.contains(&name) {
+            Category::Effects
+        } else {
+            Category::Units
+        };
     }
     if kind == Kind::Sprite && UNIT_SPRITES.contains(&name) {
-        return Category::Units;
+        return if EFFECT_TYPES.contains(&name) {
+            Category::Effects
+        } else {
+            Category::Units
+        };
     }
     if is_misc(name) {
-        return Category::Misc;
+        return if is_portrait(name) {
+            Category::Portraits
+        } else if CURSOR_RESOURCES.contains(&name) {
+            Category::UiControls
+        } else {
+            Category::Misc
+        };
+    }
+    if is_control(name, controls) {
+        return Category::UiControls;
     }
 
-    Category::Ui
+    Category::UiPanels
 }
 
-/// The tag belongs to `misc` (icons, portraits, markers, logos, cursors…).
+/// The tag is a unit portrait: a `P_*` or `A_*` big image.
+pub fn is_portrait(name: &str) -> bool {
+    name.starts_with("P_") || name.starts_with("A_")
+}
+
+/// The interface tag is a widget with a state.
+///
+/// `controls` is the archive-wide widget set from [`control_tags`]; the
+/// single-tag rules below cover the widgets without a sibling state (a slider,
+/// a zoom pointer, the end-turn buttons).
+pub fn is_control(name: &str, controls: &HashSet<String>) -> bool {
+    if controls.contains(name) {
+        return true;
+    }
+    if matches!(name, "CHECKED" | "UNCHKED" | "PRFSLIDE" | "ZOOMPTR") {
+        return true;
+    }
+    if name == "ENDTRN_U" || name.ends_with("_ENDT_D") || name.ends_with("_ENDT_U") {
+        return true;
+    }
+    if matches!(name, "CRGSELDX" | "CRGSELUX") {
+        return true;
+    }
+
+    false
+}
+
+/// The tags that form a widget state pair: `_U`/`_D`, `_UP`/`_DN`, `_ON`/`_OF(F)`,
+/// `_BUP`/`_BDN`, the disabled `_X`, and the menu-button and arrow variants
+/// without a separator (`MNUBTN1U`, `FILE10UP`, `MNUDAROU`, `DPTBAYUP`).
+///
+/// A tag is a widget only when its stem is shared by at least two different
+/// states; a lone `_D` tag (a static picture that merely ends in `D`) is not.
+pub fn control_tags<'a>(names: impl IntoIterator<Item = &'a str>) -> HashSet<String> {
+    let mut states: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
+
+    for name in names {
+        if let Some((stem, state)) = split_widget_state(name) {
+            states.entry(stem).or_default().push((name, state));
+        }
+    }
+
+    let mut controls = HashSet::new();
+
+    for members in states.values() {
+        let distinct: HashSet<&str> = members.iter().map(|(_, state)| *state).collect();
+
+        if distinct.len() >= 2 {
+            controls.extend(members.iter().map(|(tag, _)| (*tag).to_string()));
+        }
+    }
+
+    controls
+}
+
+/// Splits a widget tag into `(stem, state suffix)`; `None` for a static picture.
+fn split_widget_state(tag: &str) -> Option<(&str, &str)> {
+    // Separated states, longest suffix first.
+    for suffix in ["_BUP", "_BDN", "_OFF", "_ON", "_UP", "_DN", "_OF", "_U", "_D", "_X"] {
+        if let Some(stem) = tag.strip_suffix(suffix) {
+            if !stem.is_empty() {
+                return Some((stem, suffix));
+            }
+        }
+    }
+    // `PURCHON`/`PURCHOFF`, `RETURNON`/`RETURNOF`, `LIGHTON`/`LIGHTOFF`.
+    for suffix in ["OFF", "ON", "OF"] {
+        if let Some(stem) = tag.strip_suffix(suffix) {
+            if stem.len() > 3 {
+                return Some((stem, suffix));
+            }
+        }
+    }
+    // `FILE10UP`/`FILE10DN`, `DPTBAYUP`/`DPTBAYDN`, `DPTMNUUP`/`DPTMNUDN`.
+    for suffix in ["UP", "DN"] {
+        if let Some(stem) = tag.strip_suffix(suffix) {
+            if stem.len() > 4 && stem.chars().all(|ch| ch.is_ascii_alphanumeric()) {
+                return Some((stem, suffix));
+            }
+        }
+    }
+    // `MNUBTN1U`/`MNUBTN1D`, `MNUDAROU`/`MNUDAROD` and the other menu arrows.
+    for suffix in ["U", "D"] {
+        if let Some(stem) = tag.strip_suffix(suffix) {
+            let digit_before = stem.ends_with(|ch: char| ch.is_ascii_digit());
+
+            if digit_before || (tag.starts_with("MNU") && tag.contains("ARO")) {
+                return Some((stem, suffix));
+            }
+        }
+    }
+
+    None
+}
+
+/// The tag belongs to the misc family (icons, portraits, markers, logos, cursors…).
 pub fn is_misc(name: &str) -> bool {
     if CURSOR_RESOURCES.contains(&name) {
         return true;
@@ -713,11 +876,17 @@ pub struct ClassificationStats {
     pub entries: usize,
     /// Images.
     pub images: usize,
-    /// UI.
-    pub ui: usize,
-    /// Units/buildings/shadows.
-    pub units: usize,
-    /// Other.
+    /// `ui/panels` — static interface art.
+    pub panels: usize,
+    /// `ui/controls` — interface widgets and cursors.
+    pub controls: usize,
+    /// `units/sprites` — unit/building sprites and shadows.
+    pub unit_sprites: usize,
+    /// `effects/sprites` — effect sprites and shadows.
+    pub effect_sprites: usize,
+    /// `units/portraits` — `P_*`/`A_*` portraits.
+    pub portraits: usize,
+    /// `misc` — icons, markers, planet pictures, logos.
     pub misc: usize,
     /// Non-images.
     pub non_images: usize,
@@ -757,8 +926,11 @@ impl ClassificationStats {
             if info.kind.is_image() {
                 stats.images += 1;
                 match info.category {
-                    Category::Ui => stats.ui += 1,
-                    Category::Units => stats.units += 1,
+                    Category::UiPanels => stats.panels += 1,
+                    Category::UiControls => stats.controls += 1,
+                    Category::Units => stats.unit_sprites += 1,
+                    Category::Effects => stats.effect_sprites += 1,
+                    Category::Portraits => stats.portraits += 1,
                     Category::Misc => stats.misc += 1,
                     Category::NonImage => {}
                 }
@@ -818,12 +990,122 @@ mod tests {
 
     #[test]
     fn unit_category_covers_sprites_and_shadows() {
-        assert_eq!(image_category("TANK", Kind::Sprite), Category::Units);
-        assert_eq!(image_category("COMMTWR", Kind::Sprite), Category::Units);
-        assert_eq!(image_category("S_TANK", Kind::Shadow), Category::Units);
-        assert_eq!(image_category("FRAMEPIC", Kind::Big), Category::Ui);
-        assert_eq!(image_category("PANELTOP", Kind::Simple), Category::Ui);
-        assert_eq!(image_category("HANDPTR", Kind::Cursor), Category::Misc);
+        let controls = control_tags(["FRAMEPIC", "PANELTOP", "BUILD_ON", "BUILD_OF"]);
+
+        assert_eq!(
+            image_category("TANK", Kind::Sprite, &controls),
+            Category::Units
+        );
+        assert_eq!(
+            image_category("COMMTWR", Kind::Sprite, &controls),
+            Category::Units
+        );
+        assert_eq!(
+            image_category("S_TANK", Kind::Shadow, &controls),
+            Category::Units
+        );
+        assert_eq!(
+            image_category("FRAMEPIC", Kind::Big, &controls),
+            Category::UiPanels
+        );
+        assert_eq!(
+            image_category("PANELTOP", Kind::Simple, &controls),
+            Category::UiPanels
+        );
+        assert_eq!(
+            image_category("BUILD_ON", Kind::Simple, &controls),
+            Category::UiControls
+        );
+        assert_eq!(
+            image_category("HANDPTR", Kind::Cursor, &controls),
+            Category::UiControls
+        );
+    }
+
+    #[test]
+    fn effect_sprite_and_shadow_are_effects() {
+        let controls = HashSet::new();
+
+        assert_eq!(
+            image_category("AIREXPLD", Kind::Sprite, &controls),
+            Category::Effects
+        );
+        assert_eq!(
+            image_category("S_LRGRBL", Kind::Shadow, &controls),
+            Category::Effects
+        );
+        assert_eq!(
+            image_category("ALNTBALL", Kind::Sprite, &controls),
+            Category::Effects
+        );
+        assert_eq!(
+            image_category("TANK", Kind::Sprite, &controls),
+            Category::Units
+        );
+        assert_eq!(
+            image_category("S_TANK", Kind::Shadow, &controls),
+            Category::Units
+        );
+    }
+
+    #[test]
+    fn portraits_are_a_separate_class() {
+        let controls = HashSet::new();
+
+        assert_eq!(
+            image_category("P_TANK", Kind::Big, &controls),
+            Category::Portraits
+        );
+        assert_eq!(
+            image_category("A_AIRTRN", Kind::Big, &controls),
+            Category::Portraits
+        );
+        assert_eq!(
+            image_category("SNOW_PIC", Kind::Big, &controls),
+            Category::Misc
+        );
+        assert_eq!(
+            image_category("I_TANK", Kind::Sprite, &controls),
+            Category::Misc
+        );
+    }
+
+    #[test]
+    fn widget_state_pairs_are_detected_by_their_sibling() {
+        let controls = control_tags([
+            "BUILD_ON",
+            "BUILD_OF",
+            "SELAIR_D",
+            "SELAIR_U",
+            "FILE1_UP",
+            "FILE1_DN",
+            "MNUBTN1U",
+            "MNUBTN1D",
+            "FILE10UP",
+            "FILE10DN",
+            "DPTBAYUP",
+            "DPTBAYDN",
+            "PANELTOP",
+            "MINI_X",
+            "BARGOLD",
+        ]);
+
+        assert!(controls.contains("BUILD_ON"));
+        assert!(controls.contains("BUILD_OF"));
+        assert!(controls.contains("SELAIR_D"));
+        assert!(controls.contains("FILE1_DN"));
+        assert!(controls.contains("MNUBTN1D"));
+        assert!(controls.contains("FILE10DN"));
+        assert!(controls.contains("DPTBAYDN"));
+        assert!(!controls.contains("PANELTOP"));
+        assert!(!controls.contains("MINI_X"));
+        assert!(!controls.contains("BARGOLD"));
+
+        // The separated-state suffixes are recognised on their own.
+        assert_eq!(split_widget_state("R_ETA__D"), Some(("R_ETA_", "_D")));
+        assert_eq!(split_widget_state("PURCHON"), Some(("PURCH", "ON")));
+        assert_eq!(split_widget_state("PANELTOP"), None);
+        assert_eq!(split_widget_state("BARGOLD"), None);
     }
 
     #[test]

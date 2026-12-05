@@ -5,7 +5,7 @@
 //!
 //! ```sh
 //! cargo run --release
-//! cargo run --release -- --out ../../../max-brh-assets/units --only TANK,MININGST
+//! cargo run --release -- --out ../../../game-assets --only TANK,MININGST
 //! ```
 //!
 //! Flags: `--res`, `--pal`, `--flc-dir`, `--units`, `--out`, `--patches`,
@@ -15,7 +15,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{bail, Result};
-use max_resources_exporter::{export_all, export::summary, ExportOptions};
+use max_resources_exporter::export::{summary, Class};
+use max_resources_exporter::{export_all, ExportOptions};
 
 fn main() -> ExitCode {
     match run() {
@@ -38,13 +39,19 @@ fn run() -> Result<()> {
     println!("  COLOR.PAL:  {}", options.color_pal.display());
     println!("  FLC dir:    {}", options.flc_dir.display());
     println!("  маппинг:    {}", options.units_json.display());
-    println!("  вывод:      {}", options.out_root.display());
+    println!("  вывод:      {}", options.assets_root.display());
 
     let report = export_all(&options)?;
 
     println!("\n{}", summary(&report));
-    println!("manifest: {}", report.out_root.join("manifest.csv").display());
-    println!("README:   {}", report.out_root.join("README.md").display());
+
+    for class in Class::ALL {
+        let root = options.class_root(class);
+
+        println!("{}/manifest.csv", class.dir());
+        println!("  {}", root.join("manifest.csv").display());
+        println!("  {}", root.join("README.md").display());
+    }
 
     if !report.errors.is_empty() {
         bail!("{} тип(ов) не выгружено", report.errors.len());
@@ -70,7 +77,7 @@ fn parse_args() -> Result<Option<ExportOptions>> {
             "--pal" => options.color_pal = PathBuf::from(value()?),
             "--flc-dir" => options.flc_dir = PathBuf::from(value()?),
             "--units" => options.units_json = PathBuf::from(value()?),
-            "--out" => options.out_root = PathBuf::from(value()?),
+            "--out" => options.assets_root = PathBuf::from(value()?),
             "--patches" => {
                 let path = PathBuf::from(value()?);
 
@@ -102,12 +109,13 @@ fn parse_args() -> Result<Option<ExportOptions>> {
     Ok(Some(options))
 }
 
-/// Repository root: `qa/tools/max-resources-exporter` → `qa/tools` → root.
+/// Repository root: `qa/tools/max-resources-exporter` → `qa/tools` → `qa` → root.
 fn repo_root() -> PathBuf {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
 
     manifest
         .parent()
+        .and_then(Path::parent)
         .and_then(Path::parent)
         .map(Path::to_path_buf)
         .unwrap_or_else(|| manifest.to_path_buf())
@@ -120,7 +128,7 @@ fn usage() {
     println!("  --pal PATH        COLOR.PAL");
     println!("  --flc-dir PATH    каталог с *.FLC");
     println!("  --units PATH      cargo_unit_data.json (снимок SC_UNITS)");
-    println!("  --out PATH        каталог юнитов (max-brh-assets/units)");
+    println!("  --out PATH        корень выгрузки (game-assets)");
     println!("  --patches PATH    PATCHES.RES для сверки SC_UNITS");
     println!("  --no-patches-check  не сверять с SC_UNITS");
     println!("  --only T1,T2      выгрузить только эти токены");

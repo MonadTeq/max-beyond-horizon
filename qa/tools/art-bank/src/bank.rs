@@ -5,7 +5,7 @@
 //! remaster manifest tag:
 //!
 //! ```text
-//! max-brh-assets/hd/
+//! game-assets/hd/
 //!   sources_x2/<tag>.png      presentation scale 2
 //!   sources_x4/<tag>.png      presentation scale 4
 //!   meta/recipe.json          how the sources were produced (method, counts)
@@ -34,7 +34,7 @@ use max_assets::remaster::{
 };
 
 /// Bank directory relative to the repository root.
-pub const BANK_DIR: &str = "max-brh-assets/hd";
+pub const BANK_DIR: &str = "game-assets/hd";
 /// Presentation scales the bank is authored for (`renderscale` ×2 and ×4, fork 3
 /// of `remaster-hd.md`). `S = 1` is never banked: it is the byte-for-byte path.
 pub const SCALES: [u32; 2] = [2, 4];
@@ -363,7 +363,7 @@ impl ArtBank {
         &self.root
     }
 
-    /// `max-brh-assets/hd`.
+    /// `game-assets/hd`.
     pub fn dir(&self) -> PathBuf {
         self.root.join(BANK_DIR)
     }
@@ -373,7 +373,7 @@ impl ArtBank {
         self.dir().join(format!("sources_x{scale}"))
     }
 
-    /// `max-brh-assets/hd/meta`.
+    /// `game-assets/hd/meta`.
     pub fn meta(&self) -> PathBuf {
         self.dir().join("meta")
     }

@@ -31,7 +31,7 @@ SKIP_DIRS = {
     "max-original",
     "max-original-dasm",
     "docs",
-    "max-brh-assets",
+    "game-assets",
     "vendor",
     ".git",
     "target",

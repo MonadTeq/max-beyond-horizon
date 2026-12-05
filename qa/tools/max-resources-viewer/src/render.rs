@@ -1,6 +1,6 @@
 //! Rasterization of resources into RGBA: palette, transparency, frame strips.
 //!
-//! Export conventions (in detail — in `max-brh-assets/README.md`):
+//! Export conventions (in detail — in `game-assets/README.md`):
 //! * simple/sprite/cursor → `COLOR.PAL` (the components are already multiplied by 4);
 //! * big image → its own palette from the header (8-bit components);
 //! * transparent indices (the `transparent` field) → alpha 0;

@@ -85,9 +85,12 @@ fn all_1828_max_res_entries_are_classified() {
     assert_eq!(stats.entries, 1828);
     assert_eq!(stats.images, 1070, "изображений в MAX.RES");
     assert_eq!(stats.non_images, 758, "не-изображений в MAX.RES");
-    assert_eq!(stats.ui, 537);
-    assert_eq!(stats.units, 170);
-    assert_eq!(stats.misc, 363);
+    assert_eq!(stats.panels, 165, "ui/panels");
+    assert_eq!(stats.controls, 401, "ui/controls (включая 29 курсоров)");
+    assert_eq!(stats.unit_sprites, 144, "units/sprites (72 спрайта + 72 тени)");
+    assert_eq!(stats.effect_sprites, 26, "effects/sprites (20 + 6 теней)");
+    assert_eq!(stats.portraits, 105, "units/portraits (P_* и A_*)");
+    assert_eq!(stats.misc, 229, "misc (без портретов и курсоров)");
     assert_eq!(stats.simple, 649);
     assert_eq!(stats.big, 152);
     assert_eq!(stats.sprite, 162);
@@ -111,7 +114,7 @@ fn known_tags_have_expected_kind_and_category() {
 
     let framepic = find(&infos, "FRAMEPIC");
     assert_eq!(framepic.kind, Kind::Big);
-    assert_eq!(framepic.category, Category::Ui);
+    assert_eq!(framepic.category, Category::UiPanels);
     assert_eq!((framepic.width, framepic.height), (640, 480));
     assert_eq!(framepic.palette.as_str(), "own");
 
@@ -125,9 +128,17 @@ fn known_tags_have_expected_kind_and_category() {
     assert_eq!(shadow.category, Category::Units);
     assert_eq!(shadow.frame_count, 24);
 
+    let explosion = find(&infos, "AIREXPLD");
+    assert_eq!(explosion.kind, Kind::Sprite);
+    assert_eq!(explosion.category, Category::Effects);
+
+    let debris_shadow = find(&infos, "S_LRGRBL");
+    assert_eq!(debris_shadow.kind, Kind::Shadow);
+    assert_eq!(debris_shadow.category, Category::Effects);
+
     let hand = find(&infos, "HANDPTR");
     assert_eq!(hand.kind, Kind::Cursor);
-    assert_eq!(hand.category, Category::Misc);
+    assert_eq!(hand.category, Category::UiControls);
     assert_eq!((hand.width, hand.height), (18, 18));
     assert_eq!(hand.frame_count, 1);
 
@@ -138,12 +149,16 @@ fn known_tags_have_expected_kind_and_category() {
 
     let panel = find(&infos, "PANELTOP");
     assert_eq!(panel.kind, Kind::Simple);
-    assert_eq!(panel.category, Category::Ui);
+    assert_eq!(panel.category, Category::UiPanels);
     assert_eq!((panel.width, panel.height), (171, 239));
+
+    let button = find(&infos, "BUILD_ON");
+    assert_eq!(button.kind, Kind::Simple);
+    assert_eq!(button.category, Category::UiControls);
 
     let portrait = find(&infos, "P_TANK");
     assert_eq!(portrait.kind, Kind::Big);
-    assert_eq!(portrait.category, Category::Misc);
+    assert_eq!(portrait.category, Category::Portraits);
     assert_eq!((portrait.width, portrait.height), (300, 240));
 
     let icon = find(&infos, "I_TANK");

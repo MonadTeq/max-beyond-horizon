@@ -2,7 +2,7 @@
 //!
 //! Subcommands (`hd-art-production.md`, Phases 0–2):
 //!
-//! * `extract` — writes the sources (`max-brh-assets/hd/sources_x2`,
+//! * `extract` — writes the sources (`game-assets/hd/sources_x2`,
 //!   `sources_x4`, `meta/`); terrain tiles and interface pictures pass through
 //!   xBRZ, map-palette/index quantization and the seam lock, everything else is
 //!   the exact nearest upscale (`--tile-mode` selects the tile pipeline);
@@ -125,7 +125,7 @@ fn usage() {
          \x20      art-bank check    [--strict]\n\
          \n\
          commands:\n\
-         \x20 extract  write max-brh-assets/hd/sources_x<S>/*.png (xBRZ + map-palette\n\
+         \x20 extract  write game-assets/hd/sources_x<S>/*.png (xBRZ + map-palette\n\
          \x20          quantization + seam lock for tiles, xBRZ + index quantization for\n\
          \x20          unit body frames (the Phase 4 default), hybrid interface pictures\n\
          \x20          (the Phase 5 owner decision: large ones from the accepted AI x4\n\
@@ -1033,7 +1033,7 @@ fn print_quantize(summary: &QuantizeSummary) {
     println!(
         "Coverage is the exact nearest upscale of the original frame; every index is \
          taken from the source frame's own set. To accept the result, copy the PNGs \
-         into `max-brh-assets/hd/sources_x<S>/` and run `art-bank freeze`."
+         into `game-assets/hd/sources_x<S>/` and run `art-bank freeze`."
     );
 }
 
@@ -1095,7 +1095,7 @@ fn print_quantize_tiles(summary: &TileQuantizeSummary) {
         "Every tile was cut from the centre of its sheet, quantized to the map palette \
          (lower index on a colour tie) and seam-locked: the outer 1–2 px of every edge is \
          the exact nearest expansion of the original edge. To accept the result, copy the \
-         PNGs into `max-brh-assets/hd/sources_x<S>/`, record the model in \
+         PNGs into `game-assets/hd/sources_x<S>/`, record the model in \
          `meta/recipe.json` and run `art-bank freeze`."
     );
 }

@@ -1,9 +1,10 @@
-//! Walks all 93 unit types and writes the `units/<TAG>/` directories.
+//! Walks all 93 unit types and writes the `units/<TAG>/` and `effects/<TAG>/`
+//! directories.
 //!
-//! One type — one directory (`out_root` = `max-brh-assets/units`):
+//! One type — one directory, grouped by class (`assets_root` = `game-assets`):
 //!
 //! ```text
-//! max-brh-assets/units/TANK/
+//! game-assets/units/TANK/
 //! ├── sprites/          frame_XXX.png (body), sheet.png (strip), sprite.json
 //! ├── turret/           turret frames (if any)
 //! ├── firing/           firing frames (if any)
@@ -14,16 +15,19 @@
 //! └── unit.json         type/name/flags/sources/sizes/animation presence
 //! ```
 //!
-//! Plus two root files in `out_root` (`max-brh-assets/units`):
-//! `manifest.csv` (one row per type) and `README.md` (what was exported, how to
-//! regenerate it, statistics).
+//! The effect types (explosions, smoke, rockets/projectiles, debris) go to
+//! `game-assets/effects/<TAG>/` with the same directory layout; the unit types go
+//! to `game-assets/units/<TAG>/`.
+//!
+//! Each class root also carries `manifest.csv` (one row per type) and `README.md`
+//! (what was exported, how to regenerate it, statistics).
 //!
 //! ## Idempotency
 //!
 //! The unit directory is synced against the **set of expected files**: the bytes are
 //! built up front and written over the old ones, while files outside the expected set are deleted
 //! together with the emptied subdirectories. Directories of types that are not among the 93
-//! are removed from `out_root` entirely. Same input → same bytes (a PNG codec without
+//! are removed from the class root entirely. Same input → same bytes (a PNG codec without
 //! timestamps, a GIF without a frame counter, JSON with a fixed key order),
 //! so a repeated run only rewrites the files.
 
@@ -49,6 +53,47 @@ use crate::render::{
 };
 use crate::units::{verify_sc_units, CargoUnit, ScUnitsCheck};
 
+/// The class of a `UnitType` in the reference export.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Class {
+    /// A unit/building: `game-assets/units/<TAG>/`.
+    Units,
+    /// An effect (explosion/smoke/rocket/debris): `game-assets/effects/<TAG>/`.
+    Effects,
+}
+
+impl Class {
+    /// Both classes, in export order.
+    pub const ALL: [Self; 2] = [Self::Units, Self::Effects];
+
+    /// The class directory under `game-assets`.
+    pub const fn dir(self) -> &'static str {
+        match self {
+            Self::Units => "units",
+            Self::Effects => "effects",
+        }
+    }
+
+    /// The class of one `SC_UNITS` token.
+    pub fn of(token: &str) -> Self {
+        if EFFECT_TYPES.contains(&token) {
+            Self::Effects
+        } else {
+            Self::Units
+        }
+    }
+}
+
+/// The effect `UnitType`s: explosions, smoke, rockets/projectiles and debris.
+///
+/// They are ordinary `UnitType`s in the original data (the simulation spawns
+/// them), but visually they are effects: no `SC_UNITS` portrait, no FLC.
+pub const EFFECT_TYPES: [&str; 20] = [
+    "LNDEXPLD", "HITEXPLD", "BLDEXPLD", "AIREXPLD", "SEAEXPLD", "RKTSMOKE", "ROCKET", "TORPEDO",
+    "ALNMISSL", "ALNTBALL", "ALNABALL", "LRGRUBLE", "SMLRUBLE", "LRGTAPE", "SMLTAPE", "LRGSLAB",
+    "SMLSLAB", "LRGCONES", "SMLCONES", "TRPBUBLE",
+];
+
 /// Where the game data lives and where to write the export.
 #[derive(Debug, Clone)]
 pub struct ExportOptions {
@@ -60,9 +105,9 @@ pub struct ExportOptions {
     pub flc_dir: PathBuf,
     /// `cargo_unit_data.json` — the type → resources mapping (a snapshot of `SC_UNITS`).
     pub units_json: PathBuf,
-    /// Export root (`max-brh-assets/units`): the `<TAG>/` directories go here, along with
-    /// `manifest.csv` and `README.md`. There is no `assets-base/` level.
-    pub out_root: PathBuf,
+    /// Export root (`game-assets`): the `units/` and `effects/` class roots go here,
+    /// each with its `<TAG>/` directories, `manifest.csv` and `README.md`.
+    pub assets_root: PathBuf,
     /// `PATCHES.RES` used to cross-check the mapping against `SC_UNITS`; `None` — do not check.
     pub patches: Option<PathBuf>,
     /// Restrict the token set (debugging/tests); `None` — all 93.
@@ -79,10 +124,15 @@ impl ExportOptions {
             color_pal: root.join("origins/max-original/COLOR.PAL"),
             flc_dir: root.join("origins/max-original"),
             units_json: root.join("game-client/crates/max_app/data/cargo_unit_data.json"),
-            out_root: root.join("max-brh-assets/units"),
+            assets_root: root.join("game-assets"),
             patches: default_patches(root),
             only: None,
         }
+    }
+
+    /// The root of one class (`game-assets/units`, `game-assets/effects`).
+    pub fn class_root(&self, class: Class) -> PathBuf {
+        self.assets_root.join(class.dir())
     }
 }
 
@@ -125,6 +175,8 @@ impl PortraitSource {
 pub struct UnitReport {
     /// The `SC_UNITS` token (`TANK`).
     pub token: String,
+    /// The class the type belongs to (`units`/`effects`).
+    pub class: Class,
     /// `UnitType` index (0..92).
     pub unit_type: u16,
     /// English name (or the token for service types).
@@ -174,9 +226,9 @@ pub struct UnitReport {
 /// Export result.
 #[derive(Debug, Clone)]
 pub struct ExportReport {
-    /// Where the export went (`max-brh-assets/units`); the unit directories sit right here.
-    pub out_root: PathBuf,
-    /// Per-type reports in `UnitType` order.
+    /// Where the export went (`game-assets`); the class roots sit right here.
+    pub assets_root: PathBuf,
+    /// Per-type reports in `UnitType` order (both classes).
     pub units: Vec<UnitReport>,
     /// Total PNGs in the export.
     pub pngs: usize,
@@ -189,6 +241,33 @@ pub struct ExportReport {
 }
 
 impl ExportReport {
+    /// The types of one class, in `UnitType` order.
+    pub fn class_units(&self, class: Class) -> Vec<&UnitReport> {
+        self.units
+            .iter()
+            .filter(|unit| unit.class == class)
+            .collect()
+    }
+
+    /// A report restricted to one class: the per-class manifest and README input.
+    pub fn class_report(&self, class: Class) -> Self {
+        let units: Vec<UnitReport> = self
+            .units
+            .iter()
+            .filter(|unit| unit.class == class)
+            .cloned()
+            .collect();
+
+        Self {
+            assets_root: self.assets_root.clone(),
+            pngs: units.iter().map(|unit| unit.pngs).sum(),
+            bytes: units.iter().map(|unit| unit.bytes).sum(),
+            units,
+            errors: Vec::new(),
+            sc_units: self.sc_units.clone(),
+        }
+    }
+
     /// How many types have a `P_*` portrait (not a fallback).
     pub fn portraits(&self) -> usize {
         self.units
@@ -338,9 +417,14 @@ pub fn export_all(options: &ExportOptions) -> Result<ExportReport> {
         _ => None,
     };
 
-    // `out_root` is already the unit directory (`max-brh-assets/units`): no `assets-base/`.
-    fs::create_dir_all(&options.out_root)
-        .with_context(|| format!("создание {}", options.out_root.display()))?;
+    // `assets_root` is `game-assets`: each class root (`units/`, `effects/`) is
+    // created up front, so the class manifests land even when `--only` filters
+    // every type of a class out.
+    for class in Class::ALL {
+        let root = options.class_root(class);
+
+        fs::create_dir_all(&root).with_context(|| format!("создание {}", root.display()))?;
+    }
 
     let only: Option<HashSet<&str>> = options
         .only
@@ -348,7 +432,7 @@ pub fn export_all(options: &ExportOptions) -> Result<ExportReport> {
         .map(|tokens| tokens.iter().map(String::as_str).collect());
 
     let mut report = ExportReport {
-        out_root: options.out_root.clone(),
+        assets_root: options.assets_root.clone(),
         units: Vec::new(),
         pngs: 0,
         bytes: 0,
@@ -373,13 +457,18 @@ pub fn export_all(options: &ExportOptions) -> Result<ExportReport> {
         }
     }
 
-    // We drop directories of types that are not in the set (stale ones/typos).
-    if only.is_none() {
-        remove_stale_unit_dirs(&options.out_root, &report.units)?;
-    }
+    for class in Class::ALL {
+        let root = options.class_root(class);
+        let class_report = report.class_report(class);
 
-    write_manifest(&options.out_root.join("manifest.csv"), &report)?;
-    write_readme(&options.out_root.join("README.md"), &report)?;
+        // We drop directories of types that are not in the set (stale ones/typos).
+        if only.is_none() {
+            remove_stale_unit_dirs(&root, &class_report.units)?;
+        }
+
+        write_manifest(&root.join("manifest.csv"), &class_report)?;
+        write_readme(&root.join("README.md"), &class_report, class)?;
+    }
 
     Ok(report)
 }
@@ -780,11 +869,13 @@ fn export_unit(
     files.json("unit.json", &unit_json);
 
     // --- writing to disk ------------------------------------------------
-    let dir = options.out_root.join(&unit.token);
+    let class = Class::of(&unit.token);
+    let dir = options.class_root(class).join(&unit.token);
     let (pngs, bytes) = sync_unit_dir(&dir, &files)?;
 
     Ok(UnitReport {
         token: unit.token.clone(),
+        class,
         unit_type,
         name,
         building,
@@ -1016,8 +1107,9 @@ fn remove_stale(dir: &Path, expected: &HashSet<PathBuf>) -> Result<()> {
     Ok(())
 }
 
-/// Removes from `out_root` (`units`) everything that is not a directory of one of the 93
-/// types. The root `manifest.csv`/`README.md` live here too — we do not touch them.
+/// Removes from one class root (`units`/`effects`) everything that is not a directory
+/// of a type of that class. The root `manifest.csv`/`README.md` live here too — we do
+/// not touch them.
 fn remove_stale_unit_dirs(units_root: &Path, units: &[UnitReport]) -> Result<()> {
     let expected: HashSet<&str> = units.iter().map(|unit| unit.token.as_str()).collect();
     let entries =
@@ -1092,7 +1184,7 @@ fn write_manifest(path: &Path, report: &ExportReport) -> Result<()> {
             csv_field(&unit.token),
             unit.unit_type,
             csv_field(&unit.name),
-            csv_field(&format!("units/{}", unit.token)),
+            csv_field(&format!("{}/{}", unit.class.dir(), unit.token)),
             u8::from(unit.building),
             csv_field(unit.sprite_tag.as_deref().unwrap_or("")),
             csv_field(unit.shadow_tag.as_deref().unwrap_or("")),
@@ -1123,8 +1215,8 @@ fn write_manifest(path: &Path, report: &ExportReport) -> Result<()> {
     Ok(())
 }
 
-/// The export's `README.md` — what was exported, how to regenerate it, statistics.
-fn write_readme(path: &Path, report: &ExportReport) -> Result<()> {
+/// The class `README.md` — what was exported, how to regenerate it, statistics.
+fn write_readme(path: &Path, report: &ExportReport, class: Class) -> Result<()> {
     let (body, turret, firing, connectors, shadow) = report.frame_totals();
     let without_portrait = report.tokens_without_portrait();
     let without_portrait_png = report.tokens_without_portrait_png();
@@ -1132,51 +1224,83 @@ fn write_readme(path: &Path, report: &ExportReport) -> Result<()> {
     let buildings = report.units.iter().filter(|unit| unit.building).count();
     let mobile = report.units.len() - buildings;
     let payload = report.pngs;
+    let dir = class.dir();
+    let sample = report
+        .units
+        .first()
+        .map(|unit| unit.token.as_str())
+        .unwrap_or("TANK");
+
+    let (title, intro) = match class {
+        Class::Units => (
+            "the per-unit M.A.X. reference export",
+            "The \"one directory per unit type\" export: the hull sprites, the turret, the shot,\n\
+the connectors, the shadow, the `P_*` portrait and the FLC animation — everything the\n\
+game takes for a specific type through `SC_UNITS` (`sprite` / `shadow` / `portrait` /\n\
+`data` / `flics_animation`).\n\n\
+The effect types (explosions, smoke, rockets/projectiles, debris) live in\n\
+`game-assets/effects/` with the same layout: one exporter, one `SC_UNITS` check.\n\n",
+        ),
+        Class::Effects => (
+            "the M.A.X. effect reference export",
+            "The effect `UnitType`s: the explosions (`LNDEXPLD`, `HITEXPLD`, `BLDEXPLD`,\n\
+`AIREXPLD`, `SEAEXPLD`), the smoke (`RKTSMOKE`), the rockets and projectiles (`ROCKET`,\n\
+`TORPEDO`, `ALNMISSL`, `ALNTBALL`, `ALNABALL`) and the debris (`LRGRUBLE`,\n\
+`SMLRUBLE`, `LRGCONES`, …). They are ordinary `UnitType`s in the original data —\n\
+the simulation spawns them — but they carry no `SC_UNITS` portrait and no FLC, so a\n\
+directory holds the sprite frames, the shadow and a fallback portrait frame.\n\n\
+The units live in `game-assets/units/` with the same layout: one exporter, one\n\
+`SC_UNITS` check.\n\n",
+        ),
+    };
 
     let mut out = String::new();
 
-    out.push_str("# max-brh-assets/units — ресурсы M.A.X. по юнитам\n\n");
-    out.push_str(
-        "Выгрузка «один каталог на тип юнита»: спрайты корпуса, башня, выстрел,\n\
-коннекторы, тень, портрет `P_*` и FLC-анимация — всё, что игра берёт для\n\
-конкретного типа через `SC_UNITS` (`sprite` / `shadow` / `portrait` / `data` /\n\
-`flics_animation`).\n\n",
-    );
+    out.push_str(&format!("# game-assets/{dir} — {title}\n\n{intro}"));
     out.push_str("```text\n");
-    out.push_str("max-brh-assets/units/\n");
-    out.push_str("├── README.md            этот файл (в git)\n");
-    out.push_str("├── manifest.csv         строка на тип: теги, кадры, портрет, FLC (в git)\n");
-    out.push_str("├── TANK/\n");
-    out.push_str("│   ├── sprites/       frame_XXX.png (корпус), sheet.png (лента), sprite.json\n");
-    out.push_str("│   ├── turret/        кадры башни (если есть)\n");
-    out.push_str("│   ├── firing/        кадры выстрела (если есть)\n");
-    out.push_str("│   ├── connectors/    кадры коннекторов (если есть)\n");
-    out.push_str("│   ├── shadow/        кадры тени S_*\n");
-    out.push_str("│   ├── portrait.png   P_* 300×240 (палитра окна) или fallback\n");
-    out.push_str("│   ├── animation/     frame_000.png…, animation.gif, копия .FLC\n");
-    out.push_str("│   └── unit.json      тип/имя/флаги/источники/размеры/анимация\n");
-    out.push_str("├── MININGST/\n");
-    out.push_str("└── …                  всего 93 каталога (все UnitType)\n");
+    out.push_str(&format!("game-assets/{dir}/\n"));
+    out.push_str("├── README.md            this file (in git)\n");
+    out.push_str("├── manifest.csv         a row per type: tags, frames, the portrait, FLC (in git)\n");
+    out.push_str(&format!("├── {sample}/\n"));
+    out.push_str("│   ├── sprites/       frame_XXX.png (the frames), sheet.png (the strip), sprite.json\n");
+    match class {
+        Class::Units => {
+            out.push_str("│   ├── turret/        the turret frames (if any)\n");
+            out.push_str("│   ├── firing/        the shot frames (if any)\n");
+            out.push_str("│   ├── connectors/    the connector frames (if any)\n");
+            out.push_str("│   ├── shadow/        the S_* shadow frames\n");
+            out.push_str("│   ├── portrait.png   P_* 300×240 (the window palette) or a fallback\n");
+            out.push_str("│   ├── animation/     frame_000.png…, animation.gif, a copy of the .FLC\n");
+            out.push_str("│   └── unit.json      the type/name/flags/sources/sizes/animation\n");
+        }
+        Class::Effects => {
+            out.push_str("│   ├── shadow/        the S_* shadow frames (where the type has one)\n");
+            out.push_str("│   ├── portrait.png   the fallback frame (the first sprite frame, ×S on black)\n");
+            out.push_str("│   └── unit.json      the type/name/flags/sources/sizes\n");
+        }
+    }
+    out.push_str("└── …\n");
     out.push_str("```\n\n");
-    out.push_str(
-        "Каталоги `<TAG>/` — сама выгрузка: в git не коммитятся\n\
-(`.gitignore` → `max-brh-assets/units/*/`), потому что регенерируются из данных\n\
-игры.\n\n",
-    );
+    out.push_str(&format!(
+        "The `<TAG>/` directories are the export itself: they are not committed to git\n\
+(`.gitignore` → `game-assets/{dir}/*/`), because they are regenerated from the game\n\
+data. `README.md` and `manifest.csv` are committed.\n\n"
+    ));
 
-    out.push_str("## Как перегенерировать\n\n");
-    out.push_str("Из корня репозитория:\n\n");
+    out.push_str("## How to regenerate\n\n");
+    out.push_str("From the repository root:\n\n");
     out.push_str("```sh\n");
     out.push_str("cd qa/tools/max-resources-exporter\n");
     out.push_str("cargo run --release\n");
     out.push_str("```\n\n");
     out.push_str(
-        "Пути по умолчанию — относительно корня репозитория\n\
-(`../../../origins/max-original/MAX.RES`, `../../../origins/max-original/COLOR.PAL`,\n\
-`../../../origins/max-original/*.FLC`,\n\
+        "The default paths are relative to the tool directory (three levels below the\n\
+repository root): `../../../origins/max-original/MAX.RES`,\n\
+`../../../origins/max-original/COLOR.PAL`, `../../../origins/max-original/*.FLC`,\n\
 `../../../game-client/crates/max_app/data/cargo_unit_data.json`,\n\
-`../../../origins/max-cpp-port/assets/PATCHES.RES` для сверки `SC_UNITS`, вывод —\n\
-`../../../max-brh-assets/units`). Любой путь переопределяется флагом:\n\n",
+`../../../origins/max-cpp-port/assets/PATCHES.RES` for the `SC_UNITS` cross-check,\n\
+the output — `../../../game-assets` (both class roots). Any path is overridden by a\n\
+flag:\n\n",
     );
     out.push_str("```sh\n");
     out.push_str("cargo run --release -- \\\n");
@@ -1185,138 +1309,148 @@ fn write_readme(path: &Path, report: &ExportReport) -> Result<()> {
     out.push_str("  --flc-dir ../../../origins/max-original \\\n");
     out.push_str("  --units ../../../game-client/crates/max_app/data/cargo_unit_data.json \\\n");
     out.push_str("  --patches ../../../origins/max-cpp-port/assets/PATCHES.RES \\\n");
-    out.push_str("  --out ../../../max-brh-assets/units \\\n");
+    out.push_str("  --out ../../../game-assets \\\n");
     out.push_str("  --only TANK,MININGST\n");
     out.push_str("```\n\n");
     out.push_str(
-        "Без `--patches` сверка с `SC_UNITS` пропускается (маппинг всё равно\n\
-читается из `cargo_unit_data.json`). Повторный прогон **идемпотентен**: файлы\n\
-перезаписываются теми же байтами, а всё лишнее в каталогах юнитов (и каталоги\n\
-типов, которых нет среди 93) удаляется — мусора не остаётся.\n\n",
+        "Without `--patches` the `SC_UNITS` cross-check is skipped (the mapping is still\n\
+read from `cargo_unit_data.json`). A repeated run is **idempotent**: the files are\n\
+rewritten with the same bytes, and everything extra in the type directories (and\n\
+the directories of types absent among the 93) is deleted — no garbage remains.\n\n",
     );
 
-    out.push_str("## Статистика последнего экспорта\n\n");
-    out.push_str("| Показатель | Значение |\n|---|---:|\n");
-    out.push_str(&format!("| Типов юнитов | **{}** |\n", report.units.len()));
-    out.push_str(&format!("| — зданий / мобильных | {buildings} / {mobile} |\n"));
+    out.push_str("## The last export statistics\n\n");
+    out.push_str("| Metric | Value |\n|---|---:|\n");
+    out.push_str(&format!("| The types in `{dir}/` | **{}** |\n", report.units.len()));
+    out.push_str(&format!("| — buildings / mobile | {buildings} / {mobile} |\n"));
+    out.push_str(&format!("| Directories in `{dir}/` | {} |\n", report.units.len()));
+    out.push_str(&format!("| The PNGs total | **{payload}** |\n"));
     out.push_str(&format!(
-        "| Каталогов в `units/` | {} |\n",
-        report.units.len()
-    ));
-    out.push_str(&format!("| PNG всего | **{payload}** |\n"));
-    out.push_str(&format!(
-        "| Объём каталогов | {:.1} МБ |\n",
+        "| The directory volume | {:.1} MB |\n",
         report.bytes as f64 / (1024.0 * 1024.0)
     ));
-    out.push_str(&format!("| Кадров корпуса | {body} |\n"));
-    out.push_str(&format!("| Кадров башни | {turret} |\n"));
-    out.push_str(&format!("| Кадров выстрела | {firing} |\n"));
-    out.push_str(&format!("| Кадров коннекторов | {connectors} |\n"));
-    out.push_str(&format!("| Кадров тени | {shadow} |\n"));
+    out.push_str(&format!("| The hull frames | {body} |\n"));
+    out.push_str(&format!("| The turret frames | {turret} |\n"));
+    out.push_str(&format!("| The shot frames | {firing} |\n"));
+    out.push_str(&format!("| The connector frames | {connectors} |\n"));
+    out.push_str(&format!("| The shadow frames | {shadow} |\n"));
     out.push_str(&format!(
-        "| Портретов `P_*` (300×240) | **{}** |\n",
+        "| The `P_*` portraits (300×240) | **{}** |\n",
         report.portraits()
     ));
     out.push_str(&format!(
-        "| Портретов-fallback (кадр спрайта) | {} |\n",
+        "| The fallback portraits (a sprite frame) | {} |\n",
         report.portrait_fallbacks()
     ));
     out.push_str(&format!(
-        "| Типов без `portrait.png` вовсе | {} |\n",
+        "| The types without `portrait.png` at all | {} |\n",
         report.tokens_without_portrait_png().len()
     ));
     out.push_str(&format!(
-        "| Типов с FLC-анимацией | **{}** ({} разных `.FLC`) |\n",
+        "| The types with an FLC animation | **{}** ({} different `.FLC`) |\n",
         report.animations(),
         report.flc_files()
     ));
     out.push_str(&format!(
-        "| Типов без анимации | {} |\n",
+        "| The types without an animation | {} |\n",
         without_animation.len()
     ));
     out.push_str(&format!(
-        "| Сверка с `SC_UNITS` | {} |\n\n",
+        "| The `SC_UNITS` cross-check | {} |\n\n",
         match &report.sc_units {
             Some(check) if check.is_ok() => {
-                format!("✔ {} записей, {} полей", check.units, check.fields)
+                format!("✔ {} entries, {} fields", check.units, check.fields)
             }
-            Some(check) => format!("✘ {} расхождений", check.mismatches.len()),
-            None => "не выполнялась (`--patches` не найден)".to_string(),
+            Some(check) => format!("✘ {} mismatches", check.mismatches.len()),
+            None => "not performed (`--patches` not found)".to_string(),
         }
     ));
 
-    out.push_str("### У кого нет портрета `P_*`\n\n");
+    out.push_str("### Who has no `P_*` portrait\n\n");
     out.push_str(
-        "Служебные и «общие» типы (обломки, покрытия, взрывы, ракеты, `WALDO`): в\n\
-`SC_UNITS` у них `portrait = INVALID_ID`. Для них `portrait.png` — fallback из\n\
-первого кадра спрайта, увеличенного целым множителем на чёрном фоне\n\
+        "The service and \"common\" types (debris, covers, explosions, rockets, `WALDO`): in\n\
+`SC_UNITS` they have `portrait = INVALID_ID`. For them `portrait.png` is a fallback from\n\
+the first sprite frame, scaled by an integer factor on a black background\n\
 (`unit.json` → `portrait.source = \"fallback\"`, `portrait.scale`).\n\n",
     );
-    out.push_str(&format!(
-        "{} тип(ов): `{}`\n\n",
-        without_portrait.len(),
-        without_portrait.join("`, `")
-    ));
+    if without_portrait.is_empty() {
+        out.push_str("None in this class.\n\n");
+    } else {
+        out.push_str(&format!(
+            "{} type(s): `{}`\n\n",
+            without_portrait.len(),
+            without_portrait.join("`, `")
+        ));
+    }
 
     if !without_portrait_png.is_empty() {
         out.push_str(&format!(
-            "Совсем без `portrait.png` (нет ни `P_*`, ни спрайта для fallback —\n\
-вырезанный из игры тип): `{}` — в каталоге только `unit.json`.\n\n",
+            "Entirely without `portrait.png` (neither `P_*` nor a sprite for the fallback —\n\
+a type cut out of the game): `{}` — only `unit.json` in its directory.\n\n",
             without_portrait_png.join("`, `")
         ));
     }
 
-    out.push_str("### У кого нет FLC-анимации\n\n");
+    out.push_str("### Who has no FLC animation\n\n");
     out.push_str(
-        "У большинства из них `flics_animation = INVALID_ID` (эффекты, ракеты,\n\
-обломки, `HARVSTER`, `WALDO`); у `MASTER` тег `F_MASTER` есть, но самого\n\
-ресурса (и файла) в данных игры нет. Каталога `animation/` у таких типов нет\n\
-(в `unit.json` → `animation: null`).\n\n",
+        "Most of them have `flics_animation = INVALID_ID` (the effects, rockets, debris,\n\
+`HARVSTER`, `WALDO`); `MASTER` has the `F_MASTER` tag, but the resource itself (and the\n\
+file) is absent from the game data. Such types have no `animation/` directory\n\
+(in `unit.json` → `animation: null`).\n\n",
     );
-    out.push_str(&format!(
-        "{} тип(ов): `{}`\n\n",
-        without_animation.len(),
-        without_animation.join("`, `")
-    ));
+    if without_animation.is_empty() {
+        out.push_str("None in this class.\n\n");
+    } else {
+        out.push_str(&format!(
+            "{} type(s): `{}`\n\n",
+            without_animation.len(),
+            without_animation.join("`, `")
+        ));
+    }
 
-    out.push_str("## Как это устроено\n\n");
+    out.push_str("## How it works\n\n");
     out.push_str(concat!(
-        "* **Спрайты** — `max_assets::sprite`, мультикадровый RLE из `MAX.RES`.\n",
-        "  Кадры корпуса берутся по `image_base..+image_count` из `D_*`\n",
-        "  (`max_assets::sprite::FrameInfo`), башня/выстрел/коннекторы — по\n",
-        "  `turret_image_base`/`firing_image_base`/`connector_image_base` из того же\n",
-        "  `D_*`. Пиксели — индексы `COLOR.PAL` (6-бит → ×4), пропущенные RLE-пиксели\n",
-        "  прозрачны.\n",
-        "* **Лента** `sprites/sheet.png` — горизонтальная укладка кадров корпуса по\n",
-        "  горячей точке, как в `max-brh-assets/README.md` §«Лента кадров» (у\n",
-        "  `INFANTRY`/`COMMANDO` она до ~25 000 px в ширину: 200 кадров, ячейка\n",
-        "  расширяется по горячей точке).\n",
-        "* **Тень** `S_*` — маска: чёрный, альфа 160.\n",
-        "* **Портрет** `P_*` — big image 300×240; индексы переводятся **палитрой окна**\n",
-        "  (`FRAMEPIC`), как `CargoMenu`/`BuildMenu` порта\n",
-        "  (`WindowManager_LoadBigImage(..., palette_from_image = false)`). Своя палитра\n",
-        "  `P_*` отличается от палитры окна на единицы в младших битах — картинка та же.\n",
-        "* **FLC** — `F_*` из `MAX.RES` это ссылка на файл (`tank03.flc`); кадры\n",
-        "  декодируются `max_assets::flic` и пишутся PNG по собственной палитре\n",
-        "  `COLOR_256` кадра, `animation.gif` собирается своим GIF89a-кодировщиком\n",
-        "  (`src/gif.rs`: LZW + локальные палитры кадров), исходный `.FLC` копируется\n",
-        "  рядом.\n",
-        "* **`sprite.json`** — 1:1 с `FrameInfo`: `image_base`, `image_count`,\n",
+        "* **The sprites** — `max_assets::sprite`, the multi-frame RLE from `MAX.RES`.\n",
+        "  The hull frames come by `image_base..+image_count` from `D_*`\n",
+        "  (`max_assets::sprite::FrameInfo`), the turret/shot/connectors — by\n",
+        "  `turret_image_base`/`firing_image_base`/`connector_image_base` from the same\n",
+        "  `D_*`. The pixels — the `COLOR.PAL` indices (6-bit → ×4), the skipped RLE\n",
+        "  pixels are transparent.\n",
+        "* **The strip** `sprites/sheet.png` — the horizontal hull-frame layout by the hot\n",
+        "  point, as in `game-assets/README.md` §\"The frame strip\" (for\n",
+        "  `INFANTRY`/`COMMANDO` it is up to ~25 000 px wide: 200 frames, the cell extends\n",
+        "  by the hot point).\n",
+        "* **The shadow** `S_*` — a mask: black, the alpha 160.\n",
+        "* **The portrait** `P_*` — a 300×240 big image; the indices are converted by the\n",
+        "  **window palette** (`FRAMEPIC`), like the port's `CargoMenu`/`BuildMenu`\n",
+        "  (`WindowManager_LoadBigImage(..., palette_from_image = false)`). The `P_*` own\n",
+        "  palette differs from the window palette by units in the low bits — the picture is\n",
+        "  the same.\n",
+        "* **The FLC** — `F_*` from `MAX.RES` is a file reference (`tank03.flc`); the frames\n",
+        "  are decoded by `max_assets::flic` and written as PNGs by the frame's own\n",
+        "  `COLOR_256` palette, `animation.gif` is assembled by its own GIF89a encoder\n",
+        "  (`src/gif.rs`: LZW + the per-frame local palettes), the source `.FLC` is copied\n",
+        "  next to it.\n",
+        "* **`sprite.json`** — 1:1 with `FrameInfo`: `image_base`, `image_count`,\n",
         "  `turret_image_*`, `firing_image_*`, `connector_image_*`, `angle_offsets`,\n",
-        "  плюс размеры/горячие точки каждого выгруженного кадра и габариты ленты.\n\n",
+        "  plus the sizes/hot points of every exported frame and the strip dimensions.\n\n",
     ));
 
-    out.push_str("## Проверки\n\n");
-    out.push_str("`cargo test` в `qa/tools/max-resources-exporter` (числа — см. таблицу\n«Статистика последнего экспорта» выше):\n\n");
+    out.push_str("## The checks\n\n");
+    out.push_str(
+        "`cargo test` in `qa/tools/max-resources-exporter` (the numbers — see the\n\
+\"The last export statistics\" table above):\n\n",
+    );
     out.push_str(concat!(
-        "* счётчики: 93 каталога (все `UnitType`), число портретов `P_*`,\n",
-        "  fallback-портретов и типов с FLC сверяется с реальными данными;\n",
-        "* размеры PNG совпадают с кадрами спрайта, `portrait.png` — 300×240;\n",
-        "* `sprite.json` соответствует `D_*` (`image_base`/`image_count`/\n",
-        "  `turret_*`/`firing_*`/`connector_*`/`angle_offsets`) и числу выгруженных\n",
-        "  кадров у каждого из 92 типов со спрайтом;\n",
-        "* `animation.gif` — настоящий GIF89a (разбор блоков + число кадров FLC);\n",
-        "* повторный экспорт даёт те же байты и не оставляет мусора.\n",
+        "* the counters: 93 directories across both class roots (all `UnitType`), the\n",
+        "  number of `P_*` portraits, the fallback portraits and the FLC types are checked\n",
+        "  against the real data;\n",
+        "* the PNG sizes match the sprite frames, `portrait.png` — 300×240;\n",
+        "* `sprite.json` matches `D_*` (`image_base`/`image_count`/\n",
+        "  `turret_*`/`firing_*`/`connector_*`/`angle_offsets`) and the exported-frame\n",
+        "  count of each of the 92 sprite types;\n",
+        "* `animation.gif` is a real GIF89a (the block parse + the FLC frame count);\n",
+        "* a repeated export gives the same bytes and leaves no garbage.\n",
     ));
 
     fs::write(path, out).with_context(|| format!("запись {}", path.display()))?;
@@ -1330,8 +1464,10 @@ pub fn summary(report: &ExportReport) -> String {
     let mut out = String::new();
 
     out.push_str(&format!(
-        "юнитов: {} (зданий {}, мобильных {}), PNG: {}, {:.1} МБ\n",
+        "типов: {} (юнитов {}, эффектов {}; зданий {}, мобильных {}), PNG: {}, {:.1} МБ\n",
         report.units.len(),
+        report.class_units(Class::Units).len(),
+        report.class_units(Class::Effects).len(),
         report.units.iter().filter(|unit| unit.building).count(),
         report.units.iter().filter(|unit| !unit.building).count(),
         report.pngs,

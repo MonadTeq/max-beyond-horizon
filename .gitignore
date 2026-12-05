@@ -112,8 +112,17 @@ qa/out/
 # User settings (C++ settings.json): written next to the saves
 origins/max-original/preferences.ini
 
-# max-resources-viewer: the PNG export is regenerated from MAX.RES (only the README is committed)
-max-brh-assets/images/
+# max-resources-viewer: the PNG export is regenerated from MAX.RES (only the README is committed).
+# The images live in the class directories of `game-assets`; the archive-wide manifest and
+# the report are generated next to them.
+game-assets/ui/panels/
+game-assets/ui/controls/
+game-assets/units/sprites/
+game-assets/units/portraits/
+game-assets/effects/sprites/
+game-assets/misc/
+game-assets/manifest.csv
+game-assets/EXPORT-REPORT.txt
 qa/tools/max-resources-viewer/target/
 qa/tools/max-resources-viewer/*.png
 !qa/tools/max-resources-viewer/screenshot.png
@@ -123,9 +132,11 @@ export-log.txt
 report.txt
 max-resources-viewer-error.txt
 
-# max-resources-exporter: the per-unit export (93 directories) is regenerated from
-# MAX.RES / PATCHES.RES / COLOR.PAL / *.FLC; only the README and manifest.csv are in git.
-max-brh-assets/units/*/
+# max-resources-exporter: the per-unit export (93 type directories in the two class roots)
+# is regenerated from MAX.RES / PATCHES.RES / COLOR.PAL / *.FLC; only the README and
+# manifest.csv of each class root are in git.
+game-assets/units/*/
+game-assets/effects/*/
 qa/tools/max-resources-exporter/target/
 ci-run.log
 
@@ -171,7 +182,7 @@ qa/tools/art-bank/target/
 
 # HD art bank: commit sources_x2 + meta/; sources_x4 is an artifact, reproducible
 # with `art-bank extract --scales 4` (owner decision 2026-11-29).
-max-brh-assets/hd/sources_x4/
+game-assets/hd/sources_x4/
 
 # AI upscaler engine/models + experiment scripts (local toolset, repository root only;
 # anchored so that the tracked `qa/tools/` is not shadowed by the pattern).

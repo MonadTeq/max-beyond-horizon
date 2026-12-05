@@ -1647,7 +1647,7 @@ pub fn air_move_over_foreign_unit(state: StateRef<'_>, selected: UnitId, clicked
 /// Manual (the Interplay oracle): "Once aircrafts are created in an Air Unit
 /// Plant, they can fly to any square within their range, whether over land or
 /// sea. They can also "park" in any square"
-/// (`max-brh-assets/text/manual.txt:3365-3367`). The simulation already allows
+/// (`game-assets/text/manual.txt:3365-3367`). The simulation already allows
 /// the stack: `Access_IsAccessible` (`access.cpp:107-137`) blocks an aircraft's
 /// destination only with another **air** unit (`AccessModifier_SameClassBlocks`
 /// compares air with air); a ground/sea unit or a `STATIONARY` building leaves

@@ -37,7 +37,7 @@ TEXT_NAMES = {
 SKIP_DIRS = {
     ".git", ".tmp", "target", "node_modules", "__pycache__",
     "max-cpp-port", "max-cpp-port-docs", "max-original", "max-original-dasm",
-    "vendor", "wiki", "max-brh-assets",
+    "vendor", "wiki", "game-assets",
     "bin", "build", "dist",
 }
 

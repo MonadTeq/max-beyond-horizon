@@ -1,17 +1,23 @@
 //! Batch export of MAX.RES images to PNG + a manifest.
 //!
-//! Layout:
+//! Layout (the classes of `game-assets`, one directory per class):
 //! ```text
-//! <out_root>/images/ui/*.png
-//! <out_root>/images/sprites/units/*.png
-//! <out_root>/images/misc/*.png
-//! <out_root>/images/manifest.csv
-//! <out_root>/images/EXPORT-REPORT.txt
+//! <out_root>/ui/panels/*.png
+//! <out_root>/ui/controls/*.png
+//! <out_root>/units/sprites/*.png
+//! <out_root>/units/portraits/*.png
+//! <out_root>/effects/sprites/*.png
+//! <out_root>/misc/*.png
+//! <out_root>/manifest.csv
+//! <out_root>/EXPORT-REPORT.txt
 //! ```
 //!
 //! File names: `<TAG>_<W>x<H>[_<N>f][_ownpal|_mask].png`. For sprites/shadows
 //! `WxH` is the first frame and `N` the frame count; the frames themselves form a horizontal
 //! strip. `_ownpal` — a big image with its own palette, `_mask` — a shadow.
+//!
+//! `ui/fonts/` holds no PNG: the interface fonts are TrueType (`FONT_*` in
+//! `PATCHES.RES`) and are not images; the directory carries a README instead.
 
 use std::collections::HashSet;
 use std::fs;
@@ -81,7 +87,6 @@ pub fn export_archive(
     options: &ExportOptions,
 ) -> Result<ExportReport> {
     let out_root = out_root.as_ref().to_path_buf();
-    let images_root = out_root.join("images");
     let mut report = ExportReport {
         stats: ClassificationStats::from_infos(infos),
         images: infos.iter().filter(|info| info.kind.is_image()).count(),
@@ -128,10 +133,10 @@ pub fn export_archive(
     }
 
     if options.manifest {
-        fs::create_dir_all(&images_root)
-            .with_context(|| format!("создание каталога {}", images_root.display()))?;
-        write_manifest(&images_root.join("manifest.csv"), infos, &written)?;
-        write_report(&images_root.join("EXPORT-REPORT.txt"), &report)?;
+        fs::create_dir_all(&out_root)
+            .with_context(|| format!("создание каталога {}", out_root.display()))?;
+        write_manifest(&out_root.join("manifest.csv"), infos, &written)?;
+        write_report(&out_root.join("EXPORT-REPORT.txt"), &report)?;
     }
 
     Ok(report)
@@ -210,8 +215,15 @@ fn write_report(path: &Path, report: &ExportReport) -> Result<()> {
     out.push_str("=======================\n\n");
     out.push_str(&format!("entries: {}\n", stats.entries));
     out.push_str(&format!(
-        "images: {} (ui {}, sprites/units {}, misc {})\n",
-        stats.images, stats.ui, stats.units, stats.misc
+        "images: {} (ui/panels {}, ui/controls {}, units/sprites {}, units/portraits {}, \
+         effects/sprites {}, misc {})\n",
+        stats.images,
+        stats.panels,
+        stats.controls,
+        stats.unit_sprites,
+        stats.portraits,
+        stats.effect_sprites,
+        stats.misc
     ));
     out.push_str(&format!(
         "kinds: simple {}, big {}, sprite {}, shadow {}, cursor {}\n",
@@ -246,8 +258,16 @@ pub fn summary(report: &ExportReport) -> String {
     let mut out = String::new();
 
     out.push_str(&format!(
-        "entries: {}  images: {} (ui {}, sprites/units {}, misc {})\n",
-        stats.entries, stats.images, stats.ui, stats.units, stats.misc
+        "entries: {}  images: {} (ui/panels {}, ui/controls {}, units/sprites {}, \
+         units/portraits {}, effects/sprites {}, misc {})\n",
+        stats.entries,
+        stats.images,
+        stats.panels,
+        stats.controls,
+        stats.unit_sprites,
+        stats.portraits,
+        stats.effect_sprites,
+        stats.misc
     ));
     out.push_str(&format!(
         "kinds: simple {}, big {}, sprite {}, shadow {}, cursor {}\n",

@@ -343,7 +343,7 @@ cp "$STAGE/LICENSE" "$STAGE/THIRD_PARTY_LICENSES.txt" "$STAGE/README.txt" \
     "$STAGE/CHANGELOG.md" "$STAGE/settings.jsonc" "$APPDIR/"
 install -m 755 "$SRC/installer/linux/AppRun" "$APPDIR/AppRun"
 install -m 644 "$SRC/installer/linux/max-brh.desktop" "$APPDIR/max-brh.desktop"
-convert "$SRC/max-brh-assets/game-icon.png" -resize 512x512 -strip "$APPDIR/max-brh.png"
+convert "$SRC/game-assets/game-icon.png" -resize 512x512 -strip "$APPDIR/max-brh.png"
 ( cd "$APPDIR" && ln -sf max-brh.png .DirIcon )
 find "$APPDIR" -type d -exec chmod 755 {} +
 find "$APPDIR" -type f -exec chmod 644 {} +
