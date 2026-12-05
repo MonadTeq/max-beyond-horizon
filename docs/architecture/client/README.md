@@ -1,7 +1,7 @@
 # Client architecture — plan and status
 
 The goals and the current state of the client part of the **M.A.X. : Beyond
-Rust Horizon** project (`max-brh`). Details — via the documents of the
+Rust Horizon** project (`game-client`). Details — via the documents of the
 directory.
 
 ## Goals

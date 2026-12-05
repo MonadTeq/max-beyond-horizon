@@ -6,28 +6,28 @@ Rules and the working order for the code of **M.A.X. : Beyond Rust Horizon**
 ## 1. The project and its structure
 
 The full name — **M.A.X. : Beyond Rust Horizon** (abbreviated **BRH**, prefix
-`max-brh`). A remake on the basis of two immutable references — the original
+`game-client`). A remake on the basis of two immutable references — the original
 M.A.X. game and the M.A.X. Port port.
 
 | Directory | Purpose |
 |---|---|
-| `max-brh/` | the game client (the Rust workspace: `max_core`/`max_net`/`max_assets`/`max_render`/`max_app`) |
-| `max-brh-server/` | the dedicated game server — **suspended** (owner decision 2026-12-05); the code is removed from the tree, history in git, gRPC schemas — `max-brh/proto/` |
-| `max-brh-docs/` | documentation (architecture, analysis, development, qa, glossary, style-guide) |
-| `max-brh-qa/` | the test suite; `max-brh-qa-tools/` — QA tools |
-| `max-brh-cicd/` | CI/CD: `ci.sh` + `scripts/` |
+| `game-client/` | the game client (the Rust workspace: `max_core`/`max_net`/`max_assets`/`max_render`/`max_app`) |
+| `max-brh-server/` | the dedicated game server — **suspended** (owner decision 2026-12-05); the code is removed from the tree, history in git, gRPC schemas — `game-client/proto/` |
+| `docs/` | documentation (architecture, analysis, development, qa, glossary, style-guide) |
+| `qa/` | the test suite; `qa/tools/` — QA tools |
+| `cicd/` | CI/CD: `ci.sh` + `scripts/` |
 | `max-brh-assets/` | reference/remaster (resource export) |
-| `max-cpp-port/`, `max-original/`, `max-original-dasm/` | the references (not modified) |
+| `origins/max-cpp-port/`, `origins/max-original/`, `origins/max-original-dasm/` | the references (not modified) |
 
 Terms — [`glossary.md`](../glossary.md); style — [`style-guide.md`](../style-guide.md).
 
 ## 2. The reference oracles
 
-- **Klei Oracle** — `max-cpp-port/`: the C++ code of M.A.X. Port (klei1984, a
+- **Klei Oracle** — `origins/max-cpp-port/`: the C++ code of M.A.X. Port (klei1984, a
   git submodule). A secondary reference for structure/names/logic; contains
   "own inventions" — deviations from the original.
-- **Interplay Oracle** — `max-original/` (the original game) +
-  `max-original-dasm/` (reverse-engineering artifacts). **The primary source
+- **Interplay Oracle** — `origins/max-original/` (the original game) +
+  `origins/max-original-dasm/` (reverse-engineering artifacts). **The primary source
   of truth** about the game's behavior.
 
 These directories are **not modified** under any conditions. Priority on
@@ -38,14 +38,14 @@ behavior.
 ## 3. Development principles
 
 1. **The Interplay Oracle is the first source of truth.** The implementation
-   is cross-checked with the original (`max-original/` + `max-original-dasm/`);
-   structure/names are taken from the Klei Oracle (`max-cpp-port/`), Klei's
+   is cross-checked with the original (`origins/max-original/` + `origins/max-original-dasm/`);
+   structure/names are taken from the Klei Oracle (`origins/max-cpp-port/`), Klei's
    deviations from the original are not ported. The documentation records
    references to functions/lines.
 2. **Determinism.** The simulation (`max_core`) matches C++ bit-for-bit (RNG,
    snapshot, CRC). Changes affecting the state are reflected in the
    snapshot/CRC and cross-checked with the C++ vectors
-   (`max-brh/tools/*_vectors`).
+   (`game-client/tools/*_vectors`).
 3. **1:1 visual parity.** Every screen — per the resources and layout of the
    C++ port.
 4. **Do not break the mechanics contract.** The game rules are fixed in
@@ -79,7 +79,7 @@ Mandatory checks:
 
 - `cargo check`/`cargo test` in the three configurations (default,
   `--features sound`, `--no-default-features`) — finally via `ci.sh`;
-- the QA scenarios `max-brh-qa/scripts/*.qa` (any assert failure is a bug);
+- the QA scenarios `qa/scripts/*.qa` (any assert failure is a bug);
 - the golden check (`qa_golden_check`) — drift 0 (threshold 1 %);
 - soak (100/120 turns);
 - the Windows builds: the game build (`build-windows-ui.ps1`) and the console
@@ -92,9 +92,9 @@ commit.
 
 - A commit — after each finished stage; the message describes the essence and
   the confirming tests.
-- **Do not touch the oracles** — the "Klei Oracle" (`max-cpp-port/`) and the
-  "Interplay Oracle" (`max-original/`, `max-original-dasm/`).
-- Restore test side files (`max-original/save10.*`) with `git checkout` before
+- **Do not touch the oracles** — the "Klei Oracle" (`origins/max-cpp-port/`) and the
+  "Interplay Oracle" (`origins/max-original/`, `origins/max-original-dasm/`).
+- Restore test side files (`origins/max-original/save10.*`) with `git checkout` before
   committing.
 - One commit — one logical task; documentation and code — together.
 

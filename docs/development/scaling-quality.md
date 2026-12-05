@@ -31,7 +31,7 @@ zooming out (zoom-out) is the dropping of texels, not blur.
 - SDL 3.5.0: `SDL_SCALEMODE_PIXELART` is present (since 3.4.0), all backends.
 - sdl3-sys 0.7.3: the binding is present.
 - **sdl3 0.22.1: the variant is absent** — a vendor patch of the crate was
-  made: `max-brh-vendor/sdl3-fork` (enum + `From`/`TryFrom`, following
+  made: `vendor/sdl3-fork` (enum + `From`/`TryFrom`, following
   `sdl3-src-fork`; wired in through `[patch.crates-io]`).
 - GPU API: there is no PIXELART (only Nearest/Linear) — shader emulation =
   phase 2; therefore the FXAA path blits Nearest at `k >= 1` and Linear at
@@ -77,8 +77,8 @@ The policy is implemented. Presentation only: the simulation,
 
 | Stage | What was done | Where |
 |---|---|---|
-| 1 | `FilterMode { Nearest, PixelArt }`, `Linear` removed; `RenderScale::filter()` → PixelPerfect: `Nearest`, Hd2/Hd4: `PixelArt`; `FilterMode::ALL`/`label()`; unit tests for the full mapping and the SDL 3.4 boundary | `max-brh/crates/max_render/src/render_scale.rs`, `render_scale_tests.rs` |
-| 2 | Vendor patch of `sdl3` 0.22.1: `ScaleMode::PixelArt` + `From`/`TryFrom` (the only diff); wiring via `[patch.crates-io] sdl3 = "../max-brh-vendor/sdl3-fork"` | `max-brh-vendor/sdl3-fork/` (`src/sdl3/render.rs`, `FORK.md`), `max-brh/Cargo.toml` |
+| 1 | `FilterMode { Nearest, PixelArt }`, `Linear` removed; `RenderScale::filter()` → PixelPerfect: `Nearest`, Hd2/Hd4: `PixelArt`; `FilterMode::ALL`/`label()`; unit tests for the full mapping and the SDL 3.4 boundary | `game-client/crates/max_render/src/render_scale.rs`, `render_scale_tests.rs` |
+| 2 | Vendor patch of `sdl3` 0.22.1: `ScaleMode::PixelArt` + `From`/`TryFrom` (the only diff); wiring via `[patch.crates-io] sdl3 = "../vendor/sdl3-fork"` | `vendor/sdl3-fork/` (`src/sdl3/render.rs`, `FORK.md`), `game-client/Cargo.toml` |
 | 3 | Canvas: `FilterMode` → `ScaleMode` in `present_canvas`, a runtime guard "SDL ≥ 3.4, otherwise Nearest + a line in the log (one per process)"; GPU-FXAA: the blit into the swapchain is always `Filter::Nearest` | `max_render/src/sdl_window.rs`, `gpu_present.rs` |
 | 4 | Docs: guardrail 5, the "Filter" column of the resolution table, the implementation status | `remaster-hd.md`, `window-resolutions.md`, `scaling-quality.md` |
 | 5 (v0.2) | Downscale `k < 1`: `FilterMode::Linear` + `FilterMode::for_presentation(render_scale, downscales)`; Canvas → `ScaleMode::Linear`, GPU-blit → `Filter::Linear`; `ScreenGeometry::downscales()`; at `k >= 1` — the previous policy | `max_render/src/render_scale.rs`, `sdl_window.rs`, `gpu_present.rs`, `presentation.rs`; `max_app/src/main.rs` (adaptive S) |
@@ -86,7 +86,7 @@ The policy is implemented. Presentation only: the simulation,
 ### Gates
 
 - **PixelPerfect 1:1** — byte-for-byte: the path is still nearest, `Linear`
-  never entered it; the golden frames (`max-brh-qa/golden/`) are not
+  never entered it; the golden frames (`qa/golden/`) are not
   regenerated.
 - **HD at integer k** (`1280×960`, `1920×1440`) — `PixelArt` == `Nearest`: the
   `S×S` blocks are whole, the frame is identical to the historical nearest

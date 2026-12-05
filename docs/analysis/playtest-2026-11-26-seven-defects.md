@@ -1,7 +1,7 @@
 # Manual run 2026-11-26: seven defects (explosions, unit route, menu, cursors, missiles, effects) — **done**
 
-Source: the owner's manual run (7 defects). Cross-check — `max-cpp-port` (Klei Oracle) and
-`max-original`/`max-original-dasm` (Interplay Oracle); the oracles were not modified.
+Source: the owner's manual run (7 defects). Cross-check — `origins/max-cpp-port` (Klei Oracle) and
+`origins/max-original`/`origins/max-original-dasm` (Interplay Oracle); the oracles were not modified.
 
 Each item follows the format: **Oracle** → **Divergence** → **Fix** → **Test**.
 
@@ -9,7 +9,7 @@ Each item follows the format: **Oracle** → **Divergence** → **Fix** → **Te
 
 ## 1. The explosion animation of buildings/units is too fast
 
-**Oracle.** `UnitsManager_ProgressExplosion` (`max-cpp-port/src/units_manager.cpp:4006-4036`):
+**Oracle.** `UnitsManager_ProgressExplosion` (`origins/max-cpp-port/src/units_manager.cpp:4006-4036`):
 the frame advances only at `moved & 0x01`, i.e. **once per two order-processing ticks**;
 the tick is set by `GameManager_IsTickDue` (`game_manager.cpp:5103`):
 `TickTimer_HaveTimeToThink(TIMER_FPS_TO_MS(24))` and `TIMER_FPS_TO_MS(fps)=1000/fps`
@@ -184,7 +184,7 @@ does ping).
 * `cargo check --workspace` — green.
 * `cargo nextest run -p max_core -p max_app --no-default-features` — **1868 tests, 0 failures**
   (the network `p2p::gate_g_*` — a known flaky, passed on retry).
-* QA: all 23 scenarios in `max-brh-qa/scripts/*.qa` — **PASS**; `combat-tb`/`move-input` — PASS,
+* QA: all 23 scenarios in `qa/scripts/*.qa` — **PASS**; `combat-tb`/`move-input` — PASS,
   golden `combat-tb`, `missile-line`, `move-input`, `unit-menu`, `panels` — 0 pixels of drift.
 * Golden re-pin with justification: `combat-tb` (11 frames) and `missile-line` (3 frames) —
   the explosion frames changed (defect 1), the projectile orientation changed (defect 6)

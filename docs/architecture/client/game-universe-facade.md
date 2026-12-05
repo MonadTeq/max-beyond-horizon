@@ -5,10 +5,10 @@
 > mixed `turn_counter` and the barrier counters). An architectural decision draft;
 > implementation — in stages (A)→(B), see §6.
 >
-> Sources: `max-brh/crates/max_core/src/{game,events,crc,lib}.rs`,
-> `max-brh/crates/max_types/src/{input,unit,lib}.rs`,
-> `max-brh/crates/max_net/src/wire/command.rs`,
-> `max-brh/crates/max_app/src/{lib,local,net}.rs`.
+> Sources: `game-client/crates/max_core/src/{game,events,crc,lib}.rs`,
+> `game-client/crates/max_types/src/{input,unit,lib}.rs`,
+> `game-client/crates/max_net/src/wire/command.rs`,
+> `game-client/crates/max_app/src/{lib,local,net}.rs`.
 > Layer boundaries — `max_types::lib.rs:1-33`, `max_core::lib.rs:1-104`,
 > `../README.md` (the layer diagram).
 

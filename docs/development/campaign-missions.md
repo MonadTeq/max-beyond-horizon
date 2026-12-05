@@ -326,7 +326,7 @@ defers the driver action (entering the game / returning to the menu), while
   `qa_run visual-screens.qa` — PASS, `qa_golden_check` — 20/20, 0 drift;
   the new `qa_run story-screens.qa` — PASS, 3 new goldens
   (`story-mission-select.png`, `story-intro.png`, `story-intro-video.png` in
-  `max-brh-qa/golden/story-screens/`), verification 3/3 without drift.
+  `qa/golden/story-screens/`), verification 3/3 without drift.
 
 
 ## Note on the stage 3 commits

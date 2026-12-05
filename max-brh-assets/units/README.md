@@ -31,25 +31,25 @@ data.
 From the repository root:
 
 ```sh
-cd max-brh-qa-tools/max-resources-exporter
+cd qa/tools/max-resources-exporter
 cargo run --release
 ```
 
-The default paths are relative to the repository root
-(`../../max-original/MAX.RES`, `../../max-original/COLOR.PAL`,
-`../../max-original/*.FLC`,
-`../../max-brh/crates/max_app/data/cargo_unit_data.json`,
-`../../max-cpp-port/assets/PATCHES.RES` for the `SC_UNITS` cross-check, the output —
-`../../max-brh-assets/units`). Any path is overridden by a flag:
+The default paths are relative to the tool directory (three levels below the repository root)
+(`../../../origins/max-original/MAX.RES`, `../../../origins/max-original/COLOR.PAL`,
+`../../../origins/max-original/*.FLC`,
+`../../../game-client/crates/max_app/data/cargo_unit_data.json`,
+`../../../origins/max-cpp-port/assets/PATCHES.RES` for the `SC_UNITS` cross-check, the output —
+`../../../max-brh-assets/units`). Any path is overridden by a flag:
 
 ```sh
 cargo run --release -- \
-  --res ../../max-original/MAX.RES \
-  --pal ../../max-original/COLOR.PAL \
-  --flc-dir ../../max-original \
-  --units ../../max-brh/crates/max_app/data/cargo_unit_data.json \
-  --patches ../../max-cpp-port/assets/PATCHES.RES \
-  --out ../../max-brh-assets/units \
+  --res ../../../origins/max-original/MAX.RES \
+  --pal ../../../origins/max-original/COLOR.PAL \
+  --flc-dir ../../../origins/max-original \
+  --units ../../../game-client/crates/max_app/data/cargo_unit_data.json \
+  --patches ../../../origins/max-cpp-port/assets/PATCHES.RES \
+  --out ../../../max-brh-assets/units \
   --only TANK,MININGST
 ```
 
@@ -128,7 +128,7 @@ resource itself (and the file) is absent from the game data. Such types have no 
 
 ## The checks
 
-`cargo test` in `max-brh-qa-tools/max-resources-exporter` (the numbers — see the
+`cargo test` in `qa/tools/max-resources-exporter` (the numbers — see the
 "Last export statistics" table above):
 
 * the counters: the 93 directories (all `UnitType`), the `P_*` portrait count,

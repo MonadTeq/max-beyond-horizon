@@ -27,7 +27,7 @@ with a comment "which commit, what changed". A real (non-deliberate) drift —
 ## 2026-11-28 — the unit-instance names ("Mk II Scout 7")
 
 A deliberate presentation change (the analysis
-`max-brh-docs/analysis/unit-name-group-select.md` §1; the working tree, no commit):
+`docs/analysis/unit-name-group-select.md` §1; the working tree, no commit):
 the corner portrait, the description bar, the `UnitStats` header, the repair
 hangar list and the name overlay draw `UnitInfo::GetDisplayName` — `"Mk <roman> <name>"`,
 where `<name>` — `GetName` (`"Tank 7"` for an unnamed unit, not just the type).
@@ -40,7 +40,7 @@ The drift is exclusively the name text; the other pixels match.
 | `production/factory-unit-ready.png` | ~0.919 % (`ok`) | 1.119 % | +615 px | the same + the name overlay |
 | `production/factory-unit-label-blink.png` | ~0.919 % (`ok`) | 1.119 % | +615 px | the same |
 
-The benchmarks are re-shot from `max-brh-qa/out/{panels,production}`. Verified on the baseline
+The benchmarks are re-shot from `qa/out/{panels,production}`. Verified on the baseline
 (HEAD unchanged): the `panel-names`/`build-done-waiting`/`factory-unit-*` drift
 was within the 1 % threshold, i.e. the new divergences are caused only by the name format.
 
@@ -54,7 +54,7 @@ was within the 1 % threshold, i.e. the new divergences are caused only by the na
 ## 2026-11-28 — the Reports screen and the LOCK latch (the working tree, no commit)
 
 New screens, no benchmarks before; `golden/reports/*.png` are shot from
-`max-brh/qa-out/reports` after `scripts/reports.qa` (PASS).
+`game-client/qa-out/reports` after `scripts/reports.qa` (PASS).
 
 | Frame | What it checks | Oracle |
 |---|---|---|
@@ -63,7 +63,7 @@ New screens, no benchmarks before; `golden/reports/*.png` are shot from
 | `reports/reports-score.png` | the `Score` tab (points/eco-spheres, axes, the 50-turn graph, the victory limit) | `:787-980` |
 | `reports/reports-filters.png` | `Included:` Air off + back to `Units` | `:1416-1650` |
 
-Checked `qa_golden_check qa-out/reports ../max-brh-qa/golden/reports` — 0 px
+Checked `qa_golden_check qa-out/reports ../qa/golden/reports` — 0 px
 drift. The existing benchmarks (panels, unit-menu, visual-screens, preferences,
 move-input, ai-turn, save-load, allocate, xfer, upgrade, research-help) —
 PASS; the `*D` image movement behind the cursor and the release-triggered actions did not change
@@ -80,7 +80,7 @@ is correct (`PanelButton::caption_colors(true)`), and the gate missed the diverg
 the label delta is 29…110 px (0.01…0.04 %), it drowned in the pre-existing map
 drift of ~0.79 % (the 1 % threshold).
 
-**The re-pin.** The benchmarks are re-shot from the current `max-brh/qa-out/panels` after
+**The re-pin.** The benchmarks are re-shot from the current `game-client/qa-out/panels` after
 `scripts/panels.qa` (PASS). `panel-names.png` was already shot with `0x24` and did not
 change (0 px).
 
@@ -121,7 +121,7 @@ restored — `panels.qa` fails on `assert caption=grid:down` ("the shadow
 0x24: 0 px, a foreign shadow 0xE6: 34 px"), while `qa_golden_check` stays
 green (0.013 %). After rolling the mutation back — `panels.qa` PASS and 0 px on the labels.
 
-The oracles (`max-cpp-port/`, `max-original/`) did not change.
+The oracles (`origins/max-cpp-port/`, `origins/max-original/`) did not change.
 
 ## 2026-11-29 — the unit status in the corner portrait: the `golden/allocate` re-pin
 
@@ -134,7 +134,7 @@ unit is **not** in `ORDER_AWAIT` (a build: `Build`; a mine: `PowerOn`; a moving 
 `Move`). The `AWAIT` frames did not change (the old text matched the table).
 
 **The re-pin.** `golden/allocate/allocate-selected`, `mine-work-a`, `mine-work-b`
-are re-shot from the current `max-brh/qa-out/allocate` after `scripts/allocate.qa`
+are re-shot from the current `game-client/qa-out/allocate` after `scripts/allocate.qa`
 (PASS). The reason: this set went outdated with `001493b` — back then only
 `allocate-menu`/`allocate-set` were re-shot, and the selected frames kept the removed
 debug line (`LOCAL · turn 1 · Your turn · LMB select/move · RMB move …`,
@@ -160,13 +160,13 @@ the other frames < 1 %, `visual-screens`/`move-input`/`unit-menu`/`panels`/`xfer
 (32 table cases + a frame check of the portrait's second line), so even
 at a < 1 % drift the "the hardcode is back" regression is caught by the test.
 
-The oracles (`max-cpp-port/`, `max-original/`) did not change.
+The oracles (`origins/max-cpp-port/`, `origins/max-original/`) did not change.
 
 
 ## 2026-11-30 — the panel-button labels by Y + the 1:1 Save/Load window: the re-pin
 
 **Diagnosis 1 (the labels).** `PanelButton::caption_position()`
-(`max-brh/crates/max_app/src/panels.rs`) centered the string in the squeezed area, but
+(`game-client/crates/max_app/src/panels.rs`) centered the string in the squeezed area, but
 then added `offset_y` — `Button::SetCaption` (`button.cpp:412-450`)
 builds `Rect {0, 0, w-x, h-y}` and centers **inside it** (`uly_caption =
 ((h-y) - Text_GetHeight()) / 2 + r->uly`, `r->uly = 0`), i.e. `y` is not
@@ -194,7 +194,7 @@ The port-specific `Name:` block (16,8) and the "Turn/planet/units/teams" preview
 | `visual-screens/survey.png` | 0.869 % | the panel labels |
 | `visual-screens/survey-button.png` | 0.969 % | the panel labels |
 
-The benchmarks are re-shot from `max-brh/qa-out/{panels,save-load,visual-screens}`.
+The benchmarks are re-shot from `game-client/qa-out/{panels,save-load,visual-screens}`.
 The pre-existing `main-menu` drift (0.895 %, not related to the task) is **not
 re-pinned**: the `panels/main-menu.png` and `save-load/main-menu.png` benchmarks
 are returned to HEAD. `visual-screens/new-game-tips|planet|landing` (0.12–0.34 %)
@@ -230,7 +230,7 @@ Two deliberate presentation changes (snapshot/CRC untouched):
 | `unit-menu/unit-menu-infiltrator.png` | 0.922 % | 1.120 % | +0.198 % | the same |
 | `move-input/move-preview.png` | 0.939 % | 0.968 % | +0.029 % | the removed line (≈90 px per step) |
 
-The benchmarks are re-shot from `max-brh/qa-out/{unit-menu,move-input}`; after the re-pin
+The benchmarks are re-shot from `game-client/qa-out/{unit-menu,move-input}`; after the re-pin
 `qa_golden_check` ⇒ **0 px**. The unchanged drift (untouched, not related to the
 task): `unit-menu/self-destruct-arm` 1.057 %, `move-input/mine-selected`
 1.006 % — the same instance-name format (`Mk I …`) as in the 2026-11-28 entry;
@@ -261,7 +261,7 @@ snapshot/CRC untouched.
 | `reports/reports-units.png` | — | — | 2.895 % (8892 px) | the four statistics rows instead of the compact row |
 | `reports/reports-filters.png` | — | — | 2.895 % (8892 px) | the same (the same `Units` row) |
 
-The benchmarks are re-shot from `max-brh/qa-out/reports` after `scripts/reports.qa` (PASS);
+The benchmarks are re-shot from `game-client/qa-out/reports` after `scripts/reports.qa` (PASS);
 after the re-pin `qa_golden_check` ⇒ **0 px** on both frames,
 `reports-casualties`/`reports-score` — unchanged (0 px). `reports-closed.png`
 still has no benchmark (a game frame, not a report screen; no benchmark was added).
@@ -270,7 +270,7 @@ The semantic control — `max_app/tests/reports.rs`
 plus `the_units_row_statistics_block_matches_the_oracle_bounds`),
 so the "the compact row is back" regression is caught even at a < 1 % drift.
 
-The oracles (`max-cpp-port/`, `max-original/`) did not change.
+The oracles (`origins/max-cpp-port/`, `origins/max-original/`) did not change.
 
 ## 2026-12-01 — diagonal movement, the HD generator animation, the Esc exit window
 
@@ -316,7 +316,7 @@ art did not change — only a short label is added in the free strip between the
 |---|---|---|
 | `players.png` (the root, `sp-full/`, `production/`) | 205 px (0.067 %) | the `builtin` label under the GREEN slot's `Computer` button |
 
-The benchmarks are re-shot from `max-brh-qa/out/{visual-screens,sp-full,production}` (the frame
+The benchmarks are re-shot from `qa/out/{visual-screens,sp-full,production}` (the frame
 is identical in all three runs, sha256 `20703d03…`). Checked by
 `qa_golden_check`: `players.png` — **0 px** in all three sets, the other frames are not
 affected. The `visual-screens/mission-select.png` baseline drift (1.52 %) exists even
@@ -330,12 +330,12 @@ visual**: only the scenario changes, where the closing team has an
 unapplied movement order left. A run of all 24 `.qa` scenarios — PASS.
 
 The visual-drift-absence check — A/B: the same run on the working tree with
-the edit rolled back (`git stash push -- max-brh/crates/max_core/src/game.rs`).
+the edit rolled back (`git stash push -- game-client/crates/max_core/src/game.rs`).
 `fix` vs `no-fix` — **0 pixels** on all frames (`visual-screens`,
 `save-load`, `allocate`; the other 20 scenarios — 0 px against the previous
-`max-brh-qa/out/*`). The benchmarks are **not re-pinned**.
+`qa/out/*`). The benchmarks are **not re-pinned**.
 
-Three frames differ from the previous `max-brh-qa/out/*` for reasons unrelated to
+Three frames differ from the previous `qa/out/*` for reasons unrelated to
 the edit (A/B = 0 px): `visual-screens/mission-select.png` (1.52 % — the known
 baseline drift, recorded above), `save-load/save-menu.png` (4.53 % — the
 run-directory save-file list), `allocate/mine-work-b.png` (1.02 % — the mine
@@ -348,13 +348,13 @@ animation phase). The known pre-existing drifts (`sp-tb-turn1` 2.92 %,
 Four edits: three visual-behavioral (the cursor over the UI, Shift+click, attacking an own
 unit) and one in the core (the unreachable-cell branch of `GroundPath::Execute` in the turn-close
 drain, `groundpath.cpp:415-423`). The details — in
-`max-brh-docs/analysis/ai-port-status.md`, the 2026-12-01 section.
+`docs/analysis/ai-port-status.md`, the 2026-12-01 section.
 
-**A run of all 24 `.qa` scenarios — PASS** (`max-brh-qa/out/*`, the same `qa_run`
+**A run of all 24 `.qa` scenarios — PASS** (`qa/out/*`, the same `qa_run`
 driver as in `ci.sh`).
 
-**A/B: the edit vs the rolled-back tree** (`git stash push -- max-brh/crates/max_core/src
-max-brh/crates/max_app/src` and a re-run of all 24 scenarios):
+**A/B: the edit vs the rolled-back tree** (`git stash push -- game-client/crates/max_core/src
+game-client/crates/max_app/src` and a re-run of all 24 scenarios):
 
 * 257 frames generated, **257 identical, 0 differing** — i.e. neither the cursor,
   nor the Shift-route, nor attacking own units, nor the drain changed a single pixel in
@@ -392,7 +392,7 @@ The gate stays red on exactly the same frames as before the edit; no new drifts.
 
 ## 2026-12-03 — the AI starting purchases + the constructor at the site (two manual-check defects)
 
-Two edits of one session (the details — `max-brh-docs/analysis/ai-port-status.md`,
+Two edits of one session (the details — `docs/analysis/ai-port-status.md`,
 the 2026-12-03 section):
 
 1. **The AI starting purchases** (`AiPlayer::RollTeamMissionSupplies`,
@@ -462,7 +462,7 @@ pixel. The regression test:
 | `build-site-select.png` | the ghost at `+32` | the ghost at `+63` | 1.160 % (3563 px) | two 2×2 frames shifted 31 px on both axes |
 | `build-site-invalid.png` | the same | the same | 1.157 % (3553 px) | the same (an invalid cell) |
 
-The benchmarks are re-shot from `max-brh/qa-out/production-after`. The other
+The benchmarks are re-shot from `game-client/qa-out/production-after`. The other
 `golden/production` frames — 0 px (including `build-placed`, which confirms
 the unchanged position of the site itself).
 
@@ -525,10 +525,10 @@ stands; `build/cooler-repro-after` — it walks (75,68) → (74,70) → (76,71) 
 
 ## 2026-12-04 (evening, 2) — TB: freezing foreign teams, the slot order, the full volley
 
-The golden triage after the Turn Based edit (see `max-brh-docs/analysis/ai-port-status.md`,
+The golden triage after the Turn Based edit (see `docs/analysis/ai-port-status.md`,
 the "2026-12-04 (evening, 2)" section).
 
-**The runs (`qa_run`, the `max-original/` benchmark data):**
+**The runs (`qa_run`, the `origins/max-original/` benchmark data):**
 
 | Scenario | Result | Frames |
 |---|---|---|
@@ -553,7 +553,7 @@ The scenario needs a separate repair (guarantee the target's spotting or wait fo
 
 ### Golden
 
-`qa_golden_check ../max-brh-qa/out/sp-tb ../max-brh-qa/golden/sp-tb`:
+`qa_golden_check ../qa/out/sp-tb ../qa/golden/sp-tb`:
 
 | Frame | Drift | Verdict |
 |---|---|---|
@@ -561,7 +561,7 @@ The scenario needs a separate repair (guarantee the target's spotting or wait fo
 | `sp-tb-turn2.png` | 3043 px (0.991 %) | below the 1 % threshold, `ok` |
 | `sp-tb-turn4.png` | 3043 px (0.991 %) | below the 1 % threshold, `ok` |
 
-`qa_golden_check ../max-brh-qa/out/ai-turn ../max-brh-qa/golden/ai-turn`:
+`qa_golden_check ../qa/out/ai-turn ../qa/golden/ai-turn`:
 all 4 frames 1.36…1.39 % (4184…4256 px). The diffs — the **text** of the old layout's top line
 (`LOCAL turn 1 Your turn LMB select RMB move End Turn`) and the stats-panel
 glyphs; the unit positions/the map are not shifted. This is an outdated benchmark
@@ -579,7 +579,7 @@ PASS, `turn2/turn4` within the threshold. `combat-tb` — a pre-existing red sce
 **The mechanic.** `combat::prepare_fire` in the turn-based branch after `--shots` calls
 `combat::update_info_display` for the units without `ATTRIB_MOVE_AND_FIRE`:
 `speed -= floor((shots+1)·S/R) − floor(shots·S/R)`, saturated at 0
-(the oracle `max-cpp-port/src/unitinfo.cpp:4195-4211`, the call — `:4815-4817`;
+(the oracle `origins/max-cpp-port/src/unitinfo.cpp:4195-4211`, the call — `:4815-4817`;
 in real time — `:4807-4810`). The only visible frame effect —
 the `Speed` row of the unit panel (`GameManager_UpdateInfoDisplay`,
 `game_manager.cpp:7688-7775`): `MISSLLCH` 6→0 after the shot, `TANK` 6→3.
@@ -623,7 +623,7 @@ after the QA repair (the tank frames at 38 % — a different tank in the center)
 `qa-out/missile-line-fixed`; after the re-pin **0 px** on the 10 `combat-tb` frames
 and the 3 `missile-line` frames. `ai-turn` (1.362–1.385 %) and `sp-tb`
 (`turn1` 2.979 %, `turn2`/`turn4` 0.991 %) — exactly the previous baseline, the benchmarks
-were not re-shot. The oracles (`max-cpp-port/`, `max-original/`) did not change.
+were not re-shot. The oracles (`origins/max-cpp-port/`, `origins/max-original/`) did not change.
 
 ## 2026-12-05 — the glow of powered buildings, the bt-tree clan profile, the AI landing (`analysis/glow-clan-landing.md`)
 

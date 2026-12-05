@@ -1,9 +1,9 @@
 # missile-line.qa — снаряд летит ПО ПРЯМОЙ в пикселях (C++ `AirPath`).
 #
 #   cargo run -q -p max_app --no-default-features --example qa_run -- \
-#       ../max-brh-qa/scripts/missile-line.qa qa-out/missile-line
+#       ../qa/scripts/missile-line.qa qa-out/missile-line
 #
-# Что проверяется (оракул — `max-cpp-port/src/airpath.cpp`):
+# Что проверяется (оракул — `origins/max-cpp-port/src/airpath.cpp`):
 # * `AirPath::Execute` (`airpath.cpp:175-295`) двигает снаряд **попиксельно**:
 #   `m_step_x += m_delta_x`, `position = (m_step >> 16) + m_start`, затем
 #   `unit->OffsetDrawZones(...)` — то есть `unit->x/y` идут по прямой от центра
@@ -16,7 +16,7 @@
 #   `assert missile-line` (отклонение ≤ 1.5 px) падал бы.
 #
 # Кадры `missile-line-1`/`missile-line-2`/`missile-line-impact` — golden
-# `max-brh-qa/golden/missile-line`.
+# `qa/golden/missile-line`.
 #
 # Триаж 2026-11-24 (pre-existing red): после AI-порта фазы A сценарий устарел —
 # `ai A.4` (f2fd36d) переписал подход ИИ к цели (`ai/tasks/combat.rs:665-689`):

@@ -796,7 +796,7 @@ ahead without the team of the returned client.
   52/54/45 converge, the CRC and `turn_counter` match.
 - `resume_state_sync_publishes_the_last_completed_index` — the index/composition
   of 54.
-- The live `max-brh-cicd/scripts/live-smoke-3.sh` (3 clients × N, relay,
+- The live `cicd/scripts/live-smoke-3.sh` (3 clients × N, relay,
   00/52/54/45, CRC) and `live-smoke-mixed.sh` (Rust×2 + a C++ desync detector; a
   headless C++ client is unavailable — see §12).
 

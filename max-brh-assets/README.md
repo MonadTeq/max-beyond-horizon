@@ -18,18 +18,18 @@ max-brh-assets/
 ```
 
 The export is made by the
-[`max-brh-qa-tools/max-resources-viewer`](../max-brh-qa-tools/max-resources-viewer/README.md) utility.
+[`max-brh-qa-tools/max-resources-viewer`](../qa/tools/max-resources-viewer/README.md) utility.
 
 ## How to regenerate
 
 From the repository root:
 
 ```sh
-cd max-brh-qa-tools/max-resources-viewer
+cd qa/tools/max-resources-viewer
 cargo run --release -- --export \
-  ../../max-original/MAX.RES \
-  ../../max-original/COLOR.PAL \
-  ../../max-brh-assets
+  ../../../origins/max-original/MAX.RES \
+  ../../../origins/max-original/COLOR.PAL \
+  ../../../max-brh-assets
 ```
 
 `--export` works **without SDL** (headless), so a Rust toolchain suffices.
@@ -43,7 +43,7 @@ with a redirection).
 A quick report without writing the files:
 
 ```sh
-cargo run --release -- --report ../../max-original/MAX.RES
+cargo run --release -- --report ../../../origins/max-original/MAX.RES
 ```
 
 ## The real MAX.RES statistics (2026-11-15)
@@ -150,4 +150,4 @@ the height maximum; the details — in `src/render.rs`.
   `SNOW_PIC → misc/big 128×128`, `TANK1 → wav-ref`, `FONT_1 → ttf`;
 * a repeated export of the selected ones (`TANK`/`FRAMEPIC`/`SNOW_PIC`) gives the same bytes.
 
-See `max-brh-qa-tools/max-resources-viewer/tests/real_res.rs`.
+See `qa/tools/max-resources-viewer/tests/real_res.rs`.

@@ -65,10 +65,10 @@ RES0/WRL:
   pass_table               u8[tile_count]     — surface[i] = PassData[pass_table[tile_ids[i]]]
 ```
 
-- The tile size — `GFX_MAP_TILE_SIZE = 64` (`max-cpp-port/src/gfx.hpp:28`), the
-  original's render — `Gfx_DecodeMapTile` (`max-cpp-port/src/gfx.cpp:125`).
+- The tile size — `GFX_MAP_TILE_SIZE = 64` (`origins/max-cpp-port/src/gfx.hpp:28`), the
+  original's render — `Gfx_DecodeMapTile` (`origins/max-cpp-port/src/gfx.cpp:125`).
 - The pixels and `tile_ids` in C++: `World::GetTileBuffer()` / `GetTileIds()`
-  (`max-cpp-port/src/world.hpp:178-179`).
+  (`origins/max-cpp-port/src/world.hpp:178-179`).
 - Checked on `SNOW_1.WRL`: 112×112 cells, **337 unique tiles**, 1,380,352 bytes
   of pixels; the palette is 6-bit (channels ≤ 63), stretched to 8 bits.
 
@@ -167,7 +167,7 @@ also fixed the game window chrome and the `ENDGAME*` victory screen backgrounds.
   the original.
 - 89 `I_*` tags — the building icons (sprite sheets: `I_DEPOT`, `I_RADAR`,
   `I_POWSTN`…; used in the build/upgrade menus, see
-  `max-cpp-port/src/resourcetable.cpp:118-119`). **On the map the resources are
+  `origins/max-cpp-port/src/resourcetable.cpp:118-119`). **On the map the resources are
   drawn not with `I_*`**, but with the `RAWMSK*`/`FUELMK*`/`GOLDMK*` markers
   (large 62×62, hotspot 31,31) and `SMRWMK*`/`SMFLMK*`/`SMGDMK*` (small 14×16,
   hotspot 7,8) — `Survey_RenderMarker` (`survey.cpp:32-82`): at `zoom > 16` the
@@ -373,7 +373,7 @@ strict "pixel-for-pixel" criterion without recomputing the element coordinates.
 | `max_assets/src/image.rs` | +50 | the RLE resync at a literal past the record border (otherwise `SNOW_PIC` decoded 20 rows short); the `snow_pic_decodes_all_rows` test |
 | `max_app/examples/visual_ef.rs` | 190 | the E/F frames: the main menu, the form, the game list, the 2× upscale |
 | `max_app/examples/visual_cd.rs` | 230 | the C/D frames: the game (markers/FOV/2x), the planet screen, the cursor contact sheet |
-| `max-brh/tools/font_vectors/main.cpp` + `vectors.txt`/`render.txt` | 388 + 34 KB | the reference generator: the C++ port's FreeType path and the `.FON` decoder, the byte-for-byte comparison |
+| `game-client/tools/font_vectors/main.cpp` + `vectors.txt`/`render.txt` | 388 + 34 KB | the reference generator: the C++ port's FreeType path and the `.FON` decoder, the byte-for-byte comparison |
 | `max_app/examples/panel_frame.rs` | 80 | the 640×480 frame with a selected unit (the item-A proof) |
 | `max_app/src/render.rs` | +82 | the "1:1 window" mode: the chrome + the map in `MAIN_MAP`; `draw_units` moved out |
 | `max_app/src/ui.rs` | +25 | in a session with the active chrome the procedural HUD is not drawn — only the status line in the map corner |
@@ -576,7 +576,7 @@ same frame from the `panel_frame` example, the camera on the unit) and
 ### Item B. The original font — **done**
 
 - In the C++ port `Text_SetFont(GNW_TEXT_FONT_1/2/5)` really selects the GNW
-  font, but the bitmaps are not in `max-cpp-port/src`: the port loads the
+  font, but the bitmaps are not in `origins/max-cpp-port/src`: the port loads the
   **TTF resources** `FONT_1`/`FONT_2`/`FONT_5` from `PATCHES.RES` (not from
   `MAX.RES`) and rasterizes them with FreeType (`Text_LoadFontTTF`/
   `Text_BlitTTF`, `text.cpp:194-298`, `:485-544`). The TTFs are a conversion of
@@ -586,7 +586,7 @@ same frame from the `panel_frame` example, the camera on the unit) and
   `{u32 width; u32 offset}`, the bitmaps `ceil(width/8) × height`, MSB-first.
   The decoder — `max_render::text::gnw::GnwFont::decode`; the files themselves
   are compiled into `max_render/data/README.md`.
-- The tool `max-brh/tools/font_vectors` built the C++/FreeType reference and an
+- The tool `game-client/tools/font_vectors` built the C++/FreeType reference and an
   independent `.FON` decoder: for ASCII **both paths give byte-identical
   bitmaps** of the strings `M.A.X.`, `Hits 15/15`, `End Turn`,
   `SURVEY STATUS COLORS`, `044-034` (all three fonts). The metrics: the heights
@@ -598,7 +598,7 @@ same frame from the `panel_frame` example, the camera on the unit) and
   as the fallback and not removed.
 - The test `text::gnw::tests::rendering_matches_the_cpp_reference_bitmaps`
   checks every pixel against `tools/font_vectors/render.txt`; the test
-  `embedded_fonts_match_the_original_files` — against `max-original/FONT*.FON`.
+  `embedded_fonts_match_the_original_files` — against `origins/max-original/FONT*.FON`.
 - **The label relief (emboss) — fixed.** `Text_TextLine` (`text.cpp:772-808`)
   draws the fill, then **overwrites** the pixel `(x+1, y+1)`: `outline` if there
   is also a fill, otherwise `shadow`. Inside the stroke the lower-right
@@ -890,10 +890,10 @@ bin/release/max_app-1.0.0-windows-x86_64-ui/max-brh.exe --new-game --world 0 --s
 powershell -File build/ppm2png.ps1 -Ppm build/frame-chrome2.ppm -Png build/frame-chrome2.png
 
 # 2) the UI picture dump from MAX.RES (the cross-check with the original)
-cargo run -p max_assets --example ui_images -- ../max-original/MAX.RES build/ui
+cargo run -p max_assets --example ui_images -- ../origins/max-original/MAX.RES build/ui
 
 # 3) the whole map and a 1:1 fragment with the real tiles
-cargo run -p max_render --example terrain -- ../max-original/SNOW_1.WRL build/wrl-snow [cx cy]
+cargo run -p max_render --example terrain -- ../origins/max-original/SNOW_1.WRL build/wrl-snow [cx cy]
 
 # 4) the 640×480 frame with the panels and a selected unit (item A)
 cargo run -p max_app --no-default-features --example panel_frame -- ../build/frame-panels.ppm
@@ -915,10 +915,10 @@ powershell -File build/capture-ef.ps1
 
 # 5) the font reference: the C++ port's FreeType path vs the .FON (item B)
 docker run --rm -v "D:/dev/max-port-debug:/src" \
-    -w /src/max-brh/tools/font_vectors rust:1.94.0-bookworm bash run.sh
+    -w /src/game-client/tools/font_vectors rust:1.94.0-bookworm bash run.sh
 
 # 6) the tests (exactly the release gate)
-docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/max-brh \
+docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/game-client \
     rust:1.94.0-bookworm bash -c \
     "apt-get update -qq && apt-get install -y -qq gcc g++ cmake >/dev/null && cargo check && cargo test"
 
@@ -934,10 +934,10 @@ bin/release/max_app-1.0.0-windows-x86_64-ui/max-brh.exe --ui --scale 2 \
 
 ## 8. Repository state
 
-Changed (not committed): `max-brh/crates/max_app/src/{assets,cursor,lib,main,render,ui}.rs`,
+Changed (not committed): `game-client/crates/max_app/src/{assets,cursor,lib,main,render,ui}.rs`,
 `max_app/src/{hud,menu}.rs`, `max_render/src/{lib,frame_scale,layout,map_render,sdl_window,text}.rs`,
-`max_assets/src/{image,lib}.rs`, `max-brh/README.md`,
-`max-brh-docs/{visual-1to1-status,release-checklist}.md`.
+`max_assets/src/{image,lib}.rs`, `game-client/README.md`,
+`docs/{visual-1to1-status,release-checklist}.md`.
 
 New files (this iteration): `max_render/src/frame_scale.rs`,
 `max_app/src/menu.rs`, `max_app/examples/visual_ef.rs`,
@@ -945,7 +945,7 @@ New files (this iteration): `max_render/src/frame_scale.rs`,
 added: `max_assets/src/{cursor,markers}.rs`, `max_app/src/cursor.rs`,
 `max_render/src/text/gnw.rs` (+ `max_render/data/gnw_font_*.fnt`),
 `max_app/src/panels.rs`, `max_app/examples/{panel_frame,visual_cd}.rs`,
-`max-brh/tools/font_vectors/{main.cpp,run.sh,README.md,vectors.txt,render.txt}`.
+`game-client/tools/font_vectors/{main.cpp,run.sh,README.md,vectors.txt,render.txt}`.
 
 Earlier committed: `6295a8e` (the Windows cross build + `build-windows.sh`),
 `ba8279a` (the native Windows game build + `build-windows-ui.ps1`), plus the
@@ -997,7 +997,7 @@ panels, the minimap).
 
 **Evidence**
 
-* `cargo run -p max_app --no-default-features --example sp_frames -- ../max-original ../build` →
+* `cargo run -p max_app --no-default-features --example sp_frames -- ../origins/max-original ../build` →
   `build/sp-options.png`, `build/sp-planets.png`, `build/sp-players.png`,
   `build/sp-game.png`, `build/sp-victory.png`, `build/sp-defeat.png`;
 * `cargo test -p max_app --test local_sp` — 12 tests: the setup from the UI
@@ -1123,7 +1123,7 @@ The formulas (byte-compatible with C++):
   strips, prices), `cargo-upgrade.png` (the upgrade mode: 62 types, filters,
   arrows and upgrade prices), `cargo-upgraded.png` (after armor +1 and the
   cargo load); `assert cargo-mode/cargo-types/cargo-credits`; the references —
-  `max-brh-qa/golden/cargo/*.png`.
+  `qa/golden/cargo/*.png`.
 * `qa_run sp-full.qa` → the `clan.png` frames (the 8 clan logos at the card
   centers), `mobilize.png`, `mobilize-bought.png`, `landing.png`,
   `landing-cursor.png`; the base in `game-start.png` stands at the chosen cell
@@ -1282,7 +1282,7 @@ area center, i.e. `MAIN_MAP` (180,18,448×448) → (404,242).
 | The path preview | the green `PREVIEW_COLOR` line (120,255,152) in the map buffer and at the chrome (66 px per 1 step) |
 
 **Evidence.** `max_app/tests/move_input.rs` (6 tests), the new scenario
-`max-brh-qa/scripts/move-input.qa` (the full click path, `assert selected`/
+`qa/scripts/move-input.qa` (the full click path, `assert selected`/
 `unit-pos`/`preview`/`log=Move:`/`log=Cancelled`), the references
 `golden/move-input/*` (5 frames) and the re-shot `golden/game.png` +
 `golden/research/research-done.png`; `qa_golden_check` — 0 drift.
@@ -1302,7 +1302,7 @@ frames by the 16-byte header (`0xF1FA`, the chunk count), the chunks
 `COLOR_256` (4), `DELTA_FLC`/`SS2` (7, the delta by words), `COLOR_64` (11),
 `BLACK` (13), `BYTE_RUN` (15), `LITERAL` (16); `PSTAMP` (18) is skipped,
 `DELTA_FLI` (12) is implemented for completeness (does not occur in the
-resources). The oracle — `max-cpp-port/src/flicsmgr.cpp`.
+resources). The oracle — `origins/max-cpp-port/src/flicsmgr.cpp`.
 
 * The resources: 71 `F_*` records in `MAX.RES` — not pictures, but ASCIIZ file
   names (`fxagun.flc`, `tank03.flc`, …); the `.FLC`s themselves lie next to the
@@ -1440,9 +1440,9 @@ and `language.json` (`_(ceb6)` for the `Keys` button).
 * `Done` — `HELPOK_U/D` 65×24 at (120,193), the `_(4bfa)` label, `Enter`/`Esc`
   close; in the `GAME_SCREEN_SETUP` section `Done` shifts to (85,193), and
   `Keys` (`_(f0d6)`) at (155,193) switches the text to the `_(ceb6)` hint.
-* The texts: the generator `max-brh/tools/gen_help_data.py` reads
-  `max-cpp-port/assets/help.json` + `language.json` and writes
-  `max-brh/crates/max_app/data/help.json` — **32 sections, 661 records**
+* The texts: the generator `game-client/tools/gen_help_data.py` reads
+  `origins/max-cpp-port/assets/help.json` + `language.json` and writes
+  `game-client/crates/max_app/data/help.json` — **32 sections, 661 records**
   (en-US, ASCII). The Rust client loads it with `include_str!` (as
   `credits.json`).
 * The buttons that open the window (checked against C++): `?` on `Options`/
@@ -1525,7 +1525,7 @@ The oracle check (`unit.cpp`, `reportstats.cpp`) and the resources:
   types with `TURRET_SPRITE`/`SPINNING_TURRET`; on the rest the resource is
   shorter (8 bytes).
 * The `.SPW` files in the game directory are **RIFF/WAVE sounds**, not sprites
-  (`max-original-dasm/formats/spw.md` §1); the sprite frame tables lie in
+  (`origins/max-original-dasm/formats/spw.md` §1); the sprite frame tables lie in
   `MAX.RES` itself (`u16 image_count` + `u32 frame_offset[]`).
 * The icon's second frame is the frame 1 of the `I_*` resource (not `D_*`). C++
   `ReportStats_DrawListItemIcon` draws frame 0, then for the turret types —
@@ -1708,8 +1708,8 @@ frame.
 
 The breakdown of the "the units do not move" complaint by the **live window**
 trace (`MAX_DEBUG_INPUT=1`, the `eprintln` in `main.rs`/`ui.rs`) and the live
-run `max-brh-cicd/scripts/ui-test-move2.ps1` (`SendInput`, the focus check). The
-oracle `max-cpp-port` did not change.
+run `cicd/scripts/ui-test-move2.ps1` (`SendInput`, the focus check). The
+oracle `origins/max-cpp-port` did not change.
 
 ### 16.1 "The generator stands on the mine's cell" — this is the slab, not the generator
 
@@ -1811,7 +1811,7 @@ PASS (the trace build/ui-test-move2/trace.log, the frames 01…11)
   passes the intermediate positions and ends at the target, the End Turn with
   the `END_TURN_BUTTON` button does not lose the order, after the AI turn —
   `grid`/`vis` at the target and a re-selection by the click.
-* `max-brh-cicd/scripts/ui-test-move2.ps1` — the live run with `SendInput`; PASS.
+* `cicd/scripts/ui-test-move2.ps1` — the live run with `SendInput`; PASS.
 * QA: `move-input.qa` PASS; `golden/move-input/*` — 0 drift (the layout did not
   change, only the diagnostics and the landing point sync did).
 
@@ -1820,7 +1820,7 @@ PASS (the trace build/ui-test-move2/trace.log, the frames 01…11)
 The complaint: the mine's statistics panel (`WINDOW_STAT_WINDOW` (10,173)
 153×48, the rows `WINDOW_STAT_ROW_1..4`) showed `Speed` — nonsense for a
 stationary building. In Rust the panel always drew the fixed
-`Hits/Ammo/Speed/Shots` from `UnitInfo`; the oracle `max-cpp-port` did not
+`Hits/Ammo/Speed/Shots` from `UnitInfo`; the oracle `origins/max-cpp-port` did not
 change.
 
 ### 17.1 How it works in C++ (`game_manager.cpp`)
@@ -2068,14 +2068,14 @@ in the HUD log on an activation attempt (the QA command).
   `Build` opens `BuildMenu`, a disabled item does not fire, the menu visibly
   changes the frame, the order processor levels (`P1/P2/P3`), the cursor
   `repair` and `enter`.
-* QA `max-brh-qa/scripts/unit-menu.qa`: buying a tank and a builder in the
+* QA `qa/scripts/unit-menu.qa`: buying a tank and a builder in the
   mobilization → the landing → `select type Tank` → `unit-menu open` (the
   repeated click) → the item checks → `unit-menu item sentry`
   (`assert unit-order=sentry`) → the re-open (the pressed item) → `key 8`
   (remove) → `Esc` → the modality → the builder menu → `Build` opens
   `BuildMenu`. The frames `unit-menu-tank-selected`, `unit-menu-tank`,
   `unit-menu-sentry-on`, `unit-menu-builder` — golden
-  `max-brh-qa/golden/unit-menu` (0 drift).
+  `qa/golden/unit-menu` (0 drift).
 
 ## 19. The unit angle along the movement — **done** (2026-11-17)
 
@@ -2150,9 +2150,9 @@ starts the north step.
   driver command `assert angle=N`, 0..7); golden `move-input/*` — **0 drift**
   (the `dt = 0` scenarios do not interpolate the frame, so the references were
   not re-shot).
-* Windows UI: `max-brh-cicd/scripts/ui-test-move2.ps1` (a live window,
+* Windows UI: `cicd/scripts/ui-test-move2.ps1` (a live window,
   SendInput, the `build/ui-test-move2/*.png` screenshots) — the movement run
-  after the `max-brh-cicd/scripts/build-windows-ui.ps1` build; the headless
+  after the `cicd/scripts/build-windows-ui.ps1` build; the headless
   frames — `qa-out/move-input/*`.
 * The headless artifact: `max_app --example angle_demo -- qa-out/angle` shoots
   `01-east-with-sim-ne.png` (the simulation is already NE, the sprite still
@@ -2259,17 +2259,17 @@ headless stack has no sound).
   the menu and matches the C++ layout, the values change and survive the close,
   the `±1` arrows, the modality, the complex income influence on the next turn,
   the two-run determinism, the fullscreen frame, `ORDER_NEW_ALLOCATE` → P5.
-* QA `max-brh-qa/scripts/allocate.qa` (128 frames): the mine → the menu →
+* QA `qa/scripts/allocate.qa` (128 frames): the mine → the menu →
   `allocate` → `allocate set`/`row` → `Done` → `ORDER_NEW_ALLOCATE` → the tick
   returns `POWER_ON` → `end_turn` → `assert complex-raw>=4` → the re-open
   remembers the values. The frames `allocate-selected`, `allocate-menu`,
-  `allocate-set` — golden `max-brh-qa/golden/allocate` (0 drift).
-* Windows UI (a live window): `max-brh-cicd/scripts/ui-test-allocate.ps1` — the
+  `allocate-set` — golden `qa/golden/allocate` (0 drift).
+* Windows UI (a live window): `cicd/scripts/ui-test-allocate.ps1` — the
   menu → a match, a mine click ×2 (the selection + the menu), the `allocate`
   item (`alloc=open` in the `MAX_DEBUG_INPUT` trace), the fullscreen dialog (the
   green title in the window frame), the modality (a map click), `RTARO_OF`
   (`+1`), `Done` (`alloc=closed`); the `build/ui-test-allocate/*.png`
-  screenshots. The client build — `max-brh-cicd/scripts/build-windows-ui.ps1
+  screenshots. The client build — `cicd/scripts/build-windows-ui.ps1
   -NoPackage`.
 * The existing goldens (visual-screens/production/upgrade/research/cargo/
   move-input/unit-menu/research-help) — **0 drift**.
@@ -2428,14 +2428,14 @@ separate stage — see §22.
   `build-site-grow`, `build-site-grown`, `build-work-a`, `build-work-b`,
   `buildmenu`, `buildmenu-factory`) — 0 drift; the other references are also
   0 drift (font/golden `research*` untouched).
-* Windows UI (a live window): `max-brh-cicd/scripts/ui-test-construction.ps1` —
+* Windows UI (a live window): `cicd/scripts/ui-test-construction.ps1` —
   the menu → a match → the constructor found by the `MAX_DEBUG_INPUT` trace
   (type `49`) → the camera by a minimap click → `B` → Training Hall by the list
   arrows → `Done`; the trace showed `15@` (LRGTAPE), `17@` (LRGSLAB), `19@`
   (LRGCONES), the screenshots `03-construction-site.png` (the 2×2 site with the
   tape and the slab) and `04-construction-grown.png` (after the slab growth;
   the frames differ). The client build —
-  `max-brh-cicd/scripts/build-windows-ui.ps1 -NoPackage`.
+  `cicd/scripts/build-windows-ui.ps1 -NoPackage`.
 
 ### 22.4 The deliberate divergences
 
@@ -2555,12 +2555,12 @@ opens the exit menu (`OKCancelMenu`), not cancelling the choice.
   `research-help.qa` got the `build place near` addition.
 * The new QA commands: `build place X Y|near`, `build cursor X Y`; the checks
   `build-site=open|closed|valid|invalid`, `build-center=yes|no`,
-  `site-pos=X,Y`, `angle=N` (`max-brh-qa/scripts/README.md`).
+  `site-pos=X,Y`, `angle=N` (`qa/scripts/README.md`).
 * Golden: `production/` — 15 frames, of them the new `build-slide-turn` +
   `build-slide-1..4` and the re-shot `buildmenu`/`buildmenu-factory` (the icons
   and `P_*`), 0 drift; the game `build-ordered`/`build-site*`/`build-work-*` did
   not change. `research/` (1 frame) and `research-help/` (9 frames) — 0 drift.
-* The live Windows run: `max-brh-cicd/scripts/ui-test-construction.ps1` by
+* The live Windows run: `cicd/scripts/ui-test-construction.ps1` by
   default checks the **packaged** exe
   (`bin/release/max_app-*-windows-x86_64-ui/max-brh.exe`), `-OpenVia key|popup`
   — both `BuildMenu` open paths. The checks: `site=open` in the trace, the
@@ -2733,7 +2733,7 @@ follows any angle — the test also checks (1,0)*8 for facing east. Golden:
 ## 25. The per-frame building and builder animation — **done** (2026-11-18)
 
 The breakdown of the "the working mines, plants and builders look static"
-complaint. The oracle `max-cpp-port` did not change; below — what it really has.
+complaint. The oracle `origins/max-cpp-port` did not change; below — what it really has.
 
 ### 25.1 What C++ animates over time
 
@@ -2820,8 +2820,8 @@ rule for the working mines/plants flips (§25.2).
   `qa_golden_check` — **0 drift** on all the references: the fixes touch only
   the working buildings, and their contribution is below the 1 % threshold (the
   maximum 0.664 % at `factory-work-b`), so no golden re-shot **was needed**.
-* The artifacts: the headless frames — `max-brh/qa-out/production/`,
-  `max-brh/qa-out/allocate/`; the Windows UI
+* The artifacts: the headless frames — `game-client/qa-out/production/`,
+  `game-client/qa-out/allocate/`; the Windows UI
   `max_app-1.1.0-windows-x86_64-ui` was rebuilt (see §25.5).
 
 ### 25.4 The deliberate divergences and open questions
@@ -2846,7 +2846,7 @@ rule for the working mines/plants flips (§25.2).
 
 ### 25.5 The Windows UI artifact (rebuilt)
 
-`max-brh-cicd/scripts/build-windows-ui.ps1` (MSVC + SDL3 from vcpkg, the
+`cicd/scripts/build-windows-ui.ps1` (MSVC + SDL3 from vcpkg, the
 `sdl-vcpkg,sound` features), the `bin/release/max_app-1.1.0-windows-x86_64-ui`
 package:
 
@@ -2862,7 +2862,7 @@ package:
 
 ## 26. The palette cycles, the static mine body and the connectors — **done** (2026-11-19)
 
-By the DOS footage results (`max-original-dasm/formats/unit-animation.md` §7)
+By the DOS footage results (`origins/max-original-dasm/formats/unit-animation.md` §7)
 the building animation was redone: the body frames no longer flip, the beacon
 blinking is done by the **palette cycles**, and the mine's "particle" and
 `POWGEN` "smoke" frames are the **complex connectors**.
@@ -2939,7 +2939,7 @@ blinking is done by the **palette cycles**, and the mine's "particle" and
   container `qa_golden_check` gives **0 pixels** on all sets (the re-shot
   reproduces on Linux byte for byte), the soak `soak-100`/`soak_headless` (120
   turns) — PASS, the RSS stable (+156 KiB).
-* The artifacts: the headless frames — `max-brh/qa-out/allocate/mine-work-a.png`,
+* The artifacts: the headless frames — `game-client/qa-out/allocate/mine-work-a.png`,
   `qa-out/production/factory-work-a.png`; Windows UI — see §26.4.
 
 ### 26.4 The artifacts
@@ -2952,16 +2952,16 @@ blinking is done by the **palette cycles**, and the mine's "particle" and
   the 4th phase is byte-equal to the static frame, `dt = 0` — too. The scene
   deliberately puts `POWGEN` right next to the mine: the `D_MINING`/`D_SMLBLD`
   pipe connectors are visible.
-* **Headless, QA:** `max-brh/qa-out/allocate/mine-work-a.png` — a powered mine:
+* **Headless, QA:** `game-client/qa-out/allocate/mine-work-a.png` — a powered mine:
   4 corner beacons and the `image_base + 1` body;
   `qa-out/allocate/allocate-selected.png` — `POWGEN` with the pipes.
-* **Windows UI:** `max-brh-cicd/scripts/build-windows-ui.ps1` (MSVC + SDL3 from
+* **Windows UI:** `cicd/scripts/build-windows-ui.ps1` (MSVC + SDL3 from
   vcpkg) → `bin/release/max_app-1.1.0-windows-x86_64-ui`: `max-brh.exe` —
   6,442,496 B, sha256
   `10e9e30e75e943d00a66aa26515d2dbbf0f77c76c49b23bbd611b4684893defc`
   (PE32+ x64, Subsystem=2, `--help` — OK); the zip — sha256
   `a85555e2f6ba17d6f6c1a943a1f6306dcecfd33335b708662d42201cac0487b6`.
-* **Windows headless** (`max-brh-cicd/scripts/build-windows.sh --no-wine`,
+* **Windows headless** (`cicd/scripts/build-windows.sh --no-wine`,
   mingw-w64 x86_64-pc-windows-gnu, `--no-default-features`): `max-brh.exe` —
   10,702,092 B, sha256
   `5f6f89f73cc056d2099cd5288a6659b37c06151eb29cf4af24845bdf1dbac01b`
@@ -2971,7 +2971,7 @@ blinking is done by the **palette cycles**, and the mine's "particle" and
 
 ## 27. The Preferences/Setup dialog (`OptionsMenu`) — **done** (2026-11-19)
 
-**The oracle.** `max-cpp-port/src/menu.cpp:2325` `menu_preferences_window(team)`
+**The oracle.** `origins/max-cpp-port/src/menu.cpp:2325` `menu_preferences_window(team)`
 → `OptionsMenu(team, PREFSPIC).Run()` (the panel `Preferences` button,
 `GameManager_MenuClickPreferencesButton`, `game_manager.cpp:3918`);
 `menu.cpp:2331` `menu_setup_window()` → `OptionsMenu(PLAYER_TEAM_RED, SETUPPIC)`
@@ -3074,13 +3074,13 @@ modality, `effects=off` → the static `RADAR` frames, the sound flag →
   `max-brh.exe` 10,867,626 B, sha256
   `54a8fefe4199d1ad4343f26fdc0eb048edc5c233693780dfe51735331103f0a5`
   (PE32+ console, Subsystem=3).
-* The live test `max-brh-cicd/scripts/ui-test-prefs.ps1` (an interactive desktop
+* The live test `cicd/scripts/ui-test-prefs.ps1` (an interactive desktop
   is needed; in the agent's headless session the `CopyFromScreen` screenshot is
   black — not counted as evidence).
 
 ## 28. The 1:1 completion, the instant slab and the builder hint — **done** (2026-11-19)
 
-**The oracle.** `max-cpp-port/src/unitinfo.cpp:3440` `UnitInfo::SpawnNewUnit`,
+**The oracle.** `origins/max-cpp-port/src/unitinfo.cpp:3440` `UnitInfo::SpawnNewUnit`,
 `:4122` `PrepareConstructionSite`, `:4414` `PositionInTape`, `:4488`
 `ReturnToConstructionSite`; `units_manager.cpp:4183` `UnitsManager_BuildingReady`,
 `:2908` `ProcessOrderActivate`, `:3407` `ActivateEngineer`, `:1945`
@@ -3205,13 +3205,13 @@ frames) and `soak_headless --turns 120` — PASS.
   `max-brh.exe` 6,628,864 B, sha256
   `32fb612c08f173ffe2631c4a76181d05f1dc8bdce89de53fb7f96b4d5e8820a9`
   (PE32+ x64, Subsystem=2 GUI, SDL3.dll next to it; the build
-  `max-brh-cicd/scripts/build-windows-ui.ps1`, MSVC+vcpkg, `--help` OK).
+  `cicd/scripts/build-windows-ui.ps1`, MSVC+vcpkg, `--help` OK).
 * **Windows headless:** `bin/release/max_app-1.1.0-windows-x86_64.zip` — sha256
   `451bab19510943621cfe987731563b9659c9bffe1ae8bc9a507fe986ed562b63`;
   `max-brh.exe` 10,861,522 B, sha256
   `743364ffeff523f986cc81c7de25ac2e95111bd7b7213fb068cb7b2e2b38e1f3`
   (PE32+ x64, Subsystem=3 console; the build
-  `max-brh-cicd/scripts/build-windows.sh --no-wine`).
+  `cicd/scripts/build-windows.sh --no-wine`).
 * The CI gate `bash ci.sh` — **successful** (799 s): the steps 1/4 (cargo
   check+test: default/sound/no-default), 2/4 (Horizon), 3/4 (15 QA scripts + 9
   golden checks), 4/4 (soak-100 + soak_headless). No live interactive window run
@@ -3254,10 +3254,10 @@ layout, `resolve_target` with the target substitution, the P3 order);
 `max_app/tests/transfer.rs` (5: the item enabled, the window opens by a target
 click and transfers 5/3, the cancel, the help, the window frame).
 
-**QA.** `max-brh-qa/scripts/xfer.qa` (1332 frames): the mine menu → `x-fer` →
+**QA.** `qa/scripts/xfer.qa` (1332 frames): the mine menu → `x-fer` →
 a constructor click → the values/bar/`±1`/limit → the modality → `TRANSFER_SETUP`
 → `Done` (08/P3) → `tick 1` → `storage` 45 → the reverse `−3` → 42 → `Cancel`
-without changes. Golden `max-brh-qa/golden/xfer/` — `xfer-menu.png`,
+without changes. Golden `qa/golden/xfer/` — `xfer-menu.png`,
 `xfer-set.png`, `xfer-help.png`; `unit-menu-builder.png` re-shot (the x-fer item
 became available).
 
@@ -3317,12 +3317,12 @@ this does not affect the warehouse limits, which were the task's subject.
   `max_app-1.1.0-windows-x86_64.zip` (4,082,276 B) sha256
   `743114bbce67a3a1b5a9184b815114a5c116c183045425d03266704d3dffd56f`
   (PE32+ x64, Subsystem=3 console; `build-windows.sh --no-wine`).
-* The oracles (`max-cpp-port`, `max-original`, `max-original-dasm`) were not
-  modified; `max-original/save10.*`, which the QA save scenarios write into the
+* The oracles (`origins/max-cpp-port`, `origins/max-original`, `origins/max-original-dasm`) were not
+  modified; `origins/max-original/save10.*`, which the QA save scenarios write into the
   data directory, were returned to the initial state.
 ## 31. A1–A3: the builder leaving by the player's order, the turn timer, the End Turn button — **done** (2026-11-20)
 
-**The oracle.** `max-cpp-port/src/unitinfo.cpp:3440` `UnitInfo::SpawnNewUnit`
+**The oracle.** `origins/max-cpp-port/src/unitinfo.cpp:3440` `UnitInfo::SpawnNewUnit`
 (:3520-3592 — a mobile builder), `:4414` `PositionInTape`, `:4488`
 `ReturnToConstructionSite`; `units_manager.cpp:2834` `ProcessOrderBuild`
 (`:2891` `UNIT_READY`), `:2908` `ProcessOrderActivate`, `:3407`
@@ -3496,8 +3496,8 @@ static (the goldens are deterministic).
   `max_app-1.1.0-windows-x86_64.zip` 4,078,385 B, sha256
   `a0771d65682436a231002427a6ceac4da57d04188bdb3d07c976ce584cd92092`
   (PE32+ x64, Subsystem=3 console; `build-windows.sh --no-wine`).
-* The oracles (`max-cpp-port`, `max-original`, `max-original-dasm`) were not
-  modified; `max-original/save10.*`, which the QA save scenarios write into the
+* The oracles (`origins/max-cpp-port`, `origins/max-original`, `origins/max-original-dasm`) were not
+  modified; `origins/max-original/save10.*`, which the QA save scenarios write into the
   data directory, were returned to the initial state.
 
 ## 32. A4–A9: the constructor at the tape center, the build markers, the resource knowledge, RADAR, the selector — **done** (2026-11-20)
@@ -3861,7 +3861,7 @@ check`+`test` default/sound/no-default, including the 4 new tests), 2/4
 Horizon, 3/4 — 17 QA scripts PASS (`production.qa` 5835 frames) and **12 golden
 checks, drift 0** (the drawing did not change), 4/4 soak (`soak-100` 49488
 frames, `soak_headless` 120 turns / 119303 frames). Windows UI was rebuilt
-(`max-brh-cicd/scripts/build-windows-ui.ps1`):
+(`cicd/scripts/build-windows-ui.ps1`):
 `bin/release/max_app-1.1.0-windows-x86_64-ui/max-brh.exe` 6,663,168 B, sha256
 `11411d2461824033d8bf3a2c09d2b9abefd3bb5d6f9a903cff950a3cc09d1813`;
 `max_app-1.1.0-windows-x86_64-ui.zip` sha256
@@ -3976,7 +3976,7 @@ check`+`test` default/sound/no-default, including the new tests), 2/4 Horizon,
 `combat-tb/`), drift 0; 4/4 soak — `soak-100.qa` 49,488 frames and
 `soak_headless --turns 120 --mode tb` (120,517 frames, 27.6 s). Windows UI +
 headless were rebuilt; `CHANGELOG.md`, this section, `PLAN-production.md` P11,
-`max-brh-qa/scripts/README.md`.
+`qa/scripts/README.md`.
 
 **The artifacts (2026-11-20).**
 
@@ -4104,12 +4104,12 @@ projectile. (3) At the shot a tank/gun did not show the flame frame
     drift **0**;
   * 4/4 soak — `soak-100.qa` 49,488 frames, `soak_headless --turns 120 --mode
     tb` — 120,517 frames, 26.48 s, 41 units, `early_end=false`.
-* **Windows UI** (`max-brh-cicd/scripts/build-windows-ui.ps1`):
+* **Windows UI** (`cicd/scripts/build-windows-ui.ps1`):
   `bin/release/max_app-1.1.0-windows-x86_64-ui/max-brh.exe` — 6,666,752 B,
   sha256 `c4e1fa10a62a2b716888b9b12139693d7ae9b56162027e2c2b4666c2d03be06f`
   (PE32+ x64, Subsystem=2 GUI, `SDL3.dll` next to it); the zip sha256
   `4c5b3e40407d35ee4b4aad0260e2cfd0ac5fbdb360cf2b8d7c7b4c4fda4002aa`.
-* **Windows headless** (`max-brh-cicd/scripts/build-windows.sh`):
+* **Windows headless** (`cicd/scripts/build-windows.sh`):
   `bin/release/max_app-1.1.0-windows-x86_64/max-brh.exe` — 10,999,961 B, sha256
   `eb2c38a804fe2bad8ab8a2dd5b61790298e6248cc929341a43e9b1411015bddb` (PE32+
   x64, Subsystem=3 console); the zip sha256
@@ -4141,7 +4141,7 @@ projectile. (3) At the shot a tank/gun did not show the flame frame
 
 ## 38. The construction economy, the rubble, the 3×3 buttons and the cursor table — **done** (2026-11-21)
 
-Four defects from the QA breakdown, all — 1:1 per the C++ oracle `max-cpp-port`
+Four defects from the QA breakdown, all — 1:1 per the C++ oracle `origins/max-cpp-port`
 (the oracle did not change).
 
 ### 38.1 The construction economy: the resource does not go negative, the completion is correct
@@ -4369,12 +4369,12 @@ showed the regular arrow.
   * 4/4 soak — `soak-100.qa` 49,488 frames, `soak_headless --turns 120 --mode
     tb` — 120,826 frames, 28.65 s, 41 units, `early_end=false`, the RSS stable
     (the +84…+124 KiB growth between the runs — the allocator variation).
-* **Windows UI** (`max-brh-cicd/scripts/build-windows-ui.ps1`):
+* **Windows UI** (`cicd/scripts/build-windows-ui.ps1`):
   `bin/release/max_app-1.1.0-windows-x86_64-ui/max-brh.exe` — 6,680,576 B,
   sha256 `8a4f320e728da42b17bb5da2b4d7000812d558f763ae1aa1c7420fcd08c6fb10`
   (PE32+ x64, Subsystem=2 GUI, `SDL3.dll` next to it); the zip sha256
   `e232c0a155e6575af5dbec39a735bb0d882bc1078bddabc1cb8dcbbab589c7d2`.
-* **Windows headless** (`max-brh-cicd/scripts/build-windows.sh`):
+* **Windows headless** (`cicd/scripts/build-windows.sh`):
   `bin/release/max_app-1.1.0-windows-x86_64/max-brh.exe` — 11,034,212 B, sha256
   `7f08129d39dbef34843d9321c0b76eb0f042e9d71b85c200602a03cc85c183d2`;
   the zip sha256 `52b10483d530f3c180fc88db898311be8a28cd2a22f94dc7fd337faca1bf776f`;
@@ -4384,9 +4384,9 @@ showed the regular arrow.
 
 ## 39. The plants produce on materials, the plant animation as in the original, COLORS — the team color — **done** (2026-11-21)
 
-Three Turn Based defects found after 011629f. The oracle — `max-cpp-port`
-(unchanged), the data — `max-original/MAX.RES`/`COLOR.PAL`, the spec
-`max-original-dasm/formats/unit-animation.md`, the save `save10.dta`.
+Three Turn Based defects found after 011629f. The oracle — `origins/max-cpp-port`
+(unchanged), the data — `origins/max-original/MAX.RES`/`COLOR.PAL`, the spec
+`origins/max-original-dasm/formats/unit-animation.md`, the save `save10.dta`.
 
 ### 39.1 The plants produced nothing: they paid in gold instead of materials
 
@@ -4560,13 +4560,13 @@ meaning the mapping is equivalent.
   * 4/4 soak — `soak-100.qa` 49,813 frames; `soak_headless --turns 120 --mode
     tb` — 120,826 frames, 28.55 s, 41 units, `early_end=false`, RSS +116 KiB
     (stable).
-* **Windows UI** (`max-brh-cicd/scripts/build-windows-ui.ps1`, MSVC + vcpkg
+* **Windows UI** (`cicd/scripts/build-windows-ui.ps1`, MSVC + vcpkg
   SDL3): `bin/release/max_app-1.1.0-windows-x86_64-ui/max-brh.exe` — 6,680,064 B,
   sha256 `34abcd8dcda9fd7ad9c434c9360f8d0488d88d86b070e8112e5014f40d05a3a4`
   (PE32+ x64, Subsystem=2 GUI, `SDL3.dll` next to it); the zip sha256
   `bc0880e83ed434b392e0cdc5741bf3a89f190235b51042f9261b1b84b771c412`;
   `--help` OK.
-* **Windows headless** (`max-brh-cicd/scripts/build-windows.sh`, the mingw-w64
+* **Windows headless** (`cicd/scripts/build-windows.sh`, the mingw-w64
   Docker cross): `bin/release/max_app-1.1.0-windows-x86_64/max-brh.exe` —
   11,040,032 B, sha256
   `06df484484aedb1d26084e33d9ef6eeb101893293b13787521a98a00676799db`;
@@ -4596,8 +4596,8 @@ meaning the mapping is equivalent.
 
 ## 40. The complexes and connectors 1:1, the AWAC plant from the complex stock, the explicit-only construction cancel — **done** (2026-11-21)
 
-Three Turn Based defects from the user report. The oracle — `max-cpp-port`
-(unchanged), the data — `max-original/MAX.RES`, QA — `max-brh-qa`.
+Three Turn Based defects from the user report. The oracle — `origins/max-cpp-port`
+(unchanged), the data — `origins/max-original/MAX.RES`, QA — `qa`.
 
 ### 40.1 How C++ models the complex, connectors and capacities
 
@@ -4776,13 +4776,13 @@ click on a nearby cell issues `ORDER_ACTIVATE`/`IN_TRANSITION`. The plant
     `build-cancel/` 4 frames);
   * 4/4 soak — `soak-100.qa` 49,813 frames; `soak_headless --turns 120 --mode
     tb` — 120,826 frames, 35.04 s, 41 units, `early_end=false`.
-* **Windows UI** (`max-brh-cicd/scripts/build-windows-ui.ps1`, MSVC + vcpkg
+* **Windows UI** (`cicd/scripts/build-windows-ui.ps1`, MSVC + vcpkg
   SDL3): `bin/release/max_app-1.1.0-windows-x86_64-ui/max-brh.exe` — 6,704,128 B,
   sha256 `e32900333dc453d19b632140cceeadf5016f344bdc461ad70dddd67e97718f9c`
   (PE32+ x64, Subsystem=2 GUI, `SDL3.dll` next to it); the zip sha256
   `7a3272d9fef47f391cb901de3bf2106f63efa0fcd976524b533944fd54045ffc`;
   `--help` OK.
-* **Windows headless** (`max-brh-cicd/scripts/build-windows.sh`, the mingw-w64
+* **Windows headless** (`cicd/scripts/build-windows.sh`, the mingw-w64
   Docker cross): `bin/release/max_app-1.1.0-windows-x86_64/max-brh.exe` —
   11,054,858 B, sha256
   `6efb8c6570234157c7462ccfd22655767c627e484fcdd6e2a6ec1ec008ab8d7e`;
@@ -4813,9 +4813,9 @@ click on a nearby cell issues `ORDER_ACTIVATE`/`IN_TRANSITION`. The plant
 
 ## 41. The AIRPLT unit exits by the order, the pixel missiles, the X-FER arrow, the combat sounds — **done** (2026-11-21)
 
-Four Turn Based defects from the user report. The oracle — `max-cpp-port`
-(unchanged), the data — `max-original/MAX.RES` / `assets/PATCHES.RES`, QA —
-`max-brh-qa`.
+Four Turn Based defects from the user report. The oracle — `origins/max-cpp-port`
+(unchanged), the data — `origins/max-original/MAX.RES` / `assets/PATCHES.RES`, QA —
+`qa`.
 
 ### 41.1 The built aircraft stands ON the plant until the player leads it out
 
@@ -4956,7 +4956,7 @@ the target cell, the damage). `turn_based_combat.rs` (5 tests) — the
 trail/frames/determinism.
 
 **QA.** The new `missile-line.qa` scenario (the diagonal −3/+4, 5 cells) +
-golden `max-brh-qa/golden/missile-line` (4 frames) and the new check
+golden `qa/golden/missile-line` (4 frames) and the new check
 `assert missile-line` (the projectile deviation from the line ≤ 1.5 px).
 `combat-tb.qa` no longer depends on the exact aiming tick count: the new
 `wait firing` command scrolls the frames to the shot frame.
@@ -5024,15 +5024,15 @@ fills the frame queue. `audio.rs`: `play_gain_forwards_the_unit_volume_to_the_ba
   rodio);
 * QA: all 22 `ci.sh` scenarios (including the new `missile-line`) + 17 golden
   frame sets (16 directories + `golden/*.png` for `visual-screens`); the output
-  — `max-brh/qa-out/`;
-* Windows UI (`max-brh-cicd/scripts/build-windows-ui.ps1`, MSVC + vcpkg SDL3
+  — `game-client/qa-out/`;
+* Windows UI (`cicd/scripts/build-windows-ui.ps1`, MSVC + vcpkg SDL3
   3.4.20, `--features sdl-vcpkg,sound`):
   `bin/release/max_app-1.1.0-windows-x86_64-ui/max-brh.exe` — 6,773,760 B,
   sha256 `3a9ca7cbf9bf263057d44815f80a5c8acf146f4142547363af86b32f1afa7ae8`
   (PE32+ Subsystem=2 GUI), the zip sha256
   `baa02f80a700c6e0e5b1d97c2cf2de91307cc7fb68eccf60d3ccbc8512e55e3c`;
   `--help` — OK.
-* Windows headless (`max-brh-cicd/scripts/build-windows.sh`, mingw-w64 in
+* Windows headless (`cicd/scripts/build-windows.sh`, mingw-w64 in
   Docker): `bin/release/max_app-1.1.0-windows-x86_64/max-brh.exe` — 11,088,700 B,
   sha256 `ecd15bf3de5766ce0bed916fe37408e3fd6914e1e91074195b61be1ced882feb`;
   the zip sha256 `d59465749620a8289f3ffc845e93a266b5ad7e2539ae450d6cc9b7f01cb25eef`;
@@ -5064,7 +5064,7 @@ fills the frame queue. `audio.rs`: `play_gain_forwards_the_unit_volume_to_the_ba
 ## 42. The complex energy, the plant start and the shortage message — **done** (2026-11-21)
 
 Three Turn Based economy defects from the user report. The oracle —
-`max-cpp-port` (unchanged), the data/QA — `max-original`/`max-brh-qa`.
+`origins/max-cpp-port` (unchanged), the data/QA — `origins/max-original`/`qa`.
 
 ### 42.1 The plant does not start without the energy and the other resources
 
@@ -5203,7 +5203,7 @@ was filled only by the builder hint.
 ### 42.5 The gate and artifacts
 
 * the full docker gate `bash ci.sh` — **PASS** (944 s):
-  * `cargo check`/`cargo test` max-brh in three configurations (default =
+  * `cargo check`/`cargo test` game-client in three configurations (default =
     GUI/SDL3 from source, `--features sound`, `--no-default-features`);
   * `cargo test --workspace` Horizon;
   * all 22 `ci.sh` QA scenarios (including the changed `production`, `research`,
@@ -5211,14 +5211,14 @@ was filled only by the builder hint.
     research-help 10 frames) — without drift;
   * the soak: `soak-100.qa` (100 turns, 49,813 frames) and `soak_headless` (120
     turns, 120,826 frames, 28.58 s, 41 units) — PASS.
-* Windows UI (`max-brh-cicd/scripts/build-windows-ui.ps1`, MSVC + vcpkg SDL3
+* Windows UI (`cicd/scripts/build-windows-ui.ps1`, MSVC + vcpkg SDL3
   3.4.20, `--features sdl-vcpkg,sound`):
   `bin/release/max_app-1.1.0-windows-x86_64-ui/max-brh.exe` — 6,798,848 B,
   sha256 `0488fa855c0e180dd7b2863242424c66ffa5c83c68e510e82fa9c89a9f91a892`
   (PE32+ Subsystem=2 GUI), the zip sha256
   `967efecb7911db2ec60e402376a82949975470a0564692524f38ffdf16ee56aa`;
   `--help` — OK.
-* Windows headless (`max-brh-cicd/scripts/build-windows.sh`, mingw-w64 in
+* Windows headless (`cicd/scripts/build-windows.sh`, mingw-w64 in
   Docker): `bin/release/max_app-1.1.0-windows-x86_64/max-brh.exe` — 11,105,591 B,
   sha256 `e80d83c1ae47a492bee175ad66229ff2378f71ac57b541be07014dc981241bc8`;
   the zip sha256 `890b26de786cf6c956dbce33631adb7a19936e95ccfd60e3d4c736f6def03d41`.
@@ -5249,7 +5249,7 @@ was filled only by the builder hint.
 
 ### 43.1 The oracle
 
-`max-cpp-port/src/optionsmenu.hpp` (`options_menu_buttons`, the lines 70–107)
+`origins/max-cpp-port/src/optionsmenu.hpp` (`options_menu_buttons`, the lines 70–107)
 and `optionsmenu.cpp` (`Init`, `InitCheckboxControl`, `InitEditControl`); the
 key values — `settings.cpp` (`DEBUG`/`TEAMS`); the effects — `game_manager.cpp:3025`
 (`GameManager_RealTime`), `game_manager.cpp:3925-3943`
@@ -5322,7 +5322,7 @@ fit above the dialog buttons.
   max_core` — 836 tests in 52 targets, 0 failures (B6: 5 unit in
   `preferences.rs` and 5 integration in `tests/preferences.rs`).
 * `qa_run preferences.qa` — PASS (6 frames); `qa_golden_check` over
-  `max-brh-qa/golden/preferences` — PASS (0.445 % on the four frames — the old
+  `qa/golden/preferences` — PASS (0.445 % on the four frames — the old
   drift below the 1 % threshold; the new run's frames are byte-equal to the
   pre-change run).
 * `check_render_readonly.py` — PASS; `check_comments_language.py` — PASS.
@@ -5344,9 +5344,9 @@ fit above the dialog buttons.
 
 The plan items C1/C2 are closed as **not needing an animation**: the oracle and
 the `MAX.RES` data have no such frames. The check — by the C++ port
-(`max-cpp-port`, commit `711b3de`: the oracle has no `frames.cpp` file and no
+(`origins/max-cpp-port`, commit `711b3de`: the oracle has no `frames.cpp` file and no
 `MINING_DRILL_FRAMES_ENABLED` constant) and by the reference decoder
-`max-original-dasm/tools/spw_parser.py`.
+`origins/max-original-dasm/tools/spw_parser.py`.
 
 ### 44.1 The mine (`MININGST`) — 8 clan pairs, not a drill
 
@@ -5360,7 +5360,7 @@ the `MAX.RES` data have no such frames. The check — by the C++ port
   states of one clan (77–133 differing pixels), the even frames — 8 different
   clan emblems (the visual check: `build/c12_analyze/mine_clans_labeled.png`).
 * The frames 16..23 — the connectors (`D_MINING.connector_image_base = 16`),
-  not the "drilling particles" (§26; `max-original-dasm/formats/unit-animation.md`
+  not the "drilling particles" (§26; `origins/max-original-dasm/formats/unit-animation.md`
   §9).
 * C++ does not flip the mine body: `ProcessOrderPowerOn` draws `image_base + 1`,
   `PowerDown` — `image_base`; `ProcessOrderSentry` (`units_manager.cpp:3029`)
@@ -5638,7 +5638,7 @@ assembly); `App::report_turn_start_events` puts it into the window over the map
 
 ## 47. The AWAC/scanner radar and the visible enemy inspection — **done** (2026-11-25)
 
-Two visual/UI defects from the manual run 1.2. The cross-check — `max-cpp-port`
+Two visual/UI defects from the manual run 1.2. The cross-check — `origins/max-cpp-port`
 (the oracles did not change), the changes are presentation-only: the
 snapshot/CRC are unaffected.
 
@@ -5779,7 +5779,7 @@ attacked enemy still gets `ORDER_MOVE_TO_ATTACK`. The window —
 * `qa_run visual-screens.qa` + `panels.qa` — PASS, `qa_golden_check`:
   `visual-screens` 20/20 and `panels` 12/12 frames, 0 pixels of divergence
   (`dt = 0` in the QA gives the static C++ frame, as before);
-* the oracles `max-cpp-port/` and `max-original/` did not change.
+* the oracles `origins/max-cpp-port/` and `origins/max-original/` did not change.
 
 ## 48. The real-time AI turn by the `endturn` timer (the 1:1 oracle), the counter — the fallback — **done** (2026-11-25)
 
@@ -5793,7 +5793,7 @@ interval the AI spent fewer shots/ammo than the oracle, and the panel timer
 
 **The oracle.**
 
-* `GameManager_HandleTurnTimer` (`max-cpp-port/src/game_manager.cpp:893-916`):
+* `GameManager_HandleTurnTimer` (`origins/max-cpp-port/src/game_manager.cpp:893-916`):
   outside `PLAY_MODE_TURN_BASED` the turn timer is taken from
   `ResourceManager_GetSettings()->GetNumericValue("endturn")`; a value below 15
   is raised to 15 while there is an unclosed computer turn (`:897-905`), then
@@ -5898,8 +5898,8 @@ oracle trigger; 11 references, 0 drift.
 * `qa_run ai-turn.qa` — PASS (2705 frames, 4 PNG), `qa_golden_check` — 4/4, 0
   pixels; `qa_run combat-tb.qa` — PASS (299 frames, 11 PNG), golden — 11/11, 0
   pixels;
-* `rustfmt --check` for the changed files — clean; the oracles `max-cpp-port/`
-  and `max-original/` did not change (the `save10.*` artifacts the tests write
+* `rustfmt --check` for the changed files — clean; the oracles `origins/max-cpp-port/`
+  and `origins/max-original/` did not change (the `save10.*` artifacts the tests write
   were restored).
 
 ## 49. The 2026-11-26 manual run: the mouse (LMB/RMB/minimap), the submarine mask, the bridge, the debug text — **done**
@@ -6021,7 +6021,7 @@ difference is exactly 1442–1543 pixels — the removed line.
 * the behavior changes legally: the debug label removed, the sprite palette
   fixed — **the CRC/snapshot do not change** (all of the above — UI/render;
   the bridge state and `image_index` were already in the CRC);
-* the oracles `max-cpp-port/` and `max-original/` did not change (`save10.*`
+* the oracles `origins/max-cpp-port/` and `origins/max-original/` did not change (`save10.*`
   restored after the QA runs).
 
 ## 50. The transport Activate: the player picks the drop cell (CLNTRANS/SEATRANS) — **done** (2026-11-26)
@@ -6140,14 +6140,14 @@ the oracle), in the QA scenarios without the activation — it does not.
 * `qa_run move-input.qa` — PASS (7 PNG), `qa_golden_check` 7/7 — 0 pixels;
   `unit-menu.qa` — PASS (9 PNG), golden 9/9 — 0 pixels (the empty-hold
   transport menu did not change);
-* the oracles `max-cpp-port/` and `max-original/` did not change (`save10.*`
+* the oracles `origins/max-cpp-port/` and `origins/max-original/` did not change (`save10.*`
   restored after the QA runs).
 
 ## 51. The 2026-11-26 manual run (second): the RMB deselect, RepairShopMenu, the clan bonuses — **done**
 
 Three manual run defects. The primary source — the Interplay Oracle
-(`max-original/`, `max-original-dasm/`), the structure/names — the Klei Oracle
-(`max-cpp-port/`).
+(`origins/max-original/`, `origins/max-original-dasm/`), the structure/names — the Klei Oracle
+(`origins/max-cpp-port/`).
 
 ### 51.1 RMB on an empty cell did not remove the focus (the deselect)
 
@@ -6264,7 +6264,7 @@ unaffected).
 * `cargo nextest run -p max_core -p max_app --no-default-features` — green;
 * `qa_run move-input.qa`/`visual-screens.qa` + `qa_golden_check` — PASS, 0
   pixels of divergence;
-* the oracles `max-cpp-port/` and `max-original/` did not change.
+* the oracles `origins/max-cpp-port/` and `origins/max-original/` did not change.
 
 ## 52. The 2026-11-26 manual run (third): the focused aircraft occupies a cell with a unit — **done**
 
@@ -6321,7 +6321,7 @@ threshold).
 * `cargo nextest run -p max_core -p max_app --no-default-features` — 1910/1910;
 * `qa_run move-input.qa` + `qa_golden_check` — PASS, 7 frames, the maximum
   0.184 %;
-* the oracles `max-cpp-port/` and `max-original/` did not change.
+* the oracles `origins/max-cpp-port/` and `origins/max-original/` did not change.
 
 ### 52.3 A clarification (2026-11-26): the focused aircraft also hovers over ITS OWN units/buildings
 
@@ -6402,7 +6402,7 @@ maximum 0.184 % (`game-turn2`, below the 1 % threshold).
 * `cargo nextest run -p max_app --no-default-features` — 965/965;
 * `qa_run move-input.qa` + `qa_golden_check` — PASS, 7 frames, the maximum
   0.184 %;
-* the oracles `max-cpp-port/` and `max-original/` did not change.
+* the oracles `origins/max-cpp-port/` and `origins/max-original/` did not change.
 
 ### 52.5 A clarification (2026-11-26): the combat aircraft attacks the enemy, Manual — the hover
 
@@ -6410,7 +6410,7 @@ maximum 0.184 % (`game-turn2`, below the 1 % threshold).
 attribute (`object-classifier.md`: `attack > 0` — combat, `attack = 0` —
 non-combat). C++ carries it into the `UnitInfo::weapon` field: `weapon = 2`, if
 `GetAttribute(ATTRIB_ATTACK) != 0`, otherwise `0`
-(`max-cpp-port/src/unitinfo.cpp:304-308`). The attack cursor:
+(`origins/max-cpp-port/src/unitinfo.cpp:304-308`). The attack cursor:
 `GameManager_GetWindowCursor` calls `GameManager_GetMilitaryCursor`
 (`game_manager.cpp:4366-4382`, `:6150-6227`) only at
 `Access_IsValidAttackTarget` (`access.cpp:1968-1993`); in range this is
@@ -6477,7 +6477,7 @@ own-unit/building tests did not change.
 * `cargo nextest run -p max_app --no-default-features` — 969/969;
 * `qa_run move-input.qa` + `qa_golden_check` — PASS, 7 frames, the maximum
   0.184 % (`game-turn2`);
-* the oracles `max-cpp-port/` and `max-original/` did not change.
+* the oracles `origins/max-cpp-port/` and `origins/max-original/` did not change.
 
 ---
 
@@ -6548,7 +6548,7 @@ scenarios did not change.
   PASS, the maximum 0.357 % (`combat-tb-explosion-end`);
 * `host-smoke.ps1 -Clients 2` and `-Clients 3` — PASS (10 turns, `desyncs=0`,
   `barrier_timeouts=0`, the shared `shared:` CRC matched);
-* the oracles `max-cpp-port/` and `max-original/` did not change.
+* the oracles `origins/max-cpp-port/` and `origins/max-original/` did not change.
 
 *A note on the goldens:* the static HUD areas give the same 637 pixels
 (0.207 %) both in `move-input` and in `combat-tb` — a drift unrelated to the
@@ -6557,7 +6557,7 @@ the movement/explosion frames — ≤ 0.370 %.
 
 ## 54. Three oracle fixes: the `BUILD_CANCEL` staging, the portrait status, the infiltrator by default — **done** (2026-11-29)
 
-The oracle — `max-cpp-port/src` (Interplay — the primary behavior, Klei — the
+The oracle — `origins/max-cpp-port/src` (Interplay — the primary behavior, Klei — the
 structure); the oracles did not change.
 
 ### 54.1 `BUILD_CANCEL`: `move_to = the own cell` before the order
@@ -6631,7 +6631,7 @@ the overrides, plus the frame test — the second `CORNER_FLIC` row differs for
 `AWAIT` and `BUILD` (with the old "Awaiting" the frames matched).
 
 **The presentation.** The simulation/snapshot/CRC do not change; the golden
-drift — only the status text (see `max-brh-qa/plans/golden-triage.md`).
+drift — only the status text (see `qa/plans/golden-triage.md`).
 
 ### 54.3 The infiltrator: the default cursor and action — `DISABLE`, for a broken mobile — `STEAL`
 
@@ -6693,7 +6693,7 @@ not act in the golden/CRC scenarios).
   `preferences`, `hs-2`, `victory`, `upgrade`, `research`, `edge-cases`,
   `cargo-full`, `research-help`, `ai-turn`, `sp-tb`, `combat-tb`,
   `missile-line`, `story-screens` (`save-load`/`soak-100` were not run: the
-  first writes saves into `max-original/`, the second is long and unrelated to
+  first writes saves into `origins/max-original/`, the second is long and unrelated to
   the fixes);
 * `qa_golden_check`: the official gate (`visual-screens` + `preferences`) —
   PASS; `build-cancel` 0.370…0.924 %, `allocate` — 0 px after the re-pin,
@@ -6706,13 +6706,13 @@ not act in the golden/CRC scenarios).
   px), `edge-unicode-name` 1.988 % (0 px of difference), `missile-line-1|2`
   2.264/2.495 % (HEAD 2.240/2.470; +76 px), `missile-line-impact` 2.640 %
   (0 px), `victory-options` 1.812 % (0 px) — see
-  `max-brh-qa/plans/golden-triage.md`;
+  `qa/plans/golden-triage.md`;
 * CRC: the `BUILD_CANCEL` staging changes `order_data.move_to`/`target_grid`
   after the `stop` (these are the snapshot fields) — a legal behavior change;
   no CRC pin moved (the pinned scenarios do not run `stop`). The infiltrator
   order — the regular P3 (the `crc` scenarios do not run it);
-* the oracles `max-cpp-port/` and `max-original/` did not change (the
-  `max-original/` saves were hash-checked before/after the QA).
+* the oracles `origins/max-cpp-port/` and `origins/max-original/` did not change (the
+  `origins/max-original/` saves were hash-checked before/after the QA).
 
 ## 55. Five oracle fixes: the click-move, "Casualties", the disable/capture notices, the unit and turn-start sounds — **done** (2026-11-29)
 
@@ -6805,7 +6805,7 @@ not play the default sound.
 engine/build/turret did not sound.
 
 **The fix.** The generator `tools/gen_unit_sfx.py` (the path to
-`max-cpp-port/assets/PATCHES.RES` was fixed) was extended with the
+`origins/max-cpp-port/assets/PATCHES.RES` was fixed) was extended with the
 `idle/drive/stop/building/turret` kinds and `data/unit_sfx.json` was rebuilt;
 `UnitSoundKind` was extended; `max_app::unitsfx::SelectedUnitSounds` — the
 presentation state machine (the persistent type, the build/aim entry), the
@@ -6850,8 +6850,8 @@ picks the male/female variant randomly — the port plays the first id).
 The source: two remarks from the owner's manual run (1 — "over the unit
 portrait the pointer must be a hand: this is the clickable rename/animation
 zone", 2 — "the reports must count the production buildings, mines and power
-generators, as in the original"). The cross-check — `max-cpp-port` (the Klei
-Oracle; the Interplay Oracle — `max-original`/`max-original-dasm`); the
+generators, as in the original"). The cross-check — `origins/max-cpp-port` (the Klei
+Oracle; the Interplay Oracle — `origins/max-original`/`origins/max-original-dasm`); the
 oracles did not change. The format: **Oracle** → **Divergence** → **Fix** →
 **Test**.
 
@@ -6938,7 +6938,7 @@ unaffected.
 * `scripts/reports.qa` — PASS; `qa_golden_check` over `golden/reports`:
   `reports-units`/`reports-filters` 2.895 % → **0 px** after the re-pin,
   `reports-casualties`/`reports-score` — 0 px (untouched). The triage record —
-  `max-brh-qa/plans/golden-triage.md` (2026-12-01).
+  `qa/plans/golden-triage.md` (2026-12-01).
 * `cargo check --workspace` — green; `cargo nextest run -p max_app` — **1289
   passed, 0 skipped** (the `qa_golden_check` gate — exit 0).
 * `move-input`, `visual-screens`, `panels`: the reference pixels did not change

@@ -1,6 +1,6 @@
 # QA drivers and utilities
 
-## Drivers (executable examples in `max-brh/crates/max_app/examples/`)
+## Drivers (executable examples in `game-client/crates/max_app/examples/`)
 
 | Driver | Purpose | Run |
 |---|---|---|
@@ -12,18 +12,18 @@
 
 | Driver | Purpose |
 |---|---|
-| `max-brh-cicd/scripts/ui-test-sp.ps1` | mouse clicks through user32: menu→setup→game→screenshots |
-| `max-brh-cicd/scripts/live-smoke.sh` | the network smoke: Horizon + headless + 2 clients × N turns |
+| `cicd/scripts/ui-test-sp.ps1` | mouse clicks through user32: menu→setup→game→screenshots |
+| `cicd/scripts/live-smoke.sh` | the network smoke: Horizon + headless + 2 clients × N turns |
 
 ## Utilities
 
 | Utility | Purpose |
 |---|---|
-| `max-brh/tools/rng_vectors/` | the C++ generator of the benchmark RNG vectors |
-| `max-brh/tools/map_vectors/` | the C++ generator of the map-generation benchmarks |
-| `max-brh/tools/sim_vectors/` | the C++ mini-replay for the digest parity |
-| `max-brh/tools/lobby_vectors/`, `barrier_vectors/`, `font_vectors/` | the byte benchmarks of packets/fonts |
-| `max-original-dasm/tools/*_parser.py` | the benchmark Python format parsers |
+| `game-client/tools/rng_vectors/` | the C++ generator of the benchmark RNG vectors |
+| `game-client/tools/map_vectors/` | the C++ generator of the map-generation benchmarks |
+| `game-client/tools/sim_vectors/` | the C++ mini-replay for the digest parity |
+| `game-client/tools/lobby_vectors/`, `barrier_vectors/`, `font_vectors/` | the byte benchmarks of packets/fonts |
+| `origins/max-original-dasm/tools/*_parser.py` | the benchmark Python format parsers |
 
 ## The .qa-script format (briefly)
 
@@ -57,13 +57,13 @@ a compatible alias), and the client writes your actions into a ready `.qa` scena
 exit.
 
 ```sh
-# from max-brh/; GUI — default: SDL3 3.4.20 is built from source (cmake)
+# from game-client/; GUI — default: SDL3 3.4.20 is built from source (cmake)
 cargo run -p max_app -- \
-  --record ../max-brh-qa/scripts/my-run.qa
+  --record ../qa/scripts/my-run.qa
 
 # system SDL3 instead of the source build (explicit features + --no-default-features)
 cargo run -p max_app --no-default-features --features sdl -- \
-  --record ../max-brh-qa/scripts/my-run.qa
+  --record ../qa/scripts/my-run.qa
 ```
 
 On start the actual path is printed (`RECORD: …`), on exit —
@@ -159,9 +159,9 @@ shot game-turn2
    places of the file; the check syntax — `plans/qa-plan.md`.
 2. Run:
    ```sh
-   cd max-brh
+   cd game-client
    cargo run -p max_app --no-default-features --example qa_run -- \
-     ../max-brh-qa/scripts/my-run.qa ../max-brh-qa/out/my-run
+     ../qa/scripts/my-run.qa ../qa/out/my-run
    ```
    A failed `assert` prints the actual value and the line number (`log.txt`).
 3. If the frame should become a benchmark — add the `shot` to `visual-screens.qa`

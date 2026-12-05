@@ -6,7 +6,7 @@ Source for the Developer (v4 Flash). Prepared by the Analyst (2026-12-02).
 basic game practices. The tree works on the **Chebyshev metric** (the chessboard
 metric): all the estimates proposed in §3 use only rings
 max(|dx|, |dy|). The `file:line` references point to the current repository
-state; `max-brh/…` is the port (max_core and the drivers), `max-cpp-port/…` is
+state; `game-client/…` is the port (max_core and the drivers), `origins/max-cpp-port/…` is
 the Klei Oracle.
 
 **Canonical base:** [`PLAN.md`](../../PLAN.md) §1.2.1,
@@ -35,7 +35,7 @@ The rates have a single source, `victory.rs` (the port of `cargo.cpp`):
 
 | Resource | Producer | Consumer | Rate |
 |---|---|---|---|
-| raw | mining station (`MININGST`) by allocation | plants 3/turn (speed ×1), builders 2/turn, `TRAINHAL` 1/turn | `max-brh/crates/max_core/src/victory.rs:582-598` |
+| raw | mining station (`MININGST`) by allocation | plants 3/turn (speed ×1), builders 2/turn, `TRAINHAL` 1/turn | `game-client/crates/max_core/src/victory.rs:582-598` |
 | fuel | mining station by allocation | `POWERSTN` 6/turn, `POWGEN` 2/turn | `victory.rs:601-607` |
 | gold | mining station by allocation | `COMMTWR` 5/turn → credits | `victory.rs:637-641` |
 | power | `POWERSTN` +6, `POWGEN` +1 | every plant/`RESEARCH`/`GREENHSE`/`COMMTWR`/`MININGST` −1 | `victory.rs:610-625` |
@@ -51,17 +51,17 @@ The rates have a single source, `victory.rs` (the port of `cargo.cpp`):
    station), and extraction follows it every turn.
 2. **Power is the bottleneck.** The economy switches stations on by the formula
    «stations = (demand + 3) / 6» (the first planning stage, port
-   `max-brh/crates/max_core/src/power.rs:420-458`): with a demand below 3 no
+   `game-client/crates/max_core/src/power.rs:420-458`): with a demand below 3 no
    `POWERSTN` is switched on, and the base is carried by generators (`POWGEN`:
    2 fuel → 1 power) or by nothing. One research center + a mining station
    (demand 2) are served by three generators
-   (`max-brh/crates/max_core/tests/support/phase5.rs:278-286`).
+   (`game-client/crates/max_core/tests/support/phase5.rs:278-286`).
    Without a positive fuel balance the generators do not start at all.
 3. **A plant pays from the complex.** `TaskCreateUnit::WaitForMaterials` is the
    threshold of 10 raw units in the plant's complex
-   (`max-brh/crates/max_core/src/ai/tasks/create.rs:156-167`);
+   (`game-client/crates/max_core/src/ai/tasks/create.rs:156-167`);
    the AI's production roll additionally requires raw > 10 and fuel > 10
-   (`max-brh/crates/max_core/src/ai/tasks/build.rs:1101-1108`).
+   (`game-client/crates/max_core/src/ai/tasks/build.rs:1101-1108`).
 4. **A builder pays from its own cargo.** `CheckMaterials`: the builder's cargo
    must cover the whole construction — `turns_to_build × the builder's rate`
    (constructor: 2/turn) (`create.rs:126-147`); when short —
@@ -70,7 +70,7 @@ The rates have a single source, `victory.rs` (the port of `cargo.cpp`):
 5. **The economy is settled at the start of the team's turn** in the oracle's
    order: extraction and distribution → raw charged to mobile builders → payment
    by a plant from the already accrued stock → construction progress
-   (`ai-port-status.md:438-451`; port: `max-brh/crates/max_core/src/game.rs:2926`,
+   (`ai-port-status.md:438-451`; port: `game-client/crates/max_core/src/game.rs:2926`,
    `:2989`). A complex's storage is recomputed from its composition
    (`Access_UpdateResourcesTotal`); a manual write to the `Complex` field does
    not survive a turn (`ai-port-status.md:570-573`).
@@ -80,7 +80,7 @@ The rates have a single source, `victory.rs` (the port of `cargo.cpp`):
 - The buildings of one base must join one complex; the connectors
   (`TaskConnectionAssistant`) are not yet implemented in the port (an AccessMap
   layout is needed, P7) —
-  `max-brh/crates/max_core/src/ai/tasks/build.rs:1662-1679`.
+  `game-client/crates/max_core/src/ai/tasks/build.rs:1662-1679`.
 - Storage: `ADUMP` (raw), `FDUMP` (fuel), `GOLDSM` (gold) — `domain-map.md:28-30`.
   The AI adds storage when the mining station fills the existing one
   (`build.rs:1404-1477`, the end of the base manager's turn).
@@ -96,13 +96,13 @@ The rates have a single source, `victory.rs` (the port of `cargo.cpp`):
 - **The surveyor** (`SURVEYOR`, DSL `Surveyor`) marks up the cell resources:
   when coverage is added it scans the 3×3 square around itself and sets the
   team's visibility bit in `ResourceMapEntry` (`survey_area`,
-  `max-brh/crates/max_core/src/ai/threat.rs:747-784`).
+  `game-client/crates/max_core/src/ai/threat.rs:747-784`).
   `MINELAYR`/`SEAMNLYR`/`COMMANDO` also mark up, but only the surveyor sets the
   resource bit.
 - **Scanning** is a circle of radius `ATTRIB_SCAN` in cells
-  (`Access_IsWithinScanRange`, `max-cpp-port/src/access.cpp:353-360`); the
+  (`Access_IsWithinScanRange`, `origins/max-cpp-port/src/access.cpp:353-360`); the
   traversal area is the ±scan square
-  (`max-brh/crates/max_core/src/ai/threat.rs:955-989`). Only units not in
+  (`game-client/crates/max_core/src/ai/threat.rs:955-989`). Only units not in
   `ORDER_IDLE`, with the `SELECTABLE` flag, scan (`scan_radius`,
   `threat.rs:439-473`). The scanners: `SCANNER`, `AWAC`, `RADAR`,
   `FASTBOAT` (Escort), `SUBMARNE`, the scouts.
@@ -116,7 +116,7 @@ The rates have a single source, `victory.rs` (the port of `cargo.cpp`):
   the attack recon unit is `UpdateReconUnit` (`ai-port-status.md:136-144`).
   `CheckReconnaissanceNeeds`: a recon type is ordered when the detected armed
   enemies shoot farther than its scan
-  (`max-brh/crates/max_core/src/ai/build_orders.rs:322-377`).
+  (`game-client/crates/max_core/src/ai/build_orders.rs:322-377`).
 - **Radar.** `TaskRadarAssistant` places `RADAR` if there is no radar and the
   mission still lasts long enough (`build.rs:1616-1659`; the full
   `EvaluateNeedForRadar` is not implemented in the port — a port deviation,
@@ -127,7 +127,7 @@ The rates have a single source, `victory.rs` (the port of `cargo.cpp`):
 **Choosing the continent and the landing point** (`SelectStrategy` + `Continent`):
 
 - continents are 8-connected flood fills of land (`land_continents`,
-  `max-brh/crates/max_core/src/ai/strategy.rs:2957-3038`); a continent with a
+  `game-client/crates/max_core/src/ai/strategy.rs:2957-3038`); a continent with a
   flat 4×4 site is viable (`strategy.rs:2705-2720`, `:2801-2829`);
 - the landing point is no closer than `proximity_range + 4` (by default 14+4=18)
   to the enemies' start points **on both axes** (a Chebyshev square,
@@ -142,7 +142,7 @@ The rates have a single source, `victory.rs` (the port of `cargo.cpp`):
 
 - the candidate: the whole site (1×1 or 2×2) is passable and not occupied by
   units/foreign construction plans
-  (`max-brh/crates/max_core/src/ai/tasks/create.rs:281-311`, `:340-411`);
+  (`game-client/crates/max_core/src/ai/tasks/create.rs:281-311`, `:340-411`);
 - the search is a square of radius 8 around the desired point; **for a mining
   station** the site's value = the sum of resources in the 4×4 window
   (x−1..x+2, y−1..y+2), then proximity (in the port, the squared distance)
@@ -163,13 +163,13 @@ implemented — `build.rs:1682-1699`), the defensive reserve
 **Ranges and visibility.**
 
 - The firing range is a circle of radius `ATTRIB_RANGE` in cells
-  (`Access_IsWithinAttackRange`, `max-brh/crates/max_core/src/access.rs:638-684`):
+  (`Access_IsWithinAttackRange`, `game-client/crates/max_core/src/access.rs:638-684`):
   for submarines/corvettes it is additionally checked that the line of fire does
   not cross land (`access.rs:648-683`).
 - `ATTRIB_ATTACK_RADIUS` is the damage radius around the impact point; when
   estimating a threat the AI adds it to the range (`strategy.rs:2278-2279`).
 - The target must be visible to the team (`visible_to_team`), otherwise there is
-  no shot (`max-brh/crates/max_core/src/combat.rs:704-706`).
+  no shot (`game-client/crates/max_core/src/combat.rs:704-706`).
 
 **Return fire and sentry** (`UnitsManager_ShouldAttack`, port
 `combat.rs:683-754`; the shot — `CheckReaction`, `combat.rs:758-779`):
@@ -183,7 +183,7 @@ implemented — `build.rs:1682-1699`), the defensive reserve
   (`combat.rs:719-753`);
 - sentry is «watch duty»: the unit stands and reacts with fire to a target that
   enters the radius (`process_order_sentry`,
-  `max-brh/crates/max_core/src/unit_order.rs:3826`).
+  `game-client/crates/max_core/src/unit_order.rs:3826`).
 
 **AI offensive (port A.4).**
 
@@ -191,8 +191,8 @@ implemented — `build.rs:1682-1699`), the defensive reserve
   attacks (`ai-port-status.md:127-135`); the limit of attack tasks is 3 to 8 by
   the team's military value (step 600, `strategy.rs:664-716`);
 - `TaskAttack` is the state machine WAIT → GATHER_FORCES → ADVANCE →
-  NORMAL_SEARCH → ATTACK (`max-brh/crates/max_core/src/ai/tasks/mod.rs:62-79`,
-  the transitions — `max-brh/crates/max_core/src/ai/tasks/combat.rs:1490-1654`):
+  NORMAL_SEARCH → ATTACK (`game-client/crates/max_core/src/ai/tasks/mod.rs:62-79`,
+  the transitions — `game-client/crates/max_core/src/ai/tasks/combat.rs:1490-1654`):
   readiness is computed from the total projected damage against the targets'
   `required_damage`; «the attack zone is reached» in the port means the leader
   is within firing range (a port deviation, `ai-port-status.md:164-169`);
@@ -201,18 +201,18 @@ implemented — `build.rs:1682-1699`), the defensive reserve
   (`combat.rs:305-356`); units are recruited by
   `GetExtendedWeightTable(target, 0x01)` (`combat.rs:358-371`);
 - caution: `Ai_IsDangerousLocation` — a cell is dangerous if the damage map in
-  it is ≥ the unit's hits (`max-brh/crates/max_core/src/ai/mod.rs:672-691`);
+  it is ≥ the unit's hits (`game-client/crates/max_core/src/ai/mod.rs:672-691`);
   retreat is `TaskRetreat` to a safe cell (`combat.rs:2907-3000`);
 - sabotage: a commando from a cell next to an electronic unit (the chance is by
   `max_percent`, steal/disable)
-  (`max-brh/crates/max_core/src/ai/attack.rs:127-153`, `:606-741`).
+  (`game-client/crates/max_core/src/ai/attack.rs:127-153`, `:606-741`).
 
 **Target value** — §2.3.
 
 ### 1.6 Production: what to build early and mid-game
 
 The AI's planning order (`PlanNextBuildJob` + `CheckNeeds`/the assistants,
-`max-brh/crates/max_core/src/ai/tasks/build.rs:358-1053`):
+`game-client/crates/max_core/src/ai/tasks/build.rs:358-1053`):
 
 1. **The first Light Vehicle Plant** (`LIGHTPLT`) — always first
    (`build.rs:365-382`).
@@ -254,7 +254,7 @@ does not take part in the economy (`ai-port-status.md:848-908`).
 - **Topic selection** (`DetermineResearchProjects`): the team's fastest topic by
   `turns_to_complete` with corrections: RANGE /2, SHOTS ×(5 − level%5), SPEED ×2;
   the start is ATTACK without corrections, COST is not considered
-  (`max-brh/crates/max_core/src/ai/research.rs:58-132`). Every switched-on
+  (`game-client/crates/max_core/src/ai/research.rs:58-132`). Every switched-on
   `RESEARCH` is moved to the chosen topic.
 - **Upgrade selection** (`ChooseUpgrade`): the cheapest of the strategic
   orders; a generic order wins only if it is twice as cheap, after the first
@@ -275,9 +275,9 @@ does not take part in the economy (`ai-port-status.md:848-908`).
 ## 2. The original's strategies (`AiStrategy`)
 
 An enumeration of 10 strategies and the behavior of port A.1–A.6. The base
-source is `max-brh/crates/max_core/src/ai/strategy.rs` (selection, continents,
-clans) and `max-brh/crates/max_core/src/ai/build_orders.rs` (orders), the
-oracle — `max-cpp-port/src/aiplayer.cpp`.
+source is `game-client/crates/max_core/src/ai/strategy.rs` (selection, continents,
+clans) and `game-client/crates/max_core/src/ai/build_orders.rs` (orders), the
+oracle — `origins/max-cpp-port/src/aiplayer.cpp`.
 
 ### 2.1 What each strategy does
 
@@ -295,7 +295,7 @@ oracle — `max-cpp-port/src/aiplayer.cpp`.
    Espionage → CrimsonPath / VonGriffin;
 5. `greenhouse_ratio` and `minefield_density` (`strategy.rs:1244-1294`);
 6. `UpdateWeightTables` — the type multipliers in all 18 tables
-   (`max-brh/crates/max_core/src/ai/weight_tables.rs:673-724`);
+   (`game-client/crates/max_core/src/ai/weight_tables.rs:673-724`);
 7. `init_tasks` — assistants, reserves, reconnaissance/mine clearing
    (`strategy.rs:1441-1675`);
 8. every turn: `BeginTurn` → strategic/generic orders → upgrade purchase
@@ -390,7 +390,7 @@ infantry, generic.
 Key mechanisms:
 
 - **`RollUnitType`** — one RNG roll `generate(total_weight)`, a walk in
-  insertion order (`max-brh/crates/max_core/src/ai/weight.rs:141-162`);
+  insertion order (`game-client/crates/max_core/src/ai/weight.rs:141-162`);
 - **`RebuildWeightTables(type, factor)`** — multiplying a type's weight in all
   18 tables (`weight_tables.rs:728-748`); the strategy multipliers — the §2.1
   table;
@@ -412,7 +412,7 @@ Key mechanisms:
 **The threat map** (`AiPlayer::GetThreatMap`, port `strategy.rs:2081-2226`):
 
 1. **The risk level by unit type** (`ThreatMap::GetRiskLevel`,
-   `max-brh/crates/max_core/src/ai/threat.rs:1168-1182`): APC — 7, Submarine —
+   `game-client/crates/max_core/src/ai/threat.rs:1168-1182`): APC — 7, Submarine —
    6, Infiltrator — 5, Surveyor — 2, air — 3, the rest — 1.
 2. **Caution levels**: AvoidNextTurnsFire (the fire of this and the following
    turns: reach rings with movement), AvoidAllDamage (fire + march),
@@ -469,26 +469,26 @@ Key mechanisms:
 
 | Place | What it does | Source |
 |---|---|---|
-| Sound attenuation `GetDistanceAttenuation` | `min(max(|dx|,|dy|), 112)`, linear 1 − d/112 — a pure Chebyshev metric | `max-cpp-port/src/sound_manager.cpp:853-857`; port `max-brh/crates/max_app/src/sfx.rs:343-346` |
+| Sound attenuation `GetDistanceAttenuation` | `min(max(|dx|,|dy|), 112)`, linear 1 − d/112 — a pure Chebyshev metric | `origins/max-cpp-port/src/sound_manager.cpp:853-857`; port `game-client/crates/max_app/src/sfx.rs:343-346` |
 | Dangerous landing proximity `Continent::IsDangerousProximity` | «an enemy closer than `r`» = both axes |dx| ≤ r and |dy| ≤ r — a Chebyshev square (r = proximity_range+4, by default 18) | `strategy.rs:2723-2751`, `:2794` |
 | Close proximity of continents `IsCloseProximity` | width ≤ 2r and height ≤ 2r — a Chebyshev bounding box | `strategy.rs:2690-2694` |
-| The scan traversal area | the ±scan square (a Chebyshev disk), with the filter circle inside | `threat.rs:955-989`; the circle — `max-cpp-port/src/access.cpp:353-360` |
+| The scan traversal area | the ±scan square (a Chebyshev disk), with the filter circle inside | `threat.rs:955-989`; the circle — `origins/max-cpp-port/src/access.cpp:353-360` |
 | Resource markup by the surveyor | the 3×3 square — a Chebyshev ring of radius 1 | `threat.rs:747-784` |
 | Minefield density when a mine is spotted | a ring of radius 1 around the mine | `strategy.rs:592-608` |
-| Recon destination search `find_search_destination` | a cell walk **in Chebyshev-radius order** (rings max(|dx|,|dy|)) | `max-brh/crates/max_core/src/ai/tasks/search.rs:266-288`; the C++ spiral — `max-cpp-port/src/tasksearchdestination.cpp:139`, `:204`; a port deviation — `ai-port-status.md:311-314` |
-| Movement step `Paths_CalculateStep` | orthogonal — 1, diagonal — 1.5 (a king with a diagonal penalty); a cell = 4 quarter-points | `max-cpp-port/src/paths.cpp:292-329`; `ai-port-status.md:641-645` |
-| The driver's demo tree (reference) | `chebyshev()`, `ThreatMap::threat_at/count_at` by radius; the conditions/actions `ThreatNearOwnUnit { radius }`, `RetreatFromThreat { radius, steps }`, `AttackNearestEnemy { max_range }` | `max-brh/crates/max_drivers/src/bt/blackboard.rs:99-102`, `:81-96`; `max-brh/crates/max_drivers/src/bt/tree.rs:98-131`; the tree — `max-brh/crates/max_drivers/src/bt/driver.rs:55-90` |
+| Recon destination search `find_search_destination` | a cell walk **in Chebyshev-radius order** (rings max(|dx|,|dy|)) | `game-client/crates/max_core/src/ai/tasks/search.rs:266-288`; the C++ spiral — `origins/max-cpp-port/src/tasksearchdestination.cpp:139`, `:204`; a port deviation — `ai-port-status.md:311-314` |
+| Movement step `Paths_CalculateStep` | orthogonal — 1, diagonal — 1.5 (a king with a diagonal penalty); a cell = 4 quarter-points | `origins/max-cpp-port/src/paths.cpp:292-329`; `ai-port-status.md:641-645` |
+| The driver's demo tree (reference) | `chebyshev()`, `ThreatMap::threat_at/count_at` by radius; the conditions/actions `ThreatNearOwnUnit { radius }`, `RetreatFromThreat { radius, steps }`, `AttackNearestEnemy { max_range }` | `game-client/crates/max_drivers/src/bt/blackboard.rs:99-102`, `:81-96`; `game-client/crates/max_drivers/src/bt/tree.rs:98-131`; the tree — `game-client/crates/max_drivers/src/bt/driver.rs:55-90` |
 
 **A warning to the Developer — where the metric is NOT Chebyshev** (do not
 substitute it in the tree):
 
 - `Access_GetApproximateDistance` = 2·max + min — a Euclidean approximation in
-  half-cells (`max-cpp-port/src/access.cpp:386-399`, port
-  `max-brh/crates/max_core/src/access.rs:615-623`);
+  half-cells (`origins/max-cpp-port/src/access.cpp:386-399`, port
+  `game-client/crates/max_core/src/access.rs:615-623`);
 - the scan and attack radii are Euclidean circles dx²+dy² ≤ r²
   (`access.cpp:353-360`, `:409+`);
 - `ZoneWalker`/`CircumferenceWalker` — a traversal of the Euclidean circle
-  (`max-cpp-port/src/circumferencewalker.cpp:26-150`, port
+  (`origins/max-cpp-port/src/circumferencewalker.cpp:26-150`, port
   `threat.rs:52-171`); they paint the threat maps and search for attack sites;
 - `squared_distance` — everywhere in the proximity comparisons
   (`access.rs:569-573`, `strategy.rs:1704-1736`, `:1896-1917`).
@@ -621,24 +621,24 @@ built-in AI, 3 to 8 by military value (step 600,
 | `--no-fow` / `no_fow=1` | all units are drawn (presentation) | none | manual match inspection (`ai-port-status.md:544-552`) |
 
 **The order of switching Full on** (training): a build with the flag
-`dev-unfair-observer` (`max-brh/crates/max_core/Cargo.toml:32-37`,
+`dev-unfair-observer` (`game-client/crates/max_core/Cargo.toml:32-37`,
 `observer.rs:74-93`); the driver manifest — `Fairness::Unfair`
-(`max-brh/crates/max_drivers/src/manifest.rs:25-31`, `:77-78`); in a release
+(`game-client/crates/max_drivers/src/manifest.rs:25-31`, `:77-78`); in a release
 build Full is absent and an unfair driver is not installed (gate G5:
-`max-brh/crates/max_core/tests/observer.rs:146-178`,
-`max-brh/crates/max_drivers/tests/driver_host.rs:344-365`); in the UI it is
+`game-client/crates/max_core/tests/observer.rs:146-178`,
+`game-client/crates/max_drivers/tests/driver_host.rs:344-365`); in the UI it is
 marked with the label «ИИ видит всё» (quoted UI label, RU)
 (`ai-plugin-design.md:393-396`).
 
 ### 4.2 A scenario against builtin
 
 **The precedent** is the LLM smoke: `App::start_local_game_with_llm_transport`
-(`max-brh/crates/max_app/src/local.rs:915-921`), a deepseek-flash match against
+(`game-client/crates/max_app/src/local.rs:915-921`), a deepseek-flash match against
 the built-in AI, 20 turns, `world=5`, `seed=7`, `opponent=1`,
 `start_gold=150`, Turn Based, VictoryType::Duration — the analysis in
 `build/llm-smoke/gold-report.md:1-7`, `:23-41`. For the scripted tree the same
 harness: the tree's slot is `SlotDriver::External` (`driver_slot.rs` semantics,
-`max-brh/crates/max_core/tests/driver_slot.rs:1-30`), the opponent is `Builtin`
+`game-client/crates/max_core/tests/driver_slot.rs:1-30`), the opponent is `Builtin`
 (the built-in AI), the turn is closed through the host; a timeout/error — the
 fallback ladder `Pass → BuiltinForTurn → BuiltinForMatch` (by default
 `BuiltinForTurn`, `ai-plugin-design.md:442-459`).
@@ -650,7 +650,7 @@ replay; the training set is a fixed «worlds × seeds» grid (like `world=5` in 
 smoke), the metrics are averaged over the seeds.
 
 **The core scenario framework** is the phase 5 harness
-(`max-brh/crates/max_core/tests/support/phase5.rs`): an AI base (RED, Computer)
+(`game-client/crates/max_core/tests/support/phase5.rs`): an AI base (RED, Computer)
 + a passive opponent (GREEN, Player), `red_base`/`green_base` (`:170-216`),
 rounds through the turn machine `play_rounds_observed` (`:373-437`), sampling
 of tasks within a turn `AiObservation` (`:447-527`), CRC pins (`:663-671`). For
@@ -658,14 +658,14 @@ the tree against builtin, GREEN is made a Computer slot with `Builtin`.
 
 **The tree's input**: `PlayerView` (a snapshot) + the `AiVisibleEvent` log + the
 history aggregate after a resync (`ai-plugin-design.md:461-499`; the reference
-driver — `max-brh/crates/max_drivers/src/bt/*`, the tick operation budget —
+driver — `game-client/crates/max_drivers/src/bt/*`, the tick operation budget —
 `tree.rs:41-84`, `driver.rs:52`). Orders — through the ownership filter and the
 `max_orders_per_turn` limit (`ai-plugin-design.md:420-440`).
 
 ### 4.3 Quality metrics for the iterations (a proposal, 5 items)
 
 All values are read from `PlayerView`/the event history (the field sources —
-`max-brh/crates/max_core/src/observer.rs:123-426`); in `Full` mode — without
+`game-client/crates/max_core/src/observer.rs:123-426`); in `Full` mode — without
 fog. They are computed at turn boundaries; the result is the average over the
 seed grid.
 
@@ -684,7 +684,7 @@ per metric (an analogue of golden thresholds); (d) determinism — two runs of o
 seed give the same replay (a check that the tree does not depend on the event
 order). The tests are placed per `test-organization.md`: integration scenarios
 of the tree against builtin — `tests/*.rs`, QA reports/match traces —
-`max-brh-qa/`.
+`qa/`.
 
 **A warning about CRC**: any edits to the built-in AI shift the phase 5 pins
 (`ai-port-status.md:375-387`); the tree harness (the driver) does not touch

@@ -6,7 +6,7 @@ The problem: a manual mouse UI test (Windows) is slow and irreproducible; the bu
 
 **Status:** layers 1–4 and the scenario recording (2.5) are implemented, layer 5 —
 manual/semi-automatic (Windows). The evidence and commands:
-`max-brh-qa/scripts/README.md`, `build/qa-*.log`.
+`qa/scripts/README.md`, `build/qa-*.log`.
 
 ## The test layers (the pyramid)
 
@@ -43,7 +43,7 @@ PNG frames + asserts (turn_counter, active_team, units, digest, victory).
     `setup done|cancel|random`, `players <slot> human|computer|none`,
     `select X Y` / `select unit N`, `move X Y` / `move grid X Y` / `move near`,
     `end_turn`.
-- The scenario coverage (`max-brh-qa/scripts/*.qa`, all — PASS):
+- The scenario coverage (`qa/scripts/*.qa`, all — PASS):
   1. `sp-full.qa` — New Game → Options → Planet → Players (a RED human,
      a GREEN computer) → mobilization (`mobilize buy` ×2 + Done) → the landing-point
      selection (`landing grid 30 22` + Done; the point differs from the starting
@@ -129,10 +129,10 @@ The solution — a recorder in the client: a QA engineer plays in the window, an
 same `InputEvent` that goes into `Screen::handle_input`/`handle_session_input`.
 
 ```sh
-cd max-brh
+cd game-client
 # GUI — default (SDL3 from source through CMake)
 cargo run -p max_app -- \
-  --ui --record ../max-brh-qa/scripts/my-run.qa
+  --ui --record ../qa/scripts/my-run.qa
 ```
 
 - The start — at launch (MainMenu), the finish — on exit; the file is written line by line
@@ -153,9 +153,9 @@ cargo run -p max_app -- \
 
 ## Golden frames (layer 3)
 
-- The benchmark screen frames — in `max-brh-qa/golden/*.png` (13 frames, ~1.4 MiB;
+- The benchmark screen frames — in `qa/golden/*.png` (13 frames, ~1.4 MiB;
   indexed PNG at ≤256 colors), generated from `visual-screens.qa`.
-- The comparison: `cargo run -p max_app --no-default-features --example qa_golden_check -- <out> ../max-brh-qa/golden` —
+- The comparison: `cargo run -p max_app --no-default-features --example qa_golden_check -- <out> ../qa/golden` —
   a per-pixel diff with the threshold: a pixel changed at `max|Δchannel| > 30`, a frame
   "drifted" at > 1 % of such pixels; an excess → exit 1, the file list and
   `diff-*.png` (a white background, the red — the divergences). `--update` rewrites
@@ -185,11 +185,11 @@ cargo run -p max_app -- \
 ## The run playbook (for manual QA)
 
 1. `bash ci.sh` — everything automatic (tests + QA scenarios + golden).
-2. A manual windowed run: `powershell -File max-brh-cicd/scripts/ui-test-sp.ps1` (the real
+2. A manual windowed run: `powershell -File cicd/scripts/ui-test-sp.ps1` (the real
    binary, the mouse, screenshots) — before a release.
-3. A live smoke: `bash max-brh-cicd/scripts/live-smoke.sh 10`.
-4. Analyzing a QA failure: `max-brh-qa/out/<scenario>/log.txt` + `diff-*.png`;
-   the format and benchmark regeneration — `max-brh-qa/scripts/README.md`.
+3. A live smoke: `bash cicd/scripts/live-smoke.sh 10`.
+4. Analyzing a QA failure: `qa/out/<scenario>/log.txt` + `diff-*.png`;
+   the format and benchmark regeneration — `qa/scripts/README.md`.
 
 ## The release-readiness metrics
 
@@ -197,4 +197,4 @@ cargo run -p max_app -- \
 - the `sp-full`, `hs-2`, `visual-screens`, `victory` QA scenarios — PASS, golden without
   drift;
 - the windowed run (layer 5) shot and compared;
-- `max-brh-docs/release-checklist.md` — all items with dates/evidence.
+- `docs/release-checklist.md` — all items with dates/evidence.

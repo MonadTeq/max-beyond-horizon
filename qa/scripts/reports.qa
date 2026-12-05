@@ -1,7 +1,7 @@
 # reports.qa — кнопка REPORTS и экран ReportMenu (C++ `reportmenu.cpp`).
 #
 #   cargo run -q -p max_app --no-default-features --example qa_run -- \
-#       ../max-brh-qa/scripts/reports.qa qa-out/reports
+#       ../qa/scripts/reports.qa qa-out/reports
 #
 # Что проверяется:
 # * кнопка `REPT_OFF` панели (51,252 48×19) открывает `ReportMenu`

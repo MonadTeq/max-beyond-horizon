@@ -1,11 +1,11 @@
-# max-brh-qa — the quality-assurance hub of the M.A.X. client
+# qa — the quality-assurance hub of the M.A.X. client
 
 All QA in one directory: plans, test cases, scripts, golden frames, drivers, utilities.
 
 ## Structure
 
 ```
-max-brh-qa/
+qa/
   README.md               this file
   plans/                  QA plans and the strategy (qa-plan.md and the like)
   suite/                  the test-case catalog (one file per area, TC-IDs)
@@ -18,7 +18,7 @@ max-brh-qa/
 
 ## How it works
 
-1. **The `qa_run` driver** (an example in `max-brh/crates/max_app/examples/qa_run.rs`) executes
+1. **The `qa_run` driver** (an example in `game-client/crates/max_app/examples/qa_run.rs`) executes
    `.qa` scripts through the client's real input handlers (without SDL): the
    `click/rclick/key/type/wait/tick/shot/assert …` commands, the high-level `menu/setup/players/
    mobilize/landing/select/move/end_turn` ones. The format — in `plans/qa-plan.md` and
@@ -31,7 +31,7 @@ max-brh-qa/
    golden — `golden/upgrade/`, `golden/research/`. **P7**: `scripts/cargo-full.qa`
    — the full `CargoMenu` (15 purchase types, the cargo slider, the upgrade mode,
    upgrade before landing), golden — `golden/cargo/`; the C++ vectors —
-   `max-brh/tools/cargo_vectors`. **P8**: `scripts/research-help.qa` —
+   `game-client/tools/cargo_vectors`. **P8**: `scripts/research-help.qa` —
    `ResearchMenu` (`R`, assigning Attack→Shots centers and `Done`) and the
    `HELPFRAM` windows (`OPTIONS_SETUP`/`PLANET_SETUP`/`NEW_GAME_SETUP`/`CARGO_SETUP`/
    `RESEARCH_SETUP`/`GAME_SCREEN_SETUP`), golden — `golden/research-help/`.
@@ -46,7 +46,7 @@ max-brh-qa/
 ## The "Test Case → automation" mapping
 
 Every TC in `suite/` has the `Automation` field: a reference to a `.qa` script, a unit/integration
-test (`cargo test`), a live smoke (`max-brh-cicd/scripts/live-smoke.sh`), a windowed run
+test (`cargo test`), a live smoke (`cicd/scripts/live-smoke.sh`), a windowed run
 (`drivers/ui-test-*.ps1`) or `manual` with steps for a human.
 
 ## Quick start
@@ -55,12 +55,12 @@ test (`cargo test`), a live smoke (`max-brh-cicd/scripts/live-smoke.sh`), a wind
 # all qa scripts + golden (in docker):
 bash ci.sh
 
-cd max-brh   # the examples are built in the max-brh workspace
+cd game-client   # the examples are built in the game-client workspace
 
-# one script (scenarios — in ../max-brh-qa/scripts/, output — into ../max-brh-qa/out/):
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp
+# one script (scenarios — in ../qa/scripts/, output — into ../qa/out/):
+cargo run -p max_app --no-default-features --example qa_run -- ../qa/scripts/sp-full.qa ../qa/out/sp
 
 # golden comparison / regeneration (<shots_dir> <golden_dir>):
-cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual ../max-brh-qa/golden
-cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual ../max-brh-qa/golden --update
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../qa/out/visual ../qa/golden
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../qa/out/visual ../qa/golden --update
 ```

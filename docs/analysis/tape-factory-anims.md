@@ -1,14 +1,14 @@
 # The site when the builder dies, the factory smoke and the working factory frame
 
 Date: 2026-12-05. Author: Analyst (DeepSeek v4 Pro). Addressee: Developer (the Rust port,
-`max-brh/crates`; the art bank regeneration — with the Graphics Programmer, if
+`game-client/crates`; the art bank regeneration — with the Graphics Programmer, if
 needed).
 
 Sources of truth (in the project's priority order): **Interplay Oracle** (the original
-game's data: `max-original/MAX.RES`, the empirical DOS footage and the parsed formats
-in `max-original-dasm/`), then **Klei Oracle** (`max-cpp-port/` — "file:line"). The
-oracles were not modified. The port — `max-brh/crates` (`max_core`, `max_app`,
-`max_render`) and the art bank `max-brh-qa-tools/art-bank`.
+game's data: `origins/max-original/MAX.RES`, the empirical DOS footage and the parsed formats
+in `origins/max-original-dasm/`), then **Klei Oracle** (`origins/max-cpp-port/` — "file:line"). The
+oracles were not modified. The port — `game-client/crates` (`max_core`, `max_app`,
+`max_render`) and the art bank `qa/tools/art-bank`.
 
 Terminology — per `object-classifier.md` and the project's accepted one: the site =
 the `LRGTAPE`/`SMLTAPE` tape + the `LRGCONES`/`SMLCONES` cones + the
@@ -83,23 +83,23 @@ stays on the cell per the usual rules. The selection ghost (TempTape) is removed
 separately — in `DestroyUnit` by the parent.
 
 **A reservation on the Interplay Oracle.** There is no direct disassembly of the
-DOS `BuildClearing` analog in `max-original-dasm/` at the snapshot moment; the rule
+DOS `BuildClearing` analog in `origins/max-original-dasm/` at the snapshot moment; the rule
 above is per the Klei Oracle, which is a line-by-line port of the original and per
 the project rules serves as the structure/name reference. If the owner needs an
-Interplay-grade proof, the cross-check point is the RE bench (`max-original-dasm/`,
+Interplay-grade proof, the cross-check point is the RE bench (`origins/max-original-dasm/`,
 DOSBox-X), see `README.md` and `findings-order-state-cargo.md` (the methodology:
 `maxrun.flat` + LE fixups).
 
 ### 1.2 The probable root in the port
 
 The port has the full clearing analog — `access::build_clearing`
-(`max-brh/crates/max_core/src/access.rs:2368-2441`) — and calls it from
+(`game-client/crates/max_core/src/access.rs:2368-2441`) — and calls it from
 `unit_order::progress_explosion` (`unit_order.rs:3746-3779`). But the utility
 clearing condition in `access.rs:2418-2426` requires `unit.orders == Build` (or
 quad/`STANDALONE`), and the dead builder arrives there with the **`AWAIT`** order
 due to the double restoration in `start_explosion`:
 
-- `max-brh/crates/max_core/src/unit_order.rs:3712-3714`: first the manual
+- `game-client/crates/max_core/src/unit_order.rs:3712-3714`: first the manual
   `orders = prior_orders; state = prior_state` (→ `BUILD`/`BUILD_IN_PROGRESS`), then
   `restore_orders(...)` (`unit_order.rs:205-220` — the full port of
   `UnitInfo::RestoreOrders`). The second call sees `prior == orders == Build` and
@@ -150,7 +150,7 @@ the builder dies in the `SELECT_SITE` mode the ghost must be removed by the UI
   ticks to the explosion animation end → the map has **no** `LRGTAPE`/`LRGCONES`/
   `LRGSLAB`, there is `SMLRUBLE` (on land), the builder is removed. The `ENGINEER`
   variant (1×1, `SMLTAPE`/`SMLCONES`/`SMLSLAB`) — the same.
-- **QA** (optional, `max-brh-qa/scripts/`): the "constructor builds → the enemy
+- **QA** (optional, `qa/scripts/`): the "constructor builds → the enemy
   kills → frame: no site, the rubble in place" scenario.
 
 ---
@@ -163,7 +163,7 @@ the builder dies in the `SELECT_SITE` mode the ghost must be removed by the UI
 sprites (`ImageMultiHeader`/SPW) of exactly 10 frames: **2 body frames** (0 —
 off/empty, 1 — on, the smoke is drawn in it) + **8 connector frames** (`D_*`,
 `connector_image_base = 2`). The body has no per-frame time animation: the DOS
-footage (`max-original-dasm/formats/unit-animation.md` §7.2) shows a static body;
+footage (`origins/max-original-dasm/formats/unit-animation.md` §7.2) shows a static body;
 the "working" look is holding the `image_base + 1` frame, not flipping (closed per
 the oracle in `visual-1to1-status.md` §44, C1/C2). `UnitInfo::Animate`
 (`unitinfo.cpp:5056`) flips frames only for `ANIMATED` types (radar, explosions,
@@ -171,7 +171,7 @@ missile smoke) and sways the rest — it has nothing to do with the plants.
 
 **The smoke is palette slots, not separate sprites.** The smoke pixels are drawn in
 frame 1 with the indices of the system palette's cyclic ranges. Measured from
-`MAX.RES` (the decoder `max-original-dasm/tools/spw_parser.py`, frame 1 of the
+`MAX.RES` (the decoder `origins/max-original-dasm/tools/spw_parser.py`, frame 1 of the
 plants):
 
 | Sprite | Frames | Smoke pixels in 17–30 | of which 25–30 (gray) | 17–20 | 21–24 |
@@ -215,7 +215,7 @@ cycles; there is no blue glow in the data.
 
 The HD sprites are index maps (one palette index per texel) that the runtime
 recolors with the system palette (`max_render/src/hd_sprites.rs`; the R4 contract).
-The Phase-4 bank is built like this (`max-brh-qa-tools/art-bank/README.md`
+The Phase-4 bank is built like this (`qa/tools/art-bank/README.md`
 §"Index domain", lines 165–187): the frame is expanded into a preview through the
 palette → xBRZ 1.8 → **quantization into the source frame's index set by the RGB
 distance in the preview palette**, the tie-break — the smaller index
@@ -381,15 +381,15 @@ internal port inconsistency: the panel already says `Usage 0/…` (the same
 
 ## 5. The measurement methodology (reproducibility)
 
-- The sprite frame indices: `python max-original-dasm/tools/spw_parser.py
-  max-original/MAX.RES:<TAG>` (`frame(index)` → the pixel indices); the `FRAMEPIC`
+- The sprite frame indices: `python origins/max-original-dasm/tools/spw_parser.py
+  origins/max-original/MAX.RES:<TAG>` (`frame(index)` → the pixel indices); the `FRAMEPIC`
   palette — the first 768 bytes of the resource (an 8-byte header offset), the
-  `.WRL` palette — `max-original-dasm/tools/wrl_parser.py`, the `COLOR.PAL` palette
+  `.WRL` palette — `origins/max-original-dasm/tools/wrl_parser.py`, the `COLOR.PAL` palette
   — the first 768 bytes ×4 (6-bit).
 - The bank payload: PNG `max-brh-assets/hd/sources_x2/
   unit_sprite_<TAG>_<FRAME>_x2.png`, the R channel = the palette index, A = the
   coverage.
-- The key references: `max-original-dasm/formats/unit-animation.md` (§2, §7.2,
-  §7.3 — the empirical DOS footage), `max-brh-docs/analysis/visual-1to1-status.md`
-  §44 (C1/C2 per the oracle), `max-brh-qa-tools/art-bank/README.md` (the
+- The key references: `origins/max-original-dasm/formats/unit-animation.md` (§2, §7.2,
+  §7.3 — the empirical DOS footage), `docs/analysis/visual-1to1-status.md`
+  §44 (C1/C2 per the oracle), `qa/tools/art-bank/README.md` (the
   index-domain pipeline and the gates).

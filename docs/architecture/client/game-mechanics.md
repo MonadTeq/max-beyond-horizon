@@ -1,6 +1,6 @@
 # M.A.X. game mechanics (verified against the C++ port)
 
-A summary of the rules ported and verified against the `max-cpp-port` oracle
+A summary of the rules ported and verified against the `origins/max-cpp-port` oracle
 (the source is a line-by-line analysis of the functions, references below). The
 file is a "contract": any change to the economy/production/combat requires a
 cross-check against it, so that a fix to one mechanism does not break another.
@@ -142,8 +142,8 @@ Notation: `raw` — materials, `fuel` — fuel, `gold` — gold, `power` — ene
 
 ---
 
-References: all functions — in `max-cpp-port/src/{cargo,complex,production_manager,
+References: all functions — in `origins/max-cpp-port/src/{cargo,complex,production_manager,
 units_manager,unitinfo,access,game_manager,airpath,paths}.cpp`; the details of the
-port and the tests — `max-brh-docs/analysis/visual-1to1-status.md` (§39–§41),
-`max-brh-docs/architecture/
+port and the tests — `docs/analysis/visual-1to1-status.md` (§39–§41),
+`docs/architecture/
 state-model.md`.

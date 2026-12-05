@@ -2,19 +2,19 @@
 
 > Status: **working specification** (replaces the previous draft skeleton).
 > Sources: the author's specification of the v1.04 (V70) save format —
-> [`max-cpp-port-max-brh-docs/save.md`](../max-cpp-port-max-brh-docs/save.md); the headers and code of the C++ port —
-> [`max-cpp-port/src/`](../max-cpp-port/src/) (`enums.hpp`, `unitinfo.hpp`,
+> [`origins/max-cpp-port-docs/save.md`](../origins/max-cpp-port-docs/save.md); the headers and code of the C++ port —
+> [`origins/max-cpp-port/src/`](../origins/max-cpp-port/src/) (`enums.hpp`, `unitinfo.hpp`,
 > `unitvalues.hpp`, `complex.hpp`, `teamunits.hpp`, `ctinfo.hpp`,
 > `units_manager.hpp`, `game_manager.hpp`, `resourcetable.hpp`, `hash.hpp`,
 > `saveload.cpp`, `unitinfo.cpp`); the Rust crate skeleton —
-> [`max-brh/crates/max_core/src/`](../max-brh/crates/max_core/src/).
+> [`game-client/crates/max_core/src/`](../game-client/crates/max_core/src/).
 
 ## 0. Notation
 
 | Notation | Meaning |
 |---|---|
-| **save.md** | `max-cpp-port-max-brh-docs/save.md` — the specification of the V70 binary format (the main source of the byte layout). |
-| **C++** | `max-cpp-port/src/` — the headers/code of the port; the source of names, semantics and type refinements. |
+| **save.md** | `origins/max-cpp-port-docs/save.md` — the specification of the V70 binary format (the main source of the byte layout). |
+| **C++** | `origins/max-cpp-port/src/` — the headers/code of the port; the source of names, semantics and type refinements. |
 | **Rust type** | The proposed type for `max_core` (a pure model, serde `Serialize/Deserialize`, no I/O). |
 | **Projection** | `S` — game state, included in the server snapshot; `UI` — client screen state, **not** included in the snapshot; `T` — a technical field of save serialization; `—` — excluded from the model/a server-internal detail. |
 | `[T; N]` | A fixed-size array (as in the source format). |
@@ -423,7 +423,7 @@ save.md: `IniPreferences` — 7 × `signed int` (`effects`, `click_scroll`, `qui
 `fast_movement`, `follow_unit`, `auto_select`, `enemy_halt`). These are the client's
 **user preferences**; they do not affect the simulation and are not part of the snapshot (`—`).
 In `max_core` they do not need to be stored (client configuration, not the model).
-Since P8 (`max-brh-docs/analysis/visual-1to1-status.md` §27) the client keeps the full set of
+Since P8 (`docs/analysis/visual-1to1-status.md` §27) the client keeps the full set of
 settings (`max_app::preferences::Preferences`): `IniPreferences` are written to
 `SaveMeta::ini_preferences` on save and read on load
 (`SaveLoad_Load`, `saveload.cpp:920-934`); `effects` controls only frame
@@ -528,7 +528,7 @@ save.md: `struct __attribute__((packed)) Complex`; C++: `class Complex : FileObj
 `power`/`workers` are not warehouses but the **balance** of the complex's members:
 every turn `Access_UpdateResourcesTotal` (`access.cpp:912-934`) puts
 `Cargo_GetNetProduction` (`cargo.cpp:70-130`) here, and
-[`crate::power::optimize_complex`](../max-brh/crates/max_core/src/power.rs)
+[`crate::power::optimize_complex`](../game-client/crates/max_core/src/power.rs)
 switches on the producers (`POWERSTN`/`POWGEN`) and shuts down consumers when
 there is a deficit (`production_manager.cpp:481-790`). The cache is part of the
 snapshot/CRC; the `PowerOn/PowerOff` orders are part of `UnitInfo::orders`. The shortage
@@ -801,7 +801,7 @@ snapshot. The predicates above are the specification for implementing the server
    participate in the desync check.
 2. **The server is the only authority**; the client predicts the visual
    (animation positions, sprites, angle) and receives the game values from the snapshot
-   (`max-brh-docs/protocol.md`, invariants).
+   (`docs/protocol.md`, invariants).
 3. **Technical format fields** (`object_index`, `class_type`,
    `complex_count`, serializer counters) are not carried into the model.
 4. **Object references** in the snapshot are by id (`UnitId`, complex id), not
@@ -912,7 +912,7 @@ The full layout is in the table of §3.9. The essence:
    Options: (a) the server filters the snapshot by team (resource-heavy, but correct);
    (b) send everything + mark the visibility fields (as in the original, trusting the client);
    (c) send the team's `heatmap_complete` + the visible units. Requires a decision in
-   `max-brh-docs/protocol.md`.
+   `docs/protocol.md`.
 6. **The V70 fields that are not restored.** `comm`, `fuel_distance`, `energized` in
    `UnitInfo` are read but not used by the C++ port (`unitinfo.cpp`) — their
    semantics is not confirmed. The `OrderType` 0x12 order: save.md calls it

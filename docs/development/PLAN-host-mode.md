@@ -110,7 +110,7 @@ eliminate a player **on the same tick** (otherwise `EliminateAfter` is unsuitabl
    `desync-turn*.txt`.
 3. **UI `Host Network Game`/`Join Network Game` — DEFERRED (done at the very last
    moment, a separate task).**
-4. **Native smoke** `host-smoke.sh` (+ `.ps1`): spawns N native `max-brh` (headless)
+4. **Native smoke** `host-smoke.sh` (+ `.ps1`): spawns N native `game-client` (headless)
    on 127.0.0.1, `--turns 10`, 2 and 3 clients; assert 0 desyncs + equal digests. Without
    Horizon/Docker/`live-smoke.sh`.
 5. Parity with C++ — optional (histograms/barrier order per
@@ -153,7 +153,7 @@ otherwise the policy is unsuitable.
 - Ours: `max_app/src/net/dispatcher.rs:351-563` (NetworkDispatcher), `:87-290` (FSM);
   `max_app/src/net.rs:1312-1508,1634-2076` (driver); `max_net/src/enet.rs:279-412`
   (Host::server), `session.rs:362-711` (Session/payload_team); `max_app/src/main.rs:147-186`;
-  `max-brh-docs/architecture/client/{game-universe-facade,protocol,barrier-flow,plan-modes}.md`;
+  `docs/architecture/client/{game-universe-facade,protocol,barrier-flow,plan-modes}.md`;
   `development/game-universe-stage-c.md` (spec template).
 - Klei oracle: `remote.cpp:928-994` (host/client), `:544-591` (SetupPlayers),
   `:826-862` (multicast), `:1558-1878` (barriers/desync), `:2930-3014,3528-3554` (lobby),

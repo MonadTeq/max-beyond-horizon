@@ -5,9 +5,9 @@
 # партия. Кадры этого скрипта — новые эталоны стори-экранов:
 #
 #   cargo run -p max_app --no-default-features --example qa_run -- \
-#       max-brh-qa/scripts/story-screens.qa qa-out/story-screens
+#       qa/scripts/story-screens.qa qa-out/story-screens
 #   cargo run -p max_app --no-default-features --example qa_golden_check -- \
-#       qa-out/story-screens max-brh-qa/golden
+#       qa-out/story-screens qa/golden
 #
 # Партия не симулируется: кадры снимаются до первого тика, поэтому
 # `snapshot_bytes` в этом скрипте не участвует (гейт снапшота — в

@@ -6,7 +6,7 @@
 # shot, so both frames share one viewport and a pixel diff is meaningful.
 #
 #   cargo run -q -p max_app --no-default-features --example qa_run -- \
-#       ../max-brh-qa/scripts/build-site-anchor.qa qa-out/build-site-anchor
+#       ../qa/scripts/build-site-anchor.qa qa-out/build-site-anchor
 
 assert screen=MainMenu
 menu new_game

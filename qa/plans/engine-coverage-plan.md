@@ -1,7 +1,7 @@
 # The full automatic engine-coverage plan (max_core)
 
 > **Status: DONE (phases 1–5).** The manual-run gate is reached —
-> see the phase outcomes below and `max-brh-docs/PLAN.md` §7. The bugs found along the way
+> see the phase outcomes below and `docs/PLAN.md` §7. The bugs found along the way
 > are fixed (combat XP, isqrt, the alloc conversion, the GainExperience guard, the UnitId
 > collision, the MapHash x_shift, the MapHash add_ex mode). One open data
 > question remains: `ATTRIB_TURNS` in SAVE2.CAM vs `SC_ATTRI+SC_CLANS` (Klei) — see §7.
@@ -24,7 +24,7 @@ For every mechanic — three levels, all mandatory:
 | **D — determinism** | bit-for-bit with an oracle/a benchmark | CRC16, `replay_digest_bytes`, `state_checksum`, the V70 byte-for-byte |
 
 The oracle (AGENTS.md rule 3): Interplay → Klei → the human. The expected values —
-from `max-cpp-port` (structure/names) and `max-original`+`max-original-dasm`
+from `origins/max-cpp-port` (structure/names) and `origins/max-original`+`origins/max-original-dasm`
 (the truth); anything disputable — an escalation.
 
 ## 2. The engine coverage matrix

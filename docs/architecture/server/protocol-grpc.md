@@ -8,7 +8,7 @@
 ## 1. Goal
 
 Today clients talk to Horizon (max-brh-server) over **WebSocket + JSON**
-(`max-brh-docs/protocol.md` §5). Per PLAN v6.0 the lobby and the admin console
+(`docs/protocol.md` §5). Per PLAN v6.0 the lobby and the admin console
 move to **gRPC + protobuf**:
 
 - **binary encoding and typing** — no manual JSON parsing, no mismatches

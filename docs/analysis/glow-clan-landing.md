@@ -1,14 +1,14 @@
 # Glow of powered buildings, the AI strategy by clan and the landing settlement
 
 Date: 2026-12-05. Author: Analyst (DeepSeek v4 Pro). Addressee: Developer (the Rust
-port, `max-brh/crates`; the art bank regeneration — with the Graphics Programmer, if
+port, `game-client/crates`; the art bank regeneration — with the Graphics Programmer, if
 needed).
 
 Sources of truth (in the project's priority order): **Interplay Oracle** (the original
-game's data: `max-original/MAX.RES`, the palettes `COLOR.PAL`/`FRAMEPIC`/`.WRL`, the
-parsed formats in `max-original-dasm/`), then **Klei Oracle** (`max-cpp-port/` —
-"file:line"). The oracles were not modified. The port — `max-brh/crates` (`max_core`,
-`max_app`, `max_drivers`, `max_render`) and the art bank `max-brh-qa-tools/art-bank`.
+game's data: `origins/max-original/MAX.RES`, the palettes `COLOR.PAL`/`FRAMEPIC`/`.WRL`, the
+parsed formats in `origins/max-original-dasm/`), then **Klei Oracle** (`origins/max-cpp-port/` —
+"file:line"). The oracles were not modified. The port — `game-client/crates` (`max_core`,
+`max_app`, `max_drivers`, `max_render`) and the art bank `qa/tools/art-bank`.
 
 Related document: `analysis/tape-factory-anims.md` (the "blue smoke" defect, closed by
 commit `f03059bc`; item 1 — a continuation of the same node).
@@ -236,7 +236,7 @@ attributes themselves in the game state. The strategy, in turn, defines the plan
 and the unit types: for `AIR` it is `AIRPLT` + `FIGHTER`/`BOMBER` (`:1783-1799`),
 for `SEA` — `SHIPYARD` + ships (`:1803-1830`), for `TANK_HORDE` — `TANK`
 (`:1839-1851`) etc. The base's first plant is always `LIGHTPLT` (the port of this
-queue — `max-brh/crates/max_core/src/ai/tasks/build.rs:365-382`).
+queue — `game-client/crates/max_core/src/ai/tasks/build.rs:365-382`).
 
 The Rust builtin port reproduces this rule: `max_core/src/ai/strategy.rs:1466-1475`
 (`init_tasks`: `Random` → the clan table, the same as in the oracle).
@@ -466,8 +466,8 @@ the **single point choice** and the **humans' visibility to the roll**.
   BigImage header offset); the effective screen color = (channel/4)·4 (a 6-bit DAC).
 - The sprite frame indices: an ImageMultiHeader parser (`u16 image_count` +
   `u32` frame offsets + run lines {skip, count, indices}, the 0xFF terminator; the
-  format — `max-original-dasm/formats/spw.md`); used
-  `max-original-dasm/tools/spw_parser.py` and one-off measurement scripts.
+  format — `origins/max-original-dasm/formats/spw.md`); used
+  `origins/max-original-dasm/tools/spw_parser.py` and one-off measurement scripts.
 - The bank: PNG `max-brh-assets/hd/sources_x2/unit_sprite_<TAG>_<FRAME>_x2.png`,
   the R channel = the palette index, A = the coverage.
 - The cycle ranges and frequencies — `world.cpp:542-557`; the source frame and bank

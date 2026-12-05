@@ -5,9 +5,9 @@ summary of what remains on the problems and what is not implemented compared to
 the original, with sources. Statuses: **open** / **queued** / **needs repro** /
 **owner decision**.
 
-Sources: [qa-backlog](../../max-brh-qa/plans/qa-backlog.md),
-[golden-triage](../../max-brh-qa/plans/golden-triage.md),
-[test-optimization](../../max-brh-qa/plans/test-optimization.md),
+Sources: [qa-backlog](../../qa/plans/qa-backlog.md),
+[golden-triage](../../qa/plans/golden-triage.md),
+[test-optimization](../../qa/plans/test-optimization.md),
 [ai-port-status](ai-port-status.md),
 [ai-plugin-design](../architecture/ai-plugin-design.md),
 [PLAN](../PLAN.md),
@@ -15,11 +15,11 @@ Sources: [qa-backlog](../../max-brh-qa/plans/qa-backlog.md),
 [remaster-hd](../development/remaster-hd.md),
 [distro-installers](../development/distro-installers.md),
 [release-checklist](../development/release-checklist.md),
-[Hotkeys](../../max-brh-wiki/Hotkeys.md), the almanacs
-[AI](../../max-brh-wiki/Almanac-AI.md),
-[Art](../../max-brh-wiki/Almanac-ArtRemaster.md),
-[Release](../../max-brh-wiki/Almanac-Release.md),
-[Testing](../../max-brh-wiki/Almanac-Testing.md) and the fresh analyses:
+[Hotkeys](../../wiki/Hotkeys.md), the almanacs
+[AI](../../wiki/Almanac-AI.md),
+[Art](../../wiki/Almanac-ArtRemaster.md),
+[Release](../../wiki/Almanac-Release.md),
+[Testing](../../wiki/Almanac-Testing.md) and the fresh analyses:
 [mechanics-coast-shot-splash](mechanics-coast-shot-splash.md),
 [turn24-attack-hang](turn24-attack-hang.md),
 [tape-factory-anims](tape-factory-anims.md),
@@ -46,12 +46,12 @@ Sources: [qa-backlog](../../max-brh-qa/plans/qa-backlog.md),
 |---|---|---|
 | Coast: "tanks drive on the coast" | **needs repro**: the code, data and tests match the oracle (only the types with the `COAST` bit enter); the symptom contradicts the code; the map/type/cell are needed | [mechanics-coast-shot-splash](mechanics-coast-shot-splash.md) §1.5–1.6; [ai-port-status](ai-port-status.md) "2026-12-04 (evening, 3)" |
 | Splash: "MissileCrawler damages several units" | **needs repro**: radius 2 exists only on `ROCKTLCH`, `MISSLLCH` is single-target; the data/tests are green; the scenario is needed | [mechanics-coast-shot-splash](mechanics-coast-shot-splash.md) §3.3–3.4 |
-| `combat-tb.qa`: `assert screen=GameOver` | **open** (pre-existing): the AI army (owner decision 2026-12-03) destroys the scenario's three units; FAIL on HEAD too | [golden-triage](../../max-brh-qa/plans/golden-triage.md) "2026-12-05" |
-| `victory.qa`: `assert victory` | **open** (pre-existing): defeat by worth (AI 263 vs RED 83) | [golden-triage](../../max-brh-qa/plans/golden-triage.md) "2026-12-05" |
-| `production.qa`: `hint` on turn 11 ("Begin turn 11." instead of "A new Training Hall…") | **open** (pre-existing) | [golden-triage](../../max-brh-qa/plans/golden-triage.md) "2026-12-05" |
-| soak: the AI turn does not close | see QA-SOAK-CLOSE-HANG (§1.1) | [qa-backlog](../../max-brh-qa/plans/qa-backlog.md) §5 |
-| A unit with a route does not move at the end of the turn | see §1.1 item 2 | [qa-backlog](../../max-brh-qa/plans/qa-backlog.md) |
-| The Shift route does not work | see §1.1 item 3 | [qa-backlog](../../max-brh-qa/plans/qa-backlog.md) |
+| `combat-tb.qa`: `assert screen=GameOver` | **open** (pre-existing): the AI army (owner decision 2026-12-03) destroys the scenario's three units; FAIL on HEAD too | [golden-triage](../../qa/plans/golden-triage.md) "2026-12-05" |
+| `victory.qa`: `assert victory` | **open** (pre-existing): defeat by worth (AI 263 vs RED 83) | [golden-triage](../../qa/plans/golden-triage.md) "2026-12-05" |
+| `production.qa`: `hint` on turn 11 ("Begin turn 11." instead of "A new Training Hall…") | **open** (pre-existing) | [golden-triage](../../qa/plans/golden-triage.md) "2026-12-05" |
+| soak: the AI turn does not close | see QA-SOAK-CLOSE-HANG (§1.1) | [qa-backlog](../../qa/plans/qa-backlog.md) §5 |
+| A unit with a route does not move at the end of the turn | see §1.1 item 2 | [qa-backlog](../../qa/plans/qa-backlog.md) |
+| The Shift route does not work | see §1.1 item 3 | [qa-backlog](../../qa/plans/qa-backlog.md) |
 | "On turn 24 the turns stopped being handed over" and "ATTACKING without a shot" | **open**: the analysis is ready, the probable common root (a frozen foreign reaction missile + the "will fire on the next pass" clause without a particle gate); the fix is not recorded; the owner fork | [turn24-attack-hang](turn24-attack-hang.md) §3.1–3.3 |
 | The site stays when the builder dies; "blue smoke"; a factory without raw looks working | "blue smoke" **closed** (`f03059bc`, reference in [glow-clan-landing](glow-clan-landing.md)); the other two — **open**, the fixes described | [tape-factory-anims](tape-factory-anims.md) §0 |
 
@@ -63,7 +63,7 @@ The speed per shot from the same block — **implemented** 2026-12-04 (port of
 
 ## 2. Not implemented vs the original (engine/AI)
 
-### 2.1 Keyboard and control (the [Hotkeys](../../max-brh-wiki/Hotkeys.md) catalog)
+### 2.1 Keyboard and control (the [Hotkeys](../../wiki/Hotkeys.md) catalog)
 
 | Item | Status |
 |---|---|
@@ -74,7 +74,7 @@ The speed per shot from the same block — **implemented** 2026-12-04 (port of
 | Demo/debug keys (`Space` in demo, `Alt+Z/F3/T/D/F2`, `Ctrl+F2/F3/1..7`, QuickBuild, `Alt+C` PCX screenshot) — absent together with the debug mode | **open** |
 | Minimap: a click centers the camera — **done** ([visual-1to1-status](visual-1to1-status.md) §49.3); pan by held LMB — **open** (the symptom to be clarified) | **needs repro** |
 
-### 2.2 The AI port (deliberate deviations, [ai-port-status](ai-port-status.md), [Almanac-AI](../../max-brh-wiki/Almanac-AI.md) §8)
+### 2.2 The AI port (deliberate deviations, [ai-port-status](ai-port-status.md), [Almanac-AI](../../wiki/Almanac-AI.md) §8)
 
 | Item | Status |
 |---|---|
@@ -92,8 +92,8 @@ The speed per shot from the same block — **implemented** 2026-12-04 (port of
 
 | Gap | Status |
 |---|---|
-| Campaign + single missions (scenarios) | **open**: the plan [campaign-missions](../development/campaign-missions.md) (4 stages); [qa-backlog](../../max-brh-qa/plans/qa-backlog.md) §4 |
-| Load/save (UI): the V70 backend exists, the in-match UI and writing a full V70 save are not ported | **open**: [qa-backlog](../../max-brh-qa/plans/qa-backlog.md) §4 |
+| Campaign + single missions (scenarios) | **open**: the plan [campaign-missions](../development/campaign-missions.md) (4 stages); [qa-backlog](../../qa/plans/qa-backlog.md) §4 |
+| Load/save (UI): the V70 backend exists, the in-match UI and writing a full V70 save are not ported | **open**: [qa-backlog](../../qa/plans/qa-backlog.md) §4 |
 | P2P/host UI (Host/Join Network Game) | **open**: postponed "to the very last moment"; [PLAN](../PLAN.md) §8 |
 | The original's host mode (P2P) (migration by `sequence number`, quorum, split-brain) | **open**: a separate task; [PLAN](../PLAN.md) §2 |
 | Spectator (needs the server-side `TEAM_TYPE_SPECTATOR` support) | **open**: [release-checklist](../development/release-checklist.md) §1.1.0 "Residual limitations" |
@@ -104,15 +104,15 @@ The speed per shot from the same block — **implemented** 2026-12-04 (port of
 
 | Item | Status | Where |
 |---|---|---|
-| Phase 3 "chrome + backgrounds: AI + acceptance" (the full AI chrome) | **open**: the chrome bank is identity/xBRZ; AI accepted only for 81 large menu pictures (hybrid, decision 2026-12-01) | [hd-art-production](../development/hd-art-production.md) §Phases 3–5; [Almanac-ArtRemaster](../../max-brh-wiki/Almanac-ArtRemaster.md) §6.3 |
+| Phase 3 "chrome + backgrounds: AI + acceptance" (the full AI chrome) | **open**: the chrome bank is identity/xBRZ; AI accepted only for 81 large menu pictures (hybrid, decision 2026-12-01) | [hd-art-production](../development/hd-art-production.md) §Phases 3–5; [Almanac-ArtRemaster](../../wiki/Almanac-ArtRemaster.md) §6.3 |
 | Phase 4 "UI/icons by hand" (40–70 h of manual work) | **open**: the 455 small pictures — xBRZ; no manual work was performed | [hd-art-production](../development/hd-art-production.md) §Order |
 | Phase 5 "fonts" | the identity atlas is **ready** (R6); optional 8–16 h polish — **not performed** | [hd-art-production](../development/hd-art-production.md) §Order |
-| Portraits: the catalog is exported (70 `P_*` + 70 FLC / 1085 frames), the client substitution is **not connected**; the owner's remaster by `unit_portrait_*` tags | **queued** (owner) | [hd-art-production](../development/hd-art-production.md) §Phase 4; [Almanac-ArtRemaster](../../max-brh-wiki/Almanac-ArtRemaster.md) §6.5 |
-| The in-match chrome is not substituted: the match UI is exact nearest `×S`; the hybrid bank applies only to menus/dialogs (owner review 2026-12-01) | a deliberate decision, **queued** for a future review | [Almanac-ArtRemaster](../../max-brh-wiki/Almanac-ArtRemaster.md) §6.3 |
+| Portraits: the catalog is exported (70 `P_*` + 70 FLC / 1085 frames), the client substitution is **not connected**; the owner's remaster by `unit_portrait_*` tags | **queued** (owner) | [hd-art-production](../development/hd-art-production.md) §Phase 4; [Almanac-ArtRemaster](../../wiki/Almanac-ArtRemaster.md) §6.5 |
+| The in-match chrome is not substituted: the match UI is exact nearest `×S`; the hybrid bank applies only to menus/dialogs (owner review 2026-12-01) | a deliberate decision, **queued** for a future review | [Almanac-ArtRemaster](../../wiki/Almanac-ArtRemaster.md) §6.3 |
 | Bloom (soft glow of the factory lights) | the design is ready, the implementation is **not started**; the §7 forks were decided by the owner 2026-12-05 → **queued** (see §5) | [bloom-design](../development/bloom-design.md) §7 |
 | AI experiments: sprites — **xBRZ 1.8** (decision after the sweep), the portrait AI experiment **rejected**, the UI hybrid — large AI + small xBRZ | accepted/rejected, recorded | [hd-art-production](../development/hd-art-production.md) §Phase 4; [ai-experiment-upscayl](../development/ai-experiment-upscayl.md) |
 | Tiles: `xbrz-locked` in the bank accepted; the AI map experiment (sheets → Real-ESRGAN anime) — an open decision | **owner decision** | [hd-art-production](../development/hd-art-production.md) §Phase 2 |
-| GPU recolor (`IndexPaletteLut` is on CPU now) and the raw GPU backend (wgpu/glow) | **open**: separate phases after R7 | [Almanac-ArtRemaster](../../max-brh-wiki/Almanac-ArtRemaster.md) §2 |
+| GPU recolor (`IndexPaletteLut` is on CPU now) and the raw GPU backend (wgpu/glow) | **open**: separate phases after R7 | [Almanac-ArtRemaster](../../wiki/Almanac-ArtRemaster.md) §2 |
 | Live checks of 150 % DPI and 4K | **open** ("not verified, risk") | [PLAN](../PLAN.md) §1.4.2 |
 | Sound panning (`GetPanning`) is not modeled | **open** (minor) | [visual-1to1-status](visual-1to1-status.md) §"Differences and limitations", [CHANGELOG](../../CHANGELOG.md) [Unreleased] |
 
@@ -125,7 +125,7 @@ Linux tar.xz + AppImage (`build-distro.sh`, `gate-g4.sh`); the pipeline
 `.github/workflows/release.yml` (`inventory → windows/linux → publish`, gates
 G1/G3/G4/G5.1/G5.2). Sources: [distro-installers](../development/distro-installers.md)
 §F, [release-checklist](../development/release-checklist.md) §0.1.28a,
-[Almanac-Release](../../max-brh-wiki/Almanac-Release.md).
+[Almanac-Release](../../wiki/Almanac-Release.md).
 
 **Remaining before the 0.1.28a release** (checklist [release-checklist](../development/release-checklist.md) §0.1.28a):
 
@@ -140,9 +140,9 @@ G1/G3/G4/G5.1/G5.2). Sources: [distro-installers](../development/distro-installe
   (`stage.ps1`, `test-g3.ps1`, the image tag in `build-linux-distro.ps1`).
 
 **Blockers before the release:** the QA-SOAK-CLOSE-HANG defect (owner decision:
-the release is blocked by the **defect**, not by a long test — [test-optimization](../../max-brh-qa/plans/test-optimization.md)
+the release is blocked by the **defect**, not by a long test — [test-optimization](../../qa/plans/test-optimization.md)
 §6.4) and the run-close criterion: no open BLOCKERs, IMPORTANTs fixed or accepted
-into the backlog ([qa-backlog](../../max-brh-qa/plans/qa-backlog.md) §"Run-close criterion").
+into the backlog ([qa-backlog](../../qa/plans/qa-backlog.md) §"Run-close criterion").
 
 ---
 
@@ -153,7 +153,7 @@ into the backlog ([qa-backlog](../../max-brh-qa/plans/qa-backlog.md) §"Run-clos
 - bloom **on by default**; the emissive set **fire + turquoise**;
   **explosions/shots** join bloom; **fuel glow** — [bloom-design](../development/bloom-design.md) §7;
 - **F1 focus** (center/select the enemy) and **selection focus at the end of the
-  turn** — owner decision 2026-12-05 (catalog [Hotkeys](../../max-brh-wiki/Hotkeys.md) §5.2).
+  turn** — owner decision 2026-12-05 (catalog [Hotkeys](../../wiki/Hotkeys.md) §5.2).
 
 ### 5.2 Awaiting the owner's decision
 
@@ -163,7 +163,7 @@ into the backlog ([qa-backlog](../../max-brh-qa/plans/qa-backlog.md) §"Run-clos
 | Whether to apply the C++ AI-turn window clamp `max(endturn, 45)` (now `endturn=0` = no window, the AI turn up to 12,000 ticks) | [ai-port-status](ai-port-status.md) "2026-12-03" |
 | Migrating the built-in `AiPlayer` to the command channel (the recommendation "(a) + the light part of (c)" is done; the full migration — only by triggers) | [ai-plugin-design](../architecture/ai-plugin-design.md) §9.0 item 5, §9.5 |
 | The UI path for driver selection in the menu: the `builtin ⇄ scripted ⇄ bt-tree` cycle, `llm.*` registration (badge/provider/model) | [ai-plugin-design](../architecture/ai-plugin-design.md) §7.2–7.3 |
-| Nightly-runner (self-hosted 8+ cores with data vs `ubuntu-latest`); the CI threshold "≤8 min/2 vCPU vs ≤10 min/4 vCPU"; the M1–M5 thresholds for bt-grids; the fate of `baseline_vs_builtin`/`strategy_matrix` | [test-optimization](../../max-brh-qa/plans/test-optimization.md) §8 |
+| Nightly-runner (self-hosted 8+ cores with data vs `ubuntu-latest`); the CI threshold "≤8 min/2 vCPU vs ≤10 min/4 vCPU"; the M1–M5 thresholds for bt-grids; the fate of `baseline_vs_builtin`/`strategy_matrix` | [test-optimization](../../qa/plans/test-optimization.md) §8 |
 | Release signature (D4): a TODO stub for now, the release is published unsigned | [distro-installers](../development/distro-installers.md) §E/F |
 | The AI tile experiment (sheets → Real-ESRGAN anime → acceptance → freeze) | [hd-art-production](../development/hd-art-production.md) §Phase 2 |
 | A manual "human ↔ LLM to victory/defeat" run on a real provider (an endpoint/key is needed; the gates run on mock) | [ai-plugin-design](../architecture/ai-plugin-design.md) §7.3 |
@@ -176,46 +176,46 @@ into the backlog ([qa-backlog](../../max-brh-qa/plans/qa-backlog.md) §"Run-clos
 
 | Problem | Status | Where recorded |
 |---|---|---|
-| Disabled factories consume RAW | open | [qa-backlog](../../max-brh-qa/plans/qa-backlog.md) §1 |
-| A unit does not walk its route at the end of the turn | needs repro | [qa-backlog](../../max-brh-qa/plans/qa-backlog.md) §2 |
-| Shift+click does not plot the route | needs repro | [qa-backlog](../../max-brh-qa/plans/qa-backlog.md) §2 |
-| QA-SOAK-CLOSE-HANG (builtin end-turn) | open (blocker) | [qa-backlog](../../max-brh-qa/plans/qa-backlog.md) §2/§5, [turn24-attack-hang](turn24-attack-hang.md) §3.3 |
-| Survey-scout circles | open | [qa-backlog](../../max-brh-qa/plans/qa-backlog.md) §3 |
+| Disabled factories consume RAW | open | [qa-backlog](../../qa/plans/qa-backlog.md) §1 |
+| A unit does not walk its route at the end of the turn | needs repro | [qa-backlog](../../qa/plans/qa-backlog.md) §2 |
+| Shift+click does not plot the route | needs repro | [qa-backlog](../../qa/plans/qa-backlog.md) §2 |
+| QA-SOAK-CLOSE-HANG (builtin end-turn) | open (blocker) | [qa-backlog](../../qa/plans/qa-backlog.md) §2/§5, [turn24-attack-hang](turn24-attack-hang.md) §3.3 |
+| Survey-scout circles | open | [qa-backlog](../../qa/plans/qa-backlog.md) §3 |
 | Coast: tanks on the coast | needs repro | [mechanics-coast-shot-splash](mechanics-coast-shot-splash.md) §1.5 |
 | Splash: MissileCrawler area damage | needs repro | [mechanics-coast-shot-splash](mechanics-coast-shot-splash.md) §3.3 |
-| `combat-tb.qa` GameOver | open (pre-existing) | [golden-triage](../../max-brh-qa/plans/golden-triage.md) "2026-12-05" |
-| `victory.qa` (defeat by worth) | open (pre-existing) | [golden-triage](../../max-brh-qa/plans/golden-triage.md) "2026-12-05" |
-| `production.qa` hint (turn 11) | open (pre-existing) | [golden-triage](../../max-brh-qa/plans/golden-triage.md) "2026-12-05" |
+| `combat-tb.qa` GameOver | open (pre-existing) | [golden-triage](../../qa/plans/golden-triage.md) "2026-12-05" |
+| `victory.qa` (defeat by worth) | open (pre-existing) | [golden-triage](../../qa/plans/golden-triage.md) "2026-12-05" |
+| `production.qa` hint (turn 11) | open (pre-existing) | [golden-triage](../../qa/plans/golden-triage.md) "2026-12-05" |
 | Turn 24: turns are not handed over / ATTACKING without a shot | open, owner decision on the fork | [turn24-attack-hang](turn24-attack-hang.md) §3 |
 | The site stays when the builder dies; the factory frame without raw | open (the fixes described) | [tape-factory-anims](tape-factory-anims.md) §0 |
-| F1 — focus on the spotted enemy | queued (decided 2026-12-05) | [Hotkeys](../../max-brh-wiki/Hotkeys.md) §5.2 |
-| F5–F8 / Alt+F5–F8 — screen positions | open | [Hotkeys](../../max-brh-wiki/Hotkeys.md) §5.2 |
-| Arrows — map scroll | open | [Hotkeys](../../max-brh-wiki/Hotkeys.md) §5.2 |
-| Shift+Done — resuming delayed attacks | open | [Hotkeys](../../max-brh-wiki/Hotkeys.md) §5.2 |
-| Demo/debug keys and the debug mode | open | [Hotkeys](../../max-brh-wiki/Hotkeys.md) §5.2 |
-| Minimap: pan by held LMB | needs repro | [Hotkeys](../../max-brh-wiki/Hotkeys.md) §5.2 (click-centering done: [visual-1to1-status](visual-1to1-status.md) §49.3) |
+| F1 — focus on the spotted enemy | queued (decided 2026-12-05) | [Hotkeys](../../wiki/Hotkeys.md) §5.2 |
+| F5–F8 / Alt+F5–F8 — screen positions | open | [Hotkeys](../../wiki/Hotkeys.md) §5.2 |
+| Arrows — map scroll | open | [Hotkeys](../../wiki/Hotkeys.md) §5.2 |
+| Shift+Done — resuming delayed attacks | open | [Hotkeys](../../wiki/Hotkeys.md) §5.2 |
+| Demo/debug keys and the debug mode | open | [Hotkeys](../../wiki/Hotkeys.md) §5.2 |
+| Minimap: pan by held LMB | needs repro | [Hotkeys](../../wiki/Hotkeys.md) §5.2 (click-centering done: [visual-1to1-status](visual-1to1-status.md) §49.3) |
 | `TransporterMap` in the ferry | open (deliberate) | [ai-port-status](ai-port-status.md) A.6 |
 | Full `EvaluateAssault`, `CopyTargets`, `TaskSupportAttack` | open (deliberate) | [ai-port-status](ai-port-status.md) A.4 |
 | P7 site marking (`FindSiteForRadar`/`FindDefenseSite`/connectors) | open (deliberate) | [ai-port-status](ai-port-status.md) A.3 |
 | C++ spiral search vs Chebyshev rings | open (deliberate) | [ai-port-status](ai-port-status.md) A.6 |
 | The drivers' pre-deploy hook / `ChooseInitialUpgrades` for external drivers | open (a separate task) | [ai-plugin-design](../architecture/ai-plugin-design.md) §4.1, [ai-port-status](ai-port-status.md) "2026-12-03" |
 | The C++ AI-turn window clamp `max(endturn,45)` | owner decision | [ai-port-status](ai-port-status.md) "2026-12-03" |
-| Campaign/missions, save/load UI, P2P/host UI, spectator | open | [qa-backlog](../../max-brh-qa/plans/qa-backlog.md) §4, [PLAN](../PLAN.md) §8 |
+| Campaign/missions, save/load UI, P2P/host UI, spectator | open | [qa-backlog](../../qa/plans/qa-backlog.md) §4, [PLAN](../PLAN.md) §8 |
 | Phase 3: the full AI chrome | open | [hd-art-production](../development/hd-art-production.md) |
 | Phase 4: icons by hand | open | [hd-art-production](../development/hd-art-production.md) |
 | Phase 5: font polish | open (identity ready) | [hd-art-production](../development/hd-art-production.md) |
-| Portraits: the client substitution, the owner's remaster by tags | queued (owner) | [Almanac-ArtRemaster](../../max-brh-wiki/Almanac-ArtRemaster.md) §6.5 |
-| The in-match chrome is not substituted (hybrid — menus only) | queued (deliberate) | [Almanac-ArtRemaster](../../max-brh-wiki/Almanac-ArtRemaster.md) §6.3 |
+| Portraits: the client substitution, the owner's remaster by tags | queued (owner) | [Almanac-ArtRemaster](../../wiki/Almanac-ArtRemaster.md) §6.5 |
+| The in-match chrome is not substituted (hybrid — menus only) | queued (deliberate) | [Almanac-ArtRemaster](../../wiki/Almanac-ArtRemaster.md) §6.3 |
 | Bloom: implementation (default on, fire+turquoise, explosions/shots, fuel) | queued (decided 2026-12-05) | [bloom-design](../development/bloom-design.md) §7 |
 | Selection focus at the end of the turn | queued (decided 2026-12-05) | owner decision 2026-12-05 |
 | AI experiments: xBRZ sprites, portraits rejected, UI hybrid | decided (recorded) | [hd-art-production](../development/hd-art-production.md), [ai-experiment-upscayl](../development/ai-experiment-upscayl.md) |
 | The AI tile experiment (Real-ESRGAN anime) | owner decision | [hd-art-production](../development/hd-art-production.md) §Phase 2 |
-| GPU recolor / GPU backend (after R7) | open (plan) | [Almanac-ArtRemaster](../../max-brh-wiki/Almanac-ArtRemaster.md) §2 |
+| GPU recolor / GPU backend (after R7) | open (plan) | [Almanac-ArtRemaster](../../wiki/Almanac-ArtRemaster.md) §2 |
 | 150 % DPI / 4K — live checks | open (risk) | [PLAN](../PLAN.md) §1.4.2 |
 | Sound panning (`GetPanning`) | open (minor) | [visual-1to1-status](visual-1to1-status.md), [CHANGELOG](../../CHANGELOG.md) [Unreleased] |
 | Release 0.1.28a: tag/run/publish | open (the procedure is ready) | [release-checklist](../development/release-checklist.md) §0.1.28a |
 | Release signature (D4) | owner decision | [distro-installers](../development/distro-installers.md) §E |
 | The UI path for BT/LLM driver selection | owner decision | [ai-plugin-design](../architecture/ai-plugin-design.md) §7.2–7.3 |
-| Nightly-runner / CI threshold / M1–M5 / historical grids | owner decision | [test-optimization](../../max-brh-qa/plans/test-optimization.md) §8 |
+| Nightly-runner / CI threshold / M1–M5 / historical grids | owner decision | [test-optimization](../../qa/plans/test-optimization.md) §8 |
 | Migrating `AiPlayer` to the command channel | owner decision (postponed by triggers) | [ai-plugin-design](../architecture/ai-plugin-design.md) §9.5 |
 | A manual human↔LLM run on a real provider | open (needs an endpoint/key) | [ai-plugin-design](../architecture/ai-plugin-design.md) §7.3 |

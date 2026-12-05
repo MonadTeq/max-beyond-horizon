@@ -18,6 +18,23 @@
 
 ### Changed
 
+- **Repository layout: the directory reorganization (part A; part B —
+  `game-assets` — is separate).** The top-level directories are renamed to the
+  short layout: `max-brh/` → `game-client/`, `max-brh-cicd/` → `cicd/`,
+  `max-brh-docs/` → `docs/`, `max-brh-installer/` → `installer/`,
+  `max-brh-plugin/` → `game-dsh-plugin/`, `max-brh-qa/` → `qa/` (with
+  `max-brh-qa-tools/` → `qa/tools/`), `max-brh-vendor/` → `vendor/` (the SDL
+  submodule is now `vendor/SDL`), `max-brh-wiki/` → `wiki/`; the oracles move
+  under `origins/` — `origins/max-cpp-port/`, `origins/max-cpp-port-docs/`,
+  `origins/max-original/`, `origins/max-original-dasm/`. The client binary keeps
+  the `max-brh` name (`[[bin]] name = "max-brh"`, `max-brh.exe`) and the Linux
+  artifacts keep `max-brh-<ver>-linux.*`: only the repository paths are
+  relinked. All code, script, CI, config (`.gitignore`, `.gitattributes`,
+  `settings.jsonc`) and documentation references, plus the Wiki pages, point at
+  the new layout; `qa/tools/*` relative paths gained one level. The oracles are
+  moved only — never edited. The old entries below stay history and keep the
+  paths of their time.
+
 - **Restructuring, phase 3.2 (insta policy):** the snapshots stay under the
   Ar5 rule and are now locked in CI (`conventions.md` §3.4). The two
   `max_assets` snapshots (`PATCHES.RES` mission-registry descriptor inventory)

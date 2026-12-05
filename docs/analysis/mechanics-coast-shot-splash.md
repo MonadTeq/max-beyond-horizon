@@ -1,12 +1,12 @@
 # Spec for the Developer: coast, speed per shot, splash
 
 Date: 2026-12-04. Author: Analyst (DeepSeek v4 Pro). Addressee: Developer (the Rust port,
-`max-brh/crates/max_core`).
+`game-client/crates/max_core`).
 
 Sources of truth (in the project's priority order): **Interplay Oracle** (the original
-game's data: `max-original/*`, the decoded resources in
-`max-original-dasm/tools/SC_UNITS.json`, `PATCHES.RES:SC_ATTRI`/`SC_CLANS`, the map
-format `max-original-dasm/formats/wrl.md`), then **Klei Oracle** (`max-cpp-port/` —
+game's data: `origins/max-original/*`, the decoded resources in
+`origins/max-original-dasm/tools/SC_UNITS.json`, `PATCHES.RES:SC_ATTRI`/`SC_CLANS`, the map
+format `origins/max-original-dasm/formats/wrl.md`), then **Klei Oracle** (`origins/max-cpp-port/` —
 "file:line"). The oracles were not modified.
 
 Terminology — per `domain-map.md`: `RocketLauncher`/`ROCKTLCH` — "Rocket Launcher",
@@ -20,7 +20,7 @@ Terminology — per `domain-map.md`: `RocketLauncher`/`ROCKTLCH` — "Rocket Lau
 
 **Interplay Oracle.** A coast cell in a `.WRL` map is a **separate surface value**,
 not "water+land". In the map pass table, byte `2` means "coast"
-(`max-original-dasm/formats/wrl.md` §1.6: `0`=land, `1`=water, `2`=coast,
+(`origins/max-original-dasm/formats/wrl.md` §1.6: `0`=land, `1`=water, `2`=coast,
 `3`="air"/impassable).
 
 **Klei Oracle.** `enums.hpp:60-66`: `SURFACE_TYPE_LAND=0x1`, `WATER=0x2`,
@@ -53,7 +53,7 @@ file bytes, offsets per `formats/wrl.md` §6).
   `SURFACE_TYPE_COAST` (`0x4`) bit.
 
 **Interplay Oracle** — each type's `land_type` from `SC_UNITS`
-(`max-original-dasm/tools/SC_UNITS.json`):
+(`origins/max-original-dasm/tools/SC_UNITS.json`):
 
 | `land_type` | Types (examples) | Coast |
 |---|---|---|
@@ -158,7 +158,7 @@ border crossing, a map from `.wrl`) lets a tank enter a `COAST` cell.
 ### 2.1. The oracle rule
 
 **The only point of speed consumption per shot** — `UnitInfo::UpdateInfoDisplay`
-(`max-cpp-port/src/unitinfo.cpp:4195-4211`):
+(`origins/max-cpp-port/src/unitinfo.cpp:4195-4211`):
 
 ```c
 int32_t base_speed = GetBaseValues()->GetAttribute(ATTRIB_SPEED);
@@ -252,7 +252,7 @@ Additional facts:
    of a non-`MOVE_AND_FIRE` unit consumes a `ceil(S/R)`-distributed share of the
    speed".
 4. CRC/golden: the behavior changes — re-pin the CRCs and references per the
-   procedure (`max-brh-qa/golden/combat-tb` etc.).
+   procedure (`qa/golden/combat-tb` etc.).
 
 ---
 
@@ -316,7 +316,7 @@ radius"), not by the weapon/projectile type.
 
 - Data: `BASE_UNIT_VALUES` (`unit_values_tables.in`, generated from `SC_ATTRI`,
   checked against the serialized TeamUnits of the real save
-  `max-original/SAVE1.CAM`): `ROCKTLCH attack_radius=2` (line 115),
+  `origins/max-original/SAVE1.CAM`): `ROCKTLCH attack_radius=2` (line 115),
   `MISSLLCH attack_radius=0` (line 117), the other 91 types — 0.
 - Logic: `combat.rs:437-495` (`attack`: the radius branch `:484-485`),
   `get_area_attack_targets` (`:366-410`), `attack_area_targets` (`:413-428`),

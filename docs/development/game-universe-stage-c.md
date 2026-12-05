@@ -83,18 +83,18 @@ diff `StateDelta`, any changes to `snapshot_bytes`/CRC.
 
 - [`../architecture/client/game-universe-facade.md`](../architecture/client/game-universe-facade.md) — §2, §5, §7 (item 8).
 - [`../development/game-universe-stage-b.md`](../development/game-universe-stage-b.md) — §0.2, §6, §7.
-- `max-brh/crates/max_core/src/universe.rs` — in full.
-- `max-brh/crates/max_app/src/lib.rs` — `App` `:544-689`, `impl App` `:812-3658`, the bridge `:879-943`, `new_game*` `:2822/2864`.
-- `max-brh/crates/max_app/src/net.rs` — `run_network_with_sink` `:1105`, `run_lobby` `:936`, `initialize_game` `:1194`, `run_game_loop` `:1577`, `handle_session_event` `:1830`, `wait_barrier` `:1529`, `broadcast_outgoing` `:1487`, `flush_hud_orders` `:1465`.
-- `max-brh/crates/max_app/src/net/dispatcher.rs` — `TurnBarrierFsm` `:79-281`, `NetworkDispatcher` `:342-554`.
-- `max-brh/crates/max_app/src/local.rs` — the `TurnNotice` consumer `:828`, `local_begin_round`/`local_resume_round`/`local_close_turn`.
+- `game-client/crates/max_core/src/universe.rs` — in full.
+- `game-client/crates/max_app/src/lib.rs` — `App` `:544-689`, `impl App` `:812-3658`, the bridge `:879-943`, `new_game*` `:2822/2864`.
+- `game-client/crates/max_app/src/net.rs` — `run_network_with_sink` `:1105`, `run_lobby` `:936`, `initialize_game` `:1194`, `run_game_loop` `:1577`, `handle_session_event` `:1830`, `wait_barrier` `:1529`, `broadcast_outgoing` `:1487`, `flush_hud_orders` `:1465`.
+- `game-client/crates/max_app/src/net/dispatcher.rs` — `TurnBarrierFsm` `:79-281`, `NetworkDispatcher` `:342-554`.
+- `game-client/crates/max_app/src/local.rs` — the `TurnNotice` consumer `:828`, `local_begin_round`/`local_resume_round`/`local_close_turn`.
 
 ## 2. Step 1 — the generic refactor of `App<D>` (isolated)
 
 > Typing only, without a behaviour change. `App` is still `App<LocalDispatcher>`
 > (default). The bridge is re-typed, not removed.
 
-The file `max-brh/crates/max_app/src/lib.rs`:
+The file `game-client/crates/max_app/src/lib.rs`:
 
 1. `pub struct App` (`:544`) → `pub struct App<D: Dispatcher = LocalDispatcher>`;
    the field `universe: GameUniverse<LocalDispatcher>` (`:551`) → `universe: GameUniverse<D>`.

@@ -16,7 +16,7 @@ A session through Horizon (gRPC) + the headless C++ (ENet, relay).
 | TC-0510 | End Turn synchronously | both clients End Turn | 06+52+45, the turn closed at both | ✅ SMOKE |
 | TC-0511 | Divergence/desync | an intentional desync (if a hook exists) | the server sends 51/restart (as C++) | ⏭ not planned: there is no intentional-desync hook; the reverse check — `live-smoke-mixed.sh` (the C++ `GameManager_CheckDesync` stays silent) |
 | TC-0512 | Connection drop | kill a client's network | the reconnect policy (retry, status), no panic; the game continues | ✅ UNIT/in-process: `three_clients_survive_disconnect_and_converge_via_state_sync` + `resume_state_sync_*`; ⏭ not planned — a live pause/proxy scenario is not automated |
-| TC-0513 | Connecting with 3+ clients | 3 clients, min_players=3 | relay to everyone, the 00/52/54/45 barriers across all teams, the CRC matches | ✅ SMOKE `max-brh-cicd/scripts/live-smoke-3.sh` (3×10 PASS, CRC `0x34D5`) |
+| TC-0513 | Connecting with 3+ clients | 3 clients, min_players=3 | relay to everyone, the 00/52/54/45 barriers across all teams, the CRC matches | ✅ SMOKE `cicd/scripts/live-smoke-3.sh` (3×10 PASS, CRC `0x34D5`) |
 | TC-0514 | A spectator | a client without a team | the observer sees the game | ⏭ not planned (blocker): no `TEAM_TYPE_SPECTATOR`, `Remote_SetupPlayers` requires a team, a late join without a snapshot (protocol.md §9.2) |
 | TC-0515 | Leaving a session | Esc/Menu from a session | a clean disconnect, the session alive for the rest | ⏭ not planned: requires a live network scenario; the in-process `run_network` ends on Esc without panics (smoke) |
 

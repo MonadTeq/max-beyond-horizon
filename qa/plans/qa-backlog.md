@@ -92,7 +92,7 @@ The defect record format: **the symptom (how it should be → what it is now)** 
   with the 300 000-frame fuse (≈50 min at the observed rate). The same
   debug binary `soak_headless --turns 120` finishes in 21.8 s
   (`release-checklist.md` §2.9) — the issue is not the volume, but a looped builtin-AI turn
-  (`max-brh-qa/plans/test-optimization.md` §4.4).
+  (`qa/plans/test-optimization.md` §4.4).
   - **Now:** both `max_app/tests/soak.rs` tests — `#[ignore]` with the
     `BLOCKER QA-SOAK-CLOSE-HANG` reason; the nightly channel does not run them; the release soak gate —
     the `ci.sh` 4/4 stage (100 + 120 turns).
@@ -101,7 +101,7 @@ The defect record format: **the symptom (how it should be → what it is now)** 
     `#[ignore]` and return the tests to the nightly channel.
   - **Reproduction:** lift `#[ignore]` and run
     `cargo test -p max_app --test soak short_headless_soak_completes_and_is_deterministic`
-    (the `max-original/` data is needed).
+    (the `origins/max-original/` data is needed).
 
 ---
 

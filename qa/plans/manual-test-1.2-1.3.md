@@ -1,14 +1,14 @@
 # The 1.2/1.3 manual-run checklist (pre-alpha)
 
 The goal: play games manually and collect defects. The launch — `max-brh.exe` (GUI,
-an SDL3 window) from `max-brh/target/release/`. The game data — `--data-dir max-original`
+an SDL3 window) from `game-client/target/release/`. The game data — `--data-dir origins/max-original`
 (by default it picks up `MAX.RES`/`PATCHES.RES`).
 
 ## Launch
 
 ```
 max-brh.exe                          # GUI: the menu → a game
-max-brh.exe --data-dir D:\dev\max-port-debug\max-original
+max-brh.exe --data-dir D:\dev\max-port-debug\origins/max-original
 max-brh.exe --scale 2                # a larger window (to taste)
 max-brh.exe --fps                    # the frame budget in the title
 ```

@@ -15,7 +15,7 @@ The task is reconnaissance only: no scenario corpus was built, no code files or 
 modified.
 
 > **Source limitation.** The sources of the fork with `--server` are absent from the current
-> checkout: the `src/` directory was deleted by commit `4a25dc8 Cleanup`; `max-cpp-port/` is
+> checkout: the `src/` directory was deleted by commit `4a25dc8 Cleanup`; `origins/max-cpp-port/` is
 > the pure Klei Oracle (`711b3de`). The same `src/` is recoverable from history (`4478caa`,
 > `23d8fce`) and matches the binary in strings and symbols; DWARF references
 > `/src/src/server.cpp`. Therefore the interface was studied from the binary (symbols
@@ -35,7 +35,7 @@ modified.
 
 ### 1.1. How the object is launched in the project
 
-`max-brh-cicd/scripts/live-smoke.sh` does not launch `max-port` itself: it brings up Horizon
+`cicd/scripts/live-smoke.sh` does not launch `max-port` itself: it brings up Horizon
 with `max-brh-server/smoke_config.toml`, and in the `[max]` section of this config it specifies
 `executable = "/src/bin/linux-server-template/max-port"`, `template_dir`, `session_root`,
 `game_data` and the UDP port range. Horizon, via the `max_session` crate, creates a separate
@@ -51,8 +51,8 @@ Command::new(<session_dir>/max-port)
 
 That is, **the only argument is `--server`**, and the whole configuration lives in
 `settings.json` of the session directory. Direct launches in the repository:
-`max-brh-cicd/scripts/verify-linux-template.sh` and
-`max-brh-cicd/scripts/run-linux-server-with-data.sh` — both execute
+`cicd/scripts/verify-linux-template.sh` and
+`cicd/scripts/run-linux-server-with-data.sh` — both execute
 `timeout ... env LD_LIBRARY_PATH=. ./max-port --server`.
 
 ### 1.2. Command-line argument parsing
@@ -62,21 +62,21 @@ against `--server`, on a match — `Server_Main()`, otherwise — the regular GU
 help, there are no other keys. The binary disassembly confirms: the only argument string in the
 binary is `--server`, `Server_Main()` is a separate symbol at address `0x38b89b`.
 
-Verified by runs (Docker, `ubuntu:24.04`, `max-original` data):
+Verified by runs (Docker, `ubuntu:24.04`, `origins/max-original` data):
 
 | Command | Result |
 |---|---|
 | `./max-port` | the GUI path; in a container without a display — exit 1, `crashes/` is created |
 | `./max-port --help` | the same (GUI); no help text is printed |
-| `./max-port --load /src/max-original/SAVE1.CAM --turns 5` | the same (GUI), the arguments are not recognized |
-| `./max-port --server --load /src/max-original/SAVE1.CAM --turns 5` | the server; the output is identical to `--server` without extra arguments |
+| `./max-port --load /src/origins/max-original/SAVE1.CAM --turns 5` | the same (GUI), the arguments are not recognized |
+| `./max-port --server --load /src/origins/max-original/SAVE1.CAM --turns 5` | the server; the output is identical to `--server` without extra arguments |
 | `./max-port --server` | `SERVER: entry`, `SERVER: initializing resources`, `SERVER: resources ready`, then waiting |
 
 The verified "load + ticks" command (the extra keys are not recognized):
 
 ```bash
 cd /tmp/max-server && LD_LIBRARY_PATH=. ./max-port --server \
-  --load /src/max-original/SAVE1.CAM --turns 50
+  --load /src/origins/max-original/SAVE1.CAM --turns 50
 # the output is identical to `./max-port --server`; neither the save nor the 50 ticks are applied
 ```
 
@@ -116,13 +116,13 @@ open (`team_player=0`, after a client joins they become `REMOTE=3`), the rest ar
 ### 1.4. Exact launch commands
 
 Direct launch with the game data (the recommended reconnaissance method; the template is
-copied to `/tmp`, `game_data` is patched to `max-original`):
+copied to `/tmp`, `game_data` is patched to `origins/max-original`):
 
 ```bash
 docker run --rm \
   -v "D:/dev/max-port-debug:/src:ro" \
   -v "D:/dev/max-port-debug/bin/linux-server-template:/srv:ro" \
-  ubuntu:24.04 bash /src/max-brh-cicd/scripts/run-linux-server-with-data.sh /srv
+  ubuntu:24.04 bash /src/cicd/scripts/run-linux-server-with-data.sh /srv
 ```
 
 Minimal equivalent inside the container (after copying the template to the working directory
@@ -160,7 +160,7 @@ the lobby, so "mission 1 + 50 ticks" does not run on it.
 
 The fork writes **V71**: `saveload.cpp:371-500` — `uint32 version = LATEST (71)`, then
 the category, the compressed mission script, the name/world/team strings, the types, clans,
-difficulty, `rng_seed`. Rust reads **only V70** (`max-brh/crates/max_core/src/save.rs:1534-1560`);
+difficulty, `rng_seed`. Rust reads **only V70** (`game-client/crates/max_core/src/save.rs:1534-1560`);
 this is already recorded in `save-load.md` §"Important". Practical check (quoted log line, RU):
 
 ```text
@@ -258,8 +258,8 @@ the seed is the system time.**
 
 ### 3.1. What Rust emits
 
-`max-brh.exe --demo <save> --turns N` (`max-brh/crates/max_app/src/main.rs:576-608`)
-prints the digest line. Examples (the native console client build, `max-original`):
+`max-brh.exe --demo <save> --turns N` (`game-client/crates/max_app/src/main.rs:576-608`)
+prints the digest line. Examples (the native console client build, `origins/max-original`):
 
 | Run | units | `state_digest` | `state_checksum` | `replay_crc` |
 |---|---|---|---|---|
@@ -276,7 +276,7 @@ ticks=50 turn=1 state=InGame units=312 state_digest=0x3797 \
 ```
 
 `state_digest` — CRC16 of the canonical snapshot, `replay_crc` — CRC of the canonical
-replay digest, `state_checksum` — CRC of packet 45 (`max-brh/crates/max_core/src/crc.rs:174-242`).
+replay digest, `state_checksum` — CRC of packet 45 (`game-client/crates/max_core/src/crc.rs:174-242`).
 
 ### 3.2. What the C++-headless emits
 
@@ -311,7 +311,7 @@ Scenario: a new network match (planet 0), 2 Rust clients (`--turns 5` and `--tur
 and a C++ arbiter server that simulates the same 2 AI teams. Command:
 
 ```bash
-bash max-brh-cicd/scripts/live-smoke-mixed.sh 50
+bash cicd/scripts/live-smoke-mixed.sh 50
 ```
 
 Results (logs `build/smoke-logs/mixed-a.log`, `mixed-b.log`, `mixed-ai_log.txt`):
@@ -446,7 +446,7 @@ changes they cause.**
 docker run --rm \
   -v "D:/dev/max-port-debug:/src:ro" \
   -v "D:/dev/max-port-debug/bin/linux-server-template:/srv:ro" \
-  ubuntu:24.04 bash /src/max-brh-cicd/scripts/run-linux-server-with-data.sh /srv
+  ubuntu:24.04 bash /src/cicd/scripts/run-linux-server-with-data.sh /srv
 
 # 2. Argument check (GUI/server, extra keys)
 docker run --rm \
@@ -462,10 +462,10 @@ docker run --rm \
   ubuntu:24.04 bash /src/build/headless-probe/probe7-seed.sh
 
 # 4. Rust digest on the saves
-bin\target-headless\release\max-brh.exe --demo max-original\SAVE1.CAM --turns 50
+bin\target-headless\release\max-brh.exe --demo origins\max-original\SAVE1.CAM --turns 50
 
 # 5. Live mixed session (Rust×2 + C++ arbiter)
-bash max-brh-cicd/scripts/live-smoke-mixed.sh 50
+bash cicd/scripts/live-smoke-mixed.sh 50
 
 # 6. Attempt to load the C++ autosave into Rust (V71 expected)
 bin\target-headless\release\max-brh.exe --demo build\headless-probe\det\same-s2.mlt --turns 0

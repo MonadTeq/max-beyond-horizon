@@ -348,7 +348,7 @@ counts as a build phase.
 ## Phase 5 — AI integration scenarios (AI CRC)
 
 Locking the A port with end-to-end scenarios
-(`max-brh-qa/plans/engine-coverage-plan.md` §3, phase 5):
+(`qa/plans/engine-coverage-plan.md` §3, phase 5):
 `max_core/tests/phase5_ai_*.rs` and the shared harness
 `max_core/tests/support/phase5.rs`. Every scenario: an AI base (RED,
 `TEAM_TYPE_COMPUTER`) + a passive enemy base (GREEN, `TEAM_TYPE_PLAYER`) → N
@@ -628,7 +628,7 @@ moments shift. Observable in `scripts/save-load.qa`: after the AI turn (round 4)
 there are no new buildings — `units=20` instead of `units=21` (the 1×1
 `MaterialStorage` completes a turn later; no units are lost, save/load returns
 the same 20). The assertion was re-pinned, the breakdown —
-`max-brh-qa/plans/golden-triage.md` (the 2026-12-01 section). `snapshot`/CRCs of
+`qa/plans/golden-triage.md` (the 2026-12-01 section). `snapshot`/CRCs of
 the AI scenarios: `recon` was not re-pinned — its trace does not depend on the
 diagonal step (the routes are straight), the full run
 `nextest -p max_core -p max_app --no-default-features` — 1002 + 1301 tests
@@ -745,7 +745,7 @@ go at all), the path disappears, the route arrows disappear — "the path is jus
 dropped at the end of the turn".
 
 **Oracle.** `GroundPath::Execute`, the route's inaccessible-cell branch
-(`max-cpp-port/src/groundpath.cpp:398-427`):
+(`origins/max-cpp-port/src/groundpath.cpp:398-427`):
 
 ```c
 if (unit->GetOrder() == ORDER_BUILD ||
@@ -884,7 +884,7 @@ the Attack menu → the `Enemy` cursor over an own unit → the click gives
   re-pinned.
 * Golden QA: the cursor is not part of the frame (a separate SDL cursor),
   Shift/attack change only the owner's new scenarios — the run of all `.qa` and
-  the frame cross-check are below, in `max-brh-qa/plans/golden-triage.md`.
+  the frame cross-check are below, in `qa/plans/golden-triage.md`.
 
 ## 2026-12-02 — burning the starting deposit at the landing
 
@@ -902,7 +902,7 @@ for the **earned** gold (a gold plant, `unitinfo.cpp:2918-2922`).
   remainder into `TeamMissionSupplies::team_gold` and drives
   `stats_gold_spent_on_upgrades`. So the deposit is a separate mobilization-phase
   wallet, not the treasury.
-* The Klei port (`max-cpp-port`) at the landing **carries the remainder into the
+* The Klei port (`origins/max-cpp-port`) at the landing **carries the remainder into the
   treasury**: `game_manager.cpp:4983` —
   `UnitsManager_TeamInfo[team].team_units->SetGold(supplies->team_gold)` (in
   `GameManager_ProcessTeamMissionSupplyUnits`, `game_manager.cpp:4967`). The port
@@ -932,7 +932,7 @@ treasury.
   SAVE1 pins) work with ready states/saves, not with the landing.
 * The full `cargo nextest run --workspace`: 3213 passed, 1 failed (the
   pre-existing `max_assets::asset_inventory`, a 82,418 B divergence, see
-  `max-brh-docs/architecture/ai-plugin-design.md` §G), 6 skipped — no CRC pin
+  `docs/architecture/ai-plugin-design.md` §G), 6 skipped — no CRC pin
   shifted.
 * The full-match-with-landing digests are not pinned anywhere; the LLM smoke is
   a manual trace, not a test. So the CRC table did not change.
@@ -963,7 +963,7 @@ the byte-for-byte PNG comparison): **182 frames, 182 identical, 0 different.**
 The `qa_golden_check` run gives the same pre-existing baseline drifts as on HEAD
 (`upgrade/upgrade-done` 4499 px / 1.465 %, `production/*` 4408–8494 px,
 `cargo/` 0.223–0.895 % — below the threshold); they are recorded in
-`max-brh-qa/plans/golden-triage.md` and are unrelated to the fix.
+`qa/plans/golden-triage.md` and are unrelated to the fix.
 
 ## 2026-12-03 — the AI starting purchases (RollTeamMissionSupplies) and the constructor at the site
 
@@ -1022,7 +1022,7 @@ implementation, the second — fixing a visible defect.
 host does not deliver it (`DriverHost::start_turn` — the first phase); a slot
 with an external driver lands exactly like the builtin. Documented in
 `deploy.rs` ("AI pre-deployment purchases") and
-`max-brh-docs/architecture/ai-plugin-design.md` §4.1: the pre-deploy hook (the
+`docs/architecture/ai-plugin-design.md` §4.1: the pre-deploy hook (the
 training tree/LLM) is a separate task, until it all computer slots' behavior is
 an oracle purchase.
 
@@ -1092,7 +1092,7 @@ covering one); `valid`, `cursor_id`, `status_line`, `draw_ghost` (render) and
 **Golden.** `production.qa` — PASS; the `golden/production` references were
 re-shot (21 frames drifted 1.20–2.84 %: the ghost on the constructor + the
 animation phase at a longer AI turn). The breakdown —
-`max-brh-qa/plans/golden-triage.md`,
+`qa/plans/golden-triage.md`,
 the 2026-12-03 section. The other reference sets require the same triage at the
 next full `ci.sh` run.
 
@@ -1367,7 +1367,7 @@ Simultaneous Moves the turn close waits for the AI's parallel scout).
 `production` golden 30/30 = 0 px; the other drifts — exactly the same
 pre-existing numbers (the "in-range attack" section, 2026-12-04): the difference
 is only in the status/log lines. No re-shot. Details —
-`max-brh-qa/plans/golden-triage.md`, the "2026-12-04 (evening)" section.
+`qa/plans/golden-triage.md`, the "2026-12-04 (evening)" section.
 
 ## 2026-12-04 (evening, 2) — TB: freezing foreign teams, the slot order, the full salvo
 

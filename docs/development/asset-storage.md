@@ -32,8 +32,8 @@ optimization of the `.RES` core is needed or streaming of the media suffices.
 
 ### Phase 0: measurement results (2026-11-25)
 
-The tool is `max-brh/crates/max_assets/examples/bench_assets.rs` (read-only; the production
-code was not changed). Build `--release`, Windows x86_64, data from `max-original/`, file
+The tool is `game-client/crates/max_assets/examples/bench_assets.rs` (read-only; the production
+code was not changed). Build `--release`, Windows x86_64, data from `origins/max-original/`, file
 cache warm, 3 runs per scenario in two independent processes (the table shows the mean).
 The memory peak is the high-water mark of logically live bytes (a counting global
 allocator); RSS is the peak working set of the process (`K32GetProcessMemoryInfo`).
@@ -79,7 +79,7 @@ MVE/MSC; mmap for `.RES` is not needed by the measurements.
 Reproduction:
 
 ```sh
-cd max-brh
+cd game-client
 cargo run --release -p max_assets --example bench_assets -- --mode res
 cargo run --release -p max_assets --example bench_assets -- --mode sprite
 cargo run --release -p max_assets --example bench_assets -- --mode palette

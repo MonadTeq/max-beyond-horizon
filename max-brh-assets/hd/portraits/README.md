@@ -66,7 +66,7 @@ The full skip list with the reasons — in `manifest.json` (`missing`).
 
 ## How to regenerate
 
-From `max-brh-qa-tools/art-bank` (the `max-original/MAX.RES` and `*.FLC` are needed):
+From `qa/tools/art-bank` (the `origins/max-original/MAX.RES` and `*.FLC` are needed):
 
 ```sh
 cargo run --release -- portraits

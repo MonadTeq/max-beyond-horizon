@@ -11,9 +11,10 @@ and serve for cross-checking the game mechanics:
 - the **M.A.X. Port** port (klei1984) — the canonical C++ code of the logic and the visuals.
 
 **The project is called "M.A.X. : Beyond Rust Horizon"** (abbreviated **BRH** — from
-*Beyond Rust Horizon*). Hence the `max-brh*` directory prefix and the binary name
-`max-brh(.exe)`. The full glossary of terms and abbreviations —
-[max-brh-docs/glossary.md](max-brh-docs/glossary.md).
+*Beyond Rust Horizon*). The client workspace lives in `game-client/`; the client binary keeps
+the `max-brh` name (`max-brh(.exe)`) — the repository directory and the deliverable are named
+separately. The full glossary of terms and abbreviations —
+[docs/glossary.md](docs/glossary.md).
 
 M.A.X. COPYRIGHT (C) 1996 INTERPLAY PRODUCTIONS. ALL RIGHTS RESERVED.
 The game requires the original data (`MAX.RES`, `PATCHES.RES`, `COLOR.PAL`, `.WRL` maps, `.SPW` sounds) — they are not part of the repository.
@@ -35,10 +36,10 @@ client:
 | Server infrastructure | — | **Horizon** (Rust): lobby and administration, sessions, scaling (docker compose) |
 | Consistency | lockstep in its original form | lockstep with **bit-for-bit verification** (RNG vectors, CRC barriers, C++ reference outputs) |
 | Quality | manual | **QA infrastructure**: Test-Suite (179 TC), a scripted driver, golden frames, CI, manual scenario recording |
-| RE base | the author's private IDA base | an in-house RE base (`max-original-dasm/`) + the C++ oracles |
+| RE base | the author's private IDA base | an in-house RE base (`origins/max-original-dasm/`) + the C++ oracles |
 
 The original and M.A.X. Port are used as **references** (canonical logic and visuals) and
-**are not modified**; the headless arbiter for network sessions is built from `max-cpp-port` (the `--server` mode).
+**are not modified**; the headless arbiter for network sessions is built from `origins/max-cpp-port` (the `--server` mode).
 
 ## Fundamentally new
 
@@ -57,27 +58,27 @@ The original and M.A.X. Port are used as **references** (canonical logic and vis
 
 | Directory | Purpose |
 |---|---|
-| `max-brh/` | the Rust client (workspace: core/net/assets/render/app) |
-| ~~`max-brh-server/`~~ | the dedicated server is **suspended** (owner decision 2026-12-05: focus on the client; gRPC schemas — `max-brh/proto/`, docs — `max-brh-docs/architecture/server/`) |
-| `max-brh-docs/` | project documentation: `architecture/`, `analysis/`, `qa/`, `development/` |
-| `max-brh-qa/` | QA: Test-Suite, scenarios, golden, drivers |
-| `max-brh-qa-tools/` | QA utilities: `max-resources-viewer`, `max-resources-exporter` |
+| `game-client/` | the Rust client (workspace: core/net/assets/render/app) |
+| ~~`max-brh-server/`~~ | the dedicated server is **suspended** (owner decision 2026-12-05: focus on the client; gRPC schemas — `game-client/proto/`, docs — `docs/architecture/server/`) |
+| `docs/` | project documentation: `architecture/`, `analysis/`, `qa/`, `development/` |
+| `qa/` | QA: Test-Suite, scenarios, golden, drivers |
+| `qa/tools/` | QA utilities: `max-resources-viewer`, `max-resources-exporter` |
 | `max-brh-assets/` | reference/remaster: `images/`, `units/`, `text/` |
-| `max-brh-cicd/` | CI/CD: `ci.sh` + `scripts/` |
-| `max-cpp-port/` | an oracle: the canonical M.A.X. Port (a git submodule, immutable) |
-| `max-cpp-port-docs/` | the author's documentation (site, the V70 save format) |
-| `max-original/`, `max-original-dasm/` | the original game and RE artifacts |
+| `cicd/` | CI/CD: `ci.sh` + `scripts/` |
+| `origins/max-cpp-port/` | an oracle: the canonical M.A.X. Port (a git submodule, immutable) |
+| `origins/max-cpp-port-docs/` | the author's documentation (site, the V70 save format) |
+| `origins/max-original/`, `origins/max-original-dasm/` | the original game and RE artifacts |
 | `max-unity-client/` | the Unity prototype |
 | `build/`, `bin/` | temporary builds, artifacts (`bin/` can be deleted) |
 
 ## Build
 
-The short guide — [max-brh-docs/development/build.md](max-brh-docs/development/build.md). Main commands:
+The short guide — [docs/development/build.md](docs/development/build.md). Main commands:
 
 ```sh
 bash ci.sh                                   # tests + QA + golden (Docker)
-powershell -File max-brh-cicd\scripts\build-windows-console.ps1   # Windows console client build (native MSVC, no Docker/mingw)
-powershell -File max-brh-cicd\scripts\build-windows-ui.ps1   # Windows game build (MSVC+vcpkg)
+powershell -File cicd\scripts\build-windows-console.ps1   # Windows console client build (native MSVC, no Docker/mingw)
+powershell -File cicd\scripts\build-windows-ui.ps1   # Windows game build (MSVC+vcpkg)
 bash release.sh                              # Linux build + archive
 docker compose up -d --build                 # the Horizon server
 ```
@@ -114,12 +115,12 @@ parameters are shown only when the output is redirected (`max-brh.exe --help > h
 Terminal and CI output is provided by the console client build
 `bin\release\max_app-*-windows-x86_64.zip` (the Console subsystem).
 
-Details: [max-brh-docs/development/build.md](max-brh-docs/development/build.md) (the "Run" section).
+Details: [docs/development/build.md](docs/development/build.md) (the "Run" section).
 
 ## Documentation
 
-- **Architecture**: [max-brh-docs/architecture/](max-brh-docs/architecture/) — protocols, the state model, game modes, barriers.
-- **Analysis**: [max-brh-docs/analysis/](max-brh-docs/analysis/) — visual parity, reverse engineering.
-- **QA**: [max-brh-docs/qa/](max-brh-docs/qa/) and [max-brh-qa/](max-brh-qa/) — Test-Suite, drivers, golden.
-- **Development**: [max-brh-docs/development/](max-brh-docs/development/) — plans, build, the release checklist.
+- **Architecture**: [docs/architecture/](docs/architecture/) — protocols, the state model, game modes, barriers.
+- **Analysis**: [docs/analysis/](docs/analysis/) — visual parity, reverse engineering.
+- **QA**: [docs/qa/](docs/qa/) and [qa/](qa/) — Test-Suite, drivers, golden.
+- **Development**: [docs/development/](docs/development/) — plans, build, the release checklist.
 - Change history: [CHANGELOG.md](CHANGELOG.md). License: [LICENSE](LICENSE).

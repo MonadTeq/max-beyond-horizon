@@ -41,7 +41,7 @@ Players connect to the dedicated server through a lobby.
 ## Overall diagram
 
 ```
-Rust client (max-brh)              Horizon (max-brh-server)        C++ headless (max-cpp-port)
+Rust client (game-client)          Horizon (max-brh-server)        C++ headless (origins/max-cpp-port)
 ┌─────────────────────┐   gRPC      ┌───────────────────────┐  spawn     ┌───────────────────┐
 │ max_app (UI/loop)   │◄───────────►│ WS+gRPC lobby/admin   │───────────►│ max-port --server │
 │ max_render (visual) │   ENet/UDP  │ tickets, sessions     │            │ relay/arbiter     │
@@ -54,11 +54,11 @@ Rust client (max-brh)              Horizon (max-brh-server)        C++ headless 
 - **max_core** — the full deterministic lockstep simulation (bit for bit with C++), pure functions without I/O.
 - **max_net** — binary protocols: gRPC (Horizon) + UDP/ENet semantics (the session).
 - **max_assets/max_render** — the original resource formats and 1:1 visuals.
-- **max-cpp-port** — the C++ port oracle; the headless arbiter server is built from it (`--server`: packet relay, CRC barriers).
+- **origins/max-cpp-port** — the C++ port oracle; the headless arbiter server is built from it (`--server`: packet relay, CRC barriers).
 - **max-brh-server** — the session orchestrator (Rust).
 
 ## Reference oracles (not modified)
 
-- `max-cpp-port/` — the canonical M.A.X. Port code (klei1984/max, a git submodule).
-- `max-cpp-port-docs/` — the author's documentation (V70 save format, Watcom constructs, network).
-- `max-original/` — the original game; `max-original-dasm/` — the project's RE artifacts.
+- `origins/max-cpp-port/` — the canonical M.A.X. Port code (klei1984/max, a git submodule).
+- `origins/max-cpp-port-docs/` — the author's documentation (V70 save format, Watcom constructs, network).
+- `origins/max-original/` — the original game; `origins/max-original-dasm/` — the project's RE artifacts.

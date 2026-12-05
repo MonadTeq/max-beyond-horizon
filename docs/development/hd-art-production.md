@@ -67,9 +67,9 @@ G1 silhouette without drift · G2 palette (indices ⊆ source) · G3 the recolor
    re-derive `extract --scales 4` into `target/art-bank-reproduce` and compare
    the SHA-256 of every file with the freeze list. This is insurance against
    encoder version drift (`Cargo.lock` is pinned). CI does not run the neural
-   networks and does not have `max-original/`; `extract` is a deterministic
+   networks and does not have `origins/max-original/`; `extract` is a deterministic
    nearest, so the gate is runnable locally and in any job with the licensed
-   data (documented in `max-brh-qa-tools/art-bank/README.md`).
+   data (documented in `qa/tools/art-bank/README.md`).
 4. **The manifest** stays textual JSON; its compaction is moved to the backlog (b).
 5. **Phase 1 (2026-11-29): sprites are supplied per variant (b).** The decision
    of item 1 referred to the UASTC transport; with the lossless path in place it
@@ -92,7 +92,7 @@ G1 silhouette without drift · G2 palette (indices ⊆ source) · G3 the recolor
 
 ## Phase 2 (tiles): engineering part (2026-11-29)
 
-The `art-bank` tool is extended for tiles (details — `max-brh-qa-tools/art-bank/README.md`,
+The `art-bank` tool is extended for tiles (details — `qa/tools/art-bank/README.md`,
 the "Tiles" section):
 
 - **Pipeline.** `extract --tile-mode xbrz-locked` (default): xBRZ over the

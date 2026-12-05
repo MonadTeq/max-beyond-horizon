@@ -40,13 +40,13 @@ removing `state()`/`state_mut()`.
 ## 1. Mandatory reading before the start
 
 - [`../architecture/client/game-universe-facade.md`](../architecture/client/game-universe-facade.md) — §1–§5 in full.
-- `max-brh/crates/max_core/src/{game,events,crc}.rs` — the anchor points (§4 of the decision).
-- `max-brh/crates/max_types/src/{input,unit}.rs` — the DTOs `Command`, `UnitPresentation`.
-- `max-brh/crates/max_app/src/{lib,local,net}.rs` — the current consumers.
+- `game-client/crates/max_core/src/{game,events,crc}.rs` — the anchor points (§4 of the decision).
+- `game-client/crates/max_types/src/{input,unit}.rs` — the DTOs `Command`, `UnitPresentation`.
+- `game-client/crates/max_app/src/{lib,local,net}.rs` — the current consumers.
 
 ## 2. Step 1 — the module `max_core::universe`
 
-Create `max-brh/crates/max_core/src/universe.rs` (or `universe/` + `mod.rs`),
+Create `game-client/crates/max_core/src/universe.rs` (or `universe/` + `mod.rs`),
 register `pub mod universe;` in `lib.rs` (after `pub mod unit_values;`).
 No changes to `GameState`/`events.rs`/`crc.rs` — the facade only calls them.
 
@@ -119,7 +119,7 @@ Behavioral requirements (mandatory):
 
 ## 3. Step 2 — the facade tests
 
-A new file(s) `max-brh/crates/max_core/tests/universe.rs` (integration) +
+A new file(s) `game-client/crates/max_core/tests/universe.rs` (integration) +
 inline tests in `universe.rs` if needed. The minimum set:
 
 1. **Equivalence** (key): for a command script, `submit`→`tick` yields a
@@ -149,7 +149,7 @@ phases 1–5 (they must not change).
 
 ## 4. Step 3 — integration into `App`
 
-The file `max-brh/crates/max_app/src/lib.rs`:
+The file `game-client/crates/max_app/src/lib.rs`:
 
 1. Replace the field `state: GameState` with `universe: GameUniverse<LocalDispatcher>`
    (or add it as a new owned field — but there must be one state, not two).
@@ -265,7 +265,7 @@ When moving `TurnBarrierFsm` from `net.rs` (header 16-30) into `NetworkDispatche
   (except for the documented shift closed by gate 3).
 
 **The full check** (as in [`../build.md`](../build.md)): `bash ci.sh`
-(`max-brh-cicd/ci.sh`). Quick iteration — `cargo test -p max_core`.
+(`cicd/ci.sh`). Quick iteration — `cargo test -p max_core`.
 
 ---
 

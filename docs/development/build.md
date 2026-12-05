@@ -2,8 +2,8 @@
 
 ## Terms (build and artifacts)
 
-The canonical glossary (including the project name and the `max-brh` prefix) is in
-[`max-brh-docs/glossary.md`](../glossary.md); a brief summary follows here.
+The canonical glossary (including the repository layout: the `game-client/` directory and the `max-brh` binary) is in
+[`docs/glossary.md`](../glossary.md); a brief summary follows here.
 The documentation uses a single set of terms; `headless`, `UI` and `Console` are not translated.
 
 | Term | Meaning |
@@ -21,7 +21,7 @@ The documentation uses a single set of terms; `headless`, `UI` and `Console` are
 ### Development (host, Windows)
 | Tool | Version | Purpose |
 |---|---|---|
-| Rust (rustup) | 1.94.0 | building max-brh |
+| Rust (rustup) | 1.94.0 | building game-client |
 | MSVC (VS Build Tools 2022+/VS 2026) + Windows SDK + CMake | — | the Windows build of SDL3 (default `sdl-from-source`: `cargo run -p max_app` builds SDL3 from source via CMake) |
 | vcpkg + `sdl3:x64-windows` | SDL3 3.4.20 | optional: a window on Windows without a CMake build of SDL3 (`--features sdl-vcpkg --no-default-features`); required for `build-windows-ui.ps1` |
 | Docker (Desktop) | — | Linux builds, CI |
@@ -31,7 +31,7 @@ The documentation uses a single set of terms; `headless`, `UI` and `Console` are
 ### Docker images
 | Image | Purpose |
 |---|---|
-| `rust:1.94.0-bookworm` | build/tests of max-brh |
+| `rust:1.94.0-bookworm` | build/tests of game-client |
 | `ubuntu:24.04` | radare2, auxiliary |
 | `max-port-build:latest` | build of the C++ headless (Linux) |
 | `max-ghidra`, `max-dosbox` | RE (as needed) |
@@ -44,19 +44,19 @@ The documentation uses a single set of terms; `headless`, `UI` and `Console` are
 # so install the SDL3 dev headers (X11/Wayland/ALSA/GL) and build SDL3 from
 # source via CMake; libSDL3.so.0 lands in target/debug, the tests need
 # LD_LIBRARY_PATH.
-docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/max-brh rust:1.94.0-bookworm \
+docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/game-client rust:1.94.0-bookworm \
   bash -c "apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config \
     libasound2-dev libx11-dev libxext-dev libxrender-dev libxcursor-dev libxi-dev \
     libxrandr-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev \
     libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev wayland-protocols \
     libdecor-0-dev libegl-dev libgles-dev libgl-dev libgbm-dev libdrm-dev \
     libdbus-1-dev libudev-dev >/dev/null && \
-    export LD_LIBRARY_PATH=/src/max-brh/target/debug && \
+    export LD_LIBRARY_PATH=/src/game-client/target/debug && \
     cargo check && cargo test"
 
 # on the host (Windows, MSVC + CMake in PATH — easiest from the VS Developer
 # PowerShell; see §"Running without flags" below):
-cd max-brh
+cd game-client
 cargo build --release -p max_app              # GUI: SDL3 from source (default)
 cargo build --release -p max_app --features sound            # + sound
 cargo build --release -p max_app --features sdl-vcpkg,sound --no-default-features
@@ -66,13 +66,13 @@ cargo build --release -p max_app --no-default-features       # headless
 
 ### Windows game build (standard scenario)
 ```powershell
-powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-ui.ps1
+powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1
 # artifact: bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe (+SDL3.dll)
 ```
 
 ### Windows console client build (MSVC, natively)
 ```powershell
-powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-console.ps1
+powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-console.ps1
 # artifact: bin\release\max_app-0.1.28-alpha-windows-x86_64\max-brh.exe
 ```
 A native MSVC build (`x86_64-pc-windows-msvc`), without Docker and mingw. The script
@@ -89,8 +89,8 @@ bash release.sh          # bin/release/max_app-0.1.28-alpha-linux-x86_64.tar.gz
 ### Horizon (server) — suspended
 > The dedicated server is suspended (owner decision 2026-12-05: focus on the
 > client). The code, the Dockerfile and the compose files are removed from the
-> tree; the history is in git. gRPC schemas — `max-brh/proto/`, documents —
-> `max-brh-docs/architecture/server/` (historical). There are no build commands
+> tree; the history is in git. gRPC schemas — `game-client/proto/`, documents —
+> `docs/architecture/server/` (historical). There are no build commands
 > for the server any more.
 
 ### C++ headless (our fork, Linux)
@@ -105,7 +105,7 @@ docker run --rm -v "D:/dev/max-port-debug:/src" -w /src max-port-build:latest \
 ### Single player / hot-seat (window)
 ```sh
 # from source: default features — GUI, SDL3 is built from source (cmake)
-cd max-brh
+cd game-client
 cargo run -p max_app
 # with sound:
 cargo run -p max_app --features sound
@@ -126,7 +126,7 @@ $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $env:Path = "$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;$env:Path"
 
 # 2. Run (the SDL3 source build happens once, then it comes from the cache)
-cd D:\dev\max-port-debug\max-brh
+cd D:\dev\max-port-debug\game-client
 cargo run -p max_app
 ```
 
@@ -148,7 +148,7 @@ click on the minimap — camera; **P** — pause; **S** — Save Game, **L** —
 
 ### Saves (V70, P3)
 A local match is written as a **real V70 save** (`GameState::to_save_bytes`,
-`max_core::save_write`) — in the same format as `max-original/SAVE1.CAM`:
+`max_core::save_write`) — in the same format as `origins/max-original/SAVE1.CAM`:
 - manual save/load — the `Save Game`/`Load Game` window (**S**/**L** keys),
   10 slots per page, files `save<slot>.<ext>`; the extension depends on the match
   category (custom `.dta`, hot-seat `.hot`, campaign `.cam`, network `.mlt`), like
@@ -156,7 +156,7 @@ A local match is written as a **real V70 save** (`GameState::to_save_bytes`,
 - autosave — the end of each round, slot **10** (`save10.dta`), the name "(Turn N)"
   (`SETUP.auto_save`); disabled by `AppConfig::with_autosave(false)`;
 - directory — `AppConfig::save_dir` (`--save-dir`/`with_save_dir`), by default
-  the `MAX.RES` directory (`max-original/`); QA writes saves to `max-brh-qa/out/...`;
+  the `MAX.RES` directory (`origins/max-original/`); QA writes saves to `qa/out/...`;
 - in a network session the window does not open: when saving, the original
   broadcasts packet 16, which the project's protocol does not have (loading over
   the network is forbidden in the original as well).
@@ -165,7 +165,7 @@ A local match is written as a **real V70 save** (`GameState::to_save_bytes`,
 > The dedicated server (Horizon) is suspended (2026-12-05); the commands
 > `docker compose up -d --build` and `live-smoke.sh` belong to the historical
 > server setup and are removed from the tree. The native host mode (host client +
-> clients via `--host`/`--connect`) — `max-brh-cicd/scripts/host-smoke.sh`.
+> clients via `--host`/`--connect`) — `cicd/scripts/host-smoke.sh`.
 ```sh
 # clients (in the menu: Multiplayer Game → Host/Join Network Game):
 bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe
@@ -175,8 +175,8 @@ bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe
 The console client build is built **without** the default features — SDL3/ALSA are then
 needed neither at build time nor at runtime:
 ```sh
-cd max-brh
-cargo run -p max_app --no-default-features -- --demo ../max-original/SAVE1.CAM --turns 5
+cd game-client
+cargo run -p max_app --no-default-features -- --demo ../origins/max-original/SAVE1.CAM --turns 5
 cargo run -p max_app --no-default-features -- --new-game --world 12 --seed 42 --out frame.ppm
 cargo run -p max_app --no-default-features -- --connect 127.0.0.1:8082 --join <GAME_ID> --turns 10
 ```
@@ -184,12 +184,12 @@ A ready console client build (Windows, MSVC): `bin\release\max_app-0.1.28-alpha-
 (`--demo`, `--new-game`, `--connect`; it has no window).
 
 In a debug build on Windows the main thread gets an 8 MiB stack via
-`max-brh/.cargo/config.toml` (`/STACK:8388608`): the default 1 MiB does not fit
+`game-client/.cargo/config.toml` (`/STACK:8388608`): the default 1 MiB does not fit
 loading a V70 save (`--demo`/`--new-game` would crash with `has overflowed its
 stack`). Release builds and Linux worked without this.
 
 ### Game data
-The original data is required: `max-original/` (MAX.RES, COLOR.PAL, *.WRL, *.SPW, saves)
+The original data is required: `origins/max-original/` (MAX.RES, COLOR.PAL, *.WRL, *.SPW, saves)
 and `assets/PATCHES.RES`. The paths are set by `--data-dir/--assets-dir`; by default they are
 looked up from the repository root.
 
@@ -223,23 +223,23 @@ Explicit features are combined with `--no-default-features`
 
 ## QA
 
-`bash ci.sh` — tests + QA scenarios + golden. Details: `max-brh-qa/README.md`.
+`bash ci.sh` — tests + QA scenarios + golden. Details: `qa/README.md`.
 
 ### C++ vectors (formula references)
 
-`max-brh/tools/*_vectors` — standalone C++ programs that repeat the
+`game-client/tools/*_vectors` — standalone C++ programs that repeat the
 oracle's formulas; they are compiled in the `max-port-build:latest` image (`g++`) and
 write the committed `vectors.txt`, which the Rust tests compare bit-for-bit:
 
 ```sh
 # upgrade/research costs (P6)
 docker run --rm -v "D:/dev/max-port-debug:/src" \
-    -w /src/max-brh/tools/upgrade_vectors max-port-build:latest \
-    bash -c 'g++ -O2 -std=c++17 main.cpp -o /tmp/v && /tmp/v > /src/max-brh/tools/upgrade_vectors/vectors.txt'
+    -w /src/game-client/tools/upgrade_vectors max-port-build:latest \
+    bash -c 'g++ -O2 -std=c++17 main.cpp -o /tmp/v && /tmp/v > /src/game-client/tools/upgrade_vectors/vectors.txt'
 
 # mobilization screen (P7): first the data from PATCHES.RES, then the vectors
-python max-brh/tools/gen_cargo_data.py
+python game-client/tools/gen_cargo_data.py
 docker run --rm -v "D:/dev/max-port-debug:/src" \
-    -w /src/max-brh/tools/cargo_vectors max-port-build:latest \
-    bash -c 'g++ -O2 -std=c++17 main.cpp -o /tmp/v && /tmp/v > /src/max-brh/tools/cargo_vectors/vectors.txt'
+    -w /src/game-client/tools/cargo_vectors max-port-build:latest \
+    bash -c 'g++ -O2 -std=c++17 main.cpp -o /tmp/v && /tmp/v > /src/game-client/tools/cargo_vectors/vectors.txt'
 ```

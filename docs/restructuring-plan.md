@@ -22,7 +22,7 @@
 Checked: the structure of top-level directories and key subdirectories;
 git membership (tracked/untracked); the canonical documents against the
 actual tree; test placement by type; the comment language (a run of
-`max-brh-cicd/scripts/check_comments_language.py` over the whole tree — the
+`cicd/scripts/check_comments_language.py` over the whole tree — the
 same gate as ci.sh stage 0/4); the CI configuration; version and doc
 consistency.
 
@@ -36,20 +36,20 @@ itself is a historical audit fact and does not change.
 | 1 | **544 violations** of "comments not in English" in **829** scanned files (the script exited with code 1): Russian comments, double-encoding garbage (mojibake `РІР‚вЂќ` — an em dash, e.g. `max_app/src/render.rs`), Cyrillic gate/phase markers (now `G1`/`G2` in `art-bank`, `F1`/`F2` in `max_drivers`/`max_ai_llm`). The ci.sh stage 0/4 gate is currently **red** | comment language | yes | low (comments only) |
 | 2 | `.github/workflows/ci.yml` has no `cargo fmt --check`/`clippy` gates (the requirement of Rust rule 7); the gates live only in `ci.sh` (local/Docker) | CI | yes | low |
 | 3 | Leftovers of the suspended server: `max-brh-server/Cargo.lock`, `config.toml`, `horizon-smoke.log` are tracked; untracked `plugins/*.so` lie nearby. The code was removed by commit `1dd50047`, doc decisions — the server is suspended (2026-12-05) | structure | yes (3 files) | none |
-| 4 | A nested garbage directory `max-brh/crates/max_assets/crates/max_assets/tests/snapshots/` with two `*.snap.new` (insta artifacts; `*.snap.new` is already in .gitignore, but the nested path itself is a structural error) | structure | no | none |
-| 5 | Two QA run output directories: `max-brh/qa-out/` and `max-brh-qa/out/` (both untracked) with overlapping content (duplicate runs of sp-full, panels, etc.) | structure | no | none |
-| 6 | Root `preferences.ini` is **tracked** — a client runtime file (written next to the saves); it has no place in the repo root (.gitignore ignores only `max-original/preferences.ini`) | structure | yes | none |
+| 4 | A nested garbage directory `game-client/crates/max_assets/crates/max_assets/tests/snapshots/` with two `*.snap.new` (insta artifacts; `*.snap.new` is already in .gitignore, but the nested path itself is a structural error) | structure | no | none |
+| 5 | Two QA run output directories: `game-client/qa-out/` and `qa/out/` (both untracked) with overlapping content (duplicate runs of sp-full, panels, etc.) | structure | no | none |
+| 6 | Root `preferences.ini` is **tracked** — a client runtime file (written next to the saves); it has no place in the repo root (.gitignore ignores only `origins/max-original/preferences.ini`) | structure | yes | none |
 | 7 | `settings.jsonc` (tracked) — a client window config template with **Russian** comments; formally violates rule 6, but it is a user-facing file shipped with the game | comment language | yes | resolved (final rule, variant 1): `settings.jsonc` comments — EN; Cyrillic only in `settings.local.jsonc` (local, gitignored) |
 | 8 | Integration tests in `src/` (clusters from PLAN.md §8, the "on touch" policy): `max_core/src/universe/scenario_tests/`, `max_app/src/net.rs` + `src/net/{p2p,dispatcher,audit}.rs`, `max_net/src/{host,session,wire}.rs`, `max_app/src/lib.rs`, UI menus | tests | yes | medium (during migration) |
 | 9 | Docs outdated after the server suspension: `agent-programmer.md` §1 (server — "a separate project"), `build.md` §Horizon (server build), `README.md` ("docker compose up", the table of server rows), `release-checklist.md` (server stages/artifacts), the `ai-plugin-design.md` header (sources `max-brh-server/crates/max_session/*` — do not exist) | docs | yes | none |
-| 10 | A project doc inside a crate: `max-brh/crates/max_core/DESIGN.md` (the docs canon — `max-brh-docs/development/`) | docs | yes | none |
+| 10 | A project doc inside a crate: `game-client/crates/max_core/DESIGN.md` (the docs canon — `docs/development/`) | docs | yes | none |
 | 11 | The version is scattered: README/bin — `0.1.28-alpha`, tag/installer/PLAN — `0.1.28a`, `bin/release` artifacts — `max_app-1.1.0-*`; no single source of version | release | — | resolved: `[workspace.package] version`; consistency — F4 (fork 9) |
-| 12 | `max-brh-qa-tools/*` — 5 standalone Cargo projects with their own `Cargo.lock`/`target/` (the norm was not recorded); in `max-resources-viewer` artifacts lie next to the sources (`dist/*.exe`, `report.txt`) | structure | partially | none |
+| 12 | `qa/tools/*` — 5 standalone Cargo projects with their own `Cargo.lock`/`target/` (the norm was not recorded); in `max-resources-viewer` artifacts lie next to the sources (`dist/*.exe`, `report.txt`) | structure | partially | none |
 | 13 | Root `tests/` contains only fixtures (`generate_patches_res.py` + `PATCHES.RES`); the directory's purpose is undocumented | docs/structure | yes | none |
-| 14 | The wiki (`max-brh-wiki/Almanac-*.md`) duplicates the canon (`Almanac-Testing` ↔ `test-organization.md`, etc.) — a risk of two sources drifting apart | docs | yes (submodule) | none |
-| 15 | `max-brh/tools/*_vectors/` — C++ reference-vector generators (not Cargo); build/rebuild rules — only in each README, no common norm | docs/structure | yes | none |
+| 14 | The wiki (`wiki/Almanac-*.md`) duplicates the canon (`Almanac-Testing` ↔ `test-organization.md`, etc.) — a risk of two sources drifting apart | docs | yes (submodule) | none |
+| 15 | `game-client/tools/*_vectors/` — C++ reference-vector generators (not Cargo); build/rebuild rules — only in each README, no common norm | docs/structure | yes | none |
 | 16 | Root `.gitignore` is not readable as UTF-8 (a CP1251 file with Russian comments) — violates rule 6 for configs and breaks tooling | language/configs | yes | none |
-| 17 | `build/release-ui.bat` — the only tracked file in the scratch directory `build/`; it is a release script and belongs in `max-brh-cicd/scripts/` | structure | yes | low |
+| 17 | `build/release-ui.bat` — the only tracked file in the scratch directory `build/`; it is a release script and belongs in `cicd/scripts/` | structure | yes | low |
 
 ## 3. Restructuring phases
 
@@ -81,12 +81,12 @@ minimum; for any code edits — the three configurations (default / `sound` /
 | Step | Change (finding) | Risk | Check |
 |---|---|---|---|
 | 1.1 | Comments → EN (№ 1, decision 2): rewrite the 544 violations, **including the Cyrillic gate/phase markers now `G1/G2`, `F1/F2`**. Mojibake (`РІР‚вЂќ`) → ASCII (`-`/`--`); Cyrillic stays only in UI/localization strings and `settings.local.jsonc` (final rule, variant 1); the tracked `settings.jsonc` template comments — also EN (№ 7). **Only comments** are edited, code is untouched | low (large volume, zero code) | `check_comments_language.py` = 0; `cargo check` in all configurations |
-| 1.2 | `.gitignore` → UTF-8 without BOM, EN comments; remove the `max-brh/qa-out/` line (№ 16, decisions 2/5) | none | the file validates as UTF-8; `git check-ignore` probes |
-| 1.3 | Remove the tracked server leftovers `max-brh-server/{Cargo.lock,config.toml,horizon-smoke.log}` (`git rm`) and the untracked `plugins/*.so` (№ 3, decision 4); the compendium entry already exists (`conventions.md` §1) | none (the server is suspended; history is in git; schemas — `max-brh/proto/`) | `git status`; references to these paths in docs — step 1.9 |
-| 1.4 | Remove the nested `max-brh/crates/max_assets/crates/max_assets/` and all `*.snap.new` (№ 4) | none | the tree is clean, snapshots in `tests/snapshots/` intact |
+| 1.2 | `.gitignore` → UTF-8 without BOM, EN comments; remove the `game-client/qa-out/` line (№ 16, decisions 2/5) | none | the file validates as UTF-8; `git check-ignore` probes |
+| 1.3 | Remove the tracked server leftovers `max-brh-server/{Cargo.lock,config.toml,horizon-smoke.log}` (`git rm`) and the untracked `plugins/*.so` (№ 3, decision 4); the compendium entry already exists (`conventions.md` §1) | none (the server is suspended; history is in git; schemas — `game-client/proto/`) | `git status`; references to these paths in docs — step 1.9 |
+| 1.4 | Remove the nested `game-client/crates/max_assets/crates/max_assets/` and all `*.snap.new` (№ 4) | none | the tree is clean, snapshots in `tests/snapshots/` intact |
 | 1.5 | Remove root `preferences.ini` from the tree + a `/preferences.ini` line in .gitignore (№ 6) | none (a runtime file; stays locally with the owner) | `git ls-files preferences.ini` empty |
-| 1.6 | `git mv build/release-ui.bat → max-brh-cicd/scripts/` + update references to it (№ 17) | low (a UI build script; check the mentions) | `grep -r release-ui.bat` — only the new paths |
-| 1.7 | Single QA output directory = **`max-brh-qa/out/`** (№ 5, decision 5): remove the untracked `max-brh/qa-out/`; update `qa/README.md`, command examples, `ci.sh`, `.gitignore` (with 1.2) | none (the directories are untracked) | one `.qa` run writes to `max-brh-qa/out/` |
+| 1.6 | `git mv build/release-ui.bat → cicd/scripts/` + update references to it (№ 17) | low (a UI build script; check the mentions) | `grep -r release-ui.bat` — only the new paths |
+| 1.7 | Single QA output directory = **`qa/out/`** (№ 5, decision 5): remove the untracked `game-client/qa-out/`; update `qa/README.md`, command examples, `ci.sh`, `.gitignore` (with 1.2) | none (the directories are untracked) | one `.qa` run writes to `qa/out/` |
 | 1.8 | Gates in `ci.yml` (№ 2, decision 3; compendium §0.3): `cargo fmt --check`, `cargo clippy` (default lints), `check_comments_language.py`, **the UTF-8/BOM gate** (decision 2), **the grep gate for new integration tests in `src/`** (baseline of the known clusters, PLAN §8; it narrows as the migration proceeds; decision 9). `ci.sh` stays a local convenience | low (clippy may surface accumulated warnings — triage needed) | `ci.yml` green; `ci.sh` stage 0/4 green |
 | 1.9 | Update the server docs (№ 9): `agent-programmer.md` §1, `build.md`, `README.md`, `release-checklist.md`, the `ai-plugin-design.md` header — "suspended/historical" marks | none | cross-references do not lead to nonexistent paths |
 | 1.10 | `CHANGELOG.md` `[Unreleased]`: a restructuring entry (compendium + phases) | none | — |
@@ -105,12 +105,12 @@ rule already applies.
 | Step | Change (finding) | Risk |
 |---|---|---|
 | 2.1 | EN migration of the **key docs** (decision 1, compendium §0.2/§4.1): `AGENTS.md`, `PLAN.md`, `glossary.md`, `style-guide.md`, `domain-map.md`, `object-classifier.md`, `unit-properties.md`, `unit-name-review.md`, the role rules `development/*` — done by a **human / the Architect** (v4 Pro); `conventions.md` and `restructuring-plan.md` are already EN (pre-F1) | none |
-| 2.2 | EN migration of the **remaining `*.md`** (`analysis/*`, `architecture/*`, `qa/*`, the wiki digests `max-brh-wiki/Almanac-*` (after 2.4), READMEs, `DESIGN.md` (after 2.3)): **an agent (v4 Flash) + human review**; new docs are written in EN immediately; F3 is not blocked | none |
-| 2.3 | Move `max-brh/crates/max_core/DESIGN.md` into `max-brh-docs/development/` (№ 10) with a link from the crate | none |
+| 2.2 | EN migration of the **remaining `*.md`** (`analysis/*`, `architecture/*`, `qa/*`, the wiki digests `wiki/Almanac-*` (after 2.4), READMEs, `DESIGN.md` (after 2.3)): **an agent (v4 Flash) + human review**; new docs are written in EN immediately; F3 is not blocked | none |
+| 2.3 | Move `game-client/crates/max_core/DESIGN.md` into `docs/development/` (№ 10) with a link from the crate | none |
 | 2.4 | Wiki deduplication (№ 14): switch `Almanac-*` to the "a guide with links to the canon" mode; owner — Technical Writer | none |
 | 2.5 | Document the purpose of root `tests/` (№ 13) in `conventions.md` §1 and the fixtures README | none |
-| 2.6 | Record the norm "`max-brh-qa-tools/*` — standalone Cargo projects" (№ 12) and clean the artifacts next to the viewer sources (`report.txt` is already gitignored — re-check, `dist/` — scratch) | none |
-| 2.7 | Add to `conventions.md` §1 a norm for the C++ vector generators `max-brh/tools/*_vectors/` (№ 15): when and how they are rebuilt | none |
+| 2.6 | Record the norm "`qa/tools/*` — standalone Cargo projects" (№ 12) and clean the artifacts next to the viewer sources (`report.txt` is already gitignored — re-check, `dist/` — scratch) | none |
+| 2.7 | Add to `conventions.md` §1 a norm for the C++ vector generators `game-client/tools/*_vectors/` (№ 15): when and how they are rebuilt | none |
 | 2.8 | Add status headers to key docs (draft/accepted/historical) per `conventions.md` §4.2 | none |
 | 2.9 | "Clean tree" (compendium §0.1): verify that every committed derivative (`Cargo.lock`, `sources_x2/`, `meta/`) carries a recreation instruction; add to the bank README/`hd-art-production.md` where missing | none |
 | 2.10 | "CI is the only judge" (compendium §0.3): check the compendium rules against `ci.yml` coverage; mark non-automatable norms "human process" | none |
@@ -134,15 +134,15 @@ rule already applies.
 - **3.2 — done, the snapshots stay.** The decision and its rationale are
   recorded in `conventions.md` §3.4: the two `max_assets` snapshots are kept
   under Ar5 (the mandatory "why not golden" mark); moving them into
-  `max-brh-qa/golden/` was rejected because golden references change only via
+  `qa/golden/` was rejected because golden references change only via
   `golden-triage.md` and an owner decision (§5). 0 `*.snap.new` in the tree;
-  the new lock `max-brh-cicd/scripts/check_insta_policy.py` is wired into
+  the new lock `cicd/scripts/check_insta_policy.py` is wired into
   `ci.yml` and `ci.sh` stage 0/4.
 
 ### Phase 4 — outside the restructuring (separate tracks, only by owner decision)
 
 - **The single source of version is fixed** (decision 9): `[workspace.package]
-  version` in `max-brh/Cargo.toml` + `version.workspace = true` in all crates
+  version` in `game-client/Cargo.toml` + `version.workspace = true` in all crates
   (already so). Rolling it out to README/builds/installer/artifacts/the `v*`
   tag (№ 11) — the Release Engineer's release track.
 - Any CRC/golden re-pins, the turn model (PLAN §8), `AiPlayer` migration to
@@ -158,12 +158,12 @@ rule already applies.
 | 2 | Language policy (final, variant 1) | everything in the repository — EN, UTF-8 without BOM: source, comments, docs `*.md`, CI scripts, configs (except `settings.local.jsonc`, local and not in git); Cyrillic — only user-facing strings (UI/localization); Chinese — forbidden; reasons: AI generation artifacts, token economy, language stability for agents; the gate/phase markers `G1/G2`, `F1/F2`; CI gate for non-UTF-8/BOM (step 1.8) |
 | 3 | CI strictness | `fmt --check`/`clippy`/comments — gates in `ci.yml` (step 1.8); `ci.sh` — local convenience, not a substitute |
 | 4 | `max-brh-server` leftovers | remove in F1 (step 1.3); entry in the compendium |
-| 5 | QA output directory | single `max-brh-qa/out/` (step 1.7); `.gitignore` — UTF-8 (step 1.2) |
-| 6 | ENet vendor | stays in `max_net/vendor/` (network stability); SDL — in `max-brh-vendor/`; no move is performed |
+| 5 | QA output directory | single `qa/out/` (step 1.7); `.gitignore` — UTF-8 (step 1.2) |
+| 6 | ENet vendor | stays in `max_net/vendor/` (network stability); SDL — in `vendor/`; no move is performed |
 | 7 | Toolchain | rust 1.94.0 in `rust-toolchain.toml` (step 1.11); rustfmt/clippy — defaults without configs |
 | 8 | Commit style | EN imperative + Conventional Commits |
-| 9 | Tests and version | `src → tests` "on touch" (step 3.1) + a grep gate for new integration tests in `src/` (step 1.8); version — `[workspace.package] version` in `max-brh/Cargo.toml`, all crates `version.workspace = true`; artifact consistency — F4 |
-| 10 | `max-brh-plugin` | external project; only a link in the compendium |
+| 9 | Tests and version | `src → tests` "on touch" (step 3.1) + a grep gate for new integration tests in `src/` (step 1.8); version — `[workspace.package] version` in `game-client/Cargo.toml`, all crates `version.workspace = true`; artifact consistency — F4 |
+| 10 | `game-dsh-plugin` | external project; only a link in the compendium |
 
 Additionally, 3 base principles were adopted (`conventions.md` §0): "clean
 tree" (step 2.9), "agent-readability" (steps 2.1/2.2), "CI as the only judge"
@@ -171,9 +171,9 @@ tree" (step 2.9), "agent-readability" (steps 2.1/2.2), "CI as the only judge"
 
 ## 5. What the restructuring does NOT touch
 
-- The oracles (`max-cpp-port/`, `max-original/`, `max-original-dasm/`,
-  `max-cpp-port-docs/`) — read-only (AGENTS.md item 2).
-- `max-brh-qa/golden/` — references; any change — only via
+- The oracles (`origins/max-cpp-port/`, `origins/max-original/`, `origins/max-original-dasm/`,
+  `origins/max-cpp-port-docs/`) — read-only (AGENTS.md item 2).
+- `qa/golden/` — references; any change — only via
   `golden-triage.md` and an owner decision.
 - CRC/sim vectors — re-pin only against the oracle.
 - The soak quarantine (`QA-SOAK-CLOSE-HANG`) — until the fix.

@@ -15,26 +15,31 @@ M.A.X. (Mechanized Assault & Exploration, Interplay 1996).
 
 Abbreviation: **BRH** = *Beyond Rust Horizon*.
 
-## 2. Naming convention (the `max-brh` prefix)
+## 2. Naming convention (the `game-client/` directory, the `max-brh` binary)
 
-The `max-brh` prefix (in URLs/paths/package names — `max-brh`, in the binary —
-`max-brh`) derives from BRH and means "part of the Beyond Rust Horizon
-project".
+The client workspace directory is `game-client/`. The client binary keeps the `max-brh`
+name (`max-brh(.exe)`): the binary and the release artifacts are the product's identity,
+while `game-client` names the repository directory. The `max-brh-*` spelling survives in
+data-side and historical names (`max-brh-assets/`, the suspended `max-brh-server`).
 
 | Name | Purpose |
 |---|---|
-| `max-brh/` | the game client (the Rust workspace: `max_core`/`max_net`/`max_assets`/`max_render`/`max_app`) |
-| ~~`max-brh-server/`~~ | the dedicated server (Horizon) — **suspended** (owner decision 2026-12-05); gRPC schemas — `max-brh/proto/` |
-| `max-brh-docs/` | project documentation |
-| `max-brh-qa/` | the test suite (scenarios, golden, suite, plans) |
-| `max-brh-qa-tools/` | QA tools (`max-resources-viewer`, `max-resources-exporter`) |
+| `game-client/` | the game client (the Rust workspace: `max_core`/`max_net`/`max_assets`/`max_render`/`max_app`) |
+| ~~`max-brh-server/`~~ | the dedicated server (Horizon) — **suspended** (owner decision 2026-12-05); gRPC schemas — `game-client/proto/` |
+| `docs/` | project documentation |
+| `qa/` | the test suite (scenarios, golden, suite, plans) |
+| `qa/tools/` | QA tools (`max-resources-viewer`, `max-resources-exporter`) |
 | `max-brh-assets/` | reference/remaster: exported resources, descriptions |
-| `max-brh-cicd/` | CI/CD: `ci.sh` + `scripts/` |
+| `cicd/` | CI/CD: `ci.sh` + `scripts/` |
+| `installer/` | installers: the NSIS script, the Linux packaging scripts |
+| `wiki/` | the project Wiki (a git submodule) |
+| `vendor/` | vendored SDL3: the forks and the `vendor/SDL` submodule |
+| `origins/` | the read-only oracles: `max-cpp-port/`, `max-cpp-port-docs/`, `max-original/`, `max-original-dasm/` |
 | `max-brh.exe` | the client binary (game and console builds) |
 
-Not part of `max-brh*` (third-party/original artifacts, not our code):
-`max-cpp-port/` (an oracle), `max-cpp-port-docs/`, `max-original/`,
-`max-original-dasm/`, `max-unity-client/`.
+Outside the client workspace (third-party/original artifacts, not our code):
+`origins/max-cpp-port/` (an oracle), `origins/max-cpp-port-docs/`, `origins/max-original/`,
+`origins/max-original-dasm/`, `max-unity-client/`.
 
 ## 3. Build and artifact terms
 
@@ -58,8 +63,8 @@ Not part of `max-brh*` (third-party/original artifacts, not our code):
 ## 5. Other terms
 
 - **oracle** — immutable canonical code/data for cross-checking; the two named
-  oracles are the **Klei Oracle** (`max-cpp-port/`) and the **Interplay
-  Oracle** (`max-original/` + `max-original-dasm/`), see §7.
+  oracles are the **Klei Oracle** (`origins/max-cpp-port/`) and the **Interplay
+  Oracle** (`origins/max-original/` + `origins/max-original-dasm/`), see §7.
 - **golden** — a reference frame/vector for regression comparison (QA).
 - **lockstep** — deterministic synchronous simulation; only orders/events
   travel over the network.
@@ -84,8 +89,8 @@ marked separately.
 
 | Name | Directory(-ies) | What it is | Role |
 |---|---|---|---|
-| **Klei Oracle** | `max-cpp-port/` | the C++ port of M.A.X. Port (klei1984) | a secondary reference: structures, names, logic; contains "own inventions" — deviations from the original |
-| **Interplay Oracle** | `max-original/` + `max-original-dasm/` | the original game (MAXRUN.EXE, Interplay) + the disassembler | the **primary source of truth** about the game's behavior; the RE work is based on it |
+| **Klei Oracle** | `origins/max-cpp-port/` | the C++ port of M.A.X. Port (klei1984) | a secondary reference: structures, names, logic; contains "own inventions" — deviations from the original |
+| **Interplay Oracle** | `origins/max-original/` + `origins/max-original-dasm/` | the original game (MAXRUN.EXE, Interplay) + the disassembler | the **primary source of truth** about the game's behavior; the RE work is based on it |
 
 **Priority on mismatch:** Interplay Oracle → Klei Oracle → human.
 

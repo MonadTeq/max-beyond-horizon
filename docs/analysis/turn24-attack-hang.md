@@ -1,7 +1,7 @@
 # Breakdown of two owner defects: "on turn 24 the turns stopped being handed over" and "ATTACKING without a shot"
 
 Date: 2026-12-05. Author: Analyst (DeepSeek v4 Pro). Sources: Interplay Oracle
-(primary) — `max-cpp-port` (Klei), the port — `max-brh` (commits `41935852`,
+(primary) — `origins/max-cpp-port` (Klei), the port — `game-client` (commits `41935852`,
 `44b7d8e5`, `1a17d71d`, `68427f6e`), the disassembler was not used: the behavior
 is fully covered by the C++ oracle. All references are file:line; no code is
 quoted.

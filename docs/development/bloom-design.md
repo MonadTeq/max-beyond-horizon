@@ -26,7 +26,7 @@ document, the forks are in §7.
 **Goal.** In the original a switched-on factory (the frame `image_base + 1`)
 blinks with point lights/windows — pixels of the cyclic slots of the system
 palette (`units_manager.cpp:2945-2962`, `world.cpp:542-557`; the analysis is in
-`max-brh-docs/analysis/glow-clan-landing.md` §1.1). In HD (`S = 2/4`) these
+`docs/analysis/glow-clan-landing.md` §1.1). In HD (`S = 2/4`) these
 lights are tiny blocks of `2×2`/`4×4` render pixels; the effect adds a **soft
 glow** to them in the spirit of the remaster: a halo of the same color as the
 light, blinking together with the phase of the palette cycle. By the owner
@@ -239,7 +239,7 @@ of the portrait (60,360/380) — they must have no halo.
 
 The `MAIN_MAP` region alone is insufficient: modal windows and information
 overlays are drawn **over** the map and fall inside the rect. A scan of 201
-golden frames (`max-brh-qa/golden` + `sp-full`) with the same mask showed UI
+golden frames (`qa/golden` + `sp-full`) with the same mask showed UI
 colors inside `MAIN_MAP`:
 
 | Frame | Color/class | px | What it is |
@@ -684,8 +684,8 @@ uniform block (B1/B1f — `BrightParams`, B2/B2f — `BlurParams`, B4 —
 `max_app/src/{settings,preferences,hd,main,local,hud,ui}.rs`; the tests
 `max_app/tests/{presentation_gate,hd_presentation,turn_selection,f1_spotted_enemy}.rs`,
 `max_render/src/{gpu_aa_tests,bloom_tests}.rs`; the oracle
-`max-cpp-port/src/{world,units_manager,unitinfo,gfx,game_manager}.cpp`; the
+`origins/max-cpp-port/src/{world,units_manager,unitinfo,gfx,game_manager}.cpp`; the
 factual material —
-`max-brh-docs/development/{remaster-hd,gpu-aa-design,profiling,adaptive-scale,
-scaling-quality}.md`, `max-brh-docs/analysis/glow-clan-landing.md` §1,
-`max-brh-docs/analysis/tape-factory-anims.md`.
+`docs/development/{remaster-hd,gpu-aa-design,profiling,adaptive-scale,
+scaling-quality}.md`, `docs/analysis/glow-clan-landing.md` §1,
+`docs/analysis/tape-factory-anims.md`.

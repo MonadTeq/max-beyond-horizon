@@ -303,7 +303,7 @@ units.
 ### Clan characteristics (bonuses/penalties from `SC_CLANS`)
 
 The full table — `CLAN_TRADEOFFS` in
-`max-brh/crates/max_core/src/unit_values_tables.in:200` (`(clan, unit,
+`game-client/crates/max_core/src/unit_values_tables.in:200` (`(clan, unit,
 attribute, delta)` tuples, 95 entries; applied in
 `ResourceManager_SetClanUpgradesFromClans` / `unit_values::apply_clan_tradeoffs`).
 

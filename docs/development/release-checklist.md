@@ -43,22 +43,22 @@ this release.
 | `publish` | a single `SHA256SUMS`, release notes from `CHANGELOG [0.1.28a]`, the GitHub Release, the published-asset checks | G5.1 |
 
 The mandatory remaster (`target/remaster`) is not stored in git — both
-platform jobs build it: `max-brh-qa-tools/remaster-encode` (`sample` + `encode
+platform jobs build it: `qa/tools/remaster-encode` (`sample` + `encode
 --verify`, the `--locked` pin).
 
 ### Release order (bump CHANGELOG → tag → workflow)
 
-- [ ] The version is unified: `max-brh/Cargo.toml` — `0.1.28-alpha`;
+- [ ] The version is unified: `game-client/Cargo.toml` — `0.1.28-alpha`;
       `max_app::version::DISPLAY_VERSION` — `0.1.28a`;
-      `max-brh-installer/scripts/build-installer.ps1` — `$Version = '0.1.28a'`;
+      `installer/scripts/build-installer.ps1` — `$Version = '0.1.28a'`;
       `CHANGELOG.md` — the `## [0.1.28a]` section with the date and contents.
       `Cargo.lock` is updated (`cargo check`) and committed.
 - [ ] The client regression is green on the tagged commit (the link to G5.2):
-      `bash max-brh-cicd/ci.sh` (Docker, stages 1–4) and
+      `bash cicd/ci.sh` (Docker, stages 1–4) and
       `.github/workflows/ci.yml` —
       `gh run list --commit <sha> --workflow ci.yml`.
 - [ ] The oracles are untouched:
-      `git status --short max-original max-cpp-port max-original-dasm` — empty.
+      `git status --short origins/max-original origins/max-cpp-port origins/max-original-dasm` — empty.
 - [ ] The tree is clean: `git status --short` — empty (**G5.2**).
 - [ ] The annotated tag and the publication:
       ```sh
@@ -102,7 +102,7 @@ i.e. G1/G3/G4 are already green. Then:
   same version; in `publish` the same tag/tree/version checks are repeated
   before publishing. On violation — the job fails before the build/publish.
 - [ ] The regression after client changes (the link is fixed): before the
-  tag, `ci.yml` (GitHub Actions) **and** `max-brh-cicd/ci.sh` (the same run in
+  tag, `ci.yml` (GitHub Actions) **and** `cicd/ci.sh` (the same run in
   Docker locally) are green on the tagged commit; `ci.yml`/`ci.sh` remain the
   only source of truth for the client's tests — `release.yml` does not
   duplicate them.
@@ -134,21 +134,21 @@ i.e. G1/G3/G4 are already green. Then:
 
 | # | Item | Command/evidence | Result |
 |---|---|---|---|
-| 1 | The workspace version | `grep -n 'version = "1.1.0"' max-brh/Cargo.toml`; `Cargo.lock` updated by `cargo check` | done: `[workspace.package] version = "1.1.0"`, all 5 crates 1.1.0 |
+| 1 | The workspace version | `grep -n 'version = "1.1.0"' game-client/Cargo.toml`; `Cargo.lock` updated by `cargo check` | done: `[workspace.package] version = "1.1.0"`, all 5 crates 1.1.0 |
 | 2 | CHANGELOG | `CHANGELOG.md` | done: `[1.1.0] — 2026-11-16` + the contents since v1.0.0 (modes, visuals, production, saves, network, QA, rename, GUI-default) |
 | 3 | Full CI | `bash ci.sh --smoke --smoke3 --turns 10` (Docker, stages 1–4) | done: P8 — `CI OK за 566 с` (`build/ci-p8.log`): tests 0 failed, QA/golden/soak PASS |
-| 4 | max-brh tests | stage 1/4 (`cargo check && cargo test`; `--features sound`; `--no-default-features`) | done: **0 failed**; added in P8: `researchmenu` 10, `helpmenu` 9, `ui` +3, `qa_driver` +1 (264 lib tests `max_app`, 14 `qa_driver`, 220 `max_core`, 86 `max_net`, 79 `max_render`) |
+| 4 | game-client tests | stage 1/4 (`cargo check && cargo test`; `--features sound`; `--no-default-features`) | done: **0 failed**; added in P8: `researchmenu` 10, `helpmenu` 9, `ui` +3, `qa_driver` +1 (264 lib tests `max_app`, 14 `qa_driver`, 220 `max_core`, 86 `max_net`, 79 `max_render`) |
 | 5 | QA scenarios | `qa_run`: sp-full, hs-2, visual-screens, victory, production, save-load, **upgrade**, **research**, edge-cases, **cargo-full**, **research-help** | done: all PASS; golden drift 0 |
 | 6 | Golden of the new screens | `golden/cargo/`, `golden/upgrade/`, `golden/research/`, `golden/research-help/` (9: Help windows + `research-menu`) | done: 0 differing pixels |
 | 7 | Soak/memory | `soak-100.qa` + `soak_headless --turns 120` (`MAX_TICK_PROFILE=1`) | done: PASS; the 60 Hz budget, RSS within the 64 MiB threshold |
-| 8 | Live smoke 2×10 | `max-brh-cicd/scripts/live-smoke.sh 10` | done: PASS — `turns=10`, `barrier_timeouts=0`, `data_hash=dd24703e(64)`, `state_checksum=0x7035` on both A/B |
-| 9 | Live smoke 3×10 | `max-brh-cicd/scripts/live-smoke-3.sh 10` | done: PASS, `пиров=2`, `barrier_timeouts=0`, CRC `0x34D5` on the three clients |
-| 10 | The Windows game build | `powershell -File max-brh-cicd\scripts\build-windows-ui.ps1` | done: `bin/release/max_app-1.1.0-windows-x86_64-ui/` (2026-11-19, X-FER + storages): `max-brh.exe` 6 612 480 B, sha256 `3a7994d531a2d469f2de6b89e26a89ce5e3250b3ae0eae81144bd4fa8e96bce9`; the zip sha256 `d4cc8be4ddb2b4b1cef6cf0744ef8630aeae87742b8498f6a23c2f74858abcb3`; PE Subsystem=2 (GUI), MSVC + vcpkg SDL3 3.4.20, sound; `--help` OK |
-| 11 | The Windows console client build | `powershell -File max-brh-cicd\scripts\build-windows-console.ps1` (native MSVC) | done: `bin/release/max_app-1.1.0-windows-x86_64/` (2026-11-21, rebuilt natively): `max-brh.exe` 4 433 408 B, sha256 `2a36cd6e13e5e590778a98bea77015722ea9e62d7d6b6e6aa27112dc10a9807d`; the zip 1 807 530 B, sha256 `f5388c39c52c6d2a069f4bfdc6087cba8efa323e3e98d96207305542069f06f1`; PE Subsystem=3 (console); `--help` and `--demo SAVE1.CAM --turns 1` (`state_digest=0x733D`) — natively, without wine |
+| 8 | Live smoke 2×10 | `cicd/scripts/live-smoke.sh 10` | done: PASS — `turns=10`, `barrier_timeouts=0`, `data_hash=dd24703e(64)`, `state_checksum=0x7035` on both A/B |
+| 9 | Live smoke 3×10 | `cicd/scripts/live-smoke-3.sh 10` | done: PASS, `пиров=2`, `barrier_timeouts=0`, CRC `0x34D5` on the three clients |
+| 10 | The Windows game build | `powershell -File cicd\scripts\build-windows-ui.ps1` | done: `bin/release/max_app-1.1.0-windows-x86_64-ui/` (2026-11-19, X-FER + storages): `max-brh.exe` 6 612 480 B, sha256 `3a7994d531a2d469f2de6b89e26a89ce5e3250b3ae0eae81144bd4fa8e96bce9`; the zip sha256 `d4cc8be4ddb2b4b1cef6cf0744ef8630aeae87742b8498f6a23c2f74858abcb3`; PE Subsystem=2 (GUI), MSVC + vcpkg SDL3 3.4.20, sound; `--help` OK |
+| 11 | The Windows console client build | `powershell -File cicd\scripts\build-windows-console.ps1` (native MSVC) | done: `bin/release/max_app-1.1.0-windows-x86_64/` (2026-11-21, rebuilt natively): `max-brh.exe` 4 433 408 B, sha256 `2a36cd6e13e5e590778a98bea77015722ea9e62d7d6b6e6aa27112dc10a9807d`; the zip 1 807 530 B, sha256 `f5388c39c52c6d2a069f4bfdc6087cba8efa323e3e98d96207305542069f06f1`; PE Subsystem=3 (console); `--help` and `--demo SAVE1.CAM --turns 1` (`state_digest=0x733D`) — natively, without wine |
 | 12 | Linux | `bash release.sh` (rust:1.94.0-bookworm, `sdl-from-source,sound`) | partially done: the Windows builds (UI and headless) were rebuilt; the 1.1.0 Linux bundle stays the previous one (X-FER/storages are not in it) |
 | 13 | SHA256SUMS | `release/*/SHA256SUMS`, `*.zip.sha256`, `*.tar.gz.sha256` | done: the Windows builds (UI and headless) were rebuilt (sha256 in rows 10–11); Linux — the previous `*.tar.gz.sha256` |
-| 14 | Documentation | `README.md`, `max-brh/README.md`, `max-brh-docs/development/build.md`, `max-brh-docs/analysis/visual-1to1-status.md` §29–30, `max-brh-qa/suite/README.md` | done: version 1.1.0, X-FER (`TransferMenu`/`ProcessOrderTransfer`) and the complex storages, the QA matrix: 193 done / 16 deferred |
-| 15 | The oracles are untouched | `git status --short max-cpp-port max-original max-original-dasm` | checked: empty (the C++ port and the original unchanged) |
+| 14 | Documentation | `README.md`, `game-client/README.md`, `docs/development/build.md`, `docs/analysis/visual-1to1-status.md` §29–30, `qa/suite/README.md` | done: version 1.1.0, X-FER (`TransferMenu`/`ProcessOrderTransfer`) and the complex storages, the QA matrix: 193 done / 16 deferred |
+| 15 | The oracles are untouched | `git status --short origins/max-cpp-port origins/max-original origins/max-original-dasm` | checked: empty (the C++ port and the original unchanged) |
 | 16 | The tag | `git tag -l 'v1.1.0'` | checked: empty — **not created** per instruction; the command: `bash release.sh --tag` (a clean tree) |
 
 **Residual 1.1.0 limitations** (do not block the release, reflected in QA as
@@ -192,16 +192,16 @@ Legend:
 
 - `[ ]` — unchecked; `[x]` — checked; `[!]` — a deliberate exception with a
   reason (write it next to it).
-- `$ROOT` — the repository root (the directory with `max-brh/`, `assets/`,
-  `max-original/`).
+- `$ROOT` — the repository root (the directory with `game-client/`, `assets/`,
+  `origins/max-original/`).
 
 ## 0. Prerequisites and data
 
 - [ ] Docker with Linux containers (`docker info`), the image
       `rust:1.94.0-bookworm` is available (or `RUST_IMAGE` points to it).
-- [ ] The original game's data in place: `max-original/MAX.RES`,
-      `max-original/COLOR.PAL`, `assets/PATCHES.RES`, the sounds
-      `max-original/*.SPW`, the maps `*.WRL` (or `--world-dir`).
+- [ ] The original game's data in place: `origins/max-original/MAX.RES`,
+      `origins/max-original/COLOR.PAL`, `assets/PATCHES.RES`, the sounds
+      `origins/max-original/*.SPW`, the maps `*.WRL` (or `--world-dir`).
 - [ ] ~~For live-smoke: the built `max-brh-server/target/release/horizon` and
       the C++ headless `bin/linux-server-template/max-port`.~~ N/A: the
       dedicated server is suspended (owner decision 2026-12-05), the
@@ -217,22 +217,22 @@ Legend:
 - [ ] ~~For the human scenario: a Linux host with SDL3 and an audio device, or
       a Windows host (see §6.1), plus a running Horizon + headless.~~ N/A: the
       server is suspended; a local match runs without a server (see §4).
-- [ ] No uncommitted changes in the oracles: `max-cpp-port/`, `max-original/`,
-      `max-original-dasm/` (a release does not change them).
+- [ ] No uncommitted changes in the oracles: `origins/max-cpp-port/`, `origins/max-original/`,
+      `origins/max-original-dasm/` (a release does not change them).
 
 ## 1. Version freeze
 
 - [ ] `git status --short` — the working tree is clean (except `release/`, it
       is in `.gitignore`).
-- [ ] The `max-brh` workspace version = `1.0.0`:
+- [ ] The `game-client` workspace version = `1.0.0`:
 
-      grep -n 'version = "1.0.0"' max-brh/Cargo.toml
-      grep -rn 'version.workspace = true' max-brh/crates/*/Cargo.toml
+      grep -n 'version = "1.0.0"' game-client/Cargo.toml
+      grep -rn 'version.workspace = true' game-client/crates/*/Cargo.toml
 
   Expected: `[workspace.package] version = "1.0.0"`; all five crates
   (`max_core`, `max_net`, `max_assets`, `max_render`, `max_app`) inherit it
   and do not override `version`.
-- [ ] `max-brh/Cargo.lock` is updated (`cargo check` changes the local package
+- [ ] `game-client/Cargo.lock` is updated (`cargo check` changes the local package
       versions to 1.0.0); committed together with the release.
 - [ ] `CHANGELOG.md` contains the `[1.0.0]` section with the date and the
       limitations.
@@ -244,23 +244,23 @@ Legend:
 All commands — via Docker, so as not to depend on the host toolchain:
 
 ```sh
-# 2.1 The base max-brh tests. default max_app = ["sdl-from-source"]: SDL3 3.4.20
+# 2.1 The base game-client tests. default max_app = ["sdl-from-source"]: SDL3 3.4.20
 # builds from source via CMake, so the X11/Wayland/ALSA/GL/KMSDRM/dbus/udev dev
 # headers are needed, and the tests need LD_LIBRARY_PATH pointing at
 # target/debug (where sdl3-sys puts libSDL3.so.0).
-docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm \
-  bash -c 'apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config libasound2-dev libx11-dev libxext-dev libxrender-dev libxcursor-dev libxi-dev libxrandr-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgles-dev libgl-dev libgbm-dev libdrm-dev libdbus-1-dev libudev-dev >/dev/null && export LD_LIBRARY_PATH=/src/max-brh/target/debug && cargo check && cargo test'
+docker run --rm -v "$ROOT:/src" -w /src/game-client rust:1.94.0-bookworm \
+  bash -c 'apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config libasound2-dev libx11-dev libxext-dev libxrender-dev libxcursor-dev libxi-dev libxrandr-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgles-dev libgl-dev libgbm-dev libdrm-dev libdbus-1-dev libudev-dev >/dev/null && export LD_LIBRARY_PATH=/src/game-client/target/debug && cargo check && cargo test'
 
 # 2.2 Sound: the WAV decoder + rodio behind the sound feature (libasound2-dev
 # needed; the default GUI features stay on)
-docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm \
-  bash -c 'apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config libasound2-dev libx11-dev libxext-dev libxrender-dev libxcursor-dev libxi-dev libxrandr-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgles-dev libgl-dev libgbm-dev libdrm-dev libdbus-1-dev libudev-dev >/dev/null && export LD_LIBRARY_PATH=/src/max-brh/target/debug && cargo check --features sound && cargo test --features sound'
+docker run --rm -v "$ROOT:/src" -w /src/game-client rust:1.94.0-bookworm \
+  bash -c 'apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config libasound2-dev libx11-dev libxext-dev libxrender-dev libxcursor-dev libxi-dev libxrandr-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgles-dev libgl-dev libgbm-dev libdrm-dev libdbus-1-dev libudev-dev >/dev/null && export LD_LIBRARY_PATH=/src/game-client/target/debug && cargo check --features sound && cargo test --features sound'
 
 # 2.3 The headless path (--no-default-features): SDL is not pulled in either
 # at build or at runtime — this is how the Windows console client build, QA
 # and server artifacts are built; this run also checks the cfg branches of
 # main.rs without the sdl feature.
-docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm \
+docker run --rm -v "$ROOT:/src" -w /src/game-client rust:1.94.0-bookworm \
   bash -c 'apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config >/dev/null && cargo test --no-default-features'
 
 # 2.4 Horizon — suspended (owner decision 2026-12-05); the code and the
@@ -271,19 +271,19 @@ docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm \
 bash ci.sh
 
 # 2.6 QA layers 2–3 manually (the same as ci.sh stage 3/3; details —
-#     max-brh-qa/scripts/README.md)
+#     qa/scripts/README.md)
 #     the examples run with --no-default-features: the QA driver does not
-#     need a window; the scenarios/references live in ../max-brh-qa/ (the
-#     working directory — /src/max-brh)
-docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm bash -c '
+#     need a window; the scenarios/references live in ../qa/ (the
+#     working directory — /src/game-client)
+docker run --rm -v "$ROOT:/src" -w /src/game-client rust:1.94.0-bookworm bash -c '
   set -e
   apt-get update -qq && apt-get install -y -qq gcc g++ cmake >/dev/null
-  rm -rf ../max-brh-qa/out
-  cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full
-  cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/hs-2.qa ../max-brh-qa/out/hs-2
-  cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa ../max-brh-qa/out/visual-screens
-  cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/victory.qa ../max-brh-qa/out/victory
-  cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden'
+  rm -rf ../qa/out
+  cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/sp-full.qa ../qa/out/sp-full
+  cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/hs-2.qa ../qa/out/hs-2
+  cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/visual-screens.qa ../qa/out/visual-screens
+  cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/victory.qa ../qa/out/victory
+  cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../qa/out/visual-screens ../qa/golden'
 ```
 
 - [ ] 2.1 `cargo check` and `cargo test` — green, 0 failed (the default
@@ -311,10 +311,10 @@ docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm bash -c '
   Evidence: ______________________
 - [ ] 2.5 `bash ci.sh` — `CI OK` in reasonable time.
   Evidence: ______________________
-- [x] 2.6 QA layers 2–3 (`max-brh-qa/scripts/`): the `sp-full`, `hs-2`,
+- [x] 2.6 QA layers 2–3 (`qa/scripts/`): the `sp-full`, `hs-2`,
       `visual-screens`, `victory` scenarios — PASS, golden frames without
       drift (threshold: 1 % of pixels with Δ>30). Evidence: 2026-11-15,
-      `rust:1.94.0-bookworm`; `max-brh-qa/out/*/log.txt` (`RESULT: PASS`),
+      `rust:1.94.0-bookworm`; `qa/out/*/log.txt` (`RESULT: PASS`),
       `qa_golden_check: сверено 10 кадров (980 КиБ эталонов)` — 0 drift; a
       rerun of `visual-screens.qa` gives 0 differing pixels;
       `cargo test -p max_app --test qa_driver` — 11 tests, 0 failed (P4: the
@@ -334,7 +334,7 @@ docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm bash -c '
       start_phases` — 10 tests (point → base, purchases → composition/
       credits, AI points, the old path without phases).
   Evidence: 2026-11-15, `rust:1.94.0-bookworm`; the
-  `max-brh-qa/out/*/mobilize.png`, `landing.png` frames; golden `players.png`
+  `qa/out/*/mobilize.png`, `landing.png` frames; golden `players.png`
   updated after the clan-emblems fix (anchor 41,40), the `?` mark checked
   against a frame of the C++ port itself (Alt+C) — a match.
 - [x] 2.9 **Soak and P4 performance** (the nightly/release gate): `ci.sh`
@@ -359,9 +359,9 @@ docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm bash -c '
     budget — **0**; `finish_turn` avg 58 µs, max 5.19 ms (turn 24), on the
     120th 9.4 µs.
   * `edge-cases.qa` — **PASS**, 125 frames, 8 snapshots, no panics.
-  * Logs: `max-brh-qa/out/soak-100/log.txt`,
-    `max-brh-qa/out/soak-headless/soak.txt`,
-    `max-brh-qa/out/edge-cases/log.txt`.
+  * Logs: `qa/out/soak-100/log.txt`,
+    `qa/out/soak-headless/soak.txt`,
+    `qa/out/edge-cases/log.txt`.
   The rerun before the tag (after the last code changes): __________.
 
 ## 3. Smoke on the real bench: 2 clients × 10 turns — historical
@@ -369,14 +369,14 @@ docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm bash -c '
 > The section is the historical record of the 2026-11-15 run. The dedicated
 > server is suspended (owner decision 2026-12-05), `live-smoke.sh` and the
 > Horizon rig are removed from the tree; the active network smoke is
-> `host-smoke.sh`/`.ps1` (`max-brh-cicd/scripts/README.md`).
+> `host-smoke.sh`/`.ps1` (`cicd/scripts/README.md`).
 
-~~The script: `max-brh-cicd/scripts/live-smoke.sh` (Docker: Horizon + the C++
+~~The script: `cicd/scripts/live-smoke.sh` (Docker: Horizon + the C++
 headless + two Rust clients in a shared network namespace).~~
 
 ```sh
 # historical (the script was removed together with the server):
-# MSYS_NO_PATHCONV=1 bash max-brh-cicd/scripts/live-smoke.sh 10
+# MSYS_NO_PATHCONV=1 bash cicd/scripts/live-smoke.sh 10
 # bash ci.sh --smoke --turns 10
 ```
 
@@ -413,8 +413,8 @@ data_hash confirmed (`live-smoke: fallback data_hash (MAX.RES-only)
 ### 3.1 P5: three clients and Rust+C++
 
 ```sh
-bash max-brh-cicd/scripts/live-smoke-3.sh 5
-bash max-brh-cicd/scripts/live-smoke-mixed.sh 5
+bash cicd/scripts/live-smoke-3.sh 5
+bash cicd/scripts/live-smoke-mixed.sh 5
 ```
 
 - [x] `live-smoke-3.sh`: 3 Rust clients (RED/GREEN/BLUE), `--min-players 3`;
@@ -427,7 +427,7 @@ bash max-brh-cicd/scripts/live-smoke-mixed.sh 5
 - [ ] A full Rust-client + C++-client mixed session: **blocker** — the
       headless `src/` supports only `--server`, the GUI client needs X11 and
       manual input (`src/main.cpp`). See
-      `max-brh-docs/architecture/client/protocol.md` §9/§12.
+      `docs/architecture/client/protocol.md` §9/§12.
 - [x] The reconnect state: an in-process 3-client mock test (B offline →
       resume-54 → CRC/turn converge); the real pause/proxy smoke is not
       automated. The limits — `protocol.md` §9.2.
@@ -435,7 +435,7 @@ bash max-brh-cicd/scripts/live-smoke-mixed.sh 5
 ## 4. The human scenario M4 (SDL, mouse)
 
 Runs on a machine with SDL3 and (for sound) an audio device. The network
-steps required the dedicated server (see `max-brh-docs/architecture/server/`,
+steps required the dedicated server (see `docs/architecture/server/`,
 historical): the server is suspended 2026-12-05, its files are removed from
 the tree. A local match (hot-seat) runs without a server.
 
@@ -564,7 +564,7 @@ bash release.sh --tag         # the build + the annotated tag v1.0.0
 - [ ] `release/…/max-brh --help` via `run.sh` runs on a clean Linux host (or
       in `ubuntu:24.04` with `libasound2`) and prints the help: the raw
       `max-brh` requires `LD_LIBRARY_PATH=…/lib`, which `run.sh` sets.
-- [ ] `release/…/run.sh --demo max-original/SAVE1.CAM --turns 1` prints the
+- [ ] `release/…/run.sh --demo origins/max-original/SAVE1.CAM --turns 1` prints the
       digest (`ticks=1 … units=312`), exit 0 — the real binary's headless
       path.
 - [ ] `release/…/run.sh` (no flags) opens the window and handles clicks (on a
@@ -591,13 +591,13 @@ Evidence (size, sha256, date): ______________________
 Both Windows builds are made **on a Windows host with the MSVC toolchain**;
 Docker, mingw-w64 and wine are no longer used for Windows (the
 `x86_64-pc-windows-gnu` cross-build in the container was removed together
-with `max-brh-cicd/scripts/build-windows.sh`). The console client build —
-this section, the script `max-brh-cicd/scripts/build-windows-console.ps1`
-(the description — `max-brh-cicd/scripts/README.md`); the game build — §6.1
+with `cicd/scripts/build-windows.sh`). The console client build —
+this section, the script `cicd/scripts/build-windows-console.ps1`
+(the description — `cicd/scripts/README.md`); the game build — §6.1
 (`build-windows-ui.ps1`).
 
 The terms (console client build, game build, native MSVC build) — in
-`max-brh-docs/development/build.md`, the "Terms (build and artifacts)"
+`docs/development/build.md`, the "Terms (build and artifacts)"
 section.
 
 The **headless** variant is built (`--no-default-features`: no `sdl*`, no
@@ -607,11 +607,11 @@ are built as the separate §6.1 artifact (vcpkg + the `sound` feature).
 
 ```powershell
 # the Windows host: VS (MSVC + Windows SDK) and Rust 1.94.0 are already installed
-powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-console.ps1
+powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-console.ps1
 # only build and check, without packaging:
-powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-console.ps1 -NoPackage
+powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-console.ps1 -NoPackage
 # without the game data (skip --help/--demo):
-powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-console.ps1 -SkipSmoke
+powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-console.ps1 -SkipSmoke
 ```
 
 The script finds VS via `vswhere`, sets up the `vcvars64.bat` environment,
@@ -645,7 +645,7 @@ bin/release/max_app-<ver>-windows-x86_64.zip.sha256  the archive's sha256
       `default-features` (`router,transport,codegen`; TLS is the opt-in `tls`
       feature). _(2026-11-21)_
 - [x] The PE subsystem — **Console (Subsystem=3)**; the check is built into
-      `max-brh-cicd/scripts/build-windows-console.ps1` (the console client
+      `cicd/scripts/build-windows-console.ps1` (the console client
       build must not be GUI, otherwise `--help`/`--demo` lose stdout in the
       terminal/CI). _(2026-11-21)_
 - [x] Imports (`dumpbin /dependents`, `build/msvc-console/imports.txt`):
@@ -655,7 +655,7 @@ bin/release/max_app-<ver>-windows-x86_64.zip.sha256  the archive's sha256
       `SDL3.dll`. The only non-system dependency is `vcruntime140.dll`
       (Visual C++ Redistributable 2015-2022 x64), which is stated in the
       archive's `README.txt`. _(2026-11-21)_
-- [x] `max-brh.exe --help` and `max-brh.exe --demo max-original\SAVE1.CAM
+- [x] `max-brh.exe --help` and `max-brh.exe --demo origins\max-original\SAVE1.CAM
       --turns 1` — **natively on the host** (not wine): the help prints
       (`ИСПОЛЬЗОВАНИЕ`, rc=0), the demo gives
       `ticks=1 … units=312 state_digest=0x733D state_checksum=0x408A`, rc=0;
@@ -677,13 +677,13 @@ bin/release/max_app-<ver>-windows-x86_64.zip.sha256  the archive's sha256
 > `rust:1.94.0-bookworm` container, the checks ran under wine 8.0 (it lacks
 > `bcryptprimitives.dll`, so a test `ProcessPrng` shim was provided). The
 > evidence of those runs — in `CHANGELOG.md` and
-> `max-brh-docs/analysis/visual-1to1-status.md`; the script
-> `max-brh-cicd/scripts/build-windows.sh` is removed, the artifacts rebuilt
+> `docs/analysis/visual-1to1-status.md`; the script
+> `cicd/scripts/build-windows.sh` is removed, the artifacts rebuilt
 > natively.
 
 ### 6.1. The game build: the SDL3 window and sound (Windows host)
 
-The script: `max-brh-cicd/scripts/build-windows-ui.ps1` (PowerShell 5.1+, no
+The script: `cicd/scripts/build-windows-ui.ps1` (PowerShell 5.1+, no
 admin rights). It finds VS itself via `vswhere`, vcpkg with
 `sdl3:x64-windows`, sets up the `vcvars64` environment and builds
 
@@ -692,16 +692,16 @@ cargo build --release --locked -p max_app --no-default-features --features sdl-v
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-ui.ps1
+powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1
 # only build, without packaging:
-powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-ui.ps1 -NoPackage
+powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -NoPackage
 ```
 
 Artifacts: `bin/release/max_app-1.0.0-windows-x86_64-ui/` (`max-brh.exe`,
 `SDL3.dll`, `README.txt`, `LICENSE`, `CHANGELOG.md`, `SHA256SUMS`) and
 `bin/release/max_app-1.0.0-windows-x86_64-ui.zip` + `.zip.sha256`. The build
 runs in `bin/target/` (`CARGO_TARGET_DIR`) so as not to mix with the
-`max-brh/target/` Linux/Docker artifacts; the §6 console client build uses
+`game-client/target/` Linux/Docker artifacts; the §6 console client build uses
 `bin/target-console/`.
 
 > Note: since default `sdl-from-source` appeared, the script and the manual
@@ -758,7 +758,7 @@ script):
 - [x] The PE subsystem — **Windows GUI (Subsystem=2)**:
       `Start-Process max-brh.exe` opens the SDL3 window without a console
       window; the check is built into `build-windows-ui.ps1`
-      (`max-brh-cicd/scripts/pe-subsystem.ps1 -Expected 2`). This build's
+      (`cicd/scripts/pe-subsystem.ps1 -Expected 2`). This build's
       `--help`/`--demo` are visible only via redirection — for the
       terminal/CI there is the Console build
       `max_app-1.0.0-windows-x86_64.zip`. _(2026-11-15)_
@@ -782,7 +782,7 @@ script):
       settings`, `Name: …`, `World: 23`, `Back`/`Create`, `Configure the game
       and press Enter`. _(2026-11-15)_
 - [x] **1:1 panels and GNW fonts (items A/B of
-      `max-brh-docs/visual-1to1-status.md`)**: `FILES_OF/ON`, `PREF_OFF/ON`,
+      `docs/visual-1to1-status.md`)**: `FILES_OF/ON`, `PREF_OFF/ON`,
       `ENDTRN_U`, `TURNS`, `TIMER`, `XYPOS`, `UNITNAME`, 9 `*_OFF/ON`
       toggles, `ZOOMPNL1`/`ZOOMPTR`, the portrait (the sprite frame ×2), the
       minimap from `.WRL`, the minimap `2x`/`TNT`; the text — the original
@@ -817,7 +817,7 @@ script):
 - [x] **M-NET: the Windows UI rebuild with the first-connect retry and the
       fallback `data_hash`**:
       `cargo build --release -p max_app --features sdl-vcpkg,sound`
-      (`max-brh-cicd\scripts\build-windows-ui.ps1`) — `max-brh.exe`
+      (`cicd\scripts\build-windows-ui.ps1`) — `max-brh.exe`
       5 540 864 B, sha256
       `136ff7743019702d94c3c7ad364138d1f97e640b3c1342d5e3ee9e6855e8c3c3`;
       the zip `bin/release/max_app-1.0.0-windows-x86_64-ui.zip` sha256
@@ -859,15 +859,15 @@ script):
 ## 7. Documentation and licenses
 
 - [ ] `README.md` (root): the Rust-client section references
-      `max-brh-docs/release-checklist.md`, `release.sh` and sound.
-- [ ] `max-brh/README.md`: version 1.0.0, the `sound` feature, a link to the
+      `docs/release-checklist.md`, `release.sh` and sound.
+- [ ] `game-client/README.md`: version 1.0.0, the `sound` feature, a link to the
       checklist.
 - [ ] `CHANGELOG.md`: 1.0.0, the list of capabilities and limitations, a link
       to `LICENSE`.
-- [ ] `max-brh-docs/release-checklist.md` (this file) is current: the
+- [ ] `docs/release-checklist.md` (this file) is current: the
       commands and paths match `release.sh`/`ci.sh`/
-      `max-brh-cicd/scripts/build-windows-console.ps1`.
-- [ ] `max-brh-cicd/scripts/README.md` describes the release scripts
+      `cicd/scripts/build-windows-console.ps1`.
+- [ ] `cicd/scripts/README.md` describes the release scripts
       (`build-windows-console.ps1` — the native Windows build on MSVC,
       `build-windows-ui.ps1`, `live-smoke.sh`) and the overcome blockers
       (the ENet platform in `build.rs`, the `tonic` TLS feature).
@@ -905,13 +905,13 @@ git push origin v1.0.0              # the tag publication (per the release manag
 - [ ] `bin/release/max_app-1.0.0-linux-x86_64.tar.gz` + `SHA256SUMS` are
       saved.
 - [ ] `bin/release/max_app-1.0.0-windows-x86_64.zip` + `.zip.sha256` are
-      saved (the product of `max-brh-cicd/scripts/build-windows-console.ps1`);
+      saved (the product of `cicd/scripts/build-windows-console.ps1`);
       the headless directory `bin/release/max_app-1.0.0-windows-x86_64/` also
       carries its own `SHA256SUMS`.
 - [ ] `bin/release/max_app-1.0.0-windows-x86_64-ui.zip` + `.zip.sha256` are
-      saved (the product of `max-brh-cicd/scripts/build-windows-ui.ps1`; the
+      saved (the product of `cicd/scripts/build-windows-ui.ps1`; the
       archive has `max-brh.exe` + `SDL3.dll`).
-- [ ] The gate logs: `max-brh/target/cargo-test.log` (if it was written),
+- [ ] The gate logs: `game-client/target/cargo-test.log` (if it was written),
       `build/smoke-logs/*.log`,
       `build/smoke-logs/windows-msvc-console-smoke.log`, the M4 screenshots —
       attached to the release record.
@@ -939,8 +939,8 @@ git push origin v1.0.0              # the tag publication (per the release manag
 
 ```sh
 bash ci.sh                                  # 2.1 + 2.4
-bash max-brh-cicd/scripts/live-smoke.sh 10         # §3
-powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-console.ps1  # §6, the Windows console client build: a build run + --help/--demo + zip
+bash cicd/scripts/live-smoke.sh 10         # §3
+powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-console.ps1  # §6, the Windows console client build: a build run + --help/--demo + zip
 bash release.sh --dry-run                   # §5, the plan check
 bash release.sh                             # §5, the artifacts
 ```
@@ -949,20 +949,20 @@ bash release.sh                             # §5, the artifacts
 
 | Gate | Date | Command/bench | Result | Reference |
 |---|---|---|---|---|
-| max-brh tests | 2026-11-15 | `docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm bash -c "apt-get update -qq && apt-get install -y -qq gcc g++ cmake >/dev/null && cargo check && cargo test"`; plus `cargo check -p max_app --features sdl-from-source` (the full X11/ALSA dev set) | **622 tests, 0 failed**; `cargo check` — 0 errors and 0 warnings; the SDL build — 0 errors | `build/cargo-docker-mnet-final.log`, `build/cargo-docker-ef-sdl-final.log` |
-| M-HS (hot-seat) | 2026-11-15 | the same Docker command; `cargo test -p max_app --test hot_seat`; `cargo run -p max_app --example sp_frames -- ../max-original ../build`; `max-brh-cicd\scripts\build-windows-ui.ps1` | 13 hot-seat tests (2 and 4 humans, AI between humans, the `DialogMenu` window 1:1, the timer until confirmation, only own units); 5 frames; the Windows UI exe 5 572 096 B sha256 `7af62ac1…` | `build/hs-{players,turn,turn2,game,ai}.png`, `build/cargo-docker-hotseat-final.log`, `bin/release/max_app-1.0.0-windows-x86_64-ui.zip` |
-| The M-NET refinements (the retry + data_hash fallback) | 2026-11-15 | `docker run … rust:1.94.0-bookworm … cargo check && cargo test`; `MSYS_NO_PATHCONV=1 bash max-brh-cicd/scripts/live-smoke.sh 10`; `max-brh-cicd\scripts\build-windows-ui.ps1` | **622 tests, 0 failed** (+7: the time-controlled retry, the MAX-only fallback, the `Version` refusal without fallback, the hash variants, the status, the backoff; UI Create→InSession); the 2×10 smoke without `--handshake-patches`: `data_hash=dd24703e(64)`, `barrier_timeouts=0`, the fallback confirmed; the Windows UI exe 5 540 864 B sha256 `136ff774…`, zip `40d644ff…` | `build/cargo-docker-mnet-final.log`, `build/live-smoke-mnet-final.log`, `build/smoke-logs/a.log`/`b.log`, `build/win-ui-mnet-final.log` |
+| game-client tests | 2026-11-15 | `docker run --rm -v "$ROOT:/src" -w /src/game-client rust:1.94.0-bookworm bash -c "apt-get update -qq && apt-get install -y -qq gcc g++ cmake >/dev/null && cargo check && cargo test"`; plus `cargo check -p max_app --features sdl-from-source` (the full X11/ALSA dev set) | **622 tests, 0 failed**; `cargo check` — 0 errors and 0 warnings; the SDL build — 0 errors | `build/cargo-docker-mnet-final.log`, `build/cargo-docker-ef-sdl-final.log` |
+| M-HS (hot-seat) | 2026-11-15 | the same Docker command; `cargo test -p max_app --test hot_seat`; `cargo run -p max_app --example sp_frames -- ../origins/max-original ../build`; `cicd\scripts\build-windows-ui.ps1` | 13 hot-seat tests (2 and 4 humans, AI between humans, the `DialogMenu` window 1:1, the timer until confirmation, only own units); 5 frames; the Windows UI exe 5 572 096 B sha256 `7af62ac1…` | `build/hs-{players,turn,turn2,game,ai}.png`, `build/cargo-docker-hotseat-final.log`, `bin/release/max_app-1.0.0-windows-x86_64-ui.zip` |
+| The M-NET refinements (the retry + data_hash fallback) | 2026-11-15 | `docker run … rust:1.94.0-bookworm … cargo check && cargo test`; `MSYS_NO_PATHCONV=1 bash cicd/scripts/live-smoke.sh 10`; `cicd\scripts\build-windows-ui.ps1` | **622 tests, 0 failed** (+7: the time-controlled retry, the MAX-only fallback, the `Version` refusal without fallback, the hash variants, the status, the backoff; UI Create→InSession); the 2×10 smoke without `--handshake-patches`: `data_hash=dd24703e(64)`, `barrier_timeouts=0`, the fallback confirmed; the Windows UI exe 5 540 864 B sha256 `136ff774…`, zip `40d644ff…` | `build/cargo-docker-mnet-final.log`, `build/live-smoke-mnet-final.log`, `build/smoke-logs/a.log`/`b.log`, `build/win-ui-mnet-final.log` |
 | Horizon tests | | | | |
-| Live smoke 2×10 | 2026-11-15 | `MSYS_NO_PATHCONV=1 bash max-brh-cicd/scripts/live-smoke.sh 10` without `--handshake-patches`, two runs | `GAME_ID=87b1c4dc-…` (rerun `83621ef3-…`); A/B: `turns=10`, `barrier_timeouts=0`, `data_hash=dd24703e(64)`, the fallback confirmed | `build/live-smoke-mnet-final.log`, `build/live-smoke-mnet.log`, `build/smoke-logs/a.log`/`b.log` |
+| Live smoke 2×10 | 2026-11-15 | `MSYS_NO_PATHCONV=1 bash cicd/scripts/live-smoke.sh 10` without `--handshake-patches`, two runs | `GAME_ID=87b1c4dc-…` (rerun `83621ef3-…`); A/B: `turns=10`, `barrier_timeouts=0`, `data_hash=dd24703e(64)`, the fallback confirmed | `build/live-smoke-mnet-final.log`, `build/live-smoke-mnet.log`, `build/smoke-logs/a.log`/`b.log` |
 | M4 manually | | | | |
 | The Linux build | | | | |
-| The Windows console client build (MSVC) | 2026-11-21 | `powershell -File max-brh-cicd\scripts\build-windows-console.ps1` (MSVC 14.x + Windows SDK, Rust 1.94.0 `x86_64-pc-windows-msvc`, without Docker/mingw/wine) | PE32+ x64, 4 433 408 B, sha256 `2a36cd6e…`; `--help` and `--demo SAVE1.CAM --turns 1` natively — rc=0, `ticks=1 … state_digest=0x733D`; the zip 1 807 530 B + `.zip.sha256` | `bin/release/max_app-1.1.0-windows-x86_64.zip`, `build/smoke-logs/windows-msvc-console-smoke.log` |
-| The Windows console client build (the mingw cross-build — history) | 2026-11-15 | `bash max-brh-cicd/scripts/build-windows.sh` (Docker, `rust:1.94.0-bookworm`, mingw-w64 + wine 8.0; the script removed 2026-11-21) | PE32+ x86-64, 8 908 438 B, sha256 `15cd9fa2…`; `--help`/`--demo` under wine 8.0 — exit 0; the zip 3 255 566 B + `.zip.sha256` | `bin/release/max_app-1.0.0-windows-x86_64.zip`, `build/smoke-logs/windows-wine-smoke.log` |
-| The Windows game build (SDL3 + sound, native MSVC) | 2026-11-15 | `powershell -File max-brh-cicd\scripts\build-windows-ui.ps1` (MSVC 14.51 + Windows SDK 10.0.26100, SDL3 3.4.20 from vcpkg) | `max-brh.exe` 5 423 616 B, sha256 `279e472d…`; the window opens, `--scale 1/2` = 640×480/1280×960, the 2× click works, sound `backend=rodio/cpal`; the zip 3 065 885 B, sha256 `d7415687…` + `.zip.sha256`; `--new-game --width 640 --height 480` worked | `bin/release/max_app-1.0.0-windows-x86_64-ui.zip`, `build/frame-ef-create-windows-2x.png` |
+| The Windows console client build (MSVC) | 2026-11-21 | `powershell -File cicd\scripts\build-windows-console.ps1` (MSVC 14.x + Windows SDK, Rust 1.94.0 `x86_64-pc-windows-msvc`, without Docker/mingw/wine) | PE32+ x64, 4 433 408 B, sha256 `2a36cd6e…`; `--help` and `--demo SAVE1.CAM --turns 1` natively — rc=0, `ticks=1 … state_digest=0x733D`; the zip 1 807 530 B + `.zip.sha256` | `bin/release/max_app-1.1.0-windows-x86_64.zip`, `build/smoke-logs/windows-msvc-console-smoke.log` |
+| The Windows console client build (the mingw cross-build — history) | 2026-11-15 | `bash cicd/scripts/build-windows.sh` (Docker, `rust:1.94.0-bookworm`, mingw-w64 + wine 8.0; the script removed 2026-11-21) | PE32+ x86-64, 8 908 438 B, sha256 `15cd9fa2…`; `--help`/`--demo` under wine 8.0 — exit 0; the zip 3 255 566 B + `.zip.sha256` | `bin/release/max_app-1.0.0-windows-x86_64.zip`, `build/smoke-logs/windows-wine-smoke.log` |
+| The Windows game build (SDL3 + sound, native MSVC) | 2026-11-15 | `powershell -File cicd\scripts\build-windows-ui.ps1` (MSVC 14.51 + Windows SDK 10.0.26100, SDL3 3.4.20 from vcpkg) | `max-brh.exe` 5 423 616 B, sha256 `279e472d…`; the window opens, `--scale 1/2` = 640×480/1280×960, the 2× click works, sound `backend=rodio/cpal`; the zip 3 065 885 B, sha256 `d7415687…` + `.zip.sha256`; `--new-game --width 640 --height 480` worked | `bin/release/max_app-1.0.0-windows-x86_64-ui.zip`, `build/frame-ef-create-windows-2x.png` |
 | Visuals: menu E and scaling F | 2026-11-15 | `cargo run -p max_app --example visual_ef -- ../build/frame-ef`; `max-brh.exe --ui --scale 1/2` + `build/capture-ef.ps1`; `cargo test -p max_app -p max_render -p max_assets` | the main menu `MAINPIC` + `BLANK_*`, the `PLANETSE` form + `MNUBTN4/5/6` + the 8×3 grid, the `MULTGAME` list + `BTNHIDE`; `FrameScale` 2× — each pixel as a 2×2 block, a click in the 1280×960 window lands in the same map cell (56,55); the `SNOW_PIC` decoder fixed (planet 0..5 no longer black); +17 tests (576 total) | `build/frame-ef-main.png`, `build/frame-ef-create.png`, `build/frame-ef-join.png`, `build/frame-ef-main-2x.png`, `build/frame-ef-*-windows*.png` |
 | Visuals: the 1:1 window (FRAMEPIC) | 2026-11-15 | `max-brh.exe --new-game --width 640 --height 480 --out frame.ppm`; a real `--ui` session against Horizon+headless | FRAMEPIC (640×480, its own palette, RLE with per-row chunks) + the C++ port's layout: the map (180,18) 448×448, the minimap (15,356), the End Turn/Files/Prefs buttons; in the session the procedural HUD is not drawn | `build/frame-chrome2.png`, `build/ui-chrome-session-final.png`, `build/ui-framepic.png` |
-| Visuals: panels and the GNW font (A/B) | 2026-11-15 | `max-brh.exe --new-game --width 640 --height 480 --out build/frame-windows-artifact.ppm`; `cargo run -p max_app --example panel_frame -- ../build/frame-panels.ppm`; `tools/font_vectors/run.sh` | the top buttons/counters, the portrait (the sprite ×2), 4 statistics lines, 9 toggles, the zoom, the coordinates/description, the minimap from `.WRL`; `FONT1/2/5.FON` match the C++ port's FreeType path byte-for-byte for ASCII; the Windows and Linux frames are identical | `build/frame-newgame-panels.png`, `build/frame-panels.png`, `build/frame-panels-left.png`, `build/frame-windows-artifact.png`, `max-brh/tools/font_vectors/render.txt` |
-| Visuals: tiles and buildings | 2026-11-15 | `cargo run -p max_render --example terrain -- ../max-original/SNOW_1.WRL out`; `max-brh.exe --new-game --out frame.ppm` | 337 tiles/12 544 SNOW_1 cells render with the `.WRL` palette (the `build/wrl-snow-*.png` snapshots), 43 sprites load (buildings and alien debris visible instead of markers) | `build/wrl-snow-map.png`, `build/frame-original-terrain.png` |
+| Visuals: panels and the GNW font (A/B) | 2026-11-15 | `max-brh.exe --new-game --width 640 --height 480 --out build/frame-windows-artifact.ppm`; `cargo run -p max_app --example panel_frame -- ../build/frame-panels.ppm`; `tools/font_vectors/run.sh` | the top buttons/counters, the portrait (the sprite ×2), 4 statistics lines, 9 toggles, the zoom, the coordinates/description, the minimap from `.WRL`; `FONT1/2/5.FON` match the C++ port's FreeType path byte-for-byte for ASCII; the Windows and Linux frames are identical | `build/frame-newgame-panels.png`, `build/frame-panels.png`, `build/frame-panels-left.png`, `build/frame-windows-artifact.png`, `game-client/tools/font_vectors/render.txt` |
+| Visuals: tiles and buildings | 2026-11-15 | `cargo run -p max_render --example terrain -- ../origins/max-original/SNOW_1.WRL out`; `max-brh.exe --new-game --out frame.ppm` | 337 tiles/12 544 SNOW_1 cells render with the `.WRL` palette (the `build/wrl-snow-*.png` snapshots), 43 sprites load (buildings and alien debris visible instead of markers) | `build/wrl-snow-map.png`, `build/frame-original-terrain.png` |
 | Visuals: the minimap/icons/cursors/planets (C/D) | 2026-11-15 | `cargo run -p max_app --example visual_cd -- ../build/frame-cd`; `cargo test -p max_assets -p max_app --lib` | 30/30 cursors decoded (sizes/hotspot/frames checked against C++), 99 resource markers, the minimap with the FOV mask/camera frame/unit dots/2x/TNT, the 24-planet grid `SNOW_PIC + world/6` with the numeric fallback; +20 tests (576 total) | `build/frame-cd-game.png`, `build/frame-cd-game-2x.png`, `build/frame-cd-game-minimap-4x.png`, `build/frame-cd-planets.png`, `build/frame-cd-cursors.png` |
 | A 2×UI network match | 2026-11-15 | 2× `max-brh.exe --ui --turn-wait 45` (the MSVC build) + Horizon + the C++ headless (`docker compose up -d --build`) | 6 lockstep turns, orders `38` and chat `18` reach the server and the peer, `End Turn` → `06+52`, timeouts/desyncs 0 | `build/ui-alice.log`, `build/ui-bob.log`, `build/final-a.png` |
 | The Windows game build (SDL3 + sound) | | | | |
@@ -974,7 +974,7 @@ bash release.sh                             # §5, the artifacts
 |---|---|---|---|
 | 1:1 setup | `cargo run -p max_app --example sp_frames` | the `OPTNFRM`/`PLANETSE`/`CHOSPLYR` frames | `build/sp-*.png` |
 | The local loop | `cargo test -p max_app --test local_sp` | 12 tests | — |
-| Windows UI | `max-brh-cicd\scripts\build-windows-ui.ps1` | zip + sha256 | `bin/release/max_app-1.0.0-windows-x86_64-ui.zip` |
+| Windows UI | `cicd\scripts\build-windows-ui.ps1` | zip + sha256 | `bin/release/max_app-1.0.0-windows-x86_64-ui.zip` |
 | The big image decoder | `cargo test -p max_assets` | RLE of 776 | — |
 
 ## Appendix D. M-HS (hot-seat, 2–4 humans on one PC)
@@ -996,8 +996,8 @@ font, the `GNW_TEXT_OUTLINE | 0xFF` color, the `HELPOK_U/D` button 65×24 at
 | 4-human turns | same place (`four_humans_all_play_in_team_order`) | RED → GREEN → BLUE → GRAY | — |
 | AI between humans | same place (`ai_plays_between_two_humans`, `input_is_ignored_during_the_ai_turn`) | the computer's turn plays itself, without the window; the input is blocked | — |
 | Control of one's own team only | same place (`only_the_active_human_controls_their_units`) | another team's unit is not selected, another team's orders do not change, the selection resets on the turn handover | — |
-| Frames | `cargo run -p max_app --example sp_frames -- ../max-original ../build` | `Hot Seat Menu`, the "Red Team: Begin turn." window, the GREEN window, the GREEN turn, the RED window after the AI turn | `build/hs-players.png`, `build/hs-turn.png`, `build/hs-turn2.png`, `build/hs-game.png`, `build/hs-ai.png` |
-| Windows UI | `max-brh-cicd\scripts\build-windows-ui.ps1` | zip + sha256 | `bin/release/max_app-1.0.0-windows-x86_64-ui.zip` |
+| Frames | `cargo run -p max_app --example sp_frames -- ../origins/max-original ../build` | `Hot Seat Menu`, the "Red Team: Begin turn." window, the GREEN window, the GREEN turn, the RED window after the AI turn | `build/hs-players.png`, `build/hs-turn.png`, `build/hs-turn2.png`, `build/hs-game.png`, `build/hs-ai.png` |
+| Windows UI | `cicd\scripts\build-windows-ui.ps1` | zip + sha256 | `bin/release/max_app-1.0.0-windows-x86_64-ui.zip` |
 | Mode entry | `Screen::MultiplayerMenu` (`menu.cpp:2361`) | "Multiplayer Game" → `Hot Seat Game` → Options → Planet → Players | `build/hs-players.png` |
 
 M-HS limitations: `Hot Seat Scenarios` and `Load Hot Seat Game` are not
@@ -1025,7 +1025,7 @@ max-brh.exe --ui                     # HD ×2 (S=2, 1280x960) — the default mo
 max-brh.exe --ui --hd-scale 1        # pixel-perfect S=1 (the 1:1 reference)
 max-brh.exe --ui --hd --hd-scale 4    # S=4 (the CPU renderer: ~12 fps in R0)
 max-brh.exe --ui --hd --remaster-dir D:\hd   # a custom asset/manifest directory
-# by default remaster-dir = max-brh/target/remaster; without assets — per-asset fallback
+# by default remaster-dir = game-client/target/remaster; without assets — per-asset fallback
 ```
 
 | Gate | Command | Result (what should be) | Reference |
@@ -1037,7 +1037,7 @@ max-brh.exe --ui --hd --remaster-dir D:\hd   # a custom asset/manifest directory
 | The VRAM quota | `cargo run -p max_app --no-default-features --release --example hd_frame_bench -- --scale 2 --frames 30` | `HD-BENCH VRAM … ok` and `mib` ≤ the R0 quota (105 MiB at `S=2`, 420 MiB at `S=4`) | the bench stdout |
 | Frame time | the same bench with `--scale 2/4` | the median frame; `fps` — for the report: R0 measured the CPU renderer `S=2` ~21 ms (47 fps), `S=4` ~83 ms (12 fps) on the reference machine, the GPU path — after R7 | the bench stdout |
 | Soak | `cargo nextest run -p max_app --no-default-features -E 'test(hd_soak)'` | the HD frames run, the state does not change, the recolor cache is bounded | — |
-| Host-smoke is untouched | `powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\host-smoke.ps1 -Clients all -Turns 3` | `HOST-SMOKE PASS` for 2 and 3 clients: HD is presentation, the headless path does not change | `build/host-smoke/**` |
+| Host-smoke is untouched | `powershell -ExecutionPolicy Bypass -File cicd\scripts\host-smoke.ps1 -Clients all -Turns 3` | `HOST-SMOKE PASS` for 2 and 3 clients: HD is presentation, the headless path does not change | `build/host-smoke/**` |
 
 R7 limitations: the interface (panels, menus, dialogs) stays 640×480 and
 enters the HD frame via nearest upscaling (a per-frame HD UI and the raw GPU

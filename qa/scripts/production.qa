@@ -7,7 +7,7 @@
 # BuildMenu завода → заказ Infantry (2 хода) → юнит появляется.
 #
 #   cargo run -p max_app --no-default-features --example qa_run -- \
-#       ../max-brh-qa/scripts/production.qa qa-out/production
+#       ../qa/scripts/production.qa qa-out/production
 #
 # Что проверяется:
 # * `BuildMenu` открывается для конструктора и показывает список зданий
@@ -347,7 +347,7 @@ build done
 assert build=closed
 
 # Завод с очередью: C++ НЕ листает кадры корпуса по времени
-# (`max-original-dasm/formats/unit-animation.md` §7.2). Пока идёт `ORDER_BUILD`,
+# (`origins/max-original-dasm/formats/unit-animation.md` §7.2). Пока идёт `ORDER_BUILD`,
 # `UnitInfo::StartBuilding` (`unitinfo.cpp:2789`) держит кадр `image_base + 1`;
 # видимое мигание включённого завода дают палитровые циклы
 # `World::InitColorCycles` (слоты 9–30 @6/9/2 fps). `anim 600` проворачивает

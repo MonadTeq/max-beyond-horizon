@@ -1,13 +1,14 @@
 # Documentation style
 
 One professional style for all project documents. Applies to all project
-documentation (`max-brh-docs/`, the root `README.md`, `CHANGELOG.md` and the
+documentation (`docs/`, the root `README.md`, `CHANGELOG.md` and the
 README files of crates/tools).
 
 ## Principles
 
 1. **Professional terminology.** Use the terms fixed in [glossary.md](glossary.md)
-   (BRH, `max-brh*`, "game build", "console client build", "native MSVC
+   (BRH, `game-client/` (the client directory), `max-brh` (the client binary),
+   "game build", "console client build", "native MSVC
    build", "headless" — server context only). Do not introduce synonyms.
 2. **No slang or colloquialisms.** Exclude: "under the hood", "don't sweat
    it", "as is", "on the fly", "out of scope by fiat" and the like.
@@ -26,7 +27,8 @@ README files of crates/tools).
   instead of "we build".
 - Verbs in the infinitive or the indicative: "to check", "builds".
 - Headings — nouns: "Windows build", "Artifact checks".
-- Uniform spelling: `M.A.X. : Beyond Rust Horizon`, `max-brh`, `M.A.X. Port`,
+- Uniform spelling: `M.A.X. : Beyond Rust Horizon`, `game-client/` (the directory),
+  `max-brh` (the binary), `M.A.X. Port`,
   `Horizon`, `ENet`, `gRPC`, `lockstep`, `golden`.
 
 ## What not to touch

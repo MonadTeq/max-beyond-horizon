@@ -2,8 +2,8 @@
 
 Source: three remarks from the owner's manual run (1 — "a calculated diagonal step costs
 1 speed instead of 2", 2 — "an amphibian's water movement is no costlier than land", 3 —
-"a non-combat unit has a `sentry` menu item"). Cross-check — `max-cpp-port` (Klei Oracle) and
-`max-original` / `max-original-dasm` (Interplay Oracle); the oracles were not modified.
+"a non-combat unit has a `sentry` menu item"). Cross-check — `origins/max-cpp-port` (Klei Oracle) and
+`origins/max-original` / `origins/max-original-dasm` (Interplay Oracle); the oracles were not modified.
 
 Format: **Oracle** → **Divergence** → **Fix** → **Test**.
 
@@ -16,7 +16,7 @@ tests.
 
 ## 1. A diagonal step: speed consumption
 
-**Oracle.** `Paths_CalculateStep` (`max-cpp-port/src/paths.cpp:292-374`) receives the quarter-points
+**Oracle.** `Paths_CalculateStep` (`origins/max-cpp-port/src/paths.cpp:292-374`) receives the quarter-points
 from `Access_IsAccessible` and first normalizes them: `normalized_cost = (cost + 3) / 4`
 (`:328`) — i.e. on ordinary land `cost = 4` costs **1** movement point. The diagonal is
 multiplied **before** the normalization: `if (is_diagonal_step) cost = cost * 3 / 2;` (`:318-320`),
@@ -72,7 +72,7 @@ multiplier would move the port away from `paths.cpp:318-320` (and would break
 
 ## 2. Amphibians: entering water is costlier
 
-**Oracle.** `Access_IsAccessible` (`max-cpp-port/src/access.cpp:107-257`), the loop start:
+**Oracle.** `Access_IsAccessible` (`origins/max-cpp-port/src/access.cpp:107-257`), the loop start:
 `result = 4` (`:114`), then the water penalty:
 
 ```c
@@ -85,7 +85,7 @@ So **12** quarter-points = 3 movement points per water cell (diagonal:
 `12 * 3 / 2 = 18 → (18 + 3) / 4 = 5`). The `MOBILE_LAND_UNIT` bit is set on amphibians
 too (they have `MOBILE_SEA_UNIT | MOBILE_LAND_UNIT`), so the water penalty applies
 exactly to them; the exception is `SURVEYOR`: "Unlike most amphibious units, surveyors are just as fast on water
-as on land" (`max-brh-docs/unit-name-review.md:62`, the description from `SC_UNITS`).
+as on land" (`docs/unit-name-review.md:62`, the description from `SC_UNITS`).
 
 An ordinary ground unit cannot enter water at all: after the penalty
 `if (!(GetLandType() & surface_type)) result = 0;` fires (`access.cpp:247-249`), and the
@@ -118,7 +118,7 @@ the end-to-end check of the rule already exists in `max_core/tests/phase4_classi
 
 ## 3. `sentry` in the unit menu
 
-**Oracle.** `UnitsManager_Popup_InitCommons` (`max-cpp-port/src/units_manager.cpp:543-586`):
+**Oracle.** `UnitsManager_Popup_InitCommons` (`origins/max-cpp-port/src/units_manager.cpp:543-586`):
 
 ```c
 if (unit->flags & SENTRY_UNIT) {                       // :570

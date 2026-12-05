@@ -2,7 +2,7 @@
 
 Version 0.2 (Architect) · 2026-11-28. Stage 5 — the release pipeline (`.github/workflows/release.yml`). The idea: the remake is installed WITHOUT the original game (standalone), the resources in HD.
 
-**The installer project root: `max-brh-installer/`** (owner decision 2026-11-28) — the installer's resources (icons, banners, UI frames) and the NSIS/packaging scripts live there.
+**The installer project root: `installer/`** (owner decision 2026-11-28) — the installer's resources (icons, banners, UI frames) and the NSIS/packaging scripts live there.
 
 ## Part A. Inventory of runtime dependencies (based on the loaders' code)
 
@@ -30,7 +30,7 @@ Version 0.2 (Architect) · 2026-11-28. Stage 5 — the release pipeline (`.githu
   uninstall.exe (Windows)
 ```
 
-- The current code already saves "next to MAX.RES" (the parent of the data directory) — for the portable layout it works as is; the code changes of stage 2 are minimal: the data marker `["max-original","data"]` and the `settings.jsonc` priority (CLI → the game directory → the built-in default). Per-user defaults (B4) are NOT needed.
+- The current code already saves "next to MAX.RES" (the parent of the data directory) — for the portable layout it works as is; the code changes of stage 2 are minimal: the data marker `["origins/max-original","data"]` and the `settings.jsonc` priority (CLI → the game directory → the built-in default). Per-user defaults (B4) are NOT needed.
 
 ## Part D. Installers (portable, without a system installation)
 
@@ -38,17 +38,17 @@ Version 0.2 (Architect) · 2026-11-28. Stage 5 — the release pipeline (`.githu
 
 | # | Requirement | Decision |
 |---|---|---|
-| 1 | Wizard design | **a custom UI based on the graphics in `max-brh-installer/resources/`** (window frame, progress bar, install page, banner) |
+| 1 | Wizard design | **a custom UI based on the graphics in `installer/resources/`** (window frame, progress bar, install page, banner) |
 | 2 | Components | **a single "Game" component** (the binary + data + the mandatory remaster) + a "Start menu shortcut" checkbox; music/video — included |
 | 3 | Saves on uninstall | **keep + a "also delete the saves" checkbox** (default: keep) |
 | 4 | Wizard languages | **RU + EN** |
 | 5 | Upgrade over | **yes** — the game/data files are updated, the saves/settings are left untouched |
 | 6 | Disclaimer | **a short page**: a free non-commercial fan remake, the assets © Interplay 1996, the project is not connected with the rights holder |
 
-Baseline (recorded earlier): NSIS 3.x; portability (everything inside the chosen directory, without the ARP registry/system directories); `game.exe`; the remaster is mandatory; `uninstall.exe` inside the directory; the silent mode `/S /D=<install-dir>`; version `0.1.28a`; the project root — `max-brh-installer/`.
+Baseline (recorded earlier): NSIS 3.x; portability (everything inside the chosen directory, without the ARP registry/system directories); `game.exe`; the remaster is mandatory; `uninstall.exe` inside the directory; the silent mode `/S /D=<install-dir>`; version `0.1.28a`; the project root — `installer/`.
 
 - **Windows — NSIS 3.x (MUI2 + a custom skin)**: the wizard "choose a directory → disclaimer → install"; EVERYTHING inside the directory; **without** writing to the ARP registry; **the Start menu shortcut is an optional checkbox**; uninstall.exe inside the directory; the silent mode `/S /D=<install-dir>`. The binary in the package is **game.exe**.
-- **Linux — a portable tar.gz** (the whole directory: `max-brh` + `lib/libSDL3.so.0` with the rpath `$ORIGIN/lib` + `data/` (509 files, sha256 verified) + the mandatory `remaster/` + empty `saves/`/`missions/` + `settings.jsonc` + `LICENSE`/`THIRD_PARTY_LICENSES.txt`/`README.txt`/`CHANGELOG.md` + `SHA256SUMS`) **+ AppImage (needed in v1)**: a single file, inside it `AppRun` + `data/` + `remaster/` + `usr/bin/max-brh` (rpath `$ORIGIN/../lib`). The AppImage image is read-only, therefore **the game directory is the directory of the `.AppImage` itself**: `layout::detect` takes the `APPIMAGE` variable into account and sets `game_root` there, `AppRun` creates `saves/`/`missions/` next to it, lays down a `settings.jsonc` template and passes `--remaster-dir` into the image. Implementation: `max-brh-installer/linux/` (`Dockerfile`, `build-distro.sh`, `gate-g4.sh`, `AppRun`, `max-brh.desktop`), the launch — `max-brh-installer/scripts/build-linux-distro.ps1`; the artifacts — `max-brh-installer/dist/linux/` (outside git).
+- **Linux — a portable tar.gz** (the whole directory: `max-brh` + `lib/libSDL3.so.0` with the rpath `$ORIGIN/lib` + `data/` (509 files, sha256 verified) + the mandatory `remaster/` + empty `saves/`/`missions/` + `settings.jsonc` + `LICENSE`/`THIRD_PARTY_LICENSES.txt`/`README.txt`/`CHANGELOG.md` + `SHA256SUMS`) **+ AppImage (needed in v1)**: a single file, inside it `AppRun` + `data/` + `remaster/` + `usr/bin/max-brh` (rpath `$ORIGIN/../lib`). The AppImage image is read-only, therefore **the game directory is the directory of the `.AppImage` itself**: `layout::detect` takes the `APPIMAGE` variable into account and sets `game_root` there, `AppRun` creates `saves/`/`missions/` next to it, lays down a `settings.jsonc` template and passes `--remaster-dir` into the image. Implementation: `installer/linux/` (`Dockerfile`, `build-distro.sh`, `gate-g4.sh`, `AppRun`, `max-brh.desktop`), the launch — `installer/scripts/build-linux-distro.ps1`; the artifacts — `installer/dist/linux/` (outside git).
 - **The remaster is a mandatory part of both packages** (not a separate optional package).
 
 ## Part E. Licenses/distribution — owner decisions (2026-11-28)
@@ -66,26 +66,26 @@ Baseline (recorded earlier): NSIS 3.x; portability (everything inside the chosen
 | 4 | Linux tar.gz (portable) + optionally AppImage | G4: unpacked → launched → the saves in the game directory; the AppImage launches |
 | 5 | CI `release.yml` on a v* tag (Windows zip+NSIS, Linux tar.xz/AppImage, SHA256SUMS) | G5.1: a full run on the tag — G1/G3/G4 green, SHA256SUMS matches, the artifacts are published; G5.2: the tag only on a clean tree, the `ci.yml`/`ci.sh` regression green |
 
-Stage 4 is implemented: the build and the packaging — `max-brh-installer/linux/` (`Dockerfile` on Ubuntu 22.04 + Rust 1.94.0, `build-distro.sh`), the gate — `gate-g4.sh` in the same image, the launch — `max-brh-installer/scripts/build-linux-distro.ps1`. The G4 gate runs over the finished artifacts in a clean container directory and writes `g4-summary.json`/`g4.log` next to them; the description of the checks — `max-brh-installer/README.md`, the "Linux: portable tar.gz + AppImage" section.
+Stage 4 is implemented: the build and the packaging — `installer/linux/` (`Dockerfile` on Ubuntu 22.04 + Rust 1.94.0, `build-distro.sh`), the gate — `gate-g4.sh` in the same image, the launch — `installer/scripts/build-linux-distro.ps1`. The G4 gate runs over the finished artifacts in a clean container directory and writes `g4-summary.json`/`g4.log` next to them; the description of the checks — `installer/README.md`, the "Linux: portable tar.gz + AppImage" section.
 
 Stage 5 is implemented: **`.github/workflows/release.yml`** — the only release pipeline; the event — the `v*` tag (a manual run — `workflow_dispatch` with the tag name). Jobs and gates:
 
 | Job | What it does | Gate |
 |---|---|---|
-| `inventory` | `asset_inventory` over the union of the oracles (`max-original/` + `max-cpp-port/assets/`) twice → `data-inventory.json`; a check of the tag/tree/version | G1: 0 discrepancies with `max-brh-installer/data-inventory.json`, two byte-for-byte runs, the oracles are clean; G5.2 |
+| `inventory` | `asset_inventory` over the union of the oracles (`origins/max-original/` + `origins/max-cpp-port/assets/`) twice → `data-inventory.json`; a check of the tag/tree/version | G1: 0 discrepancies with `installer/data-inventory.json`, two byte-for-byte runs, the oracles are clean; G5.2 |
 | `windows` | the native MSVC + vcpkg SDL3 (`build-windows-ui.ps1`) → `stage.ps1` → `makensis` (`build-installer.ps1`) → `MAX-BRH-0.1.28a-setup.exe` | G3: `test-g3.ps1` (silent install/uninstall, upgrade, the oracles) |
 | `linux` | Docker (`linux/Dockerfile`, `build-distro.sh`) → `max-brh-0.1.28a-linux.tar.xz` + `MAX-BRH-0.1.28a-x86_64.AppImage` | G4: `gate-g4.sh` (unpacking, a launch from a foreign CWD, the AppImage under Xvfb) |
 | `publish` | a single `SHA256SUMS` over all the artifacts, the release notes from `CHANGELOG [0.1.28a]`, the GitHub Release, a check of the published assets | G5.1: `sha256sum -c` matches, all the artifacts are published |
 
-The mandatory HD remaster (`target/remaster`) is not stored in git, so both platform jobs build it with the `max-brh-qa-tools/remaster-encode` encoder (`sample` + `encode --verify`); the packages do not depend on the developer's local `target/`.
+The mandatory HD remaster (`target/remaster`) is not stored in git, so both platform jobs build it with the `qa/tools/remaster-encode` encoder (`sample` + `encode --verify`); the packages do not depend on the developer's local `target/`.
 
 **How to roll out a release** (the full checklist — `release-checklist.md` §0.1.28a):
 
 ```sh
 # 1. bump CHANGELOG.md: the ## [0.1.28a] section with the date and the content
-# 2. the version: max-brh/Cargo.toml (0.1.28-alpha), max_app::version::DISPLAY_VERSION
-#    (0.1.28a), max-brh-installer/scripts/build-installer.ps1 ($Version)
-# 3. the regression is green: bash max-brh-cicd/ci.sh + .github/workflows/ci.yml
+# 2. the version: game-client/Cargo.toml (0.1.28-alpha), max_app::version::DISPLAY_VERSION
+#    (0.1.28a), installer/scripts/build-installer.ps1 ($Version)
+# 3. the regression is green: bash cicd/ci.sh + .github/workflows/ci.yml
 git status --short                 # empty (G5.2)
 git tag -a v0.1.28a -m "M.A.X.: Beyond Rust Horizon 0.1.28a"
 git push origin v0.1.28a           # triggers release.yml
@@ -96,7 +96,7 @@ gh release view v0.1.28a --json assets
 
 **Gate G5.1** (in `publish`): the pipeline starts only on successful `inventory`/`windows`/`linux`; `SHA256SUMS` is assembled over the four distributions (`setup.exe`, the Windows zip, Linux tar.xz, AppImage) and verified with `sha256sum -c`; after the GitHub Release is created, it is verified that all the assets and `SHA256SUMS` are actually published (comparing the downloaded `SHA256SUMS` with the local one). The release is marked `prerelease` — the project is in pre-alpha.
 
-**Gate G5.2**: the tag is created only on a clean tree. `release.yml` checks in `inventory` the tag (`git cat-file -t` = `tag`), `git status --porcelain`, `v<DISPLAY_VERSION>` and the version in `build-installer.ps1`; in `publish` the same checks of the tag/tree/version are repeated before publication. The link with the regression: before the tag, green `.github/workflows/ci.yml` (GitHub) and `max-brh-cicd/ci.sh` (local/Docker, stages 1–4) are mandatory on the tag commit — see `release-checklist.md` §0.1.28a (G5.2).
+**Gate G5.2**: the tag is created only on a clean tree. `release.yml` checks in `inventory` the tag (`git cat-file -t` = `tag`), `git status --porcelain`, `v<DISPLAY_VERSION>` and the version in `build-installer.ps1`; in `publish` the same checks of the tag/tree/version are repeated before publication. The link with the regression: before the tag, green `.github/workflows/ci.yml` (GitHub) and `cicd/ci.sh` (local/Docker, stages 1–4) are mandatory on the tag commit — see `release-checklist.md` §0.1.28a (G5.2).
 
 Signing and secrets are **not included**: in `publish` there is a stub with a TODO (owner decision D4, §E). Until decision D4 the release is published unsigned, and `SHA256SUMS` provides integrity.
 

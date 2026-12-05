@@ -2,7 +2,7 @@
 
 A separate interface surface that serves the **dedicated server**
 (`max-brh-server`, the Horizon protocol). This is **not a game** and not part of
-the game client `max-brh`: the lobby manages sessions (list/create/join/admin),
+the game client `game-client`: the lobby manages sessions (list/create/join/admin),
 while the game itself runs in the game client over an ENet session. The two
 layers must not be mixed — they have different lifecycles, different transports
 and different users.
@@ -10,7 +10,7 @@ and different users.
 ## 1. Boundaries
 
 ```
-UI lobby (separate surface)               Game (max-brh + max-brh-server arbiter)
+UI lobby (separate surface)               Game (game-client + max-brh-server arbiter)
 ───────────────────────────────────────── ───────────────────────────────────────
 - list games, create/join/leave           - lockstep simulation, frame, input
 - admin: status/stop/restart/start        - session tickets, packet relay
@@ -74,7 +74,7 @@ request/response pair, the JSON keys repeat the proto fields). Details — in
 1. The player opens the **lobby** and gets a list of matches (`ListGames`).
 2. Selects a slot / creates a match (`CreateGame`, then `JoinGame`).
 3. `JoinGame` issues a **ticket**: `host:port` ENet + session key/token.
-4. The game client (`max-brh`) connects over UDP (ENet) and enters the
+4. The game client (`game-client`) connects over UDP (ENet) and enters the
    lockstep session; the barriers and CRC — inside the game (see
    [barrier-flow.md](../client/barrier-flow.md)).
 5. When the match ends, the client returns to the lobby.
@@ -84,7 +84,7 @@ request/response pair, the JSON keys repeat the proto fields). Details — in
 - **Implemented (server):** the entire RPC surface of the lobby and of the admin in
   `max-brh-server` (gRPC + WS parity), the tickets and the spawning of the
   C++ headless arbiter — [dedicated-server-plan.md](dedicated-server-plan.md).
-- **Implemented (client):** the **Multiplayer** game menu in `max-brh`
+- **Implemented (client):** the **Multiplayer** game menu in `game-client`
   calls `ListGames`/`JoinGame` — this is an intermediate «lobby client»
   embedded in the game.
 - **Goal (a separate surface):** extract the UI lobby into a standalone

@@ -85,7 +85,7 @@ Build specifics:
 max-brh.exe --tracy
 
 # the same via the environment (convenient for --demo/--new-game and the examples)
-MAXBRH_TRACY=1 max-brh.exe --demo max-original/SAVE1.CAM --turns 5
+MAXBRH_TRACY=1 max-brh.exe --demo origins/max-original/SAVE1.CAM --turns 5
 
 # HD frame (the CPU-heavy remaster path) + GPU antialiasing
 max-brh.exe --hd --aa fxaa --tracy
@@ -363,7 +363,7 @@ The numbers do not depend on the window/blit size and drop 9.6× when the upload
 disabled — the source is exactly the upload. The reason is in the backend: the
 D3D11 renderer's `SDL_UpdateTexture` **always** creates an intermediate staging
 texture the size of the frame, writes into it and does `CopySubresourceRegion` of
-the whole texture (`max-brh-vendor/SDL/src/render/direct3d11/SDL_render_d3d11.c:1517`,
+the whole texture (`vendor/SDL/src/render/direct3d11/SDL_render_d3d11.c:1517`,
 `D3D11_UpdateTextureInternal`); per frame this is a staging allocation + a full GPU
 copy of the frame. The frame texture was also recreated in every `present`
 (`create_texture_streaming`), i.e. the frame was uploaded in full 60 times per
@@ -464,7 +464,7 @@ no device/shader, the line
 
 1. Build the GUI (`cargo build -p max_app`, release for an honest frame).
 2. In RenderDoc: **Launch Application** → Executable `max-brh.exe`, Working
-   Directory — the repository root/`max-brh` (so that `max-original` and
+   Directory — the repository root/`game-client` (so that `origins/max-original` and
    `settings.jsonc` are found), Command line:
    `--ui --hd --aa fxaa` (the Vulkan path) or `--ui --aa off` (the Canvas path).
    Launch **from RenderDoc**: SDL loads `vulkan-1.dll`/`d3d11.dll` dynamically,
@@ -563,25 +563,25 @@ cargo nextest run -p max_core -p max_app --no-default-features
 
 # smoke: the client starts without a server and does not crash; the digest is the
 # same as without --tracy (both commands — on the profiling build)
-max-brh.exe --demo max-original/SAVE1.CAM --turns 2 --tracy
-max-brh.exe --demo max-original/SAVE1.CAM --turns 2
+max-brh.exe --demo origins/max-original/SAVE1.CAM --turns 2 --tracy
+max-brh.exe --demo origins/max-original/SAVE1.CAM --turns 2
 ```
 
-Wrapper gates: unit — `max-brh/crates/max_core/src/tracy_tests.rs` (without the
+Wrapper gates: unit — `game-client/crates/max_core/src/tracy_tests.rs` (without the
 feature `is_compiled() == false`, the zone does not change the wrapped code,
 including an early `return`, the client is not started before `start()`);
-integration — `max-brh/crates/max_core/tests/profile_tracy.rs` (the same scenario
+integration — `game-client/crates/max_core/tests/profile_tracy.rs` (the same scenario
 before and after `start()` gives the same `state_digest` and `snapshot_bytes`).
 
 ## References
 
-- `max-brh/crates/max_core/src/tracy.rs` — the wrappers and macros; `Cargo.toml` —
+- `game-client/crates/max_core/src/tracy.rs` — the wrappers and macros; `Cargo.toml` —
   the optional dependency and the feature.
-- `max-brh/crates/max_app/src/main.rs` — `--tracy`/`MAXBRH_TRACY`, the `present`
+- `game-client/crates/max_app/src/main.rs` — `--tracy`/`MAXBRH_TRACY`, the `present`
   zone, the main-loop frame marker.
-- `max-brh/crates/max_app/src/render.rs`, `max-brh/crates/max_app/src/lib.rs` —
+- `game-client/crates/max_app/src/render.rs`, `game-client/crates/max_app/src/lib.rs` —
   the frame and application-frame zones.
-- `max-brh/crates/max_render/src/{sdl_window,gpu_present}.rs` — the Canvas/GPU
+- `game-client/crates/max_render/src/{sdl_window,gpu_present}.rs` — the Canvas/GPU
   presentation paths; `shaders/fxaa.*`.
 - `development/remaster-hd.md` §R7, `development/gpu-aa-design.md` — the HD
   pipeline and GPU AA; `development/r0-measurements.md` — the R0 numbers.

@@ -76,7 +76,7 @@ Stages E0–E4 are done; the 1:1 reference of the game frame does not change.
 
 | Stage | What was done | Where |
 |---|---|---|
-| E0 | `TargetResolution` (9 + legacy): `width`/`height`/`render_scale`/`is_wide`/`parse`; `FractionalFrameScale` (`fit`/`offset`/`content_rect`/`window_to_frame`/`frame_to_window`, exact integer); `ScreenGeometry::fit` — fractional layout, the legacy accessors are retained | `max-brh/crates/max_render/src/window_resolution.rs`, `frame_scale.rs`, `presentation.rs` |
+| E0 | `TargetResolution` (9 + legacy): `width`/`height`/`render_scale`/`is_wide`/`parse`; `FractionalFrameScale` (`fit`/`offset`/`content_rect`/`window_to_frame`/`frame_to_window`, exact integer); `ScreenGeometry::fit` — fractional layout, the legacy accessors are retained | `game-client/crates/max_render/src/window_resolution.rs`, `frame_scale.rs`, `presentation.rs` |
 | E0 tests | A1: the table == the rule «max S with fit≥1»; A2: equality with `FrameScale` on integers; A3: the geometry of the 9 targets (round-trip, bars → `None`); A4: 640×480 — identity | `window_resolution_tests.rs`, `frame_scale_tests.rs`, `presentation_tests.rs` |
 | E1 | `SdlWindow::new_with_resolution` / `reopen_with_resolution` (a window of exactly W×H dots, `S` from the target; a shared helper with `reopen_with_render_scale`) | `max_render/src/sdl_window.rs` |
 | E2 | `--resolution WxH`; `settings.jsonc display.resolution` — the target window size; priority CLI > jsonc > default; conflicts (`--resolution`+`--scale`, an S mismatch with `--hd-scale`, `display.scale`↔`resolution`, `display.resolution`+`window.scale`) — visible errors; `WindowPresentation::apply_video` | `max_app/src/main.rs`, `settings.rs` |

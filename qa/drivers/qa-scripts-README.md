@@ -1,12 +1,12 @@
 # The M.A.X. client QA scripts (layers 2–4)
 
 This directory is layer 2 (**the scripted UI driver**), layer 3 (**golden frames**) and
-their CI harness from `max-brh-docs/qa-plan.md`. Everything runs **in-process, without SDL, a window
+their CI harness from `docs/qa-plan.md`. Everything runs **in-process, without SDL, a window
 or the network**: the `max_app` screens and the game loop are pure functions of `InputEvent`,
 so the script presses the same buttons a player would with the mouse and gets the same frames.
 
 ```
-max-brh-qa/
+qa/
 ├── scripts/sp-full.qa          # a single-player game: New Game → Options → Planet → Players → 3 turns with the AI
 ├── scripts/hs-2.qa             # two-player hot-seat: the "Begin turn" windows, 2+ rounds, team alternation
 ├── scripts/visual-screens.qa   # a walk over all screens; the frames = the golden/ benchmarks
@@ -15,18 +15,18 @@ max-brh-qa/
 └── scripts/README.md
 ```
 
-The driver lives in the library (`max-brh/crates/max_app/src/qa/`), and the examples —
-are thin CLI wrappers (the commands — from `max-brh/`, the paths to the scenarios/benchmarks — through
-`../max-brh-qa/`):
+The driver lives in the library (`game-client/crates/max_app/src/qa/`), and the examples —
+are thin CLI wrappers (the commands — from `game-client/`, the paths to the scenarios/benchmarks — through
+`../qa/`):
 
 ```sh
-cd max-brh
+cd game-client
 
 # layer 2: run a scenario (log.txt + PNGs into the output directory)
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full
+cargo run -p max_app --no-default-features --example qa_run -- ../qa/scripts/sp-full.qa ../qa/out/sp-full
 
 # layer 3: compare the frames with the benchmarks
-cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../qa/out/visual-screens ../qa/golden
 ```
 
 The `qa_run` exit code: **0** — all steps ran, **1** — an `assert` or
@@ -116,9 +116,9 @@ the victory here is by the game condition (`Duration`), not by elimination. The
 
 ## Golden frames (layer 3)
 
-The benchmarks — `../max-brh-qa/golden/*.png`, exactly the frames that
+The benchmarks — `../qa/golden/*.png`, exactly the frames that
 `visual-screens.qa` shoots (the comparison by the file name: `golden/NAME.png` ↔
-`<out>/NAME.png`). The drift threshold (as in `max-brh-docs/qa-plan.md`):
+`<out>/NAME.png`). The drift threshold (as in `docs/qa-plan.md`):
 
 * a pixel "changed" if `max(|ΔR|, |ΔG|, |ΔB|) > 30`;
 * a frame "drifted" if more than **1 %** of the pixels changed (3072 of 307 200);
@@ -135,20 +135,20 @@ The result: **8 benchmarks ≈ 865 KiB** (the raw frames would be ~7 MB), the la
 ### Benchmark regeneration (after a deliberate visual change)
 
 ```sh
-cd max-brh
+cd game-client
 
 # 1. shoot the frames with the script
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa ../max-brh-qa/out/visual-screens
+cargo run -p max_app --no-default-features --example qa_run -- ../qa/scripts/visual-screens.qa ../qa/out/visual-screens
 
 # 2. see what changed (without --update the benchmarks are untouched)
-cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
-#    → ДРЕЙФ name.png: N пикселей (M %), diff ../max-brh-qa/out/visual-screens/diff-name.png   (quoted output, RU: "DRIFT name.png: N pixels (M %), diff ...")
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../qa/out/visual-screens ../qa/golden
+#    → ДРЕЙФ name.png: N пикселей (M %), diff ../qa/out/visual-screens/diff-name.png   (quoted output, RU: "DRIFT name.png: N pixels (M %), diff ...")
 
 # 3. inspect the diff-*.png with your eyes: is the change expected?
 
 # 4. fix the new benchmarks and commit them together with the change
-cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden --update
-git add ../max-brh-qa/golden && git commit -m "..."
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../qa/out/visual-screens ../qa/golden --update
+git add ../qa/golden && git commit -m "..."
 ```
 
 The rule: the benchmarks are **not** updated "to make CI green". First
@@ -164,14 +164,14 @@ The `qa_golden_check` options: `--threshold N` (the per-channel threshold, defau
 the same **qa** stage (`3/3` in `ci.sh`):
 
 ```sh
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/hs-2.qa ../max-brh-qa/out/hs-2
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa ../max-brh-qa/out/visual-screens
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/victory.qa ../max-brh-qa/out/victory
-cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
+cargo run -p max_app --no-default-features --example qa_run -- ../qa/scripts/sp-full.qa ../qa/out/sp-full
+cargo run -p max_app --no-default-features --example qa_run -- ../qa/scripts/hs-2.qa ../qa/out/hs-2
+cargo run -p max_app --no-default-features --example qa_run -- ../qa/scripts/visual-screens.qa ../qa/out/visual-screens
+cargo run -p max_app --no-default-features --example qa_run -- ../qa/scripts/victory.qa ../qa/out/victory
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../qa/out/visual-screens ../qa/golden
 ```
 
-`set -e` + exit 1 of `qa_run`/`qa_golden_check` = red CI. The `max-brh-qa/out/`
+`set -e` + exit 1 of `qa_run`/`qa_golden_check` = red CI. The `qa/out/`
 directory (logs, frames, diffs, `*.mxs`) does not go into git. In GitHub Actions, on a stage
 failure the logs and frames go as the `qa-artifacts` artifact.
 
@@ -183,17 +183,17 @@ failure the logs and frames go as the `qa-artifacts` artifact.
   CRC/Adler, the comparator;
 * `src/qa/runner.rs` (unit) — the config, the lobby client, the screen/phase names;
 * `tests/qa_driver.rs` (integration) — all parser commands, a full run of
-  `../max-brh-qa/scripts/sp-full.qa`, an `assert` failure → `passed=false` (in the CLI → exit 1),
+  `../qa/scripts/sp-full.qa`, an `assert` failure → `passed=false` (in the CLI → exit 1),
   a V70-save `load`, the PNG/golden round-trip.
 
 ```sh
-cd max-brh && cargo test -p max_app --lib qa:: && cargo test -p max_app --test qa_driver
+cd game-client && cargo test -p max_app --lib qa:: && cargo test -p max_app --test qa_driver
 ```
 
 ## Limitations
 
 * **`load` understands only V70** (`*.CAM`): the `MXLS` container (the `save`
-  command) has no state deserializer — see `max-brh-docs/plan-modes.md`; `save`
+  command) has no state deserializer — see `docs/plan-modes.md`; `save`
   is checked by the round-trip in `tests/local_sp.rs` and here is written as an artifact.
 * **The network is not started**: `menu join` uses the lobby-client stub
   (`QaMenuClient`, 2 deterministic games) — layer 4 (`live-smoke.sh`)
@@ -209,9 +209,9 @@ cd max-brh && cargo test -p max_app --lib qa:: && cargo test -p max_app --test q
 
 ## How to add a scenario
 
-1. Create `../max-brh-qa/scripts/NAME.qa` (the format above), take the coordinates from the frames
+1. Create `../qa/scripts/NAME.qa` (the format above), take the coordinates from the frames
    (`shot` + viewing the PNG).
-2. Run locally: `cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/NAME.qa ../max-brh-qa/out/NAME`.
+2. Run locally: `cargo run -p max_app --no-default-features --example qa_run -- ../qa/scripts/NAME.qa ../qa/out/NAME`.
 3. If the scenario checks a screen that must be in golden — add
    the `shot` to `visual-screens.qa` (not to a new file), regenerate the benchmarks.
 4. Add the run to `ci.sh` (stage 3/3) and `.github/workflows/ci.yml` (the `qa` job).

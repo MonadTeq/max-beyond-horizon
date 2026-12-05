@@ -10,13 +10,13 @@
 > been analysed and **accepted with amendments**: the agreed part is §4.6, the
 > verdict and the answers to the open questions are in §9.6.
 >
-> Sources: `max-brh/crates/max_core/src/{game,events,universe,ai/*}.rs`,
-> `max-brh/crates/max_types/src/input.rs`, `max-brh/crates/max_net/src/{session.rs,
-> wire/command.rs}`, `max-brh/crates/max_app/src/{local,net,unitmenu}.rs`,
+> Sources: `game-client/crates/max_core/src/{game,events,universe,ai/*}.rs`,
+> `game-client/crates/max_types/src/input.rs`, `game-client/crates/max_net/src/{session.rs,
+> wire/command.rs}`, `game-client/crates/max_app/src/{local,net,unitmenu}.rs`,
 > `max-brh-server/crates/max_session/src/{settings,config}.rs` (historical: the
 > server was suspended 2026-12-05, the files were removed from the tree; see the
 > git history), the oracle
-> `max-cpp-port/src/{units_manager,remote,aiplayer,task*.cpp}`, the canon
+> `origins/max-cpp-port/src/{units_manager,remote,aiplayer,task*.cpp}`, the canon
 > `architecture/client/protocol.md`, `architecture/client/state-model.md`,
 > `architecture/client/game-universe-facade.md`, `analysis/ai-port-status.md`.
 
@@ -306,7 +306,7 @@ required: as with a human, a repeated order is a new order.
 
 ### 4.1 The trait (sync poll contract)
 
-The trait lives in the new crate `max-brh/crates/max_drivers` (not in
+The trait lives in the new crate `game-client/crates/max_drivers` (not in
 `max_core`: threads/time/external dependencies are forbidden there). The
 contract is a **synchronous poll**: the host calls it every frame/phase; all the
 asynchrony (HTTP to the LLM) is hidden inside the adapter, which holds its own
@@ -897,7 +897,7 @@ before (N1).
 |---|---|---|
 | `SlotDriver` + `TurnEvent::Driver(team)` (§3.3) | done | `max_core/src/game.rs` (`SlotDriver`, the `GameState::slot_drivers` field, the `start_team` branch), `universe.rs` (`slot_driver`/`set_slot_driver`, `run_turn_machine`), `ai/mod.rs` (`Ai_CheckEndTurn` skips an external slot) |
 | `max_core::observer::PlayerView` (FogOfWar; Full — dev flag) | done | `max_core/src/observer.rs` (+ `observer_tests.rs`), the feature `dev-unfair-observer` in `max_core/Cargo.toml` |
-| The `max_drivers` crate: the trait, `DriverApiVersion`, the ownership filter, `DriverHost`, the manifest | done | `max-brh/crates/max_drivers/src/{driver,manifest,ownership,host}.rs` |
+| The `max_drivers` crate: the trait, `DriverApiVersion`, the ownership filter, `DriverHost`, the manifest | done | `game-client/crates/max_drivers/src/{driver,manifest,ownership,host}.rs` |
 | A scripted demo driver (deterministic) | done | `max_drivers/src/scripted.rs` (id `plugin.scripted-demo`) |
 | `LocalSetup.team_drivers` + the slot choice in the menu | done | `max_app/src/local.rs` (`team_drivers`, `driver_for`, `validate`), `max_app/src/drivers.rs` (the match glue/host), `max_app/src/setup.rs` (`cycle_team_driver`, right-click on the `Computer` button), `max_app/src/{local.rs}` the `LocalPhase::AiTurn` phase + the driver frame |
 | `ai_select_starting_position` raised from `#[cfg(test)]` | **not done** (outside the 5 F1 requirements) | remains `pub(crate)` + `#[cfg(test)]`; the driver does not need it: that is the deployment phase, not an order through `Command` |
@@ -1005,10 +1005,10 @@ green; `cargo nextest run --workspace` — **2997 tests: 2996 passed, 1 failed,
 `max_assets::asset_inventory::real_distribution_manifest_matches_the_stage_one_gate`
 («the retail distribution is 367.8 MiB of game data»: 385 635 892 bytes on disk
 versus 385 718 310 in the reference, a discrepancy of 82 418 bytes). This is a
-**pre-existing** state of the `max-original/` data set, not a consequence of F1:
+**pre-existing** state of the `origins/max-original/` data set, not a consequence of F1:
 verified by running the same test on HEAD (`git stash`, the numbers match byte
 for byte), the `max_assets` files were not changed in F1, the file class counters
-in the test agree (only the sum of sizes differs), and in `max-original/` there
+in the test agree (only the sum of sizes differs), and in `origins/max-original/` there
 are files modified before this session began (`SAVE9.CAM`, 17:49). Triage is for
 QA.
 
@@ -1033,7 +1033,7 @@ QA.
   integration + 6 unit, `order_build` 4 unit; plus the `observer` variant under
   the dev flag), `max_drivers` 31 (unit 13 + integration 18), `max_app` 12
   (unit 8 + `local_driver_slot` 4).
-* golden/CRC — in `max-brh-qa/`: no new goldens were added, the existing ones
+* golden/CRC — in `qa/`: no new goldens were added, the existing ones
   were not regenerated (`qa_golden_check` without `--update`); the `Players`
   screen has not changed, since the driver label goes in the chrome line under
   `--debug-text`.
@@ -1179,7 +1179,7 @@ this scope — that is the remaining part of F2.
   6 skipped**. The only failure is
   `max_assets::asset_inventory::real_distribution_manifest_matches_the_stage_one_gate`
   (385 635 892 bytes versus 385 718 310 in the reference) — **the same
-  pre-existing defect of the `max-original/` data set** as recorded in §7.1 (the
+  pre-existing defect of the `origins/max-original/` data set** as recorded in §7.1 (the
   same numbers byte for byte); the `max_assets` files and the oracles were not
   changed.
 * `qa_run` (headless, `--no-default-features`): the scenarios **sp-full, ai-turn,
@@ -1209,7 +1209,7 @@ this scope — that is the remaining part of F2.
 
 The LLM path of §5 is implemented (the prompt compactor, the OpenAI-compatible
 client, tool-call validation, `LlmDriver` with the TB batch/RT stream, the hybrid
-of §5.4) in the new crate `max-brh/crates/max_ai_llm` (a first-party adapter, it
+of §5.4) in the new crate `game-client/crates/max_ai_llm` (a first-party adapter, it
 does not enter the engine — N9). The crate depends only on
 `max_core`/`max_types`/`max_drivers`, `serde`/`serde_json` and
 `crossbeam-channel`; the HTTP client is its own minimal HTTP/1.1 (§5.3), without
@@ -1305,7 +1305,7 @@ an async runtime and without TLS in the default build.
   6 skipped**; the only failure is
   `max_assets::asset_inventory::real_distribution_manifest_matches_the_stage_one_gate`
   (`385 635 892` versus `385 718 310` bytes) — **the same pre-existing defect of
-  the `max-original/` data set** as recorded in §7.1/§7.2 (the numbers byte for
+  the `origins/max-original/` data set** as recorded in §7.1/§7.2 (the numbers byte for
   byte); the oracles and `max_assets` were not changed;
 * `qa_run` (headless, `--no-default-features`): the scenarios **sp-full, ai-turn,
   combat-tb, move-input, production, sp-tb, visual-screens** — all `PASS` (597,

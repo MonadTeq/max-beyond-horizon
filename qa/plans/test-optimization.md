@@ -3,15 +3,15 @@
 - **Project:** M.A.X. : Beyond Rust Horizon (BRH)
 - **Date:** 2026-12-04
 - **Role:** QA
-- **Area:** the `max-brh` workspace (8 crates, 211 test binaries), the external
-  projects `max-brh-server`, `max-brh-qa-tools/art-bank`, `max-brh-qa-tools/remaster-encode`.
+- **Area:** the `game-client` workspace (8 crates, 211 test binaries), the external
+  projects `max-brh-server`, `qa/tools/art-bank`, `qa/tools/remaster-encode`.
 - **Status:** read-only; the code, the tests and the oracles were not changed, no commit
   was made. A measurement side effect: the report runs updated the gitignored files
-  `max-brh-qa/out/scripted-ai-cycle*/report.md` (the same tests, the same data).
-- **The acceptance rules:** `max-brh-docs/development/test-organization.md` (Q1–Q6,
-  Ar3, D3, D6); the soak policy — `max-brh-docs/development/release-checklist.md`
-  §2.9; the QA layers — `max-brh-qa/plans/qa-plan.md`.
-- **The related quality audit:** `max-brh-qa/plans/test-quality-audit.md`
+  `qa/out/scripted-ai-cycle*/report.md` (the same tests, the same data).
+- **The acceptance rules:** `docs/development/test-organization.md` (Q1–Q6,
+  Ar3, D3, D6); the soak policy — `docs/development/release-checklist.md`
+  §2.9; the QA layers — `qa/plans/qa-plan.md`.
+- **The related quality audit:** `qa/plans/test-quality-audit.md`
   (2026-11-25: duplicates, silent skips). This document is about **time**, not about
   the assertion quality.
 
@@ -23,10 +23,10 @@
 
 | Set | Tests | Time (this machine, debug) |
 |---|---:|---|
-| `max-brh`, "fast" (everything except `soak` and `bt_training`) | 3281 (+6 skip) | **644.8 s** sequentially (1 thread); 33 % of the time — 20 tests |
+| `game-client`, "fast" (everything except `soak` and `bt_training`) | 3281 (+6 skip) | **644.8 s** sequentially (1 thread); 33 % of the time — 20 tests |
 | `max_drivers::bt_training` | 39 | ≈**580 s** sequentially; **298.6 s** at 16 threads |
 | `max_app::soak` | 2 | one test ran **> 49 min** and was stopped |
-| The full `max-brh` set (with the data) | 3322 | ≈**55 min** at 16 threads (soak dominates) |
+| The full `game-client` set (with the data) | 3322 | ≈**55 min** at 16 threads (soak dominates) |
 | GitHub CI (without the licensed data, soak skip) | ≈2900 | 3 configurations × a set → **30–60 min** + the build |
 | CI on a machine with the data | 3322 | 3 configurations × ≈55 min → **≈2.5–3 h** |
 
@@ -56,7 +56,7 @@ in seconds.
 
 ## 2. The inventory
 
-### 2.1. `max-brh` (the main workspace)
+### 2.1. `game-client` (the main workspace)
 
 | Crate | Tests (nextest) | The main binaries |
 |---|---:|---|
@@ -71,7 +71,7 @@ in seconds.
 | **Total** | **3322** (211 binaries) | |
 
 `#[ignore]` with the data: 6 tests (3 MVE + 3 FLC) — honest external data.
-On a clean checkout without `max-original/` the data gates give ≈415 skips (the JUnit
+On a clean checkout without `origins/max-original/` the data gates give ≈415 skips (the JUnit
 2026-11-28) — expected behavior, not a defect.
 
 ### 2.2. The external projects (own workspaces)
@@ -104,7 +104,7 @@ On a clean checkout without `max-original/` the data gates give ≈415 skips (th
   --workspace` for the server.
 - **The caveats:** the debug profile (as in CI); i9-9900K 8C/16T, 128 GB, a warm build;
   retries off, to see the clean times; on a 2-thread GitHub runner
-  the times are higher; soak depends on `max-original/` being present.
+  the times are higher; soak depends on `origins/max-original/` being present.
 
 The reproduction commands — Appendix A; the raw data — Appendix B.
 
@@ -174,7 +174,7 @@ at 120 turns in debug takes 21.8 s (`release-checklist.md` §2.9), and the test 
 ### 4.3. `bt_training`: the grids and their cost
 
 39 tests, but 9 of them are not property checks, but **grid runs** with a report
-(`max-brh-qa/out/scripted-ai-cycle*/report.md`); another 10 — match scenarios. The
+(`qa/out/scripted-ai-cycle*/report.md`); another 10 — match scenarios. The
 match count per test:
 
 | Test | Grid | Matches | Time |
@@ -216,7 +216,7 @@ runner it turns into a multiplier.
 
 ### 4.5. The CI model
 
-Now (`.github/workflows/ci.yml`, `max-brh-cicd/ci.sh`):
+Now (`.github/workflows/ci.yml`, `cicd/ci.sh`):
 
 - 3 test runs: default, `--features sound`, `--no-default-features`;
 - `cargo test --doc` after each;
@@ -325,7 +325,7 @@ way to remove the re-run; otherwise it is two processes with two grids.
    duplication only gives a `warning: unused attribute` and keeps the wrong reason —
    do not mix them). The test stays in the tree as a reproducer; it is **not** run
    in nightly until the fix. File the `QA-SOAK-CLOSE-HANG` ticket in
-   `max-brh-qa/plans/qa-backlog.md` when executing the plan.
+   `qa/plans/qa-backlog.md` when executing the plan.
 2. **Split the set with the nextest profiles** (no test-code edits):
    `ci` — without `binary(bt_training)`/`binary(soak)`; `nightly` — everything, the heavy
    tests in `test-group = "heavy"` (`max-threads = 1`), so the 39 tests do not
@@ -341,26 +341,26 @@ The expectation: the PR CI 45–60 min → **≤ 8 min** (one run) + 2–3 min o
 
 ### 6.2. P1 — the nightly script and workflow
 
-`max-brh-cicd/scripts/nightly.sh` (bash, like the other scripts):
+`cicd/scripts/nightly.sh` (bash, like the other scripts):
 
 ```bash
 #!/usr/bin/env bash
 # Nightly depth run: heavy AI grids, external projects, full QA/soak.
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT/max-brh"
+cd "$ROOT/game-client"
 cargo nextest run --profile nightly --run-ignored -E 'not binary(soak)'
 cargo test --doc
 cd "$ROOT/max-brh-server"      && cargo nextest run --workspace --retries 2
-cd "$ROOT/max-brh-qa-tools/art-bank" && cargo test --release
-cd "$ROOT/max-brh-qa-tools/remaster-encode" && cargo test --release
+cd "$ROOT/qa/tools/art-bank" && cargo test --release
+cd "$ROOT/qa/tools/remaster-encode" && cargo test --release
 # P4: soak remains a release gate (ci.sh stage 4/4) until the builtin close-hang is fixed.
 ```
 
 `.github/workflows/nightly.yml` — `schedule` (03:00) + `workflow_dispatch`;
 the runner — a self-hosted 8+ core one or `ubuntu-latest` with `timeout-minutes: 120`;
-the artifacts — `junit-nightly.xml`, the `max-brh-qa/out/scripted-ai-cycle*/` reports.
-The `max-original/` data — from a cache/artifact (as in the commit 357822f1), otherwise
+the artifacts — `junit-nightly.xml`, the `qa/out/scripted-ai-cycle*/` reports.
+The `origins/max-original/` data — from a cache/artifact (as in the commit 357822f1), otherwise
 the nightly loses half the gates.
 
 ### 6.3. P2 — merging the duplicates (1–3 days, Developer + QA)
@@ -432,7 +432,7 @@ future "silent hour" is caught as a failure in 6 min, not as a hung job.
 |---|---|---|---:|---:|
 | PR CI (default) | the fast set ≈3280 | 2 vCPU, cache | **≤ 8 min** total | 15–20 min (×3 configurations 45–60) |
 | PR CI (sound/headless) | ≈100 tests + `cargo check` | 2 vCPU | ≤ 3 min each | the full set ×2 |
-| Nightly | + bt 39, art-bank 135, server 371, soak | 16T, the data | **≤ 60 min** | ≈55 min of `max-brh` alone |
+| Nightly | + bt 39, art-bank 135, server 371, soak | 16T, the data | **≤ 60 min** | ≈55 min of `game-client` alone |
 | Release | the full CI + QA/golden + soak-100/120 + smoke | 8 Docker cores | **≤ 2 h** | P8: 566 s (the old set) |
 
 The PR-CI budget after P2: 644 − 215 ≈ 430 s of the sum; at 2 vCPU ≈ 4–5 min + the tail and
@@ -473,7 +473,7 @@ the build ≈ 7–8 min.
    (the P4 gate). The alternative — fix right away, but then the PR CI stays red/
    hung for the fix duration.
 2. **The nightly runner:** a self-hosted 8+ core one (with the data) or `ubuntu-latest`
-   (without the data, some gates skip)? That decides where `max-original/`
+   (without the data, some gates skip)? That decides where `origins/max-original/`
    and the report artifacts live.
 3. **The CI threshold:** "≤8 min" at 2 vCPU or "≤10 min" at 4 vCPU? The P2 budget is computed
    for 8 min.
@@ -489,7 +489,7 @@ the build ≈ 7–8 min.
 
 ```powershell
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
-cd max-brh
+cd game-client
 
 # the inventory
 cargo nextest list --workspace
@@ -510,12 +510,12 @@ cargo nextest run -p max_app -E 'binary(soak)'
 
 # the external projects
 cd ../max-brh-server;            cargo nextest run --workspace
-cd ../max-brh-qa-tools/art-bank; cargo test --release
+cd ../qa/tools/art-bank; cargo test --release
 ```
 
 ## Appendix B. The raw data and caveats
 
-- `max-brh-qa/out/test-audit-2026-12-04/` — the JUnit/logs of the measurements:
+- `qa/out/test-audit-2026-12-04/` — the JUnit/logs of the measurements:
   `fastsuite.junit.xml` (3281 run + 6 skip), `bt_parallel.junit.xml` (39 tests,
   298.6 s), `bt-serial-results.csv` (the 19 heavy ones separately),
   `full_parallel.log` (the full set without soak, 16 threads), `server.log`,

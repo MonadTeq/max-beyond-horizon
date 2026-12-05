@@ -142,7 +142,7 @@ far from alpha. Goals are closed only after the owner's explicit confirmation
 
 - **Status.** **Suspended** (owner decision 2026-12-05: focus on the client).
   The code is removed from the working tree (the history — in git), the gRPC
-  schemas — `max-brh/proto/`, the docs — `architecture/server/` (historical).
+  schemas — `game-client/proto/`, the docs — `architecture/server/` (historical).
   Return — via git history.
 
 ## 4. Agent responsibilities (summary)
@@ -175,8 +175,8 @@ far from alpha. Goals are closed only after the owner's explicit confirmation
 | Client (goals/modes) | [`architecture/client/README.md`](architecture/client/README.md), [`architecture/client/plan-modes.md`](architecture/client/plan-modes.md) |
 | Network/protocol | [`architecture/client/protocol.md`](architecture/client/protocol.md), [`architecture/client/barrier-flow.md`](architecture/client/barrier-flow.md), [`architecture/server/`](architecture/server/) |
 | 1:1 visuals | [`analysis/visual-1to1-status.md`](analysis/visual-1to1-status.md), [`analysis/visual-1to1-plan.md`](analysis/visual-1to1-plan.md) |
-| RE of the original | [`analysis/reverse-engineering.md`](analysis/reverse-engineering.md), `max-original-dasm/` |
-| Build/CI/release | [`development/build.md`](development/build.md), [`development/release-checklist.md`](development/release-checklist.md), `max-brh-cicd/` |
+| RE of the original | [`analysis/reverse-engineering.md`](analysis/reverse-engineering.md), `origins/max-original-dasm/` |
+| Build/CI/release | [`development/build.md`](development/build.md), [`development/release-checklist.md`](development/release-checklist.md), `cicd/` |
 
 ## 7. Already done (milestones)
 
@@ -195,10 +195,10 @@ far from alpha. Goals are closed only after the owner's explicit confirmation
   priority is fixed (Interplay → Klei → human).
 - Comments in code/scripts — in English (+ the `check_comments_language.py`
   CI lock).
-- Third-party vendoring: SDL3 from the `max-brh-vendor/SDL` submodule
+- Third-party vendoring: SDL3 from the `vendor/SDL` submodule
   (`MonadTeq/mtq-sdl`, 3.5.0) via `sdl3-src-fork`; the `sdl-from-source` build
   is verified.
-- The GitHub Workflow builds only the client (`max-brh`), with the SDL
+- The GitHub Workflow builds only the client (`game-client`), with the SDL
   submodule checkout.
 - The clans/teams/modes/research DSL is added to `domain-map.md`
   (Interplay+Klei); the names are canonized (Sacred Eight, Ayers Hand, Axis
@@ -209,7 +209,7 @@ far from alpha. Goals are closed only after the owner's explicit confirmation
   `next_team`/`end_round` + barriers) — the layer violation removed.
 - Full automatic engine coverage (phases 1–5, ~460 new tests, 790+ total in
   `max_core`): core/units/combat/economy/save/determinism/AI — every module
-  proven U+I+D. `max-brh-qa/plans/engine-coverage-plan.md`.
+  proven U+I+D. `qa/plans/engine-coverage-plan.md`.
 - The `GameUniverse` core facade — **stages A/B/C done** (2026-11-23/24): the
   facade over `GameState` → full encapsulation (`GameState` = `pub(crate)`) →
   network integration (`App<D: Dispatcher>`, `NetworkDispatcher` in the

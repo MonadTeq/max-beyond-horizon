@@ -6,7 +6,7 @@
 > (§6 "Stage B", §6 "Risks and mandatory gates", §7). Previous stage —
 > [`../development/game-universe-stage-a.md`](../development/game-universe-stage-a.md)
 > (done: the facade `GameUniverse<LocalDispatcher>` already exists in
-> `max-brh/crates/max_core/src/universe.rs`, `App` owns `universe`).
+> `game-client/crates/max_core/src/universe.rs`, `App` owns `universe`).
 >
 > **Executor role:** Developer (DeepSeek v4 Flash). On a discrepancy with the
 > architectural document or a doubt about behavior — stop, ask the Architect
@@ -119,15 +119,15 @@ diff)**.
 ## 1. Required reading before start
 
 - [`../architecture/client/game-universe-facade.md`](../architecture/client/game-universe-facade.md) — §1–§7 in full.
-- `max-brh/crates/max_core/src/universe.rs` — the current facade (stage A), in full.
-- `max-brh/crates/max_core/src/game.rs` — `GameState`: the structure (`:217-394`),
+- `game-client/crates/max_core/src/universe.rs` — the current facade (stage A), in full.
+- `game-client/crates/max_core/src/game.rs` — `GameState`: the structure (`:217-394`),
   the mutators, `tick` (`:2738`), `snapshot_bytes` (`:2829`), the barriers (`:2502-2598`).
-- `max-brh/crates/max_app/src/net.rs` — `TurnBarrierFsm` (`:1393-1583`),
+- `game-client/crates/max_app/src/net.rs` — `TurnBarrierFsm` (`:1393-1583`),
   `BarrierPending` (`:1599-1630`), `run_game_loop` (`:1824-2069`),
   `handle_session_event` (`:2072`).
-- `max-brh/crates/max_app/src/local.rs` — the consumer of `TurnNotice`
+- `game-client/crates/max_app/src/local.rs` — the consumer of `TurnNotice`
   (`local_next_team`, `:822`), `start_local_game` (`:619`).
-- `max-brh/crates/max_net/src/wire/{command,state}.rs` — `decode_command`/
+- `game-client/crates/max_net/src/wire/{command,state}.rs` — `decode_command`/
   `encode_command` (`command.rs:677/702`), `StateSync`/`to_core`/`state_sync_for`
   (`state.rs:218/577/600`).
 
@@ -140,7 +140,7 @@ diff)**.
 
 ### 2.1 `max_net`: encode/decode for `NetworkCommand`/`RemoteCommand`
 
-The file `max-brh/crates/max_net/src/wire/command.rs` (or a new
+The file `game-client/crates/max_net/src/wire/command.rs` (or a new
 `wire/network.rs`, registered in `wire/mod.rs`):
 
 1. `pub fn decode_network_command(kind: u8, r: &mut Reader<'_>) -> WireResult<NetworkCommand>`
@@ -154,8 +154,8 @@ The file `max-brh/crates/max_net/src/wire/command.rs` (or a new
    max_types::events::StateSyncPacket` (`state.rs:577`), but there is **no**
    reverse `from_core(StateSyncPacket) -> StateSync`. Add it (or encode
    `StateSyncPacket` directly), so that the encode direction of the facade DTO
-   works. `StateSyncPacket` is described in `max-brh/crates/max_types/src/events.rs:119`.
-4. Export the new functions from `max-brh/crates/max_net/src/lib.rs`
+   works. `StateSyncPacket` is described in `game-client/crates/max_types/src/events.rs:119`.
+4. Export the new functions from `game-client/crates/max_net/src/lib.rs`
    (`:55-59`).
 
 Criterion: `cargo test -p max_net` green; the round-trip
@@ -164,7 +164,7 @@ Criterion: `cargo test -p max_net` green; the round-trip
 
 ### 2.2 `NetworkDispatcher` + verbatim move of the FSM
 
-A new file `max-brh/crates/max_app/src/net/dispatcher.rs` (or a struct in `net.rs`).
+A new file `game-client/crates/max_app/src/net/dispatcher.rs` (or a struct in `net.rs`).
 
 1. Move **verbatim** into the `NetworkDispatcher` module:
    - `BarrierPhase` (`net.rs:1360-1384`),
@@ -193,7 +193,7 @@ A new file `max-brh/crates/max_app/src/net/dispatcher.rs` (or a struct in `net.r
 
 ### 2.3 Switching the network driver to the facade path
 
-In `max-brh/crates/max_app/src/net.rs`:
+In `game-client/crates/max_app/src/net.rs`:
 
 1. `run_game_loop` (`:1824-2069`), `pump_events` (`:1638`),
    `handle_session_event` (`:2072`) stop calling
@@ -230,7 +230,7 @@ the existing FSM tests (`net.rs:2219-2920`) pass, including against the new
 > While `GameState` is still `pub`; nothing breaks. Prepares the surface onto
 > which the tests move in §4, and `max_app` in §6.
 
-The file `max-brh/crates/max_core/src/universe.rs`:
+The file `game-client/crates/max_core/src/universe.rs`:
 
 1. **Config/test layer of `GameUniverse` (pub)** — a passthrough to the setup
    mutators that are absent from `Command` (ADR §6, risk 2): `spawn_unit` (`game.rs:1311`),
@@ -267,7 +267,7 @@ Criterion: `cargo check -p max_core` green; the existing phase 1–5 tests have
 
 ### 4.1 Helpers in `tests/support/mod.rs`
 
-The file `max-brh/crates/max_core/tests/support/mod.rs` (`:20-136`):
+The file `game-client/crates/max_core/tests/support/mod.rs` (`:20-136`):
 
 1. `game()` (`:20`) and `fog_game()` (`:37`) → return
    `GameUniverse<LocalDispatcher>` (configuration through the config layer of §3).
@@ -279,7 +279,7 @@ The file `max-brh/crates/max_core/tests/support/mod.rs` (`:20-136`):
 
 ### 4.2 Mechanical migration of `tests/*.rs`
 
-The files `max-brh/crates/max_core/tests/*.rs` (≈50 files: `phase1_*`, `phase2_*`,
+The files `game-client/crates/max_core/tests/*.rs` (≈50 files: `phase1_*`, `phase2_*`,
 `phase3_*`, `phase4_*`, `phase5_*`, `ai_*`, `p7.rs`, `builder_cancel.rs`, …):
 
 1. `GameState::new()/with_setup()/from_save()` → the facade constructors of §3;
@@ -333,7 +333,7 @@ command scenarios, with explicit shift compensation.
 > While `GameState` is still `pub`; a mechanical migration of the calls with full
 > type information. After that `App::state()/state_mut()` can be deleted.
 
-The files `max-brh/crates/max_app/src/{lib,local,net,hud,ui,render,qa/runner,
+The files `game-client/crates/max_app/src/{lib,local,net,hud,ui,render,qa/runner,
 saveload,preferences,soak,menu*}.rs` (≈298 call sites, see `lib.rs`):
 
 1. Reads `self.state().X` → `self.state_ref().X` (or `EventStream` for
@@ -372,7 +372,7 @@ temporary delegates until §7).
 > One indivisible step: privacy + `pub(crate)` + removal of
 > `state()/state_mut()/into_state`. Performed only after §6 is green.
 
-The file `max-brh/crates/max_core/src/game.rs`:
+The file `game-client/crates/max_core/src/game.rs`:
 
 1. `pub struct GameState` (`game.rs:217`) → **`pub(crate) struct GameState`**; the fields
    (`:217-394`) — drop `pub`; the struct is **no longer** re-exported from
@@ -396,10 +396,10 @@ The file `max-brh/crates/max_core/src/game.rs`:
    `pub(crate)`. The read-only ones (`unit`/`unit_list`/`units_at`/`presentation`/
    `*_barrier`/`*_barrier_reached`/`state_checksum`/`state_digest`/
    `snapshot_bytes`) — remain `pub` (they are seen by `StateRef`, `universe.rs:366`).
-3. `max-brh/crates/max_core/src/universe.rs`: remove `state()` (`:649`),
+3. `game-client/crates/max_core/src/universe.rs`: remove `state()` (`:649`),
    `state_mut()` (`:654`), `into_state()` (`:698`); make sure that the facade is the only
    public entry point.
-4. `max-brh/crates/max_app/src/lib.rs`: remove `App::state()` (`:879`),
+4. `game-client/crates/max_app/src/lib.rs`: remove `App::state()` (`:879`),
    `App::state_mut()` (`:886`); the fields `universe`/`universe_events`/`turn_events`
    (`:549/552/559`) are the only access points.
 
@@ -450,7 +450,7 @@ neither in `App` nor in the facade; `into_state` is absent.
 > `submit_remote`/`drain_outgoing`), which does not mention `GameState` and does not violate the DoD.
 
 **Full check** (as in [`../build.md`](../build.md)):
-`bash ci.sh` (`max-brh-cicd/ci.sh`). Quick iteration —
+`bash ci.sh` (`cicd/ci.sh`). Quick iteration —
 `cargo test -p max_core` / `cargo test -p max_app`.
 
 ## 10. Step 7 (OPTIONAL, "on demand") — field-level `StateDelta` diff
@@ -459,7 +459,7 @@ neither in `App` nor in the facade; `into_state` is absent.
 > `State` over the network is expensive (owner decision §7.3; ADR §3 "coarse delta
 > now"). Not part of the mandatory scope.
 
-1. In `max-brh/crates/max_core/src/universe.rs` extend `StateDelta`
+1. In `game-client/crates/max_core/src/universe.rs` extend `StateDelta`
    (`:463-472`) with a `dirty: DirtySet<UnitId>` field.
 2. `DirtySet<UnitId>` — change tracking at the unit mutation points:
    `spawn_unit` (`game.rs:1311`), `write_unit` (`:880`), `destroy_unit`

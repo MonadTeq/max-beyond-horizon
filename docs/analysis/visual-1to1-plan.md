@@ -5,7 +5,7 @@
 
 Summary: what is already 1:1, what remains and in what order to do it. The
 source of truth for the details is [visual-1to1-status.md](visual-1to1-status.md)
-(sections §1–§30) and the Test-Suite `max-brh-qa/suite/`.
+(sections §1–§30) and the Test-Suite `qa/suite/`.
 
 ## 0. Already done 1:1 (for context)
 

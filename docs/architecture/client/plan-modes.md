@@ -13,7 +13,7 @@ The client is visually **indistinguishable from the original** (every screen —
 the resources and layout of the C++ port); at the base is the project's Rust
 architecture (max_core — the full deterministic simulation with AI, max_net —
 the network, max_app — UI/loop).
-Oracle: `max-cpp-port/` (not modified). Visual status: `max-brh-docs/visual-1to1-status.md`.
+Oracle: `origins/max-cpp-port/` (not modified). Visual status: `docs/visual-1to1-status.md`.
 
 ## Modes
 
@@ -75,7 +75,7 @@ the `MXLS` round-trip after a turn, loading V70 into a local match;
 `max_app/tests/start_phases.rs` (10) — mobilization, the choice of the landing
 site, the order of the hot-seat phases, AI sites, determinism.
 
-**Frames**: `cargo run -p max_app --no-default-features --example sp_frames -- ../max-original ../build`
+**Frames**: `cargo run -p max_app --no-default-features --example sp_frames -- ../origins/max-original ../build`
 → `build/sp-options.png`, `sp-planets.png`, `sp-players.png`, `sp-game.png`,
 `sp-victory.png`, `sp-defeat.png`.
 
@@ -90,7 +90,7 @@ site, the order of the hot-seat phases, AI sites, determinism.
   and the barriers) is not ported 1:1.
 * The clans (`ClanSelectMenu`) are not ported; the Help screens (`PLANET_SETUP`,
   `NEW_GAME_SETUP`, `OPTIONS_SETUP`, `CARGO_SETUP`) and `ResearchMenu` are closed
-  in P8 (see `max-brh-docs/analysis/visual-1to1-status.md` §13).
+  in P8 (see `docs/analysis/visual-1to1-status.md` §13).
 * Production (`ProgressBuildState`: `SpawnNewUnits`, `ResearchMenu_NewTurn`) is
   ported: P2 — the `ProductionManager` queue/spawn, P6 — research
   (`max_core::research`, Research Center power) and purchased upgrades
@@ -124,7 +124,7 @@ The port: `max_app/src/pregame.rs` (the phase queue), `mobilize.rs` (CargoMenu),
 `landing.rs` (SelectSite); the results go to `LocalSetup::start_positions` /
 `team_loadouts` / `team_gold` → `NewGameConfig::deployments` →
 `deploy_starting_units_with`. The AI sites — `setup::ai_choose_starting_position`.
-Details and simplifications: `max-brh-docs/analysis/visual-1to1-status.md` §11.
+Details and simplifications: `docs/analysis/visual-1to1-status.md` §11.
 
 ### M-HS — Hot-seat (2–4 players on one PC) — **implemented (v1.2)**
 
@@ -220,7 +220,7 @@ change of the player the selection is reset), the blocking of the input during t
 transition window, the drawing of the window (`HELPFRAM` + the `OK` button + the text), `Hot Seat Menu` in
 the 640×480 frame and `Multiplayer Menu`.
 
-**Frames**: `cargo run -p max_app --no-default-features --example sp_frames -- ../max-original ../build`
+**Frames**: `cargo run -p max_app --no-default-features --example sp_frames -- ../origins/max-original ../build`
 → `build/hs-players.png` (Hot Seat Menu, 2 humans + an AI),
 `build/hs-turn.png` (the "Red Team: Begin turn." window), `build/hs-turn2.png`
 (the GREEN window), `build/hs-game.png` (the second human's turn), `build/hs-ai.png`
@@ -298,7 +298,7 @@ variant, the fallback switched off.
   — Create immediately `InSession`, `CreateGame` once, `ListGames` not
   repeated.
 
-**A live smoke** — `bash max-brh-cicd/scripts/live-smoke.sh 10` **without**
+**A live smoke** — `bash cicd/scripts/live-smoke.sh 10` **without**
 `--handshake-patches`: both clients get `TP 03 GameData`, reconnect
 with the 64-character hash and pass 10 turns; the script checks
 `data_hash=<hex>(64)` and the absence of `Session failed` in `a.log`/`b.log`.
@@ -318,5 +318,5 @@ a screenshot as evidence.
 
 - The visuals: all screens follow the C++ resources; the regression comparison of the frames against the goldens of the C++ port
   (`build/run/dbg.png`, `build/smoke-window.png`).
-- The tests: all the tests of the max-brh workspace pass; the smoke scripts are repeatable.
+- The tests: all the tests of the game-client workspace pass; the smoke scripts are repeatable.
 - The artifact: the Windows UI + Linux are rebuilt after each stage.

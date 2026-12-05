@@ -2,9 +2,9 @@
 
 - **Date:** 2026-11-25
 - **Role:** QA
-- **Area:** the `max-brh` workspace (6 crates)
+- **Area:** the `game-client` workspace (6 crates)
 - **Status:** read-only; the code, the tests and the oracles were not changed, no commit was made.
-- **The acceptance rules:** `max-brh-docs/development/test-organization.md` — Q1 (does the test
+- **The acceptance rules:** `docs/development/test-organization.md` — Q1 (does the test
   fail on a regression) and Q6 (does it check a property or just "call it and not fail").
 
 ---
@@ -47,7 +47,7 @@ markers are absent from the set.
 | `max_app` | 874 | `max_assets` | 87 |
 | `max_render` | 113 | `max_types` | 33 |
 
-The actual run source: `max-brh/target/nextest/ci/junit.xml`
+The actual run source: `game-client/target/nextest/ci/junit.xml`
 (`tests=2153, failures=0, skipped=0`, timestamp 2026-11-25T17:53). The "~1978" figure from
 the task statement is not reproduced by any available report; the audit covers all
 2114 functions. The `max-brh-server` workspace (a separate workspace, 381 functions)
@@ -91,8 +91,8 @@ signs are recorded (markers, dead data paths, tautologies).
 
 | Test | File:line | Category | The justification | The action |
 |---|---|---|---|---|
-| `select_starting_position_is_within_map` | `max-brh/crates/max_core/src/ai/ai_tests.rs:59` | trivial | The body: `GameState::new()`, a call to `ai_select_starting_position`, `let _ = world.rng.state();`. Not a single `assert`; the name promises "within the map", but the position is not checked. The test passes if the function does not panic. Q6: "call it and not fail". | strengthen: check `is_inside_map`/the valid start zone (or delete as a duplicate of the `ai_*` scenarios) |
-| `enum_roundtrip_is_exhaustive` | `max-brh/crates/max_types/src/enums_tests.rs:168` | trivial | A `0..=u8::MAX` loop and `let _ = TeamKind::try_from(raw);` for 16 enums: the result is discarded, there are no checks; only a panic is caught. The round-trip is already checked with `assert_eq!` in `all_u8_enums_roundtrip`/`all_enums_roundtrip_u16`. | strengthen: `assert!(T::try_from(raw).is_ok())`/compare the `COUNT`; otherwise delete |
+| `select_starting_position_is_within_map` | `game-client/crates/max_core/src/ai/ai_tests.rs:59` | trivial | The body: `GameState::new()`, a call to `ai_select_starting_position`, `let _ = world.rng.state();`. Not a single `assert`; the name promises "within the map", but the position is not checked. The test passes if the function does not panic. Q6: "call it and not fail". | strengthen: check `is_inside_map`/the valid start zone (or delete as a duplicate of the `ai_*` scenarios) |
+| `enum_roundtrip_is_exhaustive` | `game-client/crates/max_types/src/enums_tests.rs:168` | trivial | A `0..=u8::MAX` loop and `let _ = TeamKind::try_from(raw);` for 16 enums: the result is discarded, there are no checks; only a panic is caught. The round-trip is already checked with `assert_eq!` in `all_u8_enums_roundtrip`/`all_enums_roundtrip_u16`. | strengthen: `assert!(T::try_from(raw).is_ok())`/compare the `COUNT`; otherwise delete |
 
 The other 11 "assert-less" candidates are false positives: `round_trip(...)`
 (`wire_tests.rs:14`), `run_build_cycle(...)` (`build_lifecycle_interactive.rs:171`),
@@ -103,14 +103,14 @@ and `assert_serialize::<T>()` are compile-time "locks" (D7), a regression is cau
 
 | Test(s) | File:line | Category | The justification | The action |
 |---|---|---|---|---|
-| `corvette_sea_stealth_coverage_reveals_the_submarine` ↔ `c3_corvette_sea_stealth_reveals_the_submarine` | `max-brh/crates/max_core/tests/submarine_stealth.rs:116` ↔ `max-brh/crates/max_core/tests/invariants_combat_property.rs:210` | duplicate | One scenario (Tank+Submarine at (10,10)/(12,10), a Corvette at (14,10), `update_visibility_status`), the same 3 checks (`heat_map_stealth_sea > 0`, RED's visibility, GREEN's visibility). The property version is a superset (6 offsets), the single one adds nothing except `image_base == 8`. | delete the single one (move `image_base` to the property test if needed) |
-| `submarine_is_hidden_from_an_ordinary_scan` ↔ `c3_submarine_is_hidden_from_an_ordinary_scan` | `max-brh/crates/max_core/tests/submarine_stealth.rs:80` ↔ `max-brh/crates/max_core/tests/invariants_combat_property.rs:153` | duplicate | The same 4 checks (`ai_heat_map_complete > 0`, `stealth_sea == 0`, hidden from RED, visible to GREEN); the property test repeats them for 6 offsets. | delete the single one |
-| `complex_transfer_negative_drains_members_in_order` ↔ `complex_transfer_negative_uses_buildings_in_stationary_order` | `max-brh/crates/max_core/src/transfer_tests.rs:131` ↔ `max-brh/crates/max_core/tests/transfer.rs:618` | duplicate | One property: `complex_transfer(..., -15)` drains two `MaterialStorage` (10 each) in the stationary-list order → 0 and 5. They differ only in the complex assembly and the presence of a mine in the integration version; the expected values are the same. | keep one (the integration one), delete/shrink the other to a `complex.raw` check |
-| `end_local_turn_and_submit_06_are_distinguishable` ↔ `end_local_turn_and_submit_06_are_distinguishable` | `max-brh/crates/max_core/src/universe/scenario_tests/gate3.rs:1062` ↔ `max-brh/crates/max_core/src/universe/scenario_tests/turn.rs:235` | duplicate | One name and one property: `end_local_turn` applies 06 immediately and moves the machine, `submit(06)` only enqueues. 4 identical asserts; the `turn.rs` version is fuller (`round_team`, the turn notices). | delete the copy in `gate3.rs`, keep `turn.rs` (or merge into one scenario) |
-| `main_menu_opens_the_local_setup_and_escape_goes_back` ↔ `screen_routes_setup_to_start_local_and_back` | `max-brh/crates/max_app/src/ui_tests.rs:114` ↔ `max-brh/crates/max_app/tests/local_sp.rs:355` | duplicate (partial) | The common core: MainMenu → NewGameMenu → Custom Game → LocalSetup, two Escs back; 3 identical asserts. `local_sp` additionally drives Players → PreGame. | keep `local_sp`, remove the duplicated routing from `ui_tests` (keep only the unit-level specific parts) |
-| `render_map_into_paints_exactly_the_visible_tiles` ↔ `map_view_fills_the_whole_screen_with_visible_tiles` | `max-brh/crates/max_render/src/map_render_tests.rs:288` ↔ `max-brh/crates/max_render/tests/render_pure.rs:384` | duplicate (partial) | The same 512×384 Viewport and the same `painted == range.count()` property; they differ in the map (uniform water vs a sample) and the color checks. | consolidate: the counter/coverage — in one test, the color checks — separately; otherwise keep the integration one |
-| `parses_real_v70_save_completely` ↔ `save1_header_matches_original_file`; `save1_all_sections_are_present` | `max-brh/crates/max_core/src/save_tests.rs:9` ↔ `max-brh/crates/max_core/tests/v70_save.rs:25`, `max-brh/crates/max_core/tests/v70_save.rs:96` | duplicate (a 3-cluster) | The same SAVE1.CAM: 6 identical asserts on the header/IniOptions with `save1_header…` and 20 identical ones on teams/game/lists/hash with `save1_all_sections…`; the integration ones additionally check separate fields (team names, timers), but the fixture-contract core is duplicated. | keep one level (the integration ones as the fixture contract), shrink the unit one to the structure/parser |
-| `round_trip_is_byte_identical` ↔ `save1_round_trip_is_byte_identical`; `save2_round_trip_is_byte_identical` | `max-brh/crates/max_core/src/save_tests.rs:93` ↔ `max-brh/crates/max_core/tests/v70_save.rs:160`, `max-brh/crates/max_core/tests/v70_save.rs:259` | duplicate (a 3-cluster) | One property: parse(SAVE1) → to_bytes() is byte-equal to the source; the integration version additionally runs SAVE2. | keep the integration one (2 fixtures), delete/shrink the unit one |
+| `corvette_sea_stealth_coverage_reveals_the_submarine` ↔ `c3_corvette_sea_stealth_reveals_the_submarine` | `game-client/crates/max_core/tests/submarine_stealth.rs:116` ↔ `game-client/crates/max_core/tests/invariants_combat_property.rs:210` | duplicate | One scenario (Tank+Submarine at (10,10)/(12,10), a Corvette at (14,10), `update_visibility_status`), the same 3 checks (`heat_map_stealth_sea > 0`, RED's visibility, GREEN's visibility). The property version is a superset (6 offsets), the single one adds nothing except `image_base == 8`. | delete the single one (move `image_base` to the property test if needed) |
+| `submarine_is_hidden_from_an_ordinary_scan` ↔ `c3_submarine_is_hidden_from_an_ordinary_scan` | `game-client/crates/max_core/tests/submarine_stealth.rs:80` ↔ `game-client/crates/max_core/tests/invariants_combat_property.rs:153` | duplicate | The same 4 checks (`ai_heat_map_complete > 0`, `stealth_sea == 0`, hidden from RED, visible to GREEN); the property test repeats them for 6 offsets. | delete the single one |
+| `complex_transfer_negative_drains_members_in_order` ↔ `complex_transfer_negative_uses_buildings_in_stationary_order` | `game-client/crates/max_core/src/transfer_tests.rs:131` ↔ `game-client/crates/max_core/tests/transfer.rs:618` | duplicate | One property: `complex_transfer(..., -15)` drains two `MaterialStorage` (10 each) in the stationary-list order → 0 and 5. They differ only in the complex assembly and the presence of a mine in the integration version; the expected values are the same. | keep one (the integration one), delete/shrink the other to a `complex.raw` check |
+| `end_local_turn_and_submit_06_are_distinguishable` ↔ `end_local_turn_and_submit_06_are_distinguishable` | `game-client/crates/max_core/src/universe/scenario_tests/gate3.rs:1062` ↔ `game-client/crates/max_core/src/universe/scenario_tests/turn.rs:235` | duplicate | One name and one property: `end_local_turn` applies 06 immediately and moves the machine, `submit(06)` only enqueues. 4 identical asserts; the `turn.rs` version is fuller (`round_team`, the turn notices). | delete the copy in `gate3.rs`, keep `turn.rs` (or merge into one scenario) |
+| `main_menu_opens_the_local_setup_and_escape_goes_back` ↔ `screen_routes_setup_to_start_local_and_back` | `game-client/crates/max_app/src/ui_tests.rs:114` ↔ `game-client/crates/max_app/tests/local_sp.rs:355` | duplicate (partial) | The common core: MainMenu → NewGameMenu → Custom Game → LocalSetup, two Escs back; 3 identical asserts. `local_sp` additionally drives Players → PreGame. | keep `local_sp`, remove the duplicated routing from `ui_tests` (keep only the unit-level specific parts) |
+| `render_map_into_paints_exactly_the_visible_tiles` ↔ `map_view_fills_the_whole_screen_with_visible_tiles` | `game-client/crates/max_render/src/map_render_tests.rs:288` ↔ `game-client/crates/max_render/tests/render_pure.rs:384` | duplicate (partial) | The same 512×384 Viewport and the same `painted == range.count()` property; they differ in the map (uniform water vs a sample) and the color checks. | consolidate: the counter/coverage — in one test, the color checks — separately; otherwise keep the integration one |
+| `parses_real_v70_save_completely` ↔ `save1_header_matches_original_file`; `save1_all_sections_are_present` | `game-client/crates/max_core/src/save_tests.rs:9` ↔ `game-client/crates/max_core/tests/v70_save.rs:25`, `game-client/crates/max_core/tests/v70_save.rs:96` | duplicate (a 3-cluster) | The same SAVE1.CAM: 6 identical asserts on the header/IniOptions with `save1_header…` and 20 identical ones on teams/game/lists/hash with `save1_all_sections…`; the integration ones additionally check separate fields (team names, timers), but the fixture-contract core is duplicated. | keep one level (the integration ones as the fixture contract), shrink the unit one to the structure/parser |
+| `round_trip_is_byte_identical` ↔ `save1_round_trip_is_byte_identical`; `save2_round_trip_is_byte_identical` | `game-client/crates/max_core/src/save_tests.rs:93` ↔ `game-client/crates/max_core/tests/v70_save.rs:160`, `game-client/crates/max_core/tests/v70_save.rs:259` | duplicate (a 3-cluster) | One property: parse(SAVE1) → to_bytes() is byte-equal to the source; the integration version additionally runs SAVE2. | keep the integration one (2 fixtures), delete/shrink the unit one |
 
 A note: the unit ↔ integration overlap itself is acceptable (different API levels),
 but in the listed pairs **the same fixture constants and the same expectations** are duplicated,
@@ -144,7 +144,7 @@ such cases fall into 4.5 (the tautologies/skips), not this category.
   that is not a skip, but by the JUnit count only one branch is active.
 
 This matches D6/Q1: no ignores without a backlog. Important: the `retries` in
-`max-brh/.config/nextest.toml` (1 by default, 2 in `ci`, 3 for the P2P gates) are not
+`game-client/.config/nextest.toml` (1 by default, 2 in `ci`, 3 for the P2P gates) are not
 `#[ignore]`; nextest marks a repeat as FLAKY, not pass. A separate risk — the flaky
 P2P gates, but that is outside the five categories (Q3).
 
@@ -152,11 +152,11 @@ P2P gates, but that is outside the five categories (Q3).
 
 #### (a) The skip before the first check — 251 tests in 60 files
 
-The typical code (an example from `max-brh/crates/max_app/tests/build_site.rs:29-46`):
+The typical code (an example from `game-client/crates/max_app/tests/build_site.rs:29-46`):
 
 ```rust
 fn app_with_assets() -> Option<App> {
-    let max_res = repo_path("max-original/MAX.RES");
+    let max_res = repo_path("origins/max-original/MAX.RES");
     let patches = repo_path("assets/PATCHES.RES");
     if !max_res.is_file() || !patches.is_file() { return None; }   // no data — None
     ...
@@ -174,28 +174,28 @@ it is "call it and not fail" in an even weaker form — it does not even call.
 
 | Test (an example) | File:line | Category | The justification | The action |
 |---|---|---|---|---|
-| `assets_integration_smoke` | `max-brh/crates/max_app/tests/app.rs:659` | always-green (conditional) | `if !max_res.is_file() \|\| !patches.is_file() { eprintln!("пропуск"); return; }` (quoted code, RU: "skip") before the first assert; without `assets/PATCHES.RES` the test is green with no checks | an explicit skip with a backlog / the data in CI |
-| `played_game_saves_as_v70_and_loads_in_a_fresh_app` | `max-brh/crates/max_app/tests/save_load.rs:119` | always-green (conditional) | `let Some(mut app) = local_app(&dir) else { return; };` — without `MAX.RES` a return before the asserts | the same |
-| `attack_item_toggles_targeting_mode` | `max-brh/crates/max_app/tests/unit_menu_actions.rs:63` | always-green (conditional) | `if !app.local_active() { return; }` — on a failed local-game start the test does not check the targeting-mode toggle | the same + fail if the start is mandatory |
-| `debug_layout_matches_the_cpp_window_uly_algorithm` | `max-brh/crates/max_app/src/preferences_tests.rs:63` | always-green (conditional) | `if !DEBUG_SECTION_BUILT { return; }` — no checks in a release run; the current CI is debug, so there the test runs | not critical; in release runs — an explicit skip |
-| `increase_and_decrease_move_the_mine_counters` | `max-brh/crates/max_app/src/allocmenu_tests.rs:126` | always-green (conditional) | `if menu.capacity_of(MiningKind::Raw) == 0 { return; }` — at a zero capacity the scenario is silently skipped | make the precondition a fixture assert |
+| `assets_integration_smoke` | `game-client/crates/max_app/tests/app.rs:659` | always-green (conditional) | `if !max_res.is_file() \|\| !patches.is_file() { eprintln!("пропуск"); return; }` (quoted code, RU: "skip") before the first assert; without `assets/PATCHES.RES` the test is green with no checks | an explicit skip with a backlog / the data in CI |
+| `played_game_saves_as_v70_and_loads_in_a_fresh_app` | `game-client/crates/max_app/tests/save_load.rs:119` | always-green (conditional) | `let Some(mut app) = local_app(&dir) else { return; };` — without `MAX.RES` a return before the asserts | the same |
+| `attack_item_toggles_targeting_mode` | `game-client/crates/max_app/tests/unit_menu_actions.rs:63` | always-green (conditional) | `if !app.local_active() { return; }` — on a failed local-game start the test does not check the targeting-mode toggle | the same + fail if the start is mandatory |
+| `debug_layout_matches_the_cpp_window_uly_algorithm` | `game-client/crates/max_app/src/preferences_tests.rs:63` | always-green (conditional) | `if !DEBUG_SECTION_BUILT { return; }` — no checks in a release run; the current CI is debug, so there the test runs | not critical; in release runs — an explicit skip |
+| `increase_and_decrease_move_the_mine_counters` | `game-client/crates/max_app/src/allocmenu_tests.rs:126` | always-green (conditional) | `if menu.capacity_of(MiningKind::Raw) == 0 { return; }` — at a zero capacity the scenario is silently skipped | make the precondition a fixture assert |
 
 All the 251 tests use one of these patterns; the name-by-name list — Appendix A.
 
 The systemic evidence:
 
 1. The current run's JUnit: `skipped = 0` — the skips are invisible both in the report and in the CI artifacts.
-2. `.github/workflows/ci.yml` checks out only the `max-brh-vendor/SDL` submodule; the
-   `max-cpp-port` submodule (with it `max-cpp-port/assets/PATCHES.RES`) is absent in GitHub CI.
-3. `git ls-files`: `max-original/MAX.RES` is **tracked**, and `assets/PATCHES.RES` —
+2. `.github/workflows/ci.yml` checks out only the `vendor/SDL` submodule; the
+   `origins/max-cpp-port` submodule (with it `origins/max-cpp-port/assets/PATCHES.RES`) is absent in GitHub CI.
+3. `git ls-files`: `origins/max-original/MAX.RES` is **tracked**, and `assets/PATCHES.RES` —
    **not** (README: the original data is not part of the repository; `build.md` expects
    `assets/PATCHES.RES` in the root).
 4. In the current working directory `MAX.RES` exists, and `assets/PATCHES.RES` — does not: up to ~125
    tests of 23 files with the "hard" `repo_path("assets/PATCHES.RES")` (an upper estimate)
    already return before the asserts. In GitHub CI `MAX.RES` is present (tracked), and
-   `assets/PATCHES.RES` and `max-cpp-port` are not, so there a subset
+   `assets/PATCHES.RES` and `origins/max-cpp-port` are not, so there a subset
    depending on those paths triggers. The full 251 — the upper bound over all data-less environments
-   (a local checkout without `max-original`, custom data directories, a release run).
+   (a local checkout without `origins/max-original`, custom data directories, a release run).
 
 The breakdown by the reason (the guard condition): the data/assets — 229, `local_active()`/
 a failed game start — 10, `menu.capacity_* == 0` — 7, `DEBUG_SECTION_BUILT`
@@ -213,10 +213,10 @@ The full per-file table and the name-by-name list — Appendix A.
 
 | Test | File:line | Category | The justification | The action |
 |---|---|---|---|---|
-| `order_values_preserve_unit_and_boundaries` | `max-brh/crates/max_core/src/order_tests.rs:42` | always-green (a part of the asserts) | `assert_eq!(order, order.clone())` — cannot fail for a derived-`Clone`; `Order::Build{…} == Order::Build{…}` (two identical literals), `Order::Mode{…} == Order::Mode{…}`, `Order::EndTurn == Order::EndTurn` — a constant compared with itself. Only the `match` and `assert_ne!(order, empty-route)` are real. | delete the tautological `assert_eq!` (keep the match/`assert_ne!`), or replace with a wire round-trip |
-| `attack_targets_distinguish_unit_from_cell` | `max-brh/crates/max_core/src/order_tests.rs:93` | always-green (a part of the asserts) | `assert_eq!(Target::Unit(NO_ID), Target::Unit(NO_ID))` and `Target::Cell(i16::MIN, i16::MAX)` with itself — cannot fail. The `assert_ne!(Unit, Cell)` and the `match` with `is_no_id()` are meaningful. | delete the two self-comparisons |
-| `state_ref_is_the_canonical_state_of_the_app` | `max-brh/crates/max_app/tests/universe_app.rs:44` | always-green (a part of the asserts) | Two `assert_eq!(app.state_ref().turn_counter(), app.state_ref().turn_counter())` and the same for `active_turn_team()` — the same call on both sides. Only the first check `snapshot_bytes() == snapshot()` is meaningful. | delete the two self-comparisons, keep the canonical-bytes check |
-| `default_backend_without_sound_feature_is_silent` | `max-brh/crates/max_app/src/audio_tests.rs:176` | always-green (under `--features sound`) | The "silent" checks are wrapped in `#[cfg(not(feature = "sound"))]`; in a sound run the block is cut out, only `let _ = player.is_audible();` remains — the test cannot fail (except a panic). CI runs both configurations. | attach `#[cfg(not(feature = "sound"))]` to the whole test (or check the invariant in both configurations) |
+| `order_values_preserve_unit_and_boundaries` | `game-client/crates/max_core/src/order_tests.rs:42` | always-green (a part of the asserts) | `assert_eq!(order, order.clone())` — cannot fail for a derived-`Clone`; `Order::Build{…} == Order::Build{…}` (two identical literals), `Order::Mode{…} == Order::Mode{…}`, `Order::EndTurn == Order::EndTurn` — a constant compared with itself. Only the `match` and `assert_ne!(order, empty-route)` are real. | delete the tautological `assert_eq!` (keep the match/`assert_ne!`), or replace with a wire round-trip |
+| `attack_targets_distinguish_unit_from_cell` | `game-client/crates/max_core/src/order_tests.rs:93` | always-green (a part of the asserts) | `assert_eq!(Target::Unit(NO_ID), Target::Unit(NO_ID))` and `Target::Cell(i16::MIN, i16::MAX)` with itself — cannot fail. The `assert_ne!(Unit, Cell)` and the `match` with `is_no_id()` are meaningful. | delete the two self-comparisons |
+| `state_ref_is_the_canonical_state_of_the_app` | `game-client/crates/max_app/tests/universe_app.rs:44` | always-green (a part of the asserts) | Two `assert_eq!(app.state_ref().turn_counter(), app.state_ref().turn_counter())` and the same for `active_turn_team()` — the same call on both sides. Only the first check `snapshot_bytes() == snapshot()` is meaningful. | delete the two self-comparisons, keep the canonical-bytes check |
+| `default_backend_without_sound_feature_is_silent` | `game-client/crates/max_app/src/audio_tests.rs:176` | always-green (under `--features sound`) | The "silent" checks are wrapped in `#[cfg(not(feature = "sound"))]`; in a sound run the block is cut out, only `let _ = player.is_audible();` remains — the test cannot fail (except a panic). CI runs both configurations. | attach `#[cfg(not(feature = "sound"))]` to the whole test (or check the invariant in both configurations) |
 
 Separately (not in the counter): `menu_tests.rs:206` and `menu_tests.rs:245` check the
 `PLANETSE`/`MULTGAME` background inside an `if let Some(...)` without an `else` — without the
@@ -254,7 +254,7 @@ performed edits.
 
 ## Appendix A. The silent skips: 251 tests by file
 
-The paths are relative to `max-brh/`; `:NNN` — the test declaration line.
+The paths are relative to `game-client/`; `:NNN` — the test declaration line.
 
 | File | Skips | The reason | The test examples |
 |---|---:|---|---|
@@ -388,17 +388,17 @@ The paths are relative to `max-brh/`; `:NNN` — the test declaration line.
 
 ```text
 # the inventory
-grep -R --include='*.rs' -E '^\s*#\[(tokio::)?test' max-brh/crates | wc -l        # 2114
-grep -R --include='*.rs' -E '#\[(ignore|should_panic)' max-brh/crates | wc -l    # 0
+grep -R --include='*.rs' -E '^\s*#\[(tokio::)?test' game-client/crates | wc -l        # 2114
+grep -R --include='*.rs' -E '#\[(ignore|should_panic)' game-client/crates | wc -l    # 0
 
 # always-green: a return before the first check
 # (a script: parsing the bodies with brace balancing; the guard position < the first assert's position)
 
 # the JUnit
-max-brh/target/nextest/ci/junit.xml  # tests=2153 skipped=0 failures=0
+game-client/target/nextest/ci/junit.xml  # tests=2153 skipped=0 failures=0
 
 # the data
-git ls-files --error-unmatch max-original/MAX.RES        # OK (tracked)
+git ls-files --error-unmatch origins/max-original/MAX.RES        # OK (tracked)
 git ls-files --error-unmatch assets/PATCHES.RES          # an error: not tracked
 ```
 

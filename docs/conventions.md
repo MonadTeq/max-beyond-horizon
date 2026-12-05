@@ -27,7 +27,7 @@
    `Cargo.lock`, `max-brh-assets/hd/sources_x2/`, `max-brh-assets/hd/meta/`.
    Every derivative must state how to recreate it: `Cargo.lock` —
    `cargo generate-lockfile`/`cargo update`; the art bank — `art-bank extract`/`encode`
-   (`max-brh-qa-tools/art-bank/README.md`, `hd-art-production.md`). Everything
+   (`qa/tools/art-bank/README.md`, `hd-art-production.md`). Everything
    else generated — scratch outside git.
 2. **Agent-readability.** Docs are EN, strictly UTF-8 without BOM, with
    cross-references to the canon; implicit knowledge is forbidden — a
@@ -48,37 +48,37 @@ the compendium with refinements and new norms.
 
 | Directory | What it holds | Source/novelty |
 |---|---|---|
-| `max-brh/` | the client Rust workspace: `crates/{max_types, max_assets, max_net, max_core, max_render, max_drivers, max_ai_llm, max_app}`, `proto/` (Horizon gRPC schemas), `tools/` (data generators + C++ reference-vector generators `*_vectors/`), `build-support/`, `.config/nextest.toml`; `qa-out/` — **removed in F1** (decision 5) | [C] glossary.md, README.md; [O] fork 5 |
-| `max-brh/crates/…/vendor/` | vendored third-party C code inside a crate: **ENet stays in `max_net/vendor/`** (network stability, risk 0); SDL — in `max-brh-vendor/` | [C] fact; [O] fork 6 |
-| `max-brh-server/` | the dedicated Horizon server — **suspended** (owner decision 2026-12-05); the code was removed; **the leftovers (`Cargo.lock`, `config.toml`, `horizon-smoke.log`, `plugins/*.so`) are removed in F1** (decision 4); gRPC schemas — `max-brh/proto/`, docs — `architecture/server/` (historical) | [C] glossary.md, PLAN.md §3; [O] fork 4 |
-| `max-brh-docs/` | project documentation; subdirectories: `architecture/` (designs/ADR/protocols), `analysis/` (behavior analysis reports with oracle references), `development/` (role rules, build, tests, remaster), `qa/` (the QA process) | [C] PLAN.md §6 |
-| `max-brh-qa/` | QA: `golden/` (references, **committed**), `scripts/` (`.qa`), `suite/` (TC), `plans/`, `drivers/`, `out/` — **the single run-output directory** (decision 5), **untracked** | [C] qa/README.md; [O] fork 5 |
-| `max-brh-qa-tools/` | 5 standalone Cargo projects (`art-bank`, `remaster-encode`, `r0-measure`, `max-resources-exporter`, `max-resources-viewer`), each with its own `Cargo.lock`/`target/`; **not part** of the `max-brh` workspace | [C] fact; the "standalone projects" norm — [N] |
-| `max-brh-cicd/` | CI/CD: `ci.sh` (the local gate in Docker), `scripts/` (Windows/Linux builds, nightlies, UI tests, gates) | [C] README.md |
-| `max-brh-installer/` | the Windows NSIS installer + Linux distro (AppImage/tar.xz); `dist/` — artifacts, untracked | [C] distro-installers.md |
-| `max-brh-plugin/` | a plugin for the DSH harness (JS, not part of the game) — **an external project**: only a link in the compendium, no norms introduced | [O] fork 10 |
-| `max-brh-vendor/` | vendor: the `SDL` submodule (MonadTeq/mtq-sdl), forks `sdl3-fork`/`sdl3-src-fork` | [C] PLAN.md §7 |
+| `game-client/` | the client Rust workspace: `crates/{max_types, max_assets, max_net, max_core, max_render, max_drivers, max_ai_llm, max_app}`, `proto/` (Horizon gRPC schemas), `tools/` (data generators + C++ reference-vector generators `*_vectors/`), `build-support/`, `.config/nextest.toml`; `qa-out/` — **removed in F1** (decision 5) | [C] glossary.md, README.md; [O] fork 5 |
+| `game-client/crates/…/vendor/` | vendored third-party C code inside a crate: **ENet stays in `max_net/vendor/`** (network stability, risk 0); SDL — in `vendor/` | [C] fact; [O] fork 6 |
+| `max-brh-server/` | the dedicated Horizon server — **suspended** (owner decision 2026-12-05); the code was removed; **the leftovers (`Cargo.lock`, `config.toml`, `horizon-smoke.log`, `plugins/*.so`) are removed in F1** (decision 4); gRPC schemas — `game-client/proto/`, docs — `architecture/server/` (historical) | [C] glossary.md, PLAN.md §3; [O] fork 4 |
+| `docs/` | project documentation; subdirectories: `architecture/` (designs/ADR/protocols), `analysis/` (behavior analysis reports with oracle references), `development/` (role rules, build, tests, remaster), `qa/` (the QA process) | [C] PLAN.md §6 |
+| `qa/` | QA: `golden/` (references, **committed**), `scripts/` (`.qa`), `suite/` (TC), `plans/`, `drivers/`, `out/` — **the single run-output directory** (decision 5), **untracked** | [C] qa/README.md; [O] fork 5 |
+| `qa/tools/` | 5 standalone Cargo projects (`art-bank`, `remaster-encode`, `r0-measure`, `max-resources-exporter`, `max-resources-viewer`), each with its own `Cargo.lock`/`target/`; **not part** of the `game-client` workspace | [C] fact; the "standalone projects" norm — [N] |
+| `cicd/` | CI/CD: `ci.sh` (the local gate in Docker), `scripts/` (Windows/Linux builds, nightlies, UI tests, gates) | [C] README.md |
+| `installer/` | the Windows NSIS installer + Linux distro (AppImage/tar.xz); `dist/` — artifacts, untracked | [C] distro-installers.md |
+| `game-dsh-plugin/` | a plugin for the DSH harness (JS, not part of the game) — **an external project**: only a link in the compendium, no norms introduced | [O] fork 10 |
+| `vendor/` | vendor: the `SDL` submodule (MonadTeq/mtq-sdl), forks `sdl3-fork`/`sdl3-src-fork` | [C] PLAN.md §7 |
 | `max-brh-assets/` | exported resources/remaster: `images/`, `units/`, `text/`, `hd/` (`sources_x2/` + `meta/` — documented derivatives, §0.1) | [C] README.md |
-| `max-brh-wiki/` | the wiki submodule (GitHub wiki): Home/_Sidebar, Almanac-* | [C] AGENTS.md |
-| `max-cpp-port/` + `max-cpp-port-docs/` | the Klei Oracle (submodule) + the author's site | [C] glossary.md §7 |
-| `max-original/` + `max-original-dasm/` | the Interplay Oracle: the owner's licensed data (not in git, except README) + the RE bench | [C] glossary.md §7, .gitignore |
+| `wiki/` | the wiki submodule (GitHub wiki): Home/_Sidebar, Almanac-* | [C] AGENTS.md |
+| `origins/max-cpp-port/` + `origins/max-cpp-port-docs/` | the Klei Oracle (submodule) + the author's site | [C] glossary.md §7 |
+| `origins/max-original/` + `origins/max-original-dasm/` | the Interplay Oracle: the owner's licensed data (not in git, except README) + the RE bench | [C] glossary.md §7, .gitignore |
 | `tests/` (root) | shared test fixtures (`PATCHES.RES` generation); the purpose is documented in F2 (step 2.5) | [O] |
 | `bin/`, `build/`, `tools/` (root), `target/`, `.tmp/` | local artifacts/scratch: `bin/` — builds and SDL development (removable entirely), `build/` — debug runs/screenshots (only scripts in git), `tools/` — the local toolset (upscalers, models) | [C] agent-programmer.md §8, README.md; the scratch norm — [N] |
 | Root | `AGENTS.md`, `README.md`, `CHANGELOG.md`, `LICENSE`, `.gitignore` (**UTF-8 without BOM**, EN comments), `.gitmodules`, `rust-toolchain.toml` (**rust 1.94.0**, created in F1), `settings.jsonc` (the client window config template, tracked; **comments — EN**, final rule), `preferences.ini` (a client runtime artifact — remove from the tree in F1) | [C] + [O] |
 
 Norms (new, summary):
 
-1. [N] **Oracle** directories (`max-cpp-port/`, `max-original/`,
-   `max-original-dasm/`, `max-cpp-port-docs/`) — read-only; no project files
+1. [N] **Oracle** directories (`origins/max-cpp-port/`, `origins/max-original/`,
+   `origins/max-original-dasm/`, `origins/max-cpp-port-docs/`) — read-only; no project files
    are written there, no edits are committed ([C] AGENTS.md item 2).
 2. [N] A new crate — only with a layer justification (see §2, "Layers") and
    the Architect's consent; name — `max_*`, snake_case ([C] glossary.md §2).
 3. [N] Everything generated/downloaded (builds, QA runs, AI models, SDKs)
    lives in the listed scratch directories and never reaches git; git holds
-   only sources, references (`max-brh-qa/golden/`), test data, allowed
+   only sources, references (`qa/golden/`), test data, allowed
    `.spv` shaders ([C] bloom-design.md — "`.spv` files are committed"; §0.1).
 4. [O] `.qa` run artifacts — into the single canonical output directory
-   `max-brh-qa/out/`; `max-brh/qa-out/` is removed in F1 (decision 5).
+   `qa/out/`; `game-client/qa-out/` is removed in F1 (decision 5).
 
 ## 2. Code (Rust)
 
@@ -133,7 +133,7 @@ Norms (new, summary):
   `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, configs) — **strictly English**
   (AGENTS.md item 6, rule 7). Gate — `check_comments_language.py`,
   **in `ci.yml`** (decision 3; locally — ci.sh stage 0/4); vendored
-  third-party C/C++ (`max_net/vendor/`, `max-brh-vendor/`) is out of scope.
+  third-party C/C++ (`max_net/vendor/`, `vendor/`) is out of scope.
 - [O] Comments and doc comments — **EN only**, including gate/phase markers
   (`G1/G2`, `F1/F2`); everything — strictly **UTF-8 without
   BOM**. **Language (final rule, variant 1):** everything in the repository
@@ -162,7 +162,7 @@ Norms (new, summary):
   it does not leak into the simulation.
 - [C] Determinism: the simulation state is covered by `snapshot_bytes`/
   `state_digest`/CRC16; reference vectors are verified against the C++
-  generators `max-brh/tools/*_vectors/` (agent-programmer.md §3, README.md).
+  generators `game-client/tools/*_vectors/` (agent-programmer.md §3, README.md).
 - [C] Any change affecting the state is reflected in the snapshot/CRC
   and is re-pinned only against the oracle, never "accepted as new"
   (ai-plugin-design.md §9.5, "Against", item 2).
@@ -198,7 +198,7 @@ Norms (new, summary):
     private logic, in `src/`;
   - integration — the crate's `tests/*.rs`, **only** the public API,
     **not** in `src/` (Ar6);
-  - golden/CRC — `max-brh-qa/golden/` (references are committed) or
+  - golden/CRC — `qa/golden/` (references are committed) or
     `tests/golden/`; **not** in `src/`.
 - [N] The pyramid is stated explicitly: unit >> integration >>
   golden/scripted `.qa` >> soak/network smoke (decreasing count, rising
@@ -239,9 +239,9 @@ Norms (new, summary):
   `default-filter` (`test-organization.md` "Channels").
 - [C] Nightly (03:00 UTC, `nightly.sh`, `nightly.yml`): heavy grids
   (`--run-ignored all`), the full `.qa` bank, HD/VRAM/soak; licensed data
-  `max-original/` — from the Actions cache; an empty cache fails the preflight.
+  `origins/max-original/` — from the Actions cache; an empty cache fails the preflight.
 - [C] `cargo nextest` — the CI standard (Ar3); `cargo test` — doctests only;
-  JUnit XML is mandatory (Q4); retries — in `max-brh/.config/nextest.toml`
+  JUnit XML is mandatory (Q4); retries — in `game-client/.config/nextest.toml`
   (flakes are marked `FLAKY`, not "pass").
 - [C] The soak repro (`max_app::soak`) — in the `QA-SOAK-CLOSE-HANG`
   quarantine, not part of nightly; the release soak gate — `ci.sh` stage 4/4
@@ -269,10 +269,10 @@ Norms (new, summary):
 - [C] **Decision (2026-12-05, restructuring step 3.2; follow-up of finding
   № 4): the snapshots stay.** `insta` is used in exactly one place — the
   `max_assets` dev-dependency, two assertions in
-  `max-brh/crates/max_assets/tests/mission_registry.rs` pinning the
+  `game-client/crates/max_assets/tests/mission_registry.rs` pinning the
   `PATCHES.RES` mission-registry descriptor inventory
   (`tests/snapshots/mission_registry__*.snap`). Ar5 allows it: the snapshots
-  cover a fact the golden infrastructure does not — `max-brh-qa/golden/` holds
+  cover a fact the golden infrastructure does not — `qa/golden/` holds
   rendered QA frames and CRC references, not `PATCHES.RES` descriptors.
   Moving them into the golden bank was rejected: golden references change only
   through `golden-triage.md` and an owner decision (restructuring-plan.md §5),
@@ -282,7 +282,7 @@ Norms (new, summary):
   `Cargo.toml` repeats the reason at the dev-dependency. The lock
   `check_insta_policy.py` fails a snapshot test without the mark.
 - [C] **The consumers are allowlisted:** `insta` is declared once in
-  `max-brh/Cargo.toml` (`[workspace.dependencies]`, dev-only) and consumed by
+  `game-client/Cargo.toml` (`[workspace.dependencies]`, dev-only) and consumed by
   `max_assets` only. A new consumer or a new `.snap` needs the Architect's
   approval (Ar5/D5) plus an update of the allowlist in
   `check_insta_policy.py`.
@@ -293,7 +293,7 @@ Norms (new, summary):
   the lock fails the build when a review artifact appears.
 - [C] **Recreating a snapshot:** (1) change the code or the fixture; (2)
   `INSTA_UPDATE=always cargo nextest run -p max_assets --test
-  mission_registry` from `max-brh/` writes the new `.snap` in place; (3) read
+  mission_registry` from `game-client/` writes the new `.snap` in place; (3) read
   the `crates/max_assets/tests/snapshots/*.snap` diff and commit it with the
   change, stating in the commit message why the reference moved (the same
   discipline as a golden re-pin, §3.3); (4) interactive review is optional —
@@ -320,8 +320,8 @@ Norms (new, summary):
   | `architecture/*` | Architect |
   | `analysis/*` | Analyst / Reverse Engineer |
   | `development/release-checklist.md`, `distro-installers.md` | Release Engineer |
-  | `max-brh-qa/plans/*`, `suite/*` | QA |
-  | `max-brh-wiki/*` | Technical Writer |
+  | `qa/plans/*`, `suite/*` | QA |
+  | `wiki/*` | Technical Writer |
   | `CHANGELOG.md` | Developer/agents (`[Unreleased]` entries); history must not be rewritten |
 - [O] This compendium (`conventions.md`) is the canon index (decision 1);
   norms are changed only through the owner, and the compendium is updated
@@ -347,8 +347,8 @@ Norms (new, summary):
 - [N] An outdated document is marked "historical" in its header with a link
   to the current one; renaming with the `.hist` suffix (example —
   `architecture/server/README.Docker.md.hist`) is allowed as an exception.
-- [N] One fact — one source: the wiki (`max-brh-wiki/`, Almanac-*)
-  contains **digest guides with links** to the canon in `max-brh-docs/`,
+- [N] One fact — one source: the wiki (`wiki/`, Almanac-*)
+  contains **digest guides with links** to the canon in `docs/`,
   not copies; on wiki/canon divergence the wiki is fixed per the canon.
 - [O] `settings.jsonc` (header) — the shipped client config template;
   **comments — EN** (UTF-8 without BOM); Cyrillic stays only in
@@ -373,7 +373,7 @@ Norms (new, summary):
 ### 5.2 The fix cycle ("Analyst before the fix")
 
 - [N, formalization of existing practice] Any **behavior** fix
-  (not typos/style) starts with an analysis document in `max-brh-docs/analysis/`:
+  (not typos/style) starts with an analysis document in `docs/analysis/`:
   symptom → oracle trace (`file:line`) → root cause → fix plan →
   tests/invariants → CRC/golden impact assessment. The Developer implements
   per that document; examples — `analysis/playtest-*.md`,
@@ -391,14 +391,14 @@ Norms (new, summary):
   when needed; types — **Conventional Commits** (`feat:`/`fix:`/`docs:`/…)
   (decision 8).
 - [C] Before committing: do not touch the oracles; restore side files
-  (`max-original/save10.*`) with `git checkout`; golden —
+  (`origins/max-original/save10.*`) with `git checkout`; golden —
   with an explanation.
 - [C] Release: the single pipeline `.github/workflows/release.yml` on an
   annotated `v*` tag (manual `workflow_dispatch`); a tag only on a clean
   tree with green `ci.yml` + `ci.sh` (stages 1–4) on the tagged commit;
   the version in code/installer matches the tag (distro-installers.md G5.2).
 - [O] The single source of version — `[workspace.package] version` in
-  `max-brh/Cargo.toml` (manifest `0.1.28-alpha`; display form `0.1.28a`
+  `game-client/Cargo.toml` (manifest `0.1.28-alpha`; display form `0.1.28a`
   — `max_app::version`); all crates — `version.workspace = true` (already so).
   README/builds/installer/artifacts/tag consistency — a separate release
   track **F4**, outside the restructuring (decision 9).
@@ -457,12 +457,12 @@ Norms (new, summary):
 | 2 | Language (final, variant 1) | everything in the repository — EN, UTF-8 without BOM: source, comments, docs `*.md`, CI scripts, configs (except `settings.local.jsonc`, local and not in git); Cyrillic — only user-facing strings (UI/localization); Chinese — forbidden; reasons: AI generation artifacts, token economy, language stability for agents; markers `G1/G2`; CI gate for non-UTF-8/BOM |
 | 3 | CI strictness | `fmt`/`clippy`/comments — gates in `ci.yml`; `ci.sh` — local convenience, not a substitute |
 | 4 | `max-brh-server` leftovers | removed in F1; entry in the compendium (§1) |
-| 5 | QA output directory | single `max-brh-qa/out/`; `.gitignore` — UTF-8 |
-| 6 | ENet vendor | stays in `max_net/vendor/` (network stability); SDL — in `max-brh-vendor/` |
+| 5 | QA output directory | single `qa/out/`; `.gitignore` — UTF-8 |
+| 6 | ENet vendor | stays in `max_net/vendor/` (network stability); SDL — in `vendor/` |
 | 7 | Toolchain | rust 1.94.0 in `rust-toolchain.toml`; rustfmt/clippy — defaults without configs |
 | 8 | Commit style | EN imperative + Conventional Commits |
-| 9 | Tests and version | `src → tests` "on touch" + a grep gate for new integration tests in `src/`; version — `[workspace.package] version` in `max-brh/Cargo.toml`, all crates `version.workspace = true`; artifact consistency — F4 (a separate track) |
-| 10 | `max-brh-plugin` | external project; only a link in the compendium |
+| 9 | Tests and version | `src → tests` "on touch" + a grep gate for new integration tests in `src/`; version — `[workspace.package] version` in `game-client/Cargo.toml`, all crates `version.workspace = true`; artifact consistency — F4 (a separate track) |
+| 10 | `game-dsh-plugin` | external project; only a link in the compendium |
 
 Additionally, 3 base principles were adopted — §0 ("clean tree",
 "agent-readability", "CI as the only judge").

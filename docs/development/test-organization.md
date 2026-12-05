@@ -7,7 +7,7 @@ Canonical rules of test placement and acceptance. Tooling: `cargo test` +
 
 **Tests do not live in business-logic files, except unit tests.** Separation
 of responsibility: unit tests — next to the private logic, integration tests —
-through the public API in `tests/`, golden/CRC — in `max-brh-qa/`. A test in a
+through the public API in `tests/`, golden/CRC — in `qa/`. A test in a
 logic file means test code in a production crate and masked regressions during
 refactoring.
 
@@ -17,7 +17,7 @@ refactoring.
 |---|---|---|
 | unit | `#[cfg(test)] #[path = "foo_tests.rs"] mod tests;` in `src/foo.rs`, the body — `src/foo_tests.rs` | private functions/invariants unreachable through the public API |
 | integration | the crate's `tests/*.rs`, **not** in `src/` | the public API, a scenario (`GameUniverse`, network, save/load) |
-| golden/CRC | `max-brh-qa/` or `tests/golden/`, **not** in `src/` | 1:1 visuals, digests |
+| golden/CRC | `qa/` or `tests/golden/`, **not** in `src/` | 1:1 visuals, digests |
 | property-based | `tests/` or `#[cfg(test)]` with the "property" mark | invariants (round-trip, determinism, channel equivalence) |
 
 ## Why tests live in two places (the placement principle)
@@ -83,7 +83,7 @@ layers**: `src/` — the internals, `tests/` — the public contract.
 - **Q1.** Acceptance of a test by the criterion, not by "green": does the test
   fail on regression?
 - **Q2.** Separation audit by grep: `src/` — only `#[cfg(test)]` unit;
-  `tests/` — integration; `max-brh-qa/` — golden.
+  `tests/` — integration; `qa/` — golden.
 - **Q3.** Flakes — triage like golden-triage; passes in isolation →
   `--retries`/`GATE_LOCK`.
 - **Q4.** CI on nextest? `--retries` configured? JUnit XML generated?
@@ -111,18 +111,18 @@ layers**: `src/` — the internals, `tests/` — the public contract.
 ## Run channels: CI-fast and nightly
 
 The suite is split into two channels (the audit and rationale —
-`max-brh-qa/plans/test-optimization.md` §5–§6). Configuration —
-`max-brh/.config/nextest.toml`.
+`qa/plans/test-optimization.md` §5–§6). Configuration —
+`game-client/.config/nextest.toml`.
 
-| Channel | What runs | Command (from `max-brh/`) |
+| Channel | What runs | Command (from `game-client/`) |
 |---|---|---|
 | **CI-fast** (PR) | all regression gates, 30 focused AI-decision tests and one representative of each grid: `bt_training::the_cycle_grid_path_plays_one_cell`, `qa_driver::sp_full_script_passes_through_the_real_input_path`, HD fallback/identity/one terrain | `cargo nextest run --profile ci` |
 | **Nightly** (depth) | the heavy `bt_training` grids (`#[ignore]` with a reason), the full `.qa` scenario bank, the HD bank/VRAM/soak, the `asset_inventory` manifest | `cargo nextest run --profile nightly --run-ignored all -E 'not binary(soak)'` |
 
-The whole nightly channel (max-brh + doctests + `art-bank`/`remaster-encode`)
-runs with a single command `bash max-brh-cicd/scripts/nightly.sh`; in GitHub
+The whole nightly channel (game-client + doctests + `art-bank`/`remaster-encode`)
+runs with a single command `bash cicd/scripts/nightly.sh`; in GitHub
 Actions — `.github/workflows/nightly.yml` (03:00 UTC and a manual trigger; the
-licensed `max-original/` data is restored from the Actions cache, an empty
+licensed `origins/max-original/` data is restored from the Actions cache, an empty
 cache is an explicit preflight failure).
 
 Rules:
@@ -137,9 +137,9 @@ Rules:
   already brings up its own match pool; a parallel run oversubscribes the
   cores instead of speeding the run up;
 - the `max_app::soak` soak repro tests are quarantined under
-  `QA-SOAK-CLOSE-HANG` (`max-brh-qa/plans/qa-backlog.md`) and do not enter
+  `QA-SOAK-CLOSE-HANG` (`qa/plans/qa-backlog.md`) and do not enter
   nightly until the fix; the release soak gate — stage 4/4 of
-  `max-brh-cicd/ci.sh`.
+  `cicd/ci.sh`.
 
 When adding a heavy test: `#[ignore]` with a reason + the name in the
 `default-filter` of the `ci` profile (if an explicit exclusion from the PR

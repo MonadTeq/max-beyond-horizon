@@ -62,7 +62,7 @@ wait_and_acquire_swapchain_texture
   submit
 ```
 
-Shaders: `max-brh/crates/max_render/shaders/fxaa.vert`, `fxaa.frag`,
+Shaders: `game-client/crates/max_render/shaders/fxaa.vert`, `fxaa.frag`,
 `smaa.vert`, `smaa_edge/blend/neighbor.frag` (GLSL 450, sources in the
 repository), `smaa.hlsl` (the reference SMAA 1x as an include) and `*.spv`
 (precompiled, compiled in via `include_bytes!`). The resource order is the
@@ -178,7 +178,7 @@ and are outside the scope of this phase.
 
 ## Spike (stage 1)
 
-Verified on the MonadTeq **SDL 3.5.0** vendor (`max-brh-vendor/SDL`, commit
+Verified on the MonadTeq **SDL 3.5.0** vendor (`vendor/SDL`, commit
 `c8da179`) with the Rust client `sdl3` 0.22.1 → `sdl3-sys` 0.7.3
 (**bindings 3.4.20**):
 
@@ -193,7 +193,7 @@ Verified on the MonadTeq **SDL 3.5.0** vendor (`max-brh-vendor/SDL`, commit
 | ABI 3.4.20 ↔ 3.5.0 | **no divergences found**: the GPU API functions in use are stable in 3.x, all calls succeeded |
 
 The version divergence (bindings 3.4.20, library 3.5.0) is deliberate and the
-same as for the rest of the client (`max-brh-vendor/README.md`): SDL keeps the
+same as for the rest of the client (`vendor/README.md`): SDL keeps the
 ABI stable within a major version. If a particular GPU API call fails —
 escalation, synchronization to `sdl3-sys` 3.5.x as a separate task.
 

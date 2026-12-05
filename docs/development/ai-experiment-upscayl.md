@@ -37,7 +37,7 @@ an attempt for **unit sprites**.
 From the repository root:
 
 ```powershell
-$exe = 'max-brh-qa-tools\art-bank\target\release\art-bank.exe'
+$exe = 'qa\tools\art-bank\target\release\art-bank.exe'
 $run = 'build\ai-experiment\bomber-bg'
 
 # 1. Preview on magenta (16 frames; --only filters the resource)

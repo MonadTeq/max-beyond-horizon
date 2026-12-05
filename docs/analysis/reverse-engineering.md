@@ -1,8 +1,8 @@
 # Analysis: reverse engineering of the original (index)
 
 Reverse engineering of the original `MAXRUN.EXE` (DOS/4GW, Watcom) is carried
-out in the `max-original-dasm/` directory as a supporting line: the primary
-source of truth for the port is the C++ code in `max-cpp-port/`; RE is used
+out in the `origins/max-original-dasm/` directory as a supporting line: the primary
+source of truth for the port is the C++ code in `origins/max-cpp-port/`; RE is used
 for verification and for the gaps.
 
 ## Key established facts
@@ -18,10 +18,10 @@ for verification and for the gaps.
 
 | What | Where |
 |---|---|
-| Flat image, strings, function catalog | `max-original-dasm/{maxrun.flat,01-strings.txt,string-matches.csv,functions-named.csv}` |
-| Formats (RES/WRL/sprites/sound) | `max-original-dasm/formats/*.md` + reference parsers in `tools/` |
-| Dynamic analysis (DOSBox-X) | `max-original-dasm/tools/dosbox/*.md` |
-| Code findings (structures/enums) | `max-original-dasm/findings-order-state-cargo.md` (R2: `UnitInfo.state`=0x3E, states 0x0A/0x15 are unused; R4: `Cargo` layout 6×int16, `power`/`life` are the complex balance deltas) |
-| Tools and procedures | `max-original-dasm/TOOLS.md`, `README.md` |
+| Flat image, strings, function catalog | `origins/max-original-dasm/{maxrun.flat,01-strings.txt,string-matches.csv,functions-named.csv}` |
+| Formats (RES/WRL/sprites/sound) | `origins/max-original-dasm/formats/*.md` + reference parsers in `tools/` |
+| Dynamic analysis (DOSBox-X) | `origins/max-original-dasm/tools/dosbox/*.md` |
+| Code findings (structures/enums) | `origins/max-original-dasm/findings-order-state-cargo.md` (R2: `UnitInfo.state`=0x3E, states 0x0A/0x15 are unused; R4: `Cargo` layout 6×int16, `power`/`life` are the complex balance deltas) |
+| Tools and procedures | `origins/max-original-dasm/TOOLS.md`, `README.md` |
 
 Details are in the referenced files; this document is only a map.

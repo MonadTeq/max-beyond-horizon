@@ -101,9 +101,9 @@ external, observable property.
 ### Rule 3. Oracle priority and the mismatch resolution order
 
 **Statement.** The truth about the game's behavior — the **Interplay Oracle**
-(the original M.A.X. + the disassembler: `max-original/` +
-`max-original-dasm/`). The **Klei Oracle** (the M.A.X. Port C++ port:
-`max-cpp-port/`) is a secondary reference for structure, names and logic, but
+(the original M.A.X. + the disassembler: `origins/max-original/` +
+`origins/max-original-dasm/`). The **Klei Oracle** (the M.A.X. Port C++ port:
+`origins/max-cpp-port/`) is a secondary reference for structure, names and logic, but
 often contains "own inventions" — deviations from the original. A mismatch
 between them is resolved in favor of the Interplay Oracle.
 

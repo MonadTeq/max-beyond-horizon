@@ -121,7 +121,7 @@ A new module `max_app/src/presentation.rs`:
 
 ### 3.1 The snapshot_bytes/state_digest gate
 
-`max-brh/crates/max_app/tests/presentation_gate.rs`:
+`game-client/crates/max_app/tests/presentation_gate.rs`:
 
 `snapshot_bytes_and_digest_do_not_depend_on_the_presentation_profile` —
 the same local match start (RED human vs GREEN AI, planet 5, seed 7), then 300
@@ -248,7 +248,7 @@ Logs: `build/task142-ui-release.log`, `build/task142-ui-release-err.log`,
 
 ## 6. Validation
 
-Commands (Windows, `rustc 1.94.0`, `max-brh`):
+Commands (Windows, `rustc 1.94.0`, `game-client`):
 
 ```text
 cargo check --workspace                       → OK
@@ -258,9 +258,9 @@ cargo test -p max_app --lib presentation     → 11 passed
 cargo test -p max_app --test presentation_gate -- --test-threads=1
                                              → 8 passed
 qa_run visual-screens.qa + qa_golden_check   → 17 frames, 0 violations
-python max-brh-cicd/scripts/check_render_readonly.py
+python cicd/scripts/check_render_readonly.py
                                              → OK (6 modules, 0 violations)
-python max-brh-cicd/scripts/check_comments_language.py
+python cicd/scripts/check_comments_language.py
                                              → OK (549 files, 0 non-English comments)
 ```
 

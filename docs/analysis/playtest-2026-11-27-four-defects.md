@@ -1,8 +1,8 @@
 # Manual run 2026-11-27: four defects (interception, wheel zoom, slider, cell 001-001)
 
-Source: the owner's manual run (4 defects). Cross-check — `max-cpp-port` (Klei Oracle),
-`max-original`/`max-original-dasm` (Interplay Oracle); the oracles were not modified
-(the autosave of QA runs `max-original/save10.*` was restored to the committed state).
+Source: the owner's manual run (4 defects). Cross-check — `origins/max-cpp-port` (Klei Oracle),
+`origins/max-original`/`origins/max-original-dasm` (Interplay Oracle); the oracles were not modified
+(the autosave of QA runs `origins/max-original/save10.*` was restored to the committed state).
 
 Each item follows the format: **Oracle** → **Divergence** → **Fix** → **Test** → **Outcome**.
 
@@ -13,7 +13,7 @@ Each item follows the format: **Oracle** → **Divergence** → **Fix** → **Te
 **Oracle.**
 
 * Turn close: `GameManager_TeamTurnTurnBased`/`GameManager_TeamTurnConcurrent`
-  (`max-cpp-port/src/game_manager.cpp:488-490`, `:549-558`) —
+  (`origins/max-cpp-port/src/game_manager.cpp:488-490`, `:549-558`) —
   `while (Access_AreTaskEventsPending()) GameManager_ProgressTurn();`;
   `GameManager_ProgressTurn` (`:2586`) is a full `GameManager_ProcessTick(false)`,
   and it calls `UnitsManager_ProcessOrders()` (`:5182`), i.e. every pass is
@@ -99,7 +99,7 @@ a re-pin.
 
 ## 2. Map zoom with the mouse wheel
 
-**Oracle.** `GameManager_ProcessInput` (`max-cpp-port/src/game_manager.cpp:6404-6414`):
+**Oracle.** `GameManager_ProcessInput` (`origins/max-cpp-port/src/game_manager.cpp:6404-6414`):
 at `GameManager_IsMainMenuEnabled` — `mouse_get_wheel_delta(&dx, &dy)`, at
 `dy != 0` → `GameManager_UpdateMainMapView(MAP_VIEW_ZOOM, Gfx_ZoomLevel + dy, …)`.
 `mouse_get_wheel_delta` (`mouse.c:323-325`) returns the accumulated "clicks" ×
@@ -226,11 +226,11 @@ the map edge).
 
 * No golden re-pin was performed: all scenarios are below the 1 % threshold. The
   drift is the deliberate slider shift (12 px) plus the pre-existing stale difference
-  of `panels`/`ai-turn` (verified by comparing with the previous `max-brh-qa/out/*`).
+  of `panels`/`ai-turn` (verified by comparing with the previous `qa/out/*`).
 * CRC: item 1 — a legitimate behavior change (stops/reactions that did not exist
   before); the specific golden/CRC-reference scenarios do not contain a turn-edge
   interception, so the references were not re-pinned. Item 2 — input, does not change
   the simulation; items 3–4 — presentation.
-* The oracles were not modified; the autosave of QA runs in `max-original/save10.*`
+* The oracles were not modified; the autosave of QA runs in `origins/max-original/save10.*`
   was restored to the committed state.
 * **Without a commit** (per the task).

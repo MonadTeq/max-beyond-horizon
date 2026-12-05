@@ -175,7 +175,7 @@ list against the data (a discrepancy is a failure, even if all files matched the
 hashes).
 
 The AI artifact (`target/ai-ui/quantized/sources_x4`, outside git) is a **build
-input** on a par with `max-original/`: `extract --ui-mode hybrid` assembles the bank
+input** on a par with `origins/max-original/`: `extract --ui-mode hybrid` assembles the bank
 from the two, `check`/`reproduce ×4` repeat the same assembly. Every artifact file is
 verified: the size is exactly ×4, every opaque texel is a color of the image's palette,
 the alpha is the exact nearest of the source silhouette; the check is "the
@@ -319,7 +319,7 @@ with a mode.
 `RenderScale` (`S = 2/4`); CLI — `--hd` (by default `S = 2` — the R0 recommendation),
 `--hd-scale N` (`N ∈ {1,2,4}`, `N = 1` — pixel-perfect through the same
 switch; `×3`/`×8` are rejected when the arguments are parsed, there is no asset tag
-for them), `--remaster-dir DIR` (by default `max-brh/target/remaster`).
+for them), `--remaster-dir DIR` (by default `game-client/target/remaster`).
 `PresentationMode::from_flags` is the only normalization of the flags;
 **the launch mode without flags is HD ×2** (`settings::DEFAULT_RENDER_SCALE =
 RenderScale::Hd2`, the target `VideoChoice::default()` — `1280×960`), pixel-perfect
@@ -520,4 +520,4 @@ it); VRAM (HD sprites × frames); the filtering shift (`PixelArt` in Hd requires
 `max_render/src/{buffer,frame_scale,presentation,sdl_window,palette,sprite_atlas,terrain,map_render,viewport,text,ui,layout}.rs`;
 `max_assets/src/{res,sprite,image,wrl,markers,cursor}.rs`; `max_app/tests/presentation_gate.rs`;
 `development/asset-storage.md` (§Remaster), `render-modern-systems.md`, `sdl-ui-integration.md`;
-the oracle `max-cpp-port/src/{gfx,window_manager,resource_manager,world,text}.cpp`.
+the oracle `origins/max-cpp-port/src/{gfx,window_manager,resource_manager,world,text}.cpp`.

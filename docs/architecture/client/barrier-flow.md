@@ -1,15 +1,15 @@
 # Barrier Flow: 00 / 45 / 52 (and 01 / 53 / 54 / 06 / 51) in the «star» topology
 
 > Status: FILLED IN from the code `src/remote.cpp`, `src/transport_udp_default.cpp`,
-> `src/game_manager.cpp`, the canon `max-cpp-port/src/remote.cpp` and the Rust side
-> (`max-brh/crates/max_net/src/session.rs`, `max-brh/crates/max_app/src/net.rs`,
-> `max-brh/crates/max_core/src/{events,game,crc}.rs`). Related layouts —
-> `max-brh-docs/protocol.md` §7–8.
+> `src/game_manager.cpp`, the canon `origins/max-cpp-port/src/remote.cpp` and the Rust side
+> (`game-client/crates/max_net/src/session.rs`, `game-client/crates/max_app/src/net.rs`,
+> `game-client/crates/max_core/src/{events,game,crc}.rs`). Related layouts —
+> `docs/protocol.md` §7–8.
 >
 > **P5 status:** the server relay, the receiving/sending of 53/54/45 and the
 > application of 54 in Rust are implemented; §6 contains a historical snapshot of
 > the deviations at the time of the diagnostics. The current reconnect limits —
-> `max-brh-docs/protocol.md` §9.
+> `docs/protocol.md` §9.
 
 ## 1. Roles in the star
 
@@ -224,7 +224,7 @@ Without the relay the right half of the arrows is absent: A never sees
 
 ## 6. Comparison with the Rust implementation (deviations)
 
-Canon: `max_app` sends only **00, 01, 52** (`max-brh/crates/max_app/src/net.rs`,
+Canon: `max_app` sends only **00, 01, 52** (`game-client/crates/max_app/src/net.rs`,
 `run_game_loop`, lines 380–503); the session relays 00/45/52
 (`session.rs:637-644`). Deviations:
 
@@ -306,7 +306,7 @@ Canon: `max_app` sends only **00, 01, 52** (`max-brh/crates/max_app/src/net.rs`,
 
 ### 8.2 Rust client
 
-1. `max-brh/crates/max_app/src/net.rs::run_game_loop`:
+1. `game-client/crates/max_app/src/net.rs::run_game_loop`:
    - separate counters `begin_counter` (00) / `end_counter` (52) /
      `crc_index` (45) / `sync_index` (54), all pre-increment, **the first
      report = 1**;
@@ -322,18 +322,18 @@ Canon: `max_app` sends only **00, 01, 52** (`max-brh/crates/max_app/src/net.rs`,
    - apply incoming `Packet::StateSync` and compare the CRC after the 45 round
      (`state.team_data_crc16[team] != own crc` → wait for 51/write a report);
    - remove the double tracking (item 6.8).
-2. `max-brh/crates/max_net/src/session.rs`:
+2. `game-client/crates/max_net/src/session.rs`:
    - add `SessionCommand::SendUntracked` for tracker retransmits;
    - keep `BarrierTracker`, but use its events as the single source of
      repeats/timeouts.
-3. `max-brh/crates/max_core/src/game.rs` + `events.rs`:
+3. `game-client/crates/max_core/src/game.rs` + `events.rs`:
    - helper `begin_turn_barrier()` (common_barrier over `frame_sync_counter`);
    - `apply_packet_54` (a minimal port of `Remote_ApplyUnitState` +
      `Remote_RemoveExtraUnits` + alignment of `unit_counters`/gold);
    - align the turn counter with C++ (`GameManager_TurnCounter` starts at 1;
      Rust — at 0): for packet 53 use the server value (turn = the C++ turn
      counter).
-4. `max-brh/crates/max_app/src/lib.rs`: initialize the world/teams/seed from
+4. `game-client/crates/max_app/src/lib.rs`: initialize the world/teams/seed from
    `LobbyGameSettings` (currently `App::new` is an empty game; the CRC barrier
    will compare the «empty world» with the server one and correctly record a
    desync, even if the barriers agree).

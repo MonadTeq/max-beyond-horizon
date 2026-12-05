@@ -1,10 +1,10 @@
 # The M.A.X. client test-case catalog
 
 Automation markers:
-- `QA:<script>` — a .qa script in `max-brh-qa/scripts/`;
+- `QA:<script>` — a .qa script in `qa/scripts/`;
 - `UNIT` — unit/integration tests (`cargo test`);
-- `SMOKE` — a live network smoke (`max-brh-cicd/scripts/live-smoke.sh`);
-- `WINDOW` — a windowed run on the real binary (`max-brh-qa/drivers/`);
+- `SMOKE` — a live network smoke (`cicd/scripts/live-smoke.sh`);
+- `WINDOW` — a windowed run on the real binary (`qa/drivers/`);
 - `MANUAL` — a manual scenario.
 
 Statuses: ✅ covered and green; 🟡 partially covered/with a caveat (none remain after P6); ⏭ not planned — consciously not closed now, the reason is given in the case; ⬜ not covered/planned; ❌ known broken.
@@ -15,7 +15,7 @@ In P7 (2026-11-16) the full `CargoMenu` was closed: TC-0324…0328 (images/indic
 
 In P8 (2026-11-17) `ResearchMenu` (`RSRCHPIC`) and the Help screens were closed: TC-0220, TC-0329/0330, TC-0929/0930; QA `research-help.qa`, golden `golden/research-help`, the texts — `data/help.json` (32 sections, 661 entries from `help.json` + `language.json`).
 
-In P9 (2026-11-19) the `Preferences`/`Setup` dialog (C++ `OptionsMenu`) was closed: TC-0108 (Setup is no longer a stub — only `Load Game` remains) and TC-0935; QA `preferences.qa`, golden `golden/preferences`, `effects`/`disable_fx`/`auto_save` really take effect, `IniPreferences` are written into V70 (`max-brh-docs/analysis/visual-1to1-status.md` §27).
+In P9 (2026-11-19) the `Preferences`/`Setup` dialog (C++ `OptionsMenu`) was closed: TC-0108 (Setup is no longer a stub — only `Load Game` remains) and TC-0935; QA `preferences.qa`, golden `golden/preferences`, `effects`/`disable_fx`/`auto_save` really take effect, `IniPreferences` are written into V70 (`docs/analysis/visual-1to1-status.md` §27).
 
 ## Areas and files
 
