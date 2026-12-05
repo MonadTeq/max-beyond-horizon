@@ -1,141 +1,163 @@
-# План реструктуризации проекта (аудит несоответствий)
+# Project Restructuring Plan (discrepancy audit)
 
-> Статус: **ПРИНЯТО v1.0** (Архитектор, DeepSeek v4 Pro) — решения владельца
-> 2026-12-05 по всем 10 развилкам зафиксированы ([conventions.md](conventions.md)
-> §7, 3 базовых принципа — §0). Фаза 0 выполнена; ниже — актуализированный
-> состав фаз под решения.
+> Status: **ACCEPTED v1.0** (Architect, DeepSeek v4 Pro) — owner decisions
+> 2026-12-05 on all 10 forks are recorded ([conventions.md](conventions.md)
+> §7, the 3 base principles — §0). Phase 0 is done; below — the phase
+> composition updated under the decisions.
 >
-> Снимок аудита: дерево на коммите `1dd50047` («suspend dedicated server…»),
-> рабочее дерево чистое (`git status --porcelain` пуст), дата снимка —
-> 2026-12-05. Аудит сверял дерево с предлагаемым сводом соглашений
-> `conventions.md`; канон-источники — AGENTS.md, PLAN.md, glossary.md,
+> Amendment 2026-12-05 (final language rule, variant 1): `conventions.md` and
+> `restructuring-plan.md` were translated to EN, UTF-8 without BOM **before
+> Phase 1**; `AGENTS.md` — in Phase 2 (step 2.1), and the rule is in force
+> since the moment it was fixed.
+>
+> Audit snapshot: the tree at commit `1dd50047` ("suspend dedicated server…"),
+> the working tree clean (`git status --porcelain` empty), snapshot date —
+> 2026-12-05. The audit compared the tree against the proposed conventions
+> compendium `conventions.md`; canon sources — AGENTS.md, PLAN.md, glossary.md,
 > rust-programming-rules.md, test-organization.md, agent-programmer.md,
 > qa/README.md, remaster-hd.md, ai-plugin-design.md.
 
-## 1. Методика аудита
+## 1. Audit methodology
 
-Проверялись: структура каталогов верхнего уровня и ключевых подкаталогов;
-членство в git (трекается/не трекается); каноничные документы против факта
-дерева; размещение тестов по типам; язык комментариев (прогон
-`max-brh-cicd/scripts/check_comments_language.py` по всему дереву — это же
-замок ci.sh стадии 0/4); конфигурация CI; консистентность версий и доков.
+Checked: the structure of top-level directories and key subdirectories;
+git membership (tracked/untracked); the canonical documents against the
+actual tree; test placement by type; the comment language (a run of
+`max-brh-cicd/scripts/check_comments_language.py` over the whole tree — the
+same gate as ci.sh stage 0/4); the CI configuration; version and doc
+consistency.
 
-## 2. Сводка несоответствий (находки)
+## 2. Discrepancy summary (findings)
 
-Решения по находкам и закрытые развилки — §4. Сам список находок —
-исторический факт аудита, не меняется.
+Decisions on the findings and the closed forks — §4. The findings list
+itself is a historical audit fact and does not change.
 
-| № | Находка | Категория | Трекается? | Оценка риска |
+| # | Finding | Category | Tracked? | Risk assessment |
 |---|---|---|---|---|
-| 1 | **544 нарушения** «комментарии не на английском» в **829** просканированных файлах (скрипт завершился с кодом 1): русские комментарии, двойной мусор кодировки (mojibake `РІР‚вЂќ` — эм-дэш, например `max_app/src/render.rs`), кириллические маркеры гейтов/фаз (`Г1`/`Г2` в `art-bank`, `Ф1`/`Ф2` в `max_drivers`/`max_ai_llm`). Замок ci.sh стадии 0/4 сейчас **красный** | язык комментариев | да | низкий (только комментарии) |
-| 2 | `.github/workflows/ci.yml` не содержит гейтов `cargo fmt --check`/`clippy` (требование rust-правила 7); замки живут только в `ci.sh` (локально/Docker) | CI | да | низкий |
-| 3 | Остатки приостановленного сервера: отслеживаются `max-brh-server/Cargo.lock`, `config.toml`, `horizon-smoke.log`; рядом лежат untracked `plugins/*.so`. Код удалён коммитом `1dd50047`, доки-решения — сервер приостановлен (2026-12-05) | структура | да (3 файла) | отсутствует |
-| 4 | Вложенный мусорный каталог `max-brh/crates/max_assets/crates/max_assets/tests/snapshots/` с двумя `*.snap.new` (insta-артефакты; `*.snap.new` уже в .gitignore, но сам вложенный путь — ошибка структуры) | структура | нет | отсутствует |
-| 5 | Два каталога вывода QA-прогонов: `max-brh/qa-out/` и `max-brh-qa/out/` (оба untracked) с пересекающимся содержимым (дубли прогонов sp-full, panels и т. д.) | структура | нет | отсутствует |
-| 6 | Корневой `preferences.ini` **отслеживается** — рантайм-файл клиента (пишется рядом с сейвами); в корне репозитория ему не место (.gitignore игнорит только `max-original/preferences.ini`) | структура | да | отсутствует |
-| 7 | `settings.jsonc` (трекается) — шаблон конфига окна клиента с **русскими** комментариями; формально нарушает правило 6, но это пользовательский файл, который поставляется с игрой | язык комментариев | да | решено: русские комментарии разрешены (развилка 2) |
-| 8 | Интеграционные тесты в `src/` (кластеры из PLAN.md §8, политика «при касании»): `max_core/src/universe/scenario_tests/`, `max_app/src/net.rs` + `src/net/{p2p,dispatcher,audit}.rs`, `max_net/src/{host,session,wire}.rs`, `max_app/src/lib.rs`, UI-меню | тесты | да | средний (при переносе) |
-| 9 | Устаревшие доки после приостановки сервера: `agent-programmer.md` §1 (сервер — «отдельный проект»), `build.md` §Horizon (сборка сервера), `README.md` («docker compose up», таблица серверных строчек), `release-checklist.md` (серверные стадии/артефакты), шапка `ai-plugin-design.md` (источники `max-brh-server/crates/max_session/*` — не существуют) | доки | да | отсутствует |
-| 10 | Проектный док внутри крейта: `max-brh/crates/max_core/DESIGN.md` (канон доков — `max-brh-docs/development/`) | доки | да | отсутствует |
-| 11 | Версия разбросана: README/bin — `0.1.28-alpha`, тег/инсталлятор/PLAN — `0.1.28a`, артефакты `bin/release` — `max_app-1.1.0-*`; единого источника версии нет | релиз | — | решено: `[workspace.package] version`; консистентность — Ф4 (развилка 9) |
-| 12 | `max-brh-qa-tools/*` — 5 отдельных Cargo-проектов со своими `Cargo.lock`/`target/` (норматив не зафиксирован); в `max-resources-viewer` рядом с исходниками лежат артефакты (`dist/*.exe`, `report.txt`) | структура | частично | отсутствует |
-| 13 | Корневой `tests/` содержит только фикстуры (`generate_patches_res.py` + `PATCHES.RES`); назначение каталога не задокументировано | доки/структура | да | отсутствует |
-| 14 | Wiki (`max-brh-wiki/Almanac-*.md`) дублирует канон (`Almanac-Testing` ↔ `test-organization.md` и т. п.) — риск рассинхрона двух источников | доки | да (сабмодуль) | отсутствует |
-| 15 | `max-brh/tools/*_vectors/` — C++-генераторы эталонных векторов (не Cargo); правила сборки/пересборки — только в README каждого, общей нормы нет | доки/структура | да | отсутствует |
-| 16 | Корневой `.gitignore` не читается как UTF-8 (файл в CP1251 с русскими комментариями) — нарушает правило 6 для конфигов и мешает инструментам | язык/конфиги | да | отсутствует |
-| 17 | `build/release-ui.bat` — единственный отслеживаемый файл скретч-каталога `build/`; это релиз-скрипт, его место — `max-brh-cicd/scripts/` | структура | да | низкий |
+| 1 | **544 violations** of "comments not in English" in **829** scanned files (the script exited with code 1): Russian comments, double-encoding garbage (mojibake `РІР‚вЂќ` — an em dash, e.g. `max_app/src/render.rs`), Cyrillic gate/phase markers (`Г1`/`Г2` in `art-bank`, `Ф1`/`Ф2` in `max_drivers`/`max_ai_llm`). The ci.sh stage 0/4 gate is currently **red** | comment language | yes | low (comments only) |
+| 2 | `.github/workflows/ci.yml` has no `cargo fmt --check`/`clippy` gates (the requirement of Rust rule 7); the gates live only in `ci.sh` (local/Docker) | CI | yes | low |
+| 3 | Leftovers of the suspended server: `max-brh-server/Cargo.lock`, `config.toml`, `horizon-smoke.log` are tracked; untracked `plugins/*.so` lie nearby. The code was removed by commit `1dd50047`, doc decisions — the server is suspended (2026-12-05) | structure | yes (3 files) | none |
+| 4 | A nested garbage directory `max-brh/crates/max_assets/crates/max_assets/tests/snapshots/` with two `*.snap.new` (insta artifacts; `*.snap.new` is already in .gitignore, but the nested path itself is a structural error) | structure | no | none |
+| 5 | Two QA run output directories: `max-brh/qa-out/` and `max-brh-qa/out/` (both untracked) with overlapping content (duplicate runs of sp-full, panels, etc.) | structure | no | none |
+| 6 | Root `preferences.ini` is **tracked** — a client runtime file (written next to the saves); it has no place in the repo root (.gitignore ignores only `max-original/preferences.ini`) | structure | yes | none |
+| 7 | `settings.jsonc` (tracked) — a client window config template with **Russian** comments; formally violates rule 6, but it is a user-facing file shipped with the game | comment language | yes | resolved (final rule, variant 1): `settings.jsonc` comments — EN; Cyrillic only in `settings.local.jsonc` (local, gitignored) |
+| 8 | Integration tests in `src/` (clusters from PLAN.md §8, the "on touch" policy): `max_core/src/universe/scenario_tests/`, `max_app/src/net.rs` + `src/net/{p2p,dispatcher,audit}.rs`, `max_net/src/{host,session,wire}.rs`, `max_app/src/lib.rs`, UI menus | tests | yes | medium (during migration) |
+| 9 | Docs outdated after the server suspension: `agent-programmer.md` §1 (server — "a separate project"), `build.md` §Horizon (server build), `README.md` ("docker compose up", the table of server rows), `release-checklist.md` (server stages/artifacts), the `ai-plugin-design.md` header (sources `max-brh-server/crates/max_session/*` — do not exist) | docs | yes | none |
+| 10 | A project doc inside a crate: `max-brh/crates/max_core/DESIGN.md` (the docs canon — `max-brh-docs/development/`) | docs | yes | none |
+| 11 | The version is scattered: README/bin — `0.1.28-alpha`, tag/installer/PLAN — `0.1.28a`, `bin/release` artifacts — `max_app-1.1.0-*`; no single source of version | release | — | resolved: `[workspace.package] version`; consistency — F4 (fork 9) |
+| 12 | `max-brh-qa-tools/*` — 5 standalone Cargo projects with their own `Cargo.lock`/`target/` (the norm was not recorded); in `max-resources-viewer` artifacts lie next to the sources (`dist/*.exe`, `report.txt`) | structure | partially | none |
+| 13 | Root `tests/` contains only fixtures (`generate_patches_res.py` + `PATCHES.RES`); the directory's purpose is undocumented | docs/structure | yes | none |
+| 14 | The wiki (`max-brh-wiki/Almanac-*.md`) duplicates the canon (`Almanac-Testing` ↔ `test-organization.md`, etc.) — a risk of two sources drifting apart | docs | yes (submodule) | none |
+| 15 | `max-brh/tools/*_vectors/` — C++ reference-vector generators (not Cargo); build/rebuild rules — only in each README, no common norm | docs/structure | yes | none |
+| 16 | Root `.gitignore` is not readable as UTF-8 (a CP1251 file with Russian comments) — violates rule 6 for configs and breaks tooling | language/configs | yes | none |
+| 17 | `build/release-ui.bat` — the only tracked file in the scratch directory `build/`; it is a release script and belongs in `max-brh-cicd/scripts/` | structure | yes | low |
 
-## 3. Фазы реструктуризации
+## 3. Restructuring phases
 
-Принцип упорядочивания: сначала безопасные механические правки (нулевой
-поведенческий риск), затем доки, затем структурные переносы с риском
-компиляции; всё, что трогает CRC/golden/поведение — **не входит** в
-реструктуризацию и идёт отдельными треками по решению владельца (§5).
+Ordering principle: first the safe mechanical edits (zero behavior risk),
+then the docs, then the structural moves with compile risk; everything
+touching CRC/golden/behavior is **not part of** the restructuring and goes
+as separate tracks by owner decision (§5).
 
-Гейт каждой фазы: `ci.yml` («CI — единственный судья», свод §0.3) + локально
-`ci.sh` стадии 0–2 (замки + `cargo check` + nextest CI-fast) минимум; для
-любых правок кода — три конфигурации (default / `sound` /
-`--no-default-features`); golden **не перепинивается** (дрейф должен остаться
-0 в пределах порога 1 %). Каждый шаг — отдельный коммит (agent-programmer.md §5).
+Gate of each phase: `ci.yml` ("CI is the only judge", compendium §0.3) +
+locally `ci.sh` stages 0–2 (gates + `cargo check` + nextest CI-fast) at
+minimum; for any code edits — the three configurations (default / `sound` /
+`--no-default-features`); golden is **not re-pinned** (drift must stay
+0 within the 1 % threshold). Each step is a separate commit (agent-programmer.md §5).
 
-### Фаза 0 — утверждение свода (без изменений кода)
+### Phase 0 — compendium approval (no code changes)
 
-- **Выполнено** (2026-12-05): свод утверждён как справочный индекс при живых
-  детальных доках (решение 1); пометки `[Н?]` сняты; решения 1–10 и 3 базовых
-  принципа зафиксированы в `conventions.md` §0/§7; нерешённых пунктов нет.
+- **Done** (2026-12-05): the compendium was approved as a reference index
+  beside the living detailed docs (decision 1); the `[N?]` marks were removed;
+  decisions 1–10 and the 3 base principles are recorded in `conventions.md`
+  §0/§7; no open items remain.
+- **Done before Phase 1** (2026-12-05): `conventions.md` and
+  `restructuring-plan.md` translated to EN, UTF-8 without BOM; `AGENTS.md`
+  item 6 updated — project docs are EN, UTF-8 without BOM. **The language
+  rule is in force from the moment it was fixed**; the full `AGENTS.md`
+  translation — Phase 2 (step 2.1).
 
-### Фаза 1 — безопасные механические (риск: отсутствует/низкий; CRC/golden/поведение не затрагиваются)
+### Phase 1 — safe mechanical edits (risk: none/low; CRC/golden/behavior untouched)
 
-| Шаг | Изменение (находка) | Риск | Проверка |
+| Step | Change (finding) | Risk | Check |
 |---|---|---|---|
-| 1.1 | Комментарии → EN (№ 1, решение 2): переписать 544 нарушения, **включая маркеры `Г1/Г2 → G1/G2`, `Ф1/Ф2 → F1/F2`**. Mojibake (`РІР‚вЂќ`) → ASCII (`-`/`--`); кириллица остаётся только в UI-строках/локализации, `settings.local.jsonc` и `settings.jsonc`. Правятся **только** комментарии, код не трогается | низкий (объём большой, кода — 0) | `check_comments_language.py` = 0; `cargo check` во всех конфигурациях |
-| 1.2 | `.gitignore` → UTF-8 без BOM, комментарии EN; убрать строку `max-brh/qa-out/` (№ 16, решения 2/5) | отсутствует | файл валиден как UTF-8; `git check-ignore` пробы |
-| 1.3 | Удалить отслеживаемые остатки сервера `max-brh-server/{Cargo.lock,config.toml,horizon-smoke.log}` (`git rm`) и untracked `plugins/*.so` (№ 3, решение 4); запись в своде уже есть (`conventions.md` §1) | отсутствует (сервер приостановлен; история — в git; схемы — `max-brh/proto/`) | `git status`; ссылки на эти пути в доках — шаг 1.9 |
-| 1.4 | Удалить вложенный `max-brh/crates/max_assets/crates/max_assets/` и все `*.snap.new` (№ 4) | отсутствует | дерево чистое, snapshots в `tests/snapshots/` на месте |
-| 1.5 | Удалить корневой `preferences.ini` из дерева + строка `/preferences.ini` в .gitignore (№ 6) | отсутствует (рантайм-файл; у владельца остаётся локально) | `git ls-files preferences.ini` пуст |
-| 1.6 | `git mv build/release-ui.bat → max-brh-cicd/scripts/` + обновить ссылки на него (№ 17) | низкий (скрипт сборки UI; проверить упоминания) | `grep -r release-ui.bat` — только новые пути |
-| 1.7 | Единый каталог вывода QA = **`max-brh-qa/out/`** (№ 5, решение 5): удалить untracked `max-brh/qa-out/`; обновить `qa/README.md`, примеры команд, `ci.sh`, `.gitignore` (с 1.2) | отсутствует (каталоги untracked) | прогон одного `.qa` пишет в `max-brh-qa/out/` |
-| 1.8 | Замки в `ci.yml` (№ 2, решение 3; свод §0.3): `cargo fmt --check`, `cargo clippy` (дефолтные линты), `check_comments_language.py`, **замок UTF-8/BOM** (решение 2), **grep-замок новых интеграционных тестов в `src/`** (baseline известных кластеров PLAN §8, по мере переноса сужается; решение 9). `ci.sh` остаётся локальным удобством | низкий (clippy может вскрыть накопленные warnings — нужен триаж) | `ci.yml` зелёный; `ci.sh` стадия 0/4 зелёная |
-| 1.9 | Актуализировать доки по серверу (№ 9): `agent-programmer.md` §1, `build.md`, `README.md`, `release-checklist.md`, шапка `ai-plugin-design.md` — пометки «приостановлен/исторический» | отсутствует | перекрёстные ссылки не ведут в несуществующие пути |
-| 1.10 | `CHANGELOG.md` `[Unreleased]`: запись о реструктуризации (свод + фазы) | отсутствует | — |
-| 1.11 | `rust-toolchain.toml` в корне — rust **1.94.0** (решение 7); rustfmt/clippy — дефолты без конфигов (файлов нет, не создавать) | отсутствует (ci.yml уже фиксирует 1.94.0) | сборка локально и в CI на 1.94.0; fmt/clippy без конфигов |
+| 1.1 | Comments → EN (№ 1, decision 2): rewrite the 544 violations, **including the markers `Г1/Г2 → G1/G2`, `Ф1/Ф2 → F1/F2`**. Mojibake (`РІР‚вЂќ`) → ASCII (`-`/`--`); Cyrillic stays only in UI/localization strings and `settings.local.jsonc` (final rule, variant 1); the tracked `settings.jsonc` template comments — also EN (№ 7). **Only comments** are edited, code is untouched | low (large volume, zero code) | `check_comments_language.py` = 0; `cargo check` in all configurations |
+| 1.2 | `.gitignore` → UTF-8 without BOM, EN comments; remove the `max-brh/qa-out/` line (№ 16, decisions 2/5) | none | the file validates as UTF-8; `git check-ignore` probes |
+| 1.3 | Remove the tracked server leftovers `max-brh-server/{Cargo.lock,config.toml,horizon-smoke.log}` (`git rm`) and the untracked `plugins/*.so` (№ 3, decision 4); the compendium entry already exists (`conventions.md` §1) | none (the server is suspended; history is in git; schemas — `max-brh/proto/`) | `git status`; references to these paths in docs — step 1.9 |
+| 1.4 | Remove the nested `max-brh/crates/max_assets/crates/max_assets/` and all `*.snap.new` (№ 4) | none | the tree is clean, snapshots in `tests/snapshots/` intact |
+| 1.5 | Remove root `preferences.ini` from the tree + a `/preferences.ini` line in .gitignore (№ 6) | none (a runtime file; stays locally with the owner) | `git ls-files preferences.ini` empty |
+| 1.6 | `git mv build/release-ui.bat → max-brh-cicd/scripts/` + update references to it (№ 17) | low (a UI build script; check the mentions) | `grep -r release-ui.bat` — only the new paths |
+| 1.7 | Single QA output directory = **`max-brh-qa/out/`** (№ 5, decision 5): remove the untracked `max-brh/qa-out/`; update `qa/README.md`, command examples, `ci.sh`, `.gitignore` (with 1.2) | none (the directories are untracked) | one `.qa` run writes to `max-brh-qa/out/` |
+| 1.8 | Gates in `ci.yml` (№ 2, decision 3; compendium §0.3): `cargo fmt --check`, `cargo clippy` (default lints), `check_comments_language.py`, **the UTF-8/BOM gate** (decision 2), **the grep gate for new integration tests in `src/`** (baseline of the known clusters, PLAN §8; it narrows as the migration proceeds; decision 9). `ci.sh` stays a local convenience | low (clippy may surface accumulated warnings — triage needed) | `ci.yml` green; `ci.sh` stage 0/4 green |
+| 1.9 | Update the server docs (№ 9): `agent-programmer.md` §1, `build.md`, `README.md`, `release-checklist.md`, the `ai-plugin-design.md` header — "suspended/historical" marks | none | cross-references do not lead to nonexistent paths |
+| 1.10 | `CHANGELOG.md` `[Unreleased]`: a restructuring entry (compendium + phases) | none | — |
+| 1.11 | `rust-toolchain.toml` in the root — rust **1.94.0** (decision 7); rustfmt/clippy — defaults without configs (no files exist, do not create) | none (ci.yml already pins 1.94.0) | build locally and in CI on 1.94.0; fmt/clippy without configs |
 
-### Фаза 2 — документация и нормы (риск: отсутствует)
+### Phase 2 — documentation and norms (risk: none)
 
-| Шаг | Изменение (находка) | Риск |
+Phase 2 = translation of all `*.md` to EN, UTF-8 without BOM. The rule is
+**in force since the moment it was fixed** (2026-12-05, `AGENTS.md` item 6);
+`conventions.md` and `restructuring-plan.md` were translated **before
+Phase 1**. Step 2.1 — key docs, done by a human / the Architect; step 2.2 —
+the rest, done by an agent + human review. `AGENTS.md` — in Phase 2
+(step 2.1); until the full translation only item 6 has been updated, and the
+rule already applies.
+
+| Step | Change (finding) | Risk |
 |---|---|---|
-| 2.1 | Перенести `max-brh/crates/max_core/DESIGN.md` в `max-brh-docs/development/` (№ 10) с ссылкой из крейта | отсутствует |
-| 2.2 | Wiki-дедупликация (№ 14): `Almanac-*` перевести в режим «гид со ссылками на канон», владелец — Технический писатель | отсутствует |
-| 2.3 | Задокументировать назначение корневого `tests/` (№ 13) в `conventions.md` §1 и README фикстур | отсутствует |
-| 2.4 | Зафиксировать норму «`max-brh-qa-tools/*` — отдельные Cargo-проекты» (№ 12) и почистить артефакты рядом с исходниками viewer (`report.txt` уже gitignored — перепроверить, `dist/` — скретч) | отсутствует |
-| 2.5 | Добавить в `conventions.md` §1 норму для C++-вектор-генераторов `max-brh/tools/*_vectors/` (№ 15): когда и как пересобираются | отсутствует |
-| 2.6 | Проставить статусные шапки в ключевых доках (черновик/принято/исторический) по `conventions.md` §4.2 | отсутствует |
-| 2.7 | Миграция доков на **EN, UTF-8 без BOM** (решение 1, свод §0.2 «агент-читаемость»): партиями; приоритет — свод и правила ролей (`development/*`); wiki-выжимки — следом; Ф3 не блокируется | отсутствует |
-| 2.8 | «Чистое дерево» (свод §0.1): сверить, что каждый коммитящийся производный (`Cargo.lock`, `sources_x2/`, `meta/`) несёт инструкцию пересоздания; при нехватке — добавить в README банка/`hd-art-production.md` | отсутствует |
-| 2.9 | «CI — единственный судья» (свод §0.3): сверка правил свода с покрытием `ci.yml`; неавтоматизируемые нормы пометить «процесс человека» | отсутствует |
+| 2.1 | EN migration of the **key docs** (decision 1, compendium §0.2/§4.1): `AGENTS.md`, `PLAN.md`, `glossary.md`, `style-guide.md`, `domain-map.md`, `object-classifier.md`, `unit-properties.md`, `unit-name-review.md`, the role rules `development/*` — done by a **human / the Architect** (v4 Pro); `conventions.md` and `restructuring-plan.md` are already EN (pre-F1) | none |
+| 2.2 | EN migration of the **remaining `*.md`** (`analysis/*`, `architecture/*`, `qa/*`, the wiki digests `max-brh-wiki/Almanac-*` (after 2.4), READMEs, `DESIGN.md` (after 2.3)): **an agent (v4 Flash) + human review**; new docs are written in EN immediately; F3 is not blocked | none |
+| 2.3 | Move `max-brh/crates/max_core/DESIGN.md` into `max-brh-docs/development/` (№ 10) with a link from the crate | none |
+| 2.4 | Wiki deduplication (№ 14): switch `Almanac-*` to the "a guide with links to the canon" mode; owner — Technical Writer | none |
+| 2.5 | Document the purpose of root `tests/` (№ 13) in `conventions.md` §1 and the fixtures README | none |
+| 2.6 | Record the norm "`max-brh-qa-tools/*` — standalone Cargo projects" (№ 12) and clean the artifacts next to the viewer sources (`report.txt` is already gitignored — re-check, `dist/` — scratch) | none |
+| 2.7 | Add to `conventions.md` §1 a norm for the C++ vector generators `max-brh/tools/*_vectors/` (№ 15): when and how they are rebuilt | none |
+| 2.8 | Add status headers to key docs (draft/accepted/historical) per `conventions.md` §4.2 | none |
+| 2.9 | "Clean tree" (compendium §0.1): verify that every committed derivative (`Cargo.lock`, `sources_x2/`, `meta/`) carries a recreation instruction; add to the bank README/`hd-art-production.md` where missing | none |
+| 2.10 | "CI is the only judge" (compendium §0.3): check the compendium rules against `ci.yml` coverage; mark non-automatable norms "human process" | none |
 
-### Фаза 3 — структурные переносы (риск: средний — компиляция, не поведение)
+### Phase 3 — structural moves (risk: medium — compilation, not behavior)
 
-| Шаг | Изменение (находка) | Риск и митигация |
+| Step | Change (finding) | Risk and mitigation |
 |---|---|---|
-| 3.1 | Перенос интеграционных тестов из `src/` в `tests/` по кластерам PLAN §8 (№ 8): `max_core/src/universe/scenario_tests/` → `tests/`, `max_app/src/net*`, `max_net/src/{host,session,wire}`, `max_app/src/lib.rs`, UI-меню. Политика — **«при касании»** (решение 9): перенос только при изменении модуля; форсированной фазы нет; grep-замок из шага 1.8 не пускает новые | средний: тесты могут перестать компилироваться (теряют `pub(crate)`-доступ); прод-код не меняется, CRC/golden не затрагиваются. Митигация: перенос без правок прод-кода; если нужен `pub` — стоп и Архитектор (Ar2); прогон `nextest --profile ci` после каждого кластера |
-| 3.2 | insta-политика (№ 4, след): удалить `.snap.new`, утвердить использование insta только по Ar5 (или перевести снапшоты на golden-инфраструктуру) | низкий |
+| 3.1 | Move integration tests from `src/` to `tests/` by the PLAN §8 clusters (№ 8): `max_core/src/universe/scenario_tests/` → `tests/`, `max_app/src/net*`, `max_net/src/{host,session,wire}`, `max_app/src/lib.rs`, UI menus. Policy — **"on touch"** (decision 9): move only when the module changes; there is no forced phase; the grep gate from step 1.8 keeps new ones out | medium: tests may stop compiling (they lose `pub(crate)` access); production code is not changed, CRC/golden are untouched. Mitigation: move without editing production code; if `pub` is needed — stop and the Architect (Ar2); run `nextest --profile ci` after each cluster |
+| 3.2 | insta policy (№ 4, follow-up): remove `.snap.new`, allow insta only per Ar5 (or move the snapshots to the golden infrastructure) | low |
 
-### Фаза 4 — вне реструктуризации (отдельные треки, только по решению владельца)
+### Phase 4 — outside the restructuring (separate tracks, only by owner decision)
 
-- **Единый источник версии зафиксирован** (решение 9): `[workspace.package]
-  version` в `max-brh/Cargo.toml` + `version.workspace = true` во всех крейтах
-  (уже так). Распространение на README/билды/инсталлятор/артефакты/тег `v*`
-  (№ 11) — релизный трек Релиз-инженера.
-- Любые CRC/golden-перепины, модель хода (PLAN §8), миграция `AiPlayer` на
-  командный канал (ai-plugin-design.md §9.5) — затрагивают эталоны и требуют
-  сверки с оракулами; в механическую реструктуризацию не входят.
+- **The single source of version is fixed** (decision 9): `[workspace.package]
+  version` in `max-brh/Cargo.toml` + `version.workspace = true` in all crates
+  (already so). Rolling it out to README/builds/installer/artifacts/the `v*`
+  tag (№ 11) — the Release Engineer's release track.
+- Any CRC/golden re-pins, the turn model (PLAN §8), `AiPlayer` migration to
+  the command channel (ai-plugin-design.md §9.5) — touch the references and
+  require oracle verification; they are not part of the mechanical
+  restructuring.
 
-## 4. Решения владельца (2026-12-05)
+## 4. Owner decisions (2026-12-05)
 
-| № | Развилка | Решение |
+| # | Fork | Decision |
 |---|---|---|
-| 1 | Роль свода | справочный индекс при живых детальных доках; все доки — EN, UTF-8 без BOM (миграция — Ф2, шаг 2.7) |
-| 2 | Политика языка комментариев | всё в EN, включая маркеры `Г1/Г2 → G1/G2`, `Ф1/Ф2 → F1/F2`; строго UTF-8 без BOM; кириллица — только UI-строки/локализация и `settings.local.jsonc`; в `settings.jsonc` русские комментарии разрешены (UTF-8 без BOM); CI-замок не-UTF-8/BOM (шаг 1.8) |
-| 3 | Жёсткость CI | `fmt --check`/`clippy`/комментарии — замки в `ci.yml` (шаг 1.8); `ci.sh` — локальное удобство, не замена |
-| 4 | Остатки `max-brh-server` | удалить в Ф1 (шаг 1.3); запись в своде |
-| 5 | Каталог вывода QA | единый `max-brh-qa/out/` (шаг 1.7); `.gitignore` — UTF-8 (шаг 1.2) |
-| 6 | Вендор ENet | остаётся в `max_net/vendor/` (стабильность сети); SDL — в `max-brh-vendor/`; перенос не выполняется |
-| 7 | Тулчейн | rust 1.94.0 в `rust-toolchain.toml` (шаг 1.11); rustfmt/clippy — дефолты без конфигов |
-| 8 | Стиль коммитов | EN imperative + Conventional Commits |
-| 9 | Тесты и версия | `src → tests` «при касании» (шаг 3.1) + grep-замок новых интеграционных в `src/` (шаг 1.8); версия — `[workspace.package] version` в `max-brh/Cargo.toml`, все крейты `version.workspace = true`; консистентность артефактов — Ф4 |
-| 10 | `max-brh-plugin` | внешний проект; только ссылка в своде |
+| 1 | Role of the compendium | a reference index beside the living detailed docs; all docs — EN, UTF-8 without BOM (rule in force since fixation 2026-12-05; `conventions.md`/`restructuring-plan.md` translated pre-F1; the rest — F2 steps 2.1/2.2) |
+| 2 | Language policy (final, variant 1) | everything in the repository — EN, UTF-8 without BOM: source, comments, docs `*.md`, CI scripts, configs (except `settings.local.jsonc`, local and not in git); Cyrillic — only user-facing strings (UI/localization); Chinese — forbidden; reasons: AI generation artifacts, token economy, language stability for agents; the markers `Г1/Г2 → G1/G2`, `Ф1/Ф2 → F1/F2`; CI gate for non-UTF-8/BOM (step 1.8) |
+| 3 | CI strictness | `fmt --check`/`clippy`/comments — gates in `ci.yml` (step 1.8); `ci.sh` — local convenience, not a substitute |
+| 4 | `max-brh-server` leftovers | remove in F1 (step 1.3); entry in the compendium |
+| 5 | QA output directory | single `max-brh-qa/out/` (step 1.7); `.gitignore` — UTF-8 (step 1.2) |
+| 6 | ENet vendor | stays in `max_net/vendor/` (network stability); SDL — in `max-brh-vendor/`; no move is performed |
+| 7 | Toolchain | rust 1.94.0 in `rust-toolchain.toml` (step 1.11); rustfmt/clippy — defaults without configs |
+| 8 | Commit style | EN imperative + Conventional Commits |
+| 9 | Tests and version | `src → tests` "on touch" (step 3.1) + a grep gate for new integration tests in `src/` (step 1.8); version — `[workspace.package] version` in `max-brh/Cargo.toml`, all crates `version.workspace = true`; artifact consistency — F4 |
+| 10 | `max-brh-plugin` | external project; only a link in the compendium |
 
-Дополнительно приняты 3 базовых принципа (`conventions.md` §0): «чистое
-дерево» (шаг 2.8), «агент-читаемость» (шаг 2.7), «CI как единственный судья»
-(шаги 1.8, 2.9).
+Additionally, 3 base principles were adopted (`conventions.md` §0): "clean
+tree" (step 2.9), "agent-readability" (steps 2.1/2.2), "CI as the only judge"
+(steps 1.8, 2.10).
 
-## 5. Что НЕ трогает реструктуризация
+## 5. What the restructuring does NOT touch
 
-- Оракулы (`max-cpp-port/`, `max-original/`, `max-original-dasm/`,
-  `max-cpp-port-docs/`) — только чтение (AGENTS.md п.2).
-- `max-brh-qa/golden/` — эталоны; любые изменения — только через
-  `golden-triage.md` и решение владельца.
-- CRC/sim-векторы — перепин только против оракула.
-- Карантин soak (`QA-SOAK-CLOSE-HANG`) — до фикса.
-- Поведение игры, модель хода, ИИ-пути — отдельные треки PLAN.md.
+- The oracles (`max-cpp-port/`, `max-original/`, `max-original-dasm/`,
+  `max-cpp-port-docs/`) — read-only (AGENTS.md item 2).
+- `max-brh-qa/golden/` — references; any change — only via
+  `golden-triage.md` and an owner decision.
+- CRC/sim vectors — re-pin only against the oracle.
+- The soak quarantine (`QA-SOAK-CLOSE-HANG`) — until the fix.
+- Game behavior, the turn model, AI paths — separate PLAN.md tracks.

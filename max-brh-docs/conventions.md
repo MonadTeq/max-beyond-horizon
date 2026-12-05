@@ -1,393 +1,412 @@
-# Свод соглашений проекта
+# Project Conventions Compendium
 
-> Статус: **ПРИНЯТО v1.0** (Архитектор, DeepSeek v4 Pro) — решения владельца
-> 2026-12-05 по всем 10 развилкам (см. §7) и 3 базовых принципа (§0).
+> Status: **ACCEPTED v1.0** (Architect, DeepSeek v4 Pro) — owner decisions
+> 2026-12-05 on all 10 forks (see §7) and the 3 base principles (§0).
+> Amended 2026-12-05: final language rule (variant 1) — §2.3; this document
+> and `restructuring-plan.md` were translated to EN, UTF-8 without BOM before
+> Phase 1 (F1).
 >
-> Роль свода: **справочный индекс** при живых детальных доках (решение 1).
-> Каждый пункт — краткая норма + ссылка на детальный источник; детали всегда
-> живут в каноничных документах, этот файл их не заменяет, а связывает в карту.
+> The compendium's role: **a reference index** beside the living detailed docs
+> (decision 1). Every item is a short norm + a link to the detailed source;
+> details always live in the canonical documents — this file does not replace
+> them, it ties them into a map.
 >
-> Маркировка источника:
-> - **[К]** — консолидировано из существующего канона (указан документ);
-> - **[Н]** — формализовано Архитектором, утверждено в составе свода 2026-12-05;
-> - **[Р]** — решение владельца 2026-12-05 (закрытая развилка, см. §7).
+> Source marking (the Latin letters replace the former Cyrillic `К`/`Н`/`Р` as
+> part of the EN migration):
+> - **[C]** — consolidated from the existing canon (the document is named);
+> - **[N]** — formalized by the Architect, approved as part of the compendium 2026-12-05;
+> - **[O]** — owner decision 2026-12-05 (a closed fork, see §7).
 >
-> Иерархия норм: владелец (человек) → `AGENTS.md` → этот свод → профильные
-> правила (rust/architect/analyst/test-organization). При противоречии — верхний
-> уровень; противоречие выносится владельцу.
+> Hierarchy of norms: owner (human) → `AGENTS.md` → this compendium → the
+> role-specific rules (rust/architect/analyst/test-organization). On conflict —
+> the higher level wins; the conflict is escalated to the owner.
 
-## 0. Базовые принципы (решения владельца 2026-12-05)
+## 0. Base principles (owner decisions 2026-12-05)
 
-1. **Чистое дерево.** В git — только исходники и документированные производные:
+1. **Clean tree.** Git holds only sources and documented derivatives:
    `Cargo.lock`, `max-brh-assets/hd/sources_x2/`, `max-brh-assets/hd/meta/`.
-   Каждый производный обязан нести указание, как его пересоздать: `Cargo.lock`
-   — `cargo generate-lockfile`/`cargo update`; банк — `art-bank extract`/`encode`
-   (`max-brh-qa-tools/art-bank/README.md`, `hd-art-production.md`). Прочее
-   генерируемое — скретч вне git.
-2. **Агент-читаемость.** Доки — EN, строго UTF-8 без BOM, с перекрёстными
-   ссылками на канон; неявные знания запрещены — неочевидный факт либо
-   ссылается на источник, либо формулируется явно. Миграция существующих
-   русских доков — Ф2 ([restructuring-plan.md](restructuring-plan.md)); до её
-   завершения действующий текст доков — русский.
-3. **CI — единственный судья.** Нет проверки в `ci.yml` — нет правила: каждая
-   автоматизируемая норма обязана иметь замок в `.github/workflows/ci.yml`;
-   `ci.sh` — локальное удобство, не замена (решение 3). Неавтоматизируемые
-   нормы помечаются «процесс человека».
+   Every derivative must state how to recreate it: `Cargo.lock` —
+   `cargo generate-lockfile`/`cargo update`; the art bank — `art-bank extract`/`encode`
+   (`max-brh-qa-tools/art-bank/README.md`, `hd-art-production.md`). Everything
+   else generated — scratch outside git.
+2. **Agent-readability.** Docs are EN, strictly UTF-8 without BOM, with
+   cross-references to the canon; implicit knowledge is forbidden — a
+   non-obvious fact either cites its source or is stated explicitly. The
+   language rule is in force since it was fixed (2026-12-05, `AGENTS.md`
+   item 6; §2.3); `conventions.md` and `restructuring-plan.md` were translated
+   to EN before F1; migration of the remaining Russian docs — F2 steps 2.1/2.2
+   ([restructuring-plan.md](restructuring-plan.md)).
+3. **CI is the only judge.** No check in `ci.yml` — no rule: every automatable
+   norm must have a gate in `.github/workflows/ci.yml`; `ci.sh` is a local
+   convenience, not a substitute (decision 3). Non-automatable norms are marked
+   "human process".
 
-## 1. Структура репозитория
+## 1. Repository structure
 
-Полная карта — `glossary.md` §2, `README.md` «Структура репозитория». Ниже —
-свод с уточнениями и новыми нормами.
+The full map — `glossary.md` §2, `README.md` "Repository structure". Below —
+the compendium with refinements and new norms.
 
-| Каталог | Что лежит | Источник/новизна |
+| Directory | What it holds | Source/novelty |
 |---|---|---|
-| `max-brh/` | Rust-workspace клиента: `crates/{max_types, max_assets, max_net, max_core, max_render, max_drivers, max_ai_llm, max_app}`, `proto/` (gRPC-схемы Horizon), `tools/` (генераторы данных + C++-генераторы эталонных векторов `*_vectors/`), `build-support/`, `.config/nextest.toml`; `qa-out/` — **удаляется в Ф1** (решение 5) | [К] glossary.md, README.md; [Р] развилка 5 |
-| `max-brh/crates/…/vendor/` | вендоренный C-код третьих сторон внутри крейта: **ENet остаётся в `max_net/vendor/`** (стабильность сети, риск 0); SDL — в `max-brh-vendor/` | [К] факт; [Р] развилка 6 |
-| `max-brh-server/` | выделенный сервер Horizon — **приостановлен** (решение владельца 2026-12-05); код удалён; **остатки (`Cargo.lock`, `config.toml`, `horizon-smoke.log`, `plugins/*.so`) удаляются в Ф1** (решение 4); gRPC-схемы — `max-brh/proto/`, доки — `architecture/server/` (исторические) | [К] glossary.md, PLAN.md §3; [Р] развилка 4 |
-| `max-brh-docs/` | проектная документация; подкаталоги: `architecture/` (проекты/ADR/протоколы), `analysis/` (отчёты разбора поведения со ссылками на оракул), `development/` (правила ролей, сборка, тесты, ремастер), `qa/` (процесс QA) | [К] PLAN.md §6 |
-| `max-brh-qa/` | QA: `golden/` (эталоны, **коммитятся**), `scripts/` (`.qa`), `suite/` (TC), `plans/`, `drivers/`, `out/` — **единый каталог вывода прогонов** (решение 5), **не трекается** | [К] qa/README.md; [Р] развилка 5 |
-| `max-brh-qa-tools/` | 5 самостоятельных Cargo-проектов (`art-bank`, `remaster-encode`, `r0-measure`, `max-resources-exporter`, `max-resources-viewer`), каждый со своим `Cargo.lock`/`target/`; в workspace `max-brh` **не входят** | [К] факт; норма «отдельные проекты» — [Н] |
-| `max-brh-cicd/` | CI/CD: `ci.sh` (локальный гейт в Docker), `scripts/` (сборки Windows/Linux, ночные, UI-тесты, замки) | [К] README.md |
-| `max-brh-installer/` | NSIS-установщик Windows + Linux distro (AppImage/tar.xz); `dist/` — артефакты, не трекается | [К] distro-installers.md |
-| `max-brh-plugin/` | плагин для DSH-харнесса (JS, не часть игры) — **внешний проект**: в своде только ссылка, нормы не вводятся | [Р] развилка 10 |
-| `max-brh-vendor/` | вендор: сабмодуль `SDL` (MonadTeq/mtq-sdl), форки `sdl3-fork`/`sdl3-src-fork` | [К] PLAN.md §7 |
-| `max-brh-assets/` | выгруженные ресурсы/ремастер: `images/`, `units/`, `text/`, `hd/` (`sources_x2/` + `meta/` — документированные производные, §0.1) | [К] README.md |
-| `max-brh-wiki/` | wiki-сабмодуль (GitHub wiki): Home/_Sidebar, Almanac-* | [К] AGENTS.md |
-| `max-cpp-port/` + `max-cpp-port-docs/` | Оракул Klei (сабмодуль) + сайт автора | [К] glossary.md §7 |
-| `max-original/` + `max-original-dasm/` | Оракул Interplay: лицензионные данные владельца (в git не входят, кроме README) + RE-стенд | [К] glossary.md §7, .gitignore |
-| `tests/` (корень) | общие фикстуры тестов (генерация `PATCHES.RES`); назначение документируется в Ф2 (шаг 2.3) | [Р] |
-| `bin/`, `build/`, `tools/` (корень), `target/`, `.tmp/` | локальные артефакты/скретч: `bin/` — сборки и SDL-девелопмент (удаляемо целиком), `build/` — отладочные прогоны/скриншоты (в git — только скрипты), `tools/` — локальный тулсет (апскейлеры, модели) | [К] agent-programmer.md §8, README.md; норма скретча — [Н] |
-| Корень | `AGENTS.md`, `README.md`, `CHANGELOG.md`, `LICENSE`, `.gitignore` (**UTF-8 без BOM**, EN-комментарии), `.gitmodules`, `rust-toolchain.toml` (**rust 1.94.0**, создаётся в Ф1), `settings.jsonc` (шаблон конфига окна клиента, трекается; **русские комментарии разрешены**), `preferences.ini` (рантайм-артефакт клиента — удалить из дерева в Ф1) | [К] + [Р] |
+| `max-brh/` | the client Rust workspace: `crates/{max_types, max_assets, max_net, max_core, max_render, max_drivers, max_ai_llm, max_app}`, `proto/` (Horizon gRPC schemas), `tools/` (data generators + C++ reference-vector generators `*_vectors/`), `build-support/`, `.config/nextest.toml`; `qa-out/` — **removed in F1** (decision 5) | [C] glossary.md, README.md; [O] fork 5 |
+| `max-brh/crates/…/vendor/` | vendored third-party C code inside a crate: **ENet stays in `max_net/vendor/`** (network stability, risk 0); SDL — in `max-brh-vendor/` | [C] fact; [O] fork 6 |
+| `max-brh-server/` | the dedicated Horizon server — **suspended** (owner decision 2026-12-05); the code was removed; **the leftovers (`Cargo.lock`, `config.toml`, `horizon-smoke.log`, `plugins/*.so`) are removed in F1** (decision 4); gRPC schemas — `max-brh/proto/`, docs — `architecture/server/` (historical) | [C] glossary.md, PLAN.md §3; [O] fork 4 |
+| `max-brh-docs/` | project documentation; subdirectories: `architecture/` (designs/ADR/protocols), `analysis/` (behavior analysis reports with oracle references), `development/` (role rules, build, tests, remaster), `qa/` (the QA process) | [C] PLAN.md §6 |
+| `max-brh-qa/` | QA: `golden/` (references, **committed**), `scripts/` (`.qa`), `suite/` (TC), `plans/`, `drivers/`, `out/` — **the single run-output directory** (decision 5), **untracked** | [C] qa/README.md; [O] fork 5 |
+| `max-brh-qa-tools/` | 5 standalone Cargo projects (`art-bank`, `remaster-encode`, `r0-measure`, `max-resources-exporter`, `max-resources-viewer`), each with its own `Cargo.lock`/`target/`; **not part** of the `max-brh` workspace | [C] fact; the "standalone projects" norm — [N] |
+| `max-brh-cicd/` | CI/CD: `ci.sh` (the local gate in Docker), `scripts/` (Windows/Linux builds, nightlies, UI tests, gates) | [C] README.md |
+| `max-brh-installer/` | the Windows NSIS installer + Linux distro (AppImage/tar.xz); `dist/` — artifacts, untracked | [C] distro-installers.md |
+| `max-brh-plugin/` | a plugin for the DSH harness (JS, not part of the game) — **an external project**: only a link in the compendium, no norms introduced | [O] fork 10 |
+| `max-brh-vendor/` | vendor: the `SDL` submodule (MonadTeq/mtq-sdl), forks `sdl3-fork`/`sdl3-src-fork` | [C] PLAN.md §7 |
+| `max-brh-assets/` | exported resources/remaster: `images/`, `units/`, `text/`, `hd/` (`sources_x2/` + `meta/` — documented derivatives, §0.1) | [C] README.md |
+| `max-brh-wiki/` | the wiki submodule (GitHub wiki): Home/_Sidebar, Almanac-* | [C] AGENTS.md |
+| `max-cpp-port/` + `max-cpp-port-docs/` | the Klei Oracle (submodule) + the author's site | [C] glossary.md §7 |
+| `max-original/` + `max-original-dasm/` | the Interplay Oracle: the owner's licensed data (not in git, except README) + the RE bench | [C] glossary.md §7, .gitignore |
+| `tests/` (root) | shared test fixtures (`PATCHES.RES` generation); the purpose is documented in F2 (step 2.5) | [O] |
+| `bin/`, `build/`, `tools/` (root), `target/`, `.tmp/` | local artifacts/scratch: `bin/` — builds and SDL development (removable entirely), `build/` — debug runs/screenshots (only scripts in git), `tools/` — the local toolset (upscalers, models) | [C] agent-programmer.md §8, README.md; the scratch norm — [N] |
+| Root | `AGENTS.md`, `README.md`, `CHANGELOG.md`, `LICENSE`, `.gitignore` (**UTF-8 without BOM**, EN comments), `.gitmodules`, `rust-toolchain.toml` (**rust 1.94.0**, created in F1), `settings.jsonc` (the client window config template, tracked; **comments — EN**, final rule), `preferences.ini` (a client runtime artifact — remove from the tree in F1) | [C] + [O] |
 
-Нормы (новые, сводные):
+Norms (new, summary):
 
-1. **[Н]** Каталоги-«оракулы» (`max-cpp-port/`, `max-original/`,
-   `max-original-dasm/`, `max-cpp-port-docs/`) — только чтение; никакие файлы
-   проекта туда не пишутся, никакие правки не коммитятся ([К] AGENTS.md п.2).
-2. **[Н]** Новый крейт — только с обоснованием слоя (см. §2, «Слои») и с
-   согласия Архитектора; имя — `max_*`, snake_case ([К] glossary.md §2).
-3. **[Н]** Всё, что генерируется/скачивается (сборки, прогоны QA, модели ИИ,
-   SDK), лежит в перечисленных скретч-каталогах и не попадает в git; в git — только
-   исходники, эталоны (`max-brh-qa/golden/`), тестовые данные, разрешённые
-   `.spv`-шейдеры ([К] bloom-design.md — «`.spv` коммитятся»; §0.1).
-4. **[Р]** Артефакты прогонов `.qa` — в единый канонический каталог вывода
-   `max-brh-qa/out/`; `max-brh/qa-out/` удаляется в Ф1 (решение 5).
+1. [N] **Oracle** directories (`max-cpp-port/`, `max-original/`,
+   `max-original-dasm/`, `max-cpp-port-docs/`) — read-only; no project files
+   are written there, no edits are committed ([C] AGENTS.md item 2).
+2. [N] A new crate — only with a layer justification (see §2, "Layers") and
+   the Architect's consent; name — `max_*`, snake_case ([C] glossary.md §2).
+3. [N] Everything generated/downloaded (builds, QA runs, AI models, SDKs)
+   lives in the listed scratch directories and never reaches git; git holds
+   only sources, references (`max-brh-qa/golden/`), test data, allowed
+   `.spv` shaders ([C] bloom-design.md — "`.spv` files are committed"; §0.1).
+4. [O] `.qa` run artifacts — into the single canonical output directory
+   `max-brh-qa/out/`; `max-brh/qa-out/` is removed in F1 (decision 5).
 
-## 2. Код (Rust)
+## 2. Code (Rust)
 
-### 2.1 Архитектурный стиль
+### 2.1 Architectural style
 
-- **[К]** Классификация — `enum`; поведение — поведенческие `trait`
-  (`CanMove`, `CanAttack`, `CanBuild`); «is-a»-наследование и маркерные
-  типажи без реализаций — запрещены (`rust-programming-rules.md` правило 1).
-- **[К]** C++-битовые флаги существуют **только** в сериализуемом состоянии
-  (снапшот/CRC) ради бит-в-бит паритета; логика — поверх, через enum-методы
-  (правило 1).
-- **[К]** Чистое решение вместо переноса нечистого кода оракула; наблюдаемое
-  поведение — 1:1 с Оракулом Interplay; «отсебятина» Оракула Klei не
-  переносится; известные ошибки Interplay исправляются отдельной задачей
-  (цель 3.1) с явной пометкой и перепином эталонов (правило 2).
-- **[К]** Приоритет оракулов: **Interplay → Klei → человек**; нестыковка —
-  стоп, фиксация, верификация, при неоднозначности — вопрос владельцу
-  (правило 3, glossary.md §7).
+- [C] Classification — `enum`; behavior — behavioral `trait`s
+  (`CanMove`, `CanAttack`, `CanBuild`); "is-a" inheritance and marker
+  traits without implementations are forbidden (`rust-programming-rules.md`
+  rule 1).
+- [C] C++ bit flags exist **only** in the serializable state
+  (snapshot/CRC) for bit-for-bit parity; logic sits on top, via enum methods
+  (rule 1).
+- [C] A clean solution instead of porting unclean oracle code; observable
+  behavior is 1:1 with the Interplay Oracle; the Klei Oracle's own inventions
+  are not ported; known Interplay bugs are fixed as a separate task
+  (goal 3.1) with an explicit mark and a reference re-pin (rule 2).
+- [C] Oracle priority: **Interplay → Klei → human**; on mismatch — stop,
+  record, verify, and if ambiguous — ask the owner
+  (rule 3, glossary.md §7).
 
-### 2.2 Слои и границы
+### 2.2 Layers and boundaries
 
-- **[К]** Строгая слоёность `UI → Application → Infrastructure`, зависимости
-  только вниз; нарушение границы вверх — ошибка, исправляется немедленно
-  (правило 5).
-- **[К]** Прикладной слой **никогда** не зависит от представления (правило 4).
-- **[К]** Карта крейтов по слоям: UI — `max_app`, `max_render`; Application —
-  `max_core`; Infrastructure — `max_net`, `max_assets` (правила 4/5).
-- **[Н]** Уточнение карты для новых крейтов: `max_types` — базовые
-  доменные типы (фундамент, ни от кого не зависит); `max_drivers` —
-  слой впрыска приказов между match-рантаймом и источниками (не зависит от
-  `max_app`); `max_ai_llm` — адаптер LLM поверх `max_drivers`
-  (см. `ai-plugin-design.md` схему слоёв).
-- **[К]** Публичный API — единственная точка входа интеграционных тестов;
-  расширение `pub` «ради теста» — сигнал Архитектору (`test-organization.md`
+- [C] Strict layering `UI → Application → Infrastructure`, dependencies
+  only downward; an upward boundary violation is a bug and is fixed
+  immediately (rule 5).
+- [C] The application layer **never** depends on presentation (rule 4).
+- [C] The crate-to-layer map: UI — `max_app`, `max_render`; Application —
+  `max_core`; Infrastructure — `max_net`, `max_assets` (rules 4/5).
+- [N] Map refinement for the new crates: `max_types` — base domain types
+  (the foundation, depends on nothing); `max_drivers` — the command-injection
+  layer between the match runtime and the sources (does not depend on
+  `max_app`); `max_ai_llm` — an LLM adapter on top of `max_drivers`
+  (see the layer diagram in `ai-plugin-design.md`).
+- [C] The public API is the only entry point for integration tests;
+  widening `pub` "for a test" is a signal to the Architect (`test-organization.md`
   Ar2).
-- **[К]** `max_net → max_core` — только read-only проекция (5 функций + 2
-  импорта данных); замок `check_maxnet_boundary.sh` (ci.sh стадия 0/4).
-  Рендер-слой read-only — `check_render_readonly.py` (ci.sh стадия 0/4).
+- [C] `max_net → max_core` — a read-only projection only (5 functions + 2
+  data imports); gate `check_maxnet_boundary.sh` (ci.sh stage 0/4).
+  The render layer is read-only — `check_render_readonly.py` (ci.sh stage 0/4).
 
-### 2.3 Именование и язык
+### 2.3 Naming and language
 
-- **[К]** Имена — максимум по стандартам Rust (RFC 0430): типы/варианты
-  `UpperCamelCase`, функции/поля/модули `snake_case`, константы
-  `SCREAMING_SNAKE_CASE` (правило 7).
-- **[К]** Публичные имена — доменно-чистые (DSL); соответствие C++ — в
-  doc-комментарии `/// C++: <наше> ↔ <C++-имя>, <файл>:<строка>.` и в
-  `domain-map.md`, а не в имени (правило 6). `domain-map.md` обновляет только
-  Аналитик (`analyst-rules.md` правило 1).
-- **[К]** Комментарии в коде и скриптах (`.rs`, `.sh`, `.ps1`, `.bat`, `.py`,
-  конфиги) — **строго на английском** (AGENTS.md п.6, правило 7). Замок —
-  `check_comments_language.py`, **в `ci.yml`** (решение 3; локально — ci.sh
-  стадия 0/4).
-- **[Р]** Комментарии и doc-комментарии — **только EN**, включая маркеры
-  гейтов/фаз (`Г1/Г2 → G1/G2`, `Ф1/Ф2 → F1/F2`); всё — строго **UTF-8 без
-  BOM**. Кириллица допустима только в: (а) строковых данных UI/локализации
-  (данные, не комментарии); (б) `settings.local.jsonc`; (в) комментариях
-  трекаемого `settings.jsonc` — разрешённое исключение. CI-замок
-  не-UTF-8/BOM — в `ci.yml` (решение 2).
-- **[К]** Инструментальные гейты: `cargo fmt --check` (без изменений) и
-  `cargo clippy` (без предупреждений, дефолтные линты) — обязательны
-  (правило 7); замок — **в `ci.yml`** (решение 3).
-- **[Р]** `rustfmt`/`clippy` — чистые дефолты, **без** `rustfmt.toml`/
-  `clippy.toml`; тулчейн фиксируется `rust-toolchain.toml` — **rust 1.94.0**.
-  Введение конфигов — только решением владельца (решение 7).
+- [C] Names — per Rust standards to the maximum (RFC 0430): types/variants
+  `UpperCamelCase`, functions/fields/modules `snake_case`, constants
+  `SCREAMING_SNAKE_CASE` (rule 7).
+- [C] Public names are domain-pure (DSL); the C++ correspondence lives in a
+  doc comment `/// C++: <ours> ↔ <C++ name>, <file>:<line>.` and in
+  `domain-map.md`, not in the name (rule 6). Only the Analyst updates
+  `domain-map.md` (`analyst-rules.md` rule 1).
+- [C] Comments in code and scripts (`.rs`, `.sh`, `.ps1`, `.bat`, `.py`,
+  configs) — **strictly English** (AGENTS.md item 6, rule 7). Gate —
+  `check_comments_language.py`, **in `ci.yml`** (decision 3; locally — ci.sh
+  stage 0/4).
+- [O] Comments and doc comments — **EN only**, including gate/phase markers
+  (`Г1/Г2 → G1/G2`, `Ф1/Ф2 → F1/F2`); everything — strictly **UTF-8 without
+  BOM**. **Language (final rule, variant 1):** everything in the repository
+  is EN, UTF-8 without BOM — source, comments, project docs (`*.md`), CI
+  scripts, configs (except `settings.local.jsonc`, local and not in git);
+  Cyrillic only in user-facing strings (UI/localization); Chinese forbidden.
+  Reasons: AI generation artifacts, token economy, language stability for
+  agents. The CI gate for non-UTF-8/BOM — in `ci.yml` (decision 2).
+- [C] Tooling gates: `cargo fmt --check` (no changes) and
+  `cargo clippy` (no warnings, default lints) are mandatory
+  (rule 7); the gate is **in `ci.yml`** (decision 3).
+- [O] `rustfmt`/`clippy` — clean defaults, **without** `rustfmt.toml`/
+  `clippy.toml`; the toolchain is pinned by `rust-toolchain.toml` — **rust 1.94.0**.
+  Introducing configs — only by an owner decision (decision 7).
 
-### 2.4 Ошибки, логи, детерминизм
+### 2.4 Errors, logs, determinism
 
-- **[К]** `max_core` — детерминированная чистая симуляция **без I/O** и без
-  зависимости от представления (правило 4); там не может быть логов/таймеров/
-  файлов.
-- **[Н]** Ошибки: доменные/крейтовые — типизированные (`thiserror` уже в
-  стеке); паника — только для нарушений внутренних инвариантов; сообщение
-  `assert*`/`panic!` обязано объяснять свойство (почему это инвариант) —
-  консолидировано из `test-organization.md` D8.
-- **[Н]** Логи/трассировка: `tracing` (уже в стеке) — для `max_app`/`max_net`;
-  в симуляцию не проникает.
-- **[К]** Детерминизм: состояние симуляции покрыто `snapshot_bytes`/
-  `state_digest`/CRC16; эталонные векторы сверяются с C++-генераторами
-  `max-brh/tools/*_vectors/` (agent-programmer.md §3, README.md).
-- **[К]** Любое изменение, влияющее на состояние, отражается в снапшоте/CRC
-  и **перепинивается только по оракулу**, а не «принимается как новое»
-  (ai-plugin-design.md §9.5, «ПРОТИВ», п.2).
-- **[К]** Каталог инвариантов симуляции (E1–E7, C1–C8) — 
-  `development/simulation-invariants.md`; «нет свойства — нет теста».
-- **[К]** `unsafe` — только с явным инвариантом безопасности
-  (analyst-rules.md правило 3); утверждения о производительности — только с
-  измерением или ссылкой на оракул, иначе «гипотеза».
-- **[К]** `#[cfg(test)]`-ветки в продакшн-путях запрещены; константы-«замки» —
-  через compile-time `const { assert!(…) }` (test-organization.md D7/D9).
+- [C] `max_core` — a deterministic pure simulation **without I/O** and
+  without any dependency on presentation (rule 4); it cannot contain
+  logs/timers/files.
+- [N] Errors: domain/crate errors — typed (`thiserror` already in the
+  stack); panic — only for internal invariant violations; an
+  `assert*`/`panic!` message must explain the property (why it is an
+  invariant) — consolidated from `test-organization.md` D8.
+- [N] Logs/tracing: `tracing` (already in the stack) — for `max_app`/`max_net`;
+  it does not leak into the simulation.
+- [C] Determinism: the simulation state is covered by `snapshot_bytes`/
+  `state_digest`/CRC16; reference vectors are verified against the C++
+  generators `max-brh/tools/*_vectors/` (agent-programmer.md §3, README.md).
+- [C] Any change affecting the state is reflected in the snapshot/CRC
+  and is re-pinned only against the oracle, never "accepted as new"
+  (ai-plugin-design.md §9.5, "Against", item 2).
+- [C] The simulation invariant catalog (E1–E7, C1–C8) —
+  `development/simulation-invariants.md`; "no property — no test".
+- [C] `unsafe` — only with an explicit safety invariant
+  (analyst-rules.md rule 3); performance claims — only with a measurement
+  or an oracle reference, otherwise a "hypothesis".
+- [C] `#[cfg(test)]` branches in production paths are forbidden; lock
+  constants — via compile-time `const { assert!(…) }` (test-organization.md D7/D9).
 
-### 2.5 Презентация vs симуляция
+### 2.5 Presentation vs simulation
 
-- **[К]** **HD/ремастер — только презентация**: `snapshot_bytes`/CRC и golden
-  1:1 не меняются ни на байт; подмена текстур — опциональный слой с
-  по-ассетным fallback; `S=1` PixelPerfect — байт-в-байт эталон
-  (`remaster-hd.md` «Ключевой принцип»).
-- **[К]** Все параметры окна/AA/bloom/scale — только презентация, вне
-  снапшота (`settings.jsonc` шапка, `sdl-ui-integration.md` §4).
-- **[К]** «Презентация vs симуляция» — критерий классификации дефекта:
-  анимация/кадр/цвет — презентация (кадровые тесты + golden), состояние/CRC —
-  симуляция (инварианты/векторы) (`simulation-invariants.md` «Покрытие
-  ручных дефектов»).
-- **[К]** Гейт `presentation_gate` — HD-кадр есть функция исходных байт
-  (remaster-hd.md; `max_app/tests/presentation_gate.rs`).
+- [C] **HD/remaster is presentation only**: `snapshot_bytes`/CRC and 1:1
+  golden do not change by a single byte; texture substitution is an optional
+  layer with per-asset fallback; `S=1` PixelPerfect is the byte-for-byte
+  reference (`remaster-hd.md` "Key principle").
+- [C] All window/AA/bloom/scale parameters are presentation-only, outside
+  the snapshot (`settings.jsonc` header, `sdl-ui-integration.md` §4).
+- [C] "Presentation vs simulation" is the defect classification criterion:
+  animation/frame/color — presentation (frame tests + golden), state/CRC —
+  simulation (invariants/vectors) (`simulation-invariants.md` "Coverage of
+  manual defects").
+- [C] The `presentation_gate` gate — the HD frame is a function of the
+  source bytes (remaster-hd.md; `max_app/tests/presentation_gate.rs`).
 
-## 3. Тесты
+## 3. Tests
 
-### 3.1 Пирамида и размещение
+### 3.1 Pyramid and placement
 
-- **[К]** Три места по типу (таблица — `test-organization.md`):
-  - unit — `#[cfg(test)] #[path = "foo_tests.rs"] mod tests;` рядом с
-    приватной логикой, в `src/`;
-  - интеграционные — `tests/*.rs` крейта, **только** публичный API,
-    **не** в `src/` (Ar6);
-  - golden/CRC — `max-brh-qa/golden/` (эталоны коммитятся) либо
-    `tests/golden/`; **не** в `src/`.
-- **[Н]** Пирамида формулируется явно: unit >> интеграционные >>
-  golden/скриптовые `.qa` >> soak/сетевые smoke (по убыванию количества,
-  возрастанию стоимости/хрупкости). Консолидация практики (`~1200+` тестов,
+- [C] Three places by type (table — `test-organization.md`):
+  - unit — `#[cfg(test)] #[path = "foo_tests.rs"] mod tests;` next to the
+    private logic, in `src/`;
+  - integration — the crate's `tests/*.rs`, **only** the public API,
+    **not** in `src/` (Ar6);
+  - golden/CRC — `max-brh-qa/golden/` (references are committed) or
+    `tests/golden/`; **not** in `src/`.
+- [N] The pyramid is stated explicitly: unit >> integration >>
+  golden/scripted `.qa` >> soak/network smoke (decreasing count, rising
+  cost/fragility). Consolidated practice (`~1200+` tests,
   `test-optimization.md`).
-- **[К]** Критерий размещения: тест трогает приватное → unit; идёт только
-  через публичный API → интеграционный; сомнение → интеграционный, а
-  нехватка API — сигнал Архитектору (Ar2).
-- **[Р]** Перенос интеграционных тестов `src/ → tests/` — **«при касании»**
-  (при изменении модуля, где они лежат); форсированной фазы нет. Новые
-  интеграционные в `src/` — запрещены **grep-замком в `ci.yml`** (baseline
-  известных кластеров PLAN §8; по мере переноса сужается) (решение 9).
-- **[К]** Property-based — для инвариантов (round-trip, детерминизм,
-  эквивалентность); инструменты: `rstest` только `#[case]`/`#[fixture]`,
-  `insta` — опционально и только с одобрения Архитектора (Ar4/Ar5/D5).
-- **[К]** Запреты: «тесты ради покрытия» (A5), `#[ignore]` без причины и
-  записи в backlog (D6), интеграционные в `src/` (Ar6).
+- [C] Placement criterion: a test touching private parts → unit; going only
+  through the public API → integration; in doubt → integration, and a
+  missing API is a signal to the Architect (Ar2).
+- [O] Migration of integration tests `src/ → tests/` — **"on touch"**
+  (only when the module that contains them changes); there is no forced
+  phase. New integration tests in `src/` are forbidden by a **grep gate in
+  `ci.yml`** (baseline of the known clusters, PLAN §8; it narrows as the
+  migration proceeds) (decision 9).
+- [C] Property-based testing — for invariants (round-trip, determinism,
+  equivalence); tools: `rstest` only with `#[case]`/`#[fixture]`,
+  `insta` — optional and only with Architect approval (Ar4/Ar5/D5).
+- [C] Prohibitions: "tests for coverage's sake" (A5), `#[ignore]` without a
+  reason and a backlog entry (D6), integration tests in `src/` (Ar6).
 
-### 3.2 Каналы прогона
+### 3.2 Run channels
 
-- **[К]** CI-fast (PR, `nextest --profile ci`): все регрессионные гейты +
-  фокусные AI-тесты + представители сеток; тяжёлое — `#[ignore]` и
-  `default-filter` (`test-organization.md` «Каналы»).
-- **[К]** Nightly (03:00 UTC, `nightly.sh`, `nightly.yml`): тяжёлые сетки
-  (`--run-ignored all`), полный банк `.qa`, HD/VRAM/soak; лицензионные данные
-  `max-original/` — из Actions-кэша, пустой кэш — провал preflight.
-- **[К]** `cargo nextest` — стандарт CI (Ar3); `cargo test` — только doctest;
-  JUnit XML обязателен (Q4); ретраи — в `max-brh/.config/nextest.toml`
-  (флаки маркируются `FLAKY`, не «pass»).
-- **[К]** Soak-репро (`max_app::soak`) — в карантине `QA-SOAK-CLOSE-HANG`,
-  в nightly не входит; релизный soak-гейт — стадия 4/4 `ci.sh`
+- [C] CI-fast (PR, `nextest --profile ci`): all regression gates +
+  focused AI tests + grid representatives; heavy tests — `#[ignore]` and
+  `default-filter` (`test-organization.md` "Channels").
+- [C] Nightly (03:00 UTC, `nightly.sh`, `nightly.yml`): heavy grids
+  (`--run-ignored all`), the full `.qa` bank, HD/VRAM/soak; licensed data
+  `max-original/` — from the Actions cache; an empty cache fails the preflight.
+- [C] `cargo nextest` — the CI standard (Ar3); `cargo test` — doctests only;
+  JUnit XML is mandatory (Q4); retries — in `max-brh/.config/nextest.toml`
+  (flakes are marked `FLAKY`, not "pass").
+- [C] The soak repro (`max_app::soak`) — in the `QA-SOAK-CLOSE-HANG`
+  quarantine, not part of nightly; the release soak gate — `ci.sh` stage 4/4
   (`qa-backlog.md`).
-- **[К]** Полный локальный гейт: `bash ci.sh` (стадии 0–4: замки → клиент →
-  Horizon → QA/golden → soak) + при необходимости `--smoke`; судья — `ci.yml`
-  (§0.3).
+- [C] Full local gate: `bash ci.sh` (stages 0–4: gates → client →
+  Horizon → QA/golden → soak) plus `--smoke` when needed; the judge is
+  `ci.yml` (§0.3).
 
-### 3.3 Golden/CRC: перепин и приёмка
+### 3.3 Golden/CRC: re-pinning and acceptance
 
-- **[К]** Golden переснимаются только осознанно, с объяснением в коммите;
-  дрейф-порог 1 %; обновление эталонов — только с записью в
-  `golden-triage.md` (agent-programmer.md §4/§5, test-organization.md Q5).
-- **[К]** CRC/sim-эталоны перепиниваются только против оракула; «зелёный»
-  прогон без проверки свойства — не приёмка (Q1); цель закрывается только
-  после явного подтверждения владельца (qa/README.md правило 1).
-- **[К]** Data-гейты: `cfg_attr(not(has_original_data), ignore = …)` — тесты,
-  требующие лицензионных данных, честно «skipped» без данных
+- [C] Golden frames are re-captured only deliberately, with an explanation
+  in the commit; drift threshold 1 %; reference updates — only with an entry
+  in `golden-triage.md` (agent-programmer.md §4/§5, test-organization.md Q5).
+- [C] CRC/sim references are re-pinned only against the oracle; a "green"
+  run without verifying the property is not acceptance (Q1); a goal is
+  closed only after the owner's explicit confirmation (qa/README.md rule 1).
+- [C] Data gates: `cfg_attr(not(has_original_data), ignore = …)` — tests
+  that require licensed data are honestly "skipped" without it
   (test-organization.md).
-- **[К]** Сообщение падения теста объясняет свойство и источник
+- [C] A test failure message explains the property and its source
   (D8, `assert_eq!(…, "…see ADR-…")`).
 
-## 4. Документация
+## 4. Documentation
 
-### 4.1 Канон (реестр и владельцы)
+### 4.1 Canon (register and owners)
 
-- **[К]** Каноничный реестр — PLAN.md §6; общие правила — AGENTS.md. Свод:
-  | Документ | Владелец (кто обновляет) |
+- [C] The canonical register — PLAN.md §6; general rules — AGENTS.md.
+  Compendium:
+  | Document | Owner (who updates it) |
   |---|---|
-  | `AGENTS.md` | владелец (человек) |
-  | `PLAN.md` (цели/статус/карта) | Координатор (статус — только по факту) |
-  | `glossary.md`, `style-guide.md` | владелец + Технический писатель |
-  | `domain-map.md`, `object-classifier.md`, `unit-properties.md`, `unit-name-review.md` | Аналитик (единственный) |
-  | `development/rust-programming-rules.md` | владелец (правила) |
-  | `development/architect-rules.md` | владелец (правила); применяет Архитектор |
-  | `development/analyst-rules.md` | владелец (правила); применяет Аналитик |
-  | `development/test-organization.md` | владелец + QA |
-  | `architecture/*` | Архитектор |
-  | `analysis/*` | Аналитик / Реверс-инженер |
-  | `development/release-checklist.md`, `distro-installers.md` | Релиз-инженер |
+  | `AGENTS.md` | owner (human) |
+  | `PLAN.md` (goals/status/map) | Coordinator (status — facts only) |
+  | `glossary.md`, `style-guide.md` | owner + Technical Writer |
+  | `domain-map.md`, `object-classifier.md`, `unit-properties.md`, `unit-name-review.md` | Analyst (the only one) |
+  | `development/rust-programming-rules.md` | owner (rules) |
+  | `development/architect-rules.md` | owner (rules); applied by the Architect |
+  | `development/analyst-rules.md` | owner (rules); applied by the Analyst |
+  | `development/test-organization.md` | owner + QA |
+  | `architecture/*` | Architect |
+  | `analysis/*` | Analyst / Reverse Engineer |
+  | `development/release-checklist.md`, `distro-installers.md` | Release Engineer |
   | `max-brh-qa/plans/*`, `suite/*` | QA |
-  | `max-brh-wiki/*` | Технический писатель |
-  | `CHANGELOG.md` | Разработчик/агенты (записи `[Unreleased]`), историю не переписывать |
-- **[Р]** Этот свод (`conventions.md`) — индекс канона (решение 1); изменения
-  норм вносятся только через владельца, свод обновляется следом.
+  | `max-brh-wiki/*` | Technical Writer |
+  | `CHANGELOG.md` | Developer/agents (`[Unreleased]` entries); history must not be rewritten |
+- [O] This compendium (`conventions.md`) is the canon index (decision 1);
+  norms are changed only through the owner, and the compendium is updated
+  accordingly.
 
-### 4.2 Стиль и язык
+### 4.2 Style and language
 
-- **[К]** Действующий текст `*.md` — русский, профессиональный стиль по
-  `style-guide.md`: термины глоссария, без сленга/шуток/эмодзи, пассивные
-  конструкции, точное сохранение путей/команд/хешей/имён.
-- **[Р]** Целевое состояние (решение 1, §0.2): все доки — **EN, строго UTF-8
-  без BOM**, с перекрёстными ссылками на канон; миграция — Ф2
-  ([restructuring-plan.md](restructuring-plan.md)), до завершения действует
-  русский.
-- **[К]** `CHANGELOG.md` — летопись фактов; задним числом не переписывать,
-  стилизуются только новые записи (style-guide.md «Что не трогать»).
-- **[Н]** Шапка нового документа: `# Название`, блок `> Статус/Версия/Дата/
-  Роль-автор`, раздел источников; статусы: «проект», «принято», «реализовано»,
-  «исторический».
-- **[Н]** Устаревший документ помечается в шапке «исторический» со ссылкой на
-  актуальный; переименование с суффиксом `.hist` (пример —
-  `architecture/server/README.Docker.md.hist`) допустимо как исключение.
-- **[Н]** Один факт — один источник: wiki (`max-brh-wiki/`, Almanac-*)
-  содержит **выжимки-гиды со ссылками** на канон в `max-brh-docs/`, а не
-  копии; расхождения wiki/canon — wiki правится по канону.
-- **[Р]** `settings.jsonc` (шапка) — пользовательский конфиг клиента;
-  **русские комментарии разрешены** (UTF-8 без BOM) — решение 2.
+- [O] The working language of `*.md` — **EN, strictly UTF-8 without BOM**
+  (final rule, variant 1; in force since fixation 2026-12-05, §2.3).
+- [C] Professional style per `style-guide.md`: glossary terms, no
+  slang/jokes/emoji, passive constructions, exact preservation of
+  paths/commands/hashes/names.
+- [O] In force (decision 1, §0.2, §2.3): all docs — **EN, strictly UTF-8
+  without BOM**, with cross-references to the canon; `conventions.md` and
+  `restructuring-plan.md` were translated before F1; the remaining `*.md` —
+  F2 step 2.1 key docs (human/Architect), step 2.2 the rest (agent + human
+  review) ([restructuring-plan.md](restructuring-plan.md)).
+- [C] `CHANGELOG.md` is a chronicle of facts; history is not rewritten
+  retroactively, only new entries are styled (style-guide.md "What not to touch").
+- [N] A new document's header: `# Title`, a `> Status/Version/Date/
+  Author-role` block, a sources section; statuses: "draft", "accepted",
+  "implemented", "historical".
+- [N] An outdated document is marked "historical" in its header with a link
+  to the current one; renaming with the `.hist` suffix (example —
+  `architecture/server/README.Docker.md.hist`) is allowed as an exception.
+- [N] One fact — one source: the wiki (`max-brh-wiki/`, Almanac-*)
+  contains **digest guides with links** to the canon in `max-brh-docs/`,
+  not copies; on wiki/canon divergence the wiki is fixed per the canon.
+- [O] `settings.jsonc` (header) — the shipped client config template;
+  **comments — EN** (UTF-8 without BOM); Cyrillic stays only in
+  `settings.local.jsonc` (local, gitignored) — final rule, variant 1.
 
-## 5. Процесс
+## 5. Process
 
-### 5.1 Роли и делегирование
+### 5.1 Roles and delegation
 
-- **[К]** Роли/модели — AGENTS.md: Координатор делегирует по компетенции;
-  Архитектор — слои/границы; Аналитик — домен/DSL; Реверс-инженер — DOS/RE;
-  Графический программист — только дизайн HD (реализация — Разработчик);
-  Разработчик — код; QA — тесты/дефекты; Релиз-инженер — доставка;
-  Технический писатель — документация; Пользователь — визуальный осмотр.
-- **[К]** Эскалация: агент → Координатор → (если компетенция не найдена или
-  делегат не справился) → владелец; решение ожидается, не домысливается
+- [C] Roles/models — AGENTS.md: the Coordinator delegates by competence;
+  the Architect — layers/boundaries; the Analyst — domain/DSL; the Reverse
+  Engineer — DOS/RE; the Graphics Programmer — HD design only
+  (implementation — the Developer); the Developer — code; QA — tests/defects;
+  the Release Engineer — delivery; the Technical Writer — documentation;
+  the User — visual inspection.
+- [C] Escalation: agent → Coordinator → (if no competence is found or the
+  delegate failed) → owner; the decision is awaited, not guessed
   (AGENTS.md, PLAN.md §5).
-- **[К]** Неуверенность — стоп и вопрос (architect-rules.md правило 2;
-  rust-programming-rules.md «Обязательность»).
+- [C] Uncertainty — stop and ask (architect-rules.md rule 2;
+  rust-programming-rules.md "Mandatory").
 
-### 5.2 Цикл правок («Аналитик перед фиксом»)
+### 5.2 The fix cycle ("Analyst before the fix")
 
-- **[Н, формализация существующей практики]** Любое исправление **поведения**
-  (не опечатки/стиля) начинается с analysis-документа в `max-brh-docs/analysis/`:
-  симптом → трассировка по оракулу (`файл:строка`) → корень → план фикса →
-  тесты/инварианты → оценка влияния на CRC/golden. Реализацию по этому
-  документу делает Разработчик; примеры — `analysis/playtest-*.md`,
+- [N, formalization of existing practice] Any **behavior** fix
+  (not typos/style) starts with an analysis document in `max-brh-docs/analysis/`:
+  symptom → oracle trace (`file:line`) → root cause → fix plan →
+  tests/invariants → CRC/golden impact assessment. The Developer implements
+  per that document; examples — `analysis/playtest-*.md`,
   `analysis/mechanics-*.md`, `analysis/glow-clan-landing.md`.
-- **[К]** Сомнения в домене/имени — Аналитик; в слое/границе — Архитектор
-  (rust-правило 8).
-- **[К]** Фикс обязан нести тесты (unit/интеграционные/кадровые) и обновления
-  документации в том же коммите (agent-programmer.md §5/§7).
+- [C] Doubts about domain/naming — the Analyst; about layer/boundary — the
+  Architect (Rust rule 8).
+- [C] A fix must carry tests (unit/integration/frame) and documentation
+  updates in the same commit (agent-programmer.md §5/§7).
 
-### 5.3 Версии, коммиты, сообщения
+### 5.3 Versions, commits, messages
 
-- **[К]** Один коммит — одна логическая задача; код и документация — вместе;
-  сообщение описывает суть и подтверждающие тесты (agent-programmer.md §5).
-- **[Р]** Сообщение коммита — **EN, imperative**, тема ≤ ~72 символа, тело при
-  необходимости; типы — **Conventional Commits** (`feat:`/`fix:`/`docs:`/…)
-  (решение 8).
-- **[К]** Перед коммитом: не трогать оракулы; побочные файлы
-  (`max-original/save10.*`) восстанавливать `git checkout`; golden —
-  с объяснением.
-- **[К]** Релиз: единственный конвейер `.github/workflows/release.yml` по
-  аннотированному тегу `v*` (manual `workflow_dispatch`); тег только на
-  чистом дереве с зелёными `ci.yml` + `ci.sh` (стадии 1–4) на коммите тега;
-  версия в коде/инсталляторе совпадает с тегом (distro-installers.md G5.2).
-- **[Р]** Единый источник версии — `[workspace.package] version` в
-  `max-brh/Cargo.toml` (манифест `0.1.28-alpha`; отображаемая форма `0.1.28a`
-  — `max_app::version`); все крейты — `version.workspace = true` (уже так).
-  Консистентность README/билдов/инсталлятора/артефактов/тега — отдельный
-  релизный трек **Ф4**, вне реструктуризации (решение 9).
-- **[К]** Артефакты — `bin/release/`; целостность — SHA256SUMS/подпись;
-  release-решения (лицензии, каналы, подпись, деинсталлятор) — только с
-  владельцем; неудачные релизы — RCA (AGENTS.md, Релиз-инженер).
+- [C] One commit — one logical task; code and documentation together;
+  the message describes the essence and the confirming tests (agent-programmer.md §5).
+- [O] The commit message — **EN, imperative**, subject ≤ ~72 characters, body
+  when needed; types — **Conventional Commits** (`feat:`/`fix:`/`docs:`/…)
+  (decision 8).
+- [C] Before committing: do not touch the oracles; restore side files
+  (`max-original/save10.*`) with `git checkout`; golden —
+  with an explanation.
+- [C] Release: the single pipeline `.github/workflows/release.yml` on an
+  annotated `v*` tag (manual `workflow_dispatch`); a tag only on a clean
+  tree with green `ci.yml` + `ci.sh` (stages 1–4) on the tagged commit;
+  the version in code/installer matches the tag (distro-installers.md G5.2).
+- [O] The single source of version — `[workspace.package] version` in
+  `max-brh/Cargo.toml` (manifest `0.1.28-alpha`; display form `0.1.28a`
+  — `max_app::version`); all crates — `version.workspace = true` (already so).
+  README/builds/installer/artifacts/tag consistency — a separate release
+  track **F4**, outside the restructuring (decision 9).
+- [C] Artifacts — `bin/release/`; integrity — SHA256SUMS/signature;
+  release decisions (licenses, channels, signature, uninstaller) — only with
+  the owner; failed releases — RCA (AGENTS.md, Release Engineer).
 
-## 6. ИИ / ремастер / LLM
+## 6. AI / remaster / LLM
 
-### 6.1 Ремастер (HD)
+### 6.1 Remaster (HD)
 
-- **[К]** Принципы — `remaster-hd.md`: HD — только презентация (§2.5 выше);
-  KTX2 + Basis Universal (UASTC для спрайтов/UI, ETC1S для фона);
-  пайплайн `lossless → basisu (pin, одна CI-машина) → .ktx2 + манифест
-  (content-hash) → target/remaster/ → pure-Rust транскодер → подмена в
-  `sdl_window` → fallback на MAX.RES`; по-ассетный fallback; ×2/×4;
-  дефолт HD ×2 (решение владельца 2026-11-30); `.spv` шейдеров коммитятся.
-- **[К]** Дизайн HD — Графический программист (v4 Pro), реализация —
-  Разработчик (v4 Flash); развилки — владельцу (AGENTS.md).
+- [C] Principles — `remaster-hd.md`: HD is presentation only (§2.5 above);
+  KTX2 + Basis Universal (UASTC for sprites/UI, ETC1S for backgrounds);
+  pipeline `lossless → basisu (pinned, one CI machine) → .ktx2 + manifest
+  (content-hash) → target/remaster/ → pure-Rust transcoder → substitution in
+  `sdl_window` → fallback to MAX.RES`; per-asset fallback; ×2/×4;
+  default HD ×2 (owner decision 2026-11-30); shader `.spv` files are committed.
+- [C] HD design — Graphics Programmer (v4 Pro), implementation —
+  Developer (v4 Flash); forks go to the owner (AGENTS.md).
 
-### 6.2 ИИ как сменный модуль
+### 6.2 AI as a swappable module
 
-- **[К]** Контракт — `ai-plugin-design.md`: ИИ = поставщик `Command` в тот же
-  канал, что у человека; движок без знаний о плагинах; встроенный `AiPlayer`
-  — бит-в-бит прежний (N1); `PlayerView` — FogOfWar по умолчанию, Full —
-  только dev-флаг; фолбэк-лестница `Pass → BuiltinForTurn → BuiltinForMatch`.
-- **[К]** Решения владельца 2026-12-01 (§9.0): LLM — только опция (C0);
-  TB-фолбэк по умолчанию — `BuiltinForTurn`; чат от LLM разрешён (рейт-лимит
-  и санитизация хостом); провайдер — OpenAI-совместимый API, сменный,
-  DeepSeek первый; конфигурация провайдера/модели — на слот/команду (N11);
-  имя бота в UI — название модели. Миграция `AiPlayer` на командный канал —
-  открыто (решение владельца ожидается).
-- **[К]** Детерминизм драйверов: сид — от `match_seed` через хост, **не** из
-  `GameState`; 0 обращений к `GameState` из потока ИИ; реплей без LLM
-  воспроизводится (N2, гейты Ф2).
+- [C] The contract — `ai-plugin-design.md`: AI = a `Command` provider on the
+  same channel as a human; the engine knows nothing about plugins; the
+  built-in `AiPlayer` — bit-for-bit as before (N1); `PlayerView` — FogOfWar
+  by default, Full — dev flag only; fallback ladder
+  `Pass → BuiltinForTurn → BuiltinForMatch`.
+- [C] Owner decisions 2026-12-01 (§9.0): LLM — an option only (C0);
+  default TB fallback — `BuiltinForTurn`; LLM chat allowed (rate limit
+  and host-side sanitization); provider — OpenAI-compatible API, swappable,
+  DeepSeek first; provider/model configuration — per slot/command (N11);
+  bot name in the UI — the model name. `AiPlayer` migration to the command
+  channel — open (owner decision pending).
+- [C] Driver determinism: the seed comes from `match_seed` via the host,
+  **not** from `GameState`; 0 `GameState` accesses from the AI thread; a
+  replay without an LLM is reproducible (N2, F2 gates).
 
-### 6.3 LLM-гигиена
+### 6.3 LLM hygiene
 
-- **[К]** Секреты (api_key) — только `settings.local.jsonc`/`settings.secret.jsonc`
-  (gitignored); в репозиторий — никогда (.gitignore, ai-plugin-design.md).
-- **[К]** Бюджеты промптов, `Pass` при исчерпании, рейт-лимит чата — по
-  гейтам Ф2 (`max_ai_llm`).
-- **[Р]** Маркеры гейтов/фаз в комментариях — латиницей: `G1/G2`, `F1/F2`
-  (решение 2); кириллические идентификаторы-теги в строках/манифестах — без
-  отдельного решения не трогать.
+- [C] Secrets (`api_key`) — only `settings.local.jsonc`/`settings.secret.jsonc`
+  (gitignored); never in the repository (.gitignore, ai-plugin-design.md).
+- [C] Prompt budgets, `Pass` on exhaustion, chat rate limit — per
+  F2 gates (`max_ai_llm`).
+- [O] Gate/phase markers in comments — Latin script: `G1/G2`, `F1/F2`
+  (decision 2); Cyrillic identifier tags in strings/manifests — do not touch
+  without a separate decision.
 
-## 7. Решения владельца (2026-12-05)
+## 7. Owner decisions (2026-12-05)
 
-| № | Развилка | Решение |
+| # | Fork | Decision |
 |---|---|---|
-| 1 | Роль свода | справочный индекс при живых детальных доках; все доки — EN, UTF-8 без BOM (миграция — Ф2) |
-| 2 | Язык комментариев | всё в EN, включая маркеры `G1/G2`; кириллица — только UI-строки/локализация и `settings.local.jsonc`; в `settings.jsonc` русские комментарии разрешены; всё — UTF-8 без BOM; CI-замок не-UTF-8/BOM |
-| 3 | Жёсткость CI | `fmt`/`clippy`/комментарии — замки в `ci.yml`; `ci.sh` — локальное удобство, не замена |
-| 4 | Остатки `max-brh-server` | удаляются в Ф1; запись в своде (§1) |
-| 5 | Каталог вывода QA | единый `max-brh-qa/out/`; `.gitignore` — UTF-8 |
-| 6 | Вендор ENet | остаётся в `max_net/vendor/` (стабильность сети); SDL — в `max-brh-vendor/` |
-| 7 | Тулчейн | rust 1.94.0 в `rust-toolchain.toml`; rustfmt/clippy — дефолты без конфигов |
-| 8 | Стиль коммитов | EN imperative + Conventional Commits |
-| 9 | Тесты и версия | `src → tests` «при касании» + grep-замок новых интеграционных в `src/`; версия — `[workspace.package] version` в `max-brh/Cargo.toml`, все крейты `version.workspace = true`; консистентность артефактов — Ф4 (отдельный трек) |
-| 10 | `max-brh-plugin` | внешний проект; только ссылка в своде |
+| 1 | Role of the compendium | a reference index beside the living detailed docs; all docs — EN, UTF-8 without BOM (rule in force since fixation 2026-12-05; `conventions.md`/`restructuring-plan.md` translated pre-F1; the rest — F2 steps 2.1/2.2) |
+| 2 | Language (final, variant 1) | everything in the repository — EN, UTF-8 without BOM: source, comments, docs `*.md`, CI scripts, configs (except `settings.local.jsonc`, local and not in git); Cyrillic — only user-facing strings (UI/localization); Chinese — forbidden; reasons: AI generation artifacts, token economy, language stability for agents; markers `G1/G2`; CI gate for non-UTF-8/BOM |
+| 3 | CI strictness | `fmt`/`clippy`/comments — gates in `ci.yml`; `ci.sh` — local convenience, not a substitute |
+| 4 | `max-brh-server` leftovers | removed in F1; entry in the compendium (§1) |
+| 5 | QA output directory | single `max-brh-qa/out/`; `.gitignore` — UTF-8 |
+| 6 | ENet vendor | stays in `max_net/vendor/` (network stability); SDL — in `max-brh-vendor/` |
+| 7 | Toolchain | rust 1.94.0 in `rust-toolchain.toml`; rustfmt/clippy — defaults without configs |
+| 8 | Commit style | EN imperative + Conventional Commits |
+| 9 | Tests and version | `src → tests` "on touch" + a grep gate for new integration tests in `src/`; version — `[workspace.package] version` in `max-brh/Cargo.toml`, all crates `version.workspace = true`; artifact consistency — F4 (a separate track) |
+| 10 | `max-brh-plugin` | external project; only a link in the compendium |
 
-Дополнительно приняты 3 базовых принципа — §0 («чистое дерево»,
-«агент-читаемость», «CI как единственный судья»).
+Additionally, 3 base principles were adopted — §0 ("clean tree",
+"agent-readability", "CI as the only judge").
