@@ -6,19 +6,17 @@ of a Rust source file must not exceed 800 lines. Test code does not count —
 `#[cfg(test)]` items and their side files (`*_tests.rs`) are skipped, and
 test-only files (`tests/`, `scenario_tests/`) are exempt.
 
-The files that already exceeded the limit on 2026-12-06 are grandfathered in
-§8 of the same document (ticket `HARD-DEBT-1`, `docs/PLAN.md` §8); they are
-split "on touch", behavior-neutral. A file that is not on that list and has
-more than 800 non-test lines is a violation (HR-7.4): a new file enters below
-the limit.
+The grandfather list in §8 of the same document (ticket `HARD-DEBT-1`,
+`docs/PLAN.md` §8) was emptied by batch 3 on 2026-12-06: the `max_core`
+crate (29 files, batch 1), the `max_app` crate (32 files, batch 2) and the
+remaining `max_render`/`max_assets`/`max_net`/`max_drivers`/`max_ai_llm`/
+`max_types`/`qa/tools` files (32 files, batch 3) were split below the limit,
+behavior-neutral. A file with more than 800 non-test lines is therefore now
+a violation (HR-7.4): a new file enters below the limit.
 
 Counting: the script masks every `#[cfg(test)]` item (its attribute lines and
 the item body), then counts the remaining lines. Test-side modules included by
 `#[cfg(test)] #[path = "..."] mod tests;` are skipped with the module.
-
-The §8 table lists 32 files after batch 2 (the `max_core` crate, 29 files,
-and the `max_app` crate, 32 files, were split below the limit on 2026-12-06
-and removed from the list here and in the document).
 
 Usage:
     python check_file_sizes.py [ROOT]
@@ -48,49 +46,10 @@ SKIP_DIRS = {
 TEST_DIRS = {"tests", "scenario_tests"}
 
 # Grandfathered above the limit: `hard-requirements.md` §8 (2026-12-06),
-# ticket HARD-DEBT-1 (`PLAN.md` §8). The list may only shrink: remove a path
-# when the file is split below the limit. Do not add a path for a new file.
-GRANDFATHERED = frozenset({
-    # 8.2 max_render (7 files)
-    "game-client/crates/max_render/src/sdl_window.rs",
-    "game-client/crates/max_render/src/gpu_present.rs",
-    "game-client/crates/max_render/src/hd_sprites.rs",
-    "game-client/crates/max_render/examples/gpu_aa.rs",
-    "game-client/crates/max_render/src/hd_chrome.rs",
-    "game-client/crates/max_render/src/ui.rs",
-    "game-client/crates/max_render/src/palette.rs",
-    # 8.3 max_assets (4 files)
-    "game-client/crates/max_assets/src/mve.rs",
-    "game-client/crates/max_assets/src/flic.rs",
-    "game-client/crates/max_assets/src/inventory.rs",
-    "game-client/crates/max_assets/src/sprite.rs",
-    # 8.4 max_net (3 files)
-    "game-client/crates/max_net/src/host.rs",
-    "game-client/crates/max_net/src/session.rs",
-    "game-client/crates/max_net/src/wire/command.rs",
-    # 8.5 max_drivers (3 files)
-    "game-client/crates/max_drivers/src/bt/tree.rs",
-    "game-client/crates/max_drivers/src/bt/profile.rs",
-    "game-client/crates/max_drivers/src/bt/heuristics.rs",
-    # 8.6 max_ai_llm (4 files)
-    "game-client/crates/max_ai_llm/src/prompt.rs",
-    "game-client/crates/max_ai_llm/src/driver.rs",
-    "game-client/crates/max_ai_llm/src/client.rs",
-    "game-client/crates/max_ai_llm/src/reply.rs",
-    # 8.7 max_types (1 file)
-    "game-client/crates/max_types/src/enums.rs",
-    # 8.8 qa/tools (10 files)
-    "qa/tools/art-bank/src/main.rs",
-    "qa/tools/max-resources-exporter/src/export.rs",
-    "qa/tools/art-bank/src/check.rs",
-    "qa/tools/max-resources-exporter/src/png.rs",
-    "qa/tools/max-resources-viewer/src/png.rs",
-    "qa/tools/art-bank/src/tile_scale.rs",
-    "qa/tools/max-resources-viewer/src/model.rs",
-    "qa/tools/max-resources-viewer/src/ui.rs",
-    "qa/tools/art-bank/src/extract.rs",
-    "qa/tools/art-bank/src/scale.rs",
-})
+# ticket HARD-DEBT-1 (`PLAN.md` §8). The list was emptied by batch 3 on
+# 2026-12-06: no file is grandfathered and the list may not grow again (an
+# explicit owner decision is required to add batch data; HR-2.2/HR-7.4).
+GRANDFATHERED = frozenset()
 
 CFG_TEST = re.compile(r"^\s*#\[cfg\(test\)\]")
 
