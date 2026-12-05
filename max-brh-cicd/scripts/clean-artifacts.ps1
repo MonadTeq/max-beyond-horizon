@@ -67,7 +67,7 @@ foreach ($dir in $tempDirs) {
     }
 }
 
-# build/ keeps its tracked scripts (release-ui.bat); only its artifacts go.
+# build/ holds scratch artifacts only (release-ui.bat moved to max-brh-cicd/scripts/).
 if (Test-Path 'build') {
     Get-ChildItem 'build' -File | Where-Object { $_.Extension -ne '.bat' } |
         Remove-Item -Force -ErrorAction SilentlyContinue
@@ -75,4 +75,4 @@ if (Test-Path 'build') {
     Write-Host 'removed build artifacts (scripts kept)'
 }
 
-Write-Host 'Done. Rebuild with build\release-ui.bat (Windows) or the Linux recipes.'
+Write-Host 'Done. Rebuild with max-brh-cicd\scripts\release-ui.bat (Windows) or the Linux recipes.'
