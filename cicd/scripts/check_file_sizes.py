@@ -16,10 +16,9 @@ Counting: the script masks every `#[cfg(test)]` item (its attribute lines and
 the item body), then counts the remaining lines. Test-side modules included by
 `#[cfg(test)] #[path = "..."] mod tests;` are skipped with the module.
 
-Note: the §8 table lists 92 files; the same 2026-12-06 measurement finds
-`max_core/src/ai/build_orders.rs` (826 lines) as well, which the table misses.
-HR-2.2 grandfathers every existing file above the limit, so it is listed here
-under the same ticket.
+The §8 table lists 64 files after batch 1 (the `max_core` crate, 29 files,
+was split below the limit on 2026-12-06 and removed from the list here and in
+the document).
 
 Usage:
     python check_file_sizes.py [ROOT]
@@ -85,37 +84,7 @@ GRANDFATHERED = frozenset({
     "game-client/crates/max_app/src/transfermenu.rs",
     "game-client/crates/max_app/src/helpmenu.rs",
     "game-client/crates/max_app/src/researchmenu.rs",
-    # 8.2 max_core (28 files + build_orders.rs, see the module docstring)
-    "game-client/crates/max_core/src/game.rs",
-    "game-client/crates/max_core/src/unit_order.rs",
-    "game-client/crates/max_core/src/ai/tasks/combat.rs",
-    "game-client/crates/max_core/src/ai/strategy.rs",
-    "game-client/crates/max_core/src/universe.rs",
-    "game-client/crates/max_core/src/access.rs",
-    "game-client/crates/max_core/src/ai/tasks/create.rs",
-    "game-client/crates/max_core/src/save.rs",
-    "game-client/crates/max_core/src/production.rs",
-    "game-client/crates/max_core/src/ai/tasks/mod.rs",
-    "game-client/crates/max_core/src/ai/tasks/build.rs",
-    "game-client/crates/max_core/src/ai/tasks/move_tasks.rs",
-    "game-client/crates/max_core/src/victory.rs",
-    "game-client/crates/max_core/src/ai/task_manager.rs",
-    "game-client/crates/max_core/src/setup.rs",
-    "game-client/crates/max_core/src/observer/events.rs",
-    "game-client/crates/max_core/src/events.rs",
-    "game-client/crates/max_core/src/combat.rs",
-    "game-client/crates/max_core/src/ai/tasks/search.rs",
-    "game-client/crates/max_core/src/ai/threat.rs",
-    "game-client/crates/max_core/src/ai/tasks/misc.rs",
-    "game-client/crates/max_core/src/ai/attack.rs",
-    "game-client/crates/max_core/src/pathfinding.rs",
-    "game-client/crates/max_core/src/power.rs",
-    "game-client/crates/max_core/src/ai/task.rs",
-    "game-client/crates/max_core/src/ai/mod.rs",
-    "game-client/crates/max_core/src/save_write.rs",
-    "game-client/crates/max_core/src/classification.rs",
-    "game-client/crates/max_core/src/ai/build_orders.rs",
-    # 8.3 max_render (7 files)
+    # 8.2 max_render (7 files)
     "game-client/crates/max_render/src/sdl_window.rs",
     "game-client/crates/max_render/src/gpu_present.rs",
     "game-client/crates/max_render/src/hd_sprites.rs",
@@ -123,27 +92,27 @@ GRANDFATHERED = frozenset({
     "game-client/crates/max_render/src/hd_chrome.rs",
     "game-client/crates/max_render/src/ui.rs",
     "game-client/crates/max_render/src/palette.rs",
-    # 8.4 max_assets (4 files)
+    # 8.3 max_assets (4 files)
     "game-client/crates/max_assets/src/mve.rs",
     "game-client/crates/max_assets/src/flic.rs",
     "game-client/crates/max_assets/src/inventory.rs",
     "game-client/crates/max_assets/src/sprite.rs",
-    # 8.5 max_net (3 files)
+    # 8.4 max_net (3 files)
     "game-client/crates/max_net/src/host.rs",
     "game-client/crates/max_net/src/session.rs",
     "game-client/crates/max_net/src/wire/command.rs",
-    # 8.6 max_drivers (3 files)
+    # 8.5 max_drivers (3 files)
     "game-client/crates/max_drivers/src/bt/tree.rs",
     "game-client/crates/max_drivers/src/bt/profile.rs",
     "game-client/crates/max_drivers/src/bt/heuristics.rs",
-    # 8.7 max_ai_llm (4 files)
+    # 8.6 max_ai_llm (4 files)
     "game-client/crates/max_ai_llm/src/prompt.rs",
     "game-client/crates/max_ai_llm/src/driver.rs",
     "game-client/crates/max_ai_llm/src/client.rs",
     "game-client/crates/max_ai_llm/src/reply.rs",
-    # 8.8 max_types (1 file)
+    # 8.7 max_types (1 file)
     "game-client/crates/max_types/src/enums.rs",
-    # 8.9 qa/tools (10 files)
+    # 8.8 qa/tools (10 files)
     "qa/tools/art-bank/src/main.rs",
     "qa/tools/max-resources-exporter/src/export.rs",
     "qa/tools/art-bank/src/check.rs",
