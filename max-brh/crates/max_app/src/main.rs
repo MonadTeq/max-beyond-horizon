@@ -766,6 +766,7 @@ impl Cli {
             config.derelicts = ResourceLevel::new(derelicts).expect("level validated by CLI");
         }
         config.player_team = max_core::team::TeamId(self.config.team_slot);
+        config.human_teams = vec![config.player_team];
         config.clans[self.config.team_slot as usize] = self.config.clan;
 
         config
@@ -2267,9 +2268,10 @@ fn run_ui(cli: &Cli) -> Result<()> {
     // models and the match start resolves the `llm.*` slot id against it. It is match
     // configuration, not presentation: keep the same document in both places.
     app.set_slot_providers(settings.llm.clone());
-    // Cycle 6: the training tree's strategy (`drivers.bt_tree.strategy`). Match
-    // configuration like the LLM document: the same profile in the menu and the match.
-    app.set_bt_tree_profile(settings.drivers.bt_tree.profile());
+    // Cycle 6: the training tree's settings (`drivers.bt_tree`). Match
+    // configuration like the LLM document: the same profile in the menu and the match
+    // (without an explicit strategy the slot derives it from its clan).
+    app.set_bt_tree_settings(settings.drivers.bt_tree);
     if let Some(providers) = &settings.llm {
         let models = providers.models().join(", ");
         println!(
@@ -2334,9 +2336,10 @@ fn run_ui(cli: &Cli) -> Result<()> {
     // The `Players` driver cycle: `builtin` → `plugin` → `bt-tree` → `llm.<model>`
     // for every model of the `llm` section (N11). `None` keeps the pre-LLM cycle.
     ctx.llm_providers = settings.llm.clone();
-    // Cycle 6: the training tree's strategy (`drivers.bt_tree.strategy`); the form
-    // shows it on the badge and the match start plays it.
-    ctx.bt_tree_profile = settings.drivers.bt_tree.profile();
+    // Cycle 6: the training tree's settings (`drivers.bt_tree`); the form shows the
+    // slot's profile (explicit or clan-derived) on the badge and the match start
+    // plays it.
+    ctx.bt_tree = settings.drivers.bt_tree;
     // The `Setup` dialog's video rows show the presentation the window runs:
     // `CLI > settings.jsonc > default` at launch, then the dialog's own choice.
     ctx.video = presentation.video_choice();

@@ -151,6 +151,84 @@ fn the_quantizer_breaks_a_colour_tie_by_the_smaller_index() {
     assert_eq!(asset.rgba[4], 1, "and it wins for every tied texel");
 }
 
+/// A palette whose animated slot and body slot share an exact colour — the
+/// `(12,12,12)` duplicate of `FRAMEPIC` (`19`/`23`/`25` vs `207`).
+fn duplicate_tie_palette(body: u8, cycles: &[u8], colour: [u8; 3]) -> PreviewPalette {
+    let mut entries = [[0_u8; 3]; PALETTE_SIZE];
+
+    for (index, entry) in entries.iter_mut().enumerate() {
+        *entry = [index as u8, 0, 0];
+    }
+
+    entries[usize::from(body)] = colour;
+
+    for index in cycles {
+        entries[usize::from(*index)] = colour;
+    }
+
+    PreviewPalette::from_rgb(entries)
+}
+
+/// The exact `×2` nearest upscale of a frame's preview (no blend, so every
+/// texel keeps its anchor's colour). The quantizer's tie-break alone decides.
+fn nearest_x2(frame: &SpriteFrame, palette: &PreviewPalette) -> Vec<u8> {
+    let preview = preview_rgba(frame, palette);
+    let width = usize::from(frame.width);
+    let mut out = Vec::with_capacity(preview.len() * 4);
+
+    for y in 0..usize::from(frame.height) * 2 {
+        for x in 0..width * 2 {
+            let at = ((y / 2) * width + x / 2) * 4;
+
+            out.extend_from_slice(&preview[at..at + 4]);
+        }
+    }
+
+    out
+}
+
+/// `glow-clan-landing.md` §1.2/§1.4: on a colour tie the **anchor's** class wins.
+/// A body texel stays static even though a cycle slot carries the same colour,
+/// and a light texel stays in its cycle range; without the class tie-break the
+/// entire factory body landed in the animated range and "glowed" in HD.
+#[test]
+fn a_colour_tie_keeps_the_body_static_and_the_lights_animated() {
+    let palette = duplicate_tie_palette(207, &[19, 23, 25], [12, 12, 12]);
+    let source = frame(2, 1, vec![Some(207), Some(19)]);
+    let picture = nearest_x2(&source, &palette);
+
+    let quantized = quantize_rgba(&picture, 4, 2, &source, 2, &palette, false).unwrap();
+
+    for (texel, pixel) in quantized.chunks_exact(4).enumerate() {
+        let anchor = if texel % 4 < 2 { 207 } else { 19 };
+
+        assert_eq!(
+            pixel[0], anchor,
+            "texel {texel} must stay in the class of its source anchor"
+        );
+        assert_eq!(pixel[3], 255, "coverage");
+    }
+}
+
+/// `glow-clan-landing.md` §1.4: two cyclic candidates still break the tie by the
+/// smaller index — the class rule only separates a cycle candidate from a static
+/// one, it does not reorder the cycle ranges.
+#[test]
+fn a_tie_between_two_cycle_slots_keeps_the_smaller_index() {
+    let palette = duplicate_tie_palette(207, &[19, 23], [12, 12, 12]);
+    let source = frame(2, 1, vec![Some(23), Some(19)]);
+    let picture = nearest_x2(&source, &palette);
+
+    let quantized = quantize_rgba(&picture, 4, 2, &source, 2, &palette, false).unwrap();
+
+    for pixel in quantized.chunks_exact(4) {
+        assert_eq!(
+            pixel[0], 19,
+            "both candidates are cyclic, so the smaller index wins as before"
+        );
+    }
+}
+
 #[test]
 fn external_quantization_requires_the_exact_xs_size() {
     let source = frame(2, 1, vec![Some(1), Some(2)]);

@@ -469,6 +469,7 @@ impl LocalSetup {
             derelicts: level(self.derelicts),
             teams,
             player_team: human,
+            human_teams: self.human_teams(),
             start_gold: self.start_gold,
             clans: self.team_clans,
             deployments,
@@ -1017,7 +1018,7 @@ impl App {
             setup,
             providers.as_ref(),
             llm_transport,
-            self.bt_tree_profile,
+            self.bt_tree,
         );
         let mut refused: Vec<(TeamId, max_drivers::DriverId, max_drivers::DriverError)> =
             Vec::new();

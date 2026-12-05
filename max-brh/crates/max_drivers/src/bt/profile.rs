@@ -771,6 +771,38 @@ impl Default for StrategyProfile {
 }
 
 impl StrategyProfile {
+    /// The profile the oracle derives from a **team clan** when the strategy is
+    /// `RANDOM` (`aiplayer.cpp:2249-2275`, the `need_init` block of
+    /// `AiPlayer::BeginTurn`; the builtin port's table is
+    /// `max_core/src/ai/strategy.rs:1466-1475`).
+    ///
+    /// The training tree has no `RANDOM` roll of its own: a slot that names no
+    /// explicit strategy plays the clan it was given. `The Chosen` (an air clan)
+    /// therefore gets the `Air` tables — `AIRPLT` and avionics weights — instead of
+    /// the `CombinedArms` default and its tanks
+    /// (`max-brh-docs/analysis/glow-clan-landing.md` §2).
+    ///
+    /// The `clan` field is the **actual** clan of the slot, not the strategy's
+    /// canonical clan: the tree reports it in its records and a clan-derived
+    /// profile must not relabel the slot (e.g. `Musashi` keeps `CombinedArms` but
+    /// stays `Musashi`).
+    pub const fn for_clan(clan: TeamClan) -> Self {
+        let strategy = match clan {
+            TeamClan::TheChosen => AiStrategy::Air,
+            TeamClan::CrimsonPath => AiStrategy::Sea,
+            TeamClan::AyersHand => AiStrategy::Missiles,
+            TeamClan::SacredEight => AiStrategy::FastAttack,
+            TeamClan::SevenKnights => AiStrategy::Defensive,
+            // Von Griffin, Musashi, Axis Inc. and an unresolved `Random` clan.
+            _ => AiStrategy::CombinedArms,
+        };
+
+        let mut profile = Self::for_strategy(strategy);
+        profile.clan = clan;
+
+        profile
+    }
+
     /// The profile of `strategy` (tree data of §2.1).
     pub const fn for_strategy(strategy: AiStrategy) -> Self {
         let (clan, weights, upgrades, plants, mines, aggression, defense) = match strategy {

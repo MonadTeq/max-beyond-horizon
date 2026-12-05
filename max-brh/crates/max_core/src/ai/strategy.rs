@@ -2746,6 +2746,16 @@ fn is_flat_site(cells: &[u16], filler: u16, site: Point) -> bool {
 }
 
 /// `Continent::IsDangerousProximity` (`continent.cpp:32`).
+///
+/// The oracle's trigger for "this team occupies a landing zone" is a non-empty
+/// `TeamMissionSupplies[i].units`: the humans' records are filled before the AI
+/// loop (`GameManager_PlayerMissionSetup`) and a computer team's units are rolled
+/// at the end of its own `SelectStrategy`. The port fills the humans' records from
+/// the deployments too, and a computer team that has already selected its strategy
+/// carries the point it will land on in `target_location` (its loadout is rolled at
+/// the landing, `deploy::ai_mission_supplies`), so both kinds of opponent take part
+/// in the ban square — the AI slots do not land on top of each other or of the
+/// human (`analysis/glow-clan-landing.md` §3).
 fn is_dangerous_proximity(
     world: &GameState,
     grid: Point,
@@ -2757,16 +2767,24 @@ fn is_dangerous_proximity(
             continue;
         }
 
-        let Some(supplies) = world.mission_supplies[other].as_ref() else {
-            continue;
+        let position = match world.mission_supplies[other].as_ref() {
+            Some(supplies) if !supplies.units.is_empty() => supplies.starting_position,
+            _ => {
+                // No record yet: an earlier computer slot that already ran its
+                // `Ai_SetupStrategy` is the port's equivalent of the oracle's
+                // "units rolled" trigger.
+                let player = &world.ai.players[other];
+
+                if world.teams[other].team_type != TeamKind::Computer || !player.strategy_selected {
+                    continue;
+                }
+
+                player.target_location
+            }
         };
 
-        if supplies.units.is_empty() {
-            continue;
-        }
-
-        let distance_x = i32::from(grid.x) - i32::from(supplies.starting_position.x);
-        let distance_y = i32::from(grid.y) - i32::from(supplies.starting_position.y);
+        let distance_x = i32::from(grid.x) - i32::from(position.x);
+        let distance_y = i32::from(grid.y) - i32::from(position.y);
 
         if distance_x.abs() <= proximity_range && distance_y.abs() <= proximity_range {
             return true;

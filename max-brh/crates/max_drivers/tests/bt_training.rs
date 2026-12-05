@@ -285,12 +285,23 @@ fn walk_to_the_site_and_build(
     builder: UnitId,
     unit_type: UnitType,
 ) -> Point {
+    walk_to_the_site_and_build_with(universe, builder, unit_type, StrategyProfile::default())
+}
+
+/// [`walk_to_the_site_and_build`] with an explicit strategy profile (the
+/// clan-derived `Air` profile of `analysis/glow-clan-landing.md` §2).
+fn walk_to_the_site_and_build_with(
+    universe: &mut GameUniverse,
+    builder: UnitId,
+    unit_type: UnitType,
+    profile: StrategyProfile,
+) -> Point {
     let size = heuristics::unit_footprint(unit_type);
     let mut grid = universe.snapshot().unit(builder).expect("builder").grid;
     // One driver and one blackboard for the whole walk: the construction intent (the
     // committed site) lives in the blackboard across turns.
     let mut blackboard = AiBlackboard::new(TeamId::RED, DriverRng::from_seed(7), 32);
-    let mut driver = BtDriver::training();
+    let mut driver = BtDriver::training_with(profile);
 
     for step in 0..24u64 {
         let view = PlayerView::observe(universe.snapshot(), TeamId::RED, Visibility::Full)
@@ -424,6 +435,145 @@ fn a_slot_without_a_factory_orders_the_light_plant() {
         chebyshev(site, Point::new(30, 30)) <= heuristics::SITE_SEARCH_RADIUS,
         "the plant site stands next to the base: {site:?}"
     );
+}
+
+/// `analysis/glow-clan-landing.md` §2.4: a slot whose clan is `The Chosen` and that
+/// names no explicit strategy plays the `Air` profile, so after the oracle's first
+/// factory (`LIGHTPLT`) the expansion raises the **air plant** — not the
+/// `HEAVY_PLANT`/`LANDPLT` of the `CombinedArms` default.
+#[test]
+fn the_air_clan_expands_to_the_air_plant() {
+    let mut universe = land_world();
+    let profile = StrategyProfile::for_clan(TeamClan::TheChosen);
+
+    assert_eq!(
+        profile.strategy,
+        AiStrategy::Air,
+        "The Chosen is the air clan"
+    );
+    assert_eq!(
+        profile.plants,
+        &[UnitType::AirUnitsPlant],
+        "the air profile expands to AIRPLT"
+    );
+
+    let constructor = spawn(
+        &mut universe,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    // The first factory of every base is the light plant (the oracle's
+    // `ChooseStrategicBuildOrders` never touches it); a mine covers the only deposit
+    // so the expand branch has nothing to do.
+    spawn(
+        &mut universe,
+        UnitType::LightVehiclePlant,
+        TeamId::RED,
+        Point::new(24, 24),
+    );
+    put_resource(&mut universe, Point::new(31, 31), 20, ResourceKind::Raw);
+    spawn(
+        &mut universe,
+        UnitType::MiningStation,
+        TeamId::RED,
+        Point::new(30, 30),
+    );
+
+    let site = walk_to_the_site_and_build_with(
+        &mut universe,
+        constructor,
+        UnitType::AirUnitsPlant,
+        profile,
+    );
+
+    // The air plant is raised next to an own stationary building (the light plant),
+    // i.e. inside the site-search ring (`heuristics::best_build_site`).
+    assert!(
+        chebyshev(site, Point::new(24, 24)) <= heuristics::SITE_SEARCH_RADIUS,
+        "the air plant site stands next to the base: {site:?}"
+    );
+}
+
+/// `analysis/glow-clan-landing.md` §2.4: the air factory of the `The Chosen` slot
+/// queues `FIGHTER`/`BOMBER` (the `Air` weights), never a `TANK`.
+#[test]
+fn the_air_clan_factory_queues_the_fighter_and_the_bomber() {
+    let mut universe = land_world();
+    let profile = StrategyProfile::for_clan(TeamClan::TheChosen);
+
+    let plant = spawn(
+        &mut universe,
+        UnitType::AirUnitsPlant,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    let material = spawn(
+        &mut universe,
+        UnitType::MaterialStorage,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+    universe.unit_mut(material).expect("dump").storage = 100;
+
+    let fuel = spawn(
+        &mut universe,
+        UnitType::FuelStorage,
+        TeamId::RED,
+        Point::new(20, 22),
+    );
+    universe.unit_mut(fuel).expect("dump").storage = 100;
+
+    let complex = universe
+        .snapshot()
+        .unit(plant)
+        .and_then(|unit| unit.complex)
+        .expect("the air plant joins the complex of the dumps");
+    universe.update_resources_total(TeamId::RED, complex);
+
+    let (orders, _) = tick_strategy(&universe, profile);
+    let decoded = decode(&orders);
+    let queue = decoded
+        .iter()
+        .find(|entry| entry.payload_p4)
+        .unwrap_or_else(|| panic!("the air factory must queue a unit: {decoded:?}"));
+
+    assert_eq!(queue.order, Some(UnitOrder::Build));
+    assert_eq!(
+        queue.build_list,
+        vec![UnitType::Fighter],
+        "the Air weights pick the Fighter first (the top weight is a tie)"
+    );
+
+    // A second tick with one Fighter already owned: the tied top weight now picks the
+    // type the slot owns fewer of (`unit_variety`), i.e. the Bomber.
+    spawn(
+        &mut universe,
+        UnitType::Fighter,
+        TeamId::RED,
+        Point::new(24, 24),
+    );
+
+    let (orders, _) = tick_strategy(&universe, profile);
+    let decoded = decode(&orders);
+    let queue = decoded
+        .iter()
+        .find(|entry| entry.payload_p4)
+        .unwrap_or_else(|| panic!("the air factory must keep producing: {decoded:?}"));
+
+    assert_eq!(
+        queue.build_list,
+        vec![UnitType::Bomber],
+        "the tied Air weights field both aircraft instead of a tank"
+    );
+
+    for entry in &decoded {
+        assert_ne!(
+            entry.build_list,
+            vec![UnitType::Tank],
+            "the air profile must never queue the CombinedArms tank: {decoded:?}"
+        );
+    }
 }
 
 /// §1.6: an idle factory with a stocked complex queues the first armed type its own

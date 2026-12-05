@@ -2129,6 +2129,13 @@ impl App<NetworkDispatcher> {
             teams,
             clans: [max_core::enums::TeamClan::Random; PLAYER_TEAM_COUNT],
             player_team: local_team,
+            // Every non-computer slot of the lobby is a human: the own (`Player`) and
+            // the peers' (`Remote`) teams. The world generator must not run the AI
+            // strategy/landing rule on them.
+            human_teams: (0..PLAYER_TEAM_COUNT)
+                .filter(|&team| kinds[team] != TeamKind::Computer && kinds[team] != TeamKind::None)
+                .map(|team| TeamId(team as u8))
+                .collect(),
             start_gold: settings.ini_start_gold.max(0) as u32,
             // A network game starts without mobilization/landing phases — the points come
             // from packet 30 (`supplies`), the composition is standard.

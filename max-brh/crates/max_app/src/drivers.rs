@@ -32,6 +32,7 @@ use max_drivers::{
 };
 
 use crate::local::{LocalSetup, LOCAL_TEAM_COUNT};
+use crate::settings::BtTreeSettings;
 
 /// Builds a driver by its id, or `None` when this build does not know it.
 ///
@@ -96,18 +97,11 @@ pub fn install_local_drivers<D>(
 where
     D: max_core::universe::Dispatcher,
 {
-    install_local_drivers_with(
-        universe,
-        host,
-        setup,
-        None,
-        None,
-        max_drivers::StrategyProfile::default(),
-    )
+    install_local_drivers_with(universe, host, setup, None, None, BtTreeSettings::default())
 }
 
 /// [`install_local_drivers`] with the match-level LLM document, an optional transport
-/// and the training-tree strategy profile.
+/// and the training-tree settings.
 ///
 /// * `providers` — the `llm` section of `settings.jsonc` (N11). An `llm.<model>` id is
 ///   resolved to its slot settings here; a model the document no longer offers is
@@ -115,16 +109,20 @@ where
 /// * `transport` — the HTTP transport of the LLM adapters. `None` — the built-in TCP
 ///   transport (HTTP always, HTTPS with the `tls` feature). Tests inject a mock, so a
 ///   whole local match runs without a provider.
-/// * `bt_tree` — the strategy profile of the `plugin.bt-tree` slot (`drivers.bt_tree`
-///   of `settings.jsonc`, cycle 6). It is passed as the driver's settings text, so the
-///   tree is rebuilt from the configuration the `Players` screen showed.
+/// * `bt_tree` — the `drivers.bt_tree` section of `settings.jsonc` (cycle 6). An
+///   explicit strategy is passed as the driver's settings text, so the tree is
+///   rebuilt from the configuration the `Players` screen showed. Without an explicit
+///   strategy the slot derives its profile from its **clan**
+///   ([`BtTreeSettings::profile_for_clan`], the oracle's `RANDOM` rule of
+///   `aiplayer.cpp:2249-2275`), so a `The Chosen` slot plays `Air`
+///   (`analysis/glow-clan-landing.md` §2).
 pub fn install_local_drivers_with<D>(
     universe: &mut max_core::universe::GameUniverse<D>,
     host: &mut DriverHost,
     setup: &LocalSetup,
     providers: Option<&SlotProviders>,
     transport: Option<Arc<dyn HttpTransport>>,
-    bt_tree: max_drivers::StrategyProfile,
+    bt_tree: BtTreeSettings,
 ) -> Vec<(TeamId, Result<(), DriverError>)>
 where
     D: max_core::universe::Dispatcher,
@@ -191,9 +189,12 @@ where
         // Cycle 6: the training tree's strategy is match configuration
         // (`drivers.bt_tree.strategy` of settings.jsonc). `BtDriver::configure`
         // rebuilds the tree from this text, so the profile the `Players` screen
-        // showed is the profile that plays.
+        // showed is the profile that plays. Without an explicit strategy the
+        // profile comes from the clan of this very slot (the oracle's `RANDOM`
+        // branch, `aiplayer.cpp:2249-2275`) — `The Chosen` plays `Air`.
         if id.as_str() == BT_DRIVER_ID {
-            config = config.with_settings(bt_tree.settings());
+            let clan = setup.team_clans[usize::from(team.0) % LOCAL_TEAM_COUNT];
+            config = config.with_settings(bt_tree.profile_for_clan(clan).settings());
         }
 
         match host.install(team, driver, config) {

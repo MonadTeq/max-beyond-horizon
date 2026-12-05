@@ -276,6 +276,52 @@ fn ai_teams_get_their_own_starting_positions() {
     );
 }
 
+/// `analysis/glow-clan-landing.md` §3.1/§3.4: the humans choose first and the AI
+/// base then stands **outside** the Chebyshev square
+/// (`|dx| <= proximity_range + 4` **and** `|dy| <= proximity_range + 4`) of the
+/// human landing point. The AI has exactly one point: the site
+/// `AiPlayer::SelectStrategy` picked (`target_location`) is the point its units
+/// land on — no second (fallback) choice.
+#[test]
+fn the_ai_lands_outside_the_human_chebyshev_square() {
+    let mut setup = single_human();
+    setup.start_positions[0] = Some(Point::new(60, 60));
+
+    let config = setup.new_game_config();
+    let mut app = app();
+    app.new_game_on_surface(&config, &land_surface());
+
+    let state = app.state_ref();
+    let human = state.mission_supplies()[TeamId::RED.0 as usize]
+        .as_ref()
+        .expect("the human landing point is in the mission supplies")
+        .starting_position;
+    let ai = state.ai().players[TeamId::GREEN.0 as usize].target_location;
+
+    // `settings.cpp:43` default 14 plus the oracle's `+ 4` (`continent.cpp:54-55`):
+    // the ban square half-size is 18 (`analysis/glow-clan-landing.md` §3.1).
+    let dx = i32::from(ai.x) - i32::from(human.x);
+    let dy = i32::from(ai.y) - i32::from(human.y);
+    let banned = dx.abs() <= 18 && dy.abs() <= 18;
+
+    assert!(
+        !banned,
+        "the AI base {ai:?} is inside the human's 18-cell Chebyshev square {human:?}"
+    );
+
+    // One point, not two: the selected site is where the army landed (the deployment
+    // position `build_world_into` copies from `target_location`).
+    let base = find_unit(&app, TeamId::GREEN, UnitType::MiningStation)
+        .expect("the AI team is landed on the selected site");
+    let base_dx = i32::from(base.x) - i32::from(ai.x);
+    let base_dy = i32::from(base.y) - i32::from(ai.y);
+
+    assert!(
+        base_dx.abs() <= 12 && base_dy.abs() <= 12,
+        "the AI base {base:?} must stand at the selected site {ai:?}"
+    );
+}
+
 #[cfg_attr(
     not(has_original_data),
     ignore = "original game data is not present: place it into max-original/; test skipped"

@@ -476,6 +476,14 @@ pub struct NewGameConfig {
     pub clans: [TeamClan; PLAYER_TEAM_COUNT],
     /// Which team is the local player.
     pub player_team: TeamId,
+    /// All **human** teams of the match (`TEAM_TYPE_PLAYER` slots).
+    ///
+    /// Hot-seat has more than one; a single-player match has exactly
+    /// [`Self::player_team`]. The world generator types these slots as
+    /// [`TeamKind::Player`], so the AI strategy/landing rule never touches them and
+    /// their chosen landing points stay theirs (`analysis/glow-clan-landing.md` §3).
+    /// A caller that leaves it empty keeps the former `player_team`-only typing.
+    pub human_teams: Vec<TeamId>,
     /// `start_gold` — the starting deposit (`settings.cpp:118`, 150).
     ///
     /// It is spendable only in the start phases (`CargoMenu`/AI loadout): the
@@ -526,6 +534,7 @@ impl NewGameConfig {
             ],
             clans: [TeamClan::Random; PLAYER_TEAM_COUNT],
             player_team: TeamId::RED,
+            human_teams: vec![TeamId::RED],
             start_gold: max_core::deploy::DEFAULT_START_GOLD,
             deployments: Vec::new(),
             opponent: max_core::enums::Opponent::Apprentice as u8,
@@ -710,11 +719,11 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// resolved here at match start, and the document never enters the snapshot/CRC.
     /// `None` — no LLM model is configured (the pre-LLM behavior).
     slot_providers: Option<max_ai_llm::SlotProviders>,
-    /// Cycle 6: the strategy profile of the training tree (`drivers.bt_tree.strategy`
-    /// of `settings.jsonc`). Match configuration, never part of the snapshot/CRC: the
-    /// `Players` screen shows it on the `bt-tree` badge and the match start passes it
-    /// to the driver as its settings text.
-    bt_tree_profile: max_drivers::StrategyProfile,
+    /// Cycle 6: the `drivers.bt_tree` settings (`settings.jsonc`). Match
+    /// configuration, never part of the snapshot/CRC: the `Players` screen shows the
+    /// strategy on the `bt-tree` badge and the match start passes the profile of the
+    /// **slot's clan** (or the explicit strategy) to the driver as its settings text.
+    bt_tree: settings::BtTreeSettings,
     /// Open `BuildMenu` (P2). Not part of the snapshot/CRC — this is UI.
     build_menu: Option<buildmenu::BuildMenu>,
     /// Build site selection mode (`ORDER_STATE_SELECT_SITE`, C++
@@ -1365,15 +1374,26 @@ impl<D: Dispatcher> App<D> {
         self.slot_providers.as_ref()
     }
 
-    /// Assigns the training-tree strategy profile (`drivers.bt_tree.strategy` of
-    /// `settings.jsonc`, cycle 6) for the next local match.
-    pub fn set_bt_tree_profile(&mut self, profile: max_drivers::StrategyProfile) {
-        self.bt_tree_profile = profile;
+    /// Assigns the training-tree settings (`drivers.bt_tree` of `settings.jsonc`,
+    /// cycle 6) for the next local match.
+    ///
+    /// Without an explicit strategy (`BtTreeSettings::explicit == false`) the tree
+    /// derives its profile from the clan of the slot it leads
+    /// ([`settings::BtTreeSettings::profile_for_clan`],
+    /// `analysis/glow-clan-landing.md` §2).
+    pub fn set_bt_tree_settings(&mut self, settings: settings::BtTreeSettings) {
+        self.bt_tree = settings;
     }
 
-    /// The configured training-tree strategy profile (CombinedArms by default).
-    pub const fn bt_tree_profile(&self) -> max_drivers::StrategyProfile {
-        self.bt_tree_profile
+    /// Assigns an **explicit** training-tree strategy (the named strategy wins the
+    /// clan, as in the oracle).
+    pub fn set_bt_tree_profile(&mut self, profile: max_drivers::StrategyProfile) {
+        self.bt_tree = settings::BtTreeSettings::with_profile(profile);
+    }
+
+    /// The configured training-tree settings (no explicit strategy by default).
+    pub const fn bt_tree_settings(&self) -> settings::BtTreeSettings {
+        self.bt_tree
     }
 
     /// Adapter diagnostics of the driver that leads `team` (tokens, prompt, commands).
@@ -1413,7 +1433,7 @@ impl<D: Dispatcher> App<D> {
             local: None,
             driver_host: max_drivers::DriverHost::new(),
             slot_providers: None,
-            bt_tree_profile: max_drivers::StrategyProfile::default(),
+            bt_tree: settings::BtTreeSettings::default(),
             build_menu: None,
             build_site: None,
             save_load: None,
@@ -5994,6 +6014,16 @@ impl App<LocalDispatcher> {
     }
 }
 
+/// Whether `team` is a **human** slot of the match: the local player or another
+/// `NewGameConfig::human_teams` entry (a hot-seat or a remote player).
+///
+/// The game data types every human slot as `TEAM_TYPE_PLAYER` before
+/// `Ai_SetupStrategy` runs (`ResourceManager_InitTeamInfo`), so the AI landing rule
+/// must never move a human's chosen point (`analysis/glow-clan-landing.md` §3).
+fn is_human_team(config: &NewGameConfig, team: TeamId) -> bool {
+    team == config.player_team || config.human_teams.contains(&team)
+}
+
 /// The common world generator of the local and the network constructors (stage C A3).
 ///
 /// The body is the former `App::new_game_on_surface` without the application state:
@@ -6055,37 +6085,22 @@ pub(crate) fn build_world_into<D: Dispatcher>(
     };
     let mut rng = Randomizer::new(config.seed);
 
-    // The start phases (`CargoMenu` + site select) have already run: humans chose
-    // the points themselves, the computers choose them like `Ai_SelectStartingPosition`
-    // (`GameManager_InitGame`: a loop over computer teams after the humans, but
-    // before `GameManager_PopulateMapWithResources`).
-    //
-    // C++ re-seeds the RNG in `GameManager_PopulateMapWithResources`, so the
-    // AI choice goes in a separate stream from the same seed, while the map generation —
-    // already from a clean seed (as before).
+    // The start phases (`CargoMenu` + site select) have already run: the humans
+    // chose their points themselves and **first** (`GameManager_InitGame`,
+    // `game_manager.cpp:3056-3124`). The computers do not get a pre-chosen point:
+    // the oracle has exactly one rule for them — `Ai_SetupStrategy` →
+    // `SelectStrategy` → `Continent::SelectLandingSite`
+    // (`continent.cpp:135-144`), which writes `TeamMissionSupplies[team].starting_position`
+    // and is the point the landing then uses. The former
+    // `Ai_SelectStartingPosition` pre-choice (`ai.cpp:105`) was the *fallback* of the
+    // point-confirmation branch, not the standard computer landing, and it hid the
+    // humans from the primary rule (`analysis/glow-clan-landing.md` §3.2).
     let mut deployments = config.deployments.clone();
-
-    if !deployments.is_empty() {
-        let mut choice_rng = Randomizer::new(config.seed);
-        let mut taken: Vec<Point> = deployments.iter().map(|entry| entry.position).collect();
-
-        for start in setup.teams.iter_mut() {
-            if deployments.iter().any(|entry| entry.team == start.team) {
-                continue;
-            }
-
-            let position =
-                max_core::setup::ai_choose_starting_position(surface, &mut choice_rng, &taken);
-
-            start.position = position;
-            taken.push(position);
-            deployments.push(TeamDeployment::default_loadout(
-                start.team,
-                position,
-                config.start_gold,
-            ));
-        }
-    }
+    // The interactive path: the start phases produced the deployments, so the
+    // oracle's two-stage landing (humans first, computers after) applies. The legacy
+    // path (no start phases: lobby/network and unit-level callers) keeps its former
+    // order of the loadout rolls ([`max_core::deploy::deploy_starting_units`]).
+    let interactive = !deployments.is_empty();
 
     let output = generate_map(&mut setup, surface, &mut rng);
     // Resource map snapshot **right after generation**
@@ -6197,11 +6212,107 @@ pub(crate) fn build_world_into<D: Dispatcher>(
     state.ai_mut().settings.team_strategy = config.team_strategy;
     state.set_victory_type(config.victory_type);
     state.set_victory_limit(config.victory_limit);
+
+    if interactive {
+        // `GameManager_PlayerMissionSetup` (`game_manager.cpp:3078-3082`) runs before
+        // `Ai_SetupStrategy`: the humans' `TeamMissionSupplies` already carry their
+        // units and landing points, which is what
+        // `Continent::IsDangerousProximity` (`continent.cpp:32-47`) reads when the
+        // first computer picks its own site. The port keeps the same records in the
+        // deployments, so they are copied into the world's mission supplies here.
+        let mut supplies = state.snapshot().mission_supplies().clone();
+
+        for deployment in &deployments {
+            let index = deployment.team.0 as usize;
+
+            if index >= PLAYER_TEAM_COUNT || !is_human_team(config, deployment.team) {
+                continue;
+            }
+
+            supplies[index] = Some(max_core::input::Packet12MissionSupply {
+                team: deployment.team,
+                round: 0,
+                start_gold: config.start_gold.min(u32::from(u16::MAX)) as u16,
+                team_gold: deployment.gold.min(u32::from(u16::MAX)) as u16,
+                units: deployment
+                    .supplies
+                    .iter()
+                    .map(|supply| max_core::input::MissionSupplyEntry {
+                        unit_type: supply.unit_type,
+                        cargo: supply.cargo,
+                    })
+                    .collect(),
+                gold_spent_on_upgrades: deployment.gold_spent_on_upgrades,
+                starting_position: deployment.position,
+                proximity_alert_ack: 0,
+            });
+        }
+
+        state.set_mission_supplies(supplies);
+    }
+
     state.ai_init();
     for index in 0..PLAYER_TEAM_COUNT {
         let team = TeamId(index as u8);
-        if team_kinds[index] == TeamKind::Computer {
-            let _ = state.ai_setup_strategy(team);
+
+        if team_kinds[index] != TeamKind::Computer {
+            continue;
+        }
+
+        // The strategy, the clan and the landing site (`AiPlayer::SelectStrategy`).
+        // The loadout is rolled at the landing (`deploy::ai_mission_supplies`) as
+        // before; the site is already in `target_location` and steers the next
+        // computer slot's proximity check (`is_dangerous_proximity`).
+        let _ = state.ai_setup_strategy(team);
+    }
+
+    if interactive {
+        // One landing point per computer: the site the primary rule selected. The
+        // oracle writes it to `TeamMissionSupplies[team].starting_position` and lands
+        // by it; the port lands by `TeamDeployment.position`, so the two are made the
+        // same point — no second (fallback) choice
+        // (`analysis/glow-clan-landing.md` §3.2/§3.3).
+        for index in 0..PLAYER_TEAM_COUNT {
+            if team_kinds[index] != TeamKind::Computer {
+                continue;
+            }
+
+            let team = TeamId(index as u8);
+
+            // A hot-seat/remote human already chose the point in the site select:
+            // only a computer slot gets the AI landing site
+            // (`analysis/glow-clan-landing.md` §3.1).
+            if is_human_team(config, team) {
+                continue;
+            }
+
+            let state_ref = state.snapshot();
+
+            if state_ref.teams()[index].team_type != TeamKind::Computer {
+                // The strategy stage eliminated the team (`TEAM_TYPE_NONE`): it is not
+                // landed (`deploy_starting_units_with` skips a `None` team), so it
+                // needs no deployment.
+                continue;
+            }
+
+            // A caller-supplied `TeamMissionSupplies` record (a lobby packet 12) is
+            // the point; otherwise the freshly selected site is.
+            let position = state_ref.mission_supplies()[index]
+                .as_ref()
+                .map(|record| record.starting_position)
+                .unwrap_or_else(|| state_ref.ai().players[index].target_location);
+
+            match deployments
+                .iter_mut()
+                .find(|deployment| deployment.team == team)
+            {
+                Some(deployment) => deployment.position = position,
+                None => deployments.push(TeamDeployment::default_loadout(
+                    team,
+                    position,
+                    config.start_gold,
+                )),
+            }
         }
     }
 
@@ -6226,7 +6337,7 @@ pub(crate) fn build_world_into<D: Dispatcher>(
     // If the start phases have already run (`Mobilization` + site select), each
     // team has its own landing point, credits and loadout
     // (`TeamMissionSupplies` in C++).
-    let start_units = if deployments.is_empty() {
+    let start_units = if !interactive {
         state.deploy_starting_units(
             config.start_gold,
             setup.settings.max_resources,

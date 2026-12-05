@@ -1182,6 +1182,47 @@ fn the_drivers_section_selects_the_training_strategy() {
     );
 }
 
+/// `analysis/glow-clan-landing.md` §2.3: an **absent** `strategy` key is not the
+/// CombinedArms decision — the slot then plays the profile its clan implies — so
+/// the parser has to keep the difference between "absent" and "named".
+#[test]
+fn an_absent_training_strategy_keeps_the_clan_rule() {
+    let absent = parse(r#"{ "window": { "scale": 0 } }"#).drivers.bt_tree;
+
+    assert!(!absent.explicit, "no `strategy` key: the clan decides");
+    assert_eq!(
+        absent
+            .profile_for_clan(max_core::enums::TeamClan::TheChosen)
+            .slug(),
+        "air",
+        "an absent strategy lets The Chosen play its air profile"
+    );
+    assert_eq!(
+        absent
+            .profile_for_clan(max_core::enums::TeamClan::Musashi)
+            .slug(),
+        "combined_arms",
+        "the other clans stay on the CombinedArms tables"
+    );
+
+    let named = parse(r#"{ "drivers": { "bt_tree": { "strategy": "tank_horde" } } }"#)
+        .drivers
+        .bt_tree;
+    let named_clan = named.profile_for_clan(max_core::enums::TeamClan::TheChosen);
+
+    assert!(named.explicit);
+    assert_eq!(
+        named_clan.slug(),
+        "tank_horde",
+        "the named strategy wins the clan (the oracle's menu override)"
+    );
+    assert_eq!(
+        named_clan.strategy,
+        max_core::enums::AiStrategy::TankHorde,
+        "the explicit profile plays the named strategy"
+    );
+}
+
 /// The repository `settings.jsonc` itself (the shipped template) parses and carries the
 /// cycle-6 `drivers.bt_tree.strategy` section.
 #[test]

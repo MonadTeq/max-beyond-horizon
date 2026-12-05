@@ -653,12 +653,13 @@ pub struct GameSetupForm {
     /// stays in the application; the
     /// form keeps only the plain id/model pairs (so `GameSetupForm` stays `Eq`).
     pub llm_models: Vec<crate::llm::LlmModelOption>,
-    /// Cycle 6: the strategy profile the `bt-tree` slot plays
-    /// (`drivers.bt_tree.strategy` of `settings.jsonc`; CombinedArms by default).
+    /// Cycle 6: the `drivers.bt_tree` settings of `settings.jsonc`.
     ///
-    /// The `Players` screen shows its slug on the badge and the match start passes it
-    /// to the driver as its settings text, so the badge is a promise the match keeps.
-    pub bt_tree_profile: max_drivers::StrategyProfile,
+    /// The `Players` screen shows the slug on the badge and the match start passes
+    /// the profile of the **slot's clan** (or the explicit strategy) to the driver,
+    /// so the badge is a promise the match keeps
+    /// (`analysis/glow-clan-landing.md` §2).
+    pub bt_tree: crate::settings::BtTreeSettings,
 }
 
 impl Default for GameSetupForm {
@@ -676,7 +677,7 @@ impl Default for GameSetupForm {
             clan_team: 0,
             clan_selection: max_core::enums::TeamClan::Random,
             llm_models: Vec::new(),
-            bt_tree_profile: max_drivers::StrategyProfile::default(),
+            bt_tree: crate::settings::BtTreeSettings::default(),
         }
     }
 }
@@ -1343,13 +1344,33 @@ impl GameSetupForm {
         self.llm_models = crate::llm::model_options(providers);
     }
 
-    /// Applies the training-tree strategy of `settings.jsonc` (cycle 6).
+    /// Applies the training-tree settings of `settings.jsonc` (cycle 6).
     ///
     /// Called by the driver when a setup screen is opened, next to
     /// [`Self::offer_llm_models`]: the `bt-tree` badge then shows the profile the
     /// match will play, and the match start passes the same profile to the driver.
+    pub fn offer_bt_tree_settings(&mut self, bt_tree: crate::settings::BtTreeSettings) {
+        self.bt_tree = bt_tree;
+    }
+
+    /// Applies an **explicit** training-tree strategy (the named strategy wins the
+    /// clan). Kept as the test/`--strategy` entry point next to
+    /// [`Self::offer_bt_tree_settings`].
     pub fn offer_bt_tree_profile(&mut self, profile: max_drivers::StrategyProfile) {
-        self.bt_tree_profile = profile;
+        self.bt_tree = crate::settings::BtTreeSettings::with_profile(profile);
+    }
+
+    /// The profile the `bt-tree` slot of `row` plays: the explicit strategy or the
+    /// one the slot's clan implies (`analysis/glow-clan-landing.md` §2.1).
+    pub fn bt_tree_profile_for(&self, row: usize) -> max_drivers::StrategyProfile {
+        let clan = self
+            .setup
+            .team_clans
+            .get(row)
+            .copied()
+            .unwrap_or(max_core::enums::TeamClan::Random);
+
+        self.bt_tree.profile_for_clan(clan)
     }
 
     /// Cycles the driver of a `Computer` slot:
@@ -1401,7 +1422,7 @@ impl GameSetupForm {
                 "plugin (scripted demo)".to_string()
             }
             Some(id) if id.as_str() == max_drivers::BT_DRIVER_ID => {
-                format!("bt-tree ({})", self.bt_tree_profile.slug())
+                format!("bt-tree ({})", self.bt_tree_profile_for(row).slug())
             }
             Some(id) => {
                 let model = self
@@ -1450,8 +1471,10 @@ impl GameSetupForm {
             "plugin".to_string()
         } else if driver.as_str() == max_drivers::BT_DRIVER_ID {
             // Cycle 6: the badge carries the strategy the match will play, so the
-            // owner sees which training tree the slot fields (`bt-tree combined_arms`).
-            format!("bt-tree {}", self.bt_tree_profile.slug())
+            // owner sees which training tree the slot fields (`bt-tree combined_arms`);
+            // with no explicit strategy that is the one the slot's clan implies
+            // (`analysis/glow-clan-landing.md` §2.3).
+            format!("bt-tree {}", self.bt_tree_profile_for(row).slug())
         } else {
             self.llm_models
                 .iter()
@@ -1486,7 +1509,7 @@ impl GameSetupForm {
             };
 
             let label = if driver.as_str() == max_drivers::BT_DRIVER_ID {
-                format!("bt-tree {}", self.bt_tree_profile.slug())
+                format!("bt-tree {}", self.bt_tree_profile_for(row).slug())
             } else {
                 crate::drivers::driver_label(driver)
             };

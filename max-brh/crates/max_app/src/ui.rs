@@ -642,10 +642,10 @@ pub struct UiContext {
     /// The `llm` section of `settings.jsonc` (`ai-plugin-design.md` §6.3, N11):
     /// the setup form offers its models after the scripted demo and the training tree.
     pub llm_providers: Option<max_ai_llm::SlotProviders>,
-    /// Cycle 6: the strategy profile of the training tree (`drivers.bt_tree` of
-    /// `settings.jsonc`). The setup form shows it on the `bt-tree` badge and the match
-    /// start plays it.
-    pub bt_tree_profile: max_drivers::StrategyProfile,
+    /// Cycle 6: the `drivers.bt_tree` settings (`settings.jsonc`). The setup form
+    /// shows the slot's profile — explicit or derived from its clan — on the
+    /// `bt-tree` badge, and the match start plays it.
+    pub bt_tree: crate::settings::BtTreeSettings,
 }
 
 impl UiContext {
@@ -670,7 +670,7 @@ impl UiContext {
             missions: None,
             campaign_clamp: None,
             llm_providers: None,
-            bt_tree_profile: max_drivers::StrategyProfile::default(),
+            bt_tree: crate::settings::BtTreeSettings::default(),
         }
     }
 
@@ -1283,7 +1283,7 @@ impl Screen {
                 // `settings["player_name"]` (`menu.cpp:1944`), not from the CLI.
                 form.setup.player_name = ctx.preferences.player_name.clone();
                 form.world_dir = ctx.world_dir.clone();
-                form.offer_bt_tree_profile(ctx.bt_tree_profile);
+                form.offer_bt_tree_settings(ctx.bt_tree);
                 if let Some(providers) = &ctx.llm_providers {
                     form.offer_llm_models(providers);
                 }
@@ -1413,7 +1413,7 @@ impl Screen {
                 let mut form = GameSetupForm::default();
                 form.setup.player_name = ctx.preferences.player_name.clone();
                 form.world_dir = ctx.world_dir.clone();
-                form.offer_bt_tree_profile(ctx.bt_tree_profile);
+                form.offer_bt_tree_settings(ctx.bt_tree);
                 if let Some(providers) = &ctx.llm_providers {
                     form.offer_llm_models(providers);
                 }

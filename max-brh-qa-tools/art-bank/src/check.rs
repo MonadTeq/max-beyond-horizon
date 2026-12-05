@@ -15,10 +15,13 @@
 //!      must be an index the **original** frame already used, so a team slot can
 //!      never appear out of nowhere;
 //!    * **Г2‴ palette-cycle groups** — the share of the frame's smoke (`17..31`)
-//!      and light (`9..16`) texels must stay in the source's cycle groups. Г2
+//!      and light (`9..16`) texels must stay in the source's cycle groups, and no
+//!      cycle group may receive a large multiple of its own source share. Г2
 //!      alone could not see the "blue smoke" defect: the collapsed index 9 *is*
 //!      in the frame's index set (a few body lights), so containment held while
-//!      the whole smoke moved into the light range;
+//!      the whole smoke moved into the light range. The share bound catches the
+//!      sibling defect where colour ties moved the static body into a cycle range
+//!      (`analysis/glow-clan-landing.md` §1);
 //!    * **Г2′ lossless transport** — a unit sprite (RGBA8 + zstd) must decode
 //!      bit-for-bit; the UASTC drift that motivated variant b is a failure here;
 //!    * shadow masks (a level, not an index) and font coverage must match `R`/`A`
@@ -672,14 +675,20 @@ impl Palettes {
 }
 
 /// Whether every source index the frame has in `start..=end` has the same preview
-/// colour on a slot **outside** the cycle group.
+/// colour on a slot of **another palette cycle**.
 ///
 /// The original palette contains identical entries in different cycle groups
-/// (`19`, `23` and `25` are all `(15, 15, 15)`); the quantizer's lower-index
-/// tie-break moves such a texel to the earlier group, so a group can lose all of
+/// (`19`, `23` and `25` are all `(15, 15, 15)`); a tie between two cycle
+/// candidates moves such a texel to the earlier group, so a group can lose all of
 /// its texels without changing the colour. That is harmless and is not a gate
-/// failure. A group whose colours are unique must stay represented.
-fn group_ties_elsewhere(
+/// failure. A group whose colours are unique among the cycle ranges must stay
+/// represented.
+///
+/// A duplicate on a **static** slot is not an excuse: the quantizer's anchor-class
+/// tie-break keeps a static texel static, so a body colour that ties with a cycle
+/// slot never moves into the cycle range (`glow-clan-landing.md` §1.2). Excusing
+/// that case was the hole the "glowing building" defect slipped through.
+fn group_ties_in_other_cycles(
     source_indices: &[bool; 256],
     preview: &PreviewPalette,
     start: u8,
@@ -695,7 +704,9 @@ fn group_ties_elsewhere(
         any = true;
         let colour = preview.color(index);
         let duplicated = (0..=u8::MAX).any(|other| {
-            !(start..=end).contains(&other) && preview.color(other) == colour
+            !(start..=end).contains(&other)
+                && max_render::palette::is_cycled_index(other)
+                && preview.color(other) == colour
         });
 
         if !duplicated {
@@ -705,6 +716,15 @@ fn group_ties_elsewhere(
 
     any
 }
+
+/// How many more bank texels than `source × scale²` are still considered normal.
+///
+/// xBRZ blends body colours on the silhouette border, so a group can legitimately
+/// receive some blend texels. The measured "glowing building" defect was ×9.6…×40
+/// (`glow-clan-landing.md` §1.2): a large share of the static body moved into one
+/// cycle group, which the per-group share bound catches while blends stay inside
+/// this tolerance.
+const CYCLE_GROUP_BANK_TOLERANCE: u64 = 6;
 
 /// The sink that checks every extracted identity asset against the bank and the
 /// encoder output.
@@ -947,19 +967,27 @@ impl<'a> CheckSink<'a> {
             }
 
             // Г2‴ — every palette-cycle group of the source frame must stay
-            // represented in the bank, and the bank must not invent a group the
-            // frame does not use.
+            // represented in the bank, the bank must not invent a group the frame
+            // does not use, and the **share** of each group must stay near the
+            // source's own share.
             //
             // Г2 alone let the wrong-preview-palette defect through: the collapsed
             // index 9 is present in the frame's index set (a few body lights), so
             // containment held while the whole factory smoke moved into `9..16`
             // and the smoke groups `17..31` became empty. A group may vanish only
-            // when all its source colours are duplicated outside it (the original
-            // palette has identical entries, e.g. `23` and `19` are both
-            // `(15,15,15)`), which moves a texel between groups without changing
-            // the colour. A quantitative `×scale²` comparison is not used: xBRZ
-            // blends body colours on the silhouette border, so a 1-pixel group can
-            // legitimately receive hundreds of blend texels.
+            // when all its source colours are duplicated in another cycle group
+            // (the original palette has identical entries, e.g. `23` and `19` are
+            // both `(15,15,15)`), which moves a texel between groups without
+            // changing the colour.
+            //
+            // The share bound is the second half of the same gate: the
+            // anchor-class tie-break keeps a static body texel static, so a group
+            // cannot receive a large multiple of its own source texels either.
+            // `glow-clan-landing.md` §1.2: without it the quantizer's colour ties
+            // put the whole static body of `POWERSTN`/`LANDPLT` into one cycle
+            // group (×9.6…×40 of the source share) — the "glowing building" of the
+            // HD frame. The tolerance ([`CYCLE_GROUP_BANK_TOLERANCE`]) leaves room
+            // for xBRZ border blends.
             if let Some(source_groups) = asset.origin_cycle_groups {
                 let source_indices = asset
                     .origin_indices
@@ -980,9 +1008,10 @@ impl<'a> CheckSink<'a> {
                     }
                 }
 
-                for (group, (start, end)) in
-                    crate::scale::SPRITE_CYCLE_RANGES.iter().enumerate()
-                {
+                let scale = u64::from(self.scale);
+                let share = scale * scale * CYCLE_GROUP_BANK_TOLERANCE;
+
+                for (group, (start, end)) in crate::scale::SPRITE_CYCLE_RANGES.iter().enumerate() {
                     let source = source_groups[group];
                     let bank = bank_groups[group];
 
@@ -992,7 +1021,7 @@ impl<'a> CheckSink<'a> {
                         && match self.preview {
                             None => true,
                             Some(preview) => {
-                                group_ties_elsewhere(&source_indices, preview, *start, *end)
+                                group_ties_in_other_cycles(&source_indices, preview, *start, *end)
                             }
                         };
 
@@ -1002,6 +1031,15 @@ impl<'a> CheckSink<'a> {
                             "{}: palette-cycle group {start}..={end} has {bank} bank texels, \
                              the source frame has {source}",
                             asset.tag
+                        ));
+                    } else if !invented && bank > u64::from(source) * share {
+                        entry.cycle_escapes += 1;
+                        self.failures.push(format!(
+                            "{}: palette-cycle group {start}..={end} has {bank} bank texels, \
+                             more than x{CYCLE_GROUP_BANK_TOLERANCE} the source share \
+                             ({source} source texels x{scale}² = {} texels)",
+                            asset.tag,
+                            u64::from(source) * scale * scale
                         ));
                     }
                 }

@@ -311,29 +311,64 @@ pub struct DriverSettings {
 /// (`scripted-ai-training.md` §2.1); the owner-decided default is **CombinedArms**.
 /// The `Players` screen shows the slug on the `bt-tree` badge, and the match start
 /// passes it to the driver as its settings text.
+///
+/// A strategy the file does not name is **not** the CombinedArms decision any
+/// more: the slot plays the profile its **clan** implies
+/// ([`max_drivers::StrategyProfile::for_clan`], the oracle's `RANDOM` rule of
+/// `aiplayer.cpp:2249-2275`). `explicit` records whether `strategy` was written in
+/// the file, so the match start can tell "CombinedArms by choice" from "no choice"
+/// (`analysis/glow-clan-landing.md` §2.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BtTreeSettings {
-    /// The strategy of the tree.
+    /// The strategy of the tree when the settings name one; the owner default
+    /// otherwise.
     pub profile: max_drivers::StrategyProfile,
+    /// Whether `drivers.bt_tree.strategy` was written in the settings file.
+    ///
+    /// `false` — the tree derives its profile from the clan of the slot (the
+    /// oracle's `RANDOM` branch); `true` — the named strategy always wins.
+    pub explicit: bool,
 }
 
 impl Default for BtTreeSettings {
     fn default() -> Self {
         Self {
             profile: max_drivers::StrategyProfile::default(),
+            explicit: false,
         }
     }
 }
 
 impl BtTreeSettings {
+    /// The settings with an explicit strategy (the named strategy wins the clan).
+    pub const fn with_profile(profile: max_drivers::StrategyProfile) -> Self {
+        Self {
+            profile,
+            explicit: true,
+        }
+    }
+
     /// The strategy's settings token (`combined_arms`, `scout_horde`, …).
     pub const fn slug(&self) -> &'static str {
         self.profile.slug()
     }
 
-    /// The profile the tree plays.
+    /// The profile the tree plays when the settings name no strategy.
     pub const fn profile(&self) -> max_drivers::StrategyProfile {
         self.profile
+    }
+
+    /// The profile **this slot** plays: the explicit strategy, or the one its clan
+    /// implies (`analysis/glow-clan-landing.md` §2.1/§2.3).
+    pub const fn profile_for_clan(
+        &self,
+        clan: max_core::enums::TeamClan,
+    ) -> max_drivers::StrategyProfile {
+        if self.explicit {
+            self.profile
+        } else {
+            max_drivers::StrategyProfile::for_clan(clan)
+        }
     }
 }
 
@@ -1101,6 +1136,10 @@ impl SettingsFile {
         // Cycle 6: `drivers.bt_tree.strategy` selects the training tree's profile.
         // An unknown token must be a visible launch error, not a silent CombinedArms:
         // the badge promises the profile the match actually plays.
+        //
+        // The key being **absent** is a different thing from naming
+        // `combined_arms`: the tree then derives its profile from the clan of the
+        // slot (`analysis/glow-clan-landing.md` §2.3), so the flag is kept.
         let bt_tree = match self.drivers.bt_tree.strategy.as_deref() {
             None => BtTreeSettings::default(),
             Some(value) => {
@@ -1111,7 +1150,7 @@ impl SettingsFile {
                     });
                 };
 
-                BtTreeSettings { profile }
+                BtTreeSettings::with_profile(profile)
             }
         };
 

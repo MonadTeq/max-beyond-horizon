@@ -117,6 +117,56 @@ fn the_clans_follow_the_strategy_table() {
     }
 }
 
+/// `analysis/glow-clan-landing.md` §2.1/§2.4: the clan → strategy table of the
+/// oracle's `RANDOM` branch (`aiplayer.cpp:2249-2275`, `AiPlayer::BeginTurn`).
+///
+/// The training tree has no `RANDOM` roll: a slot without an explicit strategy
+/// plays the profile its clan implies, and the profile keeps the **actual** clan
+/// of the slot (the oracle's `SelectTeamClan` runs only for the builtin AI).
+#[test]
+fn the_clan_selects_the_profile_when_the_strategy_is_random() {
+    let expected = [
+        (TeamClan::TheChosen, AiStrategy::Air),
+        (TeamClan::CrimsonPath, AiStrategy::Sea),
+        (TeamClan::AyersHand, AiStrategy::Missiles),
+        (TeamClan::SacredEight, AiStrategy::FastAttack),
+        (TeamClan::SevenKnights, AiStrategy::Defensive),
+        (TeamClan::VonGriffin, AiStrategy::CombinedArms),
+        (TeamClan::Musashi, AiStrategy::CombinedArms),
+        (TeamClan::AxisInc, AiStrategy::CombinedArms),
+        (TeamClan::Random, AiStrategy::CombinedArms),
+    ];
+
+    for (clan, strategy) in expected {
+        let profile = StrategyProfile::for_clan(clan);
+
+        assert_eq!(
+            profile.strategy, strategy,
+            "the clan {clan:?} must play the oracle's strategy"
+        );
+        assert_eq!(
+            profile.clan, clan,
+            "a clan-derived profile keeps the actual clan of the slot"
+        );
+    }
+
+    // The builtin table and the tree table are the same rule.
+    assert_eq!(
+        StrategyProfile::for_clan(TeamClan::TheChosen),
+        StrategyProfile::for_strategy(AiStrategy::Air),
+        "The Chosen is the Air clan of the builtin table"
+    );
+
+    // The air profile is what makes the slot build an air force: `AIRPLT` and
+    // avionics weights, not the CombinedArms tanks.
+    let air = StrategyProfile::for_clan(TeamClan::TheChosen);
+
+    assert_eq!(air.plants, &[UnitType::AirUnitsPlant]);
+    assert_eq!(air.production_weight(UnitType::Fighter), 10);
+    assert_eq!(air.production_weight(UnitType::Bomber), 10);
+    assert_eq!(air.production_weight(UnitType::Tank), 1);
+}
+
 /// §2.1: the multipliers the strategy names — and only those — are applied.
 #[test]
 fn the_multipliers_follow_the_strategy_table() {

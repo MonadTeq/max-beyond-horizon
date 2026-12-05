@@ -13,7 +13,13 @@
 //!   blends corner pixels, so a naive `R` channel upscale would invent indices;
 //!   the quantizer is what makes gate Г2 ("indices ⊆ source") hold by
 //!   construction. The tie-break is deterministic: on equal RGB distance the
-//!   **smaller palette index** wins.
+//!   candidate of the **same palette class as the texel's source anchor**
+//!   (animated cycle slot or static slot) wins, and inside a class the smaller
+//!   palette index. `FRAMEPIC` carries exact colour duplicates between body
+//!   slots and the animated ranges (`19`/`23`/`25` and `207` are all
+//!   `(12,12,12)`), so a plain smaller-index tie-break moved the whole factory
+//!   body into the smoke cycles and the powered building "glowed" in HD
+//!   (`analysis/glow-clan-landing.md` §1).
 //! * **Coverage** (`A`) is not taken from xBRZ at all: it is the exact
 //!   `×S` nearest upscale of the original frame's coverage (the plan's "силуэт без
 //!   дрейфа"). Alpha blending at an edge cannot move the silhouette.
@@ -146,8 +152,9 @@ pub fn frame_index_set(frame: &SpriteFrame) -> [bool; 256] {
 /// The colours of the source frame's index set, ascending by index.
 ///
 /// Keeping the set sorted makes the nearest search and its tie-break
-/// deterministic without an extra sort per texel: the first candidate that
-/// reaches the minimum distance is always the smallest index.
+/// deterministic without an extra sort per texel: among candidates of the same
+/// class the first one that reaches the minimum distance is always the smallest
+/// index.
 struct FrameColors {
     indices: Vec<u8>,
     colors: Vec<[u8; 3]>,
@@ -239,13 +246,22 @@ fn nearest_coverage(frame: &SpriteFrame, scale: u32) -> Vec<u8> {
 
 /// The deterministic nearest index of an RGB colour over the source frame's set.
 ///
-/// `cache` memoizes by the exact 24-bit colour, because xBRZ produces a small
-/// number of distinct blends per frame. On equal distance the first candidate —
-/// the smallest palette index — wins.
+/// `anchor_cyclic` is the class of the texel's source anchor pixel — whether the
+/// original pixel index lies in an animated palette range. On an **equal** RGB
+/// distance a candidate of the anchor's own class wins; inside a class the
+/// smaller palette index wins, as before. The class matters because the system
+/// palette has exact duplicates between body slots and cycle slots
+/// (`(12,12,12)` at `19`/`23`/`25`/`207`): without it a body texel ties with the
+/// smoke slot of the same colour, lands in the animated range and the whole
+/// factory body starts rotating with the cycle (`glow-clan-landing.md` §1.2).
+///
+/// `cache` memoizes by the exact 24-bit colour plus the anchor class, because
+/// xBRZ produces a small number of distinct blends per frame.
 fn nearest_index(
     frame: &FrameColors,
     color: [u8; 3],
-    cache: &mut BTreeMap<u32, (u8, [u8; 3])>,
+    anchor_cyclic: bool,
+    cache: &mut BTreeMap<(bool, u32), (u8, [u8; 3])>,
 ) -> (u8, [u8; 3]) {
     if frame.is_empty() {
         return (0, [0, 0, 0]);
@@ -253,7 +269,7 @@ fn nearest_index(
 
     let key = (u32::from(color[0]) << 16) | (u32::from(color[1]) << 8) | u32::from(color[2]);
 
-    if let Some(found) = cache.get(&key) {
+    if let Some(found) = cache.get(&(anchor_cyclic, key)) {
         return *found;
     }
 
@@ -267,8 +283,13 @@ fn nearest_index(
         let db = i32::from(color[2]) - i32::from(candidate[2]);
         let distance = dr * dr + dg * dg + db * db;
 
-        // Strictly smaller: a tie keeps the earlier (smaller) index.
-        if distance < best_distance {
+        // Strictly smaller: a tie keeps the current best, unless the candidate
+        // is of the anchor's class and the best is not (or the reverse). Inside
+        // one class the earlier (smaller) index therefore still wins.
+        let class_preferred =
+            is_cycle_slot(*index) == anchor_cyclic && is_cycle_slot(best_index) != anchor_cyclic;
+
+        if distance < best_distance || (distance == best_distance && class_preferred) {
             best_distance = distance;
             best_index = *index;
             best_color = *candidate;
@@ -276,9 +297,20 @@ fn nearest_index(
     }
 
     let found = (best_index, best_color);
-    cache.insert(key, found);
+    cache.insert((anchor_cyclic, key), found);
 
     found
+}
+
+/// Whether `index` is one of the original's **animated** palette slots.
+///
+/// `World::InitColorCycles` (`world.cpp:542-557`) rotates the ranges `9..=31`
+/// (lights, beacons, smoke) and the water ranges `96..=127`; a texel that lands
+/// there is recoloured every animation step. The static body of a building must
+/// never be moved into them by a colour tie (`max_render::palette::is_cycled_index`
+/// is the same reservation `Color_MapColor` uses, `color.cpp:240-241`).
+fn is_cycle_slot(index: u8) -> bool {
+    max_render::palette::is_cycled_index(index)
 }
 
 /// Floyd–Steinberg weights of the four forward neighbours.
@@ -296,6 +328,12 @@ const DIFFUSION: [(i32, i32, f32); 4] = [
 /// upscale with a slightly different edge and the bank still never drifts. With
 /// `error_diffusion` the quantization error is spread to the forward neighbours
 /// (Floyd–Steinberg) inside the painted region only; the default is off.
+///
+/// Every texel's **anchor** is the source pixel `(x / scale, y / scale)` — the
+/// same nearest binding [`nearest_coverage`] uses. The anchor's palette class
+/// decides the colour tie-break (see [`nearest_index`]), so a static body texel
+/// whose colour equals a cycle slot's stays static and the animated lights stay
+/// in their own ranges.
 pub fn quantize_rgba(
     rgba: &[u8],
     width: u32,
@@ -354,7 +392,10 @@ pub fn quantize_rgba(
                 wanted[1].round() as u8,
                 wanted[2].round() as u8,
             ];
-            let (index, chosen) = nearest_index(&frame_colors, rounded, &mut cache);
+            // The anchor class of the texel: the coverage is the exact nearest
+            // upscale, so a painted texel always has a painted anchor.
+            let anchor_cyclic = frame.pixel(x / scale, y / scale).is_some_and(is_cycle_slot);
+            let (index, chosen) = nearest_index(&frame_colors, rounded, anchor_cyclic, &mut cache);
 
             // `R` = palette index, `G`/`B` unused, `A` = exact nearest coverage.
             out[at] = index;

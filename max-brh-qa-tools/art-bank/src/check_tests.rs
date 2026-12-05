@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::bank::Asset;
+use max_render::palette::PALETTE_SIZE;
 use remaster_encode::encode::{encode_rgba, Codec};
 
 fn temp_dir(label: &str) -> std::path::PathBuf {
@@ -406,6 +407,112 @@ fn a_static_terrain_tile_counts_only_its_rgba_bytes() {
         8 * 8 * 4,
         "a tile with no palette-cycle indices keeps no index map"
     );
+}
+
+/// A palette whose body slot `207` and light slot `19` share `(12,12,12)`, as
+/// `FRAMEPIC` has (`19`/`23`/`25` and `207` are all `(12,12,12)`); `extra_cycles`
+/// carry the same colour on further cycle slots.
+fn tied_palette(extra_cycles: &[u8]) -> PreviewPalette {
+    let mut entries = [[0_u8; 3]; PALETTE_SIZE];
+
+    for (index, entry) in entries.iter_mut().enumerate() {
+        *entry = [index as u8, 1, 2];
+    }
+
+    entries[207] = [12, 12, 12];
+    entries[19] = [12, 12, 12];
+
+    for index in extra_cycles {
+        entries[usize::from(*index)] = [12, 12, 12];
+    }
+
+    PreviewPalette::from_rgb(entries)
+}
+
+/// `glow-clan-landing.md` §1.2: a duplicate on a **static** slot is not an excuse
+/// for a cycle group to vanish — the anchor-class tie-break keeps the body static,
+/// so a body colour that ties with a cycle slot never moves into the cycle range.
+#[test]
+fn a_static_duplicate_does_not_excuse_a_missing_cycle_group() {
+    let mut indices = [false; 256];
+    indices[19] = true;
+
+    assert!(
+        !group_ties_in_other_cycles(&indices, &tied_palette(&[]), 17, 20),
+        "the duplicate at the static slot 207 must not excuse the missing light group"
+    );
+
+    indices[23] = true;
+
+    assert!(
+        group_ties_in_other_cycles(&indices, &tied_palette(&[23]), 17, 20),
+        "a duplicate in another cycle group still excuses the move"
+    );
+}
+
+/// A bank whose cycle group carries far more texels than the source frame's own
+/// share is the "glowing building" defect: the static body moved into the cycle.
+#[test]
+fn a_cycle_group_above_its_source_share_trips_the_gate() {
+    // 64 painted texels of slot 19 (a light slot) while the original frame had a
+    // single such texel: 64 > 1 source texel x2² x6.
+    let mut bank = vec![0_u8; 8 * 8 * 4];
+
+    for texel in 0..8 * 8 {
+        bank[texel * 4] = 19;
+        bank[texel * 4 + 3] = 255;
+    }
+
+    let fixture = Fixture::lossless("cycle-share", "unit_sprite_TANK_000_x2", &bank, &bank);
+    let mut sink = fixture.sink(false);
+
+    let mut origin = [false; 256];
+    origin[19] = true;
+    origin[207] = true;
+
+    let asset = fixture
+        .asset(bank.clone())
+        .with_origin_indices(origin)
+        .with_origin_cycle_groups([0, 0, 1, 0, 0, 0]);
+
+    sink.check(&asset).unwrap();
+
+    let entry = sink.classes[&AssetClass::UnitSprite];
+    assert!(entry.cycle_escapes > 0, "the share bound must trip");
+    assert!(
+        sink.failures
+            .iter()
+            .any(|failure| failure.contains("palette-cycle group")
+                && failure.contains("source share"))
+    );
+}
+
+/// The same shape inside the tolerance passes: xBRZ border blends legitimately
+/// add a few texels to a small group.
+#[test]
+fn a_cycle_group_inside_the_share_tolerance_passes() {
+    let mut bank = vec![0_u8; 8 * 8 * 4];
+
+    for texel in 0..20 {
+        bank[texel * 4] = 19;
+        bank[texel * 4 + 3] = 255;
+    }
+
+    let fixture = Fixture::lossless("cycle-share-ok", "unit_sprite_TANK_000_x2", &bank, &bank);
+    let mut sink = fixture.sink(false);
+
+    let mut origin = [false; 256];
+    origin[19] = true;
+    origin[207] = true;
+
+    let asset = fixture
+        .asset(bank.clone())
+        .with_origin_indices(origin)
+        .with_origin_cycle_groups([0, 0, 1, 0, 0, 0]);
+
+    sink.check(&asset).unwrap();
+
+    assert!(sink.failures.is_empty(), "{:?}", sink.failures);
 }
 
 #[test]

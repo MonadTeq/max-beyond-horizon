@@ -159,6 +159,63 @@ fn viable_site_rejects_enemy_landing_proximity() {
     ));
 }
 
+/// `analysis/glow-clan-landing.md` §3.1/§3.4: the ban is the **Chebyshev square**
+/// `|dx| ≤ proximity_range + 4` **and** `|dy| ≤ proximity_range + 4` of *every*
+/// team that already has mission-supply units — including a **human** (people pick
+/// their landing point first, so their record exists when the AI rolls). A point
+/// with both axes inside the square is rejected; one axis outside it is accepted.
+#[test]
+fn is_viable_site_rejects_a_human_base_inside_the_chebyshev_square() {
+    let mut state = land_state(&[(10, 10, 60, 60)]);
+    state.teams[TeamId::GREEN.0 as usize].team_type = crate::team::TeamKind::Player;
+    state.mission_supplies[TeamId::GREEN.0 as usize] = Some(Packet12MissionSupply {
+        team: TeamId::GREEN,
+        round: 0,
+        start_gold: 0,
+        team_gold: 0,
+        units: vec![MissionSupplyEntry {
+            unit_type: UnitType::Constructor,
+            cargo: 0,
+        }],
+        gold_spent_on_upgrades: 0,
+        starting_position: Point::new(20, 20),
+        proximity_alert_ack: 0,
+    });
+
+    let continents = land_continents(&state);
+    let filler = continents.list[0].filler;
+    // `proximity_range` 14 → the ban square half-size is 18 (`continent.cpp:32-47`,
+    // `:49-75`; the default of `settings.cpp:43` plus the oracle's `+ 4`).
+    let viable = |dx: i16, dy: i16| {
+        continents.is_viable_site(
+            &state,
+            filler,
+            true,
+            TeamId::RED,
+            Point::new(20 + dx, 20 + dy),
+            14,
+        )
+    };
+
+    assert!(
+        !viable(14, 15),
+        "|dx| = 14 and |dy| = 15 are both inside the 18-cell Chebyshev square"
+    );
+    assert!(
+        !viable(18, 18),
+        "the square is inclusive: both axes at 18 are still banned"
+    );
+    assert!(
+        viable(10, 19),
+        "one axis outside the square is allowed (10, 19): the rule needs both"
+    );
+    assert!(
+        viable(19, 18),
+        "one axis outside the square is allowed (19, 18)"
+    );
+    assert!(viable(19, 0), "a single axis outside is allowed");
+}
+
 /// A recognized `menu_team_strategy_setting` with a non-zero score forces the
 /// strategy; the landing point is a flat 4×4 site and is written to both
 /// `target_location` and `TeamMissionSupplies.starting_position`.
