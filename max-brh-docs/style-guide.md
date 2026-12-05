@@ -1,40 +1,38 @@
-# Стиль документации
+# Documentation style
 
-Единый профессиональный стиль для всех документов проекта. Применяется ко всей
-проектной документации (`max-brh-docs/`, корневой `README.md`, `CHANGELOG.md` и
-README-файлы крейтов/инструментов).
+One professional style for all project documents. Applies to all project
+documentation (`max-brh-docs/`, the root `README.md`, `CHANGELOG.md` and the
+README files of crates/tools).
 
-## Принципы
+## Principles
 
-1. **Профессиональная терминология.** Использовать закреплённые в
-   [glossary.md](glossary.md) термины (BRH, `max-brh*`, «игровая сборка»,
-   «консольная сборка клиента», «нативная MSVC-сборка», «headless» — только
-   серверный контекст). Не вводить синонимы.
-2. **Без сленга и разговорных оборотов.** Исключить: «под капотом», «не
-   париться», «по делу», «зачем-то», «как есть», «по-хорошему», «на лету»,
-   «вынести за скобки», «от слова совсем» и подобное.
-3. **Без шуток и эмоциональной окраски.** Нейтральный, безоценочный тон;
-   никаких восклицаний, иронии, уменьшительно-ласкательных форм.
-4. **Без эмодзи.** Статусные маркеры `✅`/`⚠️`/`⭐`/`❌` и пр. заменяются на
-   текст: «выполнено», «—», «готово», «замечание». Стрелки и рамки в
-   ASCII-схемах (`→`, `┌─┐`, `│`) остаются.
-5. **Точность и полнота.** Сохранять без изменений: пути, команды, код-блоки,
-   ссылки, номера тест-кейсов, хеши, размеры, имена файлов/функций, версии.
-   Стилистическая правка не должна менять технический смысл.
+1. **Professional terminology.** Use the terms fixed in [glossary.md](glossary.md)
+   (BRH, `max-brh*`, "game build", "console client build", "native MSVC
+   build", "headless" — server context only). Do not introduce synonyms.
+2. **No slang or colloquialisms.** Exclude: "under the hood", "don't sweat
+   it", "as is", "on the fly", "out of scope by fiat" and the like.
+3. **No jokes and no emotional coloring.** A neutral, non-judgmental tone; no
+   exclamations, no irony, no diminutives.
+4. **No emoji.** The status markers `✅`/`⚠️`/`⭐`/`❌` etc. are replaced with
+   text: "done", "—", "ready", "note". Arrows and boxes in ASCII diagrams
+   (`→`, `┌─┐`, `│`) stay.
+5. **Precision and completeness.** Preserve unchanged: paths, commands, code
+   blocks, links, test-case numbers, hashes, sizes, file/function names,
+   versions. A stylistic edit must not change the technical meaning.
 
-## Приёмы
+## Techniques
 
-- Пассивные/безличные конструкции вместо личных: «сборка выполняется» вместо
-  «мы собираем».
-- Глаголы в инфинитиве или изъявительном наклонении: «проверить», «собирается».
-- Заголовки — существительными: «Сборка Windows», «Проверка артефактов».
-- Единообразие написания: `M.A.X. : Beyond Rust Horizon`, `max-brh`,
-  `M.A.X. Port`, `Horizon`, `ENet`, `gRPC`, `lockstep`, `golden`.
+- Passive/impersonal constructions instead of personal ones: "the build runs"
+  instead of "we build".
+- Verbs in the infinitive or the indicative: "to check", "builds".
+- Headings — nouns: "Windows build", "Artifact checks".
+- Uniform spelling: `M.A.X. : Beyond Rust Horizon`, `max-brh`, `M.A.X. Port`,
+  `Horizon`, `ENet`, `gRPC`, `lockstep`, `golden`.
 
-## Что не трогать
+## What not to touch
 
-- Код-блоки, команды, пути, URL.
-- Термины глоссария и имена сущностей (BRH, max_core, max_net и пр.).
-- Технические факты: номера TC, хеши, размеры, версии, имена C++-функций.
-- Исторические записи CHANGELOG (это летопись фактов — не переписывать задним
-  числом; стилизуются только новые записи).
+- Code blocks, commands, paths, URLs.
+- Glossary terms and entity names (BRH, max_core, max_net etc.).
+- Technical facts: TC numbers, hashes, sizes, versions, C++ function names.
+- Historical CHANGELOG entries (it is a chronicle of facts — no retroactive
+  rewriting; only new entries are styled).

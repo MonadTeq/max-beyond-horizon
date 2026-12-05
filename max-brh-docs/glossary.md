@@ -1,91 +1,99 @@
-# Глоссарий проекта
+# Project glossary
 
-Канонические названия, термины и сокращения проекта. Если термин встречается в
-другом написании — править сюда и ссылаться отсюда. Соответствие доменного языка
-и оракулов (имена объектов кода) — в [domain-map.md](domain-map.md); системная
-таксономия игровых объектов — в [object-classifier.md](object-classifier.md);
-свойства производственных юнитов — в [unit-properties.md](unit-properties.md);
-сверка имён юнитов — в [unit-name-review.md](unit-name-review.md).
+Canonical names, terms and abbreviations of the project. If a term appears in a
+different spelling — fix it here and reference from here. The correspondence
+between the domain language and the oracles (code object names) — in
+[domain-map.md](domain-map.md); the system taxonomy of game objects — in
+[object-classifier.md](object-classifier.md); producing-unit properties — in
+[unit-properties.md](unit-properties.md); the unit-name review — in
+[unit-name-review.md](unit-name-review.md).
 
-## 1. Название проекта
+## 1. Project name
 
-**M.A.X. : Beyond Rust Horizon** — полное название ремейка игры
+**M.A.X. : Beyond Rust Horizon** — the full name of the remake of
 M.A.X. (Mechanized Assault & Exploration, Interplay 1996).
 
-Сокращение: **BRH** = *Beyond Rust Horizon*.
+Abbreviation: **BRH** = *Beyond Rust Horizon*.
 
-## 2. Соглашение об именах (префикс `max-brh`)
+## 2. Naming convention (the `max-brh` prefix)
 
-Префикс `max-brh` (в URL/путях/именах пакетов — `max-brh`, в бинарнике —
-`max-brh`) происходит от BRH и означает «часть проекта Beyond Rust Horizon».
+The `max-brh` prefix (in URLs/paths/package names — `max-brh`, in the binary —
+`max-brh`) derives from BRH and means "part of the Beyond Rust Horizon
+project".
 
-| Имя | Назначение |
+| Name | Purpose |
 |---|---|
-| `max-brh/` | игровой клиент (Rust-workspace: `max_core`/`max_net`/`max_assets`/`max_render`/`max_app`) |
-| ~~`max-brh-server/`~~ | выделенный сервер (Horizon) — **приостановлен** (решение владельца 2026-12-05); gRPC-схемы — `max-brh/proto/` |
-| `max-brh-docs/` | проектная документация |
-| `max-brh-qa/` | тестовый сьют (сценарии, golden, suite, планы) |
-| `max-brh-qa-tools/` | QA-утилиты (`max-resources-viewer`, `max-resources-exporter`) |
-| `max-brh-assets/` | референс/ремастер: выгруженные ресурсы, описания |
+| `max-brh/` | the game client (the Rust workspace: `max_core`/`max_net`/`max_assets`/`max_render`/`max_app`) |
+| ~~`max-brh-server/`~~ | the dedicated server (Horizon) — **suspended** (owner decision 2026-12-05); gRPC schemas — `max-brh/proto/` |
+| `max-brh-docs/` | project documentation |
+| `max-brh-qa/` | the test suite (scenarios, golden, suite, plans) |
+| `max-brh-qa-tools/` | QA tools (`max-resources-viewer`, `max-resources-exporter`) |
+| `max-brh-assets/` | reference/remaster: exported resources, descriptions |
 | `max-brh-cicd/` | CI/CD: `ci.sh` + `scripts/` |
-| `max-brh.exe` | бинарник клиента (игровая и консольная сборки) |
+| `max-brh.exe` | the client binary (game and console builds) |
 
-Не относятся к `max-brh*` (сторонние/исходные артефакты, не наш код):
-`max-cpp-port/` (оракул), `max-cpp-port-docs/`, `max-original/`,
+Not part of `max-brh*` (third-party/original artifacts, not our code):
+`max-cpp-port/` (an oracle), `max-cpp-port-docs/`, `max-original/`,
 `max-original-dasm/`, `max-unity-client/`.
 
-## 3. Термины сборки и артефактов
+## 3. Build and artifact terms
 
-| Термин | Значение |
+| Term | Meaning |
 |---|---|
-| **игровая сборка** | артефакт клиента с окном: `max_app-<ver>-windows-x86_64-ui` (SDL3+звук, PE Subsystem=2). Единственный «продуктовый» артефакт клиента. |
-| **консольная сборка клиента** | клиент без окна (`--no-default-features`), `max_app-<ver>-windows-x86_64` (PE Subsystem=3): `--demo`/`--new-game`/`--connect`. Тестовый/smoke-артефакт, не релиз. |
-| **нативная MSVC-сборка** | способ сборки Windows: MSVC на хосте (`vswhere`→`vcvars64`), `x86_64-pc-windows-msvc`; без Docker/mingw/wine. |
-| **бинарь** | только файл `max-brh(.exe)`; каталог/архив — «сборка»/«артефакт». |
-| **headless** | **только контекст сервера** (нет UI по определению): `max-brh-server`, C++-арбитр `max-port --server`. К игровому клиенту не применяется. |
+| **game build** | the client artifact with a window: `max_app-<ver>-windows-x86_64-ui` (SDL3+sound, PE Subsystem=2). The only "product" client artifact. |
+| **console client build** | the windowless client (`--no-default-features`), `max_app-<ver>-windows-x86_64` (PE Subsystem=3): `--demo`/`--new-game`/`--connect`. A test/smoke artifact, not a release. |
+| **native MSVC build** | the Windows build method: MSVC on the host (`vswhere`→`vcvars64`), `x86_64-pc-windows-msvc`; no Docker/mingw/wine. |
+| **binary** | only the `max-brh(.exe)` file; a directory/archive — "build"/"artifact". |
+| **headless** | **server context only** (no UI by definition): `max-brh-server`, the C++ arbiter `max-port --server`. Does not apply to the game client. |
 
-## 4. Термины серверной части
+## 4. Server-side terms
 
-| Термин | Значение |
+| Term | Meaning |
 |---|---|
-| **Horizon** | серверный протокол/инфраструктура (gRPC + WS, protobuf) выделенного сервера |
-| **UI-лобби** | отдельная поверхность сервера (игровой лобби + админ-консоль), **не игра** — см. [architecture/server/lobby-ui.md](architecture/server/lobby-ui.md) |
-| **арбитр** | C++-headless `max-port --server`: игровой авторитет, релей пакетов и CRC-барьеры — см. [architecture/server/dedicated-server-plan.md](architecture/server/dedicated-server-plan.md) |
-| **тикет** | выданный `JoinGame` ключ/адрес для входа клиента в ENet-сессию |
+| **Horizon** | the dedicated server's protocol/infrastructure (gRPC + WS, protobuf) |
+| **UI lobby** | a separate server surface (game lobby + admin console), **not the game** — see [architecture/server/lobby-ui.md](architecture/server/lobby-ui.md) |
+| **arbiter** | the C++ headless `max-port --server`: the game authority, packet relay and CRC barriers — see [architecture/server/dedicated-server-plan.md](architecture/server/dedicated-server-plan.md) |
+| **ticket** | the key/address issued by `JoinGame` for a client to enter an ENet session |
 
-## 5. Прочие термины
+## 5. Other terms
 
-- **оракул** — неизменяемый канонический код/данные для сверки; два именованных оракула — «Оракул Klei» (`max-cpp-port/`) и «Оракул Interplay» (`max-original/` + `max-original-dasm/`), см. §7.
-- **golden** — эталонный кадр/вектор для регрессионного сравнения (QA).
-- **lockstep** — детерминированная синхронная симуляция, по сети идут только приказы/события.
-- **RE** — reverse engineering (обратная разработка) оригинальной игры.
+- **oracle** — immutable canonical code/data for cross-checking; the two named
+  oracles are the **Klei Oracle** (`max-cpp-port/`) and the **Interplay
+  Oracle** (`max-original/` + `max-original-dasm/`), see §7.
+- **golden** — a reference frame/vector for regression comparison (QA).
+- **lockstep** — deterministic synchronous simulation; only orders/events
+  travel over the network.
+- **RE** — reverse engineering of the original game.
 
-## 6. Игровые ресурсы (DSL)
+## 6. Game resources (DSL)
 
-Каноничное имя ресурса — английский термин оригинала (и `Rust`-идентификатор);
-русский — глосса. C++-токены с «ложными друзьями» помечены отдельно.
+The canonical name of a resource is the English term of the original (and the
+`Rust` identifier); the gloss — English. C++ tokens with "false friends" are
+marked separately.
 
-| Канон (DSL) | Русская глосса | Rust | C++-токен | Примечание |
+| Canon (DSL) | Gloss | Rust | C++ token | Note |
 |---|---|---|---|---|
-| **raw** | сырьё / материалы | `Cargo.raw`, `Complex.raw` | `CARGO_TYPE_RAW`, `raw`≡`material` | один ресурс; мануал равно пишет «Raw Materials»/«Materials» |
-| **fuel** | топливо | `Cargo.fuel`, `Complex.fuel` | `CARGO_TYPE_FUEL` | не путать с `ATTRIB_FUEL` (собственный запас топлива машины) |
-| **gold** | золото (руда) | `Cargo.gold`, `Complex.gold` | `CARGO_TYPE_GOLD` | не путать с `credits` |
-| **power** | энергия / мощность | `Complex.power` | `Complex.power` | поток комплекса, не хранится в складах |
-| **workers** | рабочие | `Complex.workers` | `Cargo.life` (ложный друг) | канон по оригиналу «workers»; C++ `life` ≠ прочность `hits` |
-| **credits** | кредиты | `TeamUnits::gold` | `TeamUnits::gold` | очищенное золото на счёте команды; не путать с `gold` |
+| **raw** | materials | `Cargo.raw`, `Complex.raw` | `CARGO_TYPE_RAW`, `raw`≡`material` | one resource; the manual writes "Raw Materials"/"Materials" equally |
+| **fuel** | fuel | `Cargo.fuel`, `Complex.fuel` | `CARGO_TYPE_FUEL` | not to be confused with `ATTRIB_FUEL` (a vehicle's own fuel reserve) |
+| **gold** | gold (ore) | `Cargo.gold`, `Complex.gold` | `CARGO_TYPE_GOLD` | not to be confused with `credits` |
+| **power** | power / energy | `Complex.power` | `Complex.power` | the complex's flow, not stored in warehouses |
+| **workers** | workers | `Complex.workers` | `Cargo.life` (a false friend) | canon per the original: "workers"; C++ `life` ≠ hit points `hits` |
+| **credits** | credits | `TeamUnits::gold` | `TeamUnits::gold` | refined gold on the team's account; not to be confused with `gold` |
 
-## 7. Оракулы и приоритет доверия
+## 7. Oracles and the trust priority
 
-| Имя | Каталог(и) | Что это | Роль |
+| Name | Directory(-ies) | What it is | Role |
 |---|---|---|---|
-| **Оракул Klei** | `max-cpp-port/` | C++-порт M.A.X. Port (klei1984) | вторичный референс: структуры, имена, логика; содержит «отсебятину» — отклонения от оригинала |
-| **Оракул Interplay** | `max-original/` + `max-original-dasm/` | оригинальная игра (MAXRUN.EXE, Interplay) + дизассемблер | **первоисточник истины** о поведении игры; на его основе ведётся RE |
+| **Klei Oracle** | `max-cpp-port/` | the C++ port of M.A.X. Port (klei1984) | a secondary reference: structures, names, logic; contains "own inventions" — deviations from the original |
+| **Interplay Oracle** | `max-original/` + `max-original-dasm/` | the original game (MAXRUN.EXE, Interplay) + the disassembler | the **primary source of truth** about the game's behavior; the RE work is based on it |
 
-**Приоритет при нестыковках:** Оракул Interplay → Оракул Klei → человек.
+**Priority on mismatch:** Interplay Oracle → Klei Oracle → human.
 
-Порядок действий (детали — `rust-programming-rules.md` правило 3):
+Procedure (details — `rust-programming-rules.md` rule 3):
 
-1. Зафиксировать нестыковку «Оракул Klei ↔ Оракул Interplay».
-2. Верифицировать по Оракулу Interplay (оригинал + дизассемблер, RE).
-3. Interplay однозначен → истина = Interplay; отклонение Klei — «отсебятина», не переносится.
-4. Interplay неоднозначен или данных мало → эскалация владельцу (человеку).
+1. Record the mismatch "Klei Oracle ↔ Interplay Oracle".
+2. Verify against the Interplay Oracle (the original + disassembler, RE).
+3. Interplay is unambiguous → truth = Interplay; the Klei deviation is an
+   "own invention" and is not ported.
+4. Interplay is ambiguous or the data is scarce → escalation to the owner
+   (the human).
