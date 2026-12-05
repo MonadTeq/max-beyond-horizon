@@ -123,6 +123,9 @@ pub(crate) fn data_search_roots_from(
         if let Some(parent) = dir.parent() {
             push(parent.to_path_buf(), &mut roots);
         }
+        if let Some(root) = delivery_root(dir) {
+            push(root, &mut roots);
+        }
     }
 
     if let Some(exe) = exe {
@@ -139,6 +142,29 @@ pub(crate) fn data_search_roots_from(
     }
 
     roots
+}
+
+/// The delivery root above a nested data directory.
+///
+/// The development checkout keeps the Interplay oracle under `origins/`
+/// (`<root>/origins/max-original`), so the repository root — the base of the
+/// `bin/`, `assets/` and `origins/max-cpp-port/assets/` fallbacks — is one level
+/// above the data directory's parent. A flat marker (`<install-dir>/data`) has no
+/// nested suffix and its parent is already a search root.
+pub(crate) fn delivery_root(data_dir: &std::path::Path) -> Option<PathBuf> {
+    DATA_DIR_NAMES.iter().find_map(|marker| {
+        if !marker.contains('/') || !data_dir.ends_with(marker) {
+            return None;
+        }
+
+        let mut root = data_dir.to_path_buf();
+
+        for _ in std::path::Path::new(marker).components() {
+            root.pop();
+        }
+
+        (!root.as_os_str().is_empty()).then_some(root)
+    })
 }
 
 /// The exe directory and up to the nearest directory with a data marker (inclusive).

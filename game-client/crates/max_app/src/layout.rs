@@ -38,25 +38,30 @@ pub struct Catalog {
 impl Catalog {
     /// Builds the catalog from the resolved data directory.
     ///
-    /// When the last path component is one of [`DATA_DIR_NAMES`] the catalog root
-    /// is its parent (`<install-dir>/data` → `<install-dir>`); otherwise the data
-    /// directory itself is the catalog (a flat development layout).
+    /// When the path ends with one of [`DATA_DIR_NAMES`] the catalog root is the
+    /// path with that marker suffix removed (`<install-dir>/data` → `<install-dir>`,
+    /// `<root>/origins/max-original` → `<root>`); otherwise the data directory
+    /// itself is the catalog (a flat development layout).
     pub fn new(data_dir: impl Into<PathBuf>) -> Self {
         let data_dir = data_dir.into();
-        let marker = data_dir
-            .file_name()
-            .and_then(|name| name.to_str())
-            .and_then(|name| {
-                DATA_DIR_NAMES
-                    .iter()
-                    .copied()
-                    .find(|marker| *marker == name)
-            });
+        let marker = DATA_DIR_NAMES
+            .iter()
+            .copied()
+            .find(|marker| data_dir.ends_with(marker));
         let root = match marker {
-            Some(_) => data_dir
-                .parent()
-                .map(Path::to_path_buf)
-                .unwrap_or_else(|| data_dir.clone()),
+            Some(marker) => {
+                let mut root = data_dir.clone();
+
+                for _ in Path::new(marker).components() {
+                    root.pop();
+                }
+
+                if root.as_os_str().is_empty() {
+                    data_dir.clone()
+                } else {
+                    root
+                }
+            }
             None => data_dir.clone(),
         };
 
