@@ -1,0 +1,345 @@
+//! The input queue of the window: the SDL-free key and event types and the poll loop
+//! that turns SDL events into [`WindowInput`] values.
+//!
+//! Split from `sdl_window` under HR-2.2; behaviour-neutral.
+
+use super::*;
+
+/// A window key in UI terms: `max_app` does not depend on SDL types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowKey {
+    /// Esc.
+    Escape,
+    /// Enter / KpEnter.
+    Enter,
+    /// Tab.
+    Tab,
+    /// Backspace.
+    Backspace,
+    /// Up arrow.
+    Up,
+    /// Down arrow.
+    Down,
+    /// Left arrow.
+    Left,
+    /// Right arrow.
+    Right,
+    /// Page Up.
+    PageUp,
+    /// Page Down.
+    PageDown,
+    /// F1 (`GNW_KB_KEY_F1`): focus the last spotted enemy.
+    F1,
+    /// Printable ASCII character (SDL reports the base layout: `a`, `0`, `.`).
+    ///
+    /// The numpad `+`/`-` also land here: the oracle's `GNW_KB_KEY_KP_PLUS`/
+    /// `GNW_KB_KEY_KP_MINUS` are the ASCII codes `43`/`45` of the printable
+    /// `+`/`-` (`input.cpp:185-200`), and the game zooms on both spellings.
+    Char(char),
+    /// Printable ASCII character with Alt held (`Alt+P` — pause in the game).
+    Alt(char),
+    /// Any other key (modifiers, F-keys, …).
+    Other,
+}
+
+/// Window event suitable for a UI loop without leaking SDL types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowInput {
+    /// Key press (auto-repeat filtered out).
+    Key(WindowKey),
+    /// Mouse movement in window pixels.
+    MouseMove {
+        /// x coordinate.
+        x: i32,
+        /// y coordinate.
+        y: i32,
+    },
+    /// Left mouse button press.
+    MouseClick {
+        /// x coordinate.
+        x: i32,
+        /// y coordinate.
+        y: i32,
+    },
+    /// Left mouse button release (ends the pressed picture, `GNW` `MOUSE_RELEASE`).
+    MouseRelease {
+        /// x coordinate.
+        x: i32,
+        /// y coordinate.
+        y: i32,
+    },
+    /// Right mouse button press (move order/cancel in the game).
+    MouseRightClick {
+        /// x coordinate.
+        x: i32,
+        /// y coordinate.
+        y: i32,
+    },
+    /// Vertical mouse wheel in whole notches (positive = wheel up).
+    ///
+    /// The SDL float delta is quantized with a remainder, exactly as the oracle
+    /// does (`mouse_quantize_wheel_axis`, `origins/max-cpp-port/src/mouse.c:302`), so
+    /// high-resolution wheels accumulate into notches instead of losing sub-notch
+    /// deltas.
+    MouseWheel {
+        /// Wheel notches since the previous event (`y` axis).
+        notches: i32,
+    },
+}
+
+/// Translates an SDL key with modifiers: `Alt+<printable>` → [`WindowKey::Alt`]
+/// (C++ `GNW_KB_KEY_LALT_P`).
+fn window_key_mod(code: Keycode, modifiers: Mod) -> WindowKey {
+    let alt = modifiers.intersects(Mod::LALTMOD | Mod::RALTMOD);
+
+    if alt {
+        if let raw @ 0x20..=0x7E = code as u32 {
+            return WindowKey::Alt(char::from_u32(raw).unwrap_or('?'));
+        }
+    }
+
+    match code {
+        Keycode::Escape => WindowKey::Escape,
+        Keycode::Return | Keycode::Return2 | Keycode::KpEnter => WindowKey::Enter,
+        Keycode::Tab | Keycode::KpTab => WindowKey::Tab,
+        Keycode::Backspace | Keycode::KpBackspace => WindowKey::Backspace,
+        Keycode::Up => WindowKey::Up,
+        Keycode::Down => WindowKey::Down,
+        Keycode::Left => WindowKey::Left,
+        Keycode::Right => WindowKey::Right,
+        Keycode::PageUp => WindowKey::PageUp,
+        Keycode::PageDown => WindowKey::PageDown,
+        Keycode::F1 => WindowKey::F1,
+        // Numpad `+`/`-` — `GNW_KB_KEY_KP_PLUS`/`GNW_KB_KEY_KP_MINUS`
+        // (`input.cpp:199-200`). The oracle's codes for the pair are the ASCII
+        // characters (`43` = `+`, `45` = `-`): the printable `+`/`-` keys arrive
+        // through `SDL_EVENT_TEXT_INPUT` (`input.cpp:260-272`, `:185-186`) and get
+        // the same codes, so both spellings are one key for the game switch
+        // (`GameManager_ProcessInput` zooms on them, `game_manager.cpp:5489-5500`).
+        // Mapped like `KpEnter` above — onto the shared printable key.
+        Keycode::KpPlus => WindowKey::Char('+'),
+        Keycode::KpMinus => WindowKey::Char('-'),
+        _ => {
+            // The basic SDL3 ASCII codes match ASCII (`A = 97`, `_0 = 48`).
+            match code as u32 {
+                raw @ 0x20..=0x7E => WindowKey::Char(char::from_u32(raw).unwrap_or('?')),
+                _ => WindowKey::Other,
+            }
+        }
+    }
+}
+
+/// `mouse_quantize_wheel_axis` (`origins/max-cpp-port/src/mouse.c:302`) — keeps the
+/// sub-notch part of a wheel delta across events and returns whole notches.
+///
+/// SDL reports wheel deltas as floats; the oracle accumulates them and truncates
+/// toward zero, so a high-resolution wheel produces notches at the right rate
+/// instead of losing every sub-notch delta.
+pub fn quantize_wheel_axis(delta: f32, remainder: &mut f32) -> i32 {
+    *remainder += delta;
+    let notches = remainder.trunc() as i32;
+    *remainder -= notches as f32;
+
+    notches
+}
+
+/// `Alt+Enter` / `Alt+KpEnter` — the fullscreen shortcut of the C++ oracle
+/// (`input.cpp:307-310` → `Svga_ToggleFullscreen`).
+///
+/// Handled in [`SdlWindow::poll_input`] as a presentation action: it is not
+/// forwarded to the UI as a key, so a menu cannot interpret it as `Enter`.
+pub fn is_toggle_fullscreen_shortcut(code: Keycode, modifiers: Mod) -> bool {
+    let alt = modifiers.intersects(Mod::LALTMOD | Mod::RALTMOD);
+
+    alt && matches!(code, Keycode::Return | Keycode::Return2 | Keycode::KpEnter)
+}
+
+impl SdlWindow {
+    /// Polls the event queue and returns the events to the UI layer.
+    ///
+    /// Mouse coordinates are translated from window points to the logical frame
+    /// through [`Self::window_to_frame`] (points → pixels → frame): at 150% DPI a
+    /// click in a 640×480-point window still arrives at the UI as a 640×480-frame
+    /// point. A click on a black bar outside the frame yields `(-1, -1)` — the UI
+    /// ignores it.
+    ///
+    /// `running == false` means the window was closed (`Quit`); Esc does **not** close
+    /// the window at this level — the UI decides itself (in the menu — exit, in a subscreen —
+    /// back). For the old "Esc closes the window" behavior there is [`Self::poll`].
+    ///
+    /// `Alt+Enter` toggles fullscreen here (presentation only, the oracle's
+    /// `Svga_ToggleFullscreen`) and does not reach the UI as a key. Focus,
+    /// minimize, occlusion, resize, DPI and monitor changes update the
+    /// presentation state/geometry only.
+    pub fn poll_input(&mut self) -> (bool, Vec<WindowInput>) {
+        let mut running = true;
+        let mut inputs = Vec::new();
+        // The window may have been resized since the previous frame — update the layout before
+        // recomputing the mouse coordinates.
+        self.refresh_layout();
+        let mut geometry = self.geometry;
+        // Drain the queue first: the iterator borrows `self.events`, while the
+        // handlers below need `&mut self` (fullscreen toggle, layout refresh).
+        let events: Vec<sdl3::event::Event> = self.events.poll_iter().collect();
+
+        for event in events {
+            match event {
+                sdl3::event::Event::Quit { .. } => running = false,
+                sdl3::event::Event::KeyDown {
+                    keycode: Some(code),
+                    repeat: false,
+                    keymod,
+                    ..
+                } if is_toggle_fullscreen_shortcut(code, keymod) => {
+                    if let Err(error) = self.toggle_fullscreen() {
+                        eprintln!("SDL: {error}");
+                    }
+                    geometry = self.geometry;
+                }
+                sdl3::event::Event::KeyDown {
+                    keycode: Some(code),
+                    repeat: false,
+                    keymod,
+                    ..
+                } => inputs.push(WindowInput::Key(window_key_mod(code, keymod))),
+                sdl3::event::Event::MouseMotion { x, y, .. } => {
+                    let (x, y) = geometry
+                        .window_to_frame(x.round() as i32, y.round() as i32)
+                        .unwrap_or((-1, -1));
+                    inputs.push(WindowInput::MouseMove { x, y });
+                }
+                sdl3::event::Event::MouseButtonDown {
+                    mouse_btn: MouseButton::Left,
+                    x,
+                    y,
+                    ..
+                } => {
+                    let (x, y) = geometry
+                        .window_to_frame(x.round() as i32, y.round() as i32)
+                        .unwrap_or((-1, -1));
+                    inputs.push(WindowInput::MouseClick { x, y });
+                }
+                sdl3::event::Event::MouseButtonDown {
+                    mouse_btn: MouseButton::Right,
+                    x,
+                    y,
+                    ..
+                } => {
+                    let (x, y) = geometry
+                        .window_to_frame(x.round() as i32, y.round() as i32)
+                        .unwrap_or((-1, -1));
+                    inputs.push(WindowInput::MouseRightClick { x, y });
+                }
+                sdl3::event::Event::MouseButtonUp {
+                    mouse_btn: MouseButton::Left,
+                    x,
+                    y,
+                    ..
+                } => {
+                    let (x, y) = geometry
+                        .window_to_frame(x.round() as i32, y.round() as i32)
+                        .unwrap_or((-1, -1));
+                    inputs.push(WindowInput::MouseRelease { x, y });
+                }
+                // Mouse wheel — `mouse_add_wheel_event` (`origins/max-cpp-port/src/mouse.c:312`):
+                // a float delta is quantized into notches with a remainder, so a
+                // high-resolution wheel accumulates sub-notch deltas.
+                sdl3::event::Event::MouseWheel { y, .. } => {
+                    let notches = quantize_wheel_axis(y, &mut self.wheel_remainder);
+
+                    if notches != 0 {
+                        inputs.push(WindowInput::MouseWheel { notches });
+                    }
+                }
+                // P4 (TC-1107), 1.4.2: alt-tab/minimize/restore do not stop the loop.
+                // Presentation state only; the geometry is refreshed when the
+                // drawable or the display changes. An explicit branch so that the
+                // behavior is visible and covered by the tests.
+                sdl3::event::Event::Window { win_event, .. } => {
+                    match win_event {
+                        WindowEvent::FocusLost => {
+                            self.presentation.focus_lost();
+                            eprintln!(
+                                "SDL: Р С•Р С”Р Р…Р С• Р С—Р С•РЎвЂљР ВµРЎР‚РЎРЏР В»Р С• РЎвЂћР С•Р С”РЎС“РЎРѓ РІР‚вЂќ РЎвЂ Р С‘Р С”Р В» Р С‘ РЎРѓР С‘Р СРЎС“Р В»РЎРЏРЎвЂ Р С‘РЎРЏ Р С—РЎР‚Р С•Р Т‘Р С•Р В»Р В¶Р В°РЎР‹РЎвЂљРЎРѓРЎРЏ, \
+                                 Р С”Р В°Р Т‘РЎР‚ Р Р…Р Вµ РЎР‚Р С‘РЎРѓРЎС“Р ВµРЎвЂљРЎРѓРЎРЏ РЎвЂљР С•Р В»РЎРЉР С”Р С• Р С—РЎР‚Р С‘ РЎРѓР Р†Р С•РЎР‚Р В°РЎвЂЎР С‘Р Р†Р В°Р Р…Р С‘Р С‘"
+                            );
+                        }
+                        WindowEvent::FocusGained => {
+                            self.presentation.focus_gained();
+                            // A focused window is visible: do not stay in the
+                            // "occluded" state if the expose event was missed.
+                            self.presentation.exposed();
+                            eprintln!("SDL: РЎвЂћР С•Р С”РЎС“РЎРѓ Р Р†Р С•Р В·Р Р†РЎР‚Р В°РЎвЂ°РЎвЂР Р… РІР‚вЂќ Р С”Р В°Р Т‘РЎР‚ Р С—Р ВµРЎР‚Р ВµРЎР‚Р С‘РЎРѓР С•Р Р†РЎвЂ№Р Р†Р В°Р ВµРЎвЂљРЎРѓРЎРЏ");
+                        }
+                        WindowEvent::Minimized | WindowEvent::Hidden => {
+                            self.presentation.minimized();
+                            eprintln!("SDL: Р С•Р С”Р Р…Р С• РЎРѓР Р†РЎвЂРЎР‚Р Р…РЎС“РЎвЂљР С•/РЎРѓР С”РЎР‚РЎвЂ№РЎвЂљР С• РІР‚вЂќ Р С”Р В°Р Т‘РЎР‚РЎвЂ№ Р Р…Р Вµ Р Р†РЎвЂ№Р Р†Р С•Р Т‘РЎРЏРЎвЂљРЎРѓРЎРЏ");
+                        }
+                        WindowEvent::Restored
+                        | WindowEvent::Exposed
+                        | WindowEvent::Shown
+                        | WindowEvent::Maximized => {
+                            self.presentation.restored();
+                            self.presentation.exposed();
+                        }
+                        WindowEvent::Occluded => self.presentation.occluded(),
+                        WindowEvent::Resized(..)
+                        | WindowEvent::PixelSizeChanged(..)
+                        | WindowEvent::DisplayChanged(..) => {
+                            self.refresh_layout();
+                            geometry = self.geometry;
+                        }
+                        WindowEvent::EnterFullscreen => self.fullscreen.observe(true),
+                        WindowEvent::LeaveFullscreen => {
+                            self.fullscreen.observe(false);
+                            self.refresh_layout();
+                            geometry = self.geometry;
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        (running, inputs)
+    }
+
+    /// Polls the event queue.
+    ///
+    /// Returns `false` when it is time to close the window (window close or Esc).
+    /// This is the former behavior of `--connect --sdl`; the UI loop uses
+    /// [`Self::poll_input`] to handle Esc as navigation.
+    pub fn poll(&mut self) -> bool {
+        let (running, inputs) = self.poll_input();
+
+        running
+            && !inputs
+                .iter()
+                .any(|input| matches!(input, WindowInput::Key(WindowKey::Escape)))
+    }
+}
+
+/// P4 (TC-1107): window events that carry no input and must not
+/// stop the loop — focus loss/gain (alt-tab), minimize,
+/// restore, show/hide/redraw, cursor enter/leave.
+///
+/// With them the window stays alive: `poll_input` returns `running = true`, and
+/// the next frame is drawn as usual. An explicit predicate — so that this behavior
+/// is visible in the code and is checked by a test without a real window.
+pub fn window_event_is_input_neutral(event: WindowEvent) -> bool {
+    matches!(
+        event,
+        WindowEvent::FocusLost
+            | WindowEvent::FocusGained
+            | WindowEvent::Minimized
+            | WindowEvent::Restored
+            | WindowEvent::Maximized
+            | WindowEvent::Shown
+            | WindowEvent::Hidden
+            | WindowEvent::Exposed
+            | WindowEvent::Occluded
+            | WindowEvent::MouseEnter
+            | WindowEvent::MouseLeave
+    )
+}
