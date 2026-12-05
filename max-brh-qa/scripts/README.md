@@ -63,10 +63,10 @@ max-brh-qa/
 cd max-brh
 
 # слой 2: прогнать сценарий (log.txt + PNG в каталог вывода)
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa qa-out/sp-full
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full
 
 # слой 3: сверить кадры с эталонами
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/visual-screens ../max-brh-qa/golden
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
 ```
 
 Код выхода `qa_run`: **0** — все шаги выполнились, **1** — упал `assert` или
@@ -342,8 +342,8 @@ cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/v
    ```sh
    cd max-brh
    cargo run -q -p max_app --no-default-features --example soak_headless -- \
-       --turns 120 --out qa-out/soak-headless
-   # qa-out/soak-headless/soak.txt: строка на ход (wall/frames/units/rss),
+       --turns 120 --out ../max-brh-qa/out/soak-headless
+   # ../max-brh-qa/out/soak-headless/soak.txt: строка на ход (wall/frames/units/rss),
    # SOAK RESULT, PROFILE, MEMORY
    ```
 
@@ -415,16 +415,16 @@ CRC/снапшот, порядок симуляции не меняется. С�
 cd max-brh
 
 # 1. снять кадры скриптом
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa qa-out/visual-screens
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa ../max-brh-qa/out/visual-screens
 
 # 2. посмотреть, что изменилось (без --update эталоны не трогаются)
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/visual-screens ../max-brh-qa/golden
-#    → ДРЕЙФ name.png: N пикселей (M %), diff qa-out/visual-screens/diff-name.png
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
+#    → ДРЕЙФ name.png: N пикселей (M %), diff ../max-brh-qa/out/visual-screens/diff-name.png
 
 # 3. глазами проверить diff-*.png: изменение ожидаемое?
 
 # 4. зафиксировать новые эталоны и закоммитить их вместе с изменением
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/visual-screens ../max-brh-qa/golden --update
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden --update
 git add ../max-brh-qa/golden && git commit -m "..."
 ```
 
@@ -442,39 +442,39 @@ check/test), `2/4` (Horizon), `3/4` — QA-сценарии и golden, `4/4` —
 
 ```sh
 # 3/4: сценарии + golden
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa qa-out/sp-full
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/hs-2.qa qa-out/hs-2
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa qa-out/visual-screens
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/victory.qa qa-out/victory
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/production.qa qa-out/production
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/save-load.qa qa-out/save-load
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/edge-cases.qa qa-out/edge-cases
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/move-input.qa qa-out/move-input
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/unit-menu.qa qa-out/unit-menu
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/allocate.qa qa-out/allocate
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/xfer.qa qa-out/xfer
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/preferences.qa qa-out/preferences
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/combat-tb.qa qa-out/combat-tb
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/missile-line.qa qa-out/missile-line
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/build-cancel.qa qa-out/build-cancel
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/visual-screens ../max-brh-qa/golden
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/production ../max-brh-qa/golden/production
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/move-input ../max-brh-qa/golden/move-input
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/unit-menu ../max-brh-qa/golden/unit-menu
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/allocate ../max-brh-qa/golden/allocate
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/xfer ../max-brh-qa/golden/xfer
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/preferences ../max-brh-qa/golden/preferences
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/combat-tb ../max-brh-qa/golden/combat-tb
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/missile-line ../max-brh-qa/golden/missile-line
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/build-cancel ../max-brh-qa/golden/build-cancel
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/hs-2.qa ../max-brh-qa/out/hs-2
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa ../max-brh-qa/out/visual-screens
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/victory.qa ../max-brh-qa/out/victory
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/production.qa ../max-brh-qa/out/production
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/save-load.qa ../max-brh-qa/out/save-load
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/edge-cases.qa ../max-brh-qa/out/edge-cases
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/move-input.qa ../max-brh-qa/out/move-input
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/unit-menu.qa ../max-brh-qa/out/unit-menu
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/allocate.qa ../max-brh-qa/out/allocate
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/xfer.qa ../max-brh-qa/out/xfer
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/preferences.qa ../max-brh-qa/out/preferences
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/combat-tb.qa ../max-brh-qa/out/combat-tb
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/missile-line.qa ../max-brh-qa/out/missile-line
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/build-cancel.qa ../max-brh-qa/out/build-cancel
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/production ../max-brh-qa/golden/production
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/move-input ../max-brh-qa/golden/move-input
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/unit-menu ../max-brh-qa/golden/unit-menu
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/allocate ../max-brh-qa/golden/allocate
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/xfer ../max-brh-qa/golden/xfer
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/preferences ../max-brh-qa/golden/preferences
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/combat-tb ../max-brh-qa/golden/combat-tb
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/missile-line ../max-brh-qa/golden/missile-line
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/build-cancel ../max-brh-qa/golden/build-cancel
 
 # 4/4: soak (100 ходов QA + 120 ходов headless; профиль и память в лог)
-MAX_TICK_PROFILE=1 cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/soak-100.qa qa-out/soak-100
-cargo run -q -p max_app --no-default-features --example soak_headless -- --turns 120 --out qa-out/soak-headless
+MAX_TICK_PROFILE=1 cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/soak-100.qa ../max-brh-qa/out/soak-100
+cargo run -q -p max_app --no-default-features --example soak_headless -- --turns 120 --out ../max-brh-qa/out/soak-headless
 ```
 
 `set -e` + exit 1 у `qa_run`/`soak_headless`/`qa_golden_check` = красный CI.
-Каталог `qa-out/` (логи, кадры, diff, `*.mxs`, `soak.txt`) в git не попадает.
+Каталог `max-brh-qa/out/` (логи, кадры, diff, `*.mxs`, `soak.txt`) в git не попадает.
 В GitHub Actions `soak` — отдельный job (`timeout-minutes: 45`, не на PR); при
 падении стадии логи и кадры уходят артефактом `qa-artifacts`.
 
@@ -514,7 +514,7 @@ cd max-brh && cargo test -p max_app --lib qa:: && cargo test -p max_app --test q
 
 1. Создать `../max-brh-qa/scripts/NAME.qa` (формат выше), координаты брать из кадров
    (`shot` + просмотр PNG).
-2. Прогнать локально: `cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/NAME.qa qa-out/NAME`.
+2. Прогнать локально: `cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/NAME.qa ../max-brh-qa/out/NAME`.
 3. Если сценарий проверяет экран, который должен быть в golden — добавить
    `shot` в `visual-screens.qa` (не в новый файл), перегенерировать эталоны.
 4. Добавить прогон в `ci.sh` (стадия 3/4 — обычные сценарии, 4/4 — soak) и

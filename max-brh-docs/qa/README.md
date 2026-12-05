@@ -28,8 +28,8 @@ bash ci.sh                              # все тесты + QA-сценари�
 
 cd max-brh                             # примеры живут в workspace max-brh
 # (сценарий, каталог вывода); эталоны — ../max-brh-qa/golden
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa qa-out/sp
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/visual ../max-brh-qa/golden
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual ../max-brh-qa/golden
 ```
 
 `--no-default-features` — у `max_app` default-фичи включают GUI (`sdl-from-source`,

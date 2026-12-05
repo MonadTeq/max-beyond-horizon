@@ -23,10 +23,10 @@ max-brh-qa/
 cd max-brh
 
 # слой 2: прогнать сценарий (log.txt + PNG в каталог вывода)
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa qa-out/sp-full
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full
 
 # слой 3: сверить кадры с эталонами
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/visual-screens ../max-brh-qa/golden
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
 ```
 
 Код выхода `qa_run`: **0** — все шаги выполнились, **1** — упал `assert` или
@@ -138,16 +138,16 @@ cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/v
 cd max-brh
 
 # 1. снять кадры скриптом
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa qa-out/visual-screens
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa ../max-brh-qa/out/visual-screens
 
 # 2. посмотреть, что изменилось (без --update эталоны не трогаются)
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/visual-screens ../max-brh-qa/golden
-#    → ДРЕЙФ name.png: N пикселей (M %), diff qa-out/visual-screens/diff-name.png
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
+#    → ДРЕЙФ name.png: N пикселей (M %), diff ../max-brh-qa/out/visual-screens/diff-name.png
 
 # 3. глазами проверить diff-*.png: изменение ожидаемое?
 
 # 4. зафиксировать новые эталоны и закоммитить их вместе с изменением
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/visual-screens ../max-brh-qa/golden --update
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden --update
 git add ../max-brh-qa/golden && git commit -m "..."
 ```
 
@@ -164,14 +164,14 @@ git add ../max-brh-qa/golden && git commit -m "..."
 одну и ту же стадию **qa** (`3/3` в `ci.sh`):
 
 ```sh
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa qa-out/sp-full
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/hs-2.qa qa-out/hs-2
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa qa-out/visual-screens
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/victory.qa qa-out/victory
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/visual-screens ../max-brh-qa/golden
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/hs-2.qa ../max-brh-qa/out/hs-2
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa ../max-brh-qa/out/visual-screens
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/victory.qa ../max-brh-qa/out/victory
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
 ```
 
-`set -e` + exit 1 у `qa_run`/`qa_golden_check` = красный CI. Каталог `qa-out/`
+`set -e` + exit 1 у `qa_run`/`qa_golden_check` = красный CI. Каталог `max-brh-qa/out/`
 (логи, кадры, diff, `*.mxs`) в git не попадает. В GitHub Actions при падении
 стадии логи и кадры уходят артефактом `qa-artifacts`.
 
@@ -211,7 +211,7 @@ cd max-brh && cargo test -p max_app --lib qa:: && cargo test -p max_app --test q
 
 1. Создать `../max-brh-qa/scripts/NAME.qa` (формат выше), координаты брать из кадров
    (`shot` + просмотр PNG).
-2. Прогнать локально: `cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/NAME.qa qa-out/NAME`.
+2. Прогнать локально: `cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/NAME.qa ../max-brh-qa/out/NAME`.
 3. Если сценарий проверяет экран, который должен быть в golden — добавить
    `shot` в `visual-screens.qa` (не в новый файл), перегенерировать эталоны.
 4. Добавить прогон в `ci.sh` (стадия 3/3) и `.github/workflows/ci.yml` (job `qa`).

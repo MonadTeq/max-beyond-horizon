@@ -29,7 +29,7 @@ $workspaces = @(
     'max-brh-qa-tools\remaster-encode\Cargo.toml'
 )
 
-$tempDirs = @('.tmp', 'max-brh\qa-out')
+$tempDirs = @('.tmp', 'max-brh-qa\out')
 if ($IncludeDist) { $tempDirs += 'max-brh-installer\dist' }
 
 function Get-SizeMiB([string]$path) {

@@ -57,10 +57,10 @@ bash ci.sh
 
 cd max-brh   # примеры собираются в workspace max-brh
 
-# один скрипт (сценарии — в ../max-brh-qa/scripts/, вывод — в qa-out/):
-cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa qa-out/sp
+# один скрипт (сценарии — в ../max-brh-qa/scripts/, вывод — в ../max-brh-qa/out/):
+cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp
 
 # golden-сверка / перегенерация (<shots_dir> <golden_dir>):
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/visual ../max-brh-qa/golden
-cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/visual ../max-brh-qa/golden --update
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual ../max-brh-qa/golden
+cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual ../max-brh-qa/golden --update
 ```

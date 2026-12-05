@@ -155,7 +155,7 @@ bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe
 - автосейв — конец каждого раунда, слот **10** (`save10.dta`), имя «(Turn N)»
   (`SETUP.auto_save`); отключается `AppConfig::with_autosave(false)`;
 - каталог — `AppConfig::save_dir` (`--save-dir`/`with_save_dir`), по умолчанию
-  каталог `MAX.RES` (`max-original/`); QA пишет сейвы в `qa-out/...`;
+  каталог `MAX.RES` (`max-original/`); QA пишет сейвы в `max-brh-qa/out/...`;
 - в сетевой сессии окно не открывается: оригинал при сохранении рассылает
   пакет 16, которого в протоколе проекта нет (загрузка в сети запрещена и в
   оригинале).

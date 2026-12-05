@@ -186,50 +186,50 @@ docker run --rm \
     "$RUST_IMAGE" bash -c \
     'set -e
      apt-get update -qq && apt-get install -y -qq gcc g++ cmake >/dev/null
-     rm -rf qa-out
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa qa-out/sp-full
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/hs-2.qa qa-out/hs-2
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa qa-out/visual-screens
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/victory.qa qa-out/victory
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/production.qa qa-out/production
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/save-load.qa qa-out/save-load
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/upgrade.qa qa-out/upgrade
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/research.qa qa-out/research
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/edge-cases.qa qa-out/edge-cases
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/cargo-full.qa qa-out/cargo-full
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/move-input.qa qa-out/move-input
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/research-help.qa qa-out/research-help
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/unit-menu.qa qa-out/unit-menu
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/allocate.qa qa-out/allocate
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/preferences.qa qa-out/preferences
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/xfer.qa qa-out/xfer
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/ai-turn.qa qa-out/ai-turn
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-tb.qa qa-out/sp-tb
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/combat-tb.qa qa-out/combat-tb
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/missile-line.qa qa-out/missile-line
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/build-cancel.qa qa-out/build-cancel
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/panels.qa qa-out/panels
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/visual-screens ../max-brh-qa/golden
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/production ../max-brh-qa/golden/production
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/upgrade ../max-brh-qa/golden/upgrade
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/research ../max-brh-qa/golden/research
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/cargo-full ../max-brh-qa/golden/cargo
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/move-input ../max-brh-qa/golden/move-input
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/unit-menu ../max-brh-qa/golden/unit-menu
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/allocate ../max-brh-qa/golden/allocate
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/preferences ../max-brh-qa/golden/preferences
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/xfer ../max-brh-qa/golden/xfer
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/ai-turn ../max-brh-qa/golden/ai-turn
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/sp-tb ../max-brh-qa/golden/sp-tb
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/combat-tb ../max-brh-qa/golden/combat-tb
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/missile-line ../max-brh-qa/golden/missile-line
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/build-cancel ../max-brh-qa/golden/build-cancel
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/panels ../max-brh-qa/golden/panels
-     cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/research-help ../max-brh-qa/golden/research-help'
+     rm -rf ../max-brh-qa/out
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/hs-2.qa ../max-brh-qa/out/hs-2
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa ../max-brh-qa/out/visual-screens
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/victory.qa ../max-brh-qa/out/victory
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/production.qa ../max-brh-qa/out/production
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/save-load.qa ../max-brh-qa/out/save-load
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/upgrade.qa ../max-brh-qa/out/upgrade
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/research.qa ../max-brh-qa/out/research
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/edge-cases.qa ../max-brh-qa/out/edge-cases
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/cargo-full.qa ../max-brh-qa/out/cargo-full
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/move-input.qa ../max-brh-qa/out/move-input
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/research-help.qa ../max-brh-qa/out/research-help
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/unit-menu.qa ../max-brh-qa/out/unit-menu
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/allocate.qa ../max-brh-qa/out/allocate
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/preferences.qa ../max-brh-qa/out/preferences
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/xfer.qa ../max-brh-qa/out/xfer
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/ai-turn.qa ../max-brh-qa/out/ai-turn
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-tb.qa ../max-brh-qa/out/sp-tb
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/combat-tb.qa ../max-brh-qa/out/combat-tb
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/missile-line.qa ../max-brh-qa/out/missile-line
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/build-cancel.qa ../max-brh-qa/out/build-cancel
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/panels.qa ../max-brh-qa/out/panels
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/production ../max-brh-qa/golden/production
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/upgrade ../max-brh-qa/golden/upgrade
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/research ../max-brh-qa/golden/research
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/cargo-full ../max-brh-qa/golden/cargo
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/move-input ../max-brh-qa/golden/move-input
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/unit-menu ../max-brh-qa/golden/unit-menu
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/allocate ../max-brh-qa/golden/allocate
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/preferences ../max-brh-qa/golden/preferences
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/xfer ../max-brh-qa/golden/xfer
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/ai-turn ../max-brh-qa/golden/ai-turn
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/sp-tb ../max-brh-qa/golden/sp-tb
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/combat-tb ../max-brh-qa/golden/combat-tb
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/missile-line ../max-brh-qa/golden/missile-line
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/build-cancel ../max-brh-qa/golden/build-cancel
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/panels ../max-brh-qa/golden/panels
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/research-help ../max-brh-qa/golden/research-help'
 
 # P4: soak — a separate stage (not fast QA): 100 turns of a UI match with AI turns
 # + 120 turns of headless AI×AI with the tick profile (MAX_TICK_PROFILE=1) and RSS.
-# The qa-out/ directory is already created by stage 3/4; soak logs are appended next to it.
+# The ../max-brh-qa/out/ directory is already created by stage 3/4; soak logs are appended next to it.
 step "4/4 SOAK: soak-100.qa (100 ходов, память+профиль) + soak_headless (120 ходов)"
 docker run --rm \
     -v "$ROOT:/src" \
@@ -240,9 +240,9 @@ docker run --rm \
     "$RUST_IMAGE" bash -c \
     'set -e
      apt-get update -qq && apt-get install -y -qq gcc g++ cmake >/dev/null
-     mkdir -p qa-out/soak-100 qa-out/soak-headless
-     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/soak-100.qa qa-out/soak-100
-     cargo run -q -p max_app --no-default-features --example soak_headless -- --turns 120 --mode tb --out qa-out/soak-headless'
+     mkdir -p ../max-brh-qa/out/soak-100 ../max-brh-qa/out/soak-headless
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/soak-100.qa ../max-brh-qa/out/soak-100
+     cargo run -q -p max_app --no-default-features --example soak_headless -- --turns 120 --mode tb --out ../max-brh-qa/out/soak-headless'
 
 if [ "$SMOKE" = "1" ]; then
     step "SMOKE: max-brh-cicd/scripts/live-smoke.sh ($TURNS ходов)"

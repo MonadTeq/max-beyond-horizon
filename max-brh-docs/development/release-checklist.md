@@ -260,12 +260,12 @@ bash ci.sh
 docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm bash -c '
   set -e
   apt-get update -qq && apt-get install -y -qq gcc g++ cmake >/dev/null
-  rm -rf qa-out
-  cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa qa-out/sp-full
-  cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/hs-2.qa qa-out/hs-2
-  cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa qa-out/visual-screens
-  cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/victory.qa qa-out/victory
-  cargo run -q -p max_app --no-default-features --example qa_golden_check -- qa-out/visual-screens ../max-brh-qa/golden'
+  rm -rf ../max-brh-qa/out
+  cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full
+  cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/hs-2.qa ../max-brh-qa/out/hs-2
+  cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa ../max-brh-qa/out/visual-screens
+  cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/victory.qa ../max-brh-qa/out/victory
+  cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden'
 ```
 
 - [ ] 2.1 `cargo check` и `cargo test` — зелёные, 0 failed (default-фичи =
@@ -296,7 +296,7 @@ docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm bash -c '
 - [x] 2.6 QA-слои 2–3 (`max-brh-qa/scripts/`): сценарии `sp-full`, `hs-2`,
       `visual-screens`, `victory` — PASS, golden-кадры без дрейфа (порог:
       1 % пикселей с Δ>30). Свидетельство: 2026-11-15,
-      `rust:1.94.0-bookworm`; `qa-out/*/log.txt` (`RESULT: PASS`),
+      `rust:1.94.0-bookworm`; `max-brh-qa/out/*/log.txt` (`RESULT: PASS`),
       `qa_golden_check: сверено 10 кадров (980 КиБ эталонов)` — 0 дрейфа;
       повторный прогон `visual-screens.qa` даёт 0 отличающихся пикселей;
       `cargo test -p max_app --test qa_driver` — 11 тестов, 0 failed (P4:
@@ -313,7 +313,7 @@ docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm bash -c '
       GRAY→RED); `cargo test -p max_app --test start_phases` — 10 тестов
       (точка → база, покупки → состав/кредиты, ИИ-точки, старый путь без фаз).
   Свидетельство: 2026-11-15, `rust:1.94.0-bookworm`; кадры
-  `qa-out/*/mobilize.png`, `landing.png`; golden `players.png` обновлён после
+  `max-brh-qa/out/*/mobilize.png`, `landing.png`; golden `players.png` обновлён после
   исправления эмблем кланов (якорь 41,40), знак `?` сверен с кадром самого
   C++-порта (Alt+C) — совпадение.
 - [x] 2.9 **Soak и производительность P4** (ночной/релизный гейт):
@@ -337,9 +337,9 @@ docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm bash -c '
     средний кадр **6.76 µs**, max 5.21 мс, кадров дольше бюджета 60 Гц —
     **0**; `finish_turn` avg 58 µs, max 5.19 мс (24-й ход), на 120-м 9.4 µs.
   * `edge-cases.qa` — **PASS**, 125 кадров, 8 снимков, паник нет.
-  * Логи: `max-brh/qa-out/soak-100/log.txt`,
-    `max-brh/qa-out/soak-headless/soak.txt`,
-    `max-brh/qa-out/edge-cases/log.txt`.
+  * Логи: `max-brh-qa/out/soak-100/log.txt`,
+    `max-brh-qa/out/soak-headless/soak.txt`,
+    `max-brh-qa/out/edge-cases/log.txt`.
   Повторный прогон перед тегом (после последних изменений кода): __________.
 
 ## 3. Smoke на реальном стенде: 2 клиента × 10 ходов
