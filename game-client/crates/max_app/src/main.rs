@@ -938,7 +938,7 @@ fn log_level() -> tracing_subscriber::filter::LevelFilter {
 fn main() -> ExitCode {
     tracing_subscriber::fmt().with_max_level(log_level()).init();
     println!(
-        "game-client {} — клиент M.A.X. (M4.2 HUD)",
+        "max-brh {} — клиент M.A.X. (M4.2 HUD)",
         max_app::version::DISPLAY_VERSION
     );
 
@@ -952,7 +952,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("game-client: {error:#}");
+            eprintln!("max-brh: {error:#}");
             ExitCode::FAILURE
         }
     }
@@ -3144,7 +3144,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
                             app.open_panel();
                         }
                         Err(error) => {
-                            eprintln!("game-client: local game: {error}");
+                            eprintln!("max-brh: local game: {error}");
                             ctx.status = format!("Local game: {error}");
                             // The start failed (e.g., no planet data for the
                             // phases) — we return to the menu instead of staying on the
@@ -3247,7 +3247,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
                         Err(error) => {
                             // The list stays on screen with the reason (condition 5):
                             // a missing file is visible, not a silent menu reset.
-                            eprintln!("game-client: mission: {error}");
+                            eprintln!("max-brh: mission: {error}");
                             ctx.status = format!("Mission: {error}");
                         }
                     }
@@ -3600,7 +3600,7 @@ fn run_ui(cli: &Cli) -> Result<()> {
                     )
                 }
                 Err(error) => {
-                    eprintln!("game-client: UI session: {error:#}");
+                    eprintln!("max-brh: UI session: {error:#}");
                     format!("Session failed: {error:#}")
                 }
             };
@@ -4114,7 +4114,7 @@ fn repository_root() -> Option<PathBuf> {
 fn print_help() {
     println!(
         "\
-game-client — клиент M.A.X. (core + net + assets + render)
+max-brh — клиент M.A.X. (core + net + assets + render)
 
 ИСПОЛЬЗОВАНИЕ:
     max-brh.exe [ОПЦИИ]                     # по умолчанию — GUI (окно SDL3)
