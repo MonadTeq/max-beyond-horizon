@@ -1,253 +1,277 @@
-# Единый план проекта — M.A.X. : Beyond Rust Horizon
+# Unified project plan — M.A.X. : Beyond Rust Horizon
 
-Единственный источник истины по **целям**, **статусу** и **дорожной карте**.
-Детализация — по ссылкам на профильные документы; этот файл — общая картина и
-разделение ответственности по агентам (см. [`AGENTS.md`](AGENTS.md)).
+The single source of truth for the **goals**, **status** and **roadmap**.
+Details — via the links to the specialized documents; this file is the overall
+picture and the responsibility split by agent (see [`AGENTS.md`](AGENTS.md)).
 
-> Новые задачи фиксируются только в этом документе; детальные рабочие планы —
-> по ссылкам в §6.
+> New tasks are recorded only in this document; detailed working plans — via
+> the links in §6.
 
-## 1. Состояние проекта
+## 1. Project state
 
-**Пре-альфа (версия `0.1.28a`).** Режимы и механики реализованы в коде и покрыты тестами
-(1217+ тестов, golden-гейт, CRC-барьеры бит-в-бит с оракулами), но по ручному
-тестированию игра ещё сырая и далека от альфы. Закрытие целей — только после
-явного подтверждения владельца (правило 4, `qa/README.md`).
+**Pre-alpha (version `0.1.28a`).** The modes and mechanics are implemented in
+code and covered by tests (1217+ tests, the golden gate, bit-for-bit CRC
+barriers with the oracles), but by manual testing the game is still rough and
+far from alpha. Goals are closed only after the owner's explicit confirmation
+(rule 4, `qa/README.md`).
 
-## 2. Цели
+## 2. Goals
 
-1. **Играбельный Rust-клиент** с полной детерминированной симуляцией 1:1
-   (одиночная игра, hot-seat, сетевая).
-2. **Сетевая игра**: выделенный сервер (Horizon + headless-арбитр) — работает;
-   режим хоста (P2P) из оригинала — не реализован (**отдельная задача** после
-   фасада GameUniverse: миграция хоста по `sequence number`, кворум, split-brain).
-3. **Абсолютное сохранение визуала и механик оригинала** + исправление
-   известных ошибок оригинала (осознанные расхождения — отдельно).
+1. **A playable Rust client** with the full deterministic 1:1 simulation
+   (single-player, hot-seat, network).
+2. **Network play**: the dedicated server (Horizon + the headless arbiter) —
+   works; the original's host mode (P2P) — not implemented (**a separate
+   task** after the GameUniverse facade: host migration by `sequence number`,
+   quorum, split-brain).
+3. **Absolute preservation of the original's visuals and mechanics** + fixing
+   the original's known bugs (deliberate divergences — separately).
 
-## 3. Дорожная карта (по приоритету)
+## 3. Roadmap (by priority)
 
-### 1. Клиент M.A.X. : Beyond Rust Horizon
+### 1. The M.A.X. : Beyond Rust Horizon client
 
-#### 1.1 Приведение игровых механик к оригиналу и исправление ошибок (движок)
+#### 1.1 Bringing game mechanics in line with the original and fixing bugs (engine)
 
-- **Цель.** Механики `max_core` 1:1 с Оракулом Interplay; известные ошибки
-  Interplay исправляются отдельно (цель 3.1); «отсебятина» Оракула Klei не
-  переносится.
-- **Статус.** В работе: основные механики портированы (производство, экономика,
-  комплексы/коннекторы, бой, исследования, мобилизация, сейвы V70), но ручное
-  тестирование выявляет дефекты.
-- **Задачи.**
-  - Дистилляция DSL: приказы/состояния/ресурсы — готово (внесено в `domain-map.md`);
-    «Команды и кланы» и «Прочее» (`PlayMode`/`VictoryType`/`GameStateType`/
-    `Surface`/`unit_flags`) — в работе.
-  - RE-верификация спорных мест (приоритет Interplay) — по мере находок.
-  - Исправление дефектов из ручного прогона (см. 1.2/1.3).
-  - Цель 3.1: отдельный список известных ошибок Interplay и задачи на них.
-- **Ответственные.** Аналитик (DSL/домен), Реверс-инженер (RE), Разработчик
-  (код), QA (дефекты).
+- **Goal.** The `max_core` mechanics are 1:1 with the Interplay Oracle; the
+  known Interplay bugs are fixed separately (goal 3.1); the Klei Oracle's
+  "own inventions" are not ported.
+- **Status.** In progress: the main mechanics are ported (production, economy,
+  complexes/connectors, combat, research, mobilization, V70 saves), but manual
+  testing surfaces defects.
+- **Tasks.**
+  - DSL distillation: orders/states/resources — done (added to `domain-map.md`);
+    "Teams and clans" and "Miscellaneous" (`PlayMode`/`VictoryType`/
+    `GameStateType`/`Surface`/`unit_flags`) — in progress.
+  - RE verification of disputed spots (Interplay priority) — as found.
+  - Fixing the defects from the manual run (see 1.2/1.3).
+  - Goal 3.1: a separate list of known Interplay bugs and tasks for them.
+- **Responsible.** Analyst (DSL/domain), Reverse Engineer (RE), Developer
+  (code), QA (defects).
 
-#### 1.2 Одиночная игра человек против ИИ (1–3 ИИ)
+#### 1.2 Single-player human vs AI (1–3 AI)
 
-- **Цель.** Полная партия против 1–3 ИИ от меню до экрана победы/поражения без
-  дефектов.
-- **Статус.** Реализовано (режим M-SP); отладка.
-- **Задачи.**
-  - Ручной прогон партий (разные планеты, сложности ИИ, условия победы) — сбор
-    дефектов.
-  - Исправление найденных дефектов.
-- **Критерий.** Партия против ИИ проходится полностью без паник/зависаний;
-  владелец подтверждает.
+- **Goal.** A full match against 1–3 AI from the menu to the victory/defeat
+  screen without defects.
+- **Status.** Implemented (the M-SP mode); debugging.
+- **Tasks.**
+  - Manual runs of matches (different planets, AI difficulties, victory
+    conditions) — defect collection.
+  - Fixing the found defects.
+- **Criterion.** A match against the AI plays through completely without
+  panics/hangs; the owner confirms.
 
-##### 1.2.1 Отладка игрового ИИ
+##### 1.2.1 Debugging the game AI
 
-- **Статус.** Полный порт ИИ из C++ выполнен (фаза A: вес-таблицы → стратегия →
-  производство → бой → исследования → разведка/флот); отладка по ручному прогону.
-- **Задачи.**
-  - Проверить задачи/стратегии ИИ: строительство, производство, бой, разведка,
-    морской флот, апгрейды — портированы; далее — выверка по ручным партиям.
-  - Детерминизм ИИ — «та же стратегия, другой seed-путь» (решение владельца);
-    бит-в-бит RNG-путь не требуется.
-  - Осознанные отклонения порта (TransporterMap, полный `EvaluateAssault`,
-    `CopyTargets`/`SupportAttack`) — в `analysis/ai-port-status.md`; при
-    необходимости — дозакрыть.
-- **Ответственные.** Разработчик, Реверс-инженер (спорные места), QA.
+- **Status.** The full AI port from C++ is done (phase A: weight tables →
+  strategy → production → combat → research → reconnaissance/navy); debugging
+  by manual runs.
+- **Tasks.**
+  - Check the AI tasks/strategies: construction, production, combat,
+    reconnaissance, the sea navy, upgrades — ported; then — verification by
+    manual matches.
+  - AI determinism — "the same strategy, a different seed path" (owner
+    decision); a bit-for-bit RNG path is not required.
+  - Deliberate port deviations (TransporterMap, the full `EvaluateAssault`,
+    `CopyTargets`/`SupportAttack`) — in `analysis/ai-port-status.md`; close
+    them out if needed.
+- **Responsible.** Developer, Reverse Engineer (disputed spots), QA.
 
-#### 1.3 Hot Seat (человек против человека)
+#### 1.3 Hot Seat (human vs human)
 
-- **Цель.** 2–4 человека по очереди на одном ПК без дефектов.
-- **Статус.** Реализовано (режим M-HS); отладка.
-- **Задачи.**
-  - Отладка переключения команд, окна перехода, таймера хода на каждую команду.
-  - Ручной прогон, сбор дефектов.
-- **Критерий.** Полная hot-seat партия проходится без дефектов; владелец
-  подтверждает.
+- **Goal.** 2–4 humans taking turns on one PC without defects.
+- **Status.** Implemented (the M-HS mode); debugging.
+- **Tasks.**
+  - Debugging the team switching, the transition window, the per-team turn
+    timer.
+  - Manual runs, defect collection.
+- **Criterion.** A full hot-seat match plays through without defects; the
+  owner confirms.
 
-##### 1.3.1 Hot Seat + игроки ИИ
+##### 1.3.1 Hot Seat + AI players
 
-- **Цель.** Смесь людей и ИИ в одной партии (2–4 команды).
-- **Статус.** В работе.
-- **Задачи.**
-  - Чередование люди ↔ ИИ, блокировка ввода на ходу ИИ, имена команд.
-  - Ручной прогон смешанных составов, сбор дефектов.
+- **Goal.** A mix of humans and AI in one match (2–4 teams).
+- **Status.** In progress.
+- **Tasks.**
+  - Human ↔ AI alternation, input blocking during an AI turn, team names.
+  - Manual runs of mixed line-ups, defect collection.
 
-#### 1.4 Подсистема рендеринга и UI (SDL)
+#### 1.4 The rendering and UI subsystem (SDL)
 
-- **Цель.** Визуал 1:1 и стабильный рендер на современных системах.
-- **Статус.** Основной визуал 1:1 (A1–A9, B1–B5, D1/D3, E1); остатки — ниже.
-- **Ответственные.** Разработчик (рендер/UI), Аналитик (сверка с оригиналом),
-  QA (golden/ручной прогон).
+- **Goal.** 1:1 visuals and a stable render on modern systems.
+- **Status.** The main visuals are 1:1 (A1–A9, B1–B5, D1/D3, E1); the rest —
+  below.
+- **Responsible.** Developer (render/UI), Analyst (cross-check with the
+  original), QA (golden/manual run).
 
-##### 1.4.1 Приведение UI/UIX к оригиналу (SDL)
+##### 1.4.1 Bringing UI/UIX in line with the original (SDL)
 
-- **Статус.** В работе (остатки).
-- **Задачи.**
-  - ~~C1/C2 — анимации шахты/завода по DOS-съёмке.~~ **закрыто по оракулу (2026-11-24)**:
-    кадров нет (§44).
-  - ~~C3/C4 — MVE-аудио/субтитры, форматы `0x06`/`0x10`.~~ **сделано (2026-11-24)**:
-    аудио-дорожка + `INTROSUB`, 0x06/0x10 (§45).
-  - ~~D2 — музыка.~~ **сделано (2026-11-24)**: event-driven музыкальный слой,
-    `disable_music`/`music_level` действуют (§45).
-  - B6 — debug-секция Preferences (**сделано**, §43).
-- **Критерий.** Golden-набор покрывает каждый экран; дрейф 0 (порог 1 %).
+- **Status.** In progress (the rest).
+- **Tasks.**
+  - ~~C1/C2 — the mine/factory animations per the DOS footage.~~ **closed per
+    the oracle (2026-11-24)**: there are no frames (§44).
+  - ~~C3/C4 — MVE audio/subtitles, the `0x06`/`0x10` formats.~~ **done
+    (2026-11-24)**: the audio track + `INTROSUB`, 0x06/0x10 (§45).
+  - ~~D2 — music.~~ **done (2026-11-24)**: the event-driven music layer,
+    `disable_music`/`music_level` take effect (§45).
+  - B6 — the debug Preferences section (**done**, §43).
+- **Criterion.** The golden set covers every screen; drift 0 (threshold 1 %).
 
-##### 1.4.2 Отладка рендеринга на современных системах
+##### 1.4.2 Debugging rendering on modern systems
 
-- **Статус.** В работе (гейты пройдены 2026-11-24, живая проверка — частично;
-  подробности и матрица конфигураций — `analysis/render-modern-systems.md`).
-- **Задачи.**
-  - ~~Масштабирование окна, DPI/Retina, полноэкранность.~~ **сделано**:
-    `ScreenGeometry` (points/pixels/кадр), `SDL_WINDOW_HIGH_PIXEL_DENSITY`,
-    корректный пересчёт мыши на не-100 % DPI, `Alt+Enter`/`--fullscreen`
-    (безрамочный desktop-fullscreen, возврат к прежнему размеру окна),
-    пересчёт только геометрии. Запуск без флагов — HD ×2 (`S=2`, `1280×960`,
-    решение владельца 2026-11-30); pixel-perfect — явно и остаётся эталоном 1:1.
-  - ~~Alt-tab, многомониторность~~ **сделано для фокуса/DPI-смены**:
-    `PresentationState` — только рисование, состояние/пауза не сбрасываются;
-    `DisplayChanged`/`PixelSizeChanged` пересчитывают геометрию. Осталось:
-    ручная проверка артефактов на разных GPU/драйверах (iGPU этой машины не
-    управляет выводом; 150 % DPI и 4K — «не проверено, риск»).
-  - ~~Стабильность 60 Гц~~ **сделано**: `FixedStepClock` (60 шагов/с при любой
-    частоте кадров), `FramePacer`, `--fps` (бюджет 16.67 мс), гейт
-    snapshot_bytes при 60/144 Гц и 100/150 % DPI.
+- **Status.** In progress (the gates passed 2026-11-24, the live check —
+  partially; details and the configuration matrix —
+  `analysis/render-modern-systems.md`).
+- **Tasks.**
+  - ~~Window scaling, DPI/Retina, fullscreen.~~ **done**: `ScreenGeometry`
+    (points/pixels/frame), `SDL_WINDOW_HIGH_PIXEL_DENSITY`, correct mouse
+    recalculation at non-100 % DPI, `Alt+Enter`/`--fullscreen` (borderless
+    desktop-fullscreen, returning to the previous window size), geometry-only
+    recalculation. Launching without flags — HD ×2 (`S=2`, `1280×960`, owner
+    decision 2026-11-30); pixel-perfect — explicit and stays the 1:1
+    reference.
+  - ~~Alt-tab, multi-monitor~~ **done for focus/DPI changes**:
+    `PresentationState` — drawing only, state/pause are not reset;
+    `DisplayChanged`/`PixelSizeChanged` recalculate the geometry. Left: a
+    manual check for artifacts on different GPUs/drivers (this machine's iGPU
+    does not drive the output; 150 % DPI and 4K — "not checked, a risk").
+  - ~~60 Hz stability~~ **done**: `FixedStepClock` (60 steps/s at any frame
+    rate), `FramePacer`, `--fps` (the 16.67 ms budget), the snapshot_bytes gate
+    at 60/144 Hz and 100/150 % DPI.
 
-### 2. Сервер M.A.X. : Beyond Rust Horizon (Dedicated Server)
+### 2. The M.A.X. : Beyond Rust Horizon server (Dedicated Server)
 
-- **Статус.** **Приостановлен** (решение владельца 2026-12-05: фокус на клиенте).
-  Код убран из рабочей области (история — в git), gRPC-схемы — `max-brh/proto/`,
-  доки — `architecture/server/` (исторические). Возврат — через git-историю.
+- **Status.** **Suspended** (owner decision 2026-12-05: focus on the client).
+  The code is removed from the working tree (the history — in git), the gRPC
+  schemas — `max-brh/proto/`, the docs — `architecture/server/` (historical).
+  Return — via git history.
 
-## 4. Ответственность агентов (сводка)
+## 4. Agent responsibilities (summary)
 
-| Агент | Зона ответственности в дорожной карте |
+| Agent | Roadmap responsibility zone |
 |---|---|
-| **Координатор** | вести план, распределять по компетенциям, эскалировать владельцу |
-| **Архитектор** | слои/границы (рефакторинг завершён); консультации по структуре |
-| **Аналитик** | DSL/домен (1.1), сверка UI с оригиналом (1.4.1) |
-| **Реверс-инженер** | RE-верификация спорных мест по Оракулу Interplay (1.1, 1.2.1) |
-| **Разработчик** | движок (1.1), ИИ (1.2.1), режимы (1.2/1.3), рендер/UI (1.4) |
-| **QA** | ручной прогон пре-альфа → альфа, golden, дефекты, релизные гейты |
+| **Coordinator** | maintain the plan, distribute by competence, escalate to the owner |
+| **Architect** | layers/boundaries (the refactoring is finished); structure consultations |
+| **Analyst** | DSL/domain (1.1), UI cross-check with the original (1.4.1) |
+| **Reverse Engineer** | RE verification of disputed spots against the Interplay Oracle (1.1, 1.2.1) |
+| **Developer** | engine (1.1), AI (1.2.1), modes (1.2/1.3), render/UI (1.4) |
+| **QA** | the pre-alpha → alpha manual run, golden, defects, release gates |
 
-## 5. Порядок эскалации
+## 5. Escalation order
 
-1. Агент не может решить задачу в своей компетенции → **координатор**.
-2. Координатор определяет, какая роль/компетенция нужна для решения вопроса, и
-   **делегирует агенту соответствующей роли**.
-3. Если роль определить не удалось, или делегат не справился и компетентных
-   агентов больше нет → **вопрос владельцу (человеку)**; решение ожидается, не
-   домысливается.
+1. An agent cannot solve a task within its competence → **the coordinator**.
+2. The coordinator determines which role/competence is needed to resolve the
+   question and **delegates to the agent of that role**.
+3. If the role cannot be determined, or the delegate failed and no more
+   competent agents remain → **a question to the owner (the human)**; the
+   decision is awaited, not guessed.
 
-## 6. Карта документов
+## 6. Document map
 
-| Область | Документ |
+| Area | Document |
 |---|---|
-| Агенты и правила | [`AGENTS.md`](AGENTS.md), [`development/rust-programming-rules.md`](development/rust-programming-rules.md), [`development/architect-rules.md`](development/architect-rules.md), [`development/analyst-rules.md`](development/analyst-rules.md), [`development/agent-programmer.md`](development/agent-programmer.md) |
-| Термины/стиль/оракулы | [`glossary.md`](glossary.md) (§7 — оракулы), [`style-guide.md`](style-guide.md) |
-| Домен/классификация | [`domain-map.md`](domain-map.md), [`object-classifier.md`](object-classifier.md), [`unit-properties.md`](unit-properties.md), [`unit-name-review.md`](unit-name-review.md) |
-| Клиент (цели/режимы) | [`architecture/client/README.md`](architecture/client/README.md), [`architecture/client/plan-modes.md`](architecture/client/plan-modes.md) |
-| Сеть/протокол | [`architecture/client/protocol.md`](architecture/client/protocol.md), [`architecture/client/barrier-flow.md`](architecture/client/barrier-flow.md), [`architecture/server/`](architecture/server/) |
-| Визуал 1:1 | [`analysis/visual-1to1-status.md`](analysis/visual-1to1-status.md), [`analysis/visual-1to1-plan.md`](analysis/visual-1to1-plan.md) |
-| RE оригинала | [`analysis/reverse-engineering.md`](analysis/reverse-engineering.md), `max-original-dasm/` |
-| Сборка/CI/релиз | [`development/build.md`](development/build.md), [`development/release-checklist.md`](development/release-checklist.md), `max-brh-cicd/` |
+| Agents and rules | [`AGENTS.md`](AGENTS.md), [`development/rust-programming-rules.md`](development/rust-programming-rules.md), [`development/architect-rules.md`](development/architect-rules.md), [`development/analyst-rules.md`](development/analyst-rules.md), [`development/agent-programmer.md`](development/agent-programmer.md) |
+| Terms/style/oracles | [`glossary.md`](glossary.md) (§7 — the oracles), [`style-guide.md`](style-guide.md) |
+| Domain/classification | [`domain-map.md`](domain-map.md), [`object-classifier.md`](object-classifier.md), [`unit-properties.md`](unit-properties.md), [`unit-name-review.md`](unit-name-review.md) |
+| Client (goals/modes) | [`architecture/client/README.md`](architecture/client/README.md), [`architecture/client/plan-modes.md`](architecture/client/plan-modes.md) |
+| Network/protocol | [`architecture/client/protocol.md`](architecture/client/protocol.md), [`architecture/client/barrier-flow.md`](architecture/client/barrier-flow.md), [`architecture/server/`](architecture/server/) |
+| 1:1 visuals | [`analysis/visual-1to1-status.md`](analysis/visual-1to1-status.md), [`analysis/visual-1to1-plan.md`](analysis/visual-1to1-plan.md) |
+| RE of the original | [`analysis/reverse-engineering.md`](analysis/reverse-engineering.md), `max-original-dasm/` |
+| Build/CI/release | [`development/build.md`](development/build.md), [`development/release-checklist.md`](development/release-checklist.md), `max-brh-cicd/` |
 
-## 7. Что уже готово (вехи)
+## 7. Already done (milestones)
 
-- Симуляция `max_core` (этапы портирования P0–P7) — детерминированная 1:1, V70 побайтно, CRC16.
-- Режимы M-SP / M-HS / M-NET (через Horizon) реализованы.
-- Выделенный сервер (Horizon + headless) — 0 десинков.
-- Геймплей 1:1 (производство/экономика/комплексы/бой/исследования/сейвы).
-- Визуал 1:1 (A1–A9, B1–B5, D1/D3, E1).
-- Рефакторинг F0–F5.3 (enum-классификация, `max_types`, слои, `UnitPresentation`).
-- CI/QA/release (нативный MSVC + Linux, golden, soak).
-- Имена зданий сверены с Interplay (в т.ч. `SHIELDGN` = Monopole Mine — рудимент).
-- Оракулы поименованы («Оракул Klei» / «Оракул Interplay»), приоритет доверия
-  зафиксирован (Interplay → Klei → человек).
-- Комментарии в коде/скриптах — на английском (+ CI-замок
-  `check_comments_language.py`).
-- Вендоринг third-party: SDL3 из сабмодуля `max-brh-vendor/SDL`
-  (`MonadTeq/mtq-sdl`, 3.5.0) через `sdl3-src-fork`; сборка `sdl-from-source`
-  проверена.
-- GitHub Workflow собирает только клиент (`max-brh`), с checkout SDL-сабмодуля.
-- DSL кланов/команд/режимов/исследований внесён в `domain-map.md` (Interplay+Klei);
-  имена канонизированы (Sacred Eight, Ayers Hand, Axis Inc.).
-- Полный порт ИИ из C++ (вес-таблицы → стратегия → производство → бой →
-  исследования → разведка/флот) — `analysis/ai-port-status.md`.
-- Машина хода перенесена в `max_core` (`TurnEvent` + `begin_round`/`next_team`/
-  `end_round` + барьеры) — нарушение слоёв устранено.
-- Полное автоматическое покрытие движка (фазы 1–5, ~460 новых тестов, всего
-  790+ в `max_core`): ядро/юниты/бой/экономика/сейв/детерминизм/ИИ — каждый
-  модуль доказан U+I+D. `max-brh-qa/plans/engine-coverage-plan.md`.
-- Фасад ядра `GameUniverse` — **этапы A/B/C выполнены** (2026-11-23/24):
-  фасад поверх `GameState` → полная инкапсуляция (`GameState` = `pub(crate)`) →
-  сетевая интеграция (`App<D: Dispatcher>`, `NetworkDispatcher` в сетевом пути).
-  ТЗ: `development/game-universe-stage-{a,b,c}.md`. **Horizon-smoke (Docker) —
-  релизный гейт владельца** (qa-plan.md слой 4), условие запуска — перед каждым
-  релизом, не реже чем перед merge в main.
+- The `max_core` simulation (the P0–P7 porting stages) — deterministic 1:1, V70
+  byte-for-byte, CRC16.
+- The M-SP / M-HS / M-NET (via Horizon) modes are implemented.
+- The dedicated server (Horizon + headless) — 0 desyncs.
+- 1:1 gameplay (production/economy/complexes/combat/research/saves).
+- 1:1 visuals (A1–A9, B1–B5, D1/D3, E1).
+- The F0–F5.3 refactoring (enum classification, `max_types`, layers,
+  `UnitPresentation`).
+- CI/QA/release (native MSVC + Linux, golden, soak).
+- Building names cross-checked with Interplay (incl. `SHIELDGN` = Monopole
+  Mine — a leftover).
+- The oracles are named ("Klei Oracle" / "Interplay Oracle"), the trust
+  priority is fixed (Interplay → Klei → human).
+- Comments in code/scripts — in English (+ the `check_comments_language.py`
+  CI lock).
+- Third-party vendoring: SDL3 from the `max-brh-vendor/SDL` submodule
+  (`MonadTeq/mtq-sdl`, 3.5.0) via `sdl3-src-fork`; the `sdl-from-source` build
+  is verified.
+- The GitHub Workflow builds only the client (`max-brh`), with the SDL
+  submodule checkout.
+- The clans/teams/modes/research DSL is added to `domain-map.md`
+  (Interplay+Klei); the names are canonized (Sacred Eight, Ayers Hand, Axis
+  Inc.).
+- The full AI port from C++ (weight tables → strategy → production → combat →
+  research → reconnaissance/navy) — `analysis/ai-port-status.md`.
+- The turn machine moved into `max_core` (`TurnEvent` + `begin_round`/
+  `next_team`/`end_round` + barriers) — the layer violation removed.
+- Full automatic engine coverage (phases 1–5, ~460 new tests, 790+ total in
+  `max_core`): core/units/combat/economy/save/determinism/AI — every module
+  proven U+I+D. `max-brh-qa/plans/engine-coverage-plan.md`.
+- The `GameUniverse` core facade — **stages A/B/C done** (2026-11-23/24): the
+  facade over `GameState` → full encapsulation (`GameState` = `pub(crate)`) →
+  network integration (`App<D: Dispatcher>`, `NetworkDispatcher` in the
+  network path). The specs: `development/game-universe-stage-{a,b,c}.md`.
+  **Horizon-smoke (Docker) — the owner's release gate** (qa-plan.md layer 4),
+  the launch condition — before every release, no less often than before a
+  merge into main.
 
-## 8. Backlog (не блокеры, с условием пересмотра)
+## 8. Backlog (non-blockers, with a review condition)
 
-- **Пп. 3–7 B2 (техдолг):** lloc per-click, parent_unit, uto_survey,
-  uild_time, enemy_halt — pre-existing гэпы без носителя в 08/11/54; десинк-риска
-  не создают. **Условие пересмотра:** при касании механик (alloc/research, unit
-  parenting, survey, build timing, enemy halt). Не чинить пакетом; решать по одному
-  с привязкой к механике. Решение владельца «отложить» (2026-11-24).
-- **Флакающие P2P-гейты:** gate_g_split_brain…, gate_v_killed_host… — тайминг-
-  чувствительны под полной нагрузкой suite (проходят изолированно). Стабилизация —
-  отдельным пунктом.
-- **P2P/host UI** (Host/Join Network Game) — в самый последний момент, после
-  H1–H5 драйвера/транспорта.
-- **1.4.1 остатки:** B6 debug-Preferences — сделан (§43); C1/C2 — закрыты по
-  оракулу, C3/C4/D2 — сделаны (§44/§45 `analysis/visual-1to1-status.md`);
-  полировка — по плану.
+- **B2 items 3–7 (technical debt):** Alloc per-click, parent_unit,
+  Auto_survey, Build_time, enemy_halt — pre-existing gaps without a carrier in
+  08/11/54; they create no desync risk. **The review condition:** when the
+  mechanics are touched (alloc/research, unit parenting, survey, build timing,
+  enemy halt). Do not fix as a batch; resolve one by one tied to a mechanic.
+  Owner decision "defer" (2026-11-24).
+- **Flaky P2P gates:** gate_g_split_brain…, gate_v_killed_host… — timing-
+  sensitive under the full suite load (they pass in isolation).
+  Stabilization — a separate item.
+- **P2P/host UI** (Host/Join Network Game) — at the very last moment, after
+  the H1–H5 driver/transport.
+- **1.4.1 leftovers:** B6 debug-Preferences — done (§43); C1/C2 — closed per
+  the oracle, C3/C4/D2 — done (§44/§45 `analysis/visual-1to1-status.md`);
+  polishing — per the plan.
 
-- **Релизный кандидат 1.1.0-rc1** (2026-11-24): SDL/UI-фасад завершён (A→B→C1/C2→D→C3),
-  packet 09 совместим, enet-фикс, **Horizon-smoke зелёный** (2 клиента × 10 ходов,
-  0 десинков, CRC 45 сходится), golden 132/132, ~1848 тестов. Backlog — §8.
-- **Синтетические анимации (C1/C2-расширение):** опциональное расширение после
-  приведения к оригиналу — synthetic_animations: bool (default alse); заменой
-  oracle-true не является. Решение владельца (A) 2026-11-24.
+- **Release candidate 1.1.0-rc1** (2026-11-24): the SDL/UI facade finished
+  (A→B→C1/C2→D→C3), packet 09 compatible, the enet fix, **Horizon-smoke green**
+  (2 clients × 10 turns, 0 desyncs, CRC 45 converges), golden 132/132, ~1848
+  tests. Backlog — §8.
+- **Synthetic animations (the C1/C2 extension):** an optional extension after
+  bringing things in line with the original — synthetic_animations: bool
+  (default false); it is not a replacement of the oracle-true behavior. Owner
+  decision (A) 2026-11-24.
 
-- **Релизный кандидат 1.1.0-rc2** (2026-11-24): 1.4.1 закрыт (B6 debug-Preferences,
-  C1/C2 oracle-true, C3/C4 MVE + D2 музыка, fallback видимый, не в CRC). Horizon-smoke
-  зелёный, packet 09 совместим, enet-фикс, golden 132/132, ~1654 теста.
-- **Аудит тестов (интеграционные в src/):** правило зафиксировано (AGENTS.md п.7 +
-  test-organization.md). Кластеры к переносу в tests/ (при касании модулей):
-  max_core/src/universe/scenario_tests/ (фасад, документированный доступ к приватному
-  state), max_app/src/net.rs + net/{p2p,dispatcher,audit}.rs (сеть, GameUniverse+Dispatcher),
-  max_net/src/{host,session,wire}.rs (транспорт), max_app/src/lib.rs (app-level),
-  UI-меню (allocmenu/buildmenu/panels/… — GameUniverse::default() для рендера, пограничный).
+- **Release candidate 1.1.0-rc2** (2026-11-24): 1.4.1 closed (B6
+  debug-Preferences, C1/C2 oracle-true, C3/C4 MVE + D2 music, the fallback
+  visible, not in CRC). Horizon-smoke green, packet 09 compatible, the enet
+  fix, golden 132/132, ~1654 tests.
+- **Test audit (integration tests in src/):** the rule is fixed (AGENTS.md
+  item 7 + test-organization.md). The clusters to move to tests/ (on touch of
+  the modules): max_core/src/universe/scenario_tests/ (the facade, documented
+  private-state access), max_app/src/net.rs + net/{p2p,dispatcher,audit}.rs
+  (network, GameUniverse+Dispatcher), max_net/src/{host,session,wire}.rs
+  (transport), max_app/src/lib.rs (app-level), UI menus
+  (allocmenu/buildmenu/panels/… — GameUniverse::default() for rendering,
+  borderline).
 
-- **Ремастер (будущий трек):** целевой формат ресурсов — **KTX2 + Basis Universal**
-  (стандарт Khronos; UASTC для героев/UI, ETC1S для фона). Пайплайн: исходники
-  художников (lossless) -> asisu -> .ktx2 (build-time) -> run-time транскодер
-  (asisu crate, чистый Rust) -> GPU-формат (BC7/ASTC/ETC2). Оракул MAX.RES/
-  PATCHES.RES НЕТРОНУТ — ремастер подменяет пути текстур в своём манифесте.
-  Детали и фазы хранения/загрузки ресурсов — development/asset-storage.md.
-  **Условие старта:** после стабилизации текущего (чистый ручной прогон кампании).
-  Статус: подтверждён как цель, отложен (2026-11-25).
+- **The remaster (a future track):** the target resource format — **KTX2 +
+  Basis Universal** (the Khronos standard; UASTC for heroes/UI, ETC1S for
+  backgrounds). The pipeline: the artists' sources (lossless) -> basisu ->
+  .ktx2 (build-time) -> the run-time transcoder (the basisu crate, pure Rust)
+  -> the GPU format (BC7/ASTC/ETC2). The MAX.RES/PATCHES.RES oracle is
+  UNTOUCHED — the remaster substitutes texture paths in its own manifest.
+  Details and the storage/loading phases — development/asset-storage.md.
+  **The start condition:** after the current one stabilizes (a clean manual
+  campaign run). Status: confirmed as a goal, deferred (2026-11-25).
 
-- **Модель хода (автодвижение):** в оригинале приказы исполняются в КОНЦЕ хода
-  (GameStateType::TurnActive гейтит ProcessOrders), юнит сам следует пути в конце хода,
-  если не передвинут. В порте приказы исполняются сразу при планировании — расхождение
-  модели хода. Требует отдельной задачи (ядро, CRC законно изменится).
-- **Golden sp-tb-turn1 дрейф 1.03%** — pre-existing, возможно следствие модели хода;
-  перепроверить после фикса модели хода.
+- **The turn model (auto-movement):** in the original, orders are executed at
+  the END of the turn (GameStateType::TurnActive gates ProcessOrders), the
+  unit itself follows the path at the end of the turn if not moved. In the
+  port, orders are executed immediately at planning — a turn-model
+  divergence. Requires a separate task (the core; the CRC will legally
+  change).
+- **The golden sp-tb-turn1 drift 1.03 %** — pre-existing, possibly a
+  consequence of the turn model; re-check after the turn-model fix.
