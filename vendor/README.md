@@ -1,4 +1,4 @@
-# max-brh-vendor — vendoring of third-party libraries
+# vendor — vendoring of third-party libraries
 
 The directory of git submodules and local forks for third-party infrastructure
 libraries (outside cargo/crates.io), so that the build is reproducible and does
@@ -11,12 +11,12 @@ not depend on the network at build time.
 | Submodule | `SDL/` → `https://github.com/MonadTeq/mtq-sdl.git` (an SDL fork) |
 | Version | **SDL 3.5.0** (commit `c8da179`, branch `main`; the patch — «Fixed error: variable 'vkCreateSamplerYcbcrConversionKHR' set but not used») |
 | Fork crate | `sdl3-src-fork/` (name `sdl3-src`, version `=3.4.20` for compatibility with `sdl3-sys`; `SOURCE_DIR` points at the submodule) |
-| Mechanism | `[patch.crates-io] sdl3-src = { path = "../max-brh-vendor/sdl3-src-fork" }` in `max-brh/Cargo.toml`; the fork sets `SOURCE_DIR` = `../SDL` |
+| Mechanism | `[patch.crates-io] sdl3-src = { path = "../vendor/sdl3-src-fork" }` in `game-client/Cargo.toml`; the fork sets `SOURCE_DIR` = `../SDL` |
 
-Used by the Rust client (`max-brh`) through `sdl3` → `sdl3-sys` → `sdl3-src`
+Used by the Rust client (`game-client`) through `sdl3` → `sdl3-sys` → `sdl3-src`
 (the `sdl-from-source` feature, default). The fork changes a single thing: the
 `SOURCE_DIR` constant — instead of «the SDL source inside the unpacked crate»
-it points at the `max-brh-vendor/SDL` submodule. The SDL sources themselves are
+it points at the `vendor/SDL` submodule. The SDL sources themselves are
 **not** copied into the fork.
 
 ## The `sdl3` crate
@@ -26,7 +26,7 @@ it points at the `max-brh-vendor/SDL` submodule. The SDL sources themselves are
 | Fork crate | `sdl3-fork/` (name `sdl3`, version `0.22.1` — upstream crates.io) |
 | Why | `ScaleMode::PixelArt` (`SDL_SCALEMODE_PIXELART`, SDL ≥ 3.4) for the HD presentation; 0.22.1 has no such variant |
 | Change | `src/sdl3/render.rs`: the enum variant + the `From`/`TryFrom` branches — the only diff; the rest is a copy of the package |
-| Mechanism | `[patch.crates-io] sdl3 = { path = "../max-brh-vendor/sdl3-fork" }` in `max-brh/Cargo.toml` |
+| Mechanism | `[patch.crates-io] sdl3 = { path = "../vendor/sdl3-fork" }` in `game-client/Cargo.toml` |
 | Package version | equal to upstream (`0.22.1`), otherwise `[patch.crates-io]` will not satisfy `sdl3 = "0.22"` |
 | Details / diff | `sdl3-fork/FORK.md` |
 
@@ -37,8 +37,8 @@ on `SDL < 3.4` falls back to `Nearest` with one log line.
 ## Version divergence (conscious)
 
 - **Rust client:** SDL **3.5.0** (the `MonadTeq/mtq-sdl` fork, the submodule).
-- **C++ oracle (`max-cpp-port`):** SDL **3.4.18** (the tarball + md5 in
-  `max-cpp-port/dependencies/`).
+- **C++ oracle (`origins/max-cpp-port`):** SDL **3.4.18** (the tarball + md5 in
+  `origins/max-cpp-port/dependencies/`).
 
 The divergence is conscious: each side passes its own CRC/behavioral gates
 independently. If a bug depending on the SDL version appears in the future —
@@ -46,7 +46,7 @@ look here. Version synchronization is a separate task when needed.
 
 ## SDL update order
 
-1. `git -C max-brh-vendor/SDL fetch` and `git checkout <new-commit>`.
+1. `git -C vendor/SDL fetch` and `git checkout <new-commit>`.
 2. Update the `REVISION*` constants in `sdl3-src-fork/src/lib.rs`.
 3. Keep the `sdl3-src-fork/Cargo.toml` version equal to the `sdl3-sys`
    constraint (now `=3.4.20`) — that is the crate version for

@@ -7,7 +7,7 @@ client.
 ## Why
 
 The remaster outputs the HD frame with the `SDL_SCALEMODE_PIXELART` filter (the
-owner's 2026-11-28 decision, `max-brh-docs/development/scaling-quality.md`):
+owner's 2026-11-28 decision, `docs/development/scaling-quality.md`):
 nearest sampling with improved pixel-art scaling — even blocks at a fractional
 window scale `k`. The constant exists in SDL since 3.4 and in the `sdl3-sys`
 0.7.3 binding, but the `sdl3` 0.22.1 wrapper does not expose it: `ScaleMode`
@@ -26,7 +26,7 @@ knows only `Nearest`/`Linear`.
 ### 2. GPU: device properties and the adapter name — `src/sdl3/gpu/device.rs`
 
 The `GPU adapter` line of the `Setup` dialog and `display.gpu_adapter`
-(`max-brh-docs/development/gpu-aa-design.md`) show the **name** of the Vulkan
+(`docs/development/gpu-aa-design.md`) show the **name** of the Vulkan
 adapter the AA-path device was created on. `SDL_GetGPUDeviceProperties` and
 `SDL_PROP_GPU_DEVICE_NAME_STRING` exist in `sdl3-sys` 0.7.3 and in SDL 3.5.0,
 but the `sdl3` 0.22.1 wrapper did not expose them:
@@ -52,27 +52,27 @@ not build them), the dev-dependencies are removed from `Cargo.toml`,
 `autolib/autobins/autoexamples/autotests/autobenches` are kept.
 
 **The package version** stays `0.22.1` — it must satisfy the `sdl3 = "0.22"`
-requirement from `max-brh/crates/max_render/Cargo.toml`; when the upstream crate
+requirement from `game-client/crates/max_render/Cargo.toml`; when the upstream crate
 is updated, the fork is rebuilt from the new version with the same patch.
 
 ## Wiring
 
-`max-brh/Cargo.toml`:
+`game-client/Cargo.toml`:
 
 ```toml
 [patch.crates-io]
-sdl3 = { path = "../max-brh-vendor/sdl3-fork" }
-sdl3-src = { path = "../max-brh-vendor/sdl3-src-fork" }
+sdl3 = { path = "../vendor/sdl3-fork" }
+sdl3-src = { path = "../vendor/sdl3-src-fork" }
 ```
 
 Check: `cargo tree -p max_render --features sdl-from-source -i sdl3` must show
-the `max-brh-vendor/sdl3-fork` path, not
+the `vendor/sdl3-fork` path, not
 `registry+https://github.com/rust-lang/crates.io-index`.
 
 ## Runtime guard
 
 `ScaleMode::PixelArt` is the value **2**, which only SDL >= 3.4 understands. In
-the default build (`sdl-from-source`) SDL 3.5.0 from `max-brh-vendor/SDL` is
+the default build (`sdl-from-source`) SDL 3.5.0 from `vendor/SDL` is
 linked, but system-SDL/`sdl-vcpkg` builds may give an older library, so
 `SdlWindow::present_canvas` checks the version (`SDL_GetVersion`) and on
 `SDL < 3.4` falls back to `Nearest` with one log line. The fork itself does not

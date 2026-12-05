@@ -3,11 +3,11 @@
 # Single change against crates.io sdl3 0.22.1: `sdl3::render::ScaleMode` gains
 # the `PixelArt` variant (SDL_SCALEMODE_PIXELART, SDL >= 3.4) together with its
 # `From`/`TryFrom` conversions. The remaster presents the HD frame with that
-# filter (owner decision of 2026-11-28, max-brh-docs/development/scaling-quality.md),
+# filter (owner decision of 2026-11-28, docs/development/scaling-quality.md),
 # and the released crate has no variant for it.
 #
-# Wire-up: `[patch.crates-io] sdl3 = { path = "../max-brh-vendor/sdl3-fork" }`
-# in `max-brh/Cargo.toml`. See `FORK.md` for provenance and the exact diff.
+# Wire-up: `[patch.crates-io] sdl3 = { path = "../vendor/sdl3-fork" }`
+# in `game-client/Cargo.toml`. See `FORK.md` for provenance and the exact diff.
 #
 # Examples and integration tests of the upstream crate are not vendored: nothing
 # in the workspace builds them, and they would pull in dev-dependencies only.

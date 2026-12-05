@@ -4,10 +4,10 @@
 ///
 /// VENDORED FORK of `sdl3-src`: unlike the crates.io crate (which exposes the
 /// SDL source vendored inside the crate at `CARGO_MANIFEST_DIR/SDL`), this
-/// fork points at the git submodule `max-brh-vendor/SDL` (the MonadTeq fork
+/// fork points at the git submodule `vendor/SDL` (the MonadTeq fork
 /// of SDL 3.5.0, commit `c8da179`). The fork lives at
-/// `max-brh-vendor/sdl3-src-fork/`, so `../SDL` resolves to
-/// `max-brh-vendor/SDL`. See `max-brh-vendor/README.md`.
+/// `vendor/sdl3-src-fork/`, so `../SDL` resolves to
+/// `vendor/SDL`. See `vendor/README.md`.
 #[cfg(not(windows))]
 pub const SOURCE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../SDL");
 #[cfg(windows)]
