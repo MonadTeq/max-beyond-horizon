@@ -1109,8 +1109,13 @@ fn remove_stale(dir: &Path, expected: &HashSet<PathBuf>) -> Result<()> {
 
 /// Removes from one class root (`units`/`effects`) everything that is not a directory
 /// of a type of that class. The root `manifest.csv`/`README.md` live here too — we do
-/// not touch them.
+/// not touch them. The class root also holds the viewer's per-tag directories
+/// (`units/sprites/`, `units/portraits/`, `effects/sprites/`): they belong to the
+/// other exporter and are preserved.
 fn remove_stale_unit_dirs(units_root: &Path, units: &[UnitReport]) -> Result<()> {
+    /// Directories of the viewer inside a class root (`max-resources-viewer`).
+    const VIEWER_DIRS: [&str; 2] = ["sprites", "portraits"];
+
     let expected: HashSet<&str> = units.iter().map(|unit| unit.token.as_str()).collect();
     let entries =
         fs::read_dir(units_root).with_context(|| format!("чтение {}", units_root.display()))?;
@@ -1123,7 +1128,7 @@ fn remove_stale_unit_dirs(units_root: &Path, units: &[UnitReport]) -> Result<()>
             .unwrap_or_default();
 
         if path.is_dir() {
-            if !expected.contains(name.as_str()) {
+            if !expected.contains(name.as_str()) && !VIEWER_DIRS.contains(&name.as_str()) {
                 fs::remove_dir_all(&path)
                     .with_context(|| format!("удаление устаревшего {}", path.display()))?;
             }

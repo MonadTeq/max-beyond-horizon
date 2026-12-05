@@ -640,6 +640,19 @@ fn repeated_export_is_byte_identical_and_leaves_no_junk() {
     let first = export_all(&options).expect("первый экспорт");
     assert!(first.errors.is_empty());
 
+    // The class roots also hold the viewer's per-tag directories (`sprites/`,
+    // `portraits/`): the exporter must preserve them.
+    for (class, directory) in [
+        (Class::Units, "sprites"),
+        (Class::Units, "portraits"),
+        (Class::Effects, "sprites"),
+    ] {
+        let dir = class_root(&root, class).join(directory);
+
+        fs::create_dir_all(&dir).expect("каталог вьюера");
+        fs::write(dir.join("keep.png"), b"viewer").expect("файл вьюера");
+    }
+
     let tree_before = collect_tree(&root);
 
     // Garbage that must disappear: an extra frame in a unit directory, a whole
@@ -674,6 +687,20 @@ fn repeated_export_is_byte_identical_and_leaves_no_junk() {
         !class_root(&root, Class::Units).join("TANK/sprites/frame_999.png").exists(),
         "лишний кадр удалён"
     );
+    for (class, directory) in [
+        (Class::Units, "sprites"),
+        (Class::Units, "portraits"),
+        (Class::Effects, "sprites"),
+    ] {
+        assert!(
+            class_root(&root, class)
+                .join(directory)
+                .join("keep.png")
+                .is_file(),
+            "каталог вьюера {}/{directory} сохранён",
+            class.dir()
+        );
+    }
 
     let tree_after = collect_tree(&root);
 
