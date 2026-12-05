@@ -1,175 +1,175 @@
-# max-brh-installer — установщики и дистрибутивы
+# max-brh-installer — the installers and distributions
 
-Портативные поставки **M.A.X.: Beyond Rust Horizon 0.1.28a**: Windows-установщик
-(NSIS, этап 3) и Linux-дистрибутивы (tar.gz + AppImage, этап 4).
-Требования: `max-brh-docs/development/distro-installers.md` §D.
+The portable deliveries of **M.A.X.: Beyond Rust Horizon 0.1.28a**: the Windows installer
+(NSIS, stage 3) and the Linux distributions (tar.gz + AppImage, stage 4).
+The requirements: `max-brh-docs/development/distro-installers.md` §D.
 
-## Что устанавливается
+## What is installed
 
-Всё — в выбранный каталог; реестр ARP и системные каталоги не используются:
+Everything — into the chosen directory; the ARP registry and the system directories are not used:
 
 ```
 <install-dir>/
   game.exe, SDL3.dll
-  data/                 509 файлов из max-original + max-cpp-port/assets
-                        (MAX.RES, PATCHES.RES, COLOR.PAL, карты, звуки,
-                         портреты, музыка, видео, maxint.json)
-  remaster/             обязательный HD-remaster (*.ktx2 + manifest)
-  saves/, missions/     создаются пустыми; игра пишет сюда
-  settings.jsonc        шаблон (существующий файл при обновлении не трогается)
+  data/                 509 files from max-original + max-cpp-port/assets
+                        (MAX.RES, PATCHES.RES, COLOR.PAL, maps, sounds,
+                         portraits, music, videos, maxint.json)
+  remaster/             the mandatory HD remaster (*.ktx2 + the manifest)
+  saves/, missions/     created empty; the game writes here
+  settings.jsonc        a template (an existing file is untouched on an update)
   LICENSE, THIRD_PARTY_LICENSES.txt, README.txt, CHANGELOG.md
   uninstall.exe
 ```
 
-## Сборка
+## The build
 
 ```powershell
-# всё: UI-BMP -> staging (проверка sha256) -> makensis
+# everything: UI-BMP -> staging (the sha256 check) -> makensis
 powershell -ExecutionPolicy Bypass -File max-brh-installer\scripts\build-installer.ps1
 
-# повторная сборка без пересборки staging
+# a re-build without rebuilding the staging
 powershell -ExecutionPolicy Bypass -File max-brh-installer\scripts\build-installer.ps1 -SkipStage
 ```
 
-Результат: `max-brh-installer/dist/MAX-BRH-0.1.28a-setup.exe` (+ `build-info.json`).
+The result: `max-brh-installer/dist/MAX-BRH-0.1.28a-setup.exe` (+ `build-info.json`).
 
-Промежуточные артефакты — вне git: `.tmp/max-brh-installer/{stage,ui}`.
-Требуется NSIS 3.x (`C:\Program Files (x86)\NSIS\makensis.exe`), PowerShell 5.1+.
+The intermediate artifacts are outside git: `.tmp/max-brh-installer/{stage,ui}`.
+NSIS 3.x is required (`C:\Program Files (x86)\NSIS\makensis.exe`), PowerShell 5.1+.
 
-## Скин
+## The skin
 
-Кастомный UI собран на MUI2 + `nsDialogs` и полностью закрашивает клиентскую
-область окна:
+The custom UI is built on MUI2 + `nsDialogs` and fully paints the window's client
+area:
 
-| Графика | Использование |
+| Graphics | Use |
 |---|---|
-| `resources/installer_ui_main_frame.png` | фон всех страниц (затемнённый кадр с логотипом MAX) |
-| `resources/install_in_progress_ui.png` | панель страницы установки; в её слот встроена полоса прогресса |
-| `resources/installer_ui_progress_bar.png` | живая заливка полосы: `bar-fill.bmp` обрезается по проценту в `BrhProgress` |
-| `resources/installer_ui_banner.png` | кинематографическая полоса на странице «Готово» |
-| `resources/game-icon.ico` | иконка установщика/деинсталлятора/ярлыка |
+| `resources/installer_ui_main_frame.png` | the background of all pages (a dimmed frame with the MAX logo) |
+| `resources/install_in_progress_ui.png` | the install page's panel; the progress bar is embedded into its slot |
+| `resources/installer_ui_progress_bar.png` | the bar's live fill: `bar-fill.bmp` is clipped by the percentage in `BrhProgress` |
+| `resources/installer_ui_banner.png` | a cinematic strip on the "Finished" page |
+| `resources/game-icon.ico` | the installer/uninstaller/shortcut icon |
 
-`scripts/prepare-ui.ps1` конвертирует PNG в 24-битные BMP (NSIS не грузит PNG в
-static-контролы), генерирует тёмную карточку контента и `bar-fill.bmp`.
-`scripts/build-installer.ps1` генерирует `data-groups.nsh` — весь список `File`
-(базовые файлы, `data`, `remaster`); после каждых ~8 МБ скопированных байт
-`BrhProgress` увеличивает ширину заливки и показывает процент, равный доле уже
-скопированных байтов полезной нагрузки. Последний шаг генератора — 99%: 100%
-выставляется только после фактического завершения установки (uninstaller,
-ярлык), затем страница установки сама уходит на экран «Готово». Кнопка Next на
-странице прогресса скрыта — страница не требует клика. Нативная полоса NSIS
-скрыта. Заголовок MUI и брендинг скрыты; фон нижней полосы с кнопками
-окрашивается через `SetCtlColors $HWNDPARENT`. Текст чекбоксов остаётся
-читаемым на тёмной карточке благодаря `UXTHEME::SetWindowTheme` (обход бага
-NSIS #443, как в MUI2). На экране «Готово» ряд «Запустить игру» ставится от
-измеренной высоты текста, поэтому RU и EN выровнены при любой длине пути.
+`scripts/prepare-ui.ps1` converts the PNGs into 24-bit BMPs (NSIS does not load PNGs into
+static controls), generates the dark content card and `bar-fill.bmp`.
+`scripts/build-installer.ps1` generates `data-groups.nsh` — the whole `File` list
+(the base files, `data`, `remaster`); after every ~8 MB of copied bytes
+`BrhProgress` widens the fill and shows the percentage equal to the share of the
+already copied payload bytes. The generator's last step is 99%: 100%
+is set only after the installation actually finishes (the uninstaller,
+the shortcut), then the install page moves itself to the "Finished" screen. The Next button on
+the progress page is hidden — the page needs no click. The native NSIS bar
+is hidden. The MUI header and the branding are hidden; the bottom strip's background with the buttons
+is painted through `SetCtlColors $HWNDPARENT`. The checkbox text stays
+readable on the dark card thanks to `UXTHEME::SetWindowTheme` (the NSIS
+#443 bug workaround, as in MUI2). On the "Finished" screen the "Launch the game" row is placed by
+the measured text height, so RU and EN are aligned at any path length.
 
-Страницы: выбор языка (RU/EN, диалог MUI) → дисклеймер → каталог →
-компоненты/ярлык → установка → готово. Деинсталлятор: приветствие →
-опции удаления сейвов → удаление → готово.
+The pages: the language choice (RU/EN, an MUI dialog) → the disclaimer → the directory →
+the components/shortcut → the installation → finished. The uninstaller: the greeting →
+the save-removal options → the removal → finished.
 
-## Поведение
+## The behavior
 
-* Тихая установка: `MAX-BRH-0.1.28a-setup.exe /S /D=<каталог>`.
-* Авто-переход: экран прогресса не ждёт нажатия — как только все файлы
-  скопированы, uninstaller записан и ярлык (если выбран) создан, полоса доходит
-  до 100% и мастер сам открывает экран «Готово».
-* Ярлык в меню «Пуск» — только при включённом чекбоксе или флаге `/SHORTCUT`;
-  тихая установка без флага ярлык не создаёт.
-* Обновление «поверх»: файлы игры/данных/remaster перезаписываются,
-  `saves/`, `missions/`, `settings.jsonc`, `preferences.ini` не трогаются.
-* Удаление: сейвы остаются по умолчанию; чекбокс «Удалить также сейвы»
-  (или `/SAVES` в тихом режиме) удаляет `saves/`. Файлы настроек удаляются
-  вместе с установкой; сам каталог удаляется, если в нём не осталось сейвов.
-* Никаких записей в реестр, кроме опционального ярлыка в пользовательском
-  меню «Пуск».
+* A silent install: `MAX-BRH-0.1.28a-setup.exe /S /D=<directory>`.
+* The auto-advance: the progress screen does not wait for a press — as soon as all the files
+  are copied, the uninstaller is written and the shortcut (if chosen) is created, the bar reaches
+  100% and the wizard opens the "Finished" screen itself.
+* A Start-menu shortcut — only with the checkbox on or the `/SHORTCUT` flag;
+  a silent install without the flag creates no shortcut.
+* An "over-the-top" update: the game/data/remaster files are overwritten,
+  `saves/`, `missions/`, `settings.jsonc`, `preferences.ini` are untouched.
+* The removal: the saves stay by default; the "Also remove the saves" checkbox
+  (or `/SAVES` in the silent mode) removes `saves/`. The settings files are removed
+  with the installation; the directory itself is removed if no saves remain in it.
+* No registry entries, except the optional shortcut in the user's
+  Start menu.
 
-## Тесты G3
+## The G3 tests
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File max-brh-installer\scripts\test-g3.ps1
 ```
 
-Проверяются: тихая установка в выбранный каталог, 509 файлов данных по
-инвентарю, remaster, запуск `game.exe --new-game` из чужого CWD,
-`game.exe --demo` по сейву из `saves/`, ярлык только по `/SHORTCUT`,
-апгрейд с сохранением сейвов/настроек, удаление с сохранением сейвов,
-`/SAVES`, отсутствие ARP-записей и неизменность оракулов.
+Checked: a silent install into the chosen directory, the 509 data files per
+the inventory, the remaster, a `game.exe --new-game` run from a foreign CWD,
+a `game.exe --demo` on a save from `saves/`, the shortcut only with `/SHORTCUT`,
+an upgrade with the saves/settings kept, a removal with the saves kept,
+`/SAVES`, the absence of ARP entries and the unchanged oracles.
 
-## Linux: переносимый tar.gz + AppImage (этап 4)
+## Linux: the portable tar.gz + AppImage (stage 4)
 
-Обе поставки портативные: системной установки нет, данные, обязательный
-remaster и данные игрока живут в одном каталоге.
+Both deliveries are portable: no system install, the data, the mandatory
+remaster and the player data live in one directory.
 
-**Архив** (`max-brh-0.1.28a-linux.tar.xz`, ~247 МиБ) распаковывается в каталог
-игры:
+**The archive** (`max-brh-0.1.28a-linux.tar.xz`, ~247 MiB) unpacks into the game
+directory:
 
 ```
 max-brh-0.1.28a-linux/
-  max-brh                    клиент (rpath $ORIGIN/lib)
-  lib/libSDL3.so.0           SDL3 в комплекте
-  run.sh                     запуск с LD_LIBRARY_PATH (эквивалент)
-  data/                      509 файлов, sha256 сверен с data-inventory.json
-  remaster/                  обязательный HD-ремастер (*.ktx2 + manifest)
-  saves/, missions/          пустые; игра пишет сюда
-  settings.jsonc             шаблон окна/разрешения
+  max-brh                    the client (rpath $ORIGIN/lib)
+  lib/libSDL3.so.0           SDL3 bundled
+  run.sh                     a launch with LD_LIBRARY_PATH (an equivalent)
+  data/                      509 files, the sha256 checked against data-inventory.json
+  remaster/                  the mandatory HD remaster (*.ktx2 + the manifest)
+  saves/, missions/          empty; the game writes here
+  settings.jsonc             the window/resolution template
   LICENSE, THIRD_PARTY_LICENSES.txt, README.txt, CHANGELOG.md
-  SHA256SUMS                 хэши всех 526 файлов пакета
+  SHA256SUMS                 the hashes of all 526 package files
 ```
 
-**AppImage** (`MAX-BRH-0.1.28a-x86_64.AppImage`, ~291 МиБ) — один файл,
-двойной клик:
+**The AppImage** (`MAX-BRH-0.1.28a-x86_64.AppImage`, ~291 MiB) — one file, a
+double click:
 
 ```
 AppDir/
   AppRun, max-brh.desktop, max-brh.png (+ .DirIcon)
-  data/, remaster/           те же данные и ремастер внутри образа
+  data/, remaster/           the same data and remaster inside the image
   usr/bin/max-brh            rpath $ORIGIN/../lib
   usr/lib/libSDL3.so.0
   LICENSE, THIRD_PARTY_LICENSES.txt, README.txt, CHANGELOG.md, settings.jsonc
 ```
 
-Образ смонтирован только для чтения, поэтому **каталог игры — каталог самого
-`.AppImage`**: `layout::detect` учитывает переменную `APPIMAGE` и ставит
-`game_root` туда, `AppRun` создаёт рядом `saves/`/`missions/`, кладёт шаблон
-`settings.jsonc` (если его ещё нет) и передаёт `--remaster-dir` внутрь образа.
-Сейвы, миссии, `preferences.ini` и `settings.jsonc` не покидают каталог игрока.
+The image is mounted read-only, so **the game directory is the `.AppImage`
+file's own directory**: `layout::detect` honors the `APPIMAGE` variable and sets
+`game_root` there, `AppRun` creates `saves/`/`missions/` next to it, places the
+`settings.jsonc` template (if it is not there yet) and passes `--remaster-dir` inside the image.
+The saves, the missions, `preferences.ini` and `settings.jsonc` do not leave the player's directory.
 
-### Сборка
+### The build
 
 ```powershell
-# Docker-образ (Ubuntu 22.04 + Rust 1.94.0 + appimagetool 1.9.1) + упаковка + гейт:
+# the Docker image (Ubuntu 22.04 + Rust 1.94.0 + appimagetool 1.9.1) + the packaging + the gate:
 powershell -ExecutionPolicy Bypass -File max-brh-installer\scripts\build-linux-distro.ps1
 
-# переиспользовать собранный Linux-бинарь (.tmp/linux-dist/target)
+# reuse the built Linux binary (.tmp/linux-dist/target)
 powershell ... -SkipBuild
 
-# только гейт G4 по готовым артефактам
+# only the G4 gate on the ready artifacts
 powershell ... -GateOnly
 ```
 
-Артефакты — `max-brh-installer/dist/linux/` (вне git): архив, AppImage,
-`SHA256SUMS`, `staging-report.json`, `g4-summary.json`, `g4.log`. Промежуточные
-файлы — `.tmp/linux-dist/`. В контейнере работают `linux/build-distro.sh`
-(сборка + упаковка) и `linux/gate-g4.sh` (гейт), исходники `linux/AppRun` и
-`linux/max-brh.desktop`; `linux/Dockerfile` — образ.
+The artifacts — `max-brh-installer/dist/linux/` (outside git): the archive, the AppImage,
+`SHA256SUMS`, `staging-report.json`, `g4-summary.json`, `g4.log`. The intermediate
+files — `.tmp/linux-dist/`. Inside the container run `linux/build-distro.sh`
+(the build + packaging) and `linux/gate-g4.sh` (the gate), the sources `linux/AppRun` and
+`linux/max-brh.desktop`; `linux/Dockerfile` — the image.
 
-### Гейт G4
+### The G4 gate
 
-`build-distro.sh` сверяет каждый файл `data/` с `data-inventory.json` (размер +
-sha256), собирает детерминированный архив (фиксированные mtime/owner/порядок) и
-сравнивает размер `tar.gz` и `tar.xz`, оставляя меньший (сейчас `.tar.xz`,
-на 48 МиB меньше).
+`build-distro.sh` compares every `data/` file with `data-inventory.json` (the size +
+sha256), builds a deterministic archive (fixed mtime/owner/order) and
+compares the `tar.gz` and `tar.xz` sizes, keeping the smaller one (now `.tar.xz`,
+48 MiB smaller).
 
-`gate-g4.sh` в чистом каталоге контейнера проверяет: хэши артефактов →
-распаковку (509 файлов/385 718 310 байт + remaster) → `sha256sum -c SHA256SUMS`
-→ `ldd` без `not found` и SDL3 из `lib/` → headless `--new-game`/`--demo` из
-чужого CWD (1828 записей MAX.RES, 84 PATCHES.RES, 0 отсутствующих файлов) →
-GUI под Xvfb (окно, `preferences.ini` читается из каталога игры) →
-`--appimage-extract` → запуск AppImage под Xvfb с `APPIMAGE_EXTRACT_AND_RUN=1`
-(в контейнере нет FUSE): окно, `saves/`/`missions/`/`settings.jsonc` рядом с
-файлом, `preferences.ini` читается из каталога `.AppImage` → оракулы не тронуты.
+`gate-g4.sh` in a clean container directory checks: the artifact hashes →
+the unpacking (509 files/385 718 310 bytes + the remaster) → `sha256sum -c SHA256SUMS`
+→ `ldd` without `not found` and SDL3 from `lib/` → a headless `--new-game`/`--demo` from
+a foreign CWD (1828 MAX.RES entries, 84 PATCHES.RES, 0 missing files) →
+the GUI under Xvfb (a window, `preferences.ini` read from the game directory) →
+`--appimage-extract` → an AppImage run under Xvfb with `APPIMAGE_EXTRACT_AND_RUN=1`
+(no FUSE in the container): a window, `saves/`/`missions/`/`settings.jsonc` next to
+the file, `preferences.ini` read from the `.AppImage` directory → the oracles untouched.
 
-Известное косметическое сообщение при запуске: `assets/PATCHES.RES не найден;
-PATCHES.RES грузится из fallback data/PATCHES.RES` — штатный fallback
-портативной раскладки (файл найден рядом с MAX.RES); `data_hash` не меняется.
+A known cosmetic message on launch: `assets/PATCHES.RES не найден;
+PATCHES.RES грузится из fallback data/PATCHES.RES` (quoted log, RU: "assets/PATCHES.RES not found; PATCHES.RES is loaded from the fallback data/PATCHES.RES") — the portable layout's
+standard fallback (the file is found next to MAX.RES); the `data_hash` does not change.
