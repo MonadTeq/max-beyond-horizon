@@ -74,7 +74,7 @@ fn alt_enter_is_the_fullscreen_shortcut_only_with_alt() {
         ));
     }
 
-    // Alt + a letter is a game key (`Alt+P` РІР‚вЂќ pause), not fullscreen.
+    // Alt + a letter is a game key (`Alt+P` — pause), not fullscreen.
     assert!(!is_toggle_fullscreen_shortcut(Keycode::P, Mod::LALTMOD));
     // Enter without Alt is an ordinary UI key.
     assert!(!is_toggle_fullscreen_shortcut(Keycode::Return, Mod::NOMOD));

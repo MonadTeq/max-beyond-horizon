@@ -153,12 +153,12 @@ pub struct LocalSetup {
     pub victory_limit: i32,
     /// Who controls whom: 4 slots (`menu_team_player_setting`).
     pub team_types: [TeamKind; LOCAL_TEAM_COUNT],
-    /// M-AI (Ф1): which **driver** leads a `Computer` slot
+    /// M-AI (P1): which **driver** leads a `Computer` slot
     /// (`max-brh-docs/architecture/ai-plugin-design.md` §6.3).
     ///
     /// `None` (the default) — the port's own AI, exactly as before the modular-AI
     /// layer existed (gate G1). `Some(id)` — an external order source from
-    /// `max_drivers` (Ф1 ships the deterministic `plugin.scripted-demo`); the engine
+    /// `max_drivers` (P1 ships the deterministic `plugin.scripted-demo`); the engine
     /// then reports `TurnEvent::Driver` for the slot and runs no `Ai_BeginTurn`.
     ///
     /// Not part of the V70 save and not part of the `MXLS` container: the assignment
@@ -361,7 +361,7 @@ impl LocalSetup {
         let humans = self.human_count();
         let playing = self.playing_teams().len();
 
-        // M-AI (Ф1): a driver leads a computer slot only — a human or an empty slot
+        // M-AI (P1): a driver leads a computer slot only — a human or an empty slot
         // has no order source to drive (`ai-plugin-design.md` §6.3).
         for (team, driver) in self.drivers() {
             let kind = self
@@ -1034,7 +1034,7 @@ impl App {
         universe.ai_mut().settings.opponent = setup.opponent;
         universe.ai_mut().all_visible = false;
 
-        // M-AI (Ф1): install the slot drivers before the first turn starts. A slot
+        // M-AI (P1): install the slot drivers before the first turn starts. A slot
         // without a driver (or with a refused one) keeps `SlotDriver::Builtin`, so a
         // default match is the previous port bit for bit (gate G1).
         self.driver_host.shutdown_all();
@@ -1100,7 +1100,7 @@ impl App {
                 setup.ai_teams().len()
             ));
         }
-        // M-AI (Ф1): the driver report of the match start (§4.5: a refused/fallen-back
+        // M-AI (P1): the driver report of the match start (§4.5: a refused/fallen-back
         // driver is a visible event, not a silent substitution).
         if let Some(line) = installed_log {
             self.hud.push_log(line);
@@ -1129,7 +1129,7 @@ impl App {
     pub fn leave_local_game(&mut self) {
         self.advance_campaign_after_victory();
         self.local = None;
-        // M-AI (Ф1): release the drivers of the finished match (an adapter may hold
+        // M-AI (P1): release the drivers of the finished match (an adapter may hold
         // threads/connections — `PlayerDriver::shutdown`, `ai-plugin-design.md` §4.1).
         self.driver_host.shutdown_all();
         self.close_build_menu();
@@ -1932,7 +1932,7 @@ impl App {
                 }
             }
             LocalPhase::AiTurn(team) => {
-                // M-AI (Ф1): a slot led by an external driver has its own frame —
+                // M-AI (P1): a slot led by an external driver has its own frame —
                 // orders from the driver, then the same tick and turn close.
                 if self.driver_host.has_driver(team) {
                     return self.local_driver_clock(team, dt);
@@ -2337,7 +2337,7 @@ impl LocalSave {
                 victory_limit,
                 team_types,
                 team_clans,
-                // M-AI (Ф1): the `MXLS` container predates the driver assignment and
+                // M-AI (P1): the `MXLS` container predates the driver assignment and
                 // is not changed by it — a loaded local match starts with the
                 // built-in AI for every computer slot (`ai-plugin-design.md` §6.3).
                 team_drivers: std::array::from_fn(|_| None),

@@ -1,15 +1,15 @@
 //! Observation: the `PlayerView` projection a driver (or any external order
 //! source) is allowed to see.
 //!
-//! Oracle/design: `max-brh-docs/architecture/ai-plugin-design.md` В§4.2 (decision
-//! D4, owner decisions 2026-12-01 in В§9.0). [`PlayerView`] is a **pure projection**
+//! Oracle/design: `max-brh-docs/architecture/ai-plugin-design.md` §4.2 (decision
+//! D4, owner decisions 2026-12-01 in §9.0). [`PlayerView`] is a **pure projection**
 //! of [`StateRef`]: serializable (serde), read-only, and limited to what the player
 //! of one slot can see in the game itself.
 //!
 //! # What the view is
 //!
 //! * the phase block (`game_state`, `turn_counter`, `play_mode`,
-//!   `active_turn_team`, victory/mission settings) вЂ” the turn timer is **not**
+//!   `active_turn_team`, victory/mission settings) — the turn timer is **not**
 //!   here: it is a host setting (`settings["endturn"]`), not simulation state
 //!   (N9: the core has no clock);
 //! * the map surface (the terrain is known to every player, as the original
@@ -18,15 +18,15 @@
 //! * the observer's own units with the full simulation (`S`) projection вЂ” orders,
 //!   route, cargo, build queue, mining allocation, combat state;
 //! * other teams' units **only where `UnitInfo::visible_to_team[team]`** (fog of
-//!   war, gate G3), with what the game shows about them: type, cell, and вЂ” once
-//!   the unit is spotted вЂ” hits and order;
+//!   war, gate G3), with what the game shows about them: type, cell, and — once
+//!   the unit is spotted — hits and order;
 //! * the observer's own economy: gold, complexes, research topics, team counters.
 //!
-//! # What the view never contains (В§4.2)
+//! # What the view never contains (§4.2)
 //!
 //! `AiState` of the built-in AI (tasks, weight tables, heat maps, `info_map`),
 //! the simulation `Randomizer`, other teams' `TeamUnits`/research, and every UI
-//! (`U`) field of `state-model.md` В§6.4. A driver cannot ask for them: the type
+//! (`U`) field of `state-model.md` §6.4. A driver cannot ask for them: the type
 //! does not have the fields.
 //!
 //! # Modes
@@ -83,13 +83,13 @@ pub const fn full_visibility_available() -> bool {
     cfg!(feature = "dev-unfair-observer")
 }
 
-/// Observation mode (decision D4, `ai-plugin-design.md` В§4.2).
+/// Observation mode (decision D4, `ai-plugin-design.md` §4.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Visibility {
     /// Honest projection: exactly what the human player of the slot sees.
     FogOfWar,
-    /// No fog of war вЂ” **dev builds only** (unfair AI, debugging, training).
+    /// No fog of war — **dev builds only** (unfair AI, debugging, training).
     Full,
 }
 
@@ -162,7 +162,7 @@ pub struct ViewMap {
     pub height: i16,
     /// `SurfaceMap::to_bytes` row-major (`MAP_WIDTH * MAP_HEIGHT` bytes).
     ///
-    /// Terrain is not fogged: the original draws the whole 112Г—112 map, so the
+    /// Terrain is not fogged: the original draws the whole 112×112 map, so the
     /// projection carries it as is. Only units and resource cells are hidden.
     pub surface: Vec<u8>,
     /// Resource cells visible to the observer, row-major.
@@ -171,7 +171,7 @@ pub struct ViewMap {
 
 /// One of the observer's own units вЂ” the full simulation (`S`) projection.
 ///
-/// Field set (`state-model.md` В§3.9, `ai-plugin-design.md` В§4.2): identity, position,
+/// Field set (`state-model.md` §3.9, `ai-plugin-design.md` §4.2): identity, position,
 /// order machine, route, cargo, construction queue, combat state and the part of the
 /// structure that orders and production depend on. The UI (`U`) fields are absent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -182,7 +182,7 @@ pub struct ViewUnit {
     pub unit_type: UnitType,
     /// Owning team (always the observer in this list).
     pub team: TeamId,
-    /// `unit_id` вЂ” the type sequence number within the team.
+    /// `unit_id` — the type sequence number within the team.
     pub unit_id: u8,
     /// Cell.
     pub grid: Point,
@@ -210,9 +210,9 @@ pub struct ViewUnit {
     pub storage: i16,
     /// Experience.
     pub experience: i16,
-    /// Transferable cargo (`transfer_cargo` вЂ” part of the order payload, `P3`).
+    /// Transferable cargo (`transfer_cargo` — part of the order payload, `P3`).
     pub transfer_cargo: i16,
-    /// Stealth dice roll (`stealth_dice_roll` вЂ” part of the order payload, `P3`).
+    /// Stealth dice roll (`stealth_dice_roll` — part of the order payload, `P3`).
     pub stealth_dice_roll: u8,
     /// Current order.
     pub orders: UnitOrder,
@@ -407,7 +407,7 @@ pub struct ViewEconomy {
     pub team_clan: TeamClan,
 }
 
-/// The observation of one slot вЂ” the only input a `PlayerDriver` gets.
+/// The observation of one slot — the only input a `PlayerDriver` gets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayerView {
     /// Schema version ([`PLAYER_VIEW_VERSION`]).
@@ -440,10 +440,10 @@ pub struct PlayerView {
 impl PlayerView {
     /// Builds the projection of `team`'s slot.
     ///
-    /// * `FogOfWar` (default, release builds) вЂ” the honest view: own units in full,
+    /// * `FogOfWar` (default, release builds) — the honest view: own units in full,
     ///   other teams only where `visible_to_team`, resources only where
     ///   `ResourceMapEntry::is_visible_to`;
-    /// * `Full` вЂ” **dev builds only** (`dev-unfair-observer`); a release build
+    /// * `Full` — **dev builds only** (`dev-unfair-observer`); a release build
     ///   returns [`ObserveError::UnfairModeUnavailable`] (gate G5).
     ///
     /// Not a state version: it borrows [`StateRef`] and changes nothing (N2).
@@ -540,7 +540,7 @@ impl ViewMap {
 /// Splits the units into "own" (full projection) and "visible others" (fog-limited).
 ///
 /// The canonical order is [`StateRef::unit_ids_in_order`] (the five unit lists),
-/// so two views of the same state are equal вЂ” the projection is deterministic.
+/// so two views of the same state are equal — the projection is deterministic.
 fn unit_views(
     state: StateRef<'_>,
     team: TeamId,

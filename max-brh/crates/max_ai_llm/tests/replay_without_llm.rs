@@ -1,4 +1,4 @@
-//! Gate (e) of phase Ф2: a match played with an LLM replays **without the LLM** (N2).
+//! Gate (e) of phase P2: a match played with an LLM replays **without the LLM** (N2).
 //!
 //! The LLM's output is input: once the accepted commands are recorded, feeding them into
 //! the same simulation reproduces the same `snapshot_bytes`, with no driver installed and

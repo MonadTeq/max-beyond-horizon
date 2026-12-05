@@ -154,7 +154,7 @@ fn pixel(state: &max_core::universe::GameUniverse, id: max_core::UnitId) -> (i32
     (i32::from(unit.x), i32::from(unit.y))
 }
 
-/// Perpendicular distance from `point` to the line `start`вЂ“`end` in pixels.
+/// Perpendicular distance from `point` to the line `start`–`end` in pixels.
 fn distance_to_line(point: (i32, i32), start: (i32, i32), end: (i32, i32)) -> f32 {
     let dx = (end.0 - start.0) as f32;
     let dy = (end.1 - start.1) as f32;

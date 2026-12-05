@@ -245,8 +245,8 @@ fn the_fog_closes_when_the_scanner_leaves() {
 
 /// A unit the simulation shows although **no** own scan covers it (spotted by
 /// `Access_GetAttackTarget(..., mode=true)` → `SpotByTeam`, `access.cpp:2018`) is
-/// hidden by the frame: the manual rule is «видно только то, что реально попадает
-/// в зону scan». Its simulation flag stays untouched (CRC).
+/// hidden by the frame: the manual rule is "only what actually falls into the
+/// scan zone is visible". Its simulation flag stays untouched (CRC).
 #[test]
 fn a_unit_spotted_outside_the_scan_is_not_drawn() {
     let (mut app, _mover, enemy) = scenario();

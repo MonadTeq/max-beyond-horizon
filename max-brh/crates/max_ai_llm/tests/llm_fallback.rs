@@ -1,4 +1,4 @@
-//! Gate (a)/(b) of phase Ф2: the fallback ladder of §4.5 over a real HTTP mock.
+//! Gate (a)/(b) of phase P2: the fallback ladder of §4.5 over a real HTTP mock.
 //!
 //! * (a) an API timeout — the per-request budget expires, the adapter reports
 //!   `DriverStatus::Failed`, the host walks the ladder and (the owner decision) hands the

@@ -1,9 +1,9 @@
-//! `Command` constructors вЂ” the single source of packet-08/38 payload assembly.
+//! `Command` constructors — the single source of packet-08/38 payload assembly.
 //!
-//! Design: `max-brh-docs/architecture/ai-plugin-design.md` В§3.4, В§4.4, В§5.2 and the
-//! owner decision on the hybrid (В§9.5, variant **(c) light**): the menu
+//! Design: `max-brh-docs/architecture/ai-plugin-design.md` §3.4, §4.4, §5.2 and the
+//! owner decision on the hybrid (§9.5, variant **(c) light**): the menu
 //! (`max_app::unitmenu`, `max_app::hud`), the port's own AI path and **external
-//! drivers** (`max_drivers`) build their orders with the **same constructors** вЂ”
+//! drivers** (`max_drivers`) build their orders with the **same constructors** —
 //! there is exactly one implementation of "which payload level does this order
 //! need, and which unit fields fill it".
 //!
@@ -17,21 +17,21 @@
 //!
 //! The payload fields come from the unit that sends the order. The menu has a
 //! [`StateRef`]; a driver has only a [`PlayerView`] (its own units carry the same
-//! fields, `ViewUnit`). [`OrderSource`] is that field bundle with two adapters вЂ”
-//! [`OrderSource::from_state`] and [`OrderSource::from_view`] вЂ” so both paths feed
+//! fields, `ViewUnit`). [`OrderSource`] is that field bundle with two adapters —
+//! [`OrderSource::from_state`] and [`OrderSource::from_view`] — so both paths feed
 //! the **same** assembly code instead of duplicating it.
 //!
 //! # Paths
 //!
 //! Two ways to move a unit, both 1:1 with the oracle:
 //!
-//! * [`move_order`] вЂ” packet **38** with an already computed ground path (the
+//! * [`move_order`] — packet **38** with an already computed ground path (the
 //!   human's map click: `Paths_RequestPath` runs on the client, `build_move_order`
 //!   in the HUD);
-//! * [`move_order_from_source`] вЂ” packet **08**/P3 with `ORDER_MOVE`/`INIT`: the
+//! * [`move_order_from_source`] — packet **08**/P3 with `ORDER_MOVE`/`INIT`: the
 //!   **simulation** builds the path (`UnitsManager_InitUnitPath`,
 //!   `units_manager.cpp:4804`), which is how a group leader is ordered and the only
-//!   form an external driver can use вЂ” a driver never runs pathfinding itself.
+//!   form an external driver can use — a driver never runs pathfinding itself.
 
 use crate::enums::{UnitOrder, UnitOrderState};
 use crate::geo::Point;
@@ -46,7 +46,7 @@ use crate::UnitType;
 
 /// Longest route a packet 38 may carry.
 ///
-/// The wire format caps `steps_count` (`protocol.md` В§8.4; a longer vector is a
+/// The wire format caps `steps_count` (`protocol.md` §8.4; a longer vector is a
 /// `WireError::VectorTooLong` when encoding), so an over-long route is refused
 /// already at construction, as the HUD does.
 pub const MAX_PATH_STEPS: usize = 1024;
@@ -59,9 +59,9 @@ pub const MAX_PATH_STEPS: usize = 1024;
 pub struct OrderSource {
     /// Unit type (only for diagnostics; the payload does not carry it).
     pub unit_type: UnitType,
-    /// Current order of the unit вЂ” `prior_order` of the new order.
+    /// Current order of the unit — `prior_order` of the new order.
     pub prior_order: UnitOrder,
-    /// Current order state of the unit вЂ” `prior_state`.
+    /// Current order state of the unit — `prior_state`.
     pub prior_state: UnitOrderState,
     /// Return fire disabled (`Remote_OrderProcessor1_Write` common field).
     pub disabled_reaction_fire: bool,
@@ -129,7 +129,7 @@ impl OrderSource {
     /// Collects the payload fields of an observed own unit (`PlayerView`).
     ///
     /// The view carries exactly the fields the payload needs (`ai-plugin-design.md`
-    /// В§4.2), so a driver builds an order without ever seeing the `GameState`.
+    /// §4.2), so a driver builds an order without ever seeing the `GameState`.
     pub fn from_view(unit: &ViewUnit) -> Self {
         Self {
             unit_type: unit.unit_type,
@@ -192,7 +192,7 @@ impl OrderSource {
     }
 }
 
-/// `P1` order (packet 08) вЂ” C++ `Remote_SendNetPacket_08` with processor 1.
+/// `P1` order (packet 08) — C++ `Remote_SendNetPacket_08` with processor 1.
 ///
 /// Builds `P1` **regardless of the order's own level**: the caller states the
 /// processor it wants (the sentry/manual/self-destruct items of the unit menu ride
@@ -227,7 +227,7 @@ pub fn p1_order_from_source(
     })
 }
 
-/// `P2` order (packet 08) вЂ” with a parent (`ORDER_REPAIR`/`ORDER_RELOAD`).
+/// `P2` order (packet 08) — with a parent (`ORDER_REPAIR`/`ORDER_RELOAD`).
 pub fn p2_order(
     state: StateRef<'_>,
     id: UnitId,
@@ -244,7 +244,7 @@ pub fn p2_order(
     }))
 }
 
-/// `P3` order (packet 08) вЂ” with a destination cell (`ORDER_AWAIT`/`MOVE_TO_UNIT`).
+/// `P3` order (packet 08) — with a destination cell (`ORDER_AWAIT`/`MOVE_TO_UNIT`).
 pub fn p3_order(
     state: StateRef<'_>,
     id: UnitId,
@@ -266,9 +266,9 @@ pub fn p3_order(
 /// Order packet (08) at the payload level the oracle picks for the new order,
 /// filled with the unit's current fields.
 ///
-/// The level follows the *new* order (`Remote_Init`, `remote.cpp:661-724`) вЂ”
+/// The level follows the *new* order (`Remote_Init`, `remote.cpp:661-724`) —
 /// `ORDER_BUILD`/`ORDER_CLEAR`/`ORDER_TRANSFORM`/`ORDER_DISABLE` are P4, `ORDER_AWAIT`
-/// is P3, `ORDER_SENTRY` is P1 вЂ” and every higher level is filled from the unit
+/// is P3, `ORDER_SENTRY` is P1 — and every higher level is filled from the unit
 /// exactly as its write function does. `ORDER_17` has an empty payload, so `None`
 /// means the packet cannot be built.
 pub fn order_for_unit(
@@ -348,10 +348,10 @@ pub fn order_from_source(
     Some(Command::Order(Packet08Order { unit, payload }))
 }
 
-/// Packet 38 вЂ” movement to `destination` with the ground route computed on the
+/// Packet 38 — movement to `destination` with the ground route computed on the
 /// device (`Paths_GetGroundPath`), as the human's map click sends it.
 ///
-/// `None` вЂ” no such unit, it is destroyed, it already stands on the target, the
+/// `None` — no such unit, it is destroyed, it already stands on the target, the
 /// destination is outside the map, no route exists or the route is longer than
 /// [`MAX_PATH_STEPS`].
 pub fn move_order(state: StateRef<'_>, id: UnitId, destination: Point) -> Option<Command> {
@@ -391,7 +391,7 @@ pub fn move_order(state: StateRef<'_>, id: UnitId, destination: Point) -> Option
     }))
 }
 
-/// Packet 08/P3 `ORDER_MOVE`/`INIT` вЂ” "walk to this cell", with the route built by
+/// Packet 08/P3 `ORDER_MOVE`/`INIT` — "walk to this cell", with the route built by
 /// the **simulation** (`UnitsManager_InitUnitPath`), which is the only form an
 /// external driver can use: it has no access to the pathfinder (`PlayerView`).
 ///

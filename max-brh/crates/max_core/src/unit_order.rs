@@ -1,4 +1,4 @@
-//! Order machine: `UnitOrder` (32) Г— `UnitOrderState` (47).
+//! Order machine: `UnitOrder` (32) × `UnitOrderState` (47).
 //!
 //! Oracle: `max-cpp-port/src/units_manager.cpp` (`UnitsManager_SetNewOrderInt`,
 //! `UnitsManager_SetNewOrder`, `UnitsManager_ProcessOrder`,
@@ -16,13 +16,13 @@
 //! `GroundPath::UpdateUnitAngle`, `CancelMovement`),
 //! `airpath.cpp` (`AirPath::Execute`, `Paths_FinishMove`), `paths.cpp`
 //! (`Paths_GetAngle`, `Paths_UpdateAngle`,
-//! `Paths_CalculateStep`), DESIGN.md В§5.2.
+//! `Paths_CalculateStep`), DESIGN.md §5.2.
 //!
 //! There is no separate `unitorder.cpp` file in the C++ port: the order machine lives in
 //! `units_manager.cpp` (dispatcher and processors) and `unitinfo.cpp` (the
 //! `UnitInfo` methods implementing the transitions). The port repeats this split: processors
-//! and the dispatcher вЂ” here, operations on the unit вЂ” [`UnitInfo`] methods,
-//! list traversal and inter-unit effects вЂ” [`crate::game::GameState`].
+//! and the dispatcher — here, operations on the unit — [`UnitInfo`] methods,
+//! list traversal and inter-unit effects — [`crate::game::GameState`].
 //!
 //! # Model
 //!
@@ -32,7 +32,7 @@
 //! `ProcessOrders` visits each list exactly once and does not re-execute
 //! the same unit in the same pass. Inter-unit effects (parent,
 //! target, live attack, lists) are performed by explicit `GameState` methods, so
-//! they are visible to other units immediately вЂ” as in C++.
+//! they are visible to other units immediately — as in C++.
 //!
 //! # P5/P6 integration
 //!
@@ -43,7 +43,7 @@
 //! `MoveToAttack` search for a path to the attack position, `IsEngaged`/`CanReceiveUnits`/
 //! `SetUnitDestination` come from `access`. P6 AI hooks are connected:
 //! `MoveFinished` calls `Ai_EvaluateAttackTargets` and `Ai_CheckMines`,
-//! `PerformAutoSurvey` вЂ” `Ai_EnableAutoSurvey`, `ScheduleDelayedTasks` вЂ”
+//! `PerformAutoSurvey` — `Ai_EnableAutoSurvey`, `ScheduleDelayedTasks` —
 //! `TaskManager::ScheduleDelayedTasks`. The remaining `TODO(P3)` are economy and
 //! complexes; `TODO(P5)` at points that require `UnitsManager_DeployUnit`
 //! of concrete types (master builder, activation).
@@ -61,7 +61,7 @@
 //! 2. `Paths_CalculateStep` is ported in full (`speed` spend, `move_fraction`,
 //!    `shots`, `max_velocity`), so the per-turn movement range matches C++
 //!    with the same attributes.
-//! 3. `Animate`/`RefreshScreen`/`AddToDrawList` rendering вЂ” UI, not ported.
+//! 3. `Animate`/`RefreshScreen`/`AddToDrawList` rendering — UI, not ported.
 //! 4. The `Effects` setting (construction animation, `UnitInfo::Animate`) is
 //!    accounted for in the simulation only where it changes state fields
 //!    (`moved` in `ORDER_BUILD`); see [`crate::game::GameState::settings_effects`].
@@ -80,17 +80,17 @@ use crate::unit_values::{ATTRIB_AMMO, ATTRIB_MOVE_AND_FIRE, ATTRIB_ROUNDS, ATTRI
 /// `UnitInfo::MOVEMENT_WAIT_LIMIT` (`unitinfo.hpp:400`).
 pub const MOVEMENT_WAIT_LIMIT: u16 = 512;
 
-/// `GFX_MAP_TILE_SIZE` вЂ” the cell side in pixels (`unitinfo.cpp`).
+/// `GFX_MAP_TILE_SIZE` — the cell side in pixels (`unitinfo.cpp`).
 pub const GFX_MAP_TILE_SIZE: i32 = 64;
 
 // ---------------------------------------------------------------------------
 // Bridges in AI (P6)
 // ---------------------------------------------------------------------------
 
-/// `UnitInfo::Animate` / `RefreshScreen` вЂ” UI animation and dirty regions (not needed by P4).
+/// `UnitInfo::Animate` / `RefreshScreen` — UI animation and dirty regions (not needed by P4).
 fn animate(_unit: &UnitInfo) {}
 
-/// `UnitInfo::RefreshScreen` вЂ” UI.
+/// `UnitInfo::RefreshScreen` — UI.
 fn refresh_screen(_unit: &UnitInfo) {}
 
 /// `Ai_SetTasksPendingFlag(name)` (`ai.cpp:140`).
@@ -106,7 +106,7 @@ fn ai_task_flag(state: &mut GameState, _name: &str) {
     crate::ai::ai_set_tasks_pending_flag(state);
 }
 
-/// `UnitInfo::ScheduleDelayedTasks` вЂ” P6: remind the unit's top task
+/// `UnitInfo::ScheduleDelayedTasks` — P6: remind the unit's top task
 /// about movement completion (C++ `Task_RemindMoveFinished`).
 fn schedule_delayed_tasks(state: &mut GameState, id: UnitId, priority: bool) {
     state.with_task_manager(|task_manager, world| {
@@ -128,7 +128,7 @@ pub fn is_bridge_elevated(unit: &UnitInfo) -> bool {
 /// Amphibious units have two sprite blocks: the submerged/water pose and the
 /// surface pose. For `CLNTRANS` (the personnel carrier) water is the hidden pose
 /// (`image_base = 0`) and land the surfaced one (`8`); for every other amphibious
-/// type water is `8` and land `0`. `COMMANDO` always returns to `0` вЂ” it is the
+/// type water is `8` and land `0`. `COMMANDO` always returns to `0` — it is the
 /// sprites' ambush pose, not terrain.
 pub(crate) fn set_sprite_frame_for_terrain(state: &GameState, unit: &mut UnitInfo, grid: Point) {
     let amphibious =
@@ -254,7 +254,7 @@ pub fn set_new_order_int(unit: &mut UnitInfo, order: UnitOrder, state: UnitOrder
     delete_path
 }
 
-/// `UnitsManager_ScaleUnit` (`units_manager.cpp:1847`) вЂ” start the building
+/// `UnitsManager_ScaleUnit` (`units_manager.cpp:1847`) — start the building
 /// scaling animation; returns `delete_path` from `SetNewOrderInt`.
 pub fn scale_unit(unit: &mut UnitInfo, state: UnitOrderState) -> bool {
     set_new_order_int(unit, UnitOrder::AwaitScaling, state)
@@ -268,7 +268,7 @@ pub fn new_order_while_scaling(unit: &mut UnitInfo) {
     if unit.state == UnitOrderState::Expand {
         unit.scaler_adjust = 0;
         // `UnitsManager_UpdateConnectors(unit)` requires `GameState`; the callers
-        // of its branches (order/packet 08) do it themselves вЂ” see
+        // of its branches (order/packet 08) do it themselves — see
         // [`crate::complex::update_connectors`]. A pure function cannot.
     } else {
         unit.scaler_adjust = 4;
@@ -276,7 +276,7 @@ pub fn new_order_while_scaling(unit: &mut UnitInfo) {
     }
 }
 
-/// `UnitsManager_FinishUnitScaling` (`units_manager.cpp:2471`) вЂ” version without
+/// `UnitsManager_FinishUnitScaling` (`units_manager.cpp:2471`) — version without
 /// game state (for the `NewOrderWhileScaling` packet path); "container does not
 /// accept" is the safe variant, otherwise the unit would stay in `ORDER_IDLE`.
 pub fn finish_unit_scaling(unit: &mut UnitInfo) {
@@ -353,8 +353,8 @@ pub(crate) fn finish_unit_scaling_in(state: &mut GameState, unit: &mut UnitInfo)
 
 /// `UnitInfo::BlockedOnPathRequest` (`unitinfo.cpp:3628`).
 ///
-/// `disable_fire` вЂ” the setting that disables reaction fire (DESIGN В§6.5:
-/// game settings are input facts; in max_core вЂ” a `GameState` field).
+/// `disable_fire` — the setting that disables reaction fire (DESIGN §6.5:
+/// game settings are input facts; in max_core — a `GameState` field).
 pub fn blocked_on_path_request(unit: &mut UnitInfo, mode: bool, disable_fire: bool) {
     unit.path = None;
 
@@ -375,7 +375,7 @@ pub fn blocked_on_path_request(unit: &mut UnitInfo, mode: bool, disable_fire: bo
 ///
 /// Setting `delayed_reaction` and adding to the delayed reaction list
 /// are done by the caller layer ([`OrderContext::move_finished`]) because
-/// they need game state access. Here вЂ” reset of the movement counters,
+/// they need game state access. Here — reset of the movement counters,
 /// which are entirely local to the unit.
 ///
 /// `Ai_CheckMines` also requires the game, so it is called from
@@ -387,7 +387,7 @@ pub fn move_finished(unit: &mut UnitInfo, mode: bool, disable_fire: bool) {
     clear_movement_wait(unit);
 
     if unit.unit_type == UnitType::Infantry || unit.unit_type == UnitType::Infiltrator {
-        // `UpdateSpriteFrame(0, image_index_max)` вЂ” UI.
+        // `UpdateSpriteFrame(0, image_index_max)` — UI.
     }
 
     unit.in_transit = false;
@@ -406,7 +406,7 @@ pub fn stop_move(unit: &mut UnitInfo, disable_fire: bool) {
     }
 }
 
-/// `UnitInfo::StopMovement` (`unitinfo.cpp:3222`) вЂ” emergency stop.
+/// `UnitInfo::StopMovement` (`unitinfo.cpp:3222`) — emergency stop.
 pub fn stop_movement(unit: &mut UnitInfo, disable_fire: bool) {
     if unit.orders == UnitOrder::Move && unit.path.is_some() {
         if unit.state == UnitOrderState::InProgress || unit.state == UnitOrderState::InTransition {
@@ -519,7 +519,7 @@ pub fn check_if_destroyed(unit: &mut UnitInfo) {
     }
 }
 
-/// `UnitInfo::Land` (`unitinfo.cpp:3829`) вЂ” landing animation, `moved` grows
+/// `UnitInfo::Land` (`unitinfo.cpp:3829`) — landing animation, `moved` grows
 /// by 1 per call; `true` on the 9th call.
 pub fn land(unit: &mut UnitInfo) -> bool {
     refresh_screen(unit);
@@ -533,7 +533,7 @@ pub fn land(unit: &mut UnitInfo) -> bool {
     }
 }
 
-/// `UnitInfo::Take` (`unitinfo.cpp:3862`) вЂ” takeoff animation, `true` on the 5th
+/// `UnitInfo::Take` (`unitinfo.cpp:3862`) — takeoff animation, `true` on the 5th
 /// call.
 pub fn take(unit: &mut UnitInfo) -> bool {
     refresh_screen(unit);
@@ -547,11 +547,11 @@ pub fn take(unit: &mut UnitInfo) -> bool {
     }
 }
 
-/// `UnitInfo::Redraw` (`unitinfo.cpp:1452-1459`) вЂ” the shadow shift of the unit.
+/// `UnitInfo::Redraw` (`unitinfo.cpp:1452-1459`) — the shadow shift of the unit.
 ///
 /// In C++ the shadow is drawn at `point - shadow_offset` (`RenderShadow`,
 /// `unitinfo.cpp:3067`), so a **hovering aircraft** (`MOBILE_AIR_UNIT` +
-/// `HOVERING`) gets `shadow_offset = (-64, -64)` вЂ” the shadow one cell
+/// `HOVERING`) gets `shadow_offset = (-64, -64)` — the shadow one cell
 /// down-right of the hull, which is what makes a flying aircraft look airborne;
 /// every other unit has `(0, 0)` (the shadow under the hull). The value is stored
 /// in [`max_types::unit::UnitPresentation::shadow_offset`] (the C++ `UnitInfo`
@@ -583,13 +583,13 @@ pub(crate) fn power_down(state: &mut GameState, unit: &mut UnitInfo) {
 
 /// `UnitInfo::StartBuilding` (`unitinfo.cpp:2751`).
 ///
-/// For a mobile builder it places the construction site вЂ” [`crate::production::
+/// For a mobile builder it places the construction site — [`crate::production::
 /// deploy_construction_site`] (`DeployConstructionSiteUtilities` +
 /// `PrepareConstructionSite`): tape/cones/slab on the `target_grid` cell.
 /// The function is idempotent: `ProductionManager::commit` (the `Done` click in
 /// `BuildMenu`) and `events::apply_command` (packet 08/P4 after a map click)
 /// already place the site synchronously, so here on the next tick there is no
-/// repeated spawn вЂ” only `ORDER_STATE_BUILD_IN_PROGRESS` and `PositionInTape`.
+/// repeated spawn — only `ORDER_STATE_BUILD_IN_PROGRESS` and `PositionInTape`.
 pub(crate) fn start_building(state: &mut GameState, unit: &mut UnitInfo) {
     // `SDL_assert(build_list.GetCount() > 0)`: the first type in the queue.
     let Some(unit_to_build) = unit.build_list.first().copied() else {
@@ -617,12 +617,12 @@ pub(crate) fn start_building(state: &mut GameState, unit: &mut UnitInfo) {
                 UnitOrderState::TapePositioningInit,
             );
         } else {
-            // `DrawSpriteFrame(image_index + 16)` вЂ” the engineer's working pose;
+            // `DrawSpriteFrame(image_index + 16)` — the engineer's working pose;
             // the frame is chosen by `max_app::render::unit_frame_index` from
             // `ORDER_BUILD`/`BUILD_IN_PROGRESS`.
         }
 
-        // `ClearUnitList()` вЂ” removing the group order (P5 access).
+        // `ClearUnitList()` — removing the group order (P5 access).
     }
 }
 
@@ -690,7 +690,7 @@ pub fn active_build_site(unit: &UnitInfo) -> Option<Point> {
     }
 
     // Construction progress lives in the queue: `SpawnNewUnit` clears it on
-    // completion, `CancelBuilding` вЂ” on cancellation. An empty queue means that
+    // completion, `CancelBuilding` — on cancellation. An empty queue means that
     // `AWAIT_TAPE_POSITIONING` is already the builder **leaving** a completed site
     // (`TAPE_POSITIONING_DEINIT`, `ActivateEngineer`), not construction: utilities and the slab
     // under the completed building must not be removed.
@@ -702,16 +702,16 @@ pub fn active_build_site(unit: &UnitInfo) -> Option<Point> {
 }
 
 // Moving a mobile builder away from an unfinished site is **impossible** without an explicit
-// cancellation вЂ” this is an excluded path from C++.
+// cancellation — this is an excluded path from C++.
 //
 // In C++ a movement order to the builder during construction is not issued via the map
 // (`GameManager_GetBuilderUnitCursor`, `game_manager.cpp:5927-5931`: for
 // `BUILD_IN_PROGRESS` the cursor is `CURSOR_UNIT_NO_GO`), and cancellation goes only through
-// the popup `stop` (`UnitsManager_Popup_OnClick_BuildStop` в†’
-// `GameManager_SelectBuildSite` в†’ `ORDER_BUILD`/`BUILD_CANCEL` в†’
+// the popup `stop` (`UnitsManager_Popup_OnClick_BuildStop` →
+// `GameManager_SelectBuildSite` → `ORDER_BUILD`/`BUILD_CANCEL` →
 // `UnitInfo::CancelBuilding`). The former port behavior "auto-cancel on move-away"
 // contradicted the oracle and was removed: a new order (packet 08/38, AI, group)
-// does not cancel construction вЂ” the order just changes `orders`, and the site/queue
+// does not cancel construction — the order just changes `orders`, and the site/queue
 // remain until an explicit `stop`.
 //
 // A completed site (`ORDER_STATE_UNIT_READY`) is the exception: there the exit by order
@@ -734,17 +734,17 @@ pub fn clear_build_list_and_path(unit: &mut UnitInfo) {
     unit.build_list.clear();
 }
 
-/// `UnitInfo::GetTargetUnitAngle` (`unitinfo.cpp:4147`) вЂ” the direction in
+/// `UnitInfo::GetTargetUnitAngle` (`unitinfo.cpp:4147`) — the direction in
 /// which the builder enters the tape center and leaves it.
 ///
-/// * `TAPE_POSITIONING_ENTER` вЂ” by cells: the tape is on the builder's cell
-///   (`Access_GetConstructionUtility(team, grid_x, grid_y)`), its `grid` is the 2Г—2
+/// * `TAPE_POSITIONING_ENTER` — by cells: the tape is on the builder's cell
+///   (`Access_GetConstructionUtility(team, grid_x, grid_y)`), its `grid` is the 2×2
 ///   anchor. Comparing `grid_x/grid_y` with the anchor yields exactly one of the four
-///   diagonal corners: both axes match вЂ” `SE`, only `x` вЂ” `NE`, only
-///   `y` вЂ” `SW`, otherwise `NW`. A 2Г—2 builder always stands in one of the four
-///   tape cells, so normally the angle is always diagonal (45В°).
-/// * the other states (`LEAVE`) вЂ” toward `move_to` (C++
-///   `move_to_grid_x/move_to_grid_y`, in the port вЂ” `OrderData::move_to`): the sign
+///   diagonal corners: both axes match — `SE`, only `x` — `NE`, only
+///   `y` — `SW`, otherwise `NW`. A 2×2 builder always stands in one of the four
+///   tape cells, so normally the angle is always diagonal (45°).
+/// * the other states (`LEAVE`) — toward `move_to` (C++
+///   `move_to_grid_x/move_to_grid_y`, in the port — `OrderData::move_to`): the sign
 ///   of the difference on each axis independently; the builder's pixel position вЂ” the center
 ///   of its cell (`UnitInfo::SetPosition`; in the port `x/y` are not recomputed when
 ///   walking, so the cell is used).
@@ -756,7 +756,7 @@ pub(crate) fn get_target_unit_angle(state: &GameState, unit: &UnitInfo, move_to:
 
     if unit.state == UnitOrderState::TapePositioningEnter {
         // `Access_GetConstructionUtility(team, grid_x, grid_y)`: for a building
-        // the tape is registered in the hash in all four 2Г—2 cells, but its
+        // the tape is registered in the hash in all four 2×2 cells, but its
         // `grid` is the anchor (top-left corner).
         let tape_grid = production::construction_utility(state, unit.team, unit.grid)
             .and_then(|id| state.unit(id))
@@ -798,9 +798,9 @@ pub(crate) fn get_target_unit_angle(state: &GameState, unit: &UnitInfo, move_to:
 /// already traveled from the center of its cell to the site center
 /// (`OffsetDrawZones(DIRECTION_OFFSETS[angle] * 8)`, `TAPE_STEPS` ticks).
 ///
-/// For a 2Г—2 tape the builder stands in one of its four cells, so entry is
+/// For a 2×2 tape the builder stands in one of its four cells, so entry is
 /// always diagonal: `в€’1` on the side where the anchor matched its cell.
-/// For a 1Г—1 tape (engineer) the builder is exactly on its cell вЂ” there is no entry.
+/// For a 1×1 tape (engineer) the builder is exactly on its cell — there is no entry.
 fn tape_enter_direction(state: &GameState, unit: &UnitInfo) -> (i32, i32) {
     let Some(tape) =
         production::construction_utility(state, unit.team, unit.grid).and_then(|id| state.unit(id))
@@ -825,7 +825,7 @@ fn tape_enter_direction(state: &GameState, unit: &UnitInfo) -> (i32, i32) {
 ///
 /// The builder's pixel is the center of its cell plus `32 * enter` (entry into the tape) plus
 /// `32 * leave` (exit). `x / 64` of that sum gives the cell shift:
-/// `enter + leave >= 1` в†’ `+1`, `<= -2` в†’ `-1`, otherwise the cell does not change.
+/// `enter + leave >= 1` → `+1`, `<= -2` → `-1`, otherwise the cell does not change.
 fn tape_leave_shift(enter: i32, leave: i32) -> i16 {
     match enter + leave {
         sum if sum >= 1 => 1,
@@ -839,13 +839,13 @@ fn tape_leave_shift(enter: i32, leave: i32) -> i16 {
 /// The positioning loop is ported: `INIT в†’ ENTER`, `DEINIT в†’ LEAVE`,
 /// final rotation `Paths_UpdateAngle` toward [`get_target_unit_angle`], `moved` up to 4, then
 /// `RestoreOrders`. As in C++, while the builder has not turned to the center, `moved`
-/// **does not grow** вЂ” first rotation in place, then sliding (four steps
+/// **does not grow** — first rotation in place, then sliding (four steps
 /// `OffsetDrawZones` of 8 px).
 ///
-/// `move_to` вЂ” the exit target (C++ `move_to_grid_x/move_to_grid_y`): on
+/// `move_to` — the exit target (C++ `move_to_grid_x/move_to_grid_y`): on
 /// LEAVE completion C++ recomputes the cell from the pixel position
-/// (`grid_x = x / GFX_MAP_TILE_SIZE`) вЂ” the builder ends up in the tape cell
-/// closest to the target, and then walks (`ActivateEngineer` в†’ `ORDER_MOVE`).
+/// (`grid_x = x / GFX_MAP_TILE_SIZE`) — the builder ends up in the tape cell
+/// closest to the target, and then walks (`ActivateEngineer` → `ORDER_MOVE`).
 pub(crate) fn position_in_tape(state: &mut GameState, unit: &mut UnitInfo, move_to: Point) {
     ai_task_flag(state, "Positioning in tape");
 
@@ -867,21 +867,21 @@ pub(crate) fn position_in_tape(state: &mut GameState, unit: &mut UnitInfo, move_
         unit.moved = 0;
 
         if unit.unit_type == UnitType::MasterBuilder {
-            // `PrepareConstructionSite` + `ScaleUnit(this, SHRINK)` вЂ” P3/P5.
+            // `PrepareConstructionSite` + `ScaleUnit(this, SHRINK)` — P3/P5.
             let _ = scale_unit(unit, UnitOrderState::Shrink);
         } else if unit.unit_type == UnitType::Constructor
             && old_state == UnitOrderState::TapePositioningEnter
         {
             // `PrepareConstructionSite` has already been done by `StartBuilding`
             // (the site is placed immediately on order, see
-            // `production::deploy_construction_site`). C++ turns the builder once more by 45В°
+            // `production::deploy_construction_site`). C++ turns the builder once more by 45°
             // (`Paths_UpdateAngle(this, (angle + 1) & 0x07)`) and
             // draws the working pose `DrawSpriteFrame(image_index + 16)`; the frame
             // is chosen by the renderer from `ORDER_BUILD`/`BUILD_IN_PROGRESS`.
             let target_angle = (i32::from(unit.angle) + 1) & 0x07;
             let _ = paths_update_angle(unit, target_angle);
         } else if old_state != UnitOrderState::TapePositioningEnter {
-            // `Hash_MapHash.Remove(this)` в†’ `grid_x = x / GFX_MAP_TILE_SIZE` в†’
+            // `Hash_MapHash.Remove(this)` → `grid_x = x / GFX_MAP_TILE_SIZE` →
             // `Hash_MapHash.Add(this)`: the cell is recomputed from the pixel
             // position after four 8 px shifts.
             let angle = get_target_unit_angle(state, unit, move_to);
@@ -967,7 +967,7 @@ pub fn paths_get_angle(x: i32, y: i32) -> i32 {
 /// Copies `UnitInfo::UpdateAngle` (`unitinfo.cpp:1161`) in the part affecting
 /// the simulation: for a unit with `TURRET_SPRITE` the turret rotates with the hull
 /// (`turret_angle = (turret_angle + image_diff) & 7`, where `image_diff` is the same
-/// 45В° step). The frame cache (`image_index`/`turret_image_index`/draw zones) вЂ” UI,
+/// 45° step). The frame cache (`image_index`/`turret_image_index`/draw zones) — UI,
 /// not stored in max_core.
 pub fn paths_update_angle(unit: &mut UnitInfo, angle: i32) -> bool {
     if i32::from(unit.angle) == angle {
@@ -998,10 +998,10 @@ pub fn paths_update_angle(unit: &mut UnitInfo, angle: i32) -> bool {
 /// `GroundPath::UpdateUnitAngle` (`groundpath.cpp:430`).
 ///
 /// C++ calls this from `UnitInfo::Move` when a cell completes
-/// (`moved == GFX_MAP_TILE_SIZE`): the hull makes **one** 45В° step toward
+/// (`moved == GFX_MAP_TILE_SIZE`): the hull makes **one** 45° step toward
 /// the next route step (if any), rather than turning instantly.
 /// The next `GroundPath::Execute` finishes turning the unit and only then
-/// starts movement вЂ” so rotation and movement are always consistent.
+/// starts movement — so rotation and movement are always consistent.
 ///
 /// The function is extracted for tests: in [`unit_move`] the same step is performed on
 /// a `PathStep` snapshot, to avoid holding a `unit.path` borrow while
@@ -1016,7 +1016,7 @@ pub fn ground_path_update_unit_angle(unit: &mut UnitInfo, path: &GroundPath) -> 
     }
 }
 
-/// One arrow of the unit route preview вЂ” `GroundPath::Draw`/`AirPath::Draw`
+/// One arrow of the unit route preview — `GroundPath::Draw`/`AirPath::Draw`
 /// (`groundpath.cpp:436-556`, `airpath.cpp:297-360`) feed
 /// `Paths_DrawMarker(window, angle, x, y, color)` (`paths.cpp:376`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1025,10 +1025,10 @@ pub struct PathMarker {
     pub x: i32,
     /// Anchor in world pixels.
     pub y: i32,
-    /// Direction 0..7 (`Paths_GetAngle` order) вЂ” the triangle points this way.
+    /// Direction 0..7 (`Paths_GetAngle` order) — the triangle points this way.
     pub angle: u8,
-    /// `true` вЂ” reachable within the current turn's movement points (`COLOR_GREEN`),
-    /// `false` вЂ” a later turn (`COLOR_BLUE`).
+    /// `true` — reachable within the current turn's movement points (`COLOR_GREEN`),
+    /// `false` — a later turn (`COLOR_BLUE`).
     pub this_turn: bool,
 }
 
@@ -1045,13 +1045,13 @@ pub const PATH_MARKER_POINTS: [[(i32, i32); 3]; 8] = [
     [(-8, -8), (0, 12), (12, 0)],
 ];
 
-/// Route preview markers of a unit вЂ” `GroundPath::Draw` (`groundpath.cpp:436`) and
+/// Route preview markers of a unit — `GroundPath::Draw` (`groundpath.cpp:436`) and
 /// `AirPath::Draw` (`airpath.cpp:297`).
 ///
 /// The marker colors encode the turn in which the unit reaches the cell: C++ walks
 /// the remaining path spending the **current** movement points
 /// (`limited_speed = speed * 4 + move_fraction`, the quarter-point scale of
-/// `Access_IsAccessible`, diagonal steps cost 1.5Г—); once the points run out the cell
+/// `Access_IsAccessible`, diagonal steps cost 1.5×); once the points run out the cell
 /// is drawn `COLOR_BLUE` (a later turn) and the next turn refills them from
 /// `ATTRIB_SPEED * 4`. Cells reachable this turn are `COLOR_GREEN`.
 ///
@@ -1107,7 +1107,7 @@ pub(crate) fn path_markers(state: &GameState, unit: &UnitInfo) -> Vec<PathMarker
 
                     limited_speed -= cost;
                 } else {
-                    // `groundpath.cpp:496` вЂ” the destination marker of a route is
+                    // `groundpath.cpp:496` — the destination marker of a route is
                     // always "this turn" (the loop forces `limited_speed = -1`).
                     limited_speed = -1;
                 }
@@ -1169,7 +1169,7 @@ pub(crate) fn path_markers(state: &GameState, unit: &UnitInfo) -> Vec<PathMarker
 
 ///
 /// Returns `false` if the unit lacks speed (the step does not start).
-/// `real_time` вЂ” the `GameManager_RealTime` setting: the step does not spend `speed`.
+/// `real_time` — the `GameManager_RealTime` setting: the step does not spend `speed`.
 pub fn paths_calculate_step(
     unit: &mut UnitInfo,
     cost: i32,
@@ -1246,7 +1246,7 @@ pub fn paths_calculate_step(
     }
 }
 
-/// `Paths_TakeStep` (`airpath.cpp:458`) вЂ” charging one cell of **air** movement.
+/// `Paths_TakeStep` (`airpath.cpp:458`) — charging one cell of **air** movement.
 ///
 /// `AirPath::Execute` spends `speed` not per pixel but once per
 /// `m_length % max_velocity == 0` step (`airpath.cpp:272-278`): `m_length` counts
@@ -1344,7 +1344,7 @@ impl<'a> OrderContext<'a> {
     ///
     /// C++ `Land()` shifts `shadow_offset` by `+8` on every animation step
     /// (`unitinfo.cpp:3848-3849`) and on the final step clears `HOVERING` and calls
-    /// `Redraw()` (`:1452-1459`), which sets the offset from the flag вЂ” `(-64, -64)`
+    /// `Redraw()` (`:1452-1459`), which sets the offset from the flag — `(-64, -64)`
     /// for a hovering aircraft, `(0, 0)` otherwise. The offset lives in
     /// [`max_types::unit::UnitPresentation`] (the C++ `UnitInfo` field, V70), so the
     /// update goes through the presentation table, not [`UnitInfo`].
@@ -1400,7 +1400,7 @@ impl<'a> OrderContext<'a> {
     pub fn move_finished(&mut self, mode: bool) {
         move_finished(&mut self.unit, mode, self.world.disable_fire);
 
-        // `Ai_CheckMines(this)` (`ai.cpp:365`) вЂ” the minelayer reports to teams.
+        // `Ai_CheckMines(this)` (`ai.cpp:365`) — the minelayer reports to teams.
         if matches!(
             self.unit.unit_type,
             UnitType::MineLayer | UnitType::SeaMineLayer
@@ -1485,7 +1485,7 @@ fn execute_move(ctx: &mut OrderContext<'_>) -> bool {
         }
     } else if ctx.unit.flags & MISSILE_UNIT != 0 {
         // C++ `UnitInfo::ExecuteMove`: a missile without a path explodes on the current
-        // cell вЂ” the parent strikes, the missile itself is destroyed.
+        // cell — the parent strikes, the missile itself is destroyed.
         if let Some(parent_id) = ctx.unit.parent_unit {
             let position = ctx.unit.grid;
             ctx.world.end_attack(ctx.id);
@@ -1579,7 +1579,7 @@ fn ground_path_execute(ctx: &mut OrderContext<'_>) -> bool {
             ctx.unit.state = UnitOrderState::ExecutingOrder;
             ctx.move_finished(true);
         } else {
-            // `ClearUnitList()` вЂ” removing the group order (P5 access).
+            // `ClearUnitList()` — removing the group order (P5 access).
             ctx.blocked_on_path_request(true);
         }
         return false;
@@ -1717,7 +1717,7 @@ fn ground_path_execute(ctx: &mut OrderContext<'_>) -> bool {
     }
 }
 
-/// `AirPath::Execute` (`airpath.cpp:175-295`) вЂ” an aircraft flies **in pixels**
+/// `AirPath::Execute` (`airpath.cpp:175-295`) — an aircraft flies **in pixels**
 /// along the straight segment built by `Paths_GetAirPath`: `m_step_x += m_delta_x`,
 /// `position = (m_step >> 16) + m_start`, `unit->x/y` is the sprite position and
 /// `grid_x/grid_y` are only recomputed from it (`>> 6`). The angle is `m_angle`
@@ -1737,7 +1737,7 @@ fn ground_path_execute(ctx: &mut OrderContext<'_>) -> bool {
 /// invisible unit; `GameManager_PlayerTeam` is a local UI field, so the port takes
 /// the single per-tick step (DESIGN 6.1).
 ///
-/// Returns `false` always: the cell is not completed by [`unit_move`] вЂ” the pixel
+/// Returns `false` always: the cell is not completed by [`unit_move`] — the pixel
 /// position is the state, so `InTransition` is not entered for aircraft.
 fn air_path_execute(ctx: &mut OrderContext<'_>, path: &AirPath) -> bool {
     ctx.data.move_to = Point::new(path.end_x, path.end_y);
@@ -1749,7 +1749,7 @@ fn air_path_execute(ctx: &mut OrderContext<'_>, path: &AirPath) -> bool {
 
     if dx == 0 && dy == 0 && path.length <= 0 {
         // `AirPath::Execute` (`airpath.cpp:281-283`): the last pixel step calls
-        // `Paths_FinishMove` вЂ” the arrival is not a plain "blocked" end of move.
+        // `Paths_FinishMove` — the arrival is not a plain "blocked" end of move.
         paths_finish_move(ctx);
         return false;
     }
@@ -1757,9 +1757,9 @@ fn air_path_execute(ctx: &mut OrderContext<'_>, path: &AirPath) -> bool {
     if ctx.unit.is_air() {
         // C++ `AirPath::Execute` (`airpath.cpp:186-199`): the speed and engine
         // check is **inside** `if (unit->flags & MOBILE_AIR_UNIT)`, and the speed
-        // compared is the usable one (with a group order вЂ” `group_speed - 1`). For
+        // compared is the usable one (with a group order — `group_speed - 1`). For
         // projectiles (`MISSILE_UNIT`, `speed = 0` from `SC_ATTRI`) there is no
-        // such check вЂ” they fly by `m_length` and finish with `Paths_FinishMove`.
+        // such check — they fly by `m_length` and finish with `Paths_FinishMove`.
         let mut speed = ctx.unit.speed;
 
         if ctx.unit.group_speed > 0 {
@@ -1865,7 +1865,7 @@ fn air_path_execute(ctx: &mut OrderContext<'_>, path: &AirPath) -> bool {
     }
 
     if path.length <= 0 {
-        // `m_length == 0` (`airpath.cpp:281-283`) в†’ `Paths_FinishMove`: on the end
+        // `m_length == 0` (`airpath.cpp:281-283`) → `Paths_FinishMove`: on the end
         // cell the route is over; short of it the route was clamped by `speed`
         // (`Paths_GetAirPath`), and the oracle re-requests the rest of the segment
         // and finishes the move for this turn (`airpath.cpp:437-444`).
@@ -1886,7 +1886,7 @@ fn air_path_execute(ctx: &mut OrderContext<'_>, path: &AirPath) -> bool {
     false
 }
 
-/// `Paths_FinishMove` (`airpath.cpp:408-456`) вЂ” the air path is exhausted
+/// `Paths_FinishMove` (`airpath.cpp:408-456`) — the air path is exhausted
 /// (`m_length == 0`): the unit lands into a bay, starts loading into a transport, or
 /// finishes its move.
 ///
@@ -1900,7 +1900,7 @@ fn air_path_execute(ctx: &mut OrderContext<'_>, path: &AirPath) -> bool {
 /// the caller [`air_path_execute`], which checks the end cell before calling this
 /// function — so here "at the path end" always means "at the order destination".
 fn paths_finish_move(ctx: &mut OrderContext<'_>) {
-    // `unit->Redraw()` вЂ” the shadow of a hovering aircraft; the presentation layer
+    // `unit->Redraw()` — the shadow of a hovering aircraft; the presentation layer
     // recomputes it from `HOVERING` (`air_shadow_offset`).
     ctx.unit.path = None;
 
@@ -1937,7 +1937,7 @@ fn paths_finish_move(ctx: &mut OrderContext<'_>) {
     ctx.blocked_on_path_request(true);
 }
 
-/// `UnitsManager_LoadUnit` (`units_manager.cpp:5027`) вЂ” an air unit that finished its
+/// `UnitsManager_LoadUnit` (`units_manager.cpp:5027`) — an air unit that finished its
 /// path over its own landing pad or hangar starts landing instead of stopping.
 ///
 /// Returns `true` when the order was taken over; the caller then skips the rest of
@@ -1982,7 +1982,7 @@ fn load_unit(ctx: &mut OrderContext<'_>) -> bool {
     false
 }
 
-/// `BuilderPath::Execute` (`builderpath.cpp`) вЂ” the builder's step to the target.
+/// `BuilderPath::Execute` (`builderpath.cpp`) — the builder's step to the target.
 fn builder_path_execute(ctx: &mut OrderContext<'_>) -> bool {
     let target = ctx.data.move_to;
     let Some(step) = pathfinding::builder_path_step(ctx.world, &ctx.unit, target) else {
@@ -2015,16 +2015,16 @@ fn builder_path_execute(ctx: &mut OrderContext<'_>) -> bool {
 /// if (grid_x || grid_y) {                     // :229
 ///     if (MISSILE_UNIT) Paths_DrawMissile(unit, position_x, position_y);  // :231
 /// }
-/// unit->OffsetDrawZones(offset_x, offset_y);  // :240 вЂ” x/y := position
+/// unit->OffsetDrawZones(offset_x, offset_y);  // :240 — x/y := position
 /// unit->grid_x = unit->x >> 6;                 // :241-242
 /// --m_length;                                  // :244
 /// ```
 ///
-/// `m_delta_*` вЂ” the 22-bit step fraction (pixels/tick), `m_start_*` вЂ” the pixel
-/// of the launch cell center, `m_length` вЂ” the number of ticks (в‰€ the number of cells of distance).
+/// `m_delta_*` — the 22-bit step fraction (pixels/tick), `m_start_*` — the pixel
+/// of the launch cell center, `m_length` — the number of ticks (≈ the number of cells of distance).
 /// Result: the projectile traverses **the same segment** as in the original, not an 8-direction
 /// polyline over cells. The cell (`grid`) is recomputed from the pixel, and
-/// the trail (`Paths_DrawMissile`) is placed from "was в†’ became" вЂ” also along the line.
+/// the trail (`Paths_DrawMissile`) is placed from "was → became" — also along the line.
 fn missile_path_execute(ctx: &mut OrderContext<'_>, path: &AirPath) {
     let mut path = *path;
 
@@ -2083,7 +2083,7 @@ fn missile_path_execute(ctx: &mut OrderContext<'_>, path: &AirPath) {
     }
 
     // `Paths_FinishMove` (`airpath.cpp:408-420`) for `MISSILE_UNIT`:
-    // `UnitsManager_EndAttack` в†’ `parent->Attack(grid_x, grid_y)` в†’
+    // `UnitsManager_EndAttack` → `parent->Attack(grid_x, grid_y)` →
     // `UnitsManager_DestroyUnit(unit)`.
     ctx.unit.path = None;
 
@@ -2095,20 +2095,20 @@ fn missile_path_execute(ctx: &mut OrderContext<'_>, path: &AirPath) {
     }
 }
 
-/// `Paths_DrawMissile` (`airpath.cpp:362-406`) вЂ” the trail behind a flying projectile.
+/// `Paths_DrawMissile` (`airpath.cpp:362-406`) — the trail behind a flying projectile.
 ///
 /// C++ on every projectile cell transition (`AirPath::Execute`,
 /// `airpath.cpp:229-232`, the `grid_x || grid_y` branch for `MISSILE_UNIT`) calls
 /// `Paths_DrawMissile` and places **three** effect units on the cell the projectile
 /// leaves:
-/// * `ROCKET` в†’ `RKTSMOKE` (5 frames `D_RKTSMOKE`), `TORPEDO` в†’ `TRPBUBLE`
+/// * `ROCKET` → `RKTSMOKE` (5 frames `D_RKTSMOKE`), `TORPEDO` → `TRPBUBLE`
 ///   (3 frames `D_TRPBUBLE`);
 /// * `UnitsManager_DeployUnit(..., skip_map_status_update = true)` with flags from
 ///   `SC_UNITS`: both have `EXPLODING|ANIMATED|MISSILE_UNIT` (`TRPBUBLE` also
 ///   `GROUND_COVER`), so `UnitInfo` immediately gets
 ///   `ORDER_EXPLODE`/`ORDER_STATE_DESTROY` (`units_manager.cpp:2390-2393`);
 /// * frames are advanced by `UnitsManager_ProgressExplosion` (`units_manager.cpp:4006`):
-///   `moved & 1` в†’ `image_index + 1`, removal at `image_index ==
+///   `moved & 1` → `image_index + 1`, removal at `image_index ==
 ///   `image_index_max` (4 for smoke, 2 for bubbles);
 /// * `OffsetDrawZones` spreads the three particles along the segment "old projectile pixel
 ///   в†’ new pixel" at 0, 1/3 and 2/3 вЂ” this is drawing only (`unit->x/y` of the
@@ -2119,9 +2119,9 @@ fn missile_path_execute(ctx: &mut OrderContext<'_>, path: &AirPath) {
 /// on visibility: in C++ `Paths_DrawMissile` is called only with
 /// `IsVisibleToTeam(GameManager_PlayerTeam)`, but `GameManager_PlayerTeam` is a
 /// local UI field, and binding to it would diverge client states
-/// (DESIGN В§6.1). Particle visibility is set by `UnitInfo::InitStealthStatus`
+/// (DESIGN §6.1). Particle visibility is set by `UnitInfo::InitStealthStatus`
 /// (own team; `skip_map_status_update = true`), so foreign trails are not
-/// drawn вЂ” as in C++.
+/// drawn — as in C++.
 fn spawn_missile_trail(
     state: &mut GameState,
     unit: &UnitInfo,
@@ -2154,7 +2154,7 @@ fn spawn_missile_trail(
             // 0, 1/3 and 2/3 of the segment.
             particle.x = (start_x + delta_x * index / 3) as u16;
             particle.y = (start_y + delta_y * index / 3) as u16;
-            // Visibility вЂ” like `UnitInfo::InitStealthStatus` at
+            // Visibility — like `UnitInfo::InitStealthStatus` at
             // `UnitsManager_DeployUnit`: the particle is seen only by its own team
             // (`Paths_DrawMissile` skips `Access_UpdateMapStatus`).
             state.write_unit(particle_id, particle);
@@ -2329,7 +2329,7 @@ fn unit_move(ctx: &mut OrderContext<'_>) {
     // (`Paths_DrawMissile`, `airpath.cpp:229-232`).
 
     // C++ `Move()` at `moved == GFX_MAP_TILE_SIZE`:
-    // `path_steps[step_index]->x -= offset_x` вЂ” the step is "eaten" by the transition.
+    // `path_steps[step_index]->x -= offset_x` — the step is "eaten" by the transition.
     if let Some(UnitPath::Ground(path)) = ctx.unit.path.as_mut() {
         if let Some(step) = path.steps.get_mut(path.step_index as usize) {
             // An emergency stop that arrived while the hull was mid-cell emptied the
@@ -2362,7 +2362,7 @@ fn unit_move(ctx: &mut OrderContext<'_>) {
 
     // C++ `UnitInfo::Move` (`unitinfo.cpp:1835-1844`): when a cell is completed and
     // the order is `ORDER_BUILD` with a non-empty queue, the builder starts the next
-    // building on the cell it just entered вЂ” `UnitInfo::Build`:
+    // building on the cell it just entered — `UnitInfo::Build`:
     // `IssueBuildOrder(this, &grid_x, &grid_y, *build_list[0])` (the four anchors
     // around the builder, `units_manager.cpp:4998`), then `build_time` from
     // `BuildMenu_GetTurnsToBuild` and `StartBuilding()` at that site. This is the
@@ -2383,7 +2383,7 @@ fn unit_move(ctx: &mut OrderContext<'_>) {
             let _ = production::deploy_construction_site(ctx.world, ctx.id, head, site);
 
             if ctx.unit.unit_type == UnitType::Constructor {
-                // `StartBuilding`: the 2Г—2 constructor first centers on the tape.
+                // `StartBuilding`: the 2×2 constructor first centers on the tape.
                 ctx.set_new_order(
                     UnitOrder::AwaitTapePositioning,
                     UnitOrderState::TapePositioningInit,
@@ -2391,7 +2391,7 @@ fn unit_move(ctx: &mut OrderContext<'_>) {
             }
         } else {
             // `UnitInfo::Build` with a path: `IssueBuildOrder` failed (no passable
-            // anchor around the builder) в†’ `SetParent(nullptr)` +
+            // anchor around the builder) → `SetParent(nullptr)` +
             // `ClearBuildListAndPath`.
             ctx.unit.parent_unit = None;
             clear_build_list_and_path(&mut ctx.unit);
@@ -2399,7 +2399,7 @@ fn unit_move(ctx: &mut OrderContext<'_>) {
     }
 
     if ctx.unit.has_move_order() {
-        // `FollowUnit()` вЂ” group order (P5 access).
+        // `FollowUnit()` — group order (P5 access).
     }
 
     // The C++ repeat-transition loop (`while (IN_TRANSITION &&
@@ -2433,7 +2433,7 @@ fn perform_auto_survey(ctx: &mut OrderContext<'_>) {
         ctx.unit.auto_survey = false;
     } else {
         // C++ `UnitsManager_PerformAutoSurvey` (`units_manager.cpp:2584-2603`):
-        // `if (!unit->GetTask()) Ai_EnableAutoSurvey(unit);` вЂ” the task is created
+        // `if (!unit->GetTask()) Ai_EnableAutoSurvey(unit);` — the task is created
         // **once**; the surveyor then owns it and is re-entered through the
         // "movement finished" reminder. The port used to create a fresh
         // `TaskAutoSurvey` on every tick (two tasks per move), so the surveyor
@@ -2496,7 +2496,7 @@ fn process_order_transform(ctx: &mut OrderContext<'_>) {
     match ctx.unit.state {
         UnitOrderState::Init => {
             // `UnitsManager_DeployMasterBuilderInit`:
-            //   DeployConstructionSiteUtilities(MININGST) вЂ” P5 access;
+            //   DeployConstructionSiteUtilities(MININGST) — P5 access;
             //   SetOrderState(PROGRESS_TRANSFORMING);
             //   SetNewOrderInt(AWAIT_TAPE_POSITIONING, TAPE_POSITIONING_INIT).
             ctx.unit.state = UnitOrderState::ProgressTransforming;
@@ -2506,7 +2506,7 @@ fn process_order_transform(ctx: &mut OrderContext<'_>) {
             );
         }
         UnitOrderState::ProgressTransforming => {
-            // TODO(P3/P5): `UnitsManager_DeployMasterBuilder` вЂ” destruction
+            // TODO(P3/P5): `UnitsManager_DeployMasterBuilder` — destruction
             // of the constructor and placement of the mine/generator/slab.
         }
         UnitOrderState::FinishTransforming => {

@@ -1,9 +1,9 @@
 //! Unit tests of the private lifecycle bookkeeping of [`crate::host`].
 //!
-//! The behavioural gates of the host (timeout в†’ fallback, `BuiltinForMatch`
+//! The behavioural gates of the host (timeout → fallback, `BuiltinForMatch`
 //! retirement, API refusal) are asserted through the public API in
 //! `max_drivers/tests/driver_host.rs`; here the internal `DriverSlotState`
-//! transitions and counters are pinned вЂ” they are not visible from outside.
+//! transitions and counters are pinned — they are not visible from outside.
 
 use max_core::geo::Point;
 use max_core::observer::{PlayerView, Visibility};

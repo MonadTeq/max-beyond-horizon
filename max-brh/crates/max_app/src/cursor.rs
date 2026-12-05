@@ -386,7 +386,7 @@ fn draw_attack_power_bar(
         }
     };
 
-    // `draw_box(data, cursor->width, 0, 0, 36, 4, COLOR_BLACK)` вЂ” the frame is
+    // `draw_box(data, cursor->width, 0, 0, 36, 4, COLOR_BLACK)` — the frame is
     // inclusive: 37 pixels wide, 5 rows tall.
     for x in 0..=36 {
         put(lrx + x, lry, 0);

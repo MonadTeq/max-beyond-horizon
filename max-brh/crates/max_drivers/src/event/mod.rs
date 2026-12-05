@@ -29,7 +29,7 @@
 //!    neither hangs the application.
 //!
 //! The thread is a **detail** (§4.6.4 item 1): spawned in
-//! [`PlayerDriver::configure`], joined in [`PlayerDriver::shutdown`]; the WASM tier (Ф4)
+//! [`PlayerDriver::configure`], joined in [`PlayerDriver::shutdown`]; the WASM tier (P4)
 //! uses [`ThreadMode::Inline`], which runs the same engine inside `poll`.
 
 use std::time::Duration;
@@ -87,7 +87,7 @@ pub enum ThreadMode {
     /// A `std::thread` per driver slot — the desktop form.
     #[default]
     Threaded,
-    /// The engine runs inside `poll` — the WASM tier of Ф4, and the mode the tests use
+    /// The engine runs inside `poll` — the WASM tier of P4, and the mode the tests use
     /// to prove that the engine does not depend on the thread.
     Inline,
 }

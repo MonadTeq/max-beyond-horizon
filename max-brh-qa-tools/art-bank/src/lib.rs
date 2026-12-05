@@ -18,7 +18,7 @@
 //! seams     all adjacent tile pairs ──outer 1-2 px──▶                report / gate
 //! freeze    the PNGs on disk ──SHA-256──▶                             meta/sources.sha256
 //! encode    the bank ──remaster-encode (ktx-rs)──▶                    target/remaster/*.ktx2 + manifest
-//! check     the bank + the .ktx2 ──decode──▶                          gates Г0–Г3 + HdStats accounting
+//! check     the bank + the .ktx2 ──decode──▶                          gates G0–G3 + HdStats accounting
 //! ```
 //!
 //! Phase 1 tried xBRZ on the unit body frames, Phase 3 rolled it back, and

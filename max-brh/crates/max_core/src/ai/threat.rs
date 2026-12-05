@@ -611,7 +611,7 @@ impl GameState {
         world.write_unit(id, unit);
     }
 
-    /// `Access_DrawUnit` (`access.cpp:691`) вЂ” the per-team visibility pass run by
+    /// `Access_DrawUnit` (`access.cpp:691`) — the per-team visibility pass run by
     /// `Access_UpdateMapStatus(unit, true)` for the unit being updated.
     ///
     /// Heat-map callouts (`Access_OnCellRevealed`) only fire when a cell becomes
@@ -635,7 +635,7 @@ impl GameState {
                 continue;
             }
 
-            // `heat_map->GetStealthSea(grid)` вЂ” a submerged unit inside the
+            // `heat_map->GetStealthSea(grid)` — a submerged unit inside the
             // team's sea-stealth coverage is spotted.
             if self.ai_heat_map_stealth_sea(team, grid_x, grid_y) != 0
                 && self.is_unit_under_water(unit)
@@ -643,7 +643,7 @@ impl GameState {
                 self.spot_by_team(unit.id, team);
             }
 
-            // `heat_map->GetStealthLand(grid)` вЂ” the same for commandos.
+            // `heat_map->GetStealthLand(grid)` — the same for commandos.
             if unit.unit_type == UnitType::Infiltrator
                 && self.ai_heat_map_stealth_land(team, grid_x, grid_y) != 0
             {
@@ -935,7 +935,7 @@ impl GameState {
         // flags (`Access_DrawUnit`). The scan loop below only records coverage: a
         // unit that moves into a cell the team has already scanned produces no
         // heat-map callout, so without this pass the mover stays invisible to
-        // that team вЂ” and its sentry units never receive a reaction
+        // that team — and its sentry units never receive a reaction
         // (`UnitsManager_ShouldAttack` requires `IsVisibleToTeam`).
         //
         // The removal pass (`mode = false`) is not repeated here: C++ calls it on

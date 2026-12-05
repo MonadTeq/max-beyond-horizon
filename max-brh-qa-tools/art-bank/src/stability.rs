@@ -5,7 +5,7 @@
 //! barely change. The quantizer confines every texel to the source frame's index
 //! set, which rules out an invented colour, but it cannot stop the *proportions*
 //! from jumping: a wing that flips between two neighbouring greys on every frame
-//! reads as flicker in the game while each individual frame still passes Г2.
+//! reads as flicker in the game while each individual frame still passes G2.
 //!
 //! This module measures that drift on the accepted index maps:
 //!

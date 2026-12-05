@@ -190,7 +190,7 @@ pub fn scale_of_tag(tag: &str) -> Option<u32> {
 /// Variant b of the art plan. Phase 1 applies it to **every** unit body frame: at
 /// ×2 a 4×4 UASTC block covers four source texels; at ×4 the xBRZ map is no
 /// longer block-constant, so the block still has to represent four *different*
-/// indices. Both cases drift, and only a lossless container keeps gate Г2 exact.
+/// indices. Both cases drift, and only a lossless container keeps gate G2 exact.
 /// The decoder must return the PNG bytes exactly; a single differing texel is a
 /// gate failure.
 pub fn transport_is_lossless(tag: &str) -> bool {
@@ -215,7 +215,7 @@ pub struct Asset {
     /// Palette indices the **original** frame used (`A != 0`), if the asset is an
     /// index map.
     ///
-    /// This is the reference of gate Г2 ("indices ⊆ source"): an xBRZ/quantized
+    /// This is the reference of gate G2 ("indices ⊆ source"): an xBRZ/quantized
     /// map may use only a subset of these indices, so containment must be tested
     /// against the original frame, not against the derived map. `None` for
     /// classes that are not index maps.
@@ -223,7 +223,7 @@ pub struct Asset {
     /// Painted source pixels per palette-cycle group
     /// ([`crate::scale::SPRITE_CYCLE_RANGES`]), if the asset is a unit sprite.
     ///
-    /// The reference of gate Г2″: a quantizer over a wrong preview palette keeps
+    /// The reference of gate G2″: a quantizer over a wrong preview palette keeps
     /// every index inside `origin_indices` (the collapsed slot *is* in the frame)
     /// while moving the whole smoke of a factory into the light slots.
     pub origin_cycle_groups: Option<[u32; crate::scale::SPRITE_CYCLE_RANGES.len()]>,
@@ -257,14 +257,14 @@ impl Asset {
         })
     }
 
-    /// Attaches the index set of the original frame (gate Г2's reference).
+    /// Attaches the index set of the original frame (gate G2's reference).
     pub fn with_origin_indices(mut self, indices: [bool; 256]) -> Self {
         self.origin_indices = Some(indices);
 
         self
     }
 
-    /// Attaches the palette-cycle group counts of the original frame (gate Г2″).
+    /// Attaches the palette-cycle group counts of the original frame (gate G2″).
     pub fn with_origin_cycle_groups(
         mut self,
         groups: [u32; crate::scale::SPRITE_CYCLE_RANGES.len()],

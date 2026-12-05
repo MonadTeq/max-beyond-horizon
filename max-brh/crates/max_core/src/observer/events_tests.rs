@@ -3,7 +3,7 @@
 //! history of the resync.
 //!
 //! The gate over a whole match ("event ⊆ observation", the Fair Play gate of phase
-//! Ф2) lives in `max_core/tests/observer_events.rs` / `max_drivers/tests/`; here the
+//! P2) lives in `max_core/tests/observer_events.rs` / `max_drivers/tests/`; here the
 //! rules are pinned one by one, because they are private to the projection: what makes
 //! a unit "spotted", when a disappearance is a destruction and when a capture, which
 //! complex transition is an `Industry` event, and how the window trims the history.

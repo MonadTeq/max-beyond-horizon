@@ -14,7 +14,7 @@
 //! write the simulation did not walk (save/load, transport/state synchronization)
 //! still leaves the sprite on its fallback route, and reading the simulation scan on
 //! the frame would then show the radar ahead of the unit — the manual defect
-//! «радар (scan) смещается раньше прибытия юнита».
+//! "the radar (scan) shifts before the unit arrives".
 //!
 //! This module therefore keeps a frame-only copy of the player's **current**
 //! coverage:
@@ -26,7 +26,7 @@
 //!   (`access.cpp:576`) darkens `MinimapFov` and clears `visible_to_team` of the
 //!   units in the cell, and `Access_UpdateMinimapFogOfWar` (`access.cpp:896`)
 //!   darkens every cell with `complete == 0`. A scanner that leaves therefore
-//!   closes the fog and hides the enemy again — «туман закрывается».
+//!   closes the fog and hides the enemy again — "the fog closes".
 //!
 //! It never writes to the simulation, is not part of `snapshot_bytes`/CRC and is
 //! rebuilt from the simulation for `dt <= 0` (QA/headless frames), so the golden
@@ -268,7 +268,7 @@ impl VisionView {
 /// * `is_visible_to_team` stays the gate for stealth: a land mine or a commando
 ///   inside the scan is not spotted by `DrawStealth` and must stay hidden, while
 ///   a unit spotted by fire outside the scan is hidden as well — the manual rule
-///   «видно только то, что реально попадает в зону scan»;
+///   "only what actually falls into the scan zone is visible";
 /// * for a `BUILDING` any of its 2×2 cells counts, like
 ///   `HeatMap::IsVisible(unit)` (`heatmap.cpp:170-181`) behind
 ///   `Access_IsVisibleOnHeatMap` (`access.cpp:538`).

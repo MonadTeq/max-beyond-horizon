@@ -23,7 +23,7 @@
 //!
 //! [`filter_for_ai`] is the same invariant expressed as a **pure filter**: it drops
 //! every event whose fact contradicts the view at the same `seq`. The host runs it as
-//! a safety net and the tests use it as the gate "event ⊆ observation" (the Ф2
+//! a safety net and the tests use it as the gate "event ⊆ observation" (the P2
 //! Fair Play gate).
 //!
 //! # Aggregates for the resync (§4.6.4 item 3, owner decision 2026-12-02)
@@ -40,7 +40,7 @@
 //! `seq` is supplied by the caller (the application's facade version or a monotonic
 //! observation counter — a deterministic integer, never wall-clock time, N9). Two
 //! runs of the same match produce the same event stream with the same `seq` values,
-//! which is what the Ф2 gate "determinism of the driver RNG" relies on.
+//! which is what the P2 gate "determinism of the driver RNG" relies on.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1323,7 +1323,7 @@ impl AiEventFilterReport {
 ///
 /// The host runs this as a safety net between the projection and the driver channel:
 /// a bug in a future event source cannot leak hidden state through the event stream.
-/// The tests use it as the Ф2 gate "event ⊆ observation": over a whole match nothing
+/// The tests use it as the P2 gate "event ⊆ observation": over a whole match nothing
 /// may be dropped, and a deliberately leaky event must be dropped.
 pub fn filter_for_ai(
     view: &PlayerView,

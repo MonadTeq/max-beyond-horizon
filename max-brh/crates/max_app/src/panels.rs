@@ -2902,7 +2902,7 @@ fn unit_rows(
         // The icon family of this row is the **cargo** family, not the worker one:
         // `GameManager_UpdateInfoDisplay` (`game_manager.cpp:7772-7775`) draws
         // `_(d28b)` with `ReportStats_CargoIcons[cargo_type * 2]` — `SI_RAW` for a
-        // mine (the manual defect «у шахты TOTAL индицируется иконками рабочих»).
+        // mine (the manual defect "a mine's TOTAL is indicated by worker icons").
         assign_row(
             &mut rows,
             2,

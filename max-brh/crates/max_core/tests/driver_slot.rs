@@ -1,8 +1,8 @@
 //! The engine seam of the modular AI: `SlotDriver` + `TurnEvent::Driver`.
 //!
-//! `max-brh-docs/architecture/ai-plugin-design.md` В§3.3. The gates:
+//! `max-brh-docs/architecture/ai-plugin-design.md` §3.3. The gates:
 //!
-//! * **G1** вЂ” the default is `Builtin` for every slot: a match that never touches
+//! * **G1** — the default is `Builtin` for every slot: a match that never touches
 //!   the map is the match of the previous port bit for bit, and the map itself is
 //!   **not** part of the snapshot/CRC;
 //! * an `External` slot starts **without** `Ai_BeginTurn` (no built-in tasks are
@@ -72,7 +72,7 @@ fn every_slot_defaults_to_the_builtin_driver() {
 fn the_slot_map_is_not_part_of_the_snapshot() {
     // Gate G1 in its strongest form: assigning a driver changes nothing the
     // simulation digests see. The map is match configuration (like the seed), not
-    // state (`ai-plugin-design.md` В§3.3 item 1).
+    // state (`ai-plugin-design.md` §3.3 item 1).
     let mut universe = world();
     let before = digests(&universe);
 

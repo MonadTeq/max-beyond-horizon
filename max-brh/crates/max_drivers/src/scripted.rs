@@ -1,6 +1,6 @@
 //! The scripted demo driver — a deterministic, dependency-free [`PlayerDriver`].
 //!
-//! Phase Ф1 of `ai-plugin-design.md` §7: a demonstration order source that proves the
+//! Phase P1 of `ai-plugin-design.md` §7: a demonstration order source that proves the
 //! contract end to end without an LLM, a network or a plugin runtime. It is the
 //! reference implementation of "orders are built with the **same** `Command`
 //! constructors as the menus" (`max_core::order_build`) and of the determinism gate

@@ -12,7 +12,7 @@
 //!
 //! `match_seed` is the same seed the replay header carries (`LocalSetup.seed` /
 //! `LobbyGameSettings.rng_seed`), so a replayed match reproduces the driver's dice
-//! exactly, and two runs of one seed produce identical commands (the Ф2 gate
+//! exactly, and two runs of one seed produce identical commands (the P2 gate
 //! "determinism of the driver RNG").
 //!
 //! The hash is FNV-1a 64 over a fixed byte layout with a domain separator, finished by

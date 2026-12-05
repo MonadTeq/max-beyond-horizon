@@ -2532,7 +2532,7 @@ fn an_orthogonal_cell_costs_one_movement_point() {
 ///
 /// `NewOrderWhileScaling` (`units_manager.cpp:2529`) resets `scaler_adjust` to 0 when
 /// an order arrives during the growth; `SetNewOrderInt` then stores the current order
-/// as the prior one вЂ” for a unit already in `AWAIT_SCALING/EXPAND` the prior becomes
+/// as the prior one — for a unit already in `AWAIT_SCALING/EXPAND` the prior becomes
 /// `AWAIT_SCALING`, and `RestoreOrders` (which keeps the pair for buildings) can
 /// never leave the animation. `Access_AreTaskEventsPending` counts
 /// `ORDER_AWAIT_SCALING`, so the turn-close drain of a match with such a unit never

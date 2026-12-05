@@ -11,29 +11,29 @@
 //! a build from source:
 //!
 //! ```text
-//! # option 1 РІР‚вЂќ system SDL3 (Linux: apt install libsdl3-dev; Windows: vcpkg):
+//! # option 1 — system SDL3 (Linux: apt install libsdl3-dev; Windows: vcpkg):
 //! cargo run -p max_render --features sdl --example window
 //!
-//! # option 2 РІР‚вЂќ SDL3 is built from source (cmake required; docker/CI):
+//! # option 2 — SDL3 is built from source (cmake required; docker/CI):
 //! cargo run -p max_render --features sdl-from-source --example window
 //! ```
 //!
 //! Running without the `sdl` feature gives a compilation error in the calling code
-//! (the module simply does not exist) РІР‚вЂќ this is deliberate: SDL must not leak into pure tests.
+//! (the module simply does not exist) — this is deliberate: SDL must not leak into pure tests.
 //!
 //! # High DPI, fullscreen and focus (task 1.4.2)
 //!
 //! The window is created with `SDL_WINDOW_HIGH_PIXEL_DENSITY`, so the renderer owns
-//! a real pixel drawable: at 150% Windows scaling a 640Р“вЂ”480-point window has a
-//! 960Р“вЂ”720-pixel output. [`FrameScale`] is computed from the **pixel** output
+//! a real pixel drawable: at 150% Windows scaling a 640×480-point window has a
+//! 960×720-pixel output. [`FrameScale`] is computed from the **pixel** output
 //! ([`ScreenGeometry`]), the frame stays nearest-neighbour and letterboxed, and a
-//! mouse point is mapped points РІвЂ вЂ™ pixels РІвЂ вЂ™ frame. That keeps the picture crisp
-//! instead of letting the OS stretch a 640Р“вЂ”480 back buffer bilinearly.
+//! mouse point is mapped points → pixels → frame. That keeps the picture crisp
+//! instead of letting the OS stretch a 640×480 back buffer bilinearly.
 //!
 //! `Alt+Enter` toggles borderless desktop fullscreen, as in the C++ oracle
 //! (`Svga_ToggleFullscreen`, `input.cpp`); `--fullscreen` opens the window in it.
 //! A fullscreen transition, a DPI/display-scale change, a resize and a monitor
-//! move only recompute the geometry РІР‚вЂќ the logical 640Р“вЂ”480 frame is unchanged.
+//! move only recompute the geometry — the logical 640×480 frame is unchanged.
 //!
 //! Focus/minimize/occlusion change **drawing only** ([`PresentationState`]):
 //! [`SdlWindow::present`] skips the upload while the window is hidden, but
@@ -99,9 +99,9 @@ pub enum WindowKey {
     /// `GNW_KB_KEY_KP_MINUS` are the ASCII codes `43`/`45` of the printable
     /// `+`/`-` (`input.cpp:185-200`), and the game zooms on both spellings.
     Char(char),
-    /// Printable ASCII character with Alt held (`Alt+P` РІР‚вЂќ pause in the game).
+    /// Printable ASCII character with Alt held (`Alt+P` — pause in the game).
     Alt(char),
-    /// Any other key (modifiers, F-keys, РІР‚В¦).
+    /// Any other key (modifiers, F-keys, …).
     Other,
 }
 
@@ -150,7 +150,7 @@ pub enum WindowInput {
     },
 }
 
-/// Translates an SDL key with modifiers: `Alt+<printable>` РІвЂ вЂ™ [`WindowKey::Alt`]
+/// Translates an SDL key with modifiers: `Alt+<printable>` → [`WindowKey::Alt`]
 /// (C++ `GNW_KB_KEY_LALT_P`).
 fn window_key_mod(code: Keycode, modifiers: Mod) -> WindowKey {
     let alt = modifiers.intersects(Mod::LALTMOD | Mod::RALTMOD);
@@ -206,8 +206,8 @@ pub fn quantize_wheel_axis(delta: f32, remainder: &mut f32) -> i32 {
     notches
 }
 
-/// `Alt+Enter` / `Alt+KpEnter` РІР‚вЂќ the fullscreen shortcut of the C++ oracle
-/// (`input.cpp:307-310` РІвЂ вЂ™ `Svga_ToggleFullscreen`).
+/// `Alt+Enter` / `Alt+KpEnter` — the fullscreen shortcut of the C++ oracle
+/// (`input.cpp:307-310` → `Svga_ToggleFullscreen`).
 ///
 /// Handled in [`SdlWindow::poll_input`] as a presentation action: it is not
 /// forwarded to the UI as a key, so a menu cannot interpret it as `Enter`.
@@ -220,7 +220,7 @@ pub fn is_toggle_fullscreen_shortcut(code: Keycode, modifiers: Mod) -> bool {
 /// Window/frame output initialization error.
 #[derive(Debug)]
 pub struct WindowError {
-    /// The stage at which the error occurred (`init`, `video`, `window`, РІР‚В¦).
+    /// The stage at which the error occurred (`init`, `video`, `window`, …).
     pub stage: &'static str,
     /// SDL message.
     pub message: String,
@@ -317,7 +317,7 @@ pub struct SdlWindow {
     uploaded_frame: Option<Vec<u8>>,
     events: EventPump,
     title: String,
-    /// Logical frame size (640Р“вЂ”480 in UI mode).
+    /// Logical frame size (640×480 in UI mode).
     base_size: (u32, u32),
     /// Presentation scale of the render frame (`PixelPerfect` = 640×480).
     render_scale: RenderScale,
@@ -328,7 +328,7 @@ pub struct SdlWindow {
     resolution: Option<TargetResolution>,
     /// Window points / drawable pixels / frame layout in pixels.
     geometry: ScreenGeometry,
-    /// Focus/minimize/occlusion РІР‚вЂќ drawing decisions only.
+    /// Focus/minimize/occlusion — drawing decisions only.
     presentation: PresentationState,
     /// Anti-aliasing of the presentation (effective: `Off` after a GPU fallback).
     aa: AaMode,
@@ -362,7 +362,7 @@ pub struct SdlWindow {
     /// Sub-notch part of the wheel delta (`mouse_wheel_remainder_y`, `mouse.c:47`).
     wheel_remainder: f32,
     /// A layout or visibility change asks for one extra frame.
-    /// Cursor cache: key (`CursorId | frame << 8`) РІвЂ вЂ™ SDL cursor.
+    /// Cursor cache: key (`CursorId | frame << 8`) → SDL cursor.
     cursors: HashMap<u32, Cursor>,
     /// Which key is currently installed (the SDL cursor lives in this cache).
     active_cursor: Option<u32>,
@@ -583,11 +583,11 @@ impl SdlWindow {
         Self::new_scaled(title, width, height, Some(1))
     }
 
-    /// Creates a `width*scale Р“вЂ” height*scale` window (points); `scale = None` РІР‚вЂќ
+    /// Creates a `width*scale × height*scale` window (points); `scale = None` —
     /// pick an integer scale for the desktop (the default, item F).
     ///
     /// The window requests `SDL_WINDOW_HIGH_PIXEL_DENSITY`: the drawable is the
-    /// real pixel buffer (at 150% DPI a 640Р“вЂ”480-point window has 960Р“вЂ”720 pixels),
+    /// real pixel buffer (at 150% DPI a 640×480-point window has 960×720 pixels),
     /// and [`Self::present`] lays the frame out in those pixels with the
     /// fractional fit of [`ScreenGeometry`]. The window is resizable.
     pub fn new_scaled(
@@ -1313,7 +1313,7 @@ impl SdlWindow {
         );
     }
 
-    /// Window point (points) РІвЂ вЂ™ frame coordinates (for clicks at scale РІвЂ°В  1).
+    /// Window point (points) → frame coordinates (for clicks at scale ≠ 1).
     pub fn window_to_frame(&self, x: i32, y: i32) -> Option<(i32, i32)> {
         self.geometry.window_to_frame(x, y)
     }
@@ -1397,7 +1397,7 @@ impl SdlWindow {
     ///
     /// The frame is not stretched over the whole window: [`FrameScale`] computes an integer
     /// scale and centers it, and black bars remain around it. Thus every
-    /// pixel of the 640Р“вЂ”480 frame remains a square `NР“вЂ”N` block on any
+    /// pixel of the 640×480 frame remains a square `N×N` block on any
     /// monitor (item F), and the mouse is translated back through
     /// [`Self::window_to_frame`].
     ///
@@ -1846,13 +1846,13 @@ impl SdlWindow {
     /// Polls the event queue and returns the events to the UI layer.
     ///
     /// Mouse coordinates are translated from window points to the logical frame
-    /// through [`Self::window_to_frame`] (points РІвЂ вЂ™ pixels РІвЂ вЂ™ frame): at 150% DPI a
-    /// click in a 640Р“вЂ”480-point window still arrives at the UI as a 640Р“вЂ”480-frame
-    /// point. A click on a black bar outside the frame yields `(-1, -1)` РІР‚вЂќ the UI
+    /// through [`Self::window_to_frame`] (points → pixels → frame): at 150% DPI a
+    /// click in a 640×480-point window still arrives at the UI as a 640×480-frame
+    /// point. A click on a black bar outside the frame yields `(-1, -1)` — the UI
     /// ignores it.
     ///
     /// `running == false` means the window was closed (`Quit`); Esc does **not** close
-    /// the window at this level РІР‚вЂќ the UI decides itself (in the menu РІР‚вЂќ exit, in a subscreen РІР‚вЂќ
+    /// the window at this level — the UI decides itself (in the menu — exit, in a subscreen —
     /// back). For the old "Esc closes the window" behavior there is [`Self::poll`].
     ///
     /// `Alt+Enter` toggles fullscreen here (presentation only, the oracle's
@@ -1862,7 +1862,7 @@ impl SdlWindow {
     pub fn poll_input(&mut self) -> (bool, Vec<WindowInput>) {
         let mut running = true;
         let mut inputs = Vec::new();
-        // The window may have been resized since the previous frame РІР‚вЂќ update the layout before
+        // The window may have been resized since the previous frame — update the layout before
         // recomputing the mouse coordinates.
         self.refresh_layout();
         let mut geometry = self.geometry;
@@ -2009,11 +2009,11 @@ impl SdlWindow {
 }
 
 /// P4 (TC-1107): window events that carry no input and must not
-/// stop the loop РІР‚вЂќ focus loss/gain (alt-tab), minimize,
+/// stop the loop — focus loss/gain (alt-tab), minimize,
 /// restore, show/hide/redraw, cursor enter/leave.
 ///
 /// With them the window stays alive: `poll_input` returns `running = true`, and
-/// the next frame is drawn as usual. An explicit predicate РІР‚вЂќ so that this behavior
+/// the next frame is drawn as usual. An explicit predicate — so that this behavior
 /// is visible in the code and is checked by a test without a real window.
 pub fn window_event_is_input_neutral(event: WindowEvent) -> bool {
     matches!(

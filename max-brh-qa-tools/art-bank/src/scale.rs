@@ -11,7 +11,7 @@
 //! * The preview is mapped back to an index with **nearest-neighbour
 //!   quantization over the source frame's own index set** (the plan's §3). xBRZ
 //!   blends corner pixels, so a naive `R` channel upscale would invent indices;
-//!   the quantizer is what makes gate Г2 ("indices ⊆ source") hold by
+//!   the quantizer is what makes gate G2 ("indices ⊆ source") hold by
 //!   construction. The tie-break is deterministic: on equal RGB distance the
 //!   candidate of the **same palette class as the texel's source anchor**
 //!   (animated cycle slot or static slot) wins, and inside a class the smaller
@@ -120,7 +120,7 @@ pub const SPRITE_CYCLE_RANGES: [(u8, u8); 6] =
 /// colour are interchangeable for it. When the preview is not the game's palette
 /// (the `COLOR.PAL` magenta placeholder) every smoke shade ties and the lower index
 /// wins — the source distribution over the cycle groups is then destroyed. This
-/// count is the reference of gate Г2″ (the bank keeps the group distribution).
+/// count is the reference of gate G2″ (the bank keeps the group distribution).
 pub fn frame_cycle_groups(frame: &SpriteFrame) -> [u32; SPRITE_CYCLE_RANGES.len()] {
     let mut counts = [0_u32; SPRITE_CYCLE_RANGES.len()];
 
@@ -137,7 +137,7 @@ pub fn frame_cycle_groups(frame: &SpriteFrame) -> [u32; SPRITE_CYCLE_RANGES.len(
 
 /// The `A != 0` index set of a source frame.
 ///
-/// Gate Г2's reference. A quantized map may only use these indices — that is what
+/// Gate G2's reference. A quantized map may only use these indices — that is what
 /// keeps team slots from "расползаться" (the plan's risk table).
 pub fn frame_index_set(frame: &SpriteFrame) -> [bool; 256] {
     let mut present = [false; 256];

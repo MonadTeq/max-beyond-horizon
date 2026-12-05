@@ -15,7 +15,7 @@
 //! * the script is deterministic and testable without an API (`DeterministicMicro` is a
 //!   pure function of the plan and the observation).
 //!
-//! # Interface status (Ф2)
+//! # Interface status (P2)
 //!
 //! The scaffold is the design's: [`MicroScript`] is the seam a real port-level script
 //! (the behaviour tree of §4.6.8, or a custom executor) plugs into. The shipped

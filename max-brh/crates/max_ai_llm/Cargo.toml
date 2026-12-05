@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 description = "M.A.X. BRH: the LLM player driver — prompt compactor, OpenAI-compatible client, tool-call validation"
 
-# Layer: an adapter over the driver contract (`ai-plugin-design.md` §5, Ф2). It depends
+# Layer: an adapter over the driver contract (`ai-plugin-design.md` §5, P2). It depends
 # on the injection layer (`max_drivers`: `PlayerDriver`, the ownership filter, the
 # driver seed), on the simulation facade (`max_core`: the `PlayerView` projection and
 # the shared `Command` constructors) and on the protocol DTOs (`max_types`) — never on

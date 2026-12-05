@@ -1,117 +1,122 @@
-// settings.jsonc — конфигурация окна клиента M.A.X. : Beyond Rust Horizon.
+// settings.jsonc — client window configuration of M.A.X. : Beyond Rust Horizon.
 //
-// Назначение: разрешение рендера, сглаживание и параметры окна. Все параметры —
-// только презентация: симуляция, snapshot/CRC, сессия и golden 1:1 от них не
-// зависят.
+// Purpose: render resolution, antialiasing and window parameters. All settings
+// are presentation only: the simulation, snapshot/CRC, the session and the 1:1
+// golden do not depend on them.
 //
-// Приоритет: CLI > settings.jsonc > дефолт.
-//   • --resolution WxH      заменяет display.resolution (целевой размер окна);
-//   • --hd / --hd-scale N   заменяют display.scale;
-//   • --aa off|fxaa|smaa    заменяет display.aa;
+// Priority: CLI > settings.jsonc > default.
+//   • --resolution WxH      replaces display.resolution (target window size);
+//   • --hd / --hd-scale N   replace display.scale;
+//   • --aa off|fxaa|smaa    replaces display.aa;
 //   • --bloom off|on, --bloom-intensity N (0..100), --bloom-radius N (1..4),
 //     --bloom-flash-intensity N (0..100), --bloom-flash-radius N (1..4),
 //     --bloom-fuel-intensity N (0..100)
-//                           заменяют display.bloom / display.bloom_intensity /
+//                           replace display.bloom / display.bloom_intensity /
 //                           display.bloom_radius / display.bloom_flash_intensity /
 //                           display.bloom_flash_radius / display.bloom_fuel_intensity
-//                           по отдельности;
-//   • --scale N             заменяет window.scale;
-//   • --fullscreen          включает window.fullscreen;
-//   • --settings ПУТЬ       читает другой файл вместо этого.
-// Конфликты видны при запуске: display.scale должен совпадать с S цели
-// display.resolution, а window.scale не сочетается с display.resolution
-// (цель уже задаёт точный размер окна); --resolution не сочетается с --scale.
-// Файл читается один раз при запуске; выбор разрешения, сглаживания или
-// свечения в диалоге Setup главного меню (Resolution / Antialiasing / Glow*)
-// применяется на лету, но файл не перезаписывает — чтобы закрепить выбор между
-// запусками, укажите его здесь.
+//                           individually;
+//   • --scale N             replaces window.scale;
+//   • --fullscreen          enables window.fullscreen;
+//   • --settings PATH       reads another file instead of this one.
+// Conflicts are visible at launch: display.scale must match the target S of
+// display.resolution, and window.scale cannot be combined with
+// display.resolution (the target already sets the exact window size);
+// --resolution cannot be combined with --scale.
+// The file is read once at launch; choosing a resolution, antialiasing or glow
+// in the main-menu Setup dialog (Resolution / Antialiasing / Glow*) applies on
+// the fly but does not rewrite the file — to keep the choice across launches,
+// set it here.
 //
-// Формат — JSONC: разрешены комментарии // и /* … */ и запятые в конце строк.
-// Неизвестные секции и параметры — ошибка запуска (защита от опечаток).
+// Format — JSONC: // and /* … */ comments and trailing commas are allowed.
+// Unknown sections and keys are a launch error (protection against typos).
 
 {
-  // ── Секция display: разрешение и сглаживание окна (презентация) ─────────
-  // display.scale и display.resolution — два способа назвать S одного и того же
-  // рендер-кадра; если заданы оба, S должны совпадать, иначе запуск остановится
-  // с понятной ошибкой. Можно задать только одно (второе — закомментировать).
+  // ── display section: window resolution and antialiasing (presentation) ──
+  // display.scale and display.resolution are two ways to name the S of one
+  // render frame; if both are set, the S values must match, otherwise launch
+  // stops with a clear error. Only one can be set (comment out the other).
   "display": {
-    // Кратность S: 1 = 640x480 (pixel-perfect, байт-в-байт golden 1:1),
-    //              2 = 1280x960 (HD x2), 4 = 2560x1920 (HD x4).
-    // Ремастер поставляется только в x2 и x4; другие числа запрещены.
-    // НЕ ЗАДАНА — АВТО-режим (adaptive-scale.md): при старте, ресайзе окна и
-    // входе/выходе из полного экрана S выбирается как наибольший из {1,2},
-    // у которого рендер-кадр 640x480·S покрывает контент-область окна — кадр
-    // показывается 1:1 или уменьшается (суперсэмплинг); окно крупнее кадра x2
-    // его растягивает. Авто-S не поднимается до 4: CPU-кадр 2560x1920 ~67 мс
-    // (~15 fps, дёрганья), поэтому S=4 — только явный выбор (display.scale: 4
-    // или --hd-scale 4). Явное значение (или "resolution", или
-    // --hd/--hd-scale/--resolution/--scale N, или выбор Resolution в Setup)
-    // отключает адаптив и закрепляет S.
+    // Scale factor S: 1 = 640x480 (pixel-perfect, byte-for-byte 1:1 golden),
+    //                 2 = 1280x960 (HD x2), 4 = 2560x1920 (HD x4).
+    // The remaster ships in x2 and x4 only; other values are rejected.
+    // UNSET — AUTO mode (adaptive-scale.md): at start, on window resize and on
+    // entering/leaving fullscreen, S is the largest of {1,2} whose 640x480·S
+    // render frame covers the window content area — the frame is shown 1:1 or
+    // downscaled (supersampling); a window larger than the x2 frame upscales
+    // it. Auto-S never goes up to 4: the CPU frame at 2560x1920 takes ~67 ms
+    // (~15 fps, stutter), so S=4 is an explicit choice only (display.scale: 4
+    // or --hd-scale 4). An explicit value (either "resolution", or
+    // --hd/--hd-scale/--resolution/--scale N, or Resolution in Setup) disables
+    // the adaptive mode and pins S.
     // "scale": 2,
-    // Целевое разрешение ОКНА строкой (window-resolutions.md): окно
-    // открывается точно WxH точек, S выводится из цели — наибольший S из
-    // {1,2,4}, у которого рендер-кадр 640·S × 480·S ещё помещается в окно.
-    // Девять стандартных значений:
+    // Target WINDOW resolution as a string (window-resolutions.md): the window
+    // opens at exactly WxH points, S is derived from the target — the largest
+    // S of {1,2,4} whose 640·S × 480·S render frame still fits the window.
+    // Nine standard values:
     //   640x480 (S=1), 800x600 (S=1), 1024x768 (S=1), 1280x960 (S=2),
     //   1280x720 (S=1), 1366x768 (S=1), 1600x900 (S=1), 1920x1080 (S=2),
     //   1920x1440 (S=2).
-    // Скрытый legacy-alias 2560x1920 (S=4) принимается для старых файлов, но в
-    // диалоге Setup не предлагается. У 16:9-целей кадр вписывается дробно, по
-    // бокам — чёрные поля (letterbox). Чтобы использовать — закомментируйте
-    // "scale" выше и раскомментируйте строку ниже.
+    // The hidden legacy alias 2560x1920 (S=4) is accepted for old files but is
+    // not offered in the Setup dialog. For 16:9 targets the frame fits
+    // fractionally, with black bars (letterbox) on the sides. To use it,
+    // comment out "scale" above and uncomment the line below.
     // "resolution": "640x480"
 
-    // GPU-сглаживание кадра (gpu-aa-design.md), строка:
-    //   "off"  — без сглаживания (по умолчанию): кадр уходит в окно как есть,
-    //            исторический путь SDL3 Canvas — байт-в-байт;
-    //   "fxaa" — один проход FXAA в разрешении кадра (Vulkan/SPIR-V) перед
-    //            выводом в окно: сглаживает края, плоские участки не меняет;
-    //   "smaa" — три прохода SMAA (обнаружение краёв -> веса смешивания ->
-    //            смешивание соседей) с эталонными LUT AreaTex/SearchTex;
-    //            дороже FXAA на ~0.1 мс при S=2 (profiling.md).
-    // Числа (2, 4, ...) из прежнего SSAA — ошибка запуска: сглаживание больше
-    // не множитель рендера, кадр всегда S. Симуляция, snapshot/CRC и golden 1:1
-    // от режима не зависят.
-    // При S = 1 (в т.ч. у целей 640x480, 800x600, 1024x768, 1280x720, 1366x768,
-    // 1600x900) сглаживание принудительно "off" (golden 1:1 байт-в-байт).
-    // Флаг --aa off|fxaa|smaa заменяет это значение; диалог Setup главного меню
-    // (Antialiasing) меняет его на лету (файл не перезаписывается).
+    // GPU frame antialiasing (gpu-aa-design.md), a string:
+    //   "off"  — no antialiasing (default): the frame goes to the window as
+    //            is, the historical SDL3 Canvas path — byte-for-byte;
+    //   "fxaa" — one FXAA pass at frame resolution (Vulkan/SPIR-V) before the
+    //            window output: smooths edges, leaves flat areas untouched;
+    //   "smaa" — three SMAA passes (edge detection -> blend weights ->
+    //            neighbour blending) with the reference AreaTex/SearchTex LUTs;
+    //            ~0.1 ms more expensive than FXAA at S=2 (profiling.md).
+    // Numbers (2, 4, ...) of the former SSAA are a launch error: antialiasing
+    // is no longer a render multiplier, the frame is always S. The simulation,
+    // snapshot/CRC and the 1:1 golden do not depend on the mode.
+    // At S = 1 (including the 640x480, 800x600, 1024x768, 1280x720, 1366x768,
+    // 1600x900 targets) antialiasing is forced to "off" (1:1 golden,
+    // byte-for-byte).
+    // The --aa off|fxaa|smaa flag replaces this value; the main-menu Setup
+    // dialog (Antialiasing) changes it on the fly (the file is not rewritten).
     "aa": "off",
 
-    // Мягкое свечение (bloom-design.md):
-    //   "bloom": "off" | "on" — сам эффект (по умолчанию "on": решение владельца
-    //     2026-12-05; "off" — кадр байт-в-байт);
-    //   "bloom_intensity": 0..100 (%) — сила ореола заводских огней (по
-    //     умолчанию 50);
-    //   "bloom_radius": 1..4 — размер ореола в логических пикселях 640x480
-    //     (по умолчанию 2);
-    //   "bloom_flash_intensity": 0..100 (%) — сила ореола взрывов/выстрелов (по
-    //     умолчанию 80 — интенсивнее базового);
-    //   "bloom_flash_radius": 1..4 — размер ореола взрывов/выстрелов (по
-    //     умолчанию 3 — больше базового);
-    //   "bloom_fuel_intensity": 0..100 (%) — сила зелёного ореола полоски
-    //     топлива в аллокации шахты и у бензовозов (по умолчанию 30 — умеренная).
-    // Светятся: точные цвета ярких фаз циклических слотов палитры 17-20
-    // (бирюза электростанции, (20,96,132)) и 21-24 (оранжевые огни,
-    // (180,100,0)); замеренные палитровые цвета вспышек взрывов/выстрелов —
-    // (252,252,144), (252,252,0), (252,168,0), (252,68,0) — и яркие зелёные
-    // полоски топлива (108,168,12), (92,156,8), (128,184,24). Тёмные фазы,
-    // серый дым 25-30, маяки шахт, белое ядро взрыва (это же цвет текста/UI) и
-    // вода в маску не входят. Ореол мигает вместе с фазой цикла — как в
-    // оригинале; у взрыва светится только яркая фаза кадра.
-    // Пайплайн — презентация only: маски эмиссива читаются из кадра ДО
-    // сглаживания, сам ореол добавляется ПОСЛЕ AA, до блита (две маски
-    // ¼-разрешения — огни/топливо и вспышки — со своими радиусами и силой;
-    // 7 проходов GPU, аддитивный композит). Симуляция, snapshot/CRC и golden
-    // 1:1 не зависят.
-    // При S = 1 (в т.ч. у целей 640x480, 800x600, 1024x768, 1280x720, 1366x768,
-    // 1600x900) эффект принудительно "off" (golden 1:1 байт-в-байт).
-    // Значение вне диапазона — ошибка запуска (не тихий дефолт). Флаги
+    // Soft glow (bloom-design.md):
+    //   "bloom": "off" | "on" — the effect itself (default "on": owner decision
+    //     2026-12-05; "off" — the frame is byte-for-byte);
+    //   "bloom_intensity": 0..100 (%) — halo strength of factory lights
+    //     (default 50);
+    //   "bloom_radius": 1..4 — halo size in 640x480 logical pixels
+    //     (default 2);
+    //   "bloom_flash_intensity": 0..100 (%) — halo strength of explosions/shots
+    //     (default 80 — stronger than the base);
+    //   "bloom_flash_radius": 1..4 — halo size of explosions/shots
+    //     (default 3 — larger than the base);
+    //   "bloom_fuel_intensity": 0..100 (%) — strength of the green halo of the
+    //     fuel bar in the mine allocation and on fuel trucks (default 30 —
+    //     moderate).
+    // Glowing: the exact colours of the bright phases of palette cycle slots
+    // 17-20 (power plant turquoise, (20,96,132)) and 21-24 (orange lights,
+    // (180,100,0)); the measured palette colours of explosion/shot flashes —
+    // (252,252,144), (252,252,0), (252,168,0), (252,68,0) — and the bright
+    // green fuel bars (108,168,12), (92,156,8), (128,184,24). Dark phases, grey
+    // smoke 25-30, mine beacons, the white explosion core (the same colour as
+    // the text/UI) and water are outside the mask. The halo blinks with the
+    // cycle phase — as in the original; for an explosion only the bright phase
+    // of the frame glows.
+    // The pipeline is presentation-only: emission masks are read from the
+    // frame BEFORE antialiasing, the halo itself is added AFTER AA, before the
+    // blit (two quarter-resolution masks — lights/fuel and flashes — with
+    // their own radii and strength; 7 GPU passes, additive composite). The
+    // simulation, snapshot/CRC and the 1:1 golden do not depend on it.
+    // At S = 1 (including the 640x480, 800x600, 1024x768, 1280x720, 1366x768,
+    // 1600x900 targets) the effect is forced to "off" (1:1 golden,
+    // byte-for-byte).
+    // A value out of range is a launch error (not a silent default). The flags
     // --bloom off|on, --bloom-intensity N, --bloom-radius N,
     // --bloom-flash-intensity N, --bloom-flash-radius N, --bloom-fuel-intensity N
-    // заменяют эти значения; строки Glow:/Glow intensity:/Glow radius: диалога
-    // Setup главного меню меняют базовые значения на лету (файл не
-    // перезаписывается).
+    // replace these values; the Glow:/Glow intensity:/Glow radius: rows of the
+    // main-menu Setup dialog change the base values on the fly (the file is not
+    // rewritten).
     "bloom": "on",
     "bloom_intensity": 50,
     "bloom_radius": 2,
@@ -119,98 +124,106 @@
     "bloom_flash_radius": 3,
     "bloom_fuel_intensity": 30,
 
-    // GPU-адаптер (Vulkan), на котором создаётся устройство AA-пути
-    // (gpu-aa-design.md). SDL 3.5 выбирает физический адаптер сам и даёт только
-    // выбор класса — отсюда два вида значений:
-    //   "auto"                  — SDL выбирает сам (по умолчанию; строка
-    //                             "GPU adapter: Auto" диалога Setup);
-    //   "high-performance" / "low-power" — класс адаптера явно
-    //                             (дискретный / встроенный);
-    //   имя адаптера, как его сообщает драйвер ("NVIDIA GeForce RTX 3080 Ti",
-    //   "Intel(R) UHD Graphics 630") — выбор строки "GPU adapter" диалога
-    //   Setup; имя сопоставляется с классом при старте.
-    // Строка "GPU adapter" диалога Setup ПЕРЕЗАПИСЫВАЕТ значение этого ключа
-    // (комментарии файла сохраняются), поэтому выбор переживает перезапуск.
-    // Неизвестное имя (адаптер вынули, драйвер переименовал) — видимый fallback
-    // на адаптер по умолчанию со строкой в логе; запуск не падает.
+    // GPU adapter (Vulkan) on which the AA path creates its device
+    // (gpu-aa-design.md). SDL 3.5 picks the physical adapter itself and offers
+    // only the class choice — hence two kinds of values:
+    //   "auto"                  — SDL picks itself (default; the Setup dialog
+    //                             row "GPU adapter: Auto");
+    //   "high-performance" / "low-power" — the adapter class explicitly
+    //                             (discrete / integrated);
+    //   the adapter name as reported by the driver ("NVIDIA GeForce RTX 3080 Ti",
+    //   "Intel(R) UHD Graphics 630") — the choice of the Setup dialog row
+    //   "GPU adapter"; the name is matched to the class at launch.
+    // The Setup dialog row "GPU adapter" REWRITES this key (the file comments
+    // are preserved), so the choice survives a restart.
+    // An unknown name (the adapter was removed, the driver renamed it) — a
+    // visible fallback to the default adapter with a log line; launch does not
+    // fail.
     "gpu_adapter": "auto"
   },
 
-  // ── Секция llm: LLM-драйверы слотов (M-AI, Ф2) ─────────────────────────
-  // Документ SlotProviders (`max-brh-docs/architecture/ai-plugin-design.md`
-  // §5–6.3, N11): провайдер по умолчанию + переопределения на слот.
-  //   • Список доступных моделей — это РАЗНЫЕ значения provider.model в
-  //     "default" и во всех "slots": именно их перебирает ПКМ по кнопке
-  //     Computer на экране Players (builtin -> plugin -> llm.<модель> -> ...).
-  //   • Бейдж под кнопкой Computer показывает имя модели (манифест LLM-драйвера).
-  //   • Драйверы "llm.*" разрешаются по этому документу в начале партии;
-  //     модель, которой здесь нет, — отказ + фолбэк на встроенный ИИ (builtin).
-  //   • Без этой секции LLM в меню не предлагается (цикл builtin ⇄ plugin,
-  //     партия не ходит в сеть). Пустой "slots" — в цикле только модель "default".
-  // КЛЮЧ В ФАЙЛЕ НЕ ХРАНИТСЯ: api_key_env называет переменную окружения
-  // (PowerShell: $env:DEEPSEEK_API_KEY = "sk-..."). Литеральный "api_key"
-  // допустим только в ЛОКАЛЬНОМ файле, который не попадает в git:
-  // скопируйте этот файл в settings.local.jsonc (он в .gitignore) и запускайте
-  // с --settings settings.local.jsonc. В репозиторий ключ не коммитится.
-  // HTTPS: релизная сборка и смоук-скрипт собираются с фичей tls; для
-  // http/локального прокси (Ollama/vLLM) tls не нужен.
+  // ── llm section: LLM slot drivers (M-AI, P2) ───────────────────────────
+  // SlotProviders document (`max-brh-docs/architecture/ai-plugin-design.md`
+  // §5–6.3, N11): a default provider + per-slot overrides.
+  //   • The list of available models is the DIFFERENT provider.model values in
+  //     "default" and in all "slots": that is exactly what the RMB on the
+  //     Computer button cycles through on the Players screen
+  //     (builtin -> plugin -> llm.<model> -> ...).
+  //   • The badge under the Computer button shows the model name (the LLM
+  //     driver manifest).
+  //   • "llm.*" drivers are resolved through this document at match start; a
+  //     model missing here — refusal + fallback to the built-in AI (builtin).
+  //   • Without this section LLM is not offered in the menu (the cycle is
+  //     builtin ⇄ plugin, the match does not go online). An empty "slots" —
+  //     only the "default" model is in the cycle.
+  // THE KEY IS NOT STORED IN THE FILE: api_key_env names an environment
+  // variable (PowerShell: $env:DEEPSEEK_API_KEY = "sk-..."). A literal
+  // "api_key" is allowed only in a LOCAL file that never reaches git: copy this
+  // file to settings.local.jsonc (it is in .gitignore) and launch with
+  // --settings settings.local.jsonc. The key is never committed.
+  // HTTPS: the release build and the smoke script are built with the tls
+  // feature; for http/a local proxy (Ollama/vLLM) tls is not needed.
   "llm": {
-    // Провайдер слотов без переопределения. endpoint = base_url + /chat/completions.
+    // Provider of slots without an override. endpoint = base_url + /chat/completions.
     "default": {
       "provider": {
         "base_url": "https://api.deepseek.com",
-        // Дефолтная модель LLM-игрока — DeepSeek Flash (решение владельца 2026-12-02).
+        // Default LLM player model — DeepSeek Flash (owner decision 2026-12-02).
         "model": "deepseek-flash",
-        // Имя переменной окружения с ключом; сам ключ в репозиторий не попадает.
+        // Name of the environment variable with the key; the key itself never
+        // reaches the repository.
         "api_key_env": "DEEPSEEK_API_KEY",
-        // Температура воспроизводимости (§5.3). В режиме размышлений
-        // (show_reasoning: true) провайдер её игнорирует, и адаптер её НЕ отправляет:
-        // запрос несёт thinking + reasoning_effort вместо temperature. Значение
-        // остаётся здесь для обычного режима.
+        // Reproducibility temperature (§5.3). In reasoning mode
+        // (show_reasoning: true) the provider ignores it, and the adapter does
+        // NOT send it: the request carries thinking + reasoning_effort instead
+        // of temperature. The value stays here for the normal mode.
         "temperature": 0.0,
-        // Лимит выходных токенов. В режиме размышлений reasoning-токены входят в
-        // этот лимит, поэтому для tool_calls нужен запас: 4096 (решение владельца
-        // после первого смоука: 512 хватало только на рассуждения, commands=0).
+        // Output token limit. In reasoning mode the reasoning tokens count
+        // towards this limit, so tool_calls need headroom: 4096 (owner
+        // decision after the first smoke: 512 covered reasoning only,
+        // commands=0).
         "max_output_tokens": 4096,
-        // Режим размышлений DeepSeek (решение владельца 2026-12-02).
-        //   true  — в тело запроса добавляется "thinking": {"type": "enabled"}
-        //           и "reasoning_effort"; ответ reasoning_content разбирается как
-        //           ДИАГНОСТИКА: он идёт в отчёт драйвера (DriverReport.reasoning,
-        //           с обрезкой по лимиту) и в игровой лог отдельной записью
-        //           «AI thinking». Приказами он НЕ является: команды, как и раньше,
-        //           строятся только из tool_calls.
-        //   false — thinking не отправляется, а reasoning_content, который модель
-        //           может вернуть всё равно (deepseek-reasoner), игнорируется.
-        // Стоимость: reasoning-токены тарифицируются как выходные
-        // (usage.completion_tokens_details.reasoning_tokens, уже входят в
-        // completion_tokens); лимит на ход — budget.max_reasoning_tokens_per_turn.
+        // DeepSeek reasoning mode (owner decision 2026-12-02).
+        //   true  — "thinking": {"type": "enabled"} and "reasoning_effort" are
+        //           added to the request body; the reasoning_content response
+        //           is parsed as DIAGNOSTICS: it goes to the driver report
+        //           (DriverReport.reasoning, truncated to the limit) and to the
+        //           game log as a separate "AI thinking" entry. It is NOT an
+        //           order: commands, as before, are built from tool_calls only.
+        //   false — thinking is not sent, and reasoning_content, which the
+        //           model may still return (deepseek-reasoner), is ignored.
+        // Cost: reasoning tokens are billed as output (usage.
+        // completion_tokens_details.reasoning_tokens, already included in
+        // completion_tokens); the per-turn limit is
+        // budget.max_reasoning_tokens_per_turn.
         "show_reasoning": true,
-        // Глубина размышлений: "low" (дешевле, короче) или "high" (глубже; у
-        // DeepSeek это собственный дефолт, когда думает). Отправляется только при
+        // Reasoning depth: "low" (cheaper, shorter) or "high" (deeper; for
+        // DeepSeek this is its own default when it thinks). Sent only when
         // show_reasoning: true.
         "reasoning_effort": "low",
         "request_timeout_ms": 60000,
         "max_attempts": 3
       },
-      // Режим хода: "turn_based" (один батч на ход), "real_time", "hybrid".
+      // Turn mode: "turn_based" (one batch per turn), "real_time", "hybrid".
       "mode": "turn_based",
-      // Бюджеты §5.3: на ход, на партию и число вызовов на партию.
+      // Budgets §5.3: per turn, per match and the call count per match.
       "budget": {
         "max_input_tokens_per_turn": 8192,
         "max_input_tokens_match": 400000,
         "max_calls_per_match": 400,
-        // Отдельный лимит reasoning-токенов на ход (0 — без отдельного лимита).
-        // Перерасход: трасса обрезается в отчёте/логе, а ход закрывается Pass без
-        // нового запроса (лестница §4.5). Сами токены уже входят в
-        // completion_tokens, поэтому prompt-бюджет их не заменяет.
+        // Separate reasoning token limit per turn (0 — no separate limit).
+        // Overspend: the trace is truncated in the report/log, and the turn is
+        // closed with Pass without a new request (§4.5 ladder). The tokens
+        // themselves are already in completion_tokens, so the prompt budget
+        // does not replace them.
         "max_reasoning_tokens_per_turn": 2048
       }
     },
-    // Переопределения на слот: "RED"/"GREEN"/"BLUE"/"YELLOW". Пример модели,
-    // которая появится в цикле меню дополнительно к deepseek-flash.
-    // show_reasoning здесь показывает трассу размышлений именно этого слота:
-    // "AI thinking" в логе и DriverReport.reasoning; temperature в этом режиме
-    // игнорируется провайдером (адаптер её не отправляет).
+    // Per-slot overrides: "RED"/"GREEN"/"BLUE"/"YELLOW". An example model that
+    // appears in the menu cycle in addition to deepseek-flash.
+    // show_reasoning here shows the reasoning trace of this particular slot:
+    // "AI thinking" in the log and DriverReport.reasoning; temperature is
+    // ignored by the provider in this mode (the adapter does not send it).
     // "slots": {
     //   "GREEN": {
     //     "provider": {
@@ -228,34 +241,37 @@
     "slots": {}
   },
 
-  // ── Секция drivers: скриптовые ИИ-драйверы (цикл 6) ────────────────────────
-  // Тренировочное дерево (`plugin.bt-tree`) — второй внешний драйвер слота
-  // «Computer» после `plugin` в цикле экрана Players. Профиль стратегии — данные
-  // дерева (`max-brh-docs/development/scripted-ai-training.md` §2.1), он же
-  // показывается на бейдже слота (`bt-tree combined_arms`) и играет в партии.
-  // Допустимые токены: random, defensive, missiles, air, sea, scout_horde,
-  // tank_horde, fast_attack, combined_arms, espionage. По умолчанию
-  // (секция отсутствует) — combined_arms (решение владельца).
-  // Неизвестный токен — ошибка запуска (защита от опечаток), а не тихий дефолт.
+  // ── drivers section: scripted AI drivers (cycle 6) ─────────────────────
+  // The training tree (`plugin.bt-tree`) is the second external driver of the
+  // "Computer" slot after `plugin` in the Players screen cycle. The strategy
+  // profile is tree data (`max-brh-docs/development/scripted-ai-training.md`
+  // §2.1); it is shown on the slot badge (`bt-tree combined_arms`) and plays
+  // in the match.
+  // Accepted tokens: random, defensive, missiles, air, sea, scout_horde,
+  // tank_horde, fast_attack, combined_arms, espionage. Default (section
+  // absent) — combined_arms (owner decision).
+  // An unknown token is a launch error (protection against typos), not a
+  // silent default.
   "drivers": {
     "bt_tree": {
       "strategy": "combined_arms"
     }
   },
 
-  // ── Секция window: окно ────────────────────────────────────────────────
+  // ── window section: window ─────────────────────────────────────────────
   "window": {
-    // Целочисленный масштаб окна поверх рендер-кадра (640·S × 480·S): 1..=8,
-    // либо 0 — подобрать под рабочий стол. По умолчанию (0) окно занимает
-    // максимально возможную часть экрана при сохранении nearest-neighbour.
-    // Флаг --scale N заменяет это значение; N>0 — устаревший путь окна
-    // (pixel-perfect S=1, окно 640·N × 480·N, как до HD-дефолта) и отключает
-    // авто-S; 0 — снова авто при текущем S.
-    // С display.resolution НЕ сочетается: цель уже задаёт точный размер окна.
+    // Integer window scale on top of the render frame (640·S × 480·S): 1..=8,
+    // or 0 — fit the desktop. By default (0) the window takes the largest
+    // possible part of the screen while keeping nearest-neighbour.
+    // The --scale N flag replaces this value; N>0 — the legacy window path
+    // (pixel-perfect S=1, window 640·N × 480·N, as before the HD default) and
+    // disables auto-S; 0 — auto again at the current S.
+    // Cannot be combined with display.resolution: the target already sets the
+    // exact window size.
     "scale": 0,
 
-    // Полноэкранный безрамочный режим при запуске.
-    // Alt+Enter переключает его в игре; --fullscreen включает принудительно.
+    // Borderless fullscreen mode at launch.
+    // Alt+Enter toggles it in game; --fullscreen forces it on.
     "fullscreen": false
   }
 }

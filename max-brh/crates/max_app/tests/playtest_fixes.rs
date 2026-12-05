@@ -1,15 +1,15 @@
 //! Playtest defects of the in-game UI (2026-11-26):
 //!
-//! * the unit route preview (`GameManager_RenderScanRangeIndicators` в†’
-//!   `GroundPath::Draw`) вЂ” green markers are reachable this turn, blue ones in the
+//! * the unit route preview (`GameManager_RenderScanRangeIndicators` →
+//!   `GroundPath::Draw`) — green markers are reachable this turn, blue ones in the
 //!   following turns, and the unit walks the queued path when the turn is closed;
 //! * scrolling/zooming the map closes the open command popup
-//!   (`GameManager_UpdateMainMapView` в†’ `GameManager_DeinitPopupButtons`);
+//!   (`GameManager_UpdateMainMapView` → `GameManager_DeinitPopupButtons`);
 //! * the mouse cursor over UI windows: the hand over an actionable element, the
 //!   "no" sign (`CURSOR_UNIT_NO_GO`) over an element that cannot be activated.
 //!
 //! The tests use real frames (`Assets`/`.WRL`), require the game data next to the
-//! repository вЂ” like `unit_menu.rs` and `move_input.rs`.
+//! repository — like `unit_menu.rs` and `move_input.rs`.
 
 use std::path::{Path, PathBuf};
 
@@ -28,7 +28,7 @@ fn repo_path(relative: &str) -> PathBuf {
         .join(relative)
 }
 
-/// One human RED team, the rest вЂ” AI/empty.
+/// One human RED team, the rest — AI/empty.
 fn single_human() -> LocalSetup {
     let mut setup = LocalSetup::default();
     setup.world = 0;
@@ -60,7 +60,7 @@ fn app_with_assets() -> Option<App> {
     Some(app)
 }
 
-/// A local match through `App::start_local_game` вЂ” the same interactive loop as in
+/// A local match through `App::start_local_game` — the same interactive loop as in
 /// the window (`local_update`, `local_end_turn`, HUD orders).
 fn game_app() -> Option<App> {
     let mut app = app_with_assets()?;
@@ -202,14 +202,14 @@ fn route_arrows_split_this_turn_from_later_turns() {
 }
 
 /// The ordered route: the arrows of the selected unit show the queued path, and the
-/// order is not lost by closing the turn вЂ” the unit walks the route through the turn
-/// end (`GameManager_ProcessTick` в†’ `UnitsManager_ProcessOrders` в†’ `GroundPath::Execute`).
+/// order is not lost by closing the turn — the unit walks the route through the turn
+/// end (`GameManager_ProcessTick` → `UnitsManager_ProcessOrders` → `GroundPath::Execute`).
 ///
 /// Note: the port's local loop ticks the simulation during the player's turn, so the
 /// order starts executing right away; in the oracle `GAME_STATE_11_TURN_ACTIVE` gates
 /// `UnitsManager_ProcessOrders` and the unit waits for the turn end. The divergence is
-/// recorded in the defect report (turn-model task), the oracle-relevant part вЂ” the
-/// route arrows and that the turn end neither cancels nor rolls back the order вЂ” is
+/// recorded in the defect report (turn-model task), the oracle-relevant part — the
+/// route arrows and that the turn end neither cancels nor rolls back the order — is
 /// covered here.
 #[test]
 fn an_ordered_route_survives_the_turn_end_and_is_walked() {
@@ -231,7 +231,7 @@ fn an_ordered_route_survives_the_turn_end_and_is_walked() {
         })
         .expect("a free neighbouring cell");
 
-    // LMB on the destination вЂ” a `ORDER_MOVE` order (packet 38) with a route.
+    // LMB on the destination — a `ORDER_MOVE` order (packet 38) with a route.
     let point = screen_point(&app, target);
     let _ =
         lmb(&mut app, point.0, point.1);
@@ -373,7 +373,7 @@ fn scrolling_the_map_closes_the_unit_menu() {
     open_menu(&mut app, id);
     assert!(app.unit_menu().is_some());
 
-    // The pointer in the top scroll strip (`WINDOW_SCROLL_UP_WINDOW`, 50..590 Г— 0..8)
+    // The pointer in the top scroll strip (`WINDOW_SCROLL_UP_WINDOW`, 50..590 × 0..8)
     // and a few frames of edge scrolling. The default `click_scroll` scrolls only
     // while the LMB is held (`GameManager_SetGridOffset`, `game_manager.cpp:6352`).
     app.note_mouse_move(300, 2);
@@ -396,7 +396,7 @@ fn scrolling_the_map_closes_the_unit_menu() {
     );
 }
 
-/// No scrolling вЂ” no closing: the popup stays while the camera does not move
+/// No scrolling — no closing: the popup stays while the camera does not move
 /// (`GameManager_UpdateMainMapView` returns early when the view did not change).
 #[test]
 fn a_hover_without_scrolling_keeps_the_menu_open() {
@@ -407,7 +407,7 @@ fn a_hover_without_scrolling_keeps_the_menu_open() {
     let id = spawn(&mut app, UnitType::Tank);
     open_menu(&mut app, id);
 
-    // The pointer in the middle of the map вЂ” no scroll strip.
+    // The pointer in the middle of the map — no scroll strip.
     app.note_mouse_move(400, 200);
 
     for _ in 0..10 {
@@ -432,7 +432,7 @@ fn zooming_closes_the_unit_menu() {
     open_menu(&mut app, id);
 
     // The panel zoom button goes through `session_panel_button`
-    // в†’ `GameManager_UpdateMainMapView(MAP_VIEW_ZOOM, вЂ¦)`.
+    // → `GameManager_UpdateMainMapView(MAP_VIEW_ZOOM, …)`.
     let plus = max_render::layout::ZOOM_PLUS;
     let point = (plus.ulx + plus.width / 2, plus.uly + plus.height / 2);
     let _ =
@@ -495,7 +495,7 @@ fn the_mouse_wheel_zooms_the_map() {
 
 /// Over the command popup: the hand over an enabled item, `CURSOR_UNIT_NO_GO` over
 /// a disabled one (`Cursor_GetDefaultWindowCursor`, `cursor.cpp:57-73`; the popup
-/// buttons are `CURSOR_HAND` windows вЂ” `popupmenu.cpp:40`).
+/// buttons are `CURSOR_HAND` windows — `popupmenu.cpp:40`).
 #[test]
 fn the_cursor_is_a_hand_over_enabled_menu_items_and_no_go_over_disabled() {
     let Some(mut app) = game_app() else {
@@ -544,7 +544,7 @@ fn the_cursor_is_a_hand_over_panel_buttons_and_inactive_areas() {
         return;
     };
 
-    // `PanelButton::EndTurn` / `Center` / `Minimap2x` вЂ” real buttons of the 1:1 chrome.
+    // `PanelButton::EndTurn` / `Center` / `Minimap2x` — real buttons of the 1:1 chrome.
     for button in [
         max_app::panels::PanelButton::EndTurn,
         max_app::panels::PanelButton::Center,

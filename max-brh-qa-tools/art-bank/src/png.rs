@@ -192,7 +192,7 @@ pub fn diff(left: &[u8], right: &[u8]) -> Diff {
 /// The set of `R` values present in an RGBA8 index map (the palette indices of a
 /// frame).
 ///
-/// Gate Г2 of the art plan ("palette indices ⊆ source") is a containment test
+/// Gate G2 of the art plan ("palette indices ⊆ source") is a containment test
 /// against this set: a quantized HD frame may only use indices the original frame
 /// already used, so a team slot can never appear out of nowhere.
 ///

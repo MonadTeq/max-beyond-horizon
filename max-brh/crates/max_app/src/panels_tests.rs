@@ -855,8 +855,8 @@ fn mining_station_panel_shows_hits_cargo_total_without_speed() {
     assert_eq!(rows[3], None);
 }
 
-/// Regression for the manual defect «у шахты TOTAL индицируется иконками
-/// рабочих»: the complex stock row of a mine takes the **cargo** family.
+/// Regression for the manual defect "a mine's TOTAL is indicated by worker icons":
+/// the complex stock row of a mine takes the **cargo** family.
 ///
 /// Oracle: `GameManager_UpdateInfoDisplay` draws `_(d28b)` with
 /// `ReportStats_CargoIcons[cargo_type * 2]` (`game_manager.cpp:7772-7775`,
@@ -925,7 +925,7 @@ fn personnel_carrier_cargo_row_uses_the_land_icon() {
     );
 }
 
-/// Regression for the «заполнение наоборот» half of the same defect: a row with
+/// Regression for the "fill is the other way round" half of the same defect: a row with
 /// nothing left is drawn with the **empty** (`EI_*`, contour) pips, not with the
 /// full ones.
 ///

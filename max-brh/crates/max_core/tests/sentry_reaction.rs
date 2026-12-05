@@ -3,17 +3,17 @@
 //!
 //! # Oracle
 //!
-//! * `UnitsManager_CheckReaction` (`max-cpp-port/src/units_manager.cpp:4709`) вЂ”
+//! * `UnitsManager_CheckReaction` (`max-cpp-port/src/units_manager.cpp:4709`) —
 //!   `shots > 0`, no delayed reaction, `Access_IsWithinAttackRange`,
-//!   `Access_IsValidAttackTarget`, `UnitsManager_ShouldAttack` в†’ `ORDER_FIRE`;
-//! * `UnitsManager_ShouldAttack` (`units_manager.cpp:4623`) вЂ” the sentry branch
+//!   `Access_IsValidAttackTarget`, `UnitsManager_ShouldAttack` → `ORDER_FIRE`;
+//! * `UnitsManager_ShouldAttack` (`units_manager.cpp:4623`) — the sentry branch
 //!   `GameManager_PlayMode == PLAY_MODE_TURN_BASED || order == ORDER_SENTRY`
 //!   requires `unit2->IsVisibleToTeam(unit1->team)` first;
 //! * `UnitsManager_AddToDelayedReactionList` (`units_manager.cpp:3435`) and
-//!   `UnitsManager_CheckDelayedReactions` (`units_manager.cpp:4888`) вЂ” the
+//!   `UnitsManager_CheckDelayedReactions` (`units_manager.cpp:4888`) — the
 //!   trigger: a moving unit is queued and every other team checks reactions;
-//! * `Access_UpdateMapStatus` (`access.cpp:762`) в†’ `Access_DrawUnit`
-//!   (`access.cpp:691`) вЂ” the moved unit is spotted when its new cell lies
+//! * `Access_UpdateMapStatus` (`access.cpp:762`) → `Access_DrawUnit`
+//!   (`access.cpp:691`) — the moved unit is spotted when its new cell lies
 //!   inside a team's scan coverage; heat-map callouts alone
 //!   (`Access_OnCellRevealed`) only fire for cells that become covered.
 //!
@@ -61,7 +61,7 @@ fn set_sentry(state: &mut GameUniverse, id: UnitId) {
 
 /// Teleports a unit (the result of a finished move) and refreshes its coverage
 /// and visibility exactly like `UnitInfo::UpdateGridPosition` does
-/// (`write_unit` в†’ `Access_UpdateMapStatus(unit, false)` then `(unit, true)`).
+/// (`write_unit` → `Access_UpdateMapStatus(unit, false)` then `(unit, true)`).
 fn arrive(state: &mut GameUniverse, id: UnitId, grid: Point) {
     let mut unit = state.snapshot().unit(id).expect("unit").clone();
     unit.grid = grid;
@@ -75,7 +75,7 @@ fn arrive(state: &mut GameUniverse, id: UnitId, grid: Point) {
 fn sentry_fires_at_an_enemy_that_moves_into_range_and_scan() {
     let mut state = scenario();
     let red = spawn(&mut state, UnitType::Tank, TeamId::RED, Point::new(5, 5));
-    // TANK: range 4, scan 4 вЂ” start well outside both.
+    // TANK: range 4, scan 4 — start well outside both.
     let green = spawn(&mut state, UnitType::Tank, TeamId::GREEN, Point::new(20, 5));
     set_sentry(&mut state, red);
     state.update_visibility_status(false);
@@ -98,7 +98,7 @@ fn sentry_fires_at_an_enemy_that_moves_into_range_and_scan() {
         "Access_DrawUnit: the mover must be spotted inside the team's scanned cell"
     );
 
-    // `MoveFinished(mode = true)` вЂ” the packet 41 path: `delayed_reaction` and
+    // `MoveFinished(mode = true)` — the packet 41 path: `delayed_reaction` and
     // `AddToDelayedReactionList`.
     state.submit(Command::MoveFinished(Packet41MoveFinished::port_form(
         green, true,

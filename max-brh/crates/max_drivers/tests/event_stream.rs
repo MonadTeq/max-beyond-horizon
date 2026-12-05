@@ -1,4 +1,4 @@
-//! The Ф2 gates of the event **stream** itself (`ai-plugin-design.md` §4.6.3–§4.6.4):
+//! The P2 gates of the event **stream** itself (`ai-plugin-design.md` §4.6.3–§4.6.4):
 //! the overflow rule (drop-oldest + loss counter + full resync with aggregated history)
 //! and the **Fair Play** grep gate ("0 accesses to `GameState` from the driver thread").
 //!
@@ -202,7 +202,7 @@ fn an_event_overflow_resyncs_with_the_aggregated_history() {
     host.shutdown_all();
 }
 
-/// **Gate "0 accesses to `GameState` from the driver thread"** (§4.6.3, §7 Ф2).
+/// **Gate "0 accesses to `GameState` from the driver thread"** (§4.6.3, §7 P2).
 ///
 /// A structural check, not a promise: the modules that make up the driver side — the
 /// channel, the adapter's thread body, the blackboard, the tree and the RNG — may only

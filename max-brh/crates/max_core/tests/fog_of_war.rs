@@ -68,7 +68,7 @@ fn scan_reveals_enemies_in_fov_but_not_outside_it() {
         .spawn_unit(UnitType::Tank, TeamId::GREEN, Point::new(80, 80), 0)
         .expect("дальний враг");
 
-    // `UnitsManager_DeployUnit` в†’ `Access_UpdateMapStatus(unit, true)` в†’
+    // `UnitsManager_DeployUnit` → `Access_UpdateMapStatus(unit, true)` →
     // `Access_DrawUnit` (`access.cpp:762,691`): a unit deployed inside a cell
     // the team has already scanned is spotted at once, without a separate
     // `Access_UpdateVisibilityStatus` pass.

@@ -1,4 +1,4 @@
-//! Gate **Fair Play** (`ai-plugin-design.md` §7, phase Ф2): the event stream is a
+//! Gate **Fair Play** (`ai-plugin-design.md` §7, phase P2): the event stream is a
 //! subset of the observation.
 //!
 //! The gate is the invariant **N12** — "every event is derivable from

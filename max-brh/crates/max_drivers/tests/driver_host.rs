@@ -1,11 +1,11 @@
 //! `DriverHost` behaviour: timeouts, the fallback ladder, the manifest gate.
 //!
-//! `ai-plugin-design.md` В§4.1вЂ“4.5, В§6.2. Every test drives the public host API with
+//! `ai-plugin-design.md` §4.1–4.5, §6.2. Every test drives the public host API with
 //! a controllable fake driver:
 //!
 //! * the turn window closes the turn under [`FallbackPolicy::Pass`], and hands the
 //!   turn to the port's own AI under [`FallbackPolicy::BuiltinForTurn`] (the owner
-//!   default, В§9.0 item 2) or retires the slot under `BuiltinForMatch`;
+//!   default, §9.0 item 2) or retires the slot under `BuiltinForMatch`;
 //! * a failed driver triggers the same ladder;
 //! * an incompatible API range and an unfair driver are refused at install time
 //!   (gate G5: the unfair mode does not exist in a release build).
@@ -29,7 +29,7 @@ use max_drivers::{DriverHost, DriverSlotState, DriverTurnOutcome, ScriptedDriver
 /// What the fake driver does when polled.
 #[derive(Default)]
 struct Behaviour {
-    /// Polls before it signals `EndTurn` (0 вЂ” never).
+    /// Polls before it signals `EndTurn` (0 — never).
     polls_before_end: u32,
     /// The driver reports `Failed`.
     failed: bool,
@@ -197,7 +197,7 @@ fn the_turn_window_hands_the_turn_to_the_builtin_ai_by_default() {
     let universe = world();
     let behaviour = Arc::new(Mutex::new(Behaviour::default()));
     let mut host = DriverHost::new();
-    // The owner default: `BuiltinForTurn` (`ai-plugin-design.md` В§9.0 item 2).
+    // The owner default: `BuiltinForTurn` (`ai-plugin-design.md` §9.0 item 2).
     assert_eq!(FallbackPolicy::default(), FallbackPolicy::BuiltinForTurn);
     install(&mut host, behaviour, config(FallbackPolicy::default(), 2)).expect("install");
 

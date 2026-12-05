@@ -1,9 +1,9 @@
 //! The persistent unit sound loop (`idle`/`drive`/`building`) and its positional
-//! volume вЂ” the integration contract of `SoundManager::PlaySfx`/`UpdateSfxPosition`.
+//! volume — the integration contract of `SoundManager::PlaySfx`/`UpdateSfxPosition`.
 //!
 //! Oracle:
 //! * `SoundManager::PlaySfx(UnitInfo*, SfxType)` (`sound_manager.cpp:413-494`):
-//!   `sfx_types.infinite_looping` в†’ `loop_count = -1` (`:468`), the persistent slot
+//!   `sfx_types.infinite_looping` → `loop_count = -1` (`:468`), the persistent slot
 //!   `m_sfx` is replaced on every kind change (`:783-789`);
 //! * `SoundManager::UpdateSfxPosition` (`:496-539`): the gain is
 //!   `volume_2 * GetDistanceAttenuation * GetZoomAttenuation` from the unit cell and
@@ -142,7 +142,7 @@ fn expected_gain(app: &App, grid: Point, table_volume: f32) -> f32 {
 }
 
 /// Selecting the tank starts its idle loop **once** (`PlayMode::Loop`), the loop is
-/// not restarted on the next frames вЂ” only its gain is re-applied вЂ” and a drive
+/// not restarted on the next frames — only its gain is re-applied — and a drive
 /// replaces it with the engine loop (`sound_manager.cpp:468/783-789`).
 #[test]
 fn idle_and_drive_loop_until_the_kind_changes() {
@@ -186,7 +186,7 @@ fn stop_plays_once_and_ends_the_loop() {
     frame(&mut app, &mut player);
     assert_eq!(player.unit_loop_name(), Some("TANK5"));
 
-    // One step left: stop в†’ a one-shot clip, the loop voice stops.
+    // One step left: stop → a one-shot clip, the loop voice stops.
     set_route(&mut app, tank, 1);
     frame(&mut app, &mut player);
 
@@ -207,7 +207,7 @@ fn stop_plays_once_and_ends_the_loop() {
     assert_eq!(player.unit_loop_name(), Some("TANK1"));
 }
 
-/// Deselecting stops the loop voice (`GameManager_MenuUnitSelect` в†’
+/// Deselecting stops the loop voice (`GameManager_MenuUnitSelect` →
 /// `PlaySfx(unit, SFX_TYPE_INVALID)`), and selecting again restarts it.
 #[test]
 fn deselecting_stops_the_loop() {
@@ -243,7 +243,7 @@ fn the_loop_gain_is_attenuated_by_the_camera_distance() {
     let near = player.unit_loop_gain();
     assert!(near > 0.0);
 
-    // 56 cells to the right: half the volume, and the loop is **not** restarted вЂ”
+    // 56 cells to the right: half the volume, and the loop is **not** restarted —
     // `UpdateSfxPosition` keeps the same sample and only sets its volume.
     app.viewport_mut().center_on_grid(66, 10);
     frame(&mut app, &mut player);

@@ -1,8 +1,8 @@
 //! Gate **G2**: the scripted driver is deterministic.
 //!
-//! `ai-plugin-design.md` Р’В§7 (phase Р В¤1): two runs with one seed produce identical
+//! `ai-plugin-design.md` §7 (phase P1): two runs with one seed produce identical
 //! `snapshot_bytes`, `state_checksum` and `replay_digest_crc`. The test runs a whole
-//! match through the real machinery РІР‚вЂќ the team-turn machine, `SlotDriver::External`,
+//! match through the real machinery — the team-turn machine, `SlotDriver::External`,
 //! `DriverHost`, the ownership filter, and the ordinary command channel
 //! (`apply_now`, the same entry the human's menu orders use in a local match).
 
@@ -148,7 +148,7 @@ fn run() -> Run {
                             DriverTurnOutcome::Continue => {}
                             DriverTurnOutcome::EndTurn | DriverTurnOutcome::NoDriver => break,
                             DriverTurnOutcome::FallbackTurn | DriverTurnOutcome::FallbackMatch => {
-                                // The fallback ladder of Р’В§4.5: the port's own AI takes
+                                // The fallback ladder of §4.5: the port's own AI takes
                                 // the turn. The scenario must not need it, but the
                                 // harness handles it so a regression shows up as a
                                 // changed digest rather than a hang.

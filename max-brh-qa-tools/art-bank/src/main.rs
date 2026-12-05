@@ -34,7 +34,7 @@
 //!   ×2 index maps are RGBA8 + zstd, UASTC for the other index-domain classes,
 //!   ETC1S for the pictures);
 //! * `check` — re-derives the sources, verifies the freeze list, the PNGs and the
-//!   decoded `.ktx2` (gates Г0–Г3), and prints the `HdPresenter::stats`
+//!   decoded `.ktx2` (gates G0–G3), and prints the `HdPresenter::stats`
 //!   accounting including the VRAM quota gate.
 //!
 //! The tool prints a markdown report on stdout (the project's reports are markdown)

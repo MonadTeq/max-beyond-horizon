@@ -13,12 +13,12 @@
 //! The last row is the one non-obvious property and the reason `check` reports the
 //! `R` drift of a sprite instead of gating it: UASTC is a fixed-rate 8 bpp codec with
 //! quantized endpoints, not a lossless container. Its `A` channel is exact because
-//! the source coverage is binary, which is exactly what gate Г1 needs; `R` is gated
-//! by Г2 instead — no decoded index may leave the set of indices the source frame
+//! the source coverage is binary, which is exactly what gate G1 needs; `R` is gated
+//! by G2 instead — no decoded index may leave the set of indices the source frame
 //! used.
 //!
 //! A shadow mask and a font atlas are binary in the payload channel, so both are
-//! exact in `R` as well; that is why Г2 is an equality check for them.
+//! exact in `R` as well; that is why G2 is an equality check for them.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -134,7 +134,7 @@ fn uastc_keeps_the_coverage_channel_exact() {
 fn uastc_drifts_the_palette_index_by_a_bounded_amount() {
     // The measured property of UASTC LDR 4x4 (endpoint quantization): the payload
     // channel of a colour-ramp index map is *not* bit-exact. The gate therefore
-    // checks containment (Г2), not equality — and the drift stays small.
+    // checks containment (G2), not equality — and the drift stays small.
     let source = index_map(64, 64);
     let root = Root::new("unit_sprite_TEST_000_x2", 64, 64, &source, Codec::Uastc);
     let (_, _, decoded) = root.resolve("unit_sprite_TEST_000_x2");

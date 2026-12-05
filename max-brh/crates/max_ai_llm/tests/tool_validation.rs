@@ -1,4 +1,4 @@
-//! Gate (c) of phase Ф2: tool-call validation (§5.2) over a real HTTP mock.
+//! Gate (c) of phase P2: tool-call validation (§5.2) over a real HTTP mock.
 //!
 //! One model answer carries a legal order and a set of hostile/incorrect ones: a foreign
 //! unit, an unknown field, an unknown tool, a non-builder construction, a cell outside the

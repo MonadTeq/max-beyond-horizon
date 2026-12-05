@@ -9,20 +9,20 @@
 //!    byte-exact for every class and needs no transport;
 //! 2. the `.ktx2` decoded through the R1 loader — gate **B** ("the transport
 //!    preserves what the class needs"), split into the gates of the art plan:
-//!    * **Г1 silhouette without drift** — the coverage channel `A` of every
+//!    * **G1 silhouette without drift** — the coverage channel `A` of every
 //!      index-domain asset (sprite, shadow, font) must equal the source exactly;
-//!    * **Г2 palette indices ⊆ source** — every decoded `R` of a sprite index map
+//!    * **G2 palette indices ⊆ source** — every decoded `R` of a sprite index map
 //!      must be an index the **original** frame already used, so a team slot can
 //!      never appear out of nowhere;
-//!    * **Г2‴ palette-cycle groups** — the share of the frame's smoke (`17..31`)
+//!    * **G2‴ palette-cycle groups** — the share of the frame's smoke (`17..31`)
 //!      and light (`9..16`) texels must stay in the source's cycle groups, and no
-//!      cycle group may receive a large multiple of its own source share. Г2
+//!      cycle group may receive a large multiple of its own source share. G2
 //!      alone could not see the "blue smoke" defect: the collapsed index 9 *is*
 //!      in the frame's index set (a few body lights), so containment held while
 //!      the whole smoke moved into the light range. The share bound catches the
 //!      sibling defect where colour ties moved the static body into a cycle range
 //!      (`analysis/glow-clan-landing.md` §1);
-//!    * **Г2′ lossless transport** — a unit sprite (RGBA8 + zstd) must decode
+//!    * **G2′ lossless transport** — a unit sprite (RGBA8 + zstd) must decode
 //!      bit-for-bit; the UASTC drift that motivated variant b is a failure here;
 //!    * shadow masks (a level, not an index) and font coverage must match `R`/`A`
 //!      exactly.
@@ -109,16 +109,16 @@ pub struct ClassCheck {
     pub size_mismatch: usize,
     /// The PNG on disk is not the `×S` identity of the source (gate A).
     pub identity_mismatch: usize,
-    /// Texels whose coverage (`A`) differs (gate Г1).
+    /// Texels whose coverage (`A`) differs (gate G1).
     pub coverage_mismatch: usize,
     /// Texels whose payload (`R`) differs.
     pub payload_mismatch: usize,
     /// Texels whose decoded `R` is outside the source's index set (gate Г2).
     pub index_escapes: usize,
     /// Palette-cycle groups of one frame whose bank distribution does not match
-    /// the source (gate Г2‴): a factory smoke group collapsed into the light slots.
+    /// the source (gate G2‴): a factory smoke group collapsed into the light slots.
     pub cycle_escapes: u64,
-    /// Source tile texels whose RGB is outside the `.WRL` map palette (gate Г2 of
+    /// Source tile texels whose RGB is outside the `.WRL` map palette (gate G2 of
     /// the tile class). Counted on the PNG, not on the lossy ETC1S payload.
     pub palette_escapes: u64,
     /// Source tile texels whose alpha is not `255` (the tile silhouette is
@@ -204,7 +204,7 @@ pub struct CheckSummary {
     /// The gap policy holds: the manifest declares exactly the skipped tags.
     pub gaps_ok: bool,
     /// System-palette slots (0..64, 160..256) where the quantizer's preview
-    /// palette differs from `FRAMEPIC` (gate Г2‴; the `COLOR.PAL` placeholder).
+    /// palette differs from `FRAMEPIC` (gate G2‴; the `COLOR.PAL` placeholder).
     pub palette_mismatches: usize,
     /// Replay of `extract --scales 4` against the freeze list (the reproducibility
     /// gate). `None` only when the check aborted before the replay.
@@ -280,7 +280,7 @@ pub fn run(bank: &ArtBank, scales: &[u32], strict: bool) -> Result<CheckSummary>
     summary.ui_split = ui_split.clone();
     verify_ui_split(&mut summary, ui_mode, &ui_recipe, &ui_split);
 
-    // Gate Г2‴ provenance: the sprite quantizer must measure the game's system
+    // Gate G2‴ provenance: the sprite quantizer must measure the game's system
     // palette, not the `COLOR.PAL` placeholder. A bank rebuilt with the placeholder
     // is self-consistent (every PNG equals its own re-derivation), so only this
     // comparison against `FRAMEPIC` can catch the "blue smoke" regression.
@@ -306,7 +306,7 @@ pub fn run(bank: &ArtBank, scales: &[u32], strict: bool) -> Result<CheckSummary>
 
         let mut scale_check = sink.finish(scale, &manifest);
 
-        // Gate Г3 — the seam report of the bank as it is on disk. The report
+        // Gate G3 — the seam report of the bank as it is on disk. The report
         // needs the real map adjacency and the `.WRL` palettes, so it is not part
         // of the asset sink; a bank source with a hand-edited tile edge is caught
         // here even when the file was frozen.
@@ -523,7 +523,7 @@ fn validate_gaps(
     ok
 }
 
-/// Gate Г2‴ provenance: the quantizer's preview palette must be the system palette
+/// Gate G2‴ provenance: the quantizer's preview palette must be the system palette
 /// the runtime paints with.
 ///
 /// The sprite indices are drawn with `FRAMEPIC`'s palette in slots `0..64` and
@@ -733,7 +733,7 @@ struct CheckSink<'a> {
     cache: &'a RemasterCache,
     palettes: Option<&'a Palettes>,
     /// The quantizer's preview palette (the game's system palette) — the tie
-    /// reference of gate Г2‴.
+    /// reference of gate G2‴.
     preview: Option<&'a PreviewPalette>,
     scale: u32,
     strict: bool,
@@ -833,7 +833,7 @@ impl<'a> CheckSink<'a> {
                     ));
                 }
 
-                // Gate Г2 of the tile class — the source PNG uses only map-palette
+                // Gate G2 of the tile class — the source PNG uses only map-palette
                 // colours and is fully opaque. The check is on the PNG, not on the
                 // ETC1S payload: ETC1S is the planned lossy transport and its RGB
                 // drift is reported (`texels exact` / `max delta`).
@@ -946,7 +946,7 @@ impl<'a> CheckSink<'a> {
         }
 
         if let Channel::IndexMap = channel {
-            // Г2's reference is the **original** frame, not the derived PNG: a
+            // G2's reference is the **original** frame, not the derived PNG: a
             // quantized map legitimately uses only a subset of the source indices.
             let source_indices = asset
                 .origin_indices
@@ -966,12 +966,12 @@ impl<'a> CheckSink<'a> {
                 ));
             }
 
-            // Г2‴ — every palette-cycle group of the source frame must stay
+            // G2‴ — every palette-cycle group of the source frame must stay
             // represented in the bank, the bank must not invent a group the frame
             // does not use, and the **share** of each group must stay near the
             // source's own share.
             //
-            // Г2 alone let the wrong-preview-palette defect through: the collapsed
+            // G2 alone let the wrong-preview-palette defect through: the collapsed
             // index 9 is present in the frame's index set (a few body lights), so
             // containment held while the whole factory smoke moved into `9..16`
             // and the smoke groups `17..31` became empty. A group may vanish only
