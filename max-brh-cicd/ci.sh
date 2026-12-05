@@ -4,14 +4,11 @@
 #   bash ci.sh                 # cargo check + nextest max-brh (PR-fast lane)
 #                              # + QA: qa_run (sp-full/…/soak-100/edge-cases) and golden
 #                              # + SOAK: soak_headless 120 turns
-#   bash ci.sh --smoke         # plus a real live-smoke (2 clients × N turns)
-#   bash ci.sh --smoke3        # plus live-smoke-3 (3 clients × N turns)
-#   bash ci.sh --smoke-mixed   # plus live-smoke-mixed (Rust×2 + C++ desync oracle)
-#   bash ci.sh --smoke --turns 10
 #
-# Requirements: Docker with Linux containers; for --smoke — built client
-# binaries (see max-brh-cicd/README.md). The dedicated server is suspended
-# (owner decision 2026-12-05).
+# The live-smoke modes (`--smoke`, `--smoke3`, `--smoke-mixed`) and their
+# scripts were removed with the suspended server (owner decision 2026-12-05).
+#
+# Requirements: Docker with Linux containers.
 # Run it from any shell: bash/ Git Bash/ WSL/ Linux.
 set -euo pipefail
 
@@ -32,49 +29,19 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 
 RUST_IMAGE="${RUST_IMAGE:-rust:1.94.0-bookworm}"
-SMOKE=0
-SMOKE3=0
-SMOKE_MIXED=0
-TURNS="${SMOKE_TURNS:-5}"
 
 usage() {
     cat <<'EOF'
-Использование: bash ci.sh [--smoke] [--smoke3] [--smoke-mixed] [--turns N]
+Использование: bash ci.sh
 
-  --smoke         после тестов запустить max-brh-cicd/scripts/live-smoke.sh (2 клиента)
-  --smoke3        после тестов запустить max-brh-cicd/scripts/live-smoke-3.sh (3 клиента)
-  --smoke-mixed   после тестов запустить max-brh-cicd/scripts/live-smoke-mixed.sh
-                  (Rust×2 + C++ desync-оракул; при отсутствии C++ headless
-                  client mode — PARTIAL PASS)
-  --turns N       число ходов для smoke-скриптов (по умолчанию 5)
   -h, --help      эта справка
 
-Переменные: RUST_IMAGE (rust:1.94.0-bookworm), SMOKE_TURNS.
+Переменные: RUST_IMAGE (rust:1.94.0-bookworm).
 EOF
 }
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --smoke)
-            SMOKE=1
-            shift
-            ;;
-        --smoke3)
-            SMOKE3=1
-            shift
-            ;;
-        --smoke-mixed)
-            SMOKE_MIXED=1
-            shift
-            ;;
-        --turns)
-            [ "$#" -ge 2 ] || {
-                echo "ci.sh: --turns требует число" >&2
-                exit 2
-            }
-            TURNS="$2"
-            shift 2
-            ;;
         -h|--help)
             usage
             exit 0
@@ -247,21 +214,6 @@ docker run --rm \
      mkdir -p ../max-brh-qa/out/soak-100 ../max-brh-qa/out/soak-headless
      cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/soak-100.qa ../max-brh-qa/out/soak-100
      cargo run -q -p max_app --no-default-features --example soak_headless -- --turns 120 --mode tb --out ../max-brh-qa/out/soak-headless'
-
-if [ "$SMOKE" = "1" ]; then
-    step "SMOKE: max-brh-cicd/scripts/live-smoke.sh ($TURNS ходов)"
-    bash "$ROOT/max-brh-cicd/scripts/live-smoke.sh" "$TURNS"
-fi
-
-if [ "$SMOKE3" = "1" ]; then
-    step "SMOKE3: max-brh-cicd/scripts/live-smoke-3.sh ($TURNS ходов, 3 клиента)"
-    bash "$ROOT/max-brh-cicd/scripts/live-smoke-3.sh" "$TURNS"
-fi
-
-if [ "$SMOKE_MIXED" = "1" ]; then
-    step "SMOKE-MIXED: max-brh-cicd/scripts/live-smoke-mixed.sh ($TURNS ходов)"
-    bash "$ROOT/max-brh-cicd/scripts/live-smoke-mixed.sh" "$TURNS"
-fi
 
 step "CI OK за $(( $(date +%s) - started )) с"
 
