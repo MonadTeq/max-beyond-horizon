@@ -1,167 +1,167 @@
-# QA-скрипты клиента M.A.X. (слои 2–4)
+# The M.A.X. client QA scripts (layers 2–4)
 
-Этот каталог — слой 2 (**скриптовый UI-драйвер**), слой 3 (**golden-кадры**) и
-их обвязка в CI из `max-brh-docs/qa-plan.md`. Всё работает **in-process, без SDL, окна
-и сети**: экраны и игровой цикл `max_app` — чистые функции от `InputEvent`,
-поэтому скрипт нажимает те же кнопки, что игрок мышью, и получает те же кадры.
+This directory is layer 2 (**the scripted UI driver**), layer 3 (**golden frames**) and
+their CI harness from `max-brh-docs/qa-plan.md`. Everything runs **in-process, without SDL, a window
+or the network**: the `max_app` screens and the game loop are pure functions of `InputEvent`,
+so the script presses the same buttons a player would with the mouse and gets the same frames.
 
 ```
 max-brh-qa/
-├── scripts/sp-full.qa          # одиночная партия: New Game → Options → Planet → Players → 3 хода с ИИ
-├── scripts/hs-2.qa             # hot-seat на двоих: окна «Begin turn», 2+ раунда, чередование команд
-├── scripts/visual-screens.qa   # проход по всем экранам; кадры = эталоны golden/
-├── scripts/victory.qa          # партия до исхода «победа» + экран победы
-├── golden/*.png                # эталоны visual-screens.qa (20 кадров, ~2.2 МиБ)
+├── scripts/sp-full.qa          # a single-player game: New Game → Options → Planet → Players → 3 turns with the AI
+├── scripts/hs-2.qa             # two-player hot-seat: the "Begin turn" windows, 2+ rounds, team alternation
+├── scripts/visual-screens.qa   # a walk over all screens; the frames = the golden/ benchmarks
+├── scripts/victory.qa          # a game to the "victory" outcome + the victory screen
+├── golden/*.png                # the visual-screens.qa benchmarks (20 frames, ~2.2 MiB)
 └── scripts/README.md
 ```
 
-Драйвер живёт в библиотеке (`max-brh/crates/max_app/src/qa/`), а примеры —
-тонкие CLI-обёртки (команды — из `max-brh/`, пути к сценариям/эталонам — через
+The driver lives in the library (`max-brh/crates/max_app/src/qa/`), and the examples —
+are thin CLI wrappers (the commands — from `max-brh/`, the paths to the scenarios/benchmarks — through
 `../max-brh-qa/`):
 
 ```sh
 cd max-brh
 
-# слой 2: прогнать сценарий (log.txt + PNG в каталог вывода)
+# layer 2: run a scenario (log.txt + PNGs into the output directory)
 cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full
 
-# слой 3: сверить кадры с эталонами
+# layer 3: compare the frames with the benchmarks
 cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
 ```
 
-Код выхода `qa_run`: **0** — все шаги выполнились, **1** — упал `assert` или
-команда (текст в stderr и в `log.txt`), **2** — неверные аргументы CLI.
+The `qa_run` exit code: **0** — all steps ran, **1** — an `assert` or
+command failed (the text in stderr and `log.txt`), **2** — bad CLI arguments.
 
-## Формат `.qa`-скрипта
+## The `.qa` script format
 
-Одна строка — одна команда. `#` начинает комментарий (внутри `"…"` — не
-начинает), пустые строки игнорируются, регистр имён команд не важен.
-**Координаты — пиксели кадра 640×480** (окно оригинала), это же окно рисуют
-`shot`-кадры, поэтому скрипт одинаково работает на Windows и в Docker.
+One line — one command. `#` starts a comment (inside `"…"` it does not),
+empty lines are ignored, the command-name case does not matter.
+**The coordinates are 640×480 frame pixels** (the original window), the same window the
+`shot` frames draw, so the script works the same on Windows and in Docker.
 
-### Низкоуровневые команды (ровно как ввод игрока)
+### Low-level commands (exactly like the player's input)
 
-| Команда | Что делает |
+| Command | What it does |
 |---|---|
-| `click X Y` | левая кнопка в пикселях кадра → `InputEvent::MouseClick` |
-| `rclick X Y` | правая кнопка (выбор/контекст; отмена режимов) |
-| `key ENTER\|ESC\|TAB\|BACKSPACE\|UP\|DOWN\|LEFT\|RIGHT\|<символ>` | клавиша |
-| `type "text"` | печатные символы по одному (поле имени, чат, лимит победы) |
-| `wait N` | до N кадров, пока игра не будет готова к вводу (ход игрока, окно перехода или конец партии) |
-| `tick N` | ровно N кадров игрового цикла (`App::local_update`) |
-| `shot NAME` | PNG кадра 640×480 в `<out_dir>/NAME.png` |
-| `assert …` | проверка состояния (таблица ниже); падение → exit 1 |
-| `save NAME` | контейнер локальной партии `MXLS` (`App::write_local_save`) |
-| `load NAME` | новая локальная партия из **V70**-сейва (`*.CAM`) |
-| `exit` | остановить скрипт (успех) |
+| `click X Y` | the left button in frame pixels → `InputEvent::MouseClick` |
+| `rclick X Y` | the right button (selection/context; mode cancellation) |
+| `key ENTER\|ESC\|TAB\|BACKSPACE\|UP\|DOWN\|LEFT\|RIGHT\|<char>` | a key |
+| `type "text"` | printable characters one by one (the name field, chat, the victory limit) |
+| `wait N` | up to N frames until the game is ready for input (the player turn, the transition window or the game end) |
+| `tick N` | exactly N game-loop frames (`App::local_update`) |
+| `shot NAME` | a 640×480 frame PNG into `<out_dir>/NAME.png` |
+| `assert …` | a state check (the table below); a failure → exit 1 |
+| `save NAME` | the local-game `MXLS` container (`App::write_local_save`) |
+| `load NAME` | a new local game from a **V70** save (`*.CAM`) |
+| `exit` | stop the script (success) |
 
-### Высокоуровневые команды (читаемые сценарии)
+### High-level commands (readable scenarios)
 
-| Команда | Что делает |
+| Command | What it does |
 |---|---|
-| `menu new_game` | `New Game` главного меню → подменю New Game → `Custom Game` → экран Options |
+| `menu new_game` | the main menu's `New Game` → the New Game submenu → `Custom Game` → the Options screen |
 | `menu multiplayer` | `Multiplayer Game` → `Multiplayer Menu` |
-| `menu hot_seat` | `Multiplayer Menu` → `Hot Seat Game` → настройка hot-seat |
-| `menu join` | `Multiplayer Menu` → `Join Network Game` → список игр (клиент лобби — заглушка QA, 2 детерминированные игры) |
-| `setup done` | кнопка `Done` текущего экрана настройки (Options → Planet → Players → старт партии) |
-| `setup cancel` | кнопка `Cancel` |
-| `setup random` | кнопка `Random` на экране планет |
-| `players SLOT human\|computer\|none` | клик по кнопке типа команды в слоте `0..3` (RED/GREEN/BLUE/GRAY) |
-| `select X Y` | левый клик + проверка, что выделен юнит **своей** команды |
-| `select unit N` | левый клик по N-му **подвижному** юниту игрока (камера центрируется на нём) |
-| `move X Y` | правый клик + проверка, что приказ движения принят |
-| `move grid X Y` | то же по клетке карты (0..111), если она видна в области карты |
-| `move near` | приказ в соседнюю свободную клетку выделенного юнита (перебор 8 направлений) |
-| `end_turn` | клик по кнопке `End Turn` + прокрутка кадров, пока игра не вернётся к вводу (ход ИИ/окно перехода) |
+| `menu hot_seat` | `Multiplayer Menu` → `Hot Seat Game` → the hot-seat setup |
+| `menu join` | `Multiplayer Menu` → `Join Network Game` → the game list (the lobby client — a QA stub, 2 deterministic games) |
+| `setup done` | the current setup screen's `Done` button (Options → Planet → Players → the game start) |
+| `setup cancel` | the `Cancel` button |
+| `setup random` | the `Random` button on the planet screen |
+| `players SLOT human\|computer\|none` | a click on the team-type button in the slot `0..3` (RED/GREEN/BLUE/GRAY) |
+| `select X Y` | a left click + a check that an **own**-team unit is selected |
+| `select unit N` | a left click on the player's N-th **mobile** unit (the camera centers on it) |
+| `move X Y` | a right click + a check that the movement order was accepted |
+| `move grid X Y` | the same by a map cell (0..111), if it is visible in the map area |
+| `move near` | an order to a neighboring free cell of the selected unit (the 8-direction sweep) |
+| `end_turn` | a click on the `End Turn` button + spinning frames until the game returns to input (the AI turn/transition window) |
 
-Высокоуровневые команды не «обходят» UI: каждая сводится к тому же
-`InputEvent`, что отправляет `main.rs`, и затем проверяет результат
-(выделение, приказ, смена экрана) — опечатка в координатах падает, а не
-молчит.
+The high-level commands do not "bypass" the UI: each reduces to the same
+`InputEvent` that `main.rs` sends, and then checks the result
+(selection, order, screen switch) — a typo in the coordinates fails instead of
+staying silent.
 
-### Проверки (`assert`)
+### The checks (`assert`)
 
-| Проверка | Смысл |
+| Check | Meaning |
 |---|---|
 | `assert turn=3`, `turn>=3`, `turn<=3`, `turn>3`, `turn<3` | `GameState::turn_counter` |
-| `assert team=1` / `team=GREEN` | `state.active_turn_team` (0..3 или RED/GREEN/BLUE/GRAY) |
-| `assert units>=4` | число юнитов в состоянии |
-| `assert screen=InGame` | текущий экран: `MainMenu`, `JoinList`, `CreateForm`, `MultiplayerMenu`, `Options`, `Planet`, `Players`, `LocalSetup`, `GameOver`, `InGame` |
-| `assert phase=PlayerTurn` | фаза локальной партии: `PlayerTurn`, `AiTurn`, `Advancing`, `Finished` |
-| `assert notice=RED` / `notice=none` | окно «Begin turn» (M-HS) открыто для команды |
-| `assert victory` / `assert defeat` | исход партии (`LocalOutcome`) |
-| `assert selected` | выделен подвижный юнит игрока |
-| `assert digest=0xBEEF` | CRC16 снапшота состояния (`App::digest`) |
+| `assert team=1` / `team=GREEN` | `state.active_turn_team` (0..3 or RED/GREEN/BLUE/GRAY) |
+| `assert units>=4` | the unit count in the state |
+| `assert screen=InGame` | the current screen: `MainMenu`, `JoinList`, `CreateForm`, `MultiplayerMenu`, `Options`, `Planet`, `Players`, `LocalSetup`, `GameOver`, `InGame` |
+| `assert phase=PlayerTurn` | the local-game phase: `PlayerTurn`, `AiTurn`, `Advancing`, `Finished` |
+| `assert notice=RED` / `notice=none` | the "Begin turn" window (M-HS) is open for the team |
+| `assert victory` / `assert defeat` | the game outcome (`LocalOutcome`) |
+| `assert selected` | the player's mobile unit is selected |
+| `assert digest=0xBEEF` | the state snapshot's CRC16 (`App::digest`) |
 
-При падении в `log.txt` пишется строка шага и **фактическое** значение
-(`assert turn=3: фактически turn=1`), прогон останавливается, `qa_run` → exit 1.
+On a failure `log.txt` gets the step line and the **actual** value
+(`assert turn=3: фактически turn=1` — quoted log, RU: "actually turn=1"), the run stops, `qa_run` → exit 1.
 
-## Сценарии и что они проверяют
+## The scenarios and what they check
 
-| Скрипт | Покрытие | Результат |
+| Script | Coverage | Result |
 |---|---|---|
-| `sp-full.qa` | главное меню → Options (No Limit, Turn Based) → Planet → Players (`RED` человек, `GREEN` компьютер) → партия: `select unit`, `move near`, 3 × `end_turn` с ходами ИИ, `assert turn>=3`, сохранение `MXLS` | **PASS** (38 шагов, 9 кадров, ~380 кадров цикла) |
-| `hs-2.qa` | `Hot Seat Game` → 2 человека → окно «Begin turn» для RED и GREEN, `assert team` чередуется, 3 раунда, подтверждение окна `key ENTER` | **PASS** (50 шагов, 10 кадров) |
-| `visual-screens.qa` | 20 снимков по всем экранам (main menu, New Game submenu, Tips window, GameSetupMenu mission list, introduction, credits, options, planet, players, mobilize, landing, game, mine-selected, portrait, survey, winloss, multiplayer, join list); партия заканчивается честно лимитом ходов Duration=1 | **PASS** (451 кадр, 20 кадров = эталоны) |
-| `victory.qa` | партия до исхода: лимит ходов 1 → `assert victory`, `assert phase=Finished`, экран победы | **PASS** (26 шагов, 3 кадра) |
-| `sp-tb.qa` | Turn Based SP: RED человек + GREEN/BLUE компьютеры, `end_turn` три раза, `assert turn`, `endturn-frames<3000`, сохранение `MXLS` | **PASS** (2719 кадров, 3 кадра) |
-| `combat-tb.qa` | Turn Based бой: `spawn` ракетчика и танка, `click enemy` (атака), снаряд `ROCKET`, взрыв по кадрам `image_index`, `assert unit-order`, `endturn-frames<2000` | **PASS** (193 кадра, 8 кадров; до фикса 12 000) |
+| `sp-full.qa` | the main menu → Options (No Limit, Turn Based) → Planet → Players (`RED` human, `GREEN` computer) → a game: `select unit`, `move near`, 3 × `end_turn` with AI turns, `assert turn>=3`, an `MXLS` save | **PASS** (38 steps, 9 frames, ~380 loop frames) |
+| `hs-2.qa` | `Hot Seat Game` → 2 humans → the "Begin turn" window for RED and GREEN, `assert team` alternates, 3 rounds, confirming the window with `key ENTER` | **PASS** (50 steps, 10 frames) |
+| `visual-screens.qa` | 20 snapshots across all screens (main menu, the New Game submenu, the Tips window, the GameSetupMenu mission list, introduction, credits, options, planet, players, mobilize, landing, game, mine-selected, portrait, survey, winloss, multiplayer, the join list); the game honestly ends by the Duration=1 turn limit | **PASS** (451 frames, 20 frames = the benchmarks) |
+| `victory.qa` | a game to the outcome: the 1-turn limit → `assert victory`, `assert phase=Finished`, the victory screen | **PASS** (26 steps, 3 frames) |
+| `sp-tb.qa` | Turn Based SP: a RED human + GREEN/BLUE computers, `end_turn` three times, `assert turn`, `endturn-frames<3000`, an `MXLS` save | **PASS** (2719 frames, 3 frames) |
+| `combat-tb.qa` | Turn Based combat: `spawn` a rocketeer and a tank, `click enemy` (attack), the `ROCKET` projectile, the explosion over the `image_index` frames, `assert unit-order`, `endturn-frames<2000` | **PASS** (193 frames, 8 frames; 12 000 before the fix) |
 
-Про `victory.qa` — **осознанный pending** по элиминации: в языке `.qa` нет
-команды «уничтожить юнит», а честный бой с ИИ занимает много ходов, поэтому
-победа здесь по условию партии (`Duration`), а не по элиминации. Путь
-«элиминация ИИ → победа» покрыт тестом
+About `victory.qa` — a **deliberate pending** on elimination: the `.qa` language has no
+"destroy a unit" command, and an honest fight with the AI takes many turns, so
+the victory here is by the game condition (`Duration`), not by elimination. The
+"eliminate the AI → victory" path is covered by the test
 `crates/max_app/tests/local_sp.rs::eliminating_the_ai_wins_and_the_game_over_screen_renders`
-(слой 1). Слой 2 закроет его, когда в языке появится команда урона/разрушения.
+(layer 1). Layer 2 will close it when the language gets a damage/destruction command.
 
-## Golden-кадры (слой 3)
+## Golden frames (layer 3)
 
-Эталоны — `../max-brh-qa/golden/*.png`, ровно те кадры, которые снимает
-`visual-screens.qa` (сравнение по имени файла: `golden/NAME.png` ↔
-`<out>/NAME.png`). Порог дрейфа (как в `max-brh-docs/qa-plan.md`):
+The benchmarks — `../max-brh-qa/golden/*.png`, exactly the frames that
+`visual-screens.qa` shoots (the comparison by the file name: `golden/NAME.png` ↔
+`<out>/NAME.png`). The drift threshold (as in `max-brh-docs/qa-plan.md`):
 
-* пиксель «изменился», если `max(|ΔR|, |ΔG|, |ΔB|) > 30`;
-* кадр «дрейфнул», если изменилось больше **1 %** пикселей (3072 из 307 200);
-* для каждого дрейфнувшего кадра `qa_golden_check` пишет `diff-NAME.png`
-  (белый фон, красные — разошедшиеся пиксели) и завершается кодом 1 со
-  списком файлов.
+* a pixel "changed" if `max(|ΔR|, |ΔG|, |ΔB|) > 30`;
+* a frame "drifted" if more than **1 %** of the pixels changed (3072 of 307 200);
+* for every drifted frame `qa_golden_check` writes `diff-NAME.png`
+  (a white background, the red — diverged pixels) and exits with code 1 and
+  a file list.
 
-Формат хранения: PNG, который пишет `qa::png` (свой кодек без внешних
-крейтов). Кадры M.A.X. — 8-битная палитровая графика, поэтому при ≤256 цветах
-пишется индексированный PNG (1 байт/пиксель + `PLTE`), иначе truecolor.
-Итог: **8 эталонов ≈ 865 КиБ** (сырые кадры были бы ~7 МБ), самый крупный —
-`game.png` (~183 КиБ, 257 цветов: палитра хрома + цвет текста статуса).
+The storage format: the PNG that `qa::png` writes (an in-house codec without external
+crates). The M.A.X. frames are 8-bit paletted graphics, so at ≤256 colors
+an indexed PNG is written (1 byte/pixel + `PLTE`), otherwise truecolor.
+The result: **8 benchmarks ≈ 865 KiB** (the raw frames would be ~7 MB), the largest —
+`game.png` (~183 KiB, 257 colors: the chrome palette + the status text color).
 
-### Перегенерация эталонов (после осознанного визуального изменения)
+### Benchmark regeneration (after a deliberate visual change)
 
 ```sh
 cd max-brh
 
-# 1. снять кадры скриптом
+# 1. shoot the frames with the script
 cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa ../max-brh-qa/out/visual-screens
 
-# 2. посмотреть, что изменилось (без --update эталоны не трогаются)
+# 2. see what changed (without --update the benchmarks are untouched)
 cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
-#    → ДРЕЙФ name.png: N пикселей (M %), diff ../max-brh-qa/out/visual-screens/diff-name.png
+#    → ДРЕЙФ name.png: N пикселей (M %), diff ../max-brh-qa/out/visual-screens/diff-name.png   (quoted output, RU: "DRIFT name.png: N pixels (M %), diff ...")
 
-# 3. глазами проверить diff-*.png: изменение ожидаемое?
+# 3. inspect the diff-*.png with your eyes: is the change expected?
 
-# 4. зафиксировать новые эталоны и закоммитить их вместе с изменением
+# 4. fix the new benchmarks and commit them together with the change
 cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden --update
 git add ../max-brh-qa/golden && git commit -m "..."
 ```
 
-Правило: эталоны **не** обновляются «чтобы CI стал зелёным». Сначала
-объясняется дрейф (баг это или осознанное изменение), потом обновляются
-эталоны — в том же коммите, что и изменение рендера.
+The rule: the benchmarks are **not** updated "to make CI green". First
+the drift is explained (a bug or a deliberate change), then the benchmarks
+are updated — in the same commit as the render change.
 
-Опции `qa_golden_check`: `--threshold N` (порог по каналу, по умолчанию 30),
-`--ratio R` (доля пикселей, по умолчанию 0.01), `--diff-dir DIR`, `--update`.
+The `qa_golden_check` options: `--threshold N` (the per-channel threshold, default 30),
+`--ratio R` (the pixel fraction, default 0.01), `--diff-dir DIR`, `--update`.
 
-## CI (слой 4)
+## CI (layer 4)
 
-`ci.sh` (Docker `rust:1.94.0-bookworm`) и `.github/workflows/ci.yml` содержат
-одну и ту же стадию **qa** (`3/3` в `ci.sh`):
+`ci.sh` (Docker `rust:1.94.0-bookworm`) and `.github/workflows/ci.yml` contain
+the same **qa** stage (`3/3` in `ci.sh`):
 
 ```sh
 cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full
@@ -171,47 +171,47 @@ cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scr
 cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
 ```
 
-`set -e` + exit 1 у `qa_run`/`qa_golden_check` = красный CI. Каталог `max-brh-qa/out/`
-(логи, кадры, diff, `*.mxs`) в git не попадает. В GitHub Actions при падении
-стадии логи и кадры уходят артефактом `qa-artifacts`.
+`set -e` + exit 1 of `qa_run`/`qa_golden_check` = red CI. The `max-brh-qa/out/`
+directory (logs, frames, diffs, `*.mxs`) does not go into git. In GitHub Actions, on a stage
+failure the logs and frames go as the `qa-artifacts` artifact.
 
-## Тесты драйвера (слой 1 для слоя 2)
+## The driver tests (layer 1 for layer 2)
 
-* `src/qa/script.rs` (unit) — парсер: все команды, операторы, координаты,
-  ошибки с номером строки;
-* `src/qa/png.rs` (unit) — PNG round-trip, палитровый и truecolor режимы,
-  CRC/Adler, компаратор;
-* `src/qa/runner.rs` (unit) — конфиг, клиент лобби, имена экранов/фаз;
-* `tests/qa_driver.rs` (integration) — все команды парсера, прогон
-  `../max-brh-qa/scripts/sp-full.qa` целиком, падение `assert` → `passed=false` (в CLI → exit 1),
-  `load` V70-сейва, PNG/golden round-trip.
+* `src/qa/script.rs` (unit) — the parser: all commands, operators, coordinates,
+  errors with the line number;
+* `src/qa/png.rs` (unit) — the PNG round-trip, the paletted and truecolor modes,
+  CRC/Adler, the comparator;
+* `src/qa/runner.rs` (unit) — the config, the lobby client, the screen/phase names;
+* `tests/qa_driver.rs` (integration) — all parser commands, a full run of
+  `../max-brh-qa/scripts/sp-full.qa`, an `assert` failure → `passed=false` (in the CLI → exit 1),
+  a V70-save `load`, the PNG/golden round-trip.
 
 ```sh
 cd max-brh && cargo test -p max_app --lib qa:: && cargo test -p max_app --test qa_driver
 ```
 
-## Ограничения
+## Limitations
 
-* **`load` понимает только V70** (`*.CAM`): у контейнера `MXLS` (команда
-  `save`) нет десериализатора состояния — см. `max-brh-docs/plan-modes.md`; `save`
-  проверяется round-trip'ом в `tests/local_sp.rs` и здесь пишется как артефакт.
-* **Сеть не поднимается**: `menu join` использует заглушку клиента лобби
-  (`QaMenuClient`, 2 детерминированные игры) — слой 4 (`live-smoke.sh`)
-  остаётся отдельным релизным гейтом.
-* **PNG-декодер** понимает `stored` и `fixed Huffman` блоки deflate — то, что
-  пишет `qa::png`. Динамический Huffman (вывод `libpng`/`optipng`) отклоняется:
-  эталоны перегенерируются только через `qa_run`, не сторонними утилитами.
-* **Элиминация ИИ** скриптом недостижима (нет команды урона) — `victory.qa`
-  побеждает по условию партии, см. выше.
-* Ходы ИИ прокручиваются рамками кадров (`App::local_update(0.0)`), поэтому
-  прогон детерминирован: два прогона `visual-screens.qa` дают 0 отличающихся
-  пикселей (проверено).
+* **`load` understands only V70** (`*.CAM`): the `MXLS` container (the `save`
+  command) has no state deserializer — see `max-brh-docs/plan-modes.md`; `save`
+  is checked by the round-trip in `tests/local_sp.rs` and here is written as an artifact.
+* **The network is not started**: `menu join` uses the lobby-client stub
+  (`QaMenuClient`, 2 deterministic games) — layer 4 (`live-smoke.sh`)
+  stays a separate release gate.
+* **The PNG decoder** understands the `stored` and `fixed Huffman` deflate blocks — what
+  `qa::png` writes. Dynamic Huffman (the `libpng`/`optipng` output) is rejected:
+  the benchmarks are regenerated only through `qa_run`, not by third-party utilities.
+* **Eliminating the AI** by a script is unreachable (no damage command) — `victory.qa`
+  wins by the game condition, see above.
+* The AI turns are spun through frame loops (`App::local_update(0.0)`), so
+  the run is deterministic: two `visual-screens.qa` runs give 0 differing
+  pixels (verified).
 
-## Как добавить сценарий
+## How to add a scenario
 
-1. Создать `../max-brh-qa/scripts/NAME.qa` (формат выше), координаты брать из кадров
-   (`shot` + просмотр PNG).
-2. Прогнать локально: `cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/NAME.qa ../max-brh-qa/out/NAME`.
-3. Если сценарий проверяет экран, который должен быть в golden — добавить
-   `shot` в `visual-screens.qa` (не в новый файл), перегенерировать эталоны.
-4. Добавить прогон в `ci.sh` (стадия 3/3) и `.github/workflows/ci.yml` (job `qa`).
+1. Create `../max-brh-qa/scripts/NAME.qa` (the format above), take the coordinates from the frames
+   (`shot` + viewing the PNG).
+2. Run locally: `cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/NAME.qa ../max-brh-qa/out/NAME`.
+3. If the scenario checks a screen that must be in golden — add
+   the `shot` to `visual-screens.qa` (not to a new file), regenerate the benchmarks.
+4. Add the run to `ci.sh` (stage 3/3) and `.github/workflows/ci.yml` (the `qa` job).

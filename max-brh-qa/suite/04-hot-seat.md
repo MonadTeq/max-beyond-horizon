@@ -1,21 +1,21 @@
 # 04 — Hot-seat (TC-04xx)
 
-2–4 человека на одном компьютере.
+2–4 humans on one computer.
 
-| ID | Название | Шаги | Ожидание | Автоматизация |
+| ID | Title | Steps | Expected | Automation |
 |---|---|---|---|---|
-| TC-0401 | Вход | Multiplayer → Hot Seat Game | Hot Seat Menu (заголовок «Hot Seat Menu») | ✅ QA hs-2.qa |
-| TC-0402 | Настройка hot-seat | Players: 2+ Human | заголовок Hot Seat, флаги не переносятся, Done требует 2 человек | ✅ UNIT hot_seat |
-| TC-0403 | Окно перехода хода | старт партии 2 человек | модальное окно «Red Team:\nBegin turn.» (HELPFRAM+HELPOK 1:1); закрытие кликом/Enter | ✅ QA hs-2.qa; golden |
-| TC-0404 | Чередование команд | 2 человека, несколько раундов | RED→GREEN→RED…; player_team переключается | ✅ QA hs-2 (3 раунда) |
-| TC-0405 | 4 человека | 4 Human | RED→GREEN→BLUE→GRAY по кругу | ✅ UNIT |
-| TC-0406 | ИИ между людьми | Human, Computer, Human | ИИ ходит сам, окно перехода перед каждым человеком | ✅ UNIT |
-| TC-0407 | Изоляция команд | на ходу RED клик по юниту GREEN | чужой юнит не выделяется, приказы не даются | ✅ UNIT |
-| TC-0408 | Сброс выделения | передача хода | выделение/предпросмотр сбрасываются | ✅ UNIT |
-| TC-0409 | Таймер на каждого | таймер хода | для каждого человека отдельный отсчёт | ✅ UNIT |
-| TC-0410 | Hot-seat всегда пошагово | настроить Simultaneous | принудительный turn-based при >1 человек (как C++) | ✅ UNIT |
-| TC-0411 | Победа hot-seat | довести до конца | экран победы с местами всех людей | ⏭ not planned: generic-победа (TC-0313) и места людей покрыты UNIT winloss; сквозной hot-seat до конца — длинный сценарий, вне P6 |
-| TC-0412 | Load Hot Seat Game / Hot Seat Scenarios | клик | функциональность или честный статус-заглушка | ⏭ not planned: пункты меню — заглушки со статусом (`ui.rs:941`); сценарии/Load Hot Seat не портированы (вне production-ready цикла) |
-| TC-0413 | Фазы старта на каждого человека | Players Done при 2 людях | мобилизация и выбор точки идут GRAY→RED (у нас GREEN→RED) по очереди, каждый со своими кредитами/загрузкой/точкой | ✅ QA hs-2 (кадры hs-mobilize-*, hs-landing-*); UNIT start_phases |
+| TC-0401 | Entry | Multiplayer → Hot Seat Game | the Hot Seat Menu (the "Hot Seat Menu" header) | ✅ QA hs-2.qa |
+| TC-0402 | Hot-seat setup | Players: 2+ Human | the Hot Seat header, the flags do not move, Done requires 2 humans | ✅ UNIT hot_seat |
+| TC-0403 | The turn-transition window | a 2-human game start | the "Red Team:\nBegin turn." modal (HELPFRAM+HELPOK 1:1); closing by click/Enter | ✅ QA hs-2.qa; golden |
+| TC-0404 | Team alternation | 2 humans, several rounds | RED→GREEN→RED…; player_team switches | ✅ QA hs-2 (3 rounds) |
+| TC-0405 | 4 humans | 4 Human | RED→GREEN→BLUE→GRAY in a circle | ✅ UNIT |
+| TC-0406 | AI between humans | Human, Computer, Human | the AI moves by itself, the transition window before each human | ✅ UNIT |
+| TC-0407 | Team isolation | on RED's turn click a GREEN unit | a foreign unit is not selected, no orders are issued | ✅ UNIT |
+| TC-0408 | Selection reset | a turn handoff | the selection/preview are reset | ✅ UNIT |
+| TC-0409 | A per-human timer | the turn timer | a separate countdown for each human | ✅ UNIT |
+| TC-0410 | Hot-seat is always turn-based | set Simultaneous | forced turn-based at >1 humans (as in C++) | ✅ UNIT |
+| TC-0411 | Hot-seat victory | play to the end | the victory screen with all humans' places | ⏭ not planned: the generic victory (TC-0313) and human places are covered by UNIT winloss; an end-to-end hot-seat to the end — a long scenario, outside P6 |
+| TC-0412 | Load Hot Seat Game / Hot Seat Scenarios | click | functionality or an honest status stub | ⏭ not planned: the menu items are stubs with a status (`ui.rs:941`); the scenarios/Load Hot Seat are not ported (outside the production-ready cycle) |
+| TC-0413 | The start phases per human | Players Done with 2 humans | mobilization and point selection go GRAY→RED (ours GREEN→RED) in turn, each with their own credits/cargo/point | ✅ QA hs-2 (the hs-mobilize-*, hs-landing-* frames); UNIT start_phases |
 
-Итог: 13 TC, ✅ 11, 🟡 0, ⏭ 2.
+Total: 13 TC, ✅ 11, 🟡 0, ⏭ 2.

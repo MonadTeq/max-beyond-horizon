@@ -1,90 +1,90 @@
-# Триаж golden/QA-гейтов (2026-11-24)
+# The golden/QA-gate triage (2026-11-24)
 
-Результат триажа 4 предсуществующих красных гейтов (baseline Stage A). Метод —
-`git bisect` по файлам боя/снарядов/сейва (фазы 2/3). **Реальных багов не найдено —
-все 4 «устарело» (осознанные изменения фаз A.2–A.4).**
+The triage outcome of 4 pre-existing red gates (the Stage A baseline). The method —
+`git bisect` over the combat/projectiles/save files (phases 2/3). **No real bugs were found —
+all 4 "outdated" (the deliberate changes of phases A.2–A.4).**
 
-| # | Гейт | Вердикт | Коммит / причина |
+| # | Gate | Verdict | Commit / reason |
 |---|---|---|---|
-| 1 | `missile-line.qa` (assert ≤1.5 px) | **устарело** | `f2fd36d` (AI A.4): `KillUnit` ведёт на огневую позицию (`AiAttack_ChooseSiteForAttacker`), танк-цель ушёл (26,22)→(26,21) → `fire_on` сместился, снаряд в полёте 2 кадра (было 3). Прямая 0.00 px. |
-| 2 | `save-load.qa` (units=14 vs 20) | **устарело** | `73b9d38` (AI A.3): ИИ строит; стройплощадки — юниты-декали → 20 юнитов (RED 7 + GREEN 13). В сейве 20, после load 20 — **потерь нет**. |
-| 3 | golden `combat-tb-after-ai` (2.99 %) | **устарело** | `ae84335` (A.2, 1.544 %) → `f2fd36d` (A.4, 2.99 %): позиции юнитов ИИ + обломки. Кадры боя ≤0.67 % — боевая логика не менялась. |
-| 4 | golden `missile-line-1/2` (1.86/2.10 %) | **устарело** | та же причина, что №1 (`f2fd36d`): смещение клетки прицела + шаг снаряда 48 px. |
+| 1 | `missile-line.qa` (assert ≤1.5 px) | **outdated** | `f2fd36d` (AI A.4): `KillUnit` leads to the firing position (`AiAttack_ChooseSiteForAttacker`), the target tank moved (26,22)→(26,21) → `fire_on` shifted, the projectile in flight for 2 frames (was 3). The line 0.00 px. |
+| 2 | `save-load.qa` (units=14 vs 20) | **outdated** | `73b9d38` (AI A.3): the AI builds; the construction sites are decal units → 20 units (RED 7 + GREEN 13). 20 in the save, 20 after the load — **no loss**. |
+| 3 | golden `combat-tb-after-ai` (2.99 %) | **outdated** | `ae84335` (A.2, 1.544 %) → `f2fd36d` (A.4, 2.99 %): the AI unit positions + debris. The combat frames ≤0.67 % — the combat logic did not change. |
+| 4 | golden `missile-line-1/2` (1.86/2.10 %) | **outdated** | the same reason as №1 (`f2fd36d`): the aim-cell shift + the 48 px projectile step. |
 
-## Действия
+## Actions
 
-- `missile-line.qa` — обновлена последовательность (2 кадра в полёте + попадание), 3 эталона пересняты, `missile-line-3.png` удалён.
-- `save-load.qa` — `assert units=20` ×2 + комментарий-разбор ростера.
-- `combat-tb.qa` — комментарий-диагноз; эталон `after-ai` переснят.
-- Документация: `qa-plan.md`, `scripts/README.md`.
+- `missile-line.qa` — the sequence is updated (2 frames in flight + the hit), 3 benchmarks re-shot, `missile-line-3.png` deleted.
+- `save-load.qa` — `assert units=20` ×2 + a roster-breakdown comment.
+- `combat-tb.qa` — a diagnosis comment; the `after-ai` benchmark re-shot.
+- Documentation: `qa-plan.md`, `scripts/README.md`.
 
-## Правило на будущее
+## The rule for the future
 
-«Устарело» — диагноз с указанием коммита и причины; обновление эталона — **только**
-с комментарием «какой коммит, что изменилось». Реальный дрейф (не осознанный) —
-**не обновлять эталон, чинить**.
+"Outdated" — a diagnosis naming the commit and the reason; a benchmark update — **only**
+with a comment "which commit, what changed". A real (non-deliberate) drift —
+**do not update the benchmark, fix it**.
 
-## 2026-11-28 — имена экземпляров юнитов («Mk II Scout 7»)
+## 2026-11-28 — the unit-instance names ("Mk II Scout 7")
 
-Осознанное изменение презентации (анализ
-`max-brh-docs/analysis/unit-name-group-select.md` §1; рабочее дерево, без коммита):
-угловой портрет, полоса описания, заголовок `UnitStats`, список ремонтного
-ангара и оверлей имён рисуют `UnitInfo::GetDisplayName` — `"Mk <roman> <name>"`,
-где `<name>` — `GetName` (`"Tank 7"` для неназванного юнита, а не только тип).
-Дрейф — исключительно текст имени; остальные пиксели совпадают.
+A deliberate presentation change (the analysis
+`max-brh-docs/analysis/unit-name-group-select.md` §1; the working tree, no commit):
+the corner portrait, the description bar, the `UnitStats` header, the repair
+hangar list and the name overlay draw `UnitInfo::GetDisplayName` — `"Mk <roman> <name>"`,
+where `<name>` — `GetName` (`"Tank 7"` for an unnamed unit, not just the type).
+The drift is exclusively the name text; the other pixels match.
 
-| Кадр | Было (HEAD) | Стало | Дельта | Причина |
+| Frame | Was (HEAD) | Became | Delta | Reason |
 |---|---|---|---|---|
-| `panels/panel-names.png` | 0.906 % (`ok`) | 1.759 % | +2600 px | имена над юнитами: `"Mk I Tank 1"` вместо `"Tank"` |
-| `production/build-done-waiting.png` | ~0.881 % (`ok`) | 1.040 % | +487 px | портрет/описание: `"Mk I Training Hall 1"` |
-| `production/factory-unit-ready.png` | ~0.919 % (`ok`) | 1.119 % | +615 px | то же + оверлей имени |
-| `production/factory-unit-label-blink.png` | ~0.919 % (`ok`) | 1.119 % | +615 px | то же |
+| `panels/panel-names.png` | 0.906 % (`ok`) | 1.759 % | +2600 px | the names over units: `"Mk I Tank 1"` instead of `"Tank"` |
+| `production/build-done-waiting.png` | ~0.881 % (`ok`) | 1.040 % | +487 px | the portrait/description: `"Mk I Training Hall 1"` |
+| `production/factory-unit-ready.png` | ~0.919 % (`ok`) | 1.119 % | +615 px | the same + the name overlay |
+| `production/factory-unit-label-blink.png` | ~0.919 % (`ok`) | 1.119 % | +615 px | the same |
 
-Эталоны пересняты из `max-brh-qa/out/{panels,production}`. Проверено на baseline
-(HEAD без изменений): дрейф `panel-names`/`build-done-waiting`/`factory-unit-*`
-укладывался в порог 1 %, то есть новые расхождения вызваны только форматом имени.
+The benchmarks are re-shot from `max-brh-qa/out/{panels,production}`. Verified on the baseline
+(HEAD unchanged): the `panel-names`/`build-done-waiting`/`factory-unit-*` drift
+was within the 1 % threshold, i.e. the new divergences are caused only by the name format.
 
-**Предсуществующие дрейфы не перепинены** (baseline тоже красный, к этой задаче
-не относятся): `production/build-site-invalid|select` (1.84/1.88 % на HEAD),
+**The pre-existing drifts are not re-pinned** (the baseline is red too, not related to this task):
+`production/build-site-invalid|select` (1.84/1.88 % on HEAD),
 `sp-tb-turn1` (2.12 %), `sp-full/game-moved|options` (1.76/2.08 %),
 `missile-line-1|2|impact` (2.27/2.27/2.44 %), `edge-cases/edge-unicode-name`
-(1.66 %), `victory/victory-options` (1.62 %). Официальный гейт `qa-all.sh`
+(1.66 %), `victory/victory-options` (1.62 %). The official `qa-all.sh` gate
 (`visual-screens` + `preferences`) — PASS.
 
-## 2026-11-28 — экран Reports и защёлка LOCK (рабочее дерево, без коммита)
+## 2026-11-28 — the Reports screen and the LOCK latch (the working tree, no commit)
 
-Новые экраны, эталонов раньше не было; `golden/reports/*.png` сняты из
-`max-brh/qa-out/reports` после `scripts/reports.qa` (PASS).
+New screens, no benchmarks before; `golden/reports/*.png` are shot from
+`max-brh/qa-out/reports` after `scripts/reports.qa` (PASS).
 
-| Кадр | Что проверяет | Оракул |
+| Frame | What it checks | Oracle |
 |---|---|---|
-| `reports/reports-units.png` | вкладка `Units` (`REP_FRME`, строки юнитов, фильтры, `Done`) | `reportmenu.cpp:674-730` |
-| `reports/reports-casualties.png` | вкладка `Casualties` (шапка команд, потери по типам) | `:732-785` |
-| `reports/reports-score.png` | вкладка `Score` (очки/эко-сферы, оси, график 50 ходов, лимит победы) | `:787-980` |
-| `reports/reports-filters.png` | `Included:` Air off + возврат на `Units` | `:1416-1650` |
+| `reports/reports-units.png` | the `Units` tab (`REP_FRME`, the unit rows, filters, `Done`) | `reportmenu.cpp:674-730` |
+| `reports/reports-casualties.png` | the `Casualties` tab (the team header, the per-type losses) | `:732-785` |
+| `reports/reports-score.png` | the `Score` tab (points/eco-spheres, axes, the 50-turn graph, the victory limit) | `:787-980` |
+| `reports/reports-filters.png` | `Included:` Air off + back to `Units` | `:1416-1650` |
 
-Проверено `qa_golden_check qa-out/reports ../max-brh-qa/golden/reports` — 0 px
-дрейфа. Существующие эталоны (panels, unit-menu, visual-screens, preferences,
+Checked `qa_golden_check qa-out/reports ../max-brh-qa/golden/reports` — 0 px
+drift. The existing benchmarks (panels, unit-menu, visual-screens, preferences,
 move-input, ai-turn, save-load, allocate, xfer, upgrade, research-help) —
-PASS; движение `*D`-картинок за курсором и действие по отпусканию не изменили
-пиксели эталонов за порог 1 %.
+PASS; the `*D` image movement behind the cursor and the release-triggered actions did not change
+the benchmark pixels beyond the 1 % threshold.
 
-## 2026-11-29 — цвет подписи checked-кнопок панели: перепин `golden/panels`
+## 2026-11-29 — the checked-button label color: the `golden/panels` re-pin
 
-**Диагноз.** Эталоны `golden/panels/panel-*` содержали **up-цвет** подписи у
-checked-кнопок — тень `0xE6` (тёмно-красная, RGB `115,39,35`). Оракул
+**Diagnosis.** The `golden/panels/panel-*` benchmarks had the **up color** of the label on
+checked buttons — the `0xE6` shadow (dark red, RGB `115,39,35`). The oracle
 (`game_manager.cpp:7841-7844`, `Button::SetCaption` — `button.cpp:412-449`)
-передаёт down-картинке `FontColor(0xA2, 0xA3, 0x24)`, т.е. **зелёную** тень
-`0x24` (RGB `67,119,7`); то же на скрине оригинала 1.2b. Текущий рендер порта
-корректен (`PanelButton::caption_colors(true)`), а гейт пропустил расхождение:
-дельта подписи — 29…110 px (0.01…0.04 %), она тонула в предсуществующем дрейфе
-карты ~0.79 % (порог 1 %).
+passes `FontColor(0xA2, 0xA3, 0x24)` to the down picture, i.e. the **green** shadow
+`0x24` (RGB `67,119,7`); the same on the 1.2b original screenshot. The current port render
+is correct (`PanelButton::caption_colors(true)`), and the gate missed the divergence:
+the label delta is 29…110 px (0.01…0.04 %), it drowned in the pre-existing map
+drift of ~0.79 % (the 1 % threshold).
 
-**Перепин.** Эталоны пересняты из текущего `max-brh/qa-out/panels` после
-`scripts/panels.qa` (PASS). `panel-names.png` уже был снят с `0x24` и не
-изменился (0 px).
+**The re-pin.** The benchmarks are re-shot from the current `max-brh/qa-out/panels` after
+`scripts/panels.qa` (PASS). `panel-names.png` was already shot with `0x24` and did not
+change (0 px).
 
-| Кадр | Было (HEAD) | Стало | Дельта | Перекрашено подписей (up→down) |
+| Frame | Was (HEAD) | Became | Delta | The repainted labels (up→down) |
 |---|---|---|---|---|
 | `panel-colors.png` | up `0xE6` | down `0x24` | 0.799 % | 47 px |
 | `panel-grid.png` | up `0xE6` | down `0x24` | 0.794 % | 34 px |
@@ -95,621 +95,621 @@ checked-кнопок — тень `0xE6` (тёмно-красная, RGB `115,39
 | `panel-status.png` | up `0xE6` | down `0x24` | 0.799 % | 46 px |
 | `panel-survey.png` | up `0xE6` | down `0x24` | 0.799 % | 47 px |
 | `panels-combined.png` | up `0xE6` | down `0x24` | 0.813 % | 110 px (GRID+HITS+COLORS) |
-| `panels-off.png` | — | — | 0.787 % | 0 (checked-кнопок нет) |
+| `panels-off.png` | — | — | 0.787 % | 0 (no checked buttons) |
 
-**Дрейф карты — предсуществующий.** Во всех кадрах, кроме перекрашенных
-пикселей подписи, изменилось ≈2400…2419 px (0.785 %) карты — одинаково во всех
-кадровых сценах набора, включая `panels-off` без подписей. Карта рисуется кодом,
-который эта задача не меняла (изменены только QA-проверка и эталоны), значит
-расхождение было между HEAD-эталоном и HEAD-рендером ещё до правок, то есть
-**не от последних задач**; оно остаётся и в других наборах эталонов.
+**The map drift is pre-existing.** In all frames except the repainted
+label pixels, ~2400…2419 px (0.785 %) of the map changed — the same in all
+the set's frame scenes, including `panels-off` without labels. The map is drawn by code
+this task did not change (only the QA check and the benchmarks were changed), so
+the divergence existed between the HEAD benchmark and the HEAD render even before the edits, i.e.
+**not from the recent tasks**; it remains in the other benchmark sets too.
 
-**`main-menu.png` не перепинен** (вне задачи): в нём 2749 px (0.895 %) —
-предсуществующее расхождение копирайта (`v1.04 (M.A.X. Rust client)` →
-`v1.04 (BRH v0.1.28a)`, коммит `001493b`) и отрисовки подписей меню; для него
-нужен отдельный триаж с атрибуцией коммита, а не «заодно». Проверка:
-`qa_golden_check` — 11 кадров из 12 по 0 px (включая `panel-names`, уже
-снятый с `0x24`), `main-menu` 0.895 % (< 1 %, `ok`).
+**`main-menu.png` is not re-pinned** (outside the task): it has 2749 px (0.895 %) —
+a pre-existing divergence of the copyright (`v1.04 (M.A.X. Rust client)` →
+`v1.04 (BRH v0.1.28a)`, commit `001493b`) and of the menu-label drawing; it
+needs a separate triage with a commit attribution, not "along the way". The check:
+`qa_golden_check` — 11 frames of 12 at 0 px (including `panel-names`, already
+shot with `0x24`), `main-menu` 0.895 % (< 1 %, `ok`).
 
-**Почему одного гейта мало.** После перепина эталон совпадает с рендером
-(0 px), но регресс «вернули up-цвет» даёт всего 29…110 px (0.01…0.04 %) — в
-1 % порог `qa_golden_check` он **не попадёт** (проверено: 41 px = 0.013 % →
-`ok`). Поэтому добавлена семантическая точечная проверка `assert
-caption=NAME:up|down` (см. `scripts/README.md`): она сэмплирует **только**
-пиксели глифов подписи и падает при чужой тени. Мутационный контроль: временно
-возвращён up-цвет — `panels.qa` падает на `assert caption=grid:down` («тень
-0x24: 0 px, чужой тенью 0xE6: 34 px»), `qa_golden_check` при этом остаётся
-зелёным (0.013 %). После отката мутации — `panels.qa` PASS и 0 px по подписям.
+**Why one gate is not enough.** After the re-pin the benchmark matches the render
+(0 px), but the "the up color is back" regression gives only 29…110 px (0.01…0.04 %) — it
+will **not trip** the 1 % `qa_golden_check` threshold (verified: 41 px = 0.013 % →
+`ok`). Hence the semantic point check `assert
+caption=NAME:up|down` was added (see `scripts/README.md`): it samples **only**
+the label-glyph pixels and fails on a foreign shadow. The mutation control: the up color temporarily
+restored — `panels.qa` fails on `assert caption=grid:down` ("the shadow
+0x24: 0 px, a foreign shadow 0xE6: 34 px"), while `qa_golden_check` stays
+green (0.013 %). After rolling the mutation back — `panels.qa` PASS and 0 px on the labels.
 
-Оракулы (`max-cpp-port/`, `max-original/`) не менялись.
+The oracles (`max-cpp-port/`, `max-original/`) did not change.
 
-## 2026-11-29 — статус юнита в угловом портрете: перепин `golden/allocate`
+## 2026-11-29 — the unit status in the corner portrait: the `golden/allocate` re-pin
 
-**Диагноз.** Порт рисовал в `WINDOW_CORNER_FLIC` вторую строку жёстко
-(«Awaiting»/«Destroyed»). Теперь это `panels::unit_status_message` — точный порт
-`GameManager_GetUnitStatusMessage` (`game_manager.cpp:7610-7649`), которую
-`GameManager_UpdateInfoDisplay` (`:7677-7678`) выводит под именем. Дрейф —
-исключительно текст статуса: ~77…96 px (0.025…0.031 %) на кадрах, где выбранный
-юнит **не** в `ORDER_AWAIT` (сборка: `Build`; шахта: `PowerOn`; танк в движении:
-`Move`). Кадры с `AWAIT` не изменились (старый текст совпадал с таблицей).
+**Diagnosis.** The port drew the second line of `WINDOW_CORNER_FLIC` hard-coded
+("Awaiting"/"Destroyed"). Now it is `panels::unit_status_message` — an exact port of
+`GameManager_GetUnitStatusMessage` (`game_manager.cpp:7610-7649`), which
+`GameManager_UpdateInfoDisplay` (`:7677-7678`) prints under the name. The drift is
+exclusively the status text: ~77…96 px (0.025…0.031 %) on the frames where the selected
+unit is **not** in `ORDER_AWAIT` (a build: `Build`; a mine: `PowerOn`; a moving tank:
+`Move`). The `AWAIT` frames did not change (the old text matched the table).
 
-**Перепин.** `golden/allocate/allocate-selected`, `mine-work-a`, `mine-work-b`
-пересняты из текущего `max-brh/qa-out/allocate` после `scripts/allocate.qa`
-(PASS). Причина: этот набор устарел с `001493b` — тогда были пересняты только
-`allocate-menu`/`allocate-set`, а в выбранных кадрах остались удалённая
-отладочная строка (`LOCAL · turn 1 · Your turn · LMB select/move · RMB move …`,
-§49.7), старое имя «Mining Station» вместо «Mk I Mining Station 1» (2026-11-28) и
-старые координаты `030-022` вместо `031-023` (правка сетки 001-001) — 3003 px
-(0.978 %) на HEAD. Новый статус добавил 88 px (0.029 %) и перевёл кадры через
-порог 1 %: 3091 px (1.006 %). Все изменённые области — только текст UI (карта,
-спрайты и симуляция совпадают), поэтому эталон переснят целиком; после перепина
+**The re-pin.** `golden/allocate/allocate-selected`, `mine-work-a`, `mine-work-b`
+are re-shot from the current `max-brh/qa-out/allocate` after `scripts/allocate.qa`
+(PASS). The reason: this set went outdated with `001493b` — back then only
+`allocate-menu`/`allocate-set` were re-shot, and the selected frames kept the removed
+debug line (`LOCAL · turn 1 · Your turn · LMB select/move · RMB move …`,
+§49.7), the old "Mining Station" name instead of "Mk I Mining Station 1" (2026-11-28) and
+the old `030-022` coordinates instead of `031-023` (the 001-001 grid fix) — 3003 px
+(0.978 %) on HEAD. The new status added 88 px (0.029 %) and pushed the frames over
+the 1 % threshold: 3091 px (1.006 %). All the changed areas are UI text only (the map,
+the sprites and the simulation match), so the benchmark is re-shot entirely; after the re-pin
 0 px.
 
-**Не перепинены (предсуществующий дрейф, красный и на HEAD):**
+**Not re-pinned (a pre-existing drift, red on HEAD too):**
 
-| Кадр(ы) | HEAD | После правок | Причина |
+| Frame(s) | HEAD | After the edits | Reason |
 |---|---|---|---|
-| `production/build-site-invalid`, `build-site-select` | 1.995 / 2.034 % | **те же пиксели** (6130/6248) | выбор площадки в порте — UI-режим, приказ остаётся `AWAIT`, статус не меняется; расхождение — карта, вне задачи |
-| `sp-full/game-moved` | 1.896 % | 1.928 % (+96 px) | +96 px — статус «Moving»; остальное — карта (вне задачи) |
-| `sp-full/options` | 1.966 % | 1.966 % | меню, статус не при чём |
+| `production/build-site-invalid`, `build-site-select` | 1.995 / 2.034 % | **the same pixels** (6130/6248) | the port's site selection is a UI mode, the order stays `AWAIT`, the status does not change; the divergence is the map, outside the task |
+| `sp-full/game-moved` | 1.896 % | 1.928 % (+96 px) | +96 px — the "Moving" status; the rest — the map (outside the task) |
+| `sp-full/options` | 1.966 % | 1.966 % | the menu, the status is not involved |
 
-Официальный гейт `qa-all.sh` (`visual-screens` + `preferences`) — **PASS**;
-`build-cancel` 0.370…0.924 %, `production` (кроме двух предсуществующих) —
-прочие кадры < 1 %, `visual-screens`/`move-input`/`unit-menu`/`panels`/`xfer`/
-`reports` — PASS. Семантический контроль статуса — `max_app/tests/portrait_status.rs`
-(32 табличных случая + кадровая проверка второй строки портрета), поэтому даже
-при дрейфе < 1 % регресс «вернули хардкод» ловится тестом.
+The official `qa-all.sh` gate (`visual-screens` + `preferences`) — **PASS**;
+`build-cancel` 0.370…0.924 %, `production` (except the two pre-existing ones) —
+the other frames < 1 %, `visual-screens`/`move-input`/`unit-menu`/`panels`/`xfer`/
+`reports` — PASS. The semantic status control — `max_app/tests/portrait_status.rs`
+(32 table cases + a frame check of the portrait's second line), so even
+at a < 1 % drift the "the hardcode is back" regression is caught by the test.
 
-Оракулы (`max-cpp-port/`, `max-original/`) не менялись.
+The oracles (`max-cpp-port/`, `max-original/`) did not change.
 
 
-## 2026-11-30 — подписи кнопок панели по Y + окно Save/Load 1:1: перепин
+## 2026-11-30 — the panel-button labels by Y + the 1:1 Save/Load window: the re-pin
 
-**Диагноз 1 (подписи).** `PanelButton::caption_position()`
-(`max-brh/crates/max_app/src/panels.rs`) центровал строку в сжатой области, но
-затем прибавлял `offset_y` — `Button::SetCaption` (`button.cpp:412-450`)
-строит `Rect {0, 0, w-x, h-y}` и центрирует **в нём** (`uly_caption =
-((h-y) - Text_GetHeight()) / 2 + r->uly`, `r->uly = 0`), то есть `y` не
-добавляется. Все подписи панели стояли на `y` px ниже оракула: FILES/PREF +2,
-3×3 (`y=2`) +2, COLORS/RANGE/NAMES (`y=4`) +4. Та же ошибка «сдвиг вместо
-сжатия» была в меню X-FER (`SetCaption(caption, 1, 2)`): +2 по Y и +1 по X.
-Исправлено единой `max_render::text::button_caption_position` (оракул в одном
-месте; unit-тест `button_caption_offsets_shrink_the_area_instead_of_shifting_the_text`).
+**Diagnosis 1 (the labels).** `PanelButton::caption_position()`
+(`max-brh/crates/max_app/src/panels.rs`) centered the string in the squeezed area, but
+then added `offset_y` — `Button::SetCaption` (`button.cpp:412-450`)
+builds `Rect {0, 0, w-x, h-y}` and centers **inside it** (`uly_caption =
+((h-y) - Text_GetHeight()) / 2 + r->uly`, `r->uly = 0`), i.e. `y` is not
+added. All the panel labels stood `y` px below the oracle: FILES/PREF +2,
+the 3×3 (`y=2`) +2, COLORS/RANGE/NAMES (`y=4`) +4. The same "shift instead of
+squeeze" mistake was in the X-FER menu (`SetCaption(caption, 1, 2)`): +2 by Y and +1 by X.
+Fixed by a single `max_render::text::button_caption_position` (the oracle in one
+place; the unit test `button_caption_offsets_shrink_the_area_instead_of_shifting_the_text`).
 
-**Диагноз 2 (окно Save/Load).** Экран перерисован по `saveloadmenu.cpp`:
-`Save/Load Menu` в (229,5) без вертикальной центровки, слоты `FILE*_UP` с
-плашками `FNAME_*`/`FTYPE_*` и номером в 40×70, описание в (45,42); нижний ряд
-`Save`/`Quit`/`Return`/`?`/`Load` (243 — новый `Quit` → главное меню).
-Убран порт-специфичный блок `Name:` (16,8) и превью «Turn/planet/units/teams».
+**Diagnosis 2 (the Save/Load window).** The screen is redrawn per `saveloadmenu.cpp`:
+`Save/Load Menu` at (229,5) without vertical centering, the `FILE*_UP` slots with
+the `FNAME_*`/`FTYPE_*` plates and the number in 40×70, the description at (45,42); the bottom row
+`Save`/`Quit`/`Return`/`?`/`Load` (243 — the new `Quit` → the main menu).
+The port-specific `Name:` block (16,8) and the "Turn/planet/units/teams" preview are removed.
 
-| Кадр | Дрейф | Причина |
+| Frame | Drift | Reason |
 |---|---|---|
-| `panels/panel-*.png` (10 шт.) | 0.602–0.605 % | подписи панели выше на 2–4 px |
-| `save-load/save-menu.png` | 4.529 % (13 913 px) | новое окно 1:1 + `Quit`/`?` |
-| `save-load/save-menu-quit.png` | новый | кнопка `Quit` (243,438) |
-| `save-load/after-load.png` | 0.823 % | подписи панели в игре |
-| `visual-screens/game.png` | 0.734 % | подписи панели |
-| `visual-screens/mine-selected.png` | 0.967 % | подписи панели |
-| `visual-screens/portrait.png` | 0.869 % | подписи панели |
-| `visual-screens/survey.png` | 0.869 % | подписи панели |
-| `visual-screens/survey-button.png` | 0.969 % | подписи панели |
+| `panels/panel-*.png` (10 pcs.) | 0.602–0.605 % | the panel labels 2–4 px higher |
+| `save-load/save-menu.png` | 4.529 % (13 913 px) | the new 1:1 window + `Quit`/`?` |
+| `save-load/save-menu-quit.png` | new | the `Quit` button (243,438) |
+| `save-load/after-load.png` | 0.823 % | the in-game panel labels |
+| `visual-screens/game.png` | 0.734 % | the panel labels |
+| `visual-screens/mine-selected.png` | 0.967 % | the panel labels |
+| `visual-screens/portrait.png` | 0.869 % | the panel labels |
+| `visual-screens/survey.png` | 0.869 % | the panel labels |
+| `visual-screens/survey-button.png` | 0.969 % | the panel labels |
 
-Эталоны пересняты из `max-brh/qa-out/{panels,save-load,visual-screens}`.
-Предсуществующий дрейф `main-menu` (0.895 %, не связан с задачей) **не
-перепинен**: эталоны `panels/main-menu.png` и `save-load/main-menu.png`
-возвращены к HEAD. `visual-screens/new-game-tips|planet|landing` (0.12–0.34 %)
-тоже не трогались. После перепина `qa_golden_check` на все три набора — PASS,
-0 px на затронутых кадрах.
+The benchmarks are re-shot from `max-brh/qa-out/{panels,save-load,visual-screens}`.
+The pre-existing `main-menu` drift (0.895 %, not related to the task) is **not
+re-pinned**: the `panels/main-menu.png` and `save-load/main-menu.png` benchmarks
+are returned to HEAD. `visual-screens/new-game-tips|planet|landing` (0.12–0.34 %)
+are also untouched. After the re-pin `qa_golden_check` on all three sets — PASS,
+0 px on the affected frames.
 
-## 2026-12-01 — цвет подписей меню приказов юнита + убрана линия маршрута
+## 2026-12-01 — the unit-order-menu label color + the removed route line
 
-Два осознанных изменения презентации (snapshot/CRC не затронуты):
+Two deliberate presentation changes (snapshot/CRC untouched):
 
-1. **Подписи попапа команд юнита — золотые, а не зелёные.** Оракул:
+1. **The unit-command popup labels — gold, not green.** The oracle:
    `GameManager_InitPopupButtons` — `button->SetCaption(caption, -1, 2)`
-   (`game_manager.cpp:3640`) без явных цветов, то есть действуют дефолты
-   `button.hpp:91-92`: `Fonts_GoldColor(165, 175, 199)` на up-картинке и
-   `Fonts_DarkOrageColor(5, 56, 199)` на down (`button.cpp:419-449`,
-   `fonts.cpp:24-25`). Порт рисовал `COLOR_GREEN (0x02)` — это карта-цвет, а не
-   `FontColor` этого меню. Исправлено в `unitmenu::draw`
+   (`game_manager.cpp:3640`) without explicit colors, i.e. the defaults of
+   `button.hpp:91-92` apply: `Fonts_GoldColor(165, 175, 199)` on the up picture and
+   `Fonts_DarkOrageColor(5, 56, 199)` on the down one (`button.cpp:419-449`,
+   `fonts.cpp:24-25`). The port drew `COLOR_GREEN (0x02)` — a map color, not
+   this menu's `FontColor`. Fixed in `unitmenu::draw`
    (`draw_text_gnw_shadowed` + `button_caption_position(rect, -1, 2, …)`).
-2. **Убрана ломаная предпросмотра маршрута.** Оракул рисует маршрут только как
-   `unit->path->Draw` — треугольники `Paths_DrawMarker` (`game_manager.cpp:936-951`,
-   `groundpath.cpp:436-556`, `paths.cpp:376-395`); между кликом и путём приказа на
-   карте нет ничего. Порт-специфичная `hud::draw_path_preview` (сплошная зелёная
-   линия) удалена вместе с обоими вызовами (`render::draw_selected_unit_path`,
+2. **The route-preview polyline is removed.** The oracle draws the route only as
+   `unit->path->Draw` — the `Paths_DrawMarker` triangles (`game_manager.cpp:936-951`,
+   `groundpath.cpp:436-556`, `paths.cpp:376-395`); between the click and the order's path there is
+   nothing on the map. The port-specific `hud::draw_path_preview` (a solid green
+   line) is removed together with both calls (`render::draw_selected_unit_path`,
    `hud::render_hud`).
 
-| Кадр | Было (baseline HEAD) | Стало до перепина | Дельта | Причина |
+| Frame | Was (the HEAD baseline) | Became before the re-pin | Delta | Reason |
 |---|---|---|---|---|
-| `unit-menu/unit-menu-tank.png` | 0.875 % | 1.028 % | +0.153 % | золотые подписи |
-| `unit-menu/unit-menu-sentry-on.png` | 0.903 % | 1.056 % | +0.153 % | то же |
-| `unit-menu/unit-menu-builder.png` | 0.931 % | 1.102 % | +0.171 % | то же |
-| `unit-menu/unit-menu-targeting.png` | 0.875 % | 1.028 % | +0.153 % | то же |
-| `unit-menu/unit-menu-load.png` | 1.093 % | 1.279 % | +0.186 % | то же |
-| `unit-menu/unit-menu-infiltrator.png` | 0.922 % | 1.120 % | +0.198 % | то же |
-| `move-input/move-preview.png` | 0.939 % | 0.968 % | +0.029 % | убрана линия (≈90 px на один шаг) |
+| `unit-menu/unit-menu-tank.png` | 0.875 % | 1.028 % | +0.153 % | the gold labels |
+| `unit-menu/unit-menu-sentry-on.png` | 0.903 % | 1.056 % | +0.153 % | the same |
+| `unit-menu/unit-menu-builder.png` | 0.931 % | 1.102 % | +0.171 % | the same |
+| `unit-menu/unit-menu-targeting.png` | 0.875 % | 1.028 % | +0.153 % | the same |
+| `unit-menu/unit-menu-load.png` | 1.093 % | 1.279 % | +0.186 % | the same |
+| `unit-menu/unit-menu-infiltrator.png` | 0.922 % | 1.120 % | +0.198 % | the same |
+| `move-input/move-preview.png` | 0.939 % | 0.968 % | +0.029 % | the removed line (≈90 px per step) |
 
-Эталоны пересняты из `max-brh/qa-out/{unit-menu,move-input}`; после перепина
-`qa_golden_check` ⇒ **0 px**. Дрейф без изменений (не тронут, не связан с
-задачей): `unit-menu/self-destruct-arm` 1.057 %, `move-input/mine-selected`
-1.006 % — тот же формат имён инстансов (`Mk I …`), что и в записи 2026-11-28;
-на HEAD они уже красные. Официальный гейт `qa-all.sh` (`visual-screens` +
-`preferences`) — PASS, затронутых кадров там нет.
+The benchmarks are re-shot from `max-brh/qa-out/{unit-menu,move-input}`; after the re-pin
+`qa_golden_check` ⇒ **0 px**. The unchanged drift (untouched, not related to the
+task): `unit-menu/self-destruct-arm` 1.057 %, `move-input/mine-selected`
+1.006 % — the same instance-name format (`Mk I …`) as in the 2026-11-28 entry;
+on HEAD they are already red. The official `qa-all.sh` gate (`visual-screens` +
+`preferences`) — PASS, no affected frames there.
 
-## 2026-12-01 — экран отчётов: строки статистики по категориям юнита
+## 2026-12-01 — the reports screen: the per-category unit statistics rows
 
-**Диагноз.** Строка `Units` рисовала изобретённую компактную строку
-`Hits h/m  Cargo a/t` (`reports::draw_units`), а оракул на её месте рисует четыре
-строки `ReportStats_Draw` (`reportstats.cpp:508-612`, вызов — `reportmenu.cpp:703-708`
-с окном `ulx+117 … ulx+260`, 50 px). Из-за этого у производственных зданий,
-шахт, энерго-генераторов и исследовательских центров не было их данных:
-`ReportStats_DrawCommonUnit` (`:360-418`, мощность), `ReportStats_DrawStorageUnit`
-(`:420-477`, рабочие/жизнеобеспечение), `ReportStats_DrawPointsUnit`
-(`:479-506`, очки эко-сферы) и склад комплекса шахты/хранилища (`:564-610`), а
-строка обрезалась по 140 px (видно было `Cargo 12/`).
+**Diagnosis.** The `Units` row drew an invented compact string
+`Hits h/m  Cargo a/t` (`reports::draw_units`), while the oracle draws four
+`ReportStats_Draw` rows in its place (`reportstats.cpp:508-612`, the call — `reportmenu.cpp:703-708`
+with the window `ulx+117 … ulx+260`, 50 px). Because of this, production buildings,
+mines, power generators and research centers had no data:
+`ReportStats_DrawCommonUnit` (`:360-418`, power), `ReportStats_DrawStorageUnit`
+(`:420-477`, workers/life support), `ReportStats_DrawPointsUnit`
+(`:479-506`, eco-sphere points) and the mine/warehouse complex stock (`:564-610`), and
+the row was cut at 140 px (only `Cargo 12/` was visible).
 
-**Исправление.** Блок рисуется теми же четырьмя строками, что и угловая панель
-(`panels::report_rows_for` — строки `ReportStats_Draw` без порт-надстройки
-фабричного `USAGE`), геометрия — `panels::stat_row_rect` (`ReportStats_DrawRowEx`,
-`:196-211`), пипсы — `panels::draw_stat_rows` (`SI_*`/`EI_*`), плюс разделительные
-линии строк 0–2 (`ReportStats_DrawRow`, `0x3C`). Данные — из состояния,
-snapshot/CRC не затронуты.
+**The fix.** The block is drawn by the same four rows as the corner panel
+(`panels::report_rows_for` — the `ReportStats_Draw` rows without the port add-on
+of the factory `USAGE`), the geometry — `panels::stat_row_rect` (`ReportStats_DrawRowEx`,
+`:196-211`), the pips — `panels::draw_stat_rows` (`SI_*`/`EI_*`), plus the separator
+lines of rows 0–2 (`ReportStats_DrawRow`, `0x3C`). The data — from the state,
+snapshot/CRC untouched.
 
-| Кадр | Было (HEAD) | Стало | Дельта | Причина |
+| Frame | Was (HEAD) | Became | Delta | Reason |
 |---|---|---|---|---|
-| `reports/reports-units.png` | — | — | 2.895 % (8892 px) | четыре строки статистики вместо компактной строки |
-| `reports/reports-filters.png` | — | — | 2.895 % (8892 px) | то же (та же строка `Units`) |
+| `reports/reports-units.png` | — | — | 2.895 % (8892 px) | the four statistics rows instead of the compact row |
+| `reports/reports-filters.png` | — | — | 2.895 % (8892 px) | the same (the same `Units` row) |
 
-Эталоны пересняты из `max-brh/qa-out/reports` после `scripts/reports.qa` (PASS);
-после перепина `qa_golden_check` ⇒ **0 px** на обоих кадрах,
-`reports-casualties`/`reports-score` — без изменений (0 px). `reports-closed.png`
-по-прежнему без эталона (кадр партии, не экран отчёта; эталон не добавлялся).
-Семантический контроль — `max_app/tests/reports.rs`
-(`the_units_report_rows_*`: завод/шахта/генератор/исследовательский центр/эко-сфера,
-плюс `the_units_row_statistics_block_matches_the_oracle_bounds`),
-поэтому регресс «вернули компактную строку» ловится и при дрейфе < 1 %.
+The benchmarks are re-shot from `max-brh/qa-out/reports` after `scripts/reports.qa` (PASS);
+after the re-pin `qa_golden_check` ⇒ **0 px** on both frames,
+`reports-casualties`/`reports-score` — unchanged (0 px). `reports-closed.png`
+still has no benchmark (a game frame, not a report screen; no benchmark was added).
+The semantic control — `max_app/tests/reports.rs`
+(`the_units_report_rows_*`: factory/mine/generator/research center/eco-sphere,
+plus `the_units_row_statistics_block_matches_the_oracle_bounds`),
+so the "the compact row is back" regression is caught even at a < 1 % drift.
 
-Оракулы (`max-cpp-port/`, `max-original/`) не менялись.
+The oracles (`max-cpp-port/`, `max-original/`) did not change.
 
-## 2026-12-01 — диагональное движение, анимация генераторов в HD, окно выхода по Esc
+## 2026-12-01 — diagonal movement, the HD generator animation, the Esc exit window
 
-Три задачи владельца (2026-12-01). **Предсуществующий дрейф эталонов не
-перепинивался**: baseline (HEAD без этих правок, git stash -u) даёт
-**те же числа**, что и ветка с исправлениями — сверено по 11 наборам
-(production, upgrade, 
-esearch, move-input, unit-menu, xfer,
-i-turn, sp-tb, combat-tb, missile-line, uild-cancel); например
-missile-line-1/2/impact = 8693/9401/9848 px и на baseline, и с правками,
-production/build-done = 4408 px в обоих прогонах. Дрейф вызван более ранними
-изменениями презентации (in-match UI nearest ×S: панель/портрет), к этим задачам
-не относится; официальный гейт isual-screens + preferences — PASS.
+Three owner tasks (2026-12-01). **The pre-existing benchmark drift was not
+re-pinned**: the baseline (HEAD without these edits, git stash -u) gives
+**the same numbers** as the branch with the fixes — checked over 11 sets
+(production, upgrade,
+research, move-input, unit-menu, xfer,
+ai-turn, sp-tb, combat-tb, missile-line, build-cancel); for example
+missile-line-1/2/impact = 8693/9401/9848 px on both the baseline and with the edits,
+production/build-done = 4408 px in both runs. The drift is caused by earlier
+presentation changes (the in-match UI nearest ×S: the panel/portrait), not related to these tasks;
+the official gate visual-screens + preferences — PASS.
 
-**Перепин одного утверждения QA (поведение, не кадр):**
+**One QA assertion re-pinned (behavior, not a frame):**
 
-| Скрипт | Было | Стало | Причина |
+| Script | Was | Became | Reason |
 |---|---|---|---|
-| `save-load.qa` (строка после хода ИИ) | `assert units=21` | `assert units=20` | диагональный шаг больше не отменяется занятой угловой клеткой (unit_move: клетка входа = цель шага grid + DIRECTION_OFFSETS[angle], а не x >> 6/y >> 6 на общем угле четырёх клеток). Строитель ИИ проходит диагональ и завершает 1×1 `MaterialStorage` на ход позже. Юниты не теряются: save/load возвращает ровно те же 20; потерь и «залипаний» нет. |
+| `save-load.qa` (the line after the AI turn) | `assert units=21` | `assert units=20` | a diagonal step is no longer cancelled by an occupied corner cell (unit_move: the entry cell = the step's target grid + DIRECTION_OFFSETS[angle], not x >> 6/y >> 6 on the common angle of four cells). The AI builder walks the diagonal and finishes the 1×1 `MaterialStorage` one turn later. No units are lost: save/load returns exactly the same 20; no losses or "stickiness". |
 
-**Новые эталоны:** нет (edge-cases.qa получил кадр `edge-exit-dialog` без
-эталона — документ окна выхода; набор `edge-cases` не входит в golden-гейт).
+**New benchmarks:** none (edge-cases.qa got the `edge-exit-dialog` frame without
+a benchmark — a record of the exit window; the `edge-cases` set is not part of the golden gate).
 
-**Семантические гейты вместо пиксельных:**
+**Semantic gates instead of the pixel ones:**
 
-* max_core/tests/diagonal_movement.rs — инженер и инфильтратор проходят
-  диагональный маршрут при занятой угловой клетке, без отката на центр и без
-  отмены приказа (падает при возврате «клетки входа по пикселю»);
+* max_core/tests/diagonal_movement.rs — an engineer and an infiltrator walk
+  a diagonal route with an occupied corner cell, without rolling back to the center and without
+  order cancellation (fails on the return of "the entry cell by pixel");
 * max_app/tests/hd_presentation.rs::hd_power_generator_lights_follow_the_palette_cycles
-  — HD-кадр генератора на повёрнутой палитре равен ×S-апскейлу 1:1 и меняется
-  между кадрами цикла (падает при двойном повороте палитры — проверено мутацией);
-* max_app/tests/exit_dialog.rs — Esc открывает окно, Enter = Cancel (default),
-  Cancel возвращает в партию, Ok выходит в главное меню, симуляция под окном стоит.
+  — the generator's HD frame on a rotated palette equals the 1:1 ×S upscale and changes
+  between the cycle frames (fails on a double palette rotation — mutation-checked);
+* max_app/tests/exit_dialog.rs — Esc opens the window, Enter = Cancel (default),
+  Cancel returns to the game, Ok exits to the main menu, the simulation stands under the window.
 
-## 2026-12-01 — бейдж драйвера под кнопкой `Computer` (Players, Ф1 ИИ-плагинов)
+## 2026-12-01 — the driver badge under the `Computer` button (Players, Ф1 of the AI plugins)
 
-Осознанное порт-дополнение (`ai-plugin-design.md` §6.3, §7.1 п.5): под кнопкой
-`Computer` слота на экране `Players` рисуется бейдж `builtin`/`plugin`, чтобы выбор
-драйвера (правый клик) был виден **без** `--debug-text` и без логов. Арт `CHOSPLYR`
-не менялся — дописана только короткая подпись в свободной полосе между рядами кнопок.
+A deliberate port addition (`ai-plugin-design.md` §6.3, §7.1 item 5): under the slot's
+`Computer` button on the `Players` screen the `builtin`/`plugin` badge is drawn, so the
+driver choice (a right click) is visible **without** `--debug-text` and without logs. The `CHOSPLYR`
+art did not change — only a short label is added in the free strip between the button rows.
 
-| Кадр | Дельта | Причина |
+| Frame | Delta | Reason |
 |---|---|---|
-| `players.png` (корень, `sp-full/`, `production/`) | 205 px (0.067 %) | надпись `builtin` под кнопкой `Computer` слота GREEN |
+| `players.png` (the root, `sp-full/`, `production/`) | 205 px (0.067 %) | the `builtin` label under the GREEN slot's `Computer` button |
 
-Эталоны пересняты из `max-brh-qa/out/{visual-screens,sp-full,production}` (кадр
-идентичен во всех трёх прогонах, sha256 `20703d03…`). Проверено
-`qa_golden_check`: `players.png` — **0 px** во всех трёх наборах, остальные кадры не
-затронуты. Baseline-дрейф `visual-screens/mission-select.png` (1.52 %) существует и
-без этой правки (проверено прогоном на HEAD-версии `setup.rs`).
+The benchmarks are re-shot from `max-brh-qa/out/{visual-screens,sp-full,production}` (the frame
+is identical in all three runs, sha256 `20703d03…`). Checked by
+`qa_golden_check`: `players.png` — **0 px** in all three sets, the other frames are not
+affected. The `visual-screens/mission-select.png` baseline drift (1.52 %) exists even
+without this edit (verified by a run on the HEAD version of `setup.rs`).
 
-## 2026-12-01 — конец хода: юнит идёт по назначенному маршруту (A/B golden)
+## 2026-12-01 — the end of a turn: the unit walks its assigned route (A/B golden)
 
-Исправление ядра (`GameState::task_events_pending`: часть предиката, отвечающая за движение
-`Access_AreTaskEventsPending`, `access.cpp:2277-2279`) — поведение **не
-визуальное**: меняется только сценарий, где у закрывающейся команды остался
-неприменённый приказ движения. Прогон всех 24 `.qa`-сценариев — PASS.
+A core fix (`GameState::task_events_pending`: the part of the predicate responsible for the movement
+`Access_AreTaskEventsPending`, `access.cpp:2277-2279`) — the behavior is **not
+visual**: only the scenario changes, where the closing team has an
+unapplied movement order left. A run of all 24 `.qa` scenarios — PASS.
 
-Проверка отсутствия визуального дрейфа — A/B: тот же прогон на рабочем дереве с
-откатом правки (`git stash push -- max-brh/crates/max_core/src/game.rs`).
-`fix` против `no-fix` — **0 пикселей** на всех кадрах (`visual-screens`,
-`save-load`, `allocate`; остальные 20 сценариев — 0 px против прежнего
-`max-brh-qa/out/*`). Эталоны **не перепинивались**.
+The visual-drift-absence check — A/B: the same run on the working tree with
+the edit rolled back (`git stash push -- max-brh/crates/max_core/src/game.rs`).
+`fix` vs `no-fix` — **0 pixels** on all frames (`visual-screens`,
+`save-load`, `allocate`; the other 20 scenarios — 0 px against the previous
+`max-brh-qa/out/*`). The benchmarks are **not re-pinned**.
 
-Три кадра отличаются от прежнего `max-brh-qa/out/*` по причинам, не связанным с
-правкой (A/B = 0 px): `visual-screens/mission-select.png` (1.52 % — известный
-baseline-дрейф, записан выше), `save-load/save-menu.png` (4.53 % — список
-сейв-файлов каталога прогона), `allocate/mine-work-b.png` (1.02 % — фаза
-анимации шахты). Известные pre-existing дрейфы (`sp-tb-turn1` 2.92 %,
+Three frames differ from the previous `max-brh-qa/out/*` for reasons unrelated to
+the edit (A/B = 0 px): `visual-screens/mission-select.png` (1.52 % — the known
+baseline drift, recorded above), `save-load/save-menu.png` (4.53 % — the
+run-directory save-file list), `allocate/mine-work-b.png` (1.02 % — the mine
+animation phase). The known pre-existing drifts (`sp-tb-turn1` 2.92 %,
 `sp-full/game-moved|options`, `hs-2/*` 1.27–1.34 %, `ai-turn/*` 1.29–1.30 %,
-`combat-tb/*` 1.00–1.01 %, `victory/victory-options` 1.81 %) не менялись.
+`combat-tb/*` 1.00–1.01 %, `victory/victory-options` 1.81 %) did not change.
 
-## 2026-12-01 — дренаж конца хода (маршрут не сбрасывается), Shift-маршрут, рука над UI, атака своих
+## 2026-12-01 — the end-of-turn drain (the route is not reset), the Shift-route, the hand over the UI, attacking own units
 
-Четыре правки: три визуально-поведенческие (курсор над UI, Shift+клик, атака своего
-юнита) и одна в ядре (ветка недоступной клетки `GroundPath::Execute` в дренаже
-закрытия хода, `groundpath.cpp:415-423`). Подробности — в
-`max-brh-docs/analysis/ai-port-status.md`, раздел 2026-12-01.
+Four edits: three visual-behavioral (the cursor over the UI, Shift+click, attacking an own
+unit) and one in the core (the unreachable-cell branch of `GroundPath::Execute` in the turn-close
+drain, `groundpath.cpp:415-423`). The details — in
+`max-brh-docs/analysis/ai-port-status.md`, the 2026-12-01 section.
 
-**Прогон всех 24 `.qa`-сценариев — PASS** (`max-brh-qa/out/*`, тот же драйвер
-`qa_run`, что в `ci.sh`).
+**A run of all 24 `.qa` scenarios — PASS** (`max-brh-qa/out/*`, the same `qa_run`
+driver as in `ci.sh`).
 
-**A/B: правка против откатанного дерева** (`git stash push -- max-brh/crates/max_core/src
-max-brh/crates/max_app/src` и повторный прогон всех 24 сценариев):
+**A/B: the edit vs the rolled-back tree** (`git stash push -- max-brh/crates/max_core/src
+max-brh/crates/max_app/src` and a re-run of all 24 scenarios):
 
-* кадров сгенерировано 257, **идентичных 257, отличающихся 0** — то есть ни курсор,
-  ни Shift-маршрут, ни атака своих, ни дренаж не изменили ни одного пикселя в
-  существующих сценариях;
-* эталоны **не перепинивались**.
+* 257 frames generated, **257 identical, 0 differing** — i.e. neither the cursor,
+  nor the Shift-route, nor attacking own units, nor the drain changed a single pixel in
+  the existing scenarios;
+* the benchmarks are **not re-pinned**.
 
-**Сверка с эталонами** (`qa_golden_check`, порог Δ>30 / 1.0 %): `visual-screens` —
-все 20 кадров `0 пикселей`; `preferences` — 0.58–0.73 % (известный baseline-дрейф).
-Остальные каталоги показывают те же значения, что записаны выше как pre-existing
-baseline-дрейф (например `production/build-done` = 4408 px, `ai-turn/*` =
+**The benchmark comparison** (`qa_golden_check`, the Δ>30 / 1.0 % threshold): `visual-screens` —
+all 20 frames `0 pixels`; `preferences` — 0.58–0.73 % (the known baseline drift).
+The other directories show the same values recorded above as the pre-existing
+baseline drift (e.g. `production/build-done` = 4408 px, `ai-turn/*` =
 1.29–1.30 %, `combat-tb/*` = 1.00–1.01 %, `hs-2/*` = 1.27–1.34 %, `sp-tb-turn1` =
-2.92 %, `sp-full/game-moved` = 2.52 %, `victory/victory-options` = 1.81 %); A/B
-доказывает, что ни один из них не связан с этой правкой.
+2.92 %, `sp-full/game-moved` = 2.52 %, `victory/victory-options` = 1.81 %); the A/B
+proves none of them is related to this edit.
 
-**CRC/пины.** Новых полей снапшота нет (флаг часов дренажа — вне снапшота,
-как и `ClosingTurn`); `phase5_ai_determinism` (6 сценариев, digest'ы) и
-`phase4_save` прошли без перепина. Полный прогон: 2371 тест
-(`nextest -p max_core -p max_app --no-default-features`) — все зелёные.
+**CRC/pins.** No new snapshot fields (the drain-clock flag is outside the snapshot,
+as is `ClosingTurn`); `phase5_ai_determinism` (6 scenarios, digests) and
+`phase4_save` passed without a re-pin. The full run: 2371 tests
+(`nextest -p max_core -p max_app --no-default-features`) — all green.
 
-## 2026-12-02 — сгорание стартового депозита при высадке
+## 2026-12-02 — the starting deposit burns up on landing
 
-Осознанное изменение экономики (решение владельца; разбор — `ai-port-status.md`,
-раздел 2026-12-02): остаток депозита `CargoMenu` больше не попадает в казну, команда
-начинает с нуля. Пересъёмка эталонов **не выполнялась** — A/B (`git stash`, все 22
-сценария `ci.sh`: `qa_run` + побайтовое сравнение PNG): **182 кадра, 182 идентичных,
-0 отличающихся**. Для затронутых наборов:
+A deliberate economy change (an owner decision; the breakdown — `ai-port-status.md`,
+the 2026-12-02 section): the `CargoMenu` deposit remainder no longer goes into the treasury, the team
+starts from zero. No benchmark re-shoot was performed — the A/B (`git stash`, all 22
+`ci.sh` scenarios: `qa_run` + a byte comparison of the PNGs): **182 frames, 182 identical,
+0 differing**. For the affected sets:
 
-| Набор | HEAD | После правки | Вердикт |
+| Set | HEAD | After the edit | Verdict |
 |---|---|---|---|
-| `cargo/` | — | 0.223–0.895 % (`ok`) | все кадры до высадки, не затронуты |
-| `upgrade/` | `upgrade-done` 4499 px (1.465 %), `upgrade-menu` 1562 px (0.508 %) | те же | pre-existing baseline; QA-команда `credits 150` вернула меню прежнее золото |
-| `production/` | 4408–8494 px (1.43–2.77 %) | те же | pre-existing baseline (см. выше) |
+| `cargo/` | — | 0.223–0.895 % (`ok`) | all frames before landing, unaffected |
+| `upgrade/` | `upgrade-done` 4499 px (1.465 %), `upgrade-menu` 1562 px (0.508 %) | the same | the pre-existing baseline; the `credits 150` QA command returned the former gold to the menu |
+| `production/` | 4408–8494 px (1.43–2.77 %) | the same | the pre-existing baseline (see above) |
 
-Гейт остаётся красным ровно на тех же кадрах, что и до правки; новых дрейфов нет.
+The gate stays red on exactly the same frames as before the edit; no new drifts.
 
-## 2026-12-03 — стартовые закупки ИИ + конструктор у площадки (два дефекта ручной проверки)
+## 2026-12-03 — the AI starting purchases + the constructor at the site (two manual-check defects)
 
-Две правки одной сессии (подробности — `max-brh-docs/analysis/ai-port-status.md`,
-раздел 2026-12-03):
+Two edits of one session (the details — `max-brh-docs/analysis/ai-port-status.md`,
+the 2026-12-03 section):
 
-1. **Стартовые закупки ИИ** (`AiPlayer::RollTeamMissionSupplies`,
-   `aiplayer.cpp:1305`): компьютерный слот больше не высаживается со свободным
-   загрузом `SC_L0001` — он покупает юниты/апгрейды из депозита **до** высадки.
-   Меняется **состав карты** (у ИИ появляется армия), поэтому кадры, где видны
-   юниты/стройки ИИ, сдвигаются.
-2. **Строитель у площадки**: призрак площадки и подтверждённый якорь теперь
-   пересчитываются от **текущей** клетки конструктора
-   (`buildsite::BuildSiteSelect::anchor_at`), а не от устаревшего якоря,
-   выставленного при открытии режима. Это меняет кадры выбора места стройки
-   (`build-site-select`/`build-site-invalid`: призрак стоит на конструкторе).
+1. **The AI starting purchases** (`AiPlayer::RollTeamMissionSupplies`,
+   `aiplayer.cpp:1305`): a computer slot no longer lands with the free
+   `SC_L0001` cargo — it buys units/upgrades from the deposit **before** landing.
+   The **map composition** changes (the AI gets an army), so the frames showing
+   AI units/buildings shift.
+2. **The constructor at the site**: the site ghost and the confirmed anchor are now
+   recomputed from the constructor's **current** cell
+   (`buildsite::BuildSiteSelect::anchor_at`), not from the stale anchor
+   set when the mode opened. This changes the site-selection frames
+   (`build-site-select`/`build-site-invalid`: the ghost stands on the constructor).
 
-Прогон `production.qa` — **PASS** (все `assert` сценария, 35.7 s).
+A `production.qa` run — **PASS** (all the scenario asserts, 35.7 s).
 
-`qa_golden_check` против `golden/production`: 30 кадров, 9 `ok`,
-21 «ДРЕЙФ» 1.196–2.837 % (порог 1.0 %). Разбор:
+`qa_golden_check` against `golden/production`: 30 frames, 9 `ok`,
+21 "DRIFT" 1.196–2.837 % (the 1.0 % threshold). The breakdown:
 
-| Кадр(ы) | Дельта | Причина |
+| Frame(s) | Delta | Reason |
 |---|---|---|
-| `build-site-select`, `build-site-invalid` | 2.67 / 2.63 % | правка №2: призрак 2×2 нарисован на конструкторе (раньше — на устаревшем якоре, отдельно от него); разница — две рамки призрака + строка статуса |
-| `build-placed`, `build-ordered`, `build-slide-*`, `build-site*`, `build-work-*` | 1.50–2.84 % | правка №2 (позиция призрака/статус) + **фаза анимации**: ИИ ходит другим числом тиков, кадр снимается на другом тике палитрового цикла (текстуры воды/дюн) |
-| `build-hint`, `build-done*`, `production-done`, `factory-work-*`, `factory-unit-launched` | 1.25–2.04 % | то же (тик/анимация + движение ИИ в кадре) |
+| `build-site-select`, `build-site-invalid` | 2.67 / 2.63 % | edit №2: the 2×2 ghost drawn on the constructor (before — on the stale anchor, apart from it); the difference — two ghost frames + the status line |
+| `build-placed`, `build-ordered`, `build-slide-*`, `build-site*`, `build-work-*` | 1.50–2.84 % | edit №2 (the ghost position/status) + **the animation phase**: the AI walks a different number of ticks, the frame is shot on a different tick of the palette cycle (the water/dune textures) |
+| `build-hint`, `build-done*`, `production-done`, `factory-work-*`, `factory-unit-launched` | 1.25–2.04 % | the same (the tick/animation + the AI movement in the frame) |
 
-Остальные 9 кадров (`main-menu`, `planet`, `players`, `mobilize`,
-`buildmenu*`, `factory-unit-ready`, `factory-unit-label-blink`) — в пределах
-порога (0–0.895 %).
+The other 9 frames (`main-menu`, `planet`, `players`, `mobilize`,
+`buildmenu*`, `factory-unit-ready`, `factory-unit-label-blink`) — within
+the threshold (0–0.895 %).
 
-**Эталоны `golden/production` пересняты** (`qa_golden_check --update`) — дрейф
-признан осознанным: оба изменения поведения требуются задачей владельца, состояние
-сценария (позиции юнитов/площадки) подтверждено `assert`-ами
+**The `golden/production` benchmarks are re-shot** (`qa_golden_check --update`) — the drift
+is deemed deliberate: both behavior changes are required by the owner's task, the scenario
+state (the unit/site positions) is confirmed by asserts
 (`site-pos=28,20`, `unit-pos=29,21`, `builder=inside`, `gold=0`).
 
-**Остальные наборы эталонов НЕ пересняты** — их прогон/сверка не входили в бюджет
-этой сессии. Ожидаемый дрейф: любой сценарий, где ИИ ходит (`ai-turn`,
+**The other benchmark sets are NOT re-shot** — their run/comparison were not in this
+session's budget. The expected drift: any scenario where the AI walks (`ai-turn`,
 `sp-full`, `sp-tb`, `combat-tb`, `missile-line`, `hs-2`, `victory`,
-`soak`), теперь снимается на другом тике (длиннее ИИ-ход: армия 13–18 юнитов
-вместо 3) и показывает другие юниты ИИ. Это **не** новый визуальный дефект: кадры
-проверяются заново при следующем полном прогоне `ci.sh`; триаж — тот же
-(«тик/состав ИИ»).
+`soak`) is now shot on a different tick (a longer AI turn: a 13–18-unit army
+instead of 3) and shows different AI units. This is **not** a new visual defect: the frames
+are re-checked on the next full `ci.sh` run; the triage is the same
+("the tick/AI composition").
 
 
-## 2026-12-03 — призрак площадки на пикселе поставленной стройки (перепин `production/build-site-*`)
+## 2026-12-03 — the site ghost on the placed-build pixel (the `production/build-site-*` re-pin)
 
-**Диагноз.** Призрак 2×2 (`LRGTAPE`, `GameManager_TempTape`) рисовался в центре
-клетки-якоря (`grid*64 + 32`), а поставленная стройка — как `BUILDING`:
-`UnitInfo::SetPosition` (`unitinfo.cpp:1301`) даёт `grid*64 + 32 + 31`, то есть
-центр 2×2 (`grid*64 + 63`). Разница — ровно 31 px по обеим осям: при
-подтверждении площадка «уезжала» на полклетки вниз-вправо от призрака.
+**Diagnosis.** The 2×2 ghost (`LRGTAPE`, `GameManager_TempTape`) was drawn at the center of
+the anchor cell (`grid*64 + 32`), while the placed build — as a `BUILDING`:
+`UnitInfo::SetPosition` (`unitinfo.cpp:1301`) gives `grid*64 + 32 + 31`, i.e. the
+2×2 center (`grid*64 + 63`). The difference is exactly 31 px on both axes: on
+confirmation the site "drove away" half a cell down-right from the ghost.
 
-**Кадровое репро.** `build-site-anchor.qa` (новый): камера наведена на клетку
-**до** первого кадра, поэтому призрак и площадка сняты с одного вьюпорта, и
-сравнение кадров не зависит от прокрутки. До фикса bbox жёлтой ленты:
-призрак `(342,180)–(466,304)`, площадка `(373,211)–(497,335)` — сдвиг ровно
-`(+31,+31)`. После фикса оба bbox — `(373,211)–(497,335)`.
+**The frame repro.** `build-site-anchor.qa` (new): the camera is pointed at the cell
+**before** the first frame, so the ghost and the site are shot from one viewport, and
+the frame comparison does not depend on scrolling. Before the fix the yellow-tape bbox:
+the ghost `(342,180)–(466,304)`, the site `(373,211)–(497,335)` — a shift of exactly
+`(+31,+31)`. After the fix both bboxes — `(373,211)–(497,335)`.
 
-**Фикс.** `buildsite::ghost_anchor_world` переводит якорь в пиксель стройки
-(`update_grid_position` + `visual_target`), `draw_ghost` рисует призрак этим
-пикселем. Регресс-тест:
+**The fix.** `buildsite::ghost_anchor_world` converts the anchor to the build pixel
+(`update_grid_position` + `visual_target`), `draw_ghost` draws the ghost with this
+pixel. The regression test:
 `buildsite_tests::the_ghost_uses_the_same_pixel_as_the_placed_site`.
 
-**Перепин.** `qa_run production.qa` — PASS; `qa_golden_check` против
-`golden/production`: 28 кадров 0 px, дрейф только у кадров призрака:
+**The re-pin.** `qa_run production.qa` — PASS; `qa_golden_check` against
+`golden/production`: 28 frames at 0 px, the drift only on the ghost frames:
 
-| Кадр | Было (HEAD) | Стало | Дельта | Причина |
+| Frame | Was (HEAD) | Became | Delta | Reason |
 |---|---|---|---|---|
-| `build-site-select.png` | призрак на `+32` | призрак на `+63` | 1.160 % (3563 px) | две рамки 2×2, сдвинутые на 31 px по обеим осям |
-| `build-site-invalid.png` | то же | то же | 1.157 % (3553 px) | то же (невалидная клетка) |
+| `build-site-select.png` | the ghost at `+32` | the ghost at `+63` | 1.160 % (3563 px) | two 2×2 frames shifted 31 px on both axes |
+| `build-site-invalid.png` | the same | the same | 1.157 % (3553 px) | the same (an invalid cell) |
 
-Эталоны пересняты из `max-brh/qa-out/production-after`. Остальные кадры
-`golden/production` — 0 px (включая `build-placed`, который подтверждает
-неизменную позицию самой площадки).
+The benchmarks are re-shot from `max-brh/qa-out/production-after`. The other
+`golden/production` frames — 0 px (including `build-placed`, which confirms
+the unchanged position of the site itself).
 
-## 2026-12-04 — атака в радиусе в тот же ход: эталоны НЕ пересняты
+## 2026-12-04 — an in-range attack in the same turn: the benchmarks NOT re-shot
 
-**Изменение.** `max_core/src/game.rs::task_events_pending` + `unit_attack_ready_to_fire`:
-закрытие хода ждёт выстрел, заказанный перед концом хода (`ORDER_FIRE`, слот
-`UnitsManager_Units[team]`, готовый к выстрелу `MOVE_TO_ATTACK`). Это поведение
-симуляции, не рендера; кадры зависят от него только через длину ИИ-хода.
+**The change.** `max_core/src/game.rs::task_events_pending` + `unit_attack_ready_to_fire`:
+the turn close waits for a shot ordered before the end of the turn (`ORDER_FIRE`, the
+`UnitsManager_Units[team]` slot, a `MOVE_TO_ATTACK` ready to fire). This is
+simulation behavior, not render; the frames depend on it only through the AI-turn length.
 
-**A/B (правка против HEAD, `git stash`).** `qa_run ai-turn.qa` → `ai-turn-attack`,
-`qa_run sp-full.qa` → `sp-full-attack`, `qa_run sp-tb.qa` → `sp-tb-attack`; затем то
-же на HEAD. Побайтное сравнение PNG (SHA-256, без `diff-*`): `ai-turn` **4/4**,
-`sp-full` **14/14**, `sp-tb` **3/3** кадров идентичны. Визуального изменения нет.
+**A/B (the edit vs HEAD, `git stash`).** `qa_run ai-turn.qa` → `ai-turn-attack`,
+`qa_run sp-full.qa` → `sp-full-attack`, `qa_run sp-tb.qa` → `sp-tb-attack`; then the
+same on HEAD. A byte comparison of the PNGs (SHA-256, no `diff-*`): `ai-turn` **4/4**,
+`sp-full` **14/14**, `sp-tb` **3/3** frames identical. No visual change.
 
-**Дрейф `qa_golden_check` — предсуществующий.** Против записанных эталонов:
-`ai-turn` 4 кадра 1.362–1.375 %, `sp-full` 6 кадров 1.007–2.594 %,
-`sp-tb` 1 кадр 2.979 % (`options.png` 2.132 % — палитровый цикл, не ИИ). Ровно тот
-же дрейф даёт HEAD; он относится к более длинному ИИ-ходу (запись 2026-12-03 выше)
-и к кадрам, снятым на другом тике. Пересъёмка не выполняется.
+**The `qa_golden_check` drift — pre-existing.** Against the recorded benchmarks:
+`ai-turn` 4 frames 1.362–1.375 %, `sp-full` 6 frames 1.007–2.594 %,
+`sp-tb` 1 frame 2.979 % (`options.png` 2.132 % — the palette cycle, not the AI). Exactly the
+same drift is given by HEAD; it belongs to the longer AI turn (the 2026-12-03 entry above)
+and to the frames shot on a different tick. No re-shoot is performed.
 
-**QA-сценарий `combat-tb.qa`** падает на шаге 35 (`unit-order=Fire` ожидался через
-2 тика после клика, фактически `MoveToAttack`), **и на HEAD тоже** — к правке
-тайминга закрытия хода не относится; вынесен в дефекты QA отдельно.
+**The `combat-tb.qa` QA scenario** fails on step 35 (`unit-order=Fire` expected 2
+ticks after the click, actually `MoveToAttack`), **and on HEAD too** — not related to the turn-close
+timing edit; filed as a QA defect separately.
 
-**Остальные наборы эталонов** в этой сессии не прогонялись: изменение не трогает
-рендер, а затронутые ИИ-сценарии проверены A/B выше.
+**The other benchmark sets** were not run in this session: the change does not touch
+the render, and the affected AI scenarios are A/B-checked above.
 
-## 2026-12-04 (вечер) — площадка ИИ под строителем + дренаж закрытия хода: новых дрейфов нет
+## 2026-12-04 (evening) — the AI site under the builder + the turn-close drain: no new drifts
 
-**Изменения.** `max_core/src/production.rs::site_covers_builder` +
-`events.rs::apply_packet_08`: мобильный строитель принимает `ORDER_BUILD` только на
-якорь, накрывающий его клетку (`UnitInfo::StartBuilding` ставит ленту в `move_to`,
-`unitinfo.cpp:3816-3827`; ИИ-путь — `TaskCreateBuilding::Execute`/`BeginBuilding`,
+**The changes.** `max_core/src/production.rs::site_covers_builder` +
+`events.rs::apply_packet_08`: a mobile builder accepts `ORDER_BUILD` only on
+an anchor covering its cell (`UnitInfo::StartBuilding` puts the tape into `move_to`,
+`unitinfo.cpp:3816-3827`; the AI path — `TaskCreateBuilding::Execute`/`BeginBuilding`,
 `taskcreatebuilding.cpp:735-860`, `:227-236`). `max_core/src/game.rs::task_events_pending`
-— предикат дренажа хода стал оракульным (все списки всех команд,
-`access.cpp:2270-2315`). Драйвер `plugin.bt-tree`: сначала `TaskMove` на площадку,
-затем `BuildOrder` на месте (плюс «якорь под строителем», когда он уже стоит на
-годной клетке).
+— the turn-drain predicate became the oracle one (all lists of all teams,
+`access.cpp:2270-2315`). The `plugin.bt-tree` driver: first a `TaskMove` to the site,
+then a `BuildOrder` on the spot (plus "the anchor under the builder" when it already stands on
+a valid cell).
 
 **qa_run.** `sp-tb`, `move-input`, `build-site-anchor`, `production`, `sp-full` —
-PASS. `save-load.qa` — PASS после переустановки ожидания `units=20` → `29/30`
-(ИИ ставит площадки под строителем с первого хода; save/load возвращает ровно те
-же 29 — потерь нет). `ai-turn.qa` — PASS после `tick 30` → `tick 400` перед
-`assert team=GREEN`: в Simultaneous Moves закрытие хода по оракулу ждёт
-параллельно идущего разведчика ИИ (`Move`/`InTransition`).
+PASS. `save-load.qa` — PASS after resetting the expectation `units=20` → `29/30`
+(the AI places the sites under the builder from the first turn; save/load returns exactly the
+same 29 — no loss). `ai-turn.qa` — PASS after `tick 30` → `tick 400` before
+`assert team=GREEN`: in Simultaneous Moves the oracle turn close waits for
+a concurrently walking AI scout (`Move`/`InTransition`).
 
-**qa_golden_check.** `production` — 30/30 кадров **0 px**; `save-load` — 4 кадра
-в норме (`after-load` 0.072 %). `sp-tb` 2.979 % / `sp-full` 1.007–2.594 % /
-`ai-turn` 1.362–1.385 % / `move-input/mine-selected` 1.035 % — **ровно те же
-числа**, что записаны выше (2026-12-04, «атака в радиусе»): дрейф даёт уже
-зафиксированная разница текста статус-строки/лога и тика ИИ в эталонах, а не эта
-правка. `diff-*.png` этих кадров закрашивают только строки статуса и лога
-(карта/юниты совпадают). Пересъёмка не выполняется.
+**qa_golden_check.** `production` — 30/30 frames **0 px**; `save-load` — 4 frames
+in the norm (`after-load` 0.072 %). `sp-tb` 2.979 % / `sp-full` 1.007–2.594 % /
+`ai-turn` 1.362–1.385 % / `move-input/mine-selected` 1.035 % — **exactly the same
+numbers** as recorded above (2026-12-04, "the in-range attack"): the drift is given by the
+already recorded status-line/log text difference and the AI tick in the benchmarks, not by this
+edit. These frames' `diff-*.png` paint only the status and log lines
+(the map/units match). No re-shoot is performed.
 
-**Кадровое репро The Cooler.** `build/cooler-repro-before` (HEAD, тот же скрипт) —
-`[site 1] builder 8204@(75,68) tape (76,71) distance 3` на ходах 2–6, строитель
-стоит; `build/cooler-repro-after` — он идёт (75,68) → (74,70) → (76,71) и на ходу 6
-`distance 0` (стоит НА ленте), кадр `13-turn6-green-site.png`.
+**The Cooler frame repro.** `build/cooler-repro-before` (HEAD, the same script) —
+`[site 1] builder 8204@(75,68) tape (76,71) distance 3` on turns 2–6, the builder
+stands; `build/cooler-repro-after` — it walks (75,68) → (74,70) → (76,71) and on turn 6
+`distance 0` (stands ON the tape), the frame `13-turn6-green-site.png`.
 
-## 2026-12-04 (вечер, 2) — TB: заморозка чужих команд, порядок слотов, полный залп
+## 2026-12-04 (evening, 2) — TB: freezing foreign teams, the slot order, the full volley
 
-Триаж golden после правки Turn Based (см. `max-brh-docs/analysis/ai-port-status.md`,
-раздел «2026-12-04 (вечер, 2)»).
+The golden triage after the Turn Based edit (see `max-brh-docs/analysis/ai-port-status.md`,
+the "2026-12-04 (evening, 2)" section).
 
-**Запуски (`qa_run`, эталонные данные `max-original/`):**
+**The runs (`qa_run`, the `max-original/` benchmark data):**
 
-| Сценарий | Результат | Кадры |
+| Scenario | Result | Frames |
 |---|---|---|
-| `sp-tb.qa` | **PASS** | 2067 кадров, 3 PNG |
-| `ai-turn.qa` | **PASS** | 2707 кадров, 4 PNG |
-| `combat-tb.qa` | **FAIL** (шаг 61, `wait firing`) | 246 кадров, 1 PNG |
+| `sp-tb.qa` | **PASS** | 2067 frames, 3 PNG |
+| `ai-turn.qa` | **PASS** | 2707 frames, 4 PNG |
+| `combat-tb.qa` | **FAIL** (step 61, `wait firing`) | 246 frames, 1 PNG |
 
-`sp-tb` — последовательность `RED → GREEN → BLUE → → RED` держится (asserts
-`turn`/`team` после каждого закрытия), дренаж закрытия больше не ждёт чужих
-задач: кадров на ход стало больше (1169 → 2067), ассерты сценария проходят.
+`sp-tb` — the `RED → GREEN → BLUE → → RED` sequence holds (the `turn`/`team`
+asserts after every close), the close drain no longer waits for foreign
+tasks: the frames per turn grew (1169 → 2067), the scenario asserts pass.
 
-`combat-tb` — **предсуществующий красный** сценарий (на HEAD 2026-12-04 падал
-раньше, на шаге 35: `unit-order=MoveToAttack` вместо `Fire`); после правки
-ранние шаги проходят, падение сместилось на шаг 61. Диагноз: сценарий спавнит
-вражеский танк в тумане и кликает по нему; `pursue_enemy` теперь 1:1 с оракулом
-(`units_manager.cpp:3516-3603`) — невидимая/невалидная цель снимает приказ
-(`AWAIT`/`CLEAR_PATH`), поэтому `wait firing` не дожидается кадра. Сам залп
-покрыт `max_core/tests/turn_based_combat.rs` и
+`combat-tb` — a **pre-existing red** scenario (on HEAD 2026-12-04 it failed
+earlier, on step 35: `unit-order=MoveToAttack` instead of `Fire`); after the edit
+the early steps pass, the failure moved to step 61. The diagnosis: the scenario spawns
+an enemy tank in the fog and clicks it; `pursue_enemy` is now 1:1 with the oracle
+(`units_manager.cpp:3516-3603`) — an invisible/invalid target cancels the order
+(`AWAIT`/`CLEAR_PATH`), so `wait firing` never sees the frame. The volley itself
+is covered by `max_core/tests/turn_based_combat.rs` and
 `max_app/tests/turn_based.rs::a_player_attack_volley_spends_every_round_in_one_turn`.
-Сценарий требует отдельного ремонта (гарантировать засветку цели или ждать
-`ORDER_FIRE` вместо `firing`); эталон не переснимался.
+The scenario needs a separate repair (guarantee the target's spotting or wait for
+`ORDER_FIRE` instead of `firing`); the benchmark was not re-shot.
 
 ### Golden
 
 `qa_golden_check ../max-brh-qa/out/sp-tb ../max-brh-qa/golden/sp-tb`:
 
-| Кадр | Дрейф | Вердикт |
+| Frame | Drift | Verdict |
 |---|---|---|
-| `sp-tb-turn1.png` | 9153 px (2.979 %) | предсуществующий (триаж 2026-12-04: 2.12…2.98 %, статус/лог и позиции ИИ), не от этой правки — **не перепинен** |
-| `sp-tb-turn2.png` | 3043 px (0.991 %) | ниже порога 1 %, `ok` |
-| `sp-tb-turn4.png` | 3043 px (0.991 %) | ниже порога 1 %, `ok` |
+| `sp-tb-turn1.png` | 9153 px (2.979 %) | pre-existing (the 2026-12-04 triage: 2.12…2.98 %, the status/log and the AI positions), not from this edit — **not re-pinned** |
+| `sp-tb-turn2.png` | 3043 px (0.991 %) | below the 1 % threshold, `ok` |
+| `sp-tb-turn4.png` | 3043 px (0.991 %) | below the 1 % threshold, `ok` |
 
 `qa_golden_check ../max-brh-qa/out/ai-turn ../max-brh-qa/golden/ai-turn`:
-все 4 кадра 1.36…1.39 % (4184…4256 px). Диффы — **текст** верхней строки
-старого макета (`LOCAL turn 1 Your turn LMB select RMB move End Turn`) и глифы
-панели статистики; позиции юнитов/карта не смещены. Это устаревший эталон
-(статусная строка перерисована более ранним UI-коммитом), а не дрейф от правки
-TB: симуляция меняет только позиции/приказы юнитов, а здесь совпадают все
-карты/юниты. Перепин отложен до отдельного UI-триажа (эталон должен сниматься
-с текущего HEAD, а не с моей ветки-правки).
+all 4 frames 1.36…1.39 % (4184…4256 px). The diffs — the **text** of the old layout's top line
+(`LOCAL turn 1 Your turn LMB select RMB move End Turn`) and the stats-panel
+glyphs; the unit positions/the map are not shifted. This is an outdated benchmark
+(the status line was redrawn by an earlier UI commit), not a drift from the TB
+edit: the simulation only changes the unit positions/orders, and here all
+maps/units match. The re-pin is deferred to a separate UI triage (the benchmark must be shot
+from the current HEAD, not from my fix branch).
 
-**Итог:** новых осознанных визуальных изменений нет; `sp-tb` PASS, `ai-turn`
-PASS, `turn2/turn4` в пороге. `combat-tb` — предсуществующий красный сценарий
-(диагноз выше).
+**The outcome:** no new deliberate visual changes; `sp-tb` PASS, `ai-turn`
+PASS, `turn2/turn4` within the threshold. `combat-tb` — a pre-existing red scenario
+(the diagnosis above).
 
-## 2026-12-04 (вечер, 4) — скорость за выстрел: перепин `combat-tb` и `missile-line`
+## 2026-12-04 (evening, 4) — the speed per shot: the `combat-tb` and `missile-line` re-pin
 
-**Механика.** `combat::prepare_fire` в пошаговой ветке после `--shots` вызывает
-`combat::update_info_display` для юнитов без `ATTRIB_MOVE_AND_FIRE`:
-`speed -= floor((shots+1)·S/R) − floor(shots·S/R)`, насыщение в 0
-(оракул `max-cpp-port/src/unitinfo.cpp:4195-4211`, вызов — `:4815-4817`;
-в реальном времени — `:4807-4810`). Единственный видимый эффект в кадрах —
-строка `Speed` панели юнита (`GameManager_UpdateInfoDisplay`,
-`game_manager.cpp:7688-7775`): у `MISSLLCH` 6→0 после выстрела, у `TANK` 6→3.
+**The mechanic.** `combat::prepare_fire` in the turn-based branch after `--shots` calls
+`combat::update_info_display` for the units without `ATTRIB_MOVE_AND_FIRE`:
+`speed -= floor((shots+1)·S/R) − floor(shots·S/R)`, saturated at 0
+(the oracle `max-cpp-port/src/unitinfo.cpp:4195-4211`, the call — `:4815-4817`;
+in real time — `:4807-4810`). The only visible frame effect —
+the `Speed` row of the unit panel (`GameManager_UpdateInfoDisplay`,
+`game_manager.cpp:7688-7775`): `MISSLLCH` 6→0 after the shot, `TANK` 6→3.
 
-**Почему понадобилась пересъёмка.** Сценарии `combat-tb.qa`/`missile-line.qa`
-были красными на HEAD не из-за этой механики: `UnitsManager_PursueEnemy`
-(`units_manager.cpp:3516-3603`) снимает приказ с целью `ORDER_IDLE`, а
-QA-спавненный враг рождается idle; `click enemy` брал последнего юнита в списке,
-а не цель сценария. Кадры нельзя было получить, поэтому старые эталоны
-устарели и по сцене (камера/цель/старые UI-тексты), и по строке `Speed`.
+**Why a re-shoot was needed.** The `combat-tb.qa`/`missile-line.qa` scenarios
+were red on HEAD not because of this mechanic: `UnitsManager_PursueEnemy`
+(`units_manager.cpp:3516-3603`) cancels the order for an `ORDER_IDLE` target, and
+a QA-spawned enemy is born idle; `click enemy` took the last unit in the list,
+not the scenario's target. The frames could not be produced, so the old benchmarks
+went outdated both by the scene (the camera/target/old UI texts) and by the `Speed` row.
 
-**Ремонт QA-слоя (не оракул).**
-`spawn [at] … enemy …` теперь даёт `AWAIT` — валидная (не `IDLE`), но
-неподвижная цель без реакции и задач ИИ; `click enemy` выбирает **ближайшего**
-к выделенному юниту заданного типа. `combat-tb.qa`: после залпа ожидается
-`MOVE_TO_ATTACK` (при `shots == 0` живой цели приказ сохраняется, oracle
-`:3516-3603`), а не `AWAIT`; блок хода ИИ проверяет закрытие
-(`endturn-frames < 2000`) и `GameOver` — армия ИИ (стартовые закупки, owner
-decision 2026-12-03) уничтожает три юнита сценария. Кадр `combat-tb-after-ai`
-**снят с набора и удалён**: он не боевой (снимок карты после хода ИИ) и
-невоспроизводим после смены состава армии; проверка «ход ИИ не зависает»
-остаётся в `combat-tb.qa` и `sp-tb.qa`.
+**The QA-layer repair (not the oracle).**
+`spawn [at] … enemy …` now gives `AWAIT` — a valid (not `IDLE`), but
+stationary target without reactions and AI tasks; `click enemy` picks the **closest**
+to the selected unit of the given type. `combat-tb.qa`: after the volley
+`MOVE_TO_ATTACK` is expected (at `shots == 0` of a living target the order is kept, the oracle
+`:3516-3603`), not `AWAIT`; the AI-turn block checks the close
+(`endturn-frames < 2000`) and `GameOver` — the AI army (the starting purchases, the owner
+decision 2026-12-03) destroys the scenario's three units. The `combat-tb-after-ai` frame
+**is removed from the set and deleted**: it is not a combat one (a map snapshot after the AI turn) and
+is irreproducible after the army-composition change; the "the AI turn does not hang" check
+stays in `combat-tb.qa` and `sp-tb.qa`.
 
-**A/B (изоляция механики).** Тот же HEAD с временно отключённым вызовом
-`update_info_display`, все прочие правки одинаковы:
+**A/B (the mechanic isolation).** The same HEAD with the `update_info_display`
+call temporarily disabled, all the other edits identical:
 
-| Кадры | Старый эталон → baseline (скорость off) | Вклад скорости (baseline → on) |
+| Frames | The old benchmark → the baseline (the speed off) | The speed contribution (the baseline → on) |
 |---|---|---|
-| `missile-line-1/2/impact` | 2.864 / 3.094 / 3.279 % | **177 px (0.058 %)** каждый |
-| `combat-tb-explosion`, `-mid`, `-end`, `-trail`, `-impact`, `-rocket` | 1.513–1.741 % | **177 px (0.058 %)** каждый |
-| `combat-tb-tank-fired`, `-restored` | 38.225 / 38.043 % | **103 px (0.034 %)** каждый |
-| `combat-tb-fired` | 1.741 % | **0 px** (панель ещё показывает 6/6) |
+| `missile-line-1/2/impact` | 2.864 / 3.094 / 3.279 % | **177 px (0.058 %)** each |
+| `combat-tb-explosion`, `-mid`, `-end`, `-trail`, `-impact`, `-rocket` | 1.513–1.741 % | **177 px (0.058 %)** each |
+| `combat-tb-tank-fired`, `-restored` | 38.225 / 38.043 % | **103 px (0.034 %)** each |
+| `combat-tb-fired` | 1.741 % | **0 px** (the panel still shows 6/6) |
 | `combat-tb-units` | 0.970 % (`ok`) | **0 px** |
 
-Вклад скорости — ровно цифры строки `Speed` (6→0 у `MISSLLCH`, 6→3 у `TANK`).
-Остальной дрейф — предсуществующее устаревание эталонов: камера/цель сценария
-после ремонта QA (танковые кадры 38 % — другой танк в центре), старые подписи
-(`TANK`/`AWAITING` вместо `Mk I Tank 1`/`FIRING`) и статус-строка.
+The speed contribution is exactly the digits of the `Speed` row (6→0 for `MISSLLCH`, 6→3 for `TANK`).
+The rest of the drift — the pre-existing benchmark staleness: the scenario camera/target
+after the QA repair (the tank frames at 38 % — a different tank in the center), the old labels
+(`TANK`/`AWAITING` instead of `Mk I Tank 1`/`FIRING`) and the status line.
 
-**Перепин.** `qa_golden_check --update` из `qa-out/combat-tb-fixed` и
-`qa-out/missile-line-fixed`; после перепина **0 px** на 10 кадрах `combat-tb`
-и 3 кадрах `missile-line`. `ai-turn` (1.362–1.385 %) и `sp-tb`
-(`turn1` 2.979 %, `turn2`/`turn4` 0.991 %) — ровно прежний baseline, эталоны
-не переснимались. Оракулы (`max-cpp-port/`, `max-original/`) не менялись.
+**The re-pin.** `qa_golden_check --update` from `qa-out/combat-tb-fixed` and
+`qa-out/missile-line-fixed`; after the re-pin **0 px** on the 10 `combat-tb` frames
+and the 3 `missile-line` frames. `ai-turn` (1.362–1.385 %) and `sp-tb`
+(`turn1` 2.979 %, `turn2`/`turn4` 0.991 %) — exactly the previous baseline, the benchmarks
+were not re-shot. The oracles (`max-cpp-port/`, `max-original/`) did not change.
 
-## 2026-12-05 — свечение включённых зданий, клан-профиль bt-tree, высадка ИИ (`analysis/glow-clan-landing.md`)
+## 2026-12-05 — the glow of powered buildings, the bt-tree clan profile, the AI landing (`analysis/glow-clan-landing.md`)
 
-Рабочее дерево, без коммита. Все три предмета — осознанное изменение поведения; ниже
-триаж QA/golden/CRC и перегенерация арт-банка.
+The working tree, no commit. All three items are a deliberate behavior change; below
+the QA/golden/CRC triage and the art-bank regeneration.
 
-**1. Свечение включённых зданий (§1).** Тай-брейк квантователя банка теперь учитывает
-класс **якоря** текселя (циклический слот 9–31/96–127 или статический), а не только
-меньший индекс (`art-bank/src/scale.rs`). Гейт Г2‴ (`check.rs`) дополнен долей группы:
-банк не может получить больше `×6` от `источник × scale²` (норма после правки ≤ ×1.63
-по 1530 кадрам; дефект давал ×9.6…×40). Банк `sources_x2` перегенерирован и
-перезаморожен (`extract` + `freeze`), `sources_x4` восстановлен тем же прогоном.
+**1. The glow of powered buildings (§1).** The bank quantizer tie-break now accounts for
+the texel **anchor** class (the cyclic slot 9–31/96–127 or a static one), not only
+the smaller index (`art-bank/src/scale.rs`). The Г2‴ gate (`check.rs`) is extended with the group share:
+the bank cannot get more than `×6` of the `source × scale²` (the post-edit norm ≤ ×1.63
+over 1530 frames; the defect gave ×9.6…×40). The `sources_x2` bank is regenerated and
+re-frozen (`extract` + `freeze`), `sources_x4` is restored by the same run.
 
-Замер PNG ×2 (`unit_sprite_<TAG>_001_x2`, R = индекс, A > 0), источник → банк HEAD → банк
-после правки:
+The PNG ×2 measurement (`unit_sprite_<TAG>_001_x2`, R = index, A > 0), the source → the HEAD bank → the
+post-edit bank:
 
-| Спрайт | Группа | Источник | Банк HEAD | Банк после |
+| Sprite | Group | Source | HEAD bank | Post-edit bank |
 |---|---|---:|---:|---:|
 | `POWERSTN` | 17–20 | 606 | **10347** | 2392 |
-| `POWERSTN` | слот 207 (корпус) | 2105 | **0** | 7935 |
+| `POWERSTN` | slot 207 (hull) | 2105 | **0** | 7935 |
 | `LANDPLT` | 21–24 | 142 | **8230** | 788 |
-| `LANDPLT` | слот 207 | 1866 | **0** | 7210 |
+| `LANDPLT` | slot 207 | 1866 | **0** | 7210 |
 | `AIRPLT` | 17–20 | 71 | **2205** | 371 |
 | `SHIPYARD` | 21–24 | 212 | **2030** | 674 |
 | `MININGST` | 21–24 | 45 | **671** | 132 |
 | `RESEARCH` | 17–20 | 13 | **522** | 36 |
 
-То есть тысячи корпусных текселей вернулись в статичные слоты (207) — «сиял» именно
-корпус, как и описано в анализе. Под циклом 17–20 (кадр POWERSTN_001_x2, шаги 0→2)
-цвет меняется у **10347** текселей (17.8 % кадра) до правки и у **2392** (4.1 %) после —
-двигаются только огни/дым, а не корпус.
+I.e. thousands of hull texels returned to the static slots (207) — it was exactly the
+hull that "glowed", as described in the analysis. Under the 17–20 cycle (the POWERSTN_001_x2 frame, the 0→2 steps)
+the color changes on **10347** texels (17.8 % of the frame) before the edit and on **2392** (4.1 %) after —
+only the lights/smoke move, not the hull.
 
-**2. Клан → профиль bt-дерева (§2).** `StrategyProfile::for_clan` (таблица оракула
-`aiplayer.cpp:2249-2275`) + `BtTreeSettings::explicit`; слот без явной стратегии играет
-профиль своего клана (The Chosen → `Air` → `AIRPLT` + Fighter/Bomber), явная стратегия
-побеждает. Бейдж `bt-tree` в `Players` показывает профиль слота (клан-производный или
-явный), т.е. обещание меню = поведение партии.
+**2. The clan → the bt-tree profile (§2).** `StrategyProfile::for_clan` (the oracle table
+`aiplayer.cpp:2249-2275`) + `BtTreeSettings::explicit`; a slot without an explicit strategy plays
+its clan's profile (The Chosen → `Air` → `AIRPLT` + Fighter/Bomber), an explicit strategy
+wins. The `bt-tree` badge in `Players` shows the slot's profile (clan-derived or
+explicit), i.e. the menu's promise = the game's behavior.
 
-**3. Высадка (§3).** Предвыбор `ai_choose_starting_position` убран; точку ИИ даёт
-`AiPlayer::SelectStrategy` (`target_location`), и она же попадает в
-`TeamDeployment.position` — один выбор, без второй (запасной) точки. Записи людей
-(`mission_supplies`) заполняются из `deployments` до цикла ИИ, поэтому
-`Continent::IsDangerousProximity` их видит (квадрат Чебышёва `proximity_range + 4`).
-ИИ-слот, уже выбравший стратегию, тоже участвует в запрете: в C++ триггер — непустые
-`units`, а порт ролит загрузку на высадке (`deploy::ai_mission_supplies`), как и раньше,
-поэтому эквивалент — `strategy_selected` + `target_location` (`is_dangerous_proximity`).
-Порядок фаз и RNG-потоки загрузок не менялись. `NewGameConfig::human_teams` не даёт
-правилу ИИ тронуть точку человека (hot-seat/remote).
+**3. The landing (§3).** The `ai_choose_starting_position` pre-selection is removed; the AI point is given by
+`AiPlayer::SelectStrategy` (`target_location`), and it goes into
+`TeamDeployment.position` — one choice, without a second (fallback) point. The human entries
+(`mission_supplies`) are filled from `deployments` before the AI cycle, so
+`Continent::IsDangerousProximity` sees them (the `proximity_range + 4` Chebyshev square).
+An AI slot that has already picked a strategy also joins the ban: in C++ the trigger is non-empty
+`units`, while the port rolls the cargo on landing (`deploy::ai_mission_supplies`), as before,
+so the equivalent is `strategy_selected` + `target_location` (`is_dangerous_proximity`).
+The phase order and the cargo RNG streams did not change. `NewGameConfig::human_teams` prevents
+the AI rule from touching a human's point (hot-seat/remote).
 
-### qa_run (22 сценария) — A/B против HEAD
+### qa_run (22 scenarios) — A/B against HEAD
 
-Baseline: код в `git stash`, тот же банк скриптов; кадры — `qa-out-head/`.
+The baseline: the code in `git stash`, the same script bank; the frames — `qa-out-head/`.
 
-| Сценарий | HEAD | После | Комментарий |
+| Scenario | HEAD | After | Comment |
 |---|---|---|---|
-| 19 из 22 | PASS | PASS | побайтово те же кадры |
-| `victory` | FAIL | FAIL | pre-existing: `assert victory` — поражение по worth (ИИ 263 vs RED 83); тот же FAIL на HEAD |
-| `production` | FAIL | FAIL | pre-existing: `hint` на 11-м ходу («Begin turn 11.» вместо «A new Training Hall…»); тот же FAIL на HEAD |
-| `combat-tb` | FAIL | FAIL | pre-existing: `assert screen=GameOver`; тот же FAIL на HEAD |
-| `research-help` | PASS | PASS | после правки ИИ высаживается первичным правилом и к 18-му раунду уничтожал базу, а тик исследований виден только к 14-му — сложность сценария снижена до `Clueless` (`click 106 92`; кадр `help-options` снят выше клика) |
+| 19 of 22 | PASS | PASS | the byte-identical frames |
+| `victory` | FAIL | FAIL | pre-existing: `assert victory` — a defeat by worth (the AI 263 vs RED 83); the same FAIL on HEAD |
+| `production` | FAIL | FAIL | pre-existing: the `hint` on turn 11 ("Begin turn 11." instead of "A new Training Hall…"); the same FAIL on HEAD |
+| `combat-tb` | FAIL | FAIL | pre-existing: `assert screen=GameOver`; the same FAIL on HEAD |
+| `research-help` | PASS | PASS | after the edit the AI lands by the primary rule and by round 18 was destroying the base, while the research tick is visible only by the 14th — the scenario difficulty is lowered to `Clueless` (`click 106 92`; the `help-options` frame is shot above the click) |
 
-Три pre-existing красных не перепинены: это не следствие правки (проверено baseline),
-их причины описаны в записях выше.
+The three pre-existing reds are not re-pinned: they are not a consequence of the edit (checked on the baseline),
+their causes are described in the entries above.
 
 ### Golden
 
-Прогон `qa_golden_check` по всем 17 наборам: список дрейфующих кадров **совпадает с
-HEAD** (31 строка, 30 кадров: `upgrade-done`, `research-done`, `mine-selected`,
+A `qa_golden_check` run over all 17 sets: the drifting-frame list **matches
+HEAD** (31 lines, 30 frames: `upgrade-done`, `research-done`, `mine-selected`,
 `self-destruct-arm/armed`, `mine-work-b`, `xfer-menu/selected/set`, `ai-turn-*` ×4,
-`sp-tb-turn1`, `build-cancel-*` ×4, `research-help/help-game*`, `research-plan`) — те же
-проценты, что и на baseline. **Новых дрейфов нет, эталоны не перепинены.** Побайтовое
-сравнение PNG-кадров `qa-out` против `qa-out-head` — 0 отличий по всем сценариям.
+`sp-tb-turn1`, `build-cancel-*` ×4, `research-help/help-game*`, `research-plan`) — the same
+percentages as on the baseline. **No new drifts, the benchmarks are not re-pinned.** A byte
+comparison of the `qa-out` PNG frames against `qa-out-head` — 0 differences across all scenarios.
 
 ### CRC
 
-Пиннинга не потребовалось: `cargo nextest --profile ci` — **3312/3312** (27 skipped);
-позиции баз ИИ не входят в пинящиеся CRC-векторы (P2-векторы идут старым путём с пустым
-`deployments`, live-дайджесты QA кадров не пинят).
+No pinning was needed: `cargo nextest --profile ci` — **3312/3312** (27 skipped);
+the AI base positions are not part of the pinned CRC vectors (the P2 vectors go the old way with empty
+`deployments`, the live QA frame digests do not pin).
 
-### Арт-банк
+### The art bank
 
-`extract` (xBRZ/hybrid, оба масштаба) → `freeze`: 20742 файла, `meta/sources.sha256`
-перезаписан; `encode`: 38424 `.ktx2`, манифест
+`extract` (xBRZ/hybrid, both scales) → `freeze`: 20742 files, `meta/sources.sha256`
+rewritten; `encode`: 38424 `.ktx2`, the manifest
 `193ee9d4fd92a6298b1606f35c40136c831abc348adbc1a1c1c2059c67d087d0`; `check`: **PASS —
-10 гейтов**, включая новый предел доли циклических групп Г2‴, freeze-список и
-`reproduce x4` 10371/10371. `unit_sprite` после правки: R точное 100 %, cycle groups 0.
-`recipe.json` дополнительно фиксирует текущую версию генератора `0.1.28-alpha`
-(в закоммиченном файле стояло `0.1.29-alpha`, хотя `Cargo.toml` на HEAD уже `0.1.28`) и
-новые байты `unit_sprite` обоих масштабов — это следствие перегенерации.
+10 gates**, including the new Г2‴ cyclic-group share limit, the freeze list and
+`reproduce x4` 10371/10371. The post-edit `unit_sprite`: R exact 100 %, cycle groups 0.
+`recipe.json` additionally pins the current generator version `0.1.28-alpha`
+(the committed file had `0.1.29-alpha`, although the HEAD `Cargo.toml` is already `0.1.28`) and
+the new `unit_sprite` bytes of both scales — a consequence of the regeneration.

@@ -1,315 +1,315 @@
-# Аудит качества тестов — M.A.X.: Beyond Rust Horizon
+# The test-quality audit — M.A.X.: Beyond Rust Horizon
 
-- **Дата:** 2026-11-25
-- **Роль:** QA
-- **Область:** workspace `max-brh` (6 крейтов)
-- **Статус:** только чтение; код, тесты и оракулы не изменялись, коммит не выполнялся.
-- **Правила приёмки:** `max-brh-docs/development/test-organization.md` — Q1 (падает ли
-  тест при регрессе) и Q6 (проверяет свойство или «вызвать и не упасть»).
+- **Date:** 2026-11-25
+- **Role:** QA
+- **Area:** the `max-brh` workspace (6 crates)
+- **Status:** read-only; the code, the tests and the oracles were not changed, no commit was made.
+- **The acceptance rules:** `max-brh-docs/development/test-organization.md` — Q1 (does the test
+  fail on a regression) and Q6 (does it check a property or just "call it and not fail").
 
 ---
 
-## 1. Резюме
+## 1. Summary
 
-| Категория | Тестов | Доля от 2114 |
+| Category | Tests | Share of 2114 |
 |---|---:|---:|
-| Тривиальные (нет проверки свойства / только «не упасть») | 2 | 0.1 % |
-| Дубликаты (8 групп) | 18 | 0.9 % |
-| Устаревшие (TODO/удалённое/переименованное поведение) | 0 | 0 % |
-| `#[ignore]` без обоснования | 0 | 0 % |
-| `#[should_panic]` без проверки причины | 0 | 0 % |
-| Always-green: пропуск до первой проверки (silent skip) | 251 | 11.9 % |
-| Always-green: тавтологии и feature-ветка без проверки | 4 | 0.2 % |
-| **Итого затронуто (уникальных тестов)** | **275** | **13.0 %** |
+| Trivial (no property check / only "do not fail") | 2 | 0.1 % |
+| Duplicates (8 groups) | 18 | 0.9 % |
+| Outdated (TODO/removed/renamed behavior) | 0 | 0 % |
+| `#[ignore]` without a justification | 0 | 0 % |
+| `#[should_panic]` without a reason check | 0 | 0 % |
+| Always-green: the skip before the first check (silent skip) | 251 | 11.9 % |
+| Always-green: tautologies and a check-less feature branch | 4 | 0.2 % |
+| **Total affected (unique tests)** | **275** | **13.0 %** |
 
-Главный вывод: содержательных «пустых» тестов мало (2), но **251 тест (11.9 %) может
-завершиться до первой проверки** и при этом отчитывается как passed — в JUnit
-`skipped = 0`. Это системный дефект приёмки по Q1, а не разовые ошибки. Дубликаты
-(18 тестов) и тавтологии (4) — локальные; `#[ignore]`/`#[should_panic]` и маркеры
-устаревания в наборе отсутствуют.
+The main finding: there are few meaningful "empty" tests (2), but **251 tests (11.9 %) may
+finish before the first check** and still report as passed — in the JUnit
+`skipped = 0`. That is a systemic Q1 acceptance defect, not one-off mistakes. The duplicates
+(18 tests) and the tautologies (4) are local; `#[ignore]`/`#[should_panic]` and the staleness
+markers are absent from the set.
 
 ---
 
-## 2. Инвентаризация
+## 2. The inventory
 
-| Показатель | Значение |
+| Metric | Value |
 |---|---:|
-| `#[test]` + `#[tokio::test]` функций | 2114 |
-| `#[rstest]` функций (разворачиваются в кейсы) | 10 |
-| Кейсов в nextest (JUnit `nextest-run`) | **2153** |
-| Файлов с тестами | 254 |
+| `#[test]` + `#[tokio::test]` functions | 2114 |
+| `#[rstest]` functions (expand into cases) | 10 |
+| Cases in nextest (the `nextest-run` JUnit) | **2153** |
+| Files with tests | 254 |
 | Unit (`src/*_tests.rs`, `#[cfg(test)]`) | 1304 |
-| Интеграционные (`tests/*.rs`) | 810 |
+| Integration (`tests/*.rs`) | 810 |
 
-| Крейт | Тестов | Крейт | Тестов |
+| Crate | Tests | Crate | Tests |
 |---|---:|---|---:|
 | `max_core` | 901 | `max_net` | 106 |
 | `max_app` | 874 | `max_assets` | 87 |
 | `max_render` | 113 | `max_types` | 33 |
 
-Источник фактического прогона: `max-brh/target/nextest/ci/junit.xml`
-(`tests=2153, failures=0, skipped=0`, timestamp 2026-11-25T17:53). Цифра «~1978» из
-постановки не воспроизводится ни в одном из доступных отчётов; аудит покрывает все
-2114 функций. Серверный workspace `max-brh-server` (отдельный workspace, 381 функция)
-в эту ревизию не входил.
+The actual run source: `max-brh/target/nextest/ci/junit.xml`
+(`tests=2153, failures=0, skipped=0`, timestamp 2026-11-25T17:53). The "~1978" figure from
+the task statement is not reproduced by any available report; the audit covers all
+2114 functions. The `max-brh-server` workspace (a separate workspace, 381 functions)
+was not part of this revision.
 
-Размещение: 1304 unit-теста в `src/` и 810 интеграционных в `tests/` — в целом
-соответствует таблице `test-organization.md`; отдельное наблюдение по Q2 —
-фасадные сценарии `src/universe/scenario_tests/` (gate3/turn/universe/load_resume)
-живут в `src/`, хотя по типу это интеграционные тесты (в 5 категорий не включены).
+The placement: 1304 unit tests in `src/` and 810 integration ones in `tests/` — on the whole
+matches the `test-organization.md` table; a separate Q2 observation —
+the facade scenarios `src/universe/scenario_tests/` (gate3/turn/universe/load_resume)
+live in `src/`, although by type they are integration tests (not counted in the 5 categories).
 
 ---
 
-## 3. Метод
+## 3. The method
 
-1. **Статический разбор** всех `#[test]`/`#[tokio::test]`: имя, файл, тело с
-   балансировкой скобок (строки/комментарии/raw-строки учитываются), атрибуты.
-2. **Эвристики Q1/Q6:**
-   - отсутствие `assert!/assert_eq!/assert_ne!/panic!/unreachable!/expect_err` и
-     helper-проверок (`round_trip`, `assert_send` и т.п.);
-   - `assert!(true)`, сравнение литерала с собой, `x == x`, `matches!(x, _)`;
-   - `if let Some/Ok … { assert }` без `else` (условная проверка);
-   - `return`/`else { return; }` **до** первой проверки (пропуск);
-   - тавтологии вида `assert_eq!(Literal, Literal)` и `assert_eq!(expr(), expr())`;
-   - дубликаты: точный хэш тела после нормализации, `difflib ≥ 0.82` внутри файла,
-     пересечение assert-утверждений и токенов имён между файлами, затем ручная сверка.
-3. **Ручной разбор** ~40 подозрительных тестов (все тривиальные, все 8 групп
-   дубликатов, тавтологии, выборка silent skip из 10 файлов, 2 теста с условным
+1. **A static parse** of all `#[test]`/`#[tokio::test]`: the name, the file, the body with
+   brace balancing (strings/comments/raw strings accounted for), the attributes.
+2. **The Q1/Q6 heuristics:**
+   - the absence of `assert!/assert_eq!/assert_ne!/panic!/unreachable!/expect_err` and
+     the helper checks (`round_trip`, `assert_send` etc.);
+   - `assert!(true)`, a literal compared with itself, `x == x`, `matches!(x, _)`;
+   - `if let Some/Ok … { assert }` without an `else` (a conditional check);
+   - a `return`/`else { return; }` **before** the first check (a skip);
+   - the tautologies like `assert_eq!(Literal, Literal)` and `assert_eq!(expr(), expr())`;
+   - the duplicates: an exact body hash after normalization, `difflib ≥ 0.82` inside a file,
+     the intersection of the assert statements and the name tokens between files, then a manual check.
+3. **A manual review** of ~40 suspicious tests (all the trivial ones, all 8 duplicate
+   groups, the tautologies, a silent-skip sample from 10 files, 2 tests with a conditional
    `assert`).
-4. **Сверка с инфраструктурой:** `cargo-nextest` JUnit, `.config/nextest.toml`,
-   `.github/workflows/ci.yml`, `git ls-files` по файлам данных, README/`build.md`.
+4. **The infrastructure cross-check:** the `cargo-nextest` JUnit, `.config/nextest.toml`,
+   `.github/workflows/ci.yml`, `git ls-files` for the data files, README/`build.md`.
 
-Ограничение: семантическую устарелость («тест проверяет уже не то поведение») нельзя
-доказать статически без сверки с оракулом; здесь фиксируются только доказуемые
-признаки (маркеры, мёртвые пути данных, тавтологии).
+The limitation: the semantic staleness ("the test no longer checks that behavior") cannot
+be proven statically without an oracle cross-check; here only the provable
+signs are recorded (markers, dead data paths, tautologies).
 
 ---
 
-## 4. Результаты по категориям
+## 4. The results by category
 
-### 4.1. Тривиальные тесты — 2
+### 4.1. The trivial tests — 2
 
-| Тест | Файл:строка | Категория | Обоснование | Действие |
+| Test | File:line | Category | The justification | The action |
 |---|---|---|---|---|
-| `select_starting_position_is_within_map` | `max-brh/crates/max_core/src/ai/ai_tests.rs:59` | тривиальный | Тело: `GameState::new()`, вызов `ai_select_starting_position`, `let _ = world.rng.state();`. Ни одного `assert`; имя обещает «в пределах карты», но позиция не проверяется. Тест проходит, если функция не паникует. Q6: «вызвать и не упасть». | усилить: проверить `is_inside_map`/допустимую зону старта (или удалить как дубль `ai_*` сценариев) |
-| `enum_roundtrip_is_exhaustive` | `max-brh/crates/max_types/src/enums_tests.rs:168` | тривиальный | Цикл `0..=u8::MAX` и `let _ = TeamKind::try_from(raw);` для 16 enum'ов: результат отбрасывается, проверок нет; ловится только паника. Round-trip уже проверяется с `assert_eq!` в `all_u8_enums_roundtrip`/`all_enums_roundtrip_u16`. | усилить: `assert!(T::try_from(raw).is_ok())`/сверить `COUNT`; иначе удалить |
+| `select_starting_position_is_within_map` | `max-brh/crates/max_core/src/ai/ai_tests.rs:59` | trivial | The body: `GameState::new()`, a call to `ai_select_starting_position`, `let _ = world.rng.state();`. Not a single `assert`; the name promises "within the map", but the position is not checked. The test passes if the function does not panic. Q6: "call it and not fail". | strengthen: check `is_inside_map`/the valid start zone (or delete as a duplicate of the `ai_*` scenarios) |
+| `enum_roundtrip_is_exhaustive` | `max-brh/crates/max_types/src/enums_tests.rs:168` | trivial | A `0..=u8::MAX` loop and `let _ = TeamKind::try_from(raw);` for 16 enums: the result is discarded, there are no checks; only a panic is caught. The round-trip is already checked with `assert_eq!` in `all_u8_enums_roundtrip`/`all_enums_roundtrip_u16`. | strengthen: `assert!(T::try_from(raw).is_ok())`/compare the `COUNT`; otherwise delete |
 
-Остальные 11 кандидатов «без assert» — ложные срабатывания: `round_trip(...)`
+The other 11 "assert-less" candidates are false positives: `round_trip(...)`
 (`wire_tests.rs:14`), `run_build_cycle(...)` (`build_lifecycle_interactive.rs:171`),
-`roundtrip_u8/u16` (`enums_tests.rs:4,15`) сами содержат `assert!`; `assert_send::<T>()`
-и `assert_serialize::<T>()` — compile-time «замки» (D7), регрессия ловится сборкой.
+`roundtrip_u8/u16` (`enums_tests.rs:4,15`) contain `assert!` themselves; `assert_send::<T>()`
+and `assert_serialize::<T>()` are compile-time "locks" (D7), a regression is caught by the build.
 
-### 4.2. Дубликаты — 8 групп / 18 тестов
+### 4.2. The duplicates — 8 groups / 18 tests
 
-| Тест(ы) | Файл:строка | Категория | Обоснование | Действие |
+| Test(s) | File:line | Category | The justification | The action |
 |---|---|---|---|---|
-| `corvette_sea_stealth_coverage_reveals_the_submarine` ↔ `c3_corvette_sea_stealth_reveals_the_submarine` | `max-brh/crates/max_core/tests/submarine_stealth.rs:116` ↔ `max-brh/crates/max_core/tests/invariants_combat_property.rs:210` | дубликат | Один сценарий (Tank+Submarine на (10,10)/(12,10), Corvette на (14,10), `update_visibility_status`), одни и те же 3 проверки (`heat_map_stealth_sea > 0`, видимость RED, видимость GREEN). Property-версия — надмножество (6 смещений), одиночная не добавляет ничего, кроме `image_base == 8`. | удалить одиночный (при необходимости перенести `image_base` в property-тест) |
-| `submarine_is_hidden_from_an_ordinary_scan` ↔ `c3_submarine_is_hidden_from_an_ordinary_scan` | `max-brh/crates/max_core/tests/submarine_stealth.rs:80` ↔ `max-brh/crates/max_core/tests/invariants_combat_property.rs:153` | дубликат | Те же 4 проверки (`ai_heat_map_complete > 0`, `stealth_sea == 0`, скрыт от RED, виден GREEN); property-тест повторяет их для 6 смещений. | удалить одиночный |
-| `complex_transfer_negative_drains_members_in_order` ↔ `complex_transfer_negative_uses_buildings_in_stationary_order` | `max-brh/crates/max_core/src/transfer_tests.rs:131` ↔ `max-brh/crates/max_core/tests/transfer.rs:618` | дубликат | Одно свойство: `complex_transfer(..., -15)` списывает с двух `MaterialStorage` (по 10) в порядке стационарного списка → 0 и 5. Отличаются только способ сборки комплекса и наличие mine в интеграционной версии; ожидаемые значения те же. | оставить один (интеграционный), второй удалить/сократить до проверки `complex.raw` |
-| `end_local_turn_and_submit_06_are_distinguishable` ↔ `end_local_turn_and_submit_06_are_distinguishable` | `max-brh/crates/max_core/src/universe/scenario_tests/gate3.rs:1062` ↔ `max-brh/crates/max_core/src/universe/scenario_tests/turn.rs:235` | дубликат | Одно имя и одно свойство: `end_local_turn` применяет 06 сразу и двигает машину, `submit(06)` только ставит в очередь. 4 идентичных assert; версия в `turn.rs` полнее (`round_team`, turn notices). | удалить копию в `gate3.rs`, оставить `turn.rs` (или слить в один сценарий) |
-| `main_menu_opens_the_local_setup_and_escape_goes_back` ↔ `screen_routes_setup_to_start_local_and_back` | `max-brh/crates/max_app/src/ui_tests.rs:114` ↔ `max-brh/crates/max_app/tests/local_sp.rs:355` | дубликат (частичный) | Общее ядро: MainMenu → NewGameMenu → Custom Game → LocalSetup, два Esc назад; 3 идентичных assert. `local_sp` дополнительно доводит Players → PreGame. | оставить `local_sp`, из `ui_tests` убрать дублирующую маршрутизацию (оставить только специфичное для unit-уровня) |
-| `render_map_into_paints_exactly_the_visible_tiles` ↔ `map_view_fills_the_whole_screen_with_visible_tiles` | `max-brh/crates/max_render/src/map_render_tests.rs:288` ↔ `max-brh/crates/max_render/tests/render_pure.rs:384` | дубликат (частичный) | Один и тот же Viewport 512×384 и одно и то же свойство `painted == range.count()`; различаются карта (uniform water vs sample) и цветовые проверки. | консолидировать: счётчик/покрытие — в одном тесте, цветовые проверки — отдельно; иначе оставить интеграционный |
-| `parses_real_v70_save_completely` ↔ `save1_header_matches_original_file`; `save1_all_sections_are_present` | `max-brh/crates/max_core/src/save_tests.rs:9` ↔ `max-brh/crates/max_core/tests/v70_save.rs:25`, `max-brh/crates/max_core/tests/v70_save.rs:96` | дубликат (кластер из 3) | Один и тот же SAVE1.CAM: 6 идентичных assert по header/IniOptions с `save1_header…` и 20 идентичных — по teams/game/lists/hash с `save1_all_sections…`; интеграционные дополнительно проверяют отдельные поля (имена команд, таймеры), но ядро контракта фикстуры продублировано. | оставить один уровень (интеграционные как контракт фикстуры), unit сократить до структуры/парсера |
-| `round_trip_is_byte_identical` ↔ `save1_round_trip_is_byte_identical`; `save2_round_trip_is_byte_identical` | `max-brh/crates/max_core/src/save_tests.rs:93` ↔ `max-brh/crates/max_core/tests/v70_save.rs:160`, `max-brh/crates/max_core/tests/v70_save.rs:259` | дубликат (кластер из 3) | Одно свойство: parse(SAVE1) → to_bytes() побайтово равен исходнику; интеграционная версия дополнительно гоняет SAVE2. | оставить интеграционный (2 фикстуры), unit удалить/сократить |
+| `corvette_sea_stealth_coverage_reveals_the_submarine` ↔ `c3_corvette_sea_stealth_reveals_the_submarine` | `max-brh/crates/max_core/tests/submarine_stealth.rs:116` ↔ `max-brh/crates/max_core/tests/invariants_combat_property.rs:210` | duplicate | One scenario (Tank+Submarine at (10,10)/(12,10), a Corvette at (14,10), `update_visibility_status`), the same 3 checks (`heat_map_stealth_sea > 0`, RED's visibility, GREEN's visibility). The property version is a superset (6 offsets), the single one adds nothing except `image_base == 8`. | delete the single one (move `image_base` to the property test if needed) |
+| `submarine_is_hidden_from_an_ordinary_scan` ↔ `c3_submarine_is_hidden_from_an_ordinary_scan` | `max-brh/crates/max_core/tests/submarine_stealth.rs:80` ↔ `max-brh/crates/max_core/tests/invariants_combat_property.rs:153` | duplicate | The same 4 checks (`ai_heat_map_complete > 0`, `stealth_sea == 0`, hidden from RED, visible to GREEN); the property test repeats them for 6 offsets. | delete the single one |
+| `complex_transfer_negative_drains_members_in_order` ↔ `complex_transfer_negative_uses_buildings_in_stationary_order` | `max-brh/crates/max_core/src/transfer_tests.rs:131` ↔ `max-brh/crates/max_core/tests/transfer.rs:618` | duplicate | One property: `complex_transfer(..., -15)` drains two `MaterialStorage` (10 each) in the stationary-list order → 0 and 5. They differ only in the complex assembly and the presence of a mine in the integration version; the expected values are the same. | keep one (the integration one), delete/shrink the other to a `complex.raw` check |
+| `end_local_turn_and_submit_06_are_distinguishable` ↔ `end_local_turn_and_submit_06_are_distinguishable` | `max-brh/crates/max_core/src/universe/scenario_tests/gate3.rs:1062` ↔ `max-brh/crates/max_core/src/universe/scenario_tests/turn.rs:235` | duplicate | One name and one property: `end_local_turn` applies 06 immediately and moves the machine, `submit(06)` only enqueues. 4 identical asserts; the `turn.rs` version is fuller (`round_team`, the turn notices). | delete the copy in `gate3.rs`, keep `turn.rs` (or merge into one scenario) |
+| `main_menu_opens_the_local_setup_and_escape_goes_back` ↔ `screen_routes_setup_to_start_local_and_back` | `max-brh/crates/max_app/src/ui_tests.rs:114` ↔ `max-brh/crates/max_app/tests/local_sp.rs:355` | duplicate (partial) | The common core: MainMenu → NewGameMenu → Custom Game → LocalSetup, two Escs back; 3 identical asserts. `local_sp` additionally drives Players → PreGame. | keep `local_sp`, remove the duplicated routing from `ui_tests` (keep only the unit-level specific parts) |
+| `render_map_into_paints_exactly_the_visible_tiles` ↔ `map_view_fills_the_whole_screen_with_visible_tiles` | `max-brh/crates/max_render/src/map_render_tests.rs:288` ↔ `max-brh/crates/max_render/tests/render_pure.rs:384` | duplicate (partial) | The same 512×384 Viewport and the same `painted == range.count()` property; they differ in the map (uniform water vs a sample) and the color checks. | consolidate: the counter/coverage — in one test, the color checks — separately; otherwise keep the integration one |
+| `parses_real_v70_save_completely` ↔ `save1_header_matches_original_file`; `save1_all_sections_are_present` | `max-brh/crates/max_core/src/save_tests.rs:9` ↔ `max-brh/crates/max_core/tests/v70_save.rs:25`, `max-brh/crates/max_core/tests/v70_save.rs:96` | duplicate (a 3-cluster) | The same SAVE1.CAM: 6 identical asserts on the header/IniOptions with `save1_header…` and 20 identical ones on teams/game/lists/hash with `save1_all_sections…`; the integration ones additionally check separate fields (team names, timers), but the fixture-contract core is duplicated. | keep one level (the integration ones as the fixture contract), shrink the unit one to the structure/parser |
+| `round_trip_is_byte_identical` ↔ `save1_round_trip_is_byte_identical`; `save2_round_trip_is_byte_identical` | `max-brh/crates/max_core/src/save_tests.rs:93` ↔ `max-brh/crates/max_core/tests/v70_save.rs:160`, `max-brh/crates/max_core/tests/v70_save.rs:259` | duplicate (a 3-cluster) | One property: parse(SAVE1) → to_bytes() is byte-equal to the source; the integration version additionally runs SAVE2. | keep the integration one (2 fixtures), delete/shrink the unit one |
 
-Примечание: перекрытие unit ↔ integration само по себе допустимо (разные уровни API),
-но в перечисленных парах дублируются **те же константы фикстуры и те же ожидания**,
-поэтому одна регрессия валит 2–3 теста, а сопровождение требует синхронной правки.
-Пары в `invariants_combat_property.rs` — тот же уровень (`tests/`), т.е. классический
-дубликат, а не «unit + E2E».
+A note: the unit ↔ integration overlap itself is acceptable (different API levels),
+but in the listed pairs **the same fixture constants and the same expectations** are duplicated,
+so one regression fails 2–3 tests, and the maintenance requires a synchronized edit.
+The pairs in `invariants_combat_property.rs` are the same level (`tests/`), i.e. a classic
+duplicate, not "unit + E2E".
 
-### 4.3. Устаревшие — 0
+### 4.3. The outdated ones — 0
 
-Проверено и не найдено:
+Checked and not found:
 
-- маркеров `TODO`/`FIXME`/`XXX`/`HACK`/`deprecated` в телах и doc-комментариях тестов — 0
-  (единственное совпадение — историческая фраза `BuildNext/Build were TODOs` в
-  `tests/path_build.rs:21`, тест актуален);
-- `#[deprecated]`-элементов в `src/` — 0, ссылаться на удалённое не на что;
-- строковых литералов-имён фикстур, которых нет в репозитории (кроме имён,
-  собираемых тестом динамически), — 0;
-- `legacy` в именах/комментариях (`gate3`, `turn`, `universe`) — это осознанная
-  сверка фасада со старым путём (A/B), а не устаревший тест.
+- the `TODO`/`FIXME`/`XXX`/`HACK`/`deprecated` markers in the test bodies and doc comments — 0
+  (the only match — the historical phrase `BuildNext/Build were TODOs` in
+  `tests/path_build.rs:21`, the test is up to date);
+- the `#[deprecated]` items in `src/` — 0, nothing to reference that was removed;
+- the string literals of fixture names absent from the repository (except the names
+  a test assembles dynamically) — 0;
+- `legacy` in the names/comments (`gate3`, `turn`, `universe`) — that is a deliberate
+  facade-vs-old-path cross-check (A/B), not an outdated test.
 
-Оговорка: «семантически устаревший, но зелёный» тест статически неотличим от слабого;
-такие случаи попадают в 4.5 (тавтологии/пропуски), а не в эту категорию.
+The caveat: a "semantically outdated but green" test is statically indistinguishable from a weak one;
+such cases fall into 4.5 (the tautologies/skips), not this category.
 
-### 4.4. `#[ignore]` и `#[should_panic]` — 0 и 0
+### 4.4. `#[ignore]` and `#[should_panic]` — 0 and 0
 
-- `#[ignore]` (в любой форме, включая `ignore = "…"`) — **0** на 2114 тестов.
+- `#[ignore]` (in any form, including `ignore = "…"`) — **0** of 2114 tests.
 - `#[should_panic]` — **0**.
 - `#[cfg_attr(..., ignore)]` — **0**.
-- `#[cfg(feature = …)]` — 2 теста (`main_tests.rs:198,214`), взаимоисключающие:
-  в каждой конфигурации компилируется и выполняется ровно один (`sdl` / `not(sdl)`),
-  это не пропуск, но при подсчёте по JUnit активна только одна ветка.
+- `#[cfg(feature = …)]` — 2 tests (`main_tests.rs:198,214`), mutually exclusive:
+  exactly one compiles and runs in each configuration (`sdl` / `not(sdl)`),
+  that is not a skip, but by the JUnit count only one branch is active.
 
-Это соответствует D6/Q1: игноров без backlog нет. Важно: `retries` в
-`max-brh/.config/nextest.toml` (1 по умолчанию, 2 в `ci`, 3 для P2P-гейтов) — это не
-`#[ignore]`; nextest помечает повтор как FLAKY, а не pass. Отдельный риск — флаки
-P2P-гейтов, но это вне пяти категорий (Q3).
+This matches D6/Q1: no ignores without a backlog. Important: the `retries` in
+`max-brh/.config/nextest.toml` (1 by default, 2 in `ci`, 3 for the P2P gates) are not
+`#[ignore]`; nextest marks a repeat as FLAKY, not pass. A separate risk — the flaky
+P2P gates, but that is outside the five categories (Q3).
 
 ### 4.5. Always-green — 255
 
-#### (а) Пропуск до первой проверки — 251 тест в 60 файлах
+#### (a) The skip before the first check — 251 tests in 60 files
 
-Типовой код (пример из `max-brh/crates/max_app/tests/build_site.rs:29-46`):
+The typical code (an example from `max-brh/crates/max_app/tests/build_site.rs:29-46`):
 
 ```rust
 fn app_with_assets() -> Option<App> {
     let max_res = repo_path("max-original/MAX.RES");
     let patches = repo_path("assets/PATCHES.RES");
-    if !max_res.is_file() || !patches.is_file() { return None; }   // нет данных — None
+    if !max_res.is_file() || !patches.is_file() { return None; }   // no data — None
     ...
 }
 #[test]
 fn some_ui_test() {
-    let Some(mut app) = app_with_assets() else { return; };      // тест «прошёл», assert'ов не было
+    let Some(mut app) = app_with_assets() else { return; };      // the test "passed", no asserts ran
     ...
 }
 ```
 
-Обоснование категории: такой тест **не может упасть** в окружении без данных
-(условие пропуска тривиально выполнено), т.е. по Q1 он не доказывает свойство, а по Q6
-является «вызвать и не упасть» в ещё более слабой форме — он даже не вызывает.
+The category justification: such a test **cannot fail** in an environment without the data
+(the skip condition is trivially met), i.e. by Q1 it does not prove the property, and by Q6
+it is "call it and not fail" in an even weaker form — it does not even call.
 
-| Тест (пример) | Файл:строка | Категория | Обоснование | Действие |
+| Test (an example) | File:line | Category | The justification | The action |
 |---|---|---|---|---|
-| `assets_integration_smoke` | `max-brh/crates/max_app/tests/app.rs:659` | always-green (условно) | `if !max_res.is_file() \|\| !patches.is_file() { eprintln!("пропуск"); return; }` до первого assert; при отсутствии `assets/PATCHES.RES` тест зелёный без проверок | явный skip с backlog / данные в CI |
-| `played_game_saves_as_v70_and_loads_in_a_fresh_app` | `max-brh/crates/max_app/tests/save_load.rs:119` | always-green (условно) | `let Some(mut app) = local_app(&dir) else { return; };` — при отсутствии `MAX.RES` возврат до ассертов | то же |
-| `attack_item_toggles_targeting_mode` | `max-brh/crates/max_app/tests/unit_menu_actions.rs:63` | always-green (условно) | `if !app.local_active() { return; }` — при неудавшемся старте локальной партии тест не проверяет переключение targeting mode | то же + падать, если старт обязателен |
-| `debug_layout_matches_the_cpp_window_uly_algorithm` | `max-brh/crates/max_app/src/preferences_tests.rs:63` | always-green (условно) | `if !DEBUG_SECTION_BUILT { return; }` — в release-прогоне проверок нет; текущий CI — debug, поэтому там тест выполняется | не критично; при release-прогонах — явный skip |
-| `increase_and_decrease_move_the_mine_counters` | `max-brh/crates/max_app/src/allocmenu_tests.rs:126` | always-green (условно) | `if menu.capacity_of(MiningKind::Raw) == 0 { return; }` — при нулевой ёмкости сценарий пропускается молча | сделать предусловие assert'ом фикстуры |
+| `assets_integration_smoke` | `max-brh/crates/max_app/tests/app.rs:659` | always-green (conditional) | `if !max_res.is_file() \|\| !patches.is_file() { eprintln!("пропуск"); return; }` (quoted code, RU: "skip") before the first assert; without `assets/PATCHES.RES` the test is green with no checks | an explicit skip with a backlog / the data in CI |
+| `played_game_saves_as_v70_and_loads_in_a_fresh_app` | `max-brh/crates/max_app/tests/save_load.rs:119` | always-green (conditional) | `let Some(mut app) = local_app(&dir) else { return; };` — without `MAX.RES` a return before the asserts | the same |
+| `attack_item_toggles_targeting_mode` | `max-brh/crates/max_app/tests/unit_menu_actions.rs:63` | always-green (conditional) | `if !app.local_active() { return; }` — on a failed local-game start the test does not check the targeting-mode toggle | the same + fail if the start is mandatory |
+| `debug_layout_matches_the_cpp_window_uly_algorithm` | `max-brh/crates/max_app/src/preferences_tests.rs:63` | always-green (conditional) | `if !DEBUG_SECTION_BUILT { return; }` — no checks in a release run; the current CI is debug, so there the test runs | not critical; in release runs — an explicit skip |
+| `increase_and_decrease_move_the_mine_counters` | `max-brh/crates/max_app/src/allocmenu_tests.rs:126` | always-green (conditional) | `if menu.capacity_of(MiningKind::Raw) == 0 { return; }` — at a zero capacity the scenario is silently skipped | make the precondition a fixture assert |
 
-Все 251 тест используют один из этих паттернов; поимённый список — Приложение A.
+All the 251 tests use one of these patterns; the name-by-name list — Appendix A.
 
-Доказательства системности:
+The systemic evidence:
 
-1. JUnit текущего прогона: `skipped = 0` — пропуски не видны ни в отчёте, ни в CI-артефактах.
-2. `.github/workflows/ci.yml` чекаутит только сабмодуль `max-brh-vendor/SDL`; сабмодуль
-   `max-cpp-port` (а с ним `max-cpp-port/assets/PATCHES.RES`) в GitHub CI отсутствует.
-3. `git ls-files`: `max-original/MAX.RES` **отслеживается**, а `assets/PATCHES.RES` —
-   **нет** (README: оригинальные данные не входят в репозиторий; `build.md` ждёт
-   `assets/PATCHES.RES` в корне).
-4. В текущем рабочем каталоге `MAX.RES` есть, а `assets/PATCHES.RES` — нет: до ~125
-   тестов из 23 файлов с «жёстким» `repo_path("assets/PATCHES.RES")` (верхняя оценка)
-   уже возвращаются до ассертов. В GitHub CI `MAX.RES` присутствует (отслеживается), а
-   `assets/PATCHES.RES` и `max-cpp-port` — нет, поэтому там срабатывает подмножество,
-   зависящее от этих путей. Полные 251 — верхняя граница по всем окружениям без данных
-   (локальный checkout без `max-original`, кастомные data-каталоги, release-прогон).
+1. The current run's JUnit: `skipped = 0` — the skips are invisible both in the report and in the CI artifacts.
+2. `.github/workflows/ci.yml` checks out only the `max-brh-vendor/SDL` submodule; the
+   `max-cpp-port` submodule (with it `max-cpp-port/assets/PATCHES.RES`) is absent in GitHub CI.
+3. `git ls-files`: `max-original/MAX.RES` is **tracked**, and `assets/PATCHES.RES` —
+   **not** (README: the original data is not part of the repository; `build.md` expects
+   `assets/PATCHES.RES` in the root).
+4. In the current working directory `MAX.RES` exists, and `assets/PATCHES.RES` — does not: up to ~125
+   tests of 23 files with the "hard" `repo_path("assets/PATCHES.RES")` (an upper estimate)
+   already return before the asserts. In GitHub CI `MAX.RES` is present (tracked), and
+   `assets/PATCHES.RES` and `max-cpp-port` are not, so there a subset
+   depending on those paths triggers. The full 251 — the upper bound over all data-less environments
+   (a local checkout without `max-original`, custom data directories, a release run).
 
-Разбивка по причинам (по guard-условию): данные/ассеты — 229, `local_active()`/
-неудавшийся старт партии — 10, `menu.capacity_* == 0` — 7, `DEBUG_SECTION_BUILT`
-(только release-сборка) — 5.
+The breakdown by the reason (the guard condition): the data/assets — 229, `local_active()`/
+a failed game start — 10, `menu.capacity_* == 0` — 7, `DEBUG_SECTION_BUILT`
+(only a release build) — 5.
 
-**Действие (без правки кода в этом аудите):** сделать пропуск явным и учитываемым —
-`#[ignore = "requires MAX.RES/PATCHES.RES; backlog: …"]` с записью в `qa-backlog.md`
-(D6), либо отдельный data-профиль nextest/CI-джоб с данными и `skipped` в JUnit; в
-идеале — общий фикстур-хелпер, который возвращает `Result` и превращается в явный
-`skip`-отчёт, а не в `return`.
+**The action (no code edits in this audit):** make the skip explicit and accounted —
+`#[ignore = "requires MAX.RES/PATCHES.RES; backlog: …"]` with an entry in `qa-backlog.md`
+(D6), or a separate data nextest profile/CI job with the data and `skipped` in the JUnit; ideally —
+a common fixture helper that returns `Result` and turns into an explicit
+`skip` report, not a `return`.
 
-Полная таблица по файлам и поимённый список — Приложение A.
+The full per-file table and the name-by-name list — Appendix A.
 
-#### (б) Тавтологические `assert` и feature-ветка без проверки — 4 теста
+#### (b) The tautological `assert` and the check-less feature branch — 4 tests
 
-| Тест | Файл:строка | Категория | Обоснование | Действие |
+| Test | File:line | Category | The justification | The action |
 |---|---|---|---|---|
-| `order_values_preserve_unit_and_boundaries` | `max-brh/crates/max_core/src/order_tests.rs:42` | always-green (часть assert) | `assert_eq!(order, order.clone())` — для derive-`Clone` не падает; `Order::Build{…} == Order::Build{…}` (два одинаковых литерала), `Order::Mode{…} == Order::Mode{…}`, `Order::EndTurn == Order::EndTurn` — сравнение константы с собой. Реальны только `match` и `assert_ne!(order, empty-route)`. | удалить тавтологические `assert_eq!` (оставить match/`assert_ne!`), либо заменить на round-trip через wire |
-| `attack_targets_distinguish_unit_from_cell` | `max-brh/crates/max_core/src/order_tests.rs:93` | always-green (часть assert) | `assert_eq!(Target::Unit(NO_ID), Target::Unit(NO_ID))` и `Target::Cell(i16::MIN, i16::MAX)` с собой — не могут упасть. Содержательны `assert_ne!(Unit, Cell)` и `match` с `is_no_id()`. | удалить два self-сравнения |
-| `state_ref_is_the_canonical_state_of_the_app` | `max-brh/crates/max_app/tests/universe_app.rs:44` | always-green (часть assert) | Два `assert_eq!(app.state_ref().turn_counter(), app.state_ref().turn_counter())` и то же для `active_turn_team()` — один и тот же вызов слева и справа. Содержательна только первая проверка `snapshot_bytes() == snapshot()`. | удалить два self-сравнения, оставить проверку канонических байт |
-| `default_backend_without_sound_feature_is_silent` | `max-brh/crates/max_app/src/audio_tests.rs:176` | always-green (под `--features sound`) | Проверки «silent» обёрнуты в `#[cfg(not(feature = "sound"))]`; в sound-прогоне блок вырезан, остаётся `let _ = player.is_audible();` — тест не может упасть (кроме паники). CI гоняет обе конфигурации. | навесить `#[cfg(not(feature = "sound"))]` на весь тест (или проверять инвариант в обеих конфигурациях) |
+| `order_values_preserve_unit_and_boundaries` | `max-brh/crates/max_core/src/order_tests.rs:42` | always-green (a part of the asserts) | `assert_eq!(order, order.clone())` — cannot fail for a derived-`Clone`; `Order::Build{…} == Order::Build{…}` (two identical literals), `Order::Mode{…} == Order::Mode{…}`, `Order::EndTurn == Order::EndTurn` — a constant compared with itself. Only the `match` and `assert_ne!(order, empty-route)` are real. | delete the tautological `assert_eq!` (keep the match/`assert_ne!`), or replace with a wire round-trip |
+| `attack_targets_distinguish_unit_from_cell` | `max-brh/crates/max_core/src/order_tests.rs:93` | always-green (a part of the asserts) | `assert_eq!(Target::Unit(NO_ID), Target::Unit(NO_ID))` and `Target::Cell(i16::MIN, i16::MAX)` with itself — cannot fail. The `assert_ne!(Unit, Cell)` and the `match` with `is_no_id()` are meaningful. | delete the two self-comparisons |
+| `state_ref_is_the_canonical_state_of_the_app` | `max-brh/crates/max_app/tests/universe_app.rs:44` | always-green (a part of the asserts) | Two `assert_eq!(app.state_ref().turn_counter(), app.state_ref().turn_counter())` and the same for `active_turn_team()` — the same call on both sides. Only the first check `snapshot_bytes() == snapshot()` is meaningful. | delete the two self-comparisons, keep the canonical-bytes check |
+| `default_backend_without_sound_feature_is_silent` | `max-brh/crates/max_app/src/audio_tests.rs:176` | always-green (under `--features sound`) | The "silent" checks are wrapped in `#[cfg(not(feature = "sound"))]`; in a sound run the block is cut out, only `let _ = player.is_audible();` remains — the test cannot fail (except a panic). CI runs both configurations. | attach `#[cfg(not(feature = "sound"))]` to the whole test (or check the invariant in both configurations) |
 
-Отдельно (не в счётчике): `menu_tests.rs:206` и `menu_tests.rs:245` проверяют фон
-`PLANETSE`/`MULTGAME` внутри `if let Some(...)` без `else` — при отсутствии
-опциональной картинки соответствующее свойство не проверяется, тест продолжается.
-Действие: `expect("PLANETSE")` или явный пропуск.
+Separately (not in the counter): `menu_tests.rs:206` and `menu_tests.rs:245` check the
+`PLANETSE`/`MULTGAME` background inside an `if let Some(...)` without an `else` — without the
+optional picture the corresponding property is not checked, the test continues.
+The action: `expect("PLANETSE")` or an explicit skip.
 
 ---
 
-## 5. Итог и приоритеты
+## 5. The outcome and the priorities
 
-| Приоритет | Что | Объём | Почему |
+| Priority | What | Volume | Why |
 |---|---|---|---|
-| P0 | Сделать 251 silent skip видимыми (данные в CI или `#[ignore]` + backlog) | 251 тест / 60 файлов | Q1: до ~12 % набора могут быть зелёными без единой проверки; JUnit рапортует 0 skipped |
-| P1 | Удалить/слить 8 групп дубликатов | 18 тестов | Одна регрессия валит 2–3 теста; синхронная правка фикстур |
-| P1 | Убрать тавтологические assert и вакуумную feature-ветку (плюс 2 меню-теста) | 4 + 2 теста | Q1/Q6: проверки не могут упасть |
-| P2 | Усилить 2 тривиальных теста | 2 теста | Имена обещают свойства, которых нет в проверках |
-| P2 | Негативные тесты проверяют только `is_err()` без варианта ошибки | 9 тестов (наблюдение) | Оракул ошибки слабый: подойдёт любая ошибка |
+| P0 | Make the 251 silent skips visible (the data in CI or `#[ignore]` + a backlog) | 251 tests / 60 files | Q1: up to ~12 % of the set may be green without a single check; the JUnit reports 0 skipped |
+| P1 | Delete/merge the 8 duplicate groups | 18 tests | One regression fails 2–3 tests; the synchronized fixture edits |
+| P1 | Remove the tautological asserts and the vacuum feature branch (plus the 2 menu tests) | 4 + 2 tests | Q1/Q6: the checks cannot fail |
+| P2 | Strengthen the 2 trivial tests | 2 tests | The names promise properties absent from the checks |
+| P2 | The negative tests check only `is_err()` without the error variant | 9 tests (an observation) | The error oracle is weak: any error fits |
 
-Код не менялся; перечисленные действия — предложения для Разработчика/QA, а не
-выполненные правки.
-
----
-
-## 6. Ограничения аудита
-
-- Статические эвристики не доказывают отсутствие смысловых дубликатов за пределами
-  выбранных порогов (например, два теста одного свойства через разные API без общих
-  литералов). Для 8 групп дубликатов выполнена ручная сверка.
-- rstest-кейсы считались как отдельные кейсы nextest; пофункциональный разбор
-  покрывает 2114 функций, включая шаблоны rstest.
-- Серверный workspace `max-brh-server` (381 функция) не входил в ревизию.
-- Семантическая устарелость требует сверки с оракулом; здесь её признаки не найдены.
+The code did not change; the listed actions are proposals for the Developer/QA, not
+performed edits.
 
 ---
 
-## Приложение A. Silent skip: 251 тест по файлам
+## 6. The audit limitations
 
-Пути указаны относительно `max-brh/`; `:NNN` — строка объявления теста.
+- The static heuristics do not prove the absence of semantic duplicates beyond
+  the chosen thresholds (e.g., two tests of one property through different APIs without common
+  literals). The 8 duplicate groups were manually cross-checked.
+- The rstest cases were counted as separate nextest cases; the per-function review
+  covers the 2114 functions, including the rstest templates.
+- The `max-brh-server` workspace (381 functions) was not part of the revision.
+- The semantic staleness requires an oracle cross-check; no signs of it were found here.
 
-| Файл | Пропусков | Причина | Примеры тестов |
+---
+
+## Appendix A. The silent skips: 251 tests by file
+
+The paths are relative to `max-brh/`; `:NNN` — the test declaration line.
+
+| File | Skips | The reason | The test examples |
 |---|---:|---|---|
-| `crates\max_app\src\allocmenu_tests.rs` | 4 | menu capacity == 0 | `increase_and_decrease_move_the_mine_counters`, `level_change_is_absolute_like_a_bar_click`, `bar_captions_follow_cpp_format` и ещё 1 |
-| `crates\max_app\src\assets_tests.rs` | 5 | PATCHES.RES/assets, fixture | `alien_derelict_sprites_are_loaded`, `planet_pictures_cover_all_four_groups`, `every_unit_type_loads_its_body_and_shadow` и ещё 2 |
+| `crates\max_app\src\allocmenu_tests.rs` | 4 | menu capacity == 0 | `increase_and_decrease_move_the_mine_counters`, `level_change_is_absolute_like_a_bar_click`, `bar_captions_follow_cpp_format` and 1 more |
+| `crates\max_app\src\assets_tests.rs` | 5 | PATCHES.RES/assets, fixture | `alien_derelict_sprites_are_loaded`, `planet_pictures_cover_all_four_groups`, `every_unit_type_loads_its_body_and_shadow` and 2 more |
 | `crates\max_app\src\audio_tests.rs` | 1 | MAX.RES (game data) | `real_game_data_resolves_menu_click_and_unit_sounds` |
 | `crates\max_app\src\credits_tests.rs` | 1 | MAX.RES (game data) | `draw_paints_background_and_text_only_inside_the_region` |
 | `crates\max_app\src\cursor_tests.rs` | 1 | PATCHES.RES/assets | `cursor_image_converts_palette_indices_and_hotspot` |
-| `crates\max_app\src\menu_tests.rs` | 5 | MAX.RES (game data), fixture | `clan_logos_are_drawn_at_their_anchor`, `menu_assets_load_all_button_images_from_max_res`, `main_menu_draws_mainpic_title_and_gold_captions` и ещё 2 |
+| `crates\max_app\src\menu_tests.rs` | 5 | MAX.RES (game data), fixture | `clan_logos_are_drawn_at_their_anchor`, `menu_assets_load_all_button_images_from_max_res`, `main_menu_draws_mainpic_title_and_gold_captions` and 2 more |
 | `crates\max_app\src\panels_tests.rs` | 1 | PATCHES.RES/assets | `panels_load_and_paint_every_region` |
-| `crates\max_app\src\preferences_tests.rs` | 1 | DEBUG_SECTION_BUILT (release build) | `debug_layout_matches_the_cpp_window_uly_algorithm` |
+| `crates\max_app\src\preferences_tests.rs` | 1 | DEBUG_SECTION_BUILT (a release build) | `debug_layout_matches_the_cpp_window_uly_algorithm` |
 | `crates\max_app\src\subtitles_tests.rs` | 1 | MAX.RES (game data) | `real_max_res_without_intro_sub_reports_the_fallback` |
 | `crates\max_app\src\ui_tests.rs` | 2 | PATCHES.RES/assets | `create_form_paints_planet_pictures_from_max_res`, `native_frame_menus_are_drawn_from_max_res` |
-| `crates\max_app\tests\ai_turn_timer.rs` | 6 | fixture | `real_time_ai_turn_runs_for_the_endturn_setting`, `endturn_minimum_is_fifteen_seconds`, `the_next_ai_turn_reads_the_live_preferences` и ещё 3 |
+| `crates\max_app\tests\ai_turn_timer.rs` | 6 | fixture | `real_time_ai_turn_runs_for_the_endturn_setting`, `endturn_minimum_is_fifteen_seconds`, `the_next_ai_turn_reads_the_live_preferences` and 3 more |
 | `crates\max_app\tests\air_transport_load.rs` | 1 | fixture | `air_transport_load_click_takes_the_passenger_aboard` |
-| `crates\max_app\tests\alloc_menu.rs` | 8 | fixture, menu capacity == 0 | `allocation_item_is_enabled_for_a_mining_station`, `allocate_opens_the_dialog_and_matches_the_cpp_layout`, `values_change_and_survive_closing_the_dialog` и ещё 5 |
-| `crates\max_app\tests\app.rs` | 12 | MAX.RES (game data), PATCHES.RES/assets, fixture | `assets_integration_smoke`, `chrome_click_on_the_map_centre_selects_the_unit_under_it`, `chrome_end_turn_click_is_a_button_not_a_map_click` и ещё 9 |
+| `crates\max_app\tests\alloc_menu.rs` | 8 | fixture, menu capacity == 0 | `allocation_item_is_enabled_for_a_mining_station`, `allocate_opens_the_dialog_and_matches_the_cpp_layout`, `values_change_and_survive_closing_the_dialog` and 5 more |
+| `crates\max_app\tests\app.rs` | 12 | MAX.RES (game data), PATCHES.RES/assets, fixture | `assets_integration_smoke`, `chrome_click_on_the_map_centre_selects_the_unit_under_it`, `chrome_end_turn_click_is_a_button_not_a_map_click` and 9 more |
 | `crates\max_app\tests\build_lifecycle_interactive.rs` | 1 | fixture | `right_click_while_building_is_no_go_and_keeps_the_site` |
-| `crates\max_app\tests\build_menu_render.rs` | 5 | PATCHES.RES/assets, fixture | `list_rows_draw_the_i_star_icons_of_every_visible_building`, `list_icons_are_recolored_for_the_team_like_cargo_menu`, `portrait_is_the_selected_buildings_p_star_big_image` и ещё 2 |
-| `crates\max_app\tests\build_site.rs` | 7 | fixture | `ghost_cursor_moves_with_the_mouse_and_marks_validity`, `ghost_is_drawn_in_the_frame_and_esc_cancels_without_an_order`, `ghost_is_drawn_after_both_build_menu_paths` и ещё 4 |
-| `crates\max_app\tests\building_animation.rs` | 5 | fixture | `mining_station_body_is_static_and_only_the_palette_cycles_with_dt`, `factory_with_a_queue_holds_its_on_frame_and_blinks_only_via_the_palette`, `radar_sentry_animation_advances_with_real_dt` и ещё 2 |
-| `crates\max_app\tests\building_frames.rs` | 7 | PATCHES.RES/assets, fixture | `powered_generator_uses_the_on_frame_and_power_off_uses_the_off_frame`, `powered_mining_station_uses_its_clan_variant_and_on_frame`, `mining_station_body_frames_are_eight_clan_pairs_not_a_drill_cycle` и ещё 4 |
-| `crates\max_app\tests\cargo_render.rs` | 11 | PATCHES.RES/assets, fixture | `cargo_assets_carry_icons_for_every_purchase_type`, `turret_icons_carry_the_second_frame_and_d2_offset`, `turret_is_painted_over_the_tank_icon_in_the_list` и ещё 8 |
+| `crates\max_app\tests\build_menu_render.rs` | 5 | PATCHES.RES/assets, fixture | `list_rows_draw_the_i_star_icons_of_every_visible_building`, `list_icons_are_recolored_for_the_team_like_cargo_menu`, `portrait_is_the_selected_buildings_p_star_big_image` and 2 more |
+| `crates\max_app\tests\build_site.rs` | 7 | fixture | `ghost_cursor_moves_with_the_mouse_and_marks_validity`, `ghost_is_drawn_in_the_frame_and_esc_cancels_without_an_order`, `ghost_is_drawn_after_both_build_menu_paths` and 4 more |
+| `crates\max_app\tests\building_animation.rs` | 5 | fixture | `mining_station_body_is_static_and_only_the_palette_cycles_with_dt`, `factory_with_a_queue_holds_its_on_frame_and_blinks_only_via_the_palette`, `radar_sentry_animation_advances_with_real_dt` and 2 more |
+| `crates\max_app\tests\building_frames.rs` | 7 | PATCHES.RES/assets, fixture | `powered_generator_uses_the_on_frame_and_power_off_uses_the_off_frame`, `powered_mining_station_uses_its_clan_variant_and_on_frame`, `mining_station_body_frames_are_eight_clan_pairs_not_a_drill_cycle` and 4 more |
+| `crates\max_app\tests\cargo_render.rs` | 11 | PATCHES.RES/assets, fixture | `cargo_assets_carry_icons_for_every_purchase_type`, `turret_icons_carry_the_second_frame_and_d2_offset`, `turret_is_painted_over_the_tank_icon_in_the_list` and 8 more |
 | `crates\max_app\tests\construction_animation.rs` | 3 | fixture | `builder_sprite_cycles_through_work_frames_with_real_dt`, `scaling_unit_grows_to_full_size_over_real_time`, `unit_without_scaler_is_never_scaled` |
 | `crates\max_app\tests\construction_site.rs` | 1 | fixture | `construction_site_is_drawn_on_the_map_until_the_building_is_ready` |
 | `crates\max_app\tests\enemy_unit_panel.rs` | 3 | PATCHES.RES/assets, fixture | `clicking_a_visible_enemy_selects_it_instead_of_ordering_an_attack`, `clicking_an_invisible_enemy_does_not_select_or_order`, `an_attackable_enemy_still_receives_the_attack_order` |
 | `crates\max_app\tests\grid_coverage.rs` | 1 | PATCHES.RES/assets | `grid_covers_all_four_edges_of_the_map_window` |
-| `crates\max_app\tests\hot_seat.rs` | 9 | fixture | `two_humans_alternate_with_the_begin_turn_dialog`, `four_humans_all_play_in_team_order`, `ai_plays_between_two_humans` и ещё 6 |
-| `crates\max_app\tests\intro.rs` | 6 | PATCHES.RES/assets | `intro_asset_points_to_maxint_mve`, `intro_decodes_frame_zero_and_scales_to_letterbox`, `intro_advances_by_real_time_and_esc_closes` и ещё 3 |
+| `crates\max_app\tests\hot_seat.rs` | 9 | fixture | `two_humans_alternate_with_the_begin_turn_dialog`, `four_humans_all_play_in_team_order`, `ai_plays_between_two_humans` and 6 more |
+| `crates\max_app\tests\intro.rs` | 6 | PATCHES.RES/assets | `intro_asset_points_to_maxint_mve`, `intro_decodes_frame_zero_and_scales_to_letterbox`, `intro_advances_by_real_time_and_esc_closes` and 3 more |
 | `crates\max_app\tests\landing_wrl.rs` | 2 | MAX.RES (game data), fixture | `landing_frame_contains_real_wrl_tiles`, `landing_without_wrl_falls_back_to_flat_map` |
-| `crates\max_app\tests\local_sp.rs` | 11 | PATCHES.RES/assets, fixture, local_active / setup failed | `local_update_with_real_dt_animates_move_orders`, `clan_choice_changes_starting_team_values`, `local_save_roundtrips_clans` и ещё 8 |
+| `crates\max_app\tests\local_sp.rs` | 11 | PATCHES.RES/assets, fixture, local_active / the setup failed | `local_update_with_real_dt_animates_move_orders`, `clan_choice_changes_starting_team_values`, `local_save_roundtrips_clans` and 8 more |
 | `crates\max_app\tests\media_presentation.rs` | 1 | PATCHES.RES/assets | `snapshot_bytes_do_not_depend_on_the_loaded_content` |
 | `crates\max_app\tests\mission_ai.rs` | 3 | fixture | `mission_load_keeps_the_ai_complexes_and_clan`, `mission_load_ai_turn_rebuilds_tasks_and_moves_units`, `mission_load_ai_produces_units_after_load` |
 | `crates\max_app\tests\mission_map.rs` | 1 | PATCHES.RES/assets | `mission_one_terrain_matches_the_interplay_planet_map` |
-| `crates\max_app\tests\mission_story.rs` | 5 | MAX.RES (game data), PATCHES.RES/assets, fixture | `a_missing_story_file_is_visible_and_does_not_block_the_mission`, `the_campaign_intro_uses_the_real_story_block`, `the_last_campaign_mission_has_a_victory_story_with_music` и ещё 2 |
+| `crates\max_app\tests\mission_story.rs` | 5 | MAX.RES (game data), PATCHES.RES/assets, fixture | `a_missing_story_file_is_visible_and_does_not_block_the_mission`, `the_campaign_intro_uses_the_real_story_block`, `the_last_campaign_mission_has_a_victory_story_with_music` and 2 more |
 | `crates\max_app\tests\mission_unit_idle.rs` | 1 | PATCHES.RES/assets | `loaded_mission_unit_renders_the_idle_frame_and_still_flashes_when_firing` |
-| `crates\max_app\tests\move_input.rs` | 6 | PATCHES.RES/assets, fixture | `generator_and_mining_station_are_on_different_cells_without_sprite_overlap`, `start_units_are_drawn_after_landing`, `base_is_centred_and_the_qa_click_lands_on_the_surveyor` и ещё 3 |
+| `crates\max_app\tests\move_input.rs` | 6 | PATCHES.RES/assets, fixture | `generator_and_mining_station_are_on_different_cells_without_sprite_overlap`, `start_units_are_drawn_after_landing`, `base_is_centred_and_the_qa_click_lands_on_the_surveyor` and 3 more |
 | `crates\max_app\tests\music.rs` | 2 | MAX.RES (game data), fixture | `real_max_res_references_the_music_tracks`, `real_msc_tracks_are_stereo_pcm16_wav` |
 | `crates\max_app\tests\overlay_colors.rs` | 2 | fixture | `colors_frame_uses_the_team_color`, `alien_units_fall_back_to_derelict_and_stationary_is_skipped` |
-| `crates\max_app\tests\portrait.rs` | 6 | PATCHES.RES/assets, fixture | `every_unit_type_with_flics_maps_to_a_loaded_128x128_animation`, `portrait_draws_the_flc_first_frame_and_dt_zero_keeps_it_still`, `portrait_advances_at_fifteen_fps_and_loops` и ещё 3 |
-| `crates\max_app\tests\preferences.rs` | 9 | DEBUG_SECTION_BUILT (release build), PATCHES.RES/assets, fixture | `in_game_panel_button_opens_preferences_and_done_saves_effects`, `effects_off_freezes_building_animation_frames`, `sound_flag_reaches_the_audio_layer` и ещё 6 |
-| `crates\max_app\tests\preferences_behavior.rs` | 6 | fixture | `fast_movement_doubles_the_visual_unit_speed`, `follow_unit_centers_the_camera_on_the_selected_unit`, `auto_select_picks_the_next_unit_after_a_move` и ещё 3 |
+| `crates\max_app\tests\portrait.rs` | 6 | PATCHES.RES/assets, fixture | `every_unit_type_with_flics_maps_to_a_loaded_128x128_animation`, `portrait_draws_the_flc_first_frame_and_dt_zero_keeps_it_still`, `portrait_advances_at_fifteen_fps_and_loops` and 3 more |
+| `crates\max_app\tests\preferences.rs` | 9 | DEBUG_SECTION_BUILT (a release build), PATCHES.RES/assets, fixture | `in_game_panel_button_opens_preferences_and_done_saves_effects`, `effects_off_freezes_building_animation_frames`, `sound_flag_reaches_the_audio_layer` and 6 more |
+| `crates\max_app\tests\preferences_behavior.rs` | 6 | fixture | `fast_movement_doubles_the_visual_unit_speed`, `follow_unit_centers_the_camera_on_the_selected_unit`, `auto_select_picks_the_next_unit_after_a_move` and 3 more |
 | `crates\max_app\tests\presentation_gate.rs` | 3 | fixture | `snapshot_bytes_and_digest_do_not_depend_on_the_presentation_profile`, `alt_tab_does_not_reset_or_unpause_the_match`, `session_step_is_not_gated_on_focus` |
-| `crates\max_app\tests\qa_driver.rs` | 8 | MAX.RES (game data), fixture | `sp_full_script_passes_through_the_real_input_path`, `cargo_full_script_passes_through_the_real_input_path`, `move_input_script_passes_through_the_real_input_path` и ещё 5 |
-| `crates\max_app\tests\save_load.rs` | 13 | MAX.RES (game data) | `played_game_saves_as_v70_and_loads_in_a_fresh_app`, `autosave_is_written_at_the_end_of_a_round`, `save_menu_lists_slots_with_preview_and_edits_the_name` и ещё 10 |
+| `crates\max_app\tests\qa_driver.rs` | 8 | MAX.RES (game data), fixture | `sp_full_script_passes_through_the_real_input_path`, `cargo_full_script_passes_through_the_real_input_path`, `move_input_script_passes_through_the_real_input_path` and 5 more |
+| `crates\max_app\tests\save_load.rs` | 13 | MAX.RES (game data) | `played_game_saves_as_v70_and_loads_in_a_fresh_app`, `autosave_is_written_at_the_end_of_a_round`, `save_menu_lists_slots_with_preview_and_edits_the_name` and 10 more |
 | `crates\max_app\tests\soak.rs` | 2 | MAX.RES (game data) | `short_headless_soak_completes_and_is_deterministic`, `soak_budget_helper_reports_a_fraction_of_the_frame` |
 | `crates\max_app\tests\spinning_turret_animation.rs` | 3 | PATCHES.RES/assets, fixture | `awac_radar_turns_through_thirty_frames_and_wraps`, `mobile_scanner_radar_turns_through_sixteen_frames`, `turret_clock_is_frame_only_and_follows_the_order_tick` |
 | `crates\max_app\tests\stat_panel.rs` | 3 | PATCHES.RES/assets | `mine_panel_frame_skips_speed_and_empty_rows_tank_keeps_them`, `stat_rows_draw_the_pip_icons`, `factory_panel_frame_shows_raw_usage_only_while_producing` |
 | `crates\max_app\tests\survey_circles.rs` | 2 | fixture | `a_surveyed_cell_without_a_resource_shows_the_circle`, `at_small_zoom_only_known_deposits_get_markers` |
-| `crates\max_app\tests\transfer.rs` | 5 | fixture, menu capacity == 0 | `xfer_item_is_enabled_for_a_mining_station`, `xfer_opens_on_target_click_and_moves_cargo_on_done`, `xfer_cancel_and_zero_amount_do_not_change_storage` и ещё 2 |
+| `crates\max_app\tests\transfer.rs` | 5 | fixture, menu capacity == 0 | `xfer_item_is_enabled_for_a_mining_station`, `xfer_opens_on_target_click_and_moves_cargo_on_done`, `xfer_cancel_and_zero_amount_do_not_change_storage` and 2 more |
 | `crates\max_app\tests\turn_based.rs` | 3 | fixture | `first_turn_end_turn_with_a_missile_in_flight_returns_to_the_player`, `hot_seat_turn_based_covers_humans_and_the_computer`, `several_turn_based_rounds_close_without_hanging` |
-| `crates\max_app\tests\unit_menu.rs` | 12 | fixture | `repeat_click_on_selected_unit_opens_menu`, `menu_items_follow_unit_type`, `escape_closes_menu_and_does_not_leave_session` и ещё 9 |
-| `crates\max_app\tests\unit_menu_actions.rs` | 9 | local_active / setup failed | `attack_item_toggles_targeting_mode`, `load_mode_orders_move_to_unit_and_lands_on_arrival`, `infiltrator_orders_steal_and_disable_with_parent` и ещё 6 |
-| `crates\max_app\tests\unit_ready_label.rs` | 6 | fixture | `factory_with_a_produced_unit_shows_the_label`, `finished_building_gets_the_label_from_its_builder`, `foreign_unit_has_no_label` и ещё 3 |
-| `crates\max_app\tests\unit_sprites.rs` | 6 | PATCHES.RES/assets, fixture | `every_unit_type_draws_a_non_empty_frame_and_turret_where_flagged`, `firing_frames_come_from_the_d_star_firing_block`, `map_render_loop_covers_all_93_unit_types` и ещё 3 |
+| `crates\max_app\tests\unit_menu.rs` | 12 | fixture | `repeat_click_on_selected_unit_opens_menu`, `menu_items_follow_unit_type`, `escape_closes_menu_and_does_not_leave_session` and 9 more |
+| `crates\max_app\tests\unit_menu_actions.rs` | 9 | local_active / the setup failed | `attack_item_toggles_targeting_mode`, `load_mode_orders_move_to_unit_and_lands_on_arrival`, `infiltrator_orders_steal_and_disable_with_parent` and 6 more |
+| `crates\max_app\tests\unit_ready_label.rs` | 6 | fixture | `factory_with_a_produced_unit_shows_the_label`, `finished_building_gets_the_label_from_its_builder`, `foreign_unit_has_no_label` and 3 more |
+| `crates\max_app\tests\unit_sprites.rs` | 6 | PATCHES.RES/assets, fixture | `every_unit_type_draws_a_non_empty_frame_and_turret_where_flagged`, `firing_frames_come_from_the_d_star_firing_block`, `map_render_loop_covers_all_93_unit_types` and 3 more |
 | `crates\max_assets\src\cursor_tests.rs` | 1 | MAX.RES (game data) | `real_max_res_cursors_match_the_cpp_descriptors` |
 | `crates\max_assets\src\image_tests.rs` | 1 | MAX.RES (game data) | `snow_pic_decodes_all_rows` |
 | `crates\max_assets\src\markers_tests.rs` | 1 | MAX.RES (game data) | `real_max_res_has_all_resource_markers` |
@@ -319,7 +319,7 @@ fn some_ui_test() {
 | `crates\max_assets\tests\flic_assets.rs` | 3 | MAX.RES (game data), PATCHES.RES/assets | `max_res_has_71_flc_reference_records`, `max_res_flc_records_match_the_generated_manifest`, `all_71_flc_resources_parse_and_decode_every_frame` |
 | `crates\max_render\src\map_render_tests.rs` | 2 | PATCHES.RES/assets | `resource_markers_are_drawn_from_max_res`, `a_surveyed_empty_cell_gets_the_circle_marker` |
 
-### Полный поимённый список
+### The full name-by-name list
 
 - `crates\max_app\src\allocmenu_tests.rs` — `increase_and_decrease_move_the_mine_counters`:126, `level_change_is_absolute_like_a_bar_click`:147, `bar_captions_follow_cpp_format`:244, `bar_geometry_follows_cpp`:261
 - `crates\max_app\src\assets_tests.rs` — `alien_derelict_sprites_are_loaded`:27, `planet_pictures_cover_all_four_groups`:80, `every_unit_type_loads_its_body_and_shadow`:178, `turret_frames_cover_every_flagged_type`:268, `assets_load_from_fallback_when_configured_patches_res_is_missing`:576
@@ -384,23 +384,23 @@ fn some_ui_test() {
 
 ---
 
-## Приложение B. Воспроизводимость
+## Appendix B. The reproducibility
 
 ```text
-# инвентаризация
+# the inventory
 grep -R --include='*.rs' -E '^\s*#\[(tokio::)?test' max-brh/crates | wc -l        # 2114
 grep -R --include='*.rs' -E '#\[(ignore|should_panic)' max-brh/crates | wc -l    # 0
 
-# always-green: return до первой проверки
-# (скрипт: разбор тел с балансировкой скобок; guard-позиция < позиции первого assert)
+# always-green: a return before the first check
+# (a script: parsing the bodies with brace balancing; the guard position < the first assert's position)
 
-# JUnit
+# the JUnit
 max-brh/target/nextest/ci/junit.xml  # tests=2153 skipped=0 failures=0
 
-# данные
-git ls-files --error-unmatch max-original/MAX.RES        # OK (отслеживается)
-git ls-files --error-unmatch assets/PATCHES.RES          # ошибка: не отслеживается
+# the data
+git ls-files --error-unmatch max-original/MAX.RES        # OK (tracked)
+git ls-files --error-unmatch assets/PATCHES.RES          # an error: not tracked
 ```
 
-Скрипты аудита и промежуточные выгрузки не добавлялись в репозиторий (работали во
-временном каталоге).
+The audit scripts and the intermediate dumps were not added to the repository (they worked in
+a temporary directory).

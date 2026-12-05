@@ -1,133 +1,133 @@
-# QA Backlog (по направлениям)
+# QA Backlog (by area)
 
-Живой журнал дефектов ручного прогона. Направления: экономика, боевая система,
-визуальная часть. Статус: 🔴 открыт / ✅ исправлено / 🟡 ожидает проверки владельца.
-**Приоритет: БЛОКЕР (игра не идёт) / ВАЖНО (идёт, но неверно) / КОСМЕТИКА (мелочь).**
+The living defect journal of the manual run. Areas: the economy, the combat system,
+the visuals. Status: 🔴 open / ✅ fixed / 🟡 awaiting the owner's check.
+**Priority: BLOCKER (the game does not run) / IMPORTANT (runs, but wrongly) / COSMETIC (a trifle).**
 
-Формат записи дефекта: **симптом (как должно быть → что сейчас)** + приоритет + область + коммит.
+The defect record format: **the symptom (how it should be → what it is now)** + priority + area + commit.
 
 ---
 
-## 1. Экономика игры
+## 1. The game economy
 
-### Открытые
-- 🔴 **Выключенные заводы всё равно расходуют материал** (ВАЖНО) — приход/расход считается неверно:
-  выключенный завод расходует RAW, а не должен.
+### Open
+- 🔴 **Switched-off factories still spend material** (IMPORTANT) — the income/expense is computed wrongly:
+  a switched-off factory spends RAW, and it should not.
 
-### Исправлено
-- **Расход не учитывал запасы хранилищ** — порт `OptimizePowerProduction` (2 ступени) → ✅ `bef1592`
-- **Постройка через Path у инженеров** — порт `GameManager_PathBuild`+`BuildNext`+`Build` → ✅ `3ab9aec`
-- **Шахта Cargo 25, комплекс Total 50** — `ComplexId` уникален только внутри команды, UI складывал
-  чужой комплекс → ✅ `3ab9aec`
-- **Тайминг ресурсов (конец хода)** — порт `RefreshOrders`+`start_team_turn` → ✅ `3ab9aec`
-- **Авто-разведка ресурсов сурвейером** — сурвейер не разведывал ресурсы
-  (`TaskAutoSurvey` создавался каждый тик, алгоритм не приближался к месторождению) → ✅ `a5979ab`
-- **Ёмкость шахт в общем складе raw** — ёмкость подключённых шахт (25 raw) не входила
-  в общий склад комплекса → ✅ `509da10`
-- **Аллокация по всему комплексу** — аллокация шла по-шахтно, а не комплексно → ✅ `509da10`
-- **Автораспределение топлива при дефиците энергии** — не было перераспределения raw/gold→fuel
-  при нехватке энергии и выключенных генераторах → ✅ `509da10`
-- **Приоритет аллокации новой шахты** — шахта при подключении должна быть ON + сырьё→топливо→золото
-  (`set_initial_mining` не вызывался на спавне) → ✅ `534557d`
+### Fixed
+- **The expense ignored the warehouse stock** — the port of `OptimizePowerProduction` (2 steps) → ✅ `bef1592`
+- **Building through Path for engineers** — the port of `GameManager_PathBuild`+`BuildNext`+`Build` → ✅ `3ab9aec`
+- **The mine Cargo 25, the complex Total 50** — `ComplexId` is unique only within a team, the UI summed up
+  a foreign complex → ✅ `3ab9aec`
+- **The resource timing (the end of a turn)** — the port of `RefreshOrders`+`start_team_turn` → ✅ `3ab9aec`
+- **The surveyor resource auto-recon** — the surveyor did not survey resources
+  (`TaskAutoSurvey` was created every tick, the algorithm never approached the deposit) → ✅ `a5979ab`
+- **The mine capacity in the total raw stock** — the connected mines' capacity (25 raw) was not part
+  of the complex's total stock → ✅ `509da10`
+- **The complex-wide allocation** — the allocation ran per mine, not per complex → ✅ `509da10`
+- **The fuel auto-allocation on a power shortage** — there was no raw/gold→fuel redistribution
+  on a power shortage with switched-off generators → ✅ `509da10`
+- **The new mine's allocation priority** — on connection a mine must be ON + raw→fuel→gold
+  (`set_initial_mining` was not called on the spawn) → ✅ `534557d`
 
-## 2. Боевая система игры
+## 2. The game combat system
 
-### Открытые
-- 🔴 **Юнит не перемещается по маршруту в конце хода** (ВАЖНО) — путь теперь НЕ сбрасывается
-  (`e0cdfdec`), но юнит всё равно НЕ идёт по нему в конце хода (проверка владельца 2026-12-02).
-  Ожидание: в конце хода юнит с маршрутом и запасом хода проходит путь по общим правилам.
-  Необходим точный repro владельца: тип юнита, куда клик, в какой момент End Turn, был ли Shift.
-- 🔴 **Shift+клик (прокладка маршрута без движения) не работает** (ВАЖНО) — заявлено владельцем
-  как «не исправлено» (2026-12-02); точный симптом уточнить (маршрут не рисуется / юнит всё
-  равно идёт / курсор не меняется).
-- 🔴 **QA-SOAK-CLOSE-HANG (AI end-turn)** (ВАЖНО) — ходы встроенного ИИ упираются в аварийные
-  12 000 тиков: `end_turn_retry_counter` растёт ~8/1000 тиков и сбрасывается `tasks_pending`
-  (`AiPlayer::check_end_turn`/`Ai_SetTasksPendingFlag`), turn 1 без боя; отдельный от дренажа
-  закрытия дефект; soak остаётся в карантине до закрытия (критерии — в test-optimization.md).
+### Open
+- 🔴 **A unit does not move along its route at the end of a turn** (IMPORTANT) — the path is now NOT reset
+  (`e0cdfdec`), but the unit still does NOT walk it at the end of the turn (the owner's check 2026-12-02).
+  Expected: at the end of the turn a unit with a route and remaining movement walks the path by the common rules.
+  The owner's exact repro is needed: the unit type, where clicked, at what moment End Turn, whether Shift was held.
+- 🔴 **Shift+click (laying a route without moving) does not work** (IMPORTANT) — reported by the owner
+  as "not fixed" (2026-12-02); the exact symptom to be clarified (the route is not drawn / the unit
+  moves anyway / the cursor does not change).
+- 🔴 **QA-SOAK-CLOSE-HANG (AI end-turn)** (IMPORTANT) — the built-in AI turns hit the emergency
+  12 000 ticks: `end_turn_retry_counter` grows ~8/1000 ticks and is reset by `tasks_pending`
+  (`AiPlayer::check_end_turn`/`Ai_SetTasksPendingFlag`), turn 1 without combat; a defect separate from the turn-close
+  drain; the soak stays in quarantine until it is closed (the criteria — in test-optimization.md).
 
-### Исправлено
-- **Погрузка в авиатранспорт** — порт `Paths_FinishMove`+`LoadUnit` → ✅ `b174d12`
-- **ИИ-оппонент сломан** — регистрация зданий + `TaskGetMaterials` + занятость места постройки,
+### Fixed
+- **Loading into an air transport** — the port of `Paths_FinishMove`+`LoadUnit` → ✅ `b174d12`
+- **The AI opponent broken** — building registration + `TaskGetMaterials` + the build-site occupancy,
   `--no-fow` → ✅ `d62a8a7`
-- **Радар/scan + остановка** — зрение по прибытию спрайта + `EnemySpotted` notice → ✅ `d62a8a7`
-- **Самолёты не расходуют скорость** — воздушные юниты летали бесконечно за ход
-  (`AirPath::Execute` не списывал speed) → ✅ `a5979ab`
+- **Radar/scan + stopping** — the sight on the sprite's arrival + the `EnemySpotted` notice → ✅ `d62a8a7`
+- **Planes do not spend speed** — air units flew infinitely per turn
+  (`AirPath::Execute` did not deduct speed) → ✅ `a5979ab`
 
-## 3. Визуальная часть
+## 3. The visuals
 
-### Открытые
-- 🔴 **Нет кружочков survey-разведки** (ВАЖНО) — в режиме survey в оригинале были кружочки на
-  клетках (даже без ресурса видно, что сурвейр её уже исследовал); сейчас пропущено.
+### Open
+- 🔴 **No survey-recon circles** (IMPORTANT) — in the survey mode the original had circles on
+  the cells (even without a resource you could see the surveyor had explored it); currently skipped.
 
-### Исправлено
-- **Туман войны «живой»** — убрана память, только текущий scan → ✅ `b174d12`
-- **Анимация полёта самолётов** — порт `ShakeAir` (спрайт+тень) → ✅ `b174d12`
-- **USAGE фактический RAW** — строка RAW-ставки при включённом заводе → ✅ `b174d12`
-- **Шахта: TOTAL иконками рабочих** — семейство Raw + контурные для пустых → ✅ `d62a8a7`
-- **Шрифты «полые»** — обводка поверх заливки → заливка последней (`Text_Blit`) → ✅ `bef1592`
-- **Иконки характеристик у юнитов** — `StatIcons` + порт `DrawInfoDisplayRowIcons` → ✅ `bef1592`
-- **Сообщение причины отключения** — `Shortage::Fuel` + «other buildings need workers» → ✅ `bef1592`
-- **Стиль уведомлений** — INFO/NOTICE/WARNING таблицы → ✅ `bef1592`
-- **Анимация «вырастания» здания** — 168 мс (4×42 мс) вместо 1 с → ✅ `3ab9aec`
-- **Мигающая зелёная надпись на постройке** — порт `DrawMap_RenderNamesDisplay` → ✅ `3ab9aec`
-- **Анонсы начала хода** — порт `ReportNewUnitsMessage` → ✅ `3ab9aec`
-- **Самолёты «ползают» по земле** — тень не смещалась (hovering), знак был перевёрнут → ✅ `a5979ab`
-- **Сетка (GRID) обрезается** — пограничные клетки перекрывались UI, сетка не покрывала
-  всю зону (невыровненная камера, клип) → ✅ `509da10` + `534557d`
-- **Очередь строительства: стоимость в золоте** — Cost показывался золотом (I_GOLD),
-  должен быть сырьём (I_RAW/I_RAWE) → ✅ `2947d0e`
+### Fixed
+- **The "living" fog of war** — the memory is gone, only the current scan → ✅ `b174d12`
+- **The plane flight animation** — the port of `ShakeAir` (sprite+shadow) → ✅ `b174d12`
+- **USAGE as the actual RAW** — the RAW-rate line with a switched-on factory → ✅ `b174d12`
+- **The mine: TOTAL with the worker icons** — the Raw family + the outline ones for the empty → ✅ `d62a8a7`
+- **The "hollow" fonts** — the outline over the fill → the fill last (`Text_Blit`) → ✅ `bef1592`
+- **The unit stat icons** — `StatIcons` + the port of `DrawInfoDisplayRowIcons` → ✅ `bef1592`
+- **The shutdown-reason message** — `Shortage::Fuel` + "other buildings need workers" → ✅ `bef1592`
+- **The notification style** — the INFO/NOTICE/WARNING tables → ✅ `bef1592`
+- **The building "grow" animation** — 168 ms (4×42 ms) instead of 1 s → ✅ `3ab9aec`
+- **The blinking green label on a building** — the port of `DrawMap_RenderNamesDisplay` → ✅ `3ab9aec`
+- **The turn-start announcements** — the port of `ReportNewUnitsMessage` → ✅ `3ab9aec`
+- **Planes "crawl" on the ground** — the shadow did not move (hovering), the sign was inverted → ✅ `a5979ab`
+- **The grid (GRID) is cut off** — the border cells were covered by the UI, the grid did not cover
+  the whole area (an unaligned camera, the clip) → ✅ `509da10` + `534557d`
+- **The build queue: the cost in gold** — the Cost was shown in gold (I_GOLD),
+  it must be in raw (I_RAW/I_RAWE) → ✅ `2947d0e`
 
-## 4. Функциональные пробелы (не портировано)
+## 4. The functional gaps (not ported)
 
-- 🔴 **Кампания + одиночные миссии (сценарии)** — в оригинале одиночный режим имел
-  кампанию и отдельные миссии; в порте нет вообще. План: `campaign-missions.md` (4 этапа).
-- 🔴 **Загрузка и сохранение (UI)** — бэкенд V70 есть (`load_save_bytes`/`start_local_game_from_save`),
-  но UI сохранения/загрузки в партии и запись полного V70-сейва не портированы.
+- 🔴 **The campaign + single missions (scenarios)** — in the original the single mode had
+  a campaign and separate missions; in the port there is none at all. The plan: `campaign-missions.md` (4 stages).
+- 🔴 **Save and load (UI)** — the V70 backend exists (`load_save_bytes`/`start_local_game_from_save`),
+  but the in-game save/load UI and the writing of a full V70 save are not ported.
 
-## 5. Тестовый долг
+## 5. The test debt
 
-- 🔴 **QA-SOAK-CLOSE-HANG — ход builtin AI не закрывается в soak-сцене** (БЛОКЕР,
+- 🔴 **QA-SOAK-CLOSE-HANG — the builtin-AI turn does not close in the soak scenario** (BLOCKER,
   soak/CI) — `max_app::soak::short_headless_soak_completes_and_is_deterministic`:
-  6 ходов, 2 ИИ, `world=0`, `seed=0`, `TurnBased`; больше 49 минут стенного времени
-  при предохранителе 300 000 кадров (≈50 мин при наблюдаемом темпе). Тот же
-  debug-бинарник `soak_headless --turns 120` проходит за 21.8 с
-  (`release-checklist.md` §2.9) — дело не в объёме, а в зацикленном ходе builtin ИИ
+  6 turns, 2 AIs, `world=0`, `seed=0`, `TurnBased`; more than 49 minutes of wall time
+  with the 300 000-frame fuse (≈50 min at the observed rate). The same
+  debug binary `soak_headless --turns 120` finishes in 21.8 s
+  (`release-checklist.md` §2.9) — the issue is not the volume, but a looped builtin-AI turn
   (`max-brh-qa/plans/test-optimization.md` §4.4).
-  - **Сейчас:** оба теста `max_app/tests/soak.rs` — `#[ignore]` с причиной
-    `BLOCKER QA-SOAK-CLOSE-HANG`; ночной канал их не запускает; релизный soak-гейт —
-    `ci.sh` стадия 4/4 (100 + 120 ходов).
-  - **Критерии закрытия:** 6 ходов < 5 с, кадров на ход < 5 000, оба прогона дают
-    один digest; добавить `max_wall` в `SoakOptions` и проверку в тесте; снять
-    `#[ignore]` и вернуть тесты в ночной канал.
-  - **Воспроизведение:** снять `#[ignore]` и выполнить
+  - **Now:** both `max_app/tests/soak.rs` tests — `#[ignore]` with the
+    `BLOCKER QA-SOAK-CLOSE-HANG` reason; the nightly channel does not run them; the release soak gate —
+    the `ci.sh` 4/4 stage (100 + 120 turns).
+  - **The closing criteria:** 6 turns < 5 s, frames per turn < 5 000, both runs give
+    one digest; add `max_wall` to `SoakOptions` and the check into the test; lift
+    `#[ignore]` and return the tests to the nightly channel.
+  - **Reproduction:** lift `#[ignore]` and run
     `cargo test -p max_app --test soak short_headless_soak_completes_and_is_deterministic`
-    (нужны данные `max-original/`).
+    (the `max-original/` data is needed).
 
 ---
 
-## Процедура
+## The procedure
 
-1. Владелец играет → сообщает дефект (симптом, что ожидал vs что увидел).
-2. Координатор классифицирует в направление + **приоритет (блокер/важно/косметика)** →
-   делегирует Разработчику.
-3. Разработчик чинит (сверка с оракулом, регресс-тест) → Координатор коммитит.
-4. Владелец перепроверяет → статус 🟡→✅.
+1. The owner plays → reports a defect (the symptom, what they expected vs what they saw).
+2. The Coordinator classifies it into an area + **the priority (blocker/important/cosmetic)** →
+   delegates to the Developer.
+3. The Developer fixes it (the oracle cross-check, a regression test) → the Coordinator commits.
+4. The owner re-checks → the status 🟡→✅.
 
-## Триаж приоритетов
+## The priority triage
 
-- **БЛОКЕР** — игра не идёт (паника/зависание/десинк/невозможность хода) → чинить сразу.
-- **ВАЖНО** — игра идёт, но неверно (механика/экономика/бой отличны от оракула) → чинить в блоке.
-- **КОСМЕТИКА** — мелочь (пиксель/текст/иконка, не влияет на ход) → backlog.
+- **BLOCKER** — the game does not run (a panic/hang/desync/the impossibility of a turn) → fix immediately.
+- **IMPORTANT** — the game runs, but wrongly (mechanics/economy/combat differ from the oracle) → fix in the block.
+- **COSMETIC** — a trifle (a pixel/text/icon, no effect on the turn) → backlog.
 
-## Критерий закрытия прогона
+## The run closing criterion
 
-Прогон закрыт, когда: (а) пройдены партии SP (1–3 ИИ), hot-seat, смесь человек+ИИ;
-(б) **нет открытых БЛОКЕРов**; (в) ВАЖНО — зафиксированы и либо исправлены, либо
-приняты владельцем в backlog; (г) КОСМЕТИКА — в backlog.
+The run is closed when: (a) the SP games (1–3 AIs), hot-seat, a human+AI mix are played;
+(b) **there are no open BLOCKERs**; (c) the IMPORTANT ones — recorded and either fixed or
+accepted by the owner into the backlog; (d) the COSMETIC ones — in the backlog.
 
-## Порядок блоков
+## The block order
 
-- Кампания/миссии — **отдельный блок после закрытия прогона** (этапы 1–3).
-  Этап 0 (реестр миссий, данные) — можно параллельно, если не блокирует прогон.
-- Условие пересмотра: прогон закрылся быстро → кампания стартует сразу;
-  прогон затянулся → кампания осознанно ждёт.
+- The campaign/missions — **a separate block after the run is closed** (stages 1–3).
+  Stage 0 (the mission registry, the data) — can run in parallel if it does not block the run.
+- The revisit condition: the run closed fast → the campaign starts right away;
+  the run dragged on → the campaign deliberately waits.

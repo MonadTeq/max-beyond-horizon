@@ -1,23 +1,23 @@
-# 05 — Сетевая игра (TC-05xx)
+# 05 — Network game (TC-05xx)
 
-Сессия через Horizon (gRPC) + headless C++ (ENet, релей).
+A session through Horizon (gRPC) + the headless C++ (ENet, relay).
 
-| ID | Название | Шаги | Ожидание | Автоматизация |
+| ID | Title | Steps | Expected | Automation |
 |---|---|---|---|---|
-| TC-0501 | Horizon доступен | docker compose up | healthy, WS 8080, gRPC 8082, UDP 32000–32100 | ✅ SMOKE (healthcheck) |
-| TC-0502 | gRPC hello/list/create/join | horizon_probe | протокол v1, список игр, создание, подписанный тикет | ✅ SMOKE; UNIT max_net |
-| TC-0503 | Лобби-последовательность | 2 клиента join | 28→44→29→47→30→36/35→32→05→34 у обоих | ✅ SMOKE |
-| TC-0504 | Хендшейк TP 00/TP 03 | подключение к headless | версии/тикет/data_hash; отказы по 1/2/3 | ✅ UNIT handshake; SMOKE |
-| TC-0505 | data_hash fallback | сервер без PATCHES.RES в game_data | полный хэш → reject → MAX-only → принят, без флагов | ✅ SMOKE (два прогона) |
-| TC-0506 | Ретрай после Create game | Create из UI | сессия греется 10–15 с → авто-ретрай → InSession | ✅ UNIT; SMOKE |
-| TC-0507 | Партия 2 клиентов | два клиента, 10 ходов | turn_counter синхронен, CRC (45) совпадает, 0 таймаутов барьеров | ✅ SMOKE 2×10 |
-| TC-0508 | Приказы через релей | move/attack от клиента | пакет 38/08 доходит до сервера и других клиентов | ✅ SMOKE `live-smoke.sh`/`live-smoke-3.sh` (релей, CRC сходится); в `ci.sh` smoke — отдельная стадия `--smoke`/`--smoke3` |
-| TC-0509 | Чат через релей | отправить 18 | сообщение у обоих клиентов | ✅ UNIT; WINDOW (ручная проверка была) |
-| TC-0510 | End Turn синхронно | оба клиента End Turn | 06+52+45, ход закрыт у обоих | ✅ SMOKE |
-| TC-0511 | Расхождение/десинк | намеренный десинк (если есть хук) | сервер шлёт 51/рестарт (как C++) | ⏭ not planned: хука намеренного десинка нет; обратная проверка — `live-smoke-mixed.sh` (C++ `GameManager_CheckDesync` молчит) |
-| TC-0512 | Разрыв соединения | убить сеть клиента | реконнект-политика (retry, статус), без паники; партия продолжается | ✅ UNIT/in-process: `three_clients_survive_disconnect_and_converge_via_state_sync` + `resume_state_sync_*`; ⏭ not planned — живой pause/proxy-сценарий не автоматизирован |
-| TC-0513 | Соединение с 3+ клиентами | 3 клиента, min_players=3 | релей всем, барьеры 00/52/54/45 по всем командам, CRC совпадает | ✅ SMOKE `max-brh-cicd/scripts/live-smoke-3.sh` (3×10 PASS, CRC `0x34D5`) |
-| TC-0514 | Спектатор | клиент без команды | наблюдатель видит партию | ⏭ not planned (blocker): нет `TEAM_TYPE_SPECTATOR`, `Remote_SetupPlayers` требует команду, поздний вход без снапшота (protocol.md §9.2) |
-| TC-0515 | Выход из сессии | Esc/Menu из сессии | корректное отключение, сессия жива для остальных | ⏭ not planned: требует живого сетевого сценария; in-process `run_network` завершается по Esc без паник (smoke) |
+| TC-0501 | Horizon is up | docker compose up | healthy, WS 8080, gRPC 8082, UDP 32000–32100 | ✅ SMOKE (healthcheck) |
+| TC-0502 | gRPC hello/list/create/join | horizon_probe | protocol v1, the game list, creation, a signed ticket | ✅ SMOKE; UNIT max_net |
+| TC-0503 | The lobby sequence | 2 clients join | 28→44→29→47→30→36/35→32→05→34 at both | ✅ SMOKE |
+| TC-0504 | The TP 00/TP 03 handshake | connecting to headless | versions/ticket/data_hash; rejections by 1/2/3 | ✅ UNIT handshake; SMOKE |
+| TC-0505 | The data_hash fallback | a server without PATCHES.RES in game_data | the full hash → reject → MAX-only → accepted, without flags | ✅ SMOKE (two runs) |
+| TC-0506 | Retry after Create game | Create from the UI | the session warms up 10–15 s → auto-retry → InSession | ✅ UNIT; SMOKE |
+| TC-0507 | A 2-client game | two clients, 10 turns | turn_counter in sync, the CRC (45) matches, 0 barrier timeouts | ✅ SMOKE 2×10 |
+| TC-0508 | Orders through the relay | move/attack from a client | packet 38/08 reaches the server and the other clients | ✅ SMOKE `live-smoke.sh`/`live-smoke-3.sh` (relay, CRC converges); in `ci.sh` the smoke is a separate `--smoke`/`--smoke3` stage |
+| TC-0509 | Chat through the relay | send 18 | the message at both clients | ✅ UNIT; WINDOW (a manual check was done) |
+| TC-0510 | End Turn synchronously | both clients End Turn | 06+52+45, the turn closed at both | ✅ SMOKE |
+| TC-0511 | Divergence/desync | an intentional desync (if a hook exists) | the server sends 51/restart (as C++) | ⏭ not planned: there is no intentional-desync hook; the reverse check — `live-smoke-mixed.sh` (the C++ `GameManager_CheckDesync` stays silent) |
+| TC-0512 | Connection drop | kill a client's network | the reconnect policy (retry, status), no panic; the game continues | ✅ UNIT/in-process: `three_clients_survive_disconnect_and_converge_via_state_sync` + `resume_state_sync_*`; ⏭ not planned — a live pause/proxy scenario is not automated |
+| TC-0513 | Connecting with 3+ clients | 3 clients, min_players=3 | relay to everyone, the 00/52/54/45 barriers across all teams, the CRC matches | ✅ SMOKE `max-brh-cicd/scripts/live-smoke-3.sh` (3×10 PASS, CRC `0x34D5`) |
+| TC-0514 | A spectator | a client without a team | the observer sees the game | ⏭ not planned (blocker): no `TEAM_TYPE_SPECTATOR`, `Remote_SetupPlayers` requires a team, a late join without a snapshot (protocol.md §9.2) |
+| TC-0515 | Leaving a session | Esc/Menu from a session | a clean disconnect, the session alive for the rest | ⏭ not planned: requires a live network scenario; the in-process `run_network` ends on Esc without panics (smoke) |
 
-Итог: 15 TC, ✅ 12, 🟡 0, ⏭ 3 (TC-0511, TC-0514, TC-0515); TC-0512 ✅ in-process, живой разрыв — not planned.
+Total: 15 TC, ✅ 12, 🟡 0, ⏭ 3 (TC-0511, TC-0514, TC-0515); TC-0512 ✅ in-process, a live drop — not planned.

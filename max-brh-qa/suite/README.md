@@ -1,61 +1,61 @@
-# Каталог тест-кейсов клиента M.A.X.
+# The M.A.X. client test-case catalog
 
-Обозначения автоматизации:
-- `QA:<script>` — .qa-скрипт в `max-brh-qa/scripts/`;
-- `UNIT` — юнит/интеграционные тесты (`cargo test`);
-- `SMOKE` — живой сетевой smoke (`max-brh-cicd/scripts/live-smoke.sh`);
-- `WINDOW` — оконный прогон на реальном бинаре (`max-brh-qa/drivers/`);
-- `MANUAL` — ручной сценарий.
+Automation markers:
+- `QA:<script>` — a .qa script in `max-brh-qa/scripts/`;
+- `UNIT` — unit/integration tests (`cargo test`);
+- `SMOKE` — a live network smoke (`max-brh-cicd/scripts/live-smoke.sh`);
+- `WINDOW` — a windowed run on the real binary (`max-brh-qa/drivers/`);
+- `MANUAL` — a manual scenario.
 
-Статусы: ✅ покрыто и зелёное; 🟡 покрыто частично/с оговоркой (в P6 не осталось); ⏭ not planned — осознанно не закрывается сейчас, причина указана в кейсе; ⬜ не покрыто/запланировано; ❌ известно сломанное.
+Statuses: ✅ covered and green; 🟡 partially covered/with a caveat (none remain after P6); ⏭ not planned — consciously not closed now, the reason is given in the case; ⬜ not covered/planned; ❌ known broken.
 
-В P6 (2026-11-16) все 🟡/❌ переведены в ✅ или ⏭: добавлены `upgrade.qa` (покупные апгрейды), `research.qa` (питание Research Center → уровень темы), golden-кадры `golden/upgrade`/`golden/research`; закрыты клавиатурная навигация, Esc, Name, chat, invalid order, MXLS/десинк/спектатор/FLIC помечены `not planned` с причиной.
+In P6 (2026-11-16) all 🟡/❌ were moved to ✅ or ⏭: `upgrade.qa` (purchasable upgrades) and `research.qa` (Research Center power → topic level) were added, golden frames `golden/upgrade`/`golden/research`; the keyboard navigation, Esc, Name, chat, invalid order were closed; MXLS/desync/spectator/FLIC were marked `not planned` with a reason.
 
-В P7 (2026-11-16) закрыт полный `CargoMenu`: TC-0324…0328 (изображения/индикаторы, полный список покупки, режим модернизации, апгрейд до высадки, cargo) и TC-0927; QA `cargo-full.qa`, golden `golden/cargo`, C++-векторы `tools/cargo_vectors`.
+In P7 (2026-11-16) the full `CargoMenu` was closed: TC-0324…0328 (images/indicators, the full purchase list, the upgrade mode, upgrade before landing, cargo) and TC-0927; QA `cargo-full.qa`, golden `golden/cargo`, C++ vectors `tools/cargo_vectors`.
 
-В P8 (2026-11-17) закрыты `ResearchMenu` (`RSRCHPIC`) и Help-экраны: TC-0220, TC-0329/0330, TC-0929/0930; QA `research-help.qa`, golden `golden/research-help`, тексты — `data/help.json` (32 секции, 661 запись из `help.json` + `language.json`).
+In P8 (2026-11-17) `ResearchMenu` (`RSRCHPIC`) and the Help screens were closed: TC-0220, TC-0329/0330, TC-0929/0930; QA `research-help.qa`, golden `golden/research-help`, the texts — `data/help.json` (32 sections, 661 entries from `help.json` + `language.json`).
 
-В P9 (2026-11-19) закрыт диалог `Preferences`/`Setup` (C++ `OptionsMenu`): TC-0108 (Setup больше не заглушка — остался только `Load Game`) и TC-0935; QA `preferences.qa`, golden `golden/preferences`, `effects`/`disable_fx`/`auto_save` реально действуют, `IniPreferences` пишутся в V70 (`max-brh-docs/analysis/visual-1to1-status.md` §27).
+In P9 (2026-11-19) the `Preferences`/`Setup` dialog (C++ `OptionsMenu`) was closed: TC-0108 (Setup is no longer a stub — only `Load Game` remains) and TC-0935; QA `preferences.qa`, golden `golden/preferences`, `effects`/`disable_fx`/`auto_save` really take effect, `IniPreferences` are written into V70 (`max-brh-docs/analysis/visual-1to1-status.md` §27).
 
-## Области и файлы
+## Areas and files
 
-| # | Область | Файл | TC |
+| # | Area | File | TC |
 |---|---|---|---|
-| 01 | Общее и меню | [suite/01-common-and-menus.md](suite/01-common-and-menus.md) | TC-01xx |
-| 02 | Настройка игры | [suite/02-game-setup.md](suite/02-game-setup.md) | TC-02xx |
-| 03 | Одиночная игра | [suite/03-single-player.md](suite/03-single-player.md) | TC-03xx |
+| 01 | Common and menus | [suite/01-common-and-menus.md](suite/01-common-and-menus.md) | TC-01xx |
+| 02 | Game setup | [suite/02-game-setup.md](suite/02-game-setup.md) | TC-02xx |
+| 03 | Single-player | [suite/03-single-player.md](suite/03-single-player.md) | TC-03xx |
 | 04 | Hot-seat | [suite/04-hot-seat.md](suite/04-hot-seat.md) | TC-04xx |
-| 05 | Сетевая игра | [suite/05-network.md](suite/05-network.md) | TC-05xx |
-| 06 | Ввод в игре | [suite/06-in-game-input.md](suite/06-in-game-input.md) | TC-06xx |
-| 07 | Сохранение/загрузка | [suite/07-save-load.md](suite/07-save-load.md) | TC-07xx |
-| 08 | Победа/поражение | [suite/08-victory-defeat.md](suite/08-victory-defeat.md) | TC-08xx |
-| 09 | Визуал 1:1 | [suite/09-visual-1to1.md](suite/09-visual-1to1.md) | TC-09xx |
-| 10 | Детерминизм и сеть | [suite/10-determinism-and-net.md](suite/10-determinism-and-net.md) | TC-10xx |
-| 11 | Edge-кейсы и стабильность | [suite/11-edge-cases.md](suite/11-edge-cases.md) | TC-11xx |
+| 05 | Network game | [suite/05-network.md](suite/05-network.md) | TC-05xx |
+| 06 | In-game input | [suite/06-in-game-input.md](suite/06-in-game-input.md) | TC-06xx |
+| 07 | Save/load | [suite/07-save-load.md](suite/07-save-load.md) | TC-07xx |
+| 08 | Victory/defeat | [suite/08-victory-defeat.md](suite/08-victory-defeat.md) | TC-08xx |
+| 09 | 1:1 visuals | [suite/09-visual-1to1.md](suite/09-visual-1to1.md) | TC-09xx |
+| 10 | Determinism and network | [suite/10-determinism-and-net.md](suite/10-determinism-and-net.md) | TC-10xx |
+| 11 | Edge cases and stability | [suite/11-edge-cases.md](suite/11-edge-cases.md) | TC-11xx |
 
-## Сводная матрица покрытия
+## The coverage summary matrix
 
-| Область | Всего TC | ✅ | 🟡 | ⏭ | ⬜/❌ |
+| Area | Total TC | ✅ | 🟡 | ⏭ | ⬜/❌ |
 |---|---|---|---|---|---|
-| 01 Меню | 14 | 12 | 1 | 1 | 0 |
-| 02 Настройка | 20 | 20 | 0 | 0 | 0 |
-| 03 Одиночная | 30 | 28 | 0 | 2 | 0 |
+| 01 Menus | 14 | 12 | 1 | 1 | 0 |
+| 02 Setup | 20 | 20 | 0 | 0 | 0 |
+| 03 Single-player | 30 | 28 | 0 | 2 | 0 |
 | 04 Hot-seat | 13 | 11 | 0 | 2 | 0 |
-| 05 Сеть | 15 | 12 | 0 | 3 | 0 |
-| 06 Ввод | 35 | 34 | 0 | 1 | 0 |
-| 07 Сейвы | 12 | 11 | 0 | 1 | 0 |
-| 08 Победа | 9 | 7 | 0 | 2 | 0 |
-| 09 Визуал | 34 | 33 | 0 | 1 | 0 |
-| 10 Детерминизм | 14 | 12 | 0 | 2 | 0 |
+| 05 Network | 15 | 12 | 0 | 3 | 0 |
+| 06 Input | 35 | 34 | 0 | 1 | 0 |
+| 07 Saves | 12 | 11 | 0 | 1 | 0 |
+| 08 Victory | 9 | 7 | 0 | 2 | 0 |
+| 09 Visuals | 34 | 33 | 0 | 1 | 0 |
+| 10 Determinism | 14 | 12 | 0 | 2 | 0 |
 | 11 Edge | 14 | 13 | 0 | 1 | 0 |
-| **Итого** | **210** | **193** | **1** | **16** | **0** |
+| **Total** | **210** | **193** | **1** | **16** | **0** |
 
-`⏭ not planned` (16): TC-0108 (меню Load Game — заглушка; Setup/Introduction/Credits портированы, см. 🟡),
-TC-0114 (авто-масштаб — WINDOW), TC-0309/TC-0314 (сквозной бой/поражение —
-нужна QA-команда урона), TC-0411/TC-0412 (hot-seat до конца / Load Hot Seat),
-TC-0511 (хук десинка), TC-0514 (спектатор — блокер сервера), TC-0515 (живой
-выход из сессии), TC-0611 (часть display-фильтров), TC-0706 (MXLS-загрузка),
-TC-0807/TC-0809 (сквозное поражение/снятие угрозы), TC-0918 (ручное сравнение
-с C++-кадром), TC-1012 (десинк-хук), TC-1014
-(mixed-сессия — блокер C++ headless client), TC-1107 (живой alt-tab).
-Причины — в соответствующих строках.
+`⏭ not planned` (16): TC-0108 (the Load Game menu — a stub; Setup/Introduction/Credits are ported, see 🟡),
+TC-0114 (auto-scale — WINDOW), TC-0309/TC-0314 (end-to-end combat/defeat —
+a QA damage command is needed), TC-0411/TC-0412 (hot-seat to the end / Load Hot Seat),
+TC-0511 (the desync hook), TC-0514 (the spectator — a server blocker), TC-0515 (a live
+session exit), TC-0611 (part of the display filters), TC-0706 (MXLS loading),
+TC-0807/TC-0809 (end-to-end defeat/threat removal), TC-0918 (a manual comparison
+with a C++ frame), TC-1012 (the desync hook), TC-1014
+(the mixed session — a C++ headless client blocker), TC-1107 (a live alt-tab).
+The reasons — in the corresponding rows.

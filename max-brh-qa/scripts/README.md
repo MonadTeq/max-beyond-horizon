@@ -1,447 +1,447 @@
-# QA-скрипты клиента M.A.X. (слои 2–4)
+# The M.A.X. client QA scripts (layers 2–4)
 
-Этот каталог — слой 2 (**скриптовый UI-драйвер**), слой 3 (**golden-кадры**) и
-их обвязка в CI из `max-brh-docs/qa-plan.md`. Всё работает **in-process, без SDL, окна
-и сети**: экраны и игровой цикл `max_app` — чистые функции от `InputEvent`,
-поэтому скрипт нажимает те же кнопки, что игрок мышью, и получает те же кадры.
+This directory is layer 2 (**the scripted UI driver**), layer 3 (**golden frames**) and
+their CI harness from `max-brh-docs/qa-plan.md`. Everything runs **in-process, without SDL, a window
+or the network**: the `max_app` screens and the game loop are pure functions of `InputEvent`,
+so the script presses the same buttons a player would with the mouse and gets the same frames.
 
 ```
 max-brh-qa/
-├── scripts/sp-full.qa          # одиночная партия: New Game → Options → Planet → Players → 3 хода с ИИ
-├── scripts/hs-2.qa             # hot-seat на двоих: окна «Begin turn», 2+ раунда, чередование команд
-├── scripts/visual-screens.qa   # проход по всем экранам; кадры = эталоны golden/
-├── scripts/victory.qa          # партия до исхода «победа» + экран победы
-├── scripts/production.qa       # P2: конструктор → BuildMenu → TRAINHAL за 10 ходов → ADUMP + POWGEN/FDUMP/HABITAT в комплекс → завод → INFANTRY
-├── scripts/save-load.qa        # P3: 2 хода → save_v70 → load в свежем App → те же ход/юниты
-├── scripts/upgrade.qa          # P6: экран апгрейдов (U) → покупка → Done/Cancel, золото
-├── scripts/research.qa         # P6: Research Center → O (питание) → 16 ходов → уровень 1
-├── scripts/research-help.qa    # P7: ResearchMenu (распределение центров) + 4 Help-экрана
-├── scripts/cargo-full.qa       # P7: полная мобилизация (15 типов, cargo, модернизация, апгрейд)
-├── scripts/soak-100.qa         # P4: soak-партия 100 ходов (человек + компьютер), mem/кадры/ассерты
-├── scripts/edge-cases.qa       # P4: TC-1106/1111/1112 — спам кликов, юникод, повторный старт
-├── scripts/move-input.qa       # TC-0601/0603/0604: выделение кликом → LMB-приказ → End Turn → юнит сдвинулся
-├── scripts/unit-menu.qa        # TC-0622–0626: меню команд юнита (повторный клик), Sentry, Esc, модальность, Build
-├── scripts/allocate.qa         # TC-0627–0629: пункт allocate → диалог ALLOCFRM → set/row → Done (08/P5) → доход комплекса
-├── scripts/xfer.qa             # TC-0632–0635: X-FER (TransferMenu) → Done (08/P3) → ProcessTransfer ↔ комплекс
-├── scripts/preferences.qa      # TC-0935: диалог Preferences/Setup (PREFSPIC/SETUPPIC), 4 golden
-├── scripts/ai-turn.qa          # A2/A3: мой ход → ход ИИ по таймеру endturn (45 с, кнопка нажата, 00:45→00:30) → возврат хода
-├── scripts/sp-tb.qa            # Turn Based SP: RED→GREEN→BLUE→RED, 2 компьютера, endturn-frames
-├── scripts/combat-tb.qa        # Turn Based бой: выстрел ROCKET → след RKTSMOKE → взрыв → вспышка танка → End Turn
-├── scripts/missile-line.qa     # снаряд летит ПО ПРЯМОЙ (диагональ −3/+3 после AI A.4): `assert missile-line`, след по линии
-├── scripts/build-cancel.qa     # строителя нельзя увести (UNIT_NO_GO); отмена — только явный `stop` (CancelBuilding)
-├── scripts/build-site-anchor.qa # призрак 2×2 и поставленная площадка с одного вьюпорта: кадры до/после подтверждения
-├── scripts/panels.qa           # кнопки 3×3 левой панели: переключатели и их оверлеи (overlay/panel)
-├── scripts/reports.qa          # кнопка REPORTS → ReportMenu: Units/Casualties/Score + фильтры
-├── scripts/story-screens.qa    # этап 3b: Campaign 1 → intro-story (текст/фон/видео MVE) → партия
-├── golden/*.png                # эталоны visual-screens.qa (20 кадров, ~2.2 МиБ)
-├── golden/production/*.png     # эталоны BuildMenu, стройплощадки, её роста и кадров строителя (production.qa)
-├── golden/upgrade/*.png        # эталоны UpgradeMenu (upgrade.qa)
-├── golden/research/*.png       # эталон партии после исследования (research.qa)
-├── golden/research-help/*.png  # эталоны ResearchMenu + Help-экранов (research-help.qa)
-├── golden/cargo/*.png          # эталоны CargoMenu: покупка/модернизация/после апгрейда
-├── golden/move-input/*.png     # эталоны старта/выделения шахты/выделения Surveyor'а/предпросмотра/хода 2 (6)
-├── golden/unit-menu/*.png      # эталоны меню команд юнита: танк/нажатый sentry/строитель/выделение (4)
-├── golden/allocate/*.png       # эталоны диалога распределения добычи: выделение шахты/диалог/значения (3)
-├── golden/xfer/*.png           # эталоны окна X-FER: меню/значение/помощь TRANSFER_SETUP (4)
-├── golden/preferences/*.png    # эталоны диалога Preferences/Setup (4)
-├── golden/ai-turn/*.png        # эталоны фаз End Turn: мой ход / ход ИИ / таймер ИИ 00:30 / возврат (4)
-├── golden/sp-tb/*.png          # эталоны Turn Based SP с двумя компьютерами (3)
-├── golden/combat-tb/*.png      # эталоны боя: выстрел/снаряд/след/взрыв/вспышка танка (10)
-├── golden/missile-line/*.png   # эталоны пиксельной прямой снаряда (3: два кадра в полёте + попадание)
-├── golden/build-cancel/*.png   # эталоны NO_GO и явной отмены стройки (4)
-├── golden/panels/*.png         # эталоны 3×3 кнопок панели и оверлеев (12)
-├── golden/reports/*.png        # эталоны ReportMenu: Units/Casualties/Score/фильтры (4)
-├── golden/story-screens/*.png  # эталоны стори-экранов кампании: список/интро/видео (3)
+├── scripts/sp-full.qa          # a single-player game: New Game → Options → Planet → Players → 3 turns with the AI
+├── scripts/hs-2.qa             # two-player hot-seat: the "Begin turn" windows, 2+ rounds, team alternation
+├── scripts/visual-screens.qa   # a walk over all screens; the frames = the golden/ benchmarks
+├── scripts/victory.qa          # a game to the "victory" outcome + the victory screen
+├── scripts/production.qa       # P2: a constructor → BuildMenu → TRAINHAL in 10 turns → ADUMP + POWGEN/FDUMP/HABITAT into the complex → a factory → INFANTRY
+├── scripts/save-load.qa        # P3: 2 turns → save_v70 → load in a fresh App → the same turn/units
+├── scripts/upgrade.qa          # P6: the upgrades screen (U) → a purchase → Done/Cancel, gold
+├── scripts/research.qa         # P6: a Research Center → O (power) → 16 turns → level 1
+├── scripts/research-help.qa    # P7: ResearchMenu (center allocation) + 4 Help screens
+├── scripts/cargo-full.qa       # P7: the full mobilization (15 types, cargo, modernization, upgrade)
+├── scripts/soak-100.qa         # P4: a 100-turn soak game (human + computer), mem/frames/asserts
+├── scripts/edge-cases.qa       # P4: TC-1106/1111/1112 — click spam, unicode, a repeated start
+├── scripts/move-input.qa       # TC-0601/0603/0604: click selection → an LMB order → End Turn → the unit moved
+├── scripts/unit-menu.qa        # TC-0622–0626: the unit command menu (a repeated click), Sentry, Esc, modality, Build
+├── scripts/allocate.qa         # TC-0627–0629: the allocate item → the ALLOCFRM dialog → set/row → Done (08/P5) → the complex income
+├── scripts/xfer.qa             # TC-0632–0635: X-FER (TransferMenu) → Done (08/P3) → ProcessTransfer ↔ the complex
+├── scripts/preferences.qa      # TC-0935: the Preferences/Setup dialog (PREFSPIC/SETUPPIC), 4 golden
+├── scripts/ai-turn.qa          # A2/A3: my turn → the AI turn on the endturn timer (45 s, the button pressed, 00:45→00:30) → the turn back
+├── scripts/sp-tb.qa            # Turn Based SP: RED→GREEN→BLUE→RED, 2 computers, endturn-frames
+├── scripts/combat-tb.qa        # Turn Based combat: a ROCKET shot → the RKTSMOKE trail → the explosion → the tank flash → End Turn
+├── scripts/missile-line.qa     # the projectile flies ALONG A STRAIGHT LINE (the −3/+3 diagonal after AI A.4): `assert missile-line`, the trail along the line
+├── scripts/build-cancel.qa     # a builder cannot be led away (UNIT_NO_GO); the cancellation — only an explicit `stop` (CancelBuilding)
+├── scripts/build-site-anchor.qa # the 2×2 ghost and the placed site from one viewport: the frames before/after the confirmation
+├── scripts/panels.qa           # the 3×3 left-panel buttons: the toggles and their overlays (overlay/panel)
+├── scripts/reports.qa          # the REPORTS button → ReportMenu: Units/Casualties/Score + filters
+├── scripts/story-screens.qa    # stage 3b: Campaign 1 → the intro-story (text/background/MVE video) → a game
+├── golden/*.png                # the visual-screens.qa benchmarks (20 frames, ~2.2 MiB)
+├── golden/production/*.png     # the BuildMenu benchmarks, the site, its growth and the builder frames (production.qa)
+├── golden/upgrade/*.png        # the UpgradeMenu benchmarks (upgrade.qa)
+├── golden/research/*.png       # the post-research game benchmark (research.qa)
+├── golden/research-help/*.png  # the ResearchMenu + Help-screen benchmarks (research-help.qa)
+├── golden/cargo/*.png          # the CargoMenu benchmarks: purchase/modernization/after the upgrade
+├── golden/move-input/*.png     # the start/mine-selection/Surveyor-selection/preview/turn-2 benchmarks (6)
+├── golden/unit-menu/*.png      # the unit-command-menu benchmarks: tank/pressed sentry/builder/selection (4)
+├── golden/allocate/*.png       # the mining-allocation dialog benchmarks: mine selection/dialog/values (3)
+├── golden/xfer/*.png           # the X-FER window benchmarks: menu/value/the TRANSFER_SETUP help (4)
+├── golden/preferences/*.png    # the Preferences/Setup dialog benchmarks (4)
+├── golden/ai-turn/*.png        # the End Turn phase benchmarks: my turn / the AI turn / the AI timer 00:30 / the return (4)
+├── golden/sp-tb/*.png          # the Turn Based SP benchmarks with two computers (3)
+├── golden/combat-tb/*.png      # the combat benchmarks: the shot/projectile/trail/explosion/tank flash (10)
+├── golden/missile-line/*.png   # the pixel-straight-line benchmarks (3: two in-flight frames + the hit)
+├── golden/build-cancel/*.png   # the NO_GO and the explicit build-cancellation benchmarks (4)
+├── golden/panels/*.png         # the 3×3 panel-button and overlay benchmarks (12)
+├── golden/reports/*.png        # the ReportMenu benchmarks: Units/Casualties/Score/filters (4)
+├── golden/story-screens/*.png  # the campaign story-screen benchmarks: the list/intro/video (3)
 └── scripts/README.md
 ```
 
-Драйвер живёт в библиотеке (`max-brh/crates/max_app/src/qa/`), а примеры —
-тонкие CLI-обёртки (команды — из `max-brh/`, пути к сценариям/эталонам — через
+The driver lives in the library (`max-brh/crates/max_app/src/qa/`), and the examples —
+are thin CLI wrappers (the commands — from `max-brh/`, the paths to the scenarios/benchmarks — through
 `../max-brh-qa/`):
 
 ```sh
 cd max-brh
 
-# слой 2: прогнать сценарий (log.txt + PNG в каталог вывода)
+# layer 2: run a scenario (log.txt + PNGs into the output directory)
 cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full
 
-# слой 3: сверить кадры с эталонами
+# layer 3: compare the frames with the benchmarks
 cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
 ```
 
-Код выхода `qa_run`: **0** — все шаги выполнились, **1** — упал `assert` или
-команда (текст в stderr и в `log.txt`), **2** — неверные аргументы CLI.
+The `qa_run` exit code: **0** — all steps ran, **1** — an `assert` or
+command failed (the text in stderr and `log.txt`), **2** — bad CLI arguments.
 
-## Формат `.qa`-скрипта
+## The `.qa` script format
 
-Одна строка — одна команда. `#` начинает комментарий (внутри `"…"` — не
-начинает), пустые строки игнорируются, регистр имён команд не важен.
-**Координаты — пиксели кадра 640×480** (окно оригинала), это же окно рисуют
-`shot`-кадры, поэтому скрипт одинаково работает на Windows и в Docker.
+One line — one command. `#` starts a comment (inside `"…"` it does not),
+empty lines are ignored, the command-name case does not matter.
+**The coordinates are 640×480 frame pixels** (the original window), the same window the
+`shot` frames draw, so the script works the same on Windows and in Docker.
 
-### Низкоуровневые команды (ровно как ввод игрока)
+### Low-level commands (exactly like the player's input)
 
-| Команда | Что делает |
+| Command | What it does |
 |---|---|
-| `click X Y` | левая кнопка в пикселях кадра → `InputEvent::MouseClick` |
-| `click unit NAME` | левый клик по юниту игрока с таким именем **без** проверки выделения — для курсорных режимов (`x-fer`/`repair`/`reload`): камера центрируется, клик идёт в клетку юнита |
-| `rclick X Y` | правая кнопка (выбор/контекст; отмена режимов — приказ движения даёт `click`) |
-| `key ENTER\|ESC\|TAB\|BACKSPACE\|UP\|DOWN\|LEFT\|RIGHT\|<символ>` | клавиша |
-| `type "text"` | печатные символы по одному (поле имени, чат, лимит победы) |
-| `wait N` | до N кадров, пока игра не будет готова к вводу (ход игрока, окно перехода или конец партии) |
-| `tick N` | ровно N кадров игрового цикла (`App::local_update`) |
-| `anim N` | прокрутить **только визуальные часы** на N мс реального времени (`dt > 0`): покадровая анимация строителя и «вырастание» постройки, без тиков симуляции — детерминированные кадры анимации |
-| `mem` | текущий RSS процесса (и пик) в лог шага — P4 soak/TC-1108; `# mem start/end` пишутся автоматически |
-| `shot NAME` | PNG кадра 640×480 в `<out_dir>/NAME.png` |
-| `assert …` | проверка состояния (таблица ниже); падение → exit 1 |
-| `save NAME` | контейнер локальной партии `MXLS` (`App::write_local_save`) |
-| `save_v70 NAME` | **настоящий V70-сейв** текущей партии (`GameState::to_save_bytes`, P3): читается `SaveFile::parse`, C++-портом и командой `load` |
-| `load NAME` | новая локальная партия из **V70**-сейва (`*.CAM`/`*.dta` — в т.ч. записанного `save_v70`) |
-| `exit` | остановить скрипт (успех) |
+| `click X Y` | the left button in frame pixels → `InputEvent::MouseClick` |
+| `click unit NAME` | a left click on the player's unit with this name **without** the selection check — for the cursor modes (`x-fer`/`repair`/`reload`): the camera centers, the click goes to the unit's cell |
+| `rclick X Y` | the right button (selection/context; mode cancellation — a movement order is given by `click`) |
+| `key ENTER\|ESC\|TAB\|BACKSPACE\|UP\|DOWN\|LEFT\|RIGHT\|<char>` | a key |
+| `type "text"` | printable characters one by one (the name field, chat, the victory limit) |
+| `wait N` | up to N frames until the game is ready for input (the player turn, the transition window or the game end) |
+| `tick N` | exactly N game-loop frames (`App::local_update`) |
+| `anim N` | spin **only the visual clock** for N ms of real time (`dt > 0`): the builder frame animation and the building "growth", without simulation ticks — deterministic animation frames |
+| `mem` | the process's current RSS (and the peak) into the step log — P4 soak/TC-1108; `# mem start/end` are written automatically |
+| `shot NAME` | a 640×480 frame PNG into `<out_dir>/NAME.png` |
+| `assert …` | a state check (the table below); a failure → exit 1 |
+| `save NAME` | the local-game `MXLS` container (`App::write_local_save`) |
+| `save_v70 NAME` | a **real V70 save** of the current game (`GameState::to_save_bytes`, P3): it is read by `SaveFile::parse`, by the C++ port and by the `load` command |
+| `load NAME` | a new local game from a **V70** save (`*.CAM`/`*.dta` — incl. one written by `save_v70`) |
+| `exit` | stop the script (success) |
 
-### Высокоуровневые команды (читаемые сценарии)
+### High-level commands (readable scenarios)
 
-| Команда | Что делает |
+| Command | What it does |
 |---|---|
-| `menu new_game` | `New Game` главного меню → подменю New Game → `Custom Game` → экран Options |
+| `menu new_game` | the main menu's `New Game` → the New Game submenu → `Custom Game` → the Options screen |
 | `menu multiplayer` | `Multiplayer Game` → `Multiplayer Menu` |
-| `menu hot_seat` | `Multiplayer Menu` → `Hot Seat Game` → настройка hot-seat |
-| `menu join` | `Multiplayer Menu` → `Join Network Game` → список игр (клиент лобби — заглушка QA, 2 детерминированные игры) |
-| `menu intro` | `Introduction` главного меню → экран-заглушка MVE (TC-0108) |
-| `menu credits` | `Credits` главного меню → прокрутка титров `CREDITS` (TC-0108) |
-| `menu setup` | `Setup` главного меню → диалог `OptionsMenu(SETUPPIC)` (`screen=Preferences`, TC-0935) |
-| `setup done` | кнопка `Done` текущего экрана настройки (Options → Planet → Players → открыть фазы старта) |
-| `setup cancel` | кнопка `Cancel` |
-| `setup random` | кнопка `Random` на экране планет |
-| `players SLOT human\|computer\|none` | клик по кнопке типа команды в слоте `0..3` (RED/GREEN/BLUE/GRAY) |
-| `mobilize buy` | кнопка `Buy` экрана мобилизации (покупает выбранную строку) |
-| `mobilize buy N` | выбрать строку `N` списка `CargoMenu::unit_types1` (0..14) и купить её |
-| `mobilize delete` | кнопка `Delete` (продать выбранный купленный юнит) |
-| `mobilize step N` | сдвинуть выбор по списку (N > 0 — вниз, N < 0 — вверх) |
-| `mobilize done` | кнопка `Done` мобилизации → выбор точки высадки |
-| `mobilize cancel` | кнопка `Cancel` мобилизации → назад на `Players` |
-| `landing click X Y` | клик по кадру 640×480: двигает курсор высадки |
-| `landing grid X Y` | клик по клетке карты 112×112 (4 px/клетка) |
-| `landing done` | `Enter` — подтвердить точку (`GameManager_IsValidStartingPosition`) |
-| `landing cancel` | `Esc` — отменить выбор → назад на `Players` |
-| `select X Y` | левый клик + проверка, что выделен юнит **своей** команды |
-| `select unit N` | левый клик по N-му **подвижному** юниту игрока (камера центрируется на нём) |
-| `select last` | левый клик по самому новому юниту игрока (в т.ч. стационарный завод) |
-| `select type NAME` | клик по юниту игрока с именем из `BuildMenu` («Training Hall», «Tank», …) |
-| `build open` | открыть `BuildMenu` для выделенного строителя/завода (клавиша `B`) |
-| `build select N` | выбрать строку списка доступного |
-| `build add` / `build delete` | `Build` (в очередь) / `Delete` завода |
-| `build rate 1\|2\|4` | кнопки скорости 1×/2×/4× |
-| `build repeat` | кнопка `Repeat` завода |
-| `build step N` / `build queue step N` | стрелки списка / очереди (N > 0 — вниз) |
-| `build done` | `Done`/Enter — заказ (`PayloadP4`, пакет 08). Для **здания** у мобильного строителя `Done` сразу ставит `ORDER_BUILD`/`ORDER_STATE_SELECT_SITE` и сбрасывает маршрут (`buildmenu.cpp:915-921`) — строитель **замирает** на месте, — а затем открывается выбор места (призрак `LRGTAPE`), как C++ `MobileBuildMenu::Build` |
-| `build cancel` | `Cancel`/Esc — закрыть без заказа (в режиме выбора места — отменить его) |
-| `build place X Y` | LMB по клетке карты: подтвердить место стройки (`GameManager_PathBuild`); площадка 2×2 встаёт в эту клетку (якорь 2×2, накрывающий её) |
-| `build place near` | то же по клетке выделенного строителя (якорь всегда накрывает строителя) |
-| `build cursor X Y` | навести мышь на клетку без клика: призрак переезжает, валидность (`build-site=valid\|invalid`) проверяется до подтверждения |
-| `build path` | кнопка `Path` (`BLDPTH_U`) меню **инженера** (`buildmenu.cpp:836`): `Build()` с принудительным выбором места 1×1 (`event_click_path_build`), площадка — в клетке курсора, только в строке/столбце инженера (`GetBuilderUnitCursor`, `game_manager.cpp:5854`) |
-| `upgrade open` | открыть экран апгрейдов (P6, клавиша `U`) для выделенного юнита |
-| `upgrade select N` | выбрать строку списка типов |
-| `upgrade row N up\|down` | нажать стрелку `UPGRGT`/`UPGLFT` строки N (цена/шаг — C++) |
-| `upgrade done` | `Done`/Enter — `CommitUpgradeChanges` (золото списывается) |
-| `upgrade cancel` | `Cancel`/Esc — закрыть без изменений |
-| `research open` | открыть `ResearchMenu` (P7, клавиша `R`) для выделенного **включённого** `RESEARCH`-центра |
-| `research select N` | выбрать тему (0 Attack … 7 Cost) |
-| `research row N up\|down` | стрелка `UPGRGT`/`UPGLFT` темы N: `+1`/`−1` центр (свободные центры — `free_capacity`) |
-| `research done` | `Done`/Enter — `ResearchMenu_OnClick_Done`: распределение пишется в `GameState` |
-| `research cancel` | `Cancel`/Esc — закрыть без изменений |
-| `help cargo\|planet\|newgame\|options\|research\|upgrades\|game\|hotseat\|clan\|preferences\|setup_menu` | включить **режим помощи** C++ (`HelpMenu_Menu`, `helpmenu.cpp:315`) кнопкой `?`/`Help` текущего экрана: окна ещё нет, курсор `CURSOR_HELP` |
-| `help entry NAME` | клик по центру записи `NAME` из `help.json` (тот же путь, что у игрока: `HelpMenu_ScaleCursor` + `Help::GetEntry`); открывает окно с одной записью |
-| `help click X Y` | клик по точке кадра в режиме помощи: открывает запись под точкой; пустое место режим не выключает |
-| `help page up\|down` | `PageUp`/`PageDown` — страница текста окна (16 строк; записи обычно короче — прокручивается `Keys`) |
-| `help up\|down` | одна строка вверх/вниз |
-| `help keys` | кнопка `Keys` (`GAME_SCREEN_SETUP`): подсказка `_(ceb6)` |
-| `help done` | `Done`/Enter — закрыть **окно**, вернуться в режим помощи (C++ `HelpMenu::Run`) |
-| `help close` | выйти из режима (`Esc` в режиме/`Ctrl-Esc`) |
-| `unit-menu open` | повторный клик по выделенному своему юниту — меню команд (`GameManager_ClickUnit` → `InitPopupButtons`); проверяет, что меню открылось |
-| `unit-menu item NAME` | клик по кнопке пункта (подпись `sentry`, `Build`, `x-fer`, … или символ позиции); отключённый пункт — ошибка с причиной |
-| `unit-menu key C` | горячая клавиша пункта (`GameManager_ProcessPopupMenuInput`) |
-| `unit-menu close` | `Esc` — закрыть меню |
-| `spawn NAME` / `spawn enemy NAME` | QA-only: поставить юнита на свободную клетку рядом с выделенным (или в центре карты) — для пунктов, недоступных в мобилизации (диверсант, транспорт, бульдозер, здание под `remove`). Врагу ставится `AWAIT`: развёрнутый юнит иначе `ORDER_IDLE`, а `UnitsManager_PursueEnemy` (`units_manager.cpp:3516-3603`) такую цель отбрасывает |
-| `spawn at X Y NAME` | QA-only: поставить юнита **ровно в клетку** (клетки должны быть свободны) — например, `ADUMP` вплотную к шахте для проверки слияния комплекса. `spawn at X Y enemy NAME` ставит врага с `AWAIT` (см. `spawn`) |
-| `selfdestruct arm\|ok\|cancel\|advance N` | диалог `UnitsManager_SelfDestructMenu`: `Arm`, `OK` после анимации (`SLFDOPN1..6`, `advance` — визуальные часы), `Cancel`/`Esc` |
-| `complex raw N` | QA-only: запас сырья комплекса выделенного юнита (проверка `Upg. All`) |
-| `complex fuel N` / `complex gold N` | QA-only: запас топлива/золота комплекса (`Complex::Transfer`) — нужен, чтобы включить `POWGEN`/`POWERSTN` и проверить энергетику |
-| `teamvalues NAME ATTR VALUE` | QA-only: текущее значение атрибута команды (`hits`, `attack`, …) — апгрейд доступен, когда `current` выше `base` |
-| `credits N` | QA-only: казна локальной команды (`TeamUnits::gold`) — замена дохода партии (золотой завод), когда сценарию нужен тратящий золото экран сразу после высадки: стартовый депозит сгорает при высадке, казна начинается с нуля |
-| `key ALT_P` | `Alt+P` — `PauseMenu_Menu` (диалог «Game Paused», `dialogmenu.cpp`) |
-| `allocate open` | открыть диалог распределения добычи (`AllocMenu`, `ALLOCFRM`) для выделенной включённой шахты (`MININGST` с комплексом) |
-| `allocate select raw\|fuel\|gold` | выбрать секцию (клавиатура Rust-клиента, как `↑/↓`) |
-| `allocate set N` / `allocate set raw\|fuel\|gold N` | абсолютный уровень добычи (клик по полосе, `OnClick*Bar`; `N` обрезается по ёмкости шахты — 16 единиц) |
-| `allocate row [raw\|fuel\|gold] up\|down` | стрелка `RTARO_OF`/`LFARO_OF`: `+1`/`−1` единица |
-| `allocate done` / `allocate cancel` | `Done`/`Enter` или `Esc`: закрыть и разослать `ORDER_NEW_ALLOCATE` (пакет **08/P5**) шахтам комплекса (в C++ `Esc` и `KP_Enter` — один и тот же выход) |
-| `transfer amount N` / `transfer set N` | значение полосы X-FER (как клик по полосе `LimitedScrollbar`): `N` обрезается по `[take_max, give_max]`; отрицательное — из комплекса в юнит |
-| `transfer right` / `transfer left` | кнопки `XFRRGT`/`XFRLFT`: `+1`/`−1` (в пределах `give_max`/`take_max`) |
-| `transfer done` / `transfer cancel` | `Done`/`Enter` (пакет **08/P3** `ORDER_TRANSFER`) или `Esc` без приказа |
-| `transfer help` | `?`/`Shift+/`: окно помощи `TRANSFER_SETUP` (`HelpMenu_Menu`) |
-| `prefs open` | открыть диалог `Preferences`: в игре — кликом по кнопке `PREF_OFF` панели (`GameManager_MenuClickPreferencesButton`), в главном меню — пунктом `Setup` (`menu_setup_window`) |
-| `prefs toggle NAME` | клик по чекбоксу диалога: `effects`, `click_scroll`, `fast_movement`, `follow_unit`, `enemy_halt`, `auto_select`, `disable_music`, `disable_fx` (алиас `sound`), `disable_voice`, `disable_movie`, `auto_save`, `enhanced_graphics` |
-| `prefs set NAME N` | клик по слайдеру в позицию значения (квантование 57 px как `UpdateSlider`): `music_level`, `fx_sound_level`, `voice_level`, `movie_level`, `quick_scroll` |
-| `prefs done` / `prefs cancel` | `Done` (сохраняет в `preferences.ini`/`IniPreferences`) или `Cancel` (возвращает снимок открытия) |
-| `prefs help` | кнопка `Help`/`?` диалога: `PREFS_MENU_SETUP`/`SETUP_MENU_SETUP` |
-| `mobilize mode buy\|upgrade` | переключатель `CRGTOG` (542,446) — список покупки/модернизации |
-| `mobilize filter ground\|air\|sea\|building\|combat` | фильтр домена `SELGRD/SELAIR/SELSEA/SELBLD/SELCBT` |
-| `mobilize select N` | строка N списка Available (прокручивает список стрелками, как игрок) |
-| `mobilize loadout N` | строка N списка Purchased (бесплатная загрузка + покупки) |
-| `mobilize row N up\|down` | стрелка `UPGRGT`/`UPGLFT` строки апгрейда N |
-| `mobilize cargo N` | cargo-слайдер: N блоков по 5 единиц (1 кредит за блок) |
-| `move X Y` | правый клик + проверка, что приказ движения принят |
-| `move grid X Y` | то же по клетке карты (0..111), если она видна в области карты |
-| `move near` | приказ в соседнюю свободную клетку выделенного юнита (перебор 8 направлений) |
-| `move near refused` | LMB по соседней клетке **обязан** не дать приказа (`UNIT_NO_GO`): проверяет отказ, а не приказ |
-| `launch near` / `launch grid X Y` | вывод готового юнита из завода: LMB по клетке рядом даёт `ORDER_ACTIVATE` **заводу** (`CURSOR_ACTIVATE`, `game_manager.cpp:6918-6926`), `UnitsManager_ActivateUnit` выпускает юнита (`production.qa`) |
-| `wait firing` | крутить кадры, пока выделенный юнит не покажет кадр выстрела (`firing_recoil_frames > 0`): убирает зависимость сценария от точного числа тиков наведения (`combat-tb.qa`, `missile-line.qa`) |
-| `end_turn` | клик по кнопке `End Turn` + прокрутка кадров, пока игра не вернётся к вводу (ход ИИ/окно перехода) |
-| `click enemy NAME` | клик по чужому юниту с таким именем; при выделенном своём — приказ атаки (`GameManager_ClickUnit` → `build_attack_order`). Из нескольких однотипных целей выбирается **ближайшая** к выделенному юниту (сценарий атакует свою QA-цель, а не чужую армию) |
+| `menu hot_seat` | `Multiplayer Menu` → `Hot Seat Game` → the hot-seat setup |
+| `menu join` | `Multiplayer Menu` → `Join Network Game` → the game list (the lobby client — a QA stub, 2 deterministic games) |
+| `menu intro` | the main menu's `Introduction` → the MVE stub screen (TC-0108) |
+| `menu credits` | the main menu's `Credits` → the `CREDITS` credit scroll (TC-0108) |
+| `menu setup` | the main menu's `Setup` → the `OptionsMenu(SETUPPIC)` dialog (`screen=Preferences`, TC-0935) |
+| `setup done` | the current setup screen's `Done` button (Options → Planet → Players → open the start phases) |
+| `setup cancel` | the `Cancel` button |
+| `setup random` | the `Random` button on the planet screen |
+| `players SLOT human\|computer\|none` | a click on the team-type button in the slot `0..3` (RED/GREEN/BLUE/GRAY) |
+| `mobilize buy` | the mobilization screen's `Buy` button (buys the selected row) |
+| `mobilize buy N` | select the row `N` of the `CargoMenu::unit_types1` list (0..14) and buy it |
+| `mobilize delete` | the `Delete` button (sell the selected purchased unit) |
+| `mobilize step N` | move the list selection (N > 0 — down, N < 0 — up) |
+| `mobilize done` | the mobilization's `Done` button → the landing-point selection |
+| `mobilize cancel` | the mobilization's `Cancel` button → back to `Players` |
+| `landing click X Y` | a click on the 640×480 frame: moves the landing cursor |
+| `landing grid X Y` | a click on a 112×112 map cell (4 px/cell) |
+| `landing done` | `Enter` — confirm the point (`GameManager_IsValidStartingPosition`) |
+| `landing cancel` | `Esc` — cancel the selection → back to `Players` |
+| `select X Y` | a left click + a check that an **own**-team unit is selected |
+| `select unit N` | a left click on the player's N-th **mobile** unit (the camera centers on it) |
+| `select last` | a left click on the player's newest unit (incl. a stationary factory) |
+| `select type NAME` | a click on the player's unit with a `BuildMenu` name ("Training Hall", "Tank", …) |
+| `build open` | open `BuildMenu` for the selected builder/factory (the `B` key) |
+| `build select N` | select the row N of the available list |
+| `build add` / `build delete` | `Build` (into the queue) / the factory's `Delete` |
+| `build rate 1\|2\|4` | the 1×/2×/4× speed buttons |
+| `build repeat` | the factory's `Repeat` button |
+| `build step N` / `build queue step N` | the list / queue arrows (N > 0 — down) |
+| `build done` | `Done`/Enter — the order (`PayloadP4`, packet 08). For a **building** of a mobile builder, `Done` immediately sets `ORDER_BUILD`/`ORDER_STATE_SELECT_SITE` and resets the route (`buildmenu.cpp:915-921`) — the builder **freezes** in place, — and then the site selection opens (the `LRGTAPE` ghost), like the C++ `MobileBuildMenu::Build` |
+| `build cancel` | `Cancel`/Esc — close without an order (in the site-selection mode — cancel it) |
+| `build place X Y` | an LMB on a map cell: confirm the build site (`GameManager_PathBuild`); the 2×2 site goes into this cell (a 2×2 anchor covering it) |
+| `build place near` | the same on the selected builder's cell (the anchor always covers the builder) |
+| `build cursor X Y` | point the mouse at a cell without a click: the ghost moves, the validity (`build-site=valid\|invalid`) is checked before the confirmation |
+| `build path` | the **engineer's** menu `Path` button (`BLDPTH_U`) (`buildmenu.cpp:836`): `Build()` with a forced 1×1 site selection (`event_click_path_build`), the site — in the cursor's cell, only in the engineer's row/column (`GetBuilderUnitCursor`, `game_manager.cpp:5854`) |
+| `upgrade open` | open the upgrades screen (P6, the `U` key) for the selected unit |
+| `upgrade select N` | select a row of the type list |
+| `upgrade row N up\|down` | press the row N's `UPGRGT`/`UPGLFT` arrow (the price/step — C++) |
+| `upgrade done` | `Done`/Enter — `CommitUpgradeChanges` (the gold is deducted) |
+| `upgrade cancel` | `Cancel`/Esc — close without changes |
+| `research open` | open `ResearchMenu` (P7, the `R` key) for the selected **powered** `RESEARCH` center |
+| `research select N` | select a topic (0 Attack … 7 Cost) |
+| `research row N up\|down` | the topic N's `UPGRGT`/`UPGLFT` arrow: `+1`/`−1` center (the free centers — `free_capacity`) |
+| `research done` | `Done`/Enter — `ResearchMenu_OnClick_Done`: the allocation is written into `GameState` |
+| `research cancel` | `Cancel`/Esc — close without changes |
+| `help cargo\|planet\|newgame\|options\|research\|upgrades\|game\|hotseat\|clan\|preferences\|setup_menu` | turn on the C++ **help mode** (`HelpMenu_Menu`, `helpmenu.cpp:315`) with the current screen's `?`/`Help` button: no window yet, the `CURSOR_HELP` cursor |
+| `help entry NAME` | a click at the center of the `help.json` entry `NAME` (the same path as the player's: `HelpMenu_ScaleCursor` + `Help::GetEntry`); opens the window with one entry |
+| `help click X Y` | a click on a frame point in the help mode: opens the entry under the point; an empty spot does not turn the mode off |
+| `help page up\|down` | `PageUp`/`PageDown` — a page of the window text (16 lines; the entries are usually shorter — `Keys` scrolls) |
+| `help up\|down` | one line up/down |
+| `help keys` | the `Keys` button (`GAME_SCREEN_SETUP`): the `_(ceb6)` hint |
+| `help done` | `Done`/Enter — close the **window**, return to the help mode (the C++ `HelpMenu::Run`) |
+| `help close` | leave the mode (`Esc` in the mode/`Ctrl-Esc`) |
+| `unit-menu open` | a repeated click on the selected own unit — the command menu (`GameManager_ClickUnit` → `InitPopupButtons`); checks that the menu opened |
+| `unit-menu item NAME` | a click on an item button (the `sentry`, `Build`, `x-fer`, … label or the position character); a disabled item — an error with the reason |
+| `unit-menu key C` | an item hotkey (`GameManager_ProcessPopupMenuInput`) |
+| `unit-menu close` | `Esc` — close the menu |
+| `spawn NAME` / `spawn enemy NAME` | QA-only: place a unit on a free cell next to the selected one (or at the map center) — for the items unavailable in the mobilization (a saboteur, a transport, a bulldozer, a building under `remove`). An enemy is placed in `AWAIT`: a deployed unit is otherwise `ORDER_IDLE`, and `UnitsManager_PursueEnemy` (`units_manager.cpp:3516-3603`) discards such a target |
+| `spawn at X Y NAME` | QA-only: place a unit **exactly into the cell** (the cells must be free) — e.g. an `ADUMP` right next to a mine to check the complex merge. `spawn at X Y enemy NAME` places an enemy with `AWAIT` (see `spawn`) |
+| `selfdestruct arm\|ok\|cancel\|advance N` | the `UnitsManager_SelfDestructMenu` dialog: `Arm`, `OK` after the animation (`SLFDOPN1..6`, `advance` — the visual clock), `Cancel`/`Esc` |
+| `complex raw N` | QA-only: the selected unit's complex raw stock (the `Upg. All` check) |
+| `complex fuel N` / `complex gold N` | QA-only: the complex's fuel/gold stock (`Complex::Transfer`) — needed to power on a `POWGEN`/`POWERSTN` and check the power economy |
+| `teamvalues NAME ATTR VALUE` | QA-only: the team's current attribute value (`hits`, `attack`, …) — an upgrade is available when `current` is above `base` |
+| `credits N` | QA-only: the local team's treasury (`TeamUnits::gold`) — a replacement for the game income (a gold factory), when a scenario needs a gold-spending screen right after the landing: the starting deposit burns on landing, the treasury starts from zero |
+| `key ALT_P` | `Alt+P` — `PauseMenu_Menu` (the "Game Paused" dialog, `dialogmenu.cpp`) |
+| `allocate open` | open the mining-allocation dialog (`AllocMenu`, `ALLOCFRM`) for the selected powered mine (a `MININGST` with a complex) |
+| `allocate select raw\|fuel\|gold` | select a section (the Rust client keyboard, like `↑/↓`) |
+| `allocate set N` / `allocate set raw\|fuel\|gold N` | the absolute mining level (a bar click, `OnClick*Bar`; `N` is clipped by the mine capacity — 16 units) |
+| `allocate row [raw\|fuel\|gold] up\|down` | the `RTARO_OF`/`LFARO_OF` arrow: `+1`/`−1` unit |
+| `allocate done` / `allocate cancel` | `Done`/`Enter` or `Esc`: close and broadcast `ORDER_NEW_ALLOCATE` (packet **08/P5**) to the complex's mines (in C++ `Esc` and `KP_Enter` — the same exit) |
+| `transfer amount N` / `transfer set N` | the X-FER bar value (like a `LimitedScrollbar` bar click): `N` is clipped by `[take_max, give_max]`; a negative one — from the complex into the unit |
+| `transfer right` / `transfer left` | the `XFRRGT`/`XFRLFT` buttons: `+1`/`−1` (within `give_max`/`take_max`) |
+| `transfer done` / `transfer cancel` | `Done`/`Enter` (packet **08/P3** `ORDER_TRANSFER`) or `Esc` without an order |
+| `transfer help` | `?`/`Shift+/`: the `TRANSFER_SETUP` help window (`HelpMenu_Menu`) |
+| `prefs open` | open the `Preferences` dialog: in-game — by clicking the panel's `PREF_OFF` button (`GameManager_MenuClickPreferencesButton`), in the main menu — by the `Setup` item (`menu_setup_window`) |
+| `prefs toggle NAME` | a click on a dialog checkbox: `effects`, `click_scroll`, `fast_movement`, `follow_unit`, `enemy_halt`, `auto_select`, `disable_music`, `disable_fx` (the `sound` alias), `disable_voice`, `disable_movie`, `auto_save`, `enhanced_graphics` |
+| `prefs set NAME N` | a click on a slider at the value position (the 57 px quantization like `UpdateSlider`): `music_level`, `fx_sound_level`, `voice_level`, `movie_level`, `quick_scroll` |
+| `prefs done` / `prefs cancel` | `Done` (saves into `preferences.ini`/`IniPreferences`) or `Cancel` (restores the open snapshot) |
+| `prefs help` | the dialog's `Help`/`?` button: `PREFS_MENU_SETUP`/`SETUP_MENU_SETUP` |
+| `mobilize mode buy\|upgrade` | the `CRGTOG` toggle (542,446) — the purchase/modernization list |
+| `mobilize filter ground\|air\|sea\|building\|combat` | the `SELGRD/SELAIR/SELSEA/SELBLD/SELCBT` domain filter |
+| `mobilize select N` | the row N of the Available list (scrolls the list with the arrows, like a player) |
+| `mobilize loadout N` | the row N of the Purchased list (the free cargo + the purchases) |
+| `mobilize row N up\|down` | the upgrade row N's `UPGRGT`/`UPGLFT` arrow |
+| `mobilize cargo N` | the cargo slider: N blocks of 5 units (1 credit per block) |
+| `move X Y` | a right click + a check that the movement order was accepted |
+| `move grid X Y` | the same by a map cell (0..111), if it is visible in the map area |
+| `move near` | an order to a neighboring free cell of the selected unit (the 8-direction sweep) |
+| `move near refused` | an LMB on a neighboring cell **must** give no order (`UNIT_NO_GO`): checks the refusal, not the order |
+| `launch near` / `launch grid X Y` | launching a finished unit from a factory: an LMB on a nearby cell gives the **factory** `ORDER_ACTIVATE` (`CURSOR_ACTIVATE`, `game_manager.cpp:6918-6926`), `UnitsManager_ActivateUnit` releases the unit (`production.qa`) |
+| `wait firing` | spin the frames until the selected unit shows the shot frame (`firing_recoil_frames > 0`): removes the scenario's dependence on the exact aiming tick count (`combat-tb.qa`, `missile-line.qa`) |
+| `end_turn` | a click on the `End Turn` button + spinning frames until the game returns to input (the AI turn/transition window) |
+| `click enemy NAME` | a click on a foreign unit with this name; with an own unit selected — an attack order (`GameManager_ClickUnit` → `build_attack_order`). Of several same-type targets the **closest** to the selected unit is chosen (the scenario attacks its QA target, not a foreign army) |
 
-Высокоуровневые команды не «обходят» UI: каждая сводится к тому же
-`InputEvent`, что отправляет `main.rs`, и затем проверяет результат
-(выделение, приказ, смена экрана) — опечатка в координатах падает, а не
-молчит.
+The high-level commands do not "bypass" the UI: each reduces to the same
+`InputEvent` that `main.rs` sends, and then checks the result
+(selection, order, screen switch) — a typo in the coordinates fails instead of
+staying silent.
 
-### Проверки (`assert`)
+### The checks (`assert`)
 
-| Проверка | Смысл |
+| Check | Meaning |
 |---|---|
 | `assert turn=3`, `turn>=3`, `turn<=3`, `turn>3`, `turn<3` | `GameState::turn_counter` |
-| `assert endturn-frames<2000` | кадров, которые занял последний `end_turn` (переход + ходы ИИ); зависший ход ИИ упирается в 12 000 (`LOCAL_AI_TICK_LIMIT`) |
-| `assert team=1` / `team=GREEN` | `state.active_turn_team` (0..3 или RED/GREEN/BLUE/GRAY) |
-| `assert units>=4` | число юнитов в состоянии |
-| `assert unit-count NAME>=N` | юнитов типа `NAME` на карте (имя — как у `spawn`: `RocketSmoke`, `Rocket`, `TorpedoBubble`, `Training Hall`, …) |
-| `assert screen=InGame` | текущий экран: `MainMenu`, `JoinList`, `CreateForm`, `MultiplayerMenu`, `Introduction`, `Credits`, `Options`, `Planet`, `Players`, `Clan`, `LocalSetup`, `Preferences`, `Mobilize`, `Landing`, `GameOver`, `MissionStory`, `InGame` |
-| `assert phase=PlayerTurn` | фаза локальной партии: `PlayerTurn`, `AiTurn`, `Advancing`, `Finished` |
-| `assert notice=RED` / `notice=none` | окно «Begin turn» (M-HS) открыто для команды |
-| `assert victory` / `assert defeat` | исход партии (`LocalOutcome`) |
-| `assert selected` | выделен подвижный юнит игрока |
-| `assert preview` | у выделенного юнита есть непустой предпросмотр пути (зелёный маршрут после LMB) |
-| `assert unit-pos=X,Y` | выделенный юнит стоит в клетке `(X, Y)` |
-| `assert angle=N` | угол корпуса выделенного юнита `0..7` (`0` = север, по часовой): симуляционное `UnitInfo::angle`, меняется по ходу движения (`Paths_GetAngle`) |
-| `assert log=ТЕКСТ` | в журнале HUD есть строка с `ТЕКСТ` («Move: N steps to (X, Y)») |
-| `assert digest=0xBEEF` | CRC16 снапшота состояния (`App::digest`) |
-| `assert build=open` / `build=closed` | открыт ли `BuildMenu` (P2) |
-| `assert upgrade=open` / `upgrade=closed` | открыт ли экран апгрейдов (P6) |
-| `assert research-menu=open` / `research-menu=closed` | открыт ли `ResearchMenu` (P7) |
-| `assert research-alloc attack=N` (и `>=`, `<=`, `>`, `<`) | сколько центров закреплено за темой (`attack\|shots\|range\|armor\|hits\|speed\|scan\|cost`) |
-| `assert help=open` / `help=closed` | открыто ли **окно** помощи (режим помощи — `help-section`, но окна нет) |
-| `assert help-section=CARGO_SETUP` (короткие `cargo\|planet\|newgame\|options\|research\|upgrades\|game\|preferences\|setup_menu`) | секция режима/окна помощи |
-| `assert help-entry=NAME` | какая запись `help.json` показана в окне |
-| `assert help-row>=N` | первая видимая строка окна помощи (проверка прокрутки) |
-| `assert unit-menu-item=NAME` / `unit-menu-enabled=NAME` / `unit-menu-disabled=NAME` | пункт меню юнита есть / включён / отключён (с причиной) |
-| `assert cursor=load\|steal\|disable\|repair\|reload\|transfer\|none` | курсорный режим выделенного юнита (`UnitInfo::cursor`) |
-| `assert targeting=on\|off` | режим наведения (`targeting_mode`, пункт `attack`) |
-| `assert self-destruct=open\|closed` | диалог `UnitsManager_SelfDestructMenu` |
-| `assert pause=open\|closed` | диалог паузы `Alt+P` (`PauseMenu_Menu`) |
-| `assert gold>=N` (и `=`, `<=`, `>`, `<`) | золото локальной команды |
-| `assert research attack>=1` | уровень темы исследований (`attack|shots|range|armor|hits|speed|scan|cost`) |
-| `assert cargo-mode=buy\|upgrade` | режим списка `CargoMenu` (P7) |
-| `assert cargo-types>=N` | длина списка типов (15 в покупке, 62 в модернизации по умолчанию) |
-| `assert cargo-credits>=N` | остаток кредитов в `CargoMenu` |
-| `assert unit=NAME` | у игрока есть юнит с именем из `BuildMenu` («Training Hall», «Infantry», …) |
-| `assert site=large\|small\|none` | стройплощадка в мире: `LRG/SML-TAPE`+`CONES` (+`SLAB`) в одной клетке; `none` — ни ленты, ни конусов у команды игрока (плита под готовым зданием остаётся и не мешает) |
-| `assert site=drawn` | декали площадки **нарисованы** в текущем кадре: каждая (лента, конусы, плита) даёт свои пиксели — проверка `IsRelevant` (`ORDER_IDLE` не рисуется) |
-| `assert site-pos=X,Y` | клетка ленты стройплощадки (`LRG/SML-TAPE` команды игрока) |
-| `assert build-site=open` / `build-site=closed` | идёт ли выбор места стройки (`ORDER_STATE_SELECT_SITE`, призрак `GameManager_TempTape`) |
-| `assert build-site=valid` / `build-site=invalid` | валидна ли клетка под курсором в режиме выбора (`CURSOR_MAP2` / `CURSOR_UNIT_NO_GO`: 2×2 накрывает курсор и проходима) |
-| `assert build-center=yes` / `build-center=no` | спрайт строителя стоит ровно в центре ленты 2×2 (`UnitInfo::PositionInTape` + `OffsetDrawZones`: доворот `Paths_UpdateAngle`, затем 8 px × 4 тика = 32 px по `DIRECTION_OFFSETS[angle]`) |
-| `assert builder=inside` / `builder=outside` | стоит ли строитель (`CONSTRCT`) в габаритах ближайшего своего здания 2×2: `inside` — площадка ещё занята им, `outside` — он сошёл с неё (`ORDER_ACTIVATE` → `PositionInTape` LEAVE → `ActivateEngineer` → `ORDER_MOVE`) |
-| `assert build-ready=yes` / `build-ready=no` | есть ли у игрока достроенное здание, ждущее ухода строителя (`ORDER_IDLE`/`ORDER_STATE_BUILDING_READY`: `SpawnNewUnit` уже поставил его на площадку, но `UnitInfoGroup::IsRelevant` его не рисует) |
-| `assert factory-ready=yes` / `factory-ready=no` | выделенный **завод** ждёт вывода готового юнита (`ORDER_BUILD`/`ORDER_STATE_UNIT_READY`, `UnitInfo::SpawnNewUnit`, `unitinfo.cpp:3489-3520`) |
-| `assert unit-stored=NAME` / `unit-stored=none` | внутри выделенного завода стоит юнит этого типа (`ORDER_IDLE`/`ORDER_STATE_STORE`, `parent` — завод); `none` — готового юнита нет |
-| `assert missile-line` | летящий снаряд стоит на **пиксельной прямой** «центр клетки пуска → центр клетки цели» (отклонение ≤ 1.5 px): `AirPath::Execute` (`airpath.cpp:219-242`), ловит «снаряд идёт по клеткам» |
-| `assert resource-icons>=N` (и `=`, `<=`, `>`, `<`) | сколько **клеток** с маркером survey нарисовано в текущем кадре (`Survey_RenderMarkers`): каждая разведанная клетка (`CargoMap & hash_team_id`) получает маркер — `*MK1..16` для известного месторождения и `*MK0` (кружок) для разведанной клетки **без** ресурса (`Survey_RenderMarker`, `survey.cpp:52-73`); `0` — оверлей выключен |
-| `assert survey-overlay=yes` / `survey-overlay=no` | включён ли показ иконок ресурсов (`GameManager_RenderSurveyIndicator`: кнопка SURVEY `GameManager_DisplayButtonSurvey` **или** выделенный разведчик `GameManager_IsSurveyorSelected`) |
-| `assert panel=NAME:on` / `panel=NAME:off` | переключатель 3×3 левой панели (`CTInfo::display_button_*`, `GameManager_MenuClick*Button`, `game_manager.cpp:3800-3990`): `survey`, `status`, `colors`, `hits`, `ammo`, `range`, `scan`, `grid`, `names` |
-| `assert caption=NAME:up` / `caption=NAME:down` | **точечная** проверка пикселей подписи кнопки (`Button::SetCaption`, `button.cpp:412-449`): у up-картинки `FontColor(0xA2, 0xA7, 0xE6)` (тень `0xE6`), у down — `FontColor(0xA2, 0xA3, 0x24)` (зелёная тень `0x24`, `game_manager.cpp:7841-7844`). Маска глифов перестраивается тем же `draw_text_gnw_shadowed` (`Text_TextLine`), поэтому сэмплируются только пиксели подписи, а не фон кнопки; ожидаемые цвета закреплены из оракула, а не из `caption_colors`. Ловит регресс, который не видит порог 1 % (подпись — 0.01…0.04 % кадра) |
-| `assert overlay>=N` (и `=`, `<=`, `>`, `<`) | сколько пикселей оверлеев кнопок 3×3 нарисовано в текущем кадре (`RenderStats::overlay_pixels`, `max_app::overlays`): `0` — ни один слой не включён |
-| `assert unit-selector=yes` / `unit-selector=no` | нарисован ли индикатор выделенного юнита — три вложенные рамки-уголка `GameManager_DrawUnitSelector` (`double_marker`, `GameManager_MarkerColor` с миганием 210 мс) |
-| `assert hint=TEXT` / `hint=none` | подсказка сверху карты (`MessageManager_DrawMessage`, `MESSAGE_BOX_INFO`): для строящего — «Currently building: X. / Turns to completion: N.» (`_(ee24)`), для достроившего — «Finished building X. …» (`_(276c)`); `TEXT` — подстрока без учёта регистра |
-| `assert alloc=open` / `alloc=closed` | открыт ли диалог распределения добычи (C++ `AllocMenu`) |
-| `assert alloc-raw=N` (и `>=`, `<=`, `>`, `<`) | добыча сырья в комплексе шахты (`production.raw`, сумма `raw_mining`); так же `alloc-fuel`, `alloc-gold` |
-| `assert alloc-free=N` | свободные единицы добычи комплекса (`Σ(16 − total_mining)`) |
-| `assert complex-raw=N` | запас сырья комплекса (`Complex::raw`, после `manage_economy`); так же `complex-fuel`, `complex-gold` — комплекс выделенного юнита, иначе первый комплекс команды |
-| `assert unit-storage=N` | `storage` выделенного юнита (груз по его типу; `ATTRIB_STORAGE` — предел) |
-| `assert transfer=open` / `transfer=closed` | открыто ли окно X-FER (`TransferMenu`, `XFERPIC`) |
-| `assert transfer-amount=N` | текущее значение полосы X-FER (знаковое) |
-| `assert unit-menu=open` / `unit-menu=closed` | открыто ли меню команд юнита |
-| `assert unit-menu-item=NAME` | пункт есть в меню и **включён** |
-| `assert unit-menu-disabled=NAME` | пункт есть, но отключён (механика не портирована — см. `unitmenu::UnitMenuItem::note`) |
-| `assert unit-order=sentry` (и любое `ORDER_*`) | текущий приказ выделенного юнита (`await`, `move`, `sentry`, `poweron`, …) |
-| `assert firing=on\|off` | выделенный юнит показывает кадр выстрела: `firing_recoil_frames > 0` (`UnitInfo::PrepareFire`/`ProgressFire`) **и** рендер выбрал `firing_image_base` из `D_*` |
-| `assert building=on\|off` | у выделенного мобильного строителя идёт стройка (`ORDER_BUILD`/`AWAIT_TAPE_POSITIONING`, площадка стоит) |
-| `assert trail=on\|off` | на карте есть частицы следа снаряда (`RKTSMOKE`/`TRPBUBLE`, `Paths_DrawMissile`) |
-| `assert prefs=open` / `prefs=closed` | открыт ли диалог `Preferences`/`Setup` (в меню — `Screen::Preferences`, в игре — модальное окно `App::preferences_dialog`) |
-| `assert prefs-value NAME=N` | значение опции в открытом диалоге (чекбокс — `0/1`; `effects`, `disable_fx`, `quick_scroll`, `timer`, …) |
-| `assert prefs-effects=on\|off` | `settings["effects"]` (пока диалог открыт — его черновик) |
-| `assert prefs-sound=on\|off` | флаг звука `!disable_fx` |
-| `assert prefs-audio=on\|off` | фактическое состояние аудио-слоя (`AudioPlayer::enabled`) — флаг дошёл до аудио |
+| `assert endturn-frames<2000` | the frames the last `end_turn` took (the transition + the AI turns); a hung AI turn hits 12 000 (`LOCAL_AI_TICK_LIMIT`) |
+| `assert team=1` / `team=GREEN` | `state.active_turn_team` (0..3 or RED/GREEN/BLUE/GRAY) |
+| `assert units>=4` | the unit count in the state |
+| `assert unit-count NAME>=N` | the units of the type `NAME` on the map (the name as in `spawn`: `RocketSmoke`, `Rocket`, `TorpedoBubble`, `Training Hall`, …) |
+| `assert screen=InGame` | the current screen: `MainMenu`, `JoinList`, `CreateForm`, `MultiplayerMenu`, `Introduction`, `Credits`, `Options`, `Planet`, `Players`, `Clan`, `LocalSetup`, `Preferences`, `Mobilize`, `Landing`, `GameOver`, `MissionStory`, `InGame` |
+| `assert phase=PlayerTurn` | the local-game phase: `PlayerTurn`, `AiTurn`, `Advancing`, `Finished` |
+| `assert notice=RED` / `notice=none` | the "Begin turn" window (M-HS) is open for the team |
+| `assert victory` / `assert defeat` | the game outcome (`LocalOutcome`) |
+| `assert selected` | the player's mobile unit is selected |
+| `assert preview` | the selected unit has a non-empty path preview (the green route after an LMB) |
+| `assert unit-pos=X,Y` | the selected unit stands in the cell `(X, Y)` |
+| `assert angle=N` | the selected unit's hull angle `0..7` (`0` = north, clockwise): the simulated `UnitInfo::angle`, changes along the movement (`Paths_GetAngle`) |
+| `assert log=TEXT` | the HUD journal has a line with `TEXT` ("Move: N steps to (X, Y)") |
+| `assert digest=0xBEEF` | the state snapshot's CRC16 (`App::digest`) |
+| `assert build=open` / `build=closed` | whether `BuildMenu` is open (P2) |
+| `assert upgrade=open` / `upgrade=closed` | whether the upgrades screen is open (P6) |
+| `assert research-menu=open` / `research-menu=closed` | whether `ResearchMenu` is open (P7) |
+| `assert research-alloc attack=N` (and `>=`, `<=`, `>`, `<`) | how many centers are assigned to the topic (`attack\|shots\|range\|armor\|hits\|speed\|scan\|cost`) |
+| `assert help=open` / `help=closed` | whether the help **window** is open (the help mode — `help-section`, but no window) |
+| `assert help-section=CARGO_SETUP` (the short `cargo\|planet\|newgame\|options\|research\|upgrades\|game\|preferences\|setup_menu`) | the help mode/window section |
+| `assert help-entry=NAME` | which `help.json` entry is shown in the window |
+| `assert help-row>=N` | the help window's first visible line (the scroll check) |
+| `assert unit-menu-item=NAME` / `unit-menu-enabled=NAME` / `unit-menu-disabled=NAME` | a unit-menu item exists / is enabled / is disabled (with the reason) |
+| `assert cursor=load\|steal\|disable\|repair\|reload\|transfer\|none` | the selected unit's cursor mode (`UnitInfo::cursor`) |
+| `assert targeting=on\|off` | the targeting mode (`targeting_mode`, the `attack` item) |
+| `assert self-destruct=open\|closed` | the `UnitsManager_SelfDestructMenu` dialog |
+| `assert pause=open\|closed` | the `Alt+P` pause dialog (`PauseMenu_Menu`) |
+| `assert gold>=N` (and `=`, `<=`, `>`, `<`) | the local team's gold |
+| `assert research attack>=1` | the research-topic level (`attack|shots|range|armor|hits|speed|scan|cost`) |
+| `assert cargo-mode=buy\|upgrade` | the `CargoMenu` list mode (P7) |
+| `assert cargo-types>=N` | the type-list length (15 in the purchase, 62 in the default modernization) |
+| `assert cargo-credits>=N` | the credit remainder in `CargoMenu` |
+| `assert unit=NAME` | the player has a unit with a `BuildMenu` name ("Training Hall", "Infantry", …) |
+| `assert site=large\|small\|none` | a construction site in the world: `LRG/SML-TAPE`+`CONES` (+`SLAB`) in one cell; `none` — neither tape nor cones of the player's team (the slab under a finished building stays and does not interfere) |
+| `assert site=drawn` | the site decals are **drawn** in the current frame: each (the tape, the cones, the slab) yields its own pixels — the `IsRelevant` check (`ORDER_IDLE` is not drawn) |
+| `assert site-pos=X,Y` | the site tape's cell (`LRG/SML-TAPE` of the player's team) |
+| `assert build-site=open` / `build-site=closed` | whether the build-site selection is running (`ORDER_STATE_SELECT_SITE`, the `GameManager_TempTape` ghost) |
+| `assert build-site=valid` / `build-site=invalid` | whether the cell under the cursor is valid in the selection mode (`CURSOR_MAP2` / `CURSOR_UNIT_NO_GO`: the 2×2 covers the cursor and is passable) |
+| `assert build-center=yes` / `build-center=no` | the builder sprite stands exactly at the 2×2 tape center (`UnitInfo::PositionInTape` + `OffsetDrawZones`: the `Paths_UpdateAngle` turn, then 8 px × 4 ticks = 32 px along `DIRECTION_OFFSETS[angle]`) |
+| `assert builder=inside` / `builder=outside` | whether the builder (`CONSTRCT`) stands inside the bounds of its nearest 2×2 building: `inside` — the site is still occupied by it, `outside` — it left the site (`ORDER_ACTIVATE` → `PositionInTape` LEAVE → `ActivateEngineer` → `ORDER_MOVE`) |
+| `assert build-ready=yes` / `build-ready=no` | whether the player has a finished building waiting for the builder to leave (`ORDER_IDLE`/`ORDER_STATE_BUILDING_READY`: `SpawnNewUnit` has already placed it on the site, but `UnitInfoGroup::IsRelevant` does not draw it) |
+| `assert factory-ready=yes` / `factory-ready=no` | the selected **factory** waits to release a finished unit (`ORDER_BUILD`/`ORDER_STATE_UNIT_READY`, `UnitInfo::SpawnNewUnit`, `unitinfo.cpp:3489-3520`) |
+| `assert unit-stored=NAME` / `unit-stored=none` | inside the selected factory stands a unit of this type (`ORDER_IDLE`/`ORDER_STATE_STORE`, the `parent` — the factory); `none` — no finished unit |
+| `assert missile-line` | the flying projectile stands on the **pixel straight line** "the launch cell center → the target cell center" (the deviation ≤ 1.5 px): `AirPath::Execute` (`airpath.cpp:219-242`), catches the "the projectile walks by cells" bug |
+| `assert resource-icons>=N` (and `=`, `<=`, `>`, `<`) | how many **cells** with a survey marker are drawn in the current frame (`Survey_RenderMarkers`): every surveyed cell (`CargoMap & hash_team_id`) gets a marker — `*MK1..16` for a known deposit and `*MK0` (a circle) for a surveyed cell **without** a resource (`Survey_RenderMarker`, `survey.cpp:52-73`); `0` — the overlay is off |
+| `assert survey-overlay=yes` / `survey-overlay=no` | whether the resource-icon display is on (`GameManager_RenderSurveyIndicator`: the SURVEY button `GameManager_DisplayButtonSurvey` **or** a selected scout `GameManager_IsSurveyorSelected`) |
+| `assert panel=NAME:on` / `panel=NAME:off` | the left panel's 3×3 toggle (`CTInfo::display_button_*`, `GameManager_MenuClick*Button`, `game_manager.cpp:3800-3990`): `survey`, `status`, `colors`, `hits`, `ammo`, `range`, `scan`, `grid`, `names` |
+| `assert caption=NAME:up` / `caption=NAME:down` | a **point** check of the button-label pixels (`Button::SetCaption`, `button.cpp:412-449`): the up picture has `FontColor(0xA2, 0xA7, 0xE6)` (the `0xE6` shadow), the down one — `FontColor(0xA2, 0xA3, 0x24)` (the green `0x24` shadow, `game_manager.cpp:7841-7844`). The glyph mask is rebuilt by the same `draw_text_gnw_shadowed` (`Text_TextLine`), so only the label pixels are sampled, not the button background; the expected colors are pinned from the oracle, not from `caption_colors`. Catches the regression the 1 % threshold misses (the label — 0.01…0.04 % of the frame) |
+| `assert overlay>=N` (and `=`, `<=`, `>`, `<`) | how many 3×3-button overlay pixels are drawn in the current frame (`RenderStats::overlay_pixels`, `max_app::overlays`): `0` — no layer is on |
+| `assert unit-selector=yes` / `unit-selector=no` | whether the selected-unit indicator is drawn — the three nested corner frames of `GameManager_DrawUnitSelector` (`double_marker`, `GameManager_MarkerColor` with the 210 ms blinking) |
+| `assert hint=TEXT` / `hint=none` | the hint above the map (`MessageManager_DrawMessage`, `MESSAGE_BOX_INFO`): for a building one — "Currently building: X. / Turns to completion: N." (`_(ee24)`), for a finished one — "Finished building X. …" (`_(276c)`); `TEXT` — a case-insensitive substring |
+| `assert alloc=open` / `alloc=closed` | whether the mining-allocation dialog (the C++ `AllocMenu`) is open |
+| `assert alloc-raw=N` (and `>=`, `<=`, `>`, `<`) | the mine complex's raw mining (`production.raw`, the `raw_mining` sum); likewise `alloc-fuel`, `alloc-gold` |
+| `assert alloc-free=N` | the complex's free mining units (`Σ(16 − total_mining)`) |
+| `assert complex-raw=N` | the complex's raw stock (`Complex::raw`, after `manage_economy`); likewise `complex-fuel`, `complex-gold` — the selected unit's complex, otherwise the team's first complex |
+| `assert unit-storage=N` | the selected unit's `storage` (the cargo by its type; `ATTRIB_STORAGE` — the limit) |
+| `assert transfer=open` / `transfer=closed` | whether the X-FER window (`TransferMenu`, `XFERPIC`) is open |
+| `assert transfer-amount=N` | the X-FER bar's current value (signed) |
+| `assert unit-menu=open` / `unit-menu=closed` | whether the unit command menu is open |
+| `assert unit-menu-item=NAME` | the item is in the menu and **enabled** |
+| `assert unit-menu-disabled=NAME` | the item is there but disabled (the mechanic is not ported — see `unitmenu::UnitMenuItem::note`) |
+| `assert unit-order=sentry` (and any `ORDER_*`) | the selected unit's current order (`await`, `move`, `sentry`, `poweron`, …) |
+| `assert firing=on\|off` | the selected unit shows the shot frame: `firing_recoil_frames > 0` (`UnitInfo::PrepareFire`/`ProgressFire`) **and** the render picked `firing_image_base` from `D_*` |
+| `assert building=on\|off` | the selected mobile builder is building (`ORDER_BUILD`/`AWAIT_TAPE_POSITIONING`, the site stands) |
+| `assert trail=on\|off` | the map has the projectile-trail particles (`RKTSMOKE`/`TRPBUBLE`, `Paths_DrawMissile`) |
+| `assert prefs=open` / `prefs=closed` | whether the `Preferences`/`Setup` dialog is open (in the menu — `Screen::Preferences`, in-game — the `App::preferences_dialog` modal) |
+| `assert prefs-value NAME=N` | an option's value in the open dialog (a checkbox — `0/1`; `effects`, `disable_fx`, `quick_scroll`, `timer`, …) |
+| `assert prefs-effects=on\|off` | `settings["effects"]` (while the dialog is open — its draft) |
+| `assert prefs-sound=on\|off` | the `!disable_fx` sound flag |
+| `assert prefs-audio=on\|off` | the audio layer's actual state (`AudioPlayer::enabled`) — the flag reached the audio |
 
-При падении в `log.txt` пишется строка шага и **фактическое** значение
-(`assert turn=3: фактически turn=1`), прогон останавливается, `qa_run` → exit 1.
+On a failure `log.txt` gets the step line and the **actual** value
+(`assert turn=3: фактически turn=1` — quoted log, RU: "actually turn=1"), the run stops, `qa_run` → exit 1.
 
-## Сценарии и что они проверяют
+## The scenarios and what they check
 
-| Скрипт | Покрытие | Результат |
+| Script | Coverage | Result |
 |---|---|---|
-| `sp-full.qa` | главное меню → Options (No Limit, Turn Based) → Planet → Players (`RED` человек, `GREEN` компьютер) → экран клана (`clan`) → мобилизация (`mobilize buy` ×2 + Done) → выбор точки высадки (`landing grid 30 22`, не совпадает со стартовой четвертью, + Done) → партия: `select unit`, `move near`, 3 × `end_turn` с ходами ИИ, `assert turn>=3`, сохранение `MXLS` | **PASS** (55 шагов, 14 кадров, ~380 кадров цикла) |
-| `hs-2.qa` | `Hot Seat Game` → 2 человека → фазы старта для GREEN и RED по очереди (мобилизация + высадка) → окно «Begin turn» для RED и GREEN, `assert team` чередуется, 3 раунда, подтверждение окна `key ENTER` | **PASS** (64 шага, 14 кадров) |
-| `visual-screens.qa` | 20 кадров только с `shot` (main menu, New Game submenu, Tips window, GameSetupMenu mission list, introduction, credits, options, planet, players, mobilize, landing, game, mine-selected, portrait, winloss, multiplayer, join list); New Game/GameSetupMenu — этап 2 кампании (7 кнопок подменю, 12 строк миссий, панель описания); Introduction — заглушка MVE, Credits — прокрутка после `tick 100`, `mine-selected` — панель статистики шахты (Hits/Cargo/Total, без Speed), portrait — FLC выделенного Surveyor'а (TC-0919); партия заканчивается честно лимитом ходов Duration=1 | **PASS** (451 кадр, 20 кадров = эталоны) |
-| `victory.qa` | партия до исхода: лимит ходов 1 → фазы старта → `assert victory`, `assert phase=Finished`, экран победы | **PASS** (29 шагов, 3 кадра) |
-| `production.qa` | P2: главное меню → Options → Planet → Players (`RED` человек, `GREEN` компьютер) → мобилизация без покупок → высадка → `select type Constructor` → `B`/`build open` → TRAINHAL → **выбор места (C++ `MobileBuildMenu::Build` → `SELECT_SITE`):** `build done` → `assert build-site=open` (призрак `LRGTAPE`; `ORDER_BUILD`/`SELECT_SITE` уже стоит — строитель замер, площадки в мире ещё нет) → `shot build-site-select` → `build cursor 30 21` → `assert build-site=invalid` → `shot build-site-invalid` → `key ESC` (отмена) → `build open`/`build select 13`/`build done` → `build place 28 20` (LMB; площадка **в указанной клетке**) → `assert site=large` + `assert site-pos=28,20` + `assert site=drawn` + `shot build-placed` (**плита и лента появляются мгновенно**, без тика: `PrepareConstructionSite` в момент заказа) → `select type Constructor` → `assert hint=Currently building: Training Hall` + `shot build-hint` (подсказка сверху карты) → `tick 1` → **скольжение под углом (`PositionInTape`):** `tick 1` → `assert angle=7` + `assert build-center=no` → `shot build-slide-turn` → `tick 1`/`shot build-slide-1` (`−8,−8`) → `tick 1`/`shot build-slide-2` → `tick 1`/`shot build-slide-3` → `tick 1`/`shot build-slide-4` + `assert build-center=yes` (`−32,−32`) → **цикл отмены (TC-0630):** `tick 1` → `assert unit-order=build` + `assert angle=0` (C++ доворот `(angle+1)&7`) → `unit-menu open` (во время стройки в попапе только `stop`) → `unit-menu item stop` → `tick 1` → `assert unit-order=await` → `assert unit-menu-item=Build` (снова включён) → повторный заказ TRAINHAL через `build place near` → `tick 1` → `assert site=large`/`site-pos=28,20` → `assert site=drawn` (каждая декаль даёт пиксели) → `shot build-site` → `anim 60`/`shot build-site-grow` → `anim 1000`/`shot build-site-grown` (вырастание плиты) → `tick 6` → `assert unit-order=build` + `assert build-center=yes` (строитель в центре ленты) → `shot build-work-a` → `anim 150`/`shot build-work-b` (цикл кадров конструктора `+16`/`+24`) → `end_turn` → `assert hint=Currently building` (подсказка на ходе 2) → ещё 9 ходов → **достройка 1:1:** `assert build-ready=yes` + `assert site=large` + `assert builder=inside` + `shot build-done-waiting` (здание ждёт ухода строителя и не рисуется) → `tick 1` → `assert unit-order=activate` + `shot build-done-leaving` → `tick 16` → `assert builder=outside` + `assert site=none` + `assert build-ready=no` + `shot build-done` (здание раскрылось, плита осталась) → `select type Constructor` → `spawn MaterialStorage` (клетка (30,21) примыкает к цеху и шахте) → `select type Training Hall` → `complex raw 60` (`Complex::Transfer` в общий котёл; QA-команда теперь раскладывает сырьё по складам членов) → `assert complex-raw>=50` → `select type MaterialStorage` + `assert unit-storage>=1` (коннекторы слили комплекс) → `build open` завода → INFANTRY (2 хода) → `assert unit=Infantry` (завод платит из общего котла); кадры `buildmenu` (иконки `I_*` 1:4 + `P_*` портрет + характеристики `UnitStats_DrawStats` + `Turns`/`Cost` по `GetTurnsToBuild`: 12/24 и 8/40)/`build-site-select`/`build-site-invalid`/`build-ordered`/`build-slide-turn`/`build-slide-1..4`/`build-site`/`build-site-grow`/`build-site-grown`/`build-work-a`/`build-work-b`/`buildmenu-factory` (характеристики Infiltrator 6/1/4/12/2/8/4/5/9, цена 9/9) | **PASS** (golden `production/` — 22 кадра, 0 дрейфа) |
-| `save-load.qa` | P3: локальная партия → два `end_turn` (ход ИИ и новый раунд) → `save_v70 turn2.dta` (настоящий V70) → `load turn2.dta` в свежем состоянии → `assert turn=3`, `assert units=20` (5 боевых + 2 плиты RED и 5 боевых + 2 плиты + 2 стройплощадки GREEN: `ai A.3` 73b9d38 начинает стройку на ходу ИИ; в сейве те же 20 — загрузка ничего не теряет) → `end_turn` после загрузки; окно Save/Load 1:1 (`Save/Load Menu`, слоты `FILE*_UP` + `FNAME_*`/`FTYPE_*`, кнопки `Save`/`Quit`/`Return`/`?`/`Load` — `saveloadmenu.cpp:248-267`), `Quit` выходит в главное меню; кадры `save-menu`/`save-menu-quit`/`after-load` | **PASS** |
-| `upgrade.qa` | P6: локальная партия → `assert gold=0` (депозит сгорел при высадке) → `credits 150` (QA-замена дохода: золотой завод) → `select type Constructor` → `upgrade open` (клавиша `U`) → `upgrade row 0 up` → `Done`: золото 150 → 142, `current_values` типа изменены; повтор с `Cancel` не меняет золото; кадры `upgrade-menu`/`upgrade-done` | **PASS** (golden `upgrade/`) |
-| `research.qa` | P6: конструктор строит Research Center (12 ходов) — заказ здания идёт через выбор места (`build done` → `assert build-site=open` → `build place near` → `assert build-site=closed`) → `select type` + `key o` (питание, пакет 08/P1) → 16 × `end_turn` → `assert research attack>=1`; кадр `research-done` | **PASS** (golden `research/`) |
-| `research-help.qa` | P8: `?` на Options/Planet/Players + `Help` мобилизации → окна `OPTIONS_SETUP`/`PLANET_SETUP`/`NEW_GAME_SETUP`/`CARGO_SETUP` (PageDown/PageUp/Done); `R` → `ResearchMenu` (`RSRCHPIC`, 8 тем, центры, `+N%`, ходы), `Help` экрана → `RESEARCH_SETUP`, панель `HELP_OF` → `GAME_SCREEN_SETUP` + `Keys`; `UPGLFT` Attack → `free_capacity` → `UPGRGT` Shots → `Done`; за 16 ходов Shots=1, Attack=0 (Research Center тоже ставится через выбор места, `build place near`) | **PASS** (3430 кадров, 9 PNG; golden `research-help/`) |
-| `soak-100.qa` | P4 soak: Options (Clueless, No Limit, Turn Based, Duration 200) → мобилизация без покупок → высадка → `select unit 0`/`move near` в начале и на 41-м ходу → 100 × `end_turn` (ходы ИИ) → `assert turn=21/41/61/81/101`, `assert screen=InGame`, `shot` и `mem` каждые 20 ходов, `save_v70 soak-turn100.dta`; в `log.txt` — `# mem start/end` и (при `MAX_TICK_PROFILE=1`) строка `PROFILE` | **PASS** (100 ходов, 12 208 кадров, 7 PNG; V70-сейв 157 921 Б; RSS 54 696 → 60 944 КиБ) |
-| `edge-cases.qa` | P4 TC-1106/1111/1112: 50 кликов по пустым областям главного меню + 50 по карте (без паник), не-ASCII `type` в чате и в поле имени, выход из партии → New Game → Cancel → полный второй старт до `turn=2`; кадры `edge-menu-spam`/`edge-game-spam`/`edge-unicode-*`/`edge-repeat-start`/`edge-second-game` | **PASS** |
-| `cargo-full.qa` | P7: мобилизация целиком — `assert cargo-types=15`, покупка Gold Truck (14-я строка, прокрутка списка), Mine Layer и Constructor, cargo-слайдер (+20 единиц), `CRGTOG` → список модернизации (62 типа), фильтры домена, апгрейд armor Constructor'а, `Done` → `assert gold=0` (остаток депозита сгорел при высадке); кадры `cargo-buy`/`cargo-upgrade`/`cargo-upgraded` | **PASS** (golden `cargo/`) |
-| `move-input.qa` | TC-0601/0603/0604 сквозь весь путь **кликами мыши**: меню → Options → Planet → Players → мобилизация (`mobilize done`) → высадка (`key ENTER`, `assert screen=InGame`) → `assert units>=7` (стартовые юниты в партии) → клик по шахте (`assert unit-pos=22,22`, панель Hits/Cargo/Total) → клик по своему Surveyor'у (`assert selected`, `assert unit-pos=23,21`) → LMB на соседнюю клетку (`assert preview`, `assert log=Move:`) → `end_turn` → повторный клик по новой клетке (`assert unit-pos=24,21`, `assert angle=2` — угол по ходу движения, TC-0933); кадры `game-start`/`mine-selected`/`game-selected`/`move-preview`/`game-turn2`/`game-after` | **PASS** (134 кадра, 6 PNG = эталоны `move-input/`; регресс «юнит не двигается» — камера на шахте, а не на плите) |
-| `unit-menu.qa` | TC-0622–0626: меню команд юнита — покупка танка и строителя → высадка → `select type Tank` → `unit-menu open` (повторный клик, `assert unit-menu=open`) → пункты танка (`sentry`/`enter`/`Done` включены, `attack` отключён) → `unit-menu item sentry` (`assert unit-order=sentry`) → повторное открытие (пункт нажат) → `key 8` (снять) → `Esc` (`assert unit-menu=closed`, `assert screen=InGame`) → модальность (клик по карте закрывает меню, выделение не меняется) → меню строителя → `Build` открывает `BuildMenu`; кадры `unit-menu-tank-selected`/`unit-menu-tank`/`unit-menu-sentry-on`/`unit-menu-builder` | **PASS** (golden `unit-menu/`) |
-| `allocate.qa` | TC-0627–0629: распределение добычи шахты — `select type MiningStation` → `unit-menu open` → `unit-menu item allocate` (`assert alloc=open`, пункт **включён**) → значения из комплекса (`alloc-raw=12`, `alloc-fuel=4`, `alloc-gold=0`, `alloc-free=0`) → `allocate select raw` → `allocate set 4` (`assert alloc-raw=4`) → `row raw up`/`down` (`5`/`4`) → `set fuel 2`, `set gold 1` (`assert alloc-free=9`) → `set raw 20` упирается в 16 → `set raw 4` → модальность (клик по карте) → `allocate done` (`assert unit-order=newallocate`, `tick 1` → `poweron`) → `end_turn` → `assert complex-raw>=4` (добыча стала запасом комплекса) → повторное открытие помнит `raw=4` → `cancel`; кадры `allocate-selected`/`allocate-menu`/`allocate-set` | **PASS** (128 кадров; golden `allocate/`) |
-| `xfer.qa` | TC-0632–0635: X-FER — конструктор `storage=40` + 3 хода экономики (шахта накопила ≥5) → **общий котёл:** `spawn at 29 22 MaterialStorage` вплотную к шахте (30,22) + `complex raw 100` (`Complex::Transfer`; QA-команда теперь раскладывает сырьё по складам членов) → `key ESC` → `select type MaterialStorage` + `assert unit-storage>=30` (склад в комплексе шахты получил груз) → `select type MiningStation` → `unit-menu open` → `unit-menu-item=x-fer` (пункт **включён**) → `unit-menu item x-fer` (курсор 3) → `click unit Constructor` (`assert transfer=open`) → `assert transfer-amount>=1` (по умолчанию цель заполняется) → `transfer amount`/`right`/`left`/`999` (лимит `give_max`) → модальность (клик по карте) → `transfer help` (`assert help=open`, `help-section=transfer`) → `help done` → `transfer done` → `tick 1` (`assert unit-order=poweron`) → `select type Constructor`/`assert unit-storage=45` → обратный перенос `transfer amount -3` → `assert unit-storage=42` → `transfer cancel` → запасы не меняются; кадры `xfer-selected`/`xfer-menu`/`xfer-set`/`xfer-help` | **PASS** (1332 кадра; golden `xfer/`, 4 эталона) |
-| `preferences.qa` | TC-0935: `menu setup` → `SETUPPIC` (`setup-dialog`, `prefs-value disable_fx=0`, toggle → `prefs-sound=off`, Cancel не применяет, Done применяет); партия → кнопка `Preferences` панели → `PREFSPIC` (`prefs-dialog`, все секции, `quick_scroll=16`, `timer=180`), `prefs set quick_scroll 36` → 35, `prefs toggle effects` → `effects=off`, `anim 200` → `prefs-effects-off`, Done, значение помнится, `save_v70 prefs-ini`; звук `prefs-audio=off/on`; Cancel возвращает снимок; `Help` → `help-section=preferences`; 4 golden-кадра | **PASS** (1 кадр цикла, 0 дрейфа) |
-| `ai-turn.qa` | A2/A3: конец хода человека и ход компьютера — Options (No Limit + **Simultaneous Moves**) → мобилизация → высадка → `assert endturn=normal` (мой ход: кнопка отжата, таймер 00:00 красным) → `click 426 12` (End Turn) → `tick 1` (`assert team=GREEN`, `assert endturn=pressed`: нажатый `G_ENDT_D` с подписью цветом команды, таймер 00:45) → `tick 200` (`assert phase=ai`: счётчик `end_turn_retry_counter > 120` ход бы уже закрыл, а таймер `endturn` — нет) → `tick 700` (кадр `ai-turn-ai-timer`: 00:30, 15 с из 45 с) → `wait 4000` (окно 45 с = 2700 тиков; `assert phase=player`, `assert endturn=normal`, `assert team=RED`, `turn>=2`); кадры `ai-turn-human-normal`/`ai-turn-ai-pressed`/`ai-turn-ai-timer`/`ai-turn-human-again` | **PASS** (2705 кадров; golden `ai-turn/`, 4 эталона) |
-| `sp-tb.qa` | Turn Based SP: Options (No Limit + Turn Based) → Planet → Players (RED человек, GREEN+BLUE компьютеры, GRAY пусто) → мобилизация → высадка → `assert turn=1`/`team=RED` → `select unit 0`/`move near` → `end_turn` → `assert turn=2`/`team=RED`/`endturn-frames<3000` (два хода ИИ: 658 кадров) → ещё 2 раунда (1022/1029) → `save sp-tb.mxs`; кадры `sp-tb-turn1/turn2/turn4` | **PASS** (2719 кадров; golden `sp-tb/`) |
-| `story-screens.qa` | Этап 3b (M6): New Game → Campaign Game → миссия 1 → **intro-story** (`menu.cpp:766-864`): текст `SC_C0001` на фоне `ENDGAME2` из `MAX.RES`, `ENDOK` (293,458) → Enter запускает видео `DEMO2FLC` → `maxmve2.mve` (кадр 0, `dt = 0`) → Esc завершает стори и входит в партию (`assert screen=InGame`); кадры `story-mission-select`/`story-intro`/`story-intro-video` | **PASS** (0 кадров цикла; golden `story-screens/`, 3 эталона) |
+| `sp-full.qa` | the main menu → Options (No Limit, Turn Based) → Planet → Players (a `RED` human, a `GREEN` computer) → the clan screen (`clan`) → mobilization (`mobilize buy` ×2 + Done) → the landing-point selection (`landing grid 30 22`, not the starting quarter, + Done) → a game: `select unit`, `move near`, 3 × `end_turn` with AI turns, `assert turn>=3`, an `MXLS` save | **PASS** (55 steps, 14 frames, ~380 loop frames) |
+| `hs-2.qa` | `Hot Seat Game` → 2 humans → the start phases for GREEN and RED in turn (mobilization + landing) → the "Begin turn" window for RED and GREEN, `assert team` alternates, 3 rounds, confirming the window with `key ENTER` | **PASS** (64 steps, 14 frames) |
+| `visual-screens.qa` | 20 shot-only frames (main menu, the New Game submenu, the Tips window, the GameSetupMenu mission list, introduction, credits, options, planet, players, mobilize, landing, game, mine-selected, portrait, winloss, multiplayer, the join list); New Game/GameSetupMenu — the campaign stage 2 (the 7 submenu buttons, the 12 mission rows, the description panel); Introduction — the MVE stub, Credits — the scroll after `tick 100`, `mine-selected` — the mine's stats panel (Hits/Cargo/Total, no Speed), portrait — the selected Surveyor's FLC (TC-0919); the game honestly ends by the Duration=1 turn limit | **PASS** (451 frames, 20 frames = the benchmarks) |
+| `victory.qa` | a game to the outcome: the 1-turn limit → the start phases → `assert victory`, `assert phase=Finished`, the victory screen | **PASS** (29 steps, 3 frames) |
+| `production.qa` | P2: the main menu → Options → Planet → Players (a `RED` human, a `GREEN` computer) → mobilization without purchases → landing → `select type Constructor` → `B`/`build open` → TRAINHAL → **the site selection (the C++ `MobileBuildMenu::Build` → `SELECT_SITE`):** `build done` → `assert build-site=open` (the `LRGTAPE` ghost; `ORDER_BUILD`/`SELECT_SITE` is already set — the builder froze, no site in the world yet) → `shot build-site-select` → `build cursor 30 21` → `assert build-site=invalid` → `shot build-site-invalid` → `key ESC` (cancel) → `build open`/`build select 13`/`build done` → `build place 28 20` (an LMB; the site **in the given cell**) → `assert site=large` + `assert site-pos=28,20` + `assert site=drawn` + `shot build-placed` (**the slab and the tape appear instantly**, without a tick: `PrepareConstructionSite` at the moment of the order) → `select type Constructor` → `assert hint=Currently building: Training Hall` + `shot build-hint` (the hint above the map) → `tick 1` → **the diagonal slide (`PositionInTape`):** `tick 1` → `assert angle=7` + `assert build-center=no` → `shot build-slide-turn` → `tick 1`/`shot build-slide-1` (`−8,−8`) → `tick 1`/`shot build-slide-2` → `tick 1`/`shot build-slide-3` → `tick 1`/`shot build-slide-4` + `assert build-center=yes` (`−32,−32`) → **the cancellation cycle (TC-0630):** `tick 1` → `assert unit-order=build` + `assert angle=0` (the C++ turn `(angle+1)&7`) → `unit-menu open` (during a build the popup has only `stop`) → `unit-menu item stop` → `tick 1` → `assert unit-order=await` → `assert unit-menu-item=Build` (enabled again) → a new TRAINHAL order through `build place near` → `tick 1` → `assert site=large`/`site-pos=28,20` → `assert site=drawn` (every decal yields pixels) → `shot build-site` → `anim 60`/`shot build-site-grow` → `anim 1000`/`shot build-site-grown` (the slab growth) → `tick 6` → `assert unit-order=build` + `assert build-center=yes` (the builder at the tape center) → `shot build-work-a` → `anim 150`/`shot build-work-b` (the constructor frame cycle `+16`/`+24`) → `end_turn` → `assert hint=Currently building` (the hint on turn 2) → 9 more turns → **the 1:1 completion:** `assert build-ready=yes` + `assert site=large` + `assert builder=inside` + `shot build-done-waiting` (the building waits for the builder to leave and is not drawn) → `tick 1` → `assert unit-order=activate` + `shot build-done-leaving` → `tick 16` → `assert builder=outside` + `assert site=none` + `assert build-ready=no` + `shot build-done` (the building revealed, the slab stayed) → `select type Constructor` → `spawn MaterialStorage` (the cell (30,21) adjoins the hall and the mine) → `select type Training Hall` → `complex raw 60` (`Complex::Transfer` into the common pool; the QA command now distributes the raw over the members' warehouses) → `assert complex-raw>=50` → `select type MaterialStorage` + `assert unit-storage>=1` (the connectors merged the complex) → the factory's `build open` → INFANTRY (2 turns) → `assert unit=Infantry` (the factory pays from the common pool); the frames `buildmenu` (the `I_*` icons 1:4 + the `P_*` portrait + the `UnitStats_DrawStats` characteristics + `Turns`/`Cost` per `GetTurnsToBuild`: 12/24 and 8/40)/`build-site-select`/`build-site-invalid`/`build-ordered`/`build-slide-turn`/`build-slide-1..4`/`build-site`/`build-site-grow`/`build-site-grown`/`build-work-a`/`build-work-b`/`buildmenu-factory` (the Infiltrator characteristics 6/1/4/12/2/8/4/5/9, the price 9/9) | **PASS** (golden `production/` — 22 frames, 0 drift) |
+| `save-load.qa` | P3: a local game → two `end_turn`s (an AI turn and a new round) → `save_v70 turn2.dta` (a real V70) → `load turn2.dta` in a fresh state → `assert turn=3`, `assert units=20` (5 combat + 2 RED slabs and 5 combat + 2 slabs + 2 GREEN sites: `ai A.3` 73b9d38 starts building on the AI turn; the same 20 in the save — the load loses nothing) → `end_turn` after the load; the 1:1 Save/Load window (`Save/Load Menu`, the `FILE*_UP` slots + `FNAME_*`/`FTYPE_*`, the `Save`/`Quit`/`Return`/`?`/`Load` buttons — `saveloadmenu.cpp:248-267`), `Quit` exits to the main menu; the `save-menu`/`save-menu-quit`/`after-load` frames | **PASS** |
+| `upgrade.qa` | P6: a local game → `assert gold=0` (the deposit burned on landing) → `credits 150` (the QA income replacement: a gold factory) → `select type Constructor` → `upgrade open` (the `U` key) → `upgrade row 0 up` → `Done`: the gold 150 → 142, the type's `current_values` changed; a repeat with `Cancel` does not change the gold; the `upgrade-menu`/`upgrade-done` frames | **PASS** (golden `upgrade/`) |
+| `research.qa` | P6: a constructor builds a Research Center (12 turns) — the building order goes through the site selection (`build done` → `assert build-site=open` → `build place near` → `assert build-site=closed`) → `select type` + `key o` (power, packet 08/P1) → 16 × `end_turn` → `assert research attack>=1`; the `research-done` frame | **PASS** (golden `research/`) |
+| `research-help.qa` | P8: `?` on Options/Planet/Players + the mobilization's `Help` → the `OPTIONS_SETUP`/`PLANET_SETUP`/`NEW_GAME_SETUP`/`CARGO_SETUP` windows (PageDown/PageUp/Done); `R` → `ResearchMenu` (`RSRCHPIC`, 8 topics, centers, `+N%`, turns), the screen's `Help` → `RESEARCH_SETUP`, the `HELP_OF` panel → `GAME_SCREEN_SETUP` + `Keys`; the `UPGLFT` Attack → `free_capacity` → the `UPGRGT` Shots → `Done`; in 16 turns Shots=1, Attack=0 (the Research Center is also placed through the site selection, `build place near`) | **PASS** (3430 frames, 9 PNG; golden `research-help/`) |
+| `soak-100.qa` | P4 soak: Options (Clueless, No Limit, Turn Based, Duration 200) → mobilization without purchases → landing → `select unit 0`/`move near` at the start and on turn 41 → 100 × `end_turn` (AI turns) → `assert turn=21/41/61/81/101`, `assert screen=InGame`, `shot` and `mem` every 20 turns, `save_v70 soak-turn100.dta`; in `log.txt` — `# mem start/end` and (at `MAX_TICK_PROFILE=1`) a `PROFILE` line | **PASS** (100 turns, 12 208 frames, 7 PNG; the 157 921 B V70 save; RSS 54 696 → 60 944 KiB) |
+| `edge-cases.qa` | P4 TC-1106/1111/1112: 50 clicks on empty main-menu areas + 50 on the map (no panics), non-ASCII `type` in the chat and the name field, leaving the game → New Game → Cancel → a full second start to `turn=2`; the `edge-menu-spam`/`edge-game-spam`/`edge-unicode-*`/`edge-repeat-start`/`edge-second-game` frames | **PASS** |
+| `cargo-full.qa` | P7: the whole mobilization — `assert cargo-types=15`, buying a Gold Truck (the 14th row, the list scroll), a Mine Layer and a Constructor, the cargo slider (+20 units), `CRGTOG` → the modernization list (62 types), the domain filters, the Constructor's armor upgrade, `Done` → `assert gold=0` (the deposit remainder burned on landing); the `cargo-buy`/`cargo-upgrade`/`cargo-upgraded` frames | **PASS** (golden `cargo/`) |
+| `move-input.qa` | TC-0601/0603/0604 through the whole path **by mouse clicks**: the menu → Options → Planet → Players → mobilization (`mobilize done`) → landing (`key ENTER`, `assert screen=InGame`) → `assert units>=7` (the starting units in the game) → a click on the mine (`assert unit-pos=22,22`, the Hits/Cargo/Total panel) → a click on your own Surveyor (`assert selected`, `assert unit-pos=23,21`) → an LMB on a neighboring cell (`assert preview`, `assert log=Move:`) → `end_turn` → a repeated click on the new cell (`assert unit-pos=24,21`, `assert angle=2` — the angle along the movement, TC-0933); the `game-start`/`mine-selected`/`game-selected`/`move-preview`/`game-turn2`/`game-after` frames | **PASS** (134 frames, 6 PNG = the `move-input/` benchmarks; the "the unit does not move" regression — the camera on the mine, not on the slab) |
+| `unit-menu.qa` | TC-0622–0626: the unit command menu — buying a tank and a builder → landing → `select type Tank` → `unit-menu open` (a repeated click, `assert unit-menu=open`) → the tank's items (`sentry`/`enter`/`Done` enabled, `attack` disabled) → `unit-menu item sentry` (`assert unit-order=sentry`) → a reopening (the item pressed) → `key 8` (deselect) → `Esc` (`assert unit-menu=closed`, `assert screen=InGame`) → modality (a map click closes the menu, the selection does not change) → the builder's menu → `Build` opens `BuildMenu`; the `unit-menu-tank-selected`/`unit-menu-tank`/`unit-menu-sentry-on`/`unit-menu-builder` frames | **PASS** (golden `unit-menu/`) |
+| `allocate.qa` | TC-0627–0629: the mine-output allocation — `select type MiningStation` → `unit-menu open` → `unit-menu item allocate` (`assert alloc=open`, the item **enabled**) → the complex values (`alloc-raw=12`, `alloc-fuel=4`, `alloc-gold=0`, `alloc-free=0`) → `allocate select raw` → `allocate set 4` (`assert alloc-raw=4`) → `row raw up`/`down` (`5`/`4`) → `set fuel 2`, `set gold 1` (`assert alloc-free=9`) → `set raw 20` hits 16 → `set raw 4` → modality (a map click) → `allocate done` (`assert unit-order=newallocate`, `tick 1` → `poweron`) → `end_turn` → `assert complex-raw>=4` (the mining became the complex stock) → a reopening remembers `raw=4` → `cancel`; the `allocate-selected`/`allocate-menu`/`allocate-set` frames | **PASS** (128 frames; golden `allocate/`) |
+| `xfer.qa` | TC-0632–0635: X-FER — a constructor `storage=40` + 3 economy turns (the mine accumulated ≥5) → **the common pool:** `spawn at 29 22 MaterialStorage` right next to the mine (30,22) + `complex raw 100` (`Complex::Transfer`; the QA command now distributes the raw over the members' warehouses) → `key ESC` → `select type MaterialStorage` + `assert unit-storage>=30` (the warehouse in the mine's complex got cargo) → `select type MiningStation` → `unit-menu open` → `unit-menu-item=x-fer` (the item **enabled**) → `unit-menu item x-fer` (cursor 3) → `click unit Constructor` (`assert transfer=open`) → `assert transfer-amount>=1` (by default the target is filled) → `transfer amount`/`right`/`left`/`999` (the `give_max` limit) → modality (a map click) → `transfer help` (`assert help=open`, `help-section=transfer`) → `help done` → `transfer done` → `tick 1` (`assert unit-order=poweron`) → `select type Constructor`/`assert unit-storage=45` → a reverse transfer `transfer amount -3` → `assert unit-storage=42` → `transfer cancel` → the stocks unchanged; the `xfer-selected`/`xfer-menu`/`xfer-set`/`xfer-help` frames | **PASS** (1332 frames; golden `xfer/`, 4 benchmarks) |
+| `preferences.qa` | TC-0935: `menu setup` → `SETUPPIC` (`setup-dialog`, `prefs-value disable_fx=0`, a toggle → `prefs-sound=off`, Cancel does not apply, Done does); a game → the panel's `Preferences` button → `PREFSPIC` (`prefs-dialog`, all sections, `quick_scroll=16`, `timer=180`), `prefs set quick_scroll 36` → 35, `prefs toggle effects` → `effects=off`, `anim 200` → `prefs-effects-off`, Done, the value is remembered, `save_v70 prefs-ini`; the `prefs-audio=off/on` sound; Cancel restores the snapshot; `Help` → `help-section=preferences`; 4 golden frames | **PASS** (1 loop frame, 0 drift) |
+| `ai-turn.qa` | A2/A3: the end of the human turn and the computer turn — Options (No Limit + **Simultaneous Moves**) → mobilization → landing → `assert endturn=normal` (my turn: the button unpressed, the timer 00:00 in red) → `click 426 12` (End Turn) → `tick 1` (`assert team=GREEN`, `assert endturn=pressed`: the pressed `G_ENDT_D` with the team-colored label, the timer 00:45) → `tick 200` (`assert phase=ai`: the `end_turn_retry_counter > 120` counter would already close the turn, the `endturn` timer — not) → `tick 700` (the `ai-turn-ai-timer` frame: 00:30, 15 s of 45 s) → `wait 4000` (the 45 s window = 2700 ticks; `assert phase=player`, `assert endturn=normal`, `assert team=RED`, `turn>=2`); the `ai-turn-human-normal`/`ai-turn-ai-pressed`/`ai-turn-ai-timer`/`ai-turn-human-again` frames | **PASS** (2705 frames; golden `ai-turn/`, 4 benchmarks) |
+| `sp-tb.qa` | Turn Based SP: Options (No Limit + Turn Based) → Planet → Players (a RED human, GREEN+BLUE computers, GRAY empty) → mobilization → landing → `assert turn=1`/`team=RED` → `select unit 0`/`move near` → `end_turn` → `assert turn=2`/`team=RED`/`endturn-frames<3000` (two AI turns: 658 frames) → 2 more rounds (1022/1029) → `save sp-tb.mxs`; the `sp-tb-turn1/turn2/turn4` frames | **PASS** (2719 frames; golden `sp-tb/`) |
+| `story-screens.qa` | Stage 3b (M6): New Game → Campaign Game → mission 1 → **the intro-story** (`menu.cpp:766-864`): the `SC_C0001` text on the `ENDGAME2` background from `MAX.RES`, `ENDOK` (293,458) → Enter starts the `DEMO2FLC` video → `maxmve2.mve` (frame 0, `dt = 0`) → Esc ends the story and enters the game (`assert screen=InGame`); the `story-mission-select`/`story-intro`/`story-intro-video` frames | **PASS** (0 loop frames; golden `story-screens/`, 3 benchmarks) |
 
-> **Энергия в сценариях.** `production.qa`, `research.qa` и `research-help.qa`
-> строят завод/центр отдельным комплексом и поэтому ставят рядом
-> `Power Generator` + `Fuel Tank` (+ `Habitat` для `TRAINHAL`/`RESEARCH`),
-> а топливо кладут QA-командой `complex fuel N`. Это не обход механики:
-> ровно так C++ `ValidateIndustry` (`production_manager.cpp:677-711`) требует
-> покрыть `power`/`life` из котла комплекса — без генератора заказ теперь
-> корректно не стартует (`BuildError::NotEnoughPower`). Golden этих трёх
-> наборов перегенерирован (в кадре появились новые здания, исследовательский
-> центр рисуется включённым).
-| `combat-tb.qa` | Turn Based бой: `tick 5` → `select unit 0` → `spawn Missile Crawler` + `spawn enemy Tank` → `select type Missile Crawler` → `click enemy Tank` (клик по чужому юниту = атака) → `assert log=Attack:` → `tick 2` (`assert unit-order=fire`) → `tick 4` (`assert firing=on`: кадр `firing_image_base` у ракетчика; `assert unit-order=fire`) → кадры `fired`/`rocket` → `tick 2` (`assert trail=on`, `assert unit-count RocketSmoke>=3`, кадр `trail`) → `impact`/`explosion`/`explosion-mid`/`explosion-end` (кадры `image_index` `HitExplosion` 0→4) → `assert unit-order=movetoattack` (при `shots=0` живой цели приказ сохраняется, oracle `:3516-3603`) → танк: `spawn Tank`/`spawn enemy Tank`/`click enemy Tank` → `tick 15` (`assert unit-order=fire`) → `tick 5` (`assert firing=on`, кадры `tank-fired`/`tank-restored`, `assert firing=off`) → `end_turn` → `assert endturn-frames<2000`, `assert screen=GameOver` (армия ИИ из стартовых закупок уничтожает три юнита сценария) | **PASS** (615 кадров; golden `combat-tb/`, 10 PNG; кадр `after-ai` снят с набора — см. `golden-triage.md`, «2026-12-04 (вечер, 4)») |
-| `panels.qa` | Кнопки 3×3 левой панели (`CTInfo::display_button_*`, `game_manager.cpp:3800-3990`): Options (No Limit + Turn Based) → Planet → Players → мобилизация Tank (есть RANGE/SCAN/HITS/AMMO) → высадка → `select type Tank` → все переключатели `off` (`assert overlay=0`, `assert caption=grid:up`/`survey:up`) → поочерёдное включение кликом по панели: GRID (141,322), COLORS (31,339), HITS (86,306), AMMO (86,322), RANGE (86,339), SCAN (141,306), NAMES (141,339), STATUS (31,322), SURVEY (31,306) с `assert panel=NAME:on`, `assert caption=NAME:down` (зелёная тень `0x24` у checked-кнопки), `assert overlay>0`, `shot panel-*` и повторным кликом (`assert overlay=0`) → SURVEY дополнительно `assert survey-overlay=yes|no` → комбинация GRID+HITS+COLORS (кадр `panels-combined`, три `caption=…:down`): **PASS** (5 кадров; golden `panels/`, 12 PNG) |
-| `reports.qa` | Кнопка `REPORTS` (51,252) → `ReportMenu` (`REP_FRME`): вкладки `Units` (юниты, Hits/Ammo/Cargo, клетка, статус), `Casualties` (шапка команд), `Score` (очки/эко-сферы, оси, 50-ходовой график, лимит), фильтр `Air Units` off и `Done`; клики — полные GNW-клики (действие на отпускании над нажатой кнопкой): **PASS** (5 кадров; golden `reports/`, 4 PNG) |
-| `build-cancel.qa` | Строителя **нельзя увести** с недостроенной площадки (Turn Based, No Limit): `select type Constructor` → `build open` → `build select 13` → `build done` → `build place 28 20` → `assert unit-order=build`, `assert site=large`, `assert building=on`, `assert unit-count Training Hall=0` (кадр `build-cancel-placed`) → `move near refused` (RMB по соседней клетке обязан дать `UNIT_NO_GO`: приказ не создаётся, курсор `CURSOR_UNIT_NO_GO`) → `assert unit-order=build`, `assert site=large`, `assert building=on`, очередь/плита целы (кадр `build-cancel-no-go`) → явная отмена `unit-menu open`/`assert unit-menu-item=stop`/`unit-menu item stop` (`ORDER_BUILD`+`BUILD_CANCEL` → `CancelBuilding`) → `tick 1` → `assert unit-order=await`, `assert site=none`, `assert building=off` (кадр `build-cancel-stopped`) → `end_turn` → `assert turn>=2`, `assert unit-count Training Hall=0` (кадр `build-cancel-after-turn`): ход производства отменённую стройку не достраивает | **PASS** (299 кадров; golden `build-cancel/`, 4 PNG) |
+> **The power in the scenarios.** `production.qa`, `research.qa` and `research-help.qa`
+> build a factory/center as a separate complex and therefore place a
+> `Power Generator` + `Fuel Tank` (+ a `Habitat` for `TRAINHAL`/`RESEARCH`) nearby,
+> and put the fuel with the `complex fuel N` QA command. That is not a mechanic bypass:
+> exactly so the C++ `ValidateIndustry` (`production_manager.cpp:677-711`) requires
+> the `power`/`life` to be covered from the complex pool — without a generator the order now
+> correctly does not start (`BuildError::NotEnoughPower`). The golden of these three
+> sets is regenerated (new buildings appeared in the frame, the research
+> center is drawn powered).
+| `combat-tb.qa` | Turn Based combat: `tick 5` → `select unit 0` → `spawn Missile Crawler` + `spawn enemy Tank` → `select type Missile Crawler` → `click enemy Tank` (a click on a foreign unit = an attack) → `assert log=Attack:` → `tick 2` (`assert unit-order=fire`) → `tick 4` (`assert firing=on`: the rocketeer's `firing_image_base` frame; `assert unit-order=fire`) → the `fired`/`rocket` frames → `tick 2` (`assert trail=on`, `assert unit-count RocketSmoke>=3`, the `trail` frame) → `impact`/`explosion`/`explosion-mid`/`explosion-end` (the `HitExplosion` `image_index` frames 0→4) → `assert unit-order=movetoattack` (at `shots=0` of a living target the order is kept, the oracle `:3516-3603`) → the tank: `spawn Tank`/`spawn enemy Tank`/`click enemy Tank` → `tick 15` (`assert unit-order=fire`) → `tick 5` (`assert firing=on`, the `tank-fired`/`tank-restored` frames, `assert firing=off`) → `end_turn` → `assert endturn-frames<2000`, `assert screen=GameOver` (the AI army from the starting purchases destroys the scenario's three units) | **PASS** (615 frames; golden `combat-tb/`, 10 PNG; the `after-ai` frame is removed from the set — see `golden-triage.md`, "2026-12-04 (evening, 4)") |
+| `panels.qa` | The 3×3 left-panel buttons (`CTInfo::display_button_*`, `game_manager.cpp:3800-3990`): Options (No Limit + Turn Based) → Planet → Players → the Tank mobilization (there is RANGE/SCAN/HITS/AMMO) → landing → `select type Tank` → all the toggles `off` (`assert overlay=0`, `assert caption=grid:up`/`survey:up`) → turning them on one by one by panel clicks: GRID (141,322), COLORS (31,339), HITS (86,306), AMMO (86,322), RANGE (86,339), SCAN (141,306), NAMES (141,339), STATUS (31,322), SURVEY (31,306) with `assert panel=NAME:on`, `assert caption=NAME:down` (the green `0x24` shadow of a checked button), `assert overlay>0`, `shot panel-*` and a repeated click (`assert overlay=0`) → SURVEY additionally `assert survey-overlay=yes|no` → the GRID+HITS+COLORS combination (the `panels-combined` frame, three `caption=…:down`): **PASS** (5 frames; golden `panels/`, 12 PNG) |
+| `reports.qa` | The `REPORTS` button (51,252) → `ReportMenu` (`REP_FRME`): the `Units` tab (units, Hits/Ammo/Cargo, the cell, the status), `Casualties` (the team header), `Score` (points/eco-spheres, the axes, the 50-turn graph, the limit), the `Air Units` filter off and `Done`; the clicks are full GNW clicks (the action on the release over the pressed button): **PASS** (5 frames; golden `reports/`, 4 PNG) |
+| `build-cancel.qa` | A builder **cannot be led away** from an unfinished site (Turn Based, No Limit): `select type Constructor` → `build open` → `build select 13` → `build done` → `build place 28 20` → `assert unit-order=build`, `assert site=large`, `assert building=on`, `assert unit-count Training Hall=0` (the `build-cancel-placed` frame) → `move near refused` (an RMB on a neighboring cell must give `UNIT_NO_GO`: no order is created, the `CURSOR_UNIT_NO_GO` cursor) → `assert unit-order=build`, `assert site=large`, `assert building=on`, the queue/slab intact (the `build-cancel-no-go` frame) → an explicit cancellation `unit-menu open`/`assert unit-menu-item=stop`/`unit-menu item stop` (`ORDER_BUILD`+`BUILD_CANCEL` → `CancelBuilding`) → `tick 1` → `assert unit-order=await`, `assert site=none`, `assert building=off` (the `build-cancel-stopped` frame) → `end_turn` → `assert turn>=2`, `assert unit-count Training Hall=0` (the `build-cancel-after-turn` frame): the production turn does not finish the cancelled build | **PASS** (299 frames; golden `build-cancel/`, 4 PNG) |
 
-Про `victory.qa` — **осознанный pending** по элиминации: в языке `.qa` нет
-команды «уничтожить юнит», а честный бой с ИИ занимает много ходов, поэтому
-победа здесь по условию партии (`Duration`), а не по элиминации. Путь
-«элиминация ИИ → победа» покрыт тестом
+About `victory.qa` — a **deliberate pending** on elimination: the `.qa` language has no
+"destroy a unit" command, and an honest fight with the AI takes many turns, so
+the victory here is by the game condition (`Duration`), not by elimination. The
+"eliminate the AI → victory" path is covered by the test
 `crates/max_app/tests/local_sp.rs::eliminating_the_ai_wins_and_the_game_over_screen_renders`
-(слой 1). Слой 2 закроет его, когда в языке появится команда урона/разрушения.
+(layer 1). Layer 2 will close it when the language gets a damage/destruction command.
 
-## P4: soak и производительность (`soak-100.qa`, `soak_headless`)
+## P4: soak and performance (`soak-100.qa`, `soak_headless`)
 
-Два независимых прогона P4 (`max-brh-docs/development/PLAN-production.md`):
+Two independent P4 runs (`max-brh-docs/development/PLAN-production.md`):
 
-1. **QA-сценарий** `soak-100.qa` — тот же UI-путь игрока (100 × `end_turn` с
-   ходами ИИ), поэтому он ловит паники/десинк экранов и заодно пишет
-   `# mem start`/`# mem end` в `log.txt` (RSS процесса до/после), а команда
-   `mem` — промежуточные замеры каждые 20 ходов.
-2. **Headless-пример** `soak_headless` — 120 ходов ИИ×ИИ без UI:
+1. **The QA scenario** `soak-100.qa` — the same UI player path (100 × `end_turn` with
+   AI turns), so it catches the screen panics/desyncs and also writes
+   `# mem start`/`# mem end` into `log.txt` (the process RSS before/after), and the
+   `mem` command — the intermediate measurements every 20 turns.
+2. **The headless example** `soak_headless` — 120 AI×AI turns without the UI:
 
    ```sh
    cd max-brh
    cargo run -q -p max_app --no-default-features --example soak_headless -- \
        --turns 120 --out ../max-brh-qa/out/soak-headless
-   # ../max-brh-qa/out/soak-headless/soak.txt: строка на ход (wall/frames/units/rss),
+   # ../max-brh-qa/out/soak-headless/soak.txt: a line per turn (wall/frames/units/rss),
    # SOAK RESULT, PROFILE, MEMORY
    ```
 
-   Опции: `--turns`, `--out`, `--ai 1..3`, `--world`, `--seed`, `--opponent`,
-   `--dt-ms`, `--data-dir/--assets-dir`, `--quiet`. Сложность по умолчанию 0
-   (Clueless), условие победы Duration 200 — иначе партия закрылась бы
-   лимитом раньше soak-окна.
+   The options: `--turns`, `--out`, `--ai 1..3`, `--world`, `--seed`, `--opponent`,
+   `--dt-ms`, `--data-dir/--assets-dir`, `--quiet`. The default difficulty 0
+   (Clueless), the Duration 200 victory condition — otherwise the game would close
+   on the limit before the soak window.
 
-**Профиль тика.** Переменная `MAX_TICK_PROFILE=1` включает замеры в
-`max_app::profile`: время каждого `App::local_update` (кадр) и каждого
-`GameState::finish_turn` (закрытие раунда). Итоговая строка пишется в
-`log.txt` QA и в `soak.txt`:
+**The tick profile.** The `MAX_TICK_PROFILE=1` variable turns on the measurements in
+`max_app::profile`: the time of every `App::local_update` (a frame) and every
+`GameState::finish_turn` (a round close). The summary line is written into the QA
+`log.txt` and into `soak.txt`:
 
 ```
 PROFILE: local_update n=… avg=…us max=…us over_16.67ms=… (…%);
          finish_turn n=… avg=…us max=… last=…@turn100 max_at=turn…
 ```
 
-Бюджет кадра 60 Гц — 16 666 667 нс (`profile::FRAME_BUDGET_NS`); счётчик
-`over_16.67ms` показывает, сколько кадров в него не уложились. Замер не меняет
-порядок/арифметику симуляции: `Instant::now()` стоит вокруг тех же вызовов,
-CRC/снапшоты не затрагиваются.
+The 60 Hz frame budget is 16 666 667 ns (`profile::FRAME_BUDGET_NS`); the
+`over_16.67ms` counter shows how many frames did not fit it. The measurement does not change
+the simulation order/arithmetic: `Instant::now()` wraps the same calls,
+the CRC/snapshots are untouched.
 
-**Память.** `max_app::mem` читает RSS и пик: Linux — `/proc/self/status`
-(`VmRSS`/`VmHWM`), Windows — `GetProcessMemoryInfo`; на прочих ОС
-`rss=unavailable`. `soak_headless` печатает рост RSS и считает его стабильным
-при `growth ≤ 64 МиБ` (порог от грубых утечек; реальный рост за 120 ходов —
-единицы МиБ). Цифры прогона P4 (2026-11-16, `rust:1.94.0-bookworm`, debug):
+**The memory.** `max_app::mem` reads the RSS and the peak: Linux — `/proc/self/status`
+(`VmRSS`/`VmHWM`), Windows — `GetProcessMemoryInfo`; on other OSes
+`rss=unavailable`. `soak_headless` prints the RSS growth and deems it stable
+at `growth ≤ 64 MiB` (the threshold for gross leaks; the real growth over 120 turns —
+single MiBs). The P4 run numbers (2026-11-16, `rust:1.94.0-bookworm`, debug):
 
-| Прогон | Ходы | Кадры | Время | RSS старт → конец | Профиль кадра |
+| Run | Turns | Frames | Time | RSS start → end | The frame profile |
 |---|---|---|---|---|---|
-| `soak-100.qa` | 100/100 | 12 208 | ≈3.5 c (12208 × avg 289 µs) | 54 696 → 60 944 КиБ (+6.1 МиБ, плато после 20-го хода) | avg 289 µs, max 15.69 мс, over 16.67 мс = 0 |
-| `soak_headless` (debug) | 120/120 | 362 502 | 21.8 c | 53 548 → 53 708 КиБ (+160 КиБ, peak 53 884) | avg 59.9 µs; 1 выброс 121.9 мс (планировщик, 1 кадр из 362 502) |
-| `soak_headless` (`--release`) | 120/120 | 362 502 | 2.47 c | 51 544 → 51 824 КиБ (+280 КиБ) | avg **6.76 µs**, max 5.21 мс, over 16.67 мс = **0** |
+| `soak-100.qa` | 100/100 | 12 208 | ≈3.5 s (12208 × avg 289 µs) | 54 696 → 60 944 KiB (+6.1 MiB, a plateau after turn 20) | avg 289 µs, max 15.69 ms, over 16.67 ms = 0 |
+| `soak_headless` (debug) | 120/120 | 362 502 | 21.8 s | 53 548 → 53 708 KiB (+160 KiB, the peak 53 884) | avg 59.9 µs; 1 outlier of 121.9 ms (the scheduler, 1 frame of 362 502) |
+| `soak_headless` (`--release`) | 120/120 | 362 502 | 2.47 s | 51 544 → 51 824 KiB (+280 KiB) | avg **6.76 µs**, max 5.21 ms, over 16.67 ms = **0** |
 
-`finish_turn` на 100-м ходу QA-партии — 23.7 µs (avg 23.6 µs, max 56.6 µs
-на 48-м ходу); в релизной сборке headless — avg 58 µs, max 5.19 мс (24-й ход),
-на 120-м ходу 9.4 µs. Память QA-партии растёт только на прогреве аллокатора в
-первые 20 ходов, дальше — плато, то есть линейного роста нет. Бюджет кадра
-60 Гц (16.67 мс) в релизной сборке не превышен ни на одном кадре из 362 502.
+`finish_turn` on the QA game's turn 100 — 23.7 µs (avg 23.6 µs, max 56.6 µs
+on turn 48); in the release headless build — avg 58 µs, max 5.19 ms (turn 24),
+9.4 µs on turn 120. The QA game's memory grows only on the allocator warm-up in
+the first 20 turns, then — a plateau, i.e. no linear growth. The 60 Hz frame
+budget (16.67 ms) is exceeded on no frame of the 362 502 in the release build.
 
-**Оптимизация без изменения детерминизма.** `App::update_visual_units`
-(интерполяция кадра) больше не собирает `HashMap` заново каждый кадр, а
-обновляет её на месте (`retain` + `insert`); визуальные позиции не входят в
-CRC/снапшот, порядок симуляции не меняется. Симуляция и `finish_turn` не
-тронуты (только замеры).
+**The optimization without a determinism change.** `App::update_visual_units`
+(the frame interpolation) no longer rebuilds a `HashMap` every frame, but
+updates it in place (`retain` + `insert`); the visual positions are not part of the
+CRC/snapshot, the simulation order does not change. The simulation and `finish_turn` are
+untouched (only the measurements).
 
-## Golden-кадры (слой 3)
+## Golden frames (layer 3)
 
-Эталоны — `../max-brh-qa/golden/*.png`, ровно те кадры, которые снимает
-`visual-screens.qa` (сравнение по имени файла: `golden/NAME.png` ↔
-`<out>/NAME.png`). Порог дрейфа (как в `max-brh-docs/qa-plan.md`):
+The benchmarks — `../max-brh-qa/golden/*.png`, exactly the frames that
+`visual-screens.qa` shoots (the comparison by the file name: `golden/NAME.png` ↔
+`<out>/NAME.png`). The drift threshold (as in `max-brh-docs/qa-plan.md`):
 
-* пиксель «изменился», если `max(|ΔR|, |ΔG|, |ΔB|) > 30`;
-* кадр «дрейфнул», если изменилось больше **1 %** пикселей (3072 из 307 200);
-* для каждого дрейфнувшего кадра `qa_golden_check` пишет `diff-NAME.png`
-  (белый фон, красные — разошедшиеся пиксели) и завершается кодом 1 со
-  списком файлов.
+* a pixel "changed" if `max(|ΔR|, |ΔG|, |ΔB|) > 30`;
+* a frame "drifted" if more than **1 %** of the pixels changed (3072 of 307 200);
+* for every drifted frame `qa_golden_check` writes `diff-NAME.png`
+  (a white background, the red — diverged pixels) and exits with code 1 and
+  a file list.
 
-Формат хранения: PNG, который пишет `qa::png` (свой кодек без внешних
-крейтов). Кадры M.A.X. — 8-битная палитровая графика, поэтому при ≤256 цветах
-пишется индексированный PNG (1 байт/пиксель + `PLTE`), иначе truecolor.
-Итог: **8 эталонов ≈ 865 КиБ** (сырые кадры были бы ~7 МБ), самый крупный —
-`game.png` (~183 КиБ, 257 цветов: палитра хрома + цвет текста статуса).
+The storage format: the PNG that `qa::png` writes (an in-house codec without external
+crates). The M.A.X. frames are 8-bit paletted graphics, so at ≤256 colors
+an indexed PNG is written (1 byte/pixel + `PLTE`), otherwise truecolor.
+The result: **8 benchmarks ≈ 865 KiB** (the raw frames would be ~7 MB), the largest —
+`game.png` (~183 KiB, 257 colors: the chrome palette + the status text color).
 
-### Перегенерация эталонов (после осознанного визуального изменения)
+### Benchmark regeneration (after a deliberate visual change)
 
 ```sh
 cd max-brh
 
-# 1. снять кадры скриптом
+# 1. shoot the frames with the script
 cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa ../max-brh-qa/out/visual-screens
 
-# 2. посмотреть, что изменилось (без --update эталоны не трогаются)
+# 2. see what changed (without --update the benchmarks are untouched)
 cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
-#    → ДРЕЙФ name.png: N пикселей (M %), diff ../max-brh-qa/out/visual-screens/diff-name.png
+#    → ДРЕЙФ name.png: N пикселей (M %), diff ../max-brh-qa/out/visual-screens/diff-name.png   (quoted output, RU: "DRIFT name.png: N pixels (M %), diff ...")
 
-# 3. глазами проверить diff-*.png: изменение ожидаемое?
+# 3. inspect the diff-*.png with your eyes: is the change expected?
 
-# 4. зафиксировать новые эталоны и закоммитить их вместе с изменением
+# 4. fix the new benchmarks and commit them together with the change
 cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden --update
 git add ../max-brh-qa/golden && git commit -m "..."
 ```
 
-Правило: эталоны **не** обновляются «чтобы CI стал зелёным». Сначала
-объясняется дрейф (баг это или осознанное изменение), потом обновляются
-эталоны — в том же коммите, что и изменение рендера.
+The rule: the benchmarks are **not** updated "to make CI green". First
+the drift is explained (a bug or a deliberate change), then the benchmarks
+are updated — in the same commit as the render change.
 
-Опции `qa_golden_check`: `--threshold N` (порог по каналу, по умолчанию 30),
-`--ratio R` (доля пикселей, по умолчанию 0.01), `--diff-dir DIR`, `--update`.
+The `qa_golden_check` options: `--threshold N` (the per-channel threshold, default 30),
+`--ratio R` (the pixel fraction, default 0.01), `--diff-dir DIR`, `--update`.
 
-## CI (слой 4)
+## CI (layer 4)
 
-`ci.sh` (Docker `rust:1.94.0-bookworm`) содержит стадии `1/4` (cargo
-check/test), `2/4` (Horizon), `3/4` — QA-сценарии и golden, `4/4` — soak:
+`ci.sh` (Docker `rust:1.94.0-bookworm`) has the `1/4` (cargo
+check/test), `2/4` (Horizon), `3/4` — the QA scenarios and golden, `4/4` — soak stages:
 
 ```sh
-# 3/4: сценарии + golden
+# 3/4: the scenarios + golden
 cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full
 cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/hs-2.qa ../max-brh-qa/out/hs-2
 cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/visual-screens.qa ../max-brh-qa/out/visual-screens
@@ -468,54 +468,54 @@ cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-b
 cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/missile-line ../max-brh-qa/golden/missile-line
 cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/build-cancel ../max-brh-qa/golden/build-cancel
 
-# 4/4: soak (100 ходов QA + 120 ходов headless; профиль и память в лог)
+# 4/4: soak (100 QA turns + 120 headless turns; the profile and memory into the log)
 MAX_TICK_PROFILE=1 cargo run -q -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/soak-100.qa ../max-brh-qa/out/soak-100
 cargo run -q -p max_app --no-default-features --example soak_headless -- --turns 120 --out ../max-brh-qa/out/soak-headless
 ```
 
-`set -e` + exit 1 у `qa_run`/`soak_headless`/`qa_golden_check` = красный CI.
-Каталог `max-brh-qa/out/` (логи, кадры, diff, `*.mxs`, `soak.txt`) в git не попадает.
-В GitHub Actions `soak` — отдельный job (`timeout-minutes: 45`, не на PR); при
-падении стадии логи и кадры уходят артефактом `qa-artifacts`.
+`set -e` + exit 1 of `qa_run`/`soak_headless`/`qa_golden_check` = red CI.
+The `max-brh-qa/out/` directory (logs, frames, diffs, `*.mxs`, `soak.txt`) does not go into git.
+In GitHub Actions `soak` is a separate job (`timeout-minutes: 45`, not on PRs); on
+a stage failure the logs and frames go as the `qa-artifacts` artifact.
 
-## Тесты драйвера (слой 1 для слоя 2)
+## The driver tests (layer 1 for layer 2)
 
-* `src/qa/script.rs` (unit) — парсер: все команды, операторы, координаты,
-  ошибки с номером строки;
-* `src/qa/png.rs` (unit) — PNG round-trip, палитровый и truecolor режимы,
-  CRC/Adler, компаратор;
-* `src/qa/runner.rs` (unit) — конфиг, клиент лобби, имена экранов/фаз;
-* `tests/qa_driver.rs` (integration) — все команды парсера, прогон
-  `../max-brh-qa/scripts/sp-full.qa` целиком, падение `assert` → `passed=false` (в CLI → exit 1),
-  `load` V70-сейва, PNG/golden round-trip.
+* `src/qa/script.rs` (unit) — the parser: all commands, operators, coordinates,
+  errors with the line number;
+* `src/qa/png.rs` (unit) — the PNG round-trip, the paletted and truecolor modes,
+  CRC/Adler, the comparator;
+* `src/qa/runner.rs` (unit) — the config, the lobby client, the screen/phase names;
+* `tests/qa_driver.rs` (integration) — all parser commands, a full run of
+  `../max-brh-qa/scripts/sp-full.qa`, an `assert` failure → `passed=false` (in the CLI → exit 1),
+  a V70-save `load`, the PNG/golden round-trip.
 
 ```sh
 cd max-brh && cargo test -p max_app --lib qa:: && cargo test -p max_app --test qa_driver
 ```
 
-## Ограничения
+## Limitations
 
-* **`load` понимает только V70** (`*.CAM`): у контейнера `MXLS` (команда
-  `save`) нет десериализатора состояния — см. `max-brh-docs/plan-modes.md`; `save`
-  проверяется round-trip'ом в `tests/local_sp.rs` и здесь пишется как артефакт.
-* **Сеть не поднимается**: `menu join` использует заглушку клиента лобби
-  (`QaMenuClient`, 2 детерминированные игры) — слой 4 (`live-smoke.sh`)
-  остаётся отдельным релизным гейтом.
-* **PNG-декодер** понимает `stored` и `fixed Huffman` блоки deflate — то, что
-  пишет `qa::png`. Динамический Huffman (вывод `libpng`/`optipng`) отклоняется:
-  эталоны перегенерируются только через `qa_run`, не сторонними утилитами.
-* **Элиминация ИИ** скриптом недостижима (нет команды урона) — `victory.qa`
-  побеждает по условию партии, см. выше.
-* Ходы ИИ прокручиваются рамками кадров (`App::local_update(0.0)`), поэтому
-  прогон детерминирован: два прогона `visual-screens.qa` дают 0 отличающихся
-  пикселей (проверено).
+* **`load` understands only V70** (`*.CAM`): the `MXLS` container (the `save`
+  command) has no state deserializer — see `max-brh-docs/plan-modes.md`; `save`
+  is checked by the round-trip in `tests/local_sp.rs` and here is written as an artifact.
+* **The network is not started**: `menu join` uses the lobby-client stub
+  (`QaMenuClient`, 2 deterministic games) — layer 4 (`live-smoke.sh`)
+  stays a separate release gate.
+* **The PNG decoder** understands the `stored` and `fixed Huffman` deflate blocks — what
+  `qa::png` writes. Dynamic Huffman (the `libpng`/`optipng` output) is rejected:
+  the benchmarks are regenerated only through `qa_run`, not by third-party utilities.
+* **Eliminating the AI** by a script is unreachable (no damage command) — `victory.qa`
+  wins by the game condition, see above.
+* The AI turns are spun through frame loops (`App::local_update(0.0)`), so
+  the run is deterministic: two `visual-screens.qa` runs give 0 differing
+  pixels (verified).
 
-## Как добавить сценарий
+## How to add a scenario
 
-1. Создать `../max-brh-qa/scripts/NAME.qa` (формат выше), координаты брать из кадров
-   (`shot` + просмотр PNG).
-2. Прогнать локально: `cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/NAME.qa ../max-brh-qa/out/NAME`.
-3. Если сценарий проверяет экран, который должен быть в golden — добавить
-   `shot` в `visual-screens.qa` (не в новый файл), перегенерировать эталоны.
-4. Добавить прогон в `ci.sh` (стадия 3/4 — обычные сценарии, 4/4 — soak) и
-   `.github/workflows/ci.yml` (job `qa` / `soak`).
+1. Create `../max-brh-qa/scripts/NAME.qa` (the format above), take the coordinates from the frames
+   (`shot` + viewing the PNG).
+2. Run locally: `cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/NAME.qa ../max-brh-qa/out/NAME`.
+3. If the scenario checks a screen that must be in golden — add
+   the `shot` to `visual-screens.qa` (not to a new file), regenerate the benchmarks.
+4. Add the run to `ci.sh` (the 3/4 stage — the ordinary scenarios, 4/4 — soak) and
+   `.github/workflows/ci.yml` (the `qa` / `soak` jobs).

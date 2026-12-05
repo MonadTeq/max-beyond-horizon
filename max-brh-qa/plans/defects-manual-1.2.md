@@ -1,15 +1,15 @@
-# Протокол дефектов ручного прогона 1.2 (SP против ИИ)
+# The 1.2 manual-run defect log (SP against the AI)
 
-Дата: 2026-11-24. Режим: одиночная игра против ИИ.
+Date: 2026-11-24. Mode: single-player against the AI.
 
-| # | Дефект | Симптом (КАК ДОЛЖНО быть → что сейчас) | Область |
+| # | Defect | Symptom (HOW IT SHOULD BE → what it is now) | Area |
 |---|---|---|---|
-| 1 | Самолёты «ползают» | ✅ исправлено `a5979ab` | — |
-| 2 | Авто-разведка сурвейера | ✅ исправлено `a5979ab` | — |
-| 3 | Самолёты не тратят скорость | ✅ исправлено `a5979ab` | — |
-| 4 | Учёт ресурсов комплекса | **ёмкость подключённых шахт ДОЛЖНА учитываться** в общем хранении raw → сейчас не учитывается | complex/cargo |
-| 5 | Распределение ресурсов комплекса | **аллокация ДОЛЖНА идти в рамках всего комплекса** → сейчас не так | alloc |
-| 6 | Автораспределение в конце хода | при нехватке энергии и наличии невключённых источников — попытка перераспределить топливо за счёт сокращения добычи raw/gold | power/cargo |
-| 7 | Сетка (GRID) | **пограничные клетки перекрываются игровым UI** → юнит может уехать за карту; сетка должна покрывать всю играбельную зону | render/map |
+| 1 | Planes "crawl" | ✅ fixed `a5979ab` | — |
+| 2 | The surveyor auto-recon | ✅ fixed `a5979ab` | — |
+| 3 | Planes do not spend speed | ✅ fixed `a5979ab` | — |
+| 4 | The complex resource accounting | **the connected mines' capacity MUST count** toward the total raw storage → it currently does not | complex/cargo |
+| 5 | The complex resource distribution | **the allocation MUST run across the whole complex** → it currently does not | alloc |
+| 6 | The end-of-turn auto-allocation | on a power shortage with unpowered sources present — an attempt to redistribute fuel by cutting the raw/gold mining | power/cargo |
+| 7 | The grid (GRID) | **the border cells are covered by the game UI** → a unit can drive off the map; the grid must cover the whole playable area | render/map |
 
-Статус: #1–3 исправлены; #4–7 передано Разработчику.
+Status: #1–3 fixed; #4–7 handed to the Developer.
