@@ -1,125 +1,125 @@
 # M.A.X. : Beyond Rust Horizon
 
-**M.A.X. : Beyond Rust Horizon** — ремейк игры **M.A.X.: Mechanized Assault & Exploration**
-(Interplay, 1996), переписанный на **Rust**, с серверной инфраструктурой **Horizon** и
-визуальным паритетом **1:1 с оригиналом**.
+**M.A.X. : Beyond Rust Horizon** — a remake of the game **M.A.X.: Mechanized Assault & Exploration**
+(Interplay, 1996), rewritten in **Rust**, with the **Horizon** server infrastructure and
+**1:1 visual parity with the original**.
 
-В основе ремейка — два **референса**, которые в процессе разработки **не меняются** и
-используются для сверки игровых механик:
+The remake is based on two **references** that are **not modified** during development
+and serve for cross-checking the game mechanics:
 
-- оригинальная игра **M.A.X.** (Interplay, 1996);
-- порт **M.A.X. Port** (klei1984) — канонический C++-код логики и визуала.
+- the original **M.A.X.** game (Interplay, 1996);
+- the **M.A.X. Port** port (klei1984) — the canonical C++ code of the logic and the visuals.
 
-**Проект называется «M.A.X. : Beyond Rust Horizon»** (сокращённо **BRH** — от
-*Beyond Rust Horizon*). Отсюда префикс каталогов `max-brh*` и имя бинарника
-`max-brh(.exe)`. Полный глоссарий терминов и сокращений —
+**The project is called "M.A.X. : Beyond Rust Horizon"** (abbreviated **BRH** — from
+*Beyond Rust Horizon*). Hence the `max-brh*` directory prefix and the binary name
+`max-brh(.exe)`. The full glossary of terms and abbreviations —
 [max-brh-docs/glossary.md](max-brh-docs/glossary.md).
 
 M.A.X. COPYRIGHT (C) 1996 INTERPLAY PRODUCTIONS. ALL RIGHTS RESERVED.
-Для игры требуются оригинальные данные (`MAX.RES`, `PATCHES.RES`, `COLOR.PAL`, карты `.WRL`, звуки `.SPW`) — они не входят в репозиторий.
+The game requires the original data (`MAX.RES`, `PATCHES.RES`, `COLOR.PAL`, `.WRL` maps, `.SPW` sounds) — they are not part of the repository.
 
 ---
 
-## Ремейк на базе оригинала и M.A.X. Port
+## A remake on top of the original and M.A.X. Port
 
-Оригинальная **M.A.X.** и порт **M.A.X. Port** ([klei1984/max](https://github.com/klei1984/max)) —
-два референса, которые не изменяются в ходе разработки и служат для сверки игровых
-механик. Ремейк **не является переносом** 1:1, а представляет собой переосмысление
-клиента:
+The original **M.A.X.** and the **M.A.X. Port** port ([klei1984/max](https://github.com/klei1984/max)) —
+are two references that stay unchanged throughout development and serve for cross-checking the game
+mechanics. The remake **is not a 1:1 port**, but a reimagining of the
+client:
 
-| Аспект | M.A.X. Port (референс) | Ремейк (BRH) |
+| Aspect | M.A.X. Port (reference) | Remake (BRH) |
 |---|---|---|
-| Язык клиента | C++ (порт оригинального кода) | **Rust**, чистая модульная архитектура |
-| Архитектура | монолит порта | `max_core` (симуляция) / `max_net` / `max_assets` / `max_render` / `max_app` — строгие границы |
-| Сеть | P2P-меш, ENet | **серверная звезда через Horizon**: gRPC-лобби (protobuf) + headless-арбитр, релей пакетов, подписанные тикеты |
-| Серверная инфраструктура | — | **Horizon** (Rust): лобби и администрирование, сессии, масштабирование (docker compose) |
-| Согласованность | lockstep в исходном виде | lockstep с **бит-в-бит верификацией** (RNG-векторы, CRC-барьеры, C++-эталоны) |
-| Качество | ручное | **QA-инфраструктура**: Test-Suite (179 TC), скриптовый драйвер, golden-кадры, CI, запись сценариев вручную |
-| RE-база | частная IDA-база автора | собственная RE-база (`max-original-dasm/`) + оракулы C++ |
+| Client language | C++ (a port of the original code) | **Rust**, a clean modular architecture |
+| Architecture | the port's monolith | `max_core` (simulation) / `max_net` / `max_assets` / `max_render` / `max_app` — strict boundaries |
+| Network | P2P mesh, ENet | **a server-side star through Horizon**: a gRPC lobby (protobuf) + a headless arbiter, packet relay, signed tickets |
+| Server infrastructure | — | **Horizon** (Rust): lobby and administration, sessions, scaling (docker compose) |
+| Consistency | lockstep in its original form | lockstep with **bit-for-bit verification** (RNG vectors, CRC barriers, C++ reference outputs) |
+| Quality | manual | **QA infrastructure**: Test-Suite (179 TC), a scripted driver, golden frames, CI, manual scenario recording |
+| RE base | the author's private IDA base | an in-house RE base (`max-original-dasm/`) + the C++ oracles |
 
-Оригинал и M.A.X. Port используются как **референсы** (каноническая логика и визуал) и
-**не изменяются**; headless-арбитр для сетевых сессий собирается из `max-cpp-port` (режим `--server`).
+The original and M.A.X. Port are used as **references** (canonical logic and visuals) and
+**are not modified**; the headless arbiter for network sessions is built from `max-cpp-port` (the `--server` mode).
 
-## Принципиально новое
+## Fundamentally new
 
-1. **Rust-переписывание с детерминизмом**: вся симуляция (карта, юниты, приказы,
-   бой, пути, ИИ с 44 классами задач, победа/поражение) портирована бит-в-бит с
-   C++ (RNG Xoshiro128\*\* 1:1, CRC16 барьеров, мини-реплей совпал побайтово).
-2. **Три режима игры**: одиночная против ИИ, hot-seat 2–4 игрока на одном ПК,
-   сетевая через Horizon.
-3. **Бинарные протоколы**: protobuf/gRPC для Horizon, плоские LE-пакеты для сессии.
-4. **Визуальный паритет 1:1**: тайлы карт, спрайты, окно FRAMEPIC, панели,
-   оригинальные шрифты GNW, курсоры, меню — из оригинальных ресурсов.
-5. **Автоматическое QA**: 780+ тестов, скриптовые UI-сценарии (включая
-   `upgrade.qa`/`research.qa`), golden-кадры, сетевой smoke-тест в CI.
+1. **A Rust rewrite with determinism**: the whole simulation (map, units, orders,
+   combat, paths, AI with 44 task classes, victory/defeat) is ported bit-for-bit from
+   C++ (RNG Xoshiro128\*\* 1:1, CRC16 barriers, a mini-replay matched byte-for-byte).
+2. **Three game modes**: single-player against the AI, 2–4 player hot-seat on one PC,
+   networked through Horizon.
+3. **Binary protocols**: protobuf/gRPC for Horizon, flat LE packets for a session.
+4. **1:1 visual parity**: map tiles, sprites, the FRAMEPIC window, panels,
+   the original GNW fonts, cursors, menus — from the original resources.
+5. **Automated QA**: 780+ tests, scripted UI scenarios (including
+   `upgrade.qa`/`research.qa`), golden frames, a network smoke test in CI.
 
-## Структура репозитория
+## Repository structure
 
-| Каталог | Назначение |
+| Directory | Purpose |
 |---|---|
-| `max-brh/` | Rust-клиент (workspace: core/net/assets/render/app) |
-| ~~`max-brh-server/`~~ | выделенный сервер **приостановлен** (решение владельца 2026-12-05: фокус на клиенте; gRPC-схемы — `max-brh/proto/`, доки — `max-brh-docs/architecture/server/`) |
-| `max-brh-docs/` | проектная документация: `architecture/`, `analysis/`, `qa/`, `development/` |
-| `max-brh-qa/` | QA: Test-Suite, сценарии, golden, драйверы |
-| `max-brh-qa-tools/` | QA-утилиты: `max-resources-viewer`, `max-resources-exporter` |
-| `max-brh-assets/` | референс/ремастер: `images/`, `units/`, `text/` |
+| `max-brh/` | the Rust client (workspace: core/net/assets/render/app) |
+| ~~`max-brh-server/`~~ | the dedicated server is **suspended** (owner decision 2026-12-05: focus on the client; gRPC schemas — `max-brh/proto/`, docs — `max-brh-docs/architecture/server/`) |
+| `max-brh-docs/` | project documentation: `architecture/`, `analysis/`, `qa/`, `development/` |
+| `max-brh-qa/` | QA: Test-Suite, scenarios, golden, drivers |
+| `max-brh-qa-tools/` | QA utilities: `max-resources-viewer`, `max-resources-exporter` |
+| `max-brh-assets/` | reference/remaster: `images/`, `units/`, `text/` |
 | `max-brh-cicd/` | CI/CD: `ci.sh` + `scripts/` |
-| `max-cpp-port/` | оракул: канонический M.A.X. Port (git-субмодуль, неизменяемый) |
-| `max-cpp-port-docs/` | документация автора (сайт, формат сохранений V70) |
-| `max-original/`, `max-original-dasm/` | оригинальная игра и RE-артефакты |
-| `max-unity-client/` | Unity-прототип |
-| `build/`, `bin/` | временные сборки, артефакты (`bin/` можно удалить) |
+| `max-cpp-port/` | an oracle: the canonical M.A.X. Port (a git submodule, immutable) |
+| `max-cpp-port-docs/` | the author's documentation (site, the V70 save format) |
+| `max-original/`, `max-original-dasm/` | the original game and RE artifacts |
+| `max-unity-client/` | the Unity prototype |
+| `build/`, `bin/` | temporary builds, artifacts (`bin/` can be deleted) |
 
-## Собрать
+## Build
 
-Краткое руководство — в [max-brh-docs/development/build.md](max-brh-docs/development/build.md). Основные команды:
+The short guide — [max-brh-docs/development/build.md](max-brh-docs/development/build.md). Main commands:
 
 ```sh
-bash ci.sh                                   # тесты + QA + golden (Docker)
-powershell -File max-brh-cicd\scripts\build-windows-console.ps1   # Windows консольная сборка клиента (нативный MSVC, без Docker/mingw)
-powershell -File max-brh-cicd\scripts\build-windows-ui.ps1   # Windows игровая сборка (MSVC+vcpkg)
-bash release.sh                              # Linux-сборка + архив
-docker compose up -d --build                 # сервер Horizon
+bash ci.sh                                   # tests + QA + golden (Docker)
+powershell -File max-brh-cicd\scripts\build-windows-console.ps1   # Windows console client build (native MSVC, no Docker/mingw)
+powershell -File max-brh-cicd\scripts\build-windows-ui.ps1   # Windows game build (MSVC+vcpkg)
+bash release.sh                              # Linux build + archive
+docker compose up -d --build                 # the Horizon server
 ```
 
-Docker для Windows-сборок не требуется: обе сборки выполняются нативной MSVC-сборкой
-на хосте (консольная сборка клиента —
-`bin\release\max_app-0.1.28-alpha-windows-x86_64.zip`, игровая сборка —
+Docker is not required for the Windows builds: both builds are performed by a native MSVC build
+on the host (the console client build —
+`bin\release\max_app-0.1.28-alpha-windows-x86_64.zip`, the game build —
 `…-windows-x86_64-ui.zip`).
 
-Необходимые инструменты и библиотеки — там же (Rust 1.94, MSVC+vcpkg/SDL3, Docker,
-Python 3; стек: tonic/prost, vendored ENet 1.3.18, SDL3, rodio).
+The required tools and libraries are listed there as well (Rust 1.94, MSVC+vcpkg/SDL3, Docker,
+Python 3; stack: tonic/prost, vendored ENet 1.3.18, SDL3, rodio).
 
-## Запустить (как играть)
+## Run (how to play)
 
 ```powershell
-# одиночная / hot-seat (окно; без флагов — GUI, --ui — совместимый alias):
+# single-player / hot-seat (a window; without flags — GUI, --ui — a compatible alias):
 bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe
-#   New Game — одиночная против ИИ; Multiplayer Game → Hot Seat Game — 2–4 игрока.
-#   После экрана Players: мобилизация (покупка юнитов, cargo, апгрейды —
-#   переключатель Buy Units/Upgrades) → выбор точки высадки.
-#   LMB — выбрать юнит; RMB — движение; клик по врагу — атака; T — чат; End Turn.
-#   U — покупные апгрейды (форма, золото); O — питание юнита (Research Center
-#   включает исследование темы); R — ResearchMenu (распределение центров по
-#   темам); ? — помощь (GAME_SCREEN_SETUP); B — BuildMenu.
-#   Кнопки ?/Help в меню и мобилизации открывают окна помощи (OPTIONS_SETUP,
+#   New Game — single-player against the AI; Multiplayer Game → Hot Seat Game — 2–4 players.
+#   After the Players screen: mobilization (buying units, cargo, upgrades —
+#   the Buy Units/Upgrades toggle) → picking the landing point.
+#   LMB — select a unit; RMB — movement; clicking an enemy — attack; T — chat; End Turn.
+#   U — purchasable upgrades (form, gold); O — unit power (a Research Center
+#   enables researching a topic); R — ResearchMenu (assigning centers to
+#   topics); ? — help (GAME_SCREEN_SETUP); B — BuildMenu.
+#   The ?/Help buttons in the menu and mobilization open help windows (OPTIONS_SETUP,
 #   PLANET_SETUP, NEW_GAME_SETUP, CARGO_SETUP).
 
-# сетевая: сначала docker compose up -d --build, затем в меню Host/Join Network Game.
+# networked: first docker compose up -d --build, then Host/Join Network Game in the menu.
 ```
 
-Игровая сборка (`bin\release\max_app-*-windows-x86_64-ui\max-brh.exe`) — подсистема
-Windows (GUI): двойной щелчок открывает окно без консоли; параметры `--help`/`--demo`
-отображаются только при перенаправлении вывода (`max-brh.exe --help > help.txt`).
-Вывод для терминала и CI обеспечивает консольная сборка клиента
-`bin\release\max_app-*-windows-x86_64.zip` (подсистема Console).
+The game build (`bin\release\max_app-*-windows-x86_64-ui\max-brh.exe`) — the Windows
+(GUI) subsystem: a double click opens a window without a console; the `--help`/`--demo`
+parameters are shown only when the output is redirected (`max-brh.exe --help > help.txt`).
+Terminal and CI output is provided by the console client build
+`bin\release\max_app-*-windows-x86_64.zip` (the Console subsystem).
 
-Подробное описание: [max-brh-docs/development/build.md](max-brh-docs/development/build.md) (раздел «Запуск»).
+Details: [max-brh-docs/development/build.md](max-brh-docs/development/build.md) (the "Run" section).
 
-## Документация
+## Documentation
 
-- **Architecture**: [max-brh-docs/architecture/](max-brh-docs/architecture/) — протоколы, модель состояния, режимы игры, барьеры.
-- **Analysis**: [max-brh-docs/analysis/](max-brh-docs/analysis/) — визуальный паритет, реверс-инжиниринг.
-- **QA**: [max-brh-docs/qa/](max-brh-docs/qa/) и [max-brh-qa/](max-brh-qa/) — Test-Suite, драйверы, golden.
-- **Development**: [max-brh-docs/development/](max-brh-docs/development/) — планы, сборка, чек-лист релиза.
-- История изменений: [CHANGELOG.md](CHANGELOG.md). Лицензия: [LICENSE](LICENSE).
+- **Architecture**: [max-brh-docs/architecture/](max-brh-docs/architecture/) — protocols, the state model, game modes, barriers.
+- **Analysis**: [max-brh-docs/analysis/](max-brh-docs/analysis/) — visual parity, reverse engineering.
+- **QA**: [max-brh-docs/qa/](max-brh-docs/qa/) and [max-brh-qa/](max-brh-qa/) — Test-Suite, drivers, golden.
+- **Development**: [max-brh-docs/development/](max-brh-docs/development/) — plans, build, the release checklist.
+- Change history: [CHANGELOG.md](CHANGELOG.md). License: [LICENSE](LICENSE).
