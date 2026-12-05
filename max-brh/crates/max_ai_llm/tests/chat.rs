@@ -1,4 +1,4 @@
-//! Gate (f) of phase P2: an LLM chat line is `Command::Chat`, sanitized and rate-limited
+//! Gate (f) of phase F2: an LLM chat line is `Command::Chat`, sanitized and rate-limited
 //! (owner decision 2026-09.0 item 3 / §4.4 item 4).
 
 mod support;

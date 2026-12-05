@@ -1,4 +1,4 @@
-//! Gate (d) of phase P2: the token budgets of §5.3 — trimming, `Pass`, match exhaustion.
+//! Gate (d) of phase F2: the token budgets of §5.3 — trimming, `Pass`, match exhaustion.
 
 mod support;
 

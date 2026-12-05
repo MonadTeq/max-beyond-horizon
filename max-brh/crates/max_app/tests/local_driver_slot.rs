@@ -1,6 +1,6 @@
-//! M-AI (P1): a local match whose computer slot is led by an external driver.
+//! M-AI (F1): a local match whose computer slot is led by an external driver.
 //!
-//! `max-brh-docs/architecture/ai-plugin-design.md` §6.3 and §7 (phase P1). What is
+//! `max-brh-docs/architecture/ai-plugin-design.md` §6.3 and §7 (phase F1). What is
 //! checked end to end, through the real application:
 //!
 //! 1. the setup form offers the driver choice on a `Computer` slot and writes it into

@@ -399,8 +399,11 @@ Norms (new, summary):
 - [C] Prompt budgets, `Pass` on exhaustion, chat rate limit — per
   F2 gates (`max_ai_llm`).
 - [O] Gate/phase markers in comments — Latin script: `G1/G2`, `F1/F2`
-  (decision 2); Cyrillic identifier tags in strings/manifests — do not touch
-  without a separate decision.
+  (decision 2). The phase letter is **`F`** (`F1`, `F2`, …), never `P`: the
+  Phase 1.1 pass wrongly wrote `Ф1/Ф2 → P1/P2`, corrected to `F1/F2`.
+  `P1–P5` are order-payload levels and `P2P` is the host mode — separate
+  namespaces, not phase markers. Cyrillic identifier tags in
+  strings/manifests — do not touch without a separate decision.
 
 ## 7. Owner decisions (2026-12-05)
 

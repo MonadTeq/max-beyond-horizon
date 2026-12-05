@@ -64,7 +64,7 @@ fn the_registry_knows_the_reference_drivers() {
     assert_eq!(driver.manifest().fairness, max_drivers::Fairness::Fair);
     assert_eq!(driver_label(&reference), "bt-tree training");
 
-    // P2: an `llm.<model>` id names the adapter; the slot settings come from the
+    // F2: an `llm.<model>` id names the adapter; the slot settings come from the
     // `SlotProviders` document at install time (`driver_by_id` only proves the id).
     let llm = max_drivers::DriverId::new("llm.deepseek-chat");
     assert!(driver_by_id(&llm).is_some());

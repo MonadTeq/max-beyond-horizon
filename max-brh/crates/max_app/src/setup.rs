@@ -2090,7 +2090,7 @@ fn draw_players(
                 blit_simple_anchored(frame, palette, logo, rect.ulx + 41, rect.uly + 40, true);
         }
 
-        // M-AI (P1): the driver of the slot is port-only state — the badge under the
+        // M-AI (F1): the driver of the slot is port-only state — the badge under the
         // slot's `Computer` button shows it without `--debug-text`
         // (`ai-plugin-design.md` §6.3). The right click cycles
         // `builtin` → `plugin` → `bt-tree` → `llm.*`, so the owner sees the result
@@ -2136,7 +2136,7 @@ fn draw_players(
         );
     }
 
-    // M-AI (P1): the driver choice of the computer slots is surfaced here. The line
+    // M-AI (F1): the driver choice of the computer slots is surfaced here. The line
     // goes through `draw_status`, i.e. it is chrome that appears only with
     // `--debug-text`/`MAXBRH_DEBUG_TEXT`; the `CHOSPLYR` screen itself keeps its three
     // original buttons and its golden frame is unchanged (`ai-plugin-design.md` §6.3).

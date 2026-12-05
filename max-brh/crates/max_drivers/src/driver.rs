@@ -3,7 +3,7 @@
 //! `ai-plugin-design.md` §4.1. The contract is a **synchronous poll**: the host
 //! calls it once per frame/turn, the driver owns whatever background work it needs
 //! (an LLM adapter holds its own tokio task and drops results into an internal
-//! queue). That keeps the trait object-safe, usable from a WASM host (phase P4) and
+//! queue). That keeps the trait object-safe, usable from a WASM host (phase F4) and
 //! perfectly predictable on the host side; all **time** belongs to the host
 //! (§4.1, N6/N9) — the driver does not know a timeout exists.
 

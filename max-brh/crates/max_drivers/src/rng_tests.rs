@@ -1,6 +1,6 @@
 //! Unit tests of the driver's own generator (`ai-plugin-design.md` §4.6.6).
 //!
-//! The property under test is the P2 gate the design names: the seed is a deterministic
+//! The property under test is the F2 gate the design names: the seed is a deterministic
 //! function of `(match_seed, driver_id, slot, DRIVER_API_VERSION)` — no wall-clock, no
 //! `DefaultHasher`, no `GameState` — and the stream is reproducible.
 

@@ -36,7 +36,7 @@ use crate::settings::BtTreeSettings;
 
 /// Builds a driver by its id, or `None` when this build does not know it.
 ///
-/// Phase P1 ships the deterministic scripted demo; phase P2 adds the reference
+/// Phase F1 ships the deterministic scripted demo; phase F2 adds the reference
 /// behavior tree and the LLM adapter. An `llm.*` id needs the slot's
 /// [`SlotProviders`] document to build a configured driver, so
 /// [`install_local_drivers_with`] resolves it; this constructor stays for callers

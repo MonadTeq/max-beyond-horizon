@@ -1,4 +1,4 @@
-//! The P2 gates of the event-driven driver adapter (`ai-plugin-design.md` §4.6.4):
+//! The F2 gates of the event-driven driver adapter (`ai-plugin-design.md` §4.6.4):
 //! **non-blocking**, **determinism of the driver RNG**, **watchdog** and the
 //! **thread-agnostic engine**.
 //!

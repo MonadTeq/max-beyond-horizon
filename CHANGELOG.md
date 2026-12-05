@@ -20,7 +20,8 @@
   владельца 2026-12-05, `conventions.md`). Механические правки без изменения
   поведения: все комментарии кода/скриптов — на английском (544 нарушения в
   60 файлах, `check_comments_language.py` — 0), маркеры `Г1/Г2 → G1/G2`,
-  `Ф1/Ф2 → P1/P2`; `.gitignore`/`.gitattributes` — UTF-8 без BOM и с EN;
+  `Ф1/Ф2 → F1/F2` (первый проход ошибочно писал `P1/P2` — исправлено,
+  буква маркера фазы — `F`); `.gitignore`/`.gitattributes` — UTF-8 без BOM и с EN;
   остатки `max-brh-server`, вложенный `max_assets/crates/max_assets/`,
   `preferences.ini` и второй QA-каталог удалены (единый `max-brh-qa/out/`);
   CI-замки в `ci.yml`: `cargo fmt --check`, clippy (отчёт), комментарии,

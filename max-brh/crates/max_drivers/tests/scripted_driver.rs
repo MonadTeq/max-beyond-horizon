@@ -1,6 +1,6 @@
 //! Gate **G2**: the scripted driver is deterministic.
 //!
-//! `ai-plugin-design.md` §7 (phase P1): two runs with one seed produce identical
+//! `ai-plugin-design.md` §7 (phase F1): two runs with one seed produce identical
 //! `snapshot_bytes`, `state_checksum` and `replay_digest_crc`. The test runs a whole
 //! match through the real machinery — the team-turn machine, `SlotDriver::External`,
 //! `DriverHost`, the ownership filter, and the ordinary command channel

@@ -1,6 +1,6 @@
 //! `max_core::observer::PlayerView` — the player-visible projection of the state.
 //!
-//! Acceptance gates of `ai-plugin-design.md` §7 (phase P1):
+//! Acceptance gates of `ai-plugin-design.md` §7 (phase F1):
 //!
 //! * **G3** — in the `FogOfWar` projection there are no units hidden from the
 //!   observing team: the hidden unit is absent from both unit lists and from the

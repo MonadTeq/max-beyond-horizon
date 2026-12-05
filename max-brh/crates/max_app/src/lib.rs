@@ -664,7 +664,7 @@ impl fmt::Display for AppDigest {
 /// digest) works without assets too: the map is rendered in a simplified way, units —
 /// with team markers.
 ///
-/// `Clone` was dropped together with the modular-AI layer (P1): the match owns a
+/// `Clone` was dropped together with the modular-AI layer (F1): the match owns a
 /// [`max_drivers::DriverHost`], and a driver is a process/thread-bound adapter
 /// (`Box<dyn PlayerDriver>`) that must not be duplicated by a state copy — a cloned
 /// application would silently lead the same slot with two drivers. No caller cloned
@@ -706,7 +706,7 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     hud: hud::HudState,
     /// M-SP local match state (`None` — network/demo/menu).
     pub(crate) local: Option<local::LocalGame>,
-    /// M-AI (P1): the drivers of this match (`ai-plugin-design.md` §3.2/§4).
+    /// M-AI (F1): the drivers of this match (`ai-plugin-design.md` §3.2/§4).
     ///
     /// Empty in a match without external drivers, so a default match keeps the
     /// port's own AI for every computer slot (gate G1). The host is application

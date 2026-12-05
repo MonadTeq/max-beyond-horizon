@@ -1,7 +1,7 @@
 //! The integration harness of the LLM gates: a mock OpenAI-compatible server and a
 //! deterministic match world with one LLM-led slot.
 //!
-//! `ai-plugin-design.md` §7 (phase P2) requires the LLM path to be proven **without a
+//! `ai-plugin-design.md` §7 (phase F2) requires the LLM path to be proven **without a
 //! real API**: the gates drive the adapter against `127.0.0.1` and assert on the
 //! commands, the statuses and the replay, never on a provider.
 

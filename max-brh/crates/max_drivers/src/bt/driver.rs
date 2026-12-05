@@ -20,7 +20,7 @@
 //! 4. **hold** — nothing to do; the tree asks the host to close the turn.
 //!
 //! Every branch is a pure function of the blackboard, so two runs of one match seed
-//! produce the same commands (the P2 determinism gate).
+//! produce the same commands (the F2 determinism gate).
 //!
 //! # Strategies as data
 //!
@@ -561,7 +561,7 @@ impl BtDriver {
 /// The synchronous form of the reference driver: the same engine without a thread.
 ///
 /// `ai-plugin-design.md` §4.6.4 item 5: the thread is an acceleration, never a
-/// dependency — the WASM tier (P4) and a host without threads use this form, and the
+/// dependency — the WASM tier (F4) and a host without threads use this form, and the
 /// engine behaves identically (the tests pin that).
 #[derive(Debug, Clone)]
 pub struct SyncBtDriver {

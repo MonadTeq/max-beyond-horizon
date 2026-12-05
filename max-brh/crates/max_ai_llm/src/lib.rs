@@ -3,8 +3,8 @@
 //! Design: `max-brh-docs/architecture/ai-plugin-design.md` §5 (the LLM path) and the
 //! owner decisions of §9.0: an **OpenAI-compatible** HTTP interface with a swappable
 //! provider, the provider/model/key configured **per slot** (N11), the LLM allowed to
-//! chat, and `BuiltinForTurn` as the default fallback. Phase P2 (`ai-plugin-design.md`
-//! §7.2) covers the event stream; this crate is the remaining part of P2 — the LLM
+//! chat, and `BuiltinForTurn` as the default fallback. Phase F2 (`ai-plugin-design.md`
+//! §7.2) covers the event stream; this crate is the remaining part of F2 — the LLM
 //! adapter.
 //!
 //! # The pipeline

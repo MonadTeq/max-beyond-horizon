@@ -1,7 +1,7 @@
 //! A local match with an LLM-led slot, driven through the real application and a mock
 //! provider.
 //!
-//! `max-brh-docs/architecture/ai-plugin-design.md` §6.3/§7 (phase P2): the setup
+//! `max-brh-docs/architecture/ai-plugin-design.md` §6.3/§7 (phase F2): the setup
 //! screen's `llm.<model>` choice is resolved against the `SlotProviders` document at
 //! match start, the adapter gets that slot, and the rest of the match keeps the port's
 //! built-in AI. The mock transport stands in for the provider: no network, no key.
