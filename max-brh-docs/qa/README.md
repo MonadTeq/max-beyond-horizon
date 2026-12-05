@@ -1,41 +1,41 @@
 # QA
 
-Центр обеспечения качества — каталог **`max-brh-qa/`** (все материалы QA расположены там):
+The quality-assurance hub is the **`max-brh-qa/`** directory (all the QA material lives there):
 
-## Правила процесса QA
+## QA process rules
 
-1. **Цели не закрываются без подтверждения человека.** Статус цели
-   («выполнено») в документации устанавливается только после того, как человек
-   явно подтвердил, что найденные ошибки исправлены и цель действительно можно
-   закрыть. Автоматические прогоны (тесты, QA-сценарии, golden, smoke) являются
-   необходимым, но **не достаточным** условием: решающее слово — за ручным
-   тестированием и явным согласием человека.
-2. **Ошибки из ручного тестирования фиксируются отдельно** и остаются открытыми
-   до подтверждения исправления.
+1. **Goals are not closed without a human confirmation.** A goal's status
+   ("done") is set in the documentation only after a human has
+   explicitly confirmed that the found defects are fixed and the goal really can
+   be closed. Automated runs (tests, QA scenarios, golden, smoke) are
+   a necessary but **not sufficient** condition: the deciding word belongs to manual
+   testing and the human's explicit agreement.
+2. **Defects from manual testing are recorded separately** and stay open
+   until the fix is confirmed.
 
-| Раздел | Где |
+| Section | Where |
 |---|---|
-| Стратегия QA и формат .qa-скриптов | `max-brh-qa/plans/qa-plan.md` |
-| Тест-кейсы (205 TC по 11 областям) | `max-brh-qa/suite/` |
-| .qa-сценарии | `max-brh-qa/scripts/` |
-| Golden-кадры (дрейф-гейт) | `max-brh-qa/golden/` |
-| Драйверы (qa_run, qa_golden_check, запись вручную) | `max-brh-qa/drivers/README.md` |
+| The QA strategy and the .qa-script format | `max-brh-qa/plans/qa-plan.md` |
+| Test cases (205 TC across 11 areas) | `max-brh-qa/suite/` |
+| .qa scenarios | `max-brh-qa/scripts/` |
+| Golden frames (the drift gate) | `max-brh-qa/golden/` |
+| Drivers (qa_run, qa_golden_check, manual recording) | `max-brh-qa/drivers/README.md` |
 
-Быстрый старт:
+Quick start:
 
 ```sh
-bash ci.sh                              # все тесты + QA-сценарии + golden
+bash ci.sh                              # all tests + QA scenarios + golden
 
-cd max-brh                             # примеры живут в workspace max-brh
-# (сценарий, каталог вывода); эталоны — ../max-brh-qa/golden
+cd max-brh                             # the examples live in the max-brh workspace
+# (a scenario, an output directory); the benchmarks — ../max-brh-qa/golden
 cargo run -p max_app --no-default-features --example qa_run -- ../max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp
 cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual ../max-brh-qa/golden
 ```
 
-`--no-default-features` — у `max_app` default-фичи включают GUI (`sdl-from-source`,
-SDL3 через CMake); QA-драйвер работает без SDL, поэтому собирается без них.
+`--no-default-features` — `max_app`'s default features include GUI (`sdl-from-source`,
+SDL3 through CMake); the QA driver works without SDL, so it is built without them.
 
-Запись сценария вручную: `max-brh.exe --record my.qa` — GUI открывается без
-флагов, действия пишутся в скрипт (см. `max-brh-qa/drivers/README.md`).
+Recording a scenario manually: `max-brh.exe --record my.qa` — the GUI opens without
+flags, the actions are written into the script (see `max-brh-qa/drivers/README.md`).
 
-Чек-лист релиза: `max-brh-docs/development/release-checklist.md`.
+The release checklist: `max-brh-docs/development/release-checklist.md`.
