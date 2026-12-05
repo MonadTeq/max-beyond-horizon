@@ -73,7 +73,10 @@ started=$(date +%s)
 # SDL/UI Stage A (A2): the render layer is read-only — the drawing modules must not hold
 # `&mut App`/`&mut GameUniverse` and a drawing function must not move the simulation
 # (`max-brh-docs/development/sdl-ui-integration.md` §3, A2).
-step "0/4 locks: max_net boundary + English code comments + read-only render layer + UTF-8/BOM + test placement"
+# The `insta` policy lock (Ar5, `max-brh-docs/conventions.md` §3.4): snapshots only in the
+# approved crate and under tests/snapshots/, the "why not golden" mark required, review
+# artifacts (*.snap.new/*.snap.pending) rejected.
+step "0/4 locks: max_net boundary + English code comments + read-only render layer + UTF-8/BOM + test placement + insta policy"
 bash "$ROOT/max-brh-cicd/scripts/check_maxnet_boundary.sh"
 PYTHON=""
 if command -v python3 >/dev/null 2>&1; then
@@ -86,8 +89,9 @@ if [ -n "$PYTHON" ]; then
     "$PYTHON" "$ROOT/max-brh-cicd/scripts/check_render_readonly.py"
     "$PYTHON" "$ROOT/max-brh-cicd/scripts/check_utf8_bom.py"
     "$PYTHON" "$ROOT/max-brh-cicd/scripts/check_test_placement.py"
+    "$PYTHON" "$ROOT/max-brh-cicd/scripts/check_insta_policy.py"
 else
-    echo "WARN: python not found — the Python locks (comments, render, UTF-8/BOM, test placement) skipped"
+    echo "WARN: python not found — the Python locks (comments, render, UTF-8/BOM, test placement, insta policy) skipped"
 fi
 
 step "1/4 max-brh: cargo check + nextest (PR-fast lane; sound/headless feature lanes)"

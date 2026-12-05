@@ -18,6 +18,22 @@
 
 ### Changed
 
+- **Restructuring, phase 3.2 (insta policy):** the snapshots stay under the
+  Ar5 rule and are now locked in CI (`conventions.md` §3.4). The two
+  `max_assets` snapshots (`PATCHES.RES` mission-registry descriptor inventory)
+  are kept: the golden bank holds rendered QA frames and CRC references and
+  covers no `PATCHES.RES` descriptor, so the snapshot is new coverage rather
+  than a duplicate (Ar5 "why not golden", now stated in the test module
+  header). Moving them into `max-brh-qa/golden/` was rejected — golden
+  references change only via `golden-triage.md` and an owner decision. The new
+  lock `max-brh-cicd/scripts/check_insta_policy.py`, wired into `ci.yml` and
+  `ci.sh` stage 0/4, rejects `*.snap.new`/`*.snap.pending`, an `insta`
+  declaration outside the allowlist, a snapshot outside
+  `crates/<crate>/tests/snapshots/`, and a snapshot test without the mark.
+  0 `.snap.new` in the tree; the recreation command is documented and
+  validated as a no-op (`INSTA_UPDATE=always cargo nextest run -p max_assets
+  --test mission_registry` rewrites both snapshots byte-for-byte).
+
 - **Restructuring, phase 3.1 (status only, no move):** the audit of the
   integration tests in `src/` is recorded as a cluster table — cluster /
   files / volume / touch when / lock

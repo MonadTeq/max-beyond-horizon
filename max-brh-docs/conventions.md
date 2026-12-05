@@ -227,8 +227,8 @@ Norms (new, summary):
   `development/test-organization.md`, "Integration tests in `src/` — cluster
   status".
 - [C] Property-based testing — for invariants (round-trip, determinism,
-  equivalence); tools: `rstest` only with `#[case]`/`#[fixture]`,
-  `insta` — optional and only with Architect approval (Ar4/Ar5/D5).
+  equivalence); tools: `rstest` only with `#[case]`/`#[fixture]`, `insta` —
+  only per the Ar5 policy (§3.4).
 - [C] Prohibitions: "tests for coverage's sake" (A5), `#[ignore]` without a
   reason and a backlog entry (D6), integration tests in `src/` (Ar6).
 
@@ -263,6 +263,43 @@ Norms (new, summary):
   (test-organization.md).
 - [C] A test failure message explains the property and its source
   (D8, `assert_eq!(…, "…see ADR-…")`).
+
+### 3.4 `insta` snapshots (Ar5 policy)
+
+- [C] **Decision (2026-12-05, restructuring step 3.2; follow-up of finding
+  № 4): the snapshots stay.** `insta` is used in exactly one place — the
+  `max_assets` dev-dependency, two assertions in
+  `max-brh/crates/max_assets/tests/mission_registry.rs` pinning the
+  `PATCHES.RES` mission-registry descriptor inventory
+  (`tests/snapshots/mission_registry__*.snap`). Ar5 allows it: the snapshots
+  cover a fact the golden infrastructure does not — `max-brh-qa/golden/` holds
+  rendered QA frames and CRC references, not `PATCHES.RES` descriptors.
+  Moving them into the golden bank was rejected: golden references change only
+  through `golden-triage.md` and an owner decision (restructuring-plan.md §5),
+  which is outside Phase 3.
+- [C] **"Why not golden" is mandatory** (Ar5): the test module states in its
+  header why the golden infrastructure does not cover the fact, and the crate
+  `Cargo.toml` repeats the reason at the dev-dependency. The lock
+  `check_insta_policy.py` fails a snapshot test without the mark.
+- [C] **The consumers are allowlisted:** `insta` is declared once in
+  `max-brh/Cargo.toml` (`[workspace.dependencies]`, dev-only) and consumed by
+  `max_assets` only. A new consumer or a new `.snap` needs the Architect's
+  approval (Ar5/D5) plus an update of the allowlist in
+  `check_insta_policy.py`.
+- [C] **Review artifacts never enter git:** `*.snap.new` and `*.snap.pending`
+  are gitignored review artifacts and are deleted after the review (0 in the
+  tree as of 2026-12-05; the nested `max_assets/crates/max_assets/tests/
+  snapshots/` garbage is gone — F1 step 1.4). Only `*.snap` is committed, and
+  the lock fails the build when a review artifact appears.
+- [C] **Recreating a snapshot:** (1) change the code or the fixture; (2)
+  `INSTA_UPDATE=always cargo nextest run -p max_assets --test
+  mission_registry` from `max-brh/` writes the new `.snap` in place; (3) read
+  the `crates/max_assets/tests/snapshots/*.snap` diff and commit it with the
+  change, stating in the commit message why the reference moved (the same
+  discipline as a golden re-pin, §3.3); (4) interactive review is optional —
+  `cargo install cargo-insta`, then `cargo insta review`. In CI (`CI=true`,
+  GitHub Actions) `insta` never writes: a mismatch fails the test instead of
+  producing `.snap.new`.
 
 ## 4. Documentation
 

@@ -9,12 +9,14 @@
 //!
 //! Tooling (max-brh-docs/development/test-organization.md): the per-category
 //! expectations are `#[rstest]` cases, the loader is an rstest `#[fixture]`.
-//! The descriptor inventory is pinned with `insta` snapshots: the golden
-//! infrastructure (`max-brh-qa/golden/`) holds rendered QA frames and does not
-//! cover `PATCHES.RES` descriptors, so a snapshot here is new coverage rather
-//! than a duplicate of a golden file (Ar5: insta is only for snapshots that have
-//! no golden infrastructure). The snapshot text is portable on purpose — it
-//! contains no absolute paths, so it is identical on Windows and Linux.
+//! The descriptor inventory is pinned with `insta` snapshots
+//! (`conventions.md` §3.4). Why not golden: the golden infrastructure
+//! (`max-brh-qa/golden/`) holds rendered QA frames and CRC references and does
+//! not cover `PATCHES.RES` descriptors, so a snapshot here is new coverage
+//! rather than a duplicate of a golden file (Ar5: insta is only for snapshots
+//! that have no golden infrastructure). The snapshot text is portable on
+//! purpose — it contains no absolute paths, so it is identical on Windows and
+//! Linux.
 
 #[path = "support/original_data.rs"]
 mod original_data;

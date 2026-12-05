@@ -37,19 +37,21 @@ jobs:
           toolchain: 1.94.0
           components: rustfmt, clippy
 
-      - name: Repo gates (fmt, comments, UTF-8/BOM, test placement)
+      - name: Repo gates (fmt, comments, UTF-8/BOM, test placement, insta policy)
         # "CI is the only judge" (conventions §0.3): the locks that need no
         # build. `cargo fmt --check` is Rust rule 7; the comment lock is the
         # same script as ci.sh stage 0/4 (AGENTS.md item 6, decision 3); the
         # encoding lock rejects non-UTF-8/BOM text (decision 2); the placement
         # grep keeps new integration tests out of `src/` against the PLAN.md §8
-        # baseline (decision 9).
+        # baseline (decision 9); the insta lock enforces the Ar5 snapshot
+        # policy, including "no *.snap.new in the tree" (conventions.md §3.4).
         run: |
           cd max-brh && cargo fmt --check
           cd "$GITHUB_WORKSPACE"
           python3 max-brh-cicd/scripts/check_comments_language.py
           python3 max-brh-cicd/scripts/check_utf8_bom.py
           python3 max-brh-cicd/scripts/check_test_placement.py
+          python3 max-brh-cicd/scripts/check_insta_policy.py
 
       - name: Install build deps (gcc/cmake for vendored SDL3/ENet, X11/Wayland/ALSA/GL for GUI default)
         # default max_app = ["sdl-from-source"]: SDL3 3.4.20 is built from

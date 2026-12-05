@@ -122,7 +122,7 @@ rule already applies.
 | 3.1 | Move integration tests from `src/` to `tests/` by the PLAN §8 clusters (№ 8): `max_core/src/universe/scenario_tests/` → `tests/`, `max_app/src/net*`, `max_net/src/{host,session,wire}`, `max_app/src/lib.rs`, UI menus. Policy — **"on touch"** (decision 9): move only when the module changes; there is no forced phase; the grep gate from step 1.8 keeps new ones out | medium: tests may stop compiling (they lose `pub(crate)` access); production code is not changed, CRC/golden are untouched. Mitigation: move without editing production code; if `pub` is needed — stop and the Architect (Ar2); run `nextest --profile ci` after each cluster |
 | 3.2 | insta policy (№ 4, follow-up): remove `.snap.new`, allow insta only per Ar5 (or move the snapshots to the golden infrastructure) | low |
 
-**Status 3.1 (2026-12-05):**
+**Status 3.1/3.2 (2026-12-05):**
 
 - **3.1 — done, no move performed.** The cluster status is recorded in
   `development/test-organization.md` ("Integration tests in `src/` — cluster
@@ -131,6 +131,13 @@ rule already applies.
   **No cluster was moved** — the "on touch" policy stands, and both
   grandfathered locks (`check_test_placement.py`,
   `check_maxnet_boundary.sh`) are unchanged.
+- **3.2 — done, the snapshots stay.** The decision and its rationale are
+  recorded in `conventions.md` §3.4: the two `max_assets` snapshots are kept
+  under Ar5 (the mandatory "why not golden" mark); moving them into
+  `max-brh-qa/golden/` was rejected because golden references change only via
+  `golden-triage.md` and an owner decision (§5). 0 `*.snap.new` in the tree;
+  the new lock `max-brh-cicd/scripts/check_insta_policy.py` is wired into
+  `ci.yml` and `ci.sh` stage 0/4.
 
 ### Phase 4 — outside the restructuring (separate tracks, only by owner decision)
 
