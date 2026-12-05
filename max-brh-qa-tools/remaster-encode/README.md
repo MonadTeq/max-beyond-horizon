@@ -1,53 +1,54 @@
-# remaster-encode — build-time KTX2-энкодер (R2, HD-ремастер)
+# remaster-encode — the build-time KTX2 encoder (R2, HD remaster)
 
-Инструмент гейта **R2** трека `max-brh-docs/development/remaster-hd.md`:
-lossless-исходники → `.ktx2` (ETC1S + UASTC) + `remaster-manifest.json` в
-`target/remaster/` (вне git). Отдельный Cargo-проект со своим `Cargo.lock`,
-**не входит** в workspace `max-brh` и не меняет прод-код игры: читает
-`max-original/` через `max_assets`/`max_render` (те же декодеры, что у клиента)
-и пишет только в `target/`.
+The tool of the **R2** gate of the `max-brh-docs/development/remaster-hd.md`
+track: lossless sources → `.ktx2` (ETC1S + UASTC) + `remaster-manifest.json` in
+`target/remaster/` (outside git). A standalone Cargo project with its own
+`Cargo.lock`, **not part** of the `max-brh` workspace and does not change the
+game's prod code: it reads `max-original/` through `max_assets`/`max_render`
+(the same decoders as the client) and writes only into `target/`.
 
-## Команды
+## Commands
 
 ```sh
 cd max-brh-qa-tools/remaster-encode
 
-# 1. Lossless-исходники из реальных данных: тайл GREEN_1.WRL (64×64 и ×4 256×256),
-#    FRAMEPIC 640×480, кадр TANK → target/remaster-sources/*.png
+# 1. Lossless sources from real data: the GREEN_1.WRL tile (64×64 and ×4 256×256),
+#    FRAMEPIC 640×480, a TANK frame → target/remaster-sources/*.png
 cargo run --release -- sample
 
-# 2. Кодирование каталога исходников → target/remaster/*.ktx2 + remaster-manifest.json
+# 2. Encoding a source directory → target/remaster/*.ktx2 + remaster-manifest.json
 cargo run --release -- encode
 
-# 3. Тот же прогон с самопроверкой детерминизма (каждый файл кодируется дважды)
+# 3. The same run with a determinism self-check (each file encoded twice)
 cargo run --release -- encode --verify
 
-# 4. Гейт «два прогона байт-в-байт»: два каталога и diff
+# 4. The «two runs byte-for-byte» gate: two directories and diff
 cargo run --release -- encode --out ../../target/remaster-run1
 cargo run --release -- encode --out ../../target/remaster-run2
 ```
 
-`--root` — корень репозитория (каталог с `max-original/MAX.RES`); без него
-ищется вверх от текущего каталога. `--sources`/`--out` переопределяют каталоги,
-`--primary etc1s|uastc` — кодек, на который указывает `assets[].path`.
+`--root` — the repository root (the directory with `max-original/MAX.RES`);
+without it, the search goes up from the current directory. `--sources`/`--out`
+override the directories, `--primary etc1s|uastc` — the codec `assets[].path`
+points to.
 
-## Кодек на тег (арт-банк)
+## Codec per tag (the art bank)
 
-`encode::run_with(sources, out, &primary_for, verify)` — тот же прогон, но
-`assets[].path` выбирается **по тегу** (`encode::run` — частный случай с
-константным кодеком). Это нужно арт-банку (`max-brh-qa-tools/art-bank`,
-`hd-art-production.md`): индекс-карты спрайтов, маски теней и атласы шрифтов
-кодируются UASTC, картинки (тайлы/хром/UI) — ETC1S, всё в одном манифесте.
-Оба кодека по-прежнему пишутся для каждого тега; в манифесте тогда
-`encoder.primary_codec = "mixed"`. На детерминизм это не влияет: политика —
-чистая функция тега.
+`encode::run_with(sources, out, &primary_for, verify)` — the same run, but
+`assets[].path` is chosen **by tag** (`encode::run` is the special case with a
+constant codec). The art bank needs this (`max-brh-qa-tools/art-bank`,
+`hd-art-production.md`): sprite index maps, shadow masks and font atlases are
+encoded as UASTC, pictures (tiles/chrome/UI) — as ETC1S, all in one manifest.
+Both codecs are still written for every tag; the manifest then has
+`encoder.primary_codec = "mixed"`. Determinism is unaffected: the policy is a
+pure function of the tag.
 
-## Allowlisted gaps (арт-банк)
+## Allowlisted gaps (the art bank)
 
-`encode::run_planned(sources, out, &primary_for, &gap_for, verify)` дополнительно
-принимает `gap_for(tag) -> Option<GapSpec>`: тег, для которого политика вернула
-gap, **не кодируется** (ни `.ktx2`, ни `assets[]`), а в манифест пишется секция
-`gaps[]`:
+`encode::run_planned(sources, out, &primary_for, &gap_for, verify)` additionally
+accepts `gap_for(tag) -> Option<GapSpec>`: a tag for which the policy returned a
+gap is **not encoded** (no `.ktx2`, no `assets[]`), and a `gaps[]` section is
+written into the manifest:
 
 ```json
 "gaps": [
@@ -56,55 +57,57 @@ gap, **не кодируется** (ни `.ktx2`, ни `assets[]`), а в ман
 ]
 ```
 
-`encode::run_with` — тот же прогон без gaps; загрузчик R1 секцию игнорирует, а
-гейт арт-банка сверяет её с реально пропущенными тегами. Пустой список не
-сериализуется, поэтому манифест обычного `encode` остаётся байт-в-байт прежним.
+`encode::run_with` is the same run without gaps; the R1 loader ignores the
+section, and the art-bank gate cross-checks it against the actually skipped
+tags. An empty list is not serialized, so the manifest of a plain `encode`
+stays byte-for-byte the same.
 
-## Формат исходников
+## Source format
 
-Плоский каталог (без подкаталогов), файлы обрабатываются в порядке имён —
-манифест не зависит от порядка перечисления каталога:
+A flat directory (no subdirectories), files are processed in name order — the
+manifest does not depend on the directory enumeration order:
 
-| файл | смысл |
+| file | meaning |
 |---|---|
 | `<tag>.png` | lossless PNG, `scale = 1` |
-| `<tag>@4x.png` | то же, исходник сделан под презентационный масштаб 4 |
-| `<tag>_x<S>.png` | арт-банк: тег **сам** оканчивается на `_x<S>`, масштаб читается из него, тег не меняется |
-| `<tag>_<W>x<H>.rgba` | сырые RGBA8-байты (`W*H*4`), размеры из имени |
-| `<tag>@2x_<W>x<H>.rgba` | то же + масштаб |
+| `<tag>@4x.png` | the same, the source was made for presentation scale 4 |
+| `<tag>_x<S>.png` | art bank: the tag **itself** ends with `_x<S>`, the scale is read from it, the tag is unchanged |
+| `<tag>_<W>x<H>.rgba` | raw RGBA8 bytes (`W*H*4`), the sizes from the name |
+| `<tag>@2x_<W>x<H>.rgba` | the same + scale |
 
-Тег — имя файла без `@<N>x` и `_<W>x<H>`; теги уникальны (иначе — ошибка:
-один тег в манифесте соответствует одному ассету).
+The tag is the file name without `@<N>x` and `_<W>x<H>`; tags are unique
+(otherwise — an error: one manifest tag corresponds to one asset).
 
-## Что делает `encode`
+## What `encode` does
 
-1. Для каждого исходника кодирует **оба** кодека энкодером `ktx-rs` (чистый Rust,
-   порт Khronos KTX-Software / libktx, версия закреплена `=4.4.4`):
-   ETC1S (BasisLZ) и UASTC LDR 4×4 — те же параметры, что измерялись в R0:
-   `quality_level = 128`, `uastc_flags = LEVEL_DEFAULT | FAVOR_UASTC_ERROR`.
-2. Пишет `<tag>.etc1s.ktx2` и `<tag>.uastc.ktx2` в `--out`.
-3. Пишет `remaster-manifest.json`: схема загрузчика R1
-   (`max_assets::remaster`) плюс build-поля R2.
+1. For each source it encodes **both** codecs with the `ktx-rs` encoder (pure
+   Rust, a port of Khronos KTX-Software / libktx, the version pinned `=4.4.4`):
+   ETC1S (BasisLZ) and UASTC LDR 4×4 — the same parameters that were measured in
+   R0: `quality_level = 128`, `uastc_flags = LEVEL_DEFAULT | FAVOR_UASTC_ERROR`.
+2. Writes `<tag>.etc1s.ktx2` and `<tag>.uastc.ktx2` into `--out`.
+3. Writes `remaster-manifest.json`: the R1 loader schema
+   (`max_assets::remaster`) plus the R2 build fields.
 
-Старые `*.ktx2` в каталоге вывода удаляются перед прогоном, поэтому каталог
-всегда соответствует каталогу исходников.
+Old `*.ktx2` in the output directory are removed before the run, so the
+directory always matches the source directory.
 
-## Детерминизм
+## Determinism
 
-Гейт R2 — «два прогона на одной машине → байт-в-байт». Обеспечено так:
+The R2 gate — «two runs on one machine → byte-for-byte». Ensured as follows:
 
-- `ktx-rs = "=4.4.4"`, `Cargo.lock` закоммичен (пин всех транзитивных версий);
-- все параметры энкодера — константы `src/encode.rs` (`QUALITY_LEVEL`,
-  `UASTC_FLAGS`) и **`THREAD_COUNT = 1`**: вывод не зависит от планировщика;
-- исходники обходятся в порядке имён, манифест сериализуется из `BTreeMap`
-  (ключи отсортированы), JSON пишется с завершающим переводом строки;
-- в манифест пишется SHA-256 каждого `.ktx2` и каждого исходника, поэтому
-  сравнение двух прогонов не требует доверия к самому инструменту.
+- `ktx-rs = "=4.4.4"`, `Cargo.lock` is committed (pinning of all transitive versions);
+- all encoder parameters are constants in `src/encode.rs` (`QUALITY_LEVEL`,
+  `UASTC_FLAGS`) and **`THREAD_COUNT = 1`**: the output does not depend on the
+  scheduler;
+- sources are walked in name order, the manifest is serialized from a
+  `BTreeMap` (sorted keys), the JSON is written with a trailing newline;
+- the SHA-256 of every `.ktx2` and of every source is written into the
+  manifest, so comparing two runs requires no trust in the tool itself.
 
-Проверка: `encode --verify` (двойное кодирование в процессе) и diff двух
-каталогов `--out` (внешняя проверка гейта).
+Check: `encode --verify` (double encoding in-process) and the diff of two
+`--out` directories (the external gate check).
 
-## Манифест
+## Manifest
 
 ```json
 {
@@ -139,16 +142,18 @@ gap, **не кодируется** (ни `.ktx2`, ни `assets[]`), а в ман
 }
 ```
 
-- `assets[tag].path`/`hash`/`scale` — ровно то, что читает R1-загрузчик
-  (`path` — основной кодек, `hash` в его конвенции `sha256:<hex>`);
-- `source.sha256` — хеш **файла** исходника: изменённый исходник меняет запись;
-- `variants` — оба кодека с размером и хешем (R2);
-- незнакомые R1-загрузчику поля он игнорирует (`serde` без `deny_unknown_fields`),
-  совместимость закреплена тестами (`cargo test`).
+- `assets[tag].path`/`hash`/`scale` — exactly what the R1 loader reads
+  (`path` — the primary codec, `hash` in its `sha256:<hex>` convention);
+- `source.sha256` — the hash of the source **file**: a changed source changes
+  the entry;
+- `variants` — both codecs with size and hash (R2);
+- fields unknown to the R1 loader are ignored by it (`serde` without
+  `deny_unknown_fields`), the compatibility is pinned by tests (`cargo test`).
 
-## Тесты
+## Tests
 
-`cargo test` — unit-тесты модулей (`src/*.rs`) и интеграционные в `tests/`:
-схема манифеста парсится настоящим `max_assets::remaster::RemasterManifest`,
-энкодер даёт одинаковые байты при повторном вызове, .ktx2 → RGBA8 через
-штатный рантайм-транскодер даёт те же пиксели.
+`cargo test` — module unit tests (`src/*.rs`) and the integration ones in
+`tests/`: the manifest schema is parsed by the real
+`max_assets::remaster::RemasterManifest`, the encoder gives the same bytes on a
+repeated call, .ktx2 → RGBA8 through the stock runtime transcoder gives the
+same pixels.

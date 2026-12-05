@@ -1,90 +1,92 @@
-# r0-measure — измерения R0 (HD-ремастер)
+# r0-measure — R0 measurements (HD remaster)
 
-Инструмент для гейта **R0** трека `max-brh-docs/development/remaster-hd.md`:
-измеряет память рендера текущего 640×480, инвентарь ассетов с HD-объёмом
-(×2/×4) и скорость транскодера KTX2 → RGBA8. Отчёт с числами —
-`max-brh-docs/development/r0-measurements.md`.
+The tool for the **R0** gate of the `max-brh-docs/development/remaster-hd.md`
+track: it measures the render memory of the current 640×480, the asset
+inventory with the HD volume (×2/×4) and the KTX2 → RGBA8 transcoder speed. The
+report with the numbers — `max-brh-docs/development/r0-measurements.md`.
 
-Отдельный Cargo-проект (свой `Cargo.lock`), **не входит** в workspace `max-brh`
-и не меняет прод-код: он только читает `MAX.RES`/`COLOR.PAL`/`*.WRL` через
-`max_assets`/`max_render` и грузит рабочий набор через
-`max_app::assets::Assets::load` (headless, без SDL и звука).
+A standalone Cargo project (its own `Cargo.lock`), **not part** of the
+`max-brh` workspace and does not change prod code: it only reads
+`MAX.RES`/`COLOR.PAL`/`*.WRL` through `max_assets`/`max_render` and loads the
+working set through `max_app::assets::Assets::load` (headless, no SDL, no
+sound).
 
-## Команды
+## Commands
 
 ```sh
 cd max-brh-qa-tools/r0-measure
 
-# 1. Память рендера текущего режима (heap-замеры + стоимость кадра при S=1/2/4)
+# 1. Render memory of the current mode (heap measurements + frame cost at S=1/2/4)
 cargo run --release -- vram --root ../..
 
-# 2. Инвентарь ассетов и HD-объём (×1/×2/×4), с CSV
+# 2. Asset inventory and HD volume (×1/×2/×4), with CSV
 cargo run --release -- inventory --root ../.. --csv ../../build/r0-inventory.csv
 
-# 3. Транскодер: basisu (pure Rust) vs ktx-rs (порт libktx) на реальной графике
+# 3. Transcoder: basisu (pure Rust) vs ktx-rs (the libktx port) on real graphics
 cargo run --release -- transcode --root ../.. --iterations 30 --dump ../../build/r0-ktx2
 ```
 
-`--root` — корень репозитория (каталог с `max-original/MAX.RES`); без него
-ищется вверх от текущего каталога.
+`--root` — the repository root (the directory with `max-original/MAX.RES`);
+without it, the search goes up from the current directory.
 
-## Что и как измеряется
+## What and how is measured
 
 ### `vram`
 
-Три группы, чтобы числа не смешивались:
+Three groups, so the numbers do not mix:
 
-1. **кадровый путь** — `RgbaBuffer` 640×480 аллоцируется и замеряется
-   трекинг-аллокатором (`src/alloc.rs`); текстура SDL и drawable считаются
-   аналитически по точным вызовам `SdlWindow::present`
-   (`create_texture_streaming(RGBA32, w, h)` и drawable у `Canvas`) — GPU
-   headless не опросить, поэтому там формула, а не замер;
-2. **рабочий набор** — `Assets::load` тем же вызовом, что делает клиент;
-3. **изолированные компоненты** — спрайт-листы, terrain-атлас и библиотека
-   UI-картинок декодируются повторно теми же функциями `max_assets`, поэтому
-   их объём виден без доступа к приватным полям.
+1. **the frame path** — the 640×480 `RgbaBuffer` is allocated and measured with
+   a tracking allocator (`src/alloc.rs`); the SDL texture and the drawable are
+   computed analytically from the exact `SdlWindow::present` calls
+   (`create_texture_streaming(RGBA32, w, h)` and the `Canvas` drawable) — a
+   headless GPU cannot be queried, so there it is a formula, not a measurement;
+2. **the working set** — `Assets::load` with the same call the client makes;
+3. **isolated components** — sprite sheets, the terrain atlas and the UI-image
+   library are decoded again with the same `max_assets` functions, so their
+   volume is visible without access to private fields.
 
-Дополнительно тот же кадр рисуется текущим (по-пиксельным CPU) рендерером при
-`S ∈ {1,2,4}` в логический кадр `640·S × 480·S` с `zoom = 64·S` — это замер
-стоимости кадра, а не оценка.
+Additionally, the same frame is drawn by the current (per-pixel CPU) renderer
+at `S ∈ {1,2,4}` into a logical `640·S × 480·S` frame with `zoom = 64·S` — that
+is a frame-cost measurement, not an estimate.
 
-Замеры времени — медиана и минимум из 20 кадров (машина шумит).
+Time measurements — the median and the minimum of 20 frames (the machine is
+noisy).
 
 ### `inventory`
 
-- Картинки классифицируются общим классификатором
-  `max-resources-viewer::model::classify_archive` — те же классы, что у
-  экспортёра PNG, поэтому инвентарь не расходится с `max-brh-assets/images/`.
-- Тайлы берутся из всех 24 `*.WRL`; уникальность — по паре
-  `(палитра карты, пиксели тайла)`: одинаковые индексы под разной палитрой
-  дают разную текстуру.
-- Шрифты — встроенные GNW-растры (`max_render::text::gnw`, 255 глифов × 3
-  шрифта), те самые байты, которыми рисует рендерер.
-- Объём: `байты = пиксели × S² × 4` (RGBA8, каждый исходный пиксель
-  превращается в S×S).
+- Images are classified by the common classifier
+  `max-resources-viewer::model::classify_archive` — the same classes as the PNG
+  exporter, so the inventory does not diverge from `max-brh-assets/images/`.
+- Tiles are taken from all 24 `*.WRL`; uniqueness — by the pair
+  `(map palette, tile pixels)`: the same indices under a different palette give
+  a different texture.
+- Fonts — the built-in GNW rasters (`max_render::text::gnw`, 255 glyphs × 3
+  fonts), the very bytes the renderer draws with.
+- Volume: `bytes = pixels × S² × 4` (RGBA8, each source pixel becomes S×S).
 
 ### `transcode`
 
-1. Тестовые картинки собираются из реальной графики: тайл 64×64, его ×4
-   вариант 256×256, `FRAMEPIC` 640×480 (окно) и кадр `TANK` 44×45.
-2. Кодируются in-process энкодером `ktx-rs` (порт KTX-Software) в ETC1S
-   (BasisLZ) и UASTC LDR 4×4 — оба кодека, между которыми выбирает пайплайн.
-3. Декодируются двумя рантайм-кандидатами; каждая итерация — весь путь
-   загрузки (разбор контейнера + транскод), как его вызывает загрузчик ассетов.
-4. Выход хешируется FNV-1a 64: хеши совпадают у обоих Rust-декодеров и у
-   C-эталона (см. отчёт), поэтому «быстрее» не покупается ценой «другие
-   пиксели».
+1. Test images are assembled from real graphics: a 64×64 tile, its ×4 variant
+   256×256, `FRAMEPIC` 640×480 (the window) and a `TANK` frame 44×45.
+2. They are encoded in-process by the `ktx-rs` encoder (the KTX-Software port)
+   into ETC1S (BasisLZ) and UASTC LDR 4×4 — both codecs the pipeline chooses
+   between.
+3. They are decoded by two runtime candidates; each iteration is the whole load
+   path (container parsing + transcode), as the asset loader calls it.
+4. The output is hashed with FNV-1a 64: the hashes match for both Rust decoders
+   and for the C reference (see the report), so «faster» is not bought at the
+   price of «different pixels».
 
-`--dump DIR` сохраняет сгенерированные `.ktx2` — на них же гоняется C-эталон
-(upstream `basisu_transcoder`, тот код, который встроен в libktx; харнесс
-`build/r0-cbench/bench.cpp`, в репозиторий не входит).
+`--dump DIR` saves the generated `.ktx2` — the C reference runs on them
+(upstream `basisu_transcoder`, the code embedded in libktx; the harness
+`build/r0-cbench/bench.cpp`, not in the repository).
 
-## Воспроизводимость
+## Reproducibility
 
-- Все числа — из одного и того же `max-original/MAX.RES` (1828 записей) и
-  24 `*.WRL`; версии крейтов зафиксированы в `Cargo.lock`.
-- Замеры heap не зависят от раскладки структур: считаются фактические
-  аллокации.
-- Время: медиана N прогонов, N выбирается от числа пикселей
-  (`--iterations` переопределяет). Абсолютные мс зависят от машины, отношения
-  (×1:1, basisu/ktx-rs) устойчивы; в отчёте указано, на какой машине снято.
+- All numbers come from the same `max-original/MAX.RES` (1828 entries) and the
+  24 `*.WRL`; the crate versions are pinned in `Cargo.lock`.
+- Heap measurements do not depend on struct layout: actual allocations are
+  counted.
+- Time: the median of N runs, N is chosen from the pixel count (`--iterations`
+  overrides). Absolute ms depend on the machine, the ratios (×1:1,
+  basisu/ktx-rs) are stable; the report states which machine it was measured on.
