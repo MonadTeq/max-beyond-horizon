@@ -1,250 +1,254 @@
-# Рендеринг на современных системах — п. 1.4.2
+# Rendering on modern systems — plan item 1.4.2
 
-Дата среза: **2026-11-24**. Ветка: рабочий каталог `max-port-debug`
-(без коммита). Инструмент: Разработчик (DeepSeek v4 Flash).
+Snapshot date: **2026-11-24**. Branch: the working directory `max-port-debug`
+(no commit). Tool: Developer (DeepSeek v4 Flash).
 
-Задача п. 1.4.2 плана: отладка рендеринга на современных системах —
-масштабирование окна, DPI/Retina, полноэкранность, alt-tab, стабильность
-60 Гц. Ключевое правило: **рендер — презентация**; `snapshot_bytes`,
-`state_digest` и golden-кадры не должны зависеть от масштаба, DPI и частоты
-рендера.
+The plan item 1.4.2 task: debugging rendering on modern systems — window
+scaling, DPI/Retina, fullscreen, alt-tab, 60 Hz stability. The key rule:
+**render is presentation**; `snapshot_bytes`, `state_digest` and golden frames
+must not depend on the scale, DPI or render frequency.
 
-Документ фиксирует: что было в коде, что исправлено, какие гейты введены,
-какие конфигурации проверены на этой машине, а какие — «не проверено, риск».
+The document records: what was in the code, what was fixed, which gates were
+introduced, which configurations were verified on this machine, and which are
+"not verified, risk".
 
-## 1. Аудит текущего кода (до правок)
+## 1. Audit of the current code (before the fixes)
 
-| Место | Что было | Чем это ломалось |
+| Place | What was there | How it broke |
 |---|---|---|
-| `max_render/src/frame_scale.rs` | Целочисленный nearest-neighbour масштаб кадра 640×480 в окно, letterbox, обратный пересчёт мыши `window_to_frame`; `upscale` — эталон для тестов. | Всё считалось от `Window::size()` — **screen coordinates (points)**, а не от пиксельного drawable. На 150 % DPI точки и пиксели расходятся в 1.5 раза. |
-| `max_render/src/sdl_window.rs` | Окно `resizable`, без `SDL_WINDOW_HIGH_PIXEL_DENSITY`; `present` каждый кадр создаёт streaming-текстуру и растягивает её в `content_rect`; фокус/минимизация/окклюзия игнорировались; полноэкранного режима не было (Alt+Enter уходил в UI как обычный Enter). | На не-100 % DPI ОС растягивала 640×480-бэкбуфер билинейно (мыло), а координаты мыши приходили в точках — клик по меню мог смещаться. Свёрнутое окно продолжало отдавать кадры в `present`. |
-| `max_app/src/main.rs` (UI-цикл) | `screen.render(&mut buffer)` всегда в кадр 640×480; локальная партия: **один тик симуляции на кадр** (`local_update(frame_dt)`, «ticks go one per frame, as `GameManager_ProcessTick`»); пауза кадра — `thread::sleep(16 ms)`; dt — только для визуала/таймера хода. | На 144 Гц мониторе симуляция шла бы в ~2.4 раза быстрее, чем на 60 Гц: одна и та же партия давала бы разный `snapshot_bytes`. Бюджет кадра 16.67 мс в UI не измерялся. |
-| `max_app` сетевой цикл (`net.rs`) | `SESSION_FRAME_DT = 1/60`, `tick_interval = 20 ms`, барьеры/таймауты — на `tokio::time::Instant`. | Сам по себе корректен (dt фиксирован, барьеры не зависят от фокуса); трогать не требовалось — важно было не внести зависимость от презентации. |
+| `max_render/src/frame_scale.rs` | Integer nearest-neighbour scaling of the 640×480 frame into the window, letterbox, inverse mouse mapping `window_to_frame`; `upscale` — the reference for tests. | Everything was computed from `Window::size()` — **screen coordinates (points)**, not from the pixel drawable. At 150 % DPI points and pixels diverge 1.5×. |
+| `max_render/src/sdl_window.rs` | A `resizable` window, no `SDL_WINDOW_HIGH_PIXEL_DENSITY`; `present` created a streaming texture every frame and stretched it into `content_rect`; focus/minimize/occlusion were ignored; there was no fullscreen mode (Alt+Enter went to the UI as a regular Enter). | At non-100 % DPI the OS stretched the 640×480 backbuffer bilinearly (blur), and mouse coordinates arrived in points — a menu click could shift. A minimized window kept feeding frames to `present`. |
+| `max_app/src/main.rs` (the UI loop) | `screen.render(&mut buffer)` always into the 640×480 frame; a local match: **one simulation tick per frame** (`local_update(frame_dt)`, "ticks go one per frame, as `GameManager_ProcessTick`"); frame pause — `thread::sleep(16 ms)`; dt — only for the visuals/turn timer. | On a 144 Hz monitor the simulation would run ~2.4× faster than on 60 Hz: the same match would give a different `snapshot_bytes`. The 16.67 ms frame budget was not measured in the UI. |
+| `max_app` network loop (`net.rs`) | `SESSION_FRAME_DT = 1/60`, `tick_interval = 20 ms`, barriers/timeouts — on `tokio::time::Instant`. | Correct by itself (dt fixed, barriers independent of focus); no change was needed — the point was not to introduce a presentation dependency. |
 
-Гейтов «снапшот не зависит от DPI/частоты» и «alt-tab не сбрасывает
-состояние» в тестах не было; golden-набор покрывал только кадр 640×480,
-но это нигде не было зафиксировано как инвариант.
+There were no "snapshot does not depend on DPI/frequency" and "alt-tab does not
+reset the state" gates in the tests; the golden set covered only the 640×480
+frame, and this was not recorded anywhere as an invariant.
 
-## 2. Что исправлено
+## 2. What was fixed
 
-### 2.1 Масштаб окна и DPI
+### 2.1 Window scale and DPI
 
-Новый чистый модуль `max_render/src/presentation.rs`:
+A new clean module `max_render/src/presentation.rs`:
 
-* `ScreenGeometry` — три пространства явно: **window points** (что отдаёт
-  `SDL_GetWindowSize` и события мыши), **output pixels**
-  (`SDL_GetRenderOutputSize`, реальный drawable) и **логический кадр**
-  640×480. Целочисленный масштаб и letterbox считаются по пикселям;
-* `point_to_output` и `window_to_frame`: точка мыши сначала переводится
-  points → pixels (по фактическому отношению размеров, а не по отдельному
-  DPI-вызову), затем через тот же `FrameScale`. Клик по чёрному полю
-  по-прежнему даёт `None` → UI получает `(-1, -1)`;
-* `PresentationState` — фокус/минимизация/окклюзия, только решения о
-  рисовании (см. 2.3).
+* `ScreenGeometry` — three spaces made explicit: **window points** (what
+  `SDL_GetWindowSize` and mouse events return), **output pixels**
+  (`SDL_GetRenderOutputSize`, the real drawable) and the **logical frame**
+  640×480. The integer scale and letterbox are computed in pixels;
+* `point_to_output` and `window_to_frame`: a mouse point is first mapped
+  points → pixels (by the actual size ratio, not by a separate DPI call), then
+  through the same `FrameScale`. A click on the black field still gives `None`
+  → the UI receives `(-1, -1)`;
+* `PresentationState` — focus/minimize/occlusion, drawing decisions only
+  (see 2.3).
 
 `SdlWindow` (`max_render/src/sdl_window.rs`):
 
-* окно создаётся с `.high_pixel_density()` — на 150 % DPI drawable реально
-  960×720 при окне 640×480 points; кадр не интерполируется, а раскладывается
-  целыми блоками;
-* `present` рисует в пиксельный `content_rect`; `window_to_frame` — через
+* the window is created with `.high_pixel_density()` — at 150 % DPI the drawable
+  is really 960×720 for a 640×480-point window; the frame is not interpolated
+  but laid out in whole blocks;
+* `present` draws into the pixel `content_rect`; `window_to_frame` — through
   `ScreenGeometry` (points → pixels → frame);
-* `Resized`, `PixelSizeChanged`, `DisplayChanged` (перенос на другой монитор),
-  `Enter/LeaveFullscreen` пересчитывают геометрию и только её;
+* `Resized`, `PixelSizeChanged`, `DisplayChanged` (moving to another monitor),
+  `Enter/LeaveFullscreen` recompute the geometry and only that;
 * `output_size()`, `dpi_scale()`, `display_refresh_rate()`, `geometry()` —
-  для лога и диагностики. Стартовая строка UI теперь печатает
-  «окно … точек / … пикселей (DPI×…, масштаб …, дисплей … Гц, fullscreen=…)».
+  for the log and diagnostics. The UI startup line now prints
+  "window … points / … pixels (DPI×…, scale …, display … Hz, fullscreen=…)"
+  (the Russian log text is kept verbatim from the app).
 
-Итог: на 150 % DPI картинка остаётся пиксель-в-пиксель (целый масштаб,
-letterbox), а клик пересчитывается корректно. Ограничение: 1.5× нельзя
-представить целым масштабом, поэтому при 150 % DPI кадр занимает 640×480
-физических пикселей в центре drawable (поля), а не растягивается с мылом.
-Это осознанный выбор в пользу критерия «pixel-for-pixel»; для 1440p/4K
-целый масштаб 3/4 достигается штатно.
+Result: at 150 % DPI the picture stays pixel-for-pixel (whole scale, letterbox),
+and the click is mapped correctly. Limitation: 1.5× cannot be represented by a
+whole scale, so at 150 % DPI the frame occupies 640×480 physical pixels in the
+center of the drawable (borders) instead of being stretched with blur. This is
+a deliberate choice in favor of the "pixel-for-pixel" criterion; for 1440p/4K a
+whole scale of 3/4 is achieved normally.
 
-### 2.2 Полноэкранность
+### 2.2 Fullscreen
 
-* `SdlWindow::set_fullscreen(bool)` — безрамочный desktop-fullscreen:
-  окно сначала получает размеры дисплея, затем `SDL_SetWindowFullscreen(true)`;
-  выход возвращает оконный режим (`Svga_ToggleFullscreen` в C++-оракуле,
-  `input.cpp:565-646` — тот же порядок);
-* `Alt+Enter` (в т.ч. `KpEnter`) переключает полноэкранный режим в
-  `poll_input` и **не** уходит в UI как Enter (`is_toggle_fullscreen_shortcut`);
-* CLI `--fullscreen` открывает GUI сразу в полноэкранном режиме; работает и
-  в legacy-пути `--connect --sdl`;
-* после переключения и на `enter/leave fullscreen` пересчитывается только
-  геометрия (целый масштаб и поля), логический кадр не меняется.
+* `SdlWindow::set_fullscreen(bool)` — borderless desktop fullscreen: the window
+  first gets the display dimensions, then `SDL_SetWindowFullscreen(true)`;
+  leaving returns the windowed mode (`Svga_ToggleFullscreen` in the C++ oracle,
+  `input.cpp:565-646` — the same order);
+* `Alt+Enter` (including `KpEnter`) toggles fullscreen in `poll_input` and does
+  **not** go to the UI as Enter (`is_toggle_fullscreen_shortcut`);
+* CLI `--fullscreen` opens the GUI directly in fullscreen; it also works in the
+  legacy path `--connect --sdl`;
+* after the toggle and on `enter/leave fullscreen` only the geometry is
+  recomputed (whole scale and borders), the logical frame does not change.
 
-### 2.3 Alt-tab: потеря/возврат фокуса
+### 2.3 Alt-tab: focus loss/return
 
-* `PresentationState` фиксирует `FocusLost/FocusGained`, `Minimized/Restored`,
-  `Occluded/Exposed`. Ни один метод не трогает симуляцию, паузу или сеть —
-  это отдельный тип, у которого просто нет такого API;
-* `present` пропускает GPU-upload, пока окно свёрнуто/окклюдировано, но
-  `poll_input` продолжает возвращать `running = true`, а цикл — тикать.
-  В сетевой сессии `UiSessionSink::render` в этом случае тоже пропускает
-  только `present`: барьеры, `turn_wait` и таймауты живут на своём
-  `tokio`-времени и фокуса не видят;
-* на возврате фокуса сбрасываются накопленное время `FixedStepClock` и
-  дедлайн `FramePacer` — время, проведённое вне окна, не превращается в
-  залповый «догон» тиков (и не сдвигает барьеры);
-* явная пауза (`Alt+P`, `PauseMenu`) — единственный флаг паузы: alt-tab его
-  не меняет, а на паузе `local_update` не тикает (проверено тестом);
-* события фокуса/сворачивания логируются строкой `SDL: окно потеряло фокус…` /
-  `SDL: фокус возвращён…` — по логу видно, что цикл жив.
+* `PresentationState` records `FocusLost/FocusGained`, `Minimized/Restored`,
+  `Occluded/Exposed`. No method touches the simulation, pause or network — it is
+  a separate type that simply has no such API;
+* `present` skips the GPU upload while the window is minimized/occluded, but
+  `poll_input` keeps returning `running = true` and the loop keeps ticking. In a
+  network session `UiSessionSink::render` in this case also skips only
+  `present`: barriers, `turn_wait` and timeouts live on their own `tokio` time
+  and do not see the focus;
+* on focus return the accumulated `FixedStepClock` time and the `FramePacer`
+  deadline are reset — the time spent outside the window does not turn into a
+  burst "catch-up" of ticks (and does not shift the barriers);
+* an explicit pause (`Alt+P`, `PauseMenu`) is the only pause flag: alt-tab does
+  not change it, and while paused `local_update` does not tick (checked by a
+  test);
+* focus/minimize events are logged with the `SDL: …` lines (kept verbatim,
+  Russian log text) — the log shows the loop is alive.
 
-### 2.4 Стабильность 60 Гц
+### 2.4 60 Hz stability
 
-Новый модуль `max_app/src/presentation.rs`:
+A new module `max_app/src/presentation.rs`:
 
 * `SIMULATION_HZ = 60`, `SIMULATION_DT`, `SIMULATION_STEP_SECS`;
-* `FixedStepClock` — аккумулятор wall-clock времени → целое число шагов
-  1/60 с. Кадр 144 Гц даёт 0/1 шаг, 60 Гц — 1 шаг; за секунду оба дают
-  60 шагов. Кадр может выполнить не более `MAX_STEPS_PER_FRAME = 4` шагов
-  (защита от «спирали смерти»), лишнее время отбрасывается и считается в
-  `dropped_steps()`; `reset()` сбрасывает накопленное (alt-tab);
-* `FramePacer` — дедлайн на 60 Гц, `wait()` спит до дедлайна, следующий
-  дедлайн считается от момента пробуждения (без накопления дрейфа);
-  `resync()` — после возврата фокуса;
-* `FrameStats` — кадры/среднее/максимум/`over_16.67ms`; при
-  `MAX_TICK_PROFILE=1` или флаге `--fps` печатается строка `PRESENT: …`
-  (`--fps` — раз в секунду для ручного прогона, env — раз в 600 кадров);
-* UI-цикл: `frame_seconds = elapsed` (clamp 0.25), `steps = clock.plan(...)`,
-  затем `steps` вызовов `local_update(SIMULATION_DT)` (флаги `LocalUpdate`
-  объединяются), один `screen.render` + `present` на кадр, затем
-  `pacer.wait()`. Headless/QA-путь не изменён: там по-прежнему один тик на
-  кадр — golden и soak остаются детерминированными по числу кадров.
+* `FixedStepClock` — a wall-clock accumulator → a whole number of 1/60 s steps.
+  A 144 Hz frame gives 0/1 step, 60 Hz — 1 step; over a second both give 60
+  steps. A frame can run at most `MAX_STEPS_PER_FRAME = 4` steps (protection
+  against the "death spiral"), the excess time is discarded and counted in
+  `dropped_steps()`; `reset()` clears the accumulation (alt-tab);
+* `FramePacer` — a deadline at 60 Hz, `wait()` sleeps until the deadline, the
+  next deadline is counted from the wake-up moment (no drift accumulation);
+  `resync()` — after focus return;
+* `FrameStats` — frames/average/max/`over_16.67ms`; with `MAX_TICK_PROFILE=1`
+  or the `--fps` flag a `PRESENT: …` line is printed (`--fps` — once a second
+  for a manual run, env — once per 600 frames);
+* the UI loop: `frame_seconds = elapsed` (clamp 0.25), `steps = clock.plan(...)`,
+  then `steps` calls of `local_update(SIMULATION_DT)` (the `LocalUpdate` flags
+  are merged), one `screen.render` + `present` per frame, then `pacer.wait()`.
+  The headless/QA path is unchanged: there it is still one tick per frame —
+  golden and soak stay deterministic by the frame count.
 
-## 3. Гейты
+## 3. Gates
 
-### 3.1 Гейт snapshot_bytes/state_digest
+### 3.1 The snapshot_bytes/state_digest gate
 
 `max-brh/crates/max_app/tests/presentation_gate.rs`:
 
 `snapshot_bytes_and_digest_do_not_depend_on_the_presentation_profile` —
-один и тот же старт локальной партии (RED человек vs GREEN ИИ, планета 5,
-seed 7), затем 300 шагов симуляции под четырьмя профилями:
+the same local match start (RED human vs GREEN AI, planet 5, seed 7), then 300
+simulation steps under four profiles:
 
-| Профиль | Кадров на 300 шагов | `snapshot_bytes` | `state_digest` |
+| Profile | Frames per 300 steps | `snapshot_bytes` | `state_digest` |
 |---|---|---|---|
-| 100 % DPI, 1920×1080, 60 Гц | ~300 | эталон | эталон |
-| 150 % DPI, 960×720, 60 Гц | ~300 | совпал | совпал |
-| 100 % DPI, 1920×1080, 144 Гц | ≥700 | совпал | совпал |
-| 100 % DPI, 3840×2160, 60 Гц | ~300 | совпал | совпал |
+| 100 % DPI, 1920×1080, 60 Hz | ~300 | reference | reference |
+| 150 % DPI, 960×720, 60 Hz | ~300 | matched | matched |
+| 100 % DPI, 1920×1080, 144 Hz | ≥700 | matched | matched |
+| 100 % DPI, 3840×2160, 60 Hz | ~300 | matched | matched |
 
-Проверяется именно побайтное равенство (`assert_same_snapshot` печатает
-длину и первое расхождение, а не мегабайты), а не только CRC.
+It checks exactly the byte-for-byte equality (`assert_same_snapshot` prints the
+length and the first divergence, not megabytes), not just the CRC.
 
-### 3.2 Гейт alt-tab
+### 3.2 The alt-tab gate
 
-* `alt_tab_does_not_reset_or_unpause_the_match` — пауза, alt-tab
-  (FocusLost → Minimized → FocusGained → Exposed): 120 вызовов
-  `local_update` на свёрнутом окне не меняют `ticks` и `snapshot_bytes`;
-  флаг паузы сохраняется; повторный `Alt+P` возобновляет ровно с того же
-  состояния и следующий шаг даёт +1 тик;
-* `focus_events_never_call_into_the_simulation` — у `PresentationState` нет
-  API к симуляции (форма типа — часть гейта);
-* `session_step_is_not_gated_on_focus` — общий скелет сессии
-  (`poll input → order → tick → render`), который использует и сетевой
-  lockstep-цикл: 300 шагов с «невидимым» кадром дают тот же `ticks` и
-  `snapshot_bytes`, что и с видимым; `StepOutcome::Continue` не меняется,
-  значит барьерный цикл не останавливается;
-* сетевые таймауты/барьеры проверены существующими тестами `max_app`
-  (`net::tests::*`, `channel_equivalence`, `universe_app`) и нативным
+* `alt_tab_does_not_reset_or_unpause_the_match` — pause, alt-tab
+  (FocusLost → Minimized → FocusGained → Exposed): 120 `local_update` calls on
+  the minimized window do not change `ticks` and `snapshot_bytes`; the pause
+  flag is preserved; a repeated `Alt+P` resumes exactly from the same state and
+  the next step gives +1 tick;
+* `focus_events_never_call_into_the_simulation` — `PresentationState` has no
+  API into the simulation (the type shape is part of the gate);
+* `session_step_is_not_gated_on_focus` — the shared session skeleton
+  (`poll input → order → tick → render`) that the network lockstep loop also
+  uses: 300 steps with an "invisible" frame give the same `ticks` and
+  `snapshot_bytes` as with a visible one; `StepOutcome::Continue` does not
+  change, so the barrier loop does not stop;
+* the network timeouts/barriers are checked by the existing `max_app` tests
+  (`net::tests::*`, `channel_equivalence`, `universe_app`) and by the native
   `host-smoke.ps1 -Clients 2 -Turns 5`: **PASS**, `barrier_timeouts=0`,
-  `desyncs=0`, общий `crc45=0xCB34`, `snapshot=747276B` у хоста и гостя.
-  Отдельный live-прогон с alt-tab не выполнялся (см. §5).
+  `desyncs=0`, common `crc45=0xCB34`, `snapshot=747276B` at the host and the
+  guest. A separate live run with alt-tab was not performed (see §5).
 
 ### 3.3 Golden
 
-Golden-кадры рендерятся headless-драйвером QA в буфер **640×480**; масштаб,
-DPI и letterbox — чистый пост-процесс `FrameScale`/`ScreenGeometry`:
-`upscale_does_not_touch_the_source_frame` доказывает, что источник не
-меняется ни при каком масштабе (1280×960, 1920×1080, 2560×1440, 3840×2160).
-Поэтому:
+Golden frames are rendered by the QA headless driver into a **640×480** buffer;
+scale, DPI and letterbox are a pure post-process of `FrameScale`/`ScreenGeometry`:
+`upscale_does_not_touch_the_source_frame` proves the source does not change at
+any scale (1280×960, 1920×1080, 2560×1440, 3840×2160). Therefore:
 
-* эталон — кадр при 100 % DPI/масштабе 1 (как и было);
-* при других масштабах **свой golden не заводится**: картинка — точное
-  блочное расширение того же кадра, сравнивать имеет смысл только источник;
-* `menu_frame_bytes_do_not_depend_on_the_window_geometry` — один и тот же
-  экран даёт одинаковые байты кадра независимо от профиля окна.
+* the reference is the frame at 100 % DPI/scale 1 (as before);
+* at other scales **no own golden is started**: the picture is an exact block
+  expansion of the same frame, comparing only the source makes sense;
+* `menu_frame_bytes_do_not_depend_on_the_window_geometry` — the same screen
+  gives identical frame bytes regardless of the window profile.
 
-## 4. Матрица конфигураций (эта машина)
+## 4. Configuration matrix (this machine)
 
-Машина: Windows 10 Pro 19045, Intel Core i9-9900K, GPU NVIDIA GeForce
-RTX 3080 Ti (активна) + Intel UHD Graphics 630 (iGPU присутствует, вывод не
-на ней); мониторы: AOC2702 (1920×1080@60/74.97), SAM7058 (2560×1440@144),
-SAM7099 (1920×1080@60); текущий рабочий стол 1360×768@143–144 Гц
-(SDL сообщает 144 Гц), `AppliedDPI = 96` (100 %).
+Machine: Windows 10 Pro 19045, Intel Core i9-9900K, GPU NVIDIA GeForce
+RTX 3080 Ti (active) + Intel UHD Graphics 630 (the iGPU is present, output is
+not on it); monitors: AOC2702 (1920×1080@60/74.97), SAM7058 (2560×1440@144),
+SAM7099 (1920×1080@60); the current desktop is 1360×768@143–144 Hz
+(SDL reports 144 Hz), `AppliedDPI = 96` (100 %).
 
-| Конфигурация | Статус | Свидетельство |
+| Configuration | Status | Evidence |
 |---|---|---|
-| 100 % DPI (96) | **проверено** | `AppliedDPI=96`; живые логи UI: `DPI×1.00`; `hundred_percent_dpi_is_the_identity_geometry` |
-| 150 % DPI | **не проверено, риск** | смена системного масштаба требует перелогина; математика — `hundred_fifty_percent_dpi_maps_points_through_pixels` и профиль 150 % в gate-тесте |
-| 1920×1080 | **частично** | мониторы поддерживают режим 1920×1080@60 (WMI), но рабочий стол сейчас 1360×768; окна 1280×960 (scale 2) и 1920×1440 (scale 3) созданы и корректно разложены, полноэкранный режим 1920×1080 не переключался |
-| 3840×2160 | **не проверено, риск** | 4K-режима у мониторов нет; окно 3840×2880 (scale 6, 4K-класс drawable) создано, геометрия `scale 6` — верна |
-| 60 Гц | **проверено** | release UI: `frames=1080 avg=16.5 ms`, `steps_now=1`, `dropped_steps=0`; fixed-step тесты (60/144/30/240 Гц → 60 шагов/с) |
-| 144 Гц | **проверено на живом дисплее** | SDL: «дисплей 144 Гц»; UI-цикл рисовал 60 кадров/с и делал 1 шаг симуляции на кадр; профиль 144 Гц в gate-тесте дал тот же снапшот |
-| alt-tab (потеря/возврат фокуса) | **проверено автоматизированно** | живой release-прогон: `SDL: окно потеряло фокус…` / `SDL: фокус возвращён…`, процесс жив, `PRESENT` продолжается; состояние/пауза — `alt_tab_does_not_reset_or_unpause_the_match` на реальной партии |
-| полноэкранность | **проверено** | `Alt+Enter`: `fullscreen=true` → `false`; `--fullscreen --scale 2`: окно 1360×768, `scale 1`; геометрия пересчитана, кадр 640×480 |
-| интегрированная графика (Intel UHD 630) | **не проверено, риск** | iGPU есть, но видеовыходы на дискретной NVIDIA; принудительный выбор адаптера не выполнялся |
+| 100 % DPI (96) | **verified** | `AppliedDPI=96`; live UI logs: `DPI×1.00`; `hundred_percent_dpi_is_the_identity_geometry` |
+| 150 % DPI | **not verified, risk** | changing the system scale requires re-login; the math — `hundred_fifty_percent_dpi_maps_points_through_pixels` and the 150 % profile in the gate test |
+| 1920×1080 | **partially** | the monitors support 1920×1080@60 (WMI), but the desktop is now 1360×768; windows 1280×960 (scale 2) and 1920×1440 (scale 3) were created and laid out correctly, the 1920×1080 fullscreen mode was not toggled |
+| 3840×2160 | **not verified, risk** | the monitors have no 4K mode; a 3840×2880 window (scale 6, a 4K-class drawable) was created, the `scale 6` geometry is correct |
+| 60 Hz | **verified** | release UI: `frames=1080 avg=16.5 ms`, `steps_now=1`, `dropped_steps=0`; fixed-step tests (60/144/30/240 Hz → 60 steps/s) |
+| 144 Hz | **verified on the live display** | SDL: "display 144 Hz" (Russian log fragment kept verbatim); the UI loop drew 60 frames/s and made 1 simulation step per frame; the 144 Hz profile in the gate test gave the same snapshot |
+| alt-tab (focus loss/return) | **verified automated** | a live release run: the `SDL:` focus lines (kept verbatim, Russian log text), the process alive, `PRESENT` continues; state/pause — `alt_tab_does_not_reset_or_unpause_the_match` on a real match |
+| fullscreen | **verified** | `Alt+Enter`: `fullscreen=true` → `false`; `--fullscreen --scale 2`: a 1360×768 window, `scale 1`; geometry recomputed, frame 640×480 |
+| integrated graphics (Intel UHD 630) | **not verified, risk** | the iGPU exists, but the video outputs are on the discrete NVIDIA; forced adapter selection was not performed |
 
-### 4.1 Живые прогоны (release UI, 2026-11-24)
+### 4.1 Live runs (release UI, 2026-11-24)
 
-Логи: `build/task142-ui-release.log`, `build/task142-ui-release-err.log`,
+Logs: `build/task142-ui-release.log`, `build/task142-ui-release-err.log`,
 `build/task142-scale-*.log`, `build/task142-window-2x.png`.
 
-* 100 % DPI, окно 640×480, дисплей 144 Гц:
+* 100 % DPI, a 640×480 window, a 144 Hz display:
   `UI: кадр 640x480, окно 640x480 точек / 640x480 пикселей (DPI×1.00,
-  масштаб 1, дисплей 144 Гц, fullscreen=false)`.
-* `--scale 2/3/4/6`: окна 1280×960 / 1920×1440 / 2560×1920 / 3840×2880,
-  масштабы 2/3/4/6, пиксели равны точкам (100 % DPI) — масштаб считается
-  от drawable, а не от окна-в-точках.
-* `Alt+Enter` и `--fullscreen`: `SDL: fullscreen=true, окно 1360x768 точек /
-  1360x768 пикселей, масштаб 1`; повторный `Alt+Enter` возвращает оконный
-  режим.
-* Фокус: наведение на Notepad → `SDL: окно потеряло фокус…`, возврат →
-  `SDL: фокус возвращён — кадр перерисовывается`; процесс и `PRESENT`
-  продолжаются.
-* 60 Гц (release): `PRESENT: frames=1080 avg=16.5 ms max=47.7 ms
-  over_16.67ms=258 dropped_steps=0 steps_now=1` — 1080 кадров за ~18 с,
-  планировщик держит 60 Гц, симуляция делает ровно 1 шаг на кадр.
-  `max`/`over` включают блокировку `present` на vsync и переход в
-  полноэкранный режим; в debug-сборке кадр меню стоит ~48 мс (не показатель
-  для бюджета — release-цифры выше).
-* Скриншот окна `--scale 2` (1280×960, кадр 640×480 ×2, nearest-neighbour):
-  `build/task142-window-2x.png` — меню читается слева направо, артефактов
-  масштабирования нет (нижняя часть обрезана экраном 1360×768 — окно больше
-  рабочего стола).
+  масштаб 1, дисплей 144 Гц, fullscreen=false)` (the UI startup line, kept
+  verbatim).
+* `--scale 2/3/4/6`: windows 1280×960 / 1920×1440 / 2560×1920 / 3840×2880,
+  scales 2/3/4/6, pixels equal points (100 % DPI) — the scale is computed from
+  the drawable, not from the window in points.
+* `Alt+Enter` and `--fullscreen`: `SDL: fullscreen=true, окно 1360x768 точек /
+  1360x768 пикселей, масштаб 1` (kept verbatim); a repeated `Alt+Enter`
+  returns the windowed mode.
+* Focus: hovering over Notepad → `SDL: окно потеряло фокус…`, return →
+  `SDL: фокус возвращён — кадр перерисовывается` (kept verbatim); the process
+  and `PRESENT` continue.
+* 60 Hz (release): `PRESENT: frames=1080 avg=16.5 ms max=47.7 ms
+  over_16.67ms=258 dropped_steps=0 steps_now=1` — 1080 frames in ~18 s, the
+  scheduler holds 60 Hz, the simulation makes exactly 1 step per frame.
+  `max`/`over` include the vsync `present` blocking and the transition to
+  fullscreen; in a debug build a menu frame costs ~48 ms (not a budget
+  indicator — the release numbers are above).
+* A screenshot of the `--scale 2` window (1280×960, the 640×480 frame ×2,
+  nearest-neighbour): `build/task142-window-2x.png` — the menu reads left to
+  right, no scaling artifacts (the lower part is cut by the 1360×768 screen —
+  the window is larger than the desktop).
 
-## 5. Не проверено / риски
+## 5. Not verified / risks
 
-1. **150 % DPI на живой системе.** Системный масштаб не менялся (нужен
-   перелогин); проверены формулы и безоконные профили. Риск: SDL может
-   отдать `display_scale`, не равный отношению размеров, на экзотических
-   драйверах; код использует фактическое отношение pixels/points, поэтому
-   расчёт устойчив, но визуальную проверку нужно сделать вручную.
-2. **4K и 1920×1080 как видеорежим.** 4K-режима нет; 1920×1080@60 мониторы
-   поддерживают, но текущий сеанс — 1360×768@143/144. Окна соответствующих
-   размеров проверены; полноэкранные режимы 1920×1080/4K — нет.
-3. **Интегрированная графика.** iGPU присутствует, но не управляет выводом;
-   принудительный выбор Intel-адаптера (MUX/драйвер) не автоматизируется
-   без смены настроек пользователя. Артефактов на разных GPU не искали.
-4. **Многомониторность.** Код обрабатывает `DisplayChanged`/DPI-смену и
-   пересчитывает геометрию, но перенос окна между мониторами вручную не
-   выполнялся.
-5. **Alt-tab в живой сетевой партии.** Проверен общий `session_step` и
-   существующие барьерные тесты; живой Horizon-стенд с alt-tab в этой сессии
-   не поднимался. Риск: на Windows перетаскивание/сворачивание окна может
-   блокировать цикл сообщений — это ограничение ОС, а не логики барьеров.
-6. **Эксклюзивный полноэкранный режим** не используется (только borderless
-   desktop): смена видеорежима на современных системах не нужна, а
-   C++-оракул для `WINDOW_MODE_FULLSCREEN` делает то же самое через
-   `SDL_SetWindowFullscreen(true)`.
+1. **150 % DPI on a live system.** The system scale was not changed (a re-login
+   is needed); the formulas and windowless profiles were checked. Risk: SDL may
+   return a `display_scale` not equal to the size ratio on exotic drivers; the
+   code uses the actual pixels/points ratio, so the computation is stable, but
+   a visual check must be done manually.
+2. **4K and 1920×1080 as a video mode.** There is no 4K mode; the monitors
+   support 1920×1080@60, but the current session is 1360×768@143/144. Windows
+   of the corresponding sizes were checked; the 1920×1080/4K fullscreen modes
+   were not.
+3. **Integrated graphics.** The iGPU is present but does not drive the output;
+   forced Intel adapter selection (MUX/driver) is not automated without
+   changing the user's settings. Artifacts on different GPUs were not looked
+   for.
+4. **Multi-monitor.** The code handles `DisplayChanged`/DPI change and
+   recomputes the geometry, but moving the window between monitors was not
+   performed manually.
+5. **Alt-tab in a live network match.** The shared `session_step` and the
+   existing barrier tests were checked; a live Horizon stand with alt-tab was
+   not started in this session. Risk: on Windows dragging/minimizing a window
+   can block the message loop — that is an OS limitation, not the barrier
+   logic.
+6. **Exclusive fullscreen mode** is not used (only borderless desktop): a video
+   mode change is not needed on modern systems, and the C++ oracle for
+   `WINDOW_MODE_FULLSCREEN` does the same via `SDL_SetWindowFullscreen(true)`.
 
-## 6. Валидация
+## 6. Validation
 
-Команды (Windows, `rustc 1.94.0`, `max-brh`):
+Commands (Windows, `rustc 1.94.0`, `max-brh`):
 
 ```text
 cargo check --workspace                       → OK
@@ -253,31 +257,31 @@ cargo test -p max_render --lib presentation  → 7 passed
 cargo test -p max_app --lib presentation     → 11 passed
 cargo test -p max_app --test presentation_gate -- --test-threads=1
                                              → 8 passed
-qa_run visual-screens.qa + qa_golden_check   → 17 кадров, 0 нарушений
+qa_run visual-screens.qa + qa_golden_check   → 17 frames, 0 violations
 python max-brh-cicd/scripts/check_render_readonly.py
                                              → OK (6 modules, 0 violations)
 python max-brh-cicd/scripts/check_comments_language.py
                                              → OK (549 files, 0 non-English comments)
 ```
 
-### 6.1 Результаты прогонов
+### 6.1 Run results
 
-* `cargo check --workspace` — зелёный (0 ошибок).
-* `cargo test -p max_core -p max_app` — **0 failed**, суммарно **1596**
-  тестов в 92 бинарниках (`max_core` lib 459, `max_app` lib 481, остальное —
-  интеграционные наборы, включая `presentation_gate`: 8/8).
-* Golden: `qa_golden_check` — «сверено 17 кадров (1981 КиБ эталонов), порог
-  Δ>30 / 1.0 %», все кадры `ok`; максимальный дрейф 0.734 %
-  (`mine-selected.png`/`survey-button.png`, анимационные кадры) — это
-  существующее поведение golden-набора, не связанное с окном/DPI.
-* `--fps` на release-сборке: `PRESENT: frames=1080 avg=16.5 ms …` —
-  60 кадров/с, `steps_now=1`, `dropped_steps=0`.
+* `cargo check --workspace` — green (0 errors).
+* `cargo test -p max_core -p max_app` — **0 failed**, a total of **1596**
+  tests in 92 binaries (`max_core` lib 459, `max_app` lib 481, the rest —
+  integration suites, including `presentation_gate`: 8/8).
+* Golden: `qa_golden_check` — "17 frames checked (1981 KiB of references),
+  threshold Δ>30 / 1.0 %" (the Russian QA message kept verbatim), all frames
+  `ok`; the maximum drift 0.734 % (`mine-selected.png`/`survey-button.png`,
+  animation frames) — that is the golden set's existing behavior, unrelated to
+  the window/DPI.
+* `--fps` on the release build: `PRESENT: frames=1080 avg=16.5 ms …` —
+  60 frames/s, `steps_now=1`, `dropped_steps=0`.
 * `cargo test -p max_render --features sdl-from-source --lib sdl_window` —
-  4 passed (включая `alt_enter_is_the_fullscreen_shortcut_only_with_alt` и
+  4 passed (including `alt_enter_is_the_fullscreen_shortcut_only_with_alt` and
   `focus_minimize_and_occlusion_change_drawing_only`).
 * `host-smoke.ps1 -Clients 2 -Turns 5` — **PASS**, `barrier_timeouts=0`,
-  `desyncs=0`, `crc45=0xCB34`, `snapshot=747276B` у хоста и гостя (нативный
-  Rust P2P, без Horizon/Docker).
-* Живой прогон UI: логи `build/task142-ui-release*.log`,
-  `build/task142-scale-*.log`, скриншот `build/task142-window-2x.png`
-  (см. §4.1).
+  `desyncs=0`, `crc45=0xCB34`, `snapshot=747276B` at the host and the guest
+  (native Rust P2P, without Horizon/Docker).
+* Live UI run: logs `build/task142-ui-release*.log`, `build/task142-scale-*.log`,
+  screenshot `build/task142-window-2x.png` (see §4.1).

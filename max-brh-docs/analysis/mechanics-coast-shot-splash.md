@@ -1,163 +1,163 @@
-# ТЗ для Разработчика: побережье, скорость за выстрел, сплэш
+# Spec for the Developer: coast, speed per shot, splash
 
-Дата: 2026-12-04. Автор: Аналитик (DeepSeek v4 Pro). Адресат: Разработчик (Rust-порт,
+Date: 2026-12-04. Author: Analyst (DeepSeek v4 Pro). Addressee: Developer (the Rust port,
 `max-brh/crates/max_core`).
 
-Источники истины (в порядке приоритета по правилам проекта): **Оракул Interplay**
-(данные оригинальной игры: `max-original/*`, расшифрованные ресурсы в
-`max-original-dasm/tools/SC_UNITS.json`, `PATCHES.RES:SC_ATTRI`/`SC_CLANS`,
-формат карт `max-original-dasm/formats/wrl.md`), затем **Оракул Klei**
-(`max-cpp-port/` — «файл:строка»). Оракулы не изменялись.
+Sources of truth (in the project's priority order): **Interplay Oracle** (the original
+game's data: `max-original/*`, the decoded resources in
+`max-original-dasm/tools/SC_UNITS.json`, `PATCHES.RES:SC_ATTRI`/`SC_CLANS`, the map
+format `max-original-dasm/formats/wrl.md`), then **Klei Oracle** (`max-cpp-port/` —
+"file:line"). The oracles were not modified.
 
-Терминология — по `domain-map.md`: `RocketLauncher`/`ROCKTLCH` — «Ракетная
-установка», `MissileCrawler`/`MISSLLCH` — «Ракетный транспортёр».
+Terminology — per `domain-map.md`: `RocketLauncher`/`ROCKTLCH` — "Rocket Launcher",
+`MissileCrawler`/`MISSLLCH` — "Missile Crawler".
 
 ---
 
-## 1. Побережье (`SURFACE_TYPE_COAST`)
+## 1. Coast (`SURFACE_TYPE_COAST`)
 
-### 1.1. Как оригинал классифицирует клетку
+### 1.1. How the original classifies a cell
 
-**Оракул Interplay.** Клетка побережья в карте `.WRL` — это **отдельное значение
-поверхности**, а не «вода+суша». В pass-таблице карты байт `2` означает
-«побережье» (`max-original-dasm/formats/wrl.md` §1.6: `0`=суша, `1`=вода,
-`2`=побережье, `3`=«воздух»/непроходимо).
+**Interplay Oracle.** A coast cell in a `.WRL` map is a **separate surface value**,
+not "water+land". In the map pass table, byte `2` means "coast"
+(`max-original-dasm/formats/wrl.md` §1.6: `0`=land, `1`=water, `2`=coast,
+`3`="air"/impassable).
 
-**Оракул Klei.** `enums.hpp:60-66`: `SURFACE_TYPE_LAND=0x1`, `WATER=0x2`,
-`COAST=0x4`, `AIR=0x8` — битовые флаги, но карта хранит **ровно одно значение на
-клетку** (побережье = `0x4`, без бита `LAND` и без бита `WATER`):
+**Klei Oracle.** `enums.hpp:60-66`: `SURFACE_TYPE_LAND=0x1`, `WATER=0x2`,
+`COAST=0x4`, `AIR=0x8` — bit flags, but the map stores **exactly one value per cell**
+(coast = `0x4`, without the `LAND` bit and without the `WATER` bit):
 
 - `world.cpp:380-412`: `PassData = {LAND, WATER, COAST, AIR}`;
-  `surface_map[i] = pass_table[tile_ids[i]]` — значение клетки целиком определяется
-  байтом pass-таблицы её тайла.
-- Чтение поверхности: `Access_GetSurfaceType` (`access.cpp:936-948`).
-- «Модифицированная» поверхность: `Access_GetModifiedSurfaceType`
-  (`access.cpp:950-984`) — для наземного взгляда мост/водная платформа, стоящие на
-  воде/побережье, делают клетку `LAND`; для морского взгляда (`mode=true`)
-  платформа тоже даёт `LAND`, а мост оставляет клетку как была (вода/побережье —
-  мост для корабля невидим).
+  `surface_map[i] = pass_table[tile_ids[i]]` — a cell's value is entirely determined
+  by its tile's pass-table byte.
+- Reading the surface: `Access_GetSurfaceType` (`access.cpp:936-948`).
+- The "modified" surface: `Access_GetModifiedSurfaceType` (`access.cpp:950-984`) —
+  for the ground view a bridge/water platform standing on water/coast makes the cell
+  `LAND`; for the sea view (`mode=true`) the platform also gives `LAND`, while the
+  bridge leaves the cell as it was (water/coast — a bridge is invisible to a ship).
 
-Реальные карты содержат побережье: DESERT_1 — 828 клеток `COAST`, SNOW_1 — 634
-(проверено по байтам файлов, офсеты по `formats/wrl.md` §6).
+Real maps contain coast: DESERT_1 — 828 `COAST` cells, SNOW_1 — 634 (checked by the
+file bytes, offsets per `formats/wrl.md` §6).
 
-### 1.2. Кто может входить в побережье
+### 1.2. Who can enter the coast
 
-**Оракул Klei** — `Access_IsAccessible` (`access.cpp:107-257`), единственная
-точка входа:
+**Klei Oracle** — `Access_IsAccessible` (`access.cpp:107-257`), the only entry point:
 
-- стартовая стоимость клетки `result = 4` (четверть-очка) (`:114`);
-- надбавка **только для чистой воды**: `if ((surface_type & SURFACE_TYPE_WATER) &&
+- the starting cell cost `result = 4` (quarter-points) (`:114`);
+- the surcharge **only for pure water**: `if ((surface_type & SURFACE_TYPE_WATER) &&
   (unit_flags & MOBILE_LAND_UNIT) && unit_type != SURVEYOR) result = 4 + 8;`
-  (`:119-121`). Для побережья (`0x4`) условие ложно — надбавки нет;
-- финальный фильтр: `if (!(ResourceManager_GetUnit(unit_type).GetLandType() &
-  surface_type)) result = 0;` (`:247-249`) — **юнит входит в клетку тогда и только
-  тогда, когда его `land_type` содержит бит поверхности клетки**. Для побережья
-  это бит `SURFACE_TYPE_COAST` (`0x4`).
+  (`:119-121`). For coast (`0x4`) the condition is false — no surcharge;
+- the final filter: `if (!(ResourceManager_GetUnit(unit_type).GetLandType() &
+  surface_type)) result = 0;` (`:247-249`) — **a unit enters a cell if and only if its
+  `land_type` contains the cell surface's bit**. For coast that is the
+  `SURFACE_TYPE_COAST` (`0x4`) bit.
 
-**Оракул Interplay** — `land_type` каждого типа из `SC_UNITS`
+**Interplay Oracle** — each type's `land_type` from `SC_UNITS`
 (`max-original-dasm/tools/SC_UNITS.json`):
 
-| `land_type` | Типы (примеры) | Побережье |
+| `land_type` | Types (examples) | Coast |
 |---|---|---|
-| `LAND` (`0x1`) | 52 типа: `TANK`, `ARTILLRY`, `ROCKTLCH`, `MISSLLCH`, `SP_FLAK`, `MINELAYR`, `SCANNER`, `SPLYTRCK`, `BULLDOZR`, `REPAIR`, `FUELTRCK`, … | **запрещено** |
-| `WATER` (`0x2`) | 10 типов: `CORVETTE`, `FASTBOAT`, `BATTLSHP`, `SUBMARNE`, `MSSLBOAT`, `JUGGRNT`, `SEAMNLYR`, `DOCK`, `SHIPYARD` | **запрещено** |
-| `LAND\|WATER\|COAST` (`0x7`) | 8 амфибий: `SCOUT`, `CONSTRCT`, `ENGINEER`, `SURVEYOR`, `CLNTRANS` + утилиты `CNCT_4W`, `LRGTAPE`, `SMLTAPE` | разрешено |
-| `LAND\|COAST` (`0x5`) | `COMMANDO`, `INFANTRY` | разрешено (вода запрещена) |
-| `WATER\|COAST` (`0x6`) | `SEATRANS`, `CARGOSHP`, `WTRPLTFM`, `BRIDGE` | разрешено (суша запрещена) |
-| `ALL` (`0xF`) | авиация: `FIGHTER`, `BOMBER`, `AIRTRANS`, `AWAC`, `ALNPLANE` | разрешено (воздух) |
+| `LAND` (`0x1`) | 52 types: `TANK`, `ARTILLRY`, `ROCKTLCH`, `MISSLLCH`, `SP_FLAK`, `MINELAYR`, `SCANNER`, `SPLYTRCK`, `BULLDOZR`, `REPAIR`, `FUELTRCK`, … | **forbidden** |
+| `WATER` (`0x2`) | 10 types: `CORVETTE`, `FASTBOAT`, `BATTLSHP`, `SUBMARNE`, `MSSLBOAT`, `JUGGRNT`, `SEAMNLYR`, `DOCK`, `SHIPYARD` | **forbidden** |
+| `LAND\|WATER\|COAST` (`0x7`) | 8 amphibians: `SCOUT`, `CONSTRCT`, `ENGINEER`, `SURVEYOR`, `CLNTRANS` + the utilities `CNCT_4W`, `LRGTAPE`, `SMLTAPE` | allowed |
+| `LAND\|COAST` (`0x5`) | `COMMANDO`, `INFANTRY` | allowed (water forbidden) |
+| `WATER\|COAST` (`0x6`) | `SEATRANS`, `CARGOSHP`, `WTRPLTFM`, `BRIDGE` | allowed (land forbidden) |
+| `ALL` (`0xF`) | aircraft: `FIGHTER`, `BOMBER`, `AIRTRANS`, `AWAC`, `ALNPLANE` | allowed (air) |
 
-**Итог.** По побережью ездят только типы с битом `COAST`: амфибии, пехота/
-инфильтратор, морские транспорты, мосты/платформы и авиация. **Танк, артиллерия и
-оба ракетомёта — не ездят** (у них `land_type = LAND`).
+**Result.** Only the types with the `COAST` bit drive on the coast: amphibians,
+infantry/infiltrator, sea transports, bridges/platforms and aircraft. **Tanks,
+artillery and both missile launchers do not** (their `land_type = LAND`).
 
-### 1.3. Стоимость движения через побережье
+### 1.3. Movement cost across the coast
 
-- Вход в побережье стоит как вход в сушу: `4` четверть-очка = **1 очко движения**
-  (`Access_IsAccessible` возвращает `4`; диагональ `4*3/2=6 → (6+3)/4=2` по
-  `paths.cpp:318-328`). Надбавка `12` за воду на побережье не действует.
-- Сравнение для амфибии: суша `4`, побережье `4`, вода `12` (3 очка движения).
-  Исключение `SURVEYOR` — вода у него `4` (штатно, `unit-name-review.md:62`).
-- Карта стоимости для ИИ: `AccessMap::Init` (`accessmap.cpp:372-396`) +
-  `ApplySurfaceBase` (`accessmap.cpp:152-166`): суша `4`, побережье `4`, вода —
-  `water_value` (`8` для типов с битом `LAND`, кроме `SURVEYOR`, иначе `4`).
-- Бюджет хода и маркеры маршрута платят ту же стоимость
+- Entering the coast costs the same as entering land: `4` quarter-points = **1
+  movement point** (`Access_IsAccessible` returns `4`; diagonal
+  `4*3/2=6 → (6+3)/4=2` per `paths.cpp:318-328`). The water surcharge `12` does not
+  apply on the coast.
+- Comparison for an amphibian: land `4`, coast `4`, water `12` (3 movement points).
+  The `SURVEYOR` exception — its water is `4` (regular, `unit-name-review.md:62`).
+- The AI cost map: `AccessMap::Init` (`accessmap.cpp:372-396`) +
+  `ApplySurfaceBase` (`accessmap.cpp:152-166`): land `4`, coast `4`, water —
+  `water_value` (`8` for types with the `LAND` bit, except `SURVEYOR`, otherwise `4`).
+- The turn budget and route markers pay the same cost
   (`Access_IsWithinMovementRange`, `groundpath.cpp:486-492`).
 
-### 1.4. Мост/платформа, остановка, высадка
+### 1.4. Bridge/platform, stopping, disembarking
 
-- Мост (`BRIDGE`) на воде/побережье: для наземного юнита клетка считается `LAND`
-  (`access.cpp:169-192`); водная платформа (`WTRPLTFM`) — `LAND` для всех
-  (`access.cpp:231-234`). **Штатно**: танк может ехать по мосту, лежащему на
-  побережье, — клетка для него суша.
-- **Остановка на побережье**: запрета нет — правило то же (`Access_IsAccessible`):
-  юнит с битом `COAST` может завершить ход на побережье.
-- Высадка/транспорт (`taskmove.cpp`):
-  - пассажир с битом `WATER` морской транспорт не запрашивает
+- A bridge (`BRIDGE`) on water/coast: for a ground unit the cell counts as `LAND`
+  (`access.cpp:169-192`); a water platform (`WTRPLTFM`) — `LAND` for everyone
+  (`access.cpp:231-234`). **Regular**: a tank can drive over a bridge lying on the
+  coast — for it the cell is land.
+- **Stopping on the coast**: there is no prohibition — the rule is the same
+  (`Access_IsAccessible`): a unit with the `COAST` bit can end its turn on the coast.
+- Disembarking/transport (`taskmove.cpp`):
+  - a passenger with the `WATER` bit does not request a sea transport
     (`AttemptTransport`, `taskmove.cpp:370-372`);
-  - точка высадки — первая клетка маршрута, где тип пассажира доступен:
-    `Access_IsAccessible(passenger_type, …, AccessModifier_NoModifiers)`
-    (`TranscribeTransportPath`, `taskmove.cpp:860`), т.е. на побережье высаживаются
-    только типы с битом `COAST`;
-  - если клетка непроходима для пассажира, но проходима для моста — строится мост
-    (`taskmove.cpp:913-915`).
+  - the disembark point is the first route cell where the passenger type is
+    accessible: `Access_IsAccessible(passenger_type, …, AccessModifier_NoModifiers)`
+    (`TranscribeTransportPath`, `taskmove.cpp:860`), i.e. on the coast only the types
+    with the `COAST` bit disembark;
+  - if a cell is impassable for the passenger but passable for a bridge — a bridge
+    is built (`taskmove.cpp:913-915`).
 
-### 1.5. Текущее состояние порта
+### 1.5. Current port state
 
-Проверены все звенья цепочки; **по коду порт уже повторяет оракул**:
+All chain links were checked; **by the code the port already repeats the oracle**:
 
-- данные типов: `max_core/src/access.rs:125-312` (`UNIT_TYPE_PROPERTIES`,
-  `TANK=0x1`, `SCOUT=0x7`, `COMMANDO=0x5`, `SEATRANS=0x6`, `CORVETTE=0x2` — сверено
-  с `SC_UNITS` по всем 93 типам);
-- правило входа: `is_accessible` (`access.rs:379-549`) — порт
-  `access.cpp:107-257`: надбавка воды `:418-423`, фильтр `land_type & surface`
-  `:543-545`; `modified_surface_type` (`access.rs:345-368`);
-- карта ИИ: `pathfinding.rs:325-376` (`build_access_costs`), ветка побережья
-  `:353-358` (стоимость `4` только при бите `COAST`);
-- исполнение движения: `unit_order.rs:1529-1717` (`ground_path_execute`) повторно
-  проверяет каждую клетку шага (`:1638-1645`); пересечение границы клетки
-  перепроверяется в `unit_move` (`:2261-2280`); маркеры маршрута — `:1100-1102`;
-- данные карты: `setup.rs:421-449` (`derive_surface_map`), парсер
-  `max_assets/src/wrl.rs` (pass-таблица читается по правильному офсету,
+- type data: `max_core/src/access.rs:125-312` (`UNIT_TYPE_PROPERTIES`,
+  `TANK=0x1`, `SCOUT=0x7`, `COMMANDO=0x5`, `SEATRANS=0x6`, `CORVETTE=0x2` — checked
+  against `SC_UNITS` for all 93 types);
+- the entry rule: `is_accessible` (`access.rs:379-549`) — a port of
+  `access.cpp:107-257`: the water surcharge `:418-423`, the `land_type & surface`
+  filter `:543-545`; `modified_surface_type` (`access.rs:345-368`);
+- the AI map: `pathfinding.rs:325-376` (`build_access_costs`), the coast branch
+  `:353-358` (cost `4` only with the `COAST` bit);
+- movement execution: `unit_order.rs:1529-1717` (`ground_path_execute`) re-checks
+  every step cell (`:1638-1645`); the cell border crossing is re-checked in
+  `unit_move` (`:2261-2280`); route markers — `:1100-1102`;
+- map data: `setup.rs:421-449` (`derive_surface_map`), the parser
+  `max_assets/src/wrl.rs` (the pass table is read at the correct offset,
   `PASS_TABLE_SURFACES = [LAND, WATER, COAST, AIR]`, `:60-62`);
-- клик по карте и по миникарте использует `is_accessible` с типом выбранного юнита
+- the map and minimap clicks use `is_accessible` with the selected unit's type
   (`max_app/src/ui.rs:5722-5728`, `max_app/src/cursor.rs:628-704`).
 
-Тесты, закрепляющие правило, — зелёные (прогон 2026-12-04: `cargo nextest run -p
-max_core --no-default-features` — **142/142** unit-тестов
+The tests locking the rule are green (2026-12-04 run: `cargo nextest run -p
+max_core --no-default-features` — **142/142** unit tests of
 `access::`/`pathfinding::`/`combat::`/`unit_order::`, **14/14**
 `phase2_combat` + `turn_based_combat`): `pathfinding_tests.rs:381-416`
-(танк не входит в побережье/воду, корвет не входит в побережье),
-`access_tests.rs` (амфибии платят надбавку воды) и др.
+(a tank does not enter coast/water, a corvette does not enter the coast),
+`access_tests.rs` (amphibians pay the water surcharge) and others.
 
-**Симптом «танки ездят по побережью» противоречит текущему коду и его тестам.**
-Ни один проверенный путь (клик, миникарта, A*-маршрут, исполнение шага, пересечение
-границы клетки, карта из `.wrl`) не даёт танку войти в клетку `COAST`.
+**The "tanks drive on the coast" symptom contradicts the current code and its
+tests.** None of the checked paths (click, minimap, A* route, step execution, cell
+border crossing, a map from `.wrl`) lets a tank enter a `COAST` cell.
 
-### 1.6. Что менять (Разработчику)
+### 1.6. What to change (Developer)
 
-1. **Сначала воспроизвести сценарий из прогона**: карта (планета), тип юнита,
-   координаты клетки. Если симптом не воспроизводится на текущем HEAD — закрепить
-   поведение отсутствующим сквозным тестом «приказ `ORDER_MOVE` танку в клетку
-   побережья отказывает/обходит по суше» (сейчас покрыты `Access_IsAccessible` и
-   `AccessMap`, но не полный конвейер приказа на реальной карте с побережьем).
-2. Если симптом воспроизводится — локализовать по точкам:
-   - снять `surface_at(x, y)` проблемной клетки (ожидается `0x4`);
-   - проверить, нет ли на клетке моста/платформы (`modified_surface_type` —
-     тогда `LAND` штатно и танк едет **по мосту**, это не дефект);
-   - проверить поверхность в сохранённой партии (V70) — в сейве карта лежит
-     байтами, как в `.wrl` (`save.md`);
-   - сверить `unit_type_land_type(Tank) == 0x1` в рантайме.
-3. Ничего не менять в `is_accessible`/`build_access_costs` до воспроизведения:
-   правка «запретить побережье наземным» уже не нужна, а «разрешить всем» —
-   отход от оракула.
+1. **First reproduce the run's scenario**: the map (planet), the unit type, the cell
+   coordinates. If the symptom does not reproduce on the current HEAD — lock the
+   behavior with the missing end-to-end test "an `ORDER_MOVE` order for a tank into
+   a coast cell refuses/goes around on land" (`Access_IsAccessible` and `AccessMap`
+   are covered today, but not the full order pipeline on a real coast map).
+2. If the symptom reproduces — localize by points:
+   - read `surface_at(x, y)` of the problem cell (expected `0x4`);
+   - check for a bridge/platform on the cell (`modified_surface_type` — then it is
+     `LAND` regularly and the tank drives **over the bridge**, which is not a
+     defect);
+   - check the surface in the saved match (V70) — in a save the map lies as bytes,
+     as in `.wrl` (`save.md`);
+   - verify `unit_type_land_type(Tank) == 0x1` at runtime.
+3. Do not change anything in `is_accessible`/`build_access_costs` before the
+   reproduction: the change "forbid the coast to ground units" is already not
+   needed, and "allow everyone" is a departure from the oracle.
 
 ---
 
-## 2. Скорость за выстрел
+## 2. Speed per shot
 
-### 2.1. Правило оракула
+### 2.1. The oracle rule
 
-**Единственная точка списания скорости за выстрел** — `UnitInfo::UpdateInfoDisplay`
+**The only point of speed consumption per shot** — `UnitInfo::UpdateInfoDisplay`
 (`max-cpp-port/src/unitinfo.cpp:4195-4211`):
 
 ```c
@@ -169,196 +169,198 @@ if (unit_speed < 0) unit_speed = 0;
 speed = unit_speed;
 ```
 
-Вызывается **после** декремента `shots` из хвоста `PrepareFire`
+It is called **after** the `shots` decrement from the tail of `PrepareFire`
 (`unitinfo.cpp:4805-4818`):
 
 ```c
---ammo;                              // :4805 — всегда
+--ammo;                              // :4805 — always
 if (GameManager_RealTime) {          // :4807
-    if (shots > ammo) shots = ammo;  // реальное время: скорость НЕ списывается
+    if (shots > ammo) shots = ammo;  // real time: speed is NOT consumed
 } else {
-    --shots;                         // :4813 — пошаговый режим
+    --shots;                         // :4813 — turn-based mode
     if (!GetBaseValues()->GetAttribute(ATTRIB_MOVE_AND_FIRE)) {
-        UpdateInfoDisplay();         // :4815-4817 — списание скорости
+        UpdateInfoDisplay();         // :4815-4817 — speed consumption
     }
 }
 ```
 
-Семантика формулы (целочисленное деление, `shots` — **новое** значение, после
-декремента):
+The formula's semantics (integer division, `shots` — the **new** value, after the
+decrement):
 
-- стоимость выстрела = `floor((s+1)·S/R) − floor(s·S/R)`, где `s` — значение
-  `shots` после выстрела; сумма по всем `R` выстрелам распределяет всю скорость
-  `S` (первые выстрелы чуть дороже при неделимом `S/R`);
-- тождество после выстрелов: **`speed = floor(shots · S / R)`**;
-- примеры (`S`=`ATTRIB_SPEED`, `R`=`ATTRIB_ROUNDS` из `SC_ATTRI`):
-  `TANK` (6/2): 3+3 → после залпа `speed=0`; `ARTILLRY` (12/2): 6+6;
-  `ROCKTLCH` (6/2): 3+3; `MISSLLCH` (6/1): один выстрел стоит **6** → `speed=0`;
+- the shot cost = `floor((s+1)·S/R) − floor(s·S/R)`, where `s` is the `shots` value
+  after the shot; the sum over all `R` shots distributes the whole speed `S` (the
+  first shots are slightly costlier when `S/R` is not integer);
+- the identity after the shots: **`speed = floor(shots · S / R)`**;
+- examples (`S`=`ATTRIB_SPEED`, `R`=`ATTRIB_ROUNDS` from `SC_ATTRI`):
+  `TANK` (6/2): 3+3 → after the salvo `speed=0`; `ARTILLRY` (12/2): 6+6;
+  `ROCKTLCH` (6/2): 3+3; `MISSLLCH` (6/1): one shot costs **6** → `speed=0`;
   `ALNTANK` (8/3): 3+3+2;
-- `ATTRIB_MOVE_AND_FIRE == 1` — списания нет (`SCOUT`, `COMMANDO`, `FIGHTER`,
-  `BOMBER`, `ALNPLANE`; проверено по `SC_ATTRI` — других нет).
+- `ATTRIB_MOVE_AND_FIRE == 1` — no consumption (`SCOUT`, `COMMANDO`, `FIGHTER`,
+  `BOMBER`, `ALNPLANE`; checked per `SC_ATTRI` — there are no others).
 
-Обратное направление (движение уменьшает выстрелы) в оракуле уже портировано и
-работает:
+The reverse direction (movement reduces the shots) is already ported in the oracle
+and works:
 
-- `Paths_CalculateStep` (`paths.cpp:359-366`): на каждом шаге
-  `shots = min(shots, rounds · speed / base_speed)` для не-`MOVE_AND_FIRE` —
-  в порте `unit_order.rs:1232-1241`;
-- воздух: `Paths_TakeStep` (`airpath.cpp:475-479`) — в порте
+- `Paths_CalculateStep` (`paths.cpp:359-366`): on every step
+  `shots = min(shots, rounds · speed / base_speed)` for non-`MOVE_AND_FIRE` —
+  in the port `unit_order.rs:1232-1241`;
+- air: `Paths_TakeStep` (`airpath.cpp:475-479`) — in the port
   `unit_order.rs:1284-1287`.
 
-Дополнительные факты:
+Additional facts:
 
-- саботаж (стелс) тратит `shots`, но **не** списывает скорость
-  (`units_manager.cpp:4263-4264`) — порт уже так делает (`combat.rs:1080`);
-- связь с залпом: в пошаговом режиме залп из `ATTRIB_ROUNDS` выстрелов проходит
-  через `PrepareFire` целиком (см. `ai-port-status.md` «полный залп», 2026-12-04),
-  поэтому суммарно расходуется **вся** `ATTRIB_SPEED` юнита;
-- подтверждение из скриптового слоя: `scripter.cpp:914-915` — условие
-  `ATTRIB_SPEED` истинно, когда `speed != base_speed` (т.е. скорость «повреждена»
-  именно стрельбой/движением);
-- в начале хода скорость восстанавливается до `ATTRIB_SPEED` (порт:
-  `game.rs:3542`).
+- sabotage (stealth) spends `shots` but does **not** consume speed
+  (`units_manager.cpp:4263-4264`) — the port already does so (`combat.rs:1080`);
+- the salvo link: in turn-based mode a salvo of `ATTRIB_ROUNDS` shots passes through
+  `PrepareFire` entirely (see `ai-port-status.md` "full salvo", 2026-12-04), so in
+  total the unit's **whole** `ATTRIB_SPEED` is spent;
+- confirmation from the scripting layer: `scripter.cpp:914-915` — the
+  `ATTRIB_SPEED` condition is true when `speed != base_speed` (i.e. the speed is
+  "damaged" exactly by firing/movement);
+- at the turn start the speed is restored to `ATTRIB_SPEED` (port: `game.rs:3542`).
 
-### 2.2. Текущее состояние порта — **механика отсутствует**
+### 2.2. Current port state — **the mechanic is absent**
 
-- `combat.rs:505-602` (`prepare_fire`): есть `--ammo` (`:591`), real-time-ветка
-  (`:593-596`), `--shots` (`:598`) — **вызова аналога `UpdateInfoDisplay` нет**,
-  скорость не списывается;
-- обратное направление есть (`unit_order.rs:1232-1241`, `:1284-1287`);
-- тестов на «скорость после выстрела» нет: инвариант C4
-  (`combat_tests.rs:1134-1175`) проверяет только `ammo`/`shots`;
-- игровой эффект: танк после 1 выстрела должен иметь 3/6 скорости, после 2 — 0/6;
-  сейчас — 6/6. Панель юнита (`unitstats`) тоже показывает завышенную скорость.
+- `combat.rs:505-602` (`prepare_fire`): there is `--ammo` (`:591`), the real-time
+  branch (`:593-596`), `--shots` (`:598`) — **there is no call of the
+  `UpdateInfoDisplay` analog**, the speed is not consumed;
+- the reverse direction exists (`unit_order.rs:1232-1241`, `:1284-1287`);
+- there are no "speed after a shot" tests: invariant C4
+  (`combat_tests.rs:1134-1175`) checks only `ammo`/`shots`;
+- game effect: a tank after 1 shot must have 3/6 speed, after 2 — 0/6; now it is
+  6/6. The unit panel (`unitstats`) also shows an inflated speed.
 
-### 2.3. Что менять (Разработчику)
+### 2.3. What to change (Developer)
 
-1. В `combat::prepare_fire`, в пошаговой ветке после
-   `unit.shots = unit.shots.wrapping_sub(1)` добавить порт
-   `unitinfo.cpp:4195-4211` для `ATTRIB_MOVE_AND_FIRE == 0`:
+1. In `combat::prepare_fire`, in the turn-based branch after
+   `unit.shots = unit.shots.wrapping_sub(1)` add the port of
+   `unitinfo.cpp:4195-4211` for `ATTRIB_MOVE_AND_FIRE == 0`:
 
    ```
-   speed -= (shots+1)*S/R − shots*S/R,  насыщение в 0 (u16)
+   speed -= (shots+1)*S/R − shots*S/R,  saturated at 0 (u16)
    ```
 
-   (`S = ATTRIB_SPEED`, `R = ATTRIB_ROUNDS` базовых значений; `R > 0` для всех
-   стреляющих типов — у небоевых `rounds = 0`, но им приказ стрельбы недоступен).
-   `group_speed` **не трогать** (оракул его не меняет).
-2. Регресс-тесты (unit + сквозной): `TANK` 6→3→0; `ARTILLRY` 12→6→0;
-   `MISSLLCH` 6→0 (один выстрел); `ROCKTLCH` 6→3→0; `SCOUT`/`COMMANDO` — без
-   списания; `real_time` — без списания; после залпа в TB скорость не
-   отрицательна и `shots` согласован (`shots = rounds·speed/S`).
-3. Дополнить каталог инвариантов (`simulation-invariants.md`, рядом с C4):
-   «выстрел у не-`MOVE_AND_FIRE` юнита списывает `ceil(S/R)`-распределённую долю
-   скорости».
-4. CRC/golden: поведение меняется — перепин CRC и эталоны по регламенту
-   (`max-brh-qa/golden/combat-tb` и пр.).
+   (`S = ATTRIB_SPEED`, `R = ATTRIB_ROUNDS` of the base values; `R > 0` for all
+   firing types — non-combat units have `rounds = 0`, but the fire order is not
+   available to them). Do **not** touch `group_speed` (the oracle does not change
+   it).
+2. Regression tests (unit + end-to-end): `TANK` 6→3→0; `ARTILLRY` 12→6→0;
+   `MISSLLCH` 6→0 (one shot); `ROCKTLCH` 6→3→0; `SCOUT`/`COMMANDO` — no consumption;
+   `real_time` — no consumption; after a salvo in TB the speed is not negative and
+   `shots` is consistent (`shots = rounds·speed/S`).
+3. Extend the invariant catalog (`simulation-invariants.md`, next to C4): "a shot
+   of a non-`MOVE_AND_FIRE` unit consumes a `ceil(S/R)`-distributed share of the
+   speed".
+4. CRC/golden: the behavior changes — re-pin the CRCs and references per the
+   procedure (`max-brh-qa/golden/combat-tb` etc.).
 
 ---
 
-## 3. Сплэш (поражение по площади)
+## 3. Splash (area damage)
 
-### 3.1. Правило оракула
+### 3.1. The oracle rule
 
-Сплэш управляется **атрибутом `ATTRIB_ATTACK_RADIUS`** (`Blast radius`), а не типом
-оружия/снаряда.
+The splash is controlled by the **`ATTRIB_ATTACK_RADIUS`** attribute ("Blast
+radius"), not by the weapon/projectile type.
 
-**Оракул Interplay** (`PATCHES.RES:SC_ATTRI`, читается `teamunits.cpp:43-64` →
+**Interplay Oracle** (`PATCHES.RES:SC_ATTRI`, read by `teamunits.cpp:43-64` →
 `SetAttribute(ATTRIB_ATTACK_RADIUS, attribs.blast_radius)`, `:63`):
 
-- `blast_radius > 0` есть **ровно у одного типа из 93** — `ROCKTLCH`
-  (**RocketLauncher**, «Ракетная установка» — **лёгкий** передвижной ракетомёт,
-  8 ходов, атака 15, дальность 7, 2 выстрела/ход): **радиус 2**;
-- у всех остальных — **0**, в том числе у `MISSLLCH` (**MissileCrawler**,
-  «Ракетный транспортёр» — **тяжёлый**: 12 ходов, атака 22, дальность 10,
-  1 выстрел/ход), `ARTYTRRT`, `MSSLBOAT`, `JUGGRNT`, `BOMBER`, `BATTLSHP` и всех
-  прочих — **точечный урон**.
-- Описание лёгкого в `SC_UNITS` подтверждает: «…affect all units within 2 squares
-  of the target» (`unit-name-review.md:58`); у тяжёлого такого нет (`:59`).
+- `blast_radius > 0` exists on **exactly one type of the 93** — `ROCKTLCH`
+  (**RocketLauncher**, "Rocket Launcher" — the **light** mobile missile launcher,
+  8 turns, attack 15, range 7, 2 shots/turn): **radius 2**;
+- all the others have **0**, including `MISSLLCH` (**MissileCrawler**, "Missile
+  Crawler" — the **heavy** one: 12 turns, attack 22, range 10, 1 shot/turn),
+  `ARTYTRRT`, `MSSLBOAT`, `JUGGRNT`, `BOMBER`, `BATTLSHP` and everyone else —
+  **single-target damage**.
+- The light one's `SC_UNITS` description confirms: "…affect all units within 2
+  squares of the target" (`unit-name-review.md:58`); the heavy one has nothing of
+  the kind (`:59`).
 
-**Оракул Klei** — применение:
+**Klei Oracle** — application:
 
 - `UnitInfo::Attack` (`unitinfo.cpp:2700-2749`): `if (ATTRIB_ATTACK_RADIUS) →
-  AttackAreaTargets(fire_on)` (`:2736-2744`), иначе одиночная цель
+  AttackAreaTargets(fire_on)` (`:2736-2744`), otherwise a single target
   `Access_GetAttackTarget` (`:2740`).
-- `GetAreaAttackTargets` (`unitinfo.cpp:3920-3959`): обход `ZoneWalker` — евклидов
-  диск радиуса `ATTRIB_ATTACK_RADIUS` от **точки попадания**; цели — `SELECTABLE`,
-  не `ORDER_IDLE`, валидные по `Access_IsValidAttackTarget` (видимость **не**
-  требуется); мост/платформа пропускаются, если клетка занята (удар принимает
-  юнит на них); дедупликация здания (несколько клеток в хэше) с минимальной
-  дистанцией.
-- `AttackAreaTargets` (`unitinfo.cpp:3961-3967`): каждая цель получает
-  `AttackUnit(this, distance, angle)` — дистанция `Access_GetApproximateDistance`
-  передаётся как `attack_potential`.
-- Падение урона с дистанцией: `UnitsManager_GetAttackDamage`
+- `GetAreaAttackTargets` (`unitinfo.cpp:3920-3959`): a `ZoneWalker` walk — a
+  Euclidean disc of radius `ATTRIB_ATTACK_RADIUS` from the **impact point**; targets
+  are `SELECTABLE`, not `ORDER_IDLE`, valid per `Access_IsValidAttackTarget`
+  (visibility is **not** required); a bridge/platform is skipped if the cell is
+  occupied (the hit is taken by the unit on it); building deduplication (several
+  cells in the hash) with the minimal distance.
+- `AttackAreaTargets` (`unitinfo.cpp:3961-3967`): every target receives
+  `AttackUnit(this, distance, angle)` — the distance `Access_GetApproximateDistance`
+  is passed as `attack_potential`.
+- Damage falloff with distance: `UnitsManager_GetAttackDamage`
   (`units_manager.cpp:4958-4980`): `attack_potential > 1` →
-  `attack = (5 − potential) · attack / 4`; минимум 1 урона; по подлодке от
-  бомбардировщика — ещё `/2`.
-- Тайминг: для ракетных (`FIRES_MISSILES`) удар наносится в момент **падения**
-  снаряда — `UnitInfo::ExecuteMove` (`unitinfo.cpp:1657-1667`):
-  `parent->Attack(grid_x, grid_y)`; для остальных — в конце отдачи
+  `attack = (5 − potential) · attack / 4`; minimum 1 damage; against a submarine
+  from a bomber — additionally `/2`.
+- Timing: for missile units (`FIRES_MISSILES`) the hit lands at the projectile
+  **fall** moment — `UnitInfo::ExecuteMove` (`unitinfo.cpp:1657-1667`):
+  `parent->Attack(grid_x, grid_y)`; for the rest — at the end of the recoil
   `ProgressFire` (`unitinfo.cpp:4855-4857`).
-- Пины целей: `UnitsManager_PinAttackTargets` (`units_manager.cpp:2542-2566`):
-  радиус > 0 → пин всех целей области (`:2550-2553`), иначе одной (`:2556-2560`).
-  Это синхронизация (сеть); **урон при падении пересчитывается заново** от точки
-  попадания.
+- Target pins: `UnitsManager_PinAttackTargets` (`units_manager.cpp:2542-2566`):
+  radius > 0 → pin all area targets (`:2550-2553`), otherwise one (`:2556-2560`).
+  This is synchronization (network); **the damage at the fall is recomputed anew**
+  from the impact point.
 
-### 3.2. Чем тяжёлый отличается от лёгкого
+### 3.2. How the heavy one differs from the light one
 
-| | `ROCKTLCH` RocketLauncher (лёгкий) | `MISSLLCH` MissileCrawler (тяжёлый) |
+| | `ROCKTLCH` RocketLauncher (light) | `MISSLLCH` MissileCrawler (heavy) |
 |---|---|---|
-| `SC_ATTRI` Blast radius | **2** (площадь) | **0** (точечный) |
-| Атака / дальность / выстрелы | 15 / 7 / 2 | 22 / 10 / 1 |
-| Ходов на постройку | 8 | 12 |
+| `SC_ATTRI` Blast radius | **2** (area) | **0** (single target) |
+| Attack / range / shots | 15 / 7 / 2 | 22 / 10 / 1 |
+| Turns to build | 8 | 12 |
 
-### 3.3. Текущее состояние порта
+### 3.3. Current port state
 
-- Данные: `BASE_UNIT_VALUES` (`unit_values_tables.in`, сгенерировано из
-  `SC_ATTRI`, сверено с сериализованными TeamUnits реального сейва
-  `max-original/SAVE1.CAM`): `ROCKTLCH attack_radius=2` (строка 115),
-  `MISSLLCH attack_radius=0` (строка 117), остальные 91 тип — 0.
-- Логика: `combat.rs:437-495` (`attack`: радиус-ветка `:484-485`),
+- Data: `BASE_UNIT_VALUES` (`unit_values_tables.in`, generated from `SC_ATTRI`,
+  checked against the serialized TeamUnits of the real save
+  `max-original/SAVE1.CAM`): `ROCKTLCH attack_radius=2` (line 115),
+  `MISSLLCH attack_radius=0` (line 117), the other 91 types — 0.
+- Logic: `combat.rs:437-495` (`attack`: the radius branch `:484-485`),
   `get_area_attack_targets` (`:366-410`), `attack_area_targets` (`:413-428`),
-  `get_attack_damage` (`:70-91`, падение `(5−potential)/4`);
-  удар при падении снаряда — `unit_order.rs:2090-2095` (`missile_path_execute`) и
-  `:1486-1494` (`execute_move`, снаряд без пути); пины — `game.rs:2404-2442`,
-  снятие — `game.rs:2372-2397`.
-- Тесты зелёные (прогон 2026-12-04): `area_attack_hits_all_targets_in_radius`
+  `get_attack_damage` (`:70-91`, the `(5−potential)/4` falloff); the hit at the
+  projectile fall — `unit_order.rs:2090-2095` (`missile_path_execute`) and
+  `:1486-1494` (`execute_move`, a projectile without a path); pins —
+  `game.rs:2404-2442`, unpinning — `game.rs:2372-2397`.
+- Tests green (2026-12-04 run): `area_attack_hits_all_targets_in_radius`
   (`combat_tests.rs:88-115`), `area_attack_scales_damage_with_distance`
-  (`phase2_combat.rs:173-226`, центр 5 урона / сосед 1), интеграционные
-  `missile_weapon_classes_impact_after_flight` и т.д.
+  (`phase2_combat.rs:173-226`, center 5 damage / neighbor 1), the integration
+  `missile_weapon_classes_impact_after_flight` etc.
 
-**Вывод:** в текущем коде порта сплэш выбирается по `attack_radius` базовых
-значений, и данные совпадают с оракулом Interplay — **`MISSLLCH` не может бить по
-площади**. Симптом «тяжёлый ракетомёт повреждает несколько юнитов сразу»
-противоречит коду и данным.
+**Conclusion:** in the current port code the splash is selected by the base values'
+`attack_radius`, and the data matches the Interplay Oracle — **`MISSLLCH` cannot hit
+an area**. The symptom "the heavy missile launcher damages several units at once"
+contradicts the code and the data.
 
-### 3.4. Что менять (Разработчику)
+### 3.4. What to change (Developer)
 
-1. Воспроизвести сценарий прогона (тип, цель, клетка попадания). Если на текущем
-   HEAD не воспроизводится — закрепить отсутствующий регресс-тест:
-   `MissileCrawler` по скоплению врагов повреждает **ровно одну** цель;
-   `RocketLauncher` — все цели в диске радиуса 2 с падением урона
-   (5 → 1 по танку), цели вне радиуса не задеты.
-2. Если симптом воспроизводится — снять в момент выстрела
-   `unit.base_values.attack_radius` (ожидается 0 у `MissileCrawler`, 2 у
-   `RocketLauncher`) и поверхность/состав клетки попадания; проверить таблицу
-   `unit_values_tables.in` (не перегенерировалась ли из неверного источника) и
-   значения в сохранённой партии V70 (`save.md`: `attack_radius` — сериализуемое
-   поле `UnitValues`).
-3. Правило «сплэш = `ATTRIB_ATTACK_RADIUS`, точечный иначе» менять **нельзя**:
-   оно покрывает и данные Interplay (только `ROCKTLCH` имеет радиус 2), и все
-   остальные 92 типа.
+1. Reproduce the run's scenario (type, target, impact cell). If it does not
+   reproduce on the current HEAD — lock the missing regression test: a
+   `MissileCrawler` against a group of enemies damages **exactly one** target; a
+   `RocketLauncher` — all targets in the radius-2 disc with damage falloff (5 → 1
+   against a tank), targets outside the radius are untouched.
+2. If the symptom reproduces — read at the shot moment
+   `unit.base_values.attack_radius` (expected 0 for `MissileCrawler`, 2 for
+   `RocketLauncher`) and the impact cell's surface/composition; check the
+   `unit_values_tables.in` table (whether it was regenerated from a wrong source)
+   and the values in the saved V70 match (`save.md`: `attack_radius` is a
+   serializable `UnitValues` field).
+3. The rule "splash = `ATTRIB_ATTACK_RADIUS`, single-target otherwise" must **not**
+   be changed: it covers both the Interplay data (only `ROCKTLCH` has radius 2) and
+   all the other 92 types.
 
 ---
 
-## Сводка правок для Разработчика
+## Summary of the changes for the Developer
 
-| # | Механика | Статус порта | Действие |
+| # | Mechanic | Port status | Action |
 |---|---|---|---|
-| 1 | Побережье | по коду совпадает с оракулом (данные + `is_accessible` + карта + исполнение шага), тесты зелёные | воспроизвести симптом; добавить сквозной тест `ORDER_MOVE` на карте с побережьем; локализовать по точкам §1.6 |
-| 2 | Скорость за выстрел | **отсутствует**: `prepare_fire` не списывает скорость (`combat.rs:591-601`) | портировать `unitinfo.cpp:4195-4211` в пошаговую ветку `prepare_fire`; тесты; инвариант; перепин CRC/golden |
-| 3 | Сплэш | по коду и данным совпадает с оракулом (только `ROCKTLCH` радиус 2), тесты зелёные | воспроизвести симптом; добавить регресс-тест «MissileCrawler — одна цель, RocketLauncher — диск r=2» |
+| 1 | Coast | by the code matches the oracle (data + `is_accessible` + map + step execution), tests green | reproduce the symptom; add an end-to-end `ORDER_MOVE` test on a coast map; localize by the §1.6 points |
+| 2 | Speed per shot | **absent**: `prepare_fire` does not consume the speed (`combat.rs:591-601`) | port `unitinfo.cpp:4195-4211` into the turn-based branch of `prepare_fire`; tests; the invariant; CRC/golden re-pin |
+| 3 | Splash | by the code and data matches the oracle (only `ROCKTLCH` radius 2), tests green | reproduce the symptom; add the regression test "MissileCrawler — one target, RocketLauncher — an r=2 disc" |
 
-Перед правкой №2 координатору/владельцу на согласование: смена поведения затронет
-CRC, golden-кадры боя и балансовые ожидания партий (скорость после стрельбы).
+Before change #2, the coordinator/owner must approve: the behavior change will
+affect the CRCs, the combat golden frames and the match balance expectations (speed
+after firing).
