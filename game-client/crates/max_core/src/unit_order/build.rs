@@ -98,7 +98,7 @@ pub fn cancel_building(unit: &mut UnitInfo) {
 /// Active construction of a mobile builder: the site cell (`target_grid`).
 ///
 /// C++ `ORDER_BUILD` of a mobile builder passes states
-/// `INIT в†’ IN_PROGRESS в†’ BUILD_IN_PROGRESS`, and the constructor also
+/// `INIT → IN_PROGRESS → BUILD_IN_PROGRESS`, and the constructor also
 /// `ORDER_AWAIT_TAPE_POSITIONING` with `TAPE_POSITIONING_*` states. The site by
 /// that moment already stands (`UnitInfo::StartBuilding`), progress is in
 /// `build_list`/`build_time`. `SELECT_SITE`/`UNIT_READY` are not included:

@@ -364,7 +364,7 @@ pub(crate) fn attack_position(ctx: &OrderContext<'_>, enemy: &UnitInfo) -> Point
     access::get_attack_position(ctx.world, &ctx.unit, enemy)
 }
 
-/// `Access_GetSquaredDistance` (`access.cpp`) вЂ” the squared distance in cells.
+/// `Access_GetSquaredDistance` (`access.cpp`) — the squared distance in cells.
 pub(crate) fn squared_distance(first: Point, second: Point) -> i32 {
     let dx = i32::from(first.x) - i32::from(second.x);
     let dy = i32::from(first.y) - i32::from(second.y);
@@ -378,11 +378,11 @@ pub(crate) fn init_unit_move(ctx: &mut OrderContext<'_>) -> bool {
     init_unit_path(ctx);
 
     if ctx.unit.state == UnitOrderState::Init {
-        // `FollowUnit()` + `Redraw()` вЂ” P5/UI.
+        // `FollowUnit()` + `Redraw()` — P5/UI.
         ctx.unit.state = UnitOrderState::InProgress;
 
         if ctx.world.network_game && ctx.unit.is_air() {
-            // `Remote_SendNetPacket_38(unit)` вЂ” network (max_net), not max_core.
+            // `Remote_SendNetPacket_38(unit)` — network (max_net), not max_core.
             return false;
         }
     }
@@ -394,7 +394,7 @@ pub(crate) fn init_unit_move(ctx: &mut OrderContext<'_>) -> bool {
 ///
 /// The air path is computed immediately (`Paths_GetAirPath`); the ground one is put into
 /// the [`pathfinding::request_path`] queue (synchronous pathfinding, DESIGN
-/// В§1.4/risk 2), and the order moves to `MOVE_GETTING_PATH`/`NEW_ORDER` until
+/// §1.4/risk 2), and the order moves to `MOVE_GETTING_PATH`/`NEW_ORDER` until
 /// the result is applied in `poll_results`.
 pub(crate) fn init_unit_path(ctx: &mut OrderContext<'_>) {
     ctx.unit.path = None;
@@ -443,7 +443,7 @@ pub(crate) fn init_unit_path(ctx: &mut OrderContext<'_>) {
     }
 }
 
-/// Linear route (`GroundPath::AppendLinearSteps`) вЂ” used by
+/// Linear route (`GroundPath::AppendLinearSteps`) — used by
 /// the network layer/tests (packet 38), not by the simulation search.
 #[allow(dead_code)]
 pub(crate) fn build_linear_path(ctx: &mut OrderContext<'_>) {
@@ -477,7 +477,7 @@ pub(crate) fn store_unit(ctx: &mut OrderContext<'_>) {
         ctx.world.write_unit(parent_id, parent);
     }
 
-    // `ClearUnitList()` вЂ” P5.
+    // `ClearUnitList()` — P5.
     ctx.unit.orders = UnitOrder::Idle;
     ctx.unit.state = UnitOrderState::Store;
 }

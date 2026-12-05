@@ -447,7 +447,7 @@ pub(crate) fn paths_finish_move(ctx: &mut OrderContext<'_>) {
     // recomputes it from `HOVERING` (`air_shadow_offset`).
     ctx.unit.path = None;
 
-    // `if (!UnitsManager_LoadUnit(unit)) { вЂ¦ unit->BlockedOnPathRequest(); }`
+    // `if (!UnitsManager_LoadUnit(unit)) { … unit->BlockedOnPathRequest(); }`
     if load_unit(ctx) {
         return;
     }

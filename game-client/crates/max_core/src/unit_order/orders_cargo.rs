@@ -63,7 +63,7 @@ pub(crate) fn progress_unloading(ctx: &mut OrderContext<'_>) {
 
     // `UnitsManager_UpdateMapHash(client, unit->grid)` moves the entry. When the
     // unload cell equals the stale loading cell (`write_unit` then skips the
-    // hash), the unit still has to be added again вЂ” it was removed from the hash
+    // hash), the unit still has to be added again — it was removed from the hash
     // when it was stored; adding it twice when the cell did change would
     // duplicate the id, because `MapHash::Add` does not deduplicate.
     let cell_changed = client.grid != landing_grid;
@@ -104,11 +104,11 @@ pub(crate) fn process_order_clear(ctx: &mut OrderContext<'_>) {
     if ctx.unit.state == UnitOrderState::Init {
         ai_task_flag(ctx.world, "Clear start");
         // `UnitsManager_StartClearing`: spawning cones/tape, `ClearUnitList`,
-        // state = IN_PROGRESS, for LRGTAPE вЂ” AWAIT_TAPE_POSITIONING.
+        // state = IN_PROGRESS, for LRGTAPE — AWAIT_TAPE_POSITIONING.
         // TODO(P3/P5): DeployUnit(LRGCONES/LRGTAPE/SMLCONES/SMLTAPE).
         ctx.unit.state = UnitOrderState::InProgress;
 
-        // The large tape (`LRGTAPE`) вЂ” only for a 2Г—2 parent (footprint, not
+        // The large tape (`LRGTAPE`) — only for a 2×2 parent (footprint, not
         // semantics: a turret has `SMLTAPE`).
         let parent_is_quad = ctx.parent().map(|parent| parent.is_quad()).unwrap_or(false);
 

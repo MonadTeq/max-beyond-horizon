@@ -65,7 +65,7 @@ pub(crate) fn process_order_transfer(ctx: &mut OrderContext<'_>) {
     // Transfer of materials/fuel/gold between the unit and the parent: the sign of
     // `transfer_cargo` sets the direction, `ProcessTransfer` itself calls
     // `RestoreOrders`. `ctx.commit()` at the end writes the `ctx.unit` snapshot, so
-    // we re-read the unit after the processor вЂ” otherwise the `storage`/order changes
+    // we re-read the unit after the processor — otherwise the `storage`/order changes
     // would be overwritten by the stale copy.
     crate::transfer::process_transfer(ctx.world, ctx.id);
 
@@ -81,7 +81,7 @@ pub(crate) fn process_order_halt_building(ctx: &mut OrderContext<'_>) {
         cancel_building(&mut ctx.unit);
         // See `ProcessOrderBuild`: the port does not move the builder onto the site,
         // so utilities are removed from `target_grid`, not from `grid`;
-        // the flag set вЂ” as in `CancelBuilding` (`true, false, false, false`).
+        // the flag set — as in `CancelBuilding` (`true, false, false, false`).
         access::destroy_utilities(ctx.world, ctx.unit.target_grid, true, false, false, false);
     }
 }
@@ -196,7 +196,7 @@ pub(crate) fn process_order_await_disable_steal_unit(ctx: &mut OrderContext<'_>)
     }
 }
 
-/// `UnitsManager_AttemptStealthAction` вЂ” a thin wrapper over
+/// `UnitsManager_AttemptStealthAction` — a thin wrapper over
 /// [`combat::attempt_stealth_action`] (see the call in the order processor).
 #[allow(dead_code)]
 pub(crate) fn attempt_stealth_action(ctx: &mut OrderContext<'_>) -> bool {
@@ -205,7 +205,7 @@ pub(crate) fn attempt_stealth_action(ctx: &mut OrderContext<'_>) -> bool {
 
 /// `UnitsManager_ProcessOrderDisable` (`units_manager.cpp:3226`).
 pub(crate) fn process_order_disable(ctx: &mut OrderContext<'_>) {
-    // `unit->Animate()` вЂ” UI; the state does not change while disable turns
+    // `unit->Animate()` — UI; the state does not change while disable turns
     // are passing (`UpdateProduction` decrements `disabled_turns_remaining`).
     animate(&ctx.unit);
 }
@@ -269,7 +269,7 @@ pub(crate) fn place_mine(state: &mut GameState, unit: &mut UnitInfo) {
 
     let flags = access::unit_type_flags(mine_type);
     if let Some(mine) = state.spawn_unit(mine_type, unit.team, unit.grid, flags) {
-        // The mine is visible to all surveyor-unit teams in 3Г—3 (`SpotByTeam`).
+        // The mine is visible to all surveyor-unit teams in 3×3 (`SpotByTeam`).
         let mut surveyor_teams = Vec::new();
         for dy in -1..=1 {
             for dx in -1..=1 {
@@ -331,12 +331,12 @@ pub(crate) fn pick_up_mine(state: &mut GameState, unit: &mut UnitInfo) {
     }
 }
 
-/// `UnitsManager_ProcessOrder` (`units_manager.cpp:3257`) вЂ” dispatcher of 32
+/// `UnitsManager_ProcessOrder` (`units_manager.cpp:3257`) — dispatcher of 32
 /// orders.
 ///
-/// The mappings are preserved verbatim, including `ORDER_MOVE_TO_UNIT`/`_TO_ATTACK` в†’
-/// `ProcessOrderMove` and `ORDER_HALT_BUILDING_2` в†’ `ProcessOrderHaltBuilding`.
-/// `ORDER_17` (0x12) has no `switch` branch in C++ вЂ” also unhandled.
+/// The mappings are preserved verbatim, including `ORDER_MOVE_TO_UNIT`/`_TO_ATTACK` →
+/// `ProcessOrderMove` and `ORDER_HALT_BUILDING_2` → `ProcessOrderHaltBuilding`.
+/// `ORDER_17` (0x12) has no `switch` branch in C++ — also unhandled.
 ///
 /// `ORDER_STATE_10` (0xA) and `ORDER_STATE_21` (0x15) are declared in
 /// `enums.hpp`, but the C++ port never uses them, so there are no branches for them
@@ -361,7 +361,7 @@ pub(crate) fn process_order(state: &mut GameState, id: UnitId) {
     }
 
     if ctx.unit.flags & SPINNING_TURRET != 0 && ctx.unit.orders != UnitOrder::Disable {
-        // `SpinningTurretAdvanceAnimation` вЂ” UI.
+        // `SpinningTurretAdvanceAnimation` — UI.
     }
 
     if ctx.unit.flags & MISSILE_UNIT != 0 || ctx.unit.state == UnitOrderState::Destroy {

@@ -14,7 +14,7 @@ use super::*;
 ///   tape cells, so normally the angle is always diagonal (45°).
 /// * the other states (`LEAVE`) — toward `move_to` (C++
 ///   `move_to_grid_x/move_to_grid_y`, in the port — `OrderData::move_to`): the sign
-///   of the difference on each axis independently; the builder's pixel position вЂ” the center
+///   of the difference on each axis independently; the builder's pixel position — the center
 ///   of its cell (`UnitInfo::SetPosition`; in the port `x/y` are not recomputed when
 ///   walking, so the cell is used).
 pub(crate) fn get_target_unit_angle(state: &GameState, unit: &UnitInfo, move_to: Point) -> i32 {
@@ -63,12 +63,12 @@ pub(crate) fn get_target_unit_angle(state: &GameState, unit: &UnitInfo, move_to:
     }
 }
 
-/// The sign of the builder's "entry" into the tape on each axis вЂ” how many pixels it has
+/// The sign of the builder's "entry" into the tape on each axis — how many pixels it has
 /// already traveled from the center of its cell to the site center
 /// (`OffsetDrawZones(DIRECTION_OFFSETS[angle] * 8)`, `TAPE_STEPS` ticks).
 ///
 /// For a 2×2 tape the builder stands in one of its four cells, so entry is
-/// always diagonal: `в€’1` on the side where the anchor matched its cell.
+/// always diagonal: `−1` on the side where the anchor matched its cell.
 /// For a 1×1 tape (engineer) the builder is exactly on its cell — there is no entry.
 pub(crate) fn tape_enter_direction(state: &GameState, unit: &UnitInfo) -> (i32, i32) {
     let Some(tape) =
@@ -105,7 +105,7 @@ pub(crate) fn tape_leave_shift(enter: i32, leave: i32) -> i16 {
 
 /// `UnitInfo::PositionInTape` (`unitinfo.cpp:4414`).
 ///
-/// The positioning loop is ported: `INIT в†’ ENTER`, `DEINIT в†’ LEAVE`,
+/// The positioning loop is ported: `INIT → ENTER`, `DEINIT → LEAVE`,
 /// final rotation `Paths_UpdateAngle` toward [`get_target_unit_angle`], `moved` up to 4, then
 /// `RestoreOrders`. As in C++, while the builder has not turned to the center, `moved`
 /// **does not grow** — first rotation in place, then sliding (four steps

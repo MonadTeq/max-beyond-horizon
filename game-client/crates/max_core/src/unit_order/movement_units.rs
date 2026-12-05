@@ -128,7 +128,7 @@ pub(crate) fn missile_path_execute(ctx: &mut OrderContext<'_>, path: &AirPath) {
         // `Paths_DrawMissile(unit, position_x, position_y)` (`airpath.cpp:231`,
         // `:362-406`): three particles in the **left** cell (`grid_x/grid_y` are still
         // old: C++ calls this before updating `unit->grid_*`) on the segment "old
-        // pixel в†’ new pixel".
+        // pixel → new pixel".
         spawn_missile_trail(
             ctx.world,
             &ctx.unit,
@@ -177,7 +177,7 @@ pub(crate) fn missile_path_execute(ctx: &mut OrderContext<'_>, path: &AirPath) {
 ///   `moved & 1` → `image_index + 1`, removal at `image_index ==
 ///   `image_index_max` (4 for smoke, 2 for bubbles);
 /// * `OffsetDrawZones` spreads the three particles along the segment "old projectile pixel
-///   в†’ new pixel" at 0, 1/3 and 2/3 вЂ” this is drawing only (`unit->x/y` of the
+///   → new pixel" at 0, 1/3 and 2/3 — this is drawing only (`unit->x/y` of the
 ///   particles themselves does not change).
 ///
 /// The port stores the spread in the particles' pixel `x/y` (the effect renderer takes them

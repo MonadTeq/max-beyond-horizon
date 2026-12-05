@@ -40,17 +40,17 @@ pub(crate) fn process_order_build(ctx: &mut OrderContext<'_>) {
         }
         UnitOrderState::BuildClearing => {
             ai_task_flag(ctx.world, "Build clearing");
-            // TODO(P3/P5): UnitsManager_BuildClearing вЂ” destruction
+            // TODO(P3/P5): UnitsManager_BuildClearing — destruction
             // of the construction, rubble, utilities, unit return.
         }
         UnitOrderState::UnitReady => {
             // C++ `UnitsManager_ProcessOrderBuild` (`units_manager.cpp:2891`):
             // `if (unit->path) UnitsManager_BuildNext(unit); else unit->Animate();`
-            // вЂ” a builder that completed a building with a **Path** queue starts the
+            // — a builder that completed a building with a **Path** queue starts the
             // next site of the route; without a path it just stands and animates.
             // The exit order is given by the **player** clicking a cell
-            // (`game_manager.cpp:6879-6890`: `ORDER_STATE_UNIT_READY` в†’
-            // `ORDER_ACTIVATE`/`IN_TRANSITION`), by the AI вЂ” the task
+            // (`game_manager.cpp:6879-6890`: `ORDER_STATE_UNIT_READY` →
+            // `ORDER_ACTIVATE`/`IN_TRANSITION`), by the AI — the task
             // `TaskActivate` (`crate::unit_order::issue_builder_exit`).
             if ctx.unit.path.is_some() {
                 // `UnitsManager_BuildNext`: continue while material is left and the
@@ -74,7 +74,7 @@ pub(crate) fn process_order_activate(ctx: &mut OrderContext<'_>) {
     match ctx.unit.state {
         UnitOrderState::ExecutingOrder => {
             // `UnitsManager_ActivateUnit(unit)` (`units_manager.cpp:3826`):
-            // `unit` вЂ” the container (factory/transport), `unit->GetParent()` вЂ”
+            // `unit` — the container (factory/transport), `unit->GetParent()` —
             // the ready unit the player brings out by clicking (packet 08/P3) or the AI
             // (`issue_factory_exit`).
             activate_unit(ctx);
@@ -97,12 +97,12 @@ pub(crate) fn process_order_activate(ctx: &mut OrderContext<'_>) {
     }
 }
 
-/// `UnitsManager_ActivateUnit` (`units_manager.cpp:3826-3913`) вЂ” bringing a ready
+/// `UnitsManager_ActivateUnit` (`units_manager.cpp:3826-3913`) — bringing a ready
 /// unit out of the container.
 ///
 /// Called for the **container**: at a factory `parent_unit` is the ready unit
 /// (`UnitInfo::SpawnNewUnit`, `unitinfo.cpp:3513`:
-/// `SetParent(factory_unit.Get())`), at a transport вЂ” the passenger. C++
+/// `SetParent(factory_unit.Get())`), at a transport — the passenger. C++
 /// (`units_manager.cpp:3827-3936`):
 ///
 /// ```text
@@ -127,9 +127,9 @@ pub(crate) fn process_order_activate(ctx: &mut OrderContext<'_>) {
 /// } else { unit->RestoreOrders(); }
 /// ```
 ///
-/// An air unit exits **by itself** (`ORDER_MOVE`/`INIT` в†’ `ExecuteMove` в†’
+/// An air unit exits **by itself** (`ORDER_MOVE`/`INIT` → `ExecuteMove` →
 /// `ORDER_TAKE_OFF`), a ground/naval one is moved to the click cell. If the
-/// cell is occupied/impassable вЂ” the order returns to the deferred one (the factory stays
+/// cell is occupied/impassable — the order returns to the deferred one (the factory stays
 /// in `ORDER_BUILD`/`UNIT_READY`), exactly as in C++.
 pub(crate) fn activate_unit(ctx: &mut OrderContext<'_>) {
     let Some(client_id) = ctx.unit.parent_unit else {
@@ -144,7 +144,7 @@ pub(crate) fn activate_unit(ctx: &mut OrderContext<'_>) {
     let move_to = ctx.data.move_to;
     let is_air = client.is_air();
     let destination_ok = if is_air {
-        // An air unit does not need a site вЂ” only fuel/engine:
+        // An air unit does not need a site — only fuel/engine:
         // `(client->flags & MOBILE_AIR_UNIT) && client->speed > 0`.
         client.speed > 0
     } else {
@@ -163,7 +163,7 @@ pub(crate) fn activate_unit(ctx: &mut OrderContext<'_>) {
         return;
     }
 
-    // `--unit->storage; unit->SetParent(nullptr);` вЂ” the container released the unit.
+    // `--unit->storage; unit->SetParent(nullptr);` — the container released the unit.
     ctx.unit.storage = ctx.unit.storage.saturating_sub(1);
     ctx.unit.parent_unit = None;
 
@@ -198,8 +198,8 @@ pub(crate) fn activate_unit(ctx: &mut OrderContext<'_>) {
         ctx.world.set_order_data(client_id, data);
 
         // `UnitsManager_ScaleUnit(client, ORDER_STATE_EXPAND)`: the aircraft
-        // "grows" out of the factory (`scaler_adjust` 4 в†’ 0), then
-        // `RestoreOrders` returns `ORDER_MOVE`/`INIT` в†’ takeoff.
+        // "grows" out of the factory (`scaler_adjust` 4 → 0), then
+        // `RestoreOrders` returns `ORDER_MOVE`/`INIT` → takeoff.
         ctx.world.scale_unit(client_id, UnitOrderState::Expand);
     } else {
         // `UnitsManager_UpdateMapHash(client, move_to)` +
@@ -246,7 +246,7 @@ pub(crate) fn activate_unit(ctx: &mut OrderContext<'_>) {
 
 /// `UnitsManager_ActivateEngineer` (`units_manager.cpp:3407`).
 pub(crate) fn activate_engineer(ctx: &mut OrderContext<'_>) {
-    // `Access_DestroyUtilities(grid, false, false, false, false)` вЂ” only
+    // `Access_DestroyUtilities(grid, false, false, false, false)` — only
     // the construction site tapes/cones are removed.
     access::destroy_utilities(ctx.world, ctx.unit.grid, false, false, false, false);
     ctx.unit.prior_orders = UnitOrder::Await;
@@ -264,20 +264,20 @@ pub(crate) fn activate_engineer(ctx: &mut OrderContext<'_>) {
     }
 }
 
-/// `TaskActivate::Activate` вЂ” the first passable cell around the container.
+/// `TaskActivate::Activate` — the first passable cell around the container.
 ///
 /// C++ (`taskactivate.cpp:106-167`): start at
 /// `(container.grid_x - 1, container.grid_y + unit_size)`, where `unit_size` is
 /// the **container** size (2 for a building, 1 for a transport), then four
-/// directions (`N, E, S, W` вЂ” `direction += 2`) for `unit_size + 1` steps
+/// directions (`N, E, S, W` — `direction += 2`) for `unit_size + 1` steps
 /// cumulatively; the first cell passable for the **exiting** type
-/// (`Access_IsAccessible(client->type, вЂ¦, SameClassBlocks)`) becomes the target.
+/// (`Access_IsAccessible(client->type, …, SameClassBlocks)`) becomes the target.
 pub(crate) fn activation_exit_cell(
     state: &GameState,
     client: &UnitInfo,
     container: &UnitInfo,
 ) -> Option<Point> {
-    // **Container** size: 2 for a 2Г—2 structure, 1 for 1Г—1 (including a turret вЂ”
+    // **Container** size: 2 for a 2×2 structure, 1 for 1×1 (including a turret —
     // `Footprint::Single`, although semantically it is a building).
     let unit_size: i16 = if container.is_quad() { 2 } else { 1 };
 
@@ -314,7 +314,7 @@ pub(crate) fn activation_exit_cell(
     None
 }
 
-/// A builder leaves a completed site вЂ” `TaskActivate::Activate`
+/// A builder leaves a completed site — `TaskActivate::Activate`
 /// (`taskactivate.cpp:104-167`), the **AI** path.
 ///
 /// In C++ for the player the exit order is born in the click handler
@@ -323,7 +323,7 @@ pub(crate) fn activation_exit_cell(
 /// the port sends the same by packet 08/P3 (`hud::build_builder_exit_order`).
 /// The AI has no click: `TaskCreateBuilding::Activate` attaches `TaskActivate`, which
 /// searches the first passable cell around the building (`builder_exit_cell`) and issues
-/// the same order. `true` вЂ” the order was set.
+/// the same order. `true` — the order was set.
 pub(crate) fn issue_builder_exit(state: &mut GameState, builder_id: UnitId) -> bool {
     let Some(builder) = state.unit(builder_id).cloned() else {
         return false;
@@ -350,7 +350,7 @@ pub(crate) fn issue_builder_exit(state: &mut GameState, builder_id: UnitId) -> b
     }
 
     // `UnitsManager_SetNewOrder(unit_to_activate.Get(), ORDER_ACTIVATE,
-    //  ORDER_STATE_IN_TRANSITION);` вЂ” `prior` = `ORDER_BUILD`/`UNIT_READY`.
+    //  ORDER_STATE_IN_TRANSITION);` — `prior` = `ORDER_BUILD`/`UNIT_READY`.
     state.set_order(
         builder_id,
         UnitOrder::Activate,
@@ -360,19 +360,19 @@ pub(crate) fn issue_builder_exit(state: &mut GameState, builder_id: UnitId) -> b
     true
 }
 
-/// A factory brings out a ready unit вЂ” `TaskCreateUnit::BeginTurn`
+/// A factory brings out a ready unit — `TaskCreateUnit::BeginTurn`
 /// (`taskcreateunit.cpp:147-155`) via `TaskActivate::Activate`
 /// (`taskactivate.cpp:135-144`), the **AI** path.
 ///
 /// For the player the same order is born by clicking a cell at the factory
-/// (`game_manager.cpp:6918-6926`, `CURSOR_ACTIVATE` branch) вЂ” the port sends it
+/// (`game_manager.cpp:6918-6926`, `CURSOR_ACTIVATE` branch) — the port sends it
 /// by packet 08/P3 (`hud::build_activate_order`). The AI has no click: the task searches
 /// the first passable cell around the factory ([`activation_exit_cell`]) and sets
 /// **the factory** to `ORDER_ACTIVATE`/`ORDER_STATE_EXECUTING_ORDER` (at the factory
 /// `parent_unit` is the ready unit, `UnitInfo::SpawnNewUnit`,
 /// `unitinfo.cpp:3513`), after which `UnitsManager_ActivateUnit` brings the unit out.
 ///
-/// `true` вЂ” the order was set.
+/// `true` — the order was set.
 pub(crate) fn issue_factory_exit(state: &mut GameState, factory_id: UnitId) -> bool {
     let Some(factory) = state.unit(factory_id).cloned() else {
         return false;
@@ -409,7 +409,7 @@ pub(crate) fn issue_factory_exit(state: &mut GameState, factory_id: UnitId) -> b
         state.write_unit(factory_id, unit);
     }
 
-    // `unit_parent->SetParent(unit_to_activate)` вЂ” at the factory the parent is already the ready
+    // `unit_parent->SetParent(unit_to_activate)` — at the factory the parent is already the ready
     // unit (`SpawnNewUnit`), the link does not change.
     state.set_order(
         factory_id,
@@ -465,14 +465,14 @@ pub(crate) fn transport_drop_possible(
     )
 }
 
-/// `UnitsManager_BuildingReady` (`units_manager.cpp:4183`) вЂ”
+/// `UnitsManager_BuildingReady` (`units_manager.cpp:4183`) —
 /// `UnitsManager_ProcessOrderIdle` for a completed building.
 ///
 /// The building stands on the site in `ORDER_IDLE`/`BUILDING_READY` (and is not drawn)
 /// until its builder parent leaves the building footprint. Then
 /// the tape and cones are removed (the slab remains with `remove_slabs = false` as the
 /// foundation), orders are restored, `scaler_adjust = 4`, and the building
-/// unfolds via `ScaleUnit(EXPAND)` вЂ” exactly the C++ order.
+/// unfolds via `ScaleUnit(EXPAND)` — exactly the C++ order.
 pub(crate) fn building_ready(ctx: &mut OrderContext<'_>) {
     // The building is already unfolding: a second `BuildingReady` pass (the completed
     // building is re-entered through `ORDER_IDLE` while the animation runs) must not
@@ -491,12 +491,12 @@ pub(crate) fn building_ready(ctx: &mut OrderContext<'_>) {
                 if parent.orders == UnitOrder::Move
                     && parent.state != UnitOrderState::ExecutingOrder
                 {
-                    // The builder is still moving вЂ” the building waits.
+                    // The builder is still moving — the building waits.
                     is_found = false;
                 } else {
                     is_found = !production::unit_bounds_contains(&ctx.unit, parent.grid);
 
-                    // The builder returned into the 2Г—2 footprint (the path did not take it
+                    // The builder returned into the 2×2 footprint (the path did not take it
                     // off the site): C++ `ReturnToConstructionSite` returns it
                     // to the center so that it leaves again.
                     if !is_found
@@ -570,7 +570,7 @@ pub(crate) fn building_ready(ctx: &mut OrderContext<'_>) {
     ctx.unit.target_grid = ctx.unit.grid;
     ctx.set_new_order(UnitOrder::AwaitScaling, UnitOrderState::Expand);
 
-    // `Access_UpdateMapStatus(unit, true)` вЂ” coverage is recomputed by
+    // `Access_UpdateMapStatus(unit, true)` — coverage is recomputed by
     // `GameState::write_unit` on order/cell change; a separate call is not
     // required in the port.
 }
@@ -578,7 +578,7 @@ pub(crate) fn building_ready(ctx: &mut OrderContext<'_>) {
 /// `UnitInfo::ReturnToConstructionSite` (`unitinfo.cpp:4488`).
 pub(crate) fn return_to_construction_site(ctx: &mut OrderContext<'_>, builder: UnitInfo) {
     // A builder without speed will not move: leave the building waiting
-    // (otherwise the repeats "return to center в†’ leave" spin without progress and do not
+    // (otherwise the repeats "return to center → leave" spin without progress and do not
     // let the AI finish the turn).
     if builder.speed == 0 {
         return;

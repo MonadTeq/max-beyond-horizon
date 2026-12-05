@@ -15,7 +15,7 @@
 //! * the map surface (the terrain is known to every player, as the original
 //!   draws it) and the **resources visible to the observer's team**
 //!   (`ResourceMapEntry::is_visible_to`);
-//! * the observer's own units with the full simulation (`S`) projection вЂ” orders,
+//! * the observer's own units with the full simulation (`S`) projection — orders,
 //!   route, cargo, build queue, mining allocation, combat state;
 //! * other teams' units **only where `UnitInfo::visible_to_team[team]`** (fog of
 //!   war, gate G3), with what the game shows about them: type, cell, and — once
@@ -165,7 +165,7 @@ pub struct ViewMap {
     pub resources: Vec<ViewResource>,
 }
 
-/// One of the observer's own units вЂ” the full simulation (`S`) projection.
+/// One of the observer's own units — the full simulation (`S`) projection.
 ///
 /// Field set (`state-model.md` §3.9, `ai-plugin-design.md` §4.2): identity, position,
 /// order machine, route, cargo, construction queue, combat state and the part of the
@@ -359,7 +359,7 @@ pub struct ViewEnemyUnit {
     pub team: TeamId,
     /// Cell.
     pub grid: Point,
-    /// Spotted by the observer's team (`spotted_by_team`) вЂ” hits/order available.
+    /// Spotted by the observer's team (`spotted_by_team`) — hits/order available.
     pub spotted: bool,
     /// Hits, only when [`Self::spotted`].
     pub hits: Option<u16>,

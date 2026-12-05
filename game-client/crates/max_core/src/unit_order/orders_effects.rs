@@ -68,7 +68,7 @@ pub(crate) fn start_explosion(ctx: &mut OrderContext<'_>) {
     // `if (unit->hits > 0) PlaySfx(unit, SFX_TYPE_HIT);   // hit
     //  else                PlaySfx(unit, SFX_TYPE_EXPLOAD); // explosion`
     // The sound belongs to the **unit itself** (its `SC_UNITS` table), so in the
-    // event вЂ” the target id; resource/volume is chosen by the client (`max_app::sfx`).
+    // event — the target id; resource/volume is chosen by the client (`max_app::sfx`).
     ctx.world.unit_sounds.push(crate::game::UnitSound {
         unit: ctx.id,
         unit_type: ctx.unit.unit_type,
@@ -124,7 +124,7 @@ pub(crate) fn start_explosion(ctx: &mut OrderContext<'_>) {
         MISSILE_UNIT
     };
 
-    // The effect is spawned on the cell where the unit **really is** at death вЂ”
+    // The effect is spawned on the cell where the unit **really is** at death —
     // `UnitsManager_StartExplosion` (`units_manager.cpp:3991`):
     // `UnitsManager_DeployUnit(unit_type, unit->team, nullptr, unit->grid_x, unit->grid_y, 0, true)`.
     // The order data (`move_to`) and `target_grid` are the interrupted route's
@@ -153,7 +153,7 @@ pub(crate) fn start_explosion(ctx: &mut OrderContext<'_>) {
             // the target itself must see it (`UnitInfo::InitStealthStatus` leaves the effect visible only
             // to its own team, and `Access_UpdateMapStatus` is skipped for it in C++:
             // `DeployUnit(..., skip_map_status_update = true)`). We transfer the target's
-            // visibility to the effect вЂ” otherwise the hit animation is not drawn for the attacker.
+            // visibility to the effect — otherwise the hit animation is not drawn for the attacker.
             effect.visible_to_team = visible;
 
             if let Some((x, y)) = explosion_pixel {
@@ -190,16 +190,16 @@ pub(crate) fn start_explosion(ctx: &mut OrderContext<'_>) {
 /// Simulation steps per explosion frame.
 ///
 /// Oracle: `UnitsManager_ProgressExplosion` (`units_manager.cpp:4030-4036`) advances
-/// the frame only when `moved & 0x01` вЂ” **one frame per two order ticks**. The
+/// the frame only when `moved & 0x01` — **one frame per two order ticks**. The
 /// oracle's order tick is set by `GameManager_IsTickDue` (`game_manager.cpp:5103`):
-/// `TickTimer_HaveTimeToThink(TIMER_FPS_TO_MS(24))`, i.e. `1000/24 в‰€ 42 ms`
-/// (`timer.h:27`), so a frame lasts `2 Г— 42 ms в‰€ 83 ms` and `LNDEXPLD` (14 frames)
-/// is visible for `28 Г— 42 ms в‰€ 1.17 s`; `BLDEXPLD` (28 frames) for ~2.3 s.
+/// `TickTimer_HaveTimeToThink(TIMER_FPS_TO_MS(24))`, i.e. `1000/24 ≈ 42 ms`
+/// (`timer.h:27`), so a frame lasts `2 × 42 ms ≈ 83 ms` and `LNDEXPLD` (14 frames)
+/// is visible for `28 × 42 ms ≈ 1.17 s`; `BLDEXPLD` (28 frames) for ~2.3 s.
 ///
 /// The port's simulation step is fixed at 60 Hz (`max_app::presentation::SIMULATION_DT`),
 /// so one oracle tick is 2.5 port steps and the same wall-clock frame rate needs one
 /// frame per five simulation steps. Advancing on `moved & 0x01` here made every
-/// explosion 2.5Г— too fast (the "explosions of buildings/units are too fast" playtest
+/// explosion 2.5× too fast (the "explosions of buildings/units are too fast" playtest
 /// defect). The step count enters the snapshot (`moved`, `image_index`, the effect's
 /// lifetime), so this legitimately changes the CRC of a scenario that has explosions;
 /// the wall-clock animation now matches the oracle.
@@ -214,9 +214,9 @@ pub(crate) fn progress_explosion(ctx: &mut OrderContext<'_>) {
         // the parent (the dead unit); if its `hits == 0`, it is deleted by
         // `UnitsManager_BuildClearing(parent, true)`. Without this the dead unit
         // would remain in `ORDER_STATE_DESTROY` forever, and `UnitsManager_ProcessOrder`
-        // would set `OrdersPending` every tick вЂ” the AI turn would not close.
+        // would set `OrdersPending` every tick — the AI turn would not close.
         //
-        // `BuildClearing` (not `DestroyUnit`) вЂ” this is exactly where C++ leaves
+        // `BuildClearing` (not `DestroyUnit`) — this is exactly where C++ leaves
         // rubble: `SMLRUBLE` for a unit and `LRGRUBLE` for a building
         // (`access::build_clearing`).
         if let Some(parent_id) = ctx.unit.parent_unit {
@@ -234,7 +234,7 @@ pub(crate) fn progress_explosion(ctx: &mut OrderContext<'_>) {
         }
 
         // `units_manager.cpp:4030-4036`: one frame per [`EXPLOSION_FRAME_STEPS`]
-        // simulation steps вЂ” the oracle's two order ticks.
+        // simulation steps — the oracle's two order ticks.
         if ctx.unit.moved % (EXPLOSION_FRAME_STEPS as u8) == (EXPLOSION_FRAME_STEPS as u8) - 1 {
             ctx.unit.image_index = ctx.unit.image_index.wrapping_add(1);
         }

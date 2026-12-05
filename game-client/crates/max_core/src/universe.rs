@@ -486,7 +486,7 @@ impl<'a> StateRef<'a> {
     //
     // `max_app` calls these `max_core` functions with `&GameState` today; after
     // stage B the state is not nameable there, so the read-only subset is exposed
-    // on `StateRef` as a 1:1 forward (`AI-хуки`/access/production/victory/transfer
+    // on `StateRef` as a 1:1 forward (`AI hooks`/access/production/victory/transfer
     // queries, stage-b §6 item 1).
 
     // — stage B §7: read-only helper delegates for the integration scenarios —

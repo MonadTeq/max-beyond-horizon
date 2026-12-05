@@ -139,7 +139,7 @@ pub(crate) fn path_markers(state: &GameState, unit: &UnitInfo) -> Vec<PathMarker
     };
 
     // Raw movement points of the unit type (`ATTRIB_SPEED`): the ground route works in
-    // quarter-points (`Г— 4`, `groundpath.cpp:466`), an air route in whole points.
+    // quarter-points (`× 4`, `groundpath.cpp:466`), an air route in whole points.
     let base_speed = unit.base_values.get_attribute(ATTRIB_SPEED).max(0);
 
     match path {
@@ -334,7 +334,7 @@ pub fn paths_calculate_step(
 ///
 /// Unlike [`paths_calculate_step`] (ground: `Paths_CalculateStep`, `paths.cpp:292`)
 /// there is no `move_fraction`/`max_velocity` recalculation and no "not enough
-/// speed" branch. `real_time` вЂ” the `GameManager_RealTime` debug setting: the step
+/// speed" branch. `real_time` — the `GameManager_RealTime` debug setting: the step
 /// costs nothing.
 pub fn paths_take_step(unit: &mut UnitInfo, cost: i32, real_time: bool) {
     let cost = if real_time { 0 } else { cost };
