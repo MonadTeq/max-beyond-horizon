@@ -40,7 +40,7 @@ with the `max_app::hd::HdStats` types — the same ones as `HdPresenter::stats`.
 ```sh
 cd qa/tools/art-bank
 
-# 1. Bank: max-brh-assets/hd/sources_x2|sources_x4/*.png + meta/
+# 1. Bank: game-assets/hd/sources_x2|sources_x4/*.png + meta/
 #    (tiles — xBRZ + map palette + seam lock; interface pictures — hybrid:
 #     large ones from the AI artifact, small ones xBRZ (Phase 5); unit sprites — xBRZ 1.8 +
 #     index quantization (Phase 4); shadows, fonts and ui_* — nearest)
@@ -63,7 +63,7 @@ cargo run --release -- seams --mode xbrz-locked --scales 2,4
 cargo run --release -- seams --mode xbrz       # raw xBRZ-one-by-one (an experiment)
 
 # 3a. Portraits: a separate directory (not the bank), see the section below
-cargo run --release -- portraits               # max-brh-assets/hd/portraits/ + manifest.json
+cargo run --release -- portraits               # game-assets/hd/portraits/ + manifest.json
 
 # 4. External AI (sprites, the owner's experiment)
 #    preview by default puts the sprite on opaque MAGENTA (255,0,255):
@@ -108,7 +108,7 @@ without it, the search goes up from the current directory.
 ## Bank layout
 
 ```
-max-brh-assets/hd/
+game-assets/hd/
   sources_x2/<tag>.png      presentation scale 2
   sources_x4/<tag>.png      presentation scale 4 (not in git: reproducible)
   meta/recipe.json          how the sources were obtained (method, counters, model=null)
@@ -630,7 +630,7 @@ i.e. are written as `../../../target/...`. The full cycle:
 
    ```sh
    cp ../../../target/art-bank-quantized-tiles/sources_x4/terrain_tile_GREEN_1_000_x4.png \
-      ../../../max-brh-assets/hd/sources_x4/
+      ../../../game-assets/hd/sources_x4/
    # record in meta/recipe.json: model, weights_sha256, parameters, acceptance date
    cargo run --release -- freeze --scales 4
    cargo run --release -- encode --scales 4
@@ -656,7 +656,7 @@ i.e. are written as `../../../target/...`. The full cycle:
 
 Unit portraits are **not part** of the bank and are not encoded: the owner
 remasters them himself, and the client does not resolve these tags yet. The
-`portraits` command writes identity previews into `max-brh-assets/hd/portraits/`
+`portraits` command writes identity previews into `game-assets/hd/portraits/`
 (files in git, `target/` not involved):
 
 ```

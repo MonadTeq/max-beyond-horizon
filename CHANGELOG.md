@@ -35,6 +35,32 @@
   moved only — never edited. The old entries below stay history and keep the
   paths of their time.
 
+- **Repository layout, part B: the asset bank is `game-assets/`, split into
+  classes.** `max-brh-assets/` → `game-assets/`; every reference follows — the
+  two exporters, the `max-resources-viewer` classifier and its manifest/report
+  paths, `art-bank` (`BANK_DIR`), the CI locks (UTF-8/BOM, comments), the Linux
+  installer, `max_assets/tests/flic_assets.rs`, the docs and the Wiki. The
+  exporter's default root points at the repository root again (it resolved to
+  `qa/` after the part-A move). The reference export is split by class:
+  `units/` (73 unit/building type directories + `sprites/` + `portraits/`),
+  `effects/` (the 20 effect `UnitType`s — explosions, smoke,
+  rockets/projectiles, debris — with the same layout), `ui/panels/` (165 static
+  interface pictures), `ui/controls/` (372 widgets + 29 cursors = 401),
+  `ui/fonts/` (a documented class with no bitmap export: the fonts are TrueType
+  records and GNW rasters), `misc/` (229 icons, markers, planet pictures,
+  logos); `text/` stays as the data class. A widget is recognised by its state
+  sibling (`_U`/`_D`, `_ON`/`_OF`, the menu-button variants), so a static picture
+  that merely ends in `D` stays a panel. Each class root carries its own
+  `manifest.csv` and `README.md`; the viewer's `manifest.csv` and
+  `EXPORT-REPORT.txt` moved to the `game-assets/` root. The `hd/` remaster bank
+  is deliberately **flat by tag** — the class is already encoded in
+  `unit_sprite_*`/`unit_shadow_*`/`chrome_*`/`terrain_tile_*`/`font_FONT*_*` and
+  `unit_portrait_*`, and `art-bank`/`remaster-encode`/the loader address it by
+  tag — so `sources_x2/` is not physically split and the taxonomy is documented
+  in `game-assets/README.md`. The generated PNGs stay ignored; the `art-bank`
+  freeze list re-verifies all 20742 files at the new path; the golden references
+  are untouched.
+
 - **Restructuring, phase 3.2 (insta policy):** the snapshots stay under the
   Ar5 rule and are now locked in CI (`conventions.md` §3.4). The two
   `max_assets` snapshots (`PATCHES.RES` mission-registry descriptor inventory)

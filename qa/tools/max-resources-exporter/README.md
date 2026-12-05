@@ -2,11 +2,13 @@
 
 A standalone Cargo project (its own `Cargo.lock`, not part of the `game-client`
 workspace), like [`qa/tools/max-resources-viewer`](../max-resources-viewer/README.md). It walks all
-**93 unit types** (`UnitType::ALL`) and lays their resources out into the
-`max-brh-assets/units/<TAG>/` directories:
+**93 unit types** (`UnitType::ALL`) and lays their resources out into two class
+roots: `game-assets/units/<TAG>/` for the 73 unit/building types and
+`game-assets/effects/<TAG>/` for the 20 effect types (`AIREXPLD`, `ROCKET`, the
+debris, …):
 
 ```text
-units/TANK/
+game-assets/units/TANK/
 ├── sprites/            frame_XXX.png (body), sheet.png (frame strip), sprite.json
 ├── turret/             turret frames (if the type has one)
 ├── firing/             firing frames (if any)
@@ -17,10 +19,13 @@ units/TANK/
 └── unit.json           type/name/flags/sources/sizes/animation presence
 ```
 
-Next to the unit directories (in `max-brh-assets/units`) are written
-`manifest.csv` (a row per type) and a `README.md` with statistics; the
-directories themselves are not in git (`.gitignore` → `max-brh-assets/units/*/`),
-because they are regenerated from the game data.
+The effect directories have the same layout, without a portrait resource and
+without an FLC.
+
+Each class root also gets its own `manifest.csv` (a row per type) and
+`README.md` with statistics; the type directories themselves are not in git
+(`.gitignore` → `game-assets/units/*/`, `game-assets/effects/*/`), because they
+are regenerated from the game data.
 
 ## Run
 
@@ -41,7 +46,7 @@ cargo run --release -- \
   --flc-dir ../../../origins/max-original \
   --units ../../../game-client/crates/max_app/data/cargo_unit_data.json \
   --patches ../../../origins/max-cpp-port/assets/PATCHES.RES \
-  --out ../../../max-brh-assets/units \
+  --out ../../../game-assets \
   --only TANK,MININGST
 ```
 
@@ -69,8 +74,8 @@ mismatch is an error, not a «silent» export under the wrong tags.
   `animation.gif` is written by its own GIF89a encoder (`src/gif.rs`: LZW,
   per-frame local palettes on change, looping);
 * `sheet.png` — a horizontal strip of the **body** frames aligned by the hot
-  spot, as in [`max-brh-assets/README.md`](../../../max-brh-assets/README.md)
-  §«Frame strip» (for `INFANTRY`/`COMMANDO` it is up to ~25 000 px wide — that
+  spot, as in [`game-assets/README.md`](../../../game-assets/README.md)
+  §"The frame strip" (for `INFANTRY`/`COMMANDO` it is up to ~25 000 px wide — that
   is normal for 200 frames).
 
 ## Checks
@@ -79,9 +84,10 @@ mismatch is an error, not a «silent» export under the wrong tags.
 cargo test          # 24 unit tests + 7 integration ones on the real data
 ```
 
-The integration tests (`tests/export.rs`) pin the real numbers: 93 directories,
-70 `P_*` portraits, 22 fallbacks (+`MASTER` without resources), 70 types with
-FLC, 975/118/224/188/1357 body/turret/firing/connector/shadow frames; they also
+The integration tests (`tests/export.rs`) pin the real numbers: 93 types in the
+two class roots (73 units + 20 effects), 70 `P_*` portraits, 22 fallbacks
+(+`MASTER` without resources), 70 types with FLC,
+975/118/224/188/1357 body/turret/firing/connector/shadow frames; they also
 check the PNG sizes, the `sprite.json` ↔ `D_*` (`FrameInfo`) correspondence,
 the `animation.gif` validity and the idempotency of a repeated export (the same
 bytes, no junk). Without the game data (`origins/max-original/MAX.RES`) the integration

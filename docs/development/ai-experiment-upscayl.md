@@ -64,7 +64,7 @@ names are preserved).
 * Metric: for each frame — a normalized histogram of palette indices over the
   painted texels (`A != 0`); for each adjacent pair — the total variation
   `0…1` (`0` — the same mix, `1` — disjoint).
-* Original: the identity bank `max-brh-assets/hd/sources_x<S>` of the same
+* Original: the identity bank `game-assets/hd/sources_x<S>` of the same
   resource.
 * Pair tolerance: `factor × max(drift of the pair at identity, mean identity
   drift) + floor`; by default `--factor 2.0`, `--floor 0.01`.

@@ -56,7 +56,8 @@ noisy).
 
 - Images are classified by the common classifier
   `max-resources-viewer::model::classify_archive` — the same classes as the PNG
-  exporter, so the inventory does not diverge from `max-brh-assets/images/`.
+  exporter, so the inventory does not diverge from the class directories of
+  `game-assets/`.
 - Tiles are taken from all 24 `*.WRL`; uniqueness — by the pair
   `(map palette, tile pixels)`: the same indices under a different palette give
   a different texture.

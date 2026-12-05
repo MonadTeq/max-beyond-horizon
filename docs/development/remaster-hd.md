@@ -242,7 +242,7 @@ matched on it too); `encode` — **38424 `.ktx2` / 936.3 MiB**, manifest 16.1 Mi
 **104.3 / 401.0 MiB** against quotas of 105/420; `cargo test` — 137 tests, 0 failed.
 
 **R5 extension: portraits (a catalog, not substitution).** Unit portraits are moved
-into a **separate directory** `max-brh-assets/hd/portraits/` and do not enter the
+into a **separate directory** `game-assets/hd/portraits/` and do not enter the
 bank/manifest: the owner remasters them himself. The catalog is an identity preview
 at the source resolution (RGBA, the `FRAMEPIC` window palette, full brightness,
 `A = 255`), one folder per unit: `<RES>/portrait.png` (static `P_*`, 300×240) and

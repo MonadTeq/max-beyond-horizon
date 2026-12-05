@@ -16,7 +16,7 @@ M.A.X. game and the M.A.X. Port port.
 | `docs/` | documentation (architecture, analysis, development, qa, glossary, style-guide) |
 | `qa/` | the test suite; `qa/tools/` — QA tools |
 | `cicd/` | CI/CD: `ci.sh` + `scripts/` |
-| `max-brh-assets/` | reference/remaster (resource export) |
+| `game-assets/` | reference/remaster (resource export) |
 | `origins/max-cpp-port/`, `origins/max-original/`, `origins/max-original-dasm/` | the references (not modified) |
 
 Terms — [`glossary.md`](../glossary.md); style — [`style-guide.md`](../style-guide.md).

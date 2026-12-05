@@ -251,7 +251,7 @@ but this confirms category (d).
 | `max-brh-server` | 371 tests (the whole workspace) | 3.2 s of tests; 136.6 s with a cold build |
 | `art-bank`, unit | 129 tests | 5.6 s (release) |
 | `art-bank`, `full_bank` | 1 test: 1530 frames × 2 scales through the client loaders | 19.0 s (release) |
-| `art-bank`, `reproduce` | the ×4 bank from the frozen sources | **skip** on this checkout (no `max-brh-assets/hd/sources_x4`); ≈700 s per the owner's measurement |
+| `art-bank`, `reproduce` | the ×4 bank from the frozen sources | **skip** on this checkout (no `game-assets/hd/sources_x4`); ≈700 s per the owner's measurement |
 
 `art-bank` is not part of any CI pipeline — those 700 s block nobody, but
 protect nothing either: their place is the nightly/release gate.
@@ -525,5 +525,5 @@ cd ../qa/tools/art-bank; cargo test --release
 - `max_app::soak` was stopped forcibly; no JUnit was produced for it —
   "> 49 min" is recorded by the wall clock.
 - `art-bank::reproduce` is skipped on this checkout (no
-  `max-brh-assets/hd/sources_x4`); the ≈700 s figure — the owner's measurement on a machine with
+  `game-assets/hd/sources_x4`); the ≈700 s figure — the owner's measurement on a machine with
   the frozen bank.

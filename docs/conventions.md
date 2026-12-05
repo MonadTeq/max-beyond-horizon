@@ -24,7 +24,7 @@
 ## 0. Base principles (owner decisions 2026-12-05)
 
 1. **Clean tree.** Git holds only sources and documented derivatives:
-   `Cargo.lock`, `max-brh-assets/hd/sources_x2/`, `max-brh-assets/hd/meta/`.
+   `Cargo.lock`, `game-assets/hd/sources_x2/`, `game-assets/hd/meta/`.
    Every derivative must state how to recreate it: `Cargo.lock` —
    `cargo generate-lockfile`/`cargo update`; the art bank — `art-bank extract`/`encode`
    (`qa/tools/art-bank/README.md`, `hd-art-production.md`). Everything
@@ -58,7 +58,7 @@ the compendium with refinements and new norms.
 | `installer/` | the Windows NSIS installer + Linux distro (AppImage/tar.xz); `dist/` — artifacts, untracked | [C] distro-installers.md |
 | `game-dsh-plugin/` | a plugin for the DSH harness (JS, not part of the game) — **an external project**: only a link in the compendium, no norms introduced | [O] fork 10 |
 | `vendor/` | vendor: the `SDL` submodule (MonadTeq/mtq-sdl), forks `sdl3-fork`/`sdl3-src-fork` | [C] PLAN.md §7 |
-| `max-brh-assets/` | exported resources/remaster: `images/`, `units/`, `text/`, `hd/` (`sources_x2/` + `meta/` — documented derivatives, §0.1) | [C] README.md |
+| `game-assets/` | exported resources/remaster: `units/`, `effects/`, `ui/` (`panels/`, `controls/`, `fonts/`), `misc/`, `text/`, `hd/` (`sources_x2/` + `meta/` — documented derivatives, §0.1) | [C] README.md |
 | `wiki/` | the wiki submodule (GitHub wiki): Home/_Sidebar, Almanac-* | [C] AGENTS.md |
 | `origins/max-cpp-port/` + `origins/max-cpp-port-docs/` | the Klei Oracle (submodule) + the author's site | [C] glossary.md §7 |
 | `origins/max-original/` + `origins/max-original-dasm/` | the Interplay Oracle: the owner's licensed data (not in git, except README) + the RE bench | [C] glossary.md §7, .gitignore |

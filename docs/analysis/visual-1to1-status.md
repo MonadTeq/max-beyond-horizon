@@ -1318,7 +1318,7 @@ resources). The oracle — `origins/max-cpp-port/src/flicsmgr.cpp`.
 
 **The check.** `max_assets/tests/flic_assets.rs`: all 71 `flc-ref` records of
 `MAX.RES` (the names/offsets checked against
-`max-brh-assets/images/manifest.csv`), every file parsed and decoded entirely —
+`game-assets/manifest.csv`), every file parsed and decoded entirely —
 1115 frames, of them 36 animated (30 frames), 35 static; the sizes 128×128
 (except `SAVELOAD.FLC` 128×256), `speed` 67/71, the frame counts 1/30.
 `max_assets/tests/flic_vectors.rs` checks **every frame of every file** against
@@ -4049,7 +4049,7 @@ projectile. (3) At the shot a tank/gun did not show the flame frame
 * **The shot flash.** `max_app::render::{firing_frame_active,
   firing_body_frame_index, firing_turret_frame_index}` — a port of the
   `firing_image_base`/`firing_image_count` frame choice from `D_*` (already
-  exported into `max-brh-assets/units` as `firing/`): the body
+  exported into `game-assets/units` as `firing/`): the body
   `angle + firing_image_base`, the turret `turret_angle + firing_image_base`,
   the special `COMMANDO`/`INFANTRY` queue (`104 + angle + 8·(8 − recoil)`), the
   `±8` switch for `ANTIAIR`/`SP_FLAK`/`FASTBOAT` by the counter parity. Wired
@@ -6345,7 +6345,7 @@ and a `STATIONARY` building keep `result = 4`. `Paths_GetAirPath`
 (`paths.cpp:97`) — a straight line without the obstacle avoidance. The manual
 (the Interplay Oracle) directly allows any cell: "they can fly to any square
 within their range, whether over land or sea. They can also "park" in any
-square" (`max-brh-assets/text/manual.txt:3365-3367`).
+square" (`game-assets/text/manual.txt:3365-3367`).
 
 **The divergence.** The port copied the `CURSOR_FRIEND` selection for the own
 units in any context: the focused aircraft over the own tank/ship/building

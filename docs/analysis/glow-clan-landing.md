@@ -182,7 +182,7 @@ In 1:1 there is no defect — the original frames are drawn.
    outside the frame's cyclic zones. Correct the `group_ties_elsewhere` comment: a
    tie with a static duplicate is a defect, not a "harmless" move.
 3. **Regenerate the bank**: `extract` → `freeze` → `encode` → `check`; re-freeze
-   `max-brh-assets/hd/meta/sources.sha256` (the sprite bytes will change). The ×4
+   `game-assets/hd/meta/sources.sha256` (the sprite bytes will change). The ×4
    sources are built by the same quantizer and inherit the fix (the S=4 mode rebuilds
    by the same path).
 
@@ -468,7 +468,7 @@ the **single point choice** and the **humans' visibility to the roll**.
   `u32` frame offsets + run lines {skip, count, indices}, the 0xFF terminator; the
   format — `origins/max-original-dasm/formats/spw.md`); used
   `origins/max-original-dasm/tools/spw_parser.py` and one-off measurement scripts.
-- The bank: PNG `max-brh-assets/hd/sources_x2/unit_sprite_<TAG>_<FRAME>_x2.png`,
+- The bank: PNG `game-assets/hd/sources_x2/unit_sprite_<TAG>_<FRAME>_x2.png`,
   the R channel = the palette index, A = the coverage.
 - The cycle ranges and frequencies — `world.cpp:542-557`; the source frame and bank
   distributions are summarized in the §1.1/§1.2 tables.

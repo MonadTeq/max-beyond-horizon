@@ -19,8 +19,9 @@ Abbreviation: **BRH** = *Beyond Rust Horizon*.
 
 The client workspace directory is `game-client/`. The client binary keeps the `max-brh`
 name (`max-brh(.exe)`): the binary and the release artifacts are the product's identity,
-while `game-client` names the repository directory. The `max-brh-*` spelling survives in
-data-side and historical names (`max-brh-assets/`, the suspended `max-brh-server`).
+while `game-client` names the repository directory. The `max-brh-*` spelling survives
+only in the binary name and in historical names (the suspended `max-brh-server`, the
+former `max-brh-assets/`, now `game-assets/`).
 
 | Name | Purpose |
 |---|---|
@@ -29,7 +30,7 @@ data-side and historical names (`max-brh-assets/`, the suspended `max-brh-server
 | `docs/` | project documentation |
 | `qa/` | the test suite (scenarios, golden, suite, plans) |
 | `qa/tools/` | QA tools (`max-resources-viewer`, `max-resources-exporter`) |
-| `max-brh-assets/` | reference/remaster: exported resources, descriptions |
+| `game-assets/` | reference/remaster: exported resources (`units/`, `effects/`, `ui/`, `misc/`, `text/`) and the `hd/` art bank |
 | `cicd/` | CI/CD: `ci.sh` + `scripts/` |
 | `installer/` | installers: the NSIS script, the Linux packaging scripts |
 | `wiki/` | the project Wiki (a git submodule) |

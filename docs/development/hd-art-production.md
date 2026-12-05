@@ -9,7 +9,7 @@ R3-R6 tags (remaster.rs), R4 transport (R=index, A=coverage, lossless UASTC), R2
 ## Art bank structure
 
 ```
-max-brh-assets/hd/
+game-assets/hd/
   sources_x2/  sources_x4/   — PNG, name = tag (terrain_tile_*, unit_sprite_*, unit_shadow_*, chrome_*, ui_*, font_*)
   meta/recipe.json           — model+weights SHA-256, parameters, acceptance date
   meta/sources.sha256        — freeze list of the SHA-256 of every PNG (both scales)
@@ -59,8 +59,8 @@ G1 silhouette without drift · G2 palette (indices ⊆ source) · G3 the recolor
    per-asset fallback (a ×1 frame drawn by `SpriteRenderer` — that is the
    ×2-nearest identity). **×2 shadows (`unit_shadow_*_x2`) stay**: the mask is
    binary, UASTC encodes it exactly.
-2. **Git.** The repository takes `max-brh-assets/hd/sources_x2` + `meta/`
-   (~100 MiB); `max-brh-assets/hd/sources_x4/` (~120 MiB) is in `.gitignore` —
+2. **Git.** The repository takes `game-assets/hd/sources_x2` + `meta/`
+   (~100 MiB); `game-assets/hd/sources_x4/` (~120 MiB) is in `.gitignore` —
    restored with the single command `art-bank extract --scales 4`.
 3. **CI gate of ×4 reproducibility.** `meta/sources.sha256` (the freeze list)
    already holds both scales. `art-bank check` and the `tests/reproduce.rs` test
@@ -160,7 +160,7 @@ to the deterministic bank and by design do not confirm an AI replacement.
   `sources_x4` 488.8 MiB; `unit_sprite` 6.9/16.2 MiB.
 - **Portraits — a separate directory, not the bank.** `art-bank portraits` exports
   identity RGBA (the `FRAMEPIC` window palette, full brightness) to
-  `max-brh-assets/hd/portraits/<RES>/{portrait.png,frames/}` + `manifest.json`:
+  `game-assets/hd/portraits/<RES>/{portrait.png,frames/}` + `manifest.json`:
   **70** static `P_*` (300×240) and **70** FLC (1085 frames, 128×128); `MASTER`
   has no `P_MASTER`/`F_MASTER` resources. Tag contract:
   `unit_portrait_<RES>_x<S>` / `unit_portrait_<RES>_f<NNN>_x<S>`; the substitution

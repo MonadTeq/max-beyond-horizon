@@ -12,10 +12,11 @@ workspace.
 ## Features
 
 * **Classifier**: for all 1828 `MAX.RES` entries — `kind`
-  (`simple`/`big`/`sprite`/`shadow`/`cursor`/`non-image`), category
-  (`ui`/`sprites/units`/`misc`), offset/size, dimensions, frame count, palette,
+  (`simple`/`big`/`sprite`/`shadow`/`cursor`/`non-image`), class
+  (`ui/panels`/`ui/controls`/`units/sprites`/`effects/sprites`/`units/portraits`/`misc`),
+  offset/size, dimensions, frame count, palette,
   hot spot, first bytes.
-* **Batch export** `--export`: PNGs by category + `manifest.csv` + a report.
+* **Batch export** `--export`: PNGs by class + `manifest.csv` + a report.
   Works without SDL.
 * **UI**: a list with filter and scrolling, frame/frame-strip preview with zoom
   and pan, metadata; for non-images — the type, the reference and the hex of
@@ -24,7 +25,7 @@ workspace.
   up the tree, then a native dialog with the `*.RES` filter; `COLOR.PAL` —
   next to the archive or a stub palette with a warning.
 * **Export of 1069 PNGs** from the real `MAX.RES` ≈ 10.1 MB (see
-  [`max-brh-assets/README.md`](../../../max-brh-assets/README.md)).
+  [`game-assets/README.md`](../../../game-assets/README.md)).
 * **No console window**: the `.exe` always builds with the Windows (GUI)
   subsystem, a double click opens only the editor window. Headless modes
   duplicate the output into files — see «Headless-mode logs».
@@ -38,7 +39,7 @@ workspace.
 cd qa/tools/max-resources-viewer
 cargo build --release
 cargo run --release -- --export \
-  ../../../origins/max-original/MAX.RES ../../../origins/max-original/COLOR.PAL ../../max-brh-assets
+  ../../../origins/max-original/MAX.RES ../../../origins/max-original/COLOR.PAL ../../../game-assets
 ```
 
 ### Windows + SDL3 via vcpkg (like `max_app`)
@@ -142,7 +143,7 @@ opens no console; the `.exe` has no stdout/stderr in the terminal. So that the
 
 | Mode | Result file |
 |---|---|
-| `--export <RES> <PAL> <OUT_ROOT>` | `<OUT_ROOT>/export-log.txt` — next to `images/` and `manifest.csv`; the full per-entry report — `<OUT_ROOT>/images/EXPORT-REPORT.txt` |
+| `--export <RES> <PAL> <OUT_ROOT>` | `<OUT_ROOT>/export-log.txt` — next to the class directories and `manifest.csv`; the full per-entry report — `<OUT_ROOT>/EXPORT-REPORT.txt` |
 | `--report <RES> [PAL]` | `./report.txt` — in the current directory |
 | any error (including the UI and the dialog cancel) | `./max-resources-viewer-error.txt` — in the current directory |
 
@@ -218,7 +219,7 @@ search/dialog from the «Run» section works.
 `--export` prints a summary (also saved into `<OUT_ROOT>/export-log.txt`):
 
 ```
-entries: 1828  images: 1070 (ui 537, sprites/units 170, misc 363)
+entries: 1828  images: 1070 (ui/panels 165, ui/controls 401, units/sprites 144, units/portraits 105, effects/sprites 26, misc 229)
 kinds: simple 649, big 152, sprite 162, shadow 78, cursor 29
 non-images: 758
   wav-ref  607
@@ -249,9 +250,15 @@ The order (details — `src/model.rs`):
 7. otherwise **non-image**: an ASCIIZ reference (`.spw`/`.wrl`/`.flc`/`.msc`/`.mve`),
    TTF (`FONT_*`/`FFTM`), text/script (`;`/`[`), binary `D_*`.
 
-Category: `S_*` and the 92 `UNIT_SPRITES` names → `sprites/units`; cursors,
-`I_*`, `P_*`, `A_*`, `E_*`, markers, planets, logos, `CH_CN*`/`CH_TM*` →
-`misc`; the remaining images → `ui`.
+The class (`src/model.rs`, `image_category`): `S_*` shadows and the 92
+`UNIT_SPRITES` names → `units/sprites`, except the 20 effect `UnitType`s
+(`AIREXPLD`, `ROCKET`, …) and their 6 shadows → `effects/sprites`; the `P_*`/`A_*`
+portraits → `units/portraits`; cursors → `ui/controls`; `I_*`, `E_*`, markers,
+planets, logos, `CH_CN*`/`CH_TM*` → `misc`; the other interface images →
+`ui/controls` when the tag has a state sibling (`_U`/`_D`, `_ON`/`_OF`, …) or is
+an arrow/slider/end-turn button, otherwise `ui/panels`. The widget set is computed
+archive-wide (`control_tags`), because a widget is only recognisable by its
+sibling state.
 
 ## Export
 
@@ -260,23 +267,27 @@ Transparency is real alpha (RGBA PNG); fully opaque frames are written as RGB
 (palette PNG). The shadow — black with alpha 160. Names:
 `TAG_WxH_Nf[_ownpal|_mask].png`.
 
-The full field list — `images/manifest.csv`
+The full field list — `manifest.csv` at the export root
 (`index,name,offset_hex,size,kind,category,width,height,frames,palette,
-transparent,non_image,ref,file`).
+transparent,non_image,ref,file`); the `file` column holds the class-relative path
+(`ui/panels/…`, `units/sprites/…`).
 
 ## Tests
 
 ```sh
-cargo test                 # 35 unit + 4 integration on the real MAX.RES/PATCHES.RES
+cargo test                 # 38 unit + 4 integration on the real MAX.RES/PATCHES.RES
 cargo test --features sdl  # the same + the SDL layer and dialog build
 ```
 
 Checks:
 
 * `all_1828_max_res_entries_are_classified` — 1828 entries, 1070 images,
-  758 non-images; every entry has a kind/category/subtype;
+  758 non-images; every entry has a kind/class/subtype; the class counters
+  (165 panels, 401 controls, 144 unit sprites, 26 effect sprites, 105 portraits,
+  229 misc);
 * `known_tags_have_expected_kind_and_category` — `FRAMEPIC`, `TANK`, `S_TANK`,
-  `HANDPTR`, `SNOW_PIC`, `PANELTOP`, `P_TANK`, `I_TANK`, `TANK1`, `SNOW_1`;
+  `AIREXPLD`, `S_LRGRBL`, `BUILD_ON`, `HANDPTR`, `SNOW_PIC`, `PANELTOP`,
+  `P_TANK`, `I_TANK`, `TANK1`, `SNOW_1`;
 * `font_ttf_in_patches_is_non_image_ttf` — `FONT_1` from `assets/PATCHES.RES`;
 * `export_of_selected_images_has_expected_dimensions_and_is_idempotent` —
   `TANK`/`FRAMEPIC`/`SNOW_PIC`: the strip/picture sizes and a byte-wise repeat;

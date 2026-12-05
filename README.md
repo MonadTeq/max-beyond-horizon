@@ -63,7 +63,7 @@ The original and M.A.X. Port are used as **references** (canonical logic and vis
 | `docs/` | project documentation: `architecture/`, `analysis/`, `qa/`, `development/` |
 | `qa/` | QA: Test-Suite, scenarios, golden, drivers |
 | `qa/tools/` | QA utilities: `max-resources-viewer`, `max-resources-exporter` |
-| `max-brh-assets/` | reference/remaster: `images/`, `units/`, `text/` |
+| `game-assets/` | reference/remaster: `units/`, `effects/`, `ui/`, `misc/`, `text/`, `hd/` |
 | `cicd/` | CI/CD: `ci.sh` + `scripts/` |
 | `origins/max-cpp-port/` | an oracle: the canonical M.A.X. Port (a git submodule, immutable) |
 | `origins/max-cpp-port-docs/` | the author's documentation (site, the V70 save format) |

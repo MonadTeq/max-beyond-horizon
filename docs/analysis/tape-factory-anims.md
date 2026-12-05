@@ -237,7 +237,7 @@ the yellow beacon one. Hence "the smoke became a bright-blue glow" for the plant
 and "animates differently" for the power station (the steam turned red).
 
 Measurement of the committed bank
-(`max-brh-assets/hd/sources_x2/unit_sprite_*_001_x2.png`, the payload — the R
+(`game-assets/hd/sources_x2/unit_sprite_*_001_x2.png`, the payload — the R
 channel):
 
 | Sprite | In the original, texels in 17–30 | In the bank: index 9 (9–12) | In the bank: 13–16 | In the bank: 17–30 |
@@ -272,7 +272,7 @@ because the original frames and the system palette are drawn.
    beacon/smoke colors.
 2. Regenerate the bank: `extract` (the sprite mode from `meta/recipe.json`) →
    `freeze` → `encode` → `check` (gates G0/G1/G2/G2'/G3/G5); deliberately re-freeze
-   `max-brh-assets/hd/meta/sources.sha256` (the sprite bytes will change).
+   `game-assets/hd/meta/sources.sha256` (the sprite bytes will change).
 3. (Recommended) Extend the `check` gate: the bank texel distribution over the
    frame's cyclic ranges must match the source frame by the ranges (the smoke
    17–30 cannot move into 9–16), not just "the indices ⊆ the source" (G2).
@@ -386,7 +386,7 @@ internal port inconsistency: the panel already says `Usage 0/…` (the same
   palette — the first 768 bytes of the resource (an 8-byte header offset), the
   `.WRL` palette — `origins/max-original-dasm/tools/wrl_parser.py`, the `COLOR.PAL` palette
   — the first 768 bytes ×4 (6-bit).
-- The bank payload: PNG `max-brh-assets/hd/sources_x2/
+- The bank payload: PNG `game-assets/hd/sources_x2/
   unit_sprite_<TAG>_<FRAME>_x2.png`, the R channel = the palette index, A = the
   coverage.
 - The key references: `origins/max-original-dasm/formats/unit-animation.md` (§2, §7.2,
