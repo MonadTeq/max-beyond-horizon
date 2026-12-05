@@ -18,6 +18,21 @@
 
 ### Changed
 
+- **clippy is a blocking CI gate.** The `.github/workflows/ci.yml` step
+  changed from `continue-on-error` to
+  `cargo clippy --workspace --all-targets -- -D warnings -A <allowlist>`
+  (7 lints, 138 sites; every reason is in the step comment). Before the flip
+  the 6 deny-level hits were fixed: `absurd_extreme_comparisons` in the AI
+  task census and a research test, `float_arithmetic` in a test-only geometry
+  helper (a local `allow`, the simulation stays float-free), and `erasing_op`
+  in the grid-color table and a lobby test. The warning debt was then
+  triaged: `cargo clippy --fix` cleared 404 machine-applicable diagnostics
+  across targets, 73 unique sites were fixed by hand, and the remaining 138
+  are the documented allowlist (debt tracked by `CLIPPY-DEBT-1`,
+  `docs/PLAN.md` §8). The norm and the allowlist rule are recorded in
+  `conventions.md` §2.3/§6.3. No behavior change: the CRC/golden references
+  are untouched and the gates stay green.
+
 - **Repository layout: the directory reorganization (part A; part B —
   `game-assets` — is separate).** The top-level directories are renamed to the
   short layout: `max-brh/` → `game-client/`, `max-brh-cicd/` → `cicd/`,

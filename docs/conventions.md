@@ -144,7 +144,15 @@ Norms (new, summary):
   agents. The CI gate for non-UTF-8/BOM — in `ci.yml` (decision 2).
 - [C] Tooling gates: `cargo fmt --check` (no changes) and
   `cargo clippy` (no warnings, default lints) are mandatory
-  (rule 7); the gate is **in `ci.yml`** (decision 3).
+  (rule 7); the gate is **in `ci.yml`** (decision 3). Clippy is a
+  **blocking gate**: `cargo clippy --workspace --all-targets -- -D warnings
+  -A <allowlist>` (decision 3; in force 2026-12-06). The allowlist is the
+  explicit exception ledger — **only conscious exceptions with a reason in
+  the CI step comment**, split into debt (tracked by `CLIPPY-DEBT-1`,
+  `PLAN.md` §8; pay down on touch) and design entries (permanent unless the
+  design changes). Adding an entry without a reason and, for debt, a ticket
+  is a violation. The pre-gate state (report-only) is closed: the 6
+  deny-level hits are fixed and the warning debt triaged.
 - [O] `rustfmt`/`clippy` — clean defaults, **without** `rustfmt.toml`/
   `clippy.toml`; the toolchain is pinned by `rust-toolchain.toml` — **rust 1.94.0**.
   Introducing configs — only by an owner decision (decision 7).
@@ -442,6 +450,12 @@ Norms (new, summary):
   (gitignored); never in the repository (.gitignore, ai-plugin-design.md).
 - [C] Prompt budgets, `Pass` on exhaustion, chat rate limit — per
   F2 gates (`max_ai_llm`).
+- [N] **Generated code hygiene.** LLM-generated Rust must pass the blocking
+  clippy gate (§2.3) with no new `-A` entries: a fresh `allow` for a lint
+  that a generation introduced is a defect of the generation, not a
+  convention. The allowlist (`ci.yml`) is the only place for conscious
+  exceptions, each with a reason; debt entries reference `CLIPPY-DEBT-1`
+  (`PLAN.md` §8).
 - [O] Gate/phase markers in comments — Latin script: `G1/G2`, `F1/F2`
   (decision 2). The phase letter is **`F`** (`F1`, `F2`, …), never `P`: the
   Phase 1.1 pass wrongly wrote `Ф1/Ф2 → P1/P2`, corrected to `F1/F2`.

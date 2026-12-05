@@ -5,8 +5,9 @@ name: CI
 # grep (no build needed), then `cargo check` + the PR-fast nextest lane (profile
 # `ci`, default configuration) + `cargo test --doc`, plus two cheap feature
 # lanes: `sound` (all-targets check + the audio-bearing binaries) and headless
-# (all-targets check + the CLI/main-thread-stack binaries). `cargo clippy` runs
-# as a non-blocking report until the accumulated lint debt is paid. The heavy
+# (all-targets check + the CLI/main-thread-stack binaries). `cargo clippy` is a
+# blocking gate (`-D warnings`) with a documented allowlist of conscious
+# exceptions (conventions.md §2.3/§6.3). The heavy
 # AI grids, the full `.qa` scenario bank and the soak reproducers belong to the
 # nightly lane (.github/workflows/nightly.yml, cicd/scripts/nightly.sh;
 # qa/plans/test-optimization.md §5.2/§6.1). QA golden and soak stages
@@ -72,15 +73,45 @@ jobs:
         working-directory: game-client
         run: cargo check
 
-      - name: cargo clippy (report only)
-        # Convention §2.3 requires clippy with no warnings, but the workspace
-        # still carries pre-existing lints (5 deny-level hits and 177 warnings
-        # at 2026-12-05, mostly `max_core`). Paying that debt is its own track
-        # (restructuring-plan.md §1.8 "triage needed"), so the step reports
-        # without blocking; it flips to `-D warnings` when the debt is zero.
-        continue-on-error: true
+      - name: cargo clippy (blocking gate)
+        # Convention §2.3: clippy with no warnings is mandatory, and this step
+        # is the gate (decision 3). `-D warnings` promotes every remaining lint
+        # to an error. The `-A` list is the deliberate exception ledger
+        # (conventions §6.3), split into debt and design entries:
+        #
+        # Debt (tracked by CLIPPY-DEBT-1, docs/PLAN.md §8; pay down on touch,
+        # do not add new sites):
+        # * field_reassign_with_default (57) — test/fixture setup assigns a
+        #   `Default` value field by field; the struct-update rewrite is churn.
+        # * needless_range_loop (24) — index loops mirror the C++ access order
+        #   and often index several parallel arrays; iterator rewrite is
+        #   cosmetic.
+        # * drop_non_drop (27) — explicit `drop(..)` ends a borrow before the
+        #   owner is mutated (C++ scope parity), mostly in test helpers.
+        #
+        # Design (permanent unless the design changes):
+        # * too_many_arguments (8) — ported C++ functions keep their arity so
+        #   the oracle signature stays greppable.
+        # * type_complexity (8) — test fixtures use the tuple/array shapes of
+        #   the data they check.
+        # * neg_cmp_op_on_partial_ord (7) — `!(a < b)` is deliberate: NaN-safe
+        #   "not less than" checks in the presentation layer.
+        # * large_enum_variant (7) — protocol/task enums mirror the C++ struct
+        #   layout; boxing would change the serialized shape.
+        #
+        # With this list the workspace is at zero warnings; adding a new lint
+        # here requires a reason in this comment and an owner decision.
         working-directory: game-client
-        run: cargo clippy --workspace --all-targets
+        run: |
+          cargo clippy --workspace --all-targets -- \
+            -D warnings \
+            -A clippy::field_reassign_with_default \
+            -A clippy::needless_range_loop \
+            -A clippy::drop_non_drop \
+            -A clippy::too_many_arguments \
+            -A clippy::type_complexity \
+            -A clippy::neg_cmp_op_on_partial_ord \
+            -A clippy::large_enum_variant
 
       # The standard runner is nextest (docs/development/test-organization.md,
       # Ar3/Q4/D3). Retries and the timing-sensitive P2P gate overrides live in

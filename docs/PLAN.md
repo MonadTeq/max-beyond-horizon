@@ -275,3 +275,20 @@ far from alpha. Goals are closed only after the owner's explicit confirmation
   change).
 - **The golden sp-tb-turn1 drift 1.03 %** — pre-existing, possibly a
   consequence of the turn model; re-check after the turn-model fix.
+
+- **`CLIPPY-DEBT-1` — pay down the clippy allowlist (opened 2026-12-06,
+  when clippy became a blocking CI gate).** The gate
+  `cargo clippy --workspace --all-targets -- -D warnings -A <allowlist>`
+  is green at 138 allowlisted sites in 7 lints (`ci.yml` step comment has
+  the full reasons). Debt entries to remove incrementally, **on touch of
+  the module** (never as a batch — the same review condition as B2):
+  1. `field_reassign_with_default` (57) — test/fixture setup assigns a
+     `Default` value field by field; rewrite to struct-update syntax.
+  2. `needless_range_loop` (24) — index loops mirror the C++ access order;
+     switch to iterators only where the oracle order stays obvious.
+  3. `drop_non_drop` (27) — explicit `drop(..)` only ends a borrow; replace
+     with a scope or a restructured borrow where it is mechanical.
+  The design entries (`too_many_arguments`, `type_complexity`,
+  `neg_cmp_op_on_partial_ord`, `large_enum_variant`) stay unless the
+  corresponding design changes; each removal must keep the gate green and
+  the CRC/golden at zero diff.
