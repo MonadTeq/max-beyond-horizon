@@ -1,202 +1,202 @@
-# ТЗ: GameUniverse — этап C (сетевая интеграция фасада, `App<D>`)
+# Technical specification: GameUniverse — stage C (network integration of the facade, `App<D>`)
 
-> Статус: **передано Разработчику**.
-> Архитектурное решение —
+> Status: **handed over to the Developer**.
+> The architectural decision —
 > [`../architecture/client/game-universe-facade.md`](../architecture/client/game-universe-facade.md)
-> (§7, решение владельца **8**; §2 — `Dispatcher`/`NetworkDispatcher`; §6 — риски).
-> Предыдущие этапы — [`../development/game-universe-stage-a.md`](../development/game-universe-stage-a.md)
-> (фасад поверх `GameState`) и [`../development/game-universe-stage-b.md`](../development/game-universe-stage-b.md)
-> (полная инкапсуляция). Оба выполнены: `App` владеет `GameUniverse<LocalDispatcher>`,
-> `NetworkDispatcher` реализован и покрыт тестами, но сетевой драйвер `net.rs` пока
-> ходит через **временный мост** (`App::universe()`/`universe_mut()` + фасадные
+> (§7, owner decision **8**; §2 — `Dispatcher`/`NetworkDispatcher`; §6 — risks).
+> The previous stages — [`../development/game-universe-stage-a.md`](../development/game-universe-stage-a.md)
+> (the facade over `GameState`) and [`../development/game-universe-stage-b.md`](../development/game-universe-stage-b.md)
+> (full encapsulation). Both are done: `App` owns `GameUniverse<LocalDispatcher>`,
+> `NetworkDispatcher` is implemented and covered by tests, but the network driver `net.rs` still
+> goes through a **temporary bridge** (`App::universe()`/`universe_mut()` + the facade
 > `step_*_barrier`/`submit_remote`/`drain_outgoing`).
 >
-> **Роль исполнителя:** Разработчик (DeepSeek v4 Flash). При расхождении с
-> архитектурным документом или сомнении в поведении — стоп, вопрос Архитектору
-> (эскалация), не домысливать. Комментарии в коде — строго на английском; `.md`
-> — на русском.
+> **The role of the implementer:** the Developer (DeepSeek v4 Flash). On a divergence from
+> the architectural document or a doubt about behaviour — stop, a question to the Architect
+> (escalation), do not speculate. Comments in code — strictly in English; `.md`
+> — in Russian.
 
-## 0. Цель и границы
+## 0. Goal and scope
 
-**Цель этапа C:** реализовать решение 8 ADR — перевести `App` на generic
-`App<D: Dispatcher = LocalDispatcher>` с полем `universe: GameUniverse<D>`,
-выделить локальную и сетевую поверхности, и переключить сетевой драйвер `net.rs`
-с временного моста на фасадный путь, управляемый `NetworkDispatcher`.
-Переключение режима = создание нового `App<D>` (ADR §7.8, мономорфизация, zero-cost).
+**The goal of stage C:** implement ADR decision 8 — move `App` to the generic
+`App<D: Dispatcher = LocalDispatcher>` with the field `universe: GameUniverse<D>`,
+separate the local and the network surfaces, and switch the network driver `net.rs`
+from the temporary bridge to the facade path controlled by `NetworkDispatcher`.
+A mode switch = creating a new `App<D>` (ADR §7.8, monomorphization, zero-cost).
 
-**В этапе C делается** (ADR §7.8 + §2):
+**What is done in stage C** (ADR §7.8 + §2):
 
-1. `App<D: Dispatcher = LocalDispatcher>`; поле `universe: GameUniverse<D>`.
-2. Общая поверхность в `impl<D: Dispatcher> App<D>`: `state_ref`/`submit`/`tick`/
-   `drain_outgoing`/`submit_remote`/`snapshot`/`digest` + доступ к конфиг-слою и
-   `step_*_barrier` + вся UI/меню/рендер-поверхность, не зависящая от конкретного
-   диспетчера.
-3. Локальная поверхность в `impl App<LocalDispatcher>`: `new`/`new_game`/
+1. `App<D: Dispatcher = LocalDispatcher>`; the field `universe: GameUniverse<D>`.
+2. The common surface in `impl<D: Dispatcher> App<D>`: `state_ref`/`submit`/`tick`/
+   `drain_outgoing`/`submit_remote`/`snapshot`/`digest` + access to the config layer and
+   `step_*_barrier` + the whole UI/menu/render surface that does not depend on a particular
+   dispatcher.
+3. The local surface in `impl App<LocalDispatcher>`: `new`/`new_game`/
    `new_game_on_surface`/`load_game`/`load_save`/`load_save_bytes`/`run_demo`/
    `end_local_turn`/`begin_local_round`/`resume_local_round`/`start_local_game*`.
-4. Сетевая поверхность в `impl App<NetworkDispatcher>`: конструктор `new_network`,
+4. The network surface in `impl App<NetworkDispatcher>`: the constructor `new_network`,
    `initialize_game`, `run_game_loop` (+ `pump_events`/`handle_session_event`/
    `wait_barrier`/`broadcast_outgoing`/`send_frame_barrier`/`flush_hud_orders`/
    `send_barrier`).
-5. `net.rs` строит `App<NetworkDispatcher>`; барьерный путь — только через фасад:
-   `submit_remote` (00/52/45 → `ApplyBarrier`, 54 → `ApplyStateSync`, прочее →
-   `Replay`) + `step_*_barrier` + `drain_outgoing` + `submit(Broadcast)` → вещание.
-6. Удаление моста (`universe()`/`universe_mut()`/мост `submit_remote`/`apply`/
-   `enqueue`/`flush_commands`) — **после** прохождения гейтов а/б/в.
+5. `net.rs` builds `App<NetworkDispatcher>`; the barrier path — only through the facade:
+   `submit_remote` (00/52/45 → `ApplyBarrier`, 54 → `ApplyStateSync`, the rest →
+   `Replay`) + `step_*_barrier` + `drain_outgoing` + `submit(Broadcast)` → broadcasting.
+6. Removal of the bridge (`universe()`/`universe_mut()`/the bridge `submit_remote`/`apply`/
+   `enqueue`/`flush_commands`) — **after** passing gates a/b/c.
 
-**В этапе C НЕ делается** (guardrails, §7): изменение семантики барьерной FSM
-(retransmit 3 с / timeout 30 с / resume-54), перевод `06`/`01` на `submit`,
-перевод `13 Seed`/`12 MissionSupply` лобби через `NetworkDispatcher`, полевой
-diff `StateDelta`, любые изменения `snapshot_bytes`/CRC.
+**What is NOT done in stage C** (guardrails, §7): changing the semantics of the barrier FSM
+(retransmit 3 s / timeout 30 s / resume-54), moving `06`/`01` to `submit`,
+routing the `13 Seed`/`12 MissionSupply` lobby through `NetworkDispatcher`, the field
+diff `StateDelta`, any changes to `snapshot_bytes`/CRC.
 
-### 0.1 Порядок и зависимости (обязательно к соблюдению)
+### 0.1 Order and dependencies (mandatory to follow)
 
-1. **§2 (generic-рефактор, изолированный)** — `App<D>` с `D = LocalDispatcher`
-   по умолчанию; поведение не меняется; мост **сохраняется** в пере-типизированном
-   виде, поэтому все существующие call-sites компилируются без правок.
-2. **§3 (фасадные добавки, аддитивно)** — `dispatcher()`/`dispatcher_mut()`,
-   `with_setup_and_dispatcher`; тесты.
-3. **§4 (сетевая поверхность + переключение драйвера)** — `App<NetworkDispatcher>`,
-   перенос `net.rs`-драйвера на фасадный путь; гейты (а)/(б) здесь.
-4. **§5 (удаление моста)** — только после гейтов (а)/(б).
-5. **§6 (гейт (в) live-smoke + (г) детерминизм)** — полная проверка.
+1. **§2 (the generic refactor, isolated)** — `App<D>` with `D = LocalDispatcher`
+   by default; behaviour does not change; the bridge is **retained** in a re-typed
+   form, so all existing call-sites compile without edits.
+2. **§3 (the facade additions, additive)** — `dispatcher()`/`dispatcher_mut()`,
+   `with_setup_and_dispatcher`; tests.
+3. **§4 (the network surface + the driver switch)** — `App<NetworkDispatcher>`,
+   moving the `net.rs` driver to the facade path; gates (a)/(b) here.
+4. **§5 (removal of the bridge)** — only after gates (a)/(b).
+5. **§6 (gate (c) live-smoke + (d) determinism)** — the full check.
 
-### 0.2 Решения Архитектора (А1–А6)
+### 0.2 Architect decisions (A1–A6)
 
-- **А1 — generic-границы borrow-checker.** FSM-методы `begin/end/crc` сплитятся на
-  **шаг счётчика** (фасад `step_*_barrier`) и **чистую запись+пакет**
-  (`record_begin/record_end/record_crc`), чтобы не было двойного `&mut`-заимствования
+- **A1 — generic bounds of the borrow checker.** The FSM methods `begin/end/crc` are split into
+  a **counter step** (the facade `step_*_barrier`) and a **pure record+packet**
+  (`record_begin/record_end/record_crc`), so that there is no double `&mut` borrowing
   (`self.universe.dispatcher_mut().begin(&mut self.universe)`).
-- **А2 — доступ к диспетчеру.** `GameUniverse<D>` получает `dispatcher()`/
-  `dispatcher_mut()` — документированная точка входа асинхронного драйвера (пара к
+- **A2 — access to the dispatcher.** `GameUniverse<D>` gains `dispatcher()`/
+  `dispatcher_mut()` — the documented entry point of the asynchronous driver (a pair to
   `drain_outgoing`/`submit_remote`).
-- **А3 — конструктор сети и общий генератор мира.** `with_setup_and_dispatcher(map,
-  team_kinds, dispatcher)`; генератор мира выносится в generic `build_world`.
-- **А4 — лобби остаётся локальным.** `12`/`13` не проходят через
-  `NetworkDispatcher::route`; `run_lobby` собирает setup-данные в `LobbyInfo`.
-- **А5 — `06`/`01` остаются немедленными** через `apply_now` + `send_untracked`,
-  не через `submit`/`drain_outgoing`.
-- **А6 — семантика `submit_remote`** становится пассквозом `universe.submit_remote`
-  (Replay/ApplyBarrier/ApplyStateSync), заменяя немедленный мост.
+- **A3 — the network constructor and the common world generator.** `with_setup_and_dispatcher(map,
+  team_kinds, dispatcher)`; the world generator is moved out into the generic `build_world`.
+- **A4 — the lobby stays local.** `12`/`13` do not go through
+  `NetworkDispatcher::route`; `run_lobby` collects the setup data into `LobbyInfo`.
+- **A5 — `06`/`01` stay immediate** via `apply_now` + `send_untracked`,
+  not via `submit`/`drain_outgoing`.
+- **A6 — the semantics of `submit_remote`** becomes a passthrough of `universe.submit_remote`
+  (Replay/ApplyBarrier/ApplyStateSync), replacing the immediate bridge.
 
-## 1. Обязательное чтение перед стартом
+## 1. Required reading before the start
 
-- [`../architecture/client/game-universe-facade.md`](../architecture/client/game-universe-facade.md) — §2, §5, §7 (п. 8).
+- [`../architecture/client/game-universe-facade.md`](../architecture/client/game-universe-facade.md) — §2, §5, §7 (item 8).
 - [`../development/game-universe-stage-b.md`](../development/game-universe-stage-b.md) — §0.2, §6, §7.
-- `max-brh/crates/max_core/src/universe.rs` — целиком.
-- `max-brh/crates/max_app/src/lib.rs` — `App` `:544-689`, `impl App` `:812-3658`, мост `:879-943`, `new_game*` `:2822/2864`.
+- `max-brh/crates/max_core/src/universe.rs` — in full.
+- `max-brh/crates/max_app/src/lib.rs` — `App` `:544-689`, `impl App` `:812-3658`, the bridge `:879-943`, `new_game*` `:2822/2864`.
 - `max-brh/crates/max_app/src/net.rs` — `run_network_with_sink` `:1105`, `run_lobby` `:936`, `initialize_game` `:1194`, `run_game_loop` `:1577`, `handle_session_event` `:1830`, `wait_barrier` `:1529`, `broadcast_outgoing` `:1487`, `flush_hud_orders` `:1465`.
 - `max-brh/crates/max_app/src/net/dispatcher.rs` — `TurnBarrierFsm` `:79-281`, `NetworkDispatcher` `:342-554`.
-- `max-brh/crates/max_app/src/local.rs` — потребитель `TurnNotice` `:828`, `local_begin_round`/`local_resume_round`/`local_close_turn`.
+- `max-brh/crates/max_app/src/local.rs` — the `TurnNotice` consumer `:828`, `local_begin_round`/`local_resume_round`/`local_close_turn`.
 
-## 2. Шаг 1 — Generic-рефактор `App<D>` (изолированный)
+## 2. Step 1 — the generic refactor of `App<D>` (isolated)
 
-> Только типизация, без смены поведения. `App` по-прежнему `App<LocalDispatcher>`
-> (default). Мост пере-типизируется, не удаляется.
+> Typing only, without a behaviour change. `App` is still `App<LocalDispatcher>`
+> (default). The bridge is re-typed, not removed.
 
-Файл `max-brh/crates/max_app/src/lib.rs`:
+The file `max-brh/crates/max_app/src/lib.rs`:
 
 1. `pub struct App` (`:544`) → `pub struct App<D: Dispatcher = LocalDispatcher>`;
-   поле `universe: GameUniverse<LocalDispatcher>` (`:551`) → `universe: GameUniverse<D>`.
-2. `impl App` (`:812`) расщепляется:
-   - `impl<D: Dispatcher> App<D>` — поверхность, не требующая конкретного
-     диспетчера: `state_ref`, `submit`, `tick`, `drain_outgoing`, `snapshot`,
-     `digest`, меню/рендер/HUD/UI + **временный мост** в пере-типизированном виде
+   the field `universe: GameUniverse<LocalDispatcher>` (`:551`) → `universe: GameUniverse<D>`.
+2. `impl App` (`:812`) is split:
+   - `impl<D: Dispatcher> App<D>` — the surface that does not require a particular
+     dispatcher: `state_ref`, `submit`, `tick`, `drain_outgoing`, `snapshot`,
+     `digest`, menu/render/HUD/UI + the **temporary bridge** in a re-typed form
      (`universe() -> &GameUniverse<D>`, `universe_mut() -> &mut GameUniverse<D>`,
-     мост `submit_remote`/`apply`/`enqueue`/`flush_commands` остаются до §5).
+     the bridge `submit_remote`/`apply`/`enqueue`/`flush_commands` stays until §5).
    - `impl App<LocalDispatcher>` — `new`, `new_game`, `new_game_on_surface`,
      `load_game`, `load_save`, `load_save_bytes`, `run_demo`.
 3. `local.rs` (`start_local_game*`, `local_begin_round`/`local_resume_round`/
-   `local_close_turn`) — компилируются без изменений (тип `App<LocalDispatcher>`).
-4. Все call-sites в тестах/бинарях остаются `App<LocalDispatcher>` без правок
-   (default). Компилятор — оракул типов.
+   `local_close_turn`) — compile without changes (the type `App<LocalDispatcher>`).
+4. All call-sites in tests/binaries stay `App<LocalDispatcher>` without edits
+   (default). The compiler is the type oracle.
 
-Критерий: `cargo check -p max_app` и `cargo test -p max_app` зелёные; `max_core`/`max_net` не тронуты.
+Criterion: `cargo check -p max_app` and `cargo test -p max_app` are green; `max_core`/`max_net` untouched.
 
-## 3. Шаг 2 — Фасадные добавки в `max_core` (аддитивно)
+## 3. Step 2 — the facade additions in `max_core` (additive)
 
-1. **А2:** `pub fn dispatcher(&self) -> &D` и `dispatcher_mut(&mut self) -> &mut D`.
-2. **А3:** `pub fn with_setup_and_dispatcher(map, team_kinds, dispatcher) -> Self`;
-   `with_setup` делегирует ему с `LocalDispatcher`.
-3. Тесты: `dispatcher()`/`dispatcher_mut()`; `with_setup_and_dispatcher(NetworkDispatcher)`
-   даёт world с `snapshot_bytes` байт-в-байт равным `with_setup(LocalDispatcher)`.
+1. **A2:** `pub fn dispatcher(&self) -> &D` and `dispatcher_mut(&mut self) -> &mut D`.
+2. **A3:** `pub fn with_setup_and_dispatcher(map, team_kinds, dispatcher) -> Self`;
+   `with_setup` delegates to it with `LocalDispatcher`.
+3. Tests: `dispatcher()`/`dispatcher_mut()`; `with_setup_and_dispatcher(NetworkDispatcher)`
+   yields a world with `snapshot_bytes` byte-for-byte equal to `with_setup(LocalDispatcher)`.
 
-Критерий: `cargo test -p max_core` зелёный; аддитивно, golden не меняются.
+Criterion: `cargo test -p max_core` is green; additive, the golden does not change.
 
-## 4. Шаг 3 — Сетевая поверхность и переключение драйвера на фасад
+## 4. Step 3 — the network surface and switching the driver to the facade
 
-### 4.1 Общий генератор мира (А3)
-Вынести тело `new_game_on_surface` в generic `build_world<D>(config, surface,
-dispatcher) -> (GameUniverse<D>, NewGameReport)`; локальный `new_game_on_surface`
-вызывает `build_world(..., LocalDispatcher)`; сетевой `initialize_game` —
-`build_world(..., NetworkDispatcher::new(...))` без входа в раунд.
+### 4.1 The common world generator (A3)
+Move the body of `new_game_on_surface` into the generic `build_world<D>(config, surface,
+dispatcher) -> (GameUniverse<D>, NewGameReport)`; the local `new_game_on_surface`
+calls `build_world(..., LocalDispatcher)`; the network `initialize_game` —
+`build_world(..., NetworkDispatcher::new(...))` without entering a round.
 
-### 4.2 Конструктор и поверхность `App<NetworkDispatcher>`
+### 4.2 The constructor and the surface of `App<NetworkDispatcher>`
 `impl App<NetworkDispatcher>`: `new_network(config, local_team, play_mode)`;
-перенос `initialize_game`/`run_game_loop`/`pump_events`/`handle_session_event`/
+move `initialize_game`/`run_game_loop`/`pump_events`/`handle_session_event`/
 `wait_barrier`/`broadcast_outgoing`/`send_frame_barrier`/`flush_hud_orders`/
-`send_barrier` в этот impl. `run_network`/`run_network_with_sink` — для лобби
-(`App<LocalDispatcher>`), после `initialize_game` строят сетевой App.
+`send_barrier` into this impl. `run_network`/`run_network_with_sink` — for the lobby
+(`App<LocalDispatcher>`), after `initialize_game` they build the network App.
 
-### 4.3 `run_lobby` — сбор setup-данных вместо `app.submit` (А4)
-`LobbyInfo` получает `mission_supplies`; `12` → `info.mission_supplies[team]`,
-`13` — игнорировать; `initialize_game` читает `LobbyInfo` напрямую.
+### 4.3 `run_lobby` — collecting the setup data instead of `app.submit` (A4)
+`LobbyInfo` gains `mission_supplies`; `12` → `info.mission_supplies[team]`,
+`13` — ignore; `initialize_game` reads `LobbyInfo` directly.
 
-### 4.4 Барьерный путь через фасад (А1/А2/А5/А6)
-FSM-сплит `begin/end/crc` → `step_*_barrier` + `record_*`; `handle_session_event`
+### 4.4 The barrier path through the facade (A1/A2/A5/A6)
+The FSM split `begin/end/crc` → `step_*_barrier` + `record_*`; `handle_session_event`
 → `universe.submit_remote` (Replay/ApplyBarrier/ApplyStateSync); `flush_hud_orders`
-→ `submit(Broadcast)` + `broadcast_outgoing`→`drain_outgoing`; `06`/`01` остаются
-на `apply_now` + `send_untracked`.
+→ `submit(Broadcast)` + `broadcast_outgoing`→`drain_outgoing`; `06`/`01` stay
+on `apply_now` + `send_untracked`.
 
-### 4.5 Миграция тестов драйвера
-`net.rs` тесты → `App::<NetworkDispatcher>::new_network`; `dispatcher.rs` тесты →
-`record_*`-сплит.
+### 4.5 Migration of the driver tests
+`net.rs` tests → `App::<NetworkDispatcher>::new_network`; `dispatcher.rs` tests →
+the `record_*` split.
 
-Критерий: `cargo check`/`cargo test -p max_app` зелёные; гейты (а)/(б).
+Criterion: `cargo check`/`cargo test -p max_app` are green; gates (a)/(b).
 
-## 5. Шаг 4 — Удаление моста (после гейтов а/б)
+## 5. Step 4 — Removal of the bridge (after gates a/b)
 
-Удалить `universe()`/`universe_mut()`/мост `submit_remote`/`apply`/`enqueue`/
-`flush_commands` из `App`; пометить `apply_now`/`flush_commands`/`apply_state_sync`/
-`apply_barrier` в `universe.rs` как FSM-канал.
+Remove `universe()`/`universe_mut()`/the bridge `submit_remote`/`apply`/`enqueue`/
+`flush_commands` from `App`; mark `apply_now`/`flush_commands`/`apply_state_sync`/
+`apply_barrier` in `universe.rs` as the FSM channel.
 
-## 6. Гейты (обязательные)
+## 6. Gates (mandatory)
 
-- **(а) барьерный путь идентичен legacy-мосту:** пакет-в-пакет/счётчик-в-счётчик
-  на одних сценариях; таймауты/resume-54 зелёные; только после — удалять мост.
-- **(б) вещание Broadcast:** `submit(Broadcast)` → `drain_outgoing` → пирам;
-  `Local`/`Drop` не вещаются; `outgoing` накапливается.
-- **(в) live-smoke + net-тесты:** `cargo test -p max_app` — все net/FSM-тесты зелёные.
-  **Решение владельца (2026-11-24):** `ci.sh --smoke`/`--smoke3` (Horizon/Docker) —
-  **перенесён в релизный гейт владельца** (qa-plan.md слой 4), а не в приёмку этапа C.
-  Обоснование: логика `NetworkDispatcher` (барьерная FSM, `Broadcast`/`Local`/`Drop`,
-  таймауты/resume-54) доказана нативными гейтами (а)/(б)/(г) + 24 net-тестами;
-  Horizon-smoke проверяет **интеграцию** с реальным транспортом (enet/QUIC) и
-  C++-оракулом, а не логику NetworkDispatcher. **Условие запуска релизного гейта:**
-  перед каждым релизом (release-checklist.md), не реже чем перед merge в main.
-  `live-smoke.sh`/Docker-инфраструктура остаются.
-- **(г) детерминизм/golden без изменений.**
+- **(a) the barrier path is identical to the legacy bridge:** packet-for-packet/counter-for-counter
+  on the same scenarios; timeouts/resume-54 green; only after that — remove the bridge.
+- **(b) Broadcast transmission:** `submit(Broadcast)` → `drain_outgoing` → to the peers;
+  `Local`/`Drop` are not broadcast; `outgoing` accumulates.
+- **(c) live-smoke + net tests:** `cargo test -p max_app` — all net/FSM tests green.
+  **Owner decision (2026-11-24):** `ci.sh --smoke`/`--smoke3` (Horizon/Docker) —
+  **moved into the owner's release gate** (qa-plan.md layer 4), and not into the acceptance of stage C.
+  Rationale: the `NetworkDispatcher` logic (the barrier FSM, `Broadcast`/`Local`/`Drop`,
+  timeouts/resume-54) is proven by the native gates (a)/(b)/(d) + 24 net tests;
+  Horizon-smoke checks the **integration** with the real transport (enet/QUIC) and
+  the C++ oracle, not the NetworkDispatcher logic. **The condition for running the release gate:**
+  before every release (release-checklist.md), not less often than before a merge into main.
+  `live-smoke.sh`/the Docker infrastructure remain.
+- **(d) determinism/golden unchanged.**
 
 ## 7. Guardrails
 
-1. Не удалять мост до §4 и гейтов (а)/(б).
-2. Не менять таймауты/счётчики/фазы FSM (сплит — только механический).
-3. Не переводить `06`/`01` на `submit`/`drain_outgoing` (А5); не переводить `13`/`12` лобби через `NetworkDispatcher` (А4).
-4. Не делать `Box<dyn Dispatcher>`/enum — мономорфизация `App<D>`.
-5. Не добавлять `dispatcher`/`seq`/`outgoing`/`bus` в `snapshot_bytes`/CRC.
-6. Не переносить `begin_local_round`/`resume_local_round`/`end_local_turn` в `impl<D: Dispatcher>`.
-7. Комментарии в коде — английский; `#![forbid(unsafe_code)]`; без `f32`/I/O/threads в `max_core`.
+1. Do not remove the bridge before §4 and gates (a)/(b).
+2. Do not change the timeouts/counters/phases of the FSM (the split is mechanical only).
+3. Do not move `06`/`01` to `submit`/`drain_outgoing` (A5); do not route the `13`/`12` lobby through `NetworkDispatcher` (A4).
+4. Do not introduce `Box<dyn Dispatcher>`/an enum — monomorphization of `App<D>`.
+5. Do not add `dispatcher`/`seq`/`outgoing`/`bus` to `snapshot_bytes`/CRC.
+6. Do not move `begin_local_round`/`resume_local_round`/`end_local_turn` into `impl<D: Dispatcher>`.
+7. Comments in code — English; `#![forbid(unsafe_code)]`; no `f32`/I/O/threads in `max_core`.
 
-## 8. Критерии приёмки (DoD)
+## 8. Acceptance criteria (DoD)
 
-- `cargo check`/`cargo test` (все крейты) — зелёные.
-- Гейты (а)/(б)/(г) пройдены нативно; гейт (в) Horizon-smoke — **перенесён в релизный
-  гейт владельца** (§6, решение 2026-11-24; условие запуска — перед каждым релизом).
-- Мост удалён: `rg '\b(universe|universe_mut)\(' crates/max_app/src` → пусто;
-  `App` нигде не упоминает `LocalDispatcher` в `impl<D: Dispatcher>`.
-- Полная проверка: `bash ci.sh` (нативно; без `--smoke`, который уходит в релизный гейт).
+- `cargo check`/`cargo test` (all crates) — green.
+- Gates (a)/(b)/(d) passed natively; gate (c) Horizon-smoke — **moved into the owner's release
+  gate** (§6, decision 2026-11-24; the condition for running — before every release).
+- The bridge is removed: `rg '\b(universe|universe_mut)\(' crates/max_app/src` → empty;
+  `App` never mentions `LocalDispatcher` in `impl<D: Dispatcher>`.
+- The full check: `bash ci.sh` (natively; without `--smoke`, which goes to the release gate).
 
 ---
 
-После зелёного §8 — вернуться к Архитектору за приёмкой этапа C; дальнейшие этапы —
-по решению владельца.
+After a green §8 — return to the Architect for the acceptance of stage C; the further stages —
+by the owner's decision.

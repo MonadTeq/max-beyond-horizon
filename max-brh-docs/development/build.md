@@ -1,48 +1,48 @@
-# Сборка, запуск, инструменты и библиотеки
+# Build, running, tools and libraries
 
-## Термины (сборка и артефакты)
+## Terms (build and artifacts)
 
-Канонический глоссарий (включая название проекта и префикс `max-brh`) — в
-[`max-brh-docs/glossary.md`](../glossary.md); здесь — краткая выжимка.
-Документация использует единый набор терминов; `headless`, `UI` и `Console` не переводятся.
+The canonical glossary (including the project name and the `max-brh` prefix) is in
+[`max-brh-docs/glossary.md`](../glossary.md); a brief summary follows here.
+The documentation uses a single set of terms; `headless`, `UI` and `Console` are not translated.
 
-| Термин | Значение |
+| Term | Meaning |
 |---|---|
-| **консольная сборка клиента** | артефакт `max_app-<ver>-windows-x86_64` (+ `.zip`, `.zip.sha256`): клиент без окна и звука (`--no-default-features`, без фич `sdl*`/`sound`), PE **Subsystem=3** (Console); режимы `--demo`, `--new-game`, `--connect` |
-| **игровая сборка** | артефакт `max_app-<ver>-windows-x86_64-ui` (+ `.zip`, `.zip.sha256`): клиент с окном SDL3 и звуком (фичи `sdl-vcpkg,sound`), PE **Subsystem=2** (Windows GUI) |
-| **нативная MSVC-сборка** | сборка на Windows-хосте тулчейном MSVC (`vswhere` → `vcvars64`), target `x86_64-pc-windows-msvc`; Docker, mingw-w64 и wine не участвуют |
-| **кросс-сборка** | сборка под чужую платформу; в актуальных инструкциях не используется — только в исторических записях (`x86_64-pc-windows-gnu`, mingw) и для Linux/Docker-сборок |
-| **бинарь** | файл `max-brh.exe` (`max-brh` на Linux); каталог и архив — «сборка»/«артефакт», процесс — «сборка» |
-| **GUI-режим** | поведение клиента по умолчанию (`default = ["sdl-from-source"]`): окно SDL3; не путать с «UI-сборкой» — это артефакт для Windows со `SDL3.dll` |
-| **Subsystem=3 / 2** | поле PE `Subsystem`: 3 = Console (stdout в терминал), 2 = Windows GUI (консоли нет, `--help` виден только при перенаправлении) |
+| **console client build** | the artifact `max_app-<ver>-windows-x86_64` (+ `.zip`, `.zip.sha256`): the client without a window and sound (`--no-default-features`, no `sdl*`/`sound` features), PE **Subsystem=3** (Console); modes `--demo`, `--new-game`, `--connect` |
+| **game build** | the artifact `max_app-<ver>-windows-x86_64-ui` (+ `.zip`, `.zip.sha256`): the client with an SDL3 window and sound (`sdl-vcpkg,sound` features), PE **Subsystem=2** (Windows GUI) |
+| **native MSVC build** | the build on a Windows host with the MSVC toolchain (`vswhere` → `vcvars64`), target `x86_64-pc-windows-msvc`; Docker, mingw-w64 and wine are not involved |
+| **cross build** | a build for a foreign platform; not used in the current instructions — only in historical records (`x86_64-pc-windows-gnu`, mingw) and for Linux/Docker builds |
+| **binary** | the `max-brh.exe` file (`max-brh` on Linux); a directory and an archive — "build"/"artifact", the process — "build" |
+| **GUI mode** | the client's default behavior (`default = ["sdl-from-source"]`): an SDL3 window; not to be confused with a "UI build" — that is an artifact for Windows with `SDL3.dll` |
+| **Subsystem=3 / 2** | the PE `Subsystem` field: 3 = Console (stdout to the terminal), 2 = Windows GUI (no console, `--help` is visible only when redirected) |
 
-## Необходимые инструменты
+## Required tools
 
-### Разработка (хост, Windows)
-| Инструмент | Версия | Назначение |
+### Development (host, Windows)
+| Tool | Version | Purpose |
 |---|---|---|
-| Rust (rustup) | 1.94.0 | сборка max-brh |
-| MSVC (VS Build Tools 2022+/VS 2026) + Windows SDK + CMake | — | Windows-сборка SDL3 (default `sdl-from-source`: `cargo run -p max_app` собирает SDL3 из исходников через CMake) |
-| vcpkg + `sdl3:x64-windows` | SDL3 3.4.20 | опционально: окно на Windows без CMake-сборки SDL3 (`--features sdl-vcpkg --no-default-features`); нужен для `build-windows-ui.ps1` |
-| Docker (Desktop) | — | Linux-сборки, CI |
-| Python 3 | — | эталонные парсеры/утилиты |
-| Git | — | репозиторий |
+| Rust (rustup) | 1.94.0 | building max-brh |
+| MSVC (VS Build Tools 2022+/VS 2026) + Windows SDK + CMake | — | the Windows build of SDL3 (default `sdl-from-source`: `cargo run -p max_app` builds SDL3 from source via CMake) |
+| vcpkg + `sdl3:x64-windows` | SDL3 3.4.20 | optional: a window on Windows without a CMake build of SDL3 (`--features sdl-vcpkg --no-default-features`); required for `build-windows-ui.ps1` |
+| Docker (Desktop) | — | Linux builds, CI |
+| Python 3 | — | reference parsers/utilities |
+| Git | — | the repository |
 
-### Docker-образы
-| Образ | Назначение |
+### Docker images
+| Image | Purpose |
 |---|---|
-| `rust:1.94.0-bookworm` | сборка/тесты max-brh |
-| `ubuntu:24.04` | radare2, вспомогательные |
-| `max-port-build:latest` | сборка C++-headless (Linux) |
-| `max-ghidra`, `max-dosbox` | RE (по необходимости) |
+| `rust:1.94.0-bookworm` | build/tests of max-brh |
+| `ubuntu:24.04` | radare2, auxiliary |
+| `max-port-build:latest` | build of the C++ headless (Linux) |
+| `max-ghidra`, `max-dosbox` | RE (as needed) |
 
-## Сборка
+## Build
 
-### Rust-клиент (все крейты + тесты)
+### Rust client (all crates + tests)
 ```sh
-# в Docker (без локального тулчейна): default max_app = ["sdl-from-source"],
-# поэтому ставим dev-заголовки SDL3 (X11/Wayland/ALSA/GL) и собираем SDL3 из
-# исходников через CMake; libSDL3.so.0 кладётся в target/debug, тестам нужен
+# in Docker (without a local toolchain): default max_app = ["sdl-from-source"],
+# so install the SDL3 dev headers (X11/Wayland/ALSA/GL) and build SDL3 from
+# source via CMake; libSDL3.so.0 lands in target/debug, the tests need
 # LD_LIBRARY_PATH.
 docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/max-brh rust:1.94.0-bookworm \
   bash -c "apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config \
@@ -54,188 +54,190 @@ docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/max-brh rust:1.94.0-book
     export LD_LIBRARY_PATH=/src/max-brh/target/debug && \
     cargo check && cargo test"
 
-# на хосте (Windows, MSVC + CMake в PATH — проще всего из Developer PowerShell
-# VS; см. §«Запуск без флагов» ниже):
+# on the host (Windows, MSVC + CMake in PATH — easiest from the VS Developer
+# PowerShell; see §"Running without flags" below):
 cd max-brh
-cargo build --release -p max_app              # GUI: SDL3 из исходников (default)
-cargo build --release -p max_app --features sound            # + звук
+cargo build --release -p max_app              # GUI: SDL3 from source (default)
+cargo build --release -p max_app --features sound            # + sound
 cargo build --release -p max_app --features sdl-vcpkg,sound --no-default-features
-                                             # Windows: SDL3 из vcpkg вместо сборки
+                                             # Windows: SDL3 from vcpkg instead of a build
 cargo build --release -p max_app --no-default-features       # headless
 ```
 
-### Windows игровая сборка (штатный сценарий)
+### Windows game build (standard scenario)
 ```powershell
 powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-ui.ps1
-# артефакт: bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe (+SDL3.dll)
+# artifact: bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe (+SDL3.dll)
 ```
 
-### Windows консольная сборка клиента (MSVC, нативно)
+### Windows console client build (MSVC, natively)
 ```powershell
 powershell -ExecutionPolicy Bypass -File max-brh-cicd\scripts\build-windows-console.ps1
-# артефакт: bin\release\max_app-0.1.28-alpha-windows-x86_64\max-brh.exe
+# artifact: bin\release\max_app-0.1.28-alpha-windows-x86_64\max-brh.exe
 ```
-Нативная MSVC-сборка (`x86_64-pc-windows-msvc`), без Docker и mingw. Скрипт
-поднимает `vcvars64`, собирает
-`cargo build --release --locked -p max_app --no-default-features`, проверяет
-PE (Subsystem=3, Console) и выполняет `--help`/`--demo SAVE1.CAM --turns 1`
-нативно, затем упаковывает каталог + `.zip` + `.zip.sha256`.
+A native MSVC build (`x86_64-pc-windows-msvc`), without Docker and mingw. The script
+sets up `vcvars64`, runs
+`cargo build --release --locked -p max_app --no-default-features`, checks the
+PE (Subsystem=3, Console) and runs `--help`/`--demo SAVE1.CAM --turns 1`
+natively, then packages the directory + `.zip` + `.zip.sha256`.
 
-### Linux-сборка + архив
+### Linux build + archive
 ```sh
 bash release.sh          # bin/release/max_app-0.1.28-alpha-linux-x86_64.tar.gz
 ```
 
-### Horizon (сервер) — приостановлен
-> Выделенный сервер приостановлен (решение владельца 2026-12-05: фокус на
-> клиенте). Код, Dockerfile и compose-файлы удалены из дерева; история — в git.
-> gRPC-схемы — `max-brh/proto/`, документы — `max-brh-docs/architecture/server/`
-> (historical). Сборочных команд для сервера больше нет.
+### Horizon (server) — suspended
+> The dedicated server is suspended (owner decision 2026-12-05: focus on the
+> client). The code, the Dockerfile and the compose files are removed from the
+> tree; the history is in git. gRPC schemas — `max-brh/proto/`, documents —
+> `max-brh-docs/architecture/server/` (historical). There are no build commands
+> for the server any more.
 
-### C++-headless (наша развилка, Linux)
+### C++ headless (our fork, Linux)
 ```sh
 docker run --rm -v "D:/dev/max-port-debug:/src" -w /src max-port-build:latest \
   bash /src/build/docker-build-linux-server.sh
-# бинарь: bin/linux-server-template/max-port
+# binary: bin/linux-server-template/max-port
 ```
 
-## Запуск (порядок игры)
+## Running (game sequence)
 
-### Одиночная игра / hot-seat (окно)
+### Single player / hot-seat (window)
 ```sh
-# из исходников: default features — GUI, SDL3 собирается из исходников (cmake)
+# from source: default features — GUI, SDL3 is built from source (cmake)
 cd max-brh
 cargo run -p max_app
-# со звуком:
+# with sound:
 cargo run -p max_app --features sound
 ```
-`cargo run -p max_app` **без флагов** открывает окно игры: меню → New Game /
-Multiplayer Game → Hot Seat. `--ui` — совместимый alias. Чтобы окно собралось,
-нужен CMake и C-компилятор (на Windows — MSVC/Windows SDK из состава VS
-«Desktop development with C++»; предпочтительно запускать из Developer PowerShell, где
-`cl.exe`/`cmake` уже в PATH, либо добавить cmake в PATH):
+`cargo run -p max_app` **without flags** opens the game window: menu → New Game /
+Multiplayer Game → Hot Seat. `--ui` is a compatible alias. For the window to
+build, CMake and a C compiler are required (on Windows — the MSVC/Windows SDK
+included in VS «Desktop development with C++»; preferably run from the
+Developer PowerShell, where `cl.exe`/`cmake` are already in PATH, or add cmake
+to PATH):
 
 ```powershell
-# 1. Developer PowerShell for VS — cmake/cl.exe уже в PATH. Либо в обычном
-#    PowerShell добавьте cmake из состава Visual Studio:
+# 1. Developer PowerShell for VS — cmake/cl.exe are already in PATH. Or in a
+#    regular PowerShell, add cmake from the Visual Studio installation:
 $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
     -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
     -property installationPath
 $env:Path = "$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;$env:Path"
 
-# 2. Запуск (сборка SDL3 из исходников идёт один раз, дальше — из кэша)
+# 2. Run (the SDL3 source build happens once, then it comes from the cache)
 cd D:\dev\max-port-debug\max-brh
 cargo run -p max_app
 ```
 
 ```powershell
-# готовый Windows-артефакт (SDL3 из vcpkg, звук), см. build-windows-ui.ps1:
+# a ready Windows artifact (SDL3 from vcpkg, sound), see build-windows-ui.ps1:
 cd D:\dev\max-port-debug
 bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe
 ```
-По умолчанию (без флагов) клиент открывает GUI; `--ui` — совместимый alias.
-В меню: **New Game** (одиночная: Options → Planet → Players, «Human/Computer» →
-мобилизация (покупка стартовых юнитов) → выбор точки высадки на карте) или
-**Multiplayer Game → Hot Seat Game** (2–4 человека на одном ПК; те же две фазы
-проходит каждый человек по очереди).
-Управление: LMB — выбрать юнит; RMB — приказ движения (зелёный предпросмотр);
-клик по врагу — атака; **T**+Enter — чат; **End Turn** — конец хода; клик по
-миникарте — камера; **P** — пауза; **S** — Save Game, **L** — Load Game;
-**B** — BuildMenu; **U** — экран покупных апгрейдов; **O** — питание юнита
-(у Research Center включает исследование темы Attack).
+By default (without flags) the client opens the GUI; `--ui` is a compatible alias.
+In the menu: **New Game** (single player: Options → Planet → Players, «Human/Computer» →
+mobilization (purchase of the starting units) → choice of the landing point on
+the map) or **Multiplayer Game → Hot Seat Game** (2–4 people on one PC; each
+person goes through the same two phases in turn).
+Controls: LMB — select a unit; RMB — a movement order (green preview);
+a click on an enemy — attack; **T**+Enter — chat; **End Turn** — end of turn; a
+click on the minimap — camera; **P** — pause; **S** — Save Game, **L** — Load Game;
+**B** — BuildMenu; **U** — the purchased upgrades screen; **O** — unit power
+(at a Research Center it starts research of the Attack topic).
 
-### Сохранения (V70, P3)
-Локальная партия пишется **настоящим V70-сейвом** (`GameState::to_save_bytes`,
-`max_core::save_write`) — тем же форматом, что `max-original/SAVE1.CAM`:
-- ручное сохранение/загрузка — окно `Save Game`/`Load Game` (клавиши **S**/**L**),
-  10 слотов на страницу, файлы `save<slot>.<ext>`; расширение — по категории
-  партии (custom `.dta`, hot-seat `.hot`, кампания `.cam`, сеть `.mlt`), как
-  `SaveLoad_GetSaveFileName` в C++;
-- автосейв — конец каждого раунда, слот **10** (`save10.dta`), имя «(Turn N)»
-  (`SETUP.auto_save`); отключается `AppConfig::with_autosave(false)`;
-- каталог — `AppConfig::save_dir` (`--save-dir`/`with_save_dir`), по умолчанию
-  каталог `MAX.RES` (`max-original/`); QA пишет сейвы в `max-brh-qa/out/...`;
-- в сетевой сессии окно не открывается: оригинал при сохранении рассылает
-  пакет 16, которого в протоколе проекта нет (загрузка в сети запрещена и в
-  оригинале).
+### Saves (V70, P3)
+A local match is written as a **real V70 save** (`GameState::to_save_bytes`,
+`max_core::save_write`) — in the same format as `max-original/SAVE1.CAM`:
+- manual save/load — the `Save Game`/`Load Game` window (**S**/**L** keys),
+  10 slots per page, files `save<slot>.<ext>`; the extension depends on the match
+  category (custom `.dta`, hot-seat `.hot`, campaign `.cam`, network `.mlt`), like
+  `SaveLoad_GetSaveFileName` in C++;
+- autosave — the end of each round, slot **10** (`save10.dta`), the name "(Turn N)"
+  (`SETUP.auto_save`); disabled by `AppConfig::with_autosave(false)`;
+- directory — `AppConfig::save_dir` (`--save-dir`/`with_save_dir`), by default
+  the `MAX.RES` directory (`max-original/`); QA writes saves to `max-brh-qa/out/...`;
+- in a network session the window does not open: when saving, the original
+  broadcasts packet 16, which the project's protocol does not have (loading over
+  the network is forbidden in the original as well).
 
-### Сетевая игра
-> Выделенный сервер (Horizon) приостановлен (2026-12-05); команды
-> `docker compose up -d --build` и `live-smoke.sh` относятся к историческому
-> серверному контуру и из дерева удалены. Нативный режим хоста (клиент-хост +
-> клиенты через `--host`/`--connect`) — `max-brh-cicd/scripts/host-smoke.sh`.
+### Network game
+> The dedicated server (Horizon) is suspended (2026-12-05); the commands
+> `docker compose up -d --build` and `live-smoke.sh` belong to the historical
+> server setup and are removed from the tree. The native host mode (host client +
+> clients via `--host`/`--connect`) — `max-brh-cicd/scripts/host-smoke.sh`.
 ```sh
-# клиенты (в меню: Multiplayer Game → Host/Join Network Game):
+# clients (in the menu: Multiplayer Game → Host/Join Network Game):
 bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe
 ```
 
-### Headless-режимы (без окна)
-Консольная сборка клиента собирается **без** default-фич — SDL3/ALSA тогда не нужны ни
-при сборке, ни в рантайме:
+### Headless modes (no window)
+The console client build is built **without** the default features — SDL3/ALSA are then
+needed neither at build time nor at runtime:
 ```sh
 cd max-brh
 cargo run -p max_app --no-default-features -- --demo ../max-original/SAVE1.CAM --turns 5
 cargo run -p max_app --no-default-features -- --new-game --world 12 --seed 42 --out frame.ppm
 cargo run -p max_app --no-default-features -- --connect 127.0.0.1:8082 --join <GAME_ID> --turns 10
 ```
-Готовая консольная сборка клиента (Windows, MSVC): `bin\release\max_app-0.1.28-alpha-windows-x86_64\max-brh.exe`
-(`--demo`, `--new-game`, `--connect`; окна в нём нет).
+A ready console client build (Windows, MSVC): `bin\release\max_app-0.1.28-alpha-windows-x86_64\max-brh.exe`
+(`--demo`, `--new-game`, `--connect`; it has no window).
 
-В debug-сборке на Windows главный поток получает 8 МиБ стека через
-`max-brh/.cargo/config.toml` (`/STACK:8388608`): дефолтный 1 МиБ не вмещает
-загрузку V70-сейва (`--demo`/`--new-game` падали бы с `has overflowed its
-stack`). Release-сборки и Linux работали и без этого.
+In a debug build on Windows the main thread gets an 8 MiB stack via
+`max-brh/.cargo/config.toml` (`/STACK:8388608`): the default 1 MiB does not fit
+loading a V70 save (`--demo`/`--new-game` would crash with `has overflowed its
+stack`). Release builds and Linux worked without this.
 
-### Данные игры
-Нужны оригинальные данные: `max-original/` (MAX.RES, COLOR.PAL, *.WRL, *.SPW, сейвы)
-и `assets/PATCHES.RES`. Пути задаются `--data-dir/--assets-dir`, по умолчанию ищутся
-от корня репозитория.
+### Game data
+The original data is required: `max-original/` (MAX.RES, COLOR.PAL, *.WRL, *.SPW, saves)
+and `assets/PATCHES.RES`. The paths are set by `--data-dir/--assets-dir`; by default they are
+looked up from the repository root.
 
-## Фичи `max_app`
+## `max_app` features
 
-| Фича | Что включает | По умолчанию |
+| Feature | What it enables | By default |
 |---|---|---|
-| `sdl-from-source` | окно SDL3; SDL3 3.4.20 собирается из vendored `sdl3-src` через CMake (нужны C-компилятор + cmake) | **да** |
-| `sdl` | окно с системным SDL3 (`libsdl3-dev` / vcpkg) — база для остальных sdl-фич | нет (включается ими) |
-| `sdl-vcpkg` | окно с SDL3 из vcpkg | нет |
-| `sound` | звук (rodio/cpal → ALSA на Linux, WASAPI на Windows) | нет |
-| `tls` | TLS для HTTPS-провайдера LLM (исторически — Horizon) | нет |
+| `sdl-from-source` | an SDL3 window; SDL3 3.4.20 is built from the vendored `sdl3-src` via CMake (a C compiler + cmake are required) | **yes** |
+| `sdl` | a window with the system SDL3 (`libsdl3-dev` / vcpkg) — the base for the other sdl features | no (enabled by them) |
+| `sdl-vcpkg` | a window with SDL3 from vcpkg | no |
+| `sound` | sound (rodio/cpal → ALSA on Linux, WASAPI on Windows) | no |
+| `tls` | TLS for the LLM HTTPS provider (historically — Horizon) | no |
 
-`default = ["sdl-from-source"]`, поэтому `cargo run -p max_app` открывает игру.
-Явные фичи сочетаются с `--no-default-features`
-(`cargo run -p max_app --no-default-features --features sdl-vcpkg`), иначе к ним
-добавится ещё и `sdl-from-source`. Headless-сборки — `--no-default-features`.
+`default = ["sdl-from-source"]`, therefore `cargo run -p max_app` opens the game.
+Explicit features are combined with `--no-default-features`
+(`cargo run -p max_app --no-default-features --features sdl-vcpkg`), otherwise
+`sdl-from-source` is added to them as well. Headless builds — `--no-default-features`.
 
-## Библиотеки (стек)
+## Libraries (the stack)
 
 
-| Слой | Стек |
+| Layer | Stack |
 |---|---|
-| Язык | Rust 1.94 (edition 2021) |
-| Симуляция (max_core) | без внешних зависимостей (собственный RNG Xoshiro128**, детерминизм) |
-| Сеть (max_net) | tonic+prost (gRPC), vendored ENet 1.3.18 (UDP), sha2 |
-| Ассеты (max_assets) | собственные парсеры (RES/WRL/спрайты/WAV) |
-| Рендер (max_render) | чистый софтверный рендер + SDL3 (фичи `sdl`/`sdl-vcpkg`/`sdl-from-source`; в `max_app` **default — `sdl-from-source`**, т.е. SDL3 3.4.20 собирается из исходников через CMake), rodio/cpal (звук за фичей `sound`, не в default) |
-| Сервер Horizon (приостановлен) | исторически: tokio, tonic, стек Horizon; код удалён из дерева (2026-12-05) |
-| C++-headless | C++20 (MSVC/GCC), SDL3, ENet — из нашего `src/` |
+| Language | Rust 1.94 (edition 2021) |
+| Simulation (max_core) | no external dependencies (its own Xoshiro128** RNG, determinism) |
+| Network (max_net) | tonic+prost (gRPC), vendored ENet 1.3.18 (UDP), sha2 |
+| Assets (max_assets) | its own parsers (RES/WRL/sprites/WAV) |
+| Render (max_render) | pure software rendering + SDL3 (`sdl`/`sdl-vcpkg`/`sdl-from-source` features; in `max_app` **default — `sdl-from-source`**, i.e. SDL3 3.4.20 is built from source via CMake), rodio/cpal (sound behind the `sound` feature, not in default) |
+| Horizon server (suspended) | historically: tokio, tonic, the Horizon stack; the code is removed from the tree (2026-12-05) |
+| C++ headless | C++20 (MSVC/GCC), SDL3, ENet — from our `src/` |
 
 ## QA
 
-`bash ci.sh` — тесты + QA-сценарии + golden. Детали: `max-brh-qa/README.md`.
+`bash ci.sh` — tests + QA scenarios + golden. Details: `max-brh-qa/README.md`.
 
-### C++-векторы (эталоны формул)
+### C++ vectors (formula references)
 
-`max-brh/tools/*_vectors` — самостоятельные C++-программы, повторяющие
-формулы оракула; компилируются в образе `max-port-build:latest` (`g++`) и
-пишут закоммиченные `vectors.txt`, которые Rust-тесты сверяют бит-в-бит:
+`max-brh/tools/*_vectors` — standalone C++ programs that repeat the
+oracle's formulas; they are compiled in the `max-port-build:latest` image (`g++`) and
+write the committed `vectors.txt`, which the Rust tests compare bit-for-bit:
 
 ```sh
-# стоимости апгрейдов/исследований (P6)
+# upgrade/research costs (P6)
 docker run --rm -v "D:/dev/max-port-debug:/src" \
     -w /src/max-brh/tools/upgrade_vectors max-port-build:latest \
     bash -c 'g++ -O2 -std=c++17 main.cpp -o /tmp/v && /tmp/v > /src/max-brh/tools/upgrade_vectors/vectors.txt'
 
-# экран мобилизации (P7): сначала данные из PATCHES.RES, затем векторы
+# mobilization screen (P7): first the data from PATCHES.RES, then the vectors
 python max-brh/tools/gen_cargo_data.py
 docker run --rm -v "D:/dev/max-port-debug:/src" \
     -w /src/max-brh/tools/cargo_vectors max-port-build:latest \

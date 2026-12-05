@@ -1,472 +1,475 @@
-# ТЗ: GameUniverse — этап B (полная инкапсуляция)
+# Technical specification: GameUniverse — stage B (full encapsulation)
 
-> Статус: **передано Разработчику**.
-> Архитектурное решение —
+> Status: **handed over to the Developer**.
+> Architectural decision —
 > [`../architecture/client/game-universe-facade.md`](../architecture/client/game-universe-facade.md)
-> (§6 «Этап B», §6 «Риски и обязательные гейты», §7). Предыдущий этап —
+> (§6 "Stage B", §6 "Risks and mandatory gates", §7). Previous stage —
 > [`../development/game-universe-stage-a.md`](../development/game-universe-stage-a.md)
-> (выполнен: фасад `GameUniverse<LocalDispatcher>` уже существует в
-> `max-brh/crates/max_core/src/universe.rs`, `App` владеет `universe`).
+> (done: the facade `GameUniverse<LocalDispatcher>` already exists in
+> `max-brh/crates/max_core/src/universe.rs`, `App` owns `universe`).
 >
-> **Роль исполнителя:** Разработчик (DeepSeek v4 Flash). При расхождении с
-> архитектурным документом или сомнении в поведении — стоп, вопрос Архитектору
-> (эскалация), не домысливать. Комментарии в коде — строго на английском; `.md`
-> — на русском.
+> **Executor role:** Developer (DeepSeek v4 Flash). On a discrepancy with the
+> architectural document or a doubt about behavior — stop, ask the Architect
+> (escalation), do not speculate. Code comments are strictly English; `.md`
+> — Russian.
 
-## 0. Цель и границы
+## 0. Goal and boundaries
 
-**Цель этапа B:** полная инкапсуляция `GameState` за фасадом `GameUniverse`.
-Наружу — только фасад + read-only `StateRef`. Прямые мутации `GameState` из
-`max_app` и из интеграционных тестов исчезают; `NetworkDispatcher` (в
-`max_app`) берёт на себя барьерную FSM; `max_net` умеет кодировать
-`NetworkCommand`/`RemoteCommand`.
+**Stage B goal:** full encapsulation of `GameState` behind the `GameUniverse`
+facade. The public surface is only the facade + the read-only `StateRef`. Direct
+mutations of `GameState` from `max_app` and from integration tests disappear;
+`NetworkDispatcher` (in `max_app`) takes over the barrier FSM; `max_net` is able
+to encode `NetworkCommand`/`RemoteCommand`.
 
-**В этапе B делается** (ADR §6 «Этап B», пункты 1–6):
+**What stage B does** (ADR §6 "Stage B", items 1–6):
 
-1. `GameState` → приватный в модуле `universe`; мутирующие методы →
-   `pub(crate)`; наружу — фасад + `StateRef`.
-2. `NetworkDispatcher` в `max_app` (реализует `Dispatcher`, переносит
-   `TurnBarrierFsm` из `net.rs` **дословно**); `max_net` добавляет
-   `encode`/`decode` для `NetworkCommand`/`RemoteCommand`.
-3. `local.rs`/`net.rs` → чистые потребители `EventStream`/`drain_outgoing`/
-   `submit_remote` (машина хода — у фасада с этапа A; барьерная FSM — у
-   `NetworkDispatcher`).
-4. Тесты фаз 1–5 переписываются на фасад: `spawn_unit`/`set_order`/
+1. `GameState` → private in the `universe` module; mutating methods →
+   `pub(crate)`; the public surface is the facade + `StateRef`.
+2. `NetworkDispatcher` in `max_app` (implements `Dispatcher`, moves
+   `TurnBarrierFsm` from `net.rs` **verbatim**); `max_net` adds
+   `encode`/`decode` for `NetworkCommand`/`RemoteCommand`.
+3. `local.rs`/`net.rs` → pure consumers of `EventStream`/`drain_outgoing`/
+   `submit_remote` (the turn machine belongs to the facade since stage A; the
+   barrier FSM belongs to `NetworkDispatcher`).
+4. The phase 1–5 tests are rewritten against the facade: `spawn_unit`/`set_order`/
    `write_unit`/`tick`/`snapshot_bytes` → `submit`/`tick`/`snapshot`;
-   внутренние `mod tests` остаются (видят `pub(crate)`); интеграционные
-   `tests/*.rs` переезжают на публичный API.
-5. Удаление `state_mut()` из `App`; `into_state` убирается.
-6. Полевой diff `StateDelta` (`DirtySet<UnitId>`) — **опционально**, отдельным
-   финальным шагом с пометкой «по требованию» (решение владельца §7.3).
+   the internal `mod tests` stay (they see `pub(crate)`); the integration
+   `tests/*.rs` move to the public API.
+5. Removal of `state_mut()` from `App`; `into_state` is removed.
+6. Field-level `StateDelta` diff (`DirtySet<UnitId>`) — **optional**, as a separate
+   final step marked "on demand" (owner decision §7.3).
 
-**Обязательные гейты** (как отдельные шаги, «не проверить в конце»):
+**Mandatory gates** (as separate steps, "not to be checked at the end"):
 
-- **Гейт 5 (барьеры):** `TurnBarrierFsm` переносится **дословно** (retransmit
-  3 с, timeout 30 с, resume-54); тесты таймаутов и resume — **до** удаления
-  старого кода; степперы `step_*_barrier` остаются вызовами `GameState` без
-  изменения поведения.
-- **Гейт 3 (сдвиг на тик):** все сценарии `06`/lobby/hot-seat в двух режимах
-  (старый `enqueue`+`tick` vs новый `submit`+`tick`) со сравнением
-  `snapshot_bytes` и компенсацией (N+1 тиков).
-- **Детерминизм:** golden `snapshot_bytes`/`replay_digest`/CRC-пиннинги без
-  изменений.
+- **Gate 5 (barriers):** `TurnBarrierFsm` is moved **verbatim** (retransmit
+  3 s, timeout 30 s, resume-54); the timeout and resume tests — **before** the
+  old code is deleted; the `step_*_barrier` steppers remain `GameState` calls
+  without a behavior change.
+- **Gate 3 (tick shift):** all `06`/lobby/hot-seat scenarios in two modes
+  (old `enqueue`+`tick` vs new `submit`+`tick`) with a comparison of
+  `snapshot_bytes` and compensation (N+1 ticks).
+- **Determinism:** golden `snapshot_bytes`/`replay_digest`/CRC pinning without
+  changes.
 
-### 0.1 Порядок и зависимости (обязательно к соблюдению)
+### 0.1 Order and dependencies (mandatory)
 
-Порядок минимизирует риск и учитывает два факта Rust:
+The order minimizes risk and accounts for two Rust facts:
 
-1. **`pub(crate)` — граница крейта.** `pub(crate)`-методы `max_core` не видны из
-   `max_app` (другой крейт). Поэтому степперы/мутаторы, которые нужны
-   `max_app` (`NetworkDispatcher`, меню, QA), после инкапсуляции **должны**
-   проходить через публичный фасадный passthrough.
-2. **E0446 «private type in public interface».** Как только `GameState`
-   перестанет реэкспортироваться, методы `GameUniverse::state()/state_mut()`
-   (`universe.rs:649/654`) и делегаты `App::state()/state_mut()`
-   (`lib.rs:879/886`) перестанут компилироваться. Поэтому **финальный срез
-   видимости** (приватные поля + `pub(crate)` + удаление `state_mut()`) — один
-   неразрывный последний шаг, выполняемый только после того, как все вызовы
-   уже переведены на новый фасадный слой.
+1. **`pub(crate)` is the crate boundary.** `pub(crate)` methods of `max_core` are
+   not visible from `max_app` (a different crate). Therefore the
+   steppers/mutators that `max_app` needs (`NetworkDispatcher`, menu, QA), after
+   encapsulation **must** go through the public facade passthrough.
+2. **E0446 "private type in public interface".** As soon as `GameState` stops
+   being re-exported, the methods `GameUniverse::state()/state_mut()`
+   (`universe.rs:649/654`) and the delegates `App::state()/state_mut()`
+   (`lib.rs:879/886`) stop compiling. Therefore the **final visibility cut**
+   (private fields + `pub(crate)` + removal of `state_mut()`) is one
+   indivisible last step, performed only after all calls have already been
+   moved to the new facade layer.
 
-Итоговый порядок шагов: **§2 (гейт 5, изолированный) → §3 (фасадный
-конфиг-слой, аддитивно) → §4 (переезд тестов) → §5 (гейт 3) → §6 (перевод
-`max_app` с `state_mut`) → §7 (финальный срез инкапсуляции) → §10 (опциональный
-полевой diff)**.
+Final step order: **§2 (gate 5, isolated) → §3 (facade config layer,
+additive) → §4 (test migration) → §5 (gate 3) → §6 (migration of `max_app`
+off `state_mut`) → §7 (final encapsulation cut) → §10 (optional field-level
+diff)**.
 
-### 0.2 Решения Архитектора по спорным местам ADR (фиксируется здесь)
+### 0.2 Architect decisions on the contested points of the ADR (recorded here)
 
-- **А1 — видимость степперов.** ADR §2 (таблица «Где живёт барьерная логика»,
-  строка 247–248) требует: на этапе B степперы `step_*_barrier` становятся
-  `pub(crate)` и «доступны только фасаду», при этом FSM живёт в `max_app`
-  (`NetworkDispatcher`). `pub(crate)` в `max_core` невидим из `max_app`, поэтому
-  разрешение: фасад добавляет три **публичных passthrough**
+- **A1 — visibility of the steppers.** ADR §2 (table "Where the barrier logic
+  lives", row 247–248) requires: at stage B the `step_*_barrier` steppers become
+  `pub(crate)` and "available only to the facade", while the FSM lives in
+  `max_app` (`NetworkDispatcher`). `pub(crate)` in `max_core` is not visible from
+  `max_app`, hence the resolution: the facade adds three **public passthroughs**
   `GameUniverse::step_begin_turn_barrier` / `step_end_turn_barrier` /
-  `step_crc_barrier` (возвращают новый счётчик), которые 1:1 оборачивают
-  теперь-`pub(crate)` степперы. `NetworkDispatcher` шагает барьеры **только
-  через фасад**, никогда не трогая `GameState`. Это единственное дополнение к
-  мутирующей поверхности фасада, и оно — транспортный канал в том же классе,
-  что `submit_remote`/`drain_outgoing`.
-- **А2 — `Dispatcher::plan` vs асинхронная FSM.** `plan(&BarrierFacts)` —
-  синхронный хук `tick()` (`universe.rs:579`); текущая FSM
-  (`run_game_loop`, `net.rs:1824`) шагает барьеры **асинхронно** (await
-  ретранов/таймаутов), вне `tick()`. Поэтому `NetworkDispatcher::plan()`
-  возвращает `vec![]` (как `LocalDispatcher`); барьерные пакеты FSM доставляются
-  транспорту драйвером `run_game_loop` (как сегодня, через `SessionHandle`), но
-  собираются из DTO `NetworkCommand` и шагаются через фасад. `drain_outgoing`/
-  `submit_remote` — канал **lockstep**-пути (`submit` → `tick` →
-  `drain_outgoing`); предикаты согласия (`*_barrier_reached`) и счётчики
-  читаются через `StateRef`/`BarrierFacts`.
-- **А3 — конфигурационная поверхность фасада.** `spawn_unit`/`write_unit`/
-  `set_order`/`set_order_data`/`write_presentation` и «настроечные» поля
+  `step_crc_barrier` (they return the new counter), which 1:1 wrap the
+  now-`pub(crate)` steppers. `NetworkDispatcher` steps the barriers **only
+  through the facade**, never touching `GameState`. This is the only addition to
+  the mutating surface of the facade, and it is a transport channel of the same
+  class as `submit_remote`/`drain_outgoing`.
+- **A2 — `Dispatcher::plan` vs the asynchronous FSM.** `plan(&BarrierFacts)` is a
+  synchronous hook of `tick()` (`universe.rs:579`); the current FSM
+  (`run_game_loop`, `net.rs:1824`) steps the barriers **asynchronously** (await
+  of retransmits/timeouts), outside `tick()`. Therefore `NetworkDispatcher::plan()`
+  returns `vec![]` (like `LocalDispatcher`); the barrier packets of the FSM are
+  delivered to the transport by the `run_game_loop` driver (as today, through
+  `SessionHandle`), but are assembled from the `NetworkCommand` DTOs and stepped
+  through the facade. `drain_outgoing`/`submit_remote` are the channel of the
+  **lockstep** path (`submit` → `tick` → `drain_outgoing`); the agreement
+  predicates (`*_barrier_reached`) and the counters are read through
+  `StateRef`/`BarrierFacts`.
+- **A3 — the configuration surface of the facade.** `spawn_unit`/`write_unit`/
+  `set_order`/`set_order_data`/`write_presentation` and the "setup" fields
   (`network_game`, `enemy_halt`, `victory_*`, `mission_*`, `play_mode`,
-  `rng`-seed, `save_meta`) **не имеют** эквивалента в `Command` — это
-  setup/конфиг, а не lockstep-мутация (ADR §6, риск 2). Они остаются `pub` как
-  **документированный конфиг/тестовый слой фасада** (по аналогии с
-  `GameState::begin_round`/`end_round`, оставленными `pub` для
-  «конфигурационных сценариев», ADR §4). Настоящие lockstep-мутаторы (`tick`,
+  `rng` seed, `save_meta`) have **no** equivalent in `Command` — they are
+  setup/config, not a lockstep mutation (ADR §6, risk 2). They remain `pub` as
+  the **documented config/test layer of the facade** (by analogy with
+  `GameState::begin_round`/`end_round`, left `pub` for "configuration
+  scenarios", ADR §4). The real lockstep mutators (`tick`,
   `apply_pending_commands`, `enqueue`, `process_orders`, `manage_economy`,
   `next_team`, `begin_round`, `resume_round`, `end_round`, `enter_end_turn`,
   `finish_turn`, `step_*_barrier`, `check_end_turn`) — `pub(crate)`.
-- **А4 — немедленные барьерные факты (дополняет решение 2 ADR).**
-  `NetworkDispatcher::receive` классифицирует входящий `RemoteCommand::Command`:
-  барьер согласия `TurnBarrier`/`EndTurnBarrier`/`CrcBarrier` (00/52/45) →
-  `ApplyBarrier` (немедленно, `events::apply_command` → `seq += 1`); 54 →
-  `ApplyStateSync`; всё прочее → `Replay` (очередь до `tick`). Мост
-  `App::submit_remote` (немедленная семантика) остаётся до §6 и заменяется
-  фасадным `GameUniverse<NetworkDispatcher>::submit_remote` с этим правилом.
+- **A4 — immediate barrier facts (supplements ADR decision 2).**
+  `NetworkDispatcher::receive` classifies the incoming `RemoteCommand::Command`:
+  the agreement barrier `TurnBarrier`/`EndTurnBarrier`/`CrcBarrier` (00/52/45) →
+  `ApplyBarrier` (immediately, `events::apply_command` → `seq += 1`); 54 →
+  `ApplyStateSync`; everything else → `Replay` (queued until `tick`). The
+  `App::submit_remote` bridge (immediate semantics) remains until §6 and is
+  replaced by the facade `GameUniverse<NetworkDispatcher>::submit_remote` with
+  this rule.
 
-## 1. Обязательное чтение перед стартом
+## 1. Required reading before start
 
-- [`../architecture/client/game-universe-facade.md`](../architecture/client/game-universe-facade.md) — §1–§7 полностью.
-- `max-brh/crates/max_core/src/universe.rs` — текущий фасад (этап A), целиком.
-- `max-brh/crates/max_core/src/game.rs` — `GameState`: структура (`:217-394`),
-  мутаторы, `tick` (`:2738`), `snapshot_bytes` (`:2829`), барьеры (`:2502-2598`).
+- [`../architecture/client/game-universe-facade.md`](../architecture/client/game-universe-facade.md) — §1–§7 in full.
+- `max-brh/crates/max_core/src/universe.rs` — the current facade (stage A), in full.
+- `max-brh/crates/max_core/src/game.rs` — `GameState`: the structure (`:217-394`),
+  the mutators, `tick` (`:2738`), `snapshot_bytes` (`:2829`), the barriers (`:2502-2598`).
 - `max-brh/crates/max_app/src/net.rs` — `TurnBarrierFsm` (`:1393-1583`),
   `BarrierPending` (`:1599-1630`), `run_game_loop` (`:1824-2069`),
   `handle_session_event` (`:2072`).
-- `max-brh/crates/max_app/src/local.rs` — потребитель `TurnNotice`
+- `max-brh/crates/max_app/src/local.rs` — the consumer of `TurnNotice`
   (`local_next_team`, `:822`), `start_local_game` (`:619`).
 - `max-brh/crates/max_net/src/wire/{command,state}.rs` — `decode_command`/
   `encode_command` (`command.rs:677/702`), `StateSync`/`to_core`/`state_sync_for`
   (`state.rs:218/577/600`).
 
-## 2. Шаг 1 — Гейт 5 (обязательный): `NetworkDispatcher` + перенос `TurnBarrierFsm`
+## 2. Step 1 — Gate 5 (mandatory): `NetworkDispatcher` + moving `TurnBarrierFsm`
 
-> Изолированный шаг: делается **до** инкапсуляции, пока `GameState` ещё `pub`.
-> Цель — перенести FSM без изменения поведения и доказать эквивалентность
-> старого и нового кода, не задевая 460 тестов фаз 1–5.
+> An isolated step: performed **before** encapsulation, while `GameState` is
+> still `pub`. The goal is to move the FSM without a behavior change and to prove
+> the equivalence of the old and new code without touching the 460 tests of
+> phases 1–5.
 
-### 2.1 `max_net`: encode/decode для `NetworkCommand`/`RemoteCommand`
+### 2.1 `max_net`: encode/decode for `NetworkCommand`/`RemoteCommand`
 
-Файл `max-brh/crates/max_net/src/wire/command.rs` (или новый
-`wire/network.rs`, зарегистрировать в `wire/mod.rs`):
+The file `max-brh/crates/max_net/src/wire/command.rs` (or a new
+`wire/network.rs`, registered in `wire/mod.rs`):
 
 1. `pub fn decode_network_command(kind: u8, r: &mut Reader<'_>) -> WireResult<NetworkCommand>`
-   и `pub fn encode_network_command(cmd: &NetworkCommand, w: &mut Writer) -> WireResult<()>`
-   — тонкая надстройка: `NetworkCommand::Command(c)` → существующие
+   and `pub fn encode_network_command(cmd: &NetworkCommand, w: &mut Writer) -> WireResult<()>`
+   — a thin wrapper: `NetworkCommand::Command(c)` → the existing
    `decode_command`/`encode_command` (`command.rs:677/702`); `NetworkCommand::StateSync(p)` →
-   существующие `decode_state_sync`/`encode_state_sync` (`state.rs:286/393`).
-2. Аналогично `decode_remote_command`/`encode_remote_command` для
+   the existing `decode_state_sync`/`encode_state_sync` (`state.rs:286/393`).
+2. Likewise `decode_remote_command`/`encode_remote_command` for
    `RemoteCommand`.
-3. **Недостающее звено:** `StateSync` (wire) уже имеет `to_core() ->
-   max_types::events::StateSyncPacket` (`state.rs:577`), но **нет** обратного
-   `from_core(StateSyncPacket) -> StateSync`. Добавить его (или кодировать
-   `StateSyncPacket` напрямую), чтобы encode-направление фасадного DTO работало.
-   `StateSyncPacket` описан в `max-brh/crates/max_types/src/events.rs:119`.
-4. Экспортировать новые функции из `max-brh/crates/max_net/src/lib.rs`
+3. **The missing link:** `StateSync` (wire) already has `to_core() ->
+   max_types::events::StateSyncPacket` (`state.rs:577`), but there is **no**
+   reverse `from_core(StateSyncPacket) -> StateSync`. Add it (or encode
+   `StateSyncPacket` directly), so that the encode direction of the facade DTO
+   works. `StateSyncPacket` is described in `max-brh/crates/max_types/src/events.rs:119`.
+4. Export the new functions from `max-brh/crates/max_net/src/lib.rs`
    (`:55-59`).
 
-Критерий: `cargo test -p max_net` зелёный; round-trip
-`decode(encode(x)) == x` для всех вариантов `NetworkCommand`/`RemoteCommand`
-(включая `StateSync` с `is_last` и пустым `units`).
+Criterion: `cargo test -p max_net` green; the round-trip
+`decode(encode(x)) == x` for all variants of `NetworkCommand`/`RemoteCommand`
+(including `StateSync` with `is_last` and an empty `units`).
 
-### 2.2 `NetworkDispatcher` + дословный перенос FSM
+### 2.2 `NetworkDispatcher` + verbatim move of the FSM
 
-Новый файл `max-brh/crates/max_app/src/net/dispatcher.rs` (или struct в `net.rs`).
+A new file `max-brh/crates/max_app/src/net/dispatcher.rs` (or a struct in `net.rs`).
 
-1. **Дословно** перенести в модуль `NetworkDispatcher`:
+1. Move **verbatim** into the `NetworkDispatcher` module:
    - `BarrierPhase` (`net.rs:1360-1384`),
-   - `TurnBarrierFsm` (`net.rs:1393-1583`) — поля и все методы
+   - `TurnBarrierFsm` (`net.rs:1393-1583`) — the fields and all methods
      (`begin`/`complex`/`note_complex`/`end`/`sync`/`resume_state_sync`/`crc`/
      `*_reached`/`crc_matches`/`reached`/`mark_local_finished`/`on_turn_finished`),
    - `WaitOutcome` (`net.rs:1586-1592`), `BarrierPending` (`net.rs:1599-1630`),
      `BarrierPoll` (`net.rs:1632-1635`),
-   - константы `BARRIER_RETRY`/`BARRIER_TIMEOUT` (`net.rs:1354-1357`, значения
-     из `max_net::session::DEFAULT_BARRIER_REPEAT`/`DEFAULT_BARRIER_TIMEOUT`).
-2. **Единственное допустимое механическое изменение** (см. §0.2 А1): параметр
-   `&mut GameState` у `begin`/`end`/`crc` заменяется на `&mut GameUniverse<D>`
-   (или `&mut GameUniverse<LocalDispatcher>`), а вызовы
-   `state.step_*_barrier(...)` — на фасадные passthrough
-   `universe.step_*_barrier(...)`. Логика (счётчики, фазы, пакеты, retransmit
-   3 с, timeout 30 с, resume-54) остаётся **байт-в-байт** прежней.
+   - the constants `BARRIER_RETRY`/`BARRIER_TIMEOUT` (`net.rs:1354-1357`, values
+     from `max_net::session::DEFAULT_BARRIER_REPEAT`/`DEFAULT_BARRIER_TIMEOUT`).
+2. **The only permitted mechanical change** (see §0.2 A1): the parameter
+   `&mut GameState` of `begin`/`end`/`crc` is replaced by `&mut GameUniverse<D>`
+   (or `&mut GameUniverse<LocalDispatcher>`), and the calls
+   `state.step_*_barrier(...)` are replaced by the facade passthroughs
+   `universe.step_*_barrier(...)`. The logic (counters, phases, packets,
+   retransmit 3 s, timeout 30 s, resume-54) remains **byte-for-byte** as before.
 3. `impl Dispatcher for NetworkDispatcher` (ADR §2):
-   - `route` (исчерпывающе по 18 вариантам `Command`): `00`/`01`/`52`/`45`/`53` →
-     `Local`; `13 Seed` → `Drop` (re-seed RNG в середине партии запрещён); всё
-     прочее (`06`/`08`/`10`/`11`/`12`/`14`/`18`/`20`/`38`/`41`/`43`/`50`) →
-     `Broadcast`. `54` в `route` не участвует (это `StateSync`, не `Command`).
-   - `receive`: барьер согласия `00`/`52`/`45` → `ApplyBarrier` (немедленно, А4);
-     прочие `Command` → `Replay`; `StateSync` → `ApplyStateSync`.
-   - `advances_turns` → `false` (ход продвигает барьерная FSM, `net.rs:2020-2024`).
-   - `plan` → `vec![]` (см. §0.2 А2).
+   - `route` (exhaustively over the 18 variants of `Command`): `00`/`01`/`52`/`45`/`53` →
+     `Local`; `13 Seed` → `Drop` (re-seeding the RNG mid-game is forbidden);
+     everything else (`06`/`08`/`10`/`11`/`12`/`14`/`18`/`20`/`38`/`41`/`43`/`50`) →
+     `Broadcast`. `54` does not take part in `route` (it is `StateSync`, not `Command`).
+   - `receive`: the agreement barrier `00`/`52`/`45` → `ApplyBarrier` (immediately, A4);
+     the other `Command`s → `Replay`; `StateSync` → `ApplyStateSync`.
+   - `advances_turns` → `false` (the turn is advanced by the barrier FSM, `net.rs:2020-2024`).
+   - `plan` → `vec![]` (see §0.2 A2).
 
-### 2.3 Переключение драйвера сети на фасадный путь
+### 2.3 Switching the network driver to the facade path
 
-В `max-brh/crates/max_app/src/net.rs`:
+In `max-brh/crates/max_app/src/net.rs`:
 
 1. `run_game_loop` (`:1824-2069`), `pump_events` (`:1638`),
-   `handle_session_event` (`:2072`) перестают звать
-   `fsm.begin/end/crc(app.state_mut())` и `apply_state_sync(app.state_mut(), …)`
-   (`:2118`). Входящие пакеты идут через `app.submit_remote(RemoteCommand::…)`;
-   исходящие барьерные DTO — через фасад (`drain_outgoing` для lockstep-части;
-   FSM-пакеты — в `SessionHandle`, как сегодня).
-2. `initialize_game` (`net.rs:1188`, прямые `state_mut` в `:1256/1262`) и
-   `run_lobby` (`:930`) — только через конфиг-слой фасада (см. §3).
+   `handle_session_event` (`:2072`) stop calling
+   `fsm.begin/end/crc(app.state_mut())` and `apply_state_sync(app.state_mut(), …)`
+   (`:2118`). Incoming packets go through `app.submit_remote(RemoteCommand::…)`;
+   the outgoing barrier DTOs — through the facade (`drain_outgoing` for the
+   lockstep part; the FSM packets — into `SessionHandle`, as today).
+2. `initialize_game` (`net.rs:1188`, direct `state_mut` in `:1256/1262`) and
+   `run_lobby` (`:930`) — only through the config layer of the facade (see §3).
 
-### 2.4 Гейт 5 (обязательный, «не проверить в конце»)
+### 2.4 Gate 5 (mandatory, "not to be checked at the end")
 
-**До удаления старого `TurnBarrierFsm`:**
+**Before deleting the old `TurnBarrierFsm`:**
 
-1. Добавить тесты **таймаутов и resume** (сейчас покрытие отсутствует для
-   `BarrierPending`): retransmit через `BARRIER_RETRY` (3 с), timeout-лог через
-   `BARRIER_TIMEOUT` (30 с, один раз, с последующим ожиданием — как
-   `net.rs:1618-1630`), resume-54 (`resume_state_sync`, существующий тест
-   `net.rs:2848` — сохранить и перенести).
-2. Прогнать старый `TurnBarrierFsm` и новый `NetworkDispatcher` на **одних и тех
-   же** сценариях (`synthetic_state`, как `net.rs:2531/2875`) и сравнить:
-   одинаковые счётчики после каждого `step_*_barrier`, одинаковые пакеты
-   (`00`/`52`/`54`/`45`), одинаковые `reached()`/`crc_matches()`.
-3. **Критерий:** пакет-в-пакет и счётчик-в-счётчик идентичны; таймауты
-   (30 с) и resume-54 зелёные. Только после этого удалять старый
+1. Add **timeout and resume** tests (there is currently no coverage for
+   `BarrierPending`): retransmit through `BARRIER_RETRY` (3 s), the timeout log
+   through `BARRIER_TIMEOUT` (30 s, once, followed by waiting — as in
+   `net.rs:1618-1630`), resume-54 (`resume_state_sync`, the existing test
+   `net.rs:2848` — keep and move).
+2. Run the old `TurnBarrierFsm` and the new `NetworkDispatcher` on the **same**
+   scenarios (`synthetic_state`, as `net.rs:2531/2875`) and compare:
+   identical counters after each `step_*_barrier`, identical packets
+   (`00`/`52`/`54`/`45`), identical `reached()`/`crc_matches()`.
+3. **Criterion:** packet-for-packet and counter-for-counter identical; the
+   timeouts (30 s) and resume-54 green. Only after that delete the old
    `TurnBarrierFsm` (`net.rs:1393-1583`).
 
-Критерий шага: `cargo test -p max_net` и `cargo test -p max_app` зелёные;
-существующие тесты FSM (`net.rs:2219-2920`) проходят либо против нового
+Step criterion: `cargo test -p max_net` and `cargo test -p max_app` green;
+the existing FSM tests (`net.rs:2219-2920`) pass, including against the new
 `NetworkDispatcher`.
 
-## 3. Шаг 2 — Фасадный конфиг/тестовый слой и полнота `StateRef` (аддитивно)
+## 3. Step 2 — Facade config/test layer and `StateRef` completeness (additive)
 
-> Пока `GameState` ещё `pub`; ничего не ломается. Готовит поверхность, на
-> которую в §4 переедут тесты, а в §6 — `max_app`.
+> While `GameState` is still `pub`; nothing breaks. Prepares the surface onto
+> which the tests move in §4, and `max_app` in §6.
 
-Файл `max-brh/crates/max_core/src/universe.rs`:
+The file `max-brh/crates/max_core/src/universe.rs`:
 
-1. **Конфиг/тестовый слой `GameUniverse` (pub)** — passthrough к setup-мутаторам,
-   которых нет в `Command` (ADR §6, риск 2): `spawn_unit` (`game.rs:1311`),
+1. **Config/test layer of `GameUniverse` (pub)** — a passthrough to the setup
+   mutators that are absent from `Command` (ADR §6, risk 2): `spawn_unit` (`game.rs:1311`),
    `destroy_unit` (`:1562`), `write_unit` (`:880`), `set_order` (`:1626`),
    `set_order_data` (`:868`), `write_presentation` (`:841`), `unit_mut` (`:818`),
-   `presentation_mut` (`:835`), `load_state` (`:547`), `set_save_meta`, а также
-   сеттеры «настроечных» полей: `network_game` (`game.rs:350`), `enemy_halt`
+   `presentation_mut` (`:835`), `load_state` (`:547`), `set_save_meta`, as well as
+   the setters of "setup" fields: `network_game` (`game.rs:350`), `enemy_halt`
    (`:373`), `play_mode` (`:258`), `game_state` (`:256`), `victory_type`/
    `victory_limit` (`:392/393`), `mission_index`/`mission_category`
    (`:387/389`), `settings_effects`/`disable_fire`/`real_time` (`:355-360`),
-   `rng`-seed (`:226`), `save_meta` (`:383`), `team_units`/`teams` (`:222/224`).
-   Конструкторы: `with_setup(map, team_kinds)` (обёртка `game.rs:486`),
-   `Default`, `from_save` (уже есть, `universe.rs:687`).
-2. **Полнота `StateRef`** (`universe.rs:366-456`): добавить read-only
-   passthrough, которые нужны `max_app`/тестам: `order_data` (`game.rs:861`),
+   `rng` seed (`:226`), `save_meta` (`:383`), `team_units`/`teams` (`:222/224`).
+   Constructors: `with_setup(map, team_kinds)` (a wrapper of `game.rs:486`),
+   `Default`, `from_save` (already present, `universe.rs:687`).
+2. **`StateRef` completeness** (`universe.rs:366-456`): add the read-only
+   passthroughs that `max_app`/the tests need: `order_data` (`game.rs:861`),
    `is_active_turn` (`:2634`), `upcoming_team` (`:2319`),
    `are_teams_finished_turn` (`:2293`), `begin/end/crc_turn_barrier` (`:2511/2502/2526`),
-   `*_barrier_reached` (`:2576/2582/2588`), барьерные счётчики
+   `*_barrier_reached` (`:2576/2582/2588`), the barrier counters
    (`turn_indices`/`frame_sync_counter`/`next_turn_indices`/`state_sync_indices`/
    `team_data_crc16`, `game.rs:319-333`), `chat_log` (`:338`), `mission_supplies`
    (`:340`), `replay_digest_bytes` (`crc.rs:242`).
-3. **Барьерные passthrough** (см. §0.2 А1): `step_begin_turn_barrier` /
-   `step_end_turn_barrier` / `step_crc_barrier` (обёртки `game.rs:2542/2553/2564`,
-   возвращают новый счётчик).
+3. **Barrier passthroughs** (see §0.2 A1): `step_begin_turn_barrier` /
+   `step_end_turn_barrier` / `step_crc_barrier` (wrappers of `game.rs:2542/2553/2564`,
+   they return the new counter).
 
-Критерий: `cargo check -p max_core` зелёный; существующие тесты фаз 1–5 **не
-изменились** (фасад — аддитивно).
+Criterion: `cargo check -p max_core` green; the existing phase 1–5 tests have
+**not changed** (the facade is additive).
 
-## 4. Шаг 3 — Переезд интеграционных тестов фаз 1–5 на фасад
+## 4. Step 3 — Migration of the phase 1–5 integration tests to the facade
 
-> Самый объёмный шаг (ADR §6, риск 1: ~460 тестов). Разбить на подшаги;
-> `GameState` в этот момент ещё `pub`, поэтому тесты можно переносить порциями,
-> оставляя зелёным после каждой.
+> The largest step (ADR §6, risk 1: ~460 tests). Split into substeps;
+> `GameState` is still `pub` at this point, so the tests can be migrated in
+> batches, keeping the suite green after each.
 
-### 4.1 Хелперы `tests/support/mod.rs`
+### 4.1 Helpers in `tests/support/mod.rs`
 
-Файл `max-brh/crates/max_core/tests/support/mod.rs` (`:20-136`):
+The file `max-brh/crates/max_core/tests/support/mod.rs` (`:20-136`):
 
-1. `game()` (`:20`) и `fog_game()` (`:37`) → возвращать
-   `GameUniverse<LocalDispatcher>` (конфигурация через конфиг-слой §3).
+1. `game()` (`:20`) and `fog_game()` (`:37`) → return
+   `GameUniverse<LocalDispatcher>` (configuration through the config layer of §3).
 2. `spawn` (`:44`), `order_move` (`:51`), `order_fire` (`:63`), `set_hovering`
-   (`:128`), `start_turn` (`:99`) → переписать на фасадные passthrough.
-3. `run_until` (`:75`), `ticks` (`:90`), `run_turns` (`:105`) → на
+   (`:128`), `start_turn` (`:99`) → rewrite against the facade passthroughs.
+3. `run_until` (`:75`), `ticks` (`:90`), `run_turns` (`:105`) → onto
    `universe.tick()`.
-4. `support/phase5.rs` (AI-harness) — аналогично.
+4. `support/phase5.rs` (AI harness) — likewise.
 
-### 4.2 Механический переезд `tests/*.rs`
+### 4.2 Mechanical migration of `tests/*.rs`
 
-Файлы `max-brh/crates/max_core/tests/*.rs` (≈50 файлов: `phase1_*`, `phase2_*`,
+The files `max-brh/crates/max_core/tests/*.rs` (≈50 files: `phase1_*`, `phase2_*`,
 `phase3_*`, `phase4_*`, `phase5_*`, `ai_*`, `p7.rs`, `builder_cancel.rs`, …):
 
-1. `GameState::new()/with_setup()/from_save()` → фасадные конструкторы §3;
+1. `GameState::new()/with_setup()/from_save()` → the facade constructors of §3;
    `state.spawn_unit(...)` → `universe.spawn_unit(...)`; `state.set_order(...)` →
    `universe.set_order(...)`; `state.write_unit(...)` → `universe.write_unit(...)`;
    `state.tick()` → `universe.tick()`; `state.snapshot_bytes()` →
    `universe.snapshot().snapshot_bytes()`.
-2. Сценарии, где команда шла через `state.enqueue(...)` → `universe.submit(...)`
-   **с компенсацией сдвига** (см. §5, гейт 3). Порядок-чувствительные тесты
-   (`phase1_events.rs:81-222`) сохраняют порядок поступления.
-3. **Внутренние `mod tests`** (inline `#[cfg(test)]` в `game.rs`, `events.rs`,
-   `crc.rs` и др.) **не трогаются** — они видят `pub(crate)` после §7.
+2. The scenarios where a command went through `state.enqueue(...)` → `universe.submit(...)`
+   **with shift compensation** (see §5, gate 3). The order-sensitive tests
+   (`phase1_events.rs:81-222`) preserve the arrival order.
+3. The **internal `mod tests`** (inline `#[cfg(test)]` in `game.rs`, `events.rs`,
+   `crc.rs` and others) are **not touched** — they see `pub(crate)` after §7.
 
-### 4.3 Golden-пиннинги
+### 4.3 Golden pinning
 
 - `phase4_crc.rs`, `phase4_hash.rs`, `p7.rs`, `universe.rs`,
-  `universe_turn.rs`, `universe_gate3.rs`, `universe_load_resume.rs` — golden
-  `snapshot_bytes`/`replay_digest`/`state_checksum`/`state_digest` **не меняются**
-  ни на байт. Любое расхождение — стоп → Архитектор.
+  `universe_turn.rs`, `universe_gate3.rs`, `universe_load_resume.rs` — the golden
+  `snapshot_bytes`/`replay_digest`/`state_checksum`/`state_digest` **do not change**
+  by a single byte. Any discrepancy — stop → the Architect.
 
-Критерий: `cargo test -p max_core` зелёный (все фазы 1–5 **плюс** фасадные
-тесты); golden-дайджесты без изменений.
+Criterion: `cargo test -p max_core` green (all phases 1–5 **plus** the facade
+tests); the golden digests unchanged.
 
-## 5. Шаг 4 — Гейт 3 (обязательный): сдвиг на тик — все сценарии
+## 5. Step 4 — Gate 3 (mandatory): tick shift — all scenarios
 
-**Задача:** доказать байт-в-байт эквивалентность старого и нового путей для
-всех командных сценариев, с явной компенсацией сдвига.
+**Task:** prove byte-for-byte equivalence of the old and new paths for all
+command scenarios, with explicit shift compensation.
 
-1. Прогнать **все** сценарии `06`/lobby/hot-seat в двух режимах:
-   - старый: `enqueue`/`apply` + `tick` (эталонный код до переезда);
-   - новый: `submit` + `tick`.
-2. Компенсация:
-   - **queue-able** команды (lobby 13/12, hot-seat order-команды 08/38/41/…):
-     `GameState::tick` вычищает очередь на шаге 2 **до** rules-фазы, поэтому
-     `submit` и `apply` коммитятся в **одном и том же тике** — компенсация
-     **0 лишних тиков** (не N+1; N+1 дал бы реальный лишний шаг). Сравнивать
-     `snapshot_bytes` при равном K.
-   - **`06` (завершение хода):** НЕ мигрирует на `submit` — применяется
-     немедленно через `end_local_turn(team)` (`universe.rs:718`), без сдвига;
-     сравнить байт-в-байт с `apply(06)+enter_end_turn+local_next_team`
-     (решение §5 этапа A; ADR §1/§5). Отдельно проверить различимость
-     `end_local_turn` (немедленный `06`) и `submit(06)` (очередь) — гейт
-     различимости путей этапа A сохраняется.
-3. **Критерий:** байт-в-байт совпадение после компенсации для всех сценариев.
-   Если хоть один не сходится — это не «приемлемый сдвиг», а баг классификации
-   `RoutedCommand::Local` vs `Broadcast` или неявная немедленная мутация в
-   `local_end_turn`. Стоп → Архитектор.
+1. Run **all** `06`/lobby/hot-seat scenarios in two modes:
+   - old: `enqueue`/`apply` + `tick` (the reference code before the migration);
+   - new: `submit` + `tick`.
+2. Compensation:
+   - **queue-able** commands (lobby 13/12, hot-seat order commands 08/38/41/…):
+     `GameState::tick` clears the queue at step 2 **before** the rules phase, so
+     `submit` and `apply` commit in the **same tick** — the compensation is
+     **0 extra ticks** (not N+1; N+1 would give a real extra step). Compare
+     `snapshot_bytes` at equal K.
+   - **`06` (end of turn):** does NOT migrate to `submit` — it is applied
+     immediately through `end_local_turn(team)` (`universe.rs:718`), without a
+     shift; compare byte-for-byte with `apply(06)+enter_end_turn+local_next_team`
+     (stage A decision §5; ADR §1/§5). Separately verify the distinguishability of
+     `end_local_turn` (immediate `06`) and `submit(06)` (queue) — the stage A
+     path-distinguishability gate is preserved.
+3. **Criterion:** byte-for-byte match after compensation for all scenarios.
+   If even one does not converge — that is not an "acceptable shift" but a bug
+   in the classification of `RoutedCommand::Local` vs `Broadcast` or an implicit
+   immediate mutation in `local_end_turn`. Stop → the Architect.
 
-## 6. Шаг 5 — Перевод `max_app` с `state()`/`state_mut()`
+## 6. Step 5 — Migrating `max_app` off `state()`/`state_mut()`
 
-> Пока `GameState` ещё `pub`; механическая миграция вызовов с полной
-> тип-информацией. После этого `App::state()/state_mut()` можно удалять.
+> While `GameState` is still `pub`; a mechanical migration of the calls with full
+> type information. After that `App::state()/state_mut()` can be deleted.
 
-Файлы `max-brh/crates/max_app/src/{lib,local,net,hud,ui,render,qa/runner,
-saveload,preferences,soak,menu*}.rs` (≈298 обращений, см. `lib.rs`):
+The files `max-brh/crates/max_app/src/{lib,local,net,hud,ui,render,qa/runner,
+saveload,preferences,soak,menu*}.rs` (≈298 call sites, see `lib.rs`):
 
-1. Чтения `self.state().X` → `self.state_ref().X` (или `EventStream` для
-   событий); `self.state().snapshot_bytes()` (`lib.rs:3555`) → `state_ref().
+1. Reads `self.state().X` → `self.state_ref().X` (or `EventStream` for
+   events); `self.state().snapshot_bytes()` (`lib.rs:3555`) → `state_ref().
    snapshot_bytes()`.
-2. Прямые мутации через `state_mut()` (`lib.rs:886`) → конфиг-слой фасада (§3)
-   или `submit(...)`. Особое внимание «настроечным» полям (ADR §6, риск 2):
+2. Direct mutations through `state_mut()` (`lib.rs:886`) → the config layer of the facade (§3)
+   or `submit(...)`. Particular attention to the "setup" fields (ADR §6, risk 2):
    `start_local_game` (`local.rs:642`), `start_local_game_from_save`
    (`local.rs:1683`), `initialize_game` (`net.rs:1262`), `load_save`
    (`lib.rs:2763`), `preferences.rs:1889`.
-3. `local.rs`: `local_next_team` (`:822`) уже потребитель `TurnNotice`;
-   добить оставшиеся `state_mut().take_*` (`:979/1019`) и прямые `tick()`
-   (`:1198/1231`) → через фасад/`EventStream`.
-4. `net.rs`: после §2 не остаётся прямых `state_mut()` (кроме тестов; тесты
-   `net.rs:2531-2919` перевести на фасад/`NetworkDispatcher`).
-5. `App::flush_commands` (`lib.rs:912-914`, использует
-   `universe.state_mut().apply_pending_commands()`) → фасадный конфиг-метод
-   (например `GameUniverse::flush_commands`).
-6. **Обязательное предусловие (А4):** перед переходом `App →
-   `GameUniverse<NetworkDispatcher>` внедрить `RemoteHandling::ApplyBarrier`
-   (00/52/45 — немедленно) в `universe.rs::submit_remote`; без этого барьерный
-   путь `wait_barrier` дедлочит на 30-сек таймауте.
-6b. **Подключить `drain_outgoing`** в `run_game_loop`: после `app.tick()` забирать
-   `app.drain_outgoing()` и слать `NetworkCommand::Command` через `SessionHandle`
-   (вещание 06/08/38/41/50/18/…). Одновременно сменить `outgoing` на накопление
-   (`extend`, не `=`) — иначе `submit(Broadcast)` теряет пакет при следующем
-   `tick` (`plan()` возвращает `vec![]`). Барьерные пакеты FSM остаются вне
-   `drain_outgoing` (А2).
+3. `local.rs`: `local_next_team` (`:822`) is already a consumer of `TurnNotice`;
+   finish off the remaining `state_mut().take_*` (`:979/1019`) and the direct `tick()`
+   (`:1198/1231`) → through the facade/`EventStream`.
+4. `net.rs`: after §2 no direct `state_mut()` remains (except in tests; the
+   `net.rs:2531-2919` tests are moved to the facade/`NetworkDispatcher`).
+5. `App::flush_commands` (`lib.rs:912-914`, uses
+   `universe.state_mut().apply_pending_commands()`) → a facade config method
+   (for example `GameUniverse::flush_commands`).
+6. **Mandatory precondition (A4):** before switching `App →
+   `GameUniverse<NetworkDispatcher>` introduce `RemoteHandling::ApplyBarrier`
+   (00/52/45 — immediately) in `universe.rs::submit_remote`; without this the barrier
+   path `wait_barrier` deadlocks on the 30-second timeout.
+6b. **Wire up `drain_outgoing`** in `run_game_loop`: after `app.tick()` take
+   `app.drain_outgoing()` and send `NetworkCommand::Command` through `SessionHandle`
+   (broadcast 06/08/38/41/50/18/…). At the same time change `outgoing` to accumulation
+   (`extend`, not `=`) — otherwise `submit(Broadcast)` loses the packet on the next
+   `tick` (`plan()` returns `vec![]`). The barrier packets of the FSM stay outside
+   `drain_outgoing` (A2).
 
-Критерий: `cargo check -p max_app` зелёный; `App::state()/state_mut()`
-(`lib.rs:879/886`) больше **не вызываются** нигде (остаются только как
-временные делегаты до §7).
+Criterion: `cargo check -p max_app` green; `App::state()/state_mut()`
+(`lib.rs:879/886`) are **no longer called** anywhere (they remain only as
+temporary delegates until §7).
 
-## 7. Шаг 6 — Финальный срез инкапсуляции (последний)
+## 7. Step 6 — Final encapsulation cut (last)
 
-> Один неразрывный шаг: приватность + `pub(crate)` + удаление
-> `state()/state_mut()/into_state`. Выполняется только после зелёного §6.
+> One indivisible step: privacy + `pub(crate)` + removal of
+> `state()/state_mut()/into_state`. Performed only after §6 is green.
 
-Файл `max-brh/crates/max_core/src/game.rs`:
+The file `max-brh/crates/max_core/src/game.rs`:
 
-1. `pub struct GameState` (`game.rs:217`) → **`pub(crate) struct GameState`**; поля
-   (`:217-394`) — `pub` снять; структура больше **не** реэкспортируется из
-   `lib.rs` (`:167-171`); наружу — фасад. *(этот флип делает компилятор источником
-   полного списка утечек E0446)*.
-2a. **Доменные free-функции с `&GameState` в публичной сигнатуре.** Все `pub fn`/
-   `pub`-методы на `pub`-типах, упоминающие `GameState` (~260, модули
-   `access`/`ai`(+подмодули)/`alloc`/`combat`/`complex`/`crc`/`deploy`/`events`/
+1. `pub struct GameState` (`game.rs:217`) → **`pub(crate) struct GameState`**; the fields
+   (`:217-394`) — drop `pub`; the struct is **no longer** re-exported from
+   `lib.rs` (`:167-171`); the public surface is the facade. *(this flip makes the compiler
+   the source of the complete list of E0446 leaks)*.
+2a. **Domain free functions with `&GameState` in the public signature.** All `pub fn`/
+   `pub` methods on `pub` types that mention `GameState` (~260, the modules
+   `access`/`ai`(+submodules)/`alloc`/`combat`/`complex`/`crc`/`deploy`/`events`/
    `pathfinding`/`power`/`production`/`research`/`save_write`/`transfer`/
-   `unit_order`/`victory`) → `pub(crate)`. Из `lib.rs` убраны все `pub use`-строки,
-   ведущие к таким функциям. GameState-free типы/константы/функции остаются `pub`.
-   Read-only `pub` методы самого `GameState` не трогаются (недостижимы снаружи
-   после `pub(crate) struct`).
-2. Lockstep-мутаторы → `pub(crate)` (видны фасаду и inline `#[cfg(test)]`):
+   `unit_order`/`victory`) → `pub(crate)`. All `pub use` lines in `lib.rs` that
+   lead to such functions are removed. GameState-free types/constants/functions
+   remain `pub`. The read-only `pub` methods of `GameState` itself are not touched
+   (unreachable from outside after `pub(crate) struct`).
+2. Lockstep mutators → `pub(crate)` (visible to the facade and to inline `#[cfg(test)]`):
    `tick` (`:2738`), `apply_pending_commands` (`:2774`), `enqueue` (`:2779`),
    `process_orders` (`:1780`), `manage_economy` (`:1886`), `next_team` (`:2400`),
    `begin_round` (`:2336`), `resume_round` (`:2361`), `end_round` (`:2486`),
    `enter_end_turn` (`:2607`), `finish_turn` (`:2649`), `check_end_turn`
    (`:2809`), `step_*_barrier` (`:2542/2553/2564`), `take_*_events`
-   (`:2695/2075/2083/2721`). Setup-мутаторы, покрытые конфиг-слоем §3, —
-   `pub(crate)`. Read-only (`unit`/`unit_list`/`units_at`/`presentation`/
+   (`:2695/2075/2083/2721`). The setup mutators covered by the config layer of §3 —
+   `pub(crate)`. The read-only ones (`unit`/`unit_list`/`units_at`/`presentation`/
    `*_barrier`/`*_barrier_reached`/`state_checksum`/`state_digest`/
-   `snapshot_bytes`) — остаются `pub` (их видит `StateRef`, `universe.rs:366`).
-3. `max-brh/crates/max_core/src/universe.rs`: удалить `state()` (`:649`),
-   `state_mut()` (`:654`), `into_state()` (`:698`); убедиться, что фасад — единственный
-   публичный вход.
-4. `max-brh/crates/max_app/src/lib.rs`: удалить `App::state()` (`:879`),
-   `App::state_mut()` (`:886`); поля `universe`/`universe_events`/`turn_events`
-   (`:549/552/559`) — единственные точки доступа.
+   `snapshot_bytes`) — remain `pub` (they are seen by `StateRef`, `universe.rs:366`).
+3. `max-brh/crates/max_core/src/universe.rs`: remove `state()` (`:649`),
+   `state_mut()` (`:654`), `into_state()` (`:698`); make sure that the facade is the only
+   public entry point.
+4. `max-brh/crates/max_app/src/lib.rs`: remove `App::state()` (`:879`),
+   `App::state_mut()` (`:886`); the fields `universe`/`universe_events`/`turn_events`
+   (`:549/552/559`) are the only access points.
 
-Критерий: `cargo check` и `cargo test` (все крейты) зелёные; `GameState` не
-упоминается ни в одном публичном API `max_core`/`max_app`; `state_mut()` нет ни
-в `App`, ни в фасаде; `into_state` отсутствует.
+Criterion: `cargo check` and `cargo test` (all crates) green; `GameState` is not
+mentioned in a single public API of `max_core`/`max_app`; `state_mut()` exists
+neither in `App` nor in the facade; `into_state` is absent.
 
-## 8. Guardrails (запрещено / не раньше)
+## 8. Guardrails (forbidden / not earlier)
 
-1. Не удалять старый `TurnBarrierFsm` до прохождения гейта 5 (§2.4).
-2. Не менять таймауты/счётчики/фазы FSM (retransmit 3 с, timeout 30 с,
-   resume-54) — перенос **дословно**.
-3. Не шагать `step_*_barrier` в `tick()` (остаются за FSM/`NetworkDispatcher`;
-   ADR §2, исправление к пункту 4).
-4. Не переводить `06` на `submit` (немедленный путь `end_local_turn`; ADR §1/§5).
-5. Не добавлять `seq`/`EventBus`/`outgoing` в `snapshot_bytes`/CRC; golden
-   `snapshot_bytes`/`replay_digest`/`state_checksum`/`state_digest` не менять.
-6. Не делать полевой diff `StateDelta` до §10 (решение владельца §7.3).
-7. Финальный срез видимости (§7) — только после §6; не делать «частями».
-8. Комментарии в коде — английский; `#![forbid(unsafe_code)]`; без
-   `f32`/I/O/threads в `max_core`.
+1. Do not delete the old `TurnBarrierFsm` before gate 5 is passed (§2.4).
+2. Do not change the FSM timeouts/counters/phases (retransmit 3 s, timeout 30 s,
+   resume-54) — the move is **verbatim**.
+3. Do not step `step_*_barrier` in `tick()` (they stay with the FSM/`NetworkDispatcher`;
+   ADR §2, correction to item 4).
+4. Do not migrate `06` to `submit` (the immediate path `end_local_turn`; ADR §1/§5).
+5. Do not add `seq`/`EventBus`/`outgoing` to `snapshot_bytes`/CRC; do not change the golden
+   `snapshot_bytes`/`replay_digest`/`state_checksum`/`state_digest`.
+6. Do not do the field-level `StateDelta` diff before §10 (owner decision §7.3).
+7. The final visibility cut (§7) — only after §6; do not do it "in parts".
+8. Code comments are English; `#![forbid(unsafe_code)]`; no
+   `f32`/I/O/threads in `max_core`.
 
-## 9. Критерии приёмки (DoD) и полная проверка
+## 9. Acceptance criteria (DoD) and the full check
 
-- `cargo check` — зелёный (все крейты).
-- `cargo test -p max_core` — зелёный: фазы 1–5 (переехавшие на фасад) **плюс**
-  фасадные тесты; golden-дайджесты без изменений.
-- `cargo test -p max_app` — зелёный (включая перенесённые FSM-тесты и
+- `cargo check` — green (all crates).
+- `cargo test -p max_core` — green: phases 1–5 (moved to the facade) **plus**
+  the facade tests; the golden digests unchanged.
+- `cargo test -p max_app` — green (including the moved FSM tests and
   timeout/resume).
-- `cargo test -p max_net` — зелёный (encode/decode round-trip).
-- **Гейт 5** пройден: FSM перенесён дословно; timeout (30 с)/retransmit (3 с)/
-  resume-54 покрыты до удаления старого кода; `step_*_barrier` — вызовы
-  `GameState` без изменения поведения (через фасадные passthrough).
-- **Гейт 3** пройден: `06`/lobby/hot-seat сходятся байт-в-байт после
-  компенсации (N+1 для queue-able; без сдвига для `06`); пути
-  `end_local_turn` vs `submit(06)` различимы.
-- **Инкапсуляция** завершена: `GameState` = `pub(crate)`; ни одна `pub` сигнатура
-  `max_core` (fn/struct/enum/trait/type/const/static и `pub use` в `lib.rs`) не
-  упоминает `GameState`; `state_mut()`/`into_state` удалены. **Гейт:**
+- `cargo test -p max_net` — green (encode/decode round-trip).
+- **Gate 5** passed: the FSM is moved verbatim; timeout (30 s)/retransmit (3 s)/
+  resume-54 are covered before the old code is deleted; `step_*_barrier` are
+  `GameState` calls without a behavior change (through the facade passthroughs).
+- **Gate 3** passed: `06`/lobby/hot-seat converge byte-for-byte after
+  compensation (N+1 for queue-able; no shift for `06`); the paths
+  `end_local_turn` vs `submit(06)` are distinguishable.
+- **Encapsulation** complete: `GameState` = `pub(crate)`; not a single `pub` signature
+  of `max_core` (fn/struct/enum/trait/type/const/static and `pub use` in `lib.rs`)
+  mentions `GameState`; `state_mut()`/`into_state` are removed. **Gate:**
   `rg 'pub (fn|struct|enum|trait|type|const|static)[^{;]*\bGameState\b' crates/max_core/src`
-  → пусто.
-- **Детерминизм** не нарушен: golden `snapshot_bytes`/`replay_digest`/CRC-пиннинги
-  идентичны эталону.
+  → empty.
+- **Determinism** not violated: the golden `snapshot_bytes`/`replay_digest`/CRC pinning
+  is identical to the reference.
 
-> Приёмка этапа B **не** зависит от перевода `App` на `GameUniverse<NetworkDispatcher>`
-> (generic `App<D>`): это отдельный этап сетевой интеграции. До него сетевой драйвер
-> остаётся на временном мосту (`app.universe_mut()` + фасадные `step_*_barrier`/
-> `submit_remote`/`drain_outgoing`), который `GameState` не упоминает и DoD не нарушает.
+> Acceptance of stage B does **not** depend on migrating `App` to `GameUniverse<NetworkDispatcher>`
+> (generic `App<D>`): that is a separate stage of network integration. Until then the network driver
+> stays on the temporary bridge (`app.universe_mut()` + the facade `step_*_barrier`/
+> `submit_remote`/`drain_outgoing`), which does not mention `GameState` and does not violate the DoD.
 
-**Полная проверка** (как в [`../build.md`](../build.md)):
-`bash ci.sh` (`max-brh-cicd/ci.sh`). Быстрая итерация —
+**Full check** (as in [`../build.md`](../build.md)):
+`bash ci.sh` (`max-brh-cicd/ci.sh`). Quick iteration —
 `cargo test -p max_core` / `cargo test -p max_app`.
 
-## 10. Шаг 7 (ОПЦИОНАЛЬНО, «по требованию») — полевой diff `StateDelta`
+## 10. Step 7 (OPTIONAL, "on demand") — field-level `StateDelta` diff
 
-> Выполнять **только** если профилирование покажет, что передача полного
-> `State` по сети дорога (решение владельца §7.3; ADR §3 «грубая дельта
-> сейчас»). Не входит в обязательный объём.
+> Perform **only** if profiling shows that transferring the full
+> `State` over the network is expensive (owner decision §7.3; ADR §3 "coarse delta
+> now"). Not part of the mandatory scope.
 
-1. В `max-brh/crates/max_core/src/universe.rs` расширить `StateDelta`
-   (`:463-472`) полем `dirty: DirtySet<UnitId>`.
-2. `DirtySet<UnitId>` — change-tracking по точкам мутации юнитов:
+1. In `max-brh/crates/max_core/src/universe.rs` extend `StateDelta`
+   (`:463-472`) with a `dirty: DirtySet<UnitId>` field.
+2. `DirtySet<UnitId>` — change tracking at the unit mutation points:
    `spawn_unit` (`game.rs:1311`), `write_unit` (`:880`), `destroy_unit`
-   (`:1562`) — помечают затронутые `UnitId`; сбрасывается при взятии дельты.
-3. `delta_since(seq)` заполняет `dirty`; `seq`/`checksum` по-прежнему **не**
-   входят в CRC.
-4. Критерий: золотые дайджесты без изменений; `delta_since` отдаёт только
-   изменённые юниты; 460 тестов зелёные.
+   (`:1562`) — they mark the affected `UnitId`s; reset when the delta is taken.
+3. `delta_since(seq)` fills `dirty`; `seq`/`checksum` still do **not**
+   enter the CRC.
+4. Criterion: the golden digests unchanged; `delta_since` returns only
+   the changed units; 460 tests green.
 
 ---
 
-После зелёного §7 (и опционально §10) — вернуться к Архитектору за приёмкой
-этапа B и планом на этап C (если применимо).
+After §7 is green (and optionally §10) — return to the Architect for acceptance
+of stage B and the plan for stage C (if applicable).
