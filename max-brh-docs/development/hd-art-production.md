@@ -1,190 +1,201 @@
-# Производство HD-ассетов (арт-банк ремастера) — план
+# HD asset production (the remaster art bank) — plan
 
-Версия 0.1 (Графический программист) · 2026-11-29. Кодовый слой готов (R0–R7); этот план — про САМ АРТ.
+Version 0.1 (Graphics Programmer) · 2026-11-29. The code layer is ready (R0–R7); this plan is about the ART ITSELF.
 
-## Рамки (контракт кода)
+## Scope (the code contract)
 
-Теги R3-R6 (remaster.rs), транспорт R4 (R=индекс, A=покрытие, UASTC без потерь), энкодер R2 (детерминирован бит-в-бит), VRAM 105/420 МиБ, фильтры Nearest/PixelArt (linear исключён).
+R3-R6 tags (remaster.rs), R4 transport (R=index, A=coverage, lossless UASTC), R2 encoder (deterministic bit for bit), VRAM 105/420 MiB, Nearest/PixelArt filters (linear excluded).
 
-## Структура арт-банка
+## Art bank structure
 
 ```
 max-brh-assets/hd/
-  sources_x2/  sources_x4/   — PNG, имя = тег (terrain_tile_*, unit_sprite_*, unit_shadow_*, chrome_*, ui_*, font_*)
-  meta/recipe.json           — модель+веса SHA-256, параметры, дата приёмки
-  meta/sources.sha256        — freeze-список SHA-256 каждого PNG (обе кратности)
+  sources_x2/  sources_x4/   — PNG, name = tag (terrain_tile_*, unit_sprite_*, unit_shadow_*, chrome_*, ui_*, font_*)
+  meta/recipe.json           — model+weights SHA-256, parameters, acceptance date
+  meta/sources.sha256        — freeze list of the SHA-256 of every PNG (both scales)
 ```
 
-**Заморозка исходников:** AI недетерминирован → выход «замораживается» один раз (PNG + SHA-256 в манифесте); CI нейросети не гоняет. Художник правит только PNG, не .ktx2.
+**Source freeze:** AI is non-deterministic → the output is "frozen" once (PNG + SHA-256 in the manifest); CI does not run the neural networks. The artist edits only the PNG, not the .ktx2.
 
-## Пайплайн на класс
+## Per-class pipeline
 
-- **Апскейлеры:** xBRZ ×2/×4 — базовый детерминированный слой (спрайты/UI/тени); Real-ESRGAN anime-ветка (4x_AnimeSharp и т.п.) — тайлы (листами с контекстом, не по одному), фоны, хром, портреты; BSRGAN/Real-ESRGAN general — отвергнуты (мыло).
-- **Индекс-домен спрайтов:** AI работает над превью (identity LUT + полная яркость); квантование — ближайший индекс, причём **множество индексов ограничено индексами исходного кадра** (командные слоты не «расползутся»); покрытие A — точный nearest-апскейл (силуэт без дрейфа по построению); error diffusion выключен по умолчанию.
-- **Классы:** тайлы (AI по картам, ETC1S), спрайты/тени/шрифты (xBRZ/UASTC), хром/фоны (AI+ручная доработка, ETC1S), UI/иконки (руки/xBRZ, AI запрещён), шрифты (identity-атлас, 0 ч).
+- **Upscalers:** xBRZ ×2/×4 — the baseline deterministic layer (sprites/UI/shadows); the Real-ESRGAN anime branch (4x_AnimeSharp and the like) — tiles (as sheets with context, not one by one), backgrounds, chrome, portraits; BSRGAN/Real-ESRGAN general — rejected (soap).
+- **Sprite index domain:** AI works on the preview (identity LUT + full brightness); quantization — the nearest index, and the **index set is limited to the indices of the source frame** (team slots will not "creep apart"); coverage A — an exact nearest upscale (silhouette without drift by construction); error diffusion is off by default.
+- **Classes:** tiles (AI per map, ETC1S), sprites/shadows/fonts (xBRZ/UASTC), chrome/backgrounds (AI + manual refinement, ETC1S), UI/icons (by hand/xBRZ, AI forbidden), fonts (identity atlas, 0 h).
 
-## Порядок (оценка)
+## Sequence (estimate)
 
-| Фаза | Что | Затраты |
+| Phase | What | Costs |
 |---|---|---|
-| 0 | инструмент `art-bank` + identity-банк ВСЕХ классов (nearest ×S, 0 художественной стоимости) | 3–5 ч/д Разработчик + 1 день владелец |
-| 1 | юниты (92/1530 + тени): xBRZ → квантование → AI-эксперимент на героях → батч | 0.5–1 GPU-дня + 60–120 ч рук |
-| 2 | тайлы (2567): AI по картам + контроль швов | 0.5 GPU-дня + 30–60 ч |
-| 3 | хром + фоны (3+38): AI + приёмка | 1 ч GPU + 15–30 ч |
-| 4 | UI/иконки/маркеры (491+70+185): руки | 40–70 ч |
-| 5 | шрифты: identity | 0 ч (+опц. 8–16 ч) |
+| 0 | the `art-bank` tool + an identity bank of ALL classes (nearest ×S, 0 artistic cost) | 3–5 person-days Developer + 1 day owner |
+| 1 | units (92/1530 + shadows): xBRZ → quantization → AI experiment on the heroes → batch | 0.5–1 GPU-day + 60–120 h by hand |
+| 2 | tiles (2567): AI per map + seam control | 0.5 GPU-day + 30–60 h |
+| 3 | chrome + backgrounds (3+38): AI + acceptance | 1 h GPU + 15–30 h |
+| 4 | UI/icons/markers (491+70+185): by hand | 40–70 h |
+| 5 | fonts: identity | 0 h (+opt. 8–16 h) |
 
-Итого: 5–7 ч/д разработчика + 150–280 ч владельца, 4–6 недель part-time; автоматизация ~85%.
+Total: 5–7 person-days of the developer + 150–280 h of the owner, 4–6 weeks part-time; automation ~85%.
 
-## Фильтрация
+## Filtering
 
-**Оставить PixelArt, linear не возвращать** (арт после квантования остаётся пиксельным; фильтр глобален; дробные k малы; FXAA уже даёт мягкость). A/B PixelArt vs Linear — после Фазы 3, по желанию владельца.
+**Keep PixelArt, do not bring linear back** (after quantization the art stays pixel; the filter is global; the fractional k are small; FXAA already provides softness). A/B PixelArt vs Linear — after Phase 3, at the owner's wish.
 
-## Гейты
+## Gates
 
-Г1 силуэт без дрейфа · Г2 палитра (индексы ⊆ исходник) · Г3 реколор-инвариант R4 (8×8×3) · Г4 детерминизм энкодера · Г5 VRAM-квота · Г6 PixelPerfect байт-в-байт · Г7 приёмка владельца по РЕЦЕПТУ класса (не каждого ассета).
+G1 silhouette without drift · G2 palette (indices ⊆ source) · G3 the recolor invariant of R4 (8×8×3) · G4 encoder determinism · G5 VRAM quota · G6 PixelPerfect byte for byte · G7 owner acceptance per the RECIPE of a class (not of every asset).
 
-## Решения владельца (2026-11-29)
+## Owner decisions (2026-11-29)
 
-1. **×2-спрайты индексов (`unit_sprite_*_x2`) не поставляются.** *(Снято п. 5:
-   с Фазы 1 поставляются через lossless zstd/RGBA; ниже — историческое решение и
-   причина, по которой UASTC-путь отвергнут.)* Арт-банк
-   хранит PNG ×2 (исходник и freeze), но `art-bank encode` их **пропускает** —
-   `.ktx2` не производится. Причина: блок UASTC 4×4 на ×2 покрывает четыре
-   исходных текселя, квантованные эндпоинты не представляют все четыре индекса
-   палитры, и `R` дрейфует (измерено: 7.2 % текселей, дельта до 10). Манифест
-   помечает их **allowlisted gap** с причиной «x2 index sprites not supplied:
-   UASTC 4x4 block is lossy on the index channel at x2; fallback to x1 identity
-   (0 bytes)»; клиент для этих тегов остаётся на по-ассетном fallback (×1-кадр,
-   нарисованный `SpriteRenderer`, — это и есть ×2-nearest identity).
-   **×2-тени (`unit_shadow_*_x2`) остаются**: маска бинарная, UASTC кодирует её
-   точно.
-2. **Git.** В репозиторий идут `max-brh-assets/hd/sources_x2` + `meta/`
-   (~100 МиБ); `max-brh-assets/hd/sources_x4/` (~120 МиБ) в `.gitignore` —
-   восстанавливается одной командой `art-bank extract --scales 4`.
-3. **CI-гейт воспроизводимости ×4.** `meta/sources.sha256` (freeze-список) уже
-   содержит обе кратности. `art-bank check` и тест `tests/reproduce.rs` заново
-   выводят `extract --scales 4` в `target/art-bank-reproduce` и сравнивают
-   SHA-256 каждого файла с freeze-списком. Это страховка от дрейфа версии
-   кодера (`Cargo.lock` пинится). CI нейросети не гоняет и `max-original/` не
-   имеет; `extract` — детерминированный nearest, поэтому гейт исполним локально
-   и в любом job с лицензионными данными (документировано в
-   `max-brh-qa-tools/art-bank/README.md`).
-4. **Манифест** остаётся текстовым JSON; его компакция вынесена в backlog (b).
-5. **Фаза 1 (2026-11-29): спрайты поставляются по варианту (b).** Решение
-   п. 1 относилось к UASTC-транспорту; с появлением lossless-пути оно снято.
-   R2 (`remaster-encode`) пишет для `unit_sprite_*` (×2 и ×4) один KTX2 с
-   форматом RGBA8 и Zstandard-суперкомпрессией (`Codec::Rgba`,
-   `TagPlan::RgbaZstd`) вместо двух Basis-вариантов; R1 (`max_assets::remaster`)
-   распознаёт такой контейнер по `vkFormat = R8G8B8A8_UNORM` + `KTX_SS_ZSTD` и
-   инфлейтит уровни напрямую, не вызывая Basis-транскодер. Причина расширения на
-   ×4: после xBRZ выход больше не блочно-постоянный, и UASTC 4×4 снова смешивает
-   четыре разных индекса (измерено 279 746 текселей вне множества на ×4).
-   Декодированные `R`/`A` совпадают с PNG бит-в-бит, поэтому Г2 зелёный на обоих
-   масштабах без fallback. Манифест больше не содержит секции `gaps`; `check`
-   получил отдельный жёсткий гейт «Г2′ lossless-транспорт». Тени и шрифты
-   остаются на UASTC (бинарные каналы — точно).
-   Батч: 92 юнита / 1530 кадров ×2 и ×4 прогнаны через xBRZ в индекс-домене
-   (превью по палитре → xBRZ → ближайший индекс из множества исходного кадра,
-   покрытие — точный nearest). `sources_x2` юнитов выросли с 4.2 до 6.9 МиБ,
-   `sources_x4` — с 5.7 до 16.2 МиБ.
+1. **×2 index sprites (`unit_sprite_*_x2`) are not supplied.** *(Superseded by
+   item 5: since Phase 1 they are supplied via lossless zstd/RGBA; below is the
+   historical decision and the reason the UASTC path was rejected.)* The art
+   bank stores the ×2 PNGs (source and freeze), but `art-bank encode` **skips**
+   them — no `.ktx2` is produced. Reason: a UASTC 4×4 block at ×2 covers four
+   source texels, the quantized endpoints do not represent all four palette
+   indices, and `R` drifts (measured: 7.2 % of texels, delta up to 10). The
+   manifest marks them as an **allowlisted gap** with the reason "x2 index
+   sprites not supplied: UASTC 4x4 block is lossy on the index channel at x2;
+   fallback to x1 identity (0 bytes)"; for these tags the client stays on the
+   per-asset fallback (a ×1 frame drawn by `SpriteRenderer` — that is the
+   ×2-nearest identity). **×2 shadows (`unit_shadow_*_x2`) stay**: the mask is
+   binary, UASTC encodes it exactly.
+2. **Git.** The repository takes `max-brh-assets/hd/sources_x2` + `meta/`
+   (~100 MiB); `max-brh-assets/hd/sources_x4/` (~120 MiB) is in `.gitignore` —
+   restored with the single command `art-bank extract --scales 4`.
+3. **CI gate of ×4 reproducibility.** `meta/sources.sha256` (the freeze list)
+   already holds both scales. `art-bank check` and the `tests/reproduce.rs` test
+   re-derive `extract --scales 4` into `target/art-bank-reproduce` and compare
+   the SHA-256 of every file with the freeze list. This is insurance against
+   encoder version drift (`Cargo.lock` is pinned). CI does not run the neural
+   networks and does not have `max-original/`; `extract` is a deterministic
+   nearest, so the gate is runnable locally and in any job with the licensed
+   data (documented in `max-brh-qa-tools/art-bank/README.md`).
+4. **The manifest** stays textual JSON; its compaction is moved to the backlog (b).
+5. **Phase 1 (2026-11-29): sprites are supplied per variant (b).** The decision
+   of item 1 referred to the UASTC transport; with the lossless path in place it
+   is superseded. R2 (`remaster-encode`) writes for `unit_sprite_*` (×2 and ×4)
+   a single KTX2 with the RGBA8 format and Zstandard supercompression
+   (`Codec::Rgba`, `TagPlan::RgbaZstd`) instead of two Basis variants; R1
+   (`max_assets::remaster`) recognizes such a container by
+   `vkFormat = R8G8B8A8_UNORM` + `KTX_SS_ZSTD` and inflates the levels directly,
+   without invoking the Basis transcoder. The reason for extending to ×4: after
+   xBRZ the output is no longer block-constant, and UASTC 4×4 again mixes four
+   different indices (measured 279 746 texels outside the set at ×4). The
+   decoded `R`/`A` match the PNG bit for bit, so G2 is green at both scales
+   without a fallback. The manifest no longer contains the `gaps` section;
+   `check` gained a separate hard gate "G2′ lossless transport". Shadows and
+   fonts stay on UASTC (binary channels — exact).
+   The batch: 92 units / 1530 frames ×2 and ×4 were run through xBRZ in the
+   index domain (preview per palette → xBRZ → the nearest index from the set of
+   the source frame, coverage — an exact nearest). The units' `sources_x2` grew
+   from 4.2 to 6.9 MiB, `sources_x4` — from 5.7 to 16.2 MiB.
 
-## Фаза 2 (тайлы): инженерная часть (2026-11-29)
+## Phase 2 (tiles): engineering part (2026-11-29)
 
-Инструмент `art-bank` расширен под тайлы (детали — `max-brh-qa-tools/art-bank/README.md`,
-раздел «Тайлы»):
+The `art-bank` tool is extended for tiles (details — `max-brh-qa-tools/art-bank/README.md`,
+the "Tiles" section):
 
-- **Пайплайн.** `extract --tile-mode xbrz-locked` (по умолчанию): xBRZ по
-  предзапечённому RGBA → ближайший цвет **палитры `.WRL` своей карты** (tie-break —
-  меньший индекс) → замо́к швов: внешние 2 выходных px каждой грани = точный
-  nearest исходного края. Режимы `identity`/`xbrz`/`sheet`/`sheet-locked` — для
-  сравнений. `sources_x2` тайлов выросли с 94.2 до 164.1 МиБ, `sources_x4` — с
-  111.1 до 404.1 МиБ (банк 595.8 МиБ).
-- **Швы.** `art-bank seams` проверяет все **65591** уникальную соседнюю пару 24
-  карт (32034 горизонтальных + 33557 вертикальных) в полосе 1–2 px; метрика
-  `drift` (цвет края изменён) + `relation` (сплошной край стал рваным/наоборот).
-  Замер: сырой xBRZ-по-одному рвёт **65591/65591** пар (85.3 % граничных строк на
-  ×2, 70.7 % на ×4); лист 3×3 без замка — 87.8 %/86.2 % (независимые центры не
-  гарантируют стык); `xbrz-locked` — **0** на обоих масштабах. Гейт Г3 в `check`
-  жёсткий (0 пар), палитра тайлов — гейт Г2 тайлов.
-- **AI-листы.** `preview-tiles` экспортирует 2567 уникальных `(палитра, пиксели)`
-  текстур (6 стоковых палитр на 24 карты, покрывают 6939 тегов) как одиночные
-  превью и листы 3×3 с реальным окружением карты + `manifest.json`.
-  `quantize-tiles` режет центр после апскейла, квантует в палитру карты и
-  применяет замо́к, поэтому AI не может порвать шов.
+- **Pipeline.** `extract --tile-mode xbrz-locked` (default): xBRZ over the
+  pre-baked RGBA → the nearest color **of the `.WRL` palette of its own map**
+  (tie-break — the lower index) → seam lock: the outer 2 output px of each edge
+  = an exact nearest of the source edge. The
+  `identity`/`xbrz`/`sheet`/`sheet-locked` modes are for comparisons. The tiles'
+  `sources_x2` grew from 94.2 to 164.1 MiB, `sources_x4` — from 111.1 to
+  404.1 MiB (the bank 595.8 MiB).
+- **Seams.** `art-bank seams` checks all **65591** unique adjacent pairs of the 24
+  maps (32034 horizontal + 33557 vertical) in a 1–2 px band; the metric
+  `drift` (edge color changed) + `relation` (a solid edge became ragged or vice
+  versa). Measurement: raw xBRZ one-by-one tears **65591/65591** pairs (85.3 % of
+  the boundary rows at ×2, 70.7 % at ×4); a 3×3 sheet without a lock —
+  87.8 %/86.2 % (independent centers do not guarantee a junction); `xbrz-locked`
+  — **0** at both scales. Gate G3 in `check` is hard (0 pairs), the tile palette
+  is the tiles' gate G2.
+- **AI sheets.** `preview-tiles` exports 2567 unique `(palette, pixels)`
+  textures (6 stock palettes for 24 maps, covering 6939 tags) as single
+  previews and 3×3 sheets with the map's real surroundings + `manifest.json`.
+  `quantize-tiles` cuts the center after the upscale, quantizes into the map's
+  palette and applies the lock, so AI cannot tear a seam.
 
-**Открытые решения владельца:** (1) принять `xbrz-locked`-тайлы в банк — это
-+70 МиБ в коммитируемом `sources_x2`; (2) запускать ли AI-эксперимент по картам
-(листы → Real-ESRGAN anime → вырезка → приёмка → freeze); (3) приёмка выполняется
-по гейтам Г1/Г2 тайлов/Г3 — Г0 и `reproduce ×4` относятся к детерминированному
-банку и AI-замену by design не подтверждают.
+**Open owner decisions:** (1) accept the `xbrz-locked` tiles into the bank — that
+is +70 MiB in the committable `sources_x2`; (2) whether to run the AI experiment
+per map (sheets → Real-ESRGAN anime → cutout → acceptance → freeze); (3)
+acceptance is performed by gates G1/G2 of tiles/G3 — G0 and `reproduce ×4` relate
+to the deterministic bank and by design do not confirm an AI replacement.
 
-## Фаза 3 (UI + откат спрайтов): инженерная часть (2026-11-30)
+## Phase 3 (UI + sprite rollback): engineering part (2026-11-30)
 
-- **Спрайты — identity.** `art-bank extract` по умолчанию снова пишет
-  `unit_sprite_*` как точный nearest `×S` (оригинальный вид; транспорт
-  RGBA8 + zstd не меняется, Г2′ остаётся бит-в-бит). Эксперимент Фазы 1
-  сохранён явным `--sprite-mode xbrz` и записывается в `meta/recipe.json`.
-- **Все интерфейсные картинки — HD-класс `chrome_*`.** Общий классификатор
-  `max_assets::interface` перечисляет **536** записей `ui` (497 `SimpleImage`:
-  кнопки/поля/списки/полосы; 39 `BigImage`: фоны меню и диалогов, включая
-  `FRAMEPIC`/`PANELTOP`/`PANELBTM`). Пайплайн: identity-RGBA (палитра окна для
-  `SimpleImage`, собственная для `BigImage`) → xBRZ ×2/×4 → квантование в
-  **палитру этой картинки** (tie — меньший индекс) → покрытие точным nearest
-  (прозрачный индекс = `A = 0`). Тег — `chrome_<RES>_x<S>` дословно (контракт R5).
-  Батч: **1072** тега (536 × 2), `sources_x2` chrome 29.2 МиБ, `sources_x4` 66.4 МиБ.
-- **Подмена в рендере.** `max_render::hd_ui` строит реестр «content key → имя
-  `MAX.RES`», записывает 1:1-картинки, которые рисуют примитивы панелей/меню
-  (`Panels::blit`, `menu::blit_simple`, `menu::draw_big_image`), и после
-  nearest-апскейла слоя рисует HD-текстуру по тегу, восстанавливая пиксели,
-  нарисованные **поверх** картинки (подписи/счётчики) из 1:1-слоя. Кэш ленивый и
-  ограничен (12 МиБ ×2 / 32 МиБ ×4): на экран грузятся только нарисованные
-  картинки, Г5 считает 3 хром-картинки + бюджет кэша.
-- **Гейты.** `check`/`reproduce` пересобирают весь банк (включая 536 картинок),
-  `check` verify-freeze; `PixelPerfect`/`S = 1` не запускает захват и остаётся
-  байт-в-байт; golden 1:1 не меняется.
+- **Sprites — identity.** By default `art-bank extract` writes `unit_sprite_*`
+  as an exact nearest `×S` again (the original look; the RGBA8 + zstd transport
+  does not change, G2′ stays bit for bit). The Phase 1 experiment is kept behind
+  an explicit `--sprite-mode xbrz` and is recorded in `meta/recipe.json`.
+- **All interface images are the HD class `chrome_*`.** The shared classifier
+  `max_assets::interface` enumerates **536** `ui` records (497 `SimpleImage`:
+  buttons/fields/lists/bars; 39 `BigImage`: menu and dialog backgrounds, including
+  `FRAMEPIC`/`PANELTOP`/`PANELBTM`). Pipeline: identity RGBA (the window palette
+  for `SimpleImage`, its own for `BigImage`) → xBRZ ×2/×4 → quantization into
+  **this image's palette** (tie — the lower index) → coverage by an exact nearest
+  (the transparent index = `A = 0`). The tag is `chrome_<RES>_x<S>` verbatim
+  (contract R5). Batch: **1072** tags (536 × 2), chrome `sources_x2` 29.2 MiB,
+  `sources_x4` 66.4 MiB.
+- **Substitution in the render.** `max_render::hd_ui` builds a "content key →
+  `MAX.RES` name" registry, records the 1:1 images that the panel/menu primitives
+  draw (`Panels::blit`, `menu::blit_simple`, `menu::draw_big_image`), and after
+  the layer's nearest upscale draws the HD texture by tag, restoring the pixels
+  drawn **on top of** the image (captions/counters) from the 1:1 layer. The cache
+  is lazy and bounded (12 MiB ×2 / 32 MiB ×4): only the drawn images are loaded
+  for the screen, G5 counts 3 chrome images + the cache budget.
+- **Gates.** `check`/`reproduce` rebuild the whole bank (including the 536
+  images), `check` verify-freeze; `PixelPerfect`/`S = 1` does not start the
+  capture and stays byte for byte; the 1:1 golden does not change.
 
-## Фаза 4 (xBRZ-спрайты, портреты, AI по UI): инженерная часть (2026-11-30)
+## Phase 4 (xBRZ sprites, portraits, AI for the UI): engineering part (2026-11-30)
 
-- **Спрайты — xBRZ 1.8 (решение владельца после свипа).** `extract` по умолчанию
-  (`--sprite-mode xbrz`) снова пишет `unit_sprite_*` через превью → xBRZ ×2/×4 →
-  ближайший индекс **множества индексов исходного кадра** → покрытие точным
-  nearest оригинала. `--sprite-mode identity` остаётся эталоном, `epx`/`scalefx`/
-  `hqx` — кандидатами свипа; режим пишется в `meta/recipe.json`, `reproduce ×4`
-  пере-выводит банк тем же режимом. Транспорт RGBA8 + zstd не меняется (Г2′).
-  Банк: `sources_x2` 201.2 МиБ, `sources_x4` 488.8 МиБ; `unit_sprite` 6.9/16.2 МиБ.
-- **Портреты — отдельный каталог, не банк.** `art-bank portraits` экспортирует
-  identity-RGBA (палитра окна `FRAMEPIC`, полная яркость) в
+- **Sprites — xBRZ 1.8 (owner decision after the sweep).** By default `extract`
+  (`--sprite-mode xbrz`) writes `unit_sprite_*` through the preview again → xBRZ
+  ×2/×4 → the nearest index of **the source frame's index set** → coverage by an
+  exact nearest of the original. `--sprite-mode identity` stays the reference,
+  `epx`/`scalefx`/`hqx` — the sweep candidates; the mode is recorded in
+  `meta/recipe.json`, `reproduce ×4` re-derives the bank in the same mode. The
+  RGBA8 + zstd transport does not change (G2′). Bank: `sources_x2` 201.2 MiB,
+  `sources_x4` 488.8 MiB; `unit_sprite` 6.9/16.2 MiB.
+- **Portraits — a separate directory, not the bank.** `art-bank portraits` exports
+  identity RGBA (the `FRAMEPIC` window palette, full brightness) to
   `max-brh-assets/hd/portraits/<RES>/{portrait.png,frames/}` + `manifest.json`:
-  **70** статичных `P_*` (300×240) и **70** FLC (1085 кадров, 128×128), у
-  `MASTER` ресурсов `P_MASTER`/`F_MASTER` нет. Контракт тегов:
-  `unit_portrait_<RES>_x<S>` / `unit_portrait_<RES>_f<NNN>_x<S>`; подмена в
-  клиент **не подключена** (R5-расширение `remaster-hd.md`), файлы — заготовка
-  для ручного ремастера владельца.
-- **AI по интерфейсу — эксперимент, не банк.** `preview-ui` выгружает 536
-  картинок исходного размера (identity RGBA на magenta), `quantize-ui` принимает
-  внешний x4-выход Real-ESRGAN и квантует каждый тексель в **собственную палитру
-  картинки** с маской оригинала (`coverage_mismatch = 0`, `palette_escapes = 0`);
-  A/B-листы и отчёт — артефакты `build/`/`target/`. В банк AI-выход не попадает:
-  `encode`/`check` увидят его только после `freeze` осознанным решением.
+  **70** static `P_*` (300×240) and **70** FLC (1085 frames, 128×128); `MASTER`
+  has no `P_MASTER`/`F_MASTER` resources. Tag contract:
+  `unit_portrait_<RES>_x<S>` / `unit_portrait_<RES>_f<NNN>_x<S>`; the substitution
+  is **not wired** into the client (the R5 extension in `remaster-hd.md`), the
+  files are a blank for the owner's manual remaster.
+- **AI for the interface — an experiment, not the bank.** `preview-ui` dumps the
+  536 source-size images (identity RGBA on magenta), `quantize-ui` takes an
+  external x4 output of Real-ESRGAN and quantizes every texel into **the image's
+  own palette** with the original's mask (`coverage_mismatch = 0`,
+  `palette_escapes = 0`); the A/B sheets and the report are `build/`/`target/`
+  artifacts. The AI output does not enter the bank: `encode`/`check` will see it
+  only after a `freeze` by a deliberate decision.
 
 
 
-- **(a) Индекс-спрайты: закрыто в Фазе 1.** Реализован вариант b — zstd/RGBA
-  для индекс-домена: точный `R` без UASTC-дрейфа. R2 пишет RGBA8-KTX2 с
-  `KTX_SS_ZSTD` (все `unit_sprite_*`, ×2 и ×4), R1 инфлейтит его без
-  Basis-транскодера; `encode`/`check` переведены на per-tag transport
-  (`TagPlan`), гейт Г2′ проверяет бит-в-бит. Цена по VRAM измерена в
-  `art-bank/README.md` (×2-спрайты +23.4 МиБ `HdStats`; decoded RGBA-буфер
-  ~+47 МиБ по консервативной оценке плана, но resident-учёт — 2 байта/тексель).
-- **(b) Manifest compaction.** `remaster-manifest.json` — 15.9 МиБ до решения
-  (с ×2-спрайтами), **14.6 МиБ** после пропуска ×2-индекс-спрайтов (≈846 байт на
-  тег: `source` + два варианта с хешами), и парсится целиком при каждом
-  HD-запуске (`RemasterManifest::load`). Варианты: бинарный формат
-  (bincode/postcard), zstd-обёртка, ленивые секции (per-class/per-scale shards +
-  маленький индекс) — с замером времени старта и памяти. Делать после
-  стабилизации пайплайна (Фазы 1–3), не в Фазе 0.
+- **(a) Index sprites: closed in Phase 1.** Variant b is implemented — zstd/RGBA
+  for the index domain: exact `R` without UASTC drift. R2 writes an RGBA8 KTX2
+  with `KTX_SS_ZSTD` (all `unit_sprite_*`, ×2 and ×4), R1 inflates it without the
+  Basis transcoder; `encode`/`check` are switched to a per-tag transport
+  (`TagPlan`), gate G2′ checks bit for bit. The VRAM cost is measured in
+  `art-bank/README.md` (×2 sprites +23.4 MiB of `HdStats`; the decoded RGBA
+  buffer ~+47 MiB per the plan's conservative estimate, but the resident
+  accounting is 2 bytes/texel).
+- **(b) Manifest compaction.** `remaster-manifest.json` — 15.9 MiB before the
+  decision (with ×2 sprites), **14.6 MiB** after skipping the ×2 index sprites
+  (≈846 bytes per tag: `source` + two variants with hashes), and it is parsed in
+  full on every HD launch (`RemasterManifest::load`). Options: a binary format
+  (bincode/postcard), a zstd wrapper, lazy sections (per-class/per-scale shards +
+  a small index) — with a measurement of the startup time and memory. Do it
+  after the pipeline stabilizes (Phases 1–3), not in Phase 0.
 
-## Риски
+## Risks
 
-мерцание анимаций (AI только статика/герои-эксперимент; маякам/дрели — запрет), швы тайлов (листы+проверка краёв), VRAM ×4 (ленивые фоны, дефолт S=2), дрейф командных слотов (ограничение множества индексов), редакторы портят R-канал (Aseprite индексированный).
+animation flicker (AI for statics only / a heroes experiment; beacons/drills —
+— forbidden), tile seams (sheets + edge checking), VRAM ×4 (lazy backgrounds,
+default S=2), team slot drift (the index set limitation), editors spoil the
+R channel (indexed Aseprite).
+
