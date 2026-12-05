@@ -1,92 +1,92 @@
-# portraits — каталог портретов юнитов (identity-превью для ручного ремастера)
+# portraits — the unit-portrait directory (the identity previews for the manual remaster)
 
-Отдельный каталог **вне HD-банка**: портреты не кодируются, не фризятся и не
-подключаются к клиенту. Владелец ремастерит их сам; здесь лежит исходная
-картинка в полном цвете и зафиксированный контракт тегов, под который позже
-ляжет подмена.
+A separate directory **outside the HD bank**: the portraits are not encoded, not frozen and not
+wired to the client. The owner remasters them personally; here lies the source
+picture in full color and the fixed tag contract, under which the
+substitution will be laid later.
 
 ```
 max-brh-assets/hd/portraits/
-├── README.md                  этот файл (контракт)
-├── manifest.json              RES → теги, размеры, SHA-256 (генерируется)
+├── README.md                  this file (the contract)
+├── manifest.json              RES → the tags, the sizes, SHA-256 (generated)
 ├── TANK/
-│   ├── portrait.png           статичный портрет P_* (300×240)
-│   └── frames/000.png …       кадры FLC-анимации (128×128)
+│   ├── portrait.png           the static P_* portrait (300×240)
+│   └── frames/000.png …       the FLC-animation frames (128×128)
 ├── BOMBER/…
 └── …
 ```
 
-## Контракт тегов
+## The tag contract
 
-| класс | тег | пример |
+| class | tag | an example |
 |---|---|---|
-| статичный портрет | `unit_portrait_<RES>_x<S>` | `unit_portrait_TANK_x2` |
-| кадр FLC-анимации | `unit_portrait_<RES>_f<NNN>_x<S>` | `unit_portrait_TANK_f007_x4` |
+| the static portrait | `unit_portrait_<RES>_x<S>` | `unit_portrait_TANK_x2` |
+| an FLC-animation frame | `unit_portrait_<RES>_f<NNN>_x<S>` | `unit_portrait_TANK_f007_x4` |
 
-* `<RES>` — токен записи `SC_UNITS` (совпадает с ресурсом тела у 92 из 93 типов;
-  у `MASTER` ресурса тела нет). Это ключ папки и первая часть каждого тега.
-* `<S>` — масштаб презентации: `2` или `4` (та же кратность, что у банка
-  `chrome_<RES>_x<S>`/`unit_sprite_*_x<S>`). Файлы каталога — **исходное
-  разрешение** (масштаб 1, identity); манифест перечисляет целевые теги для
-  `S = 2` и `S = 4`.
-* `<NNN>` — номер кадра FLC с нуля, три цифры: `000`, `001`, …; порядок кадров
-  совпадает с `Flic::decode_all` (`max_assets::flic`), то есть с порядком
-  проигрывания `WINDOW_CORNER_FLIC`.
+* `<RES>` — the `SC_UNITS` entry token (matching the body resource for 92 of the 93 types;
+  `MASTER` has no body resource). It is the folder key and the first part of every tag.
+* `<S>` — the presentation scale: `2` or `4` (the same multiples as the bank's
+  `chrome_<RES>_x<S>`/`unit_sprite_*_x<S>`). The directory files are at the **source
+  resolution** (scale 1, identity); the manifest lists the target tags for
+  `S = 2` and `S = 4`.
+* `<NNN>` — the zero-based FLC frame number, three digits: `000`, `001`, …; the frame order
+  matches `Flic::decode_all` (`max_assets::flic`), i.e. the playback order of
+  `WINDOW_CORNER_FLIC`.
 
-Источники: статичный портрет — `BigImage` `P_*` из `MAX.RES`; кадры — запись
-`F_*`, тело которой является ASCIIZ-именем файла `*.FLC` рядом с `MAX.RES`.
+The sources: the static portrait — the `P_*` `BigImage` from `MAX.RES`; the frames — the
+`F_*` entry whose body is the ASCIIZ name of a `*.FLC` file next to `MAX.RES`.
 
-## Палитра и представление
+## The palette and the representation
 
-Пиксели в каталоге — **RGBA, полная яркость**: индексы раскрыты палитрой окна
-`FRAMEPIC` (системной палитрой игры), альфа `255`. Это ровно то, что видит
-игрок: оригинал рисует `P_*` с `palette_from_image = false`, а FLC — с
-`load_flic_palette = 0`. Поэтому:
+The pixels in the directory are **RGBA, full brightness**: the indices are expanded by the window
+palette `FRAMEPIC` (the game's system palette), the alpha `255`. That is exactly what the
+player sees: the original draws `P_*` with `palette_from_image = false`, and the FLC — with
+`load_flic_palette = 0`. Therefore:
 
-* собственная палитра `P_*` **не** применяется (у `P_TANK` индекс 19 в ней —
-  маджента, в игре он не используется);
-* палитровые чанки FLC **не** применяются (анимация идёт через палитру окна);
-* прозрачности у портретов нет: `A = 255` у всех текселей (портрет рисуется на
-  чёрном окне и закрывает его целиком).
+* the `P_*` own palette is **not** applied (in it `P_TANK`'s index 19 —
+  a magenta, unused in the game);
+* the FLC palette chunks are **not** applied (the animation runs through the window palette);
+* the portraits have no transparency: `A = 255` on all the texels (a portrait is drawn on
+  a black window and covers it entirely).
 
-## Состав (оригинальные данные)
+## The composition (the original data)
 
-| что | число |
+| what | the count |
 |---|---:|
-| юнитов с портретом/анимацией | 70 |
-| статичных `P_*` (300×240) | 70 |
-| FLC-анимаций (`F_*` → `*.FLC`, 128×128) | 70 |
-| кадров FLC всего | 1085 |
-| анимированных FLC (больше одного кадра) | 35 |
+| the units with a portrait/animation | 70 |
+| the static `P_*` (300×240) | 70 |
+| the FLC animations (`F_*` → `*.FLC`, 128×128) | 70 |
+| the FLC frames total | 1085 |
+| the animated FLCs (more than one frame) | 35 |
 
-`P_MASTER` и `F_MASTER` в `MAX.RES` отсутствуют (как `MASTER`/`S_MASTER` у
-спрайтов), поэтому `MASTER` в каталог не попадает. Остальные 22 записи
-`SC_UNITS` — не юниты (обломки, мины, ракеты, эффекты) и портретов не имеют.
-Полный список пропусков с причинами — в `manifest.json` (`missing`).
+`P_MASTER` and `F_MASTER` are absent from `MAX.RES` (like the sprites' `MASTER`/`S_MASTER`),
+so `MASTER` does not get into the directory. The other 22 `SC_UNITS` entries
+are not units (debris, mines, rockets, effects) and have no portraits.
+The full skip list with the reasons — in `manifest.json` (`missing`).
 
-## Как перегенерировать
+## How to regenerate
 
-Из `max-brh-qa-tools/art-bank` (нужен `max-original/MAX.RES` и `*.FLC`):
+From `max-brh-qa-tools/art-bank` (the `max-original/MAX.RES` and `*.FLC` are needed):
 
 ```sh
 cargo run --release -- portraits
 ```
 
-Команда перезаписывает PNG и `manifest.json`, сначала удаляя старые PNG (чтобы
-изменившееся число кадров не оставило хвост). `--out DIR` меняет каталог.
+The command rewrites the PNGs and `manifest.json`, first deleting the old PNGs (so a
+changed frame count leaves no tail). `--out DIR` changes the directory.
 
-## Как подменять (когда владелец отремастерит)
+## How to substitute (when the owner remasters)
 
-1. Нарисовать картинку в **любом** размере, кратном исходному, и положить её
-   под тем же именем (`<RES>/portrait.png`, `<RES>/frames/<NNN>.png`).
-2. При кодировании использовать тег из `manifest.json` для нужного `S`:
+1. Draw a picture at **any** size that is a multiple of the source and put it
+   under the same name (`<RES>/portrait.png`, `<RES>/frames/<NNN>.png`).
+2. When encoding, use the tag from `manifest.json` for the needed `S`:
    `unit_portrait_<RES>_x<S>` / `unit_portrait_<RES>_f<NNN>_x<S>`.
-3. Само подключение (загрузчик меню/HUD, `max_assets::remaster`,
-   кодирование в `encode`) **не сделано** и в этот этап не входит — каталог
-   является заготовкой. Контракт тегов стабилен: подмена совместима по тегам,
-   менять имена не нужно.
+3. The wiring itself (the menu/HUD loader, `max_assets::remaster`,
+   the `encode` encoding) is **not done** and is not part of this stage — the directory
+   is a scaffold. The tag contract is stable: the substitution is tag-compatible,
+   no name changes are needed.
 
-Важно: статичный портрет и FLC-анимация — **разные** картинки одного юнита
-(300×240 и 128×128); тег различает их суффиксом `_f<NNN>`. HUD-портрет в игре —
-именно FLC (панель `WINDOW_CORNER_FLIC`), а `P_*` — портрет меню постройки/главного
-меню.
+Important: the static portrait and the FLC animation are **different** pictures of one unit
+(300×240 and 128×128); the tag tells them apart by the `_f<NNN>` suffix. The in-game HUD portrait —
+exactly the FLC (the `WINDOW_CORNER_FLIC` panel), and `P_*` — the build-menu/main
+menu portrait.
