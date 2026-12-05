@@ -1,15 +1,14 @@
 * text=auto
 *.ini text eol=crlf
 *.RES binary
-# Golden-кадры QA (слой 3): бинарные PNG, никакой нормализации переводов строк.
+# QA golden frames (layer 3): binary PNG, no line-ending normalization.
 *.png binary
-# QA-скрипты (слой 2) — всегда LF, чтобы читались одинаково на Windows и в CI.
+# QA scripts (layer 2) — always LF, so they read the same on Windows and in CI.
 *.qa text eol=lf
-# Shell-скрипты — всегда LF. С core.autocrlf=true (Windows-хост) checkout даёт
-# CRLF, и `bash ci.sh` / `release.sh` / `max-brh-cicd/scripts/*.sh` падают на `\r` в
-# шебанге и в конце строк.
+# Shell scripts — always LF. With core.autocrlf=true (Windows host) a checkout
+# yields CRLF, and `bash ci.sh` / `release.sh` / `max-brh-cicd/scripts/*.sh` fail on `\r`
+# in the shebang and at the end of lines.
 *.sh text eol=lf
 # insta snapshots — always LF: the snapshot body is compared as text, and a CI
 # checkout (Linux) must see the same bytes as a Windows working copy.
 *.snap text eol=lf
-
