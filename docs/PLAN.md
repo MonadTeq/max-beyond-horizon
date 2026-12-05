@@ -293,13 +293,14 @@ far from alpha. Goals are closed only after the owner's explicit confirmation
   corresponding design changes; each removal must keep the gate green and
   the CRC/golden at zero diff.
 - **`HARD-DEBT-1` — the grandfathered files over the 800-line limit
-  (opened 2026-12-06, when the hard requirements were canonized).**
+  (opened 2026-12-06, when the hard requirements were canonized; CLOSED
+  2026-12-06).**
   `development/hard-requirements.md` HR-2.2: the non-test code of a source
-  file must not exceed 800 lines. The files above the limit are
-  **grandfathered**. **The review condition:** when a grandfathered file is
-  touched (its non-test code changes), it must be split below the limit in
-  the same change, behavior-neutral (CRC/golden zero diff); batch splitting
-  is forbidden (the same policy as the B2 and CLIPPY debt items) except by
+  file must not exceed 800 lines. The files above the limit were
+  **grandfathered**. **The review condition:** when a grandfathered file was
+  touched (its non-test code changed), it had to be split below the limit in
+  the same change, behaviour-neutral (CRC/golden zero diff); batch splitting
+  was forbidden (the same policy as the B2 and CLIPPY debt items) except by
   an explicit owner decision.
   - **Batch 1 — `max_core` (done, 2026-12-06, owner decision).** All 29
     grandfathered files of `crates/max_core` are split below the limit,
@@ -313,9 +314,19 @@ far from alpha. Goals are closed only after the owner's explicit confirmation
     session input, the launcher and the app loop, the network/local
     session, the QA runner and script parser, and the window menus —
     see `crates/max_app/FILES.md` for the module map.
-  - **Remaining: 32 files** in `max_render`, `max_assets`, `max_net`,
-    `max_drivers`, `max_ai_llm`, `max_types` and `qa/tools` — their rows
-    in `hard-requirements.md` §8 stay grandfathered and are split on
-    touch. Test-only files (`tests/`, `*_tests.rs`, `scenario_tests/`) are
+  - **Batch 3 — the remaining crates (done, 2026-12-06, owner decision).**
+    All 32 remaining grandfathered files are split below the limit,
+    behaviour-neutral (CRC/golden zero diff): `max_render` (7: the SDL
+    window, the GPU presenter, HD sprites and chrome, the UI theme, the
+    palette and the `gpu_aa` example), `max_assets` (4: MVE, FLIC, the data
+    inventory and sprites), `max_net` (3: host, session and the command
+    codec), `max_drivers` (3: the behavior-tree engine, its profiles and
+    heuristics), `max_ai_llm` (4: prompt, driver, client and reply),
+    `max_types` (1: enums) and `qa/tools` (10: art-bank, the resource
+    exporter and viewer) — see each crate's `FILES.md` for the module map.
+  - **Debt closed:** no repository file exceeds 800 non-test lines;
+    `hard-requirements.md` §8 is empty, `cicd/scripts/check_file_sizes.py`
+    carries an empty grandfather list and CI enforces the lock on every
+    push. Test-only files (`tests/`, `*_tests.rs`, `scenario_tests/`) are
     exempt from the limit; the `src/` integration-test clusters stay on
     their own track (§8 "Test audit").

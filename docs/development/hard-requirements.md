@@ -49,9 +49,9 @@ Detailed guidance stays in the canonical documents cited per item.
   source file must not exceed 800 lines. Test code — `#[cfg(test)]`
   regions and the side files they include (`*_tests.rs`) — does not count
   toward the limit; test-only files are exempt. New files enter below the
-  limit. Existing files above it are grandfathered (§8, ticket
-  `HARD-DEBT-1`, `PLAN.md` §8) and are split **on touch**,
-  behavior-neutral (CRC/golden zero diff).
+  limit. Files that were above it were grandfathered and split **on touch**,
+  behavior-neutral (CRC/golden zero diff); the §8 list is now empty (batch 3,
+  `HARD-DEBT-1` in `PLAN.md` §8).
 - **HR-2.3 Tests in the right place by type.** Unit tests — `#[cfg(test)]`
   next to the code in `src/`; integration tests — the crate's `tests/*.rs`,
   through the public API only, never in `src/`; golden/CRC — `qa/golden/`
@@ -193,86 +193,20 @@ A violation blocks the change (commit, PR, approval) until it is fixed.
 
 ## 8. Grandfathered files (over the 800-line limit)
 
-- The 32 files listed below exceed HR-2.2 today and are **grandfathered**:
-  they are not split now. Ticket — `HARD-DEBT-1` (`PLAN.md` §8).
-  Batch 1 (`max_core`, 29 files) and batch 2 (`max_app`, 32 files) were
-  split below the limit and their rows are removed from this list
-  (December 2026).
-- **The review condition:** when a grandfathered file is touched (any
-  change to its non-test code), it must be split below the limit in the
-  same change, behavior-neutral (CRC/golden zero diff). Batch splitting is
-  forbidden — the same policy as the B2 and CLIPPY debt items — except by
-  an explicit owner decision (batch 1: `max_core`, batch 2: `max_app`,
-  `PLAN.md` `HARD-DEBT-1`).
-- **Measurement:** non-test line counts measured 2026-12-06 by skipping
-  `#[cfg(test)]` regions and side files (`*_tests.rs`). Counts drift as the
-  code changes; the grandfathered status is per file, and the split
-  criterion is the live count at touch time. Test-only files (`tests/`,
-  `*_tests.rs`, `scenario_tests/`) are exempt from HR-2.2.
-
-### 8.1 `max_render` (7 files)
-
-| File | Non-test lines |
-|---|---|
-| `src/sdl_window.rs` | 2034 |
-| `src/gpu_present.rs` | 1724 |
-| `src/hd_sprites.rs` | 1318 |
-| `examples/gpu_aa.rs` | 1290 |
-| `src/hd_chrome.rs` | 946 |
-| `src/ui.rs` | 932 |
-| `src/palette.rs` | 872 |
-
-### 8.2 `max_assets` (4 files)
-
-| File | Non-test lines |
-|---|---|
-| `src/mve.rs` | 2524 |
-| `src/flic.rs` | 1140 |
-| `src/inventory.rs` | 1073 |
-| `src/sprite.rs` | 940 |
-
-### 8.3 `max_net` (3 files)
-
-| File | Non-test lines |
-|---|---|
-| `src/host.rs` | 1203 |
-| `src/session.rs` | 939 |
-| `src/wire/command.rs` | 874 |
-
-### 8.4 `max_drivers` (3 files)
-
-| File | Non-test lines |
-|---|---|
-| `src/bt/tree.rs` | 2946 |
-| `src/bt/profile.rs` | 1320 |
-| `src/bt/heuristics.rs` | 828 |
-
-### 8.5 `max_ai_llm` (4 files)
-
-| File | Non-test lines |
-|---|---|
-| `src/prompt.rs` | 1069 |
-| `src/driver.rs` | 1007 |
-| `src/client.rs` | 883 |
-| `src/reply.rs` | 814 |
-
-### 8.6 `max_types` (1 file)
-
-| File | Non-test lines |
-|---|---|
-| `src/enums.rs` | 1075 |
-
-### 8.7 `qa/tools` (10 files)
-
-| File | Non-test lines |
-|---|---|
-| `art-bank/src/main.rs` | 1679 |
-| `max-resources-exporter/src/export.rs` | 1505 |
-| `art-bank/src/check.rs` | 1286 |
-| `max-resources-exporter/src/png.rs` | 1087 |
-| `max-resources-viewer/src/png.rs` | 1080 |
-| `art-bank/src/tile_scale.rs` | 1016 |
-| `max-resources-viewer/src/model.rs` | 963 |
-| `max-resources-viewer/src/ui.rs` | 904 |
-| `art-bank/src/extract.rs` | 843 |
-| `art-bank/src/scale.rs` | 807 |
+- **None.** The list is empty since 2026-12-06. Batch 1 (`max_core`, 29
+  files), batch 2 (`max_app`, 32 files) and batch 3 (`max_render`, 7;
+  `max_assets`, 4; `max_net`, 3; `max_drivers`, 3; `max_ai_llm`, 4;
+  `max_types`, 1; `qa/tools`, 10 — 32 files) were split below the limit,
+  behavior-neutral (CRC/golden zero diff), by explicit owner decision;
+  ticket `HARD-DEBT-1` (`PLAN.md` §8) is closed.
+- **The rule now:** a source file whose non-test code exceeds 800 lines is a
+  violation of HR-2.2/HR-7.4 — there is no grandfather clause left. A new
+  file enters below the limit, and a file that grows over the limit is split
+  in the same change.
+- **Measurement:** non-test line counts are measured by skipping
+  `#[cfg(test)]` regions and side files (`*_tests.rs`); the lock is
+  automated by `cicd/scripts/check_file_sizes.py` (CI gate). Test-only files
+  (`tests/`, `*_tests.rs`, `scenario_tests/`) are exempt from HR-2.2.
+- **History:** the "split on touch" policy allowed batch exceptions only by
+  an explicit owner decision; batches 1–3 are recorded in `PLAN.md`
+  `HARD-DEBT-1` (all 2026-12-06). No further batch exception is open.
