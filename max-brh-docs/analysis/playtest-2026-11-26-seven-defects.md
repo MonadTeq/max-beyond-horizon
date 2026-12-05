@@ -1,190 +1,197 @@
-# Ручной прогон 2026-11-26: семь дефектов (взрывы, путь юнита, меню, курсоры, ракеты, эффекты) — **сделано**
+# Manual run 2026-11-26: seven defects (explosions, unit route, menu, cursors, missiles, effects) — **done**
 
-Источник: ручной прогон владельца (7 дефектов). Сверка — `max-cpp-port` (Оракул Klei) и
-`max-original`/`max-original-dasm` (Оракул Interplay); оракулы не изменялись.
+Source: the owner's manual run (7 defects). Cross-check — `max-cpp-port` (Klei Oracle) and
+`max-original`/`max-original-dasm` (Interplay Oracle); the oracles were not modified.
 
-Формат каждого пункта: **Оракул** → **Расхождение** → **Исправление** → **Тест**.
+Each item follows the format: **Oracle** → **Divergence** → **Fix** → **Test**.
 
 ---
 
-## 1. Анимация взрывов зданий/юнитов слишком быстрая
+## 1. The explosion animation of buildings/units is too fast
 
-**Оракул.** `UnitsManager_ProgressExplosion` (`max-cpp-port/src/units_manager.cpp:4006-4036`):
-кадр листается только при `moved & 0x01`, то есть **раз в два тика обработки приказов**;
-тик задан `GameManager_IsTickDue` (`game_manager.cpp:5103`):
-`TickTimer_HaveTimeToThink(TIMER_FPS_TO_MS(24))` и `TIMER_FPS_TO_MS(fps)=1000/fps`
-(`timer.h:27`) → 42 мс. Значит кадр живёт `2 × 42 ≈ 83 мс`: `LNDEXPLD` (14 кадров,
-`frames.rs`) — `28 × 42 ≈ 1.17 с`, `BLDEXPLD` (28 кадров) — ~2.3 с.
+**Oracle.** `UnitsManager_ProgressExplosion` (`max-cpp-port/src/units_manager.cpp:4006-4036`):
+the frame advances only at `moved & 0x01`, i.e. **once per two order-processing ticks**;
+the tick is set by `GameManager_IsTickDue` (`game_manager.cpp:5103`):
+`TickTimer_HaveTimeToThink(TIMER_FPS_TO_MS(24))` and `TIMER_FPS_TO_MS(fps)=1000/fps`
+(`timer.h:27`) → 42 ms. So a frame lives `2 × 42 ≈ 83 ms`: `LNDEXPLD` (14 frames,
+`frames.rs`) — `28 × 42 ≈ 1.17 s`, `BLDEXPLD` (28 frames) — ~2.3 s.
 
-**Расхождение.** Шаг симуляции порта — фиксированные 60 Гц
-(`max_app/presentation.rs:26-29`), а `progress_explosion` листал кадр по `moved & 1`,
-то есть раз в два **своих** шага: 28 × 16.7 ≈ 0.47 с — в 2.5 раза быстрее оригинала.
+**Divergence.** The port's simulation step is a fixed 60 Hz
+(`max_app/presentation.rs:26-29`), and `progress_explosion` advanced the frame at
+`moved & 1`, i.e. once per two **of its own** steps: 28 × 16.7 ≈ 0.47 s — 2.5 times
+faster than the original.
 
-**Исправление.** `unit_order::EXPLOSION_FRAME_STEPS = 5` (один кадр на пять шагов 60 Гц
-= те же ~83 мс); `progress_explosion` сравнивает `moved % EXPLOSION_FRAME_STEPS`.
-Тот же счётчик используют смертельная анимация `INFANTRY`/`COMMANDO`
-(`units_manager.cpp:3932-3946`) и частицы `RKTSMOKE`/`TRPBUBLE` — они замедлились так же.
+**Fix.** `unit_order::EXPLOSION_FRAME_STEPS = 5` (one frame per five 60 Hz steps
+= the same ~83 ms); `progress_explosion` compares `moved % EXPLOSION_FRAME_STEPS`.
+The same counter is used by the `INFANTRY`/`COMMANDO` death animation
+(`units_manager.cpp:3932-3946`) and the `RKTSMOKE`/`TRPBUBLE` particles — they slowed
+down the same way.
 
-**CRC.** `moved`/`image_index` и время жизни эффекта входят в снапшот: сценарии с
-боем меняют `state_checksum`/digest'ы (`factory`, `combat` в `phase5_ai_determinism.rs`
-перепинены, запись в `ai-port-status.md`). Golden `combat-tb`/`missile-line` переснят.
+**CRC.** `moved`/`image_index` and the effect lifetime are part of the snapshot:
+combat scenarios change `state_checksum`/digests (`factory`, `combat` in
+`phase5_ai_determinism.rs` re-pinned, recorded in `ai-port-status.md`). Golden
+`combat-tb`/`missile-line` re-shot.
 
-**Тест.** `max_core/tests/phase2_frames.rs::explosion_frames_advance_every_five_ticks_and_despawn`
-(13 кадров `LNDEXPD` = 65 шагов, `removed_at == 65`), `phase2_unit_order`, `turn_based_combat`,
+**Test.** `max_core/tests/phase2_frames.rs::explosion_frames_advance_every_five_ticks_and_despawn`
+(13 `LNDEXPD` frames = 65 steps, `removed_at == 65`), `phase2_unit_order`, `turn_based_combat`,
 `unit_order_tests::explode_of_dying_infantry_reaches_destroy`, `game_tests::scripted_combat_replay_is_deterministic`.
 
-## 2. Путь юнита: стрелки-подсказки ходов и автодвижение
+## 2. Unit route: move hint arrows and auto-movement
 
-**Оракул.** `GameManager_RenderScanRangeIndicators` (`game_manager.cpp:936-951`):
-`unit->path->Draw(unit, window)` для выбранного своего видимого юнита;
-`GroundPath::Draw` (`groundpath.cpp:436-556`) считает остаток очков движения
-(`limited_speed = speed*4 + move_fraction`, диагональ — ×1.5) и рисует
-`Paths_DrawMarker` (`paths.cpp:376-395`) **зелёным** (`COLOR_GREEN`), пока очки этого
-хода не кончились, и **синим** (`COLOR_BLUE`) для клеток следующих ходов; маркер —
-треугольник из трёх линий по таблицам `Paths_8DirPointsArrayMarkerA/B/C`
-(`paths.cpp:37-44`). `AirPath::Draw` (`airpath.cpp:297-360`) — то же для воздушных.
-Приказ, отданный в свой ход, исполняется в конце хода: `GameManager_ProcessTick`
-(`game_manager.cpp:5144`) вызывает `UnitsManager_ProcessOrders` только когда
+**Oracle.** `GameManager_RenderScanRangeIndicators` (`game_manager.cpp:936-951`):
+`unit->path->Draw(unit, window)` for the selected own visible unit;
+`GroundPath::Draw` (`groundpath.cpp:436-556`) computes the remaining movement points
+(`limited_speed = speed*4 + move_fraction`, diagonal — ×1.5) and draws
+`Paths_DrawMarker` (`paths.cpp:376-395`) in **green** (`COLOR_GREEN`) while this
+turn's points last, and in **blue** (`COLOR_BLUE`) for the cells of later turns; the
+marker is a triangle of three lines per the `Paths_8DirPointsArrayMarkerA/B/C` tables
+(`paths.cpp:37-44`). `AirPath::Draw` (`airpath.cpp:297-360`) — the same for air.
+An order given on the own turn is executed at the end of the turn: `GameManager_ProcessTick`
+(`game_manager.cpp:5144`) calls `UnitsManager_ProcessOrders` only when
 `GameState != GAME_STATE_11_TURN_ACTIVE`.
 
-**Расхождение.** В порте не было стрелок — только зелёная линия после клика
-(`hud::draw_path_preview`), без деления на «этот ход / следующие» и без отрисовки
-уже поставленного пути.
+**Divergence.** The port had no arrows — only a green line after the click
+(`hud::draw_path_preview`), with no "this turn / later turns" split and no drawing
+of an already placed route.
 
-**Исправление.** `unit_order::path_markers` (порт `GroundPath::Draw`/`AirPath::Draw`,
-таблицы `PATH_MARKER_POINTS`), фасад `StateRef::path_markers`;
-`render::draw_path_markers` рисует треугольники цветами палитры окон
-(`COLOR_GREEN` = слот 2, `COLOR_BLUE` = слот 3) с масштабом зума как в C++
-(`offset * zoom / 64`); `render::draws_unit_path` повторяет условия оракула.
-Отрисовка включена и в окне 1:1 (`render_map`), и в процедурном HUD
-(`hud::render_hud`, цвета `PREVIEW_COLOR`/`PREVIEW_COLOR_BLUE`). Линия после клика
-осталась только как переходный вариант, пока тик не применил приказ.
+**Fix.** `unit_order::path_markers` (a port of `GroundPath::Draw`/`AirPath::Draw`,
+the `PATH_MARKER_POINTS` tables), the `StateRef::path_markers` facade;
+`render::draw_path_markers` draws the triangles in the window palette colors
+(`COLOR_GREEN` = slot 2, `COLOR_BLUE` = slot 3) with the C++ zoom scale
+(`offset * zoom / 64`); `render::draws_unit_path` repeats the oracle's conditions.
+Drawing is enabled both in the 1:1 window (`render_map`) and in the procedural HUD
+(`hud::render_hud`, colors `PREVIEW_COLOR`/`PREVIEW_COLOR_BLUE`). The line after the
+click remained only as a transition until the tick applies the order.
 
-**Наблюдение (не входило в объём).** В порте `GameStateType::TurnActive` не
-выставляется нигде (`game.rs`), поэтому шаг симуляции обрабатывает приказы и во время
-планирования: юнит начинает идти сразу после клика, а не в конце хода. Это отдельное
-расхождение модели хода со всем циклом приказов — требует отдельной задачи
-(влияет на все сценарии, CRC и golden); здесь пути и исполнение приказа при закрытии
-хода покрыты тестом, но gating `TurnActive` не менялся.
+**Observation (out of scope).** In the port `GameStateType::TurnActive` is never set
+(`game.rs`), so the simulation step processes orders during planning too: the unit
+starts walking right after the click instead of at the end of the turn. This is a
+separate divergence of the turn model from the whole order loop — it needs a separate
+task (it affects all scenarios, CRC and golden); here the routes and the order
+execution at turn close are covered by a test, but the `TurnActive` gating did not change.
 
-**Тест.** `max_app/tests/playtest_fixes.rs::route_arrows_split_this_turn_from_later_turns`
-(12 клеток, часть зелёная, часть синяя, цель всегда зелёная, все стрелки на восток,
-в кадре есть цвета слотов 2 и 3);
-`an_ordered_route_survives_the_turn_end_and_is_walked` (после клика появляются стрелки,
-End Turn не теряет приказ, юнит проходит маршрут).
+**Test.** `max_app/tests/playtest_fixes.rs::route_arrows_split_this_turn_from_later_turns`
+(12 cells, some green, some blue, the destination always green, all arrows pointing
+east, the frame contains slots 2 and 3 colors);
+`an_ordered_route_survives_the_turn_end_and_is_walked` (after the click the arrows
+appear, End Turn does not lose the order, the unit walks the route).
 
-## 3. Скролл карты не закрывал меню команд
+## 3. Map scroll did not close the command menu
 
-**Оракул.** `GameManager_UpdateMainMapView` (`game_manager.cpp:1745-1775`): после
-**успешного** `MAP_VIEW_ZOOM`/`MAP_VIEW_CENTER`/`MAP_VIEW_SCROLL` вызывается
-`GameManager_DeinitPopupButtons(false)` (`:1769`).
+**Oracle.** `GameManager_UpdateMainMapView` (`game_manager.cpp:1745-1775`): after a
+**successful** `MAP_VIEW_ZOOM`/`MAP_VIEW_CENTER`/`MAP_VIEW_SCROLL`,
+`GameManager_DeinitPopupButtons(false)` is called (`:1769`).
 
-**Расхождение.** Порт закрывал меню команд только по Esc/пункту меню; карта
-прокручивалась под висящими кнопками.
+**Divergence.** The port closed the command menu only on Esc/a menu item; the map
+scrolled under the hanging buttons.
 
-**Исправление.** `App::deinit_popup_buttons()`; вызовы — в `update_scroll`
-(только когда камера реально сдвинулась), в `follow_selected_unit`, в кликах по
-миникарте (оба режима HUD) и в кнопках зума/центра панели (`ui.rs`).
+**Fix.** `App::deinit_popup_buttons()`; calls — in `update_scroll` (only when the
+camera actually moved), in `follow_selected_unit`, in minimap clicks (both HUD
+modes) and in the panel zoom/center buttons (`ui.rs`).
 
-**Тест.** `playtest_fixes.rs::scrolling_the_map_closes_the_unit_menu`,
+**Test.** `playtest_fixes.rs::scrolling_the_map_closes_the_unit_menu`,
 `a_hover_without_scrolling_keeps_the_menu_open`, `zooming_closes_the_unit_menu`.
 
-## 4. Курсор-рука над кликабельными элементами меню
+## 4. The hand cursor over clickable menu elements
 
-**Оракул.** `Cursor_GetDefaultWindowCursor` (`cursor.cpp:57-73`) — все окна
-(меню, панели, попапы) дают `CURSOR_HAND` (`HANDPTR`), свои курсоры есть только у
-карты (`CURSOR_MAP`) и полос прокрутки; `popupmenu.cpp:40` — `Cursor_SetCursor(CURSOR_HAND)`.
+**Oracle.** `Cursor_GetDefaultWindowCursor` (`cursor.cpp:57-73`) — all windows
+(menus, panels, popups) give `CURSOR_HAND` (`HANDPTR`); only the map
+(`CURSOR_MAP`) and scroll bars have their own cursors; `popupmenu.cpp:40` —
+`Cursor_SetCursor(CURSOR_HAND)`.
 
-**Расхождение.** Попап команд юнита/здания висит **над окном карты**, и
-`session_cursor` отдавал для него курсор карты (`UNIT_GO`/`MAP`), а не руку.
+**Divergence.** The unit/building command popup hangs **over the map window**, and
+`session_cursor` returned the map cursor (`UNIT_GO`/`MAP`) for it instead of the hand.
 
-**Исправление.** `cursor::open_window_cursor`: попап команд (`UnitMenu::rect`) —
-рука над доступным пунктом; модальные окна (`BuildMenu`, `TransferMenu`,
-`AllocMenu`, `UpgradeMenu`, `ResearchMenu`, `UnitStats`, самоуничтожение, пауза,
-save-load, preferences, help) — рука по всему окну (как `Cursor_SetCursor(CURSOR_HAND)`
-в конструкторах меню).
+**Fix.** `cursor::open_window_cursor`: the command popup (`UnitMenu::rect`) — the hand
+over an available item; modal windows (`BuildMenu`, `TransferMenu`, `AllocMenu`,
+`UpgradeMenu`, `ResearchMenu`, `UnitStats`, self-destruct, pause, save-load,
+preferences, help) — the hand over the whole window (as `Cursor_SetCursor(CURSOR_HAND)`
+in the menu constructors).
 
-**Тест.** `playtest_fixes.rs::the_cursor_is_a_hand_over_enabled_menu_items_and_no_go_over_disabled`,
+**Test.** `playtest_fixes.rs::the_cursor_is_a_hand_over_enabled_menu_items_and_no_go_over_disabled`,
 `the_cursor_is_a_hand_over_panel_buttons_and_no_go_over_inactive_areas`.
 
-## 5. Запрещающий курсор над неинтерактивными элементами
+## 5. The forbidden cursor over non-interactive elements
 
-**Оракул.** Запрещающий вид — `CURSOR_UNIT_NO_GO` (`UNIT_NGO`, красный знак);
-C++ отдаёт его для недоступных действий (`GameManager_GetWindowCursor`,
-`game_manager.cpp:4242-4310`: `CURSOR_UNIT_NO_GO` при недопустимом приказе).
+**Oracle.** The forbidden look is `CURSOR_UNIT_NO_GO` (`UNIT_NGO`, a red sign);
+C++ returns it for unavailable actions (`GameManager_GetWindowCursor`,
+`game_manager.cpp:4242-4310`: `CURSOR_UNIT_NO_GO` for an invalid order).
 
-**Расхождение.** Над неактивными пунктами попапа и над неинтерактивными зонами окна
-(статистика, журнал, координаты, счётчик хода) порт показывал руку/курсор карты.
+**Divergence.** Over the popup's inactive items and over the window's non-interactive
+zones (statistics, log, coordinates, turn counter) the port showed the hand/map cursor.
 
-**Исправление.** Недоступный пункт попапа (`UnitMenuItem::enabled == false`) →
-`CursorId::UnitNoGo`; точка вне карты и вне кнопок/миникарты в окне 1:1 →
-`CursorId::UnitNoGo` (интерактивные элементы — только кнопки панели, миникарта,
-кнопки HUD и попапы).
+**Fix.** An unavailable popup item (`UnitMenuItem::enabled == false`) →
+`CursorId::UnitNoGo`; a point outside the map and outside the buttons/minimap in the
+1:1 window → `CursorId::UnitNoGo` (interactive elements are only the panel buttons,
+the minimap, the HUD buttons and popups).
 
-**Тест.** те же два теста курсоров (ветка `disabled` и зона `STAT_WINDOW`).
+**Test.** the same two cursor tests (the `disabled` branch and the `STAT_WINDOW` zone).
 
-## 6. Ракеты летят задом-наперёд
+## 6. Missiles fly backwards
 
-**Оракул.** `UnitInfo::PrepareFire` (`unitinfo.cpp:4749-4788`):
-`unit_angle = UnitsManager_GetFiringAngle(...)` — **16 направлений** (`units_manager.cpp:1767`,
-0..15), для `ALNMISSL` дополнительно `× 2` (`:4783-4785`, `D_ALNMISSL` — 32 кадра);
-`UnitsManager_DeployUnit(..., unit_angle, ...)` → `UnitInfo::UnitInfo` хранит угол как
-есть (`unitinfo.cpp:188`) и рисует `image_index = image_base + angle` (`:285`).
-`UnitInfo::Attack` делит угол на два для цели (`:2730`). Снаряд не поворачивает:
-`AirPath` берёт `m_angle = unit->angle` (`airpath.cpp:52-59`), `Paths_UpdateAngle`
-возвращает `false` при совпадении.
+**Oracle.** `UnitInfo::PrepareFire` (`unitinfo.cpp:4749-4788`):
+`unit_angle = UnitsManager_GetFiringAngle(...)` — **16 directions** (`units_manager.cpp:1767`,
+0..15), for `ALNMISSL` additionally `× 2` (`:4783-4785`, `D_ALNMISSL` — 32 frames);
+`UnitsManager_DeployUnit(..., unit_angle, ...)` → `UnitInfo::UnitInfo` stores the angle
+as is (`unitinfo.cpp:188`) and draws `image_index = image_base + angle` (`:285`).
+`UnitInfo::Attack` divides the angle by two for the target (`:2730`). The projectile
+does not turn: `AirPath` takes `m_angle = unit->angle` (`airpath.cpp:52-59`),
+`Paths_UpdateAngle` returns `false` on a match.
 
-**Расхождение.** Порт сохранял `particle.angle = angle & 0x07`: угол выстрела
-схлопывался в 8 направлений, выстрел на юг (8) рисовался кадром «север» (0) —
-снаряд летел задом-наперёд; `Attack` получал `angle / 2` от усечённого угла.
-Дополнительно `render::unit_frame_index_for_angle` маскировал угол `% 8`, а
-`App::visual_angle` подменял угол снаряда 8-направленным углом визуального сегмента.
+**Divergence.** The port stored `particle.angle = angle & 0x07`: the firing angle
+collapsed into 8 directions, a shot to the south (8) was drawn with the "north"
+frame (0) — the projectile flew backwards; `Attack` received `angle / 2` of the
+truncated angle. Additionally `render::unit_frame_index_for_angle` masked the angle
+`% 8`, and `App::visual_angle` replaced the projectile angle with the 8-direction
+angle of the visual segment.
 
-**Исправление.** `combat::prepare_fire` сохраняет 16-направленный угол как есть;
-`unit_frame_index_for_angle` использует угол без маски (кадр `image_base + angle`,
-как C++, с ограничением `min(last)`); `util::visual_angle` для
-`MISSILE_UNIT` всегда отдаёт угол запуска (снаряд не поворачивает).
+**Fix.** `combat::prepare_fire` stores the 16-direction angle as is;
+`unit_frame_index_for_angle` uses the angle without the mask (the frame
+`image_base + angle`, as C++, with the `min(last)` clamp); `util::visual_angle` for
+`MISSILE_UNIT` always returns the launch angle (the projectile does not turn).
 
-**Тест.** `max_core/src/combat_tests.rs::a_projectile_keeps_the_sixteen_direction_firing_angle`
-(4 стороны + диагональ + `ALNMISSL` = 16), `max_core/tests/turn_based_combat.rs`
-(следы/детерминизм), QA `missile-line` (`assert missile-line`: отклонение ≤ 1.5 px).
+**Test.** `max_core/src/combat_tests.rs::a_projectile_keeps_the_sixteen_direction_firing_angle`
+(4 sides + diagonal + `ALNMISSL` = 16), `max_core/tests/turn_based_combat.rs`
+(trails/determinism), QA `missile-line` (`assert missile-line`: deviation ≤ 1.5 px).
 
-## 7. Эффекты считаются юнитами в радаре
+## 7. Effects count as units in the radar
 
-**Оракул.** `UnitInfo::SpotByTeam` (`unitinfo.cpp:2833-2834`) вызывает `RadarPing()`,
-а `UnitInfo::RadarPing` (`unitinfo.cpp:3711-3717`) фильтрует уведомление:
+**Oracle.** `UnitInfo::SpotByTeam` (`unitinfo.cpp:2833-2834`) calls `RadarPing()`,
+and `UnitInfo::RadarPing` (`unitinfo.cpp:3711-3717`) filters the notification:
 `orders != ORDER_BUILD && orders != ORDER_CLEAR &&
 (!(flags & STATIONARY) || unit_type == LANDMINE || unit_type == SEAMINE) && (flags & SELECTABLE)`
-→ `GameManager_NotifyEvent(this, 0)` = «Enemy %s in radar range.»
-(`game_manager.cpp:3446-3469`). Эффекты (`LNDEXPLD`…`HITEXPLD`, `RKTSMOKE`,
-`TRPBUBLE`, обломки) имеют в `SC_UNITS` `STATIONARY` и не имеют `SELECTABLE`
+→ `GameManager_NotifyEvent(this, 0)` = "Enemy %s in radar range."
+(`game_manager.cpp:3446-3469`). Effects (`LNDEXPLD`…`HITEXPLD`, `RKTSMOKE`,
+`TRPBUBLE`, wreckage) have `STATIONARY` in `SC_UNITS` and lack `SELECTABLE`
 (`access.rs::UNIT_TYPE_PROPERTIES`, `0x0000_0206`).
 
-**Расхождение.** Порт отправлял отчет `EnemySpotted` для **каждого** `SpotByTeam`
-команды игрока: каждая очередь/взрыв давали «юнит "взрыв"/"пузырьки" в зоне радара»
-(видно в прежнем golden `combat-tb-trail.png`: «Enemy HITEXPLD in radar range.»).
+**Divergence.** The port sent the `EnemySpotted` report for **every** `SpotByTeam`
+of the player's team: every queue/explosion produced an "'explosion'/'bubbles' unit
+in radar range" message (visible in the old golden `combat-tb-trail.png`:
+"Enemy HITEXPLD in radar range.").
 
-**Исправление.** `ai::radar_ping_reports` — точный порт предиката `RadarPing`;
-`GameState::spot_by_team` пушит `spotted_reports` только при нём.
+**Fix.** `ai::radar_ping_reports` — an exact port of the `RadarPing` predicate;
+`GameState::spot_by_team` pushes `spotted_reports` only under it.
 
-**Тест.** `max_core/tests/enemy_halt.rs::spotted_effects_do_not_ping_the_radar`
-(7 типов эффектов) и `a_spotted_enemy_tank_still_pings_the_radar` (боевой юнит — пингует).
+**Test.** `max_core/tests/enemy_halt.rs::spotted_effects_do_not_ping_the_radar`
+(7 effect types) and `a_spotted_enemy_tank_still_pings_the_radar` (a combat unit —
+does ping).
 
 ---
 
-## Валидация
+## Validation
 
-* `cargo check --workspace` — зелёный.
-* `cargo nextest run -p max_core -p max_app --no-default-features` — **1868 тестов, 0 падений**
-  (сетевой `p2p::gate_g_*` — известный flaky, прошёл на повторе).
-* QA: все 23 сценария `max-brh-qa/scripts/*.qa` — **PASS**; `combat-tb`/`move-input` — PASS,
-  golden `combat-tb`, `missile-line`, `move-input`, `unit-menu`, `panels` — 0 пикселей дрейфа.
-* Перепин golden с обоснованием: `combat-tb` (11 кадров) и `missile-line` (3 кадра) —
-  изменились кадры взрыва (дефект 1), ориентация снаряда (дефект 6) и исчезло ложное
-  уведомление радара (дефект 7); на `combat-tb-trail` видно исчезновение
-  «Enemy HITEXPLD in radar range.».
-* `check_render_readonly.py` — PASS (слой рендера read-only).
-* **Замечание вне объёма:** golden `sp-tb-turn1` даёт дрейф 1.03 % **независимо** от этих
-  правок (проверено поочерёдным откатом `EXPLOSION_FRAME_STEPS`, фильтра `RadarPing`,
-  маски угла в рендере и стрелок пути — дрейф не меняется); эталон не переснимался,
-  чтобы не маскировать отдельную проблему кадра.
+* `cargo check --workspace` — green.
+* `cargo nextest run -p max_core -p max_app --no-default-features` — **1868 tests, 0 failures**
+  (the network `p2p::gate_g_*` — a known flaky, passed on retry).
+* QA: all 23 scenarios in `max-brh-qa/scripts/*.qa` — **PASS**; `combat-tb`/`move-input` — PASS,
+  golden `combat-tb`, `missile-line`, `move-input`, `unit-menu`, `panels` — 0 pixels of drift.
+* Golden re-pin with justification: `combat-tb` (11 frames) and `missile-line` (3 frames) —
+  the explosion frames changed (defect 1), the projectile orientation changed (defect 6)
+  and the false radar notification disappeared (defect 7); `combat-tb-trail` shows the
+  disappearance of "Enemy HITEXPLD in radar range.".
+* `check_render_readonly.py` — PASS (the render layer is read-only).
+* **Out-of-scope note:** golden `sp-tb-turn1` gives a 1.03 % drift **regardless** of these
+  fixes (checked by rolling back `EXPLOSION_FRAME_STEPS`, the `RadarPing` filter, the
+  render angle mask and the route arrows one by one — the drift does not change); the
+  reference was not re-shot so as not to mask a separate frame problem.
