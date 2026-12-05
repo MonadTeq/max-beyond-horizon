@@ -169,7 +169,7 @@ far from alpha. Goals are closed only after the owner's explicit confirmation
 
 | Area | Document |
 |---|---|
-| Agents and rules | [`AGENTS.md`](AGENTS.md), [`development/rust-programming-rules.md`](development/rust-programming-rules.md), [`development/architect-rules.md`](development/architect-rules.md), [`development/analyst-rules.md`](development/analyst-rules.md), [`development/agent-programmer.md`](development/agent-programmer.md) |
+| Agents and rules | [`AGENTS.md`](AGENTS.md), [`development/hard-requirements.md`](development/hard-requirements.md), [`development/rust-programming-rules.md`](development/rust-programming-rules.md), [`development/architect-rules.md`](development/architect-rules.md), [`development/analyst-rules.md`](development/analyst-rules.md), [`development/agent-programmer.md`](development/agent-programmer.md) |
 | Terms/style/oracles | [`glossary.md`](glossary.md) (§7 — the oracles), [`style-guide.md`](style-guide.md) |
 | Domain/classification | [`domain-map.md`](domain-map.md), [`object-classifier.md`](object-classifier.md), [`unit-properties.md`](unit-properties.md), [`unit-name-review.md`](unit-name-review.md) |
 | Client (goals/modes) | [`architecture/client/README.md`](architecture/client/README.md), [`architecture/client/plan-modes.md`](architecture/client/plan-modes.md) |
@@ -292,3 +292,16 @@ far from alpha. Goals are closed only after the owner's explicit confirmation
   `neg_cmp_op_on_partial_ord`, `large_enum_variant`) stay unless the
   corresponding design changes; each removal must keep the gate green and
   the CRC/golden at zero diff.
+- **`HARD-DEBT-1` — the grandfathered files over the 800-line limit
+  (opened 2026-12-06, when the hard requirements were canonized).**
+  `development/hard-requirements.md` HR-2.2: the non-test code of a source
+  file must not exceed 800 lines. The 92 existing files above the limit
+  are **grandfathered** — they are not split now. **The review
+  condition:** when a grandfathered file is touched (its non-test code
+  changes), it must be split below the limit in the same change,
+  behavior-neutral (CRC/golden zero diff); batch splitting is forbidden
+  (the same policy as the B2 and CLIPPY debt items). The full list with
+  measured line counts — `hard-requirements.md` §8. Test-only files
+  (`tests/`, `*_tests.rs`, `scenario_tests/`) are exempt from the limit;
+  the `src/` integration-test clusters stay on their own track (§8 "Test
+  audit").

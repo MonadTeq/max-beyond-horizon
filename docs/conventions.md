@@ -5,6 +5,9 @@
 > Amended 2026-12-05: final language rule (variant 1) — §2.3; this document
 > and `restructuring-plan.md` were translated to EN, UTF-8 without BOM before
 > Phase 1 (F1).
+> Amended 2026-12-06: the owner's hard requirements are canonized —
+> `development/hard-requirements.md` (§2.6); the grandfathered files over the
+> 800-line limit — ticket `HARD-DEBT-1` (PLAN.md §8).
 >
 > The compendium's role: **a reference index** beside the living detailed docs
 > (decision 1). Every item is a short norm + a link to the detailed source;
@@ -197,6 +200,29 @@ Norms (new, summary):
 - [C] The `presentation_gate` gate — the HD frame is a function of the
   source bytes (remaster-hd.md; `max_app/tests/presentation_gate.rs`).
 
+### 2.6 Hard requirements (non-negotiable)
+
+- [O] The owner's hard requirements for Rust code — binding for humans and
+  AI agents alike — are canonized in `development/hard-requirements.md`
+  (stable IDs HR-1.1–HR-7.x): language/encoding (EN, UTF-8 without BOM, no
+  mojibake, Unicode typographic punctuation `—`/`→`/`×`/`§`), file
+  structure (one responsibility, at most 800 non-test lines, tests in the
+  right place, data vs behavior), simulation invariants (oracles
+  read-only, CRC re-pin only against the oracle, Fair Play, no
+  `thread_rng`, `unsafe` with justification), quality gates (fmt, clippy
+  `-D warnings`, no dead links, Conventional Commits), agent rules
+  (integration tests never in `src/`, no oracle "improvement", performance
+  only with measurements, one commit — one task, the canon check before
+  approval, no memos in code), the pre-commit checklist (HR-6.1,
+  duplicated in `AGENTS.md`), and the blocker table (§7). On conflict with
+  any other norm — the hard requirements win; the conflict is escalated to
+  the owner.
+- [O] The document is owned by the owner (human); changes — only by an
+  owner decision. The existing files over the 800-line limit are
+  **grandfathered** (`hard-requirements.md` §8, ticket `HARD-DEBT-1` in
+  `PLAN.md` §8): they are split **on touch** (when their non-test code
+  changes), never as a batch, behavior-neutral (CRC/golden zero diff).
+
 ## 3. Tests
 
 ### 3.1 Pyramid and placement
@@ -322,6 +348,7 @@ Norms (new, summary):
   | `glossary.md`, `style-guide.md` | owner + Technical Writer |
   | `domain-map.md`, `object-classifier.md`, `unit-properties.md`, `unit-name-review.md` | Analyst (the only one) |
   | `development/rust-programming-rules.md` | owner (rules) |
+  | `development/hard-requirements.md` | owner (human) |
   | `development/architect-rules.md` | owner (rules); applied by the Architect |
   | `development/analyst-rules.md` | owner (rules); applied by the Analyst |
   | `development/test-organization.md` | owner + QA |

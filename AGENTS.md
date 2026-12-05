@@ -24,7 +24,8 @@ their roles, models, behavior and skills, plus the general working rules.
    `docs/glossary.md`,
    `docs/style-guide.md`, `docs/domain-map.md`,
    `docs/object-classifier.md`, `docs/unit-properties.md`,
-   `docs/unit-name-review.md`.
+   `docs/unit-name-review.md`,
+   `docs/development/hard-requirements.md`.
 2. **Do not modify the oracles** — the "Klei Oracle" (`origins/max-cpp-port/`) and the
    "Interplay Oracle" (`origins/max-original/` + `origins/max-original-dasm/`) — read them
    only, for cross-checking.
@@ -36,6 +37,8 @@ their roles, models, behavior and skills, plus the general working rules.
    applies to all agents: Rust code, `.sh`/`.ps1`/`.bat`, `.py`, configs).
    **Project documentation (`*.md`) — English, strictly UTF-8 without BOM**
    (owner decision 2026-12-05; in force since the moment this rule was fixed).
+   The full language/encoding hard requirements —
+   `docs/development/hard-requirements.md` §1 (HR-1.1–HR-1.4).
 7. **Tests — in the right place by type** (see `docs/development/
    test-organization.md`): unit — `#[cfg(test)]` in the same `src/*.rs`;
    integration (through the public API, `GameUniverse`/network/save-load) — in
@@ -45,6 +48,34 @@ their roles, models, behavior and skills, plus the general working rules.
    inspection are taken IN THE GAME (a session: map/panels/units), not on the
    splash screen/main menu (owner decision 2026-12-01). Menu/splash frames are
    not accepted for judging the in-game UI.
+9. **Hard requirements are non-negotiable**
+   (`docs/development/hard-requirements.md`, HR-1.1–HR-7.x; canonized by the
+   owner): they bind humans and agents alike, and on conflict they win over
+   other norms. **Blockers** (a violation blocks the change until fixed):
+   non-EN content (HR-1.1); BOM/non-UTF-8/mojibake (HR-1.2/HR-1.3); ASCII
+   substitutes for `—`/`→`/`×`/`§` in prose (HR-1.4); a new file > 800
+   non-test lines (HR-2.2); a new integration test in `src/` (HR-5.1); the
+   oracles modified (HR-3.1); a CRC/golden re-pin not verified against the
+   oracle (HR-3.2); `thread_rng`/wall-clock in the simulation (HR-3.4);
+   `unsafe` without justification (HR-3.5); fmt/clippy failures
+   (HR-4.1/HR-4.2); a dead link introduced (HR-4.3); a mixed-topic commit
+   or a non-Conventional message (HR-4.4/HR-5.4); a performance change
+   without a measurement (HR-5.3); memos left in code (HR-5.6); approval
+   without the canon check (HR-5.5).
+
+   **Pre-commit checklist (HR-6.1, mandatory before every commit):**
+   1. Everything added is EN, UTF-8 without BOM, no mojibake, typographic
+      `—`/`→`/`×`/`§` (HR-1.1–HR-1.4).
+   2. The file keeps one responsibility and at most 800 non-test lines;
+      tests are in the right place by type (HR-2.1–HR-2.4).
+   3. Oracles untouched; CRC/golden changed only deliberately and against
+      the oracle; no `thread_rng`; `unsafe` justified (HR-3.1–HR-3.5).
+   4. `cargo fmt --check` and `cargo clippy --workspace --all-targets --
+      -D warnings -A <allowlist>` green; no dead links (HR-4.1–HR-4.3).
+   5. One commit — one task; Conventional Commits, EN imperative (HR-4.4,
+      HR-5.4).
+   6. The canon re-checked before approval; no memos left in code (HR-5.5,
+      HR-5.6).
 
 ## Coordinator (the main agent)
 
