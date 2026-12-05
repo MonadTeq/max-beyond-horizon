@@ -1,59 +1,61 @@
-# sdl3-fork — вендор-патч крейта `sdl3`
+# sdl3-fork — the vendor patch of the `sdl3` crate
 
-Локальный форк Rust-крейта **`sdl3` 0.22.1** (crates.io, репозиторий
-`https://github.com/vhspace/sdl3-rs`) для клиента M.A.X. : Beyond Rust Horizon.
+A local fork of the Rust crate **`sdl3` 0.22.1** (crates.io, repository
+`https://github.com/vhspace/sdl3-rs`) for the M.A.X. : Beyond Rust Horizon
+client.
 
-## Зачем
+## Why
 
-Ремастер выводит HD-кадр с фильтром `SDL_SCALEMODE_PIXELART` (решение владельца
-2026-11-28, `max-brh-docs/development/scaling-quality.md`): nearest-сэмплинг с
-улучшенным масштабированием пиксель-арта — ровные блоки при дробном масштабе окна
-`k`. Константа есть в SDL с 3.4 и в биндинге `sdl3-sys` 0.7.3, но обёртка `sdl3`
-0.22.1 её не выставляет: `ScaleMode` знает только `Nearest`/`Linear`.
+The remaster outputs the HD frame with the `SDL_SCALEMODE_PIXELART` filter (the
+owner's 2026-11-28 decision, `max-brh-docs/development/scaling-quality.md`):
+nearest sampling with improved pixel-art scaling — even blocks at a fractional
+window scale `k`. The constant exists in SDL since 3.4 and in the `sdl3-sys`
+0.7.3 binding, but the `sdl3` 0.22.1 wrapper does not expose it: `ScaleMode`
+knows only `Nearest`/`Linear`.
 
-## Что изменено
+## What is changed
 
 ### 1. `ScaleMode::PixelArt` — `src/sdl3/render.rs`
 
-| Место | Изменение |
+| Place | Change |
 |---|---|
-| `enum ScaleMode` | добавлен вариант `PixelArt = SDL_ScaleMode::PIXELART.0` (комментарий `// FORK:`) |
-| `impl From<ScaleMode> for SDL_ScaleMode` | ветка `PixelArt -> PIXELART` |
-| `impl TryFrom<SDL_ScaleMode> for ScaleMode` | ветка `PIXELART -> PixelArt` |
+| `enum ScaleMode` | the `PixelArt = SDL_ScaleMode::PIXELART.0` variant added (the `// FORK:` comment) |
+| `impl From<ScaleMode> for SDL_ScaleMode` | the `PixelArt -> PIXELART` branch |
+| `impl TryFrom<SDL_ScaleMode> for ScaleMode` | the `PIXELART -> PixelArt` branch |
 
-### 2. GPU: свойства устройства и имя адаптера — `src/sdl3/gpu/device.rs`
+### 2. GPU: device properties and the adapter name — `src/sdl3/gpu/device.rs`
 
-Строка `GPU adapter` диалога `Setup` и `display.gpu_adapter`
-(`max-brh-docs/development/gpu-aa-design.md`) показывают **имя** Vulkan-адаптера,
-на котором создано устройство AA-пути. `SDL_GetGPUDeviceProperties` и
-`SDL_PROP_GPU_DEVICE_NAME_STRING` есть в `sdl3-sys` 0.7.3 и в SDL 3.5.0, но
-обёртка `sdl3` 0.22.1 их не выставляла:
+The `GPU adapter` line of the `Setup` dialog and `display.gpu_adapter`
+(`max-brh-docs/development/gpu-aa-design.md`) show the **name** of the Vulkan
+adapter the AA-path device was created on. `SDL_GetGPUDeviceProperties` and
+`SDL_PROP_GPU_DEVICE_NAME_STRING` exist in `sdl3-sys` 0.7.3 and in SDL 3.5.0,
+but the `sdl3` 0.22.1 wrapper did not expose them:
 
-| Место | Изменение |
+| Place | Change |
 |---|---|
-| `Device::properties()` | `SDL_GetGPUDeviceProperties` → `Properties` (SDL-овладеваемый, `const_from_ll`), комментарий `// FORK:` |
-| `Device::name()` | имя адаптера из `SDL_PROP_GPU_DEVICE_NAME_STRING` (`None` для пустого) |
+| `Device::properties()` | `SDL_GetGPUDeviceProperties` → `Properties` (SDL-owned, `const_from_ll`), the `// FORK:` comment |
+| `Device::name()` | the adapter name from `SDL_PROP_GPU_DEVICE_NAME_STRING` (`None` for an empty one) |
 
-### 3. GPU: чтение текстуры назад — `src/sdl3/gpu/pass.rs`
+### 3. GPU: texture read-back — `src/sdl3/gpu/pass.rs`
 
-Ручной гейт AA (`max_render/examples/gpu_aa.rs --dump`) выгружает AA-таргет PPM
-для попиксельного сравнения Off/FXAA/SMAA; в крейте был только upload:
+The manual AA gate (`max_render/examples/gpu_aa.rs --dump`) dumps the AA target
+as PPM for the per-pixel Off/FXAA/SMAA comparison; the crate had only upload:
 
-| Место | Изменение |
+| Place | Change |
 |---|---|
-| `CopyPass::download_from_gpu_texture` | `SDL_DownloadFromGPUTexture`, комментарий `// FORK:` |
+| `CopyPass::download_from_gpu_texture` | `SDL_DownloadFromGPUTexture`, the `// FORK:` comment |
 
-Больше ничего не меняется: `src/` (кроме трёх файлов выше), `build.rs`,
-`LICENSE` и `README.md` — копия crates-пакета как есть. Примеры и
-интеграционные тесты upstream в форк не включены (воркспейс их не собирает),
-dev-dependencies из `Cargo.toml` убраны, `autolib/autobins/autoexamples/autotests/autobenches`
-сохранены.
+Nothing else is changed: `src/` (except the three files above), `build.rs`,
+`LICENSE` and `README.md` — a copy of the crates package as is. The upstream
+examples and integration tests are not included in the fork (the workspace does
+not build them), the dev-dependencies are removed from `Cargo.toml`,
+`autolib/autobins/autoexamples/autotests/autobenches` are kept.
 
-**Версия пакета** оставлена `0.22.1` — она должна удовлетворять требованию
-`sdl3 = "0.22"` из `max-brh/crates/max_render/Cargo.toml`; при обновлении
-upstream-крейта форк пересобирается от новой версии с тем же патчем.
+**The package version** stays `0.22.1` — it must satisfy the `sdl3 = "0.22"`
+requirement from `max-brh/crates/max_render/Cargo.toml`; when the upstream crate
+is updated, the fork is rebuilt from the new version with the same patch.
 
-## Подключение
+## Wiring
 
 `max-brh/Cargo.toml`:
 
@@ -63,15 +65,16 @@ sdl3 = { path = "../max-brh-vendor/sdl3-fork" }
 sdl3-src = { path = "../max-brh-vendor/sdl3-src-fork" }
 ```
 
-Проверка: `cargo tree -p max_render --features sdl-from-source -i sdl3` должен
-показывать путь `max-brh-vendor/sdl3-fork`, а не `registry+https://github.com/rust-lang/crates.io-index`.
+Check: `cargo tree -p max_render --features sdl-from-source -i sdl3` must show
+the `max-brh-vendor/sdl3-fork` path, not
+`registry+https://github.com/rust-lang/crates.io-index`.
 
-## Рантайм-защита
+## Runtime guard
 
-`ScaleMode::PixelArt` — значение **2**, которое понимает только SDL >= 3.4. В
-сборке по умолчанию (`sdl-from-source`) линкуется SDL 3.5.0 из
-`max-brh-vendor/SDL`, но system-SDL/`sdl-vcpkg` сборки могут дать более старую
-библиотеку, поэтому `SdlWindow::present_canvas` проверяет версию
-(`SDL_GetVersion`) и при `SDL < 3.4` откатывается на `Nearest` с одной строкой в
-лог. Сам форк версию не проверяет: это ответственность вызывающего кода
-(см. `max_render/src/sdl_window.rs`).
+`ScaleMode::PixelArt` is the value **2**, which only SDL >= 3.4 understands. In
+the default build (`sdl-from-source`) SDL 3.5.0 from `max-brh-vendor/SDL` is
+linked, but system-SDL/`sdl-vcpkg` builds may give an older library, so
+`SdlWindow::present_canvas` checks the version (`SDL_GetVersion`) and on
+`SDL < 3.4` falls back to `Nearest` with one log line. The fork itself does not
+check the version: that is the calling code's responsibility (see
+`max_render/src/sdl_window.rs`).
