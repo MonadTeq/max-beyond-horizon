@@ -24,15 +24,15 @@
 | Rust (rustup) | 1.94.0 | сборка max-brh |
 | MSVC (VS Build Tools 2022+/VS 2026) + Windows SDK + CMake | — | Windows-сборка SDL3 (default `sdl-from-source`: `cargo run -p max_app` собирает SDL3 из исходников через CMake) |
 | vcpkg + `sdl3:x64-windows` | SDL3 3.4.20 | опционально: окно на Windows без CMake-сборки SDL3 (`--features sdl-vcpkg --no-default-features`); нужен для `build-windows-ui.ps1` |
-| Docker (Desktop) | — | Linux-сборки, сервер, CI |
+| Docker (Desktop) | — | Linux-сборки, CI |
 | Python 3 | — | эталонные парсеры/утилиты |
 | Git | — | репозиторий |
 
 ### Docker-образы
 | Образ | Назначение |
 |---|---|
-| `rust:1.94.0-bookworm` | сборка/тесты max-brh и max-brh-server |
-| `ubuntu:24.04` | рантайм сервера, radare2, вспомогательные |
+| `rust:1.94.0-bookworm` | сборка/тесты max-brh |
+| `ubuntu:24.04` | radare2, вспомогательные |
 | `max-port-build:latest` | сборка C++-headless (Linux) |
 | `max-ghidra`, `max-dosbox` | RE (по необходимости) |
 
@@ -86,12 +86,11 @@ PE (Subsystem=3, Console) и выполняет `--help`/`--demo SAVE1.CAM --tur
 bash release.sh          # bin/release/max_app-0.1.28-alpha-linux-x86_64.tar.gz
 ```
 
-### Horizon (сервер)
-```sh
-docker run --rm -v "D:/dev/max-port-debug/max-brh-server:/src" -w /src rust:1.94.0-bookworm \
-  bash -c "apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config libssl-dev >/dev/null && cargo build --release -p horizon"
-# или: docker compose up -d --build
-```
+### Horizon (сервер) — приостановлен
+> Выделенный сервер приостановлен (решение владельца 2026-12-05: фокус на
+> клиенте). Код, Dockerfile и compose-файлы удалены из дерева; история — в git.
+> gRPC-схемы — `max-brh/proto/`, документы — `max-brh-docs/architecture/server/`
+> (historical). Сборочных команд для сервера больше нет.
 
 ### C++-headless (наша развилка, Linux)
 ```sh
@@ -161,13 +160,14 @@ bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe
   оригинале).
 
 ### Сетевая игра
+> Выделенный сервер (Horizon) приостановлен (2026-12-05); команды
+> `docker compose up -d --build` и `live-smoke.sh` относятся к историческому
+> серверному контуру и из дерева удалены. Нативный режим хоста (клиент-хост +
+> клиенты через `--host`/`--connect`) — `max-brh-cicd/scripts/host-smoke.sh`.
 ```sh
-# 1. сервер:
-docker compose up -d --build
-# 2. клиенты (в меню: Multiplayer Game → Host/Join Network Game):
+# клиенты (в меню: Multiplayer Game → Host/Join Network Game):
 bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\max-brh.exe
 ```
-Автоматический smoke: `bash max-brh-cicd/scripts/live-smoke.sh 10` (2 клиента × 10 ходов).
 
 ### Headless-режимы (без окна)
 Консольная сборка клиента собирается **без** default-фич — SDL3/ALSA тогда не нужны ни
@@ -199,7 +199,7 @@ stack`). Release-сборки и Linux работали и без этого.
 | `sdl` | окно с системным SDL3 (`libsdl3-dev` / vcpkg) — база для остальных sdl-фич | нет (включается ими) |
 | `sdl-vcpkg` | окно с SDL3 из vcpkg | нет |
 | `sound` | звук (rodio/cpal → ALSA на Linux, WASAPI на Windows) | нет |
-| `tls` | TLS для Horizon (https://) | нет |
+| `tls` | TLS для HTTPS-провайдера LLM (исторически — Horizon) | нет |
 
 `default = ["sdl-from-source"]`, поэтому `cargo run -p max_app` открывает игру.
 Явные фичи сочетаются с `--no-default-features`
@@ -216,7 +216,7 @@ stack`). Release-сборки и Linux работали и без этого.
 | Сеть (max_net) | tonic+prost (gRPC), vendored ENet 1.3.18 (UDP), sha2 |
 | Ассеты (max_assets) | собственные парсеры (RES/WRL/спрайты/WAV) |
 | Рендер (max_render) | чистый софтверный рендер + SDL3 (фичи `sdl`/`sdl-vcpkg`/`sdl-from-source`; в `max_app` **default — `sdl-from-source`**, т.е. SDL3 3.4.20 собирается из исходников через CMake), rodio/cpal (звук за фичей `sound`, не в default) |
-| Сервер Horizon | Rust: tokio, tonic, существующий стек Horizon |
+| Сервер Horizon (приостановлен) | исторически: tokio, tonic, стек Horizon; код удалён из дерева (2026-12-05) |
 | C++-headless | C++20 (MSVC/GCC), SDL3, ENet — из нашего `src/` |
 
 ## QA

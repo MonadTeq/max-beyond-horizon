@@ -12,7 +12,8 @@
 > Источники: `max-brh/crates/max_core/src/{game,events,universe,ai/*}.rs`,
 > `max-brh/crates/max_types/src/input.rs`, `max-brh/crates/max_net/src/{session.rs,
 > wire/command.rs}`, `max-brh/crates/max_app/src/{local,net,unitmenu}.rs`,
-> `max-brh-server/crates/max_session/src/{settings,config}.rs`,
+> `max-brh-server/crates/max_session/src/{settings,config}.rs` (historical: сервер
+> приостановлен 2026-12-05, файлы удалены из дерева; см. git-историю),
 > оракул `max-cpp-port/src/{units_manager,remote,aiplayer,task*.cpp}`,
 > канон `architecture/client/protocol.md`, `architecture/client/state-model.md`,
 > `architecture/client/game-universe-facade.md`, `analysis/ai-port-status.md`.

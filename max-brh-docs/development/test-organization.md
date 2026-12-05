@@ -104,7 +104,7 @@
 | **CI-fast** (PR) | все регрессионные гейты, 30 фокусных тестов решений AI и по одному представителю каждой сетки: `bt_training::the_cycle_grid_path_plays_one_cell`, `qa_driver::sp_full_script_passes_through_the_real_input_path`, HD fallback/identity/один terrain | `cargo nextest run --profile ci` |
 | **Nightly** (глубина) | тяжёлые сетки `bt_training` (`#[ignore]` с причиной), полный банк `.qa`-сценариев, HD-банк/VRAM/soak, манифест `asset_inventory` | `cargo nextest run --profile nightly --run-ignored all -E 'not binary(soak)'` |
 
-Ночной канал целиком (max-brh + doctest + `max-brh-server` + `art-bank`/
+Ночной канал целиком (max-brh + doctest + `art-bank`/
 `remaster-encode`) запускается одной командой
 `bash max-brh-cicd/scripts/nightly.sh`; в GitHub Actions —
 `.github/workflows/nightly.yml` (03:00 UTC и ручной запуск; лицензионные данные

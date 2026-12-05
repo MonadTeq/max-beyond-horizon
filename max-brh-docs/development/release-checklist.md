@@ -192,8 +192,10 @@ pips, дельтой апгрейда и красными линиями; вто
 - [ ] Данные оригинальной игры на месте: `max-original/MAX.RES`,
       `max-original/COLOR.PAL`, `assets/PATCHES.RES`, звуки
       `max-original/*.SPW`, карты `*.WRL` (или `--world-dir`).
-- [ ] Для live-smoke: собран `max-brh-server/target/release/horizon` и
-      C++-headless `bin/linux-server-template/max-port`.
+- [ ] ~~Для live-smoke: собран `max-brh-server/target/release/horizon` и
+      C++-headless `bin/linux-server-template/max-port`.~~ N/A: выделенный
+      сервер приостановлен (решение владельца 2026-12-05), live-smoke-скрипты
+      удалены из дерева.
 - [ ] Для Windows-сборок (§6 и §6.1): **Windows-хост** с VS (workload
       «Desktop development with C++»: MSVC + Windows SDK + CMake) и Rust 1.94.0
       (`x86_64-pc-windows-msvc`) — headless- и UI-сборки делаются нативной
@@ -201,8 +203,9 @@ pips, дельтой апгрейда и красными линиями; вто
       это уже стоит (см. таблицу в §6.1); MSVC ставится только установщиком VS
       и требует прав администратора.
 - [ ] Для UI-сборки (§6.1) дополнительно: vcpkg с `sdl3:x64-windows`.
-- [ ] Для человеческого сценария: Linux-хост с SDL3 и аудиоустройством либо
-      Windows-хост (см. §6.1), плюс запущенный Horizon + headless.
+- [ ] ~~Для человеческого сценария: Linux-хост с SDL3 и аудиоустройством либо
+      Windows-хост (см. §6.1), плюс запущенный Horizon + headless.~~ N/A: сервер
+      приостановлен; локальная партия — без сервера (см. §4).
 - [ ] Нет незакоммиченных изменений в оракулах: `max-cpp-port/`,
       `max-original/`, `max-original-dasm/` (релиз их не меняет).
 
@@ -247,11 +250,10 @@ docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm \
 docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm \
   bash -c 'apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config >/dev/null && cargo test --no-default-features'
 
-# 2.4 Horizon + C++-адаптер
-docker run --rm -v "$ROOT/max-brh-server:/src" -w /src rust:1.94.0-bookworm \
-  bash -c 'apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config libssl-dev >/dev/null && cargo test --workspace'
+# 2.4 Horizon — приостановлен (решение владельца 2026-12-05); код и Dockerfile
+#     удалены из дерева, шаг не выполняется (historical, история — в git).
 
-# 2.5 Полный локальный CI (2.1 + 2.4 + QA-сценарии/эталоны; с --smoke добавляет §3)
+# 2.5 Полный локальный CI (2.1 + QA-сценарии/эталоны; с --smoke добавляет §3)
 bash ci.sh
 
 # 2.6 QA-слои 2–3 вручную (то же, что стадия 3/3 ci.sh; подробности — max-brh-qa/scripts/README.md)
@@ -288,8 +290,8 @@ docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm bash -c '
   `max_app` с `frame_scale`/`SdlWindow::new_scaled`/`window_to_frame`);
   лог `build/cargo-docker-ef-sdl-final.log` (тогда проверялось
   `--features sdl-from-source` — сейчас это default).
-- [ ] 2.4 Horizon: `cargo test --workspace` — зелёный (известные сбои
-      `horizon_event_system` должны быть исправлены или явно исключены — M5.1).
+- [ ] 2.4 ~~Horizon: `cargo test --workspace` — зелёный~~ N/A: сервер
+      приостановлен (2026-12-05), код удалён из дерева.
   Свидетельство: ______________________
 - [ ] 2.5 `bash ci.sh` — `CI OK` за разумное время.
   Свидетельство: ______________________
@@ -342,15 +344,20 @@ docker run --rm -v "$ROOT:/src" -w /src/max-brh rust:1.94.0-bookworm bash -c '
     `max-brh-qa/out/edge-cases/log.txt`.
   Повторный прогон перед тегом (после последних изменений кода): __________.
 
-## 3. Smoke на реальном стенде: 2 клиента × 10 ходов
+## 3. Smoke на реальном стенде: 2 клиента × 10 ходов — historical
 
-Скрипт: `max-brh-cicd/scripts/live-smoke.sh` (Docker: Horizon + C++-headless + два
-Rust-клиента в общем network namespace).
+> Раздел — историческая запись прогона 2026-11-15. Выделенный сервер
+> приостановлен (решение владельца 2026-12-05), `live-smoke.sh` и контур
+> Horizon удалены из дерева; действующий сетевой smoke — `host-smoke.sh`/`.ps1`
+> (`max-brh-cicd/scripts/README.md`).
+
+~~Скрипт: `max-brh-cicd/scripts/live-smoke.sh` (Docker: Horizon + C++-headless +
+два Rust-клиента в общем network namespace).~~
 
 ```sh
-# Git Bash: MSYS_NO_PATHCONV=1 — иначе -w /src/... станет C:/Program Files/Git/src/...
-MSYS_NO_PATHCONV=1 bash max-brh-cicd/scripts/live-smoke.sh 10
-# опционально: bash ci.sh --smoke --turns 10
+# historical (скрипт удалён вместе с сервером):
+# MSYS_NO_PATHCONV=1 bash max-brh-cicd/scripts/live-smoke.sh 10
+# bash ci.sh --smoke --turns 10
 ```
 
 `--handshake-patches` скрипт **не** передаёт: клиент сам пробует полный
@@ -402,11 +409,12 @@ bash max-brh-cicd/scripts/live-smoke-mixed.sh 5
 
 ## 4. Человеческий сценарий M4 (SDL, мышь)
 
-Выполняется на машине с SDL3 и (для звука) аудиоустройством. Сервер — по
-`max-brh-server/README.Docker.md`:
+Выполняется на машине с SDL3 и (для звука) аудиоустройством. Сетевые шаги
+требовали выделенного сервера (см. `max-brh-docs/architecture/server/`,
+historical): сервер приостановлен 2026-12-05, его файлы удалены из дерева.
+Локальная партия (hot-seat) запускается без сервера.
 
 ```sh
-docker compose up -d --build          # Horizon + headless
 # клиент из исходников: GUI — default (SDL3 из исходников, нужен cmake)
 cargo run -p max_app -- --turn-wait 60
 # со звуком:
@@ -416,7 +424,7 @@ cargo run -p max_app --features sound -- --turn-wait 60
 `--turn-wait 60` обязателен для интерактивной игры: без него сетевой цикл закрывает ход
 сразу после тика (~16 мс) и клики не успевают попасть в партию — это режим для
 headless/live-smoke. **Обходные флаги не нужны (M-NET-доводки):** если каталог
-данных headless-сервера без `PATCHES.RES` (как в `max-brh-server/docker-compose.yml`), клиент
+данных headless-сервера без `PATCHES.RES`, клиент
 сам после `TP 03 GameData` переподключается с хэшем только `MAX.RES`; пока
 сессия инициализируется 10–15 с, `SessionHandle::start` повторяется с backoff
 (статус `Session warming up — attempt N/M`), поэтому `Create game` сразу ведёт

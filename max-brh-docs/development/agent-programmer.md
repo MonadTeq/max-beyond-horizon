@@ -12,7 +12,7 @@
 | Каталог | Назначение |
 |---|---|
 | `max-brh/` | игровой клиент (Rust-workspace: `max_core`/`max_net`/`max_assets`/`max_render`/`max_app`) |
-| `max-brh-server/` | выделенный игровой сервер (отдельный проект) |
+| `max-brh-server/` | выделенный игровой сервер — **приостановлен** (решение владельца 2026-12-05); код удалён из дерева, история в git, gRPC-схемы — `max-brh/proto/` |
 | `max-brh-docs/` | документация (architecture, analysis, development, qa, glossary, style-guide) |
 | `max-brh-qa/` | тестовый сьют; `max-brh-qa-tools/` — утилиты QA |
 | `max-brh-cicd/` | CI/CD: `ci.sh` + `scripts/` |
@@ -66,7 +66,7 @@ cargo test --no-default-features
 Полный гейт, который делает изменение «готовым»:
 
 ```sh
-bash ci.sh   # cargo check/test (default/sound/headless), Horizon, QA, golden, soak
+bash ci.sh   # cargo check/test (default/sound/headless), QA, golden, soak
 ```
 
 Обязательные проверки:

@@ -14,12 +14,12 @@ Windows-сборки — **нативные MSVC-сборки** PowerShell-ск�
 | `ui-test-prefs.ps1` | живой прогон диалога Preferences/Setup: `Setup` в меню (`SETUPPIC`), `Cancel`, кнопка `Preferences` панели (`PREFSPIC`), `Animate Effects`/`FX Disabled` → `effects=0`/`sound=0` в трассе `MAX_DEBUG_INPUT`, `Done`; кадры в `build/ui-test-prefs/` | Windows с **интерактивным рабочим столом** (скриншот через `CopyFromScreen`) и собранная игровая сборка |
 | `ui-test-resolution.ps1` | живой прогон переключения разрешения из диалога `Setup`: `Resolution → 1280x960` пересоздаёт окно (HWND меняется, клиент `1280x960` — кадр без полосы меню), `Antialiasing → FXAA` не переоткрывает окно, затем `640x480` возвращает окно `640x480`; проверяются строки лога `hd-2x`/`pixel-perfect`/`fxaa`, заголовок `Setup` и главное меню на кадрах в `build/ui-test-resolution/` | Windows с **интерактивным рабочим столом** (скриншот через `CopyFromScreen`) и собранная игровая сборка |
 | `pe-subsystem.ps1` | читает `Subsystem` из PE-заголовка (2=GUI, 3=Console) без `dumpbin`; используется сборочными скриптами как проверка | Windows PowerShell 5.1 |
-| `live-smoke.sh` | живой smoke: Horizon + C++-headless + 2 Rust-клиента × N ходов | собранные `max-brh-server/target/release/horizon` и `bin/linux-server-template/max-port` |
-| `live-smoke-3.sh` | P5: живой smoke **3 клиента × N ходов** (RED/GREEN/BLUE): релей всем, 00/52/54/45, `state_checksum` у всех, 0 таймаутов | то же; Docker; `--min-players 3` создаётся автоматически |
-| `live-smoke-mixed.sh` | P5: **Rust×2 + C++-сервер как desync-оракул**; при отсутствии C++ headless client mode печатает `PARTIAL PASS`/блокер | то же; `MIXED_REQUIRE_CPP=1` — падать вместо partial |
+| ~~`live-smoke.sh`~~ | живой smoke контура Horizon + C++-headless; **удалён вместе с сервером** (решение владельца 2026-12-05) | — |
+| ~~`live-smoke-3.sh`~~ | P5 smoke 3 клиента; **удалён вместе с сервером** (2026-12-05) | — |
+| ~~`live-smoke-mixed.sh`~~ | P5 Rust×2 + C++-сервер; **удалён вместе с сервером** (2026-12-05) | — |
 | `host-smoke.sh` | **нативный smoke режима хоста** (`PLAN-host-mode.md` §5 H5): спавнит N headless `max-brh` на 127.0.0.1 (1 `--host` + N−1 `--connect`), `--turns`, проверяет `desyncs=0`, `barrier_timeouts=0`, равные `shared:` digest у всех, отсутствие `desync-turn*.txt`; без Horizon/Docker/live-smoke | Git Bash/Linux, собранный `max-brh` (`--no-default-features`), данные игры в `max-original/` |
 | `host-smoke.ps1` | то же на Windows (PowerShell 5.1, `Start-Process`); те же кейсы и ассерты | Windows, Rust 1.94.0, данные игры |
-| `nightly.sh` | **ночной канал глубины**: `nextest --profile nightly --run-ignored all` (тяжёлые сетки AI), doctest, `max-brh-server`, `art-bank` и `remaster-encode`; soak-репро исключены до фикса `QA-SOAK-CLOSE-HANG` | Rust 1.94.0, cargo-nextest; данные `max-original/` и `max-cpp-port` для data-гейтов (без них — видимый skip, прогон зелёный) |
+| `nightly.sh` | **ночной канал глубины**: `nextest --profile nightly --run-ignored all` (тяжёлые сетки AI), doctest, `art-bank` и `remaster-encode`; soak-репро исключены до фикса `QA-SOAK-CLOSE-HANG` | Rust 1.94.0, cargo-nextest; данные `max-original/` и `max-cpp-port` для data-гейтов (без них — видимый skip, прогон зелёный) |
 
 ## Ночной канал (nightly)
 
@@ -41,12 +41,16 @@ cargo test --doc
 Soak-репро-тесты `max_app::soak` закарантинены (`QA-SOAK-CLOSE-HANG`) и в ночной
 канал не входят; релизный soak-гейт — стадия 4/4 `ci.sh`.
 
-## P5 smoke: 3 клиента и Rust+C++
+## P5 smoke: 3 клиента и Rust+C++ — historical
+
+> Скрипты `live-smoke-3.sh`/`live-smoke-mixed.sh` удалены вместе с выделенным
+> сервером (2026-12-05); раздел сохранён как история. Действующий сетевой
+> smoke — `host-smoke.sh`/`host-smoke.ps1` (§ ниже).
 
 ```sh
-bash max-brh-cicd/scripts/live-smoke-3.sh 5
-bash max-brh-cicd/scripts/live-smoke-mixed.sh 5
-MIXED_REQUIRE_CPP=1 bash max-brh-cicd/scripts/live-smoke-mixed.sh 5   # ожидаемо BLOCKED
+# historical (файлы удалены): требуют контур Horizon и C++-headless
+# bash max-brh-cicd/scripts/live-smoke-3.sh 5
+# bash max-brh-cicd/scripts/live-smoke-mixed.sh 5
 ```
 
 `live-smoke-3.sh` сам собирает `max-brh` и `horizon_probe`
