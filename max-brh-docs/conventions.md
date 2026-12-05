@@ -116,7 +116,8 @@ Norms (new, summary):
   widening `pub` "for a test" is a signal to the Architect (`test-organization.md`
   Ar2).
 - [C] `max_net → max_core` — a read-only projection only (5 functions + 2
-  data imports); gate `check_maxnet_boundary.sh` (ci.sh stage 0/4).
+  data imports); gate `check_maxnet_boundary.sh` (ci.sh stage 0/4). The known
+  `max_net` src test cluster is allowlisted with documented fixtures only (§3.1).
   The render layer is read-only — `check_render_readonly.py` (ci.sh stage 0/4).
 
 ### 2.3 Naming and language
@@ -210,6 +211,13 @@ Norms (new, summary):
   phase. New integration tests in `src/` are forbidden by a **grep gate in
   `ci.yml`** (baseline of the known clusters, PLAN §8; it narrows as the
   migration proceeds) (decision 9).
+- [C] Known cluster enforced by the boundary lock: the **`max_net` src test
+  cluster** — `src/session_tests.rs` and `src/wire/state_tests.rs` build a
+  real `GameUniverse` for the wire projections. It is grandfathered
+  (PLAN.md §8): migration — "on touch" (`src/ → tests/`); the lock allows
+  only the documented `GameUniverse`/`TeamUnits` fixtures there, while a NEW
+  test file or any new `max_core::` access is red
+  (`check_maxnet_boundary.sh`).
 - [C] Property-based testing — for invariants (round-trip, determinism,
   equivalence); tools: `rstest` only with `#[case]`/`#[fixture]`,
   `insta` — optional and only with Architect approval (Ar4/Ar5/D5).

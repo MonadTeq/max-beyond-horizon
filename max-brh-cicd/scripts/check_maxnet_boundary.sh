@@ -8,7 +8,14 @@
 #   * five projections: `UnitState::from_unit`, `state_sync_for`,
 #     `state_sync_tail`, `crc_barrier_for`, `complex_summary_for`;
 #   * data imports: `use max_core::unit::UnitInfo`,
-#     `use max_core::team::TeamUnits`.
+#     `use max_core::team::TeamUnits`;
+#   * the known cluster of `max_net` src tests (PLAN.md §8, grandfathered):
+#     `src/session_tests.rs` and `src/wire/state_tests.rs` are test modules
+#     (`#[cfg(test)] #[path = ...] mod tests;`) that build a real `GameUniverse`
+#     to exercise the projections. Only their documented fixture calls are
+#     allowed (`GameUniverse::default`, `TeamUnits::with_clan` and the matching
+#     imports). They are migrated `src/` -> `tests/` "on touch"; a NEW test file
+#     or any other `max_core::` access in them is still red.
 #
 # Note: the facade transport DTOs `NetworkCommand`/`RemoteCommand` are **not**
 # allowlisted here, because they live in the lower layer (`max_types::universe`)
@@ -40,8 +47,10 @@ if [ ! -d "$SRC" ]; then
 fi
 
 # awk scanner: prints violations and exits 1 if there are any.
+# The second argument is 1 for the known test cluster (PLAN.md §8), where the
+# documented GameUniverse/TeamUnits fixtures are allowed.
 scan() {
-    awk '
+    awk -v known="$2" '
         BEGIN {
             split("from_unit state_sync_for state_sync_tail crc_barrier_for complex_summary_for", names, " ")
             for (i in names) {
@@ -90,6 +99,20 @@ scan() {
                 next
             }
 
+            # Known test cluster (PLAN.md §8): only the documented fixtures.
+            if (known && line ~ /max_core::universe::GameUniverse::default\(\)/) {
+                next
+            }
+            if (known && line ~ /^[ \t]*use[ \t]+max_core::universe::GameUniverse;/) {
+                next
+            }
+            if (known && line ~ /max_core::team::TeamUnits::with_clan\(/) {
+                next
+            }
+            if (known && line ~ /^[ \t]*use[ \t]+max_core::team::TeamUnits;/) {
+                next
+            }
+
             # Allowed five read-only projections.
             if (current in allowed) {
                 next
@@ -107,9 +130,32 @@ scan() {
 status=0
 checked=0
 
+# Known cluster of `max_net` src tests (PLAN.md §8, grandfathered): test modules
+# that build a real `GameUniverse`. Migrated `src/` -> `tests/` "on touch"; the
+# list may only shrink, a new test file is not allowlisted.
+KNOWN_TESTS=(
+    "max-brh/crates/max_net/src/session_tests.rs"
+    "max-brh/crates/max_net/src/wire/state_tests.rs"
+)
+
+is_known_test() {
+    local rel="${1#"$ROOT"/}"
+    local item
+    for item in "${KNOWN_TESTS[@]}"; do
+        if [ "$rel" = "$item" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
 while IFS= read -r file; do
     checked=$((checked + 1))
-    if ! scan "$file"; then
+    known=0
+    if is_known_test "$file"; then
+        known=1
+    fi
+    if ! scan "$file" "$known"; then
         status=1
     fi
 done < <(find "$SRC" -type f -name '*.rs' | sort)
