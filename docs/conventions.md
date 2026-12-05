@@ -223,6 +223,18 @@ Norms (new, summary):
   `PLAN.md` §8): they are split **on touch** (when their non-test code
   changes), never as a batch, behavior-neutral (CRC/golden zero diff).
 
+### 2.7 Module map (`FILES.md`)
+
+- [N] Every crate under `game-client/crates/*` has a `FILES.md` — the module
+  map of its `src/` tree: per `.rs` module, the file path, the module path and
+  one line of purpose; the test modules (`*_tests.rs`, `tests/`) get a short
+  note instead of a row each. The map is the first reference when a module or
+  its responsibility is unclear.
+- [N] A new module or file enters `FILES.md` in the same commit that adds it;
+  a module whose responsibility changes updates its line. A file split under
+  HR-2.2 updates the map in the same change: the map is part of the file
+  structure, not optional documentation.
+
 ## 3. Tests
 
 ### 3.1 Pyramid and placement

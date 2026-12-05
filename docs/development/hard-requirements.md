@@ -193,8 +193,10 @@ A violation blocks the change (commit, PR, approval) until it is fixed.
 
 ## 8. Grandfathered files (over the 800-line limit)
 
-- The 92 files listed below exceed HR-2.2 today and are **grandfathered**:
+- The 64 files listed below exceed HR-2.2 today and are **grandfathered**:
   they are not split now. Ticket — `HARD-DEBT-1` (`PLAN.md` §8).
+  Batch 1 (`max_core`, 29 files) was split below the limit and its
+  rows are removed from this list (December 2026).
 - **The review condition:** when a grandfathered file is touched (any
   change to its non-test code), it must be split below the limit in the
   same change, behavior-neutral (CRC/golden zero diff). Batch splitting is
@@ -242,40 +244,7 @@ A violation blocks the change (commit, PR, approval) until it is fixed.
 | `src/helpmenu.rs` | 846 |
 | `src/researchmenu.rs` | 822 |
 
-### 8.2 `max_core` (28 files)
-
-| File | Non-test lines |
-|---|---|
-| `src/game.rs` | 4621 |
-| `src/unit_order.rs` | 4489 |
-| `src/ai/tasks/combat.rs` | 3653 |
-| `src/ai/strategy.rs` | 3101 |
-| `src/universe.rs` | 2676 |
-| `src/access.rs` | 2596 |
-| `src/ai/tasks/create.rs` | 2414 |
-| `src/save.rs` | 2278 |
-| `src/production.rs` | 2263 |
-| `src/ai/tasks/mod.rs` | 2012 |
-| `src/ai/tasks/build.rs` | 2000 |
-| `src/ai/tasks/move_tasks.rs` | 1960 |
-| `src/victory.rs` | 1563 |
-| `src/ai/task_manager.rs` | 1392 |
-| `src/setup.rs` | 1380 |
-| `src/observer/events.rs` | 1340 |
-| `src/events.rs` | 1304 |
-| `src/combat.rs` | 1294 |
-| `src/ai/tasks/search.rs` | 1294 |
-| `src/ai/threat.rs` | 1272 |
-| `src/ai/tasks/misc.rs` | 1231 |
-| `src/ai/attack.rs` | 1201 |
-| `src/pathfinding.rs` | 1128 |
-| `src/power.rs` | 1074 |
-| `src/ai/task.rs` | 994 |
-| `src/ai/mod.rs` | 897 |
-| `src/save_write.rs` | 869 |
-| `src/classification.rs` | 842 |
-
-### 8.3 `max_render` (7 files)
+### 8.2 `max_render` (7 files)
 
 | File | Non-test lines |
 |---|---|
@@ -287,7 +256,7 @@ A violation blocks the change (commit, PR, approval) until it is fixed.
 | `src/ui.rs` | 932 |
 | `src/palette.rs` | 872 |
 
-### 8.4 `max_assets` (4 files)
+### 8.3 `max_assets` (4 files)
 
 | File | Non-test lines |
 |---|---|
@@ -296,7 +265,7 @@ A violation blocks the change (commit, PR, approval) until it is fixed.
 | `src/inventory.rs` | 1073 |
 | `src/sprite.rs` | 940 |
 
-### 8.5 `max_net` (3 files)
+### 8.4 `max_net` (3 files)
 
 | File | Non-test lines |
 |---|---|
@@ -304,7 +273,7 @@ A violation blocks the change (commit, PR, approval) until it is fixed.
 | `src/session.rs` | 939 |
 | `src/wire/command.rs` | 874 |
 
-### 8.6 `max_drivers` (3 files)
+### 8.5 `max_drivers` (3 files)
 
 | File | Non-test lines |
 |---|---|
@@ -312,7 +281,7 @@ A violation blocks the change (commit, PR, approval) until it is fixed.
 | `src/bt/profile.rs` | 1320 |
 | `src/bt/heuristics.rs` | 828 |
 
-### 8.7 `max_ai_llm` (4 files)
+### 8.6 `max_ai_llm` (4 files)
 
 | File | Non-test lines |
 |---|---|
@@ -321,13 +290,13 @@ A violation blocks the change (commit, PR, approval) until it is fixed.
 | `src/client.rs` | 883 |
 | `src/reply.rs` | 814 |
 
-### 8.8 `max_types` (1 file)
+### 8.7 `max_types` (1 file)
 
 | File | Non-test lines |
 |---|---|
 | `src/enums.rs` | 1075 |
 
-### 8.9 `qa/tools` (10 files)
+### 8.8 `qa/tools` (10 files)
 
 | File | Non-test lines |
 |---|---|

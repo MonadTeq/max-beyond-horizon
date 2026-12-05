@@ -295,13 +295,21 @@ far from alpha. Goals are closed only after the owner's explicit confirmation
 - **`HARD-DEBT-1` — the grandfathered files over the 800-line limit
   (opened 2026-12-06, when the hard requirements were canonized).**
   `development/hard-requirements.md` HR-2.2: the non-test code of a source
-  file must not exceed 800 lines. The 92 existing files above the limit
-  are **grandfathered** — they are not split now. **The review
-  condition:** when a grandfathered file is touched (its non-test code
-  changes), it must be split below the limit in the same change,
-  behavior-neutral (CRC/golden zero diff); batch splitting is forbidden
-  (the same policy as the B2 and CLIPPY debt items). The full list with
-  measured line counts — `hard-requirements.md` §8. Test-only files
-  (`tests/`, `*_tests.rs`, `scenario_tests/`) are exempt from the limit;
-  the `src/` integration-test clusters stay on their own track (§8 "Test
-  audit").
+  file must not exceed 800 lines. The files above the limit are
+  **grandfathered**. **The review condition:** when a grandfathered file is
+  touched (its non-test code changes), it must be split below the limit in
+  the same change, behavior-neutral (CRC/golden zero diff); batch splitting
+  is forbidden (the same policy as the B2 and CLIPPY debt items) except by
+  an explicit owner decision.
+  - **Batch 1 — `max_core` (done, 2026-12-06, owner decision).** All 29
+    grandfathered files of `crates/max_core` are split below the limit,
+    behaviour-neutral (CRC/golden zero diff): `game`, `unit_order`,
+    `universe`, `save`, `setup`, `access`, `production`, `victory`,
+    `combat`, `ai/strategy`, `ai/task_manager`, `ai/threat`, `ai/tasks/*` —
+    see `crates/max_core/FILES.md` for the module map.
+  - **Remaining: 64 files** in `max_app`, `max_render`, `max_assets`,
+    `max_net`, `max_drivers`, `max_ai_llm`, `max_types` and `qa/tools` —
+    their rows in `hard-requirements.md` §8 stay grandfathered and are
+    split on touch. Test-only files (`tests/`, `*_tests.rs`,
+    `scenario_tests/`) are exempt from the limit; the `src/`
+    integration-test clusters stay on their own track (§8 "Test audit").
