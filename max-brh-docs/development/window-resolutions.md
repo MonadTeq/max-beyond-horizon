@@ -1,173 +1,180 @@
-# Стандартные разрешения окна — план
+# Standard window resolutions — plan
 
-Версия 0.1 (дизайн Графического программиста) · 2026-11-28. Реализует Разработчик.
+Version 0.1 (Graphics Programmer design) · 2026-11-28. Implemented by the Developer.
 
-## Модель
+## Model
 
-Целевое разрешение = размер ОКНА в точках (не рендер-кадра). Логический кадр 640×480 навсегда; рендер-кадр 640·S × 480·S; окно открывается точно W×H; кадр вписывается дробным масштабом (4:3). Для 16:9 — чёрные поля слева/справа (letterbox/pillarbox). Рендер-S явной цели: правило «наибольший S∈{1,2,4} с fit≥1». Запуск без явной цели — авто-режим с собственным правилом (`adaptive-scale.md`).
+The target resolution = the size of the WINDOW in dots (not of the render frame). The logical frame is 640×480 forever; the render frame is 640·S × 480·S; the window opens at exactly W×H; the frame is fitted with a fractional scale (4:3). For 16:9 — black bars on the left/right (letterbox/pillarbox). The render S of an explicit target: the rule «the largest S∈{1,2,4} with fit≥1». A launch without an explicit target — auto mode with its own rule (`adaptive-scale.md`).
 
-## Таблица (9 целей)
+## Table (9 targets)
 
-| Цель | S | k | Контент | Поля | Фильтр | AA |
+| Target | S | k | Content | Bars | Filter | AA |
 |---|---|---|---|---|---|---|
 | 640×480 | 1 | 1.0 | 640×480 | — | nearest | Off |
 | 800×600 | 1 | 1.25 | 800×600 | — | nearest | Off |
 | 1024×768 | 1 | 1.6 | 1024×768 | — | nearest | Off |
 | 1280×960 | 2 | 1.0 | 1280×960 | — | pixelart | Off/FXAA |
-| 1280×720 | 1 | 1.5 | 960×720 | бока 160 | nearest | Off |
-| 1366×768 | 1 | 1.6 | 1024×768 | бока 171 | nearest | Off |
-| 1600×900 | 1 | 1.875 | 1200×900 | бока 200 | nearest | Off |
-| 1920×1080 | 2 | 1.125 | 1440×1080 | бока 240 | pixelart | Off/FXAA |
+| 1280×720 | 1 | 1.5 | 960×720 | sides 160 | nearest | Off |
+| 1366×768 | 1 | 1.6 | 1024×768 | sides 171 | nearest | Off |
+| 1600×900 | 1 | 1.875 | 1200×900 | sides 200 | nearest | Off |
+| 1920×1080 | 2 | 1.125 | 1440×1080 | sides 240 | pixelart | Off/FXAA |
 | 1920×1440 | 2 | 1.5 | 1920×1440 | — | pixelart | Off/FXAA |
 
-## Ключевые решения
+## Key decisions
 
-1. `FractionalFrameScale` (новая, точная целочисленная) рядом с `FrameScale` (не менять): fit/offset/content_rect/window_to_frame; инвариант равенства с FrameScale на целых случаях (гарант golden 1:1).
-2. `ScreenGeometry.fit` — дробная раскладка; легаси-аксессоры остаются.
+1. `FractionalFrameScale` (new, exact integer) next to `FrameScale` (do not change): fit/offset/content_rect/window_to_frame; the equality invariant with FrameScale on integer cases (the guarantor of the golden 1:1).
+2. `ScreenGeometry.fit` — fractional layout; the legacy accessors remain.
 3. `TargetResolution` (enum 9 + legacy 2560×1920): width/height/render_scale/is_wide/parse.
-4. Фильтр — по режиму: **nearest** в PixelPerfect (S=1), **pixelart** в Hd
-   (SDL ≥ 3.4, иначе nearest с логом; решение владельца 2026-11-28,
-   `scaling-quality.md`), linear для апскейла не используется; при даунскейле
-   `k < 1` blit **линейный** (v0.2, `adaptive-scale.md`). FXAA — в рендер-кадре,
-   blit в content_rect: у Canvas фильтр режима, у GPU-пути nearest при `k >= 1`
-   и linear при `k < 1`.
-5. Параметр: `--resolution WxH` (9 значений), `settings.jsonc display.resolution` (семантика: целевой размер окна), Setup — 9 позиций. Приоритет CLI > jsonc > дефолт. Конфликты (--resolution+--scale, +--hd-scale несовпадение S, display.scale↔resolution) — видимые ошибки.
-6. **Дефолт запуска без флагов (2026-11-30) — HD ×2.** `settings::DEFAULT_RENDER_SCALE = RenderScale::Hd2`, `VideoChoice::default()` — `1280×960` (точный ×2-кадр, `k = 1`, без полей), окно — авто-подгонка под рабочий стол (прежнее правило). В шаблоне `settings.jsonc` `display.scale` **закомментирован**: запуск без презентационных переключателей — авто-режим (`adaptive-scale.md`), где `S` следует за окном; `DEFAULT_RENDER_SCALE` — стартовый множитель до измерения окна. Pixel-perfect остаётся явным (`--hd-scale 1`, `--resolution 640x480`, `display.scale = 1`) и байт-в-байт эталоном golden 1:1; QA-драйвер задаёт `S = 1` явно. Устаревший `--scale N` (`N>0`) не меняется: это pixel-perfect окно `640·N × 480·N` (S=1), `--scale 0` — авто при текущем S.
+4. The filter — by mode: **nearest** in PixelPerfect (S=1), **pixelart** in Hd
+   (SDL ≥ 3.4, otherwise nearest with a log message; owner decision 2026-11-28,
+   `scaling-quality.md`), linear is not used for upscaling; on downscale
+   `k < 1` the blit is **linear** (v0.2, `adaptive-scale.md`). FXAA — in the
+   render frame, the blit into content_rect: for Canvas the filter of the mode,
+   for the GPU path nearest at `k >= 1` and linear at `k < 1`.
+5. Parameter: `--resolution WxH` (9 values), `settings.jsonc display.resolution` (semantics: the target window size), Setup — 9 positions. Priority CLI > jsonc > default. Conflicts (--resolution+--scale, +--hd-scale S mismatch, display.scale↔resolution) — visible errors.
+6. **Default launch without flags (2026-11-30) — HD ×2.** `settings::DEFAULT_RENDER_SCALE = RenderScale::Hd2`, `VideoChoice::default()` — `1280×960` (an exact ×2 frame, `k = 1`, no bars), the window — auto-fitting to the desktop (the previous rule). In the `settings.jsonc` template `display.scale` is **commented out**: a launch without presentation switches is auto mode (`adaptive-scale.md`), where `S` follows the window; `DEFAULT_RENDER_SCALE` is the starting multiplier until the window is measured. Pixel-perfect remains explicit (`--hd-scale 1`, `--resolution 640x480`, `display.scale = 1`) and the byte-for-byte golden 1:1 reference; the QA driver sets `S = 1` explicitly. The obsolete `--scale N` (`N>0`) does not change: it is a pixel-perfect window `640·N × 480·N` (S=1), `--scale 0` — auto at the current S.
 
-## Этапы (Разработчик)
+## Stages (Developer)
 
-E0: window_resolution.rs + FractionalFrameScale + ScreenGeometry (чистый max_render) → E1: SDL-конструкторы → E2: settings/CLI/приоритеты → E3: Setup-диалог (9 позиций) → E4: гейты + доки.
+E0: window_resolution.rs + FractionalFrameScale + ScreenGeometry (pure max_render) → E1: SDL constructors → E2: settings/CLI/priorities → E3: Setup dialog (9 positions) → E4: gates + docs.
 
-## Гейты
+## Gates
 
-A: таблица == правило; равенство с FrameScale; геометрия 9 целей (round-trip, поля → None); 640×480 байт-в-байт; парсинг/ошибки; приоритет/конфликты; цикл диалога. B: интеграционные (окно W×H, SetVideo). C: golden 1:1 не меняется. D: FXAA blit-тесты. E: ручной (9 разрешений + 150% DPI).
+A: the table == the rule; equality with FrameScale; the geometry of the 9 targets (round-trip, bars → None); 640×480 byte-for-byte; parsing/errors; priority/conflicts; the dialog cycle. B: integration (a W×H window, SetVideo). C: the golden 1:1 does not change. D: FXAA blit tests. E: manual (9 resolutions + 150% DPI).
 
-## Развилки владельца (решение 2026-11-28)
+## Owner forks (decision 2026-11-28)
 
-1. Legacy «2560x1920» — **скрытый alias** (S=4).
-2. Setup-диалог — **циклическая ячейка**.
-3. Downscale k<1 — **не поддержан** (отдельная фаза). *Отменено 2026-11-30:
-   поддержан как адаптивный суперсэмплинг, см. `adaptive-scale.md`.*
-4. DPI≠100% — **дробный fill** (без полей).
-5. Термин «letterbox» сохранён (боковые поля 16:9).
+1. Legacy «2560x1920» — a **hidden alias** (S=4).
+2. Setup dialog — a **cyclic cell**.
+3. Downscale k<1 — **not supported** (a separate phase). *Cancelled 2026-11-30:
+   supported as adaptive supersampling, see `adaptive-scale.md`.*
+4. DPI≠100% — a **fractional fill** (no bars).
+5. The term «letterbox» is retained (the side bars of 16:9).
 
-## Авто-режим: адаптивный S (решение 2026-11-30)
+## Auto mode: adaptive S (decision 2026-11-30)
 
-Правило таблицы выше действует только для **явно выбранной** цели
-(`--resolution`/`display.resolution`/Setup): цель задаёт точный размер окна и
-`S`, и это осознанный выбор пользователя. Запуск **без** презентационных
-переключателей (`--resolution`, `--hd`, `--hd-scale`, `--scale N`,
-`display.scale`, `display.resolution`, `window.scale`, выбор Setup) — это
-**АВТО-режим**: окно выбирает наибольший `S ∈ {1,2}`, у которого рендер-кадр
-покрывает контент-область окна при `k <= 1` (1:1 или даунскейл), с защитой от
-перерасхода «меньше 2× контента по каждой оси». Авто-S ограничен `×2`
-(CPU-кадр `×4` ~67 мс/15 fps); окно крупнее кадра `×2` растягивает его, а
-`S = 4` остаётся явным выбором (`--hd-scale 4`, `display.scale: 4`). Правило
-пересчитывается на ресайзе и входе/выходе из полного экрана, HD-слои
-перезагружаются. Полное описание — `adaptive-scale.md`. Для стандартных целей
-ответы правила совпадают с таблицей при 4:3 (`1024×768` → S=2 в авто, `S=1` в
-таблице — разница осознанная: авто предпочитает суперсэмплинг, явная цель —
-исторический 1:1).
+The table rule above applies only to an **explicitly chosen** target
+(`--resolution`/`display.resolution`/Setup): the target sets the exact window
+size and `S`, and this is a deliberate user choice. A launch **without**
+presentation switches (`--resolution`, `--hd`, `--hd-scale`, `--scale N`,
+`display.scale`, `display.resolution`, `window.scale`, a Setup choice) is the
+**AUTO mode**: the window picks the largest `S ∈ {1,2}` whose render frame
+covers the content area of the window at `k <= 1` (1:1 or downscale), with
+protection against overspending «less than 2× the content along each axis».
+Auto-S is capped at `×2` (a `×4` CPU frame ~67 ms/15 fps); a window larger than
+the `×2` frame stretches it, and `S = 4` remains an explicit choice
+(`--hd-scale 4`, `display.scale: 4`). The rule is recomputed on resize and on
+entering/leaving fullscreen, the HD layers are reloaded. Full description —
+`adaptive-scale.md`. For the standard targets the answers of the rule coincide
+with the table at 4:3 (`1024×768` → S=2 in auto, `S=1` in the table — the
+difference is deliberate: auto prefers supersampling, an explicit target — the
+historical 1:1).
 
-## Реализация (2026-11-28)
+## Implementation (2026-11-28)
 
-Этапы E0–E4 выполнены; 1:1-эталон игрового кадра не меняется.
+Stages E0–E4 are done; the 1:1 reference of the game frame does not change.
 
-| Этап | Что сделано | Где |
+| Stage | What was done | Where |
 |---|---|---|
-| E0 | `TargetResolution` (9 + legacy): `width`/`height`/`render_scale`/`is_wide`/`parse`; `FractionalFrameScale` (`fit`/`offset`/`content_rect`/`window_to_frame`/`frame_to_window`, точная целочисленная); `ScreenGeometry::fit` — дробная раскладка, легаси-аксессоры сохранены | `max-brh/crates/max_render/src/window_resolution.rs`, `frame_scale.rs`, `presentation.rs` |
-| E0 тесты | A1: таблица == правило «max S с fit≥1»; A2: равенство с `FrameScale` на целых; A3: геометрия 9 целей (round-trip, поля → `None`); A4: 640×480 — тождество | `window_resolution_tests.rs`, `frame_scale_tests.rs`, `presentation_tests.rs` |
-| E1 | `SdlWindow::new_with_resolution` / `reopen_with_resolution` (окно ровно W×H точек, `S` из цели; общий помощник с `reopen_with_render_scale`) | `max_render/src/sdl_window.rs` |
-| E2 | `--resolution WxH`; `settings.jsonc display.resolution` — целевой размер окна; приоритет CLI > jsonc > дефолт; конфликты (`--resolution`+`--scale`, несовпадение S с `--hd-scale`, `display.scale`↔`resolution`, `display.resolution`+`window.scale`) — видимые ошибки; `WindowPresentation::apply_video` | `max_app/src/main.rs`, `settings.rs` |
-| E3 | `Setup → Resolution` — циклическая ячейка по 9 (клик/Space/Left-Right, caption `WxH`); хинты letterbox и S=1-AA; зеркала QA (`ui.rs`, `qa/runner.rs`, `qa_driver.rs`) | `max_app/src/preferences.rs`, `ui.rs` |
-| E4 | `presentation_gate` — 9 профилей (snapshot/digest == 1:1); `window_presentation` — окно WxH, `SetVideo` не трогает партию; FXAA blit-тесты (масштабирование fractional-источника в `content_rect`) | `max_app/tests/presentation_gate.rs`, `window_presentation.rs`; `max_render::gpu_aa` |
-| E5 (2026-11-30) | Авто-режим: `adaptive_scale` (правило), `PresentationSettings::auto_scale`, `WindowPresentation::sync_auto_scale` на ресайзе/fullscreen; даунскейл `k < 1` в `FractionalFrameScale` (без кропа); фильтр `FilterMode::Linear` при `k < 1` (Canvas `ScaleMode::Linear`, GPU `Filter::Linear`) | `max_render/src/adaptive_scale.rs`, `frame_scale.rs`, `presentation.rs`, `render_scale.rs`, `sdl_window.rs`, `gpu_present.rs`; `max_app/src/settings.rs`, `main.rs` |
+| E0 | `TargetResolution` (9 + legacy): `width`/`height`/`render_scale`/`is_wide`/`parse`; `FractionalFrameScale` (`fit`/`offset`/`content_rect`/`window_to_frame`/`frame_to_window`, exact integer); `ScreenGeometry::fit` — fractional layout, the legacy accessors are retained | `max-brh/crates/max_render/src/window_resolution.rs`, `frame_scale.rs`, `presentation.rs` |
+| E0 tests | A1: the table == the rule «max S with fit≥1»; A2: equality with `FrameScale` on integers; A3: the geometry of the 9 targets (round-trip, bars → `None`); A4: 640×480 — identity | `window_resolution_tests.rs`, `frame_scale_tests.rs`, `presentation_tests.rs` |
+| E1 | `SdlWindow::new_with_resolution` / `reopen_with_resolution` (a window of exactly W×H dots, `S` from the target; a shared helper with `reopen_with_render_scale`) | `max_render/src/sdl_window.rs` |
+| E2 | `--resolution WxH`; `settings.jsonc display.resolution` — the target window size; priority CLI > jsonc > default; conflicts (`--resolution`+`--scale`, an S mismatch with `--hd-scale`, `display.scale`↔`resolution`, `display.resolution`+`window.scale`) — visible errors; `WindowPresentation::apply_video` | `max_app/src/main.rs`, `settings.rs` |
+| E3 | `Setup → Resolution` — a cyclic cell over the 9 (click/Space/Left-Right, the caption `WxH`); letterbox and S=1-AA hints; QA mirrors (`ui.rs`, `qa/runner.rs`, `qa_driver.rs`) | `max_app/src/preferences.rs`, `ui.rs` |
+| E4 | `presentation_gate` — 9 profiles (snapshot/digest == 1:1); `window_presentation` — a window WxH, `SetVideo` does not touch the game session; FXAA blit tests (scaling of a fractional source into `content_rect`) | `max_app/tests/presentation_gate.rs`, `window_presentation.rs`; `max_render::gpu_aa` |
+| E5 (2026-11-30) | Auto mode: `adaptive_scale` (the rule), `PresentationSettings::auto_scale`, `WindowPresentation::sync_auto_scale` on resize/fullscreen; downscale `k < 1` in `FractionalFrameScale` (without crop); the `FilterMode::Linear` filter at `k < 1` (Canvas `ScaleMode::Linear`, GPU `Filter::Linear`) | `max_render/src/adaptive_scale.rs`, `frame_scale.rs`, `presentation.rs`, `render_scale.rs`, `sdl_window.rs`, `gpu_present.rs`; `max_app/src/settings.rs`, `main.rs` |
 
-Гейты по DoD: 640×480 байт-в-байт (A4 + `upscale_does_not_touch_the_source_frame`
-+ golden 1:1); каждая из 9 целей — корректное окно/`content_rect`/letterbox;
-клики в полях → `None`; детерминизм (`presentation_gate`); FXAA совместим с
-дробным blit. Авто-режим: примеры правила (`1024×768` → S=2, `1280×960` → S=2,
-fullscreen `1920×1080` → S=2, `2560×1440` → S=2, `640×480` → S=1; `S = 4`
-автоматически не выбирается), round-trip геометрии при `k < 1`, линейный
-фильтр даунскейла, VRAM при явном S=4 в квоте, fps авто-режима ~53 при S=2.
+Gates per DoD: 640×480 byte-for-byte (A4 + `upscale_does_not_touch_the_source_frame`
++ golden 1:1); each of the 9 targets — a correct window/`content_rect`/letterbox;
+clicks in the bars → `None`; determinism (`presentation_gate`); FXAA is compatible
+with the fractional blit. Auto mode: the rule examples (`1024×768` → S=2,
+`1280×960` → S=2, fullscreen `1920×1080` → S=2, `2560×1440` → S=2, `640×480` → S=1;
+`S = 4` is never chosen automatically), the geometry round-trip at `k < 1`, the
+linear downscale filter, VRAM at explicit S=4 within the quota, auto mode fps ~53
+at S=2.
 
-## Приближение к курсору (решение владельца 2026-12-01)
+## Zoom towards the cursor (owner decision 2026-12-01)
 
-Приближение (увеличение `zoom`) смещает камеру **к клетке под курсором мыши**:
-клетка, на которую указывал курсор, при максимальном приближении (1:1, `zoom 64`)
-стоит **по центру клетки** в кадре. Отдаление (`zoom` уменьшается) не меняется —
-это стандартный зум оригинала вокруг центра вида
-(`GameManager_UpdateMainMapView(MAP_VIEW_ZOOM, …)` меняет только
-`Gfx_ZoomLevel`, `game_manager.cpp:1699-1707`).
+Zooming in (increasing `zoom`) moves the camera **towards the cell under the
+mouse cursor**: the cell the cursor pointed at, at maximum zoom (1:1, `zoom 64`),
+stands **at the cell centre** in the frame. Zooming out (`zoom` decreasing) is
+unchanged — this is the original's standard zoom around the view centre
+(`GameManager_UpdateMainMapView(MAP_VIEW_ZOOM, …)` changes only `Gfx_ZoomLevel`,
+`game_manager.cpp:1699-1707`).
 
-### Область действия
+### Scope
 
-| Источник `zoom`+ | Курсор в момент шага | Поведение |
+| Source `zoom`+ | Cursor at the moment of the step | Behaviour |
 |---|---|---|
-| колесо над картой | в окне карты, клетка внутри карты | скольжение к центру клетки |
-| колесо над панелью/вне кадра | вне окна карты | стандарт: масштаб вокруг центра |
-| ползунок зума (нажатие/протяжка) | на ползунке (вне карты) | стандарт |
-| панельные `+`/`−` (по отпусканию) | на кнопке (вне карты) | стандарт |
-| клавиши (`=`/`KP+`; `−`/`KP−` оракула) | над картой | скольжение к центру клетки |
+| wheel over the map | in the map window, the cell inside the map | sliding towards the cell centre |
+| wheel over a panel/outside the frame | outside the map window | standard: zoom around the centre |
+| zoom slider (press/drag) | on the slider (outside the map) | standard |
+| panel `+`/`−` (on release) | on the button (outside the map) | standard |
+| keys (`=`/`KP+`; the oracle's `−`/`KP−`) | over the map | sliding towards the cell centre |
 
-«Клетка под курсором» — та же, что показывает строка координат панели
-(`Panels::cursor_grid`): окно карты `WINDOW_MAIN_MAP` (180,18) 448×448 в
-1:1-обвязке, весь кадр — в полноэкранном/HD-режиме; клетка проверяется по
-`MAP_WIDTH`×`MAP_HEIGHT`.
+«The cell under the cursor» — the same one that the coordinate line of the panel
+shows (`Panels::cursor_grid`): the map window `WINDOW_MAIN_MAP` (180,18) 448×448
+in the 1:1 frame, the whole frame — in fullscreen/HD mode; the cell is checked
+against `MAP_WIDTH`×`MAP_HEIGHT`.
 
-### Формула шага
+### Step formula
 
-`z` — текущий масштаб, `z'` — новый, `T` — центр клетки под курсором в мировых
-пикселях (`grid·64 + 32`). Камера `C` за шаг проходит **ту же долю оставшегося
-пути к цели, что и долю оставшегося пути зума**:
+`z` — the current scale, `z'` — the new one, `T` — the centre of the cell under
+the cursor in world pixels (`grid·64 + 32`). Per step the camera `C` covers **the
+same fraction of the remaining path to the target as the fraction of the
+remaining zoom path**:
 
 ```
-k = (z' − z) / (64 − z)          // доля оставшегося зума, покрытая шагом
-C ← C + k · (T − C)              // замена, без накопления ошибки
+k = (z' − z) / (64 − z)          // fraction of the remaining zoom covered by the step
+C ← C + k · (T − C)              // replacement, without error accumulation
 ```
 
-- При `z' = 64` (`k = 1`) камера встаёт **точно** на центр `T`: ряд не сходится
-  асимптотически, а приходит. Для 448×448-окна серия 16 → 64 с указателем в
-  3 клетках от центра заканчивается смещением `0 px` от центра клетки.
-- Промежуточные шаги: `ΔC = (T − C)·Δz/(64 − z)` — одинаковое мировое смещение
-  на уровень зума. Один щелчок колеса (+3) двигает камеру на одно и то же
-  расстояние при любом `z`, поэтому последний шаг не «прыгает», а серия
-  равномерна (в примере `build/zoom-anchor` — 12 px за щелчок при любом зуме).
-- Деление целочисленное с усечением: шаг никогда не перескакивает цель, а на
-  1:1 равен полной разности (точное прибытие).
-- `T` клампится к допустимому центру карты **на новом зуме**
-  (`Viewport::clamped_center`): у края карты центр граничной клетки лежит вне
-  диапазона `[H', MAP−H']`, и камера останавливается на ближайшем допустимом
-  центре — за карту не выходит. Для угловой клетки при 1:1 это `(224, 224)`
-  вместо `(32, 32)`: кламп края сильнее недостижимой цели.
-- Без исключения «цель уже в центре»: `k` не меняется, камера остаётся на месте
-  (`ΔC = 0`), так что один и тот же код обслуживает и далёкую, и совпадающую
-  цель.
+- At `z' = 64` (`k = 1`) the camera lands **exactly** on the centre `T`: the
+  series does not converge asymptotically but arrives. For a 448×448 window the
+  series 16 → 64 with the pointer 3 cells from the centre ends with an offset of
+  `0 px` from the cell centre.
+- Intermediate steps: `ΔC = (T − C)·Δz/(64 − z)` — an equal world offset per zoom
+  level. One wheel notch (+3) moves the camera by the same distance at any `z`,
+  so the last step does not «jump», and the series is uniform (in the
+  `build/zoom-anchor` example — 12 px per notch at any zoom).
+- The division is integer with truncation: a step never overshoots the target, and
+  at 1:1 it equals the full difference (exact arrival).
+- `T` is clamped to the admissible map centre **at the new zoom**
+  (`Viewport::clamped_center`): at the map edge the centre of a boundary cell
+  lies outside the range `[H', MAP−H']`, and the camera stops at the nearest
+  admissible centre — it does not go outside the map. For a corner cell at 1:1
+  this is `(224, 224)` instead of `(32, 32)`: the edge clamp is stronger than
+  the unreachable target.
+- There is no special case «the target is already centred»: `k` does not change,
+  the camera stays in place (`ΔC = 0`), so the same code serves both a distant
+  and a coinciding target.
 
-### Почему цель фиксируется на серию
+### Why the target is fixed for a series
 
-Если пересчитывать «клетку под курсором» на каждом шаге, цель **уползает**:
-панорама камеры сдвигает мир под неподвижным пикселем курсора, и клетка под
-курсором перескакивает вперёд. Измерено на серии 40 → 64 (окно 448×448,
-указатель в 2,5 клетках правее центра): к 1:1 камера уходит на 3 клетки вперёд
-по `x` и на 1 по `y` от исходной клетки — «центр на клетке указателя» перестаёт
-выполняться. Поэтому `App` держит `ZoomAnchor` — клетку, зафиксированную на
-первом шаге серии: продолжение идёт только из ровно того состояния (тот же
-`zoom`, тот же центр камеры, та же точка курсора), которое оставил предыдущий
-шаг. Сдвиг курсора, движение камеры между шагами и отдаление завершают серию;
-следующий шаг фиксирует клетку под курсором заново.
+If «the cell under the cursor» is recomputed at every step, the target **drifts
+away**: the camera pan shifts the world under the motionless cursor pixel, and
+the cell under the cursor jumps forward. Measured on the series 40 → 64 (a
+448×448 window, the pointer 2.5 cells to the right of the centre): by 1:1 the
+camera goes 3 cells forward along `x` and 1 along `y` from the initial cell —
+«centre on the pointer cell» stops holding. Therefore `App` keeps a `ZoomAnchor` —
+the cell fixed at the first step of the series: the continuation proceeds only
+from exactly the state (the same `zoom`, the same camera centre, the same cursor
+point) that the previous step left. A cursor move, camera motion between the
+steps and zooming out end the series; the next step fixes the cell under the
+cursor anew.
 
-### Реализация
+### Implementation
 
-| Что | Где |
+| What | Where |
 |---|---|
-| Чистый шаг к клетке, доля оставшегося зума, кламп цели | `max_render/src/viewport.rs`: `Viewport::zoom_in_to_cell`, `clamped_center` |
-| Курсор → клетка, фиксация цели серии, единая точка входа для всех источников | `max_app/src/lib.rs`: `App::cursor_map_point`, `ZoomAnchor`, `App::zoom_to` |
-| Колесо/ползунок/панель `+`/`−`/клавиши | `max_app/src/ui.rs`: `session_mouse_wheel`, `session_panel_zoom_drag`, `session_panel_button`, `session_panel_zoom_release`, `session_keyboard_zoom` |
-| Гейты | `max_render/src/viewport_tests.rs` (формула, равномерность, прибытие, край, отдаление, HD), `max_app/tests/zoom_anchor.rs` (реальный ввод, новая серия при сдвиге курсора, панель/ползунок, CRC/HD), `max_app/tests/zoom_keys.rs` (клавиши: серия до 64) |
-| Живые кадры | `max_app/examples/zoom_anchor_frames.rs` → `build/zoom-anchor/{before,step04,step08,step12,after,before-hd,after-hd,before-after,off-map}.png` |
+| A pure step towards the cell, the fraction of the remaining zoom, target clamping | `max_render/src/viewport.rs`: `Viewport::zoom_in_to_cell`, `clamped_center` |
+| Cursor → cell, fixing the target of the series, a single entry point for all sources | `max_app/src/lib.rs`: `App::cursor_map_point`, `ZoomAnchor`, `App::zoom_to` |
+| Wheel/slider/panel `+`/`−`/keys | `max_app/src/ui.rs`: `session_mouse_wheel`, `session_panel_zoom_drag`, `session_panel_button`, `session_panel_zoom_release`, `session_keyboard_zoom` |
+| Gates | `max_render/src/viewport_tests.rs` (the formula, uniformity, arrival, edge, zoom out, HD), `max_app/tests/zoom_anchor.rs` (real input, a new series on a cursor move, panel/slider, CRC/HD), `max_app/tests/zoom_keys.rs` (keys: a series up to 64) |
+| Live frames | `max_app/examples/zoom_anchor_frames.rs` → `build/zoom-anchor/{before,step04,step08,step12,after,before-hd,after-hd,before-after,off-map}.png` |
 
-Камера — presentation only: `viewport` и `ZoomAnchor` не входят ни в
-`snapshot_bytes`, ни в `state_digest`, поэтому golden 1:1 и CRC не меняются
-(гейты `zoom_anchor`); HD-кадр — та же логическая камера через
-`Viewport::scaled(S)`, цель остаётся центром окна и в `×S`-пикселях.
+The camera is presentation only: `viewport` and `ZoomAnchor` are part of neither
+`snapshot_bytes` nor `state_digest`, therefore the golden 1:1 and the CRC do not
+change (the `zoom_anchor` gates); the HD frame — the same logical camera via
+`Viewport::scaled(S)`, the target remains the centre of the window also in `×S`
+pixels.

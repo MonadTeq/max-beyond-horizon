@@ -1,109 +1,109 @@
-# Дистрибутивы и графические установщики — план
+# Distributions and graphical installers — plan
 
-Версия 0.2 (Архитектор) · 2026-11-28. Этап 5 — релизный конвейер (`.github/workflows/release.yml`). Идея: ремейк устанавливается БЕЗ оригинальной игры (standalone), ресурсы в HD.
+Version 0.2 (Architect) · 2026-11-28. Stage 5 — the release pipeline (`.github/workflows/release.yml`). The idea: the remake is installed WITHOUT the original game (standalone), the resources in HD.
 
-**Корень проекта инсталлятора: `max-brh-installer/`** (решение владельца 2026-11-28) — ресурсы установщика (иконки, баннеры, рамки UI) и скрипты NSIS/пакетирования живут там.
+**The installer project root: `max-brh-installer/`** (owner decision 2026-11-28) — the installer's resources (icons, banners, UI frames) and the NSIS/packaging scripts live there.
 
-## Часть A. Инвентарь рантайм-зависимостей (по коду загрузчиков)
+## Part A. Inventory of runtime dependencies (based on the loaders' code)
 
-**Обязательный минимум:** `MAX.RES` (1828 записей, 17 МБ; входит в `data_hash` сети), `PATCHES.RES` (дескрипторы миссий/`SC_UNITS`), `COLOR.PAL`, карты `.WRL` (24, 28 МБ).
+**Mandatory minimum:** `MAX.RES` (1828 records, 17 MB; part of the network `data_hash`), `PATCHES.RES` (mission descriptors/`SC_UNITS`), `COLOR.PAL`, `.WRL` maps (24, 28 MB).
 
-**Условно-обязательные:** звуки `*.SPW` (272, 24.5 МБ), портреты `*.FLC` (71, 9.5 МБ), видео `*.MVE` (3, 95.5 МБ), музыка `*.MSC` (13/16, 181.7 МБ; `BKG7/8/9` нет в GOG-копии — пропускаются штатно), миссии кампании (~11 МБ), `maxint.json` (субтитры).
+**Conditionally mandatory:** sounds `*.SPW` (272, 24.5 MB), portraits `*.FLC` (71, 9.5 MB), video `*.MVE` (3, 95.5 MB), music `*.MSC` (13/16, 181.7 MB; `BKG7/8/9` are absent from the GOG copy — skipped as designed), campaign missions (~11 MB), `maxint.json` (subtitles).
 
-**Вшито в бинарь:** шрифты FONT1/2/5, language/help/credits/юнит-таблицы.
+**Baked into the binary:** the FONT1/2/5 fonts, language/help/credits/unit tables.
 
-**Не читается (исключить):** DOS-файлы, DOSBOX, `*.gog`, `MAX.INI`, MANUAL.PDF, SETUP.EXE и пр. (~12 МБ мусора из 378).
+**Not read (exclude):** DOS files, DOSBOX, `*.gog`, `MAX.INI`, MANUAL.PDF, SETUP.EXE and the like (~12 MB of junk out of 378).
 
-## Часть B. Раскладка — ПОРТАТИВНАЯ (решение владельца 2026-11-28)
+## Part B. Layout — PORTABLE (owner decision 2026-11-28)
 
-**Один каталог игры, выбранный пользователем; ВСЁ берётся оттуда и сохраняется туда. Установщики НЕ раскладывают ничего по системным каталогам (%APPDATA%/$XDG/Program Files/usr не используются).**
+**A single game directory chosen by the user; EVERYTHING is taken from there and saved there. The installers do NOT place anything into system directories (%APPDATA%/$XDG/Program Files/usr are not used).**
 
 ```
-<install-dir>/                        ← выбранный каталог, пишется
-  game.exe, SDL3.dll                 (Windows; бинарь переименован из max-brh.exe)
+<install-dir>/                        ← the chosen directory, written into
+  game.exe, SDL3.dll                 (Windows; the binary is renamed from max-brh.exe)
   max-brh, lib/libSDL3.so*           (Linux)
   data/   MAX.RES, PATCHES.RES, COLOR.PAL, *.WRL, *.SPW, *.FLC, *.MSC, *.MVE,
-          миссии, maxint.json
-  remaster/  *.ktx2 + remaster-manifest.json   ← ОБЯЗАТЕЛЬНАЯ часть (ключевой смысл проекта)
-  saves/  missions/  preferences.ini  settings.jsonc      ← данные игры ТУТ ЖЕ
+          missions, maxint.json
+  remaster/  *.ktx2 + remaster-manifest.json   ← MANDATORY part (the key point of the project)
+  saves/  missions/  preferences.ini  settings.jsonc      ← the game data RIGHT HERE
   LICENSE, THIRD_PARTY_LICENSES.*, README.txt, CHANGELOG.md
   uninstall.exe (Windows)
 ```
 
-- Текущий код уже сохраняет «рядом с MAX.RES» (родитель каталога данных) — для портативной раскладки работает как есть; кодовые правки этапа 2 минимальны: маркер данных `["max-original","data"]` и приоритет `settings.jsonc` (CLI → каталог игры → встроенный дефолт). Per-user дефолты (B4) НЕ нужны.
+- The current code already saves "next to MAX.RES" (the parent of the data directory) — for the portable layout it works as is; the code changes of stage 2 are minimal: the data marker `["max-original","data"]` and the `settings.jsonc` priority (CLI → the game directory → the built-in default). Per-user defaults (B4) are NOT needed.
 
-## Часть D. Установщики (портативные, без системной установки)
+## Part D. Installers (portable, without a system installation)
 
-### Требования к Windows-установщику (NSIS) — собраны с владельцем 2026-11-28
+### Windows installer requirements (NSIS) — collected with the owner on 2026-11-28
 
-| # | Требование | Решение |
+| # | Requirement | Decision |
 |---|---|---|
-| 1 | Дизайн мастера | **кастомный UI по графикам `max-brh-installer/resources/`** (рамка окна, прогресс-бар, страница установки, баннер) |
-| 2 | Компоненты | **один компонент «Игра»** (бинарник + data + обязательный remaster) + чекбокс «Ярлык в меню Пуск»; музыка/видео — в составе |
-| 3 | Сейвы при удалении | **оставлять + чекбокс «удалить и сейвы»** (дефолт: оставить) |
-| 4 | Языки мастера | **RU + EN** |
-| 5 | Апгрейд поверх | **да** — файлы игры/данных обновляются, сейвы/настройки не трогаются |
-| 6 | Дисклеймер | **короткая страница**: бесплатный некоммерческий фан-ремейк, ассеты © Interplay 1996, проект не связан с правообладателем |
+| 1 | Wizard design | **a custom UI based on the graphics in `max-brh-installer/resources/`** (window frame, progress bar, install page, banner) |
+| 2 | Components | **a single "Game" component** (the binary + data + the mandatory remaster) + a "Start menu shortcut" checkbox; music/video — included |
+| 3 | Saves on uninstall | **keep + a "also delete the saves" checkbox** (default: keep) |
+| 4 | Wizard languages | **RU + EN** |
+| 5 | Upgrade over | **yes** — the game/data files are updated, the saves/settings are left untouched |
+| 6 | Disclaimer | **a short page**: a free non-commercial fan remake, the assets © Interplay 1996, the project is not connected with the rights holder |
 
-Базовые (ранее зафиксировано): NSIS 3.x; портативность (всё внутри выбранного каталога, без реестра ARP/системных каталогов); `game.exe`; remaster обязателен; `uninstall.exe` внутри каталога; тихий режим `/S /D=каталог`; версия `0.1.28a`; корень проекта — `max-brh-installer/`.
+Baseline (recorded earlier): NSIS 3.x; portability (everything inside the chosen directory, without the ARP registry/system directories); `game.exe`; the remaster is mandatory; `uninstall.exe` inside the directory; the silent mode `/S /D=<install-dir>`; version `0.1.28a`; the project root — `max-brh-installer/`.
 
-- **Windows — NSIS 3.x (MUI2 + кастомный скин)**: мастер «выбрать каталог → дисклеймер → установить»; ВСЁ внутрь каталога; **без** записи в реестр ARP; **ярлык в меню Пуск — опциональный чекбокс**; uninstall.exe внутри каталога; тихий режим `/S /D=каталог`. Бинарь в пакете — **game.exe**.
-- **Linux — переносимый tar.gz** (каталог целиком: `max-brh` + `lib/libSDL3.so.0` с rpath `$ORIGIN/lib` + `data/` (509 файлов, sha256 сверен) + обязательный `remaster/` + пустые `saves/`/`missions/` + `settings.jsonc` + `LICENSE`/`THIRD_PARTY_LICENSES.txt`/`README.txt`/`CHANGELOG.md` + `SHA256SUMS`) **+ AppImage (нужен в v1)**: один файл, внутри `AppRun` + `data/` + `remaster/` + `usr/bin/max-brh` (rpath `$ORIGIN/../lib`). Образ AppImage только для чтения, поэтому **каталог игры — каталог самого `.AppImage`**: `layout::detect` учитывает переменную `APPIMAGE` и ставит `game_root` туда, `AppRun` создаёт рядом `saves/`/`missions/`, кладёт шаблон `settings.jsonc` и передаёт `--remaster-dir` внутрь образа. Реализация: `max-brh-installer/linux/` (`Dockerfile`, `build-distro.sh`, `gate-g4.sh`, `AppRun`, `max-brh.desktop`), запуск — `max-brh-installer/scripts/build-linux-distro.ps1`; артефакты — `max-brh-installer/dist/linux/` (вне git).
-- **Remaster — обязательная часть обоих пакетов** (не отдельный опциональный пакет).
+- **Windows — NSIS 3.x (MUI2 + a custom skin)**: the wizard "choose a directory → disclaimer → install"; EVERYTHING inside the directory; **without** writing to the ARP registry; **the Start menu shortcut is an optional checkbox**; uninstall.exe inside the directory; the silent mode `/S /D=<install-dir>`. The binary in the package is **game.exe**.
+- **Linux — a portable tar.gz** (the whole directory: `max-brh` + `lib/libSDL3.so.0` with the rpath `$ORIGIN/lib` + `data/` (509 files, sha256 verified) + the mandatory `remaster/` + empty `saves/`/`missions/` + `settings.jsonc` + `LICENSE`/`THIRD_PARTY_LICENSES.txt`/`README.txt`/`CHANGELOG.md` + `SHA256SUMS`) **+ AppImage (needed in v1)**: a single file, inside it `AppRun` + `data/` + `remaster/` + `usr/bin/max-brh` (rpath `$ORIGIN/../lib`). The AppImage image is read-only, therefore **the game directory is the directory of the `.AppImage` itself**: `layout::detect` takes the `APPIMAGE` variable into account and sets `game_root` there, `AppRun` creates `saves/`/`missions/` next to it, lays down a `settings.jsonc` template and passes `--remaster-dir` into the image. Implementation: `max-brh-installer/linux/` (`Dockerfile`, `build-distro.sh`, `gate-g4.sh`, `AppRun`, `max-brh.desktop`), the launch — `max-brh-installer/scripts/build-linux-distro.ps1`; the artifacts — `max-brh-installer/dist/linux/` (outside git).
+- **The remaster is a mandatory part of both packages** (not a separate optional package).
 
-## Часть E. Лицензии/распространение — решения владельца (2026-11-28)
+## Part E. Licenses/distribution — owner decisions (2026-11-28)
 
-- **D1**: бесплатный некоммерческий фан-ремейк (владелец), без платформ; риск ассетов Interplay — осознанный (зафиксировано владельцем).
-- **D7**: только прямое распространение (собственный сайт/ссылки); Steam/GOG/итп — нет.
+- **D1**: a free non-commercial fan remake (the owner), without platforms; the Interplay asset risk is deliberate (recorded by the owner).
+- **D7**: direct distribution only (our own site/links); Steam/GOG/etc. — no.
 
-## Часть F. Этапы и гейты (пересмотрено под портативную модель)
+## Part F. Stages and gates (revised for the portable model)
 
-| Этап | Содержание | Гейт |
+| Stage | Content | Gate |
 |---|---|---|
-| 1 | `asset_inventory` → `data-inventory.json` (sha256) | G1: манифест точный, детерминизм, оракулы чисты |
-| 2 | Портативная структура (маркер `data`, `settings.jsonc` приоритет) | G2: smoke — игра из выбранного каталога читает/пишет всё ВНУТРИ него; staging-макет 0 нехваток |
-| 3 | NSIS-портативный установщик (каталог → всё внутрь, uninstall.exe) | G3: тихая установка в выбранный каталог, деинсталляция чистит ТОЛЬКО каталог, сейвы внутри переживают апгрейд |
-| 4 | Linux tar.gz (переносимый) + опционально AppImage | G4: распаковал → запустил → сейвы в каталоге игры; AppImage запускается |
-| 5 | CI `release.yml` по тегу v* (Windows zip+NSIS, Linux tar.xz/AppImage, SHA256SUMS) | G5.1: полный прогон по тегу — G1/G3/G4 зелёные, SHA256SUMS сходится, артефакты опубликованы; G5.2: тег только на чистом дереве, регрессия `ci.yml`/`ci.sh` зелёная |
+| 1 | `asset_inventory` → `data-inventory.json` (sha256) | G1: the manifest is exact, determinism, the oracles are clean |
+| 2 | Portable structure (the `data` marker, the `settings.jsonc` priority) | G2: smoke — the game from the chosen directory reads/writes everything INSIDE it; a staging layout with 0 shortages |
+| 3 | NSIS portable installer (a directory → everything inside, uninstall.exe) | G3: a silent install into the chosen directory, the uninstall cleans ONLY the directory, the saves inside survive an upgrade |
+| 4 | Linux tar.gz (portable) + optionally AppImage | G4: unpacked → launched → the saves in the game directory; the AppImage launches |
+| 5 | CI `release.yml` on a v* tag (Windows zip+NSIS, Linux tar.xz/AppImage, SHA256SUMS) | G5.1: a full run on the tag — G1/G3/G4 green, SHA256SUMS matches, the artifacts are published; G5.2: the tag only on a clean tree, the `ci.yml`/`ci.sh` regression green |
 
-Этап 4 реализован: сборка и упаковка — `max-brh-installer/linux/` (`Dockerfile` на Ubuntu 22.04 + Rust 1.94.0, `build-distro.sh`), гейт — `gate-g4.sh` в том же образе, запуск — `max-brh-installer/scripts/build-linux-distro.ps1`. Гейт G4 прогоняется по готовым артефактам в чистом каталоге контейнера и пишет `g4-summary.json`/`g4.log` рядом с ними; описание проверок — `max-brh-installer/README.md`, раздел «Linux: переносимый tar.gz + AppImage».
+Stage 4 is implemented: the build and the packaging — `max-brh-installer/linux/` (`Dockerfile` on Ubuntu 22.04 + Rust 1.94.0, `build-distro.sh`), the gate — `gate-g4.sh` in the same image, the launch — `max-brh-installer/scripts/build-linux-distro.ps1`. The G4 gate runs over the finished artifacts in a clean container directory and writes `g4-summary.json`/`g4.log` next to them; the description of the checks — `max-brh-installer/README.md`, the "Linux: portable tar.gz + AppImage" section.
 
-Этап 5 реализован: **`.github/workflows/release.yml`** — единственный релизный конвейер; событие — тег `v*` (ручной запуск — `workflow_dispatch` с именем тега). Джобы и гейты:
+Stage 5 is implemented: **`.github/workflows/release.yml`** — the only release pipeline; the event — the `v*` tag (a manual run — `workflow_dispatch` with the tag name). Jobs and gates:
 
-| Джоба | Что делает | Гейт |
+| Job | What it does | Gate |
 |---|---|---|
-| `inventory` | `asset_inventory` по объединению оракулов (`max-original/` + `max-cpp-port/assets/`) дважды → `data-inventory.json`; проверка тега/дерева/версии | G1: 0 расхождений с `max-brh-installer/data-inventory.json`, два прогона байт-в-байт, оракулы чисты; G5.2 |
-| `windows` | нативный MSVC + vcpkg SDL3 (`build-windows-ui.ps1`) → `stage.ps1` → `makensis` (`build-installer.ps1`) → `MAX-BRH-0.1.28a-setup.exe` | G3: `test-g3.ps1` (тихая установка/деинсталляция, апгрейд, оракулы) |
-| `linux` | Docker (`linux/Dockerfile`, `build-distro.sh`) → `max-brh-0.1.28a-linux.tar.xz` + `MAX-BRH-0.1.28a-x86_64.AppImage` | G4: `gate-g4.sh` (распаковка, запуск из чужого CWD, AppImage под Xvfb) |
-| `publish` | единый `SHA256SUMS` по всем артефактам, release-notes из `CHANGELOG [0.1.28a]`, GitHub Release, проверка опубликованных ассетов | G5.1: `sha256sum -c` сходится, все артефакты опубликованы |
+| `inventory` | `asset_inventory` over the union of the oracles (`max-original/` + `max-cpp-port/assets/`) twice → `data-inventory.json`; a check of the tag/tree/version | G1: 0 discrepancies with `max-brh-installer/data-inventory.json`, two byte-for-byte runs, the oracles are clean; G5.2 |
+| `windows` | the native MSVC + vcpkg SDL3 (`build-windows-ui.ps1`) → `stage.ps1` → `makensis` (`build-installer.ps1`) → `MAX-BRH-0.1.28a-setup.exe` | G3: `test-g3.ps1` (silent install/uninstall, upgrade, the oracles) |
+| `linux` | Docker (`linux/Dockerfile`, `build-distro.sh`) → `max-brh-0.1.28a-linux.tar.xz` + `MAX-BRH-0.1.28a-x86_64.AppImage` | G4: `gate-g4.sh` (unpacking, a launch from a foreign CWD, the AppImage under Xvfb) |
+| `publish` | a single `SHA256SUMS` over all the artifacts, the release notes from `CHANGELOG [0.1.28a]`, the GitHub Release, a check of the published assets | G5.1: `sha256sum -c` matches, all the artifacts are published |
 
-Обязательный HD-ремастер (`target/remaster`) в git не хранится, поэтому обе платформенные джобы собирают его энкодером `max-brh-qa-tools/remaster-encode` (`sample` + `encode --verify`); пакеты не зависят от локального `target/` разработчика.
+The mandatory HD remaster (`target/remaster`) is not stored in git, so both platform jobs build it with the `max-brh-qa-tools/remaster-encode` encoder (`sample` + `encode --verify`); the packages do not depend on the developer's local `target/`.
 
-**Как катить релиз** (полный чек-лист — `release-checklist.md` §0.1.28a):
+**How to roll out a release** (the full checklist — `release-checklist.md` §0.1.28a):
 
 ```sh
-# 1. bump CHANGELOG.md: секция ## [0.1.28a] с датой и составом
-# 2. версия: max-brh/Cargo.toml (0.1.28-alpha), max_app::version::DISPLAY_VERSION
+# 1. bump CHANGELOG.md: the ## [0.1.28a] section with the date and the content
+# 2. the version: max-brh/Cargo.toml (0.1.28-alpha), max_app::version::DISPLAY_VERSION
 #    (0.1.28a), max-brh-installer/scripts/build-installer.ps1 ($Version)
-# 3. регрессия зелёная: bash max-brh-cicd/ci.sh + .github/workflows/ci.yml
-git status --short                 # пусто (G5.2)
+# 3. the regression is green: bash max-brh-cicd/ci.sh + .github/workflows/ci.yml
+git status --short                 # empty (G5.2)
 git tag -a v0.1.28a -m "M.A.X.: Beyond Rust Horizon 0.1.28a"
-git push origin v0.1.28a           # запускает release.yml
+git push origin v0.1.28a           # triggers release.yml
 gh run list --workflow release.yml --limit 1
 gh run watch <run-id>              # G1 → G3/G4 → publish (G5.1)
 gh release view v0.1.28a --json assets
 ```
 
-**Гейт G5.1** (в `publish`): конвейер запускается только при успешных `inventory`/`windows`/`linux`; `SHA256SUMS` собирается по четырём дистрибутивам (`setup.exe`, Windows zip, Linux tar.xz, AppImage) и проверяется `sha256sum -c`; после создания GitHub Release проверяется, что все ассеты и `SHA256SUMS` действительно опубликованы (сверка скачанного `SHA256SUMS` с локальным). Релиз помечается `prerelease` — проект в пре-альфе.
+**Gate G5.1** (in `publish`): the pipeline starts only on successful `inventory`/`windows`/`linux`; `SHA256SUMS` is assembled over the four distributions (`setup.exe`, the Windows zip, Linux tar.xz, AppImage) and verified with `sha256sum -c`; after the GitHub Release is created, it is verified that all the assets and `SHA256SUMS` are actually published (comparing the downloaded `SHA256SUMS` with the local one). The release is marked `prerelease` — the project is in pre-alpha.
 
-**Гейт G5.2**: тег создаётся только на чистом дереве. `release.yml` проверяет в `inventory` тег (`git cat-file -t` = `tag`), `git status --porcelain`, `v<DISPLAY_VERSION>` и версию в `build-installer.ps1`; в `publish` те же проверки тега/дерева/версии повторяются перед публикацией. Связь с регрессией: перед тегом обязательны зелёные `.github/workflows/ci.yml` (GitHub) и `max-brh-cicd/ci.sh` (локально/Docker, стадии 1–4) на коммите тега — см. `release-checklist.md` §0.1.28a (G5.2).
+**Gate G5.2**: the tag is created only on a clean tree. `release.yml` checks in `inventory` the tag (`git cat-file -t` = `tag`), `git status --porcelain`, `v<DISPLAY_VERSION>` and the version in `build-installer.ps1`; in `publish` the same checks of the tag/tree/version are repeated before publication. The link with the regression: before the tag, green `.github/workflows/ci.yml` (GitHub) and `max-brh-cicd/ci.sh` (local/Docker, stages 1–4) are mandatory on the tag commit — see `release-checklist.md` §0.1.28a (G5.2).
 
-Подпись и секреты **не включены**: в `publish` стоит заглушка с TODO (решение владельца D4, §E). До решения D4 релиз публикуется неподписанным, целостность обеспечивает `SHA256SUMS`.
+Signing and secrets are **not included**: in `publish` there is a stub with a TODO (owner decision D4, §E). Until decision D4 the release is published unsigned, and `SHA256SUMS` provides integrity.
 
 ## Guardrails
 
-Оракулы read-only; данные в пакете байт-в-байт = оракулы; HD/remaster строго обязателен и аддитивен; **всё рантайм-записываемое — только внутри каталога игры**; детерминизм сборки; **версия — пре-альфа `0.1.28a` (единый источник: workspace Cargo.toml; до 1.0 не поднимать — решение владельца)**.
+The oracles are read-only; the data in the package is byte-for-byte = the oracles; HD/remaster is strictly mandatory and additive; **everything written at runtime — only inside the game directory**; build determinism; **the version — pre-alpha `0.1.28a` (a single source: the workspace Cargo.toml; do not raise it to 1.0 — owner decision)**.
 
-## Риски
+## Risks
 
-1. Лицензия данных — зафиксировано владельцем (бесплатный фан-ремейк, осознанный риск). 2. Медиа 277 МБ — возможен опциональный компонент «Music/Videos». 3. Портативность: не писать абсолютные пути в настройках/сейвах.
+1. The data license — recorded by the owner (a free fan remake, a deliberate risk). 2. The 277 MB media — an optional "Music/Videos" component is possible. 3. Portability: do not write absolute paths into the settings/saves.

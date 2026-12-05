@@ -1,74 +1,76 @@
-# Адаптивный рендер-масштаб S — правило и реализация
+# Adaptive render scale S — rule and implementation
 
-Версия 0.2 · 2026-11-30 · решение владельца. Реализует Разработчик.
-(0.1 — 2026-11-30: авто-S без верхней границы; 0.2 — авто ограничен `×2`.)
+Version 0.2 · 2026-11-30 · owner decision. Implemented by the Developer.
+(0.1 — 2026-11-30: auto-S without an upper bound; 0.2 — auto is capped at `×2`.)
 
-## Проблема
+## Problem
 
-`S` был зафиксирован (дефолт `×2`, `DEFAULT_RENDER_SCALE`), а окно и
-полноэкранный режим только **растягивали** готовый кадр: на 1440p/4K кадр
-`1280×960` (или `640×480` в pixel-perfect) увеличивался ближайшим соседом —
-картинка пикселизировалась, интерфейс рисовался в разрешении, которого не
-хватает монитору.
+`S` was fixed (the default `×2`, `DEFAULT_RENDER_SCALE`), while the window and
+the fullscreen mode only **stretched** the finished frame: at 1440p/4K the
+`1280×960` frame (or `640×480` in pixel-perfect) was enlarged by the nearest
+neighbour — the picture became pixelated, the interface was drawn at a
+resolution that fell short of the monitor.
 
-## Ограничение авто-режима: не выше `×2` (v0.2)
+## Auto-mode limit: no higher than `×2` (v0.2)
 
-Правило v0.1 поднималось до `×4`, и на окне крупнее `1280×960` (полный экран
-`1920×1080`/`2560×1440`, развёрнутое окно) выбирало `S = 4`. CPU-рендерер
-рисует `2560×1920` за **~67 мс** — это **~15 fps**: картинка и анимации
-дёргаются. До правки то же окно шло на `S = 2` (`~19 мс`, **~53 fps**).
-Поэтому автоматическое правило **не поднимается выше `×2`**:
+The v0.1 rule climbed up to `×4` and on a window larger than `1280×960`
+(fullscreen `1920×1080`/`2560×1440`, a maximized window) chose `S = 4`. The CPU
+renderer draws `2560×1920` in **~67 ms** — that is **~15 fps**: the picture and
+the animations stutter. Before the fix the same window ran at `S = 2` (`~19 ms`,
+**~53 fps**). Therefore the automatic rule **does not go above `×2`**:
 
-* `S = 4` остаётся **явным выбором** — `--hd-scale 4`, `display.scale: 4`,
-  legacy-цель `2560×1920` (в `Setup` не предлагается);
-* авто-режим, встретив окно крупнее кадра `×2`, **растягивает** его
-  (`k > 1`) — резкость ниже, чем у `×4`, зато кадр укладывается в бюджет
-  (~53 fps); это тот же сценарий, что и дефолт до 444b77d.
+* `S = 4` remains an **explicit choice** — `--hd-scale 4`, `display.scale: 4`,
+  the legacy target `2560×1920` (not offered in `Setup`);
+* the auto mode, on encountering a window larger than the `×2` frame,
+  **stretches** it (`k > 1`) — the sharpness is lower than with `×4`, but the
+  frame fits the budget (~53 fps); this is the same scenario as the default
+  before 444b77d.
 
-Замеры кадра (release, эта машина; `hd_frame_bench`):
+Frame measurements (release, this machine; `hd_frame_bench`):
 
-| `S` | кадр | CPU-кадр | fps |
+| `S` | frame | CPU frame | fps |
 |---:|---|---:|---:|
-| 1 | 640×480 | 5,5 мс | 183 |
-| 2 | 1280×960 | 18,9 мс | 52,8 |
-| 4 | 2560×1920 | 66,8 мс | 15,0 |
+| 1 | 640×480 | 5.5 ms | 183 |
+| 2 | 1280×960 | 18.9 ms | 52.8 |
+| 4 | 2560×1920 | 66.8 ms | 15.0 |
 
-(Эталон R0: 5,5 / 21,4 / 83,4 мс — те же соотношения; `r0-measurements.md`
+(The R0 reference: 5.5 / 21.4 / 83.4 ms — the same ratios; `r0-measurements.md`
 §1.3.)
 
-## Решение: правило адаптивного S
+## Decision: the adaptive S rule
 
-**Только в АВТО-режиме.** АВТО — запуск, в котором не назван ни один
-презентационный переключатель: нет `--hd`, `--hd-scale`, `--resolution`,
-`--scale N`, `display.scale`, `display.resolution`, `window.scale` и нет
-выбора `Resolution` в диалоге `Setup`. `--fullscreen` и `--aa` масштаб не
-называют, поэтому АВТО они не выключают.
+**Only in AUTO mode.** AUTO is a launch in which no presentation switch is
+named: no `--hd`, `--hd-scale`, `--resolution`, `--scale N`, `display.scale`,
+`display.resolution`, `window.scale`, and no `Resolution` choice in the `Setup`
+dialog. `--fullscreen` and `--aa` do not name a scale, so they do not disable
+AUTO.
 
-На старте, на изменении размера окна и на входе/выходе из полноэкранного
-режима берётся **контент-область** окна — наибольший прямоугольник 4:3,
-который помещается в drawable (это ровно та площадь, которую занимает кадр;
-у 16:9 окна это `1440×1080`, а не весь drawable). По ней выбирается
-**наибольший** `S ∈ {1, 2}`, для которого одновременно:
+At startup, on a window resize and on entering/leaving fullscreen mode the
+window's **content area** is taken — the largest 4:3 rectangle that fits into
+the drawable (exactly the area the frame occupies; for a 16:9 window it is
+`1440×1080`, not the whole drawable). On it the **largest** `S ∈ {1, 2}` is
+chosen for which the following hold at the same time:
 
 ```text
 frame_w = 640·S,  frame_h = 480·S
-cover:          frame_w >= content_w  И  frame_h >= content_h      (k <= 1)
-oversampling:   frame_w <  2·content_w  И  frame_h <  2·content_h  (строго)
+cover:          frame_w >= content_w  AND  frame_h >= content_h          (k <= 1)
+oversampling:   frame_w <  2·content_w  AND  frame_h <  2·content_h      (strict)
 ```
 
-Первое условие — кадр вписывается в контент без растяжения: `k <= 1`
-(1:1 или даунскейл). Второе — защита от перерасхода: кадр не должен быть
-вдвое (и более) больше контента по каждой оси; граница **строгая**, потому что
-кадр ровно вдвое — это следующий множитель, и берётся меньший `S`. Именно
-поэтому `640×480` даёт `S = 1` (а не ровно-двухкратный `×2`), а `1280×960` —
-`S = 2` (ровно 1:1, без суперсэмплинга).
+The first condition — the frame fits the content without stretching: `k <= 1`
+(1:1 or downscale). The second — protection against overspend: the frame must
+not be twice (or more) larger than the content along each axis; the boundary is
+**strict**, because a frame exactly twice as large is the next multiplier, and
+the smaller `S` is taken. That is exactly why `640×480` gives `S = 1` (and not
+the exactly two-fold `×2`), while `1280×960` gives `S = 2` (exactly 1:1, without
+supersampling).
 
-`k` — равномерный дробный коэффициент вписывания кадра:
+`k` — the uniform fractional frame fit coefficient:
 `k = min(content_w / frame_w, content_h / frame_h)`.
 
-### Примеры (100 % DPI)
+### Examples (100 % DPI)
 
-| Окно | Контент 4:3 | S | k | Кадр |
+| Window | 4:3 content | S | k | Frame |
 |---|---|---|---|---|
 | 640×480 | 640×480 | 1 | 1.0 | 640×480 |
 | 1024×768 | 1024×768 | 2 | 0.8 | 1280×960 ↓ |
@@ -77,23 +79,23 @@ oversampling:   frame_w <  2·content_w  И  frame_h <  2·content_h  (стро�
 | 2560×1440 (fullscreen) | 1920×1440 | 2 | 1.5 | 1280×960 ↑ |
 | 1366×768 | 1024×768 | 2 | 0.8 | 1280×960 ↓ |
 
-`↓` — даунскейл (суперсэмплинг): кадр рисуется крупнее и уменьшается при
-выводе; `↑` — апскейл кадра `×2` (цена ограничения `S <= 2`).
+`↓` — downscale (supersampling): the frame is drawn larger and reduced on
+output; `↑` — upscale of the `×2` frame (the price of the `S <= 2` limit).
 
-### Окна без подходящего S
+### Windows without a suitable S
 
-Если ни один множитель не проходит оба условия, берётся ближайший к 1:1:
-`S = 1` для контент-области меньше половины кадра 640×480 (только даунскейл),
-`S = 2` для окна крупнее кадра `×2` (в т.ч. 4K: `1280×960 → 2880×2160`,
-`k = 2.25`). Последнее — сознательная цена бюджета CPU: `×4` автоматически не
-выбирается (см. «Ограничение авто-режима»). Это презентационный fallback, он
-не ломает интерфейс.
+If no multiplier passes both conditions, the one closest to 1:1 is taken:
+`S = 1` for a content area smaller than half of the 640×480 frame (downscale
+only), `S = 2` for a window larger than the `×2` frame (including 4K:
+`1280×960 → 2880×2160`, `k = 2.25`). The latter is a deliberate price of the CPU
+budget: `×4` is not chosen automatically (see "Auto-mode limit"). This is a
+presentation fallback, it does not break the interface.
 
-## k < 1: геометрия даунскейла
+## k < 1: downscale geometry
 
-`FractionalFrameScale` больше не клампит `k >= 1` (прежнее решение
-2026-11-28 «downscale не поддержан» отменено 2026-11-30). Контент — это кадр,
-**уменьшенный** равномерным fit и центрированный; кропа больше нет:
+`FractionalFrameScale` no longer clamps `k >= 1` (the earlier decision of
+2026-11-28 "downscale not supported" was reversed on 2026-11-30). The content is
+the frame **reduced** by a uniform fit and centered; there is no more cropping:
 
 ```text
 content_w = min(out_w, round(out_h · frame_w / frame_h))
@@ -101,86 +103,92 @@ content_h = min(out_h, round(out_w · frame_h / frame_w))
 offset    = ((out - content) / 2)
 ```
 
-Маппинг тот же точный целочисленный:
+The mapping is the same exact integer one:
 
 ```text
-frame_to_window(f) = offset + ceil(f · content / frame)   (клампится в content)
+frame_to_window(f) = offset + ceil(f · content / frame)   (clamped into content)
 window_to_frame(w) = floor((w - offset) · frame / content)
 ```
 
-При `k >= 1` инвариант `window_to_frame(frame_to_window(f)) == f` сохраняется
-байт-в-байт (golden 1:1). При `k < 1` отображение неизбежно неинъективно:
-один выходной пиксель представляет один пиксель кадра, а часть пикселей кадра
-не отображается. Гейт этого режима: каждый выходной пиксель даёт валидный
-пиксель кадра, `frame_to_window(f)` лежит в контент-прямоугольнике и
-`window_to_frame(frame_to_window(f)) >= f`; бары/вне окна — `None`. Клик в
-уменьшенном кадре остаётся кликом в логическом 640×480 (после деления на `S`).
+At `k >= 1` the invariant `window_to_frame(frame_to_window(f)) == f` is
+preserved byte-for-byte (golden 1:1). At `k < 1` the mapping is inevitably
+non-injective: one output pixel represents one frame pixel, and some frame
+pixels are not displayed. The gate of this mode: every output pixel yields a
+valid frame pixel, `frame_to_window(f)` lies within the content rectangle and
+`window_to_frame(frame_to_window(f)) >= f`; the bars/outside the window are
+`None`. A click in the reduced frame remains a click in the logical 640×480
+(after division by `S`).
 
-Даунскейл в авто-режиме остаётся: он возникает для контент-области
-`641…1280 × 481…960` (`S = 2` крупнее окна). На окнах крупнее `1280×960`
-авто-режим, наоборот, растягивает кадр `×2`.
+Downscale in auto mode remains: it arises for a content area of
+`641…1280 × 481…960` (`S = 2` is larger than the window). On windows larger than
+`1280×960` auto mode, conversely, stretches the `×2` frame.
 
-## Фильтр при k < 1
+## Filter at k < 1
 
-Настоящий даунскейл нельзя выводить nearest: прореживание суперсэмпла даёт
-алиасинг. Поэтому при `k < 1` финальный blit идёт **линейно**:
+A genuine downscale cannot be output with nearest: thinning out a supersample
+produces aliasing. Therefore at `k < 1` the final blit is **linear**:
 
 * Canvas: `SDL_SCALEMODE_LINEAR` (`FilterMode::Linear` → `ScaleMode::Linear`);
-* GPU-FXAA: `Filter::Linear` для blit в swapchain.
+* GPU-FXAA: `Filter::Linear` for the blit into the swapchain.
 
-Это **не** тот upscale-linear, который был исключён 2026-11-28: там речь шла
-о растяжении готового пиксель-арт кадра (`k > 1`), здесь — о сжатии
-суперсэмпла. При `k >= 1` политика прежняя: `Nearest` в pixel-perfect,
-`PixelArt` в HD; FXAA-проход по-прежнему только до блита. Единая точка выбора
-фильтра — `FilterMode::for_presentation(render_scale, downscales)` и
-`ScreenGeometry::downscales()`; см. `scaling-quality.md`.
+This is **not** the upscale-linear that was excluded on 2026-11-28: that was
+about stretching a finished pixel-art frame (`k > 1`), here it is about
+compressing a supersample. At `k >= 1` the policy is the previous one:
+`Nearest` in pixel-perfect, `PixelArt` in HD; the FXAA pass is still only before
+the blit. The single point of filter choice is
+`FilterMode::for_presentation(render_scale, downscales)` and
+`ScreenGeometry::downscales()`; see `scaling-quality.md`.
 
-## Переключение S на лету
+## Switching S on the fly
 
-`WindowPresentation::sync_auto_scale` вызывается после опроса событий окна (и
-в меню, и в сессии). Если drawable изменился (resize, `Alt+Enter`/`--fullscreen`,
-смена монитора) и правило дало другой `S`:
+`WindowPresentation::sync_auto_scale` is called after polling the window events
+(both in the menu and in a session). If the drawable has changed (resize,
+`Alt+Enter`/`--fullscreen`, a monitor change) and the rule produced a different
+`S`:
 
-1. `SdlWindow::set_render_scale(S)` — пересчёт раскладки **без** пересоздания
-   OS-окна и `EventPump`;
-2. HD-слои нового `S` перезагружаются (`load_hd_presenter`, как в
-   `apply_video`), старые освобождаются;
-3. буфер кадра `640·S × 480·S` переаллоцируется;
-4. `S = 1` принудительно выключает AA; при возврате в HD запрошенный режим
-   восстанавливается;
-5. в лог печатается строка `UI: адаптивный масштаб <старый> -> <новый> на лету`.
+1. `SdlWindow::set_render_scale(S)` — recalculation of the layout **without**
+   recreating the OS window and the `EventPump`;
+2. the HD layers of the new `S` are reloaded (`load_hd_presenter`, as in
+   `apply_video`), the old ones are freed;
+3. the frame buffer `640·S × 480·S` is reallocated;
+4. `S = 1` forcibly disables AA; returning to HD restores the requested mode;
+5. the log line `UI: адаптивный масштаб <старый> -> <новый> на лету` is printed
+   (quoted log, RU).
 
-Переключение — только по реальному изменению drawable: `sync_auto_scale`
-сравнивает выбранный `S` с текущим и при равенстве ничего не делает, поэтому
-у порога нет повторных перезагрузок HD-слоёв и дрожания. Единственная граница,
-где `S` меняется, — контент `640×480` (S=1↔S=2); она не совпадает с типовыми
-размерами окна и достигается только осознанным ресайзом.
+Switching happens only on a real change of the drawable: `sync_auto_scale`
+compares the chosen `S` with the current one and does nothing when they are
+equal, so there are no repeated reloads of the HD layers and no jitter at the
+threshold. The only boundary where `S` changes is the content `640×480`
+(S=1↔S=2); it does not coincide with typical window sizes and is reached only by
+a deliberate resize.
 
-AUTO включается только на запуске; любой выбор в `Setup` (`Resolution`/
-`Antialiasing` через `apply_video`) — явный, поэтому отключает адаптив до
-следующего запуска без явных переключателей.
+AUTO is enabled only at launch; any choice in `Setup` (`Resolution`/
+`Antialiasing` via `apply_video`) is explicit, so it disables the adaptive mode
+until the next launch without explicit switches.
 
-## Презентация only
+## Presentation only
 
-`S` живёт в слое вывода: он не достигает `App`, `Screen`, симуляции,
-`snapshot_bytes`/`state_digest` и golden 1:1. 1:1-эталон (QA явно `S = 1`)
-рисуется в тот же кадр `640×480`, что и раньше.
+`S` lives in the output layer: it does not reach `App`, `Screen`, the
+simulation, `snapshot_bytes`/`state_digest` or the 1:1 golden. The 1:1 golden
+(QA explicitly `S = 1`) is drawn into the same `640×480` frame as before.
 
-## Гейты
+## Gates
 
-1. **Golden 1:1 не меняется** — `S = 1`, `k = 1`, фильтр `Nearest`;
-   `qa_run visual-screens` + `qa_golden_check` — 0 дрейфа.
-2. **Host-smoke/headless не затронуты** — окно не участвует в headless-путях.
-3. **Правило S** — unit-таблица примеров (1024×768 → 2, 1280×960 → 2,
-   fullscreen 1920×1080 → 2, 2560×1440 → 2, 640×480 → 1), строгая граница
-   «вдвое», fallback для крошечных/крупных окон; **авто-S никогда не равен
-   `S = 4`** (свип 0…8000 × 0…6000), а `S = 4` достижим только явным выбором.
-4. **k < 1 геометрия** — round-trip свойства выше, бары → `None`.
-5. **Фильтр** — `k < 1` → `Linear` (Canvas и GPU), `k >= 1` → `Nearest`/
-   `PixelArt`; граница SDL 3.4 для pixel-art не меняется.
-6. **VRAM при S = 4** — `hd_frame_bench --scale 4` укладывается в квоту
-   `420 MiB` (`max_app::hd::vram_quota`). Явный `S = 4` остаётся в квоте, но в
-   авто-режиме не выбирается.
-7. **Живой смоук** — resize/`Alt+Enter` меняют `S` (строка лога), скриншоты.
-8. **fps авто-режима** — типовое окно (1280×960…2560×1440) идёт на `S = 2`:
-   CPU-кадр ~19 мс (~53 fps), а не ~67 мс (~15 fps) при `S = 4`.
+1. **The 1:1 golden does not change** — `S = 1`, `k = 1`, the `Nearest` filter;
+   `qa_run visual-screens` + `qa_golden_check` — 0 drift.
+2. **Host-smoke/headless are not affected** — the window does not take part in
+   the headless paths.
+3. **The S rule** — a unit table of examples (1024×768 → 2, 1280×960 → 2,
+   fullscreen 1920×1080 → 2, 2560×1440 → 2, 640×480 → 1), the strict "twice"
+   boundary, a fallback for tiny/large windows; **auto-S is never equal to
+   `S = 4`** (a sweep of 0…8000 × 0…6000), and `S = 4` is reachable only by an
+   explicit choice.
+4. **k < 1 geometry** — the round-trip properties above, the bars → `None`.
+5. **Filter** — `k < 1` → `Linear` (Canvas and GPU), `k >= 1` → `Nearest`/
+   `PixelArt`; the SDL 3.4 boundary for pixel-art does not change.
+6. **VRAM at S = 4** — `hd_frame_bench --scale 4` fits the `420 MiB` quota
+   (`max_app::hd::vram_quota`). An explicit `S = 4` stays within the quota but is
+   not chosen in auto mode.
+7. **Live smoke** — resize/`Alt+Enter` change `S` (the log line), screenshots.
+8. **Auto-mode fps** — a typical window (1280×960…2560×1440) runs at `S = 2`:
+   a CPU frame of ~19 ms (~53 fps), not ~67 ms (~15 fps) at `S = 4`.

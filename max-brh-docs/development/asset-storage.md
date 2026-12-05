@@ -1,80 +1,82 @@
-# Хранение и загрузка ресурсов (с учётом будущего ремастера)
+# Asset storage and loading (with the future remaster in mind)
 
-Версия 0.1 · 2026-11-25. Состояние: обсуждение (не ADR), после измерений — Архитектору.
+Version 0.1 · 2026-11-25. Status: discussion (not an ADR), after measurements — to the Architect.
 
-## Текущее состояние
+## Current state
 
-- `MAX.RES` ≈ **17 МБ** (спрайты/палитры/WRL/текст), `PATCHES.RES` (дескрипторы `SC_*`);
-  медиа отдельно: `MAXINT.MVE` **68 МБ**, музыка `*.MSC` по ~16 МБ.
-- `ResArchive::open()` читает `.RES` целиком в `Vec<u8>` (owned), `read(name)` → `&[u8]`;
-  декодирование ленивое (спрайт/палитра по первому обращению).
+- `MAX.RES` ≈ **17 MB** (sprites/palettes/WRL/text), `PATCHES.RES` (`SC_*` descriptors);
+  media separately: `MAXINT.MVE` **68 MB**, music `*.MSC` at ~16 MB each.
+- `ResArchive::open()` reads the whole `.RES` into `Vec<u8>` (owned), `read(name)` → `&[u8]`;
+  decoding is lazy (a sprite/palette on first access).
 
-## Принципы
+## Principles
 
-1. **Оракул неизменен.** `.RES`/`PATCHES.RES` — оракул; не модифицируются, не embed'ятся.
-   Любой производный артефакт (индекс/кэш/ремастер-текстуры) — **удаляемый кэш** в
-   `target/`/`build/`, не в репозитории, не замена оракула.
-2. **Измерения прежде оптимизации.** Утверждения о производительности — только с
-   цифрами или ссылкой на оракул, иначе «гипотеза» (analyst-rules.md Правило 3).
-   Конкретно: «mmap быстрее `Vec` для 17 МБ» — **гипотеза до замера** (Vec быстрее на
-   <2 МБ, mmap на >32 МБ, 17 МБ — между ними).
-3. **Медиа — стриминг.** 68 МБ MVE и ~16 МБ MSC не грузить целиком; читать потоком.
-4. **Не строить инфраструктуру под гипотетическую проблему.** Build-time индекс — только
-   если профиль покажет, что старт реально медленный.
+1. **The oracle is immutable.** `.RES`/`PATCHES.RES` are the oracle; they are not modified
+   and not embedded. Any derived artifact (index/cache/remaster textures) is a
+   **disposable cache** in `target/`/`build/`, not in the repository, not a replacement of
+   the oracle.
+2. **Measurements before optimization.** Statements about performance only with numbers or
+   a reference to the oracle, otherwise "hypothesis" (analyst-rules.md Rule 3).
+   Specifically: "mmap is faster than `Vec` for 17 MB" is a **hypothesis until measured**
+   (Vec is faster below 2 MB, mmap above 32 MB, 17 MB lies between them).
+3. **Media is streaming.** 68 MB of MVE and ~16 MB of MSC must not be loaded whole; they
+   are read as a stream.
+4. **Do not build infrastructure for a hypothetical problem.** A build-time index only if
+   the profile shows that startup is actually slow.
 
-## Фаза 0 — измерения (первым шагом)
+## Phase 0 — measurements (as the first step)
 
-Замерить: время `ResArchive::open()` на 17 МБ; пик памяти; время первого декода спрайта;
-время/память загрузки MVE и MSC. По результатам решить, нужна ли оптимизация ядра
-`.RES` или достаточно стриминга медиа.
+Measure: the time of `ResArchive::open()` on 17 MB; the memory peak; the time of the first
+sprite decode; the time/memory of loading MVE and MSC. From the results, decide whether
+optimization of the `.RES` core is needed or streaming of the media suffices.
 
-### Фаза 0: результаты измерений (2026-11-25)
+### Phase 0: measurement results (2026-11-25)
 
-Инструмент — `max-brh/crates/max_assets/examples/bench_assets.rs` (только чтение;
-прод-код не менялся). Сборка `--release`, Windows x86_64, данные `max-original/`,
-файловый кэш тёплый, 3 прогона на сценарий в двух независимых процессах (в таблице —
-среднее). Пик памяти — high-water mark логически живых байт (счётный глобальный
-аллокатор); RSS — пик working set процесса (`K32GetProcessMemoryInfo`).
+The tool is `max-brh/crates/max_assets/examples/bench_assets.rs` (read-only; the production
+code was not changed). Build `--release`, Windows x86_64, data from `max-original/`, file
+cache warm, 3 runs per scenario in two independent processes (the table shows the mean).
+The memory peak is the high-water mark of logically live bytes (a counting global
+allocator); RSS is the peak working set of the process (`K32GetProcessMemoryInfo`).
 
-| Сценарий | Данные | Время, мс | Пик heap, МиБ | Остаток в RAM, МиБ | RSS пик, МиБ |
+| Scenario | Data | Time, ms | Peak heap, MiB | Remaining in RAM, MiB | RSS peak, MiB |
 |---|---|---:|---:|---:|---:|
-| `ResArchive::open(MAX.RES)` | 17 836 096 Б (17.01 МиБ) | 5.6–5.8 | 17.20 | 17.20 | 20.3 |
-| `fs::read(MAX.RES)` — только I/O | 17.01 МиБ | 5.2–5.7 | 17.01 | 0 | 20.0 |
-| первый спрайт: `decode_sprite(TANK)` | 35 211 Б, 24 кадра | 0.22–0.23 (первый в процессе 0.3–0.7) | +0.27 | +0.27 | 20.6 |
-| палитра: `BigImage::decode(FRAMEPIC)` | 213 527 Б (640×480 RLE) | 0.21–0.33 | +0.30 | +0.30 | 20.5 |
-| копия 768 Б палитры из заголовка | — | ~0.001 | 0 | 0 | — |
-| `Mve::open(MAXINT.MVE)` | 71 325 284 Б (68.02 МиБ) | 37–39 | **136.04** | 69.15 | 140.2 |
-| первый кадр MVE (`next_frame`) | — | 0.28–0.30 | +0.35 | — | 140.2 |
-| `WavClip::open(MAIN_MSC.MSC)` | 17 699 272 Б (16.88 МиБ) | 18.2 | **33.76** | 16.88 | 36.8 |
+| `ResArchive::open(MAX.RES)` | 17 836 096 B (17.01 MiB) | 5.6–5.8 | 17.20 | 17.20 | 20.3 |
+| `fs::read(MAX.RES)` — I/O only | 17.01 MiB | 5.2–5.7 | 17.01 | 0 | 20.0 |
+| first sprite: `decode_sprite(TANK)` | 35 211 B, 24 frames | 0.22–0.23 (the first in the process 0.3–0.7) | +0.27 | +0.27 | 20.6 |
+| palette: `BigImage::decode(FRAMEPIC)` | 213 527 B (640×480 RLE) | 0.21–0.33 | +0.30 | +0.30 | 20.5 |
+| copy of 768 B of the palette from the header | — | ~0.001 | 0 | 0 | — |
+| `Mve::open(MAXINT.MVE)` | 71 325 284 B (68.02 MiB) | 37–39 | **136.04** | 69.15 | 140.2 |
+| first MVE frame (`next_frame`) | — | 0.28–0.30 | +0.35 | — | 140.2 |
+| `WavClip::open(MAIN_MSC.MSC)` | 17 699 272 B (16.88 MiB) | 18.2 | **33.76** | 16.88 | 36.8 |
 
-`+N` — прирост к уже открытому архиву (17.20 МиБ).
+`+N` — the increment over the already open archive (17.20 MiB).
 
-Выводы:
+Conclusions:
 
-1. **Ядро `.RES` дёшево и оптимизации не требует.** Чтение 17 МиБ — 5.2–5.7 мс
-   (≈3 ГБ/с при тёплом кэше), разбор 1828 записей добавляет ~0.4 мс и ~0.19 МиБ;
-   `read()` возвращает срез без копирования — ~0.03–0.07 мкс на обращение. mmap
-   сэкономил бы не более ~5 мс и ~17 МиБ heap; по замерам не оправдан.
-2. **Первый декод спрайта/палитры дёшев.** 0.22–0.33 мс и +0.3 МиБ: ленивое
-   декодирование при первом обращении оправдано, предзагружать не нужно.
-3. **MVE — дорого и вдвойне по памяти.** `Mve::open` = `fs::read` (68 МиБ, ~19 мс) +
-   `Arc::from(Vec)` (копия 68 МиБ, +~19 мс) + индекс кадров (~1.1 МиБ). На время
-   открытия `Vec` и `Arc` живут одновременно → пик 136 МиБ на файл 68 МиБ; после
-   открытия остаётся 69.15 МиБ. Стриминг MVE — главный кандидат Фазы 1.
-   Промежуточный шаг без стриминга: читать сразу в `Arc`/хранить `Arc<Vec<u8>>`,
-   убрав копию (пик 136 → ~68 МиБ, минус ~19 мс).
-4. **MSC — дорого.** `WavClip::open` декодирует весь WAV в PCM: 18.2 мс, пик
-   33.76 МиБ (файл 16.88 + PCM 16.88), после загрузки — 16.88 МиБ на трек. При
-   воспроизведении rodio копирует сэмплы ещё раз (`SamplesBuffer::new(...,
-   clip.samples.clone())`), т.е. на время трека ~+17 МиБ; смена трека читает и
-   декодирует файл заново (`AudioPlayer::music_clip_for`). Стриминг MSC — второй
-   кандидат Фазы 1.
+1. **The `.RES` core is cheap and needs no optimization.** Reading 17 MiB takes 5.2–5.7 ms
+   (≈3 GB/s with a warm cache), parsing 1828 records adds ~0.4 ms and ~0.19 MiB;
+   `read()` returns a slice without copying — ~0.03–0.07 µs per access. mmap would have
+   saved no more than ~5 ms and ~17 MiB of heap; by the measurements it is not justified.
+2. **The first decode of a sprite/palette is cheap.** 0.22–0.33 ms and +0.3 MiB: lazy
+   decoding on first access is justified, no preloading is needed.
+3. **MVE is expensive and doubly so in memory.** `Mve::open` = `fs::read` (68 MiB, ~19 ms) +
+   `Arc::from(Vec)` (a copy of 68 MiB, +~19 ms) + a frame index (~1.1 MiB). During the
+   open, `Vec` and `Arc` live simultaneously → a peak of 136 MiB for a 68 MiB file; after
+   the open 69.15 MiB remain. Streaming MVE is the main candidate for Phase 1.
+   An intermediate step without streaming: read straight into `Arc`/store `Arc<Vec<u8>>`,
+   removing the copy (peak 136 → ~68 MiB, minus ~19 ms).
+4. **MSC is expensive.** `WavClip::open` decodes the whole WAV into PCM: 18.2 ms, a peak of
+   33.76 MiB (the file 16.88 + PCM 16.88), after loading — 16.88 MiB per track. During
+   playback rodio copies the samples once more (`SamplesBuffer::new(...,
+   clip.samples.clone())`), i.e. for the duration of the track ~+17 MiB; changing the track
+   reads and decodes the file anew (`AudioPlayer::music_clip_for`). Streaming MSC is the
+   second candidate for Phase 1.
 
-Итог: узкое место — не ядро `.RES`, а медиа: 68 МиБ MVE и 16–18 МиБ MSC грузятся
-целиком с двойным пиком памяти. Приоритет Фазы 1 — стриминг MVE/MSC; mmap для
-`.RES` по замерам не нужен.
+Result: the bottleneck is not the `.RES` core but the media: 68 MiB of MVE and 16–18 MiB of
+MSC are loaded whole with a double memory peak. The Phase 1 priority is streaming
+MVE/MSC; mmap for `.RES` is not needed by the measurements.
 
-Воспроизведение:
+Reproduction:
 
 ```sh
 cd max-brh
@@ -85,41 +87,42 @@ cargo run --release -p max_assets --example bench_assets -- --mode msc
 cargo run --release -p max_assets --example bench_assets -- --mode mve
 ```
 
-## Фаза 1 — по результатам измерений
+## Phase 1 — based on the measurement results
 
-- **Стриминг MVE/MSC** — реальный выигрыш (68 МБ + 16 МБ не в RAM).
-- **mmap для `.RES`** — только если замер подтвердит выигрыш; `memmap2` = `unsafe`,
-  требует явного инварианта «файл не изменяется во время работы» (оракул read-only).
+- **Streaming MVE/MSC** — a real gain (68 MB + 16 MB not in RAM).
+- **mmap for `.RES`** — only if a measurement confirms a gain; `memmap2` = `unsafe`, it
+  requires the explicit invariant "the file does not change during operation" (the oracle
+  is read-only).
 
-## Фаза 2 (условно) — build-time индекс
+## Phase 2 (conditional) — build-time index
 
-Только если есть проблема, которую решает. Производный кэш (manifest + offset'ы +
-декод-подсказки) в `target/`/`build/`, не в репозитории.
+Only if there is a problem it solves. A derived cache (manifest + offsets + decode hints)
+in `target/`/`build/`, not in the repository.
 
-## Ремастер (будущее): KTX2 + Basis Universal
+## Remaster (future): KTX2 + Basis Universal
 
-Цель — улучшенное качество ресурсов без потери производительности и без нарушения
-принципа «оракул неизменен».
+The goal is improved asset quality without a performance loss and without violating the
+principle "the oracle is immutable".
 
-- **Формат текстур:** `KTX2` + полезная нагрузка **Basis Universal** (стандарт Khronos).
-  Один `.ktx2` на текстуру → транскодируется на лету в нативный GPU-формат платформы
-  (BC7 на десктопе, ASTC на мобилке, ETC2 на старых устройствах) — без тройных сборок.
-- **Кодеки:** **UASTC** (почти без потерь при транскоде в BC7/ASTC) для героев/UI/
-  карт нормалей; **ETC1S** (компактнее JPEG) для фонов.
-- **Пайплайн (производный, оракул нетронут):**
-  1. Исходники художников — lossless (PNG/TGA/PSD), без предварительного JPEG-сжатия
-     (иначе «многослойные» артефакты).
-  2. Build-time инструмент: `basisu` → `.ktx2`, в CI.
-  3. Run-time: Rust-крейт (`libktx` полный / лёгкий `basis_universal` транскодер) читает
-     `.ktx2` и транскодирует под GPU.
-  4. Оригинальный `MAX.RES` остаётся на диске (эталон/обратная совместимость); ремастер
-     подменяет пути текстур в своём манифесте (аналог `PATCHES.RES`).
-- **Звук (`.MSC`)** — остаться на стриминге (Opus/OGG), KTX2 — только про GPU-текстуры.
+- **Texture format:** `KTX2` + a **Basis Universal** payload (a Khronos standard).
+  One `.ktx2` per texture → transcoded on the fly into the platform's native GPU format
+  (BC7 on desktop, ASTC on mobile, ETC2 on older devices) — without triple builds.
+- **Codecs:** **UASTC** (almost lossless when transcoded to BC7/ASTC) for heroes/UI/
+  normal maps; **ETC1S** (more compact than JPEG) for backgrounds.
+- **Pipeline (derived, the oracle untouched):**
+  1. Artist sources — lossless (PNG/TGA/PSD), without prior JPEG compression
+     (otherwise "layered" artifacts).
+  2. A build-time tool: `basisu` → `.ktx2`, in CI.
+  3. Run-time: a Rust crate (full `libktx` / the lightweight `basis_universal` transcoder)
+     reads `.ktx2` and transcodes it for the GPU.
+  4. The original `MAX.RES` stays on disk (reference/backward compatibility); the remaster
+     substitutes texture paths in its own manifest (analogous to `PATCHES.RES`).
+- **Audio (`.MSC`)** — stay on streaming (Opus/OGG), KTX2 is only about GPU textures.
 
-## Развилки (требуют решения после Фазы 0)
+## Forks (require a decision after Phase 0)
 
-1. Объём оптимизации ядра `.RES` — по замерам.
-2. Ремастер: подтвердить KTX2+Basis как целевой формат; выбрать Rust-крейт
-   транскодирования под текущий рендер-стек (SDL3/OpenGL/Vulkan).
-3. Порядок: сначала Фаза 0 (измерения), потом решение по Фазе 1; ремастер-пайплайн —
-   отдельный трек.
+1. The scope of optimization of the `.RES` core — by the measurements.
+2. Remaster: confirm KTX2+Basis as the target format; choose the Rust transcoding crate for
+   the current render stack (SDL3/OpenGL/Vulkan).
+3. Order: first Phase 0 (measurements), then the decision on Phase 1; the remaster pipeline
+   is a separate track.

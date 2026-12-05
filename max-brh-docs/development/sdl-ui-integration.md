@@ -1,128 +1,147 @@
-# План: подключение SDL-рендеринга/UI к игре (поверх фасада)
+# Plan: wiring SDL rendering/UI into the game (on top of the facade)
 
-Версия: 0.1 (проект Архитектора) · 2026-11-24.
+Version: 0.1 (Architect's draft) · 2026-11-24.
 
-## 0. Итог оценки
+## 0. Assessment result
 
-Фасад `GameUniverse` подключён **правильно и почти полностью**: рендер читает состояние
-только через `StateRef`, сетевой цикл замкнут (`ввод→submit→tick→drain_outgoing→render`),
-локальная партия идёт через локальную машину фасада, `GameState` не выходит за фасад.
-Оставшиеся разрывы — **«подключено через второй, широкий канал»**, а не «не подключено»:
-UI-мутации меню пишут в `&mut universe` напрямую, локальный/сетевой циклы — два разных
-скелета (`online: bool`), «издать приказ» идёт разными путями (`apply_now` vs `submit`).
+The `GameUniverse` facade is wired **correctly and almost completely**: rendering reads
+state only through `StateRef`, the network loop is closed
+(`input→submit→tick→drain_outgoing→render`), the local match runs through the facade's
+local machine, `GameState` does not leave the facade. The remaining gaps are
+**"wired through a second, wide channel"**, not "not wired": UI menu mutations write to
+`&mut universe` directly, the local/network loops are two different skeletons
+(`online: bool`), "issue an order" goes by different paths (`apply_now` vs `submit`).
 
-## 1. Статус компонентов
+## 1. Component status
 
-| Компонент | Статус |
+| Component | Status |
 |---|---|
-| Рендер карты/юнитов (`render.rs`) | ✅ читает только `state_ref()` |
-| HUD/панели/оверлеи/курсор | ✅ читают `state_ref()` |
+| Map/unit rendering (`render.rs`) | ✅ reads only `state_ref()` |
+| HUD/panels/overlays/cursor | ✅ read `state_ref()` |
 | `Screen::render`/`render_session` | ✅ |
-| События/окно SDL (`run_ui`) | ✅ |
-| Меню→локальная/сетевая партия | ✅ |
-| Сетевой игровой цикл | ✅ замкнут |
-| Локальный игровой цикл | ⚠️ замкнут, но вторым каналом (прямой `universe.tick`, приказы `apply_now`) |
-| Ввод в игру | ⚠️ два пути (`online=false` → `apply_now`; `online=true` → `submit`) |
-| End Turn | ⚠️ локальный ✅; demo-путь прямой `set_game_state`+`finish_turn` |
-| Меню-мутации | ⚠️ `UpgradeMenu`/`ResearchMenu` — пакетами 09/10 (командный канал); alloc/parent/auto_survey/build_time — аудированные исключения (отдельный трек, §3 B2-таблица) |
-| Аудио | ✅ из событий фасада |
-| Рекордер/QA | ✅ |
-| Детерминизм (digest/golden) | ✅ |
+| SDL events/window (`run_ui`) | ✅ |
+| Menu→local/network match | ✅ |
+| Network game loop | ✅ closed |
+| Local game loop | ⚠️ closed, but through a second channel (direct `universe.tick`, orders `apply_now`) |
+| Input into the game | ⚠️ two paths (`online=false` → `apply_now`; `online=true` → `submit`) |
+| End Turn | ⚠️ local ✅; the demo path is a direct `set_game_state`+`finish_turn` |
+| Menu mutations | ⚠️ `UpgradeMenu`/`ResearchMenu` — by packets 09/10 (the command channel); alloc/parent/auto_survey/build_time — audited exceptions (a separate track, §3 B2 table) |
+| Audio | ✅ from facade events |
+| Recorder/QA | ✅ |
+| Determinism (digest/golden) | ✅ |
 
-## 2. Ключевые «разобщённые» места
+## 2. Key "disjoint" places
 
-1. **Широкий публичный канал фасада** (`apply_now`+`set_*`+`*_mut`) + `App.universe` = `pub`.
-2. **UI-мутации мимо командного канала** (меню-коммиты) — для `UpgradeMenu` (золото +
-   `gold_spent_on_upgrades`) и `ResearchMenu` (распределение исследований) **закрыто
-   packet 09**; остальные пути аудированы и задокументированы в §3 (B2-таблица).
-3. **`end_turn` demo-путь** — прямой `set_game_state`+`finish_turn`.
-4. **Два скелета цикла** (локальный vs сетевой) + `online: bool`.
-5. **Конфигурация мира** — легитимный install-путь, но не отделён от UI-пути.
+1. **Wide public facade channel** (`apply_now`+`set_*`+`*_mut`) + `App.universe` = `pub`.
+2. **UI mutations bypassing the command channel** (menu commits) — for `UpgradeMenu`
+   (gold + `gold_spent_on_upgrades`) and `ResearchMenu` (research allocation)
+   **closed by packet 09**; the remaining paths are audited and documented in §3
+   (B2 table).
+3. **`end_turn` demo path** — a direct `set_game_state`+`finish_turn`.
+4. **Two loop skeletons** (local vs network) + `online: bool`.
+5. **World configuration** — a legitimate install path, but not separated from the UI
+   path.
 
-## 3. План (решение владельца 2026-11-24: **A→B→C1/C2→D**; C3 — отдельный трек после D)
+## 3. Plan (owner decision 2026-11-24: **A→B→C1/C2→D**; C3 — a separate track after D)
 
-### Stage A — Базовая линия и границы
-- **A1 Baseline-гейт:** `--demo`, `--new-game`, `qa_run`, `qa_golden_check`, `--connect --sdl`, `soak` — зафиксировать digests/golden.
-- **A2 Guardrail на чтение рендера:** инвариант «рендер/HUD/панели не берут `&mut`» (тест/lint).
-- **A3 Канонизировать контракт фасада:** два канала — lockstep (`submit/tick/drain_outgoing/submit_remote`) и локальная машина (`apply_now`/`begin_local_round`/`resume_local_round`/`end_local_turn`/`tick`); UI — только командный канал, install — только узкий install-API.
+### Stage A — Baseline and boundaries
+- **A1 Baseline gate:** `--demo`, `--new-game`, `qa_run`, `qa_golden_check`,
+  `--connect --sdl`, `soak` — record digests/golden.
+- **A2 Guardrail on render reads:** the invariant "render/HUD/panels do not take
+  `&mut`" (test/lint).
+- **A3 Canonize the facade contract:** two channels — lockstep
+  (`submit/tick/drain_outgoing/submit_remote`) and the local machine
+  (`apply_now`/`begin_local_round`/`resume_local_round`/`end_local_turn`/`tick`);
+  UI — only the command channel, install — only the narrow install API.
 
-### Stage B — Убрать прямые мутации UI (узкий командный канал)
-- **B1** `end_turn` demo-путь → **`GameUniverse::end_local_turn(team)`** (проверка решения 1,
-  НЕ `submit(06)` — отложенный 06 снова войдёт в EndTurn).
-- **B2** меню-коммиты → генерация `Command` в `hud.pending`; **grep по всем
-  `*_mut`/`set_*`/`apply_now`/`state_mut` в UI-слое** — каждый найденный либо переведён
-  на командный канал, либо явно задокументирован «install-only, не мутирует симуляцию».
-- **B3** централизовать локальный `tick` (единственный `App::tick`); **гейт эквивалентности
-  `apply_now` vs `submit`+`tick`**: для каждого пути, где был `apply_now`, прогнать N+1
-  тиков и сравнить `snapshot_bytes` — расхождение = баг классификации команд, не «сдвиг».
-- Гейты: QA-скрипты `alloc/xfer/upgrade/research/unitmenu` + golden без изменений; digest стабилен.
-- **Требование детерминизма (не гигиена):** B закрывает **все** пути мутации мимо
-  `submit`/`apply_now` — не только видимые в меню. Если после B останется хоть один путь
-  мутации вне командного канала, детерминизм не гарантирован.
-- **Вне B:** C1/C2 (структура цикла), `handle_session_input` (протокол), C3 (install-API).
+### Stage B — Remove direct UI mutations (narrow command channel)
+- **B1** `end_turn` demo path → **`GameUniverse::end_local_turn(team)`** (verify
+  decision 1, NOT `submit(06)` — a deferred 06 would enter EndTurn again).
+- **B2** menu commits → generation of `Command` in `hud.pending`; **grep over all
+  `*_mut`/`set_*`/`apply_now`/`state_mut` in the UI layer** — every finding is either
+  moved to the command channel or explicitly documented as "install-only, does not
+  mutate the simulation".
+- **B3** centralize the local `tick` (the only `App::tick`); **equivalence gate
+  `apply_now` vs `submit`+`tick`**: for every path that had `apply_now`, run N+1 ticks
+  and compare `snapshot_bytes` — a mismatch = a command-classification bug, not a
+  "shift".
+- Gates: QA scripts `alloc/xfer/upgrade/research/unitmenu` + golden unchanged; digest
+  stable.
+- **Determinism requirement (not hygiene):** B closes **all** mutation paths bypassing
+  `submit`/`apply_now` — not only those visible in menus. If after B even one mutation
+  path outside the command channel remains, determinism is not guaranteed.
+- **Out of B:** C1/C2 (loop structure), `handle_session_input` (protocol), C3 (install
+  API).
 
-#### B2 — статус аудита (2026-11-24, PACKET 09)
+#### B2 — audit status (2026-11-24, PACKET 09)
 
-Packet **09** (состояние команды: `gold`, `gold_spent_on_upgrades`,
-`research_topics`) добавлен как `Command::TeamState` — broadcast, бит-в-байт по
-оракулу (`remote.cpp:2067/2088`, раскладка в
+Packet **09** (team state: `gold`, `gold_spent_on_upgrades`, `research_topics`) added
+as `Command::TeamState` — broadcast, bit-for-bit per the oracle (`remote.cpp:2067/2088`,
+the layout is in
 [`../architecture/client/protocol.md`](../architecture/client/protocol.md) §8.4).
-Пп.1–2 закрыты, остальные пути проклассифицированы:
+Items 1–2 are closed, the remaining paths are classified:
 
-| № | Путь | Где | Статус |
+| № | Path | Where | Status |
 |---|---|---|---|
-| 1 | `UpgradeMenu` commit: `gold` + `gold_spent_on_upgrades` | `App::commit_upgrade_menu` | **закрыт** — `Command::TeamState` (09) |
-| 2 | `ResearchMenu` commit: `research_topics[].allocation` + пересборка центров | `App::commit_research_menu` | **закрыт** — `Command::TeamState` (09) |
-| 3 | `AllocMenu` per-click: добыча/сдача комплекса, `balance`, `complex_mut` | `allocmenu.rs:288`, `App::optimize_allocation`/`reduce_production_allocation`/`allocation_balance` | **отдельный трек**: носителя нет — 11 несёт только итоги комплекса, 08/P5 — четыре поля шахты, у `Balance` пакета нет; C++ пишет так же напрямую (`allocmenu.cpp:790-792`) |
-| 4 | `parent_unit` при открытии X-FER | `lib.rs:1631` | **отдельный трек**: пакета «только parent» нет (поле едет в 08/P3 при `Done`), C++ пишет при открытии окна и сохраняет после `Cancel` |
-| 5 | `auto_survey` (тумблер `Auto`) | `lib.rs:1909` | **отдельный трек**: поля нет в 08 (только V70 save), C++ тоже переключает локально |
-| 6 | `build_time` (обломки `ORDER_CLEAR`) | `lib.rs:3042` (`unitmenu::clear_order`) | **закрыт**: `ORDER_CLEAR` — процессор 4 (`Remote_Init`, `remote.cpp:686-692`), заказанный P4 несёт `build_time` в хвосте (`Remote_OrderProcessor4_Write`), поэтому выставленный хендлером `build_time` доезжает до ядра/сети |
-| 7 | `enemy_halt` | `preferences.rs:1897` | **install/preferences**: не входит в `snapshot_bytes`, пишется из `Preferences` |
-| 8 | save meta (V70 header/preferences/camera) | `saveload.rs:950` | **не симуляция**: заголовок сейва, вне snapshot/CRC |
-| 9 | RNG-ролл `stealth_dice_roll` | `ui.rs:3199` | **не мутация**: значение едет в 08/P3, RNG расходуется как в C++ |
-| 10 | install мира (карта/ресурсы/стартовые юниты, `--new-game`, load) | `local.rs:693-706`, `net.rs:2142`, `App::load_save_bytes` | **install-API**, не UI (Stage C3) |
+| 1 | `UpgradeMenu` commit: `gold` + `gold_spent_on_upgrades` | `App::commit_upgrade_menu` | **closed** — `Command::TeamState` (09) |
+| 2 | `ResearchMenu` commit: `research_topics[].allocation` + rebuilding the centers | `App::commit_research_menu` | **closed** — `Command::TeamState` (09) |
+| 3 | `AllocMenu` per-click: extraction/delivery of the complex, `balance`, `complex_mut` | `allocmenu.rs:288`, `App::optimize_allocation`/`reduce_production_allocation`/`allocation_balance` | **separate track**: no carrier — 11 carries only the complex totals, 08/P5 — four mine fields, `Balance` has no packet; C++ writes just as directly (`allocmenu.cpp:790-792`) |
+| 4 | `parent_unit` when X-FER opens | `lib.rs:1631` | **separate track**: there is no "parent-only" packet (the field travels in 08/P3 on `Done`), C++ writes it when the window opens and keeps it after `Cancel` |
+| 5 | `auto_survey` (the `Auto` toggle) | `lib.rs:1909` | **separate track**: the field is not in 08 (only the V70 save), C++ also toggles it locally |
+| 6 | `build_time` (`ORDER_CLEAR` debris) | `lib.rs:3042` (`unitmenu::clear_order`) | **closed**: `ORDER_CLEAR` — processor 4 (`Remote_Init`, `remote.cpp:686-692`), a queued P4 carries `build_time` in its tail (`Remote_OrderProcessor4_Write`), therefore the `build_time` set by the handler reaches the core/network |
+| 7 | `enemy_halt` | `preferences.rs:1897` | **install/preferences**: not part of `snapshot_bytes`, written from `Preferences` |
+| 8 | save meta (V70 header/preferences/camera) | `saveload.rs:950` | **not simulation**: the save header, outside snapshot/CRC |
+| 9 | RNG roll `stealth_dice_roll` | `ui.rs:3199` | **not a mutation**: the value travels in 08/P3, the RNG is consumed as in C++ |
+| 10 | world install (map/resources/starting units, `--new-game`, load) | `local.rs:693-706`, `net.rs:2142`, `App::load_save_bytes` | **install API**, not UI (Stage C3) |
 
-Гейты packet 09:
+Gates of packet 09:
 
-- раскладка бит-в-байт — `max_net/src/wire/mod.rs::packet_09_matches_the_oracle_byte_layout`;
-- класс маршрута (broadcast, не local) —
+- the layout bit-for-bit —
+  `max_net/src/wire/mod.rs::packet_09_matches_the_oracle_byte_layout`;
+- the route class (broadcast, not local) —
   `net/dispatcher.rs::dispatcher_routes_simulation_broadcast_barriers_local_and_seed_drop`;
-- семантика применения (золото/траты/пересборка/выключение центров) —
+- the apply semantics (gold/spending/rebuild/turning off the centers) —
   `max_core/tests/team_state.rs`;
-- **гейт эквивалентности** «одиночная игра == broadcast → пир» —
+- the **equivalence gate** "single-player match == broadcast → peer" —
   `max_app/tests/channel_equivalence.rs::upgrade_menu_commit_matches_the_broadcast_apply_on_a_peer`
-  и `research_menu_commit_matches_the_broadcast_apply_on_a_peer` (сравнение
+  and `research_menu_commit_matches_the_broadcast_apply_on_a_peer` (comparison of
   `snapshot_bytes`).
 
-### Stage C — Единый скелет цикла (C1/C2)
-- **C1** общий шаг сессии `poll input → приказ → tick → render` (dispatcher-generic).
-- **C2** убрать `online: bool` (capability из dispatcher).
-- Гейты: локальная/сетевая/хост-партия один скелет; `PacketHistogram`/`barrier_timeouts`/`desyncs`/`digest` без изменений.
-- **C2 — обязательный гейт перед C3** (иначе C3 меняет контракт в двух местах одновременно).
+### Stage C — Unified loop skeleton (C1/C2)
+- **C1** a common session step `poll input → order → tick → render`
+  (dispatcher-generic).
+- **C2** remove `online: bool` (the capability comes from the dispatcher).
+- Gates: local/network/host match — one skeleton;
+  `PacketHistogram`/`barrier_timeouts`/`desyncs`/`digest` unchanged.
+- **C2 — a mandatory gate before C3** (otherwise C3 changes the contract in two places
+  at once).
 
-### Stage D — Детерминизм и регрессия (сетка безопасности, ДО C3)
-- **D1** эквивалентность каналов тестом (`apply_now` ≡ `submit` для одной симуляции).
-- **D2** golden-регрессия.
+### Stage D — Determinism and regression (the safety net, BEFORE C3)
+- **D1** channel equivalence by test (`apply_now` ≡ `submit` for one simulation).
+- **D2** golden regression.
 - **D3** CI/soak.
-- **DoD:** меню → партия → ходы → рендер → ввод интерактивно играбельны в SDL-окне;
-  рендер читает только `StateRef`; UI пишет только командами; единый цикл; golden/qa/digest зелёные.
+- **DoD:** menu → match → turns → render → input are interactively playable in an
+  SDL window; render reads only `StateRef`; UI writes only with commands; one loop;
+  golden/qa/digest green.
 
-### Stage C3 — узкий install-API (**отдельный трек**, после D)
-> Отдельное ТЗ с собственными гейтами; приёмка A→B→C1/C2→D **не зависит от C3**.
-- `App.universe` → `pub(crate)`; install через `install_world`/`adopt_universe`.
-- **`handle_session_input` — вне объёма C3** (изменение протокола требует отдельного
-  решения владельца).
-- **Риск C3:** меняет публичную поверхность `App.universe`; QA-раннер и сетевой драйвер
-  могут потребовать правок; регрессия ловится golden/CI (стадия D), а не вручную.
+### Stage C3 — narrow install API (**a separate track**, after D)
+> A separate spec with its own gates; acceptance A→B→C1/C2→D **does not depend on C3**.
+- `App.universe` → `pub(crate)`; install via `install_world`/`adopt_universe`.
+- **`handle_session_input` — out of C3 scope** (a protocol change requires a separate
+  owner decision).
+- **C3 risk:** changes the public surface of `App.universe`; the QA runner and the
+  network driver may need edits; regressions are caught by golden/CI (stage D), not
+  manually.
 
-## 4. Вне блока (не трогаем)
+## 4. Out of scope (not touched)
 
-- MVE-плеер (C3/C4), музыка (D2) — медиа, не потребители состояния (в очереди 1.4.1).
-- Анимации (C1/C2) — визуально-нейтральны к CRC.
-- debug-Preferences (B6) — чисто UI-настройки, вне снапшота.
+- MVE player (C3/C4), music (D2) — media, not state consumers (queued in 1.4.1).
+- Animations (C1/C2) — visually neutral to CRC.
+- debug Preferences (B6) — purely UI settings, outside the snapshot.
 
-## 5. Риск для владельца
+## 5. Risk for the owner
 
-Stage C2/C3 меняет публичную поверхность `App.universe` и протокол `handle_session_input`
-(трогает сетевой драйвер + QA-раннер) — обязательны гейты D1/D3. Если узкий install-API
-рискован на текущем темпе — C3 можно вынести отдельным треком после C1/C2.
+Stage C2/C3 changes the public surface `App.universe` and the `handle_session_input`
+protocol (touches the network driver + QA runner) — gates D1/D3 are mandatory. If the
+narrow install API is risky at the current pace — C3 can be moved into a separate track
+after C1/C2.

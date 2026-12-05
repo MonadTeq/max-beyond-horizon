@@ -1,34 +1,34 @@
-# Разработка
+# Development
 
-Планы, сборка, инструменты, чек-лист релиза.
+Plans, build, tools, release checklist.
 
-> **Единый план проекта — [`../PLAN.md`](../PLAN.md)** (цели, статус, открытые
-> работы по агентам). Планы ниже — детализация/история; новые задачи фиксируются
-> только в мастер-плане.
+> **The unified project plan — [`../PLAN.md`](../PLAN.md)** (goals, status,
+> open work by agents). The plans below are detail/history; new tasks are
+> recorded only in the master plan.
 
-| Документ | Содержимое |
+| Document | Contents |
 |---|---|
-| [../PLAN.md](../PLAN.md) | **Единый мастер-план** (цели, статус, backlog по агентам) |
-| [build.md](build.md) | Сборка, запуск, необходимые инструменты и библиотеки |
-| [PLAN-host-mode.md](PLAN-host-mode.md) | Сетевой режим хоста (P2P) — цель 2 (актуальный детальный план) |
-| [agent-programmer.md](agent-programmer.md) | Руководство агента-программиста (правила и порядок работы) |
-| [rust-programming-rules.md](rust-programming-rules.md) | Канонические правила программирования на Rust |
-| [analyst-rules.md](analyst-rules.md) | Правила аналитика |
-| [architect-rules.md](architect-rules.md) | Правила архитектора |
-| [release-checklist.md](release-checklist.md) | Чек-лист релиза со свидетельствами |
-| [profiling.md](profiling.md) | Профилирование: Tracy (зоны, фрейм-граф) и RenderDoc (GPU-путь), гейты «профиль не меняет поведение» |
+| [../PLAN.md](../PLAN.md) | **The unified master plan** (goals, status, backlog by agent) |
+| [build.md](build.md) | Build, run, required tools and libraries |
+| [PLAN-host-mode.md](PLAN-host-mode.md) | Host network mode (P2P) — goal 2 (current detailed plan) |
+| [agent-programmer.md](agent-programmer.md) | Programmer agent guide (rules and workflow) |
+| [rust-programming-rules.md](rust-programming-rules.md) | Canonical Rust programming rules |
+| [analyst-rules.md](analyst-rules.md) | Analyst rules |
+| [architect-rules.md](architect-rules.md) | Architect rules |
+| [release-checklist.md](release-checklist.md) | Release checklist with evidence |
+| [profiling.md](profiling.md) | Profiling: Tracy (zones, frame graph) and RenderDoc (GPU path), "profiling does not change behavior" gates |
 
-## Быстрый старт
+## Quick start
 
 ```sh
-# Все тесты + QA + сборка (Docker):
+# All tests + QA + build (Docker):
 bash ci.sh
 
-# Собрать Windows игровой бинарь (хост: MSVC + vcpkg SDL3):
+# Build the Windows game binary (host: MSVC + vcpkg SDL3):
 powershell -File max-brh-cicd/scripts/build-windows-ui.ps1
 
-# Собрать Linux-бинарь:
+# Build the Linux binary:
 bash release.sh
 ```
 
-Подробности — в [build.md](build.md).
+Details are in [build.md](build.md).
