@@ -109,7 +109,7 @@ fn short_headless_soak_completes_and_is_deterministic() {
         left_report.memory_growth_kb()
     );
 
-    // The log contains the same metrics that go to qa-out/soak-headless/soak.txt.
+    // The log contains the same metrics that go to ../max-brh-qa/out/soak-headless/soak.txt.
     let log = left_report.log();
     assert!(log.contains("SOAK RESULT: PASS"), "{log}");
     assert!(log.contains("PROFILE: local_update n="), "{log}");

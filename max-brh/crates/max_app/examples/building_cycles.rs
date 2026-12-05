@@ -7,10 +7,10 @@
 //! red → orange, 166.7 ms per phase, 666.7 ms full cycle).
 //!
 //! ```sh
-//! cargo run -q -p max_app --no-default-features --example building_cycles -- qa-out/building-cycles
+//! cargo run -q -p max_app --no-default-features --example building_cycles -- ../max-brh-qa/out/building-cycles
 //! ```
 //!
-//! The default directory is `qa-out/building-cycles`. The files are PNG 640×480
+//! The default directory is `../max-brh-qa/out/building-cycles`. The files are PNG 640×480
 //! (`qa::png`), plus the number of changed pixels between the phases and the
 //! colors of the beacon pixels are printed to stdout.
 
@@ -52,7 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out = std::env::args()
         .nth(1)
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("qa-out/building-cycles"));
+        .unwrap_or_else(|| PathBuf::from("../max-brh-qa/out/building-cycles"));
     std::fs::create_dir_all(&out)?;
 
     let config = AppConfig::default()

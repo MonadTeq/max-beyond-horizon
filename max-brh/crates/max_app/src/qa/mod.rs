@@ -12,10 +12,10 @@
 //!
 //! ```sh
 //! # layer 2: run a scenario, get log.txt + PNG (SDL not needed)
-//! cargo run -p max_app --no-default-features --example qa_run -- max-brh-qa/scripts/sp-full.qa qa-out/sp-full
+//! cargo run -p max_app --no-default-features --example qa_run -- max-brh-qa/scripts/sp-full.qa ../max-brh-qa/out/sp-full
 //!
 //! # layer 3: compare frames with the references (threshold 1% of pixels, Δ > 30)
-//! cargo run -p max_app --no-default-features --example qa_golden_check -- qa-out/visual-screens max-brh-qa/golden
+//! cargo run -p max_app --no-default-features --example qa_golden_check -- ../max-brh-qa/out/visual-screens max-brh-qa/golden
 //!
 //! # layer 2.5: record a manual game into .qa (from max-brh/; GUI — default)
 //! cargo run -p max_app -- --ui --record ../max-brh-qa/scripts/my.qa

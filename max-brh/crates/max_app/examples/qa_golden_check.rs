@@ -2,10 +2,10 @@
 //!
 //! ```sh
 //! # comparison after running visual-screens.qa
-//! cargo run -p max_app --example qa_golden_check -- qa-out/visual-screens ../max-brh-qa/golden
+//! cargo run -p max_app --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden
 //!
 //! # regeneration of the goldens after a deliberate visual change
-//! cargo run -p max_app --example qa_golden_check -- qa-out/visual-screens ../max-brh-qa/golden --update
+//! cargo run -p max_app --example qa_golden_check -- ../max-brh-qa/out/visual-screens ../max-brh-qa/golden --update
 //! ```
 //!
 //! Drift criterion (the same as in `max-brh-qa/plans/qa-plan.md` and `ci.sh`): a frame counts as

@@ -64,7 +64,7 @@
 //! cargo test -p max_app --test air_intercept_visual_halt -- --nocapture
 //! ```
 //!
-//! The tests write every captured frame to `max-brh/qa-out/air-intercept-teleport/`
+//! The tests write every captured frame to `max-brh-qa/out/air-intercept-teleport/`
 //! (`frames-turn-close.csv`, `frames-natural.csv`, `frames-death.csv`,
 //! `frames-active-death.csv`, `frames-ground-turn-close.csv`).
 
@@ -98,9 +98,9 @@ const FRAME_SECONDS: f32 = 1.0 / 60.0;
 /// map at one cell per budget window still fits with room to spare).
 const DRAIN_FRAME_LIMIT: usize = 20_000;
 
-/// `max-brh/qa-out` — the QA drop directory of the workspace.
+/// `max-brh-qa/out` — the QA drop directory of the workspace.
 fn qa_out_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../qa-out")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../max-brh-qa/out")
 }
 
 /// The campaign mission started headless (no game assets needed: the map comes
@@ -306,10 +306,10 @@ impl Frame {
     }
 }
 
-/// Dumps the frames to `max-brh/qa-out/air-intercept-teleport/<name>.csv`.
+/// Dumps the frames to `max-brh-qa/out/air-intercept-teleport/<name>.csv`.
 fn write_frames(name: &str, frames: &[Frame]) {
     let dir = qa_out_dir().join("air-intercept-teleport");
-    std::fs::create_dir_all(&dir).expect("qa-out dir");
+    std::fs::create_dir_all(&dir).expect("max-brh-qa/out dir");
     let mut csv = String::from(
         "frame,phase,closing,visual_x,visual_y,step,grid_x,grid_y,pixel_x,pixel_y,orders,state,\
          hits,path,blast_x,blast_y,blast_px,blast_py,drawn,turn,team\n",

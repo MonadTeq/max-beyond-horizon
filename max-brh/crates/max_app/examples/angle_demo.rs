@@ -15,7 +15,7 @@
 //! equals the direction of movement; after stopping `visual_angle == unit.angle`.
 //!
 //! ```sh
-//! cargo run -p max_app --no-default-features --example angle_demo -- qa-out/angle
+//! cargo run -p max_app --no-default-features --example angle_demo -- ../max-brh-qa/out/angle
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -48,7 +48,7 @@ fn main() -> ExitCode {
     let out = std::env::args()
         .nth(1)
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("qa-out/angle"));
+        .unwrap_or_else(|| PathBuf::from("../max-brh-qa/out/angle"));
 
     if let Err(error) = run(&out) {
         eprintln!("angle_demo: {error}");
