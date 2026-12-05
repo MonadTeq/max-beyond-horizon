@@ -1,61 +1,61 @@
-# `font_vectors` — эталонные рендеры шрифтов GNW
+# `font_vectors` — reference renders of the GNW fonts
 
-Инструмент сверяет два пути отрисовки текста M.A.X.:
+The tool cross-checks the two text-rendering paths of M.A.X.:
 
-1. **C++-порт** (`max-cpp-port/src/text.cpp`): FreeType грузит TTF-ресурсы
-   `FONT_1`/`FONT_2`/`FONT_5` из `PATCHES.RES` (`Text_LoadFontTTF`), рисует
-   `FT_LOAD_DEFAULT | FT_LOAD_NO_BITMAP` + `FT_RENDER_MODE_MONO` и раскладывает
-   глифы как `Text_BlitTTF` (`ascender`, `ulx`, `uly`, `advance`).
-2. **Оригинальная игра**: растровые `.FON` (`FONT1.FON`/`FONT2.FON`/
-   `FONT5.FON` рядом с `MAX.RES`) — те самые битмапы, которые рисовала GNW.
+1. **C++ port** (`max-cpp-port/src/text.cpp`): FreeType loads the TTF resources
+   `FONT_1`/`FONT_2`/`FONT_5` from `PATCHES.RES` (`Text_LoadFontTTF`), renders
+   with `FT_LOAD_DEFAULT | FT_LOAD_NO_BITMAP` + `FT_RENDER_MODE_MONO` and lays
+   glyphs out as `Text_BlitTTF` (`ascender`, `ulx`, `uly`, `advance`).
+2. **Original game**: the raster `.FON` files (`FONT1.FON`/`FONT2.FON`/
+   `FONT5.FON` next to `MAX.RES`) — the very bitmaps GNW drew.
 
-Для ASCII оба пути дают **побайтово одинаковые** битмапы строк `M.A.X.`,
-`Hits 15/15`, `End Turn`, `SURVEY STATUS COLORS`, `044-034` для всех трёх
-шрифтов. Поэтому `max_render::text::gnw` использует `.FON` (оригинальный
-источник), а `render.txt` служит эталоном для теста
+For ASCII both paths produce **byte-identical** bitmaps of the strings `M.A.X.`,
+`Hits 15/15`, `End Turn`, `SURVEY STATUS COLORS`, `044-034` for all three
+fonts. Therefore `max_render::text::gnw` uses the `.FON` (the original source),
+and `render.txt` serves as the reference for the test
 `text::gnw::tests::rendering_matches_the_cpp_reference_bitmaps`.
 
-## Запуск
+## Run
 
 ```sh
 docker run --rm -v "D:/dev/max-port-debug:/src" \
     -w /src/max-brh/tools/font_vectors rust:1.94.0-bookworm bash run.sh
 ```
 
-Результаты пишутся в `build/font-vectors/` (не коммитятся):
+Results are written to `build/font-vectors/` (not committed):
 
-| Файл | Что это |
+| File | What it is |
 |---|---|
-| `vectors.txt` | метрики по каждому ASCII-символу: `adv` и `fon_w` из TTF/`.FON`, `ft_w/ft_h/ulx/uly` из FreeType, флаг совпадения битмапа |
-| `render.txt` | ASCII-арт эталонных рендеров (`#` = чернила) — его читает unit-тест |
-| `fontN-M-ttf.bmp`, `fontN-M-fon.bmp` | BMP тех же строк; для всех сэмплов файлы совпадают побайтово |
+| `vectors.txt` | per-ASCII-character metrics: `adv` and `fon_w` from TTF/`.FON`, `ft_w/ft_h/ulx/uly` from FreeType, the bitmap-match flag |
+| `render.txt` | ASCII art of the reference renders (`#` = ink) — read by the unit test |
+| `fontN-M-ttf.bmp`, `fontN-M-fon.bmp` | BMPs of the same strings; the files match byte-for-byte for all samples |
 
-`vectors.txt` и `render.txt` лежат в этой папке как закоммиченные векторы;
-BMP и собранный бинарник — только в `build/`.
+`vectors.txt` and `render.txt` live in this folder as committed vectors; the
+BMPs and the built binary — only in `build/`.
 
-## Метрики
+## Metrics
 
-| Шрифт | Высота (`Text_GetHeight`) | `ascender` FreeType | Совпадение `advance = width` |
+| Font | Height (`Text_GetHeight`) | FreeType `ascender` | `advance = width` match |
 |---|---|---|---|
-| `GNW_TEXT_FONT_1` (`FONT1.FON`) | 16 | 13 | 91 из 95; `,`/`@`/`Z`/`}` расходятся на 1 px |
-| `GNW_TEXT_FONT_2` (`FONT2.FON`) | 9 | 7 | все 95 (шрифт caps-only) |
-| `GNW_TEXT_FONT_5` (`FONT5.FON`) | 10 | 8 | все 95 |
+| `GNW_TEXT_FONT_1` (`FONT1.FON`) | 16 | 13 | 91 of 95; `,`/`@`/`Z`/`}` differ by 1 px |
+| `GNW_TEXT_FONT_2` (`FONT2.FON`) | 9 | 7 | all 95 (caps-only font) |
+| `GNW_TEXT_FONT_5` (`FONT5.FON`) | 10 | 8 | all 95 |
 
-Строки в `Text_TextLine`/`Text_TextBox` идут через `height + 1`; тень и
-обводка — вправо-вниз от каждого «чернильного» пикселя.
+Lines in `Text_TextLine`/`Text_TextBox` are spaced `height + 1`; the shadow and
+outline go right-down from every «ink» pixel.
 
-## Формат `.FON` (GNW)
+## `.FON` format (GNW)
 
 ```text
 +0x000  u32 version (0x00000100)
 +0x004  u32 height (16 / 9 / 10)
 +0x008  u32 0
-+0x00C  u8[16] подпись/резерв
-+0x01C  255 × { u32 width; u32 offset }   глифы символов 1…255
-+0x81C  битмапы: строки по ceil(width/8) байт, MSB-first, 1 = чернила
++0x00C  u8[16] signature/reserved
++0x01C  255 × { u32 width; u32 offset }   glyphs of characters 1…255
++0x81C  bitmaps: rows of ceil(width/8) bytes, MSB-first, 1 = ink
 ```
 
-Символ 0 — пустой (ширина 0, занимает первые `height` байт зоны битмапов),
-поэтому первый `offset` равен `height`. Декодер —
-`max_render::text::gnw::GnwFont::decode`; файлы шрифтов лежат в
+Character 0 is empty (width 0, takes the first `height` bytes of the bitmap
+area), so the first `offset` equals `height`. The decoder is
+`max_render::text::gnw::GnwFont::decode`; the font files live in
 `max-brh/crates/max_render/data/`.

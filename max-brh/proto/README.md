@@ -1,30 +1,31 @@
-# proto/ — Protobuf-схемы протокола Horizon (gRPC)
+# proto/ — Protobuf schemas of the Horizon protocol (gRPC)
 
-Схемы лобби/админ-протокола Horizon (PLAN v6.0): `.proto` — единый источник
-истины контракта, из которого генерируются сервер (Rust) и клиенты (C++/любой
-язык). Описание решений и маппинг на старый WebSocket JSON-протокол — в
+Schemas of the Horizon lobby/admin protocol (PLAN v6.0): `.proto` is the single
+source of truth of the contract, from which the server (Rust) and the clients
+(C++/any language) are generated. The design decisions and the mapping to the
+old WebSocket JSON protocol are described in
 [`max-brh-docs/protocol-grpc.md`](../../max-brh-docs/protocol-grpc.md).
 
-## Файлы
+## Files
 
-| Файл | Пакет | Содержимое |
+| File | Package | Contents |
 |---|---|---|
-| `types.proto` | `horizon.v1` | Общие типы: `GameInfo`, `GameStatus`, `AdminSession`, `SessionStatusInfo`, `Ticket`, `TicketKind`, `Error` |
-| `horizon.proto` | `horizon.v1` | Сервис `Horizon`: `Hello`, `ListGames`, `CreateGame`, `JoinGame`, `AdminListSessions`, `AdminSessionStatus`, `AdminSessionStop`, `AdminSessionRestart`, `AdminSessionStart`, `Ping` |
+| `types.proto` | `horizon.v1` | Common types: `GameInfo`, `GameStatus`, `AdminSession`, `SessionStatusInfo`, `Ticket`, `TicketKind`, `Error` |
+| `horizon.proto` | `horizon.v1` | `Horizon` service: `Hello`, `ListGames`, `CreateGame`, `JoinGame`, `AdminListSessions`, `AdminSessionStatus`, `AdminSessionStop`, `AdminSessionRestart`, `AdminSessionStart`, `Ping` |
 
-Зависимостей на `google/protobuf/*.proto` нет — генерация работает с голым
-`protoc` без include-путей к well-known types.
+There is no dependency on `google/protobuf/*.proto` — code generation works
+with a bare `protoc` without include paths to well-known types.
 
-## Проверка синтаксиса (protoc)
+## Syntax check (protoc)
 
 ```sh
 protoc --proto_path=proto --descriptor_set_out=/dev/null \
   proto/horizon.proto proto/types.proto
 ```
 
-## Генерация для Rust (tonic + prost)
+## Rust generation (tonic + prost)
 
-1. В `Cargo.toml` крейта-сервера:
+1. In the `Cargo.toml` of the server crate:
 
    ```toml
    [dependencies]
@@ -41,8 +42,8 @@ protoc --proto_path=proto --descriptor_set_out=/dev/null \
    ```rust
    fn main() -> Result<(), Box<dyn std::error::Error>> {
        tonic_build::configure()
-           .build_server(true)   // серверная часть (tonic::transport)
-           .build_client(true)   // клиентская часть (для тестов/tooling)
+           .build_server(true)   // server part (tonic::transport)
+           .build_client(true)   // client part (for tests/tooling)
            .compile_protos(
                &["proto/horizon.proto", "proto/types.proto"],
                &["proto"],
@@ -51,29 +52,29 @@ protoc --proto_path=proto --descriptor_set_out=/dev/null \
    }
    ```
 
-   Сгенерированный код попадёт в `OUT_DIR`; подключение:
-   `tonic::include_proto!("horizon.v1")` (пакет `horizon.v1` → модуль
-   `horizon::v1`). `tonic-build` умеет скачивать/вызывать `protoc` сам, но
-   рекомендуется ставить его явно: `choco install protoc` / `apt install
-   protobuf-compiler` или `cargo install protobuf-bin-vendored` (через
-   `PROTOC` env — свой protoc).
+   The generated code lands in `OUT_DIR`; include it with
+   `tonic::include_proto!("horizon.v1")` (package `horizon.v1` → module
+   `horizon::v1`). `tonic-build` can download/invoke `protoc` on its own, but
+   installing it explicitly is recommended: `choco install protoc` /
+   `apt install protobuf-compiler` or `cargo install protobuf-bin-vendored`
+   (via the `PROTOC` env — your own protoc).
 
-3. Опциональные поля (`optional string ...`) требуют protoc ≥ 3.15 (в
-   Ubuntu 24.04 — 3.21.x) и tonic/prost ≥ 0.9/0.11.
+3. Optional fields (`optional string ...`) require protoc ≥ 3.15 (Ubuntu 24.04
+   ships 3.21.x) and tonic/prost ≥ 0.9/0.11.
 
-## Генерация для C++ (grpc++)
+## C++ generation (grpc++)
 
 ```sh
-# сообщения
+# messages
 protoc -I proto --cpp_out=gen \
   proto/horizon.proto proto/types.proto
 
-# сервис (нужен плагин grpc_cpp_plugin из пакета grpc)
+# service (needs the grpc_cpp_plugin plugin from the grpc package)
 protoc -I proto --grpc_out=gen --plugin=protoc-gen-grpc="$(which grpc_cpp_plugin)" \
   proto/horizon.proto proto/types.proto
 ```
 
-CMake-потребитель (vcpkg/системный gRPC):
+CMake consumer (vcpkg/system gRPC):
 
 ```cmake
 find_package(Protobuf CONFIG REQUIRED)
@@ -82,24 +83,25 @@ protobuf_generate(TARGET my_client PROTO_DIRS proto)
 target_link_libraries(my_client PRIVATE gRPC::grpc++ protobuf::libprotobuf)
 ```
 
-Сгенерированные классы: `horizon::v1::Horizon::Stub` (клиент),
-`horizon::v1::Horizon::Service` (сервер).
+Generated classes: `horizon::v1::Horizon::Stub` (client),
+`horizon::v1::Horizon::Service` (server).
 
-## Альтернатива: buf
+## Alternative: buf
 
 ```sh
-buf lint proto   # стилевые проверки
-buf generate     # генерация по buf.gen.yaml (плагины remote/protoc-gen-prost,
-                 # protoc-gen-cpp, protoc-gen-grpc-cpp)
+buf lint proto   # style checks
+buf generate     # generation per buf.gen.yaml (remote/protoc-gen-prost,
+                 # protoc-gen-cpp, protoc-gen-grpc-cpp plugins)
 ```
 
-## Конвенции
+## Conventions
 
-- Пакет `horizon.v1` — версия контракта. Ломающие изменения ⇒ новый пакет
-  `horizon.v2` + параллельный сервис, старый остаётся на время перехода.
-- Имена полей повторяют JSON-ключи WS-протокола (см. таблицу соответствия в
-  `max-brh-docs/protocol-grpc.md`); номера полей фиксируются навсегда.
-- `u16` JSON → `uint32` (в protobuf нет 16-битных целых), `i64` → `int64`,
-  UUID → `string` (нижний регистр, с дефисами).
-- Ошибки: стандартные gRPC-статусы + `horizon.v1.Error` только там, где
-  WS-протокол отдаёт `error` инлайн (`ok:false` в админ-ответах).
+- The `horizon.v1` package is the contract version. Breaking changes ⇒ a new
+  `horizon.v2` package + a parallel service; the old one stays for the
+  transition period.
+- Field names repeat the JSON keys of the WS protocol (see the mapping table in
+  `max-brh-docs/protocol-grpc.md`); field numbers are fixed forever.
+- JSON `u16` → `uint32` (protobuf has no 16-bit integers), `i64` → `int64`,
+  UUID → `string` (lowercase, with hyphens).
+- Errors: standard gRPC statuses + `horizon.v1.Error` only where the WS
+  protocol returns `error` inline (`ok:false` in admin replies).

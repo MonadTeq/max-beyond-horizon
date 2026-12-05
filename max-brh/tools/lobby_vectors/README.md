@@ -1,32 +1,33 @@
 # Lobby wire reference vectors
 
-Генератор эталонных байтов лобби-пакетов для `max-brh/crates/max_net/src/wire/lobby.rs`.
+Generator of the reference lobby-packet bytes for `max-brh/crates/max_net/src/wire/lobby.rs`.
 
-## Зачем
+## Why
 
-`Remote_WriteNetNode` (`max-cpp-port/src/remote.cpp:772`) сериализует `NetNode`
-не целиком, а по полям — но адрес пишет как **агрегат**:
+`Remote_WriteNetNode` (`max-cpp-port/src/remote.cpp:772`) serializes `NetNode`
+not as a whole, but field by field — yet the address is written as an
+**aggregate**:
 
 ```cpp
 packet << node.entity_id;
-packet << node.address;          // <-- sizeof(NetAddress), не 6!
+packet << node.address;          // <-- sizeof(NetAddress), not 6!
 packet.Write(node.name, sizeof(node.name));
 packet << node.is_host;
 ```
 
-`NetAddress` объявлен в `max-cpp-port/src/net_address.hpp` как
-`{ uint32_t host; uint16_t port; }`, поэтому на ABI игры
-`sizeof(NetAddress) == 8`: после `port` идут **два байта struct-паддинга**.
-`operator<<` копирует `sizeof(T)` байт, то есть паддинг тоже уходит в пакет.
-Его значение на отправителе не определено (в C++ это неинициализированная
-память), но его **длина** — часть wire-формата.
+`NetAddress` is declared in `max-cpp-port/src/net_address.hpp` as
+`{ uint32_t host; uint16_t port; }`, so on the game ABI
+`sizeof(NetAddress) == 8`: after `port` come **two bytes of struct padding**.
+`operator<<` copies `sizeof(T)` bytes, i.e. the padding reaches the packet too.
+Its value on the sender is undefined (in C++ that is uninitialized memory), but
+its **length** is part of the wire format.
 
-Rust-парсер читал только 6 байт адреса. На пакете 30 (один NetNode перед
-блоком GameSettings) это сдвигало чтение на 2 байта, и `mission_category`
-читался как `name[29] is_host 04 00` = `0x000400FC` — то самое
-`invalid MissionCategory value 262396` из живого smoke.
+The Rust parser read only the 6 address bytes. On packet 30 (one NetNode before
+the GameSettings block) this shifted the read by 2 bytes, and
+`mission_category` was read as `name[29] is_host 04 00` = `0x000400FC` — the
+very `invalid MissionCategory value 262396` from the live smoke.
 
-## Сборка и запуск
+## Build and run
 
 ```bash
 docker run --rm -v "D:/dev/max-port-debug:/src" \
@@ -34,33 +35,34 @@ docker run --rm -v "D:/dev/max-port-debug:/src" \
   bash -c "g++ -O2 -std=c++17 -Wall -Wextra main.cpp -o gen && ./gen > vectors.txt"
 ```
 
-`main.cpp` подключает **настоящий** `net_address.hpp` из `max-cpp-port/src`
-(только он, без SDL-зависимостей) и содержит самостоятельную копию
+`main.cpp` includes the **real** `net_address.hpp` from `max-cpp-port/src`
+(only it, no SDL dependencies) and contains self-contained copies of
 `Remote_WriteNetNode` / `Remote_WriteGameSettings` /
-`Remote_SendNetPacket_30/35/37/44/47`. Сам порт не собирается и не меняется.
+`Remote_SendNetPacket_30/35/37/44/47`. The port itself is not built and not
+modified.
 
-`static_assert(sizeof(NetAddress) == 8)` в генераторе падает при сборке, если
-ABI или заголовок изменятся.
+The `static_assert(sizeof(NetAddress) == 8)` in the generator fails the build
+if the ABI or the header changes.
 
-## Формат `vectors.txt` (v1)
+## `vectors.txt` format (v1)
 
-Строки `#` — комментарии, остальное:
+`#` lines are comments, the rest:
 
 ```
-packet <номер> <hex-байты кадра целиком, включая type>
+packet <number> <hex bytes of the whole frame, including type>
 ```
 
-Пакеты: 28, 29, 30, 35, 37, 44, 47. Вектор 30 содержит два NetNode (хост и
-клиент) — так проверяется, что паддинг пропускается на каждом узле, а не
-только на первом. В векторе 47 паддинг адреса намеренно заполнен `0xCD`:
-парсер, который просто предполагает нули, на нём упадёт.
+Packets: 28, 29, 30, 35, 37, 44, 47. Vector 30 contains two NetNodes (host and
+client) — this checks that the padding is skipped on every node, not only on
+the first one. In vector 47 the address padding is intentionally filled with
+`0xCD`: a parser that simply assumes zeros will fail on it.
 
-`vectors.txt` закоммичен; Rust-тесты `max_net::wire::lobby::tests` содержат те
-же байты hex-литералами и дополнительно сверяют их с `vectors.txt`
-(`literals_match_cpp_generated_vectors`).
+`vectors.txt` is committed; the Rust tests `max_net::wire::lobby::tests` contain
+the same bytes as hex literals and additionally compare them against
+`vectors.txt` (`literals_match_cpp_generated_vectors`).
 
-## Перегенерация
+## Regeneration
 
-Меняете набор/значения векторов — обновите `main.cpp`, перегенерируйте
-`vectors.txt` командой выше и синхронизируйте hex-литералы в
-`max_net/src/wire/lobby.rs`. `cargo test -p max_net` обязан быть зелёным.
+If you change the vector set/values — update `main.cpp`, regenerate
+`vectors.txt` with the command above and sync the hex literals in
+`max_net/src/wire/lobby.rs`. `cargo test -p max_net` must stay green.
