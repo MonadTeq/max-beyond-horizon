@@ -1,0 +1,247 @@
+//! `TaskManageBuildings` lifecycle: begin/end turn, unit registration and usability.
+//! Split from `build` under HR-2.2; behaviour-neutral.
+
+use super::*;
+
+// ---------------------------------------------------------------------------
+// TaskManageBuildings — lifecycle
+// ---------------------------------------------------------------------------
+
+pub(crate) fn manage_buildings_begin_turn(
+    kind: &mut TaskKind,
+    ctx: &mut TaskCtx<'_>,
+    header: TaskHeader,
+) {
+    let (units, tasks, initialized) = match kind {
+        TaskKind::ManageBuildings {
+            units,
+            tasks,
+            initialized,
+            ..
+        } => (units, tasks, initialized),
+        _ => return,
+    };
+
+    units.retain(|unit| ctx.unit(*unit).map(|info| info.hits > 0).unwrap_or(false));
+    tasks.retain(|task| ctx.tm.has_task(*task));
+
+    if !*initialized {
+        *initialized = true;
+
+        // Child assistants (`Task*Assistant`) — as in C++ `Init`.
+        let manager = Some(header.id);
+        let team = header.team;
+        let priority = TASK_PRIORITY_MANAGE_BUILDINGS;
+
+        ctx.append_task(
+            team,
+            manager,
+            priority,
+            TaskKind::PowerAssistant { manager },
+        );
+        ctx.append_task(
+            team,
+            manager,
+            priority,
+            TaskKind::HabitatAssistant { manager },
+        );
+        ctx.append_task(
+            team,
+            manager,
+            priority,
+            TaskKind::RadarAssistant { manager },
+        );
+        ctx.append_task(
+            team,
+            manager,
+            priority,
+            TaskKind::ConnectionAssistant { manager },
+        );
+        ctx.append_task(
+            team,
+            manager,
+            priority,
+            TaskKind::DefenseAssistant {
+                manager,
+                unit_type: UnitType::GunTurret,
+            },
+        );
+    }
+
+    check_needs(kind, ctx, header);
+
+    // Unit production from the weight tables (see `plan_unit_production`).
+    plan_unit_production(kind, ctx, header);
+}
+
+/// `TaskManageBuildings::EndTurn` (`taskmanagebuildings.cpp:2258`) — the storage
+/// upkeep: a dump is added when a mine fills it.
+pub(crate) fn manage_buildings_end_turn(
+    kind: &mut TaskKind,
+    ctx: &mut TaskCtx<'_>,
+    header: TaskHeader,
+) {
+    let team = header.team;
+    let mut cargo = Cargo::init();
+    let mut capacity = Cargo::init();
+    let mut raw_mining_max = 0;
+    let mut fuel_mining_max = 0;
+    let mut gold_mining_max = 0;
+
+    for unit_id in manager_units(kind) {
+        let Some(unit) = ctx.unit(unit_id) else {
+            continue;
+        };
+
+        if unit.unit_type == UnitType::MiningStation {
+            raw_mining_max += i32::from(unit.raw_mining_max);
+            fuel_mining_max += i32::from(unit.fuel_mining_max);
+            gold_mining_max += i32::from(unit.gold_mining_max);
+        }
+
+        match cargo_type_of(unit.unit_type) {
+            CargoType::Raw => {
+                cargo.raw += i32::from(unit.storage);
+                capacity.raw += unit.base_values.get_attribute(ATTRIB_STORAGE);
+            }
+            CargoType::Fuel => {
+                cargo.fuel += i32::from(unit.storage);
+                capacity.fuel += unit.base_values.get_attribute(ATTRIB_STORAGE);
+            }
+            CargoType::Gold => {
+                cargo.gold += i32::from(unit.storage);
+                capacity.gold += unit.base_values.get_attribute(ATTRIB_STORAGE);
+            }
+            _ => {}
+        }
+    }
+
+    let team_units = &ctx.world.team_units[team.0 as usize];
+    let adump_capacity = team_units
+        .base_unit_values(UnitType::MaterialStorage as u16)
+        .get_attribute(ATTRIB_STORAGE);
+
+    for task_id in manager_tasks(kind) {
+        let Some(task) = ctx.tm.task(task_id) else {
+            continue;
+        };
+
+        let Some(unit_type) = task.kind.create_unit_type() else {
+            continue;
+        };
+
+        if unit_type == UnitType::MiningStation && task.kind.is_actively_building() {
+            let bounds = ctx.tm.task_get_bounds(ctx.world, task_id);
+
+            // `Survey_GetTotalResourcesInArea(bounds.ulx, bounds.uly, 1, …)`.
+            let (raw, gold, fuel) = crate::deploy::survey_resources_in_area(
+                ctx.world,
+                Point::new(bounds.ulx as i16, bounds.uly as i16),
+                1,
+            );
+
+            raw_mining_max += raw;
+            fuel_mining_max += fuel;
+            gold_mining_max += gold;
+
+            // Do not count the mediocre storage capacity of planned mining
+            // stations under a given capacity threshold.
+            if capacity.raw < 2 * adump_capacity {
+                continue;
+            }
+        }
+
+        let storage = ctx.world.team_units[team.0 as usize]
+            .current_unit_values(unit_type as u16)
+            .get_attribute(ATTRIB_STORAGE);
+
+        match cargo_type_of(unit_type) {
+            CargoType::Raw => capacity.raw += storage,
+            CargoType::Fuel => capacity.fuel += storage,
+            CargoType::Gold => capacity.gold += storage,
+            _ => {}
+        }
+    }
+
+    if raw_mining_max > 0
+        && (cargo.raw >= (capacity.raw * 3) / 4 || capacity.raw < 2 * adump_capacity)
+        && capacity.raw < 500
+    {
+        manage_create_building(
+            kind,
+            ctx,
+            header,
+            UnitType::MaterialStorage,
+            TASK_PRIORITY_BUILDING_DUMP,
+        );
+    }
+
+    if fuel_mining_max > 0 && cargo.fuel >= (capacity.fuel * 3) / 4 && capacity.fuel < 500 {
+        manage_create_building(
+            kind,
+            ctx,
+            header,
+            UnitType::FuelStorage,
+            TASK_PRIORITY_BUILDING_DUMP,
+        );
+    }
+
+    if gold_mining_max > 0
+        && cargo.gold >= (capacity.gold * 3) / 4
+        && capacity.gold < 500
+        && is_buildable(UnitType::GoldVault)
+    {
+        manage_create_building(
+            kind,
+            ctx,
+            header,
+            UnitType::GoldVault,
+            TASK_PRIORITY_BUILDING_DUMP,
+        );
+    }
+}
+
+pub(crate) fn manage_buildings_add_unit(
+    kind: &mut TaskKind,
+    ctx: &mut TaskCtx<'_>,
+    header: TaskHeader,
+    unit: UnitId,
+) {
+    let TaskKind::ManageBuildings { units, .. } = kind else {
+        return;
+    };
+
+    // `TaskManageBuildings::AddUnit` (`taskmanagebuildings.cpp:2168`): only
+    // stationary units join `units`; a mobile builder gets a
+    // `TaskCreateBuilding` child in C++ (the port's builders already carry
+    // their own construction task).
+    let Some(info) = ctx.unit(unit) else {
+        return;
+    };
+
+    if info.is_mobile() {
+        return;
+    }
+
+    if !units.contains(&unit) {
+        units.push(unit);
+    }
+
+    let _ = header;
+}
+
+/// `TaskManageBuildings::IsUnitUsable` — a stationary team building.
+pub(crate) fn manage_buildings_is_unit_usable(
+    world: &crate::game::GameState,
+    header: TaskHeader,
+    unit: UnitId,
+) -> bool {
+    let Some(info) = world.unit(unit) else {
+        return false;
+    };
+
+    info.team == header.team
+        && !info.is_mobile()
+        && info.flags & crate::enums::unit_flags::GROUND_COVER == 0
+        && info.orders != UnitOrder::Idle
+}
