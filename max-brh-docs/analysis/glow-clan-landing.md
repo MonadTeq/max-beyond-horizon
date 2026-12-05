@@ -155,7 +155,7 @@ hypothesis confirmed partially and with the opposite sign — it is the **body**
 texels that move into the cyclic (dynamically bright) slots, not the lights
 themselves.
 
-**Why the gate did not catch it.** Gate Г2‴ (`art-bank/src/check.rs:949-1010`)
+**Why the gate did not catch it.** Gate G2''' (`art-bank/src/check.rs:949-1010`)
 checks only the **presence** of each cyclic group in the bank, and the helper
 `group_ties_elsewhere` (`check.rs:674-707`) explicitly declares the tie collapse
 "harmless": it accounts only for the duplicates **between** the cyclic groups
@@ -175,7 +175,7 @@ In 1:1 there is no defect — the original frames are drawn.
    cyclic (9–31, 96–127) for a cyclic anchor, static — for a static one; inside the
    class — the previous smaller index. Then the body (207/213/200/249) stays static,
    and the smoke/lights stay in their groups.
-2. **Strengthen gate Г2‴** (`art-bank/src/check.rs`): add a distribution check — the
+2. **Strengthen gate G2'''** (`art-bank/src/check.rs`): add a distribution check — the
    number of bank texels in each cyclic range of a frame must not exceed the source
    count × scale² by more than a small factor (the measured defect gives ×9.6…×40,
    the norm — ≤×6); plus the rule "a static anchor ⇒ a static index" for the texels

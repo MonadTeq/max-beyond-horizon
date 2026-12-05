@@ -120,7 +120,7 @@ pub const SPRITE_CYCLE_RANGES: [(u8, u8); 6] =
 /// colour are interchangeable for it. When the preview is not the game's palette
 /// (the `COLOR.PAL` magenta placeholder) every smoke shade ties and the lower index
 /// wins — the source distribution over the cycle groups is then destroyed. This
-/// count is the reference of gate G2″ (the bank keeps the group distribution).
+/// count is the reference of gate G2''' (the bank keeps the group distribution).
 pub fn frame_cycle_groups(frame: &SpriteFrame) -> [u32; SPRITE_CYCLE_RANGES.len()] {
     let mut counts = [0_u32; SPRITE_CYCLE_RANGES.len()];
 

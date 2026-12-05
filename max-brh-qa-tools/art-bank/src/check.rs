@@ -14,7 +14,7 @@
 //!    * **G2 palette indices ⊆ source** — every decoded `R` of a sprite index map
 //!      must be an index the **original** frame already used, so a team slot can
 //!      never appear out of nowhere;
-//!    * **G2‴ palette-cycle groups** — the share of the frame's smoke (`17..31`)
+//!    * **G2''' palette-cycle groups** — the share of the frame's smoke (`17..31`)
 //!      and light (`9..16`) texels must stay in the source's cycle groups, and no
 //!      cycle group may receive a large multiple of its own source share. G2
 //!      alone could not see the "blue smoke" defect: the collapsed index 9 *is*
@@ -22,7 +22,7 @@
 //!      the whole smoke moved into the light range. The share bound catches the
 //!      sibling defect where colour ties moved the static body into a cycle range
 //!      (`analysis/glow-clan-landing.md` §1);
-//!    * **G2′ lossless transport** — a unit sprite (RGBA8 + zstd) must decode
+//!    * **G2' lossless transport** — a unit sprite (RGBA8 + zstd) must decode
 //!      bit-for-bit; the UASTC drift that motivated variant b is a failure here;
 //!    * shadow masks (a level, not an index) and font coverage must match `R`/`A`
 //!      exactly.
@@ -113,10 +113,10 @@ pub struct ClassCheck {
     pub coverage_mismatch: usize,
     /// Texels whose payload (`R`) differs.
     pub payload_mismatch: usize,
-    /// Texels whose decoded `R` is outside the source's index set (gate Г2).
+    /// Texels whose decoded `R` is outside the source's index set (gate G2).
     pub index_escapes: usize,
     /// Palette-cycle groups of one frame whose bank distribution does not match
-    /// the source (gate G2‴): a factory smoke group collapsed into the light slots.
+    /// the source (gate G2'''): a factory smoke group collapsed into the light slots.
     pub cycle_escapes: u64,
     /// Source tile texels whose RGB is outside the `.WRL` map palette (gate G2 of
     /// the tile class). Counted on the PNG, not on the lossy ETC1S payload.
@@ -204,7 +204,7 @@ pub struct CheckSummary {
     /// The gap policy holds: the manifest declares exactly the skipped tags.
     pub gaps_ok: bool,
     /// System-palette slots (0..64, 160..256) where the quantizer's preview
-    /// palette differs from `FRAMEPIC` (gate G2‴; the `COLOR.PAL` placeholder).
+    /// palette differs from `FRAMEPIC` (gate G2'''; the `COLOR.PAL` placeholder).
     pub palette_mismatches: usize,
     /// Replay of `extract --scales 4` against the freeze list (the reproducibility
     /// gate). `None` only when the check aborted before the replay.
@@ -280,7 +280,7 @@ pub fn run(bank: &ArtBank, scales: &[u32], strict: bool) -> Result<CheckSummary>
     summary.ui_split = ui_split.clone();
     verify_ui_split(&mut summary, ui_mode, &ui_recipe, &ui_split);
 
-    // Gate G2‴ provenance: the sprite quantizer must measure the game's system
+    // Gate G2''' provenance: the sprite quantizer must measure the game's system
     // palette, not the `COLOR.PAL` placeholder. A bank rebuilt with the placeholder
     // is self-consistent (every PNG equals its own re-derivation), so only this
     // comparison against `FRAMEPIC` can catch the "blue smoke" regression.
@@ -523,7 +523,7 @@ fn validate_gaps(
     ok
 }
 
-/// Gate G2‴ provenance: the quantizer's preview palette must be the system palette
+/// Gate G2''' provenance: the quantizer's preview palette must be the system palette
 /// the runtime paints with.
 ///
 /// The sprite indices are drawn with `FRAMEPIC`'s palette in slots `0..64` and
@@ -733,7 +733,7 @@ struct CheckSink<'a> {
     cache: &'a RemasterCache,
     palettes: Option<&'a Palettes>,
     /// The quantizer's preview palette (the game's system palette) — the tie
-    /// reference of gate G2‴.
+    /// reference of gate G2'''.
     preview: Option<&'a PreviewPalette>,
     scale: u32,
     strict: bool,
@@ -966,7 +966,7 @@ impl<'a> CheckSink<'a> {
                 ));
             }
 
-            // G2‴ — every palette-cycle group of the source frame must stay
+            // G2''' — every palette-cycle group of the source frame must stay
             // represented in the bank, the bank must not invent a group the frame
             // does not use, and the **share** of each group must stay near the
             // source's own share.

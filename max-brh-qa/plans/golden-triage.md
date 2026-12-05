@@ -632,7 +632,7 @@ the QA/golden/CRC triage and the art-bank regeneration.
 
 **1. The glow of powered buildings (§1).** The bank quantizer tie-break now accounts for
 the texel **anchor** class (the cyclic slot 9–31/96–127 or a static one), not only
-the smaller index (`art-bank/src/scale.rs`). The Г2‴ gate (`check.rs`) is extended with the group share:
+the smaller index (`art-bank/src/scale.rs`). The G2''' gate (`check.rs`) is extended with the group share:
 the bank cannot get more than `×6` of the `source × scale²` (the post-edit norm ≤ ×1.63
 over 1530 frames; the defect gave ×9.6…×40). The `sources_x2` bank is regenerated and
 re-frozen (`extract` + `freeze`), `sources_x4` is restored by the same run.
@@ -708,7 +708,7 @@ the AI base positions are not part of the pinned CRC vectors (the P2 vectors go 
 `extract` (xBRZ/hybrid, both scales) → `freeze`: 20742 files, `meta/sources.sha256`
 rewritten; `encode`: 38424 `.ktx2`, the manifest
 `193ee9d4fd92a6298b1606f35c40136c831abc348adbc1a1c1c2059c67d087d0`; `check`: **PASS —
-10 gates**, including the new Г2‴ cyclic-group share limit, the freeze list and
+10 gates**, including the new G2''' cyclic-group share limit, the freeze list and
 `reproduce x4` 10371/10371. The post-edit `unit_sprite`: R exact 100 %, cycle groups 0.
 `recipe.json` additionally pins the current generator version `0.1.28-alpha`
 (the committed file had `0.1.29-alpha`, although the HEAD `Cargo.toml` is already `0.1.28`) and

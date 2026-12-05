@@ -1560,14 +1560,14 @@ fn print_check(summary: &CheckSummary, strict: bool) {
 
     println!(
         "| gate | result | meaning |\n|---|---|---|\n\
-         | Г0 source identity | {} | every PNG is the re-derived xS source (xBRZ for tiles, the recipe's interface pipeline — xBRZ for the small pictures, the accepted AI x4 for the large ones — xBRZ + index quantization for sprites per recipe, nearest for the rest) |\n\
-         | Г1 silhouette / coverage | {} | the alpha channel of every index-domain asset is the exact nearest of the original; tiles are opaque |\n\
-         | Г2 palette indices ⊆ source | {} | no decoded sprite texel uses an index the original frame lacks |\n\
-         | Г2‴ palette and cycle groups | {} | the quantizer measures FRAMEPIC's system palette (no COLOR.PAL placeholder), and every light/smoke cycle group of a source frame stays represented in the bank |\n\
-         | Г2 тайлов палитра | {} | every tile source texel is a .WRL map-palette colour and opaque |\n\
-         | Г2′ lossless transport | {} | the RGBA8 + zstd sprites return the PNG bit for bit |\n\
-         | Г3 швы тайлов | {} | adjacent tile pairs meet with the source colours in the outer 1–2 px band |\n\
-         | Г5 VRAM quota | {} | the decoded layers of a match fit 105/420 MiB |\n\
+         | G0 source identity | {} | every PNG is the re-derived xS source (xBRZ for tiles, the recipe's interface pipeline — xBRZ for the small pictures, the accepted AI x4 for the large ones — xBRZ + index quantization for sprites per recipe, nearest for the rest) |\n\
+         | G1 silhouette / coverage | {} | the alpha channel of every index-domain asset is the exact nearest of the original; tiles are opaque |\n\
+         | G2 palette indices ⊆ source | {} | no decoded sprite texel uses an index the original frame lacks |\n\
+         | G2''' palette and cycle groups | {} | the quantizer measures FRAMEPIC's system palette (no COLOR.PAL placeholder), and every light/smoke cycle group of a source frame stays represented in the bank |\n\
+         | G2 tile palette | {} | every tile source texel is a .WRL map-palette colour and opaque |\n\
+         | G2' lossless transport | {} | the RGBA8 + zstd sprites return the PNG bit for bit |\n\
+         | G3 tile seams | {} | adjacent tile pairs meet with the source colours in the outer 1–2 px band |\n\
+         | G5 VRAM quota | {} | the decoded layers of a match fit 105/420 MiB |\n\
          | freeze list | {} | every bank file is in meta/sources.sha256 and unmodified |\n\
          | reproduce x4 | {} | a fresh xBRZ/nearest extract matches meta/sources.sha256 byte for byte |",
         verdict(!has_identity_violation),

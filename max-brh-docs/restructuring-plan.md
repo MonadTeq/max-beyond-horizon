@@ -33,7 +33,7 @@ itself is a historical audit fact and does not change.
 
 | # | Finding | Category | Tracked? | Risk assessment |
 |---|---|---|---|---|
-| 1 | **544 violations** of "comments not in English" in **829** scanned files (the script exited with code 1): Russian comments, double-encoding garbage (mojibake `РІР‚вЂќ` — an em dash, e.g. `max_app/src/render.rs`), Cyrillic gate/phase markers (`Г1`/`Г2` in `art-bank`, `Ф1`/`Ф2` in `max_drivers`/`max_ai_llm`). The ci.sh stage 0/4 gate is currently **red** | comment language | yes | low (comments only) |
+| 1 | **544 violations** of "comments not in English" in **829** scanned files (the script exited with code 1): Russian comments, double-encoding garbage (mojibake `РІР‚вЂќ` — an em dash, e.g. `max_app/src/render.rs`), Cyrillic gate/phase markers (now `G1`/`G2` in `art-bank`, `F1`/`F2` in `max_drivers`/`max_ai_llm`). The ci.sh stage 0/4 gate is currently **red** | comment language | yes | low (comments only) |
 | 2 | `.github/workflows/ci.yml` has no `cargo fmt --check`/`clippy` gates (the requirement of Rust rule 7); the gates live only in `ci.sh` (local/Docker) | CI | yes | low |
 | 3 | Leftovers of the suspended server: `max-brh-server/Cargo.lock`, `config.toml`, `horizon-smoke.log` are tracked; untracked `plugins/*.so` lie nearby. The code was removed by commit `1dd50047`, doc decisions — the server is suspended (2026-12-05) | structure | yes (3 files) | none |
 | 4 | A nested garbage directory `max-brh/crates/max_assets/crates/max_assets/tests/snapshots/` with two `*.snap.new` (insta artifacts; `*.snap.new` is already in .gitignore, but the nested path itself is a structural error) | structure | no | none |
@@ -80,7 +80,7 @@ minimum; for any code edits — the three configurations (default / `sound` /
 
 | Step | Change (finding) | Risk | Check |
 |---|---|---|---|
-| 1.1 | Comments → EN (№ 1, decision 2): rewrite the 544 violations, **including the markers `Г1/Г2 → G1/G2`, `Ф1/Ф2 → F1/F2`**. Mojibake (`РІР‚вЂќ`) → ASCII (`-`/`--`); Cyrillic stays only in UI/localization strings and `settings.local.jsonc` (final rule, variant 1); the tracked `settings.jsonc` template comments — also EN (№ 7). **Only comments** are edited, code is untouched | low (large volume, zero code) | `check_comments_language.py` = 0; `cargo check` in all configurations |
+| 1.1 | Comments → EN (№ 1, decision 2): rewrite the 544 violations, **including the Cyrillic gate/phase markers now `G1/G2`, `F1/F2`**. Mojibake (`РІР‚вЂќ`) → ASCII (`-`/`--`); Cyrillic stays only in UI/localization strings and `settings.local.jsonc` (final rule, variant 1); the tracked `settings.jsonc` template comments — also EN (№ 7). **Only comments** are edited, code is untouched | low (large volume, zero code) | `check_comments_language.py` = 0; `cargo check` in all configurations |
 | 1.2 | `.gitignore` → UTF-8 without BOM, EN comments; remove the `max-brh/qa-out/` line (№ 16, decisions 2/5) | none | the file validates as UTF-8; `git check-ignore` probes |
 | 1.3 | Remove the tracked server leftovers `max-brh-server/{Cargo.lock,config.toml,horizon-smoke.log}` (`git rm`) and the untracked `plugins/*.so` (№ 3, decision 4); the compendium entry already exists (`conventions.md` §1) | none (the server is suspended; history is in git; schemas — `max-brh/proto/`) | `git status`; references to these paths in docs — step 1.9 |
 | 1.4 | Remove the nested `max-brh/crates/max_assets/crates/max_assets/` and all `*.snap.new` (№ 4) | none | the tree is clean, snapshots in `tests/snapshots/` intact |
@@ -138,7 +138,7 @@ rule already applies.
 | # | Fork | Decision |
 |---|---|---|
 | 1 | Role of the compendium | a reference index beside the living detailed docs; all docs — EN, UTF-8 without BOM (rule in force since fixation 2026-12-05; `conventions.md`/`restructuring-plan.md` translated pre-F1; the rest — F2 steps 2.1/2.2) |
-| 2 | Language policy (final, variant 1) | everything in the repository — EN, UTF-8 without BOM: source, comments, docs `*.md`, CI scripts, configs (except `settings.local.jsonc`, local and not in git); Cyrillic — only user-facing strings (UI/localization); Chinese — forbidden; reasons: AI generation artifacts, token economy, language stability for agents; the markers `Г1/Г2 → G1/G2`, `Ф1/Ф2 → F1/F2`; CI gate for non-UTF-8/BOM (step 1.8) |
+| 2 | Language policy (final, variant 1) | everything in the repository — EN, UTF-8 without BOM: source, comments, docs `*.md`, CI scripts, configs (except `settings.local.jsonc`, local and not in git); Cyrillic — only user-facing strings (UI/localization); Chinese — forbidden; reasons: AI generation artifacts, token economy, language stability for agents; the gate/phase markers `G1/G2`, `F1/F2`; CI gate for non-UTF-8/BOM (step 1.8) |
 | 3 | CI strictness | `fmt --check`/`clippy`/comments — gates in `ci.yml` (step 1.8); `ci.sh` — local convenience, not a substitute |
 | 4 | `max-brh-server` leftovers | remove in F1 (step 1.3); entry in the compendium |
 | 5 | QA output directory | single `max-brh-qa/out/` (step 1.7); `.gitignore` — UTF-8 (step 1.2) |

@@ -223,7 +223,7 @@ pub struct Asset {
     /// Painted source pixels per palette-cycle group
     /// ([`crate::scale::SPRITE_CYCLE_RANGES`]), if the asset is a unit sprite.
     ///
-    /// The reference of gate G2″: a quantizer over a wrong preview palette keeps
+    /// The reference of gate G2''': a quantizer over a wrong preview palette keeps
     /// every index inside `origin_indices` (the collapsed slot *is* in the frame)
     /// while moving the whole smoke of a factory into the light slots.
     pub origin_cycle_groups: Option<[u32; crate::scale::SPRITE_CYCLE_RANGES.len()]>,
@@ -264,7 +264,7 @@ impl Asset {
         self
     }
 
-    /// Attaches the palette-cycle group counts of the original frame (gate G2″).
+    /// Attaches the palette-cycle group counts of the original frame (gate G2''').
     pub fn with_origin_cycle_groups(
         mut self,
         groups: [u32; crate::scale::SPRITE_CYCLE_RANGES.len()],

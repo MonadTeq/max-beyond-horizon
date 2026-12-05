@@ -271,11 +271,11 @@ because the original frames and the system palette are drawn.
    this defect — slots 0–63/160–255 from `FRAMEPIC`, so that 9–31 get the real
    beacon/smoke colors.
 2. Regenerate the bank: `extract` (the sprite mode from `meta/recipe.json`) →
-   `freeze` → `encode` → `check` (gates Г0/Г1/Г2/Г2′/Г3/Г5); deliberately re-freeze
+   `freeze` → `encode` → `check` (gates G0/G1/G2/G2'/G3/G5); deliberately re-freeze
    `max-brh-assets/hd/meta/sources.sha256` (the sprite bytes will change).
 3. (Recommended) Extend the `check` gate: the bank texel distribution over the
    frame's cyclic ranges must match the source frame by the ranges (the smoke
-   17–30 cannot move into 9–16), not just "the indices ⊆ the source" (Г2).
+   17–30 cannot move into 9–16), not just "the indices ⊆ the source" (G2).
 
 ### 2.4 Regression test
 

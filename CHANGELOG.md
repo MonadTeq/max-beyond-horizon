@@ -21,9 +21,10 @@
 - **Restructuring, phase 1** (`max-brh-docs/restructuring-plan.md`; the owner's
   2026-12-05 decisions, `conventions.md`). Mechanical edits without behavior
   changes: all code/script comments — in English (544 violations in 60 files,
-  `check_comments_language.py` — 0), the `Г1/Г2 → G1/G2`, `Ф1/Ф2 → F1/F2`
-  markers (the first pass erroneously wrote `P1/P2` — fixed, the phase-marker
-  letter is `F`); `.gitignore`/`.gitattributes` — UTF-8 without BOM and in EN;
+  `check_comments_language.py` — 0), the Cyrillic gate/phase markers
+  converted to `G1/G2` and `F1/F2` (the first pass erroneously wrote `P1/P2`
+  — fixed, the phase-marker letter is `F`); `.gitignore`/`.gitattributes` —
+  UTF-8 without BOM and in EN;
   the `max-brh-server` leftovers, the nested `max_assets/crates/max_assets/`,
   `preferences.ini` and the second QA directory are removed (a single
   `max-brh-qa/out/`); the CI locks in `ci.yml`: `cargo fmt --check`, clippy

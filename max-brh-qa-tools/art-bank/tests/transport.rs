@@ -119,7 +119,7 @@ fn uastc_keeps_the_coverage_channel_exact() {
         assert_eq!(
             decoded[texel * 4 + 3],
             source[texel * 4 + 3],
-            "the coverage of texel {texel} must survive (gate Г1)"
+            "the coverage of texel {texel} must survive (gate G1)"
         );
 
         if source[texel * 4 + 3] != 0 {

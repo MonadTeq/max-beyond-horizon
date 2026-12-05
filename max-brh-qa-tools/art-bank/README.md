@@ -98,7 +98,7 @@ cargo run --release -- encode --out ../../target/remaster-run2
 
 # 6. Gates: cross-check the PNGs and the decoded .ktx2 against the source, check the
 #    lossless transport, the tile palette, the seams and reproduce ×4
-cargo run --release -- check                   # fail on Г0/Г1/Г2/Г2‴/Г2′/Г2″/tile-Г2/Г3/Г5 violations
+cargo run --release -- check                   # fail on G0/G1/G2/G2'''/G2'/G2''/tile-G2/G3/G5 violations
 cargo run --release -- check --strict          # + the picture-class gate
 ```
 
@@ -195,10 +195,10 @@ in three steps (`art-bank::scale`):
    «spread». On an equal RGB distance the **smaller index** wins — a
    deterministic tie-break. `G`/`B` = 0.
 4. **Coverage** — not from xBRZ: it is the exact `×S` nearest of the source
-   frame's coverage, so the silhouette cannot drift by construction (Г1).
+   frame's coverage, so the silhouette cannot drift by construction (G1).
 
 `unit_sprite_*_x2/x4` in the bank — the result of exactly this path;
-`png::index_set` is no longer the Г2 reference, the reference is the index set
+`png::index_set` is no longer the G2 reference, the reference is the index set
 of the **original** frame (`Asset::origin_indices`).
 
 ### Phase 5: hybrid UI (large ones — AI, small ones — xBRZ)
@@ -319,7 +319,7 @@ such a tile an **HD index map** (1 B per HD texel,
 `max_render::hd_terrain::HdTile`) and repaints it per frame from an 8-bit
 palette snapshot; static tiles are drawn with the pre-baked pixels. This is a
 runtime layer, it is not part of the bank and the manifest; `check` counts its
-bytes in the Г5 VRAM gate.
+bytes in the G5 VRAM gate.
 
 The `extract --tile-mode` modes:
 
@@ -343,7 +343,7 @@ The gate compares **every unique neighboring pair** of tiles of all 24 maps
   became ragged or vice versa).
 
 `seams` prints the report and exits 1 on drift; `check` does the same for the
-bank on disk (gate Г3). Measurements (65591 unique pairs = 32034 horizontal +
+bank on disk (gate G3). Measurements (65591 unique pairs = 32034 horizontal +
 33557 vertical; 4 197 824 boundary rows per scale):
 
 | mode | ×2: pairs / rows drift | ×2: relation | ×4: rows drift | ×4: relation | max Δ |
@@ -390,7 +390,7 @@ the reference (an exact nearest upscale of the index map), while
 `epx`/`scalefx`/`hqx` are the sweep candidates. The mode is recorded in
 `meta/recipe.json`, and `reproduce ×4` re-derives the bank with the same mode.
 The transport did not change — RGBA8 + zstd, so `R`/`A` decode bit-for-bit
-(Г2′).
+(G2').
 
 **Interface.** The `chrome_*` class is extended from three pictures to **all
 536** `MAX.RES` interface entries (536 per scale, 1072 tags in the bank):
@@ -417,7 +417,7 @@ Each picture's pipeline:
 The client (`max_render::hd_ui`) resolves these tags **lazily by name** and
 keeps the decoded textures in a bounded LRU cache (12 MiB at ×2, 32 MiB at ×4):
 only the actually drawn pictures load to the screen, not all 536. Therefore the
-Г5 VRAM quota counts «3 chrome pictures + the UI cache budget», not the whole
+G5 VRAM quota counts «3 chrome pictures + the UI cache budget», not the whole
 bank.
 
 ## Variant (b): zstd/RGBA for the sprite index domain
@@ -444,7 +444,7 @@ for shadows and fonts (it encodes binary channels exactly).
   Rust), without invoking the Basis transcoder. The other tags go the old
   `basisu` way.
 * **Gate.** `check` requires for these tags a **bit-for-bit** match of the
-  decoded RGBA against the PNG (Г2′ lossless transport). The UASTC drift in the
+  decoded RGBA against the PNG (G2' lossless transport). The UASTC drift in the
   index domain no longer participates.
 
 ## Gates (`check`)
@@ -458,15 +458,15 @@ loader.
 
 | gate | what it checks | strictness |
 |---|---|---|
-| Г0 source identity | PNG == the re-derived `×S` source (xBRZ+palette+lock for tiles, the interface per the recipe mode — xBRZ for the small ones, the accepted AI ×4 for the large ones, xBRZ+index quantization for bodies per the recipe, nearest for the rest) | hard |
-| Г1 silhouette without drift | the `A` of the index-domain assets == the exact nearest of the original's coverage; tiles are opaque | hard |
-| Г2 indices ⊆ source | the decoded sprite `R` — only the indices of the **original** frame | hard |
-| Г2‴ palette and cycle groups | the quantizer palette is the system `FRAMEPIC` (no `COLOR.PAL` placeholder), and every cycle group `9–31` of the source frame stays represented in the bank (smoke `17–31` does not ride into the lights `9–16`; a group may disappear only into the same color of another group — palette duplicates like `19/23/25`) | hard |
-| tile Г2 palette | every source tile texel is a color of its map's `.WRL` palette, `A = 255` (the PNG check, not ETC1S) | hard |
-| Г2′ lossless transport | the RGBA8 + zstd sprites (×2 and ×4) decode bit-for-bit with the PNG | hard |
-| Г2″ shadows/fonts | the mask `R`/`A` and the atlas `A` match exactly | hard |
-| Г3 tile seams | all 65591 neighboring pairs meet with the original's colors in the 1–2 px strip | hard |
-| Г5 VRAM | the decoded match layers ≤ 105 MiB (×2) / 420 MiB (×4), including the cyclic-tile index maps; chrome — 3 pictures + the lazy UI-cache budget (12/32 MiB), not all 536 | hard |
+| G0 source identity | PNG == the re-derived `×S` source (xBRZ+palette+lock for tiles, the interface per the recipe mode — xBRZ for the small ones, the accepted AI ×4 for the large ones, xBRZ+index quantization for bodies per the recipe, nearest for the rest) | hard |
+| G1 silhouette without drift | the `A` of the index-domain assets == the exact nearest of the original's coverage; tiles are opaque | hard |
+| G2 indices ⊆ source | the decoded sprite `R` — only the indices of the **original** frame | hard |
+| G2''' palette and cycle groups | the quantizer palette is the system `FRAMEPIC` (no `COLOR.PAL` placeholder), and every cycle group `9–31` of the source frame stays represented in the bank (smoke `17–31` does not ride into the lights `9–16`; a group may disappear only into the same color of another group — palette duplicates like `19/23/25`) | hard |
+| tile G2 palette | every source tile texel is a color of its map's `.WRL` palette, `A = 255` (the PNG check, not ETC1S) | hard |
+| G2' lossless transport | the RGBA8 + zstd sprites (×2 and ×4) decode bit-for-bit with the PNG | hard |
+| G2'' shadows/fonts | the mask `R`/`A` and the atlas `A` match exactly | hard |
+| G3 tile seams | all 65591 neighboring pairs meet with the original's colors in the 1–2 px strip | hard |
+| G5 VRAM | the decoded match layers ≤ 105 MiB (×2) / 420 MiB (×4), including the cyclic-tile index maps; chrome — 3 pictures + the lazy UI-cache budget (12/32 MiB), not all 536 | hard |
 | freeze | every bank file is in `meta/sources.sha256` and unchanged | hard |
 | reproduce ×4 | a fresh `extract --scales 4` (the mode from the recipe, including hybrid) matches `meta/sources.sha256` byte-for-byte | hard |
 | split recipe | `ui_large_min_area_px2` and `ui_hybrid.large_names` match the data (Phase 5) | hard |
@@ -560,7 +560,7 @@ Acceptance criteria: `stability` PASS; `alpha_mismatch = 0`,
 drift, colors from the original's palette, no colored halos/artifacts at the
 edges. The final verdict is the owner's.
 
-`check` hard-checks Г1/Г2/Г2′ on the accepted files. `reproduce ×4` re-derives
+`check` hard-checks G1/G2/G2' on the accepted files. `reproduce ×4` re-derives
 the **deterministic** bank; an AI-replaced ×4 file is not reproducible by this
 path by design and is recorded in `recipe.json` (model, weights, acceptance
 date).
@@ -638,10 +638,10 @@ i.e. are written as `../../target/...`. The full cycle:
    ```
 
    `freeze` rewrites `meta/sources.sha256` from the actual files. `recipe.json`
-   — by hand: `model`, `weights_sha256`, the date. **Important:** Г0 and
+   — by hand: `model`, `weights_sha256`, the date. **Important:** G0 and
    `reproduce ×4` check the **deterministic** bank; an accepted AI tile differs
    from the `extract` source by design (like the AI sprites in Phase 1). The
-   tile acceptance gates: Г1 (opacity), tile Г2 (colors ⊆ the map palette), Г3
+   tile acceptance gates: G1 (opacity), tile G2 (colors ⊆ the map palette), G3
    (seams = 0) — they are green on the AI file too, because `quantize-tiles`
    applies the quantization and the lock.
 
@@ -830,12 +830,12 @@ headroom: ×2 — 0.7 MiB, ×4 — 19 MiB.
 
 ### Gates
 
-`check` — **9/9 pass**: Г0 (PNG == the re-derived xS source; for the chrome —
+`check` — **9/9 pass**: G0 (PNG == the re-derived xS source; for the chrome —
 the mode from the recipe: 81 large pictures = the re-verified AI ×4 / its
-nearest half, 455 small ones = xBRZ), Г1 (coverage = exact nearest; tiles
-opaque), Г2 (indices ⊆ the source frame), tile Г2 (the `.WRL` palette, 0
-escapes), Г2′ (the lossless transport bit-for-bit), Г3 (seams: **0** of 65591
-pairs on both scales), Г5 (VRAM; 104.3/401.0 MiB), freeze (20742 files),
+nearest half, 455 small ones = xBRZ), G1 (coverage = exact nearest; tiles
+opaque), G2 (indices ⊆ the source frame), tile G2 (the `.WRL` palette, 0
+escapes), G2' (the lossless transport bit-for-bit), G3 (seams: **0** of 65591
+pairs on both scales), G5 (VRAM; 104.3/401.0 MiB), freeze (20742 files),
 reproduce ×4 (**10371/10371**). Additionally `check` cross-checks the
 `ui_large_min_area_px2` threshold and the large list recorded in the recipe
 against the data: a diverged recipe — a failure. `unit_sprite` on both scales —
@@ -845,7 +845,7 @@ against the data: a diverged recipe — a failure. `unit_sprite` on both scales 
 chrome/UI — ETC1S: **7.982 %/8.717 %** exact, max delta 255/238, also reported
 only (the picture palette and opacity are not gated by the owner's decision;
 the palette/coverage of the hybrid PNGs are checked in `AiSource::x4`). The
-hard tile gates are the palette (Г2), opacity (Г1) and seams (Г3), and they are
+hard tile gates are the palette (G2), opacity (G1) and seams (G3), and they are
 green.
 
 ### The live client (`hd_frame_bench`)

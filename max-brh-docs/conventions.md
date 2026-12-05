@@ -135,7 +135,7 @@ Norms (new, summary):
   **in `ci.yml`** (decision 3; locally — ci.sh stage 0/4); vendored
   third-party C/C++ (`max_net/vendor/`, `max-brh-vendor/`) is out of scope.
 - [O] Comments and doc comments — **EN only**, including gate/phase markers
-  (`Г1/Г2 → G1/G2`, `Ф1/Ф2 → F1/F2`); everything — strictly **UTF-8 without
+  (`G1/G2`, `F1/F2`); everything — strictly **UTF-8 without
   BOM**. **Language (final rule, variant 1):** everything in the repository
   is EN, UTF-8 without BOM — source, comments, project docs (`*.md`), CI
   scripts, configs (except `settings.local.jsonc`, local and not in git);

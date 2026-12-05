@@ -83,7 +83,7 @@ G1 silhouette without drift · G2 palette (indices ⊆ source) · G3 the recolor
    different indices (measured 279 746 texels outside the set at ×4). The
    decoded `R`/`A` match the PNG bit for bit, so G2 is green at both scales
    without a fallback. The manifest no longer contains the `gaps` section;
-   `check` gained a separate hard gate "G2′ lossless transport". Shadows and
+   `check` gained a separate hard gate "G2' lossless transport". Shadows and
    fonts stay on UASTC (binary channels — exact).
    The batch: 92 units / 1530 frames ×2 and ×4 were run through xBRZ in the
    index domain (preview per palette → xBRZ → the nearest index from the set of
@@ -126,7 +126,7 @@ to the deterministic bank and by design do not confirm an AI replacement.
 
 - **Sprites — identity.** By default `art-bank extract` writes `unit_sprite_*`
   as an exact nearest `×S` again (the original look; the RGBA8 + zstd transport
-  does not change, G2′ stays bit for bit). The Phase 1 experiment is kept behind
+  does not change, G2' stays bit for bit). The Phase 1 experiment is kept behind
   an explicit `--sprite-mode xbrz` and is recorded in `meta/recipe.json`.
 - **All interface images are the HD class `chrome_*`.** The shared classifier
   `max_assets::interface` enumerates **536** `ui` records (497 `SimpleImage`:
@@ -156,7 +156,7 @@ to the deterministic bank and by design do not confirm an AI replacement.
   exact nearest of the original. `--sprite-mode identity` stays the reference,
   `epx`/`scalefx`/`hqx` — the sweep candidates; the mode is recorded in
   `meta/recipe.json`, `reproduce ×4` re-derives the bank in the same mode. The
-  RGBA8 + zstd transport does not change (G2′). Bank: `sources_x2` 201.2 MiB,
+  RGBA8 + zstd transport does not change (G2'). Bank: `sources_x2` 201.2 MiB,
   `sources_x4` 488.8 MiB; `unit_sprite` 6.9/16.2 MiB.
 - **Portraits — a separate directory, not the bank.** `art-bank portraits` exports
   identity RGBA (the `FRAMEPIC` window palette, full brightness) to
@@ -180,7 +180,7 @@ to the deterministic bank and by design do not confirm an AI replacement.
   for the index domain: exact `R` without UASTC drift. R2 writes an RGBA8 KTX2
   with `KTX_SS_ZSTD` (all `unit_sprite_*`, ×2 and ×4), R1 inflates it without the
   Basis transcoder; `encode`/`check` are switched to a per-tag transport
-  (`TagPlan`), gate G2′ checks bit for bit. The VRAM cost is measured in
+  (`TagPlan`), gate G2' checks bit for bit. The VRAM cost is measured in
   `art-bank/README.md` (×2 sprites +23.4 MiB of `HdStats`; the decoded RGBA
   buffer ~+47 MiB per the plan's conservative estimate, but the resident
   accounting is 2 bytes/texel).
