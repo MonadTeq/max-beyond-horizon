@@ -1,20 +1,20 @@
-# Данные шрифтов GNW
+# GNW font data
 
-Три файла — растровые шрифты оригинальной M.A.X., скопированные из
-`max-original/` без изменений:
+Three files — the original M.A.X. bitmap fonts, copied from
+`max-original/` unchanged:
 
-| Файл здесь | Оригинал | GNW-константа | Высота |
+| File here | Original | GNW constant | Height |
 |---|---|---|---|
 | `gnw_font_1.fnt` | `FONT1.FON` | `GNW_TEXT_FONT_1` | 16 px |
-| `gnw_font_2.fnt` | `FONT2.FON` | `GNW_TEXT_FONT_2` | 9 px (только заглавные) |
+| `gnw_font_2.fnt` | `FONT2.FON` | `GNW_TEXT_FONT_2` | 9 px (uppercase only) |
 | `gnw_font_5.fnt` | `FONT5.FON` | `GNW_TEXT_FONT_5` | 10 px |
 
-Формат разобран в `max-brh/tools/font_vectors/README.md`; декодер —
-`max_render::text::gnw::GnwFont::decode`. Тест
-`embedded_fonts_match_the_original_files` сверяет вкомпилированные копии с
-файлами игры, когда они есть рядом, а `rendering_matches_the_cpp_reference_bitmaps`
-— с эталоном C++/FreeType.
+The format is dissected in `max-brh/tools/font_vectors/README.md`; the decoder —
+`max_render::text::gnw::GnwFont::decode`. The
+`embedded_fonts_match_the_original_files` test compares the compiled-in copies with
+the game files when they are nearby, and `rendering_matches_the_cpp_reference_bitmaps`
+— with the C++/FreeType benchmark.
 
-Файлы — данные игры (M.A.X. © 1996 Interplay Productions), они не покрыты
-лицензией клиента (GPL-3.0-or-later); в репозитории лежат только для 1:1-совместимости
-отрисовки текста, как и остальные извлечённые игровые таблицы.
+The files are game data (M.A.X. © 1996 Interplay Productions), not covered by
+the client license (GPL-3.0-or-later); they sit in the repository only for 1:1-compatible
+text rendering, like the other extracted game tables.

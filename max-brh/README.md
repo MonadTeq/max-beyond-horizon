@@ -1,251 +1,252 @@
-# max-brh — клиент M.A.X. на Rust под Horizon
+# max-brh — the M.A.X. client in Rust for Horizon
 
-Клиент оригинальной M.A.X., написанный заново на Rust. **Не порт 1:1**: архитектура
-осмыслена под клиент-сервер, где игровой авторитет — headless-сервер C++ под Horizon.
+The client of the original M.A.X., rewritten from scratch in Rust. **Not a 1:1 port**: the
+architecture is designed around client-server, where the game authority is a headless C++
+server under Horizon.
 
-## Принципы архитектуры
+## Architecture principles
 
-1. **Чистые границы модулей.** `max_core` не знает про сеть и рендер; `max_net` не знает
-   про рендер; UI — тонкий слой над событиями.
-2. **Сервер — единственный авторитет.** Клиент отправляет *ввод* (приказы, выбор точки
-   высадки, конец хода, чат), получает *авторитетное состояние* (настройки, снапшоты,
-   дельты) и рендерит его с интерполяцией. Локальное предсказание — только для отзывчивости,
-   истина всегда серверная (см. PLAN.md v2, раздел 4).
-3. **Два транспортных канала:**
-   - WS к Horizon (`max_lobby:list_games/create_game/join_game`, `max_admin:*`) — JSON-события,
-     тикеты сессий;
-   - UDP к headless-серверу сессии — хендшейк (версия + тикет + data-hash), приказы вверх,
-     состояние вниз.
-4. **Детерминизм не требуется от клиента.** Клиент не обязан идеально воспроизводить
-   симуляцию: расхождение чинится снапшотом сервера. Игровая логика в `max_core` нужна для
-   отображения, интерполяции и предпросмотра приказов, а не как второй арбитр.
+1. **Clean module boundaries.** `max_core` knows nothing about the network and rendering; `max_net` knows
+   nothing about rendering; the UI is a thin layer over events.
+2. **The server is the only authority.** The client sends *input* (orders, landing-point
+   selection, end of turn, chat), receives *authoritative state* (settings, snapshots,
+   deltas) and renders it with interpolation. Local prediction exists only for responsiveness,
+   the truth is always server-side (see PLAN.md v2, section 4).
+3. **Two transport channels:**
+   - WS to Horizon (`max_lobby:list_games/create_game/join_game`, `max_admin:*`) — JSON events,
+     session tickets;
+   - UDP to the session's headless server — a handshake (version + ticket + data-hash), orders up,
+     state down.
+4. **Determinism is not required of the client.** The client does not have to reproduce the
+   simulation perfectly: a divergence is fixed by a server snapshot. The game logic in `max_core` is needed for
+   display, interpolation and order preview, not as a second arbiter.
 
-## Крейты
+## Crates
 
-| Крейт        | Назначение                                                        |
+| Crate        | Purpose                                                        |
 |--------------|-------------------------------------------------------------------|
-| `max_core`   | Чистая игровая модель: карта, юниты, команды, приказы, правила. Без I/O. |
-| `max_net`    | Wire-протокол: WS-события Horizon + UDP-пакеты сессии (join/state/orders), тикеты. |
-| `max_assets` | Чтение ресурсов оригинальной игры: RES/PATCHES, карты (WRL/SCE/MPS), спрайты (RES-теги), звуки (`*.SPW`, RIFF/WAVE PCM16), FLC/FON — в планах. |
-| `max_render` | Окно и отрисовка (SDL3), UI-слой над событиями core.              |
-| `max_app`    | Библиотека клиента + бинарь `max-brh`: инициализация, запуск net+render, игровой цикл. |
+| `max_core`   | The pure game model: map, units, teams, orders, rules. No I/O. |
+| `max_net`    | The wire protocol: WS Horizon events + UDP session packets (join/state/orders), tickets. |
+| `max_assets` | Reading the original game's resources: RES/PATCHES, maps (WRL/SCE/MPS), sprites (RES tags), sounds (`*.SPW`, RIFF/WAVE PCM16), FLC/FON — planned. |
+| `max_render` | The window and drawing (SDL3), the UI layer over core events.              |
+| `max_app`    | The client library + the `max-brh` binary: initialization, net+render startup, the game loop. |
 
-## Статус
+## Status
 
-- **Версия 0.1.28a** (пре-альфа, 2026-11-28): клиент в разработке —
-  три режима (одиночная, hot-seat, сеть Horizon), производство/строительство,
-  исследования (`R` — `ResearchMenu`, `O` — питание центра) и покупные
-  апгрейды (`U`), V70-сейвы с автосейвом, визуал 1:1 (включая Help-экраны
-  `HELPFRAM`: `OPTIONS_SETUP`/`PLANET_SETUP`/`NEW_GAME_SETUP`/`CARGO_SETUP`),
-  QA-фабрика (210 TC, golden, soak) и зелёный `ci.sh`.
-- **Меню команд юнита** (C++ `GameManager_PopupButtons`) — повторный клик по
-  выделенному своему юниту: вертикальный список `UNTBTN_U/D` с пунктами по типу
-  (`Build`, `sentry`, `stop`, `enter`, `repair`, `reload`, питание, `buy upg`,
-  `resrch`, `x-fer`, мины, `Done`…). Пункты, механика которых не портирована
-  (`attack`, `load`, `activate`, …), видны, но отключены —
-  см. `../max-brh-docs/analysis/visual-1to1-status.md` §18.
-- **GUI — режим по умолчанию**: `default = ["sdl-from-source"]` в `max_app` —
-  `cargo run -p max_app` открывает игру (SDL3 3.4.20 собирается из исходников
-  через CMake), флаги не нужны; headless-сборки идут с `--no-default-features`.
-- Релизный чек-лист (гейты, live-smoke 2×10, человеческий сценарий M4,
-  Linux/Windows-сборки, тег) — `../max-brh-docs/development/release-checklist.md`; история —
+- **Version 0.1.28a** (pre-alpha, 2026-11-28): the client is in development —
+  three modes (single-player, hot-seat, Horizon network), production/construction,
+  research (`R` — `ResearchMenu`, `O` — center power) and purchasable
+  upgrades (`U`), V70 saves with autosave, 1:1 visuals (including the `HELPFRAM`
+  Help screens: `OPTIONS_SETUP`/`PLANET_SETUP`/`NEW_GAME_SETUP`/`CARGO_SETUP`),
+  the QA factory (210 TC, golden, soak) and a green `ci.sh`.
+- **The unit command menu** (C++ `GameManager_PopupButtons`) — a second click on
+  a selected own unit: a vertical list `UNTBTN_U/D` with per-type entries
+  (`Build`, `sentry`, `stop`, `enter`, `repair`, `reload`, power, `buy upg`,
+  `resrch`, `x-fer`, mines, `Done`…). The entries whose mechanics are not ported
+  (`attack`, `load`, `activate`, …) are visible but disabled —
+  see `../max-brh-docs/analysis/visual-1to1-status.md` §18.
+- **GUI is the default mode**: `default = ["sdl-from-source"]` in `max_app` —
+  `cargo run -p max_app` opens the game (SDL3 3.4.20 is built from source
+  through CMake), no flags needed; headless builds use `--no-default-features`.
+- The release checklist (gates, 2×10 live-smoke, the M4 human scenario,
+  Linux/Windows builds, the tag) — `../max-brh-docs/development/release-checklist.md`; the history —
   `../CHANGELOG.md`.
-- Полный детальный план: `../PLAN.md` (v4.0, фазы R2–R4 и milestones M3–M6).
+- The full detailed plan: `../PLAN.md` (v4.0, phases R2–R4 and milestones M3–M6).
 
-## Звук (M6.2)
+## Sound (M6.2)
 
-`*.SPW` в каталоге игры — обычные WAV (PCM, 22050 Гц, моно, 16 бит), а теги
-`MAX.RES` (`TANK1`, `KBUY0`, …) — ASCIIZ-ссылки на файлы рядом с `MAX.RES`.
-Декодер работает всегда и не тянет внешних зависимостей:
+The `*.SPW` files in the game directory are ordinary WAVs (PCM, 22050 Hz, mono, 16 bit), and the
+`MAX.RES` tags (`TANK1`, `KBUY0`, …) are ASCIIZ references to files next to `MAX.RES`.
+The decoder always works and pulls in no external dependencies:
 
 ```rust
 use max_assets::wav::WavClip;
 
 let clip = WavClip::open("max-original/KBUY0.SPW")?; // samples: Vec<i16>
-println!("{} Гц, {} каналов, {} кадров", clip.sample_rate, clip.channels, clip.frames());
+println!("{} Hz, {} channels, {} frames", clip.sample_rate, clip.channels, clip.frames());
 ```
 
-Воспроизведение — `max_app::audio::AudioPlayer` за feature **`sound`**
-(rodio/cpal); без фичи используется тихий `NoopBackend`. `sound` входит в
-default-сборку GUI: клики меню и эффекты юнитов — часть оригинальной
-презентации. Headless-сборки, тесты и Docker идут без ALSA/CPAL:
+Playback — `max_app::audio::AudioPlayer` behind the **`sound`** feature
+(rodio/cpal); without the feature a silent `NoopBackend` is used. `sound` is part of the
+default GUI build: menu clicks and unit effects are part of the original
+presentation. Headless builds, tests and Docker run without ALSA/CPAL:
 
 ```sh
-# GUI — default: SDL3 3.4.20 собирается из исходников через CMake, звук включён
+# GUI — default: SDL3 3.4.20 is built from source through CMake, sound is enabled
 # (Linux: apt install pkg-config libasound2-dev)
 cargo run -p max_app
 
-# GUI без звука: та же SDL3-сборка, но без rodio/cpal
+# GUI without sound: the same SDL3 build, but without rodio/cpal
 cargo run -p max_app --no-default-features --features sdl-from-source
 
-# headless: SDL не тянется вовсе
+# headless: SDL is not pulled in at all
 cargo run -p max_app --no-default-features -- --demo ../max-original/SAVE1.CAM --turns 5
 ```
 
-`AudioPlayer::play_once("KBUY0")`/`play_loop("TANK1")` принимает тег или имя
-файла; поиск регистронезависимый, клипы кэшируются, вывод неблокирующий.
-Клики меню (`ui.rs`) озвучены; звуки юнитов/выстрелов пока только декодируются.
+`AudioPlayer::play_once("KBUY0")`/`play_loop("TANK1")` accepts a tag or a file
+name; the lookup is case-insensitive, clips are cached, the output is non-blocking.
+Menu clicks (`ui.rs`) are voiced; unit/shot sounds are still only decoded.
 
-## CI и развёртывание
+## CI and deployment
 
-- Локальный CI (M6.3): `bash ci.sh` из корня репозитория — `cargo check` +
-  `cargo test` всего `max-brh` (default = GUI: SDL3 из исходников через CMake;
-  ставит X11/Wayland/ALSA/GL dev-заголовки, `cargo test` — с
+- Local CI (M6.3): `bash ci.sh` from the repository root — `cargo check` +
+  `cargo test` of the whole `max-brh` (default = GUI: SDL3 from source through CMake;
+  installs X11/Wayland/ALSA/GL dev headers, `cargo test` — with
   `LD_LIBRARY_PATH=target/debug`), `--features sound`, `--no-default-features`
-  (headless) и `cargo test --workspace` Horizon в `rust:1.94.0-bookworm`;
-  `bash ci.sh --smoke` добавляет живой `max-brh-cicd/scripts/live-smoke.sh`
-  (2 клиента × N ходов). GitHub-эквивалент — `../.github/workflows/ci.yml`.
-- Релиз (M6.4): `bash ../release.sh` собирает Linux-сборку с
-  `--no-default-features --features sdl-from-source,sound`, упаковывает
-  `release/` и готовит тег `v0.1.28-alpha`; полный порядок —
+  (headless) and `cargo test --workspace` of Horizon in `rust:1.94.0-bookworm`;
+  `bash ci.sh --smoke` adds the live `max-brh-cicd/scripts/live-smoke.sh`
+  (2 clients × N turns). The GitHub equivalent — `../.github/workflows/ci.yml`.
+- Release (M6.4): `bash ../release.sh` builds the Linux build with
+  `--no-default-features --features sdl-from-source,sound`, packages
+  `release/` and prepares the `v0.1.28-alpha` tag; the full procedure —
   `../max-brh-docs/development/release-checklist.md`.
-- Windows x64, консольная сборка клиента (M6.4): нативная MSVC-сборка —
+- Windows x64, the console client build (M6.4): a native MSVC build —
   `powershell -ExecutionPolicy Bypass -File ..\max-brh-cicd\scripts\build-windows-console.ps1`
-  (VS с workload «Desktop development with C++»: MSVC + Windows SDK ищутся через
-  `vswhere` → `vcvars64`; Docker и mingw для Windows больше не нужны):
-  `cargo build --release --locked -p max_app --no-default-features` под target по
-  умолчанию `x86_64-pc-windows-msvc` → PE32+ x86-64, **Subsystem=3 (Console)** (`max-brh.exe` +
-  `bin/release/max_app-<ver>-windows-x86_64.zip`). Скрипт проверяет
-  Subsystem=3 и прогоняет `--help`/`--demo SAVE1.CAM --turns 1` **нативно**
-  (без wine; лог — `build/smoke-logs/windows-msvc-console-smoke.log`): без
-  feature `sdl` подсистема остаётся 3, вывод `--demo`/`--new-game`/`--connect`
-  виден в терминале/CI.
-- Windows x64, игровая сборка (окно SDL3 + звук): нативная MSVC-сборка на
-  Windows-хосте через `powershell -File max-brh-cicd\scripts\build-windows-ui.ps1`
-  (`--no-default-features --features sdl-vcpkg,sound`, SDL3 из vcpkg) →
+  (a VS with the "Desktop development with C++" workload: MSVC + the Windows SDK are found through
+  `vswhere` → `vcvars64`; Docker and mingw are no longer needed for Windows):
+  `cargo build --release --locked -p max_app --no-default-features` under the default
+  target `x86_64-pc-windows-msvc` → PE32+ x86-64, **Subsystem=3 (Console)** (`max-brh.exe` +
+  `bin/release/max_app-<ver>-windows-x86_64.zip`). The script checks
+  Subsystem=3 and runs `--help`/`--demo SAVE1.CAM --turns 1` **natively**
+  (no wine; the log — `build/smoke-logs/windows-msvc-console-smoke.log`): without the
+  `sdl` feature the subsystem stays 3, the `--demo`/`--new-game`/`--connect` output
+  is visible in the terminal/CI.
+- Windows x64, the game build (an SDL3 window + sound): a native MSVC build on a
+  Windows host through `powershell -File max-brh-cicd\scripts\build-windows-ui.ps1`
+  (`--no-default-features --features sdl-vcpkg,sound`, SDL3 from vcpkg) →
   `bin/release/max_app-<ver>-windows-x86_64-ui.zip` (`max-brh.exe` + `SDL3.dll`).
-  Подсистема — **windows** (Subsystem=2): двойной клик открывает окно SDL3 без
-  консоли; `--help`/`--demo` этой сборки видны только при перенаправлении
-  (`max-brh.exe --help > help.txt`). Проверено на MSVC 14.51 + SDL3 3.4.20:
-  окно `M.A.X. — Rust client (M4.2 HUD) v0.1.28a` открывается, звук — `rodio/cpal`
-  (WASAPI, без отдельных DLL). Требования к тулчейну —
-  `../max-brh-docs/development/release-checklist.md` §6.1, разбор грабель —
+  The subsystem is **windows** (Subsystem=2): a double click opens an SDL3 window without
+  a console; this build's `--help`/`--demo` are visible only with redirection
+  (`max-brh.exe --help > help.txt`). Verified on MSVC 14.51 + SDL3 3.4.20:
+  the window `M.A.X. — Rust client (M4.2 HUD) v0.1.28a` opens, the sound is `rodio/cpal`
+  (WASAPI, no separate DLLs). The toolchain requirements —
+  `../max-brh-docs/development/release-checklist.md` §6.1, the pitfalls walkthrough —
   `../max-brh-cicd/scripts/README.md`.
-- Horizon + C++-headless в Docker (M5.3): `docker compose up --build` из корня;
-  подробности — `../max-brh-server/README.Docker.md`.
-- Реконнект (M6.1-заготовка): `--reconnect-attempts`/`--reconnect-timeout`,
-  восстановление только транспорта ENet+`TP 00`; полное восстановление партии —
-  M6.1-финал, см. `crates/max_app/README.md` и `max-brh-docs/architecture/client/protocol.md` §9.
+- Horizon + the C++ headless in Docker (M5.3): `docker compose up --build` from the root;
+  details — `../max-brh-server/README.Docker.md`.
+- Reconnect (an M6.1 scaffold): `--reconnect-attempts`/`--reconnect-timeout`,
+  recovery of the ENet+`TP 00` transport only; full game recovery —
+  the M6.1 final, see `crates/max_app/README.md` and `max-brh-docs/architecture/client/protocol.md` §9.
 
-## Визуал 1:1 с оригиналом (в работе)
+## 1:1 visuals with the original (in progress)
 
-Эталон — C++-порт в этой же рабочей области: `build/run/dbg.png` (главное
-меню), `build/smoke-window.png` (партия: снег, здание-ангар, панели HUD).
+The benchmark is the C++ port in this same workspace: `build/run/dbg.png` (the main
+menu), `build/smoke-window.png` (a game: snow, a hangar building, HUD panels).
 
-Сделано:
+Done:
 
-- **Поверхность — настоящие тайлы.** `.WRL` хранит `tile_ids[112×112]`,
-  `tile_count` и пиксели тайлов `64×64` (индекс палитры) + палитру
-  (`max_assets::wrl` это уже разбирал, но рендер их не использовал). Теперь
-  `max_render::terrain::TerrainAtlas` блитит их с зумом камеры
-  (nearest-neighbour, как `Gfx_ZoomLevel`), 6-битные каналы палитры
-  растягиваются на 8 бит. Процедурный «шахматный» `TileStyle` остался только
-  как fallback без данных.
-  Проверка одного файла: `cargo run -p max_render --example terrain --
-  ../max-original/SNOW_1.WRL out` → `out-map.bmp` (вся карта, 8 px/клетка) и
-  `out-detail.bmp` (фрагмент 1:1, 64 px/клетка). Для SNOW_1 это 337 тайлов,
-  12 544 клетки; снимки — `build/wrl-snow-map.png`, `build/wrl-snow-detail.png`.
-  Карта партии берётся из того же `WRL` (`App::new_game` →
-  `assets.world.surface_map()`), поэтому проходимость и картинка согласованы.
-- **Экран высадки — те же тайлы.** `landing::LandingScreen` рисует `.WRL`
-  через `TerrainAtlas::render_tile_cpp_into` (точная выборка
-  `Gfx_DecodeMapTile`, зум 4: 64×64 → 4×4), окно `MessageManager`
-  (`"Select starting location."`, затемнение по палитре) и курсор
-  `CURSOR_UNIT_GO`/`NO_GO` (`GameManager_GetWindowCursor`). `MASTER`-маркер,
-  круг обзора и `BLDMRK*` в обычном выборе C++ не рисует — спавн `MASTER`
-  есть только в ветке проверки близости. Плоский `TileStyle` остался только
-  fallback'ом без `WRL`.
-- **Туман войны.** `visible_to_team` инициализируется как
-  `UnitInfo::InitStealthStatus` (своя команда + `AllVisible`), после высадки
-  вызывается `GameState::update_visibility_status`
-  (`Access_UpdateVisibilityStatus`), а карта/миникарта рисуют чужие юниты
-  только при `is_visible_to_team`.
-- **Спрайты всех 93 типов юнитов.** `UNIT_SPRITES` — построчный порт
-  `SC_UNITS`: все постройки (`HANGAR`, `DEPOT`, `POWERSTN`, `RADAR`…), техника,
-  пехота, флот, авиация, пришельцы, мины, взрывы и снаряды грузятся из
-  `MAX.RES` вместе с тенями `S_*`, а корпус, тень и отдельная башня `D_*`
-  (`TURRET_SPRITE`/`SPINNING_TURRET`, сдвиг `angle_offsets`) рисуются на карте
-  тем же кодом, что и HUD-портрет. Маркером команды остаётся только `MASTER`:
-  его ресурса нет ни в `MAX.RES`, ни в `PATCHES.RES` (у `SUBMARNE` так же нет
-  тени `S_SUBMAR`). В кадре `--new-game` счётчик спрайтов виден в
+- **The surface — real tiles.** `.WRL` stores `tile_ids[112×112]`,
+  `tile_count` and the `64×64` tile pixels (a palette index) + a palette
+  (`max_assets::wrl` already parsed this, but the renderer did not use them). Now
+  `max_render::terrain::TerrainAtlas` blits them with the camera zoom
+  (nearest-neighbour, like `Gfx_ZoomLevel`), the 6-bit palette channels
+  are stretched to 8 bit. The procedural "checkerboard" `TileStyle` remains only
+  as a fallback without data.
+  A single-file check: `cargo run -p max_render --example terrain --
+  ../max-original/SNOW_1.WRL out` → `out-map.bmp` (the whole map, 8 px/cell) and
+  `out-detail.bmp` (a 1:1 fragment, 64 px/cell). For SNOW_1 that is 337 tiles,
+  12 544 cells; the snapshots — `build/wrl-snow-map.png`, `build/wrl-snow-detail.png`.
+  The game's map comes from the same `WRL` (`App::new_game` →
+  `assets.world.surface_map()`), so passability and the picture agree.
+- **The landing screen — the same tiles.** `landing::LandingScreen` draws the `.WRL`
+  through `TerrainAtlas::render_tile_cpp_into` (the exact sampling of
+  `Gfx_DecodeMapTile`, zoom 4: 64×64 → 4×4), the `MessageManager` window
+  (`"Select starting location."`, palette-based dimming) and the cursor
+  `CURSOR_UNIT_GO`/`NO_GO` (`GameManager_GetWindowCursor`). C++ does not draw the `MASTER`
+  marker, the sight circle and `BLDMRK*` in the ordinary selection — the `MASTER` spawn
+  exists only in the proximity-check branch. The flat `TileStyle` remains only
+  as a fallback without `WRL`.
+- **Fog of war.** `visible_to_team` is initialized like
+  `UnitInfo::InitStealthStatus` (own team + `AllVisible`), after landing
+  `GameState::update_visibility_status` is called
+  (`Access_UpdateVisibilityStatus`), and the map/minimap draw foreign units
+  only when `is_visible_to_team`.
+- **The sprites of all 93 unit types.** `UNIT_SPRITES` is a line-by-line port of
+  `SC_UNITS`: all buildings (`HANGAR`, `DEPOT`, `POWERSTN`, `RADAR`…), vehicles,
+  infantry, navy, air, aliens, mines, explosions and projectiles are loaded from
+  `MAX.RES` together with the `S_*` shadows, and the hull, the shadow and the separate `D_*` turret
+  (`TURRET_SPRITE`/`SPINNING_TURRET`, the `angle_offsets` shift) are drawn on the map
+  by the same code as the HUD portrait. Only `MASTER` remains a team marker:
+  its resource is neither in `MAX.RES` nor in `PATCHES.RES` (similarly `SUBMARNE` has no
+  `S_SUBMAR` shadow). In the `--new-game` frame the sprite counter is visible in
   `render_frame_with_stats` (`units_drawn`/`units_marker`).
-- **Ресурсы** остаются точками, но рисуются поверх настоящих тайлов
-  (`map_render::render_resources_into`), а не поверх заглушки.
-- **Окно 1:1 из `FRAMEPIC` + раскладка оригинала.** `max_assets::image`
-  разбирает оба формата UI-графики:
-  `ImageSimpleHeader` (8 байт `w,h,ulx,uly` + пиксели; так устроены
-  `PANELTOP`/`PANELBTM`, 171×239/241) и `ImageBigHeader` (777 байт: `ulx,uly,
-  w,h`, своя палитра 256×RGB, прозрачный индекс, затем **RLE по строкам**:
-  `i16 n`, `n>0` — `n` литеральных байт, `n<0` — повтор следующего байта).
-  У `FRAMEPIC` RLE выпускает чанки шире строки — воспроизведено поведение C++
-  (`WindowManager_DecodeBigImage` пишет подряд, следующая строка перекрывает
-  хвост), поэтому картинка совпадает с оригиналом пиксель в пиксель.
-  `max_render::layout` — координаты из таблицы `windows[]` C++-порта:
-  окно 640×480, область карты `MAIN_MAP` = (180, 18) 448×448 (7×7 клеток по
-  64 px), миникарта (15, 356) 112×112, кнопки End Turn/Files/Preferences и
-  сетка SURVEY…/HITS…/SCAN… — с тестами на непересечение с областью карты.
-  `max_app::chrome` заливает фон и кладёт карту в область карты; `max_app::panels`
-  поверх него рисует верхние кнопки/End Turn/счётчики, портрет (статичный кадр
-  спрайта ×2), четыре строки статистики, сетку переключателей SURVEY…/SCAN…,
-  зум `ZOOMPNL1`+`ZOOMPTR`, координаты/описание юнита и миникарту из
-  `minimap`-слоя `.WRL`. Текст — оригинальные растровые шрифты GNW
-  (`max_render::text::gnw`, файлы `FONT1/2/5.FON` в `max_render/data/`),
-  встроенный 8×8 оставлен fallback'ом. Размер кадра по умолчанию 640×480, в
-  сессии процедурный HUD не рисуется.
-  Проверено: `cargo run -p max_app --example panel_frame -- ../build/frame-panels.ppm`
-  даёт окно оригинала с выбранным юнитом (`build/frame-panels.png`), в живом
-  окне — `build/ui-chrome-session-final.png`, Windows-артефакт рисует тот же
-  кадр (`build/frame-windows-artifact.png`).
+- **Resources** remain dots, but are drawn on top of real tiles
+  (`map_render::render_resources_into`), not on top of a stub.
+- **The 1:1 window from `FRAMEPIC` + the original layout.** `max_assets::image`
+  parses both UI-image formats:
+  `ImageSimpleHeader` (8 bytes `w,h,ulx,uly` + pixels; that is how
+  `PANELTOP`/`PANELBTM`, 171×239/241 are structured) and `ImageBigHeader` (777 bytes: `ulx,uly,
+  w,h`, an own 256×RGB palette, a transparent index, then **row-wise RLE**:
+  `i16 n`, `n>0` — `n` literal bytes, `n<0` — a repeat of the next byte).
+  `FRAMEPIC`'s RLE emits chunks wider than a row — the C++ behavior is reproduced
+  (`WindowManager_DecodeBigImage` writes consecutively, the next row overwrites
+  the tail), so the picture matches the original pixel for pixel.
+  `max_render::layout` — the coordinates from the `windows[]` table of the C++ port:
+  a 640×480 window, the `MAIN_MAP` map area = (180, 18) 448×448 (7×7 cells of
+  64 px), the minimap (15, 356) 112×112, the End Turn/Files/Preferences buttons and
+  the SURVEY…/HITS…/SCAN… grid — with tests for non-overlap with the map area.
+  `max_app::chrome` fills the background and places the map into the map area; `max_app::panels`
+  draws on top of it the top buttons/End Turn/counters, the portrait (a static sprite
+  frame ×2), the four statistics lines, the SURVEY…/SCAN… toggle grid,
+  the `ZOOMPNL1`+`ZOOMPTR` zoom, the unit coordinates/description and the minimap from
+  the `minimap` layer of the `.WRL`. The text uses the original GNW bitmap fonts
+  (`max_render::text::gnw`, the `FONT1/2/5.FON` files in `max_render/data/`),
+  the built-in 8×8 one remains a fallback. The default frame size is 640×480, in a
+  session the procedural HUD is not drawn.
+  Verified: `cargo run -p max_app --example panel_frame -- ../build/frame-panels.ppm`
+  produces the original window with a selected unit (`build/frame-panels.png`), in the live
+  window — `build/ui-chrome-session-final.png`, the Windows artifact draws the same
+  frame (`build/frame-windows-artifact.png`).
 
-Меню (пункт E) и масштабирование окна (пункт F) подключены:
+The menu (item E) and window scaling (item F) are wired up:
 
-- `max_app::menu` рисует главное меню на `MAINPIC` (кнопки `BLANK_*`/`SBLNK_*`,
-  портрет `P_*` в рамках `BGRSCRN*`), форму создания игры на `PLANETSE`
-  (сетка 8×3 + `MNUBTN4/5/6U`) и список игр на `MULTGAME` (рамка, строки
-  20 px, `BTNHIDE`, `MNUBTN3/4/5/6U`) — координаты из `menu.cpp`,
-  `planetselectmenu.*`, `networkmenu.*`; подписи — GNW `FONT1`, заголовки —
-  `FONT5`, цвета `Fonts_GoldColor`/`DarkOrageColor`;
-- `max_render::frame_scale` разворачивает фиксированный кадр 640×480 в окно
-  любого размера целочисленным nearest-neighbour (`N×N` на пиксель, чёрные
-  поля), а `SdlWindow::window_to_frame` переводит клики обратно; окно
-  ресайзится, `--scale N` задаёт множитель (по умолчанию — под рабочий стол).
+- `max_app::menu` draws the main menu on `MAINPIC` (the `BLANK_*`/`SBLNK_*` buttons,
+  a `P_*` portrait in `BGRSCRN*` frames), the game-creation form on `PLANETSE`
+  (an 8×3 grid + `MNUBTN4/5/6U`) and the game list on `MULTGAME` (a frame, 20 px
+  rows, `BTNHIDE`, `MNUBTN3/4/5/6U`) — the coordinates from `menu.cpp`,
+  `planetselectmenu.*`, `networkmenu.*`; labels — GNW `FONT1`, headers —
+  `FONT5`, the `Fonts_GoldColor`/`DarkOrageColor` colors;
+- `max_render::frame_scale` expands the fixed 640×480 frame into a window
+  of any size with integer nearest-neighbour (`N×N` per pixel, black
+  margins), and `SdlWindow::window_to_frame` translates clicks back; the window
+  is resizable, `--scale N` sets the multiplier (by default — to fit the desktop).
 
-Портрет `CORNER_FLIC` — **FLC-анимация** (`max_assets::flic`): 71 ресурс `F_*`
-в `MAX.RES` — это ASCIIZ-имена `*.FLC` рядом с архивом; кадр 1:1 палитрой окна,
-смена кадра 15 FPS (`GameManager_AdvanceFlic`), зацикливание, в headless/QA
-`dt = 0` — кадр 0. Декодер сверен с C++ бит-в-бит на всех 1115 кадрах 71 файла.
+The `CORNER_FLIC` portrait — an **FLC animation** (`max_assets::flic`): the 71 `F_*` resources
+in `MAX.RES` are ASCIIZ `*.FLC` names next to the archive; frame 1:1 with the window palette,
+15 FPS frame switching (`GameManager_AdvanceFlic`), looping, in headless/QA
+`dt = 0` — frame 0. The decoder was cross-checked against C++ bit-for-bit on all 1115 frames of the 71 files.
 
-Меню команд юнита — **попап `UNTBTN_U/D`** (`max_app::unitmenu`): открывается
-повторным кликом по уже выделенному своему юниту (C++ `GameManager_ClickUnit`),
-вертикальный список 42×21 с шагом 24, якорь `unit->x + 32`/центр клетки, подписи
-`FONT2` цветом `COLOR_GREEN`, нажатый пункт — `UNTBTN_D`; состав пунктов — по
-таблице `UnitInfo::Init` (`units_manager.cpp:454-582`), навигация мышью и
-горячими клавишами (символ позиции или первая буква подписи), `Esc`/клик вне —
-закрыть, карта при этом приказов не получает. Пункты вызывают существующие
-экраны/приказы (`Build` → `BuildMenu`, `sentry` → `ORDER_SENTRY`, `stop` →
+The unit command menu — the **`UNTBTN_U/D` popup** (`max_app::unitmenu`): opened
+by a repeated click on an already selected own unit (C++ `GameManager_ClickUnit`),
+a vertical 42×21 list with a step of 24, anchored at `unit->x + 32`/the cell center, labels
+in `FONT2` with the `COLOR_GREEN` color, the pressed item — `UNTBTN_D`; the item set — per
+the `UnitInfo::Init` table (`units_manager.cpp:454-582`), mouse and hotkey
+navigation (the position character or the first letter of the label), `Esc`/a click outside —
+closes it, the map receives no orders in the meantime. The items call the existing
+screens/orders (`Build` → `BuildMenu`, `sentry` → `ORDER_SENTRY`, `stop` →
 `ORDER_AWAIT/CLEAR_PATH`, `enter` → `MOVE_TO_UNIT`, `repair`/`reload` →
-курсорные режимы + `ORDER_REPAIR/RELOAD`, `x-fer` → `TransferMenu` +
-`ORDER_TRANSFER` (08/P3), питание, `buy upg`, `resrch`, мины,
-`Done`); то, что не портировано (`attack`, `load`, `activate`,
-самоуничтожение, `Upg. All`), показано серым с причиной. Подробности
-и таблица «реализовано/отключено» — `../max-brh-docs/analysis/visual-1to1-status.md` §18
-и §29 (X-FER), §30 (хранилища).
+cursor modes + `ORDER_REPAIR/RELOAD`, `x-fer` → `TransferMenu` +
+`ORDER_TRANSFER` (08/P3), power, `buy upg`, `resrch`, mines,
+`Done`); the unported ones (`attack`, `load`, `activate`,
+self-destruction, `Upg. All`) are shown grayed with a reason. Details
+and the "implemented/disabled" table — `../max-brh-docs/analysis/visual-1to1-status.md` §18
+and §29 (X-FER), §30 (storage).
 
-Экраны главного меню: `Introduction` — **MVE-видео** (`INTROFLC` →
-`maxint.mve`, `max_assets::mve`: 432×320, 4391 кадр, 15 FPS, letterbox
-640×474, кадр 0 при входе), `Credits` — построчный порт
-`menu_credits_menu_loop` (фон `CREDITS`, 171 строка, прокрутка 10 мс/пиксель).
-Осталось: `Load Game`/`Setup` главного меню (статус «screen is not ported
-yet»; загрузка партии доступна в игре — `L`, V70).
+The main-menu screens: `Introduction` — an **MVE video** (`INTROFLC` →
+`maxint.mve`, `max_assets::mve`: 432×320, 4391 frames, 15 FPS, letterbox
+640×474, frame 0 on entry), `Credits` — a line-by-line port of
+`menu_credits_menu_loop` (the `CREDITS` background, 171 lines, 10 ms/pixel scrolling).
+Remaining: the main menu's `Load Game`/`Setup` (status "screen is not ported
+yet"; game loading is available in-game — `L`, V70).
 
-Раскладка ресурсов снята в `build/res_list.txt` (1828 тегов, offset/size) — по
-нему видно, что для 1:1 данных хватает: графика лежит в `MAX.RES`, карта — в
-`.WRL`, звук — в `*.SPW`.
+The resource layout is dumped into `build/res_list.txt` (1828 tags, offset/size) — it
+shows the 1:1 data suffices: graphics live in `MAX.RES`, the map — in
+`.WRL`, sound — in `*.SPW`.
 
 
-## Лицензия
+## License
 
-Код клиента — GPL-3.0-or-later (GNU GPL v3 или новее), см. [`../LICENSE`](../LICENSE) и [`../CHANGELOG.md`](../CHANGELOG.md).
-Данные оригинальной M.A.X. (`MAX.RES`, `PATCHES.RES`, `COLOR.PAL`, `*.SPW`,
-`*.WRL`, сейвы) лицензией клиента не покрываются: M.A.X. (C) 1996 Interplay
-Productions, все права сохранены.
+The client code — GPL-3.0-or-later (GNU GPL v3 or later), see [`../LICENSE`](../LICENSE) and [`../CHANGELOG.md`](../CHANGELOG.md).
+The original M.A.X. data (`MAX.RES`, `PATCHES.RES`, `COLOR.PAL`, `*.SPW`,
+`*.WRL`, saves) is not covered by the client license: M.A.X. (C) 1996 Interplay
+Productions, all rights reserved.

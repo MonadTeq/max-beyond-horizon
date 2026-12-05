@@ -1,32 +1,32 @@
-# Шейдеры презентации (FXAA/SMAA/блум)
+# Presentation shaders (FXAA/SMAA/bloom)
 
-Исходники и **прекомпилированные** `.spv`, которые вкомпилированы в
-`max_render::gpu_present` через `include_bytes!`. Сборке клиента GLSL-компилятор
-не нужен; `build.rs` следит за этими файлами, поэтому пересобранный `.spv`
-действительно попадает в бинарник.
+The sources and **precompiled** `.spv` that are compiled into
+`max_render::gpu_present` through `include_bytes!`. The client build needs no GLSL compiler;
+`build.rs` watches these files, so a rebuilt `.spv`
+really gets into the binary.
 
-| Файл | Что это |
+| File | What it is |
 |---|---|
-| `fxaa.vert` / `fxaa.frag` | один проход FXAA (`AaMode::Fxaa`) |
-| `smaa.vert` | общий fullscreen-треугольник трёх SMAA-проходов |
-| `smaa_edge.frag` | SMAA проход 1 — обнаружение краёв (лума, point-сэмплер) |
-| `smaa_blend.frag` | SMAA проход 2 — веса смешивания (linear; LUT `AreaTex`/`SearchTex`) |
-| `smaa_neighbor.frag` | SMAA проход 3 — смешивание соседей |
-| `smaa.hlsl` | **эталонная** реализация SMAA 1x (ветка `SMAA_GLSL_4`), включается через `#include` |
-| `SMAA_LICENSE.txt` | лицензия эталонного SMAA (MIT-подобная, с атрибуцией) |
-| `luts/area_tex.bin` | `AreaTex` 160×560, RG8 (179 200 Б) |
-| `luts/search_tex.bin` | `SearchTex` 64×16, R8 (1 024 Б) |
-| `bloom.vert` | общий fullscreen-треугольник семи проходов блума |
-| `bloom_bright.frag` | блум B1/B1f — эмиссив-маски (огонь+бирюза+топливо / вспышки) + регионы (§2.5) + даунскейл до ¼ (`BrightParams`) |
-| `bloom_blur.frag` | блум B2/B3 — сепарабельный Gaussian, направление в uniform `BlurParams` |
-| `bloom_composite.frag` | блум B4 — аддитивный композит кадра и двух размытых масок (`BloomCompositeParams`, `BLOOM_FUEL`) |
+| `fxaa.vert` / `fxaa.frag` | the single FXAA pass (`AaMode::Fxaa`) |
+| `smaa.vert` | the shared fullscreen triangle of the three SMAA passes |
+| `smaa_edge.frag` | SMAA pass 1 — edge detection (luma, point sampler) |
+| `smaa_blend.frag` | SMAA pass 2 — blending weights (linear; the `AreaTex`/`SearchTex` LUTs) |
+| `smaa_neighbor.frag` | SMAA pass 3 — neighbor blending |
+| `smaa.hlsl` | the **reference** SMAA 1x implementation (the `SMAA_GLSL_4` branch), pulled in through `#include` |
+| `SMAA_LICENSE.txt` | the reference SMAA license (MIT-like, with attribution) |
+| `luts/area_tex.bin` | `AreaTex` 160×560, RG8 (179 200 B) |
+| `luts/search_tex.bin` | `SearchTex` 64×16, R8 (1 024 B) |
+| `bloom.vert` | the shared fullscreen triangle of the seven bloom passes |
+| `bloom_bright.frag` | bloom B1/B1f — the emissive masks (fire+turquoise+fuel / flashes) + regions (§2.5) + the downscale to ¼ (`BrightParams`) |
+| `bloom_blur.frag` | bloom B2/B3 — the separable Gaussian, the direction in the `BlurParams` uniform |
+| `bloom_composite.frag` | bloom B4 — the additive composite of the frame and the two blurred masks (`BloomCompositeParams`, `BLOOM_FUEL`) |
 
-## Перегенерация SPIR-V
+## Regenerating SPIR-V
 
-Нужен `glslangValidator` (Vulkan SDK или release Khronos glslang; начиная с 16.x
-бинарник называется `glslang`, флаги те же). SMAA-обёртки используют
-`#include "smaa.hlsl"` (`GL_GOOGLE_include_directive`), поэтому каталог шейдеров
-передаётся через `-I`.
+`glslangValidator` is required (the Vulkan SDK or the Khronos glslang release; since 16.x
+the binary is called `glslang`, the flags are the same). The SMAA wrappers use
+`#include "smaa.hlsl"` (`GL_GOOGLE_include_directive`), so the shader directory
+is passed through `-I`.
 
 ```sh
 cd max-brh/crates/max_render/shaders
@@ -39,38 +39,38 @@ glslangValidator -V --target-env vulkan1.0 -I. -o smaa_edge.frag.spv smaa_edge.f
 glslangValidator -V --target-env vulkan1.0 -I. -o smaa_blend.frag.spv smaa_blend.frag
 glslangValidator -V --target-env vulkan1.0 -I. -o smaa_neighbor.frag.spv smaa_neighbor.frag
 
-# Блум огней заводов (bloom-design.md §8)
+# The factory-light bloom (bloom-design.md §8)
 glslangValidator -V --target-env vulkan1.0 -o bloom.vert.spv bloom.vert
 glslangValidator -V --target-env vulkan1.0 -o bloom_bright.frag.spv bloom_bright.frag
 glslangValidator -V --target-env vulkan1.0 -o bloom_blur.frag.spv bloom_blur.frag
 glslangValidator -V --target-env vulkan1.0 -o bloom_composite.frag.spv bloom_composite.frag
 ```
 
-SPIR-V 1.0 (`--target-env vulkan1.0`) — минимум для Vulkan 1.0; флаг `-V`
-обязателен (SPIR-V, а не OpenGL SPIR-V).
+SPIR-V 1.0 (`--target-env vulkan1.0`) — the minimum for Vulkan 1.0; the `-V` flag
+is mandatory (SPIR-V, not OpenGL SPIR-V).
 
-Порядок ресурсов у всех проходов один (конвенция SDL3 GPU): `set 2` —
-фрагментные сэмплеры (FXAA/SMAA edge — 1, SMAA blend — 3, блум B1/B1f/B2/B2f —
-1, блум B4 — 3), `set 3` — uniform-блок (`BlurParams` 32 Б std140,
-`BrightParams` **112 Б** (4 int + `vec4 map[1]` + `vec4 fuel[5]`), `BloomCompositeParams`
-16 Б). Константы эмиссива блума
-(огонь `(180,100,0)`, бирюза `(20,96,132)`, вспышки `(252,252,144)`,
-`(252,252,0)`, `(252,168,0)`, `(252,68,0)`, топливо `(108,168,12)`,
-`(92,156,8)`, `(128,184,24)`, `BLOOM_EPS` = 3/255) продублированы в
-`max_render::bloom` — это тест-замок `bloom_tests`, менять их можно только
-парой. Регионы маски (`bloom-design.md` §2.5) — `BloomRegions` в том же модуле:
-мап-контент-рект для огня/бирюзы/вспышек и три полосы `BARFUEL` + `VERTFUEL` +
-`SMBRFUEL` для топлива, нормализованные `[x0,y0,x1,y1]`; цветовой тест тапа
-проходит только внутри региона своего класса.
+The resource order is the same for all passes (the SDL3 GPU convention): `set 2` —
+fragment samplers (FXAA/SMAA edge — 1, SMAA blend — 3, bloom B1/B1f/B2/B2f —
+1, bloom B4 — 3), `set 3` — the uniform block (`BlurParams` 32 B std140,
+`BrightParams` **112 B** (4 int + `vec4 map[1]` + `vec4 fuel[5]`), `BloomCompositeParams`
+16 B). The bloom emissive constants
+(fire `(180,100,0)`, turquoise `(20,96,132)`, flashes `(252,252,144)`,
+`(252,252,0)`, `(252,168,0)`, `(252,68,0)`, fuel `(108,168,12)`,
+`(92,156,8)`, `(128,184,24)`, `BLOOM_EPS` = 3/255) are duplicated in
+`max_render::bloom` — that is the `bloom_tests` test lock, they may be changed only
+as a pair. The mask regions (`bloom-design.md` §2.5) — `BloomRegions` in the same module:
+a map-content rect for fire/turquoise/flashes and the three `BARFUEL` + `VERTFUEL` +
+`SMBRFUEL` bars for fuel, normalized `[x0,y0,x1,y1]`; a tap color test
+passes only inside a region of its own class.
 
-## LUT SMAA
+## The SMAA LUTs
 
-`area_tex.bin` и `search_tex.bin` — сырые байты официальных `AreaTex.h` и
-`SearchTex.h` из `iryoku/smaa` (`Textures/`). Формат: RG8 (два байта на тексель)
-и R8 (один байт) соответственно, порядок строк — сверху вниз, как в исходном
-массиве.
+`area_tex.bin` and `search_tex.bin` — the raw bytes of the official `AreaTex.h` and
+`SearchTex.h` from `iryoku/smaa` (`Textures/`). Formats: RG8 (two bytes per texel)
+and R8 (one byte) respectively, row order top to bottom, as in the source
+array.
 
-Пересборка из исходных `.h` (hex-массивы `areaTexBytes[]` / `searchTexBytes[]`):
+Rebuilding from the source `.h` (the `areaTexBytes[]` / `searchTexBytes[]` hex arrays):
 
 ```python
 import re, pathlib
@@ -84,20 +84,20 @@ pathlib.Path("area_tex.bin").write_bytes(parse("AreaTex.h", "areaTexBytes"))
 pathlib.Path("search_tex.bin").write_bytes(parse("SearchTex.h", "searchTexBytes"))
 ```
 
-Размеры проверяются на компиляции (`const`-assert в `gpu_present`) и в
-`gpu_aa_tests`: 160·560·2 = 179 200 и 64·16 = 1 024 байта.
+The sizes are checked at compile time (a `const`-assert in `gpu_present`) and in
+`gpu_aa_tests`: 160·560·2 = 179 200 and 64·16 = 1 024 bytes.
 
-## Проверка после перегенерации
+## Verification after regeneration
 
 ```sh
-# ручной гейт: Off/FXAA/SMAA + дамп AA-таргета для попиксельного сравнения
+# a manual gate: Off/FXAA/SMAA + an AA-target dump for per-pixel comparison
 cargo run -p max_render --features sdl-from-source --example gpu_aa -- --aa smaa --dump smaa.ppm
-# блум: A/B-дамп композитного таргета (off vs on) и стоимость цепочки
+# bloom: an A/B dump of the composite target (off vs on) and the chain cost
 cargo run -p max_render --features sdl-from-source --example gpu_aa -- --aa smaa --bloom on --dump bloom.ppm
-# стоимость проходов при S=2/S=4 (AA и блум; гейт блума ≤ 0.5 мс при S=4)
+# the pass cost at S=2/S=4 (AA and bloom; the bloom gate ≤ 0.5 ms at S=4)
 cargo run -p max_render --features sdl-from-source --release --example gpu_aa -- --bench
 ```
 
-Гейты и числа зафиксированы в `max-brh-docs/development/gpu-aa-design.md`,
-`max-brh-docs/development/bloom-design.md` и
+The gates and numbers are pinned in `max-brh-docs/development/gpu-aa-design.md`,
+`max-brh-docs/development/bloom-design.md` and
 `max-brh-docs/development/profiling.md`.

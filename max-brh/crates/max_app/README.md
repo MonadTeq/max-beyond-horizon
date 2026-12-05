@@ -1,12 +1,12 @@
 # max_app
 
-Клиент M.A.X. на Rust: связка **`max_core`** (симуляция) + **`max_net`**
-(Horizon gRPC / ENet) + **`max_assets`** (RES/WRL/спрайты) + **`max_render`**
-(палитра/карта/спрайты) в один игровой цикл. **По умолчанию собирается GUI**:
-`cargo run -p max_app` открывает игру (`default = ["sdl-from-source"]`, SDL3
-3.4.20 собирается из исходников через CMake). Headless-режимы (`--demo`,
-`--new-game`, `--connect` без `--sdl`), тесты, QA и CI работают без окна и без
-SDL — они собираются с `--no-default-features`.
+The M.A.X. client in Rust: **`max_core`** (simulation) + **`max_net`**
+(Horizon gRPC / ENet) + **`max_assets`** (RES/WRL/sprites) + **`max_render`**
+(palette/map/sprites) wired into one game loop. **The default build is GUI**:
+`cargo run -p max_app` opens the game (`default = ["sdl-from-source"]`, SDL3
+3.4.20 is built from source through CMake). The headless modes (`--demo`,
+`--new-game`, `--connect` without `--sdl`), tests, QA and CI run without a window and without
+SDL — they are built with `--no-default-features`.
 
 ```
 max_app (lib)  ── App::tick / apply / render_frame / digest
@@ -14,400 +14,400 @@ max_app (lib)  ── App::tick / apply / render_frame / digest
    ├── max_net    HorizonClient, SessionHandle, LobbyPacket, BarrierTracker
    ├── max_assets ResArchive, WrlMap, SpriteSheet/ShadowSheet
    └── max_render RgbaBuffer, Viewport, render_map_into, SpriteRenderer
-max_app (bin)  ── CLI + SDL3-окно (feature `sdl`, в default — `sdl-from-source`)
+max_app (bin)  ── CLI + an SDL3 window (the `sdl` feature, in default — `sdl-from-source`)
 ```
 
-## Библиотека
+## Library
 
 ```rust
 use max_app::{App, AppConfig, AppMode, NewGameConfig};
 
 let mut app = App::new(AppConfig::default().with_save("max-original/SAVE1.CAM"));
-app.init_assets()?;            // MAX.RES, PATCHES.RES, COLOR.PAL, SNOW_1.WRL, спрайты
-app.load_game()?;              // V70 → GameState (нормализации SaveLoad_LoadFormatV70)
+app.init_assets()?;            // MAX.RES, PATCHES.RES, COLOR.PAL, SNOW_1.WRL, sprites
+app.load_game()?;              // V70 → GameState (the SaveLoad_LoadFormatV70 normalizations)
 for _ in 0..5 { app.tick(); }  // GameManager_ProcessTick
-let digest = app.digest();     // CRC снапшота + CRC пакета 45 + CRC реплея
+let digest = app.digest();     // snapshot CRC + packet-45 CRC + replay CRC
 println!("{digest}");
 
-let frame = app.render_frame();  // RgbaBuffer без SDL
+let frame = app.render_frame();  // RgbaBuffer without SDL
 println!("{}x{}", frame.width(), frame.height());
 ```
 
-| Метод | Что делает |
+| Method | What it does |
 |---|---|
-| `App::new(AppConfig)` | приложение без файлов игры (ассеты подгружаются явно) |
-| `init_assets()` | `ResArchive` для `MAX.RES`/`PATCHES.RES`, `COLOR.PAL`, `.WRL` планеты (`SNOW_1`…`DESERT_6`), `SpriteSheet`/`ShadowSheet` для всех 93 типов `assets::UNIT_SPRITES` (+ `D_*` для башни) |
-| `load_game()` / `load_save(path)` / `load_save_bytes(&[u8])` | V70-сейв → `GameState::from_save`; счётчики тиков обнуляются |
-| `new_game(&NewGameConfig)` | `setup::generate_map` + `GameState::with_setup` на карте планеты |
-| `new_game_on_surface(&cfg, &SurfaceMap)` | то же на готовой поверхности (тесты без файлов игры) |
-| `tick()` | один тик симуляции |
-| `apply(Command)` / `enqueue(Command)` | команда сразу в порядке вызова / в очередь `GameState` |
-| `render_frame()` / `render_frame_with_stats()` | кадр `RgbaBuffer` + статистика (клетки, спрайты, маркеры) |
-| `write_ppm(path, &frame)` | кадр в бинарный PPM (`P6`) без кодеков |
+| `App::new(AppConfig)` | an application without game files (assets are loaded explicitly) |
+| `init_assets()` | `ResArchive` for `MAX.RES`/`PATCHES.RES`, `COLOR.PAL`, the planet `.WRL` (`SNOW_1`…`DESERT_6`), `SpriteSheet`/`ShadowSheet` for all 93 types of `assets::UNIT_SPRITES` (+ `D_*` for the turret) |
+| `load_game()` / `load_save(path)` / `load_save_bytes(&[u8])` | a V70 save → `GameState::from_save`; the tick counters are reset |
+| `new_game(&NewGameConfig)` | `setup::generate_map` + `GameState::with_setup` on the planet map |
+| `new_game_on_surface(&cfg, &SurfaceMap)` | the same on a ready surface (tests without game files) |
+| `tick()` | one simulation tick |
+| `apply(Command)` / `enqueue(Command)` | a command immediately in call order / into the `GameState` queue |
+| `render_frame()` / `render_frame_with_stats()` | an `RgbaBuffer` frame + statistics (cells, sprites, markers) |
+| `write_ppm(path, &frame)` | the frame into a binary PPM (`P6`) without codecs |
 | `digest()` | `AppDigest { state_digest, state_checksum, replay_crc, snapshot_len, … }` |
-| `run_demo(save, turns)` | headless-сценарий `--demo` целиком |
+| `run_demo(save, turns)` | the whole `--demo` headless scenario |
 
-`AppDigest` печатается одной строкой:
+`AppDigest` prints as a single line:
 
 ```text
 ticks=5 turn=1 state=InGame units=312 state_digest=0xC354 state_checksum=0x408A replay_crc=0x5561 snapshot=788026B
 ```
 
-Эталон `SAVE1.CAM + 5 тиков` зафиксирован в `tests/app.rs`
-(`SAVE1_FIVE_TICK_*`): изменение загрузки сейва или симуляции ломает тест
-явно, а не «тихо» меняет дайджест.
+The `SAVE1.CAM + 5 ticks` benchmark is pinned in `tests/app.rs`
+(`SAVE1_FIVE_TICK_*`): a change in save loading or the simulation breaks the test
+explicitly instead of "silently" changing the digest.
 
 ## CLI
 
 ```sh
-# из max-brh/; пути по умолчанию — относительно корня репозитория
-# без флагов (или --ui) — GUI: меню, создать/выбрать игру, партия.
-# SDL3 входит в default (фича sdl-from-source) — собирается из исходников
-# через CMake, системный SDL3/vcpkg не нужен.
+# from max-brh/; the default paths are relative to the repository root
+# without flags (or with --ui) — GUI: menus, create/pick a game, a game session.
+# SDL3 is in default (the sdl-from-source feature) — it is built from source
+# through CMake, no system SDL3/vcpkg is needed.
 cargo run -p max_app
 
-# headless: V70-сейв → N тиков → digest (SDL не тянется вовсе)
+# headless: a V70 save → N ticks → digest (SDL is not pulled in at all)
 cargo run -p max_app --no-default-features -- --demo ../max-original/SAVE1.CAM --turns 5
 
-# локальная партия: карта планеты + генерация ресурсов/обломков + кадр в PPM
+# a local game: the planet map + resource/derelict generation + a frame into PPM
 cargo run -p max_app --no-default-features -- --new-game --world 12 --seed 42 --out frame.ppm
 
-# справка
+# help
 cargo run -p max_app --no-default-features -- --help
 ```
 
-Режимы:
+Modes:
 
-| Флаг | Поведение |
+| Flag | Behavior |
 |---|---|
-| *(без флагов)* | GUI по умолчанию: интерактивное меню в окне SDL3 — создать игру / выбрать игру из лобби / сессия. Feature `sdl` входит в `default = ["sdl-from-source"]`, поэтому `cargo run -p max_app` сразу открывает игру |
-| `--demo <save> [--turns N]` | headless: загрузить V70-сейв, прокрутить N тиков (по умолчанию 5), напечатать digest |
-| `--new-game` | `setup::generate_map` по параметрам P2 (`--seed`, `--raw/--fuel/--gold/--derelicts`, `--world`), печать отчёта и размеров кадра; `--out` пишет PPM |
-| `--connect <host[:port]> --join <game> [--sdl]` | Horizon gRPC (по умолчанию `127.0.0.1:8082`) → ENet → лобби → игровой цикл; без `--sdl` — headless, с `--sdl` — окно |
-| `--ui` | совместимый alias для GUI-режима по умолчанию |
-| `--record <file.qa>` | запись ручной игры в `.qa`-сценарий для `qa_run` (работает в GUI; существующий файл не перезаписывается — суффикс `-1`) |
-| `--player/--team/--clan/--password` | параметры лобби |
-| `--reconnect-attempts N` | M6.1-заготовка: сколько раз переподключаться при разрыве ENet (по умолчанию 3; `0` — выключить) |
-| `--reconnect-timeout S` | таймаут одной попытки переподключения (ENet connect + `TP 00`) в секундах, по умолчанию 10 |
-| `--turn-wait N` | окно ввода в ходу сессии, секунды: `0`/нет — headless, ход закрывается сразу после тика (так идут live-smoke/тесты); `N > 0` в GUI/с `--sdl` — ход держится открытым до **End Turn** или до `N` секунд, чтобы игрок успел отдать приказы |
-| `--data-dir`, `--assets-dir`, `--world-dir`, `--max-res`, `--patches`, `--palette` | где искать данные игры |
+| *(no flags)* | GUI by default: an interactive menu in an SDL3 window — create a game / pick a game from the lobby / a session. The `sdl` feature is in `default = ["sdl-from-source"]`, so `cargo run -p max_app` opens the game right away |
+| `--demo <save> [--turns N]` | headless: load a V70 save, spin N ticks (default 5), print the digest |
+| `--new-game` | `setup::generate_map` per the P2 parameters (`--seed`, `--raw/--fuel/--gold/--derelicts`, `--world`), printing the report and the frame size; `--out` writes a PPM |
+| `--connect <host[:port]> --join <game> [--sdl]` | Horizon gRPC (default `127.0.0.1:8082`) → ENet → lobby → the game loop; without `--sdl` — headless, with `--sdl` — a window |
+| `--ui` | a compatible alias for the default GUI mode |
+| `--record <file.qa>` | recording a manual game into a `.qa` scenario for `qa_run` (works in GUI; an existing file is not overwritten — the `-1` suffix) |
+| `--player/--team/--clan/--password` | lobby parameters |
+| `--reconnect-attempts N` | the M6.1 scaffold: how many times to reconnect on an ENet drop (default 3; `0` — off) |
+| `--reconnect-timeout S` | the timeout of one reconnect attempt (ENet connect + `TP 00`) in seconds, default 10 |
+| `--turn-wait N` | the input window inside a session turn, seconds: `0`/none — headless, the turn closes right after the tick (that is how live-smoke/tests run); `N > 0` in GUI/with `--sdl` — the turn stays open until **End Turn** or `N` seconds, so the player can issue orders |
+| `--data-dir`, `--assets-dir`, `--world-dir`, `--max-res`, `--patches`, `--palette` | where to look for the game data |
 
-По умолчанию `MAX.RES`/`COLOR.PAL` берутся из `max-original/`, `PATCHES.RES` —
-из `assets/`; если запуск идёт из `max-brh/`, CLI сам находит корень
-репозитория (каталог, где есть `max-brh/` и `max-original/`).
+By default `MAX.RES`/`COLOR.PAL` come from `max-original/`, `PATCHES.RES` —
+from `assets/`; when launched from `max-brh/`, the CLI finds the repository
+root itself (the directory containing `max-brh/` and `max-original/`).
 
-### Окно SDL3
+### The SDL3 window
 
-**GUI — режим по умолчанию**: `max_app` собирается с
-`default = ["sdl-from-source"]`, то есть `cargo run -p max_app` (и обычная
-`cargo build`) открывают игру: SDL3 3.4.20 берётся из vendored `sdl3-src` и
-собирается CMake'ом из исходников — ни системного SDL3, ни vcpkg не нужно.
-Требуются только C-компилятор и `cmake` (на Windows — MSVC + CMake из состава
-Visual Studio, удобнее из Developer PowerShell).
+**GUI is the default mode**: `max_app` is built with
+`default = ["sdl-from-source"]`, i.e. `cargo run -p max_app` (and an ordinary
+`cargo build`) opens the game: SDL3 3.4.20 comes from the vendored `sdl3-src` and
+is built by CMake from source — neither system SDL3 nor vcpkg is needed.
+Only a C compiler and `cmake` are required (on Windows — MSVC + CMake from
+Visual Studio, more convenient from the Developer PowerShell).
 
 ```sh
-# GUI: SDL3 из исходников (default)
+# GUI: SDL3 from source (default)
 cargo run -p max_app
 
-# + звук (feature sound — НЕ default: тянет rodio/cpal → ALSA/WASAPI)
+# + sound (the sound feature — NOT default: pulls rodio/cpal → ALSA/WASAPI)
 cargo run -p max_app --features sound
 
-# headless: фичи SDL не нужны ни при сборке, ни в рантайме
+# headless: the SDL features are needed neither at build time nor at runtime
 cargo run -p max_app --no-default-features -- --demo ../max-original/SAVE1.CAM --turns 5
 ```
 
-Другие способы получить SDL3 (явные фичи = `--no-default-features`, иначе
-к ним добавится default `sdl-from-source`):
+Other ways to get SDL3 (explicit features = `--no-default-features`, otherwise
+the default `sdl-from-source` is added to them):
 
 ```sh
-# системный SDL3 (Linux: libsdl3-dev; Windows: vcpkg)
+# system SDL3 (Linux: libsdl3-dev; Windows: vcpkg)
 cargo run -p max_app --no-default-features --features sdl -- \
   --connect 127.0.0.1:8082 --join <game_id> --sdl
 
-# SDL3 из vcpkg (Windows)
+# SDL3 from vcpkg (Windows)
 cargo run -p max_app --no-default-features --features sdl-vcpkg -- \
   --connect 127.0.0.1:8082 --join <game_id> --sdl
 ```
 
-Управление в окне: Esc или закрытие окна — корректное завершение сессии.
-Кадры рисует библиотека (`render_frame`), окно только выводит `RgbaBuffer`
-через `max_render::SdlWindow`.
+Controls in the window: Esc or closing the window — a clean session shutdown.
+The library draws the frames (`render_frame`), the window only outputs the `RgbaBuffer`
+through `max_render::SdlWindow`.
 
-#### Windows: без консольного окна
+#### Windows: no console window
 
-GUI-сборки (`sdl` — он же default `sdl-from-source`, `sdl-vcpkg`; все включают
-`sdl`) собираются с
-`#![cfg_attr(feature = "sdl", windows_subsystem = "windows")]` в `src/main.rs`:
-у `max-brh.exe` подсистема **windows** (PE Subsystem=2), поэтому двойной клик
-открывает только окно SDL3 — окно cmd не появляется. Обратная сторона: у этой
-сборки нет stdout в терминале, `--help`/`--demo` печатают только при
-перенаправлении (`max-brh.exe --help > help.txt`).
+The GUI builds (`sdl` — the same as default `sdl-from-source`, `sdl-vcpkg`; all include
+`sdl`) are built with
+`#![cfg_attr(feature = "sdl", windows_subsystem = "windows")]` in `src/main.rs`:
+`max-brh.exe` has the **windows** subsystem (PE Subsystem=2), so a double click
+opens only the SDL3 window — no cmd window appears. The flip side: this
+build has no stdout in a terminal, `--help`/`--demo` print only with
+redirection (`max-brh.exe --help > help.txt`).
 
-Консольная сборка клиента (`--no-default-features`, **без** `sdl`) остаётся **console**
-(Subsystem=3): `--demo`, `--new-game`, `--connect` печатают в терминал и CI,
-как раньше. Так собираются `max-brh-cicd/scripts/build-windows-console.ps1`
-(нативный MSVC), CI и QA-прогоны.
-Примеры (`qa_run`, `qa_golden_check`) — отдельные console-бинари и подсистемой
-клиента не затрагиваются; в CI они идут с `--no-default-features`.
+The console client build (`--no-default-features`, **without** `sdl`) stays **console**
+(Subsystem=3): `--demo`, `--new-game`, `--connect` print to the terminal and CI
+as before. That is how `max-brh-cicd/scripts/build-windows-console.ps1`
+(native MSVC), CI and the QA runs are built.
+The examples (`qa_run`, `qa_golden_check`) are separate console binaries and are not
+affected by the client's subsystem; in CI they run with `--no-default-features`.
 
-## UI (M4.1): меню, список игр, сессия
+## UI (M4.1): menu, game list, session
 
-Запуск без флагов (или с `--ui`) открывает интерактивный клиент: главное
-меню → создание игры или список игр Horizon → сессия. Вся логика переходов — в `max_app::ui`
-(`Screen`, `InputEvent`, `MenuClient`), SDL-цикл — только в `main.rs`.
-Меню не требует данных игры; если `MAX.RES`/`COLOR.PAL` не найдены, карта
-рисуется упрощённо, а загрузка ассетов пишет предупреждение.
+A launch without flags (or with `--ui`) opens the interactive client: the main
+menu → game creation or the Horizon game list → a session. All the transition logic is in `max_app::ui`
+(`Screen`, `InputEvent`, `MenuClient`), the SDL loop — only in `main.rs`.
+The menu needs no game data; if `MAX.RES`/`COLOR.PAL` are not found, the map
+is drawn simplified and asset loading prints a warning.
 
 ```sh
-# GUI (default: SDL3 из исходников)
+# GUI (default: SDL3 from source)
 cargo run -p max_app
 
-# headless-прогон против Horizon (SDL не нужен)
+# a headless run against Horizon (SDL not needed)
 cargo run -p max_app --no-default-features -- \
     --connect 127.0.0.1:8082 --player rust --team 0
 ```
 
-Horizon задаётся `--connect <host[:port]>` (по умолчанию `127.0.0.1:8082`),
-остальные флаги (`--player`, `--team`, `--clan`, `--turns`, `--data-dir`,
-`--assets-dir`, `--width/--height`, `--handshake-patches`) работают как в
+Horizon is set with `--connect <host[:port]>` (default `127.0.0.1:8082`),
+the other flags (`--player`, `--team`, `--clan`, `--turns`, `--data-dir`,
+`--assets-dir`, `--width/--height`, `--handshake-patches`) work as in
 `--connect`.
 
-### Сетевая партия в окне: `--turn-wait`
+### A networked game in a window: `--turn-wait`
 
-По умолчанию сетевой цикл закрывает ход сам (`06 + 52` сразу после тика) — это
-правильный режим для headless и live-smoke, но в окне ход длится один кадр
-(~16 мс), и игрок ничего не успевает. Для интерактивной игры:
+By default the network loop closes the turn itself (`06 + 52` right after the tick) — this is
+the right mode for headless and live-smoke, but in a window a turn lasts one frame
+(~16 ms) and the player has no time to act. For interactive play:
 
 ```sh
-max-brh --turn-wait 60          # ход ждёт End Turn или 60 секунд
-max-brh --turn-wait 0           # прежнее поведение (по умолчанию)
+max-brh --turn-wait 60          # the turn waits for End Turn or 60 seconds
+max-brh --turn-wait 0           # the previous behavior (default)
 ```
 
-В фазе PLAY с окном и `--turn-wait N > 0` цикл крутит тики и кадры, клики
-собирают приказы (`38` движение, `08` атака, `18` чат), а ход закрывается
-кнопкой **End Turn** или по таймауту `N` секунд. Проверено двумя клиентами
-(team 0/1) против Horizon + C++ headless: 6 ходов, приказы `38` доходят до
-сервера, чат `18` доставляется пиру, барьеры `06/52/45/54` — без таймаутов и
-без десинка.
+In the PLAY phase with a window and `--turn-wait N > 0` the loop spins ticks and frames, clicks
+collect orders (`38` movement, `08` attack, `18` chat), and the turn is closed
+by the **End Turn** button or after the `N`-second timeout. Verified with two clients
+(team 0/1) against Horizon + the C++ headless: 6 turns, the `38` orders reach the
+server, the `18` chat is delivered to the peer, the `06/52/45/54` barriers — no timeouts and
+no desync.
 
-Сеть работает **без обходных флагов** (M-NET-доводки):
+The network works **without workaround flags** (M-NET refinements):
 
-* `data_hash` согласуется сам: без явного `--handshake-patches` клиент
-  пробует полный хэш (`MAX.RES` + `assets/PATCHES.RES`), а после
-  `TP 03 reason=GameData` один раз переподключается с хэшем только `MAX.RES`
-  (так считает сервер, чей `game_data` без `PATCHES.RES`; тикет тот же). Если
-  отвергнуты оба варианта — ошибка с подсказкой про `--handshake-patches`.
-* `Create game` сразу входит в сессию: первый `SessionHandle::start`
-  повторяется с backoff `1,2,3,5,8,11` с (окно ~30 с, статус
-  «Session warming up — attempt N/M»), потому что сессия `max-port`
-  поднимается 10–15 с. Параметры — `--join-retry-attempts` (6) и
-  `--join-retry-timeout` (4 с на попытку); `--reconnect-*` остаются для
-  разрыва уже идущей сессии.
-* `--handshake-patches` по-прежнему работает как явный override (ровно один
-  вариант хэша, без fallback) — нужен только для нестандартного стенда.
+* `data_hash` negotiates itself: without an explicit `--handshake-patches` the client
+  tries the full hash (`MAX.RES` + `assets/PATCHES.RES`), and after
+  `TP 03 reason=GameData` reconnects once with the `MAX.RES`-only hash
+  (that is how the server, whose `game_data` has no `PATCHES.RES`, computes it; the ticket is the same). If
+  both variants are rejected — an error with a hint about `--handshake-patches`.
+* `Create game` enters the session right away: the first `SessionHandle::start`
+  is retried with the backoff `1,2,3,5,8,11` s (a ~30 s window, the status
+  «Session warming up — attempt N/M»), because a `max-port` session
+  takes 10–15 s to start. The parameters — `--join-retry-attempts` (6) and
+  `--join-retry-timeout` (4 s per attempt); `--reconnect-*` stay for
+  a drop of an already running session.
+* `--handshake-patches` still works as an explicit override (exactly one
+  hash variant, no fallback) — only needed for a non-standard stand.
 
-### Запись QA-сценария: `--record`
+### Recording a QA scenario: `--record`
 
-`--record <file.qa>` записывает ручную игру в скрипт слоя 2 (см.
-`max-brh-qa/drivers/README.md`, раздел «Запись сценариев вручную»):
+`--record <file.qa>` records a manual game into a layer-2 script (see
+`max-brh-qa/drivers/README.md`, the "Recording scenarios manually" section):
 
 ```sh
-# из max-brh/; GUI (default): SDL3 из исходников или системный SDL3
+# from max-brh/; GUI (default): SDL3 from source or system SDL3
 cargo run -p max_app -- \
   --record ../max-brh-qa/scripts/my-run.qa
 ```
 
-Запись начинается с главного меню и дописывается при выходе. В файл попадают
-`click`/`rclick` в пикселях кадра 640×480 (масштаб окна пересчитывается
-обратно), `key`, агрегированный `type` для текстового ввода в сессии и
-`wait N` — паузы в кадрах с cap 120. Существующий файл не перезаписывается:
-рядом появляется `my-run-1.qa`. Готовый скрипт сразу исполняется
-`qa_run`; `assert`/`shot` QA-инженер добавляет вручную после записи.
+The recording starts at the main menu and is flushed on exit. The file gets
+`click`/`rclick` in 640×480 frame pixels (the window scale is converted
+back), `key`, an aggregated `type` for text input in a session and
+`wait N` — pauses in frames with a cap of 120. An existing file is not overwritten:
+`my-run-1.qa` appears next to it. A finished script runs immediately under
+`qa_run`; a QA engineer adds `assert`/`shot` manually after the recording.
 
-Без SDL рекордер доступен как API (`max_app::qa::{Recorder, RecordContext}`):
-вызывающий код даёт событие `InputEvent` и `begin_frame()` раз в кадр, а
-`finish()` дописывает хвост. Ограничения (движение мыши, `Key::Other`, Backspace
-внутри `type`, сетевые сессии) — в `drivers/README.md`.
+Without SDL the recorder is available as an API (`max_app::qa::{Recorder, RecordContext}`):
+the caller provides an `InputEvent` and `begin_frame()` once per frame, and
+`finish()` appends the tail. The limitations (mouse movement, `Key::Other`, Backspace
+inside `type`, network sessions) — in `drivers/README.md`.
 
-Экраны и управление:
+Screens and controls:
 
-| Экран | Что делает | Клавиши/мышь |
+| Screen | What it does | Keys/mouse |
 |---|---|---|
-| **MainMenu** | New game (M-SP) / Multiplayer / Quit | Up/Down/Tab + Enter; клик; `C`/`J`/`Q`; Esc — выход |
-| **MultiplayerMenu** | `menu_multiplayer_menu_loop`: Host / Join / Hot Seat / Hot Seat Scenarios / Load Hot Seat / Cancel | клик; `H`/`J`/`O`/`T`/`L`/`C` (Shift-хоткеи оригинала); Esc — назад |
-| **LocalSetup** | M-SP / M-HS 1:1: Options (`OPTNFRM`) → Planet (`PLANETSE`) → Players (`CHOSPLYR`) | клик по радиокнопкам/слотам/кнопкам; ввод имени и лимита победы; Enter — дальше; Esc — назад |
-| **CreateForm** | сетевая игра: имя, планета (`0..=23`), таймеры, число противников, пароль (открывается клавишей `C` в списке игр) | Tab/Up/Down — поле; ввод; Left/Right — числа; Enter — создать; Esc — назад |
-| **JoinList** | список игр из `ListGames`; выбор и вход | Up/Down + Enter; клик по строке; `R` — обновить; `C` — создать игру; Esc — назад |
-| **InSession** | карта (`map_render`) + HUD (M4.2); в локальной партии — ходы ИИ, таймер, окно перехода хода (M-HS) | LMB — выбрать юнита, RMB — приказ движения, клик по врагу — атака, End Turn/Menu, `P` — пауза, `S` — Save Game, `L` — Load Game, клик по миникарте — камера, Esc — отмена/выход (в окне перехода — подтверждение) |
-| **SaveLoad** (модальное окно P3) | `Save Game`/`Load Game` 1:1 по `saveloadmenu.cpp`: 10 слотов с превью, страницы, ввод имени | клик по слоту/кнопкам; Up/Down/Left/Right; PageUp/PageDown; ввод имени; Enter — Save/Load; Esc — Cancel |
-| **GameOver** | экран победы/поражения 1:1 (`ENDGAME*`, `ENDARM`, `ENDOK`) | Enter/Esc/клик по OK — в меню |
+| **MainMenu** | New game (M-SP) / Multiplayer / Quit | Up/Down/Tab + Enter; click; `C`/`J`/`Q`; Esc — exit |
+| **MultiplayerMenu** | `menu_multiplayer_menu_loop`: Host / Join / Hot Seat / Hot Seat Scenarios / Load Hot Seat / Cancel | click; `H`/`J`/`O`/`T`/`L`/`C` (the original's Shift hotkeys); Esc — back |
+| **LocalSetup** | M-SP / M-HS 1:1: Options (`OPTNFRM`) → Planet (`PLANETSE`) → Players (`CHOSPLYR`) | clicking radio buttons/slots/buttons; entering the name and the victory limit; Enter — next; Esc — back |
+| **CreateForm** | a network game: name, planet (`0..=23`), timers, the opponent count, password (opened by `C` in the game list) | Tab/Up/Down — field; input; Left/Right — numbers; Enter — create; Esc — back |
+| **JoinList** | the game list from `ListGames`; selection and entry | Up/Down + Enter; clicking a row; `R` — refresh; `C` — create a game; Esc — back |
+| **InSession** | the map (`map_render`) + HUD (M4.2); in a local game — AI turns, the timer, the turn-transition window (M-HS) | LMB — select a unit, RMB — a movement order, clicking an enemy — attack, End Turn/Menu, `P` — pause, `S` — Save Game, `L` — Load Game, clicking the minimap — camera, Esc — cancel/exit (in the transition window — confirmation) |
+| **SaveLoad** (the P3 modal) | `Save Game`/`Load Game` 1:1 per `saveloadmenu.cpp`: 10 slots with previews, pages, name input | clicking a slot/buttons; Up/Down/Left/Right; PageUp/PageDown; name input; Enter — Save/Load; Esc — Cancel |
+| **GameOver** | the 1:1 victory/defeat screen (`ENDGAME*`, `ENDARM`, `ENDOK`) | Enter/Esc/clicking OK — to the menu |
 
-### M-SP: одиночная игра против ИИ
+### M-SP: single-player against the AI
 
-«New Game» в главном меню открывает настройку локальной партии — три экрана
-1:1 с C++-портом (`max_app/src/setup.rs`):
+"New Game" in the main menu opens the local game setup — three screens
+1:1 with the C++ port (`max_app/src/setup.rs`):
 
-1. **Options** (`OPTNFRM`): сложность ИИ, таймеры хода и конца хода, режим
-   игры, стартовые кредиты, уровни ресурсов, условие победы + поле имени;
-2. **Planet** (`PLANETSE`): 3×2 мини-карты текущей группы планет (из `.WRL`),
-   стрелки групп, имя/описание, Random/Cancel/?/Done;
-3. **Players** (`CHOSPLYR`): четыре слота Human/Computer/None, флаги команд с
-   эмблемой клана; Done проверяет «минимум два игрока» и стартует партию.
+1. **Options** (`OPTNFRM`): AI difficulty, the turn and end-of-turn timers, the game
+   mode, starting credits, resource levels, the victory condition + the name field;
+2. **Planet** (`PLANETSE`): 3×2 mini-maps of the current planet group (from the `.WRL`),
+   group arrows, name/description, Random/Cancel/?/Done;
+3. **Players** (`CHOSPLYR`): four Human/Computer/None slots, team flags with the
+   clan emblem; Done checks "at least two players" and starts the game.
 
-Локальный цикл (`max_app/src/local.rs`, порт `GameManager_TeamTurnTurnBased`):
-`manage_economy` → `Ai_BeginTurn` для компьютеров → тики до
-`end_turn_retry_counter > 120` → пакет `06` → следующая команда → после
-последней команды `GameState::finish_turn` (условия победы, `turn_counter+1`).
-End Turn и таймер хода закрывают ход человека, `P` — пауза. Победа/поражение —
-экран `max_app/src/winloss.rs` (`menu_draw_game_over_screen` 1:1).
+The local loop (`max_app/src/local.rs`, a port of `GameManager_TeamTurnTurnBased`):
+`manage_economy` → `Ai_BeginTurn` for computers → ticks until
+`end_turn_retry_counter > 120` → packet `06` → the next team → after
+the last team `GameState::finish_turn` (victory conditions, `turn_counter+1`).
+End Turn and the turn timer close the human turn, `P` — pause. Victory/defeat —
+the `max_app/src/winloss.rs` screen (`menu_draw_game_over_screen` 1:1).
 
-Сохранение (P3): партия пишется **настоящим V70-сейвом**
-(`GameState::to_save()` → `max_core::save_write`, `App::save_v70_to`): окно
-`Save Game`/`Load Game` (клавиши `S`/`L`) — 10 слотов на страницу, файлы
-`save<slot>.<ext>` по категории, автосейв в конце раунда в слот **10**
-(`save10.dta`, `App::autosave`). Загрузка V70 в локальную партию —
-`App::start_local_game_from_save` / `App::load_v70_path`. В сети окно не
-открывается: оригинал при сохранении рассылает пакет 16, которого в нашем
-протоколе нет. Прежний контейнер `MXLS` (`App::local_save_bytes` /
-`write_local_save` / `read_local_save`: настройки + фаза + `snapshot_bytes` +
-CRC) сохранён для быстрых снапшотов QA.
+Saving (P3): the game is written as a **real V70 save**
+(`GameState::to_save()` → `max_core::save_write`, `App::save_v70_to`): the
+`Save Game`/`Load Game` window (keys `S`/`L`) — 10 slots per page, files
+`save<slot>.<ext>` per category, an autosave at the end of a round into slot **10**
+(`save10.dta`, `App::autosave`). Loading a V70 into a local game —
+`App::start_local_game_from_save` / `App::load_v70_path`. In the network the window does not
+open: on save the original broadcasts packet 16, which our
+protocol does not have. The former `MXLS` container (`App::local_save_bytes` /
+`write_local_save` / `read_local_save`: settings + phase + `snapshot_bytes` +
+CRC) is kept for fast QA snapshots.
 
-Кадры-свидетельства:
+Witness frames:
 
 ```sh
 cargo run -p max_app --no-default-features --example sp_frames -- ../max-original ../build
 # → build/sp-{options,planets,players,game,victory,defeat}.ppm
 ```
 
-Тесты: `cargo test -p max_app --test local_sp` (12).
+Tests: `cargo test -p max_app --test local_sp` (12).
 
-### M-HS: hot-seat (2–4 человека на одном ПК)
+### M-HS: hot-seat (2–4 humans on one PC)
 
-Вход — **Multiplayer Game** → **Hot Seat Game** (`menu_multiplayer_menu_loop`).
-В C++ это не отдельный режим симуляции: `GameManager_UpdateHumanPlayerCount`
-при `> 1` человека принудительно включает turn-based, а
-`GameManager_UpdateGuiControl` на смене человеческой команды показывает
-модальный `DialogMenu` с текстом `_(c2eb)` = `"%s:\nBegin turn."` и именем
-команды (`Red Team`, `Green Team`, …). Экран настройки тот же, но
-`ChoosePlayerMenu` работает с `is_single_player = false`: заголовок
-`Hot Seat Menu` (`_(55c8)`), «Human» на другом слоте не переносит флаг,
-`Done` требует двух людей (`_(06ec)`).
+Entry — **Multiplayer Game** → **Hot Seat Game** (`menu_multiplayer_menu_loop`).
+In C++ this is not a separate simulation mode: `GameManager_UpdateHumanPlayerCount`
+with `> 1` humans force-enables turn-based, and
+`GameManager_UpdateGuiControl` on a human-team switch shows a
+modal `DialogMenu` with the text `_(c2eb)` = `"%s:\nBegin turn."` and the team
+name (`Red Team`, `Green Team`, …). The setup screen is the same, but
+`ChoosePlayerMenu` works with `is_single_player = false`: the header
+`Hot Seat Menu` (`_(55c8)`), "Human" on another slot does not carry the flag,
+`Done` requires two humans (`_(06ec)`).
 
-Окно перехода (`max_app/src/hotseat.rs`) — 1:1 `DialogMenu`: фон `HELPFRAM`
-301×231 в (253,126) (центр области карты), текст `GNW_TEXT_FONT_5` цветом
-`GNW_TEXT_OUTLINE | 0xFF` в (20,14) 265×175, кнопка `HELPOK_U/D` 65×24 в
-(120,193) с подписью `OK`; закрывается кликом по `OK`, Enter или Esc. Пока окно
-открыто, `local_update` не тикает и не крутит таймер хода (в C++ цикл стоит в
-`DialogMenu::Run()`), а ввод принимает только подтверждение.
+The transition window (`max_app/src/hotseat.rs`) — 1:1 `DialogMenu`: the `HELPFRAM` background
+301×231 at (253,126) (the center of the map area), the text in `GNW_TEXT_FONT_5` with the
+`GNW_TEXT_OUTLINE | 0xFF` color at (20,14) 265×175, the `HELPOK_U/D` button 65×24 at
+(120,193) with the `OK` label; it closes by clicking `OK`, Enter or Esc. While the window
+is open, `local_update` does not tick and does not spin the turn timer (in C++ the loop stands in
+`DialogMenu::Run()`), and input only accepts the confirmation.
 
-Ввод: `state.player_team` переключается на активного человека, выделение
-сбрасывается при передаче хода, чужой юнит не выделяется и приказов не
-получает; во время хода компьютера приказы заблокированы. `End Turn` и таймер
-действуют на каждую человеческую команду.
+Input: `state.player_team` switches to the active human, the selection
+is reset on a turn handoff, a foreign unit is neither selected nor receives
+orders; during a computer turn orders are blocked. `End Turn` and the timer
+apply to every human team.
 
-Кадры: `build/hs-{players,turn,turn2,game,ai}.png`; тесты —
+Frames: `build/hs-{players,turn,turn2,game,ai}.png`; tests —
 `cargo test -p max_app --test hot_seat` (13).
 
-Кнопка **Create** вызывает `CreateGame`; при успехе экран сразу переходит в
-**InSession**, и `main.rs` запускает существующий сетевой путь
-(`run_network_with_sink`). **Join** входит в выбранную игру (пароль
-защищённой игры можно задать в форме создания; для готовой игры пароль пока
-не запрашивается). Ошибки Horizon показываются строкой статуса, экран при
-этом остаётся тем же.
+The **Create** button calls `CreateGame`; on success the screen immediately switches to
+**InSession**, and `main.rs` starts the existing network path
+(`run_network_with_sink`). **Join** enters the selected game (a password of
+a protected game can be set in the creation form; for an existing game the password
+is not yet prompted). Horizon errors are shown in a status line, the screen
+stays the same.
 
-Тесты UI не требуют сети и SDL: `MenuClient` подменяется мок-клиентом в
-`max_app/src/ui.rs` (переходы, выбор в списке, отрисовка всех экранов).
-SDL-часть проверяется компиляцией:
+The UI tests need no network and no SDL: `MenuClient` is replaced with a mock client in
+`max_app/src/ui.rs` (transitions, list selection, drawing all screens).
+The SDL part is checked by compilation:
 
 ```sh
-# default-фичи включают sdl-from-source (окно) — проверяется компиляцией;
-# консольная сборка клиента (без SDL) — отдельно:
+# the default features include sdl-from-source (a window) — checked by compilation;
+# the console client build (without SDL) — separately:
 cargo check -p max_app
 cargo check -p max_app --no-default-features
 ```
 
-## HUD (M4.2) и приказы мышью (M4.3)
+## HUD (M4.2) and mouse orders (M4.3)
 
-Внутри сессии поверх карты рисуется HUD (`max_app::hud`), а мышь отдаёт
-приказы в сессию. Всё — чистые функции от состояния, поэтому HUD рисуется и
-тестируется без окна.
+Inside a session the HUD is drawn over the map (`max_app::hud`), and the mouse issues
+orders into the session. Everything is pure functions of the state, so the HUD is drawn and
+tested without a window.
 
-| Элемент | Содержимое |
+| Element | Contents |
 |---|---|
-| миникарта | `SurfaceMap` 112×112, сэмплируется в панель; рамка камеры и юниты своей команды |
-| панель юнита | имя/тип, HP, ammo, приказ/состояние, клетка (без выделения — подсказка) |
-| журнал | кольцевой буфер `MessageLog` (8 строк): выбор, приказы, ответы |
-| полоса ресурсов | gold команды + суммы комплексов (`TeamUnits`): материал, топливо, энергия, рабочие |
-| кнопки | **End Turn** и **Menu** |
+| minimap | the `SurfaceMap` 112×112, sampled into the panel; the camera frame and own-team units |
+| unit panel | name/type, HP, ammo, order/state, cell (without a selection — a hint) |
+| journal | the `MessageLog` ring buffer (8 lines): selection, orders, replies |
+| resource bar | team gold + complex totals (`TeamUnits`): material, fuel, energy, workers |
+| buttons | **End Turn** and **Menu** |
 
-Управление:
+Controls:
 
-| Действие | Результат |
+| Action | Result |
 |---|---|
-| **LMB по своему юниту** | выделение (панель юнита, крупная точка на миникарте) |
-| **RMB по свободной клетке** | `Paths_RequestPath` → предпросмотр маршрута линией → пакет **38** (`Command::Move` с `GroundPath`) |
-| **LMB по врагу** | приказ атаки — пакет **08**, процессор `P3` (`ORDER_MOVE_TO_ATTACK` + `enemy_unit`) |
-| **RMB по юниту / Esc** | отмена выделения и предпросмотра (второй Esc — выход в меню) |
-| **End Turn** | тот же путь, что и таймер: пакет **06** + закрытие хода (`52`/`finish_turn`) |
-| **Menu** | выход в главное меню |
-| клик по миникарте | камера на выбранную клетку |
+| **LMB on an own unit** | selection (the unit panel, a large dot on the minimap) |
+| **RMB on a free cell** | `Paths_RequestPath` → a line path preview → packet **38** (`Command::Move` with `GroundPath`) |
+| **LMB on an enemy** | an attack order — packet **08**, the `P3` processor (`ORDER_MOVE_TO_ATTACK` + `enemy_unit`) |
+| **RMB on a unit / Esc** | cancel the selection and the preview (a second Esc — exit to the menu) |
+| **End Turn** | the same path as the timer: packet **06** + closing the turn (`52`/`finish_turn`) |
+| **Menu** | exit to the main menu |
+| minimap click | the camera to the chosen cell |
 
-Как приказы уходят в сеть: `ui::handle_session_input` собирает `Command`
-через `hud::build_move_order`/`hud::build_attack_order` и кладёт в
-`App::hud().pending`; игровой цикл (`net::flush_hud_orders`) применяет команду
-локально (`events::apply_command` — как `Remote_ReceiveNetPacket_*` для своей
-команды) и отправляет `Packet::Command` в `SessionHandle` (энкодеры
-`max_net::wire::command`: 38 — путь шагами, 08 — `P3`). В демо-режиме
-(`online = false`, headless-тесты) приказы применяются сразу через
-`App::flush_orders` — без сети.
+How orders go to the network: `ui::handle_session_input` builds a `Command`
+through `hud::build_move_order`/`hud::build_attack_order` and puts it into
+`App::hud().pending`; the game loop (`net::flush_hud_orders`) applies the command
+locally (`events::apply_command` — like `Remote_ReceiveNetPacket_*` for its own
+team) and sends a `Packet::Command` into the `SessionHandle` (the
+`max_net::wire::command` encoders: 38 — a step path, 08 — `P3`). In the demo mode
+(`online = false`, headless tests) the orders are applied immediately through
+`App::flush_orders` — without the network.
 
-Выделение, журнал и предпросмотр живут в `App` (`hud::HudState`) и **не
-входят** в `GameState::snapshot_bytes`/`AppDigest`: детерминизм тика и
-CRC-барьер 45 от них не зависят.
+The selection, the journal and the preview live in `App` (`hud::HudState`) and **do not
+go into** `GameState::snapshot_bytes`/`AppDigest`: the tick determinism and
+the CRC barrier 45 do not depend on them.
 
-## Реконнект (M6.1-заготовка)
+## Reconnect (the M6.1 scaffold)
 
-`SessionEvent::Disconnected` больше не завершает сетевой прогон молча: клиент
-запускает `ReconnectPolicy` из `max_app::net` — заново делает **ENet connect +
-`TP 00`** с таймаутом на попытку и паузой между попытками.
+`SessionEvent::Disconnected` no longer ends a network run silently: the client
+starts the `ReconnectPolicy` from `max_app::net` — it redoes **ENet connect +
+`TP 00`** with a per-attempt timeout and a pause between attempts.
 
 ```sh
-# 5 попыток по 5 секунд; 0 попыток — выключить автоматический реконнект
+# 5 attempts of 5 seconds each; 0 attempts — disable the automatic reconnect
 cargo run -p max_app -- --connect 127.0.0.1:8082 --join <game_id> \
     --reconnect-attempts 5 --reconnect-timeout 5
 ```
 
-В логах:
+In the logs:
 
 ```
-WARN ... reconnect: сервер разорвал ENet-сессию
-WARN ... reconnect: retrying — попытка 1/5 (таймаут 5s)
+WARN ... reconnect: сервер разорвал ENet-сессию                (quoted log, RU: "reconnect: the server dropped the ENet session")
+WARN ... reconnect: retrying — попытка 1/5 (таймаут 5s)        (quoted log, RU: "retrying — attempt 1/5 (timeout 5s)")
 ...
-INFO ... reconnect: ENet+TP00 восстановлены (попытка 2/5)
-WARN ... reconnect: транспорт восстановлен ..., но восстановление состояния партии — M6.1-финал
+INFO ... reconnect: ENet+TP00 восстановлены (попытка 2/5)      (quoted log, RU: "ENet+TP00 restored (attempt 2/5)")
+WARN ... reconnect: транспорт восстановлен ..., но восстановление состояния партии — M6.1-финал  (quoted log, RU: "transport restored ..., but game-state recovery — the M6.1 final")
 ```
 
-Что **не** делает заготовка (это M6.1-финал): вход в идущую партию и
-восстановление состояния. В протоколе нет SNAP/повторного входа в сессию
-(`max-brh-docs/protocol.md` §9); пакет **54** — синхронизация состояния *своей команды*
-на CRC-проверке, а не запрос снапшота. Поэтому после успешного транспортного
-реконнекта прогон завершается, а `NetworkReport` несёт
-`reconnects`/`reconnect_attempts`/`reconnect_pending_state = true` (их печатает
-`--connect`). Разрыв в лобби тоже пытается восстановить транспорт, но пере-
-вход в лобби не выполняется.
+What the scaffold does **not** do (that is the M6.1 final): entering a running game and
+state recovery. The protocol has no SNAP/session re-entry
+(`max-brh-docs/protocol.md` §9); packet **54** is the state sync of *one's own team*
+on a CRC check, not a snapshot request. So after a successful transport
+reconnect the run ends, and the `NetworkReport` carries
+`reconnects`/`reconnect_attempts`/`reconnect_pending_state = true` (they are printed by
+`--connect`). A lobby drop also tries to restore the transport, but the
+lobby re-entry is not performed.
 
-Тесты retry-логики не требуют сети: `ReconnectTracker` + `reconnect_with`
-прогоняются с мок-коннектором (`net::tests::disconnect_retry_*`,
+The retry-logic tests need no network: `ReconnectTracker` + `reconnect_with`
+run with a mock connector (`net::tests::disconnect_retry_*`,
 `reconnect_zero_attempts_is_disabled_without_connecting`,
-`reconnect_attempt_timeout_is_reported`); отдельно проверяется, что
-`Disconnected` в обработчике событий не паникует и корректно завершает цикл.
+`reconnect_attempt_timeout_is_reported`); separately it is checked that
+`Disconnected` in the event handler does not panic and ends the loop cleanly.
 
-## Тесты
+## Tests
 
 ```sh
-# из max-brh/; default = GUI (SDL3 из исходников через CMake) — для Docker
-# нужны dev-заголовки X11/Wayland/ALSA/GL, см. max-brh-docs/development/release-checklist.md §2.3;
-# libSDL3.so.0 кладётся в target/debug, тестам нужен LD_LIBRARY_PATH.
+# from max-brh/; default = GUI (SDL3 from source through CMake) — for Docker
+# the X11/Wayland/ALSA/GL dev headers are needed, see max-brh-docs/development/release-checklist.md §2.3;
+# libSDL3.so.0 is placed into target/debug, the tests need LD_LIBRARY_PATH.
 docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/max-brh \
   rust:1.94.0-bookworm bash -c \
   "apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config \
@@ -419,7 +419,7 @@ docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/max-brh \
    export LD_LIBRARY_PATH=/src/max-brh/target/debug && \
    cargo check && cargo test"
 
-# только приложение; консольная сборка клиента (без SDL) — --no-default-features
+# only the app; the console client build (without SDL) — --no-default-features
 cargo test -p max_app
 cargo check -p max_app --no-default-features
 ```
@@ -427,86 +427,86 @@ cargo check -p max_app --no-default-features
 `tests/app.rs`:
 
 1. **`demo_save1_five_ticks_matches_reference_digest`** — `tests/data/save1_v70.cam`
-   (копия фикстуры `max_core`) → 5 тиков → digest совпадает с эталонными
-   константами и стабилен при повторном запросе.
-2. **`demo_is_bit_identical_across_two_runs`** — два независимых `App` дают
-   одинаковый `AppDigest` и одинаковый `snapshot_bytes`.
-3. **`new_game_with_p2_parameters_is_deterministic_and_renders`** — вход
-   эталонного вектора P2 `p00_l111_d0_s0` (`tools/map_vectors/vectors.txt`):
-   поверхность `derive_surface_map(tile_ids, pass_table)`, генерация ресурсов
-   сверяется с `resources` вектора по CRC; `report`/digest детерминированы,
-   `render_frame` даёт буфер нужного размера и не паникует. Отдельно
-   проверяется уровень обломков 2 (непустая расстановка).
-4. **`move_command_replays_through_app`** — move-команда из тестов `max_core`
-   (`command_move_linear`, пакет 38) применяется через `App::apply`, выставляет
-   путь, и три тика дают одинаковый digest в двух прогонах.
-5. **`assets_integration_smoke`** — если рядом есть `max-original/MAX.RES`,
-   грузит настоящие `MAX.RES`/`PATCHES.RES`/`COLOR.PAL`/`SNOW_1.WRL`, рисует
-   кадр с настоящим спрайтом; без данных игры тест печатает «пропуск» и
-   завершается успешно.
+   (a copy of the `max_core` fixture) → 5 ticks → the digest matches the benchmark
+   constants and is stable on a repeated request.
+2. **`demo_is_bit_identical_across_two_runs`** — two independent `App`s produce
+   the same `AppDigest` and the same `snapshot_bytes`.
+3. **`new_game_with_p2_parameters_is_deterministic_and_renders`** — the input
+   of the P2 benchmark vector `p00_l111_d0_s0` (`tools/map_vectors/vectors.txt`):
+   the `derive_surface_map(tile_ids, pass_table)` surface, the resource generation
+   is CRC-checked against the vector's `resources`; `report`/digest are deterministic,
+   `render_frame` produces a buffer of the right size and does not panic. Separately
+   derelict level 2 is checked (a non-empty placement).
+4. **`move_command_replays_through_app`** — a move command from the `max_core` tests
+   (`command_move_linear`, packet 38) is applied through `App::apply`, sets
+   the path, and three ticks give the same digest in two runs.
+5. **`assets_integration_smoke`** — if `max-original/MAX.RES` is nearby,
+   it loads the real `MAX.RES`/`PATCHES.RES`/`COLOR.PAL`/`SNOW_1.WRL`, draws
+   a frame with a real sprite; without game data the test prints a "skip" and
+   finishes successfully.
 
-Запись ручной игры проверяется отдельно: `qa/recorder.rs` — строки команд
-(`click`/`rclick`/`key`/`type`/`wait`, cap пауз, суффикс `-1`), а
-`tests/qa_driver.rs::recorded_manual_session_round_trips_through_qa_run` гоняет
-поток `InputEvent` → `.qa` → `qa_run` и сверяет `AppDigest` с исходным.
+The manual-game recording is checked separately: `qa/recorder.rs` — the command lines
+(`click`/`rclick`/`key`/`type`/`wait`, the pause cap, the `-1` suffix), and
+`tests/qa_driver.rs::recorded_manual_session_round_trips_through_qa_run` drives
+the `InputEvent` → `.qa` → `qa_run` flow and compares the `AppDigest` with the original.
 
-Тесты **не требуют сети и SDL**; `max_net` проверяется своими модульными
-тестами (mock gRPC + байтовые вектора), сетевой цикл `max_app` — компиляцией и
-юнит-тестами конфигурации.
+The tests **need no network and no SDL**; `max_net` is checked by its own module
+tests (mock gRPC + byte vectors), the `max_app` network loop — by compilation and
+configuration unit tests.
 
-## Живой smoke с Horizon + headless (опционально)
+## Live smoke with Horizon + headless (optional)
 
-Полный прогон **не требуется** для R2.4 и здесь не выполнялся; шаги — из
-`max-brh-docs/dedicated-server-plan.md` (§9) и `max_net/README.md`:
+A full run is **not required** for R2.4 and was not performed here; the steps come from
+`max-brh-docs/dedicated-server-plan.md` (§9) and `max_net/README.md`:
 
-1. Собрать headless-сервер оригинального порта (`MAX_HEADLESS`, `--server`) по
-   `build/make-server-run.ps1` / `build/docker-build-linux-server.sh`; он
-   арбитр и сам командой не играет.
-2. Поднять Horizon (`max-brh-server`) с секцией `[max]` в `config.toml`
-   (путь к headless-бинари, `template_dir`, диапазон UDP-портов) и gRPC
-   листенером (по умолчанию `0.0.0.0:8082`, `max-brh-docs/protocol-grpc.md` §4.4).
-3. Убедиться, что сессия видна в лобби (`ListGames`), либо создать её
-   (`CreateGame`); получить `game_id`.
-4. Проверить, что `MAX.RES`/`PATCHES.RES` клиента побайтово совпадают с
-   серверными (иначе `TP 03` reason 3) — `DataHash::from_files` считается
-   автоматически.
-5. Запустить клиента:
+1. Build the headless server of the original port (`MAX_HEADLESS`, `--server`) per
+   `build/make-server-run.ps1` / `build/docker-build-linux-server.sh`; it is
+   the arbiter and does not play a team itself.
+2. Start Horizon (`max-brh-server`) with the `[max]` section in `config.toml`
+   (the path to the headless binary, `template_dir`, the UDP port range) and a gRPC
+   listener (default `0.0.0.0:8082`, `max-brh-docs/protocol-grpc.md` §4.4).
+3. Make sure the session is visible in the lobby (`ListGames`), or create it
+   (`CreateGame`); get the `game_id`.
+4. Check that the client's `MAX.RES`/`PATCHES.RES` match the server's
+   byte-for-byte (otherwise `TP 03` reason 3) — `DataHash::from_files` is computed
+   automatically.
+5. Start the client:
    ```sh
    cargo run -p max_app --no-default-features -- --connect 127.0.0.1:8082 --join <game_id> \
        --player rust --team 0 --turns 3
    ```
-   Без `--sdl` клиент headless: проходит `28→44→29→30→36→35→32→05→34`,
-   применяет команды сервера, тикает, закрывает ходы барьерами `00/01/52` и
-   печатает `network: …` + digest.
-6. Признаки успеха: `handshake=true lobby=true`, рост `ticks`, `turns=N`,
-   отсутствие `barrier_timeouts`; в логах headless-сессии
-   (`sessions/<uuid>/ai_log.txt`) — вход клиента, `Main game loop`, отсутствие
+   Without `--sdl` the client is headless: it goes through `28→44→29→30→36→35→32→05→34`,
+   applies the server commands, ticks, closes turns with the `00/01/52` barriers and
+   prints `network: …` + the digest.
+6. Success markers: `handshake=true lobby=true`, growing `ticks`, `turns=N`,
+   no `barrier_timeouts`; in the headless session logs
+   (`sessions/<uuid>/ai_log.txt`) — the client's entry, `Main game loop`, the absence of
    `Desync check failed`/`desync-*.txt`.
 
-## Ограничения R2.4
+## R2.4 limitations
 
-* **Alien-обломки не разворачиваются** в `GameState`: `GameState::spawn_unit`
-  для `TeamId::ALIEN` индексирует heat-map слой `max_core`, у которого длина
-  `PLAYER_TEAM_COUNT == 4`, и паникует. `new_game` возвращает число размещений
-  из `setup::generate_map` (`NewGameReport::aliens`), а состояние остаётся без
-  юнитов. Это ограничение ядра, а не приложения; рендер карты/ресурсов и
-  demo-прогон на сейвах от него не зависят.
-* Спрайты грузятся для всех 93 типов `assets::UNIT_SPRITES` (порт `SC_UNITS`):
-  здания, наземная техника, пехота, флот, авиация, пришельцы, мины, взрывы и
-  снаряды — корпус + тень `S_*` + отдельная башня `D_*` там, где есть
-  `TURRET_SPRITE`/`SPINNING_TURRET`. Маркером команды остаётся только `MASTER`:
-  в `MAX.RES`/`PATCHES.RES` нет ресурса `MASTER` (оригинал для него тоже ничего
-  не рисует); у `SUBMARNE` отсутствует объявленная в `SC_UNITS` тень
-  `S_SUBMAR` — подлодка рисуется без тени, как в C++.
-* Сетевой клиент реализует клиентскую половину протокола: лобби, применение
-  команд, барьеры и закрытие хода. Полный реконнект/SNAP (`protocol.md` §9) и
-  ретрансляция «сервер → остальные клиенты» (§12.1) остаются вне R2.4.
-* DMO/WRL-карты читаются из отдельного `.WRL`-файла рядом с `MAX.RES`;
-  запасной путь — ресурс `MAX.RES` (если сборка пакует карты внутрь архива).
-* HUD отдаёт приказы движения только наземным/морским юнитам
-  (`hud::unit_can_move`): путь считается наземным `find_ground_path`, воздушным
-  нужен `Paths_GetAirPath` с пиксельной геометрией — это следующий шаг.
-* В сетевой сессии кнопка **End Turn** только фиксирует намерение
-  (`HudState::end_turn_requested`) и логирует его: ход закрывает игровой цикл
-  тем же путём (`06` + `52`), что и таймер, поэтому отдельной отправки из HUD
-  нет; в демо-режиме `App::end_turn` проходит этот путь локально.
+* **Alien derelicts do not deploy** in `GameState`: `GameState::spawn_unit`
+  for `TeamId::ALIEN` indexes the `max_core` heat-map layer, whose length is
+  `PLAYER_TEAM_COUNT == 4`, and panics. `new_game` returns the placement count
+  from `setup::generate_map` (`NewGameReport::aliens`), and the state stays without
+  units. This is a core limitation, not an app one; the map/resource render and
+  the demo run on saves do not depend on it.
+* Sprites are loaded for all 93 types of `assets::UNIT_SPRITES` (a port of `SC_UNITS`):
+  buildings, ground vehicles, infantry, navy, air, aliens, mines, explosions and
+  projectiles — hull + the `S_*` shadow + the separate `D_*` turret where
+  `TURRET_SPRITE`/`SPINNING_TURRET` exist. Only `MASTER` remains a team marker:
+  there is no `MASTER` resource in `MAX.RES`/`PATCHES.RES` (the original draws nothing
+  for it either); `SUBMARNE` lacks the `S_SUBMAR` shadow declared in `SC_UNITS`
+  — the submarine is drawn without a shadow, as in C++.
+* The network client implements the client half of the protocol: the lobby, command
+  application, barriers and turn closing. The full reconnect/SNAP (`protocol.md` §9) and
+  the "server → the other clients" retransmission (§12.1) stay outside R2.4.
+* DMO/WRL maps are read from a separate `.WRL` file next to `MAX.RES`;
+  the fallback path is a `MAX.RES` resource (if a build packs maps into the archive).
+* The HUD issues movement orders only to ground/naval units
+  (`hud::unit_can_move`): the path is computed as the ground `find_ground_path`, air units
+  need `Paths_GetAirPath` with pixel geometry — that is the next step.
+* In a network session the **End Turn** button only records the intent
+  (`HudState::end_turn_requested`) and logs it: the turn is closed by the game loop
+  the same way (`06` + `52`) as the timer, so there is no separate HUD send; in the demo
+  mode `App::end_turn` goes through this path locally.
