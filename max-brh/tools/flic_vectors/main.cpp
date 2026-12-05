@@ -334,12 +334,12 @@ struct Vector {
 
 const std::vector<Vector>& dump_list() {
     static const std::vector<Vector> list = {
-        {"AGT.FLC", 0},        // BRUN + COLOR + PSTAMP: полный первый кадр
-        {"AGT.FLC", 1},        // первый DELTA_FLC поверх предыдущего кадра
-        {"AGT.FLC", 29},       // последний кадр (29 дельт подряд)
-        {"AA_ISO.FLC", 0},     // одиночный кадр (35 ресурсов MAX.RES)
-        {"COMMTWR.FLC", 0},    // одиночный кадр здания
-        {"SAVELOAD.FLC", 0},   // 128×256, другой размер поля
+        {"AGT.FLC", 0},        // BRUN + COLOR + PSTAMP: the full first frame
+        {"AGT.FLC", 1},        // the first DELTA_FLC over the previous frame
+        {"AGT.FLC", 29},       // the last frame (29 deltas in a row)
+        {"AA_ISO.FLC", 0},     // a single frame (35 MAX.RES resources)
+        {"COMMTWR.FLC", 0},    // a single building frame
+        {"SAVELOAD.FLC", 0},   // 128×256, a different field size
     };
 
     return list;

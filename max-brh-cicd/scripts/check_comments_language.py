@@ -4,7 +4,8 @@
 Enforces AGENTS.md common rule 6: comments in code and scripts must be in
 English. Only comment text is scanned; string literals and data are ignored.
 Project documentation (*.md) and the oracles (max-cpp-port, max-original,
-max-original-dasm) are not scanned.
+max-original-dasm) are not scanned. Vendored third-party C/C++ (for example
+the ENet sources in `max_net/vendor/`) is not ours and is skipped as well.
 
 Approach: strip string literals from each line, then detect comment markers in
 what remains. Multi-line strings (triple-quoted, here-strings) and block
@@ -22,7 +23,8 @@ from pathlib import Path
 
 CYRILLIC = re.compile(r"[\u0400-\u04FF\u0500-\u052F]")
 
-EXTENSIONS = {".rs", ".sh", ".ps1", ".bat", ".py", ".toml", ".yml", ".yaml"}
+EXTENSIONS = {".rs", ".sh", ".ps1", ".bat", ".py", ".toml", ".yml", ".yaml",
+              ".c", ".h", ".cpp", ".hpp", ".cc"}
 
 SKIP_DIRS = {
     "max-cpp-port",
@@ -36,12 +38,20 @@ SKIP_DIRS = {
     "node_modules",
     "__pycache__",
     ".tmp",
+    "vendor",
+    "bin",  # local builds (e.g. the SDL3 source tree), not project sources
 }
 
-LINE_MARKERS = {".rs": "//", ".sh": "#", ".ps1": "#", ".py": "#",
-                ".toml": "#", ".yml": "#", ".yaml": "#"}
+C_CPP_EXTENSIONS = (".c", ".h", ".cpp", ".hpp", ".cc")
 
-BLOCK_COMMENTS = {".rs": [("/*", "*/")], ".ps1": [("<#", "#>")]}
+LINE_MARKERS = {".rs": "//", ".sh": "#", ".ps1": "#", ".py": "#",
+                ".toml": "#", ".yml": "#", ".yaml": "#",
+                ".c": "//", ".h": "//", ".cpp": "//", ".hpp": "//", ".cc": "//"}
+
+BLOCK_COMMENTS = {".rs": [("/*", "*/")], ".ps1": [("<#", "#>")],
+                  ".c": [("/*", "*/")], ".h": [("/*", "*/")],
+                  ".cpp": [("/*", "*/")], ".hpp": [("/*", "*/")],
+                  ".cc": [("/*", "*/")]}
 
 # Multi-line string open/close delimiters per extension.
 MULTILINE_STRINGS = {
@@ -93,7 +103,8 @@ def _strip_line_strings(ext, line):
                 continue
 
             # Double-quoted string.
-            if ch == '"' and ext in (".rs", ".sh", ".ps1", ".py", ".toml", ".yml", ".yaml"):
+            if ch == '"' and ext in (".rs", ".sh", ".ps1", ".py", ".toml",
+                                     ".yml", ".yaml") + C_CPP_EXTENSIONS:
                 j = i + 1
                 while j < n:
                     if line[j] == "\\" and j + 1 < n:
@@ -111,7 +122,8 @@ def _strip_line_strings(ext, line):
                 continue
 
             # Single-quoted string / char literal.
-            if ch == "'" and ext in (".rs", ".sh", ".ps1", ".py", ".toml", ".yml", ".yaml"):
+            if ch == "'" and ext in (".rs", ".sh", ".ps1", ".py", ".toml",
+                                     ".yml", ".yaml") + C_CPP_EXTENSIONS:
                 if ext == ".rs":
                     # Rust: 'a is a lifetime; 'x' is a char literal.
                     j = i + 1

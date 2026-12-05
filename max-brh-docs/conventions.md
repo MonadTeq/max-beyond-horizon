@@ -130,9 +130,10 @@ Norms (new, summary):
   `domain-map.md`, not in the name (rule 6). Only the Analyst updates
   `domain-map.md` (`analyst-rules.md` rule 1).
 - [C] Comments in code and scripts (`.rs`, `.sh`, `.ps1`, `.bat`, `.py`,
-  configs) — **strictly English** (AGENTS.md item 6, rule 7). Gate —
-  `check_comments_language.py`, **in `ci.yml`** (decision 3; locally — ci.sh
-  stage 0/4).
+  `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, configs) — **strictly English**
+  (AGENTS.md item 6, rule 7). Gate — `check_comments_language.py`,
+  **in `ci.yml`** (decision 3; locally — ci.sh stage 0/4); vendored
+  third-party C/C++ (`max_net/vendor/`, `max-brh-vendor/`) is out of scope.
 - [O] Comments and doc comments — **EN only**, including gate/phase markers
   (`Г1/Г2 → G1/G2`, `Ф1/Ф2 → F1/F2`); everything — strictly **UTF-8 without
   BOM**. **Language (final rule, variant 1):** everything in the repository

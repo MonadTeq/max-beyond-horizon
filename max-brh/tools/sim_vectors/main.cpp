@@ -2,15 +2,15 @@
 //
 // Two sections, both produced by the *oracle* code, not by the Rust port:
 //
-//  1. `crc_bytes` / `crc_word` — CRC16 пакета 45.
+//  1. `crc_bytes` / `crc_word` — CRC16 of packet 45.
 //     `crc16()` is copied 1:1 from `max-cpp-port/src/crc16.c`; `get_crc16_word()`
 //     is copied 1:1 from `GameManager_GetCrc16` (`game_manager.cpp:2315`).
 //
-//  2. `replay_*` — мини-реплей: карта строится теми же параметрами, что case
-//     `p00_l111_d0_s0` в P2-векторах, расставляются два юнита
-//     (`UnitsManager_DeployUnit` в объёме полей, которые попадают в дайджест),
-//     выполняются 10 тиков и печатается канонический дайджест состояния
-//     (`max_core::crc::replay_digest_bytes`), посчитанный независимым писателем.
+//  2. `replay_*` — a mini replay: the map is built with the same parameters as case
+//     `p00_l111_d0_s0` in the P2 vectors, two units are deployed
+//     (`UnitsManager_DeployUnit` to the extent of the fields that enter the digest),
+//     10 ticks are run and the canonical state digest is printed
+//     (`max_core::crc::replay_digest_bytes`), computed by an independent writer.
 //
 // The map/resource generation is NOT duplicated: `map_vectors/main.cpp` is
 // included (its `main` is renamed), so the exact same oracle-copied functions
@@ -34,7 +34,7 @@
 //   replay_alien_costs <alntank> <juggrnt> <alnasgun> <alnplane>
 //   replay_deploy <unit_type> <team> <grid_x> <grid_y>
 //   replay_ticks <n>
-//   replay_checksum <crc hex>          (GameManager_CheckDesync, пакет 45)
+//   replay_checksum <crc hex>          (GameManager_CheckDesync, packet 45)
 //   replay_digest <hex bytes>          (canonical state digest, LE fields)
 
 #include <cstdint>
@@ -43,7 +43,7 @@
 #include <string>
 #include <vector>
 
-// --- P2-генератор карты/ресурсов: те же функции оракула в этом же TU. ---
+// --- P2 map/resource generator: the same oracle functions in this TU. ---
 #define main max_map_vectors_disabled_main
 #include "../map_vectors/main.cpp"
 #undef main
@@ -51,7 +51,7 @@
 namespace {
 
 // ---------------------------------------------------------------------------
-// crc16.c — дословная копия
+// crc16.c — a verbatim copy
 // ---------------------------------------------------------------------------
 
 void crc16(uint16_t* crc, uint8_t c) {
@@ -97,7 +97,7 @@ uint16_t get_crc16_word(uint16_t data, uint16_t crc_checksum) {
 }
 
 // ---------------------------------------------------------------------------
-// Канонический дайджест (совпадает с max_core::crc::replay_digest_bytes)
+// Canonical digest (matches `max_core::crc::replay_digest_bytes`)
 // ---------------------------------------------------------------------------
 
 struct DigestWriter {
@@ -123,7 +123,7 @@ struct DigestWriter {
     void raw(const uint8_t* data, size_t size) { bytes.insert(bytes.end(), data, data + size); }
 };
 
-// ATTRIB_* порядок: attack, rounds, range, armor, hits, speed, scan, turns,
+// ATTRIB_* order: attack, rounds, range, armor, hits, speed, scan, turns,
 // ammo, move_and_fire, fuel, storage, attack_radius, agent_adjust.
 struct Attributes {
     int16_t attack, rounds, range, armor, hits, speed, scan, turns;
@@ -161,7 +161,7 @@ std::vector<MiniUnit> g_units;
 uint32_t g_unit_id_counter = PLAYER_TEAM_MAX << 13;
 uint16_t g_unit_counters[PLAYER_TEAM_MAX - 1][93];
 
-// UnitsManager_DeployUnit в объёме полей дайджеста (unitinfo.cpp:
+// UnitsManager_DeployUnit to the extent of the digest fields (unitinfo.cpp:
 // `UnitInfo::UnitInfo` + `UnitsManager_DeployUnit`).
 void deploy_unit(uint16_t unit_type, uint16_t team, int16_t grid_x, int16_t grid_y,
                  const Attributes& values, uint32_t flags) {
@@ -181,16 +181,16 @@ void deploy_unit(uint16_t unit_type, uint16_t team, int16_t grid_x, int16_t grid
     unit.move_and_fire = static_cast<uint8_t>(values.move_and_fire);
     unit.ammo = static_cast<uint8_t>(values.ammo);
     unit.storage = values.storage;
-    // `DeployUnit`: счётчик имён типа в команде (стартует с 1).
+    // `DeployUnit`: the per-type name counter of the team (starts at 1).
     unit.unit_id = static_cast<uint8_t>(g_unit_counters[team][unit_type]++);
 
     g_units.push_back(unit);
 }
 
-// Десять тиков: в этом сценарии (две команды-люди, юниты в AWAIT/INIT без
-// задач) `UnitsManager_ProcessOrders` не меняет ни одного поля дайджеста —
-// меняется только `GameManager_UpdateFlag` (в дайджест не входит). Функция
-// фиксирует сам цикл тика, чтобы вектор назывался «10 тиков», а не «deploy».
+// Ten ticks: in this scenario (two human teams, units in AWAIT/INIT without
+// tasks) `UnitsManager_ProcessOrders` changes no digest field — only
+// `GameManager_UpdateFlag` toggles (it is not part of the digest). The function
+// records the tick loop itself so that the vector is called "10 ticks", not "deploy".
 void tool_tick() {
     static bool update_flag = false;
     update_flag = !update_flag;
@@ -200,7 +200,7 @@ void write_state_digest(DigestWriter& out, const uint16_t* cargo_map) {
     static const char magic[8] = {'M', 'A', 'X', 'R', 'P', 'L', '1', '\0'};
     out.raw(reinterpret_cast<const uint8_t*>(magic), 8);
 
-    // CRC16 карты поверхности (12544 байта) и карты ресурсов (u16 LE).
+    // CRC16 of the surface map (12544 bytes) and of the resource map (u16 LE).
     out.u16(crc16_buf(g_surface_map, static_cast<size_t>(MAP_CELLS)));
 
     std::vector<uint8_t> resources(static_cast<size_t>(MAP_CELLS) * 2);
@@ -247,7 +247,7 @@ void write_state_digest(DigestWriter& out, const uint16_t* cargo_map) {
         }
     }
 
-    // Пять списков: MobileLandSea — PushFront, поэтому обратный порядок спавна.
+    // Five lists: MobileLandSea uses PushFront, hence the reverse spawn order.
     std::vector<const MiniUnit*> ordered;
     for (auto it = g_units.rbegin(); it != g_units.rend(); ++it) {
         ordered.push_back(&(*it));
@@ -263,8 +263,8 @@ void write_state_digest(DigestWriter& out, const uint16_t* cargo_map) {
         out.i16(unit->grid_x);
         out.i16(unit->grid_y);
         out.u8(0);  // orders: AWAIT
-        // `UnitInfo::UnitInfo` (`unitinfo.cpp:201-204`): новый юнит рождается в
-        // ORDER_AWAIT / ORDER_STATE_EXECUTING_ORDER = 0x01 (и prior — тот же).
+        // `UnitInfo::UnitInfo` (`unitinfo.cpp:201-204`): a new unit is born in
+        // ORDER_AWAIT / ORDER_STATE_EXECUTING_ORDER = 0x01 (and prior — the same).
         out.u8(1);  // state: EXECUTING_ORDER
         out.u8(0);  // prior_orders: AWAIT
         out.u8(1);  // prior_state: EXECUTING_ORDER
@@ -284,7 +284,7 @@ void write_state_digest(DigestWriter& out, const uint16_t* cargo_map) {
         out.u8(0);  // raw_mining_max
         out.u8(0);  // gold_mining_max
         out.u8(0);  // fuel_mining_max
-        out.u16(1);  // build_rate (C++ нормализует 0 → 1)
+        out.u16(1);  // build_rate (C++ normalizes 0 → 1)
         out.u32(0);  // ai_state_bits
         out.u16(0);  // connectors
 
@@ -303,7 +303,7 @@ void write_state_digest(DigestWriter& out, const uint16_t* cargo_map) {
         out.i16(unit->values.attack_radius);
         out.i16(unit->values.agent_adjust);
 
-        out.u8(0);  // path: нет
+        out.u8(0);  // path: none
         out.u16(0xFFFF);  // parent_unit
         out.u16(0xFFFF);  // enemy_unit
         out.u32(0);  // build_list
@@ -313,7 +313,7 @@ void write_state_digest(DigestWriter& out, const uint16_t* cargo_map) {
     out.u16(crc);
 }
 
-// `GameManager_GetUnitListChecksum` (`game_manager.cpp:2327`) для одного списка.
+// `GameManager_GetUnitListChecksum` (`game_manager.cpp:2327`) for one list.
 uint16_t unit_list_checksum(const std::vector<const MiniUnit*>& units, uint16_t team,
                             uint16_t crc) {
     for (const MiniUnit* unit : units) {
@@ -334,7 +334,7 @@ uint16_t unit_list_checksum(const std::vector<const MiniUnit*>& units, uint16_t 
 
         crc = get_crc16_word(unit->shots, crc);
 
-        // ENGINEER — CARGO_TYPE_RAW (storage учитывается), TANK — NONE.
+        // ENGINEER — CARGO_TYPE_RAW (storage is counted), TANK — NONE.
         if (unit->unit_type == UNIT_ENGINEER) {
             crc = get_crc16_word(static_cast<uint16_t>(unit->storage), crc);
         }
@@ -345,10 +345,10 @@ uint16_t unit_list_checksum(const std::vector<const MiniUnit*>& units, uint16_t 
     return crc;
 }
 
-// `GameManager_CheckDesync` (`game_manager.cpp:2356`): команды во внешнем цикле,
-// четыре списка (Particle не входит), старт 0xFFFF.
+// `GameManager_CheckDesync` (`game_manager.cpp:2356`): teams in the outer loop,
+// four lists (Particle is not included), start 0xFFFF.
 uint16_t state_checksum() {
-    std::vector<const MiniUnit*> mobile_land_sea;  // списки в порядке ProcessOrders
+    std::vector<const MiniUnit*> mobile_land_sea;  // lists in ProcessOrders order
     for (auto it = g_units.rbegin(); it != g_units.rend(); ++it) {
         mobile_land_sea.push_back(&(*it));
     }
@@ -439,7 +439,7 @@ void replay_section() {
     GameManager_PopulateMapWithResources();
     GameManager_PopulateMapWithAlienUnits(g_settings.alien_seperation, g_settings.alien_unit_value);
 
-    // Юниты: красный инженер и синий танк (обе команды — «люди»).
+    // Units: a red engineer and a blue tank (both teams are "human").
     for (uint16_t team = 0; team < PLAYER_TEAM_MAX - 1; ++team) {
         for (int unit_type = 0; unit_type < 93; ++unit_type) {
             g_unit_counters[team][unit_type] = 1;
