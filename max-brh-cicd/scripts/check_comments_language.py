@@ -35,6 +35,7 @@ SKIP_DIRS = {
     "target",
     "node_modules",
     "__pycache__",
+    ".tmp",
 }
 
 LINE_MARKERS = {".rs": "//", ".sh": "#", ".ps1": "#", ".py": "#",
