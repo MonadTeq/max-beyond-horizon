@@ -7,7 +7,10 @@ fn default_config_points_at_the_repository_layout() {
     assert_eq!(config.mode, AppMode::Demo);
     assert_eq!(config.demo_turns, 5);
     assert_eq!(config.horizon_port, 8082);
-    assert_eq!(config.max_res, PathBuf::from("origins/max-original/MAX.RES"));
+    assert_eq!(
+        config.max_res,
+        PathBuf::from("origins/max-original/MAX.RES")
+    );
     assert_eq!(config.save, None);
 }
 

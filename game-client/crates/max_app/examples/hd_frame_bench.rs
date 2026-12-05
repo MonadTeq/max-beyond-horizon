@@ -90,7 +90,8 @@ fn repository_root() -> Option<PathBuf> {
 
     for candidate in [cwd.clone(), cwd.join("..")] {
         let candidate = candidate.canonicalize().unwrap_or(candidate);
-        if candidate.join("game-client").is_dir() && candidate.join("origins/max-original").is_dir() {
+        if candidate.join("game-client").is_dir() && candidate.join("origins/max-original").is_dir()
+        {
             return Some(candidate);
         }
     }

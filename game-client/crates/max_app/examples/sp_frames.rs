@@ -31,7 +31,10 @@ use max_render::buffer::RgbaBuffer;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
-    let data_dir = PathBuf::from(args.next().unwrap_or_else(|| "../origins/max-original".to_string()));
+    let data_dir = PathBuf::from(
+        args.next()
+            .unwrap_or_else(|| "../origins/max-original".to_string()),
+    );
     let out_dir = PathBuf::from(args.next().unwrap_or_else(|| "../build".to_string()));
 
     std::fs::create_dir_all(&out_dir)?;

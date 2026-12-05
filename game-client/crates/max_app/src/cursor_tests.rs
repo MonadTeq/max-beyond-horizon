@@ -69,8 +69,8 @@ fn cursor_image_converts_palette_indices_and_hotspot() {
     if original_data::original_data_missing() {
         return;
     }
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAX.RES");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../origins/max-original/MAX.RES");
 
     assert!(
         path.is_file(),
@@ -151,8 +151,8 @@ fn the_enemy_cursor_carries_the_damage_bar() {
     if original_data::original_data_missing() {
         return;
     }
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAX.RES");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../origins/max-original/MAX.RES");
 
     assert!(
         path.is_file(),

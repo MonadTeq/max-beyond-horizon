@@ -19,7 +19,10 @@ fn fixture_present(name: &str, original: &str) -> bool {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
 
     crate_dir.join("tests/data").join(name).is_file()
-        || repo_root().join("origins/max-original").join(original).is_file()
+        || repo_root()
+            .join("origins/max-original")
+            .join(original)
+            .is_file()
 }
 
 /// `true` when the real V70 saves are absent; prints the skip note.
@@ -30,6 +33,8 @@ pub fn original_data_missing() -> bool {
         return false;
     }
 
-    eprintln!("original game data is not present: place it into origins/max-original/; test skipped");
+    eprintln!(
+        "original game data is not present: place it into origins/max-original/; test skipped"
+    );
     true
 }

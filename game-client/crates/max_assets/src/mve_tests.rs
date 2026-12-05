@@ -12,7 +12,8 @@ fn fnv1a(data: &[u8]) -> u32 {
 }
 
 fn real_mve_path() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAXINT.MVE")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../origins/max-original/MAXINT.MVE")
 }
 
 /// One opcode: `u16 size`, `u8 opcode`, `u8 version`, body.

@@ -180,8 +180,8 @@ fn real_max_res_exposes_ascii_file_references() {
     if original_data::max_res_missing() {
         return;
     }
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAX.RES");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../origins/max-original/MAX.RES");
 
     assert!(
         path.is_file(),

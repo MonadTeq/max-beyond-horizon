@@ -2459,8 +2459,7 @@ fn baseline_vs_builtin() {
 /// `qa/out/scripted-ai-cycle1/report.md` — the QA working directory
 /// (`out/` is gitignored: run results are evidence, not source).
 fn report_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../qa/out/scripted-ai-cycle1/report.md")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../qa/out/scripted-ai-cycle1/report.md")
 }
 
 /// Renders the run as the markdown report the deliverable asks for.
@@ -2831,8 +2830,7 @@ fn the_factory_queues_the_type_its_strategy_prefers() {
 
 /// `qa/out/scripted-ai-cycle2/report.md` — the cycle-2 QA evidence.
 fn cycle2_report_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../qa/out/scripted-ai-cycle2/report.md")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../qa/out/scripted-ai-cycle2/report.md")
 }
 
 /// The `ATTRIB_*` name of an upgrade order (`ATTRIB_NAMES` of `max_core`).
@@ -4460,8 +4458,7 @@ fn cycle3_fixes(grid: &[GridCell]) -> Vec<Fix> {
 /// `qa/out/scripted-ai-cycle3/report.md` — the cycle-3 QA evidence (`out/` is
 /// gitignored: the numbers are evidence, not source).
 fn cycle3_report_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../qa/out/scripted-ai-cycle3/report.md")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../qa/out/scripted-ai-cycle3/report.md")
 }
 
 /// "12.3", or "—" when the metric has no value (no contact, no runs).
@@ -5666,8 +5663,7 @@ fn cycle4_fixes() -> Vec<Cycle4Fix> {
 
 /// The cycle-4 QA report path (`out/` is gitignored: the numbers are evidence).
 fn cycle4_report_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../qa/out/scripted-ai-cycle4/report.md")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../qa/out/scripted-ai-cycle4/report.md")
 }
 
 /// A `before → after` pair of one decimal metric.
@@ -7070,8 +7066,7 @@ fn count_delta(before: usize, after: usize) -> String {
 
 /// The cycle-5 report path (`out/` is gitignored: the numbers are evidence).
 fn cycle5_report_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../qa/out/scripted-ai-cycle5/report.md")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../qa/out/scripted-ai-cycle5/report.md")
 }
 
 /// Renders the cycle-5 report.
@@ -8001,8 +7996,7 @@ fn parked_armed(run: &Run) -> usize {
 }
 
 fn cycle6_report_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../qa/out/scripted-ai-cycle6/report.md")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../qa/out/scripted-ai-cycle6/report.md")
 }
 
 /// Renders the cycle-6 report: the **after** soak and the paired cycle-5 before cut.

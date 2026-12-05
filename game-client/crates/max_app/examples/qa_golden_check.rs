@@ -312,9 +312,7 @@ fn compare_dirs(
             );
         }
 
-        eprintln!(
-            "qa_golden_check: ВИЗУАЛЬНЫЙ РЕГРЕСС — см. diff-*.png и qa/scripts/README.md"
-        );
+        eprintln!("qa_golden_check: ВИЗУАЛЬНЫЙ РЕГРЕСС — см. diff-*.png и qa/scripts/README.md");
 
         ExitCode::FAILURE
     }

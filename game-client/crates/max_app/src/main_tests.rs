@@ -204,8 +204,8 @@ fn resolution_flag_selects_a_standard_window_target() {
 
 #[test]
 fn demo_flag_selects_headless_demo() {
-    let cli =
-        parse(&["--demo", "origins/max-original/SAVE1.CAM", "--turns", "7"]).expect("--demo разбирается");
+    let cli = parse(&["--demo", "origins/max-original/SAVE1.CAM", "--turns", "7"])
+        .expect("--demo разбирается");
 
     assert_eq!(cli.mode, Mode::Demo);
     assert_eq!(cli.config.mode, AppMode::Demo);

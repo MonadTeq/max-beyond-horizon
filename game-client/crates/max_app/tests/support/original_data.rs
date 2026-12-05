@@ -21,6 +21,8 @@ pub fn original_data_missing() -> bool {
         return false;
     }
 
-    eprintln!("original game data is not present: place it into origins/max-original/; test skipped");
+    eprintln!(
+        "original game data is not present: place it into origins/max-original/; test skipped"
+    );
     true
 }

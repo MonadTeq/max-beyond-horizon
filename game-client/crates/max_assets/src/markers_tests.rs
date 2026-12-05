@@ -12,8 +12,8 @@ fn real_max_res_has_all_resource_markers() {
     if original_data::max_res_missing() {
         return;
     }
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAX.RES");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../origins/max-original/MAX.RES");
 
     assert!(
         path.is_file(),

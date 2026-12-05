@@ -83,7 +83,10 @@ fn staging(tag: &str) -> Staging {
     // The package payload: `MAX.RES`/`COLOR.PAL` from the Interplay oracle
     // (read-only source, copied into the catalog), `PATCHES.RES` from the
     // repository test fixture — exactly the files §B lists under `data/`.
-    link_or_copy(&repo_path("origins/max-original/MAX.RES"), &data.join("MAX.RES"));
+    link_or_copy(
+        &repo_path("origins/max-original/MAX.RES"),
+        &data.join("MAX.RES"),
+    );
     link_or_copy(
         &repo_path("origins/max-original/COLOR.PAL"),
         &data.join("COLOR.PAL"),
@@ -95,7 +98,10 @@ fn staging(tag: &str) -> Staging {
     // `*.WRL` maps are part of the package (§B): Snowcrab is the default planet,
     // Islandia is the planet of the V70 save fixture below.
     for map in ["SNOW_1.WRL", "GREEN_5.WRL"] {
-        link_or_copy(&repo_path(&format!("origins/max-original/{map}")), &data.join(map));
+        link_or_copy(
+            &repo_path(&format!("origins/max-original/{map}")),
+            &data.join(map),
+        );
     }
 
     let exe = root.join("game.exe");
@@ -159,8 +165,10 @@ fn staging_catalog_reads_data_and_writes_player_files_inside() {
     assert!(app.assets().is_some(), "ассеты загружены из каталога");
 
     // Saves: a real V70 state is written into `<catalog>/saves/`.
-    app.load_v70_path(repo_path("game-client/crates/max_app/tests/data/save1_v70.cam"))
-        .expect("V70 fixture loads");
+    app.load_v70_path(repo_path(
+        "game-client/crates/max_app/tests/data/save1_v70.cam",
+    ))
+    .expect("V70 fixture loads");
     app.universe_mut()
         .set_mission_category(MissionCategory::Custom);
 

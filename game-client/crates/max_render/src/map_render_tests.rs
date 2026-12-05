@@ -112,8 +112,8 @@ fn resource_markers_are_drawn_from_max_res() {
     if original_data::max_res_missing() {
         return;
     }
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAX.RES");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../origins/max-original/MAX.RES");
 
     assert!(
         path.is_file(),
@@ -173,8 +173,8 @@ fn a_surveyed_empty_cell_gets_the_circle_marker() {
     if original_data::max_res_missing() {
         return;
     }
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAX.RES");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../origins/max-original/MAX.RES");
 
     assert!(
         path.is_file(),

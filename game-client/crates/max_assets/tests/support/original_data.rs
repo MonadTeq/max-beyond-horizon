@@ -14,7 +14,9 @@ fn repo_root() -> PathBuf {
 }
 
 fn note() -> bool {
-    eprintln!("original game data is not present: place it into origins/max-original/; test skipped");
+    eprintln!(
+        "original game data is not present: place it into origins/max-original/; test skipped"
+    );
     true
 }
 
@@ -32,7 +34,9 @@ pub fn crater3_missing() -> bool {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
 
     if crate_dir.join("tests/data/CRATER_3.WRL").is_file()
-        || repo_root().join("origins/max-original/CRATER_3.WRL").is_file()
+        || repo_root()
+            .join("origins/max-original/CRATER_3.WRL")
+            .is_file()
     {
         return false;
     }

@@ -257,8 +257,9 @@ fn vectors_cover_every_flc_resource_referenced_by_max_res() {
     }
     // 71 flc-ref records of MAX.RES: the file name in each matches the set
     // from `vectors.txt` (lowercase).
-    let archive = max_assets::ResArchive::open(repo_root().join("origins/max-original").join("MAX.RES"))
-        .unwrap_or_else(|error| panic!("MAX.RES: {error}"));
+    let archive =
+        max_assets::ResArchive::open(repo_root().join("origins/max-original").join("MAX.RES"))
+            .unwrap_or_else(|error| panic!("MAX.RES: {error}"));
     let mut referenced: Vec<String> = archive
         .list()
         .iter()

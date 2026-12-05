@@ -8,7 +8,9 @@ fn original_data_missing(path: &Path) -> bool {
         return false;
     }
 
-    eprintln!("original game data is not present: place it into origins/max-original/; test skipped");
+    eprintln!(
+        "original game data is not present: place it into origins/max-original/; test skipped"
+    );
     true
 }
 
@@ -175,7 +177,8 @@ fn rejects_malformed_files() {
 )]
 #[test]
 fn parses_real_kbuy0_spw() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/KBUY0.SPW");
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/KBUY0.SPW");
 
     if original_data_missing(&path) {
         return;
@@ -376,7 +379,8 @@ fn lazy_source_rejects_malformed_files_at_open() {
 )]
 #[test]
 fn lazy_source_decodes_real_main_msc_like_the_eager_parser() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAIN_MSC.MSC");
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../origins/max-original/MAIN_MSC.MSC");
 
     if original_data_missing(&path) {
         return;

@@ -13,7 +13,9 @@ fn repo_root() -> PathBuf {
 }
 
 fn note() -> bool {
-    eprintln!("original game data is not present: place it into origins/max-original/; test skipped");
+    eprintln!(
+        "original game data is not present: place it into origins/max-original/; test skipped"
+    );
     true
 }
 
