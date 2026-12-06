@@ -757,10 +757,100 @@ The five benchmarks are re-shot from `qa/out/build-cancel`; `build-cancel.qa` an
 The setup titles (item 6, `GNW_TEXT_OUTLINE` fill) drift **below** the 1 % threshold
 (`options` 0.259 %, `planet` 0.220 %) and are not re-pinned.
 
-**Not re-baselined:** the scenarios whose assertions encode the pre-item-1 world
-(`victory`, `save-load`, `move-input`, `research-help`, `combat-tb`) and the
-`phase5_ai_determinism` **factory** scenario snapshot digest (strategy/combat/recon
-match their pins after the drive-back angle fix; only the factory scenario's AI task
-list shifts at the fixed round count). Both need an owner decision (see the
-Developer report of 2026-12-06).
+**Not re-baselined in that change:** the scenarios whose assertions encode the
+pre-item-1 world (`victory`, `save-load`, `move-input`, `research-help`,
+`combat-tb`) and the `phase5_ai_determinism` **factory** scenario snapshot digest
+(strategy/combat/recon match their pins after the drive-back angle fix; only the
+factory scenario's AI task list shifts at the fixed round count). The owner
+approved the QA re-baseline on 2026-12-06; it is recorded in the next section.
+The `factory` digest was re-pinned separately in `79624cf1` (item 2, not 3.1).
 
+## 2026-12-06 (evening) — the owner-approved re-baseline of fixes 1/3.1
+
+**Owner decision 2026-12-06:** re-baseline the golden frames and the QA scenarios
+that encode the pre-item-1 world after fixes 1 and 3.1 (commits `e18b1623` — the AI
+landing site is chosen before the resource pass — and `52688960` — the constructor's
+cancel drive-back). The QA change touches only golden frames and `.qa` scenarios:
+the oracles, the simulation and the CRC pins are untouched (the `factory` digest was
+re-pinned in `79624cf1` for item 2, separately).
+
+**The owner reason string used for every re-shot directory:**
+`AI landing on land + builder cancel drive-back (owner decision 2026-12-06)`.
+**Classification:** deliberate change (осознанное изменение).
+
+### Re-shot golden directories
+
+Run from `game-client/` after the scenario runs below:
+`cargo run -q --no-default-features -p max_app --example qa_golden_check -- ../qa/out/<set> ../qa/golden/<set> --update`;
+each set then verifies at **0 px**.
+
+| Directory | Frames | Drift before the re-shoot | Commit(s) | Note |
+|---|---:|---|---|---|
+| `ai-turn` | 4 | 1.362–1.385 % (all 4) | `8c36a015`, `e18b1623` | the AI turn closes in-core; the old top status line/stat-panel text is refreshed |
+| `sp-tb` | 3 | `turn1` 2.979 %, `turn2`/`turn4` 8.969 % | `e18b1623` | the AI's real site and the two-computer turn sequence |
+| `unit-menu` | 9 | `self-destruct-arm` 1.090 %, `...-armed` 1.023 % (others ≤ 0.947 %) | `e18b1623`, `52688960` | the dialog frames over the new-world background |
+| `preferences` | 6 | `setup-dialog` 1.289 % (others ≤ 0.761 %) | `f4f63eb7` | the setup title outline fill; refreshed with the set |
+| `upgrade` | 3 | `upgrade-done` 1.536 % (`menu` 0.508 %, `main-menu` 0.895 %) | `e18b1623`, `52688960` | the upgrade-done frame text/values |
+| `research` | 2 | `research-done` 4.748 % (`main-menu` 0.895 %) | `e18b1623` | the new AI site and the base units in the frame |
+| `allocate` | 5 | `mine-work-b` 1.021 % (others ≤ 0.953 %) | `52688960` | the builder frame after the cancel drive-back |
+| `xfer` | 4 | `menu`/`set` 1.113 %, `selected` 1.150 % (`help` 0.973 %) | `e18b1623`, `52688960` | the X-FER dialog rows over the new world |
+| `move-input` | 7 | `game-turn2` 7.393 %, `mine-selected` 1.035 % (others ≤ 0.979 %) | `866c5b4f`, `e18b1623` | the selection survives the AI turn; the turn-2 camera/units |
+| `research-help` | 10 | `help-game*` 1.116 %, `help-research`/`research-menu` 1.037 %, `research-plan` 1.075 % (others ≤ 0.451 %) | `e18b1623` | the Turn Based + default setup (scenario update) and the real AI site |
+| `production` | 30 | `production-done` 5.282 % (others ≤ 0.747 %) | `52688960` | the cancel drive-back's extra turn ticks; the final hint frame |
+| `combat-tb` | 10 | 0 px (no pixel change) | `e18b1623` | re-shot for the record; only the final assertions changed |
+| `build-cancel` | 5 | `after-turn` 1.363 %, `stopped` 1.363 % (others 0 px) | `52688960`, `e18b1623` | the builder now ends on its deployed cell (30,22); the golden from `52688960` was still one cell off the final run, so the set is refreshed here |
+
+`build-cancel` is the thirteenth directory: its five benchmarks were re-shot in
+`52688960`, but the final run still drifted by one cell, so it is included in this
+re-baseline.
+
+### Updated QA scenarios
+
+The scenarios were updated from the run logs (never by removing the property).
+
+| Scenario | Old-world assertion | New-world update | Property kept |
+|---|---|---|---|
+| `victory` | `assert victory` failed: a defeat by worth (AI 263, RED 83) | before the duration close, `select unit 0` + ten `spawn Missile Crawler` (worth 36 each) give RED 443 worth; the round limit then ranks RED first | the `Duration` limit closes the match, `WinLoss_EvaluateStatus` ranks the local team 1st, `assert victory`/`phase=Finished` and the victory screen are unchanged |
+| `save-load` | `units=29` after load, 29 after the quick save/load, 30 after the next turn | the new world has 26 units at turn 3: `units=26` in all three checks | the V70 save and the load lose no recorded unit (26 = 26), and the turn cycle continues |
+| `move-input` | a click on the unit after the AI turn re-selects it, then RMB opens `UnitStats` | a single human keeps the selection across the AI turn (`GameManager_GuiSwitchTeam`), so the click opens the unit popup: assert `unit-menu=open`, `key ESC`, then the position/angle checks; the same at the minimap return | the mouse order moves the Surveyor to (24,21)/(23,21), the angle is 2, and RMB still opens the full stats window |
+| `research-help` | `Simultaneous Moves` + `Clueless`; the base died on turn 8 | `Turn Based` + `No Limit`, default opponent (the same setup as `research.qa`); the `Clueless` click is removed | all help sections/entries, the Research Centre build, the centre allocation (`Attack 0`, `Shots 1`) and the 16-turn research tick are unchanged |
+| `combat-tb` | `assert screen=GameOver` (the AI army destroyed the three scenario units on turn 1) | the AI lands on its real site, far away: `screen=InGame`, `turn=2`, `team=RED` replace the `GameOver` check | the AI turn does not hang on the projectile/explosion (`endturn-frames<2000`) and control returns to the human |
+| `production` | `tick 6` after the cancel/re-order reached `ORDER_BUILD`; the turn-start hints `A new Training Hall`/`A new Infantry` | `tick 10` (the drive-back adds up to three turn ticks before the four 8 px steps; `build-center=yes` proves the full slide); the hints assert the actual `Begin turn 11`/`Begin turn 13` | the builder reaches the tape centre and builds; the finished building/unit is available (`unit=Training Hall`, `build-ready=yes`, `unit=Infantry`) and the `Finished building …` hint is asserted after selection |
+| `soak-100` | `Clueless` opponent | the `Clueless` click is removed (default opponent) | 100 turns still close normally (17 968 frames), the asserts `turn=21/41/61/81/101`, `screen=InGame`, memory and the V70 save are unchanged |
+
+**Why the production announcements are not asserted any more.** The port drops the
+`BuildingDone`/`Spawned` production event when the round closes
+(`game::turn::finish_turn` clears `production_events` before the next team's
+`report_turn_start_events`), so `GameManager_ReportNewUnitsMessage` renders the
+plain `Begin turn N.` and no HUD log line. This is a **pre-existing port gap**, not
+a 1/3.1 consequence (it reproduces before and after the fixes). The scenario now
+asserts the actual hint and keeps the availability property on the unit state; the
+gap is recorded here for a separate Developer fix.
+
+### Golden not re-shot: the documented pre-existing baseline drifts
+
+These sets keep their old frames; the drift is **not** from fixes 1/3.1 and is left
+as-is, as before. Their goldens predate the 2026-11-28 unit-instance names and the
+2026-12-05 selection-survival change (`866c5b4f`), so the 1 % gate stays red on
+these frames exactly as it was on the baseline.
+
+| Set | Frames (drift) | Pre-existing cause |
+|---|---|---|
+| `victory` | `victory-options` 1.552 % | the old Options screen text (documented 2026-11-28, was 1.62 %) |
+| `sp-full` | `game-moved` 2.594 %, `game-turn2`/`game-turn4` 4.975 %, `options` 1.873 %, `game-selected` 1.510 %, `game-start` 1.362 % | the kept selection/populated left panel (`866c5b4f`) and the old status/unit-name text; `game-moved`/`options` were already recorded |
+| `edge-cases` | `unicode-name` 1.894 %, `unicode-chat` 1.609 %, `second-game` 1.347 %, `game-spam` 1.093 % | the unit-instance-name overlays (2026-11-28; `edge-unicode-name` was already recorded) and the status text |
+| `hs-2` | 7 frames 1.273–1.341 % | the old top status line and panel-button captions (the same text drift as `ai-turn`, recorded 2026-12-04); hot-seat has no AI |
+
+All other sets (`ai-turn`, `allocate`, `build-cancel`, `cargo`, `combat-tb`,
+`missile-line`, `move-input`, `panels`, `preferences`, `production`, `reports`,
+`research`, `research-help`, `save-load`, `sp-tb`, `story-screens`, `unit-menu`,
+`upgrade`, `visual-screens`, `xfer`) verify at **0 px**.
+
+### Gate
+
+* `qa_run`: **26/26 scenarios PASS** (all `.qa` scripts, including `soak-100` at
+  17 968 frames); `build-site-anchor` has no golden set.
+* `qa_golden_check`: 20 sets at 0 px; the four pre-existing sets above remain
+  documented, with no new drift.
+* No oracle, simulation or CRC pin was changed; the `factory` digest re-pin stays
+  `79624cf1` (item 2).
