@@ -58,15 +58,18 @@ pub(crate) fn draw_panel_title(
     let x = rect.ulx + (rect.width - (width + 1)).max(0) / 2;
     let y = rect.uly + ((rect.height + 1) - (font.height() + 1)).max(0) / 2;
 
-    draw_text_gnw_shadowed(
+    // `GNW_TEXT_OUTLINE` is a black drop shadow under the **solid** glyph fill
+    // (`text.cpp:492-495`, `:521-523`), not the relief overwrite of
+    // `Text_TextLine`. [`draw_text_gnw_outlined`] draws the shadow copy first and
+    // the green fill on top; `Color_RGB2Color(0)` is palette index `0x00`.
+    draw_text_gnw_outlined(
         frame,
         x,
         y,
         font,
         item.text,
         palette.rgba(GREEN),
-        Rgba::rgb(0, 0, 0),
-        Rgba::rgb(0, 0, 0),
+        palette.rgba(0x00),
     );
 }
 

@@ -28,8 +28,8 @@ use max_core::enums::{PlayMode, VictoryType};
 use max_core::team::{TeamId, TeamKind};
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
 use max_render::text::{
-    draw_text_gnw, draw_text_gnw_centered, draw_text_gnw_centered_shadowed, draw_text_gnw_shadowed,
-    GnwFontId,
+    draw_text_gnw, draw_text_gnw_centered, draw_text_gnw_centered_shadowed, draw_text_gnw_outlined,
+    draw_text_gnw_shadowed, GnwFontId,
 };
 
 use crate::assets::WORLD_ASSETS;
