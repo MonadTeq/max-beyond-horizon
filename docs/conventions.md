@@ -409,8 +409,12 @@ Norms (new, summary):
   to the current one; renaming with the `.hist` suffix (example —
   `architecture/server/README.Docker.md.hist`) is allowed as an exception.
 - [N] One fact — one source: the wiki (`wiki/`, Almanac-*)
-  contains **digest guides with links** to the canon in `docs/`,
-  not copies; on wiki/canon divergence the wiki is fixed per the canon.
+  contains **navigation guides with links** to the canon in `docs/`, not
+  copies; on wiki/canon divergence the wiki is fixed per the canon. The term
+  "navigation guide" replaces the earlier wording "digest guide" (owner
+  decision D3, 2026-12-06): "digest" is reserved for the simulation's
+  CRC/state digest (`state_digest`, `replay_digest`, §2.4, §3.3) and never
+  denotes a wiki page. Design — `development/wiki-design.md` §1.3.
 - [O] `settings.jsonc` (header) — the shipped client config template;
   **comments — EN** (UTF-8 without BOM); Cyrillic stays only in
   `settings.local.jsonc` (local, gitignored) — final rule, variant 1.

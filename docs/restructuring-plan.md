@@ -105,9 +105,9 @@ rule already applies.
 | Step | Change (finding) | Risk |
 |---|---|---|
 | 2.1 | EN migration of the **key docs** (decision 1, compendium §0.2/§4.1): `AGENTS.md`, `PLAN.md`, `glossary.md`, `style-guide.md`, `domain-map.md`, `object-classifier.md`, `unit-properties.md`, `unit-name-review.md`, the role rules `development/*` — done by a **human / the Architect** (v4 Pro); `conventions.md` and `restructuring-plan.md` are already EN (pre-F1) | none |
-| 2.2 | EN migration of the **remaining `*.md`** (`analysis/*`, `architecture/*`, `qa/*`, the wiki digests `wiki/Almanac-*` (after 2.4), READMEs, `DESIGN.md` (after 2.3)): **an agent (v4 Flash) + human review**; new docs are written in EN immediately; F3 is not blocked | none |
+| 2.2 | EN migration of the **remaining `*.md`** (`analysis/*`, `architecture/*`, `qa/*`, the wiki navigation pages `wiki/Almanac-*` (after 2.4), READMEs, `DESIGN.md` (after 2.3)): **an agent (v4 Flash) + human review**; new docs are written in EN immediately; F3 is not blocked | none |
 | 2.3 | Move `game-client/crates/max_core/DESIGN.md` into `docs/development/` (№ 10) with a link from the crate | none |
-| 2.4 | Wiki deduplication (№ 14): switch `Almanac-*` to the "a guide with links to the canon" mode; owner — Technical Writer | none |
+| 2.4 | Wiki deduplication (№ 14): switch `Almanac-*` to the "navigation guide with links to the canon" mode; owner — Technical Writer. The wiki mode is **"navigation"**, not "digest" (owner decision D3, 2026-12-06): "digest" denotes the simulation's CRC/state digest (`state_digest`, `replay_digest`), not a wiki page | none |
 | 2.5 | Document the purpose of root `tests/` (№ 13) in `conventions.md` §1 and the fixtures README | none |
 | 2.6 | Record the norm "`qa/tools/*` — standalone Cargo projects" (№ 12) and clean the artifacts next to the viewer sources (`report.txt` is already gitignored — re-check, `dist/` — scratch) | none |
 | 2.7 | Add to `conventions.md` §1 a norm for the C++ vector generators `game-client/tools/*_vectors/` (№ 15): when and how they are rebuilt | none |
