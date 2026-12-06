@@ -21,7 +21,7 @@ paths into Docker correctly.
 | `host-smoke.sh` | **native host-mode smoke** (`PLAN-host-mode.md` §5 H5): spawns N headless `game-client` on 127.0.0.1 (1 `--host` + N−1 `--connect`), `--turns`, checks `desyncs=0`, `barrier_timeouts=0`, equal `shared:` digests at all clients, absence of `desync-turn*.txt`; no Horizon/Docker/live-smoke | Git Bash/Linux, a built `game-client` (`--no-default-features`), the game data in `origins/max-original/` |
 | `host-smoke.ps1` | the same on Windows (PowerShell 5.1, `Start-Process`); the same cases and asserts | Windows, Rust 1.94.0, game data |
 | `nightly.sh` | **the nightly depth channel**: `nextest --profile nightly --run-ignored all` (heavy AI grids), doctests, `art-bank` and `remaster-encode`; soak repros are excluded until the `QA-SOAK-CLOSE-HANG` fix | Rust 1.94.0, cargo-nextest; the `origins/max-original/` and `origins/max-cpp-port` data for the data gates (without them — a visible skip, the run stays green) |
-| `check_wiki.py` | **the wiki gate**: Canon blocks, the generated `_Sidebar.md`, encoding, drifting facts outside Snapshot blocks, Snapshot scope, `[[...]]` targets, flat page names and the submodule reconciliation warning; `--self-test`, `--write-sidebar`, `--json` | Python 3.10+, the `wiki` submodule |
+| `check_wiki.py` | **the wiki gate**: Canon blocks, canon-URL resolution against `git ls-files` (no network), the generated `_Sidebar.md`, encoding, drifting facts outside Snapshot blocks, Snapshot scope, `[[...]]` targets, flat page names and the submodule reconciliation warning; `--self-test`, `--write-sidebar`, `--json` | Python 3.10+, the `wiki` submodule |
 
 ## Wiki gate (`check_wiki.py`)
 
@@ -37,10 +37,13 @@ python ../cicd/scripts/check_wiki.py --write-sidebar
 python ../cicd/scripts/check_wiki.py --json build/wiki-check.json
 ```
 
-Checks: the Canon block, the generated `_Sidebar.md` (prefix sections, 45-line
-cap), UTF-8/BOM/mojibake (delegated to `check_utf8_bom.py`), drifting facts
-outside the Snapshot blocks, the Snapshot scope, `[[...]]` targets, flat page
-names, and a submodule reconciliation warning. The scheduled gate is
+Checks: the Canon block and its canon URLs (each
+`https://github.com/MonadTeq/max-beyond-horizon/blob/master/<path>` must be a
+tracked file per `git ls-files`; local, no network), the generated
+`_Sidebar.md` (prefix sections, 45-line cap), UTF-8/BOM/mojibake (delegated to
+`check_utf8_bom.py`), drifting facts outside the Snapshot blocks, the Snapshot
+scope, `[[...]]` targets, flat page names, and a submodule reconciliation
+warning. The scheduled gate is
 `.github/workflows/wiki-gate.yml` (weekly, `workflow_dispatch`, `v*` tags,
 `submodules: recursive`); a failure blocks the job. `--write-sidebar` rewrites
 only `_Sidebar.md`.

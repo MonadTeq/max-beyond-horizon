@@ -192,7 +192,7 @@ overrides the page root.
 
 | # | Implemented check | Failure |
 |---|---|---|
-| 1 | Canon block: `## Canon` (or the `**Canon:**` block under the H1) with at least one canon link; a tombstone (H1 ending in "(moved)") has none. | yes |
+| 1 | Canon block: `## Canon` (or the `**Canon:**` block under the H1) with at least one canon link; every canon URL resolves at `master` against the tracked files (`git ls-files`, no network); a tombstone (H1 ending in "(moved)") has none. | yes |
 | 2 | `_Sidebar.md` equals the generated output, lists every live page and no tombstone, and fits 45 lines. | yes |
 | 3 | UTF-8 without BOM and mojibake-free; the check reuses `check_utf8_bom.check_file`. | yes |
 | 4 | No version-shaped string, ISO date, status word or `N tests` outside a Snapshot block; `N tests` is allowed only on the four Snapshot pages. | yes |

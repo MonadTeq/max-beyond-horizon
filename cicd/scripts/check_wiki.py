@@ -5,8 +5,10 @@ Implements the mechanical checks of `docs/development/wiki-design-migration.md`
 section 7.2 for the root Markdown pages of `wiki/`:
 
 1. Canon block: every live page carries `## Canon` (or the `**Canon:**` block
-   directly under the H1) with at least one canon link; a tombstone (H1 ending
-   in "(moved)") carries no Canon block.
+   directly under the H1) with at least one canon link; every canon URL of the
+   form `https://github.com/MonadTeq/max-beyond-horizon/blob/master/<path>`
+   resolves to a tracked file (local `git ls-files`, no network); a tombstone
+   (H1 ending in "(moved)") carries no Canon block.
 2. Sidebar: `_Sidebar.md` equals the generated output, lists every live page
    and no tombstone, and fits the 45-line cap.
 3. Encoding: UTF-8 without BOM, no mojibake (reuses `check_utf8_bom.py`).
@@ -38,6 +40,7 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import unquote
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[1]
@@ -74,6 +77,11 @@ BOMS = (
 
 CANON_INLINE_RE = re.compile(r"^\s*\*\*Canon:\*\*", re.IGNORECASE)
 CANON_HEADING_RE = re.compile(r"^##\s+Canon\s*$", re.IGNORECASE)
+CANON_URL_RE = re.compile(
+    r"https://github\.com/MonadTeq/max-beyond-horizon/blob/master/([^\s<>()\[\]\"']+)",
+    re.IGNORECASE,
+)
+CANON_URL_TRAILING = ".,;:!?`'\""
 MD_LINK_RE = re.compile(r"\[[^\]]+\]\([^)]+\)")
 WIKI_LINK_RE = re.compile(r"\[\[([^\]]+)\]\]")
 MD_INLINE_LINK_RE = re.compile(r"\[[^\]]*\]\([^)]*\)")
@@ -218,12 +226,12 @@ def add_finding(
     findings.append(Finding(check, severity, page, line, message))
 
 
-def canon_block(page: Page) -> tuple[bool, int, int | None]:
-    """Return (present, link_count, line_number) for the Canon block."""
+def canon_block_lines(page: Page) -> tuple[bool, list[tuple[int, str]], int | None]:
+    """Return (present, [(zero-based line index, text)], heading line number)."""
     lines = page.lines
     h1_index = next((i for i, line in enumerate(lines) if line.startswith("# ")), None)
     if h1_index is None:
-        return False, 0, None
+        return False, [], None
 
     # Inline form: **Canon:** directly under the H1, before the first section.
     first_h2 = next(
@@ -232,16 +240,16 @@ def canon_block(page: Page) -> tuple[bool, int, int | None]:
     )
     for index in range(h1_index + 1, first_h2):
         if CANON_INLINE_RE.match(lines[index]):
-            block = [lines[index]]
+            block = [(index, lines[index])]
             cursor = index + 1
             while (
                 cursor < len(lines)
                 and lines[cursor].strip()
                 and not lines[cursor].startswith("## ")
             ):
-                block.append(lines[cursor])
+                block.append((cursor, lines[cursor]))
                 cursor += 1
-            return True, len(MD_LINK_RE.findall("\n".join(block))), index + 1
+            return True, block, index + 1
 
     # Section form: ## Canon anywhere after the H1.
     for index in range(h1_index + 1, len(lines)):
@@ -249,10 +257,19 @@ def canon_block(page: Page) -> tuple[bool, int, int | None]:
             block = []
             cursor = index + 1
             while cursor < len(lines) and not lines[cursor].startswith("## "):
-                block.append(lines[cursor])
+                block.append((cursor, lines[cursor]))
                 cursor += 1
-            return True, len(MD_LINK_RE.findall("\n".join(block))), index + 1
-    return False, 0, None
+            return True, block, index + 1
+    return False, [], None
+
+
+def canon_block(page: Page) -> tuple[bool, int, int | None]:
+    """Return (present, link_count, line_number) for the Canon block."""
+    present, block, line = canon_block_lines(page)
+    if not present:
+        return False, 0, None
+    text = "\n".join(line_text for _index, line_text in block)
+    return True, len(MD_LINK_RE.findall(text)), line
 
 
 def generate_sidebar(live_pages: list[Page]) -> tuple[str, set[str]]:
@@ -371,6 +388,45 @@ def check_canon(page: Page, findings: list[Finding]) -> None:
             line,
             "Canon block contains no canon link",
         )
+
+
+def canon_url_paths(block: list[tuple[int, str]]):
+    """Yield (line index, repository path) for the canon URLs of a block."""
+    for index, text in block:
+        for match in CANON_URL_RE.finditer(text):
+            target = match.group(1).split("#", 1)[0].split("?", 1)[0]
+            target = target.rstrip(CANON_URL_TRAILING)
+            yield index, unquote(target).lstrip("/")
+
+
+def check_canon_urls(
+    page: Page, tracked_files: set[str], findings: list[Finding]
+) -> None:
+    """Fail when a Canon-block URL does not resolve at master (local check)."""
+    if page.encoding_problems or page.stem in NON_PAGE_STEMS or page.tombstone:
+        return
+    present, block, _line = canon_block_lines(page)
+    if not present:
+        return
+    for index, path in canon_url_paths(block):
+        if not path:
+            add_finding(
+                findings,
+                1,
+                "failure",
+                page.name,
+                index + 1,
+                "canon URL has an empty repository path",
+            )
+        elif path not in tracked_files:
+            add_finding(
+                findings,
+                1,
+                "failure",
+                page.name,
+                index + 1,
+                f"canon URL path is not a tracked file at master: {path}",
+            )
 
 
 def check_encoding_page(page: Page, findings: list[Finding]) -> None:
@@ -679,16 +735,53 @@ def check_submodule(repo_root: Path, wiki_root: Path, findings: list[Finding]) -
         )
 
 
+def git_tracked_files(repo_root: Path) -> set[str] | None:
+    """Return the tracked paths of the repository index, or None on error."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repo_root), "ls-files", "-z"],
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    tracked: set[str] = set()
+    for entry in result.stdout.split(b"\0"):
+        if entry:
+            tracked.add(entry.decode("utf-8", "surrogateescape").replace("\\", "/"))
+    return tracked
+
+
 def run_checks(
-    wiki_root: Path, repo_root: Path | None, include_submodule: bool = True
+    wiki_root: Path,
+    repo_root: Path | None,
+    include_submodule: bool = True,
+    tracked_files: set[str] | None = None,
 ) -> tuple[list[Finding], int, int]:
     pages, nested = collect_pages(wiki_root)
     findings: list[Finding] = []
+
+    if tracked_files is None and repo_root is not None:
+        tracked_files = git_tracked_files(repo_root)
+        if tracked_files is None:
+            add_finding(
+                findings,
+                1,
+                "warning",
+                "<canon-url>",
+                None,
+                "cannot list the tracked files; canon URL resolution skipped",
+            )
 
     for page in pages + nested:
         check_encoding_page(page, findings)
     for page in pages:
         check_canon(page, findings)
+        if tracked_files is not None:
+            check_canon_urls(page, tracked_files, findings)
         check_drift(page, findings)
         check_snapshot_scope(page, findings)
     check_sidebar(wiki_root, pages, findings)
@@ -929,11 +1022,29 @@ def self_test() -> int:
             root / "Old-Canon.md",
             "# Old (moved)\n\n**Canon:** [PLAN](../docs/PLAN.md).\n",
         )
+        _write(
+            root / "Dev-BrokenCanonUrl.md",
+            page(
+                "Broken canon URL",
+                canon_block="**Canon:** [PLAN]("
+                "https://github.com/MonadTeq/max-beyond-horizon/blob/master/"
+                "docs/missing.md) - a broken path.\n",
+            ),
+        )
+        _write(
+            root / "Dev-GoodCanonUrl.md",
+            page(
+                "Good canon URL",
+                canon_block="**Canon:** [PLAN]("
+                "https://github.com/MonadTeq/max-beyond-horizon/blob/master/"
+                "docs/PLAN.md#L1) - a live path.\n",
+            ),
+        )
         _write(root / "docs" / "Placeholder.md", "# Placeholder\n")
         _write(root / "_Sidebar.md", "* [[Home|Home]]\n")
 
         findings, _page_count, _nested_count = run_checks(
-            root, None, include_submodule=False
+            root, None, include_submodule=False, tracked_files={"docs/PLAN.md"}
         )
         expect(_has(findings, 1, "Dev-NoCanon.md", "missing Canon"), "check 1 misses no Canon")
         expect(
@@ -943,6 +1054,14 @@ def self_test() -> int:
         expect(
             _has(findings, 1, "Old-Canon.md", "tombstone carries"),
             "check 1 misses a tombstone with Canon",
+        )
+        expect(
+            _has(findings, 1, "Dev-BrokenCanonUrl.md", "not a tracked file"),
+            "check 1 misses a broken canon URL",
+        )
+        expect(
+            not _has(findings, 1, "Dev-GoodCanonUrl.md", "canon URL"),
+            "check 1 flags a live canon URL",
         )
         expect(
             _has(findings, 2, "_Sidebar.md", "does not equal"),
@@ -990,7 +1109,10 @@ def self_test() -> int:
         for error in errors:
             print("  - " + error)
         return 1
-    print("SELF-TEST OK: clean fixture, 13 negative cases, sidebar generator (34 pages).")
+    print(
+        "SELF-TEST OK: clean fixture, 14 negative cases, "
+        "sidebar generator (34 pages)."
+    )
     return 0
 
 
