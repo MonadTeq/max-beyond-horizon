@@ -15,11 +15,11 @@ Sources: [qa-backlog](../../qa/plans/qa-backlog.md),
 [remaster-hd](../development/remaster-hd.md),
 [distro-installers](../development/distro-installers.md),
 [release-checklist](../development/release-checklist.md),
-[Hotkeys](../../wiki/Hotkeys.md), the almanacs
-[AI](../../wiki/Almanac-AI.md),
-[Art](../../wiki/Almanac-ArtRemaster.md),
-[Release](../../wiki/Almanac-Release.md),
-[Testing](../../wiki/Almanac-Testing.md) and the fresh analyses:
+[Player-Controls](https://github.com/MonadTeq/max-beyond-horizon/wiki/Player-Controls), the developer pages
+[Dev-AI](https://github.com/MonadTeq/max-beyond-horizon/wiki/Dev-AI),
+[Dev-Remaster](https://github.com/MonadTeq/max-beyond-horizon/wiki/Dev-Remaster),
+[Dev-Release](https://github.com/MonadTeq/max-beyond-horizon/wiki/Dev-Release),
+[Dev-QA-and-CI](https://github.com/MonadTeq/max-beyond-horizon/wiki/Dev-QA-and-CI) and the fresh analyses:
 [mechanics-coast-shot-splash](mechanics-coast-shot-splash.md),
 [turn24-attack-hang](turn24-attack-hang.md),
 [tape-factory-anims](tape-factory-anims.md),
@@ -63,7 +63,7 @@ The speed per shot from the same block — **implemented** 2026-12-04 (port of
 
 ## 2. Not implemented vs the original (engine/AI)
 
-### 2.1 Keyboard and control (the [Hotkeys](../../wiki/Hotkeys.md) catalog)
+### 2.1 Keyboard and control (the [Player-Controls](https://github.com/MonadTeq/max-beyond-horizon/wiki/Player-Controls) catalog)
 
 | Item | Status |
 |---|---|
@@ -74,7 +74,7 @@ The speed per shot from the same block — **implemented** 2026-12-04 (port of
 | Demo/debug keys (`Space` in demo, `Alt+Z/F3/T/D/F2`, `Ctrl+F2/F3/1..7`, QuickBuild, `Alt+C` PCX screenshot) — absent together with the debug mode | **open** |
 | Minimap: a click centers the camera — **done** ([visual-1to1-status](visual-1to1-status.md) §49.3); pan by held LMB — **open** (the symptom to be clarified) | **needs repro** |
 
-### 2.2 The AI port (deliberate deviations, [ai-port-status](ai-port-status.md), [Almanac-AI](../../wiki/Almanac-AI.md) §8)
+### 2.2 The AI port (deliberate deviations, [ai-port-status](ai-port-status.md), [Dev-AI](https://github.com/MonadTeq/max-beyond-horizon/wiki/Dev-AI) §2)
 
 | Item | Status |
 |---|---|
@@ -104,15 +104,15 @@ The speed per shot from the same block — **implemented** 2026-12-04 (port of
 
 | Item | Status | Where |
 |---|---|---|
-| Phase 3 "chrome + backgrounds: AI + acceptance" (the full AI chrome) | **open**: the chrome bank is identity/xBRZ; AI accepted only for 81 large menu pictures (hybrid, decision 2026-12-01) | [hd-art-production](../development/hd-art-production.md) §Phases 3–5; [Almanac-ArtRemaster](../../wiki/Almanac-ArtRemaster.md) §6.3 |
+| Phase 3 "chrome + backgrounds: AI + acceptance" (the full AI chrome) | **open**: the chrome bank is identity/xBRZ; AI accepted only for 81 large menu pictures (hybrid, decision 2026-12-01) | [hd-art-production](../development/hd-art-production.md) §Phases 3–5; [Dev-Remaster](https://github.com/MonadTeq/max-beyond-horizon/wiki/Dev-Remaster) §3 |
 | Phase 4 "UI/icons by hand" (40–70 h of manual work) | **open**: the 455 small pictures — xBRZ; no manual work was performed | [hd-art-production](../development/hd-art-production.md) §Order |
 | Phase 5 "fonts" | the identity atlas is **ready** (R6); optional 8–16 h polish — **not performed** | [hd-art-production](../development/hd-art-production.md) §Order |
-| Portraits: the catalog is exported (70 `P_*` + 70 FLC / 1085 frames), the client substitution is **not connected**; the owner's remaster by `unit_portrait_*` tags | **queued** (owner) | [hd-art-production](../development/hd-art-production.md) §Phase 4; [Almanac-ArtRemaster](../../wiki/Almanac-ArtRemaster.md) §6.5 |
-| The in-match chrome is not substituted: the match UI is exact nearest `×S`; the hybrid bank applies only to menus/dialogs (owner review 2026-12-01) | a deliberate decision, **queued** for a future review | [Almanac-ArtRemaster](../../wiki/Almanac-ArtRemaster.md) §6.3 |
+| Portraits: the catalog is exported (70 `P_*` + 70 FLC / 1085 frames), the client substitution is **not connected**; the owner's remaster by `unit_portrait_*` tags | **queued** (owner) | [hd-art-production](../development/hd-art-production.md) §Phase 4; [Dev-Remaster](https://github.com/MonadTeq/max-beyond-horizon/wiki/Dev-Remaster) §3 |
+| The in-match chrome is not substituted: the match UI is exact nearest `×S`; the hybrid bank applies only to menus/dialogs (owner review 2026-12-01) | a deliberate decision, **queued** for a future review | [Dev-Remaster](https://github.com/MonadTeq/max-beyond-horizon/wiki/Dev-Remaster) §3 |
 | Bloom (soft glow of the factory lights) | the design is ready, the implementation is **not started**; the §7 forks were decided by the owner 2026-12-05 → **queued** (see §5) | [bloom-design](../development/bloom-design.md) §7 |
 | AI experiments: sprites — **xBRZ 1.8** (decision after the sweep), the portrait AI experiment **rejected**, the UI hybrid — large AI + small xBRZ | accepted/rejected, recorded | [hd-art-production](../development/hd-art-production.md) §Phase 4; [ai-experiment-upscayl](../development/ai-experiment-upscayl.md) |
 | Tiles: `xbrz-locked` in the bank accepted; the AI map experiment (sheets → Real-ESRGAN anime) — an open decision | **owner decision** | [hd-art-production](../development/hd-art-production.md) §Phase 2 |
-| GPU recolor (`IndexPaletteLut` is on CPU now) and the raw GPU backend (wgpu/glow) | **open**: separate phases after R7 | [Almanac-ArtRemaster](../../wiki/Almanac-ArtRemaster.md) §2 |
+| GPU recolor (`IndexPaletteLut` is on CPU now) and the raw GPU backend (wgpu/glow) | **open**: separate phases after R7 | [Dev-Remaster](https://github.com/MonadTeq/max-beyond-horizon/wiki/Dev-Remaster) §2 |
 | Live checks of 150 % DPI and 4K | **open** ("not verified, risk") | [PLAN](../PLAN.md) §1.4.2 |
 | Sound panning (`GetPanning`) is not modeled | **open** (minor) | [visual-1to1-status](visual-1to1-status.md) §"Differences and limitations", [CHANGELOG](../../CHANGELOG.md) [Unreleased] |
 
@@ -125,7 +125,7 @@ Linux tar.xz + AppImage (`build-distro.sh`, `gate-g4.sh`); the pipeline
 `.github/workflows/release.yml` (`inventory → windows/linux → publish`, gates
 G1/G3/G4/G5.1/G5.2). Sources: [distro-installers](../development/distro-installers.md)
 §F, [release-checklist](../development/release-checklist.md) §0.1.28a,
-[Almanac-Release](../../wiki/Almanac-Release.md).
+[Dev-Release](https://github.com/MonadTeq/max-beyond-horizon/wiki/Dev-Release).
 
 **Remaining before the 0.1.28a release** (checklist [release-checklist](../development/release-checklist.md) §0.1.28a):
 
@@ -153,7 +153,7 @@ into the backlog ([qa-backlog](../../qa/plans/qa-backlog.md) §"Run-close criter
 - bloom **on by default**; the emissive set **fire + turquoise**;
   **explosions/shots** join bloom; **fuel glow** — [bloom-design](../development/bloom-design.md) §7;
 - **F1 focus** (center/select the enemy) and **selection focus at the end of the
-  turn** — owner decision 2026-12-05 (catalog [Hotkeys](../../wiki/Hotkeys.md) §5.2).
+  turn** — owner decision 2026-12-05 (catalog [Player-Controls](https://github.com/MonadTeq/max-beyond-horizon/wiki/Player-Controls) §5).
 
 ### 5.2 Awaiting the owner's decision
 
@@ -188,12 +188,12 @@ into the backlog ([qa-backlog](../../qa/plans/qa-backlog.md) §"Run-close criter
 | `production.qa` hint (turn 11) | open (pre-existing) | [golden-triage](../../qa/plans/golden-triage.md) "2026-12-05" |
 | Turn 24: turns are not handed over / ATTACKING without a shot | open, owner decision on the fork | [turn24-attack-hang](turn24-attack-hang.md) §3 |
 | The site stays when the builder dies; the factory frame without raw | open (the fixes described) | [tape-factory-anims](tape-factory-anims.md) §0 |
-| F1 — focus on the spotted enemy | queued (decided 2026-12-05) | [Hotkeys](../../wiki/Hotkeys.md) §5.2 |
-| F5–F8 / Alt+F5–F8 — screen positions | open | [Hotkeys](../../wiki/Hotkeys.md) §5.2 |
-| Arrows — map scroll | open | [Hotkeys](../../wiki/Hotkeys.md) §5.2 |
-| Shift+Done — resuming delayed attacks | open | [Hotkeys](../../wiki/Hotkeys.md) §5.2 |
-| Demo/debug keys and the debug mode | open | [Hotkeys](../../wiki/Hotkeys.md) §5.2 |
-| Minimap: pan by held LMB | needs repro | [Hotkeys](../../wiki/Hotkeys.md) §5.2 (click-centering done: [visual-1to1-status](visual-1to1-status.md) §49.3) |
+| F1 — focus on the spotted enemy | queued (decided 2026-12-05) | [Player-Controls](https://github.com/MonadTeq/max-beyond-horizon/wiki/Player-Controls) §5 |
+| F5–F8 / Alt+F5–F8 — screen positions | open | [Player-Controls](https://github.com/MonadTeq/max-beyond-horizon/wiki/Player-Controls) §5 |
+| Arrows — map scroll | open | [Player-Controls](https://github.com/MonadTeq/max-beyond-horizon/wiki/Player-Controls) §5 |
+| Shift+Done — resuming delayed attacks | open | [Player-Controls](https://github.com/MonadTeq/max-beyond-horizon/wiki/Player-Controls) §5 |
+| Demo/debug keys and the debug mode | open | [Player-Controls](https://github.com/MonadTeq/max-beyond-horizon/wiki/Player-Controls) §5 |
+| Minimap: pan by held LMB | needs repro | [Player-Controls](https://github.com/MonadTeq/max-beyond-horizon/wiki/Player-Controls) §5 (click-centering done: [visual-1to1-status](visual-1to1-status.md) §49.3) |
 | `TransporterMap` in the ferry | open (deliberate) | [ai-port-status](ai-port-status.md) A.6 |
 | Full `EvaluateAssault`, `CopyTargets`, `TaskSupportAttack` | open (deliberate) | [ai-port-status](ai-port-status.md) A.4 |
 | P7 site marking (`FindSiteForRadar`/`FindDefenseSite`/connectors) | open (deliberate) | [ai-port-status](ai-port-status.md) A.3 |
@@ -204,13 +204,13 @@ into the backlog ([qa-backlog](../../qa/plans/qa-backlog.md) §"Run-close criter
 | Phase 3: the full AI chrome | open | [hd-art-production](../development/hd-art-production.md) |
 | Phase 4: icons by hand | open | [hd-art-production](../development/hd-art-production.md) |
 | Phase 5: font polish | open (identity ready) | [hd-art-production](../development/hd-art-production.md) |
-| Portraits: the client substitution, the owner's remaster by tags | queued (owner) | [Almanac-ArtRemaster](../../wiki/Almanac-ArtRemaster.md) §6.5 |
-| The in-match chrome is not substituted (hybrid — menus only) | queued (deliberate) | [Almanac-ArtRemaster](../../wiki/Almanac-ArtRemaster.md) §6.3 |
+| Portraits: the client substitution, the owner's remaster by tags | queued (owner) | [Dev-Remaster](https://github.com/MonadTeq/max-beyond-horizon/wiki/Dev-Remaster) §3 |
+| The in-match chrome is not substituted (hybrid — menus only) | queued (deliberate) | [Dev-Remaster](https://github.com/MonadTeq/max-beyond-horizon/wiki/Dev-Remaster) §3 |
 | Bloom: implementation (default on, fire+turquoise, explosions/shots, fuel) | queued (decided 2026-12-05) | [bloom-design](../development/bloom-design.md) §7 |
 | Selection focus at the end of the turn | queued (decided 2026-12-05) | owner decision 2026-12-05 |
 | AI experiments: xBRZ sprites, portraits rejected, UI hybrid | decided (recorded) | [hd-art-production](../development/hd-art-production.md), [ai-experiment-upscayl](../development/ai-experiment-upscayl.md) |
 | The AI tile experiment (Real-ESRGAN anime) | owner decision | [hd-art-production](../development/hd-art-production.md) §Phase 2 |
-| GPU recolor / GPU backend (after R7) | open (plan) | [Almanac-ArtRemaster](../../wiki/Almanac-ArtRemaster.md) §2 |
+| GPU recolor / GPU backend (after R7) | open (plan) | [Dev-Remaster](https://github.com/MonadTeq/max-beyond-horizon/wiki/Dev-Remaster) §2 |
 | 150 % DPI / 4K — live checks | open (risk) | [PLAN](../PLAN.md) §1.4.2 |
 | Sound panning (`GetPanning`) | open (minor) | [visual-1to1-status](visual-1to1-status.md), [CHANGELOG](../../CHANGELOG.md) [Unreleased] |
 | Release 0.1.28a: tag/run/publish | open (the procedure is ready) | [release-checklist](../development/release-checklist.md) §0.1.28a |

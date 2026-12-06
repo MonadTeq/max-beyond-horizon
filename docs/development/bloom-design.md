@@ -660,7 +660,7 @@ at the fuel trucks glows green moderately. The acceptance — an owner decision.
    (`GameManager_GuiSwitchTeam`/`UpdatePanelButtons`, `turn_selection.rs`).
    **F1** — the owner decision of 2026-12-05: centers the camera on the last
    spotted enemy and selects it while it is visible (`f1_spotted_enemy.rs`,
-   `Hotkeys.md` §5.2).
+   [Player-Controls](https://github.com/MonadTeq/max-beyond-horizon/wiki/Player-Controls) §5).
 
 ## 8. Shader regeneration
 
