@@ -1,7 +1,7 @@
 # QA Backlog (by area)
 
 The living defect journal of the manual run. Areas: the economy, the combat system,
-the visuals. Status: 🔴 open / ✅ fixed / 🟡 awaiting the owner's check.
+the visuals, the network (host mode). Status: 🔴 open / ✅ fixed / 🟡 awaiting the owner's check.
 **Priority: BLOCKER (the game does not run) / IMPORTANT (runs, but wrongly) / COSMETIC (a trifle).**
 
 The defect record format: **the symptom (how it should be → what it is now)** + priority + area + commit.
@@ -117,6 +117,114 @@ The defect record format: **the symptom (how it should be → what it is now)** 
   - **Reproduction:** lift `#[ignore]` and run
     `cargo test -p max_app --test soak short_headless_soak_completes_and_is_deterministic`
     (the `origins/max-original/` data is needed).
+
+## 6. The network (host mode)
+
+### Open
+
+- 🔴 **QA-CRC45-HOST-1 — the `CRC 45` desync on the first turn of a `--host`/`--connect`
+  match** (BLOCKER, host mode/determinism) — the peers build **different starting
+  worlds**, so the packet-45 barrier reports a desync before any player order; the
+  23/24/49 audit fires and the match ends after turn 1 even with `--turns 10`.
+  Follow-up of the SRE observation in `docs/qa/telemetry-live-check-2026-12-06.md` §5.4.
+  - **Expected:** at the end of turn 1 every peer's `crc16` is equal (`crc_matches`),
+    no `CRC 45 … десинк` line, no `desync-turn1.txt`, and the match reaches the
+    `--turns` limit (`PLAN-host-mode.md` §5 H3 gate (a), `cicd/scripts/host-smoke.ps1`).
+  - **Now:** each peer computes its own checksum — 2 players on the default scenario:
+    host `0xE135` vs guest `0x7035`; the host's audit reports **10 mismatched units of
+    16**; both processes log `партия завершена (check_end_game_conditions)` after one
+    turn.
+  - **Reproducibility:** **16/16** two-peer runs (6 with `--debug-trace`, 10 without,
+    including 2 on a build without the `telemetry` feature) and **1/1** three-peer run
+    (all three peers differ). Deterministic: the values repeat run to run.
+  - **Repro** (repository root, the SRE flags from the telemetry live check §6, run 4):
+    ```powershell
+    cargo build -p max_app --no-default-features --features sdl-from-source,telemetry --bin maxgame   # cwd game-client
+    # host (one shell), guest (another); MAXBRH_LOG_FILE keeps the logs apart:
+    $env:MAXBRH_LOG_FILE="qa\out\crc45\host.log"
+    .\game-client\target\debug\maxgame.exe --host --listen 127.0.0.1 --host-port 31554 `
+        --min-players 2 --turns 1 --debug-trace
+    $env:MAXBRH_LOG_FILE="qa\out\crc45\guest.log"
+    .\game-client\target\debug\maxgame.exe --connect 127.0.0.1:31554 --turns 1 --debug-trace
+    ```
+    A self-contained runner for the whole matrix (logs, audit report harvesting) is
+    `qa/out/crc45-host-1/`-producing (see the artifacts below); the default
+    `logs/maxgame.log` is **shared** by both processes, which is why the original SRE
+    log interleaves the two peers — without `MAXBRH_LOG_FILE` the evidence cannot be
+    attributed to a process.
+  - **Evidence** (the line numbers are stable across the batch: `without-trace`
+    is identical in runs 1–3; `with-trace` is identical in runs 1–5 except `run3`,
+    where one extra lobby line puts the guest's CRC 45 at `guest.log:21`):
+    | Run | Peer | Log line | Message |
+    |---|---|---|---|
+    | `qa/out/crc45-host-1/with-trace/run1` | host | `host.log:20` | `local_team=0 … team_types=[Player, Remote, None, None]` |
+    | | host | `host.log:24` | `CRC 45: свой 0xE135, у пиров [1:0x7035] — десинк` |
+    | | guest | `guest.log:15` | `local_team=1 … team_types=[Remote, Player, None, None]` |
+    | | guest | `guest.log:20` | `CRC 45: свой 0x7035, у пиров [0:0xE135] — десинк` |
+    | | guest | `guest.log:21-30` | audit: `8203/8201/8202 отсутствует в локальном мире`; `8209–8215` differ in `unit_type`, `unit_id`, `grid_x/y`, `hits`, `speed`, `shots`, `ammo` |
+    | | host | `host.log:28` | `партия завершена (check_end_game_conditions)` |
+    | `qa/out/crc45-host-1/without-trace/run1` | host | `host.log:23` | the same `0xE135` vs `0x7035`, lines 4 lower (no OTLP init line) |
+    | `qa/out/crc45-host-1/v1-two-guests` | host | `host.log` | `свой 0x280E, у пиров [1:0x644C, 2:0x34D5]` — **three** different worlds |
+  - **Localization (logs + oracle `remote.cpp`/`crc_barrier_for`):** the packet-45
+    checksum is `max_core::crc::state_checksum` (`game_manager.cpp:2327/2356`, the
+    units of every `team_type != NONE` team); `max_net::session::projection::crc_barrier_for`
+    (`projection.rs:14-24`) only wraps it, and `NetworkDispatcher::crc_matches`
+    (`dispatcher.rs:256-259`) compares the local value with the stored peer values, so
+    the wire path and the comparison are symmetric — the divergence is already in the
+    **starting units**. The checksum is a function of the peer's own slot, not of the
+    data flow: moving the host to slot 1 and the guest to slot 0 **swaps the values
+    exactly** (`v6-swapped-teams`: host `0x7035`, guest `0xE135`; audit `units=12
+    mismatches=6`).
+    | Scenario | Peers | Slot 0 | Slot 1 | Slot 2 |
+    |---|---|---|---|---|
+    | SNOW_1, seed 0 | 2 | `0xE135` | `0x7035` | — |
+    | SNOW_1, seed 4242 | 2 | `0x2136` | `0x7035` | — |
+    | GREEN_1, seed 4242 | 2 | `0x2B5F` | `0xCB34` | — |
+    | GREEN_1, seed 0 | 2 | `0x4052` | `0xCB34` | — |
+    | SNOW_1, seed 0 | 3 | `0x280E` | `0x644C` | `0x34D5` |
+    The slot-1 value is the same for both SNOW_1 seeds, while slot 0 changes with the
+    seed. The AI loadout roll draws from the match RNG (`Randomizer::new(config.seed)`,
+    `boot.rs:200`), so the exact per-slot split — which team is rolled and which keeps
+    the fixed loadout — is an open detail for the Developer (it does not change the
+    repro or the conclusion).
+  - **Assumption (for the Developer, not verified by a fix):** the world builder types
+    every team except the local one as `TeamKind::Computer` —
+    `game-client/crates/max_app/src/boot.rs:126-136`
+    (`team_kinds[index] = if start.team == config.player_team { Player } else { Computer }`)
+    — and then runs `Ai_SetupStrategy` for every `Computer` slot (`boot.rs:245-257`) and
+    an AI-rolled loadout for it (`max_core/src/deploy.rs:724-758`, the non-interactive
+    branch `boot.rs:330-338`). `NewGameConfig::human_teams`, filled by
+    `App::initialize_game` (`game-client/crates/max_app/src/net/game.rs:69-76`), is not
+    consulted there; the `is_human_team` helper (`boot.rs:13-15`) is used only in the
+    `interactive` branch (`boot.rs:218`, `boot.rs:275`). Each peer therefore runs the AI
+    setup for exactly the teams that are *not its own*, and the local slot is the only
+    input that differs between the peers: the packet-30 settings are otherwise identical
+    (`lobby-identity` lines of both logs). The **host-side** world is the one that
+    changed against the documented baseline (see the impact below), so the bisect
+    should start at the world-build call path, not at the barrier/driver.
+  - **Impact:** `PLAN-host-mode.md` §5 H3 gate (a) "CRC 45 converges" and the H5
+    `host-smoke` gate (`desyncs=0`, no `desync-turn*.txt`) are red; a 2- or 3-player
+    host-mode match cannot play past turn 1. **The last documented PASS** — 10 turns,
+    `desyncs=0`, one common `crc45=0xCB34` (`docs/analysis/render-modern-systems.md:157`,
+    `docs/analysis/visual-1to1-status.md:6549`, 2026-11-29) — no longer holds: on the
+    same invocation (`--world 12 --seed 4242` + `-Clients 2`) the guest still gives
+    `0xCB34` while the host gives `0x2B5F`.
+  - **Telemetry is not a factor:** 6/6 runs with `--debug-trace` and 10/10 without
+    (2 of them on `--no-default-features`, no `telemetry` feature, no SDL) give the
+    same values, so neither the flag, the OTLP pipeline, the resource sampler nor the
+    instrumented build influences the defect. The SRE conclusion "the telemetry path is
+    CRC-neutral" holds; this is a host-mode determinism defect.
+  - **Artifacts:** `qa/out/crc45-host-1/` — `pilot-with-trace/run1`,
+    `with-trace/run1..5`, `without-trace/run1..3` (`host.log`, `guest.log`, `*.out`,
+    `desync-turn1.txt`), plus the scenario variants `v1-two-guests` … `v8-restored-telemetry`;
+    the runners are the untracked scripts `.tmp/crc45/repro.ps1` and
+    `.tmp/crc45/variant.ps1`.
+  - **Closing criteria:** two and three headless peers agree at CRC 45 for ≥ 10 turns on
+    SNOW_1/seed 0 and GREEN_1/seed 4242 with `desyncs=0` and no audit report; a
+    regression test builds the world for two different `player_team` values from the
+    same lobby settings and requires identical `snapshot_bytes`; `host-smoke.ps1
+    -Clients 2` and `-Clients 3` are green again. Oracles untouched; no fix is applied
+    as part of this ticket.
 
 ---
 
