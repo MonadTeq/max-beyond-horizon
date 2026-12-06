@@ -194,8 +194,8 @@ impl OrderRejectReason {
 /// The aggregated history a resynced [`PlayerView`] carries (§4.6.4 item 3).
 ///
 /// A function of the visible history only: the totals of
-/// [`AiVisibleEvent::AttackAggregate`] and [`AiVisibleEvent::ResourceOpenAggregate`]
-/// plus the loss counters of the slot.
+/// [`AiVisibleEvent::AttackAggregate`], [`AiVisibleEvent::ResourceOpenAggregate`] and
+/// [`AiVisibleEvent::EnemyCompositionAggregate`] plus the loss counters of the slot.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewHistory {
     /// Length of the window, in ticks (≥ the watchdog window).
@@ -210,6 +210,19 @@ pub struct ViewHistory {
     /// Own units disabled by sabotage since the stream started (a running total; the
     /// individual actions are the `Sabotage` events).
     pub own_units_disabled: u32,
+    /// CG-2: the **visible enemy census** per `(team, unit type)` — how many units of the
+    /// type the slot has ever seen and when one was last visible.
+    ///
+    /// The census is the hard dependency of the strategic layer's `enemy_pressure`
+    /// (`docs/ai/strategic-layer-gaps.md` §2 CG-2, `docs/ai/glossary.md`): the
+    /// "the enemy went air" trigger cannot be derived from a per-id fog memory alone,
+    /// because that memory dies with the driver state. `seen` is cumulative and
+    /// `last_seen_seq` is the freshness stamp the evaluator time-decays by; the census
+    /// is **not** trimmed with the attack/resource window (the composition history is
+    /// the point), it is reset only by a new stream. Additive (N10): a consumer that
+    /// does not need it reads an empty list.
+    #[serde(default)]
+    pub enemy_composition: Vec<ViewEnemyComposition>,
     /// `seq` of the last observation the history was updated from.
     pub last_seq: u64,
 }
@@ -227,6 +240,25 @@ pub struct ViewAttackHistory {
     pub first_seq: u64,
     /// `seq` of the last attack of the window.
     pub last_seq: u64,
+}
+
+/// One per-type enemy census record of [`ViewHistory`] (CG-2).
+///
+/// The visible analog of the built-in AI's spotted-unit census: `seen` counts the units
+/// of the type the slot has ever observed (a unit is counted once — on the observation
+/// that first shows it), `last_seen_seq` is the `seq` of the last observation that showed
+/// any unit of the type, and `team` keeps the census per opponent (a team never forgets
+/// which team fields what).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ViewEnemyComposition {
+    /// The unit type.
+    pub unit_type: UnitType,
+    /// The team that fields it.
+    pub team: TeamId,
+    /// How many units of this type the slot has ever seen.
+    pub seen: u16,
+    /// `seq` of the last observation that showed a unit of this type.
+    pub last_seen_seq: u64,
 }
 
 /// One "resource opened at `opened_seq`" record of [`ViewHistory`].
@@ -279,6 +311,26 @@ impl ViewHistory {
             .iter()
             .map(|record| (record.grid.x, record.grid.y))
             .collect()
+    }
+
+    /// CG-2: the census record of `(team, unit_type)`, if the slot has seen one.
+    pub fn enemy_composition_of(
+        &self,
+        team: TeamId,
+        unit_type: UnitType,
+    ) -> Option<&ViewEnemyComposition> {
+        self.enemy_composition
+            .iter()
+            .find(|record| record.team == team && record.unit_type == unit_type)
+    }
+
+    /// CG-2: total units of every type the slot has seen on `team`.
+    pub fn enemy_seen_of(&self, team: TeamId) -> u32 {
+        self.enemy_composition
+            .iter()
+            .filter(|record| record.team == team)
+            .map(|record| u32::from(record.seen))
+            .sum()
     }
 }
 

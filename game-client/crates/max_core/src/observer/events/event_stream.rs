@@ -15,6 +15,9 @@ pub struct AiEventStream {
     seq: u64,
     previous: Option<PlayerView>,
     history: ViewHistory,
+    /// CG-2: the enemy unit ids already counted in the census, so a unit that leaves the
+    /// fog and returns is not counted twice (the census counts units, not sightings).
+    census_ids: BTreeSet<u16>,
 }
 
 impl AiEventStream {
@@ -30,6 +33,7 @@ impl AiEventStream {
             seq: 0,
             previous: None,
             history: ViewHistory::new(window_ticks),
+            census_ids: BTreeSet::new(),
         }
     }
     /// The slot this stream projects.
@@ -69,6 +73,7 @@ impl AiEventStream {
     pub fn reset(&mut self) {
         self.previous = None;
         self.history = ViewHistory::new(self.window_ticks);
+        self.census_ids.clear();
         self.seq = 0;
     }
     /// The delta between the previous observation and `view` at state version `seq`.
@@ -94,6 +99,7 @@ impl AiEventStream {
         self.industry_events(view, seq, &mut events);
         self.resource_events(view, seq, &mut events);
         self.attack_aggregates(view, seq, &mut events);
+        self.enemy_composition(view, seq, &mut events);
 
         self.history.own_units_disabled = self.history.own_units_disabled.saturating_add(disabled);
         self.history.trim(seq);
@@ -532,6 +538,95 @@ impl AiEventStream {
                 window_ticks: self.window_ticks,
                 first_seq: record.first_seq,
                 last_seq: record.last_seq,
+            });
+        }
+    }
+    /// CG-2: accumulates the visible enemy census per `(team, unit type)`.
+    ///
+    /// The census counts **units, not sightings**: a unit is counted on the observation
+    /// that first shows it (the id set of the stream remembers it), and the type's
+    /// freshness stamp moves with every observation that shows any of its units. The
+    /// running totals are written into [`ViewHistory::enemy_composition`] on **every**
+    /// observation, including the first (a resync view therefore carries the census of
+    /// the whole match); an [`AiVisibleEvent::EnemyCompositionAggregate`] is emitted only
+    /// when the census grows and only from the second observation — the first
+    /// observation's composition is the baseline the history already carries, so a
+    /// consumer is not flooded with "everything is new" facts.
+    pub(crate) fn enemy_composition(
+        &mut self,
+        view: &PlayerView,
+        seq: u64,
+        out: &mut Vec<AiVisibleEvent>,
+    ) {
+        // The visible keys, sorted by (team, type): the history order is deterministic.
+        let mut keys: BTreeMap<(u8, u8), (TeamId, UnitType)> = BTreeMap::new();
+        for unit in &view.visible_units {
+            if is_mine(unit.unit_type) {
+                continue;
+            }
+
+            keys.insert(
+                (unit.team.0, unit.unit_type as u8),
+                (unit.team, unit.unit_type),
+            );
+        }
+
+        let mut grown: Vec<ViewEnemyComposition> = Vec::new();
+
+        for (team, unit_type) in keys.into_values() {
+            let mut added = 0u16;
+
+            for unit in view.visible_units.iter().filter(|unit| {
+                unit.team == team && unit.unit_type == unit_type && !is_mine(unit.unit_type)
+            }) {
+                if self.census_ids.insert(unit.id) {
+                    added = added.saturating_add(1);
+                }
+            }
+
+            let record = match self
+                .history
+                .enemy_composition
+                .iter_mut()
+                .find(|record| record.team == team && record.unit_type == unit_type)
+            {
+                Some(record) => record,
+                None => {
+                    self.history.enemy_composition.push(ViewEnemyComposition {
+                        unit_type,
+                        team,
+                        seen: 0,
+                        last_seen_seq: seq,
+                    });
+
+                    self.history
+                        .enemy_composition
+                        .sort_by_key(|record| (record.team.0, record.unit_type as u8));
+
+                    self.history
+                        .enemy_composition
+                        .iter_mut()
+                        .find(|record| record.team == team && record.unit_type == unit_type)
+                        .expect("the record was just inserted")
+                }
+            };
+
+            record.seen = record.seen.saturating_add(added);
+            record.last_seen_seq = seq;
+
+            if added > 0 && self.previous.is_some() {
+                grown.push(*record);
+            }
+        }
+
+        // Deterministic order: the keys were iterated sorted.
+        for record in grown {
+            out.push(AiVisibleEvent::EnemyCompositionAggregate {
+                seq,
+                unit_type: record.unit_type,
+                team: record.team,
+                seen: record.seen,
+                last_seen_seq: record.last_seen_seq,
             });
         }
     }

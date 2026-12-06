@@ -167,6 +167,17 @@ pub fn event_line(event: &AiVisibleEvent) -> String {
             grid.x,
             grid.y
         ),
+        AiVisibleEvent::EnemyCompositionAggregate {
+            seq,
+            unit_type,
+            team,
+            seen,
+            last_seen_seq,
+        } => format!(
+            "{seq} enemyCensus {} {} seen={seen} last={last_seen_seq}",
+            token_of(*unit_type),
+            slot_label(*team)
+        ),
     }
 }
 

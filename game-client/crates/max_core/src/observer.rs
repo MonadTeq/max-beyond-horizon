@@ -61,9 +61,9 @@ pub mod events;
 
 pub use events::{
     filter_for_ai, ticks_for_millis, AiEventFilterReport, AiEventStream, AiVisibleEvent,
-    AiVisibleEventKind, DroppedAiEvent, OrderRejectReason, ViewAttackHistory, ViewHistory,
-    ViewPhaseKind, ViewResourceHistory, AI_EVENT_SCHEMA_VERSION, DEFAULT_HISTORY_WINDOW_TICKS,
-    DEFAULT_WATCHDOG_MILLIS,
+    AiVisibleEventKind, DroppedAiEvent, OrderRejectReason, ViewAttackHistory, ViewEnemyComposition,
+    ViewHistory, ViewPhaseKind, ViewResourceHistory, AI_EVENT_SCHEMA_VERSION,
+    DEFAULT_HISTORY_WINDOW_TICKS, DEFAULT_WATCHDOG_MILLIS,
 };
 
 /// Version of the [`PlayerView`] schema (`DriverApiVersion` companion, N10).

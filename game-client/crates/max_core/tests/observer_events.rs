@@ -70,6 +70,7 @@ fn kinds(events: &[AiVisibleEvent]) -> Vec<&'static str> {
             OrderRejected => "OrderRejected",
             AttackAggregate => "AttackAggregate",
             ResourceOpenAggregate => "ResourceOpenAggregate",
+            EnemyCompositionAggregate => "EnemyCompositionAggregate",
         })
         .collect()
 }

@@ -207,6 +207,27 @@ pub enum AiVisibleEvent {
         /// `seq` the cell became visible to the slot.
         opened_seq: u64,
     },
+    /// CG-2 aggregate: the visible **enemy census of one type** grew or was refreshed.
+    ///
+    /// The strategic layer's hard dependency (`docs/ai/strategic-layer-gaps.md` §2
+    /// CG-2): the "the enemy went air" trigger needs a per-type census that survives
+    /// the per-id fog memory, and the built-in AI's own spotted-unit census is not part
+    /// of the observation. The aggregate is derivable from the visible units (N12) and
+    /// its running totals live in [`super::ViewHistory::enemy_composition`], so a lost
+    /// event does not lose the history. Additive (N10): an event consumer that does not
+    /// know the variant ignores it, and [`AiVisibleEventKind`] keeps the old values.
+    EnemyCompositionAggregate {
+        /// State version.
+        seq: u64,
+        /// The type the census counts.
+        unit_type: UnitType,
+        /// The team that fields it.
+        team: TeamId,
+        /// Units of the type the slot has ever seen (cumulative).
+        seen: u16,
+        /// `seq` of the last observation that showed a unit of the type.
+        last_seen_seq: u64,
+    },
 }
 
 /// The discriminator of [`AiVisibleEvent`] (journals, tests, blackboard queries).
@@ -241,6 +262,8 @@ pub enum AiVisibleEventKind {
     AttackAggregate,
     /// [`AiVisibleEvent::ResourceOpenAggregate`].
     ResourceOpenAggregate,
+    /// [`AiVisibleEvent::EnemyCompositionAggregate`] (CG-2).
+    EnemyCompositionAggregate,
 }
 
 impl AiVisibleEvent {
@@ -260,7 +283,8 @@ impl AiVisibleEvent {
             | Self::Chat { seq, .. }
             | Self::OrderRejected { seq, .. }
             | Self::AttackAggregate { seq, .. }
-            | Self::ResourceOpenAggregate { seq, .. } => *seq,
+            | Self::ResourceOpenAggregate { seq, .. }
+            | Self::EnemyCompositionAggregate { seq, .. } => *seq,
         }
     }
     /// The discriminator of this event.
@@ -280,6 +304,7 @@ impl AiVisibleEvent {
             Self::OrderRejected { .. } => AiVisibleEventKind::OrderRejected,
             Self::AttackAggregate { .. } => AiVisibleEventKind::AttackAggregate,
             Self::ResourceOpenAggregate { .. } => AiVisibleEventKind::ResourceOpenAggregate,
+            Self::EnemyCompositionAggregate { .. } => AiVisibleEventKind::EnemyCompositionAggregate,
         }
     }
     /// Whether the fact is a **host** fact rather than a projection fact.
@@ -453,6 +478,31 @@ impl AiVisibleEvent {
 
                 if !visible {
                     return Err("the opened resource is not visible in the view");
+                }
+
+                Ok(())
+            }
+            Self::EnemyCompositionAggregate {
+                unit_type,
+                team,
+                seen,
+                last_seen_seq,
+                seq,
+                ..
+            } => {
+                if *seen == 0 {
+                    return Err("the census aggregate counts no unit");
+                }
+                if *last_seen_seq > *seq {
+                    return Err("the census aggregate is fresher than its own seq");
+                }
+
+                let visible = view.visible_units.iter().any(|unit| {
+                    unit.team == *team && unit.unit_type == *unit_type && !is_mine(unit.unit_type)
+                });
+
+                if !visible {
+                    return Err("the census type is not visible in the view");
                 }
 
                 Ok(())

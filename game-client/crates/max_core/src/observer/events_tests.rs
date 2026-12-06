@@ -12,7 +12,8 @@ use crate::enums::{GameStateType, PlayMode, UnitOrder, UnitOrderState, UnitType}
 use crate::geo::Point;
 use crate::map::{team_visibility_bit, ResourceKind, ResourceMapEntry};
 use crate::observer::events::{
-    filter_for_ai, AiEventStream, AiVisibleEvent, OrderRejectReason, ViewHistory, ViewPhaseKind,
+    filter_for_ai, AiEventStream, AiVisibleEvent, AiVisibleEventKind, OrderRejectReason,
+    ViewHistory, ViewPhaseKind,
 };
 use crate::observer::PlayerView;
 use crate::team::{TeamId, TeamKind};
@@ -60,7 +61,9 @@ fn kinds(events: &[AiVisibleEvent]) -> Vec<&'static str> {
             10 => "Chat",
             11 => "OrderRejected",
             12 => "AttackAggregate",
-            _ => "ResourceOpenAggregate",
+            13 => "ResourceOpenAggregate",
+            14 => "EnemyCompositionAggregate",
+            other => panic!("unknown event kind {other}"),
         })
         .collect()
 }
@@ -126,7 +129,10 @@ fn an_enemy_that_becomes_visible_is_spotted_with_the_fields_of_the_view() {
 
     let events = stream.observe(&view(&universe, TeamId::RED), 2);
 
-    assert_eq!(kinds(&events), vec!["EnemySpotted"]);
+    assert_eq!(
+        kinds(&events),
+        vec!["EnemySpotted", "EnemyCompositionAggregate"]
+    );
 
     match &events[0] {
         AiVisibleEvent::EnemySpotted {
@@ -256,7 +262,10 @@ fn a_captured_own_unit_is_reported_as_sabotage() {
 
     // The captured unit is *also* a newly visible enemy: the delta reports both facts,
     // and the `Sabotage` one is what tells the slot that it was a capture, not a loss.
-    assert_eq!(kinds(&events), vec!["Sabotage", "EnemySpotted"]);
+    assert_eq!(
+        kinds(&events),
+        vec!["Sabotage", "EnemySpotted", "EnemyCompositionAggregate"]
+    );
 
     match &events[0] {
         AiVisibleEvent::Sabotage {
@@ -640,4 +649,130 @@ fn the_stream_does_not_look_at_the_units_own_order_state() {
         events.is_empty(),
         "an order change is not an event; the snapshot carries it: {events:?}"
     );
+}
+
+/// CG-2: the census counts **units**, not sightings, and never counts a minefield.
+#[test]
+fn the_enemy_census_counts_units_once_and_ignores_mines() {
+    let mut universe = world();
+    let first = universe
+        .spawn_unit(UnitType::Tank, TeamId::GREEN, Point::new(40, 40), 0)
+        .expect("first enemy tank");
+    let second = universe
+        .spawn_unit(UnitType::Tank, TeamId::GREEN, Point::new(42, 40), 0)
+        .expect("second enemy tank");
+    let mine = universe
+        .spawn_unit(UnitType::LandMine, TeamId::GREEN, Point::new(44, 40), 0)
+        .expect("enemy minefield");
+
+    for unit in [first, second, mine] {
+        universe.unit_mut(unit).expect("enemy unit").visible_to_team[TeamId::RED.0 as usize] = true;
+    }
+
+    let mut stream = AiEventStream::new(TeamId::RED);
+
+    // The first observation seeds the baseline without an aggregate event.
+    let events = stream.observe(&view(&universe, TeamId::RED), 1);
+
+    assert!(
+        events
+            .iter()
+            .all(|event| event.kind() != AiVisibleEventKind::EnemyCompositionAggregate),
+        "the first observation is the baseline: {events:?}"
+    );
+    let record = stream
+        .history()
+        .enemy_composition_of(TeamId::GREEN, UnitType::Tank)
+        .expect("the tanks are in the census");
+    assert_eq!(record.seen, 2);
+    assert_eq!(record.last_seen_seq, 1);
+    assert!(
+        stream
+            .history()
+            .enemy_composition_of(TeamId::GREEN, UnitType::LandMine)
+            .is_none(),
+        "a minefield is not a fielded unit type"
+    );
+
+    // The tanks leave the fog: the census keeps them, only the freshness is untouched.
+    for unit in [first, second] {
+        universe.unit_mut(unit).expect("enemy unit").visible_to_team = [false; 5];
+    }
+    let events = stream.observe(&view(&universe, TeamId::RED), 2);
+    assert!(
+        events
+            .iter()
+            .all(|event| event.kind() != AiVisibleEventKind::EnemyCompositionAggregate),
+        "leaving the fog does not grow the census: {events:?}"
+    );
+
+    // A third tank appears: the census grows once, and the aggregate carries the total.
+    let third = universe
+        .spawn_unit(UnitType::Tank, TeamId::GREEN, Point::new(46, 40), 0)
+        .expect("third enemy tank");
+    universe
+        .unit_mut(third)
+        .expect("enemy unit")
+        .visible_to_team[TeamId::RED.0 as usize] = true;
+
+    let events = stream.observe(&view(&universe, TeamId::RED), 3);
+    let aggregate = events
+        .iter()
+        .find_map(|event| match event {
+            AiVisibleEvent::EnemyCompositionAggregate {
+                unit_type,
+                team,
+                seen,
+                last_seen_seq,
+                ..
+            } => Some((*unit_type, *team, *seen, *last_seen_seq)),
+            _ => None,
+        })
+        .expect("a new unit of a known type grows the census");
+
+    assert_eq!(aggregate, (UnitType::Tank, TeamId::GREEN, 3, 3));
+    assert_eq!(
+        stream
+            .history()
+            .enemy_composition_of(TeamId::GREEN, UnitType::Tank)
+            .expect("census record")
+            .seen,
+        3
+    );
+
+    // A resync view carries the census: the resync is the whole point of the aggregate.
+    let resynced = stream.with_history(view(&universe, TeamId::RED));
+    assert_eq!(
+        resynced
+            .history
+            .enemy_composition_of(TeamId::GREEN, UnitType::Tank)
+            .expect("census record")
+            .seen,
+        3
+    );
+    assert_eq!(resynced.history.enemy_seen_of(TeamId::GREEN), 3);
+}
+
+/// CG-2: the aggregate is derivable from the view (N12) and a foreign census is dropped.
+#[test]
+fn a_census_aggregate_without_a_visible_unit_is_dropped() {
+    let universe = world();
+    let view = view(&universe, TeamId::RED);
+    let event = AiVisibleEvent::EnemyCompositionAggregate {
+        seq: 1,
+        unit_type: UnitType::Fighter,
+        team: TeamId::GREEN,
+        seen: 3,
+        last_seen_seq: 1,
+    };
+
+    assert!(
+        event.derivable_from(&view).is_err(),
+        "an air fleet the view does not show must not pass the filter"
+    );
+
+    let report = crate::observer::filter_for_ai(&view, [event]);
+
+    assert_eq!(report.kept_count(), 0);
+    assert_eq!(report.dropped_count(), 1);
 }
