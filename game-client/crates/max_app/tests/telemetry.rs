@@ -1,5 +1,5 @@
 //! Category: telemetry
-//! Property rows: PR-T-001, PR-T-002, PR-T-003, PR-T-005, PR-T-006 (docs/qa/property-registry.md §7).
+//! Property rows: PR-T-001–PR-T-009 (docs/qa/property-registry.md §7).
 //!
 //! Ar9 telemetry gates (`docs/qa/test-infrastructure-design.md` §11.7) and the
 //! metric verification rows of `docs/qa/telemetry-catalog.md` §6:
@@ -22,6 +22,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[cfg(feature = "telemetry")]
+use max_core::enums::AiStrategy;
 use max_core::enums::{GameStateType, PlayMode, Surface, TeamClan, UnitType};
 use max_core::geo::Point;
 #[cfg(feature = "telemetry")]
@@ -34,6 +36,17 @@ use tracing::Subscriber;
 use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 use tracing_subscriber::registry;
+
+/// Serializes the tests that install a process-global subscriber or meter
+/// provider. nextest runs every test in its own process, so this only matters
+/// under a plain `cargo test` run; it costs nothing and removes the race.
+static GLOBAL_LOCK: Mutex<()> = Mutex::new(());
+
+fn global_lock() -> std::sync::MutexGuard<'static, ()> {
+    GLOBAL_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 // ---------------------------------------------------------------------------
 // A scoped capture layer (tests only: no exporter, no background task)
@@ -156,10 +169,45 @@ fn scenario() -> GameUniverse {
 }
 
 // ---------------------------------------------------------------------------
+// Export endpoints (§4.1/§11.7.4)
+// ---------------------------------------------------------------------------
+
+/// PR-T-004: the exporter needs a full per-signal URL. A bare base makes every
+/// POST land on `/`, which a Prometheus OTLP receiver rejects.
+#[test]
+fn signal_endpoints_append_the_otlp_paths() {
+    let config = max_app::telemetry::TelemetryConfig {
+        endpoint: "http://localhost:7070".to_owned(),
+        level: LevelFilter::DEBUG,
+    };
+
+    assert_eq!(config.traces_endpoint(), "http://localhost:7070/v1/traces");
+    assert_eq!(
+        config.metrics_endpoint(),
+        "http://localhost:7070/v1/metrics"
+    );
+}
+
+/// PR-T-004: a trailing slash on the override is not doubled.
+#[test]
+fn signal_endpoints_tolerate_a_trailing_slash() {
+    let config = max_app::telemetry::TelemetryConfig {
+        endpoint: "http://127.0.0.1:4318/".to_owned(),
+        level: LevelFilter::INFO,
+    };
+
+    assert_eq!(config.traces_endpoint(), "http://127.0.0.1:4318/v1/traces");
+    assert_eq!(
+        config.metrics_endpoint(),
+        "http://127.0.0.1:4318/v1/metrics"
+    );
+}
+
+// ---------------------------------------------------------------------------
 // Span gates (§11.7.1/§11.7.2)
 // ---------------------------------------------------------------------------
 
-/// Gate 1: the default `INFO` run builds no spans at all.
+/// PR-T-001: the default `INFO` run builds no spans at all.
 #[test]
 fn default_run_emits_no_spans() {
     let ((), capture) = capture_at(LevelFilter::INFO, || {
@@ -175,7 +223,7 @@ fn default_run_emits_no_spans() {
     );
 }
 
-/// Gate 2: a `DEBUG` run builds exactly the cataloged public-facade spans.
+/// PR-T-002: a `DEBUG` run builds exactly the cataloged public-facade spans.
 #[test]
 fn debug_run_emits_exactly_the_cataloged_spans() {
     let ((), capture) = capture_at(LevelFilter::DEBUG, || {
@@ -214,9 +262,11 @@ fn debug_run_emits_exactly_the_cataloged_spans() {
 // Optionality (§11.7.5)
 // ---------------------------------------------------------------------------
 
-/// Gate 5: without `--debug-trace` `init(None)` returns `None` and starts nothing.
+/// PR-T-005: without `--debug-trace` `init(None)` returns `None` and starts nothing.
 #[test]
 fn init_never_runs_without_the_flag() {
+    let _guard = global_lock();
+
     assert!(
         !max_app::telemetry::is_active(),
         "no telemetry pipeline is active before init"
@@ -261,7 +311,7 @@ fn run_scenario(ticks: usize) -> ScenarioRun {
     }
 }
 
-/// Gate 3: the telemetry layers do not change the simulation bytes.
+/// PR-T-003: the telemetry layers do not change the simulation bytes.
 ///
 /// Both runs use the same seeded scenario and the same tick count; one runs
 /// under a `DEBUG` capture subscriber (the spans are built and the metric
@@ -289,135 +339,346 @@ fn tracing_is_neutral_to_the_crc() {
 }
 
 // ---------------------------------------------------------------------------
-// Metric row (§6): commands_processed_total
+// Metric rows (§6): the four catalog metrics
 // ---------------------------------------------------------------------------
 
-/// The `commands_processed_total` counter grows by exactly the submitted count.
-///
-/// `opentelemetry`/`opentelemetry_sdk` are available only with the `telemetry`
-/// feature; the `telemetry` CI lane runs this row.
+#[cfg(feature = "telemetry")]
+#[path = "support/telemetry_metrics.rs"]
+mod metrics;
+
+/// PR-T-006: the `commands_processed_total` counter grows by exactly the
+/// submitted count and carries the catalog's `type`/`accepted` attributes.
 #[cfg(feature = "telemetry")]
 #[test]
 fn commands_counter_grows_by_n() {
-    use std::sync::Weak;
-
-    use opentelemetry_sdk::error::OTelSdkResult;
-    use opentelemetry_sdk::metrics::data::{ResourceMetrics, Sum};
-    use opentelemetry_sdk::metrics::reader::MetricReader;
-    use opentelemetry_sdk::metrics::{
-        InstrumentKind, ManualReader, MetricResult, Pipeline, SdkMeterProvider, Temporality,
-    };
-
-    /// A `MetricReader` over a shared [`ManualReader`] so the test keeps a
-    /// handle after the provider has been built.
-    #[derive(Debug)]
-    struct SharedReader(Arc<ManualReader>);
-
-    impl MetricReader for SharedReader {
-        fn register_pipeline(&self, pipeline: Weak<Pipeline>) {
-            self.0.register_pipeline(pipeline);
-        }
-
-        fn collect(&self, rm: &mut ResourceMetrics) -> MetricResult<()> {
-            self.0.collect(rm)
-        }
-
-        fn force_flush(&self) -> OTelSdkResult {
-            self.0.force_flush()
-        }
-
-        fn shutdown(&self) -> OTelSdkResult {
-            self.0.shutdown()
-        }
-
-        fn temporality(&self, kind: InstrumentKind) -> Temporality {
-            self.0.temporality(kind)
-        }
-    }
-
-    fn counter_total(rm: &ResourceMetrics, name: &str) -> u64 {
-        let mut total = 0u64;
-
-        for scope in &rm.scope_metrics {
-            for metric in &scope.metrics {
-                if metric.name != name {
-                    continue;
-                }
-
-                if let Some(sum) = metric.data.as_any().downcast_ref::<Sum<u64>>() {
-                    total += sum.data_points.iter().map(|point| point.value).sum::<u64>();
-                }
-            }
-        }
-
-        total
-    }
-
-    fn has_command_attributes(rm: &ResourceMetrics, name: &str) -> bool {
-        for scope in &rm.scope_metrics {
-            for metric in &scope.metrics {
-                if metric.name != name {
-                    continue;
-                }
-
-                if let Some(sum) = metric.data.as_any().downcast_ref::<Sum<u64>>() {
-                    for point in &sum.data_points {
-                        let has_kind = point
-                            .attributes
-                            .iter()
-                            .any(|kv| kv.key.as_str() == "command_kind");
-                        let has_accepted = point
-                            .attributes
-                            .iter()
-                            .any(|kv| kv.key.as_str() == "accepted");
-
-                        if has_kind && has_accepted {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-
-        false
-    }
-
     const SUBMITTED: usize = 7;
 
-    fn empty_metrics() -> ResourceMetrics {
-        ResourceMetrics {
-            resource: opentelemetry_sdk::Resource::builder().build(),
-            scope_metrics: Vec::new(),
-        }
-    }
-
-    let reader = Arc::new(ManualReader::builder().build());
-    let provider = SdkMeterProvider::builder()
-        .with_reader(SharedReader(reader.clone()))
-        .build();
-    opentelemetry::global::set_meter_provider(provider);
+    let _guard = global_lock();
+    let (reader, _provider) = metrics::install();
 
     let mut universe = scenario();
-    let mut before = empty_metrics();
-    MetricReader::collect(&*reader, &mut before).expect("collect before");
+    let before = metrics::collect(&reader);
 
     for seed in 0..SUBMITTED {
         universe.submit(Command::Seed(Packet13Seed { seed: seed as u32 }));
     }
     universe.tick();
 
-    let mut after = empty_metrics();
-    MetricReader::collect(&*reader, &mut after).expect("collect after");
-
+    let after = metrics::collect(&reader);
     let name = max_core::telemetry::COMMANDS_PROCESSED_TOTAL;
-    let recorded = counter_total(&after, name) - counter_total(&before, name);
+    let total = |snapshot: &_| {
+        metrics::counter_points(snapshot, name)
+            .iter()
+            .map(|(_, value)| *value)
+            .sum::<u64>()
+    };
+    let recorded = total(&after) - total(&before);
 
     assert_eq!(
         recorded, SUBMITTED as u64,
         "commands_processed_total must grow by exactly the submitted count"
     );
     assert!(
-        has_command_attributes(&after, name),
-        "commands_processed_total must carry command_kind/accepted attributes"
+        metrics::counter_points(&after, name)
+            .iter()
+            .any(|(attrs, _)| {
+                metrics::attr(attrs, "type").is_some() && metrics::attr(attrs, "accepted").is_some()
+            }),
+        "commands_processed_total must carry type/accepted attributes"
+    );
+}
+
+/// PR-T-007: the `units_active` gauge tracks a spawn and returns to the
+/// baseline after destruction, one point per team.
+#[cfg(feature = "telemetry")]
+#[test]
+fn units_active_gauge_tracks_spawn_and_destruction() {
+    fn gauge_for(
+        snapshot: &opentelemetry_sdk::metrics::data::ResourceMetrics,
+        team: &str,
+    ) -> Option<u64> {
+        metrics::gauge_points(snapshot, max_core::telemetry::UNITS_ACTIVE)
+            .into_iter()
+            .find(|(attrs, _)| metrics::attr(attrs, "team") == Some(team))
+            .map(|(_, value)| value)
+    }
+
+    let _guard = global_lock();
+    let (reader, _provider) = metrics::install();
+
+    let mut universe = scenario();
+    let red = universe
+        .spawn_unit(UnitType::Tank, TeamId::RED, Point::new(11, 11), 0)
+        .expect("extra red tank");
+
+    universe.tick();
+    let after_spawn = metrics::collect(&reader);
+    assert_eq!(gauge_for(&after_spawn, "red"), Some(2));
+    assert_eq!(gauge_for(&after_spawn, "green"), Some(1));
+
+    universe.destroy_unit(red);
+    universe.tick();
+    let after_destroy = metrics::collect(&reader);
+    assert_eq!(gauge_for(&after_destroy, "red"), Some(1));
+    assert_eq!(gauge_for(&after_destroy, "green"), Some(1));
+}
+
+/// PR-T-008: the `game_tick_duration_seconds` histogram records the `begin`
+/// and `orders` phases, one positive sample each, with no other attribute.
+#[cfg(feature = "telemetry")]
+#[test]
+fn tick_duration_histogram_records_the_begin_and_orders_phases() {
+    let _guard = global_lock();
+    let (reader, _provider) = metrics::install();
+
+    let mut universe = scenario();
+    universe.tick();
+    universe.process_orders();
+
+    let snapshot = metrics::collect(&reader);
+    let points =
+        metrics::histogram_points(&snapshot, max_core::telemetry::GAME_TICK_DURATION_SECONDS);
+
+    for phase in ["begin", "orders"] {
+        let (attrs, count, sum) = points
+            .iter()
+            .find(|(attrs, _, _)| metrics::attr(attrs, "phase") == Some(phase))
+            .unwrap_or_else(|| panic!("no game_tick_duration_seconds sample for phase {phase}"));
+
+        assert!(*count >= 1, "phase {phase} must carry a sample");
+        assert!(*sum > 0.0, "phase {phase} must have a positive duration");
+        assert_eq!(
+            attrs.len(),
+            1,
+            "the catalog's only histogram attribute is phase, got {attrs:?}"
+        );
+    }
+}
+
+/// PR-T-009: `select_strategy` records one `ai_strategy_switches_total`
+/// transition with the catalog's `team`/`from`/`to` attributes.
+#[cfg(feature = "telemetry")]
+#[test]
+fn strategy_switch_counter_records_the_transition() {
+    let _guard = global_lock();
+    let (reader, _provider) = metrics::install();
+
+    let mut universe = scenario();
+    universe.ai_mut().settings.team_strategy[TeamId::RED.0 as usize] = Some(AiStrategy::Missiles);
+
+    assert!(
+        universe.ai_setup_strategy(TeamId::RED),
+        "the forced strategy needs a viable continent"
+    );
+
+    let snapshot = metrics::collect(&reader);
+    let points =
+        metrics::counter_points(&snapshot, max_core::telemetry::AI_STRATEGY_SWITCHES_TOTAL);
+
+    let (attrs, value) = points
+        .iter()
+        .find(|(attrs, _)| {
+            metrics::attr(attrs, "from") == Some("random")
+                && metrics::attr(attrs, "to") == Some("missiles")
+        })
+        .expect("one random -> missiles transition");
+
+    assert_eq!(*value, 1, "the transition is one increment");
+    assert_eq!(metrics::attr(attrs, "team"), Some("red"));
+}
+
+// ---------------------------------------------------------------------------
+// Export row (§6, §11.7.4): OTLP/HTTP reaches a local receiver
+// ---------------------------------------------------------------------------
+
+/// PR-T-004: the OTLP/HTTP exporter posts to `/v1/metrics` and `/v1/traces`
+/// (never to `/`), so a Prometheus OTLP receiver accepts the signals.
+#[cfg(feature = "telemetry")]
+#[test]
+fn otlp_export_reaches_a_local_receiver() {
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// The end of the HTTP header block.
+    fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+        haystack
+            .windows(needle.len())
+            .position(|window| window == needle)
+    }
+
+    /// Reads one HTTP request and returns `(path, body)`.
+    fn read_request(stream: &mut TcpStream) -> Option<(String, Vec<u8>)> {
+        stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+
+        let mut data = Vec::new();
+        let mut buffer = [0u8; 8192];
+        let mut header_end = None;
+        let mut content_length = 0usize;
+
+        loop {
+            if let Some(end) = header_end {
+                if data.len() >= end + content_length {
+                    let head = String::from_utf8_lossy(&data[..end]).to_string();
+                    let path = head.lines().next()?.split_whitespace().nth(1)?.to_owned();
+
+                    return Some((path, data[end..end + content_length].to_vec()));
+                }
+            }
+
+            let read = stream.read(&mut buffer).ok()?;
+
+            if read == 0 {
+                return None;
+            }
+
+            data.extend_from_slice(&buffer[..read]);
+
+            if header_end.is_none() {
+                if let Some(index) = find_bytes(&data, b"\r\n\r\n") {
+                    header_end = Some(index + 4);
+                    let head = String::from_utf8_lossy(&data[..index]).to_string();
+                    content_length = head
+                        .lines()
+                        .find_map(|line| {
+                            let lower = line.to_ascii_lowercase();
+
+                            lower
+                                .strip_prefix("content-length:")
+                                .and_then(|value| value.trim().parse::<usize>().ok())
+                        })
+                        .unwrap_or(0);
+                }
+            }
+
+            if data.len() > 16 * 1024 * 1024 {
+                return None;
+            }
+        }
+    }
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind the local OTLP receiver");
+    let address = listener.local_addr().expect("receiver address");
+    listener
+        .set_nonblocking(true)
+        .expect("non-blocking receiver");
+
+    let received = Arc::new(Mutex::new(Vec::<(String, Vec<u8>)>::new()));
+    let stop = Arc::new(AtomicBool::new(false));
+    let server = {
+        let received = Arc::clone(&received);
+        let stop = Arc::clone(&stop);
+
+        std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            let mut stopped_at = None;
+
+            loop {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        if let Some(request) = read_request(&mut stream) {
+                            received
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                                .push(request);
+                        }
+
+                        let _ = stream.write_all(
+                            b"HTTP/1.1 200 OK\r\ncontent-type: application/x-protobuf\r\n\
+                              content-length: 0\r\nconnection: close\r\n\r\n",
+                        );
+                        let _ = stream.flush();
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        let both = {
+                            let requests = received
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+                            requests.iter().any(|(path, _)| path == "/v1/metrics")
+                                && requests.iter().any(|(path, _)| path == "/v1/traces")
+                        };
+
+                        if both {
+                            break;
+                        }
+
+                        if stop.load(Ordering::SeqCst) {
+                            let at = *stopped_at.get_or_insert_with(Instant::now);
+
+                            if at.elapsed() > Duration::from_secs(2) {
+                                break;
+                            }
+                        }
+
+                        if Instant::now() >= deadline {
+                            break;
+                        }
+
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => break,
+                }
+            }
+        })
+    };
+
+    let _guard = global_lock();
+    // Keep the `fmt` sink out of the source tree: the default log path is
+    // `logs/maxgame.log` relative to the crate root.
+    let log_path =
+        std::env::temp_dir().join(format!("maxbrh-telemetry-{}.log", std::process::id()));
+    std::env::set_var("MAXBRH_LOG_FILE", &log_path);
+
+    let runtime = tokio::runtime::Runtime::new().expect("test runtime");
+    let pipeline = runtime
+        .block_on(max_app::telemetry::init(Some(
+            max_app::telemetry::TelemetryConfig {
+                endpoint: format!("http://{address}"),
+                level: LevelFilter::DEBUG,
+            },
+        )))
+        .expect("the telemetry pipeline");
+
+    let mut universe = scenario();
+    universe.tick();
+    universe.process_orders();
+
+    drop(pipeline);
+    stop.store(true, Ordering::SeqCst);
+    server.join().expect("the receiver thread");
+    let _ = std::fs::remove_file(&log_path);
+    std::env::remove_var("MAXBRH_LOG_FILE");
+
+    let requests = received
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    let paths: Vec<&str> = requests.iter().map(|(path, _)| path.as_str()).collect();
+
+    assert!(
+        paths.contains(&"/v1/metrics"),
+        "the metric exporter must POST to /v1/metrics, got {paths:?}"
+    );
+    assert!(
+        paths.contains(&"/v1/traces"),
+        "the span exporter must POST to /v1/traces, got {paths:?}"
+    );
+    assert!(
+        !paths.contains(&"/"),
+        "no OTLP request may land on the bare root, got {paths:?}"
+    );
+
+    let metric_body = requests
+        .iter()
+        .find(|(path, _)| path == "/v1/metrics")
+        .map(|(_, body)| body)
+        .expect("a /v1/metrics request");
+    let needle = max_core::telemetry::GAME_TICK_DURATION_SECONDS.as_bytes();
+    assert!(
+        metric_body
+            .windows(needle.len())
+            .any(|window| window == needle),
+        "the /v1/metrics body must carry game_tick_duration_seconds"
     );
 }

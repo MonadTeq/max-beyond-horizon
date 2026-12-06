@@ -34,7 +34,12 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// The telemetry request of the CLI (`--debug-trace`).
 #[derive(Debug, Clone)]
 pub struct TelemetryConfig {
-    /// OTLP base endpoint; the exporter appends `/v1/traces` and `/v1/metrics`.
+    /// OTLP **base** endpoint (scheme, host and port only, no signal path).
+    ///
+    /// The `opentelemetry-otlp` HTTP exporter treats `with_endpoint` as the
+    /// complete request URL, so the signal path is appended explicitly by
+    /// [`TelemetryConfig::traces_endpoint`] and
+    /// [`TelemetryConfig::metrics_endpoint`].
     pub endpoint: String,
     /// The `fmt` layer filter.
     pub level: LevelFilter,
@@ -52,6 +57,26 @@ impl TelemetryConfig {
 
         Self { endpoint, level }
     }
+
+    /// The OTLP/HTTP traces URL (`<base>/v1/traces`).
+    pub fn traces_endpoint(&self) -> String {
+        signal_endpoint(&self.endpoint, "traces")
+    }
+
+    /// The OTLP/HTTP metrics URL (`<base>/v1/metrics`).
+    pub fn metrics_endpoint(&self) -> String {
+        signal_endpoint(&self.endpoint, "metrics")
+    }
+}
+
+/// Joins the OTLP base endpoint with one signal path.
+///
+/// A trailing slash on the base is accepted (`http://host:7070/` and
+/// `http://host:7070` are equivalent); the result always carries exactly one
+/// `/v1/<signal>` suffix, which is the path a Prometheus OTLP receiver serves
+/// (`--web.enable-otlp-receiver`).
+fn signal_endpoint(base: &str, signal: &str) -> String {
+    format!("{}/v1/{signal}", base.trim_end_matches('/'))
 }
 
 /// Whether a telemetry pipeline is currently installed.
@@ -206,7 +231,7 @@ pub async fn init(config: Option<TelemetryConfig>) -> Option<TelemetryGuard> {
 
     let span_exporter = match opentelemetry_otlp::SpanExporter::builder()
         .with_http()
-        .with_endpoint(config.endpoint.clone())
+        .with_endpoint(config.traces_endpoint())
         .build()
     {
         Ok(exporter) => exporter,
@@ -219,7 +244,7 @@ pub async fn init(config: Option<TelemetryConfig>) -> Option<TelemetryGuard> {
 
     let metric_exporter = match opentelemetry_otlp::MetricExporter::builder()
         .with_http()
-        .with_endpoint(config.endpoint.clone())
+        .with_endpoint(config.metrics_endpoint())
         .build()
     {
         Ok(exporter) => exporter,

@@ -59,10 +59,13 @@ fn strategy_label(strategy: AiStrategy) -> &'static str {
     }
 }
 
-/// The `command_kind` attribute — the `Command` discriminator (the APPL packet).
+/// The `type` attribute — the `Command` discriminator (the APPL packet).
 ///
 /// The values are snake_case so they are stable for the exporter and the tests
-/// (`docs/qa/telemetry-catalog.md` §3/§6).
+/// (`docs/qa/telemetry-catalog.md` §3/§6). The catalog's A8 row names the
+/// attribute `type` (not `command_kind`); the label function keeps the
+/// `PacketKind` return type, so the attribute key and the value source stay
+/// separate.
 #[cfg(feature = "telemetry")]
 pub(crate) fn command_kind_label(kind: crate::input::PacketKind) -> &'static str {
     use crate::input::PacketKind;
@@ -139,7 +142,7 @@ pub(crate) fn record_command_processed(command_kind: &str, accepted: bool) {
     counter.add(
         1,
         &[
-            KeyValue::new("command_kind", command_kind.to_owned()),
+            KeyValue::new("type", command_kind.to_owned()),
             KeyValue::new("accepted", accepted),
         ],
     );

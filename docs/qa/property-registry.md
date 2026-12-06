@@ -25,21 +25,24 @@ Rows are added through the template of
 
 ## 2. Inventory of existing coverage (A2)
 
-The grep pass over `game-client/crates/*/src/**/*_tests.rs` and
-`game-client/crates/*/tests/*.rs` counts **`#[test]` attributes**, not test
-files (a file can carry many):
+The grep pass over every `.rs` file under `game-client/crates/*/src` and
+`game-client/crates/*/tests` counts **`#[test]` attributes**, not test files (a
+file can carry many). Re-counted 2026-12-06: the wave-3 audit found the table
+stale by +20 (`max_app` +17, `max_net` +3); the telemetry work adds +6
+integration tests (two export-endpoint checks, `PR-T-004`, `PR-T-007`–
+`PR-T-009`, and the local-receiver row) with the source count unchanged.
 
-| Crate | src (`*_tests.rs`) | tests/ | Total | Cluster (representative suites) |
+| Crate | src | tests/ | Total | Cluster (representative suites) |
 |---|---|---|---|---|
-| `max_app` | 719 | 620 | 1339 | UI/presentation (`menus`, `panels`, `animation`, `sounds`), network (`net/dispatcher_tests.rs`, `net/p2p_tests.rs`), missions/campaign, save/load, turn-based/hot-seat, soak |
+| `max_app` | 731 | 631 | 1362 | UI/presentation (`menus`, `panels`, `animation`, `sounds`), network (`net/dispatcher_tests.rs`, `net/p2p_tests.rs`), missions/campaign, save/load, turn-based/hot-seat, soak, telemetry gates |
 | `max_core` | 580 | 478 | 1058 | simulation: `phase1_*`–`phase5_*`, `ai_*`, `p7.rs` (CRC/replay), `invariants_*`, `power_economy`, `construction_economy`, `resource_timing`, `production`, `transfer`, `observer`, `fog_of_war`, `coast_movement` |
 | `max_render` | 295 | 61 | 356 | hd/terrain/text/sprites, `viewport`, `palette`, presentation, GPU adapter |
 | `max_assets` | 100 | 37 | 137 | `flic_*`, `wrl_*`, `res_*`, `mve_*`, `sprite`, mission/inventory registries |
 | `max_drivers` | 34 | 86 | 120 | BT driver (`bt_driver.rs`, `bt_training.rs`), `event_adapter_gates.rs`, `event_stream.rs`, `ai_vs_ai.rs`, `scripted_driver.rs` |
 | `max_ai_llm` | 98 | 19 | 117 | `prompt`, `tools`, `config`, `http`/`client`, `replay`, `llm_fallback` |
-| `max_net` | 97 | 0 | 97 | wire codec (`wire/*`), `session`, `host`/`takeover`/`heartbeat`, `handshake`, `horizon` |
+| `max_net` | 100 | 0 | 100 | wire codec (`wire/*`), `session`, `host`/`takeover`/`heartbeat`, `handshake`, `horizon` |
 | `max_types` | 32 | 0 | 32 | `enums`, `geo`, `input`, `map`, `team`, `unit` |
-| **Total** | **1955** | **1301** | **3256** | |
+| **Total** | **1970** | **1312** | **3282** | |
 
 Cluster summaries (what the existing tests already claim, per area):
 
@@ -245,7 +248,10 @@ belong to the economy/units/layer tables above:
 | `PR-T-001` An `INFO` run builds no spans | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry` | covered |
 | `PR-T-002` A `DEBUG` run builds exactly the cataloged public-facade spans | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry` | covered |
 | `PR-T-003` Tracing is neutral to `snapshot_bytes`/`state_digest` | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry` | covered |
-| `PR-T-004` OTLP export reaches a local receiver | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry --features telemetry` | planned |
+| `PR-T-004` OTLP export reaches a local receiver at `/v1/metrics` and `/v1/traces` | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry --features telemetry` | covered |
 | `PR-T-005` `init` without the flag starts nothing | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry` | covered |
-| `PR-T-006` `commands_processed_total` grows by exactly the submitted count | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry --features telemetry` | covered |
+| `PR-T-006` `commands_processed_total` grows by exactly the submitted count and carries `type`/`accepted` | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry --features telemetry` | covered |
+| `PR-T-007` `units_active` tracks a spawn and returns to the baseline | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry --features telemetry` | covered |
+| `PR-T-008` `game_tick_duration_seconds` records the `begin` and `orders` phases | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry --features telemetry` | covered |
+| `PR-T-009` `ai_strategy_switches_total` records one strategy transition | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry --features telemetry` | covered |
 | `PR-G-001` The roster grid runs one clan in CI and all clans in the nightly lane | property (`golden/CRC roster`) | `game-client/.config/nextest.toml` (`ci`/`nightly`), `qa/plans/golden-triage.md` | `cargo nextest` | covered |
