@@ -64,3 +64,4 @@ The order of closing goal 2 (the detailed plan —
 | [state-model.md](state-model.md) | The state model of a game session |
 | [barrier-flow.md](barrier-flow.md) | Lockstep barriers and the relay |
 | [protocol.md](protocol.md) | The session network protocol (ENet + WS to Horizon) |
+| [packets-quickref.md](packets-quickref.md) | One-page packet table: number, direction, purpose, codec entry point |
