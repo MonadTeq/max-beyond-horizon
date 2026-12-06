@@ -6,7 +6,11 @@ providers:
   - name: max-game
     orgId: 1
     folder: M.A.X.
-    folderUid: max-game
+    # The folder UID must differ from the dashboard UID: unified storage
+    # namespaces UIDs per kind, and Grafana 13.0.x browse recurses into a
+    # same-UID dashboard as if it were a folder, overflowing the call stack
+    # (grafana/grafana#131927, fixed in 13.3.0).
+    folderUid: max-game-dashboards
     type: file
     disableDeletion: false
     updateIntervalSeconds: 30
