@@ -101,6 +101,30 @@ pub fn counter_points(metrics: &ResourceMetrics, name: &str) -> Vec<Point> {
     points
 }
 
+/// The `Sum<f64>` data points of one counter (CPU seconds are fractional).
+pub fn counter_f64_points(
+    metrics: &ResourceMetrics,
+    name: &str,
+) -> Vec<(Vec<(String, String)>, f64)> {
+    let mut points = Vec::new();
+
+    for scope in &metrics.scope_metrics {
+        for metric in &scope.metrics {
+            if metric.name != name {
+                continue;
+            }
+
+            if let Some(sum) = metric.data.as_any().downcast_ref::<Sum<f64>>() {
+                for point in &sum.data_points {
+                    points.push((attributes(&point.attributes), point.value));
+                }
+            }
+        }
+    }
+
+    points
+}
+
 /// The `Gauge<u64>` data points of one gauge.
 pub fn gauge_points(metrics: &ResourceMetrics, name: &str) -> Vec<Point> {
     let mut points = Vec::new();

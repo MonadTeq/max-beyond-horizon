@@ -358,6 +358,13 @@ mod metrics;
 #[path = "support/telemetry_immediate.rs"]
 mod immediate_tests;
 
+/// Ar10 resource gates (PR-T-012–PR-T-021,
+/// `docs/qa/resource-metrics-design.md` §9): split out for the same test-file
+/// limit; they run in the same `telemetry` binary.
+#[cfg(feature = "telemetry")]
+#[path = "support/telemetry_resources.rs"]
+mod resources;
+
 /// PR-T-006: the `commands_processed_total` counter grows by exactly the
 /// submitted count and carries the catalog's `type`/`accepted` attributes.
 #[cfg(feature = "telemetry")]
@@ -547,6 +554,9 @@ fn resource_attributes_name_the_service() {
 
 /// PR-T-004: the OTLP/HTTP exporter posts to `/v1/metrics` and `/v1/traces`
 /// (never to `/`), so a Prometheus OTLP receiver accepts the signals.
+///
+/// PR-T-017: the first resource sample is exported with the same batch, so the
+/// `/v1/metrics` body carries the process and network series.
 #[cfg(feature = "telemetry")]
 #[test]
 fn otlp_export_reaches_a_local_receiver() {
@@ -735,6 +745,20 @@ fn otlp_export_reaches_a_local_receiver() {
             .any(|window| window == needle),
         "the /v1/metrics body must carry game_tick_duration_seconds"
     );
+
+    // PR-T-017: `init` starts the sampler, whose immediate sample is part of the
+    // same flush — the receiver must see the process and network series.
+    for name in [
+        max_app::resource_metrics::PROCESS_RESIDENT_MEMORY_BYTES,
+        max_app::resource_metrics::NET_BYTES_TOTAL,
+    ] {
+        assert!(
+            metric_body
+                .windows(name.len())
+                .any(|window| window == name.as_bytes()),
+            "the /v1/metrics body must carry {name}"
+        );
+    }
 
     // PR-T-010: the resource travels with both signals, so Prometheus and Tempo
     // attribute the batch to `service.name = maxgame`.
