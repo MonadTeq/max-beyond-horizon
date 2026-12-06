@@ -253,6 +253,7 @@ impl QaRunner {
             | Assertion::Units(..)
             | Assertion::Team(..)
             | Assertion::Screen(..)
+            | Assertion::Phase(..)
             | Assertion::Notice(..)
             | Assertion::Victory
             | Assertion::Defeat
@@ -265,7 +266,7 @@ impl QaRunner {
             | Assertion::BuildReady(..)
             | Assertion::FactoryReady(..)
             | Assertion::UnitStored(..)
-            | Assertion::EndTurnPressed(..) => return self.check_group_a(assertion),
+            | Assertion::EndTurnPressed(..) => self.check_group_a(assertion),
             Assertion::Hint(..)
             | Assertion::UpgradeOpen(..)
             | Assertion::ResearchMenuOpen(..)
@@ -302,7 +303,7 @@ impl QaRunner {
             | Assertion::MissileLine
             | Assertion::Firing(..)
             | Assertion::Building(..)
-            | Assertion::Trail(..) => return self.check_group_b(assertion),
+            | Assertion::Trail(..) => self.check_group_b(assertion),
             Assertion::UnitType(..)
             | Assertion::ConstructionSite(..)
             | Assertion::ConstructionSiteDrawn
@@ -321,7 +322,7 @@ impl QaRunner {
             | Assertion::ResourceIcons(..)
             | Assertion::SurveyOverlay(..)
             | Assertion::UnitSelector(..)
-            | Assertion::PanelToggle(..) => return self.check_group_c(assertion),
+            | Assertion::PanelToggle(..) => self.check_group_c(assertion),
             Assertion::CaptionColor(..)
             | Assertion::OverlayPixels(..)
             | Assertion::CargoMode(..)
@@ -329,11 +330,8 @@ impl QaRunner {
             | Assertion::CargoCredits(..)
             | Assertion::CargoDescription(..)
             | Assertion::CargoStatIcons(..)
-            | Assertion::CargoPortrait(..) => return self.check_group_d(assertion),
-            _ => {}
+            | Assertion::CargoPortrait(..) => self.check_group_d(assertion),
         }
-
-        Err("unhandled assertion".to_string())
     }
 
     // -----------------------------------------------------------------------

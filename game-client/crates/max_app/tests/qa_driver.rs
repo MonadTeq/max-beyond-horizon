@@ -538,6 +538,41 @@ fn failing_assert_fails_the_run_and_names_the_line() {
     std::fs::remove_dir_all(dir).ok();
 }
 
+/// Regression after "split the QA runner": `Assertion::Phase` has a handler in
+/// the group-A module but was lost from the routing list, so `check` answered
+/// `unhandled assertion` before the handler ran (the `ai-turn.qa` step
+/// `assert phase=ai` stopped the script). The assertion must reach its handler
+/// and report the compared value.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn phase_assertion_reaches_its_handler() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let dir = temp_dir("phase_route");
+    let mut runner = runner(&dir);
+
+    // MainMenu has no match phase, so the assertion must fail on the compared
+    // value, not on the routing.
+    let report = runner.run(&steps("assert phase=player\n"), "phase route");
+
+    assert!(!report.passed, "MainMenu cannot be a player turn");
+    let failure = report.failures.join(" ");
+    assert!(
+        !failure.contains("unhandled assertion"),
+        "Assertion::Phase must be routed to check_group_a: {failure:?}"
+    );
+    assert!(
+        failure.contains("phase="),
+        "the phase handler must report the compared phase: {failure:?}"
+    );
+
+    std::fs::remove_dir_all(dir).ok();
+}
+
 #[cfg_attr(
     not(has_original_data),
     ignore = "original game data is not present: place it into origins/max-original/; test skipped"
