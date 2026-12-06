@@ -1,0 +1,57 @@
+# sp-soak20.dta — the match after twenty rounds with a live AI economy.
+#
+# A long run of the computer turns: construction sites, production and the
+# resource pass have shaped the world. The fixture is the long-run regression
+# state (the full soak is `qa/scripts/soak-100.qa`).
+
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110          # Turn Timers: No Limit
+click 500 100          # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 30 22
+landing done
+assert screen=InGame
+assert turn=1
+
+select unit 0
+assert selected
+move near
+tick 5
+
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+assert screen=InGame
+assert turn>=20
+
+save_v70 --recipe sp-soak20.dta

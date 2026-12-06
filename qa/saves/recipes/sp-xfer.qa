@@ -1,0 +1,63 @@
+# sp-xfer.dta — cargo has been transferred between a unit and a complex.
+#
+# A mining station and a material storage share a complex; after the X-FER
+# `Done` the `ProcessTransfer` tick moved cargo: the constructor storage grew,
+# the complex stock shrank (`qa/scripts/xfer.qa`). The fixture pins the economy
+# state, not the open dialog.
+
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110          # Turn Timers: No Limit
+click 500 100          # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 30 22
+landing done
+assert screen=InGame
+assert turn=1
+tick 5
+
+select type Constructor
+assert unit-storage=40
+
+end_turn
+end_turn
+end_turn
+assert screen=InGame
+select type MiningStation
+assert unit-storage>=5
+
+spawn at 29 22 MaterialStorage
+assert unit=MaterialStorage
+select type MiningStation
+complex raw 100
+key ESC
+select type MaterialStorage
+assert unit-storage>=30
+select type MiningStation
+
+unit-menu open
+assert unit-menu-item=x-fer
+unit-menu item x-fer
+click unit Constructor
+assert transfer=open
+transfer amount 5
+assert transfer-amount=5
+transfer done
+assert transfer=closed
+tick 1
+select type Constructor
+assert unit-storage=45
+
+save_v70 --recipe sp-xfer.dta

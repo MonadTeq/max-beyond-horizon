@@ -544,6 +544,59 @@ impl QaRunner {
         self.detail = Some(format!("{} ({bytes} байт V70)", path.display()));
         Ok(Flow::Continue)
     }
+    /// `save_v70 --recipe FILE` — a fixture of the `qa/saves/` bank.
+    ///
+    /// The destination is the manifest name, not the run's output directory: the
+    /// file is written to `qa/saves/<FILE>`, its state digest is recomputed
+    /// ([`crate::qa::saves::file_facts`]) and pinned back into
+    /// `qa/saves/manifest.json` (schema v1). The header category must agree with
+    /// the manifest entry, so a recipe that reaches the wrong kind of match
+    /// fails instead of writing a mislabeled fixture.
+    ///
+    /// Writing the manifest back is deliberate: a drifted state is a reviewable
+    /// diff, and `cicd/scripts/regenerate.sh` compares the recomputed digests
+    /// with the committed ones (`mismatch` — red).
+    pub(crate) fn save_v70_recipe(&mut self, file: &str) -> Result<Flow, String> {
+        let manifest_path = crate::qa::saves::manifest_path();
+        let mut manifest = crate::qa::saves::SavesManifest::load(&manifest_path)?;
+        let fixture = manifest.fixture(file).cloned().ok_or_else(|| {
+            format!(
+                "save_v70 --recipe {file}: нет записи в {} (есть: {})",
+                manifest_path.display(),
+                manifest.files().join(", ")
+            )
+        })?;
+        let path = crate::qa::saves::saves_dir().join(&fixture.file);
+        let save_name = path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_else(|| fixture.file.clone());
+        let bytes = self
+            .app
+            .save_v70_to(&path, &save_name)
+            .map_err(|error| format!("save_v70 --recipe {file}: {error}"))?;
+        let facts = crate::qa::saves::file_facts(&path)?;
+        let declared = crate::qa::saves::category_from_name(&fixture.category)
+            .ok_or_else(|| format!("save_v70 --recipe {file}: категория «{}»", fixture.category))?;
+
+        if facts.category != declared {
+            return Err(format!(
+                "save_v70 --recipe {file}: заголовок сохранения — «{}», в манифесте — «{}»",
+                crate::qa::saves::category_name(facts.category),
+                fixture.category
+            ));
+        }
+
+        manifest.set_digest(file, &facts.digest)?;
+        manifest.save(&manifest_path)?;
+        self.detail = Some(format!(
+            "{} ({bytes} байт, {})",
+            path.display(),
+            facts.digest
+        ));
+
+        Ok(Flow::Continue)
+    }
     /// `nofow on|off` — the debug `GameManager_AllVisible` observation mode:
     /// the renderer and the minimap draw every unit regardless of the fog of war.
     /// Presentation only; the saved state and the digest are untouched.
@@ -560,14 +613,20 @@ impl QaRunner {
     pub(crate) fn load(&mut self, name: &str) -> Result<Flow, String> {
         let out_path = self.config.out_dir.join(name);
         let data_path = self.config.data_dir.join(name);
+        // A recipe can also load a committed fixture: `qa/saves/` is the third
+        // location, so a scenario in `qa/out/` can restart from the bank.
+        let qa_path = crate::qa::saves::saves_dir().join(name);
         let path = if out_path.is_file() {
             out_path
         } else if data_path.is_file() {
             data_path
+        } else if qa_path.is_file() {
+            qa_path
         } else {
             return Err(format!(
-                "load {name}: нет файла ни в каталоге вывода, ни в {}",
-                self.config.data_dir.display()
+                "load {name}: нет файла ни в каталоге вывода, ни в {}, ни в {}",
+                self.config.data_dir.display(),
+                crate::qa::saves::saves_dir().display()
             ));
         };
 

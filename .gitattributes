@@ -12,3 +12,15 @@
 # insta snapshots — always LF: the snapshot body is compared as text, and a CI
 # checkout (Linux) must see the same bytes as a Windows working copy.
 *.snap text eol=lf
+# QA save fixtures (qa/saves/) — binary V70 saves. Never normalize the line
+# endings of a save: a single rewritten byte corrupts the object graph. The
+# digest in qa/saves/manifest.json is computed over the state, so a silent
+# conversion would surface as a red regenerate.sh, not as a corrupted load.
+qa/saves/*.dta binary
+qa/saves/*.tra binary
+qa/saves/*.cam binary
+qa/saves/*.hot binary
+qa/saves/*.mlt binary
+qa/saves/*.dmo binary
+qa/saves/*.sce binary
+qa/saves/*.mps binary

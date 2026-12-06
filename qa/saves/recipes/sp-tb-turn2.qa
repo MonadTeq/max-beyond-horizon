@@ -1,0 +1,41 @@
+# sp-tb-turn2.dta — a three-team turn-based match on round 2.
+#
+# RED is human, GREEN and BLUE are computers: the round order RED -> GREEN ->
+# BLUE -> RED has run once and the human is back in control
+# (`qa/scripts/sp-tb.qa`). The state carries two AI players with their own
+# economies, which the one-AI fixtures do not.
+
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110          # Turn Timers: No Limit
+click 500 100          # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 computer
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 30 22
+landing done
+assert screen=InGame
+
+assert turn=1
+tick 5
+select unit 0
+assert selected
+move near
+tick 5
+
+end_turn
+assert turn=2
+assert team=RED
+assert screen=InGame
+
+save_v70 --recipe sp-tb-turn2.dta

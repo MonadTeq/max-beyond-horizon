@@ -1,0 +1,41 @@
+# sp-build-site.dta — a construction site is placed and ordered.
+#
+# The constructor has a Training Hall order and the 2x2 site at (28, 20), one
+# simulation tick after the confirmation: the site decals exist and the builder
+# is inside the tape (`qa/scripts/production.qa`). This is the state the build
+# regression fixtures restart from.
+
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110          # Turn Timers: No Limit
+click 500 100          # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 30 22
+landing done
+assert screen=InGame
+assert turn=1
+tick 5
+
+select type Constructor
+assert selected
+build open
+build select 13        # TRAINHAL — the 14th row of the CONSTRCT list
+build done
+build place 28 20
+tick 1
+assert site=large
+assert site-pos=28,20
+
+save_v70 --recipe sp-build-site.dta

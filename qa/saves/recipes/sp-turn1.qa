@@ -1,0 +1,30 @@
+# sp-turn1.dta — the first playable turn of a single-player match.
+#
+# The baseline fixture of the bank: a landed RED base on the standard world,
+# one human team and one computer team, turn based (no wall clock), turn 1.
+# Every other custom fixture starts from this opening and advances the match.
+
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110          # Turn Timers: No Limit
+click 500 100          # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 30 22
+landing done
+assert screen=InGame
+assert turn=1
+tick 5
+
+save_v70 --recipe sp-turn1.dta

@@ -1,0 +1,39 @@
+# sp-upgrade.dta — a purchased upgrade is committed.
+#
+# One armor upgrade of the constructor has been bought (`UpgradeMenu`, row 0 up,
+# Done): `TeamUnits.current_values` of the type moved and the treasury was
+# charged (`qa/scripts/upgrade.qa`). The QA-only `credits` command stands in for
+# the refinery income, because the starting deposit burns at landing.
+
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110          # Turn Timers: No Limit
+click 500 100          # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 30 22
+landing done
+assert screen=InGame
+assert turn=1
+tick 5
+
+credits 150
+select type Constructor
+upgrade open
+upgrade row 0 up
+upgrade done
+tick 1
+assert gold<150
+
+save_v70 --recipe sp-upgrade.dta

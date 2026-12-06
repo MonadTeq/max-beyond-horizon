@@ -1,0 +1,50 @@
+# sp-combat.dta — a missile has hit an enemy tank.
+#
+# A QA-spawned Missile Crawler fired at a QA-spawned enemy Tank; the projectile
+# reached the target and the explosion plays (`qa/scripts/combat-tb.qa`). The
+# fixture pins a mid-combat state: orders, live attacks and the effect units are
+# in the save, so load + tick can be compared over a fight.
+
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110          # Turn Timers: No Limit
+click 500 100          # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 30 22
+landing done
+assert screen=InGame
+assert turn=1
+tick 5
+
+select unit 0
+assert selected
+spawn Missile Crawler
+spawn enemy Tank
+tick 1
+
+select type Missile Crawler
+assert selected
+click enemy Tank
+assert log=Attack:
+tick 2
+assert unit-order=fire
+wait firing
+assert firing=on
+tick 2
+assert trail=on
+assert unit-count RocketSmoke>=3
+tick 5
+
+save_v70 --recipe sp-combat.dta

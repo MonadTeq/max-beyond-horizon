@@ -39,6 +39,7 @@ impl QaRunner {
             Command::Assert(assertion) => self.check(assertion.clone()),
             Command::Save(name) => self.save(name),
             Command::SaveV70(name) => self.save_v70(name),
+            Command::SaveV70Recipe(name) => self.save_v70_recipe(name),
             Command::Load(name) => self.load(name),
             Command::Exit => Ok(Flow::Exit),
             Command::Menu(target) => self.menu(*target),

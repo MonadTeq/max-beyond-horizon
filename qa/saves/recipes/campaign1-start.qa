@@ -1,0 +1,21 @@
+# campaign1-start.cam — campaign mission 1 has just started.
+#
+# The New Game campaign list starts mission 1 (`SC_C0001`), the intro story and
+# its video are skipped and the driver enters the match
+# (`qa/scripts/story-screens.qa`). The V70 header carries the campaign category,
+# so the fixture is a `.cam` file.
+
+assert screen=MainMenu
+click 485 189
+assert screen=NewGameMenu
+click 485 329
+assert screen=MissionSelect
+key ENTER
+assert screen=MissionStory
+key ENTER
+assert screen=MissionStory
+key ESC
+assert screen=InGame
+tick 5
+
+save_v70 --recipe campaign1-start.cam

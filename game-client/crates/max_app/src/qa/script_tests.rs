@@ -30,6 +30,16 @@ fn every_low_level_command_is_parsed() {
     );
     assert_eq!(one("save sp.mxs"), Command::Save("sp.mxs".to_string()));
     assert_eq!(
+        one("save_v70 turn2.dta"),
+        Command::SaveV70("turn2.dta".to_string())
+    );
+    // `save_v70 --recipe` targets the `qa/saves/` bank, not the output directory.
+    assert_eq!(
+        one("save_v70 --recipe sp-sample.dta"),
+        Command::SaveV70Recipe("sp-sample.dta".to_string())
+    );
+    assert!(parse_script("save_v70 --recipe\n").is_err());
+    assert_eq!(
         one("load SAVE1.CAM"),
         Command::Load("SAVE1.CAM".to_string())
     );

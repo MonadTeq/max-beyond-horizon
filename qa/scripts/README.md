@@ -96,7 +96,8 @@ empty lines are ignored, the command-name case does not matter.
 | `assert …` | a state check (the table below); a failure → exit 1 |
 | `save NAME` | the local-game `MXLS` container (`App::write_local_save`) |
 | `save_v70 NAME` | a **real V70 save** of the current game (`GameState::to_save_bytes`, P3): it is read by `SaveFile::parse`, by the C++ port and by the `load` command |
-| `load NAME` | a new local game from a **V70** save (`*.CAM`/`*.dta` — incl. one written by `save_v70`) |
+| `save_v70 --recipe NAME` | a **QA fixture**: writes `qa/saves/NAME` by its manifest name (not into `<out_dir>`), recomputes `snapshot_digest` and pins it in `qa/saves/manifest.json` (schema v1); the header category must match the entry (`qa/saves/README.md`) |
+| `load NAME` | a new local game from a **V70** save (`*.CAM`/`*.dta` — incl. one written by `save_v70`); the file is looked up in `<out_dir>`, then in the game data directory, then in `qa/saves/` |
 | `exit` | stop the script (success) |
 
 ### High-level commands (readable scenarios)

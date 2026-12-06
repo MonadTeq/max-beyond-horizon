@@ -107,7 +107,7 @@ pub(crate) fn parse_command(source: &str) -> Result<Command, String> {
         "shot" => Ok(Command::Shot(parse_name(rest, "shot")?)),
         "assert" => Ok(Command::Assert(parse_assertion(rest)?)),
         "save" => Ok(Command::Save(parse_name(rest, "save")?)),
-        "save_v70" | "savev70" => Ok(Command::SaveV70(parse_name(rest, "save_v70")?)),
+        "save_v70" | "savev70" => parse_save_v70(rest),
         "load" => Ok(Command::Load(parse_name(rest, "load")?)),
         "exit" => {
             if rest.is_empty() {
@@ -150,4 +150,17 @@ pub(crate) fn parse_command(source: &str) -> Result<Command, String> {
             "неизвестная команда «{other}» (см. qa/scripts/README.md)"
         )),
     }
+}
+
+/// `save_v70 FILE` (the QA output directory) or `save_v70 --recipe FILE`
+/// (the `qa/saves/` fixture bank, pinned in the manifest).
+fn parse_save_v70(rest: &str) -> Result<Command, String> {
+    if let Some(file) = rest.strip_prefix("--recipe") {
+        return Ok(Command::SaveV70Recipe(parse_name(
+            file,
+            "save_v70 --recipe",
+        )?));
+    }
+
+    Ok(Command::SaveV70(parse_name(rest, "save_v70")?))
 }

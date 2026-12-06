@@ -7,6 +7,7 @@
 //! | [`runner`] | executor: the same `InputEvent`s as the mouse/keyboard, frames to PNG, asserts |
 //! | [`recorder`] | records a manual game into a `.qa` script (`--ui --record`) |
 //! | [`png`] | PNG codec and per-pixel comparison (no external crates) |
+//! | [`saves`] | the `qa/saves/` fixture bank: manifest schema v1, recipe writes, state digest |
 //!
 //! The entry points are the `max_app` examples:
 //!
@@ -30,11 +31,13 @@
 pub mod png;
 pub mod recorder;
 pub mod runner;
+pub mod saves;
 pub mod script;
 
 pub use png::{compare, FrameDiff, Image};
 pub use recorder::{RecordContext, Recorder, DEFAULT_PAUSE_CAP};
 pub use runner::{QaConfig, QaMenuClient, QaReport, QaRunner};
+pub use saves::{SaveFacts, SaveFixture, SavesManifest};
 pub use script::{
     parse_script, Assertion, Cmp, Command, MenuTarget, PhaseName, ScreenName, SetupAction, Step,
     UpgradeCommand, FRAME_HEIGHT, FRAME_WIDTH,

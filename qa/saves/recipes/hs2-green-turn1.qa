@@ -1,0 +1,44 @@
+# hs2-green-turn1.hot — the same hot-seat match on GREEN's first turn.
+#
+# RED closed the turn and GREEN confirmed the "Begin turn" window: the active
+# team in the save is GREEN, round 1 (`qa/scripts/hs-2.qa`). The pair
+# hs2-red-turn1/hs2-green-turn1 pins the hot-seat turn hand-off in the file.
+
+assert screen=MainMenu
+menu hot_seat
+assert screen=Options
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 human
+players 2 none
+players 3 none
+setup done
+
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 88 22
+landing done
+
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 22 22
+landing done
+assert screen=InGame
+
+assert notice=RED
+key ENTER
+assert notice=none
+tick 5
+
+end_turn
+assert notice=GREEN
+assert team=GREEN
+key ENTER
+tick 5
+
+save_v70 --recipe hs2-green-turn1.hot

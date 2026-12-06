@@ -260,6 +260,10 @@ pub enum Command {
     /// `save_v70 FILE` — a real V70 save of the current match
     /// (`GameState::to_save_bytes`, P3).
     SaveV70(String),
+    /// `save_v70 --recipe FILE` — a QA fixture: the save is written to
+    /// `qa/saves/FILE` (the manifest name), its state digest is recomputed and
+    /// pinned back into `qa/saves/manifest.json`.
+    SaveV70Recipe(String),
     /// `load FILE` — a local match from a V70 save (`App::start_local_game_from_save`).
     Load(String),
     /// `exit` — stop the script (success).

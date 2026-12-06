@@ -38,6 +38,10 @@ tracing-subscriber.workspace = true
 # read via `include_str!` + serde_json (as a resource, not as code).
 serde.workspace = true
 serde_json.workspace = true
+# QA save fixtures (`qa/saves/manifest.json`): `snapshot_digest` is the SHA-256
+# of `GameState::snapshot_bytes`. `sha2` is already in the workspace graph
+# (max_assets/max_net), so no new dependency tree is pulled in.
+sha2 = "0.10"
 # M-NET refinements: JoinAttemptError (retry of the first connection).
 thiserror = "2"
 

@@ -1,0 +1,73 @@
+# sp-research.dta — a research centre is built, powered and researching.
+#
+# The constructor built a Research Centre, a power generator, fuel storage and a
+# habitat support it, and `O` switched the centre on: the Attack topic is in
+# progress (`qa/scripts/research.qa`). This fixture covers the research state
+# without waiting the 16 turns to level 1.
+
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110          # Turn Timers: No Limit
+click 500 100          # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 30 22
+landing done
+assert screen=InGame
+assert turn=1
+tick 5
+
+select type Constructor
+assert selected
+build open
+build select 11        # CONSTRCT: ResearchCentre — the 12th row
+build done
+build place near
+assert build-site=closed
+
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+end_turn
+assert unit=Research Centre
+
+select type Constructor
+assert hint=Finished building Research Centre
+move near
+assert unit-order=activate
+tick 30
+assert build-ready=no
+assert builder=outside
+assert site=none
+
+spawn at 27 20 Power Generator
+spawn at 26 20 Fuel Storage
+spawn at 26 22 Habitat
+
+select type Research Centre
+complex fuel 40
+assert complex-fuel>=38
+key o
+tick 10
+assert research attack=0
+
+save_v70 --recipe sp-research.dta

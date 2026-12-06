@@ -1,0 +1,125 @@
+{
+  "schema": 1,
+  "saves": [
+    {
+      "file": "campaign1-start.cam",
+      "category": "campaign",
+      "producer": "qa_run save_v70 --recipe campaign1-start.cam; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Campaign mission 1 (SC_C0001) started from MissionSelect, intro story and video skipped, turn 1",
+      "snapshot_digest": "sha256:547ca08c654aaac15ab6554dd64b4d3e435e3989ff111056135ad265ff7856aa",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_campaign1_start"
+      ]
+    },
+    {
+      "file": "hs2-green-turn1.hot",
+      "category": "hot_seat",
+      "producer": "qa_run save_v70 --recipe hs2-green-turn1.hot; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Hot seat, two human teams, RED closed turn 1 and GREEN confirmed the begin-turn window",
+      "snapshot_digest": "sha256:805590bec920c3bfcdc3242332684c9e589cc88078f66476a9d0681b53dde630",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_hs2_green_turn1"
+      ]
+    },
+    {
+      "file": "hs2-red-turn1.hot",
+      "category": "hot_seat",
+      "producer": "qa_run save_v70 --recipe hs2-red-turn1.hot; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Hot seat, two human teams, both bases landed, RED confirmed the begin-turn window of round 1",
+      "snapshot_digest": "sha256:5e6fe904fd82708602d837533e60feab8444fe63cc7f8636d98304e6f1fd0f38",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_hs2_red_turn1"
+      ]
+    },
+    {
+      "file": "sp-build-site.dta",
+      "category": "custom",
+      "producer": "qa_run save_v70 --recipe sp-build-site.dta; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Single player, turn based, constructor ordered a Training Hall and the 2x2 site is placed at (28, 20), one tick after the confirmation",
+      "snapshot_digest": "sha256:32a4751f8c8c7ab36c214993d92e16cbf32f7ccfcb892e1eef7231f3bd7bcc37",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_sp_build_site"
+      ]
+    },
+    {
+      "file": "sp-combat.dta",
+      "category": "custom",
+      "producer": "qa_run save_v70 --recipe sp-combat.dta; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Single player, turn based, a missile hit an enemy tank and the explosion is playing",
+      "snapshot_digest": "sha256:6c9b20cdb0ce2de22e3047820e7881ef6dadffbb31cfa0a79cb68b904175f161",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_sp_combat"
+      ]
+    },
+    {
+      "file": "sp-research.dta",
+      "category": "custom",
+      "producer": "qa_run save_v70 --recipe sp-research.dta; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Single player, turn based, Research Centre built and powered, the Attack topic is in progress",
+      "snapshot_digest": "sha256:e4092ffe2410fbecc25a99e046d7247f92e78ee27d3f4bcec8a41a2515697f1b",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_sp_research"
+      ]
+    },
+    {
+      "file": "sp-soak20.dta",
+      "category": "custom",
+      "producer": "qa_run save_v70 --recipe sp-soak20.dta; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Single player, turn based, twenty rounds played with a live AI economy",
+      "snapshot_digest": "sha256:a0cfcb4561c82755ba82235eb4011eb494410c071251eb529011bcdaa5e57151",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_sp_soak20"
+      ]
+    },
+    {
+      "file": "sp-tb-turn2.dta",
+      "category": "custom",
+      "producer": "qa_run save_v70 --recipe sp-tb-turn2.dta; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Single player, turn based, three teams (RED human, GREEN and BLUE computers), round 2",
+      "snapshot_digest": "sha256:36daef4aa2cbe52e529792402c04608f3416b7025fd0e8a8ef95e417b5ab5cb9",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_sp_tb_turn2"
+      ]
+    },
+    {
+      "file": "sp-turn1.dta",
+      "category": "custom",
+      "producer": "qa_run save_v70 --recipe sp-turn1.dta; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Single player, turn based, RED landed at (30, 22), one computer team, turn 1",
+      "snapshot_digest": "sha256:f9f34775366681f5ce7600df2fb34a7d3756cf184296bad4d8856c6f40cf4261",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_sp_turn1"
+      ]
+    },
+    {
+      "file": "sp-turn3.dta",
+      "category": "custom",
+      "producer": "qa_run save_v70 --recipe sp-turn3.dta; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Single player, turn based, two full rounds played (the AI landed and started building), turn 3",
+      "snapshot_digest": "sha256:ebb825e05db2478d43403900c46ad6f6451fc624376075eaeedf214ba7872bf7",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_sp_turn3"
+      ]
+    },
+    {
+      "file": "sp-upgrade.dta",
+      "category": "custom",
+      "producer": "qa_run save_v70 --recipe sp-upgrade.dta; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Single player, turn based, one constructor armor upgrade committed through the UpgradeMenu",
+      "snapshot_digest": "sha256:7b643748ca3c07504832ae99d21da92ed80ff6a3c6486d0d62edae384916b4cf",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_sp_upgrade"
+      ]
+    },
+    {
+      "file": "sp-xfer.dta",
+      "category": "custom",
+      "producer": "qa_run save_v70 --recipe sp-xfer.dta; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Single player, turn based, five cargo units transferred from a mining-station complex to the constructor",
+      "snapshot_digest": "sha256:f85e2c15c82a75b8db892ca847a5a14011f3cfb18ee39f32c114306e77a4c4ec",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_sp_xfer"
+      ]
+    }
+  ]
+}
