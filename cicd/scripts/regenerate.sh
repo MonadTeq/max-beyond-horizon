@@ -117,11 +117,13 @@ files=()
 if [ "${#ONLY[@]}" -gt 0 ]; then
     files=("${ONLY[@]}")
 else
+    # Windows Python translates `\n` to CRLF even on a pipe; strip the CR so a
+    # Git Bash run does not look for `sp-turn1.dta\r`.
     while IFS= read -r file; do
         [ -n "$file" ] && files+=("$file")
     done < <("$PYTHON" -c 'import json,sys
 for entry in json.load(open(sys.argv[1], encoding="utf-8"))["saves"]:
-    print(entry["file"])' "$ROOT/$MANIFEST")
+    print(entry["file"])' "$ROOT/$MANIFEST" | tr -d '\r')
 fi
 
 if [ "${#files[@]}" -eq 0 ]; then
