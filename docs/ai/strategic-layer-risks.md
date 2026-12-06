@@ -26,6 +26,8 @@ need different layers. Decision points for the owner are collected in §5.
   264-279`; `FallbackPolicy` — `max_drivers/src/driver.rs:228-242`;
   `DriverReport` — `driver.rs:251-293`; the slot map outside the snapshot —
   `scripted-ai-training.md:691` (`driver_slot.rs:73-88`).
+- Terminology: [glossary.md](glossary.md) (`strategy_age_ticks`, `S1
+  divergence`, the hysteresis).
 
 ## 1. Risk catalog
 
@@ -33,7 +35,7 @@ need different layers. Decision points for the owner are collected in §5.
 |---|---|---|---|
 | R1 | **Oscillation** — the evaluator flips between two strategies every window (the hysteresis is too weak or the fit scores are noise-dominated) | switch count per match > 1 (a 50-turn match has ≤ 3 windows after turn 10); the S-signals below do not improve after the second switch | every switch is a line in the strategic log: `turn, from → to, scores[], pressures[]` — the same "noticeable event" discipline as the §4.5 fallback notice (`ai-plugin-design.md:485-486`) |
 | R2 | **Fog-blind switch** — a switch based on a census the fog skewed (a big enemy force left the scan; the evaluator reads it as "no threat") | the CG-2 aggregate shows the census shrank by `EnemyLost` right before the switch; M3 exchange worsens within one window after it | the log line carries the census inputs (`seen` counts per type) so a post-match review can prove the cause |
-| R3 | **Wrong-choice lock-in** — the incumbent bonus X keeps a failing strategy for the whole match (the symmetric risk of R1) | S1 divergence: the strategy's signature production (A1 §3.3/§3.4/§3.6 types from `profile.weights`/`plants`) never appears within N turns — a horde without Scouts, an Air profile without a Fighter cohort | S1 is computed from own `Production` events + `own_units` types (`observer.rs:174-271`); a divergence over two consecutive windows must force an evaluation even inside the cooldown (an override, logged) |
+| R3 | **Wrong-choice lock-in** — the incumbent bonus X keeps a failing strategy for the whole match (the symmetric risk of R1) | S1 divergence: the strategy's signature production (A1 §3.3/§3.4/§3.6 types from `profile.weights`/`plants`) never appears within N turns — a horde without Scouts, an Air profile without a Fighter cohort | S1 is computed from own `Production` events + `own_units` types (`observer.rs:174-271`); **owner rule (2026-12-06):** an S1 divergence forces an evaluation even inside the cooldown, only when the incumbent is not `Defensive`; the override resets the cooldown and is logged `Strategy override: S1 divergence, forcing re-evaluation` ([strategy-triggers.md](strategy-triggers.md) §2) |
 | R4 | **Switch cost waste** — a mid-match plant switch strands the current plant line (a Sea slot that switches away from a built SHIPYARD) | M1 economic pace drops in the window after the switch (the new plant chain restarts from scratch) | the log carries `plants` before/after; the evaluator must discount a challenger whose plant line does not exist yet (a switch to Sea with no shipyard costs +1 threshold) |
 | R5 | **State migration bug** — the profile rebuild loses or misreads the blackboard memory (`seen`, `construction_sites`, the census) | unit tests: switch with a non-empty `construction_sites`/`seen` must keep both maps identical (`blackboard.rs:210-268`); integration: a switch mid-match produces a valid replay (determinism, N2) | the tree's `configure` path is the only mutation point (`bt/driver.rs:517-535`) — a single place to pin with a test |
 | R6 | **Budget/priority inversion** — the evaluator pass consumes the operation budget (§4.6.7, `BT_MAX_OPERATIONS = 512`) and starves the tree's own tick | the evaluator is capped at its own sub-budget (proposal: 32 operations, one pass per `TurnStart`) and runs before the tree tick; `budget_exhausted` is already surfaced (`blackboard.rs:493-496`) | log the evaluator's operation count per pass; a pass that exhausts its sub-budget is skipped, not retried (the turn must go on) |
@@ -120,39 +122,53 @@ three-row policy table — not ten layers.**
 
 ## 4. Logging and observability
 
-- The strategic log (proposal): one bounded line per evaluation and one per
-  switch — `turn, incumbent, scores[10], pressures[], decision, sub-budget
-  used` — carried by the driver's own accounting, mirroring the `DriverReport`
-  shape (`driver.rs:251-293`; a strategic field is additive, like
-  `reasoning` was, `:273-286`). It never enters the snapshot (N2) and is
-  written by the smoke/headless run the same way `last_prompt` is (`:289-290`).
-- A switch that fires is a HUD-log-visible event (the §4.5 precedent), so the
-  player sees "GREEN changes strategy to TankHorde" instead of unexplained
-  behavior changes.
+- The strategic log: one bounded line per evaluation and one per switch —
+  `turn, incumbent, scores[10], pressures[], decision, sub-budget used` —
+  carried by the driver's own accounting, mirroring the `DriverReport` shape
+  (`driver.rs:251-293`; a strategic field is additive, like `reasoning` was,
+  `:273-286`). It never enters the snapshot (N2) and is written by the
+  smoke/headless run the same way `last_prompt` is (`:289-290`).
+- **The HUD line (owner decision 2026-12-06):** every switch is visible in
+  the HUD log with the canonical format
+  `Strategy changed: <from> -> <to> (score <challenger> vs <incumbent>, age <t>)`
+  — the oracle names, e.g.
+  `Strategy changed: Defensive -> TankHorde (score 4.1 vs 3.8, age 12)` —
+  where `age` is `strategy_age_ticks` ([glossary.md](glossary.md)). The S1
+  override is logged as
+  `Strategy override: S1 divergence, forcing re-evaluation`. This is
+  diagnostics (A5, the M-metrics), not UI decoration: the player and QA must
+  see the switch (the §4.5 fallback-notice precedent,
+  `ai-plugin-design.md:485-486`).
 - The QA gate: the A3 thresholds (X, Y, cooldown, the override of R3) are
   pinned by unit tests in `max_drivers/src/bt/*_tests.rs` (the blackboard/
   profile test style) and by one integration scenario in `tests/` per
   `test-organization.md`; the two-runs-one-seed replay check covers R7.
 
-## 5. Owner decision points
+## 5. Owner decisions (2026-12-06) — the record
 
-The layer model itself is **decided** (owner, 2026-12-06): variant A — one
-pure Rust layer, Lua later, both triggers, a new module
-([strategic-layer-design.md](strategic-layer-design.md) §0, D1/D4/D8). The
-open points below are the ones this study adds on top of that decision; the
-design draft's open questions that this study answers are marked accordingly.
+The layer model is **decided** (owner): variant A — one pure Rust layer, Lua
+later, both triggers, a new module ([strategic-layer-design.md](strategic-layer-design.md)
+§0, D1/D4/D8). The decisions on this study's open points, as confirmed:
 
-1. **The cadence N** — answered here by [strategy-triggers.md](strategy-triggers.md)
-   §3: N = 10 with the turn-10…40 window (the design's open question 1); the
-   oracle-faithful baseline remains MatchStart-only until the training-harness
-   measurement accepts N = 10.
-2. **The switch visibility** — a HUD-log line per strategy switch (proposal)
-   or silent switching?
-3. **The R3 override** — may a two-window S1 divergence force an evaluation
-   inside the cooldown, or is the 10-turn cooldown absolute?
-4. **The evaluator sub-budget** — 32 operations per `TurnStart` pass (R6),
-   tuned by measurement per HR-5.3 before any performance claim.
-5. **CG placements** — which of the proposed additive surfaces
-   ([strategic-layer-gaps.md](strategic-layer-gaps.md) §2) to implement
-   first: CG-2 (the census aggregate) is the layer's hard dependency;
-   CG-1/CG-4/CG-7 are refinements. CG-3/CG-6 stay closed by policy (N5/N12).
+1. **Cadence N** — **N = 10, window turns 10…40 of 50; the baseline before
+   the harness measurement is MatchStart-only** (the oracle-faithful start);
+   recorded in [strategy-triggers.md](strategy-triggers.md) §3.
+2. **Hysteresis** — **X = +2 / Y = 3 / cooldown 10 confirmed as defaults**;
+   if the harness (R1–R8, M1–M5) shows the hysteresis too «sticky», X/Y are
+   the first values to reduce; recorded in [strategy-triggers.md](strategy-triggers.md) §2.
+3. **Switch visibility** — **a HUD-log line per switch**, the canonical
+   format of §4; silent switching is rejected.
+4. **R3 override** — **allowed, with the narrow rule**: only on S1 divergence
+   and only when the incumbent is not `Defensive` (the «turtle» profile); the
+   override resets the cooldown and is logged (the `Strategy override` line);
+   recorded in [strategy-triggers.md](strategy-triggers.md) §2 and [glossary.md](glossary.md).
+5. **CG priority** — **CG-2 first** (the census aggregate, the hard
+   dependency), then CG-1/CG-4/CG-7; CG-3/CG-6 stay closed by policy (N5/N12);
+   recorded in [strategic-layer-gaps.md](strategic-layer-gaps.md) §4.
+6. **Cross-check fix** — the design draft's stale «first A2 instance» (the
+   packet 10 table) is corrected: the table already exists
+   (`ViewEconomy.base_values`/`current_values`, `observer.rs:376-385`, cycle
+   5) — fixed in [strategic-layer-design.md](strategic-layer-design.md) §5.
+7. **Evaluator sub-budget** — 32 operations per `TurnStart` pass (R6), to be
+   tuned by measurement per HR-5.3 before any performance claim (not
+   separately contested).

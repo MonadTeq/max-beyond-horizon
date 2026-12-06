@@ -27,6 +27,8 @@ fields (A4). The reader modules are the **actual** files of
   `max_core/src/observer.rs:408-433`; `ViewMap`/the resource gate —
   `observer.rs:152-166,497-529`; `ViewHistory` — `observer/events.rs:200-215`;
   `AiBlackboard` — `max_drivers/src/bt/blackboard.rs:210-268`.
+- Terminology: [glossary.md](glossary.md) (`CG-*`, `enemy_pressure`, the
+  census aggregate).
 
 ## 1. What the evaluator needs (derived from A1)
 
@@ -113,6 +115,10 @@ today; the CG-* table is what it additionally needs.
   bump, no event version bump, no tree contract change.
 - CG-3/CG-6 are closed by policy (N5/N12), not by code; the evaluator's
   triggers must be written against proxies (A3).
+- **Implementation order (owner decision 2026-12-06):** CG-2 first (the enemy
+  census aggregate — the evaluator's hard dependency for `enemy_pressure`,
+  [glossary.md](glossary.md)); then CG-1/CG-4/CG-7 as refinements. Each entry
+  moves to an implementation task under the same `CG-*` id.
 - The tree reader table in §3 was verified against the current files
   (`bt/tree/*`, `bt/heuristics/*`, `bt/blackboard.rs`) on 2026-12-06; any
   future split under HR-2.2 must keep this table in sync.

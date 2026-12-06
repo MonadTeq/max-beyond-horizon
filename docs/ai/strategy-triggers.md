@@ -19,6 +19,8 @@ top of the training tree; it changes nothing in the builtin (N1).
   the evaluator may and may not use.
 - [scripted-ai-training.md](../development/scripted-ai-training.md) §1.1 the
   build-out chain (32–77), §4.3 the metrics M1–M5 (665–691).
+- Terminology: [glossary.md](glossary.md) (`Strategy`, `Directive`,
+  `strategy_age_ticks`, `enemy_pressure`, the hysteresis).
 
 ## 1. The oracle's answer first (facts)
 
@@ -64,7 +66,23 @@ one-turn swing, which is the same 2×-style safety the owner fixed for the
 finish-off branch (`finish_off_ratio = 2`, `profile.rs:88-91`). The cooldown
 equals the regular cadence, so every switch must be confirmed by one full
 window of behavior — the same "measured, not remembered" discipline as the
-cycle reports (`profile/strategy.rs:405-424`).
+cycle reports (`profile/strategy.rs:405-424`). **Owner decision 2026-12-06:**
+X = +2 / Y = 3 / cooldown 10 are confirmed as the defaults; if the training
+harness (R1–R8, M1–M5) measures the hysteresis as too «sticky» (a strategy
+does not switch when it should), X and Y are the first values to reduce.
+
+**The R3 override (owner decision 2026-12-06).** An S1 divergence — the
+incumbent strategy's signature production never appeared (its
+`profile.weights`/`plants` types, A1 §3.3–3.6) — is a strong «the strategy
+failed» signal, so it forces an evaluation **inside** the cooldown. The rule
+is explicit and narrow:
+
+- fires **only** on S1 divergence and **only** when the incumbent is not
+  `Defensive` (the «turtle» profile — it does not promise fast production by
+  design; `profile.rs:103-109`);
+- the override **resets** the cooldown (otherwise the next regular pass would
+  hit the old cooldown again);
+- it is logged as `Strategy override: S1 divergence, forcing re-evaluation`.
 
 **Switch semantics.** A switch is a **profile rebuild**, not a new driver:
 `StrategyProfile::for_strategy` → `training_tree_for` (the existing
@@ -85,7 +103,10 @@ consumed through `AiBlackboard` only.
 
 ## 3. Per-strategy triggers
 
-The regular trigger is the shared **N = 10 turns** pass for all strategies;
+The regular trigger is the shared **N = 10 turns** pass for all strategies
+(owner decision 2026-12-06: N = 10 and the turn-10…40 window are confirmed;
+until the training harness measures them, the shipped baseline stays
+MatchStart-only — the oracle-faithful start, [strategic-layer-design.md](strategic-layer-design.md) §4.2);
 the per-strategy row justifies the window against that strategy's build-out
 cycle (§1.1 of the training doc) and lists the event triggers that feed the
 **switch pressure** of the row. "Pressure" is a signed bias added to the

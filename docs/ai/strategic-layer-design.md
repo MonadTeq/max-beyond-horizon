@@ -370,7 +370,10 @@ compile-time boundary, checked by the gate below.
 
 **Canon gap A2 — missing data is a gap, not a reason for `GameState`.**
 The gap register (owner identifiers; the Analyst owns the register) records
-what the layer wants but `PlayerView(FogOfWar)` does not carry. The rule:
+what the layer wants but `PlayerView(FogOfWar)` does not carry. The register
+lives in the Analyst's [strategic-layer-gaps.md](strategic-layer-gaps.md)
+§2 (the `CG-*` entries; implementation order per the owner decision
+2026-12-06: CG-2 first, then CG-1/CG-4/CG-7). The rule:
 
 1. record the gap in the register (entry **A2** — strategic-layer inputs
    absent from the observation);
@@ -381,13 +384,16 @@ what the layer wants but `PlayerView(FogOfWar)` does not carry. The rule:
    field (the projection rules, `max_core/tests/observer*`);
 4. **never** pass `GameState`/`StateRef` into the layer.
 
-The first concrete A2 instance: the team's 13-value upgrade table (the
-packet 10 payload) is absent from `PlayerView` and would feed the
-«upgrade-readiness» score — already recorded as an additive-extension task
-(§7.3 «Deferred», the `upgrade` tool item). Adjacent: the pre-deploy/supply
-gap (§4.1 IMPORTANT note) — the MatchStart evaluation may want the starting
-loadout; the same rule applies. Until an extension lands, the affected score
-rule simply returns `0` — missing data degrades a score, never correctness.
+> Cross-check fix (Analyst, owner decision 2026-12-06): the earlier «first
+> concrete A2 instance» here — the team's 13-value upgrade table (the packet
+> 10 payload) — is **already closed**: `ViewEconomy.base_values`/
+> `current_values` carry it (`max_core/src/observer.rs:376-385`, the cycle-5
+> additive extension, `ai-plugin-design.md` §7.2 deviation 2), so it is not a
+> gap and not repeated in the register. The remaining adjacent item is the
+> pre-deploy/supply gap (§4.1 IMPORTANT note) — the MatchStart evaluation may
+> want the starting loadout; the same rule applies. Until an extension lands,
+> the affected score rule simply returns `0` — missing data degrades a score,
+> never correctness.
 
 **Gates.**
 
@@ -542,14 +548,17 @@ of them.
 
 ## 10. Open questions
 
-1. **The cadence `N`** — the Analyst: the oracle re-selects only at match
-   start (`ai.cpp:119`); any finite `N` is a deliberate deviation whose
-   value comes from the Analyst's study and the training-harness
-   measurements, not from this document (§4.2).
-2. **The gap register (A2)** — the Analyst owns the register; the first A2
-   instance is the 13-value upgrade table (§5); the strategic layer needs
-   the Analyst's score-rule translation (§3.4) before the Developer
-   implements.
+1. **The cadence `N`** — **answered by the Analyst (owner-confirmed
+   2026-12-06):** N = 10, evaluation window turns 10…40 of a 50-turn match,
+   baseline MatchStart-only until the training harness measures it
+   ([strategy-triggers.md](strategy-triggers.md) §2–3; the hysteresis
+   defaults X = +2 / Y = 3 / cooldown 10 and the S1-divergence override are
+   recorded there).
+2. **The gap register (A2)** — the register exists:
+   [strategic-layer-gaps.md](strategic-layer-gaps.md) §2 (`CG-*`); the
+   implementation order is CG-2 first, then CG-1/CG-4/CG-7 (owner decision);
+   the strategic layer still needs the Analyst's score-rule translation
+   (§3.4) before the Developer implements.
 3. **Enable-by-default policy** — the design recommends opt-in (default =
    the fixed profile, zero behavior change); the owner decides when a tuned
    rule set may become the default.

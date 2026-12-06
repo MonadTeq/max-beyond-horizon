@@ -27,6 +27,8 @@ document is the canonical source for the strategic layer of the AI
 - The layer design that consumes this study:
   [strategic-layer-design.md](strategic-layer-design.md) (the Architect's
   draft; owner decisions of 2026-12-06 — one layer, Lua later, both triggers).
+- Terminology: [glossary.md](glossary.md) — the layer terms (`Strategy`,
+  `Directive`, `enemy_pressure`, …) in their canonical sense.
 
 ## 1. The enum and its single consumer
 
