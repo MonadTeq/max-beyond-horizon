@@ -53,6 +53,11 @@ cc = "1"
 
 [features]
 default = []
+# Wire-level counters (`net_stats`, Ar10/R5): `AtomicU64` totals at the ENet
+# choke points, flushed into the `net_*` counters by `max_app::resource_metrics`.
+# Forwarded from `max_app/telemetry`; off in a normal build, where the recording
+# functions are inline no-ops.
+telemetry = []
 # TLS for Horizon (`https://`) — explicit request only.
 #
 # Why this feature: Horizon is plaintext right now (`http://`, see src/horizon.rs), while

@@ -44,6 +44,7 @@ pub mod enet;
 pub mod handshake;
 pub mod horizon;
 pub mod host;
+pub mod net_stats;
 pub mod wire;
 
 // Legacy WS JSON lobby (kept for `max_app`; superseded by `horizon`).

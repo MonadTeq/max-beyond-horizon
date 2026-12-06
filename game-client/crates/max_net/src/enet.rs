@@ -397,6 +397,9 @@ impl Host {
             // SAFETY: ownership was transferred to us by ENet; each received
             // packet is destroyed exactly once here.
             unsafe { enet_packet_destroy(raw.packet) };
+            // Ar10/R5: every payload a host or session dequeues is counted here
+            // (a no-op without the `telemetry` feature).
+            crate::net_stats::record_received(payload.len());
             event.payload = Some(payload);
         }
 
@@ -424,6 +427,9 @@ impl Host {
             unsafe { enet_packet_destroy(packet.as_ptr()) };
             return Err(EnetError::Send(code));
         }
+        // Ar10/R5: every payload the host or a session enqueues is counted at
+        // this choke point (a no-op without the `telemetry` feature).
+        crate::net_stats::record_sent(payload.len());
         Ok(())
     }
 
