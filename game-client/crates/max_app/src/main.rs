@@ -78,39 +78,62 @@ use max_render::render_scale::AaMode;
 use max_render::sdl_window::{WindowInput, WindowKey};
 use max_render::window_resolution::TargetResolution;
 
+// The SDL-only children are gated so that a `--no-default-features` build
+// (the CI headless lane) compiles without the window, audio and HD glue. The
+// headless entry points (`cli`, `parse_util`, `prints`, `run`) stay
+// unconditional; `ui_loop` keeps its non-SDL `run_ui` stub.
+#[cfg(feature = "sdl")]
 mod ui_loop_events;
+#[cfg(feature = "sdl")]
 mod ui_loop_step;
 
+#[cfg(feature = "sdl")]
 use ui_loop_events::handle_window_events;
+#[cfg(feature = "sdl")]
 use ui_loop_step::step_local_session;
 
 // The `main` body is split by concern into private child
 // modules (HR-2.2); their items are re-exported below, so the
 // `crate::main::*` paths are unchanged.
 mod cli;
+#[cfg(feature = "sdl")]
 mod hd_setup;
 mod parse_util;
 mod prints;
 mod run;
+#[cfg(feature = "sdl")]
 mod session_ops;
+#[cfg(feature = "sdl")]
 mod sinks;
 mod ui_loop;
+#[cfg(feature = "sdl")]
 mod window;
 
 // Re-exports of the moved items keep the crate paths unchanged.
 pub(crate) use self::cli::Mode;
+#[cfg(feature = "sdl")]
 pub(crate) use self::hd_setup::bloom_regions_for;
+#[cfg(feature = "sdl")]
 pub(crate) use self::hd_setup::bloom_regions_for_session;
+#[cfg(feature = "sdl")]
 pub(crate) use self::hd_setup::build_ui_runtime;
+#[cfg(feature = "sdl")]
 pub(crate) use self::hd_setup::choose_auto_scale;
+#[cfg(feature = "sdl")]
 pub(crate) use self::hd_setup::load_hd_presenter;
+#[cfg(feature = "sdl")]
 pub(crate) use self::hd_setup::log_aa_mode;
+#[cfg(feature = "sdl")]
 pub(crate) use self::hd_setup::log_bloom_mode;
+#[cfg(feature = "sdl")]
 pub(crate) use self::hd_setup::log_hd_mode;
+#[cfg(feature = "sdl")]
 pub(crate) use self::hd_setup::probe_gpu_adapters;
 pub(crate) use self::parse_util::debug_trace_env_enabled;
+#[cfg(feature = "sdl")]
 pub(crate) use self::parse_util::input_event;
 pub(crate) use self::parse_util::log_level;
+#[cfg(feature = "sdl")]
 pub(crate) use self::parse_util::normalized_window_scale;
 pub(crate) use self::parse_util::parse_direct_endpoint;
 pub(crate) use self::parse_util::parse_endpoint;
@@ -123,19 +146,31 @@ pub(crate) use self::parse_util::tracy_env_enabled;
 pub(crate) use self::prints::print_assets;
 pub(crate) use self::prints::print_network;
 pub(crate) use self::prints::print_new_game;
+#[cfg(feature = "sdl")]
 pub(crate) use self::run::join_retry_policy;
 pub(crate) use self::run::run;
+#[cfg(feature = "sdl")]
 pub(crate) use self::session_ops::finish_recording;
+#[cfg(feature = "sdl")]
 pub(crate) use self::session_ops::finish_story_screen;
+#[cfg(feature = "sdl")]
 pub(crate) use self::session_ops::leave_session;
+#[cfg(feature = "sdl")]
 pub(crate) use self::session_ops::load_intro_subtitles;
+#[cfg(feature = "sdl")]
 pub(crate) use self::session_ops::play_ui_sounds;
+#[cfg(feature = "sdl")]
 pub(crate) use self::session_ops::run_ui_session;
+#[cfg(feature = "sdl")]
 pub(crate) use self::session_ops::start_story_music;
+#[cfg(feature = "sdl")]
 pub(crate) use self::session_ops::update_window_cursor;
+#[cfg(feature = "sdl")]
 pub(crate) use self::sinks::UiSessionSink;
+#[cfg(feature = "sdl")]
 pub(crate) use self::sinks::WindowSink;
 pub(crate) use self::ui_loop::run_ui;
+#[cfg(feature = "sdl")]
 pub(crate) use self::window::WindowPresentation;
 
 const DEFAULT_SAVE: &str = "origins/max-original/SAVE1.CAM";
