@@ -84,6 +84,18 @@ wrapper:
 | `check_property_ids.py` | Ar6/Ar7: every `PR-<area>-NNN` in the test code is a `docs/qa/property-registry.md` row, and every non-`planned` row is referenced from the test code; `--self-test` proves both directions. |
 | `check_test_placement.py` | Ar7: the `src/` integration-test lock (unchanged) plus the `tests/` category lock — a known category directory and a matching `//! Category: <cat>` header; `--self-test`. |
 | `check_file_sizes.py` | Ar8: the 800-line rule now also applies to test files as a **raw** count (`TEST_GRANDFATHERED`, may only shrink; `--list-test-over` prints the list); `--self-test`. |
+| `check_saves_manifest.py` | the `qa/saves/` V70 fixture bank: schema v1, the field set, category/extension pairs, the `sha256:` digest format, unique file names, every non-script file in `qa/saves/` declared, every `bound_tests` entry existing as a test function and naming its fixture, and the reverse direction (a test that names a fixture is bound to it); `--self-test`, `--compare-baseline` (used by the regeneration step). |
+| `regenerate.sh` / `regenerate.ps1` | the fixture bank pipeline: copies the committed manifest, runs `save_v70 --recipe` through `qa/saves/recipes/<stem>.qa` for every entry (the driver rewrites the manifest with the recomputed digests) and compares them with the baseline — a moved digest is red (HR-3.2). Needs the licensed `origins/max-original/` data and `PATCHES.RES`; `--recipe` regenerates one entry. |
+
+The fixture bank contract (categories, the digest definition, how to add a fixture)
+lives in `qa/saves/README.md`; the structural lock is stage 0 of `ci.sh` and of the
+`ci.yml` repo-gates step, the regeneration run is a local/QA step because it needs
+the licensed data.
+
+```sh
+bash cicd/scripts/regenerate.sh            # re-run every recipe and compare the digests
+python cicd/scripts/check_saves_manifest.py --self-test
+```
 
 ```sh
 cd game-client && cargo nextest run --profile report

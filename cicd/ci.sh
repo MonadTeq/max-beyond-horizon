@@ -80,7 +80,10 @@ started=$(date +%s)
 # no new Rust file over 800 non-test lines (the §8 list is grandfathered, HARD-DEBT-1);
 # HR-3.5/HR-7.10 — every `unsafe` block/fn carries a SAFETY comment (existing sites
 # are grandfathered, HARD-DEBT-1).
-step "0/4 locks: max_net boundary + English code comments + read-only render layer + UTF-8/BOM/mojibake + test placement + insta policy + file sizes + unsafe justification"
+# The QA save-fixture lock (`qa/saves/README.md`): the committed V70 bank is
+# declared in the schema-v1 manifest and every bound test exists; the self-test
+# guards the lock itself.
+step "0/4 locks: max_net boundary + English code comments + read-only render layer + UTF-8/BOM/mojibake + test placement + insta policy + file sizes + unsafe justification + saves manifest"
 bash "$ROOT/cicd/scripts/check_maxnet_boundary.sh"
 PYTHON=""
 if command -v python3 >/dev/null 2>&1; then
@@ -96,8 +99,10 @@ if [ -n "$PYTHON" ]; then
     "$PYTHON" "$ROOT/cicd/scripts/check_insta_policy.py"
     "$PYTHON" "$ROOT/cicd/scripts/check_file_sizes.py"
     "$PYTHON" "$ROOT/cicd/scripts/check_unsafe_justification.py"
+    "$PYTHON" "$ROOT/cicd/scripts/check_saves_manifest.py"
+    "$PYTHON" "$ROOT/cicd/scripts/check_saves_manifest.py" --self-test
 else
-    echo "WARN: python not found — the Python locks (comments, render, UTF-8/BOM/mojibake, test placement, insta policy, file sizes, unsafe justification) skipped"
+    echo "WARN: python not found — the Python locks (comments, render, UTF-8/BOM/mojibake, test placement, insta policy, file sizes, unsafe justification, saves manifest) skipped"
 fi
 
 step "1/4 game-client: cargo check + nextest (PR-fast lane; sound/headless feature lanes)"

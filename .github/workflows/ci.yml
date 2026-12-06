@@ -44,7 +44,7 @@ jobs:
           toolchain: 1.94.0
           components: rustfmt, clippy
 
-      - name: Repo gates (fmt, comments, UTF-8/BOM/mojibake, test placement, property ids, insta policy, file sizes, unsafe)
+      - name: Repo gates (fmt, comments, UTF-8/BOM/mojibake, test placement, property ids, insta policy, file sizes, unsafe, saves manifest)
         # "CI is the only judge" (conventions §0.3): the locks that need no
         # build. `cargo fmt --check` is Rust rule 7; the comment lock is the
         # same script as ci.sh stage 0/4 (AGENTS.md item 6, decision 3); the
@@ -60,7 +60,10 @@ jobs:
         # non-test lines, hard-requirements.md §8 grandfathered, HARD-DEBT-1)
         # and the 800 raw-line limit for test files (§10, D11); the unsafe lock
         # enforces HR-3.5 (a SAFETY/safe comment per site, the existing
-        # unjustified sites grandfathered, HARD-DEBT-1).
+        # unjustified sites grandfathered, HARD-DEBT-1). The saves-manifest
+        # lock keeps `qa/saves/` (the committed V70 fixture bank) declared in
+        # the schema-v1 manifest and bound to the tests that load the fixtures
+        # (`qa/saves/README.md`); its self-test guards the lock itself.
         run: |
           cd game-client && cargo fmt --check
           cd "$GITHUB_WORKSPACE"
@@ -71,6 +74,8 @@ jobs:
           python3 cicd/scripts/check_insta_policy.py
           python3 cicd/scripts/check_file_sizes.py
           python3 cicd/scripts/check_unsafe_justification.py
+          python3 cicd/scripts/check_saves_manifest.py
+          python3 cicd/scripts/check_saves_manifest.py --self-test
 
       - name: Wiki impact note (non-blocking)
         # Owner decision D8 (2026-12-06): a pull request that touches the canon
