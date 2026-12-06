@@ -259,6 +259,59 @@ fn ground_cover_slab_under_a_building_does_not_steal_the_click() {
     assert_ne!(picked, Some(slab));
 }
 
+/// Owner item 4: rubble is a real `UnitInfo` but has no `SELECTABLE` in
+/// `SC_UNITS` (`units_manager.cpp:3678/3769`), so neither the hover nor the
+/// description strip may show it. The strip reads [`unit_at_grid`] — the same pick
+/// as the hover — instead of the first unit of the cell stack.
+#[test]
+fn rubble_is_not_picked_by_the_hud_or_the_description_strip() {
+    let (mut app, _tank, _enemy) = test_app();
+    let grid = Point::new(12, 10);
+
+    let rubble = app
+        .universe
+        .spawn_unit(UnitType::LargeRubble, TeamId::RED, grid, 0)
+        .expect("rubble");
+    let unit = app
+        .universe
+        .snapshot()
+        .unit(rubble)
+        .expect("rubble")
+        .clone();
+
+    assert_eq!(
+        unit.flags & max_core::enums::unit_flags::SELECTABLE,
+        0,
+        "rubble has no SELECTABLE flag"
+    );
+    assert_eq!(unit_at_grid(app.state_ref(), grid, TeamId::RED), None);
+
+    // An own unit on the same cell still wins (the strip must show it).
+    let tank = app
+        .universe
+        .spawn_unit(UnitType::Tank, TeamId::RED, grid, 0)
+        .expect("tank");
+    assert_eq!(
+        unit_at_grid(app.state_ref(), grid, TeamId::RED),
+        Some(tank),
+        "a real unit is picked; the rubble is filtered out"
+    );
+}
+
+/// Owner item 4: the pick used by the description strip is empty over rubble and
+/// over empty ground, so the strip draws no name there.
+#[test]
+fn description_strip_has_no_name_over_rubble() {
+    let (mut app, _tank, _enemy) = test_app();
+    let grid = Point::new(12, 10);
+    app.universe
+        .spawn_unit(UnitType::LargeRubble, TeamId::RED, grid, 0)
+        .expect("rubble");
+
+    assert!(unit_at_grid(app.state_ref(), grid, TeamId::RED).is_none());
+    assert!(unit_at_grid(app.state_ref(), Point::new(30, 30), TeamId::RED).is_none());
+}
+
 #[test]
 fn hud_renders_on_empty_state_without_panics() {
     // Empty match: no units, no teams, a minimal frame and a normal one.

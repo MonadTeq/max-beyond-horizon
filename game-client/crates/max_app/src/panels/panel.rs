@@ -347,19 +347,23 @@ impl Panels {
             layout::UNIT_DESCRIPTION.uly,
             true,
         );
-        // `GameManager_GetWindowCursor` (`game_manager.cpp:4229`): the description strip
-        // shows `UnitInfo::GetDisplayName` of the unit under the cursor
-        // (`"Mk II Scout 7"`); the port also falls back to the selected unit so
-        // that the strip is not empty when the pointer is off the map.
-        let described = app.selected_unit().map(unit_display_name).or_else(|| {
-            panel.cursor_grid.and_then(|(x, y)| {
-                state
-                    .units_at(max_core::geo::Point::new(x, y))
-                    .iter()
-                    .find_map(|id| state.unit(*id))
-                    .map(unit_display_name)
-            })
-        });
+        // `GameManager_GetWindowCursor` (`game_manager.cpp:4229`): the description
+        // strip shows `UnitInfo::GetDisplayName` of the unit under the cursor.
+        // The pick is the same `Access_GetTeamUnit`/`Access_GetEnemyUnit`
+        // (`SELECTABLE`, `order != ORDER_IDLE`, tape → parent) as the hover
+        // ([`crate::hud::unit_at_grid`]): rubble and effects are not units and
+        // leave the strip empty. The selected unit is only the fallback while the
+        // pointer is off the map.
+        let described = match panel.cursor_grid {
+            Some((x, y)) => crate::hud::unit_at_grid(
+                state,
+                max_core::geo::Point::new(x, y),
+                state.player_team(),
+            )
+            .and_then(|id| state.unit(id))
+            .map(unit_display_name),
+            None => app.selected_unit().map(unit_display_name),
+        };
         if let Some(name) = described {
             draw_centered(
                 frame,

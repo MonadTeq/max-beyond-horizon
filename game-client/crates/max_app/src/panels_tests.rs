@@ -816,6 +816,63 @@ fn coordinate_display_is_one_based() {
     assert_eq!(coordinates_text(111, 111), "112-112");
 }
 
+/// Owner item 4: hovering over wreckage paints no `"Mk … "` name into the
+/// description strip. The strip now reads the same pick as the hover
+/// ([`crate::hud::unit_at_grid`]); before, it took the first unit of the cell
+/// stack — an `LRGRUBLE` — and printed `Mk I Rubble N`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn description_strip_is_empty_over_wreckage() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let config = crate::AppConfig {
+        max_res: root.join("origins/max-original/MAX.RES"),
+        color_pal: root.join("origins/max-original/COLOR.PAL"),
+        patches_res: root.join("tests/fixtures/assets/PATCHES.RES"),
+        ..Default::default()
+    };
+    let mut app = crate::App::new(config);
+    app.init_assets().expect("assets");
+    app.universe
+        .spawn_unit(
+            UnitType::LargeRubble,
+            TeamId::RED,
+            max_core::geo::Point::new(20, 20),
+            0,
+        )
+        .expect("rubble");
+
+    let draw_at = |app: &mut crate::App, grid: (i16, i16)| {
+        app.hud_mut().panels.cursor_grid = Some(grid);
+        let mut frame = RgbaBuffer::filled(640, 480, Rgba::rgb(1, 2, 3));
+        let panels = app
+            .assets()
+            .and_then(|assets| assets.panels.as_ref())
+            .expect("panels");
+        panels.draw(&mut frame, app);
+        let mut strip = vec![];
+        for y in layout::UNIT_DESCRIPTION.uly..layout::UNIT_DESCRIPTION.lry() {
+            for x in layout::UNIT_DESCRIPTION.ulx..layout::UNIT_DESCRIPTION.lrx() {
+                strip.push(frame.get(x, y));
+            }
+        }
+        strip
+    };
+
+    let over_rubble = draw_at(&mut app, (20, 20));
+    let over_empty = draw_at(&mut app, (21, 21));
+
+    assert_eq!(
+        over_rubble, over_empty,
+        "the strip must not paint a name over wreckage"
+    );
+}
+
 // -----------------------------------------------------------------------
 // Statistics rows (`GameManager_UpdateInfoDisplay`)
 // -----------------------------------------------------------------------

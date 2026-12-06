@@ -120,6 +120,7 @@ pub use self::orders::builder_exit_zone_contains;
 pub use self::orders::MoveOrder;
 pub use self::state::HudState;
 pub use self::units::next_stacked_unit;
+pub use self::units::unit_at_grid;
 pub use self::units::unit_at_screen;
 pub use self::units::unit_at_screen_preferring_selected;
 pub use self::units::unit_can_move;

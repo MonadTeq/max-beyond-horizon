@@ -4,8 +4,12 @@
 
 use super::*;
 
-/// Unit under the screen point: `viewport.screen_to_grid` + `Access_GetTeamUnit`
-/// (`access.cpp:1804`) / `Access_GetEnemyUnit` (`:1731`).
+/// Unit under the **cell**: `Access_GetTeamUnit` (`access.cpp:1804`) /
+/// `Access_GetEnemyUnit` (`:1731`) for one grid cell.
+///
+/// [`unit_at_screen`] resolves the screen point to a cell first; the description
+/// strip of the bottom panel ([`crate::panels`]) uses this entry directly on its
+/// stored `cursor_grid`, so hover and the strip read the very same pick.
 ///
 /// C++ order:
 /// 1. `Access_GetTeamUnit(x, y, team, SELECTABLE)` — own unit: `team`,
@@ -33,21 +37,12 @@ use super::*;
 /// visible to the team, then hidden ones (in C++ `Access_GetEnemyUnit` requires
 /// `IsVisibleToTeam`, but in the port units invisible to the team can also be
 /// selected — this is an existing simplification that combat and clicking an
-/// enemy rely on). A point outside the map — `None`.
-pub fn unit_at_screen(
-    state: StateRef<'_>,
-    viewport: &Viewport,
-    team: TeamId,
-    x: i32,
-    y: i32,
-) -> Option<UnitId> {
-    let (grid_x, grid_y) = viewport.screen_to_grid(x, y);
-
-    if grid_x < 0 || grid_y < 0 || grid_x >= MAP_WIDTH || grid_y >= MAP_HEIGHT {
+/// enemy rely on). A cell outside the map — `None`.
+pub fn unit_at_grid(state: StateRef<'_>, grid: Point, team: TeamId) -> Option<UnitId> {
+    if grid.x < 0 || grid.y < 0 || grid.x >= MAP_WIDTH || grid.y >= MAP_HEIGHT {
         return None;
     }
 
-    let grid = Point::new(grid_x, grid_y);
     let ids = state.units_at(grid);
     // `((*it).flags & flags)` + `GetOrder() != ORDER_IDLE` from C++.
     let selectable = |id: &UnitId, own: bool| {
@@ -99,6 +94,19 @@ pub fn unit_at_screen(
     }
 
     Some(found)
+}
+
+/// Unit under the screen point: [`unit_at_grid`] on `viewport.screen_to_grid`.
+pub fn unit_at_screen(
+    state: StateRef<'_>,
+    viewport: &Viewport,
+    team: TeamId,
+    x: i32,
+    y: i32,
+) -> Option<UnitId> {
+    let (grid_x, grid_y) = viewport.screen_to_grid(x, y);
+
+    unit_at_grid(state, Point::new(grid_x, grid_y), team)
 }
 
 /// Cell under a camera point (`None` outside the map).
