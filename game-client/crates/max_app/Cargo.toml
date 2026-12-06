@@ -104,6 +104,7 @@ profile-tracy = ["max_core/profile-tracy", "max_render/profile-tracy"]
 # GPU frame hook).
 telemetry = [
     "max_core/telemetry",
+    "max_drivers/telemetry",
     "max_net/telemetry",
     "max_render/telemetry",
     "dep:tracing-opentelemetry",

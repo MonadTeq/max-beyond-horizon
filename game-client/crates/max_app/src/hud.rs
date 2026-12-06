@@ -173,12 +173,22 @@ pub enum LogKind {
     /// Internal "AI thinking" trace: shown only when the slot configures
     /// `show_reasoning`, rendered muted, never sent to the simulation.
     AiThinking,
+    /// The strategic layer's switch/override line
+    /// (`Strategy changed: …`, `Strategy override: …`): diagnostics of the driver, not a
+    /// game event — owner decision 2026-12-06, every switch is visible
+    /// (`docs/ai/strategic-layer-risks.md` §4).
+    Strategy,
 }
 
 impl LogKind {
     /// Whether this entry is the model's own reasoning.
     pub const fn is_ai_thinking(self) -> bool {
         matches!(self, Self::AiThinking)
+    }
+
+    /// Whether this entry is a strategic-layer switch/override line.
+    pub const fn is_strategy(self) -> bool {
+        matches!(self, Self::Strategy)
     }
 }
 

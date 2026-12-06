@@ -264,6 +264,13 @@ where
     // the same `flush_orders` → `apply_now` path (hybrid light, §9.5).
     app.hud.pending.extend(report.orders);
 
+    // The strategic layer's canonical switch/override lines are diagnostics of the driver
+    // (owner decision 2026-12-06: every switch is visible in the HUD log,
+    // `docs/ai/strategic-layer-risks.md` §4); the driver drains each line once.
+    for line in &report.strategy_log {
+        app.hud.push_strategy_line(line);
+    }
+
     // The model's reasoning is diagnostics, not an order (owner decision 2026-12-02):
     // it is not a `Command` and not a chat line, so it goes to the log as its own
     // "AI thinking" entry. The adapter fills `reasoning` only when the slot enables

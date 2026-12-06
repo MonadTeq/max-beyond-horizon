@@ -197,6 +197,23 @@ impl HudState {
         self.log.push(line);
     }
 
+    /// Writes a canonical strategic-layer line (`Strategy changed: …` /
+    /// `Strategy override: …`) to the log as its own entry.
+    ///
+    /// The line is diagnostics of the driver (`docs/ai/strategic-layer-risks.md` §4,
+    /// owner decision 2026-12-06): it is not a `Command` and not a chat line, and the
+    /// driver drains each line exactly once ([`max_drivers::PlayerDriver::take_strategy_log`]),
+    /// so no de-duplication is needed here. The canonical format is kept verbatim.
+    pub fn push_strategy_line(&mut self, line: &str) -> bool {
+        if line.is_empty() {
+            return false;
+        }
+
+        self.log.push_kind(LogKind::Strategy, line);
+
+        true
+    }
+
     /// Writes the model's reasoning trace to the log as its own "AI thinking" entry.
     ///
     /// The trace is diagnostics of the LLM driver (`ai-plugin-design.md` §5.3, owner

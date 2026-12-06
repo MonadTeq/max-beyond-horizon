@@ -370,9 +370,9 @@ pub(crate) fn draw_log(buffer: &mut RgbaBuffer, layout: &HudLayout, hud: &HudSta
     let start = hud.log.len().saturating_sub(max_lines);
 
     for (row, (kind, line)) in hud.log.iter().skip(start).enumerate() {
-        // An "AI thinking" line is diagnostics, not a game message: it stays muted so
-        // it cannot be mistaken for a chat line or a turn report.
-        let color = if kind.is_ai_thinking() {
+        // An "AI thinking" or strategy-switch line is diagnostics, not a game message: it
+        // stays muted so it cannot be mistaken for a chat line or a turn report.
+        let color = if kind.is_ai_thinking() || kind.is_strategy() {
             HUD_TEXT_DIM
         } else {
             HUD_TEXT

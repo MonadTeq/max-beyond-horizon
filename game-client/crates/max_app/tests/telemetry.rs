@@ -24,9 +24,15 @@
 //! telemetry` (the `telemetry` CI lane). The span/CRC/optionality gates run in
 //! every build.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::Mutex;
+use std::time::Duration;
+
+#[cfg(feature = "telemetry")]
+use std::sync::atomic::AtomicBool;
+#[cfg(feature = "telemetry")]
+use std::sync::Arc;
+#[cfg(feature = "telemetry")]
+use std::time::Instant;
 
 #[cfg(feature = "telemetry")]
 use max_core::enums::AiStrategy;
@@ -37,11 +43,7 @@ use max_core::input::{Command, Packet13Seed};
 use max_core::map::Map;
 use max_core::team::{TeamId, TeamKind, TeamUnits};
 use max_core::universe::GameUniverse;
-use tracing::span::{Attributes, Id};
-use tracing::Subscriber;
 use tracing_subscriber::filter::LevelFilter;
-use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
-use tracing_subscriber::registry;
 
 /// Serializes the tests that install a process-global subscriber or meter
 /// provider. nextest runs every test in its own process, so this only matters
@@ -58,68 +60,12 @@ fn global_lock() -> std::sync::MutexGuard<'static, ()> {
 // A scoped capture layer (tests only: no exporter, no background task)
 // ---------------------------------------------------------------------------
 
-/// One closed span: its catalog name and the wall time between open and close.
-#[derive(Clone, Debug)]
-struct ClosedSpan {
-    name: String,
-    duration: Duration,
-}
+/// The capture layer lives in a support module so this file stays under the
+/// 800-raw-line test limit (Ar8/D11); it runs in the same `telemetry` binary.
+#[path = "support/telemetry_capture.rs"]
+mod capture;
 
-#[derive(Default)]
-struct CaptureState {
-    starts: HashMap<Id, (String, Instant)>,
-    closed: Vec<ClosedSpan>,
-}
-
-/// Records every span the scoped subscriber creates and closes.
-#[derive(Clone, Default)]
-struct CaptureLayer(Arc<Mutex<CaptureState>>);
-
-impl<S: Subscriber> Layer<S> for CaptureLayer {
-    fn on_new_span(&self, attrs: &Attributes<'_>, id: &Id, _ctx: Context<'_, S>) {
-        let name = attrs.metadata().name().to_owned();
-
-        if let Ok(mut state) = self.0.lock() {
-            state.starts.insert(id.clone(), (name, Instant::now()));
-        }
-    }
-
-    fn on_close(&self, id: Id, _ctx: Context<'_, S>) {
-        if let Ok(mut state) = self.0.lock() {
-            if let Some((name, started)) = state.starts.remove(&id) {
-                let duration = started.elapsed();
-                state.closed.push(ClosedSpan { name, duration });
-            }
-        }
-    }
-}
-
-impl CaptureLayer {
-    /// The closed spans, in close order.
-    fn closed(&self) -> Vec<ClosedSpan> {
-        self.0
-            .lock()
-            .map(|state| state.closed.clone())
-            .unwrap_or_default()
-    }
-
-    /// Whether every close observed a strictly positive duration.
-    fn all_durations_positive(&self) -> bool {
-        self.closed()
-            .iter()
-            .all(|span| span.duration > Duration::ZERO)
-    }
-}
-
-/// Runs `body` under a scoped subscriber at `level` and returns the capture.
-fn capture_at<R>(level: LevelFilter, body: impl FnOnce() -> R) -> (R, CaptureLayer) {
-    let capture = CaptureLayer::default();
-    let subscriber = registry().with(capture.clone()).with(level);
-
-    let result = tracing::subscriber::with_default(subscriber, body);
-
-    (result, capture)
-}
+use capture::capture_at;
 
 // ---------------------------------------------------------------------------
 // The seeded scenario
@@ -264,10 +210,42 @@ fn debug_run_emits_exactly_the_cataloged_spans() {
     );
 }
 
+/// PR-T-022: the strategic layer's `ai.evaluate_strategy` span carries the evaluated
+/// team and the chosen posture (`docs/qa/telemetry-catalog.md` §4).
+#[test]
+fn the_evaluate_strategy_span_carries_the_chosen_strategy() {
+    let (chosen, capture) = capture_at(LevelFilter::DEBUG, || {
+        let universe = scenario();
+        let view = max_core::observer::PlayerView::fog_of_war(universe.snapshot(), TeamId::RED)
+            .expect("RED view");
+        let mut board = max_drivers::bt::AiBlackboard::new(
+            TeamId::RED,
+            max_drivers::DriverRng::from_seed(0x5EED),
+            max_core::observer::DEFAULT_HISTORY_WINDOW_TICKS,
+        );
+
+        board.observe(view, false, 0, 1);
+
+        max_drivers::strategy::evaluate_strategy(&board)
+    });
+
+    let span = capture
+        .closed()
+        .into_iter()
+        .find(|span| span.name == "ai.evaluate_strategy")
+        .expect("the strategic layer emits the cataloged span");
+
+    assert_eq!(span.field("team"), Some("red"));
+    assert_eq!(
+        span.field("chosen_strategy"),
+        Some(chosen.name()),
+        "the span reports the posture the pure function returned"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Optionality (§11.7.5)
 // ---------------------------------------------------------------------------
-
 /// PR-T-005: without `--debug-trace` `init(None)` returns `None` and starts nothing.
 #[test]
 fn init_never_runs_without_the_flag() {
