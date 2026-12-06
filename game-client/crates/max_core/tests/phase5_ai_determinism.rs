@@ -68,7 +68,23 @@ const PRODUCTION_CRCS: (u16, u16, u16) = (0x7682, 0x0404, 0xDE5E);
 /// Repinned again (2026-11-27, movement tempo): the tanks/plant walk at the visual
 /// pace, so the attacking unit and its orders are on different cells at the end of
 /// the fixed round count.
-const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0xC68B, 0xF037);
+///
+/// Repinned (2026-12-06, owner decision): the third digest only
+/// (`0xF037` → `0x43F6`). The requested cause — "builder cancel now drives back
+/// per `unitinfo.cpp:4280-4286`" — was checked and does not hold here: the factory
+/// constructor never builds in this scenario (it only walks), and the bisect puts
+/// the change at `8c36a015` (owner item 2), not at `52688960` (3.1). Item 2 ports
+/// the in-core `>120` AI turn close (`aiplayer.cpp:2845-2849`) and the
+/// `TickTimer_HaveTimeToThink` reminder budget (`task_manager.cpp:290-322`,
+/// `REMINDER_TICK_BUDGET`), so at the pin round the deferred `TurnEnd` queue holds
+/// the same 19 tasks in a different order (`TaskObtainUnits` #20 moves from the
+/// tail to the head). The queue is snapshot state; the unit state is untouched —
+/// `state_checksum` and `replay_digest_crc` stay. The AI task list at the pin round
+/// is the oracle composition (48 tasks: `TaskManageBuildings` with the
+/// LightVehiclePlant/PowerGenerator/Depot/MiningStation plans, `TaskCreateUnit(Tank)`
+/// ×4 with `TaskObtainUnits`, `TaskExplore`, `TaskSurvey`, the assistants) — see
+/// `ai-port-status.md`, "2026-12-06".
+const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0xC68B, 0x43F6);
 /// Pinned digests of the combat scenario (A.4: spotted facility attacked, 6
 /// rounds).
 ///

@@ -384,7 +384,7 @@ different seed path" stays open: the tests pin only the equality for one seed.
 |---|---|---|---|---|
 | `strategy` (A.2: the AyersHand clan → MISSILES) | 6 | `0x782A` | `0x7E20` | `0xCFAC` |
 | `production` (A.3: a bare base, building) | 12 | `0x7682` | `0x0404` | `0xDE5E` |
-| `factory` (A.1/A.3: a spotted tank → LANDPLT orders TANK) | 4 | `0x0A68` | `0xC68B` | `0xF037` |
+| `factory` (A.1/A.3: a spotted tank → LANDPLT orders TANK) | 4 | `0x0A68` | `0xC68B` | `0x43F6` |
 | `combat` (A.4: a spotted TRAINHAL, assault) | 6 | `0x9970` | `0xF074` | `0xA3DE` |
 | `research` (A.5: upgrades + a powered center) | 4 | `0x3936` | `0xE7DE` | `0x718D` |
 | `recon` (A.6: a scout) | 8 | `0xC4CB` | `0xBC19` | `0x0784` |
@@ -1615,3 +1615,84 @@ three cells from the epicenter is untouched).
   decision 2026-12-03) destroys the scenario's three units. The
   `combat-tb-after-ai` frame was removed from the set and deleted — it is not a
   combat frame and is unreproducible after the army composition change.
+
+## 2026-12-06 — the `factory` snapshot digest re-pin (the in-core AI turn close and the reminder budget)
+
+**Change.** `phase5_ai_determinism.rs::FACTORY_CRCS`, the third value:
+`0xF037` → `0x43F6` (17398). `state_checksum` (`0x0A68`) and
+`replay_digest_crc` (`0xC68B`) stay: no unit was destroyed, gained a shot or
+changed its cells — the shift is entirely in the AI part of the snapshot.
+
+**Oracle rule that moved it.** The AI turn close and the reminder drain.
+`AiPlayer::CheckEndTurn` closes the AI turn **inside** the tick at the `>120`
+retry limit: `GameManager_RefreshOrders(player_team, true)` plus
+`finished_turn` (`aiplayer.cpp:2845-2849`). `TaskManager::ExecuteReminders`
+(`task_manager.cpp:277-322`) drains reminders only while
+`TickTimer_HaveTimeToThink()` holds; the rest stays queued and runs on the next
+frame. The port now does the same in-core:
+`ai::strategy::strategy_turn::check_end_turn` runs the `>120` close itself, and
+`ai::task_manager::execute_reminders` spends the deterministic
+`REMINDER_TICK_BUDGET = 64` per call (a wall clock is forbidden by HR-3.4).
+Commit: `8c36a015` "fix(ai): close the AI turn in-core and budget the reminder
+drain" (owner item 2).
+
+**Why the digest moved, exactly.** The pin round (round 4) ends with 19 deferred
+`TurnEnd` reminders. After the fix the same 19 task ids sit in the queue in a
+different order — `TaskObtainUnits` #20 is at the head instead of the tail:
+
+```
+before 8c36a015: [52, 50, 47, 49, 46, 42, 44, 41, 39, 30, 31, 18, 32, 19, 33, 34, 35, 36, 20]
+after           : [20, 52, 50, 47, 49, 46, 42, 44, 41, 39, 30, 31, 18, 32, 19, 33, 34, 35, 36]
+```
+
+The queue order is part of `AiState::digest_into`
+(`ai/task_manager/digest.rs` writes the reminder entries in queue order), so the
+snapshot CRC changes while the set of reminders, the task list, the unit state
+and the RNG path stay. Byte proof: the two `TaskManager::digest_into` buffers
+have the same length (868 bytes) and differ in exactly 19 bytes — the low byte of
+each deferred reminder's task id (offsets 737–827, stride 5).
+
+**The AI task list at the pin round (the oracle composition, 48 tasks).**
+`CheckAssaults`, `AttackReserve`, `DefenseReserve`, `AssistMove`, `PlaceMines`,
+`Survey`, `Explore`, `ManageBuildings`, the five assistants, 19
+`TaskObtainUnits`, four `TaskCreateBuilding` plans (LightVehiclePlant at
+[14,15], PowerGenerator at [14,14], Depot at [12,15], MiningStation at [12,11])
+and `TaskCreateUnit` for TANK ×4, SURVEYOR, SCOUT, AWAC, ESCORT, SUBMARNE,
+ENGINEER; one spotted unit (the green tank at (11,13)). This is the task set of
+the oracle flow (A.3/A.4/A.6); the TANK order is the weight-table request and
+`phase5_ai_determinism` asserts it separately. The list is **identical** before
+and after `8c36a015` — the shifted datum is the reminder order, not the tasks.
+
+**Verification (the re-pin is oracle-verified, HR-3.2).** A temporary probe ran
+the factory scenario at the successive revisions (not committed):
+
+| Revision | `state_digest` | Note |
+|---|---|---|
+| `2252b70f` | `0xF037` | parent of `8c36a015`; all 8 `phase5_ai_determinism` tests pass |
+| `8c36a015` | `0x43F6` | item 2: the in-core turn close + the reminder budget |
+| `e18b1623` | `0x43F6` | item 1 (the AI landing site) |
+| `52688960` | `0x43F6` | item 3.1 (the builder-cancel drive-back) |
+| HEAD | `0x43F6` | — |
+
+At `e18b1623` (before 3.1) `phase5_ai_determinism` already reports
+`(2664, 50827, 17398)` for `factory`, and only that test fails — so the 3.1 fix
+changes none of the six phase-5 pins. The `factory` constructor never builds in
+this scenario (it walks from (8,8) and is still en route at the pin round), so
+the cancel drive-back cannot reach it.
+
+**Owner premise corrected.** The re-pin was requested as "the expected
+consequence of the 3.1 cancel drive-back (`unitinfo.cpp:4280-4286`)". The bisect
+shows the value moved with the item-2 commit, not with 3.1; the 3.1 fix is
+covered by its own tests (`builder_cancel`, `production`) and the
+`build-cancel`/`production` goldens. Re-pinning under the 3.1 justification
+would not be oracle-verified (HR-3.2), so the pinned comment and this record
+name the verified cause. The digest is deterministic: two runs of the scenario
+give the same three values.
+
+**Gate.** `phase5_ai_determinism` — 8/8 tests, six scenarios (6/6) on their pins;
+`cargo nextest run --profile ci` — 3429 tests, 3429 passed, 28 skipped, run twice:
+each run retried one timing-sensitive gate and passed it (`max_ai_llm` replay /
+`max_app net::p2p gate_g`, both under the retry overrides in
+`.config/nextest.toml`); `cargo fmt --check` and the
+`cargo clippy --workspace --all-targets -D warnings` ledger — green.
+
