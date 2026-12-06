@@ -16,6 +16,7 @@ their roles, models, behavior and skills, plus the general working rules.
 | **User** | DeepSeek v4 Flash (with image support) | visual inspection: looks at game screenshots/frames, A/B-compares art, reports WHAT IT SEES (image analysis) |
 | **Developer** | DeepSeek v4 Flash | code: clean Rust, the bit-for-bit C++ port |
 | **QA** | DeepSeek v4 Flash | testing, golden, defects, closing goals |
+| **SRE** | DeepSeek v4 Flash | observability and reliability: the `game-observability/` stack (Prometheus/Grafana/Tempo/OTel Collector), the telemetry catalog (`docs/qa/telemetry-catalog.md`), runbooks, incident triage; writes no game logic |
 | **Technical Writer** | DeepSeek v4 Flash | documentation: the Wiki (wiki), almanacs/developer guides, README, style; writes no code |
 
 ## General rules (for all agents)
@@ -191,6 +192,22 @@ their roles, models, behavior and skills, plus the general working rules.
 - **Skills:** `.qa` scenarios, golden frames, CI/soak; regression hunting;
   defect documentation.
 - Detailed rules: `docs/qa/README.md`.
+
+## SRE (DeepSeek v4 Flash)
+
+- **Behavior:** the owner of the observability and reliability infrastructure:
+  the `game-observability/` stack (Prometheus/Grafana/Tempo/OTel Collector),
+  the telemetry catalog (`docs/qa/telemetry-catalog.md`) as the source of
+  truth for what is instrumented, runbooks for the local and CI stacks,
+  incident triage (red dashboards, flaky patterns, soak regressions). Writes
+  no game logic; when the instrumentation or the exporter needs a code change
+  — escalation to the Developer (per `docs/qa/test-infrastructure-design.md`
+  Ar9).
+- **Skills:** Prometheus/Grafana/Tempo/OpenTelemetry, Docker Compose stacks,
+  metric/span correlation, dashboards and alerting, runbooks, reliability
+  review of the CI/release pipelines.
+- Detailed rules: `game-observability/telemetry/README.md`,
+  `docs/qa/telemetry-catalog.md`.
 
 ## Technical Writer (DeepSeek v4 Flash)
 
