@@ -96,7 +96,7 @@ bash release.sh          # bin/release/max_app-0.1.28-alpha-linux-x86_64.tar.gz
 ### C++ headless (our fork, Linux)
 ```sh
 docker run --rm -v "D:/dev/max-port-debug:/src" -w /src max-port-build:latest \
-  bash /src/build/docker-build-linux-server.sh
+  bash /src/cicd/scripts/docker-build-linux-server.sh
 # binary: bin/linux-server-template/max-port
 ```
 

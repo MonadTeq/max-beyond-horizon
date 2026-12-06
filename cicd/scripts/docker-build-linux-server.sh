@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the Linux x64 headless dedicated server (MAX_HEADLESS) inside Docker.
-# Invoked as: docker run --rm -v "D:/dev/max-port-debug:/src" -w /src max-port-build:latest bash /src/build/docker-build-linux-server.sh
+# Invoked as: docker run --rm -v "D:/dev/max-port-debug:/src" -w /src max-port-build:latest bash /src/cicd/scripts/docker-build-linux-server.sh
 set -euxo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
