@@ -98,9 +98,8 @@ pub const SMALL_SLAB_IMAGE_COUNT: i32 = 1;
 
 /// Cells in the scan radius of `Survey_GetTotalResourcesInArea`/`SetInitialMining`.
 pub const SURVEY_RADIUS: i32 = 1;
-/// Per-resource cap in `Survey_GetResourcesInArea` (`survey.cpp:193-203`):
-/// raw, gold and fuel are each clamped to 255 independently, not as a shared
-/// sum. `Survey_GetTotalResourcesInArea` passes this value as `resource_limit`.
+/// Per-resource cap in `Survey_GetResourcesInArea` (`survey.cpp:193-203`): raw,
+/// gold and fuel are each clamped to 255 independently (the `resource_limit`).
 pub const SURVEY_RESOURCE_LIMIT: i32 = 255;
 /// `Access_FindReachableSpot` searches across the whole map width during landing
 /// (`ResourceManager_MapSize.x`).
@@ -190,10 +189,9 @@ pub(crate) fn survey_resources_in_area(
     )
 }
 
-/// `GameManager_IsValidStartingPosition` (`game_manager.cpp:4360`).
-///
-/// The 4×4 area around the point (`x-1..=x+2`) must be land according to
-/// `Access_GetModifiedSurfaceType` (including alien-debris bridges).
+/// `GameManager_IsValidStartingPosition` (`game_manager.cpp:4360`): the 4×4 area
+/// around the point (`x-1..=x+2`) is land (`Access_GetModifiedSurfaceType`,
+/// including alien-debris bridges).
 pub(crate) fn is_valid_starting_position(state: &GameState, position: Point) -> bool {
     let grid_x = i32::from(position.x);
     let grid_y = i32::from(position.y);
@@ -219,9 +217,8 @@ pub(crate) fn is_valid_starting_position(state: &GameState, position: Point) -> 
     true
 }
 
-/// `GameManager_FindValidStartingPosition` (`game_manager.cpp:4712`), the variant with
-/// `GameState` (takes into account units already on the map).
-#[allow(dead_code)] // Oracle trace: state-aware C++ variant; setup uses the SurfaceMap one.
+/// `GameManager_FindValidStartingPosition` (`game_manager.cpp:4712`): state-aware
+/// variant (units on the map, alien-debris bridges).
 pub(crate) fn find_valid_starting_position(state: &GameState, position: &mut Point) {
     if is_valid_starting_position(state, *position) {
         return;
@@ -247,11 +244,8 @@ pub(crate) fn find_valid_starting_position(state: &GameState, position: &mut Poi
     }
 }
 
-/// `GameManager_GetStartPositionMiningStation` (`game_manager.cpp:1794`).
-///
-/// If the starting cell (and around it) lacks materials/fuel, the point
-/// is searched in an expanding spiral, as in C++. `max_resources` is the generation
-/// setting (`GenerationSettings::max_resources`).
+/// `GameManager_GetStartPositionMiningStation` (`game_manager.cpp:1794`): without
+/// materials/fuel in the starting area the point is searched in an expanding spiral.
 pub(crate) fn start_position_mining_station(
     state: &GameState,
     starting_position: Point,
@@ -287,16 +281,15 @@ pub(crate) fn start_position_mining_station(
         }
     }
 
+    // `SDL_assert` of the spiral (`game_manager.cpp:1828`): never fall through to
+    // water — the first valid 4×4 land point is used instead (owner item 1).
+    crate::deploy_site_guard::ensure_valid_mining_site(state, starting_position, &mut point);
+
     point
 }
 
-/// `GameManager_GetStartingPositionPowerGenerator` (`game_manager.cpp:1833`).
-///
-/// Cells are returned exactly as in C++ (RNG is not used here, the order of
-/// `spawn_unit` calls does not change). The generator may stand **next to** the
-/// mine — this is a normal base layout; the visual sprite "overlap"
-/// is handled in the renderer: buildings with the `BUILDING` flag have their anchor shifted by +31 px
-/// (`max_app::render::BUILDING_ANCHOR_OFFSET`, C++ `UnitInfo::SetPosition`).
+/// `GameManager_GetStartingPositionPowerGenerator` (`game_manager.cpp:1833`): cells
+/// are returned exactly as in C++ (no RNG); the generator may stand next to the mine.
 pub(crate) fn starting_position_power_generator(
     state: &GameState,
     team: TeamId,
@@ -325,6 +318,10 @@ pub(crate) fn starting_position_power_generator(
     }
 
     point.y = point.y.wrapping_sub(1);
+
+    // The unchecked C++ fallthrough (`game_manager.cpp:1849-1851`): never land the
+    // generator on an inaccessible/water cell (owner item 1).
+    crate::deploy_site_guard::ensure_valid_generator_site(state, team, &mut point);
 
     point
 }

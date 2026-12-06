@@ -129,10 +129,12 @@ use max_core::events::ApplyOutcome;
 use max_core::game::PLAYER_TEAM_COUNT;
 use max_core::geo::{Point, MAP_HEIGHT, MAP_WIDTH};
 use max_core::input::{Command, Packet09TeamState, Packet38Move};
+use max_core::map::{Map, ResourceMap};
 use max_core::rng::Randomizer;
 use max_core::save::SaveFile;
 use max_core::setup::{
-    generate_map, AlienUnitCosts, GameSetup, GenerationSettings, ResourceLevel, TeamStart,
+    populate_map_with_alien_units, populate_map_with_resources, AlienUnitCosts, GameSetup,
+    GenerationSettings, ResourceLevel, TeamStart,
 };
 use max_core::team::{TeamId, TeamKind};
 use max_core::tracy_zone;

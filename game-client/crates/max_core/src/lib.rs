@@ -265,3 +265,7 @@ pub use victory::{
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod tests;
+
+/// Landing-site guards of the AI mine/generator (owner item 1), split out of
+/// `deploy` under HR-2.2.
+mod deploy_site_guard;

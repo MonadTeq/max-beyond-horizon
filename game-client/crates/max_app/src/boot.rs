@@ -105,36 +105,6 @@ pub(crate) fn build_world_into<D: Dispatcher>(
     // order of the loadout rolls ([`max_core::deploy::deploy_starting_units`]).
     let interactive = !deployments.is_empty();
 
-    let output = generate_map(&mut setup, surface, &mut rng);
-    // Resource map snapshot **right after generation**
-    // (`GameManager_PopulateMapWithResources`, `game_manager.cpp:4730`):
-    // `NewGameReport::resources_crc` is checked against the P2 generation vector and must
-    // not contain the team survey accumulated by the landed
-    // scouts (`Survey_SurveyArea` → `CargoMap |= hash_team_id`).
-    let generated_resources_crc = crc::crc16(&output.map.resources.to_le_bytes());
-
-    // `GameManager_PopulateMapWithResources` (`game_manager.cpp:4730`) before
-    // landing moves `TeamMissionSupplies[team].starting_position` of
-    // **each** playing team: `FindValidStartingPosition`, then
-    // `Optimize` of materials/fuel. Therefore `ProcessTeamMissionSupplyUnits`
-    // (and `GetStartPositionMiningStation`) sees the final point — for
-    // the AI and for a human who chose the point in the site select phase.
-    //
-    // Previously only the points added here for the AI were synchronized;
-    // the interactive path (`start_positions` from the landing phase) went into
-    // `deploy_starting_units_with` with its own original value. While the point
-    // is valid (checked by `LandingScreen`), the result matches, but with
-    // any future change of `Optimize` the layout would diverge from C++.
-    for deployment in deployments.iter_mut() {
-        if let Some(start) = setup
-            .teams
-            .iter()
-            .find(|start| start.team == deployment.team)
-        {
-            deployment.position = start.position;
-        }
-    }
-
     // Teams from setup (positions could have been moved by `FindValidStartingPosition`).
     //
     // The team types are the **shared** match configuration, not the local slot:
@@ -163,7 +133,22 @@ pub(crate) fn build_world_into<D: Dispatcher>(
     // the network constructor produce the same bytes.
     // A3: the generated world is written into the universe in place (the
     // dispatcher is kept; the facade counters start over).
-    out.reset_world(output.map, team_kinds);
+    //
+    // Oracle order of `GameManager_InitGame` (`game_manager.cpp:3056-3124`):
+    // `Ai_SetupStrategy` for the computer slots (`:3088-3104`) runs **before**
+    // `GameManager_PopulateMapWithResources` (`:3106`, `:4730`). The strategy reads
+    // only the raw surface (continents), the AI settings and the humans'
+    // `TeamMissionSupplies`; the resource pass then validates the AI's own point
+    // (`FindValidStartingPosition` + `Optimize`, `:4745-4752`) and
+    // `GameManager_FindSpot` (`:4763`) sees the final team points. The previous
+    // order generated the map first: for a computer slot the pass optimized the
+    // `START_POSITIONS` quarter, the AI's `target_location` overwrote the landing
+    // point afterwards without validation — on a small or coastal continent the
+    // mine's spiral fell through to water (`game_manager.cpp:1828` assert dropped).
+    out.reset_world(
+        Map::from_parts(surface.clone(), ResourceMap::new()),
+        team_kinds,
+    );
     let state = out;
     state.set_player_team(config.player_team);
     // Clans from the settings — before deploying units: `deploy_starting_units`
@@ -278,6 +263,97 @@ pub(crate) fn build_world_into<D: Dispatcher>(
         let _ = state.ai_setup_strategy(team);
     }
 
+    // The AI's own point is the one `PopulateMapWithResources` must validate and
+    // enrich (`game_manager.cpp:4745-4752`): feed it into the team list the
+    // resource pass iterates. The humans' points are already there (site select).
+    if interactive {
+        for index in 0..PLAYER_TEAM_COUNT {
+            let team = TeamId(index as u8);
+
+            if team_kinds[index] != TeamKind::Computer || is_human_team(config, team) {
+                continue;
+            }
+
+            let state_ref = state.snapshot();
+
+            if state_ref.teams()[index].team_type != TeamKind::Computer {
+                // The strategy stage eliminated the team (`TEAM_TYPE_NONE`): it is not
+                // landed, so it needs no point.
+                continue;
+            }
+
+            // A caller-supplied `TeamMissionSupplies` record (a lobby packet 12) is
+            // the point; otherwise the freshly selected site is.
+            let position = state_ref.mission_supplies()[index]
+                .as_ref()
+                .map(|record| record.starting_position)
+                .unwrap_or_else(|| state_ref.ai().players[index].target_location);
+
+            if let Some(start) = setup.teams.iter_mut().find(|start| start.team == team) {
+                start.position = position;
+            }
+        }
+    }
+
+    // `GameManager_PopulateMapWithResources` (`game_manager.cpp:4730`) — the
+    // resources are generated **after** the AI site choice, and the pass validates
+    // every team point (`FindValidStartingPosition`, then `Optimize` of
+    // materials/fuel).
+    let resources =
+        populate_map_with_resources(&setup.settings, surface, &mut setup.teams, &mut rng);
+    // Resource map snapshot **right after generation**
+    // (`GameManager_PopulateMapWithResources`, `game_manager.cpp:4730`):
+    // `NewGameReport::resources_crc` is checked against the P2 generation vector and must
+    // not contain the team survey accumulated by the landed
+    // scouts (`Survey_SurveyArea` → `CargoMap |= hash_team_id`).
+    let generated_resources_crc = crc::crc16(&resources.to_le_bytes());
+
+    // `GameManager_PopulateMapWithAlienUnits` (`game_manager.cpp:4942`): the
+    // derelict separation (`GameManager_FindSpot`, `:4763`) reads the **final**
+    // team points, so the aliens are placed after the resource pass.
+    let aliens = populate_map_with_alien_units(
+        &setup.settings,
+        surface,
+        &setup.teams,
+        &setup.alien_costs,
+        &mut rng,
+    );
+
+    // Install the populated map over the raw surface; the AI state (strategy,
+    // clan, site) stays as `Ai_SetupStrategy` left it.
+    *state.map_mut() = Map::from_parts(surface.clone(), resources);
+
+    // `GameManager_PopulateMapWithResources` (`:4745-4752`) has moved every playing
+    // team's `starting_position`: `ProcessTeamMissionSupplyUnits` (and
+    // `GetStartPositionMiningStation`) must see the **final** point.
+    for deployment in deployments.iter_mut() {
+        if let Some(start) = setup
+            .teams
+            .iter()
+            .find(|start| start.team == deployment.team)
+        {
+            deployment.position = start.position;
+        }
+    }
+
+    // The oracle updates `TeamMissionSupplies[team].starting_position` in place
+    // (`GameManager_FindValidStartingPosition` receives its address).
+    {
+        let mut supplies = state.snapshot().mission_supplies().clone();
+
+        for start in &setup.teams {
+            let index = start.team.0 as usize;
+
+            if index < PLAYER_TEAM_COUNT {
+                if let Some(record) = supplies[index].as_mut() {
+                    record.starting_position = start.position;
+                }
+            }
+        }
+
+        state.set_mission_supplies(supplies);
+    }
+
     if interactive {
         // One landing point per computer: the site the primary rule selected. The
         // oracle writes it to `TeamMissionSupplies[team].starting_position` and lands
@@ -307,11 +383,13 @@ pub(crate) fn build_world_into<D: Dispatcher>(
                 continue;
             }
 
-            // A caller-supplied `TeamMissionSupplies` record (a lobby packet 12) is
-            // the point; otherwise the freshly selected site is.
-            let position = state_ref.mission_supplies()[index]
-                .as_ref()
-                .map(|record| record.starting_position)
+            // The point `PopulateMapWithResources` validated and enriched for this
+            // slot (`FindValidStartingPosition` + `Optimize`), not the raw site.
+            let position = setup
+                .teams
+                .iter()
+                .find(|start| start.team == team)
+                .map(|start| start.position)
                 .unwrap_or_else(|| state_ref.ai().players[index].target_location);
 
             match deployments
@@ -336,7 +414,7 @@ pub(crate) fn build_world_into<D: Dispatcher>(
     // `skip_map_status_update = true`; in max_core `update_map_status`
     // ignores `ALIEN` itself (the team has no heat map), so
     // the result is the same — the team layers are not touched.
-    for placement in &output.aliens {
+    for placement in &aliens {
         let _ = state.spawn_unit(placement.unit_type, TeamId::ALIEN, placement.position, 0);
     }
 
@@ -371,7 +449,7 @@ pub(crate) fn build_world_into<D: Dispatcher>(
         planet: config.planet,
         seed: config.seed,
         teams: setup.teams.len(),
-        aliens: output.aliens.len(),
+        aliens: aliens.len(),
         start_units,
         units: state.snapshot().unit_count(),
         surface_crc: crc::crc16(&state.snapshot().map().surface.to_bytes()),
