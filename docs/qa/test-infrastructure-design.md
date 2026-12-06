@@ -69,7 +69,7 @@
 | D9 | Canon trio | `test-catalog.md` + `property-registry.md` + `telemetry-catalog.md` (all exist, Analyst); a structure change updates the canon + the locks in the same change (§8) |
 | D10 | Placement locks | `check_test_placement.py` keeps the `src/` lock, gains the category lock (header declaration `//! Category: <cat>`) and telemetry terms; the `check_maxnet_boundary.sh` grandfather list shrinks as clusters move (§9) |
 | D11 | 800-line test limit | raw line count for test files (`tests/*.rs`, `*_tests.rs`, integrator files); existing oversized files grandfathered, may only shrink (§10) |
-| D12 | Telemetry dependency versions | `tracing` 0.1 (lock 0.1.44), `tracing-subscriber` 0.3 (0.3.23), `tracing-opentelemetry` 0.28, `opentelemetry` 0.29, `opentelemetry_sdk` 0.29 (`rt-tokio`), `opentelemetry-otlp` 0.29 (`http-proto`, `reqwest-client`), `opentelemetry-stdout` 0.29, `opentelemetry-prometheus` 0.29 (textfile alternative) (§11.6) |
+| D12 | Telemetry dependency versions | `tracing` 0.1 (lock 0.1.44), `tracing-subscriber` 0.3 (0.3.23), `tracing-opentelemetry` 0.30, `opentelemetry` 0.29, `opentelemetry_sdk` 0.29 (`rt-tokio`, `trace`, `metrics`), `opentelemetry-otlp` 0.29 (`http-proto`, `reqwest-blocking-client`), `opentelemetry-stdout` 0.29 (the debug sink); `opentelemetry-prometheus` is not in the 2a graph and the textfile path stays deferred (§11.6) |
 | D13 | Telemetry placement | `tracing` macros in `max_core` (and `max_drivers` for `evaluate_strategy`); the exporter stack in `max_app::telemetry` behind the feature `telemetry` (default OFF, the `--tracy` precedent); init only under `--debug-trace`; span/metric names — the [`telemetry-catalog.md`](telemetry-catalog.md) contract (§11) |
 | D14 | Open forks | §12.2: the report lane profile, the shipped-build feature default, the local-only `ui` profile, the property-registry id scheme, the mockall start set |
 
@@ -617,22 +617,33 @@ HR-3.4).
 ### 11.6 D12 — the dependency versions
 
 No D12 exists in the canon yet — this document assigns the number to the
-telemetry dependency set, per the owner's Ar9 reference. The pairing rule:
-`tracing-opentelemetry` N ↔ `opentelemetry` N+1; the exact minor versions are
-locked by `game-client/Cargo.lock` (the single source of version truth,
-restructuring decision 9), and the Developer re-resolves against crates.io at
-implementation. A version bump requires this D12 row to be revised **and**
-the neutrality gate of §11.4 to pass.
+telemetry dependency set, per the owner's Ar9 reference. The paired minor
+versions are not a simple "+1": wave 2a resolved `tracing-opentelemetry` 0.30
+against `opentelemetry` 0.29 (0.28 pairs with 0.27, which the original draft
+used). The exact versions are locked by `game-client/Cargo.lock` (the single
+source of version truth, restructuring decision 9), and the Developer
+re-resolves against crates.io. A version bump requires this D12 row to be
+revised **and** the neutrality gate of §11.4 to pass.
+
+**Sync with the 2a implementation (2026-12-06):** the shipped graph is
+`tracing-opentelemetry` 0.30, `opentelemetry`/`opentelemetry_sdk` /
+`opentelemetry-otlp` / `opentelemetry-stdout` 0.29. The OTLP client is
+`reqwest-blocking-client`, not `reqwest-client`: the SDK's batch span processor
+and periodic metric reader call the exporter from their own threads via
+`futures_executor::block_on`, where the async reqwest client has no Tokio
+reactor; the blocking client drives the same plain-HTTP path without one.
+`opentelemetry-prometheus` is **not** in the 2a graph — the textfile alternative
+of §11.2 stays deferred, and the debug sink is `opentelemetry-stdout`.
 
 ```toml
-# max_app [dependencies] — the feature `telemetry` (default OFF):
-tracing-opentelemetry = { version = "0.28" }                         # spans → OTLP traces
-opentelemetry = { version = "0.29", features = ["metrics"] }         # the meter for the §3 metrics
-opentelemetry_sdk = { version = "0.29", features = ["rt-tokio"] }
+# game-client/Cargo.toml [workspace.dependencies] — the feature `telemetry`
+# (default OFF), wired into max_app:
+tracing-opentelemetry = "0.30"                                  # spans → OTLP traces
+opentelemetry = { version = "0.29", features = ["trace", "metrics"] }  # the meter for the §3 metrics
+opentelemetry_sdk = { version = "0.29", features = ["rt-tokio", "trace", "metrics"] }
 opentelemetry-otlp = { version = "0.29", default-features = false,
-                       features = ["http-proto", "reqwest-client"] } # HTTP/protobuf, no tonic/grpc
-opentelemetry-stdout = { version = "0.29" }                          # the debug sink
-opentelemetry-prometheus = { version = "0.29" }                      # the textfile alternative
+                       features = ["http-proto", "reqwest-blocking-client"] }  # HTTP/protobuf, no tonic/grpc
+opentelemetry-stdout = "0.29"                                   # the debug sink
 
 # max_app (already present):
 tracing-subscriber = "0.3"     # Cargo.lock: 0.3.23 — the registry + the INFO default
@@ -641,10 +652,19 @@ tracing-subscriber = "0.3"     # Cargo.lock: 0.3.23 — the registry + the INFO 
 tracing = "0.1"                # Cargo.lock: 0.1.44 — the macro only
 ```
 
-Note: `reqwest-client` is used for plain-HTTP localhost export (the default
-endpoint); TLS is needed only if the owner points at a remote collector —
-the `telemetry` CI lane builds the plain path and needs no extra system
-dependencies.
+Note: the blocking `reqwest` client is used for plain-HTTP localhost export
+(the default endpoint); TLS is needed only if the owner points at a remote
+collector — the `telemetry` CI lane builds the plain path and needs no extra
+system dependencies.
+
+**`tonic` codegen note (2a):** `max_net` owns the only tonic stack of the
+workspace (its Horizon gRPC client, generated by `tonic-prost-build` in
+`max_net/build.rs` with a vendored `protoc`). The telemetry feature never
+compiles a generated tonic client: `opentelemetry-otlp` is built with
+`default-features = false`, so the OTLP transport is plain HTTP/protobuf and
+`tonic`/`prost` do not enter the telemetry dependency edge. A future gRPC
+export would have to add the tonic stack deliberately and re-run the §11.4
+neutrality gate.
 
 ### 11.7 The telemetry gates (category `telemetry`)
 

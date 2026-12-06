@@ -713,3 +713,22 @@ rewritten; `encode`: 38424 `.ktx2`, the manifest
 `recipe.json` additionally pins the current generator version `0.1.28-alpha`
 (the committed file had `0.1.29-alpha`, although the HEAD `Cargo.toml` is already `0.1.28`) and
 the new `unit_sprite` bytes of both scales — a consequence of the regeneration.
+
+## 2026-12-06 — the unit-roster grid: one clan in CI, all clans in nightly
+
+The parameterized unit-roster property grid (`PR-U-001`–`PR-U-005`,
+`docs/qa/property-registry.md` §4.1/§7 and `PR-G-001`) is split by lane instead
+of being run at full size in every job — the owner decision recorded as D5/D14
+in `docs/qa/test-infrastructure-design.md` §5.1 and §12.2, and the resolution of
+`property-registry.md` §6.1:
+
+| Lane | Clan grid | Profile | Where the filter lives |
+|---|---|---|---|
+| PR CI | **one clan** per archetype (`TeamClan::Random` in the `tests/units` cases) | `ci` (and `report`, which inherits it) | `game-client/.config/nextest.toml` |
+| nightly | **all clans** | `nightly` (`--run-ignored all`) | `game-client/.config/nextest.toml` |
+
+The `tests/units` category (`binary(units)`) carries the five common roster
+properties over a fixed roster subset (the tank/scout/infantry/builder arcs);
+the full clan grid stays the nightly lane's job, so the PR lane is not
+multiplied by the clan dimension. A change to the grid updates this record and
+the `ci`/`nightly` profiles in the same change (D9, the canon rule).

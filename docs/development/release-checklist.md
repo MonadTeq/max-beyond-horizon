@@ -383,6 +383,14 @@ docker run --rm -v "$ROOT:/src" -w /src/game-client rust:1.94.0-bookworm bash -c
     `qa/out/soak-headless/soak.txt`,
     `qa/out/edge-cases/log.txt`.
   The rerun before the tag (after the last code changes): __________.
+- [ ] 2.10 **UI smoke — the local `ui` profile**: `cargo nextest run --profile
+      ui` (the `max_app` UI modules plus the `tests/ui` category; the profile is
+      local-only, its content already runs in CI's `report` lane —
+      `docs/qa/test-infrastructure-design.md` §5.3.4/D5).
+  Criteria: green on a workstation with SDL3 and the local asset data; the
+  `tests/ui` ignored gate (`local_ui_loop_is_the_ui_nextest_profile`) is listed
+  as skipped with its reason.
+  Evidence: ______________________
 
 ## 3. Smoke on the real bench: 2 clients × 10 turns — historical
 
