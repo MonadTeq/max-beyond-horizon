@@ -264,6 +264,9 @@ jobs:
 
       - name: Run the report lane
         working-directory: game-client
+        env:
+          # libSDL3.so.0 is copied into target/debug by the vendored source build.
+          LD_LIBRARY_PATH: ${{ github.workspace }}/game-client/target/debug
         run: cargo nextest run --profile report
 
       - name: Render the HTML test report
