@@ -150,6 +150,18 @@ docker run --rm \
      cp target/nextest/ci/junit.xml /src/build/ci-artifacts/junit-headless.xml && \
      cargo test --doc --no-default-features"
 
+# Ar5/D8: the JUnit XML of stage 1 becomes the self-contained HTML report. The
+# report directory is the artifact (index.html + the copied raw XML), so a local
+# run and the CI `test-report` artifact have the same layout.
+step "2/4 report: JUnit XML -> HTML test report (build/ci-artifacts/report)"
+if [ -n "$PYTHON" ]; then
+    bash "$ROOT/cicd/scripts/test-report.sh" \
+        "$ROOT/build/ci-artifacts/report" \
+        "$ROOT"/build/ci-artifacts/junit-*.xml
+else
+    echo "WARN: python not found — the HTML test report skipped"
+fi
+
 # The dedicated server workspace (max-brh-server) is suspended by the owner
 # (2026-12-05) — removed from the pipeline; its proto schemas live in game-client/proto.
 

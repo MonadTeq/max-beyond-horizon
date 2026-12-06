@@ -203,7 +203,7 @@ jobs:
           cp target/nextest/ci/junit.xml target/nextest/junit-headless.xml
           cargo test --doc --no-default-features
 
-      - name: Telemetry lane (feature `telemetry`: check + the Ar9 gates)
+      - name: "Telemetry lane (feature `telemetry`: check + the Ar9 gates)"
         # Ar9/D6 (`docs/qa/test-infrastructure-design.md` §5.3.2): the exporter
         # stack is default OFF, so a dedicated lane compiles every target with
         # the feature and runs the `telemetry` category binary (the
@@ -233,8 +233,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          # The whole directory: index.html links the raw XML copied under
+          # raw/, so the downloaded artifact is self-contained.
           name: test-report
-          path: game-client/target/nextest/report/index.html
+          path: game-client/target/nextest/report/
           if-no-files-found: warn
 
       - name: Upload JUnit reports

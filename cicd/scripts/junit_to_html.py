@@ -28,6 +28,8 @@ import glob
 import hashlib
 import html
 import os
+import re
+import shutil
 import sys
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -38,6 +40,22 @@ OUTPUT_TAIL_LINES = 30
 
 FAILURE_TAGS = ("failure", "error")
 FLAKY_TAGS = ("flakyFailure", "flakyError", "rerunFailure", "rerunError")
+
+# `PR-<area>-NNN` ids of docs/qa/property-registry.md (decision 2026-12-06).
+PROPERTY_ID = re.compile(r"\bPR-[A-Z]-\d{3}\b")
+
+# Test sources scanned for a test function's property id. The paths are
+# relative to the repository root (three levels above this script), so the
+# report can say which registry row a test verifies without a second input.
+PROPERTY_TEST_GLOBS = (
+    "game-client/crates/*/tests/**/*.rs",
+    "game-client/crates/*/src/**/*_tests.rs",
+    "game-client/crates/*/src/**/scenario_tests/**/*.rs",
+    "tests/*/**/*.rs",
+)
+
+# Captured files copied under the report directory and linked from it.
+RAW_DIRECTORY = "raw"
 
 
 def _tail(text, lines=OUTPUT_TAIL_LINES):
@@ -66,9 +84,59 @@ def _walk_suites(element, inherited_name=""):
             yield from _walk_suites(child, inherited_name)
 
 
+def _property_ids_near(lines, index):
+    """The `PR-*` ids in the doc/attribute block directly above `fn` at `index`."""
+    ids = set()
+    cursor = index - 1
+
+    while cursor >= 0:
+        stripped = lines[cursor].strip()
+
+        if stripped.startswith("///") or stripped.startswith("#["):
+            ids.update(PROPERTY_ID.findall(stripped))
+            cursor -= 1
+            continue
+
+        break
+
+    ids.update(PROPERTY_ID.findall(lines[index]))
+    return ids
+
+
+def build_property_map(root):
+    """Map a test function name to the `PR-*` ids its doc block declares.
+
+    The JUnit XML has no property field (nextest does not carry one), so the
+    report recovers the ids from the test source: a `/// PR-T-006` line above
+    `#[test] fn commands_counter_grows_by_n` links the row to the test case.
+    """
+    found = {}
+
+    for pattern in PROPERTY_TEST_GLOBS:
+        for path in sorted(root.glob(pattern)):
+            try:
+                lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+
+            for index, line in enumerate(lines):
+                match = re.search(r"\bfn\s+([A-Za-z0-9_]+)\s*\(", line)
+
+                if not match:
+                    continue
+
+                ids = _property_ids_near(lines, index)
+
+                if ids:
+                    found.setdefault(match.group(1), set()).update(ids)
+
+    return {name: sorted(ids) for name, ids in found.items()}
+
+
 def parse_xml(path):
-    """Read one JUnit XML file into a list of suite dictionaries."""
+    """Read one JUnit XML file into `(suites, root_time)`."""
     root = ET.parse(path).getroot()
+    root_time = _float(root.get("time"))
     if root.tag == "testsuite":
         roots = [(root.get("name") or Path(path).name, root)]
     elif root.tag == "testsuites":
@@ -139,8 +207,12 @@ def parse_xml(path):
                     "time": _float(case.get("time")),
                 }
             )
+        # nextest puts the time on `<testsuites>`/`<testcase>`, not on
+        # `<testsuite>`, so the suite row falls back to the sum of its cases.
+        if suite["time"] == 0.0:
+            suite["time"] = sum(case["time"] for case in suite["cases"])
         suites.append(suite)
-    return suites
+    return suites, root_time
 
 
 def collect_inputs(arguments):
@@ -171,14 +243,31 @@ def _cell(value, css=""):
     return f'<td class="{css}">{html.escape(str(value))}</td>' if css else f"<td>{html.escape(str(value))}</td>"
 
 
-def render(suites, sources):
+def _case_property(property_map, case):
+    """The `PR-*` rows of one case, from the source map or the message/output."""
+    function_name = case["name"].split("::")[-1]
+    ids = set(property_map.get(function_name, []))
+    ids.update(PROPERTY_ID.findall(case["message"]))
+    ids.update(PROPERTY_ID.findall(case["output"]))
+    return ", ".join(sorted(ids)) if ids else "—"
+
+
+def render(suites, raw_links, property_map, wall_time=None):
     """The self-contained HTML document."""
     tests = sum(suite["tests"] for suite in suites)
     passed = sum(suite["passed"] for suite in suites)
     failed = sum(suite["failed"] for suite in suites)
     skipped = sum(suite["skipped"] for suite in suites)
     flaky = sum(suite["flaky"] for suite in suites)
-    elapsed = sum(suite["time"] for suite in suites)
+    # The root `<testsuites time>` is the real wall clock; when the input has
+    # no root time (a hand-written fixture), the case times are the fallback.
+    elapsed = wall_time if wall_time and wall_time > 0 else sum(
+        suite["time"] for suite in suites
+    )
+
+    for suite in suites:
+        for case in suite["cases"]:
+            case["property"] = _case_property(property_map, case)
 
     status = "ci-pass" if failed == 0 else "ci-fail"
     summary_rows = [
@@ -208,7 +297,7 @@ def render(suites, sources):
         "</style></head><body>",
         "<h1>M.A.X. : Beyond Rust Horizon — test report</h1>",
         f'<p class="muted">Generated {html.escape(datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%SZ"))} '
-        f'from {len(sources)} JUnit XML file(s).</p>',
+        f'from {len(raw_links)} JUnit XML file(s).</p>',
         f'<p>Result: <span class="{status}">'
         f'{"PASS" if failed == 0 else "FAIL"}</span></p>',
         "<h2>Summary</h2><table><tbody>",
@@ -228,9 +317,17 @@ def render(suites, sources):
         parts.append(
             "<table><thead><tr><th>Suite</th><th>Tests</th><th>Passed</th>"
             "<th>Failed</th><th>Skipped</th><th>Flaky</th><th>Time (s)</th>"
-            "<th>Source</th></tr></thead><tbody>"
+            "<th>Property (PR-id)</th><th>Source</th></tr></thead><tbody>"
         )
         for suite in sorted(suites, key=lambda item: item["name"]):
+            properties = sorted(
+                {
+                    identifier
+                    for case in suite["cases"]
+                    for identifier in case["property"].split(", ")
+                    if identifier != "—"
+                }
+            )
             parts.append(
                 "<tr>"
                 + _cell(suite["name"])
@@ -240,6 +337,7 @@ def render(suites, sources):
                 + _cell(suite["skipped"], "num")
                 + _cell(suite["flaky"], "num")
                 + _cell(f'{suite["time"]:.2f}', "num")
+                + _cell(", ".join(properties) if properties else "—")
                 + _cell(suite["source"])
                 + "</tr>"
             )
@@ -254,14 +352,15 @@ def render(suites, sources):
     parts.append("<h2>Failures</h2>")
     if failures:
         parts.append(
-            "<table><thead><tr><th>Suite</th><th>Test</th><th>Kind</th>"
-            "<th>Message</th><th>Output (tail)</th></tr></thead><tbody>"
+            "<table><thead><tr><th>Suite</th><th>Test</th><th>Property (PR-id)</th>"
+            "<th>Kind</th><th>Message</th><th>Output (tail)</th></tr></thead><tbody>"
         )
         for suite_name, case in failures:
             parts.append(
                 "<tr>"
                 + _cell(suite_name)
                 + _cell(case["name"])
+                + _cell(case["property"])
                 + _cell(case["kind"])
                 + _cell(case["message"])
                 + f'<td class="mono">{html.escape(case["output"])}</td>'
@@ -280,14 +379,15 @@ def render(suites, sources):
     parts.append("<h2>Skipped</h2>")
     if skipped_cases:
         parts.append(
-            "<table><thead><tr><th>Suite</th><th>Test</th><th>Reason</th>"
-            "</tr></thead><tbody>"
+            "<table><thead><tr><th>Suite</th><th>Test</th><th>Property (PR-id)</th>"
+            "<th>Reason</th></tr></thead><tbody>"
         )
         for suite_name, case in skipped_cases:
             parts.append(
                 "<tr>"
                 + _cell(suite_name)
                 + _cell(case["name"])
+                + _cell(case["property"])
                 + _cell(case["message"])
                 + "</tr>"
             )
@@ -296,9 +396,11 @@ def render(suites, sources):
         parts.append('<p class="muted">No skipped tests.</p>')
 
     parts.append("<h2>Raw JUnit XML</h2><ul>")
-    for source in sources:
-        parts.append(f'<li><a href="{html.escape(Path(source).name)}">'
-                     f"{html.escape(Path(source).name)}</a></li>")
+    for link in raw_links:
+        name = Path(link).name
+        parts.append(
+            f'<li><a href="{html.escape(link)}">{html.escape(name)}</a></li>'
+        )
     parts.append("</ul>")
     parts.append("</body></html>")
     return "\n".join(parts) + "\n"
@@ -352,16 +454,49 @@ def main(argv):
 
     sources = collect_inputs(inputs)
     suites = []
+    wall_time = 0.0
     for source in sources:
         try:
-            suites.extend(parse_xml(source))
+            parsed, root_time = parse_xml(source)
+            suites.extend(parsed)
+            wall_time += root_time
         except (ET.ParseError, OSError) as error:
             print(f"junit_to_html: skip {source}: {error}", file=sys.stderr)
 
     try:
         out_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        print(f"junit_to_html: cannot write {out_dir}: {error}", file=sys.stderr)
+        return 2
+
+    # Copy the raw XML next to the report and link the copies: the CI artifact
+    # and the release artifact are the report directory, so a link to
+    # `../junit-default.xml` would dangle after the download.
+    raw_dir = out_dir / RAW_DIRECTORY
+    raw_links = []
+    try:
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        used = set()
+        for source in sources:
+            origin = Path(source).resolve()
+            name = origin.name
+            if name in used:
+                name = f"{hashlib.sha256(origin.read_bytes()).hexdigest()[:8]}-{name}"
+            used.add(name)
+            target = raw_dir / name
+            if target.resolve() != origin:
+                shutil.copyfile(origin, target)
+            raw_links.append(f"{RAW_DIRECTORY}/{name}")
+    except OSError as error:
+        print(f"junit_to_html: cannot copy the raw XML: {error}", file=sys.stderr)
+
+    property_map = build_property_map(Path(__file__).resolve().parents[2])
+
+    try:
         target = out_dir / "index.html"
-        target.write_text(render(suites, sources), encoding="utf-8")
+        target.write_text(
+            render(suites, raw_links, property_map, wall_time), encoding="utf-8"
+        )
     except OSError as error:
         print(f"junit_to_html: cannot write {out_dir}: {error}", file=sys.stderr)
         return 2

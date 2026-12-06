@@ -24,7 +24,7 @@ The quality-assurance hub is the **`qa/`** directory (all the QA material lives 
 Quick start:
 
 ```sh
-bash ci.sh                              # all tests + QA scenarios + golden
+bash cicd/ci.sh                         # all tests + HTML report + QA scenarios + golden
 
 cd game-client                             # the examples live in the game-client workspace
 # (a scenario, an output directory); the benchmarks — ../qa/golden

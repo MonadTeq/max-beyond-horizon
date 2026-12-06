@@ -14,6 +14,8 @@ name: Release
 #   inventory  G1  asset_inventory -> data-inventory.json: 0 differences against
 #                  installer/data-inventory.json, two byte-identical runs,
 #                  oracles untouched. Also the G5.2 tag/tree/version check.
+#   test-report G2  nextest `report` lane -> HTML report -> test-report-release
+#                  artifact; `publish` waits for it.
 #   windows    G3  native MSVC + vcpkg SDL3 (build-windows-ui.ps1) -> portable
 #                  staging (stage.ps1) -> makensis -> MAXGAME-<ver>-setup.exe ->
 #                  silent install/uninstall/upgrade smoke (test-g3.ps1).
@@ -224,6 +226,59 @@ jobs:
           name: inventory-release
           path: release-assets/inventory-report.json
           if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # G2: the release test lane and its HTML report artifact. The report is a
+  # release gate: `publish` waits for it, so a tag with a failing suite does not
+  # reach the GitHub Release.
+  # ---------------------------------------------------------------------------
+  test-report:
+    name: G2 test report (nextest + HTML)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout the release tag (SDL3 vendored submodule)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          submodules: vendor/SDL
+
+      - name: Install Rust ${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: Install build deps (gcc/cmake for vendored SDL3/ENet, X11/Wayland/ALSA/GL)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc g++ cmake pkg-config libasound2-dev \
+            libx11-dev libxext-dev libxrender-dev libxcursor-dev libxi-dev \
+            libxrandr-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev wayland-protocols \
+            libdecor-0-dev libegl-dev libgles-dev libgl-dev libgbm-dev libdrm-dev \
+            libdbus-1-dev libudev-dev
+
+      - name: Install cargo-nextest
+        run: bash cicd/scripts/install-nextest.sh
+
+      - name: Run the report lane
+        working-directory: game-client
+        run: cargo nextest run --profile report
+
+      - name: Render the HTML test report
+        if: always()
+        run: |
+          bash cicd/scripts/test-report.sh \
+            game-client/target/nextest/report
+
+      - name: Upload the test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-release
+          path: game-client/target/nextest/report/
+          if-no-files-found: warn
 
   # ---------------------------------------------------------------------------
   # G3: portable Windows catalog and the NSIS installer.
@@ -462,7 +517,7 @@ jobs:
   # ---------------------------------------------------------------------------
   publish:
     name: G5.1 publish (SHA256SUMS + GitHub Release)
-    needs: [inventory, windows, linux]
+    needs: [inventory, test-report, windows, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

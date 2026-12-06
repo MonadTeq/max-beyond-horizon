@@ -3,8 +3,9 @@
 #
 # Ar5 (docs/qa/test-infrastructure-design.md §7.2/D8): a thin wrapper in the
 # nightly.sh style around the stdlib-only converter junit_to_html.py. It takes
-# one or more JUnit XML files (or directories of them) plus an output directory
-# and writes index.html there.
+# one or more JUnit XML files (or directories of them) plus an output directory,
+# writes index.html there, and copies the raw XML under raw/ so the report
+# directory (the CI artifact) is self-contained.
 #
 # Usage:
 #   bash cicd/scripts/test-report.sh game-client/target/nextest/report \
