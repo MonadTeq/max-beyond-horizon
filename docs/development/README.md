@@ -16,6 +16,8 @@ Plans, build, tools, release checklist.
 | [analyst-rules.md](analyst-rules.md) | Analyst rules |
 | [architect-rules.md](architect-rules.md) | Architect rules |
 | [release-checklist.md](release-checklist.md) | Release checklist with evidence |
+| [wiki-design.md](wiki-design.md) | Wiki design: principles, structure, templates, process, owner decisions D1–D9 |
+| [wiki-design-migration.md](wiki-design-migration.md) | Wiki migration: page catalogue, phases M0–M7, weekly and release gates |
 | [profiling.md](profiling.md) | Profiling: Tracy (zones, frame graph) and RenderDoc (GPU path), "profiling does not change behavior" gates |
 
 ## Quick start
