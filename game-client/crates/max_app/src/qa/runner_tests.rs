@@ -19,6 +19,7 @@ fn default_config_points_at_the_repository_data() {
     assert!(config.assets_dir.ends_with("assets"));
     assert_eq!(config.out_dir, PathBuf::from("qa-out"));
     assert_eq!(config.frame_limit, 40_000);
+    assert_eq!(config.max_frames, DEFAULT_MAX_FRAMES);
     assert!(!repo_root().as_os_str().is_empty());
 }
 

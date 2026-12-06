@@ -75,6 +75,13 @@ pub fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
+/// Default frame budget of one scenario (hang protection).
+///
+/// All tracked scripts stay far below it (`soak-100.qa` — about 18 000 frames),
+/// so the budget only fires on a runaway turn/loop and a long scenario can
+/// raise it with `--max-frames`.
+pub const DEFAULT_MAX_FRAMES: usize = 250_000;
+
 /// QA script run settings.
 #[derive(Debug, Clone)]
 pub struct QaConfig {
@@ -86,6 +93,8 @@ pub struct QaConfig {
     pub out_dir: PathBuf,
     /// Frame limit per `wait`/`end_turn` command (hang protection).
     pub frame_limit: usize,
+    /// Frame budget of the whole scenario (hang protection); `0` disables it.
+    pub max_frames: usize,
 }
 
 impl QaConfig {
@@ -98,6 +107,7 @@ impl QaConfig {
             assets_dir: root.join("assets"),
             out_dir: out_dir.into(),
             frame_limit: 40_000,
+            max_frames: DEFAULT_MAX_FRAMES,
         }
     }
 
@@ -113,9 +123,15 @@ impl QaConfig {
         self
     }
 
-    /// Another frame limit.
+    /// Another frame limit per `wait`/`end_turn`.
     pub fn with_frame_limit(mut self, limit: usize) -> Self {
         self.frame_limit = limit;
+        self
+    }
+
+    /// Another frame budget of the whole scenario (`0` — unlimited).
+    pub fn with_max_frames(mut self, limit: usize) -> Self {
+        self.max_frames = limit;
         self
     }
 }

@@ -118,6 +118,31 @@ The defect record format: **the symptom (how it should be → what it is now)** 
     `cargo test -p max_app --test soak short_headless_soak_completes_and_is_deterministic`
     (the `origins/max-original/` data is needed).
 
+- 🟡 **QA-SOAK-TIMER-FUSE — the soak scenario ran with `No Limit` and had no
+  scenario-level frame cap** (IMPORTANT, soak/CI) — `qa/scripts/soak-100.qa`
+  selected `Turn Timers: No Limit` (`click 240 110`), so the match itself had no
+  finite turn deadline; a stuck turn was bounded only by the per-command
+  40 000-frame `wait`/`end_turn` limit, which a long scenario could pay on every
+  turn.
+  - **Now:** the scenario selects the minimal finite limit — `60 seconds`
+    (`click 240 127`). The original `GameConfigMenu` rows are
+    `No Limit/60/120/180/240/300/360`, so there is no 20 s row; 60 s is the
+    smallest finite value. The applied setting is recorded in the V70 save:
+    `turn_timer_time=60` (header offset 171) and `IniOptions.turn_timer=60`
+    (offset 180). `shot soak-setup` shows the selected row.
+  - **Headless caveat:** one QA frame is `local_update(0.0)`, so the wall-clock
+    turn timer does not tick and is **not** a hang guard in `qa_run`. The runner
+    now has a whole-scenario frame budget: `--max-frames` (default 250 000,
+    `0` disables), which aborts with `frame budget exceeded: N > M frames
+    (--max-frames)` and exit code 1. The per-`end_turn` `--frame-limit`
+    (40 000) stays.
+  - **Verification:** `soak-100.qa` **PASS** — 100 turns, 17 968 frames (same
+    count as before the change), 8 PNG; `soak-start.png` shows the header timer
+    `01:00`, so the 60 s limit is live in the match; the fuse checked with
+    `tick 5000 --max-frames 100` → **FAIL** at 101 frames in under a second;
+    regression test `qa_driver::frame_budget_aborts_a_runaway_scenario`.
+  - **Status:** 🟡 the owner's re-check is pending.
+
 ## 6. The network (host mode)
 
 ### Fixed

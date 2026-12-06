@@ -42,6 +42,9 @@ const USAGE: &str = "\
   --data-dir DIR     каталог MAX.RES/COLOR.PAL/.WRL (по умолчанию <repo>/origins/max-original)
   --assets-dir DIR   каталог PATCHES.RES (по умолчанию <repo>/assets)
   --frame-limit N    предел кадров на wait/end_turn (по умолчанию 40000)
+  --max-frames N     бюджет кадров всего сценария, 0 — без предела
+                     (по умолчанию 250000; сценарий завершается FAIL
+                     строкой «frame budget exceeded»)
   --debug-trace      включить телеметрию (спаны DEBUG + метрики каталога;
                      OTLP только в сборке с feature telemetry, без фичи —
                      предупреждение и обычный прогон). Наблюдение only:
@@ -64,6 +67,8 @@ struct Cli {
     assets_dir: Option<PathBuf>,
     /// `--frame-limit` override.
     frame_limit: Option<usize>,
+    /// `--max-frames` override (the whole scenario).
+    max_frames: Option<usize>,
     /// `--debug-trace`: install the telemetry pipeline for this run.
     debug_trace: bool,
     /// `--metrics-endpoint`: OTLP HTTP port ([`max_app::telemetry::DEFAULT_METRICS_PORT`]).
@@ -86,6 +91,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
     let mut data_dir: Option<PathBuf> = None;
     let mut assets_dir: Option<PathBuf> = None;
     let mut frame_limit: Option<usize> = None;
+    let mut max_frames: Option<usize> = None;
     let mut debug_trace = false;
     let mut metrics_endpoint = max_app::telemetry::DEFAULT_METRICS_PORT;
 
@@ -105,6 +111,10 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
             "--frame-limit" => match args.next().and_then(|value| value.parse().ok()) {
                 Some(value) => frame_limit = Some(value),
                 None => return Err("--frame-limit требует число".to_owned()),
+            },
+            "--max-frames" => match args.next().and_then(|value| value.parse().ok()) {
+                Some(value) => max_frames = Some(value),
+                None => return Err("--max-frames требует число".to_owned()),
             },
             "--debug-trace" => debug_trace = true,
             "--metrics-endpoint" => {
@@ -153,6 +163,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
         data_dir,
         assets_dir,
         frame_limit,
+        max_frames,
         debug_trace,
         metrics_endpoint,
     }))
@@ -178,6 +189,9 @@ fn main() -> ExitCode {
     }
     if let Some(limit) = cli.frame_limit {
         config = config.with_frame_limit(limit);
+    }
+    if let Some(limit) = cli.max_frames {
+        config = config.with_max_frames(limit);
     }
 
     // `MAXBRH_DEBUG_TEXT=1` captures the port's diagnostic lines as well (the
@@ -303,6 +317,20 @@ mod tests {
     #[test]
     fn metrics_endpoint_requires_a_value() {
         assert!(parse(&["scenario.qa", "out", "--metrics-endpoint"]).is_err());
+    }
+
+    /// The scenario frame budget is optional and defaults to the runner value.
+    #[test]
+    fn max_frames_flag_parses_and_rejects_non_numbers() {
+        let cli = parse(&["scenario.qa", "out"]).expect("the positionals parse");
+        assert_eq!(cli.max_frames, None);
+
+        let cli =
+            parse(&["scenario.qa", "out", "--max-frames", "1000"]).expect("--max-frames parses");
+        assert_eq!(cli.max_frames, Some(1000));
+
+        assert!(parse(&["scenario.qa", "out", "--max-frames"]).is_err());
+        assert!(parse(&["scenario.qa", "out", "--max-frames", "many"]).is_err());
     }
 
     /// Both positional arguments are mandatory.

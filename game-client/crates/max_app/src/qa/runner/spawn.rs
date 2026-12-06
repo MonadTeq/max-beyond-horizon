@@ -28,7 +28,7 @@ impl QaRunner {
             Command::WaitFiring => self.wait_firing(),
             Command::Tick(frames) => {
                 for _ in 0..*frames {
-                    self.frame();
+                    self.frame()?;
                 }
                 self.detail = Some(format!("{frames} кадров"));
                 Ok(Flow::Continue)

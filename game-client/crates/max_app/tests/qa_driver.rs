@@ -538,6 +538,41 @@ fn failing_assert_fails_the_run_and_names_the_line() {
     std::fs::remove_dir_all(dir).ok();
 }
 
+/// The scenario frame budget is a hard fuse: a runaway script stops with a
+/// failure instead of running to the per-`wait` limit on every step.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn frame_budget_aborts_a_runaway_scenario() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let dir = temp_dir("frame_budget");
+    let mut runner = QaRunner::new(
+        QaConfig::new(&dir)
+            .with_frame_limit(20_000)
+            .with_max_frames(10),
+    )
+    .expect("QA-драйвер стартует");
+
+    let report = runner.run(&steps("tick 100\ntick 100\n"), "frame budget");
+
+    assert!(
+        !report.passed,
+        "a scenario over its frame budget is not PASS"
+    );
+    assert_eq!(report.frames, 11, "the fuse fires on the 11th frame");
+    let failure = report.failures.join(" ");
+    assert!(failure.contains("frame budget exceeded"), "{failure:?}");
+    assert!(failure.contains("11 > 10"), "{failure:?}");
+    // The next step is not executed after the fuse.
+    assert!(!report.log.contains("[002]"), "{}", report.log);
+
+    std::fs::remove_dir_all(dir).ok();
+}
+
 /// Regression after "split the QA runner": `Assertion::Phase` has a handler in
 /// the group-A module but was lost from the routing list, so `check` answered
 /// `unhandled assertion` before the handler ran (the `ai-turn.qa` step

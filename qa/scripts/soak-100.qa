@@ -1,35 +1,45 @@
-# soak-100.qa — soak-партия P4: 100 ходов «человек + компьютер» (слой 2 QA).
+# soak-100.qa — P4 soak match: 100 turns "human + computer" (QA layer 2).
 #
 #   cargo run -q -p max_app --no-default-features --example qa_run -- \
 #       ../qa/scripts/soak-100.qa qa-out/soak-100
 #
-# Что проверяется:
-# * длинная партия (100+ ходов) без паник: каждый ход закрывается кнопкой
-#   End Turn, ходы компьютера прокручиваются игровым циклом;
-# * состояние действительно доиграно: `assert turn=N` после каждых 20 ходов,
-#   финальный `assert turn=101`;
-# * экран не «уехал»: `assert screen=InGame` и кадры каждые 20 ходов;
-# * память: `mem` на старте/каждые 20 ходов/в конце (RSS в log.txt);
-# * P3-сейв на 100-м ходу (`save_v70`) — длинная партия пишется без ошибок.
+# What is checked:
+# * a long match (100+ turns) without panics: every turn is closed by the
+#   End Turn button, the computer turns are advanced by the game loop;
+# * the state has really advanced: `assert turn=N` after every 20 turns, the
+#   final `assert turn=101`;
+# * the screen has not moved away: `assert screen=InGame` and frames every 20 turns;
+# * memory: `mem` at the start/every 20 turns/at the end (RSS in log.txt);
+# * the P3 save on turn 100 (`save_v70`) — the long match is written without errors.
 #
-# Setup: default opponent, no turn timers, Turn Based, Duration 200 (otherwise
-# Duration 50/100 would close the match before the soak window). RED is the
-# human, GREEN the computer. `select/move` at the start and on turn 41 add player
-# activity. Re-baseline 2026-12-06: the explicit `Clueless` difficulty was
-# dropped — after the in-core AI turn close it drains every AI turn to
-# `LOCAL_AI_TICK_LIMIT` (12002 frames); with the default opponent the turns close
-# in hundreds of ticks and the match still reaches turn 101.
+# Setup: default opponent, 60 s turn timer (the minimal finite limit of the
+# original `GameConfigMenu`: the rows are No Limit/60/120/180/240/300/360, so
+# there is no 20 s row), Turn Based, Duration 200 (otherwise Duration 50/100
+# would close the match before the soak window). RED is the human, GREEN the
+# computer. `select/move` at the start and on turn 41 add player activity.
+# Re-baseline 2026-12-06: the explicit `Clueless` difficulty was dropped — after
+# the in-core AI turn close it drains every AI turn to `LOCAL_AI_TICK_LIMIT`
+# (12002 frames); with the default opponent the turns close in hundreds of ticks
+# and the match still reaches turn 101.
+#
+# Turn timer and the headless clock: one QA frame calls `local_update(0.0)`, so
+# the wall-clock timer does not tick (a frame is not a second). The finite timer
+# is a match setting — the V70 save on turn 100 records `turn_timer_time=60` —
+# but it cannot rescue a stuck scenario. The safeguard is the runner frame
+# budget: `--max-frames` (default 250000 frames per scenario) plus the
+# per-`end_turn` `--frame-limit` (default 40000).
 
-# --- Главное меню ---------------------------------------------------------
+# --- Main menu ------------------------------------------------------------
 shot main-menu
 assert screen=MainMenu
 menu new_game
 
 # --- Options --------------------------------------------------------------
 assert screen=Options
-click 240 110       # Turn Timers: No Limit
+click 240 127       # Turn Timers: 60 seconds (minimal finite limit)
 click 500 100       # Play Mode: Turn Based
-click 477 332       # Victory Condition: Duration Medium (200 ходов)
+click 477 332       # Victory Condition: Duration Medium (200 turns)
+shot soak-setup     # the Options screen with the timer row selected
 setup done
 assert screen=Planet
 
@@ -42,7 +52,7 @@ players 2 none
 players 3 none
 setup done
 
-# --- Мобилизация и высадка -----------------------------------------------
+# --- Mobilization and landing ---------------------------------------------
 assert screen=Mobilize
 mobilize done
 assert screen=Landing
@@ -53,14 +63,14 @@ assert turn=1
 mem
 shot soak-start
 
-# --- Активность в первом ходу --------------------------------------------
+# --- Activity on the first turn -------------------------------------------
 select unit 0
 assert selected
 move near
 tick 5
 assert screen=InGame
 
-# --- Ходы 1..20 -----------------------------------------------------------
+# --- Turns 1..20 ----------------------------------------------------------
 end_turn
 end_turn
 end_turn
@@ -86,7 +96,7 @@ assert screen=InGame
 shot soak-turn20
 mem
 
-# --- Ходы 21..40 ----------------------------------------------------------
+# --- Turns 21..40 ---------------------------------------------------------
 end_turn
 end_turn
 end_turn
@@ -112,13 +122,13 @@ assert screen=InGame
 shot soak-turn40
 mem
 
-# --- Активность на 41-м ходу ---------------------------------------------
+# --- Activity on turn 41 --------------------------------------------------
 select unit 0
 assert selected
 move near
 tick 5
 
-# --- Ходы 41..60 ----------------------------------------------------------
+# --- Turns 41..60 ---------------------------------------------------------
 end_turn
 end_turn
 end_turn
@@ -144,7 +154,7 @@ assert screen=InGame
 shot soak-turn60
 mem
 
-# --- Ходы 61..80 ----------------------------------------------------------
+# --- Turns 61..80 ---------------------------------------------------------
 end_turn
 end_turn
 end_turn
@@ -170,7 +180,7 @@ assert screen=InGame
 shot soak-turn80
 mem
 
-# --- Ходы 81..100 ---------------------------------------------------------
+# --- Turns 81..100 --------------------------------------------------------
 end_turn
 end_turn
 end_turn
@@ -196,6 +206,6 @@ assert screen=InGame
 shot soak-turn100
 mem
 
-# --- Итог: длинная партия жива, V70-сейв пишется -------------------------
+# --- Result: the long match is alive and the V70 save is written ----------
 save_v70 soak-turn100.dta
 assert screen=InGame

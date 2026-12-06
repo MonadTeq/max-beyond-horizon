@@ -322,7 +322,10 @@ impl QaRunner {
         }
     }
     /// One game loop frame — like the `main.rs` block after input processing.
-    pub(crate) fn frame(&mut self) {
+    ///
+    /// Fails once the scenario exceeds [`QaConfig::max_frames`], so a runaway
+    /// turn or loop ends the run instead of keeping the test alive forever.
+    pub(crate) fn frame(&mut self) -> Result<(), String> {
         // Menu screen animation (`Credits`): a fixed `dt = 1/60`, so the
         // frame is a pure function of the scenario step count. When the scrolling
         // reaches the top of the area, the original exits the loop — we return
@@ -359,6 +362,15 @@ impl QaRunner {
 
         self.prepare();
         self.frames += 1;
+
+        if self.config.max_frames > 0 && self.frames > self.config.max_frames {
+            return Err(format!(
+                "frame budget exceeded: {} > {} frames (--max-frames); the scenario is aborted",
+                self.frames, self.config.max_frames
+            ));
+        }
+
+        Ok(())
     }
     /// Frame preparation for drawing (planet minimaps are loaded once).
     pub(crate) fn prepare(&mut self) {
@@ -403,7 +415,7 @@ impl QaRunner {
                 ));
             }
 
-            self.frame();
+            self.frame()?;
             frames += 1;
         }
 
@@ -427,7 +439,7 @@ impl QaRunner {
                 return Ok(Flow::Continue);
             }
 
-            self.frame();
+            self.frame()?;
         }
 
         let unit = self
