@@ -8,9 +8,10 @@ use max_core::events::{ApplyOutcome, StateSyncPacket, TeamStateSyncTail};
 
 use super::*;
 
-/// PR-T-011: the immediate channel (`apply_now`/`apply_state_sync`) feeds the
-/// same `commands_processed_total` counter with the catalog's `type`/`accepted`
-/// attributes, so a local QA match is counted like a lockstep one.
+/// PR-T-011: the immediate channel (`apply_now`/`apply_state_sync`) and the
+/// local turn close (`end_local_turn`) feed the same `commands_processed_total`
+/// counter with the catalog's `type`/`accepted` attributes, so a local QA match
+/// is counted like a lockstep one.
 #[cfg(feature = "telemetry")]
 #[test]
 fn immediate_channel_commands_are_counted() {
@@ -46,6 +47,14 @@ fn immediate_channel_commands_are_counted() {
         "a Player team cannot receive an authoritative sync"
     );
 
+    // The local turn close applies packet `06` synchronously inside the facade,
+    // outside both the immediate channel and the command queue: it must feed the
+    // same counter under the catalog's `finished_turn` discriminator.
+    assert!(
+        !universe.end_local_turn(TeamId::RED),
+        "the scenario's match is not over after one local turn close"
+    );
+
     let after = metrics::collect(&reader);
     let name = max_core::telemetry::COMMANDS_PROCESSED_TOTAL;
     let total = |snapshot: &opentelemetry_sdk::metrics::data::ResourceMetrics,
@@ -70,6 +79,11 @@ fn immediate_channel_commands_are_counted() {
         total(&after, "state_sync", "false") - total(&before, "state_sync", "false"),
         1,
         "apply_state_sync must increment the counter with type=state_sync"
+    );
+    assert_eq!(
+        total(&after, "finished_turn", "true") - total(&before, "finished_turn", "true"),
+        1,
+        "end_local_turn must increment the counter with type=finished_turn"
     );
     assert!(
         total(&after, "seed", "false") - total(&before, "seed", "false") == 0,

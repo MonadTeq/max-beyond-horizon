@@ -48,7 +48,17 @@ impl<D: Dispatcher> GameUniverse<D> {
 
         // `GameManager_RefreshOrders` → `Remote_SendNetPacket_06`: the turn of the
         // team is over, applied synchronously (as `local.rs` did before, ADR §4).
-        let _ = events::apply_command(&mut self.state, &events::command_finished_turn(team));
+        let command = events::command_finished_turn(team);
+        let _ = events::apply_command(&mut self.state, &command);
+        // Observation only (Ar9): the local turn close applies packet `06` outside
+        // the command queue, so it feeds `commands_processed_total` here under the
+        // catalog's `finished_turn` discriminator. Nothing enters the state or the
+        // snapshot/CRC.
+        #[cfg(feature = "telemetry")]
+        crate::telemetry::record_command_processed(
+            crate::telemetry::command_kind_label(command.kind()),
+            true,
+        );
         // The sequential loop closes every team turn through `GAME_STATE_9_END_TURN`
         // (`finish_turn` requires the phase; `06` itself sets it only in `TurnBased`).
         self.state.enter_end_turn();
