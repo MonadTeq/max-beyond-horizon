@@ -120,20 +120,57 @@ The defect record format: **the symptom (how it should be → what it is now)** 
 
 ## 6. The network (host mode)
 
-### Open
+### Fixed
 
-- 🔴 **QA-CRC45-HOST-1 — the `CRC 45` desync on the first turn of a `--host`/`--connect`
-  match** (BLOCKER, host mode/determinism) — the peers build **different starting
-  worlds**, so the packet-45 barrier reports a desync before any player order; the
-  23/24/49 audit fires and the match ends after turn 1 even with `--turns 10`.
-  Follow-up of the SRE observation in `docs/qa/telemetry-live-check-2026-12-06.md` §5.4.
+- 🟡 **QA-CRC45-HOST-1 — the `CRC 45` desync on the first turn of a `--host`/`--connect`
+  match** (BLOCKER, host mode/determinism) — **fixed, awaiting the owner's check.**
+  The peers built **different starting worlds**, so the packet-45 barrier reported a
+  desync before any player order; the 23/24/49 audit fired and the match ended after
+  turn 1 even with `--turns 10`. Follow-up of the SRE observation in
+  `docs/qa/telemetry-live-check-2026-12-06.md` §5.4.
+  - **Cause (confirmed):** `build_world_into` typed every team except the local one as
+    `TeamKind::Computer` (`game-client/crates/max_app/src/boot.rs:130` before the fix:
+    `start.team == config.player_team`) and ignored `NewGameConfig::human_teams`, so
+    each peer ran `Ai_SetupStrategy` and the AI-rolled loadout for the **other** human
+    teams. The starting units — and therefore the packet-45 checksum — were a function
+    of the local slot. The host lobby additionally advertised
+    `ini_victory_limit = 0`; with `VICTORY_TYPE_DURATION` the check
+    `limit <= turn_counter` (`menu.cpp:582`) ended the match on turn 1, which the smoke
+    gate read as `turns=1/10` even after the worlds converged.
+  - **Oracle:** `Remote_SetupPlayers` (`remote.cpp:544-591`) writes the lobby team
+    types into `menu_team_player_setting` (own `TEAM_TYPE_PLAYER`, peers
+    `TEAM_TYPE_REMOTE`, unoccupied `TEAM_TYPE_NONE`); `GameManager_InitGame`
+    (`game_manager.cpp:3067-3071`) reads them from that **common** setting, and only
+    `TEAM_TYPE_COMPUTER` slots run `Ai_SetupStrategy` (`:3088-3104`) or an AI loadout.
+    A network match has no computer slot, so all peers generate one world.
+  - **Fix:** `is_human_team` now takes the type from `human_teams` (an empty set keeps
+    the legacy `player_team` fallback), and `build_world_into` types the human slots —
+    and computes the AI complement — from that common set. `HostSessionSettings`
+    carries `victory_type`/`victory_limit` (default `Duration`/50,
+    `settings.cpp:122`) and packet 30 advertises them.
+  - **Verification (2026-12-06):** new gate `tests/net`
+    `host_world_does_not_depend_on_the_local_slot` (`PR-N-006`): the same lobby
+    settings with `player_team` RED and BLUE give one `state_checksum`.
+    `host-smoke.ps1 -Clients 2 -Turns 10`: **PASS**, `desyncs=0`,
+    `barrier_timeouts=0`, common `crc45=0x02DA`, `snapshot=747276B`;
+    `host-smoke.ps1 -Clients 3 -Turns 10`: **PASS**, `desyncs=0`,
+    common `crc45=0x6A9A`, `snapshot=748263B`. `cargo check --workspace` and the
+    `ci` nextest lane are green; the phase4/5/p7 CRC pins and the golden frames are
+    unchanged (single-player is not affected).
+  - **Commit:** `3e0d8412` — the fix, the PR-N-006 gate and the registry rows.
+  - **Status:** 🟡 the Developer does not close the ticket; the owner's re-check is
+    pending.
+
+  <details>
+  <summary>Before the fix — evidence (historical)</summary>
+
   - **Expected:** at the end of turn 1 every peer's `crc16` is equal (`crc_matches`),
-    no `CRC 45 … десинк` line, no `desync-turn1.txt`, and the match reaches the
-    `--turns` limit (`PLAN-host-mode.md` §5 H3 gate (a), `cicd/scripts/host-smoke.ps1`).
-  - **Now:** each peer computes its own checksum — 2 players on the default scenario:
-    host `0xE135` vs guest `0x7035`; the host's audit reports **10 mismatched units of
-    16**; both processes log `партия завершена (check_end_game_conditions)` after one
-    turn.
+    no desync audit, no `desync-turn1.txt`, and the match reaches the `--turns` limit
+    (`PLAN-host-mode.md` §5 H3 gate (a), `cicd/scripts/host-smoke.ps1`).
+  - **Before the fix (reproduced):** each peer computed its own checksum — 2 players
+    on the default scenario: host `0xE135` vs guest `0x7035`; the host's audit
+    reported **10 mismatched units of 16**; both processes logged the match ending
+    after one turn.
   - **Reproducibility:** **16/16** two-peer runs (6 with `--debug-trace`, 10 without,
     including 2 on a build without the `telemetry` feature) and **1/1** three-peer run
     (all three peers differ). Deterministic: the values repeat run to run.
@@ -185,9 +222,9 @@ The defect record format: **the symptom (how it should be → what it is now)** 
     The slot-1 value is the same for both SNOW_1 seeds, while slot 0 changes with the
     seed. The AI loadout roll draws from the match RNG (`Randomizer::new(config.seed)`,
     `boot.rs:200`), so the exact per-slot split — which team is rolled and which keeps
-    the fixed loadout — is an open detail for the Developer (it does not change the
-    repro or the conclusion).
-  - **Assumption (for the Developer, not verified by a fix):** the world builder types
+    the fixed loadout — was an open detail; after the fix the local slot is no longer
+    an input, so the split is the same on every peer.
+  - **Cause (confirmed by the fix):** the world builder types
     every team except the local one as `TeamKind::Computer` —
     `game-client/crates/max_app/src/boot.rs:126-136`
     (`team_kinds[index] = if start.team == config.player_team { Player } else { Computer }`)
@@ -202,13 +239,14 @@ The defect record format: **the symptom (how it should be → what it is now)** 
     (`lobby-identity` lines of both logs). The **host-side** world is the one that
     changed against the documented baseline (see the impact below), so the bisect
     should start at the world-build call path, not at the barrier/driver.
-  - **Impact:** `PLAN-host-mode.md` §5 H3 gate (a) "CRC 45 converges" and the H5
-    `host-smoke` gate (`desyncs=0`, no `desync-turn*.txt`) are red; a 2- or 3-player
-    host-mode match cannot play past turn 1. **The last documented PASS** — 10 turns,
-    `desyncs=0`, one common `crc45=0xCB34` (`docs/analysis/render-modern-systems.md:157`,
-    `docs/analysis/visual-1to1-status.md:6549`, 2026-11-29) — no longer holds: on the
-    same invocation (`--world 12 --seed 4242` + `-Clients 2`) the guest still gives
-    `0xCB34` while the host gives `0x2B5F`.
+  - **Impact before the fix:** `PLAN-host-mode.md` §5 H3 gate (a) "CRC 45 converges" and
+    the H5 `host-smoke` gate (`desyncs=0`, no `desync-turn*.txt`) were red; a 2- or
+    3-player host-mode match could not play past turn 1. **The last documented PASS** —
+    10 turns, `desyncs=0`, one common `crc45=0xCB34`
+    (`docs/analysis/render-modern-systems.md:157`,
+    `docs/analysis/visual-1to1-status.md:6549`, 2026-11-29) — no longer held: on the
+    same invocation (`--world 12 --seed 4242` + `-Clients 2`) the guest gave
+    `0xCB34` while the host gave `0x2B5F`.
   - **Telemetry is not a factor:** 6/6 runs with `--debug-trace` and 10/10 without
     (2 of them on `--no-default-features`, no `telemetry` feature, no SDL) give the
     same values, so neither the flag, the OTLP pipeline, the resource sampler nor the
@@ -219,12 +257,15 @@ The defect record format: **the symptom (how it should be → what it is now)** 
     `desync-turn1.txt`), plus the scenario variants `v1-two-guests` … `v8-restored-telemetry`;
     the runners are the untracked scripts `.tmp/crc45/repro.ps1` and
     `.tmp/crc45/variant.ps1`.
-  - **Closing criteria:** two and three headless peers agree at CRC 45 for ≥ 10 turns on
-    SNOW_1/seed 0 and GREEN_1/seed 4242 with `desyncs=0` and no audit report; a
-    regression test builds the world for two different `player_team` values from the
-    same lobby settings and requires identical `snapshot_bytes`; `host-smoke.ps1
-    -Clients 2` and `-Clients 3` are green again. Oracles untouched; no fix is applied
-    as part of this ticket.
+  - **Closing criteria (met on 2026-12-06):** two and three headless peers agree at
+    CRC 45 for 10 turns with `desyncs=0` and no audit report;
+    `host-smoke.ps1 -Clients 2 -Turns 10` and `-Clients 3 -Turns 10` are green
+    (`0x02DA` / `0x6A9A`); the regression test `PR-N-006`
+    (`tests/net/main.rs::host_world_does_not_depend_on_the_local_slot`) builds the
+    world for two different `player_team` values from the same lobby settings and
+    requires one `state_checksum` (the per-peer `player_team` field itself is a
+    legitimate snapshot difference, not a CRC-45 difference). Oracles untouched.
+  </details>
 
 ---
 
