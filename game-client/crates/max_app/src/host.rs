@@ -75,7 +75,7 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
-use max_core::enums::{Planet, PlayMode, TeamClan};
+use max_core::enums::{Planet, PlayMode, TeamClan, VictoryType};
 use max_core::game::PLAYER_TEAM_COUNT;
 use max_core::team::TeamId;
 use max_core::victory::MissionCategory;
@@ -198,6 +198,15 @@ pub struct HostSessionSettings {
     pub derelicts: u8,
     /// Starting gold (`ini_start_gold`).
     pub start_gold: u32,
+    /// Victory condition (`ini_victory_type`).
+    pub victory_type: VictoryType,
+    /// Victory limit (`ini_victory_limit`).
+    ///
+    /// Must be positive: the `VICTORY_TYPE_DURATION` check is
+    /// `limit <= turn_counter` (`menu.cpp:582`) and the first turn is `1`, so a
+    /// zero limit ends the match before the second turn. The oracle default is
+    /// `50` (`settings.cpp:122`; the single-player setup uses the same value).
+    pub victory_limit: i32,
 }
 
 impl Default for HostSessionSettings {
@@ -212,6 +221,8 @@ impl Default for HostSessionSettings {
             gold: reference.value(),
             derelicts: max_core::setup::ResourceLevel::LOW.value(),
             start_gold: max_core::deploy::DEFAULT_START_GOLD,
+            victory_type: VictoryType::Duration,
+            victory_limit: 50,
         }
     }
 }
@@ -237,8 +248,8 @@ impl HostSessionSettings {
             ini_fuel_resource: i32::from(self.fuel),
             ini_gold_resource: i32::from(self.gold),
             ini_alien_derelicts: i32::from(self.derelicts),
-            ini_victory_type: 0,
-            ini_victory_limit: 0,
+            ini_victory_type: self.victory_type as i32,
+            ini_victory_limit: self.victory_limit,
             is_map_changed: false,
             is_multi_scenario: false,
             default_team_names: [WireName::EMPTY; 4],

@@ -338,3 +338,30 @@ async fn host_io_adapter_is_idle_and_ignores_a_lost_guest() {
 
     host.shutdown().await;
 }
+
+/// The lobby settings must carry a **positive** duration limit.
+///
+/// The `VICTORY_TYPE_DURATION` check is `ini_setting_victory_limit <= turn_counter`
+/// (`menu.cpp:582`) and the first turn is `1`, so a zero limit ends the match
+/// before turn 2: the H3/H5 smoke gates then read `turns=1/10` even though the
+/// worlds converge (QA-CRC45-HOST-1). The default is the oracle value `50`
+/// (`settings.cpp:122`), the same as the single-player setup.
+#[test]
+fn lobby_settings_advertise_a_positive_victory_limit() {
+    let settings = HostSessionSettings::default().lobby_settings();
+    assert_eq!(settings.ini_victory_limit, 50);
+    assert!(
+        settings.ini_victory_limit > 0,
+        "a zero duration limit ends the match on the first turn"
+    );
+
+    let custom = HostSessionSettings {
+        victory_limit: 120,
+        ..HostSessionSettings::default()
+    };
+    assert_eq!(
+        custom.lobby_settings().ini_victory_limit,
+        120,
+        "the host session value is advertised in packet 30"
+    );
+}

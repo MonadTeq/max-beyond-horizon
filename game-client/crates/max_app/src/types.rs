@@ -263,13 +263,16 @@ pub struct NewGameConfig {
     pub clans: [TeamClan; PLAYER_TEAM_COUNT],
     /// Which team is the local player.
     pub player_team: TeamId,
-    /// All **human** teams of the match (`TEAM_TYPE_PLAYER` slots).
+    /// All **human** teams of the match (`TEAM_TYPE_PLAYER`/`TEAM_TYPE_REMOTE` slots).
     ///
     /// Hot-seat has more than one; a single-player match has exactly
-    /// [`Self::player_team`]. The world generator types these slots as
-    /// [`TeamKind::Player`], so the AI strategy/landing rule never touches them and
-    /// their chosen landing points stay theirs (`analysis/glow-clan-landing.md` §3).
-    /// A caller that leaves it empty keeps the former `player_team`-only typing.
+    /// [`Self::player_team`]; a network match has the own slot and every peer slot
+    /// (`net::initialize_game`). The world generator types these slots as
+    /// [`TeamKind::Player`] and computes its AI setup from the **complement only**, so
+    /// the AI strategy/landing rule never touches them and the generated world does
+    /// not depend on which of them is the local slot
+    /// (`analysis/glow-clan-landing.md` §3, QA-CRC45-HOST-1). A caller that leaves it
+    /// empty keeps the former `player_team`-only typing.
     pub human_teams: Vec<TeamId>,
     /// `start_gold` — the starting deposit (`settings.cpp:118`, 150).
     ///

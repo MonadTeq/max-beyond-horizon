@@ -4,14 +4,27 @@
 
 use super::*;
 
-/// Whether `team` is a **human** slot of the match: the local player or another
-/// `NewGameConfig::human_teams` entry (a hot-seat or a remote player).
+/// Whether `team` is a **human** slot of the match: an entry of
+/// [`NewGameConfig::human_teams`] (the local player, the peers, hot-seat slots).
 ///
-/// The game data types every human slot as `TEAM_TYPE_PLAYER` before
-/// `Ai_SetupStrategy` runs (`ResourceManager_InitTeamInfo`), so the AI landing rule
-/// must never move a human's chosen point (`analysis/glow-clan-landing.md` §3).
+/// The match configuration is **common to every peer**: `human_teams` — never the
+/// local `player_team` — decides the team type. The oracle reads the team types
+/// from `menu_team_player_setting` in `GameManager_InitGame`
+/// (`game_manager.cpp:3067-3071`) after `Remote_SetupPlayers` (`remote.cpp:544-591`)
+/// filled that setting from the lobby: the own slot becomes `TEAM_TYPE_PLAYER`, the
+/// peers' slots `TEAM_TYPE_REMOTE`, an unoccupied slot `TEAM_TYPE_NONE`; only
+/// `TEAM_TYPE_COMPUTER` slots run `Ai_SetupStrategy` (`:3088-3104`) or an AI loadout.
+/// A network match has no computer slot, so every peer generates the same world
+/// (`qa/plans/qa-backlog.md` §6, QA-CRC45-HOST-1).
+///
+/// An empty `human_teams` keeps the legacy `player_team`-only typing for callers
+/// that predate the field (`NewGameConfig::human_teams`).
 pub(crate) fn is_human_team(config: &NewGameConfig, team: TeamId) -> bool {
-    team == config.player_team || config.human_teams.contains(&team)
+    if config.human_teams.is_empty() {
+        team == config.player_team
+    } else {
+        config.human_teams.contains(&team)
+    }
 }
 
 /// The common world generator of the local and the network constructors (stage C A3).
@@ -123,11 +136,20 @@ pub(crate) fn build_world_into<D: Dispatcher>(
     }
 
     // Teams from setup (positions could have been moved by `FindValidStartingPosition`).
+    //
+    // The team types are the **shared** match configuration, not the local slot:
+    // `human_teams` carries the PLAYER/REMOTE slots of the lobby (the own slot is
+    // the local player, the other occupied slots are the peers) and the rest of the
+    // participating teams are the computers of the match. Basing the type on
+    // `config.player_team` made every peer run `Ai_SetupStrategy` and the AI loadout
+    // for the *other* human teams, so the starting worlds differed per peer
+    // (`qa/plans/qa-backlog.md` §6, QA-CRC45-HOST-1). The exact `Player`/`Remote`
+    // split is applied by `App::initialize_game` after the world is installed.
     let mut team_kinds = [TeamKind::None; PLAYER_TEAM_COUNT];
     for start in &setup.teams {
         let index = start.team.0 as usize;
         if index < PLAYER_TEAM_COUNT {
-            team_kinds[index] = if start.team == config.player_team {
+            team_kinds[index] = if is_human_team(config, start.team) {
                 TeamKind::Player
             } else {
                 TeamKind::Computer

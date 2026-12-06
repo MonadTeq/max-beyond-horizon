@@ -188,6 +188,8 @@ pub(crate) async fn run_host(cli: &Cli) -> Result<()> {
             gold: game.gold.value(),
             derelicts: game.derelicts.value(),
             start_gold: game.start_gold,
+            victory_type: game.victory_type,
+            victory_limit: game.victory_limit,
         },
         lobby_timeout: DEFAULT_HOST_LOBBY_TIMEOUT,
         max_turns: cli.turns.unwrap_or(0),

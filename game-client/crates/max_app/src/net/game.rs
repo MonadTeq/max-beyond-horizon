@@ -64,8 +64,12 @@ impl App<NetworkDispatcher> {
             clans: [max_core::enums::TeamClan::Random; PLAYER_TEAM_COUNT],
             player_team: local_team,
             // Every non-computer slot of the lobby is a human: the own (`Player`) and
-            // the peers' (`Remote`) teams. The world generator must not run the AI
-            // strategy/landing rule on them.
+            // the peers' (`Remote`) teams. This set is the **common** team-type input
+            // of the world generator: it does not contain the local slot as a special
+            // case, so every peer generates the same world (the `Player`/`Remote`
+            // split is applied after the install). The world generator must not run
+            // the AI strategy/landing rule on any of them (`remote.cpp:544-591`,
+            // `game_manager.cpp:3067-3104`; QA-CRC45-HOST-1).
             human_teams: (0..PLAYER_TEAM_COUNT)
                 .filter(|&team| kinds[team] != TeamKind::Computer && kinds[team] != TeamKind::None)
                 .map(|team| TeamId(team as u8))
