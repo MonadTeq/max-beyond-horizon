@@ -854,3 +854,76 @@ All other sets (`ai-turn`, `allocate`, `build-cancel`, `cargo`, `combat-tb`,
   documented, with no new drift.
 * No oracle, simulation or CRC pin was changed; the `factory` digest re-pin stays
   `79624cf1` (item 2).
+
+## 2026-12-07 — the setup titles and the clan-card hover: the missed fix 6/7 goldens
+
+The owner reason string for the re-shot frames:
+`setup solid fonts + no clan hover frame (owner bugs 6/7)`.
+**Classification:** deliberate change (осознанное изменение).
+
+### Diagnosis
+
+1. **Fix 6** (`f4f63eb7`, `fix(setup): draw the panel titles with the solid GNW outline fill`).
+   `draw_panel_title` drew the green setup headings through `draw_text_gnw_shadowed`
+   with outline = shadow = black, which overwrote the lower-right diagonal of every
+   stroke. `GNW_TEXT_OUTLINE` is a black drop shadow **under** the solid glyph fill
+   (`text.cpp:492-495`, `:521-523`); the fixed `draw_text_gnw_outlined` draws the
+   shadow first and the green fill on top (`Color_RGB2Color(0)` — palette `0x00`).
+   On the `visual-screens/options.png` golden the change is 796 px (0.259 %) — below
+   the 1 % gate, so the frame was not re-shot in the fix commit.
+2. **Fix 7** (`4bc23adf`, `fix(setup): remove the clan-card hover frame`). The port
+   drew an extra `252,252,252` 1 px box around the clan card under the pointer; C++
+   registers the clan buttons with a `nullptr` hover image (`button.cpp:357`) and
+   shows only the pressed sprite of the selected card (`clanselectmenu.cpp:71-73`).
+   The `sp-full/clan.png` golden was not re-shot either. Its old frame predates the
+   hover feature, so the card area already matches the fixed render; the 2302 px
+   (0.749 %) are the stale text below the cards.
+
+### Re-pinned frames
+
+Both scenarios are re-run and PASS; the frames are re-shot from
+`qa/out/visual-screens` and `qa/out/sp-full`. `qa_golden_check … --update` is fed a
+directory that holds only the named frames, so the other benchmarks keep their
+documented state.
+
+| Frame | Was (HEAD golden) | Became | Delta | Why |
+|---|---|---|---|---|
+| `visual-screens/options.png` | 796 px (0.259 %) | **0 px** | 796 px | fix 6: the seven setup titles (the `Options Menu` header and six panel headings) now have the solid green fill with the black drop shadow |
+| `sp-full/clan.png` | 2302 px (0.749 %) | **0 px** | 2302 px | fix 7: locks the frameless card under the pointer; the measured drift is the stale team/status/button text |
+| `sp-full/clan-selected.png` | — (no benchmark) | **0 px** | new | fix 7's positive half: the Musashi card pressed (`CH_CN5_D`) with the green label and no hover frame |
+
+The `options.png` diff contains only the title glyphs; the map, the choices and the
+buttons match. The `clan.png` diff has no card pixels — only the `RED: Random`
+block, the status line and the bottom button labels.
+
+### The selected-clan frame
+
+`sp-full.qa` now selects a clan after the unselected screen: `click 91 237` (the
+Musashi card, `CLAN_SLOTS[4]`), `assert screen=Clan`, `shot clan-selected`; `Esc`
+still cancels and returns to `Players`. The frame shows the pressed `CH_CN5_D`
+sprite, the green label and the Musashi description, with no white frame. The
+scenario is now 58 steps / 15 frames (`scripts/README.md` updated).
+
+**Mutation control.** The pre-fix hover block is restored temporarily: the Axis
+Inc. card under the pointer (541,105) gets the `252,252,252` box — **350 px
+(0.114 %)**, i.e. the 1 % pixel gate alone does not catch a hover-frame regression;
+the re-shot golden is 0 px. The mutation is rolled back and not committed; the
+final render is frameless.
+
+### Not re-pinned
+
+* `sp-full/options.png` — 5753 px (1.873 %): the documented pre-existing text drift
+  (the status line, the difficulty description, the buttons). The diff has no
+  setup-title pixels, so fix 6 did not contribute; left as recorded.
+* `sp-full/game-*` — the documented pre-existing drifts (`game-turn2`/`game-turn4`
+  4.975 %, `game-moved` 2.594 %, `game-selected` 1.510 %, `game-start` 1.362 %).
+* `visual-screens/planet.png` — 675 px (0.220 %): the same fix-6 title fill, below
+  the gate and outside the owner's two frames; not re-pinned here.
+
+### Gate
+
+* `qa_golden_check ../qa/out/visual-screens ../qa/golden` — `options.png` **0 px**
+  (exit 0; the rest of the set keeps its 0 px or sub-threshold state).
+* `qa_golden_check ../qa/out/sp-full ../qa/golden/sp-full` — `clan.png` **0 px** and
+  `clan-selected.png` **0 px**; the command still exits 1 on the documented
+  pre-existing `sp-full/options` and `game-*` frames above.

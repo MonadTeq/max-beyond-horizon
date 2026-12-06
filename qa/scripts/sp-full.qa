@@ -44,6 +44,13 @@ shot players
 click 541 105
 assert screen=Clan
 shot clan
+# The chosen clan: a click on the Musashi card (2nd row, 1st column) presses the
+# `CH_CN5_D` sprite (`clanselectmenu.cpp:71-73`). The card has no hover frame —
+# the oracle registers the buttons with a `nullptr` hover image (`button.cpp:357`),
+# which is why the frame is shot with the pointer still over the selected card.
+click 91 237
+assert screen=Clan
+shot clan-selected
 key ESC
 assert screen=Players
 
