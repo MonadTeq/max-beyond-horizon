@@ -365,9 +365,17 @@ fn ghost_is_drawn_in_the_frame_and_esc_cancels_without_an_order() {
     );
 
     // Esc — cancel without an order (the order does not go, there is no site in the world).
+    // The message window is seeded with a builder hint: `GameManager_SelectBuildSite`
+    // (`game_manager.cpp:3534`) clears it on the cancel path too.
+    app.hud_mut()
+        .set_hint("Currently building: Training Hall.\nTurns to completion: 10.");
     let _ = handle_session_input(&mut app, InputEvent::Key(max_app::ui::Key::Escape));
 
     assert!(app.build_site().is_none(), "режим закрыт");
+    assert!(
+        app.hud().hint.is_none(),
+        "отмена выбора места снимает подсказку о стройке"
+    );
     assert_eq!(
         app.state_ref().unit(builder).expect("строитель").orders,
         UnitOrder::Await,

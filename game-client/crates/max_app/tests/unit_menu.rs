@@ -543,9 +543,22 @@ fn builder_stop_cancels_the_build_and_build_returns() {
         app.unit_menu().expect("меню").items[index].enabled,
         "stop включён — иначе строитель навсегда остаётся без действий"
     );
+    // The repeated click that opened the menu drew the builder status message.
+    let hint = app.hud().hint.clone().unwrap_or_default();
+    assert!(
+        hint.contains("Currently building:"),
+        "перед stop показана подсказка о стройке: {hint:?}"
+    );
     let rect = app.unit_menu().expect("меню").button_rect(index);
     let _ = click(&mut app, (rect.ulx + 1, rect.uly + 1));
     app.flush_orders();
+    // `GameManager_SelectBuildSite` clears the message box before it starts the
+    // cancel, so the hint does not survive the click.
+    assert!(
+        app.hud().hint.is_none(),
+        "stop: подсказка о стройке снята вместе с площадкой, осталось {:?}",
+        app.hud().hint
+    );
     // `CancelBuilding` is executed by the order processor on the next tick
     // (`UnitsManager_ProcessOrderBuild` → `ORDER_STATE_BUILD_CANCEL`). The CONSTRCT
     // branch (`unitinfo.cpp:4280-4286`) starts the tape drive-back first.
@@ -578,6 +591,10 @@ fn builder_stop_cancels_the_build_and_build_returns() {
     );
     assert!(unit.build_list.is_empty(), "очередь постройки очищена");
     assert_eq!(unit.build_time, 0, "срок постройки сброшен");
+    assert!(
+        app.hud().hint.is_none(),
+        "после съезда (DEINIT/LEAVE) подсказки о стройке нет"
+    );
 
     // The builder can build again: `Build` returned to the menu and is enabled.
     open_menu(&mut app, builder);

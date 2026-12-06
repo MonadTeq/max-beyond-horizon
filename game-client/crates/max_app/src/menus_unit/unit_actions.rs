@@ -57,6 +57,11 @@ impl<D: Dispatcher> App<D> {
     /// the staging the packet sent whatever cell the builder was heading to.
     pub(crate) fn build_cancel_order(&mut self, unit: UnitId) -> Option<Command> {
         let grid = self.state_ref().unit(unit)?.grid;
+        // `GameManager_SelectBuildSite` (`game_manager.cpp:3529-3534`) starts with
+        // `MessageManager_ClearMessageBox()`: the builder status hint («Currently
+        // building …» / «Number of turns to clear site …») dies with the site, so
+        // `stop` must not leave it above the map during the tape drive-back.
+        self.hud_mut().clear_hint();
         let mut data = self.state_ref().order_data(unit);
         data.move_to = grid;
         self.universe.set_order_data(unit, data);

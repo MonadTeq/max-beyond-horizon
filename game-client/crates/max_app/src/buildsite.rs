@@ -608,6 +608,11 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
     pub fn cancel_build_site(&mut self, channel: SessionChannel) -> Option<String> {
         let site = self.build_site.take()?;
 
+        // `GameManager_SelectBuildSite` (`game_manager.cpp:3534`):
+        // `MessageManager_ClearMessageBox()` runs before both branches, so the
+        // builder status hint never outlives the cancelled site selection.
+        self.hud_mut().clear_hint();
+
         // `GameManager_SelectBuildSite`: `BuildList.Clear()` + `SetOrder(prior)` +
         // `SetOrderState(priorState)`. The queue was never filled by this mode (see
         // [`select_site_order`]), so only the order has to travel.

@@ -71,6 +71,9 @@ assert unit-menu=open
 assert unit-menu-item=stop
 unit-menu item stop
 assert unit-menu=closed
+# `GameManager_SelectBuildSite` (`game_manager.cpp:3534`) снимает окно сообщения
+# до заказа: подсказка «Currently building…» не переживает отмену.
+assert hint=none
 # `CancelBuilding` исполняется процессором приказа на следующем тике; CONSTRKT
 # уходит в `ORDER_AWAIT_TAPE_POSITIONING`/`TAPE_POSITIONING_DEINIT`
 # (`unitinfo.cpp:4280-4286`) — конструктор плавно съезжает 4×8 px назад, на свою
@@ -88,6 +91,8 @@ assert unit-order=await
 assert site=none
 assert building=off
 assert unit-count Training Hall=0
+# Площадка снята после съезда — подсказки о стройке над картой быть не должно.
+assert hint=none
 shot build-cancel-stopped
 
 # --- Ход производства не достраивает отменённое здание ----------------------
