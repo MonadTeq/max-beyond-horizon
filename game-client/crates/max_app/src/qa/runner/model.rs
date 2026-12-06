@@ -658,4 +658,39 @@ impl QaRunner {
         ));
         Ok(Flow::Continue)
     }
+    /// `multiplayer setup` — QA-only: stamp the running two-human match as a
+    /// `MISSION_CATEGORY_MULTI` (`.mlt`) host+guest fixture.
+    ///
+    /// The offline driver cannot open the network host (`QaRunner::send_inner`
+    /// rejects a `StartSession`), so the `.mlt` fixture is produced from the
+    /// same two-human setup the host advertises to `initialize_game`: both
+    /// teams landed, turn based. The state, the map and the turn are played by
+    /// the recipe; this command writes only the mission category and the save
+    /// header type, which `save_v70 --recipe` then pins by digest.
+    pub(crate) fn multiplayer_setup(&mut self) -> Result<Flow, String> {
+        if self.app.local().is_none() {
+            return Err("multiplayer setup: нет локальной партии".to_string());
+        }
+
+        let humans = self
+            .app
+            .state_ref()
+            .teams()
+            .iter()
+            .filter(|team| team.team_type == TeamKind::Player)
+            .count();
+
+        if humans < 2 {
+            return Err(format!(
+                "multiplayer setup: нужны две человеческие команды (сейчас {humans})"
+            ));
+        }
+
+        let universe = self.app.universe_mut();
+        universe.set_mission_category(max_core::victory::MissionCategory::Multiplayer);
+        universe.save_meta_mut().save_game_type = max_core::enums::FileType::Multiplayer;
+        self.detail = Some("multiplayer: host+guest header (mlt)".to_string());
+
+        Ok(Flow::Continue)
+    }
 }

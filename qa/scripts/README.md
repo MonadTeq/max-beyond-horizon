@@ -173,6 +173,7 @@ empty lines are ignored, the command-name case does not matter.
 | `complex fuel N` / `complex gold N` | QA-only: the complex's fuel/gold stock (`Complex::Transfer`) — needed to power on a `POWGEN`/`POWERSTN` and check the power economy |
 | `teamvalues NAME ATTR VALUE` | QA-only: the team's current attribute value (`hits`, `attack`, …) — an upgrade is available when `current` is above `base` |
 | `credits N` | QA-only: the local team's treasury (`TeamUnits::gold`) — a replacement for the game income (a gold factory), when a scenario needs a gold-spending screen right after the landing: the starting deposit burns on landing, the treasury starts from zero |
+| `multiplayer setup` | QA-only: stamp the running two-human match as a `MISSION_CATEGORY_MULTI` (`.mlt`) host+guest session for the `qa/saves/` bank. The offline driver cannot open the network host (`StartSession` is rejected), so the `.mlt` fixture is produced from the same two-human, turn-based setup the host advertises; only the mission category and the save header type change |
 | `key ALT_P` | `Alt+P` — `PauseMenu_Menu` (the "Game Paused" dialog, `dialogmenu.cpp`) |
 | `allocate open` | open the mining-allocation dialog (`AllocMenu`, `ALLOCFRM`) for the selected powered mine (a `MININGST` with a complex) |
 | `allocate select raw\|fuel\|gold` | select a section (the Rust client keyboard, like `↑/↓`) |

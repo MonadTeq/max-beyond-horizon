@@ -391,4 +391,13 @@ pub enum Command {
     /// when a scenario needs a gold-spending menu right after landing: the starting
     /// deposit is burned at landing, so the treasury starts at zero.
     Credits(u32),
+    /// `multiplayer setup` — QA-only: stamp the running two-human match as a
+    /// `MISSION_CATEGORY_MULTI` (`.mlt`) host+guest session for the fixture bank.
+    ///
+    /// The offline driver cannot open the network host (`QaRunner` rejects a
+    /// `StartSession`), so the `.mlt` fixture is produced from the same
+    /// host+guest team setup the host advertises: two human teams, turn based,
+    /// both landed. Only the save header type changes; the map, the units and
+    /// the turn are exactly the ones the recipe played.
+    MultiplayerSetup,
 }

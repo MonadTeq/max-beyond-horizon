@@ -689,6 +689,11 @@ fn allocate_commands_parse() {
     assert_eq!(one("credits 150"), Command::Credits(150));
     assert!(parse_script("credits\n").is_err(), "credits needs a value");
     assert!(parse_script("credits -1\n").is_err(), "credits is unsigned");
+    // QA-only `.mlt` fixture stamp: only the exact `setup` word is accepted.
+    assert_eq!(one("multiplayer setup"), Command::MultiplayerSetup);
+    assert_eq!(one("MULTIPLAYER SETUP"), Command::MultiplayerSetup);
+    assert!(parse_script("multiplayer\n").is_err());
+    assert!(parse_script("multiplayer host\n").is_err());
 
     for source in [
         "allocate nope",

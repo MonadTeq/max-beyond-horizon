@@ -139,6 +139,7 @@ pub(crate) fn parse_command(source: &str) -> Result<Command, String> {
         "complex" => parse_complex(rest),
         "teamvalues" | "team_values" => parse_teamvalues(rest),
         "credits" => parse_credits(rest),
+        "multiplayer" => parse_multiplayer(rest),
         "end_turn" | "endturn" => {
             if rest.is_empty() {
                 Ok(Command::EndTurn)
@@ -163,4 +164,15 @@ fn parse_save_v70(rest: &str) -> Result<Command, String> {
     }
 
     Ok(Command::SaveV70(parse_name(rest, "save_v70")?))
+}
+
+/// `multiplayer setup` — the QA-only `.mlt` fixture stamp.
+fn parse_multiplayer(rest: &str) -> Result<Command, String> {
+    if rest.eq_ignore_ascii_case("setup") {
+        Ok(Command::MultiplayerSetup)
+    } else {
+        Err(format!(
+            "multiplayer: ожидалось «multiplayer setup», получено «{rest}»"
+        ))
+    }
 }
