@@ -118,9 +118,10 @@ Runs **for a release**, not before every merge (`development/wiki-design.md`
 the automated checks of the weekly gate. Owner-roles — Release Engineer and
 Technical Writer; the sign-off is recorded here.
 
-- [ ] The Snapshot block on `Home`, `Start-Quick-Start`,
-      `Player-Getting-Started` and `Ref-Changelog` carries the released
-      version and date and links the current `PLAN.md` sections.
+- [ ] The Snapshot block on `Home`, `Dev-QA-and-CI`, `Dev-Release` and
+      `Ref-Changelog` (decision AR-10; the implemented `SNAPSHOT_PAGES`)
+      carries the released version and date and links the current `PLAN.md`
+      sections.
 - [ ] Every canon and wiki link is live: the `wiki-gate` job in `ci.yml` is
       green on the wiki commit the release points at, and the wiki default
       branch equals the pinned submodule commit.

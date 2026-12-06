@@ -271,8 +271,11 @@ gate; more than one open draft at a release needs the owner's approval.
 
 ### 3.5 The Snapshot block
 
-Allowed on exactly four pages: `Home`, `Start-Quick-Start`, `Player-Getting-Started`,
-`Ref-Changelog`. Form:
+Allowed on exactly four pages: `Home`, `Dev-QA-and-CI`, `Dev-Release`, `Ref-Changelog`.
+**Decision (AR-10, retained at the owner's request):** the whitelist is fixed at these
+four pages, equals `SNAPSHOT_PAGES` in `cicd/scripts/check_wiki.py`, and every document
+that repeats the list follows it. The earlier draft named `Start-Quick-Start` and
+`Player-Getting-Started`; that draft is superseded and is not a second whitelist. Form:
 
 ```
 > **Snapshot as of 0.1.28a** (2026-12-06): pre-alpha; single-player and hot-seat
@@ -641,7 +644,7 @@ M6 (AR-13). The composition (D5):
 | 2 | The sidebar equals the generated output (generated from the prefixes, §5.1); every live page listed; no tombstone listed | failure |
 | 3 | EN and UTF-8 without BOM; no mojibake; typographic `—`/`→`/`×`/`§` outside code blocks; no emoji | failure |
 | 4 | Drifting facts: version-, count-, date- and status-shaped strings outside the Snapshot blocks on the four whitelisted pages | warning on a PR; failure at the weekly and release gates |
-| 5 | Snapshot block present on `Home`, `Start-Quick-Start`, `Player-Getting-Started`, `Ref-Changelog`; its date and version are the released ones | failure at the release gate |
+| 5 | Snapshot block present on `Home`, `Dev-QA-and-CI`, `Dev-Release`, `Ref-Changelog` (decision AR-10; the implemented `SNAPSHOT_PAGES`); its date and version are the released ones | failure at the release gate |
 | 6 | Structure: 60–200 lines, no `H4`, `Section-Topic` names, `[[...]]` targets exist, tombstones are one line and dated, no orphan | failure |
 | 7 | Scope and submodule: only root `*.md`; the wiki default branch equals the pinned submodule commit (weekly run) | warning / failure at the release gate |
 

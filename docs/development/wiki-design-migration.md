@@ -103,7 +103,7 @@ conclusion is that a retelling without links has no way to notice that the canon
 |---|---|---|---|---|---|
 | 1 | `Home` | project intro + Almanac TOC + version | `Home` | **rewrite in place**: portal with three audience doors, the Snapshot block, five links; remove the TOC and the ad-hoc version claims (the Snapshot is the only status line) | no |
 | 2 | `_Sidebar` | **9 links**, developer-only (Home, `Developer-Almanac`, six `Almanac-*`, `Hotkeys`) | `_Sidebar` | **regenerate** from the page prefixes (D1): five sections, complete list, ≤ 45 lines | no |
-| 3 | `Developer-Almanac` | 9 sections: onboarding, repo map, build, rules, TOC, role router, status | `Start-Quick-Start`, `Start-Repo-Map`, `Dev-Contributing`, `Dev-Hub` | **split**: §1–§2 and §4 → Quick Start; §3 → Repo Map; §5 → Contributing; §6–§8 → Dev Hub; §9 status → Snapshot on `Player-Getting-Started`; **delete the page** | yes — tombstone |
+| 3 | `Developer-Almanac` | 9 sections: onboarding, repo map, build, rules, TOC, role router, status | `Start-Quick-Start`, `Start-Repo-Map`, `Dev-Contributing`, `Dev-Hub` | **split**: §1–§2 and §4 → Quick Start; §3 → Repo Map; §5 → Contributing; §6–§8 → Dev Hub; §9 status → the Snapshot on `Home` (decision AR-10); **delete the page** | yes — tombstone |
 | 4 | `Almanac-Architecture` | layers, crate tables, `GameUniverse`, network, server, tools | `Dev-Architecture` | **rewrite**: keep the orientation and the "where new code goes" heuristics; drop the crate-content and boundary tables (canon links); move the network material to `Dev-Network`; Canon block | yes — tombstone |
 | 5 | `Almanac-Determinism` | snapshot/CRC/replay, re-pin history, pin values, oracle table | `Dev-Determinism` | **rewrite**: keep the mental model, the invariant classes and the check order; drop the pin values, the abridged re-pin history and the duplicated oracle table; Canon block | yes — tombstone |
 | 6 | `Almanac-Testing` | test pyramid, CI stages, QA layers, triage, backlog | `Dev-QA-and-CI` | **rewrite**: keep the reading order (unit → integration → golden → CI → QA) and the triage entry points; drop the stage table (stale server stage), the counts and the "single source" claim; Canon block | yes — tombstone |
@@ -196,7 +196,7 @@ overrides the page root.
 | 2 | `_Sidebar.md` equals the generated output, lists every live page and no tombstone, and fits 45 lines. | yes |
 | 3 | UTF-8 without BOM and mojibake-free; the check reuses `check_utf8_bom.check_file`. | yes |
 | 4 | No version-shaped string, ISO date, status word or `N tests` outside a Snapshot block; `N tests` is allowed only on the four Snapshot pages. | yes |
-| 5 | A Snapshot block appears only on `Home`, `Dev-QA-and-CI`, `Dev-Release`, `Ref-Changelog`; a missing block on one of them is a warning until the release gate. | yes (scope) |
+| 5 | A Snapshot block appears only on `Home`, `Dev-QA-and-CI`, `Dev-Release`, `Ref-Changelog` (decision AR-10; this is the implemented `SNAPSHOT_PAGES`); a missing block on one of them is a warning until the release gate. | yes (scope) |
 | 6 | Every `[[Page]]` target is an existing root page. | yes |
 | 7 | Root-only flat ASCII `Section-Topic` names; nested `.md` files are reported. | yes |
 | 8 | `git submodule status` is clean and the wiki working tree has no uncommitted changes. | warning |
@@ -211,9 +211,10 @@ python ../cicd/scripts/check_wiki.py
 
 The schedule is weekly (`0 6 * * 1`); `workflow_dispatch` starts it by hand, and a
 `v*` tag push runs it for the release. The job is blocking: a non-zero exit fails the
-workflow. The Snapshot whitelist above is the M0 input; `wiki-design.md` §3.5 still
-names `Start-Quick-Start` and `Player-Getting-Started` and is reconciled when those
-pages land.
+workflow. The Snapshot whitelist above is the M0 input and the implemented set
+(`SNAPSHOT_PAGES` in the checker); `wiki-design.md` §3.5, this table and
+`release-checklist.md` G5.3 are reconciled to it (decision AR-10: the block stays on
+four pages).
 
 ### 7.3 The pre-release gate
 
