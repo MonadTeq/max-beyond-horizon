@@ -6,6 +6,22 @@
 use super::*;
 
 impl SdlWindow {
+    /// Registers (or clears) the GPU frame-stats observation hook (Ar10/R8).
+    ///
+    /// The hook is kept on the window and forwarded to the GPU presenter when
+    /// its device is created (the GPU backend is lazy: the first `aa`/glow
+    /// frame claims the window) and on every later re-creation. The Canvas path
+    /// has no GPU stages, so it never calls the hook; `None` — the default —
+    /// means no timing code runs at all.
+    #[cfg(feature = "telemetry")]
+    pub fn set_frame_stats_hook(&mut self, hook: Option<FrameStatsHook>) {
+        self.frame_stats_hook = hook.clone();
+
+        if let WindowOutput::Gpu { presenter, .. } = &mut self.output {
+            presenter.set_frame_stats_hook(hook);
+        }
+    }
+
     /// Anti-aliasing of the presentation, as actually applied.
     ///
     /// This is the requested mode until a GPU failure downgrades it: a missing

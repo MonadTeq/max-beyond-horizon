@@ -83,6 +83,11 @@ pub mod gpu_present;
 #[cfg(feature = "sdl")]
 pub mod sdl_window;
 
+#[cfg(all(feature = "sdl", feature = "telemetry"))]
+pub use gpu_present::FrameStatsHook;
+#[cfg(feature = "sdl")]
+pub use gpu_present::{GpuFrameStats, FRAME_STAGES};
+
 pub use adaptive_scale::{
     adaptive_scale, adaptive_scale_for_window, ADAPTIVE_MAX_SCALE, ADAPTIVE_SCALES,
 };

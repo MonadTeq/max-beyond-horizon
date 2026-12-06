@@ -216,6 +216,8 @@ impl SdlWindow {
             gpu_adapter: GpuAdapterClass::default(),
             gpu_adapters: None,
             bench: false,
+            #[cfg(feature = "telemetry")]
+            frame_stats_hook: None,
             fullscreen: FullscreenToggle::new(),
             display_scale,
             display_refresh_rate,

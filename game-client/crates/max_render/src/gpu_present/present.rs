@@ -169,6 +169,17 @@ impl GpuPresenter {
         bloom: BloomSettings,
     ) -> Result<(), GpuPresentError> {
         tracy_zone!("gpu.frame");
+        // Ar10/R8: the observation hook is taken before the mutable borrows of
+        // the frame below; no hook means no `Instant` is taken at all.
+        #[cfg(feature = "telemetry")]
+        let frame_hook = self.frame_stats_hook.clone();
+        #[cfg(feature = "telemetry")]
+        let frame_started = frame_hook.as_ref().map(|_| Instant::now());
+        #[cfg(feature = "telemetry")]
+        let mut frame_stats = frame_hook
+            .as_ref()
+            .map(|_| GpuFrameStats::new(self.wait_for_gpu));
+
         let (width, height) = (buffer.width(), buffer.height());
 
         self.ensure_textures(width, height, self.smaa.is_some())?;
@@ -214,7 +225,13 @@ impl GpuPresenter {
             .is_some_and(|uploaded| uploaded == buffer.pixels());
 
         if !same {
+            #[cfg(feature = "telemetry")]
+            let upload_started = frame_stats.as_ref().map(|_| Instant::now());
             self.upload(&command_buffer, buffer, source)?;
+            #[cfg(feature = "telemetry")]
+            if let (Some(stats), Some(started)) = (frame_stats.as_mut(), upload_started) {
+                stats.add("upload", started.elapsed().as_secs_f64());
+            }
 
             let params = SmaaParams::for_size(width, height);
 
@@ -222,13 +239,35 @@ impl GpuPresenter {
             // colours), so the bright and the two blur passes run before the
             // anti-aliasing chain; the composite runs after it.
             if bloom.is_on() {
+                #[cfg(feature = "telemetry")]
+                let bloom_started = frame_stats.as_ref().map(|_| Instant::now());
                 self.bloom_mask_passes(&command_buffer, bloom, (width, height))?;
+                #[cfg(feature = "telemetry")]
+                if let (Some(stats), Some(started)) = (frame_stats.as_mut(), bloom_started) {
+                    stats.add("bloom", started.elapsed().as_secs_f64());
+                }
             }
 
             match mode {
                 AaMode::Off => {}
-                AaMode::Fxaa => self.fxaa_pass(&command_buffer, source, target)?,
-                AaMode::Smaa => self.smaa_passes(&command_buffer, source, target, params)?,
+                AaMode::Fxaa => {
+                    #[cfg(feature = "telemetry")]
+                    let aa_started = frame_stats.as_ref().map(|_| Instant::now());
+                    self.fxaa_pass(&command_buffer, source, target)?;
+                    #[cfg(feature = "telemetry")]
+                    if let (Some(stats), Some(started)) = (frame_stats.as_mut(), aa_started) {
+                        stats.add("fxaa", started.elapsed().as_secs_f64());
+                    }
+                }
+                AaMode::Smaa => {
+                    #[cfg(feature = "telemetry")]
+                    let aa_started = frame_stats.as_ref().map(|_| Instant::now());
+                    self.smaa_passes(&command_buffer, source, target, params)?;
+                    #[cfg(feature = "telemetry")]
+                    if let (Some(stats), Some(started)) = (frame_stats.as_mut(), aa_started) {
+                        stats.add("smaa", started.elapsed().as_secs_f64());
+                    }
+                }
             }
 
             self.last_upload = Some(buffer.pixels().to_vec());
@@ -241,7 +280,13 @@ impl GpuPresenter {
         let aa_out = if mode.is_off() { source } else { target };
         let blit_source = if bloom.is_on() {
             if !same {
+                #[cfg(feature = "telemetry")]
+                let bloom_started = frame_stats.as_ref().map(|_| Instant::now());
                 self.bloom_composite_pass(&command_buffer, bloom, aa_out)?;
+                #[cfg(feature = "telemetry")]
+                if let (Some(stats), Some(started)) = (frame_stats.as_mut(), bloom_started) {
+                    stats.add("bloom", started.elapsed().as_secs_f64());
+                }
             }
 
             let Some(composite) = self.bloom_composite.as_ref() else {
@@ -257,10 +302,27 @@ impl GpuPresenter {
         } else {
             aa_out
         };
+        #[cfg(feature = "telemetry")]
+        let blit_started = frame_stats.as_ref().map(|_| Instant::now());
         self.blit(&command_buffer, blit_source, geometry, &swapchain)?;
+        #[cfg(feature = "telemetry")]
+        if let (Some(stats), Some(started)) = (frame_stats.as_mut(), blit_started) {
+            stats.add("blit", started.elapsed().as_secs_f64());
+        }
         self.submit(command_buffer)?;
         self.last_reference = mode.is_off();
         self.frames += 1;
+
+        // Ar10/R8: one sample per presented GPU frame, after the submit. The
+        // whole `present` stage is the total CPU time of this call; the frame's
+        // own stages were accumulated above. Only a registered hook pays for it.
+        #[cfg(feature = "telemetry")]
+        if let (Some(hook), Some(mut stats), Some(started)) =
+            (frame_hook, frame_stats, frame_started)
+        {
+            stats.add("present", started.elapsed().as_secs_f64());
+            hook(stats);
+        }
 
         Ok(())
     }

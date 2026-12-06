@@ -60,6 +60,11 @@
 //! the only choice it exposes is the power class
 //! ([`crate::gpu_adapter::GpuAdapterClass`]), which the `Setup` dialog uses.
 
+#[cfg(feature = "telemetry")]
+use std::sync::Arc;
+#[cfg(feature = "telemetry")]
+use std::time::Instant;
+
 use sdl3::gpu::{
     BlitInfo, ColorTargetDescription, ColorTargetInfo, CommandBuffer, CullMode, Device, Fence,
     FillMode, Filter, GraphicsPipeline, GraphicsPipelineTargetInfo, LoadOp, PresentMode,
@@ -242,6 +247,103 @@ impl FrameTexture {
     }
 }
 
+/// The bounded stage names of [`GpuFrameStats`] (Ar10/R8).
+///
+/// `present` is the whole CPU-side present call; `upload`/`fxaa`/`smaa`/`bloom`/
+/// `blit` are the stages that ran in it. The set is fixed — one attribute value
+/// per stage, never a per-asset value — so the exported histogram cardinality
+/// stays flat.
+pub const FRAME_STAGES: [&str; 6] = ["present", "upload", "fxaa", "smaa", "bloom", "blit"];
+
+/// CPU-side durations of one presented GPU frame (Ar10/R8).
+///
+/// SDL3 GPU exposes no timestamp queries, so a production frame cannot be
+/// timed on the GPU without a fence wait (the module note above). The hook
+/// reports the CPU time of the stages the presentation already traces; only the
+/// stages that ran that frame are present. Built allocation-free and handed to
+/// the [`FrameStatsHook`] once per frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GpuFrameStats {
+    stages: [(&'static str, f64); FRAME_STAGES.len()],
+    len: usize,
+    /// The frame included a fence wait (bench path only; the exporter records
+    /// `timing=fence` then, `timing=cpu` in production).
+    pub fence_waited: bool,
+}
+
+impl Default for GpuFrameStats {
+    fn default() -> Self {
+        Self {
+            stages: [("", 0.0); FRAME_STAGES.len()],
+            len: 0,
+            fence_waited: false,
+        }
+    }
+}
+
+impl GpuFrameStats {
+    /// An empty sample; `fence_waited` is the presenter's bench flag.
+    pub fn new(fence_waited: bool) -> Self {
+        Self {
+            fence_waited,
+            ..Self::default()
+        }
+    }
+
+    /// A sample from explicit stages (tests and the manual gate).
+    pub fn with_stages(
+        fence_waited: bool,
+        stages: impl IntoIterator<Item = (&'static str, f64)>,
+    ) -> Self {
+        let mut stats = Self::new(fence_waited);
+
+        for (stage, seconds) in stages {
+            stats.add(stage, seconds);
+        }
+
+        stats
+    }
+
+    /// Adds `seconds` to `stage`, summing a stage that already ran in this frame.
+    pub fn add(&mut self, stage: &'static str, seconds: f64) {
+        if let Some(slot) = self.stages[..self.len]
+            .iter_mut()
+            .find(|(name, _)| *name == stage)
+        {
+            slot.1 += seconds;
+
+            return;
+        }
+
+        if self.len < self.stages.len() {
+            self.stages[self.len] = (stage, seconds);
+            self.len += 1;
+        }
+    }
+
+    /// The stages that ran, in recording order.
+    pub fn stages(&self) -> &[(&'static str, f64)] {
+        &self.stages[..self.len]
+    }
+
+    /// The duration of one stage, if it ran.
+    pub fn stage(&self, name: &str) -> Option<f64> {
+        self.stages()
+            .iter()
+            .find(|(stage, _)| *stage == name)
+            .map(|(_, seconds)| *seconds)
+    }
+}
+
+/// Observation hook of the GPU presentation: receives one [`GpuFrameStats`] per
+/// presented GPU frame (Ar10/R8).
+///
+/// `None` (the default) means no timing code runs beyond the one `Option` check;
+/// the default and `telemetry` builds without `--debug-trace` never register
+/// one, so the presentation behaves exactly as before.
+#[cfg(feature = "telemetry")]
+pub type FrameStatsHook = Arc<dyn Fn(GpuFrameStats) + Send + Sync>;
+
 /// The SDL3 GPU presentation of a window: the AA chain + glow chain + blit.
 ///
 /// Owned by [`crate::SdlWindow`] and created lazily on the first frame with
@@ -304,6 +406,9 @@ pub struct GpuPresenter {
     last_reference: bool,
     /// Frames presented (diagnostics).
     frames: u64,
+    /// Frame-stats observation hook (Ar10/R8); `None` — no timing code runs.
+    #[cfg(feature = "telemetry")]
+    frame_stats_hook: Option<FrameStatsHook>,
 }
 
 impl GpuPresenter {
@@ -386,6 +491,8 @@ impl GpuPresenter {
             last_upload: None,
             last_reference: false,
             frames: 0,
+            #[cfg(feature = "telemetry")]
+            frame_stats_hook: None,
         })
     }
 
@@ -476,6 +583,17 @@ impl GpuPresenter {
     /// whole frame including its GPU passes.
     pub fn set_wait_for_gpu(&mut self, wait: bool) {
         self.wait_for_gpu = wait;
+    }
+
+    /// Registers (or clears) the frame-stats observation hook (Ar10/R8).
+    ///
+    /// Observation only: `None` is the default and the only value a run without
+    /// `--debug-trace` registers, so the presentation runs exactly as before. The
+    /// hook receives one [`GpuFrameStats`] per presented GPU frame, after the
+    /// submit — the stages that ran and their CPU-side durations.
+    #[cfg(feature = "telemetry")]
+    pub fn set_frame_stats_hook(&mut self, hook: Option<FrameStatsHook>) {
+        self.frame_stats_hook = hook;
     }
 
     /// Requests a swapchain present mode (performance bench only).

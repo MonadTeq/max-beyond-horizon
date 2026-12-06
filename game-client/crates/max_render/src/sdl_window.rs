@@ -58,6 +58,8 @@ use crate::bloom::{BloomRegions, BloomSettings};
 use crate::buffer::RgbaBuffer;
 use crate::frame_scale::FrameScale;
 use crate::gpu_adapter::{GpuAdapterClass, GpuAdapters};
+#[cfg(feature = "telemetry")]
+use crate::gpu_present::FrameStatsHook;
 use crate::gpu_present::{GpuPresentError, GpuPresenter};
 use crate::presentation::{PresentationState, ScreenGeometry};
 use crate::render_scale::{AaMode, FilterMode, RenderScale};
@@ -309,6 +311,10 @@ pub struct SdlWindow {
     /// cost instead of the display refresh. Presentation only; the game never
     /// enables it.
     bench: bool,
+    /// Frame-stats observation hook (Ar10/R8), forwarded to the GPU presenter
+    /// whenever its device is (re)created; `None` in every default run.
+    #[cfg(feature = "telemetry")]
+    frame_stats_hook: Option<FrameStatsHook>,
     /// The window is in (borderless desktop) fullscreen; the point size to
     /// restore when it leaves fullscreen is kept next to the flag
     /// ([`FullscreenToggle`], `Alt+Enter`).

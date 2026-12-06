@@ -30,6 +30,11 @@ sdl = ["dep:sdl3"]
 # to `max_core/profile-tracy`: one client, one flag for the whole workspace
 # (`docs/development/profiling.md`).
 profile-tracy = ["max_core/profile-tracy"]
+# Frame-stats observation hook of the GPU presentation (Ar10/R8): the public
+# `GpuFrameStats`/`set_frame_stats_hook` seam the telemetry layer records the
+# `gpu_frame_duration_seconds` histogram from. `None` (the default) means no
+# timing code runs; forwarded from `max_app/telemetry`.
+telemetry = []
 # The same, but SDL3 is built from source (cmake needed) — the path for CI/docker and
 # default `max_app`. Self-contained: `sdl3-sys` builds vendored SDL3 3.4.20
 # (`sdl3-src`) via CMake, system SDL3 and vcpkg are not needed. The `sdl3` crate
