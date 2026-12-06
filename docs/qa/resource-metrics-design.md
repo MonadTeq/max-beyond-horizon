@@ -455,7 +455,9 @@ README states the same for the four catalog metrics without
 - [x] One commit, Conventional Commits, EN imperative (HR-4.4/HR-5.4).
 - [x] The canon re-checked: test-infrastructure-design.md §11, telemetry-catalog.md, hard-requirements.md, test-organization.md.
 - [x] Implementation (2026-12-06): §3 reader + sampler (§7), §4 `net_stats`, §5 hook + gauges, §8 catalog rows + `PR-T-012`–`PR-T-021` (PR-T-018 stays planned with the deferred `nvidia-gpu` feature).
-- [ ] §10 dashboard JSON + README (SRE change; R10).
+- [x] §10 dashboard JSON + README (SRE change; R10): the resource row with
+  process CPU/RAM, VRAM, network, GPU-frame and sampler panels is in
+  `max-game.json`; the panel table is in the telemetry README.
 
 ## 12. Open forks for the owner
 

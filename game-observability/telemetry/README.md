@@ -125,7 +125,7 @@ above.
 
 ## What the dashboard shows
 
-The dashboard reads the four catalog metrics directly from Prometheus:
+The dashboard reads the catalog and Ar10 resource metrics directly from Prometheus:
 
 | Panel | PromQL |
 |---|---|
@@ -133,6 +133,15 @@ The dashboard reads the four catalog metrics directly from Prometheus:
 | Units active by team | `sum by (team) (units_active)` |
 | Commands processed (rate by type) | `sum by (type) (rate(commands_processed_total[$__rate_interval]))` |
 | AI strategy switches (from → to) | `sum by (from, to) (increase(ai_strategy_switches_total[$__rate_interval]))` |
+| Process CPU (cores by mode) | `sum by (mode) (rate(process_cpu_seconds_total{job="max-brh/maxgame",mode!="self"}[$__rate_interval]))` |
+| Process RAM (MiB) | `process_resident_memory_bytes{job="max-brh/maxgame"} / 1048576` |
+| Process RAM of total (%) | `100 * process_resident_memory_bytes{job="max-brh/maxgame"} / system_memory_total_bytes` |
+| VRAM resident (MiB) | `gpu_vram_used_bytes / 1048576` and `gpu_vram_budget_bytes / 1048576` |
+| VRAM of quota (%) | `100 * gpu_vram_used_bytes / gpu_vram_budget_bytes` |
+| Network bytes (tx/rx) | `sum(rate(net_bytes_total{direction="tx"}[$__rate_interval]))` and `sum(rate(net_bytes_total{direction="rx"}[$__rate_interval]))` |
+| Network packets (tx/rx) | `sum(rate(net_packets_total{direction="tx"}[$__rate_interval]))` and `sum(rate(net_packets_total{direction="rx"}[$__rate_interval]))` |
+| GPU frame by stage | `histogram_quantile(0.95, sum by (le, stage, timing) (rate(gpu_frame_duration_seconds_bucket[$__rate_interval])))` (plus p50) |
+| Sampler cost (p95/p50) | `histogram_quantile(0.95, sum by (le) (rate(resource_sample_duration_seconds_bucket[$__rate_interval])))` (plus p50) |
 | Service health | `up{job="prometheus"}`, `up{job="tempo"}`, active series, samples appended, uptime |
 
 The labels are the catalog attributes: `phase` (`begin`/`orders`), `team`
@@ -143,6 +152,20 @@ uses explicit sub-second buckets (0.0001 s … 1 s), so the p95 separates ticks
 instead of collapsing them into a single SDK default bucket. Spans
 `game.tick` and `game.process_orders` are stored in Tempo, not converted into
 extra metrics.
+
+The resource panels read the Ar10 metric set
+([`docs/qa/resource-metrics-design.md`](../../docs/qa/resource-metrics-design.md)
+§8): `process_cpu_seconds_total` (`mode`), `process_resident_memory_bytes`,
+`process_virtual_memory_bytes`, `system_memory_total_bytes`,
+`resource_sample_duration_seconds`, `net_bytes_total`/`net_packets_total`
+(`direction`), `gpu_vram_used_bytes`/`gpu_vram_budget_bytes` and
+`gpu_frame_duration_seconds` (`stage`, `timing`). Pushed series carry
+`job="max-brh/maxgame"` (the OpenTelemetry resource `service.namespace` /
+`service.name`) and no `instance` label, so one game process per stack is the
+supported layout. The VRAM and GPU-frame series exist only in a run that
+presents frames (the interactive client or a `--connect ... --sdl` session);
+`qa_run` is headless and emits no VRAM/GPU series, and a single-player run
+emits `net_*_total` with zero values because no ENet traffic flows.
 
 ## Verify the flow
 
