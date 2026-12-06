@@ -86,6 +86,21 @@ The defect record format: **the symptom (how it should be → what it is now)** 
 
 ## 5. The test debt
 
+- 🟠 **QA-FLAKE-REPLAY — the `max_ai_llm` scripted-replay test is timing-dependent**
+  (IMPORTANT, CI) —
+  `max_ai_llm::replay_without_llm::the_scripted_llm_is_reproducible_run_to_run`
+  failed once in the 2026-12-06 CI JUnit with `left: 76, right: 77` ticks and
+  passed on the next attempt. The test drives a real `TcpHttpTransport`, a
+  local mock server and a driver thread, so the number of ticks depends on
+  when the replies arrive.
+  - **Now:** a targeted `retries = 3` override in
+    `game-client/.config/nextest.toml`
+    (`test(the_scripted_llm_is_reproducible_run_to_run)`), recorded in
+    `qa/plans/test-optimization.md` §5.4.
+  - **The closing criteria:** a deterministic driver loop (a virtual clock or
+    a reply barrier) and the override removed; the test still passes at
+    `--retries 0` under load.
+
 - 🔴 **QA-SOAK-CLOSE-HANG — the builtin-AI turn does not close in the soak scenario** (BLOCKER,
   soak/CI) — `max_app::soak::short_headless_soak_completes_and_is_deterministic`:
   6 turns, 2 AIs, `world=0`, `seed=0`, `TurnBased`; more than 49 minutes of wall time

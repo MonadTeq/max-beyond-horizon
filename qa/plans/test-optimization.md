@@ -311,6 +311,7 @@ way to remove the re-run; otherwise it is two processes with two grids.
 | `soak::short_headless_soak_completes_and_is_deterministic` | > 49 min, the builtin turn does not close | `#[ignore]` + a ticket; fix the defect separately (P3) |
 | `soak::soak_budget_helper_reports_a_fraction_of_the_frame` | depends on the same path; 2 turns | `#[ignore]` together with the first, restore after the fix |
 | `net::p2p::tests::gate_*` (4) | timing-sensitive under load; in a full parallel run `gate_g` failed at `p2p_tests.rs:985` (guest 11: 5 instead of 6) | already retries 3; keep, but do not run in 3 configurations; investigate the race separately |
+| `max_ai_llm::replay_without_llm::the_scripted_llm_is_reproducible_run_to_run` (`QA-FLAKE-REPLAY`) | CI 2026-12-06: `left: 76, right: 77` ticks; passed on the next attempt. A real `TcpHttpTransport` + local mock server + driver thread, so the reply arrival time changes the tick count | targeted `retries = 3` override in `.config/nextest.toml` (`test(the_scripted_llm_is_reproducible_run_to_run)`); the generic `ci` retries 2 were not enough. A deterministic fix needs a virtual clock in the driver loop — separate item |
 | `ai_turn_timer`, `turn_based`, `presentation_gate` | real timers/clocks | retries 2 (ci) is enough; watch the nightly |
 
 ---

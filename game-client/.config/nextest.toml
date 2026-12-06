@@ -42,6 +42,15 @@ fail-fast = false
 filter = "test(gate_g_split_brain) | test(gate_v_killed_host) | test(gate_d_) | test(gate_h5_) | test(gate_smoke_)"
 retries = 3
 
+# `max_ai_llm` replay (QA-FLAKE-REPLAY, CI 2026-12-06): the scripted LLM runs a
+# real `TcpHttpTransport` + local mock server on a driver thread, and the tick
+# count depends on when the replies arrive (`left: 76, right: 77` once). The
+# targeted override gives it the same three retries as the P2P gates instead of
+# relying on the generic lane budget.
+[[profile.default.overrides]]
+filter = "test(the_scripted_llm_is_reproducible_run_to_run)"
+retries = 3
+
 # CI profile: everything from `default` (including the gate overrides above),
 # two retries for the remaining suite and a JUnit XML report under
 # target/nextest/ci/junit.xml (test-organization.md, Q4).
