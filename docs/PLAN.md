@@ -13,7 +13,7 @@ picture and the responsibility split by agent (see [`AGENTS.md`](AGENTS.md)).
 code and covered by tests (1217+ tests, the golden gate, bit-for-bit CRC
 barriers with the oracles), but by manual testing the game is still rough and
 far from alpha. Goals are closed only after the owner's explicit confirmation
-(rule 4, `qa/README.md`).
+(rule 4, `AGENTS.md`).
 
 ## 2. Goals
 
