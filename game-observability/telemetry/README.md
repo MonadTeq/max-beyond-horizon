@@ -96,6 +96,19 @@ The built executable is `maxgame` (`maxgame.exe` on Windows):
 maxgame.exe --debug-trace --metrics-endpoint 7070
 ```
 
+The default build also enables `sdl-from-source` and `sound`, so `--features
+telemetry` compiles SDL3 and the executable loads `SDL3.dll` at run time. On a
+headless machine (CI, server, a container without a video device) build with
+the default features off:
+
+```sh
+cargo build -p max_app --no-default-features --features telemetry
+```
+
+That headless binary exports the same metrics and spans, needs no SDL3 and does
+not load `SDL3.dll`; run it with `--debug-trace --metrics-endpoint 7070` as
+above.
+
 - `--metrics-endpoint 7070` is the default; the flag is shown explicitly for
   clarity. It sets the **port** only; the host stays `localhost`.
 - The base endpoint is `http://localhost:7070`, so the client posts to
@@ -152,14 +165,27 @@ extra metrics.
 
 4. **Traces** — Grafana → **Explore** → **Tempo** → **Search**, query
    `{ name = "game.tick" }`; the `game.process_orders` span is searched the
-   same way. Or use the Tempo API (allow a few seconds for the trace to flush):
+   same way. Or use the Tempo API (allow ~10–15 s for the trace to flush):
 
    ```sh
    curl -sG 'http://localhost:3200/api/search' --data-urlencode 'q={ name = "game.tick" }'
    ```
 
+   Builds made before the client's resource fix carry the SDK's default
+   resource, so Tempo shows `service.name = unknown_service` (Prometheus
+   likewise labels the pushed series `job="unknown_service"`). After the client
+   sets an OpenTelemetry resource in
+   [`telemetry.rs`](../../game-client/crates/max_app/src/telemetry.rs), the
+   spans and series carry the game's own `service.name`; until then search by
+   span name, not by service.
+
 5. **Readiness** — `curl -s http://localhost:3200/ready` returns `ready` and
    `curl -s http://localhost:9090/-/ready` returns `Prometheus Server is Ready.`
+   `docker compose ps` reports `healthy` for Prometheus and Grafana (their
+   compose healthchecks). Tempo and the collector run distroless images with no
+   shell or HTTP client, so they carry no compose healthcheck; probe them from
+   the host instead (Tempo `/ready`, the collector via the game's OTLP
+   batches).
 
 The four metric names are recorded only when the game runs with the
 `telemetry` feature and `--debug-trace`; the dashboard shows panels without
