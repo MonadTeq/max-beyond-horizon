@@ -1,3 +1,4 @@
+// Property rows: PR-E-014, PR-E-017, PR-E-018 (docs/qa/property-registry.md).
 use super::*;
 use crate::enums::UnitType;
 use crate::geo::Point;

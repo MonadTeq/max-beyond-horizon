@@ -1,3 +1,4 @@
+//! Property rows: PR-U-005 (docs/qa/property-registry.md).
 //! Phase 1 integration: victory, defeat and the end of the match (`victory.rs`).
 //!
 //! Oracle: `origins/max-cpp-port/src/winloss.cpp` (`WinLoss_EvaluateStatus`),

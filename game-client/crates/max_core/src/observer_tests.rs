@@ -1,3 +1,4 @@
+//! Property rows: PR-A-001 (docs/qa/property-registry.md).
 //! Unit tests of the private projection helpers of [`crate::observer`].
 //!
 //! The acceptance properties of the `PlayerView` (gate G3 "no hidden units in the

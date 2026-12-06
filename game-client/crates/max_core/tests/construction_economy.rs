@@ -1,3 +1,4 @@
+//! Property rows: PR-E-008, PR-E-009, PR-E-010 (docs/qa/property-registry.md).
 //! Construction economy in Turn Based — 1:1 by the C++ oracle.
 //!
 //! Oracle:

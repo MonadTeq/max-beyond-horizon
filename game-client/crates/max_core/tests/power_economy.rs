@@ -1,3 +1,4 @@
+//! Property rows: PR-E-016 (docs/qa/property-registry.md).
 //! Complex power: factory start only with a sufficient balance,
 //! automatic shutdown of buildings on a deficit and the message above the map.
 //!

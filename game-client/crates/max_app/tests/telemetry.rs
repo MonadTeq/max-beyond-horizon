@@ -1,4 +1,5 @@
 //! Category: telemetry
+//! Property rows: PR-T-001, PR-T-002, PR-T-003, PR-T-005, PR-T-006 (docs/qa/property-registry.md §7).
 //!
 //! Ar9 telemetry gates (`docs/qa/test-infrastructure-design.md` §11.7) and the
 //! metric verification rows of `docs/qa/telemetry-catalog.md` §6:

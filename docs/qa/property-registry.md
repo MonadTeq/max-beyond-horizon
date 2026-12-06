@@ -10,10 +10,16 @@ Rows are added through the template of
 
 | Property | Category | Where | Tool | Status | Acceptance / Oracle |
 
-- **Property** — the testable statement (field 1 of the template).
+- **Property** — the testable statement (field 1 of the template). Every row
+  starts with its id `PR-<area>-NNN` (owner decision 2026-12-06,
+  [`test-infrastructure-design.md`](test-infrastructure-design.md#L430)); the
+  area letters are `C` core/CRC, `E` economy, `A` AI, `N` network, `U` units,
+  `I` UI, `T` telemetry, `G` golden/CRC roster. `cicd/scripts/check_property_ids.py`
+  keeps the ids in sync with the test code.
 - **Category / Where / Tool** — fields 2–4 of the template.
 - **Status** — `covered` / `partial` / `planned` / `exempt`
-  ([`test-catalog.md`](test-catalog.md#L99)).
+  ([`test-catalog.md`](test-catalog.md#L99)); a `planned` row has no test yet,
+  every other row must be referenced from the test code.
 - **Acceptance / Oracle** — the criterion and the canon reference (Interplay
   Oracle first, then the Klei Oracle).
 
@@ -76,46 +82,46 @@ the rate tables of
 
 | Property | Input | Expected | Oracle | Status |
 |---|---|---|---|---|
-| Gold ore → credits | an active `GoldRefinery` in a complex with ≥ 5 gold | 5 gold consumed per turn, the value credited to `TeamUnits::gold` | `cargo_gold_consumption_rate` ([`consumption.rs`](../../game-client/crates/max_core/src/victory/consumption.rs#L62), `cargo.cpp:257`) | planned |
-| Starting deposit is burned at landing | `start_gold` + clan credits, purchases pre-landing | the remainder does not join the match economy: `TeamUnits::gold` starts at 0, upgrades afterwards are bought with earned gold only | [`../../game-client/crates/max_core/src/deploy.rs`](../../game-client/crates/max_core/src/deploy.rs#L459), owner decision 2026-12-02 | covered (`ai_a5.rs#L174`, `supplies_tests.rs`) |
-| Production never spends team gold | a factory order with credits > 0, no materials | the order pays with complex materials only; credits are untouched | [`production.rs`](../../game-client/crates/max_core/src/production.rs#L79) | covered (`phase3_production.rs`) |
+| `PR-E-001` Gold ore → credits | an active `GoldRefinery` in a complex with ≥ 5 gold | 5 gold consumed per turn, the value credited to `TeamUnits::gold` | `cargo_gold_consumption_rate` ([`consumption.rs`](../../game-client/crates/max_core/src/victory/consumption.rs#L62), `cargo.cpp:257`) | planned |
+| `PR-E-002` Starting deposit is burned at landing | `start_gold` + clan credits, purchases pre-landing | the remainder does not join the match economy: `TeamUnits::gold` starts at 0, upgrades afterwards are bought with earned gold only | [`../../game-client/crates/max_core/src/deploy.rs`](../../game-client/crates/max_core/src/deploy.rs#L459), owner decision 2026-12-02 | covered (`ai_a5.rs#L174`, `supplies_tests.rs`) |
+| `PR-E-003` Production never spends team gold | a factory order with credits > 0, no materials | the order pays with complex materials only; credits are untouched | [`production.rs`](../../game-client/crates/max_core/src/production.rs#L79) | covered (`phase3_production.rs`) |
 
 ### 3.2 Storage limits
 
 | Property | Input | Expected | Oracle | Status |
 |---|---|---|---|---|
-| Building storage cap | `ADUMP`/`FDUMP`/`GOLDSM` | capacity = `ATTRIB_STORAGE` = 50 per building; transfers stop at the cap | [`../../game-client/crates/max_core/src/transfer.rs`](../../game-client/crates/max_core/src/transfer.rs#L35) | covered (`transfer.rs`, `transfer_tests.rs`) |
-| Complex pool = sum of connected storages | a connected group (storages + connectors + mines) | complex stock/capacity is the **sum** of member `ATTRIB_STORAGE`; the charge order follows `UnitsManager_StationaryUnits` | [`production.rs`](../../game-client/crates/max_core/src/production.rs#L62), `complex.cpp:136-147/178-203` | covered (`complex_tests.rs`, `construction_economy.rs`) |
-| Mining station buffer | a `MININGST` | contributes its `ATTRIB_STORAGE` buffer (25 raw) to the complex | [`../../game-client/crates/max_core/src/alloc.rs`](../../game-client/crates/max_core/src/alloc.rs#L662) | partial |
-| Unit cargo cap | any cargo carrier (`SupplyTruck`, transports, builders) | `storage` never exceeds `ATTRIB_STORAGE`; a full unit is rejected by `Access_CanReceiveUnits` | [`../../game-client/crates/max_core/src/alloc.rs`](../../game-client/crates/max_core/src/alloc.rs#L234), [`../../game-client/crates/max_core/src/unit_order/orders.rs`](../../game-client/crates/max_core/src/unit_order/orders.rs#L102) | covered (`transfer_tests.rs`, `ship_occupancy.rs`) |
+| `PR-E-004` Building storage cap | `ADUMP`/`FDUMP`/`GOLDSM` | capacity = `ATTRIB_STORAGE` = 50 per building; transfers stop at the cap | [`../../game-client/crates/max_core/src/transfer.rs`](../../game-client/crates/max_core/src/transfer.rs#L35) | covered (`transfer.rs`, `transfer_tests.rs`) |
+| `PR-E-005` Complex pool = sum of connected storages | a connected group (storages + connectors + mines) | complex stock/capacity is the **sum** of member `ATTRIB_STORAGE`; the charge order follows `UnitsManager_StationaryUnits` | [`production.rs`](../../game-client/crates/max_core/src/production.rs#L62), `complex.cpp:136-147/178-203` | covered (`complex_tests.rs`, `construction_economy.rs`) |
+| `PR-E-006` Mining station buffer | a `MININGST` | contributes its `ATTRIB_STORAGE` buffer (25 raw) to the complex | [`../../game-client/crates/max_core/src/alloc.rs`](../../game-client/crates/max_core/src/alloc.rs#L662) | partial |
+| `PR-E-007` Unit cargo cap | any cargo carrier (`SupplyTruck`, transports, builders) | `storage` never exceeds `ATTRIB_STORAGE`; a full unit is rejected by `Access_CanReceiveUnits` | [`../../game-client/crates/max_core/src/alloc.rs`](../../game-client/crates/max_core/src/alloc.rs#L234), [`../../game-client/crates/max_core/src/unit_order/orders.rs`](../../game-client/crates/max_core/src/unit_order/orders.rs#L102) | covered (`transfer_tests.rs`, `ship_occupancy.rs`) |
 
 ### 3.3 Taxes and per-turn charges (construction economy)
 
 | Property | Input | Expected | Oracle | Status |
 |---|---|---|---|---|
-| Charge first, progress second | a running factory order | the turn cost is charged **before** `build_time` advances/spawns (`ManageEconomy` → `ProgressBuildState`) | [`production.rs`](../../game-client/crates/max_core/src/production.rs#L27) | covered (`construction_economy.rs`, `production_tests.rs`) |
-| Mobile builder pays from its own storage | `ENGINEER`/`CONSTRCT` with `storage >= rate` | `storage -= rate`; with `storage < rate` → no charge, `build_paused` (`PausedNoResources`), the turn does not advance, the order is not lost | [`production.rs`](../../game-client/crates/max_core/src/production.rs#L49), `unitinfo.cpp:2904-2915` | covered (`construction_economy.rs`) |
-| Factory pays from the complex | a stationary factory | raw charged from member storages; shortage → `PausedNoMaterials`, order preserved | [`production.rs`](../../game-client/crates/max_core/src/production.rs#L56), `production_manager.cpp:673-707` | covered (`construction_economy.rs`) |
-| First turn must be payable | an order with a deficit on turn 1 | the order **does not start** (`NotEnoughPower`/`NotEnoughWorkers`/`NotEnoughMaterials`) | [`power.rs`](../../game-client/crates/max_core/src/power.rs#L45), `production_manager.cpp:308-330` | covered (`phase3_production.rs`, `power_tests.rs`) |
-| Shortage pauses, never goes negative | a running construction, resources run out | `build_paused` + the queue is preserved; the port's QA rule diverges from C++ `BUILD_ABORT` | [`power.rs`](../../game-client/crates/max_core/src/power.rs#L47) | covered (`invariants_economy_property.rs`) |
+| `PR-E-008` Charge first, progress second | a running factory order | the turn cost is charged **before** `build_time` advances/spawns (`ManageEconomy` → `ProgressBuildState`) | [`production.rs`](../../game-client/crates/max_core/src/production.rs#L27) | covered (`construction_economy.rs`, `production_tests.rs`) |
+| `PR-E-009` Mobile builder pays from its own storage | `ENGINEER`/`CONSTRCT` with `storage >= rate` | `storage -= rate`; with `storage < rate` → no charge, `build_paused` (`PausedNoResources`), the turn does not advance, the order is not lost | [`production.rs`](../../game-client/crates/max_core/src/production.rs#L49), `unitinfo.cpp:2904-2915` | covered (`construction_economy.rs`) |
+| `PR-E-010` Factory pays from the complex | a stationary factory | raw charged from member storages; shortage → `PausedNoMaterials`, order preserved | [`production.rs`](../../game-client/crates/max_core/src/production.rs#L56), `production_manager.cpp:673-707` | covered (`construction_economy.rs`) |
+| `PR-E-011` First turn must be payable | an order with a deficit on turn 1 | the order **does not start** (`NotEnoughPower`/`NotEnoughWorkers`/`NotEnoughMaterials`) | [`power.rs`](../../game-client/crates/max_core/src/power.rs#L45), `production_manager.cpp:308-330` | covered (`phase3_production.rs`, `power_tests.rs`) |
+| `PR-E-012` Shortage pauses, never goes negative | a running construction, resources run out | `build_paused` + the queue is preserved; the port's QA rule diverges from C++ `BUILD_ABORT` | [`power.rs`](../../game-client/crates/max_core/src/power.rs#L47) | covered (`invariants_economy_property.rs`) |
 
 ### 3.4 Production / consumption (balances)
 
 | Property | Input | Expected | Oracle | Status |
 |---|---|---|---|---|
-| Raw consumption | factories at rate 1/2/4 | plants 3, mobile builder 2, `TRAINHAL` 1 — each × the rate multiplier | [`consumption.rs`](../../game-client/crates/max_core/src/victory/consumption.rs#L7), `cargo.cpp:140` | covered (`phase3_production.rs`, `production_tests.rs`) |
-| Fuel consumption | `POWERSTN` / `POWGEN` | 6 / 2 per turn | [`consumption.rs`](../../game-client/crates/max_core/src/victory/consumption.rs#L26), `cargo.cpp:183` | covered (`power_tests.rs`) |
-| Power balance | producers/consumers of a complex | `POWERSTN` +6, `POWGEN` +1; enabled `RESEARCH`/`GREENHSE`/`COMMTWR`/`MININGST` and a factory under construction consume 1 each; power is not stored | [`power.rs`](../../game-client/crates/max_core/src/power.rs#L40), `cargo.cpp:203` | covered (`phase3_power.rs`, `power_economy.rs`) |
-| Workers balance | `HABITAT` vs consumers | `HABITAT` +3; `TRAINHAL`/`GREENHSE`/`RESEARCH` 1 each; on a shortage `HABITAT` is turned on (`life = -3`) | [`consumption.rs`](../../game-client/crates/max_core/src/victory/consumption.rs#L53), `production_manager.cpp:366-380` | covered (`power_economy.rs`) |
-| Deficit shutdown order | a power deficit | off in C++ order: `RESEARCH` → `GREENHSE` → `COMMTWR` → constructions → `MININGST`; consumers are **not** turned back on by the system | [`power.rs`](../../game-client/crates/max_core/src/power.rs#L51), `production_manager.cpp:729-790` | covered (`power_tests.rs`) |
-| Producer auto on/off | surplus/deficit + fuel reserve | producers are turned on/off by balance and fuel (`stations → generators`); fuel re-allocation via [`settle_producers`] | [`power.rs`](../../game-client/crates/max_core/src/power.rs#L53), `production_manager.cpp:481-562` | covered (`power_tests.rs`) |
+| `PR-E-013` Raw consumption | factories at rate 1/2/4 | plants 3, mobile builder 2, `TRAINHAL` 1 — each × the rate multiplier | [`consumption.rs`](../../game-client/crates/max_core/src/victory/consumption.rs#L7), `cargo.cpp:140` | covered (`phase3_production.rs`, `production_tests.rs`) |
+| `PR-E-014` Fuel consumption | `POWERSTN` / `POWGEN` | 6 / 2 per turn | [`consumption.rs`](../../game-client/crates/max_core/src/victory/consumption.rs#L26), `cargo.cpp:183` | covered (`power_tests.rs`) |
+| `PR-E-015` Power balance | producers/consumers of a complex | `POWERSTN` +6, `POWGEN` +1; enabled `RESEARCH`/`GREENHSE`/`COMMTWR`/`MININGST` and a factory under construction consume 1 each; power is not stored | [`power.rs`](../../game-client/crates/max_core/src/power.rs#L40), `cargo.cpp:203` | covered (`phase3_power.rs`, `power_economy.rs`) |
+| `PR-E-016` Workers balance | `HABITAT` vs consumers | `HABITAT` +3; `TRAINHAL`/`GREENHSE`/`RESEARCH` 1 each; on a shortage `HABITAT` is turned on (`life = -3`) | [`consumption.rs`](../../game-client/crates/max_core/src/victory/consumption.rs#L53), `production_manager.cpp:366-380` | covered (`power_economy.rs`) |
+| `PR-E-017` Deficit shutdown order | a power deficit | off in C++ order: `RESEARCH` → `GREENHSE` → `COMMTWR` → constructions → `MININGST`; consumers are **not** turned back on by the system | [`power.rs`](../../game-client/crates/max_core/src/power.rs#L51), `production_manager.cpp:729-790` | covered (`power_tests.rs`) |
+| `PR-E-018` Producer auto on/off | surplus/deficit + fuel reserve | producers are turned on/off by balance and fuel (`stations → generators`); fuel re-allocation via [`settle_producers`] | [`power.rs`](../../game-client/crates/max_core/src/power.rs#L53), `production_manager.cpp:481-562` | covered (`power_tests.rs`) |
 
 ### 3.5 Mining
 
 | Property | Input | Expected | Oracle | Status |
 |---|---|---|---|---|
-| Mining capacity | an active `MININGST` | total mining = `MINING_CAPACITY` = 16, split by the raw/fuel/gold allocation | [`../../game-client/crates/max_core/src/alloc.rs`](../../game-client/crates/max_core/src/alloc.rs#L60) | covered (`phase3_alloc.rs`, `alloc_tests.rs`) |
-| Survey limits | `SURVEYOR` survey | per-type limits `MINING_SURVEY_LIMIT` = 16, radius 1 | [`alloc.rs`](../../game-client/crates/max_core/src/alloc.rs#L63), `survey.cpp` | covered (`phase1_deploy.rs#L260`, `survey.rs`) |
+| `PR-E-019` Mining capacity | an active `MININGST` | total mining = `MINING_CAPACITY` = 16, split by the raw/fuel/gold allocation | [`../../game-client/crates/max_core/src/alloc.rs`](../../game-client/crates/max_core/src/alloc.rs#L60) | covered (`phase3_alloc.rs`, `alloc_tests.rs`) |
+| `PR-E-020` Survey limits | `SURVEYOR` survey | per-type limits `MINING_SURVEY_LIMIT` = 16, radius 1 | [`alloc.rs`](../../game-client/crates/max_core/src/alloc.rs#L63), `survey.cpp` | covered (`phase1_deploy.rs#L260`, `survey.rs`) |
 
 ## 4. Unit properties (A5)
 
@@ -127,11 +133,11 @@ type list in §4.2); every parameterized test runs the same scenario over a
 
 | Property | Input | Expected | Oracle | Status |
 |---|---|---|---|---|
-| Initialization | `spawn_unit(type)` after setup/deploy | created from the team's `current_values` (clan-adjusted), `storage` = `ATTRIB_STORAGE`, team/type/name fields set | [`../../game-client/crates/max_core/src/game/spawn.rs`](../../game-client/crates/max_core/src/game/spawn.rs#L112), [`../../game-client/crates/max_core/src/team.rs`](../../game-client/crates/max_core/src/team.rs#L214) | covered (`phase2_unit.rs`, `unit_tests.rs`) |
-| Attributes | any roster type | the 14 `ATTRIB_*` values (attack/rounds/range/armor/hits/speed/scan/turns/ammo/move_and_fire/fuel/storage/attack_radius/agent_adjust) read from `SC_ATTRI` + clan deltas | [`../../game-client/crates/max_core/src/unit_values.rs`](../../game-client/crates/max_core/src/unit_values.rs#L37), `unit_values_tables.in` | covered (`phase4_unit_values.rs`, `unit_values_tests.rs`) |
-| Movement budget | a move order | exactly `speed` cells per turn (`moved` counter), pixel-stepping along the path, `MOVEMENT_WAIT_LIMIT` = 512 | [`../../game-client/crates/max_core/src/unit.rs`](../../game-client/crates/max_core/src/unit.rs#L273), `groundpath.cpp:486-492` | covered (`pixel_movement.rs`, `diagonal_movement.rs`, `end_turn_movement.rs`) |
-| Damage | an attack within range | `attack`/`armor`/`hits`/`rounds` resolve combat; `damaged_this_turn`, return fire, reaction rules | [`unit.rs`](../../game-client/crates/max_core/src/unit.rs#L224), `attack.cpp` | covered (`phase2_combat.rs`, `combat_tests.rs`, `turn_based_combat.rs`) |
-| Death | hits → 0 | the unit is destroyed, the casualty counter grows, rubble/explosion is placed, the win/loss check re-runs | [`../../game-client/crates/max_core/src/victory/levels.rs`](../../game-client/crates/max_core/src/victory/levels.rs#L40), `winloss.cpp` | covered (`rubble.rs`, `phase1_victory.rs`, `turn_close_attack.rs`) |
+| `PR-U-001` Initialization | `spawn_unit(type)` after setup/deploy | created from the team's `current_values` (clan-adjusted), `storage` = `ATTRIB_STORAGE`, team/type/name fields set | [`../../game-client/crates/max_core/src/game/spawn.rs`](../../game-client/crates/max_core/src/game/spawn.rs#L112), [`../../game-client/crates/max_core/src/team.rs`](../../game-client/crates/max_core/src/team.rs#L214) | covered (`phase2_unit.rs`, `unit_tests.rs`) |
+| `PR-U-002` Attributes | any roster type | the 14 `ATTRIB_*` values (attack/rounds/range/armor/hits/speed/scan/turns/ammo/move_and_fire/fuel/storage/attack_radius/agent_adjust) read from `SC_ATTRI` + clan deltas | [`../../game-client/crates/max_core/src/unit_values.rs`](../../game-client/crates/max_core/src/unit_values.rs#L37), `unit_values_tables.in` | covered (`phase4_unit_values.rs`, `unit_values_tests.rs`) |
+| `PR-U-003` Movement budget | a move order | exactly `speed` cells per turn (`moved` counter), pixel-stepping along the path, `MOVEMENT_WAIT_LIMIT` = 512 | [`../../game-client/crates/max_core/src/unit.rs`](../../game-client/crates/max_core/src/unit.rs#L273), `groundpath.cpp:486-492` | covered (`pixel_movement.rs`, `diagonal_movement.rs`, `end_turn_movement.rs`) |
+| `PR-U-004` Damage | an attack within range | `attack`/`armor`/`hits`/`rounds` resolve combat; `damaged_this_turn`, return fire, reaction rules | [`unit.rs`](../../game-client/crates/max_core/src/unit.rs#L224), `attack.cpp` | covered (`phase2_combat.rs`, `combat_tests.rs`, `turn_based_combat.rs`) |
+| `PR-U-005` Death | hits → 0 | the unit is destroyed, the casualty counter grows, rubble/explosion is placed, the win/loss check re-runs | [`../../game-client/crates/max_core/src/victory/levels.rs`](../../game-client/crates/max_core/src/victory/levels.rs#L40), `winloss.cpp` | covered (`rubble.rs`, `phase1_victory.rs`, `turn_close_attack.rs`) |
 
 ### 4.2 The type list
 
@@ -171,46 +177,75 @@ tokens and per-type asset rows —
 
 | Seam | Type | Where | Properties to test | Status |
 |---|---|---|---|---|
-| `PlayerView` | read-only fog-of-war projection | [`../../game-client/crates/max_core/src/observer.rs`](../../game-client/crates/max_core/src/observer.rs#L408) | G3/G5 gates: no hidden units, `Full` only under the dev flag, observation costs no CRC | covered (`observer.rs` tests) |
-| `AiVisibleEvent` | per-slot event delta | [`../../game-client/crates/max_core/src/observer/events/event_model.rs`](../../game-client/crates/max_core/src/observer/events/event_model.rs#L13) | the 13 kinds, aggregates (N12), no leaks between slots | covered (`observer_events.rs`, `events_tests.rs`) |
-| `AiEventStream`/`filter_for_ai` | projection of consecutive views | [`../../game-client/crates/max_core/src/observer/events/event_stream.rs`](../../game-client/crates/max_core/src/observer/events/event_stream.rs#L12) | windowing, diffing, `with_history` | covered |
-| `EventDriverHost` | adapter: view → stream → blackboard | [`../../game-client/crates/max_drivers/src/event/host.rs`](../../game-client/crates/max_drivers/src/event/host.rs#L27), [`../../game-client/crates/max_drivers/tests/ai_vs_ai.rs`](../../game-client/crates/max_drivers/tests/ai_vs_ai.rs#L379) | one adapter per slot, own stream/journal, deterministic feed | covered (`event_adapter_gates.rs`) |
-| `AiBlackboard` | driver state + journal | [`../../game-client/crates/max_drivers/src/bt/blackboard.rs`](../../game-client/crates/max_drivers/src/bt/blackboard.rs#L213) | `push_event`/`has_event`/`count_events` queries | covered |
-| Strategies | in-sim `AiStrategy` selection and the planned driver layer | [`../../game-client/crates/max_core/src/ai/strategy/strategy_choice.rs`](../../game-client/crates/max_core/src/ai/strategy/strategy_choice.rs#L29), canon [`../ai/strategies-oracle.md`](../ai/strategies-oracle.md#L35), contract [`../ai/strategic-layer-design.md`](../ai/strategic-layer-design.md#L206) | the 10 strategies, selection/trigger rules, `evaluate_strategy` purity | covered for the in-sim part (`phase5_ai_strategy.rs`); planned for the driver layer |
+| `PR-A-001` `PlayerView` | read-only fog-of-war projection | [`../../game-client/crates/max_core/src/observer.rs`](../../game-client/crates/max_core/src/observer.rs#L408) | G3/G5 gates: no hidden units, `Full` only under the dev flag, observation costs no CRC | covered (`observer.rs` tests) |
+| `PR-A-002` `AiVisibleEvent` | per-slot event delta | [`../../game-client/crates/max_core/src/observer/events/event_model.rs`](../../game-client/crates/max_core/src/observer/events/event_model.rs#L13) | the 13 kinds, aggregates (N12), no leaks between slots | covered (`observer_events.rs`, `events_tests.rs`) |
+| `PR-A-003` `AiEventStream`/`filter_for_ai` | projection of consecutive views | [`../../game-client/crates/max_core/src/observer/events/event_stream.rs`](../../game-client/crates/max_core/src/observer/events/event_stream.rs#L12) | windowing, diffing, `with_history` | covered |
+| `PR-A-004` `EventDriverHost` | adapter: view → stream → blackboard | [`../../game-client/crates/max_drivers/src/event/host.rs`](../../game-client/crates/max_drivers/src/event/host.rs#L27), [`../../game-client/crates/max_drivers/tests/ai_vs_ai.rs`](../../game-client/crates/max_drivers/tests/ai_vs_ai.rs#L379) | one adapter per slot, own stream/journal, deterministic feed | covered (`event_adapter_gates.rs`) |
+| `PR-A-005` `AiBlackboard` | driver state + journal | [`../../game-client/crates/max_drivers/src/bt/blackboard.rs`](../../game-client/crates/max_drivers/src/bt/blackboard.rs#L213) | `push_event`/`has_event`/`count_events` queries | covered |
+| `PR-A-006` Strategies | in-sim `AiStrategy` selection and the planned driver layer | [`../../game-client/crates/max_core/src/ai/strategy/strategy_choice.rs`](../../game-client/crates/max_core/src/ai/strategy/strategy_choice.rs#L29), canon [`../ai/strategies-oracle.md`](../ai/strategies-oracle.md#L35), contract [`../ai/strategic-layer-design.md`](../ai/strategic-layer-design.md#L206) | the 10 strategies, selection/trigger rules, `evaluate_strategy` purity | covered for the in-sim part (`phase5_ai_strategy.rs`); planned for the driver layer |
 
 ### 5.2 Network
 
 | Seam | Type | Where | Properties to test | Status |
 |---|---|---|---|---|
-| `NetworkDispatcher` | max_app dispatcher of network commands | [`../../game-client/crates/max_app/src/net/dispatcher.rs`](../../game-client/crates/max_app/src/net/dispatcher.rs#L351) | packet → `Command` mapping, ordering, rejections | covered (`dispatcher_tests.rs`, `channel_equivalence.rs`) |
-| Barrier FSM (00/52/45/54) | turn/end/CRC/state-sync barriers | canon [`../architecture/client/barrier-flow.md`](../architecture/client/barrier-flow.md#L123), tracker [`../../game-client/crates/max_net/src/session/barrier.rs`](../../game-client/crates/max_net/src/session/barrier.rs#L50) | counters start at 1, repeat 3 s / timeout 30 s, per-barrier counters, no double tracking | covered (`session_tests.rs`, `max_net` barrier tests); the known deviations 1–11 — [`barrier-flow.md`](../architecture/client/barrier-flow.md#L225) — are the planned rows |
-| Host migration | host mode + takeover negotiation | [`../../game-client/crates/max_net/src/host/takeover.rs`](../../game-client/crates/max_net/src/host/takeover.rs#L8), [`../../game-client/crates/max_net/src/host.rs`](../../game-client/crates/max_net/src/host.rs#L90) | `TakeoverKind` round-trips, `TakeoverCounters`, heartbeat timeout bounds (5–300 s), roster cap 4 | covered (`host_tests.rs`, `takeover` tests); pause/migration behavior — `PLAN-host-mode.md` §6.2 |
+| `PR-N-001` `NetworkDispatcher` | max_app dispatcher of network commands | [`../../game-client/crates/max_app/src/net/dispatcher.rs`](../../game-client/crates/max_app/src/net/dispatcher.rs#L351) | packet → `Command` mapping, ordering, rejections | covered (`dispatcher_tests.rs`, `channel_equivalence.rs`) |
+| `PR-N-002` Barrier FSM (00/52/45/54) | turn/end/CRC/state-sync barriers | canon [`../architecture/client/barrier-flow.md`](../architecture/client/barrier-flow.md#L123), tracker [`../../game-client/crates/max_net/src/session/barrier.rs`](../../game-client/crates/max_net/src/session/barrier.rs#L50) | counters start at 1, repeat 3 s / timeout 30 s, per-barrier counters, no double tracking | covered (`session_tests.rs`, `max_net` barrier tests); the known deviations 1–11 — [`barrier-flow.md`](../architecture/client/barrier-flow.md#L225) — are the planned rows |
+| `PR-N-003` Host migration | host mode + takeover negotiation | [`../../game-client/crates/max_net/src/host/takeover.rs`](../../game-client/crates/max_net/src/host/takeover.rs#L8), [`../../game-client/crates/max_net/src/host.rs`](../../game-client/crates/max_net/src/host.rs#L90) | `TakeoverKind` round-trips, `TakeoverCounters`, heartbeat timeout bounds (5–300 s), roster cap 4 | covered (`host_tests.rs`, `takeover` tests); pause/migration behavior — `PLAN-host-mode.md` §6.2 |
 
 ### 5.3 Economy
 
 | Seam | Type | Where | Properties to test | Status |
 |---|---|---|---|---|
-| `TeamUnits` mock | team economy fixture | [`../../game-client/crates/max_core/src/team.rs`](../../game-client/crates/max_core/src/team.rs#L206) | `with_clan`/`init_clan_unit_values` idempotence, complex id order, `base_values` vs `current_values` | covered (`team_tests.rs`) |
-| `Complex` pool mock | connected storage pool | `max_types/src/team.rs` `Complex`/`Cargo`, `max_core/src/complex.rs` | grow/shrink, sum of member storage, transfer order | covered (`complex_tests.rs`) |
-| Turn economy scenario | full turn machine | `max_core/tests/{power_economy,construction_economy,resource_timing}.rs` | §3 rows end-to-end | covered |
+| `PR-E-021` `TeamUnits` mock | team economy fixture | [`../../game-client/crates/max_core/src/team.rs`](../../game-client/crates/max_core/src/team.rs#L206) | `with_clan`/`init_clan_unit_values` idempotence, complex id order, `base_values` vs `current_values` | covered (`team_tests.rs`) |
+| `PR-E-022` `Complex` pool mock | connected storage pool | `max_types/src/team.rs` `Complex`/`Cargo`, `max_core/src/complex.rs` | grow/shrink, sum of member storage, transfer order | covered (`complex_tests.rs`) |
+| `PR-E-023` Turn economy scenario | full turn machine | `max_core/tests/{power_economy,construction_economy,resource_timing}.rs` | §3 rows end-to-end | covered |
 
 ### 5.4 UI
 
 | Seam | Type | Where | Properties to test | Status |
 |---|---|---|---|---|
-| `StateRef` | borrowed read snapshot | [`../../game-client/crates/max_core/src/universe.rs`](../../game-client/crates/max_core/src/universe.rs#L471) | read-only surface for `max_app`; the borrow ends before the next `tick` | covered (`universe/scenario_tests`) |
-| `EventStream` | append-only buffer + N cursors | [`../../game-client/crates/max_core/src/universe.rs`](../../game-client/crates/max_core/src/universe.rs#L384) | independent cursors, trimming never affects determinism | covered (`universe/scenario_tests/universe.rs#L287`) |
-| Facade scenario harness | `GameUniverse` + `LocalDispatcher` | [`../../game-client/crates/max_core/src/universe/scenario_tests/universe.rs`](../../game-client/crates/max_core/src/universe/scenario_tests/universe.rs#L37) | the shared fixture for A-series scenario tests | covered |
-| `#[ignore]` policy | real-data and quarantined tests | build scripts (`max_app/build.rs#L9`), [`../../game-client/crates/max_app/tests/soak.rs`](../../game-client/crates/max_app/tests/soak.rs#L44) | a clean checkout skips real-data tests visibly; quarantined tests carry the ticket reason | covered by the build gate |
+| `PR-I-001` `StateRef` | borrowed read snapshot | [`../../game-client/crates/max_core/src/universe.rs`](../../game-client/crates/max_core/src/universe.rs#L471) | read-only surface for `max_app`; the borrow ends before the next `tick` | covered (`universe/scenario_tests`) |
+| `PR-I-002` `EventStream` | append-only buffer + N cursors | [`../../game-client/crates/max_core/src/universe.rs`](../../game-client/crates/max_core/src/universe.rs#L384) | independent cursors, trimming never affects determinism | covered (`universe/scenario_tests/universe.rs#L287`) |
+| `PR-I-003` Facade scenario harness | `GameUniverse` + `LocalDispatcher` | [`../../game-client/crates/max_core/src/universe/scenario_tests/universe.rs`](../../game-client/crates/max_core/src/universe/scenario_tests/universe.rs#L37) | the shared fixture for A-series scenario tests | covered |
+| `PR-I-004` `#[ignore]` policy | real-data and quarantined tests | build scripts (`max_app/build.rs#L9`), [`../../game-client/crates/max_app/tests/soak.rs`](../../game-client/crates/max_app/tests/soak.rs#L44) | a clean checkout skips real-data tests visibly; quarantined tests carry the ticket reason | covered by the build gate |
 
 ## 6. Open decisions (for the Architect/owner)
 
 1. **Roster grid size**: the parameterized unit roster × 8 clans × the 5 common
    properties is a large matrix; confirm the subset (one clan per archetype +
-   `AxisInc`) or a nightly-only full grid.
+   `AxisInc`) or a nightly-only full grid. **Resolved 2026-12-06 (owner):** one
+   clan in CI, all clans in the nightly lane (`PR-G-001`,
+   [`../../qa/plans/golden-triage.md`](../../qa/plans/golden-triage.md);
+   [`test-infrastructure-design.md`](test-infrastructure-design.md#L261) §5).
 2. **Barrier deviations**: rows for the known deviations 1–11 of
    [`barrier-flow.md`](../architecture/client/barrier-flow.md#L225) are
    `planned`; decide whether they belong to the A-series registry or to the
    network plan (P5) before I fill the acceptance criteria.
 3. **Exceptions list** (§4.3) is the Analyst's cut; the Architect confirms the
    layer placement of each exception case (sim vs driver vs presentation).
+
+## 7. Core, telemetry and golden/CRC roster rows (PR-C, PR-T, PR-G)
+
+The integrator (`tests/`, Ar1) and the Ar9 telemetry stack own rows that do not
+belong to the economy/units/layer tables above:
+
+- **PR-C** — the cross-crate `GameUniverse` scenarios of the `core` category
+  ([`test-infrastructure-design.md`](test-infrastructure-design.md#L175)).
+- **PR-T** — the Ar9 gates of [`telemetry-catalog.md`](telemetry-catalog.md) §6/§7
+  and [`test-infrastructure-design.md`](test-infrastructure-design.md#L649) §11.7.
+  The gates live in `game-client/crates/max_app/tests/telemetry.rs` (wave 2a);
+  the `tests/telemetry` category is the navigational pointer to them.
+- **PR-G** — the golden/CRC roster policy: which clan grid the lanes run
+  ([`test-infrastructure-design.md`](test-infrastructure-design.md#L261) §5 and
+  [`../../qa/plans/golden-triage.md`](../../qa/plans/golden-triage.md)).
+
+| Property | Category | Where | Tool | Status |
+|---|---|---|---|---|
+| `PR-C-001` Registry-built scenario equals the direct scenario on `snapshot_bytes` | integration (`core`) | `tests/core/main.rs` | `cargo nextest` (`binary(core)`) | covered |
+| `PR-T-001` An `INFO` run builds no spans | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry` | covered |
+| `PR-T-002` A `DEBUG` run builds exactly the cataloged public-facade spans | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry` | covered |
+| `PR-T-003` Tracing is neutral to `snapshot_bytes`/`state_digest` | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry` | covered |
+| `PR-T-004` OTLP export reaches a local receiver | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry --features telemetry` | planned |
+| `PR-T-005` `init` without the flag starts nothing | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry` | covered |
+| `PR-T-006` `commands_processed_total` grows by exactly the submitted count | integration (`telemetry`) | `game-client/crates/max_app/tests/telemetry.rs` | `cargo nextest --profile telemetry --features telemetry` | covered |
+| `PR-G-001` The roster grid runs one clan in CI and all clans in the nightly lane | property (`golden/CRC roster`) | `game-client/.config/nextest.toml` (`ci`/`nightly`), `qa/plans/golden-triage.md` | `cargo nextest` | covered |

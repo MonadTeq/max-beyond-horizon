@@ -1,3 +1,4 @@
+//! Property rows: PR-E-002 (docs/qa/property-registry.md).
 //! Phase A.5 integration tests: `BeginTurn` drives research topics and
 //! purchased upgrades.
 //!

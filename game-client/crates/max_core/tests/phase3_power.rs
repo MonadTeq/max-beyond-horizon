@@ -1,3 +1,4 @@
+//! Property rows: PR-E-015 (docs/qa/property-registry.md).
 //! Phase 3 (economy): complex power — surplus, deficit and the shutdown order.
 //!
 //! Oracle (`origins/max-cpp-port/src`):

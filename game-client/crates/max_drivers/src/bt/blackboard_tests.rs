@@ -1,3 +1,4 @@
+//! Property rows: PR-A-005 (docs/qa/property-registry.md).
 //! Unit tests of the driver blackboard (`ai-plugin-design.md` §4.6.8 `W`).
 //!
 //! Test placement: `docs/development/test-organization.md` — unit-level

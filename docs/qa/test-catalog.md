@@ -52,13 +52,17 @@ Decision rules:
 ### 2.1 The template row (copy for a new requirement)
 
 ```markdown
-| `PR-xxx` short name | Property statement | Category | Where (file:line) | Tool | Acceptance criterion | Telemetry checks |
+| `PR-<area>-NNN` short name | Property statement | Category | Where (file:line) | Tool | Acceptance criterion | Telemetry checks |
 |---|---|---|---|---|---|---|
 ```
 
 The row lands in [`property-registry.md`](property-registry.md) under its area
-section (economy A4, units A5, layers A6); the `PR-xxx` id is unique across the
-registry.
+section (economy A4, units A5, layers A6); the `PR-<area>-NNN` id is unique
+across the registry. The area letters (owner decision 2026-12-06,
+[`test-infrastructure-design.md`](test-infrastructure-design.md#L430)) are
+`C` core/CRC, `E` economy, `A` AI, `N` network, `U` units, `I` UI, `T`
+telemetry, `G` golden/CRC roster; `cicd/scripts/check_property_ids.py` keeps
+the ids in sync with the test code.
 
 ## 3. Categories and tools (normative)
 
@@ -79,23 +83,23 @@ The marker vocabulary of the manual catalog (QA:/UNIT/SMOKE/WINDOW/MANUAL) —
 
 ### 4.1 QA areas ↔ automated coverage
 
-| QA area | Manual catalog | Primary automated coverage (cluster, examples) |
-|---|---|---|
-| 01 Menus, 02 Setup | [`../../qa/suite/01-common-and-menus.md`](../../qa/suite/01-common-and-menus.md#L1), [`../../qa/suite/02-game-setup.md`](../../qa/suite/02-game-setup.md#L1) | `max_app` menu/setup tests (`setup_tests.rs`, `menu_tests.rs`, `preferences_tests.rs`), `max_core/tests/phase1_setup.rs` |
-| 03 Single-player | [`../../qa/suite/03-single-player.md`](../../qa/suite/03-single-player.md#L1) | `max_core/tests/phase1_*`, `phase2_*`, `phase3_*`, `ai_*`, `mission_*` |
-| 04 Hot-seat | [`../../qa/suite/04-hot-seat.md`](../../qa/suite/04-hot-seat.md#L1) | `max_app` `hotseat_tests.rs`, `tests/hot_seat.rs` |
-| 05 Network | [`../../qa/suite/05-network.md`](../../qa/suite/05-network.md#L1) | `max_net` (session/host/wire), `max_app/src/net/*`, `tests/channel_equivalence.rs`, `live-smoke.sh` |
-| 06 Input | [`../../qa/suite/06-in-game-input.md`](../../qa/suite/06-in-game-input.md#L1) | `max_app` input/order tests (`press_tests.rs`, `unit_menu_actions.rs`, `mouse_input_regressions.rs`) |
-| 07 Save/load | [`../../qa/suite/07-save-load.md`](../../qa/suite/07-save-load.md#L1) | `max_core` `phase4_save*`, `v70_save.rs`, `save_tests.rs`, `max_app/tests/save_load.rs` |
-| 08 Victory | [`../../qa/suite/08-victory-defeat.md`](../../qa/suite/08-victory-defeat.md#L1) | `max_core/tests/phase1_victory.rs`, `victory_tests.rs` |
-| 09 Visuals | [`../../qa/suite/09-visual-1to1.md`](../../qa/suite/09-visual-1to1.md#L1) | golden frames (`qa/golden/`), `max_render` hd/terrain/text tests, `max_app` animation/frame tests |
-| 10 Determinism/network | [`../../qa/suite/10-determinism-and-net.md`](../../qa/suite/10-determinism-and-net.md#L1) | `max_core/tests/phase4_crc.rs`, `p7.rs`, `invariants_*`, `max_app/tests/channel_equivalence.rs` |
-| 11 Edge cases | [`../../qa/suite/11-edge-cases.md`](../../qa/suite/11-edge-cases.md#L1) | `max_app/tests/soak.rs`, `max_core/tests/enemy_halt.rs`, `turn_close_attack.rs` |
+| QA area | Manual catalog | Primary automated coverage (cluster, examples) | Registry rows |
+|---|---|---|---|
+| 01 Menus, 02 Setup | [`../../qa/suite/01-common-and-menus.md`](../../qa/suite/01-common-and-menus.md#L1), [`../../qa/suite/02-game-setup.md`](../../qa/suite/02-game-setup.md#L1) | `max_app` menu/setup tests (`setup_tests.rs`, `menu_tests.rs`, `preferences_tests.rs`), `max_core/tests/phase1_setup.rs` | `PR-I-001`, `PR-I-003` |
+| 03 Single-player | [`../../qa/suite/03-single-player.md`](../../qa/suite/03-single-player.md#L1) | `max_core/tests/phase1_*`, `phase2_*`, `phase3_*`, `ai_*`, `mission_*` | `PR-U-001`, `PR-U-003` |
+| 04 Hot-seat | [`../../qa/suite/04-hot-seat.md`](../../qa/suite/04-hot-seat.md#L1) | `max_app` `hotseat_tests.rs`, `tests/hot_seat.rs` | `PR-I-002` |
+| 05 Network | [`../../qa/suite/05-network.md`](../../qa/suite/05-network.md#L1) | `max_net` (session/host/wire), `max_app/src/net/*`, `tests/channel_equivalence.rs`, `live-smoke.sh` | `PR-N-001`, `PR-N-002`, `PR-N-003` |
+| 06 Input | [`../../qa/suite/06-in-game-input.md`](../../qa/suite/06-in-game-input.md#L1) | `max_app` input/order tests (`press_tests.rs`, `unit_menu_actions.rs`, `mouse_input_regressions.rs`) | `PR-I-003` |
+| 07 Save/load | [`../../qa/suite/07-save-load.md`](../../qa/suite/07-save-load.md#L1) | `max_core` `phase4_save*`, `v70_save.rs`, `save_tests.rs`, `max_app/tests/save_load.rs` | `PR-C-001` |
+| 08 Victory | [`../../qa/suite/08-victory-defeat.md`](../../qa/suite/08-victory-defeat.md#L1) | `max_core/tests/phase1_victory.rs`, `victory_tests.rs` | `PR-U-005` |
+| 09 Visuals | [`../../qa/suite/09-visual-1to1.md`](../../qa/suite/09-visual-1to1.md#L1) | golden frames (`qa/golden/`), `max_render` hd/terrain/text tests, `max_app` animation/frame tests | `PR-G-001` |
+| 10 Determinism/network | [`../../qa/suite/10-determinism-and-net.md`](../../qa/suite/10-determinism-and-net.md#L1) | `max_core/tests/phase4_crc.rs`, `p7.rs`, `invariants_*`, `max_app/tests/channel_equivalence.rs` | `PR-C-001`, `PR-N-002` |
+| 11 Edge cases | [`../../qa/suite/11-edge-cases.md`](../../qa/suite/11-edge-cases.md#L1) | `max_app/tests/soak.rs`, `max_core/tests/enemy_halt.rs`, `turn_close_attack.rs` | `PR-I-004` |
 
 The current state of every requirement the registry knows about — the
 **Status** column of [`property-registry.md`](property-registry.md#L9); the
 inventory of what already exists — its §2
-([`property-registry.md`](property-registry.md#L20)).
+([`property-registry.md`](property-registry.md#L26)).
 
 ### 4.2 Statuses and lifecycle
 
@@ -113,11 +117,12 @@ The telemetry side has its own statuses in
 
 The registry clusters registered at A2 (the full rows — the registry):
 
-| Cluster | Registry section | Property families |
-|---|---|---|
-| Economy (A4) | [`property-registry.md`](property-registry.md#L67) §3 | exchange rates, storage limits, per-turn charges, production/consumption, mining |
-| Units (A5) | [`property-registry.md`](property-registry.md#L120) §4 | parameterized roster, type list, exceptions |
-| AI / network / economy / UI layers (A6) | [`property-registry.md`](property-registry.md#L168) §5 | mocks and seams per layer |
+| Cluster | Registry section | Property families | Registry rows |
+|---|---|---|---|
+| Economy (A4) | [`property-registry.md`](property-registry.md#L73) §3 | exchange rates, storage limits, per-turn charges, production/consumption, mining | `PR-E-001`–`PR-E-020` |
+| Units (A5) | [`property-registry.md`](property-registry.md#L126) §4 | parameterized roster, type list, exceptions | `PR-U-001`–`PR-U-005` |
+| AI / network / economy / UI layers (A6) | [`property-registry.md`](property-registry.md#L174) §5 | mocks and seams per layer | `PR-A-001`–`PR-A-006`, `PR-N-001`–`PR-N-003`, `PR-E-021`–`PR-E-023`, `PR-I-001`–`PR-I-004` |
+| Core / telemetry / golden roster | [`property-registry.md`](property-registry.md) §7 | integrator scenarios, Ar9 gates, roster policy | `PR-C-001`, `PR-T-001`–`PR-T-006`, `PR-G-001` |
 
 ## 5. Telemetry hook (A9)
 
@@ -129,8 +134,9 @@ metric name outside that catalog.
 
 ## 6. Open decisions (for the Architect/owner)
 
-1. **Registry ids**: `PR-xxx` is sequential; confirm whether the areas need
-   prefixes (`PR-E-…` economy, `PR-U-…` units) before the first rows land.
+1. **Registry ids** — **resolved 2026-12-06 (owner):** `PR-<area>-NNN` with the
+   area letters `C`/`E`/`A`/`N`/`U`/`I`/`T`/`G` (the plain `PR-xxx` scheme
+   would collide across areas); the lock is `cicd/scripts/check_property_ids.py`.
 2. **Flaky-timing tolerance**: the exact `GATE_LOCK` budget for timing rows is
    not fixed anywhere yet.
 3. **Telemetry statuses in the template**: until the instrumentation lands (A9),

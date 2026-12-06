@@ -1,3 +1,4 @@
+// Property rows: PR-E-021 (docs/qa/property-registry.md).
 use super::*;
 use crate::enums::TeamClan;
 use crate::unit_values::base_unit_values;

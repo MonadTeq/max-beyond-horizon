@@ -1,3 +1,4 @@
+//! Property rows: PR-E-005 (docs/qa/property-registry.md).
 //! Phase 3 (economy): the complex/connector graph — mine ↔ factories ↔ power.
 //!
 //! Oracle (`origins/max-cpp-port/src`):

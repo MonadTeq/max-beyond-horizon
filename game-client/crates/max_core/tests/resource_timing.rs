@@ -1,3 +1,4 @@
+//! Property rows: PR-E-023 (docs/qa/property-registry.md).
 //! Resource timing of the turn machine — 1:1 by the C++ oracle.
 //!
 //! Oracle:

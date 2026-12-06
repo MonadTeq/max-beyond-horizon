@@ -1,3 +1,4 @@
+//! Property rows: PR-U-002 (docs/qa/property-registry.md).
 //! Phase 4 — `unit_values.rs` attribute tables (I + D layer).
 //!
 //! The module unit tests already pin the table size, the field order, attribute

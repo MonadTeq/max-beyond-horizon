@@ -1,3 +1,4 @@
+// Property rows: PR-E-006 (docs/qa/property-registry.md).
 use super::*;
 use crate::enums::{unit_flags, TeamClan, UnitOrderState};
 use crate::team::TeamId;

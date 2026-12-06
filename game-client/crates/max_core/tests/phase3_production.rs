@@ -1,3 +1,4 @@
+//! Property rows: PR-E-003, PR-E-011, PR-E-013 (docs/qa/property-registry.md).
 //! Phase 3 (economy): production — every factory, cost and build time, full cycle.
 //!
 //! Oracle (`origins/max-cpp-port/src`):

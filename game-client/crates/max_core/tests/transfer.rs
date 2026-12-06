@@ -1,3 +1,4 @@
+//! Property rows: PR-E-004, PR-E-007 (docs/qa/property-registry.md).
 //! End-to-end tests of cargo transfer and complex stock accounting.
 //!
 //! Oracle: `origins/max-cpp-port/src/unitinfo.cpp` (`ProcessTransfer`,

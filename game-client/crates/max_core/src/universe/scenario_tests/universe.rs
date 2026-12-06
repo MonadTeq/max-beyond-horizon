@@ -1,3 +1,4 @@
+//! Property rows: PR-I-001, PR-I-002, PR-I-003 (docs/qa/property-registry.md).
 //! Stage A facade tests — `crate::universe` (stage-A task
 //! `game-universe-stage-a.md` §3).
 //!

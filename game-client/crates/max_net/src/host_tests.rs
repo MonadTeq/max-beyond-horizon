@@ -1,3 +1,4 @@
+// Property rows: PR-N-003 (docs/qa/property-registry.md).
 use super::*;
 use crate::enet;
 use crate::handshake::{HandshakeError, RejectReason};

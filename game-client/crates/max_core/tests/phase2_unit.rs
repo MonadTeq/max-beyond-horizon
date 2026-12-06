@@ -1,3 +1,4 @@
+//! Property rows: PR-U-001 (docs/qa/property-registry.md).
 //! Phase 2 integration: `unit.rs` — unit state over the tick loop.
 //!
 //! Oracle: `origins/max-cpp-port/src/unitinfo.cpp` (`UnitInfo::UnitInfo`, `ExecuteMove`,

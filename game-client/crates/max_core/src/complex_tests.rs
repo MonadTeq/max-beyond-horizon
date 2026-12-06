@@ -1,3 +1,4 @@
+// Property rows: PR-E-022 (docs/qa/property-registry.md).
 use super::*;
 use crate::classification::UnitTypeClassify;
 use crate::enums::{TeamClan, UnitType};

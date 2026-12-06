@@ -1,3 +1,4 @@
+//! Property rows: PR-A-002, PR-A-003 (docs/qa/property-registry.md).
 //! Gate **Fair Play** (`ai-plugin-design.md` §7, phase F2): the event stream is a
 //! subset of the observation.
 //!

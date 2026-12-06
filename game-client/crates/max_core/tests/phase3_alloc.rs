@@ -1,3 +1,4 @@
+//! Property rows: PR-E-019 (docs/qa/property-registry.md).
 //! Phase 3 (economy): mining allocation — raw/fuel/gold shares, the 16-unit cap,
 //! conversion priorities and the per-turn income.
 //!

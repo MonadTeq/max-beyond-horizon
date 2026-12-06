@@ -1,3 +1,4 @@
+//! Property rows: PR-U-004 (docs/qa/property-registry.md).
 //! Phase 2 integration: `combat.rs` — all weapon classes, missiles, area fire,
 //! reaction fire and fog, through the tick loop.
 //!

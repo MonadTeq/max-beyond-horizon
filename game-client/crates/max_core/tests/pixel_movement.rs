@@ -1,3 +1,4 @@
+//! Property rows: PR-U-003 (docs/qa/property-registry.md).
 //! Pixel movement of routed units — the defect "the sprite jumps on cell centers".
 //!
 //! Oracle: `UnitInfo::Move` (`unitinfo.cpp:1730-1892`) advances `x/y` by `velocity`

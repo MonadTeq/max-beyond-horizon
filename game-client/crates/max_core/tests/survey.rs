@@ -1,3 +1,4 @@
+//! Property rows: PR-E-020 (docs/qa/property-registry.md).
 //! Team resource knowledge — a port of `Survey_SurveyArea` (`survey.cpp:84-121`)
 //! and `Survey_RenderMarkers` (`survey.cpp:123-155`).
 //!

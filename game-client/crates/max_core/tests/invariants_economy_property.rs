@@ -1,3 +1,4 @@
+//! Property rows: PR-E-012 (docs/qa/property-registry.md).
 //! Property tests for the economic simulation invariants E1-E7.
 //!
 //! The catalog (`docs/development/simulation-invariants.md`) defines each

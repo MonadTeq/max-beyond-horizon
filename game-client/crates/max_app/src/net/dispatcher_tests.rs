@@ -1,3 +1,4 @@
+// Property rows: PR-N-001 (docs/qa/property-registry.md).
 use super::*;
 
 use max_core::enums::{TeamClan, UnitType};
