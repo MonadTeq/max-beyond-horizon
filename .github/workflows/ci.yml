@@ -2,17 +2,22 @@ name: CI
 
 # Builds the game client (game-client) and runs the repository locks: `cargo fmt
 # --check`, the English-comment lock, the UTF-8/BOM and mojibake lock, the
-# test-placement grep (no build needed), the file-size lock (HR-2.2) and the
-# unsafe-justification lock (HR-3.5), then `cargo check` + the PR-fast nextest
-# lane (profile `ci`, default configuration) + `cargo test --doc`, plus two cheap
-# feature lanes: `sound` (all-targets check + the audio-bearing binaries) and
-# headless (all-targets check + the CLI/main-thread-stack binaries). `cargo
+# test-placement grep + category lock (no build needed), the property-id lock,
+# the file-size lock (HR-2.2) and the unsafe-justification lock (HR-3.5), then
+# `cargo check` + the PR-fast nextest lane (profile `report`, which inherits the
+# `ci` selection and keeps the stdout of passing tests for the HTML report) +
+# `cargo test --doc`, plus the feature lanes: `sound` (all-targets check + the
+# audio-bearing binaries), headless (all-targets check + the CLI/main-thread-stack
+# binaries) and telemetry (the Ar9 gates with `--features telemetry`). `cargo
 # clippy` is a blocking gate (`-D warnings`) with a documented allowlist of
 # conscious exceptions (conventions.md §2.3/§6.3). The heavy
 # AI grids, the full `.qa` scenario bank and the soak reproducers belong to the
 # nightly lane (.github/workflows/nightly.yml, cicd/scripts/nightly.sh;
 # qa/plans/test-optimization.md §5.2/§6.1). QA golden and soak stages
 # live in ./cicd/ci.sh (run locally/Docker), not in this workflow.
+#
+# The local-only `ui` nextest profile is not a CI step: its content already runs
+# in the `report` lane (docs/qa/test-infrastructure-design.md §5.3.4).
 
 on:
   push:
@@ -39,25 +44,30 @@ jobs:
           toolchain: 1.94.0
           components: rustfmt, clippy
 
-      - name: Repo gates (fmt, comments, UTF-8/BOM/mojibake, test placement, insta policy, file sizes, unsafe)
+      - name: Repo gates (fmt, comments, UTF-8/BOM/mojibake, test placement, property ids, insta policy, file sizes, unsafe)
         # "CI is the only judge" (conventions §0.3): the locks that need no
         # build. `cargo fmt --check` is Rust rule 7; the comment lock is the
         # same script as ci.sh stage 0/4 (AGENTS.md item 6, decision 3); the
         # encoding lock rejects non-UTF-8/BOM text and the typical CP1251/UTF-8
         # mojibake sequences in `*.rs`/`*.md` (HR-1.2/HR-1.3, decision 2); the
-        # placement grep keeps new integration tests out of `src/` against the
-        # PLAN.md §8 baseline (decision 9); the insta lock enforces the Ar5
+        # placement lock keeps new integration tests out of `src/` against the
+        # PLAN.md §8 baseline AND checks the tests/ category declaration
+        # (docs/qa/test-infrastructure-design.md §9.1, D10); the property-id
+        # lock keeps `PR-<area>-NNN` ids in sync between the test code and
+        # docs/qa/property-registry.md; the insta lock enforces the Ar5
         # snapshot policy, including "no *.snap.new in the tree"
         # (conventions.md §3.4); the file-size lock enforces HR-2.2 (800
-        # non-test lines, hard-requirements.md §8 grandfathered, HARD-DEBT-1);
-        # the unsafe lock enforces HR-3.5 (a SAFETY/safe comment per site, the
-        # existing unjustified sites grandfathered, HARD-DEBT-1).
+        # non-test lines, hard-requirements.md §8 grandfathered, HARD-DEBT-1)
+        # and the 800 raw-line limit for test files (§10, D11); the unsafe lock
+        # enforces HR-3.5 (a SAFETY/safe comment per site, the existing
+        # unjustified sites grandfathered, HARD-DEBT-1).
         run: |
           cd game-client && cargo fmt --check
           cd "$GITHUB_WORKSPACE"
           python3 cicd/scripts/check_comments_language.py
           python3 cicd/scripts/check_utf8_bom.py
           python3 cicd/scripts/check_test_placement.py
+          python3 cicd/scripts/check_property_ids.py
           python3 cicd/scripts/check_insta_policy.py
           python3 cicd/scripts/check_file_sizes.py
           python3 cicd/scripts/check_unsafe_justification.py
@@ -142,19 +152,23 @@ jobs:
       - name: Install cargo-nextest
         uses: taiki-e/install-action@nextest
 
-      - name: cargo nextest (default features, PR-fast lane)
+      - name: cargo nextest (default features, the reporting lane)
         working-directory: game-client
         # libSDL3.so.0 is copied from the CMake directory into target/debug; the test
         # binaries need it in LD_LIBRARY_PATH (in artifacts run.sh does this).
         #
-        # Profile `ci` is the PR-fast lane: it skips the `#[ignore]`d heavy AI
-        # grids and the long `.qa`/HD scenario bank (nextest/default-filter); one
-        # representative of each grid path still runs (test-optimization.md §6).
+        # Profile `report` inherits `ci` — the PR-fast lane: it skips the
+        # `#[ignore]`d heavy AI grids and the long `.qa`/HD scenario bank
+        # (nextest/default-filter); one representative of each grid path still
+        # runs (test-optimization.md §6). The only difference is the JUnit
+        # output: `store-success-output = true` keeps the stdout of passing
+        # tests for the HTML report (Ar5, docs/qa/test-infrastructure-design.md
+        # §5.3/§7).
         env:
           LD_LIBRARY_PATH: ${{ github.workspace }}/game-client/target/debug
         run: |
-          cargo nextest run --profile ci
-          cp target/nextest/ci/junit.xml target/nextest/junit-default.xml
+          cargo nextest run --profile report
+          cp target/nextest/report/junit-report.xml target/nextest/junit-default.xml
 
       - name: cargo test --doc (nextest does not run doctests)
         working-directory: game-client
@@ -189,14 +203,49 @@ jobs:
           cp target/nextest/ci/junit.xml target/nextest/junit-headless.xml
           cargo test --doc --no-default-features
 
+      - name: Telemetry lane (feature `telemetry`: check + the Ar9 gates)
+        # Ar9/D6 (`docs/qa/test-infrastructure-design.md` §5.3.2): the exporter
+        # stack is default OFF, so a dedicated lane compiles every target with
+        # the feature and runs the `telemetry` category binary (the
+        # `max_app/tests/telemetry.rs` gates of 2a plus the integrator pointer).
+        # `binary(telemetry)` matches both; the profile is `telemetry`.
+        working-directory: game-client
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/game-client/target/debug
+        run: |
+          cargo check --features telemetry --all-targets
+          cargo nextest run --profile telemetry --features telemetry
+          cp target/nextest/telemetry/junit-telemetry.xml target/nextest/junit-telemetry.xml
+
+      - name: Test report (HTML)
+        # Ar5/D8: JUnit XML -> a self-contained index.html (stdlib-only Python).
+        # `if: always()` so a red lane still publishes the diagnosis.
+        if: always()
+        run: |
+          bash cicd/scripts/test-report.sh \
+            game-client/target/nextest/report \
+            game-client/target/nextest/junit-default.xml \
+            game-client/target/nextest/junit-sound.xml \
+            game-client/target/nextest/junit-headless.xml \
+            game-client/target/nextest/junit-telemetry.xml
+
+      - name: Upload the test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: game-client/target/nextest/report/index.html
+          if-no-files-found: warn
+
       - name: Upload JUnit reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: nextest-junit
           # Per-configuration copies plus the live report of the current (possibly
-          # failed) run, which nextest always writes to target/nextest/ci/.
+          # failed) run, which nextest always writes to target/nextest/<profile>/.
           path: |
             game-client/target/nextest/junit-*.xml
-            game-client/target/nextest/ci/junit.xml
+            game-client/target/nextest/report/junit-report.xml
+            game-client/target/nextest/telemetry/junit-telemetry.xml
           if-no-files-found: warn

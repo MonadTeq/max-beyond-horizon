@@ -71,6 +71,26 @@ the Actions cache, an empty cache is an explicit preflight failure. The
 `max_app::soak` soak-repro tests are quarantined (`QA-SOAK-CLOSE-HANG`) and are
 not part of the nightly channel; the release soak gate is stage 4/4 of `ci.sh`.
 
+## Test report and test-infrastructure locks
+
+The Ar-series (`docs/qa/test-infrastructure-design.md`) adds one report tool and
+three locks; all are stdlib-only Python (the `check_*.py` style) plus a bash
+wrapper:
+
+| Script | What it does |
+|---|---|
+| `test-report.sh` | Ar5: renders the JUnit XML of a nextest run into a self-contained `index.html` (the CI `test-report` artifact). Takes an output directory first (a directory argument is also scanned for `*.xml`) or a single XML file (the report lands next to it). Wraps `junit_to_html.py`. |
+| `junit_to_html.py` | the stdlib-only converter: per-suite pass/fail/skip/flaky counts and wall time, the failure table with the output tail, the skipped table with the `#[ignore]` reasons, links to the raw XML (inline CSS, no JS). |
+| `check_property_ids.py` | Ar6/Ar7: every `PR-<area>-NNN` in the test code is a `docs/qa/property-registry.md` row, and every non-`planned` row is referenced from the test code; `--self-test` proves both directions. |
+| `check_test_placement.py` | Ar7: the `src/` integration-test lock (unchanged) plus the `tests/` category lock — a known category directory and a matching `//! Category: <cat>` header; `--self-test`. |
+| `check_file_sizes.py` | Ar8: the 800-line rule now also applies to test files as a **raw** count (`TEST_GRANDFATHERED`, may only shrink; `--list-test-over` prints the list); `--self-test`. |
+
+```sh
+cd game-client && cargo nextest run --profile report
+bash ../cicd/scripts/test-report.sh target/nextest/report/junit-report.xml
+# -> target/nextest/report/index.html
+```
+
 ## P5 smoke: 3 clients and Rust+C++ — historical
 
 > The `live-smoke-3.sh`/`live-smoke-mixed.sh` scripts were removed together

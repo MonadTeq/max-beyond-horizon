@@ -72,6 +72,39 @@ slow-timeout = { period = "120s", terminate-after = 3 }
 filter = 'binary(bt_training) & (test(=cycle3_scenario_matrix) | test(=baseline_vs_builtin) | test(=strategy_matrix_vs_builtin) | test(=cycle4_report) | test(=cycle5_report) | test(=cycle6_long_soak_report))'
 test-group = "heavy"
 
+# Reporting lane (docs/qa/test-infrastructure-design.md Ar5, D6/D8): the same
+# suite as `ci` (the inherited filter, retries and slow-timeout), but the JUnit
+# keeps the stdout of passing tests so the HTML report
+# (cicd/scripts/test-report.sh) can show the diagnostic context. The transitive
+# inheritance needs a recent nextest; CI installs the latest via
+# taiki-e/install-action.
+[profile.report]
+inherits = "ci"
+junit = { path = "junit-report.xml", report-skipped = "ignored", store-success-output = true }
+
+# Fast local UI loop (Ar3, D5/§5.1): the `ui` category of the tests/ integrator
+# plus the max_app UI unit modules (the cluster list of test-organization.md
+# "max_app — UI menus/panels"). The prefixes are module paths as reported by
+# `cargo nextest list`; QA verifies them against the list at implementation.
+# This profile is local-only, not a CI step (§5.3.4).
+[profile.ui]
+inherits = "default"
+retries = 2
+fail-fast = false
+junit = { path = "junit-ui.xml", report-skipped = "ignored" }
+default-filter = 'binary(ui) | test(allocmenu::) | test(buildmenu::) | test(buildsite::) | test(panels::) | test(unitmenu::) | test(researchmenu::) | test(transfermenu::) | test(repairshopmenu::) | test(reports::) | test(unitstats::) | test(hud::) | test(winloss::) | test(render::) | test(drivers::)'
+
+# Telemetry gates (Ar9, D5/§11.7): the tests/telemetry category binary and the
+# max_app telemetry suite (`binary(telemetry)` matches both); run with
+# `cargo nextest run --profile telemetry --features telemetry` — the feature
+# enables max_app/telemetry and the integrator's passthrough.
+[profile.telemetry]
+inherits = "default"
+retries = 1
+fail-fast = false
+junit = { path = "junit-telemetry.xml", report-skipped = "ignored" }
+default-filter = 'binary(telemetry)'
+
 # Nightly depth lane (cicd/scripts/nightly.sh, .github/workflows/
 # nightly.yml): run it with
 #
