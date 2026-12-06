@@ -1585,6 +1585,81 @@ fn cancelling_the_build_removes_the_site() {
     );
 }
 
+/// Owner item 8: a connector is finished by `SpawnNewUnit` itself
+/// (`unitinfo.cpp:3552-3582`): the site utilities go away, the connector is
+/// `ORDER_AWAIT`/`ORDER_STATE_EXECUTING_ORDER` with no parent and is wired into
+/// the complex at once. There is no building-style exit order — the engineer is
+/// free on the same turn.
+#[test]
+fn connector_is_finished_without_an_exit_task() {
+    let mut state = state_with_gold(100);
+    for y in 0..MAP_HEIGHT {
+        for x in 0..MAP_WIDTH {
+            let _ = state.map_mut().surface.set(x, y, Surface::LAND);
+        }
+    }
+    let engineer = state
+        .spawn_unit(UnitType::Engineer, TeamId::RED, Point::new(10, 10), 0)
+        .expect("engineer");
+    state.unit_mut(engineer).expect("engineer").storage = 20;
+
+    let mut manager = state.production_manager(TeamId::RED);
+    manager
+        .enqueue(engineer, UnitType::Connector)
+        .expect("an engineer builds connectors");
+    let report = manager.commit(engineer).expect("site");
+    drop(manager);
+    let site = report.site;
+
+    for _ in 0..4 {
+        production_turn(&mut state);
+    }
+
+    assert_eq!(
+        count_type(&state, UnitType::Connector),
+        1,
+        "the connector appears on completion"
+    );
+    let connector = state
+        .snapshot()
+        .unit_ids_in_order()
+        .into_iter()
+        .find(|id| {
+            state
+                .snapshot()
+                .unit(*id)
+                .is_some_and(|unit| unit.unit_type == UnitType::Connector)
+        })
+        .expect("connector");
+    let unit = state.snapshot().unit(connector).expect("connector").clone();
+    assert_eq!(
+        (unit.orders, unit.state),
+        (UnitOrder::Await, UnitOrderState::ExecutingOrder),
+        "ORDER_AWAIT / ORDER_STATE_EXECUTING_ORDER (unitinfo.cpp:3568-3569)"
+    );
+    assert_eq!(unit.parent_unit, None, "no parent link");
+    assert_eq!(unit.grid, site, "placed on the site cell");
+    assert!(
+        state
+            .snapshot()
+            .construction_utility(TeamId::RED, site)
+            .is_none(),
+        "site utilities are destroyed (Access_DestroyUtilities)"
+    );
+
+    let builder = state.snapshot().unit(engineer).expect("engineer").clone();
+    assert_eq!(builder.parent_unit, None, "the engineer has no site parent");
+    assert!(
+        !(builder.orders == UnitOrder::Build && builder.state == UnitOrderState::UnitReady),
+        "no building-style exit task on the engineer"
+    );
+    assert_eq!(
+        (builder.orders, builder.state),
+        (UnitOrder::Await, UnitOrderState::ExecutingOrder),
+        "the engineer is free right away (no path)"
+    );
+}
+
 /// Site layout and RNG order are deterministic: two identical orders
 /// give the same types/cells/frames and the same snapshot.
 #[test]

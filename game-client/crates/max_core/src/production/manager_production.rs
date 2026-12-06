@@ -429,6 +429,67 @@ impl<'a> ProductionManager<'a> {
             builder.build_time = 0;
             builder.build_paused = false;
         } else {
+            // `UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3552-3582`), the connector
+            // branch: `ROAD`/`BRIDGE`/`WTRPLTFM`/`CNCT_4W` are finished right away
+            // and wired into the complexes (`UnitsManager_UpdateConnectors`). There
+            // is **no** building-style exit: no parent link and no
+            // `ORDER_BUILD`/`ORDER_STATE_UNIT_READY`; the next route tile continues
+            // through `UnitsManager_BuildNext`, which `ProcessOrderBuild`/`UNIT_READY`
+            // already calls ([`build_next`]).
+            if matches!(
+                unit_type,
+                UnitType::Connector | UnitType::Road | UnitType::Bridge | UnitType::WaterPlatform
+            ) {
+                // `Access_DestroyUtilities(position_x, position_y, false, false,
+                // false, false)` — the site tape and cones.
+                crate::access::destroy_utilities(self.state, cell, false, false, false, false);
+
+                if let Some(mut unit) = self.state.unit(spawned).cloned() {
+                    // `SetParent(nullptr)` on the builder side; the connector is a
+                    // finished map unit (oracle passes `complex = nullptr` to
+                    // `DeployUnit`, the complex comes from `UpdateConnectors`).
+                    unit.parent_unit = None;
+                    unit.complex = None;
+                    unit.orders = UnitOrder::Await;
+                    unit.state = UnitOrderState::ExecutingOrder;
+                    self.state.write_unit(spawned, unit);
+                }
+
+                crate::complex::update_connectors(self.state, spawned);
+                self.state.update_map_status(spawned, true);
+
+                // The builder is free again: the route continues with
+                // `ORDER_BUILD`/`UNIT_READY` (`if (path) state = UNIT_READY`),
+                // otherwise it stops in `ORDER_AWAIT`/`EXECUTING_ORDER`.
+                builder.parent_unit = None;
+
+                if builder.path.is_some() {
+                    builder.orders = UnitOrder::Build;
+                    builder.state = UnitOrderState::UnitReady;
+                } else {
+                    builder.orders = UnitOrder::Await;
+                    builder.state = UnitOrderState::ExecutingOrder;
+                    builder.build_list.clear();
+                }
+
+                builder.build_time = 0;
+                builder.build_paused = false;
+                let terrain_grid = builder.grid;
+                crate::unit_order::set_sprite_frame_for_terrain(
+                    self.state,
+                    &mut builder,
+                    terrain_grid,
+                );
+                self.state.write_unit(id, builder);
+
+                return ProductionEvent {
+                    builder: id,
+                    unit_type,
+                    spawned: Some(spawned),
+                    kind,
+                };
+            }
+
             // `UnitInfo::SpawnNewUnit` (mobile builder) — C++ order:
             //  1. the building is placed on the tape cell but remains
             //     `ORDER_IDLE`/`ORDER_STATE_BUILDING_READY` and is **not drawn**

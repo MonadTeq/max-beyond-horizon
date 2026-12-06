@@ -146,12 +146,15 @@ fn engineer_builds_the_whole_path_while_material_lasts() {
         unit.build_list.is_empty(),
         "`ClearBuildListAndPath` cleared the queue"
     );
+    // The connector branch of `SpawnNewUnit` (`unitinfo.cpp:3552-3582`) clears the
+    // builder's parent: `ClearBuildListAndPath` at the route end therefore lands in
+    // `ORDER_AWAIT`/`ORDER_STATE_EXECUTING_ORDER`, not in a building-style exit wait.
     assert_eq!(
-        unit.orders,
-        UnitOrder::Build,
-        "the builder waits for the exit order on the last site"
+        (unit.orders, unit.state),
+        (UnitOrder::Await, UnitOrderState::ExecutingOrder),
+        "the engineer is free after the last cell"
     );
-    assert_eq!(unit.state, UnitOrderState::UnitReady);
+    assert_eq!(unit.parent_unit, None);
     assert_eq!(unit.storage, 40 - 5 * 2, "2 raw per Road at 1× rate");
 }
 
