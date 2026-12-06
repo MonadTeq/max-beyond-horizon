@@ -523,11 +523,9 @@ pub(crate) fn draw_clan(
                 blit_simple_anchored(frame, palette, logo, rect.ulx + 41, rect.uly + 40, true);
         }
 
-        // Hover: highlight with a frame (C++ does not draw hover, but a click on
-        // the card is the main way to select; the highlight does not move the logo).
-        if mouse.is_some_and(|(x, y)| rect.contains(x, y)) && !selected {
-            draw_box(frame, rect, Rgba::rgb(252, 252, 252), 1);
-        }
+        // C++ never draws hover feedback on a clan card: the button is registered
+        // with a `nullptr` hover image (`button.cpp:357`) and the selection is
+        // only the pressed sprite (`clanselectmenu.cpp:71-73`). No frame here.
 
         let color = if selected { GREEN } else { TEXT };
         draw_text_gnw_centered(
