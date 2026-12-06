@@ -38,8 +38,9 @@ compiled behind the `telemetry` feature (default OFF).
   not on the private `GameState` methods.
 - The verification tests live in
   [`../../game-client/crates/max_app/tests/telemetry.rs`](../../game-client/crates/max_app/tests/telemetry.rs)
-  and its `support/` modules (category `telemetry`, `PR-T-001`–`PR-T-011`); the
-  `tests/telemetry` category is their navigational pointer.
+  and its `support/` modules (category `telemetry`, `PR-T-001`–`PR-T-021`); the
+  `tests/telemetry` category is their navigational pointer. The resource
+  metrics of §9 are implemented and tested in the same suite.
 
 ## 2. Non-negotiable rules (A8)
 
@@ -165,7 +166,8 @@ dedicated capture test yet.
 | `game.process_orders` span | `GameUniverse::process_orders` (public facade) | `tick_number`, `active_team`, `list_kind` | the same `PR-T-002` span-set gate; no private-method span may appear. The span exists, but `max_app` never calls the facade method, so no client run emits it (§3.2) | implemented, tested via a direct facade call; planned for the client |
 | `ai.evaluate_strategy` span | the driver strategic layer (contract §4 of the design doc) | `team`, `strategy`, `trigger` | the driver-layer unit test calls `evaluate_strategy` with a mocked blackboard and asserts the span attributes equal the returned `Strategy` and the trigger kind | planned (layer not landed) |
 | structured logs | every site of §5 | `trace_id`, `span_id` + domain fields | a log-capture harness (`tracing_subscriber` + a capture layer) asserts that barrier/host-migration records carry both ids and that a forced timeout emits the `WARN` with `timeout_s` | implemented (format), no dedicated test |
-| OTLP export | `max_app::telemetry::init` | — | `PR-T-004` `otlp_export_reaches_a_local_receiver`: a local `TcpListener` receiver sees `/v1/metrics` and `/v1/traces`, never `/`; the metric body carries `game_tick_duration_seconds` | implemented, tested |
+| OTLP export | `max_app::telemetry::init` | — | `PR-T-004` `otlp_export_reaches_a_local_receiver`: a local `TcpListener` receiver sees `/v1/metrics` and `/v1/traces`, never `/`; the metric body carries `game_tick_duration_seconds` and, with `PR-T-017`, the resource series | implemented, tested |
+| resource metrics (§9) | `max_app::resource_metrics` (sampler), `WindowPresentation` (VRAM), the `max_net` ENet choke points, the `max_render` frame hook | `mode`, `direction`, `stage`, `timing` | `PR-T-012`–`PR-T-017`, `PR-T-019`–`PR-T-021`; the rows and their assertions are in §9 | implemented and tested; `PR-T-018` (NVML) planned |
 
 ## 7. The verification pattern (test hook)
 
@@ -179,8 +181,10 @@ dedicated capture test yet.
 3. The export row uses a local `TcpListener` HTTP receiver; the test parses the
    request line and body, so it asserts the exact OTLP path and metric name.
 4. CI gate: `cargo nextest run --profile telemetry --features telemetry` runs
-   `PR-T-001`–`PR-T-011`; the same seeded scenario with and without the DEBUG
-   layers must produce identical `snapshot_bytes`/`state_digest` (`PR-T-003`).
+   `PR-T-001`–`PR-T-021`; the same seeded scenario with and without the DEBUG
+   layers must produce identical `snapshot_bytes`/`state_digest` (`PR-T-003`),
+   and the same scenario with the resource sampler on and off must too
+   (`PR-T-015`).
 5. The metrics are installed process-globally; the tests serialize that
    installation with a test lock, so a plain `cargo test` run is safe too.
 
@@ -201,79 +205,77 @@ dedicated capture test yet.
    facade method (§3.2). `economy` and `end` stay planned until the tick reports
    them; the names are fixed here, not invented per site.
 
-## 9. Resource metrics — CPU / RAM / VRAM / network (planned)
+## 9. Resource metrics — CPU / RAM / VRAM / network (implemented)
 
-Status: **planned** — the owner-given resource metric set (2026-12-06);
-nothing is recorded yet. The names follow the OpenTelemetry/Prometheus
-convention of §3 (unit suffix, `_total` counters, `_bytes` gauges) and, per
-rule 4 of §2, are fixed here: an implementation reuses them, it does not fork
-them. The sampler is application infrastructure — it lives in `max_app`
-behind the `telemetry` feature (default OFF,
-[`../../game-client/crates/max_app/Cargo.toml`](../../game-client/crates/max_app/Cargo.toml#L101))
-and records through the same process-global meter and export path as §3
-(§4.1), never inside `max_core` (Ar9, §9.1). The Horizon lobby traffic is out
-of scope while the dedicated server is suspended
-([`../conventions.md`](../conventions.md#L56)): the network rows cover the
-ENet peer-to-peer session only.
+Status: **implemented** — the owner-given resource metric set (2026-12-06),
+shipped in `max_app::resource_metrics` behind the `telemetry` feature (default
+OFF) and started only by `--debug-trace`. The names and attributes below are the
+shipped ones: an implementation reuses them, it does not fork them (rule 4 of
+§2). The design rationale and the optionality matrix are in
+[`resource-metrics-design.md`](resource-metrics-design.md) (Ar10, §7 for the
+sampler and §8 for the contract); the measurement lane is
+`cargo nextest run --profile telemetry --features telemetry`.
+
+The sampler (`max_app::resource_metrics::Sampler`) is application
+infrastructure: one `std::thread`, interval
+`RESOURCE_SAMPLE_INTERVAL_MS = 1000`, started from `max_app::telemetry::init`
+only after the OTLP pipeline is installed. It reads OS counters and the
+`max_net` atomics, records through the same process-global meter and export path
+as §3 (§4.1), and never touches `max_core` or simulation state. The VRAM and GPU
+frame values are recorded by the render/window path, not by the sampler thread.
 
 | Metric | Type | Attributes | Source — where the data lives in our code | How to verify in a test | Status |
 |---|---|---|---|---|---|
-| `process_cpu_seconds_total` | counter (`f64`, seconds) | `state` (`user`/`system`; the process-total series the owner calls `self` — the exact value set is §9.2 Q1) | not in the tree yet: no `sysinfo` in the workspace dependency table and no OS CPU-time call. The two candidate sources: the `sysinfo` crate, or platform FFI — `GetProcessTimes` on Windows and `getrusage(RUSAGE_SELF)` on Linux, mirroring the no-external-crate pattern of [`mem.rs`](../../game-client/crates/max_app/src/mem.rs#L1). The read lives in the app-layer sampler; `max_core` stays untouched | a `ManualReader` snapshot after a known busy loop: the counter is monotonic and ≥ the loop duration; the `state` labels are present; the §7 `PR-T-003` neutrality pattern — identical `snapshot_bytes`/`state_digest` with and without the sampler | planned |
-| `process_resident_memory_bytes` | gauge (`u64`, bytes) | — | exists: `max_app::mem::process_memory` → `ProcessMemory.rss_kb` in KiB ([`mem.rs`](../../game-client/crates/max_app/src/mem.rs#L13), [#L40](../../game-client/crates/max_app/src/mem.rs#L40)); Linux reads `/proc/self/status` `VmRSS` ([#L51-L62](../../game-client/crates/max_app/src/mem.rs#L51)), Windows — `GetProcessMemoryInfo` `WorkingSetSize` ([#L94-L131](../../game-client/crates/max_app/src/mem.rs#L94)). The soak runner already samples it at the run start/end ([`soak.rs`](../../game-client/crates/max_app/src/soak.rs#L257), [#L363](../../game-client/crates/max_app/src/soak.rs#L363)). The gauge is the same value in bytes (× 1024) | run the sampler once: the gauge equals `process_memory().rss_kb × 1024`, is > 0, and stays flat across N idle ticks (the platform-read hook of [`mem_tests.rs`](../../game-client/crates/max_app/src/mem_tests.rs#L39)) | planned |
-| `process_virtual_memory_bytes` | gauge (`u64`, bytes) | — | planned: extend `ProcessMemory` — Linux adds `VmSize` next to `VmRSS` ([`mem.rs`](../../game-client/crates/max_app/src/mem.rs#L56)); Windows `PagefileUsage` is already read into the C struct but not exposed ([#L90](../../game-client/crates/max_app/src/mem.rs#L90)). Platforms without a source keep the `None` fallback ([#L134-L141](../../game-client/crates/max_app/src/mem.rs#L134)) and the gauge is skipped | Linux — equals `VmSize` of `/proc/self/status`; Windows — equals `PagefileUsage`; the skip mirrors the existing `process_memory` fallback | planned |
-| `gpu_frame_duration_seconds` | histogram (`f64`, seconds); explicit sub-ms buckets, the §3.1 pattern | `stage` (`present`/`aa`/`bloom`), `scale` (`x2`/`x4`) | the fence-waited bench — the only place that times GPU execution today. `present_offscreen` submits with a fence and waits ([`gpu_present/present.rs`](../../game-client/crates/max_render/src/gpu_present/present.rs#L600)); the bench measures the AA chain as the differential against the no-pass reference ([`examples/gpu_aa/bench.rs`](../../game-client/crates/max_render/examples/gpu_aa/bench.rs#L30)) and the bloom chain as the same-mode on/off differential ([#L109-L166](../../game-client/crates/max_render/examples/gpu_aa/bench.rs#L109)), offscreen and `PresentMode::Immediate` ([`sdl_window/present.rs`](../../game-client/crates/max_render/src/sdl_window/present.rs#L244)). Production `present` deliberately never fence-waits — the next swapchain acquire is the only sync point ([`gpu_present.rs`](../../game-client/crates/max_render/src/gpu_present.rs#L472)) — so a per-frame production sample is a presentation-behavior change (§9.2 Q3). The CPU-side zones ([#L84-L92](../../game-client/crates/max_render/src/gpu_present.rs#L84)) are not the GPU duration | `gpu_aa --bench` stays the manual gate (GPU passes have no CI device, the [`gpu_adapter_tests.rs`](../../game-client/crates/max_render/src/gpu_adapter_tests.rs#L6) precedent); the histogram plumbing — the exported bucket bounds — is unit-tested without a device | planned |
-| `gpu_vram_used_bytes` | gauge (`u64`, bytes) | `scale` (`x2`/`x4`; no rows at `pixel_perfect` — no HD layer resident) | exists: `HdPresenter::vram_bytes` → `HdStats::total_bytes` ([`hd.rs`](../../game-client/crates/max_app/src/hd.rs#L565), [#L647](../../game-client/crates/max_app/src/hd.rs#L647), [#L674-L683](../../game-client/crates/max_app/src/hd.rs#L674)): the resident bytes of every decoded HD texture (tiles, sprite index maps, chrome, UI pictures, fonts, the recolor cache). It is the app-side budget accounting, not the driver's live VRAM — SDL3 GPU exposes no memory query, and the bloom transient targets sit outside the quota ([`../development/bloom-design.md`](../development/bloom-design.md#L22)) | build a presenter with a known bank: the gauge equals `stats().total_bytes()` and grows when a bank is added (the quota-assertion precedent [`hd_presentation.rs`](../../game-client/crates/max_app/tests/hd_presentation.rs#L789)) | planned |
-| `gpu_vram_budget_bytes` | gauge (`u64`, bytes) | `scale` (`x2`/`x4`; `pixel_perfect` reports 0) | exists: `vram_quota(scale)` ([`hd.rs`](../../game-client/crates/max_app/src/hd.rs#L70)) — `VRAM_QUOTA_X2_BYTES` = 105 MiB ([#L63](../../game-client/crates/max_app/src/hd.rs#L63)), `VRAM_QUOTA_X4_BYTES` = 420 MiB ([#L66](../../game-client/crates/max_app/src/hd.rs#L66)), `0` for `PixelPerfect`. Note: the owner's brief names `max_render` — the constants live in `max_app/src/hd.rs` (§9.2 Q5) | 105 × 1024² at Hd2, 420 × 1024² at Hd4, 0 at PixelPerfect — the exact values [`hd_presentation.rs`](../../game-client/crates/max_app/tests/hd_presentation.rs#L789) already asserts | planned |
-| `gpu_utilization_percent` | gauge (`f64`, percent 0–100) | `adapter` (the `GpuAdapterClass` discriminant; bounded) | a **separate vendor option**, not the in-tree sources above: NVML (NVIDIA, Windows/Linux) or ADLX (AMD, Windows-only) SDK queries — vendor SDKs are new build dependencies with their own platform matrix, not in the tree (§9.2 Q4). In-tree SDL3 has no GPU utilization query, so without the vendor option this metric does not exist | a stub vendor interface records a known value → the gauge equals it; a real adapter stays the manual gate | planned (separate option) |
-| `net_bytes_total` | counter (`u64`, bytes) | `direction` (`tx`/`rx`) | the ENet counters of `max_net`. The vendored library keeps its own per-host totals — `totalSentData`/`totalReceivedData` ([`vendor/enet/include/enet/enet.h`](../../game-client/crates/max_net/vendor/enet/include/enet/enet.h#L393)) — but the wrapper models `ENetHost` as opaque and does not expose them ([`enet.rs`](../../game-client/crates/max_net/src/enet.rs#L69)); §9.2 Q2 picks the source. The wrapper choke points every byte passes through: `Host::send` ([#L407-L428](../../game-client/crates/max_net/src/enet.rs#L407)) and the `Receive` event of `Host::service` ([#L357-L404](../../game-client/crates/max_net/src/enet.rs#L357), the payload copy at [#L390-L396](../../game-client/crates/max_net/src/enet.rs#L390)). The session sends funnel through `send_packet`/`send_raw`/`send_frame_bytes` ([`session/transport.rs`](../../game-client/crates/max_net/src/session/transport.rs#L282)) — the barrier retransmit included, it calls `send_raw` ([#L306-L314](../../game-client/crates/max_net/src/session/transport.rs#L306)) — and the host relay through `send_frame`/`send_to_verified` ([`host/session.rs`](../../game-client/crates/max_net/src/host/session.rs#L336), [#L390-L404](../../game-client/crates/max_net/src/host/session.rs#L390)); the receive drains are the session pump ([`transport.rs`](../../game-client/crates/max_net/src/session/transport.rs#L223)) and the host pump ([`host/session.rs`](../../game-client/crates/max_net/src/host/session.rs#L142)). Choke-point bytes are the **application payload** bytes (ENet headers stay inside the C library); the vendored totals are the UDP **wire** bytes. One direction attribute only — the TP handshake and the APPL frames share the counters (bounded cardinality, the §3 note) | a loopback pair (the raw-client pattern of [`host_tests.rs`](../../game-client/crates/max_net/src/host_tests.rs#L142)) sends N known frames: the sender's `tx` grows by the sum of the payload lengths, the receiver's `rx` by the same sum; a forced barrier retransmit adds one more `tx` sample | planned |
-| `net_packets_total` | counter (`u64`) | `direction` (`tx`/`rx`) | the same source: the vendored `totalSentPackets`/`totalReceivedPackets` ([`enet.h`](../../game-client/crates/max_net/vendor/enet/include/enet/enet.h#L394)), or +1 per successful `Host::send` call (a failed enqueue destroys the packet and returns the error at [`enet.rs`](../../game-client/crates/max_net/src/enet.rs#L420)) and +1 per `Receive` event; retransmits count as new sends | the same loopback scenario — `tx` +N and `rx` +N for N frames; the barrier retransmit increments `tx` once more | planned |
+| `process_cpu_seconds_total` | counter (`f64`, seconds) | `mode` (`user`/`system`/`self`; `self` is the user+system process total) | `max_app::mem::process_cpu_time`: Linux `getrusage(RUSAGE_SELF)`, Windows `GetProcessTimes` (the no-external-crate `mem.rs` pattern). The sampler adds the delta between two 1 Hz reads | `PR-T-013` `process_metrics_report_cpu_and_memory`: a 30 ms busy loop moves `mode=self`; all three modes are present and `self = user + system` | implemented, tested |
+| `process_resident_memory_bytes` | gauge (`u64`, bytes) | — | `max_app::mem::process_memory().rss_kb × 1024`; Linux `/proc/self/status` `VmRSS`, Windows `GetProcessMemoryInfo` `WorkingSetSize` (the P4 soak source) | `PR-T-013`: the gauge is > 0 in every sample | implemented, tested |
+| `process_virtual_memory_bytes` | gauge (`u64`, bytes) | — | `max_app::mem::process_memory().virtual_kb × 1024`; Linux `VmSize`, Windows `PagefileUsage`; a platform that reports 0 skips the sample | `PR-T-013`: the gauge is > 0 on Linux/Windows | implemented, tested |
+| `system_memory_total_bytes` | gauge (`u64`, bytes) | — | `max_app::mem::system_total_memory_bytes`: Linux `/proc/meminfo` `MemTotal`, Windows `GlobalMemoryStatusEx` `ullTotalPhys`; recorded once at sampler start (constant per run) | `PR-T-013`: the gauge is > 0 | implemented, tested |
+| `resource_sample_duration_seconds` | histogram (`f64`, seconds) | — | the sampler's own wall time per sample (`SampleState::sample_once`), with `RESOURCE_SAMPLE_BUCKETS_SECONDS` = 0.05 ms … 10 ms | `PR-T-012` `resource_sample_cost_stays_under_one_millisecond`: median of 100 samples < 1 ms, and the exported bounds equal the catalog's | implemented, tested |
+| `net_bytes_total` | counter (`u64`, bytes) | `direction` (`tx`/`rx`) | `max_net::net_stats`: four `AtomicU64` at the ENet choke points — `Host::send` (`enet.rs:407`) and the receive arm of `Host::service` (`enet.rs:357`/`400`). Payload bytes of every channel (TP 00/03, APPL, retransmits, host heartbeats) are counted with the `telemetry` feature; the sampler flushes the delta every second | `PR-T-014` `net_counters_grow_after_a_host_exchange`: a guest↔host TP exchange grows both directions, and the exported counters carry `direction=tx`/`rx`; the exact per-call arithmetic is the `max_net::net_stats` unit test | implemented, tested |
+| `net_packets_total` | counter (`u64`) | `direction` (`tx`/`rx`) | the same atomics: one packet per recorded payload; a failed enqueue (destroyed packet) is not counted | the same `PR-T-014` exchange and unit test | implemented, tested |
+| `gpu_frame_duration_seconds` | histogram (`f64`, seconds); the `game_tick_duration_seconds` bucket set (0.1 ms … 1 s, §3.1) | `stage` (`present`/`upload`/`fxaa`/`smaa`/`bloom`/`blit`), `timing` (`cpu`/`fence`) | the public `max_render` hook `GpuPresenter::set_frame_stats_hook`/`SdlWindow::set_frame_stats_hook` behind the `max_render/telemetry` feature. `max_app` registers it after the window is created under `--debug-trace`; the presentation reports the CPU-side durations of the stages that ran (SDL3 GPU has no timestamp queries). `timing=fence` exists only in the `gpu_aa --bench` path | `PR-T-020` `gpu_frame_hook_records_the_presentation_stages`: one point per stage, `timing=cpu`, `timing=fence` for a fence-waited frame, the catalog bucket bounds. The GPU-side wiring stays a windowed manual gate (no CI GPU device, the `gpu_aa` precedent) | implemented; histogram tested, GPU path manual |
+| `gpu_vram_used_bytes` | gauge (`u64`, bytes) | — | `HdPresenter::stats().total_bytes()` from the public `max_app::hd` API, recorded by `WindowPresentation::present` after a presented frame; pixel-perfect runs have no `HdPresenter`, so the series is absent (not a fake zero) | `PR-T-019` `vram_gauges_match_the_hd_presenter_stats`: the gauge equals `HdStats::total_bytes()`, follows a recorded value, and is absent for a pixel-perfect frame | implemented, tested |
+| `gpu_vram_budget_bytes` | gauge (`u64`, bytes) | — | `vram_quota(render_scale)` at the same point: `VRAM_QUOTA_X2_BYTES` = 105 MiB, `VRAM_QUOTA_X4_BYTES` = 420 MiB, 0 at `PixelPerfect` (`max_app/src/hd.rs`) | the same `PR-T-019`: 105 MiB at Hd2, 0 at pixel-perfect | implemented, tested |
+| `gpu_utilization_percent` | gauge (`f64`, percent 0–100) | — | **planned** — the optional Windows-only `nvidia-gpu` feature (dynamic `nvml.dll`, `nvmlDeviceGetUtilizationRates`); deferred by the owner (NVML later), not implied by `telemetry` | `PR-T-018` `nvidia_gpu_is_graceful_without_the_driver` — planned with the feature | planned (NVML deferred) |
+| `gpu_memory_used_bytes` / `gpu_memory_total_bytes` | gauges (`u64`, bytes) | — | the same NVML feature (`nvmlDeviceGetMemoryInfo`); the in-tree SDL3 API has no VRAM query | the same `PR-T-018` | planned (NVML deferred) |
 
 ### 9.1 Cross-check with the canon (Ar9, HR-3.4)
 
-- **Ar9 isolation — public methods, observation only**
+- **Ar9 isolation — observation only**
   ([`test-infrastructure-design.md` §11.3](test-infrastructure-design.md#L553)):
-  the resource sampler is application infrastructure in `max_app` behind the
-  `telemetry` feature (default OFF); it reads process/OS state, never
+  the sampler is application infrastructure in `max_app` behind the `telemetry`
+  feature (default OFF); it reads process/OS state and `max_net` atomics, never
   `GameState`, so nothing enters `snapshot_bytes`/`state_digest`. The net
   counters sit at the transport choke points of `max_net` (infrastructure,
-  outside the deterministic core); whether the private choke points satisfy
-  the "public methods only" letter is §9.2 Q2.
+  outside the deterministic core); the flush and the export happen in the
+  application layer.
 - **HR-3.4 — no wall-clock in the simulation**
   ([`../development/hard-requirements.md`](../development/hard-requirements.md#L85)):
   the CPU-time read and the sampler cadence are wall-clock observers in the
-  app/infrastructure layer, never a state-affecting path; the fence timing
-  exists only in the bench (presentation). Resource metrics observe the run,
-  they never feed back into it — the simulation is not modified.
-- **CRC neutrality** — the §7 `PR-T-003` pattern extends: the same seeded
-  scenario with and without the resource sampler must yield identical
-  `snapshot_bytes`/`state_digest`. The `PR-T` ids of the rows above are
-  assigned in [`property-registry.md`](property-registry.md#L248) when the
-  wave lands, continuing from `PR-T-011`.
+  app/infrastructure layer, never a state-affecting path. Resource metrics
+  observe the run, they never feed back into it.
+- **CRC neutrality** — `PR-T-015` `resource_metrics_are_crc_neutral`: the same
+  seeded scenario with the sampler started and not started yields identical
+  `snapshot_bytes`/`state_digest`. The sampler also never blocks the tick
+  (`PR-T-021`: no multi-millisecond stall while it samples on its own thread).
+  The compile-time half is the feature-off CI lanes; the feature-on lane runs
+  against the same scenario.
 
-### 9.2 Open questions to the Architect
+### 9.2 Resolved questions (owner decisions, 2026-12-06)
 
-1. **CPU-time source** — `sysinfo` (one cross-platform crate; a new dependency
-   against the `mem.rs` "no external crates" precedent and the Ar9/D13
-   dependency confinement) or platform FFI (`GetProcessTimes` /
-   `getrusage(RUSAGE_SELF)`, zero dependencies, two platform modules, the
-   `mem.rs` precedent)? And the exact `state` set: Prometheus ships
-   `process_cpu_seconds_total` with `mode=user|system`; the owner named `self`
-   as the third series — keep `self` as the process total, or drop it?
-2. **Net counter source** — the vendored ENet host totals (wire bytes +
-   packets, [`enet.h`](../../game-client/crates/max_net/vendor/enet/include/enet/enet.h#L393),
-   a C accessor in the vendored library + a sampler in the tokio loop) or
-   wrapper counters at the `Host::send`/`Host::service` choke points (payload
-   bytes + packets, no vendor change, unit-testable)? Both instrument inside
-   `max_net`'s private transport code — confirm that the Ar9 "public methods
-   only" rule binds the core facade and not the transport wrapper, or require
-   a public stats accessor.
-3. **`gpu_frame_duration_seconds` in production** — a per-frame fence wait
-   changes presentation behavior (the loop blocks on the GPU). Is the metric
-   fed by the bench only, or may a telemetry/bench build sample with a fence
-   (a presentation-only change, default OFF)?
-4. **`gpu_utilization_percent`** — the vendor SDK (NVML/ADLX) as a separate
-   optional feature, default OFF; which vendor first, and is the vendor
-   dependency/platform matrix acceptable for the base build graph?
-5. **The quota source** — the owner's brief names `max_render` for the
-   105/420 MiB quotas; the constants (and `HdStats`) live in
-   `max_app/src/hd.rs`. Confirm the catalog cites `max_app`.
+1. **CPU-time source** — resolved: manual `getrusage`/`GetProcessTimes`
+   (zero new dependencies, the `mem.rs` precedent). `sysinfo` is rejected on
+   minimalism and MSRV. The shipped `mode` set is `user`/`system`/`self`, where
+   `self` is the process total.
+2. **Net counter source** — resolved: wrapper counters at the `Host::send` /
+   `Host::service` choke points (payload bytes of every ENet channel, no vendor
+   change, unit-testable). The vendored host totals are not used.
+3. **`gpu_frame_duration_seconds` in production** — resolved: CPU-side stage
+   durations (`timing=cpu`) from the public hook; `timing=fence` stays confined
+   to `gpu_aa --bench`. A per-frame fence wait would change pipeline
+   synchronization and is not part of the change.
+4. **`gpu_utilization_percent`** — deferred: the vendor NVML feature is
+   specified (`resource-metrics-design.md` §6) and ships only after the owner's
+   go; `PR-T-018` stays planned with it.
+5. **The quota source** — resolved: the constants and `HdStats` live in
+   `max_app/src/hd.rs`; the window records them through the public API.

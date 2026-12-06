@@ -122,7 +122,7 @@ The registry clusters registered at A2 (the full rows — the registry):
 | Economy (A4) | [`property-registry.md`](property-registry.md#L73) §3 | exchange rates, storage limits, per-turn charges, production/consumption, mining | `PR-E-001`–`PR-E-020` |
 | Units (A5) | [`property-registry.md`](property-registry.md#L126) §4 | parameterized roster, type list, exceptions | `PR-U-001`–`PR-U-005` |
 | AI / network / economy / UI layers (A6) | [`property-registry.md`](property-registry.md#L174) §5 | mocks and seams per layer | `PR-A-001`–`PR-A-006`, `PR-N-001`–`PR-N-003`, `PR-E-021`–`PR-E-023`, `PR-I-001`–`PR-I-004` |
-| Core / telemetry / golden roster | [`property-registry.md`](property-registry.md) §7 | integrator scenarios, Ar9 gates, roster policy | `PR-C-001`, `PR-T-001`–`PR-T-011`, `PR-G-001` |
+| Core / telemetry / golden roster | [`property-registry.md`](property-registry.md) §7 | integrator scenarios, Ar9/Ar10 gates, roster policy | `PR-C-001`, `PR-T-001`–`PR-T-021`, `PR-G-001` |
 
 ## 5. Telemetry hook (A9)
 
@@ -140,7 +140,9 @@ row may not invent a metric name outside that catalog.
 2. **Flaky-timing tolerance**: the exact `GATE_LOCK` budget for timing rows is
    not fixed anywhere yet.
 3. **Telemetry statuses in the template** — **resolved 2026-12-06:** the
-   instrumentation has landed (A9, wave 2a); field 6 is filled from the
-   implemented rows of the catalog, and `PR-T-004`/`PR-T-007`–`PR-T-011` are
-   tested. The only planned telemetry row is the driver-layer
-   `ai.evaluate_strategy` span.
+   instrumentation has landed (A9, wave 2a) and the resource arm (Ar10) is
+   implemented; field 6 is filled from the implemented rows of the catalog
+   (§9 of [`telemetry-catalog.md`](telemetry-catalog.md)), and
+   `PR-T-004`/`PR-T-007`–`PR-T-017`/`PR-T-019`–`PR-T-021` are tested. The
+   planned rows are the driver-layer `ai.evaluate_strategy` span and
+   `PR-T-018` (the NVML feature, deferred by the owner).

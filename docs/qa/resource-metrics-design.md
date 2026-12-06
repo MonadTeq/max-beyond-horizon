@@ -175,7 +175,7 @@ are the single source of truth for **wire-level** bytes and packets.
   plain `totals() -> NetTotals` snapshot. The gauge-flush lives in
   `max_app::resource_metrics` (§7): the sampler reads `totals()`, keeps the
   previous snapshot and adds the deltas into
-  `net_bytes_sent_total` / `net_packets_sent_total` / … — exactly the
+  `net_bytes_total{direction="tx"}` / `net_packets_total{direction="tx"}` / … — exactly the
   "atomic counters + flush in the telemetry layer" split the owner asked
   for. `max_core` is not involved.
 - `check_maxnet_boundary.sh` is unaffected: `net_stats` imports nothing
@@ -196,9 +196,9 @@ surface is complete and is the only one used:
 Recording point: the end of the window presentation
 ([`window.rs#L553`](../../game-client/crates/max_app/src/window.rs#L553)),
 where `self.hd` and `self.render_scale` are both in scope — one
-`#[cfg(feature = "telemetry")]` call records `game_vram_bytes` and
-`game_vram_quota_bytes`. Pixel-perfect runs have no `HdPresenter`: the
-`game_vram_bytes` series is then simply absent (honest "not loaded", not a
+`#[cfg(feature = "telemetry")]` call records `gpu_vram_used_bytes` and
+`gpu_vram_budget_bytes`. Pixel-perfect runs have no `HdPresenter`: the
+`gpu_vram_used_bytes` series is then simply absent (honest "not loaded", not a
 fake zero). No `max_render` change, no private field opened — the window
 layer of `max_app` is the application that owns the telemetry.
 
@@ -349,26 +349,35 @@ The sample cost is a **requirement with a measurement**, not a claim:
 
 ## 8. Ar10.6 — the metric contract (R9)
 
-The names below are the Ar10 contract. They enter
-[`telemetry-catalog.md`](telemetry-catalog.md) §3/§6 as `planned` rows in
-the same change that implements them (Ar6/D9: a name change updates the
-canon and the locks together); until then they are defined **only here**,
-and the property rows reference §8 of this document. OpenTelemetry
-naming: unit suffix, `_total` for counters.
+The names below are the **shipped** Ar10 contract (implementation note
+2026-12-06: the owner's implementation brief fixed this set; it is recorded in
+[`telemetry-catalog.md`](telemetry-catalog.md) §9 and the property rows
+`PR-T-012`–`PR-T-021` reference it). The draft inventory renamed 1:1:
+the RSS gauge became `process_resident_memory_bytes`, the two VRAM gauges
+became `gpu_vram_used_bytes`/`gpu_vram_budget_bytes`, and the four per-direction
+network counters became `net_bytes_total`/`net_packets_total` with a
+`direction` attribute. OpenTelemetry naming: unit suffix, `_total` for counters.
 
 | Metric | Type | Attributes | Semantics / update point | Status |
 |---|---|---|---|---|
-| `process_cpu_seconds_total` | counter (f64) | — | Δ of process user+system CPU time, 1 Hz on the sampler thread (§3.2) | planned (`PR-T-013`) |
-| `process_rss_bytes` | gauge (u64) | — | `mem::process_memory().rss_kb × 1024`, 1 Hz | planned (`PR-T-013`) |
-| `system_memory_total_bytes` | gauge (u64) | — | total physical RAM, recorded at sampler start (constant per run) | planned |
-| `resource_sample_duration_seconds` | histogram (f64) | — | the sampler's own wall time per sample; µs buckets (§7.2) | planned (`PR-T-012`) |
-| `net_bytes_sent_total` / `net_bytes_received_total` | counters (u64) | — | flushed from `max_net::net_stats` every sample; wire-level, all channels (§4) | planned (`PR-T-014`) |
-| `net_packets_sent_total` / `net_packets_received_total` | counters (u64) | — | the same flush, packet counts | planned (`PR-T-014`) |
-| `game_vram_bytes` | gauge (u64) | — | `HdStats::total_bytes()` after each HD present (`window.rs#L553`); absent in pixel-perfect/headless | planned |
-| `game_vram_quota_bytes` | gauge (u64) | — | `vram_quota(scale)` at the same point | planned |
-| `gpu_frame_duration_seconds` | histogram (f64) | `stage` (`present`/`upload`/`fxaa`/`bloom`/`blit`), `timing` (`cpu`/`fence`) | the §5.2 hook, once per presented frame; the `game_tick_duration_seconds` bucket set (0.1 ms … 1 s, `+Inf` tail) | planned (windowed manual gate, the `gpu_aa` precedent) |
-| `gpu_utilization_percent` | gauge (f64) | — | NVML utilization, 1 Hz; feature `nvidia-gpu`, Windows-only (§6) | planned (`PR-T-018`) |
-| `gpu_memory_used_bytes` / `gpu_memory_total_bytes` | gauges (u64) | — | NVML memory info, 1 Hz; the same feature | planned (`PR-T-018`) |
+| `process_cpu_seconds_total` | counter (f64) | `mode` (`user`/`system`/`self`; `self` is the process total) | Δ of process CPU time, 1 Hz on the sampler thread (§3.2) | implemented (`PR-T-013`) |
+| `process_resident_memory_bytes` | gauge (u64) | — | `mem::process_memory().rss_kb × 1024`, 1 Hz | implemented (`PR-T-013`) |
+| `process_virtual_memory_bytes` | gauge (u64) | — | `mem::process_memory().virtual_kb × 1024` (Linux `VmSize`, Windows `PagefileUsage`), 1 Hz | implemented (`PR-T-013`) |
+| `system_memory_total_bytes` | gauge (u64) | — | total physical RAM, recorded at sampler start (constant per run) | implemented (`PR-T-013`) |
+| `resource_sample_duration_seconds` | histogram (f64) | — | the sampler's own wall time per sample; µs buckets (§7.2) | implemented (`PR-T-012`) |
+| `net_bytes_total` | counter (u64) | `direction` (`tx`/`rx`) | flushed from `max_net::net_stats` every sample; wire-level, all channels (§4) | implemented (`PR-T-014`) |
+| `net_packets_total` | counter (u64) | `direction` (`tx`/`rx`) | the same flush, packet counts | implemented (`PR-T-014`) |
+| `gpu_vram_used_bytes` | gauge (u64) | — | `HdStats::total_bytes()` after each HD present (`window.rs#L553`); absent in pixel-perfect/headless | implemented (`PR-T-019`) |
+| `gpu_vram_budget_bytes` | gauge (u64) | — | `vram_quota(scale)` at the same point | implemented (`PR-T-019`) |
+| `gpu_frame_duration_seconds` | histogram (f64) | `stage` (`present`/`upload`/`fxaa`/`smaa`/`bloom`/`blit`), `timing` (`cpu`/`fence`) | the §5.2 hook, once per presented frame; the `game_tick_duration_seconds` bucket set (0.1 ms … 1 s, `+Inf` tail) | implemented (`PR-T-020`; the GPU-side wiring stays the windowed manual gate, the `gpu_aa` precedent) |
+| `gpu_utilization_percent` | gauge (f64) | — | NVML utilization, 1 Hz; feature `nvidia-gpu`, Windows-only (§6) | planned (`PR-T-018`; NVML deferred by the owner) |
+| `gpu_memory_used_bytes` / `gpu_memory_total_bytes` | gauges (u64) | — | NVML memory info, 1 Hz; the same feature | planned (`PR-T-018`; NVML deferred by the owner) |
+
+The implementation also adds `PR-T-015` (the sampler is neutral to
+`snapshot_bytes`/`state_digest`), `PR-T-016` (the sampler starts only under
+`--debug-trace`), `PR-T-017` (the OTLP `/v1/metrics` body carries the resource
+series) and `PR-T-021` (the sampler does not block the tick). `PR-T-018` stays
+planned until the `nvidia-gpu` feature ships.
 
 Every attribute set is bounded (fixed stage names, no unit/team values) —
 cardinality stays flat during a match, per the catalog's A8 rule.
@@ -393,18 +402,22 @@ Everything in Ar10 is observation-only and behind features:
    the feature-off build; the telemetry lane runs the feature-on build
    against the same scenario and asserts the identical digest.
 
-The full gate set (category `telemetry`,
-[`max_app/tests/telemetry.rs`](../../game-client/crates/max_app/tests/telemetry.rs)):
+The full implemented gate set (category `telemetry`,
+[`max_app/tests/telemetry.rs`](../../game-client/crates/max_app/tests/telemetry.rs)
+and its `support/telemetry_resources.rs` module):
 
 | Id | Gate | Asserts |
 |---|---|---|
-| `PR-T-012` | `resource_sample_cost_under_1ms` | median of 100 samples < 1 ms (§7.2) |
-| `PR-T-013` | `process_metrics_sampled_once_per_interval` | after one interval the `ManualReader` snapshot has `process_rss_bytes > 0` and a non-negative `process_cpu_seconds_total` delta |
-| `PR-T-014` | `net_counters_count_wire_bytes` | `max_net` unit test: N sends of `k` bytes → `bytes_sent = N·k`, `packets_sent = N`; a served receive round-trip counts the payload |
-| `PR-T-015` | `resource_metrics_are_crc_neutral` | §9.3, sampler on vs off → equal `snapshot_bytes` |
-| `PR-T-016` | `sampler_starts_only_under_debug_trace` | `init(None)` → `resource_metrics::is_running() == false` and no thread |
-| `PR-T-017` | `otlp_export_carries_resource_metrics` | the `PR-T-004` local receiver sees `process_rss_bytes` and `net_bytes_sent_total` in the `/v1/metrics` body |
-| `PR-T-018` | `nvidia_gpu_is_graceful_without_the_driver` | `#[cfg(feature = "nvidia-gpu")]`; without `nvml.dll` the sampler marks unavailable, exports nothing, run continues |
+| `PR-T-012` | `resource_sample_cost_stays_under_one_millisecond` | median of 100 samples < 1 ms (§7.2), the catalog µs buckets |
+| `PR-T-013` | `process_metrics_report_cpu_and_memory` | the `ManualReader` snapshot has `process_resident_memory_bytes > 0`, non-zero virtual/system memory and all three `process_cpu_seconds_total` modes; `self = user + system` moves with a 30 ms busy loop |
+| `PR-T-014` | `net_counters_grow_after_a_host_exchange` | a guest↔host TP exchange grows `net_stats` in both directions; the exported `net_bytes_total`/`net_packets_total` carry `direction=tx`/`rx`. The exact N·k arithmetic is the `max_net::net_stats` unit test: N sends of `k` bytes → `bytes_sent = N·k`, `packets_sent = N` |
+| `PR-T-015` | `resource_metrics_are_crc_neutral` | §9.3, sampler on vs off → equal `snapshot_bytes`/`state_digest` |
+| `PR-T-016` | `sampler_starts_only_with_the_debug_trace_flag` | `init(None)` → `resource_metrics::is_running() == false` and no thread |
+| `PR-T-017` | `otlp_export_reaches_a_local_receiver` (resource half) | the `PR-T-004` local receiver sees `process_resident_memory_bytes` and `net_bytes_total` in the `/v1/metrics` body |
+| `PR-T-018` | `nvidia_gpu_is_graceful_without_the_driver` | **planned** — `#[cfg(feature = "nvidia-gpu")]`; without `nvml.dll` the sampler marks unavailable, exports nothing, run continues. The feature is deferred by the owner |
+| `PR-T-019` | `vram_gauges_match_the_hd_presenter_stats` | `gpu_vram_used_bytes == HdStats::total_bytes()`, `gpu_vram_budget_bytes == vram_quota(scale)`, no resident value at pixel-perfect |
+| `PR-T-020` | `gpu_frame_hook_records_the_presentation_stages` | one `gpu_frame_duration_seconds` point per stage, `timing=cpu` (and `timing=fence` for a fence-waited frame), the tick bucket set |
+| `PR-T-021` | `the_sampler_does_not_block_the_tick` | the sampler thread keeps sampling while 200 ticks complete with no multi-millisecond stall |
 
 ## 10. Ar10.8 — dashboard panels (R10)
 
@@ -417,12 +430,12 @@ shows" table of
 | Panel | PromQL |
 |---|---|
 | Process CPU (cores) | `sum(rate(process_cpu_seconds_total[$__rate_interval]))` |
-| Process RAM | `process_rss_bytes / 1048576` (MiB) |
-| RAM of total | `100 * process_rss_bytes / system_memory_total_bytes` |
-| VRAM (resident HD) | `game_vram_bytes / 1048576` (MiB) |
-| VRAM of quota | `100 * game_vram_bytes / game_vram_quota_bytes` |
-| Network bytes (sent/received) | `sum(rate(net_bytes_sent_total[$__rate_interval]))` and `sum(rate(net_bytes_received_total[$__rate_interval]))` |
-| Network packets | `sum(rate(net_packets_sent_total[$__rate_interval]))` and `sum(rate(net_packets_received_total[$__rate_interval]))` |
+| Process RAM | `process_resident_memory_bytes / 1048576` (MiB) |
+| RAM of total | `100 * process_resident_memory_bytes / system_memory_total_bytes` |
+| VRAM (resident HD) | `gpu_vram_used_bytes / 1048576` (MiB) |
+| VRAM of quota | `100 * gpu_vram_used_bytes / gpu_vram_budget_bytes` |
+| Network bytes (sent/received) | `sum(rate(net_bytes_total{direction="tx"}[$__rate_interval]))` and `sum(rate(net_bytes_total{direction="rx"}[$__rate_interval]))` |
+| Network packets | `sum(rate(net_packets_total{direction="tx"}[$__rate_interval]))` and `sum(rate(net_packets_total{direction="rx"}[$__rate_interval]))` |
 | GPU frame p95 | `histogram_quantile(0.95, sum by (le, stage, timing) (rate(gpu_frame_duration_seconds_bucket[$__rate_interval])))` |
 | Sampler cost p95 | `histogram_quantile(0.95, sum by (le) (rate(resource_sample_duration_seconds_bucket[$__rate_interval])))` |
 | GPU utilization (nvidia-gpu) | `gpu_utilization_percent` |
@@ -441,7 +454,8 @@ README states the same for the four catalog metrics without
 - [x] All links resolve (every `file:line` was read against this checkout; HR-4.3).
 - [x] One commit, Conventional Commits, EN imperative (HR-4.4/HR-5.4).
 - [x] The canon re-checked: test-infrastructure-design.md §11, telemetry-catalog.md, hard-requirements.md, test-organization.md.
-- [ ] Implementation steps (Developer/QA/SRE, one Conventional commit each): §3 reader + sampler (§7), §4 `net_stats`, §5 hook + gauges, §8 catalog rows + `PR-T-012`–`PR-T-018`, §10 dashboard JSON + README.
+- [x] Implementation (2026-12-06): §3 reader + sampler (§7), §4 `net_stats`, §5 hook + gauges, §8 catalog rows + `PR-T-012`–`PR-T-021` (PR-T-018 stays planned with the deferred `nvidia-gpu` feature).
+- [ ] §10 dashboard JSON + README (SRE change; R10).
 
 ## 12. Open forks for the owner
 
