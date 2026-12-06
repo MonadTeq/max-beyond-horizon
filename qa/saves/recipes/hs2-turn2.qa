@@ -1,0 +1,52 @@
+# hs2-turn2.hot — two-player hot seat in round 2.
+#
+# RED and GREEN are both human. Round 1 is closed (RED ends the turn, GREEN
+# confirms the begin-turn window and ends it too), so the fixture pins the
+# second round: the active team is RED, the turn counter is 2 and the
+# begin-turn window was just confirmed.
+
+assert screen=MainMenu
+menu hot_seat
+assert screen=Options
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 human
+players 2 none
+players 3 none
+setup done
+
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 88 22
+landing done
+
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 22 22
+landing done
+assert screen=InGame
+
+assert notice=RED
+key ENTER
+assert notice=none
+tick 5
+
+end_turn
+assert notice=GREEN
+assert team=GREEN
+key ENTER
+tick 5
+
+end_turn
+assert notice=RED
+assert team=RED
+assert turn=2
+key ENTER
+tick 5
+
+save_v70 --recipe hs2-turn2.hot

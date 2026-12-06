@@ -1,0 +1,15 @@
+# scenario1-start.sce — the first shipped stand-alone scenario.
+#
+# The licensed data carries the scenario as a V70 file (`SAVE1.SCE`). The
+# recipe loads it through its own header (the `load` command: categories,
+# teams, units and the turn come from the file, not from a setup screen), lets
+# the match settle for five frames and saves the derived state. The V70 header
+# keeps the scenario category, so the fixture is a `.sce` file.
+
+load SAVE1.SCE
+assert screen=InGame
+assert turn=1
+assert units=195
+tick 5
+
+save_v70 --recipe scenario1-start.sce

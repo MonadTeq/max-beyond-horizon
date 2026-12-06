@@ -59,8 +59,8 @@ pub fn manifest_path() -> PathBuf {
 /// `qa/saves/recipes/<stem>.qa` — the recipe that re-produces `file`.
 ///
 /// The convention is the contract between the manifest and the scripts: a
-/// fixture `sp-turn3.dta` is produced by `recipes/sp-turn3.qa`, which ends with
-/// `save_v70 --recipe sp-turn3.dta`.
+/// fixture `sp-turn1.dta` is produced by `recipes/sp-turn1.qa`, which ends with
+/// `save_v70 --recipe sp-turn1.dta`.
 pub fn recipe_path(file: &str) -> PathBuf {
     let stem = file
         .rsplit_once('.')

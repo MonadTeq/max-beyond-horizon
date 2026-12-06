@@ -1,0 +1,45 @@
+# mlt-host-guest.mlt — the host+guest setup as a multiplayer fixture.
+#
+# The offline QA driver cannot open the network host (`QaRunner` rejects a
+# `StartSession`), so the `.mlt` fixture is produced from the same two-human,
+# turn-based setup the host advertises to `initialize_game`: RED (host) and
+# GREEN (guest) both land, RED confirms the begin-turn window, then
+# `multiplayer setup` stamps the mission category and the V70 header as
+# `MISSION_CATEGORY_MULTI`. The map, the units and the turn are unchanged.
+
+assert screen=MainMenu
+menu hot_seat
+assert screen=Options
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 human
+players 2 none
+players 3 none
+setup done
+
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 88 22
+landing done
+
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 22 22
+landing done
+assert screen=InGame
+
+assert notice=RED
+key ENTER
+assert notice=none
+tick 5
+assert team=RED
+assert turn=1
+
+multiplayer setup
+
+save_v70 --recipe mlt-host-guest.mlt

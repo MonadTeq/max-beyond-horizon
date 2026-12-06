@@ -1,0 +1,14 @@
+# training1-start.tra — the first shipped training mission.
+#
+# The licensed data carries the training mission as a V70 file (`SAVE1.TRA`).
+# The recipe loads it through its own header (units and the turn come from the
+# file), lets the match settle for five frames and saves the derived state. The
+# V70 header keeps the training category, so the fixture is a `.tra` file.
+
+load SAVE1.TRA
+assert screen=InGame
+assert turn=1
+assert units=5
+tick 5
+
+save_v70 --recipe training1-start.tra

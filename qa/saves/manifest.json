@@ -2,13 +2,13 @@
   "schema": 1,
   "saves": [
     {
-      "file": "campaign1-start.cam",
+      "file": "campaign1-turn5.cam",
       "category": "campaign",
-      "producer": "qa_run save_v70 --recipe campaign1-start.cam; Rust 1.94.0; max_app 0.1.28-alpha",
-      "preconditions": "Campaign mission 1 (SC_C0001) started from MissionSelect, intro story and video skipped, turn 1",
-      "snapshot_digest": "sha256:547ca08c654aaac15ab6554dd64b4d3e435e3989ff111056135ad265ff7856aa",
+      "producer": "qa_run save_v70 --recipe campaign1-turn5.cam; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Campaign mission 1 (SC_C0001) started from MissionSelect, intro skipped, four turn transitions played; turn 5",
+      "snapshot_digest": "sha256:fa50c9d8e087f1374d631e2cb19265141ac8d28b6bbc6ef4008238355bbfed06",
       "bound_tests": [
-        "game-client/crates/max_app/tests/qa_saves.rs::fixture_campaign1_start"
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_campaign1_turn5"
       ]
     },
     {
@@ -22,13 +22,33 @@
       ]
     },
     {
-      "file": "hs2-red-turn1.hot",
+      "file": "hs2-turn2.hot",
       "category": "hot_seat",
-      "producer": "qa_run save_v70 --recipe hs2-red-turn1.hot; Rust 1.94.0; max_app 0.1.28-alpha",
-      "preconditions": "Hot seat, two human teams, both bases landed, RED confirmed the begin-turn window of round 1",
-      "snapshot_digest": "sha256:5e6fe904fd82708602d837533e60feab8444fe63cc7f8636d98304e6f1fd0f38",
+      "producer": "qa_run save_v70 --recipe hs2-turn2.hot; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Hot seat, two human teams, round 1 closed (RED then GREEN), round 2 RED confirmed the begin-turn window",
+      "snapshot_digest": "sha256:eeea915245d923fd4ef120703dc07b33a1e47b4861909e161095e9d58343fa88",
       "bound_tests": [
-        "game-client/crates/max_app/tests/qa_saves.rs::fixture_hs2_red_turn1"
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_hs2_turn2"
+      ]
+    },
+    {
+      "file": "mlt-host-guest.mlt",
+      "category": "multiplayer",
+      "producer": "qa_run save_v70 --recipe mlt-host-guest.mlt; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Host+guest setup offline: two human teams landed and turn based, the match stamped MISSION_CATEGORY_MULTI; turn 1",
+      "snapshot_digest": "sha256:d2c03266325762540cbb58d31d9e5448ac1319040d06ad043bec1ed71fb7daa1",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_mlt_host_guest"
+      ]
+    },
+    {
+      "file": "scenario1-start.sce",
+      "category": "scenario",
+      "producer": "qa_run save_v70 --recipe scenario1-start.sce; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Stand-alone scenario SAVE1.SCE loaded by its V70 header; turn 1, 195 units",
+      "snapshot_digest": "sha256:4732c233d554c5e864a5ed67c5ff65dc80603a42e55035044c6289c7eb8e421e",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_scenario1_start"
       ]
     },
     {
@@ -49,6 +69,16 @@
       "snapshot_digest": "sha256:6c9b20cdb0ce2de22e3047820e7881ef6dadffbb31cfa0a79cb68b904175f161",
       "bound_tests": [
         "game-client/crates/max_app/tests/qa_saves.rs::fixture_sp_combat"
+      ]
+    },
+    {
+      "file": "sp-deficit.dta",
+      "category": "custom",
+      "producer": "qa_run save_v70 --recipe sp-deficit.dta; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Single player, turn based, the starting mine complex drained (raw=0, fuel=0) and the treasury zeroed; economy in deficit, turn 1",
+      "snapshot_digest": "sha256:aa16a908e7f7379a4e31d77c81346f716f1e2a8cc3472484ef8a805c9f6cd61e",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_sp_deficit"
       ]
     },
     {
@@ -92,16 +122,6 @@
       ]
     },
     {
-      "file": "sp-turn3.dta",
-      "category": "custom",
-      "producer": "qa_run save_v70 --recipe sp-turn3.dta; Rust 1.94.0; max_app 0.1.28-alpha",
-      "preconditions": "Single player, turn based, two full rounds played (the AI landed and started building), turn 3",
-      "snapshot_digest": "sha256:ebb825e05db2478d43403900c46ad6f6451fc624376075eaeedf214ba7872bf7",
-      "bound_tests": [
-        "game-client/crates/max_app/tests/qa_saves.rs::fixture_sp_turn3"
-      ]
-    },
-    {
       "file": "sp-upgrade.dta",
       "category": "custom",
       "producer": "qa_run save_v70 --recipe sp-upgrade.dta; Rust 1.94.0; max_app 0.1.28-alpha",
@@ -119,6 +139,16 @@
       "snapshot_digest": "sha256:f85e2c15c82a75b8db892ca847a5a14011f3cfb18ee39f32c114306e77a4c4ec",
       "bound_tests": [
         "game-client/crates/max_app/tests/qa_saves.rs::fixture_sp_xfer"
+      ]
+    },
+    {
+      "file": "training1-start.tra",
+      "category": "training",
+      "producer": "qa_run save_v70 --recipe training1-start.tra; Rust 1.94.0; max_app 0.1.28-alpha",
+      "preconditions": "Training mission SAVE1.TRA loaded by its V70 header; turn 1, 5 units",
+      "snapshot_digest": "sha256:806cdf790874a980f4075a6b061de68998c1c2481ef5686bef3e7d7a50bb00ae",
+      "bound_tests": [
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_training1_start"
       ]
     }
   ]

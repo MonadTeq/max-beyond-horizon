@@ -114,6 +114,38 @@ a load-normalization change or a simulation drift moves the digest; the fixture 
 bytes may stay identical while the digest changes (the digest covers the state, not
 the file).
 
+## The initial bank
+
+The first bank (schema v1) covers the oracle categories the offline driver can
+produce. Each fixture is the recipe contract (`recipes/<stem>.qa` →
+`<stem>.<ext>`), the pinned state and the bound test in
+`game-client/crates/max_app/tests/qa_saves.rs`.
+
+| Fixture | Category | State | Test |
+|---|---|---|---|
+| `campaign1-turn5.cam` | campaign | mission 1 (`SC_C0001`), turn 5 | `fixture_campaign1_turn5` |
+| `hs2-green-turn1.hot` | hot seat | two humans, round 1 on GREEN's turn | `fixture_hs2_green_turn1` |
+| `hs2-turn2.hot` | hot seat | two humans, round 2 on RED's turn | `fixture_hs2_turn2` |
+| `mlt-host-guest.mlt` | multiplayer | host+guest setup, two human teams, turn 1 | `fixture_mlt_host_guest` |
+| `scenario1-start.sce` | scenario | `SAVE1.SCE`, turn 1, 195 units | `fixture_scenario1_start` |
+| `training1-start.tra` | training | `SAVE1.TRA`, turn 1, 5 units | `fixture_training1_start` |
+| `sp-turn1.dta` | custom | the three-unit loadout plus the starting base, turn 1 | `fixture_sp_turn1` |
+| `sp-tb-turn2.dta` | custom | three teams, round 2 | `fixture_sp_tb_turn2` |
+| `sp-build-site.dta` | custom | the Training Hall site is placed | `fixture_sp_build_site` |
+| `sp-combat.dta` | custom | a missile hit, the explosion is playing | `fixture_sp_combat` |
+| `sp-deficit.dta` | custom | the mine complex and the treasury drained | `fixture_sp_deficit` |
+| `sp-research.dta` | custom | a powered Research Centre, turn 13 | `fixture_sp_research` |
+| `sp-soak20.dta` | custom | twenty rounds with a live AI economy, turn 21 | `fixture_sp_soak20` |
+| `sp-upgrade.dta` | custom | one committed armour upgrade | `fixture_sp_upgrade` |
+| `sp-xfer.dta` | custom | five cargo units transferred, turn 4 | `fixture_sp_xfer` |
+
+`scenario1-start.sce` and `training1-start.tra` are derived from the licensed
+`SAVE1.SCE`/`SAVE1.TRA` by a `load`; the files themselves stay test-only.
+`mlt-host-guest.mlt` is the one fixture whose category is stamped by a QA
+command: the offline driver rejects a network `StartSession`, so `multiplayer
+setup` rewrites only the mission category and the V70 header type of the
+two-human setup the recipe played.
+
 ## Adding a fixture
 
 1. Add the entry to `manifest.json` with a unique `file`, the matching `category`,
@@ -122,8 +154,10 @@ the file).
 2. Write `recipes/<stem>.qa`: the exact player path to the state (copy the opening
    from an existing scenario) and the final line `save_v70 --recipe <file>`.
 3. Bind the fixture: add a `#[test] fn fixture_<stem>()` to
-   `game-client/crates/max_app/tests/qa_saves.rs` that calls `check_fixture("<file>")`.
-   The lock requires every bound test to mention the file name and exist.
+   `game-client/crates/max_app/tests/qa_saves.rs` that calls
+   `load_fixture("<file>")` and asserts the declared preconditions (mission,
+   turn, teams, unit composition). The lock requires every bound test to
+   mention the file name and exist.
 4. Run the recipe:
 
    ```sh

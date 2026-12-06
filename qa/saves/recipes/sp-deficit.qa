@@ -1,0 +1,39 @@
+# sp-deficit.dta — the starting base with a drained economy.
+#
+# The first playable turn of a single-player match (the `sp-turn1` opening),
+# then the starting mine complex is drained: raw and fuel are zeroed, so the
+# complex loses power and no production can start, and the treasury is zero as
+# well. The fixture pins the "economy in deficit" state for the build and
+# power paths.
+
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110          # Turn Timers: No Limit
+click 500 100          # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 30 22
+landing done
+assert screen=InGame
+assert turn=1
+tick 5
+
+select type Mining Station
+complex raw 0
+complex fuel 0
+credits 0
+assert gold=0
+tick 2
+
+save_v70 --recipe sp-deficit.dta
