@@ -176,6 +176,43 @@ fn halted_factory_offers_enabled_start() {
     assert!(start.note.is_empty());
 }
 
+/// Owner item 5a: `UnitsManager_Popup_InitEcoSphere` (`units_manager.cpp:1060-1066`)
+/// tests `orders == ORDER_POWER_ON`, unlike PowerGenerators (`POWER_OFF`,
+/// `:1071-1080`). The mission eco-sphere is stored in `AWAIT` and shows "start".
+#[test]
+fn eco_sphere_menu_tests_power_on_not_power_off() {
+    let mut state = test_state();
+    let id = spawn(&mut state, UnitType::EcoSphere);
+    let mut unit = state.snapshot().unit(id).expect("eco-sphere").clone();
+
+    // `AWAIT` (the mission 1 save): "start" (`PowerOn`), not "stop".
+    unit.orders = UnitOrder::Await;
+    let items = items_for(StateRef::from(&state), &unit);
+    assert!(
+        items.iter().any(|item| item.id == ItemId::PowerOn),
+        "AWAIT eco-sphere offers start: {:?}",
+        items.iter().map(|item| item.id.name()).collect::<Vec<_>>()
+    );
+    assert!(!items.iter().any(|item| item.id == ItemId::PowerOff));
+
+    // `POWER_ON` — "stop".
+    unit.orders = UnitOrder::PowerOn;
+    let items = items_for(StateRef::from(&state), &unit);
+    assert!(items.iter().any(|item| item.id == ItemId::PowerOff));
+    assert!(!items.iter().any(|item| item.id == ItemId::PowerOn));
+
+    // A PowerGenerator keeps the `POWER_OFF` predicate: an `AWAIT` one is "stop".
+    let generator = spawn(&mut state, UnitType::PowerGenerator);
+    let mut generator_unit = state
+        .snapshot()
+        .unit(generator)
+        .expect("power generator")
+        .clone();
+    generator_unit.orders = UnitOrder::Await;
+    let items = items_for(StateRef::from(&state), &generator_unit);
+    assert!(items.iter().any(|item| item.id == ItemId::PowerOff));
+}
+
 #[test]
 fn transport_lists_load_and_activate() {
     let mut state = test_state();

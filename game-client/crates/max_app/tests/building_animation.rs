@@ -35,6 +35,7 @@ mod original_data;
 
 use std::path::{Path, PathBuf};
 
+use max_app::render::{image_base_for, unit_frame_index};
 use max_app::{App, AppConfig};
 use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
@@ -517,4 +518,57 @@ fn adjacent_buildings_get_connector_frames_and_isolated_ones_do_not() {
     assert_eq!(mine_frames, vec![17], "D_MINING: EAST_TOP = база 16 + 1");
     let frames = connector_frame_indices(assets.sprite(UnitType::PowerGenerator).unwrap(), full);
     assert_eq!(frames, vec![2, 4, 3, 5], "D_SMLBLD: порядок C++ N,S,E,W");
+}
+
+/// `origins/max-original/SAVE1.CAM` — campaign 1 (mission 1).
+const SAVE1_CAMPAIGN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
+
+/// Owner item 5b, mission 1 (`SAVE1.CAM`): its `AWAIT` storage buildings keep the
+/// working frame in `image_index = image_base + 1` (`DOCK(29,37)`, `HANGAR(26,28)`,
+/// `DEPOT(28,28)` on team 1). C++ renders the stored frame verbatim
+/// (`unitinfo.cpp:3138-3141`); the derived frame must draw the same `+1`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn mission_one_await_storage_buildings_draw_the_stored_on_frame() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let mut app = App::new(AppConfig::default());
+    app.load_save_bytes(SAVE1_CAMPAIGN)
+        .expect("SAVE1.CAM loads");
+    let mut seen = 0usize;
+
+    for id in app.state_ref().unit_ids_in_order() {
+        let Some(unit) = app.state_ref().unit(id) else {
+            continue;
+        };
+        let storage = matches!(
+            unit.unit_type,
+            UnitType::Depot | UnitType::Hangar | UnitType::Dock | UnitType::Barracks
+        );
+        if !storage || unit.orders != UnitOrder::Await {
+            continue;
+        }
+        let clan = app.state_ref().team(unit.team).map(|team| team.team_clan);
+        let base = image_base_for(unit, clan);
+        let info = max_core::frames::frame_info(unit.unit_type);
+        if unit.image_index != base.saturating_add(1) {
+            continue;
+        }
+        seen += 1;
+        assert_eq!(
+            unit_frame_index(unit, base, info.image_count.max(0) as usize),
+            usize::try_from(base.saturating_add(1)).expect("non-negative frame"),
+            "{:?} at {:?}: the stored on-frame must be drawn",
+            unit.unit_type,
+            unit.grid
+        );
+    }
+    assert!(
+        seen > 0,
+        "SAVE1.CAM stores the on-frame of AWAIT storage buildings"
+    );
 }

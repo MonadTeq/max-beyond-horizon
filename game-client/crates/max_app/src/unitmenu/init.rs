@@ -302,7 +302,18 @@ pub(crate) fn init_for_kind(
                 items.push(UnitMenuItem::new(ItemId::PowerOff, "stop", '7', false));
             }
         }
-        InitKind::EcoSphere => power_items(unit, "start", items),
+        InitKind::EcoSphere => {
+            // `UnitsManager_Popup_InitEcoSphere` (`units_manager.cpp:1060-1066`)
+            // tests `orders == POWER_ON`, unlike PowerGenerators/GoldRefinery,
+            // whose predicate is `POWER_OFF` (`:1071-1080`). A mission eco-sphere
+            // stored in `AWAIT` (`SAVE1.CAM` `GREENHSE(91,53)`) is **off**: its
+            // menu offers "start", not "stop".
+            if unit.orders == UnitOrder::PowerOn {
+                items.push(UnitMenuItem::new(ItemId::PowerOff, "stop", '7', false));
+            } else {
+                items.push(UnitMenuItem::new(ItemId::PowerOn, "start", '2', false));
+            }
+        }
         InitKind::Research => {
             if unit.orders == UnitOrder::PowerOn {
                 items.push(UnitMenuItem::new(ItemId::Research, "resrch", '1', false));

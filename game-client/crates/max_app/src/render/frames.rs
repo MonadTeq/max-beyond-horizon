@@ -440,7 +440,24 @@ pub fn unit_frame_index_for_angle(
     // `UnitInfo::StartBuilding` (`unitinfo.cpp:2789`) draw `image_base + 1`
     // (a powered-on building/working factory), `PowerDown`/`SpawnNewUnit`/
     // `CancelBuilding` — `image_base`.
-    if index < last && (unit.orders == UnitOrder::PowerOn || factory_on_frame_active(unit)) {
+    //
+    // The on-frame of a **storage** building can also live in the save: the
+    // mission files store `image_index = image_base + 1` for `AWAIT`
+    // depots/hangars/docks/barracks, and C++ renders the stored `image_index`
+    // verbatim (`unitinfo.cpp:3138-3141`). A two-body-frame building in `AWAIT`
+    // therefore draws the stored working frame. Factories are excluded: their
+    // on-frame is an order side effect (`SpawnNewUnit` draws the base frame) and a
+    // stored `+1` would otherwise stay on after a build. `PowerOff` is excluded
+    // too — `PowerDown` re-draws `image_base` (`unitinfo.cpp:5132`).
+    let stored_on_frame = !unit.is_mobile()
+        && image_count == 2
+        && unit.image_index == image_base.saturating_add(1)
+        && unit.orders == UnitOrder::Await
+        && !max_core::production::is_factory(unit.unit_type);
+
+    if index < last
+        && (unit.orders == UnitOrder::PowerOn || factory_on_frame_active(unit) || stored_on_frame)
+    {
         index += 1;
     }
 

@@ -270,7 +270,6 @@ fn frame_index_uses_the_given_body_angle_and_power_on_offset() {
 
     let mut unit = UnitInfo::new(UnitType::Tank, TeamId::RED, UnitId(1));
     unit.angle = 7;
-
     for angle in 0..8u8 {
         assert_eq!(
             unit_frame_index_for_angle(&unit, 10, 100, angle),
@@ -285,6 +284,66 @@ fn frame_index_uses_the_given_body_angle_and_power_on_offset() {
     assert_eq!(unit_frame_index_for_angle(&unit, 0, 100, 2), 3);
     // The last frame does not overflow.
     assert_eq!(unit_frame_index_for_angle(&unit, 0, 3, 2), 2);
+}
+
+/// Owner item 5b: the mission saves store the working frame of `AWAIT` storage
+/// buildings in `image_index` (`SAVE1.CAM` team 1: `DOCK(29,37)`, `HANGAR(26,28)`,
+/// `DEPOT(28,28)` — `image_index = image_base + 1`). C++ renders the stored
+/// `image_index` (`unitinfo.cpp:3138-3141`); the derived frame must not show them
+/// "off".
+#[test]
+fn await_storage_building_draws_the_stored_on_frame() {
+    use max_core::enums::UnitType;
+    use max_core::team::TeamId;
+    use max_core::unit::{UnitId, UnitInfo};
+
+    for unit_type in [
+        UnitType::Depot,
+        UnitType::Hangar,
+        UnitType::Dock,
+        UnitType::Barracks,
+    ] {
+        let mut building = UnitInfo::new(unit_type, TeamId::RED, UnitId(1));
+        building.flags = max_core::access::unit_type_flags(unit_type);
+        building.image_base = 0;
+        building.image_index = 1;
+        building.orders = UnitOrder::Await;
+
+        assert_eq!(
+            unit_frame_index_for_angle(&building, 0, 2, 0),
+            1,
+            "{unit_type:?}: the mission save's stored on-frame is drawn"
+        );
+        assert_eq!(
+            unit_frame_index_with_animation(&building, 0, 2, 1, 0, FrameAnimation::default(), true),
+            1,
+            "{unit_type:?}: the static frame keeps the stored on-frame"
+        );
+
+        // `PowerDown` re-draws `image_base` (`unitinfo.cpp:5132`): a building the
+        // player turned off must render off even with the stale stored `+1`.
+        building.orders = UnitOrder::PowerOff;
+        assert_eq!(unit_frame_index_for_angle(&building, 0, 2, 0), 0);
+    }
+
+    // A factory's on-frame follows its order (`factory_on_frame_active`), so a
+    // stored `+1` on an `AWAIT` factory is not taken.
+    let mut factory = UnitInfo::new(UnitType::LightVehiclePlant, TeamId::RED, UnitId(2));
+    factory.flags = max_core::access::unit_type_flags(UnitType::LightVehiclePlant);
+    factory.image_base = 0;
+    factory.image_index = 1;
+    factory.orders = UnitOrder::Await;
+    assert_eq!(unit_frame_index_for_angle(&factory, 0, 2, 0), 0);
+
+    // Directional stationary types (body frames ≠ 2) are not affected: the stored
+    // index equals `base + angle` for them.
+    let mut radar = UnitInfo::new(UnitType::Radar, TeamId::RED, UnitId(3));
+    radar.flags = max_core::access::unit_type_flags(UnitType::Radar);
+    radar.image_base = 0;
+    radar.image_index = 2;
+    radar.angle = 2;
+    radar.orders = UnitOrder::Await;
+    assert_eq!(unit_frame_index_for_angle(&radar, 0, 16, 2), 2);
 }
 
 #[test]
