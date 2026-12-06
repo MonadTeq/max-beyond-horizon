@@ -16,7 +16,8 @@ section 7.2 for the root Markdown pages of `wiki/`:
    block; `N tests` outside the four Snapshot pages.
 5. Snapshot scope: the block appears only on the four Snapshot pages.
 6. Wiki links: every `[[Page]]` target exists.
-7. Structure: root-only flat ASCII `Section-Topic` names; nested pages are
+7. Structure: root-only flat ASCII `Section-Topic` names; a live page is
+   60–200 non-empty lines (WD-1.12, blank lines excluded); nested pages are
    reported.
 8. Submodule: `git submodule status` is clean (warning only).
 
@@ -65,6 +66,11 @@ SNAPSHOT_PAGES = {"Home", "Dev-QA-and-CI", "Dev-Release", "Ref-Changelog"}
 SIDEBAR_MAX_LINES = 45
 PAGE_NAME_MAX = 40
 SIDEBAR_NAME = "_Sidebar.md"
+# WD-1.12 page size: a live page is 60–200 non-empty lines. Blank lines do not
+# count, so padding cannot lift a thin page or hide an oversized one; tombstones
+# and the non-page files (_Sidebar, _Footer) are out of scope.
+PAGE_MIN_LINES = 60
+PAGE_MAX_LINES = 200
 
 # Encoding fallback constants; the real check lives in check_utf8_bom.py.
 BOMS = (
@@ -194,6 +200,11 @@ def load_page(path: Path) -> Page:
         tombstone=tombstone,
         encoding_problems=problems,
     )
+
+
+def non_empty_line_count(page: Page) -> int:
+    """The WD-1.12 page size: the lines that carry content, blank lines excluded."""
+    return sum(1 for line in page.lines if line.strip())
 
 
 def collect_pages(wiki_root: Path) -> tuple[list[Page], list[Page]]:
@@ -590,6 +601,23 @@ def check_links(pages: list[Page], findings: list[Finding]) -> None:
                     )
 
 
+def check_page_size(page: Page, findings: list[Finding]) -> None:
+    """WD-1.12: a live page is 60–200 non-empty lines; outside the range is red."""
+    if page.encoding_problems or page.tombstone or page.stem in NON_PAGE_STEMS:
+        return
+    size = non_empty_line_count(page)
+    if size < PAGE_MIN_LINES or size > PAGE_MAX_LINES:
+        add_finding(
+            findings,
+            7,
+            "failure",
+            page.name,
+            None,
+            f"page has {size} non-empty lines, outside the "
+            f"{PAGE_MIN_LINES}–{PAGE_MAX_LINES} range (WD-1.12)",
+        )
+
+
 def check_structure(
     wiki_root: Path, pages: list[Page], nested: list[Page], findings: list[Finding]
 ) -> None:
@@ -784,6 +812,7 @@ def run_checks(
             check_canon_urls(page, tracked_files, findings)
         check_drift(page, findings)
         check_snapshot_scope(page, findings)
+        check_page_size(page, findings)
     check_sidebar(wiki_root, pages, findings)
     check_links(pages, findings)
     check_structure(wiki_root, pages, nested, findings)
@@ -913,8 +942,28 @@ def self_test() -> int:
 
     canon = "**Canon:** [PLAN](../docs/PLAN.md) - the plan.\n"
 
+    def filler(count: int) -> str:
+        """Non-empty reference lines used to reach a page size in the fixtures."""
+        return "\n".join(
+            f"- Reference point {number} defers to the canon." for number in range(1, count + 1)
+        )
+
+    def fit(text: str, size: int = PAGE_MIN_LINES) -> str:
+        """Pad a fixture page with reference lines up to `size` non-empty lines."""
+        have = sum(1 for line in text.splitlines() if line.strip())
+        if have >= size:
+            return text
+        return text + filler(size - have) + "\n"
+
     def page(title: str, body: str = "", canon_block: str = canon) -> str:
-        return f"# {title}\n\nPurpose sentence.\n\n{canon_block}\n## 1. Section\n\n{body}\n"
+        return fit(
+            f"# {title}\n\nPurpose sentence.\n\n{canon_block}\n## 1. Section\n\n{body}\n"
+        )
+
+    def sized_page(title: str, size: int) -> str:
+        """A page with exactly `size` non-empty lines (the size-boundary fixtures)."""
+        head = f"# {title}\n\nPurpose sentence.\n\n{canon}\n## 1. Section\n"
+        return fit(head, size)
 
     snapshot = (
         "> **Snapshot as of 0.1.28a** (2026-12-06): pre-alpha.\n"
@@ -922,7 +971,7 @@ def self_test() -> int:
     )
 
     def with_snapshot(title: str, body: str = "") -> str:
-        return (
+        return fit(
             f"# {title}\n\nPurpose sentence.\n\n{canon}\n{snapshot}\n"
             f"## 1. Section\n\n{body}\n"
         )
@@ -935,9 +984,11 @@ def self_test() -> int:
         _write(root / "Player-Hub.md", page("Player hub"))
         _write(
             root / "Player-Combat.md",
-            "# Combat\n\nPurpose.\n\n## Canon\n\n"
-            "- [PLAN](../docs/PLAN.md) - the plan.\n\n"
-            "## 1. Section\n\nSee [[Player-Controls]].\n",
+            fit(
+                "# Combat\n\nPurpose.\n\n## Canon\n\n"
+                "- [PLAN](../docs/PLAN.md) - the plan.\n\n"
+                "## 1. Section\n\nSee [[Player-Controls]].\n"
+            ),
         )
         _write(root / "Player-Controls.md", page("Controls"))
         _write(root / "Dev-Hub.md", page("Developer hub"))
@@ -1041,6 +1092,16 @@ def self_test() -> int:
             ),
         )
         _write(root / "docs" / "Placeholder.md", "# Placeholder\n")
+        # WD-1.12 size bounds: 59 and 201 are red, 60 and 200 are the boundaries,
+        # and blank padding must not lift a thin page or flag a long one.
+        _write(root / "Ref-Short.md", sized_page("Short", PAGE_MIN_LINES - 1))
+        _write(root / "Ref-Floor.md", sized_page("Floor", PAGE_MIN_LINES))
+        _write(root / "Ref-Ceiling.md", sized_page("Ceiling", PAGE_MAX_LINES))
+        _write(root / "Ref-Over.md", sized_page("Over", PAGE_MAX_LINES + 1))
+        _write(
+            root / "Ref-Padded.md",
+            sized_page("Padded", PAGE_MAX_LINES - 50).replace("\n", "\n\n"),
+        )
         _write(root / "_Sidebar.md", "* [[Home|Home]]\n")
 
         findings, _page_count, _nested_count = run_checks(
@@ -1103,6 +1164,26 @@ def self_test() -> int:
             _has(findings, 7, "docs/Placeholder.md", "outside the flat root"),
             "check 7 misses a nested page",
         )
+        expect(
+            _has(findings, 7, "Ref-Short.md", "non-empty lines"),
+            "check 7 misses a page below the 60-line floor (59)",
+        )
+        expect(
+            not _has(findings, 7, "Ref-Floor.md", "non-empty lines"),
+            "check 7 flags a page at the 60-line floor",
+        )
+        expect(
+            not _has(findings, 7, "Ref-Ceiling.md", "non-empty lines"),
+            "check 7 flags a page at the 200-line ceiling",
+        )
+        expect(
+            _has(findings, 7, "Ref-Over.md", "non-empty lines"),
+            "check 7 misses a page above the 200-line ceiling (201)",
+        )
+        expect(
+            not _has(findings, 7, "Ref-Padded.md", "non-empty lines"),
+            "check 7 counts blank lines instead of non-empty ones",
+        )
 
     if errors:
         print("SELF-TEST FAILED:")
@@ -1110,8 +1191,8 @@ def self_test() -> int:
             print("  - " + error)
         return 1
     print(
-        "SELF-TEST OK: clean fixture, 14 negative cases, "
-        "sidebar generator (34 pages)."
+        "SELF-TEST OK: clean fixture, 19 negative cases, "
+        "sidebar generator (34 pages), page size bounds (59/60/200/201)."
     )
     return 0
 
