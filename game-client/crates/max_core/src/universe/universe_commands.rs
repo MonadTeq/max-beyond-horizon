@@ -15,7 +15,14 @@ impl<D: Dispatcher> GameUniverse<D> {
     /// exactly like `Remote_ReceiveNetPacket` — and the call is not a state
     /// version (`seq` unchanged), so it never shifts the snapshot/CRC.
     pub fn apply_now(&mut self, command: Command) -> ApplyOutcome {
-        events::apply_command(&mut self.state, &command)
+        let outcome = events::apply_command(&mut self.state, &command);
+        #[cfg(feature = "telemetry")]
+        crate::telemetry::record_command_processed(
+            crate::telemetry::command_kind_label(command.kind()),
+            matches!(outcome, ApplyOutcome::Applied),
+        );
+
+        outcome
     }
     /// Applies the already queued commands — the **FSM/config boundary** (§5).
     ///
@@ -53,6 +60,12 @@ impl<D: Dispatcher> GameUniverse<D> {
     pub fn apply_state_sync(&mut self, packet: &StateSyncPacket) -> ApplyOutcome {
         let outcome = events::apply_state_sync(&mut self.state, packet);
         self.seq += 1;
+        #[cfg(feature = "telemetry")]
+        crate::telemetry::record_command_processed(
+            crate::telemetry::STATE_SYNC_COMMAND_TYPE,
+            matches!(outcome, ApplyOutcome::Applied),
+        );
+
         outcome
     }
     /// Applies a barrier-consent packet (`00`/`52`/`45`) immediately — the **FSM
@@ -63,6 +76,11 @@ impl<D: Dispatcher> GameUniverse<D> {
     /// version is bumped, as for any observable state change.
     pub fn apply_barrier(&mut self, command: &Command) -> ApplyOutcome {
         let outcome = events::apply_command(&mut self.state, command);
+        #[cfg(feature = "telemetry")]
+        crate::telemetry::record_command_processed(
+            crate::telemetry::command_kind_label(command.kind()),
+            matches!(outcome, ApplyOutcome::Applied),
+        );
         if outcome == ApplyOutcome::Applied {
             self.seq += 1;
         }

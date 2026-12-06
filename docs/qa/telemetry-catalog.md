@@ -38,7 +38,7 @@ compiled behind the `telemetry` feature (default OFF).
   not on the private `GameState` methods.
 - The verification tests live in
   [`../../game-client/crates/max_app/tests/telemetry.rs`](../../game-client/crates/max_app/tests/telemetry.rs)
-  (category `telemetry`, `PR-T-001`–`PR-T-009`); the
+  and its `support/` modules (category `telemetry`, `PR-T-001`–`PR-T-011`); the
   `tests/telemetry` category is their navigational pointer.
 
 ## 2. Non-negotiable rules (A8)
@@ -69,13 +69,26 @@ flat during a match.
 
 | Metric | Type | Attributes | Semantics / update point | Status |
 |---|---|---|---|---|
-| `game_tick_duration_seconds` | histogram (`f64`, seconds) | `phase` (`begin`/`orders`) | wall time around the public facade: `begin` is the whole `GameUniverse::tick` call and `orders` is the `GameUniverse::process_orders` call ([`universe_lifecycle.rs`](../../game-client/crates/max_core/src/universe/universe_lifecycle.rs#L222), [`universe_turn.rs`](../../game-client/crates/max_core/src/universe/universe_turn.rs#L144)); the `economy`/`end` sub-phases remain planned | implemented |
+| `game_tick_duration_seconds` | histogram (`f64`, seconds) | `phase` (`begin`/`orders`) | wall time around the public facade: `begin` is the whole `GameUniverse::tick` call and `orders` is the `GameUniverse::process_orders` call ([`universe_lifecycle.rs`](../../game-client/crates/max_core/src/universe/universe_lifecycle.rs#L222), [`universe_turn.rs`](../../game-client/crates/max_core/src/universe/universe_turn.rs#L144)); explicit sub-second buckets (§3.1); the `economy`/`end` sub-phases remain planned | implemented |
 | `units_active` | gauge (`u64`) | `team` (`red`/`green`/`blue`/`gray`/`alien`) | re-derived from the unit lists at the end of every facade `tick` and recorded once per team slot ([`universe_lifecycle.rs`](../../game-client/crates/max_core/src/universe/universe_lifecycle.rs#L228)); no `unit_class` attribute in the shipped version | implemented |
-| `commands_processed_total` | counter (`u64`) | `type` (the `Command`/`PacketKind` discriminator, snake_case), `accepted` (`true`/`false`) | incremented in the dispatcher apply/reject path ([`max_core/src/telemetry.rs`](../../game-client/crates/max_core/src/telemetry.rs#L134)); no `source` attribute in the shipped version | implemented |
+| `commands_processed_total` | counter (`u64`) | `type` (the `Command`/`PacketKind` discriminator, snake_case; `state_sync` for packet 54), `accepted` (`true`/`false`) | incremented once per command on both command channels: the dispatcher apply/reject path ([`max_core/src/telemetry.rs`](../../game-client/crates/max_core/src/telemetry.rs#L152)) and the immediate entry `GameUniverse::apply_now`/`apply_barrier`/`apply_state_sync` ([`universe_commands.rs`](../../game-client/crates/max_core/src/universe/universe_commands.rs#L17)); no `source` attribute in the shipped version | implemented |
 | `ai_strategy_switches_total` | counter (`u64`) | `team`, `from` (the `AiStrategy` discriminant), `to` | incremented when `AiPlayer::select_strategy` changes the strategy ([`strategy_choice.rs`](../../game-client/crates/max_core/src/ai/strategy/strategy_choice.rs#L374)); the driver-layer `evaluate_strategy` counterpart is not implemented yet | implemented (in-sim selection) |
 
-The SDK's default histogram buckets are used; the earlier "1 ms → 1 s, ×2
-steps" proposal was not implemented.
+### 3.1 Tick histogram buckets
+
+`game_tick_duration_seconds` sets the explicit bucket boundaries from
+`max_core::telemetry::TICK_DURATION_BUCKETS_SECONDS` (seconds):
+
+```text
+0.0001, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1
+```
+
+The SDK default buckets started at 0 s with a wide step, so a sub-second tick
+collapsed into one bucket and `histogram_quantile` could not separate cheap
+ticks from expensive ones. The first explicit bucket holds samples up to
+0.0001 s, the last explicit bucket up to 1 s, and the implied `+Inf` bucket
+stays last. The boundaries are part of the catalog: a call site may not pass
+its own (`PR-T-008` asserts the exported bounds).
 
 ## 4. Spans (A8)
 
@@ -134,9 +147,9 @@ dedicated capture test yet.
 
 | Metric/Span | Where instrumented | Attributes | How to verify in a test | Status |
 |---|---|---|---|---|
-| `game_tick_duration_seconds` | facade around `GameUniverse::tick` (`begin`) and `GameUniverse::process_orders` (`orders`) | `phase` | `PR-T-008` `tick_duration_histogram_records_the_begin_and_orders_phases`: the `ManualReader` snapshot has one positive `begin` sample and one positive `orders` sample, each with `phase` as the only attribute | implemented, tested |
+| `game_tick_duration_seconds` | facade around `GameUniverse::tick` (`begin`) and `GameUniverse::process_orders` (`orders`) | `phase` | `PR-T-008` `tick_duration_histogram_records_the_begin_and_orders_phases`: the `ManualReader` snapshot has one positive `begin` sample and one positive `orders` sample, each with `phase` as the only attribute and the catalog's explicit bucket bounds (§3.1) | implemented, tested |
 | `units_active` | end of every facade `tick`, re-derived from the unit lists | `team` | `PR-T-007` `units_active_gauge_tracks_spawn_and_destruction`: spawn an extra red tank → `red=2`, destroy it → `red=1`, green stays `1` | implemented, tested |
-| `commands_processed_total` | the dispatcher apply/reject path | `type`, `accepted` | `PR-T-006` `commands_counter_grows_by_n`: 7 submitted seeds → `+7`; the `type`/`accepted` attributes are present | implemented, tested |
+| `commands_processed_total` | the dispatcher apply/reject path and the immediate channel (`apply_now`/`apply_barrier`/`apply_state_sync`) | `type`, `accepted` | `PR-T-006` `commands_counter_grows_by_n`: 7 submitted seeds → `+7`; the `type`/`accepted` attributes are present. `PR-T-011` `immediate_channel_commands_are_counted`: 3 `apply_now` seeds → `type=seed, accepted=true` `+3`; a rejected `apply_state_sync` → `type=state_sync, accepted=false` `+1` | implemented, tested |
 | `ai_strategy_switches_total` | `AiPlayer::select_strategy` | `team`, `from`, `to` | `PR-T-009` `strategy_switch_counter_records_the_transition`: a forced `Missiles` selection records one `random → missiles` transition for `red` | implemented, tested |
 | `game.tick` span | `GameUniverse::tick` (public facade) | `tick_number`, `active_team` | `PR-T-002` `debug_run_emits_exactly_the_cataloged_spans`: the DEBUG span-name set is exactly `game.tick` + `game.process_orders`, and the tick span has a positive duration | implemented, tested |
 | `game.process_orders` span | `GameUniverse::process_orders` (public facade) | `tick_number`, `active_team`, `list_kind` | the same `PR-T-002` span-set gate; no private-method span may appear | implemented, tested |
@@ -156,7 +169,7 @@ dedicated capture test yet.
 3. The export row uses a local `TcpListener` HTTP receiver; the test parses the
    request line and body, so it asserts the exact OTLP path and metric name.
 4. CI gate: `cargo nextest run --profile telemetry --features telemetry` runs
-   `PR-T-001`–`PR-T-009`; the same seeded scenario with and without the DEBUG
+   `PR-T-001`–`PR-T-011`; the same seeded scenario with and without the DEBUG
    layers must produce identical `snapshot_bytes`/`state_digest` (`PR-T-003`).
 5. The metrics are installed process-globally; the tests serialize that
    installation with a test lock, so a plain `cargo test` run is safe too.

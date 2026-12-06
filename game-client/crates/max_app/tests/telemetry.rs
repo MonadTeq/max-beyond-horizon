@@ -12,7 +12,11 @@
 //! * the same seeded scenario with and without the `DEBUG` telemetry layers
 //!   produces byte-identical `snapshot_bytes`/`state_digest` (§11.4.3);
 //! * `commands_processed_total` grows by exactly the submitted command count
-//!   and carries the catalog attributes (§6);
+//!   and carries the catalog attributes (§6); the immediate channel
+//!   (`apply_now`/`apply_state_sync`) feeds the same counter;
+//! * `game_tick_duration_seconds` uses the catalog's explicit sub-second
+//!   buckets, so the p95 separates ticks instead of collapsing them into the
+//!   SDK default wide bucket;
 //! * the exported resource carries `service.name = maxgame` — the Prometheus
 //!   job label and the Tempo `rootServiceName` of the client (§11.7.4).
 //!
@@ -348,6 +352,12 @@ fn tracing_is_neutral_to_the_crc() {
 #[path = "support/telemetry_metrics.rs"]
 mod metrics;
 
+/// PR-T-011 lives in its own support module so this file stays under the
+/// 800-raw-line test limit (Ar8/D11); it runs in the same `telemetry` binary.
+#[cfg(feature = "telemetry")]
+#[path = "support/telemetry_immediate.rs"]
+mod immediate_tests;
+
 /// PR-T-006: the `commands_processed_total` counter grows by exactly the
 /// submitted count and carries the catalog's `type`/`accepted` attributes.
 #[cfg(feature = "telemetry")]
@@ -440,6 +450,8 @@ fn tick_duration_histogram_records_the_begin_and_orders_phases() {
     let snapshot = metrics::collect(&reader);
     let points =
         metrics::histogram_points(&snapshot, max_core::telemetry::GAME_TICK_DURATION_SECONDS);
+    let bounds =
+        metrics::histogram_bounds(&snapshot, max_core::telemetry::GAME_TICK_DURATION_SECONDS);
 
     for phase in ["begin", "orders"] {
         let (attrs, count, sum) = points
@@ -453,6 +465,18 @@ fn tick_duration_histogram_records_the_begin_and_orders_phases() {
             attrs.len(),
             1,
             "the catalog's only histogram attribute is phase, got {attrs:?}"
+        );
+
+        // PR-T-008: the explicit sub-second buckets are the catalog's, so
+        // `histogram_quantile` can tell a cheap tick from an expensive one.
+        let (_, bucket_bounds) = bounds
+            .iter()
+            .find(|(attrs, _)| metrics::attr(attrs, "phase") == Some(phase))
+            .unwrap_or_else(|| panic!("no bucket bounds for phase {phase}"));
+        assert_eq!(
+            bucket_bounds.as_slice(),
+            max_core::telemetry::TICK_DURATION_BUCKETS_SECONDS.as_slice(),
+            "phase {phase} must use the catalog's explicit bucket boundaries"
         );
     }
 }

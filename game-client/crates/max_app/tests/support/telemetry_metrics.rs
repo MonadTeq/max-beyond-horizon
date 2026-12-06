@@ -145,3 +145,27 @@ pub fn histogram_points(
 
     points
 }
+
+/// `(attributes, upper bounds)` of one histogram (the implied `+Inf` excluded).
+pub fn histogram_bounds(
+    metrics: &ResourceMetrics,
+    name: &str,
+) -> Vec<(Vec<(String, String)>, Vec<f64>)> {
+    let mut points = Vec::new();
+
+    for scope in &metrics.scope_metrics {
+        for metric in &scope.metrics {
+            if metric.name != name {
+                continue;
+            }
+
+            if let Some(histogram) = metric.data.as_any().downcast_ref::<Histogram<f64>>() {
+                for point in &histogram.data_points {
+                    points.push((attributes(&point.attributes), point.bounds.clone()));
+                }
+            }
+        }
+    }
+
+    points
+}

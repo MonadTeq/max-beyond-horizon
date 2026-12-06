@@ -28,6 +28,23 @@ pub const COMMANDS_PROCESSED_TOTAL: &str = "commands_processed_total";
 /// `ai_strategy_switches_total` — counter of `AiStrategy` transitions.
 pub const AI_STRATEGY_SWITCHES_TOTAL: &str = "ai_strategy_switches_total";
 
+/// Explicit upper bounds (seconds) of the `game_tick_duration_seconds` buckets.
+///
+/// The SDK default buckets start at 0 s with a wide step, so a sub-second tick
+/// collapsed into a single bucket and `histogram_quantile` could not separate
+/// cheap ticks from expensive ones. These boundaries give the sub-second range
+/// the resolution the p95 gate needs; the implied `+Inf` bucket stays last.
+pub const TICK_DURATION_BUCKETS_SECONDS: [f64; 12] = [
+    0.0001, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0,
+];
+
+/// The `type` label of packet 54 (a state sync) on the immediate channel.
+///
+/// Packet 54 is authoritative state, not a `Command`, so it has no
+/// [`crate::input::PacketKind`]; the immediate entry records it under this
+/// catalog value instead of forking the counter.
+pub const STATE_SYNC_COMMAND_TYPE: &str = "state_sync";
+
 /// The catalog team label (`red`/`green`/`blue`/`gray`/`alien`).
 ///
 /// A bounded attribute value: the team index is the only input, so the metric
@@ -108,6 +125,7 @@ pub(crate) fn record_tick_duration(phase: &'static str, seconds: f64) {
         .f64_histogram(GAME_TICK_DURATION_SECONDS)
         .with_description("Wall time of one GameUniverse::tick call")
         .with_unit("s")
+        .with_boundaries(TICK_DURATION_BUCKETS_SECONDS.to_vec())
         .build();
     histogram.record(seconds, &[KeyValue::new("phase", phase)]);
 }

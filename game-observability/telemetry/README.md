@@ -136,8 +136,11 @@ The dashboard reads the four catalog metrics directly from Prometheus:
 | Service health | `up{job="prometheus"}`, `up{job="tempo"}`, active series, samples appended, uptime |
 
 The labels are the catalog attributes: `phase` (`begin`/`orders`), `team`
-(`red`/`green`/`blue`/`gray`/`alien`), `type` (the `PacketKind` discriminant),
-`accepted`, and `from`/`to` (the `AiStrategy` discriminants). Spans
+(`red`/`green`/`blue`/`gray`/`alien`), `type` (the `PacketKind` discriminant,
+plus `state_sync` for packet 54 from the immediate channel), `accepted`, and
+`from`/`to` (the `AiStrategy` discriminants). `game_tick_duration_seconds`
+uses explicit sub-second buckets (0.0001 s … 1 s), so the p95 separates ticks
+instead of collapsing them into a single SDK default bucket. Spans
 `game.tick` and `game.process_orders` are stored in Tempo, not converted into
 extra metrics.
 
