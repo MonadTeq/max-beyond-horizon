@@ -87,12 +87,12 @@ assert screen=InGame
 load turn2.dta
 assert screen=InGame
 assert turn=3
-# 29, а не 20: ИИ теперь ставит площадку **под строителем** (оракул
-# `TaskCreateBuilding::Execute`: сначала TaskMove на площадку, `BeginBuilding` —
-# `BuildOrder` только когда строитель на месте), поэтому его площадки начинают
-# ставиться на своём ходу и дают больше юнитов-декалей. Все 29 есть и в сейве, и
-# после загрузки — потерь нет.
-assert units=29
+# Re-baseline 2026-12-06 (owner decision on fixes 1/3.1): the AI now picks its
+# landing site before the resource pass, so its first construction sites appear on
+# a later turn than in the old world. At turn 3 the world has 26 units (the same
+# count is written to the save and restored by `load`) — the property is that the
+# load loses none of the recorded units, not the old absolute count.
+assert units=26
 shot after-load
 
 # --- Quick save/load в последний слот (S1.3) -----------------------------
@@ -101,22 +101,22 @@ shot after-load
 key alt_s
 key ENTER
 assert turn=3
-assert units=29
+assert units=26
 key alt_l
 key ENTER
 assert screen=InGame
-assert units=29
+assert units=26
 
 # --- Партия после загрузки продолжает играться ---------------------------
 end_turn
 assert screen=InGame
 assert turn>=3
 
-# Итог: сейв/загрузка не сломали цикл хода.
-# 30: строитель ИИ завершает 1x1 MaterialStorage (parent — его `SmallTape`) на
-# следующем ходу: площадка (2 декали) снимается, здание (+1) встаёт. Юниты не
-# потеряны: save/load вернул ровно те же 29, дальше партия играется.
-assert units=30
+# The save/load round trip did not break the turn cycle. In the new world the AI
+# builder's 1x1 MaterialStorage has not completed by the next turn, so the roster
+# stays at the 26 units restored by the load: the check is that no unit is lost
+# and the match keeps advancing, not the old absolute count.
+assert units=26
 
 # --- Выход в главное меню (Quit, `MNUBTN3U` at 243,438) -------------------
 # `saveloadmenu.cpp:525-529`: `GameManager_GameState = GAME_STATE_3_MAIN_MENU`.

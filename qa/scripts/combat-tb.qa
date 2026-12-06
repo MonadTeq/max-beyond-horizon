@@ -115,11 +115,13 @@ end_turn
 # До регресса ход ИИ крутил 12 000 кадров (`LOCAL_AI_TICK_LIMIT`); норма —
 # сотни тиков `Ai_CheckEndTurn` + бой.
 assert endturn-frames<2000
-# Стартовые закупки ИИ (решение владельца 2026-12-03: `AiPlayer::RollTeamMissionSupplies`)
-# дают GREEN армию из 12 юнитов против трёх юнитов сценария; первый ход ИИ
-# заканчивается поражением человека (Mission Failed). Это свойство баланса
-# сценария, а не зависание: ход закрылся за `endturn-frames` тиков. Кадр
-# `after-ai` (снимок карты после хода ИИ) снят с набора: он не боевой и
-# невоспроизводим после смены состава армии ИИ; закрытие хода остаётся
-# проверкой `endturn-frames` здесь и в `sp-tb.qa`.
-assert screen=GameOver
+# Re-baseline 2026-12-06 (owner decision on fixes 1/3.1): the AI picks its landing
+# site before the resource pass (`Ai_SetupStrategy` before
+# `GameManager_PopulateMapWithResources`) and lands on its real site, away from the
+# scenario's site. The GREEN army no longer reaches the scenario's three units on
+# its first turn, so the match continues. The check is the AI turn close and the
+# return of control to the human (the `endturn-frames` check above), not the battle
+# outcome: `GameOver` was a property of the old balance.
+assert screen=InGame
+assert turn=2
+assert team=RED

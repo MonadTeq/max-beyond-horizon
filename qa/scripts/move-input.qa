@@ -87,9 +87,19 @@ assert team=0
 # C++ `GameManager_UpdateGuiControl` сбрасывает выделение на смене хода,
 # поэтому юнит в новой клетке выделяется заново — тем же кликом мыши.
 shot game-turn2
-click 532 178
+# Re-baseline 2026-12-06: a single human keeps the selected unit across the AI
+# turn (`GameManager_GuiSwitchTeam` stores the selection per human team and
+# `GameManager_UpdatePanelButtons` restores it). The pixel click on the already
+# selected Surveyor therefore opens the unit command popup instead of selecting
+# it anew; the selection is asserted first, the popup is closed, and the same
+# click is not treated as a second selection.
 assert selected
+click 532 178
+assert unit-menu=open
 assert unit-pos=24,21
+key ESC
+assert unit-menu=closed
+assert selected
 # Угол — по ходу движения (TC-0933): шаг на восток → angle=2 (`Paths_GetAngle`),
 # а не 0/45° «по инерции» от предыдущего положения.
 assert angle=2
@@ -133,9 +143,15 @@ assert log=Move:
 tick 8
 end_turn
 assert turn>=3
-click 468 178
+# Same restored selection: the click on the already selected unit opens the
+# command popup; close it before the next mouse order.
 assert selected
+click 468 178
+assert unit-menu=open
 assert unit-pos=23,21
+key ESC
+assert unit-menu=closed
+assert selected
 
 # Возврат в (24,21) — итоговая позиция сценария остаётся прежней (сквозная
 # проверка «приказ → движение» для живой мыши).

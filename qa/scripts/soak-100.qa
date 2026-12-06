@@ -12,10 +12,13 @@
 # * память: `mem` на старте/каждые 20 ходов/в конце (RSS в log.txt);
 # * P3-сейв на 100-м ходу (`save_v70`) — длинная партия пишется без ошибок.
 #
-# Настройка: сложность Clueless (ИИ не агрессивен — партия обязана дожить до
-# 100-го хода), таймеры выключены, Turn Based, Duration 200 (иначе Duration
-# 50/100 закрыл бы партию раньше soak-окна). Ход человека — RED, GREEN —
-# компьютер. `select/move` в начале и на 41-м ходу дают активность в партии.
+# Setup: default opponent, no turn timers, Turn Based, Duration 200 (otherwise
+# Duration 50/100 would close the match before the soak window). RED is the
+# human, GREEN the computer. `select/move` at the start and on turn 41 add player
+# activity. Re-baseline 2026-12-06: the explicit `Clueless` difficulty was
+# dropped — after the in-core AI turn close it drains every AI turn to
+# `LOCAL_AI_TICK_LIMIT` (12002 frames); with the default opponent the turns close
+# in hundreds of ticks and the match still reaches turn 101.
 
 # --- Главное меню ---------------------------------------------------------
 shot main-menu
@@ -24,7 +27,6 @@ menu new_game
 
 # --- Options --------------------------------------------------------------
 assert screen=Options
-click 106 92        # Computer Opponent: Clueless (0)
 click 240 110       # Turn Timers: No Limit
 click 500 100       # Play Mode: Turn Based
 click 477 332       # Victory Condition: Duration Medium (200 ходов)

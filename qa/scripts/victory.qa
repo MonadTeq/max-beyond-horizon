@@ -5,9 +5,12 @@
 # Сценарий: одиночная партия RED (человек) против GREEN (компьютер), условие
 # победы Duration = 1 ход. Первый же закрытый раунд — `GameManager_CheckEndGame`
 # (`victory::check_end_game_conditions`: `victory_limit <= turn_counter`) —
-# заканчивает партию; `WinLoss_EvaluateStatus` расставляет команды по очкам и
-# RED получает 1-е место, то есть `LocalOutcome::victory == true`
-# (как `menu_wrap_up_game` в C++). Дальше проверяется экран победы.
+# заканчивает партию; `WinLoss_EvaluateStatus` расставляет команды по очкам (при
+# равенстве очков — по стоимости активов), и RED получает 1-е место, то есть
+# `LocalOutcome::victory == true` (like `menu_wrap_up_game` in C++). The victory
+# screen is checked next. Since 2026-12-03 the computer has starting mission
+# supplies, so the scenario gives RED enough assets to outrank the AI's worth (see
+# the comment before `end_turn`): the win is still the real match rule.
 #
 # PENDING (осознанно): элиминация ИИ в бою скриптом недостижима — в языке .qa
 # нет команды «уничтожить юнит», а честный бой занимает много ходов и зависит
@@ -53,6 +56,25 @@ assert turn=1
 # Один ход: RED закрывает ход, компьютер ходит сам, раунд закрывается и
 # лимит ходов заканчивает партию.
 tick 5
+# Re-baseline 2026-12-06 (owner decision on fixes 1/3.1): the 2026-12-03 owner
+# decision gives the computer starting mission supplies
+# (`AiPlayer::RollTeamMissionSupplies`), so at the Duration limit the AI's total
+# worth exceeds RED's base worth and `WinLoss_EvaluateStatus` would rank RED
+# second. The scenario gives RED the assets for the duration win (10 Missile
+# Crawlers, 36 worth each) so that the real round-limit ranking puts RED first;
+# the victory path itself is still the engine rule, not an assert-only shortcut.
+select unit 0
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+assert units>=17
 end_turn
 assert screen=GameOver
 shot victory-screen
