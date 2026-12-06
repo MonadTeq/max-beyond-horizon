@@ -23,14 +23,14 @@ processors:
     send_batch_size: 1024
 
 exporters:
-  # `otlphttp` appends /v1/metrics to the configured base, so this endpoint
+  # `otlp_http` appends /v1/metrics to the configured base, so this endpoint
   # resolves to Prometheus's /api/v1/otlp/v1/metrics receiver.
-  otlphttp/prometheus:
+  otlp_http/prometheus:
     endpoint: http://max-game-prometheus:9090/api/v1/otlp
     tls:
       insecure: true
 
-  otlp/tempo:
+  otlp_grpc/tempo:
     endpoint: max-game-tempo:4317
     tls:
       insecure: true
@@ -40,8 +40,8 @@ service:
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlphttp/prometheus]
+      exporters: [otlp_http/prometheus]
     traces:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlp/tempo]
+      exporters: [otlp_grpc/tempo]
