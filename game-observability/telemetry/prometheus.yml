@@ -1,0 +1,26 @@
+# Prometheus for M.A.X.: Beyond Rust Horizon.
+#
+# The OTLP receiver is enabled by `--web.enable-otlp-receiver` in
+# docker-compose.yml; it serves /api/v1/otlp/v1/metrics on port 9090.
+# max-game-otlp translates the game's /v1/metrics to that path, so no
+# pushgateway or scrape job for the game is needed: the client pushes.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    stack: max-game-telemetry
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+        labels:
+          service: max-game-prometheus
+
+  # Tempo exposes its own metrics on the HTTP query port; `up{job="tempo"}`
+  # feeds the service-health panel of the provisioned dashboard.
+  - job_name: tempo
+    static_configs:
+      - targets: ["max-game-tempo:3200"]
+        labels:
+          service: max-game-tempo

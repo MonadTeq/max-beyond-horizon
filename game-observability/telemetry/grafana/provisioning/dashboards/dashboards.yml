@@ -1,0 +1,16 @@
+# Dashboard provider: loads every JSON file under /var/lib/grafana/dashboards
+# (the compose file mounts ./grafana/dashboards there read-only).
+apiVersion: 1
+
+providers:
+  - name: max-game
+    orgId: 1
+    folder: M.A.X.
+    folderUid: max-game
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

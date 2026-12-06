@@ -1,0 +1,39 @@
+# Minimal Grafana Tempo 2.x configuration for local trace storage.
+#
+# max-game-otlp forwards the game's /v1/traces over OTLP/gRPC to 4317; the
+# OTLP/HTTP receiver on 4318 stays available for direct local probes.
+# The query API on 3200 is what the Grafana Tempo datasource talks to.
+server:
+  http_listen_port: 3200
+  grpc_listen_port: 9095
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+
+storage:
+  trace:
+    backend: local
+    local:
+      path: /var/tempo/blocks
+    wal:
+      path: /var/tempo/wal
+
+compactor:
+  compaction:
+    block_retention: 24h
+
+# No span-derived metrics are generated: the dashboard reads the game's own
+# OTLP metrics from Prometheus. The empty list records that choice explicitly.
+overrides:
+  defaults:
+    metrics_generator:
+      processors: []
+
+usage_report:
+  reporting_enabled: false

@@ -1,0 +1,75 @@
+# M.A.X.: Beyond Rust Horizon — local game telemetry stack.
+#
+# The client speaks OTLP/HTTP to ONE base endpoint and appends `/v1/metrics`
+# and `/v1/traces` (max_app::telemetry::TelemetryConfig). Prometheus serves its
+# OTLP receiver only at `/api/v1/otlp/v1/metrics`, while Tempo serves traces at
+# `/v1/traces`, so max-game-otlp is the single front door that splits the two
+# signals. See README.md, "Why the OTLP collector is the front door".
+name: max-game-telemetry
+
+services:
+  max-game-prometheus:
+    image: prom/prometheus:v3.16.0
+    container_name: max-game-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-otlp-receiver
+      - --web.enable-lifecycle
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - max-game-prometheus-data:/prometheus
+    restart: unless-stopped
+
+  max-game-tempo:
+    image: grafana/tempo:2.10.10
+    container_name: max-game-tempo
+    command: ["-config.file=/etc/tempo.yml"]
+    ports:
+      - "3200:3200"   # Tempo query API (Grafana datasource)
+      - "4317:4317"   # OTLP/gRPC receiver
+      - "4318:4318"   # OTLP/HTTP receiver
+    volumes:
+      - ./tempo.yml:/etc/tempo.yml:ro
+      - max-game-tempo-data:/var/tempo
+    restart: unless-stopped
+
+  # OTLP front door: the game posts both signals to http://localhost:7070.
+  max-game-otlp:
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    container_name: max-game-otlp
+    command: ["--config=/etc/otel-collector.yml"]
+    ports:
+      - "7070:4318"   # game --metrics-endpoint 7070 (OTLP/HTTP)
+    volumes:
+      - ./otel-collector.yml:/etc/otel-collector.yml:ro
+    depends_on:
+      - max-game-prometheus
+      - max-game-tempo
+    restart: unless-stopped
+
+  max-game-grafana:
+    image: grafana/grafana:13.0.14
+    container_name: max-game-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - max-game-grafana-data:/var/lib/grafana
+    depends_on:
+      - max-game-prometheus
+      - max-game-tempo
+    restart: unless-stopped
+
+volumes:
+  max-game-prometheus-data:
+  max-game-tempo-data:
+  max-game-grafana-data:

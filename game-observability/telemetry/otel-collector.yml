@@ -1,0 +1,47 @@
+# OTLP front door for the game client.
+#
+# The client posts both signals to one base (default http://localhost:7070):
+#   /v1/metrics -> Prometheus OTLP receiver (/api/v1/otlp/v1/metrics)
+#   /v1/traces  -> Tempo OTLP receiver      (/v1/traces)
+# Routing both here keeps the game's default endpoint and Prometheus's
+# documented OTLP path untouched.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+      grpc:
+        endpoint: 0.0.0.0:4317
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+    spike_limit_mib: 64
+  batch:
+    timeout: 5s
+    send_batch_size: 1024
+
+exporters:
+  # `otlphttp` appends /v1/metrics to the configured base, so this endpoint
+  # resolves to Prometheus's /api/v1/otlp/v1/metrics receiver.
+  otlphttp/prometheus:
+    endpoint: http://max-game-prometheus:9090/api/v1/otlp
+    tls:
+      insecure: true
+
+  otlp/tempo:
+    endpoint: max-game-tempo:4317
+    tls:
+      insecure: true
+
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/prometheus]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp/tempo]
