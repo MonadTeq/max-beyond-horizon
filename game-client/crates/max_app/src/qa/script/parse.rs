@@ -121,6 +121,8 @@ pub(crate) fn parse_command(source: &str) -> Result<Command, String> {
         "players" => parse_players(rest),
         "select" => parse_select(rest),
         "move" => parse_move(rest),
+        "hover" => parse_hover(rest),
+        "nofow" | "no_fow" => parse_nofow(rest),
         "mobilize" | "cargo" => parse_mobilize(rest),
         "landing" => parse_landing(rest),
         "build" => parse_build(rest),

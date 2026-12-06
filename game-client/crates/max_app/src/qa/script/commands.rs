@@ -295,6 +295,18 @@ pub enum Command {
     /// `move near refused` — a right click on an adjacent cell **without** an order:
     /// a refusal is expected (`CURSOR_UNIT_NO_GO`, a builder in `BUILD_IN_PROGRESS`).
     MoveNearRefused,
+    /// `hover grid X Y` — move the pointer to the center of a map cell without a
+    /// click: the hover pick and the bottom description strip follow the pointer
+    /// exactly as for a live mouse (`game_manager.cpp:4215-4235`).
+    HoverGrid(i16, i16),
+    /// `hover center` — move the pointer to the center of the map viewport
+    /// (after a camera command such as `select`/`click enemy` this hovers the
+    /// centered cell) without a click.
+    HoverCenter,
+    /// `nofow on|off` — the debug observation mode `GameManager_AllVisible`
+    /// (`--no-fow`): draw every unit and the minimap without the fog of war.
+    /// Presentation only; the simulation state is untouched.
+    NoFow(bool),
     /// `launch near` / `launch grid X Y` — bringing a ready unit out of a factory:
     /// a right click on the adjacent cell gives `ORDER_ACTIVATE` **to the factory**
     /// (`CURSOR_ACTIVATE`, `game_manager.cpp:6918-6926`), and

@@ -1,0 +1,53 @@
+# visual-fix-ai-landing.qa — the computer landing site at match start (owner item 1).
+#
+# After the setup-order fix (`fix(setup): choose the AI landing site before the
+# resource pass`) the computer's Mining Station and Power Generator must stand
+# on dry land. The scenario starts a one-computer Turn Based match, records the
+# player's starting view, then reveals the computer base with the debug
+# observation mode (`nofow on`, the client's `--no-fow` / `GameManager_AllVisible`)
+# and centers the camera on the computer's Mining Station.
+#
+#   cargo run -q -p max_app --no-default-features --example qa_run -- \
+#       ../qa/scripts/visual-fix-ai-landing.qa ../qa/out/visual-fixes
+#
+# The starting roster: one Mining Station, one Power Generator and one
+# Constructor per playing team, so the >=2 counts prove the computer own ones.
+
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110       # Turn Timers: No Limit
+click 500 100       # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+key ENTER
+assert screen=InGame
+assert turn=1
+assert team=RED
+tick 5
+
+# The real player view at turn 1 (the RED base on the same map).
+shot ai-landing-player-start
+
+assert unit-count Mining Station>=2
+assert unit-count Power Generator>=2
+assert unit-count Constructor>=2
+
+# Debug observation: the computer base is outside the player's scan.
+nofow on
+# `click enemy` centers the camera on the foreign Mining Station without an
+# own selection; `hover center` then reads the unit under the pointer, so the
+# strip names the building in the frame.
+click enemy Mining Station
+hover center
+shot ai-landing-ai-base

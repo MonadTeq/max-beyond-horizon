@@ -1,0 +1,56 @@
+# visual-fix-debris-hover.qa — the bottom description strip over wreckage (owner item 4).
+#
+# The scenario hovers a real unit first (the starting Mining Station) and then a
+# LargeRubble placed next to the base. The strip must keep the unit name in the
+# first case and stay empty over the wreckage: `GameManager_GetWindowCursor`
+# (`game_manager.cpp:4215-4235`) reads `Access_GetTeamUnit`/`Access_GetEnemyUnit`
+# with `SELECTABLE` and `order != ORDER_IDLE`; rubble is `STATIONARY` without
+# `SELECTABLE` and is deployed `ORDER_IDLE` (`units_manager.cpp:3678/3769`).
+#
+#   cargo run -q -p max_app --no-default-features --example qa_run -- \
+#       ../qa/scripts/visual-fix-debris-hover.qa ../qa/out/visual-fixes
+#
+# Turn Based + No Limit, RED human, GREEN computer.
+
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110       # Turn Timers: No Limit
+click 500 100       # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+key ENTER
+assert screen=InGame
+assert turn=1
+tick 5
+
+# --- Control 1: the strip names a selected unit (cursor off the map) ---------
+# `select type` clicks the stationary starting mine; with `cursor_grid == None`
+# the strip falls back to the selected unit (`panel.rs:357-366`).
+select type Mining Station
+shot debris-control-selected-mine
+
+# --- Control 2: the same unit under the pointer ------------------------------
+# The camera is centered on the mine by `select type`; `hover` puts the pointer
+# on the mine cell, so the strip reads the pick under the cursor.
+hover grid 22 22
+shot debris-control-hover-mine
+
+# --- The wreckage: a LargeRubble on the snow next to the base ----------------
+# QA-only placement (`spawn at`): the rubble is a real UnitInfo with the
+# `LRGRUBLE` type, no `SELECTABLE` flag and `ORDER_IDLE`, exactly like the
+# wreckage a destroyed unit leaves.
+spawn at 19 21 LargeRubble
+assert unit-count LargeRubble>=1
+hover grid 19 21
+shot debris-hover-rubble

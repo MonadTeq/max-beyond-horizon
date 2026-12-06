@@ -544,6 +544,19 @@ impl QaRunner {
         self.detail = Some(format!("{} ({bytes} байт V70)", path.display()));
         Ok(Flow::Continue)
     }
+    /// `nofow on|off` — the debug `GameManager_AllVisible` observation mode:
+    /// the renderer and the minimap draw every unit regardless of the fog of war.
+    /// Presentation only; the saved state and the digest are untouched.
+    pub(crate) fn no_fow(&mut self, enabled: bool) -> Result<Flow, String> {
+        self.app.set_no_fow(enabled);
+        self.detail = Some(if enabled {
+            "fog of war off (debug observation)".to_string()
+        } else {
+            "fog of war on".to_string()
+        });
+
+        Ok(Flow::Continue)
+    }
     pub(crate) fn load(&mut self, name: &str) -> Result<Flow, String> {
         let out_path = self.config.out_dir.join(name);
         let data_path = self.config.data_dir.join(name);

@@ -139,6 +139,49 @@ impl QaRunner {
 
         self.move_point(frame_x, frame_y, &format!("move grid {x} {y}"))
     }
+    /// `hover grid X Y` — move the pointer over the center of a map cell
+    /// **without** a click. The camera centers on the cell first, so the point is
+    /// always inside the map area; the panels' cursor cell and the bottom
+    /// description strip then read the pick under the pointer exactly as for a
+    /// live mouse (`game_manager.cpp:4215-4235`).
+    pub(crate) fn hover_grid(&mut self, x: i16, y: i16) -> Result<Flow, String> {
+        let target = Point::new(x, y);
+
+        self.app.viewport_mut().center_on_grid(target.x, target.y);
+
+        let (screen_x, screen_y) = hud::tile_center(&self.app.map_viewport(), target);
+        let (frame_x, frame_y) = (
+            screen_x + layout::MAIN_MAP.ulx,
+            screen_y + layout::MAIN_MAP.uly,
+        );
+
+        if !layout::MAIN_MAP.contains(frame_x, frame_y) {
+            return Err(format!(
+                "hover grid {x} {y}: клетка вне видимой области карты (курсор ({frame_x}, {frame_y}))"
+            ));
+        }
+
+        self.send(InputEvent::MouseMove(frame_x, frame_y))?;
+
+        let cursor = self.app.hud().panels.cursor_grid;
+        self.detail = Some(format!("курсор над клеткой {cursor:?}"));
+
+        Ok(Flow::Continue)
+    }
+    /// `hover center` — move the pointer to the center of the map viewport
+    /// without a click. After a camera command (`select …`/`click enemy …`) the
+    /// center cell is the centered unit, so the description strip picks it.
+    pub(crate) fn hover_center(&mut self) -> Result<Flow, String> {
+        let frame_x = layout::MAIN_MAP.ulx + layout::MAIN_MAP.width / 2;
+        let frame_y = layout::MAIN_MAP.uly + layout::MAIN_MAP.height / 2;
+
+        self.send(InputEvent::MouseMove(frame_x, frame_y))?;
+
+        let cursor = self.app.hud().panels.cursor_grid;
+        self.detail = Some(format!("курсор в центре, клетка {cursor:?}"));
+
+        Ok(Flow::Continue)
+    }
     /// Order to an adjacent free cell (like a player with the mouse).
     ///
     /// Iterates the neighbors of the selected unit in a deterministic order and

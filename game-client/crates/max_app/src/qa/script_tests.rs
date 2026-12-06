@@ -261,6 +261,14 @@ fn high_level_commands_are_parsed() {
     assert_eq!(one("move 468 306"), Command::Move(468, 306));
     assert_eq!(one("move grid 24 25"), Command::MoveGrid(24, 25));
     assert_eq!(one("move near"), Command::MoveNear);
+    assert_eq!(one("hover grid 28 28"), Command::HoverGrid(28, 28));
+    assert_eq!(one("hover center"), Command::HoverCenter);
+    assert_eq!(one("nofow on"), Command::NoFow(true));
+    assert!(
+        parse_script("hover grid 112 0\n").is_err(),
+        "outside the map"
+    );
+    assert!(parse_script("hover 100 100\n").is_err(), "grid is required");
     assert_eq!(one("end_turn"), Command::EndTurn);
 }
 

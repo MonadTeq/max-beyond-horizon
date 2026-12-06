@@ -1,0 +1,36 @@
+# visual-fix-mission1-storage.qa — mission 1 (SAVE1.CAM), the stored working
+# frames of the powered storage buildings (owner item 5).
+#
+# `SAVE1.CAM` stores `image_index = image_base + 1` for the AWAIT storage
+# buildings of team 1 (DOCK 29,37; HANGAR 26,28; DEPOT 28,28), i.e. the
+# "working" frame of `UnitsManager_ProcessOrderPowerOn` (`units_manager.cpp:2945`).
+# The renderer draws that stored frame (`unitinfo.cpp:3138-3141`; the port rule
+# in `render/frames.rs`, `stored_on_frame`). The player of the mission is RED,
+# so team 1's base lies outside the player's scan: the debug observation mode
+# (`nofow on`, the client's `--no-fow` / `GameManager_AllVisible`) is used to
+# inspect the stored frames. It is presentation-only and does not change the
+# simulation state.
+#
+#   cargo run -q -p max_app --no-default-features --example qa_run -- \
+#       ../qa/scripts/visual-fix-mission1-storage.qa ../qa/out/visual-fixes
+
+load SAVE1.CAM
+assert screen=InGame
+assert team=RED
+tick 5
+
+# The real player view (fog on): the RED starting base.
+shot mission1-start-player-base
+
+# Debug observation: every unit is drawn, including the GREEN storage base.
+nofow on
+
+# The naval dock stores the on-frame too; it stands on the coast at (29,37).
+hover grid 29 37
+shot mission1-dock-working
+
+# The hangar and the depot share the 2x2 storage cluster at (26,28)/(28,28).
+hover grid 26 28
+shot mission1-hangar-working
+hover grid 28 28
+shot mission1-depot-working

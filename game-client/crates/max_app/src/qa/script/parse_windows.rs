@@ -443,3 +443,36 @@ pub(crate) fn parse_move(rest: &str) -> Result<Command, String> {
         }
     }
 }
+
+/// `hover grid X Y` — move the pointer over a map cell without a click.
+pub(crate) fn parse_hover(rest: &str) -> Result<Command, String> {
+    let parts: Vec<&str> = rest.split_whitespace().collect();
+
+    match parts.as_slice() {
+        [word] if word.eq_ignore_ascii_case("center") => Ok(Command::HoverCenter),
+        [word, x, y] if word.eq_ignore_ascii_case("grid") => {
+            let x = parse_i32(x, "hover grid X")?;
+            let y = parse_i32(y, "hover grid Y")?;
+
+            if !(0..112).contains(&x) || !(0..112).contains(&y) {
+                return Err(format!("hover grid: клетка ({x}, {y}) вне карты 112×112"));
+            }
+
+            Ok(Command::HoverGrid(x as i16, y as i16))
+        }
+        _ => Err(format!(
+            "hover: ожидалось «hover grid X Y» или «hover center», получено «{rest}»"
+        )),
+    }
+}
+
+/// `nofow on|off` — the debug `GameManager_AllVisible` observation mode.
+pub(crate) fn parse_nofow(rest: &str) -> Result<Command, String> {
+    match rest.trim().to_ascii_lowercase().as_str() {
+        "on" => Ok(Command::NoFow(true)),
+        "off" => Ok(Command::NoFow(false)),
+        other => Err(format!(
+            "nofow: ожидалось «nofow on» или «nofow off», получено «{other}»"
+        )),
+    }
+}
