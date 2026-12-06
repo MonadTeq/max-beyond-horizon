@@ -11,6 +11,13 @@ description = "M.A.X. Rust client: core + net + assets + render in one headless-
 name = "maxgame"
 path = "src/main.rs"
 
+# The QA CLI parser carries unit tests; cargo does not test examples by default,
+# so `test = true` keeps `cargo nextest run` (the CI standard) covering them.
+[[example]]
+name = "qa_run"
+path = "examples/qa_run.rs"
+test = true
+
 [dependencies]
 max_core = { path = "../max_core" }
 # The modular-AI injection layer (`ai-plugin-design.md` §3.2): the local match hosts

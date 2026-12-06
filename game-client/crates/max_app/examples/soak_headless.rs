@@ -8,6 +8,12 @@
 //! # the tick profile and memory go both to stdout and to ../qa/out/soak-headless/soak.txt
 //! ```
 //!
+//! Telemetry (`--debug-trace`, Ar9): installs the OTLP exporter stack and keeps
+//! its guard for the whole soak, so every span and metric is flushed before the
+//! process exits. The stack exists only in a `telemetry` build; without the
+//! feature the flags warn and the soak continues as usual. Observation only —
+//! the game state and its CRC are untouched.
+//!
 //! What it does: brings up `App` with the real game data, plays a local
 //! `LocalSetup` game (RED is human, N computers, Duration 200, the timer
 //! is off, difficulty `--opponent`), closing every turn with
@@ -21,6 +27,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use max_app::{run_soak, App, AppConfig, AppMode, SoakOptions};
+use telemetry_session::TelemetrySession;
+
+#[path = "common/telemetry_session.rs"]
+mod telemetry_session;
 
 const USAGE: &str = "\
 Использование: soak_headless [опции]
@@ -35,6 +45,13 @@ const USAGE: &str = "\
   --opponent N     сложность ИИ 0..=5 (по умолчанию 0 — самая простая)
   --dt-ms F        dt кадра в миллисекундах (по умолчанию 16.667 = 60 Гц)
   --mode M         режим игры: tb|turn-based (по умолчанию) или sim|simultaneous
+  --debug-trace    включить телеметрию (спаны DEBUG + метрики каталога;
+                   OTLP только в сборке с feature telemetry, без фичи —
+                   предупреждение и обычный прогон). Наблюдение only:
+                   snapshot/CRC не меняются
+  --metrics-endpoint N
+                   порт OTLP HTTP-экспортёра (7070; MAXBRH_OTLP_ENDPOINT
+                   задаёт полный адрес). Действует только с --debug-trace
   --quiet          не печатать строки ходов в stdout
   -h, --help       эта справка
 ";
@@ -52,6 +69,8 @@ fn main() -> ExitCode {
     let mut assets_dir = repo_root().join("assets");
     let mut quiet = false;
     let mut dt_ms: f32 = options.dt * 1000.0;
+    let mut debug_trace = false;
+    let mut metrics_endpoint = max_app::telemetry::DEFAULT_METRICS_PORT;
 
     let mut args = std::env::args().skip(1);
 
@@ -107,6 +126,11 @@ fn main() -> ExitCode {
                 }
                 _ => return usage_error("--mode требует tb или sim"),
             },
+            "--debug-trace" => debug_trace = true,
+            "--metrics-endpoint" => match args.next().map(|value| value.parse::<u16>()) {
+                Some(Ok(port)) if port > 0 => metrics_endpoint = port,
+                _ => return usage_error("--metrics-endpoint требует порт 1..=65535"),
+            },
             other => return usage_error(&format!("неизвестный аргумент «{other}»")),
         }
     }
@@ -123,6 +147,11 @@ fn main() -> ExitCode {
         .with_assets_dir(&assets_dir)
         .with_mode(AppMode::Demo)
         .with_autosave(false);
+
+    // The session keeps the exporter guard and the runtime it was initialized
+    // on alive until the soak returns; the guard flushes before the runtime
+    // shuts down.
+    let _telemetry = TelemetrySession::start("soak_headless", debug_trace, metrics_endpoint);
 
     let mut app = App::new(config);
 
