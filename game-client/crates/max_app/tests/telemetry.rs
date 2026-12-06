@@ -1,5 +1,5 @@
 //! Category: telemetry
-//! Property rows: PR-T-001–PR-T-009 (docs/qa/property-registry.md §7).
+//! Property rows: PR-T-001–PR-T-010 (docs/qa/property-registry.md §7).
 //!
 //! Ar9 telemetry gates (`docs/qa/test-infrastructure-design.md` §11.7) and the
 //! metric verification rows of `docs/qa/telemetry-catalog.md` §6:
@@ -12,7 +12,9 @@
 //! * the same seeded scenario with and without the `DEBUG` telemetry layers
 //!   produces byte-identical `snapshot_bytes`/`state_digest` (§11.4.3);
 //! * `commands_processed_total` grows by exactly the submitted command count
-//!   and carries the catalog attributes (§6).
+//!   and carries the catalog attributes (§6);
+//! * the exported resource carries `service.name = maxgame` — the Prometheus
+//!   job label and the Tempo `rootServiceName` of the client (§11.7.4).
 //!
 //! The metric rows need the exporter stack: `cargo nextest run --features
 //! telemetry` (the `telemetry` CI lane). The span/CRC/optionality gates run in
@@ -488,6 +490,34 @@ fn strategy_switch_counter_records_the_transition() {
 }
 
 // ---------------------------------------------------------------------------
+// Resource row (§11.7.4): the service identity of both signals
+// ---------------------------------------------------------------------------
+
+/// PR-T-010: the resource names the service for both signals. Prometheus
+/// derives the OTLP `job`/`service_name` label from `service.name` and Tempo
+/// the `rootServiceName`, so it must be the game client and not the SDK
+/// placeholder `unknown_service`.
+#[cfg(feature = "telemetry")]
+#[test]
+fn resource_attributes_name_the_service() {
+    use opentelemetry::Key;
+
+    let resource = max_app::telemetry::resource();
+
+    let service_name = resource
+        .get(&Key::new("service.name"))
+        .expect("the resource must carry service.name");
+    assert_eq!(&*service_name.as_str(), max_app::telemetry::SERVICE_NAME);
+    assert_eq!(&*service_name.as_str(), "maxgame");
+
+    let namespace = resource
+        .get(&Key::new("service.namespace"))
+        .expect("the resource must carry service.namespace");
+    assert_eq!(&*namespace.as_str(), max_app::telemetry::SERVICE_NAMESPACE);
+    assert_eq!(&*namespace.as_str(), "max-brh");
+}
+
+// ---------------------------------------------------------------------------
 // Export row (§6, §11.7.4): OTLP/HTTP reaches a local receiver
 // ---------------------------------------------------------------------------
 
@@ -681,4 +711,16 @@ fn otlp_export_reaches_a_local_receiver() {
             .any(|window| window == needle),
         "the /v1/metrics body must carry game_tick_duration_seconds"
     );
+
+    // PR-T-010: the resource travels with both signals, so Prometheus and Tempo
+    // attribute the batch to `service.name = maxgame`.
+    for (path, body) in &requests {
+        for service in ["service.name", max_app::telemetry::SERVICE_NAME] {
+            assert!(
+                body.windows(service.len())
+                    .any(|window| window == service.as_bytes()),
+                "the {path} body must carry `{service}` in its resource"
+            );
+        }
+    }
 }

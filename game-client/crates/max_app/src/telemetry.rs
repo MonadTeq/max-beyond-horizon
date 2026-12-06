@@ -7,6 +7,9 @@
 //! * the exporter stack (OTLP over HTTP/protobuf → Prometheus OTLP receiver)
 //!   is compiled **only** behind the `telemetry` feature (default OFF) and is
 //!   initialized **only** by `--debug-trace` / `MAXBRH_DEBUG_TRACE=1`;
+//! * every exported signal carries the [`SERVICE_NAME`] / [`SERVICE_NAMESPACE`]
+//!   resource attributes — the Prometheus job label and the Tempo
+//!   `rootServiceName` of the game client;
 //! * [`init`] returns `None` when no exporter is requested (or when the build
 //!   lacks the feature) and starts no background task, no exporter and no
 //!   socket — a headless run never needs a collector.
@@ -27,6 +30,21 @@ use tracing_subscriber::prelude::*;
 
 /// Default OTLP HTTP port of `--metrics-endpoint`.
 pub const DEFAULT_METRICS_PORT: u16 = 7070;
+
+/// The `service.name` resource attribute of every exported signal.
+///
+/// Both backends derive their service identity from it: the Prometheus OTLP
+/// receiver turns it into the `job`/`service_name` labels of the pushed series,
+/// and Tempo uses it as the trace `rootServiceName`. Without it the SDK reports
+/// the placeholder `unknown_service`, which merges the game with every other
+/// client of the stack.
+pub const SERVICE_NAME: &str = "maxgame";
+
+/// The `service.namespace` resource attribute of every exported signal.
+///
+/// It scopes [`SERVICE_NAME`] to the project, so the game can share a
+/// Prometheus/Tempo instance with other M.A.X. services.
+pub const SERVICE_NAMESPACE: &str = "max-brh";
 
 /// `true` while an exporter pipeline is installed (`init` succeeded).
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -201,6 +219,24 @@ where
     }
 }
 
+/// The OpenTelemetry resource shared by the metric and span providers.
+///
+/// [`opentelemetry_sdk::Resource::builder`] starts from the SDK detectors (the
+/// `telemetry.sdk.*` attributes and the `OTEL_SERVICE_NAME` /
+/// `OTEL_RESOURCE_ATTRIBUTES` environment); [`SERVICE_NAME`] and
+/// [`SERVICE_NAMESPACE`] are merged last and therefore win over a detected
+/// `unknown_service`.
+#[cfg(feature = "telemetry")]
+pub fn resource() -> opentelemetry_sdk::Resource {
+    opentelemetry_sdk::Resource::builder()
+        .with_service_name(SERVICE_NAME)
+        .with_attributes([opentelemetry::KeyValue::new(
+            "service.namespace",
+            SERVICE_NAMESPACE,
+        )])
+        .build()
+}
+
 /// Initializes the telemetry pipeline, or returns `None`.
 ///
 /// `config == None` is the "no `--debug-trace`" case: nothing is installed and
@@ -255,11 +291,16 @@ pub async fn init(config: Option<TelemetryConfig>) -> Option<TelemetryGuard> {
         }
     };
 
+    // One resource for both signals: Prometheus and Tempo must see the same
+    // `service.name` (the Prometheus job label and the Tempo `rootServiceName`).
+    let resource = resource();
     let tracer_provider = opentelemetry_sdk::trace::SdkTracerProvider::builder()
         .with_batch_exporter(span_exporter)
+        .with_resource(resource.clone())
         .build();
     let meter_provider = opentelemetry_sdk::metrics::SdkMeterProvider::builder()
         .with_reader(opentelemetry_sdk::metrics::PeriodicReader::builder(metric_exporter).build())
+        .with_resource(resource)
         .build();
 
     let tracer = tracer_provider.tracer("max_brh");
