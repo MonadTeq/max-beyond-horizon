@@ -62,6 +62,20 @@ jobs:
           python3 cicd/scripts/check_file_sizes.py
           python3 cicd/scripts/check_unsafe_justification.py
 
+      - name: Wiki impact note (non-blocking)
+        # Owner decision D8 (2026-12-06): a pull request that touches the canon
+        # states `Wiki impact: <pages>` or `Wiki impact: none` with a reason
+        # (conventions.md §5.4). The check warns only; the enforcing wiki gate
+        # is the release gate (docs/development/wiki-design-migration.md §7.3).
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if ! printf '%s' "$PR_BODY" | grep -qi 'Wiki impact:'; then
+            echo "::warning::Canon PRs state 'Wiki impact: <pages> | none' (conventions.md §5.4)."
+          fi
+
       - name: Install build deps (gcc/cmake for vendored SDL3/ENet, X11/Wayland/ALSA/GL for GUI default)
         # default max_app = ["sdl-from-source"]: SDL3 3.4.20 is built from
         # source via CMake; the dev headers enable the real drivers

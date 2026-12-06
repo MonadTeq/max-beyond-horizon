@@ -69,6 +69,8 @@ platform jobs build it: `qa/tools/remaster-encode` (`sample` + `encode
       ```
 - [ ] All jobs green: `inventory` (G1), `windows` (G3), `linux` (G4),
       `publish` (G5.1).
+- [ ] The wiki gate is green (G5.3): the Snapshot is current, every link is
+      live, every tombstone is accounted for.
 - [ ] The release is published and verified:
       `gh release view v0.1.28a --json tagName,isPrerelease,assets`;
       `isPrerelease: true`, the assets include `MAXGAME-0.1.28a-setup.exe`,
@@ -108,6 +110,23 @@ i.e. G1/G3/G4 are already green. Then:
   duplicate them.
 - [ ] The oracles are untouched (checked in `inventory` and in
   `stage.ps1`/G3).
+
+### Gate G5.3 — the wiki gate
+
+Runs **for a release**, not before every merge (`development/wiki-design.md`
+§7.4, `development/wiki-design-migration.md` §7.3); routine merges run only
+the automated checks of the weekly gate. Owner-roles — Release Engineer and
+Technical Writer; the sign-off is recorded here.
+
+- [ ] The Snapshot block on `Home`, `Start-Quick-Start`,
+      `Player-Getting-Started` and `Ref-Changelog` carries the released
+      version and date and links the current `PLAN.md` sections.
+- [ ] Every canon and wiki link is live: the `wiki-gate` job in `ci.yml` is
+      green on the wiki commit the release points at, and the wiki default
+      branch equals the pinned submodule commit.
+- [ ] The tombstones are reviewed: every tombstone that outlived its
+      one-release lifetime and whose inbound links are gone is deleted; every
+      remaining one carries a date.
 
 ### Artifacts 0.1.28a
 

@@ -471,6 +471,17 @@ Norms (new, summary):
   release decisions (licenses, channels, signature, uninstaller) — only with
   the owner; failed releases — RCA (AGENTS.md, Release Engineer).
 
+### 5.4 Wiki impact
+
+- [O] A pull request that touches the canon (`docs/`, `AGENTS.md`,
+  `CHANGELOG.md`) states a **wiki impact line** in its description, or in the
+  commit body when there is no pull request: `Wiki impact: <Page>, <Page>`
+  naming the wiki pages to update, or `Wiki impact: none` with a one-line
+  reason (owner decision D8, 2026-12-06). CI emits a warning when the line is
+  absent — a nudge, not a merge blocker. The impact line is consumed by the
+  wiki process: `development/wiki-design.md` §7.3,
+  `development/wiki-design-migration.md` §7.2.
+
 ## 6. AI / remaster / LLM
 
 ### 6.1 Remaster (HD)
