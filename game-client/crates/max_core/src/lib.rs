@@ -119,6 +119,10 @@ pub mod unit_values;
 pub mod universe;
 pub mod victory;
 
+/// Observation-only `shots` writer trace (owner item 2.1). Private: not a service,
+/// only a `tracing` line with a sequence number.
+mod shots_trace;
+
 // Lower-layer types (Infrastructure, F5.2) live in `max_types`; here they are
 // re-exported so that existing paths `max_core::enums::…`, `max_core::geo::…`,
 // `max_core::map::…` do not change.

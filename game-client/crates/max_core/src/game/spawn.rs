@@ -106,6 +106,7 @@ impl GameState {
         let base = unit.base_values;
         unit.hits = base.get_attribute(ATTRIB_HITS) as u16;
         unit.speed = base.get_attribute(ATTRIB_SPEED) as u16;
+        let shots_before = unit.shots;
         unit.shots = base.get_attribute(ATTRIB_ROUNDS) as u8;
         unit.move_and_fire = base.get_attribute(ATTRIB_MOVE_AND_FIRE) as u8;
         unit.ammo = base.get_attribute(ATTRIB_AMMO) as u8;
@@ -116,6 +117,9 @@ impl GameState {
         } else {
             0
         };
+
+        // Owner item 2.1: observation-only trace of the deployment writer.
+        crate::shots_trace::trace_shots_write(self, &unit, "spawn::deploy_unit", shots_before);
 
         // `UnitsManager_DeployUnit` (`units_manager.cpp:2382-2384`): a new
         // unit has empty storage — `if (GameManager_GameState != GAME_STATE_12_DEPLOYING_UNITS

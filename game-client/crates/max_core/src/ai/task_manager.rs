@@ -84,6 +84,17 @@ pub struct TaskManager {
 /// It must not be reached: exceeding it is a task logic error.
 pub const MAX_REMINDERS_PER_CALL: usize = 100_000;
 
+/// Deterministic per-call drain budget — the port of the oracle's frame budget
+/// (`TickTimer_HaveTimeToThink`, `task_manager.cpp:290-322`).
+///
+/// The oracle drains reminders until the frame's thinking time is over and leaves
+/// the rest queued; a wall clock is not allowed in the simulation (HR-3.4), so the
+/// port processes at most this many reminders per `ExecuteReminders` call and keeps
+/// the rest for the next tick. The value is far above the steady-state queue of a
+/// normal AI turn (a handful of move-finished/turn reminders), so only a burst —
+/// the defect's "the whole queue in one foreign-turn tick" — is throttled.
+pub const REMINDER_TICK_BUDGET: usize = 64;
+
 impl TaskManager {}
 
 #[cfg(test)]

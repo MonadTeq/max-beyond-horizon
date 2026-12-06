@@ -258,3 +258,64 @@ fn reaction_fire_spends_shots_and_stops_when_they_are_gone() {
         "exactly the `ATTRIB_ROUNDS` shots deal damage"
     );
 }
+
+/// Owner item 2: a sentry that has spent its shots must stay silent for the whole
+/// **foreign** turn (turn-based): the `shots == 0` gate of
+/// `UnitsManager_CheckReaction` (`units_manager.cpp:4712-4715`) plus the
+/// turn-start-only restore (`UnitInfo::UpdateProduction`, `unitinfo.cpp:2939-2954`,
+/// driven by `GameManager_ManageEconomy(team)` at the team's own turn start).
+///
+/// The enemy walks into range and scan of the spent sentry; no shot may be fired
+/// and the sentry may not receive a charge while the other team is active.
+#[test]
+fn spent_sentry_does_not_fire_or_recharge_in_a_foreign_turn() {
+    let mut state = scenario();
+    state.set_play_mode(PlayMode::TurnBased);
+    // The active team is GREEN — the sentry's RED turn is over.
+    state.set_active_turn_team(TeamId::GREEN);
+
+    let red = spawn(&mut state, UnitType::Tank, TeamId::RED, Point::new(5, 5));
+    let green = spawn(&mut state, UnitType::Tank, TeamId::GREEN, Point::new(20, 5));
+    set_sentry(&mut state, red);
+    state.update_visibility_status(false);
+
+    // RED's spent sentry: `shots == 0`, no ammo left either.
+    {
+        let mut unit = state.snapshot().unit(red).expect("red").clone();
+        unit.shots = 0;
+        unit.ammo = 0;
+        state.write_unit(red, unit);
+    }
+
+    let hits_before = state.snapshot().unit(green).expect("green").hits;
+
+    // The enemy finishes a move inside the sentry's range and scan.
+    arrive(&mut state, green, Point::new(8, 5));
+    state.submit(Command::MoveFinished(Packet41MoveFinished::port_form(
+        green, true,
+    )));
+
+    for tick in 0..120 {
+        state.tick();
+
+        let sentry = state.snapshot().unit(red).expect("red");
+        assert_eq!(
+            sentry.shots, 0,
+            "tick {tick}: a spent unit must not receive a charge in a foreign turn"
+        );
+        assert_eq!(
+            sentry.ammo, 0,
+            "tick {tick}: no shot may be paid from an empty ammo pool"
+        );
+        assert!(
+            sentry.orders != UnitOrder::Fire,
+            "tick {tick}: no fire order"
+        );
+    }
+
+    assert_eq!(
+        state.snapshot().unit(green).expect("green").hits,
+        hits_before,
+        "a spent sentry deals no damage in the foreign turn"
+    );
+}

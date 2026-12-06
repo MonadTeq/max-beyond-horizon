@@ -22,7 +22,16 @@ pub(crate) fn apply_packet_06(
     // every peer at the same deterministic point — the end-of-turn resource
     // processing of the oracle (manual defect "resources are not spent/credited
     // at the end of the turn").
-    state.refresh_orders(packet.team);
+    //
+    // A team that already closed its turn **in-core** — the AI's `>120`
+    // `GameManager_RefreshOrders` (`aiplayer.cpp:2845-2848`, `AiPlayer::CheckEndTurn`)
+    // — has run that pass already. The remote `06` receiver only sets
+    // `finished_turn` (`remote.cpp:1947`); a second refresh would credit and
+    // optimize the complexes twice. The flag is reset at the team's next turn start,
+    // so this branch is exactly "the sender has already refreshed".
+    if !state.teams[packet.team.0 as usize].finished_turn {
+        state.refresh_orders(packet.team);
+    }
 
     state.teams[packet.team.0 as usize].finished_turn = true;
 

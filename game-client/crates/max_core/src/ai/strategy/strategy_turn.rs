@@ -500,7 +500,27 @@ impl AiPlayer {
                     });
                     true
                 }
-                value if value > 120 => false,
+                value if value > 120 => {
+                    // C++ `AiPlayer::CheckEndTurn` (`aiplayer.cpp:2845-2848`): in
+                    // turn-based play (or at `GAME_STATE_9_END_TURN`) the AI closes
+                    // its own turn **inside the tick** —
+                    // `GameManager_RefreshOrders(player_team, true)` runs the
+                    // end-of-turn pass and sets `finished_turn` (`:873`). The port
+                    // used to leave the close to the application watcher
+                    // (`max_app/local/clock.rs`), which ran several ticks later; any
+                    // order processing in between resets the counter
+                    // (`aiplayer.cpp:2882-2885`), so the AI's turn could be extended
+                    // with fresh attack orders — the owner's window in which a spent
+                    // unit kept acting into the opponent's turn.
+                    if world.play_mode == crate::enums::PlayMode::TurnBased
+                        || world.game_state == crate::enums::GameStateType::EndTurn
+                    {
+                        world.refresh_orders(self.player_team);
+                        world.teams[self.player_team.0 as usize].finished_turn = true;
+                    }
+
+                    false
+                }
                 _ => false,
             }
         } else {

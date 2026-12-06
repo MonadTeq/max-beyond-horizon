@@ -368,7 +368,15 @@ pub(crate) fn apply_packet_41(
         unit.group_speed = group_speed;
     }
     if let Some(shots) = packet.shots {
+        // Owner item 2.1: observation-only trace of the lockstep writer.
+        let shots_before = unit.shots;
         unit.shots = shots;
+        crate::shots_trace::trace_shots_write(
+            state,
+            &unit,
+            "packet41::move_finished",
+            shots_before,
+        );
     }
     if let Some(move_fraction) = packet.move_fraction {
         unit.move_fraction = move_fraction;

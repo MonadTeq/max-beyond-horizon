@@ -328,6 +328,10 @@ impl GameState {
         let base = unit.base_values;
         let rounds = base.get_attribute(ATTRIB_ROUNDS);
 
+        // Owner item 2.1: observation-only trace of the writer that restores
+        // shots at the unit's own turn start (`unitinfo.cpp:2939-2954`).
+        let shots_before = unit.shots;
+
         if rounds > 0 {
             if rounds > i32::from(unit.ammo) {
                 unit.shots = unit.ammo;
@@ -337,6 +341,13 @@ impl GameState {
         }
 
         unit.speed = base.get_attribute(ATTRIB_SPEED) as u16;
+
+        crate::shots_trace::trace_shots_write(
+            self,
+            unit,
+            "economy::update_production",
+            shots_before,
+        );
 
         if unit.speed > 0 {
             for spotted in unit.spotted_by_team.iter_mut() {

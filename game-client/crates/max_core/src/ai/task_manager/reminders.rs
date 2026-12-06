@@ -127,7 +127,16 @@ impl TaskManager {
             Some(self.priority_reminders.remove(0))
         }
     }
-    /// The C++ time budget is not modeled (DESIGN §5.1, risk 4).
+    /// `TaskManager::ExecuteReminders` (`task_manager.cpp:277`).
+    ///
+    /// The oracle drains the queue while `TickTimer_HaveTimeToThink()` holds
+    /// (`task_manager.cpp:290-322`) and breaks out of the loop when the frame
+    /// budget is gone; the leftover reminders stay queued and run on the next
+    /// call. A wall-clock budget is not allowed in the simulation (HR-3.4), so
+    /// the port's deterministic equivalent is [`REMINDER_TICK_BUDGET`] reminders
+    /// per call: a burst created at `Ai_BeginTurn` no longer executes inside a
+    /// single (possibly foreign-turn) tick, and the rest is drained over the
+    /// following ticks exactly as the oracle's break leaves it.
     pub(crate) fn execute_reminders(&mut self, world: &mut GameState) -> bool {
         tracy_zone!("TaskManager::execute_reminders");
 
@@ -151,7 +160,7 @@ impl TaskManager {
                 "reminder live-lock: {processed} reminders in one ExecuteReminders"
             );
 
-            if processed >= MAX_REMINDERS_PER_CALL {
+            if processed >= REMINDER_TICK_BUDGET {
                 break;
             }
         }
