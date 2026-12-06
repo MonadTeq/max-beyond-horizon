@@ -1,12 +1,22 @@
 //! Category: ai
 //!
-//! AI-layer scenarios (Ar1, `docs/qa/test-infrastructure-design.md` §3.4):
-//! the driver/LLM/strategy seams before the strategic layer lands.
+//! AI-layer scenarios (Ar1, `docs/qa/test-infrastructure-design.md` §3.4): the driver
+//! seams and the **strategic layer** of the driver AI (`docs/ai/`).
 //!
-//! The `evaluate_strategy` contract of `telemetry-catalog.md` §4 and
-//! `docs/ai/strategic-layer-design.md` §4 (D7) is not implemented yet; this
-//! module pins the contract with a `PlayerView`-shaped mock (`PR-A-006`,
-//! `docs/qa/property-registry.md` §5.1): the decision is a pure read of the
-//! projected view, with no access to the canonical state.
+//! * [`mock_player_view`] — the `PlayerView`-shaped mock contract (`PR-A-006`), the seam
+//!   that predates the layer and still pins "the decision is a pure read of the
+//!   projection";
+//! * [`strategy_layer`] — the oracle scores, the triggers, the hysteresis, the event
+//!   queue, the R3 override and the canonical HUD lines (`PR-A-007`–`PR-A-012`,
+//!   `PR-A-016`);
+//! * [`strategy_gates`] — Fair Play, determinism and CRC neutrality (`PR-A-013`–
+//!   `PR-A-015`);
+//! * [`strategy_live`] — a live `plugin.bt-tree` match with the layer enabled and the
+//!   HUD log of switches (`PR-A-017`);
+//! * [`support`] — the shared worlds/views/blackboard fixtures.
 
 mod mock_player_view;
+mod strategy_gates;
+mod strategy_layer;
+mod strategy_live;
+mod support;
