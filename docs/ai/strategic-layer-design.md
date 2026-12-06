@@ -6,7 +6,8 @@
 > `blackboard.current_strategy` for the trees); **Lua — later** (C0); a **new
 > file**; **both triggers** — a regular re-evaluation (the cadence `N` comes
 > from the Analyst/oracle) and an event-driven one (only through
-> `AiVisibleEvent`, the 12 variants of §4.6.2).
+> `AiVisibleEvent` — the 12 variants of §4.6.2 plus the 2 aggregates of
+> §4.6.4 item 3).
 >
 > Canon: [`architecture/ai-plugin-design.md`](../architecture/ai-plugin-design.md)
 > N1–N12, §3.4, §4.5, §4.6; the Klei Oracle
@@ -23,8 +24,8 @@
 |---|---|---|
 | D1 | Layer model | **Variant A** — one pure Rust layer: `evaluate_strategy(&AiBlackboard) -> Strategy` + `apply_directive(&mut AiBlackboard, Strategy)`; the trees read `blackboard.current_strategy` (§2) |
 | D2 | Types | `Strategy` (enum, the ten oracle strategies, layer-owned), `Directive { strategy, profile }`, `StrategyScores { [u16; COUNT] }` — the oracle's `strategy_scores[AI_STRATEGY_MAX]` (`aiplayer.cpp:3725`) (§3.1) |
-| D3 | Contract | `score_strategies`/`select_strategy`/`evaluate_strategy` pure, no side effects; the weighted roll (`roll_strategy`) is separate and consumes only the driver RNG; `apply_directive` is the layer's only mutation (§3.2) |
-| D4 | Triggers | **Both**: a regular re-evaluation (MatchStart always; TurnStart every `N`, `N` — from the Analyst/oracle; the oracle-faithful baseline is once per match) and an event-driven one (a subset of the 12 `AiVisibleEvent` variants, coalesced to one evaluation per tick) (§4) |
+| D3 | Contract | `score_strategies`/`select_strategy`/`evaluate_strategy`/`configured_strategy` pure, no side effects; the weighted roll (`roll_strategy`) is separate and consumes only the driver RNG; `apply_directive` is the layer's only mutation (§3.2) |
+| D4 | Triggers | **Both**: a regular re-evaluation (MatchStart always; TurnStart every `N`, `N` — from the Analyst/oracle; the oracle-faithful baseline is once per match) and an event-driven one (a subset of the 14 `AiVisibleEvent` variants — 12 base (§4.6.2) + 2 aggregates (§4.6.4 item 3), coalesced to one evaluation per tick) (§4) |
 | D5 | Fair Play | The layer reads **only** `AiBlackboard` (`PlayerView(FogOfWar)` + the event journal + the driver's own maps); missing data is canon gap **A2** — recorded and closed by an additive `PlayerView` extension (N10), never by granting `GameState` (§5) |
 | D6 | Determinism/CRC | The layer does not participate in the CRC (`EventBus`/`outgoing`/`seq` are untouched); it affects only `Command`s, which are already deterministic; randomness — only the driver RNG seeded from `match_seed` (§4.6.6); the two-run gate (§6) |
 | D7 | Placement | Inside the `PlayerDriver` adapter (`max_drivers/src/strategy/`), like playact (N3); runs only for `SlotDriver::External`; the `Builtin` slot keeps the untouched `AiPlayer` (N1); with an LLM strategist the layer = the prompt, and the Rust evaluator is the deterministic fallback (§7) |
@@ -43,9 +44,11 @@
    match that turns out sea-dominated, or an enemy that turns out air-heavy,
    cannot flip the posture.
 2. **The built-in `AiPlayer` already selects.** The port keeps the oracle's
-   one-shot choice in `max_core/src/ai/strategy.rs` (`init_tasks`, the
-   clan→strategy table at `strategy.rs:1466-1475`); the seam of §3.3 lets an
-   `External` slot bypass it. The built-in path stays bit-for-bit (N1, G1).
+   one-shot choice in `max_core/src/ai/strategy/strategy_choice.rs`
+   (`select_strategy`, `strategy_choice.rs:54`); the clan resolution of a
+   `RANDOM` strategy is `strategy_turn.rs:163-171` (`init_tasks`). The seam
+   of §3.3 lets an `External` slot bypass it. The built-in path stays
+   bit-for-bit (N1, G1).
 3. **The oracle scores all ten strategies and picks one** — once per match:
    `AiPlayer_Teams[team].SelectStrategy()` (`ai.cpp:119`) →
    `AiPlayer::SelectStrategy` (`aiplayer.cpp:3719`). It fills
@@ -181,11 +184,11 @@ pub enum StrategyTrigger {
 ```
 
 `Directive::for_strategy(strategy, blackboard)` is a pure mapping:
-`profile = StrategyProfile::for_strategy(strategy.into())`, except at
-`MatchStart`, where the default rules reproduce the slot's configured choice
-(§4). Dynamic refinements (focus, thresholds) are additive fields of
-`Directive` for later cycles — the same additive discipline the driver data
-already follows (N10).
+`profile = StrategyProfile::for_strategy(strategy.into())`. At `MatchStart`
+no scoring happens: the layer writes the slot's configured choice — the
+§4.2 baseline, which has priority until the first re-evaluation. Dynamic
+refinements (focus, thresholds) are additive fields of `Directive` for later
+cycles — the same additive discipline the driver data already follows (N10).
 
 ### 3.2 Signatures and purity
 
@@ -207,6 +210,12 @@ pub fn evaluate_strategy(blackboard: &AiBlackboard) -> Strategy;
 /// consumes the driver RNG (§4.6.6). Optional, per settings (`allow_roll`).
 pub fn roll_strategy(rng: &mut DriverRng, scores: &StrategyScores) -> Strategy;
 
+/// The slot's configured strategy — the settings token, then the clan
+/// mapping (`StrategyProfile::requested`/`for_clan`, §1 item 1). Pure; the
+/// §4.2 MatchStart baseline, written before any scoring — which applies
+/// only from the first re-evaluation.
+pub fn configured_strategy(blackboard: &AiBlackboard, settings: &str) -> Strategy;
+
 /// The layer's ONLY mutation: computes the `Directive` and writes the
 /// decision into the blackboard. Called after every evaluation.
 pub fn apply_directive(blackboard: &mut AiBlackboard, strategy: Strategy);
@@ -214,20 +223,30 @@ pub fn apply_directive(blackboard: &mut AiBlackboard, strategy: Strategy);
 
 Purity is enforced by the type system, not by discipline alone:
 `evaluate_strategy` takes `&AiBlackboard`, and the blackboard's `DriverRng` is
-reachable only through `rng_mut()` (`bt/blackboard.rs:335`) — a shared borrow
-makes consuming it a compile error. This is the same construction that makes
-the blackboard unable to name a `GameState` (`bt/blackboard.rs:13-14`, §5).
+reachable only through `rng_mut()` (`bt/blackboard.rs:335`) — the sole
+mutating accessor; a shared borrow can reach just the read-only `rng()`
+(`bt/blackboard.rs:340`, for tests/diagnostics), so consuming the generator
+from a pure function is a compile error. This is the same construction that
+makes the blackboard unable to name a `GameState` (`bt/blackboard.rs:13-14`,
+§5).
 
 **The driver's call flow** (the explicit call site, §4):
 
 ```rust
 // in the driver's tick loop, BEFORE the tree tick:
 if strategy::due(blackboard, &settings) {
-    let scores = strategy::score_strategies(blackboard);
-    let choice = if settings.allow_roll {
-        strategy::roll_strategy(blackboard.rng_mut(), &scores)   // §4.6.6 RNG
+    // The first evaluation (MatchStart, last_evaluation == None) writes the
+    // configured baseline of §4.2 — no scoring. Scoring turns on only from
+    // the first re-evaluation.
+    let choice = if blackboard.last_evaluation.is_none() {
+        strategy::configured_strategy(blackboard, &settings)
     } else {
-        strategy::select_strategy(&scores)
+        let scores = strategy::score_strategies(blackboard);
+        if settings.allow_roll {
+            strategy::roll_strategy(blackboard.rng_mut(), &scores)   // §4.6.6 RNG
+        } else {
+            strategy::select_strategy(&scores)
+        }
     };
     strategy::apply_directive(blackboard, choice);   // writes current_strategy
 }
@@ -257,27 +276,35 @@ must score from the observation only (N5, N12, §5). The initial rule set is
 the **Analyst's translation** of the oracle's score sources onto
 `PlayerView(FogOfWar)` data; the mapping and its verification against the
 oracle are the Analyst's task (the same split as §4.6.8 for the profile
-numbers). The mechanism, and the two rules derivable already:
+numbers). The mechanism, and the four rules derivable already:
 
 | Oracle score source (`aiplayer.cpp`) | Visible analog the layer reads |
 |---|---|
 | `strategy_scores` zeroed, then filled (`:3725`, `:3761-3763`) | `StrategyScores::ZERO`, one rule per strategy |
 | continent viability/count/size (`Continent::IsViableContinent`, `:3746-3772`) | land flood fills over `PlayerView.map.surface` — the surface byte of every cell is in the view (§4.2, terrain is player-visible), so continent math is fully fair |
-| `IsCloseProximity` (`:3840`) | Chebyshev distance own hub ↔ seen enemy cells (`blackboard.hub()`, `seen_enemies()`) |
+| `IsCloseProximity` (`:3840`; a continent **size** test, not enemy proximity — the bbox fits within `proximity_range × 2` on both axes, `continent.cpp:113-119`) | the same bbox test over the continents the layer flood-fills from the view's surface bytes |
 | `TestIsolated` (`:3810`) | land/water separation over the view's surface bytes |
 | the opponent class (`:3759`, `:3787-3803`, `:3847-3873`) | the slot's difficulty — match/driver configuration (a config input, not `GameState`) |
 
-Two rules that follow directly from the oracle, expressed on visible data:
+The rules that follow directly from the oracle, expressed on visible data:
 
 - `Missiles` — the number of viable continents the view's surface shows
   (`:3845`: `strategy_scores[AI_STRATEGY_MISSILES] = continents.GetCount()`).
-- `Air` — `2 ×` the count of continents in close proximity to enemy
-  positions (`:3870`: `continents_in_close_proximity * 2`).
+- `Air` — `2 ×` the count of **small** continents (`:3870`:
+  `continents_in_close_proximity * 2`): `IsCloseProximity` is a continent
+  **size** test — the bbox fits within `proximity_range × 2` on both axes
+  (`continent.cpp:113-119`) — so `close` counts small continents, not
+  enemy proximity.
+- `FastAttack` / `CombinedArms` — the **large** continents:
+  `count − close` (`:3878`) and `(count − close) × 2` (`:3880`), where
+  `close` is again the small-continent count.
 
-The rules guarantee at least one positive score on any playable map (land
-exists → `Missiles` is positive), so `select_strategy` never degenerates to
-`Random` accidentally. Every rule is a pure function of
-blackboard-derived features; the feature set (continents, proximity,
+From the first re-evaluation the rules guarantee at least one positive
+score on any playable map (land exists → `Missiles` is positive), so
+`select_strategy` never degenerates to `Random` accidentally; at
+`MatchStart` scoring is not consulted at all — the configured baseline of
+§4.2 is written instead. Every rule is a pure function of
+blackboard-derived features; the feature set (continents, continent sizes,
 composition deltas from `ViewHistory`) is computed in the layer module, not
 read from `max_core::ai` (`AiState` never enters the observation, §4.2).
 
@@ -295,11 +322,16 @@ wall-clock (N9 discipline on the driver side).
 
 ### 4.2 Regular triggers — the cadence `N`
 
-- `MatchStart` — always evaluates (the initial pick; with the default rules
-  it reproduces the slot's configured strategy: the settings token, then the
-  clan mapping — `StrategyProfile::requested`/`for_clan` — so enabling the
-  layer does not change the MatchStart choice; the layer adds value at the
-  re-evaluation points).
+- `MatchStart` — always evaluates, and it writes the **configured
+  baseline, not a score**: the slot's configured strategy — the settings
+  token, then the clan mapping (`StrategyProfile::requested`/`for_clan`,
+  §1 item 1) — has **priority until the first re-evaluation**. Scoring
+  turns on only from the first re-evaluation (the first `due(N)` beyond
+  MatchStart): the `score_strategies`/`select_strategy`/`roll_strategy`
+  branch never runs at MatchStart, so enabling the layer does not change
+  the MatchStart choice. This is the explicit rule that resolves §3.4
+  against this section: §3.4's score rules apply to re-evaluations, never
+  to the initial pick.
 - `TurnStart` — re-evaluates every `N` turns (`turn_counter % N == 0`, the
   turn counter of the view's phase block, canon §4.2).
 
@@ -316,11 +348,12 @@ MatchStart only.
 
 A re-evaluation is also due when the journal holds a strategically
 significant event since the last evaluation. The initial significance table
-(the 12 variants of §4.6.2; the set is data, §8):
+(the 14 variants — the 12 of §4.6.2 plus the 2 aggregates of §4.6.4 item 3,
+`max_core/src/observer/events/event_model.rs:13-210`; the set is data, §8):
 
-| `AiVisibleEvent` variant (§4.6.2) | Strategic signal | Default |
+| `AiVisibleEvent` variant | Strategic signal | Default |
 |---|---|---|
-| `Phase` | turn boundary (the cadence of §4.2) | trigger |
+| `Phase` | turn boundary — counts only at the `N`-turn expiry of §4.2 | no (cadence only) |
 | `EnemySpotted` | enemy composition/position changed | trigger |
 | `EnemyLost` | enemy left visibility / died | trigger |
 | `UnitDestroyed` | own army/economy loss | trigger |
@@ -332,9 +365,14 @@ significant event since the last evaluation. The initial significance table
 | `Industry` | power micro — the trees react | no |
 | `Chat` | not an input | no |
 | `OrderRejected` | diagnostics only | no |
+| `AttackAggregate` (§4.6.4 item 3) | tactical pressure on a spotted enemy — the trees react | no |
+| `ResourceOpenAggregate` (§4.6.4 item 3) | map resource knowledge grew (the expansion picture) | trigger |
 
 Rules:
 
+- **`Phase` is not an event trigger:** the variant marks the turn boundary
+  and feeds the cadence counter of §4.2; it makes `due()` true only at the
+  `N`-turn expiry (`turn_counter % N == 0`), never on every turn.
 - **Coalescing:** at most one evaluation per tick; several trigger events
   between two ticks collapse into one evaluation whose `StrategyDecision`
   records the latest trigger (kind + `seq`).
@@ -384,16 +422,16 @@ lives in the Analyst's [strategic-layer-gaps.md](strategic-layer-gaps.md)
    field (the projection rules, `max_core/tests/observer*`);
 4. **never** pass `GameState`/`StateRef` into the layer.
 
-> Cross-check fix (Analyst, owner decision 2026-12-06): the earlier «first
-> concrete A2 instance» here — the team's 13-value upgrade table (the packet
-> 10 payload) — is **already closed**: `ViewEconomy.base_values`/
-> `current_values` carry it (`max_core/src/observer.rs:376-385`, the cycle-5
-> additive extension, `ai-plugin-design.md` §7.2 deviation 2), so it is not a
-> gap and not repeated in the register. The remaining adjacent item is the
-> pre-deploy/supply gap (§4.1 IMPORTANT note) — the MatchStart evaluation may
-> want the starting loadout; the same rule applies. Until an extension lands,
-> the affected score rule simply returns `0` — missing data degrades a score,
-> never correctness.
+> Cross-check note (Analyst, owner decision 2026-12-06): the team's 13-value
+> upgrade table (the packet 10 payload — `ai-plugin-design.md` §7.3
+> deviation 3, lines 1246-1251) is **not a gap**: cycle-5 closed it —
+> `ViewEconomy.base_values`/`current_values` carry it
+> (`max_core/src/observer.rs:382-385`) — so it is not repeated in the
+> register. The remaining adjacent item is the pre-deploy/supply gap
+> (§4.1 IMPORTANT note) — the MatchStart evaluation may want the starting
+> loadout; the same rule applies. Until an extension lands, the affected
+> score rule simply returns `0` — missing data degrades a score, never
+> correctness.
 
 **Gates.**
 
@@ -426,7 +464,7 @@ lives in the Analyst's [strategic-layer-gaps.md](strategic-layer-gaps.md)
 3. **Randomness: `match_seed` only.** The layer's only RNG consumer is
    `roll_strategy` over `DriverRng`, seeded
    `hash(match_seed, driver_id, slot, DRIVER_API_VERSION)` (§4.6.6, N10);
-   `score_strategies`/`select_strategy`/`evaluate_strategy`/`apply_directive`
+   `score_strategies`/`select_strategy`/`evaluate_strategy`/`configured_strategy`/`apply_directive`
    are RNG-free (the shared-borrow signature of §3.2 makes the consumption a
    compile error). `thread_rng`, `SystemTime`, `Instant` are forbidden and
    are covered by gate 1 of §5.
@@ -504,7 +542,7 @@ When the LLM is the strategist, **the layer = the prompt**:
   consistent with the per-slot provider/model configuration (N11).
 - The first cut of this design ships the Rust evaluator only; the LLM
   strategy tool is a later step of the LLM path (whose UI selection is the
-  owner's decision — `gap-report-2026-12-05.md` §5.2).
+  owner's decision — [`gap-report-2026-12-05.md`](../analysis/gap-report-2026-12-05.md) §5.2).
 
 ## 8. Extension points for Lua (Ar6, C0 — later)
 
@@ -542,7 +580,7 @@ of them.
 | Strategy oscillation (the layer flaps between postures) | medium / medium | hysteresis (margin + min-stable turns, §4.3) — data, measured in the training harness |
 | The layer's scores diverge from the built-in's judgment | medium / low | the driver rules never read `AiState` (§4.2); the built-in is pinned by G1 (N1); the rules are the Analyst's translation of the oracle's score sources (§3.4) |
 | Hidden wall-clock / RNG drift | low / critical | the grep gate (§5 gate 1), the shared-borrow signature, `DriverRng` only (§6) |
-| Enabling the layer moves the pinned BT-tree behavior | low / high | opt-in settings, default off; the MatchStart default rules reproduce the configured choice (§4.2); the existing `bt_training` pins are not re-pinned |
+| Enabling the layer moves the pinned BT-tree behavior | low / high | opt-in settings, default off; the MatchStart baseline writes the configured choice (§4.2); the existing `bt_training` pins are not re-pinned |
 | Missing observation data tempts `GameState` access | medium / high | the A2 register + additive extension (N10) + the compile-time boundary (§5) |
 | Trigger floods (event storms) | low / low | coalescing to one evaluation per tick + the bounded journal/resync (§4.3) |
 
@@ -564,4 +602,4 @@ of them.
    rule set may become the default.
 4. **The LLM strategy tool** (§7.3) — a later step of the LLM path, together
    with the LLM UI selection (the owner's pending decision,
-   `gap-report-2026-12-05.md` §5.2).
+   [`gap-report-2026-12-05.md`](../analysis/gap-report-2026-12-05.md) §5.2).
