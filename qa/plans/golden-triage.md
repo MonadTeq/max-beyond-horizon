@@ -732,3 +732,35 @@ properties over a fixed roster subset (the tank/scout/infantry/builder arcs);
 the full clan grid stays the nightly lane's job, so the PR lane is not
 multiplied by the clan dimension. A change to the grid updates this record and
 the `ci`/`nightly` profiles in the same change (D9, the canon rule).
+
+## 2026-12-06 — owner bugs 1/3.1: the AI landing site and the cancel drive-back
+
+**Diagnosis.** Owner item 1 restored the oracle order of `GameManager_InitGame`:
+`Ai_SetupStrategy` (`game_manager.cpp:3088-3104`) now runs **before**
+`GameManager_PopulateMapWithResources` (`:3106`), so `FindValidStartingPosition` +
+`Optimize` (`:4745-4752`) validate the AI's own point and `GameManager_FindSpot`
+(`:4763`) reads the final team points. Item 3.1 ports the constructor's
+`AWAIT_TAPE_POSITIONING`/`DEINIT` drive-back on a cancelled build
+(`unitinfo.cpp:4280-4286`, `:4453-4464`).
+
+| Frame | Was (HEAD) | Became | Reason |
+|---|---|---|---|
+| `build-cancel-placed.png` | ok | 1.561 % | the computer's base/units are visible in the frame at its **real** site (item 1) |
+| `build-cancel-no-go.png` | ok | 1.562 % | the same |
+| `build-cancel-stopped.png` | ok | 2.882 % | the same + the constructor ends the drive-back facing the exit direction (item 3.1) |
+| `build-cancel-after-turn.png` | ok | 6.304 % | the same; the AI's turn starts from the real site |
+| `build-cancel-driving.png` | new | — | the mid-drive shot: `ORDER_AWAIT_TAPE_POSITIONING` while the tape still anchors the 8 px × 4 shift |
+
+The five benchmarks are re-shot from `qa/out/build-cancel`; `build-cancel.qa` and
+`production.qa` updated their cancel sequence to the drive-back (`tick 1` →
+`awaittapepositioning` + `site=large`, then `tick 10` → `await` + `site=none`).
+The setup titles (item 6, `GNW_TEXT_OUTLINE` fill) drift **below** the 1 % threshold
+(`options` 0.259 %, `planet` 0.220 %) and are not re-pinned.
+
+**Not re-baselined:** the scenarios whose assertions encode the pre-item-1 world
+(`victory`, `save-load`, `move-input`, `research-help`, `combat-tb`) and the
+`phase5_ai_determinism` **factory** scenario snapshot digest (strategy/combat/recon
+match their pins after the drive-back angle fix; only the factory scenario's AI task
+list shifts at the fixed round count). Both need an owner decision (see the
+Developer report of 2026-12-06).
+

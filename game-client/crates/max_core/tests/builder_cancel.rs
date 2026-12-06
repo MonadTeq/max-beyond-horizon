@@ -243,8 +243,9 @@ fn leaving_a_finished_site_keeps_the_foundation() {
 }
 
 /// An explicit `stop` (`ORDER_BUILD`/`BUILD_CANCEL`) goes through the normal order
-/// machine path: `ProcessOrderHaltBuilding` → `CancelBuilding` removes the site
-/// exactly once.
+/// machine path: `ProcessOrderHaltBuilding` → `CancelBuilding` starts the
+/// constructor's tape drive-back (`unitinfo.cpp:4280-4286`) and removes the site
+/// when the drive-back ends.
 #[test]
 fn explicit_stop_cancels_the_build() {
     let mut state = state_with_gold(100);
@@ -256,16 +257,57 @@ fn explicit_stop_cancels_the_build() {
     let unit = state.snapshot().unit(builder).expect("builder alive");
     assert_eq!(unit.orders, UnitOrder::Build);
     assert_eq!(unit.state, UnitOrderState::BuildCancel);
+    let original_grid = unit.grid;
 
     // Order machine: `ProcessOrderBuild`/`BUILD_CANCEL` → `CancelBuilding`.
-    for _ in 0..4 {
-        state.tick();
-    }
+    state.tick();
 
     let unit = state.snapshot().unit(builder).expect("builder alive");
     assert_eq!(
         (unit.orders, unit.state),
-        (UnitOrder::Await, UnitOrderState::ExecutingOrder)
+        (
+            UnitOrder::AwaitTapePositioning,
+            UnitOrderState::TapePositioningDeinit
+        ),
+        "the CONSTRCT branch of CancelBuilding requests the tape DEINIT"
+    );
+    assert_eq!(
+        state.snapshot().order_data(builder).move_to,
+        original_grid,
+        "move_to_grid is the builder's own cell (unitinfo.cpp:4284-4285)"
+    );
+    assert!(
+        unit.build_list.is_empty() && unit.build_time == 0,
+        "queue and progress are dropped at the cancel"
+    );
+    assert!(
+        state
+            .snapshot()
+            .construction_utility(TeamId::RED, site)
+            .is_some(),
+        "the tape still anchors the DEINIT/LEAVE sprite shift"
+    );
+
+    // DEINIT → LEAVE (4 × 8 px) → RestoreOrders; the site goes away at the end.
+    let mut ticks = 0;
+    while state
+        .snapshot()
+        .unit(builder)
+        .is_some_and(|unit| unit.orders != UnitOrder::Await)
+    {
+        state.tick();
+        ticks += 1;
+        assert!(ticks <= 10, "the drive-back must finish within 10 ticks");
+    }
+    assert_eq!(
+        state.snapshot().unit(builder).map(|unit| unit.state),
+        Some(UnitOrderState::ExecutingOrder),
+        "RestoreOrders lands on AWAIT/EXECUTING_ORDER (prior set by CancelBuilding)"
+    );
+    assert_eq!(
+        state.snapshot().unit(builder).map(|unit| unit.grid),
+        Some(original_grid),
+        "the constructor is back on its original cell"
     );
     assert_build_cancelled(&state, builder, site);
 }

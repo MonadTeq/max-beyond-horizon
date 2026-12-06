@@ -1572,8 +1572,16 @@ fn cancelling_the_build_removes_the_site() {
     assert!(manager.cancel(constructor));
     drop(manager);
 
-    // `CancelBuilding` is executed by the order processor on the next tick.
-    state.process_orders();
+    // `CancelBuilding` is executed by the order processor on the next tick; the
+    // constructor then drives the 32 px back in `PositionInTape` DEINIT → LEAVE
+    // (`unitinfo.cpp:4280-4286`) and the site goes away at the end of the drive.
+    for _ in 0..12 {
+        state.process_orders();
+
+        if state.snapshot().unit(constructor).map(|unit| unit.orders) == Some(UnitOrder::Await) {
+            break;
+        }
+    }
 
     assert_eq!(count_type(&state, UnitType::LargeTape), 0);
     assert_eq!(count_type(&state, UnitType::LargeCones), 0);

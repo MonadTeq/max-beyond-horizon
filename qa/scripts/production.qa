@@ -160,11 +160,17 @@ unit-menu open
 assert unit-menu=open
 unit-menu item stop
 assert unit-menu=closed
-# `CancelBuilding` исполняется процессором приказа на следующем тике.
+# `CancelBuilding` исполняется процессором приказа на следующем тике; CONSTRKT
+# уходит в `ORDER_AWAIT_TAPE_POSITIONING`/`TAPE_POSITIONING_DEINIT`
+# (`unitinfo.cpp:4280-4286`) и плавно съезжает 4×8 px на свою клетку. Площадка
+# снимается по завершении съезда (её лента задаёт сдвиг спрайта).
 tick 1
+assert unit-order=awaittapepositioning
+assert site=large
+# DEINIT → LEAVE → RestoreOrders: строитель на исходной клетке, площадка снята
+# целиком (лента, конусы, плита).
+tick 10
 assert unit-order=await
-# `CancelBuilding` мобильного строителя: `Access_DestroyUtilities(... true ...)`
-# — площадка снимается целиком (лента, конусы, плита).
 assert site=none
 # Строитель снова готов строить: `Build` вернулся в меню.
 unit-menu open

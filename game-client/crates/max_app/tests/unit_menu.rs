@@ -547,14 +547,34 @@ fn builder_stop_cancels_the_build_and_build_returns() {
     let _ = click(&mut app, (rect.ulx + 1, rect.uly + 1));
     app.flush_orders();
     // `CancelBuilding` is executed by the order processor on the next tick
-    // (`UnitsManager_ProcessOrderBuild` → `ORDER_STATE_BUILD_CANCEL`).
+    // (`UnitsManager_ProcessOrderBuild` → `ORDER_STATE_BUILD_CANCEL`). The CONSTRCT
+    // branch (`unitinfo.cpp:4280-4286`) starts the tape drive-back first.
     app.tick();
+    {
+        let unit = app.state_ref().unit(builder).expect("строитель");
+        assert_eq!(
+            (unit.orders, unit.state),
+            (
+                UnitOrder::AwaitTapePositioning,
+                UnitOrderState::TapePositioningDeinit
+            ),
+            "CancelBuilding → ORDER_AWAIT_TAPE_POSITIONING/DEINIT"
+        );
+    }
+
+    // DEINIT → LEAVE (4 × 8 px) → RestoreOrders.
+    for _ in 0..10 {
+        if app.state_ref().unit(builder).expect("строитель").orders == UnitOrder::Await {
+            break;
+        }
+        app.tick();
+    }
 
     let unit = app.state_ref().unit(builder).expect("строитель");
     assert_eq!(
         unit.orders,
         UnitOrder::Await,
-        "CancelBuilding вернул строителя в Await"
+        "CancelBuilding вернул строителя в Await после съезда"
     );
     assert!(unit.build_list.is_empty(), "очередь постройки очищена");
     assert_eq!(unit.build_time, 0, "срок постройки сброшен");

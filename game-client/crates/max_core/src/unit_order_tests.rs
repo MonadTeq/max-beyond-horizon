@@ -1911,8 +1911,9 @@ fn restore_orders_building_exception_table() {
     assert_eq!(building.state, UnitOrderState::ExecutingOrder);
 }
 
-/// `UnitInfo::CancelBuilding`: mobile builders return to `AWAIT` and drop the
-/// queue/route; a stationary structure switches to the halt-building order.
+/// `UnitInfo::CancelBuilding`: a mobile constructor starts the tape drive-back
+/// (`unitinfo.cpp:4280-4286`) and drops the queue/route; a stationary structure
+/// switches to the halt-building order.
 #[test]
 fn cancel_building_variants() {
     let mut builder = UnitInfo::new(UnitType::Constructor, TeamId::RED, UnitId(1));
@@ -1924,12 +1925,34 @@ fn cancel_building_variants() {
     builder.path = Some(UnitPath::Ground(GroundPath::default()));
     builder.moved = 4;
     cancel_building(&mut builder);
-    assert_eq!(builder.orders, UnitOrder::Await);
-    assert_eq!(builder.state, UnitOrderState::ExecutingOrder);
+    assert_eq!(
+        builder.orders,
+        UnitOrder::AwaitTapePositioning,
+        "CONSTRCT: ORDER_AWAIT_TAPE_POSITIONING (unitinfo.cpp:4286)"
+    );
+    assert_eq!(builder.state, UnitOrderState::TapePositioningDeinit);
+    assert_eq!(
+        (builder.prior_orders, builder.prior_state),
+        (UnitOrder::Await, UnitOrderState::ExecutingOrder),
+        "RestoreOrders after LEAVE returns to AWAIT/EXECUTING_ORDER"
+    );
     assert!(builder.build_list.is_empty());
     assert_eq!(builder.build_time, 0);
     assert!(builder.path.is_none());
     assert_eq!(builder.moved, 0);
+
+    // An engineer keeps the plain mobile branch: AWAIT immediately.
+    let mut engineer = UnitInfo::new(UnitType::Engineer, TeamId::RED, UnitId(3));
+    engineer.flags = crate::access::unit_type_flags(UnitType::Engineer);
+    engineer.orders = UnitOrder::Build;
+    engineer.state = UnitOrderState::BuildInProgress;
+    engineer.build_list = vec![UnitType::Connector];
+    engineer.build_time = 1;
+    cancel_building(&mut engineer);
+    assert_eq!(engineer.orders, UnitOrder::Await);
+    assert_eq!(engineer.state, UnitOrderState::ExecutingOrder);
+    assert!(engineer.build_list.is_empty());
+    assert_eq!(engineer.build_time, 0);
 
     // Stationary structure, cancel requested.
     let mut structure = UnitInfo::new(UnitType::GoldRefinery, TeamId::RED, UnitId(2));

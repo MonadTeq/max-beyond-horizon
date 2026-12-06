@@ -78,11 +78,24 @@ pub(crate) fn process_order_transfer(ctx: &mut OrderContext<'_>) {
 pub(crate) fn process_order_halt_building(ctx: &mut OrderContext<'_>) {
     if ctx.unit.state == UnitOrderState::BuildCancel {
         ai_task_flag(ctx.world, "Build halting");
+        // C++ `CancelBuilding` (`unitinfo.cpp:4284-4285`), CONSTRCT branch: the tape
+        // drive-back target is the builder's own cell (an engineer keeps `move_to`).
+        let constructor_cancel =
+            ctx.unit.unit_type == UnitType::Constructor && ctx.unit.is_mobile();
+
+        if constructor_cancel {
+            ctx.data.move_to = ctx.unit.grid;
+        }
+
         cancel_building(&mut ctx.unit);
         // See `ProcessOrderBuild`: the port does not move the builder onto the site,
         // so utilities are removed from `target_grid`, not from `grid`;
         // the flag set — as in `CancelBuilding` (`true, false, false, false`).
-        access::destroy_utilities(ctx.world, ctx.unit.target_grid, true, false, false, false);
+        // The constructor's site is removed after its tape drive-back
+        // (`PositionInTape` LEAVE, `unit_order::tape`).
+        if !constructor_cancel {
+            access::destroy_utilities(ctx.world, ctx.unit.target_grid, true, false, false, false);
+        }
     }
 }
 

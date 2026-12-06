@@ -71,8 +71,19 @@ assert unit-menu=open
 assert unit-menu-item=stop
 unit-menu item stop
 assert unit-menu=closed
-# `CancelBuilding` исполняется процессором приказа на следующем тике.
+# `CancelBuilding` исполняется процессором приказа на следующем тике; CONSTRKT
+# уходит в `ORDER_AWAIT_TAPE_POSITIONING`/`TAPE_POSITIONING_DEINIT`
+# (`unitinfo.cpp:4280-4286`) — конструктор плавно съезжает 4×8 px назад, на свою
+# исходную клетку. Площадка снимается по завершении съезда (её лента задаёт сдвиг
+# спрайта), поэтому сразу после отмены `site=large`.
 tick 1
+assert unit-order=awaittapepositioning
+assert site=large
+assert building=off
+assert unit-count Training Hall=0
+shot build-cancel-driving
+# DEINIT → LEAVE → RestoreOrders: конструктор на исходной клетке, площадка снята.
+tick 10
 assert unit-order=await
 assert site=none
 assert building=off

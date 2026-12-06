@@ -91,6 +91,22 @@ pub fn cancel_building(unit: &mut UnitInfo) {
         unit.moved = 0;
         unit.orders = UnitOrder::Await;
         unit.state = UnitOrderState::ExecutingOrder;
+
+        if unit.unit_type == UnitType::Constructor {
+            // C++ `CancelBuilding` (`unitinfo.cpp:4280-4286`), CONSTRCT branch:
+            // `move_to_grid = grid` and `ORDER_AWAIT_TAPE_POSITIONING` /
+            // `TAPE_POSITIONING_DEINIT` — the constructor smoothly drives the 32 px
+            // back that it drove in at `StartBuilding`. `prior` is the
+            // `ORDER_AWAIT`/`EXECUTING_ORDER` set just above, so `RestoreOrders`
+            // at the end of LEAVE lands exactly there (the order processors set
+            // `move_to` to the own cell — `OrderData` is not reachable here).
+            set_new_order_int(
+                unit,
+                UnitOrder::AwaitTapePositioning,
+                UnitOrderState::TapePositioningDeinit,
+            );
+        }
+
         // TODO(P3/P5): returning the constructor/bulldozer to complex logic.
     }
 }

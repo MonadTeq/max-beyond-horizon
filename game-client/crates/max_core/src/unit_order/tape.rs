@@ -103,6 +103,40 @@ pub(crate) fn tape_leave_shift(enter: i32, leave: i32) -> i16 {
     }
 }
 
+/// The angle of the **cancel** drive-back — C++ `CancelBuilding` → tape DEINIT
+/// (`unitinfo.cpp:4280-4286`).
+///
+/// C++ sets `move_to_grid` to the builder's own cell, but its **pixel** still sits
+/// in the tape center: `GetTargetUnitAngle` compares the pixel with the own-cell
+/// center and therefore returns the diagonal **opposite** of the entry. The port
+/// stores no pixel, but it knows the entry direction (the builder's cell relative
+/// to the tape anchor), so the drive-back angle is `-enter`.
+///
+/// `None` when this is not a leaving pass (`move_to` is a real exit cell, or the
+/// tape is entered — `TAPE_POSITIONING_ENTER` turns toward the tape itself) or the
+/// builder does not stand in the tape (no shift to drive back).
+pub(crate) fn cancel_drive_back_angle(
+    state: UnitOrderState,
+    move_to: Point,
+    grid: Point,
+    enter: (i32, i32),
+) -> Option<i32> {
+    if state == UnitOrderState::TapePositioningEnter
+        || move_to != grid
+        || (enter.0 == 0 && enter.1 == 0)
+    {
+        return None;
+    }
+
+    // The opposite diagonal: `-enter` in angle terms.
+    Some(match (enter.0, enter.1) {
+        (1, 1) => 7,  // NW
+        (1, -1) => 5, // SW
+        (-1, 1) => 1, // NE
+        _ => 3,       // SE
+    })
+}
+
 /// `UnitInfo::PositionInTape` (`unitinfo.cpp:4414`).
 ///
 /// The positioning loop is ported: `INIT → ENTER`, `DEINIT → LEAVE`,
@@ -115,6 +149,8 @@ pub(crate) fn tape_leave_shift(enter: i32, leave: i32) -> i16 {
 /// LEAVE completion C++ recomputes the cell from the pixel position
 /// (`grid_x = x / GFX_MAP_TILE_SIZE`) — the builder ends up in the tape cell
 /// closest to the target, and then walks (`ActivateEngineer` → `ORDER_MOVE`).
+/// When `move_to` is the builder's own cell (a cancelled build), the drive-back
+/// direction comes from [`cancel_drive_back_angle`] instead.
 pub(crate) fn position_in_tape(state: &mut GameState, unit: &mut UnitInfo, move_to: Point) {
     ai_task_flag(state, "Positioning in tape");
 
@@ -127,6 +163,9 @@ pub(crate) fn position_in_tape(state: &mut GameState, unit: &mut UnitInfo, move_
     }
 
     refresh_screen(unit);
+
+    let (enter_x, enter_y) = tape_enter_direction(state, unit);
+    let cancel_angle = cancel_drive_back_angle(unit.state, move_to, unit.grid, (enter_x, enter_y));
 
     if unit.moved >= 4 {
         // TODO(P3/P5): checks of `UnitsManager_IsEngaged` and site occupancy
@@ -153,9 +192,8 @@ pub(crate) fn position_in_tape(state: &mut GameState, unit: &mut UnitInfo, move_
             // `Hash_MapHash.Remove(this)` → `grid_x = x / GFX_MAP_TILE_SIZE` →
             // `Hash_MapHash.Add(this)`: the cell is recomputed from the pixel
             // position after four 8 px shifts.
-            let angle = get_target_unit_angle(state, unit, move_to);
+            let angle = cancel_angle.unwrap_or_else(|| get_target_unit_angle(state, unit, move_to));
             let leave = DIRECTION_OFFSETS[usize::from((angle & 0x07) as u8)];
-            let (enter_x, enter_y) = tape_enter_direction(state, unit);
 
             unit.grid = Point::new(
                 unit.grid
@@ -178,6 +216,24 @@ pub(crate) fn position_in_tape(state: &mut GameState, unit: &mut UnitInfo, move_
             if unit.orders == UnitOrder::Build {
                 schedule_delayed_tasks(state, unit.id, true);
             }
+
+            // A cancelled build (`CancelBuilding`, `unitinfo.cpp:4269`): the site
+            // utilities are removed here, after the drive-back, because the tape
+            // anchored the DEINIT/LEAVE sprite shift
+            // (`max_app::buildsite::tape_center_offset`).
+            if unit.unit_type == UnitType::Constructor
+                && unit.orders == UnitOrder::Await
+                && unit.build_list.is_empty()
+            {
+                crate::access::destroy_utilities(
+                    state,
+                    unit.target_grid,
+                    true,
+                    false,
+                    false,
+                    false,
+                );
+            }
         }
     } else {
         // C++: `if (moved || !Paths_UpdateAngle(this, target_angle))`.
@@ -186,7 +242,8 @@ pub(crate) fn position_in_tape(state: &mut GameState, unit: &mut UnitInfo, move_
         let step = if unit.moved != 0 {
             true
         } else {
-            let target_angle = get_target_unit_angle(state, unit, move_to);
+            let target_angle =
+                cancel_angle.unwrap_or_else(|| get_target_unit_angle(state, unit, move_to));
             !paths_update_angle(unit, target_angle)
         };
 

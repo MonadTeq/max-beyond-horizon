@@ -287,6 +287,9 @@ pub(crate) fn parse_unit_order(text: &str) -> Result<max_core::enums::UnitOrder,
 
     let order = match name.as_str() {
         "await" | "awaiting" => UnitOrder::Await,
+        // `ORDER_AWAIT_TAPE_POSITIONING` — the constructor's drive-in/out
+        // (`unitinfo.cpp:4414`); the build-cancel scenario asserts the drive-back.
+        "awaittapepositioning" | "positioning" => UnitOrder::AwaitTapePositioning,
         "transform" | "transforming" => UnitOrder::Transform,
         "move" | "moving" => UnitOrder::Move,
         "fire" | "firing" | "attack" | "attacking" => UnitOrder::Fire,

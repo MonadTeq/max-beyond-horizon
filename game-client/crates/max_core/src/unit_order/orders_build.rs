@@ -28,12 +28,35 @@ pub(crate) fn process_order_build(ctx: &mut OrderContext<'_>) {
         }
         UnitOrderState::BuildCancel | UnitOrderState::BuildAbort => {
             ai_task_flag(ctx.world, "Build cancel");
+            // C++ `CancelBuilding` (`unitinfo.cpp:4284-4285`), CONSTRCT branch:
+            // `move_to_grid` is the builder's own cell — the target of the tape
+            // drive-back. Only the constructor branch writes it; an engineer keeps
+            // its previous `move_to`.
+            let constructor_cancel =
+                ctx.unit.unit_type == UnitType::Constructor && ctx.unit.is_mobile();
+
+            if constructor_cancel {
+                ctx.data.move_to = ctx.unit.grid;
+            }
+
             cancel_building(&mut ctx.unit);
             // `Access_DestroyUtilities(grid, true, false, false, false)`
             // (`unitinfo.cpp:4269`): only the site utilities and the slab.
             // In C++ the builder already stands on the site; in the port it stays on
             // the original cell, so we remove the site from `target_grid`.
-            access::destroy_utilities(ctx.world, ctx.unit.target_grid, true, false, false, false);
+            // The constructor's site is removed when its tape drive-back ends
+            // (`PositionInTape` LEAVE, `unit_order::tape`): the tape unit anchors the
+            // DEINIT/LEAVE sprite shift (`buildsite::tape_center_offset`).
+            if !constructor_cancel {
+                access::destroy_utilities(
+                    ctx.world,
+                    ctx.unit.target_grid,
+                    true,
+                    false,
+                    false,
+                    false,
+                );
+            }
         }
         UnitOrderState::SelectSite => {
             animate(&ctx.unit);

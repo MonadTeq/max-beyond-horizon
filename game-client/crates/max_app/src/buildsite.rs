@@ -401,13 +401,24 @@ pub fn tape_center_offset(state: StateRef<'_>, unit: &UnitInfo) -> (i32, i32) {
         }
         (UnitOrder::AwaitTapePositioning, UnitOrderState::TapePositioningLeave) => {
             let move_to = state.order_data(unit.id).move_to;
-            let angle = leave_angle(unit.grid, move_to);
-            let direction = DIRECTION_OFFSETS[usize::from(angle & 0x07)];
+            // A cancelled build (`CancelBuilding`, `unitinfo.cpp:4280-4286`): C++
+            // sets `move_to_grid` to the builder's own cell while its pixel is in
+            // the tape center, so the drive-back is the diagonal **opposite** of
+            // the entry. The port keeps no pixel; the entry gives the direction.
+            let (direction_x, direction_y) =
+                if move_to == unit.grid && (enter_x != 0 || enter_y != 0) {
+                    (-enter_x, -enter_y)
+                } else {
+                    let angle = leave_angle(unit.grid, move_to);
+                    let direction = DIRECTION_OFFSETS[usize::from(angle & 0x07)];
+
+                    (i32::from(direction.x), i32::from(direction.y))
+                };
             let steps = i32::from(unit.moved.min(TAPE_STEPS));
 
             (
-                enter_px_x + i32::from(direction.x) * TAPE_STEP_PIXELS * steps,
-                enter_px_y + i32::from(direction.y) * TAPE_STEP_PIXELS * steps,
+                enter_px_x + direction_x * TAPE_STEP_PIXELS * steps,
+                enter_px_y + direction_y * TAPE_STEP_PIXELS * steps,
             )
         }
         (UnitOrder::Build, UnitOrderState::BuildInProgress) => (enter_px_x, enter_px_y),
