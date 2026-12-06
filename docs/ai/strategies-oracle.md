@@ -58,15 +58,21 @@ The Rust port keeps the same shape: `max_core::enums::AiStrategy`, the field
    when `IsViableContinent(false, team)` holds, i.e. the mass has a 4×4 flat
    landing site **without** the proximity check (`aiplayer.cpp:3746-3757`).
 3. **TankHorde force** — with `opponent >= OPPONENT_TYPE_AVERAGE`: the largest
-   viable continent is measured; the score is forced to 1/6/12/24 (Average/
-   Expert/Master/God) only when exactly **one** viable continent exists and
-   either it is ≤ 80 cells or every continent is ≥ 80 cells
-   (`aiplayer.cpp:3765-3805`).
+   continent is measured, then every continent is examined under the gate
+   `largest ≤ 80 || this continent ≥ 80` (`aiplayer.cpp:3765-3784`): an
+   examined continent passing the proximity-checked `IsViableContinent(true)`
+   adds 1, a non-viable one **poisons** the score to 100. With the largest
+   ≤ 80 every continent is examined, so one non-viable continent kills the
+   force; in the mixed case (largest > 80) the smaller viable continents are
+   ignored, so the force is possible with more than one viable continent in
+   total. The score is forced to 1/6/12/24 (Average/Expert/Master/God) only
+   when it ends at exactly 1 (`:3786-3804`).
 4. **Viable continent list** — `TestIsolated` per continent, then keep only
    `IsViableContinent(true, team)`; when the largest is > 80 cells, drop all
    continents < 80 cells (`aiplayer.cpp:3807-3830`).
-5. **Scores** (`aiplayer.cpp:3845-3880`; `count` — viable continents, `close` —
-   in close proximity, `isolated` — isolated):
+5. **Scores** (`aiplayer.cpp:3845-3880`; `count` — viable continents; `close` —
+   `IsCloseProximity`, a bounding-box size test: both bbox sides ≤ 2 ×
+   `proximity_range` (`continent.cpp:113-119`); `isolated` — isolated):
 
    | Strategy | Score | Gate |
    |---|---|---|
@@ -157,16 +163,19 @@ The clan is written to `menu_team_clan_setting` and
 | Strategies | Density |
 |---|---|
 | Defensive | `(generate(7) + generate(7)) × 12` → 0…144, always |
-| Air, Sea | 50 % chance of `(g5 + g5) × 6` → 0…48, else 0 |
-| Missiles, FastAttack, CombinedArms, Espionage | 25 % chance of 0…48, else 0 |
+| Air, Sea | 49/100 chance (`generate(100) + 1 < 50`) of `(g5 + g5) × 6` → 0…48, else 0 |
+| Missiles, FastAttack, CombinedArms, Espionage | 24/100 chance (`generate(100) + 1 < 25`) of 0…48, else 0 |
 | ScoutHorde, TankHorde | 0 |
 
 ### 3.3 Starting loadout — `RollTeamMissionSupplies` (`aiplayer.cpp:1305-1645`; port `max_core/src/ai/supplies.rs:158-661`)
 
 After the mission handler fills the loadout (`aiplayer.cpp:1325-1330`), the
-strategy arms add units while `AddUnitToTeamMissionSupplies` (`:1257-1304`)
-still fits the ≤ 20 unit cap and the team gold. `ChooseInitialUpgrades`
-(§3.5) spends a strategy-specific fraction of the gold **inside** the roll.
+strategy arms add units while `AddUnitToTeamMissionSupplies` (`:1257-1284`)
+still fits the ≤ 20 unit cap and the team gold. The campaign/skirmish split in
+the bullets below is the `GetVictoryConditionsFactor()` gate (`:1286-1303`):
+2 — non-DURATION or DURATION ≥ 200 turns — takes the campaign path (`> 1`),
+0/1 (DURATION under 200) the skirmish one. `ChooseInitialUpgrades` (§3.5)
+spends a strategy-specific fraction of the gold **inside** the roll.
 Signature purchases per strategy:
 
 - **Defensive** (`:1333-1379`): Engineer, Scanner, MissileCrawler, Tank,
@@ -255,7 +264,7 @@ Reconnaissance needs (`mode == true`, `:1703-1717`): Missiles/CombinedArms
 check the Scanner scan vs spotted enemy ranges, Air checks the AWAC, Sea checks
 the Escort.
 
-### 3.6 Expansion plants — `TaskManageBuildings::CheckNeeds` (`taskmanagebuildings.cpp:1073-1143`; port `max_core/src/ai/tasks/build/plan.rs:313-427`)
+### 3.6 Expansion plants — `TaskManageBuildings::PlanNextBuildJob` (`taskmanagebuildings.cpp:1011-1219`, the strategy switch at `:1073-1143`; port `plan_next_build_job`, `max_core/src/ai/tasks/build/plan.rs`, the strategy match at `:262-435`)
 
 After the shared economy buildings, the strategy expands into
 `total_unit_count / 3` plants:
@@ -299,26 +308,25 @@ The reserve rules depend on the strategy:
 
 ## 4. Activation and switch-off
 
-- **Activation** — one-shot, during mission setup (§2). There is **no
-  mid-game re-selection anywhere in the oracle**: `strategy` is written only in
-  `SelectStrategy` (`aiplayer.cpp:3882-3954`), resolved once in `BeginTurn`
-  (§4.1) and read everywhere else.
-- **`AI_STRATEGY_RANDOM` is not a playable strategy** — it is the
-  "not yet chosen" state. If a match somehow reaches the first turn with
-  `RANDOM` (e.g. the score table produced nothing), `BeginTurn`'s `need_init`
-  block resolves it from the team clan (`aiplayer.cpp:2249-2275`): TheChosen →
-  Air, CrimsonPath → Sea, AyersHand → Missiles, SacredEight → FastAttack,
-  SevenKnights → Defensive, the rest → CombinedArms. Port:
-  `max_core/src/ai/strategy/strategy_turn.rs:163-171`.
-- **Switch-off** — the strategy never switches off; it is a match constant. It
-  is saved and loaded with the player (`FileSave` writes it first,
-  `aiplayer.cpp:4095`; `FileLoad` reads it first, `:4132`; the V70 format has
-  one extra `unused_field`, `:4134-4137`). A forced setting whose score is
-  zero silently falls back to the roll (§2 item 6) — the only "strategy
-  change" the oracle knows.
-- Consequences for the strategic layer: any mid-match strategy switching is a
-  **new driver-layer mechanism** (A3), not an oracle behavior, and must not
-  touch the builtin port (N1).
+1. **Activation** — one-shot, during mission setup (§2). There is **no
+   mid-game re-selection anywhere in the oracle**: `strategy` is written only in
+   `SelectStrategy` (`aiplayer.cpp:3882-3954`), resolved once in `BeginTurn`
+   (§4 item 2) and read everywhere else.
+2. **`AI_STRATEGY_RANDOM` is not a playable strategy** — it is the
+   "not yet chosen" state. If a match somehow reaches the first turn with
+   `RANDOM` (e.g. the score table produced nothing), `BeginTurn`'s `need_init`
+   block resolves it from the team clan (`aiplayer.cpp:2249-2275`): TheChosen →
+   Air, CrimsonPath → Sea, AyersHand → Missiles, SacredEight → FastAttack,
+   SevenKnights → Defensive, the rest → CombinedArms. Port:
+   `max_core/src/ai/strategy/strategy_turn.rs:163-171`.
+3. **Switch-off** — the strategy never switches off; it is a match constant. It
+   is saved and loaded with the player (`FileSave` writes it first,
+   `aiplayer.cpp:4095`; `FileLoad` reads it first, `:4132`; the V70 format has
+   one extra `unused_field`, `:4134-4137`). A forced setting whose score is
+   zero silently falls back to the roll (§2 item 6) — the only "strategy
+   change" the oracle knows. Consequences for the strategic layer: any
+   mid-match strategy switching is a **new driver-layer mechanism** (A3), not
+   an oracle behavior, and must not touch the builtin port (N1).
 
 ## 5. The original's cheating — the explicit list and the Fair Play decision
 
@@ -329,7 +337,7 @@ table is about what the **driver layer** may inherit.
 
 | # | Cheat (oracle fact) | Where | Builtin port | Driver layer (Fair Play) |
 |---|---|---|---|---|
-| C1 | Mining expansion scans the **raw deposit map without the survey mask**: `IsViableMiningSite` reads `ResourceManager_CargoMap` `& 0x1F` ≥ 8 over the whole region — the AI knows ≥ 8 deposits it never surveyed | `taskmanagebuildings.cpp:687-729`, the read at `:700-702`; the caller `CheckNeeds` at `:819-820` | keep 1:1 (the port's site ore preference still reads raw amounts — `max_core/src/ai/tasks/create/create_building_plan.rs:45-52`, a port addition over the C++ volume search) | **not carried** — the projection carries only explored cells: `PlayerView.map.resources` is gated by `ResourceMapEntry::is_visible_to` (`max_core/src/observer.rs:510-513`), and the tree's `E_mine` scores only `view.map.resources` (`max_drivers/src/bt/heuristics/scoring.rs:63-120`). Owner record: «the AI does not inherit the original's cheating — a deliberate difference, not a bug» (`ai-plugin-design.md:1666-1672`) |
+| C1 | Mining expansion scans the **raw deposit map without the survey mask**: `IsViableMiningSite` reads `ResourceManager_CargoMap` `& 0x1F` ≥ 8 over the whole region — the AI knows ≥ 8 deposits it never surveyed | `taskmanagebuildings.cpp:687-729`, the read at `:700-702`; the caller `IsSafeSite` at `:819-820` (`:731-837`) | keep 1:1 (the port's site ore preference still reads raw amounts — `max_core/src/ai/tasks/create/create_building_plan.rs:45-52`, a port addition over the C++ volume search) | **not carried** — the projection carries only explored cells: `PlayerView.map.resources` is gated by `ResourceMapEntry::is_visible_to` (`max_core/src/observer.rs:510-513`), and the tree's `E_mine` scores only `view.map.resources` (`max_drivers/src/bt/heuristics/scoring.rs:63-120`). Owner record: «the AI does not inherit the original's cheating — a deliberate difference, not a bug» (`ai-plugin-design.md:1666-1672`) |
 | C2 | Bridge-path planning reads the raw deposit map to avoid high-cargo cells | `TaskCreateBuilding::PopulateMap`, `taskcreatebuilding.cpp:1300-1308` | keep 1:1 | **not carried** — the same projection gate as C1 |
 | C3 | `SelectStrategy` analyzes **the whole map's continents** (surface, proximity, isolation) before landing | `aiplayer.cpp:3727-3830` | keep 1:1 (setup-time) | **not needed in that form** — the driver never picks a landing site: `DriverPhase::SiteSelect`/`Deploy` are declared but the host does not deliver them yet (`ai-plugin-design.md:342-352`); a driver that wants a geography read must recompute continents from the public `ViewMap.surface` (`observer.rs:152-166`) — terrain is not fogged, so this is Fair Play by construction |
 | C4 | The landing avoids **enemy starting positions**: continents holding another team's start are erased, and `IsDangerousProximity` rejects sites within `proximity_range + 4` of an enemy start | `aiplayer.cpp:3984-3998`, `continent.cpp:32-47,54-55` | keep 1:1 (setup-time) | **not carried** — `PlayerView` has no enemy start positions (the honest projection), so a driver cannot know them; no event may add them (N12: not derivable from the view) |
@@ -346,7 +354,7 @@ driver layer gets C6/C7 in the honest form and **nothing** of C1/C2/C4
 
 | Oracle | Port |
 |---|---|
-| `enums.hpp:306-318` | `max_core/src/enums.rs` `AiStrategy` (the `ALL` list used by the BT — `max_drivers/src/bt/profile/strategy.rs:427-429`) |
+| `enums.hpp:306-318` | `max_types/src/enums/teams.rs:227` `AiStrategy`, re-exported as `max_core::enums` (`max_core/src/lib.rs:124`); the `ALL` list used by the BT — `max_drivers/src/bt/profile/strategy.rs:427-429` |
 | `ai.cpp:116-120` | `max_core/src/ai/setup.rs:55-80` `ai_setup_strategy` |
 | `aiplayer.cpp:3719-4089` | `max_core/src/ai/strategy/strategy_choice.rs:54-368` |
 | `aiplayer.cpp:1109-1189` | `strategy_choice.rs:369-426` |
@@ -356,6 +364,6 @@ driver layer gets C6/C7 in the honest form and **nothing** of C1/C2/C4
 | `aiplayer.cpp:1700-1933` | `max_core/src/ai/build_orders/strategic.rs` (the switch at `:42-56`, the body at `:102`) |
 | `aiplayer.cpp:2056-2073` | `max_core/src/ai/supplies.rs` (the `ChooseInitialUpgrades` path) |
 | `aiplayer.cpp:2249-2275` | `max_core/src/ai/strategy/strategy_turn.rs:163-171` |
-| `taskmanagebuildings.cpp:1073-1143` | `max_core/src/ai/tasks/build/plan.rs:313-427` |
+| `taskmanagebuildings.cpp:1011-1219` (`PlanNextBuildJob`; the strategy switch at `:1073-1143`) | `max_core/src/ai/tasks/build/plan.rs` (`plan_next_build_job`; the strategy match at `:262-435`) |
 | `taskdefensereserve.cpp:184-264` | `max_core/src/ai/tasks/combat/*` (the reserve) |
 | strategy data of §2.1 | `max_drivers/src/bt/profile/strategy.rs:48-315` + `profile/tables.rs` |

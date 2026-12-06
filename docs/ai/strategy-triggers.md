@@ -51,7 +51,12 @@ Scores are normalized to 0…10. The evaluator runs only at the slot's own
 `TurnStart` (`ViewPhaseKind`, `observer/events.rs:103-116`) and only between
 turn 10 and turn 40 of a 50-turn match (a switch earlier has no history, a
 switch later cannot pay off — the last ten turns belong to the finish-off
-branch, `bt/driver.rs:180-193`).
+branch, `bt/driver.rs:180-193`). **Event queueing rule.** An event never runs
+the evaluator itself: a trigger event only **queues one evaluation pass at the
+slot's nearest `TurnStart`** (the pass consumes the journal at that
+`TurnStart`); outside `TurnStart` the evaluator does not run at all, so a
+trigger event that lands in the same window as the regular N pass shares that
+pass.
 
 **Hysteresis (shared rule).** The current strategy gets a flat bonus **X = +2**
 on the 0…10 scale; a switch happens only when a challenger beats the current
@@ -97,9 +102,10 @@ and the census are strategy-independent). The driver's RNG seed is unchanged
 §4.3 significance table (a subset of the events; `UnitAttacked` and
 `Industry` do not trigger an evaluation there). The events listed in §3
 therefore have two roles: the significance-table subset *triggers* an
-evaluation pass, and **all** of them (including `UnitAttacked`) feed the
-**pressure** inputs read at each pass from the journal — both roles are
-consumed through `AiBlackboard` only.
+evaluation pass (queued at the slot's next `TurnStart`, per the queueing rule
+above), and **all** of them (including `UnitAttacked`) feed the **pressure**
+inputs read at each pass from the journal — both roles are consumed through
+`AiBlackboard` only.
 
 ## 3. Per-strategy triggers
 
@@ -124,7 +130,7 @@ window, capped at ±4.
 | FastAttack | N = 10 — the AssaultGun/Scout groups (A1 §3.3) need one window to prove the tempo; the strategy is the "tempo or nothing" row | `AttackAggregate` on any visible enemy (pressure +, the tempo works — keep pressing); `UnitAttacked` on own AssaultGuns (pressure −: the tempo is being out-ranged — biases Missiles/CombinedArms); `EnemySpotted` of slow heavy types (pressure +) | X = +2, Y = 3; tempo strategies are the least inertia-prone: the evaluator may drop the X bonus to +1 for FastAttack when two consecutive windows show negative pressure (a fast strategy that stopped being fast must be allowed to fall) |
 | CombinedArms | N = 10 — the Tank + MissileCrawler mix (A1 §3.4: ×5/×5) is the default and the most balanced row; one window is enough to see which half the enemy counters | `EnemySpotted` of enemy air (pressure +: the mix covers air with the crawler screen — keep); `UnitAttacked` by out-of-range fire (pressure −: biases Missiles for range); `Research` on own Tank/MissileCrawler topics (pressure +) | X = +2, Y = 3; as the owner-decided default (`profile/strategy.rs:7-12`) CombinedArms gets the X bonus at **install time too** — a slot that never names a strategy starts here and must be argued out of it |
 | Espionage | N = 10 — the Infiltrator + Submarine play (A1 §3.4: ×4/×4) is the slowest row to read; 10 turns cover one sabotage cycle | CG-7 own sabotage outcome (pressure +, the infiltrators are working); `UnitDestroyed` of own Infiltrators (pressure −: the espionage is being swept — biases Missiles/CombinedArms); `EnemySpotted` of enemy Scanner/AWAC (pressure −: the enemy sees the stealth) | X = +2, Y = 3; espionage pressure is the sparsest input (one event per cycle), so its window is counted from the *last* CG-7 event, not from the wall of turns — a silent window neither confirms nor denies |
-| Random | never re-evaluated as a strategy — it is the unresolved state and is resolved once from the clan (A1 §4.1, `aiplayer.cpp:2249-2275`); the layer treats the resolved strategy as the incumbent | — | — |
+| Random | never re-evaluated as a strategy — it is the unresolved state and is resolved once from the clan (A1 §4 item 2, `aiplayer.cpp:2249-2275`); the layer treats the resolved strategy as the incumbent | — | — |
 
 ## 4. Determinism and N12 constraints
 

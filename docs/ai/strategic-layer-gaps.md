@@ -66,7 +66,7 @@ Not gaps (already covered, listed to prevent re-invention): own production
 (`ViewEconomy`), visible enemy units with hits/orders when spotted
 (`ViewEnemyUnit`), own unit state including `build_list` and mining allocation
 (`ViewUnit`), the driver's own threat map and RNG (`AiBlackboard`), the clan
-(`ViewEconomy.team_clan` — needed by the `Random` resolution, A1 §4.1), and
+(`ViewEconomy.team_clan` — needed by the `Random` resolution, A1 §4 item 2), and
 the team's own base/current unit values (`ViewEconomy.base_values`/
 `current_values`, `observer.rs:376-385`) — a cross-check note: the design
 draft's first "A2 instance" (the packet 10 table,
@@ -96,18 +96,21 @@ at all.
 | strategic upgrade orders (A1 §3.5) | purchases: `UpgradeAvailable` → `BuyUpgrade` (`driver.rs:229-234`); production preference bonus `UPGRADE_TARGET_BONUS` | `tree/economy.rs:334-452` (`pick_upgrade`), `profile.rs:192` | `view()` + `view.economy.{gold, base_values, current_values, stats_gold_spent_on_upgrades}` (`observer.rs:372-404`), `slot()` (:295), `upgrade_issued`/`mark_upgrade_issued` (:479-486) |
 | expansion plants (A1 §3.6) | `BuildingCountBelow(plant, 1)` → `BuildBuilding(plant)` per `profile.plants` (`driver.rs:332-340`) | `tree/construction.rs` (exit/site search), `tree/conditions.rs` (`BuildingCountBelow` :242) | `view()`, `own_unit()` (:529), `own_units()`, `threat_map()` (:499), `hub()` (:575), `construction_sites`/`remember_construction_site` (:464-476), `push_command`/`mark_issued` |
 | mines depth (A1 §3.2, §3.3) | `MinesBelow(profile.mines)` → `BuildBuilding(MiningStation)` (`driver.rs:256-263`) | `tree/construction.rs:141-278`, `heuristics/scoring.rs:30-120` (`E_mine`) | `own_mines()` (:558), `threat_map()`, `view.map.resources` (the Fair Play gate of C1), `hub()` |
-| aggression numbers (A1 §3.3, §3.8; training §3.3/§3.5) | retreat `ThreatenedOwnUnit` → `RetreatByRings` (`driver.rs:142-148`); engage `CanEngage` → `EngagePriorityTarget` (:151-162); finish-off (:182-193); advance `CanAdvance` → `AdvanceOnEnemy` (:202-222) | `tree/actions.rs:206-263,309-357,458-511`, `tree/combat.rs:393-458,505-640`, `tree/endgame.rs:24-131,194-269`, `tree/conditions.rs:171-238` | `own_mobile_units()` (:507), `visible_enemies()` (:521), `threat_map()`, `is_lethal_for` (:169), `seen_enemies()` (:594), `remembered_buildings()` (:599), `nearest_sighting()` (:612), `hub()`, `issued()`/`mark_issued` (:449-456), `rng_mut()` (:335) |
+| aggression numbers (A1 §3.3, §3.8; training §3.3/§3.5) | retreat `ThreatenedOwnUnit` → `RetreatByRings` (`driver.rs:142-148`); engage `CanEngage` → `EngagePriorityTarget` (:151-162); finish-off (:182-193); advance `CanAdvance` → `AdvanceOnEnemy` (:202-222) | `tree/actions.rs:206-263,309-357,458-511`, `tree/combat.rs:393-458 (the site search), 494-575 (engage_priority_target), 576-649 (advance_on_enemy)`, `tree/endgame.rs:24-131,194-269`, `tree/conditions.rs:171-238` | `own_mobile_units()` (:507), `visible_enemies()` (:521), `threat_map()`, `is_lethal_for` (:169), `seen_enemies()` (:594), `remembered_buildings()` (:599), `nearest_sighting()` (:612), `hub()`, `issued()`/`mark_issued` (:449-456), `rng_mut()` (:335) |
 | defensive structures (A1 §3.5 Defensive) | `BuildingCountBelow(structure, 1)` → `BuildBuilding(structure)` per `profile.defense` (`driver.rs:358-368`); the Engineer-first gate `defense_builder` (:288-301) | `tree/construction.rs`, `tree/conditions.rs` | `own_units()`, `own_builders()` (:542), `push_command`/`mark_issued` |
-| scout screen (A1 §3.3 ScoutHorde; `scout_screen`) | `ScoutsIdle` → `ScoutResources` (`driver.rs:382-387`) | `tree/economy.rs:555-668` (the scout walk) | `own_units()` (idle scouts), `view.map.resources`, `threat_map()`, `rng_mut()` (:581) |
+| scout screen (A1 §3.3 ScoutHorde; `scout_screen`) | `ScoutsIdle` → `ScoutResources` (`driver.rs:382-387`) | `tree/economy.rs:555-668` (the scout walk) | `own_units()` (idle scouts), `view.map.resources`, `threat_map()`, `rng_mut()` (:335), `rng()` (:340) |
 | survey behavior (`fog_survey`) | `SurveyorIdle` → `SurveyResource` (`driver.rs:371-378`); `MineNeedsAllocation` → `AllocateMining` (:246-253) | `tree/economy.rs:426-489,488-598`, `heuristics/scoring.rs` | `own_surveyors()` (:567), `own_mines()`, `view.economy.complexes`, `complex_of()` (:583), `push_command`/`mark_issued` |
 | release rules (`release_stale_targets`, `surface_exit`) | `StaleAttackOrder` → `ReleaseStaleAttacks` (`driver.rs:170-178`); `FinishedWorkReady` → `ReleaseFinishedWork` (:239-244) | `tree/actions.rs:170-204`, `tree/construction.rs:13-124` | `view()`, `own_unit()`, `issued()`, `enemy_unit`/`orders` of `ViewUnit` (`observer.rs:214-226`), `push_command`/`mark_issued` |
-| clan resolution (A1 §4.1 `Random`) | not a branch — profile resolution at install/configure (`StrategyProfile::for_clan`, `from_settings`; `bt/driver.rs:517-535`) | `bt/profile/strategy.rs:30-45,516-538` | no blackboard read — configuration only |
+| clan resolution (A1 §4 item 2 `Random`) | not a branch — profile resolution at install/configure (`StrategyProfile::for_clan`, `from_settings`; `bt/driver.rs:517-535`) | `bt/profile/strategy.rs:30-45,516-538` | no blackboard read — configuration only |
 
 The A3 strategic layer adds one more consumer: the **evaluator** reads
 `view()` (`phase.turn_counter`, `economy`, `visible_units`, `map.resources`),
 `journal()`/`has_event()` (`blackboard.rs:305,418`), `history()`, `seen`
 memory, `threat_map()` and the own `DriverRng` — all listed fields exist
-today; the CG-* table is what it additionally needs.
+today; the CG-* table is what it additionally needs. The pass is also
+budget-bound: `budget_exhausted()` (`blackboard.rs:355`) reports the
+tick-level flag that `mark_budget_exhausted()` (`:494-496`) sets from the
+tree runner (`bt/tree.rs:112`).
 
 ## 4. Sizing and rules
 
