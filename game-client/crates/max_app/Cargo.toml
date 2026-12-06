@@ -34,6 +34,16 @@ serde_json.workspace = true
 # M-NET refinements: JoinAttemptError (retry of the first connection).
 thiserror = "2"
 
+# Telemetry (Ar9, D12/D13; `docs/qa/test-infrastructure-design.md` §11.6):
+# the exporter stack lives here, behind the `telemetry` feature (default OFF).
+# A default build, the CI base lane and the release build link none of these;
+# `--features telemetry` + `--debug-trace` is the measurement build.
+tracing-opentelemetry = { workspace = true, optional = true }
+opentelemetry = { workspace = true, optional = true }
+opentelemetry_sdk = { workspace = true, optional = true }
+opentelemetry-otlp = { workspace = true, optional = true }
+opentelemetry-stdout = { workspace = true, optional = true }
+
 # Sound (M6.2): only under the `sound` feature, so that base builds/CI/docker do not
 # pull in ALSA/CPAL. The WAV decoder lives in max_assets and always works.
 rodio = { version = "0.19", optional = true, default-features = false }
@@ -77,6 +87,18 @@ sdl-vcpkg = ["sdl", "max_render/sdl-vcpkg"]
 # whole chain. Enable a trace at run time with `--tracy` or `MAXBRH_TRACY=1`
 # (`docs/development/profiling.md`).
 profile-tracy = ["max_core/profile-tracy", "max_render/profile-tracy"]
+# Telemetry (Ar9/D13): `tracing` spans → OTLP traces and the four catalog
+# metrics → OTLP metrics, initialized only by `--debug-trace`
+# (`docs/qa/test-infrastructure-design.md` §11). Default OFF: the exporter
+# stack, the SDK and the background readers are absent from a normal build.
+telemetry = [
+    "max_core/telemetry",
+    "dep:tracing-opentelemetry",
+    "dep:opentelemetry",
+    "dep:opentelemetry_sdk",
+    "dep:opentelemetry-otlp",
+    "dep:opentelemetry-stdout",
+]
 
 [dev-dependencies]
 # `start_paused` for the time-controlled test of the first connection retry

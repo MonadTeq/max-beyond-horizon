@@ -7,6 +7,14 @@ license.workspace = true
 [dependencies]
 max_types = { path = "../max_types" }
 serde.workspace = true
+# The `#[tracing::instrument]` macros on the public facade methods (Ar9/D13,
+# `docs/qa/test-infrastructure-design.md` §11.3). `tracing` is a pure no-op
+# unless a subscriber enables DEBUG, so the default build keeps its behavior
+# and its CRC; the exporter stack stays in `max_app` (the layers rule).
+tracing.workspace = true
+# The meter API only (no SDK, no exporter): the four catalog metrics are
+# recorded through the process-global meter installed by `max_app::telemetry`.
+opentelemetry = { workspace = true, optional = true }
 
 # Tracy profiler instrumentation (feature `profile-tracy`), see
 # `docs/development/profiling.md`. Optional on purpose: the default
@@ -28,6 +36,10 @@ tracy-client = { version = "0.19", optional = true, default-features = false, fe
 # profile-tracy` + `--tracy`. Without the feature the instrumentation is a
 # compile-time no-op (asserted by `max_core/tests/profile_tracy.rs`).
 profile-tracy = ["dep:tracy-client"]
+# Telemetry metrics (Ar9/D13): the four catalog metrics are recorded through the
+# OpenTelemetry API. `max_app/telemetry` forwards here; the default build keeps
+# the feature OFF and links no OpenTelemetry at all.
+telemetry = ["dep:opentelemetry"]
 # Dev-only observation mode of the modular AI (`ai-plugin-design.md` §4.2, owner
 # decision 2026-12-01): `max_core::observer::Visibility::Full` — the unfair "the AI
 # sees the whole map" projection. ABSENT from a release build: without this feature

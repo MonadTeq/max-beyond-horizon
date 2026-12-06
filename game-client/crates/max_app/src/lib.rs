@@ -94,6 +94,7 @@ pub mod sfx;
 pub mod soak;
 pub mod story;
 pub mod subtitles;
+pub mod telemetry;
 pub mod transfermenu;
 pub mod ui;
 pub mod unit_names;

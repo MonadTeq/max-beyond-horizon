@@ -110,6 +110,7 @@ pub mod save;
 pub mod save_write;
 pub mod setup;
 pub mod team;
+pub mod telemetry;
 pub mod tracy;
 pub mod transfer;
 pub mod unit;

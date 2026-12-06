@@ -94,6 +94,21 @@ impl Cli {
         }
     }
 
+    /// The telemetry request of this run (Ar9): `None` without `--debug-trace`.
+    ///
+    /// [`max_app::telemetry::init`] receives this config; `None` means the run
+    /// installs only the file `fmt` subscriber and starts no OTLP exporter.
+    pub(crate) fn trace_exporter(&self) -> Option<max_app::telemetry::TelemetryConfig> {
+        if !self.debug_trace {
+            return None;
+        }
+
+        Some(max_app::telemetry::TelemetryConfig::otlp(
+            self.metrics_endpoint,
+            log_level(),
+        ))
+    }
+
     /// Argument parsing without checking for the SDL feature (it is checked by
     /// [`Cli::parse`]): this way CLI tests do not depend on the build's feature set.
     pub(crate) fn parse_from(args: impl IntoIterator<Item = String>) -> Result<Self> {
@@ -144,6 +159,8 @@ impl Cli {
             settings: None,
             record: None,
             tracy: false,
+            debug_trace: false,
+            metrics_endpoint: max_app::telemetry::DEFAULT_METRICS_PORT,
         };
         let mut mode_set = false;
         let mut data_dir_set = false;
@@ -260,6 +277,26 @@ impl Cli {
                 // `profile-tracy` reports it and continues (no profiling).
                 "--tracy" => {
                     cli.tracy = true;
+                }
+                // Telemetry for this run (Ar9, test-infrastructure-design §11):
+                // DEBUG spans + the four catalog metrics. The flag is accepted by
+                // every build; a build without `telemetry` reports it and
+                // continues (no OTLP). Observation only — the CRC is unchanged.
+                "--debug-trace" => {
+                    cli.debug_trace = true;
+                }
+                // `--metrics-endpoint <port>`: OTLP HTTP port (default 7070).
+                "--metrics-endpoint" => {
+                    let value = parse_u32(&mut args, "--metrics-endpoint")?;
+                    let port = u16::try_from(value).map_err(|_| {
+                        anyhow!("--metrics-endpoint должен быть 1..=65535, получено {value}")
+                    })?;
+
+                    if port == 0 {
+                        bail!("--metrics-endpoint должен быть 1..=65535, получено 0");
+                    }
+
+                    cli.metrics_endpoint = port;
                 }
                 // Debug observation mode: draw the world without the fog of war
                 // (live AI observation; presentation only, the CRC is unchanged).
@@ -506,6 +543,9 @@ impl Cli {
                 other => bail!("неизвестный аргумент: {other} (см. --help)"),
             }
         }
+
+        // `--debug-trace` / `MAXBRH_DEBUG_TRACE=1` (the `--tracy` precedent).
+        cli.debug_trace |= debug_trace_env_enabled();
 
         // `--connect` is finalized here because `--join` may come after it:
         // with `--join` it is Horizon, without it — a direct P2P host endpoint

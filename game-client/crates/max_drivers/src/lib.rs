@@ -45,6 +45,16 @@
 //! unless the build carries `max_core`'s `dev-unfair-observer` feature — an unfair
 //! driver cannot be installed into a release build at all.
 //!
+//! # Telemetry (Ar9)
+//!
+//! The `ai.evaluate_strategy` span of the telemetry catalog
+//! (`docs/qa/telemetry-catalog.md` §4) belongs to the strategic layer
+//! (`docs/ai/strategic-layer-design.md` §4/D7). This crate has no
+//! `evaluate_strategy` function yet; the point is documented here and becomes a
+//! `#[tracing::instrument(name = "ai.evaluate_strategy", level = "debug",
+//! skip_all, fields(team, strategy, trigger))]` on that function when the layer
+//! lands.
+//!
 //! # Example
 //!
 //! ```

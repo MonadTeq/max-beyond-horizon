@@ -264,7 +264,14 @@ pub(crate) fn apply_pending(state: &mut GameState) -> usize {
     let mut applied = 0;
 
     while let Some(command) = state.commands.pop_front() {
-        apply_command(state, &command);
+        let outcome = apply_command(state, &command);
+        #[cfg(feature = "telemetry")]
+        crate::telemetry::record_command_processed(
+            crate::telemetry::command_kind_label(command.kind()),
+            matches!(outcome, ApplyOutcome::Applied),
+        );
+        #[cfg(not(feature = "telemetry"))]
+        let _ = outcome;
         applied += 1;
     }
 

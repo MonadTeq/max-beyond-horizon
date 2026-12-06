@@ -125,8 +125,28 @@ impl<D: Dispatcher> GameUniverse<D> {
         self.state.add_to_draw_list(id);
     }
     /// `GameState::process_orders` (`game.rs:1780`) — the rules phase of one tick.
+    ///
+    /// Telemetry (Ar9/D13): the `game.process_orders` DEBUG span carries
+    /// `tick_number`/`active_team`/`list_kind` (`all`: one pass over the five
+    /// lists) and its wall time is recorded as the `orders` phase of
+    /// `game_tick_duration_seconds`. Observation only — no state is read for the
+    /// simulation and `snapshot_bytes`/CRC are untouched.
+    #[tracing::instrument(
+        name = "game.process_orders",
+        level = "debug",
+        skip_all,
+        fields(
+            tick_number = self.state.turn_counter,
+            active_team = %crate::telemetry::team_label(self.state.active_turn_team),
+            list_kind = "all"
+        )
+    )]
     pub fn process_orders(&mut self) {
+        #[cfg(feature = "telemetry")]
+        let started = std::time::Instant::now();
         self.state.process_orders();
+        #[cfg(feature = "telemetry")]
+        crate::telemetry::record_tick_duration("orders", started.elapsed().as_secs_f64());
     }
     /// `GameState::push_message` (`save_write.rs:857`) — the V70 message-log writer.
     pub fn push_message(&mut self, team: u8, text: &str, point: Point, unit: Option<UnitId>) {

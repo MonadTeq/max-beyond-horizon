@@ -52,6 +52,8 @@ impl AiPlayer {
     /// switches the team to `TEAM_TYPE_NONE` (and `Ai_SetupStrategy` returns
     /// `false`).
     pub(crate) fn select_strategy(&mut self, world: &mut GameState) -> bool {
+        #[cfg(feature = "telemetry")]
+        let previous_strategy = self.strategy;
         let proximity_range = world.ai.settings.proximity_range;
         let mut continents = land_continents(world);
         let mut strategy_scores = [0i32; AI_STRATEGY_MAX as usize];
@@ -326,7 +328,7 @@ impl AiPlayer {
         let total_continent_size: i32 =
             continents.list.iter().map(|continent| continent.size).sum();
 
-        if total_continent_size > 0 {
+        let result = if total_continent_size > 0 {
             let mut roll = world.rng.generate_i32(total_continent_size) + 1;
             let mut index = 0usize;
 
@@ -364,7 +366,20 @@ impl AiPlayer {
         } else {
             world.teams[self.player_team.0 as usize].team_type = TeamKind::None;
             false
+        };
+
+        // Ar9/D13: a strategy transition is one `ai_strategy_switches_total`
+        // increment (`telemetry-catalog.md` §3). Observation only.
+        #[cfg(feature = "telemetry")]
+        if previous_strategy != self.strategy {
+            crate::telemetry::record_strategy_switch(
+                self.player_team,
+                previous_strategy,
+                self.strategy,
+            );
         }
+
+        result
     }
     /// `AiPlayer::SelectTeamClan` (`aiplayer.cpp:1109`).
     pub(crate) fn select_team_clan(&mut self, world: &mut GameState) -> TeamClan {

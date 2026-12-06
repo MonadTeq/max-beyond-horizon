@@ -82,6 +82,11 @@ origins/max-cpp-port-docs/
 # Rust workspace artifacts
 game-client/target/
 
+# Telemetry file sink (max_app::telemetry; the default `logs/maxgame.log`).
+# The path is relative to the launch directory (`MAXBRH_LOG_FILE` overrides).
+/logs/
+game-client/logs/
+
 # insta: pending/rejected snapshots are review artifacts; only *.snap is committed
 *.snap.new
 *.snap.pending

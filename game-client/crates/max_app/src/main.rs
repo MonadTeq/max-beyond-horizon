@@ -108,6 +108,7 @@ pub(crate) use self::hd_setup::log_aa_mode;
 pub(crate) use self::hd_setup::log_bloom_mode;
 pub(crate) use self::hd_setup::log_hd_mode;
 pub(crate) use self::hd_setup::probe_gpu_adapters;
+pub(crate) use self::parse_util::debug_trace_env_enabled;
 pub(crate) use self::parse_util::input_event;
 pub(crate) use self::parse_util::log_level;
 pub(crate) use self::parse_util::normalized_window_scale;
@@ -241,28 +242,93 @@ struct Cli {
     /// in a `profile-tracy` build; without the feature the run reports it and
     /// continues. Observation only — never part of the simulation.
     tracy: bool,
+    /// `--debug-trace` (or `MAXBRH_DEBUG_TRACE=1`): enable the DEBUG spans and
+    /// the four catalog metrics (Ar9, `docs/qa/test-infrastructure-design.md`
+    /// §11). The OTLP pipeline is initialized only in a `telemetry` build;
+    /// without the feature the run reports it and continues. Observation only —
+    /// `snapshot_bytes`/CRC are untouched.
+    debug_trace: bool,
+    /// `--metrics-endpoint <port>`: OTLP HTTP port of the exporter
+    /// ([`max_app::telemetry::DEFAULT_METRICS_PORT`] when absent).
+    metrics_endpoint: u16,
 }
 
 fn main() -> ExitCode {
-    tracing_subscriber::fmt().with_max_level(log_level()).init();
+    let cli = match Cli::parse() {
+        Ok(cli) => cli,
+        Err(error) => {
+            eprintln!("maxgame: {error:#}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    // `--debug-trace`: install the telemetry pipeline before the first tick
+    // (the exporter guard lives until the run returns). Without the flag this
+    // only installs the file `fmt` subscriber — no OTLP, no background task.
+    let _telemetry = start_telemetry(&cli);
+
     println!(
         "maxgame {} — клиент M.A.X. (M4.2 HUD)",
         max_app::version::DISPLAY_VERSION
     );
 
-    let result = Cli::parse().and_then(|cli| {
-        // `--tracy` / `MAXBRH_TRACY`: before the first frame, so every loop
-        // iteration of the run is already inside the trace.
-        cli.start_tracy();
-        run(cli)
-    });
+    // `--tracy` / `MAXBRH_TRACY`: before the first frame, so every loop
+    // iteration of the run is already inside the trace.
+    cli.start_tracy();
 
-    match result {
+    match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("maxgame: {error:#}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Keeps the telemetry guard and its runtime alive for the whole run.
+///
+/// Field order is the drop order: the guard (flush + shutdown) drops before
+/// the runtime it was initialized on.
+#[allow(dead_code)] // the fields exist for their `Drop` order, never read
+struct TelemetrySession {
+    guard: Option<max_app::telemetry::TelemetryGuard>,
+    runtime: Option<tokio::runtime::Runtime>,
+}
+
+/// Installs the log sink and, under `--debug-trace`, the OTLP pipeline.
+///
+/// The batch span processor and the periodic metric reader are created inside
+/// [`tokio::runtime::Runtime::block_on`]; the runtime stays alive in
+/// [`TelemetrySession`] until the run ends.
+fn start_telemetry(cli: &Cli) -> TelemetrySession {
+    if !cli.debug_trace {
+        max_app::telemetry::init_logging(log_level());
+        return TelemetrySession {
+            guard: None,
+            runtime: None,
+        };
+    }
+
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("TELEMETRY: cannot start the runtime: {error}");
+            max_app::telemetry::init_logging(log_level());
+            return TelemetrySession {
+                guard: None,
+                runtime: None,
+            };
+        }
+    };
+
+    let guard = runtime.block_on(max_app::telemetry::init(cli.trace_exporter()));
+
+    TelemetrySession {
+        guard,
+        runtime: Some(runtime),
     }
 }
 

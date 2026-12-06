@@ -43,6 +43,21 @@ pub(crate) fn tracy_env_enabled() -> bool {
         .unwrap_or(false)
 }
 
+/// `MAXBRH_DEBUG_TRACE=1|true|yes|on` — the environment form of `--debug-trace`.
+///
+/// Same truthiness as [`tracy_env_enabled`]: a value the user did not mean as
+/// "on" (`0`, an empty string) keeps the telemetry pipeline off.
+pub(crate) fn debug_trace_env_enabled() -> bool {
+    std::env::var("MAXBRH_DEBUG_TRACE")
+        .map(|value| {
+            matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
+        .unwrap_or(false)
+}
+
 /// One SDL window input → the UI [`InputEvent`].
 ///
 /// Left button — select/attack, right — move order/cancel (M4.3).
@@ -292,6 +307,13 @@ maxgame — клиент M.A.X. (core + net + assets + render)
                           feature profile-tracy; без фичи — сообщение и обычный
                           запуск). То же — MAXBRH_TRACY=1. Наблюдение only:
                           snapshot/CRC не меняются (development/profiling.md)
+    --debug-trace        включить телеметрию (спаны DEBUG + 4 метрики каталога;
+                          OTLP только в сборке с feature telemetry, без фичи —
+                          сообщение и обычный запуск). То же — MAXBRH_DEBUG_TRACE=1.
+                          Наблюдение only: логи в logs/maxgame.log (MAXBRH_LOG_FILE),
+                          snapshot/CRC не меняются (docs/qa/test-infrastructure-design.md §11)
+    --metrics-endpoint N порт OTLP HTTP-экспортёра (7070; MAXBRH_OTLP_ENDPOINT
+                          задаёт полный адрес). Действует только с --debug-trace
     --seed N             seed ГПСЧ для --new-game
     --raw/--fuel/--gold/--derelicts N   уровни ресурсов 0..=2 (по умолчанию 1/1/1/0)
     --world N            планета 0..=23 (по умолчанию 0 — Snowcrab)

@@ -150,8 +150,24 @@ impl<D: Dispatcher> GameUniverse<D> {
     /// `step_crc_barrier`) are **not** called here: their only production callers
     /// are in `max_app::net` (the barrier FSM). Stepping them in a local match would
     /// change `snapshot_bytes` (ADR §2, guardrail 7).
+    ///
+    /// Telemetry (Ar9/D13, `docs/qa/test-infrastructure-design.md` §11.3): the
+    /// `game.tick` DEBUG span carries `tick_number`/`active_team`; the wall time
+    /// is measured here in the facade, never in `GameState` (HR-3.4). Both are
+    /// observation only — `snapshot_bytes`/CRC are untouched (§11.4).
+    #[tracing::instrument(
+        name = "game.tick",
+        level = "debug",
+        skip_all,
+        fields(
+            tick_number = self.state.turn_counter,
+            active_team = %crate::telemetry::team_label(self.state.active_turn_team)
+        )
+    )]
     pub fn tick(&mut self) {
         tracy_zone!("GameUniverse::tick");
+        #[cfg(feature = "telemetry")]
+        let started = std::time::Instant::now();
 
         // Phases 1-3 of the owner table: the unchanged simulation tick.
         self.state.tick();
@@ -202,6 +218,27 @@ impl<D: Dispatcher> GameUniverse<D> {
         // (decision A2: `NetworkDispatcher::plan` returns `vec![]`). `drain_outgoing`
         // takes everything accumulated since the previous drain.
         self.outgoing.extend(self.dispatcher.plan(&facts));
+
+        #[cfg(feature = "telemetry")]
+        {
+            // The whole-step wall time is attributed to the `begin` phase until the
+            // tick reports its sub-phases (telemetry-catalog §3/§8.4).
+            crate::telemetry::record_tick_duration("begin", started.elapsed().as_secs_f64());
+
+            // `units_active` is re-derived from the unit lists at the turn end of
+            // every facade tick (telemetry-catalog §3: spawn/destroy + turn end).
+            let mut counts = [0u64; crate::game::TEAM_SLOTS];
+            for id in self.state.unit_ids_in_order() {
+                if let Some(unit) = self.state.unit(id) {
+                    if let Some(count) = counts.get_mut(unit.team.0 as usize) {
+                        *count += 1;
+                    }
+                }
+            }
+            for (index, count) in counts.iter().enumerate() {
+                crate::telemetry::record_units_active(crate::team::TeamId(index as u8), *count);
+            }
+        }
     }
     /// The current borrowed snapshot.
     pub fn snapshot(&self) -> StateRef<'_> {
