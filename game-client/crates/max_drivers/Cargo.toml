@@ -17,6 +17,10 @@ max_types = { path = "../max_types" }
 crossbeam-channel = { workspace = true }
 
 [dev-dependencies]
+# Boundary mock of the `PlayerView`-shaped seam (Ar4/D7,
+# docs/qa/test-infrastructure-design.md §6.2): dev-only, never in a production
+# path and never in `max_core`.
+mockall.workspace = true
 # `PlayerView` round-trip in the host tests (the observation is a serde projection).
 serde_json.workspace = true
 # Training harness of the scripted AI (`scripted-ai-training.md` §4.1): the integration

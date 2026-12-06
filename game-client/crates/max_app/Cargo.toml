@@ -101,6 +101,10 @@ telemetry = [
 ]
 
 [dev-dependencies]
+# Boundary mock of the slot/wiring seams (Ar4/D7,
+# docs/qa/test-infrastructure-design.md §6.2): dev-only, never in a production
+# path.
+mockall.workspace = true
 # `start_paused` for the time-controlled test of the first connection retry
 # (not part of a regular build: the feature is enabled only in the test profile).
 tokio = { workspace = true, features = ["test-util"] }

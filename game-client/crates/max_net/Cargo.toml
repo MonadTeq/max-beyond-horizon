@@ -63,5 +63,9 @@ default = []
 tls = ["tonic/tls-ring", "tonic/tls-webpki-roots"]
 
 [dev-dependencies]
+# Boundary mock of the transport/session seams (Ar4/D7,
+# docs/qa/test-infrastructure-design.md §6.2): dev-only, never in a production
+# path.
+mockall.workspace = true
 # Mock Horizon server: serve a tonic router over a `127.0.0.1:0` listener.
 tokio-stream = { version = "0.1", features = ["net"] }

@@ -47,6 +47,10 @@ default = []
 tls = ["dep:rustls", "dep:webpki-roots"]
 
 [dev-dependencies]
+# Boundary mock of the LLM client/transport seam (Ar4/D7,
+# docs/qa/test-infrastructure-design.md §6.2): dev-only, never in a production
+# path.
+mockall.workspace = true
 # The mock LLM server of the integration gates speaks the real HTTP/1.1 request the
 # client writes; the crate's own transport reads it, so no extra client is needed.
 serde_json.workspace = true

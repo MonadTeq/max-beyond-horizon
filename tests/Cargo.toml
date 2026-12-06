@@ -1,0 +1,74 @@
+[package]
+name = "max_tests"
+# The crate lives at the repository root while the workspace root is
+# `game-client/Cargo.toml`; the explicit `workspace` key points Cargo there.
+workspace = "../game-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "M.A.X. BRH: cross-crate integration scenarios (the `tests/` integrator, Ar1)"
+publish = false
+
+# Ar1 (`docs/qa/test-infrastructure-design.md` §3): the integrator is one
+# workspace member with one explicit `[[test]]` target per category, so every
+# nextest filter (`binary(core)`, `binary(ui)`, ...) is a single token. The
+# per-crate `tests/` directories keep living where they are (D1, hybrid (c)).
+autotests = false
+autobenches = false
+
+[lib]
+name = "max_tests"
+path = "src/lib.rs"
+
+# Test-only crate: every workspace crate is a dev-dependency, so a plain
+# `cargo check` builds the dependency-free support library only, and the
+# category binaries opt in to the crates they drive (Ar1/Ar2).
+[dev-dependencies]
+max_types = { path = "../game-client/crates/max_types" }
+max_core = { path = "../game-client/crates/max_core" }
+max_net = { path = "../game-client/crates/max_net" }
+max_assets = { path = "../game-client/crates/max_assets" }
+max_render = { path = "../game-client/crates/max_render" }
+max_drivers = { path = "../game-client/crates/max_drivers" }
+max_ai_llm = { path = "../game-client/crates/max_ai_llm" }
+max_app = { path = "../game-client/crates/max_app", default-features = false }
+rstest.workspace = true
+mockall.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[features]
+# Ar9 (`docs/qa/test-infrastructure-design.md` §11): the telemetry lane runs
+# the category binary with `--features telemetry`, which forwards to the
+# `max_app` exporter stack (default OFF).
+telemetry = ["max_app/telemetry"]
+
+# One test binary per category; the path is `tests/<category>/main.rs` and the
+# binary name is the bare category token (Ar1/Ar3, D5).
+[[test]]
+name = "core"
+path = "core/main.rs"
+
+[[test]]
+name = "economy"
+path = "economy/main.rs"
+
+[[test]]
+name = "ai"
+path = "ai/main.rs"
+
+[[test]]
+name = "net"
+path = "net/main.rs"
+
+[[test]]
+name = "units"
+path = "units/main.rs"
+
+[[test]]
+name = "ui"
+path = "ui/main.rs"
+
+[[test]]
+name = "telemetry"
+path = "telemetry/main.rs"

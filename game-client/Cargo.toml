@@ -14,6 +14,9 @@ members = [
     # validation, `LlmDriver`): a first-party driver, outside the engine.
     "crates/max_ai_llm",
     "crates/max_app",
+    # The `tests/` integrator crate (Ar1, docs/qa/test-infrastructure-design.md
+    # §3): cross-crate category scenarios, one `[[test]]` target per category.
+    "../tests",
 ]
 
 # SDL3 vendoring: a local fork of `sdl3-src` (SOURCE_DIR -> vendor/SDL),
@@ -69,3 +72,8 @@ crossbeam-channel = "0.5"
 # golden-frame infrastructure (Ar5/D5). Both are dev-dependencies only.
 rstest = "0.29"
 insta = "1"
+# Boundary mocks (docs/qa/test-infrastructure-design.md §6.2/D7): dev-only,
+# layer boundaries only (drivers/LLM/net/app seams), never the simulation — the
+# start set is max_drivers, max_ai_llm, max_net, max_app; `max_core` never
+# declares it (HR-3.x, the bit-for-bit port).
+mockall = "0.13"
