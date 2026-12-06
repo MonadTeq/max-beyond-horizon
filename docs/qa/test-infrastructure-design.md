@@ -558,7 +558,7 @@ as traces. Both ride the same exporter:
 | Span (the catalog name, §4) | Where | Status |
 |---|---|---|
 | `game.tick` | `GameUniverse::tick` (`max_core`, `universe_lifecycle.rs`) — the **public facade** method | exists — public |
-| `game.process_orders` | `GameUniverse::process_orders` (`max_core`, `universe_turn.rs`) — the **public facade** method | exists — public |
+| `game.process_orders` | `GameUniverse::process_orders` (`max_core`, `universe_turn.rs`) — the **public facade** method | exists — public; not called by `max_app`, so the span/`orders` phase stays planned on the client path (§11.2) |
 | `ai.evaluate_strategy` | the strategic layer (`max_drivers/src/strategy/`, D7 of [`../ai/strategic-layer-design.md`](../ai/strategic-layer-design.md)) | lands with that layer |
 
 **Catalog correction (the Architect's ruling):** the catalog's §4 "Where"
@@ -579,6 +579,21 @@ points** — the facade around `tick` (wall time, outside the deterministic
 core), the dispatcher apply/reject path, spawn/destroy + turn end, the
 strategy assignment — never inside `GameState` (the catalog's rule 2 of §2,
 HR-3.4).
+
+`commands_processed_total` carries `type` — the **command** discriminator
+(`order_unit`/`move_with_path`/`seed`/`state_sync`/`finished_turn`/…) — and
+`accepted`. The label names the command, not the actor: the shipped counter has
+no `source` attribute and therefore **no `human`/`ai` values**. The local turn
+close (`GameUniverse::end_local_turn`) feeds the same counter as
+`type=finished_turn`, because it applies packet `06` inside the facade outside
+the command queue.
+
+The `orders` phase of `game_tick_duration_seconds` and the
+`game.process_orders` span exist in the facade and are exercised directly by
+the telemetry gates, but `max_app` never calls `GameUniverse::process_orders`:
+the application ticks through `GameUniverse::tick`, whose `begin` sample covers
+the internal `GameState::process_orders`. The `orders` phase therefore stays
+**planned for the client** (catalog §3.2).
 
 ### 11.4 CRC neutrality
 
@@ -700,9 +715,12 @@ neutrality gate.
 3. **The client flag** — `--debug-trace` / `MAXBRH_DEBUG_TRACE=1` (the
    owner's Ar9 name, superseding the tentative `MAXBRH_TELEMETRY`); a headless
    run without it never starts an exporter and needs no collector.
-4. **The tick phase split** — the four `phase` values
-   (`begin`/`economy`/`orders`/`end`) stay `planned` until the tick reports
-   sub-phases; they are fixed in the catalog §3, not invented per site.
+4. **The tick phase split** — `begin` is implemented (the whole facade `tick`).
+   `orders` is **planned for the client**: the facade `process_orders` records
+   it, but `max_app` ticks through the internal `GameState::tick` and never
+   calls the facade method (§11.2, catalog §3.2). `economy` and `end` stay
+   planned until the tick reports sub-phases; the names are fixed in the
+   catalog §3, not invented per site.
 
 ## 12. Gates and open questions
 

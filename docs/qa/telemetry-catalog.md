@@ -69,9 +69,9 @@ flat during a match.
 
 | Metric | Type | Attributes | Semantics / update point | Status |
 |---|---|---|---|---|
-| `game_tick_duration_seconds` | histogram (`f64`, seconds) | `phase` (`begin`/`orders`) | wall time around the public facade: `begin` is the whole `GameUniverse::tick` call and `orders` is the `GameUniverse::process_orders` call ([`universe_lifecycle.rs`](../../game-client/crates/max_core/src/universe/universe_lifecycle.rs#L222), [`universe_turn.rs`](../../game-client/crates/max_core/src/universe/universe_turn.rs#L144)); explicit sub-second buckets (§3.1); the `economy`/`end` sub-phases remain planned | implemented |
+| `game_tick_duration_seconds` | histogram (`f64`, seconds) | `phase` (`begin`; `orders` planned) | wall time around the public facade: `begin` is the whole `GameUniverse::tick` call ([`universe_lifecycle.rs`](../../game-client/crates/max_core/src/universe/universe_lifecycle.rs#L222)). `orders` is **planned**: the sample exists in `GameUniverse::process_orders` ([`universe_turn.rs`](../../game-client/crates/max_core/src/universe/universe_turn.rs#L144)), but `max_app` never calls that facade method — the application ticks through the internal `GameState::tick` — so no real run emits it yet. Explicit sub-second buckets (§3.1); the `economy`/`end` sub-phases remain planned too | implemented (`begin`); `orders` planned |
 | `units_active` | gauge (`u64`) | `team` (`red`/`green`/`blue`/`gray`/`alien`) | re-derived from the unit lists at the end of every facade `tick` and recorded once per team slot ([`universe_lifecycle.rs`](../../game-client/crates/max_core/src/universe/universe_lifecycle.rs#L228)); no `unit_class` attribute in the shipped version | implemented |
-| `commands_processed_total` | counter (`u64`) | `type` (the `Command`/`PacketKind` discriminator, snake_case; `state_sync` for packet 54), `accepted` (`true`/`false`) | incremented once per command on both command channels: the dispatcher apply/reject path ([`max_core/src/telemetry.rs`](../../game-client/crates/max_core/src/telemetry.rs#L152)) and the immediate entry `GameUniverse::apply_now`/`apply_barrier`/`apply_state_sync` ([`universe_commands.rs`](../../game-client/crates/max_core/src/universe/universe_commands.rs#L17)); no `source` attribute in the shipped version | implemented |
+| `commands_processed_total` | counter (`u64`) | `type` (the command discriminator, snake_case: `order_unit`/`move_with_path`/`seed`/`state_sync`/`finished_turn`/…), `accepted` (`true`/`false`) | incremented once per command on every command channel: the dispatcher apply/reject path ([`max_core/src/telemetry.rs`](../../game-client/crates/max_core/src/telemetry.rs#L152)), the immediate entry `GameUniverse::apply_now`/`apply_barrier`/`apply_state_sync` ([`universe_commands.rs`](../../game-client/crates/max_core/src/universe/universe_commands.rs#L17)), and the local turn close `GameUniverse::end_local_turn` ([`universe_turn_machine.rs`](../../game-client/crates/max_core/src/universe/universe_turn_machine.rs#L51), `type=finished_turn`). The label is the **command**, not the actor: the shipped counter has no `source` attribute, so there are no `human`/`ai` values | implemented |
 | `ai_strategy_switches_total` | counter (`u64`) | `team`, `from` (the `AiStrategy` discriminant), `to` | incremented when `AiPlayer::select_strategy` changes the strategy ([`strategy_choice.rs`](../../game-client/crates/max_core/src/ai/strategy/strategy_choice.rs#L374)); the driver-layer `evaluate_strategy` counterpart is not implemented yet | implemented (in-sim selection) |
 
 ### 3.1 Tick histogram buckets
@@ -90,12 +90,22 @@ ticks from expensive ones. The first explicit bucket holds samples up to
 stays last. The boundaries are part of the catalog: a call site may not pass
 its own (`PR-T-008` asserts the exported bounds).
 
+### 3.2 The `orders` phase is planned for the client
+
+`GameUniverse::process_orders` is a public facade method with a DEBUG span and
+the `orders` histogram sample, and `PR-T-008`/`PR-T-002` call it directly. No
+production `max_app` path calls it: the application loop ticks through
+`GameUniverse::tick`, which wraps `GameState::tick` — including its internal
+`GameState::process_orders` — as one `begin` sample. Until the facade tick
+reports its sub-phases, `phase="orders"` stays **PLANNED** for the client; a
+direct `process_orders` call in a test is its only emitter.
+
 ## 4. Spans (A8)
 
 | Span | Parent | Attributes | Instrumentation point | Status |
 |---|---|---|---|---|
 | `game.tick` | the current span (none at the app loop call site) | `tick_number`, `active_team` | `#[tracing::instrument(level = "debug", skip_all)]` on `GameUniverse::tick` ([`universe_lifecycle.rs`](../../game-client/crates/max_core/src/universe/universe_lifecycle.rs#L158)) | implemented |
-| `game.process_orders` | the current span; the telemetry test calls the method outside `game.tick`, so it is not asserted to be a child | `tick_number`, `active_team`, `list_kind` (`all`) | `#[tracing::instrument(level = "debug", skip_all)]` on `GameUniverse::process_orders` ([`universe_turn.rs`](../../game-client/crates/max_core/src/universe/universe_turn.rs#L134)) | implemented |
+| `game.process_orders` | the current span; the telemetry test calls the method outside `game.tick`, so it is not asserted to be a child | `tick_number`, `active_team`, `list_kind` (`all`) | `#[tracing::instrument(level = "debug", skip_all)]` on `GameUniverse::process_orders` ([`universe_turn.rs`](../../game-client/crates/max_core/src/universe/universe_turn.rs#L134)) | implemented; not on the `max_app` path (planned for the client, §3.2) |
 | `ai.evaluate_strategy` | driver turn | `team`, `strategy`, `trigger` | the strategic-layer contract [`../ai/strategic-layer-design.md`](../ai/strategic-layer-design.md#L206); the driver layer has not landed | planned |
 
 Span naming: dot-separated, lowercase; child spans reuse the parent prefix
@@ -147,12 +157,12 @@ dedicated capture test yet.
 
 | Metric/Span | Where instrumented | Attributes | How to verify in a test | Status |
 |---|---|---|---|---|
-| `game_tick_duration_seconds` | facade around `GameUniverse::tick` (`begin`) and `GameUniverse::process_orders` (`orders`) | `phase` | `PR-T-008` `tick_duration_histogram_records_the_begin_and_orders_phases`: the `ManualReader` snapshot has one positive `begin` sample and one positive `orders` sample, each with `phase` as the only attribute and the catalog's explicit bucket bounds (§3.1) | implemented, tested |
+| `game_tick_duration_seconds` | facade around `GameUniverse::tick` (`begin`) and `GameUniverse::process_orders` (`orders`, called directly by the test) | `phase` | `PR-T-008` `tick_duration_histogram_records_the_begin_and_orders_phases`: the `ManualReader` snapshot has one positive `begin` sample and one positive `orders` sample, each with `phase` as the only attribute and the catalog's explicit bucket bounds (§3.1). `orders` is **planned for the client**: `max_app` ticks through `GameState::tick` and never calls the facade method (§3.2) | implemented (`begin`), `orders` planned, tested via a direct facade call |
 | `units_active` | end of every facade `tick`, re-derived from the unit lists | `team` | `PR-T-007` `units_active_gauge_tracks_spawn_and_destruction`: spawn an extra red tank → `red=2`, destroy it → `red=1`, green stays `1` | implemented, tested |
-| `commands_processed_total` | the dispatcher apply/reject path and the immediate channel (`apply_now`/`apply_barrier`/`apply_state_sync`) | `type`, `accepted` | `PR-T-006` `commands_counter_grows_by_n`: 7 submitted seeds → `+7`; the `type`/`accepted` attributes are present. `PR-T-011` `immediate_channel_commands_are_counted`: 3 `apply_now` seeds → `type=seed, accepted=true` `+3`; a rejected `apply_state_sync` → `type=state_sync, accepted=false` `+1` | implemented, tested |
+| `commands_processed_total` | the dispatcher apply/reject path, the immediate channel (`apply_now`/`apply_barrier`/`apply_state_sync`) and the local turn close (`end_local_turn`) | `type`, `accepted` | `PR-T-006` `commands_counter_grows_by_n`: 7 submitted seeds → `+7`; the `type`/`accepted` attributes are present. `PR-T-011` `immediate_channel_commands_are_counted`: 3 `apply_now` seeds → `type=seed, accepted=true` `+3`; a rejected `apply_state_sync` → `type=state_sync, accepted=false` `+1`; one `end_local_turn` → `type=finished_turn, accepted=true` `+1`. `type` is the command discriminator only; no `source` attribute, so no `human`/`ai` values | implemented, tested |
 | `ai_strategy_switches_total` | `AiPlayer::select_strategy` | `team`, `from`, `to` | `PR-T-009` `strategy_switch_counter_records_the_transition`: a forced `Missiles` selection records one `random → missiles` transition for `red` | implemented, tested |
 | `game.tick` span | `GameUniverse::tick` (public facade) | `tick_number`, `active_team` | `PR-T-002` `debug_run_emits_exactly_the_cataloged_spans`: the DEBUG span-name set is exactly `game.tick` + `game.process_orders`, and the tick span has a positive duration | implemented, tested |
-| `game.process_orders` span | `GameUniverse::process_orders` (public facade) | `tick_number`, `active_team`, `list_kind` | the same `PR-T-002` span-set gate; no private-method span may appear | implemented, tested |
+| `game.process_orders` span | `GameUniverse::process_orders` (public facade) | `tick_number`, `active_team`, `list_kind` | the same `PR-T-002` span-set gate; no private-method span may appear. The span exists, but `max_app` never calls the facade method, so no client run emits it (§3.2) | implemented, tested via a direct facade call; planned for the client |
 | `ai.evaluate_strategy` span | the driver strategic layer (contract §4 of the design doc) | `team`, `strategy`, `trigger` | the driver-layer unit test calls `evaluate_strategy` with a mocked blackboard and asserts the span attributes equal the returned `Strategy` and the trigger kind | planned (layer not landed) |
 | structured logs | every site of §5 | `trace_id`, `span_id` + domain fields | a log-capture harness (`tracing_subscriber` + a capture layer) asserts that barrier/host-migration records carry both ids and that a forced timeout emits the `WARN` with `timeout_s` | implemented (format), no dedicated test |
 | OTLP export | `max_app::telemetry::init` | — | `PR-T-004` `otlp_export_reaches_a_local_receiver`: a local `TcpListener` receiver sees `/v1/metrics` and `/v1/traces`, never `/`; the metric body carries `game_tick_duration_seconds` | implemented, tested |
@@ -185,6 +195,8 @@ dedicated capture test yet.
    suffix, `_total` counters).
 3. **The client flag** — `--debug-trace` / `MAXBRH_DEBUG_TRACE=1`; a headless
    run without it never starts an exporter and needs no collector (`PR-T-005`).
-4. **The tick phase split** — `begin` and `orders` are implemented; `economy`
-   and `end` stay planned until the tick reports them, and the names are fixed
-   here, not invented per site.
+4. **The tick phase split** — `begin` is implemented (the whole facade `tick`).
+   `orders` is **planned**: the facade `GameUniverse::process_orders` records it,
+   but `max_app` ticks through the internal `GameState::tick` and never calls the
+   facade method (§3.2). `economy` and `end` stay planned until the tick reports
+   them; the names are fixed here, not invented per site.
