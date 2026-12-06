@@ -260,7 +260,7 @@ jobs:
             libdbus-1-dev libudev-dev
 
       - name: Install cargo-nextest
-        run: bash cicd/scripts/install-nextest.sh
+        uses: taiki-e/install-action@nextest
 
       - name: Run the report lane
         working-directory: game-client
