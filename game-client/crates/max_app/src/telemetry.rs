@@ -12,11 +12,16 @@
 //!   `rootServiceName` of the game client;
 //! * [`init`] returns `None` when no exporter is requested (or when the build
 //!   lacks the feature) and starts no background task, no exporter and no
-//!   socket — a headless run never needs a collector.
+//!   socket — a headless run never needs a collector;
+//! * a successful [`init`] also starts the resource sampler
+//!   ([`crate::resource_metrics::Sampler`], Ar10/R6): one thread, 1 s, process
+//!   CPU/RAM and the `max_net` wire totals. The guard stops and joins it before
+//!   the meter provider shuts down.
 //!
 //! The instrumented surface itself lives in `max_core` (the DEBUG `tracing`
 //! spans on the public facade methods and the four catalog metrics recorded
-//! through the process-global meter that [`init`] installs).
+//! through the process-global meter that [`init`] installs); the resource
+//! metrics live in [`crate::resource_metrics`].
 
 use std::fs::{self, File, OpenOptions};
 use std::io;
@@ -104,6 +109,9 @@ pub fn is_active() -> bool {
 
 /// Flushes and shuts the exporter stack down when the run ends.
 pub struct TelemetryGuard {
+    /// The resource sampler (Ar10/R6); stopped first, before the meter provider.
+    #[cfg(feature = "telemetry")]
+    sampler: Option<crate::resource_metrics::Sampler>,
     #[cfg(feature = "telemetry")]
     tracer: Option<opentelemetry_sdk::trace::SdkTracerProvider>,
     #[cfg(feature = "telemetry")]
@@ -114,6 +122,10 @@ impl Drop for TelemetryGuard {
     fn drop(&mut self) {
         #[cfg(feature = "telemetry")]
         {
+            // Stop and join the sampler **before** the provider shuts down, so a
+            // sample can never race the shutdown (Ar10 §7.1).
+            drop(self.sampler.take());
+
             if let Some(meter) = self.meter.take() {
                 let _ = meter.force_flush();
                 let _ = meter.shutdown();
@@ -325,7 +337,18 @@ pub async fn init(config: Option<TelemetryConfig>) -> Option<TelemetryGuard> {
     let _ = opentelemetry::global::set_tracer_provider(tracer_provider.clone());
     ACTIVE.store(true, Ordering::SeqCst);
 
+    // The resource sampler (Ar10/R6): starts only here, after the meter provider
+    // exists and only in a `--debug-trace` run. A failed thread spawn leaves the
+    // run without resource metrics — they are observation only.
+    let interval =
+        std::time::Duration::from_millis(crate::resource_metrics::RESOURCE_SAMPLE_INTERVAL_MS);
+    let sampler = crate::resource_metrics::Sampler::start(interval);
+    if sampler.is_none() {
+        eprintln!("TELEMETRY: the resource sampler thread could not be started");
+    }
+
     Some(TelemetryGuard {
+        sampler,
         tracer: Some(tracer_provider),
         meter: Some(meter_provider),
     })

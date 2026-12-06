@@ -84,6 +84,7 @@ pub mod render;
 pub mod repairshopmenu;
 pub mod reports;
 pub mod researchmenu;
+pub mod resource_metrics;
 pub mod saveload;
 pub mod scroll;
 pub mod selfdestruct;
@@ -169,7 +170,10 @@ pub use layout::{Catalog, MISSIONS_DIR_NAME, SAVES_DIR_NAME};
 pub use local::{
     LocalGame, LocalOutcome, LocalPhase, LocalSetup, LocalUpdate, SessionChannel, LOCAL_TEAM_COUNT,
 };
-pub use mem::{memory_line, process_memory, ProcessMemory};
+pub use mem::{
+    memory_line, process_cpu_time, process_memory, system_total_memory_bytes, ProcessCpuTime,
+    ProcessMemory,
+};
 pub use mission::MissionStart;
 pub use mobilize::Mobilization;
 pub use net::{

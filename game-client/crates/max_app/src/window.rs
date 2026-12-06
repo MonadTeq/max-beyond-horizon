@@ -55,6 +55,11 @@ pub(crate) struct WindowPresentation {
     /// Requested GPU adapter (`display.gpu_adapter` / the `Setup` dialog);
     /// `None` — `Auto`, SDL's own choice.
     gpu_adapter: Option<String>,
+    /// VRAM gauges of the HD presentation (Ar10/R7); `None` without
+    /// `--debug-trace`. Recorded once per presented frame from the public
+    /// `HdStats`/`vram_quota` API — presentation only, never simulation state.
+    #[cfg(feature = "telemetry")]
+    vram: Option<max_app::resource_metrics::VramMetrics>,
 }
 
 #[cfg(feature = "sdl")]
@@ -99,6 +104,15 @@ impl WindowPresentation {
             ),
         }
         .map_err(|error| anyhow!("{error}"))?;
+
+        // Ar10/R8: the frame-stats hook is registered right after the window
+        // exists and only in a `--debug-trace` run; without it no timing code
+        // runs in the GPU presentation. The window forwards the hook to the GPU
+        // device whenever that device is created.
+        #[cfg(feature = "telemetry")]
+        if max_app::telemetry::is_active() {
+            window.set_frame_stats_hook(max_app::resource_metrics::frame_stats_hook());
+        }
 
         if fullscreen {
             // Presentation only: the 640×480 frame is unchanged, the geometry is
@@ -205,6 +219,8 @@ impl WindowPresentation {
             ui_capture: None,
             gpu_adapters,
             gpu_adapter,
+            #[cfg(feature = "telemetry")]
+            vram: max_app::telemetry::is_active().then(max_app::resource_metrics::VramMetrics::new),
         };
 
         presentation.resize_buffers();
@@ -549,9 +565,24 @@ impl WindowPresentation {
             None => frame,
         };
 
-        self.window
+        let presented = self
+            .window
             .present(game_frame)
-            .map_err(|error| anyhow!("{error}"))
+            .map_err(|error| anyhow!("{error}"));
+
+        // Ar10/R7: the two VRAM gauges after each presented frame. `hd` is the
+        // public `HdPresenter`; a pixel-perfect run has none, so no `used`
+        // value is recorded (the series is honestly absent) and the budget is 0.
+        #[cfg(feature = "telemetry")]
+        if presented.is_ok() {
+            if let Some(vram) = self.vram.as_ref() {
+                let used = self.hd.as_ref().map(|hd| hd.stats().total_bytes() as u64);
+
+                vram.record(used, max_app::vram_quota(self.render_scale) as u64);
+            }
+        }
+
+        presented
     }
 
     /// Rebuilds the window and the render target for a `Setup` video choice.

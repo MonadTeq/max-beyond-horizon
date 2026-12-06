@@ -94,12 +94,18 @@ sdl-vcpkg = ["sdl", "max_render/sdl-vcpkg"]
 # whole chain. Enable a trace at run time with `--tracy` or `MAXBRH_TRACY=1`
 # (`docs/development/profiling.md`).
 profile-tracy = ["max_core/profile-tracy", "max_render/profile-tracy"]
-# Telemetry (Ar9/D13): `tracing` spans → OTLP traces and the four catalog
-# metrics → OTLP metrics, initialized only by `--debug-trace`
-# (`docs/qa/test-infrastructure-design.md` §11). Default OFF: the exporter
-# stack, the SDK and the background readers are absent from a normal build.
+# Telemetry (Ar9/D13 + Ar10/R6): `tracing` spans → OTLP traces, the four
+# catalog metrics and the resource sampler (process CPU/RAM, network totals,
+# VRAM, GPU frame stages) → OTLP metrics, initialized only by `--debug-trace`
+# (`docs/qa/test-infrastructure-design.md` §11,
+# `docs/qa/resource-metrics-design.md`). Default OFF: the exporter stack, the
+# SDK and the background readers are absent from a normal build. The feature
+# forwards `max_net/telemetry` (wire counters) and `max_render/telemetry` (the
+# GPU frame hook).
 telemetry = [
     "max_core/telemetry",
+    "max_net/telemetry",
+    "max_render/telemetry",
     "dep:tracing-opentelemetry",
     "dep:opentelemetry",
     "dep:opentelemetry_sdk",
