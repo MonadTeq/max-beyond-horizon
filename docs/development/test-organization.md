@@ -161,25 +161,38 @@ status was taken**. New integration tests in `src/` stay forbidden (Ar6,
 
 Source of the cluster list — PLAN.md §8 "Test audit (integration tests in
 src/)". Volume — the test modules only: files, total lines, `#[test]` +
-`#[rstest]` functions (counted 2026-12-05).
+`#[rstest]` functions (counted 2026-12-05; re-measured 2026-12-06 by the
+wave-3 audit). Every cluster carries an "on touch" ticket; the ticket ids are
+also listed in PLAN.md §8 under the same cluster names.
 
-| Cluster | Files (`crates/*/src/`) | Volume | Touch when | Lock |
-|---|---|---|---|---|
-| **max_core — scenario facade** | `max_core/src/universe/scenario_tests/{mod,gate3,load_resume,turn,universe}.rs` | 5 files, 2502 lines, 41 tests | `GameUniverse` (`enqueue`/`tick`) or a `GameState` mutator changes. The scenarios drive the facade against the legacy `GameState` path and reach the private `GameUniverse::state` field, so a move needs new public API first — the Architect (Ar2) | `check_test_placement.py` `BASELINE` |
-| **max_app — network** | `max_app/src/net_tests.rs`, `src/net/{dispatcher,p2p,audit}_tests.rs` | 4 files, 2854 lines, 53 tests | `max_app/src/net.rs`, `src/net/{dispatcher,p2p,audit}.rs`, `NetworkDispatcher`, or the packet protocol (`max_net::wire`) changes | unit modules (`*_tests.rs` convention); the facade access in them is the migration risk (Ar2) |
-| **max_net — transport** | `max_net/src/host_tests.rs`, `src/session_tests.rs`, `src/wire/{state,wire,network,reader,lobby}_tests.rs` | 7 files, 2713 lines, 81 tests | a wire projection (`state_sync_for`, `state_sync_tail`, `crc_barrier_for`, `complex_summary_for`, `UnitState::from_unit`), `Session`/`PeerLink`, or the packet codec changes | `check_maxnet_boundary.sh` `KNOWN_TESTS` grandfathers only `session_tests.rs` + `wire/state_tests.rs` (2 files, 429 lines, 14 tests, they build a real `GameUniverse`); the other 5 modules are plain unit tests of the crate's own API and stay in `src/` (D1) |
-| **max_app — app level** | `max_app/src/lib_tests.rs` (wired from `lib.rs` by `#[cfg(test)] #[path = "lib_tests.rs"] mod tests;`) | 1 file, 228 lines, 7 tests | `App`, `AppDigest`, or the app-level wiring in `lib.rs` changes. The tests read `GameUniverse::default().snapshot()` as a digest fixture | none (passes the placement lock as a unit module) |
-| **max_app — UI menus/panels** | `allocmenu`, `buildmenu`, `buildsite`, `panels`, `unitmenu`, `researchmenu`, `transfermenu`, `repairshopmenu`, `reports`, `unitstats`, `hud`, `winloss`, `render`, `drivers` — each `<name>_tests.rs` | 14 files, 6508 lines, 216 tests | the corresponding menu/panel/dialog module changes, or a menu test needs the rendering fixture. Borderline by PLAN.md §8: `GameUniverse::default()` is a rendering fixture here, so the move pays off only together with the fixture access becoming public (Ar2) | none (unit modules) |
-| **Total** | 5 clusters | **31 files, 14805 lines, 398 tests** | | split: 26 integration-style modules (12521 lines, 331 tests) + 5 unit modules (2284 lines, 67 tests) |
+| Cluster | Ticket | Files (`crates/*/src/`) | Volume | Touch when | Lock |
+|---|---|---|---|---|---|
+| **max_core — scenario facade** | `TEST-AUDIT-1` | `max_core/src/universe/scenario_tests/{mod,gate3,load_resume,turn,universe}.rs` | 5 files, **2781** lines, 41 tests | `GameUniverse` (`enqueue`/`tick`) or a `GameState` mutator changes. The scenarios drive the facade against the legacy `GameState` path and reach the private `GameUniverse::state` field, so a move needs new public API first — the Architect (Ar2) | `check_test_placement.py` `BASELINE` |
+| **max_app — network** | `TEST-AUDIT-2` | `max_app/src/net_tests.rs`, `src/net/{dispatcher,p2p,audit}_tests.rs` | 4 files, **3130** lines, 63 tests | `max_app/src/net.rs`, `src/net/{dispatcher,p2p,audit}.rs`, `NetworkDispatcher`, or the packet protocol (`max_net::wire`) changes | unit modules (`*_tests.rs` convention); the facade access in them is the migration risk (Ar2) |
+| **max_net — transport** | `TEST-AUDIT-3` | `max_net/src/host_tests.rs`, `src/session_tests.rs`, `src/wire/{state,wire,network,reader,lobby}_tests.rs` | 7 files, **2963** lines, 81 tests | a wire projection (`state_sync_for`, `state_sync_tail`, `crc_barrier_for`, `complex_summary_for`, `UnitState::from_unit`), `Session`/`PeerLink`, or the packet codec changes | `check_maxnet_boundary.sh` `KNOWN_TESTS` grandfathers only `session_tests.rs` + `wire/state_tests.rs` (2 files, 429 lines, 14 tests, they build a real `GameUniverse`); the other 5 modules are plain unit tests of the crate's own API and stay in `src/` (D1) |
+| **max_app — app level** | `TEST-AUDIT-4` | `max_app/src/lib_tests.rs` (wired from `lib.rs` by `#[cfg(test)] #[path = "lib_tests.rs"] mod tests;`) | 1 file, **256** lines, 7 tests | `App`, `AppDigest`, or the app-level wiring in `lib.rs` changes. The tests read `GameUniverse::default().snapshot()` as a digest fixture | none (passes the placement lock as a unit module) |
+| **max_app — UI menus/panels** | `TEST-AUDIT-5` | `allocmenu`, `buildmenu`, `buildsite`, `panels`, `unitmenu`, `researchmenu`, `transfermenu`, `repairshopmenu`, `reports`, `unitstats`, `hud`, `winloss`, `render`, `drivers` — each `<name>_tests.rs` | 14 files, **7385** lines, 216 tests | the corresponding menu/panel/dialog module changes, or a menu test needs the rendering fixture. Borderline by PLAN.md §8: `GameUniverse::default()` is a rendering fixture here, so the move pays off only together with the fixture access becoming public (Ar2) | none (unit modules) |
+| **Total** | 5 tickets | 5 clusters | **31 files, 16515 lines, 408 tests** | | split: 26 integration-style modules (14031 lines, 341 tests) + 5 unit modules (2484 lines, 67 tests) |
 
 Notes:
 
 - The clusters are an **audit list, not an exhaustive grep**: a further 12 test
   modules in `src/` reference `GameUniverse` outside PLAN.md §8 (`max_ai_llm`
-  5, `max_core` 3, `max_drivers` 4; 3104 lines, 93 tests). They exercise their
-  own crate's public API (the driver, the observer, the BT), so they are unit
-  tests by D1 and are outside this audit; reclassifying them is the
-  Architect's call, not a mechanical move.
+  5, `max_core` 3, `max_drivers` 4; **3660** lines, 93 tests, re-measured
+  2026-12-06). They exercise their own crate's public API (the driver, the
+  observer, the BT), so they are unit tests by D1 and are outside this audit;
+  reclassifying them is the Architect's call, not a mechanical move.
+- Three more modules carry integration markers (`max_net::`/`Session`) but are
+  in neither table: `max_app/src/host_tests.rs` (340 lines, 8 tests),
+  `menu_tests.rs` (454, 10) and `ui_tests.rs` (931, 20). The four
+  `max_app/src/qa/*_tests.rs` modules (1276 lines, 39 tests) drive the QA
+  runner without an integration marker. Their classification is
+  `TEST-AUDIT-6` (Ar2); they stay put until the Architect rules.
+- The placement lock skips every `*_tests.rs` file
+  ([`check_test_placement.py`](../../cicd/scripts/check_test_placement.py#L72)),
+  so a new integration-style `max_app/src/net/rogue_tests.rs` using
+  `GameUniverse` would pass; closing that structural gap is part of
+  `TEST-AUDIT-6`.
 - A move is not a file rename: the modules lose `pub(crate)` access, so the
   compile risk is real (restructuring-plan.md step 3.1, risk "medium"). The
   mitigation stays as recorded there — move without editing production code,

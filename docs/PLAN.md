@@ -250,12 +250,22 @@ far from alpha. Goals are closed only after the owner's explicit confirmation
   fix, golden 132/132, ~1654 tests.
 - **Test audit (integration tests in src/):** the rule is fixed (AGENTS.md
   item 7 + test-organization.md). The clusters to move to tests/ (on touch of
-  the modules): max_core/src/universe/scenario_tests/ (the facade, documented
-  private-state access), max_app/src/net.rs + net/{p2p,dispatcher,audit}.rs
-  (network, GameUniverse+Dispatcher), max_net/src/{host,session,wire}.rs
-  (transport), max_app/src/lib.rs (app-level), UI menus
-  (allocmenu/buildmenu/panels/… — GameUniverse::default() for rendering,
-  borderline).
+  the modules), one "on touch" ticket each:
+  - `TEST-AUDIT-1` — max_core/src/universe/scenario_tests/ (the facade,
+    documented private-state access; 2781 lines, 41 tests).
+  - `TEST-AUDIT-2` — max_app/src/net.rs + net/{p2p,dispatcher,audit}.rs
+    (network, GameUniverse+Dispatcher; 3130 lines, 63 tests).
+  - `TEST-AUDIT-3` — max_net/src/{host,session,wire}.rs (transport; 2963
+    lines, 81 tests).
+  - `TEST-AUDIT-4` — max_app/src/lib.rs (app-level; 256 lines, 7 tests).
+  - `TEST-AUDIT-5` — UI menus (allocmenu/buildmenu/panels/… —
+    GameUniverse::default() for rendering, borderline; 7385 lines, 216
+    tests).
+  - `TEST-AUDIT-6` — classification of the unlisted network-marker modules
+    (host_tests/menu_tests/ui_tests) and the max_app/src/qa modules, plus the
+    `*_tests.rs` skip in the placement lock; Ar2 rules before any move.
+  The measured totals are in `test-organization.md` §"Integration tests in
+  `src/`".
 
 - **The remaster (a future track):** the target resource format — **KTX2 +
   Basis Universal** (the Khronos standard; UASTC for heroes/UI, ETC1S for

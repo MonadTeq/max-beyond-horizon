@@ -122,15 +122,15 @@ The registry clusters registered at A2 (the full rows — the registry):
 | Economy (A4) | [`property-registry.md`](property-registry.md#L73) §3 | exchange rates, storage limits, per-turn charges, production/consumption, mining | `PR-E-001`–`PR-E-020` |
 | Units (A5) | [`property-registry.md`](property-registry.md#L126) §4 | parameterized roster, type list, exceptions | `PR-U-001`–`PR-U-005` |
 | AI / network / economy / UI layers (A6) | [`property-registry.md`](property-registry.md#L174) §5 | mocks and seams per layer | `PR-A-001`–`PR-A-006`, `PR-N-001`–`PR-N-003`, `PR-E-021`–`PR-E-023`, `PR-I-001`–`PR-I-004` |
-| Core / telemetry / golden roster | [`property-registry.md`](property-registry.md) §7 | integrator scenarios, Ar9 gates, roster policy | `PR-C-001`, `PR-T-001`–`PR-T-006`, `PR-G-001` |
+| Core / telemetry / golden roster | [`property-registry.md`](property-registry.md) §7 | integrator scenarios, Ar9 gates, roster policy | `PR-C-001`, `PR-T-001`–`PR-T-009`, `PR-G-001` |
 
 ## 5. Telemetry hook (A9)
 
 Field 6 of the template is filled only from
-[`telemetry-catalog.md`](telemetry-catalog.md#L91) §6; the verification pattern
-(a test-only recorder + scenario assertions) — its §7
-([`telemetry-catalog.md`](telemetry-catalog.md#L104)). A row may not invent a
-metric name outside that catalog.
+[`telemetry-catalog.md`](telemetry-catalog.md) §6; the verification pattern is
+the shipped telemetry suite (a scoped capture layer for spans, a `ManualReader`
+for metrics, a local `TcpListener` for the OTLP export) — §7 of the catalog. A
+row may not invent a metric name outside that catalog.
 
 ## 6. Open decisions (for the Architect/owner)
 
@@ -139,6 +139,8 @@ metric name outside that catalog.
    would collide across areas); the lock is `cicd/scripts/check_property_ids.py`.
 2. **Flaky-timing tolerance**: the exact `GATE_LOCK` budget for timing rows is
    not fixed anywhere yet.
-3. **Telemetry statuses in the template**: until the instrumentation lands (A9),
-   field 6 is `—` for all rows; confirm that planned telemetry checks may be
-   pre-filled (and then gate the test until the metric exists).
+3. **Telemetry statuses in the template** — **resolved 2026-12-06:** the
+   instrumentation has landed (A9, wave 2a); field 6 is filled from the
+   implemented rows of the catalog, and `PR-T-004`/`PR-T-007`–`PR-T-009` are
+   tested. The only planned telemetry row is the driver-layer
+   `ai.evaluate_strategy` span.
