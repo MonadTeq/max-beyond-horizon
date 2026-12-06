@@ -146,14 +146,14 @@ the checker green on the touched pages.
 
 | Phase | Content | Exit criterion |
 |---|---|---|
-| **M0 — baseline** | Implement the checker and the sidebar generator (Developer) and the `wiki-gate` job in `ci.yml` (Release Engineer); record the inbound links; no content change. Checker scope — root `*.md` only (AR-13) | The checker reports the current state (expected: no canon links, no orphans among the pages; the three `wiki/docs/` placeholders are out of scope) |
+| **M0 — baseline** | Implement the checker and the sidebar generator (Developer) and the `wiki-gate` workflow in `.github/workflows/wiki-gate.yml` (Release Engineer); record the inbound links; no content change. Checker scope — root `*.md` as pages; nested `.md` files are reported for deletion in M6 (AR-13) | The checker reports the current state (expected: no canon links, no orphans among the pages; the three `wiki/docs/` placeholders are reported as nested files) |
 | **M1 — skeleton** | `_Footer`, `Home`, the generated `_Sidebar` v2 (Home + Start), `Start-Quick-Start`, `Start-Repo-Map` | A reader reaches the start pages in one click; no dead links |
 | **M2 — developer core** | `Dev-Hub`, `Dev-Architecture`, `Dev-Domain-Model`, `Dev-Engine`, `Dev-Determinism`, `Dev-Contributing`; retire `Developer-Almanac` and `Almanac-Architecture`/`Almanac-Determinism` | The hub and five pages are reviewed by their owner-roles; the sidebar lists the developer section; tombstones in place |
 | **M3 — developer rest** | `Dev-Network`, `Dev-AI`, `Dev-Remaster`, `Dev-Build`, `Dev-QA-and-CI`, `Dev-Release`, `Dev-Performance`, `Dev-Analysis-and-RE`, `Dev-Documentation`; retire the remaining `Almanac-*` | The developer section is complete; the sidebar lists it |
 | **M4 — player** | `Player-Hub`, `Player-Getting-Started`, `Player-Game-Modes`, `Player-Interface`, `Player-Economy`, `Player-Combat`, `Player-Network`, `Player-Troubleshooting`, `Player-Controls` (draft); retire `Hotkeys` | The player section is complete; CG-1 is either resolved or the draft is approved |
 | **M5 — oracles and reference** | `Oracle-Hub`, `Oracle-Interplay`, `Oracle-Klei`, `Oracle-Cross-Check`, `Ref-Glossary`, `Ref-Changelog` | Every canon area index is covered (`wiki-design.md` §4.4) |
 | **M6 — retirement** | Update the inbound canon links; verify every tombstone; delete `wiki/docs/*.md` | Zero live references to retired names; the checker is green on the whole wiki |
-| **M7 — gates on** | Enable the weekly schedule in `ci.yml` (Release Engineer); add the wiki gate to `release-checklist.md` (D6); run the first full read-through | The first weekly run and the first pre-release pass are recorded |
+| **M7 — gates on** | Enable the weekly schedule in `.github/workflows/wiki-gate.yml` (Release Engineer); add the wiki gate to `release-checklist.md` (D6); run the first full read-through | The first weekly run and the first pre-release pass are recorded |
 
 Order rationale: navigation before content (no page is born an orphan), the developer
 section before the player section (the player pages depend on the developer canon), and
@@ -161,8 +161,10 @@ retirement last (no coverage gap at any moment).
 
 ### 7.2 The weekly gate
 
-Run by the Technical Writer every week as a scheduled job in `ci.yml` (the `wiki-gate`
-job, written by the Release Engineer; M7):
+Run by the Technical Writer every week by the scheduled workflow
+`.github/workflows/wiki-gate.yml` (the `wiki-gate` job, written by the Release
+Engineer; M7); it also runs on a `v*` release tag and can be started with
+`workflow_dispatch`:
 
 | # | Check | Fail action |
 |---|---|---|
@@ -179,6 +181,39 @@ job, written by the Release Engineer; M7):
 The weekly run also includes a **two-page manual read** (rotation by the oldest commit
 date): two pages a week is about 104 reads a year, so every page is read in full about
 three times a year (AR-9).
+
+#### 7.2.1 Implementation (M0)
+
+`cicd/scripts/check_wiki.py` (Developer, M0) implements the mechanical part of the
+gate. It runs with `wiki/` as the working directory and reads the root `*.md` pages;
+`--self-test` exercises the built-in fixtures, `--write-sidebar` regenerates
+`_Sidebar.md`, `--json <path>` writes the machine-readable report and `--wiki <path>`
+overrides the page root.
+
+| # | Implemented check | Failure |
+|---|---|---|
+| 1 | Canon block: `## Canon` (or the `**Canon:**` block under the H1) with at least one canon link; a tombstone (H1 ending in "(moved)") has none. | yes |
+| 2 | `_Sidebar.md` equals the generated output, lists every live page and no tombstone, and fits 45 lines. | yes |
+| 3 | UTF-8 without BOM and mojibake-free; the check reuses `check_utf8_bom.check_file`. | yes |
+| 4 | No version-shaped string, ISO date, status word or `N tests` outside a Snapshot block; `N tests` is allowed only on the four Snapshot pages. | yes |
+| 5 | A Snapshot block appears only on `Home`, `Dev-QA-and-CI`, `Dev-Release`, `Ref-Changelog`; a missing block on one of them is a warning until the release gate. | yes (scope) |
+| 6 | Every `[[Page]]` target is an existing root page. | yes |
+| 7 | Root-only flat ASCII `Section-Topic` names; nested `.md` files are reported. | yes |
+| 8 | `git submodule status` is clean and the wiki working tree has no uncommitted changes. | warning |
+
+The workflow `.github/workflows/wiki-gate.yml` (job `wiki-gate`) checks out the
+superproject with `submodules: recursive` and runs:
+
+```sh
+cd wiki
+python ../cicd/scripts/check_wiki.py
+```
+
+The schedule is weekly (`0 6 * * 1`); `workflow_dispatch` starts it by hand, and a
+`v*` tag push runs it for the release. The job is blocking: a non-zero exit fails the
+workflow. The Snapshot whitelist above is the M0 input; `wiki-design.md` §3.5 still
+names `Start-Quick-Start` and `Player-Getting-Started` and is reconciled when those
+pages land.
 
 ### 7.3 The pre-release gate
 
@@ -234,5 +269,5 @@ The migration is complete when:
   interim source).
 - `docs/development/campaign-missions.md` — the campaign and mission canon.
 - `docs/development/release-checklist.md` — the release gate (D6).
-- `.github/workflows/ci.yml` — the `wiki-gate` job and the weekly schedule (D5).
+- `.github/workflows/wiki-gate.yml` — the `wiki-gate` job and the weekly schedule (D5).
 - The current wiki pages (`wiki/*.md`) — the migration input (§5).

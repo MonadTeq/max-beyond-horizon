@@ -1,0 +1,36 @@
+name: Wiki gate
+
+# Weekly and release-tag gate for the wiki submodule
+# (docs/development/wiki-design-migration.md section 7.2). The gate is
+# blocking: `cicd/scripts/check_wiki.py` exits non-zero on any failure.
+
+on:
+  schedule:
+    # Weekly, Monday 06:00 UTC.
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wiki-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wiki-gate:
+    name: wiki-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout the superproject with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Run the wiki gate
+        working-directory: wiki
+        run: python3 ../cicd/scripts/check_wiki.py
