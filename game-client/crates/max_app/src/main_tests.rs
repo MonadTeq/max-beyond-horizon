@@ -633,3 +633,29 @@ fn gui_is_available_with_sdl_feature() {
         .ensure_gui_available()
         .expect("с feature sdl GUI доступен");
 }
+
+/// Telemetry flags (Ar9): `--debug-trace` turns the request on and
+/// `--metrics-endpoint` selects the OTLP HTTP port.
+#[test]
+fn debug_trace_selects_the_metrics_endpoint() {
+    let cli =
+        parse(&["--debug-trace", "--metrics-endpoint", "7071"]).expect("telemetry flags parse");
+
+    assert!(cli.debug_trace);
+    assert_eq!(cli.metrics_endpoint, 7071);
+
+    let config = cli
+        .trace_exporter()
+        .expect("--debug-trace requests telemetry");
+    assert_eq!(config.level, log_level());
+}
+
+#[test]
+fn metrics_endpoint_requires_a_valid_port() {
+    for value in ["0", "65536", "port"] {
+        assert!(
+            parse(&["--metrics-endpoint", value]).is_err(),
+            "--metrics-endpoint {value} must be rejected"
+        );
+    }
+}
