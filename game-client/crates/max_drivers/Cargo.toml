@@ -15,6 +15,16 @@ max_types = { path = "../max_types" }
 # The driver event channel (`ai-plugin-design.md` §4.6.4): a bounded MPMC channel with
 # the non-blocking `try_send`/`try_recv` surface the host polls with.
 crossbeam-channel = { workspace = true }
+# The strategic layer's spans (`ai.evaluate_strategy`, `docs/qa/telemetry-catalog.md` §4)
+# and its switch/override log lines. Same `tracing` the core already uses; no exporter is
+# linked by this crate (the `telemetry` feature only forwards the core's metric recorder).
+tracing.workspace = true
+
+[features]
+# Forwards the core's OpenTelemetry metric recorder so the strategic layer's switch
+# counter is the SAME `ai_strategy_switches_total` the built-in selection increments
+# (`docs/qa/telemetry-catalog.md` §3). Default OFF: no exporter is linked.
+telemetry = ["max_core/telemetry"]
 
 [dev-dependencies]
 # Boundary mock of the `PlayerView`-shaped seam (Ar4/D7,

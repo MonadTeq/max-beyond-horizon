@@ -453,6 +453,11 @@ pub struct BtDriver {
     /// The strategy profile of the training tree (`None` — the demo reference tree,
     /// which is not parameterised by a strategy and ignores the driver settings).
     profile: Option<StrategyProfile>,
+    /// The strategic layer's settings (`strategic-layer-design.md` §7.1). Off unless the
+    /// slot opts in, so the shipped fixed-profile behavior does not move (§2, §9).
+    strategy: crate::strategy::StrategySettings,
+    /// How many canonical strategy log lines the engine has already reported.
+    strategy_log_seen: u64,
 }
 
 impl Default for BtDriver {
@@ -495,6 +500,8 @@ impl BtDriver {
             tree,
             max_operations: max_operations.max(1),
             profile: None,
+            strategy: crate::strategy::StrategySettings::disabled(),
+            strategy_log_seen: 0,
         }
     }
 
@@ -516,6 +523,11 @@ impl BtDriver {
 
 impl DriverEngine for BtDriver {
     fn configure(&mut self, config: &DriverConfig) {
+        // The strategic layer is opt-in (`strategic-layer-design.md` §7.1): the settings
+        // text carries `"strategy":"auto"` and/or a `strategic` block; anything else keeps
+        // today's fixed profile.
+        self.strategy = crate::strategy::StrategySettings::from_settings(&config.settings);
+
         // Strategies as data: the settings of the slot select the profile, and the tree
         // is rebuilt from it. Settings without a `strategy` key keep the constructed
         // profile (the before/after cut of the harness); the demo reference tree has no
@@ -537,6 +549,21 @@ impl DriverEngine for BtDriver {
     fn tick(&mut self, blackboard: &mut AiBlackboard) -> EngineOutput {
         blackboard.begin_tick();
 
+        // The strategic layer runs before the tree tick, only for the strategy-parameterised
+        // training tree (`strategic-layer-design.md` §4.1): the demo reference tree has no
+        // profile to rebuild and ignores the layer.
+        let mut strategy_log = Vec::new();
+
+        if self.profile.is_some() {
+            crate::strategy::tick(blackboard, &self.strategy);
+
+            // A switch is a profile rebuild, not a new driver (`strategy-triggers.md` §2):
+            // the trees read the directive through their own profile data.
+            self.adopt_directive(blackboard);
+
+            strategy_log = self.take_strategy_log(blackboard);
+        }
+
         let mut budget = crate::bt::tree::OperationBudget::new(self.max_operations);
         self.tree.tick(blackboard, &mut budget);
 
@@ -547,7 +574,40 @@ impl DriverEngine for BtDriver {
             orders,
             signal,
             operations: budget.spent(),
+            strategy_log,
         }
+    }
+}
+
+impl BtDriver {
+    /// Rebuilds the tree when the layer wrote a different profile — the switch semantics
+    /// of `strategy-triggers.md` §2: `StrategyProfile` → `training_tree_for`, the existing
+    /// `configure` path, with the blackboard's owned memory preserved.
+    fn adopt_directive(&mut self, blackboard: &AiBlackboard) {
+        let Some(directive) = blackboard.current_strategy().copied() else {
+            return;
+        };
+
+        if self.profile == Some(directive.profile) {
+            return;
+        }
+
+        self.profile = Some(directive.profile);
+        self.tree = training_tree_for(directive.profile);
+    }
+
+    /// The canonical strategy log lines written since the previous tick (the HUD/report
+    /// drain of `docs/ai/strategic-layer-risks.md` §4).
+    fn take_strategy_log(&mut self, blackboard: &AiBlackboard) -> Vec<String> {
+        let total = blackboard.strategy_log_serial();
+        let fresh = total.saturating_sub(self.strategy_log_seen);
+
+        self.strategy_log_seen = total;
+
+        let ring = blackboard.strategy_log();
+        let count = usize::try_from(fresh).unwrap_or(usize::MAX).min(ring.len());
+
+        ring.iter().skip(ring.len() - count).cloned().collect()
     }
 }
 
@@ -572,6 +632,8 @@ pub struct SyncBtDriver {
     pending: Vec<max_core::input::Command>,
     signal: Option<crate::DriverSignal>,
     status: crate::DriverStatus,
+    /// The canonical strategic-layer log lines of the last ticks (diagnostics/HUD).
+    strategy_log: Vec<String>,
 }
 
 impl Default for SyncBtDriver {
@@ -601,6 +663,7 @@ impl SyncBtDriver {
             pending: Vec::new(),
             signal: None,
             status: crate::DriverStatus::Ready,
+            strategy_log: Vec::new(),
         }
     }
 
@@ -653,6 +716,14 @@ impl PlayerDriver for SyncBtDriver {
         let output = self.inner.tick(blackboard);
 
         self.pending.extend(output.orders);
+        self.strategy_log.extend(output.strategy_log);
+
+        if self.strategy_log.len() > crate::bt::STRATEGY_LOG_CAPACITY {
+            let excess = self.strategy_log.len() - crate::bt::STRATEGY_LOG_CAPACITY;
+
+            self.strategy_log.drain(0..excess);
+        }
+
         if output.signal.is_some() {
             self.signal = output.signal;
         }
@@ -668,10 +739,15 @@ impl PlayerDriver for SyncBtDriver {
         self.status.clone()
     }
 
+    fn take_strategy_log(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.strategy_log)
+    }
+
     fn shutdown(&mut self) {
         self.blackboard = None;
         self.pending.clear();
         self.signal = None;
+        self.strategy_log.clear();
         self.status = crate::DriverStatus::Ready;
     }
 }

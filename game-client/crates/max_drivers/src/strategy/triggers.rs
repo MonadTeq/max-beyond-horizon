@@ -1,0 +1,360 @@
+//! The triggers and the hysteresis of the strategic layer
+//! (`docs/ai/strategy-triggers.md`, `docs/ai/strategic-layer-design.md` §4).
+//!
+//! The layer is called from the driver's tick **before** the tree tick, and only when
+//! [`evaluation_request`] asks for it (`strategic-layer-design.md` §4.1). Every fact the
+//! predicate reads is on the blackboard — the snapshot, the journal and the driver's own
+//! memory — so there is no timer thread, no wakeup and no wall-clock (N9 discipline on
+//! the driver side).
+//!
+//! # The regular triggers (§4.2, owner decisions 2026-12-06)
+//!
+//! * `MatchStart` — the first evaluation writes the slot's **configured** baseline, not
+//!   a score: the settings token, then the clan mapping (`StrategyProfile::requested` /
+//!   `for_clan`). The configured choice has priority until the first re-evaluation, so
+//!   enabling the layer does not change the initial pick.
+//! * `TurnStart` every `N` turns (`turn_counter % N == 0`), inside the evaluation window
+//!   turns 10…40 of a 50-turn match (`strategy-triggers.md` §2–3, N = 10).
+//!
+//! # The event queue (§4.3, `strategy-triggers.md` §2)
+//!
+//! A trigger event never runs the evaluator itself: it **queues one pass at the slot's
+//! nearest `TurnStart`**. The pass consumes the journal window (the events pushed after
+//! the last decision), and its `StrategyDecision` records the latest significant kind —
+//! so several events between two turns collapse into one evaluation (coalescing).
+//!
+//! # Hysteresis (§4.3, owner decision: X = +2 / Y = 3 / cooldown 10)
+//!
+//! The incumbent keeps a flat bonus `X` ([`StrategySettings::min_score_margin`]); a
+//! switch needs a **net lead of `Y = X + 1`** and the incumbent to have held for the
+//! cooldown ([`StrategySettings::min_stable_turns`]). The initial pick is exempt.
+//!
+//! # The R3 override (§2 of the triggers document, owner decision)
+//!
+//! An **S1 divergence** — the incumbent's signature production never appeared within one
+//! window — forces an evaluation **inside** the cooldown, only when the incumbent is not
+//! `Defensive`, and the override resets the cooldown (the new strategy's age starts at
+//! zero). It is logged as the canonical `Strategy override: S1 divergence, forcing
+//! re-evaluation` line.
+
+use max_core::observer::{AiVisibleEventKind, ViewPhaseKind};
+
+use crate::bt::AiBlackboard;
+
+use super::rules::{apply_directive_scored, configured_strategy, evaluate_strategy};
+use super::types::{
+    is_significant, Directive, Strategy, StrategyDecision, StrategyScores, StrategySettings,
+    StrategyTrigger, DEFAULT_CADENCE,
+};
+
+/// Why the layer wants to evaluate now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EvaluationRequest {
+    /// The trigger the decision will record.
+    pub trigger: StrategyTrigger,
+    /// `true` when the R3 override forced the pass (S1 divergence).
+    pub overridden: bool,
+}
+
+/// Whether the layer is due to evaluate (the pure predicate of §4.1).
+pub fn due(blackboard: &AiBlackboard, settings: &StrategySettings) -> bool {
+    evaluation_request(blackboard, settings).is_some()
+}
+
+/// The evaluation request of the current tick, if any (§4.1–§4.3).
+///
+/// Pure: it reads the blackboard and the settings, mutates nothing and consumes no RNG.
+pub fn evaluation_request(
+    blackboard: &AiBlackboard,
+    settings: &StrategySettings,
+) -> Option<EvaluationRequest> {
+    if !settings.enabled {
+        return None;
+    }
+
+    let view = blackboard.view()?;
+    let turn = view.phase.turn_counter;
+
+    // MatchStart: the first evaluation always runs and writes the configured baseline.
+    if blackboard.last_evaluation().is_none() {
+        return Some(EvaluationRequest {
+            trigger: StrategyTrigger::MatchStart,
+            overridden: false,
+        });
+    }
+
+    // One evaluation per turn: a host polls a driver several times per turn, and the
+    // coalescing rule of §4.3 is "at most one pass per tick".
+    if blackboard
+        .last_evaluation()
+        .is_some_and(|decision| decision.turn == turn)
+    {
+        return None;
+    }
+
+    // The evaluator runs only at the slot's own `TurnStart` (the event-queueing rule).
+    if ViewPhaseKind::of_view(view) != ViewPhaseKind::TurnStart {
+        return None;
+    }
+
+    // The evaluation window: a switch earlier has no history, a switch later cannot pay
+    // off (the finish-off branch owns the last ten turns).
+    if turn < settings.window_min || turn > settings.window_max {
+        return None;
+    }
+
+    // R3: the strong "the strategy failed" signal fires inside the cooldown. The
+    // override is itself rate-limited to one window: a divergent incumbent that cannot
+    // be replaced must not force an evaluation every turn.
+    let cadence_turns = i32::try_from(settings.n.max(1)).unwrap_or(1);
+    let override_allowed = blackboard
+        .last_strategy_override_turn()
+        .is_none_or(|last| turn - last >= cadence_turns);
+
+    if override_allowed && s1_divergence(blackboard, settings) {
+        return Some(EvaluationRequest {
+            trigger: pending_trigger_n(blackboard, settings.n),
+            overridden: true,
+        });
+    }
+
+    let cadence = settings.n > 0 && turn % i32::try_from(settings.n).unwrap_or(1) == 0;
+
+    if cadence || latest_significant(blackboard).is_some() {
+        Some(EvaluationRequest {
+            trigger: pending_trigger_n(blackboard, settings.n),
+            overridden: false,
+        })
+    } else {
+        None
+    }
+}
+
+/// One evaluation pass: scores, selects and writes the directive.
+///
+/// Returns the decision the layer recorded, or `None` when no trigger fired. This is the
+/// driver's call site; [`apply_directive`](super::apply_directive) remains the only
+/// mutation of the blackboard.
+pub fn tick(
+    blackboard: &mut AiBlackboard,
+    settings: &StrategySettings,
+) -> Option<StrategyDecision> {
+    let request = evaluation_request(blackboard, settings)?;
+    let first = blackboard.last_evaluation().is_none();
+
+    let scores = if first {
+        // At MatchStart no scoring is consulted (§4.2): the configured baseline wins.
+        StrategyScores::ZERO
+    } else {
+        super::rules::score_strategies(blackboard)
+    };
+
+    let chosen = if first {
+        resolve_random(configured_strategy(blackboard, &settings.raw))
+    } else if settings.allow_roll {
+        resolve_random(super::rules::roll_strategy(blackboard.rng_mut(), &scores))
+    } else {
+        // The `ai.evaluate_strategy` span wraps the pure scoring + selection
+        // (telemetry catalog §4); the hysteresis then decides whether the selected
+        // challenger may replace the incumbent.
+        let challenger = evaluate_strategy(blackboard);
+
+        choose(
+            blackboard,
+            &scores,
+            challenger,
+            settings,
+            request.overridden,
+        )
+    };
+
+    apply_directive_scored(
+        blackboard,
+        chosen,
+        scores,
+        request.trigger,
+        request.overridden,
+    );
+
+    blackboard.last_evaluation().copied()
+}
+
+/// The hysteresis decision (§4.3): the incumbent unless the selected challenger clears
+/// `Y = X + 1` and the cooldown.
+pub fn choose(
+    blackboard: &AiBlackboard,
+    scores: &StrategyScores,
+    challenger: Strategy,
+    settings: &StrategySettings,
+    overridden: bool,
+) -> Strategy {
+    let Some(current) = blackboard.current_strategy() else {
+        return resolve_random(challenger);
+    };
+
+    let incumbent = current.strategy;
+
+    if challenger == Strategy::Random || challenger == incumbent {
+        return incumbent;
+    }
+
+    let incumbent_score = i32::from(scores.score(incumbent));
+    let challenger_score = i32::from(scores.score(challenger));
+    let needed = incumbent_score
+        .saturating_add(settings.min_score_margin.max(0))
+        .saturating_add(1);
+
+    if challenger_score < needed {
+        return incumbent;
+    }
+
+    // The cooldown: no second switch inside `min_stable_turns` of the previous one; the
+    // `MatchStart` baseline's first switch is exempt ("the initial pick is exempt",
+    // `strategy-triggers.md` §2), and the R3 override bypasses the cooldown (it resets it
+    // through the fresh `last_switch_turn`/`started_turn` of the new directive).
+    let turn = blackboard.view().map_or(0, |view| view.phase.turn_counter);
+    let cooled_down = blackboard
+        .last_strategy_switch_turn()
+        .is_none_or(|last| turn - last >= settings.min_stable_turns);
+
+    if !overridden && !cooled_down {
+        return incumbent;
+    }
+
+    challenger
+}
+
+/// The wrong-choice signal of R3 (`docs/ai/strategic-layer-risks.md` §1 S1,
+/// `strategy-triggers.md` §2).
+///
+/// The incumbent strategy's **signature production** — the types of its weight table
+/// (A1 §3.3–§3.6) — has not appeared within one window. The rule is deliberately narrow,
+/// per the owner decision: only when the incumbent is not `Defensive` (the turtle does
+/// not promise fast production), and only for a profile that declares a signature.
+pub fn s1_divergence(blackboard: &AiBlackboard, settings: &StrategySettings) -> bool {
+    let Some(current) = blackboard.current_strategy() else {
+        return false;
+    };
+
+    if current.strategy == Strategy::Defensive {
+        return false;
+    }
+
+    let window = i32::try_from(settings.n.max(1)).unwrap_or(1);
+
+    if blackboard.strategy_age_ticks() < window {
+        return false;
+    }
+
+    let signature: Vec<max_core::enums::UnitType> = current
+        .profile
+        .weights
+        .iter()
+        .map(|weight| weight.unit_type)
+        .collect();
+
+    if signature.is_empty() {
+        return false;
+    }
+
+    !blackboard
+        .own_units()
+        .iter()
+        .any(|unit| signature.contains(&unit.unit_type))
+}
+
+/// The canonical HUD log line of a switch (`docs/ai/glossary.md` notation rules,
+/// `docs/ai/strategic-layer-risks.md` §4):
+/// `Strategy changed: <from> -> <to> (score <challenger> vs <incumbent>, age <t>)`.
+///
+/// The score scale is the evaluator's 0…10; the oracle's `u16` scores are printed with
+/// one decimal so the line reads like the owner's example (`4.1 vs 3.8`).
+pub fn switch_line(
+    from: Strategy,
+    to: Strategy,
+    challenger_score: u16,
+    incumbent_score: u16,
+    age: i32,
+) -> String {
+    format!(
+        "Strategy changed: {} -> {} (score {:.1} vs {:.1}, age {})",
+        from.name(),
+        to.name(),
+        f32::from(challenger_score),
+        f32::from(incumbent_score),
+        age
+    )
+}
+
+/// The canonical HUD log line of the R3 override (`strategy-triggers.md` §2).
+pub const OVERRIDE_LINE: &str = "Strategy override: S1 divergence, forcing re-evaluation";
+
+/// [`OVERRIDE_LINE`] as an owned string (the blackboard ring stores owned lines).
+pub fn override_line() -> String {
+    OVERRIDE_LINE.to_string()
+}
+
+/// The latest significant event discussed in the window (the event queue's payload).
+pub fn latest_significant(blackboard: &AiBlackboard) -> Option<AiVisibleEventKind> {
+    let journal = blackboard.journal();
+    let window = window_len(blackboard);
+
+    journal
+        .iter()
+        .skip(journal.len() - window)
+        .rfind(|event| is_significant(event.kind()))
+        .map(|event| event.kind())
+}
+
+/// The trigger the next decision records: `MatchStart`, the latest queued event, or the
+/// cadence boundary.
+pub(crate) fn pending_trigger(blackboard: &AiBlackboard) -> StrategyTrigger {
+    pending_trigger_n(blackboard, DEFAULT_CADENCE)
+}
+
+/// [`pending_trigger`] with the configured cadence `n`.
+pub(crate) fn pending_trigger_n(blackboard: &AiBlackboard, n: u32) -> StrategyTrigger {
+    if blackboard.last_evaluation().is_none() {
+        return StrategyTrigger::MatchStart;
+    }
+
+    if let Some(kind) = latest_significant(blackboard) {
+        return StrategyTrigger::Event { kind };
+    }
+
+    StrategyTrigger::TurnStart { n }
+}
+
+/// How many events of the journal belong to the window after the last evaluation.
+///
+/// The blackboard's serial counts every `push_event`; the journal drops the oldest, so
+/// the window is the tail of the journal that the serial accounts for. A wrapped window
+/// is repaired by the resync aggregates (the census), not by this count.
+fn window_len(blackboard: &AiBlackboard) -> usize {
+    let journal = blackboard.journal();
+    let since = blackboard
+        .last_evaluation()
+        .map_or(0, |decision| decision.journal_seq);
+    let delta = blackboard.journal_serial().saturating_sub(since);
+
+    usize::try_from(delta)
+        .unwrap_or(usize::MAX)
+        .min(journal.len())
+}
+
+/// Resolves the oracle's unresolved `Random` to the owner-decided default, so a directive
+/// never carries the `NO_WEIGHTS`/`NO_PLANTS` profile into the trees
+/// (`strategies-oracle.md` §4 item 2: `Random` is not a playable strategy).
+fn resolve_random(strategy: Strategy) -> Strategy {
+    if strategy == Strategy::Random {
+        Strategy::CombinedArms
+    } else {
+        strategy
+    }
+}
+
+/// The directive of the current strategy, if the layer wrote one — the trees' read path
+/// (`blackboard.current_strategy`).
+pub fn current_directive(blackboard: &AiBlackboard) -> Option<Directive> {
+    blackboard.current_strategy().copied()
+}

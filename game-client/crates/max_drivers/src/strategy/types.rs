@@ -1,0 +1,438 @@
+//! The strategic layer's value types (`docs/ai/strategic-layer-design.md` §3.1).
+//!
+//! `Strategy` is the layer's own enum of the ten oracle postures; the conversion to
+//! and from [`AiStrategy`] is lossless today, so the trees and the profile tables keep
+//! speaking the engine's vocabulary while a future additive posture (a `Recover`, say)
+//! does not force an engine edit (N3, D2).
+
+use max_core::enums::AiStrategy;
+use max_core::observer::AiVisibleEventKind;
+
+use crate::bt::profile::StrategyProfile;
+
+/// The strategic posture the layer selects.
+///
+/// The vocabulary is the oracle's (`AiStrategyType`, `enums.hpp:306-318`,
+/// `docs/ai/strategies-oracle.md` §1); the declaration order **is** the tie-break
+/// order of [`super::select_strategy`], so it must stay the C++ order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Strategy {
+    /// The unresolved state — never a played posture (`strategies-oracle.md` §4).
+    Random,
+    /// The turtle: turrets, mines, a held base.
+    Defensive,
+    /// The missile screen: MissileCrawler / MissileCruiser, RANGE first.
+    Missiles,
+    /// The air force: the `AIRPLT` chain and the Fighter/Bomber cohort.
+    Air,
+    /// The fleet: isolated continents and the `SHIPYARD` chain.
+    Sea,
+    /// The cheap horde of Scouts.
+    ScoutHorde,
+    /// The armor mass.
+    TankHorde,
+    /// The tempo: AssaultGun groups.
+    FastAttack,
+    /// The balanced Tank + MissileCrawler mix — the owner-decided default.
+    CombinedArms,
+    /// The slow stealth play: Infiltrator / Submarine.
+    Espionage,
+}
+
+impl Strategy {
+    /// Number of strategies (`AI_STRATEGY_MAX` = 10).
+    pub const COUNT: usize = 10;
+
+    /// The fixed declaration order (the oracle's enum order).
+    pub const ALL: [Strategy; Self::COUNT] = [
+        Strategy::Random,
+        Strategy::Defensive,
+        Strategy::Missiles,
+        Strategy::Air,
+        Strategy::Sea,
+        Strategy::ScoutHorde,
+        Strategy::TankHorde,
+        Strategy::FastAttack,
+        Strategy::CombinedArms,
+        Strategy::Espionage,
+    ];
+
+    /// The index of the strategy in [`Self::ALL`] (the score-array slot).
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
+    /// The oracle name (`ScoutHorde`, `FastAttack`, …) — the log and HUD vocabulary
+    /// (`docs/ai/glossary.md` notation rules: oracle names, never nicknames).
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Random => "Random",
+            Self::Defensive => "Defensive",
+            Self::Missiles => "Missiles",
+            Self::Air => "Air",
+            Self::Sea => "Sea",
+            Self::ScoutHorde => "ScoutHorde",
+            Self::TankHorde => "TankHorde",
+            Self::FastAttack => "FastAttack",
+            Self::CombinedArms => "CombinedArms",
+            Self::Espionage => "Espionage",
+        }
+    }
+
+    /// The settings token of the strategy (`scout_horde`, …).
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::Random => "random",
+            Self::Defensive => "defensive",
+            Self::Missiles => "missiles",
+            Self::Air => "air",
+            Self::Sea => "sea",
+            Self::ScoutHorde => "scout_horde",
+            Self::TankHorde => "tank_horde",
+            Self::FastAttack => "fast_attack",
+            Self::CombinedArms => "combined_arms",
+            Self::Espionage => "espionage",
+        }
+    }
+}
+
+impl From<AiStrategy> for Strategy {
+    fn from(strategy: AiStrategy) -> Self {
+        match strategy {
+            AiStrategy::Random => Self::Random,
+            AiStrategy::Defensive => Self::Defensive,
+            AiStrategy::Missiles => Self::Missiles,
+            AiStrategy::Air => Self::Air,
+            AiStrategy::Sea => Self::Sea,
+            AiStrategy::ScoutHorde => Self::ScoutHorde,
+            AiStrategy::TankHorde => Self::TankHorde,
+            AiStrategy::FastAttack => Self::FastAttack,
+            AiStrategy::CombinedArms => Self::CombinedArms,
+            AiStrategy::Espionage => Self::Espionage,
+        }
+    }
+}
+
+impl From<Strategy> for AiStrategy {
+    fn from(strategy: Strategy) -> Self {
+        match strategy {
+            Strategy::Random => Self::Random,
+            Strategy::Defensive => Self::Defensive,
+            Strategy::Missiles => Self::Missiles,
+            Strategy::Air => Self::Air,
+            Strategy::Sea => Self::Sea,
+            Strategy::ScoutHorde => Self::ScoutHorde,
+            Strategy::TankHorde => Self::TankHorde,
+            Strategy::FastAttack => Self::FastAttack,
+            Strategy::CombinedArms => Self::CombinedArms,
+            Strategy::Espionage => Self::Espionage,
+        }
+    }
+}
+
+impl std::fmt::Display for Strategy {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.name())
+    }
+}
+
+/// Per-strategy utility scores — the oracle's
+/// `uint16_t strategy_scores[AI_STRATEGY_MAX]` (`aiplayer.cpp:3725`), `u16` like the
+/// oracle's own unit (`strategic-layer-design.md` §3.1, D2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct StrategyScores {
+    /// `scores[i]` — the score of the i-th [`Strategy`] (declaration order).
+    pub scores: [u16; Strategy::COUNT],
+}
+
+impl StrategyScores {
+    /// Every score zero (the oracle zeroes the table at `aiplayer.cpp:3761-3763`).
+    pub const ZERO: Self = Self {
+        scores: [0; Strategy::COUNT],
+    };
+
+    /// The score of `strategy`.
+    pub const fn score(&self, strategy: Strategy) -> u16 {
+        self.scores[strategy.index()]
+    }
+
+    /// Writes the score of `strategy`.
+    pub fn set(&mut self, strategy: Strategy, score: u16) {
+        self.scores[strategy.index()] = score;
+    }
+
+    /// The oracle's `total_score` (`aiplayer.cpp:3936`).
+    pub fn total(&self) -> u32 {
+        self.scores.iter().map(|score| u32::from(*score)).sum()
+    }
+
+    /// The strategies with a positive score, in declaration order.
+    pub fn positive(&self) -> impl Iterator<Item = Strategy> + '_ {
+        Strategy::ALL
+            .into_iter()
+            .filter(|strategy| self.score(*strategy) > 0)
+    }
+}
+
+/// The compiled decision the trees consume — the owner's `blackboard.current_strategy`
+/// (`strategic-layer-design.md` §3.1, §3.3).
+///
+/// The enum tag alone would force every subtree to re-derive its parameters;
+/// [`super::apply_directive`] computes the profile once per evaluation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Directive {
+    /// The selected posture.
+    pub strategy: Strategy,
+    /// The static strategy data the trees already know (`bt::profile::StrategyProfile`).
+    pub profile: StrategyProfile,
+}
+
+impl Directive {
+    /// The directive of `strategy` — a pure mapping (`StrategyProfile::for_strategy`).
+    pub fn for_strategy(strategy: Strategy) -> Self {
+        Self {
+            strategy,
+            profile: StrategyProfile::for_strategy(strategy.into()),
+        }
+    }
+}
+
+/// Why an evaluation ran (`strategic-layer-design.md` §3.1, D4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StrategyTrigger {
+    /// The first evaluation: writes the configured baseline, no scoring (§4.2).
+    MatchStart,
+    /// The regular cadence of `n` turns (`TurnStart`; §4.2).
+    TurnStart {
+        /// The configured cadence `N`.
+        n: u32,
+    },
+    /// A strategically significant event of the journal (§4.3).
+    Event {
+        /// The latest significant event kind of the window.
+        kind: AiVisibleEventKind,
+    },
+}
+
+/// Diagnostics + the determinism anchor: what the last evaluation saw
+/// (`strategic-layer-design.md` §3.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StrategyDecision {
+    /// The scores the choice was made from (`StrategyScores::ZERO` at `MatchStart`).
+    pub scores: StrategyScores,
+    /// The chosen strategy.
+    pub strategy: Strategy,
+    /// Why the evaluation ran.
+    pub trigger: StrategyTrigger,
+    /// The view's turn counter at the evaluation.
+    pub turn: i32,
+    /// The blackboard's state version at the evaluation.
+    pub seq: u64,
+    /// The journal serial consumed by the evaluation (the event-queue anchor, §4.3).
+    pub journal_seq: u64,
+    /// `true` when the R3 override (S1 divergence) forced this evaluation
+    /// (`docs/ai/strategy-triggers.md` §2).
+    pub overridden: bool,
+}
+
+/// The per-slot settings of the strategic layer (`strategic-layer-design.md` §7.1).
+///
+/// Parsed from [`crate::DriverConfig::settings`] (the opaque text the host passes
+/// through, N11). The layer is **off by default**: the shipped behavior is today's
+/// fixed [`StrategyProfile`], so no existing gate moves (§2, §9).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StrategySettings {
+    /// The raw settings text — [`super::configured_strategy`] resolves the slot's
+    /// configured baseline from it (the `{"strategy":"…"}` contract it already has).
+    pub raw: String,
+    /// The layer runs at all. Off unless the settings say `"strategy":"auto"` or
+    /// carry `"strategic":{"enabled":true}`.
+    pub enabled: bool,
+    /// The regular cadence `N` in turns (owner decision: 10 — `strategy-triggers.md` §3).
+    pub n: u32,
+    /// Hysteresis `X`: the flat bonus the incumbent keeps on the 0…10 scale (owner
+    /// decision: 2 — `strategy-triggers.md` §2). A challenger needs `X + 1` net.
+    pub min_score_margin: i32,
+    /// The cooldown: turns the incumbent must have held before it may be switched out
+    /// (owner decision: 10 — `strategy-triggers.md` §2, the `min_stable_turns` of the
+    /// glossary).
+    pub min_stable_turns: i32,
+    /// The oracle's weighted roll (`aiplayer.cpp:3943-3953`) replaces the deterministic
+    /// maximum. Off by default: the roll consumes the driver RNG and the design keeps
+    /// the pure selection as the reference (§3.2).
+    pub allow_roll: bool,
+    /// The first turn of the evaluation window (owner decision: 10 —
+    /// `strategy-triggers.md` §2).
+    pub window_min: i32,
+    /// The last turn of the evaluation window (owner decision: 40).
+    pub window_max: i32,
+}
+
+impl Default for StrategySettings {
+    fn default() -> Self {
+        Self {
+            raw: String::new(),
+            enabled: false,
+            n: DEFAULT_CADENCE,
+            min_score_margin: DEFAULT_SCORE_MARGIN,
+            min_stable_turns: DEFAULT_MIN_STABLE_TURNS,
+            allow_roll: false,
+            window_min: DEFAULT_WINDOW_MIN,
+            window_max: DEFAULT_WINDOW_MAX,
+        }
+    }
+}
+
+/// Default regular cadence `N` (`strategy-triggers.md` §3: 10 turns).
+pub const DEFAULT_CADENCE: u32 = 10;
+/// Default hysteresis `X` (`strategy-triggers.md` §2: +2).
+pub const DEFAULT_SCORE_MARGIN: i32 = 2;
+/// Default cooldown (`strategy-triggers.md` §2: 10 turns).
+pub const DEFAULT_MIN_STABLE_TURNS: i32 = 10;
+/// First turn of the default evaluation window.
+pub const DEFAULT_WINDOW_MIN: i32 = 10;
+/// Last turn of the default evaluation window (a 50-turn match: the last ten turns
+/// belong to the finish-off branch, `bt/driver.rs:180-193`).
+pub const DEFAULT_WINDOW_MAX: i32 = 40;
+
+impl StrategySettings {
+    /// The settings of a **disabled** layer (the shipped default).
+    pub fn disabled() -> Self {
+        Self::default()
+    }
+
+    /// The owner-decided defaults, enabled (`n` = 10, X = 2, cooldown 10, window 10…40).
+    pub fn enabled() -> Self {
+        Self {
+            enabled: true,
+            ..Self::default()
+        }
+    }
+
+    /// Parses the driver settings text.
+    ///
+    /// The accepted shape is flat, additive and optional:
+    ///
+    /// ```text
+    /// {"strategy":"auto","strategic":{"enabled":true,"n":10,
+    ///  "min_score_margin":2,"min_stable_turns":10,"allow_roll":false}}
+    /// ```
+    ///
+    /// `"strategy":"auto"` alone enables the layer with the defaults and lets the
+    /// baseline come from the slot's clan (§4.2). Any other explicit token keeps its
+    /// profile as the MatchStart baseline and leaves the layer **off** (today's
+    /// behavior). Malformed text is the disabled default — the host's text is opaque
+    /// to the layer (N11).
+    pub fn from_settings(settings: &str) -> Self {
+        let mut parsed = Self {
+            raw: settings.to_string(),
+            ..Self::default()
+        };
+
+        let auto =
+            token_setting(settings, "strategy").is_some_and(|token| normalize(token) == "auto");
+        let strategic = settings.contains("\"strategic\"");
+        let enabled_by_block = strategic && bool_setting(settings, "enabled") == Some(true);
+
+        parsed.enabled = auto || enabled_by_block;
+
+        if let Some(n) = number_setting(settings, "n") {
+            parsed.n = u32::try_from(n).unwrap_or(DEFAULT_CADENCE).clamp(1, 100);
+        }
+        if let Some(margin) = number_setting(settings, "min_score_margin") {
+            parsed.min_score_margin = margin.max(0);
+        }
+        if let Some(stable) = number_setting(settings, "min_stable_turns") {
+            parsed.min_stable_turns = stable.max(0);
+        }
+        if let Some(roll) = bool_setting(settings, "allow_roll") {
+            parsed.allow_roll = roll;
+        }
+        if let Some(min) = number_setting(settings, "window_min") {
+            parsed.window_min = min.max(0);
+        }
+        if let Some(max) = number_setting(settings, "window_max") {
+            parsed.window_max = max.max(parsed.window_min);
+        }
+
+        parsed
+    }
+}
+
+/// ASCII-lowercase alphanumeric form of a settings token (`Scout_Horde` → `scouthorde`).
+fn normalize(value: &str) -> String {
+    value
+        .chars()
+        .filter(|character| character.is_ascii_alphanumeric())
+        .map(|character| character.to_ascii_lowercase())
+        .collect()
+}
+
+/// The raw string value of `"key"` in the settings text.
+fn token_setting<'a>(settings: &'a str, key: &str) -> Option<&'a str> {
+    let start = settings.find(&format!("\"{key}\""))?;
+    let pair = &settings[start..];
+    let colon = pair.find(':')?;
+    let rest = pair[colon + 1..].trim_start();
+    let rest = rest.strip_prefix('"')?;
+    let end = rest.find('"')?;
+
+    Some(&rest[..end])
+}
+
+/// The integer value of `"key"` in the settings text.
+fn number_setting(settings: &str, key: &str) -> Option<i32> {
+    let start = settings.find(&format!("\"{key}\""))?;
+    let pair = &settings[start..];
+    let colon = pair.find(':')?;
+    let rest = pair[colon + 1..].trim_start();
+    let end = rest
+        .find(|character: char| !(character.is_ascii_digit() || character == '-'))
+        .unwrap_or(rest.len());
+    let number = rest[..end].trim();
+
+    if number.is_empty() || number == "-" {
+        return None;
+    }
+
+    number.parse().ok()
+}
+
+/// The boolean value (`true`/`false`) of `"key"` in the settings text.
+fn bool_setting(settings: &str, key: &str) -> Option<bool> {
+    let start = settings.find(&format!("\"{key}\""))?;
+    let pair = &settings[start..];
+    let colon = pair.find(':')?;
+    let rest = pair[colon + 1..].trim_start();
+
+    if rest.starts_with("true") {
+        Some(true)
+    } else if rest.starts_with("false") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// The significant-event table of `strategic-layer-design.md` §4.3: the events that
+/// make an evaluation due at the slot's nearest `TurnStart`.
+///
+/// `Phase` is not here — it only feeds the cadence; `UnitAttacked`, `Industry`, `Chat`,
+/// `OrderRejected` and `AttackAggregate` are deliberately absent (the trees react to
+/// them, §4.3); `EnemyCompositionAggregate` is the CG-2 census carrier and does not
+/// itself trigger (the census is read by every pass).
+pub const SIGNIFICANT_EVENTS: &[AiVisibleEventKind] = &[
+    AiVisibleEventKind::EnemySpotted,
+    AiVisibleEventKind::EnemyLost,
+    AiVisibleEventKind::UnitDestroyed,
+    AiVisibleEventKind::Production,
+    AiVisibleEventKind::Research,
+    AiVisibleEventKind::Sabotage,
+    AiVisibleEventKind::MinefieldSpotted,
+    AiVisibleEventKind::ResourceOpenAggregate,
+];
+
+/// Whether `kind` is on the significance table above.
+pub fn is_significant(kind: AiVisibleEventKind) -> bool {
+    SIGNIFICANT_EVENTS.contains(&kind)
+}

@@ -57,6 +57,13 @@ pub struct EngineOutput {
     pub signal: Option<DriverSignal>,
     /// Node visits spent by the tick (diagnostics, §4.6.7).
     pub operations: u32,
+    /// The canonical strategic-layer log lines of this tick
+    /// (`docs/ai/strategic-layer-risks.md` §4: one line per switch/override).
+    ///
+    /// Additive: an engine without a strategic layer keeps the empty default, and the
+    /// adapter surfaces the lines through [`crate::DriverReport::strategy_log`] for the
+    /// HUD/QA log.
+    pub strategy_log: Vec<String>,
 }
 
 /// The decision machine inside the adapter (`ai-plugin-design.md` §4.6.8).

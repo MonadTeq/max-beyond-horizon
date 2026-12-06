@@ -167,8 +167,13 @@ pub(crate) fn record_command_processed(command_kind: &str, accepted: bool) {
 }
 
 /// Increments `ai_strategy_switches_total` when a team's strategy changes.
+///
+/// One recorder for both selection paths: the built-in `AiPlayer::select_strategy`
+/// (the in-sim selection) and the driver-side strategic layer
+/// (`max_drivers::strategy::apply_directive`), so the metric name, its attributes and
+/// its semantics have a single implementation (`docs/qa/telemetry-catalog.md` §3).
 #[cfg(feature = "telemetry")]
-pub(crate) fn record_strategy_switch(team: TeamId, from: AiStrategy, to: AiStrategy) {
+pub fn record_strategy_switch(team: TeamId, from: AiStrategy, to: AiStrategy) {
     use opentelemetry::KeyValue;
 
     let meter = opentelemetry::global::meter("max_brh");

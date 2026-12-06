@@ -27,8 +27,8 @@ pub mod profile;
 pub mod tree;
 
 pub use blackboard::{
-    chebyshev, AiBlackboard, SeenEnemy, ThreatEntry, ThreatMap, DEFAULT_THREAT_RADIUS,
-    JOURNAL_CAPACITY,
+    chebyshev, AiBlackboard, EnemyCensusEntry, SeenEnemy, ThreatEntry, ThreatMap,
+    DEFAULT_THREAT_RADIUS, JOURNAL_CAPACITY, STRATEGY_LOG_CAPACITY,
 };
 pub use driver::{
     bt_manifest, fair_training_manifest, reference_tree, training_manifest, training_tree,

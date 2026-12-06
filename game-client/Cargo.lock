@@ -1095,6 +1095,7 @@ dependencies = [
  "max_types",
  "mockall",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]

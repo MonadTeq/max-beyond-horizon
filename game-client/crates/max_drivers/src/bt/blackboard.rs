@@ -30,6 +30,17 @@ use crate::rng::DriverRng;
 /// history cover the long window, §4.6.4 item 3).
 pub const JOURNAL_CAPACITY: usize = 256;
 
+// CG-2 (the visible enemy census) and the strategic layer's state are split into child
+// modules under HR-2.2; their items are re-exported below, so the
+// `crate::bt::blackboard::*` paths are unchanged.
+mod census;
+mod strategy_state;
+
+pub use self::census::EnemyCensusEntry;
+pub use self::strategy_state::STRATEGY_LOG_CAPACITY;
+
+use self::strategy_state::StrategyState;
+
 /// Cells around an enemy that the driver considers threatened.
 pub const DEFAULT_THREAT_RADIUS: i16 = 3;
 
@@ -264,6 +275,12 @@ pub struct AiBlackboard {
     upgrade_issued: bool,
     /// Cycle 4: every enemy the slot has seen, by unit id (the fog memory).
     seen: BTreeMap<u16, SeenEnemy>,
+    /// CG-2: the visible enemy census per `(team, unit type)`, ascending by the pair.
+    enemy_census: Vec<EnemyCensusEntry>,
+    /// CG-2: the number of events ever pushed (the strategic layer's window anchor).
+    journal_serial: u64,
+    /// The strategic layer's state (`strategic-layer-design.md` §3.3).
+    strategy: StrategyState,
     rng: DriverRng,
 }
 
@@ -287,6 +304,9 @@ impl AiBlackboard {
             construction_sites: BTreeMap::new(),
             upgrade_issued: false,
             seen: BTreeMap::new(),
+            enemy_census: Vec::new(),
+            journal_serial: 0,
+            strategy: StrategyState::default(),
             rng,
         }
     }
@@ -380,6 +400,13 @@ impl AiBlackboard {
         // Cycle 4: remember every enemy this snapshot shows. The memory is a pure
         // function of the observations, so the same seed still produces the same
         // decisions; it holds no simulation data the view did not carry.
+        //
+        // CG-2: the same pass feeds the visible enemy census. A resync view first merges
+        // the aggregated history (the repair of the events the driver missed while it
+        // was suspended, `strategic-layer-design.md` §4.3), then the visible units count
+        // as today: a unit is counted once, on the observation that first shows it.
+        self.merge_enemy_census(&view, seq, turn);
+
         for enemy in &view.visible_units {
             let building = super::heuristics::unit_flags_for(enemy.unit_type)
                 & max_core::enums::unit_flags::STATIONARY
@@ -407,6 +434,8 @@ impl AiBlackboard {
 
     /// Appends one event to the journal (bounded, drop-oldest).
     pub fn push_event(&mut self, event: AiVisibleEvent) {
+        self.journal_serial = self.journal_serial.saturating_add(1);
+
         if self.journal.len() >= JOURNAL_CAPACITY {
             self.journal.pop_front();
         }

@@ -80,13 +80,15 @@ pub mod manifest;
 pub mod ownership;
 pub mod rng;
 pub mod scripted;
+pub mod strategy;
 
 pub use bt::{
     bt_manifest, fair_training_driver, fair_training_driver_for, fair_training_manifest,
     reference_driver, reference_tree, training_driver, training_driver_for, training_manifest,
     training_tree, training_tree_for, Action, AiBlackboard as BtBlackboard, BtDriver, BtStatus,
-    Condition, Node, OperationBudget, ReferenceDriver, StrategyProfile, SyncBtDriver,
-    ThreatMap as DriverThreatMap, BT_DRIVER_ID, BT_DRIVER_VERSION, BT_MAX_OPERATIONS,
+    Condition, EnemyCensusEntry, Node, OperationBudget, ReferenceDriver, StrategyProfile,
+    SyncBtDriver, ThreatMap as DriverThreatMap, BT_DRIVER_ID, BT_DRIVER_VERSION, BT_MAX_OPERATIONS,
+    STRATEGY_LOG_CAPACITY,
 };
 pub use driver::{
     DriverConfig, DriverError, DriverId, DriverPhase, DriverReport, DriverSignal, DriverStatus,
@@ -104,3 +106,7 @@ pub use ownership::{
 };
 pub use rng::{driver_seed, DriverRng};
 pub use scripted::{ScriptedDriver, SCRIPTED_DRIVER_ID};
+pub use strategy::{
+    Directive, ScoringEngine, Strategy, StrategyDecision, StrategyEngine, StrategyScores,
+    StrategySettings, StrategyTrigger,
+};

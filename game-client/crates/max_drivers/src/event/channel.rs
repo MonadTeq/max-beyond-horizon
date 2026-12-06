@@ -74,6 +74,8 @@ pub enum DriverOutput {
         orders: Vec<Command>,
         /// The driver's own end-of-turn request, if any.
         signal: Option<DriverSignal>,
+        /// The canonical strategic-layer log lines of the tick (additive, diagnostics).
+        strategy_log: Vec<String>,
     },
     /// The adapter caught a panic (or the engine refused to continue): the host walks
     /// the fallback ladder (§4.5).

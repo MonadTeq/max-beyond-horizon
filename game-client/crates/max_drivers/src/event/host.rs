@@ -89,6 +89,8 @@ pub struct EventDriverHost<E: DriverEngine> {
     poisoned: bool,
     /// Inline mode: the blackboard the engine ticks on.
     blackboard: Option<AiBlackboard>,
+    /// The canonical strategic-layer log lines reported by the engine (bounded).
+    strategy_log: Vec<String>,
     stats: EventDriverStats,
     started: bool,
 }
@@ -126,6 +128,7 @@ impl<E: DriverEngine> EventDriverHost<E> {
             needs_resync: false,
             poisoned: false,
             blackboard: None,
+            strategy_log: Vec::new(),
             stats: EventDriverStats::default(),
             started: false,
         }
@@ -165,6 +168,16 @@ impl<E: DriverEngine> EventDriverHost<E> {
     /// The engine's blackboard in inline mode (diagnostics/tests).
     pub const fn blackboard(&self) -> Option<&AiBlackboard> {
         self.blackboard.as_ref()
+    }
+
+    /// The canonical strategic-layer log lines of the last ticks (diagnostics/HUD).
+    pub fn strategy_log(&self) -> &[String] {
+        &self.strategy_log
+    }
+
+    /// Appends the engine's canonical strategy log lines (bounded ring).
+    fn record_strategy_log(&mut self, lines: Vec<String>) {
+        push_strategy_log(&mut self.strategy_log, lines);
     }
 
     /// The phase the adapter last delivered (diagnostics/tests).
@@ -300,42 +313,46 @@ impl<E: DriverEngine> EventDriverHost<E> {
 
     /// Drains the batches the driver produced.
     fn drain_outputs(&mut self) {
-        let Some(link) = self.link.as_ref() else {
-            return;
-        };
+        let mut strategy_log = Vec::new();
 
-        loop {
-            let Some(output) = link.try_recv() else {
-                break;
-            };
-
-            match output {
-                DriverOutput::Orders {
-                    seq: _,
-                    orders,
-                    signal,
-                } => {
-                    self.stats.ticks = self.stats.ticks.saturating_add(1);
-                    self.pending.extend(orders);
-
-                    if signal.is_some() {
-                        self.signal = signal;
-                    }
-
-                    self.watchdog_since = None;
-                }
-                DriverOutput::Failed { message } => {
-                    self.stats.engine_failures = self.stats.engine_failures.saturating_add(1);
-                    self.status = DriverStatus::Failed { message };
-                    self.poisoned = true;
-                    self.pending.clear();
-                    self.signal = None;
-                    self.watchdog_since = None;
-
+        if let Some(link) = self.link.as_ref() {
+            loop {
+                let Some(output) = link.try_recv() else {
                     break;
+                };
+
+                match output {
+                    DriverOutput::Orders {
+                        seq: _,
+                        orders,
+                        signal,
+                        strategy_log: lines,
+                    } => {
+                        self.stats.ticks = self.stats.ticks.saturating_add(1);
+                        self.pending.extend(orders);
+                        strategy_log.extend(lines);
+
+                        if signal.is_some() {
+                            self.signal = signal;
+                        }
+
+                        self.watchdog_since = None;
+                    }
+                    DriverOutput::Failed { message } => {
+                        self.stats.engine_failures = self.stats.engine_failures.saturating_add(1);
+                        self.status = DriverStatus::Failed { message };
+                        self.poisoned = true;
+                        self.pending.clear();
+                        self.signal = None;
+                        self.watchdog_since = None;
+
+                        break;
+                    }
                 }
             }
         }
+
+        push_strategy_log(&mut self.strategy_log, strategy_log);
     }
 
     /// The watchdog of §4.6.7: a tick that produced nothing in time fails the driver.
@@ -397,6 +414,7 @@ impl<E: DriverEngine> EventDriverHost<E> {
                     .total_operations
                     .saturating_add(u64::from(output.operations));
                 self.pending.extend(output.orders);
+                self.record_strategy_log(output.strategy_log);
 
                 if output.signal.is_some() {
                     self.signal = output.signal;
@@ -448,6 +466,7 @@ impl<E: DriverEngine> PlayerDriver for EventDriverHost<E> {
         self.staging.clear();
         self.pending.clear();
         self.signal = None;
+        self.strategy_log.clear();
         self.status = DriverStatus::Ready;
         self.seq = 0;
         self.watchdog_since = None;
@@ -617,6 +636,10 @@ impl<E: DriverEngine> PlayerDriver for EventDriverHost<E> {
         self.status.clone()
     }
 
+    fn take_strategy_log(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.strategy_log)
+    }
+
     fn shutdown(&mut self) {
         if let Some(link) = self.link.take() {
             let _ = link.try_send(DriverInput::Shutdown);
@@ -637,6 +660,7 @@ impl<E: DriverEngine> PlayerDriver for EventDriverHost<E> {
         self.staging.clear();
         self.pending.clear();
         self.signal = None;
+        self.strategy_log.clear();
         self.watchdog_since = None;
         self.started = false;
         self.status = DriverStatus::Ready;
@@ -653,6 +677,20 @@ impl<E: DriverEngine> EventDriverHost<E> {
         }
 
         Ok(())
+    }
+}
+
+/// Appends canonical strategy log lines to `ring`, dropping the oldest on overflow.
+///
+/// A free function rather than a method: the threaded drain holds an immutable borrow
+/// of the driver link while it mutates its own counters (disjoint field borrows).
+fn push_strategy_log(ring: &mut Vec<String>, lines: Vec<String>) {
+    for line in lines {
+        if ring.len() >= crate::bt::STRATEGY_LOG_CAPACITY {
+            ring.remove(0);
+        }
+
+        ring.push(line);
     }
 }
 
@@ -687,6 +725,7 @@ fn run_engine<E: DriverEngine>(mut engine: E, mut blackboard: AiBlackboard, end:
                             seq,
                             orders: output.orders,
                             signal: output.signal,
+                            strategy_log: output.strategy_log,
                         });
                     }
                     Err(payload) => {

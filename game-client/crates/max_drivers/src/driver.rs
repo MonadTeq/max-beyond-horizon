@@ -335,6 +335,16 @@ pub trait PlayerDriver: Send {
         None
     }
 
+    /// Takes the canonical strategic-layer log lines produced since the previous call
+    /// (`docs/ai/strategic-layer-risks.md` §4: one line per switch/override, drained by
+    /// the host into [`crate::DriverPoll::strategy_log`] and shown in the HUD log).
+    ///
+    /// Additive: a driver without a strategic layer keeps the empty default, and the
+    /// lines are diagnostics — never a `Command`, never part of a snapshot (N2).
+    fn take_strategy_log(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Releases adapter resources. Called once, at the end of the match.
     fn shutdown(&mut self);
 }

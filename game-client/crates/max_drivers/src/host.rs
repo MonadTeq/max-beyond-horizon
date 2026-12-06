@@ -98,6 +98,10 @@ pub struct DriverPoll {
     pub signal: Option<DriverSignal>,
     /// What the caller must do with the turn.
     pub outcome: DriverTurnOutcome,
+    /// The canonical strategic-layer log lines the driver produced since the previous
+    /// poll (`docs/ai/strategic-layer-risks.md` §4). The host simply forwards them; they
+    /// are diagnostics, not commands.
+    pub strategy_log: Vec<String>,
 }
 
 impl DriverPoll {
@@ -109,6 +113,7 @@ impl DriverPoll {
             rejected: Vec::new(),
             signal: None,
             outcome,
+            strategy_log: Vec::new(),
         }
     }
 }
@@ -361,6 +366,7 @@ impl DriverHost {
         entry.stats.orders_rejected += report.rejected_count() as u32;
 
         let signal = entry.driver.signal();
+        let strategy_log = entry.driver.take_strategy_log();
 
         DriverPoll {
             slot,
@@ -371,6 +377,7 @@ impl DriverHost {
                 Some(DriverSignal::EndTurn | DriverSignal::Pass) => DriverTurnOutcome::EndTurn,
                 None => DriverTurnOutcome::Continue,
             },
+            strategy_log,
         }
     }
 
