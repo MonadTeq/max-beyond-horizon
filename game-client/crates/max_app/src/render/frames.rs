@@ -295,38 +295,77 @@ pub fn image_base_for(unit: &max_core::unit::UnitInfo, team_clan: Option<TeamCla
 ///
 /// | layer | oracle group |
 /// |---|---|
-/// | 0 | torpedoes, water platforms, ground covers, land/sea units, stationary buildings |
-/// | 1 | `air_units_on_ground` (a landed aircraft) |
-/// | 2 | `rockets` (projectiles and their trail particles) |
-/// | 3 | `air_units_in_air` (`HOVERING` or `ORDER_MOVE`) |
-/// | 4 | `air_particles_explosions` (`EXPLODING`, except `RKTSMOKE`) |
+/// | 0 | torpedoes, water platforms, ground covers, land/sea units, `LANDPAD` |
+/// | 1 | `elevated_bridge`: stationary buildings (`unitinfogroup.cpp:142-148`) |
+/// | 2 | `air_units_on_ground` (a landed aircraft) |
+/// | 3 | `rockets` (projectiles and their trail particles) |
+/// | 4 | `air_units_in_air` (`HOVERING` or `ORDER_MOVE`) |
+/// | 5 | `air_particles_explosions` (`EXPLODING`, except `RKTSMOKE`) |
 ///
-/// The collapsed layer 0 is a port simplification: the relative order of the
-/// ground-cover sub-groups is the cell order of `draw_order` anyway. Layers
-/// 1 and 3 are what guarantee that an aircraft is **always** drawn over the
+/// Layer 1 is the **fixed building-versus-mobile** order of `Populate`/`RenderGroups`:
+/// a `STATIONARY` unit that is not a `LANDPAD` goes to `elevated_bridge` and is
+/// drawn after every land/sea mobile (`DrawMap_RenderUnit` of `sea_land_units`
+/// at `:206-208`, then `elevated_bridge` at `:210-212`). It is not a Y-sort
+/// across categories, so a mobile unit's `grid_y` no longer decides who covers
+/// whom. `LANDPAD` is the oracle's exception — it stays in `ground_covers`
+/// (`:143-145`). The whole `GROUND_COVER` group also keeps layer 0 whatever its
+/// other flags are: `Populate` tests `GROUND_COVER` before `STATIONARY`
+/// (`:100-148`), so construction tapes, cones, roads, slabs and mines are not
+/// promoted to the building layer (the builder works inside the tape and must
+/// stay visible).
+///
+/// **Open question (Analyst, `owner-bugs-2026-12-07.md` §2.3).** The Klei oracle's
+/// fixed "building always on top" is itself a re-grouping of the Interplay
+/// original. Whether the DOS game sorts a building against a mobile by `grid_y`
+/// (painter's algorithm — the unit in front on top), and the within-group
+/// `y` direction (the oracle iterates its category arrays descending,
+/// `unitinfogroup.cpp:182`, while [`max_render::viewport::draw_order_layered`]
+/// sorts ascending), still needs a Reverse-Engineer confirmation; only the
+/// layer separation is ported here.
+///
+/// Layers 2 and 4 are what guarantee that an aircraft is **always** drawn over the
 /// ground, sea and building sprite of its cell (and over the sprite next to it
 /// while the rounded visual cell lags behind the pixel it flies over).
 pub fn unit_draw_layer(unit: &max_core::unit::UnitInfo) -> u8 {
     let flags = unit.flags;
 
     // `air_particles_explosions` (`unitinfogroup.cpp:150-156`): `EXPLODING`
-    // effects; `RKTSMOKE` stays in the `rockets` group of the oracle.
+    // effects; `RKTSMOKE` stays in the `rockets` group of the oracle. Explosion
+    // particle types carry `STATIONARY` in `SC_UNITS`, so this check must stay
+    // before the stationary branch.
     if flags & unit_flags::EXPLODING != 0 && unit.unit_type != UnitType::RocketSmoke {
-        return 4;
+        return 5;
     }
 
     // `rockets`: projectiles and trail particles (`MISSILE_UNIT`).
     if flags & unit_flags::MISSILE_UNIT != 0 {
-        return 2;
+        return 3;
     }
 
     if flags & unit_flags::MOBILE_AIR_UNIT != 0 {
         // `air_units_in_air` / `air_units_on_ground` (`unitinfogroup.cpp:158-165`).
         return if flags & unit_flags::HOVERING != 0 || unit.orders == UnitOrder::Move {
-            3
+            4
         } else {
-            1
+            2
         };
+    }
+
+    // `GROUND_COVER` (`unitinfogroup.cpp:100-140`): tapes, cones, rubble, roads,
+    // slabs and mines are the ground-cover group of layer 0 even when they also
+    // carry `STATIONARY` (a construction tape does). `Populate` tests
+    // `GROUND_COVER` before `STATIONARY`, so this check must come first too —
+    // otherwise the site tape would be drawn over the builder working at its
+    // center.
+    if flags & unit_flags::GROUND_COVER != 0 {
+        return 0;
+    }
+
+    // `elevated_bridge` (`unitinfogroup.cpp:142-148`): a stationary building is
+    // drawn after all land/sea mobiles; the `LANDPAD` is the only exception
+    // (it joins `ground_covers` in the oracle).
+    if flags & unit_flags::STATIONARY != 0 && unit.unit_type != UnitType::LandingPad {
+        return 1;
     }
 
     0

@@ -120,8 +120,8 @@ fn the_water_bob_follows_shake_water() {
 }
 
 /// The z-layers repeat `UnitInfoGroup::RenderGroups`
-/// (`unitinfogroup.cpp:181-237`): aircraft are drawn after every ground unit,
-/// effects on top of all.
+/// (`unitinfogroup.cpp:181-237`): mobiles, then stationary buildings, then
+/// aircraft and effects.
 #[test]
 fn the_unit_draw_layers_follow_the_render_groups() {
     use max_core::enums::{unit_flags, UnitOrder, UnitType};
@@ -132,38 +132,116 @@ fn the_unit_draw_layers_follow_the_render_groups() {
     tank.flags = unit_flags::MOBILE_LAND_UNIT;
     assert_eq!(unit_draw_layer(&tank), 0);
 
-    let mut landed = UnitInfo::new(UnitType::Fighter, TeamId::RED, UnitId(2));
+    let mut generator = UnitInfo::new(UnitType::PowerGenerator, TeamId::RED, UnitId(2));
+    generator.flags = unit_flags::STATIONARY | unit_flags::STANDALONE;
+    assert_eq!(
+        unit_draw_layer(&generator),
+        1,
+        "elevated_bridge: a stationary building"
+    );
+
+    let mut pad = UnitInfo::new(UnitType::LandingPad, TeamId::RED, UnitId(3));
+    pad.flags = unit_flags::STATIONARY;
+    assert_eq!(
+        unit_draw_layer(&pad),
+        0,
+        "the oracle keeps `LANDPAD` in `ground_covers`"
+    );
+
+    // A construction tape is `GROUND_COVER | BUILDING | STATIONARY`; `Populate`
+    // (`unitinfogroup.cpp:100-140`) classifies it as a ground cover, not as an
+    // elevated building — the builder works at the tape center and stays visible.
+    let mut tape = UnitInfo::new(UnitType::LargeTape, TeamId::RED, UnitId(8));
+    tape.flags = unit_flags::GROUND_COVER | unit_flags::BUILDING | unit_flags::STATIONARY;
+    assert_eq!(
+        unit_draw_layer(&tape),
+        0,
+        "a ground cover stays in the ground-cover group"
+    );
+
+    let mut landed = UnitInfo::new(UnitType::Fighter, TeamId::RED, UnitId(4));
     landed.flags = unit_flags::MOBILE_AIR_UNIT;
     landed.orders = UnitOrder::Await;
-    assert_eq!(unit_draw_layer(&landed), 1, "air_units_on_ground");
+    assert_eq!(unit_draw_layer(&landed), 2, "air_units_on_ground");
 
     let mut hovering = landed.clone();
     hovering.flags |= unit_flags::HOVERING;
-    assert_eq!(unit_draw_layer(&hovering), 3, "air_units_in_air");
+    assert_eq!(unit_draw_layer(&hovering), 4, "air_units_in_air");
 
     let mut taking_off = landed.clone();
     taking_off.orders = UnitOrder::Move;
     assert_eq!(
         unit_draw_layer(&taking_off),
-        3,
+        4,
         "an aircraft with `ORDER_MOVE` is `air_units_in_air` too"
     );
 
-    let mut rocket = UnitInfo::new(UnitType::Rocket, TeamId::RED, UnitId(3));
+    let mut rocket = UnitInfo::new(UnitType::Rocket, TeamId::RED, UnitId(5));
     rocket.flags = unit_flags::MISSILE_UNIT;
-    assert_eq!(unit_draw_layer(&rocket), 2, "rockets");
+    assert_eq!(unit_draw_layer(&rocket), 3, "rockets");
 
-    let mut smoke = UnitInfo::new(UnitType::RocketSmoke, TeamId::RED, UnitId(4));
+    let mut smoke = UnitInfo::new(UnitType::RocketSmoke, TeamId::RED, UnitId(6));
     smoke.flags = unit_flags::MISSILE_UNIT | unit_flags::ANIMATED | unit_flags::EXPLODING;
     assert_eq!(
         unit_draw_layer(&smoke),
-        2,
+        3,
         "`RKTSMOKE` stays in the rockets group"
     );
 
-    let mut blast = UnitInfo::new(UnitType::LandExplosion, TeamId::RED, UnitId(5));
+    let mut blast = UnitInfo::new(UnitType::LandExplosion, TeamId::RED, UnitId(7));
     blast.flags = unit_flags::STATIONARY | unit_flags::ANIMATED | unit_flags::EXPLODING;
-    assert_eq!(unit_draw_layer(&blast), 4, "air_particles_explosions");
+    assert_eq!(unit_draw_layer(&blast), 5, "air_particles_explosions");
+}
+
+/// The fixed building-versus-mobile order of `UnitInfoGroup::Populate`/
+/// `RenderGroups` (`unitinfogroup.cpp:142-148/206-212`): a stationary building
+/// belongs to `elevated_bridge`, drawn after every land/sea mobile, so the
+/// `grid_y` of the two cells no longer decides who covers whom.
+///
+/// This is the owner's "generator over the engineer" case: the generator
+/// (`POWGEN`, `STATIONARY | STANDALONE`, 1×1) and the engineer
+/// (`MOBILE_LAND_UNIT`) stand on adjacent cells; both orders of their rows must
+/// draw the generator last.
+#[test]
+fn a_stationary_building_keeps_its_fixed_layer_over_a_mobile_unit() {
+    use max_core::enums::{unit_flags, UnitType};
+    use max_core::team::TeamId;
+    use max_core::unit::{UnitId, UnitInfo};
+    use max_render::viewport::draw_order_layered;
+
+    fn layer_of(unit_type: UnitType, flags: u32) -> u8 {
+        let mut unit = UnitInfo::new(unit_type, TeamId::RED, UnitId(1));
+        unit.flags = flags;
+        unit_draw_layer(&unit)
+    }
+
+    let engineer = layer_of(UnitType::Engineer, unit_flags::MOBILE_LAND_UNIT);
+    let generator = layer_of(
+        UnitType::PowerGenerator,
+        unit_flags::STATIONARY | unit_flags::STANDALONE,
+    );
+    assert!(
+        generator > engineer,
+        "the building layer is above the mobiles"
+    );
+
+    // `positions[0]` — the generator, `positions[1]` — the engineer.
+    // Case A: the engineer stands south (greater y) — the old shared layer 0
+    // would have drawn the engineer last (over the generator).
+    let order = draw_order_layered(&[(10, 10), (10, 11)], &[generator, engineer]);
+    assert_eq!(
+        order,
+        vec![1, 0],
+        "the engineer is drawn first even south of the generator"
+    );
+
+    // Case B: the engineer stands north — the generator is still last.
+    let order = draw_order_layered(&[(10, 11), (10, 10)], &[generator, engineer]);
+    assert_eq!(
+        order,
+        vec![1, 0],
+        "the engineer is drawn first on either side; the order is not a Y-sort"
+    );
 }
 
 /// Death rule: a unit killed with `hits == 0` in `ORDER_STATE_DESTROY` has no
