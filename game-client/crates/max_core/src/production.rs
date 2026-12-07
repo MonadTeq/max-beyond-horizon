@@ -158,6 +158,7 @@ pub(crate) use self::construction_site::construction_utility;
 pub use self::construction_site::construction_utility_types;
 pub(crate) use self::construction_site::deploy_construction_site;
 pub(crate) use self::construction_site::factory_exit_cell;
+pub(crate) use self::construction_site::is_awaiting_builder_exit;
 pub(crate) use self::construction_site::spend_complex_raw_materials;
 pub use self::construction_site::unit_bounds_contains;
 pub use self::construction_site::ConstructionSite;

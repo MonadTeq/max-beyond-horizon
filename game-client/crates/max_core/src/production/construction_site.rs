@@ -156,6 +156,31 @@ pub(crate) fn set_site_unit_orders(state: &mut GameState, id: UnitId, parent: Op
     }
 }
 
+/// The completed building still stands on its site in `ORDER_IDLE`/
+/// `ORDER_STATE_BUILDING_READY` — placed, not drawn and not unfolded yet, waiting for
+/// the builder to leave (`UnitInfo::SpawnNewUnit`, `unitinfo.cpp:3543`;
+/// [`builder_awaiting_exit`] is the builder side of the same state).
+///
+/// Such a building is **not** a member of the complex economy yet. C++ connects it to
+/// its neighbours only when the growth animation ends — `UnitsManager_UpdateConnectors`
+/// runs after `ORDER_AWAIT_SCALING`/`EXPAND` (`units_manager.cpp:3166`), which is also
+/// when `RestoreOrders` gives the building its final order. Until then it belongs to
+/// its own one-building complex (`UnitInfo::UnitInfo`, `unitinfo.cpp:316-318`), so
+/// `ProductionManager::UpdatePowerConsumption` never sees it through the owner's
+/// complex (`complex == unit->GetComplex()`, `production_manager.cpp:188-196`) and
+/// cannot switch it to `ORDER_POWER_ON`.
+///
+/// The port attaches the complex at spawn (`spawn_unit`), before the waiting order is
+/// set, so the economy filters this state out explicitly. Without the filter the power
+/// pass switched a finished Power Generator to `ORDER_POWER_ON` while the builder was
+/// still on the site: [`builder_awaiting_exit`] then failed, the AI never issued the
+/// exit (`TaskCreateBuilding::Activate`, `taskcreatebuilding.cpp:912-926`) and
+/// `UnitsManager_BuildingReady` never removed the tape and cones (owner defect
+/// 2026-12-07 / QA `build/qa-empty-site`).
+pub(crate) fn is_awaiting_builder_exit(unit: &UnitInfo) -> bool {
+    unit.orders == UnitOrder::Idle && unit.state == UnitOrderState::BuildingReady
+}
+
 /// The builder completed the building and **waits for an order to leave the site**.
 ///
 /// C++ `UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3536-3592`, not a stationary

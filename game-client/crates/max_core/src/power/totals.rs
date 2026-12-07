@@ -210,15 +210,24 @@ pub fn industry_unit_name(unit_type: UnitType) -> &'static str {
 /// team ownership follows from the complex itself, but in `max_core`
 /// `ComplexId` is unique only within a team, so the team is checked
 /// explicitly.
+///
+/// A completed building that still waits for its builder to leave the site
+/// (`ORDER_IDLE`/`ORDER_STATE_BUILDING_READY`) is excluded: C++ connects it to the
+/// complex only when its growth animation ends, so the economy must not see it either.
+/// Otherwise the power pass switches a fresh Power Generator to `ORDER_POWER_ON` while
+/// the builder is still on the site and the cleanup never runs
+/// ([`crate::production::is_awaiting_builder_exit`]).
 pub(crate) fn complex_units(state: &GameState, team: TeamId, complex: ComplexId) -> Vec<UnitId> {
     state
         .unit_list(UnitListKind::Stationary)
         .iter()
         .copied()
         .filter(|id| {
-            state
-                .unit(*id)
-                .is_some_and(|unit| unit.team == team && unit.complex == Some(complex))
+            state.unit(*id).is_some_and(|unit| {
+                unit.team == team
+                    && unit.complex == Some(complex)
+                    && !crate::production::is_awaiting_builder_exit(unit)
+            })
         })
         .collect()
 }

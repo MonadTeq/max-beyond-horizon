@@ -462,3 +462,74 @@ fn worker_shortage_turns_a_habitat_on() {
     );
     assert!(outcome.totals.life >= 0);
 }
+
+/// Owner defect 2026-12-07 / QA `build/qa-empty-site`: a finished building that still
+/// stands on its site in `ORDER_IDLE`/`ORDER_STATE_BUILDING_READY` — not drawn and not
+/// unfolded, waiting for its builder to leave (`UnitInfo::SpawnNewUnit`,
+/// `unitinfo.cpp:3543`) — is not a complex member yet.
+///
+/// C++ connects it when the growth animation ends (`UnitsManager_UpdateConnectors`,
+/// `units_manager.cpp:3166`), so `UpdatePowerConsumption` (`production_manager.cpp:188-196`)
+/// cannot see it before that. Once the power pass switched such a Power Generator on,
+/// `builder_awaiting_exit` failed, the AI never issued the builder exit
+/// (`TaskCreateBuilding::Activate`, `taskcreatebuilding.cpp:912-926`) and
+/// `UnitsManager_BuildingReady` never removed the tape and cones: the site stuck with a
+/// ribbon around the finished building for the rest of the match.
+#[test]
+fn a_finished_site_that_waits_for_its_builder_is_not_switched_on() {
+    let mut state = state();
+    let mine = spawn(&mut state, UnitType::MiningStation, Point::new(10, 10));
+    let fuel = spawn(&mut state, UnitType::FuelStorage, Point::new(12, 10));
+    let generator = spawn(&mut state, UnitType::PowerGenerator, Point::new(9, 11));
+    state.unit_mut(fuel).unwrap().storage = 40;
+
+    let complex = state.unit(mine).unwrap().complex.unwrap();
+    assert_eq!(
+        state.unit(generator).unwrap().complex,
+        Some(complex),
+        "the site generator is a neighbour of the mine"
+    );
+
+    // `UnitInfo::SpawnNewUnit`: placed on the tape cell, `ORDER_IDLE`/`BUILDING_READY`,
+    // the prior order comes from `UnitsManager_DeployUnit`.
+    if let Some(unit) = state.unit_mut(generator) {
+        unit.orders = UnitOrder::Idle;
+        unit.state = UnitOrderState::BuildingReady;
+        unit.prior_orders = UnitOrder::PowerOff;
+        unit.prior_state = UnitOrderState::ExecutingOrder;
+    }
+
+    // The mine draws 1 power and has no producer yet: the plan wants this generator.
+    let _ = optimize_complex(&mut state, TeamId::RED, complex, None, None, false);
+
+    assert!(
+        !complex_units(&state, TeamId::RED, complex).contains(&generator),
+        "a building that has not unfolded is not a complex member yet"
+    );
+    assert_eq!(
+        (
+            state.unit(generator).unwrap().orders,
+            state.unit(generator).unwrap().state
+        ),
+        (UnitOrder::Idle, UnitOrderState::BuildingReady),
+        "the power pass must leave the waiting building alone"
+    );
+
+    // After the unfold the building joins the complex and the same plan turns it on.
+    if let Some(unit) = state.unit_mut(generator) {
+        unit.orders = UnitOrder::PowerOff;
+        unit.state = UnitOrderState::ExecutingOrder;
+    }
+    if let Some(unit) = state.unit_mut(mine) {
+        unit.orders = UnitOrder::PowerOn;
+        unit.state = UnitOrderState::ExecutingOrder;
+    }
+
+    let _ = optimize_complex(&mut state, TeamId::RED, complex, None, None, false);
+
+    assert_eq!(
+        state.unit(generator).unwrap().orders,
+        UnitOrder::PowerOn,
+        "an unfolded generator serves the same demand"
+    );
+}
