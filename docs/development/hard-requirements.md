@@ -78,6 +78,9 @@ Detailed guidance stays in the canonical documents cited per item.
   verification, with an explanation in the commit. A "green" run without
   verifying the property is not acceptance; golden frames change only
   through `golden-triage.md`. (`conventions.md` §2.4, §3.3.)
+  A deliberate fix of a KNOWN original bug (owner decision 2026-12-07) is
+  not "improving the oracle": the resulting CRC/golden re-pin is allowed
+  with a recorded reason and owner approval; otherwise HR-5.2 stands.
 - **HR-3.3 Fair Play.** The simulation plays by the same rules for every
   player: no hidden re-rolls, no outcome manipulation, no AI-specific
   advantages inside the simulation; observable behavior stays 1:1 with the
@@ -131,6 +134,9 @@ to the same bar.
   design is mandated. Known Interplay bugs are fixed only as a separate
   task with an explicit mark (goal 3.1).
   (`docs/development/rust-programming-rules.md` rule 2.)
+  A deliberate fix of a KNOWN original bug (owner decision 2026-12-07) is
+  not "improving the oracle": it is allowed with a recorded reason and
+  owner approval; otherwise HR-5.2 stands.
 - **HR-5.3 Performance — only with measurements.** A performance claim or
   a performance-motivated change requires a measurement or an oracle
   reference; without it the statement is a hypothesis and must be labeled

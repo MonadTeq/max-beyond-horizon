@@ -101,6 +101,14 @@ Norms (new, summary):
 - [C] Oracle priority: **Interplay → Klei → human**; on mismatch — stop,
   record, verify, and if ambiguous — ask the owner
   (rule 3, glossary.md §7).
+- [O] **Oracle-faithful by default (owner decision 2026-12-07):** the
+  Interplay oracle is the first source of truth for FACTS and NAMES; but
+  where the original has a known BUG (dead lock, exploitable hole, broken
+  UX), the port may deliberately diverge — each such deviation requires:
+  (a) the oracle's buggy behaviour documented with `file:line`, (b) the fix
+  rationale, (c) owner approval recorded in
+  [ai-port-status.md](analysis/ai-port-status.md) or the defect doc (the
+  C1/C2/R1/R4 and AWAIT_TAPE_POSITIONING precedent).
 
 ### 2.2 Layers and boundaries
 

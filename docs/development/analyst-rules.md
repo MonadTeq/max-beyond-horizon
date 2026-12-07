@@ -115,4 +115,27 @@ conclusion before measuring — the same pattern as
 **Goal.** Prevent accepting optimizations "on faith"; separate the measured
 from the assumed; do not build unproven premises into the architecture.
 
+### Rule 4. Original fact vs original bug (owner decision 2026-12-07)
+
+**Statement.** The Analyst is **oracle-faithful by default**: the Interplay
+oracle is the first source of truth for FACTS and NAMES. When citing the
+oracle, the Analyst distinguishes two kinds of finding and marks them in the
+report:
+
+- an **original fact** — the oracle's actual behaviour (a name, a value, a
+  rule): recorded with the source `file:line`, as before (rule 1);
+- an **original bug** — where the original has a known BUG (dead lock,
+  exploitable hole, broken UX): marked `ORACLE BUG`; a port that
+  deliberately diverges from it is marked `deliberate divergence,
+  owner-approved`.
+
+A deliberate divergence requires: (a) the oracle's buggy behaviour
+documented with `file:line`, (b) the fix rationale, (c) owner approval
+recorded in [`ai-port-status.md`](../analysis/ai-port-status.md) or the
+defect doc (the C1/C2/R1/R4 and AWAIT_TAPE_POSITIONING precedent).
+
+**Goal.** No finding is silently treated as a fixable bug; a report states
+explicitly whether a divergence follows an oracle fact or corrects an oracle
+bug, and who approved the correction.
+
 <!-- Each rule: number, statement, example/reference. -->

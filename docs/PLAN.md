@@ -15,6 +15,9 @@ barriers with the oracles), but by manual testing the game is still rough and
 far from alpha. Goals are closed only after the owner's explicit confirmation
 (rule 4, `AGENTS.md`).
 
+**Owner decision 2026-12-07:** 1:1 is no longer a strict rule; known original
+bugs may be fixed with documented justification + owner approval.
+
 ## 2. Goals
 
 1. **A playable Rust client** with the full deterministic 1:1 simulation

@@ -18,6 +18,10 @@
 
 ### Changed
 
+- **Owner decision 2026-12-07:** 1:1 is no longer a strict rule; known
+  original bugs may be fixed with documented justification + owner
+  approval.
+
 - **clippy is a blocking CI gate.** The `.github/workflows/ci.yml` step
   changed from `continue-on-error` to
   `cargo clippy --workspace --all-targets -- -D warnings -A <allowlist>`
