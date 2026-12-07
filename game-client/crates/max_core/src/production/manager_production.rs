@@ -349,7 +349,20 @@ impl<'a> ProductionManager<'a> {
         let cell = if factory {
             builder.grid
         } else {
-            builder.target_grid
+            // C++ `UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3529-3534`): the mobile
+            // builder places the building on the **construction tape** it finds on
+            // its own cell (`Access_GetConstructionUtility(team, this->grid_x,
+            // this->grid_y)` → `utility_unit->grid_x/grid_y`), never on its
+            // `target_grid`. `target_grid` is the builder's movement goal and can
+            // drift away from the site (a later move/exit order): binding the
+            // building to it put the finished building on the builder's cell and
+            // left the tape behind (owner defect "the building moves instead of the
+            // constructor"; `build/repro/crash-turn16.dta` has an `AIRPLT` one cell
+            // off its `LRGTAPE`).
+            construction_utility(self.state, team, builder.grid)
+                .and_then(|tape| self.state.unit(tape))
+                .map(|tape| tape.grid)
+                .unwrap_or(builder.target_grid)
         };
 
         let Some(spawned) = self.state.spawn_unit(unit_type, team, cell, 0) else {

@@ -225,14 +225,38 @@ pub(crate) fn position_in_tape(state: &mut GameState, unit: &mut UnitInfo, move_
                 && unit.orders == UnitOrder::Await
                 && unit.build_list.is_empty()
             {
-                crate::access::destroy_utilities(
-                    state,
-                    unit.target_grid,
-                    true,
-                    false,
-                    false,
-                    false,
-                );
+                // C++ `CancelBuilding` (`unitinfo.cpp:4269`):
+                // `Access_DestroyUtilities(grid_x, grid_y, …)` — the **builder's**
+                // cell after the drive-back, not `target_grid` (the movement goal,
+                // which can drift away from the site and leave the tape behind).
+                //
+                // The port searches the tape by its **builder parent** as well: a
+                // remote-placed site may not cover the builder's cell (only the
+                // sprite drives into the tape), and a stale `target_grid` must not
+                // decide which cell is cleaned. All tapes of this builder are its
+                // cancelled site, so every one is removed.
+                let mut sites: Vec<Point> = state
+                    .unit_ids_in_order()
+                    .into_iter()
+                    .filter_map(|id| state.unit(id))
+                    .filter(|candidate| {
+                        candidate.team == unit.team
+                            && candidate.parent_unit == Some(unit.id)
+                            && matches!(
+                                candidate.unit_type,
+                                UnitType::LargeTape | UnitType::SmallTape
+                            )
+                    })
+                    .map(|candidate| candidate.grid)
+                    .collect();
+
+                if sites.is_empty() {
+                    sites.push(unit.grid);
+                }
+
+                for site in sites {
+                    crate::access::destroy_utilities(state, site, true, false, false, false);
+                }
             }
         }
     } else {

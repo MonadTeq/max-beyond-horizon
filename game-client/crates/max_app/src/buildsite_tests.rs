@@ -344,6 +344,33 @@ fn builder_does_not_center_on_a_tape_that_does_not_cover_him() {
     );
 }
 
+/// A stale tape of the same builder (a completed site whose utilities survived)
+/// must not take the builder's sprite: `Access_GetConstructionUtility` looks the
+/// tape up on the **builder's cell**, so the offset follows the site that covers
+/// the builder, not the first tape that names him as a parent.
+#[test]
+fn tape_center_offset_skips_a_stale_tape_of_the_same_builder() {
+    let (mut state, builder) = land_state();
+    let anchor = Point::new(29, 19);
+    state.unit_mut(builder).unwrap().grid = Point::new(30, 20);
+    state.unit_mut(builder).unwrap().orders = UnitOrder::Build;
+    state.unit_mut(builder).unwrap().state = UnitOrderState::BuildInProgress;
+
+    // The real site first, then a stale tape of the same builder (a completed
+    // site whose utilities survived): a parent-only search returns the newest
+    // tape — the stale one — and used to zero the offset.
+    let stale = Point::new(anchor.x + 4, anchor.y + 4);
+    let _ = state.deploy_construction_site(builder, UnitType::TrainingHall, anchor);
+    let _ = state.deploy_construction_site(builder, UnitType::TrainingHall, stale);
+
+    let unit = state.snapshot().unit(builder).unwrap();
+    assert_eq!(
+        tape_center_offset(StateRef::from(&state), unit),
+        (-32, -32),
+        "the offset follows the tape that covers the builder, not the stale one"
+    );
+}
+
 #[test]
 fn tape_center_offset_moves_the_builder_to_the_tape_center() {
     let (mut state, builder) = land_state();

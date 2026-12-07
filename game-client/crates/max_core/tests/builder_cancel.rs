@@ -311,3 +311,64 @@ fn explicit_stop_cancels_the_build() {
     );
     assert_build_cancelled(&state, builder, site);
 }
+
+/// The cancel cleanup is bound to the **builder's cell** (C++
+/// `Access_DestroyUtilities(grid_x, grid_y, …)`, `unitinfo.cpp:4269`), not to
+/// `target_grid`: a `target_grid` that drifted away from the site must not leave
+/// the tape behind (the stale site that later captured the next build's sprite).
+#[test]
+fn explicit_stop_removes_the_site_when_the_builder_target_drifted() {
+    let mut state = state_with_gold(100);
+    let (builder, site) = start_training_hall_build(&mut state);
+
+    // Simulate the drift: the movement goal no longer points at the site.
+    if let Some(mut unit) = state.snapshot().unit(builder).cloned() {
+        unit.target_grid = Point::new(site.x.wrapping_add(3), site.y.wrapping_add(3));
+        state.write_unit(builder, unit);
+    }
+    assert!(
+        state
+            .snapshot()
+            .construction_utility(TeamId::RED, site)
+            .is_some(),
+        "the site is live before the cancel"
+    );
+
+    state.set_order(builder, UnitOrder::Build, UnitOrderState::BuildCancel);
+
+    let mut ticks = 0;
+    while state
+        .snapshot()
+        .unit(builder)
+        .is_some_and(|unit| unit.orders != UnitOrder::Await)
+    {
+        state.tick();
+        ticks += 1;
+        assert!(ticks <= 10, "the drive-back must finish within 10 ticks");
+    }
+
+    assert!(
+        state
+            .snapshot()
+            .construction_utility(TeamId::RED, site)
+            .is_none(),
+        "C++ CancelBuilding: Access_DestroyUtilities(builder->grid_x, builder->grid_y) — \
+         the tape at the site must be removed even when target_grid drifted"
+    );
+    assert!(
+        !state
+            .snapshot()
+            .unit_ids_in_order()
+            .into_iter()
+            .any(|id| state.snapshot().unit(id).is_some_and(|unit| {
+                matches!(
+                    unit.unit_type,
+                    UnitType::LargeTape
+                        | UnitType::SmallTape
+                        | UnitType::LargeCones
+                        | UnitType::SmallCones
+                )
+            })),
+        "no construction decals survive the cancelled site"
+    );
+}

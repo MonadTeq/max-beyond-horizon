@@ -359,6 +359,12 @@ pub fn tape_center_offset(state: StateRef<'_>, unit: &UnitInfo) -> (i32, i32) {
                     candidate.unit_type,
                     UnitType::LargeTape | UnitType::SmallTape
                 )
+                // `Access_GetConstructionUtility(team, grid_x, grid_y)`: the tape is
+                // looked up on the **builder's** cell. A stale tape of the same
+                // builder (a completed site whose utilities were not cleaned) may
+                // belong to another footprint; taking it would bind the builder's
+                // sprite to the wrong site.
+                && production::site_covers(candidate.unit_type, candidate.grid, unit.grid)
         });
 
     let Some(tape) = tape else {

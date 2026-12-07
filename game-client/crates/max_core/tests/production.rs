@@ -1168,6 +1168,87 @@ fn state_with_finished_building(turns: usize) -> (GameUniverse, max_core::UnitId
     (state, constructor, report.site)
 }
 
+/// `UnitInfo::SpawnNewUnit` for a **mobile builder** (`unitinfo.cpp:3529-3534`):
+/// the building is placed on the `utility_unit` (the construction tape) cell,
+/// `position_x = utility_unit->grid_x` — not on the builder's `target_grid`.
+///
+/// `target_grid` is the builder's movement goal and can drift from the site (a
+/// later move/exit order); binding the building to it put the finished building
+/// on the builder's cell and left the tape behind — the owner defect "the building
+/// moves instead of the constructor" (the repro save has an `AIRPLT` one cell off
+/// its `LRGTAPE`).
+#[test]
+fn completion_places_the_building_on_the_tape_not_the_builder_target() {
+    let mut state = state_with_gold(100);
+    for y in 0..MAP_HEIGHT {
+        for x in 0..MAP_WIDTH {
+            let _ = state.map_mut().surface.set(x, y, Surface::LAND);
+        }
+    }
+    let constructor = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)
+        .expect("constructor");
+    state.unit_mut(constructor).expect("constructor").storage = 40;
+
+    let mut manager = state.production_manager(TeamId::RED);
+    manager
+        .enqueue(constructor, UnitType::TrainingHall)
+        .expect("queue");
+    let report = manager.commit(constructor).expect("site");
+    drop(manager);
+
+    let tape = state
+        .snapshot()
+        .construction_utility(TeamId::RED, report.site)
+        .expect("tape");
+    let tape_grid = state.snapshot().unit(tape).expect("tape unit").grid;
+
+    // The builder stands inside the site; its movement goal points elsewhere —
+    // the drift that used to move the finished building to the wrong cell.
+    let mut builder = state.snapshot().unit(constructor).expect("builder").clone();
+    builder.grid = report.site;
+    builder.target_grid = Point::new(report.site.x.wrapping_sub(2), report.site.y);
+    state.write_unit(constructor, builder);
+
+    for _ in 0..10 {
+        production_turn(&mut state);
+    }
+
+    let building = state
+        .snapshot()
+        .unit_ids_in_order()
+        .into_iter()
+        .find(|id| {
+            state
+                .snapshot()
+                .unit(*id)
+                .is_some_and(|unit| unit.unit_type == UnitType::TrainingHall)
+        })
+        .expect("built Training Hall");
+    let building = state.snapshot().unit(building).expect("building");
+
+    assert_eq!(
+        building.grid, tape_grid,
+        "C++ SpawnNewUnit: position_x = utility_unit->grid_x (the tape), not target_grid"
+    );
+    assert_eq!(
+        building.parent_unit,
+        Some(constructor),
+        "the building belongs to the builder until the exit order"
+    );
+
+    // The site utilities stay until the builder leaves (`BuildingReady`) — the
+    // tape is still anchored at the same cell, so the cleanup target is right.
+    assert_eq!(
+        state
+            .snapshot()
+            .construction_utility(TeamId::RED, tape_grid)
+            .and_then(|id| state.snapshot().unit(id).map(|unit| unit.grid)),
+        Some(tape_grid),
+        "the tape stays on the site until the builder leaves"
+    );
+}
+
 /// One simulation tick — `GameUniverse::tick` (`GameManager_ProcessTick`): paths
 /// (`PollResults`) + the order machine. `process_orders` alone is not enough:
 /// `ORDER_MOVE`/`NEW_ORDER` waits for the path request result, which is applied

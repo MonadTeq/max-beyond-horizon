@@ -352,6 +352,31 @@ existing invariants (`max_app/tests/build_lifecycle_interactive.rs`,
 hold. **Not reproducible after the item 3.1 fix on the new build; the owner's save
 is needed** if the frame sequence still shows the building moving.
 
+**Developer fix status (2026-12-07).** The owner's save `build/repro/crash-turn16.dta`
+reproduced the defect in the state, not in the frame sequence: the completed
+`AIRPLT` stands at `(57,36)` while its `LRGTAPE` site is at `(58,37)` (one cell
+off, overlapping the `POWGEN` at `(58,36)`), and the site utilities survived.
+Root cause: `ProductionManager::spawn_new_unit` placed a mobile builder's
+building on `builder.target_grid`, while C++ `UnitInfo::SpawnNewUnit`
+(`unitinfo.cpp:3529-3534`) places it on the **construction tape**
+(`Access_GetConstructionUtility(team, this->grid_x, this->grid_y)` →
+`utility_unit->grid_x/grid_y`). `target_grid` is the builder's movement goal and
+can drift away from the site; the building then appears on the builder's cell
+and the tape is left behind — the owner's "the building moves instead of the
+constructor". The stale tape then captured the **next** build's sprite:
+`buildsite::tape_center_offset` searched tapes by `parent_unit` only, so the
+first (stale) tape won. The cancel cleanup in `unit_order::tape` used
+`target_grid` too, so a drifted goal also left the tape behind on cancel.
+Fixed: spawn on the tape at the builder's cell; `tape_center_offset` requires
+the tape to cover the builder; cancel removes every tape whose parent is the
+builder (fallback: the builder's cell) instead of `target_grid`. Regression
+tests: `production.rs::completion_places_the_building_on_the_tape_not_the_builder_target`,
+`buildsite_tests.rs::tape_center_offset_skips_a_stale_tape_of_the_same_builder`,
+`builder_cancel.rs::explicit_stop_removes_the_site_when_the_builder_target_drifted`;
+`production.qa`/`build-cancel.qa` PASS, production goldens 0 px. The crash from
+the same save is not reproduced headlessly (see the hand-off note in the
+developer report).
+
 #### 3.4.3 What to change (3 and 3.2)
 
 No code change identified in HEAD. Recommended action: reproduce on the current build
