@@ -218,8 +218,10 @@ debug = true
 '@
 Write-Utf8 $profileConfig ($profileToml + "`n")
 
-$releaseCommand = "cargo build --release --locked --config build\uat\cargo-profile.toml -p max_app --no-default-features --features $Features"
-$debugCommand = "cargo build --locked --config build\uat\cargo-profile.toml -p max_app --no-default-features --features $Features"
+# Relative to game-client/ (the cargo working directory), so the command recorded in
+# VERSION.txt and MANIFEST.json can be replayed from the checkout.
+$releaseCommand = "cargo build --release --locked --config ..\build\uat\cargo-profile.toml -p max_app --no-default-features --features $Features"
+$debugCommand = "cargo build --locked --config ..\build\uat\cargo-profile.toml -p max_app --no-default-features --features $Features"
 
 Write-Host "build-uat: M.A.X. Rust client $displayVersion (semver $version)"
 Write-Host "  commit:     $commitShort on $branch$(if ($dirty) { ' (dirty)' } else { '' })"
@@ -241,11 +243,11 @@ if (-not $SkipBuild) {
         "set `"LIB=%LIB%;$sdlLibDir`"",
         "set `"CARGO_TARGET_DIR=$TargetDir`"",
         "cd /d `"$root\game-client`"",
-        "`"$cargo`" build --release --locked --config `"$profileConfig`" -p max_app --no-default-features --features $Features",
+        "`"$cargo`" build --release --locked --config ..\build\uat\cargo-profile.toml -p max_app --no-default-features --features $Features",
         "if errorlevel 1 exit /b 1"
     )
     if ($DebugBuild) {
-        $batLines += "`"$cargo`" build --locked --config `"$profileConfig`" -p max_app --no-default-features --features $Features"
+        $batLines += "`"$cargo`" build --locked --config ..\build\uat\cargo-profile.toml -p max_app --no-default-features --features $Features"
         $batLines += "if errorlevel 1 exit /b 1"
     }
     $batLines += "exit /b 0"
@@ -497,6 +499,7 @@ $entry = [ordered]@{
     panic = "abort"
     debug_info = $true
     target = "x86_64-pc-windows-msvc"
+    cwd = "game-client"
     command = $releaseCommand
     env = [ordered]@{ RUST_BACKTRACE = "1" }
     artifacts = @($releaseArtifacts)

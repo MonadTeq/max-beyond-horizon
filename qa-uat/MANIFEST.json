@@ -25,7 +25,8 @@
                        "panic":  "abort",
                        "debug_info":  true,
                        "target":  "x86_64-pc-windows-msvc",
-                       "command":  "cargo build --release --locked --config build\\uat\\cargo-profile.toml -p max_app --no-default-features --features sdl-vcpkg,sound,tls",
+                       "cwd":  "game-client",
+                       "command":  "cargo build --release --locked --config ..\\build\\uat\\cargo-profile.toml -p max_app --no-default-features --features sdl-vcpkg,sound,tls",
                        "env":  {
                                    "RUST_BACKTRACE":  "1"
                                },
@@ -52,8 +53,8 @@
                                          },
                                          {
                                              "path":  "VERSION.txt",
-                                             "bytes":  572,
-                                             "sha256":  "9071950ef675b59717ddbc3934b709a2c9862f26446be0dca941ed5f33080e46"
+                                             "bytes":  576,
+                                             "sha256":  "d55fea570ad7139fd90c9aa20eba57b6160d7dd40ca9e1c820506fc59204633c"
                                          }
                                      ],
                        "debug_build":  null
