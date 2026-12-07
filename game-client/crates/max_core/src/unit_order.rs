@@ -190,7 +190,7 @@ fn ai_task_flag(state: &mut GameState, _name: &str) {
 
 /// `UnitInfo::ScheduleDelayedTasks` — P6: remind the unit's top task
 /// about movement completion (C++ `Task_RemindMoveFinished`).
-fn schedule_delayed_tasks(state: &mut GameState, id: UnitId, priority: bool) {
+pub(crate) fn schedule_delayed_tasks(state: &mut GameState, id: UnitId, priority: bool) {
     state.with_task_manager(|task_manager, world| {
         task_manager.schedule_delayed_tasks(world, id, priority);
     });

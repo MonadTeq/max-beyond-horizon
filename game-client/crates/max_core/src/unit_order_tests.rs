@@ -2667,3 +2667,166 @@ fn a_new_order_move_without_a_request_asks_for_the_path_again() {
         "the re-requested path must move the order on (path applied or blocked)"
     );
 }
+
+// -----------------------------------------------------------------------
+// Pursuit: the live attack-target gate
+// -----------------------------------------------------------------------
+
+/// A pursuer and a target two cells apart, both seen by the pursuer's team, with the
+/// pursuer already in `MOVE_TO_ATTACK`/`EXECUTING_ORDER` on that target.
+///
+/// The geometry of the owner defect 2026-12-07 (batch b, item 1): the order was issued
+/// while the aircraft stood on the ground; `Take()` then sets `HOVERING`
+/// (`unitinfo.cpp:3874`) and the instance flags no longer match a non-AA attacker
+/// (`Access_IsValidAttackTarget`, `access.cpp:1968-1993`).
+fn pursuit_against(
+    attacker: UnitType,
+    attacker_flags: u32,
+    target: UnitType,
+    target_flags: u32,
+) -> (GameState, UnitId, UnitId) {
+    let mut state = GameState::new();
+    state.teams[0].team_type = TeamKind::Player;
+    state.teams[1].team_type = TeamKind::Player;
+    state.team_units[0] = crate::team::TeamUnits::with_clan(TeamClan::Random);
+    state.team_units[1] = crate::team::TeamUnits::with_clan(TeamClan::Random);
+    // Visibility is an explicit input of these tests (`nofow`), as in combat_tests.
+    state.ai.all_visible = true;
+
+    let hunter = state
+        .spawn_unit(attacker, TeamId::RED, Point::new(10, 10), attacker_flags)
+        .expect("attacker");
+    let enemy = state
+        .spawn_unit(target, TeamId::GREEN, Point::new(12, 10), target_flags)
+        .expect("target");
+    state.update_visibility_status(false);
+
+    let rounds = state
+        .unit(hunter)
+        .expect("attacker")
+        .base_values
+        .get_attribute(crate::unit_values::ATTRIB_ROUNDS) as u8;
+    let ammo = state
+        .unit(hunter)
+        .expect("attacker")
+        .base_values
+        .get_attribute(crate::unit_values::ATTRIB_AMMO) as u8;
+
+    if let Some(unit) = state.unit_mut(hunter) {
+        unit.orders = UnitOrder::MoveToAttack;
+        unit.state = UnitOrderState::ExecutingOrder;
+        unit.enemy_unit = Some(enemy);
+        unit.shots = rounds;
+        unit.ammo = ammo;
+    }
+
+    (state, hunter, enemy)
+}
+
+/// The owner defect 2026-12-07 (batch b, item 1): a ground unit must not fire at an
+/// aircraft that took off in the middle of the pursuit.
+///
+/// A **landed** aircraft is reclassified to `MOBILE_LAND_UNIT` and any ground unit may
+/// target it; a **hovering** one keeps `MOBILE_AIR_UNIT`, which only the anti-air family
+/// has in its valid type set (`Access_GetValidAttackTargetTypes`, `access.cpp:1841-1888`;
+/// `Access_IsValidAttackTarget`, `:1968-1993`). The fire chain used to keep the stale
+/// order: the shot landed on the cell, dealt no damage and spent a round
+/// (`UnitInfo::Attack`, `unitinfo.cpp:2700-2744`). The pursuit is now dropped through
+/// `UnitsManager_PursueEnemy`'s null-enemy branch (`units_manager.cpp:3582-3593`).
+#[test]
+fn a_ground_pursuit_stops_when_the_aircraft_takes_off() {
+    // Landed: the tank hits the aircraft.
+    let (mut state, _tank, fighter) = pursuit_against(
+        UnitType::Tank,
+        MOBILE_LAND_UNIT | SELECTABLE,
+        UnitType::Fighter,
+        crate::enums::unit_flags::MOBILE_AIR_UNIT | SELECTABLE,
+    );
+    let full_hits = state
+        .unit(fighter)
+        .expect("fighter")
+        .base_values
+        .get_attribute(crate::unit_values::ATTRIB_HITS) as u16;
+    for _ in 0..20 {
+        state.tick();
+    }
+    assert!(
+        state.unit(fighter).expect("fighter").hits < full_hits,
+        "a landed aircraft is a land target: the tank's volley must hit it"
+    );
+
+    // The aircraft took off: the same order must be dropped before the shot.
+    let (mut state, tank, fighter) = pursuit_against(
+        UnitType::Tank,
+        MOBILE_LAND_UNIT | SELECTABLE,
+        UnitType::Fighter,
+        crate::enums::unit_flags::MOBILE_AIR_UNIT | SELECTABLE,
+    );
+    {
+        let mut unit = state.unit(fighter).expect("fighter").clone();
+        unit.flags |= HOVERING;
+        state.write_unit(fighter, unit);
+    }
+    let full_hits = state
+        .unit(fighter)
+        .expect("fighter")
+        .base_values
+        .get_attribute(crate::unit_values::ATTRIB_HITS) as u16;
+
+    // The first order pass drops the pursuit (`AWAIT`/`CLEAR_PATH`, the oracle's
+    // null-enemy branch); `CLEAR_PATH` is transient — the next pass clears the path and
+    // settles the unit in `AWAIT`/`EXECUTING_ORDER` (`ProcessOrderAwait`).
+    state.tick();
+    let hunter = state.unit(tank).expect("tank");
+    assert_eq!(
+        (hunter.orders, hunter.state),
+        (UnitOrder::Await, UnitOrderState::ClearPath),
+        "`UnitsManager_PursueEnemy`: the pursuit is dropped (`AWAIT`/`CLEAR_PATH`)"
+    );
+    assert_eq!(hunter.enemy_unit, None, "`SetEnemy(nullptr)`");
+
+    for _ in 0..20 {
+        state.tick();
+    }
+    assert_eq!(
+        state.unit(fighter).expect("fighter").hits,
+        full_hits,
+        "a non-AA ground unit must not shoot at a hovering aircraft"
+    );
+    let hunter = state.unit(tank).expect("tank");
+    assert_eq!(
+        (hunter.orders, hunter.state),
+        (UnitOrder::Await, UnitOrderState::ExecutingOrder),
+        "the dropped pursuit stays in `AWAIT`"
+    );
+    assert_eq!(
+        hunter.grid,
+        Point::new(10, 10),
+        "the unit does not chase the aircraft it cannot hit"
+    );
+
+    // The anti-air path is untouched: a mobile AA still fires at a hovering aircraft.
+    let (mut state, _aa, fighter) = pursuit_against(
+        UnitType::MobileAntiAir,
+        MOBILE_LAND_UNIT | SELECTABLE,
+        UnitType::Fighter,
+        crate::enums::unit_flags::MOBILE_AIR_UNIT | SELECTABLE,
+    );
+    {
+        let mut unit = state.unit(fighter).expect("fighter").clone();
+        unit.flags |= HOVERING;
+        state.write_unit(fighter, unit);
+    }
+    let full_hits = state
+        .unit(fighter)
+        .expect("fighter")
+        .base_values
+        .get_attribute(crate::unit_values::ATTRIB_HITS) as u16;
+    for _ in 0..20 {
+        state.tick();
+    }
+    assert!(
+        state.unit(fighter).expect("fighter").hits < full_hits,
+        "`SP_FLAK` keeps `MOBILE_AIR_UNIT` in its valid targets: it must still fire"
+    );
+}

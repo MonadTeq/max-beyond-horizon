@@ -173,6 +173,30 @@ pub(crate) fn check_delayed_reactions(state: &mut GameState, team: TeamId) -> bo
             return false;
         };
 
+        // Live target gate (owner defect 2026-12-07 b/1). This is the last live defence
+        // before the shot and the target's flight state is read here, not when the order
+        // was issued: an aircraft that took off keeps `MOBILE_AIR_UNIT` and only an AA
+        // attacker matches it (`Access_IsValidAttackTarget`, `access.cpp:1968-1993`).
+        // C++ (`units_manager.cpp:4895-4921`) fires unconditionally and the shot lands on
+        // the cell for no damage (`UnitInfo::Attack`, `unitinfo.cpp:2700-2724`); the
+        // pursuit is then dropped one pass later by `AiAttack_EvaluateAttack`
+        // (`aiattack.cpp:716-718`). The port drops it here, through the same
+        // `enemy_unit = nullptr` branch as `UnitsManager_PursueEnemy`
+        // (`units_manager.cpp:3582-3593`).
+        if !access::is_valid_attack_target(state, &unit1, &unit2) {
+            state.units_active[team.0 as usize] = None;
+
+            if let Some(mut unit) = state.unit(unit1_id).cloned() {
+                unit.enemy_unit = None;
+                state.write_unit(unit1_id, unit);
+            }
+
+            state.set_order(unit1_id, UnitOrder::Await, UnitOrderState::ClearPath);
+            crate::unit_order::schedule_delayed_tasks(state, unit1_id, false);
+
+            return false;
+        }
+
         let position = access::get_attack_position(state, &unit1, &unit2);
 
         let mut data = state.order_data(unit1_id);

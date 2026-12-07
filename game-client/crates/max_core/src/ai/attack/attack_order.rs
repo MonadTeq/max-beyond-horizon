@@ -59,6 +59,20 @@ pub(crate) fn process_attack(
         return false;
     }
 
+    // Live target gate (owner defect 2026-12-07 b/1). The caller spotted the target
+    // earlier — a kill task (`TaskKillUnit`) or a support sweep — while the flight
+    // state can change in between: `HOVERING` exists only on the instance and
+    // `Take()` sets it (`unitinfo.cpp:3874`). `AiAttack_ProcessAttack`
+    // (`aiattack.cpp:330-453`) has no target gate of its own, so the order used to be
+    // written for a target the attacker cannot hit and the shot landed on the cell
+    // with no damage (`UnitInfo::Attack`, `unitinfo.cpp:2700-2724`) while still
+    // spending a round. The oracle drops such a pursuit one pass later
+    // (`AiAttack_EvaluateAttack`, `aiattack.cpp:716-718`) — this checks the same
+    // `Access_IsValidAttackTarget` before a fresh `MOVE_TO_ATTACK` exists at all.
+    if !crate::access::is_valid_attack_target(world, &attacker_info, &target_info) {
+        return false;
+    }
+
     let mut attack_range = attacker_info
         .base_values
         .get_attribute(crate::unit_values::ATTRIB_RANGE);

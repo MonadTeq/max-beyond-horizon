@@ -253,6 +253,12 @@ pub(crate) fn remove_from_list(state: &mut GameState, id: UnitId, kind: UnitList
 /// * the enemy is **gone or invalid** (dead, invisible and stationary, idle, another
 ///   team, no ammo) - `SetEnemy(nullptr)` + `AWAIT`/`CLEAR_PATH`, exactly the oracle's
 ///   `else` branch (`:3582-3593`). This is the only branch that drops the order;
+/// * the enemy **cannot be hit any more** (`Access_IsValidAttackTarget` fails on the
+///   live instance flags, e.g. an aircraft took off) - the port nulls `enemy` too and
+///   the pursuit leaves through the same drop branch below. C++ has no such gate here
+///   and fires at the cell for no damage (`unitinfo.cpp:2700-2724`), relying on
+///   `AiAttack_EvaluateAttack` (`aiattack.cpp:716-718`) one pass later
+///   (owner defect 2026-12-07 b/1);
 /// * in range with `shots == 0` - the order is kept for the next turn, when the shot
 ///   budget is restored (`UnitInfo::UpdateProduction`).
 ///
@@ -310,6 +316,15 @@ pub(crate) fn pursue_enemy(ctx: &mut OrderContext<'_>) -> bool {
             if ((is_computer || unit_has_no_speed) && squared_distance > unit_range * unit_range)
                 || is_eliminated
             {
+                enemy = None;
+            } else if !access::is_valid_attack_target(ctx.world, &ctx.unit, target) {
+                // Live target gate (owner defect 2026-12-07 b/1). The target passed the
+                // keep gate above but is no longer attackable: an aircraft that took off
+                // after the order was issued keeps `MOBILE_AIR_UNIT` and only an AA
+                // attacker matches it (`Access_IsValidAttackTarget`, `access.cpp:1968-1993`).
+                // The pursuit is dropped through the oracle's `enemy_unit = nullptr`
+                // branch (`units_manager.cpp:3540-3543`, then `:3582-3593`).
+                schedule_delayed_tasks(ctx.world, ctx.id, true);
                 enemy = None;
             }
         }

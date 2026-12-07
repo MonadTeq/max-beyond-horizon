@@ -281,3 +281,99 @@ fn mine_map_entry_roundtrip() {
     world.ai.players[0].mine_map[10 * 112 + 10] = 7;
     assert_eq!(world.ai.players[0].get_mine_map_entry(site), 7);
 }
+
+/// A world with one attacker (RED) and a GREEN `Fighter` two cells away, both seen.
+fn attack_scene(attacker: UnitType, attacker_flags: u32) -> (GameState, UnitId, UnitId) {
+    let mut world = GameState::new();
+    world.teams[0].team_type = TeamKind::Player;
+    world.teams[1].team_type = TeamKind::Player;
+    // `SC_ATTRI` values: without them `ATTRIB_RANGE` is 0 and no attack order is written.
+    world.team_units[0] = crate::TeamUnits::with_clan(crate::enums::TeamClan::Random);
+    world.team_units[1] = crate::TeamUnits::with_clan(crate::enums::TeamClan::Random);
+    world.ai.all_visible = true;
+
+    let hunter = world
+        .spawn_unit(attacker, TeamId::RED, Point::new(10, 10), attacker_flags)
+        .expect("attacker");
+    let fighter = world
+        .spawn_unit(
+            UnitType::Fighter,
+            TeamId::GREEN,
+            Point::new(12, 10),
+            crate::enums::unit_flags::MOBILE_AIR_UNIT | crate::enums::unit_flags::SELECTABLE,
+        )
+        .expect("fighter");
+    world.update_visibility_status(false);
+
+    (world, hunter, fighter)
+}
+
+/// Owner defect 2026-12-07 (batch b, item 1): `AiAttack_ProcessAttack`
+/// (`aiattack.cpp:330-453`) writes `MOVE_TO_ATTACK` without checking whether the
+/// attacker may still hit the target. A killed-task target that is a landed aircraft can
+/// take off between the spotting and the order: `HOVERING` puts it back into
+/// `MOBILE_AIR_UNIT`, which a non-AA attacker does not have in its valid type set
+/// (`Access_IsValidAttackTarget`, `access.cpp:1968-1993`). The order must not be issued —
+/// the shot would land on the cell for no damage (`unitinfo.cpp:2700-2744`).
+#[test]
+fn process_attack_rejects_an_aircraft_that_took_off() {
+    // Landed: a tank may take the aircraft under fire.
+    let (mut world, tank, fighter) = attack_scene(
+        UnitType::Tank,
+        crate::enums::unit_flags::MOBILE_LAND_UNIT | crate::enums::unit_flags::SELECTABLE,
+    );
+    let issued = world.with_task_manager(|task_manager, world| {
+        attack::process_attack(task_manager, world, tank, fighter)
+    });
+    assert!(issued, "a landed aircraft is a valid target for a tank");
+    assert_eq!(
+        world.unit(tank).expect("tank").orders,
+        UnitOrder::MoveToAttack,
+        "the attack order is issued"
+    );
+
+    // The aircraft took off: no fresh order, and no enemy is set.
+    let (mut world, tank, fighter) = attack_scene(
+        UnitType::Tank,
+        crate::enums::unit_flags::MOBILE_LAND_UNIT | crate::enums::unit_flags::SELECTABLE,
+    );
+    {
+        let mut unit = world.unit(fighter).expect("fighter").clone();
+        unit.flags |= crate::enums::unit_flags::HOVERING;
+        world.write_unit(fighter, unit);
+    }
+    let issued = world.with_task_manager(|task_manager, world| {
+        attack::process_attack(task_manager, world, tank, fighter)
+    });
+    assert!(
+        !issued,
+        "a hovering aircraft is out of reach for a non-AA attacker"
+    );
+    let hunter = world.unit(tank).expect("tank");
+    assert_eq!(hunter.enemy_unit, None, "no target is written");
+    assert_ne!(
+        hunter.orders,
+        UnitOrder::MoveToAttack,
+        "no `MOVE_TO_ATTACK` against a target the attacker cannot hit"
+    );
+
+    // The anti-air path is untouched.
+    let (mut world, aa, fighter) = attack_scene(
+        UnitType::MobileAntiAir,
+        crate::enums::unit_flags::MOBILE_LAND_UNIT | crate::enums::unit_flags::SELECTABLE,
+    );
+    {
+        let mut unit = world.unit(fighter).expect("fighter").clone();
+        unit.flags |= crate::enums::unit_flags::HOVERING;
+        world.write_unit(fighter, unit);
+    }
+    let issued = world.with_task_manager(|task_manager, world| {
+        attack::process_attack(task_manager, world, aa, fighter)
+    });
+    assert!(issued, "`SP_FLAK` may attack a hovering aircraft");
+    assert_eq!(
+        world.unit(aa).expect("aa").orders,
+        UnitOrder::MoveToAttack,
+        "the AA attack order is issued"
+    );
+}
