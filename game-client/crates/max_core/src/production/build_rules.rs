@@ -238,6 +238,31 @@ pub(crate) fn turns_to_build(state: &GameState, team: TeamId, unit_type: UnitTyp
     }
 }
 
+/// `UnitInfo::GetTurnsToBuild` (`unitinfo.cpp:3398-3403`): the builder already
+/// works on `unit_type` as its queue head, so `build_time` is its remaining work.
+fn builds_its_head(builder: &UnitInfo, unit_type: UnitType) -> bool {
+    builder.build_time > 0 && builder.build_list.first().copied() == Some(unit_type)
+}
+
+/// The `build_time` a new order fixes (`UnitInfo::GetTurnsToBuild`,
+/// `unitinfo.cpp:3398-3403`): the remaining work when the queue head is unchanged,
+/// otherwise the full `ATTRIB_TURNS`.
+///
+/// A speed change re-issues `ORDER_BUILD` with the same queue head
+/// (`FactoryBuildMenu::Build`, `buildmenu.cpp:1189-1199`); the oracle keeps the
+/// invested progress in that case (`FactoryBuildMenu::GetTurnsToBuild`,
+/// `buildmenu.cpp:1158-1169`) and changes only the per-turn decrement —
+/// `SetBuildRate`, `game_manager.cpp:8080-8090`. Both the menu order
+/// (`build_order_command`) and [`ProductionManager::commit`] go through here, so the
+/// order and the `Turns` column cannot diverge again.
+pub(crate) fn order_build_time(state: &GameState, builder: &UnitInfo, unit_type: UnitType) -> i32 {
+    if builds_its_head(builder, unit_type) {
+        i32::from(builder.build_time)
+    } else {
+        turns_to_build(state, builder.team, unit_type).max(1)
+    }
+}
+
 /// Cost of one construction turn — `Cargo_GetRawConsumptionRate`.
 ///
 /// A mobile builder pays it in raw materials from its storage, a factory — in materials
@@ -276,20 +301,19 @@ pub(crate) fn turns_and_consumption(
     unit_type: UnitType,
     build_speed_multiplier: i32,
 ) -> (i32, i32) {
-    let mut turns =
-        if builder.build_time > 0 && builder.build_list.first().copied() == Some(unit_type) {
-            i32::from(builder.build_time)
-        } else {
-            state
-                .team_units
-                .get(builder.team.0 as usize)
-                .map(|units| {
-                    units
-                        .current_unit_values(unit_type as u16)
-                        .get_attribute(ATTRIB_TURNS)
-                })
-                .unwrap_or(0)
-        };
+    let mut turns = if builds_its_head(builder, unit_type) {
+        i32::from(builder.build_time)
+    } else {
+        state
+            .team_units
+            .get(builder.team.0 as usize)
+            .map(|units| {
+                units
+                    .current_unit_values(unit_type as u16)
+                    .get_attribute(ATTRIB_TURNS)
+            })
+            .unwrap_or(0)
+    };
 
     let mut local_storage = if builder.is_ground() || builder.is_amphibious() {
         i32::from(builder.storage)

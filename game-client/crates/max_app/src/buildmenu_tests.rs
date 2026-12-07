@@ -216,6 +216,68 @@ fn rate_numbers_are_turns_and_total_cost_like_get_turns_to_build() {
     assert_eq!(menu.rate_numbers(StateRef::from(&state), 4), (1, 36));
 }
 
+/// A speed change re-issues `ORDER_BUILD` for the same queue head: the packet keeps
+/// the remaining `build_time` (`UnitInfo::GetTurnsToBuild`, `unitinfo.cpp:3398-3403`)
+/// and changes only `build_rate`. A **new** head still sends the full `ATTRIB_TURNS`.
+#[test]
+fn speed_change_keeps_the_build_time_of_the_same_queue_head() {
+    let mut state = state();
+    let factory = state
+        .spawn_unit(
+            UnitType::HeavyVehiclePlant,
+            TeamId::RED,
+            Point::new(10, 10),
+            0,
+        )
+        .expect("factory");
+    {
+        let unit = state.unit_mut(factory).expect("factory");
+        unit.build_list = vec![UnitType::Tank];
+        unit.build_time = 3;
+        unit.orders = UnitOrder::Build;
+        unit.state = UnitOrderState::BuildInProgress;
+    }
+
+    let mut menu = BuildMenu::new(StateRef::from(&state), factory).expect("factory menu");
+    assert_eq!(menu.queue, vec![UnitType::Tank], "the queue head is TANK");
+    // C++ `Draw(cargo_selector->GetLast())` at open: the queue row is the active one.
+    menu.queue_active = true;
+    menu.queue_selected = 0;
+    assert!(menu.set_rate(StateRef::from(&state), 2));
+    // TANK = 4 turns; 3 remain, so ×4 still fits the remainder.
+    assert_eq!(menu.max_rate(StateRef::from(&state)), 4);
+
+    let command = menu.command(StateRef::from(&state)).expect("command");
+    let Command::Order(packet) = command else {
+        panic!("expected order");
+    };
+    let OrderPayload::P4(p4) = packet.payload else {
+        panic!("expected P4 payload");
+    };
+    assert_eq!(p4.build_time, 3, "the remaining TANK turns, not the full 4");
+    assert_eq!(p4.build_rate, 2);
+    assert_eq!(p4.build_list, vec![UnitType::Tank]);
+
+    // One turn left: the ×2/×4 buttons are capped by the remainder, not the total.
+    state.unit_mut(factory).expect("factory").build_time = 1;
+    assert_eq!(
+        menu.max_rate(StateRef::from(&state)),
+        1,
+        "the cap follows the remaining work (buildmenu.cpp:545-554)"
+    );
+
+    // A new queue head has no invested progress: the full `ATTRIB_TURNS` (CONSTRCT = 8).
+    menu.queue[0] = UnitType::Constructor;
+    let command = menu.command(StateRef::from(&state)).expect("command");
+    let Command::Order(packet) = command else {
+        panic!("expected order");
+    };
+    let OrderPayload::P4(p4) = packet.payload else {
+        panic!("expected P4 payload");
+    };
+    assert_eq!(p4.build_time, 8, "a new head starts from scratch");
+}
+
 #[test]
 fn training_hall_is_locked_to_1x_like_the_cpp_buttons() {
     let mut state = state();

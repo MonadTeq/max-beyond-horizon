@@ -160,7 +160,11 @@ impl<'a> ProductionManager<'a> {
             unit.grid
         };
 
-        let turns = self.turns_to_build(unit_type).max(1);
+        // `UnitInfo::GetTurnsToBuild` (`unitinfo.cpp:3398-3403`): a speed change
+        // re-issues `ORDER_BUILD` for the same queue head, so `build_time` keeps the
+        // remaining work instead of restarting from the full `ATTRIB_TURNS`
+        // (`FactoryBuildMenu::GetTurnsToBuild`, `buildmenu.cpp:1158-1169`).
+        let turns = order_build_time(self.state, &unit, unit_type);
         let storage = if is_factory(unit.unit_type) {
             i32::from(i16::MAX)
         } else {

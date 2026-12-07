@@ -899,6 +899,106 @@ fn two_speed_build_costs_the_cpp_rate() {
     assert_eq!(state.snapshot().unit(dump).expect("dump").storage, 26);
 }
 
+/// A factory's speed change re-issues `ORDER_BUILD` for the same queue head and must
+/// keep the invested progress: `build_time` is the remaining work
+/// (`UnitInfo::GetTurnsToBuild`, `unitinfo.cpp:3398-3403`;
+/// `FactoryBuildMenu::GetTurnsToBuild`, `buildmenu.cpp:1158-1169`), and only the
+/// per-turn decrement changes (`GameManager_SpawnNewUnits`, `game_manager.cpp:8080-8090`).
+#[test]
+fn speed_change_keeps_the_invested_build_progress() {
+    let mut state = state_with_gold(0);
+    let dump = add_materials(&mut state, 50);
+    let factory = state
+        .spawn_unit(
+            UnitType::HeavyVehiclePlant,
+            TeamId::RED,
+            Point::new(10, 10),
+            0,
+        )
+        .expect("heavy vehicle plant");
+    power_the_complex(&mut state, factory);
+
+    let mut manager = state.production_manager(TeamId::RED);
+    manager.enqueue(factory, UnitType::Tank).expect("queue");
+    let report = manager.commit(factory).expect("build");
+    assert_eq!(report.turns, 4, "TANK: ATTRIB_TURNS = 4");
+    drop(manager);
+
+    // One 1× turn: 1 of 4 turns is invested.
+    production_turn(&mut state);
+    assert_eq!(
+        state.snapshot().unit(factory).map(|unit| unit.build_time),
+        Some(3),
+        "4 − 1 × 1"
+    );
+
+    // The player clicks ×2 and confirms: the same queue head, only the rate changes.
+    let mut manager = state.production_manager(TeamId::RED);
+    assert!(manager.set_build_rate(factory, 2));
+    let report = manager.commit(factory).expect("speed change");
+    assert_eq!(
+        report.turns, 3,
+        "the remaining TANK turns, not the full ATTRIB_TURNS"
+    );
+    assert_eq!(report.build_rate, 2);
+    drop(manager);
+
+    assert_eq!(
+        state.snapshot().unit(factory).map(|unit| unit.build_time),
+        Some(3),
+        "the invested progress survives the speed change"
+    );
+
+    // The remainder now decrements by the new rate.
+    production_turn(&mut state);
+    assert_eq!(
+        state.snapshot().unit(factory).map(|unit| unit.build_time),
+        Some(1),
+        "3 − 2 × 1"
+    );
+    assert_eq!(
+        state.snapshot().unit(dump).expect("dump").storage,
+        50 - 3 - 12
+    );
+
+    production_turn(&mut state);
+    assert_eq!(count_type(&state, UnitType::Tank), 1, "3 × 1× then 2 × 2×");
+}
+
+/// The mirror of the preservation rule: no invested work means the order fixes the
+/// full `ATTRIB_TURNS`. `commit` derives the head from the unit's own queue, so a
+/// genuinely different head is decided earlier by the menu order
+/// (`build_order_command`, which still sees the previous head) — here the factory
+/// starts a different type from scratch.
+#[test]
+fn a_fresh_order_fixes_the_full_build_turns() {
+    let mut state = state_with_gold(0);
+    add_materials(&mut state, 50);
+    let factory = state
+        .spawn_unit(
+            UnitType::HeavyVehiclePlant,
+            TeamId::RED,
+            Point::new(10, 10),
+            0,
+        )
+        .expect("heavy vehicle plant");
+    power_the_complex(&mut state, factory);
+
+    let mut manager = state.production_manager(TeamId::RED);
+    manager
+        .enqueue(factory, UnitType::Constructor)
+        .expect("queue");
+    let report = manager.commit(factory).expect("build");
+    assert_eq!(report.turns, 8, "CONSTRCT: ATTRIB_TURNS = 8 — full turns");
+    drop(manager);
+
+    assert_eq!(
+        state.snapshot().unit(factory).map(|unit| unit.build_time),
+        Some(8),
+        "a fresh order starts from zero invested progress"
+    );
+}
+
 #[test]
 fn mobile_two_speed_build_spends_storage_and_matches_the_menu_cost() {
     // A real player scenario: the constructor has 40 raw in cargo (as

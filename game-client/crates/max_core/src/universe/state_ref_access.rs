@@ -82,6 +82,11 @@ impl<'a> StateRef<'a> {
     pub fn turns_to_build(&self, team: TeamId, unit_type: UnitType) -> i32 {
         crate::production::turns_to_build(self.state, team, unit_type)
     }
+    /// `UnitInfo::GetTurnsToBuild` (`production.rs`) — the `build_time` a new order
+    /// fixes: the remaining work for the unchanged queue head, the full turns otherwise.
+    pub fn order_build_time(&self, builder: &UnitInfo, unit_type: UnitType) -> i32 {
+        crate::production::order_build_time(self.state, builder, unit_type)
+    }
     /// `UnitInfo::GetTurnsAndConsumption` (`production.rs`).
     pub fn turns_and_consumption(
         &self,

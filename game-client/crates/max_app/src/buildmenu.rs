@@ -213,7 +213,8 @@ pub fn unit_name(unit_type: UnitType) -> &'static str {
 /// (`GameManager_PathBuild`): in both cases C++ ends with
 /// `UnitInfo::BuildOrder` → `ORDER_BUILD`/`ORDER_STATE_INIT` with the cell in
 /// `move_to`. `build_list` — the queue (for a mobile builder exactly one type,
-/// for a factory — the whole queue), `build_time` is computed by the head.
+/// for a factory — the whole queue), `build_time` is computed by the head
+/// (`UnitInfo::GetTurnsToBuild`): the remaining work when the head is unchanged.
 pub fn build_order_command(
     state: StateRef<'_>,
     unit_id: UnitId,
@@ -224,7 +225,11 @@ pub fn build_order_command(
 ) -> Option<Command> {
     let unit = state.unit(unit_id)?;
     let head = build_list.first().copied()?;
-    let turns = state.turns_to_build(unit.team, head).max(1);
+    // `UnitInfo::GetTurnsToBuild` (`unitinfo.cpp:3398-3403`): re-issuing the order
+    // for the same queue head (a speed change) keeps the invested progress — the
+    // remaining `build_time`, not the full `ATTRIB_TURNS`. Only `build_rate` (the
+    // per-turn decrement, `game_manager.cpp:8080-8090`) changes.
+    let turns = state.order_build_time(unit, head);
     let build_rate = build_rate.max(1);
 
     Some(Command::Order(Packet08Order {
@@ -405,7 +410,12 @@ impl BuildMenu {
         }
 
         let head = self.active_type().unwrap_or(unit.unit_type);
-        let turns = state.turns_to_build(self.team, head).max(1);
+        // `AbstractBuildMenu::Draw` (`buildmenu.cpp:545-554`) caps the speed by the
+        // same virtual `GetTurnsToBuild` as the `Turns` column: for a factory that is
+        // `unit->build_time` while the queue head is unchanged
+        // (`FactoryBuildMenu::GetTurnsToBuild`, `buildmenu.cpp:1158-1169`), so the
+        // ×2/×4 buttons reflect the remaining work, not the original total.
+        let turns = state.order_build_time(unit, head);
         let storage = if self.factory {
             i32::from(i16::MAX)
         } else {
