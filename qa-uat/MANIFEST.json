@@ -1,0 +1,62 @@
+{
+    "schema":  1,
+    "generated_by":  "cicd/scripts/build-uat.ps1",
+    "note":  "Index of UAT builds staged under qa-uat/. Only this file and README.md are tracked.",
+    "updated_utc":  "2026-12-07T14:19:00Z",
+    "latest":  "0.1.28a-20261207-171900",
+    "builds":  [
+                   {
+                       "id":  "0.1.28a-20261207-171900",
+                       "directory":  "qa-uat/0.1.28a-20261207-171900",
+                       "version":  "0.1.28a",
+                       "semver":  "0.1.28-alpha",
+                       "commit":  "48b19b1220639eac9c6bea174576771f346505bb",
+                       "commit_short":  "48b19b122063",
+                       "branch":  "master",
+                       "dirty":  false,
+                       "timestamp_utc":  "2026-12-07T14:19:00Z",
+                       "timestamp_local":  "2026-12-07T17:19:00+03:00",
+                       "profile":  "release",
+                       "features":  [
+                                        "sdl-vcpkg",
+                                        "sound",
+                                        "tls"
+                                    ],
+                       "panic":  "abort",
+                       "debug_info":  true,
+                       "target":  "x86_64-pc-windows-msvc",
+                       "command":  "cargo build --release --locked --config build\\uat\\cargo-profile.toml -p max_app --no-default-features --features sdl-vcpkg,sound,tls",
+                       "env":  {
+                                   "RUST_BACKTRACE":  "1"
+                               },
+                       "artifacts":  [
+                                         {
+                                             "path":  "maxgame.exe",
+                                             "bytes":  10045440,
+                                             "sha256":  "d3242e96a17e418b0d0b8c6b2f95d3f36af8824fa826b24141cdc79c66066bcf"
+                                         },
+                                         {
+                                             "path":  "SDL3.dll",
+                                             "bytes":  2498048,
+                                             "sha256":  "3a6ff22283887f4ee8754af4f45022daeb5df786a6b5a892cef3b5a7520c07c3"
+                                         },
+                                         {
+                                             "path":  "maxgame.pdb",
+                                             "bytes":  36933632,
+                                             "sha256":  "31859a090cdf3e0890af7fdaf121a6870528d94c7b0e406bc1e0288bb29c47ff"
+                                         },
+                                         {
+                                             "path":  "run-uat.cmd",
+                                             "bytes":  201,
+                                             "sha256":  "60e6ae49e9163b1bf66f7be4253ae03de5db4d3519db41490c22eaf6b656ed72"
+                                         },
+                                         {
+                                             "path":  "VERSION.txt",
+                                             "bytes":  572,
+                                             "sha256":  "9071950ef675b59717ddbc3934b709a2c9862f26446be0dca941ed5f33080e46"
+                                         }
+                                     ],
+                       "debug_build":  null
+                   }
+               ]
+}
