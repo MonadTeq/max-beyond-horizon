@@ -12,6 +12,7 @@ paths into Docker correctly.
 |---|---|---|
 | `build-windows-console.ps1` | **native MSVC build** of `game-client` — the console client build (`--no-default-features`, no SDL3/sound) + packaging of `bin/release/max_app-<ver>-windows-x86_64.zip` + a native `--help`/`--demo` run | Windows, VS with the «Desktop development with C++» workload (MSVC + Windows SDK), Rust 1.94.0 (`x86_64-pc-windows-msvc`), the game data for `--demo` |
 | `build-windows-ui.ps1` | **native MSVC build** of `game-client` — the game build (SDL3 window + sound) + packaging of `bin/release/max_app-<ver>-windows-x86_64-ui.zip` | Windows, VS with the «Desktop development with C++» workload (MSVC, Windows SDK, CMake), Rust 1.94.0, vcpkg with `sdl3:x64-windows` |
+| `build-uat.ps1` | **UAT build**: the game build with `panic=abort` and debug info, staged into `qa-uat/<version>-<yyyymmdd-hhmmss>/` with `VERSION.txt` and `run-uat.cmd`; refreshes `qa-uat/README.md` and appends to `qa-uat/MANIFEST.json`; `-DebugBuild` also stages the dev profile | Windows, VS with the C++ workload, Rust 1.94.0, vcpkg with `sdl3:x64-windows` |
 | `ui-test-prefs.ps1` | a live run of the Preferences/Setup dialog: `Setup` in the menu (`SETUPPIC`), `Cancel`, the `Preferences` panel button (`PREFSPIC`), `Animate Effects`/`FX Disabled` → `effects=0`/`sound=0` in the `MAX_DEBUG_INPUT` trace, `Done`; frames in `build/ui-test-prefs/` | Windows with an **interactive desktop** (screenshot via `CopyFromScreen`) and a built game build |
 | `ui-test-resolution.ps1` | a live run of the resolution switch from the `Setup` dialog: `Resolution → 1280x960` recreates the window (the HWND changes, the client is `1280x960` — a frame without the menu bar), `Antialiasing → FXAA` does not reopen the window, then `640x480` returns the window to `640x480`; the `hd-2x`/`pixel-perfect`/`fxaa` log lines, the `Setup` title and the main menu on the frames in `build/ui-test-resolution/` are checked | Windows with an **interactive desktop** (screenshot via `CopyFromScreen`) and a built game build |
 | `pe-subsystem.ps1` | reads `Subsystem` from the PE header (2=GUI, 3=Console) without `dumpbin`; used by the build scripts as a check | Windows PowerShell 5.1 |
@@ -300,6 +301,32 @@ Rakes the script avoids (verified on this host):
   in UTF-8 **with BOM**, otherwise Cyrillic strings break the parser.
 - The build goes into `bin/target/`, not `game-client/target/`, so as not to mix
   MSVC artifacts with Linux/Docker builds.
+
+## build-uat.ps1
+
+Builds a UAT (user acceptance testing) build and stages it for the owner/QA:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File cicd\scripts\build-uat.ps1
+powershell -ExecutionPolicy Bypass -File cicd\scripts\build-uat.ps1 -DebugBuild
+```
+
+What it does: builds `maxgame` with `sdl-vcpkg,sound,tls` and
+`panic = "abort"` + `debug = 1` from the generated
+`build\uat\cargo-profile.toml` (`--config` keeps the target rustflags of
+`game-client\.cargo\config.toml`), then stages into
+`qa-uat\<version>-<yyyymmdd-hhmmss>\`: `maxgame.exe`, `SDL3.dll`,
+`maxgame.pdb`, `VERSION.txt`, `run-uat.cmd` (exports `RUST_BACKTRACE=1`) and
+`logs\`. `-DebugBuild` adds the dev profile in `debug\`.
+
+`qa-uat\README.md` (the runbook: how to run, how to attach `save10.dta` +
+`logs\maxgame.log` to a crash) and `qa-uat\MANIFEST.json` (version, commit,
+timestamp, command, sha256 of every artifact; the last 20 builds) are
+refreshed on every run. `.gitignore` keeps only those two files tracked;
+builds, saves and logs stay local.
+
+`-SkipBuild` stages the binaries already in `-TargetDir`; `-SkipSmoke` skips
+the `--help` run.
 
 ## pe-subsystem.ps1
 

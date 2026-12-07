@@ -110,6 +110,12 @@ build/game-data-smoke/
 # QA run output: the single canonical directory (conventions §1).
 qa/out/
 
+# UAT builds (qa-uat/): staged acceptance builds, their repro saves and logs stay local.
+# Only the runbook and the build index are tracked (owner decision 2026-12-07).
+qa-uat/*
+!qa-uat/README.md
+!qa-uat/MANIFEST.json
+
 
 # Client runtime file, written next to the saves (owner-local, not in git).
 /preferences.ini
