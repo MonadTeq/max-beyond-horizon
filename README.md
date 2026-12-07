@@ -115,6 +115,14 @@ parameters are shown only when the output is redirected (`maxgame.exe --help > h
 Terminal and CI output is provided by the console client build
 `bin\release\max_app-*-windows-x86_64.zip` (the Console subsystem).
 
+### Debugging a crash (UAT)
+
+Run with `--uat`: the client writes one `save<turn>.dta` per completed turn
+(`qa-uat/saves/` in the game catalog, slot 10 is not touched) and appends a
+panic report with a backtrace to `logs/maxgame.log`. A crash on turn 3 then
+leaves the save of the turn before it on disk. The instruction:
+[docs/development/uat-debugging.md](docs/development/uat-debugging.md).
+
 Details: [docs/development/build.md](docs/development/build.md) (the "Run" section).
 
 ## Documentation

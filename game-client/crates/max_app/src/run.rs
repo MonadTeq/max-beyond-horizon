@@ -2,6 +2,10 @@
 //!
 //! Split from `main` under HR-2.2; behaviour-neutral.
 
+use std::path::Path;
+
+use max_app::local::LocalPhase;
+
 use super::*;
 
 pub(crate) fn run(cli: Cli) -> Result<()> {
@@ -50,6 +54,13 @@ pub(crate) fn run_demo(cli: &Cli) -> Result<()> {
 
     let mut app = App::new(cli.config.clone());
     let turns = cli.turns.unwrap_or(5);
+
+    // UAT (`--uat`/`--autosave-every-turn`): `--turns` counts **completed
+    // rounds**, and every round leaves its own `save<turn>.dta` on disk.
+    if cli.config.autosave_every_turn {
+        return run_uat_demo(&mut app, &save, turns);
+    }
+
     let digest = app
         .run_demo(&save, turns)
         .with_context(|| format!("demo: {}", save.display()))?;
@@ -61,6 +72,76 @@ pub(crate) fn run_demo(cli: &Cli) -> Result<()> {
         digest.units
     );
     println!("{digest}");
+
+    Ok(())
+}
+
+/// `--demo --uat`: play `turns` completed rounds headlessly.
+///
+/// The UAT run redefines `--turns` for the demo: the save is loaded as a local
+/// match, the human turn is closed and the AI turns run, so the ordinary
+/// end-of-round hook writes one `save<turn>.dta` per round
+/// ([`max_app::App::uat_autosave`]). This is the headless check of the UAT gate;
+/// the interactive run reaches the same hook through the local clock.
+fn run_uat_demo(app: &mut App, save: &Path, turns: u32) -> Result<()> {
+    app.load_v70_path(save)
+        .map_err(|error| anyhow!("uat-demo: {error}"))?;
+
+    let first_turn = app.state_ref().turn_counter();
+    let mut played = 0u32;
+    let mut frames = 0u64;
+    let mut spins = 0u64;
+    // One AI turn is ~121 ticks; the fuse leaves orders of magnitude of headroom
+    // and turns a wedged round into an error instead of a hung CI job.
+    let frame_limit = 20_000 * u64::from(turns.max(1));
+
+    while played < turns {
+        if app.local().is_some_and(|local| local.finished()) {
+            break;
+        }
+
+        let Some(phase) = app.local().map(|local| local.phase) else {
+            break;
+        };
+
+        match phase {
+            LocalPhase::Finished => break,
+            LocalPhase::PlayerTurn => {
+                // The hot-seat «Begin turn» window blocks End Turn.
+                if app.local().is_some_and(|local| local.notice.is_some()) {
+                    app.local_acknowledge_turn();
+                }
+                app.local_end_turn();
+                spins += 1;
+            }
+            _ => {
+                app.local_update(max_app::presentation::SIMULATION_DT);
+                frames += 1;
+            }
+        }
+
+        // A round may close during the human End Turn or during a later AI turn,
+        // so the completed count is the distance the counter travelled.
+        played = (app.state_ref().turn_counter() - first_turn).max(0) as u32;
+
+        if frames + spins > frame_limit {
+            bail!(
+                "uat-demo: предохранитель сработал (frames={frames}, spins={spins}, limit={frame_limit})"
+            );
+        }
+    }
+
+    println!(
+        "uat-demo: save={} turns={} played={} first_turn={} last_turn={} frames={} dir={}",
+        save.display(),
+        turns,
+        played,
+        first_turn,
+        app.state_ref().turn_counter(),
+        frames,
+        app.uat_saves_dir().display()
+    );
+    println!("{}", app.digest());
 
     Ok(())
 }

@@ -25,7 +25,6 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
@@ -156,19 +155,11 @@ pub fn init_logging(level: LevelFilter) {
     }
 }
 
-/// The default log file (`logs/maxgame.log`, `MAXBRH_LOG_FILE` to override).
-fn log_path() -> PathBuf {
-    std::env::var("MAXBRH_LOG_FILE")
-        .ok()
-        .map(|value| value.trim().to_owned())
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("logs").join("maxgame.log"))
-}
-
 /// Opens the log file in append mode, creating its directory.
 fn open_log_file() -> io::Result<File> {
-    let path = log_path();
+    // The path is shared with the panic hook (`diagnostics`), so a crash
+    // report and the tracing events of the same run land in one file.
+    let path = crate::diagnostics::log_path();
 
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {

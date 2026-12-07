@@ -2,6 +2,8 @@
 //!
 //! Split from `main` under HR-2.2; behaviour-neutral.
 
+use std::path::Path;
+
 use super::*;
 
 /// Log level from `MAX_LOG`/`RUST_LOG`.
@@ -166,6 +168,31 @@ pub(crate) fn repository_root() -> Option<PathBuf> {
     None
 }
 
+/// Directory of the per-turn UAT autosaves (`--uat`/`--autosave-every-turn`).
+///
+/// Precedence: `--uat-save-dir`, `<game_root>/qa-uat/saves` of the portable
+/// catalog, the repository root of a development checkout, the working
+/// directory. The data directory with `MAX.RES` is deliberately not a
+/// candidate: in a checkout it is the read-only Interplay Oracle (HR-3.1).
+pub(crate) fn resolve_uat_saves_dir(
+    explicit: Option<&Path>,
+    game_root: Option<&Path>,
+    repository_root: Option<&Path>,
+) -> PathBuf {
+    let uat_dir = |root: &Path| {
+        root.join(max_app::saveload::UAT_DIR)
+            .join(max_app::saveload::UAT_SAVES_DIR)
+    };
+
+    explicit
+        .map(Path::to_path_buf)
+        .or_else(|| game_root.map(uat_dir))
+        .or_else(|| repository_root.map(uat_dir))
+        .unwrap_or_else(|| {
+            PathBuf::from(max_app::saveload::UAT_DIR).join(max_app::saveload::UAT_SAVES_DIR)
+        })
+}
+
 pub(crate) fn print_help() {
     println!(
         "\
@@ -223,8 +250,9 @@ maxgame — клиент M.A.X. (core + net + assets + render)
     Выход из игры — Esc/главное меню (пункта Exit в окне больше нет).
 
 ИГРА:
-    --turns N            тиков в --demo (5) / лимит ходов в --connect и --host
-                         (0 — без лимита)
+    --turns N            тиков в --demo (5); с --uat/--autosave-every-turn --
+                         число ходов, которые демо играет (см. UAT/ДЕБАГ);
+                         в --connect и --host -- лимит ходов (0 — без лимита)
     --reconnect-attempts N   попыток переподключения при разрыве ENet (3; 0 — выкл.)
     --reconnect-timeout S    таймаут одной попытки переподключения в секундах (10)
     --join-retry-attempts N  попыток первого подключения после Create game (6;
@@ -322,6 +350,18 @@ maxgame — клиент M.A.X. (core + net + assets + render)
     --clan N             клан 0..=8 (0 — случайный)
     --password <pw>      пароль игры
     --out <frame.ppm>    записать кадр --new-game в PPM
+
+UAT/ДЕБАГ (docs/development/uat-debugging.md):
+    --uat                режим UAT: в конце каждого хода писать отдельный
+                         save<turn>.dta в <каталог игры>/qa-uat/saves (слот 10
+                         не перезаписывается) и панику с backtrace в
+                         logs/maxgame.log (RUST_BACKTRACE=full, если не задан).
+                         В --demo играет --turns ходов headless и пишет сейв
+                         каждого хода
+    --autosave-every-turn  только per-turn автосейв (без panic-backtrace)
+    --uat-save-dir DIR   каталог per-turn сейвов (по умолчанию
+                         <каталог игры>/qa-uat/saves; требует --uat или
+                         --autosave-every-turn)
 
 ДАННЫЕ:
     --data-dir <dir>     каталог MAX.RES/COLOR.PAL (по умолчанию origins/max-original)

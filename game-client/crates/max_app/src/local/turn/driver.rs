@@ -163,6 +163,9 @@ impl App {
         // C++ `GameManager_UpdateGui(team, …, enable_autosave = true)` for the first
         // team of the round: autosave (slot 10) with `SETUP.auto_save` enabled.
         self.autosave();
+        // UAT (`--uat`/`--autosave-every-turn`): one additive `save<turn>.dta` per
+        // completed turn next to slot 10, so a crash keeps the turn before it.
+        self.uat_autosave();
     }
     /// `GameManager_TeamTurnFinish`, final branch: the round close reported the
     /// end of the match (`menu_check_end_game_conditions`); the screen data is

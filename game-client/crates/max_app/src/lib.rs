@@ -48,6 +48,7 @@ pub mod chrome;
 pub mod credits;
 pub mod cursor;
 pub mod debug_text;
+pub mod diagnostics;
 pub mod dialog;
 pub mod drivers;
 pub mod exit_dialog;

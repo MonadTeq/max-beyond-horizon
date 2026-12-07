@@ -69,6 +69,7 @@ mod confirm;
 mod draw;
 mod meta;
 mod session;
+mod uat;
 
 // Re-exports of the moved items keep the crate paths unchanged.
 pub use self::assets::SaveLoadAssets;
@@ -81,6 +82,7 @@ pub use self::meta::save_meta_for_local_game;
 pub use self::meta::save_meta_for_local_game_with;
 pub use self::meta::save_seed;
 pub(crate) use self::meta::slot_save_name;
+pub use self::uat::{UAT_DIR, UAT_SAVES_DIR, UAT_SAVE_EXTENSION};
 
 /// Screen logical width (the original window).
 pub const SCREEN_WIDTH: i32 = 640;

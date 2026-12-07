@@ -15,7 +15,7 @@ Contents of a build directory:
 | `SDL3.dll` | the SDL3 runtime; it must stay next to the exe |
 | `maxgame.pdb` | symbols for crash analysis (when present) |
 | `VERSION.txt` | version, commit, build time and the exact build command |
-| `run-uat.cmd` | launcher: exports `RUST_BACKTRACE=1`, creates `logs\`, starts the game |
+| `run-uat.cmd` | launcher: adds `--uat` (per-turn saves + panic report), exports `RUST_BACKTRACE=1`, creates `logs\`, starts the game |
 | `logs\` | `maxgame.log` of the runs started from this directory |
 | `debug\` | optional dev-profile build (`build-uat.ps1 -DebugBuild`) |
 
@@ -34,9 +34,15 @@ ignored by `.gitignore` and must never be committed.
    run-uat.cmd
    ```
 
-2. The launcher exports `RUST_BACKTRACE=1`, switches to the build directory and
-   starts `maxgame.exe`, so the log is written to `<build>\logs\maxgame.log`.
-3. A build does not contain the game data. Inside the repository checkout the
+2. The launcher adds `--uat`, exports `RUST_BACKTRACE=1`, switches to the build
+   directory and starts `maxgame.exe`, so the log is written to
+   `<build>\logs\maxgame.log`.
+3. `--uat` writes one V70 save per completed turn (`save<turn>.dta`) to
+   `<game catalog>\qa-uat\saves`; the startup banner prints the exact directory.
+   Inside the repository checkout the catalog is the repository root, so the
+   saves are in `<repo>\qa-uat\saves`, not in the build directory. Slot 10 keeps
+   its ordinary autosave.
+4. A build does not contain the game data. Inside the repository checkout the
    client finds `origins\max-original` by walking up from the executable. If the
    build is moved outside the checkout, pass the paths explicitly:
 
@@ -44,26 +50,28 @@ ignored by `.gitignore` and must never be committed.
    run-uat.cmd --data-dir D:\dev\max-port-debug\origins\max-original --assets-dir D:\dev\max-port-debug\origins\max-cpp-port\assets
    ```
 
-4. The release build uses `panic=abort`: a Rust panic terminates the process
-   immediately (exit code `0xC0000409`) instead of unwinding. `RUST_BACKTRACE=1`
-   is exported, but a panic=abort build normally prints no Rust backtrace, so
-   the log, the save and `maxgame.pdb` are the evidence for a defect.
+5. The release build uses `panic=abort`: a Rust panic terminates the process
+   immediately (exit code `0xC0000409`) instead of unwinding. The client's own
+   panic hook still appends the panic message and a backtrace to
+   `logs\maxgame.log` (`--uat` captures the frames even under `panic=abort`), so
+   the log, the per-turn saves and `maxgame.pdb` are the evidence for a defect.
 
 ## When the game crashes or misbehaves
 
 The exact build, the save that reproduces the problem and the log are required.
 For every crash, copy into the build directory next to `maxgame.exe`:
 
-1. `save10.dta`: the autosave written at the crash point, or the save you
-   loaded. Do not overwrite it by continuing the session.
-2. `logs\maxgame.log`: the full log of the run.
+1. The per-turn saves of the run: copy the whole `<game catalog>\qa-uat\saves`
+   history (the last `save<turn>.dta` is the turn to reproduce). The ordinary
+   autosave `save10.dta` (slot 10) is useful too.
+2. `logs\maxgame.log`: the full log of the run, including the panic report.
 3. `REPRO.txt`: optional but useful: the steps, the turn number and whether the
-   defect repeats after loading `save10.dta`.
+   defect repeats after loading the last `save<turn>.dta`.
 
 The minimum repro set is:
 
     <build>\
-        save10.dta
+        save<turn>.dta (or the whole qa-uat\saves history)
         logs\maxgame.log
         REPRO.txt
 

@@ -659,3 +659,56 @@ fn metrics_endpoint_requires_a_valid_port() {
         );
     }
 }
+
+/// UAT (`--uat`): the per-turn autosaves plus the panic backtrace. The flag is
+/// mode-agnostic (the GUI session needs it most), `--autosave-every-turn` is the
+/// saves alone, and the directory is resolved at parse time.
+#[test]
+fn uat_enables_the_per_turn_autosave_and_resolves_the_directory() {
+    let cli = parse(&["--uat"]).expect("--uat разбирается");
+
+    assert!(cli.uat);
+    assert!(cli.config.autosave_every_turn);
+    let dir = cli
+        .config
+        .uat_saves_dir
+        .as_ref()
+        .expect("the UAT directory resolves");
+    assert!(
+        dir.ends_with("qa-uat/saves"),
+        "the default directory is the UAT subdirectory: {}",
+        dir.display()
+    );
+
+    // The saves alone: no forced backtrace.
+    let cli = parse(&["--autosave-every-turn"]).expect("--autosave-every-turn разбирается");
+    assert!(!cli.uat);
+    assert!(cli.config.autosave_every_turn);
+
+    // The flag is accepted by the headless modes, where the demo plays turns.
+    assert!(parse(&["--demo", "save.cam", "--uat"]).is_ok());
+
+    // Off by default.
+    let cli = parse(&[]).expect("пустой список аргументов разбирается");
+    assert!(!cli.uat);
+    assert!(!cli.config.autosave_every_turn);
+    assert_eq!(cli.config.uat_saves_dir, None);
+}
+
+/// `--uat-save-dir DIR` overrides the directory; naming it without the feature
+/// is a launch error instead of a silent no-op.
+#[test]
+fn uat_save_dir_overrides_and_requires_the_feature() {
+    let cli = parse(&["--uat", "--uat-save-dir", "D:/uat"]).expect("--uat-save-dir разбирается");
+
+    assert_eq!(
+        cli.config.uat_saves_dir.as_deref(),
+        Some(std::path::Path::new("D:/uat"))
+    );
+
+    assert!(
+        parse(&["--uat-save-dir", "D:/uat"]).is_err(),
+        "the directory alone is a no-op and must be rejected"
+    );
+    assert!(parse(&["--uat", "--uat-save-dir"]).is_err(), "no value");
+}

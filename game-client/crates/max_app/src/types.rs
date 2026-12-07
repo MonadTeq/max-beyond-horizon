@@ -95,6 +95,17 @@ pub struct AppConfig {
     pub game_root: Option<PathBuf>,
     /// Autosave at the end of the turn (`SETUP.auto_save`, enabled by default).
     pub autosave: bool,
+    /// Per-turn UAT autosave (`--uat` / `--autosave-every-turn`): the end of
+    /// every round writes its own `save<turn>.dta` instead of overwriting
+    /// [`crate::saveload::AUTOSAVE_SLOT`]. The file keeps the state of the last
+    /// completed turn, so a crash leaves the turn before it on disk.
+    pub autosave_every_turn: bool,
+    /// Directory of the per-turn UAT autosaves.
+    ///
+    /// `None` — [`App::uat_saves_dir`] derives `<game_root>/qa-uat/saves`
+    /// (the launch code always resolves it, so a run never writes next to the
+    /// read-only oracle data).
+    pub uat_saves_dir: Option<PathBuf>,
 }
 
 impl Default for AppConfig {
@@ -120,6 +131,8 @@ impl Default for AppConfig {
             save_data_dir: None,
             game_root: None,
             autosave: true,
+            autosave_every_turn: false,
+            uat_saves_dir: None,
         }
     }
 }
@@ -233,6 +246,18 @@ impl AppConfig {
     /// Enables/disables autosave (`SETUP.auto_save`).
     pub fn with_autosave(mut self, enabled: bool) -> Self {
         self.autosave = enabled;
+        self
+    }
+
+    /// Enables the per-turn UAT autosave (`--uat`/`--autosave-every-turn`).
+    pub fn with_autosave_every_turn(mut self, enabled: bool) -> Self {
+        self.autosave_every_turn = enabled;
+        self
+    }
+
+    /// Directory of the per-turn UAT autosaves.
+    pub fn with_uat_saves_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.uat_saves_dir = Some(dir.into());
         self
     }
 }

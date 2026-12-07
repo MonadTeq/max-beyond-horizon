@@ -86,6 +86,9 @@ Modes:
 | `--connect <host[:port]> --join <game> [--sdl]` | Horizon gRPC (default `127.0.0.1:8082`) → ENet → lobby → the game loop; without `--sdl` — headless, with `--sdl` — a window |
 | `--ui` | a compatible alias for the default GUI mode |
 | `--record <file.qa>` | recording a manual game into a `.qa` scenario for `qa_run` (works in GUI; an existing file is not overwritten — the `-1` suffix) |
+| `--uat` | UAT/debug run: one `save<turn>.dta` per completed turn in `<catalog>/qa-uat/saves` (slot 10 is not touched) and a panic backtrace in `logs/maxgame.log`; in `--demo`, `--turns` counts completed rounds |
+| `--autosave-every-turn` | the per-turn saves alone, without the panic backtrace |
+| `--uat-save-dir DIR` | directory of the per-turn saves; requires `--uat` or `--autosave-every-turn` (`../../../docs/development/uat-debugging.md`) |
 | `--player/--team/--clan/--password` | lobby parameters |
 | `--reconnect-attempts N` | the M6.1 scaffold: how many times to reconnect on an ENet drop (default 3; `0` — off) |
 | `--reconnect-timeout S` | the timeout of one reconnect attempt (ENet connect + `TP 00`) in seconds, default 10 |
@@ -95,6 +98,20 @@ Modes:
 By default `MAX.RES`/`COLOR.PAL` come from `origins/max-original/`, `PATCHES.RES` —
 from `assets/`; when launched from `game-client/`, the CLI finds the repository
 root itself (the directory containing `game-client/` and `origins/max-original/`).
+
+### UAT debugging (`--uat`)
+
+A UAT run keeps every completed turn: `save<turn>.dta` under
+`<catalog>/qa-uat/saves`, written at the same end-of-round hook as the ordinary
+autosave and without touching slot 10. A panic is appended with a backtrace to
+`logs/maxgame.log` (`RUST_BACKTRACE=full`). The headless check:
+
+```sh
+cargo run -p max_app --no-default-features -- --demo ../qa-uat/save5.dta --turns 5 --uat
+```
+
+The directory and the log path are printed at launch; the full instruction is
+[`docs/development/uat-debugging.md`](../../../docs/development/uat-debugging.md).
 
 ### The SDL3 window
 

@@ -142,6 +142,7 @@ pub(crate) use self::parse_util::parse_u32;
 pub(crate) use self::parse_util::parse_u8;
 pub(crate) use self::parse_util::print_help;
 pub(crate) use self::parse_util::repository_root;
+pub(crate) use self::parse_util::resolve_uat_saves_dir;
 pub(crate) use self::parse_util::tracy_env_enabled;
 pub(crate) use self::prints::print_assets;
 pub(crate) use self::prints::print_network;
@@ -272,6 +273,13 @@ struct Cli {
     settings: Option<PathBuf>,
     /// Where to write the `.qa` manual game script (`--ui --record`).
     record: Option<PathBuf>,
+    /// `--uat`: the UAT/debug run — one V70 save per completed turn and a panic
+    /// backtrace in `logs/maxgame.log` (`docs/development/uat-debugging.md`).
+    uat: bool,
+    /// `--autosave-every-turn`: the per-turn saves alone (no panic backtrace).
+    autosave_every_turn: bool,
+    /// `--uat-save-dir DIR`: directory of the per-turn UAT saves.
+    uat_save_dir: Option<PathBuf>,
     /// `--tracy` (or `MAXBRH_TRACY=1`): start the Tracy client for this run
     /// (`docs/development/profiling.md`). The flag only means something
     /// in a `profile-tracy` build; without the feature the run reports it and
@@ -297,6 +305,11 @@ fn main() -> ExitCode {
         }
     };
 
+    // The crash report is appended to `logs/maxgame.log` (and stderr) even in the
+    // windowed build; `--uat` adds the forced backtrace. Observation only — the
+    // simulation is untouched.
+    max_app::diagnostics::install_panic_hook(cli.uat);
+
     // `--debug-trace`: install the telemetry pipeline before the first tick
     // (the exporter guard lives until the run returns). Without the flag this
     // only installs the file `fmt` subscriber — no OTLP, no background task.
@@ -306,6 +319,21 @@ fn main() -> ExitCode {
         "maxgame {} — клиент M.A.X. (M4.2 HUD)",
         max_app::version::DISPLAY_VERSION
     );
+
+    // One line for the operator: where the UAT artifacts land. The absolute
+    // location is what the owner needs after a crash, not a relative guess.
+    if let (true, Some(dir)) = (
+        cli.config.autosave_every_turn,
+        cli.config.uat_saves_dir.as_ref(),
+    ) {
+        println!("UAT: автосейв каждого хода: {}", dir.display());
+    }
+    if cli.uat {
+        println!(
+            "UAT: паника с backtrace пишется в {}",
+            max_app::diagnostics::log_path().display()
+        );
+    }
 
     // `--tracy` / `MAXBRH_TRACY`: before the first frame, so every loop
     // iteration of the run is already inside the trace.

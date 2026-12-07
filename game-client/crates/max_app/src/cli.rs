@@ -158,6 +158,9 @@ impl Cli {
             remaster_dir: None,
             settings: None,
             record: None,
+            uat: false,
+            autosave_every_turn: false,
+            uat_save_dir: None,
             tracy: false,
             debug_trace: false,
             metrics_endpoint: max_app::telemetry::DEFAULT_METRICS_PORT,
@@ -464,6 +467,15 @@ impl Cli {
                         args.next().context("--record требует путь к .qa")?,
                     ));
                 }
+                // UAT/debug run (`docs/development/uat-debugging.md`): per-turn
+                // V70 saves plus a panic backtrace in `logs/maxgame.log`.
+                "--uat" => cli.uat = true,
+                "--autosave-every-turn" => cli.autosave_every_turn = true,
+                "--uat-save-dir" => {
+                    cli.uat_save_dir = Some(PathBuf::from(
+                        args.next().context("--uat-save-dir требует каталог")?,
+                    ));
+                }
                 "--seed" => {
                     cli.seed = Some(parse_u32(&mut args, "--seed")?);
                 }
@@ -718,6 +730,25 @@ impl Cli {
             {
                 cli.config = cli.config.with_catalog(&catalog);
             }
+        }
+
+        // UAT (`--uat`/`--autosave-every-turn`): `--uat` is the whole debug run,
+        // the second flag only the per-turn saves. The directory is resolved once,
+        // after the portable catalog is known.
+        if cli.uat {
+            cli.autosave_every_turn = true;
+        }
+        if cli.uat_save_dir.is_some() && !cli.autosave_every_turn {
+            bail!("--uat-save-dir требует --uat или --autosave-every-turn");
+        }
+        if cli.autosave_every_turn {
+            let root = repository_root();
+            cli.config.uat_saves_dir = Some(resolve_uat_saves_dir(
+                cli.uat_save_dir.as_deref(),
+                cli.config.game_root.as_deref(),
+                root.as_deref(),
+            ));
+            cli.config.autosave_every_turn = true;
         }
 
         Ok(cli)
