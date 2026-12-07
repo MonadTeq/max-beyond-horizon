@@ -89,6 +89,7 @@
 pub mod access;
 pub mod ai;
 pub mod alloc;
+mod alloc_swap;
 pub mod classification;
 pub mod combat;
 pub mod complex;

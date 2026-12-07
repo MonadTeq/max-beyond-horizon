@@ -419,6 +419,141 @@ fn power_deficit_redistributes_raw_mining_into_fuel() {
     assert!(totals.raw >= 0, "{totals:?}");
 }
 
+/// Property row `PR-E-024` (`docs/qa/property-registry.md`): a saturated mine
+/// with both gold and raw mining gives up **gold first** to pay for the fuel of
+/// a power producer (`OptimizeCargoProduction` → `SwapProduction`,
+/// `production_manager.cpp:603-611`; the DOS confirmation is in
+/// `docs/analysis/energy-reallocation-oracle.md`).
+///
+/// The mine is at its 16-unit cap with 8 gold and 8 raw; its surveyed square
+/// offers 8 fuel. The two switched-off generators need 2 fuel for the one
+/// power the mine draws. The collapsed low-level conversion cannot relocate
+/// the source on a saturated mine, so the swap path runs: 2 gold units are
+/// sacrificed, raw stays untouched.
+#[test]
+fn power_deficit_sacrifices_gold_mining_before_raw() {
+    let mut state = state();
+    connector_band(&mut state);
+
+    let mine = building(&mut state, UnitType::MiningStation, 20);
+    let generator = building(&mut state, UnitType::PowerGenerator, 22);
+
+    // Mine at (20,22): the surveyed square [20,21]×[22,23] carries 8 gold,
+    // 8 fuel and 16 raw.
+    for (x, y, kind, amount) in [
+        (20, 22, ResourceKind::Gold, 8),
+        (21, 22, ResourceKind::Fuel, 8),
+        (20, 23, ResourceKind::Raw, 8),
+        (21, 23, ResourceKind::Raw, 8),
+    ] {
+        state
+            .map_mut()
+            .resources
+            .set(x, y, ResourceMapEntry::new(amount, Some(kind), 0));
+    }
+
+    power_on(&mut state, mine);
+    {
+        let unit = state.unit_mut(mine).expect("mine");
+        unit.gold_mining = 8;
+        unit.raw_mining = 8;
+        unit.fuel_mining = 0;
+        unit.total_mining = 16;
+    }
+
+    let complex = complex_of(&state, mine);
+    assert_eq!(
+        state.snapshot().unit(generator).expect("gen").complex,
+        Some(complex)
+    );
+
+    let outcome = state.optimize_complex(TeamId::RED, complex, None, None, false);
+
+    let unit = state.snapshot().unit(mine).expect("mine");
+    assert_eq!(
+        unit.fuel_mining, 2,
+        "the generator rate (2 fuel) was allocated: {outcome:?}"
+    );
+    assert_eq!(
+        unit.gold_mining, 6,
+        "gold mining is the first resource sacrificed"
+    );
+    assert_eq!(
+        unit.raw_mining, 8,
+        "raw mining is untouched while gold can pay"
+    );
+    assert_eq!(unit.total_mining, 16, "the mine's cap is unchanged");
+    assert_eq!(
+        state.snapshot().unit(generator).expect("gen").orders,
+        UnitOrder::PowerOn,
+        "the producer runs on the reallocated fuel: {outcome:?}"
+    );
+    assert!(!outcome.unresolved, "{outcome:?}");
+
+    let totals = state.snapshot().complex_totals(TeamId::RED, complex);
+    assert_eq!(totals.power, 0, "the mine's demand is covered");
+    assert_eq!(totals.fuel, 0, "2 fuel mined, 2 paid to the generator");
+    assert_eq!(totals.gold, 6, "only gold paid for the fuel");
+}
+
+/// The forced shutdown order of `ProductionManager_OptimizeProduction`
+/// (`production_manager.cpp:877-881`) with no producer at all:
+/// `RESEARCH` → `GREENHSE` → `COMMTWR` → constructions → `MININGST`
+/// (`OptimizeAuxilaryIndustry` → `OptimizeIndustry` → `OptimizeMiningIndustry`).
+/// Every action lands in the «More power needed, X turned off.» message
+/// (`b215`, material `7a37`/`f814` = "power", `production_manager.cpp:431`).
+#[test]
+fn deficit_switches_off_every_consumer_in_cpp_order() {
+    let mut state = state();
+    connector_band(&mut state);
+
+    let mine = building(&mut state, UnitType::MiningStation, 20);
+    let research = building(&mut state, UnitType::ResearchCentre, 22);
+    let greenhouse = building(&mut state, UnitType::EcoSphere, 24);
+    let comm = building(&mut state, UnitType::GoldRefinery, 26);
+
+    for id in [mine, research, greenhouse, comm] {
+        power_on(&mut state, id);
+    }
+
+    let complex = complex_of(&state, mine);
+    let before = state.snapshot().complex_totals(TeamId::RED, complex);
+    assert_eq!(before.power, -4, "four consumers, no producer");
+
+    let outcome = state.optimize_complex(TeamId::RED, complex, None, None, true);
+
+    assert_eq!(
+        outcome.powered_off,
+        vec![research, greenhouse, comm, mine],
+        "C++ order: RESEARCH -> GREENHSE -> COMMTWR -> MININGST"
+    );
+    assert!(!outcome.unresolved, "{outcome:?}");
+
+    let message = outcome.message.expect("industry message");
+    assert!(message.starts_with("Adjustments made:"), "{message:?}");
+
+    let expected = [
+        "More power needed, Research Center turned off.",
+        "More power needed, Greenhouse turned off.",
+        "More power needed, Comm Tower turned off.",
+        "More power needed, Mining Station turned off.",
+    ];
+    let mut previous = 0;
+    for line in expected {
+        let index = message
+            .find(line)
+            .unwrap_or_else(|| panic!("{line:?} missing from {message:?}"));
+        assert!(
+            index >= previous,
+            "the message follows the shutdown order: {message:?}"
+        );
+        previous = index;
+    }
+
+    let after = state.snapshot().complex_totals(TeamId::RED, complex);
+    assert_eq!(after.power, 0, "every consumer is off: {after:?}");
+}
+
 // ---------------------------------------------------------------------------
 // D — determinism
 // ---------------------------------------------------------------------------

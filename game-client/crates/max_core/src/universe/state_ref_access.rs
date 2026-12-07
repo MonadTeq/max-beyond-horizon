@@ -200,7 +200,7 @@ impl<'a> StateRef<'a> {
     pub fn get_cargo_minable(&self, team: TeamId, complex: crate::team::ComplexId) -> Cargo {
         crate::alloc::get_cargo_minable(self.state, team, complex)
     }
-    /// `alloc::total_mining` (`alloc.rs:675`).
+    /// `alloc::total_mining` (`alloc.rs:712`).
     pub fn total_mining(
         &self,
         team: TeamId,

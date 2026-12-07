@@ -119,7 +119,7 @@ The registry clusters registered at A2 (the full rows — the registry):
 
 | Cluster | Registry section | Property families | Registry rows |
 |---|---|---|---|
-| Economy (A4) | [`property-registry.md`](property-registry.md#L73) §3 | exchange rates, storage limits, per-turn charges, production/consumption, mining | `PR-E-001`–`PR-E-020` |
+| Economy (A4) | [`property-registry.md`](property-registry.md#L73) §3 | exchange rates, storage limits, per-turn charges, production/consumption, mining | `PR-E-001`–`PR-E-020`, `PR-E-024` |
 | Units (A5) | [`property-registry.md`](property-registry.md#L126) §4 | parameterized roster, type list, exceptions | `PR-U-001`–`PR-U-005` |
 | AI / network / economy / UI layers (A6) | [`property-registry.md`](property-registry.md#L174) §5 | mocks and seams per layer | `PR-A-001`–`PR-A-017`, `PR-N-001`–`PR-N-003`, `PR-E-021`–`PR-E-023`, `PR-I-001`–`PR-I-004` |
 | Core / telemetry / golden roster | [`property-registry.md`](property-registry.md) §7 | integrator scenarios, Ar9/Ar10 gates, roster policy | `PR-C-001`, `PR-T-001`–`PR-T-022`, `PR-G-001` |

@@ -266,6 +266,123 @@ fn reduce_production_beyond_the_allocated_amount_zeroes_the_mine() {
     assert_eq!(unit.total_mining, 0, "total_mining never goes negative");
 }
 
+/// `OptimizeCargoProduction` (`production_manager.cpp:564-640`) sacrifices the
+/// other resources in the `SwapProduction` order (`:603-611`): **gold first**,
+/// then raw. Property row `PR-E-024` (`docs/qa/property-registry.md`); the DOS
+/// binary confirms the order (`fcn.00040d25`, "RE confirmation" of
+/// `docs/analysis/energy-reallocation-oracle.md`).
+///
+/// The mine is saturated (16 units): the free-capacity step cannot move
+/// anything, so the gold swap is the first effective sacrifice. The complex
+/// has 2 gold and 14 raw; a request of 6 fuel takes the 2 gold first and only
+/// then 4 raw. A raw-first implementation would leave gold at 2 and raw at 8.
+#[test]
+fn cargo_reallocation_sacrifices_gold_before_raw() {
+    let (mut state, id, complex) = state_with_mine();
+    {
+        let unit = state.unit_mut(id).unwrap();
+        unit.raw_mining = 14;
+        unit.gold_mining = 2;
+        unit.total_mining = 16;
+    }
+
+    let added =
+        optimize_cargo_production(&mut state, TeamId::RED, complex, MiningKind::Fuel, 6, false);
+
+    assert_eq!(added, 6);
+    let unit = state.unit(id).unwrap();
+    assert_eq!(unit.fuel_mining, 6, "the target grew by the freed units");
+    assert_eq!(unit.gold_mining, 0, "gold is sacrificed before raw");
+    assert_eq!(unit.raw_mining, 10, "only the 4 units gold could not cover");
+    assert_eq!(unit.total_mining, 16, "the mine's cap is unchanged");
+}
+
+/// `mode == false` is "all or nothing" (`production_manager.cpp:617-633`): a
+/// partial reallocation is rolled back — the grown `type` is removed and the
+/// reduced sources are restored.
+#[test]
+fn cargo_reallocation_rolls_back_a_partial_swap() {
+    let (mut state, id, complex) = state_with_mine();
+    {
+        let unit = state.unit_mut(id).unwrap();
+        unit.raw_mining = 8;
+        unit.gold_mining = 8;
+        unit.total_mining = 16;
+    }
+
+    // The fuel cell offers at most 8 units: the request of 20 cannot be met.
+    let added = optimize_cargo_production(
+        &mut state,
+        TeamId::RED,
+        complex,
+        MiningKind::Fuel,
+        20,
+        false,
+    );
+
+    assert_eq!(added, 0);
+    let unit = state.unit(id).unwrap();
+    assert_eq!(
+        (
+            unit.raw_mining,
+            unit.gold_mining,
+            unit.fuel_mining,
+            unit.total_mining
+        ),
+        (8, 8, 0, 16),
+        "the partial conversion is rolled back"
+    );
+}
+
+/// `mode == true` keeps the partial reallocation: `OptimizeCargoProduction`
+/// returns what it could convert (`production_manager.cpp:631-632`).
+#[test]
+fn cargo_reallocation_keeps_a_partial_swap_in_mode_true() {
+    let (mut state, id, complex) = state_with_mine();
+    {
+        let unit = state.unit_mut(id).unwrap();
+        unit.raw_mining = 8;
+        unit.gold_mining = 8;
+        unit.total_mining = 16;
+    }
+
+    let added =
+        optimize_cargo_production(&mut state, TeamId::RED, complex, MiningKind::Fuel, 20, true);
+
+    assert_eq!(added, 8, "everything the fuel cell can hold");
+    let unit = state.unit(id).unwrap();
+    assert_eq!(unit.fuel_mining, 8);
+    assert_eq!(unit.gold_mining, 0, "gold paid for the whole growth");
+    assert_eq!(unit.raw_mining, 8);
+}
+
+/// `amount <= 0` reports "already satisfied" (`result = 1`,
+/// `production_manager.cpp:635-636`) and does not touch the allocation.
+#[test]
+fn cargo_reallocation_with_zero_amount_reports_satisfied() {
+    let (mut state, id, complex) = state_with_mine();
+    state.unit_mut(id).unwrap().raw_mining = 4;
+    state.unit_mut(id).unwrap().total_mining = 4;
+
+    assert_eq!(
+        optimize_cargo_production(&mut state, TeamId::RED, complex, MiningKind::Fuel, 0, false),
+        1
+    );
+    assert_eq!(
+        optimize_cargo_production(
+            &mut state,
+            TeamId::RED,
+            complex,
+            MiningKind::Fuel,
+            -3,
+            false
+        ),
+        1
+    );
+    let unit = state.unit(id).unwrap();
+    assert_eq!((unit.raw_mining, unit.fuel_mining), (4, 0));
+}
+
 #[test]
 fn balance_returns_the_requested_value_when_no_optimization_is_needed() {
     let (mut state, _id, complex) = state_with_mine();
