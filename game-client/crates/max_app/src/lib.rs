@@ -580,6 +580,7 @@ mod visual_types;
 pub(crate) use self::anim::is_hovering_unit;
 pub(crate) use self::anim::is_water_bobbing_unit;
 pub(crate) use self::boot::build_world_into;
+pub use self::types::fresh_match_seed;
 pub use self::types::AppConfig;
 pub use self::types::AppDigest;
 pub use self::types::AppMode;

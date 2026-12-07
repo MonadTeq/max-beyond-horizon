@@ -453,3 +453,28 @@ fn clan_bonuses_are_the_sc_clans_tradeoffs_in_oracle_order() {
         "no empty wrap lines: {lines:?}"
     );
 }
+
+/// Owner item 3 (`docs/analysis/owner-bugs-2026-12-07.md` §3): every "Start"
+/// creates a **fresh** match seed — C++ `Remote_RngSeed = time(nullptr)` at
+/// `GameManager_InitGame` (`game_manager.cpp:2983`). The setup used to keep the
+/// constant `0`, so every match generated the same ore/gold/fuel layout.
+///
+/// The two calls are separate `done()` transitions of fresh forms; the clock
+/// resolution of `SystemTime` (100 ns on Windows) makes the low 32 bits differ.
+#[test]
+fn starting_a_match_draws_a_fresh_seed() {
+    fn start_seed() -> u32 {
+        match GameSetupForm::default().done() {
+            SetupTransition::Start(setup) => setup.seed,
+            other => panic!("expected Start, got {other:?}"),
+        }
+    }
+
+    let first = start_seed();
+    let second = start_seed();
+
+    assert_ne!(
+        first, second,
+        "two new matches must not share the constant seed 0"
+    );
+}

@@ -182,7 +182,10 @@ pub(crate) async fn run_host(cli: &Cli) -> Result<()> {
         policy: cli.host_policy.unwrap_or_default(),
         session: HostSessionSettings {
             planet: game.planet,
-            seed: game.seed,
+            // A fresh host seed unless the operator pinned one with `--seed` —
+            // mirrors `networkmenu.cpp:188` (`Remote_RngSeed = time(nullptr)`).
+            // Guests receive it in packet 30 (`LobbyGameSettings::rng_seed`).
+            seed: cli.seed.unwrap_or_else(max_app::fresh_match_seed),
             raw: game.raw.value(),
             fuel: game.fuel.value(),
             gold: game.gold.value(),

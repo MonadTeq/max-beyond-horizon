@@ -237,6 +237,26 @@ impl AppConfig {
     }
 }
 
+/// Fresh match seed for a **new** match — C++ `Remote_RngSeed = time(nullptr)`
+/// (`game_manager.cpp:2980-2985`; network host `networkmenu.cpp:188`).
+///
+/// The entropy belongs to the app/setup layer: `max_core` stays wall-clock-free
+/// (HR-3.4) and always receives the seed explicitly ([`NewGameConfig::seed`]).
+/// The world generator and the simulation RNG are both seeded from the value
+/// (`boot.rs`), and `GameManager_PopulateMapWithResources` re-seeds from it
+/// (`game_manager.cpp:4739`), so the ore/gold/fuel layout is fresh per match.
+///
+/// Explicit seeds keep their meaning everywhere: `--seed`, tests and the
+/// headless QA/soak drivers pass one, and a save loaded from disk carries its own
+/// `rng_seed` with the map bytes (`saveload.cpp:493-497/825-829`) — the load is
+/// reproducible without calling this function.
+pub fn fresh_match_seed() -> u32 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_nanos() as u32)
+        .unwrap_or(0)
+}
+
 /// New local match parameters.
 ///
 /// [`Self::p2_reference`] — exactly the input of the P2 reference vector

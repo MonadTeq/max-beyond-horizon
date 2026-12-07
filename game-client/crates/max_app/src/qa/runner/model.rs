@@ -181,6 +181,12 @@ impl QaRunner {
         match transition {
             Transition::None => Ok(Flow::Continue),
             Transition::StartLocal(setup) => {
+                // Determinism of the QA/golden lane: a live "Start" draws a fresh
+                // match seed (`owner-bugs-2026-12-07.md` §3), so the headless driver
+                // pins the historical seed 0 the scenario bank and the golden frames
+                // were recorded with.
+                let mut setup = setup;
+                setup.seed = 0;
                 self.app
                     .start_local_game(&setup)
                     .map_err(|error| format!("start_local_game: {error}"))?;

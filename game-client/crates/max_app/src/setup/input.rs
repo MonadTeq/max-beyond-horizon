@@ -192,6 +192,14 @@ impl GameSetupForm {
             PlayMode::TurnBased | PlayMode::SimultaneousMoves | PlayMode::Unknown => {}
         }
 
+        // A new match gets a fresh seed — C++ `Remote_RngSeed = time(nullptr)` at
+        // `GameManager_InitGame` (`game_manager.cpp:2983`; the network host does the
+        // same in `networkmenu.cpp:188`). Both the world generator and the
+        // simulation RNG are seeded from it, so two matches no longer share one
+        // ore/gold/fuel layout (`owner-bugs-2026-12-07.md` §3). Explicit seeds
+        // (`--seed`, the QA/soak drivers, a loaded save) never pass through here.
+        self.setup.seed = crate::fresh_match_seed();
+
         SetupTransition::Start(Box::new(self.setup.clone()))
     }
     pub(crate) fn click(&mut self, x: i32, y: i32) -> SetupTransition {

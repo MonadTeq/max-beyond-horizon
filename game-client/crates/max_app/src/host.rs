@@ -187,6 +187,10 @@ pub struct HostSessionSettings {
     /// Planet (`ini_world_index`/`world_name`).
     pub planet: Planet,
     /// World RNG seed (`rng_seed`).
+    ///
+    /// A live host draws a fresh value at session creation unless `--seed` pins one
+    /// (`run::run_host`; C++ `networkmenu.cpp:188`). The `Default` keeps `0` for
+    /// deterministic tests and for callers that already chose a seed.
     pub seed: u32,
     /// Raw material level 0..=2.
     pub raw: u8,
