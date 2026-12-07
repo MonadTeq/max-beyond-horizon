@@ -1127,3 +1127,79 @@ fn a_foreign_projectile_is_not_frozen_while_the_foreign_team_is() {
         "no freeze outside Turn Based"
     );
 }
+
+/// Owner defect 2026-12-07 (batch b, item 2): the turn-close predicate must read the
+/// target's **base** `ATTRIB_SPEED`, exactly like the pursuit keep gate it mirrors
+/// (`UnitsManager_PursueEnemy`, `units_manager.cpp:3528-3530`).
+///
+/// The current `speed` field is zero once the enemy has spent its movement budget this
+/// tick, so the old test treated a mobile enemy that left the radar as "pursued blind"
+/// and held the turn close (`Access_AreTaskEventsPending` →
+/// [`GameState::unit_attack_ready_to_fire`]) waiting for a shot that `pursue_enemy`
+/// never fires.
+#[test]
+fn the_attack_ready_predicate_reads_the_base_speed_of_the_enemy() {
+    let (mut state, red, green) = tank_state();
+    state.ai.all_visible = true;
+
+    // The enemy is in range and its movement budget for this tick is spent.
+    let mut enemy = state.unit(green).expect("green tank").clone();
+    enemy.grid = Point::new(12, 10);
+    enemy.speed = 0;
+    enemy.orders = UnitOrder::Sentry;
+    enemy.state = UnitOrderState::ExecutingOrder;
+    state.write_unit(green, enemy);
+    assert!(
+        state
+            .unit(green)
+            .expect("green tank")
+            .base_values
+            .get_attribute(crate::unit_values::ATTRIB_SPEED)
+            > 0,
+        "a tank is mobile by its base values"
+    );
+
+    let mut pursuer = state.unit(red).expect("red tank").clone();
+    pursuer.orders = UnitOrder::MoveToAttack;
+    pursuer.state = UnitOrderState::ExecutingOrder;
+    pursuer.enemy_unit = Some(green);
+    pursuer.shots = pursuer
+        .base_values
+        .get_attribute(crate::unit_values::ATTRIB_ROUNDS) as u8;
+    pursuer.ammo = pursuer
+        .base_values
+        .get_attribute(crate::unit_values::ATTRIB_AMMO) as u8;
+    state.write_unit(red, pursuer);
+    state.update_visibility_status(false);
+
+    assert!(
+        state.unit(green).unwrap().is_visible_to_team(TeamId::RED),
+        "the target starts inside RED's scan coverage"
+    );
+    assert!(
+        state.unit_attack_ready_to_fire(state.unit(red).unwrap()),
+        "a visible in-range target keeps the turn close for its shot"
+    );
+
+    // The mobile enemy left the radar: no shot will follow, so the close must not wait.
+    let mut enemy = state.unit(green).expect("green tank").clone();
+    enemy.set_visible_to_team(TeamId::RED, false);
+    state.write_unit(green, enemy);
+
+    assert!(
+        !state.unit_attack_ready_to_fire(state.unit(red).unwrap()),
+        "an invisible mobile enemy is dropped by `pursue_enemy`, despite `speed == 0`"
+    );
+
+    // An immobile enemy (base `ATTRIB_SPEED == 0`) is pursued blind: the close waits.
+    let mut enemy = state.unit(green).expect("green tank").clone();
+    enemy
+        .base_values
+        .set_attribute(crate::unit_values::ATTRIB_SPEED, 0);
+    state.write_unit(green, enemy);
+
+    assert!(
+        state.unit_attack_ready_to_fire(state.unit(red).unwrap()),
+        "an immobile invisible target is still pursued"
+    );
+}

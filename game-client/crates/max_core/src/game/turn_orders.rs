@@ -200,6 +200,13 @@ impl GameState {
     /// attack position is inside `ATTRIB_RANGE`. A unit waiting on its delayed
     /// reaction (`MoveFinished`) is not counted: the reaction clears before the next
     /// turn, not inside this drain.
+    ///
+    /// "Immobile" is the **base** `ATTRIB_SPEED` (`GetBaseValues()->GetAttribute`,
+    /// `units_manager.cpp:3530`) — the same test as [`super::unit_order`]'s
+    /// `pursue_enemy`, not the current `speed` field, which drops to 0 once the unit
+    /// has spent its movement budget this tick. Reading the current value here made a
+    /// mobile enemy that left the radar look "pursued blind" and held the turn close
+    /// waiting for a shot that `pursue_enemy` never fires (owner defect 2026-12-07 b/2).
     pub(crate) fn unit_attack_ready_to_fire(&self, unit: &UnitInfo) -> bool {
         if self.disable_fire
             || unit.hits == 0
@@ -219,7 +226,11 @@ impl GameState {
         if enemy.hits == 0
             || enemy.team == unit.team
             || enemy.orders == UnitOrder::Idle
-            || (!enemy.is_visible_to_team(unit.team) && enemy.speed != 0)
+            || (!enemy.is_visible_to_team(unit.team)
+                && enemy
+                    .base_values
+                    .get_attribute(crate::unit_values::ATTRIB_SPEED)
+                    != 0)
         {
             return false;
         }

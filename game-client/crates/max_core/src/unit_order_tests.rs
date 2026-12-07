@@ -2830,3 +2830,87 @@ fn a_ground_pursuit_stops_when_the_aircraft_takes_off() {
         "`SP_FLAK` keeps `MOBILE_AIR_UNIT` in its valid targets: it must still fire"
     );
 }
+
+/// The owner defect 2026-12-07 (batch b, item 2): a pursuer must drop a **mobile**
+/// enemy that left the radar/visibility zone and must keep chasing an **immobile** one
+/// (a building/turret is pursued blind).
+///
+/// `UnitsManager_PursueEnemy`'s keep gate (`units_manager.cpp:3528-3530`) is
+/// `IsVisibleToTeam(team) || base ATTRIB_SPEED == 0`; the drop branch is
+/// `:3582-3593` (`SetEnemy(nullptr)`, `AWAIT`/`CLEAR_PATH`, `ScheduleDelayedTasks`).
+/// Both halves are already ported 1:1; this test freezes them so that a future change
+/// of the pursuit gates cannot silently reintroduce "chasing through the fog".
+#[test]
+fn the_pursuit_is_dropped_when_a_mobile_target_leaves_the_radar() {
+    // Mobile target, invisible: the order is dropped and the unit stays where it is.
+    let (mut state, hunter, enemy) = pursuit_against(
+        UnitType::Tank,
+        MOBILE_LAND_UNIT | SELECTABLE,
+        UnitType::Tank,
+        MOBILE_LAND_UNIT | SELECTABLE,
+    );
+    {
+        let mut unit = state.unit(enemy).expect("enemy").clone();
+        unit.set_visible_to_team(TeamId::RED, false);
+        state.write_unit(enemy, unit);
+    }
+    assert!(
+        state
+            .unit(enemy)
+            .unwrap()
+            .base_values
+            .get_attribute(ATTRIB_SPEED)
+            > 0,
+        "the target is mobile: it must be dropped in the fog"
+    );
+
+    state.tick();
+
+    let hunter_unit = state.unit(hunter).expect("pursuer");
+    assert_eq!(
+        (hunter_unit.orders, hunter_unit.state),
+        (UnitOrder::Await, UnitOrderState::ClearPath),
+        "a mobile enemy out of sight ends the pursuit"
+    );
+    assert_eq!(hunter_unit.enemy_unit, None, "`SetEnemy(nullptr)`");
+    assert_eq!(
+        hunter_unit.grid,
+        Point::new(10, 10),
+        "the unit must not walk into the fog after the target"
+    );
+
+    // Immobile target (a turret), invisible: the pursuit is kept — pursued blind.
+    let (mut state, hunter, turret) = pursuit_against(
+        UnitType::Tank,
+        MOBILE_LAND_UNIT | SELECTABLE,
+        UnitType::GunTurret,
+        crate::enums::unit_flags::STATIONARY | SELECTABLE,
+    );
+    {
+        let mut unit = state.unit(turret).expect("turret").clone();
+        unit.set_visible_to_team(TeamId::RED, false);
+        state.write_unit(turret, unit);
+    }
+    assert_eq!(
+        state
+            .unit(turret)
+            .unwrap()
+            .base_values
+            .get_attribute(ATTRIB_SPEED),
+        0,
+        "a turret is immobile: `GetBaseValues()->GetAttribute(ATTRIB_SPEED) == 0`"
+    );
+
+    state.tick();
+
+    assert_eq!(
+        state.unit(hunter).expect("pursuer").enemy_unit,
+        Some(turret),
+        "an immobile enemy is pursued without visibility"
+    );
+    assert_ne!(
+        state.unit(hunter).expect("pursuer").orders,
+        UnitOrder::Await,
+        "the pursuit of an immobile enemy is kept"
+    );
+}
