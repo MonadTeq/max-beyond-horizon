@@ -30,7 +30,7 @@ use max_core::enums::{unit_flags, Surface, UnitOrder, UnitOrderState, UnitType};
 use max_core::unit::UnitInfo;
 use max_core::universe::StateRef;
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
-use max_render::text::{draw_text_gnw_shadowed, GnwFont, GnwFontId};
+use max_render::text::{draw_text_gnw_outlined, GnwFont, GnwFontId};
 use max_render::viewport::{Viewport, MAP_TILE_PIXELS};
 
 use crate::panels::UiPalette;

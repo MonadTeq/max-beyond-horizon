@@ -141,6 +141,14 @@ pub fn unit_ready_label(
 /// to the font). `Text_SplitText` also hyphenates a single word wider than the box —
 /// the port leaves such a word on its own row and clips it; the completion labels
 /// and unit names consist of shorter words, for which both paths are identical.
+///
+/// Every row is drawn with [`draw_text_gnw_outlined`] — `Text_Blit` with the
+/// `GNW_TEXT_OUTLINE` flag (`text.cpp:492-495`): the black copy at `(+1,+1)` and
+/// the **solid** fill on top (`:521-523`), exactly `GNW_TEXT_OUTLINE | 0x1F` of
+/// `DrawMap_RenderNamesDisplay` (`drawmap.cpp:756/769`). The relief primitive
+/// (`draw_text_gnw_shadowed`, `Text_TextLine`) hollows the glyph when
+/// `outline == shadow`, which turned the green completion label into outline-only
+/// text (owner bug 2026-12-07 item 5); it stays the button-label primitive.
 pub(crate) fn draw_map_label(
     frame: &mut RgbaBuffer,
     text: &str,
@@ -200,17 +208,9 @@ pub(crate) fn draw_map_label(
         } else if !row.is_empty() {
             let x = text_area.ulx + (text_area.width - width) / 2;
 
-            painted += draw_text_gnw_shadowed(
-                frame,
-                x,
-                y,
-                font,
-                row,
-                color,
-                palette.rgba(COLOR_BLACK),
-                palette.rgba(COLOR_BLACK),
-            )
-            .max(0) as u32;
+            painted +=
+                draw_text_gnw_outlined(frame, x, y, font, row, color, palette.rgba(COLOR_BLACK))
+                    .max(0) as u32;
         }
 
         y += font_height;
@@ -307,14 +307,13 @@ pub(crate) fn draw_clipped_row(
     let height = (font.height() + 1).min(text_area.height.max(1));
     let mut boxed = RgbaBuffer::new(text_area.width as u32, height as u32);
 
-    draw_text_gnw_shadowed(
+    draw_text_gnw_outlined(
         &mut boxed,
         0,
         0,
         font,
         text,
         color,
-        palette.rgba(COLOR_BLACK),
         palette.rgba(COLOR_BLACK),
     );
 

@@ -141,6 +141,33 @@ fn factory_with_a_produced_unit_shows_the_label() {
         painted > plain,
         "зелёная надпись не нарисована: {painted} против {plain} пикселей"
     );
+
+    // The fill is solid — `Text_Blit` with `GNW_TEXT_OUTLINE` (`text.cpp:492-495`):
+    // the black copy at `(+1,+1)` and the fill on top. A green pixel with green
+    // neighbours to the right and below is a glyph interior; the old relief
+    // (`draw_text_gnw_shadowed` with `outline == shadow == black`) blackens every
+    // interior pixel of a stroke, so no such pixel would exist.
+    let mut interior = 0usize;
+    let is_green = |frame: &RgbaBuffer, x: i32, y: i32| {
+        frame
+            .get(x, y)
+            .is_some_and(|pixel| (pixel.r, pixel.g, pixel.b) == (green.r, green.g, green.b))
+    };
+    for y in 0..with_label.height() as i32 {
+        for x in 0..with_label.width() as i32 {
+            if is_green(&with_label, x, y)
+                && is_green(&with_label, x + 1, y)
+                && is_green(&with_label, x, y + 1)
+            {
+                interior += 1;
+            }
+        }
+    }
+    assert!(
+        interior > 0,
+        "the label fill is hollowed: no green glyph interior pixel was found"
+    );
+
     assert!(
         unit_ready_label(
             app.state_ref(),
