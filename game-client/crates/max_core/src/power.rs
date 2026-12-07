@@ -55,7 +55,10 @@
 //! * before a switched-off power source is given up, the complex tries to
 //!   allocate the missing fuel by converting raw/gold mining into fuel mining
 //!   (`OptimizeCargoProduction(CARGO_FUEL, …)`, `production_manager.cpp:642-664`,
-//!   `:849-861`) — see [`settle_producers`];
+//!   `:849-861`) — see [`settle_producers`]; every other negative balance is
+//!   re-balanced the same way (`OptimizeCargoProduction(CARGO_MATERIALS/-GOLD, …)`,
+//!   `production_manager.cpp:851-861`) before a factory is paused or the comm
+//!   tower is switched off;
 //! * C++ does not turn **consumers** disabled due to a deficit back on itself —
 //!   the player (`UnitsManager_Popup_OnClick_PowerOn`) or the AI does that; the port
 //!   repeats this rule, while generators recover automatically;

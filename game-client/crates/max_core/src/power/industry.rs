@@ -112,21 +112,23 @@ pub(crate) fn optimize_complex(
             break;
         };
 
-        // `CheckPowerNeed(0)` → `OptimizeCargoProduction(CARGO_FUEL, -total.fuel,
-        // false)` (`production_manager.cpp:849-857`): a fuel deficit of the
-        // enabled producers is first balanced by reallocating the complex's
-        // mining (raw/gold → fuel); only if that yields nothing are consumers
-        // switched off. `settle_producers` already allocates the fuel of the
-        // planned producers, so this path covers the remaining cases.
-        if shortage == Shortage::Fuel && totals.fuel < 0 {
-            let added = crate::alloc::optimize_cargo_production(
-                state,
-                team,
-                complex,
-                MiningKind::Fuel,
-                -totals.fuel,
-                false,
-            );
+        // `production_manager.cpp:849-861`: every iteration of the debt loop first
+        // tries to re-balance the negative resource by reallocating the complex's
+        // mining — raw, fuel and gold alike (`OptimizeCargoProduction(CARGO_MATERIALS
+        // / -FUEL / -GOLD, -total, false)`). Only a deficit the miner cannot cover
+        // falls through to pausing the industry or switching consumers off.
+        // `settle_producers` already allocates the fuel of the planned producers,
+        // so the fuel arm covers the remaining cases.
+        let reallocation = match shortage {
+            Shortage::Raw if totals.raw < 0 => Some((MiningKind::Raw, -totals.raw)),
+            Shortage::Fuel if totals.fuel < 0 => Some((MiningKind::Fuel, -totals.fuel)),
+            Shortage::Gold if totals.gold < 0 => Some((MiningKind::Gold, -totals.gold)),
+            _ => None,
+        };
+
+        if let Some((kind, amount)) = reallocation {
+            let added =
+                crate::alloc::optimize_cargo_production(state, team, complex, kind, amount, false);
 
             if added > 0 {
                 totals = complex_totals(state, team, complex);
