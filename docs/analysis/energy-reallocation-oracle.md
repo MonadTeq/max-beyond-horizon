@@ -32,7 +32,7 @@ what to change.
 | Power deficit = `total.power < 0` | `production_manager.cpp:84-160` (sum), `access.cpp:912-934`, `cargo.cpp:70-138`; producers/consumers per `cargo.cpp:183-271` | `power/totals.rs:233-252` `complex_totals`, `alloc.rs:715-752` `update_resources_total` | correct (do not touch) |
 | Producer plan (`count=3` formulas) | `production_manager.cpp:481-549` `OptimizePowerProduction` | `power/industry.rs:22-62` `plan_power_production` | correct, incl. the residual stage (previously missing, now present) |
 | Producer on/off + order | `production_manager.cpp:164-197, 551-562` | `power/producers.rs:67-198` `settle_producers` + `set_producer_order` | correct; generators cut first on a fuel shortfall (`producers.rs:158-166`) |
-| Fuel reallocation (the swap) | `production_manager.cpp:564-640` `OptimizeCargoProduction` + `:247-306` `SwapProduction`; low-level `allocmenu.cpp:438-523` | `alloc.rs:523-551` `optimize_cargo_production`, `:369-442` `optimize_masked` | **priority diverges** — port is raw-first (`alloc.rs:432-434`), oracle `SwapProduction` is gold-first (`:603-611`) — §5, §8.1 |
+| Fuel reallocation (the swap) | `production_manager.cpp:564-640` `OptimizeCargoProduction` + `:247-306` `SwapProduction`; low-level `allocmenu.cpp:438-523` | `alloc_swap.rs` `optimize_cargo_production`/`swap_production`, `alloc.rs:369-442` `optimize_masked` | **aligned** — the swap path is gold-first (`alloc_swap.rs`, `:603-611`); the free-capacity step keeps raw→fuel→gold (`alloc.rs:432-434`) — §5, §8.3.1 |
 | Consumer shutdown order | `production_manager.cpp:877-881` RESEARCH → GREENHSE → COMMTWR → constructions → MININGST | `power/totals.rs:162-166`, `power/industry.rs:166-239` | correct |
 | "not enough energy" message | `961d`/`b215` + `7a37`/`f814` ("power"); `0aea`/`ff10` ("fuel"); `production_manager.cpp:308-364, 382-463, 677-711` | `power/industry.rs:363-427` `compose_message`, `production/build_rules.rs:424-439` | present; `BuildError::NotEnoughPower` text is port-specific (§7.2) |
 
@@ -341,6 +341,11 @@ Two outcomes:
 - **DOS = raw-first** (owner correct) → the port is already right, and the Klei
   `SwapProduction` sequence is a porting artifact to ignore (the owner's brief wins).
 
+**Resolved — see the “RE confirmation” section (after §8.3): the DOS binary is gold-first.** The
+Klei `SwapProduction` order (`:603-611`) is faithful to the original; the owner's raw-first claim
+describes the low-level `Allocator::Optimize` free-capacity loop (`allocmenu.cpp:507-509`), not the
+observable reallocation priority. The port must be changed to sacrifice gold before raw.
+
 ### 8.2 Already correct after the previous fix (do not touch)
 
 - The deficit loop reallocates **raw, fuel and gold** (`power/industry.rs:122-137`), not just
@@ -354,9 +359,11 @@ Two outcomes:
 
 ### 8.3 Remaining divergences to review after §8.1 is settled
 
-1. **Priority** (§8.1): the only substantive item. Depending on the DOS verdict, change
-   `alloc.rs` `optimize_masked` (`:432-434`) to convert gold before raw for a fuel target, or
-   leave it.
+1. **Priority** (§8.1, settled by the RE confirmation section): implement the swap as
+   gold-first — `optimize_cargo_production` (`alloc.rs:523-551`) must sacrifice gold before raw for
+   a fuel target once free capacity is exhausted (add the `SwapProduction(type, CARGO_GOLD)` step
+   before `SwapProduction(type, CARGO_MATERIALS)`). `optimize_masked` (`:432-434`) keeps its
+   raw→fuel→gold order.
 2. **Producer re-plan cadence.** C++ `CheckPowerNeed(0)` re-plans producers on **every** loop
    iteration (`production_manager.cpp:849`); the port runs `settle_producers` once at the start
    of `optimize_complex` (`power/industry.rs:99`) and folds re-planning into its internal
@@ -367,6 +374,81 @@ Two outcomes:
    producer plan up front in `settle_producers` and does not re-attempt per-consumer. If the DOS
    verdict or a repro shows a missed "Cannot turn X on, fuel needed." line, port
    `SatisfyPowerDemand` as a per-shutdown hook.
+
+---
+
+## RE confirmation — the swap priority in the DOS binary
+
+Author: Reverse Engineer (DeepSeek v4 Pro). 2026-12-07. Source: the flat image
+`origins/max-original-dasm/maxrun.flat` (base `0x10000`, the address space of
+`functions-named.csv`), disassembled with Capstone 5 (x86, 32-bit). Watcom register calling
+convention: EAX = `this`, EDX = arg1, EBX = arg2, ECX = arg3. The oracles were read, not modified.
+
+### Verdict: **gold-first**
+
+The DOS `OptimizeCargoProduction` reduces **gold (`CARGO_GOLD = 0x40`) first**, then raw
+(`CARGO_MATERIALS = 0x80`), then fuel (`CARGO_FUEL = 0x20`). This is exactly the Klei
+`SwapProduction` sequence (`production_manager.cpp:603-611`), **not** the owner's raw-first brief
+and **not** the low-level `Allocator::Optimize` order (`allocmenu.cpp:507-509`). The port's current
+raw-first conversion therefore does not reproduce the original.
+
+### Function identification
+
+| Function | DOS address (flat VA) | size | Identified by |
+|---|---|---|---|
+| `OptimizeCargoProduction` | `fcn.00040d25` | `0x252` | Called from the deficit loop of `OptimizeProduction` (`fcn.00041ea3`) with `type` = `0x80`/`0x20`/`0x40` (raw→fuel→gold at `:41fd3`/`:41ff9`/`:4201f`); body = free-capacity gate → `AllocMenu_Optimize` (`0x168e0`) → `ChangeProduction` (`fcn.00040a0a`) → three `SwapProduction` calls → rollback, matching `production_manager.cpp:564-640`. |
+| `SwapProduction` | `fcn.00040b47` | `0x1de` | Guard `increase != reduce && amount > 0` (`:40b68-40b74`); two `switch`es on `0x40`/`0x80`/`0x20`; calls `FreeUpProductionCapacity` (`fcn.00040aa5`) + `AllocMenu_Optimize`, matching `:247-306`. |
+
+Constant confirmation (dual): `enums.hpp:230-232` `CARGO_FUEL = 0x20`, `CARGO_GOLD = 0x40`,
+`CARGO_MATERIALS = 0x80`; and `Cargo::Get` (`fcn.0004098c`) maps `0x40`→field 0 (gold),
+`0x80`→field 2 (raw), `0x20`→field 4 (fuel).
+
+### The three `SwapProduction` calls in `OptimizeCargoProduction`
+
+```text
+0x40e39  mov  ecx,[ebp-8]      ; amount
+0x40e3c  mov  ebx,0x40         ; CARGO_GOLD        ← reduced FIRST
+0x40e41  mov  edx,[ebp-0xc]    ; type (the target)
+0x40e44  mov  eax,[ebp-0x10]   ; this
+0x40e47  call 0x40b47          ; SwapProduction(type, CARGO_GOLD, amount) → reduced_gold_mining
+
+0x40e55  mov  ecx,[ebp-8]      ; amount -= reduced_gold_mining
+0x40e58  mov  ebx,0x80         ; CARGO_MATERIALS   ← reduced SECOND
+0x40e5d  mov  edx,[ebp-0xc]
+0x40e60  mov  eax,[ebp-0x10]
+0x40e63  call 0x40b47          ; SwapProduction(type, CARGO_MATERIALS, amount) → reduced_raw_mining
+
+0x40e71  mov  ecx,[ebp-8]      ; amount -= reduced_raw_mining
+0x40e74  mov  ebx,0x20         ; CARGO_FUEL        ← reduced THIRD (no-op for a fuel target)
+0x40e79  mov  edx,[ebp-0xc]
+0x40e7c  mov  eax,[ebp-0x10]
+0x40e7f  call 0x40b47          ; SwapProduction(type, CARGO_FUEL, amount) → reduced_fuel_mining
+```
+
+Raw bytes at the three sites are three `mov ebx, imm32` with the cargo constant, each immediately
+before `call 0x40b47`: `bb 40 00 00 00` (`0x40e3c`), `bb 80 00 00 00` (`0x40e58`),
+`bb 20 00 00 00` (`0x40e74`). The rollback block repeats the same order — `mov ecx,0x40/0x80/0x20`
+and `mov edx,0x40/0x80/0x20` at `:40ee0`/`:40efd`/`:40f1a` — matching `production_manager.cpp:621-623`.
+
+The outer deficit loop of `OptimizeProduction` (`fcn.00041ea3`) uses a **different** order —
+`0x80`→`0x20`→`0x40` (raw→fuel→gold at `:41fd3`/`:41ff9`/`:4201f`). That loop only *picks which
+deficient resource to grow*; it does not choose which resource to sacrifice. The sacrifice order is
+the `SwapProduction` sequence above.
+
+### Priority for the port
+
+The original is **gold-first**: for a fuel shortfall the complex sacrifices **gold mining first,
+then raw mining**. The port's `optimize_cargo_production` (`alloc.rs:523-551`) collapses the whole
+`OptimizeCargoProduction` + `SwapProduction` into one `AllocMenu_Optimize` pass
+(`optimize_masked`, `alloc.rs:369-442`), whose low-level conversion order is raw→fuel→gold
+(`alloc.rs:432-434`, faithful to `allocmenu.cpp:507-509`). That reproduces the free-capacity path but
+not the swap path.
+
+To reproduce the original, `optimize_cargo_production` must sacrifice **gold before raw** once free
+capacity is exhausted — i.e. implement the `SwapProduction(type, CARGO_GOLD)` step before
+`SwapProduction(type, CARGO_MATERIALS)` (or otherwise order the reduction gold-first for a fuel
+target). The low-level `optimize_masked` order (raw→fuel→gold) stays as it is; it is the free-capacity
+conversion, not the sacrifice priority.
 
 ---
 
