@@ -345,7 +345,8 @@ pub(crate) fn add_casualty(state: &mut GameState, team: TeamId, unit_type: UnitT
 /// 3. `Access_DestroyGroundCovers(unit)` — road/site under the rubble;
 /// 4. `UnitsManager_DestroyUnit(unit, mode)`;
 /// 5. `Access_DestroyUtilities(grid, true, …, false, false)` for a `BUILDING`/
-///    `STANDALONE` unit, an **unfinished** `ORDER_BUILD` (`build_time != 0`) and an
+///    `STANDALONE` unit, a **mid-construction** builder (`build_time != 0` and a
+///    non-empty queue, in any order the death window leaves behind) and an
 ///    `ORDER_CLEAR`; a dying `CONSTRCT` moves the cell to the tape anchor and its
 ///    small rubble becomes `LRGRUBLE` there (`units_manager.cpp:3761-3774`);
 /// 6. `UnitsManager_DeployUnit(rubble_type, team, …, Randomizer_Generate(image_count))`
@@ -407,15 +408,35 @@ pub(crate) fn build_clearing(
 
     // `Access_DestroyUtilities(unit_grid, true, !skip_rubble_removal, false, false)`
     // (`units_manager.cpp:3759-3778`): the slab/tapes are removed under a fixed
-    // structure, under an **unfinished** construction (`ORDER_BUILD` with a non-zero
-    // `build_time`, the `is_build_unfinished` captured before `DestroyUnit`) and
-    // under a bulldozer's `ORDER_CLEAR`. `STANDALONE` — 1×1 structures with their
-    // own site, so the condition does not reduce to the footprint.
+    // structure, under an **unfinished** construction (the `is_build_unfinished`
+    // captured before `DestroyUnit`, `:3654-3656`) and under a bulldozer's
+    // `ORDER_CLEAR`. `STANDALONE` — 1×1 structures with their own site, so the
+    // condition does not reduce to the footprint.
+    //
+    // The order test is deliberately **not** part of this predicate. A `CONSTRCT`
+    // spends the tape **enter** animation in `AwaitTapePositioning`/
+    // `TapePositioningInit` (`unitinfo.cpp:2784-2785`) with a still non-zero
+    // `build_time`, and `RestoreOrders` (`unitinfo.cpp:3783-3794`) returns the dead
+    // builder to that order. During the explosion animation the dead builder keeps
+    // processing the order (`UnitsManager_ProcessOrder`, `units_manager.cpp:3268`
+    // only flags `OrdersPending` for `ORDER_STATE_DESTROY`; `PositionInTape`,
+    // `unitinfo.cpp:4414-4441`), so a second `RestoreOrders` resets it to
+    // `ORDER_AWAIT` before `UnitsManager_BuildClearing` runs at the explosion
+    // midpoint — both in the oracle and in the port. The queue and the non-zero
+    // `build_time` are the only invariant that spans every such window: completion
+    // (`SpawnNewUnit`) and cancellation (`CancelBuilding`) both zero `build_time`,
+    // so the leave window of a finished site stays excluded.
+    //
+    // The Klei Oracle does not clear the site in the enter window (its condition
+    // requires `ORDER_BUILD`); the owner accepted this as a deliberate improvement
+    // over the oracle, not a bit-for-bit correction.
+    let unfinished = unit.build_time != 0 && !unit.build_list.is_empty();
+
     let mut rubble_grid = grid;
 
     if unit.is_quad()
         || flags & crate::enums::unit_flags::STANDALONE != 0
-        || (unit.orders == UnitOrder::Build && unit.build_time != 0)
+        || unfinished
         || unit.orders == UnitOrder::Clear
     {
         // `units_manager.cpp:3761-3774`: a dying `CONSTRCT` may stand in a corner of
@@ -423,12 +444,13 @@ pub(crate) fn build_clearing(
         // footprint. The utilities are removed and the rubble is placed at the
         // tape's anchor cell, re-classified from the tape's own surface.
         if unit.unit_type == UnitType::Constructor
-            && unit.orders == UnitOrder::Build
+            && unfinished
             && rubble_type == Some(UnitType::SmallRubble)
         {
-            if let Some(utility) = crate::production::construction_utility(state, team, grid)
-                .and_then(|utility_id| state.unit(utility_id))
-                .cloned()
+            if let Some(utility) =
+                crate::production::construction_utility_for_builder(state, team, unit_id, grid)
+                    .and_then(|utility_id| state.unit(utility_id))
+                    .cloned()
             {
                 rubble_grid = utility.grid;
                 rubble_type = if is_fully_land_covered(state, rubble_grid, utility.flags) {

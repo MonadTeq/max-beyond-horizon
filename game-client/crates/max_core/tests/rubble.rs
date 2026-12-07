@@ -404,6 +404,178 @@ fn dying_constructor_clears_the_construction_site_and_leaves_large_rubble() {
     assert_eq!(rubble.grid, site, "rubble stands on the tape anchor");
 }
 
+/// The tape **enter** window. `UnitInfo::StartBuilding` (`unitinfo.cpp:2784-2785`)
+/// puts a `CONSTRCT` into `ORDER_AWAIT_TAPE_POSITIONING`/`TAPE_POSITIONING_INIT`
+/// before `PositionInTape` restores `ORDER_BUILD`; a lethal hit there records
+/// `prior_orders == AwaitTapePositioning`, so `RestoreOrders`
+/// (`unitinfo.cpp:3783-3794`) returns the dead builder to that order and the
+/// oracle's `ORDER_BUILD` test misses the site. The port treats a non-empty queue
+/// with a non-zero `build_time` as unfinished construction — the order itself is
+/// reset to `AWAIT` by the dead builder's own `PositionInTape` before the clearing
+/// runs, so it cannot carry the evidence. This is a deliberate, owner-approved
+/// improvement over the oracle.
+#[test]
+fn dying_constructor_in_the_tape_enter_window_clears_the_site() {
+    let mut state = state();
+    let (builder, site) = builder_on_site(
+        &mut state,
+        UnitType::Constructor,
+        UnitType::TrainingHall,
+        Point::new(10, 10),
+    );
+
+    // `BuildOrder` already fixed the remainder and the queue head; the builder now
+    // enters the tape (the site stands at the anchor).
+    state.set_order(
+        builder,
+        UnitOrder::AwaitTapePositioning,
+        UnitOrderState::TapePositioningInit,
+    );
+    {
+        let unit = state.snapshot().unit(builder).expect("builder").clone();
+        assert_eq!(unit.orders, UnitOrder::AwaitTapePositioning);
+        assert_eq!(unit.state, UnitOrderState::TapePositioningInit);
+        assert!(unit.build_time > 0, "the order fixed a non-zero build_time");
+        assert_eq!(unit.build_list, vec![UnitType::TrainingHall]);
+        assert_eq!(unit.grid, site, "the builder stands on the site anchor");
+    }
+
+    for unit_type in [
+        UnitType::LargeTape,
+        UnitType::LargeCones,
+        UnitType::LargeSlab,
+    ] {
+        assert_eq!(units_of(&state, unit_type).len(), 1);
+    }
+
+    state.update_visibility_status(false);
+    kill(&mut state, builder);
+
+    assert!(
+        tick_until(&mut state, |state| state.snapshot().unit(builder).is_none()),
+        "the dead builder is removed by BuildClearing"
+    );
+
+    for unit_type in [
+        UnitType::LargeTape,
+        UnitType::LargeCones,
+        UnitType::LargeSlab,
+    ] {
+        assert!(
+            units_of(&state, unit_type).is_empty(),
+            "{unit_type:?} must be removed with the dead builder"
+        );
+    }
+
+    assert!(
+        units_of(&state, UnitType::SmallRubble).is_empty(),
+        "the constructor's small rubble is promoted to LRGRUBLE at the tape anchor"
+    );
+    let rubble = units_of(&state, UnitType::LargeRubble);
+    assert_eq!(rubble.len(), 1, "large rubble at the site anchor");
+    let rubble = state.snapshot().unit(rubble[0]).expect("rubble");
+    assert_eq!(rubble.grid, site, "rubble stands on the tape anchor");
+}
+
+/// The **leave** window after a completed construction must not clear the site:
+/// `TapePositioningDeinit` runs with `build_time == 0` and an empty queue
+/// (`UnitInfo::SpawnNewUnit` clears both), so the broadened "unfinished" term stays
+/// false and the finished building's tape/cones/slab survive the builder.
+#[test]
+fn dying_constructor_leaving_a_finished_site_keeps_the_site() {
+    let mut state = state();
+    let (builder, site) = builder_on_site(
+        &mut state,
+        UnitType::Constructor,
+        UnitType::TrainingHall,
+        Point::new(10, 10),
+    );
+
+    {
+        let mut unit = state.snapshot().unit(builder).expect("builder").clone();
+        unit.grid = site;
+        unit.build_time = 0;
+        unit.build_list.clear();
+        state.write_unit(builder, unit);
+    }
+    state.set_order(
+        builder,
+        UnitOrder::AwaitTapePositioning,
+        UnitOrderState::TapePositioningDeinit,
+    );
+
+    state.update_visibility_status(false);
+    kill(&mut state, builder);
+
+    assert!(
+        tick_until(&mut state, |state| state.snapshot().unit(builder).is_none()),
+        "the dead builder is removed by BuildClearing"
+    );
+
+    for unit_type in [
+        UnitType::LargeTape,
+        UnitType::LargeCones,
+        UnitType::LargeSlab,
+    ] {
+        assert_eq!(
+            units_of(&state, unit_type).len(),
+            1,
+            "{unit_type:?} belongs to the finished site and must stay"
+        );
+    }
+}
+
+/// The CONSTRCT anchor search is **parent-first** (`8e0450ba`'s cancel cleanup,
+/// `unit_order/tape.rs`): a cell-only lookup misses the tape when the builder's
+/// cell has drifted off the site footprint, and the site would survive the dead
+/// builder even in the `ORDER_BUILD` case.
+#[test]
+fn dying_constructor_off_the_site_cell_clears_the_parented_site() {
+    let mut state = state();
+    let (builder, site) = builder_on_site(
+        &mut state,
+        UnitType::Constructor,
+        UnitType::TrainingHall,
+        Point::new(10, 10),
+    );
+
+    // Drift two cells away from the anchor: outside the 2×2 tape, so only the
+    // `parent_unit` link can find the site.
+    let drifted = Point::new(site.x - 2, site.y);
+    {
+        let mut unit = state.snapshot().unit(builder).expect("builder").clone();
+        unit.grid = drifted;
+        state.write_unit(builder, unit);
+    }
+
+    state.update_visibility_status(false);
+    kill(&mut state, builder);
+
+    assert!(
+        tick_until(&mut state, |state| state.snapshot().unit(builder).is_none()),
+        "the dead builder is removed by BuildClearing"
+    );
+
+    for unit_type in [
+        UnitType::LargeTape,
+        UnitType::LargeCones,
+        UnitType::LargeSlab,
+    ] {
+        assert!(
+            units_of(&state, unit_type).is_empty(),
+            "{unit_type:?} must be found through the builder parent, not the cell"
+        );
+    }
+
+    let rubble = units_of(&state, UnitType::LargeRubble);
+    assert_eq!(rubble.len(), 1, "large rubble at the site anchor");
+    let rubble = state.snapshot().unit(rubble[0]).expect("rubble");
+    assert_eq!(
+        rubble.grid, site,
+        "the rubble is placed on the tape anchor, not where the builder drifted"
+    );
+}
+
 /// The `ENGINEER` variant: a 1×1 site (`SMLTAPE`/`SMLCONES`/`SMLSLAB`) of a
 /// smaller structure is removed the same way; an engineer leaves `SMLRUBLE`
 /// (the `CONSTRCT` anchor promotion does not apply to it).

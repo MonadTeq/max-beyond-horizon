@@ -63,6 +63,38 @@ pub(crate) fn construction_utility(state: &GameState, team: TeamId, site: Point)
     })
 }
 
+/// The team's site tape for `builder` — the build-clearing lookup, parent-first
+/// with the cell search of [`construction_utility`] as the fallback.
+///
+/// The tape is the builder's `parent_unit` child (`deploy_construction_site`), so the
+/// parent link stays valid even when the builder's cell has drifted off the site
+/// footprint. `UnitsManager_BuildClearing` (`units_manager.cpp:3761-3774`) and the
+/// cancel cleanup (`unit_order/tape.rs`, introduced by `8e0450ba`) both rely on the
+/// same anchor; a cell-only lookup could miss it and leave the site behind while the
+/// cancel path removed it.
+pub(crate) fn construction_utility_for_builder(
+    state: &GameState,
+    team: TeamId,
+    builder: UnitId,
+    site: Point,
+) -> Option<UnitId> {
+    let parented = state
+        .unit_ids_in_order()
+        .into_iter()
+        .filter_map(|id| state.unit(id))
+        .find(|candidate| {
+            candidate.team == team
+                && candidate.parent_unit == Some(builder)
+                && matches!(
+                    candidate.unit_type,
+                    UnitType::LargeTape | UnitType::SmallTape
+                )
+        })
+        .map(|candidate| candidate.id);
+
+    parented.or_else(|| construction_utility(state, team, site))
+}
+
 /// Place a construction site — a port of `DeployConstructionSiteUtilities` +
 /// `PrepareConstructionSite` at `site`.
 ///

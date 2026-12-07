@@ -221,7 +221,16 @@ pub(crate) fn position_in_tape(state: &mut GameState, unit: &mut UnitInfo, move_
             // utilities are removed here, after the drive-back, because the tape
             // anchored the DEINIT/LEAVE sprite shift
             // (`max_app::buildsite::tape_center_offset`).
-            if unit.unit_type == UnitType::Constructor
+            //
+            // `hits > 0`: `CancelBuilding` is a transition of a live builder. A
+            // builder that **dies** in the leave window keeps processing the order
+            // (`UnitsManager_ProcessOrder` only flags `OrdersPending` for
+            // `ORDER_STATE_DESTROY`), and the second `RestoreOrders` resets its order
+            // to `AWAIT` — that must not be mistaken for a cancellation, or the
+            // finished building's tape/cones would be removed by a dead unit
+            // (`BuildClearing` keeps them: `build_time == 0`, empty queue).
+            if unit.hits > 0
+                && unit.unit_type == UnitType::Constructor
                 && unit.orders == UnitOrder::Await
                 && unit.build_list.is_empty()
             {
