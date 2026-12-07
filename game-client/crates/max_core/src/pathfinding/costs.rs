@@ -80,6 +80,62 @@ pub(crate) fn block_cell(costs: &mut [u8; MAP_TILES], grid: Point, value: u8) {
     }
 }
 
+/// The cells a unit can actually reach over the access cost map — the
+/// `PathFill` result of C++ `TransporterMap::Search`
+/// (`transportermap.cpp:43-89`, `PathFill::Fill`).
+///
+/// The C++ `TransporterMap` flood-fills once and answers `Search(site)` in O(1);
+/// a per-cell `find_ground_path` call would run a separate A* for every candidate
+/// of the `TaskAutoSurvey` scan. This is the same connectivity decision with the
+/// **same** `AccessModifier_*` flags as the following `Paths_RequestPath`, so a
+/// cell is a candidate only when the move path request can actually reach it.
+pub(crate) struct ReachableMap {
+    cells: [bool; MAP_TILES],
+}
+
+impl ReachableMap {
+    /// Flood-fills from `unit.grid`, exactly like `PathFill::Fill`
+    /// (`pathfill.cpp`): the start is always reached, a neighbour only when its
+    /// `AccessMap` entry is passable (`costs != 0`).
+    pub(crate) fn new(state: &GameState, unit: &UnitInfo, flags: u32) -> Self {
+        let costs = build_access_costs(state, unit, flags);
+        let mut cells = [false; MAP_TILES];
+        let Some(start) = tile_index(unit.grid) else {
+            return Self { cells };
+        };
+
+        cells[start] = true;
+        let mut queue = VecDeque::from([start]);
+
+        while let Some(index) = queue.pop_front() {
+            let x = (index % MAP_WIDTH as usize) as i16;
+            let y = (index / MAP_WIDTH as usize) as i16;
+
+            for direction in 0..8usize {
+                let offset = DIRECTION_OFFSETS[direction];
+                let next = Point::new(x + offset.x, y + offset.y);
+                let Some(next_index) = tile_index(next) else {
+                    continue;
+                };
+
+                if cells[next_index] || costs[next_index] == 0 {
+                    continue;
+                }
+
+                cells[next_index] = true;
+                queue.push_back(next_index);
+            }
+        }
+
+        Self { cells }
+    }
+
+    /// Whether the flood fill reached `site` — `TransporterMap::Search(site)`.
+    pub(crate) fn contains(&self, site: Point) -> bool {
+        tile_index(site).is_some_and(|index| self.cells[index])
+    }
+}
+
 pub(crate) fn block_building(costs: &mut [u8; MAP_TILES], grid: Point, value: u8) {
     block_cell(costs, grid, value);
     block_cell(costs, Point::new(grid.x + 1, grid.y), value);

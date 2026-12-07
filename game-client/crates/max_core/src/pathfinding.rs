@@ -62,6 +62,7 @@ pub(crate) use self::costs::build_access_costs;
 #[cfg(test)]
 pub(crate) use self::costs::ground_path_position;
 pub(crate) use self::costs::tile_index;
+pub(crate) use self::costs::ReachableMap;
 pub(crate) use self::fill::builder_path_step;
 pub use self::fill::is_processed;
 pub use self::fill::path_fill;

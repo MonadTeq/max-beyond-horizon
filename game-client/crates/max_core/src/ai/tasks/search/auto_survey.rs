@@ -11,26 +11,43 @@ use super::*;
 /// `TransporterMap map(&*unit, 2, CAUTION_LEVEL_AVOID_ALL_DAMAGE)`).
 ///
 /// The C++ `TransporterMap` flood-fills the map from the unit with transports
-/// chained in. `TransporterMap` is not ported (see the module docs and
-/// `ai-port-status.md`), so the same decision is expressed with the port's
-/// building blocks: the cell is enterable (`Access_IsAccessible` with
-/// `AccessModifier_EnemySameClassBlocks` — the modifier `TaskFindMines` uses) and
-/// free of the known damage potential (`CAUTION_LEVEL_AVOID_ALL_DAMAGE`, exactly
-/// `TransporterMap::Init`).
+/// chained in and `AccessModifier_SameClassBlocks` (flags `2`); `Search(site)` is
+/// true only for a cell the fill actually reached. `TransporterMap` is not ported
+/// (see the module docs and `ai-port-status.md`), so the same decision is
+/// expressed with the port's pathfinding: a cell is a candidate only when the
+/// **same** `AccessModifier_SameClassBlocks` search that
+/// `UnitsManager_InitUnitPath` uses for the following move
+/// (`unit_order::orders_move::init_unit_path`) can reach it.
+///
+/// This must be a connectivity check, not just an `Access_IsAccessible` test of
+/// the destination cell: a friendly unit in the way makes a free cell
+/// unreachable, the move path request then fails, and `TaskAutoSurvey` re-picks
+/// the same cell on the next tick. That loop left the surveyor in
+/// `ORDER_MOVE`/`ORDER_STATE_INIT` forever, and the turn-close predicate
+/// (`GameState::task_events_pending`, the `Init` clause) never settled
+/// (`QA-UAT-SAVE5-CLOSE-HANG`).
+///
+/// The unit's own cell is not a candidate: the path request for a zero-length
+/// move fails (`find_ground_path` has no route to the start), and the oracle's
+/// deposit-cell pass needs a neighbour cell surveyed — standing still surveys
+/// nothing.
 pub(crate) fn auto_survey_can_reach(
     ctx: &TaskCtx<'_>,
     unit: &UnitInfo,
     map: Option<&crate::ai::ThreatMap>,
+    reachable: &crate::pathfinding::ReachableMap,
     site: Point,
 ) -> bool {
-    is_inside_map(site)
+    site != unit.grid
+        && is_inside_map(site)
         && is_safe(map, site)
         && ctx.accessible(
             unit.unit_type,
             unit.team,
             site,
-            crate::access::ACCESS_MODIFIER_ENEMY_SAME_CLASS_BLOCKS,
+            crate::access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS,
         )
+        && reachable.contains(site)
 }
 
 /// `survey_is_visited` for the auto-survey (`TaskAutoSurvey::Execute`:
@@ -133,6 +150,14 @@ pub(crate) fn auto_survey_execute(
     // `TransporterMap map(&*unit, 2, CAUTION_LEVEL_AVOID_ALL_DAMAGE)` — the threat
     // part of its flood fill.
     let map = damage_map(ctx.world, info.team, &info);
+    // The fill half: one `AccessModifier_SameClassBlocks` flood fill per task
+    // execution, exactly like `TransporterMap`, so the candidate scan does not
+    // run a separate search per cell.
+    let reachable = crate::pathfinding::ReachableMap::new(
+        ctx.world,
+        &info,
+        crate::access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS,
+    );
 
     // `Rect bounds`: `ulx = max(1, grid_x - 5)`, `lrx = min(size.x - 1, grid_x + 6)`
     // (exclusive in the C++ loop), the same for `y` (`taskautosurvey.cpp:177-180`).
@@ -175,7 +200,7 @@ pub(crate) fn auto_survey_execute(
                                 continue;
                             }
 
-                            if auto_survey_can_reach(ctx, &info, map.as_ref(), site) {
+                            if auto_survey_can_reach(ctx, &info, map.as_ref(), &reachable, site) {
                                 *location_found = true;
                                 *destination = site;
                                 minimum_distance = distance;
@@ -238,6 +263,11 @@ pub(crate) fn auto_survey_spiral(
     };
 
     let map = damage_map(ctx.world, info.team, &info);
+    let reachable = crate::pathfinding::ReachableMap::new(
+        ctx.world,
+        &info,
+        crate::access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS,
+    );
 
     // `target_direction = UnitsManager_GetTargetAngle(unit->grid - central_site)`
     // (`:82-83`): the direction the unit approached the centre from.
@@ -303,7 +333,7 @@ pub(crate) fn auto_survey_spiral(
                 }
 
                 if (!*location_found || direction_difference > i32::from(*direction2))
-                    && auto_survey_can_reach(ctx, &info, map.as_ref(), *position)
+                    && auto_survey_can_reach(ctx, &info, map.as_ref(), &reachable, *position)
                 {
                     *location_found = true;
                     *destination = *position;
@@ -323,7 +353,7 @@ pub(crate) fn auto_survey_spiral(
                         position.y.saturating_add(offset.y),
                     );
 
-                    if auto_survey_can_reach(ctx, &info, map.as_ref(), backup) {
+                    if auto_survey_can_reach(ctx, &info, map.as_ref(), &reachable, backup) {
                         *destination = backup;
                     }
                 }
@@ -331,3 +361,7 @@ pub(crate) fn auto_survey_spiral(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "auto_survey_tests.rs"]
+mod tests;
