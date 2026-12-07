@@ -175,12 +175,17 @@ pub(crate) fn do_transfer(
         .get_attribute(crate::unit_values::ATTRIB_STORAGE);
     let storage = i32::from(requestor_info.storage);
 
+    // `source->GetComplex()->GetCargoInfo(materials, capacity)` — the **storage**
+    // sum over the complex (`complex.cpp:136-147`), not the
+    // `Access_UpdateResourcesTotal` cache `complex.raw`, which also carries the
+    // current turn's mining production: the cache can promise material no member
+    // storage physically holds, and the truck then stalls waiting for it.
     let available = match source_info.complex {
-        Some(complex) => ctx
-            .world
-            .complex(source_info.team, complex.0 as u16)
-            .map(|complex| i32::from(complex.raw))
-            .unwrap_or(0),
+        Some(complex) => {
+            crate::alloc::get_cargo_info(ctx.world, source_info.team, complex)
+                .0
+                .raw
+        }
         None => i32::from(source_info.storage),
     };
 
@@ -300,3 +305,7 @@ pub(crate) fn repair_end_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header
         ctx.append_task(team, Some(header.id), priority, move_kind);
     }
 }
+
+#[cfg(test)]
+#[path = "supply_tests.rs"]
+mod tests;
