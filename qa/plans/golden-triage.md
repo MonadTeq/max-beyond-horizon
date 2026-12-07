@@ -927,3 +927,99 @@ final render is frameless.
 * `qa_golden_check ../qa/out/sp-full ../qa/golden/sp-full` — `clan.png` **0 px** and
   `clan-selected.png` **0 px**; the command still exits 1 on the documented
   pre-existing `sp-full/options` and `game-*` frames above.
+
+## 2026-12-07 (evening) — owner items 2/5: the stationary sprite layer and the solid label fill
+
+The owner reason string for the re-shot frames:
+`stationary sprite layer + solid completion labels (owner bugs 2/5)`.
+**Classification:** deliberate change.
+
+### Diagnosis
+
+1. **Item 5** (`fix(overlays): draw the completion labels with the solid GNW
+   outline fill`). `draw_map_label` drew every map label through the
+   `Text_TextLine` relief primitive (`draw_text_gnw_shadowed`) with
+   `outline == shadow == black`, which repainted the lower-right diagonal of every
+   stroke and left only a one-pixel outline of each glyph. C++
+   `GNW_TEXT_OUTLINE | 0x1F` (`drawmap.cpp:756/769`) is a black drop shadow **under
+   the solid glyph fill** (`text.cpp:492-495`, `:521-523`). The two call sites —
+   the centred row and the clipped row — now use `draw_text_gnw_outlined`; the
+   animated slot-31 green and the yellow unit names keep their colour, only the
+   fill is solid. The label/name glyph edges below are this change.
+2. **Item 2** (`fix(render): draw stationary buildings in their own sprite layer`).
+   `unit_draw_layer` collapsed stationary buildings and mobiles into layer 0, so a
+   building-versus-mobile overlap depended on `grid_y` (the owner's "generator over
+   the engineer"). `UnitInfoGroup::Populate`/`RenderGroups`
+   (`unitinfogroup.cpp:142-148/206-212`) puts `STATIONARY` non-`LANDPAD` units in
+   `elevated_bridge` and draws that group after `sea_land_units`: the layer is now
+   `1`, between the ground mobiles (`0`) and `air_units_on_ground` (`2`), and the
+   upper layers are renumbered `2…5`. The whole `GROUND_COVER` group keeps layer 0
+   whatever its other flags are (`Populate` tests `GROUND_COVER` first,
+   `:100-148`): the construction tape is not promoted, so the builder working at
+   its center stays visible (the `build-work-*` and `build-site-*` frames are
+   unchanged, and `build_site.rs` passes). The sprite-edge pixels below are this
+   change: a mobile unit whose sprite overlaps a stationary building now yields to
+   the building, as in the oracle. **The within-layer direction remains the open
+   question of `analysis/owner-bugs-2026-12-07.md` §2.3** — the oracle iterates its
+   category arrays descending (`unitinfogroup.cpp:182`) while
+   `draw_order_layered` sorts ascending; only the layer separation is ported, the
+   Y-direction needs the Reverse-Engineer confirmation.
+
+The baseline is measured with the same scenarios on a stashed `HEAD`
+(`qa/out/base-<set>`): the old golden and the `HEAD` render agree on every frame
+below (0 px drift), so the drift is introduced by these two changes and is not
+pre-existing.
+
+### Re-pinned frames
+
+The re-shot frames come from `qa/out/{production,research,unit-menu,xfer,research-help}`;
+`qa_golden_check … --update` was fed a directory that holds only the named frames,
+so the rest of each set keeps its benchmark.
+
+| Frame | Was (new render vs HEAD golden) | Became | Why |
+|---|---|---|---|
+| `production/factory-unit-ready.png` | 948 px (0.309 %) | **0 px** | item 5: "New Infantry available" solid fill; item 2: the stored unit's sprite edge under the factory |
+| `production/factory-unit-label-blink.png` | 948 px (0.309 %) | **0 px** | the same, second blink phase |
+| `production/production-done.png` | 948 px (0.309 %) | **0 px** | the same label on the finished production |
+| `production/factory-unit-launched.png` | 630 px (0.205 %) | **0 px** | item 2: the launched infantry's sprite edges now under the factory building |
+| `production/factory-work-a.png` | 499 px (0.162 %) | **0 px** | item 2: the working unit's sprite edge at the factory |
+| `production/factory-work-b.png` | 499 px (0.162 %) | **0 px** | the same at the next animation frame |
+| `production/build-done.png` | 158 px (0.051 %) | **0 px** | item 5: the "New Training Hall available" label fill |
+| `production/build-done-waiting.png` | 523 px (0.170 %) | **0 px** | the same label, two rows |
+| `research/research-done.png` | 1701 px (0.554 %) | **0 px** | item 5: "Attack research completed" fill; item 2: the research centre's neighbour sprite edge |
+| `unit-menu/self-destruct-arm.png` | 623 px (0.203 %) | **0 px** | item 2: the unit/building sprite silhouette |
+| `unit-menu/self-destruct-armed.png` | 623 px (0.203 %) | **0 px** | the same |
+| `unit-menu/unit-menu-load.png` | 623 px (0.203 %) | **0 px** | the same |
+| `unit-menu/unit-menu-infiltrator.png` | 254 px (0.083 %) | **0 px** | item 2: a sprite edge at the map/panel border |
+| `xfer/xfer-help.png` | 44 px (0.014 %) | **0 px** | item 2: a sprite edge |
+| `xfer/xfer-menu.png` | 390 px (0.127 %) | **0 px** | item 2: sprite edges of the source/destination units |
+| `xfer/xfer-selected.png` | 628 px (0.204 %) | **0 px** | item 2: the selected unit's sprite under the building |
+| `xfer/xfer-set.png` | 390 px (0.127 %) | **0 px** | the same as `xfer-menu` |
+| `research-help/help-game.png` | 34 px (0.011 %) | **0 px** | item 2: a sprite edge behind the help window |
+| `research-help/help-game-keys.png` | 34 px (0.011 %) | **0 px** | the same |
+| `research-help/research-plan.png` | 1190 px (0.387 %) | **0 px** | item 2: the research centres' neighbour sprites |
+
+### Not re-pinned
+
+The stashed-`HEAD` baseline run reproduces these numbers exactly, so they are
+pre-existing and stay as recorded:
+
+* `visual-screens/` — `game.png` 221 px (0.072 %), `landing.png` 385 px (0.125 %),
+  `mine-selected.png` 89 px (0.029 %), `new-game-tips.png` 1052 px (0.342 %),
+  `planet.png` 675 px (0.220 %), `portrait.png` 214 px (0.070 %), `survey.png`
+  214 px (0.070 %), `survey-button.png` 83 px (0.027 %), `winloss.png` 994 px
+  (0.324 %).
+* `panels/` — `main-menu.png` 2749 px (0.895 %), `panel-colors`/`panel-hits`/
+  `panel-hits-ammo`/`panel-range`/`panel-scan`/`panel-status`/`panels-off` 221 px,
+  `panel-grid`/`panels-combined` 212 px, `panel-survey` 192 px, `panel-names` 1239 px.
+* `cargo/` — `cargo-buy`/`cargo-description` 685 px, `cargo-upgrade` 947 px,
+  `cargo-upgraded` 1021 px, `main-menu` 2749 px.
+
+### Gate
+
+* `qa_run`: **22/22 scenarios PASS** (the CI stage-3 bank without the soak lane).
+* `qa_golden_check`: all 17 checked sets exit 0; the 20 re-shot frames are **0 px**,
+  and the pre-existing sub-threshold drifts above are unchanged.
+* No oracle, simulation or CRC pin was changed: `phase4_crc`, `phase5_ai_determinism`
+  and `p7` stay green (32/32), and the full `cargo nextest run --profile ci` lane is
+  3472/3472.
