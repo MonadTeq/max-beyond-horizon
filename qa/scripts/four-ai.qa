@@ -1,0 +1,399 @@
+# four-ai.qa — QA observation of a four-slot AI match (QA layer 2 recipe).
+#
+# Goal (owner task): watch a match BETWEEN AI teams to polish state defects:
+# stuck construction sites (Build/UnitReady, Move/Init), orphaned tapes/cones,
+# turn-close hangs, overlaps and anomalies, with per-turn V70 saves and three
+# frames per turn (red/ctor/base, the `turns2ai` layout).
+#
+# Setup: New Game → Custom Game → No Limit + Turn Based; Planet slot 3 =
+# The Cooler (world 3, SNOW_4); fog of war off for the frames (`nofow on`,
+# the C++ `GameManager_AllVisible`, presentation only).
+#
+# The four slots:
+#   RED   — human, passive (closes its turn with End Turn, no orders);
+#   GREEN — builtin computer;
+#   BLUE  — builtin computer;
+#   GRAY  — builtin computer.
+#
+# Why not four computers: `LocalSetup::validate`
+# (game-client/crates/max_app/src/local/setup.rs, "There must be at least one
+# human player.") rejects a match with zero human slots, so the QA UI driver
+# cannot start four computer slots. External drivers (`plugin.bt-tree`) are
+# accepted on a Computer slot only (same validation), and a V70 load
+# re-assigns a human slot when the file has none
+# (game-client/crates/max_app/src/local.rs). The reachable maximum is
+# therefore three active builtin AIs plus one human slot that only closes its
+# turn; RED sends no orders, and its turn is the pure observation point.
+#
+# Run (repository root, cwd `game-client/` with `cargo run`, or the built
+# example directly):
+#
+#   game-client/target/debug/examples/qa_run qa/scripts/four-ai.qa \
+#       qa/out/four-ai --debug-trace --metrics-endpoint 7070
+#
+# Frames: `tNN-red` — RED's own base, re-centred with `select type Surveyor`
+# and an `Esc` that only clears the selection (so the following `click enemy`
+# stays an observation, not an attack order); `tNN-ctor` — the AI constructor;
+# `tNN-base` — the AI mining station (the `turns2ai` layout). The select/Esc
+# pair is presentation only: it never issues a game order and does not change
+# the simulation.
+#
+# Expected: PASS, 24 V70 saves (t01..t24.dta), 72 PNG frames, the AI turns
+# closed by the game loop; `log.txt` records the frames of every `end_turn`.
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110
+click 500 100
+setup done
+assert screen=Planet
+click 248 245
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 computer
+players 3 computer
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+key ENTER
+assert screen=InGame
+assert turn=1
+assert team=RED
+nofow on
+tick 5
+save_v70 t01.dta
+select type Surveyor
+key ESC
+shot t01-red
+click enemy Constructor
+hover center
+shot t01-ctor
+click enemy Mining Station
+hover center
+shot t01-base
+end_turn
+assert turn=2
+assert team=RED
+tick 5
+save_v70 t02.dta
+select type Surveyor
+key ESC
+shot t02-red
+click enemy Constructor
+hover center
+shot t02-ctor
+click enemy Mining Station
+hover center
+shot t02-base
+end_turn
+assert turn=3
+assert team=RED
+tick 5
+save_v70 t03.dta
+select type Surveyor
+key ESC
+shot t03-red
+click enemy Constructor
+hover center
+shot t03-ctor
+click enemy Mining Station
+hover center
+shot t03-base
+end_turn
+assert turn=4
+assert team=RED
+tick 5
+save_v70 t04.dta
+select type Surveyor
+key ESC
+shot t04-red
+click enemy Constructor
+hover center
+shot t04-ctor
+click enemy Mining Station
+hover center
+shot t04-base
+end_turn
+assert turn=5
+assert team=RED
+tick 5
+save_v70 t05.dta
+select type Surveyor
+key ESC
+shot t05-red
+click enemy Constructor
+hover center
+shot t05-ctor
+click enemy Mining Station
+hover center
+shot t05-base
+end_turn
+assert turn=6
+assert team=RED
+tick 5
+save_v70 t06.dta
+select type Surveyor
+key ESC
+shot t06-red
+click enemy Constructor
+hover center
+shot t06-ctor
+click enemy Mining Station
+hover center
+shot t06-base
+end_turn
+assert turn=7
+assert team=RED
+tick 5
+save_v70 t07.dta
+select type Surveyor
+key ESC
+shot t07-red
+click enemy Constructor
+hover center
+shot t07-ctor
+click enemy Mining Station
+hover center
+shot t07-base
+end_turn
+assert turn=8
+assert team=RED
+tick 5
+save_v70 t08.dta
+select type Surveyor
+key ESC
+shot t08-red
+click enemy Constructor
+hover center
+shot t08-ctor
+click enemy Mining Station
+hover center
+shot t08-base
+end_turn
+assert turn=9
+assert team=RED
+tick 5
+save_v70 t09.dta
+select type Surveyor
+key ESC
+shot t09-red
+click enemy Constructor
+hover center
+shot t09-ctor
+click enemy Mining Station
+hover center
+shot t09-base
+end_turn
+assert turn=10
+assert team=RED
+tick 5
+save_v70 t10.dta
+select type Surveyor
+key ESC
+shot t10-red
+click enemy Constructor
+hover center
+shot t10-ctor
+click enemy Mining Station
+hover center
+shot t10-base
+end_turn
+assert turn=11
+assert team=RED
+tick 5
+save_v70 t11.dta
+select type Surveyor
+key ESC
+shot t11-red
+click enemy Constructor
+hover center
+shot t11-ctor
+click enemy Mining Station
+hover center
+shot t11-base
+end_turn
+assert turn=12
+assert team=RED
+tick 5
+save_v70 t12.dta
+select type Surveyor
+key ESC
+shot t12-red
+click enemy Constructor
+hover center
+shot t12-ctor
+click enemy Mining Station
+hover center
+shot t12-base
+end_turn
+assert turn=13
+assert team=RED
+tick 5
+save_v70 t13.dta
+select type Surveyor
+key ESC
+shot t13-red
+click enemy Constructor
+hover center
+shot t13-ctor
+click enemy Mining Station
+hover center
+shot t13-base
+end_turn
+assert turn=14
+assert team=RED
+tick 5
+save_v70 t14.dta
+select type Surveyor
+key ESC
+shot t14-red
+click enemy Constructor
+hover center
+shot t14-ctor
+click enemy Mining Station
+hover center
+shot t14-base
+end_turn
+assert turn=15
+assert team=RED
+tick 5
+save_v70 t15.dta
+select type Surveyor
+key ESC
+shot t15-red
+click enemy Constructor
+hover center
+shot t15-ctor
+click enemy Mining Station
+hover center
+shot t15-base
+end_turn
+assert turn=16
+assert team=RED
+tick 5
+save_v70 t16.dta
+select type Surveyor
+key ESC
+shot t16-red
+click enemy Constructor
+hover center
+shot t16-ctor
+click enemy Mining Station
+hover center
+shot t16-base
+end_turn
+assert turn=17
+assert team=RED
+tick 5
+save_v70 t17.dta
+select type Surveyor
+key ESC
+shot t17-red
+click enemy Constructor
+hover center
+shot t17-ctor
+click enemy Mining Station
+hover center
+shot t17-base
+end_turn
+assert turn=18
+assert team=RED
+tick 5
+save_v70 t18.dta
+select type Surveyor
+key ESC
+shot t18-red
+click enemy Constructor
+hover center
+shot t18-ctor
+click enemy Mining Station
+hover center
+shot t18-base
+end_turn
+assert turn=19
+assert team=RED
+tick 5
+save_v70 t19.dta
+select type Surveyor
+key ESC
+shot t19-red
+click enemy Constructor
+hover center
+shot t19-ctor
+click enemy Mining Station
+hover center
+shot t19-base
+end_turn
+assert turn=20
+assert team=RED
+tick 5
+save_v70 t20.dta
+select type Surveyor
+key ESC
+shot t20-red
+click enemy Constructor
+hover center
+shot t20-ctor
+click enemy Mining Station
+hover center
+shot t20-base
+end_turn
+assert turn=21
+assert team=RED
+tick 5
+save_v70 t21.dta
+select type Surveyor
+key ESC
+shot t21-red
+click enemy Constructor
+hover center
+shot t21-ctor
+click enemy Mining Station
+hover center
+shot t21-base
+end_turn
+assert turn=22
+assert team=RED
+tick 5
+save_v70 t22.dta
+select type Surveyor
+key ESC
+shot t22-red
+click enemy Constructor
+hover center
+shot t22-ctor
+click enemy Mining Station
+hover center
+shot t22-base
+end_turn
+assert turn=23
+assert team=RED
+tick 5
+save_v70 t23.dta
+select type Surveyor
+key ESC
+shot t23-red
+click enemy Constructor
+hover center
+shot t23-ctor
+click enemy Mining Station
+hover center
+shot t23-base
+end_turn
+assert turn=24
+assert team=RED
+tick 5
+save_v70 t24.dta
+select type Surveyor
+key ESC
+shot t24-red
+click enemy Constructor
+hover center
+shot t24-ctor
+click enemy Mining Station
+hover center
+shot t24-base
+exit
