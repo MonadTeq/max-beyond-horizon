@@ -1994,3 +1994,10 @@ sizes and fields a defensive force, as the original does), not rendering changes
 three scripts and the `sp-tb` reference belong to QA/owner triage (`qa/scripts/README.md`),
 so they are reported here rather than re-based silently.
 
+**Resolved 2026-12-08 (QA re-baseline).** The three points are re-based under the
+owner reason `defense reserve actually supplied and fights (owner decision
+2026-12-08)`: `save-load.qa` asserts 29 units (the load loses nothing),
+`research`/`research-help` field a six-Crawler garrison so the 16-turn tick
+completes (turn 29), and `sp-tb-turn4.png` is re-shot (the reserve's units at
+RED's base). The record is `qa/plans/golden-triage.md` §2026-12-08; the QA gate
+is 22/22 scenarios and 17/17 golden sets.

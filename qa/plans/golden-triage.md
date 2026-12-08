@@ -1023,3 +1023,90 @@ pre-existing and stay as recorded:
 * No oracle, simulation or CRC pin was changed: `phase4_crc`, `phase5_ai_determinism`
   and `p7` stay green (32/32), and the full `cargo nextest run --profile ci` lane is
   3472/3472.
+
+## 2026-12-08 — the defense reserve fights: the QA re-baseline
+
+**Owner decision 2026-12-08.** Re-baseline the QA scenarios and golden frames that
+encode the pre-reserve world after `cb78973c` (`feat(ai): port the defense reserve
+composition and its threat quota`). The owner reason string for every re-shot
+frame: `defense reserve actually supplied and fights (owner decision 2026-12-08)`.
+**Classification:** deliberate change (осознанное изменение).
+
+### Diagnosis
+
+The builtin AI now runs the oracle's `TaskDefenseReserve` (`PlanDefenses` /
+`EndTurn`, `taskdefensereserve.cpp:184-264`, `:301-418`) and queues
+`TaskObtainUnits` every AI turn, sized by the spotted threat. Inside the QA
+windows the reserve fields units that the pre-port AI never built, so three
+scenarios and one benchmark encode the passive-AI world:
+
+* `save-load.qa` — turn 3 has **29 units** (the 2026-12-06 baseline: 26): the
+  reserve requests three units during the two `end_turn`s. The V70 save records
+  29 and `load` restores 29 — **no loss**; the quick `Alt+S`/`Alt+L` round trip
+  and the next turn keep 29.
+* `research.qa` / `research-help.qa` — the reserve reaches the undefended base
+  and eliminates RED on **turn 19** (`phase=Finished`; `end_turn`: "now it is not
+  the human's turn"): six of the sixteen research ticks. The Research Centre is
+  built on turn 13, so the 16-turn tick needs turn 29.
+* `sp-tb/sp-tb-turn4.png` — **1.914 %** (5 880 px, max Δ 251): the frame now
+  captures the reserve's units at the player's base (three AI units, the
+  projectile trail and the wreck); `turn1`/`turn2` are 0 px.
+
+The other 16 golden sets and 19 scenarios pass unchanged — the reserve is the only
+cause. The pre-existing sub-threshold drifts (recorded 2026-11-29) stay as they
+were.
+
+### Re-pinned frames
+
+`qa_golden_check … --update` was fed a directory that holds only the named frames,
+so the rest of each set keeps its benchmark. All seven re-pinned frames verify at
+**0 px**.
+
+| Frame | Was (new render vs HEAD golden) | Became | Why |
+|---|---|---|---|
+| `research/research-done.png` | 31 108 px (10.126 %), max Δ 251 | **0 px** | the six-Crawler garrison and the reserve's combat around the base; the "Attack research completed" label, the selected-centre panel and the camera stay in the frame |
+| `research-help/research-plan.png` | 10 828 px (3.525 %) | **0 px** | the six-Crawler garrison at the base |
+| `research-help/research-menu.png` | 35 px (0.011 %) | **0 px** | a crawler sprite edge behind the menu |
+| `research-help/help-research.png` | 35 px (0.011 %) | **0 px** | the same |
+| `research-help/help-game.png` | 2 643 px (0.860 %) | **0 px** | the reserve's units/debris in the map strip around the help window |
+| `research-help/help-game-keys.png` | 2 643 px (0.860 %) | **0 px** | the same |
+| `sp-tb/sp-tb-turn4.png` | 5 880 px (1.914 %), max Δ 251 | **0 px** | the reserve fielded at RED's base on turn 4 |
+
+### Updated QA scenarios
+
+The scenarios were updated from the run logs; no property was removed.
+
+| Scenario | Old-world assertion | New-world update | Property kept |
+|---|---|---|---|
+| `save-load` | `units=26` after the load / the quick save / the quick load; `units>=26` after the next turn | `units=29` in the three checks; `units>=29` after the next turn; turn 3 has 29 = 26 + the reserve's 3 units | the V70 save and the load lose no recorded unit (29 = 29), the quick save/load keeps 29, and the turn cycle continues |
+| `research` | 16 × `end_turn` after the turn-13 power-on, then `assert research attack>=1` | a six-Crawler garrison is spawned before the 16 ticks (`spawn Missile Crawler` ×6); the tick still runs turns 13 → 29 and asserts `attack>=1` (9 492 frames) | 16 turns at level 0 (factor 16) → Attack level 1; the `research-done` frame keeps the completion label and the selected centre |
+| `research-help` | the same 16-turn tick, then `attack=0` + `shots>=1` | the same six-Crawler garrison, placed before `research open`; the tick asserts `attack=0` + `shots>=1` (9 492 frames) | all help sections/entries, the ResearchMenu allocation (`Attack 0`, `Shots 1`) and the 16-turn research tick are unchanged |
+
+**Why six Crawlers (and not three).** A three-Crawler trial kept the team alive for
+the 16 ticks, but the AI destroyed the Research Centre on the last turn: the panel
+went black and the "Attack research completed" label vanished (18.252 %,
+56 071 px) — the item-5 visual check would have been lost. Six Crawlers keep the
+centre alive, so the label stays in the frame. The garrison is a QA-only `spawn`
+(the command `victory.qa` already uses); the research rule, the 16-turn formula
+and the assertions are untouched.
+
+### Not re-pinned
+
+* `save-load` — all four frames verify: `save-menu`/`save-menu-quit` **0 px**;
+  `after-load` 221 px (0.072 %) and `main-menu` 2 749 px (0.895 %) are the
+  documented pre-existing drifts (2026-11-29), unchanged by the reserve. The set
+  is not in the CI golden list.
+* `research-help` — the five setup frames (`help-options`, `help-options-playmode`,
+  `help-planet`, `help-newgame`, `help-cargo`) are **0 px**; the five in-game
+  frames above are re-pinned.
+* `research/main-menu.png` — **0 px** (the root `main-menu` 0.895 % belongs to the
+  visual-screens/panels sets).
+
+### Gate
+
+* `qa_run`: **22/22 PASS** (the CI stage-3 bank; `research`/`research-help`
+  9 492 frames, `save-load` 896, `sp-tb` 2 006).
+* `qa_golden_check`: **17/17 sets exit 0**; the seven re-pinned frames are
+  **0 px**; the pre-existing sub-threshold drifts (`visual-screens`, `panels`,
+  `cargo`, `save-load/...`) are unchanged.
+* No oracle, simulation, CRC pin or test bank was changed.
