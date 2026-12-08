@@ -226,10 +226,21 @@ pub(crate) fn find_search_destination(
 
     let mut found: Option<Point> = None;
 
-    // The spiral of `TaskSearchDestination::SearchNextCircle` visits every cell
-    // in order of the Chebyshev radius around the unit; the ring scan keeps that
-    // radius order (top-left to bottom-right inside a ring).
+    // `TaskSearchDestination::Init` aims the spiral at the task point
+    // (`spiral_target = search_task->GetPoint()`, `tasksearchdestination.cpp:64-84`):
+    // the ring walk starts on the side of that point, not at the top-left cell.
+    // The port walks the **Chebyshev ring** around the unit; taking its first
+    // cell (top-left to bottom-right) biased every step to `(-1, -1)`. A surveyor
+    // therefore drove to the map corner `(0, 0)` and walked the border for ten
+    // turns (`QA-4AI-SURVEY-CORNER`). `TaskSurvey` takes the ring cell closest to
+    // the task point — the side where the C++ spiral starts — so the search stays
+    // around its point of interest instead of the corner. `TaskExplore` and
+    // `TaskFindMines` keep the first-cell order: their phase-5 routes are
+    // digest-pinned. The candidate set (not visited, accessible, safe, inside
+    // the map) and the radius order are unchanged.
     'rings: for current in 1..=max_radius {
+        let mut ring_best: Option<(Point, i32)> = None;
+
         for dy in -current..=current {
             for dx in -current..=current {
                 if dx.abs() != current && dy.abs() != current {
@@ -238,11 +249,26 @@ pub(crate) fn find_search_destination(
 
                 let site = Point::new(center.x + dx as i16, center.y + dy as i16);
 
-                if is_search_candidate(ctx, team, class, unit, map.as_ref(), site) {
+                if !is_search_candidate(ctx, team, class, unit, map.as_ref(), site) {
+                    continue;
+                }
+
+                if class != SearchClass::Survey {
                     found = Some(site);
                     break 'rings;
                 }
+
+                let distance = crate::access::squared_distance(task_point, site);
+
+                if ring_best.is_none_or(|(_, best)| distance < best) {
+                    ring_best = Some((site, distance));
+                }
             }
+        }
+
+        if let Some((site, _)) = ring_best {
+            found = Some(site);
+            break 'rings;
         }
     }
 
@@ -281,3 +307,7 @@ pub(crate) fn find_search_destination(
 
     Some(best_site)
 }
+
+#[cfg(test)]
+#[path = "search_destination_tests.rs"]
+mod tests;
