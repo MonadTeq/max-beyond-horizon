@@ -1,5 +1,6 @@
 use super::*;
-use crate::enums::{Surface, TeamClan};
+use crate::ai::tasks::create_building_state;
+use crate::enums::{Surface, TeamClan, UnitOrderState};
 use crate::game::GameState;
 use crate::map::Map;
 use crate::team::TeamKind;
@@ -232,5 +233,178 @@ fn plan_unit_production_needs_materials_and_fuel() {
             .iter()
             .any(|task| matches!(task.kind, TaskKind::ObtainUnits { .. })),
         "the C++ threshold is material > 10 and fuel > 10"
+    );
+}
+
+/// The AI task queue is not serialized (Ai_FileLoad/need_init): after a load a
+/// builder that was mid-construction has ORDER_BUILD but no TaskCreateBuilding.
+/// `TaskManageBuildings::AddUnit` recreates it from the builder
+/// (`taskmanagebuildings.cpp:2180-2186`) so the site still finishes and clears.
+#[test]
+fn mobile_builder_resumes_an_in_progress_construction() {
+    let mut state = computer_state();
+    let site = Point::new(12, 12);
+    let builder = state
+        .spawn_unit(UnitType::Engineer, TeamId::RED, site, 0)
+        .expect("engineer");
+    let mut info = state.unit(builder).expect("engineer").clone();
+    info.orders = UnitOrder::Build;
+    info.state = UnitOrderState::BuildInProgress;
+    info.build_list = vec![UnitType::PowerGenerator];
+    info.build_time = 3;
+    state.write_unit(builder, info);
+
+    let manager = manager_task(&mut state, site);
+    with_manager(&mut state, manager, |kind, ctx, header| {
+        manage_buildings_add_unit(kind, ctx, header, builder);
+    });
+
+    let task = state
+        .ai
+        .task_manager
+        .tasks()
+        .iter()
+        .find(|task| matches!(task.kind, TaskKind::CreateBuilding { .. }))
+        .expect("the resumed construction task");
+    let task_id = task.id;
+
+    assert_eq!(task.team, TeamId::RED);
+    assert_eq!(task.parent, Some(manager));
+
+    match &task.kind {
+        TaskKind::CreateBuilding {
+            unit_type,
+            site: task_site,
+            op_state,
+            builder: task_builder,
+            manager: task_manager,
+            ..
+        } => {
+            assert_eq!(*unit_type, UnitType::PowerGenerator);
+            assert_eq!(*task_site, site);
+            assert_eq!(*op_state, create_building_state::BUILDING);
+            assert_eq!(*task_builder, Some(builder));
+            assert_eq!(*task_manager, Some(manager));
+        }
+        _ => unreachable!("filtered to CreateBuilding"),
+    }
+
+    assert_eq!(
+        state.ai.task_manager.unit_task(builder),
+        Some(task_id),
+        "the builder must own the resumed task"
+    );
+}
+
+/// A builder that finished its building just before the save waits in
+/// ORDER_BUILD/UNIT_READY. The recreated task must issue the exit immediately
+/// (`TaskCreateBuilding::Activate`), otherwise the builder and the site tape stay
+/// there forever.
+#[test]
+fn mobile_builder_waiting_for_the_exit_leaves_the_finished_site() {
+    let mut state = computer_state();
+    let site = Point::new(12, 12);
+    let builder = state
+        .spawn_unit(UnitType::Engineer, TeamId::RED, site, 0)
+        .expect("engineer");
+    let building = state
+        .spawn_unit(UnitType::PowerGenerator, TeamId::RED, site, 0)
+        .expect("power generator");
+
+    let mut building_info = state.unit(building).expect("power generator").clone();
+    building_info.orders = UnitOrder::Idle;
+    building_info.state = UnitOrderState::BuildingReady;
+    building_info.parent_unit = Some(builder);
+    state.write_unit(building, building_info);
+
+    let mut builder_info = state.unit(builder).expect("engineer").clone();
+    builder_info.orders = UnitOrder::Build;
+    builder_info.state = UnitOrderState::UnitReady;
+    builder_info.parent_unit = Some(building);
+    state.write_unit(builder, builder_info);
+
+    let manager = manager_task(&mut state, site);
+    with_manager(&mut state, manager, |kind, ctx, header| {
+        manage_buildings_add_unit(kind, ctx, header, builder);
+    });
+
+    let builder_info = state.unit(builder).expect("engineer").clone();
+    assert_eq!(
+        (builder_info.orders, builder_info.state),
+        (UnitOrder::Activate, UnitOrderState::InTransition),
+        "the AI must issue the builder exit for a finished site"
+    );
+    assert_ne!(
+        builder_info.target_grid, site,
+        "the exit target must be a neighbouring cell"
+    );
+    assert!(
+        state.ai.task_manager.tasks().iter().any(
+            |task| matches!(&task.kind, TaskKind::CreateBuilding { op_state, .. }
+                if *op_state == create_building_state::MOVING_OFF_SITE)
+        ),
+        "the task must wait for the builder to leave the site"
+    );
+}
+
+/// A mobile unit that is not building is not a construction and gets no task.
+#[test]
+fn mobile_non_builder_gets_no_construction_task() {
+    let mut state = computer_state();
+    let site = Point::new(12, 12);
+    let tank = state
+        .spawn_unit(UnitType::Tank, TeamId::RED, site, 0)
+        .expect("tank");
+
+    let manager = manager_task(&mut state, site);
+    with_manager(&mut state, manager, |kind, ctx, header| {
+        manage_buildings_add_unit(kind, ctx, header, tank);
+    });
+
+    assert!(
+        !state
+            .ai
+            .task_manager
+            .tasks()
+            .iter()
+            .any(|task| matches!(task.kind, TaskKind::CreateBuilding { .. })),
+        "a non-builder mobile unit must not start a construction task"
+    );
+}
+
+/// The real load path: `Ai_FileLoad` clears the task queue and sets `need_init`;
+/// the first `Ai_BeginTurn` rebuilds it from the simulation state. A builder that
+/// was mid-construction must get its `TaskCreateBuilding` back through
+/// `TaskManageBuildings::AddUnit`.
+#[test]
+fn load_style_begin_turn_resumes_the_in_progress_builder() {
+    let mut state = computer_state();
+    let site = Point::new(12, 12);
+    let builder = state
+        .spawn_unit(UnitType::Engineer, TeamId::RED, site, 0)
+        .expect("engineer");
+    let mut info = state.unit(builder).expect("engineer").clone();
+    info.orders = UnitOrder::Build;
+    info.state = UnitOrderState::BuildInProgress;
+    info.build_list = vec![UnitType::PowerGenerator];
+    info.build_time = 2;
+    state.write_unit(builder, info);
+
+    crate::ai::ai_file_load(&mut state, crate::enums::Opponent::Average as u8);
+    crate::ai::ai_begin_turn(&mut state, TeamId::RED);
+
+    assert!(
+        state.ai.task_manager.unit_task(builder).is_some(),
+        "the rebuilt task queue must resume the in-progress construction"
+    );
+    assert!(
+        state
+            .ai
+            .task_manager
+            .tasks()
+            .iter()
+            .any(|task| matches!(&task.kind, TaskKind::CreateBuilding { builder: task_builder, unit_type, .. }
+                if *task_builder == Some(builder) && *unit_type == UnitType::PowerGenerator)),
+        "a TaskCreateBuilding for the site must exist"
     );
 }

@@ -2,6 +2,8 @@
 //! Split from `build` under HR-2.2; behaviour-neutral.
 
 use super::*;
+use crate::classification::UnitTypeClassify;
+use crate::enums::UnitOrderState;
 
 // ---------------------------------------------------------------------------
 // TaskManageBuildings — lifecycle
@@ -207,19 +209,19 @@ pub(crate) fn manage_buildings_add_unit(
     header: TaskHeader,
     unit: UnitId,
 ) {
-    let TaskKind::ManageBuildings { units, .. } = kind else {
+    let TaskKind::ManageBuildings { units, tasks, .. } = kind else {
         return;
     };
 
-    // `TaskManageBuildings::AddUnit` (`taskmanagebuildings.cpp:2168`): only
-    // stationary units join `units`; a mobile builder gets a
-    // `TaskCreateBuilding` child in C++ (the port's builders already carry
-    // their own construction task).
+    // `TaskManageBuildings::AddUnit` (`taskmanagebuildings.cpp:2168`): a
+    // stationary unit joins `units`; a mobile builder gets a fresh
+    // `TaskCreateBuilding` child (`:2181-2186`).
     let Some(info) = ctx.unit(unit) else {
         return;
     };
 
     if info.is_mobile() {
+        resume_builder_construction(tasks, ctx, header, unit, &info);
         return;
     }
 
@@ -228,6 +230,91 @@ pub(crate) fn manage_buildings_add_unit(
     }
 
     let _ = header;
+}
+
+/// `TaskManageBuildings::AddUnit` for a mobile builder
+/// (`taskmanagebuildings.cpp:2180-2186`): `TaskCreateBuilding(&unit, this)`.
+///
+/// This is the **resume** path. The AI task queue is not part of the V70 save
+/// (`Ai_FileLoad`, `ai.cpp:164`): after a load the queue is empty and `need_init`
+/// makes the first `Ai_BeginTurn` rebuild it. A builder that was mid-construction
+/// at save time keeps its `ORDER_BUILD` order (the simulation state is saved), so
+/// without this task it finishes the building and stays in
+/// `ORDER_BUILD`/`ORDER_STATE_UNIT_READY` forever: `TaskCreateBuilding::Activate`
+/// never runs (`create_building_work.rs`), the builder never leaves, and
+/// `UnitsManager_BuildingReady` never removes the tape and cones. C++ avoids that
+/// by creating the task from the unit in `AddUnit`.
+///
+/// The fields follow `TaskCreateBuilding(UnitInfo*, TaskManageBuildings*)`
+/// (`taskcreatebuilding.cpp:83-94`) and `TaskCreate(Task*, UnitInfo*)`
+/// (`taskcreate.cpp:29-36`): `site` = the builder's cell, the type is the parent
+/// building's in `ORDER_STATE_UNIT_READY` (finished, waiting for the exit) or the
+/// constructed type otherwise, and the state is `MOVING_OFF_SITE`/`BUILDING`.
+fn resume_builder_construction(
+    tasks: &mut Vec<u32>,
+    ctx: &mut TaskCtx<'_>,
+    header: TaskHeader,
+    builder: UnitId,
+    info: &crate::unit::UnitInfo,
+) {
+    if !matches!(info.orders, UnitOrder::Build | UnitOrder::HaltBuilding) {
+        return;
+    }
+
+    // A builder that is already tracked keeps its task (the normal in-game path;
+    // the fresh-game first turn has no builders in `ORDER_BUILD` yet).
+    if ctx.tm.unit_task(builder).is_some() {
+        return;
+    }
+
+    let unit_type = if info.state == UnitOrderState::UnitReady {
+        info.parent_unit
+            .and_then(|parent| ctx.unit(parent))
+            .map(|building| building.unit_type)
+    } else {
+        info.build_list.first().copied()
+    };
+    let Some(unit_type) = unit_type else {
+        return;
+    };
+
+    // A construction site always produces a stationary unit: a mobile type in
+    // `build_list` is a factory queue (the factory itself is the builder), never
+    // a mobile builder's site.
+    if unit_type.is_mobile() {
+        return;
+    }
+
+    let op_state = if info.state == UnitOrderState::UnitReady {
+        crate::ai::tasks::create_building_state::MOVING_OFF_SITE
+    } else {
+        crate::ai::tasks::create_building_state::BUILDING
+    };
+
+    let kind = TaskKind::CreateBuilding {
+        unit_type,
+        site: info.grid,
+        op_state,
+        builder: Some(builder),
+        building: None,
+        manager: Some(header.id),
+        needs_water_platforms: false,
+        tasks: Vec::new(),
+    };
+
+    let task_id = ctx.append_task(
+        header.team,
+        Some(header.id),
+        ctx.priority_of(header.id),
+        kind,
+    );
+
+    // `TaskCreateBuilding::Init` attaches the task to the builder; a finished
+    // site is activated immediately (the exit order), so the task may already be
+    // gone and must not be registered in the manager's list then.
+    if ctx.tm.has_task(task_id) {
+        tasks.push(task_id);
+    }
 }
 
 /// `TaskManageBuildings::IsUnitUsable` — a stationary team building.
