@@ -125,6 +125,18 @@ pub struct StrategyProfile {
     /// The first entry is the plant the training fixture starts; the tree raises the
     /// remaining ones as the build-order expansion.
     pub plants: &'static [UnitType],
+    /// The factory the **first-factory branch** raises when the base has no producer.
+    ///
+    /// The oracle's shared bootstrap is `LIGHTPLT` → `LANDPLT`
+    /// (`taskmanagebuildings.cpp:1015-1021`), but a strategy whose army comes from
+    /// another factory starts that factory so the slot can field its signature units:
+    /// `AIRPLT` for `Air`, `SHIPYARD` for `Sea`, the missile/tank `LANDPLT` for
+    /// `Missiles`/`TankHorde`, `TRAINHAL` for `Espionage`
+    /// (`docs/ai/build-strategy-oracle.md` §2 B3). `CombinedArms` — the default
+    /// profile and the baseline the training gates pin — keeps the oracle's
+    /// `LIGHTPLT` first (A1; `docs/ai/strategies-oracle.md` §3.6), while its `plants`
+    /// list still expands into `LANDPLT`.
+    pub main_plant: UnitType,
     /// Mines the tree wants before it stops expanding.
     pub mines: usize,
     /// Combat numbers of the strategy.

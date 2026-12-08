@@ -44,6 +44,31 @@ impl StrategyProfile {
         profile
     }
 
+    /// The strategy's **main plant** — the factory the first-factory branch raises when
+    /// the base has no producer (`FactoryMissing`).
+    ///
+    /// The oracle's shared bootstrap is `LIGHTPLT` → `LANDPLT`
+    /// (`taskmanagebuildings.cpp:1015-1021`, `docs/ai/build-strategy-oracle.md` §2 B3).
+    /// A strategy with its own factory arm starts that factory instead of the light
+    /// plant, so the slot can field its signature units: `AIRPLT` for `Air`,
+    /// `SHIPYARD` for `Sea`, the missile/tank `LANDPLT` for `Missiles`/`TankHorde`, and
+    /// `TRAINHAL` for `Espionage`. `CombinedArms` (the default profile the training
+    /// gates pin) and the light-plant strategies keep the oracle's `LIGHTPLT` first
+    /// (`docs/ai/strategies-oracle.md` §3.6, A1).
+    const fn main_plant_of(strategy: AiStrategy) -> UnitType {
+        match strategy {
+            AiStrategy::Air => UnitType::AirUnitsPlant,
+            AiStrategy::Sea => UnitType::Shipyard,
+            AiStrategy::Missiles | AiStrategy::TankHorde => UnitType::HeavyVehiclePlant,
+            AiStrategy::Espionage => UnitType::TrainingHall,
+            AiStrategy::Random
+            | AiStrategy::Defensive
+            | AiStrategy::ScoutHorde
+            | AiStrategy::FastAttack
+            | AiStrategy::CombinedArms => UnitType::LightVehiclePlant,
+        }
+    }
+
     /// The profile of `strategy` (tree data of §2.1).
     pub const fn for_strategy(strategy: AiStrategy) -> Self {
         let (clan, weights, upgrades, plants, mines, aggression, defense) = match strategy {
@@ -293,6 +318,7 @@ impl StrategyProfile {
             weights,
             upgrades,
             plants,
+            main_plant: Self::main_plant_of(strategy),
             mines,
             aggression,
             defense,

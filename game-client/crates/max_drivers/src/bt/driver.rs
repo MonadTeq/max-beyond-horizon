@@ -109,7 +109,7 @@ pub const DEFAULT_ENGAGEMENT_RANGE: i16 = 8;
 /// ├─ build_order Sequence[ FactoryNeedsUnit, ArmedUnitsBelow(profile.army),
 /// │                        ProduceUnit(Combat, profile) ]
 /// ├─ build_order Sequence[ FactoryNeedsUnit, ProduceUnit(Economy, profile) ]
-/// ├─ eco         Sequence[ FactoryMissing, BuildBuilding(LightVehiclePlant) ]
+/// ├─ eco         Sequence[ FactoryMissing, BuildBuilding(profile.main_plant) ]
 /// ├─ expansion   Sequence[ BuildingCountBelow(plant, 1), BuildBuilding(plant) ]  × profile.plants
 /// ├─ eco         Sequence[ PowerShortage, BuildBuilding(PowerGenerator) ]
 /// ├─ eco         Sequence[ PowerShortage, BuildBuilding(PowerStation) ]
@@ -316,12 +316,17 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
                 profile,
             }),
         ]),
-        // 8. Eco, the first factory of every base (the oracle's `LIGHTPLT` is always the
-        //    first building, `build.rs:365-382`).
+        // 8. Eco, the first factory of every base. The oracle raises `LIGHTPLT` first
+        //    (`taskmanagebuildings.cpp:1015-1021`); the profile carries the factory the
+        //    strategy actually fields — `AIRPLT` for Air, `SHIPYARD` for Sea,
+        //    `LANDPLT` for Missiles/TankHorde, `TRAINHAL` for Espionage — and
+        //    `CombinedArms` keeps the oracle's `LIGHTPLT` first (A1, the default
+        //    profile the training gates pin; `docs/ai/build-strategy-oracle.md` §2 B3).
+        //    The strategy's own expansion plants stay in the branch list below.
         Node::Sequence(vec![
             Node::Condition(Condition::FactoryMissing),
             Node::Action(Action::BuildBuilding {
-                unit_type: UnitType::LightVehiclePlant,
+                unit_type: profile.main_plant,
             }),
         ]),
     ]);

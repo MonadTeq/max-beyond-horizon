@@ -495,6 +495,93 @@ fn the_air_clan_expands_to_the_air_plant() {
     );
 }
 
+/// `docs/ai/build-strategy-oracle.md` §2 B3 / task item (1): with no factory at all
+/// the `Air` profile raises its own plant (`AIRPLT`), not the light plant — so the
+/// slot's signature aircraft become buildable. CombinedArms keeps the oracle's
+/// `LIGHTPLT` first (`a_slot_without_a_factory_orders_the_light_plant`).
+#[test]
+fn the_air_profile_starts_the_air_plant() {
+    let mut universe = land_world();
+    let profile = StrategyProfile::for_strategy(AiStrategy::Air);
+
+    assert_eq!(
+        profile.main_plant,
+        UnitType::AirUnitsPlant,
+        "the first-factory branch of the Air profile raises AIRPLT"
+    );
+
+    let constructor = spawn(
+        &mut universe,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+
+    // A mine already covers the only deposit: the expand branch has nothing to do, so
+    // the first-factory branch is reached.
+    put_resource(&mut universe, Point::new(31, 31), 20, ResourceKind::Raw);
+    spawn(
+        &mut universe,
+        UnitType::MiningStation,
+        TeamId::RED,
+        Point::new(30, 30),
+    );
+
+    let site = walk_to_the_site_and_build_with(
+        &mut universe,
+        constructor,
+        UnitType::AirUnitsPlant,
+        profile,
+    );
+
+    assert!(
+        chebyshev(site, Point::new(30, 30)) <= heuristics::SITE_SEARCH_RADIUS,
+        "the air plant site stands next to the only own building: {site:?}"
+    );
+}
+
+/// `docs/ai/build-strategy-oracle.md` §2 B3 / task item (1): the `Missiles` profile
+/// starts the missile-capable plant (`LANDPLT`, the factory that builds the
+/// MissileCrawler/RocketLauncher) instead of the light plant.
+#[test]
+fn the_missiles_profile_starts_the_missile_plant() {
+    let mut universe = land_world();
+    let profile = StrategyProfile::for_strategy(AiStrategy::Missiles);
+
+    assert_eq!(
+        profile.main_plant,
+        UnitType::HeavyVehiclePlant,
+        "the Missiles profile starts the plant that builds its signature army"
+    );
+
+    let constructor = spawn(
+        &mut universe,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+
+    put_resource(&mut universe, Point::new(31, 31), 20, ResourceKind::Raw);
+    spawn(
+        &mut universe,
+        UnitType::MiningStation,
+        TeamId::RED,
+        Point::new(30, 30),
+    );
+
+    let site = walk_to_the_site_and_build_with(
+        &mut universe,
+        constructor,
+        UnitType::HeavyVehiclePlant,
+        profile,
+    );
+
+    assert!(
+        chebyshev(site, Point::new(30, 30)) <= heuristics::SITE_SEARCH_RADIUS,
+        "the missile plant site stands next to the only own building: {site:?}"
+    );
+}
+
 /// `analysis/glow-clan-landing.md` §2.4: the air factory of the `The Chosen` slot
 /// queues `FIGHTER`/`BOMBER` (the `Air` weights), never a `TANK`.
 #[test]
@@ -572,6 +659,66 @@ fn the_air_clan_factory_queues_the_fighter_and_the_bomber() {
             entry.build_list,
             vec![UnitType::Tank],
             "the air profile must never queue the CombinedArms tank: {decoded:?}"
+        );
+    }
+}
+
+/// `docs/ai/build-strategy-oracle.md` §2 B2/B3: the missile plant of a `Missiles`
+/// slot queues its signature `MISSILE CRAWLER` (the ×5 weight, doubled by the
+/// strategy's upgrade list), not the generic `TANK`.
+#[test]
+fn the_missiles_profile_factory_queues_the_missile_crawler() {
+    let mut universe = land_world();
+    let profile = StrategyProfile::for_strategy(AiStrategy::Missiles);
+
+    let plant = spawn(
+        &mut universe,
+        UnitType::HeavyVehiclePlant,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    let material = spawn(
+        &mut universe,
+        UnitType::MaterialStorage,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+    universe.unit_mut(material).expect("dump").storage = 100;
+
+    let fuel = spawn(
+        &mut universe,
+        UnitType::FuelStorage,
+        TeamId::RED,
+        Point::new(20, 22),
+    );
+    universe.unit_mut(fuel).expect("dump").storage = 100;
+
+    let complex = universe
+        .snapshot()
+        .unit(plant)
+        .and_then(|unit| unit.complex)
+        .expect("the missile plant joins the complex of the dumps");
+    universe.update_resources_total(TeamId::RED, complex);
+
+    let (orders, _) = tick_strategy(&universe, profile);
+    let decoded = decode(&orders);
+    let queue = decoded
+        .iter()
+        .find(|entry| entry.payload_p4)
+        .unwrap_or_else(|| panic!("the missile plant must queue a unit: {decoded:?}"));
+
+    assert_eq!(queue.order, Some(UnitOrder::Build));
+    assert_eq!(
+        queue.build_list,
+        vec![UnitType::MissileCrawler],
+        "the Missiles weights pick the MissileCrawler over the unweighted Tank"
+    );
+
+    for entry in &decoded {
+        assert_ne!(
+            entry.build_list,
+            vec![UnitType::Tank],
+            "the Missiles profile must never queue the tank: {decoded:?}"
         );
     }
 }

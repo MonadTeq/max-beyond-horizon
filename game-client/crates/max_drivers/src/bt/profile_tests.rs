@@ -332,6 +332,58 @@ fn the_plants_and_mine_targets_follow_the_strategy_table() {
     );
 }
 
+/// The first-factory branch raises the strategy's own factory, not always the light
+/// plant (`docs/ai/build-strategy-oracle.md` §2 B3): `AIRPLT` for Air, `SHIPYARD` for
+/// Sea, the missile/tank `LANDPLT` for Missiles/TankHorde, `TRAINHAL` for Espionage;
+/// CombinedArms keeps the oracle's `LIGHTPLT` first (A1).
+#[test]
+fn the_main_plant_is_the_strategys_own_factory() {
+    let expected = [
+        (AiStrategy::Air, UnitType::AirUnitsPlant),
+        (AiStrategy::Sea, UnitType::Shipyard),
+        (AiStrategy::Missiles, UnitType::HeavyVehiclePlant),
+        (AiStrategy::TankHorde, UnitType::HeavyVehiclePlant),
+        (AiStrategy::Espionage, UnitType::TrainingHall),
+        (AiStrategy::CombinedArms, UnitType::LightVehiclePlant),
+        (AiStrategy::Defensive, UnitType::LightVehiclePlant),
+        (AiStrategy::ScoutHorde, UnitType::LightVehiclePlant),
+        (AiStrategy::FastAttack, UnitType::LightVehiclePlant),
+        (AiStrategy::Random, UnitType::LightVehiclePlant),
+    ];
+
+    for (strategy, plant) in expected {
+        let profile = StrategyProfile::for_strategy(strategy);
+
+        assert_eq!(
+            profile.main_plant, plant,
+            "{strategy:?} must start {plant:?} first"
+        );
+        assert!(
+            max_core::is_factory(profile.main_plant),
+            "{strategy:?} must start a producer, not {:?}",
+            profile.main_plant
+        );
+    }
+
+    // CombinedArms is the exception the task calls out: the oracle's shared
+    // `LIGHTPLT` bootstrap stays first, and the `plants` list still expands into
+    // `LANDPLT` (A1 §3.6). The Air profile starts the plant its signature units come
+    // from, and that plant is also its only expansion entry.
+    assert_eq!(
+        StrategyProfile::for_strategy(AiStrategy::CombinedArms).plants,
+        &[UnitType::HeavyVehiclePlant],
+        "CombinedArms expands into LANDPLT after the light-plant bootstrap"
+    );
+    assert_eq!(
+        StrategyProfile::for_strategy(AiStrategy::Air).main_plant,
+        UnitType::AirUnitsPlant
+    );
+    assert_eq!(
+        StrategyProfile::for_strategy(AiStrategy::Air).plants,
+        &[UnitType::AirUnitsPlant]
+    );
+}
+
 /// §2.1: the aggression numbers of the strategy, as the tree consumes them.
 #[test]
 fn the_aggression_follows_the_strategy_table() {
