@@ -163,6 +163,19 @@ assert complex-fuel>=38
 key o
 tick 10
 
+# Re-baseline 2026-12-08 (owner decision 2026-12-08, defense reserve actually
+# supplied and fights): the AI's reserve now fields units and destroys the
+# undefended base before the 16th research tick. A six-Crawler garrison keeps
+# the base and the Research Centre alive through the tick; the 16-turn research
+# property itself is unchanged. The crawlers are placed before `research open`
+# so they are part of the frames of the ResearchMenu and the help windows.
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+
 # --- ResearchMenu: раскладка и распределение -----------------------------
 research open
 assert research-menu=open

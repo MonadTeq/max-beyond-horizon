@@ -101,6 +101,19 @@ tick 10
 # Пока уровень 0: прогресс идёт в allocation, но тема не завершена.
 assert research attack=0
 
+# Re-baseline 2026-12-08 (owner decision 2026-12-08, defense reserve actually
+# supplied and fights): the AI's reserve now fields units and destroys the
+# undefended base before the 16th research tick (the match ended on turn 19).
+# A six-Crawler garrison keeps the base and the Research Centre alive through
+# the tick, so the "Attack research completed" label stays in the frame; the
+# 16-turn research property itself is unchanged.
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+
 # --- 16 ходов исследования (level 0, factor 16) ---------------------------
 end_turn
 end_turn

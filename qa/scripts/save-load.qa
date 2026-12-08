@@ -87,12 +87,12 @@ assert screen=InGame
 load turn2.dta
 assert screen=InGame
 assert turn=3
-# Re-baseline 2026-12-06 (owner decision on fixes 1/3.1): the AI now picks its
-# landing site before the resource pass, so its first construction sites appear on
-# a later turn than in the old world. At turn 3 the world has 26 units (the same
-# count is written to the save and restored by `load`) — the property is that the
-# load loses none of the recorded units, not the old absolute count.
-assert units=26
+# Re-baseline 2026-12-08 (owner decision 2026-12-08, defense reserve actually
+# supplied and fights): the AI's reserve now fields three units inside this
+# scenario's window, so turn 3 has 29 units (26 + 3). The same count is
+# written to the save and restored by `load`; the property is that the load
+# loses none of the recorded units, not an old absolute count.
+assert units=29
 shot after-load
 
 # --- Quick save/load в последний слот (S1.3) -----------------------------
@@ -101,11 +101,11 @@ shot after-load
 key alt_s
 key ENTER
 assert turn=3
-assert units=26
+assert units=29
 key alt_l
 key ENTER
 assert screen=InGame
-assert units=26
+assert units=29
 
 # --- Партия после загрузки продолжает играться ---------------------------
 end_turn
@@ -114,10 +114,10 @@ assert turn>=3
 
 # The save/load round trip did not break the turn cycle. The next AI turn may
 # start a construction site (the tape, cones and ground cover are units in this
-# count), so the roster can grow past the 26 units restored by the load: the
+# count), so the roster can grow past the 29 units restored by the load: the
 # check is that no unit is lost and the match keeps advancing, not the old
 # absolute count.
-assert units>=26
+assert units>=29
 
 # --- Выход в главное меню (Quit, `MNUBTN3U` at 243,438) -------------------
 # `saveloadmenu.cpp:525-529`: `GameManager_GameState = GAME_STATE_3_MAIN_MENU`.
