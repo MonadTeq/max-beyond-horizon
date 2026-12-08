@@ -382,12 +382,12 @@ different seed path" stays open: the tests pin only the equality for one seed.
 
 | Scenario | Turns | `state_checksum` | `replay_digest_crc` | `state_digest` (snapshot) |
 |---|---|---|---|---|
-| `strategy` (A.2: the AyersHand clan → MISSILES) | 6 | `0x782A` | `0x7E20` | `0xCFAC` |
-| `production` (A.3: a bare base, building) | 12 | `0x7682` | `0x0404` | `0xDE5E` |
+| `strategy` (A.2: the AyersHand clan → MISSILES) | 6 | `0xAD96` | `0xE9CA` | `0x82B9` |
+| `production` (A.3: a bare base, building) | 12 | `0x4918` | `0x5536` | `0x1271` |
 | `factory` (A.1/A.3: a spotted tank → LANDPLT orders TANK) | 4 | `0x0A68` | `0xC68B` | `0x43F6` |
-| `combat` (A.4: a spotted TRAINHAL, assault) | 6 | `0x9970` | `0xF074` | `0xA3DE` |
+| `combat` (A.4: a spotted TRAINHAL, assault) | 6 | `0x4CCC` | `0xC20A` | `0x87DC` |
 | `research` (A.5: upgrades + a powered center) | 4 | `0x3936` | `0xE7DE` | `0x718D` |
-| `recon` (A.6: a scout) | 8 | `0xC4CB` | `0xBC19` | `0x0784` |
+| `recon` (A.6: a scout) | 8 | `0x3806` | `0x28CD` | `0xE20F` |
 
 When the AI changes, update the table here; the values are pinned by the
 `*_CRCS` constants in `phase5_ai_determinism.rs`.
@@ -1695,4 +1695,113 @@ each run retried one timing-sensitive gate and passed it (`max_ai_llm` replay /
 `max_app net::p2p gate_g`, both under the retry overrides in
 `.config/nextest.toml`); `cargo fmt --check` and the
 `cargo clippy --workspace --all-targets -D warnings` ledger — green.
+
+## 2026-12-08 — connected build sites and the destruction repair (the phase-5 re-pin)
+
+**Owner decision.** Prefer **connected build sites**: a new building should land
+next to the base complex, or within one or two connector cells of it. The same
+item also locks the destruction repair (a destroyed connector splits the complex;
+the AI orders a new connector on its next turn).
+
+**Oracle verdict (read-only, `docs/ai/connected-sites-oracle.md`).**
+
+* §2.3 — the original never tests connectivity when it picks a site. Its only
+  proximity term is the distance to the **fixed initial base**
+  (`taskmanagebuildings.cpp:617`), and only for non-mining buildings; a mining
+  station is chosen by resources alone (`:593-612`). Connectivity is deferred:
+  place, then `ReconnectBuildings`.
+* §3.3 — the every-turn `ReconnectBuildings`
+  (`taskconnectionassistant.cpp:37` → `taskmanagebuildings.cpp:2441-2519`) is
+  already the repair: a whole-board recompute that re-orders `CNCT_4W` cells for
+  every building outside the anchor's component.
+
+The build-site preference is therefore a **deliberate deviation**, not a port.
+The oracle has `MarkBuildingAreas`/`LimitBlockSize` corridors
+(`taskmanagebuildings.cpp:162-259`) that the port does not; nothing else keeps a
+new plan beside the base, and a detached building owns a 1-member complex with no
+stock until its connector finishes (`QA-4AI-01`). The bonus only orders valid
+cells; when no connected cell is free the search still falls back to the whole
+radius, so the oracle's "place, then connect" contract holds.
+
+**Implementation (`crates/max_core/src/ai/tasks/create/create_building_plan.rs`).**
+
+* `SiteComplex` — the largest 8-connected component of the team's live stationary
+  buildings and connectors — and a score bonus: `+8` touching the complex, `+4`
+  one connector cell away, `+1` two. The bonus is deliberately small: it breaks
+  ties between equally distant sites (that is where the oracle's distance term
+  leaves a choice) and never overrides the oracle's distance or resource terms, so
+  the plan set and the builder schedule stay close to the original. A mining
+  station's bonus is divided by ten — zero at this weight — so a deposit always
+  decides and the connected term never moves a mine off the ore.
+* The pre-search shortcut ("the origin is already free — take it") is **skipped
+  for a mining station**: it bypassed the scored search, and with it both the
+  connected bonus and the ore score. The other types keep the shortcut — their
+  site has no score of its own, and re-searching an already valid site on every
+  call is churn the oracle does not have.
+
+**Builder-transfer fidelity fixes (found while landing the preference).** The
+denser plan layout exposed three latent builder-allocation defects; all three are
+corrected to the oracle (`ai_build_chain`, the "AI builds nothing / radar over the
+light plant" regression guard, is 4/4 again):
+
+1. `UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3529-3534`): the mobile builder places
+   the building on its **tape** (`construction_utility_for_builder`, parent-first);
+   when the tape is gone the stale queue is dropped instead of spawning at
+   `target_grid`. The `target_grid` fallback laid a building over another plan's
+   site ("two plans on one site").
+2. `TaskCreateBuilding::Finish` (`taskcreatebuilding.cpp:335-350`): remove **this**
+   task from the builder and clear only when no task is left. The previous
+   `clear_unit_tasks` dropped the next plan's task as well, and that plan waited
+   for a builder forever.
+3. `TaskCreateBuilding::Execute` for `MOVING_OFF_SITE`/`FINISHED`
+   (`taskcreatebuilding.cpp:843-849`): finish when the builder is `AWAIT` **or**
+   has already been handed to the next plan. The extra "the builder still has this
+   task" test kept finished buildings out of `TaskManageBuildings::units` and
+   stalled every later plan of the base.
+
+**Destruction repair — locked by a test.**
+`ai_connectors.rs::a_destroyed_connector_splits_the_complex_and_is_replaced_on_the_next_turn`:
+build the base → the detached factory merges; destroy the connector in the gap →
+`destroy_unit` → `UnitsManager_RemoveConnections`/`DetachComplex` splits the graph
+(the two complexes differ); the next AI turn's `ReconnectBuildings` orders a
+replacement `CNCT_4W` at the lost cell; the rebuilt connector merges the
+complexes and the factory sees the base stock again. No production code changed
+for the repair — the test proves the ported pass end to end, exactly as §3.4 of
+the oracle asks.
+
+**The new pins (old → new).**
+
+| Scenario | Turns | `state_checksum` | `replay_digest_crc` | `state_digest` | What moved |
+|---|---|---|---|---|---|
+| `strategy` | 6 | `0x782A` → `0xAD96` | `0x7E20` → `0xE9CA` | `0xCFAC` → `0x82B9` | mine and build site (8,10) → (9,10) — the 4×4 survey is 40 instead of 20 — the constructor follows; Radar (8,9) → (8,10), PowerGenerator (7,10) → (8,9) |
+| `production` | 12 | `0x7682` → `0x4918` | `0x0404` → `0x5536` | `0xDE5E` → `0x1271` | mine (8,10) → (9,10), constructor (7,11) → (8,11); plans Radar (8,9) → (8,10), PowerGenerator (7,10) → (8,9), LightVehiclePlant (10,10) → (9,8) |
+| `factory` | 4 | `0x0A68` (unchanged) | `0xC68B` (unchanged) | `0x43F6` (unchanged) | plans only: PowerGenerator (13,13) → (15,15), Depot (11,14) → (16,14). The AI task digest covers the task id/type/team/priority/parent/flags, not the `CreateBuilding` kind fields (`ai/task_manager/digest.rs:30-41`), and no planned building completes in 4 rounds |
+| `combat` | 6 | `0x9970` → `0x4CCC` | `0xF074` → `0xC20A` | `0xA3DE` → `0x87DC` | the base construction: mine and build site (8,10) → (9,10), Radar (8,9) → (8,10). The assault sequence itself is unchanged |
+| `research` | 4 | `0x3936` (unchanged) | `0xE7DE` (unchanged) | `0x718D` (unchanged) | control: the mine is pre-placed by `add_research_lab`, so the site search does not run |
+| `recon` | 8 | `0xC4CB` → `0x3806` | `0xBC19` → `0x28CD` | `0x0784` → `0xE20F` | mine and build site (10,12) → (11,9), the plans follow; the scout is one budget window behind at the round edge ((4,4) → (5,5)) — the changed base plan shifts the computer turn close |
+
+**Why the mining station moved.** The pre-search shortcut placed the scenarios'
+first mine on the cluster centre, where the 4×4 survey was 20; the scored search
+now runs and puts it on the richer deposit (40). This is the same
+`ore×1000 − distance` formula the port already documented, which the shortcut had
+been defeating for the first plan.
+
+**Byte proof / determinism.** Snapshot lengths: `strategy` 746878, `production`
+746689, `factory` 747344, `combat` 747032 — all unchanged; `recon` 746926 →
+746924 (the builder's path is one step shorter). The layout did not change, only
+cell/path values. `assert_deterministic` still runs every scenario twice before
+the pin comparison, and each pair is bit-identical.
+
+**Gate.** `phase5_ai_determinism` 8/8 (six scenarios on their pins); the new
+`ai_connectors` destruction test green (3/3 in the file); `ai_build_chain` 4/4
+(the builder-transfer regression guard); the two new `create_building_plan` unit
+tests green; `cargo nextest run --profile ci` — **3523 tests, 3523 passed**
+(2 flaky: the `max_ai_llm` replay and the `max_app` p2p `gate_g`, both passed on
+the profile's retries), 28 skipped; `cargo fmt --check` and the
+`cargo clippy --workspace --all-targets -D warnings` ledger green; the CI locks
+(`check_maxnet_boundary`, comments language, render read-only, UTF-8/BOM, test
+placement, insta policy, file sizes, unsafe justification, saves manifest) green.
+QA/golden: the full stage-3 bank (22 `.qa` scenarios) and all 17 golden checks
+ran green — every `qa_run` and every `qa_golden_check` exited 0 (the reference
+frames report only the pre-existing sub-percent drift, no failure).
 

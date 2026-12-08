@@ -39,7 +39,7 @@ use crate::classification::UnitTypeClassify;
 use crate::enums::{CautionLevel, UnitOrder, UnitOrderState, UnitType};
 use crate::geo::Point;
 use crate::team::TeamId;
-use crate::unit::UnitId;
+use crate::unit::{UnitId, UnitListKind};
 use crate::victory::cargo_raw_consumption_rate;
 
 use super::super::task::{

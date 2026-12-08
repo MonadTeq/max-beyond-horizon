@@ -279,7 +279,17 @@ pub(crate) fn create_building_finish(
     }
 
     if let Some(builder_id) = *builder {
-        ctx.clear_unit_tasks(builder_id, false);
+        // `TaskCreateBuilding::Finish` (`taskcreatebuilding.cpp:335-350`): remove
+        // **this** task from the builder (`builder->RemoveTask(this)`) and only when
+        // the builder has no task left clear its queue and remind it available. The
+        // previous `clear_unit_tasks` dropped *every* task of the builder, so a
+        // builder that the next plan had already obtained (`TaskObtainUnits`) lost
+        // that plan's task, and the plan waited for a builder forever.
+        ctx.detach(header.id, builder_id, false);
+
+        if ctx.tm.unit_task(builder_id).is_none() {
+            ctx.clear_unit_tasks(builder_id, false);
+        }
     }
 
     for task in tasks.iter() {

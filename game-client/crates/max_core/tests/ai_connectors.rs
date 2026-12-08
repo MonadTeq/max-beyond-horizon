@@ -129,6 +129,41 @@ fn complex_raw(universe: &GameUniverse, unit: UnitId) -> i32 {
     state.get_cargo_info(TeamId::RED, complex).0.raw
 }
 
+/// The red team's connector units.
+fn red_connectors(universe: &GameUniverse) -> Vec<UnitId> {
+    let snapshot = universe.snapshot();
+    snapshot
+        .unit_ids_in_order()
+        .into_iter()
+        .filter(|id| {
+            snapshot.unit(*id).is_some_and(|unit| {
+                unit.team == TeamId::RED && unit.unit_type == UnitType::Connector
+            })
+        })
+        .collect()
+}
+
+/// The sites of the team's ordered connector constructions (`MakeConnectors`).
+fn planned_connector_sites(universe: &GameUniverse) -> Vec<Point> {
+    use max_core::ai::TaskKind;
+
+    universe
+        .snapshot()
+        .ai()
+        .task_manager
+        .tasks()
+        .iter()
+        .filter_map(|task| match &task.kind {
+            TaskKind::CreateBuilding {
+                unit_type: UnitType::Connector,
+                site,
+                ..
+            } => Some(*site),
+            _ => None,
+        })
+        .collect()
+}
+
 /// QA-4AI-01: a finished factory outside the base complex gets a connector chain
 /// from the connection assistant, the complexes merge and the factory sees the
 /// base raw material.
@@ -276,5 +311,72 @@ fn the_connection_route_goes_around_a_blocked_gap() {
     assert!(
         snapshot.get_cargo_info(TeamId::RED, factory_complex).0.raw > 0,
         "the merged factory complex must see the base raw material"
+    );
+}
+
+/// The destruction repair: a destroyed connector splits the complex
+/// (`UnitsManager_RemoveConnections` → `DetachComplex`), and the next AI turn
+/// orders a replacement `CNCT_4W` at the lost cell, which merges the two
+/// components again.
+///
+/// `TaskConnectionAssistant::BeginTurn` calls `ReconnectBuildings` every turn
+/// (`taskconnectionassistant.cpp:37`) and that pass is a whole-board recompute,
+/// so no special split event is needed: the detached building fails the
+/// "already connected" early-out and `ConnectBuilding` orders the new chain
+/// (`taskmanagebuildings.cpp:2441-2519`, `docs/ai/connected-sites-oracle.md`
+/// §3.2). The repair is ordered at the START of the next turn, not at the moment
+/// of destruction (`TaskManageBuildings::RemoveUnit` only forgets the unit).
+#[test]
+fn a_destroyed_connector_splits_the_complex_and_is_replaced_on_the_next_turn() {
+    let (mut state, factory, mine) = base_with_a_detached_factory(false);
+
+    // The first chain: the connection assistant merges the factory into the base.
+    let (_, over) = play_rounds(&mut state, 12, ROUND_TICKS);
+    assert!(!over, "the match must stay open");
+    assert_eq!(
+        complex_of(&state, factory),
+        complex_of(&state, mine),
+        "the scenario must start from a merged complex"
+    );
+
+    // The link that closes the one-cell gap: a connector in column 12.
+    let gap = [Point::new(12, 8), Point::new(12, 9)];
+    let (bridge, bridge_site) = red_connectors(&state)
+        .into_iter()
+        .find_map(|id| {
+            let site = state.snapshot().unit(id).map(|unit| unit.grid)?;
+            gap.contains(&site).then_some((id, site))
+        })
+        .expect("the connector stands in the gap between the base and the factory");
+
+    // Destruction: the connected graph loses its link and splits in two.
+    state.destroy_unit(bridge);
+    assert_ne!(
+        complex_of(&state, factory),
+        complex_of(&state, mine),
+        "destroying the only connector must split the complex"
+    );
+
+    // The next AI turn orders the repair at the destroyed cell.
+    let (_, over) = play_rounds(&mut state, 1, ROUND_TICKS);
+    assert!(!over, "the match must stay open");
+    let plans = planned_connector_sites(&state);
+    assert!(
+        plans.contains(&bridge_site),
+        "the connection assistant must order a replacement connector at {bridge_site:?} on the next turn, plans: {plans:?}"
+    );
+
+    // The replacement is built and the two components are one complex again.
+    let (_, over) = play_rounds(&mut state, 24, ROUND_TICKS);
+    assert!(!over, "the match must stay open");
+    assert_eq!(
+        complex_of(&state, factory),
+        complex_of(&state, mine),
+        "the replacement connector must merge the complexes again"
+    );
+    assert!(
+        red_connectors(&state).into_iter().any(|id| id != bridge
+            && state.snapshot().unit(id).map(|unit| unit.grid) == Some(bridge_site)),
+        "the replacement connector must be built at the destroyed cell {bridge_site:?}"
     );
 }

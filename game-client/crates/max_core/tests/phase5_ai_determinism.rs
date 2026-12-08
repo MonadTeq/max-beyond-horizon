@@ -33,7 +33,19 @@ use support::phase5::{
 /// cell per budget window) instead of a cell per tick, so the AI units are on
 /// different cells after the fixed round count. The snapshot layout is unchanged;
 /// only the values of the moved units (grid/speed/path/order state) differ.
-const STRATEGY_CRCS: (u16, u16, u16) = (0x782A, 0x7E20, 0xCFAC);
+///
+/// Repinned (2026-12-08, connected build sites): the build-site search now scores
+/// a candidate's connection to the team's main complex
+/// (`docs/ai/connected-sites-oracle.md` §2.3 records the oracle verdict
+/// "connectivity is not a site factor"; the bonus is a deliberate, owner-approved
+/// port deviation) and the shortcut that returned the search origin before the
+/// scan is skipped for a mining station. The mine therefore follows the richer
+/// deposit instead of the cluster centre: the mine plan and building move
+/// (8,10) → (9,10) — a 4×4 survey of 40 instead of 20 — with the constructor and
+/// the build site on the same cell, and the Radar/PowerGenerator plans follow.
+/// `0x782A/0x7E20/0xCFAC` → `0xAD96/0xE9CA/0x82B9`; the snapshot length is
+/// unchanged (746878 bytes).
+const STRATEGY_CRCS: (u16, u16, u16) = (0xAD96, 0xE9CA, 0x82B9);
 /// Pinned digests of the production scenario (A.3: base + first buildings, 12
 /// rounds).
 ///
@@ -48,7 +60,13 @@ const STRATEGY_CRCS: (u16, u16, u16) = (0x782A, 0x7E20, 0xCFAC);
 /// Repinned again (2026-11-27, movement tempo): the AI builders/data walk at the
 /// visual pace, so their positions in the snapshot differ; `state_checksum` and the
 /// replay digest are still unchanged (no unit was destroyed or gained a shot).
-const PRODUCTION_CRCS: (u16, u16, u16) = (0x7682, 0x0404, 0xDE5E);
+///
+/// Repinned (2026-12-08, connected build sites — see [`STRATEGY_CRCS`]): the
+/// mining station moves (8,10) → (9,10) — the richer 4×4 survey — and the
+/// constructor (7,11) → (8,11); the Radar/PowerGenerator/LightVehiclePlant plans
+/// follow it ((8,9)/(7,10)/(10,10) → (8,10)/(8,9)/(9,8)). `0x7682/0x0404/0xDE5E`
+/// → `0x4918/0x5536/0x1271` (snapshot length 746689 unchanged).
+const PRODUCTION_CRCS: (u16, u16, u16) = (0x4918, 0x5536, 0x1271);
 /// Pinned digests of the factory scenario (A.1/A.3: spotted enemy tank → heavy
 /// plant orders a tank, 4 rounds).
 ///
@@ -84,6 +102,16 @@ const PRODUCTION_CRCS: (u16, u16, u16) = (0x7682, 0x0404, 0xDE5E);
 /// LightVehiclePlant/PowerGenerator/Depot/MiningStation plans, `TaskCreateUnit(Tank)`
 /// ×4 with `TaskObtainUnits`, `TaskExplore`, `TaskSurvey`, the assistants) — see
 /// `ai-port-status.md`, "2026-12-06".
+///
+/// Repinned (2026-12-08, connected build sites — see [`STRATEGY_CRCS`]): the
+/// connected-site preference moves the *non-first* plans — the PowerGenerator plan
+/// (13,13) → (15,15) and the Depot plan (11,14) → (16,14), both onto cells that
+/// touch the plant complex. **The pins do not change**: the AI task digest covers
+/// the task id/type/team/priority/parent/flags, not the `CreateBuilding` kind
+/// fields (`ai/task_manager/digest.rs:30-41`), and in 4 rounds no planned building
+/// is completed, so no unit state moves either. The scenario is a control for the
+/// mining-station moves that do re-pin the others; `0x0A68/0xC68B/0x43F6` stay
+/// (snapshot length 747344).
 const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0xC68B, 0x43F6);
 /// Pinned digests of the combat scenario (A.4: spotted facility attacked, 6
 /// rounds).
@@ -108,7 +136,13 @@ const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0xC68B, 0x43F6);
 /// (`reportmenu.cpp:732-785`). The counters are a `TeamInfo` snapshot field, so the
 /// replay and state digests change once a unit dies in the scenario; the packet 45
 /// checksum (`GameManager_GetUnitListChecksum`) does not cover them and stays.
-const COMBAT_CRCS: (u16, u16, u16) = (0x9970, 0xF074, 0xA3DE);
+///
+/// Repinned (2026-12-08, connected build sites — see [`STRATEGY_CRCS`]): the delta
+/// is the base construction, not the combat — the mining station moves
+/// (8,10) → (9,10) with the constructor and the build site, and the Radar plan
+/// follows. `0x9970/0xF074/0xA3DE` → `0x4CCC/0xC20A/0x87DC` (snapshot length
+/// 747032 unchanged).
+const COMBAT_CRCS: (u16, u16, u16) = (0x4CCC, 0xC20A, 0x87DC);
 /// Pinned digests of the research scenario (A.5: upgrades + powered centre, 4
 /// rounds).
 ///
@@ -119,6 +153,11 @@ const COMBAT_CRCS: (u16, u16, u16) = (0x9970, 0xF074, 0xA3DE);
 ///
 /// Repinned again (2026-11-27, movement tempo): a routed unit is on a different
 /// cell after the fixed rounds; the replay and snapshot digests carry the position.
+///
+/// Not repinned (2026-12-08, connected build sites): the scenario's mine is
+/// pre-placed by `add_research_lab`, so the build-site search does not run and the
+/// scenario is a **control** for the re-pin of the strategy/production/combat/recon
+/// rows.
 const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xE7DE, 0x718D);
 /// Pinned digests of the reconnaissance scenario (A.6: scout exploring, 8
 /// rounds).
@@ -133,7 +172,14 @@ const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xE7DE, 0x718D);
 /// (half a cell earlier), `moved` and `in_transit` — all snapshot fields carried by
 /// the packet-45 checksum and the state digest. The replay digest follows the same
 /// position.
-const RECON_CRCS: (u16, u16, u16) = (0xC4CB, 0xBC19, 0x0784);
+///
+/// Repinned (2026-12-08, connected build sites — see [`STRATEGY_CRCS`]): the mining
+/// station moves (10,12) → (11,9) with the constructor and the build site, and the
+/// Radar/PowerGenerator plans follow. The scout is one budget window behind at the
+/// round edge ((4,4) → (5,5)): the changed base plan shifts when the computer
+/// closes its turn. The builder's route is one step shorter, so the snapshot is
+/// 746926 → 746924 bytes. `0xC4CB/0xBC19/0x0784` → `0x3806/0x28CD/0xE20F`.
+const RECON_CRCS: (u16, u16, u16) = (0x3806, 0x28CD, 0xE20F);
 
 /// A.2: clan `AyersHand` resolves to `Missiles`; the base plays six rounds.
 fn strategy_scenario() -> GameUniverse {

@@ -1,0 +1,157 @@
+//! `find_build_site_for_task` — the connected-site preference.
+//!
+//! The oracle never tests connectivity when it picks a BUILD SITE
+//! (`docs/ai/connected-sites-oracle.md` §2.3); preferring a site next to the main
+//! complex is a deliberate port deviation, because the port lacks the oracle's
+//! `MarkBuildingAreas` spacing pass and a detached building stalls on its own
+//! empty complex until a connector is built (`QA-4AI-01`).
+
+use super::*;
+use crate::enums::{Surface, TeamClan};
+use crate::game::GameState;
+use crate::map::{Map, ResourceKind, ResourceMapEntry};
+use crate::team::TeamKind;
+
+fn land_map() -> Map {
+    let mut map = Map::new();
+
+    for y in 0..crate::geo::MAP_HEIGHT {
+        for x in 0..crate::geo::MAP_WIDTH {
+            map.surface.set(x, y, Surface::LAND);
+        }
+    }
+
+    map
+}
+
+fn red_state() -> GameState {
+    let mut state = GameState::with_setup(
+        land_map(),
+        [
+            TeamKind::Computer,
+            TeamKind::Computer,
+            TeamKind::None,
+            TeamKind::None,
+        ],
+    );
+
+    for team in 0..2 {
+        state.teams[team].team_type = TeamKind::Computer;
+        state.teams[team].team_clan = TeamClan::Musashi;
+    }
+
+    state
+}
+
+/// Chebyshev distance between a candidate footprint and a 1×1 unit cell: `1`
+/// means the two are adjacent (the connection model links diagonals too).
+fn footprint_distance(unit_type: UnitType, site: Point, target: Point) -> i32 {
+    let size = if unit_type.is_quad() { 2 } else { 1 };
+    let dx = (i32::from(site.x) - i32::from(target.x))
+        .max(i32::from(target.x) - i32::from(site.x + size - 1))
+        .max(0);
+    let dy = (i32::from(site.y) - i32::from(target.y))
+        .max(i32::from(target.y) - i32::from(site.y + size - 1))
+        .max(0);
+
+    dx.max(dy)
+}
+
+/// The 4×4 resource survey of a mining site (the port's ore score).
+fn ore_around(state: &GameState, site: Point) -> i32 {
+    let mut ore = 0;
+
+    for dy in -1..=2 {
+        for dx in -1..=2 {
+            ore += resource_amount(state, Point::new(site.x + dx, site.y + dy));
+        }
+    }
+
+    ore
+}
+
+/// The old search returned the first free cell at the closest distance (scan
+/// order). The connected-site bonus must break such a tie toward the complex: a
+/// `Radar` planned from (12,12) with a dump at (14,12) picks the adjacent (13,12),
+/// although the scan reaches the non-connected (11,12) first.
+#[test]
+fn a_build_site_prefers_the_complex_over_the_nearest_free_cell() {
+    let mut state = red_state();
+    let dump = state
+        .spawn_unit(
+            UnitType::MaterialStorage,
+            TeamId::RED,
+            Point::new(14, 12),
+            0,
+        )
+        .expect("MaterialStorage");
+    let dump_site = state.unit(dump).expect("dump").grid;
+
+    // A unit on the search origin: the early "the origin itself is free" return
+    // must not short-circuit the scored search.
+    state
+        .spawn_unit(UnitType::Tank, TeamId::RED, Point::new(12, 12), 0)
+        .expect("Tank");
+
+    let site = find_build_site_for_task(
+        &state,
+        TeamId::RED,
+        UnitType::Radar,
+        Point::new(12, 12),
+        &[],
+        &[],
+    )
+    .expect("a free site inside the radius");
+
+    assert_eq!(
+        site,
+        Point::new(13, 12),
+        "the equidistant connected site must win over the first free cell"
+    );
+    assert_eq!(
+        footprint_distance(UnitType::Radar, site, dump_site),
+        1,
+        "the plan must touch the complex (site {site:?}, dump {dump_site:?})"
+    );
+}
+
+/// The bonus is scaled below one resource unit: a mining station still follows
+/// the deposit even when a connected site is free
+/// (`EvaluateSiteValue` is resource-only, `taskmanagebuildings.cpp:593`).
+#[test]
+fn a_mining_station_still_follows_the_deposit_over_connectivity() {
+    let mut state = red_state();
+    state
+        .spawn_unit(
+            UnitType::MaterialStorage,
+            TeamId::RED,
+            Point::new(14, 14),
+            0,
+        )
+        .expect("MaterialStorage");
+    state
+        .spawn_unit(UnitType::Tank, TeamId::RED, Point::new(20, 20), 0)
+        .expect("Tank");
+
+    state.map.resources.set(
+        26,
+        26,
+        ResourceMapEntry::new(20, Some(ResourceKind::Raw), 0x0F),
+    );
+
+    let site = find_build_site_for_task(
+        &state,
+        TeamId::RED,
+        UnitType::MiningStation,
+        Point::new(20, 20),
+        &[],
+        &[],
+    )
+    .expect("a free site inside the radius");
+
+    assert_eq!(
+        ore_around(&state, site),
+        20,
+        "the mining station must stand on the deposit (site {site:?})"
+    );
+}

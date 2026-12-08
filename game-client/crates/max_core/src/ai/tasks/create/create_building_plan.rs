@@ -52,6 +52,193 @@ pub(crate) fn resource_amount(world: &crate::game::GameState, site: Point) -> i3
     i32::from(entry.amount())
 }
 
+// ---------------------------------------------------------------------------
+// Connected-site preference (deliberate port deviation)
+// ---------------------------------------------------------------------------
+
+/// Score added when the candidate footprint touches the team's main complex: the
+/// building joins the shared stock at once and needs no connector.
+const CONNECTED_SITE_BONUS: i32 = 8;
+/// Score added when exactly one connector cell separates the footprint from the
+/// complex.
+const ONE_CONNECTOR_SITE_BONUS: i32 = 4;
+/// Score added when two connector cells separate the footprint from the complex.
+const TWO_CONNECTOR_SITE_BONUS: i32 = 1;
+
+/// The team's main connected complex as a cell board — the reference of the
+/// connected-site preference in [`find_build_site_for_task`].
+///
+/// The oracle does **not** look at connectivity when it picks a BUILD SITE
+/// (`docs/ai/connected-sites-oracle.md` §2.3): its only proximity term is the
+/// distance to the fixed initial base (`taskmanagebuildings.cpp:617`), and the
+/// building is attached by `ReconnectBuildings` afterwards. The bonus here is a
+/// **deliberate port deviation** (owner decision 2026-12-08, "connected build
+/// sites"): the port does not have the oracle's `MarkBuildingAreas`/
+/// `LimitBlockSize` spacing pass (`build.rs:44-49`), so nothing else keeps a new
+/// plan beside the base, and every detached building costs a connector chain
+/// plus, until the chain is finished, a 1-member complex without stock
+/// (QA-4AI-01). The bonus only **orders** otherwise valid sites: it removes no
+/// candidate, so when no connected cell is free the search still falls back to
+/// the whole radius and the oracle's "place, then connect" contract holds. It is
+/// deliberately small (a few squared-distance units): it breaks ties between
+/// equally distant sites instead of overriding the oracle's distance and resource
+/// terms, so the plan set — and with it the builder schedule — stays close to the
+/// original.
+struct SiteComplex {
+    /// `true` for a cell of the main connected component.
+    cells: Vec<bool>,
+}
+
+/// Whether a point lies on the map (`Access_IsInsideBounds`).
+fn site_inside(site: Point) -> bool {
+    site.x >= 0 && site.y >= 0 && site.x < crate::geo::MAP_WIDTH && site.y < crate::geo::MAP_HEIGHT
+}
+
+impl SiteComplex {
+    /// Builds the board from the team's live stationary buildings and connectors,
+    /// keeping the **largest** connected component (8-adjacency, the connection
+    /// model of `crate::complex::update_connectors`). Ties keep the component with
+    /// the lowest cell index, so the result is independent of list order.
+    fn gather(world: &crate::game::GameState, team: TeamId) -> Self {
+        let mut occupied = vec![false; crate::geo::MAP_TILES];
+
+        for list in [UnitListKind::Stationary, UnitListKind::GroundCover] {
+            for id in world.unit_list(list) {
+                let Some(unit) = world.unit(*id) else {
+                    continue;
+                };
+
+                if unit.team != team || unit.hits == 0 || !unit.is_complex_member() {
+                    continue;
+                }
+
+                let size = if unit.is_quad() { 2 } else { 1 };
+
+                for y in unit.grid.y..unit.grid.y + size {
+                    for x in unit.grid.x..unit.grid.x + size {
+                        let site = Point::new(x, y);
+                        if site_inside(site) {
+                            occupied[site.index()] = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut seen = vec![false; crate::geo::MAP_TILES];
+        let mut best: Vec<usize> = Vec::new();
+
+        for (index, taken) in occupied.iter().enumerate() {
+            if !*taken || seen[index] {
+                continue;
+            }
+
+            let mut component = Vec::new();
+            let mut stack = vec![index];
+            seen[index] = true;
+
+            while let Some(index) = stack.pop() {
+                component.push(index);
+                let site = Point::from_index(index);
+
+                for dy in -1..=1 {
+                    for dx in -1..=1 {
+                        if dx == 0 && dy == 0 {
+                            continue;
+                        }
+
+                        let next = Point::new(site.x + dx, site.y + dy);
+
+                        if !site_inside(next) {
+                            continue;
+                        }
+
+                        let next_index = next.index();
+
+                        if occupied[next_index] && !seen[next_index] {
+                            seen[next_index] = true;
+                            stack.push(next_index);
+                        }
+                    }
+                }
+            }
+
+            if component.len() > best.len() {
+                best = component;
+            }
+        }
+
+        let mut cells = vec![false; crate::geo::MAP_TILES];
+
+        for index in best {
+            cells[index] = true;
+        }
+
+        Self { cells }
+    }
+
+    /// Connector cells needed between the candidate footprint and the complex:
+    /// `Some(0)` — the footprint touches the complex; `Some(1)`/`Some(2)` — one or
+    /// two connector cells in between; `None` — farther than that (or no complex).
+    ///
+    /// Distance is Chebyshev: the connection model links diagonals too, so a
+    /// footprint one cell away diagonally is already adjacent (`gap 0`).
+    fn connector_gap(&self, unit_type: UnitType, site: Point) -> Option<i32> {
+        let size = if unit_type.is_quad() { 2 } else { 1 };
+        // A two-connector gap is three Chebyshev cells away from the footprint.
+        const REACH: i16 = 3;
+        const NO_DISTANCE: i32 = i32::MAX;
+        let mut best = NO_DISTANCE;
+
+        for y in (site.y - REACH)..=(site.y + size - 1 + REACH) {
+            for x in (site.x - REACH)..=(site.x + size - 1 + REACH) {
+                let point = Point::new(x, y);
+
+                if !site_inside(point) || !self.cells[point.index()] {
+                    continue;
+                }
+
+                // Chebyshev distance from the point to the footprint rectangle.
+                let dx = (i32::from(site.x) - i32::from(x))
+                    .max(i32::from(x) - i32::from(site.x + size - 1))
+                    .max(0);
+                let dy = (i32::from(site.y) - i32::from(y))
+                    .max(i32::from(y) - i32::from(site.y + size - 1))
+                    .max(0);
+                let distance = dx.max(dy);
+
+                if distance > 0 {
+                    best = best.min(distance);
+                }
+            }
+        }
+
+        (best != NO_DISTANCE).then(|| (best - 1).min(2))
+    }
+
+    /// The score bonus for a candidate site of `unit_type`.
+    ///
+    /// A mining station keeps the oracle's resource-first choice
+    /// (`EvaluateSiteValue` is `raw + gold + fuel`, `taskmanagebuildings.cpp:593`):
+    /// its bonus is divided down to zero at this weight, so a deposit always wins
+    /// and the connected-site term never moves a mine off the ore. Every other
+    /// building keeps the full tie-breaking bonus.
+    fn bonus(&self, unit_type: UnitType, site: Point) -> i32 {
+        let bonus = match self.connector_gap(unit_type, site) {
+            Some(0) => CONNECTED_SITE_BONUS,
+            Some(1) => ONE_CONNECTOR_SITE_BONUS,
+            Some(2) => TWO_CONNECTOR_SITE_BONUS,
+            _ => 0,
+        };
+
+        if unit_type == UnitType::MiningStation {
+            bonus / 10
+        } else {
+            bonus
+        }
+    }
+}
+
 /// `TaskCreateBuilding::FindBuildSite` — search for a free site nearby.
 ///
 /// C++ builds a construction map before the search: `ClearBuildingAreas` marks
@@ -63,11 +250,24 @@ pub(crate) fn resource_amount(world: &crate::game::GameState, site: Point) -> i3
 /// plan could be placed on a cell that was already taken, which is how the AI
 /// once put its radar on top of the light vehicle plant.
 ///
+/// On top of the oracle's distance term this search **prefers** a site that
+/// touches the team's main complex, or is one/two connector cells away from it
+/// ([`SiteComplex`], a deliberate deviation — see its documentation). The
+/// oracle's own rule is "place, then connect"; the bonus does not replace it.
+///
 /// `task_id` — the task that searches (its own site is not a blocker); `allowed`
 /// — the units that do not block the footprint (the builder and the construction
 /// utilities of that site). The ore preference of a mining station is a port
 /// addition (the C++ volume search uses the resource survey instead); it is kept
 /// unchanged here.
+///
+/// The "the origin is already a free, valid site" shortcut (the previous port
+/// returned it without scanning) is **skipped for a mining station**: its cell is
+/// chosen by the ore score, and taking the shortcut before the scan let the first
+/// mine land on a poorer deposit of the same area (20 vs 40 units in the
+/// production scenario). The other types keep the shortcut — their site has no
+/// score of its own beyond the distance, and re-searching an already valid site
+/// on every call is churn the oracle does not have.
 pub(crate) fn find_build_site_for_task(
     world: &crate::game::GameState,
     team: TeamId,
@@ -88,7 +288,8 @@ pub(crate) fn find_build_site_for_task(
             })
     };
 
-    if is_valid_building_site(world, team, unit_type, origin)
+    if unit_type != UnitType::MiningStation
+        && is_valid_building_site(world, team, unit_type, origin)
         && origin.x >= 0
         && origin.y >= 0
         && site_is_free(origin)
@@ -98,6 +299,7 @@ pub(crate) fn find_build_site_for_task(
 
     const RADIUS: i16 = 8;
     let mut best: Option<(i32, Point)> = None;
+    let complex = SiteComplex::gather(world, team);
 
     let mut y = origin.y - RADIUS;
     while y <= origin.y + RADIUS {
@@ -125,12 +327,13 @@ pub(crate) fn find_build_site_for_task(
                 let dx = i32::from(x) - i32::from(origin.x);
                 let dy = i32::from(y) - i32::from(origin.y);
                 let distance = dx * dx + dy * dy;
+                let value = score * 1000 - distance + complex.bonus(unit_type, site);
 
                 match best {
-                    None => best = Some((score * 1000 - distance, site)),
-                    Some((best_score, _)) => {
-                        if score * 1000 - distance > best_score {
-                            best = Some((score * 1000 - distance, site));
+                    None => best = Some((value, site)),
+                    Some((best_value, _)) => {
+                        if value > best_value {
+                            best = Some((value, site));
                         }
                     }
                 }
@@ -331,16 +534,22 @@ pub(crate) fn create_building_end_turn(
                 }
             }
             create_building_state::FINISHED | create_building_state::MOVING_OFF_SITE => {
-                let await_order = ctx
+                // `TaskCreateBuilding::Execute` for these two states
+                // (`taskcreatebuilding.cpp:843-849`) finishes on the builder's ORDER
+                // alone: `builder->GetOrder() == ORDER_AWAIT → Finish()`. The port
+                // must also finish when the builder has already been handed to the
+                // next plan (`TaskObtainUnits`): the builder then drives that plan
+                // (Move) and this plan would wait for an `AWAIT` that the next plan
+                // immediately overwrites — the finished building then never reached
+                // `TaskManageBuildings::units` and the next plan stalled.
+                let builder_idle = ctx
                     .world
                     .unit(builder_id)
-                    .map(|unit| {
-                        unit.orders == UnitOrder::Await
-                            && ctx.tm.unit_task(builder_id) == Some(header.id)
-                    })
+                    .map(|unit| unit.orders == UnitOrder::Await)
                     .unwrap_or(false);
+                let builder_transferred = ctx.tm.unit_task(builder_id) != Some(header.id);
 
-                if await_order {
+                if builder_idle || builder_transferred {
                     create_building_finish(kind, ctx, header);
                 }
             }
@@ -550,3 +759,7 @@ pub(crate) fn create_building_execute(
         _ => true,
     }
 }
+
+#[cfg(test)]
+#[path = "create_building_plan_tests.rs"]
+mod tests;

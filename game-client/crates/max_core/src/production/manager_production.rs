@@ -350,19 +350,42 @@ impl<'a> ProductionManager<'a> {
             builder.grid
         } else {
             // C++ `UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3529-3534`): the mobile
-            // builder places the building on the **construction tape** it finds on
-            // its own cell (`Access_GetConstructionUtility(team, this->grid_x,
-            // this->grid_y)` → `utility_unit->grid_x/grid_y`), never on its
-            // `target_grid`. `target_grid` is the builder's movement goal and can
-            // drift away from the site (a later move/exit order): binding the
-            // building to it put the finished building on the builder's cell and
-            // left the tape behind (owner defect "the building moves instead of the
-            // constructor"; `build/repro/crash-turn16.dta` has an `AIRPLT` one cell
-            // off its `LRGTAPE`).
-            construction_utility(self.state, team, builder.grid)
+            // builder places the building on the **construction tape** of the site it
+            // built (`Access_GetConstructionUtility(team, this->grid_x,
+            // this->grid_y)` → `utility_unit->grid_x/grid_y`); the tape carries the
+            // builder as its parent, so the anchor survives the builder walking off the
+            // footprint (a later move or a builder transfer). Never `target_grid`:
+            // that is the builder's movement goal and can point at another plan's
+            // site — the "two plans on one site" regression
+            // (`construction_utility_for_builder` is the parent-first lookup).
+            let tape = construction_utility_for_builder(self.state, team, id, builder.grid)
                 .and_then(|tape| self.state.unit(tape))
-                .map(|tape| tape.grid)
-                .unwrap_or(builder.target_grid)
+                .map(|tape| tape.grid);
+
+            let Some(tape) = tape else {
+                // No tape for this builder: the site was cancelled while the builder
+                // was re-tasked. C++ asserts the utility exists; spawning at an
+                // arbitrary cell instead laid the building over another plan
+                // (`target_grid` was the next plan's site). Drop the stale queue so
+                // the builder stops retrying and is available again.
+                let mut builder = builder;
+                builder.build_list.clear();
+                builder.build_time = 0;
+                builder.build_rate = 1;
+                builder.orders = UnitOrder::Await;
+                builder.state = UnitOrderState::ExecutingOrder;
+                builder.target_grid = builder.grid;
+                self.state.write_unit(id, builder);
+
+                return ProductionEvent {
+                    builder: id,
+                    unit_type,
+                    spawned: None,
+                    kind: ProductionEventKind::NoSpawnCell,
+                };
+            };
+
+            tape
         };
 
         let Some(spawned) = self.state.spawn_unit(unit_type, team, cell, 0) else {
