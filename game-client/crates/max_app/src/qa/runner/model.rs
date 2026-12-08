@@ -31,6 +31,11 @@ impl QaRunner {
         // table, so a host running on the developer machine cannot change a golden
         // frame or a script assertion.
         ctx.discovery_port = 0;
+        // The offline driver does not bind the live host lobby either: a host on
+        // the developer machine must not change a golden frame or a script
+        // assertion, and the host screen keeps the pure party form
+        // (`UiContext::live_transport`).
+        ctx.live_transport = false;
         // Golden 1:1: the headless driver has no window, so the presentation is
         // pinned explicitly to pixel-perfect (`S = 1`) instead of the HD launch
         // default. The Setup dialog screenshots (`preferences.qa`) therefore keep

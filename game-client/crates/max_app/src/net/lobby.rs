@@ -222,6 +222,26 @@ pub(crate) async fn run_lobby(
                         tracing::info!("лобби: 35 слот {slot} → node {player_node}");
                     }
                 }
+                LobbyPacket::HostSettings {
+                    player_node,
+                    settings,
+                } => {
+                    // `Remote_ReceiveNetPacket_37` (`remote.cpp:3305-3315`): the
+                    // host's party block replaces the packet-30 one before `34`.
+                    if info.host_node == 0 || player_node == info.host_node {
+                        info.settings = Some(settings.clone());
+                        status = format!(
+                            "Lobby: the host updated the party ({})",
+                            settings.world_name
+                        );
+                        report_lobby_status(sink, &status)?;
+                        tracing::info!(
+                            "lobby: 37 settings from host node {player_node} (world={}, timer={})",
+                            settings.world_name,
+                            settings.ini_timer
+                        );
+                    }
+                }
                 LobbyPacket::Setup { host_node } => {
                     info.host_node = host_node;
                     handle

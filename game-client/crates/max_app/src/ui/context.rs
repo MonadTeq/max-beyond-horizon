@@ -363,6 +363,14 @@ pub enum Screen {
     /// the party settings, the four team jars, the chat bars and the `Start`/`Ready`
     /// gate of both transports (host and join share one screen).
     NetworkMenu(Box<crate::networkmenu::NetworkMenuForm>),
+    /// `GameConfigMenu` over the host lobby (`NetworkMenu::EventOptions`): `Done`
+    /// applies the party block (packet 37 for a live host), `Cancel` discards it.
+    NetworkOptions {
+        /// The Multiplayer Setup Menu under the options screen.
+        screen: Box<Screen>,
+        /// The party settings draft.
+        options: Box<crate::networkmenu::NetworkOptionsForm>,
+    },
     /// `ClanSelectMenu` (`clanselectmenu.cpp`), opened by the `NetworkMenu` clan
     /// button (`EventSelectClan` → `menu_clan_select_menu_loop`): the eight clan
     /// cards with their emblems and names, `Random`/`Cancel`/`?`/`Done`.
@@ -556,7 +564,11 @@ pub struct UiContext {
     pub host_port: u16,
     /// UDP port of the packet-28 discovery beacon (`host_port + 1`).
     pub discovery_port: u16,
-    /// A live P2P host lobby created by `Start` on the host screen.
+    /// Whether the host screen binds the live P2P lobby on entry
+    /// (`Remote_Lobby` creates the transport before `NetworkMenu_MenuLoop`).
+    /// `false` is the offline QA/golden mode (no UDP bind); the client uses `true`.
+    pub live_transport: bool,
+    /// A live P2P host lobby created when the host screen opens.
     pub live_host: Option<crate::host::LiveHostLobby>,
     /// A lobby that reached packet 34; the driver enters its match.
     pub host_game: Option<crate::host::LiveHostGame>,
@@ -591,6 +603,7 @@ impl UiContext {
             host_address: "127.0.0.1".to_string(),
             host_port: max_net::DEFAULT_HOST_PORT,
             discovery_port: max_net::DEFAULT_DISCOVERY_PORT,
+            live_transport: true,
             live_host: None,
             host_game: None,
             join_discovery_at: std::time::Instant::now(),

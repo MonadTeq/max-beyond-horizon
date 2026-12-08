@@ -281,6 +281,27 @@ impl Screen {
                     Rgba::rgb(232, 236, 244),
                 );
             }
+            Self::NetworkOptions { options, .. } => {
+                if let (Some(menu_assets), true) = (menu_assets, native_frame) {
+                    networkmenu::draw_network_options(
+                        buffer,
+                        menu_assets,
+                        options,
+                        view.status,
+                        mouse,
+                    );
+                    return;
+                }
+
+                buffer.fill(Rgba::rgb(12, 14, 18));
+                draw_text_line(
+                    buffer,
+                    12,
+                    12,
+                    "Options uses the original 640x480 frame",
+                    Rgba::rgb(232, 236, 244),
+                );
+            }
             Self::LocalSetup(form) => {
                 if let (Some(menu_assets), true) = (menu_assets, native_frame) {
                     setup::draw_setup(buffer, menu_assets, form, view.status, mouse);

@@ -129,6 +129,9 @@ impl Screen {
         if matches!(self, Self::NetworkMenu(_)) {
             return self.handle_network_menu(ctx, event);
         }
+        if matches!(self, Self::NetworkOptions { .. }) {
+            return self.handle_network_options(ctx, event);
+        }
         if matches!(self, Self::ClanSelect { .. }) {
             return self.handle_clan_select(ctx, event);
         }

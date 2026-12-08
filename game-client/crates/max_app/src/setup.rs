@@ -49,6 +49,7 @@ mod draw;
 mod drivers;
 mod input;
 mod layout;
+mod options_view;
 mod rows;
 
 // Re-exports of the moved items keep the crate paths unchanged.
@@ -74,6 +75,7 @@ pub use self::layout::player_driver_badge_rect;
 pub use self::layout::player_driver_click_rect;
 pub use self::layout::player_driver_label_rect;
 pub use self::layout::player_type_button_rect;
+pub(crate) use self::options_view::OptionsView;
 pub(crate) use self::rows::draw_clan;
 pub(crate) use self::rows::draw_options;
 pub(crate) use self::rows::draw_planet;
@@ -237,7 +239,18 @@ pub const VICTORY_SCORE_VALUES: [(VictoryType, i32); 3] = [
 ];
 
 /// Player name field — the free space of the `OPTNFRM` bottom row.
+///
+/// A Rust-client extension (the oracle sets the name in `Preferences`), so the
+/// Multiplayer Setup Menu's `Options` sub-screen does not draw it
+/// ([`OptionsView::name`] is `None` there).
 pub const NAME_FIELD: PixelRect = PixelRect::new(16, 444, 320, 22);
+
+/// `Cancel` button of `GameConfigMenu` (`game_config_menu_controls[48]`, `MNUBTN4U`).
+pub const OPTIONS_CANCEL: PixelRect = PixelRect::new(354, 438, 109, 40);
+/// `?` button of `GameConfigMenu` (`game_config_menu_controls[49]`, `MNUBTN5U`).
+pub const OPTIONS_HELP: PixelRect = PixelRect::new(465, 438, 48, 40);
+/// `Done` button of `GameConfigMenu` (`game_config_menu_controls[50]`, `MNUBTN6U`).
+pub const OPTIONS_DONE: PixelRect = PixelRect::new(514, 438, 109, 40);
 
 // ---------------------------------------------------------------------------
 // PlanetSelectMenu

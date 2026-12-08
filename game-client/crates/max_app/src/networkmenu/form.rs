@@ -42,8 +42,9 @@ pub enum NetworkMenuMode {
 /// gate (`NetworkMenu::is_allowed_to_start_game` vs "create the party now").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LobbyAttachment {
-    /// The party is defined by the host before the live lobby exists: `Start`
-    /// binds the P2P server ([`crate::host::LiveHostLobby`]).
+    /// The offline party form (the QA/golden driver): no live lobby exists, so
+    /// `Start` reports that the lobby is not running. The real host screen opens
+    /// as [`Self::Live`] — the lobby binds on entry, like `Remote_Lobby`.
     Party,
     /// The state is a live lobby (`HostLobby`/`LobbyInfo`, packets 28…36).
     Live,
@@ -119,7 +120,7 @@ impl NetworkMenuAction {
 pub struct NetworkMenuForm {
     /// Host or join mode (`is_host_mode`).
     pub mode: NetworkMenuMode,
-    /// Where the lobby state came from (the `Start` gate).
+    /// Where the lobby state came from (a live lobby or the offline party form).
     pub attachment: LobbyAttachment,
     /// The player name (`player_name`, persisted in the settings by the driver).
     pub player_name: String,
@@ -309,21 +310,27 @@ impl NetworkMenuForm {
     /// The original rejects an occupied jar whose node is not "in use"
     /// (`team_nodes[i] && !team_jar_in_use[i]`, `networkmenu.cpp:880-884`); the
     /// local menu seats set both flags together ([`Self::seat`]), a live P2P lobby
-    /// takes the flag from the guest's packet-35 READY.
+    /// takes the flag from the guest's packet-35 READY. A computer jar has no
+    /// client to send READY and is always "in use" (`CH_CMP_D` the host drives),
+    /// so it counts as a second player too.
     pub fn is_allowed_to_start_game(&self) -> bool {
         self.player_team.is_some()
             && self.seats() >= self.min_players.max(2)
-            && self.slots.iter().all(|slot| !slot.occupied() || slot.ready)
+            && self
+                .slots
+                .iter()
+                .all(|slot| !slot.occupied() || slot.ready || slot.kind == TeamSlotKind::Computer)
     }
 
-    /// `Start` is enabled: the live lobby uses the oracle gate, the party definition
-    /// only needs the host in a jar (the guests join the created party).
+    /// `Start` is enabled only when the oracle gate holds, in both lobby phases.
+    ///
+    /// A solo host is rejected: `IsAllowedToStartGame` needs at least two players
+    /// (`remote_player_count < 2` is the failure, `networkmenu.cpp:876`), i.e. a
+    /// ready human or a computer seat next to the host. The live lobby is created
+    /// when the host screen opens, so the gate no longer doubles as "create the
+    /// party".
     pub fn start_enabled(&self) -> bool {
-        match (self.mode, self.attachment) {
-            (NetworkMenuMode::Host, LobbyAttachment::Live) => self.is_allowed_to_start_game(),
-            (NetworkMenuMode::Host, LobbyAttachment::Party) => self.player_team.is_some(),
-            (NetworkMenuMode::Join, _) => false,
-        }
+        self.mode == NetworkMenuMode::Host && self.is_allowed_to_start_game()
     }
 
     /// `Ready` is enabled while the client joined a host and has not sent readiness yet
@@ -478,7 +485,9 @@ impl NetworkMenuForm {
         if CHAT_INPUT.contains(x, y) && self.shows_party() {
             return Some(NetworkMenuAction::Chat);
         }
-        if OPTIONS_BUTTON.contains(x, y) {
+        // `DrawTextWindow` enables `Options` only for the host
+        // (`networkmenu.cpp:1096-1101`); the join screen has no such control.
+        if OPTIONS_BUTTON.contains(x, y) && self.mode == NetworkMenuMode::Host {
             return Some(NetworkMenuAction::Options);
         }
         if CANCEL_BUTTON.contains(x, y) {

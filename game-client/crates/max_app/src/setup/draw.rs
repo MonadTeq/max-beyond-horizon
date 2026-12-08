@@ -22,7 +22,10 @@ pub fn draw_setup(
     };
 
     match form.screen {
-        SetupScreen::Options => draw_options(frame, menu, form, status, mouse),
+        SetupScreen::Options => {
+            let view = form.options_view();
+            draw_options(frame, menu, &view, status, mouse)
+        }
         SetupScreen::Planet => draw_planet(frame, menu, form, status, mouse),
         SetupScreen::Players => draw_players(frame, menu, form, status, mouse),
         SetupScreen::Clan => draw_clan(

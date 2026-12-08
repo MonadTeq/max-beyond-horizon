@@ -1180,3 +1180,29 @@ and `Done`/`Random` apply the pick to the player and every occupied jar
 ../qa/out/visual-screens ../qa/golden` — exit 0, `planet.png` **0 px**, the
 pre-existing sub-threshold drifts (`game`/`landing`/`new-game-tips`/…, ≤0.342 %)
 unchanged. No oracle, simulation, CRC pin or test bank was changed.
+
+## 2026-12-09 — the NetworkMenu party `Options` and the solo-start gate
+
+`NetworkMenu::EventOptions` (`networkmenu.cpp:561-567`) now opens the party
+`GameConfigMenu` (`Screen::NetworkOptions`, `networkmenu/options.rs`), and
+`IsAllowedToStartGame` (`networkmenu.cpp:875-887`) gates `Start` in every lobby
+phase. The oracle gate needs a second ready player (or a computer jar), so the
+solo host's `Start` plate is drawn in its `CopyDisabled` state: the plate no
+longer appears.
+
+| Frame | Was (HEAD) | Became | Delta | Reason |
+|---|---|---|---|---|
+| `network-menu/network-menu-host.png` | 0 px (`ok`) | 1457 px (0.474 %) | the `Start` plate at (514,438) is gone | the solo host has one seat: `IsAllowedToStartGame` needs two |
+| `network-menu/network-menu-host-clan.png` | 0 px (`ok`) | 1457 px (0.474 %) | the same plate | the same |
+
+### New frame
+
+| Frame | What it shows | Oracle |
+|---|---|---|
+| `network-menu/network-menu-options.png` | the party `GameConfigMenu` (`OPTNFRM`) over the lobby: the turn timers, the play mode, the starting credit, the resource levels and the victory condition; the hidden computer-opponent panel keeps its background art; no single-player name field | `NetworkMenu::EventOptions` → `menu_options_menu_loop(3)` (`networkmenu.cpp:561-567`, `menu.cpp:1812-1873`, `gameconfigmenu.cpp:328-343`) |
+
+**Re-pin.** The two host frames and the new options frame are shot from
+`qa/out/network-menu` (the offline QA party form, `UiContext::live_transport =
+false`). **Gate.** `qa_run network-menu` PASS (7 frames, 0 simulation frames);
+`qa_golden_check ../qa/out/network-menu ../qa/golden/network-menu` — **7/7,
+0 px**. No oracle, simulation, CRC pin or test bank was changed.

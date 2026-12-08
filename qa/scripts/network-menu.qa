@@ -25,10 +25,26 @@ assert lobby-jar=0:player
 assert lobby-jar=1:closed
 assert lobby-jar=2:closed
 assert lobby-jar=3:closed
-# `Start` is drawn: the party definition is created by the host (the guests join it).
-assert lobby-control=start:on
+# A solo host has no opponent: `IsAllowedToStartGame` (`networkmenu.cpp:875-887`)
+# needs a second ready player (or a computer jar), so `Start` is in its copied
+# disabled state and not drawn (`Button::CopyDisabled`, `networkmenu.cpp:262-265`).
+assert lobby-control=start:off
 assert lobby-control=ready:absent
 shot network-menu-host
+
+# --- Options: the party `GameConfigMenu` -----------------------------------
+# `EventOptions` (`networkmenu.cpp:561-567`) opens `menu_options_menu_loop(3)`, the
+# single-player `GameConfigMenu` (`OPTNFRM`) over the lobby block: the turn timers,
+# the play mode, the starting credit, the resource levels and the victory condition.
+# A network party has no computer-opponent panel (`gameconfigmenu.cpp:84-89`).
+click 297 458
+assert screen=Options
+shot network-menu-options
+
+# `Done` (`EventDone`) applies the block and returns to the lobby (packet 37 for a
+# live host); `Cancel` would keep the previous block (`EventCancel`).
+click 568 458
+assert screen=NetworkMenu
 
 # --- Clan selection: `EventSelectClan` opens the modal `ClanSelectMenu` -----
 # The clan button (control 1, `M_CLAN_U` at (211,25)) does not cycle the emblem:

@@ -60,10 +60,9 @@ fn the_host_takes_the_first_jar_and_waits_for_a_second_player() {
     assert_eq!(form.slots[0].name, "Commander");
     assert_eq!(form.seats(), 1);
     assert_eq!(form.slot_kind(1), TeamSlotKind::Closed);
-    // The party definition: the host alone may create it (the guests join it later).
-    assert!(form.start_enabled());
-    // The oracle gate still needs a second player in a jar.
+    // The oracle gate needs a second player in a jar: a solo host cannot start.
     assert!(!form.is_allowed_to_start_game());
+    assert!(!form.start_enabled());
     assert!(!form.ready_enabled());
 }
 
@@ -83,6 +82,40 @@ fn the_start_gate_needs_a_seat_two_players_and_the_live_lobby() {
     form.leave_seat();
     assert_eq!(form.player_team, None);
     assert!(!form.is_allowed_to_start_game());
+}
+
+/// `IsAllowedToStartGame` needs a second seat; a computer jar is always "in use"
+/// (there is no client to send READY, the host drives the AI team), so the host and
+/// one computer already satisfy the gate.
+#[test]
+fn a_computer_seat_counts_as_the_opponent_for_start() {
+    let mut form = host_form();
+    let centre = (
+        READY_OR_START.ulx + READY_OR_START.width / 2,
+        READY_OR_START.uly + READY_OR_START.height / 2,
+    );
+
+    form.slots[1] = TeamSlot {
+        kind: TeamSlotKind::Computer,
+        name: "Computer".to_string(),
+        clan: Some(0),
+        ready: false,
+    };
+
+    assert_eq!(form.seats(), 2);
+    assert!(
+        form.is_allowed_to_start_game(),
+        "the AI jar counts as in use"
+    );
+    assert!(form.start_enabled());
+    assert_eq!(
+        form.action_at(centre.0, centre.1),
+        Some(NetworkMenuAction::Start)
+    );
+
+    // Without a seat of our own the gate stays closed even with a computer jar.
+    form.leave_seat();
+    assert!(!form.start_enabled());
 }
 
 #[test]
@@ -196,10 +229,9 @@ fn start_is_the_host_button_and_ready_the_client_button() {
         READY_OR_START.uly + READY_OR_START.height / 2,
     );
 
-    assert_eq!(
-        form.action_at(centre.0, centre.1),
-        Some(NetworkMenuAction::Start)
-    );
+    // A solo host has no opponent yet: the oracle `CopyDisabled` state leaves the
+    // `Start` control absent and the click unarmed.
+    assert_eq!(form.action_at(centre.0, centre.1), None);
     assert_eq!(NetworkMenuAction::Start.index(), 23);
 
     form.slots[1] = TeamSlot {
@@ -208,6 +240,10 @@ fn start_is_the_host_button_and_ready_the_client_button() {
         clan: Some(0),
         ready: true,
     };
+    assert_eq!(
+        form.action_at(centre.0, centre.1),
+        Some(NetworkMenuAction::Start)
+    );
     let mut client = NetworkMenuForm::join("Commander", 0, settings());
 
     client.replace_hosts(vec![LobbyHost::from_game(&game("g1", "Alpha", 1))]);

@@ -111,14 +111,14 @@ impl GameSetupForm {
         }
 
         // `Cancel`/`?`/`Done` buttons.
-        if Self::inside(PixelRect::new(354, 438, 109, 40), x, y) {
+        if Self::inside(OPTIONS_CANCEL, x, y) {
             return SetupTransition::Back;
         }
-        if Self::inside(PixelRect::new(465, 438, 48, 40), x, y) {
+        if Self::inside(OPTIONS_HELP, x, y) {
             // `GameConfigMenu::EventHelp` → `HelpMenu_Menu("OPTIONS_SETUP")`.
             return SetupTransition::Help(crate::helpmenu::HelpSection::Options);
         }
-        if Self::inside(PixelRect::new(514, 438, 109, 40), x, y) {
+        if Self::inside(OPTIONS_DONE, x, y) {
             self.screen = SetupScreen::Planet;
             self.status.clear();
         }

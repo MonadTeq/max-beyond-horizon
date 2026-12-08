@@ -365,3 +365,34 @@ fn lobby_settings_advertise_a_positive_victory_limit() {
         "the host session value is advertised in packet 30"
     );
 }
+
+/// `NetworkMenu::EventOptions` → `Remote_SendNetPacket_37`: the host stores the new
+/// party block and broadcasts it (`remote.cpp:3287-3303`).
+#[test]
+fn the_host_options_broadcast_the_party_block_as_packet_37() {
+    let mut session = lobby(2);
+    let mut settings = session.settings().clone();
+
+    settings.ini_timer = 120;
+
+    let action = session.set_settings(settings);
+
+    assert_eq!(action.target, LobbyTarget::Broadcast);
+
+    match action.packet {
+        LobbyPacket::HostSettings {
+            player_node,
+            settings,
+        } => {
+            assert_eq!(player_node, HOST_NODE_ID);
+            assert_eq!(settings.ini_timer, 120);
+        }
+        other => panic!("the options update must be packet 37, got {other:?}"),
+    }
+
+    assert_eq!(
+        session.settings().ini_timer,
+        120,
+        "the lobby advertises the new block in packet 30 too"
+    );
+}

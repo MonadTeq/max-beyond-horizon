@@ -5,37 +5,53 @@
 use super::*;
 
 /// `GameConfigMenu` screen (1:1).
+///
+/// The panels follow `GameConfigMenu::DrawPanels` (`gameconfigmenu.cpp:328-343`):
+/// `show_opponent` is the `Computer Opponent` panel (`GAME_CONFIG_MENU_GAME_MODE_1/2`)
+/// and `show_economy` is the starting credit, resource levels and victory block
+/// (`GAME_CONFIG_MENU_GAME_MODE_1/3`). A hidden panel keeps the `OPTNFRM`
+/// background art, exactly like the oracle's `DrawBgPanel` early-outs.
 pub(crate) fn draw_options(
     frame: &mut RgbaBuffer,
     menu: &MenuAssets,
-    form: &GameSetupForm,
+    view: &OptionsView<'_>,
     status: &str,
     mouse: Option<(i32, i32)>,
 ) -> u32 {
     let palette = &menu.palette;
     let mut painted = draw_background(frame, menu, OPTIONS_BACKGROUND);
 
-    // Panel titles (indices 0..6).
-    for item in CONFIG_ITEMS.iter().take(7) {
-        draw_panel_title(frame, palette, item);
+    // Panel titles (indices 0..6); the mode selects which panels are drawn.
+    draw_panel_title(frame, palette, &CONFIG_ITEMS[0]);
+    if view.show_opponent {
+        draw_panel_title(frame, palette, &CONFIG_ITEMS[1]);
+    }
+    draw_panel_title(frame, palette, &CONFIG_ITEMS[2]);
+    draw_panel_title(frame, palette, &CONFIG_ITEMS[3]);
+    if view.show_economy {
+        for item in CONFIG_ITEMS.iter().take(7).skip(4) {
+            draw_panel_title(frame, palette, item);
+        }
     }
 
     // AI difficulty: values + description.
-    for row in 0..6 {
-        let item = CONFIG_ITEMS[7 + row];
-        draw_caption(frame, palette, item.rect, item.text, BROWN, true);
+    if view.show_opponent {
+        for row in 0..6 {
+            let item = CONFIG_ITEMS[7 + row];
+            draw_caption(frame, palette, item.rect, item.text, BROWN, true);
 
-        if form.setup.opponent as usize == row {
-            draw_selector(frame, palette, item.rect);
+            if view.opponent as usize == row {
+                draw_selector(frame, palette, item.rect);
+            }
         }
+        draw_wrapped(
+            frame,
+            palette,
+            DIFFICULTY_DESCRIPTION,
+            DIFFICULTY_DESCRIPTIONS[(view.opponent as usize).min(5)],
+            YELLOW,
+        );
     }
-    draw_wrapped(
-        frame,
-        palette,
-        DIFFICULTY_DESCRIPTION,
-        DIFFICULTY_DESCRIPTIONS[(form.setup.opponent as usize).min(5)],
-        YELLOW,
-    );
 
     // Timers: titles (yellow) + rows (brown) + selection.
     draw_caption(
@@ -58,13 +74,13 @@ pub(crate) fn draw_options(
     for index in 0..7 {
         let item = CONFIG_ITEMS[15 + index];
         draw_caption(frame, palette, item.rect, item.text, BROWN, true);
-        if form.timer_index() == index {
+        if view.timer_index == index {
             draw_selector(frame, palette, item.rect);
         }
 
         let item = CONFIG_ITEMS[22 + index];
         draw_caption(frame, palette, item.rect, item.text, BROWN, true);
-        if form.endturn_index() == index {
+        if view.endturn_index == index {
             draw_selector(frame, palette, item.rect);
         }
     }
@@ -73,7 +89,7 @@ pub(crate) fn draw_options(
     let play_items = [CONFIG_ITEMS[29], CONFIG_ITEMS[30]];
     for (index, item) in play_items.iter().enumerate() {
         draw_caption(frame, palette, item.rect, item.text, BROWN, true);
-        let selected = match form.setup.play_mode {
+        let selected = match view.play_mode {
             PlayMode::TurnBased => index == 0,
             PlayMode::SimultaneousMoves => index == 1,
             PlayMode::Unknown => false,
@@ -83,128 +99,131 @@ pub(crate) fn draw_options(
         }
     }
 
-    // Starting credits.
-    for index in 0..6 {
-        let item = CONFIG_ITEMS[31 + index];
-        draw_caption(frame, palette, item.rect, item.text, YELLOW, true);
-        let item = CONFIG_ITEMS[37 + index];
-        draw_caption(frame, palette, item.rect, item.text, BROWN, true);
-        if form.credit_index() == index {
-            draw_selector(frame, palette, item.rect);
-        }
-    }
-
-    // Resource levels.
-    for (caption, index) in [(43usize, 0usize), (44, 1), (45, 2), (46, 3)] {
-        let item = CONFIG_ITEMS[caption];
-        draw_caption(frame, palette, item.rect, item.text, YELLOW, false);
-
-        let start = [47usize, 50, 53, 56][index];
-        let selected = match index {
-            0 => form.setup.raw,
-            1 => form.setup.fuel,
-            2 => form.setup.gold,
-            _ => form.setup.derelicts,
-        } as usize;
-
-        for column in 0..3 {
-            let item = CONFIG_ITEMS[start + column];
+    if view.show_economy {
+        // Starting credits.
+        for index in 0..6 {
+            let item = CONFIG_ITEMS[31 + index];
+            draw_caption(frame, palette, item.rect, item.text, YELLOW, true);
+            let item = CONFIG_ITEMS[37 + index];
             draw_caption(frame, palette, item.rect, item.text, BROWN, true);
-            if selected == column {
+            if view.credit_index == index {
                 draw_selector(frame, palette, item.rect);
             }
         }
-    }
 
-    // Victory condition.
-    draw_caption(
-        frame,
-        palette,
-        CONFIG_ITEMS[59].rect,
-        CONFIG_ITEMS[59].text,
-        YELLOW,
-        true,
-    );
-    draw_caption(
-        frame,
-        palette,
-        CONFIG_ITEMS[60].rect,
-        CONFIG_ITEMS[60].text,
-        YELLOW,
-        true,
-    );
+        // Resource levels.
+        for (caption, index) in [(43usize, 0usize), (44, 1), (45, 2), (46, 3)] {
+            let item = CONFIG_ITEMS[caption];
+            draw_caption(frame, palette, item.rect, item.text, YELLOW, false);
 
-    for index in 0..3 {
-        let item = CONFIG_ITEMS[61 + index];
-        draw_caption(frame, palette, item.rect, item.text, BROWN, true);
-        if form.setup.victory_type == VictoryType::Duration && form.duration_index() == index {
-            draw_selector(frame, palette, item.rect);
+            let start = [47usize, 50, 53, 56][index];
+            let selected = match index {
+                0 => view.raw,
+                1 => view.fuel,
+                2 => view.gold,
+                _ => view.derelicts,
+            } as usize;
+
+            for column in 0..3 {
+                let item = CONFIG_ITEMS[start + column];
+                draw_caption(frame, palette, item.rect, item.text, BROWN, true);
+                if selected == column {
+                    draw_selector(frame, palette, item.rect);
+                }
+            }
         }
 
-        let item = CONFIG_ITEMS[64 + index];
-        draw_caption(frame, palette, item.rect, item.text, BROWN, true);
-        if form.setup.victory_type == VictoryType::Score && form.score_index() == index {
-            draw_selector(frame, palette, item.rect);
+        // Victory condition.
+        draw_caption(
+            frame,
+            palette,
+            CONFIG_ITEMS[59].rect,
+            CONFIG_ITEMS[59].text,
+            YELLOW,
+            true,
+        );
+        draw_caption(
+            frame,
+            palette,
+            CONFIG_ITEMS[60].rect,
+            CONFIG_ITEMS[60].text,
+            YELLOW,
+            true,
+        );
+
+        for index in 0..3 {
+            let item = CONFIG_ITEMS[61 + index];
+            draw_caption(frame, palette, item.rect, item.text, BROWN, true);
+            if view.victory_type == VictoryType::Duration && view.duration_index == index {
+                draw_selector(frame, palette, item.rect);
+            }
+
+            let item = CONFIG_ITEMS[64 + index];
+            draw_caption(frame, palette, item.rect, item.text, BROWN, true);
+            if view.victory_type == VictoryType::Score && view.score_index == index {
+                draw_selector(frame, palette, item.rect);
+            }
         }
+
+        // Numeric limit fields: 67 — Duration, 68 — Score (Text_TypeWriter_TextBox,
+        // color `GNW_TEXT_OUTLINE | 0xFF`).
+        let limit = view
+            .victory_text
+            .map_or_else(|| view.victory_limit.to_string(), ToString::to_string);
+
+        for (index, active) in [
+            (67usize, view.victory_type == VictoryType::Duration),
+            (68, view.victory_type == VictoryType::Score),
+        ] {
+            if !active {
+                continue;
+            }
+            let item = CONFIG_ITEMS[index];
+            draw_caption(frame, palette, item.rect, &limit, SILVER, true);
+        }
+
+        draw_caption(
+            frame,
+            palette,
+            CONFIG_ITEMS[69].rect,
+            CONFIG_ITEMS[69].text,
+            YELLOW,
+            true,
+        );
+        draw_caption(
+            frame,
+            palette,
+            CONFIG_ITEMS[70].rect,
+            CONFIG_ITEMS[70].text,
+            YELLOW,
+            true,
+        );
     }
 
-    // Numeric limit fields: 67 — Duration, 68 — Score (Text_TypeWriter_TextBox,
-    // color `GNW_TEXT_OUTLINE | 0xFF`).
-    let limit = if form.editing_victory.is_some() {
-        form.victory_text.clone()
-    } else {
-        form.setup.victory_limit.to_string()
-    };
-
-    for (index, active) in [
-        (67usize, form.setup.victory_type == VictoryType::Duration),
-        (68, form.setup.victory_type == VictoryType::Score),
-    ] {
-        if !active {
-            continue;
-        }
-        let item = CONFIG_ITEMS[index];
-        draw_caption(frame, palette, item.rect, &limit, SILVER, true);
+    // Player name field: a Rust client extension of the single-player screen, so
+    // the network `Options` sub-screen (no `name`) leaves the area untouched.
+    if let Some(name) = view.name {
+        frame.fill_rect(NAME_FIELD, Rgba::BLACK);
+        let name = if view.name_editing {
+            format!("Name: {name}_")
+        } else {
+            format!("Name: {name}")
+        };
+        draw_text_gnw(
+            frame,
+            NAME_FIELD.ulx + 4,
+            NAME_FIELD.uly + 5,
+            GnwFontId::Font5.font(),
+            &name,
+            palette.rgba(GREEN),
+        );
     }
-
-    draw_caption(
-        frame,
-        palette,
-        CONFIG_ITEMS[69].rect,
-        CONFIG_ITEMS[69].text,
-        YELLOW,
-        true,
-    );
-    draw_caption(
-        frame,
-        palette,
-        CONFIG_ITEMS[70].rect,
-        CONFIG_ITEMS[70].text,
-        YELLOW,
-        true,
-    );
-
-    // Player name field (a Rust client extension, free area).
-    frame.fill_rect(NAME_FIELD, Rgba::BLACK);
-    let name = if form.editing_name {
-        format!("Name: {}_", form.setup.player_name)
-    } else {
-        format!("Name: {}", form.setup.player_name)
-    };
-    draw_text_gnw(
-        frame,
-        NAME_FIELD.ulx + 4,
-        NAME_FIELD.uly + 5,
-        GnwFontId::Font5.font(),
-        &name,
-        palette.rgba(GREEN),
-    );
 
     // Bottom row of buttons: Cancel (MNUBTN4U), ? (MNUBTN5U), Done (MNUBTN6U).
     for (rect, label, resource) in [
-        (PixelRect::new(354, 438, 109, 40), "Cancel", 4usize),
-        (PixelRect::new(465, 438, 48, 40), "?", 5),
-        (PixelRect::new(514, 438, 109, 40), "Done", 6),
+        (OPTIONS_CANCEL, "Cancel", 4usize),
+        (OPTIONS_HELP, "?", 5),
+        (OPTIONS_DONE, "Done", 6),
     ] {
         let Some(pair) = menu.mnubtn_pair(resource) else {
             continue;

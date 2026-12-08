@@ -119,6 +119,21 @@ impl HostLobby {
             }
         }
     }
+    /// `NetworkMenu::EventOptions` → `Remote_SendNetPacket_37`
+    /// (`remote.cpp:3287-3303`): stores the new party block and returns the
+    /// broadcast the lobby must send to its guests.
+    pub fn set_settings(&mut self, settings: LobbyGameSettings) -> LobbyOutgoing {
+        self.settings = settings.clone();
+
+        LobbyOutgoing {
+            target: LobbyTarget::Broadcast,
+            packet: LobbyPacket::HostSettings {
+                player_node: self.host_node,
+                settings,
+            },
+        }
+    }
+
     /// Packet 30 body (`Remote_SendNetPacket_30`).
     pub(crate) fn welcome(&self, player_node: u16) -> LobbyWelcome {
         let mut nodes = Vec::with_capacity(self.peers.len() + 1);

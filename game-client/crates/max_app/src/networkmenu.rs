@@ -30,12 +30,13 @@
 //! Both modes are **live** on this screen ([`crate::host::LiveHostLobby`],
 //! [`crate::ui::UiContext::live_host`]):
 //!
-//! * `Start` in host mode binds the ENet server and the packet-28 discovery beacon
-//!   ([`max_net::discovery`]), keeps the server lobby running while the screen is
-//!   open and projects its roster/settings here on every frame;
-//! * `Start` in the **live** lobby is `Remote_SetupConnection` (`32 → 05 → 34`):
-//!   once every occupied jar is in use (packet-35 READY) the host enters its own
-//!   match, which is the ordinary lockstep loop;
+//! * entering the **host** mode binds the ENet server and the packet-28 discovery
+//!   beacon ([`max_net::discovery`]; the oracle's `Remote_Lobby`), keeps the server
+//!   lobby running while the screen is open and projects its roster/settings here
+//!   on every frame;
+//! * `Start` in the live lobby is `Remote_SetupConnection` (`32 → 05 → 34`): once
+//!   the gate holds (a second ready human or a computer seat) the host enters its
+//!   own match, which is the ordinary lockstep loop;
 //! * `Join Network Game` runs the oracle's packet-28 round (broadcast 28, hosts
 //!   answer 44) and lists the answering hosts; a click runs 28/29/30 and replaces
 //!   the list with the host's packet-30 party, then `Ready` enters the session.
@@ -44,12 +45,14 @@
 //!
 //! [`NetworkMenuForm::is_allowed_to_start_game`] is the oracle
 //! `IsAllowedToStartGame` (`networkmenu.cpp:875-887`): a seat of our own, at least
-//! two players and every occupied jar in use. A lobby attached to a live P2P host
-//! (`LobbyAttachment::Live`) uses that gate verbatim — the in-use flag of a guest
-//! jar is its packet-35 READY. The menu path ([`LobbyAttachment::Party`]) is the
-//! party *before* it exists: the host is seated alone there, so `Start` only
-//! creates the live lobby; the second human joins it through the join mode of this
-//! same screen.
+//! two players and every occupied jar in use. A live P2P host uses that gate
+//! verbatim — the in-use flag of a guest jar is its packet-35 READY, and a
+//! computer jar (`CH_CMP_D`) has no client to send READY, so it always counts as
+//! in use. The live lobby binds when the host screen opens
+//! (`Remote_Lobby` creates the transport before `NetworkMenu_MenuLoop`), so a solo
+//! host keeps the lobby listening with `Start` disabled until a second ready seat
+//! (human or computer) appears. The offline party form
+//! ([`LobbyAttachment::Party`], the QA driver) obeys the same gate.
 //!
 //! # Assets
 //!
@@ -68,9 +71,12 @@
 //!   sub-screen return path is the deferred P4 item of
 //!   `docs/analysis/network-screens-oracle.md` §4, and the world is the one party
 //!   value the screen itself draws (the `Map:` line and the minimap).
-//! * `Load`/`Scenarios`/`Options` report a status line: their sub-screens
-//!   (`SaveLoadMenu(MULTI)`, `GameSetupMenu(MULTI_PLAYER_SCENARIO)`, `OptionsMenu`)
-//!   are the same deferred P4 wiring.
+//! * `Load`/`Scenarios` report a status line: their sub-screens
+//!   (`SaveLoadMenu(MULTI)`, `GameSetupMenu(MULTI_PLAYER_SCENARIO)`) are the
+//!   remaining deferred P4 wiring. `Options` is ported: it opens the
+//!   `GameConfigMenu` over the party block (`Screen::NetworkOptions`,
+//!   [`NetworkOptionsForm`]) and `Done` applies the block to the live lobby with
+//!   packet 37 (`networkmenu.cpp:561-567`).
 //! * The clan button opens the real `ClanSelectMenu` (`crate::ui::Screen::ClanSelect`,
 //!   the setup `draw_clan` screen): the eight cards with their emblems and names,
 //!   `Random`/`Cancel`/`?`/`Done`; `Done`/`Random` apply the pick through
@@ -93,9 +99,13 @@ pub use self::form::{derelict_level, resource_level, slot_kind};
 pub use self::form::{LobbyAttachment, LobbyHost, NetworkMenuAction, NetworkMenuForm};
 pub use self::form::{NetworkField, NetworkMenuMode, TeamSlot, TeamSlotKind};
 pub use self::form::{CLAN_COUNT, MAX_HOSTS_PER_PAGE, TEAM_SLOTS};
+pub use self::options::{
+    draw_network_options, NetworkOptionsAction, NetworkOptionsForm, NetworkOptionsMode,
+};
 
 mod draw;
 mod form;
+mod options;
 
 // ---------------------------------------------------------------------------
 // Layout (`networkmenu.hpp:63-105`, C++ 640×480 coordinates)

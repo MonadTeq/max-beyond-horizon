@@ -16,6 +16,22 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Multiplayer Setup Menu `Options` and the solo-start gate.** `Options`
+  (control 19) now opens the party `GameConfigMenu` of the oracle
+  (`NetworkMenu::EventOptions` → `menu_options_menu_loop`): the host edits the
+  turn timers, the play mode, the starting credit, the resource levels and the
+  victory condition, and `Done` applies the `LobbyGameSettings` block to the
+  lobby (packet 37 for a live host); the computer-opponent panel stays hidden in a
+  network party. `Start` now obeys `IsAllowedToStartGame` in both lobby phases: a
+  solo host has no `Start` control until a second ready human or a computer seat
+  is in the jars. The host's live lobby is created when the host screen opens
+  (`Remote_Lobby` creates the transport before `NetworkMenu_MenuLoop`), so guests
+  still join a solo host. The two host golden frames are re-pinned (the removed
+  `Start` plate) and `network-menu-options.png` is new
+  (`qa/plans/golden-triage.md`, 2026-12-09).
+
 ### Changed
 
 - **Owner decision 2026-12-07:** 1:1 is no longer a strict rule; known

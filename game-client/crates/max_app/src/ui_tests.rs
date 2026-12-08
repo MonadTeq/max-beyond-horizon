@@ -1112,23 +1112,17 @@ fn open_join_screen(ctx: &mut UiContext) -> Screen {
     screen
 }
 
-/// `Start` on the party screen binds the live P2P host lobby and starts the
-/// packet-28 beacon (`NetworkMenu::EventStart` → `Remote_Lobby`).
+/// Opening the host screen binds the live P2P host lobby and starts the packet-28
+/// beacon (`Remote_Lobby` creates the transport before `NetworkMenu_MenuLoop`).
+///
+/// `Start` is `Remote_SetupConnection`, not the lobby creation, so the solo host
+/// keeps the listening lobby and a disabled `Start` until a guest is READY.
 #[test]
-fn start_on_the_host_screen_binds_a_live_p2p_lobby() {
+fn opening_the_host_screen_binds_a_live_p2p_lobby() {
     let (port, discovery) = free_udp_port_pair();
     let mut ctx = network_context(hash_config(), port, discovery, "Commander");
     let mut screen = open_host_screen(&mut ctx);
 
-    let Screen::NetworkMenu(form) = &screen else {
-        panic!("Host Network Game must open the Multiplayer Setup Menu");
-    };
-    assert_eq!(form.attachment, LobbyAttachment::Party);
-    assert!(form.start_enabled(), "the party is created by the host");
-
-    let transition = key(&mut screen, &mut ctx, Key::Enter);
-
-    assert_eq!(transition, Transition::None);
     let host = ctx.live_host.as_ref().expect("a live host lobby");
     assert_eq!(host.endpoint().port, port);
     assert!(
@@ -1144,9 +1138,76 @@ fn start_on_the_host_screen_binds_a_live_p2p_lobby() {
     assert_eq!(form.slot_kind(0), TeamSlotKind::Player);
     assert_eq!(form.slots[0].name, "Commander");
     // One player: `IsAllowedToStartGame` keeps `Start` disabled until a guest is
-    // seated and READY.
+    // seated and READY (or a computer jar is added).
     assert!(!form.start_enabled());
     assert!(ctx.status.contains("Hosting"));
+
+    // `Enter` on the solo host is a refusal, not a lobby creation.
+    let transition = key(&mut screen, &mut ctx, Key::Enter);
+
+    assert_eq!(transition, Transition::None);
+    assert!(ctx.live_host.is_some(), "the lobby stays open for guests");
+    let Screen::NetworkMenu(form) = &screen else {
+        panic!("the host stays on the party screen");
+    };
+    assert!(form.status.contains("ready player"), "{}", form.status);
+}
+
+/// `Options` (control 19) opens the party `GameConfigMenu` over the host lobby
+/// (`NetworkMenu::EventOptions`); `Done` writes the block back to the screen and
+/// to the live lobby (the packet-37 broadcast).
+#[test]
+fn network_options_apply_the_party_block_to_the_live_host() {
+    let (port, discovery) = free_udp_port_pair();
+    let mut ctx = network_context(hash_config(), port, discovery, "Commander");
+    let mut screen = open_host_screen(&mut ctx);
+    let button = crate::networkmenu::OPTIONS_BUTTON;
+
+    click(
+        &mut screen,
+        &mut ctx,
+        button.ulx + button.width / 2,
+        button.uly + button.height / 2,
+    );
+
+    let Screen::NetworkOptions { options, .. } = &screen else {
+        panic!("Options must open the GameConfigMenu over the lobby");
+    };
+    assert_eq!(options.mode, crate::networkmenu::NetworkOptionsMode::Custom);
+    assert_eq!(
+        options.settings.ini_timer,
+        ctx.live_host
+            .as_ref()
+            .expect("live host")
+            .settings()
+            .ini_timer
+    );
+
+    // `Turn Limit: 120` — `CONFIG_ITEMS[17]` (227,135)-(307,150).
+    click(&mut screen, &mut ctx, 267, 142);
+
+    let Screen::NetworkOptions { options, .. } = &screen else {
+        panic!("the timer row keeps the options screen open");
+    };
+    assert_eq!(options.settings.ini_timer, 120);
+
+    // `Done` (`CONFIG_ITEMS[50]`, (514,438)-(623,478)).
+    click(&mut screen, &mut ctx, 568, 458);
+
+    let Screen::NetworkMenu(form) = &screen else {
+        panic!("Done returns to the Multiplayer Setup Menu");
+    };
+    assert_eq!(form.settings.ini_timer, 120);
+    assert_eq!(
+        ctx.live_host
+            .as_ref()
+            .expect("live host")
+            .settings()
+            .ini_timer,
+        120,
+        "the packet-37 block of the live lobby"
+    );
+    assert!(form.status.contains("Options"), "{}", form.status);
 }
 
 /// The live lobby answers a packet-28 query with its packet-44 announce, and the
@@ -1155,9 +1216,9 @@ fn start_on_the_host_screen_binds_a_live_p2p_lobby() {
 fn the_join_list_lists_the_live_host_from_packet_28() {
     let (port, discovery) = free_udp_port_pair();
     let mut host_ctx = network_context(hash_config(), port, discovery, "Commander");
-    let mut host_screen = open_host_screen(&mut host_ctx);
+    let _ = open_host_screen(&mut host_ctx);
 
-    key(&mut host_screen, &mut host_ctx, Key::Enter);
+    // The lobby already listens: opening the host screen bound it (`Remote_Lobby`).
     let expected = host_ctx
         .live_host
         .as_ref()
@@ -1250,7 +1311,6 @@ fn both_ready_and_start_enter_the_ordinary_network_loop_from_the_screen() {
     let mut host_ctx = network_context(hash_config(), port, discovery, "Commander");
     let mut host_screen = open_host_screen(&mut host_ctx);
 
-    key(&mut host_screen, &mut host_ctx, Key::Enter);
     let mut host = host_ctx.live_host.take().expect("live host");
     let guest_config = hash_config();
     let guest_endpoint = DirectEndpoint {

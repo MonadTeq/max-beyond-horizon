@@ -201,6 +201,23 @@ impl LiveHostLobby {
         self.lobby.settings()
     }
 
+    /// `NetworkMenu::EventOptions` → `Remote_SendNetPacket_37`
+    /// (`networkmenu.cpp:561-567`): the host applied the party settings, so the
+    /// lobby stores the block and broadcasts it to the guests. A guest that has not
+    /// registered yet simply does not receive it (the oracle multicasts to the
+    /// lobby peers too).
+    pub fn update_settings(&mut self, settings: LobbyGameSettings) -> Result<()> {
+        let action = self.lobby.set_settings(settings);
+        let sent = self.runtime.block_on(
+            self.host
+                .send(Recipient::Broadcast, Packet::Lobby(action.packet)),
+        );
+
+        self.publish_discovery();
+
+        sent.context("host: settings broadcast (37)")
+    }
+
     /// The last transport/start message for the screen status line.
     pub fn status(&self) -> &str {
         &self.status

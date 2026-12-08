@@ -6,7 +6,7 @@ use std::net::Ipv4Addr;
 
 use super::*;
 use crate::host::{LiveHostLobby, LIVE_HOST_START_TIMEOUT};
-use crate::networkmenu::{LobbyAttachment, NetworkField, NetworkMenuAction, NetworkMenuMode};
+use crate::networkmenu::{NetworkField, NetworkMenuAction, NetworkMenuMode, NetworkOptionsAction};
 use crate::setup::ClanControl;
 
 /// The Multiplayer Setup Menu of the requested mode, seeded from the client settings.
@@ -18,6 +18,14 @@ use crate::setup::ClanControl;
 /// ([`networkmenu::default_party_settings`]). The join mode fills the host list from
 /// the live packet-28 discovery round ([`UiContext::discover_hosts`]): the P2P
 /// beacons first, the Horizon `ListGames` table as the fallback.
+///
+/// The **host** lobby binds the live P2P server on entry, exactly like
+/// `Remote_Lobby` creates the transport before `NetworkMenu_MenuLoop`
+/// (`remote.cpp:928-994`): `Start` is only `Remote_SetupConnection`
+/// (`EventStart`, `networkmenu.cpp:986-990`), so a solo host cannot create a lobby
+/// with its own `Start` — guests join the server that is already listening. The
+/// oracle's `IsAllowedToStartGame` gate keeps `Start` off until the host and at
+/// least one ready (or computer) seat are in the jars.
 pub(crate) fn open_network_menu(ctx: &mut UiContext, host: bool) -> Screen {
     let name = ctx.preferences.player_name.clone();
     let clan = u8::from(LocalSetup::default().team_clans[0]);
@@ -29,7 +37,11 @@ pub(crate) fn open_network_menu(ctx: &mut UiContext, host: bool) -> Screen {
     };
 
     if host {
-        ctx.status = "Host: set the party, Start creates it".to_string();
+        if ctx.live_transport {
+            start_host_lobby(ctx, &mut form);
+        } else {
+            ctx.status = "Host: set the party, Start needs a second player".to_string();
+        }
     } else {
         match ctx.discover_hosts() {
             Ok(hosts) => {
@@ -45,6 +57,48 @@ pub(crate) fn open_network_menu(ctx: &mut UiContext, host: bool) -> Screen {
     }
 
     Screen::NetworkMenu(Box::new(form))
+}
+
+/// Binds the live P2P host lobby of the host screen (`Remote_Lobby` server mode).
+///
+/// The party block gets the fresh match seed at creation (`Remote_RngSeed =
+/// time(nullptr)` at the match start, `networkmenu.cpp:188`), so the screen and
+/// the guests of the lobby share the same packet-30 block. A bind failure keeps
+/// the party form (the oracle reports the fatal transport after the menu loop);
+/// `Start` then reports that the lobby is not running.
+fn start_host_lobby(ctx: &mut UiContext, form: &mut networkmenu::NetworkMenuForm) {
+    let bind_ip = ctx
+        .host_address
+        .parse::<Ipv4Addr>()
+        .unwrap_or(Ipv4Addr::LOCALHOST);
+    let mut settings = form.settings.clone();
+
+    settings.rng_seed = crate::fresh_match_seed();
+
+    let player_name = form.player_name.clone();
+
+    match LiveHostLobby::start(
+        &ctx.config,
+        bind_ip,
+        ctx.host_port,
+        ctx.discovery_port,
+        &player_name,
+        0,
+        settings,
+    ) {
+        Ok(lobby) => {
+            lobby.sync_form(form);
+            ctx.status = format!("Hosting on {} — waiting for players", lobby.endpoint());
+            if let Some(warning) = lobby.discovery_error() {
+                form.status = warning.to_string();
+            }
+            ctx.live_host = Some(lobby);
+        }
+        Err(error) => {
+            form.status = format!("Host failed: {error:#}");
+            ctx.status = "Host: the live lobby is not running".to_string();
+        }
+    }
 }
 
 impl Screen {
@@ -163,6 +217,130 @@ impl Screen {
         Transition::None
     }
 
+    /// Input on the `GameConfigMenu` opened by the host lobby's `Options`
+    /// (`NetworkMenu::EventOptions` → `menu_options_menu_loop`).
+    ///
+    /// The `GameConfigMenu` buttons are GNW controls, so the action runs on the
+    /// release over the pressed control (the same press/release window as the setup
+    /// screens); a direct caller without a tracked press acts on the click.
+    pub(crate) fn handle_network_options(
+        &mut self,
+        ctx: &mut UiContext,
+        event: InputEvent,
+    ) -> Transition {
+        let Self::NetworkOptions { options, .. } = self else {
+            return Transition::None;
+        };
+
+        let click = match event {
+            InputEvent::MouseClick(x, y) => crate::press::origin().is_none().then_some((x, y)),
+            InputEvent::MouseRelease(x, y) => crate::press::origin().is_some().then_some((x, y)),
+            _ => None,
+        };
+
+        if let Some((x, y)) = click {
+            let action = options.click(x, y);
+
+            match action {
+                NetworkOptionsAction::Cancel => {
+                    ctx.click();
+                    return self.finish_network_options(ctx, false);
+                }
+                NetworkOptionsAction::Help => {
+                    ctx.click();
+                    return self.open_network_options_help(ctx);
+                }
+                NetworkOptionsAction::Done => {
+                    ctx.click();
+                    return self.finish_network_options(ctx, true);
+                }
+                NetworkOptionsAction::None => return Transition::None,
+            }
+        }
+
+        match event {
+            InputEvent::Key(Key::Escape) => self.finish_network_options(ctx, false),
+            InputEvent::Key(Key::Enter) => {
+                if options.editing_victory.is_some() {
+                    options.apply_victory_text();
+                    Transition::None
+                } else {
+                    self.finish_network_options(ctx, true)
+                }
+            }
+            InputEvent::Key(Key::Backspace) => {
+                options.backspace();
+                Transition::None
+            }
+            InputEvent::Key(Key::Char(character)) => {
+                options.push_char(character);
+                Transition::None
+            }
+            InputEvent::MouseMove(..)
+            | InputEvent::MouseClick(..)
+            | InputEvent::MouseRelease(..)
+            | InputEvent::RightClick(..)
+            | InputEvent::MouseWheel(..)
+            | InputEvent::Key(Key::Tab | Key::Up | Key::Down | Key::Left | Key::Right)
+            | InputEvent::Key(Key::PageUp | Key::PageDown | Key::Alt(_) | Key::Other | Key::F1) => {
+                Transition::None
+            }
+        }
+    }
+
+    /// `EventDone`/`EventCancel` of `GameConfigMenu`: `Done` writes the block to the
+    /// lobby (packet 37 for a live host), `Cancel` keeps the current one.
+    fn finish_network_options(&mut self, ctx: &mut UiContext, commit: bool) -> Transition {
+        let Self::NetworkOptions {
+            screen,
+            mut options,
+        } = std::mem::replace(self, Self::MainMenu)
+        else {
+            return Transition::None;
+        };
+        let mut screen = *screen;
+
+        if commit {
+            let settings = options.done();
+
+            if let Self::NetworkMenu(form) = &mut screen {
+                form.settings = settings.clone();
+
+                match ctx.live_host.as_mut() {
+                    Some(host) => match host.update_settings(settings) {
+                        Ok(()) => {
+                            form.status = "Options: party settings sent to the lobby".to_string();
+                        }
+                        Err(error) => {
+                            form.status = format!("Options: {error}");
+                        }
+                    },
+                    None => {
+                        form.status = "Options: party settings applied".to_string();
+                    }
+                }
+                ctx.status = form.status.clone();
+            }
+        }
+
+        *self = screen;
+        Transition::None
+    }
+
+    /// `GameConfigMenu::EventHelp` → `HelpMenu_Menu("OPTIONS_SETUP")` over the
+    /// options screen.
+    fn open_network_options_help(&mut self, ctx: &mut UiContext) -> Transition {
+        let inner = std::mem::replace(self, Self::MainMenu);
+
+        *self = Self::Help {
+            screen: Box::new(inner),
+            help: None,
+            mode: helpmenu::HelpMode::new(helpmenu::HelpSection::Options, HelpPlacement::Menu),
+        };
+        ctx.click();
+        Transition::None
+    }
+
     /// Runs one control of the screen (`network_menu_controls[*].event_handler`).
     pub(crate) fn apply_network_menu_action(
         &mut self,
@@ -242,12 +420,30 @@ impl Screen {
                 }
                 Transition::None
             }
-            NetworkMenuAction::Load | NetworkMenuAction::Scenario | NetworkMenuAction::Options => {
+            NetworkMenuAction::Options => {
+                // `EventOptions` (`networkmenu.cpp:561-567`): the host opens
+                // `menu_options_menu_loop` over the party block. A client has no
+                // `Options` control in the oracle (`DrawTextWindow` creates it only
+                // in host mode), so the join screen ignores the click.
+                let options = match self {
+                    Self::NetworkMenu(form) if form.mode == NetworkMenuMode::Host => {
+                        crate::networkmenu::NetworkOptionsForm::new(form.settings.clone())
+                    }
+                    _ => return Transition::None,
+                };
+                let inner = std::mem::replace(self, Self::MainMenu);
+
+                *self = Self::NetworkOptions {
+                    screen: Box::new(inner),
+                    options: Box::new(options),
+                };
+                Transition::None
+            }
+            NetworkMenuAction::Load | NetworkMenuAction::Scenario => {
                 if let Self::NetworkMenu(form) = self {
                     let what = match action {
                         NetworkMenuAction::Load => "Load",
-                        NetworkMenuAction::Scenario => "Scenarios",
-                        _ => "Options",
+                        _ => "Scenarios",
                     };
 
                     form.status = format!("{what}: the party sub-screen is not wired yet (P4)");
@@ -393,107 +589,52 @@ impl Screen {
         Transition::None
     }
 
-    /// `EventStart` (`networkmenu.cpp:986-990`): the host starts the party.
+    /// `EventStart` (`networkmenu.cpp:986-990`): `Remote_SetupConnection`.
     ///
-    /// Two phases, exactly like the oracle:
-    ///
-    /// * the party is still being defined (`LobbyAttachment::Party`): `Start`
-    ///   creates the **live** P2P host lobby — the ENet server binds, the packet-28
-    ///   beacon starts answering and the screen keeps showing the lobby;
-    /// * the lobby is live (`LobbyAttachment::Live`): `Start` is
-    ///   `Remote_SetupConnection` — `32`, the guests' `05`, `34` — and the host
-    ///   enters its own match.
-    ///
-    /// The Horizon `CreateGame` path of the earlier menu is no longer a host
-    /// destination: the owner's mode is P2P, one player hosts.
+    /// The live P2P lobby is already bound when the host screen opened
+    /// ([`open_network_menu`], the oracle's `Remote_Lobby`), so `Start` only sends
+    /// `32`, waits for the guests' `05` and enters the match on `34`. The oracle's
+    /// `IsAllowedToStartGame` gate (`networkmenu.cpp:875-887`) keeps the button off
+    /// until the host and at least one ready human or computer seat are in the jars:
+    /// a solo host cannot start.
     pub(crate) fn submit_network_start(&mut self, ctx: &mut UiContext) -> Transition {
-        let live = match self {
+        match self {
             Self::NetworkMenu(form) => {
                 if !form.start_enabled() {
-                    form.status = "Start needs two players in the team jars".to_string();
+                    form.status =
+                        "Start: a ready player or a computer seat is required".to_string();
                     return Transition::None;
                 }
-                form.attachment == LobbyAttachment::Live
             }
             _ => return Transition::None,
-        };
-
-        if live {
-            let Some(lobby) = ctx.live_host.take() else {
-                if let Self::NetworkMenu(form) = self {
-                    form.status = "Start: the host lobby is not running".to_string();
-                }
-                return Transition::None;
-            };
-
-            return match lobby.begin_start(LIVE_HOST_START_TIMEOUT) {
-                Ok(game) => {
-                    ctx.status = "Host: entering the match".to_string();
-                    ctx.host_game = Some(game);
-                    *self = Self::InSession {
-                        request: SessionRequest {
-                            game_id: "p2p-host".to_string(),
-                            password: None,
-                            endpoint: None,
-                        },
-                    };
-                    Transition::None
-                }
-                Err(failure) => {
-                    let (lobby, error) = *failure;
-
-                    ctx.live_host = Some(lobby);
-                    if let Self::NetworkMenu(form) = self {
-                        form.status = error;
-                    }
-                    Transition::None
-                }
-            };
         }
 
-        let (name, team, settings) = match self {
-            Self::NetworkMenu(form) => {
-                let team = u8::try_from(form.player_team.unwrap_or(0)).unwrap_or(0);
-                let mut settings = form.settings.clone();
-
-                // `Remote_RngSeed = time(nullptr)` (`networkmenu.cpp:188`): the
-                // host draws the match seed when the party is created.
-                settings.rng_seed = crate::fresh_match_seed();
-                (form.player_name.clone(), team, settings)
+        let Some(lobby) = ctx.live_host.take() else {
+            if let Self::NetworkMenu(form) = self {
+                form.status = "Start: the host lobby is not running".to_string();
             }
-            _ => return Transition::None,
+            return Transition::None;
         };
 
-        let bind_ip = ctx
-            .host_address
-            .parse::<Ipv4Addr>()
-            .unwrap_or(Ipv4Addr::LOCALHOST);
-
-        match LiveHostLobby::start(
-            &ctx.config,
-            bind_ip,
-            ctx.host_port,
-            ctx.discovery_port,
-            &name,
-            team,
-            settings.clone(),
-        ) {
-            Ok(lobby) => {
-                if let Self::NetworkMenu(form) = self {
-                    form.settings = settings;
-                    form.attachment = LobbyAttachment::Live;
-                    form.status = format!("Hosting on {} — waiting for players", lobby.endpoint());
-                    if let Some(warning) = lobby.discovery_error() {
-                        form.status = format!("{warning}; {}", form.status);
-                    }
-                }
-                ctx.status = format!("Hosting on {}", lobby.endpoint());
-                ctx.live_host = Some(lobby);
+        match lobby.begin_start(LIVE_HOST_START_TIMEOUT) {
+            Ok(game) => {
+                ctx.status = "Host: entering the match".to_string();
+                ctx.host_game = Some(game);
+                *self = Self::InSession {
+                    request: SessionRequest {
+                        game_id: "p2p-host".to_string(),
+                        password: None,
+                        endpoint: None,
+                    },
+                };
                 Transition::None
             }
-            Err(error) => {
+            Err(failure) => {
+                let (lobby, error) = *failure;
+
+                ctx.live_host = Some(lobby);
                 if let Self::NetworkMenu(form) = self {
-                    form.status = format!("Host failed: {error:#}");
+                    form.status = error;
                 }
                 Transition::None
             }

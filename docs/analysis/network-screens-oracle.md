@@ -202,12 +202,12 @@ popup (Restart/Quit) is **not** ported as a screen.
 
 | Item | Where the stub is |
 |---|---|
-| `NetworkMenu` (MULTGAME) sub-screens (`Map`/`Load`/`Scenarios`/`Options`) | the buttons are ported; `Map` cycles the 24 worlds, the other three report a status line (P4 of §4) |
+| `NetworkMenu` (MULTGAME) sub-screens (`Map`/`Load`/`Scenarios`/`Options`) | the buttons are ported; `Map` cycles the 24 worlds, `Options` opens the party `GameConfigMenu` and applies it to the lobby (packet 37); `Load`/`Scenarios` still report a status line (P4 of §4) |
 | In-game `ChatMenu` window | only the HUD `ChatInput` line |
 | `DesyncMenu` popup (Restart/Quit) | only the headless audit; no UI |
 | `Hot Seat Scenarios` | `ui/pre_game.rs:390-393` — status "screen is not ported yet" |
 | `Load Hot Seat Game` | `ui/pre_game.rs:394-397` — status "screen is not ported yet" |
-| Host-mode settings UI (map/load/scenario/options) | `--host` CLI flags only (`host.rs:180-263`); the screen shows the party values |
+| Host-mode settings UI (map/load/scenario/options) | `Options` — the lobby `GameConfigMenu` (§7); the `--host` CLI still owns the headless run (`host.rs:180-263`), and `Map`/`Load`/`Scenarios` are the P4 sub-screens |
 
 ---
 
@@ -217,7 +217,7 @@ popup (Restart/Quit) is **not** ported as a screen.
 |---|---|---|---|
 | Main menu "Network Game" | `menu.cpp:2513,2644` | **yes** — `menu.rs:170-214` → `MultiplayerMenu` | none |
 | Multiplayer Menu | `menu.cpp:2361-2495` | **yes** — `menu.rs:230-304`, `ui/pre_game.rs:262` | none |
-| NetworkMenu host lobby (party settings + jars + chat + Start) | `networkmenu.cpp:331-343,1026,1108,986` | **yes** — `networkmenu.rs` over `HostLobby`/`LobbyInfo` | the `Map`/`Load`/`Scenarios`/`Options` sub-screens (P4) |
+| NetworkMenu host lobby (party settings + jars + chat + Start) | `networkmenu.cpp:331-343,1026,1108,986` | **yes** — `networkmenu.rs` over `HostLobby`/`LobbyInfo`; `Options` — `Screen::NetworkOptions` | the `Map`/`Load`/`Scenarios` sub-screens (P4; `Options` done, §7) |
 | NetworkMenu join lobby (host list + jars + Ready) | `networkmenu.cpp:1179,1215,511,582` | **yes** — `networkmenu.rs`: the live packet-28/44 discovery list, a click runs 28/29/30 and shows the host's packet-30 party | none (live P2P host/join done, §5.1) |
 | GameSetupMenu (scenario list) | `gamesetupmenu.cpp/.hpp` | **yes for other categories** — `Screen::MissionSelect` | wire `Hot Seat Scenarios` + lobby `Scenario` button |
 | SaveLoadMenu (load hot-seat / load network) | `saveloadmenu.cpp` | **yes** — `Screen::SaveLoad` | wire `Load Hot Seat Game` |
@@ -252,7 +252,8 @@ is to the network flow.
 
 5. **P4 — host-mode settings UI.** The `Map`/`Load`/`Scenarios`/`Options` sub-screens
    (planet select, save load, scenario select, options). The buttons are ported with
-   P0; `Map` cycles the 24 worlds in place, the other three report a status line.
+   P0; `Map` cycles the 24 worlds in place, `Options` is ported (§7),
+   `Load`/`Scenarios` report a status line.
 
 > Cross-cutting note: the port's primary network path is the Horizon dedicated
 > server (`lobby-ui.md`), while the original is P2P host/client. The screens
@@ -293,8 +294,9 @@ the join mode (`DrawJoinScreen`), with `Start`/`Ready` gated by
 `PLAN-host-mode.md` §5 H5 deferred the host/join UI "to the very last moment";
 this section records that landing.
 
-* **Host.** `Start` on the host screen creates a real host lobby:
-  `max_app::host::LiveHostLobby` binds `max_net::host::HostHandle`, starts the
+* **Host.** Entering the host screen creates a real host lobby (since 2026-12-09,
+  §7; before that `Start` created it): `max_app::host::LiveHostLobby` binds
+  `max_net::host::HostHandle`, starts the
   server lobby (`HostLobby`, manual start), and answers the packet-28 discovery
   beacon (`max_net::discovery`). The UI loop pumps the lobby between frames and
   projects `HostLobby::roster`/settings onto the screen
@@ -320,10 +322,10 @@ this section records that landing.
   `networkmenu_tests::a_seated_guest_that_is_not_ready_keeps_start_off`,
   `networkmenu_tests::the_live_lobby_is_ready_only_after_the_guest_packet_35`,
   and the `max_net::discovery` codec/loopback tests.
-* **Remaining (P4 of §4).** The host's `Map`/`Load`/`Scenarios`/`Options`
-  sub-screens are still the deferred wiring: a map change is accepted while the
-  party is still being defined and is reported as fixed once the live lobby
-  listens (the packet-37 update path is not ported).
+* **Remaining (P4 of §4).** The host's `Map`/`Load`/`Scenarios` sub-screens are
+  still the deferred wiring (`Options` is ported, §7). A map change is accepted
+  while the party is still being defined and is reported as fixed once the live
+  lobby listens.
 
 ---
 
@@ -404,3 +406,43 @@ Both defects are fixed in the port:
 Evidence: `qa/scripts/network-menu.qa` (`assert screen=Clan`, `assert lobby-clan=5`),
 `qa/golden/network-menu/` (6 frames, 0 px) and the `2026-12-08` section of
 `qa/plans/golden-triage.md`.
+
+---
+
+## 7. The party `Options` and the solo-start gate (2026-12-09)
+
+* **`Options`.** `EventOptions` (`networkmenu.cpp:561-567`) opens
+  `menu_options_menu_loop(GAME_CONFIG_MENU_GAME_MODE_3)` — the single-player
+  `GameConfigMenu` (`OPTNFRM`), not the map/planet or the mission list. The port
+  adds `Screen::NetworkOptions` (`networkmenu/options.rs`, `NetworkOptionsForm`)
+  and shares the `GameConfigMenu` drawing with the setup form through
+  `setup::OptionsView`: the host edits the turn timers, the play mode, the
+  starting credit, the resource levels and the victory condition. Mode 3 hides
+  the computer-opponent panel (`gameconfigmenu.cpp:84-89`); a scenario party uses
+  mode 4 with the turn timers and the play mode only. `Done` writes the
+  `LobbyGameSettings` block to the form and, for a live host, broadcasts packet
+  37 (`HostLobby::set_settings` / `LiveHostLobby::update_settings`); a guest's
+  `run_lobby` applies a packet-37 block before packet 34. `Cancel` keeps the
+  previous values (`EventCancel`, `gameconfigmenu.cpp:269-289`).
+* **Solo-start gate.** `IsAllowedToStartGame` (`networkmenu.cpp:875-887`) needs a
+  seat of the host, at least two players and every occupied jar in use. A
+  computer jar has no client to send READY, so it always counts as in use. The
+  port's `start_enabled` is now the oracle gate in both lobby phases: a solo host
+  has no `Start` control (the oracle's `CopyDisabled`), and `Enter` reports the
+  refusal.
+* **Lobby lifetime.** The host's live lobby is created when the host screen opens,
+  as `Remote_Lobby` creates the transport before `NetworkMenu_MenuLoop`
+  (`remote.cpp:928-994`); `Start` is only `Remote_SetupConnection`. The QA driver
+  keeps the offline party form (`UiContext::live_transport = false`) so the
+  goldens bind no UDP port.
+* **QA.** `qa/scripts/network-menu.qa` asserts `lobby-control=start:off` for the
+  solo host, opens `Options` (`assert screen=Options`) and returns with `Done`.
+  `qa/golden/network-menu/` gains `network-menu-options.png` and re-pins the two
+  host frames (the removed `Start` plate: 1457 px, 0.474 % each). Evidence: 7/7
+  frames, 0 px after the re-pin; unit tests
+  `networkmenu::options::tests::*`,
+  `host::tests::the_host_options_broadcast_the_party_block_as_packet_37`,
+  `networkmenu::tests::a_computer_seat_counts_as_the_opponent_for_start`,
+  `networkmenu::tests::the_host_takes_the_first_jar_and_waits_for_a_second_player`,
+  `ui::tests::network_options_apply_the_party_block_to_the_live_host`,
+  `ui::tests::opening_the_host_screen_binds_a_live_p2p_lobby`.
