@@ -108,7 +108,7 @@ pub(crate) fn create_unit_wait_for_materials(
         return;
     }
 
-    if !check_unit_materials(ctx.world, header.team, unit_type) {
+    if !check_unit_materials(ctx.world, header.team, unit_type, builder) {
         return;
     }
 
@@ -122,7 +122,11 @@ pub(crate) fn create_unit_wait_for_materials(
 
     *op_state = create_unit_state::BUILDING;
 
-    let build_rate = if team_materials(ctx.world, header.team).unwrap_or(0) > 100
+    // `TaskCreateUnit::WaitForMaterials` (`taskcreateunit.cpp:322-323`): the
+    // rate decision reads the **builder's complex** stock (`materials.raw`),
+    // not the team's.
+    let build_rate = if builder_complex_raw_materials(ctx.world, header.team, builder).unwrap_or(0)
+        > 100
         && ctx.world.ai.settings.opponent >= crate::enums::Opponent::Average as u8
     {
         2

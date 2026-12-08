@@ -47,15 +47,23 @@ pub(crate) fn turns_to_build(
     crate::production::turns_to_build(world, team, unit_type)
 }
 
-/// Team materials (sum over complexes). `None` — no complexes.
-pub(crate) fn team_materials(world: &crate::game::GameState, team: TeamId) -> Option<i32> {
-    let complexes = world.team_units[team.0 as usize].complexes();
+/// Raw material stock of the **builder's own complex** — the C++
+/// `builder->GetComplex()->GetCargoInfo(materials, capacity)` of
+/// `TaskCreateUnit::WaitForMaterials` (`taskcreateunit.cpp:219`).
+///
+/// `None` — the builder has no complex (a factory that is not deployed yet).
+/// A factory pays for a unit from its complex, never from the team's total:
+/// a second, unconnected complex of the same team cannot fund this factory.
+pub(crate) fn builder_complex_raw_materials(
+    world: &crate::game::GameState,
+    team: TeamId,
+    builder: UnitId,
+) -> Option<i32> {
+    let complex = world.unit(builder)?.complex?;
 
-    if complexes.is_empty() {
-        return None;
-    }
-
-    Some(complexes.iter().map(|complex| i32::from(complex.raw)).sum())
+    Some(crate::production::complex_raw_materials(
+        world, team, complex,
+    ))
 }
 
 /// `TaskCreateBuilding::CheckMaterials` (`taskcreatebuilding.cpp:1033`) — whether
@@ -104,24 +112,31 @@ pub(crate) fn check_materials(
     i32::from(builder_info.storage) >= demand
 }
 
-/// `TaskCreateUnit::WaitForMaterials` (`taskcreateunit.cpp`) — a factory pays for a
-/// unit from its **complex** (`builder->GetComplex()->GetCargoInfo`), threshold
-/// 10 raw units.
+/// `TaskCreateUnit::WaitForMaterials` (`taskcreateunit.cpp:212-340`) — a factory
+/// pays for a unit from **its own complex**: `builder->GetComplex()->
+/// GetCargoInfo(materials, capacity)`, threshold `materials.raw >= 10`.
 ///
 /// This is a different rule from [`check_materials`] (a mobile builder pays from
 /// its own cargo): both were the same simplified function in the previous port,
 /// which is why the complex stock leaked into the construction path.
+///
+/// The check **must** use the builder's complex, not the team total. The
+/// previous version summed every complex of the team, so a factory standing in
+/// its own 1-member complex with no raw (`material = 0`) still started
+/// `ORDER_BUILD` whenever the base complex had 10 or more raw. The production
+/// manager then paused the order forever — the complex could never pay — while
+/// `build_time` and `build_list` stayed frozen (`QA-4AI-01`).
 pub(crate) fn check_unit_materials(
     world: &crate::game::GameState,
     team: TeamId,
     _unit_type: UnitType,
+    builder: UnitId,
 ) -> bool {
     const REQUIRED_RAW_MATERIALS: i32 = 10;
 
-    match team_materials(world, team) {
-        None => true,
-        Some(materials) => materials >= REQUIRED_RAW_MATERIALS,
-    }
+    builder_complex_raw_materials(world, team, builder)
+        .map(|materials| materials >= REQUIRED_RAW_MATERIALS)
+        .unwrap_or(false)
 }
 
 /// `UnitsManager_NeedToReserveRawMaterials` for the team.
@@ -229,3 +244,7 @@ pub fn raw_consumption_rate(unit_type: UnitType) -> i32 {
         _ => 0,
     }
 }
+
+#[cfg(test)]
+#[path = "production_tests.rs"]
+mod tests;
