@@ -34,6 +34,7 @@ pub(crate) use self::assertions::parse_players;
 pub(crate) use self::assertions::parse_setup;
 pub use self::commands::AllocateCommand;
 pub use self::commands::BuildCommand;
+pub use self::commands::CenterTarget;
 pub use self::commands::Command;
 pub use self::commands::HelpCommand;
 pub use self::commands::LandingCommand;
@@ -69,6 +70,8 @@ pub(crate) use self::parse_util::parse_u32;
 pub(crate) use self::parse_util::split_word;
 pub(crate) use self::parse_util::strip_comment;
 pub(crate) use self::parse_windows::parse_allocate;
+pub(crate) use self::parse_windows::parse_burst;
+pub(crate) use self::parse_windows::parse_center;
 pub(crate) use self::parse_windows::parse_help;
 pub(crate) use self::parse_windows::parse_hover;
 pub(crate) use self::parse_windows::parse_launch;
@@ -96,3 +99,7 @@ pub const FRAME_HEIGHT: i32 = 480;
 #[cfg(test)]
 #[path = "script_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "script_tests_camera.rs"]
+mod camera_tests;

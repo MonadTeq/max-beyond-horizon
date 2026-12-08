@@ -67,6 +67,7 @@ impl QaRunner {
             frames: 0,
             detail: None,
             last_end_turn_frames: 0,
+            burst_serial: 0,
             active_mission: None,
             story_next: None,
         })
@@ -511,6 +512,43 @@ impl QaRunner {
 
         Ok(Flow::Continue)
     }
+    /// `burst NAME N` / `burst N` — N consecutive animation frames **inside the
+    /// current simulation tick**.
+    ///
+    /// The simulation does not tick between the frames: only the visual clock
+    /// advances by `1/60 s` (`App::update_visual_units`), exactly as `anim` does.
+    /// That keeps the builder/factory animation frames deterministic and
+    /// independent of the simulation speed. The first frame is captured before
+    /// any advance; the names are `NAME-00.png` … `NAME-(N-1).png` (an unnamed
+    /// burst is prefixed `burst-NN`).
+    pub(crate) fn burst(&mut self, name: Option<&str>, frames: u32) -> Result<Flow, String> {
+        if frames == 0 {
+            return Err("burst: требуется хотя бы один кадр".to_string());
+        }
+
+        let prefix = match name {
+            Some(name) => name.to_string(),
+            None => {
+                let prefix = format!("burst-{:02}", self.burst_serial);
+                self.burst_serial += 1;
+                prefix
+            }
+        };
+
+        for index in 0..frames {
+            self.shot(&format!("{prefix}-{index:02}"))?;
+
+            if index + 1 < frames {
+                // Visual clock only: no `GameState::tick` between the frames.
+                self.app.update_visual_units(1.0f32 / 60.0);
+            }
+        }
+
+        self.detail = Some(format!("{frames} кадров {prefix}-00..{:02}", frames - 1));
+
+        Ok(Flow::Continue)
+    }
+
     pub(crate) fn local_state_tuple(&self) -> (i32, Option<LocalPhase>, Option<u8>) {
         (
             self.app.state_ref().turn_counter(),

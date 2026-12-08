@@ -466,6 +466,76 @@ pub(crate) fn parse_hover(rest: &str) -> Result<Command, String> {
     }
 }
 
+/// `center team NAME` / `center grid X Y` — camera only (no click, no order).
+pub(crate) fn parse_center(rest: &str) -> Result<Command, String> {
+    let parts: Vec<&str> = rest.split_whitespace().collect();
+
+    let (action, args) = match parts.as_slice() {
+        [] => return Err("center: ожидалось «center team TEAM» или «center grid X Y»".to_string()),
+        [on, action, args @ ..] if on.eq_ignore_ascii_case("on") => (*action, args),
+        [action, args @ ..] => (*action, args),
+    };
+
+    if action.eq_ignore_ascii_case("team") {
+        let [team] = args else {
+            return Err(format!(
+                "center team: ожидалось «center team TEAM», получено «{rest}»"
+            ));
+        };
+
+        return Ok(Command::Center(CenterTarget::Team(parse_team(team)?)));
+    }
+
+    if action.eq_ignore_ascii_case("grid") || action.eq_ignore_ascii_case("cell") {
+        let [x, y] = args else {
+            return Err(format!(
+                "center grid: ожидалось «center grid X Y», получено «{rest}»"
+            ));
+        };
+        let x = parse_i32(x, "center grid X")?;
+        let y = parse_i32(y, "center grid Y")?;
+
+        if !(0..112).contains(&x) || !(0..112).contains(&y) {
+            return Err(format!("center grid: клетка ({x}, {y}) вне карты 112×112"));
+        }
+
+        return Ok(Command::Center(CenterTarget::Grid(x as i16, y as i16)));
+    }
+
+    Err(format!(
+        "center: неизвестная цель «{action}» (team TEAM|grid X Y)"
+    ))
+}
+
+/// `burst NAME N` / `burst N` — N animation frames of the visual clock.
+pub(crate) fn parse_burst(rest: &str) -> Result<Command, String> {
+    const MAX_BURST_FRAMES: u32 = 240;
+
+    let parts: Vec<&str> = rest.split_whitespace().collect();
+
+    let (name, count) = match parts.as_slice() {
+        [count] => (None, *count),
+        [name, count] => (Some(parse_name(name, "burst")?), *count),
+        _ => {
+            return Err(format!(
+                "burst: ожидалось «burst NAME N» или «burst N», получено «{rest}»"
+            ))
+        }
+    };
+    let frames = parse_count(count, "burst")?;
+
+    if frames == 0 {
+        return Err("burst: требуется хотя бы один кадр".to_string());
+    }
+    if frames > MAX_BURST_FRAMES {
+        return Err(format!(
+            "burst: {frames} кадров больше предела {MAX_BURST_FRAMES}"
+        ));
+    }
+
+    Ok(Command::Burst { name, frames })
+}
+
 /// `nofow on|off` — the debug `GameManager_AllVisible` observation mode.
 pub(crate) fn parse_nofow(rest: &str) -> Result<Command, String> {
     match rest.trim().to_ascii_lowercase().as_str() {

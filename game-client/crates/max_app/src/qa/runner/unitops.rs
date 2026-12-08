@@ -14,6 +14,7 @@ mod menu;
 // The `qa::unitops` body is split by concern into private child
 // modules (HR-2.2); their items are re-exported below, so the
 // `crate::qa::unitops::*` paths are unchanged.
+mod camera;
 mod movement;
 mod selection;
 

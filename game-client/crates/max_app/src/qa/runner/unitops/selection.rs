@@ -42,12 +42,21 @@ impl QaRunner {
             y + layout::MAIN_MAP.uly,
         ))
     }
-    /// `click enemy NAME` — a left click on a foreign unit: with an own unit selected
-    /// it is an attack order (`GameManager_ClickUnit` →
-    /// `GameManager_MenuClickEvent` → `hud::build_attack_order`). The camera
-    /// is centered on the target, so the click always hits its cell.
-    pub(crate) fn click_enemy(&mut self, name: &str) -> Result<Flow, String> {
-        let team = self.app.player_team();
+    /// `click enemy NAME [team TEAM] [near viewport]` — a left click on a foreign
+    /// unit: with an own unit selected it is an attack order (`GameManager_ClickUnit`
+    /// → `GameManager_MenuClickEvent` → `hud::build_attack_order`).
+    ///
+    /// Without `near viewport` the camera is centered on the target, so the click
+    /// always hits its cell. With `near viewport` the target must already be drawn
+    /// in the current map viewport; nothing moves, and the click goes exactly to
+    /// the pixel where the unit is drawn — the frame shows what was clicked.
+    pub(crate) fn click_enemy(
+        &mut self,
+        name: &str,
+        team: Option<u8>,
+        near_viewport: bool,
+    ) -> Result<Flow, String> {
+        let player = self.app.player_team();
         let wanted = name.trim().to_ascii_lowercase();
         let anchor = self
             .app
@@ -55,29 +64,70 @@ impl QaRunner {
             .selected
             .and_then(|id| self.app.state_ref().unit(id))
             .map(|unit| unit.grid);
+        let filter = |unit: &max_core::unit::UnitInfo| {
+            unit.team != player
+                && unit.team != max_core::team::TeamId::ALIEN
+                && team.is_none_or(|slot| unit.team.0 == slot)
+                && (crate::buildmenu::unit_name(unit.unit_type).to_ascii_lowercase() == wanted
+                    || format!("{:?}", unit.unit_type).to_ascii_lowercase() == wanted)
+        };
         let matches: Vec<_> = self
             .app
             .state_ref()
             .unit_ids_in_order()
             .into_iter()
-            .filter(|id| {
-                self.app.state_ref().unit(*id).is_some_and(|unit| {
-                    unit.team != team
-                        && unit.team != max_core::team::TeamId::ALIEN
-                        && (crate::buildmenu::unit_name(unit.unit_type).to_ascii_lowercase()
-                            == wanted
-                            || format!("{:?}", unit.unit_type).to_ascii_lowercase() == wanted)
-                })
-            })
+            .filter(|id| self.app.state_ref().unit(*id).is_some_and(&filter))
             .collect();
+
+        let team_note = team
+            .map(|slot| format!(" команды {}", hud::team_name(max_core::team::TeamId(slot))))
+            .unwrap_or_default();
+
+        if matches.is_empty() {
+            return Err(format!(
+                "click enemy {name}: нет чужого юнита с таким именем{team_note} (команда {player:?})"
+            ));
+        }
+
+        let viewport = self.app.map_viewport();
+        let (center_x, center_y) = (
+            layout::MAIN_MAP.ulx + layout::MAIN_MAP.width / 2,
+            layout::MAIN_MAP.uly + layout::MAIN_MAP.height / 2,
+        );
+        let distance = |grid: Point| {
+            let (x, y) = hud::tile_center(&viewport, grid);
+            let dx = x + layout::MAIN_MAP.ulx - center_x;
+            let dy = y + layout::MAIN_MAP.uly - center_y;
+            dx * dx + dy * dy
+        };
 
         // The scenario may deploy several enemies of the same type (the AI lands
         // its own army), so "the last unit in list order" picked a foreign unit
         // far away and the attack order was dropped as an invalid target. The
         // nearest one to the selected unit is the scenario's QA-spawned target
         // (`spawn [at] … enemy …` places it next to the selection/anchor).
-        let id = match anchor {
-            Some(anchor) => matches
+        let id = if near_viewport {
+            matches
+                .into_iter()
+                .filter_map(|id| {
+                    let grid = self.app.state_ref().unit(id)?.grid;
+                    let (x, y) = hud::tile_center(&viewport, grid);
+                    let inside = layout::MAIN_MAP
+                        .contains(x + layout::MAIN_MAP.ulx, y + layout::MAIN_MAP.uly);
+
+                    inside.then_some((distance(grid), id.0, id))
+                })
+                .min()
+                .map(|(_, _, id)| id)
+                .ok_or_else(|| {
+                    format!(
+                        "click enemy {name}: в видимой области карты нет юнита{team_note} (сначала center team/cell)"
+                    )
+                })?
+        } else if team.is_some() {
+            // Team-bound pick: the unit nearest to the current viewport center
+            // (after `center team BLUE` this is a BLUE base unit, not any mine).
+            matches
                 .into_iter()
                 .min_by_key(|id| {
                     let grid = self
@@ -86,18 +136,28 @@ impl QaRunner {
                         .unit(*id)
                         .map(|unit| unit.grid)
                         .unwrap_or(Point::ZERO);
-                    let dx = i32::from(grid.x) - i32::from(anchor.x);
-                    let dy = i32::from(grid.y) - i32::from(anchor.y);
-                    (dx * dx + dy * dy, id.0)
+
+                    (distance(grid), id.0)
                 })
-                .ok_or_else(|| {
-                    format!(
-                        "click enemy {name}: нет чужого юнита с таким именем (команда {team:?})"
-                    )
-                })?,
-            None => matches.last().copied().ok_or_else(|| {
-                format!("click enemy {name}: нет чужого юнита с таким именем (команда {team:?})")
-            })?,
+                .expect("matches is not empty")
+        } else {
+            match anchor {
+                Some(anchor) => matches
+                    .into_iter()
+                    .min_by_key(|id| {
+                        let grid = self
+                            .app
+                            .state_ref()
+                            .unit(*id)
+                            .map(|unit| unit.grid)
+                            .unwrap_or(Point::ZERO);
+                        let dx = i32::from(grid.x) - i32::from(anchor.x);
+                        let dy = i32::from(grid.y) - i32::from(anchor.y);
+                        (dx * dx + dy * dy, id.0)
+                    })
+                    .expect("matches is not empty"),
+                None => matches.last().copied().expect("matches is not empty"),
+            }
         };
 
         let grid = self
@@ -106,15 +166,31 @@ impl QaRunner {
             .unit(id)
             .map(|unit| unit.grid)
             .ok_or_else(|| "click enemy: юнит исчез".to_string())?;
+        let team_label = self
+            .app
+            .state_ref()
+            .unit(id)
+            .map(|unit| hud::team_name(unit.team))
+            .unwrap_or("?");
 
-        self.app.viewport_mut().center_on_grid(grid.x, grid.y);
+        if !near_viewport {
+            self.app.viewport_mut().center_on_grid(grid.x, grid.y);
+        }
 
         let (x, y) = hud::tile_center(&self.app.map_viewport(), grid);
-        self.detail = Some(format!("атака {name} в ({x}, {y})"));
-        self.send(InputEvent::MouseClick(
-            x + layout::MAIN_MAP.ulx,
-            y + layout::MAIN_MAP.uly,
-        ))
+        let (frame_x, frame_y) = (x + layout::MAIN_MAP.ulx, y + layout::MAIN_MAP.uly);
+
+        if !layout::MAIN_MAP.contains(frame_x, frame_y) {
+            return Err(format!(
+                "click enemy {name}: клетка ({}, {}) вне видимой области карты",
+                grid.x, grid.y
+            ));
+        }
+
+        self.detail = Some(format!(
+            "клик по {name} ({team_label}) в ({frame_x}, {frame_y})"
+        ));
+        self.send(InputEvent::MouseClick(frame_x, frame_y))
     }
     pub(crate) fn select_point(&mut self, x: i32, y: i32) -> Result<Flow, String> {
         // A repeated LMB on the already selected unit opens its command menu

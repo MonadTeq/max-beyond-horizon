@@ -14,7 +14,11 @@ impl QaRunner {
         match command {
             Command::Click(x, y) => self.send(InputEvent::MouseClick(*x, *y)),
             Command::ClickUnit(name) => self.click_unit(name),
-            Command::ClickEnemy(name) => self.click_enemy(name),
+            Command::ClickEnemy {
+                name,
+                team,
+                near_viewport,
+            } => self.click_enemy(name, *team, *near_viewport),
             Command::RightClick(x, y) => self.send(InputEvent::RightClick(*x, *y)),
             Command::Key(key) => self.send(InputEvent::Key(*key)),
             Command::Type(text) => {
@@ -55,6 +59,8 @@ impl QaRunner {
             Command::MoveNearRefused => self.move_near_refused(),
             Command::HoverGrid(x, y) => self.hover_grid(*x, *y),
             Command::HoverCenter => self.hover_center(),
+            Command::Center(target) => self.center(*target),
+            Command::Burst { name, frames } => self.burst(name.as_deref(), *frames),
             Command::NoFow(enabled) => self.no_fow(*enabled),
             Command::Launch(action) => self.launch(*action),
             Command::EndTurn => self.end_turn(),

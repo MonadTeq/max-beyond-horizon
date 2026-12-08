@@ -43,6 +43,7 @@ impl QaRunner {
         self.shots.clear();
         self.frames = 0;
         self.detail = None;
+        self.burst_serial = 0;
 
         self.log
             .push_str(&format!("# qa_run: {title} ({} шагов)\n", steps.len()));

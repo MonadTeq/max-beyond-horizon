@@ -37,9 +37,9 @@ use crate::mobilize::{
 };
 use crate::qa::png::{self, Image};
 use crate::qa::script::{
-    self, Assertion, BuildCommand, Command, HelpCommand, LandingCommand, LaunchCommand, MenuTarget,
-    MobilizeAction, PhaseName, PrefsCommand, ResearchCommand, ScreenName, SetupAction, Step,
-    TransferCommand, UnitMenuCommand, UpgradeCommand,
+    self, Assertion, BuildCommand, CenterTarget, Command, HelpCommand, LandingCommand,
+    LaunchCommand, MenuTarget, MobilizeAction, PhaseName, PrefsCommand, ResearchCommand,
+    ScreenName, SetupAction, Step, TransferCommand, UnitMenuCommand, UpgradeCommand,
 };
 use crate::settings::VideoChoice;
 use crate::setup::{self, SetupScreen};
@@ -236,6 +236,8 @@ pub struct QaRunner {
     detail: Option<String>,
     /// Frames taken by the last `end_turn` (transition + AI turns).
     last_end_turn_frames: u32,
+    /// Sequence number of unnamed `burst` commands (auto frame-name prefix).
+    burst_serial: u32,
     /// Campaign stage 3b: the descriptor of the started mission (presentation
     /// memory) and the driver action the story screen returns to.
     active_mission: Option<max_assets::MissionDescriptor>,

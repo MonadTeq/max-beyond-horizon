@@ -217,6 +217,16 @@ pub enum LandingCommand {
     Cancel,
 }
 
+/// Target of the `center` command (camera only, no click, no order).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CenterTarget {
+    /// The base of a team: the centroid of its stationary structures (all its
+    /// units when it owns none).
+    Team(u8),
+    /// An explicit map cell.
+    Grid(i16, i16),
+}
+
 /// One script command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -225,9 +235,22 @@ pub enum Command {
     /// `click unit NAME` — a left click on a player unit with this name **without**
     /// checking the selection (cursor modes x-fer/repair/reload).
     ClickUnit(String),
-    /// `click enemy NAME` — a left click on a foreign unit with this name: with
-    /// an own unit selected it is an attack order (`GameManager_ClickUnit`).
-    ClickEnemy(String),
+    /// `click enemy NAME [team TEAM] [near viewport]` — a left click on a foreign
+    /// unit with this name: with an own unit selected it is an attack order
+    /// (`GameManager_ClickUnit`).
+    ///
+    /// * `team TEAM` — only a unit of that team;
+    /// * `near viewport` — only a unit visible in the current map viewport; the
+    ///   camera does not move and the click goes to the cell where the unit is
+    ///   drawn, so the frame shows exactly what was clicked.
+    ClickEnemy {
+        /// UFN (`Mining Station`) or the variant's `Debug` name (`MiningStation`).
+        name: String,
+        /// Restrict the candidates to one team (`RED`/`GREEN`/`BLUE`/`GRAY` or `0..3`).
+        team: Option<u8>,
+        /// `near viewport`: pick a unit drawn in the current viewport, no camera move.
+        near_viewport: bool,
+    },
     /// `rclick X Y` — the right button (select/inspect; cancel of the order modes).
     RightClick(i32, i32),
     /// `key NAME` — a key (`ENTER`, `ESC`, `T`, …).
@@ -307,6 +330,19 @@ pub enum Command {
     /// (after a camera command such as `select`/`click enemy` this hovers the
     /// centered cell) without a click.
     HoverCenter,
+    /// `center team BLUE` / `center grid X Y` — place the camera on a team base
+    /// (the centroid of its buildings) or on an explicit cell. Presentation only:
+    /// no click, no selection, no order.
+    Center(CenterTarget),
+    /// `burst NAME N` / `burst N` — capture N consecutive animation frames of the
+    /// visual clock (steps of 1/60 s) without simulation ticks. `NAME-00.png` …
+    /// `NAME-(N-1).png`; without a name the prefix is numbered automatically.
+    Burst {
+        /// Frame-name prefix (`t05-build`); `None` — an automatic `burst-NN`.
+        name: Option<String>,
+        /// Number of frames to capture.
+        frames: u32,
+    },
     /// `nofow on|off` — the debug observation mode `GameManager_AllVisible`
     /// (`--no-fow`): draw every unit and the minimap without the fog of war.
     /// Presentation only; the simulation state is untouched.

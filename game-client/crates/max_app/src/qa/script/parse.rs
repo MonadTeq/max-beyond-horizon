@@ -63,20 +63,19 @@ pub(crate) fn parse_command(source: &str) -> Result<Command, String> {
 
                 return Ok(Command::ClickUnit(name.to_string()));
             }
-            // `click enemy NAME` — a click on a foreign unit (attack order).
+            // `click enemy NAME [team TEAM] [near viewport]` — a click on a
+            // foreign unit (attack order or inspection).
             if let Some(name) = rest
                 .strip_prefix("enemy ")
                 .or_else(|| rest.strip_prefix("ENEMY "))
             {
-                let name = name.trim();
+                let (name, team, near_viewport) = parse_enemy_target(name.trim())?;
 
-                if name.is_empty() {
-                    return Err(format!(
-                        "click enemy: ожидалось «click enemy NAME», получено «{rest}»"
-                    ));
-                }
-
-                return Ok(Command::ClickEnemy(name.to_string()));
+                return Ok(Command::ClickEnemy {
+                    name,
+                    team,
+                    near_viewport,
+                });
             }
             let (x, y) = parse_point(rest)?;
             Ok(Command::Click(x, y))
@@ -122,6 +121,8 @@ pub(crate) fn parse_command(source: &str) -> Result<Command, String> {
         "select" => parse_select(rest),
         "move" => parse_move(rest),
         "hover" => parse_hover(rest),
+        "center" => parse_center(rest),
+        "burst" => parse_burst(rest),
         "nofow" | "no_fow" => parse_nofow(rest),
         "mobilize" | "cargo" => parse_mobilize(rest),
         "landing" => parse_landing(rest),
@@ -151,6 +152,52 @@ pub(crate) fn parse_command(source: &str) -> Result<Command, String> {
             "неизвестная команда «{other}» (см. qa/scripts/README.md)"
         )),
     }
+}
+
+/// `click enemy NAME [team TEAM] [near viewport]`: splits the trailing target
+/// modifiers from the unit name (names may contain spaces: "Mining Station").
+fn parse_enemy_target(name: &str) -> Result<(String, Option<u8>, bool), String> {
+    let mut words: Vec<&str> = name.split_whitespace().collect();
+    let mut team = None;
+    let mut near_viewport = false;
+
+    loop {
+        let len = words.len();
+
+        if len >= 2
+            && words[len - 2].eq_ignore_ascii_case("near")
+            && words[len - 1].eq_ignore_ascii_case("viewport")
+        {
+            near_viewport = true;
+            words.truncate(len - 2);
+            continue;
+        }
+        if !words.is_empty() && words[len - 1].eq_ignore_ascii_case("near") {
+            near_viewport = true;
+            words.truncate(len - 1);
+            continue;
+        }
+        if len >= 2 && words[len - 2].eq_ignore_ascii_case("team") {
+            let parsed = parse_team(words[len - 1])?;
+
+            if team.replace(parsed).is_some() {
+                return Err(format!("click enemy: команда указана дважды — «{name}»"));
+            }
+
+            words.truncate(len - 2);
+            continue;
+        }
+
+        break;
+    }
+
+    if words.is_empty() {
+        return Err(format!(
+            "click enemy: ожидалось «click enemy NAME [team TEAM] [near viewport]», получено «{name}»"
+        ));
+    }
+
+    Ok((words.join(" "), team, near_viewport))
 }
 
 /// `save_v70 FILE` (the QA output directory) or `save_v70 --recipe FILE`
