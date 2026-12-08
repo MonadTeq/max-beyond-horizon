@@ -309,6 +309,30 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
                 profile,
             }),
         ]),
+        // 7b. Defense reserve (B5 of `build-strategy-oracle.md` §1): once the army is
+        //     formed, the factory of a strategy with a reserve composition queues its
+        //     reserve type while the home defense is thinner than `GoalPercent` of the
+        //     threat visible around the hub (`Condition::ReserveBelowQuota`, the
+        //     driver's fair-play form of `TaskDefenseReserve::EndTurn`,
+        //     `taskdefensereserve.cpp:350-415`). A quiet base has no visible threat, so
+        //     the branch is inert until an enemy approaches.
+        Node::Sequence(vec![
+            Node::Condition(Condition::Feature {
+                enabled: !profile.reserve().is_empty(),
+            }),
+            Node::Condition(Condition::FactoryNeedsUnit),
+            Node::Invert(Box::new(Node::Condition(Condition::ArmedUnitsBelow {
+                count: aggression.army_target,
+            }))),
+            Node::Condition(Condition::ReserveBelowQuota {
+                radius: aggression.threat_radius + 2,
+                goal_percent: profile.reserve_goal_percent(),
+            }),
+            Node::Action(Action::ProduceUnit {
+                role: UnitRole::DefenseReserve,
+                profile,
+            }),
+        ]),
         Node::Sequence(vec![
             Node::Condition(Condition::FactoryNeedsUnit),
             Node::Action(Action::ProduceUnit {

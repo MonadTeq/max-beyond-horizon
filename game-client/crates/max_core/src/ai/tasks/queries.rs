@@ -212,7 +212,7 @@ impl TaskKind {
                 create::obtain_units_is_unit_usable(world, header, self, unit)
             }
             Self::DefenseReserve { .. } => {
-                combat::defense_reserve_is_unit_usable(world, header, unit)
+                combat::defense_reserve_is_unit_usable(world, header, self, unit)
             }
             Self::PlaceMines { .. } => misc::place_mines_is_unit_usable(world, header, unit),
             Self::Scavenge { .. } => misc::scavenge_is_unit_usable(world, header, unit),

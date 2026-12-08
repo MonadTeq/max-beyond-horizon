@@ -33,7 +33,7 @@ for the driver side.
 | B2 | Weight multipliers (steer the factory queue) | `UpdateWeightTables` `aiplayer.cpp:99-158` (+ `RebuildWeightTables` `:78-97`) | `ai/weight_tables.rs:673-722` | `profile.weights` (data) → `production_weight` → `ProduceUnit` |
 | B3 | Expansion plants (which factory to raise) | `PlanNextBuildJob` `taskmanagebuildings.cpp:1011-1143` (bootstrap `:1015-1021`, strategy switch `:1073-1142`) | `ai/tasks/build/plan.rs` | `profile.plants` (data) → the `training_tree_for` plant loop |
 | B4 | Starting loadout + initial gold | `RollTeamMissionSupplies` `aiplayer.cpp:1305-1645` (strategy switch `:1332-1644`), `ChooseInitialUpgrades` `:2056-2073` | `ai/supplies.rs:158-661` | **absent** (the fixture supplies the start army) |
-| B5 | Defense reserve composition | `TaskDefenseReserve` ctor `taskdefensereserve.cpp:184-264` | `ai/tasks/combat/*` | **absent** (only the static `profile.defense` turrets) |
+| B5 | Defense reserve composition | `TaskDefenseReserve` ctor `taskdefensereserve.cpp:184-264`, `EndTurn` `:301-418` | `ai/tasks/combat/defense_reserve.rs` (the eight managers, `GoalPercent`) | `profile.reserve` data (the same ctor table) -> `ReserveBelowQuota` -> `ProduceUnit(DefenseReserve)`; see §3 |
 
 ## 2. Per-strategy build table (the oracle)
 
@@ -72,6 +72,8 @@ arm (`taskmanagebuildings.cpp:1073-1142`); "loadout" is the signature of the
 | B2 multipliers | `StrategyProfile::weights` → `multiplier()` → `production_weight()` → `ProduceUnit` | `profile/strategy.rs:470-494`, `tree/economy.rs:66-109` |
 | B3 strategy plant | the `profile.plants` loop `BuildingCountBelow(plant, 1) → BuildBuilding(plant)` | `driver.rs:329-340` |
 | B5 static turrets | `profile.defense` (Defensive only) + the `defense_builder` Engineer | `profile/tables.rs:566-570`, `driver.rs:288-301,357-368` |
+| B5 defense reserve | `StrategyProfile::reserve` (the ctor table), `reserve_goal_percent` | `profile/reserve.rs`, `profile/strategy.rs` |
+| B5 in the tree | `ReserveBelowQuota` + `UnitRole::DefenseReserve` | `tree/conditions.rs`, `tree/economy.rs`, `driver.rs:302-330` |
 | B5 as a turret list | `DEFENSIVE_DEFENSE` = GunTurret, MissileLauncher, AntiAir | `profile/tables.rs:566-570` |
 | Strategy → profile | `StrategyProfile::for_strategy` (the ten match arms) | `profile/strategy.rs:48-315` |
 | Clan resolution of `Random` | `StrategyProfile::for_clan` | `profile/strategy.rs:30-45` |
@@ -125,13 +127,18 @@ loadout or spend its starting gold. `profile.upgrades_enabled`/`BuyUpgrade`
 
 The driver's `profile.defense` is only the Defensive profile's **static turret
 declaration** (`GunTurret`/`MissileLauncher`/`AntiAir`,
-`tables.rs:566-570`), which is the B1 turret order, not the reserve. The
-oracle's `TaskDefenseReserve` sizes a defensive force from spotted enemy assets
-and applies **per-strategy unit rules** (`taskdefensereserve.cpp:184-264`: the
-Tank/Fighter/Bomber/Submarine/AssaultGun/RocketLauncher/Infiltrator exclusions
-and additions of §2 table B5). The driver has no reserve task at all; the
-closest is the `ProduceUnit(Combat)` army fill, which is strategy-blind beyond
-`production_weight`.
+`tables.rs:566-570`), which is the B1 turret order, not the reserve. B5 was
+closed on 2026-12-08: the builtin plays the oracle's `TaskDefenseReserve` in
+full (`ai/tasks/combat/defense_reserve.rs` — the per-strategy `AddRule` table,
+`GetBaseDistances`/`GetBaseThreat`, `PlanDefenses` at `GoalPercent = 50`), and
+the driver carries the same table as data (`bt/profile/reserve.rs`,
+`StrategyProfile::reserve`/`reserve_weight`/`reserve_goal_percent`) plus the
+threat-gated branch: `Condition::ReserveBelowQuota` compares the visible armed
+enemies around the hub with the own armed units standing there, and
+`UnitRole::DefenseReserve` queues the strategy's reserve type while the home
+defense is short. The driver reads only the `PlayerView` (`heuristics::unit_value`
+of the visible enemies), so its quota is the fair-play form of the oracle's
+spotted-value sizing.
 
 ### G5 (minor) — ScoutHorde's multi-table injection is flattened
 
@@ -183,11 +190,13 @@ it is recorded for the bit-for-bit cross-check.
    [`strategic-layer-design.md`](strategic-layer-design.md) §5, the
    "pre-deploy/supply gap" note). Until then the fixture is the standing
    substitute, and the gap must stay explicit.
-4. **G4 — port the defense-reserve composition as data.** Add a
-   `reserve: &[UnitWeight]` (or a small enum of the per-strategy rules of
-   `taskdefensereserve.cpp:186-264`) to `StrategyProfile`, mirroring the B5
-   column; the reserve task itself is a later combat-layer port, not a
-   profile-table edit.
+4. **G4 — closed 2026-12-08.** The reserve composition reaches the driver as
+   `StrategyProfile::reserve` (`bt/profile/reserve.rs`, the flattened `AddRule`
+   table of `taskdefensereserve.cpp:186-264` with the buildability test), and the
+   reserve task itself is ported in the builtin
+   (`ai/tasks/combat/defense_reserve.rs`), so both layers now carry B5. The tree
+   branch (`ReserveBelowQuota` -> `ProduceUnit(DefenseReserve)`) consumes the data;
+   its production choice is the driver's own mechanism, not an oracle rule.
 5. **G5 — note only.** No code change; document the ScoutHorde injection as a
    deliberate flattening, or re-add it if the driver ever gains the 18-table
    `WeightTable` model.

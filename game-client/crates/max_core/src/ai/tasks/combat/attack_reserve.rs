@@ -341,22 +341,6 @@ pub(crate) fn attack_reserve_chase_attacker(
     true
 }
 
-/// `TaskDefenseReserve::IsUnitUsable`.
-pub(crate) fn defense_reserve_is_unit_usable(
-    world: &crate::game::GameState,
-    header: TaskHeader,
-    unit: UnitId,
-) -> bool {
-    let Some(info) = world.unit(unit) else {
-        return false;
-    };
-
-    info.team == header.team
-        && info.hits > 0
-        && info.ammo > 0
-        && (info.is_ground() || info.is_amphibious())
-}
-
 /// `TaskSupportAttack::IsUnitUsable` (`unit_flags` — the support class).
 pub(crate) fn support_attack_is_unit_usable(
     world: &crate::game::GameState,

@@ -133,6 +133,16 @@ Ported (the modules `ai/attack.rs`, `ai/tasks/combat.rs`, `ai/strategy.rs`,
   units. The factory/build branch of `AddUnit` (`taskattackreserve.cpp:136-228`)
   stays in `TaskManageBuildings` (`plan_unit_production`, A.3) so as not to
   duplicate the production.
+- **`TaskDefenseReserve`** (2026-12-08, closed — `ai/tasks/combat/defense_reserve.rs`):
+  the eight `DefenseManager`s with their per-strategy `AddRule` table
+  (`taskdefensereserve.cpp:184-264`), `IsUnitUsable`/`AddUnit`/`RemoveUnit` with the
+  asset budget (`defense_manager.cpp:51-106`), `MaintainDefences` (`:113-137`),
+  `EvaluateNeeds` (`:139-149`), `PlanDefenses` (`:151-209`) and `EndTurn`
+  (`taskdefensereserve.cpp:301-418`) with `GetBaseDistances` (`:49-106`),
+  `GetBaseThreat` (`:111-126`), `IsAdjacentToWater` (`:128-157`) and `ClearUnitsList`
+  (`:438-446`). `BeginTurn` schedules the turn-end pass (`:295-299`), so the sizing
+  runs every AI turn. The composition per strategy and the threat quota are pinned by
+  `defense_reserve_tests.rs` and `phase5_ai_combat.rs`.
 - **`TaskAttack`**: `AssessEnemyUnits` (target relevance, adding defenders
   through `IsDefenderDangerous`), `ChooseFirstTarget` (with rotation at the
   attack zone), `CopyTargets`/`RemoveTask` cleanup, `Init`/`GetCautionLevel`.
@@ -365,7 +375,7 @@ stable state (units, gold, research topics, digests) is read at the turn edge.
 |---|---|---|
 | `phase5_ai_strategy.rs` | A.2, A.1 | the clan→strategy mapping in `init_tasks` (all 8 clans); the forced strategy (`menu_team_strategy_setting`) applies only at a non-zero score, otherwise — a weighted roll; `SelectStrategy` consumes the RNG (the same seed → the same strategy and the same RNG tail); all 18 weight tables are filled, `UpdateWeightTables` multiplies exactly its own types' weights in all tables (`RebuildWeightTables`, the 10/5/3/2 factors); `GetFilteredWeightTable(0x01)` removes `STATIONARY`; the strategy and the tables are part of the snapshot |
 | `phase5_ai_production.rs` | A.3 | TankHorde with LIGHTPLT plans `TaskCreateBuilding(HeavyVehiclePlant)` and does not rush AIRPLT/SHIPYARD/TRAINHAL; a bare base over 14 turns gives `ORDER_BUILD` to the builder and completes MININGST; `plan_unit_production` orders TANK with LANDPLT by the weights (`GetWeightTable(INVALID_ID)` + the spotted tank's table) and is silent at an empty complex warehouse |
-| `phase5_ai_combat.rs` | A.4 | a spotted key object → `TaskAttack` + `TaskKillUnit` + `TaskAttackReserve`, `TaskDefenseReserve` accumulates the army (3 tanks), the object takes damage; without the spotting there are no attacks and no damage; `TaskAttack::target_team` — the enemy team |
+| `phase5_ai_combat.rs` | A.4 | a spotted key object → `TaskAttack` + `TaskKillUnit` + `TaskAttackReserve`, `TaskDefenseReserve` accumulates the army (3 tanks), the object takes damage; without the spotting there are no attacks and no damage; `TaskAttack::target_team` — the enemy team; since 2026-12-08 the reserve's composition and quota too: a `Missiles` base keeps its `MissileCrawler` in the advanced-land pool, one spotted tank sizes the land pools to 3 and three tanks to 9, and an unarmed sighting leaves the budget at 0 (the pool keeps the unit it accepted) |
 | `phase5_ai_research.rs` | A.5 | `ChooseUpgrade` + the purchase loop spend the team gold (`gold` falls, `stats_gold_spent_on_upgrades` grows, the tank's ATTACK in `current_values` grows); without gold nothing is bought; `DetermineResearchProjects` moves a powered center to the fastest topic (RANGE) and drives `allocation`; a powered-off center does not change its topic |
 | `phase5_ai_recon.rs` | A.6 | `TaskExplore` is created, requests SCOUT/AWAC/FASTBOAT/SUBMARNE, hands over a `TaskMove`, the scout leaves its place and grows `info_map`; an available scout is accepted by the task |
 | `phase5_ai_determinism.rs` | D | every scenario runs twice: `snapshot_bytes`, `state_checksum`, `replay_digest_crc`, `state_digest` match and equal the pinned values; the run continues from `clone` bit-for-bit; the six scenarios give different digests |
@@ -1804,4 +1814,183 @@ placement, insta policy, file sizes, unsafe justification, saves manifest) green
 QA/golden: the full stage-3 bank (22 `.qa` scenarios) and all 17 golden checks
 ran green — every `qa_run` and every `qa_golden_check` exited 0 (the reference
 frames report only the pre-existing sub-percent drift, no failure).
+
+## 2026-12-08 (2) — the defense reserve by strategy and threat (the phase-5 re-pin)
+
+**Owner item.** Port the defense by strategy and threat: the `TaskDefenseReserve`
+composition (`taskdefensereserve.cpp:184-264`) and the `PlanDefenses`/`GoalPercent`
+threat-sized replenishment (`:301-418`), wired into the existing reserve task, with
+tests (the `Missiles` profile keeps its missile line in reserve; a bigger threat sizes
+a bigger reserve).
+
+**Oracle rules that moved the code.**
+
+* **Composition** (`taskdefensereserve.cpp:189-263`): eight `DefenseManager`s, each a
+  `WeightTable` of `AddRule(team, type, weight)` calls — `ALNTANK`/`GUNTURRT` ×1 and
+  `TANK` ×12 / `BOMBER` ×6 / `COMMANDO` ×4 for the basic land pool, `ARTYTRRT`/
+  `ANTIMSSL` ×1 plus `ARTILLRY` ×4, `ROCKTLCH` ×5, `MISSLLCH` ×10, `ANTIAIR` ×1,
+  `FIGHTER` ×12, `SP_FLAK` ×6, `CORVETTE` ×12, the sea pools with
+  `MSSLBOAT` ×20, `BATTLSP`/`BOMBER`/`FASTBOAT` ×6 — with one exclusion per strategy
+  (Air/FastAttack/ScoutHorde drop `TANK`; TankHorde drops `BOMBER` and `SUBMARNE`;
+  Missiles drops `ARTILLRY`; FastAttack/ScoutHorde drop the launcher line;
+  Espionage adds `COMMANDO` ×4). `WeightTable::Add`'s `Builder_IsBuildable` test drops
+  the four alien types, so `ALNTANK`/`ALNASGUN`/`ALNPLANE`/`JUGGRNT` never enter the
+  pool.
+* **Sizing** (`:301-418`): the reserve is filled **never** from the enemies' unit
+  lists. `GetBaseDistances` (`:49-106`) builds a chamfer distance map (orthogonal 2,
+  diagonal 3, the `x * height + y` layout of the oracle) from the team's stationary
+  units, and `GetBaseThreat` (`:111-126`) accepts a spotted unit only when it is an
+  armed active enemy whose last known position is within `2 * AiAttack_GetReach` of a
+  building. The team's own building value is split land/sea by
+  `IsAdjacentToWater` (`:128-157`, which walks the footprint ring with the even
+  direction offsets and keeps the running position between directions); the land and
+  sea budgets are halved between the basic and the advanced manager, the air budget is
+  split by the land/sea share of the buildings, and the stealth budgets (an
+  infiltrator and a submarine sighting) are taken whole. Every pool aims for
+  `GoalPercent = 50` of the spotted value (`:368,405-408`).
+* **`PlanDefenses`** (`defense_manager.cpp:151-209`): a **copy** of the rule table,
+  entries pruned by `ATTRIB_TURNS > Task_EstimateTurnsTillMissionEnd`,
+  `ATTRIB_SPEED == 0` (a turret is never planned), `REGENERATING_UNIT`, an
+  unbuildable type or an exhausted builder slot; then `WeightTable::RollUnitType`
+  until `asset_value + build_costs >= asset_value_goal`, one production slot per
+  planned unit, and the missing types are handed to a `TaskObtainUnits`.
+  `EvaluateNeeds` (`:139-149`) preserves one slot for the types planned last turn.
+  `MaintainDefences` (`:113-137`) repairs, reloads or upgrades the pool members.
+
+**Implementation (`game-client/crates/max_core/src/ai/tasks/combat/defense_reserve.rs`).**
+`DefenseManager` (`units`, `weight_table`, `unit_types`, `asset_value`,
+`asset_value_goal`), `defense_reserve_new` (the ctor table), `defense_reserve_is_unit_usable`/
+`_add_unit`/`_remove_unit`, `defense_reserve_maintain`, `base_distances`,
+`base_threat`, `is_adjacent_to_water`, `plan_defenses`, `defense_reserve_end_turn`.
+`TaskKind::DefenseReserve { managers, site }` replaced the flat `units` pool
+(`kind.rs`); `dispatch.rs` runs the begin-turn reminder + recruit, the end-turn sizing
+and the `ClearUnitsList` of `RemoveSelf`; `dispatch_events.rs` keeps the task alive
+when a member dies (`Task::EventUnitDestroyed` has no oracle override);
+`queries.rs` gates `IsUnitUsable` through the managers.
+
+**Behaviour changes (oracle-justified, all pinned).**
+
+1. The pool is **budgeted**: `IsUnitUsable` accepts a mobile unit only while
+   `asset_value < asset_value_goal`, and the ctor starts the goal at 1 — so a reserve
+   without a spotted threat holds the single unit it accepted. The old port
+   accumulated every armed ground/amphibious unit.
+2. A **turn-end pass** now exists: `BeginTurn` (`:295-299`) schedules
+   `RemindTurnEnd`, so `EndTurn` — maintenance, the eight `PlanDefenses` calls and the
+   `TaskObtainUnits` request — runs every AI turn. Without it the reserve never sized
+   itself (the port had no `end_turn` handler for the task).
+3. The air/sea/stealth pools participate: the old `ground || amphibious` filter is
+   gone (the managers decide, e.g. a `BOMBER` in the basic land pool, a `CORVETTE` in
+   the sea stealth pool).
+4. The task **outlives its members** (`TaskDefenseReserve::RemoveUnit`): an emptied
+   reserve keeps planning instead of removing itself — the old port deleted the task
+   unless a unit was recruited on the first turn.
+
+**Driver layer (`build-strategy-oracle.md` §1 B5, previously absent).**
+`bt/profile/reserve.rs` carries the same ctor table as `ReserveRule`s
+(`rules_for`, applied with the buildability test), `StrategyProfile::reserve` /
+`reserve_weight` / `reserve_goal_percent` (`RESERVE_GOAL_PERCENT = 50`), a new
+`UnitRole::DefenseReserve` production pick and the tree branch
+`Sequence[Feature(reserve non-empty), FactoryNeedsUnit, Invert(ArmedUnitsBelow(army)),
+ReserveBelowQuota(radius = threat_radius + 2, GoalPercent), ProduceUnit(DefenseReserve)]`
+(`bt/driver.rs`). `Condition::ReserveBelowQuota` (`bt/tree/conditions.rs`) reads only
+the `PlayerView`: it sums `heuristics::unit_value` of the armed visible enemies within
+the radius of the hub and compares it with the own armed units standing there — the
+fair-play form of `GetBaseThreat` + `GoalPercent` (the builtin keeps the original's
+spotted-unit reads, the driver never sees `AiState`). A quiet base has no visible
+threat, so the branch is inert until an enemy approaches. Tests:
+`bt/profile_tests.rs` (`the_missiles_reserve_is_the_missile_line`,
+`the_reserve_composition_follows_the_strategy_table`, `the_random_profile_has_no_reserve`,
+`the_reserve_has_no_unbuildable_types`, `the_reserve_goal_is_the_oracle_percent`).
+
+**Tests (builtin).** `ai/tasks/combat/defense_reserve_tests.rs`: the `Missiles` line
+(`MissileCrawler` 10 / `RocketLauncher` 5 / `MissileLauncher` 1, no `AssaultGun`), the
+per-strategy exclusions, the unbuildable types, the chamfer `base_distances`, the
+water ring of a 2×2 footprint, `PlanDefenses` quota growth with the asset goal, the
+pool filter. `phase5_ai_combat.rs`:
+`the_missiles_reserve_holds_a_missile_unit` (a `MissileCrawler` of a `Missiles` base
+joins `DEFENSE_TYPE_ADVANCED_LAND`), `the_reserve_quota_grows_with_the_spotted_threat`
+(one spotted tank sizes the land pools to 3, three tanks to 9),
+`defense_reserve_accumulates_the_base_army` (the budget cap: an unarmed sighting keeps
+the goal at 0 and the reserve at the unit it accepted).
+
+**The new pins (old → new).**
+
+| Scenario | Turns | `state_checksum` | `replay_digest_crc` | `state_digest` | Snapshot |
+|---|---|---|---|---|---|
+| `strategy` | 6 | `0xAD96` | `0xE9CA` | `0x82B9` → `0x29F1` | 746878 (unchanged) |
+| `production` | 12 | `0x4918` | `0x5536` | `0x1271` → `0xF59A` | 746689 (unchanged) |
+| `factory` | 4 | `0x0A68` | `0xC68B` | `0x43F6` → `0x36C8` | 747344 (unchanged) |
+| `combat` | 6 | `0x4CCC` | `0xC20A` | `0x87DC` → `0xDCD3` | 747032 → 747037 |
+| `research` | 4 | `0x3936` | `0xE7DE` | `0x718D` → `0x9E7F` | 747256 (unchanged) |
+| `recon` | 8 | `0x3806` | `0x28CD` | `0xE20F` → `0x9F54` | 746924 (unchanged) |
+
+**Why the digest moved, exactly (bisect, HR-3.2).** Only the third value moves in every
+row: the packet-45 unit checksum and the replay digest — the two values that carry the
+units — are **unchanged in all six scenarios**, so no unit was destroyed, gained a shot
+or changed its cells. The snapshot digest also covers the AI state
+(`ai/task_manager/digest.rs`: the task list with its ids, the reminder queues, the
+unit→task map and `next_task_id`). The reserve's turn-end pass creates a short-lived
+`TaskObtainUnits` every AI turn, so `next_task_id` advances and every later task id
+differs; in `combat` the pin round also still holds the reserve's `TurnEnd` reminder —
+one type byte plus the four id bytes in `digest_into`, which is exactly the +5 bytes
+of that snapshot.
+
+*Proof by bisect (temporary probe, not committed):* with the single line
+`ctx.remind_turn_end(header.id, false)` of `defense_reserve_begin_turn` commented out,
+all six scenarios return to their **old** pins (the whole `phase5_ai_determinism`
+binary is green against the previous constants) — the re-pin is caused by the reserve's
+turn-end pass and by nothing else. The AI digest buffer of the pin round measures
+610 / 540 / 868 / 612 / 674 / 479 bytes (strategy / production / factory / combat /
+research / recon) without the reminder; with it, only `combat` grows (612 → 617 bytes,
+one reminder), the other buffers keep their length and differ in content (the shifted
+task ids). The six runs stay bit-identical run-to-run (`assert_deterministic`).
+
+**The application pins (the same cause).**
+
+* `max_app/tests/app.rs::demo_save1_five_ticks_matches_reference_digest` — the SAVE1
+  demo, five ticks: `state_digest` `0xFFE8` → `0xB148`, `state_checksum` `0xA96F` →
+  `0x408A`, `replay_crc` `0xC93D` → `0xA4E5`, snapshot 790012 → 789965 bytes. The save
+  is a simultaneous-moves match, so the computer's `BeginTurn` starts on the first demo
+  tick: its reserve's `MaintainDefences` starts the pooled units on their orders (a
+  reload runs a unit to the repair shop) and its `PlanDefenses` queues the
+  `TaskObtainUnits`; the units, their count and the turn do not change.
+* `max_app/tests/ai_turn_timer.rs` — the three turn-close gates
+  (`real_time_ai_turn_runs_for_the_endturn_setting`,
+  `turn_based_keeps_the_oracle_counter_trigger`,
+  `missing_setting_falls_back_to_the_counter`) keep their triggers: the AI turn still
+  ends on the 2700th frame of a 45 s window and on `end_turn_retry_counter > 120`. What
+  changed is the frame the assertion reads the phase on: the port closes a turn with
+  `while (Access_AreTaskEventsPending()) GameManager_ProgressTurn();`
+  (`game_manager.cpp:488-490`), and the reserve's `EndTurn` runs **inside** that
+  window (`MaintainDefences` starts a route, a reload or an upgrade), so the close now
+  has a pending task event to drain. The gates call `finish_close_drain` (bounded, 600
+  frames) and assert the handover after it — the AI turn's own length is unchanged.
+
+**Gate.** `phase5_ai_determinism` 8/8 on the new pins; `phase5_ai_combat` 7/7;
+`p7` + `phase4_*` + `phase5_*` 105/105; `max_drivers` 134/134 (the new reserve branch
+changes no focused decision test); `cargo nextest run --profile ci` — **3538 tests,
+3538 passed** (1 flaky: the `max_app` p2p `gate_d_…quorum` socket gate, passed on the
+profile's retries), 28 skipped; `cargo fmt --check` and the clippy ledger green; the CI
+locks (comments language, UTF-8/BOM, test placement, insta policy, file sizes, unsafe
+justification, saves manifest, property ids, render read-only, wiki) green.
+
+**QA bank (native run of the ci.sh stage 3 scripts).** 19 of the 22 scenarios pass and
+16 of the 17 golden checks report **no drift** (`ai-turn` 0.000 % on all four frames,
+`production` 30 frames, `combat-tb` 10, `research-help` 10, …). Three scenarios now fail
+their own AI-behaviour assertions and one golden frame drifts:
+
+* `save-load.qa` — `assert units=26` gets 29: the reserve's `PlanDefenses` requests
+  three units inside the script's window, so the count after the load differs. The
+  script predicts the pre-port (passive) AI.
+* `research.qa` / `research-help.qa` — `end_turn` finds `phase=Finished`: the AI's
+  reserve now fields units and the match is over before the script's last step.
+* `sp-tb-turn4.png` — 1.914 % drift (5880 px, max Δ 251). The `sp-tb` row had a
+  pre-existing baseline drift in the 2026-12-04 record (`turn1` 2.979 %, `turn2`/`turn4`
+  0.991 %); with the stronger AI the drift moved to `turn4` (`turn1`/`turn2` are now
+  0.000 %). The reference frames were **not** re-shot.
+
+These are **AI-behaviour consequences of the ported oracle rule** (the reserve now
+sizes and fields a defensive force, as the original does), not rendering changes; the
+three scripts and the `sp-tb` reference belong to QA/owner triage (`qa/scripts/README.md`),
+so they are reported here rather than re-based silently.
 

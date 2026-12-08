@@ -92,9 +92,8 @@ pub fn end_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader) 
         // `Task::BeginTurn()` calls `EndTurn()` (`task.cpp:631`), so classes
         // without their own `BeginTurn` override (WaitToAttack, Retreat,
         // Escort) use their turn-end helper here. The `EndTurn`
-        // implementations of FrontalAttack/SupportAttack/AttackReserve/
-        // DefenseReserve are not ported yet; their reduced begin-turn helpers
-        // are reused as before.
+        // implementations of FrontalAttack/SupportAttack/AttackReserve are not
+        // ported yet; their reduced begin-turn helpers are reused as before.
         TaskKind::FrontalAttack { .. } => {
             frontal_attack_begin_turn(kind, ctx, header);
             true
@@ -116,7 +115,9 @@ pub fn end_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader) 
             true
         }
         TaskKind::DefenseReserve { .. } => {
-            defense_reserve_begin_turn(kind, ctx, header);
+            // `TaskDefenseReserve::EndTurn` (`taskdefensereserve.cpp:301`): the
+            // maintenance pass and the threat-sized `PlanDefenses` calls.
+            defense_reserve_end_turn(kind, ctx, header);
             true
         }
         TaskKind::Escort { .. } => {
@@ -172,21 +173,50 @@ pub(crate) fn support_attack_begin_turn(
 }
 
 /// `TaskDefenseReserve::BeginTurn` — the defense reserve at the site.
+///
+/// The oracle's `BeginTurn` only schedules the turn-end pass
+/// (`taskdefensereserve.cpp:295-299`); the recruitment and the walk home are the
+/// port's `AddUnit`-offering stand-in (the task manager offers a unit to the closest
+/// task in `TaskAttackReserve::AddUnit`, which the port's `begin_turn` replaces).
 pub(crate) fn defense_reserve_begin_turn(
     kind: &mut TaskKind,
     ctx: &mut TaskCtx<'_>,
     header: TaskHeader,
 ) {
-    let TaskKind::DefenseReserve { units, site } = kind else {
-        return;
+    // `TaskDefenseReserve::BeginTurn` (`taskdefensereserve.cpp:295-299`): the oracle
+    // appends a `RemindTurnEnd` reminder so `EndTurn` — the maintenance pass and the
+    // `PlanDefenses` sizing — runs every turn even though the task has no `BeginTurn`
+    // work of its own.
+    ctx.remind_turn_end(header.id, false);
+
+    let site = {
+        let TaskKind::DefenseReserve { managers, site } = kind else {
+            return;
+        };
+
+        for manager in managers.iter_mut() {
+            let mut kept = Vec::with_capacity(manager.units.len());
+
+            for unit_id in manager.units.drain(..) {
+                match ctx.unit(unit_id) {
+                    Some(info) if info.hits > 0 => kept.push(unit_id),
+                    Some(info) => manager.asset_value -= crate::get_normal_rate_build_cost(&info),
+                    None => {}
+                }
+            }
+
+            manager.units = kept;
+        }
+
+        *site
     };
 
-    units.retain(|unit| ctx.unit(*unit).map(|info| info.hits > 0).unwrap_or(false));
-
-    if units.is_empty() {
+    if defense_reserve_units(kind).is_empty() {
         // Recruiting: the first suitable team unit.
+        let mut recruited = None;
+
         for unit_id in ctx.list(UnitListKind::MobileLandSea) {
-            if defense_reserve_is_unit_usable(ctx.world, header, unit_id)
+            if defense_reserve_is_unit_usable(ctx.world, header, kind, unit_id)
                 && crate::ai::task::task_is_recruitable(
                     ctx.tm,
                     ctx.world,
@@ -195,19 +225,17 @@ pub(crate) fn defense_reserve_begin_turn(
                     ctx.priority_of(header.id),
                 )
             {
-                *units = vec![unit_id];
-                ctx.attach(header.id, unit_id);
+                recruited = Some(unit_id);
                 break;
             }
         }
 
-        if units.is_empty() {
-            ctx.remove_self(header.id);
-            return;
+        if let Some(unit_id) = recruited {
+            defense_reserve_add_unit(kind, ctx, header, unit_id);
         }
     }
 
-    for unit_id in units.clone() {
+    for unit_id in defense_reserve_units(kind) {
         let Some(info) = ctx.unit(unit_id) else {
             continue;
         };
@@ -220,7 +248,7 @@ pub(crate) fn defense_reserve_begin_turn(
 
         if dx * dx + dy * dy > 9 {
             let priority = ctx.priority_of(header.id).max(TASK_PRIORITY_FOLLOW_DEFENSE);
-            let move_kind = TaskKind::move_to(unit_id, *site, 9, CautionLevel::AvoidNextTurnsFire);
+            let move_kind = TaskKind::move_to(unit_id, site, 9, CautionLevel::AvoidNextTurnsFire);
             ctx.append_task(info.team, Some(header.id), priority, move_kind);
         }
     }
@@ -277,12 +305,7 @@ pub fn add_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader, 
             }
         }
         TaskKind::AttackReserve { .. } => attack_reserve_add_unit(kind, ctx, header, unit),
-        TaskKind::DefenseReserve { units, .. } => {
-            if !units.contains(&unit) {
-                units.push(unit);
-                ctx.attach(header.id, unit);
-            }
-        }
+        TaskKind::DefenseReserve { .. } => defense_reserve_add_unit(kind, ctx, header, unit),
         TaskKind::Escort { escort, .. } => {
             if escort.is_none() {
                 *escort = Some(unit);
@@ -306,12 +329,17 @@ pub fn remove_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeade
                 ctx.remove_self(header.id);
             }
         }
-        TaskKind::SupportAttack { units, .. } | TaskKind::DefenseReserve { units, .. } => {
+        TaskKind::SupportAttack { units, .. } => {
             units.retain(|id| *id != unit);
 
             if units.is_empty() {
                 ctx.remove_self(header.id);
             }
+        }
+        TaskKind::DefenseReserve { .. } => {
+            // `TaskDefenseReserve::RemoveUnit` (`taskdefensereserve.cpp:448`) — the
+            // pool outlives its members: the task keeps planning new defenses.
+            defense_reserve_remove_unit(kind, ctx, header, unit);
         }
         TaskKind::AttackReserve {
             units, total_worth, ..
@@ -403,10 +431,31 @@ pub fn remove_self(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeade
             ctx.remove_self(header.id);
             true
         }
+        TaskKind::DefenseReserve { managers, .. } => {
+            // `TaskDefenseReserve::RemoveSelf` (`taskdefensereserve.cpp:438`):
+            // `ClearUnitsList` releases every pool member.
+            let units: Vec<UnitId> = managers
+                .iter()
+                .flat_map(|manager| manager.units.iter().copied())
+                .collect();
+
+            for unit in units {
+                ctx.tm
+                    .clear_unit_tasks_and_remind_available(ctx.world, unit, false);
+            }
+
+            for manager in managers.iter_mut() {
+                manager.units.clear();
+                manager.asset_value = 0;
+            }
+
+            ctx.set_parent(header.id, None);
+            ctx.remove_self(header.id);
+            true
+        }
         TaskKind::FrontalAttack { .. }
         | TaskKind::WaitToAttack { .. }
         | TaskKind::SupportAttack { .. }
-        | TaskKind::DefenseReserve { .. }
         | TaskKind::Escort { .. }
         | TaskKind::Retreat { .. } => {
             ctx.set_parent(header.id, None);

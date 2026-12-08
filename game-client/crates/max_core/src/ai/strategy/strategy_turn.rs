@@ -278,7 +278,7 @@ impl AiPlayer {
         // Defense: a reserve for every team.
         if self.defense_reserve_task.is_none() && position.x != 0 {
             let kind = TaskKind::DefenseReserve {
-                units: Vec::new(),
+                managers: crate::ai::tasks::combat::defense_reserve_new(world, team),
                 site: position,
             };
             let task_id = world.ai_append_task(

@@ -45,7 +45,15 @@ use support::phase5::{
 /// the build site on the same cell, and the Radar/PowerGenerator plans follow.
 /// `0x782A/0x7E20/0xCFAC` → `0xAD96/0xE9CA/0x82B9`; the snapshot length is
 /// unchanged (746878 bytes).
-const STRATEGY_CRCS: (u16, u16, u16) = (0xAD96, 0xE9CA, 0x82B9);
+///
+/// Repinned (2026-12-08, the defense reserve by strategy and threat —
+/// `taskdefensereserve.cpp:184-264,301-418`): `TaskDefenseReserve::BeginTurn` now
+/// schedules its turn-end pass like the oracle (`:295-299`), so `EndTurn` —
+/// `MaintainDefences` and the eight `PlanDefenses` calls — runs every AI turn and
+/// creates the short-lived `TaskObtainUnits` of the planned reserve units. **No unit
+/// changed** (`state_checksum` and `replay_digest_crc` stay, snapshot length
+/// 746878); the AI state digest does — `0x82B9` → `0x29F1`.
+const STRATEGY_CRCS: (u16, u16, u16) = (0xAD96, 0xE9CA, 0x29F1);
 /// Pinned digests of the production scenario (A.3: base + first buildings, 12
 /// rounds).
 ///
@@ -66,7 +74,12 @@ const STRATEGY_CRCS: (u16, u16, u16) = (0xAD96, 0xE9CA, 0x82B9);
 /// constructor (7,11) → (8,11); the Radar/PowerGenerator/LightVehiclePlant plans
 /// follow it ((8,9)/(7,10)/(10,10) → (8,10)/(8,9)/(9,8)). `0x7682/0x0404/0xDE5E`
 /// → `0x4918/0x5536/0x1271` (snapshot length 746689 unchanged).
-const PRODUCTION_CRCS: (u16, u16, u16) = (0x4918, 0x5536, 0x1271);
+///
+/// Repinned (2026-12-08, the defense reserve by strategy and threat — see
+/// [`STRATEGY_CRCS`]): the AI state digest only — `0x1271` → `0xF59A`. The base,
+/// the buildings and the builders do not move (`state_checksum` and
+/// `replay_digest_crc` stay, snapshot length 746689).
+const PRODUCTION_CRCS: (u16, u16, u16) = (0x4918, 0x5536, 0xF59A);
 /// Pinned digests of the factory scenario (A.1/A.3: spotted enemy tank → heavy
 /// plant orders a tank, 4 rounds).
 ///
@@ -112,7 +125,13 @@ const PRODUCTION_CRCS: (u16, u16, u16) = (0x4918, 0x5536, 0x1271);
 /// is completed, so no unit state moves either. The scenario is a control for the
 /// mining-station moves that do re-pin the others; `0x0A68/0xC68B/0x43F6` stay
 /// (snapshot length 747344).
-const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0xC68B, 0x43F6);
+///
+/// Repinned (2026-12-08, the defense reserve by strategy and threat — see
+/// [`STRATEGY_CRCS`]): the AI state digest only — `0x43F6` → `0x36C8`; the task list
+/// at the pin round keeps its 48 tasks and 19 deferred reminders, only the ids of the
+/// reserve's short-lived requests moved. `state_checksum`/`replay_digest_crc` stay
+/// (snapshot length 747344).
+const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0xC68B, 0x36C8);
 /// Pinned digests of the combat scenario (A.4: spotted facility attacked, 6
 /// rounds).
 ///
@@ -142,7 +161,14 @@ const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0xC68B, 0x43F6);
 /// (8,10) → (9,10) with the constructor and the build site, and the Radar plan
 /// follows. `0x9970/0xF074/0xA3DE` → `0x4CCC/0xC20A/0x87DC` (snapshot length
 /// 747032 unchanged).
-const COMBAT_CRCS: (u16, u16, u16) = (0x4CCC, 0xC20A, 0x87DC);
+///
+/// Repinned (2026-12-08, the defense reserve by strategy and threat — see
+/// [`STRATEGY_CRCS`]): the AI state digest `0x87DC` → `0xDCD3`, and the snapshot grew
+/// by five bytes (747032 → 747037): at this pin round the reserve's `TurnEnd`
+/// reminder is still queued, and `digest_into` writes a reminder as one type byte
+/// plus the four id bytes. The combat itself is unchanged (`state_checksum` and
+/// `replay_digest_crc` stay).
+const COMBAT_CRCS: (u16, u16, u16) = (0x4CCC, 0xC20A, 0xDCD3);
 /// Pinned digests of the research scenario (A.5: upgrades + powered centre, 4
 /// rounds).
 ///
@@ -158,7 +184,12 @@ const COMBAT_CRCS: (u16, u16, u16) = (0x4CCC, 0xC20A, 0x87DC);
 /// pre-placed by `add_research_lab`, so the build-site search does not run and the
 /// scenario is a **control** for the re-pin of the strategy/production/combat/recon
 /// rows.
-const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xE7DE, 0x718D);
+///
+/// Repinned (2026-12-08, the defense reserve by strategy and threat — see
+/// [`STRATEGY_CRCS`]): the AI state digest only — `0x718D` → `0x9E7F`; the research
+/// counters, the gold and the units do not move (`state_checksum` and
+/// `replay_digest_crc` stay, snapshot length 747256).
+const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xE7DE, 0x9E7F);
 /// Pinned digests of the reconnaissance scenario (A.6: scout exploring, 8
 /// rounds).
 ///
@@ -179,7 +210,12 @@ const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xE7DE, 0x718D);
 /// round edge ((4,4) → (5,5)): the changed base plan shifts when the computer
 /// closes its turn. The builder's route is one step shorter, so the snapshot is
 /// 746926 → 746924 bytes. `0xC4CB/0xBC19/0x0784` → `0x3806/0x28CD/0xE20F`.
-const RECON_CRCS: (u16, u16, u16) = (0x3806, 0x28CD, 0xE20F);
+///
+/// Repinned (2026-12-08, the defense reserve by strategy and threat — see
+/// [`STRATEGY_CRCS`]): the AI state digest only — `0xE20F` → `0x9F54`; the scout's
+/// route, its cells and the explorer task do not move (`state_checksum` and
+/// `replay_digest_crc` stay, snapshot length 746924).
+const RECON_CRCS: (u16, u16, u16) = (0x3806, 0x28CD, 0x9F54);
 
 /// A.2: clan `AyersHand` resolves to `Missiles`; the base plays six rounds.
 fn strategy_scenario() -> GameUniverse {

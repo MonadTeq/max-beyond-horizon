@@ -109,6 +109,32 @@ fn setup_vs_one_ai(endturn: u32, play_mode: PlayMode) -> LocalSetup {
 }
 
 /// Ticks of the AI turn of `team`, until the phase leaves `AiTurn`.
+/// Frames the **closing drain** of the turn close takes before the handover
+/// (LocalPhase::Advancing -> PlayerTurn).
+///
+/// GameManager_TeamTurnTurnBased closes a turn with
+/// while (Access_AreTaskEventsPending()) GameManager_ProgressTurn();
+/// (game_manager.cpp:488-490): the routes the closing team received **inside the
+/// close** still walk before the next team starts. TaskDefenseReserve::EndTurn
+/// (taskdefensereserve.cpp:301-418) runs MaintainDefences
+/// (defense_manager.cpp:113-137) in exactly that window, so a reserve unit that
+/// needs a reload starts its run to the repair shop on the closing tick — the oracle
+/// drains it the same way. The helper ticks the drain and returns its length.
+fn finish_close_drain(app: &mut App, limit: usize) -> usize {
+    let mut frames = 0;
+
+    while frames < limit
+        && app
+            .local()
+            .is_some_and(|local| local.phase == LocalPhase::Advancing)
+    {
+        app.local_update(1.0 / SIMULATION_HZ as f32);
+        frames += 1;
+    }
+
+    frames
+}
+
 fn run_ai_turn(app: &mut App, team: TeamId, limit: usize) -> usize {
     let mut ticks = 0;
 
@@ -310,10 +336,16 @@ fn real_time_ai_turn_runs_for_the_endturn_setting() {
     let ticks = run_ai_turn(&mut app, TeamId::GREEN, 45 * TICKS_PER_SECOND + 10);
 
     assert_eq!(ticks, 45 * TICKS_PER_SECOND, "45 s window = 2700 ticks");
+
+    // The timer closed the AI turn on the 2700th frame; the app then runs the
+    // closing drain (the reserve's turn-end maintenance may have started a route)
+    // and hands the turn to the player. The drain is bounded and the timer is spent.
+    let drain = finish_close_drain(&mut app, 600);
+    assert!(drain < 600, "the closing drain must end ({drain} frames)");
     assert_eq!(
         app.local().map(|local| local.phase),
         Some(LocalPhase::PlayerTurn),
-        "the timer closes the AI turn"
+        "the timer closes the AI turn (after {drain} drain frames)"
     );
     assert_eq!(app.local().map(|local| local.timer_left), Some(0.0));
 }
@@ -580,6 +612,12 @@ fn turn_based_keeps_the_oracle_counter_trigger() {
         (121..1_000).contains(&ticks),
         "the Turn Based AI turn closes on the counter, not on the timer (ticks={ticks})"
     );
+
+    // The closing drain of the port runs the routes the reserve's turn-end pass
+    // started (while (Access_AreTaskEventsPending()) GameManager_ProgressTurn(),
+    // game_manager.cpp:488-490).
+    let drain = finish_close_drain(&mut app, 600);
+    assert!(drain < 600, "the closing drain must end ({drain} frames)");
     assert_eq!(
         app.local().map(|local| local.phase),
         Some(LocalPhase::PlayerTurn)
@@ -619,6 +657,9 @@ fn missing_setting_falls_back_to_the_counter() {
         (121..1_000).contains(&ticks),
         "without the setting the turn ends by the counter (ticks={ticks})"
     );
+
+    let drain = finish_close_drain(&mut app, 600);
+    assert!(drain < 600, "the closing drain must end ({drain} frames)");
     assert_eq!(
         app.local().map(|local| local.phase),
         Some(LocalPhase::PlayerTurn)

@@ -51,6 +51,13 @@ pub enum UnitRole {
     Combat,
     /// A mobile builder — the economy the next mine needs.
     Economy,
+    /// A unit of the strategy's **defense-reserve composition** — the type the profile
+    /// weights highest among the `TaskDefenseReserve` rules the factory can build
+    /// (`taskdefensereserve.cpp:184-264`, `build-strategy-oracle.md` §1 B5). The
+    /// branch is gated by [`Condition::ReserveBelowQuota`]: the reserve is only
+    /// produced while the home defense is thinner than `GoalPercent` of the threat
+    /// the slot can see approaching its hub.
+    DefenseReserve,
 }
 
 impl UnitRole {
@@ -85,16 +92,22 @@ impl UnitRole {
         let mut best: Option<(i32, usize, UnitType)> = None;
 
         for unit_type in max_core::buildable_units(factory).iter().copied() {
-            let fits = match self {
-                Self::Combat => heuristics::damage(unit_type) > 0,
-                Self::Economy => max_core::is_mobile_builder(unit_type),
+            let (fits, weight) = match self {
+                Self::Combat => (
+                    heuristics::damage(unit_type) > 0,
+                    profile.production_weight(unit_type),
+                ),
+                Self::Economy => (
+                    max_core::is_mobile_builder(unit_type),
+                    profile.production_weight(unit_type),
+                ),
+                Self::DefenseReserve => (true, profile.reserve_weight(unit_type)),
             };
 
-            if !fits {
+            if !fits || weight <= 0 {
                 continue;
             }
 
-            let weight = profile.production_weight(unit_type);
             let count = owned(unit_type);
             let better = best.is_none_or(|(current_weight, current_count, _)| {
                 weight > current_weight || (weight == current_weight && count < current_count)

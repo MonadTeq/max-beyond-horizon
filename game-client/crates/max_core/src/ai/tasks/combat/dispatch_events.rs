@@ -130,11 +130,18 @@ pub fn event_unit_destroyed(
 
             true
         }
-        TaskKind::SupportAttack { units, .. } | TaskKind::DefenseReserve { units, .. } => {
+        TaskKind::SupportAttack { units, .. } => {
             units.retain(|id| *id != unit);
             if units.is_empty() {
                 ctx.remove_self(header.id);
             }
+            true
+        }
+        TaskKind::DefenseReserve { .. } => {
+            // `Task::EventUnitDestroyed` has no `TaskDefenseReserve` override: the
+            // task survives its members (`taskdefensereserve.cpp`), the manager only
+            // drops the dead unit from its pool.
+            defense_reserve_remove_unit(kind, ctx, header, unit);
             true
         }
         TaskKind::AttackReserve { units, .. } => {

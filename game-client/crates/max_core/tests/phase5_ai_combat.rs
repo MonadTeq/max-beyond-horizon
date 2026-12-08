@@ -23,8 +23,8 @@ use max_core::enums::{AiStrategy, Opponent, UnitType};
 use max_core::geo::Point;
 use max_core::team::TeamId;
 use support::phase5::{
-    play_rounds_observed, red_base, refresh_visibility, sentry, spawn, strategy_state,
-    AiObservation, ROUND_TICKS,
+    defense_reserve_goals, defense_reserve_managers, play_rounds_observed, put_ore, red_base,
+    refresh_visibility, sentry, spawn, spot, strategy_state, AiObservation, ROUND_TICKS,
 };
 
 /// Builds the standard combat scenario: red base at (8, 8), a green facility
@@ -286,8 +286,12 @@ fn a_standing_enemy_engineer_in_range_is_attacked_in_the_ai_turn() {
     );
 }
 
-/// `TaskDefenseReserve` accumulates the mobile army of the base; with three
-/// tanks the reserve holds all of them.
+/// `TaskDefenseReserve` accumulates the mobile army of the base, but only up to its
+/// **asset budget**: `DefenseManager::IsUnitUsable` accepts a mobile unit only while
+/// `asset_value < asset_value_goal` (`defense_manager.cpp:51-67`) and the ctor starts
+/// the goal at 1, so the first armed unit joins and the rest wait for
+/// `PlanDefenses`. This test pins the oracle rule: without a spotted threat the
+/// budget stays 0 and the reserve keeps the single unit it accepted.
 #[test]
 fn defense_reserve_accumulates_the_base_army() {
     let (mut state, _) = combat_scenario();
@@ -309,12 +313,184 @@ fn defense_reserve_accumulates_the_base_army() {
     }
 
     let mut observation = AiObservation::default();
-    let (_, over) = play_rounds_observed(&mut state, 1, ROUND_TICKS, TeamId::RED, &mut observation);
+    let (_, over) = play_rounds_observed(&mut state, 2, ROUND_TICKS, TeamId::RED, &mut observation);
     assert!(!over);
 
     assert!(
-        observation.max_defense_reserve >= 2,
-        "the defense reserve must hold the gathered army, got {}",
+        observation.max_defense_reserve >= 1,
+        "the reserve must hold the unit it accepted under its budget, got {}",
         observation.max_defense_reserve
+    );
+
+    // The spotted facility is unarmed, so `PlanDefenses` sizes nothing: the land
+    // managers are filled to a goal of 0. A manager whose rule table is empty
+    // (`LAND_STEALTH`) or that is not planned at all — the base has no building, so
+    // the air/sea budget is not computed — keeps the ctor value of 1.
+    let goals = defense_reserve_goals(&state, TeamId::RED);
+    assert_eq!(
+        (goals[0], goals[1]),
+        (0, 0),
+        "an unarmed sighting must not size the land reserve, got {goals:?}"
+    );
+}
+
+/// The `Missiles` strategy keeps its missile line in the defense reserve
+/// (`taskdefensereserve.cpp:205-216`): the missile units are the advanced-land
+/// rules and the `AssaultGun` ×4 is the one rule the strategy drops, so a missile
+/// unit joins `DEFENSE_TYPE_ADVANCED_LAND`.
+#[test]
+fn the_missiles_reserve_holds_a_missile_unit() {
+    let mut state = strategy_state(AiStrategy::Missiles, Opponent::Average);
+
+    // A bare red base: the constructor (the builder the AI needs) and one missile
+    // crawler — the signature unit of the strategy.
+    put_ore(&mut state, Point::new(10, 9), 20);
+    let constructor = spawn(
+        &mut state,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(8, 8),
+    );
+    state.unit_mut(constructor).expect("constructor").storage = 60;
+    let crawler = spawn(
+        &mut state,
+        UnitType::MissileCrawler,
+        TeamId::RED,
+        Point::new(8, 13),
+    );
+    sentry(&mut state, crawler);
+    state
+        .team_units_mut(TeamId::RED)
+        .expect("RED economy")
+        .set_gold(500);
+
+    // The enemy keeps an armed unit, so the victory check does not close the match.
+    spawn(
+        &mut state,
+        UnitType::TrainingHall,
+        TeamId::GREEN,
+        Point::new(35, 36),
+    );
+    spawn(
+        &mut state,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(36, 36),
+    );
+    refresh_visibility(&mut state);
+
+    let mut observation = AiObservation::default();
+    let (_, over) = play_rounds_observed(&mut state, 1, ROUND_TICKS, TeamId::RED, &mut observation);
+    assert!(!over);
+
+    let managers = defense_reserve_managers(&state, TeamId::RED);
+    assert_eq!(managers.len(), 8, "the reserve has the eight managers");
+
+    let advanced_land = &managers[1];
+    assert!(
+        advanced_land.0.contains(&crawler),
+        "the missile crawler must join the advanced land reserve, got {:?}",
+        managers
+            .iter()
+            .map(|manager| manager.0.clone())
+            .collect::<Vec<_>>()
+    );
+
+    assert!(
+        !managers[0].0.contains(&crawler),
+        "the missile units do not belong to the basic land manager"
+    );
+}
+
+/// The reserve quota follows the spotted threat: `GoalPercent` (50) of the build
+/// value of the armed enemies within reach of the team's buildings, split in
+/// halves between the basic and the advanced manager
+/// (`taskdefensereserve.cpp:350-415`). Three spotted tanks must size a bigger
+/// reserve than one.
+#[test]
+fn the_reserve_quota_grows_with_the_spotted_threat() {
+    fn basic_land_goal(tanks: usize) -> (i32, i32) {
+        let mut state = strategy_state(AiStrategy::CombinedArms, Opponent::Average);
+
+        // The red base: a factory (the stationary cell the threat is measured
+        // from), a constructor, a sentry tank and the treasury.
+        spawn(
+            &mut state,
+            UnitType::HeavyVehiclePlant,
+            TeamId::RED,
+            Point::new(8, 8),
+        );
+        let constructor = spawn(
+            &mut state,
+            UnitType::Constructor,
+            TeamId::RED,
+            Point::new(8, 12),
+        );
+        state.unit_mut(constructor).expect("constructor").storage = 60;
+        let sentry_tank = spawn(&mut state, UnitType::Tank, TeamId::RED, Point::new(8, 13));
+        sentry(&mut state, sentry_tank);
+        state
+            .team_units_mut(TeamId::RED)
+            .expect("RED economy")
+            .set_gold(500);
+
+        // The enemy: a key facility far away plus the threat tanks next to the base.
+        spawn(
+            &mut state,
+            UnitType::TrainingHall,
+            TeamId::GREEN,
+            Point::new(35, 36),
+        );
+        spawn(
+            &mut state,
+            UnitType::Tank,
+            TeamId::GREEN,
+            Point::new(36, 36),
+        );
+
+        for index in 0..tanks {
+            // Inside `2 * AiAttack_GetReach` of the factory: the threat radius of
+            // `TaskDefenseReserve_GetBaseThreat` (`taskdefensereserve.cpp:120`).
+            let site = [Point::new(10, 9), Point::new(11, 9), Point::new(10, 10)][index];
+            let threat = spawn(&mut state, UnitType::Tank, TeamId::GREEN, site);
+            spot(&mut state, threat, TeamId::RED);
+        }
+
+        refresh_visibility(&mut state);
+
+        let mut observation = AiObservation::default();
+        let (_, over) =
+            play_rounds_observed(&mut state, 1, ROUND_TICKS, TeamId::RED, &mut observation);
+        assert!(!over);
+
+        let spotted = state.snapshot().ai().players[TeamId::RED.0 as usize]
+            .spotted_units
+            .len();
+
+        let goals = defense_reserve_goals(&state, TeamId::RED);
+        assert_eq!(
+            goals.len(),
+            8,
+            "the reserve has the eight managers; goals {goals:?}, spotted {spotted}"
+        );
+        assert_eq!(
+            spotted, tanks,
+            "every threat tank must be spotted before the reserve sizes itself"
+        );
+
+        (goals[0], goals[1])
+    }
+
+    let (one_basic, one_advanced) = basic_land_goal(1);
+    let (three_basic, three_advanced) = basic_land_goal(3);
+
+    assert!(
+        one_basic > 0 && one_advanced > 0,
+        "a spotted tank must size the land reserve: basic {one_basic}, advanced {one_advanced}"
+    );
+    assert!(
+        three_basic > one_basic && three_advanced > one_advanced,
+        "the quota must grow with the threat: basic {one_basic} -> {three_basic}, \
+         advanced {one_advanced} -> {three_advanced}"
     );
 }

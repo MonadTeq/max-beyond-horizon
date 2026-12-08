@@ -519,3 +519,117 @@ fn the_cycle3_combat_data_is_the_tuned_cut() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// Defense reserve (B5 of `build-strategy-oracle.md` §1)
+// ---------------------------------------------------------------------------
+
+/// The reserve weight of one type of the strategy (summed over the managers that
+/// list it).
+fn reserve_weight(profile: &StrategyProfile, unit_type: UnitType) -> i32 {
+    profile.reserve_weight(unit_type)
+}
+
+/// `taskdefensereserve.cpp:184-264`: the `Missiles` profile keeps the missile line in
+/// its reserve — the `MissileCrawler` ×10, the `RocketLauncher` ×5 and the stationary
+/// `MissileLauncher` ×1 in both the land and the sea advanced pool — and it is the one
+/// strategy the oracle drops the `AssaultGun` ×4 for.
+#[test]
+fn the_missiles_reserve_is_the_missile_line() {
+    let profile = StrategyProfile::for_strategy(AiStrategy::Missiles);
+
+    assert_eq!(reserve_weight(&profile, UnitType::MissileCrawler), 10);
+    assert_eq!(reserve_weight(&profile, UnitType::RocketLauncher), 5);
+    assert_eq!(reserve_weight(&profile, UnitType::MissileLauncher), 2);
+    assert_eq!(reserve_weight(&profile, UnitType::AssaultGun), 0);
+    assert_eq!(reserve_weight(&profile, UnitType::Tank), 12);
+}
+
+/// The strategy exclusions of the oracle ctor, strategy by strategy.
+#[test]
+fn the_reserve_composition_follows_the_strategy_table() {
+    let weight = |strategy: AiStrategy, unit_type: UnitType| {
+        StrategyProfile::for_strategy(strategy).reserve_weight(unit_type)
+    };
+
+    // Air: no tank, no mobile anti-air, no submarine/gunboat, no escort.
+    assert_eq!(weight(AiStrategy::Air, UnitType::Tank), 0);
+    assert_eq!(weight(AiStrategy::Air, UnitType::MobileAntiAir), 0);
+    assert_eq!(weight(AiStrategy::Air, UnitType::Submarine), 0);
+    assert_eq!(weight(AiStrategy::Air, UnitType::Gunboat), 0);
+    assert_eq!(weight(AiStrategy::Air, UnitType::Escort), 0);
+    assert_eq!(weight(AiStrategy::Air, UnitType::Bomber), 12);
+
+    // FastAttack: no tank, no launcher line, no fighter, no submarine/gunboat.
+    assert_eq!(weight(AiStrategy::FastAttack, UnitType::Tank), 0);
+    assert_eq!(weight(AiStrategy::FastAttack, UnitType::RocketLauncher), 0);
+    assert_eq!(weight(AiStrategy::FastAttack, UnitType::Fighter), 0);
+    assert_eq!(weight(AiStrategy::FastAttack, UnitType::Submarine), 0);
+    assert_eq!(weight(AiStrategy::FastAttack, UnitType::AssaultGun), 4);
+
+    // ScoutHorde: the FastAttack exclusions minus the fighter rule; the bomber guards
+    // both the land and the sea pool (`:201-203`, `:244-246`).
+    assert_eq!(weight(AiStrategy::ScoutHorde, UnitType::Tank), 0);
+    assert_eq!(weight(AiStrategy::ScoutHorde, UnitType::Fighter), 12);
+    assert_eq!(weight(AiStrategy::ScoutHorde, UnitType::Bomber), 12);
+
+    // TankHorde: no bomber at all, no submarine, the gunboat stays.
+    assert_eq!(weight(AiStrategy::TankHorde, UnitType::Bomber), 0);
+    assert_eq!(weight(AiStrategy::TankHorde, UnitType::Submarine), 0);
+    assert_eq!(weight(AiStrategy::TankHorde, UnitType::Gunboat), 6);
+
+    // Sea: the only bomber is the basic land one, and the sea anti-air pool has no
+    // fighter.
+    assert_eq!(weight(AiStrategy::Sea, UnitType::Bomber), 6);
+    assert_eq!(weight(AiStrategy::Sea, UnitType::Fighter), 12);
+    assert_eq!(weight(AiStrategy::Sea, UnitType::Escort), 6);
+
+    // Espionage: the infiltrator ×4 joins the basic land pool.
+    assert_eq!(weight(AiStrategy::Espionage, UnitType::Infiltrator), 4);
+
+    // CombinedArms: the oracle's default, no exclusions at all.
+    assert_eq!(weight(AiStrategy::CombinedArms, UnitType::Tank), 12);
+    assert_eq!(weight(AiStrategy::CombinedArms, UnitType::AssaultGun), 4);
+    assert_eq!(weight(AiStrategy::CombinedArms, UnitType::Fighter), 24);
+    assert_eq!(weight(AiStrategy::CombinedArms, UnitType::Bomber), 12);
+}
+
+/// `Random` is the "not yet chosen" state (`aiplayer.cpp:2249-2275`): the reserve is
+/// resolved from the clan before the first turn, so the profile carries no table.
+#[test]
+fn the_random_profile_has_no_reserve() {
+    assert!(StrategyProfile::for_strategy(AiStrategy::Random)
+        .reserve()
+        .is_empty());
+}
+
+/// Only the buildable types reach the table — `WeightTable::Add`'s
+/// `Builder_IsBuildable` test drops the alien types of the oracle ctor.
+#[test]
+fn the_reserve_has_no_unbuildable_types() {
+    for profile in StrategyProfile::all() {
+        for rule in profile.reserve() {
+            assert!(
+                max_core::production::builder_type(rule.unit_type).is_some(),
+                "{:?} lists {:?}, which the build menu cannot build",
+                profile.strategy,
+                rule.unit_type
+            );
+            assert!(rule.weight > 0);
+        }
+    }
+}
+
+/// `TaskDefenseReserve::GoalPercent` (`taskdefensereserve.hpp:30`) — the quota share is
+/// the oracle's 50 for every strategy, so a bigger threat sizes a bigger reserve.
+#[test]
+fn the_reserve_goal_is_the_oracle_percent() {
+    for profile in StrategyProfile::all() {
+        assert_eq!(profile.reserve_goal_percent(), 50);
+    }
+
+    let quota = |threat: i32| threat * 50 / 100;
+
+    assert!(quota(300) > quota(100), "the quota grows with the threat");
+    assert_eq!(quota(100), 50);
+}

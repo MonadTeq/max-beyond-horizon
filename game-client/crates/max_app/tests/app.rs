@@ -55,12 +55,22 @@ fn simulation_visual(app: &App, id: max_core::UnitId) -> (f32, f32) {
 /// order pass, so after five ticks the routed units stand on different pixels and
 /// have different `moved`/`grid`/`in_transit` values in the canonical state. The
 /// snapshot layout and the unit count did not change.
-const SAVE1_FIVE_TICK_STATE_DIGEST: u16 = 0xFFE8;
-const SAVE1_FIVE_TICK_STATE_CHECKSUM: u16 = 0xA96F;
-const SAVE1_FIVE_TICK_REPLAY_CRC: u16 = 0xC93D;
+///
+/// Re-pinned (2026-12-08, the defense reserve by strategy and threat —
+/// `taskdefensereserve.cpp:184-264,301-418`): the reserve's `EndTurn` now runs its
+/// `MaintainDefences`/`PlanDefenses` pass (`defense_manager.cpp:113-209`), so the
+/// computer slot's first `BeginTurn` in the demo starts the pooled units on their
+/// orders (a reload task runs a unit to the repair shop) and queues the
+/// `TaskObtainUnits` of the planned reserve. The unit count and the turn stay; the
+/// packet-45 checksum and the replay digest move with the units' orders, the snapshot
+/// digest with the AI state (`0xFFE8/0xA96F/0xC93D` → `0xB148/0x408A/0xA4E5`), and the
+/// snapshot is 47 bytes shorter (790012 → 789965).
+const SAVE1_FIVE_TICK_STATE_DIGEST: u16 = 0xB148;
+const SAVE1_FIVE_TICK_STATE_CHECKSUM: u16 = 0x408A;
+const SAVE1_FIVE_TICK_REPLAY_CRC: u16 = 0xA4E5;
 const SAVE1_FIVE_TICK_UNITS: usize = 312;
 const SAVE1_FIVE_TICK_TURN: i32 = 1;
-const SAVE1_FIVE_TICK_SNAPSHOT_LEN: usize = 790_012;
+const SAVE1_FIVE_TICK_SNAPSHOT_LEN: usize = 789_965;
 
 fn fixture_save_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/save1_v70.cam")

@@ -519,6 +519,30 @@ impl StrategyProfile {
         }
     }
 
+    /// The **defense-reserve composition** of the strategy — the flattened
+    /// `TaskDefenseReserve` `AddRule` table (`taskdefensereserve.cpp:184-264`), in
+    /// `AddRule` order (`build-strategy-oracle.md` §1 B5).
+    pub fn reserve(&self) -> Vec<ReserveRule> {
+        reserve_rules_for(self.strategy)
+    }
+
+    /// The reserve weight of `unit_type`, summed over the managers that list it (the
+    /// oracle adds a type to more than one manager: the `GunTurret` and the `Bomber`
+    /// guard both the land and the sea pool).
+    pub fn reserve_weight(&self, unit_type: UnitType) -> i32 {
+        self.reserve()
+            .iter()
+            .filter(|rule| rule.unit_type == unit_type)
+            .map(|rule| i32::from(rule.weight))
+            .sum()
+    }
+
+    /// The share of the spotted threat's build value the reserve aims for
+    /// (`TaskDefenseReserve::GoalPercent`).
+    pub const fn reserve_goal_percent(&self) -> i32 {
+        RESERVE_GOAL_PERCENT
+    }
+
     /// The distinct unit types of the strategic upgrade list, in order.
     pub fn upgrade_types(&self) -> Vec<UnitType> {
         let mut types = Vec::new();

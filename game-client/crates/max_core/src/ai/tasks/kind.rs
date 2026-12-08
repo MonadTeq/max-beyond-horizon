@@ -133,8 +133,10 @@ pub enum TaskKind {
     },
     /// `TaskDefenseReserve`.
     DefenseReserve {
-        /// `units`.
-        units: Vec<UnitId>,
+        /// `managers[TASK_DEFENSE_MANAGER_COUNT]` — the eight `DefenseManager`s
+        /// (`defense_manager.hpp`): the per-strategy unit rules, the reserve pool and
+        /// the threat-sized asset budget of every defense type.
+        managers: Vec<crate::ai::tasks::combat::DefenseManager>,
         /// `site`.
         site: Point,
     },

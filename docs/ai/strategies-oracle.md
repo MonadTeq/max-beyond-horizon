@@ -365,5 +365,7 @@ driver layer gets C6/C7 in the honest form and **nothing** of C1/C2/C4
 | `aiplayer.cpp:2056-2073` | `max_core/src/ai/supplies.rs` (the `ChooseInitialUpgrades` path) |
 | `aiplayer.cpp:2249-2275` | `max_core/src/ai/strategy/strategy_turn.rs:163-171` |
 | `taskmanagebuildings.cpp:1011-1219` (`PlanNextBuildJob`; the strategy switch at `:1073-1143`) | `max_core/src/ai/tasks/build/plan.rs` (`plan_next_build_job`; the strategy match at `:262-435`) |
-| `taskdefensereserve.cpp:184-264` | `max_core/src/ai/tasks/combat/*` (the reserve) |
+| `taskdefensereserve.cpp:184-264` | `max_core/src/ai/tasks/combat/defense_reserve.rs` (`defense_reserve_new` — the eight managers and the `AddRule` table) |
+| `taskdefensereserve.cpp:301-418,49-157` | `max_core/src/ai/tasks/combat/defense_reserve.rs` (`defense_reserve_end_turn`: `base_distances`, `base_threat`, `is_adjacent_to_water`, `plan_defenses` at `GoalPercent = 50`) |
+| §3.7 reserve composition (driver data) | `max_drivers/src/bt/profile/reserve.rs` + `Condition::ReserveBelowQuota`/`UnitRole::DefenseReserve` |
 | strategy data of §2.1 | `max_drivers/src/bt/profile/strategy.rs:48-315` + `profile/tables.rs` |

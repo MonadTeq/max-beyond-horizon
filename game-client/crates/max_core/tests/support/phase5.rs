@@ -493,8 +493,9 @@ impl AiObservation {
                     self.saw_attack_reserve_task = true;
                     self.max_attack_reserve = self.max_attack_reserve.max(units.len());
                 }
-                TaskKind::DefenseReserve { units, .. } => {
-                    self.max_defense_reserve = self.max_defense_reserve.max(units.len());
+                TaskKind::DefenseReserve { managers, .. } => {
+                    let count: usize = managers.iter().map(|manager| manager.units.len()).sum();
+                    self.max_defense_reserve = self.max_defense_reserve.max(count);
                 }
                 TaskKind::ObtainUnits { units, .. } => {
                     self.max_obtain_types = self.max_obtain_types.max(units.len());
@@ -619,7 +620,46 @@ pub fn attack_reserve_units(universe: &GameUniverse, team: TeamId) -> Vec<UnitId
         .unwrap_or_default()
 }
 
-/// Units accumulated by the team's `TaskDefenseReserve`.
+/// The eight `DefenseManager`s of the team's `TaskDefenseReserve`
+/// (`(units, asset_value, asset_value_goal)` each, in `DEFENSE_TYPE_*` order).
+pub fn defense_reserve_managers(
+    universe: &GameUniverse,
+    team: TeamId,
+) -> Vec<(Vec<UnitId>, i32, i32)> {
+    universe
+        .snapshot()
+        .ai()
+        .task_manager
+        .tasks()
+        .iter()
+        .filter(|task| task.team == team)
+        .find_map(|task| match &task.kind {
+            TaskKind::DefenseReserve { managers, .. } => Some(
+                managers
+                    .iter()
+                    .map(|manager| {
+                        (
+                            manager.units.clone(),
+                            manager.asset_value,
+                            manager.asset_value_goal,
+                        )
+                    })
+                    .collect(),
+            ),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+/// The `asset_value_goal`s of the reserve managers, in `DEFENSE_TYPE_*` order.
+pub fn defense_reserve_goals(universe: &GameUniverse, team: TeamId) -> Vec<i32> {
+    defense_reserve_managers(universe, team)
+        .into_iter()
+        .map(|(_, _, goal)| goal)
+        .collect()
+}
+
+/// Units accumulated by the team's `TaskDefenseReserve`, in manager order.
 pub fn defense_reserve_units(universe: &GameUniverse, team: TeamId) -> Vec<UnitId> {
     universe
         .snapshot()
@@ -629,7 +669,12 @@ pub fn defense_reserve_units(universe: &GameUniverse, team: TeamId) -> Vec<UnitI
         .iter()
         .filter(|task| task.team == team)
         .find_map(|task| match &task.kind {
-            TaskKind::DefenseReserve { units, .. } => Some(units.clone()),
+            TaskKind::DefenseReserve { managers, .. } => Some(
+                managers
+                    .iter()
+                    .flat_map(|manager| manager.units.iter().copied())
+                    .collect(),
+            ),
             _ => None,
         })
         .unwrap_or_default()

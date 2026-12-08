@@ -40,6 +40,23 @@ pub enum Condition {
         /// Threshold of the practice (`3` tanks before the economy rolls a builder).
         count: u32,
     },
+    /// The home defense is thinner than the threat quota of the reserve:
+    /// `GoalPercent` of the build value of the armed enemies visible within `radius`
+    /// (Chebyshev) of the hub exceeds the value of the own armed units standing there.
+    ///
+    /// This is the driver's fair-play form of `TaskDefenseReserve::EndTurn`
+    /// (`taskdefensereserve.cpp:350-415`): the oracle sizes the reserve from the
+    /// spotted enemies within `2 * reach` of its buildings and aims for `GoalPercent`
+    /// of their value. The driver reads only the `PlayerView` (visible enemies + own
+    /// units), never `AiState`, so a `FogOfWar` slot sizes its reserve from what it
+    /// actually sees.
+    ReserveBelowQuota {
+        /// Chebyshev radius around the hub the threat and the home defense are read in.
+        radius: i16,
+        /// Share of the threat value the home defense must reach
+        /// (`StrategyProfile::reserve_goal_percent`, the oracle's `GoalPercent`).
+        goal_percent: i32,
+    },
     /// Some own mobile unit stands on a cell the threat rings mark lethal
     /// (`T(c) ≥ hits`, analyst's §3.3).
     ThreatenedOwnUnit,
@@ -141,6 +158,47 @@ pub enum Condition {
     ScoutsIdle,
 }
 
+/// [`Condition::ReserveBelowQuota`]: the value of the armed enemies visible within
+/// `radius` of the hub, against `goal_percent` of it that the home defense is worth.
+pub(super) fn reserve_below_quota(
+    blackboard: &AiBlackboard,
+    radius: i16,
+    goal_percent: i32,
+) -> bool {
+    let hub = blackboard.hub();
+
+    let mut threat = 0i32;
+
+    for enemy in blackboard.visible_enemies() {
+        let armed =
+            max_core::base_unit_values(enemy.unit_type).get_attribute(max_core::ATTRIB_ATTACK) > 0;
+
+        if !armed || blackboard::chebyshev(enemy.grid, hub) > radius {
+            continue;
+        }
+
+        threat += heuristics::unit_value(enemy.unit_type);
+    }
+
+    if threat <= 0 {
+        return false;
+    }
+
+    let quota = threat * goal_percent.max(0) / 100;
+
+    let mut home = 0i32;
+
+    for unit in blackboard.own_mobile_units() {
+        if !heuristics::is_armed(unit) || blackboard::chebyshev(unit.grid, hub) > radius {
+            continue;
+        }
+
+        home += heuristics::unit_value(unit.unit_type);
+    }
+
+    home < quota
+}
+
 /// Evaluates a condition against the blackboard.
 pub fn evaluate(condition: Condition, blackboard: &AiBlackboard) -> bool {
     match condition {
@@ -167,6 +225,10 @@ pub fn evaluate(condition: Condition, blackboard: &AiBlackboard) -> bool {
             .iter()
             .any(|unit| unit.ammo > 0),
         Condition::ArmedUnitsBelow { count } => (armed_units(blackboard).len() as u32) < count,
+        Condition::ReserveBelowQuota {
+            radius,
+            goal_percent,
+        } => reserve_below_quota(blackboard, radius, goal_percent),
         Condition::ThreatenedOwnUnit => {
             let threat = blackboard.threat_map();
 

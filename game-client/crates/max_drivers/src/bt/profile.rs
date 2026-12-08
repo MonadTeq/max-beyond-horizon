@@ -206,10 +206,14 @@ pub const UPGRADE_TARGET_BONUS: i32 = 2;
 // The `profile` body is split by concern into private child
 // modules (HR-2.2); their items are re-exported below, so the
 // `crate::bt::profile::*` paths are unchanged.
+mod reserve;
 mod strategy;
 mod tables;
 
 // Re-exports of the moved items keep the crate paths unchanged.
+pub use self::reserve::rules_for as reserve_rules_for;
+pub use self::reserve::ReserveRule;
+pub use self::reserve::RESERVE_GOAL_PERCENT;
 use self::tables::AIR_PLANT;
 use self::tables::AIR_UPGRADES;
 use self::tables::AIR_WEIGHTS;
