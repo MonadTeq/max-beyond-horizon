@@ -1,19 +1,19 @@
-# four-ai.qa — QA observation of a four-slot AI match (QA layer 2 recipe).
+# four-ai.qa - QA observation of a four-slot AI match (QA layer 2 recipe).
 #
 # Goal (owner task): watch a match BETWEEN AI teams to polish state defects:
 # stuck construction sites (Build/UnitReady, Move/Init), orphaned tapes/cones,
-# turn-close hangs, overlaps and anomalies, with per-turn V70 saves and three
-# frames per turn (red/ctor/base, the `turns2ai` layout).
+# turn-close hangs, overlaps and anomalies, with per-turn V70 saves and the
+# frames of every AI base, the combat area and the construction animation.
 #
-# Setup: New Game → Custom Game → No Limit + Turn Based; Planet slot 3 =
+# Setup: New Game -> Custom Game -> No Limit + Turn Based; Planet slot 3 =
 # The Cooler (world 3, SNOW_4); fog of war off for the frames (`nofow on`,
 # the C++ `GameManager_AllVisible`, presentation only).
 #
 # The four slots:
-#   RED   — human, passive (closes its turn with End Turn, no orders);
-#   GREEN — builtin computer;
-#   BLUE  — builtin computer;
-#   GRAY  — builtin computer.
+#   RED   - human, passive (closes its turn with End Turn, no orders);
+#   GREEN - builtin computer;
+#   BLUE  - builtin computer;
+#   GRAY  - builtin computer.
 #
 # Why not four computers: `LocalSetup::validate`
 # (game-client/crates/max_app/src/local/setup.rs, "There must be at least one
@@ -31,14 +31,24 @@
 #   game-client/target/debug/examples/qa_run qa/scripts/four-ai.qa \
 #       qa/out/four-ai --debug-trace --metrics-endpoint 7070
 #
-# Frames: `tNN-red` — RED's own base, re-centred with `select type Surveyor`
-# and an `Esc` that only clears the selection (so the following `click enemy`
-# stays an observation, not an attack order); `tNN-ctor` — the AI constructor;
-# `tNN-base` — the AI mining station (the `turns2ai` layout). The select/Esc
-# pair is presentation only: it never issues a game order and does not change
-# the simulation.
+# Frames per turn (all presentation only; no game order):
+#   tNN-red          - RED's own base: `select type Surveyor` + `Esc` (the Esc
+#                      only clears the selection, it never exits the game);
+#   tNN-green-base   - GREEN's base: `center team GREEN` (camera on the
+#                      centroid of the team's stationary structures, no click);
+#   tNN-blue-base    - BLUE's base: `center team BLUE`;
+#   tNN-gray-base    - GRAY's base: `center team GRAY`;
+#   tNN-battle-70-60 - the combat area, t02..t08: `center grid 70 60`;
+#   tNN-battle-78-64 - the other edge of the combat area: `center grid 78 64`;
+#   tNN-build-00..09 - 10 animation frames inside one simulation tick
+#                      (`burst tNN-build 10`) of the AI construction site;
+#   tNN-plant-00..09 - the same burst on GRAY's factory (production animation).
 #
-# Expected: PASS, 24 V70 saves (t01..t24.dta), 72 PNG frames, the AI turns
+# `center` and `burst` are presentation only: they send no input event, select
+# nothing and issue no order. The simulation state is measured, not assumed:
+# the V70 saves are the reference for the neutrality of the observation.
+#
+# Expected: PASS, 24 V70 saves (t01..t24.dta), the frames above, the AI turns
 # closed by the game loop; `log.txt` records the frames of every `end_turn`.
 assert screen=MainMenu
 menu new_game
@@ -68,12 +78,12 @@ save_v70 t01.dta
 select type Surveyor
 key ESC
 shot t01-red
-click enemy Constructor
-hover center
-shot t01-ctor
-click enemy Mining Station
-hover center
-shot t01-base
+center team GREEN
+shot t01-green-base
+center team BLUE
+shot t01-blue-base
+center team GRAY
+shot t01-gray-base
 end_turn
 assert turn=2
 assert team=RED
@@ -82,12 +92,18 @@ save_v70 t02.dta
 select type Surveyor
 key ESC
 shot t02-red
-click enemy Constructor
-hover center
-shot t02-ctor
-click enemy Mining Station
-hover center
-shot t02-base
+center team GREEN
+shot t02-green-base
+center team BLUE
+shot t02-blue-base
+center team GRAY
+shot t02-gray-base
+center grid 70 60
+shot t02-battle-70-60
+center grid 78 64
+shot t02-battle-78-64
+center grid 57 66
+burst t02-build 10
 end_turn
 assert turn=3
 assert team=RED
@@ -96,12 +112,18 @@ save_v70 t03.dta
 select type Surveyor
 key ESC
 shot t03-red
-click enemy Constructor
-hover center
-shot t03-ctor
-click enemy Mining Station
-hover center
-shot t03-base
+center team GREEN
+shot t03-green-base
+center team BLUE
+shot t03-blue-base
+center team GRAY
+shot t03-gray-base
+center grid 70 60
+shot t03-battle-70-60
+center grid 78 64
+shot t03-battle-78-64
+center grid 59 62
+burst t03-build 10
 end_turn
 assert turn=4
 assert team=RED
@@ -110,12 +132,18 @@ save_v70 t04.dta
 select type Surveyor
 key ESC
 shot t04-red
-click enemy Constructor
-hover center
-shot t04-ctor
-click enemy Mining Station
-hover center
-shot t04-base
+center team GREEN
+shot t04-green-base
+center team BLUE
+shot t04-blue-base
+center team GRAY
+shot t04-gray-base
+center grid 70 60
+shot t04-battle-70-60
+center grid 78 64
+shot t04-battle-78-64
+center grid 73 65
+burst t04-build 10
 end_turn
 assert turn=5
 assert team=RED
@@ -124,12 +152,18 @@ save_v70 t05.dta
 select type Surveyor
 key ESC
 shot t05-red
-click enemy Constructor
-hover center
-shot t05-ctor
-click enemy Mining Station
-hover center
-shot t05-base
+center team GREEN
+shot t05-green-base
+center team BLUE
+shot t05-blue-base
+center team GRAY
+shot t05-gray-base
+center grid 70 60
+shot t05-battle-70-60
+center grid 78 64
+shot t05-battle-78-64
+center grid 73 65
+burst t05-build 10
 end_turn
 assert turn=6
 assert team=RED
@@ -138,12 +172,18 @@ save_v70 t06.dta
 select type Surveyor
 key ESC
 shot t06-red
-click enemy Constructor
-hover center
-shot t06-ctor
-click enemy Mining Station
-hover center
-shot t06-base
+center team GREEN
+shot t06-green-base
+center team BLUE
+shot t06-blue-base
+center team GRAY
+shot t06-gray-base
+center grid 70 60
+shot t06-battle-70-60
+center grid 78 64
+shot t06-battle-78-64
+center grid 73 65
+burst t06-build 10
 end_turn
 assert turn=7
 assert team=RED
@@ -152,12 +192,18 @@ save_v70 t07.dta
 select type Surveyor
 key ESC
 shot t07-red
-click enemy Constructor
-hover center
-shot t07-ctor
-click enemy Mining Station
-hover center
-shot t07-base
+center team GREEN
+shot t07-green-base
+center team BLUE
+shot t07-blue-base
+center team GRAY
+shot t07-gray-base
+center grid 70 60
+shot t07-battle-70-60
+center grid 78 64
+shot t07-battle-78-64
+center grid 73 65
+burst t07-build 10
 end_turn
 assert turn=8
 assert team=RED
@@ -166,12 +212,18 @@ save_v70 t08.dta
 select type Surveyor
 key ESC
 shot t08-red
-click enemy Constructor
-hover center
-shot t08-ctor
-click enemy Mining Station
-hover center
-shot t08-base
+center team GREEN
+shot t08-green-base
+center team BLUE
+shot t08-blue-base
+center team GRAY
+shot t08-gray-base
+center grid 70 60
+shot t08-battle-70-60
+center grid 78 64
+shot t08-battle-78-64
+center grid 73 65
+burst t08-build 10
 end_turn
 assert turn=9
 assert team=RED
@@ -180,12 +232,12 @@ save_v70 t09.dta
 select type Surveyor
 key ESC
 shot t09-red
-click enemy Constructor
-hover center
-shot t09-ctor
-click enemy Mining Station
-hover center
-shot t09-base
+center team GREEN
+shot t09-green-base
+center team BLUE
+shot t09-blue-base
+center team GRAY
+shot t09-gray-base
 end_turn
 assert turn=10
 assert team=RED
@@ -194,12 +246,12 @@ save_v70 t10.dta
 select type Surveyor
 key ESC
 shot t10-red
-click enemy Constructor
-hover center
-shot t10-ctor
-click enemy Mining Station
-hover center
-shot t10-base
+center team GREEN
+shot t10-green-base
+center team BLUE
+shot t10-blue-base
+center team GRAY
+shot t10-gray-base
 end_turn
 assert turn=11
 assert team=RED
@@ -208,12 +260,12 @@ save_v70 t11.dta
 select type Surveyor
 key ESC
 shot t11-red
-click enemy Constructor
-hover center
-shot t11-ctor
-click enemy Mining Station
-hover center
-shot t11-base
+center team GREEN
+shot t11-green-base
+center team BLUE
+shot t11-blue-base
+center team GRAY
+shot t11-gray-base
 end_turn
 assert turn=12
 assert team=RED
@@ -222,12 +274,12 @@ save_v70 t12.dta
 select type Surveyor
 key ESC
 shot t12-red
-click enemy Constructor
-hover center
-shot t12-ctor
-click enemy Mining Station
-hover center
-shot t12-base
+center team GREEN
+shot t12-green-base
+center team BLUE
+shot t12-blue-base
+center team GRAY
+shot t12-gray-base
 end_turn
 assert turn=13
 assert team=RED
@@ -236,12 +288,12 @@ save_v70 t13.dta
 select type Surveyor
 key ESC
 shot t13-red
-click enemy Constructor
-hover center
-shot t13-ctor
-click enemy Mining Station
-hover center
-shot t13-base
+center team GREEN
+shot t13-green-base
+center team BLUE
+shot t13-blue-base
+center team GRAY
+shot t13-gray-base
 end_turn
 assert turn=14
 assert team=RED
@@ -250,12 +302,14 @@ save_v70 t14.dta
 select type Surveyor
 key ESC
 shot t14-red
-click enemy Constructor
-hover center
-shot t14-ctor
-click enemy Mining Station
-hover center
-shot t14-base
+center team GREEN
+shot t14-green-base
+center team BLUE
+shot t14-blue-base
+center team GRAY
+shot t14-gray-base
+center grid 73 65
+burst t14-plant 10
 end_turn
 assert turn=15
 assert team=RED
@@ -264,12 +318,14 @@ save_v70 t15.dta
 select type Surveyor
 key ESC
 shot t15-red
-click enemy Constructor
-hover center
-shot t15-ctor
-click enemy Mining Station
-hover center
-shot t15-base
+center team GREEN
+shot t15-green-base
+center team BLUE
+shot t15-blue-base
+center team GRAY
+shot t15-gray-base
+center grid 73 65
+burst t15-plant 10
 end_turn
 assert turn=16
 assert team=RED
@@ -278,12 +334,14 @@ save_v70 t16.dta
 select type Surveyor
 key ESC
 shot t16-red
-click enemy Constructor
-hover center
-shot t16-ctor
-click enemy Mining Station
-hover center
-shot t16-base
+center team GREEN
+shot t16-green-base
+center team BLUE
+shot t16-blue-base
+center team GRAY
+shot t16-gray-base
+center grid 73 65
+burst t16-plant 10
 end_turn
 assert turn=17
 assert team=RED
@@ -292,12 +350,12 @@ save_v70 t17.dta
 select type Surveyor
 key ESC
 shot t17-red
-click enemy Constructor
-hover center
-shot t17-ctor
-click enemy Mining Station
-hover center
-shot t17-base
+center team GREEN
+shot t17-green-base
+center team BLUE
+shot t17-blue-base
+center team GRAY
+shot t17-gray-base
 end_turn
 assert turn=18
 assert team=RED
@@ -306,12 +364,12 @@ save_v70 t18.dta
 select type Surveyor
 key ESC
 shot t18-red
-click enemy Constructor
-hover center
-shot t18-ctor
-click enemy Mining Station
-hover center
-shot t18-base
+center team GREEN
+shot t18-green-base
+center team BLUE
+shot t18-blue-base
+center team GRAY
+shot t18-gray-base
 end_turn
 assert turn=19
 assert team=RED
@@ -320,12 +378,12 @@ save_v70 t19.dta
 select type Surveyor
 key ESC
 shot t19-red
-click enemy Constructor
-hover center
-shot t19-ctor
-click enemy Mining Station
-hover center
-shot t19-base
+center team GREEN
+shot t19-green-base
+center team BLUE
+shot t19-blue-base
+center team GRAY
+shot t19-gray-base
 end_turn
 assert turn=20
 assert team=RED
@@ -334,12 +392,12 @@ save_v70 t20.dta
 select type Surveyor
 key ESC
 shot t20-red
-click enemy Constructor
-hover center
-shot t20-ctor
-click enemy Mining Station
-hover center
-shot t20-base
+center team GREEN
+shot t20-green-base
+center team BLUE
+shot t20-blue-base
+center team GRAY
+shot t20-gray-base
 end_turn
 assert turn=21
 assert team=RED
@@ -348,12 +406,12 @@ save_v70 t21.dta
 select type Surveyor
 key ESC
 shot t21-red
-click enemy Constructor
-hover center
-shot t21-ctor
-click enemy Mining Station
-hover center
-shot t21-base
+center team GREEN
+shot t21-green-base
+center team BLUE
+shot t21-blue-base
+center team GRAY
+shot t21-gray-base
 end_turn
 assert turn=22
 assert team=RED
@@ -362,12 +420,12 @@ save_v70 t22.dta
 select type Surveyor
 key ESC
 shot t22-red
-click enemy Constructor
-hover center
-shot t22-ctor
-click enemy Mining Station
-hover center
-shot t22-base
+center team GREEN
+shot t22-green-base
+center team BLUE
+shot t22-blue-base
+center team GRAY
+shot t22-gray-base
 end_turn
 assert turn=23
 assert team=RED
@@ -376,12 +434,12 @@ save_v70 t23.dta
 select type Surveyor
 key ESC
 shot t23-red
-click enemy Constructor
-hover center
-shot t23-ctor
-click enemy Mining Station
-hover center
-shot t23-base
+center team GREEN
+shot t23-green-base
+center team BLUE
+shot t23-blue-base
+center team GRAY
+shot t23-gray-base
 end_turn
 assert turn=24
 assert team=RED
@@ -390,10 +448,10 @@ save_v70 t24.dta
 select type Surveyor
 key ESC
 shot t24-red
-click enemy Constructor
-hover center
-shot t24-ctor
-click enemy Mining Station
-hover center
-shot t24-base
+center team GREEN
+shot t24-green-base
+center team BLUE
+shot t24-blue-base
+center team GRAY
+shot t24-gray-base
 exit
