@@ -433,6 +433,12 @@ impl From<&str> for WireName {
     }
 }
 
+impl Default for WireName {
+    fn default() -> Self {
+        Self::EMPTY
+    }
+}
+
 impl From<String> for WireName {
     fn from(value: String) -> Self {
         Self::from_str_truncated(&value)

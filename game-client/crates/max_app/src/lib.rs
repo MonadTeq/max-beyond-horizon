@@ -69,6 +69,7 @@ pub mod mission;
 pub mod mobilize;
 pub mod music;
 pub mod net;
+pub mod networkmenu;
 pub mod newgame;
 pub mod overlays;
 pub mod panel_anim;

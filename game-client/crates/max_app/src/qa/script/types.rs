@@ -52,6 +52,8 @@ pub enum ScreenName {
     CreateForm,
     /// `Screen::MultiplayerMenu`.
     MultiplayerMenu,
+    /// `Screen::NetworkMenu` — the Multiplayer Setup Menu (`MULTGAME`).
+    NetworkMenu,
     /// `Screen::NewGameMenu` — the `New Game` submenu (`menu_new_game_menu_loop`).
     NewGameMenu,
     /// `Screen::MissionSelect` — the `GameSetupMenu` mission list.
@@ -95,6 +97,7 @@ impl ScreenName {
             "joinlist" | "join_list" | "join" => Some(Self::JoinList),
             "createform" | "create_form" | "create" => Some(Self::CreateForm),
             "multiplayermenu" | "multiplayer_menu" | "multiplayer" => Some(Self::MultiplayerMenu),
+            "networkmenu" | "network_menu" | "lobby" | "network" => Some(Self::NetworkMenu),
             "newgamemenu" | "new_game_menu" | "newgame" | "new_game" => Some(Self::NewGameMenu),
             "missionselect" | "mission_select" | "missions" | "gamesetup" | "game_setup" => {
                 Some(Self::MissionSelect)
@@ -124,6 +127,7 @@ impl ScreenName {
             Self::JoinList => "JoinList",
             Self::CreateForm => "CreateForm",
             Self::MultiplayerMenu => "MultiplayerMenu",
+            Self::NetworkMenu => "NetworkMenu",
             Self::NewGameMenu => "NewGameMenu",
             Self::MissionSelect => "MissionSelect",
             Self::Introduction => "Introduction",
@@ -413,6 +417,57 @@ pub enum Assertion {
     /// `assert prefs-audio=on|off`: the actual state of the audio layer
     /// (`AudioPlayer::enabled`), i.e. the flag reached the audio.
     PrefsAudio(bool),
+    /// `assert lobby=host|join`: the mode of the Multiplayer Setup Menu
+    /// (`NetworkMenu::is_host_mode`).
+    LobbyMode(crate::networkmenu::NetworkMenuMode),
+    /// `assert lobby-players=N`: occupied team jars (`remote_player_count`).
+    LobbyPlayers(Cmp, u32),
+    /// `assert lobby-jar=N:player|remote|computer|closed`: the occupant of a jar.
+    LobbyJar(usize, crate::networkmenu::TeamSlotKind),
+    /// `assert lobby-control=start|ready:on|off|absent`: the `Start` (host) and the
+    /// `Ready` (client) button states — `networkmenu.cpp:864-873`.
+    LobbyControl(LobbyControl, LobbyControlState),
+}
+
+/// The action button of the Multiplayer Setup Menu checked by `assert lobby-control`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LobbyControl {
+    /// Control 23 — `Start` (host mode only).
+    Start,
+    /// Control 22 — `Ready` (client mode only).
+    Ready,
+}
+
+/// State of a lobby action button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LobbyControlState {
+    /// Drawn and clickable (`IsAllowedToStartGame`/`client_state == 1`).
+    On,
+    /// Present but disabled.
+    Off,
+    /// Not part of this mode (the oracle creates only one of the two buttons).
+    Absent,
+}
+
+impl LobbyControl {
+    /// Caption used in the log and the error messages.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Ready => "ready",
+        }
+    }
+}
+
+impl LobbyControlState {
+    /// Caption used in the log and the error messages.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::On => "on",
+            Self::Off => "off",
+            Self::Absent => "absent",
+        }
+    }
 }
 
 /// Where the high-level `menu` command goes.
@@ -424,8 +479,10 @@ pub enum MenuTarget {
     Multiplayer,
     /// `Hot Seat Game` → M-HS setup.
     HotSeat,
-    /// `Join Network Game` → the lobby game list.
+    /// `Join Network Game` → the Multiplayer Setup Menu, join mode.
     Join,
+    /// `Host Network Game` → the Multiplayer Setup Menu, host mode.
+    Host,
     /// `Introduction` of the main menu (MVE placeholder).
     Introduction,
     /// `Credits` of the main menu (credits scrolling).

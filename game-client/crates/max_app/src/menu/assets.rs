@@ -30,6 +30,8 @@ pub struct MenuAssets {
     /// Clan emblem `CLN0LOGO` (42×65): `ChoosePlayerMenu::ButtonInit`
     /// copies it onto the team flag at (41,40).
     pub clan_logo: Option<SimpleImage>,
+    /// Clan button of the `NetworkMenu` (`M_CLAN_U/D`, 85×84).
+    pub clan_button: Option<MenuButtonPair>,
     /// Clan emblems `CLN0LOGO`…`CLN8LOGO` (0 — Random).
     pub clan_logos: [Option<SimpleImage>; 9],
     /// `CH_CN1_U/D`…`CH_CN8_U/D` cards (91×86) of the `ClanSelectMenu` screen.
@@ -166,6 +168,7 @@ impl MenuAssets {
                 pair("CH_TM4_U", "CH_TM4_D"),
             ],
             clan_logo: read_simple("CLN0LOGO"),
+            clan_button: pair("M_CLAN_U", "M_CLAN_D"),
             clan_logos: std::array::from_fn(|index| read_simple(&format!("CLN{index}LOGO"))),
             clan_buttons: std::array::from_fn(|index| {
                 pair(

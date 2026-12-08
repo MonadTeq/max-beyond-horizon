@@ -166,6 +166,32 @@ impl Screen {
                     Rgba::rgb(232, 236, 244),
                 );
             }
+            Self::NetworkMenu(form) => {
+                if let (Some(menu_assets), true) = (menu_assets, native_frame) {
+                    // The minimap needs the `.WRL` directory of the game data, like the
+                    // `Menu_LoadPlanetMinimap` call of the original.
+                    let world_dir = view
+                        .app
+                        .map(|app| crate::assets::resolved_world_dir(app.config()));
+
+                    crate::networkmenu::draw_network_menu(
+                        buffer,
+                        menu_assets,
+                        form,
+                        world_dir.as_deref(),
+                        view.status,
+                    );
+                    return;
+                }
+                buffer.fill(Rgba::rgb(12, 14, 18));
+                draw_text_line(
+                    buffer,
+                    12,
+                    12,
+                    "The Multiplayer Setup Menu uses the original 640x480 frame",
+                    Rgba::rgb(232, 236, 244),
+                );
+            }
             Self::Introduction(screen) => {
                 if let (Some(menu_assets), true) = (menu_assets, native_frame) {
                     screen.draw(buffer, menu_assets);
@@ -317,6 +343,7 @@ impl Screen {
                 .iter()
                 .position(|button| button.rect.contains(x, y))
                 .map(|index| index as u32),
+            Self::NetworkMenu(_) => self.network_menu_control_at(x, y),
             Self::JoinList { .. } => menu::join_button_at(x, y).map(|_| {
                 1000 + menu::JOIN_BUTTONS
                     .iter()

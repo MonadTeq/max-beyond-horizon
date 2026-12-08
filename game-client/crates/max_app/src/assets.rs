@@ -37,6 +37,7 @@ mod load;
 mod paths;
 
 // Re-exports of the moved items keep the crate paths unchanged.
+pub use self::load::resolved_world_dir;
 pub use self::paths::data_search_roots;
 pub(crate) use self::paths::data_search_roots_from;
 pub(crate) use self::paths::exe_search_roots;

@@ -140,6 +140,10 @@ pub enum HelpSection {
     CampaignMenu,
     /// `MULTI_SCENARIO_MENU` (`GameSetupMenu::EventHelp`, scenarios/multiplayer).
     MultiScenarioMenu,
+    /// `MULTI_PLAYER_SETUP` (`NetworkMenu::EventHelp`, the host lobby).
+    MultiPlayerSetup,
+    /// `MULTI_PLAYER_SETUP_CLIENT` (`NetworkMenu::EventHelp`, the join lobby).
+    MultiPlayerSetupClient,
 }
 
 impl HelpSection {
@@ -167,6 +171,8 @@ impl HelpSection {
             Self::StandAloneMenu => "STAND_ALONE_MENU_SETUP",
             Self::CampaignMenu => "CAMPAIGN_MENU",
             Self::MultiScenarioMenu => "MULTI_SCENARIO_MENU",
+            Self::MultiPlayerSetup => "MULTI_PLAYER_SETUP",
+            Self::MultiPlayerSetupClient => "MULTI_PLAYER_SETUP_CLIENT",
         }
     }
 
@@ -194,6 +200,12 @@ impl HelpSection {
             "stand_alone" | "standalone" | "stand_alone_menu_setup" => Some(Self::StandAloneMenu),
             "campaign" | "campaign_menu" => Some(Self::CampaignMenu),
             "multi_scenario" | "multi_scenario_menu" | "scenarios" => Some(Self::MultiScenarioMenu),
+            "multi_player_setup" | "multiplayer_setup" | "network_host" => {
+                Some(Self::MultiPlayerSetup)
+            }
+            "multi_player_setup_client" | "multiplayer_setup_client" | "network_join" => {
+                Some(Self::MultiPlayerSetupClient)
+            }
             _ => None,
         }
     }

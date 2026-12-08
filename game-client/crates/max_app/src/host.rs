@@ -408,6 +408,13 @@ impl HostLobby {
         self.team_clans.get(slot).copied().flatten()
     }
 
+    /// The team jars as the lobby advertises them in packet 30: the node id and the
+    /// name of every slot (`NetworkMenu::team_nodes`/`team_names`, drawn above the
+    /// four jars of the Multiplayer Setup Menu).
+    pub fn roster(&self) -> [(u16, WireName); MAX_PLAYERS] {
+        std::array::from_fn(|slot| (self.team_nodes[slot], self.team_names[slot]))
+    }
+
     /// Snapshot for logs and the final report.
     pub fn status(&self) -> HostLobbyStatus {
         HostLobbyStatus {
@@ -433,6 +440,7 @@ impl HostLobby {
             player_node: self.host_node,
             host_node: self.host_node,
             team_nodes: self.team_nodes,
+            team_names: self.team_names,
             settings: Some(self.settings.clone()),
             ..LobbyInfo::default()
         }

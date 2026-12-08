@@ -31,6 +31,7 @@
 //! | MainMenu | Up/Down/Tab, Enter, mouse; `c`/`j`/`i`/`r`/`q`; Esc — exit |
 //! | JoinList | Up/Down, Enter — join, `r` — refresh, Esc — back, mouse |
 //! | CreateForm | Tab/Up/Down — field, input, Left/Right — numbers, Enter — create, Esc — back |
+//! | NetworkMenu | the 24 `networkmenu.hpp` controls by click; Enter — `Start`/`Ready`, Esc — `Cancel`, `?` — Help, text entry in the name/chat fields |
 //! | InSession | LMB — select a unit, a repeated LMB — its command menu (with the menu open — the next unit of the cell stack), LMB on a cell — move (also onto a bridge/water platform/road and onto a landing pad), LMB on an enemy — attack; RMB — select/inspect or cancel the order modes; Enter/T — chat (packet 18), End Turn/Menu, Esc — cancel (twice — exit) |
 //!
 //! # Session input (M4.3)
@@ -76,6 +77,7 @@ use crate::local::{LocalSetup, SessionLocal};
 use crate::menu;
 use crate::mission::MissionStartRequest;
 use crate::mobilize::CargoAction;
+use crate::networkmenu;
 use crate::newgame::{self, NewGameAction, TipsWindow};
 use crate::panels::{self, PanelButton};
 use crate::preferences::{self, Preferences, PreferencesDialog, PreferencesVariant};
@@ -99,6 +101,7 @@ mod input_session;
 mod map_actions;
 mod map_click;
 mod menu_ids;
+mod network;
 mod pre_game;
 mod screen_input;
 mod screen_render;

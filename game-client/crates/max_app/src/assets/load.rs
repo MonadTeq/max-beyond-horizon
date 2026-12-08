@@ -4,6 +4,20 @@
 
 use super::*;
 
+/// The `.WRL` directory of the game data: the explicit `world_dir`, otherwise the
+/// directory next to the configured `MAX.RES`.
+///
+/// The planet minimaps of the setup screens and of the Multiplayer Setup Menu read
+/// their maps from here ([`Assets::load`] resolves the archive first and keeps its own
+/// fallback — a configured path that does not exist must not shadow a discovered one).
+pub fn resolved_world_dir(config: &crate::AppConfig) -> std::path::PathBuf {
+    config
+        .world_dir
+        .clone()
+        .or_else(|| config.max_res.parent().map(std::path::Path::to_path_buf))
+        .unwrap_or_default()
+}
+
 impl Assets {
     /// Loads the mandatory data and sprites from [`UNIT_SPRITES`].
     ///

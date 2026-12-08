@@ -1110,3 +1110,32 @@ and the assertions are untouched.
   **0 px**; the pre-existing sub-threshold drifts (`visual-screens`, `panels`,
   `cargo`, `save-load/...`) are unchanged.
 * No oracle, simulation, CRC pin or test bank was changed.
+
+## 2026-12-08 — a new screen: the Multiplayer Setup Menu (`MULTGAME`)
+
+**Diagnosis.** The P0 item of `docs/analysis/network-screens-oracle.md` §4: the
+`NetworkMenu` lobby screen (host + join) did not exist, and `Host Network Game` /
+`Join Network Game` opened the Horizon `CreateForm` / `JoinList` pair instead. The
+screen is now ported 1:1 from `origins/max-cpp-port/src/networkmenu.hpp:73-98`
+(`networkmenu.cpp`), and both buttons open it. **A new screen, not a drift**: every
+frame below is shot for the first time.
+
+| Frame | What it shows | Oracle |
+|---|---|---|
+| `network-menu/network-menu-host.png` | host mode: the name field, the clan emblem, the `Game Setup:` window (map, file, play mode, timers, credit, resource levels, victory), `Maps`/`Load`/`Scenarios`, the four jars (the host in `#1`), the chat bars, the planet minimap and `Options`/`Cancel`/`?`/`Start` | `networkmenu.cpp:1026-1177` |
+| `network-menu/network-menu-join-search.png` | join mode before a host is picked: the packet-28 discovery list (2 stub hosts, 20 px rows, `COLOR_GREEN` separators), no jars, no chat, no `Ready` | `networkmenu.cpp:1179-1213` |
+| `network-menu/network-menu-join.png` | the joined party: the host's settings window and the jars replace the list, `Ready` appears in place of `Start` | `networkmenu.cpp:589-628,864-873` |
+
+**Retired benchmark.** `qa/golden/join-list.png` is deleted: `Join Network Game` no
+longer opens the Horizon `ListGames` table (`Screen::JoinList`), it opens the
+`MULTGAME` join lobby above. The `JoinList` screen and its rendering test stay in
+the code (the Horizon lobby's game table is not deleted), but the frame has no
+producer any more. `qa/scripts/visual-screens.qa` now ends the network part with
+`menu join` → `assert screen=NetworkMenu` → Esc, and the three frames above live in
+their own golden set (`qa/golden/network-menu/`), checked by
+`qa/scripts/network-menu.qa`.
+
+**Gate.** `qa_run network-menu` PASS (3 frames, 0 simulation frames — a menu
+scenario); `qa_golden_check ../qa/out/network-menu ../qa/golden/network-menu`
+**3/3 exit 0**; the root `visual-screens` set keeps all its remaining benchmarks
+unchanged (no menu screen of it was re-shot).

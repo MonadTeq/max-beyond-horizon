@@ -560,7 +560,17 @@ impl QaRunner {
                     rect.ulx + rect.width / 2,
                     rect.uly + rect.height / 2,
                 ))?;
-                self.require_screen(ScreenName::JoinList, "menu join")
+                self.require_screen(ScreenName::NetworkMenu, "menu join")
+            }
+            MenuTarget::Host => {
+                self.enter_multiplayer_menu()?;
+
+                let rect = menu::MULTIPLAYER_BUTTONS[0].rect;
+                self.send(InputEvent::MouseClick(
+                    rect.ulx + rect.width / 2,
+                    rect.uly + rect.height / 2,
+                ))?;
+                self.require_screen(ScreenName::NetworkMenu, "menu host")
             }
             MenuTarget::Introduction => {
                 self.click_main_menu_button(4, "menu intro")?;

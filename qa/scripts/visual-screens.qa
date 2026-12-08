@@ -150,6 +150,12 @@ menu multiplayer
 shot multiplayer
 assert screen=MultiplayerMenu
 
+# `Join Network Game` opens the Multiplayer Setup Menu in join mode
+# (`NetworkMenu_MenuLoop(false)`, `networkmenu.cpp:65`): the host list of the
+# packet-28 discovery. Its frames are the `qa/golden/network-menu/` set of
+# `network-menu.qa` — the screen replaced the former Horizon `ListGames` table.
 menu join
-shot join-list
-assert screen=JoinList
+assert screen=NetworkMenu
+assert lobby=join
+key ESC
+assert screen=MultiplayerMenu

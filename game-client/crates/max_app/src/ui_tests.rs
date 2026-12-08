@@ -291,13 +291,12 @@ fn create_form_paints_planet_pictures_from_max_res() {
 fn create_form_creates_a_game_and_enters_the_session_with_mock_client() {
     let created = game("created-1", "Duel");
     let (mut ctx, log) = context(Vec::new(), Some(created.clone()));
-    let mut screen = Screen::MainMenu;
+    // The Horizon creation form is no longer a menu destination: `Host Network Game`
+    // opens the Multiplayer Setup Menu, whose `Start` builds `CreateGameParams` from
+    // the party settings (see `networkmenu::NetworkMenuForm::create_params`). The form
+    // itself stays a screen of its own and is driven directly here.
+    let mut screen = Screen::CreateForm(CreateForm::default());
 
-    // The network form is available from `Multiplayer Menu`: «Multiplayer Game» →
-    // `Join Network Game` (game list) → `c` (create a game).
-    char(&mut screen, &mut ctx, 'j');
-    char(&mut screen, &mut ctx, 'j');
-    char(&mut screen, &mut ctx, 'c');
     for c in "Duel".chars() {
         char(&mut screen, &mut ctx, c);
     }
@@ -331,10 +330,6 @@ fn create_form_creates_a_game_and_enters_the_session_with_mock_client() {
 
     let log = log.borrow();
     assert_eq!(log.create_calls, 1);
-    assert_eq!(
-        log.list_calls, 1,
-        "Create не возвращается в список: единственный ListGames — вход в список"
-    );
     assert!(
         ctx.status.contains("Created \"Duel\""),
         "статус подтверждает создание: {}",
@@ -365,7 +360,7 @@ fn create_failure_keeps_the_form_and_reports_status() {
 }
 
 #[test]
-fn join_list_lists_games_and_selects_with_keyboard() {
+fn join_lobby_lists_hosts_and_enters_the_session_with_keyboard() {
     let (mut ctx, log) = context(vec![game("g1", "Alpha"), game("g2", "Beta")], None);
     let mut screen = Screen::MainMenu;
 
@@ -374,26 +369,36 @@ fn join_list_lists_games_and_selects_with_keyboard() {
     key(&mut screen, &mut ctx, Key::Enter);
     assert_eq!(screen, Screen::MultiplayerMenu);
 
-    // `Join Network Game` — the Horizon game list.
+    // `Join Network Game` — the Multiplayer Setup Menu in join mode
+    // (`NetworkMenu_MenuLoop(false)`): the host list of the packet-28 discovery.
     char(&mut screen, &mut ctx, 'j');
 
-    assert_eq!(
-        screen,
-        Screen::JoinList {
-            games: vec![game("g1", "Alpha"), game("g2", "Beta")],
-            selected: 0,
-        }
-    );
+    let Screen::NetworkMenu(form) = &screen else {
+        panic!("ожидался Multiplayer Setup Menu");
+    };
+    assert_eq!(form.mode, crate::networkmenu::NetworkMenuMode::Join);
+    assert_eq!(form.hosts.len(), 2, "список хостов из ListGames");
+    assert!(!form.shows_party(), "до входа в партию виден список хостов");
     assert_eq!(log.borrow().list_calls, 1);
 
-    key(&mut screen, &mut ctx, Key::Down);
-    if let Screen::JoinList { selected, .. } = &screen {
-        assert_eq!(*selected, 1);
-    } else {
-        panic!("ожидался список игр");
-    }
+    // A click on the second host row joins it (`EventTextWindow`).
+    let row = crate::networkmenu::TEXT_WINDOW.uly + crate::networkmenu::HOST_ROW_HEIGHT + 2;
+
+    click(
+        &mut screen,
+        &mut ctx,
+        crate::networkmenu::TEXT_WINDOW.ulx + 10,
+        row,
+    );
+
+    let Screen::NetworkMenu(form) = &screen else {
+        panic!("ожидался Multiplayer Setup Menu");
+    };
+    assert!(form.shows_party(), "после входа — настройки партии и банки");
+    assert!(form.ready_enabled(), "клиент готов к старту");
 
     let transition = key(&mut screen, &mut ctx, Key::Enter);
+
     assert_eq!(
         transition,
         Transition::StartSession(SessionRequest {
@@ -448,7 +453,7 @@ fn join_list_refresh_uses_list_games_again() {
 }
 
 #[test]
-fn list_games_failure_stays_in_the_menu() {
+fn list_games_failure_still_opens_the_join_lobby() {
     let (client, _log) = MockClient::new(Vec::new(), None);
     let client = MockClient {
         list_error: Some("no horizon".to_string()),
@@ -461,9 +466,13 @@ fn list_games_failure_stays_in_the_menu() {
     key(&mut screen, &mut ctx, Key::Enter);
     char(&mut screen, &mut ctx, 'j');
 
-    // A network error does not leave the menu: we stay in `Multiplayer Menu` with
-    // the status line (the game list is also available by a repeated `j`).
-    assert_eq!(screen, Screen::MultiplayerMenu);
+    // A network error does not hide the lobby: the join screen opens with an empty
+    // host list (the original's "Searching for hosts..." state) and the reason in the
+    // status line.
+    let Screen::NetworkMenu(form) = &screen else {
+        panic!("ожидался Multiplayer Setup Menu");
+    };
+    assert!(form.hosts.is_empty());
     assert!(ctx.status.contains("no horizon"));
 }
 

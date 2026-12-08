@@ -502,6 +502,64 @@ pub(crate) fn parse_assertion(rest: &str) -> Result<Assertion, String> {
                 parse_i32(expected, "assert prefs-value")?,
             ))
         }
+        "lobby" => match value.to_ascii_lowercase().as_str() {
+            "host" => Ok(Assertion::LobbyMode(
+                crate::networkmenu::NetworkMenuMode::Host,
+            )),
+            "join" | "client" => Ok(Assertion::LobbyMode(
+                crate::networkmenu::NetworkMenuMode::Join,
+            )),
+            other => Err(format!(
+                "assert lobby: ожидалось host|join, получено «{other}»"
+            )),
+        },
+        "lobby-players" => Ok(Assertion::LobbyPlayers(
+            operator,
+            parse_u32(value, "assert lobby-players")?,
+        )),
+        "lobby-jar" => {
+            let (slot, kind) = value.split_once(':').ok_or_else(|| {
+                format!("assert lobby-jar: ожидалось N:player|remote|computer|closed, получено «{value}»")
+            })?;
+            let slot = parse_u32(slot, "assert lobby-jar")?;
+            let kind = match kind.to_ascii_lowercase().as_str() {
+                "player" | "local" => crate::networkmenu::TeamSlotKind::Player,
+                "remote" | "human" => crate::networkmenu::TeamSlotKind::Remote,
+                "computer" | "cpu" => crate::networkmenu::TeamSlotKind::Computer,
+                "closed" | "free" | "none" => crate::networkmenu::TeamSlotKind::Closed,
+                other => {
+                    return Err(format!(
+                        "assert lobby-jar: неизвестный тип «{other}» (player|remote|computer|closed)"
+                    ))
+                }
+            };
+            Ok(Assertion::LobbyJar(slot as usize, kind))
+        }
+        "lobby-control" => {
+            let (control, state) = value.split_once(':').ok_or_else(|| {
+                format!("assert lobby-control: ожидалось start|ready:on|off|absent, получено «{value}»")
+            })?;
+            let control = match control.to_ascii_lowercase().as_str() {
+                "start" => LobbyControl::Start,
+                "ready" => LobbyControl::Ready,
+                other => {
+                    return Err(format!(
+                        "assert lobby-control: неизвестная кнопка «{other}» (start|ready)"
+                    ))
+                }
+            };
+            let state = match state.to_ascii_lowercase().as_str() {
+                "on" | "enabled" => LobbyControlState::On,
+                "off" | "disabled" => LobbyControlState::Off,
+                "absent" | "none" => LobbyControlState::Absent,
+                other => {
+                    return Err(format!(
+                        "assert lobby-control: неизвестное состояние «{other}» (on|off|absent)"
+                    ))
+                }
+            };
+            Ok(Assertion::LobbyControl(control, state))
+        }
         other => Err(format!(
             "assert: неизвестная проверка «{other}» (turn|team|units|screen|phase|notice|digest|victory|defeat|selected)"
         )),
@@ -540,13 +598,14 @@ pub(crate) fn parse_menu(rest: &str) -> Result<MenuTarget, String> {
     match rest.trim().to_ascii_lowercase().as_str() {
         "new_game" | "new" | "newgame" => Ok(MenuTarget::NewGame),
         "multiplayer" | "multi" => Ok(MenuTarget::Multiplayer),
+        "host" | "network_host" | "lobby_host" => Ok(MenuTarget::Host),
         "hot_seat" | "hotseat" | "hot" => Ok(MenuTarget::HotSeat),
-        "join" => Ok(MenuTarget::Join),
+        "join" | "network_join" | "lobby_join" => Ok(MenuTarget::Join),
         "introduction" | "intro" => Ok(MenuTarget::Introduction),
         "credits" => Ok(MenuTarget::Credits),
         "setup" => Ok(MenuTarget::Setup),
         other => Err(format!(
-            "menu: неизвестный пункт «{other}» (new_game|multiplayer|hot_seat|join|intro|credits|setup)"
+            "menu: неизвестный пункт «{other}» (new_game|multiplayer|host|hot_seat|join|intro|credits|setup)"
         )),
     }
 }

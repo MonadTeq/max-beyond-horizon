@@ -132,7 +132,7 @@ use max_net::handshake::{DataHash, HandshakeError, RejectReason};
 use max_net::{
     complex_summary_for, state_sync_for, GameJoined, HorizonClient, LobbyGameSettings, LobbyPacket,
     Packet, SessionConfig, SessionError, SessionEvent, SessionHandle, UnitState, WireError,
-    CLIENT_NAME, HORIZON_PROTOCOL_VERSION,
+    WireName, CLIENT_NAME, HORIZON_PROTOCOL_VERSION,
 };
 use tokio::time::Instant;
 

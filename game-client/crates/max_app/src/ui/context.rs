@@ -349,6 +349,10 @@ pub enum Screen {
     MissionSelect(MissionSelectForm),
     /// `Multiplayer Menu` (`menu_multiplayer_menu_loop`): host/join/hot-seat.
     MultiplayerMenu,
+    /// `NetworkMenu` — the Multiplayer Setup Menu (`MULTGAME`, `networkmenu.cpp`):
+    /// the party settings, the four team jars, the chat bars and the `Start`/`Ready`
+    /// gate of both transports (host and join share one screen).
+    NetworkMenu(Box<crate::networkmenu::NetworkMenuForm>),
     /// `Introduction` (`Movie_PlayIntro`): MVE video `INTROFLC` (`maxint.mve`).
     Introduction(intro::IntroScreen),
     /// `Credits` (`menu_credits_menu_loop`): credits scrolling over `CREDITS`.

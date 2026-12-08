@@ -1,0 +1,289 @@
+# Network screens oracle — the original flow and the port status
+
+Goal (owner): «return the network-game screens per the original». This document is
+the analyst's cross-check of three sources: the Klei oracle
+(`origins/max-cpp-port/src/`), the Rust port (`game-client/crates/max_app/src/`) and
+the plan documents (`docs/architecture/client/plan-modes.md`,
+`docs/architecture/server/lobby-ui.md`, `docs/development/PLAN-host-mode.md`).
+
+It records, screen by screen, (1) what the original draws and does with
+`file:line` references, (2) what the port already has, and (3) the gap. The
+restoration priorities close the document.
+
+Terminology: the original calls the pre-match network screen **Multiplayer Menu**
+(`menu_multiplayer_menu_loop`, `menu.cpp:2361`) and the lobby screen drawn by
+`NetworkMenu` **Multiplayer Setup Menu** (help section `MULTI_PLAYER_SETUP` /
+`MULTI_PLAYER_SETUP_CLIENT`, `networkmenu.cpp:579`). The port keeps the same DSL
+names (`Screen::MultiplayerMenu`, `menu.rs:230`).
+
+---
+
+## 1. Oracle — the original screen flow
+
+### 1.1 The chain
+
+```
+main_menu()                              menu.cpp:2513
+ └─ "Network Game" (Shift+M)             menu.cpp:2644-2654
+     └─ menu_multiplayer_menu_loop()     menu.cpp:2361  ("Multiplayer Menu")
+         ├─ "Host Network Game"  Shift+H  menu.cpp:2450 → menu_network_game_menu(true)
+         ├─ "Join Network Game"  Shift+J  menu.cpp:2461 → menu_network_game_menu(false)
+         ├─ "Hot Seat Game"      Shift+O  menu.cpp:2439 → menu_custom_game_menu(false)
+         ├─ "Hot Seat Scenarios" Shift+T  menu.cpp:2424 → GameSetupMenu(MULTI_PLAYER_SCENARIO)
+         ├─ "Load Hot Seat Game" Shift+L  menu.cpp:2407 → SaveLoadMenu(HOT_SEAT)
+         └─ "Cancel"             Shift+C  menu.cpp:2469 → back to main menu
+
+menu_network_game_menu(is_host)          menu.cpp:2337
+ └─ Remote_Lobby(is_host)                remote.cpp:928
+     └─ NetworkMenu_MenuLoop(is_host)    remote.cpp:964, networkmenu.cpp:65
+         (host)  Start → Remote_SetupConnection  remote.cpp:996
+         (join)  click host → join jar → Start
+     └─ GameManager_GameLoop(state)      menu.cpp:2346  (the lockstep match)
+```
+
+`menu_network_game_menu` is the whole network entry: it calls `Remote_Lobby` and,
+when the lobby returned a started game, runs `GameManager_GameLoop`
+(`menu.cpp:2337-2359`).
+
+### 1.2 Multiplayer Menu (`menu_multiplayer_menu_loop`, `menu.cpp:2361-2495`)
+
+Background `MAINPIC`, title `Multiplayer Menu` at (236,145), a portrait, six
+`BLANK_UP` 200×29 buttons at x=385, y=175/210/280/315/350 plus a small `SBLNK_UP`
+`Cancel` at (435,420). Buttons (`menu.cpp:2372-2380`):
+
+| Button | Hotkey | Opens |
+|---|---|---|
+| Host Network Game | Shift+H | `menu_network_game_menu(true)` → host `NetworkMenu` |
+| Join Network Game | Shift+J | `menu_network_game_menu(false)` → join `NetworkMenu` |
+| Hot Seat Game | Shift+O | `menu_custom_game_menu(false)` (M-HS setup) |
+| Hot Seat Scenarios | Shift+T | `GameSetupMenu(MISSION_CATEGORY_MULTI_PLAYER_SCENARIO, true, false)` |
+| Load Hot Seat Game | Shift+L | `SaveLoadMenu_MenuLoop(MISSION_CATEGORY_HOT_SEAT, false)` |
+| Cancel | Shift+C / Esc | back to the main menu |
+
+### 1.3 NetworkMenu — the "Multiplayer Setup Menu" lobby (`networkmenu.cpp`)
+
+One `NetworkMenu` class serves both host and client (`is_host_mode`). The screen is
+`MULTGAME` 640×480 with 24 controls declared in `networkmenu.hpp:73-98`; the
+control indices are named in `networkmenu.cpp:39-63`.
+
+| # | Control | Bounds | Handler |
+|---|---|---|---|
+| 0 | Player name field | (42,71)-(185,84) | `EventEditPlayerName` `:379` |
+| 1 | Clan button (`M_CLAN_U`) | (211,25) | `EventSelectClan` `:388` |
+| 2–9 | Text window rows (8) | (359,28)-(568,188) | `EventTextWindow` `:395` (client: host rows) |
+| 10 | Map button | (516,232) | `EventMapButton` `:423` → planet select |
+| 11 | Load button | (516,268) | `EventLoadButton` `:440` → SaveLoadMenu |
+| 12 | Scenario button | (516,304) | `EventScenarioButton` `:474` → GameSetupMenu |
+| 13–16 | Team jars (4) | (75/208,160/278) | `EventSetJar` `:511` |
+| 17–18 | Chat bars | (33,369), (150,377)-(617,392) | `EventChat` `:546` |
+| 19 | Options | (243,438) | `EventOptions` `:561` → OptionsMenu |
+| 20 | Cancel | (354,438) Esc | `EventCancel` `:569` |
+| 21 | Help | (465,438) Shift+/ | `EventHelp` `:578` |
+| 22 | Ready (client) | (514,438) Enter | `EventReady` `:582` |
+| 23 | Start (host) | (514,438) Enter | `EventStart` `:986` |
+
+**Host mode.** `Init` reads the game setup INI and assigns
+`player_node = Randomizer(31991)+10`, `host_node = player_node`
+(`networkmenu.cpp:331-343`), then `NetSync(0)` (`:358`). The text window
+(`DrawTextWindow` `:1026`) lists the party settings — world, play mode, timers,
+starting gold, resource levels, victory — sourced from `ReadIniSettings` (`:662`).
+The four jars (`DrawJars` `:1108`) are the team slots; `EventSetJar` (`:511`)
+places the local `player_node`/name into a jar and broadcasts packet 35. `Map`,
+`Load`, `Scenario` and `Options` re-open the corresponding sub-screens and re-sync
+the settings through packet 37 (`UpdateSaveSettings` `:712`). Start is enabled only
+when `IsAllowedToStartGame` (`:875`) — at least two players and every occupied jar
+in use. `EventStart` (`:986`) → `Remote_SetupConnection` (`remote.cpp:996`):
+`Remote_SetupPlayers`, broadcast 32, wait until `remote_player_count` matches, then
+broadcast 34 and set `connection_state = 1`.
+
+**Client (join) mode.** The client broadcasts a discovery packet 28 every 3 s while
+the menu is open (`networkmenu.cpp:79-84`). Hosts answer and fill `Remote_Hosts`;
+`DrawJoinScreen` (`:1179`) draws up to 8 host rows (20 px each, `COLOR_GREEN`
+separators). A click on a row (`EventTextWindow` `:395`) sends packet 29 to that
+host and waits for the host's `host_node`; then `SetupScenario` + `NetSync`
+(`:909`) auto-place the player into a free jar. `EventReady` (`:582`) marks
+`client_state = 2` and sends packet 35; the host starts when all are ready.
+
+**Fatal transport** (e.g. bind port taken) leaves the lobby via the Esc path and is
+reported after the loop (`networkmenu.cpp:93-101`, `remote.cpp:967-971`).
+
+### 1.4 GameSetupMenu — scenario/mission list (`gamesetupmenu.cpp/.hpp`)
+
+`MAINPIC` background, 12 selectable mission rows, scroll and briefing arrows,
+`Cancel`/`Help`/`Start` (controls `gamesetupmenu.hpp:59-79`). Used by
+`Hot Seat Scenarios` (`menu.cpp:2424`) and by the lobby's `Scenario` button
+(`networkmenu.cpp:474-509`). The port already has this screen for other categories
+(`Screen::MissionSelect`, `ui/pre_game.rs:489`).
+
+### 1.5 ChatMenu — in-game chat window (`chatmenu.cpp`)
+
+A `CHATWNDO` window over the map (`chatmenu.cpp:39-61`): `Send`/`Cancel`/`Help`
+buttons (139/229/202, 125) and four team-target buttons Red/Green/Blue/Gray
+(25/222, 14/49) enabled only for `TEAM_TYPE_REMOTE` teams (`:97-112`). A text
+field; Enter sends packet 18 to every toggled team (`:156`) and logs the message.
+`ChatMenu_Menu(team)` (`:265`) is opened from the in-game chat button.
+
+### 1.6 DesyncMenu — the desync popup (`desyncmenu.cpp`)
+
+A `PopupMenu` titled "Desync" (`_(00d3)`) over the map with two buttons
+(`desyncmenu.cpp:28-36`): **Restart** (Enter → packet 51, `event_click_restart`) and
+**Quit** (Esc). `DesyncMenu_Menu()` (`menu.cpp:2505-2511`) first calls
+`Remote_WaitBeginTurnAcknowledge`. It is opened from `GameManager_CheckDesync`
+(`game_manager.cpp:2384`) when `Remote_CheckDesync` reports a CRC mismatch; Restart
+reloads game slot 10 (`game_manager.cpp:2385`), Quit returns to the main menu
+(`:2392`).
+
+### 1.7 Turn passing and the lockstep loop
+
+`GameManager_TeamTurnConcurrent` (`game_manager.cpp:500`) is the network round: a
+remote round starts with `Remote_WaitBeginTurnAcknowledge` (`remote.cpp:1558`, the
+packet-00 frame-sync barrier with the "no-go" cursor). End Turn sends packet 06
+(`game_manager.cpp:878-879`, `GameManager_MenuClickEndTurnButton` `:3977`). The
+barrier sequence is 00 → 53 → 06 → 52 → 54 → 45 (CRC); a CRC divergence triggers
+the desync audit (23/24/49) and, on a real mismatch, `DesyncMenu`.
+
+---
+
+## 2. Port status (`game-client/crates/max_app/src/`)
+
+### 2.1 What is implemented
+
+**Main menu** — 7 buttons, "Multiplayer Game" is wired to `Screen::MultiplayerMenu`
+(`menu.rs:170-214`, `ui/screen_input.rs:276-282`).
+
+**Multiplayer Menu** — 1:1 layout and hotkeys (`menu.rs:230-304`,
+`ui/pre_game.rs:262-338`). Working: `Host Network Game` and `Join Network Game`
+(→ `Screen::NetworkMenu`, `networkmenu.rs`), `Hot Seat Game` (M-HS setup), `Cancel`.
+`Hot Seat Scenarios` and `Load Hot Seat Game` do **not** open the original screens.
+
+**NetworkMenu (`MULTGAME`) — the Multiplayer Setup Menu** — `networkmenu.rs` with
+`networkmenu/form.rs` and `networkmenu/draw.rs`: the 24 controls, the party settings
+window, the four jars, the chat bars and the join host list, driven by
+`LobbyInfo`/`HostLobby` (§5 below).
+
+**In-game lobby (headless)** — `net/lobby.rs:94-257` runs the
+28 → 44 → 29 → 30 → 36 → 35 → 32 → 05 → 34 sequence against the Horizon/ENet
+session and returns `LobbyInfo` (`net/lobby.rs:14-28`). This is the transport
+lobby, not a UI screen.
+
+**Horizon create/join UI** — `Screen::CreateForm` (`ui/context.rs:338`,
+`ui/screen_input.rs:496`) and `Screen::JoinList` (`ui/context.rs:331`,
+`ui/screen_input.rs:350-495`, drawn in `menu/screens.rs`). They were the
+Horizon-oriented replacement of the original host/join screens; since the
+`NetworkMenu` port they are no longer menu destinations (the screens themselves stay,
+their bindings are their own — `docs/development/control-reference.md` §3.6).
+
+**P2P host mode (headless)** — `host.rs` (`HostLobby` state machine, H2) plus
+`host/run.rs`, `host/handlers.rs`, `host/session.rs` and the `max_net::host` ENet
+server (`PLAN-host-mode.md` §5 H1–H4). `--host`/`--connect` reach packet 34 and
+play a lockstep match; the lobby state of that session is what
+`NetworkMenuForm::from_host_lobby` projects onto the screen, while `--host` itself
+stays a headless run.
+
+**The lockstep game** — barrier FSM `net/dispatcher.rs:80` (`TurnBarrierFsm`,
+00→53→06→52→54→45), game loop `net/game_loop.rs`, host I/O `net/io.rs`, and the
+in-game HUD (`InSession`, `ui/context.rs:388`).
+
+**Chat** — reduced to a HUD input line `ChatInput` (`hud.rs:282`,
+`hud/draw.rs:99-132`, packet 18). The original `ChatMenu` window with team-target
+buttons is not ported.
+
+**End Turn** — `HudButton::EndTurn` → `request_end_turn` (`hud/state.rs:352`,
+`hud/app.rs:101`), packet 06.
+
+**Desync** — detection (packet-45 CRC) and the audit 23/24/49 are headless
+(`net/desync.rs`, `net/audit.rs`, report `desync-turn<turn>.txt`). The `DesyncMenu`
+popup (Restart/Quit) is **not** ported as a screen.
+
+**Hot Seat** — the transition window `hotseat.rs` and the M-HS setup are 1:1
+(`plan-modes.md` §M-HS).
+
+### 2.2 Gaps / stubs
+
+| Item | Where the stub is |
+|---|---|
+| `NetworkMenu` (MULTGAME) sub-screens (`Map`/`Load`/`Scenarios`/`Options`) | the buttons are ported; `Map` cycles the 24 worlds, the other three report a status line (P4 of §4) |
+| In-game `ChatMenu` window | only the HUD `ChatInput` line |
+| `DesyncMenu` popup (Restart/Quit) | only the headless audit; no UI |
+| `Hot Seat Scenarios` | `ui/pre_game.rs:390-393` — status "screen is not ported yet" |
+| `Load Hot Seat Game` | `ui/pre_game.rs:394-397` — status "screen is not ported yet" |
+| Host-mode settings UI (map/load/scenario/options) | `--host` CLI flags only (`host.rs:180-263`); the screen shows the party values |
+
+---
+
+## 3. Table — screen vs oracle vs port
+
+| Screen | Oracle | Port status | What to do |
+|---|---|---|---|
+| Main menu "Network Game" | `menu.cpp:2513,2644` | **yes** — `menu.rs:170-214` → `MultiplayerMenu` | none |
+| Multiplayer Menu | `menu.cpp:2361-2495` | **yes** — `menu.rs:230-304`, `ui/pre_game.rs:262` | none |
+| NetworkMenu host lobby (party settings + jars + chat + Start) | `networkmenu.cpp:331-343,1026,1108,986` | **yes** — `networkmenu.rs` over `HostLobby`/`LobbyInfo` | the `Map`/`Load`/`Scenarios`/`Options` sub-screens (P4) |
+| NetworkMenu join lobby (host list + jars + Ready) | `networkmenu.cpp:1179,1215,511,582` | **yes** — `networkmenu.rs`, the `MULTGAME` join mode over the discovery list | the P2P packet-28 discovery source (the Horizon `ListGames` is the current one) |
+| GameSetupMenu (scenario list) | `gamesetupmenu.cpp/.hpp` | **yes for other categories** — `Screen::MissionSelect` | wire `Hot Seat Scenarios` + lobby `Scenario` button |
+| SaveLoadMenu (load hot-seat / load network) | `saveloadmenu.cpp` | **yes** — `Screen::SaveLoad` | wire `Load Hot Seat Game` |
+| In-game ChatMenu (team chat window) | `chatmenu.cpp` | **partial** — HUD `ChatInput` line only | port `ChatMenu` window + team buttons |
+| End Turn / turn passing | `game_manager.cpp:500,878,3977` | **yes** — `hud/state.rs:352`, packet 06, barrier FSM | none |
+| DesyncMenu (Restart/Quit popup) | `desyncmenu.cpp` | **no** — headless audit only | port the popup on a CRC-45 mismatch |
+| Victory/defeat | `menu.cpp:165` | **yes** — `winloss.rs` | none |
+
+---
+
+## 4. Restoration priorities
+
+Ordered by (a) how much of the original *screen* is missing and (b) how central it
+is to the network flow.
+
+1. **P0 — `NetworkMenu` (MULTGAME) lobby screen, host + join.** ~~The single largest
+   gap~~ **done (2026-12-08, §5):** the 1:1 screen is `Screen::NetworkMenu`
+   (`networkmenu.rs`), driven by `LobbyInfo`/`HostLobby` for both transports; the
+   `Start` gate is the oracle's `IsAllowedToStartGame` (`networkmenu.cpp:875`).
+
+2. **P1 — in-game `ChatMenu` window.** Restore the `CHATWNDO` window with the four
+   team-target buttons and Send/Cancel/Help over the current `ChatInput` (packet 18
+   is already implemented end-to-end).
+
+3. **P2 — `DesyncMenu` popup (Restart/Quit).** CRC-45 detection and the 23/24/49
+   audit are done; add the popup on a confirmed mismatch with Restart (packet 51 /
+   reload slot 10) and Quit (to the main menu).
+
+4. **P3 — `Hot Seat Scenarios` and `Load Hot Seat Game`.** The `GameSetupMenu` and
+   `SaveLoadMenu` screens already exist for other categories; these two are only
+   missing their `MultiplayerAction` wiring.
+
+5. **P4 — host-mode settings UI.** The `Map`/`Load`/`Scenarios`/`Options` sub-screens
+   (planet select, save load, scenario select, options). The buttons are ported with
+   P0; `Map` cycles the 24 worlds in place, the other three report a status line.
+
+> Cross-cutting note: the port's primary network path is the Horizon dedicated
+> server (`lobby-ui.md`), while the original is P2P host/client. The screens
+> themselves are transport-agnostic; the restoration above targets the original
+> visuals wired to the existing `run_lobby`/`HostLobby` state, so it does not force
+> a transport change. `PLAN-host-mode.md` §5 H5 already defers the host/join UI "to
+> the very last moment" — this document is that deferred task's scope.
+
+---
+
+## 5. Port status update (2026-12-08) — P0 landed
+
+**`NetworkMenu` (MULTGAME) host + join is ported.**
+`game-client/crates/max_app/src/networkmenu.rs` (with `networkmenu/form.rs` and
+`networkmenu/draw.rs`) is `Screen::NetworkMenu`: the 24 controls of
+`networkmenu.hpp:73-98` at their C++ rectangles, the party settings window
+(`DrawTextWindow`), the four jars (`DrawJars`), the two chat bars and the host rows of
+the join mode (`DrawJoinScreen`), with `Start`/`Ready` gated by
+`IsAllowedToStartGame` (`networkmenu.cpp:875-887`) and `client_state == 1`.
+
+* **One screen, both transports.** `NetworkMenuForm::from_host_lobby` projects
+  `HostLobby::status`/`roster` (P2P host) and `NetworkMenuForm::from_lobby_info` the
+  guest's `LobbyInfo`/packet-30 `LobbyGameSettings`; the party values the screen prints
+  are the very `ini_*` fields the original reads from the INI.
+* **Menu wiring.** `Host Network Game` and `Join Network Game` open it
+  (`ui/pre_game.rs`); the Horizon `CreateForm`/`JoinList` pair is no longer a menu
+  destination (the screens stay in the code, `golden/join-list.png` is retired —
+  `qa/plans/golden-triage.md`, "2026-12-08").
+* **Remaining (P4 of §4)** — the `Map`/`Load`/`Scenarios`/`Options` sub-screens
+  (`PlanetSelectMenu`, `SaveLoadMenu(MULTI)`, `GameSetupMenu(MULTI_PLAYER_SCENARIO)`,
+  `OptionsMenu`): the buttons are present and 1:1, `Map` cycles the 24 worlds in place,
+  the other three report a status line.
+* **QA.** `qa/scripts/network-menu.qa` + `qa/golden/network-menu/` (3 frames);
+  `assert lobby=…`, `lobby-players=N`, `lobby-jar=N:kind`, `lobby-control=start|ready:on|off|absent`.

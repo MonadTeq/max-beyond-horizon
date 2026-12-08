@@ -296,14 +296,17 @@ impl Screen {
 
         match action {
             Some(menu::MultiplayerAction::Host) => {
-                // Game creation in Horizon (in the original — `Host Network Game`
-                // via `Remote_Lobby`).
-                *self = Self::CreateForm(CreateForm::default());
-                ctx.status = "Create a network game (Enter creates, Esc back)".to_string();
+                // `menu_network_game_menu(true)` → `Remote_Lobby(true)` →
+                // `NetworkMenu_MenuLoop(true)` (`remote.cpp:928-964`): the host lobby of
+                // the original, over the party settings of this client.
+                *self = network::open_network_menu(ctx, true);
                 Transition::None
             }
             Some(menu::MultiplayerAction::Join) => {
-                self.refresh_games(ctx);
+                // `menu_network_game_menu(false)` → `NetworkMenu_MenuLoop(false)`: the
+                // join lobby lists the hosts (packet 28 discovery; the Horizon
+                // `ListGames` table is the same list on the port's primary transport).
+                *self = network::open_network_menu(ctx, false);
                 Transition::None
             }
             Some(menu::MultiplayerAction::HotSeat) => {

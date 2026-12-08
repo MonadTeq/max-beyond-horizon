@@ -264,8 +264,8 @@ oracle's key, and the action.
 
 | Port key | Oracle key | The action | Status | Source |
 |---|---|---|---|---|
-| `H` | `Shift+H` | Host a network game | implemented | `APP ui/pre_game.rs:278`; `ORACLE menu.cpp:2373,2447-2457` |
-| `J` | `Shift+J` | Join a network game (the game list) | implemented | `APP ui/pre_game.rs:279`; `ORACLE menu.cpp:2374,2458-2468` |
+| `H` | `Shift+H` | Host a network game → the Multiplayer Setup Menu, host mode (`§3.7`) | implemented | `APP ui/pre_game.rs:302-309`; `ORACLE menu.cpp:2373,2447-2457` |
+| `J` | `Shift+J` | Join a network game → the Multiplayer Setup Menu, join mode (`§3.7`) | implemented | `APP ui/pre_game.rs:310-337`; `ORACLE menu.cpp:2374,2458-2468` |
 | `O` | `Shift+O` | Hot-seat game | implemented | `APP ui/pre_game.rs:280`; `ORACLE menu.cpp:2375,2436-2446` |
 | `T` | `Shift+T` | Hot-seat scenarios — the screen is not ported, the key writes a status line | planned | `APP ui/pre_game.rs:283-284`; `ORACLE menu.cpp:2376,2421-2431` |
 | `L` | `Shift+L` | Load a hot-seat game — the screen is not ported, the key writes a status line | planned | `APP ui/pre_game.rs:286-288`; `ORACLE menu.cpp:2377,2404-2420` |
@@ -301,6 +301,11 @@ there (`APP setup/input.rs:119-128`); the planet is chosen by a click.
 
 ### 3.6 The game list, the create form and the title screens
 
+The Horizon game table (`Screen::JoinList`) is no longer a menu destination:
+`Join Network Game` opens the Multiplayer Setup Menu (`§3.7`), whose join mode lists
+the hosts. The bindings below are the screen's own (unit/integration tests drive
+them); the create form is in the same position.
+
 | Key | The action | Status | Source |
 |---|---|---|---|
 | `↑`/`↓` | Game list: select a row | implemented | `APP ui/screen_input.rs:431-438` |
@@ -315,6 +320,21 @@ there (`APP setup/input.rs:119-128`); the planet is chosen by a click.
 | printable characters, `Backspace` | Create form: edit the focused field | implemented | `APP ui/screen_input.rs:598,601` |
 | `+`/`=` and `-`/`_` | Credits: faster/slower; any other key or a click closes the screen | implemented | `APP ui/pre_game.rs:49-54`; `ORACLE menu.cpp:1641-1651` |
 | any key | Introduction: interrupt the movie and return to the main menu | implemented | `APP ui/screen_input.rs:161-176`; `ORACLE movie.cpp:64-72` |
+
+### 3.7 The Multiplayer Setup Menu (`MULTGAME`)
+
+The lobby of `NetworkMenu` (`ORACLE networkmenu.cpp`): the screen is button-driven, the
+keys are the oracle's control event codes (`networkmenu.hpp:94-97`) plus text entry in
+the two editors. Every button also acts on a click — the coordinates are
+`APP networkmenu.rs` (the `networkmenu.hpp` rectangles).
+
+| Port key | Oracle key | The action | Status | Source |
+|---|---|---|---|---|
+| `Enter` | `GNW_KB_KEY_RETURN` | Host mode: `Start` (control 23, `EventStart`); join mode: `Ready` (control 22, `EventReady`). With an editor open — accept the text first | implemented | `APP ui/network.rs:56-64`; `ORACLE networkmenu.hpp:96-97` |
+| `Esc` | `GNW_KB_KEY_ESCAPE` | `Cancel` (control 20): close the editor, otherwise return to the Multiplayer menu | implemented | `APP ui/network.rs:50-53,183-187`; `ORACLE networkmenu.hpp:94` |
+| `?` † | `GNW_KB_KEY_SHIFT_DIVIDE` | `Help` (control 21): `MULTI_PLAYER_SETUP` / `MULTI_PLAYER_SETUP_CLIENT` | implemented | `APP ui/network.rs:65,188-206`; `ORACLE networkmenu.hpp:95`, `networkmenu.cpp:578-580` |
+| printable characters, `Backspace` | `TextEdit::ProcessKeyPress` | Edit the player name (control 0) or the chat line (control 18); `Enter` accepts, `Esc` drops the chat line | implemented | `APP ui/network.rs:70-110`; `ORACLE networkmenu.cpp:113-152,1245-1296` |
+| — | `↑`/`↓` | no binding in the original: the jars and the host rows are clicked | oracle | `ORACLE networkmenu.cpp:65-203` |
 
 ---
 
@@ -422,10 +442,10 @@ not distinct physical keys.
 
 | Status | §1.1 session | §1.2 unit commands | §1.3 modals | §3 menus | Total |
 |---|---|---|---|---|---|
-| implemented | 20 | 21 | 16 | 46 | **103** |
+| implemented | 20 | 21 | 16 | 50 | **107** |
 | planned | 3 | 0 | 1 | 4 | **8** |
-| oracle | 11 | 0 | 1 | 0 | **12** |
-| **Total** | **34** | **21** | **18** | **50** | **123** |
+| oracle | 11 | 0 | 1 | 1 | **13** |
+| **Total** | **34** | **21** | **18** | **55** | **128** |
 
 Mouse: **21** controls (§2), all implemented; one of them (`Shift`+LMB, §2.1) is
 implemented in code but depends on the non-live Shift flag (§4.2).

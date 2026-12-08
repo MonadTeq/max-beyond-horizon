@@ -85,6 +85,8 @@ pub(crate) use self::parse_windows::parse_unit_order;
 pub use self::types::Assertion;
 pub use self::types::Cmp;
 pub use self::types::FilterName;
+pub use self::types::LobbyControl;
+pub use self::types::LobbyControlState;
 pub use self::types::MenuTarget;
 pub use self::types::MobilizeAction;
 pub use self::types::PhaseName;

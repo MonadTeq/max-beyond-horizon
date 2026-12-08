@@ -20,6 +20,9 @@ pub struct LobbyInfo {
     pub host_node: u16,
     /// `Welcome.team_nodes` — which nodes took the team slots.
     pub team_nodes: [u16; 4],
+    /// `Welcome.team_names` — the names the host advertises for the jars
+    /// (`NetworkMenu::team_names`, drawn above the four team jars).
+    pub team_names: [WireName; 4],
     /// Session settings (`LobbyGameSettings` of packet 30).
     pub settings: Option<LobbyGameSettings>,
     /// Packet `12` (`MissionSupply`) per team slot — the landing point and supply
@@ -145,6 +148,7 @@ pub(crate) async fn run_lobby(
                     info.player_node = welcome.player_node;
                     info.host_node = welcome.host_node;
                     info.team_nodes = welcome.team_nodes;
+                    info.team_names = welcome.team_names;
                     info.settings = Some(welcome.settings.clone());
 
                     let requested_slot = config.team_slot.min(3);

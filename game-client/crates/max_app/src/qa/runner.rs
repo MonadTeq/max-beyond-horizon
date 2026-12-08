@@ -65,6 +65,7 @@ mod check_a;
 mod check_b;
 mod check_c;
 mod check_d;
+mod check_lobby;
 
 // Re-exports of the moved items keep the crate paths unchanged.
 
@@ -349,6 +350,10 @@ impl QaRunner {
             | Assertion::CargoDescription(..)
             | Assertion::CargoStatIcons(..)
             | Assertion::CargoPortrait(..) => self.check_group_d(assertion),
+            Assertion::LobbyMode(..)
+            | Assertion::LobbyPlayers(..)
+            | Assertion::LobbyJar(..)
+            | Assertion::LobbyControl(..) => self.check_lobby(assertion),
         }
     }
 

@@ -1,0 +1,62 @@
+# network-menu.qa - the Multiplayer Setup Menu (`MULTGAME`, `networkmenu.cpp`):
+# the host lobby and the join lobby, with the control state of both modes.
+#
+# The screen is one class for both transports (`NetworkMenu::is_host_mode`); the
+# frames of this scenario are the `qa/golden/network-menu/` references:
+#
+#   cargo run -p max_app --no-default-features --example qa_run -- \
+#       ../qa/scripts/network-menu.qa ../qa/out/network-menu
+#   cargo run -p max_app --no-default-features --example qa_golden_check -- \
+#       ../qa/out/network-menu ../qa/golden/network-menu
+#
+# The lobby client is the QA stub (`QaMenuClient`): two deterministic hosts in the
+# join list, no live transport and no `CreateGame`.
+
+# --- Host lobby -----------------------------------------------------------
+# `Multiplayer Game` -> `Multiplayer Menu` -> `Host Network Game`
+# (`menu_network_game_menu(true)` -> `Remote_Lobby(true)` -> `NetworkMenu_MenuLoop(true)`).
+menu host
+assert screen=NetworkMenu
+assert lobby=host
+# The host is seated in the first jar by `NetSync(0)` and the party settings are the
+# packet-30 block of the session; the other three jars are free (`CH_NON_U`).
+assert lobby-players=1
+assert lobby-jar=0:player
+assert lobby-jar=1:closed
+assert lobby-jar=2:closed
+assert lobby-jar=3:closed
+# `Start` is drawn: the party definition is created by the host (the guests join it).
+assert lobby-control=start:on
+assert lobby-control=ready:absent
+shot network-menu-host
+
+# `Cancel` (control 20, `_(808a)`) returns to `Multiplayer Menu`.
+click 408 458
+assert screen=MultiplayerMenu
+
+# --- Join lobby: the host list -------------------------------------------
+# `Join Network Game` -> `NetworkMenu_MenuLoop(false)`: the packet-28 discovery list
+# (8 rows of 20 px), `Ready` is disabled until a host is joined.
+menu join
+assert screen=NetworkMenu
+assert lobby=join
+assert lobby-players=0
+assert lobby-jar=0:closed
+assert lobby-control=start:absent
+assert lobby-control=ready:off
+shot network-menu-join-search
+
+# A click on the first host row (`EventTextWindow`) joins it: the party settings
+# window and the jars replace the list and the client becomes ready.
+click 365 32
+assert lobby=join
+assert lobby-players=1
+assert lobby-jar=0:player
+assert lobby-control=ready:on
+shot network-menu-join
+
+# `Cancel` returns to `Multiplayer Menu`; Esc closes the lobby from there too.
+key ESC
+assert screen=MultiplayerMenu
+key ESC
+assert screen=MainMenu
