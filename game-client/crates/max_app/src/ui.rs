@@ -32,6 +32,7 @@
 //! | JoinList | Up/Down, Enter — join, `r` — refresh, Esc — back, mouse |
 //! | CreateForm | Tab/Up/Down — field, input, Left/Right — numbers, Enter — create, Esc — back |
 //! | NetworkMenu | the 24 `networkmenu.hpp` controls by click; Enter — `Start`/`Ready`, Esc — `Cancel`, `?` — Help, text entry in the name/chat fields |
+//! | ClanSelect | the eight clan cards by click; Random/Cancel/`?`/Done; Enter — `Done`, Esc — `Cancel`, `?` — Help |
 //! | InSession | LMB — select a unit, a repeated LMB — its command menu (with the menu open — the next unit of the cell stack), LMB on a cell — move (also onto a bridge/water platform/road and onto a landing pad), LMB on an enemy — attack; RMB — select/inspect or cancel the order modes; Enter/T — chat (packet 18), End Turn/Menu, Esc — cancel (twice — exit) |
 //!
 //! # Session input (M4.3)

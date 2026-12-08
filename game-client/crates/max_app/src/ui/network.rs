@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::networkmenu::{LobbyAttachment, NetworkField, NetworkMenuAction, NetworkMenuMode};
+use crate::setup::ClanControl;
 
 /// The Multiplayer Setup Menu of the requested mode, seeded from the client settings.
 ///
@@ -178,9 +179,19 @@ impl Screen {
                 Transition::None
             }
             NetworkMenuAction::Clan => {
-                if let Self::NetworkMenu(form) = self {
-                    form.cycle_clan();
-                }
+                // `EventSelectClan` (`networkmenu.cpp:388-393`): the button does not
+                // cycle the emblem, it opens `ClanSelectMenu`
+                // (`menu_clan_select_menu_loop(0)`); `Done`/`Random` commit the pick.
+                let selection = match self {
+                    Self::NetworkMenu(form) => form.clan(),
+                    _ => return Transition::None,
+                };
+                let inner = std::mem::replace(self, Self::MainMenu);
+
+                *self = Self::ClanSelect {
+                    screen: Box::new(inner),
+                    selection,
+                };
                 Transition::None
             }
             NetworkMenuAction::TextRow(row) => {
@@ -250,6 +261,93 @@ impl Screen {
             NetworkMenuAction::Ready => self.submit_network_ready(ctx),
             NetworkMenuAction::Start => self.submit_network_start(ctx),
         }
+    }
+
+    /// Input on the `ClanSelectMenu` (`menu_clan_select_menu_loop`,
+    /// `menu.cpp:1669-1726`): the cards only move the selection, `Done`/`Random`
+    /// commit it, `Cancel`/Esc discards it, `?` opens `CLAN_SETUP`.
+    pub(crate) fn handle_clan_select(
+        &mut self,
+        ctx: &mut UiContext,
+        event: InputEvent,
+    ) -> Transition {
+        match event {
+            InputEvent::MouseClick(x, y) => {
+                let Some(control) = crate::setup::clan_control_at(x, y) else {
+                    return Transition::None;
+                };
+                ctx.click();
+                self.apply_clan_control(control)
+            }
+            InputEvent::Key(Key::Escape) => self.close_clan_select(),
+            InputEvent::Key(Key::Enter) => self.commit_clan_select(),
+            InputEvent::Key(Key::Char('?')) => self.open_clan_help(),
+            InputEvent::MouseMove(..)
+            | InputEvent::MouseRelease(..)
+            | InputEvent::RightClick(..)
+            | InputEvent::MouseWheel(..)
+            | InputEvent::Key(_) => Transition::None,
+        }
+    }
+
+    /// One control of the clan screen (`clan_select_menu_controls[i].event_handler`).
+    fn apply_clan_control(&mut self, control: ClanControl) -> Transition {
+        match control {
+            ClanControl::Card(index) => {
+                if let Self::ClanSelect { selection, .. } = self {
+                    *selection = crate::setup::clan_from_index(index);
+                }
+                Transition::None
+            }
+            ClanControl::Random => {
+                if let Self::ClanSelect { selection, .. } = self {
+                    *selection = max_core::enums::TeamClan::Random;
+                }
+                self.commit_clan_select()
+            }
+            ClanControl::Cancel => self.close_clan_select(),
+            ClanControl::Help => self.open_clan_help(),
+            ClanControl::Done => self.commit_clan_select(),
+        }
+    }
+
+    /// `ClanSelectMenu::EventDone`: `NetworkMenu::SetClans` receives the pick.
+    fn commit_clan_select(&mut self) -> Transition {
+        let Self::ClanSelect { screen, selection } = std::mem::replace(self, Self::MainMenu) else {
+            return Transition::None;
+        };
+        let mut screen = screen;
+
+        if let Self::NetworkMenu(form) = screen.as_mut() {
+            form.apply_clan(selection);
+        }
+        *self = *screen;
+
+        Transition::None
+    }
+
+    /// `ClanSelectMenu::EventCancel`: `team_clan` stays as it was read in `Init`.
+    fn close_clan_select(&mut self) -> Transition {
+        let Self::ClanSelect { screen, .. } = std::mem::replace(self, Self::MainMenu) else {
+            return Transition::None;
+        };
+
+        *self = *screen;
+
+        Transition::None
+    }
+
+    /// `ClanSelectMenu::EventHelp` → `HelpMenu_Menu("CLAN_SETUP")`.
+    fn open_clan_help(&mut self) -> Transition {
+        let inner = std::mem::replace(self, Self::MainMenu);
+
+        *self = Self::Help {
+            screen: Box::new(inner),
+            help: None,
+            mode: helpmenu::HelpMode::new(helpmenu::HelpSection::Clan, HelpPlacement::Menu),
+        };
+
+        Transition::None
     }
 
     /// `EventStart` (`networkmenu.cpp:986-990`): the host starts the party.

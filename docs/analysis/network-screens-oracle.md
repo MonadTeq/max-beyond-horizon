@@ -287,3 +287,83 @@ the join mode (`DrawJoinScreen`), with `Start`/`Ready` gated by
   the other three report a status line.
 * **QA.** `qa/scripts/network-menu.qa` + `qa/golden/network-menu/` (3 frames);
   `assert lobby=…`, `lobby-players=N`, `lobby-jar=N:kind`, `lobby-control=start|ready:on|off|absent`.
+
+---
+
+## 6. Two visual defects of the NetworkMenu lobby (2026-12-08)
+
+Both items are currently listed under "Divergences (documented, deliberate)"
+(`networkmenu.rs:51-70`); the owner re-checked them against the oracle and they read
+as visual bugs. Each entry: the oracle (`file:line`), the port root, and the fix.
+
+### 6.1 Map preview (minimap) renders darker than the original
+
+**Oracle.** `Menu_LoadPlanetMinimap` (`menu.cpp:663-764`) reads the `.WRL` palette,
+scales it with `palette[i] /= 4` (`menu.cpp:695-697`) and maps every color through
+`Color_MapColor(WindowManager_ColorPalette, r, g, b, true)` (`menu.cpp:701-704`),
+then remaps the minimap indices with that table (`menu.cpp:747-753`). The `/4` is a
+**6-bit normalisation, not a brightness filter**: the C++ palette is stored 6-bit —
+`WindowManager_SwapSystemPalette` divides the `FRAMEPIC` palette by 4 on load
+(`window_manager.cpp:590-598`) and `Color_SetSystemPaletteEntry` multiplies by 4 only
+when pushing to the video card (`color.cpp:80-84`). Target and palette are both 6-bit,
+so the `/4` cancels and the planet is shown at full brightness.
+
+**Port root.** `crate::setup::load_minimap` (`setup/draw.rs:276-317`, called from
+`networkmenu/draw.rs:165-172`) divides the 8-bit `.WRL` channel by 4
+(`setup/draw.rs:305-309`) and feeds the 6-bit result to `UiPalette::map_color`, whose
+palette is already 8-bit (`panels/palette.rs:20-28` — "8-bit channels, without `*4`",
+the lookup at `panels/palette.rs:78-99`). A target ≤ 63 matched against a 0…255 palette
+snaps to the darkest palette region, so the planet is drawn at roughly ¼ brightness.
+`blit_minimap` (`setup/draw.rs:246-263`) copies the RGBA verbatim — the darkening comes
+solely from `load_minimap`.
+
+**What to change.** Drop the `/4` and map the raw 8-bit `.WRL` channel:
+`map_color([colors[3i], colors[3i+1], colors[3i+2]])`. Target and palette then share
+the 8-bit scale (the exact 8-bit analogue of the C++ 6-bit match).
+
+### 6.2 Clan selection: only the emblem cycles, no `ClanSelectMenu`
+
+**Oracle.** The clan button (`M_CLAN_U`, control 1) shows the current emblem —
+`ButtonInit` copies `CLN0LOGO + player_clan` into it (`networkmenu.cpp:212-227`).
+Clicking it (`EventSelectClan`, `networkmenu.cpp:388-393`) does **not** cycle the
+emblem; it deletes the buttons and opens the modal `ClanSelectMenu` via
+`menu_clan_select_menu_loop(0)` (`menu.cpp:1669-1726`). That screen
+(`clanselectmenu.cpp`) draws the `CLANSEL` background, the eight clan cards `CLN1…CLN8`
+with their emblems and the **clan name** under each card, the selected one in green
+(`SelectMenuItems`, `clanselectmenu.cpp:141-163`), plus the selected clan's description
+and per-unit bonuses (`DrawClanUpgrades`, `clanselectmenu.cpp:165-220`), with
+`Random`/`Cancel`/`?`/`Done` as radio buttons; `Done` commits the pick
+(`clanselectmenu.cpp:222-224`).
+
+**Port root.** `NetworkMenuForm::cycle_clan` (`networkmenu/form.rs:582-590`), wired to
+the `Clan` action in `ui/network.rs:180-184`, does `self.clan = (self.clan + 1) %
+CLAN_COUNT`. `draw_player_panel` (`networkmenu/draw.rs:100-126`) draws only the emblem —
+no name, no description, no bonus list, no modal. The full `ClanSelectMenu` already
+exists in the port but is wired only to the game-setup screen (`setup/rows.rs:483-612`,
+`setup/clicks.rs:238-262`).
+
+**What to change.** Open the existing `ClanSelectMenu` from the network-menu clan
+button (reuse `setup::draw_clan` and the clan-selection state) instead of `cycle_clan`,
+and render the clan name and description/bonuses as the oracle does. The port also
+cycles 0…8 (9 values) — `CLN0LOGO` is the "Random" emblem; the oracle offers `1…8` on
+the cards and `Random` as its own button, so `Random` must not be a regular cycle step.
+
+### 6.3 Fix status (2026-12-08)
+
+Both defects are fixed in the port:
+
+* **6.1 — minimap brightness.** `load_minimap` maps the raw 8-bit `.WRL` channel into
+  the 8-bit `UiPalette`; the `/4` is gone. The `NetworkMenu` preview and the
+  `PlanetSelectMenu` share the loader, so `qa/golden/planet.png` is re-shot together
+  with the two lobby frames that draw the minimap.
+* **6.2 — clan selection.** The clan button opens
+  `Screen::ClanSelect` (`ui/network.rs`): the setup `ClanSelectMenu` with the eight
+  cards (emblems + names), the description/bonus block and `Random`/`Cancel`/`?`/`Done`.
+  `Done`/`Random` apply the pick through `NetworkMenuForm::apply_clan`
+  (`NetworkMenu::SetClans`: the player and every occupied jar); `Cancel` keeps the
+  previous clan. `cycle_clan` is removed — `Random` is its own control, not a cycle
+  step.
+
+Evidence: `qa/scripts/network-menu.qa` (`assert screen=Clan`, `assert lobby-clan=5`),
+`qa/golden/network-menu/` (6 frames, 0 px) and the `2026-12-08` section of
+`qa/plans/golden-triage.md`.

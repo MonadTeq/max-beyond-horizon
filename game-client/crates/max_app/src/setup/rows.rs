@@ -475,6 +475,11 @@ pub(crate) fn draw_players(
 /// the cards, names, Random/Cancel/?/Done, and under the cards the description
 /// of the selected clan's bonuses (`ClanSelectMenu::DrawClanUpgrades`).
 ///
+/// `clan_team` — the setup team the pick belongs to (`Some`, the `Team: clan`
+/// line is drawn above the description); `None` for the Multiplayer Setup Menu,
+/// where the oracle's `menu_clan_select_menu_loop(0)` shows the description at
+/// the top of the text area without a team line.
+///
 /// The description comes from `SC_CLANS` (`ClanSelectMenu::DrawClanUpgrades`,
 /// `clanselectmenu.cpp:165-220`): the archetype line in green, then the unit
 /// bonus list (`{unit}: {+N attribute}, …`) in the dim `0xA2` color. The
@@ -483,7 +488,8 @@ pub(crate) fn draw_players(
 pub(crate) fn draw_clan(
     frame: &mut RgbaBuffer,
     menu: &MenuAssets,
-    form: &GameSetupForm,
+    clan_selection: max_core::enums::TeamClan,
+    clan_team: Option<usize>,
     status: &str,
     mouse: Option<(i32, i32)>,
 ) -> u32 {
@@ -504,7 +510,7 @@ pub(crate) fn draw_clan(
 
     for index in 0..CLAN_NAMES.len() {
         let rect = CLAN_SLOTS[index];
-        let selected = form.clan_selection as usize == index + 1;
+        let selected = clan_selection as usize == index + 1;
 
         if let Some(pair) = menu.clan_buttons[index].as_ref() {
             painted += blit_simple(
@@ -537,22 +543,30 @@ pub(crate) fn draw_clan(
         );
     }
 
-    let team = form.clan_team.min(LOCAL_TEAM_COUNT - 1);
-    let line = format!(
-        "{}: {}",
-        crate::hotseat::team_display_name(max_core::team::TeamId(team as u8)),
-        clan_name(form.clan_selection)
-    );
-    draw_text_gnw_shadowed(
-        frame,
-        CLAN_TEXT_X,
-        CLAN_TEXT_TOP,
-        font,
-        &line,
-        palette.rgba(GREEN),
-        palette.rgba(0xA7),
-        palette.rgba(0xE6),
-    );
+    // The `ChoosePlayerMenu` context names the team above the description; the
+    // `NetworkMenu` call passes `None`, as the oracle shows no team line there.
+    let mut text_top = CLAN_TEXT_TOP;
+
+    if let Some(team) = clan_team {
+        let team = team.min(LOCAL_TEAM_COUNT - 1);
+        let line = format!(
+            "{}: {}",
+            crate::hotseat::team_display_name(max_core::team::TeamId(team as u8)),
+            clan_name(clan_selection)
+        );
+
+        draw_text_gnw_shadowed(
+            frame,
+            CLAN_TEXT_X,
+            text_top,
+            font,
+            &line,
+            palette.rgba(GREEN),
+            palette.rgba(0xA7),
+            palette.rgba(0xE6),
+        );
+        text_top += CLAN_TEXT_LINE;
+    }
 
     // `DrawClanUpgrades`: the archetype description (`GetDescription`) in green
     // and, one line below, the per-unit bonus table (`GetUnitTradeoff`)
@@ -560,18 +574,18 @@ pub(crate) fn draw_clan(
     draw_text_gnw_shadowed(
         frame,
         CLAN_TEXT_X,
-        CLAN_TEXT_TOP + CLAN_TEXT_LINE + 2,
+        text_top + 2,
         font,
-        clan_description(form.clan_selection),
+        clan_description(clan_selection),
         palette.rgba(GREEN),
         palette.rgba(0xA7),
         palette.rgba(0xE6),
     );
 
-    let bonuses = clan_bonus_text(form.clan_selection);
+    let bonuses = clan_bonus_text(clan_selection);
 
     if !bonuses.is_empty() {
-        let bonus_top = CLAN_TEXT_TOP + 2 * CLAN_TEXT_LINE + 4;
+        let bonus_top = text_top + CLAN_TEXT_LINE + 4;
 
         for (index, text) in wrap_gnw_text(&bonuses, CLAN_TEXT_WIDTH)
             .iter()

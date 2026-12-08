@@ -30,6 +30,25 @@ assert lobby-control=start:on
 assert lobby-control=ready:absent
 shot network-menu-host
 
+# --- Clan selection: `EventSelectClan` opens the modal `ClanSelectMenu` -----
+# The clan button (control 1, `M_CLAN_U` at (211,25)) does not cycle the emblem:
+# it opens `CLANSEL` (`menu_clan_select_menu_loop(0)`), whose eight cards show
+# the emblems with the clan names under them.
+click 253 67
+assert screen=Clan
+shot network-menu-clan
+
+# The Musashi card (`CLN5`, second row, first column) only moves the highlighted
+# card; `Done` commits it to the player and every occupied jar
+# (`NetworkMenu::SetClans`).
+click 91 237
+assert screen=Clan
+shot network-menu-clan-selected
+click 568 458
+assert screen=NetworkMenu
+assert lobby-clan=5
+shot network-menu-host-clan
+
 # `Cancel` (control 20, `_(808a)`) returns to `Multiplayer Menu`.
 click 408 458
 assert screen=MultiplayerMenu

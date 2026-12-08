@@ -57,8 +57,10 @@
 //! * `Load`/`Scenarios`/`Options` report a status line: their sub-screens
 //!   (`SaveLoadMenu(MULTI)`, `GameSetupMenu(MULTI_PLAYER_SCENARIO)`, `OptionsMenu`)
 //!   are the same deferred P4 wiring.
-//! * The clan button cycles the nine emblems (`menu_clan_select_menu_loop` opens the
-//!   `ClanSelectMenu`; the same choice, one click instead of a screen).
+//! * The clan button opens the real `ClanSelectMenu` (`crate::ui::Screen::ClanSelect`,
+//!   the setup `draw_clan` screen): the eight cards with their emblems and names,
+//!   `Random`/`Cancel`/`?`/`Done`; `Done`/`Random` apply the pick through
+//!   [`NetworkMenuForm::apply_clan`] (`NetworkMenu::SetClans`).
 //! * The minimap is drawn from the `.WRL` planet map through
 //!   [`crate::setup::load_minimap`] (the oracle `Menu_LoadPlanetMinimap`).
 //! * Chat sends no packet here: the lobby chat packet 18 of the original belongs to

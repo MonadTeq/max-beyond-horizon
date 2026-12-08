@@ -25,7 +25,14 @@ pub fn draw_setup(
         SetupScreen::Options => draw_options(frame, menu, form, status, mouse),
         SetupScreen::Planet => draw_planet(frame, menu, form, status, mouse),
         SetupScreen::Players => draw_players(frame, menu, form, status, mouse),
-        SetupScreen::Clan => draw_clan(frame, menu, form, status, mouse),
+        SetupScreen::Clan => draw_clan(
+            frame,
+            menu,
+            form.clan_selection,
+            Some(form.clan_team),
+            status,
+            mouse,
+        ),
     }
 }
 
@@ -271,8 +278,13 @@ pub(crate) fn wrap_text(text: &str, width: i32) -> Vec<String> {
 /// Loads a planet minimap from `.WRL` the same way as
 /// `Menu_LoadPlanetMinimap` (`menu.cpp:663`).
 ///
-/// Returns 112×112 RGBA: the `.WRL` palette is divided by 4 (`palette[i] /= 4`),
-/// then each color is mapped into the window palette (`Color_MapColor(..., true)`).
+/// Returns 112×112 RGBA. The C++ palette is stored 6-bit:
+/// `Menu_LoadPlanetMinimap` divides the raw `.WRL` bytes by 4 (`menu.cpp:695-697`)
+/// and the 6-bit `WindowManager_ColorPalette` is divided by 4 on load
+/// (`window_manager.cpp:590-598`), so the `/4` cancels in `Color_MapColor`. This
+/// port keeps both sides at 8 bits (`UiPalette` is loaded from `FRAMEPIC` without
+/// the `*4`), so the raw `.WRL` channel is mapped directly — the exact 8-bit
+/// analogue of the C++ match.
 pub fn load_minimap(
     world_dir: &Path,
     world: usize,
@@ -303,9 +315,9 @@ pub fn load_minimap(
             let source_y = y * height / 112;
             let index = minimap[source_y * width + source_x] as usize;
             let rgb = [
-                colors[index * 3] / 4,
-                colors[index * 3 + 1] / 4,
-                colors[index * 3 + 2] / 4,
+                colors[index * 3],
+                colors[index * 3 + 1],
+                colors[index * 3 + 2],
             ];
             let rgba = palette.map_color(rgb).to_rgba();
             let base = (y * 112 + x) * 4;

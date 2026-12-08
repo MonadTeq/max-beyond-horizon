@@ -412,6 +412,52 @@ pub const CLAN_BUTTONS: [(PixelRect, &str, usize); 4] = [
     (PixelRect::new(514, 438, 109, 40), "Done", 6),
 ];
 
+/// A control of `ClanSelectMenu` (`clan_select_menu_controls`,
+/// `clanselectmenu.cpp:105-109`): eight cards, `Random`, `Cancel`, `?`, `Done`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClanControl {
+    /// One of the eight clan cards (`CLN1…CLN8`), index `0..7`.
+    Card(usize),
+    /// `Random` — no clan chosen (`TEAM_CLAN_RANDOM`).
+    Random,
+    /// `Cancel` — discard the pick and return.
+    Cancel,
+    /// `?` — the `CLAN_SETUP` help section.
+    Help,
+    /// `Done` — commit the highlighted card.
+    Done,
+}
+
+/// The `ClanSelectMenu` control under the point.
+pub fn clan_control_at(x: i32, y: i32) -> Option<ClanControl> {
+    if let Some(index) = CLAN_SLOTS.iter().position(|rect| rect.contains(x, y)) {
+        return Some(ClanControl::Card(index));
+    }
+
+    let index = CLAN_BUTTONS
+        .iter()
+        .position(|(rect, _, _)| rect.contains(x, y))?;
+
+    Some(match index {
+        0 => ClanControl::Random,
+        1 => ClanControl::Cancel,
+        2 => ClanControl::Help,
+        _ => ClanControl::Done,
+    })
+}
+
+/// The oracle control index of a `ClanSelectMenu` control
+/// (`clan_select_menu_controls` order: cards, `Random`, `Cancel`, `?`, `Done`).
+pub const fn clan_control_index(control: ClanControl) -> usize {
+    match control {
+        ClanControl::Card(index) => index,
+        ClanControl::Random => 8,
+        ClanControl::Cancel => 9,
+        ClanControl::Help => 10,
+        ClanControl::Done => 11,
+    }
+}
+
 /// Clan archetype description under the cards — `Clans::GetDescription`
 /// (`SC_CLANS` `description.en-US`), drawn by
 /// `ClanSelectMenu::DrawClanUpgrades` (`clanselectmenu.cpp:214-216`).
@@ -683,8 +729,10 @@ impl GameSetupForm {
     /// Loads the minimaps of the current planet group (if `.WRL` is on disk).
     ///
     /// The render order repeats `Menu_LoadPlanetMinimap` (`menu.cpp:663`):
-    /// the `.WRL` palette is divided by 4, each index is translated into the window palette
-    /// (`Color_MapColor` with a full scan).
+    /// each `.WRL` palette index is translated into the window palette
+    /// (`Color_MapColor` with a full scan). Both palettes are 8-bit here, so the
+    /// C++ `/4` normalisation of the 6-bit storage is not applied
+    /// ([`load_minimap`]).
     pub fn ensure_minimaps(&mut self, window_palette: Option<&crate::panels::UiPalette>) {
         let Some(palette) = window_palette else {
             return;

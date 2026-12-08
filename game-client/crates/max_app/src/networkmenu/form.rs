@@ -2,7 +2,7 @@
 //!
 //! Split from `networkmenu` under HR-2.2; behaviour-neutral.
 
-use max_core::enums::Planet;
+use max_core::enums::{Planet, TeamClan};
 use max_net::{CreateGameParams, GameInfo, LobbyGameSettings};
 
 use super::NO_NAME;
@@ -579,14 +579,23 @@ impl NetworkMenuForm {
         self.status = format!("Map: {}", self.world_name());
     }
 
-    /// `EventSelectClan`: the next clan emblem.
-    pub fn cycle_clan(&mut self) {
-        self.clan = (self.clan + 1) % CLAN_COUNT as u8;
+    /// `EventSelectClan` → `NetworkMenu::SetClans` (`networkmenu.cpp:388-393`,
+    /// `:741-749`): the pick applies to the player and, for a custom party, to
+    /// every team jar (the oracle assigns `team_clans[0..4]`).
+    pub fn apply_clan(&mut self, clan: TeamClan) {
+        self.clan = u8::from(clan);
 
-        if let Some(slot) = self.player_team {
-            self.slots[slot].clan = Some(self.clan);
+        for slot in &mut self.slots {
+            if slot.occupied() {
+                slot.clan = Some(self.clan);
+            }
         }
-        self.status = format!("Clan {}", self.clan);
+        self.status = format!("Clan: {}", crate::setup::clan_name(clan));
+    }
+
+    /// The current clan as the `TeamClan` value of the cell (`CLN0LOGO` — `Random`).
+    pub fn clan(&self) -> TeamClan {
+        TeamClan::try_from(self.clan).unwrap_or(TeamClan::Random)
     }
 
     /// The lines of the party settings window — `NetworkMenu::DrawTextWindow`

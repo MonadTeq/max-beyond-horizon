@@ -560,6 +560,19 @@ pub(crate) fn parse_assertion(rest: &str) -> Result<Assertion, String> {
             };
             Ok(Assertion::LobbyControl(control, state))
         }
+        "lobby-clan" => {
+            let clan = parse_u32(value, "assert lobby-clan")?;
+            let clan = u8::try_from(clan).map_err(|_| {
+                format!("assert lobby-clan: ожидалось 0..=8 (CLN0LOGO..CLN8LOGO), получено «{value}»")
+            })?;
+
+            if clan > 8 {
+                return Err(format!(
+                    "assert lobby-clan: ожидалось 0..=8 (CLN0LOGO..CLN8LOGO), получено «{value}»"
+                ));
+            }
+            Ok(Assertion::LobbyClan(clan))
+        }
         other => Err(format!(
             "assert: неизвестная проверка «{other}» (turn|team|units|screen|phase|notice|digest|victory|defeat|selected)"
         )),

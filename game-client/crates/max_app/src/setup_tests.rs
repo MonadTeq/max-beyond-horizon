@@ -378,6 +378,37 @@ fn clan_cancel_and_random_are_mechanics() {
     );
 }
 
+/// The clan screen controls follow `clan_select_menu_controls`
+/// (`clanselectmenu.cpp:105-109`): eight cards, then `Random`/`Cancel`/`?`/`Done`.
+#[test]
+fn clan_controls_match_the_cpp_layout() {
+    for (index, rect) in CLAN_SLOTS.iter().enumerate() {
+        assert_eq!(
+            clan_control_at(rect.ulx + 1, rect.uly + 1),
+            Some(ClanControl::Card(index))
+        );
+        assert_eq!(clan_control_index(ClanControl::Card(index)), index);
+    }
+
+    let bottom = [
+        (0, ClanControl::Random),
+        (1, ClanControl::Cancel),
+        (2, ClanControl::Help),
+        (3, ClanControl::Done),
+    ];
+
+    for (index, control) in bottom {
+        let rect = CLAN_BUTTONS[index].0;
+        assert_eq!(
+            clan_control_at(rect.ulx + rect.width / 2, rect.uly + rect.height / 2),
+            Some(control)
+        );
+        assert_eq!(clan_control_index(control), 8 + index);
+    }
+
+    assert_eq!(clan_control_at(0, 0), None);
+}
+
 /// `ClanSelectMenu::DrawClanUpgrades` (`clanselectmenu.cpp:165-220`): the
 /// archetype line is `Clans::GetDescription` of the `SC_CLANS` entry, and the
 /// bonus list walks `UNIT_START..UNIT_END` in resource order with the

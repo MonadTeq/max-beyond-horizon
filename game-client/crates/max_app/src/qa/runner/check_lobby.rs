@@ -59,6 +59,11 @@ impl QaRunner {
                     format!("lobby-control={}:{}", control.as_str(), actual.as_str()),
                 )
             }
+            Assertion::LobbyClan(expected) => self.expect(
+                form.clan == expected,
+                format!("lobby-clan={expected}"),
+                format!("lobby-clan={}", form.clan),
+            ),
             _ => unreachable!("check_lobby: не lobby-проверка"),
         }
     }

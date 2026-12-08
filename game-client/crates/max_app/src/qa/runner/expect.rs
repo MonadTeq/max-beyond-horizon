@@ -137,6 +137,7 @@ impl QaRunner {
             (Screen::CreateForm(_), ScreenName::CreateForm) => true,
             (Screen::MultiplayerMenu, ScreenName::MultiplayerMenu) => true,
             (Screen::NetworkMenu(_), ScreenName::NetworkMenu) => true,
+            (Screen::ClanSelect { .. }, ScreenName::Clan) => true,
             (Screen::NewGameMenu { .. }, ScreenName::NewGameMenu) => true,
             (Screen::MissionSelect(_), ScreenName::MissionSelect) => true,
             (Screen::Introduction(_), ScreenName::Introduction) => true,
@@ -167,6 +168,7 @@ impl QaRunner {
                     _ => false,
                 },
                 Screen::Preferences(_) => expected == ScreenName::Preferences,
+                Screen::ClanSelect { .. } => expected == ScreenName::Clan,
                 Screen::PreGame(flow) => match expected {
                     ScreenName::Mobilize => {
                         matches!(flow.stage, crate::pregame::PreGameStage::Mobilize(_))
@@ -188,6 +190,7 @@ impl QaRunner {
             Screen::CreateForm(_) => "CreateForm",
             Screen::MultiplayerMenu => "MultiplayerMenu",
             Screen::NetworkMenu(_) => "NetworkMenu",
+            Screen::ClanSelect { .. } => "Clan",
             Screen::NewGameMenu { .. } => "NewGameMenu",
             Screen::MissionSelect(_) => "MissionSelect",
             Screen::Introduction(_) => "Introduction",

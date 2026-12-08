@@ -287,6 +287,16 @@ impl QaRunner {
                             // `?` in the bottom row of all setup screens.
                             self.send(InputEvent::MouseClick(489, 458))?;
                         }
+                        Screen::ClanSelect { .. } => {
+                            if section != crate::helpmenu::HelpSection::Clan {
+                                return Err(format!(
+                                    "help {}: на экране выбора клана только CLAN_SETUP",
+                                    section.as_str()
+                                ));
+                            }
+                            // `?` in the bottom row of `ClanSelectMenu`.
+                            self.send(InputEvent::MouseClick(489, 458))?;
+                        }
                         Screen::PreGame(flow) => {
                             if !matches!(flow.stage, crate::pregame::PreGameStage::Mobilize(_))
                                 || section != crate::helpmenu::HelpSection::Cargo

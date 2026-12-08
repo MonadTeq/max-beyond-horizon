@@ -336,6 +336,23 @@ the two editors. Every button also acts on a click — the coordinates are
 | printable characters, `Backspace` | `TextEdit::ProcessKeyPress` | Edit the player name (control 0) or the chat line (control 18); `Enter` accepts, `Esc` drops the chat line | implemented | `APP ui/network.rs:70-110`; `ORACLE networkmenu.cpp:113-152,1245-1296` |
 | — | `↑`/`↓` | no binding in the original: the jars and the host rows are clicked | oracle | `ORACLE networkmenu.cpp:65-203` |
 
+### 3.8 The Clan selection menu (`CLANSEL`)
+
+`ClanSelectMenu` (`ORACLE clanselectmenu.cpp`), opened by the clan button of the
+Multiplayer Setup Menu (`EventSelectClan` → `menu_clan_select_menu_loop(0)`,
+`networkmenu.cpp:388-393`). The eight cards show the emblems with the clan names;
+`Done`/`Random` commit the pick, `Cancel` keeps the previous clan. The port keys
+mirror the oracle's control event codes (`clanselectmenu.hpp:59-79`), the buttons act
+on a click — `APP setup.rs` (`CLAN_SLOTS`/`CLAN_BUTTONS`).
+
+| Port key | Oracle key | The action | Status | Source |
+|---|---|---|---|---|
+| `Enter` | `GNW_KB_KEY_SHIFT_RETURN` | `Done` (control 11): commit the highlighted clan (`NetworkMenu::SetClans`) | implemented | `APP ui/network.rs` (`commit_clan_select`); `ORACLE clanselectmenu.hpp:79` |
+| `Esc` | `GNW_KB_KEY_SHIFT_ESCAPE` | `Cancel` (control 9): discard the pick and return to the lobby | implemented | `APP ui/network.rs` (`close_clan_select`); `ORACLE clanselectmenu.hpp:77` |
+| `?` † | `GNW_KB_KEY_SHIFT_DIVIDE` | `Help` (control 10): the `CLAN_SETUP` section | implemented | `APP ui/network.rs` (`open_clan_help`); `ORACLE clanselectmenu.hpp:78`, `clanselectmenu.cpp:100` |
+| click | — | a clan card `CLN1…CLN8` (controls 0…7) moves the selection; `Random` (control 8) clears it | implemented | `APP setup.rs` (`clan_control_at`); `ORACLE clanselectmenu.cpp:105-109` |
+| — | `↑`/`↓` | no binding in the original: the cards are a clicked radio group | oracle | `ORACLE clanselectmenu.cpp:71-73` |
+
 ---
 
 ## 4. Notes and divergences

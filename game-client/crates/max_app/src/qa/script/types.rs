@@ -427,6 +427,9 @@ pub enum Assertion {
     /// `assert lobby-control=start|ready:on|off|absent`: the `Start` (host) and the
     /// `Ready` (client) button states — `networkmenu.cpp:864-873`.
     LobbyControl(LobbyControl, LobbyControlState),
+    /// `assert lobby-clan=N`: the clan emblem index `0..8` (`player_clan`,
+    /// `networkmenu.cpp:291`; `0` — `CLN0LOGO`/"Random").
+    LobbyClan(u8),
 }
 
 /// The action button of the Multiplayer Setup Menu checked by `assert lobby-control`.

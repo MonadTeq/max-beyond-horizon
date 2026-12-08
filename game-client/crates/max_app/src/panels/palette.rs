@@ -74,7 +74,9 @@ impl UiPalette {
     /// the first minimum wins.
     ///
     /// Needed for planet minimaps: `Menu_LoadPlanetMinimap` converts the `.WRL`
-    /// colors (divided by 4) into the window palette with this call.
+    /// colors into the window palette with this call. Both palettes are 8-bit in the
+    /// port (`from_big_image`), so the target keeps the raw `.WRL` channel; the
+    /// C++ `/4` only normalises its 6-bit storage.
     pub fn map_color(&self, rgb: [u8; 3]) -> Rgba {
         let mut best = 0usize;
         let mut best_distance = i32::MAX;

@@ -237,34 +237,25 @@ impl GameSetupForm {
     }
     /// `ClanSelectMenu`: eight cards, Random/Cancel/?/Done.
     pub(crate) fn click_clan(&mut self, x: i32, y: i32) -> SetupTransition {
-        for (index, rect) in CLAN_SLOTS.iter().enumerate() {
-            if Self::inside(*rect, x, y) {
+        match clan_control_at(x, y) {
+            Some(ClanControl::Card(index)) => {
                 self.clan_selection = clan_from_index(index);
                 self.status = format!("Clan: {}", CLAN_NAMES[index]);
-                return SetupTransition::None;
+                SetupTransition::None
             }
-        }
-
-        for (rect, label, _resource) in CLAN_BUTTONS {
-            if !Self::inside(rect, x, y) {
-                continue;
+            Some(ClanControl::Random) => self.apply_random_clan(),
+            Some(ClanControl::Cancel) => {
+                self.screen = SetupScreen::Players;
+                self.status.clear();
+                SetupTransition::None
             }
-            return match label {
-                "Random" => self.apply_random_clan(),
-                "Cancel" => {
-                    self.screen = SetupScreen::Players;
-                    self.status.clear();
-                    SetupTransition::None
-                }
-                "Done" => self.apply_clan(),
-                _ => {
-                    // `ClanSelectMenu::EventHelp` → `CLAN_SETUP`.
-                    SetupTransition::Help(crate::helpmenu::HelpSection::Clan)
-                }
-            };
+            Some(ClanControl::Done) => self.apply_clan(),
+            Some(ClanControl::Help) => {
+                // `ClanSelectMenu::EventHelp` → `CLAN_SETUP`.
+                SetupTransition::Help(crate::helpmenu::HelpSection::Clan)
+            }
+            None => SetupTransition::None,
         }
-
-        SetupTransition::None
     }
     /// `ChoosePlayerMenu::EventSelectHuman` for a single game: «Human» on
     /// another slot copies the flag, the previous human gets the new slot's type.

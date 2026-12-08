@@ -192,6 +192,29 @@ impl Screen {
                     Rgba::rgb(232, 236, 244),
                 );
             }
+            Self::ClanSelect { selection, .. } => {
+                if let (Some(menu_assets), true) = (menu_assets, native_frame) {
+                    // `ClanSelectMenu`: the setup clan screen; the team line is a
+                    // `ChoosePlayerMenu` context line and is not drawn here.
+                    crate::setup::draw_clan(
+                        buffer,
+                        menu_assets,
+                        *selection,
+                        None,
+                        view.status,
+                        mouse,
+                    );
+                    return;
+                }
+                buffer.fill(Rgba::rgb(12, 14, 18));
+                draw_text_line(
+                    buffer,
+                    12,
+                    12,
+                    "Clan selection uses the original 640x480 frame",
+                    Rgba::rgb(232, 236, 244),
+                );
+            }
             Self::Introduction(screen) => {
                 if let (Some(menu_assets), true) = (menu_assets, native_frame) {
                     screen.draw(buffer, menu_assets);
@@ -344,6 +367,8 @@ impl Screen {
                 .position(|button| button.rect.contains(x, y))
                 .map(|index| index as u32),
             Self::NetworkMenu(_) => self.network_menu_control_at(x, y),
+            Self::ClanSelect { .. } => crate::setup::clan_control_at(x, y)
+                .map(|control| 5000 + crate::setup::clan_control_index(control) as u32),
             Self::JoinList { .. } => menu::join_button_at(x, y).map(|_| {
                 1000 + menu::JOIN_BUTTONS
                     .iter()

@@ -353,6 +353,16 @@ pub enum Screen {
     /// the party settings, the four team jars, the chat bars and the `Start`/`Ready`
     /// gate of both transports (host and join share one screen).
     NetworkMenu(Box<crate::networkmenu::NetworkMenuForm>),
+    /// `ClanSelectMenu` (`clanselectmenu.cpp`), opened by the `NetworkMenu` clan
+    /// button (`EventSelectClan` → `menu_clan_select_menu_loop`): the eight clan
+    /// cards with their emblems and names, `Random`/`Cancel`/`?`/`Done`.
+    ClanSelect {
+        /// The screen under the clan selection (the Multiplayer Setup Menu).
+        screen: Box<Screen>,
+        /// The highlighted clan card (`team_clan_selection`; `Random` — no card
+        /// pressed).
+        selection: max_core::enums::TeamClan,
+    },
     /// `Introduction` (`Movie_PlayIntro`): MVE video `INTROFLC` (`maxint.mve`).
     Introduction(intro::IntroScreen),
     /// `Credits` (`menu_credits_menu_loop`): credits scrolling over `CREDITS`.

@@ -385,18 +385,27 @@ fn the_create_parameters_carry_the_party_settings() {
 }
 
 #[test]
-fn the_clan_button_cycles_the_nine_emblems() {
+fn the_clan_pick_applies_to_the_player_and_every_occupied_jar() {
     let mut form = host_form();
 
-    assert_eq!(form.clan, 0);
-    form.cycle_clan();
-    assert_eq!(form.clan, 1);
-    assert_eq!(form.slots[0].clan, Some(1));
+    assert_eq!(form.clan(), TeamClan::Random);
+    assert_eq!(form.slots[0].clan, Some(0));
 
-    for _ in 0..(CLAN_COUNT - 1) {
-        form.cycle_clan();
-    }
-    assert_eq!(form.clan, 0);
+    form.apply_clan(TeamClan::Musashi);
+
+    assert_eq!(form.clan, 5);
+    assert_eq!(form.clan(), TeamClan::Musashi);
+    assert_eq!(form.slots[0].clan, Some(5), "the seated player picks it up");
+
+    // A jar taken after the pick inherits the chosen clan.
+    assert!(form.seat(1));
+    assert_eq!(form.slots[1].clan, Some(5));
+
+    // `Random` is not a regular cycle step: it is its own value again. The pick
+    // follows the occupied jar (`seat(1)` moved the player out of jar 0).
+    form.apply_clan(TeamClan::Random);
+    assert_eq!(form.clan(), TeamClan::Random);
+    assert_eq!(form.slots[1].clan, Some(0));
 }
 
 /// The screen really draws on the `MULTGAME` resources when the game data is present.

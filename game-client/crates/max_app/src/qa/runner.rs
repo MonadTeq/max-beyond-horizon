@@ -353,7 +353,8 @@ impl QaRunner {
             Assertion::LobbyMode(..)
             | Assertion::LobbyPlayers(..)
             | Assertion::LobbyJar(..)
-            | Assertion::LobbyControl(..) => self.check_lobby(assertion),
+            | Assertion::LobbyControl(..)
+            | Assertion::LobbyClan(..) => self.check_lobby(assertion),
         }
     }
 

@@ -1139,3 +1139,44 @@ their own golden set (`qa/golden/network-menu/`), checked by
 scenario); `qa_golden_check ../qa/out/network-menu ../qa/golden/network-menu`
 **3/3 exit 0**; the root `visual-screens` set keeps all its remaining benchmarks
 unchanged (no menu screen of it was re-shot).
+
+## 2026-12-08 — the NetworkMenu minimap brightness and the clan screen
+
+**Diagnosis.** The two defects of `docs/analysis/network-screens-oracle.md` §6. The
+minimap one is a **port bug, not a divergence**: `setup::load_minimap` divided the
+8-bit `.WRL` palette by 4 and fed the 6-bit result to the 8-bit `UiPalette`, so the
+target snapped to the darkest palette region (the `/4` only normalises the C++
+6-bit storage — `menu.cpp:695-704`, `window_manager.cpp:590-598`, `color.cpp:80-84`;
+both sides of the C++ match are 6-bit). The clan one is a **missing screen**: the
+clan button cycled the nine emblems instead of opening `ClanSelectMenu`
+(`networkmenu.cpp:388-393` → `menu.cpp:1669-1726`).
+
+**Fix.** The minimap maps the raw 8-bit channel. The clan button opens
+`Screen::ClanSelect` — the setup `ClanSelectMenu` (eight cards with emblems and
+names, the `DrawClanUpgrades` description/bonuses, `Random`/`Cancel`/`?`/`Done`) —
+and `Done`/`Random` apply the pick to the player and every occupied jar
+(`NetworkMenu::SetClans`).
+
+### Re-pinned frames (deliberate; the only pixels that changed are the minimap slots)
+
+| Frame | Was | Became | Reason |
+|---|---|---|---|
+| `planet.png` | 0 px (`ok`) | 75 054 px (24.432 %), max Δ=204 | the six `PlanetSelectMenu` minimaps are now at full brightness (the same `load_minimap`) |
+| `network-menu/network-menu-host.png` | 0 px (`ok`) | 12 543 px (4.083 %), max Δ=195 | the 112×112 `.WRL` preview behind `Maps`/`Load`/`Scenarios` |
+| `network-menu/network-menu-join.png` | 0 px (`ok`) | 12 543 px (4.083 %), max Δ=195 | the same preview in the joined party view |
+| `network-menu/network-menu-join-search.png` | 0 px | 0 px | the host list has no preview — unchanged |
+
+### New frames
+
+| Frame | What it shows | Oracle |
+|---|---|---|
+| `network-menu/network-menu-clan.png` | `ClanSelectMenu`: the eight cards with the emblems and the clan names, `Random`/`Cancel`/`?`/`Done` | `clanselectmenu.cpp:141-163` |
+| `network-menu/network-menu-clan-selected.png` | the Musashi card pressed (green name) and its description/bonus block | `clanselectmenu.cpp:71-73,165-220` |
+| `network-menu/network-menu-host-clan.png` | back in the lobby after `Done`: the clan emblem in control 1 is Musashi | `networkmenu.cpp:212-227` |
+
+**Gate.** `qa_run network-menu` PASS (6 frames, 0 simulation frames);
+`qa_run visual-screens` PASS; `qa_golden_check ../qa/out/network-menu
+../qa/golden/network-menu` — **6/6, 0 px**; `qa_golden_check
+../qa/out/visual-screens ../qa/golden` — exit 0, `planet.png` **0 px**, the
+pre-existing sub-threshold drifts (`game`/`landing`/`new-game-tips`/…, ≤0.342 %)
+unchanged. No oracle, simulation, CRC pin or test bank was changed.

@@ -6,6 +6,7 @@ use super::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use max_core::enums::TeamClan;
 use max_net::GameStatus;
 
 use crate::AppConfig;
@@ -357,6 +358,89 @@ fn create_failure_keeps_the_form_and_reports_status() {
     assert_eq!(transition, Transition::None);
     assert!(matches!(screen, Screen::CreateForm(_)));
     assert!(ctx.status.contains("horizon down"));
+}
+
+#[test]
+fn the_clan_button_opens_the_clan_select_screen_and_done_commits() {
+    let (mut ctx, _log) = context(Vec::new(), None);
+    let mut screen = Screen::NetworkMenu(Box::new(crate::networkmenu::NetworkMenuForm::host(
+        "Commander",
+        0,
+        crate::networkmenu::default_party_settings(),
+    )));
+
+    let clan_button = crate::networkmenu::CLAN_BUTTON;
+
+    click(
+        &mut screen,
+        &mut ctx,
+        clan_button.ulx + clan_button.width / 2,
+        clan_button.uly + clan_button.height / 2,
+    );
+
+    let Screen::ClanSelect { selection, .. } = &screen else {
+        panic!("the clan button must open ClanSelectMenu");
+    };
+    assert_eq!(*selection, TeamClan::Random);
+
+    // The fifth card is Musashi (`CLN1…CLN8` order).
+    let card = crate::setup::CLAN_SLOTS[4];
+
+    click(
+        &mut screen,
+        &mut ctx,
+        card.ulx + card.width / 2,
+        card.uly + card.height / 2,
+    );
+
+    let Screen::ClanSelect { selection, .. } = &screen else {
+        panic!("a card click only moves the selection");
+    };
+    assert_eq!(*selection, TeamClan::Musashi);
+
+    let done = crate::setup::CLAN_BUTTONS[3].0;
+
+    click(
+        &mut screen,
+        &mut ctx,
+        done.ulx + done.width / 2,
+        done.uly + done.height / 2,
+    );
+
+    let Screen::NetworkMenu(form) = &screen else {
+        panic!("Done must return to the Multiplayer Setup Menu");
+    };
+    assert_eq!(form.clan(), TeamClan::Musashi);
+    assert_eq!(form.slots[0].clan, Some(5));
+
+    // Cancel discards the new card click: `team_clan` stays as it was read.
+    click(
+        &mut screen,
+        &mut ctx,
+        clan_button.ulx + clan_button.width / 2,
+        clan_button.uly + clan_button.height / 2,
+    );
+    let first = crate::setup::CLAN_SLOTS[0];
+
+    click(
+        &mut screen,
+        &mut ctx,
+        first.ulx + first.width / 2,
+        first.uly + first.height / 2,
+    );
+    let cancel = crate::setup::CLAN_BUTTONS[1].0;
+
+    click(
+        &mut screen,
+        &mut ctx,
+        cancel.ulx + cancel.width / 2,
+        cancel.uly + cancel.height / 2,
+    );
+
+    let Screen::NetworkMenu(form) = &screen else {
+        panic!("Cancel must return to the Multiplayer Setup Menu");
+    };
+    assert_eq!(form.clan(), TeamClan::Musashi);
 }
 
 #[test]
