@@ -100,7 +100,13 @@ impl crate::audio::AudioBackend for CountingBackend {
 
 fn context(games: Vec<GameInfo>, created: Option<GameInfo>) -> (UiContext, Rc<RefCell<MockLog>>) {
     let (client, log) = MockClient::new(games, created);
-    (UiContext::new(Box::new(client), 512, 384), log)
+    let mut ctx = UiContext::new(Box::new(client), 512, 384);
+
+    // Deterministic join list: the mock Horizon table is the only source (port 0
+    // disables the live packet-28 beacon, so a host on the machine cannot leak in).
+    ctx.discovery_port = 0;
+
+    (ctx, log)
 }
 
 fn key(screen: &mut Screen, ctx: &mut UiContext, key: Key) -> Transition {
@@ -317,6 +323,7 @@ fn create_form_creates_a_game_and_enters_the_session_with_mock_client() {
         Transition::StartSession(SessionRequest {
             game_id: "created-1".to_string(),
             password: None,
+            endpoint: None,
         })
     );
     assert_eq!(
@@ -325,6 +332,7 @@ fn create_form_creates_a_game_and_enters_the_session_with_mock_client() {
             request: SessionRequest {
                 game_id: "created-1".to_string(),
                 password: None,
+                endpoint: None,
             }
         }
     );
@@ -488,6 +496,7 @@ fn join_lobby_lists_hosts_and_enters_the_session_with_keyboard() {
         Transition::StartSession(SessionRequest {
             game_id: "g2".to_string(),
             password: None,
+            endpoint: None,
         })
     );
     assert!(matches!(screen, Screen::InSession { .. }));
@@ -915,6 +924,7 @@ fn all_screens_render_without_panics() {
             request: SessionRequest {
                 game_id: "g1".to_string(),
                 password: None,
+                endpoint: None,
             },
         },
     ];
@@ -945,6 +955,7 @@ fn all_screens_render_without_panics() {
         request: SessionRequest {
             game_id: "g1".to_string(),
             password: None,
+            endpoint: None,
         },
     };
     let mut small = RgbaBuffer::new(64, 32);
@@ -1021,4 +1032,299 @@ fn menu_button_click_triggers_menu_sound() {
     );
     assert_eq!(*calls.lock().expect("lock"), 1, "клик должен озвучиваться");
     assert_eq!(ctx.audio.plays(), 1);
+}
+
+// ---------------------------------------------------------------------------
+// Live P2P host/join from the Multiplayer Setup Menu
+// ---------------------------------------------------------------------------
+
+use std::net::{Ipv4Addr, UdpSocket};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::net::{run_network, DirectEndpoint, NetworkOptions};
+use crate::networkmenu::{LobbyAttachment, NetworkMenuMode, TeamSlotKind, TEXT_WINDOW};
+
+/// A file that always exists in the checkout: the discovery/lobby tests need only
+/// a stable handshake hash, not the real game data.
+fn hash_config() -> AppConfig {
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut config = AppConfig::default();
+
+    config.max_res = manifest.join("Cargo.toml");
+    config.patches_res = manifest.join("README.md");
+    config
+}
+
+/// A free (ENet, discovery) UDP port pair. The ports are probed by binding both,
+/// so the pair is available when [`LiveHostLobby::start`] takes it.
+fn free_udp_port_pair() -> (u16, u16) {
+    let offset = u16::try_from((std::process::id() % 2_000) * 10).unwrap_or(0);
+    let base = 34_000u16.saturating_add(offset);
+    for port in base..base.saturating_add(200) {
+        let enet = UdpSocket::bind((Ipv4Addr::LOCALHOST, port));
+        let discovery = UdpSocket::bind((Ipv4Addr::LOCALHOST, port + 1));
+
+        if let (Ok(enet), Ok(discovery)) = (enet, discovery) {
+            drop(enet);
+            drop(discovery);
+
+            return (port, port + 1);
+        }
+    }
+    panic!("no free UDP port pair for the live lobby test");
+}
+
+fn network_context(config: AppConfig, port: u16, discovery: u16, name: &str) -> UiContext {
+    let (client, _) = MockClient::new(Vec::new(), None);
+    let mut ctx = UiContext::new(Box::new(client), 640, 480);
+
+    ctx.config = config;
+    ctx.host_address = "127.0.0.1".to_string();
+    ctx.host_port = port;
+    ctx.discovery_port = discovery;
+    ctx.player_name = name.to_string();
+    ctx.preferences.player_name = name.to_string();
+
+    ctx
+}
+
+/// `MainMenu` → `Multiplayer Menu` → `Host Network Game` (`menu.cpp:2450`).
+fn open_host_screen(ctx: &mut UiContext) -> Screen {
+    let mut screen = Screen::MainMenu;
+
+    key(&mut screen, ctx, Key::Down);
+    key(&mut screen, ctx, Key::Enter);
+    char(&mut screen, ctx, 'h');
+
+    screen
+}
+
+/// `MainMenu` → `Multiplayer Menu` → `Join Network Game` (`menu.cpp:2461`).
+fn open_join_screen(ctx: &mut UiContext) -> Screen {
+    let mut screen = Screen::MainMenu;
+
+    key(&mut screen, ctx, Key::Down);
+    key(&mut screen, ctx, Key::Enter);
+    char(&mut screen, ctx, 'j');
+
+    screen
+}
+
+/// `Start` on the party screen binds the live P2P host lobby and starts the
+/// packet-28 beacon (`NetworkMenu::EventStart` → `Remote_Lobby`).
+#[test]
+fn start_on_the_host_screen_binds_a_live_p2p_lobby() {
+    let (port, discovery) = free_udp_port_pair();
+    let mut ctx = network_context(hash_config(), port, discovery, "Commander");
+    let mut screen = open_host_screen(&mut ctx);
+
+    let Screen::NetworkMenu(form) = &screen else {
+        panic!("Host Network Game must open the Multiplayer Setup Menu");
+    };
+    assert_eq!(form.attachment, LobbyAttachment::Party);
+    assert!(form.start_enabled(), "the party is created by the host");
+
+    let transition = key(&mut screen, &mut ctx, Key::Enter);
+
+    assert_eq!(transition, Transition::None);
+    let host = ctx.live_host.as_ref().expect("a live host lobby");
+    assert_eq!(host.endpoint().port, port);
+    assert!(
+        host.discovery_error().is_none(),
+        "the discovery beacon must bind: {:?}",
+        host.discovery_error()
+    );
+
+    let Screen::NetworkMenu(form) = &screen else {
+        panic!("the host stays on the party screen");
+    };
+    assert_eq!(form.attachment, LobbyAttachment::Live);
+    assert_eq!(form.slot_kind(0), TeamSlotKind::Player);
+    assert_eq!(form.slots[0].name, "Commander");
+    // One player: `IsAllowedToStartGame` keeps `Start` disabled until a guest is
+    // seated and READY.
+    assert!(!form.start_enabled());
+    assert!(ctx.status.contains("Hosting"));
+}
+
+/// The live lobby answers a packet-28 query with its packet-44 announce, and the
+/// join screen lists the host from that live discovery round (no Horizon).
+#[test]
+fn the_join_list_lists_the_live_host_from_packet_28() {
+    let (port, discovery) = free_udp_port_pair();
+    let mut host_ctx = network_context(hash_config(), port, discovery, "Commander");
+    let mut host_screen = open_host_screen(&mut host_ctx);
+
+    key(&mut host_screen, &mut host_ctx, Key::Enter);
+    let expected = host_ctx
+        .live_host
+        .as_ref()
+        .expect("live host")
+        .settings()
+        .clone();
+
+    // The host lobby pumps on a worker thread while the join screen runs its
+    // blocking discovery round on this thread.
+    let mut host = host_ctx.live_host.take().expect("live host");
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_thread = Arc::clone(&stop);
+    let worker = std::thread::spawn(move || {
+        while !stop_thread.load(Ordering::Relaxed) {
+            host.pump();
+        }
+
+        host
+    });
+
+    // The beacon itself: a raw packet-28 round against the discovery port.
+    let discovered = max_net::discovery::discover_on(
+        discovery,
+        &[Ipv4Addr::LOCALHOST],
+        Duration::from_millis(500),
+    )
+    .expect("discovery round");
+
+    assert_eq!(discovered.len(), 1, "{discovered:?}");
+    assert_eq!(discovered[0].host_name, "Commander");
+    assert_eq!(discovered[0].port, port);
+    assert_eq!(discovered[0].players, 1);
+
+    let mut join_ctx = network_context(hash_config(), 0, discovery, "Guest");
+    let mut join_screen = open_join_screen(&mut join_ctx);
+
+    let Screen::NetworkMenu(form) = &join_screen else {
+        panic!("Join Network Game must open the Multiplayer Setup Menu");
+    };
+    assert_eq!(form.mode, NetworkMenuMode::Join);
+    assert_eq!(form.hosts.len(), 1, "the join list came from packet 28");
+    assert_eq!(form.hosts[0].name, "Commander");
+    assert_eq!(form.hosts[0].players, 1);
+    assert_eq!(
+        form.hosts[0]
+            .endpoint
+            .as_ref()
+            .map(|endpoint| endpoint.port),
+        Some(port)
+    );
+
+    // A click on the row runs 28 → 44 → 29 → 30 and shows the host's party: the
+    // guest is seated in the free jar and `Ready` is enabled.
+    click(
+        &mut join_screen,
+        &mut join_ctx,
+        TEXT_WINDOW.ulx + 10,
+        TEXT_WINDOW.uly + 2,
+    );
+
+    let Screen::NetworkMenu(form) = &join_screen else {
+        panic!("the click must synchronise the lobby");
+    };
+    assert!(form.shows_party(), "the party view replaced the host list");
+    assert!(form.ready_enabled(), "the guest is ready to enter");
+    assert_eq!(form.player_team, Some(1), "the host holds jar 0");
+    assert_eq!(form.slot_kind(0), TeamSlotKind::Remote);
+    assert_eq!(form.slots[0].name, "Commander");
+    assert_eq!(form.slots[1].name, "Guest");
+    assert_eq!(form.settings, expected, "packet-30 settings of the host");
+    assert_eq!(
+        form.request
+            .as_ref()
+            .and_then(|request| request.endpoint.as_ref()),
+        Some(&DirectEndpoint {
+            host: Ipv4Addr::LOCALHOST.to_string(),
+            port,
+        })
+    );
+
+    stop.store(true, Ordering::Relaxed);
+    host_ctx.live_host = Some(worker.join().expect("host worker"));
+}
+
+/// Both READY → the host's `Start` passes the oracle gate and the ordinary
+/// network loop runs with the UI: one turn, zero desyncs, equal shared digests.
+#[test]
+fn both_ready_and_start_enter_the_ordinary_network_loop_from_the_screen() {
+    let (port, discovery) = free_udp_port_pair();
+    let mut host_ctx = network_context(hash_config(), port, discovery, "Commander");
+    let mut host_screen = open_host_screen(&mut host_ctx);
+
+    key(&mut host_screen, &mut host_ctx, Key::Enter);
+    let mut host = host_ctx.live_host.take().expect("live host");
+    let guest_config = hash_config();
+    let guest_endpoint = DirectEndpoint {
+        host: Ipv4Addr::LOCALHOST.to_string(),
+        port,
+    };
+    let guest = std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .worker_threads(2)
+            .build()
+            .expect("guest runtime");
+        let mut app = crate::App::new(guest_config);
+        let options = NetworkOptions {
+            endpoint: Some(guest_endpoint),
+            max_turns: 1,
+            lobby_timeout: Duration::from_secs(30),
+            ..NetworkOptions::default()
+        };
+
+        runtime.block_on(run_network(&mut app, &options))
+    });
+
+    // Pump the host until the guest is seated and READY (its packet 35). The guest
+    // thread blocks in `run_lobby` on packet 34 meanwhile.
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        host.pump();
+
+        if host.lobby_status().ready_players >= 2 {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the guest did not become READY within 15 s (players={})",
+            host.lobby_status().ready_players
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    host_ctx.live_host = Some(host);
+
+    // The UI's own START gate (`IsAllowedToStartGame`) and the entry into the
+    // match, exactly as the frame loop drives them.
+    if let Screen::NetworkMenu(form) = &mut host_screen {
+        host_ctx
+            .live_host
+            .as_ref()
+            .expect("live host")
+            .sync_form(form);
+    }
+    let Screen::NetworkMenu(form) = &host_screen else {
+        panic!("host screen");
+    };
+    assert!(form.start_enabled(), "two READY players enable Start");
+    assert!(form.is_allowed_to_start_game());
+
+    let transition = key(&mut host_screen, &mut host_ctx, Key::Enter);
+
+    assert_eq!(transition, Transition::None);
+    let game = host_ctx.host_game.take().expect("lobby reached packet 34");
+    assert_eq!(game.lobby().team_nodes, [10, 11, 0, 0]);
+    assert!(matches!(host_screen, Screen::InSession { .. }));
+
+    // The host's own match (H3) — the same generic loop, one turn.
+    let host_report = game.run_to_turn_limit(1, None).expect("host game loop");
+
+    let guest_report = guest.join().expect("guest thread").expect("guest run");
+
+    assert_eq!(host_report.desyncs, 0);
+    assert_eq!(guest_report.desyncs, 0);
+    assert_eq!(
+        host_report.shared, guest_report.shared,
+        "host and guest must share the final state digest"
+    );
+    assert!(host_report.turns_finished >= 1);
+    assert!(guest_report.turns_finished >= 1);
 }

@@ -26,6 +26,11 @@ impl QaRunner {
 
         let mut ctx = UiContext::new(Box::new(QaMenuClient), 640, 480);
         ctx.player_name = "Commander".to_string();
+        // The QA driver is transport-free: the packet-28 discovery round is
+        // disabled (port 0) and the join list is the deterministic `QaMenuClient`
+        // table, so a host running on the developer machine cannot change a golden
+        // frame or a script assertion.
+        ctx.discovery_port = 0;
         // Golden 1:1: the headless driver has no window, so the presentation is
         // pinned explicitly to pixel-perfect (`S = 1`) instead of the HD launch
         // default. The Setup dialog screenshots (`preferences.qa`) therefore keep
@@ -195,6 +200,7 @@ impl QaRunner {
                     request: SessionRequest {
                         game_id: "local".to_string(),
                         password: None,
+                        endpoint: None,
                     },
                 };
                 self.ctx.status = String::new();
@@ -252,6 +258,7 @@ impl QaRunner {
                             request: SessionRequest {
                                 game_id: "local".to_string(),
                                 password: None,
+                                endpoint: None,
                             },
                         };
                     }
@@ -690,6 +697,7 @@ impl QaRunner {
             request: SessionRequest {
                 game_id: "local".to_string(),
                 password: None,
+                endpoint: None,
             },
         };
         self.ctx.status = String::new();

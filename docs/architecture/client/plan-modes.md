@@ -172,9 +172,12 @@ occupies two lines.
 (the new screen `Screen::MultiplayerMenu` in `max_app/src/ui.rs`, the layout
 1:1: `MAINPIC`, the title `Multiplayer Menu` at (236,145), the buttons `BLANK_*` 200×29
 at x=385 y=175/210/280/315/350 and `Cancel` `SBLNK_*` 100×30 at (435,420)).
-`Host Network Game` opens the existing Horizon game-creation form,
-`Join Network Game` — the list of games; the scenarios and loading a hot-seat are
-not ported yet (the buttons print the status).
+`Host Network Game` opens the Multiplayer Setup Menu in host mode
+(`Screen::NetworkMenu`, `networkmenu.rs`), `Join Network Game` — the same screen in
+join mode with the live packet-28/44 discovery list; `Start` on the host screen
+binds the live P2P lobby, `Ready` on a joined host enters the match
+(`docs/analysis/network-screens-oracle.md` §5/§5.1). The scenarios and loading a
+hot-seat are not ported yet (the buttons print the status).
 
 **Setup** (`max_app/src/setup.rs`) — the same three screens, but
 `is_single_player = false` (`GameSetupForm::hot_seat()`):

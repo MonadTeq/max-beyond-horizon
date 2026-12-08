@@ -233,6 +233,7 @@ pub(crate) fn handle_window_events(
                             request: SessionRequest {
                                 game_id: "local".to_string(),
                                 password: None,
+                                endpoint: None,
                             },
                         };
                         // `GameManager_LandingSequence.OpenPanel()`
@@ -328,6 +329,7 @@ pub(crate) fn handle_window_events(
                                     request: SessionRequest {
                                         game_id: "local".to_string(),
                                         password: None,
+                                        endpoint: None,
                                     },
                                 };
                                 // `GameManager_LandingSequence.OpenPanel()`

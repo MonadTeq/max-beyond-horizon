@@ -96,11 +96,14 @@ use crate::{App, AppConfig, AppDigest};
 // modules (HR-2.2); their items are re-exported below, so the
 // `crate::host::*` paths are unchanged.
 mod handlers;
+mod live;
 mod run;
 mod session;
 
 // Re-exports of the moved items keep the crate paths unchanged.
+pub use self::live::{LiveHostGame, LiveHostLobby, LIVE_HOST_START_TIMEOUT};
 pub use self::run::run_host;
+pub use self::run::run_host_game_with_sink;
 pub use self::run::run_host_lobby;
 
 /// Node id of the host (`NetworkMenu::player_node`, `Randomizer(31991)+10` in C++).
@@ -349,6 +352,11 @@ pub struct HostLobby {
     setup_sent: bool,
     pending_acks: Vec<u32>,
     start_sent: bool,
+    /// `Start` must be pressed by the host (`NetworkMenu::EventStart`); the
+    /// headless `--host` run requests it as soon as `IsAllowedToStartGame` holds.
+    manual_start: bool,
+    /// The host pressed `Start` in a [`Self::manual_start`] lobby.
+    start_requested: bool,
 }
 
 impl HostLobby {
@@ -375,12 +383,19 @@ impl HostLobby {
             setup_sent: false,
             pending_acks: Vec::new(),
             start_sent: false,
+            manual_start: false,
+            start_requested: false,
         }
     }
 
     /// Host node id (`Remote_NetworkMenu->player_node`).
     pub const fn host_node(&self) -> u16 {
         self.host_node
+    }
+
+    /// Host player name (the packet-44 announce and the roster `NetNode.name`).
+    pub fn host_name(&self) -> &str {
+        &self.host_name
     }
 
     /// Host team slot.
@@ -413,6 +428,41 @@ impl HostLobby {
     /// four jars of the Multiplayer Setup Menu).
     pub fn roster(&self) -> [(u16, WireName); MAX_PLAYERS] {
         std::array::from_fn(|slot| (self.team_nodes[slot], self.team_names[slot]))
+    }
+
+    /// The READY flag of every jar (`NetworkMenu::team_jar_in_use`, packet 35).
+    ///
+    /// The host's own jar is always in use; a guest jar is in use once the guest
+    /// sent `TeamSelect { ready: true }`. `IsAllowedToStartGame` rejects an
+    /// occupied jar that is not in use (`networkmenu.cpp:875-887`).
+    pub fn roster_ready(&self) -> [bool; MAX_PLAYERS] {
+        std::array::from_fn(|slot| {
+            let node = self.team_nodes[slot];
+            if node == 0 {
+                false
+            } else if node == self.host_node {
+                true
+            } else {
+                self.peers
+                    .iter()
+                    .any(|peer| peer.node == node && peer.ready)
+            }
+        })
+    }
+
+    /// Whether `Start` waits for the host (`NetworkMenu::EventStart`).
+    pub const fn is_manual_start(&self) -> bool {
+        self.manual_start
+    }
+
+    /// Makes the lobby wait for [`Self::request_start`] instead of broadcasting
+    /// packet 32 as soon as the READY condition holds.
+    ///
+    /// The headless `--host` run keeps the automatic behaviour (it has no Start
+    /// button); the Multiplayer Setup Menu of the port sets the manual mode, so the
+    /// host presses `Start` exactly like `EventStart` in the oracle.
+    pub fn set_manual_start(&mut self, manual: bool) {
+        self.manual_start = manual;
     }
 
     /// Snapshot for logs and the final report.

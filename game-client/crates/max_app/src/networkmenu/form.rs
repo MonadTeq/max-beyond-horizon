@@ -3,12 +3,16 @@
 //! Split from `networkmenu` under HR-2.2; behaviour-neutral.
 
 use max_core::enums::{Planet, TeamClan};
-use max_net::{CreateGameParams, GameInfo, LobbyGameSettings};
+use max_net::{CreateGameParams, LobbyGameSettings};
 
 use super::NO_NAME;
 use super::*;
 use crate::net::LobbyInfo;
 use crate::ui::SessionRequest;
+
+mod slots;
+
+pub use self::slots::{slot_kind, LobbyHost, TeamSlot, TeamSlotKind};
 
 /// Four team jars in the original (`TRANSPORT_MAX_TEAM_COUNT`).
 pub const TEAM_SLOTS: usize = 4;
@@ -38,80 +42,11 @@ pub enum NetworkMenuMode {
 /// gate (`NetworkMenu::is_allowed_to_start_game` vs "create the party now").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LobbyAttachment {
-    /// The party is being defined by the host (`CreateGame`); no live lobby exists yet.
+    /// The party is defined by the host before the live lobby exists: `Start`
+    /// binds the P2P server ([`crate::host::LiveHostLobby`]).
     Party,
     /// The state is a live lobby (`HostLobby`/`LobbyInfo`, packets 28…36).
     Live,
-}
-
-/// What occupies a team jar (`NetworkMenu::team_nodes`/`team_jar_in_use`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TeamSlotKind {
-    /// No node, no name: the oracle's `CH_NON_U` free jar.
-    Closed,
-    /// The local player (`team_nodes[i] == player_node`).
-    Player,
-    /// Another human (`CH_HUM_D`, a remote node above the computer range).
-    Remote,
-    /// A computer seat — the oracle reserves nodes `1..=4` for computers
-    /// (`CH_CMP_D`, `networkmenu.cpp:1150-1154`).
-    Computer,
-}
-
-/// One team jar: the slot number, the name, the clan and the occupant type.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TeamSlot {
-    /// Occupant type.
-    pub kind: TeamSlotKind,
-    /// Player name drawn above the jar (`team_names[i]`).
-    pub name: String,
-    /// Clan of the seat (`team_clans[i]`, `None` — not chosen).
-    pub clan: Option<u8>,
-}
-
-impl TeamSlot {
-    /// A free jar (`CH_NON_U`).
-    pub fn closed() -> Self {
-        Self {
-            kind: TeamSlotKind::Closed,
-            name: String::new(),
-            clan: None,
-        }
-    }
-
-    /// The jar holds a node (`team_nodes[i] != 0`).
-    pub const fn occupied(&self) -> bool {
-        !matches!(self.kind, TeamSlotKind::Closed)
-    }
-}
-
-/// One row of the join list — the original `Remote_Hosts` entry (packet 28/44).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LobbyHost {
-    /// Host name drawn in the row (`NetNode::name`).
-    pub name: String,
-    /// Players in the party.
-    pub players: u32,
-    /// Players needed to start.
-    pub min_players: u32,
-    /// The party needs a password.
-    pub locked: bool,
-    /// Session id to enter (`None` — a P2P host, entered by its transport).
-    pub game_id: Option<String>,
-}
-
-impl LobbyHost {
-    /// A host row from the Horizon `ListGames` entry (the port's discovery source for
-    /// the Horizon transport; the P2P equivalent is packet 44).
-    pub fn from_game(game: &GameInfo) -> Self {
-        Self {
-            name: game.name.clone(),
-            players: game.players,
-            min_players: game.min_players,
-            locked: game.password_protected,
-            game_id: Some(game.id.clone()),
-        }
-    }
 }
 
 /// The text field being edited (`NetworkMenu::text_edit3`).
@@ -196,6 +131,8 @@ pub struct NetworkMenuForm {
     pub slots: [TeamSlot; TEAM_SLOTS],
     /// The jar of the local player (`player_team`, `-1` in the oracle — `None` here).
     pub player_team: Option<usize>,
+    /// Players needed for `Start` (`--min-players`; the oracle minimum is 2).
+    pub min_players: usize,
     /// The host list of the join mode (`Remote_Hosts`, up to [`MAX_HOSTS_PER_PAGE`] rows
     /// per page).
     pub hosts: Vec<LobbyHost>,
@@ -268,6 +205,7 @@ impl NetworkMenuForm {
             settings,
             slots: std::array::from_fn(|_| TeamSlot::closed()),
             player_team: None,
+            min_players: 2,
             hosts: Vec::new(),
             selected_host: 0,
             chat_input: String::new(),
@@ -301,15 +239,18 @@ impl NetworkMenuForm {
             lobby.settings().clone(),
         );
         let clan = form.clan;
+        let ready = lobby.roster_ready();
 
         for (slot, (node, team_name)) in roster.iter().enumerate() {
             form.slots[slot] = TeamSlot {
                 kind: slot_kind(*node, host_node),
                 name: team_name.as_str().into_owned(),
                 clan: Some(clan),
+                ready: ready[slot],
             };
         }
         form.player_team = Some(lobby.host_team());
+        form.min_players = lobby.min_players();
 
         form
     }
@@ -331,6 +272,9 @@ impl NetworkMenuForm {
                 kind: slot_kind(*node, info.player_node),
                 name: info.team_names[slot].as_str().into_owned(),
                 clan: Some(clan),
+                // The guest received the party roster in packet 30: every occupied
+                // jar of it is in use (the READY flags travel with packet 35).
+                ready: *node != 0,
             };
 
             if *node != 0 && *node == info.player_node {
@@ -359,15 +303,17 @@ impl NetworkMenuForm {
         self.slots.iter().filter(|slot| slot.occupied()).count()
     }
 
-    /// The oracle `IsAllowedToStartGame` (`networkmenu.cpp:875-887`): a seat of our own
-    /// and at least two players.
+    /// The oracle `IsAllowedToStartGame` (`networkmenu.cpp:875-887`): a seat of our
+    /// own, at least two players and every occupied jar in use.
     ///
-    /// The original also rejects a jar whose node is not "in use"
-    /// (`team_nodes[i] && !team_jar_in_use[i]`, `networkmenu.cpp:880-884`); both flags
-    /// are set and cleared together here ([`Self::seat`]/[`Self::leave_seat`]), so an
-    /// occupied jar is always in use.
+    /// The original rejects an occupied jar whose node is not "in use"
+    /// (`team_nodes[i] && !team_jar_in_use[i]`, `networkmenu.cpp:880-884`); the
+    /// local menu seats set both flags together ([`Self::seat`]), a live P2P lobby
+    /// takes the flag from the guest's packet-35 READY.
     pub fn is_allowed_to_start_game(&self) -> bool {
-        self.player_team.is_some() && self.seats() >= 2
+        self.player_team.is_some()
+            && self.seats() >= self.min_players.max(2)
+            && self.slots.iter().all(|slot| !slot.occupied() || slot.ready)
     }
 
     /// `Start` is enabled: the live lobby uses the oracle gate, the party definition
@@ -425,6 +371,7 @@ impl NetworkMenuForm {
             kind: TeamSlotKind::Player,
             name: self.player_name.clone(),
             clan: Some(self.clan),
+            ready: true,
         };
         self.player_team = Some(slot);
 
@@ -445,19 +392,26 @@ impl NetworkMenuForm {
     }
 
     /// `EventTextWindow` (`networkmenu.cpp:395-421`): the row's host answers, the client
-    /// registers and the lobby state replaces the list. The Horizon transport enters the
-    /// game itself, so the row's session becomes the `Ready` request.
+    /// registers and the lobby state replaces the list.
+    ///
+    /// A Horizon row carries the session id the transport enters; a P2P row carries
+    /// the host's direct endpoint (the UI probes its packet-30 lobby before showing
+    /// the party).
     pub fn join_host(&mut self, row: usize) -> bool {
-        let Some(host) = self.hosts.get(row) else {
+        let Some(host) = self.hosts.get(row).cloned() else {
             return false;
         };
-        let game_id = host.game_id.clone();
         let name = host.name.clone();
+        let game_id = host
+            .game_id
+            .clone()
+            .or_else(|| host.endpoint.as_ref().map(ToString::to_string));
 
         self.selected_host = row;
         self.request = game_id.map(|game_id| SessionRequest {
             game_id,
             password: None,
+            endpoint: host.endpoint.clone(),
         });
         self.joined = true;
         self.ready_sent = false;
@@ -762,16 +716,6 @@ impl NetworkMenuForm {
         self.chat_input = self.edit_buffer.clone();
         self.chat_message = line;
         self.field = None;
-    }
-}
-
-/// The jar type of a node id (`Remote_SetupPlayers`: `1..=4` are computers).
-pub fn slot_kind(node: u16, player_node: u16) -> TeamSlotKind {
-    match node {
-        0 => TeamSlotKind::Closed,
-        node if node == player_node => TeamSlotKind::Player,
-        1..=4 => TeamSlotKind::Computer,
-        _ => TeamSlotKind::Remote,
     }
 }
 

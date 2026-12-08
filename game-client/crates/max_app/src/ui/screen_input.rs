@@ -488,6 +488,7 @@ impl Screen {
                 let request = SessionRequest {
                     game_id: game.id.clone(),
                     password: None,
+                    endpoint: None,
                 };
 
                 ctx.status = format!("Joining {} ({})", game.name, game.id);
@@ -645,6 +646,7 @@ impl Screen {
                 let request = SessionRequest {
                     game_id: game.id.clone(),
                     password,
+                    endpoint: None,
                 };
                 ctx.status = format!("Created \"{}\" ({})", game.name, game.id);
                 *self = Self::InSession {

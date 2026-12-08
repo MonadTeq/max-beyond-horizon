@@ -125,6 +125,7 @@ pub(crate) fn finish_story_screen(
                 request: SessionRequest {
                     game_id: "local".to_string(),
                     password: None,
+                    endpoint: None,
                 },
             };
             // The scenario intro movie runs before the match interface in C++
@@ -339,6 +340,9 @@ pub(crate) fn run_ui_session(
     let options = NetworkOptions {
         game_id: request.game_id.clone(),
         password: request.password.clone(),
+        // A host found by packet-28 discovery is entered through the direct P2P
+        // transport; `None` keeps the Horizon path (the legacy `JoinList` screen).
+        endpoint: request.endpoint.clone(),
         max_turns,
         reconnect,
         join_retry,
@@ -358,4 +362,72 @@ pub(crate) fn run_ui_session(
     };
 
     runtime.block_on(run_network_with_sink(app, &options, Some(&mut sink)))
+}
+
+/// Enters the match of a live host lobby created on the Multiplayer Setup Menu.
+///
+/// The `LiveHostGame` owns the runtime the ENet server was bound on, so the host
+/// plays its team through the same [`UiSessionSink`] a guest uses
+/// (`run_host_game_with_sink` is the host side of `run_network_with_sink`).
+#[cfg(feature = "sdl")]
+pub(crate) fn run_ui_host_session(
+    game: max_app::host::LiveHostGame,
+    presentation: &mut WindowPresentation,
+    screen: &Screen,
+    app: &App,
+    recorder: Option<&mut Recorder>,
+) -> Result<max_app::host::HostGameReport> {
+    let (width, height) = (app.config().screen_width, app.config().screen_height);
+    let game_id = format!("host:{}", game.lobby().host_node);
+    let mut sink = UiSessionSink {
+        presentation,
+        screen: screen.clone(),
+        buffer: max_render::buffer::RgbaBuffer::new(width, height),
+        status: String::new(),
+        game_id,
+        recorder,
+        leaving: false,
+        started: false,
+    };
+
+    game.run(Some(&mut sink))
+}
+
+/// Runs the match of a live host lobby that reached packet 34.
+///
+/// Returns `true` when a host session was entered: the caller's frame loop then
+/// redraws the main menu (the match loop already presented its own frames).
+#[cfg(feature = "sdl")]
+pub(crate) fn run_pending_host_game(
+    ctx: &mut UiContext,
+    app: &App,
+    presentation: &mut WindowPresentation,
+    screen: &mut Screen,
+    recorder: Option<&mut Recorder>,
+) -> bool {
+    let Some(game) = ctx.host_game.take() else {
+        return false;
+    };
+
+    let status = match run_ui_host_session(game, presentation, screen, app, recorder) {
+        Ok(report) => {
+            println!(
+                "UI: хост-сессия завершена — ходов {}, тиков {}, рассинхронов {}",
+                report.turns_finished, report.ticks, report.desyncs
+            );
+            format!(
+                "Host session finished: turns={} ticks={}",
+                report.turns_finished, report.ticks
+            )
+        }
+        Err(error) => {
+            eprintln!("maxgame: UI host session: {error:#}");
+            format!("Host session failed: {error:#}")
+        }
+    };
+
+    *screen = Screen::MainMenu;
+    ctx.status = status;
+
+    true
 }

@@ -98,6 +98,18 @@ pub(crate) async fn run_host_game(
     lobby: &LobbyInfo,
     options: &HostRunOptions,
 ) -> Result<HostGameReport> {
+    run_host_game_with_sink(host, config, lobby, options, None).await
+}
+
+/// [`run_host_game`] with a presentation sink: the UI host lobby enters the match
+/// through this entry point, the headless `--host` run passes `None`.
+pub async fn run_host_game_with_sink(
+    host: HostHandle,
+    config: &AppConfig,
+    lobby: &LobbyInfo,
+    options: &HostRunOptions,
+    mut sink: Option<&mut dyn FrameSink>,
+) -> Result<HostGameReport> {
     let local_team = local_team_of(lobby, options.host_team);
     let play_mode = lobby
         .settings
@@ -115,8 +127,6 @@ pub(crate) async fn run_host_game(
         audit_dir: Some(std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))),
         ..NetworkOptions::default()
     };
-    // The host is headless (H3): no SDL window, so no frame sink.
-    let mut sink: Option<&mut dyn FrameSink> = None;
 
     let roster =
         crate::net::p2p::P2pRoster::new(lobby.player_node, lobby.host_node, lobby.team_nodes);

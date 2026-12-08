@@ -2,7 +2,10 @@
 //!
 //! Split from `ui` under HR-2.2; behaviour-neutral.
 
+use std::net::Ipv4Addr;
+
 use super::*;
+use crate::host::{LiveHostLobby, LIVE_HOST_START_TIMEOUT};
 use crate::networkmenu::{LobbyAttachment, NetworkField, NetworkMenuAction, NetworkMenuMode};
 use crate::setup::ClanControl;
 
@@ -13,8 +16,8 @@ use crate::setup::ClanControl;
 /// (`ReadIniSettings`); here the name comes from the preferences, the clan from the
 /// local setup defaults and the party from the packet-30 settings block
 /// ([`networkmenu::default_party_settings`]). The join mode fills the host list from
-/// the lobby client (the Horizon `ListGames` table is the port's discovery source;
-/// the P2P equivalent is the packet-28/44 exchange of the transport lobby).
+/// the live packet-28 discovery round ([`UiContext::discover_hosts`]): the P2P
+/// beacons first, the Horizon `ListGames` table as the fallback.
 pub(crate) fn open_network_menu(ctx: &mut UiContext, host: bool) -> Screen {
     let name = ctx.preferences.player_name.clone();
     let clan = u8::from(LocalSetup::default().team_clans[0]);
@@ -28,13 +31,8 @@ pub(crate) fn open_network_menu(ctx: &mut UiContext, host: bool) -> Screen {
     if host {
         ctx.status = "Host: set the party, Start creates it".to_string();
     } else {
-        match ctx.client.list_games() {
-            Ok(games) => {
-                let hosts: Vec<networkmenu::LobbyHost> = games
-                    .iter()
-                    .map(networkmenu::LobbyHost::from_game)
-                    .collect();
-
+        match ctx.discover_hosts() {
+            Ok(hosts) => {
                 ctx.status = if hosts.is_empty() {
                     "Join: no hosts found".to_string()
                 } else {
@@ -196,15 +194,51 @@ impl Screen {
             }
             NetworkMenuAction::TextRow(row) => {
                 if let Self::NetworkMenu(form) = self {
-                    // `EventTextWindow`: the client registers at the host and the party
-                    // view (settings window + jars) replaces the host list.
-                    form.join_host(row);
+                    let Some(host) = form.hosts.get(row).cloned() else {
+                        return Transition::None;
+                    };
+                    // A P2P row carries the endpoint: the click runs the packet-28/29/30
+                    // round and the host's packet-30 party replaces the list
+                    // (`EventTextWindow` → `SetupScenario`/`NetSync`). A Horizon row
+                    // enters the session as before.
+                    if let Some(endpoint) = host.endpoint.clone() {
+                        match ctx.probe_join(&endpoint) {
+                            Ok(info) => {
+                                let request = SessionRequest {
+                                    game_id: endpoint.to_string(),
+                                    password: None,
+                                    endpoint: Some(endpoint),
+                                };
+                                let mut joined = networkmenu::NetworkMenuForm::from_lobby_info(
+                                    &info,
+                                    form.player_name.clone(),
+                                    form.clan,
+                                );
+                                joined.hosts = form.hosts.clone();
+                                joined.selected_host = row;
+                                joined.request = Some(request);
+                                joined.status = format!("Joined {}", host.name);
+                                **form = joined;
+                            }
+                            Err(error) => {
+                                form.status = format!("Join {} failed: {error}", host.name);
+                            }
+                        }
+                    } else {
+                        form.join_host(row);
+                    }
                 }
                 Transition::None
             }
             NetworkMenuAction::Map => {
                 if let Self::NetworkMenu(form) = self {
-                    form.cycle_world();
+                    if ctx.live_host.is_some() {
+                        // The live server lobby advertises its settings in packet 30;
+                        // changing them needs a packet-37 round the UI does not port yet.
+                        form.status = "Map: the party settings are fixed while hosting".to_string();
+                    } else {
+                        form.cycle_world();
+                    }
                 }
                 Transition::None
             }
@@ -222,7 +256,13 @@ impl Screen {
             }
             NetworkMenuAction::Jar(slot) => {
                 if let Self::NetworkMenu(form) = self {
-                    form.seat(slot);
+                    if ctx.live_host.is_some() {
+                        // `EventSetJar` broadcasts packet 35; the live server lobby
+                        // owns the roster, so the jar is fixed once it listens.
+                        form.status = "Team: the jars are fixed while hosting".to_string();
+                    } else {
+                        form.seat(slot);
+                    }
                 }
                 Transition::None
             }
@@ -238,6 +278,9 @@ impl Screen {
                 Transition::None
             }
             NetworkMenuAction::Cancel => {
+                // A live lobby is closed with the screen: the ENet server and the
+                // discovery beacon stop answering.
+                ctx.live_host = None;
                 *self = Self::MultiplayerMenu;
                 ctx.status = "Multiplayer: Host, Join or Hot Seat Game".to_string();
                 Transition::None
@@ -352,43 +395,105 @@ impl Screen {
 
     /// `EventStart` (`networkmenu.cpp:986-990`): the host starts the party.
     ///
-    /// The Horizon transport creates the party from the settings window and enters it;
-    /// the P2P host lobby (`LobbyAttachment::Live`) is started by its own driver, so
-    /// here it only reports the gate.
+    /// Two phases, exactly like the oracle:
+    ///
+    /// * the party is still being defined (`LobbyAttachment::Party`): `Start`
+    ///   creates the **live** P2P host lobby — the ENet server binds, the packet-28
+    ///   beacon starts answering and the screen keeps showing the lobby;
+    /// * the lobby is live (`LobbyAttachment::Live`): `Start` is
+    ///   `Remote_SetupConnection` — `32`, the guests' `05`, `34` — and the host
+    ///   enters its own match.
+    ///
+    /// The Horizon `CreateGame` path of the earlier menu is no longer a host
+    /// destination: the owner's mode is P2P, one player hosts.
     pub(crate) fn submit_network_start(&mut self, ctx: &mut UiContext) -> Transition {
-        let params = match self {
+        let live = match self {
             Self::NetworkMenu(form) => {
                 if !form.start_enabled() {
                     form.status = "Start needs two players in the team jars".to_string();
                     return Transition::None;
                 }
-                if form.attachment == LobbyAttachment::Live {
-                    form.status =
-                        "Start: the live host lobby is started by its transport".to_string();
-                    return Transition::None;
-                }
-
-                form.create_params()
+                form.attachment == LobbyAttachment::Live
             }
             _ => return Transition::None,
         };
 
-        match ctx.client.create_game(params) {
-            Ok(game) => {
-                let request = SessionRequest {
-                    game_id: game.id.clone(),
-                    password: None,
-                };
+        if live {
+            let Some(lobby) = ctx.live_host.take() else {
+                if let Self::NetworkMenu(form) = self {
+                    form.status = "Start: the host lobby is not running".to_string();
+                }
+                return Transition::None;
+            };
 
-                ctx.status = format!("Created \"{}\" ({})", game.name, game.id);
-                *self = Self::InSession {
-                    request: request.clone(),
-                };
-                Transition::StartSession(request)
+            return match lobby.begin_start(LIVE_HOST_START_TIMEOUT) {
+                Ok(game) => {
+                    ctx.status = "Host: entering the match".to_string();
+                    ctx.host_game = Some(game);
+                    *self = Self::InSession {
+                        request: SessionRequest {
+                            game_id: "p2p-host".to_string(),
+                            password: None,
+                            endpoint: None,
+                        },
+                    };
+                    Transition::None
+                }
+                Err(failure) => {
+                    let (lobby, error) = *failure;
+
+                    ctx.live_host = Some(lobby);
+                    if let Self::NetworkMenu(form) = self {
+                        form.status = error;
+                    }
+                    Transition::None
+                }
+            };
+        }
+
+        let (name, team, settings) = match self {
+            Self::NetworkMenu(form) => {
+                let team = u8::try_from(form.player_team.unwrap_or(0)).unwrap_or(0);
+                let mut settings = form.settings.clone();
+
+                // `Remote_RngSeed = time(nullptr)` (`networkmenu.cpp:188`): the
+                // host draws the match seed when the party is created.
+                settings.rng_seed = crate::fresh_match_seed();
+                (form.player_name.clone(), team, settings)
+            }
+            _ => return Transition::None,
+        };
+
+        let bind_ip = ctx
+            .host_address
+            .parse::<Ipv4Addr>()
+            .unwrap_or(Ipv4Addr::LOCALHOST);
+
+        match LiveHostLobby::start(
+            &ctx.config,
+            bind_ip,
+            ctx.host_port,
+            ctx.discovery_port,
+            &name,
+            team,
+            settings.clone(),
+        ) {
+            Ok(lobby) => {
+                if let Self::NetworkMenu(form) = self {
+                    form.settings = settings;
+                    form.attachment = LobbyAttachment::Live;
+                    form.status = format!("Hosting on {} — waiting for players", lobby.endpoint());
+                    if let Some(warning) = lobby.discovery_error() {
+                        form.status = format!("{warning}; {}", form.status);
+                    }
+                }
+                ctx.status = format!("Hosting on {}", lobby.endpoint());
+                ctx.live_host = Some(lobby);
+                Transition::None
             }
             Err(error) => {
                 if let Self::NetworkMenu(form) = self {
-                    form.status = format!("Create failed: {error}");
+                    form.status = format!("Host failed: {error:#}");
                 }
                 Transition::None
             }

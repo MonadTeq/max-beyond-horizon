@@ -40,6 +40,7 @@
 
 #![deny(unsafe_code)]
 
+pub mod discovery;
 pub mod enet;
 pub mod handshake;
 pub mod horizon;
@@ -52,6 +53,10 @@ pub mod lobby;
 pub mod protocol;
 pub mod session;
 
+pub use discovery::{
+    discover, encode_query, encode_reply, DiscoveredHost, DiscoveryServer, DiscoveryStatus,
+    DEFAULT_DISCOVERY_PORT, DEFAULT_DISCOVERY_TIMEOUT,
+};
 pub use handshake::{
     DataHash, Handshake, HandshakeError, Reject, RejectReason, TransportPacket,
     DEFAULT_GAME_VERSION, ENET_VERSION as PROTOCOL_ENET_VERSION, PROTOCOL_VERSION,

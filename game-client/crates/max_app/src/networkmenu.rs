@@ -18,24 +18,38 @@
 //!
 //! # One screen over both transports
 //!
-//! The screen is a pure projection of the lobby state the application already
-//! keeps: [`NetworkMenuForm::from_host_lobby`] reads `HostLobby::status`/`roster`
+//! The screen is a pure projection of the lobby state the application keeps:
+//! [`NetworkMenuForm::from_host_lobby`] reads `HostLobby::status`/`roster`
 //! (the P2P host, `PLAN-host-mode.md` §5 H2) and [`NetworkMenuForm::from_lobby_info`]
-//! reads [`crate::net::LobbyInfo`] (the Horizon/ENet guest). The party settings are
+//! reads [`crate::net::LobbyInfo`] (the guest's packet 30). The party settings are
 //! the `LobbyGameSettings` block both transports carry in packets 30/37 — exactly
 //! the `ini_*` values `NetworkMenu::DrawTextWindow` prints.
+//!
+//! # Live P2P host and join (`PLAN-host-mode.md` §5 H5)
+//!
+//! Both modes are **live** on this screen ([`crate::host::LiveHostLobby`],
+//! [`crate::ui::UiContext::live_host`]):
+//!
+//! * `Start` in host mode binds the ENet server and the packet-28 discovery beacon
+//!   ([`max_net::discovery`]), keeps the server lobby running while the screen is
+//!   open and projects its roster/settings here on every frame;
+//! * `Start` in the **live** lobby is `Remote_SetupConnection` (`32 → 05 → 34`):
+//!   once every occupied jar is in use (packet-35 READY) the host enters its own
+//!   match, which is the ordinary lockstep loop;
+//! * `Join Network Game` runs the oracle's packet-28 round (broadcast 28, hosts
+//!   answer 44) and lists the answering hosts; a click runs 28/29/30 and replaces
+//!   the list with the host's packet-30 party, then `Ready` enters the session.
 //!
 //! # Start and Ready gates
 //!
 //! [`NetworkMenuForm::is_allowed_to_start_game`] is the oracle
 //! `IsAllowedToStartGame` (`networkmenu.cpp:875-887`): a seat of our own, at least
 //! two players and every occupied jar in use. A lobby attached to a live P2P host
-//! (`LobbyAttachment::Live`) uses that gate verbatim. The menu path
-//! ([`LobbyAttachment::Party`]) defines the party *before* it exists (Horizon
-//! `CreateGame`): the host is seated alone there, so `Start` asks only for a seat
-//! and creates the party; the second human joins it through the join mode of this
-//! same screen, which is the Horizon equivalent of the guest's packet 28/29/44
-//! discovery handshake.
+//! (`LobbyAttachment::Live`) uses that gate verbatim — the in-use flag of a guest
+//! jar is its packet-35 READY. The menu path ([`LobbyAttachment::Party`]) is the
+//! party *before* it exists: the host is seated alone there, so `Start` only
+//! creates the live lobby; the second human joins it through the join mode of this
+//! same screen.
 //!
 //! # Assets
 //!

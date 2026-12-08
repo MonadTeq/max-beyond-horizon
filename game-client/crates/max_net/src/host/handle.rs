@@ -104,6 +104,20 @@ impl HostHandle {
         }
     }
 
+    /// Non-blocking drain of one event; `Ok(None)` means nothing is queued.
+    ///
+    /// The live host UI pumps the lobby between frames: it must not wait for a
+    /// packet (the window would stall), and `next_event_timeout` with a zero
+    /// duration still yields to the runtime once per call. `Err(Closed)` means
+    /// the session task ended.
+    pub fn try_next_event(&mut self) -> Result<Option<HostEvent>, HostError> {
+        match self.events.try_recv() {
+            Ok(event) => Ok(Some(event)),
+            Err(tokio::sync::mpsc::error::TryRecvError::Empty) => Ok(None),
+            Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => Err(HostError::Closed),
+        }
+    }
+
     /// Closes the session, disconnecting every peer.
     pub async fn shutdown(mut self) {
         let _ = self.commands.send(HostCommand::Shutdown).await;

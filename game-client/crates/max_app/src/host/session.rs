@@ -34,7 +34,14 @@ impl HostLobby {
             .count()
     }
     /// Broadcasts `32` once the READY condition holds.
+    ///
+    /// A manual-start lobby (the Multiplayer Setup Menu) stays quiet until the host
+    /// presses `Start` ([`HostLobby::request_start`]); the automatic headless path
+    /// broadcasts `32` as soon as [`HostLobby::is_allowed_to_start`] holds.
     pub(crate) fn maybe_setup(&mut self) -> Option<LobbyOutgoing> {
+        if self.manual_start && !self.start_requested {
+            return None;
+        }
         if self.setup_sent || self.start_sent || !self.is_allowed_to_start() {
             return None;
         }
@@ -63,6 +70,12 @@ impl HostLobby {
                 host_node: self.host_node,
             },
         })
+    }
+    /// `EventStart` (`networkmenu.cpp:986-990`) → `Remote_SetupConnection`:
+    /// the host starts the party and the lobby broadcasts `32`.
+    pub fn request_start(&mut self) -> Vec<LobbyOutgoing> {
+        self.start_requested = true;
+        self.maybe_setup().into_iter().collect()
     }
     /// Broadcasts `34` after every guest acknowledged `32`.
     pub(crate) fn start(&mut self) -> Vec<LobbyOutgoing> {

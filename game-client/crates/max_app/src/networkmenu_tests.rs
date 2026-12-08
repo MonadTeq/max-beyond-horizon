@@ -75,6 +75,7 @@ fn the_start_gate_needs_a_seat_two_players_and_the_live_lobby() {
         kind: TeamSlotKind::Remote,
         name: "Guest".to_string(),
         clan: Some(0),
+        ready: true,
     };
     assert_eq!(form.seats(), 2);
     assert!(form.is_allowed_to_start_game());
@@ -99,6 +100,7 @@ fn a_live_host_lobby_uses_the_oracle_start_gate() {
         kind: TeamSlotKind::Remote,
         name: "Guest".to_string(),
         clan: Some(0),
+        ready: true,
     };
     assert!(form.start_enabled());
 }
@@ -111,11 +113,19 @@ fn a_jar_held_by_another_node_cannot_be_taken() {
         kind: TeamSlotKind::Remote,
         name: "Guest".to_string(),
         clan: Some(1),
+        ready: true,
     };
 
-    assert!(!form.seat(1), "чужой банк не занимается");
+    assert!(
+        !form.seat(1),
+        "С‡СѓР¶РѕР№ Р±Р°РЅРє РЅРµ Р·Р°РЅРёРјР°РµС‚СЃСЏ"
+    );
     assert_eq!(form.player_team, Some(0));
-    assert!(form.status.contains("taken"), "статус: {}", form.status);
+    assert!(
+        form.status.contains("taken"),
+        "СЃС‚Р°С‚СѓСЃ: {}",
+        form.status
+    );
 
     assert!(form.seat(2));
     assert_eq!(form.player_team, Some(2));
@@ -123,11 +133,11 @@ fn a_jar_held_by_another_node_cannot_be_taken() {
     assert_eq!(
         form.slot_kind(0),
         TeamSlotKind::Closed,
-        "прежний банк освобождается (ResetJar)"
+        "РїСЂРµР¶РЅРёР№ Р±Р°РЅРє РѕСЃРІРѕР±РѕР¶РґР°РµС‚СЃСЏ (ResetJar)"
     );
     assert!(
         form.seat(2),
-        "повторный выбор своего же банка ничего не меняет"
+        "РїРѕРІС‚РѕСЂРЅС‹Р№ РІС‹Р±РѕСЂ СЃРІРѕРµРіРѕ Р¶Рµ Р±Р°РЅРєР° РЅРёС‡РµРіРѕ РЅРµ РјРµРЅСЏРµС‚"
     );
 }
 
@@ -140,7 +150,10 @@ fn the_join_list_offers_the_hosts_and_a_click_joins_one() {
         LobbyHost::from_game(&game("g2", "Beta", 2)),
     ]);
 
-    assert!(!form.shows_party(), "до выбора хоста виден список");
+    assert!(
+        !form.shows_party(),
+        "РґРѕ РІС‹Р±РѕСЂР° С…РѕСЃС‚Р° РІРёРґРµРЅ СЃРїРёСЃРѕРє"
+    );
     assert_eq!(form.host_row_at(TEXT_WINDOW.uly + 1), Some(0));
     assert_eq!(
         form.host_row_at(TEXT_WINDOW.uly + HOST_ROW_HEIGHT + 2),
@@ -149,7 +162,7 @@ fn the_join_list_offers_the_hosts_and_a_click_joins_one() {
     assert_eq!(
         form.host_row_at(TEXT_WINDOW.uly + HOST_ROW_HEIGHT * 3),
         None,
-        "строк больше нет"
+        "СЃС‚СЂРѕРє Р±РѕР»СЊС€Рµ РЅРµС‚"
     );
     assert_eq!(
         form.action_at(TEXT_WINDOW.ulx + 10, TEXT_WINDOW.uly + 2),
@@ -157,12 +170,16 @@ fn the_join_list_offers_the_hosts_and_a_click_joins_one() {
     );
 
     assert!(form.join_host(1));
-    assert!(form.shows_party(), "после входа — настройки партии и банки");
+    assert!(
+        form.shows_party(),
+        "РїРѕСЃР»Рµ РІС…РѕРґР° вЂ” РЅР°СЃС‚СЂРѕР№РєРё РїР°СЂС‚РёРё Рё Р±Р°РЅРєРё"
+    );
     assert_eq!(
         form.request,
         Some(SessionRequest {
             game_id: "g2".to_string(),
             password: None,
+            endpoint: None,
         })
     );
     assert_eq!(form.player_team, Some(0));
@@ -189,6 +206,7 @@ fn start_is_the_host_button_and_ready_the_client_button() {
         kind: TeamSlotKind::Remote,
         name: "Guest".to_string(),
         clan: Some(0),
+        ready: true,
     };
     let mut client = NetworkMenuForm::join("Commander", 0, settings());
 
@@ -196,7 +214,7 @@ fn start_is_the_host_button_and_ready_the_client_button() {
     assert_eq!(
         client.action_at(centre.0, centre.1),
         None,
-        "Ready выключен до входа в партию"
+        "Ready РІС‹РєР»СЋС‡РµРЅ РґРѕ РІС…РѕРґР° РІ РїР°СЂС‚РёСЋ"
     );
     client.join_host(0);
     assert_eq!(
@@ -233,12 +251,12 @@ fn the_map_load_and_scenarios_buttons_belong_to_the_host_lobby() {
     assert_eq!(
         client.action_at(MAP_BUTTON.ulx + 1, MAP_BUTTON.uly + 1),
         None,
-        "в режиме join кнопки карты нет (DrawTextWindow — только у хоста)"
+        "РІ СЂРµР¶РёРјРµ join РєРЅРѕРїРєРё РєР°СЂС‚С‹ РЅРµС‚ (DrawTextWindow вЂ” С‚РѕР»СЊРєРѕ Сѓ С…РѕСЃС‚Р°)"
     );
     assert_eq!(
         client.action_at(CHAT_BUTTON.ulx + 1, CHAT_BUTTON.uly + 1),
         None,
-        "чат закрыт до входа в партию (InitJoinScreen)"
+        "С‡Р°С‚ Р·Р°РєСЂС‹С‚ РґРѕ РІС…РѕРґР° РІ РїР°СЂС‚РёСЋ (InitJoinScreen)"
     );
 }
 
@@ -321,7 +339,10 @@ fn the_chat_editor_moves_the_line_to_the_message_bar() {
     form.begin_edit(NetworkField::Chat);
     form.edit_buffer.clear();
     form.cancel_edit();
-    assert_eq!(form.chat_input, "", "Esc очищает строку ввода");
+    assert_eq!(
+        form.chat_input, "",
+        "Esc РѕС‡РёС‰Р°РµС‚ СЃС‚СЂРѕРєСѓ РІРІРѕРґР°"
+    );
     assert_eq!(form.chat_message, "hello");
 }
 
@@ -380,7 +401,11 @@ fn the_create_parameters_carry_the_party_settings() {
     assert_eq!(params.world, Some(5));
     assert_eq!(params.timer, Some(120));
     assert_eq!(params.start_gold, Some(100));
-    assert_eq!(params.min_players, Some(2), "партия ждёт второго игрока");
+    assert_eq!(
+        params.min_players,
+        Some(2),
+        "РїР°СЂС‚РёСЏ Р¶РґС‘С‚ РІС‚РѕСЂРѕРіРѕ РёРіСЂРѕРєР°"
+    );
     assert_eq!(params.password, None);
 }
 
@@ -415,7 +440,7 @@ fn the_screen_paints_the_multgame_party_frame() {
     let max_res_path = root.join("origins/max-original/MAX.RES");
 
     if !max_res_path.is_file() {
-        eprintln!("пропуск: нет {}", max_res_path.display());
+        eprintln!("РїСЂРѕРїСѓСЃРє: РЅРµС‚ {}", max_res_path.display());
 
         return;
     }
@@ -433,14 +458,14 @@ fn the_screen_paints_the_multgame_party_frame() {
         "",
     );
 
-    assert!(painted > 0, "кадр пуст");
+    assert!(painted > 0, "РєР°РґСЂ РїСѓСЃС‚");
     // The `MULTGAME` background is there: the top-left corner is not the cleared buffer.
     assert_eq!(
         frame.get(10, 10),
         menu.join_background()
             .rgb(10, 10)
             .map(max_render::buffer::Rgba::from_rgb),
-        "фон экрана — MULTGAME"
+        "С„РѕРЅ СЌРєСЂР°РЅР° вЂ” MULTGAME"
     );
 }
 
@@ -459,6 +484,83 @@ fn the_party_settings_block_is_the_host_session_block() {
     assert_eq!(
         u8::from(TeamClan::Random),
         0,
-        "клан 0 — Random, как у CLN0LOGO"
+        "РєР»Р°РЅ 0 вЂ” Random, РєР°Рє Сѓ CLN0LOGO"
     );
+}
+
+use crate::host::HOST_NODE_ID;
+use max_net::{LobbyPacket, Packet};
+
+/// `IsAllowedToStartGame` also needs every occupied jar **in use** - a guest that
+/// is seated but has not sent READY (packet 35) keeps `Start` disabled.
+#[test]
+fn a_seated_guest_that_is_not_ready_keeps_start_off() {
+    let mut form = NetworkMenuForm::from_host_lobby(&host_lobby(), "Host", 0);
+
+    form.slots[1] = TeamSlot {
+        kind: TeamSlotKind::Remote,
+        name: "Guest".to_string(),
+        clan: Some(0),
+        ready: false,
+    };
+
+    assert_eq!(form.seats(), 2);
+    assert!(
+        !form.is_allowed_to_start_game(),
+        "team_nodes[1] != 0 but team_jar_in_use[1] == 0"
+    );
+    assert!(!form.start_enabled());
+
+    form.slots[1].ready = true;
+
+    assert!(form.is_allowed_to_start_game());
+    assert!(form.start_enabled());
+}
+
+/// The host's live lobby projects the guest's packet-35 READY into the jar.
+#[test]
+fn the_live_lobby_is_ready_only_after_the_guest_packet_35() {
+    let mut lobby = host_lobby();
+
+    lobby.on_verified(7);
+    lobby.on_packet(7, &lobby_packet(LobbyPacket::EnterLobby { node: 0 }));
+    let actions = lobby.on_packet(
+        7,
+        &lobby_packet(LobbyPacket::Register {
+            host_node: HOST_NODE_ID,
+        }),
+    );
+    let node = actions
+        .iter()
+        .find_map(|action| match &action.packet {
+            LobbyPacket::Welcome(welcome) => Some(welcome.player_node),
+            _ => None,
+        })
+        .expect("29 must welcome the guest");
+
+    let select = |ready: bool| {
+        lobby_packet(LobbyPacket::TeamSelect {
+            host_node: HOST_NODE_ID,
+            player_node: node,
+            team_slot: 1,
+            ready,
+            team_name: "Guest".to_string(),
+        })
+    };
+
+    lobby.on_packet(7, &select(false));
+    let form = NetworkMenuForm::from_host_lobby(&lobby, "Host", 0);
+    assert_eq!(form.slots[1].kind, TeamSlotKind::Remote);
+    assert!(!form.slots[1].ready);
+    assert!(!form.start_enabled());
+
+    lobby.on_packet(7, &select(true));
+    let form = NetworkMenuForm::from_host_lobby(&lobby, "Host", 0);
+    assert!(form.slots[1].ready);
+    assert!(form.is_allowed_to_start_game());
+    assert!(form.start_enabled());
+}
+
+fn lobby_packet(packet: LobbyPacket) -> Packet {
+    Packet::Lobby(packet)
 }

@@ -796,6 +796,7 @@ fn begin_turn_dialog_renders_over_the_game_frame() {
         request: max_app::SessionRequest {
             game_id: "local".to_string(),
             password: None,
+            endpoint: None,
         },
     };
 

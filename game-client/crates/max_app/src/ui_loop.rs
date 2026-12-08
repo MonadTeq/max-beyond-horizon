@@ -161,6 +161,14 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
     // `Introduction`: INTROFLC → maxint.mve next to MAX.RES (see Assets::load).
     ctx.intro_mve_path = app.assets().and_then(|assets| assets.intro_mve.clone());
     ctx.preferences = app.preferences().clone();
+    // Live P2P host/join started from the Multiplayer Setup Menu: the handshake
+    // data and the host port come from the same launch configuration as `--host`.
+    ctx.config = cli.config.clone();
+    ctx.host_address = ctx.preferences.host_address.clone();
+    ctx.host_port = u16::try_from(ctx.preferences.host_port)
+        .unwrap_or(max_net::DEFAULT_HOST_PORT)
+        .max(1024);
+    ctx.discovery_port = ctx.host_port.saturating_add(1);
     // The `Players` driver cycle: `builtin` → `plugin` → `bt-tree` → `llm.<model>`
     // for every model of the `llm` section (N11). `None` keeps the pre-LLM cycle.
     ctx.llm_providers = settings.llm.clone();
@@ -451,6 +459,32 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
             return Ok(());
         }
 
+        // Live P2P host lobby (`NetworkMenu`): the ENet server and the packet-28
+        // discovery beacon are driven between frames, and the screen shows the
+        // roster/settings the lobby advertises in packet 30. The join list repeats
+        // its discovery round every 3 s while it is open (`networkmenu.cpp:79-84`).
+        if let Some(host) = ctx.live_host.as_mut() {
+            host.pump();
+        }
+        if let Screen::NetworkMenu(form) = &mut screen {
+            if let Some(host) = ctx.live_host.as_ref() {
+                host.sync_form(form);
+            }
+            ctx.refresh_join_list(form);
+        }
+
+        // The host pressed `Start` on a live lobby: the lobby reached packet 34 and
+        // the ENet server is handed to the match loop. The host plays its own team
+        // through the same session sink as a guest.
+        if run_pending_host_game(
+            &mut ctx,
+            &app,
+            &mut presentation,
+            &mut screen,
+            recorder.as_mut(),
+        ) {
+            continue;
+        }
         // UI sounds queued by frame-level code — the panel animation of
         // `MenuLandingSequence` starts inside the transition handling above, and C++
         // plays `IOPEN0`/`ICLOS0` in the frame that starts the animation

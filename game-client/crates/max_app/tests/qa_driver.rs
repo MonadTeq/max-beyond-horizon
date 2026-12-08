@@ -831,6 +831,7 @@ impl ManualPlay {
                     request: SessionRequest {
                         game_id: "local".to_string(),
                         password: None,
+                        endpoint: None,
                     },
                 };
                 self.ctx.status = String::new();

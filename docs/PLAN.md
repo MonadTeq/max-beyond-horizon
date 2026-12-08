@@ -232,8 +232,10 @@ bugs may be fixed with documented justification + owner approval.
 - **Flaky P2P gates:** gate_g_split_brain…, gate_v_killed_host… — timing-
   sensitive under the full suite load (they pass in isolation).
   Stabilization — a separate item.
-- **P2P/host UI** (Host/Join Network Game) — at the very last moment, after
-  the H1–H5 driver/transport.
+- **P2P/host UI** (Host/Join Network Game) — **done (2026-12-08)**: the host
+  screen creates a live `HostLobby` + packet-28 beacon, the join list is the live
+  discovery round and both READY → `Start` enters the ordinary lockstep loop;
+  `docs/analysis/network-screens-oracle.md` §5.1.
 - **1.4.1 leftovers:** B6 debug-Preferences — done (§43); C1/C2 — closed per
   the oracle, C3/C4/D2 — done (§44/§45 `analysis/visual-1to1-status.md`);
   polishing — per the plan.

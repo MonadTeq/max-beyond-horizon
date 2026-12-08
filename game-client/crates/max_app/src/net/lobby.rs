@@ -94,14 +94,20 @@ pub(crate) fn choose_team_slot(requested: u8, player_node: u16, team_nodes: &[u1
 /// While the lobby is not finished, incoming game commands (e.g. 12 mission
 /// supplies, which the server sends right after the start) are collected into
 /// [`LobbyInfo`] in receive order; `13` seed is ignored (§4.3, A4).
+///
+/// A windowed session keeps drawing the Multiplayer Setup Menu with a "waiting for
+/// the host" status while `Ready` blocks on packet 34: `sink` is the same frame
+/// sink the match loop uses, so the window never freezes on the host's Start.
 pub(crate) async fn run_lobby(
     handle: &mut SessionHandle,
     session_config: &SessionConfig,
     config: &AppConfig,
     options: &NetworkOptions,
+    sink: &mut Option<&mut dyn FrameSink>,
 ) -> Result<LobbyInfo> {
     let deadline = Instant::now() + options.lobby_timeout;
     let mut info = LobbyInfo::default();
+    let mut status = String::new();
 
     handle
         .send(Packet::Lobby(LobbyPacket::EnterLobby { node: 0 }))
@@ -118,7 +124,10 @@ pub(crate) async fn run_lobby(
 
         let event = match handle.next_event_timeout(Duration::from_millis(100)).await {
             Ok(event) => event,
-            Err(SessionError::Timeout { .. }) => continue,
+            Err(SessionError::Timeout { .. }) => {
+                report_lobby_status(sink, &status)?;
+                continue;
+            }
             Err(error) => return Err(error).context("ожидание события лобби"),
         };
 
@@ -134,6 +143,8 @@ pub(crate) async fn run_lobby(
                     ..
                 } => {
                     info.host_node = player_node;
+                    status = "Lobby: host found, registering (packet 29)".to_string();
+                    report_lobby_status(sink, &status)?;
                     tracing::info!(
                         "лобби: 44 host_node={player_node} game_version=0x{game_version:08X}"
                     );
@@ -183,6 +194,12 @@ pub(crate) async fn run_lobby(
                         }))
                         .await
                         .context("отправка пакета 35")?;
+
+                    status = format!(
+                        "Lobby: joined {} (READY) — waiting for the host to start",
+                        welcome.settings.world_name
+                    );
+                    report_lobby_status(sink, &status)?;
 
                     tracing::info!(
                         "лобби: 30 player_node={} host_node={} world={} seed={} team_nodes={:?} → 36/35 (слот {team_slot}, READY)",
@@ -258,4 +275,19 @@ pub(crate) async fn run_lobby(
             Some(SessionEvent::BarrierDue { .. }) | Some(SessionEvent::BarrierTimeout { .. }) => {}
         }
     }
+}
+
+/// Draws the lobby status frame over the window sink (no-op for a headless run).
+fn report_lobby_status(sink: &mut Option<&mut dyn FrameSink>, status: &str) -> Result<()> {
+    let Some(sink) = sink.as_deref_mut() else {
+        return Ok(());
+    };
+    if status.is_empty() {
+        return Ok(());
+    }
+    if !sink.join_status(status) {
+        bail!("лобби: окно закрыто");
+    }
+
+    Ok(())
 }

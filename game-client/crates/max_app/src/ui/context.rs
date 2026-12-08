@@ -4,6 +4,14 @@
 
 use super::*;
 
+/// Period of the join screen's packet-28 discovery round
+/// (`networkmenu.cpp:79-84`: the client broadcasts packet 28 every 3 s).
+pub const JOIN_DISCOVERY_REFRESH: std::time::Duration = std::time::Duration::from_secs(3);
+/// Listen window of one discovery round started from the UI.
+pub const JOIN_DISCOVERY_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(150);
+/// Timeout of the click's packet-28/29/30 lobby synchronisation.
+pub const JOIN_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// UI key (the SDL layer translates `WindowKey` into it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
@@ -65,10 +73,12 @@ pub enum InputEvent {
 /// Network session entry parameters — the result of the menu choice.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionRequest {
-    /// `game_id` from Horizon.
+    /// `game_id` from Horizon, or the `host:port` of a P2P host for log/status.
     pub game_id: String,
     /// Game password, if it was set/known.
     pub password: Option<String>,
+    /// Direct P2P endpoint (a host found by packet-28 discovery); `None` — Horizon.
+    pub endpoint: Option<crate::net::DirectEndpoint>,
 }
 
 /// The transition the application must execute.
@@ -537,6 +547,21 @@ pub struct UiContext {
     /// shows the slot's profile — explicit or derived from its clan — on the
     /// `bt-tree` badge, and the match start plays it.
     pub bt_tree: crate::settings::BtTreeSettings,
+    /// Application configuration for the live lobby: the handshake `data_hash`
+    /// and the game data of a host/join started from the screen.
+    pub config: crate::AppConfig,
+    /// IPv4 address the live host binds (`preferences.host_address`).
+    pub host_address: String,
+    /// UDP port of the live host's ENet server (`preferences.host_port`).
+    pub host_port: u16,
+    /// UDP port of the packet-28 discovery beacon (`host_port + 1`).
+    pub discovery_port: u16,
+    /// A live P2P host lobby created by `Start` on the host screen.
+    pub live_host: Option<crate::host::LiveHostLobby>,
+    /// A lobby that reached packet 34; the driver enters its match.
+    pub host_game: Option<crate::host::LiveHostGame>,
+    /// When the join screen last ran its packet-28 discovery round.
+    join_discovery_at: std::time::Instant,
 }
 
 impl UiContext {
@@ -562,6 +587,13 @@ impl UiContext {
             campaign_clamp: None,
             llm_providers: None,
             bt_tree: crate::settings::BtTreeSettings::default(),
+            config: crate::AppConfig::default(),
+            host_address: "127.0.0.1".to_string(),
+            host_port: max_net::DEFAULT_HOST_PORT,
+            discovery_port: max_net::DEFAULT_DISCOVERY_PORT,
+            live_host: None,
+            host_game: None,
+            join_discovery_at: std::time::Instant::now(),
         }
     }
 
@@ -597,6 +629,93 @@ impl UiContext {
     /// change the UI state: sound is not a blocker (M6.2).
     pub fn click(&mut self) {
         let _ = self.audio.play_once(MENU_CLICK);
+    }
+
+    /// The join list's discovery round: live packet-28 beacons first, the Horizon
+    /// `ListGames` table when no P2P host answered.
+    ///
+    /// The original client broadcasts packet 28 and fills `Remote_Hosts` from the
+    /// packet-44 answers (`networkmenu.cpp:79-84`, `remote.cpp:2921-2942`,
+    /// `:3528-3556`). The P2P port answers that exchange on the discovery port
+    /// (`max_net::discovery`); the Horizon transport keeps its lobby table as the
+    /// fallback, so both sources appear in the same screen.
+    pub fn discover_hosts(&mut self) -> Result<Vec<crate::networkmenu::LobbyHost>, String> {
+        self.join_discovery_at = std::time::Instant::now();
+
+        let p2p = self.live_beacon_hosts();
+
+        if !p2p.is_empty() {
+            return Ok(p2p);
+        }
+
+        self.client.list_games().map(|games| {
+            games
+                .iter()
+                .map(crate::networkmenu::LobbyHost::from_game)
+                .collect()
+        })
+    }
+
+    /// The packet-28/44 round only (no Horizon fallback).
+    fn live_beacon_hosts(&self) -> Vec<crate::networkmenu::LobbyHost> {
+        if self.discovery_port == 0 {
+            // Port 0 disables the live beacon (QA/golden and mock-only tests).
+            return Vec::new();
+        }
+
+        match max_net::discovery::discover(self.discovery_port, JOIN_DISCOVERY_TIMEOUT) {
+            Ok(hosts) => hosts
+                .iter()
+                .map(crate::networkmenu::LobbyHost::from_discovered)
+                .collect(),
+            Err(error) => {
+                tracing::debug!("discovery: {error}");
+
+                Vec::new()
+            }
+        }
+    }
+
+    /// Runs one packet-28/29/30 round against the clicked host and returns the
+    /// `LobbyInfo` the host sent in packet 30 (`NetworkMenu::EventTextWindow`).
+    pub fn probe_join(
+        &self,
+        endpoint: &crate::net::DirectEndpoint,
+    ) -> Result<crate::net::LobbyInfo, String> {
+        crate::net::probe_p2p_host(
+            &self.config,
+            endpoint,
+            &self.player_name,
+            0,
+            max_core::enums::TeamClan::Random,
+            JOIN_PROBE_TIMEOUT,
+        )
+    }
+
+    /// Repeats the packet-28 round of the open join list every
+    /// [`JOIN_DISCOVERY_REFRESH`] while no host is joined.
+    ///
+    /// Only the live beacon is polled here: the Horizon `ListGames` call has its own
+    /// (long) timeout and belongs to the screen's open, not to the per-frame loop.
+    /// A round that finds nothing keeps the rows the screen already shows — the
+    /// oracle's `Remote_Hosts` is not cleared by an empty answer either.
+    pub fn refresh_join_list(&mut self, form: &mut crate::networkmenu::NetworkMenuForm) {
+        if form.mode != crate::networkmenu::NetworkMenuMode::Join || form.shows_party() {
+            return;
+        }
+        if self.join_discovery_at.elapsed() < JOIN_DISCOVERY_REFRESH {
+            return;
+        }
+        self.join_discovery_at = std::time::Instant::now();
+
+        let hosts = self.live_beacon_hosts();
+
+        if !hosts.is_empty() {
+            let count = hosts.len();
+
+            form.replace_hosts(hosts);
+            form.status = format!("Join: {count} host(s) — click a host");
+        }
     }
 }
 

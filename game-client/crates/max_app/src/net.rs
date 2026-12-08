@@ -146,6 +146,7 @@ use crate::{App, AppConfig, AppDigest, NewGameConfig, WORLD_ASSETS};
 mod barrier;
 mod desync;
 mod digest;
+mod discovery;
 mod game;
 mod game_loop;
 mod io;
@@ -157,6 +158,7 @@ mod run;
 // Re-exports of the moved items keep the crate paths unchanged.
 pub use self::digest::PacketHistogram;
 pub use self::digest::SharedDigest;
+pub use self::discovery::probe_p2p_host;
 pub(crate) use self::io::DisconnectOutcome;
 pub(crate) use self::io::GameLoopStats;
 pub(crate) use self::io::HostIo;

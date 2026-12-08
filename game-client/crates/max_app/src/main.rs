@@ -161,6 +161,8 @@ pub(crate) use self::session_ops::load_intro_subtitles;
 #[cfg(feature = "sdl")]
 pub(crate) use self::session_ops::play_ui_sounds;
 #[cfg(feature = "sdl")]
+pub(crate) use self::session_ops::run_pending_host_game;
+#[cfg(feature = "sdl")]
 pub(crate) use self::session_ops::run_ui_session;
 #[cfg(feature = "sdl")]
 pub(crate) use self::session_ops::start_story_music;

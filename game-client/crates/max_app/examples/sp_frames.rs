@@ -161,6 +161,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         request: max_app::SessionRequest {
             game_id: "local".to_string(),
             password: None,
+            endpoint: None,
         },
     };
     screen.render(&mut buffer, ctx.view(Some(&app)));
@@ -312,6 +313,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         request: max_app::SessionRequest {
             game_id: "local".to_string(),
             password: None,
+            endpoint: None,
         },
     };
 

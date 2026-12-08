@@ -108,8 +108,11 @@ eliminate a player **on the same tick** (otherwise `EliminateAfter` is unsuitabl
 1. Reconnect (resume-54) — already covered in H4; verify guest reconnect in host mode.
 2. Desync audit 23/24/49 (`remote.cpp:880-1428`) on the host; `--host` writes
    `desync-turn*.txt`.
-3. **UI `Host Network Game`/`Join Network Game` — DEFERRED (done at the very last
-   moment, a separate task).**
+3. **UI `Host Network Game`/`Join Network Game` — DONE (2026-12-08).**
+   `Host` → `Start` binds the live `HostLobby` + packet-28 beacon; a click on the
+   join list runs 28/29/30 and shows the host's packet-30 party; both READY →
+   `Start` → the ordinary lockstep loop with the UI sink. See
+   `docs/analysis/network-screens-oracle.md` §5.1 and `host/live.rs`.
 4. **Native smoke** `host-smoke.sh` (+ `.ps1`): spawns N native `game-client` (headless)
    on 127.0.0.1, `--turns 10`, 2 and 3 clients; assert 0 desyncs + equal digests. Without
    Horizon/Docker/`live-smoke.sh`.

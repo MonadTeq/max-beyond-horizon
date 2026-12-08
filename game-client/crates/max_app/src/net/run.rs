@@ -47,7 +47,7 @@ pub async fn run_network_with_sink(
 
     // The lobby runs on the local application (`game-universe-stage-c.md` §4.2):
     // it only collects the setup data (A4), no command reaches a dispatcher.
-    let lobby = run_lobby(&mut handle, &session_config, &config, options).await?;
+    let lobby = run_lobby(&mut handle, &session_config, &config, options, &mut sink).await?;
 
     // Local team: the slot occupied by our node in `Welcome.team_nodes`
     // (usually `--team`), otherwise — the requested slot.

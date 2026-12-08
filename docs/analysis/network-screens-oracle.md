@@ -218,7 +218,7 @@ popup (Restart/Quit) is **not** ported as a screen.
 | Main menu "Network Game" | `menu.cpp:2513,2644` | **yes** — `menu.rs:170-214` → `MultiplayerMenu` | none |
 | Multiplayer Menu | `menu.cpp:2361-2495` | **yes** — `menu.rs:230-304`, `ui/pre_game.rs:262` | none |
 | NetworkMenu host lobby (party settings + jars + chat + Start) | `networkmenu.cpp:331-343,1026,1108,986` | **yes** — `networkmenu.rs` over `HostLobby`/`LobbyInfo` | the `Map`/`Load`/`Scenarios`/`Options` sub-screens (P4) |
-| NetworkMenu join lobby (host list + jars + Ready) | `networkmenu.cpp:1179,1215,511,582` | **yes** — `networkmenu.rs`, the `MULTGAME` join mode over the discovery list | the P2P packet-28 discovery source (the Horizon `ListGames` is the current one) |
+| NetworkMenu join lobby (host list + jars + Ready) | `networkmenu.cpp:1179,1215,511,582` | **yes** — `networkmenu.rs`: the live packet-28/44 discovery list, a click runs 28/29/30 and shows the host's packet-30 party | none (live P2P host/join done, §5.1) |
 | GameSetupMenu (scenario list) | `gamesetupmenu.cpp/.hpp` | **yes for other categories** — `Screen::MissionSelect` | wire `Hot Seat Scenarios` + lobby `Scenario` button |
 | SaveLoadMenu (load hot-seat / load network) | `saveloadmenu.cpp` | **yes** — `Screen::SaveLoad` | wire `Load Hot Seat Game` |
 | In-game ChatMenu (team chat window) | `chatmenu.cpp` | **partial** — HUD `ChatInput` line only | port `ChatMenu` window + team buttons |
@@ -285,8 +285,45 @@ the join mode (`DrawJoinScreen`), with `Start`/`Ready` gated by
   (`PlanetSelectMenu`, `SaveLoadMenu(MULTI)`, `GameSetupMenu(MULTI_PLAYER_SCENARIO)`,
   `OptionsMenu`): the buttons are present and 1:1, `Map` cycles the 24 worlds in place,
   the other three report a status line.
-* **QA.** `qa/scripts/network-menu.qa` + `qa/golden/network-menu/` (3 frames);
+* **QA.** `qa/scripts/network-menu.qa` + `qa/golden/network-menu/` (6 frames);
   `assert lobby=…`, `lobby-players=N`, `lobby-jar=N:kind`, `lobby-control=start|ready:on|off|absent`.
+
+### 5.1 Live P2P host/join from the screen (2026-12-08)
+
+`PLAN-host-mode.md` §5 H5 deferred the host/join UI "to the very last moment";
+this section records that landing.
+
+* **Host.** `Start` on the host screen creates a real host lobby:
+  `max_app::host::LiveHostLobby` binds `max_net::host::HostHandle`, starts the
+  server lobby (`HostLobby`, manual start), and answers the packet-28 discovery
+  beacon (`max_net::discovery`). The UI loop pumps the lobby between frames and
+  projects `HostLobby::roster`/settings onto the screen
+  (`NetworkMenuForm::from_host_lobby`). `Start` on the live lobby is
+  `Remote_SetupConnection`: `32`, the guests' `05`, `34`; the host then plays its
+  team through the ordinary lockstep loop (`run_host_game_with_sink`) with the
+  same `UiSessionSink` a guest uses.
+* **Join.** `Join Network Game` runs the oracle's packet-28 round
+  (`UiContext::discover_hosts`: broadcast 28, hosts answer 44; the oracle's
+  `Remote_Hosts` is filled from the 44s) and lists the hosts. A click performs
+  28/29/30 on a throw-away ENet session (`crate::net::probe_p2p_host`), so the
+  host's packet-30 party — settings, jars, names — replaces the list before
+  `Ready`. `Ready` runs the full `28 → 34` lobby and enters the match.
+  The Horizon `ListGames` table stays as the discovery fallback, and the
+  `qa/scripts/network-menu.qa` join frames keep the deterministic
+  `QaMenuClient` rows (the QA driver disables the live beacon).
+* **Gate.** `IsAllowedToStartGame` now checks the oracle's
+  `team_nodes[i] && !team_jar_in_use[i]` as well: a live guest jar is in use only
+  after its packet-35 READY. Tests: `ui_tests::start_on_the_host_screen_binds_a_live_p2p_lobby`,
+  `ui_tests::the_join_list_lists_the_live_host_from_packet_28`,
+  `ui_tests::both_ready_and_start_enter_the_ordinary_network_loop_from_the_screen`
+  (one turn, 0 desyncs, equal shared digest),
+  `networkmenu_tests::a_seated_guest_that_is_not_ready_keeps_start_off`,
+  `networkmenu_tests::the_live_lobby_is_ready_only_after_the_guest_packet_35`,
+  and the `max_net::discovery` codec/loopback tests.
+* **Remaining (P4 of §4).** The host's `Map`/`Load`/`Scenarios`/`Options`
+  sub-screens are still the deferred wiring: a map change is accepted while the
+  party is still being defined and is reported as fixed once the live lobby
+  listens (the packet-37 update path is not ported).
 
 ---
 
