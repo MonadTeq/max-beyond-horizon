@@ -110,6 +110,14 @@ pub(crate) fn create_building_begin(
     ));
 
     if !crate::production::site_is_free_except(ctx.world, *unit_type, *site, &allowed) {
+        // A connector is ordered for one exact cell (`MakeConnectors`); the
+        // oracle's `FindBuildSite` aborts it instead of relocating
+        // (`taskcreatebuilding.cpp:971-975`).
+        if *unit_type == UnitType::Connector {
+            create_building_abort(kind, ctx, header);
+            return;
+        }
+
         let planned = planned_build_footprints(ctx.tm, header.team, Some(header.id));
 
         match find_build_site_for_task(

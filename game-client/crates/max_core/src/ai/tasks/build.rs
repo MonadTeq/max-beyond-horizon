@@ -43,10 +43,13 @@
 //!
 //! NOT ported (they require the `AccessMap` marking, P5/P7): block maps
 //! (`MarkBuildingAreas`, `LimitBlockSize`, `ClearBlocks`), roads/bridges
-//! (`BuildBridge`, `MakeConnectors`), `FindSiteForRadar`/`EvaluateNeedForRadar`
+//! (`BuildBridge`, `BuildRoad`), `FindSiteForRadar`/`EvaluateNeedForRadar`
 //! (radar need is simplified to "the team has no radar") and the defense-site
 //! search (`FindDefenseSite`); sites come from
-//! [`super::create::find_build_site`].
+//! [`super::create::find_build_site`]. The **connector** half of that marking is
+//! ported in [`connection`] (`TaskConnectionAssistant` →
+//! `TaskManageBuildings::ReconnectBuildings`): a detached building of the base is
+//! pulled into the complex by `CNCT_4W` orders, one cell per turn.
 
 use crate::enums::{UnitOrder, UnitType, UNIT_END};
 use crate::geo::Point;
@@ -72,11 +75,11 @@ use super::super::task::{
 use super::{TaskCtx, TaskKind};
 mod assistants;
 mod census;
+mod connection;
 mod demand;
 mod lifecycle;
 mod plan;
 
-pub(crate) use self::assistants::connection_assistant_begin_turn;
 pub(crate) use self::assistants::defense_assistant_begin_turn;
 pub(crate) use self::assistants::frontier_assistant_begin_turn;
 pub(crate) use self::assistants::habitat_assistant_begin_turn;
@@ -92,6 +95,7 @@ pub(crate) use self::census::manager_tasks;
 pub(crate) use self::census::manager_units;
 pub(crate) use self::census::read_manager_kind;
 pub(crate) use self::census::write_manager_kind;
+pub(crate) use self::connection::connection_assistant_begin_turn;
 pub(crate) use self::demand::check_needs;
 pub(crate) use self::demand::estimate_build_time;
 pub(crate) use self::demand::plan_unit_production;

@@ -260,30 +260,6 @@ pub(crate) fn radar_assistant_begin_turn(
     write_manager_kind(ctx, manager_id, manager_kind);
 }
 
-/// `TaskConnectionAssistant` — connectors between buildings.
-pub(crate) fn connection_assistant_begin_turn(
-    kind: &mut TaskKind,
-    ctx: &mut TaskCtx<'_>,
-    header: TaskHeader,
-) {
-    let TaskKind::ConnectionAssistant { manager } = kind else {
-        return;
-    };
-
-    let Some(manager_id) = *manager else {
-        ctx.remove_self(header.id);
-        return;
-    };
-
-    if !ctx.tm.has_task(manager_id) {
-        ctx.remove_self(header.id);
-        return;
-    }
-
-    // `MakeConnectors`/`ConnectBuilding` require the `AccessMap` marking (P7).
-    let _ = TASK_PRIORITY_BUILDING_CONNECTOR;
-}
-
 /// `TaskDefenseAssistant` — a defensive turret.
 pub(crate) fn defense_assistant_begin_turn(
     kind: &mut TaskKind,

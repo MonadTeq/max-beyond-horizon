@@ -239,6 +239,15 @@ pub(crate) fn create_building_end_turn(
                     return;
                 }
 
+                // `TaskCreateBuilding::FindBuildSite` aborts a connector whose
+                // site is no longer valid (`taskcreatebuilding.cpp:971-975`); the
+                // connector is ordered for one exact cell by the connection
+                // assistant, so it is never relocated.
+                if unit_type == UnitType::Connector {
+                    create_building_abort(kind, ctx, header);
+                    return;
+                }
+
                 let planned = planned_build_footprints(ctx.tm, header.team, Some(header.id));
 
                 match find_build_site_for_task(
@@ -505,7 +514,7 @@ pub(crate) fn create_building_execute(
                 return true;
             }
 
-            if manager.is_some() {
+            if manager.is_some() && *unit_type != UnitType::Connector {
                 let planned = planned_build_footprints(ctx.tm, header.team, Some(header.id));
 
                 if let Some(new_site) = find_build_site_for_task(
