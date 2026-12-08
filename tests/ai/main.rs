@@ -9,12 +9,15 @@
 //! * [`strategy_layer`] — the oracle scores, the triggers, the hysteresis, the event
 //!   queue, the R3 override and the canonical HUD lines (`PR-A-007`–`PR-A-012`,
 //!   `PR-A-016`);
+//! * [`map_aware_strategy`] — the map signals and the §3.2 map-aware score rules of
+//!   `docs/ai/map-aware-strategy.md` (`PR-A-007`, `PR-A-013`, `PR-A-014`);
 //! * [`strategy_gates`] — Fair Play, determinism and CRC neutrality (`PR-A-013`–
 //!   `PR-A-015`);
 //! * [`strategy_live`] — a live `plugin.bt-tree` match with the layer enabled and the
 //!   HUD log of switches (`PR-A-017`);
 //! * [`support`] — the shared worlds/views/blackboard fixtures.
 
+mod map_aware_strategy;
 mod mock_player_view;
 mod strategy_gates;
 mod strategy_layer;

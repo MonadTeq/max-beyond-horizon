@@ -41,7 +41,7 @@ use max_core::observer::{AiVisibleEventKind, ViewPhaseKind};
 
 use crate::bt::AiBlackboard;
 
-use super::rules::{apply_directive_scored, configured_strategy, evaluate_strategy};
+use super::rules::{apply_directive_scored, configured_strategy};
 use super::types::{
     is_significant, Directive, Strategy, StrategyDecision, StrategyScores, StrategySettings,
     StrategyTrigger, DEFAULT_CADENCE,
@@ -146,7 +146,7 @@ pub fn tick(
         // At MatchStart no scoring is consulted (§4.2): the configured baseline wins.
         StrategyScores::ZERO
     } else {
-        super::rules::score_strategies(blackboard)
+        super::rules::score_strategies_with(blackboard, settings)
     };
 
     let chosen = if first {
@@ -157,7 +157,7 @@ pub fn tick(
         // The `ai.evaluate_strategy` span wraps the pure scoring + selection
         // (telemetry catalog §4); the hysteresis then decides whether the selected
         // challenger may replace the incumbent.
-        let challenger = evaluate_strategy(blackboard);
+        let challenger = super::rules::evaluate_strategy_with(blackboard, settings);
 
         choose(
             blackboard,

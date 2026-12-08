@@ -25,6 +25,19 @@
 //! (the bounding-box test) — both recomputed from the public surface
 //! ([`super::geography`], CG-5).
 //!
+//! **The map-aware rules (`docs/ai/map-aware-strategy.md` §3.2).** The raw table above is
+//! the oracle's; [`apply_map_rules`] then applies the signal → strategy rules the oracle
+//! lacks:
+//!
+//! * a map with less than [`WATER_MIN_PER_MILLE`] water blocks `Sea` and a wetter map
+//!   boosts it on isolated continents;
+//! * many small continents add one point of `Air` (real cell size, not only the bbox);
+//! * a single large continent sets `TankHorde` to [`TANK_SINGLE_LARGE_SCORE`] (the CG-4
+//!   substitution) and a huge one reinforces TankHorde/FastAttack/CombinedArms.
+//!
+//! The tuners are `StrategySettings` fields with the §3.2 defaults; a mission can change
+//! them without a rebuild.
+//!
 //! **CG-4 degradation.** The oracle gates TankHorde on the difficulty class
 //! (`opponent`, `aiplayer.cpp:3765-3804`, the 1/6/12/24 force) and Espionage on
 //! `Expert+` (`:3872-3874`). The difficulty is not part of `DriverConfig`
@@ -60,7 +73,7 @@ use crate::rng::DriverRng;
 
 use super::geography::{Geography, DEFAULT_PROXIMITY_RANGE};
 use super::triggers::{override_line, pending_trigger, switch_line};
-use super::types::{Directive, Strategy, StrategyDecision, StrategyScores};
+use super::types::{Directive, Strategy, StrategyDecision, StrategyScores, StrategySettings};
 
 /// Turns an enemy census record stays "fresh" for the composition nudge — one
 /// evaluation window (`strategy-triggers.md` §3, the N = 10 cadence).
@@ -68,6 +81,39 @@ pub const CENSUS_FRESH_TURNS: i32 = 10;
 
 /// Cap of one strategy's census + event pressure (A3 §3: "capped at ±4").
 pub const PRESSURE_CAP: i32 = 4;
+
+// — The map-aware tuners (`docs/ai/map-aware-strategy.md` §3.2) —
+//
+// Initial values, to be measured by the training harness before the layer ships as the
+// default (`map-aware-strategy.md` §4 item 1). They are the defaults of the matching
+// `StrategySettings` fields, so a mission can tune them without a rebuild.
+
+/// Rule 1: below this water share (per-mille) `Sea` is blocked — a waterless map has no
+/// use for the `SHIPYARD` chain (`strategies-oracle.md` §3.6).
+pub const WATER_MIN_PER_MILLE: u32 = 100;
+
+/// Rule 2: one point of `Sea` bonus per this many extra per-mille above
+/// [`WATER_MIN_PER_MILLE`].
+pub const SEA_WATER_BONUS_DIVISOR: u32 = 100;
+
+/// Rule 2: the `Sea` water bonus never exceeds this (`map-aware-strategy.md` §3.2).
+pub const SEA_WATER_BONUS_CAP: i32 = 4;
+
+/// Rule 4: an average continent at or below this cell count counts as small.
+pub const AIR_MEAN_SMALL_CELLS: u32 = 64;
+
+/// Rule 4: at least this many viable continents counts as "many small continents".
+pub const AIR_MANY_CONTINENTS: u32 = 4;
+
+/// Rule 5: the single-continent size gate (cells) of the armor substitution.
+pub const TANK_SINGLE_LARGE_CELLS: u32 = 80;
+
+/// Rule 8: one continent at least this large reinforces the land postures (cells).
+pub const HUGE_LAND_CELLS: u32 = 160;
+
+/// Rule 5: the `TankHorde` score on a single large continent — the CG-4 substitution for
+/// the oracle's 1/6/12/24 difficulty force (`aiplayer.cpp:3786-3804`).
+pub const TANK_SINGLE_LARGE_SCORE: i32 = 4;
 
 /// The oracle's weighted roll (`Randomizer_Generate(total_score) + 1`,
 /// `aiplayer.cpp:3943-3953`), deliberately outside the pure functions.
@@ -132,6 +178,13 @@ pub fn select_strategy(scores: &StrategyScores) -> Strategy {
 /// The `ai.evaluate_strategy` span of the telemetry catalog (`docs/qa/telemetry-catalog.md`
 /// §4) wraps the call and records the chosen posture, so a headless run can see which
 /// strategy a slot was evaluated in without reading the blackboard.
+pub fn evaluate_strategy(blackboard: &AiBlackboard) -> Strategy {
+    evaluate_strategy_with(blackboard, &StrategySettings::default())
+}
+
+/// [`evaluate_strategy`] with the slot's settings — the map tuners of
+/// `map-aware-strategy.md` §3.2 reach the scoring without changing the pinned
+/// `fn(&AiBlackboard) -> Strategy` contract.
 #[tracing::instrument(
     name = "ai.evaluate_strategy",
     level = "debug",
@@ -141,8 +194,8 @@ pub fn select_strategy(scores: &StrategyScores) -> Strategy {
         chosen_strategy = tracing::field::Empty
     )
 )]
-pub fn evaluate_strategy(blackboard: &AiBlackboard) -> Strategy {
-    let scores = score_strategies(blackboard);
+pub fn evaluate_strategy_with(blackboard: &AiBlackboard, settings: &StrategySettings) -> Strategy {
+    let scores = score_strategies_with(blackboard, settings);
     let strategy = select_strategy(&scores);
 
     tracing::Span::current().record("chosen_strategy", strategy.name());
@@ -170,7 +223,19 @@ pub fn configured_strategy(blackboard: &AiBlackboard, settings: &str) -> Strateg
 }
 
 /// Pure: per-strategy utility scores (`strategic-layer-design.md` §3.4, A1 §2).
+///
+/// The map-aware rules of `docs/ai/map-aware-strategy.md` §3.2 run on the default
+/// [`StrategySettings`]; the driver's tick calls [`score_strategies_with`] with the slot's
+/// tuned settings.
 pub fn score_strategies(blackboard: &AiBlackboard) -> StrategyScores {
+    score_strategies_with(blackboard, &StrategySettings::default())
+}
+
+/// [`score_strategies`] with the slot's settings — the §3.2 tuners as data.
+pub fn score_strategies_with(
+    blackboard: &AiBlackboard,
+    settings: &StrategySettings,
+) -> StrategyScores {
     let geography = Geography::from_view(blackboard.view());
     let count = i32::try_from(geography.viable_count()).unwrap_or(i32::MAX);
     let close = i32::try_from(geography.close_count(DEFAULT_PROXIMITY_RANGE)).unwrap_or(0);
@@ -189,6 +254,8 @@ pub fn score_strategies(blackboard: &AiBlackboard) -> StrategyScores {
     raw[Strategy::TankHorde.index()] = own_count(blackboard, UnitType::Tank);
     raw[Strategy::Espionage.index()] = own_count(blackboard, UnitType::Infiltrator);
 
+    apply_map_rules(&mut raw, &geography, settings);
+
     let census = census_pressure(blackboard);
     let events = event_pressure(blackboard);
 
@@ -202,6 +269,71 @@ pub fn score_strategies(blackboard: &AiBlackboard) -> StrategyScores {
     }
 
     scores
+}
+
+/// The map-aware rules of `map-aware-strategy.md` §3.2 over the raw oracle table.
+///
+/// Rules 3, 6 and 7 are the oracle's existing formulas (the raw table above) and are not
+/// re-applied here; this function owns the additions:
+///
+/// | # | Signal | Strategy | Rule |
+/// |---|---|---|---|
+/// | 1 | `W < WATER_MIN_PER_MILLE` | Sea | `0` — block the posture on a waterless map |
+/// | 2 | `W ≥ WATER_MIN_PER_MILLE && I > 0` | Sea | `+= min((W − min) / divisor, cap)` |
+/// | 4 | `S̄ ≤ AIR_MEAN_SMALL_CELLS` or `N ≥ AIR_MANY_CONTINENTS` | Air | `+= 1` |
+/// | 5 | `N == 1 && Smax ≥ TANK_SINGLE_LARGE_CELLS` | TankHorde | `= TANK_SINGLE_LARGE_SCORE` |
+/// | 8 | `Smax ≥ HUGE_LAND_CELLS` | TankHorde/FastAttack/CombinedArms | `+= 1` |
+fn apply_map_rules(
+    raw: &mut [i32; Strategy::COUNT],
+    geography: &Geography,
+    settings: &StrategySettings,
+) {
+    let water = geography.water_per_mille();
+    let count = geography.viable_count();
+    let isolated = i32::try_from(geography.isolated_count()).unwrap_or(i32::MAX);
+
+    // Rule 1: a waterless map cannot use the `SHIPYARD` chain, so `Sea` is gated to zero
+    // even when `2 × isolated` would fire on separated land patches.
+    if water < settings.water_min_per_mille {
+        raw[Strategy::Sea.index()] = 0;
+    } else if isolated > 0 {
+        // Rule 2: the water bonus on top of the oracle's `2 × I`.
+        let divisor = settings.sea_water_bonus_divisor.max(1);
+        let headroom = water.saturating_sub(settings.water_min_per_mille);
+        let cap = u32::try_from(settings.sea_water_bonus_cap.max(0)).unwrap_or(0);
+        let bonus = (headroom / divisor).min(cap);
+
+        raw[Strategy::Sea.index()] =
+            raw[Strategy::Sea.index()].saturating_add(i32::try_from(bonus).unwrap_or(i32::MAX));
+    }
+
+    // Rule 4: real cell size refines the oracle's `2 × close` — many small continents
+    // favour the air force, which crosses the gaps. An empty geography gets no bonus.
+    let small = count > 0 && geography.average_continent_size() <= settings.air_mean_small_cells;
+    let many = count >= settings.air_many_continents;
+
+    if small || many {
+        raw[Strategy::Air.index()] = raw[Strategy::Air.index()].saturating_add(1);
+    }
+
+    // Rule 5: one big land mass — the CG-4 substitution for the oracle's difficulty
+    // force. Until CG-4 closes it is a fixed score, not the oracle's 1/6/12/24 scaling
+    // (`map-aware-strategy.md` §3.3 item 4).
+    if count == 1 && geography.max_continent_size() >= settings.tank_single_large_cells {
+        raw[Strategy::TankHorde.index()] = settings.tank_single_large_score.max(0);
+    }
+
+    // Rule 8: one huge land mass reinforces land play on top of the force above.
+    if geography.max_continent_size() >= settings.huge_land_cells {
+        for strategy in [
+            Strategy::TankHorde,
+            Strategy::FastAttack,
+            Strategy::CombinedArms,
+        ] {
+            let slot = &mut raw[strategy.index()];
+            *slot = slot.saturating_add(1);
+        }
+    }
 }
 
 /// The layer's ONLY mutation (`strategic-layer-design.md` §3.2, D3): computes the

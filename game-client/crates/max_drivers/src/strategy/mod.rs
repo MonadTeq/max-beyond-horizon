@@ -50,8 +50,10 @@ mod types;
 
 pub use geography::{ContinentShape, Geography, DEFAULT_PROXIMITY_RANGE, VIABLE_SITE_SIDE};
 pub use rules::{
-    apply_directive, configured_strategy, evaluate_strategy, roll_strategy, score_strategies,
-    select_strategy, CENSUS_FRESH_TURNS, PRESSURE_CAP,
+    apply_directive, configured_strategy, evaluate_strategy, evaluate_strategy_with, roll_strategy,
+    score_strategies, score_strategies_with, select_strategy, AIR_MANY_CONTINENTS,
+    AIR_MEAN_SMALL_CELLS, CENSUS_FRESH_TURNS, HUGE_LAND_CELLS, PRESSURE_CAP, SEA_WATER_BONUS_CAP,
+    SEA_WATER_BONUS_DIVISOR, TANK_SINGLE_LARGE_CELLS, TANK_SINGLE_LARGE_SCORE, WATER_MIN_PER_MILLE,
 };
 pub use triggers::{
     choose, current_directive, due, evaluation_request, latest_significant, override_line,

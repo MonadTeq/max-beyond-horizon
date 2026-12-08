@@ -103,6 +103,15 @@ fn the_auto_token_enables_the_owner_defaults() {
     assert_eq!(settings.min_stable_turns, 10);
     assert!(!settings.allow_roll);
     assert_eq!((settings.window_min, settings.window_max), (10, 40));
+    // The map-aware tuners carry the `map-aware-strategy.md` §3.2 defaults.
+    assert_eq!(settings.water_min_per_mille, WATER_MIN_PER_MILLE);
+    assert_eq!(settings.sea_water_bonus_divisor, SEA_WATER_BONUS_DIVISOR);
+    assert_eq!(settings.sea_water_bonus_cap, SEA_WATER_BONUS_CAP);
+    assert_eq!(settings.air_mean_small_cells, AIR_MEAN_SMALL_CELLS);
+    assert_eq!(settings.air_many_continents, AIR_MANY_CONTINENTS);
+    assert_eq!(settings.tank_single_large_cells, TANK_SINGLE_LARGE_CELLS);
+    assert_eq!(settings.huge_land_cells, HUGE_LAND_CELLS);
+    assert_eq!(settings.tank_single_large_score, TANK_SINGLE_LARGE_SCORE);
 }
 
 /// A plain strategy token keeps the layer off (today's fixed profile) and sets the

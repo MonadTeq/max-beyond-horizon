@@ -10,6 +10,11 @@ use max_core::observer::AiVisibleEventKind;
 
 use crate::bt::profile::StrategyProfile;
 
+use super::rules::{
+    AIR_MANY_CONTINENTS, AIR_MEAN_SMALL_CELLS, HUGE_LAND_CELLS, SEA_WATER_BONUS_CAP,
+    SEA_WATER_BONUS_DIVISOR, TANK_SINGLE_LARGE_CELLS, TANK_SINGLE_LARGE_SCORE, WATER_MIN_PER_MILLE,
+};
+
 /// The strategic posture the layer selects.
 ///
 /// The vocabulary is the oracle's (`AiStrategyType`, `enums.hpp:306-318`,
@@ -266,6 +271,23 @@ pub struct StrategySettings {
     pub window_min: i32,
     /// The last turn of the evaluation window (owner decision: 40).
     pub window_max: i32,
+    // — The map-aware score tuners (`docs/ai/map-aware-strategy.md` §3.2) —
+    /// Rule 1: below this water share (per-mille) `Sea` is blocked.
+    pub water_min_per_mille: u32,
+    /// Rule 2: one point of `Sea` bonus per this many extra per-mille.
+    pub sea_water_bonus_divisor: u32,
+    /// Rule 2: the `Sea` water bonus cap.
+    pub sea_water_bonus_cap: i32,
+    /// Rule 4: an average continent at or below this cell count is small.
+    pub air_mean_small_cells: u32,
+    /// Rule 4: at least this many viable continents counts as many.
+    pub air_many_continents: u32,
+    /// Rule 5: the single-continent size gate (cells).
+    pub tank_single_large_cells: u32,
+    /// Rule 8: one continent at least this large reinforces the land postures.
+    pub huge_land_cells: u32,
+    /// Rule 5: the `TankHorde` score on a single large continent (the CG-4 stand-in).
+    pub tank_single_large_score: i32,
 }
 
 impl Default for StrategySettings {
@@ -279,6 +301,14 @@ impl Default for StrategySettings {
             allow_roll: false,
             window_min: DEFAULT_WINDOW_MIN,
             window_max: DEFAULT_WINDOW_MAX,
+            water_min_per_mille: WATER_MIN_PER_MILLE,
+            sea_water_bonus_divisor: SEA_WATER_BONUS_DIVISOR,
+            sea_water_bonus_cap: SEA_WATER_BONUS_CAP,
+            air_mean_small_cells: AIR_MEAN_SMALL_CELLS,
+            air_many_continents: AIR_MANY_CONTINENTS,
+            tank_single_large_cells: TANK_SINGLE_LARGE_CELLS,
+            huge_land_cells: HUGE_LAND_CELLS,
+            tank_single_large_score: TANK_SINGLE_LARGE_SCORE,
         }
     }
 }
@@ -353,6 +383,37 @@ impl StrategySettings {
         }
         if let Some(max) = number_setting(settings, "window_max") {
             parsed.window_max = max.max(parsed.window_min);
+        }
+
+        // The map-aware tuners (`map-aware-strategy.md` §3.2): each key is optional and
+        // falls back to the §3.2 default. A negative value is not a water share or a cell
+        // count, so the parser keeps the default instead of clamping at zero.
+        if let Some(value) = number_setting(settings, "water_min_per_mille") {
+            parsed.water_min_per_mille = u32::try_from(value).unwrap_or(WATER_MIN_PER_MILLE);
+        }
+        if let Some(value) = number_setting(settings, "sea_water_bonus_divisor") {
+            parsed.sea_water_bonus_divisor = u32::try_from(value)
+                .unwrap_or(SEA_WATER_BONUS_DIVISOR)
+                .max(1);
+        }
+        if let Some(value) = number_setting(settings, "sea_water_bonus_cap") {
+            parsed.sea_water_bonus_cap = value.max(0);
+        }
+        if let Some(value) = number_setting(settings, "air_mean_small_cells") {
+            parsed.air_mean_small_cells = u32::try_from(value).unwrap_or(AIR_MEAN_SMALL_CELLS);
+        }
+        if let Some(value) = number_setting(settings, "air_many_continents") {
+            parsed.air_many_continents = u32::try_from(value).unwrap_or(AIR_MANY_CONTINENTS).max(1);
+        }
+        if let Some(value) = number_setting(settings, "tank_single_large_cells") {
+            parsed.tank_single_large_cells =
+                u32::try_from(value).unwrap_or(TANK_SINGLE_LARGE_CELLS);
+        }
+        if let Some(value) = number_setting(settings, "huge_land_cells") {
+            parsed.huge_land_cells = u32::try_from(value).unwrap_or(HUGE_LAND_CELLS);
+        }
+        if let Some(value) = number_setting(settings, "tank_single_large_score") {
+            parsed.tank_single_large_score = value.max(0);
         }
 
         parsed

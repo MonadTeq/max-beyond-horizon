@@ -22,6 +22,13 @@
 //!   flood of `Continent::TestIsolated` (`continent.cpp:146-...`) cannot reach another
 //!   continent from.
 //!
+//! On top of the oracle's primitives the projection exposes the three map signals of
+//! `docs/ai/map-aware-strategy.md` §3.1 — [`Geography::water_per_mille`] (`W`),
+//! [`Geography::average_continent_size`] (`S̄`) and [`Geography::max_continent_size`]
+//! (`Smax`) — all computed from the same public surface bytes. They feed the map-aware
+//! score rules of [`super::rules`]; none of them needs the simulation state (Fair Play,
+//! `strategic-layer-design.md` §5).
+//!
 //! `proximity_range` is a mission setting the driver does not receive (CG-4 is the
 //! driver-configuration gap; the same class of missing input). The layer uses the
 //! mission default [`DEFAULT_PROXIMITY_RANGE`] (14, `max_core/src/ai/mod.rs:166`) and
@@ -65,6 +72,19 @@ impl ContinentShape {
 pub struct Geography {
     /// The viable continents in scan order (x outer, y inner — the oracle's order).
     pub continents: Vec<ContinentShape>,
+    /// The share of water cells of the whole map in per-mille
+    /// (`docs/ai/map-aware-strategy.md` §3.1 `W`).
+    ///
+    /// A cell counts as water when its surface carries the `WATER` **or** the `COAST`
+    /// bit — the same merge the oracle's `AccessMap` performs before the continent flood
+    /// fill (`aiplayer.cpp:3727-3744`). The integer per-mille keeps the scores float-free.
+    pub water_per_mille: u32,
+    /// The integer mean of [`ContinentShape::size`] over the viable continents
+    /// (`map-aware-strategy.md` §3.1 `S̄`); `0` for an empty geography.
+    pub average_continent_size: u32,
+    /// The largest [`ContinentShape::size`] (`map-aware-strategy.md` §3.1 `Smax`); `0`
+    /// for an empty geography.
+    pub max_continent_size: u32,
 }
 
 impl Geography {
@@ -86,6 +106,16 @@ impl Geography {
             return Self::default();
         }
 
+        // `W` — the water share of the map, one pass over the public surface. Water and
+        // coast are merged exactly like the oracle's `AccessMap` (`aiplayer.cpp:3727-3744`).
+        let water_bits = Surface::WATER.bits() | Surface::COAST.bits();
+        let water_cells = view.map.surface[..cells]
+            .iter()
+            .filter(|&&surface| surface & water_bits != 0)
+            .count();
+        let water_per_mille =
+            u32::try_from(water_cells.saturating_mul(1000) / cells).unwrap_or(u32::MAX);
+
         let land = |x: i32, y: i32| -> bool {
             if x < 0 || y < 0 || x >= width || y >= height {
                 return false;
@@ -98,7 +128,10 @@ impl Geography {
 
         let mut filler_at = vec![0u16; cells];
         let mut visited = vec![false; cells];
-        let mut geography = Self::default();
+        let mut geography = Self {
+            water_per_mille,
+            ..Self::default()
+        };
 
         for x in 0..width {
             for y in 0..height {
@@ -183,6 +216,28 @@ impl Geography {
             geography.continents[index].isolated = isolated;
         }
 
+        // `S̄` and `Smax` — the size facts the oracle computes but never scores (the
+        // `ContinentShape::size` field was dead until `map-aware-strategy.md` §3.1).
+        let continent_count = geography.continents.len();
+
+        if continent_count > 0 {
+            let total: i64 = geography
+                .continents
+                .iter()
+                .map(|continent| i64::from(continent.size))
+                .sum();
+            let count = i64::try_from(continent_count).unwrap_or(i64::MAX);
+
+            geography.average_continent_size = u32::try_from(total / count).unwrap_or(0);
+            geography.max_continent_size = geography
+                .continents
+                .iter()
+                .map(|continent| continent.size)
+                .max()
+                .and_then(|size| u32::try_from(size).ok())
+                .unwrap_or(0);
+        }
+
         geography
     }
 
@@ -212,6 +267,21 @@ impl Geography {
                 .count(),
         )
         .unwrap_or(u32::MAX)
+    }
+
+    /// The water share of the map in per-mille (`map-aware-strategy.md` §3.1 `W`).
+    pub fn water_per_mille(&self) -> u32 {
+        self.water_per_mille
+    }
+
+    /// The integer mean continent size (`map-aware-strategy.md` §3.1 `S̄`).
+    pub fn average_continent_size(&self) -> u32 {
+        self.average_continent_size
+    }
+
+    /// The largest continent size (`map-aware-strategy.md` §3.1 `Smax`).
+    pub fn max_continent_size(&self) -> u32 {
+        self.max_continent_size
     }
 }
 

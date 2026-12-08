@@ -59,16 +59,31 @@ fn pr_a_007_the_ten_strategies_are_scored_from_the_visible_map() {
 
     assert_eq!(scores.score(Strategy::Missiles), 1);
     assert_eq!(scores.score(Strategy::Defensive), 1);
-    assert_eq!(scores.score(Strategy::FastAttack), 1);
-    assert_eq!(scores.score(Strategy::CombinedArms), 2);
+    assert_eq!(
+        scores.score(Strategy::FastAttack),
+        2,
+        "count − close (1) + the rule 8 huge-land bonus"
+    );
+    assert_eq!(
+        scores.score(Strategy::CombinedArms),
+        3,
+        "2 × (count − close) (2) + the rule 8 huge-land bonus"
+    );
     assert_eq!(scores.score(Strategy::Air), 0);
     assert_eq!(scores.score(Strategy::Sea), 0);
     assert_eq!(scores.score(Strategy::ScoutHorde), 1);
-    assert_eq!(scores.score(Strategy::TankHorde), 0);
+    assert_eq!(
+        scores.score(Strategy::TankHorde),
+        5,
+        "rule 5 sets 4 on a single large continent, rule 8 adds 1"
+    );
     assert_eq!(scores.score(Strategy::Espionage), 0);
-    assert_eq!(scores.positive().count(), 5);
+    assert_eq!(scores.positive().count(), 6);
 
-    // The own-armor proxy (CG-4): two own tanks make TankHorde a continuation.
+    // The own-armor proxy (CG-4): two own tanks are the raw TankHorde input, but on this
+    // single-large-continent map rule 5 assigns the map score and rule 8 reinforces it,
+    // so the map signal dominates. The proxy itself is covered on a two-island map in
+    // `map_aware_strategy.rs`.
     spawn(
         &mut universe,
         UnitType::Tank,
@@ -85,7 +100,7 @@ fn pr_a_007_the_ten_strategies_are_scored_from_the_visible_map() {
 
     let scores = score_strategies(&board);
 
-    assert_eq!(scores.score(Strategy::TankHorde), 2);
+    assert_eq!(scores.score(Strategy::TankHorde), 5);
 
     // The CG-2 census nudge: a visible enemy fighter pushes Air/CombinedArms up and
     // Missiles down (A3 §3).
@@ -148,8 +163,16 @@ fn pr_a_007_two_isolated_islands_favour_air_and_sea() {
 
     assert_eq!(scores.score(Strategy::Missiles), 2);
     assert_eq!(scores.score(Strategy::Defensive), 2);
-    assert_eq!(scores.score(Strategy::Air), 4, "2 x close, close = 2");
-    assert_eq!(scores.score(Strategy::Sea), 4, "2 x isolated, isolated = 2");
+    assert_eq!(
+        scores.score(Strategy::Air),
+        5,
+        "2 × close (4) + the rule 4 small-continent bonus (1)"
+    );
+    assert_eq!(
+        scores.score(Strategy::Sea),
+        8,
+        "2 × isolated (4) + the rule 2 water bonus (4)"
+    );
     assert_eq!(scores.score(Strategy::FastAttack), 0);
     assert_eq!(scores.score(Strategy::CombinedArms), 0);
     assert_eq!(scores.score(Strategy::ScoutHorde), 1, "isolated > 0");
@@ -484,8 +507,8 @@ fn pr_a_016_a_switch_writes_the_canonical_hud_line() {
 
     assert_eq!(
         decision.strategy,
-        Strategy::Air,
-        "Air and Sea tie, Air wins"
+        Strategy::Sea,
+        "the water map lifts Sea above Air (8 vs 5)"
     );
 
     let line = board
@@ -494,16 +517,16 @@ fn pr_a_016_a_switch_writes_the_canonical_hud_line() {
         .expect("the switch is logged")
         .clone();
     let expected =
-        max_drivers::strategy::switch_line(Strategy::CombinedArms, Strategy::Air, 4, 0, 9);
+        max_drivers::strategy::switch_line(Strategy::CombinedArms, Strategy::Sea, 8, 0, 9);
 
     assert_eq!(line, expected);
     assert!(line.starts_with("Strategy changed: "));
-    assert!(line.contains("(score 4.0 vs 0.0, age 9)"));
+    assert!(line.contains("(score 8.0 vs 0.0, age 9)"));
 
     // The trees read the directive: the profile is the one of the chosen strategy.
     let directive = board.current_strategy().expect("the directive is written");
 
-    assert_eq!(directive.profile.strategy, max_core::enums::AiStrategy::Air);
+    assert_eq!(directive.profile.strategy, max_core::enums::AiStrategy::Sea);
     assert_eq!(
         board.last_evaluation().map(|decision| decision.turn),
         Some(10)
