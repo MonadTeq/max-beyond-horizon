@@ -1126,7 +1126,7 @@ fn join_progress_status_names_the_attempt_and_the_fallback() {
             total: 6
         }
         .status_text(),
-        "Session warming up — attempt 2/6"
+        "Session warming up - attempt 2/6"
     );
     let fallback = JoinProgress::FallbackDataHash { hash: 2, hashes: 2 }.status_text();
     assert!(fallback.contains("MAX.RES-only"));

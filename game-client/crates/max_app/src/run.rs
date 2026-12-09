@@ -277,6 +277,9 @@ pub(crate) async fn run_host(cli: &Cli) -> Result<()> {
         },
         lobby_timeout: DEFAULT_HOST_LOBBY_TIMEOUT,
         max_turns: cli.turns.unwrap_or(0),
+        // Headless: no sink, so the turn closes after one frame as before;
+        // `--turn-wait` is the interactive window path only.
+        turn_wait: Duration::from_secs(u64::from(cli.turn_wait_secs.unwrap_or(0))),
         host_timeout: cli.host_timeout.unwrap_or(max_net::DEFAULT_HOST_TIMEOUT),
         heartbeat: Duration::from_millis(u64::from(
             cli.host_heartbeat_ms

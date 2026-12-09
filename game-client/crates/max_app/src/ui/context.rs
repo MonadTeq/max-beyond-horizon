@@ -727,7 +727,7 @@ impl UiContext {
             let count = hosts.len();
 
             form.replace_hosts(hosts);
-            form.status = format!("Join: {count} host(s) — click a host");
+            form.status = format!("Join: {count} host(s) - click a host");
         }
     }
 }

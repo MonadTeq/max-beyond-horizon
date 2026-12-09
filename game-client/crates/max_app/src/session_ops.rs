@@ -325,12 +325,14 @@ pub(crate) fn update_window_cursor(
 }
 
 #[cfg(feature = "sdl")]
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn run_ui_session(
     runtime: &tokio::runtime::Runtime,
     app: &mut App,
     presentation: &mut WindowPresentation,
     screen: &Screen,
     request: &SessionRequest,
+    player_name: String,
     max_turns: u32,
     reconnect: ReconnectPolicy,
     join_retry: JoinRetryPolicy,
@@ -343,19 +345,33 @@ pub(crate) fn run_ui_session(
         // A host found by packet-28 discovery is entered through the direct P2P
         // transport; `None` keeps the Horizon path (the legacy `JoinList` screen).
         endpoint: request.endpoint.clone(),
+        // The lobby advertises the name of the Multiplayer Setup Menu field
+        // (packets 35/36), not the launch configuration (F-a).
+        player_name: Some(player_name),
         max_turns,
         reconnect,
         join_retry,
         turn_wait,
+        lobby_timeout: max_app::net::UI_LOBBY_TIMEOUT,
         ..NetworkOptions::default()
     };
     let (width, height) = (app.config().screen_width, app.config().screen_height);
+    // The guest waits for packet 34 on the Multiplayer Setup Menu; its menu
+    // resources have to outlive the menu application (`run_network_with_sink`
+    // replaces it with the network one).
+    let menu = app.assets().and_then(|assets| assets.menu.clone());
+    let world_dir = app
+        .assets()
+        .map(|_| max_app::assets::resolved_world_dir(app.config()));
     let mut sink = UiSessionSink {
         presentation,
         screen: screen.clone(),
         buffer: max_render::buffer::RgbaBuffer::new(width, height),
         status: String::new(),
         game_id: request.game_id.clone(),
+        request: request.clone(),
+        menu,
+        world_dir,
         recorder,
         leaving: false,
         started: false,
@@ -379,12 +395,20 @@ pub(crate) fn run_ui_host_session(
 ) -> Result<max_app::host::HostGameReport> {
     let (width, height) = (app.config().screen_width, app.config().screen_height);
     let game_id = format!("host:{}", game.lobby().host_node);
+    let request = SessionRequest {
+        game_id: game_id.clone(),
+        password: None,
+        endpoint: None,
+    };
     let mut sink = UiSessionSink {
         presentation,
         screen: screen.clone(),
         buffer: max_render::buffer::RgbaBuffer::new(width, height),
         status: String::new(),
         game_id,
+        request,
+        menu: None,
+        world_dir: None,
         recorder,
         leaving: false,
         started: false,

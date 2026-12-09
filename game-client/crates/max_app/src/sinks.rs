@@ -64,6 +64,14 @@ pub(crate) struct UiSessionSink<'a> {
     pub(crate) buffer: max_render::buffer::RgbaBuffer,
     pub(crate) status: String,
     pub(crate) game_id: String,
+    /// Where to connect: the lobby screen is replaced by the session screen on
+    /// the first match frame.
+    pub(crate) request: SessionRequest,
+    /// Menu resources for the `Ready`/lobby frames: the guest waits on the
+    /// Multiplayer Setup Menu, not on an empty black window (F4).
+    pub(crate) menu: Option<max_app::menu::MenuAssets>,
+    /// `.WRL` directory of the lobby screen's planet minimap.
+    pub(crate) world_dir: Option<std::path::PathBuf>,
     /// QA layer 2.5: the same event stream that goes to the HUD.
     pub(crate) recorder: Option<&'a mut Recorder>,
     /// `Transition::LeaveSession` is waiting for the panel cover halves to close
@@ -75,16 +83,29 @@ pub(crate) struct UiSessionSink<'a> {
 }
 
 #[cfg(feature = "sdl")]
+impl UiSessionSink<'_> {
+    /// First drawn frame of the match: the lobby screen becomes the session
+    /// screen and the panel covers slide apart (`OpenPanel`,
+    /// `menulandingsequence.cpp:112`). A barrier wait may open the match before
+    /// the first session step, so both paths call this.
+    fn begin_match_frame(&mut self, app: &mut App<NetworkDispatcher>) {
+        if self.started {
+            return;
+        }
+
+        self.started = true;
+        self.screen = Screen::InSession {
+            request: self.request.clone(),
+        };
+        app.open_panel();
+    }
+}
+
+#[cfg(feature = "sdl")]
 impl max_app::net::FrameSink for UiSessionSink<'_> {
     fn poll_input(&mut self, app: &mut App<NetworkDispatcher>) -> bool {
         app.update_visual_units(1.0 / 60.0);
-
-        if !self.started {
-            self.started = true;
-            // The panel covers of a started match slide apart (`OpenPanel`,
-            // `menulandingsequence.cpp:112`).
-            app.open_panel();
-        }
+        self.begin_match_frame(app);
 
         // The panel opening/closing animation (`MenuLandingSequence`) on the fixed
         // 1/60 s frame clock of the network session.
@@ -201,11 +222,98 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
         true
     }
 
-    /// The "session is warming up… attempt N" line over the window: while
-    /// `SessionHandle::start` is repeated, there are no match frames yet.
+    /// Presentation while the lockstep driver waits at a barrier (F3).
+    ///
+    /// The window keeps its message queue running and its presentation clock
+    /// advances, so the panel-open animation finishes and the HUD is drawn while
+    /// the remote team plays. Input is **not** fed to the HUD: the barrier owns
+    /// the turn and an order must not be queued for one that has already been
+    /// closed. `false` — the window is gone.
+    fn wait_frame(&mut self, app: &mut App<NetworkDispatcher>) -> bool {
+        app.update_visual_units(1.0 / 60.0);
+        self.begin_match_frame(app);
+        app.advance_panel_animation(1.0 / 60.0);
+
+        let (running, _events) = self.presentation.window.poll_input();
+        self.presentation.sync_auto_scale(app.assets());
+
+        if !running {
+            return false;
+        }
+
+        self.render(app)
+    }
+
+    /// Lobby/connection status over the window, before the first match frame.
+    ///
+    /// A guest that pressed `Ready` stays on the Multiplayer Setup Menu: the
+    /// party screen with the same jars and settings stays visible and the status
+    /// line carries the lobby phase and the remaining time (F4/F5). Without a
+    /// parsed menu form (a Horizon session, a first-connection retry) the
+    /// historical dark frame with the status line remains the fallback.
     fn join_status(&mut self, message: &str) -> bool {
         self.status = message.to_string();
-        // No match yet — the menu application type (default dispatcher).
+
+        // The lobby loop is not the menu loop: pump the window queue here, or the
+        // window looks frozen (and cannot be closed) while it waits for packet 34.
+        let (running, _events) = self.presentation.window.poll_input();
+        if !running {
+            return false;
+        }
+        self.presentation.sync_auto_scale(None);
+
+        let lobby = match &mut self.screen {
+            Screen::NetworkMenu(form) => {
+                // The status line of a waiting lobby is not the port's optional
+                // `--debug-text` chrome: the owner requires it on screen (F4/F5),
+                // so it is drawn below unconditionally.
+                form.status.clear();
+                self.menu.as_ref().map(|menu| (form, menu))
+            }
+            _ => None,
+        };
+
+        self.presentation.begin_ui_capture();
+
+        if let Some((form, menu)) = lobby {
+            max_app::networkmenu::draw_network_menu(
+                &mut self.buffer,
+                menu,
+                form,
+                self.world_dir.as_deref(),
+                "",
+            );
+
+            let font = max_render::text::GnwFontId::Font5.font();
+            let text = max_app::menu::truncate_to_width(
+                &max_app::menu::clean_status(&self.status),
+                max_app::networkmenu::STATUS.width,
+                font,
+            );
+            max_render::text::draw_text_gnw(
+                &mut self.buffer,
+                max_app::networkmenu::STATUS.ulx,
+                max_app::networkmenu::STATUS.uly,
+                font,
+                &text,
+                menu.palette.rgba(max_app::menu::GREEN),
+            );
+        } else {
+            // No match yet — the menu application type (default dispatcher).
+            let view: ScreenView<'_> = ScreenView {
+                width: self.buffer.width(),
+                height: self.buffer.height(),
+                status: &self.status,
+                mouse: None,
+                focus: 0,
+                app: None,
+                missions: None,
+            };
+            self.screen.render(&mut self.buffer, view);
+        }
+
+        self.presentation.end_ui_capture();
+
         let view: ScreenView<'_> = ScreenView {
             width: self.buffer.width(),
             height: self.buffer.height(),
@@ -215,9 +323,6 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
             app: None,
             missions: None,
         };
-        self.presentation.begin_ui_capture();
-        self.screen.render(&mut self.buffer, view);
-        self.presentation.end_ui_capture();
         self.presentation
             .render_hd(&self.screen, view, &self.buffer);
 

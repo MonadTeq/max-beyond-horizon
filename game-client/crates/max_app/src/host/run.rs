@@ -122,6 +122,8 @@ pub async fn run_host_game_with_sink(
 
     let network = NetworkOptions {
         max_turns: options.max_turns,
+        // F2: the host is a player too; the UI session passes "until End Turn".
+        turn_wait: options.turn_wait,
         host_timeout: options.host_timeout,
         // H5: `--host` writes `desync-turn<turn>.txt` next to the process.
         audit_dir: Some(std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))),

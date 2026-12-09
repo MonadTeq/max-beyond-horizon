@@ -151,6 +151,11 @@ impl App<NetworkDispatcher> {
         }
         universe.set_mission_supplies(supplies);
         let victory_limit = universe.snapshot().victory_limit();
+        // The camera anchor is the local team's own base: `adopt_universe` ran
+        // `focus_player` while the fresh world still reported `TeamId::RED`, so a
+        // guest started the match looking at the host's corner (F-c,
+        // `GameManager_UpdatePanelButtons` → `camera_position`, `game_manager.cpp:3750`).
+        self.focus_player();
 
         tracing::info!(
             "игра из лобби: local_team={} play_mode={:?} victory_limit={} team_types={:?}",

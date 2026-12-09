@@ -583,6 +583,14 @@ pub struct HostRunOptions {
     pub lobby_timeout: Duration,
     /// How many turns the host plays; `0` — until the match ends (`--turns`).
     pub max_turns: u32,
+    /// How long the host's own turn stays open for input before `06 + 52`.
+    ///
+    /// `Duration::ZERO` — the headless `--host` run closes the turn after one
+    /// frame. A windowed host (the live lobby of the Multiplayer Setup Menu)
+    /// passes [`crate::net::TURN_WAIT_UNTIL_END_TURN`]: the host waits for
+    /// **End Turn** exactly like a guest (F2), instead of auto-passing every
+    /// turn while the human cannot act.
+    pub turn_wait: Duration,
     /// How long a guest may hear nothing from the host before it declares the
     /// host failed (H4 migration, `PLAN-host-mode.md` §4, §6.2).
     ///
@@ -604,6 +612,7 @@ impl Default for HostRunOptions {
             session: HostSessionSettings::default(),
             lobby_timeout: DEFAULT_HOST_LOBBY_TIMEOUT,
             max_turns: 0,
+            turn_wait: Duration::ZERO,
             host_timeout: max_net::DEFAULT_HOST_TIMEOUT,
             heartbeat: DEFAULT_HEARTBEAT_PERIOD,
         }

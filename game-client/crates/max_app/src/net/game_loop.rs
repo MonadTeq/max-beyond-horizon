@@ -40,6 +40,7 @@ impl App<NetworkDispatcher> {
                 &mut stats,
                 &mut frame_counter,
                 options,
+                sink,
                 BarrierPhase::Begin,
                 packets,
                 &mut last_closed,
@@ -63,6 +64,7 @@ impl App<NetworkDispatcher> {
                     &mut stats,
                     &mut frame_counter,
                     options,
+                    sink,
                     BarrierPhase::Play,
                     packets,
                     &mut last_closed,
@@ -84,7 +86,9 @@ impl App<NetworkDispatcher> {
             // frames until the player presses End Turn (or N seconds expire), otherwise
             // the human has no time to do anything — the turn lasts one frame.
             let interactive = sink.is_some() && !options.turn_wait.is_zero();
-            let play_deadline = Instant::now() + options.turn_wait;
+            // `TURN_WAIT_UNTIL_END_TURN` (`Duration::MAX`) overflows the deadline:
+            // `None` is "no deadline", the turn waits for End Turn only.
+            let play_deadline = Instant::now().checked_add(options.turn_wait);
 
             loop {
                 match self.pump_events(io, &mut stats, options).await? {
@@ -132,7 +136,10 @@ impl App<NetworkDispatcher> {
                     );
                 }
 
-                if !interactive || end_requested || Instant::now() >= play_deadline {
+                if !interactive
+                    || end_requested
+                    || play_deadline.is_some_and(|deadline| Instant::now() >= deadline)
+                {
                     break;
                 }
                 tokio::time::sleep(options.tick_interval).await;
@@ -159,6 +166,7 @@ impl App<NetworkDispatcher> {
                     &mut stats,
                     &mut frame_counter,
                     options,
+                    sink,
                     BarrierPhase::End,
                     packets,
                     &mut last_closed,
@@ -181,6 +189,7 @@ impl App<NetworkDispatcher> {
                     &mut stats,
                     &mut frame_counter,
                     options,
+                    sink,
                     BarrierPhase::Sync,
                     packets,
                     &mut last_closed,
@@ -203,6 +212,7 @@ impl App<NetworkDispatcher> {
                     &mut stats,
                     &mut frame_counter,
                     options,
+                    sink,
                     BarrierPhase::Crc,
                     packets,
                     &mut last_closed,
@@ -285,6 +295,7 @@ impl App<NetworkDispatcher> {
                         &mut stats,
                         &mut frame_counter,
                         options,
+                        sink,
                         BarrierPhase::Begin,
                         packets,
                         &mut last_closed,

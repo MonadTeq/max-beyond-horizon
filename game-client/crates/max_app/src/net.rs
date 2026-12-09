@@ -198,6 +198,15 @@ pub const DEFAULT_EVENT_WAIT: Duration = Duration::from_millis(2);
 pub const DEFAULT_TICK_INTERVAL: Duration = Duration::from_millis(20);
 /// How long to wait for a complete lobby (28 → 34).
 pub const DEFAULT_LOBBY_TIMEOUT: Duration = Duration::from_secs(30);
+/// Lobby budget of a **windowed** session: a human host needs time to look at the
+/// party screen and press `Start`, and the guest sees the remaining time in the
+/// status line of the Multiplayer Setup Menu. The headless default stays
+/// [`DEFAULT_LOBBY_TIMEOUT`].
+pub const UI_LOBBY_TIMEOUT: Duration = Duration::from_secs(300);
+/// `turn_wait` of a windowed session: the turn stays open until the player presses
+/// **End Turn** (no deadline). `Instant::checked_add` reports the overflow, so the
+/// game loop reads it as "no deadline" instead of panicking.
+pub const TURN_WAIT_UNTIL_END_TURN: Duration = Duration::MAX;
 
 /// Direct P2P endpoint of the host mode (`--connect <host:port>` without `--join`).
 ///
@@ -229,6 +238,12 @@ pub struct NetworkOptions {
     /// Direct P2P endpoint (`--connect <host:port>` without `--join`): the guest
     /// skips Horizon and connects to the host's ENet server (H2).
     pub endpoint: Option<DirectEndpoint>,
+    /// Player name the lobby advertises in packets 35/36.
+    ///
+    /// `None` — [`AppConfig::player_name`]; a windowed session passes the name of
+    /// the Multiplayer Setup Menu field, so the host's roster shows the same name
+    /// the guest sees in its own `Player Name:` field.
+    pub player_name: Option<String>,
 
     /// How many turns to play; `0` — until a disconnect/stop.
     pub max_turns: u32,
@@ -249,7 +264,8 @@ pub struct NetworkOptions {
     /// `06 + 52`, the turn does not wait for a human (this is how `--connect`, live smoke and
     /// tests work). `--turn-wait N` enables the interactive window: with an SDL window the loop
     /// runs ticks/frames and keeps the turn open until **End Turn** is pressed or
-    /// `N` seconds expire.
+    /// `N` seconds expire. [`TURN_WAIT_UNTIL_END_TURN`] keeps the turn open until
+    /// **End Turn** with no deadline — the mode of every windowed menu session.
     pub turn_wait: Duration,
     /// How long a guest may hear nothing from the host before it declares the
     /// host failed and starts the H4 migration (`PLAN-host-mode.md` §4, §6.2).
@@ -270,6 +286,7 @@ impl Default for NetworkOptions {
             game_id: String::new(),
             password: None,
             endpoint: None,
+            player_name: None,
             max_turns: 0,
             lobby_timeout: DEFAULT_LOBBY_TIMEOUT,
             tick_interval: DEFAULT_TICK_INTERVAL,
@@ -426,10 +443,10 @@ impl JoinProgress {
     pub fn status_text(self) -> String {
         match self {
             Self::Attempt { attempt, total } => {
-                format!("Session warming up — attempt {attempt}/{total}")
+                format!("Session warming up - attempt {attempt}/{total}")
             }
             Self::FallbackDataHash { hash, hashes } => format!(
-                "Server expects the MAX.RES-only data_hash — reconnecting (hash {hash}/{hashes})"
+                "Server expects the MAX.RES-only data_hash - reconnecting (hash {hash}/{hashes})"
             ),
         }
     }
@@ -504,6 +521,18 @@ pub trait FrameSink {
 
     /// Phase 4 of the session step: draws the frame. `false` — the window is gone.
     fn render(&mut self, app: &mut App<NetworkDispatcher>) -> bool;
+
+    /// Presentation-only frame while a barrier waits for the peers.
+    ///
+    /// The lockstep driver is blocked at `wait_barrier` between two session steps;
+    /// a windowed client must keep painting (and keep its panel-open animation
+    /// running) instead of freezing on the last frame. The default renders the
+    /// current state, which is enough for a sink without an animation; the UI sink
+    /// overrides it to advance the presentation clock and pump the window queue.
+    /// `false` — the window is gone.
+    fn wait_frame(&mut self, app: &mut App<NetworkDispatcher>) -> bool {
+        self.render(app)
+    }
 
     /// First-connection status (retry/fallback `data_hash`).
     ///

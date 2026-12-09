@@ -169,6 +169,8 @@ impl LiveHostLobby {
             // The UI match runs until the victory condition/disconnect, like a
             // menu-started match; `--turns` is a headless CLI option.
             max_turns: 0,
+            // F2: a windowed host waits for End Turn, like its guests.
+            turn_wait: crate::net::TURN_WAIT_UNTIL_END_TURN,
             host_timeout: max_net::DEFAULT_HOST_TIMEOUT,
             heartbeat: max_net::DEFAULT_HEARTBEAT_PERIOD,
         };

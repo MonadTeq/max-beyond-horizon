@@ -4,6 +4,11 @@
 
 use super::*;
 
+/// Presentation period during a barrier wait — the network play loop's tick
+/// cadence (50 fps); the wait loop itself runs every `event_wait` (2 ms), so the
+/// frame is throttled here instead of being drawn on every event.
+const WAIT_FRAME_INTERVAL: Duration = Duration::from_millis(20);
+
 impl App<NetworkDispatcher> {
     /// 00: `++Remote_FrameSyncCounter[own]` through the facade, then the packet.
     pub(crate) fn barrier_begin(&mut self) -> Vec<Packet> {
@@ -108,17 +113,25 @@ impl App<NetworkDispatcher> {
     /// packets via [`HostIo::send_packet_untracked`] every 3 s, sends 01 and after
     /// 30 s logs the timeout (but keeps waiting, like the Rust client in
     /// `docs/barrier-flow.md` §3).
+    ///
+    /// A windowed client also keeps drawing: every [`WAIT_FRAME_INTERVAL`] the sink
+    /// presents the current frame and advances its presentation clock. Without
+    /// this the presentation thread is blocked for the whole remote turn — the
+    /// window freezes and the panel-open animation never finishes.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn wait_barrier<I: HostIo>(
         &mut self,
         io: &mut I,
         stats: &mut GameLoopStats,
         frame_counter: &mut u8,
         options: &NetworkOptions,
+        sink: &mut Option<&mut dyn FrameSink>,
         phase: BarrierPhase,
         packets: Vec<Packet>,
         last_closed: &mut Vec<Packet>,
     ) -> Result<WaitOutcome> {
         let mut pending = BarrierPending::new(packets, Instant::now());
+        let mut last_frame = Instant::now();
         // H4: publish the lockstep position before waiting, so a takeover
         // proposal is validated against the barrier the client is really at.
         let position = self.lockstep_position(phase);
@@ -176,6 +189,16 @@ impl App<NetworkDispatcher> {
             }
 
             self.send_frame_barrier(io, frame_counter).await?;
+            // Presentation while the barrier is open (F3): the window keeps
+            // painting the current state and its animation clock advances.
+            if let Some(sink) = sink.as_deref_mut() {
+                if last_frame.elapsed() >= WAIT_FRAME_INTERVAL {
+                    if !sink.wait_frame(self) {
+                        return Ok(WaitOutcome::Stopped);
+                    }
+                    last_frame = Instant::now();
+                }
+            }
             tokio::time::sleep(options.event_wait).await;
         }
     }

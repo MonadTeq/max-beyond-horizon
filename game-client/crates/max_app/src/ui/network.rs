@@ -651,6 +651,10 @@ impl Screen {
                     return Transition::None;
                 }
                 form.ready_sent = true;
+                // The own name in the host's roster is the one the player sees in
+                // the form (packets 35/36) — not the launch configuration (F-a).
+                ctx.player_name = form.player_name.clone();
+                form.status = "Lobby: waiting for the host to start the match".to_string();
                 form.request.clone()
             }
             _ => return Transition::None,
@@ -659,9 +663,10 @@ impl Screen {
         match request {
             Some(request) => {
                 ctx.status = "Joining the host".to_string();
-                *self = Self::InSession {
-                    request: request.clone(),
-                };
+                // The screen stays the Multiplayer Setup Menu: the guest keeps
+                // seeing the party while packet 34 is awaited, instead of an
+                // empty black session frame (F4). The sink replaces it with
+                // `InSession` on the first match frame.
                 Transition::StartSession(request)
             }
             None => {

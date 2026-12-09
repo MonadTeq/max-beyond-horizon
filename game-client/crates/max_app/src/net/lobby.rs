@@ -108,6 +108,12 @@ pub(crate) async fn run_lobby(
     let deadline = Instant::now() + options.lobby_timeout;
     let mut info = LobbyInfo::default();
     let mut status = String::new();
+    // The windowed session passes the name of the Multiplayer Setup Menu field;
+    // a headless run keeps `AppConfig::player_name` (packets 35/36).
+    let player_name = options
+        .player_name
+        .clone()
+        .unwrap_or_else(|| config.player_name.clone());
 
     handle
         .send(Packet::Lobby(LobbyPacket::EnterLobby { node: 0 }))
@@ -116,16 +122,22 @@ pub(crate) async fn run_lobby(
 
     loop {
         if Instant::now() >= deadline {
-            bail!(
-                "лобби не завершилось за {:?} (28→44→29→30→36→35→32→05→34)",
-                options.lobby_timeout
+            // Not a silent stderr-only timeout: the last window/frame carries the
+            // reason and the menu status keeps it after the session returns (F5).
+            let message = format!(
+                "Lobby timed out after {}s - host did not start",
+                options.lobby_timeout.as_secs()
             );
+            report_lobby_status(sink, &message)?;
+            bail!("{message}");
         }
 
         let event = match handle.next_event_timeout(Duration::from_millis(100)).await {
             Ok(event) => event,
             Err(SessionError::Timeout { .. }) => {
-                report_lobby_status(sink, &status)?;
+                // The guest sees the deadline: the party screen stays visible
+                // with the phase and the remaining seconds (F4/F5).
+                report_lobby_wait(sink, &status, deadline)?;
                 continue;
             }
             Err(error) => return Err(error).context("ожидание события лобби"),
@@ -171,7 +183,7 @@ pub(crate) async fn run_lobby(
                              (NetworkMenu::NetSync)"
                         );
                     }
-                    let team_name = format!("{}#{team_slot}", config.player_name);
+                    let team_name = format!("{player_name}#{team_slot}");
                     // The own slot is known locally: `Welcome` arrives before our 35.
                     if info.player_node > 4 {
                         info.team_nodes[team_slot as usize] = info.player_node;
@@ -180,7 +192,7 @@ pub(crate) async fn run_lobby(
                     handle
                         .send(Packet::Lobby(LobbyPacket::PlayerName {
                             player_node: info.player_node,
-                            player_name: config.player_name.clone(),
+                            player_name: player_name.clone(),
                         }))
                         .await
                         .context("отправка пакета 36")?;
@@ -196,7 +208,7 @@ pub(crate) async fn run_lobby(
                         .context("отправка пакета 35")?;
 
                     status = format!(
-                        "Lobby: joined {} (READY) — waiting for the host to start",
+                        "Lobby: joined {} (READY) - waiting for host",
                         welcome.settings.world_name
                     );
                     report_lobby_status(sink, &status)?;
@@ -295,6 +307,26 @@ pub(crate) async fn run_lobby(
             Some(SessionEvent::BarrierDue { .. }) | Some(SessionEvent::BarrierTimeout { .. }) => {}
         }
     }
+}
+
+/// Draws the lobby wait frame with the remaining time of `deadline`.
+///
+/// The status line is the current lobby phase (`status`) followed by the
+/// countdown, so a guest waiting for the host sees that the wait is finite (F5).
+fn report_lobby_wait(
+    sink: &mut Option<&mut dyn FrameSink>,
+    status: &str,
+    deadline: Instant,
+) -> Result<()> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    let seconds = remaining.as_secs();
+    let text = if status.is_empty() {
+        format!("Lobby: waiting for the host ({seconds}s)")
+    } else {
+        format!("{status} ({seconds}s)")
+    };
+
+    report_lobby_status(sink, &text)
 }
 
 /// Draws the lobby status frame over the window sink (no-op for a headless run).

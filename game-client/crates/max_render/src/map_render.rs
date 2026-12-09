@@ -399,8 +399,12 @@ pub fn render_resource_icons_into(
 
         let (image, num, den) = if zoom > 16 {
             // Large marker — `zoom/64` (`WindowManager_RescaleSimpleImage`,
-            // `Gfx_MapScalingFactor`).
-            (markers.big(kind, amount), zoom, 64)
+            // `Gfx_MapScalingFactor`). The 62×62 counter fills the whole cell at
+            // 1:1 and reads as a giant white digit over the map (owner request,
+            // net-ui minor b): it is capped at half a cell (the size of the big
+            // set at the 32 zoom level). Presentation only — the marker family
+            // and the zoom threshold stay `survey.cpp:52-73`.
+            (markers.big(kind, amount), zoom.min(32), 64)
         } else {
             // Small marker — `zoom/16`.
             (markers.small(kind, amount), zoom, 16)

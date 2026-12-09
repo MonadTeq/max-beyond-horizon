@@ -668,23 +668,32 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
             let runtime = runtime.as_mut().expect("runtime создан выше");
 
             // "Connecting" frame: while Horizon/the lobby run, the window is not empty.
-            ctx.status = format!("Connecting to {}…", request.game_id);
+            ctx.status = format!("Connecting to {}...", request.game_id);
             presentation.begin_ui_capture();
             screen.render(&mut buffer, ctx.view(Some(&app)));
             presentation.end_ui_capture();
             presentation.render_hd(&screen, ctx.view(Some(&app)), &buffer);
             presentation.present(&buffer, max_render::BloomRegions::none())?;
 
+            // A windowed session is interactive by construction: with no
+            // `--turn-wait` the turn stays open until the player presses End Turn
+            // (F1/F2). The headless `--connect`/`--host` paths keep the zero wait.
+            let turn_wait = cli
+                .turn_wait_secs
+                .map_or(max_app::net::TURN_WAIT_UNTIL_END_TURN, |seconds| {
+                    Duration::from_secs(u64::from(seconds))
+                });
             let status = match run_ui_session(
                 runtime,
                 &mut app,
                 &mut presentation,
                 &screen,
                 &request,
+                ctx.player_name.clone(),
                 cli.turns.unwrap_or(0),
                 reconnect,
                 join_retry,
-                Duration::from_secs(u64::from(cli.turn_wait_secs.unwrap_or(0))),
+                turn_wait,
                 recorder.as_mut(),
             ) {
                 Ok(report) => {

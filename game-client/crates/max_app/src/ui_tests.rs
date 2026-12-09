@@ -499,7 +499,18 @@ fn join_lobby_lists_hosts_and_enters_the_session_with_keyboard() {
             endpoint: None,
         })
     );
-    assert!(matches!(screen, Screen::InSession { .. }));
+    // The guest stays on the Multiplayer Setup Menu while packet 34 is awaited:
+    // the session sink shows the party screen with the lobby status (F4) and
+    // switches to `InSession` on the first match frame.
+    let Screen::NetworkMenu(form) = &screen else {
+        panic!("во время ожидания 34 остаётся Multiplayer Setup Menu");
+    };
+    assert!(form.ready_sent, "35 отправлен");
+    assert!(
+        form.status.contains("waiting for the host"),
+        "статус ожидания в лобби: {}",
+        form.status
+    );
 }
 
 #[test]
