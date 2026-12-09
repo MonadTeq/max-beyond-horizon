@@ -169,9 +169,10 @@ impl Panels {
             );
         }
 
-        // The caption follows one rule on every client: the shown team's color
-        // (network — in both button states), otherwise the oracle's neutral
-        // released look (`end_turn_caption_color_index`).
+        // The caption follows the oracle: the shown team's color only on the
+        // pressed button (`R_ENDT_D + ActiveTurnTeam`), the yellowish raised
+        // released label (`ENDTRN_U`, `FontColor(0xA0, 0xA2, 0xE6)`) otherwise
+        // (`end_turn_caption_color_index`).
         match end_turn_caption_color_index(state, pressed) {
             Some(color) => draw_panel_caption_colored(
                 frame,

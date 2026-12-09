@@ -340,11 +340,16 @@ fn end_turn_caption_uses_the_active_team_color() {
     assert_eq!(end_turn_caption_color(TeamId::GRAY), GRAY_TEAM_TEXT);
 }
 
-/// The End Turn caption follows one rule on every client: the shown team's color
-/// on both button states of a network match (a local match keeps the neutral
-/// released caption of the oracle).
+/// The End Turn caption is team-colored only on the **pressed** button.
+///
+/// The oracle bakes the team color into the down images only
+/// (`R_ENDT_D + ActiveTurnTeam`, `game_manager.cpp:7860-7883`); the released
+/// `ENDTRN_U` always carries the same yellowish raised label
+/// (`FontColor(0xA0, 0xA2, 0xE6)`). A network match keeps that rule: the owner of
+/// the acting turn sees the released yellow label, the observer the pressed
+/// caption in the acting team's color.
 #[test]
-fn the_network_end_turn_caption_uses_the_shown_team_color_in_both_states() {
+fn the_end_turn_caption_is_team_colored_only_when_pressed() {
     use max_core::events::command_finished_turn;
     use max_core::universe::GameUniverse;
 
@@ -358,16 +363,16 @@ fn the_network_end_turn_caption_uses_the_shown_team_color_in_both_states() {
     assert_eq!(end_turn_shown_team(state), TeamId::RED);
     assert_eq!(
         end_turn_caption_color_index(state, false),
-        Some(end_turn_caption_color(TeamId::RED)),
-        "the host's released button carries the active team's color"
+        None,
+        "the host's released button keeps the yellowish raised ENDTRN_U label"
     );
     assert_eq!(
         end_turn_caption_color_index(state, true),
         Some(end_turn_caption_color(TeamId::RED)),
-        "the same color while pressed"
+        "the pressed caption takes the acting team's color"
     );
 
-    // The guest observes the same acting team: the caption matches the host's.
+    // The guest observes the same acting team: its button is pressed and RED.
     let mut guest = GameUniverse::default();
     guest.team_mut(TeamId::RED).expect("RED").team_type = TeamKind::Remote;
     guest.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Player;
@@ -375,25 +380,40 @@ fn the_network_end_turn_caption_uses_the_shown_team_color_in_both_states() {
     guest.set_network_game(true);
     let guest_state = StateRef::from(&guest);
 
+    assert!(
+        end_turn_shown_pressed(guest_state),
+        "the guest's button is pressed while the host plays"
+    );
     assert_eq!(
         end_turn_caption_color_index(guest_state, true),
-        end_turn_caption_color_index(state, false),
-        "both windows show the acting team's color"
+        Some(end_turn_caption_color(TeamId::RED)),
+        "the observer's pressed caption takes the acting team's color"
     );
 
-    // The acting team passes: the shown team becomes GREEN on both clients.
+    // The acting team passes: the host now observes GREEN pressed; the guest's own
+    // open turn releases the button with the yellowish label again.
     host.apply_now(command_finished_turn(TeamId::RED));
     guest.apply_now(command_finished_turn(TeamId::RED));
+
+    let host_state = StateRef::from(&host);
+    assert_eq!(end_turn_shown_team(host_state), TeamId::GREEN);
+    assert!(end_turn_shown_pressed(host_state));
     assert_eq!(
-        end_turn_caption_color_index(StateRef::from(&host), true),
-        Some(end_turn_caption_color(TeamId::GREEN))
-    );
-    assert_eq!(
-        end_turn_caption_color_index(StateRef::from(&guest), false),
-        Some(end_turn_caption_color(TeamId::GREEN))
+        end_turn_caption_color_index(host_state, true),
+        Some(end_turn_caption_color(TeamId::GREEN)),
+        "the observer presses the button in the newly acting team's color"
     );
 
-    // A local match keeps the oracle's neutral released caption.
+    let guest_state = StateRef::from(&guest);
+    assert_eq!(end_turn_shown_team(guest_state), TeamId::GREEN);
+    assert!(!end_turn_shown_pressed(guest_state));
+    assert_eq!(
+        end_turn_caption_color_index(guest_state, false),
+        None,
+        "my own open turn: the released caption stays yellowish, not team-colored"
+    );
+
+    // A local match follows the same rule: only the pressed look is team-colored.
     let mut local = GameUniverse::default();
     local.set_network_game(false);
     assert_eq!(

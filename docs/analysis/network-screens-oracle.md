@@ -530,14 +530,24 @@ an active `TeamKind::Remote` team; colour the caption by the team that is now ac
   whole barrier wait, exactly like the oracle's `SetRestState(true)`. The
   `GAME_STATE_9_END_TURN` phase is not the latch: a peer's 06 enters it in
   `TurnBased` (`remote.cpp:1949`) without touching the button (see §8.5).
-* **Team colour.** The caption keeps `end_turn_caption_color(active_turn_team)`
-  (`FontColor(team + 1, team + 1, 0x3F)`, GRAY → `0xFF`). The install tail of
+* **Team colour (pressed button only).** The pressed caption keeps
+  `end_turn_caption_color(active_turn_team)` (`FontColor(team + 1, team + 1,
+  0x3F)`, GRAY → `0xFF`); the released `ENDTRN_U` always keeps the yellowish
+  raised `FontColor(0xA0, 0xA2, 0xE6)` label, whoever acts — the team colour
+  never reaches the released button. The install tail of
   `App::initialize_game` arms `active_turn_team` with the local team —
   `GameManager_TeamTurnConcurrent` enters the round through
   `GameManager_UpdateGui(GameManager_PlayerTeam, ...)` (`game_manager.cpp:530`),
   which sets `GameManager_ActiveTurnTeam` (`:2411`). The network loop advances
   through the barrier FSM and never calls `next_team`, so the local team stays the
   active one; the write must happen **after** `install_world` (§8.5).
+* **Released label (owner correction, 2026-12-10).** The former D8 rule coloured
+  the caption by the shown team in **both** button states; that painted the
+  owner's own open turn in the team colour and diverged from the oracle, which
+  bakes the team colour into the down images only
+  (`game_manager.cpp:7860-7883`). `end_turn_caption_color_index` is now
+  pressed-only: the released button draws the raised yellowish `ENDTRN_U` label
+  (`FontColor(0xA0, 0xA2, 0xE6)`), the pressed one the acting team's colour.
 * **Evidence — frame.** `max_app/tests/network_end_turn.rs` renders the real 1:1
   frame of a network client whose local team is GREEN, built through the same
   `App::initialize_game` install path the lobby uses: `ENDTRN_U` + the usual
@@ -602,9 +612,10 @@ test must run the same install path.
 
 **Evidence.** The two frame/unit tests above plus
 `panels::tests::a_peers_finished_turn_does_not_press_the_local_button`; the
-re-run of `build/net-ui.ps1` shows the guest's button released with the GREEN
-caption on its own turn and pressed with the GREEN caption after its own End Turn,
-both peers waiting for End Turn, turns closing host→guest→host with 0 desyncs.
+re-run of `build/net-ui.ps1` shows the guest's button released with the yellowish
+raised `ENDTRN_U` label on its own turn and pressed with the GREEN caption after
+its own End Turn, both peers waiting for End Turn, turns closing host→guest→host
+with 0 desyncs.
 
 ---
 

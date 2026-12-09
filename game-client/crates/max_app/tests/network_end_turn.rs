@@ -14,9 +14,8 @@
 //! default of a fresh world), closes its turn exactly the way the network loop
 //! does (the End Turn release sets the lockstep request, the loop applies packet
 //! 06), and checks the drawn frame: pressed + GREEN caption while the turn is
-//! passed; released + the shown team's caption colour once it returns (the
-//! network rule colors the caption in both button states, so the owner and the
-//! observer of a turn show the same colour).
+//! passed; released + the yellowish raised `ENDTRN_U` label once it returns —
+//! the team colour lives only in the pressed state, exactly as in the oracle.
 
 #[path = "support/original_data.rs"]
 mod original_data;
@@ -24,7 +23,9 @@ mod original_data;
 use std::path::{Path, PathBuf};
 
 use max_app::net::dispatcher::NetworkDispatcher;
-use max_app::panels::{UiPalette, END_TURN_TEXT};
+use max_app::panels::{
+    PanelButton, UiPalette, END_TURN_OUTLINE, END_TURN_TEXT, SHADOW, TEAM_TEXT_SHADOW,
+};
 use max_app::{App, AppConfig};
 use max_core::enums::{GameStateType, PlayMode};
 use max_core::events::command_finished_turn;
@@ -308,17 +309,38 @@ fn end_turn_is_pressed_with_the_active_team_colour_after_the_turn_is_passed() {
     let (mine, _) = app.render_frame_with_stats();
     save_frame(&mine, "end-turn-my-turn");
 
-    // One rule on every client: a network match colors the caption by the shown
-    // team in **both** button states, so the owner of the acting turn shows the
-    // same colour the observer sees (`end_turn_caption_color_index`).
+    // Oracle: the released `ENDTRN_U` carries the baked raised yellowish label
+    // (`FontColor(0xA0, 0xA2, 0xE6)`); the team colour lives in the pressed down
+    // image only (`R_ENDT_D + ActiveTurnTeam`, `game_manager.cpp:7860-7883`).
+    let released = max_app::panels::caption_pixels(
+        &mine,
+        &palette,
+        PanelButton::EndTurn,
+        (END_TURN_TEXT, END_TURN_OUTLINE, SHADOW),
+        TEAM_TEXT_SHADOW,
+    )
+    .expect("the End Turn button has a caption");
+    assert!(released.base > 0, "my turn: the released glyph is drawn");
     assert!(
-        count_color(&mine, END_TURN_RECT, green) > 0,
-        "my turn: the released `ENDTRN_U` caption takes the LOCAL (GREEN) colour"
+        released.outline > 0,
+        "my turn: the released glyph keeps its raised relief"
     );
     assert!(
-        count_color(&mine, END_TURN_RECT, usual) < 10,
-        "my turn: the neutral 0xA0 caption is not used in a network match \
-         (the button art contributes a few neutral pixels)"
+        released.shadow > 0,
+        "my turn: the released glyph keeps its shadow"
+    );
+    assert_eq!(
+        released.wrong_shadow, 0,
+        "my turn: the released glyph shadow is not the team shadow"
+    );
+    assert_eq!(
+        released.other, 0,
+        "my turn: every glyph pixel uses the released palette indices"
+    );
+    assert_eq!(
+        count_color(&mine, END_TURN_RECT, green),
+        0,
+        "my turn: the released caption is not team-coloured"
     );
 
     // --- Pass the turn: the click sets the lockstep request, the loop applies 06

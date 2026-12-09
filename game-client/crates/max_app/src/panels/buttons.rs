@@ -566,17 +566,18 @@ pub fn end_turn_caption_color(team: TeamId) -> u8 {
     }
 }
 
-/// Palette index of the End Turn caption on this frame, or `None` for the neutral
-/// released look (`ENDTRN_U`, `FontColor(0xA0, 0xA2, 0xE6)`).
+/// Palette index of the End Turn caption on this frame, or `None` for the
+/// yellowish raised released look (`ENDTRN_U`, `FontColor(0xA0, 0xA2, 0xE6)`).
 ///
 /// The oracle bakes the team color into the **pressed** down images only
-/// (`R_ENDT_D + ActiveTurnTeam`), so in a lockstep match the same acting team
-/// would carry a white caption on its owner's window (released button) and a
-/// colored one on the observer's (pressed button). The port therefore colors the
-/// caption by the shown team in **both** states of a network match — one rule on
-/// every client; a local match keeps the oracle's released look.
+/// (`R_ENDT_D + ActiveTurnTeam`, `game_manager.cpp:7860-7883`), so the released
+/// `ENDTRN_U` picture always carries the same raised yellowish label, whoever is
+/// acting. That holds in a network match too: the owner of the acting turn sees
+/// the released yellow label, the observer sees the pressed button in the acting
+/// team's color. Coloring the released caption by the team (the former D8 rule)
+/// painted the owner's own turn red/team-colored and diverged from the oracle.
 pub fn end_turn_caption_color_index(state: StateRef<'_>, pressed: bool) -> Option<u8> {
-    if pressed || state.network_game() {
+    if pressed {
         Some(end_turn_caption_color(end_turn_shown_team(state)))
     } else {
         None
