@@ -152,6 +152,7 @@ mod game;
 mod game_loop;
 mod io;
 mod join;
+mod landing;
 mod lobby;
 mod reconnect;
 mod run;
@@ -179,6 +180,7 @@ pub(crate) use self::join::retry_join;
 pub(crate) use self::join::start_with_hash_fallback;
 #[cfg(test)]
 pub(crate) use self::join::JoinRetryOutcome;
+pub(crate) use self::landing::run_client_session;
 #[cfg(test)]
 pub(crate) use self::lobby::note_lobby_command;
 pub(crate) use self::lobby::run_lobby;
@@ -536,6 +538,22 @@ pub trait FrameSink {
     /// `false` — the window is gone.
     fn wait_frame(&mut self, app: &mut App<NetworkDispatcher>) -> bool {
         self.render(app)
+    }
+
+    /// One frame of a network start phase (mobilization / landing site), drawn by
+    /// a windowed sink. `false` — the window was closed.
+    ///
+    /// The default confirms the default screens and returns: a headless run, a
+    /// frame counter sink and the window-only sink have no start-phase UI and must
+    /// not block the match on a screen nobody can see. The UI session sink
+    /// overrides it with the real `CargoMenu`/landing screens and their input.
+    fn mission_setup_frame(
+        &mut self,
+        _app: &mut App<NetworkDispatcher>,
+        flow: &mut crate::pregame::PreGameFlow,
+    ) -> bool {
+        self::landing::auto_confirm(flow);
+        true
     }
 
     /// First-connection status (retry/fallback `data_hash`).

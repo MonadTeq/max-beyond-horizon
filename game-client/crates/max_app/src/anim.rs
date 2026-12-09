@@ -37,6 +37,9 @@ impl<D: Dispatcher> App<D> {
         self.vision.reset();
         self.frame_anims.clear();
         self.growth_anims.clear();
+        // The palette of a new match starts at its own turn 0: the next locked
+        // frame re-anchors the cycle clock instead of continuing the old match.
+        self.palette_turn = None;
         // The site selection mode belongs to the previous match: the ghost must not
         // move into the new one.
         self.build_site = None;
@@ -276,11 +279,17 @@ impl<D: Dispatcher> App<D> {
     /// (QA/headless) resets the clock — the palette is original again, golden frames
     /// are deterministic.
     ///
-    /// In a lockstep match the phase is **not** frame time but the shared turn
-    /// counter ([`App::lock_presentation_to_turn`]): see [`Self::sync_palette_to_turn`].
+    /// In a lockstep match the clock is **re-anchored to the shared turn counter**
+    /// ([`App::lock_presentation_to_turn`]) and then keeps running on the local
+    /// frame time between turns: see [`Self::sync_palette_to_turn`]. The anchor
+    /// removes the cumulative drift of the two clients; the local advance keeps
+    /// the water and the mine alive instead of freezing them for a whole turn.
+    /// The sprite frame clocks are **not** part of this branch: they always run
+    /// on the local frame time ([`App::update_unit_animations`]), so a locked
+    /// palette never freezes a unit, a building or an explosion frame.
     pub(crate) fn update_color_cycles(&mut self, dt: f32) {
         if self.palette_locked_to_turn {
-            self.sync_palette_to_turn();
+            self.sync_palette_to_turn(dt);
             return;
         }
 
@@ -304,22 +313,43 @@ impl<D: Dispatcher> App<D> {
 
         self.cycle_palette = palette;
     }
-    /// Puts the palette cycle clock at the phase of the current lockstep turn.
+    /// Anchors the palette cycle clock to the current lockstep turn and keeps it
+    /// running on the local frame time between turns.
     ///
-    /// A pure function of `GameState::turn_counter`, so the two clients of the
-    /// match paint the same phase of the water, the mine drill indicator and the
-    /// beacons at the same turn, whatever their frame counts are. The step
-    /// signature is compared first: the rotated palette is only rebuilt when the
-    /// phase really changed (once per turn, not once per frame).
-    fn sync_palette_to_turn(&mut self) {
+    /// The **first** frame of a turn puts every cycle at the turn's step signature
+    /// ([`max_render::palette::turn_steps`]), so both clients start the turn from the
+    /// same phase and the cumulative drift of the former frame-clock palette is
+    /// gone. Within the turn the clock then advances by `dt` at the oracle rates
+    /// (`World::UpdateColorAnimations`), exactly like a local match: a palette that
+    /// is frozen for the whole turn reads as "all animations stopped" (the mine
+    /// beacons, the drill indicator and the factory lights are palette cycles).
+    ///
+    /// The sprite frame clocks are separate: [`App::update_unit_animations`] always
+    /// runs on the local frame time, and this function never touches them.
+    fn sync_palette_to_turn(&mut self, dt: f32) {
         let turn = self.state_ref().turn_counter();
-        let steps = max_render::palette::turn_steps(turn);
 
-        if self.color_cycles.step_signature() == steps {
+        if self.palette_turn != Some(turn) {
+            self.palette_turn = Some(turn);
+            let steps = max_render::palette::turn_steps(turn);
+            self.color_cycles = max_render::palette::ColorCycles::from_step_counts(&steps);
+            self.rebuild_cycle_palette();
             return;
         }
 
-        self.color_cycles = max_render::palette::ColorCycles::from_step_counts(&steps);
+        // The same turn: the oracle's real-time palette animation, clamped like the
+        // local branch so a window pause cannot rotate the palette by hundreds of
+        // steps at once.
+        let dt = dt.clamp(0.0, 0.5);
+
+        if !(dt > 0.0) || !self.color_cycles.advance(dt) {
+            return;
+        }
+
+        self.rebuild_cycle_palette();
+    }
+    /// Rebuilds the rotated system-palette snapshot from the current cycle clock.
+    fn rebuild_cycle_palette(&mut self) {
         self.cycle_palette = self.assets.as_ref().map(|assets| {
             max_render::palette::rotate_palette(&assets.system_palette, &self.color_cycles)
         });
@@ -328,9 +358,9 @@ impl<D: Dispatcher> App<D> {
     /// **turn** ([`Self::sync_palette_to_turn`]).
     ///
     /// Called once by the lockstep driver (`net::App::run_game_loop`): a match has
-    /// no shared frame clock, so the presentation phase must come from the one
-    /// clock the clients share. A local match never calls this and keeps the
-    /// oracle's real-time palette animation.
+    /// no shared frame clock, so the palette phase is anchored to the one clock the
+    /// clients share — the turn — and then advances locally like the oracle. A local
+    /// match never calls this and keeps the pure real-time palette animation.
     pub fn lock_presentation_to_turn(&mut self) {
         self.palette_locked_to_turn = true;
     }

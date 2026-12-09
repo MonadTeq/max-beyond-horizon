@@ -126,6 +126,67 @@ impl UiSessionSink<'_> {
     fn sync_cursor(&mut self, app: &App<NetworkDispatcher>) {
         update_window_cursor(&mut self.presentation.window, app, &self.screen, self.mouse);
     }
+
+    /// Draws one frame of a network start phase (`CargoMenu` or the landing map).
+    ///
+    /// The start phases run after the lobby and before the world exists, so this
+    /// path does **not** use `Screen::InSession` or the session HUD: it reproduces
+    /// the `Screen::PreGame` branch of the screen renderer (the same `CargoMenu`
+    /// and landing draws), then the usual 1:1 capture/HD/present tail.
+    fn render_mission_setup(
+        &mut self,
+        app: &mut App<NetworkDispatcher>,
+        flow: &max_app::PreGameFlow,
+    ) {
+        self.presentation.begin_ui_capture();
+
+        match (&flow.stage, app.assets()) {
+            (max_app::PreGameStage::Mobilize(mobilization), Some(assets)) => {
+                mobilization.draw(&mut self.buffer, assets, &flow.status, self.mouse);
+            }
+            (max_app::PreGameStage::Landing(landing), Some(assets)) => match assets.menu.as_ref() {
+                Some(menu) => {
+                    landing.draw(
+                        &mut self.buffer,
+                        menu,
+                        assets.cursors.as_ref(),
+                        assets.chrome.as_ref(),
+                        &flow.status,
+                        self.mouse,
+                    );
+                }
+                None => self
+                    .buffer
+                    .fill(max_render::buffer::Rgba::from_rgb([12, 14, 18])),
+            },
+            _ => self
+                .buffer
+                .fill(max_render::buffer::Rgba::from_rgb([12, 14, 18])),
+        }
+
+        self.presentation.end_ui_capture();
+
+        let view = ScreenView {
+            width: self.buffer.width(),
+            height: self.buffer.height(),
+            status: &flow.status,
+            mouse: self.mouse.map(|(x, y)| max_render::ui::Point::new(x, y)),
+            focus: 0,
+            app: Some(app),
+            missions: None,
+        };
+        self.presentation
+            .render_hd(&self.screen, view, &self.buffer);
+
+        if self.presentation.window.should_present() {
+            if let Err(error) = self
+                .presentation
+                .present(&self.buffer, max_render::BloomRegions::none())
+            {
+                eprintln!("SDL: {error}");
+            }
+        }
+    }
 }
 
 #[cfg(feature = "sdl")]
@@ -251,6 +312,83 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
         tracy_frame!();
 
         true
+    }
+
+    /// One frame of a match start phase (`CargoMenu` → landing site).
+    ///
+    /// Input follows the local start phases (`Screen::handle_pregame`,
+    /// `ui/pre_game.rs:124-255`): `Enter` confirms `CargoMenu`/the landing point,
+    /// the arrows move the landing cursor, a click hits the real buttons. `Esc` is
+    /// ignored: a network match has no players screen to return to (the lobby is
+    /// already closed), so the only exit is closing the window.
+    fn mission_setup_frame(
+        &mut self,
+        app: &mut App<NetworkDispatcher>,
+        flow: &mut max_app::PreGameFlow,
+    ) -> bool {
+        let (running, events) = self.presentation.window.poll_input();
+
+        for event in events {
+            let input = input_event(event);
+            self.track_mouse(input);
+
+            match input {
+                InputEvent::MouseClick(x, y) => match &mut flow.stage {
+                    max_app::PreGameStage::Mobilize(mobilization) => {
+                        if mobilization.handle_click(x, y) == max_app::mobilize::CargoAction::Done {
+                            flow.commit_mobilization();
+                        }
+                    }
+                    max_app::PreGameStage::Landing(landing) => {
+                        if landing.click(x, y) == max_app::landing::LandingAction::Confirm {
+                            flow.commit_landing();
+                        }
+                    }
+                    max_app::PreGameStage::Finished => {}
+                },
+                InputEvent::Key(Key::Enter) => match &mut flow.stage {
+                    max_app::PreGameStage::Mobilize(mobilization) => {
+                        if mobilization.handle_key(Key::Enter)
+                            == max_app::mobilize::CargoAction::Done
+                        {
+                            flow.commit_mobilization();
+                        }
+                    }
+                    max_app::PreGameStage::Landing(landing) => {
+                        if landing.confirm() == max_app::landing::LandingAction::Confirm {
+                            flow.commit_landing();
+                        }
+                    }
+                    max_app::PreGameStage::Finished => {}
+                },
+                InputEvent::Key(Key::Left) => {
+                    if let max_app::PreGameStage::Landing(landing) = &mut flow.stage {
+                        landing.step(-1, 0);
+                    }
+                }
+                InputEvent::Key(Key::Right) => {
+                    if let max_app::PreGameStage::Landing(landing) = &mut flow.stage {
+                        landing.step(1, 0);
+                    }
+                }
+                InputEvent::Key(Key::Up) => {
+                    if let max_app::PreGameStage::Landing(landing) = &mut flow.stage {
+                        landing.step(0, -1);
+                    }
+                }
+                InputEvent::Key(Key::Down) => {
+                    if let max_app::PreGameStage::Landing(landing) = &mut flow.stage {
+                        landing.step(0, 1);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        self.presentation.sync_auto_scale(app.assets());
+        self.render_mission_setup(app, flow);
+
+        running
     }
 
     /// Presentation while the lockstep driver waits at a barrier (F3).

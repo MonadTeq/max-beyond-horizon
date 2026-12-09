@@ -1119,6 +1119,9 @@ fn chrome_end_turn_is_pressed_with_the_team_color_on_an_ai_turn() {
         "test fixture is missing: ",
         stringify!(chrome_app())
     ));
+    // A local/hot-seat match, not a lockstep client: the button follows the turn
+    // machine's `active_turn_team` (`panels::end_turn_shown_team`).
+    app.universe_mut().set_network_game(false);
 
     let palette = max_app::panels::UiPalette::from_assets(app.assets().expect("ассеты"))
         .expect("палитра FRAMEPIC");

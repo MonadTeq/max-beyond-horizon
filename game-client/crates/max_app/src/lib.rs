@@ -495,6 +495,13 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// every client (see [`max_render::palette::turn_steps`]). Off for a local
     /// match, where the palette keeps animating with real time as in the oracle.
     palette_locked_to_turn: bool,
+    /// The lockstep turn the palette clock was last anchored to
+    /// ([`App::sync_palette_to_turn`]).
+    ///
+    /// `None` — the palette has not been anchored yet (a local match or the first
+    /// network frame). `Some(turn)` — the palette starts that turn at
+    /// [`max_render::palette::turn_steps`] and advances locally between turns.
+    palette_turn: Option<i32>,
     /// Snapshot of the system palette with rotated ranges (frame cache).
     ///
     /// `None` — the cycles have not stepped yet (or `dt = 0`): the unchanged

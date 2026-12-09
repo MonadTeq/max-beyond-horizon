@@ -62,9 +62,8 @@ pub async fn run_network_with_sink(
         .as_ref()
         .map(play_mode_from_settings)
         .unwrap_or(PlayMode::TurnBased);
-    let mut game = App::<NetworkDispatcher>::new_network(config, local_team, play_mode);
+    let mut game = App::<NetworkDispatcher>::new_network(config.clone(), local_team, play_mode);
     game.adopt_user_settings(app);
-    game.initialize_game(&lobby);
 
     // Host mode (H3): the guest keeps the lobby-identity line of the H2 gate in
     // its log; the match itself runs through the same generic driver as the host.
@@ -84,6 +83,10 @@ pub async fn run_network_with_sink(
     // A direct P2P guest (`--connect <host:port>`) runs the H4 transport with
     // host-failure detection, deterministic election, takeover and quorum; the
     // Horizon server path keeps the plain session with its reconnect policy.
+    //
+    // The **start phases** (mobilization + landing site, packet 12) run on the
+    // same transport before the world is generated (`run_client_session`), so the
+    // host and the guest cannot take different paths to the match.
     let stats = match options.endpoint.clone() {
         Some(endpoint) => {
             let roster = p2p::P2pRoster::new(lobby.player_node, lobby.host_node, lobby.team_nodes);
@@ -98,13 +101,15 @@ pub async fn run_network_with_sink(
                 options.host_timeout,
                 options.reconnect,
             );
-            let stats = game.run_game_loop(&mut io, options, &mut sink).await?;
+            let stats =
+                run_client_session(&mut game, &mut io, &lobby, &config, options, &mut sink).await?;
             io.shutdown().await;
             stats
         }
         None => {
             let mut io = SessionIo::new(handle, session_config, options.reconnect);
-            let stats = game.run_game_loop(&mut io, options, &mut sink).await?;
+            let stats =
+                run_client_session(&mut game, &mut io, &lobby, &config, options, &mut sink).await?;
             io.shutdown().await;
             stats
         }

@@ -256,11 +256,20 @@ fn data_hash_uses_handshake_patches_and_leaves_the_patches_part_empty_when_missi
 }
 
 /// P1-4 of the two-client diagnosis (`docs/qa/network-diagnosis-2026-12-09.md`
-/// §4.4): a lockstep session takes the palette phase from the shared turn, not
-/// from the number of drawn frames — the host draws thousands of frames more than
-/// the guest and still paints the same water/mine/beacon phase at the same turn.
+/// §4.4): a lockstep session anchors the palette phase to the shared turn, so the
+/// two clients start every turn from the same water/mine/beacon phase. Between
+/// turns the clock keeps running on the local frame time, exactly like a local
+/// match: a palette frozen for a whole turn reads as "the animations stopped".
+///
+/// The sprite frame clocks are a separate clock: they must keep advancing on the
+/// local frame time while the palette is anchored (the regression that motivated
+/// this test — a turn-locked palette must not freeze the unit/building frames).
 #[test]
-fn the_lockstep_palette_phase_is_a_function_of_the_turn() {
+fn the_lockstep_palette_is_anchored_to_the_turn_and_sprites_follow_the_frame_clock() {
+    use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
+    use max_core::geo::Point;
+    use max_core::team::{TeamId, TeamKind};
+
     let mut host = App::new(AppConfig::default());
     let mut guest = App::new(AppConfig::default());
 
@@ -268,25 +277,96 @@ fn the_lockstep_palette_phase_is_a_function_of_the_turn() {
     guest.lock_presentation_to_turn();
     assert!(host.palette_locked_to_turn());
 
+    // A radar (`ANIMATED`, rotates in `ORDER_SENTRY`) and a constructor working
+    // on a site: two sprite sequences that must not be tied to the turn.
+    for app in [&mut host, &mut guest] {
+        app.universe_mut().teams_mut()[0].team_type = TeamKind::Player;
+        app.universe_mut().team_units_table_mut()[0] =
+            max_core::TeamUnits::with_clan(max_core::TeamClan::Random);
+
+        let radar = app
+            .universe_mut()
+            .spawn_unit(UnitType::Radar, TeamId::RED, Point::new(20, 20), 0)
+            .expect("radar");
+        {
+            let unit = app.universe_mut().unit_mut(radar).expect("radar");
+            unit.orders = UnitOrder::Sentry;
+            unit.state = UnitOrderState::ExecutingOrder;
+        }
+        let builder = app
+            .universe_mut()
+            .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(30, 30), 0)
+            .expect("builder");
+        {
+            let unit = app.universe_mut().unit_mut(builder).expect("builder");
+            unit.orders = UnitOrder::Build;
+            unit.state = UnitOrderState::BuildInProgress;
+        }
+    }
+
     for turn in 0..4 {
         host.universe_mut().set_turn_counter(turn);
         guest.universe_mut().set_turn_counter(turn);
 
-        // The host has played this turn for a while, the guest has just arrived.
-        for _ in 0..200 {
-            host.update_visual_units(1.0 / 60.0);
-        }
+        // The first frame of the turn anchors both clients at the same phase.
+        host.update_visual_units(1.0 / 60.0);
         guest.update_visual_units(1.0 / 60.0);
 
         assert_eq!(
             host.color_cycles().step_signature(),
             guest.color_cycles().step_signature(),
-            "turn {turn}: the two clients draw the same palette phase"
+            "turn {turn}: both clients start the turn from the same palette phase"
         );
         assert_eq!(
             host.color_cycles().step_signature(),
             max_render::palette::turn_steps(turn),
-            "turn {turn}: the phase is the turn's, not the frame count's"
+            "turn {turn}: the anchor is the turn's phase"
+        );
+
+        // The palette keeps running on the local frame time between turns.
+        let mut host_builder_steps = std::collections::BTreeSet::new();
+        let mut guest_builder_steps = std::collections::BTreeSet::new();
+
+        for _ in 0..120 {
+            host.update_visual_units(1.0 / 60.0);
+            guest.update_visual_units(1.0 / 60.0);
+
+            for id in host.state_ref().unit_ids_in_order() {
+                host_builder_steps.insert(host.unit_animation(id).builder_step);
+            }
+            for id in guest.state_ref().unit_ids_in_order() {
+                guest_builder_steps.insert(guest.unit_animation(id).builder_step);
+            }
+        }
+
+        assert!(
+            host.color_cycles().step_signature() != max_render::palette::turn_steps(turn),
+            "turn {turn}: the palette animates between the turn anchors"
+        );
+
+        // The sprite frame clocks follow the local frame count, not the palette
+        // anchor: a locked palette must not freeze a unit or a building frame.
+        for app in [&mut host, &mut guest] {
+            let animations: Vec<_> = app
+                .state_ref()
+                .unit_ids_in_order()
+                .into_iter()
+                .map(|id| app.unit_animation(id))
+                .collect();
+
+            assert!(
+                animations.iter().any(|anim| anim.sentry_step > 0),
+                "turn {turn}: the ANIMATED radar rotates on frame time"
+            );
+        }
+
+        assert!(
+            host_builder_steps.len() > 1,
+            "turn {turn}: the host's builder cycle runs on frame time ({host_builder_steps:?})"
+        );
+        assert!(
+            guest_builder_steps.len() > 1,
+            "turn {turn}: the guest's builder cycle runs on frame time ({guest_builder_steps:?})"
         );
     }
 

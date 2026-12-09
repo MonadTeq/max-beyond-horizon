@@ -113,6 +113,7 @@ fn end_turn_press_follows_the_passed_turn() {
     use max_core::universe::GameUniverse;
 
     let mut universe = GameUniverse::default();
+    universe.set_network_game(false);
     universe.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Player;
     universe.team_mut(TeamId::RED).expect("RED").team_type = TeamKind::Remote;
     universe.set_player_team(TeamId::GREEN);
@@ -146,6 +147,94 @@ fn end_turn_press_follows_the_passed_turn() {
     assert!(
         !end_turn_shown_pressed(StateRef::from(&universe)),
         "the turn returned: the button is released"
+    );
+}
+
+/// The observer gate applies on the **first** turn too.
+///
+/// A lockstep round opens with every team's `finished_turn` false, so the old
+/// "local `active_turn_team` while my turn is open" branch painted every client's
+/// button released on turn 1: the host could not see that the guest was playing
+/// and the guest could not see the host. The acting team is the first playing team
+/// in slot order that has not passed; the local client releases the button only on
+/// its own turn and shows the peer's press and colour otherwise.
+#[test]
+fn the_observer_gate_works_on_the_first_turn() {
+    use max_core::events::command_finished_turn;
+    use max_core::universe::GameUniverse;
+
+    // The host: local RED, peer GREEN, neither team has passed yet.
+    let mut host = GameUniverse::default();
+    host.team_mut(TeamId::RED).expect("RED").team_type = TeamKind::Player;
+    host.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Remote;
+    host.set_player_team(TeamId::RED);
+    host.set_active_turn_team(TeamId::RED);
+
+    let state = StateRef::from(&host);
+    assert_eq!(
+        end_turn_shown_team(state),
+        TeamId::RED,
+        "turn 1: the first playing team is the acting one"
+    );
+    assert!(
+        !end_turn_shown_pressed(state),
+        "the host's own open turn: the button is released"
+    );
+
+    // The guest: local GREEN, peer RED, the same unfinished teams.
+    let mut guest = GameUniverse::default();
+    guest.team_mut(TeamId::RED).expect("RED").team_type = TeamKind::Remote;
+    guest.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Player;
+    guest.set_player_team(TeamId::GREEN);
+    guest.set_active_turn_team(TeamId::GREEN);
+
+    let state = StateRef::from(&guest);
+    assert_eq!(
+        end_turn_shown_team(state),
+        TeamId::RED,
+        "turn 1 on the guest: the host is acting"
+    );
+    assert!(
+        end_turn_shown_pressed(state),
+        "the guest's button is pressed while the host plays"
+    );
+    assert_eq!(
+        end_turn_caption_color(end_turn_shown_team(state)),
+        end_turn_caption_color(TeamId::RED),
+        "the pressed caption takes the acting team's colour"
+    );
+
+    // The host closes its turn: the guest's own turn is now the shown one and the
+    // host observes the guest; no packet 06 of the local team is involved yet.
+    host.apply_now(command_finished_turn(TeamId::RED));
+    guest.apply_now(command_finished_turn(TeamId::RED));
+
+    let host_state = StateRef::from(&host);
+    assert_eq!(end_turn_shown_team(host_state), TeamId::GREEN);
+    assert!(
+        end_turn_shown_pressed(host_state),
+        "the host observes the guest's open turn"
+    );
+
+    let guest_state = StateRef::from(&guest);
+    assert_eq!(end_turn_shown_team(guest_state), TeamId::GREEN);
+    assert!(
+        !end_turn_shown_pressed(guest_state),
+        "the guest's own turn: the button is released"
+    );
+
+    // Both teams passed: the local team the last 06 left behind stays shown.
+    host.apply_now(command_finished_turn(TeamId::GREEN));
+    guest.apply_now(command_finished_turn(TeamId::GREEN));
+    assert_eq!(
+        end_turn_shown_team(StateRef::from(&host)),
+        TeamId::RED,
+        "all passed: the host keeps its own team"
+    );
+    assert_eq!(
+        end_turn_shown_team(StateRef::from(&guest)),
+        TeamId::GREEN,
+        "all passed: the guest keeps its own team"
     );
 }
 

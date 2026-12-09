@@ -18,6 +18,41 @@
 
 ### Fixed
 
+- **Network start phases, animation clock and the first-turn End Turn gate.** Three
+  regressions of the two-client match. (1) **Landing phase.** A network match skipped
+  `GameManager_PlayerMissionSetup` entirely (`net/game.rs` started "without
+  mobilization/landing phases"): both players landed on the default cell with the
+  standard loadout. Each client now runs `CargoMenu` (pre-landing purchases) and the
+  landing-site selection for its own team, exchanges the resulting packet 12 over the
+  match transport (`net/landing.rs`), and every client builds the same
+  `TeamDeployment` list, so the world generator, the resource pass and the landing are
+  identical on both peers. A windowed client drives the real screens (the UI session
+  sink renders them and accepts `Enter`); a headless one confirms the default screens.
+  The shipped net-ui playtest presses through both phases and keeps the first-frame
+  evidence. (2) **Animation clock.** The P1-4 palette lock put the palette phase on the
+  turn but froze the palette for a whole turn, and the mine/factory blink and the
+  water cycles are palette animation: the base read as "all animations stopped". The
+  palette is now **anchored to the turn** (both clients start every turn from
+  `ColorCycles::turn_steps`, which removes the cumulative drift) and keeps running on
+  the local frame time between anchors; the sprite clocks (builder, `ANIMATED`,
+  spinning turret, booms, hover/sea bob) were already frame-driven and a regression
+  test now pins that a locked palette never freezes them. (3) **End Turn on turn 1.**
+  The observer gate keyed on the local `active_turn_team`, which `initialize_game` arms
+  to the local team, so every client painted its own released button on the first
+  turn. `panels::end_turn_shown_team` now takes the first playing team in slot order
+  whose `finished_turn` is not set: RED acts on turn 1 on both clients, so the host's
+  button is released and the guest's is pressed with the RED caption; after RED's `06`
+  the guest is released, after both the local team the last `06` left stays. Verified
+  by `net-ui` (start phases on both windows, first-turn observer PASS, two frames
+  250 ms apart differ, 0 position mismatches) and the new unit/frame tests.
+
+- **Two stale planet-screen goldens re-pinned.** `qa/golden/production/planet.png` and
+  `qa/golden/research-help/help-planet.png` still carried the dark planet minimaps of
+  the pre-8e0ecf6c brightness bug (24.2 % / 13.3 % drift against the current frame),
+  while the global `qa/golden/planet.png` had already been re-pinned after that fix.
+  The two copies now match the current output, which is byte-identical to the verified
+  global frame; every other golden is unchanged (`qa_golden_check` 0 px).
+
 - **The two players of a network match now see the units in the same place.** The
   owner walked a unit while the other window drew it standing still — measured up to
   503 px (almost eight cells) apart — with 0 CRC-45 desyncs, because the CRC hashes

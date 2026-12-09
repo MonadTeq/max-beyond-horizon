@@ -118,7 +118,6 @@ pub async fn run_host_game_with_sink(
         .unwrap_or(PlayMode::TurnBased);
 
     let mut game = App::<NetworkDispatcher>::new_network(config.clone(), local_team, play_mode);
-    game.initialize_game(lobby);
 
     let network = NetworkOptions {
         max_turns: options.max_turns,
@@ -141,19 +140,26 @@ pub async fn run_host_game_with_sink(
         options.heartbeat,
     );
 
+    let peers = lobby
+        .team_nodes
+        .iter()
+        .filter(|&&node| node > 4)
+        .count()
+        .saturating_sub(1);
     tracing::info!(
-        "host: игровой цикл за команду {} (turns={}, пиров={}, host_timeout={:?}, policy={})",
+        "host: игровой цикл за команду {} (turns={}, пиров={}, host_timeout={:?}, policy={:?})",
         local_team.0,
         options.max_turns,
-        game.universe
-            .dispatcher()
-            .remote_teams(&game.universe)
-            .count(),
+        peers,
         options.host_timeout,
         options.policy
     );
 
-    let stats = game.run_game_loop(&mut io, &network, &mut sink).await?;
+    // The start phases (mobilization + landing site, packet 12) run before the
+    // world is generated; the same entry point a guest uses.
+    let stats =
+        crate::net::run_client_session(&mut game, &mut io, lobby, config, &network, &mut sink)
+            .await?;
     io.shutdown().await;
     let digest = game.digest();
 

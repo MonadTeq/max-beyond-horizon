@@ -487,14 +487,48 @@ pub fn end_turn_turn_passed(state: StateRef<'_>) -> bool {
 /// when every team has passed, the state the local `06` left (the local team)
 /// stays, exactly like the oracle's `TEAM_TYPE_REMOTE` branch, which does not
 /// touch the button (`:2483-2487`).
+/// In a lockstep match every peer's turn is open in the same round (the
+/// concurrent round of `GameManager_TeamTurnConcurrent`,
+/// `game_manager.cpp:500-570`), so the acting team is the first playing team in
+/// slot order whose `finished_turn` is not set. That predicate needs no packet 06
+/// and no local `active_turn_team`: it names the same team on every client from
+/// turn 1, the local button is released while that team is the local one and
+/// pressed with its colour while it is a peer, and when every team has passed the
+/// local team the last `06` left stays — exactly like the oracle's
+/// `TEAM_TYPE_REMOTE` branch, which does not touch the button (`:2483-2487`).
+///
+/// A local/hot-seat match keeps the turn machine: the button follows
+/// `active_turn_team` while the local turn is open, and after the local `06` the
+/// first still-playing peer.
 pub fn end_turn_shown_team(state: StateRef<'_>) -> TeamId {
+    let player = state.player_team();
+
+    // A lockstep round is the oracle's concurrent round: every peer's turn is open
+    // at the same time (`GameManager_TeamTurnConcurrent`, `game_manager.cpp:500-570`),
+    // but the frames show the button for the team that is *still playing*. The first
+    // playing team in slot order that has not closed its turn is that team, and it
+    // is the same on every client — from the first turn on, before any packet 06
+    // (`finished_turn` is false for every team at match start). The old branch keyed
+    // the shown team on the local `active_turn_team`, so every client painted its
+    // own button released on turn 1 and an observer could not see that the peer was
+    // playing.
+    if state.network_game() {
+        return (0..PLAYER_TEAM_COUNT)
+            .map(|team| TeamId(team as u8))
+            .find(|&team| {
+                state.team(team).is_some_and(|info| {
+                    matches!(info.team_type, TeamKind::Player | TeamKind::Remote)
+                        && !info.finished_turn
+                })
+            })
+            .unwrap_or(player);
+    }
+
     let active = state.active_turn_team();
 
     if !end_turn_turn_passed(state) {
         return active;
     }
-
-    let player = state.player_team();
 
     (0..PLAYER_TEAM_COUNT)
         .map(|team| TeamId(team as u8))

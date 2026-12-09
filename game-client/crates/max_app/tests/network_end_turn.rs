@@ -155,9 +155,18 @@ fn the_world_install_arms_the_local_team_as_the_active_one() {
         !max_app::panels::end_turn_turn_passed(state),
         "the local turn is not passed"
     );
+    // Turn 1 of a lockstep round has every team's `finished_turn` false. The button
+    // reports the first playing team of the round — the RED host — so the GREEN
+    // guest sees the host's pressed button with the RED caption, not its own
+    // released one. This observer gate must work from the very first turn.
+    assert_eq!(
+        max_app::panels::end_turn_shown_team(state),
+        TeamId::RED,
+        "turn 1: the first playing team of the round is the host"
+    );
     assert!(
-        !max_app::panels::end_turn_shown_pressed(state),
-        "my turn: the guest's End Turn button is released"
+        max_app::panels::end_turn_shown_pressed(state),
+        "turn 1 on the guest: the button is pressed for the playing host"
     );
 }
 
@@ -266,7 +275,34 @@ fn end_turn_is_pressed_with_the_active_team_colour_after_the_turn_is_passed() {
     let red = palette.rgba(1);
     let green = palette.rgba(2);
 
-    // --- My turn: released, the usual light caption ---------------------------
+    // --- Turn 1: the host (RED) is the first playing team of the round --------
+    let (first, _) = app.render_frame_with_stats();
+    save_frame(&first, "end-turn-first-turn-observer");
+
+    assert!(
+        count_color(&first, END_TURN_RECT, red) > 0,
+        "turn 1: the pressed caption is the first playing (RED) team's colour"
+    );
+    assert_eq!(
+        count_color(&first, END_TURN_RECT, usual),
+        0,
+        "turn 1: the released light caption is not drawn"
+    );
+    assert_eq!(
+        count_color(&first, END_TURN_RECT, green),
+        0,
+        "turn 1: the local (GREEN) colour is not drawn while the host acts"
+    );
+
+    // --- The host closes its turn: the local turn is now the shown one --------
+    app.universe_mut()
+        .apply_now(command_finished_turn(TeamId::RED));
+    assert_eq!(
+        max_app::panels::end_turn_shown_team(app.state_ref()),
+        TeamId::GREEN,
+        "the host has passed: the local team is the acting one"
+    );
+
     let (mine, _) = app.render_frame_with_stats();
     save_frame(&mine, "end-turn-my-turn");
 
@@ -313,38 +349,16 @@ fn end_turn_is_pressed_with_the_active_team_colour_after_the_turn_is_passed() {
         "packet 06 enters the end-turn phase in TurnBased (`remote.cpp:1949`)"
     );
 
-    // The peer (RED) is still playing: the pressed button reports **its** turn
-    // (`CopyDown(R_ENDT_D + ActiveTurnTeam)`, `game_manager.cpp:3977-3983`).
-    let (passed, _) = app.render_frame_with_stats();
-    save_frame(&passed, "end-turn-passed");
-
-    assert!(
-        count_color(&passed, END_TURN_RECT, red) > 0,
-        "turn passed: the pressed caption is the playing (RED) team colour"
-    );
-    assert_eq!(
-        count_color(&passed, END_TURN_RECT, usual),
-        0,
-        "turn passed: the usual light caption is not drawn"
-    );
-    assert_eq!(
-        count_color(&passed, END_TURN_RECT, green),
-        0,
-        "turn passed: the local (GREEN) colour is not drawn while the peer plays"
-    );
-    assert!(
-        changed_pixels(&mine, &passed, END_TURN_RECT) > 100,
-        "the pressed down image `R_ENDT_D` replaces `ENDTRN_U`"
-    );
-
-    // The peer closes its turn too: no team is playing, the local state stays and
-    // the caption returns to the local (GREEN) colour (`:2483-2487`).
-    app.universe_mut()
-        .apply_now(command_finished_turn(TeamId::RED));
-
+    // Every team passed: the local team the `06` left stays shown and its colour
+    // (`G_ENDT_D` + the GREEN caption, `CopyDown(R_ENDT_D + ActiveTurnTeam)`).
     let (both_passed, _) = app.render_frame_with_stats();
     save_frame(&both_passed, "end-turn-both-passed");
 
+    assert_eq!(
+        max_app::panels::end_turn_shown_team(app.state_ref()),
+        TeamId::GREEN,
+        "every team passed: the local team stays shown"
+    );
     assert!(
         count_color(&both_passed, END_TURN_RECT, green) > 0,
         "every team passed: the pressed caption is the GREEN team colour (index 2)"
@@ -354,16 +368,22 @@ fn end_turn_is_pressed_with_the_active_team_colour_after_the_turn_is_passed() {
         0,
         "every team passed: the peer's colour is not drawn"
     );
+    assert_eq!(
+        count_color(&both_passed, END_TURN_RECT, usual),
+        0,
+        "every team passed: the usual light caption is not drawn"
+    );
     assert!(
-        changed_pixels(&passed, &both_passed, END_TURN_RECT) > 100,
-        "the down image switches from `R_ENDT_D` to `G_ENDT_D`"
+        changed_pixels(&mine, &both_passed, END_TURN_RECT) > 100,
+        "the down image switches from `ENDTRN_U` to `G_ENDT_D`"
     );
 
-    // --- The turn returns: the round clears `finished_turn` --------------------
+    // --- The next round: the round clears `finished_turn` ----------------------
     //
     // `GameState::finish_turn` resets the flag for every team (`game/turn.rs:432-434`)
     // and `start_team` re-enters `InGame`; the 45 barrier and the next 53/06 round
-    // are the peer wait this test skips.
+    // are the peer wait this test skips. With no team finished, the first playing
+    // team (RED) is shown again on the GREEN client.
     app.universe_mut()
         .team_mut(TeamId::GREEN)
         .expect("GREEN")
@@ -377,13 +397,18 @@ fn end_turn_is_pressed_with_the_active_team_colour_after_the_turn_is_passed() {
     let (back, _) = app.render_frame_with_stats();
     save_frame(&back, "end-turn-returned");
 
+    assert_eq!(
+        max_app::panels::end_turn_shown_team(app.state_ref()),
+        TeamId::RED,
+        "the next round starts with the first playing team again"
+    );
     assert!(
-        count_color(&back, END_TURN_RECT, usual) > 0,
-        "the turn returned: the button is released with the usual caption"
+        count_color(&back, END_TURN_RECT, red) > 0,
+        "the next round: the guest observes the RED host's open turn"
     );
     assert_eq!(
         count_color(&back, END_TURN_RECT, green),
         0,
-        "the turn returned: no team-coloured caption"
+        "the next round: the local colour is not drawn while the host acts"
     );
 }

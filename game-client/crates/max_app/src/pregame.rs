@@ -178,6 +178,17 @@ impl PreGameFlow {
         matches!(self.stage, PreGameStage::Finished)
     }
 
+    /// Short machine-readable name of the current screen (`mobilize`, `landing`,
+    /// `finished`) — the network start-phase handshake logs it once per stage, so
+    /// the two-window playtest can press `Enter` at the right moment.
+    pub fn stage_label(&self) -> &'static str {
+        match self.stage {
+            PreGameStage::Mobilize(_) => "mobilize",
+            PreGameStage::Landing(_) => "landing",
+            PreGameStage::Finished => "finished",
+        }
+    }
+
     /// Who is passing the phase now.
     pub fn current_team(&self) -> Option<TeamId> {
         match &self.stage {

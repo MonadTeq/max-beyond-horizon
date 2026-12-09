@@ -30,6 +30,27 @@ impl App<NetworkDispatcher> {
     /// `NetworkDispatcher::new(...)` and **without entering a round**; the packet-12
     /// supplies are read from [`LobbyInfo`] directly (no `flush_commands`/`submit`).
     pub fn initialize_game(&mut self, lobby: &LobbyInfo) {
+        let supplies = lobby.mission_supplies.clone();
+        self.initialize_game_with_supplies(lobby, supplies);
+    }
+
+    /// [`Self::initialize_game`] with the mission supplies of the match — the
+    /// landing points, loadouts and deposits the start phases produced.
+    ///
+    /// The network start phases (`net::landing::run_mission_setup`) run after the
+    /// lobby: each client buys its pre-landing loadout (`CargoMenu`) and selects
+    /// its landing site, then exchanges the resulting packet 12 with the peers.
+    /// The merged `supplies` therefore describe **every** human team, and both
+    /// clients build the same deployments from them — the same world.
+    ///
+    /// With no supplies (a caller that predates the start phases, the empty
+    /// fallback) the legacy standard loadout is used and no deployment list is
+    /// built, exactly as before.
+    pub fn initialize_game_with_supplies(
+        &mut self,
+        lobby: &LobbyInfo,
+        supplies: [Option<Packet12MissionSupply>; TEAM_SLOTS],
+    ) {
         let Some(settings) = lobby.settings.as_ref() else {
             return;
         };
@@ -44,12 +65,7 @@ impl App<NetworkDispatcher> {
         let level =
             |raw: i32| ResourceLevel::new(raw.clamp(0, 2) as u8).unwrap_or(ResourceLevel::NORMAL);
 
-        // Packet 12 (mission supplies) arrived in the lobby: the starting point goes
-        // into the generation (`GameManager_PopulateMapWithResources`), the whole set —
-        // into the world afterwards. A4: no `flush_commands` and no `submit`.
-        let supplies = lobby.mission_supplies.clone();
-
-        let teams = (0..PLAYER_TEAM_COUNT)
+        let teams: Vec<TeamStart> = (0..PLAYER_TEAM_COUNT)
             .filter(|&team| kinds[team] != TeamKind::None)
             .map(|team| {
                 let position = supplies
@@ -60,6 +76,48 @@ impl App<NetworkDispatcher> {
                 TeamStart::new(TeamId(team as u8), position)
             })
             .collect();
+        // The start phases of a network match land the purchased loadout of every
+        // team, not the standard one: a `TeamDeployment` per playing team carries
+        // the point, the loadout, the remaining deposit and the upgrade ledger.
+        // The list makes the shared generator take the interactive landing path, so
+        // `GameManager_ProcessTeamMissionSupplyUnits` lands exactly these lists on
+        // both clients. Attribute upgrades are not part of packet 12 and are not
+        // applied in a network match (the loadout is): both clients would otherwise
+        // have to invent the same `UnitValues` by themselves.
+        let deployments: Vec<max_core::deploy::TeamDeployment> =
+            if supplies.iter().any(Option::is_some) {
+                teams
+                    .iter()
+                    .map(|start| {
+                        let index = start.team.0 as usize;
+
+                        match supplies.get(index).and_then(|supply| supply.as_ref()) {
+                            Some(supply) => max_core::deploy::TeamDeployment {
+                                team: start.team,
+                                position: supply.starting_position,
+                                gold: u32::from(supply.team_gold),
+                                supplies: supply
+                                    .units
+                                    .iter()
+                                    .map(|entry| max_core::deploy::TeamSupply {
+                                        unit_type: entry.unit_type,
+                                        cargo: entry.cargo,
+                                    })
+                                    .collect(),
+                                upgrades: Vec::new(),
+                                gold_spent_on_upgrades: supply.gold_spent_on_upgrades,
+                            },
+                            None => max_core::deploy::TeamDeployment::default_loadout(
+                                start.team,
+                                start.position,
+                                settings.ini_start_gold.max(0) as u32,
+                            ),
+                        }
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
         let config = NewGameConfig {
             planet,
             seed: settings.rng_seed,
@@ -82,9 +140,9 @@ impl App<NetworkDispatcher> {
                 .map(|team| TeamId(team as u8))
                 .collect(),
             start_gold: settings.ini_start_gold.max(0) as u32,
-            // A network game starts without mobilization/landing phases — the points come
-            // from packet 30 (`supplies`), the composition is standard.
-            deployments: Vec::new(),
+            // The start phases (`net::landing`) produced one deployment per human
+            // team; without them the shared generator keeps the standard loadout.
+            deployments,
             // `Ai_SetupStrategy` + `RollTeamMissionSupplies` run inside the world
             // generator, before the landing: the difficulty and the victory settings
             // travel with the config (the forced per-slot strategy has no lobby
