@@ -606,3 +606,45 @@ re-run of `build/net-ui.ps1` shows the guest's button released with the GREEN
 caption on its own turn and pressed with the GREEN caption after its own End Turn,
 both peers waiting for End Turn, turns closing host→guest→host with 0 desyncs.
 
+---
+
+## 9. Network match frame pacing (2026-12-09)
+
+**Symptom** — a network match stutters; the frame rate changes at every phase.
+
+**Profile.** The lockstep driver paced a windowed session with two fixed sleeps
+and a poll loop:
+
+* the play loop ran `pump_events` (a 2 ms transport wait) + `session_step`
+  (which renders) and then `tokio::time::sleep(tick_interval = 20 ms)`
+  (`game_loop.rs`), so one frame cost `render + 2 ms + 20 ms` ≈ 23-25 ms (≈ 40 fps),
+  and the cadence followed the rendering time;
+* `wait_barrier` polled the transport every 2 ms and painted on a separate 20 ms
+  timer (`barrier.rs`, `WAIT_FRAME_INTERVAL`), i.e. ~50 fps while the peers played —
+  a different cadence from the play loop, so every phase boundary reset the frame
+  rhythm; the 2 ms poll also sent packet 01 about 500 times per second.
+
+Both are timer-driven, not readiness-driven: the frame is not drawn when the work
+is done, it is drawn after a fixed sleep, and the barrier wait spins.
+
+**Fix.** One `FrameClock` (`net/frame.rs`, 60 Hz) shared by the play loop and every
+barrier wait paces the session. The transport wait is a single
+`next_io_event(deadline - now)` call (`pump_event`), so the loop sleeps until the
+frame is due and applies events as they arrive; a peer's packet is acted on at once
+(the barrier is re-checked after every applied event), and the frame is painted on
+the deadline. A late frame restarts the cadence (`FrameClock::advance`), so there is
+no catch-up burst. Packet 01 now goes out once per frame (60/s). Headless runs keep
+`tick_interval`/`event_wait` — no painting, no change to the smoke timings.
+
+**Measurement** — `net::game_loop::pacing_tests::a_windowed_session_draws_on_the_sixty_hertz_deadline`
+drives a real two-client match over loopback with a windowed sink and measures the
+interval between the drawn frames (6 rounds, both clients pressing/auto-passing End
+Turn):
+
+| loop | frames | median | p90 |
+|---|---|---|---|
+| pre-fix cadence (`render + 2 ms + 20 ms` sleep) | 61 | 24.01 ms | 25.98 ms |
+| frame clock (60 Hz deadline) | 61 | 16.81 ms | 17.77 ms |
+
+The gate asserts `median <= 20 ms` and `p90 <= 30 ms`; the pre-fix cadence fails it
+(≈ 41.6 fps → ≈ 59.5 fps), 0 desyncs on both peers and the same finished rounds.

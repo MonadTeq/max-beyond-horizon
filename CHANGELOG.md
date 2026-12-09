@@ -37,6 +37,18 @@
   re-run of `build/net-ui.ps1` (host→guest→host, both peers wait for End Turn, 0
   desyncs). Analysis: `docs/analysis/network-screens-oracle.md` §8.5.
 
+- **The network match no longer stutters.** The windowed lockstep loop paced itself
+  with a fixed `tick_interval` (20 ms) sleep after every rendered frame and polled
+  the transport on a 2 ms timer while a barrier waited (painting on a separate 20 ms
+  timer), so a frame cost `render + 22 ms` (~40 fps) and changed cadence at every
+  phase, while the barrier wait spun the CPU and sent packet 01 ~500 times per
+  second. One 60 Hz `FrameClock` now paces the play loop and every barrier wait: the
+  transport is awaited until the frame deadline (`next_io_event(deadline - now)`)
+  and the frame is drawn when the deadline comes due, with no timer-driven sleep in
+  the hot loop. Measured on a real two-client loopback match
+  (`net::game_loop::pacing_tests`): median frame interval 24.01 → 16.81 ms, p90
+  25.98 → 17.77 ms, 0 desyncs. `docs/analysis/network-screens-oracle.md` §9.
+
 - **End Turn in a network match.** The button now keeps the pressed look while
   the local turn is passed (packet 06) and while a peer/computer team acts, and
   its label is drawn in the active team's colour, as

@@ -287,6 +287,24 @@ pub(crate) enum PumpOutcome {
     Stop,
 }
 
+/// What one transport step did — the pause primitive of a windowed session.
+///
+/// Unlike [`PumpOutcome`] it separates "an event was applied" from "the transport
+/// timed out": the caller re-checks its own condition (the barrier, the end-turn
+/// request) after [`Self::Applied`], so a peer's packet is acted on at once, and
+/// paints the frame on [`Self::Idle`] — one frame deadline, no polling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PumpStep {
+    /// A game event was applied (a packet, a heartbeat, an elimination).
+    Applied,
+    /// No event arrived before the budget — the frame is due.
+    Idle,
+    /// A peer (re)connected: the barrier must be re-published (H5).
+    ResendBarrier,
+    /// The session ended; the driver must stop.
+    Stop,
+}
+
 /// Diagnostic text for `TicketKind` (short, for logs).
 pub(crate) trait TicketKindShort {
     fn kind_short(&self) -> String;

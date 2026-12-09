@@ -22,6 +22,13 @@ impl App<NetworkDispatcher> {
         let mut frame_counter: u8 = 0;
         // H5: the last closed barrier batch, re-published when a peer reconnects.
         let mut last_closed: Vec<Packet> = Vec::new();
+        // A windowed session draws (and steps) on the 60 Hz frame deadline: the
+        // play loop and the barrier waits share one clock, so the cadence does not
+        // change at a phase boundary. Without a window the headless cadence stays
+        // `tick_interval`/`event_wait` (no painting, the transport is polled in short
+        // slices).
+        let windowed = sink.is_some();
+        let mut frames = FrameClock::new(FRAME_INTERVAL);
 
         tracing::info!(
             "игровой цикл: local_team={} play_mode={:?} пиров={}",
@@ -41,6 +48,7 @@ impl App<NetworkDispatcher> {
                 &mut frame_counter,
                 options,
                 sink,
+                &mut frames,
                 BarrierPhase::Begin,
                 packets,
                 &mut last_closed,
@@ -65,6 +73,7 @@ impl App<NetworkDispatcher> {
                     &mut frame_counter,
                     options,
                     sink,
+                    &mut frames,
                     BarrierPhase::Play,
                     packets,
                     &mut last_closed,
@@ -91,9 +100,21 @@ impl App<NetworkDispatcher> {
             let play_deadline = Instant::now().checked_add(options.turn_wait);
 
             loop {
-                match self.pump_events(io, &mut stats, options).await? {
-                    PumpOutcome::Stop => return Ok(stats),
-                    PumpOutcome::ResendBarrier => {
+                // Wait for the next frame (windowed) or one `event_wait` slice
+                // (headless) while draining the transport: the loop sleeps exactly
+                // until the frame is due instead of polling on a fixed 2 ms timer.
+                let pumped = if interactive {
+                    self.wait_next_frame(io, &mut stats, options, &mut frames)
+                        .await?
+                } else {
+                    match self.pump_events(io, &mut stats, options).await? {
+                        PumpOutcome::Continue => None,
+                        outcome => Some(outcome),
+                    }
+                };
+                match pumped {
+                    Some(PumpOutcome::Stop) => return Ok(stats),
+                    Some(PumpOutcome::ResendBarrier) => {
                         // H5: a peer rejoined while the turn is in play; the last
                         // closed barrier (53) is what a lagging peer still needs.
                         if !last_closed.is_empty() {
@@ -104,7 +125,7 @@ impl App<NetworkDispatcher> {
                             Self::send_barrier(io, &last_closed).await?;
                         }
                     }
-                    PumpOutcome::Continue => {}
+                    Some(PumpOutcome::Continue) | None => {}
                 }
                 // The single session step (SDL/UI Stage C1): `poll input → order →
                 // tick → render`. The guest and the host run exactly this step; only
@@ -142,7 +163,15 @@ impl App<NetworkDispatcher> {
                 {
                     break;
                 }
-                tokio::time::sleep(options.tick_interval).await;
+
+                if interactive {
+                    // The next frame is due one period after this one; the wait
+                    // itself happens in `wait_next_frame` at the top of the
+                    // iteration, so the transport keeps being serviced.
+                    frames.advance();
+                } else {
+                    tokio::time::sleep(options.tick_interval).await;
+                }
             }
 
             // 06 — exactly once per turn, when the local team has finished (A5:
@@ -167,6 +196,7 @@ impl App<NetworkDispatcher> {
                     &mut frame_counter,
                     options,
                     sink,
+                    &mut frames,
                     BarrierPhase::End,
                     packets,
                     &mut last_closed,
@@ -190,6 +220,7 @@ impl App<NetworkDispatcher> {
                     &mut frame_counter,
                     options,
                     sink,
+                    &mut frames,
                     BarrierPhase::Sync,
                     packets,
                     &mut last_closed,
@@ -213,6 +244,7 @@ impl App<NetworkDispatcher> {
                     &mut frame_counter,
                     options,
                     sink,
+                    &mut frames,
                     BarrierPhase::Crc,
                     packets,
                     &mut last_closed,
@@ -296,6 +328,7 @@ impl App<NetworkDispatcher> {
                         &mut frame_counter,
                         options,
                         sink,
+                        &mut frames,
                         BarrierPhase::Begin,
                         packets,
                         &mut last_closed,
@@ -309,7 +342,11 @@ impl App<NetworkDispatcher> {
                 tracing::debug!("барьер 00 следующего хода пройден");
             }
 
-            tokio::time::sleep(options.tick_interval).await;
+            // A windowed session is already paced by the frame clock; the headless
+            // loops keep the historical tick pause so they do not spin.
+            if !windowed {
+                tokio::time::sleep(options.tick_interval).await;
+            }
         }
 
         Ok(stats)
@@ -319,14 +356,48 @@ impl App<NetworkDispatcher> {
     /// [`PumpOutcome::ResendBarrier`] means a peer (re)connected or the local link
     /// was restored: the caller re-publishes the last closed and the pending
     /// barrier, so the peer does not have to wait for the 3 s retransmit (H5).
+    ///
+    /// Waits one [`NetworkOptions::event_wait`] slice — the headless cadence. A
+    /// windowed session waits for its frame deadline with [`Self::pump_event`].
     pub(crate) async fn pump_events<I: HostIo>(
         &mut self,
         io: &mut I,
         stats: &mut GameLoopStats,
         options: &NetworkOptions,
     ) -> Result<PumpOutcome> {
+        let until = Instant::now() + options.event_wait;
         loop {
-            let event = io.next_io_event(options.event_wait).await?;
+            match self.pump_event(io, stats, options, until).await? {
+                PumpStep::Applied => {}
+                PumpStep::Idle => return Ok(PumpOutcome::Continue),
+                PumpStep::ResendBarrier => return Ok(PumpOutcome::ResendBarrier),
+                PumpStep::Stop => return Ok(PumpOutcome::Stop),
+            }
+        }
+    }
+    /// Applies the next transport event, waiting at most until `until`.
+    ///
+    /// This is the wait primitive of a windowed session: one transport call sleeps
+    /// until the frame deadline (or an earlier packet) instead of a loop of 2 ms
+    /// polls, so the client neither spins the CPU nor draws on a separate timer.
+    /// [`PumpStep::Idle`] means "the transport timed out: the frame is due" — the
+    /// caller checks its own condition (the barrier) after every
+    /// [`PumpStep::Applied`], so a peer's packet closes a wait immediately.
+    pub(crate) async fn pump_event<I: HostIo>(
+        &mut self,
+        io: &mut I,
+        stats: &mut GameLoopStats,
+        options: &NetworkOptions,
+        until: Instant,
+    ) -> Result<PumpStep> {
+        loop {
+            let event = {
+                let now = Instant::now();
+                if now >= until {
+                    return Ok(PumpStep::Idle);
+                }
+                io.next_io_event(until - now).await?
+            };
             match event {
                 // A disconnect does not end the run silently: first an automatic
                 // ENet connect + TP 00 per ReconnectPolicy, then resume-54 and
@@ -374,16 +445,16 @@ impl App<NetworkDispatcher> {
                                 .context("reconnect: публикация своего 54 после TP00")?;
 
                             tracing::warn!(
-                                "reconnect: транспорт восстановлен (ENet+TP00, попыток {attempts}, \
-                                 миграция={migrated}); партия продолжена, отправлен resume-54 \
-                                 команды {} (index {}, {} пакет(ов))",
-                                self.universe.dispatcher().local_team().0,
-                                self.universe.dispatcher().sync_index(),
-                                packets.len()
-                            );
+                            "reconnect: транспорт восстановлен (ENet+TP00, попыток {attempts}, \
+                             миграция={migrated}); партия продолжена, отправлен resume-54 \
+                             команды {} (index {}, {} пакет(ов))",
+                            self.universe.dispatcher().local_team().0,
+                            self.universe.dispatcher().sync_index(),
+                            packets.len()
+                        );
                             // H5: re-publish the barrier of the current phase right
                             // away instead of waiting for the 3 s retransmit.
-                            return Ok(PumpOutcome::ResendBarrier);
+                            return Ok(PumpStep::ResendBarrier);
                         }
                         DisconnectOutcome::Exhausted { attempts, migrated } => {
                             stats.reconnect_attempts =
@@ -394,30 +465,31 @@ impl App<NetworkDispatcher> {
                             stats.reconnect_pending_state = true;
                             tracing::error!(
                                 "reconnect: переподключение не удалось за {attempts} попыт(ок) — \
-                                 прогон завершён (миграция={migrated})"
+                             прогон завершён (миграция={migrated})"
                             );
-                            return Ok(PumpOutcome::Stop);
+                            return Ok(PumpStep::Stop);
                         }
                         DisconnectOutcome::Disabled => {
                             stats.reconnect_pending_state = true;
                             tracing::warn!("reconnect: автоматическое переподключение выключено");
-                            return Ok(PumpOutcome::Stop);
+                            return Ok(PumpStep::Stop);
                         }
                         DisconnectOutcome::Ignored => {
                             tracing::warn!(
-                                "транспорт потерял пира; матч продолжается, решение — SessionPolicy"
-                            );
+                            "транспорт потерял пира; матч продолжается, решение — SessionPolicy"
+                        );
+                            return Ok(PumpStep::Applied);
                         }
                     }
                 }
-                IoEvent::Idle => return Ok(PumpOutcome::Continue),
-                IoEvent::Closed => return Ok(PumpOutcome::Stop),
+                IoEvent::Idle => return Ok(PumpStep::Idle),
+                IoEvent::Closed => return Ok(PumpStep::Stop),
                 // H5: a guest rejoined the live authority — the caller re-publishes
                 // the last closed and the pending barrier.
-                IoEvent::PeerReconnected => return Ok(PumpOutcome::ResendBarrier),
+                IoEvent::PeerReconnected => return Ok(PumpStep::ResendBarrier),
                 // Transport bookkeeping (a late `Connected`/`Verified`) carries no
-                // game meaning for the driver: keep draining.
-                IoEvent::Control => continue,
+                // game meaning for the driver: keep waiting.
+                IoEvent::Control => {}
                 event => {
                     // H5: guest side of the desync audit — answer packet 23 with
                     // 24 before the packet reaches the simulation.
@@ -427,14 +499,40 @@ impl App<NetworkDispatcher> {
                                 io.send_packet_untracked(reply)
                                     .await
                                     .context("desync-audit: отправка 24")?;
-                                continue;
+                                return Ok(PumpStep::Applied);
                             }
                         }
                     }
                     if !self.handle_session_event(event, stats)? {
-                        return Ok(PumpOutcome::Stop);
+                        return Ok(PumpStep::Stop);
                     }
+                    return Ok(PumpStep::Applied);
                 }
+            }
+        }
+    }
+    /// Sleeps until the next frame of a windowed session, applying every transport
+    /// event that arrives meanwhile.
+    ///
+    /// `None` — the frame is due (the transport went idle at the deadline).
+    /// `Some(outcome)` — the frame is over: the session must stop or the barrier of
+    /// the current phase must be re-published (H5).
+    pub(crate) async fn wait_next_frame<I: HostIo>(
+        &mut self,
+        io: &mut I,
+        stats: &mut GameLoopStats,
+        options: &NetworkOptions,
+        frames: &mut FrameClock,
+    ) -> Result<Option<PumpOutcome>> {
+        loop {
+            match self
+                .pump_event(io, stats, options, frames.deadline())
+                .await?
+            {
+                PumpStep::Applied => {}
+                PumpStep::Idle => return Ok(None),
+                PumpStep::ResendBarrier => return Ok(Some(PumpOutcome::ResendBarrier)),
+                PumpStep::Stop => return Ok(Some(PumpOutcome::Stop)),
             }
         }
     }
@@ -593,3 +691,6 @@ impl App<NetworkDispatcher> {
         Ok(())
     }
 }
+#[cfg(test)]
+#[path = "pacing_tests.rs"]
+mod pacing_tests;

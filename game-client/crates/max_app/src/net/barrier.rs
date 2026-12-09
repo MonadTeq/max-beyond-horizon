@@ -4,11 +4,6 @@
 
 use super::*;
 
-/// Presentation period during a barrier wait — the network play loop's tick
-/// cadence (50 fps); the wait loop itself runs every `event_wait` (2 ms), so the
-/// frame is throttled here instead of being drawn on every event.
-const WAIT_FRAME_INTERVAL: Duration = Duration::from_millis(20);
-
 impl App<NetworkDispatcher> {
     /// 00: `++Remote_FrameSyncCounter[own]` through the facade, then the packet.
     pub(crate) fn barrier_begin(&mut self) -> Vec<Packet> {
@@ -114,10 +109,11 @@ impl App<NetworkDispatcher> {
     /// 30 s logs the timeout (but keeps waiting, like the Rust client in
     /// `docs/barrier-flow.md` §3).
     ///
-    /// A windowed client also keeps drawing: every [`WAIT_FRAME_INTERVAL`] the sink
-    /// presents the current frame and advances its presentation clock. Without
-    /// this the presentation thread is blocked for the whole remote turn — the
-    /// window freezes and the panel-open animation never finishes.
+    /// A windowed client also keeps drawing: it presents the current frame on the
+    /// shared [`FrameClock`] deadline (60 Hz, the same cadence as the play loop and
+    /// packet 01), so the window never freezes and the panel-open animation
+    /// finishes. The wait is one transport call to the frame deadline, not a loop of
+    /// 2 ms polls: with the clock the peer wait costs no CPU and no extra packets.
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn wait_barrier<I: HostIo>(
         &mut self,
@@ -126,42 +122,60 @@ impl App<NetworkDispatcher> {
         frame_counter: &mut u8,
         options: &NetworkOptions,
         sink: &mut Option<&mut dyn FrameSink>,
+        frames: &mut FrameClock,
         phase: BarrierPhase,
         packets: Vec<Packet>,
         last_closed: &mut Vec<Packet>,
     ) -> Result<WaitOutcome> {
         let mut pending = BarrierPending::new(packets, Instant::now());
-        let mut last_frame = Instant::now();
         // H4: publish the lockstep position before waiting, so a takeover
         // proposal is validated against the barrier the client is really at.
         let position = self.lockstep_position(phase);
         io.note_lockstep(position);
+        let windowed = sink.is_some();
 
         loop {
-            match self.pump_events(io, stats, options).await? {
-                PumpOutcome::Stop => return Ok(WaitOutcome::Stopped),
-                PumpOutcome::ResendBarrier => {
-                    // H5: a peer (re)connected. Peers that are at or ahead of this
-                    // barrier already hold these values (re-applying them is
-                    // idempotent), while a peer that is one phase behind gets the
-                    // packet it missed — no 3 s retransmit wait.
-                    let mut replay = last_closed.clone();
-                    replay.extend(pending.packets.iter().cloned());
-                    if !replay.is_empty() {
-                        tracing::warn!(
-                            "барьер {}: пир переподключён — повтор закрытого и текущего \
-                             барьера ({} пакет(ов))",
-                            phase.name(),
-                            replay.len()
-                        );
-                        Self::send_barrier(io, &replay).await?;
+            // Drain the transport until the frame is due (windowed) or for one
+            // `event_wait` slice (headless), and re-check the barrier after **every**
+            // applied event: a peer's packet closes the wait at once instead of at the
+            // next frame deadline.
+            let until = if windowed {
+                frames.deadline()
+            } else {
+                Instant::now() + options.event_wait
+            };
+            loop {
+                match self.pump_event(io, stats, options, until).await? {
+                    PumpStep::Stop => return Ok(WaitOutcome::Stopped),
+                    PumpStep::Idle => break,
+                    PumpStep::ResendBarrier => {
+                        // H5: a peer (re)connected. Peers that are at or ahead of this
+                        // barrier already hold these values (re-applying them is
+                        // idempotent), while a peer that is one phase behind gets the
+                        // packet it missed — no 3 s retransmit wait.
+                        let mut replay = last_closed.clone();
+                        replay.extend(pending.packets.iter().cloned());
+                        if !replay.is_empty() {
+                            tracing::warn!(
+                                "барьер {}: пир переподключён — повтор закрытого и текущего \
+                                 барьера ({} пакет(ов))",
+                                phase.name(),
+                                replay.len()
+                            );
+                            Self::send_barrier(io, &replay).await?;
+                        }
+                    }
+                    // H4 quorum gate: the barrier is closed only when the authority
+                    // can still reach a quorum (`reachable_peers + 1 >= quorum`). The
+                    // FSM itself is untouched — the gate is a transport predicate.
+                    PumpStep::Applied => {
+                        if self.barrier_reached() && io.quorum_allows_barrier() {
+                            *last_closed = pending.packets.clone();
+                            return Ok(WaitOutcome::Reached);
+                        }
                     }
                 }
-                PumpOutcome::Continue => {}
             }
-            // H4 quorum gate: the barrier is closed only when the authority can
-            // still reach a quorum (`reachable_peers + 1 >= quorum`). The FSM
-            // itself is untouched — the gate is a transport predicate.
             if self.barrier_reached() && io.quorum_allows_barrier() {
                 *last_closed = pending.packets.clone();
                 return Ok(WaitOutcome::Reached);
@@ -189,17 +203,20 @@ impl App<NetworkDispatcher> {
             }
 
             self.send_frame_barrier(io, frame_counter).await?;
-            // Presentation while the barrier is open (F3): the window keeps
-            // painting the current state and its animation clock advances.
-            if let Some(sink) = sink.as_deref_mut() {
-                if last_frame.elapsed() >= WAIT_FRAME_INTERVAL {
-                    if !sink.wait_frame(self) {
-                        return Ok(WaitOutcome::Stopped);
+            if windowed {
+                // Presentation while the barrier is open (F3): one frame per clock
+                // period — the rendering time no longer shifts the cadence.
+                if Instant::now() >= frames.deadline() {
+                    if let Some(sink) = sink.as_deref_mut() {
+                        if !sink.wait_frame(self) {
+                            return Ok(WaitOutcome::Stopped);
+                        }
                     }
-                    last_frame = Instant::now();
+                    frames.advance();
                 }
+            } else {
+                tokio::time::sleep(options.event_wait).await;
             }
-            tokio::time::sleep(options.event_wait).await;
         }
     }
 }
